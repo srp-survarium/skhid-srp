@@ -1,0 +1,25 @@
+# Patch 274: the recoil's shot and tick in Rust (the `recoil` crate), with a
+# weapon's own values over the game's rule (docs/notes/recoil.md). The sites
+# are sites_026g.tsv's.
+name = "recoil"
+patch = 274
+
+# weapon_core's constructor after the recoil's loader: the weapon's new keys
+[[hook]]
+site = "recoil.loaded"
+handler = "on_loaded"
+
+# ~weapon_core, after patch 206's (second_sights.toml, order 0)
+[[hook]]
+site = "sights.destroyed"
+handler = "on_destroyed"
+order = 1
+
+# recoil_calculator's shot (0x331C50) and tick (0x331A50): their whole bodies
+[[hook]]
+site = "recoil.shot"
+handler = "on_shot"
+
+[[hook]]
+site = "recoil.tick"
+handler = "on_tick"

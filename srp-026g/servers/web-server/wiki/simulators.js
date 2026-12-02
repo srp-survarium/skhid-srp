@@ -11,9 +11,15 @@ const Tf = (english, values) => (PAGE_WORDS[""]?.[english] ?? english)
   .replace(/\{(\w+)\}/g, (place, name) => (name in values ? String(values[name]) : place));
 
 globalThis.CAMERA_SHAKE = {"period_frames":225,"pitch":[-0.252,-0.238,-0.189,-0.107,-0.023,0.043,0.09,0.122,0.143,0.151,0.158,0.179,0.209,0.241,0.267,0.287,0.301,0.312,0.319,0.323,0.325,0.286,0.219,0.158,0.108,0.068,0.039,0.018,0.004,-0.004,-0.007,0.018,0.052,0.088,0.118,0.141,0.158,0.17,0.178,0.182,0.185,0.142,0.064,-0.005,-0.063,-0.109,-0.143,-0.167,-0.182,-0.191,-0.195,-0.175,-0.145,-0.117,-0.094,-0.076,-0.063,-0.053,-0.047,-0.044,-0.043,-0.043,-0.044,-0.045,-0.046,-0.048,-0.049,-0.049,-0.049,-0.049,-0.05,-0.056,-0.065,-0.074,-0.081,-0.087,-0.091,-0.093,-0.095,-0.096,-0.098,-0.099,-0.1,-0.101,-0.102,-0.103,-0.104,-0.105,-0.106,-0.106,-0.106,-0.083,-0.046,-0.012,0.016,0.038,0.054,0.066,0.074,0.078,0.08,0.028,-0.063,-0.145,-0.214,-0.267,-0.307,-0.336,-0.355,-0.366,-0.37,-0.28,-0.125,0.019,0.136,0.227,0.297,0.348,0.38,0.397,0.403,0.402,0.398,0.393,0.389,0.385,0.382,0.379,0.378,0.378,0.38,0.382,0.387,0.392,0.396,0.4,0.402,0.404,0.405,0.406,0.406,0.306,0.144,-0.007,-0.127,-0.221,-0.292,-0.344,-0.378,-0.397,-0.403,-0.372,-0.319,-0.271,-0.231,-0.2,-0.177,-0.16,-0.149,-0.143,-0.14,-0.173,-0.228,-0.278,-0.32,-0.352,-0.377,-0.395,-0.406,-0.413,-0.415,-0.307,-0.124,0.047,0.185,0.29,0.371,0.43,0.468,0.489,0.497,0.408,0.253,0.109,-0.007,-0.097,-0.165,-0.215,-0.248,-0.266,-0.273,-0.206,-0.088,0.019,0.107,0.176,0.228,0.265,0.289,0.302,0.308,0.244,0.135,0.034,-0.049,-0.114,-0.163,-0.198,-0.221,-0.234,-0.24,-0.243,-0.244,-0.246,-0.247,-0.249,-0.25,-0.251,-0.251,-0.252,-0.252,-0.253,-0.253,-0.253,-0.252],"yaw":[0.081,0.069,0.027,-0.043,-0.115,-0.174,-0.216,-0.245,-0.262,-0.271,-0.275,-0.251,-0.215,-0.181,-0.155,-0.136,-0.121,-0.111,-0.105,-0.101,-0.1,-0.069,-0.014,0.035,0.075,0.107,0.13,0.147,0.158,0.164,0.167,0.187,0.22,0.251,0.277,0.297,0.313,0.323,0.33,0.334,0.338,0.343,0.349,0.357,0.364,0.368,0.37,0.372,0.373,0.374,0.375,0.377,0.379,0.38,0.379,0.378,0.375,0.373,0.372,0.372,0.373,0.374,0.376,0.377,0.376,0.375,0.373,0.37,0.369,0.369,0.368,0.355,0.335,0.317,0.301,0.289,0.279,0.273,0.269,0.267,0.263,0.251,0.224,0.197,0.173,0.153,0.137,0.125,0.117,0.113,0.11,0.108,0.104,0.097,0.088,0.08,0.074,0.07,0.066,0.064,0.062,0.061,0.058,0.054,0.05,0.046,0.043,0.041,0.041,0.041,0.037,0.022,-0.005,-0.033,-0.056,-0.073,-0.087,-0.097,-0.104,-0.106,-0.11,-0.127,-0.157,-0.188,-0.215,-0.237,-0.254,-0.267,-0.275,-0.28,-0.28,-0.274,-0.262,-0.25,-0.241,-0.235,-0.23,-0.227,-0.224,-0.223,-0.224,-0.226,-0.229,-0.232,-0.235,-0.237,-0.239,-0.24,-0.241,-0.241,-0.243,-0.258,-0.282,-0.305,-0.326,-0.342,-0.353,-0.361,-0.369,-0.372,-0.37,-0.364,-0.355,-0.346,-0.339,-0.336,-0.334,-0.332,-0.331,-0.331,-0.33,-0.316,-0.298,-0.28,-0.266,-0.258,-0.251,-0.246,-0.243,-0.243,-0.239,-0.223,-0.197,-0.172,-0.15,-0.133,-0.121,-0.112,-0.107,-0.103,-0.1,-0.096,-0.09,-0.085,-0.084,-0.085,-0.087,-0.088,-0.089,-0.089,-0.09,-0.064,-0.027,0.007,0.032,0.051,0.063,0.072,0.077,0.08,0.082,0.083,0.084,0.084,0.084,0.083,0.082,0.082,0.081,0.081,0.081,0.081,0.081,0.081,0.081]};
-// Model of 0.26g recoil: shot 0x331C50, ramp 0x331F82, tick 0x331A50,
-// recovery 0x3321E0. Matches bots/recoil.rs at 50 ms ticks. With it, from
-// the exe (re-kit rows of those addresses):
+// Model of the game's recoil as exe patch 274 runs it (the `recoil` crate,
+// docs/notes/recoil.md; the game's own shot 0x331C50, tick 0x331A50 and
+// recovery 0x3321E0 with two changes): a shot's kick arrives whole by the
+// shot's time plus its kick time, whenever in a 50 ms tick the shot falls,
+// and the recovery starts `compensation_delay` after the weapon could have
+// fired again. A weapon's `recoil` block may also say `recoil_limit` (the
+// climb at which the top kick is nothing), `first_shot_recoil_scale` and
+// `first_shot_reset_time`, `aimed_recoil_scale`, `crouch_recoil_scale` and
+// `kick_time`. With it, from the exe (re-kit rows of those addresses):
 // - the camera shake, a third recoil axis `z` run like the climb (a draw in
 //   [min_shake_recoil, max_shake_recoil] per shot, the same PID back to 0)
 //   weighting the stock clip camerashake_v2 (CAMERA_SHAKE, degrees), which
@@ -34,6 +40,25 @@ globalThis.CAMERA_SHAKE = {"period_frames":225,"pitch":[-0.252,-0.238,-0.189,-0.
     if (!finite(raw, ['min_shake_recoil', 'max_shake_recoil', 'shake_time_scale'])) return null;
     return Object.freeze({range: [raw.min_shake_recoil, raw.max_shake_recoil], timeScale: raw.shake_time_scale});
   }
+  // A weapon's own values over the rule (the crate's Tuning): STOCK for a
+  // config with none of the keys, or with one that is no value.
+  const STOCK = Object.freeze({delayMs: 50, limit: 1, firstAfterMs: 300, firstScale: 1, aimedScale: 1, crouchScale: 1, kickMs: null});
+  const KEYS = ['compensation_delay', 'recoil_limit', 'first_shot_recoil_scale', 'first_shot_reset_time',
+    'aimed_recoil_scale', 'crouch_recoil_scale', 'kick_time'];
+  function tuning(raw) {
+    const given = KEYS.filter(key => raw[key] !== undefined);
+    const valid = given.every(key => typeof raw[key] === 'number' && Number.isFinite(raw[key]) &&
+      (key === 'recoil_limit' ? raw[key] > 0 : raw[key] >= 0));
+    if (!valid) return STOCK;
+    const value = (key, stock, of = v => v) => given.includes(key) ? of(raw[key]) : stock;
+    const ms = seconds => Math.ceil(seconds * 1000);
+    return Object.freeze({delayMs: value('compensation_delay', STOCK.delayMs, ms),
+      limit: value('recoil_limit', STOCK.limit, v => Math.min(1, v / TOP)),
+      firstAfterMs: value('first_shot_reset_time', STOCK.firstAfterMs, ms),
+      firstScale: value('first_shot_recoil_scale', STOCK.firstScale),
+      aimedScale: value('aimed_recoil_scale', STOCK.aimedScale), crouchScale: value('crouch_recoil_scale', STOCK.crouchScale),
+      kickMs: value('kick_time', STOCK.kickMs, ms)});
+  }
   function parse(raw) {
     const required = ['rpm', 'magazine', 'recoil_power', 'min_top_recoil', 'max_top_recoil',
       'min_left_recoil', 'max_left_recoil', 'min_right_recoil', 'max_right_recoil',
@@ -45,7 +70,7 @@ globalThis.CAMERA_SHAKE = {"period_frames":225,"pitch":[-0.252,-0.238,-0.189,-0.
       top: [raw.min_top_recoil, raw.max_top_recoil], left: [raw.min_left_recoil, raw.max_left_recoil],
       right: [raw.min_right_recoil, raw.max_right_recoil],
       gains: [raw.compensation_proportional_gain, raw.compensation_integral_gain, raw.compensation_derivational_gain],
-      shake: parseShake(raw)});
+      tuning: tuning(raw), shake: parseShake(raw)});
   }
   function generator(seed) {
     let state = seed >>> 0 || 1;
@@ -61,15 +86,18 @@ globalThis.CAMERA_SHAKE = {"period_frames":225,"pitch":[-0.252,-0.238,-0.189,-0.
     const n = clip.period_frames, at = ((frame % n) + n) % n, i = Math.floor(at), f = at - i, j = (i + 1) % n;
     return [clip.yaw[i] + (clip.yaw[j] - clip.yaw[i]) * f, clip.pitch[i] + (clip.pitch[j] - clip.pitch[i]) * f];
   }
-  // `firing`: `aim` (WeaponSpread.AIMS; the shake plays from the hip only),
-  // `spread` (WeaponSpread.condition, or null for none) and `recoil`, the
-  // kit's recoil modifier sum (S18). `click`:
+  // `firing`: `aim` (WeaponSpread.AIMS; the shake plays from the hip only,
+  // the aimed scale off it), `stance` (WeaponSpread.STANCES; the crouch
+  // scale in the two crouches), `spread` (WeaponSpread.condition, or null
+  // for none) and `recoil`, the kit's recoil modifier sum (S18). `click`:
   // seconds between clicks for single shots (never faster than the weapon
   // fires), 0 to hold the trigger. The modes share every rule (the configs
   // have none per mode): only the shots' pace differs; a shot's kick still
-  // ramps over 60/rpm.
-  function simulate(model, requestedShots, seed = 1, {aim = 'aimed', spread = null, recoil = 0} = {}, click = 0) {
-    const hip = aim === 'hip', step = Math.max(0, 1 + recoil);
+  // takes its kick time (60/rpm unless the config says).
+  function simulate(model, requestedShots, seed = 1, {aim = 'aimed', stance = 'idle', spread = null, recoil = 0} = {}, click = 0) {
+    const hip = aim === 'hip', step = Math.max(0, 1 + recoil), tuned = model.tuning;
+    const held = step * (hip ? 1 : tuned.aimedScale) * (stance.startsWith('crouch') ? tuned.crouchScale : 1);
+    const intervalMs = Math.ceil(model.interval), kickMs = tuned.kickMs ?? intervalMs;
     const spacing = Math.max(model.interval, click * 1000);
     const shots = Math.min(model.magazine, Math.max(1, Math.floor(requestedShots)));
     const random = generator(seed), extra = generator((seed ^ 0x9e3779b9) >>> 0);
@@ -86,11 +114,14 @@ globalThis.CAMERA_SHAKE = {"period_frames":225,"pitch":[-0.252,-0.238,-0.189,-0.
     const end = Math.ceil(((shots - 1) * spacing + model.interval + 3000) / TICK) * TICK;
     for (let now = 0; now <= end; now += TICK) {
       if (now > 0) {
-        const dt = TICK / 1000;
-        const ramp = state.kind === 'shot' ? clamp((state.time + model.interval - (now - TICK)) / 1000, 0, dt) : 0;
-        const rest = dt - ramp;
+        const dt = TICK / 1000, from = now - TICK;
+        // The kick until it has arrived; the recovery from the delay's end on.
+        const arrived = state.kind === 'shot' ? state.time + kickMs : from;
+        const back = state.kind === 'shot' ? Math.max(arrived, state.time + intervalMs + tuned.delayMs) : Infinity;
+        const ramp = clamp(arrived - from, 0, TICK) / 1000, rest = clamp(now - Math.max(from, back), 0, TICK) / 1000;
         for (let axis = 0; axis < 3; axis++) {
           at[axis] += speed[axis] * ramp;
+          if (ramp < dt) speed[axis] = 0;
           if (rest > 0) {
             const e = at[axis]; integral[axis] += e * rest;
             const derivative = (e - error[axis]) / rest; error[axis] = e;
@@ -108,11 +139,18 @@ globalThis.CAMERA_SHAKE = {"period_frames":225,"pitch":[-0.252,-0.238,-0.189,-0.
         const top = draw(model.top) / TOP, right = draw(model.right), left = draw(model.left);
         const side = (right - left) / SIDE;
         const shake = model.shake ? model.shake.range[0] + (model.shake.range[1] - model.shake.range[0]) * extra() : 0;
-        const target = [clamp(at[0] + step * side * (1 - Math.abs(at[0]) ** model.power), -1, 1),
-          clamp(at[1] + step * top * (1 - Math.max(at[1], 0) ** model.power), -1, 1),
-          clamp(at[2] + step * shake * (1 - at[2] ** model.power), 0, 1)];
+        // Where the kick still on its way ends: the next one is on top of it.
+        const before = state.kind === 'shot' ? Math.max(0, state.time + kickMs - now) / 1000 : 0;
+        const to = at.map((value, axis) => value + speed[axis] * before);
+        const first = state.kind !== 'shot' || time - state.time >= tuned.firstAfterMs;
+        const scale = held * (first ? tuned.firstScale : 1);
+        const target = [clamp(to[0] + scale * side * (1 - Math.abs(to[0]) ** model.power), -1, 1),
+          clamp(to[1] + scale * top * (1 - clamp(Math.max(to[1], 0) / tuned.limit, 0, 1) ** model.power), -1, 1),
+          clamp(to[2] + scale * shake * (1 - to[2] ** model.power), 0, 1)];
+        const remaining = (time + kickMs - now) / 1000;
         for (let axis = 0; axis < 3; axis++) {
-          speed[axis] = (target[axis] - at[axis]) / (model.interval / 1000);
+          if (remaining > 0) speed[axis] = (target[axis] - at[axis]) / remaining;
+          else { at[axis] = target[axis]; speed[axis] = 0; }
           error[axis] = 0; integral[axis] = 0;
         }
         // The bullet leaves inside the spread of the moment, then the shot adds to it.
@@ -130,7 +168,11 @@ globalThis.CAMERA_SHAKE = {"period_frames":225,"pitch":[-0.252,-0.238,-0.189,-0.
     const shake = hip && model.shake ? {start: 0, stop: (lastShot + model.interval) / 1000, rate: model.shake.timeScale * 30} : null;
     return {frames, events, shots, shake, duration: end / 1000};
   }
-  globalThis.WeaponRecoil = Object.freeze({parse, simulate, shakeAt});
+  // What the new keys are for a weapon whose config has none (a custom gun's fields start there).
+  const stock = raw => ({compensation_delay: STOCK.delayMs / 1000, recoil_limit: TOP, first_shot_recoil_scale: STOCK.firstScale,
+    first_shot_reset_time: STOCK.firstAfterMs / 1000, aimed_recoil_scale: STOCK.aimedScale, crouch_recoil_scale: STOCK.crouchScale,
+    kick_time: +(60 / raw.rpm).toFixed(3)});
+  globalThis.WeaponRecoil = Object.freeze({parse, simulate, shakeAt, stock});
 })();
 
 // Model of 0.26g weapon spread (dispersion_calculator, weapon +3F8h), from
@@ -833,7 +875,7 @@ const HUD = (() => {
       const shots = Math.min(...sides.map(({id, round}, i) => model(id, round, firing[i].scales, firing[i].custom.recoil).recoil.magazine));
       const series = sides.map(({id, round, side}, i) => {
         const state = firing[i], {recoil, spread: weapon} = model(id, round, state.scales, state.custom.recoil), spread = weapon && WeaponSpread.condition(weapon, state);
-        const result = WeaponRecoil.simulate(recoil, shots, Number(seedInput.value), {aim: state.aim, spread, recoil: state.kit.recoil},
+        const result = WeaponRecoil.simulate(recoil, shots, Number(seedInput.value), {aim: state.aim, stance: state.stance, spread, recoil: state.kit.recoil},
           Number(find('.sim-trigger').value));
         // An initial un-fired frame makes Reset/Next shot unambiguous in the UI.
         result.frames.forEach(frame => {frame.time += .05;});
@@ -886,13 +928,16 @@ const HUD = (() => {
       ['min_left_recoil', `${Tc('direction', 'Left')} min`, .01], ['max_left_recoil', `${Tc('direction', 'Left')} max`, .01],
       ['min_right_recoil', `${Tc('direction', 'Right')} min`, .01], ['max_right_recoil', `${Tc('direction', 'Right')} max`, .01],
       ['recoil_power', T('Power'), .01],
-      ['compensation_proportional_gain', 'P', .1], ['compensation_integral_gain', 'I', .1], ['compensation_derivational_gain', 'D', .1]]],
+      ['compensation_proportional_gain', 'P', .1], ['compensation_integral_gain', 'I', .1], ['compensation_derivational_gain', 'D', .1],
+      ['compensation_delay', `${T('Recovery delay')} s`, .01], ['kick_time', `${T('Kick time')} s`, .01], ['recoil_limit', T('Climb limit'), .5],
+      ['first_shot_recoil_scale', `${T('First shot')} ×`, .05], ['first_shot_reset_time', `${T('First shot after')} s`, .05],
+      ['aimed_recoil_scale', `${T('Aimed')} ×`, .05], ['crouch_recoil_scale', `${T('Crouched')} ×`, .05]]],
     ['camera', T('Camera wobble'), [['up', `${up} °`, .01], ['side', `${sideways} °`, .01]]],
     ['gun', T('Gun kick'), [['back', `${Tc('direction', 'Back')} mm`, .1], ['up', `${up} °`, .01], ['side', `${sideways} °`, .01]]],
   ];
   // A field's value on the weapon itself (a motion's: its curve's peak).
   function own(id, group, key) {
-    if (group === 'recoil') return raws.get(id)[key];
+    if (group === 'recoil') return raws.get(id)[key] ?? WeaponRecoil.stock(raws.get(id))[key];
     const motions = motionsOf.get(id);
     return +WeaponMotions.peak(group === 'gun' ? motions.gun : motions.camera.aimed, key).toFixed(3);
   }

@@ -1052,3 +1052,10 @@ Shown name (empty: from the user name)	Widoczna nazwa (puste: z loginu)
 User name the player will sign in with	Login, którym gracz będzie się logował
 expired {0} UTC	wygasło {0} UTC
 until {0} UTC	do {0} UTC
+Recovery delay	Opóźnienie powrotu
+Kick time	Czas szarpnięcia
+Climb limit	Limit podrzutu
+First shot	Pierwszy strzał
+First shot after	Pierwszy strzał po
+Aimed	Przy celowaniu
+Crouched	W kucki

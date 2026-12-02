@@ -1052,3 +1052,10 @@ Shown name (empty: from the user name)	Angezeigter Name (leer: aus dem Anmeldena
 User name the player will sign in with	Anmeldename, mit dem sich der Spieler anmeldet
 expired {0} UTC	verfallen {0} UTC
 until {0} UTC	bis {0} UTC
+Recovery delay	Erholungsverzögerung
+Kick time	Stoßdauer
+Climb limit	Anstiegsgrenze
+First shot	Erster Schuss
+First shot after	Erster Schuss nach
+Aimed	Anvisiert
+Crouched	Hockend

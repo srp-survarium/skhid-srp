@@ -253,3 +253,5 @@ pub mod startup_memory;
 pub mod shell_reload_aim;
 // patch 273: the recoil animations stay on in a sprint and a jump (no one-frame eye jump)
 pub mod sprint_recoil;
+// patch 274: the recoil's shot and tick, the `recoil` crate's rule and a weapon's own values over it
+pub mod recoil;

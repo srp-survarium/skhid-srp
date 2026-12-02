@@ -7130,3 +7130,10 @@ va	name	location	role	basis
 0x002e10b0	survarium::weapon_core::selected_animations	ESP+10h at 0x2E113F	the logic state's movement id (copied at 0x2E10DD): the stand state's 3 (sprint) and 4 (jump) skip get_recoil_expression 0x2E1210, crouch (EBX 1) and the other stand movements take it	observed
 0x00391a20	vostok::animation::animation_player::compute_bone_matrix	EAX	the animation player (player+750h; its mixing tree at +0E100h: +10h the animation states, B0h each, +20h their count)	observed
 0x00391a20	vostok::animation::animation_player::compute_bone_matrix	EDX	the bone's index (computed_head_transform: bone "Item")	inferred
+0x0003a9b0	vostok::math::pow	entry ESP+4	the base (float; cdecl)	observed
+0x0003a9b0	vostok::math::pow	entry ESP+8	the exponent (float)	observed
+0x00331c50	survarium::weapon_recoil_calculator::on_shot	EDI	the weapon's recoil calculator (lea edi,[ebx+468h], 0x2E255E)	observed
+0x00331c50	survarium::weapon_recoil_calculator::on_shot	EAX	the shot's time, ms: the fire clip's event's (mov eax,[esi+10h], 0x2E255B), stored at +8	observed
+0x00331a50	survarium::weapon_recoil_calculator::tick	ESI	the weapon's recoil calculator (lea esi,[ebp+468h], 0x2E0A0D)	observed
+0x00331a50	survarium::weapon_recoil_calculator::tick	EAX	the time since the weapon's last tick, ms (the new time less +5A4h, 0x2E09EF)	observed
+0x00331a50	survarium::weapon_recoil_calculator::tick	entry ESP+4	the time now, ms (push ebx, 0x2E0A0C)	observed
