@@ -7144,8 +7144,8 @@ match; the login and the lobby in fullscreen) the system's cursor is kept at the
 while the game is in front. In a window the menus' cursor follows the system's as before. The same
 counts, wheel and buttons as DirectInput's: nothing a match computes. The patches' log says where
 the mouse is read from, each change of the window in front, and the first packet. Checked with
-`check_raw_mouse_026g.py` (Unicorn; `tools/check raw-mouse`); an earlier version played under
-Wine, this one not played, none run on Windows. The rules and the addresses:
+`check_raw_mouse_026g.py` (Unicorn; `tools/check raw-mouse`); played under Wine (the owner,
+2026-12-02), not run on Windows. The rules and the addresses:
 [the mouse read from raw input](../docs/notes/raw-mouse.md).
 
 ## A second sight's side from the lobby movie (patch 207, unreleased)

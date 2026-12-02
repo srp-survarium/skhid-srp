@@ -100,6 +100,7 @@ The rules that the code and the check follow. Code: the Rust patch `raw_mouse`
   window made and the mouse registered once, the packets' sum and buttons in the mouse's state,
   what came before a level let go, the clip told and freed as above, the lines, the refused cases
   and the other thread's poll making the original's device calls).
-- **Played:** the first version (the packets through the game's own window, a frame late) under
-  Wine 11.8 (Wayland driver, fullscreen) by the owner on 2026-12-02: the login, the lobby, a match
-  and switching windows as before. **This version is not played, and none was run on Windows.**
+- **Played** under Wine 11.8 (Wayland driver, fullscreen) by the owner on 2026-12-02, this version
+  and the first one (the packets through the game's own window, a frame late): the login, the
+  lobby, a match and switching windows as before; the log had the three lines. **Not run on
+  Windows.**
