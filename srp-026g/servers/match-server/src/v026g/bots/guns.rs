@@ -62,6 +62,9 @@
 use survarium::v026g::item_params::item_params;
 use survarium::v026g::loadouts::bot_gear::{ReloadTiming, WeaponFacts, weapon_facts};
 use survarium::v026g::loadouts::{self, BOT_AMMO_SLOTS, BotRole, Loadout, POCKET_SLOTS, SlotItem};
+use weapon_lab::{Stat, Table, WeaponId};
+
+use super::recoil::{Kick, KickRule, kick_of};
 
 /// How a weapon reloads, ms (see the module's notes for where each comes
 /// from).
@@ -104,9 +107,19 @@ pub struct Gun {
     /// the states' times is LIKELY: 0.100b timed them by the clips).
     pub show_ms: u32,
     pub hide_ms: u32,
+    /// The rule it kicks by ([`Gun::kick`]).
+    pub kick: KickRule,
 }
 
 impl Gun {
+    /// Its kick ([`super::recoil`]).
+    pub fn kick(&self) -> Kick {
+        match self.kick {
+            KickRule::GameData => kick_of(self.item),
+            KickRule::Lab(kick) => kick,
+        }
+    }
+
     /// One shot's fire clip, ms.
     pub fn shot_ms(&self) -> f32 {
         60_000.0 / self.rpm as f32
@@ -179,6 +192,7 @@ pub const GUNS: [Gun; 5] = [
         reload: Reload::Magazine { ms: 2_300 },
         show_ms: 800,
         hide_ms: 800,
+        kick: KickRule::GameData,
     },
     // `wpn_ak_74u`: 30 rounds, 650 a minute, fire modes [-1, 1], reload
     // 3.167 s (its clip, 95 f, is that long).
@@ -191,6 +205,7 @@ pub const GUNS: [Gun; 5] = [
         reload: Reload::Magazine { ms: 3_167 },
         show_ms: 800,
         hide_ms: 800,
+        kick: KickRule::GameData,
     },
     // `wpn_toz_34`: 2 shells, 240 a minute, fire modes [1, 2] (one barrel,
     // both), reload 2.5 s for the first barrel's clip (80 f); both barrels'
@@ -207,6 +222,7 @@ pub const GUNS: [Gun; 5] = [
         },
         show_ms: 800,
         hide_ms: 800,
+        kick: KickRule::GameData,
     },
     // `wpn_mosin_nagant`: 5 rounds, 160 a minute, fire modes [1], a bolt
     // (`chamber_a_round`, 65 f), reload round by round: `reload_start`
@@ -224,6 +240,7 @@ pub const GUNS: [Gun; 5] = [
         },
         show_ms: 800,
         hide_ms: 800,
+        kick: KickRule::GameData,
     },
     // `wpn_tt_33`: 8 rounds, 300 a minute, fire modes [1], reload 1.6 s
     // for its first clip (`reload`, 65 f); `reload_empty` is 125 f.
@@ -239,6 +256,7 @@ pub const GUNS: [Gun; 5] = [
         },
         show_ms: 500,
         hide_ms: 800,
+        kick: KickRule::GameData,
     },
 ];
 
@@ -323,13 +341,88 @@ fn derived(item: &'static str, facts: WeaponFacts) -> Gun {
         reload,
         show_ms: ms(facts.show_s),
         hide_ms: ms(facts.hide_s),
+        kick: KickRule::GameData,
+    }
+}
+
+impl Gun {
+    /// This weapon in a weapon lab match under `table`
+    /// (`docs/notes/weapon-lab.md`, "Bots"): its facts outside the lab
+    /// ([`gun`]) with each value the table names put in, and the clips that
+    /// follow the reload in proportion; its kick the game data's rule with
+    /// the table over it ([`Kick::in_lab`]).
+    pub fn in_lab(&self, table: &Table) -> Gun {
+        let base = gun(self.item).copied().unwrap_or(*self);
+        let dictionary = survarium::v026g::dictionary::Dictionary::shared();
+        let Some(item) = dictionary.item_named(self.item) else {
+            return base;
+        };
+        let Some(weapon) = WeaponId::new(item.dict_id) else {
+            return base;
+        };
+        let named = |stat: Stat| table.get(weapon, stat);
+        // The game data's `reload_time`.
+        let reload_s = weapon_facts(item.dict_id).map(|facts| match facts.reload {
+            ReloadTiming::Animation { seconds, .. } | ReloadTiming::Tactical { seconds, .. } => {
+                seconds
+            }
+        });
+        let ms = |s: f32| (s * 1000.0).round() as u32;
+        let magazine = named(Stat::Magazine).map_or(base.magazine, |n| n as u32);
+        let rpm = named(Stat::Rpm).map_or(base.rpm, |n| (n.round() as u32).max(1));
+        // A pistol's or two barrels' other clip plays at the pace of the
+        // first (the module's notes).
+        let follow = |clip: u32| match (named(Stat::Reload), reload_s) {
+            (Some(new), Some(old)) if old > 0.0 => (clip as f32 * new / old).round() as u32,
+            _ => clip,
+        };
+        let reload = match base.reload {
+            Reload::Magazine { ms: own } => Reload::Magazine {
+                ms: named(Stat::Reload).map_or(own, ms),
+            },
+            Reload::Pistol { ms: own, empty_ms } => Reload::Pistol {
+                ms: named(Stat::Reload).map_or(own, ms),
+                empty_ms: follow(empty_ms),
+            },
+            Reload::Barrels { one_ms, two_ms } => Reload::Barrels {
+                one_ms: named(Stat::Reload).map_or(one_ms, ms),
+                two_ms: follow(two_ms),
+            },
+            // The one-round loop takes `reload_time / magazine_capacity`.
+            Reload::Rounds {
+                start_ms,
+                round_ms,
+                finish_ms,
+            } => Reload::Rounds {
+                start_ms: named(Stat::ReloadStart).map_or(start_ms, ms),
+                round_ms: match (named(Stat::Reload), named(Stat::Magazine)) {
+                    (None, None) => round_ms,
+                    (reload, _) => reload.or(reload_s).map_or(round_ms, |s| ms(s) / magazine),
+                },
+                finish_ms: named(Stat::ReloadEnd).map_or(finish_ms, ms),
+            },
+        };
+        Gun {
+            magazine,
+            rpm,
+            // A weapon with no chamber state chambers nothing, whatever the table.
+            chamber_ms: match base.chamber_ms {
+                0 => 0,
+                own => named(Stat::Chamber).map_or(own, ms),
+            },
+            reload,
+            show_ms: named(Stat::ShowTime).map_or(base.show_ms, ms),
+            hide_ms: named(Stat::HideTime).map_or(base.hide_ms, ms),
+            kick: KickRule::Lab(Kick::in_lab(base.item, table)),
+            ..base
+        }
     }
 }
 
 /// A weapon in a life: its rounds in it and the rest of its ammo.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Load {
-    pub gun: &'static Gun,
+    pub gun: Gun,
     pub rounds: u32,
     pub spare: u32,
 }
@@ -338,7 +431,7 @@ impl Load {
     /// At a spawn with `carried` rounds of its ammo: the weapon loaded from
     /// them (LIKELY: 0.100b fills the magazine from the ammo at the first
     /// activation, `load_ammo`, and a spawn gives the kit afresh).
-    pub fn of(gun: &'static Gun, carried: u32) -> Self {
+    pub fn of(gun: Gun, carried: u32) -> Self {
         let rounds = carried.min(gun.magazine);
         Self {
             gun,
@@ -372,14 +465,21 @@ impl Load {
         self.spare -= loading;
         ms
     }
+
+    /// A weapon lab switch: its new values; a magazine over the new size
+    /// holds the new size, as in the games.
+    fn retune(&mut self, gun: Gun) {
+        self.gun = gun;
+        self.rounds = self.rounds.min(gun.magazine);
+    }
 }
 
 /// What a bot carries: weapon 1 with its ammo, the pistol with its, and
 /// what its pockets hold for its plays.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Arms {
-    pub primary: (&'static Gun, u32),
-    pub pistol: Option<(&'static Gun, u32)>,
+    pub primary: (Gun, u32),
+    pub pistol: Option<(Gun, u32)>,
     /// Units of the drug in the first pocket (quick use 1: a medkit, or
     /// bandages in a low kit): what the heal play may use in a life, at
     /// most its tuning's `medkits`.
@@ -415,7 +515,7 @@ impl Arms {
             .find(|item| kind(item.dict_id) == "grenade")
             .map_or(0, units);
         Some(Arms {
-            primary: (gun(&dictionary.item(weapon.dict_id)?.name)?, rounds),
+            primary: (*gun(&dictionary.item(weapon.dict_id)?.name)?, rounds),
             pistol: None,
             medkits,
             grenades,
@@ -442,6 +542,15 @@ impl Arms {
     /// support's, the middle of the four.
     pub fn fallback() -> &'static Arms {
         Self::of_role(BotRole::Support.name()).expect("the support's weapon is in GUNS")
+    }
+
+    /// Its weapons' values as `tune` gives them.
+    pub fn retuned(&self, tune: impl Fn(&Gun) -> Gun) -> Arms {
+        Arms {
+            primary: (tune(&self.primary.0), self.primary.1),
+            pistol: self.pistol.map(|(gun, carried)| (tune(&gun), carried)),
+            ..*self
+        }
     }
 }
 
@@ -484,6 +593,14 @@ impl Hands {
         let pistol = self.pistol.filter(|p| !p.dry())?;
         (!self.pistol_out && self.primary.dry())
             .then_some(self.primary.gun.hide_ms + pistol.gun.show_ms)
+    }
+
+    /// Its weapons' values as `tune` gives them ([`Load::retune`]).
+    pub fn retune(&mut self, tune: impl Fn(&Gun) -> Gun) {
+        self.primary.retune(tune(&self.primary.gun));
+        if let Some(pistol) = self.pistol.as_mut() {
+            pistol.retune(tune(&pistol.gun));
+        }
     }
 }
 
@@ -617,7 +734,7 @@ mod tests {
         let arms = Arms::of_role(role).unwrap();
         Box::leak(Box::new(Arms {
             primary: (arms.primary.0, 30),
-            pistol: gun("tt_33").map(|gun| (gun, 50)),
+            pistol: gun("tt_33").map(|gun| (*gun, 50)),
             ..*arms
         }))
     }
@@ -655,5 +772,70 @@ mod tests {
         assert_eq!(camper.held().gun.item, "tt_33");
         assert_eq!((camper.held().rounds, camper.held().spare), (8, 42));
         assert_eq!(camper.switch_ms(), None);
+    }
+
+    /// The weapon lab: with nothing named, every bot gun is today's and
+    /// kicks by the game data's rule to the bit; what the table names is put
+    /// in.
+    #[test]
+    fn a_lab_gun_is_todays_with_the_tables_values() {
+        use crate::v026g::bots::lab_tests::table;
+        use crate::v026g::bots::recoil::TOP_DEG_PER_UNIT;
+        for today in derived_guns().iter().chain(&GUNS) {
+            let lab = today.in_lab(&Table::EMPTY);
+            assert_eq!(
+                lab.kick,
+                KickRule::Lab(kick_of(today.item)),
+                "{}",
+                today.item
+            );
+            assert_eq!(
+                Gun {
+                    kick: KickRule::GameData,
+                    ..lab
+                },
+                *gun(today.item).unwrap(),
+                "{}",
+                today.item
+            );
+        }
+
+        let tt = gun("tt_33").unwrap().in_lab(&table(&[
+            ("tt_33", Stat::Rpm, 450.0),
+            ("tt_33", Stat::Magazine, 12.0),
+            ("tt_33", Stat::Reload, 3.2),
+            ("tt_33", Stat::TopMin, 2.0),
+            ("uzi", Stat::Magazine, 50.0),
+        ]));
+        assert_eq!((tt.rpm, tt.magazine), (450, 12));
+        // From empty, the pistol's other clip at the first's pace.
+        assert_eq!(
+            (tt.reload_ms(1, 1), tt.reload_ms(0, 12)),
+            (3_200, 2 * 3_077)
+        );
+        // Its kick: the table's rate and top kick, the rest the game data's.
+        let (kick, data) = (tt.kick(), kick_of("tt_33"));
+        assert_eq!(kick.interval_s(), 60.0 / 450.0);
+        assert_eq!(kick.top(0.0), 2.0 / TOP_DEG_PER_UNIT);
+        assert_eq!(
+            (kick.top(1.0), kick.side(0.3, 0.7)),
+            (data.top(1.0), data.side(0.3, 0.7))
+        );
+        // The Mosin's one-round loop: the reload over the magazine.
+        let mosin = gun("mosin_nagant").unwrap();
+        let lab = mosin.in_lab(&table(&[
+            ("mosin_nagant", Stat::Magazine, 10.0),
+            ("mosin_nagant", Stat::ReloadEnd, 0.5),
+            ("mosin_nagant", Stat::Chamber, 1.0),
+        ]));
+        assert_eq!(lab.reload_ms(0, 10), 1_667 + 10 * 250 + 500);
+        assert_eq!(lab.cycle_ms(), mosin.cycle_ms() - 2_167 + 1_000);
+        // A gun with no chamber state chambers nothing.
+        let svd = gun("svd").unwrap();
+        assert_eq!(
+            svd.in_lab(&table(&[("svd", Stat::Chamber, 1.0)]))
+                .chamber_ms,
+            0
+        );
     }
 }

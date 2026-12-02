@@ -68,7 +68,7 @@ use serde::{Deserialize, Serialize};
 use super::guns::{Arms, Gun, Hands};
 use super::kin::{forward, wrap, yaw_of};
 use super::know::{Memory, SeenTrack, Source, TeamKnowledge};
-use super::recoil::{Cadence, Recoil, hold_of, kick_of};
+use super::recoil::{Cadence, Recoil, hold_of};
 use super::rng::Rng;
 use super::signals::mix;
 use super::tactics::{SpotQuery, Tactics};
@@ -851,7 +851,7 @@ impl Reflex {
     }
 
     /// The weapon in hand (weapon 1 before the life's first use).
-    pub fn held_gun(&self) -> &'static Gun {
+    pub fn held_gun(&self) -> Gun {
         match &self.hands {
             Some(hands) => hands.held().gun,
             None => self.arms.unwrap_or_else(|| *Arms::fallback()).primary.0,
@@ -1019,10 +1019,46 @@ impl Reflex {
     /// The kick of the weapon in hand: another weapon taken (the pistol)
     /// starts with none (0x2E2C21).
     fn in_hand(&mut self) {
-        let item = self.hands().held().gun.item;
-        if self.recoil.kick().item != item {
-            self.recoil = Recoil::new(kick_of(item));
+        let gun = self.hands().held().gun;
+        if self.recoil.kick().item != gun.item {
+            self.recoil = Recoil::new(gun.kick());
             self.cadence = Cadence::default();
+        }
+    }
+
+    /// A weapon lab switch at `now`: its weapons' values as `tune` gives
+    /// them; what is under way goes on at the new pace, as in the games (a
+    /// trigger held, a reload, a bolt, the kick; a reload's rest by the
+    /// ratio of a whole reload from empty).
+    pub fn retune(&mut self, now: u32, tune: impl Fn(&Gun) -> Gun) {
+        self.arms = Some(
+            self.arms
+                .unwrap_or_else(|| *Arms::fallback())
+                .retuned(&tune),
+        );
+        let Some(hands) = self.hands.as_mut() else {
+            return;
+        };
+        let old = hands.held().gun;
+        hands.retune(&tune);
+        let new = hands.held().gun;
+        let paced = |ms: u32, old: f32, new: f32| {
+            if old > 0.0 {
+                (ms as f32 * new / old).round() as u32
+            } else {
+                ms
+            }
+        };
+        self.held_ms = paced(self.held_ms, old.shot_ms(), new.shot_ms());
+        let whole = |gun: &Gun| gun.reload_ms(0, gun.magazine) as f32;
+        if let Some(rest) = self.busy_until.checked_sub(now) {
+            self.busy_until = now + paced(rest, whole(&old), whole(&new));
+        }
+        if let Some(rest) = self.next_press.checked_sub(now) {
+            self.next_press = now + paced(rest, old.cycle_ms() as f32, new.cycle_ms() as f32);
+        }
+        if self.recoil.kick().item == new.item {
+            self.recoil.retune(new.kick());
         }
     }
 
@@ -2182,6 +2218,7 @@ mod tests {
     use super::*;
     use crate::v026g::bots::guns;
     use crate::v026g::bots::know::{DangerSpot, Percept};
+    use crate::v026g::bots::recoil::kick_of;
     use crate::v026g::bots::view::{Mode, Side, Sound};
 
     fn body(place: Place, team: u8, feet: Vec3, yaw: f32) -> PlaceView {
@@ -3318,7 +3355,7 @@ mod tests {
             // none; a kit with one switches when weapon 1 is dry).
             Arms {
                 primary: (arms.primary.0, spare),
-                pistol: crate::v026g::bots::guns::gun("tt_33").map(|gun| (gun, 50)),
+                pistol: crate::v026g::bots::guns::gun("tt_33").map(|gun| (*gun, 50)),
                 ..*arms
             }
         });
@@ -4633,5 +4670,61 @@ mod tests {
                 "carrying {carrying}: {o:?}"
             );
         }
+    }
+
+    /// A weapon lab switch with a reload, a hold of the trigger and a
+    /// press's wait under way: each goes on at the new pace, and the shots
+    /// of the hold so far are the same count.
+    #[test]
+    fn a_lab_switch_keeps_what_is_under_way_at_the_new_pace() {
+        let mut reflex = Reflex::armed(Arms::of_role("flanker").copied());
+        let reload = reflex.hands().held().gun.reload_ms(0, 32);
+        (reflex.busy_until, reflex.held_ms, reflex.next_press) = (3_000, 250, 1_500);
+        reflex.retune(1_000, |gun| Gun {
+            rpm: 1_200,
+            reload: guns::Reload::Magazine { ms: 2 * reload },
+            ..*gun
+        });
+        let uzi = reflex.held_gun();
+        assert_eq!((uzi.rpm, uzi.shots_held(reflex.held_ms)), (1_200, 3));
+        assert_eq!(
+            (reflex.busy_until, reflex.next_press),
+            (1_000 + 4_000, 1_000 + 250)
+        );
+        assert_eq!(reflex.arms().unwrap().primary.0, uzi);
+    }
+
+    /// A weapon lab switch with a kick under way: the weapon in hand kicks
+    /// by the table's rule from the switch, its climb so far kept; the
+    /// weapon not in hand gets its rule when it is taken.
+    #[test]
+    fn a_lab_switch_retunes_the_kick_under_way() {
+        use crate::v026g::bots::lab_tests::table;
+        use crate::v026g::bots::recoil::Kick;
+        use weapon_lab::Stat;
+        let arms = Arms {
+            pistol: guns::gun("tt_33").map(|gun| (*gun, 50)),
+            ..*Arms::of_role("flanker").unwrap()
+        };
+        let mut reflex = Reflex::armed(Some(arms));
+        reflex.in_hand();
+        assert_eq!(reflex.recoil.kick(), &kick_of("uzi"));
+        reflex.recoil.update(0);
+        reflex.recoil.mean_shot(0.0, hold_of(0));
+        reflex.recoil.update(50);
+        let climbed = reflex.recoil.y();
+        assert!(climbed > 0.0);
+        let table = table(&[
+            ("uzi", Stat::KickTime, 0.3),
+            ("uzi", Stat::TopMax, 4.0),
+            ("tt_33", Stat::TopMin, 3.0),
+        ]);
+        reflex.retune(50, |gun| gun.in_lab(&table));
+        assert_eq!(reflex.recoil.kick(), &Kick::in_lab("uzi", &table));
+        assert_eq!(reflex.recoil.y(), climbed);
+        assert_eq!(
+            reflex.hands().pistol.unwrap().gun.kick(),
+            Kick::in_lab("tt_33", &table)
+        );
     }
 }

@@ -5,7 +5,8 @@ owner's rules (2026-12-01); the code and the tests follow this list.
 
 Status: the shared crate `crates/weapon-lab` (values, file, messages, world record) and the
 server are built and tested on the host (`cargo test -p weapon-lab`, the match server's
-`tests/weapon_lab.rs`); the game's side is being built. Nothing is played yet.
+`tests/weapon_lab.rs`), and the server's bots follow the table (`bots/lab_tests.rs`); the
+game's side is being built. Nothing is played yet.
 
 ## The owner's rules
 
@@ -170,8 +171,38 @@ state, switched at one tick:
 - A bot's fire pace, magazine, reload and draw times and its recoil model come from the
   match's table: the game data's values with the version in force over them, from the switch
   tick. Their hits are the games' own, like everyone's.
-- On the server the match's `weapon_lab::Lab` owns them: `in_force_at(t)` is the version and
-  table in force at a tick, a switch its event.
+- **Its weapon:** `rpm`, `magazine`, `reload`, `reload_start`, `reload_end`, `chamber`,
+  `show_time` and `hide_time`: a value the table names is the bot's number for it; the clips
+  that follow the reload keep their proportion to it (a pistol's or two barrels' from empty;
+  a tube's one round is the reload over the magazine). A value the table does not name is the
+  bots' own as outside the lab (`bots/guns.rs`; some are the clips' lengths, not the data's).
+- **Its recoil:** a bot's recoil rule is patch 274's (`recoil.md`), the game data's for its
+  gun (`bot_gear::weapon_recoil`; `KickRule::GameData`). In a lab match its gun kicks by
+  `bot_gear::weapon_recoil_over`: its config's `recoil` block and `rounds_per_minute` with each
+  value the table names in place of its key, loaded the same way (`bots::recoil::Kick::in_lab`).
+  So the thirteen kick values (ranges, `recoil`, the three gains, shake) and the seven of patch
+  274 (the `recoil::Tuning`) are the table's where it names them, in the units the loader makes
+  of a config's numbers; `shake_time` is no part of the rule, so it changes nothing of a bot.
+  The shot interval is the fire rate in force. A `kick_time` the table does not name is the
+  config's, and with none in the config it follows the rate in force (`KickTime::Interval`);
+  one the table names is that time whatever the rate.
+- **No modifications:** the games apply a value so that a gun's built value keeps its
+  proportion to the base (above); a bot's gun has none (a bot kit is items, slots and
+  counts, `SlotItem`; `bot_gear` takes none of a player's modifications), and the bots' rule
+  takes no kit modifier (`recoil::Game::modified` is the identity), so for a bot the value the
+  table names is its gun's value.
+- **At the switch:** a magazine over the new size holds the new size (the ammo carried
+  stays); a trigger held, a reload and a bolt's wait go on at the new pace (a
+  reload's rest by the ratio of a whole reload from empty), the kick under way by the new
+  rule, its climb so far kept (`Recoil::retune`). Its kits get the new values too.
+- **Its tick, not the clock:** a bot takes the values in force at each tick it decides
+  (`Lab::in_force_at`). It decides up to two ticks ahead of the match clock
+  (`encode::LEAD_TICKS`, 100 ms), so ticks it decided before the server relayed the switch
+  keep the old values: its count of rounds may differ from the games' by the shots of those
+  ticks, until its next reload fills both magazines. It never reads its rounds from a world.
+- On the server the match's `weapon_lab::Lab` owns the tables; each bot keeps its weapons'
+  values and the version they are of (`Bot::follow_lab`). Outside a lab match the bots never
+  call it: their values and code paths are as without the lab.
 
 ## Offline lab (the branch of 2026-11-17)
 

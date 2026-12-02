@@ -291,6 +291,9 @@ pub struct Bot {
     /// choice, 0xF3, takes effect at the spawn).
     kit: usize,
     kit_chosen: usize,
+    /// The weapon lab version its weapons' values are of; none: as built,
+    /// outside the lab (in any other match, always).
+    lab: Option<weapon_lab::Version>,
 }
 
 impl Bot {
@@ -368,7 +371,25 @@ impl Bot {
             failed_stands: Vec::new(),
             kit: 0,
             kit_chosen: 0,
+            lab: None,
         }
+    }
+
+    /// In a weapon lab match, at its tick `time`: its weapons' values are
+    /// those in force then (`docs/notes/weapon-lab.md`, "Bots").
+    fn follow_lab(&mut self, lab: &crate::v026g::weapon_lab::Lab, time: u32) {
+        let Some((version, table)) = lab.in_force_at(time) else {
+            return;
+        };
+        if self.lab == Some(version) {
+            return;
+        }
+        let tune = |gun: &guns::Gun| gun.in_lab(table);
+        for kit in &mut self.kits {
+            kit.0 = kit.0.retuned(tune);
+        }
+        self.reflex.retune(time, tune);
+        self.lab = Some(version);
     }
 
     /// The kit for its next life, when it changes: the present one runs
@@ -653,6 +674,7 @@ impl Bots {
                 .collect();
             bot.kit = 0;
             bot.kit_chosen = 0;
+            bot.lab = None;
         }
     }
 
@@ -1287,6 +1309,15 @@ impl Bots {
 
     /// The inputs due with the clock at `clock`.
     pub fn poll(&mut self, clock: Clock) -> (Vec<Made>, Vec<Note>) {
+        self.poll_lab(clock, None)
+    }
+
+    /// [`Self::poll`] of a match with its weapon lab, if it is a lab match.
+    pub fn poll_lab(
+        &mut self,
+        clock: Clock,
+        lab: Option<&crate::v026g::weapon_lab::Lab>,
+    ) -> (Vec<Made>, Vec<Note>) {
         let (mut made, mut notes) = (Vec::new(), Vec::new());
         let now = clock.clock;
         let world = self.tactics.as_ref().map(|t| t.world.clone());
@@ -1316,7 +1347,7 @@ impl Bots {
             if clock.playing {
                 self.think(index, &view, &mut rays, &mut notes);
             }
-            self.ticks(index, &clock, &view, &mut made);
+            self.ticks(index, &clock, &view, lab, &mut made);
             // A kit picked before play begins would respawn the bot where
             // it stands at once (the games' patch 31), not at its next
             // life: the bot picks once play has begun, for its next life.
@@ -1882,7 +1913,14 @@ impl Bots {
 
     /// A bot's ticks due: the motor drives the intent (the reflex
     /// overriding the look and the trigger), the encoder makes inputs.
-    fn ticks(&mut self, index: usize, clock: &Clock, view: &MatchView, made: &mut Vec<Made>) {
+    fn ticks(
+        &mut self,
+        index: usize,
+        clock: &Clock,
+        view: &MatchView,
+        lab: Option<&crate::v026g::weapon_lab::Lab>,
+        made: &mut Vec<Made>,
+    ) {
         let tuning = self.tuning.clone();
         let Some(bot) = self.bots[index].as_mut() else {
             return;
@@ -1893,6 +1931,9 @@ impl Bots {
         let world = self.tactics.as_ref().map(|t| t.world.clone());
         let searching = &mut self.searching;
         for time in bot.encoder.ticks(clock.clock, entered + START_AFTER_MS) {
+            if let Some(lab) = lab {
+                bot.follow_lab(lab, time);
+            }
             let estimate = self
                 .tracker
                 .body(bot.place)
@@ -2258,5 +2299,7 @@ fn drive_tick(
     decision
 }
 
+#[cfg(test)]
+mod lab_tests;
 #[cfg(test)]
 mod tests;

@@ -302,11 +302,22 @@ pub fn weapon_facts(dict_id: u16) -> Option<WeaponFacts> {
 /// new keys that are no values are none, as in the client); none for an item
 /// that is no weapon or whose config lacks one of the game's own keys.
 pub fn weapon_recoil(dict_id: u16) -> Option<recoil::Weapon> {
+    weapon_recoil_over(dict_id, |_, _| None)
+}
+
+/// [`weapon_recoil`] with the number `over` gives for a (section, key) of
+/// the config in place of the config's (a weapon lab table's values,
+/// `docs/notes/weapon-lab.md`, "Bots").
+pub fn weapon_recoil_over(
+    dict_id: u16,
+    over: impl Fn(&str, &str) -> Option<f32>,
+) -> Option<recoil::Weapon> {
     let item = Dictionary::shared().item(dict_id)?;
     let config =
         ConfigValue::parse(super::super::game_data::shared().file(&item.cfg_name)?).ok()?;
     let table = config.get("recoil")?;
-    let number = |key: &str| table.get(key).and_then(ConfigValue::as_f32);
+    let number =
+        |key: &str| over("recoil", key).or_else(|| table.get(key).and_then(ConfigValue::as_f32));
     let range = |axis: &str| {
         Some(recoil::Range {
             min: number(&format!("min_{axis}_recoil"))?,
@@ -324,10 +335,17 @@ pub fn weapon_recoil(dict_id: u16) -> Option<recoil::Weapon> {
             integral: number("compensation_integral_gain")?,
             derivative: number("compensation_derivational_gain")?,
         },
-        rounds_per_minute: config.get("parameters")?.get("rounds_per_minute")?.as_f32()?,
+        rounds_per_minute: over("parameters", "rounds_per_minute")
+            .or_else(|| config.get("parameters")?.get("rounds_per_minute")?.as_f32())?,
     });
     // a key that is there and no number is no value
-    let key = |key: &str| table.get(key).map(|value| value.as_f32().unwrap_or(f32::NAN));
+    let key = |key: &str| {
+        over("recoil", key).or_else(|| {
+            table
+                .get(key)
+                .map(|value| value.as_f32().unwrap_or(f32::NAN))
+        })
+    };
     let tuning = recoil::Tuning::parse(recoil::Keys {
         compensation_delay: key("compensation_delay"),
         recoil_limit: key("recoil_limit"),
