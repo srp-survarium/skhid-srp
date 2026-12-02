@@ -82,30 +82,12 @@ use super::core::{Core, Who};
 /// Play-like press it could not carry out (the clan team's ready, `clans`).
 pub(super) const PLAY_REFUSED: &str = "st_cant_change_ready_state";
 
-/// The maps offered, by `maps_dict` id (the owner's list of 2026-10-16):
-/// the day of each of the eight levels in batteries (mode 2: 61 Rudnya to
-/// 103) and in Team Deathmatch (mode 4: 117 to 138). No timed batteries
-/// (mode 3), no Research (mode 5: the server's bots play modes 2 to 4) or
-/// Artifact Hunt (mode 13), no London (level 9, maps 181 to 183) and no
-/// level 88. The movie shows only the maps the status lists.
-pub const MAPS: [MapId; 16] = [
-    MapId::new(61),
-    MapId::new(67),
-    MapId::new(73),
-    MapId::new(79),
-    MapId::new(85),
-    MapId::new(91),
-    MapId::new(97),
-    MapId::new(103),
-    MapId::new(117),
-    MapId::new(120),
-    MapId::new(123),
-    MapId::new(126),
-    MapId::new(129),
-    MapId::new(132),
-    MapId::new(135),
-    MapId::new(138),
-];
+/// The maps offered against the server's bots ([`session::v026g::pvb::MAPS`]):
+/// the day of each of the eight levels in batteries (mode 2: 61 Rudnya to 103)
+/// and in Team Deathmatch (mode 4: 117 to 138). The movie shows only the maps
+/// the status lists, and private rooms with bots are restricted to these same
+/// 16 maps.
+pub use session::v026g::pvb::MAPS;
 /// The map the movie shows first (the team sizes and the size it shows first: `PvbRules`).
 pub const DEFAULT_MAP: MapId = MapId::new(61);
 /// How long a choice is held for the player's Play.
@@ -232,7 +214,7 @@ impl Config {
             max_matches: session::v026g::pvb::max_matches(),
             rusher_kits,
             bot_maps: match (enabled, dir) {
-                (true, Some(dir)) => bot_maps(maps::playable(), std::path::Path::new(dir)),
+                (true, Some(dir)) => bot_maps(offered_maps(), std::path::Path::new(dir)),
                 _ => Vec::new(),
             },
             // [A197] None named until the match server's store names them (`srp`, [`Config::with_built`]).
@@ -259,7 +241,16 @@ impl Config {
     /// left out with the file it lacks.
     pub fn with_built(self, built: BuiltMaps) -> Self {
         let map_files = MapFiles::Checked(built);
-        let bot_maps: Vec<MapId> = self.bot_maps.iter().copied().filter(|&id| maps::map_mode(id).is_some_and(|map| map_files.ready(map).is_ok())).collect();
+        let bot_maps: Vec<MapId> = self
+            .bot_maps
+            .iter()
+            .copied()
+            .filter(|&id| {
+                MAPS.contains(&id)
+                    && maps::map_mode(id)
+                        .is_some_and(|map| bots_play(map.mode) && map_files.ready(map).is_ok())
+            })
+            .collect();
         if self.enabled {
             let mut offered = Vec::new();
             for map in offered_maps().filter(|map| map.is_playable()) {
@@ -278,13 +269,21 @@ impl Config {
         Self { bot_maps, map_files, ..self }
     }
 
-    /// [A197] The maps a room with bots may hold now: [`Self::bot_maps`] of the bots' modes ([`bots_play`]: a
-    /// setting that names another is not taken) whose bots' built files are there at this call.
+    /// [A197] The maps a room with bots may hold now: [`Self::bot_maps`] restricted to the offered PvB maps
+    /// ([`MAPS`]) in the bots' modes ([`bots_play`]: a setting that names another is not taken) whose bots' built
+    /// files are there at this call; empty when the mode is off.
     pub fn bot_maps_ready(&self) -> Vec<MapId> {
+        if !self.enabled {
+            return Vec::new();
+        }
         self.bot_maps
             .iter()
             .copied()
-            .filter(|&id| maps::map_mode(id).is_some_and(|map| bots_play(map.mode) && self.map_files.ready(map).is_ok()))
+            .filter(|&id| {
+                MAPS.contains(&id)
+                    && maps::map_mode(id)
+                        .is_some_and(|map| bots_play(map.mode) && self.map_files.ready(map).is_ok())
+            })
             .collect()
     }
 }
@@ -304,18 +303,20 @@ fn parse_rusher_kits(value: &str) -> Result<RusherKits, String> {
     }
 }
 
-/// The maps of `maps` the server's bots play: in the modes they play
-/// (batteries and Team Deathmatch: not timed batteries, Research, Free for
-/// All, Freeze Tag or Artifact Hunt, which the match server refuses them
-/// (`bots::objective::Mode::of_match`: the bots know two teams, these
-/// modes' rules not at all, and were never tried in timed batteries), nor
-/// Blackout, which Play vs Bots never offered) and with a bots'
-/// map in `dir` (`SRP_MAPDATA_DIR`, the match server's: without one its
-/// bots only run their script).
+/// The maps of `maps` the server's bots play: only the offered Player vs Bots
+/// maps ([`MAPS`]) in the modes they play (batteries and Team Deathmatch: not
+/// timed batteries, Research, Free for All, Freeze Tag, Artifact Hunt or
+/// Blackout, nor evening/rain/other levels outside [`MAPS`]) and with a bots'
+/// map in `dir` (`SRP_MAPDATA_DIR`, the match server's: without one its bots
+/// only run their script).
 pub fn bot_maps<'a>(maps: impl Iterator<Item = &'a MapMode>, dir: &std::path::Path) -> Vec<MapId> {
-    maps.filter(|map| bots_play(map.mode) && dir.join(mapdata::format::file_name(map.project)).is_file())
-        .map(|map| map.id)
-        .collect()
+    maps.filter(|map| {
+        MAPS.contains(&map.id)
+            && bots_play(map.mode)
+            && dir.join(mapdata::format::file_name(map.project)).is_file()
+    })
+    .map(|map| map.id)
+    .collect()
 }
 
 /// Whether the server's bots play `mode` ([`bot_maps`]): batteries and Team Deathmatch; the match server refuses them
@@ -700,8 +701,9 @@ mod tests {
         assert!(config.bot_maps.is_empty());
     }
 
-    /// The bots play a map of their modes with a bots' map file, nothing
-    /// else: every map has one here but those in batteries.
+    /// The bots play only the 16 offered PvB maps ([`MAPS`]) in their modes with
+    /// a bots' map file, nothing else: every map has one here but those in
+    /// batteries.
     #[test]
     fn the_bots_play_their_modes_maps_with_a_file() {
         let dir = std::env::temp_dir().join(format!("srp-bot-maps-{}", std::process::id()));
@@ -716,15 +718,37 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
         let expected: Vec<MapId> = maps::playable()
             .filter(|map| {
-                matches!(
-                    map.mode,
-                    maps::GameMode::Batteries | maps::GameMode::TeamDeathmatch
-                ) && with_file.iter().any(|other| other.project == map.project)
+                MAPS.contains(&map.id)
+                    && matches!(
+                        map.mode,
+                        maps::GameMode::Batteries | maps::GameMode::TeamDeathmatch
+                    )
+                    && with_file.iter().any(|other| other.project == map.project)
             })
             .map(|map| map.id)
             .collect();
         assert!(!found.is_empty());
         assert_eq!(found, expected);
+        assert!(found.iter().all(|id| MAPS.contains(id)));
+        // Playable Batteries/TDM maps outside the 16 offered maps (evening,
+        // rain, London, 0.21, STALKER) are excluded even with a file on disk.
+        let unoffered_tdm: Vec<MapId> = maps::playable_in(maps::GameMode::TeamDeathmatch)
+            .filter(|map| !MAPS.contains(&map.id))
+            .map(|map| map.id)
+            .collect();
+        assert!(!unoffered_tdm.is_empty());
+        assert!(unoffered_tdm.iter().all(|id| !found.contains(id)));
+        let config = Config {
+            bot_maps: unoffered_tdm.clone(),
+            ..Config::default()
+        };
+        assert!(config.bot_maps_ready().is_empty());
+        let disabled = Config {
+            enabled: false,
+            bot_maps: MAPS.to_vec(),
+            ..Config::default()
+        };
+        assert!(disabled.bot_maps_ready().is_empty());
         // A free-for-all is none of their modes (the match server refuses
         // bots in one), nor Blackout, file or no file.
         let of = |mode| maps::playable_in(mode).map(|map| map.id).collect::<Vec<MapId>>();
@@ -763,7 +787,9 @@ mod tests {
     fn the_bots_play_no_artefact_hunt() {
         let dir = std::env::temp_dir().join(format!("srp-bot-maps-hunt-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let tdm = maps::playable_in(maps::GameMode::TeamDeathmatch).next().unwrap();
+        let tdm = offered_maps()
+            .find(|map| map.mode == maps::GameMode::TeamDeathmatch)
+            .unwrap();
         std::fs::write(dir.join(mapdata::format::file_name(tdm.project)), b"").unwrap();
         let hunt = MapMode {
             mode: maps::GameMode::ArtefactHunt,

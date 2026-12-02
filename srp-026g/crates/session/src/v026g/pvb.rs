@@ -13,7 +13,35 @@
 //! - PvE reward multipliers, silver rates and its end-of-match drop use at
 //!   most match level 11.
 
+use survarium::v026g::maps::MapId;
+
 use super::match_kind::PaidAs;
+
+/// The maps offered against the server's bots, by `maps_dict` id (the owner's
+/// list of 2026-10-16): the day of each of the eight levels in batteries (mode
+/// 2: 61 Rudnya to 103) and in Team Deathmatch (mode 4: 117 to 138). No timed
+/// batteries (mode 3), no Research (mode 5), no Free for All, no Artifact Hunt
+/// (mode 13), no evening/rain, no London (level 9), no 0.21 or STALKER maps,
+/// and no level 88. Both Player vs Bots and private rooms with bots are
+/// restricted to these 16 maps.
+pub const MAPS: [MapId; 16] = [
+    MapId::new(61),
+    MapId::new(67),
+    MapId::new(73),
+    MapId::new(79),
+    MapId::new(85),
+    MapId::new(91),
+    MapId::new(97),
+    MapId::new(103),
+    MapId::new(117),
+    MapId::new(120),
+    MapId::new(123),
+    MapId::new(126),
+    MapId::new(129),
+    MapId::new(132),
+    MapId::new(135),
+    MapId::new(138),
+];
 
 /// `SRP_PVB_MAX_MATCHES` when unset.
 pub const DEFAULT_MAX_MATCHES: usize = 5;

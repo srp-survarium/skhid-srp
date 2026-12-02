@@ -2411,12 +2411,14 @@ fn a_private_room_with_bots_fills_its_teams_with_them() {
     let entries = world.core.room_entries();
     let bot_maps: Vec<MapId> = entries
         .iter()
-        .filter(|entry| entry.mode == 2 && !entry.extra)
+        .filter(|entry| crate::v026g::pvb::MAPS.contains(&entry.map_id))
         .map(|entry| entry.map_id)
         .collect();
-    assert!(!bot_maps.is_empty() && bot_maps.len() < entries.len());
+    assert_eq!(bot_maps.len(), crate::v026g::pvb::MAPS.len());
+    assert!(bot_maps.len() < entries.len());
     world.core.settings.pvb.enabled = true;
-    world.core.settings.pvb.bot_maps = bot_maps.clone();
+    // Even if every entry were listed, only the 16 offered PvB maps are ready.
+    world.core.settings.pvb.bot_maps = entries.iter().map(|entry| entry.map_id).collect();
     // The pool tells which maps the bots play.
     let pool = rows(&mut world, alice, ROOM_POOL_BASE, 255);
     for row in &pool[1..] {
@@ -2882,7 +2884,7 @@ fn a_rooms_match_with_bots_is_always_8_v_8() {
         .core
         .room_entries()
         .iter()
-        .filter(|entry| entry.mode == 2 && !entry.extra)
+        .filter(|entry| crate::v026g::pvb::MAPS.contains(&entry.map_id))
         .map(|entry| entry.map_id)
         .collect();
     world.core.settings.pvb.enabled = true;
@@ -3045,10 +3047,10 @@ fn a_private_room_is_made_by_one_request_with_its_pin_and_pool() {
     rows(&mut world, bob, ROOM_PIN_BASE + 42, 1);
     assert_eq!(header(&rows(&mut world, bob, ROOM_JOIN_BASE + key, 1))[1], "R");
 
-    // With bots: only the maps its bots play of those chosen.
+    // With bots: only the 16 offered PvB maps of those chosen.
     let bot_maps: Vec<MapId> = entries
         .iter()
-        .filter(|entry| entry.mode == 2 && !entry.extra)
+        .filter(|entry| crate::v026g::pvb::MAPS.contains(&entry.map_id))
         .map(|entry| entry.map_id)
         .collect();
     world.core.settings.pvb.enabled = true;
@@ -3080,6 +3082,140 @@ fn a_private_room_is_made_by_one_request_with_its_pin_and_pool() {
         ..with_bots
     };
     assert_eq!(create_in_one(&mut world, dave, &seven.text()), [["S1;N;8;0;0"]]);
+}
+
+/// Private rooms with bots are strictly restricted to the 16 supported PvB maps
+/// (Batteries and Team Deathmatch, day) whose pre-built files are ready:
+/// unsupported maps/modes are rejected on creation, mixed pools retain only
+/// supported maps, and starting a match is refused if a built file goes missing.
+#[test]
+fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
+    use crate::v026g::pvb::{BuiltMaps, MAPS, MapFiles};
+    use survarium::v026g::lobby::rooms::{PoolPick, PrivateKind, RoomCreate};
+    use survarium::v026g::maps::{self, GameMode};
+
+    let dir = std::env::temp_dir().join(format!("srp-room-bots-files-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let bat_id = MapId::new(61);
+    let tdm_id = MapId::new(117);
+    let project = |id: MapId| maps::map_mode(id).unwrap().project;
+    let bat_files = ["bat.grid", "bat.sight", "bat.tactics"];
+    let tdm_files = ["tdm.grid", "tdm.sight", "tdm.tactics"];
+    for name in bat_files.into_iter().chain(tdm_files) {
+        std::fs::write(dir.join(name), b"built").unwrap();
+    }
+
+    let mut world = World::new();
+    let unoffered_bat_or_tdm = maps::playable()
+        .find(|map| {
+            !MAPS.contains(&map.id)
+                && matches!(map.mode, GameMode::Batteries | GameMode::TeamDeathmatch)
+        })
+        .expect("an unoffered Batteries/TDM map")
+        .id;
+    let blackout = maps::playable_in(GameMode::Blackout)
+        .next()
+        .expect("a Blackout map")
+        .id;
+    let ffa = maps::playable_in(GameMode::FreeForAll)
+        .next()
+        .expect("a FreeForAll map")
+        .id;
+    let timed = maps::playable_in(GameMode::TimedBatteries)
+        .next()
+        .expect("a TimedBatteries map")
+        .id;
+    world.core.settings.maps = vec![bat_id, tdm_id, unoffered_bat_or_tdm, blackout, ffa, timed];
+    let entries = world.core.room_entries();
+    world.core.settings.pvb.enabled = true;
+    world.core.settings.pvb.bot_maps = entries.iter().map(|entry| entry.map_id).collect();
+    world.core.settings.pvb.map_files = MapFiles::Checked(BuiltMaps {
+        dir: Some(dir.clone()),
+        files: vec![
+            (project(bat_id).to_owned(), Ok(bat_files.map(str::to_owned))),
+            (project(tdm_id).to_owned(), Ok(tdm_files.map(str::to_owned))),
+        ],
+    });
+    // Only supported PvB maps whose built files exist are reported as ready.
+    let ready = world.core.settings.pvb.bot_maps_ready();
+    assert_eq!(ready, [bat_id, tdm_id]);
+
+    let index_of = |id: MapId| {
+        entries
+            .iter()
+            .position(|entry| entry.map_id == id)
+            .unwrap_or_else(|| panic!("map {id} not in room_entries"))
+    };
+
+    let alice = world.connect("Alice");
+    // Only unsupported maps/modes: refused with code 8 (Bad), no room created.
+    for bad_id in [unoffered_bat_or_tdm, blackout, ffa, timed] {
+        let create = RoomCreate {
+            pin: 1111,
+            kind: PrivateKind::WithBots { size: 8 },
+            pool: PoolPick::default().with(index_of(bad_id)),
+        };
+        assert_eq!(
+            create_in_one(&mut world, alice, &create.text()),
+            [["S1;N;8;0;0"]],
+            "map {bad_id} must be rejected"
+        );
+    }
+    assert!(world.core.rooms.of(world.ids[alice].0).is_none());
+    assert_eq!(
+        world.core.rooms.len(),
+        usize::from(world.core.rooms.standing().is_some())
+    );
+
+    // Mixed pool (supported Batteries + TDM + unsupported maps): only the
+    // supported Batteries and TDM maps survive into the room's pool.
+    let mixed = RoomCreate {
+        pin: 2222,
+        kind: PrivateKind::WithBots { size: 8 },
+        pool: [bat_id, tdm_id, unoffered_bat_or_tdm, blackout, ffa, timed]
+            .into_iter()
+            .fold(PoolPick::default(), |pick, id| pick.with(index_of(id))),
+    };
+    let answers = create_in_one(&mut world, alice, &mixed.text());
+    let key: u32 = header(&answers[0])[KEY].parse().unwrap();
+    let room = world.core.rooms.get(key).unwrap();
+    assert!(room.with_bots());
+    assert!(room.pool.contains(&bat_id) && room.pool.contains(&tdm_id));
+    assert!(!room.pool.contains(&unoffered_bat_or_tdm));
+    assert!(!room.pool.contains(&blackout));
+    assert!(!room.pool.contains(&ffa));
+    assert!(!room.pool.contains(&timed));
+
+    // Delete the built files after room creation: starting the room must be refused.
+    std::fs::remove_file(dir.join("bat.grid")).unwrap();
+    std::fs::remove_file(dir.join("tdm.grid")).unwrap();
+    world.take(alice);
+    assert!(
+        sent_to_match(&press_start(&mut world, alice)).is_none(),
+        "room must not start when a built file is missing"
+    );
+    assert!(world.host.made.locked().is_empty());
+
+    // Restore the built files: now starting succeeds solo, and with a second player.
+    std::fs::write(dir.join("bat.grid"), b"built").unwrap();
+    std::fs::write(dir.join("tdm.grid"), b"built").unwrap();
+    let (ticket, _) = sent_to_match(&press_start(&mut world, alice)).expect("match starts once files exist");
+    let setup = world.host.made.locked().last().unwrap().1.clone();
+    assert!(MAPS.contains(&setup.played.map().id));
+    world.end_match(ticket, 0);
+    world.advance(Duration::from_secs(2));
+    let bob = world.connect("Bob");
+    rows(&mut world, bob, ROOM_PIN_BASE + 2222, 1);
+    rows(&mut world, bob, ROOM_JOIN_BASE + key, 1);
+    world.take(alice);
+    world.take(bob);
+    let (ticket2, _) = sent_to_match(&press_start(&mut world, alice)).expect("match starts with two players");
+    assert!(sent_to_match(&world.take(bob)).is_some());
+    let setup2 = world.host.made.locked().last().unwrap().1.clone();
+    assert!(MAPS.contains(&setup2.played.map().id));
+    world.end_match(ticket2, 0);
+    world.advance(Duration::from_secs(2));
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 /// A create in one request without a PIN, or not well formed, is refused with the state (code 8)
