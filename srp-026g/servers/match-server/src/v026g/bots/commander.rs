@@ -1263,90 +1263,6 @@ impl Bots {
         }
         // [fix-team 2] A suspended play goes with its bot's life.
         self.teams[usize::from(team)].suspended.retain(|s| view.place(s.place).is_some_and(|p| p.alive && p.spawned <= s.at));
-        // Post-wipe respawn wave muster (`Muster`): holds 1..3 fresh respawners briefly in spawn on a 3+ death wipe.
-        {
-            let can_respawn = view.can_respawn[usize::from(team & 1)];
-            let time_left_s = self.teams[usize::from(team)].signals.time_left_s;
-            let stolen_carrier = self.teams[usize::from(team)].knowledge.has_stolen_carrier(view, team);
-            let side = self.bots.iter().flatten().find(|b| b.team == team).and_then(|b| b.side);
-            let own_exits = side.map(|s| tactics.exits(s)).unwrap_or(&[]);
-            let nearest_exit = |feet: Vec3| {
-                own_exits
-                    .iter()
-                    .copied()
-                    .min_by(|a, b| a.distance_xz(feet).total_cmp(&b.distance_xz(feet)))
-                    .unwrap_or(feet)
-            };
-            let spawn_breach_active = {
-                let team_state = &self.teams[usize::from(team)];
-                team_state
-                    .features
-                    .threat
-                    .breach_due
-                    .iter()
-                    .any(|d| d.kind == breach::DueKind::SpawnExit)
-                    || tactics.world.map.spawns.iter().any(|s| {
-                        Some(s.team) == side
-                            && team_state.knowledge.breaches.iter().any(|b| {
-                                !b.phase.ended()
-                                    && team_state
-                                        .knowledge
-                                        .threat
-                                        .held
-                                        .iter()
-                                        .any(|l| l.id == b.spot && l.covers(s.position))
-                            })
-                    })
-            };
-            let team_bots = self
-                .bots
-                .iter()
-                .flatten()
-                .filter(|b| b.team == team && b.entered.is_some())
-                .count();
-            let dead_mates = self
-                .bots
-                .iter()
-                .flatten()
-                .filter(|b| b.team == team && b.entered.is_some() && view.place(b.place).is_some_and(|p| p.present && !p.alive))
-                .count();
-            let spawners: Vec<super::muster::FreshSpawner> = self
-                .bots
-                .iter()
-                .flatten()
-                .filter(|b| b.team == team && b.entered.is_some())
-                .filter_map(|b| {
-                    let p = view.place(b.place).filter(|p| p.alive)?;
-                    let in_fight = b.reflex.target().is_some()
-                        || b.fight_hit_ms.is_some_and(|at| now < at.saturating_add(breach::IN_FIGHT_MS));
-                    Some(super::muster::FreshSpawner {
-                        place: p.place,
-                        feet: p.feet,
-                        spawn_age_ms: now.saturating_sub(p.spawned),
-                        in_spawn: tactics.in_spawn_area(p.feet, side),
-                        carrying: p.carrying.is_some(),
-                        in_fight,
-                        exit: nearest_exit(p.feet),
-                    })
-                })
-                .collect();
-            let muster_enemies: Vec<Vec3> = self.known_enemies_by(team).into_iter().map(|(_, at)| at).collect();
-            let state = &mut self.teams[usize::from(team)];
-            let prev = std::mem::take(&mut state.knowledge.muster);
-            let inputs = super::muster::Inputs {
-                now,
-                can_respawn,
-                time_left_s,
-                stolen_carrier,
-                spawn_breach_active,
-                team_bots,
-                dead_mates,
-                spawners: &spawners,
-                losses: &state.knowledge.losses,
-                enemies: &muster_enemies,
-            };
-            state.knowledge.muster = prev.step(&inputs);
-        }
         // [fix-team push `mods.push`] The team's push: its picture this tick and its one transition (`push::Push::next`).
         if let Some(rule) = tuning.mods.push {
             let team_state = &self.teams[usize::from(team)];
@@ -1363,7 +1279,6 @@ impl Bots {
                         || b.running.as_ref().is_some_and(plays::Running::in_zone_take);
                     let in_breach = b.assignment.as_ref().is_some_and(|a| a.kind == plays::PlayKind::Breach)
                         || breach::role_in(&team_state.knowledge.breaches, b.place).is_some();
-                    let in_muster = team_state.knowledge.muster.holds(b.place);
                     let finishing = b.assignment.as_ref().is_some_and(|a| {
                             a.kind == plays::PlayKind::Collect
                                 && b.running.as_ref().is_some_and(|r| {
@@ -1386,10 +1301,10 @@ impl Bots {
                                     r.finishing_take(a.target, &cx)
                                 })
                         });
-                    let free = !in_fight && !zone_walk && !in_breach && !in_muster && !finishing;
+                    let free = !in_fight && !zone_walk && !in_breach && !finishing;
                     if !free && p.carrying.is_none() {
                         log::trace!(
-                            "commander: team {team} bot {} excluded from push recruitment at {now} ms (in_fight={in_fight} zone_walk={zone_walk} breach={in_breach} muster={in_muster} finish={finishing})",
+                            "commander: team {team} bot {} excluded from push recruitment at {now} ms (in_fight={in_fight} zone_walk={zone_walk} breach={in_breach} finish={finishing})",
                             b.place
                         );
                     }
@@ -1511,14 +1426,13 @@ impl Bots {
                             || b.running.as_ref().is_some_and(plays::Running::in_zone_take);
                         let in_breach = b.assignment.as_ref().is_some_and(|a| a.kind == plays::PlayKind::Breach)
                             || breach::role_in(&team_state.knowledge.breaches, b.place).is_some();
-                        let in_muster = team_state.knowledge.muster.holds(b.place);
                         let in_enemy_sight = b.reflex.target().is_some()
                             || !b.memory.all_seen(now, view.clock).is_empty();
                         Some(super::tdm_strike::Member {
                             place: p.place,
                             at: p.feet,
                             health: p.health,
-                            free: !in_fight && !zone_walk && !in_breach && !in_muster,
+                            free: !in_fight && !zone_walk && !in_breach,
                             in_enemy_sight,
                             role: bot_archetype(b, &tuning),
                             has_frag: b.reflex.frags_left().is_some_and(|n| n > 0),
@@ -1890,24 +1804,6 @@ impl Bots {
                             c.rank = plays::Rank::Roam;
                         }
                     }
-                }
-            }
-        }
-        // Post-wipe wave muster (`Muster`): keep held spawners on `Roam` (outweighted against non-alarm plays).
-        for (place, candidates, _) in &mut asked {
-            if !state.knowledge.muster.holds(*place) {
-                continue;
-            }
-            commits.retain(|(p, _)| p != place);
-            for c in candidates.iter_mut() {
-                if c.kind == plays::PlayKind::Roam {
-                    c.rank = c.rank.max(plays::Rank::Objective);
-                    c.score = super::curve::Score::new(c.score.get().max(0.90));
-                } else if c.rank < plays::Rank::Alarm
-                    && !matches!(c.kind, plays::PlayKind::Heal | plays::PlayKind::Retreat)
-                {
-                    c.rank = plays::Rank::Roam;
-                    c.score = super::curve::Score::new(0.0);
                 }
             }
         }

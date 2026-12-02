@@ -1256,8 +1256,6 @@ pub struct TeamKnowledge {
     smoke_claims: Vec<SmokeClaim>,
     /// Compact per-region decayed combat danger & live presence field.
     pub region_field: RegionField,
-    /// Post-wipe respawn wave muster state.
-    pub muster: super::muster::Muster,
     /// Teammates actively running `PlayKind::Raid` with their current goal/entry point.
     pub raiders: Vec<(Place, Vec3)>,
 }
