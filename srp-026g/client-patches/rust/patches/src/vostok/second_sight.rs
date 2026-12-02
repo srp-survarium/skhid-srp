@@ -21,7 +21,7 @@ use crate::raw;
 
 /// A weapon by its address: compared, never read through.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct WeaponId(u32);
+pub struct WeaponId(pub(in crate::vostok) u32);
 
 #[cfg(test)]
 impl WeaponId {

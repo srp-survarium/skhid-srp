@@ -10,6 +10,8 @@ workspace = true
 # Client patch 78 ends each player's state with the carry's snapshot
 # (`v026g::match_msgs::motion`).
 artefact-carry = { path = "../artefact-carry" }
+# client patch 274: a weapon's recoil rule, read from its config for the match server's bots
+recoil = { path = "../recoil" }
 # client patch 206: the second sights' record a state may end with
 second-sight = { path = "../second-sight" }
 technical-skills = { path = "../technical-skills" }

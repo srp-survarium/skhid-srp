@@ -297,6 +297,50 @@ pub fn weapon_facts(dict_id: u16) -> Option<WeaponFacts> {
     })
 }
 
+/// The recoil rule of the weapon `dict_id` as the client runs it (exe patch
+/// 274: the game's own keys of its config's `recoil` block and the new ones;
+/// new keys that are no values are none, as in the client); none for an item
+/// that is no weapon or whose config lacks one of the game's own keys.
+pub fn weapon_recoil(dict_id: u16) -> Option<recoil::Weapon> {
+    let item = Dictionary::shared().item(dict_id)?;
+    let config =
+        ConfigValue::parse(super::super::game_data::shared().file(&item.cfg_name)?).ok()?;
+    let table = config.get("recoil")?;
+    let number = |key: &str| table.get(key).and_then(ConfigValue::as_f32);
+    let range = |axis: &str| {
+        Some(recoil::Range {
+            min: number(&format!("min_{axis}_recoil"))?,
+            max: number(&format!("max_{axis}_recoil"))?,
+        })
+    };
+    let kick = recoil::Kick::loaded(recoil::Config {
+        left: range("left")?,
+        right: range("right")?,
+        top: range("top")?,
+        shake: range("shake")?,
+        power: number("recoil_power")?,
+        gains: recoil::Gains {
+            proportional: number("compensation_proportional_gain")?,
+            integral: number("compensation_integral_gain")?,
+            derivative: number("compensation_derivational_gain")?,
+        },
+        rounds_per_minute: config.get("parameters")?.get("rounds_per_minute")?.as_f32()?,
+    });
+    // a key that is there and no number is no value
+    let key = |key: &str| table.get(key).map(|value| value.as_f32().unwrap_or(f32::NAN));
+    let tuning = recoil::Tuning::parse(recoil::Keys {
+        compensation_delay: key("compensation_delay"),
+        recoil_limit: key("recoil_limit"),
+        first_shot_recoil_scale: key("first_shot_recoil_scale"),
+        first_shot_reset_time: key("first_shot_reset_time"),
+        aimed_recoil_scale: key("aimed_recoil_scale"),
+        crouch_recoil_scale: key("crouch_recoil_scale"),
+        kick_time: key("kick_time"),
+    })
+    .unwrap_or(recoil::Tuning::STOCK);
+    Some(recoil::Weapon { kick, tuning })
+}
+
 /// What is wrong with a kit a bot would wear, by the rules a kit is held
 /// to: every item is one the game data has and fits its slot (the
 /// dictionary's `slots_restrictions`), one unit of an item that is no

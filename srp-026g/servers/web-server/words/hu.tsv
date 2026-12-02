@@ -1034,6 +1034,7 @@ Coats of arms and emblems	Címerek és emblémák
 Sold by the factions	A frakciók árulják
 Badges	Jelvények
 Drops	Dropok
+Original drops	Eredeti dropok
 Given	Kiosztott
 Each faction sells its own for silver.	Minden frakció a sajátjait árulja ezüstért.
 Sold for silver: a faction's badge by that faction at the rank it names, the others by every trader.	Ezüstért árulják: egy frakció jelvényét az a frakció, a nevében szereplő rangtól, a többit minden kereskedő.
@@ -1052,3 +1053,10 @@ Shown name (empty: from the user name)	Megjelenített név (üres: a bejelentkez
 User name the player will sign in with	A bejelentkezési név, amellyel a játékos belép
 expired {0} UTC	lejárt {0} UTC
 until {0} UTC	eddig: {0} UTC
+Recovery delay	Visszaállás késleltetése
+Kick time	Rúgás ideje
+Climb limit	Emelkedés határa
+First shot	Első lövés
+First shot after	Első lövés ennyi után
+Aimed	Célozva
+Crouched	Guggolva

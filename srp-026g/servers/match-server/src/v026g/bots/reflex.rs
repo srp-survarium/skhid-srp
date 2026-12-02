@@ -68,7 +68,7 @@ use serde::{Deserialize, Serialize};
 use super::guns::{Arms, Gun, Hands};
 use super::kin::{forward, wrap, yaw_of};
 use super::know::{Memory, SeenTrack, Source, TeamKnowledge};
-use super::recoil::{Cadence, Recoil, kick_of};
+use super::recoil::{Cadence, Recoil, hold_of, kick_of};
 use super::rng::Rng;
 use super::signals::mix;
 use super::tactics::{SpotQuery, Tactics};
@@ -1010,8 +1010,9 @@ impl Reflex {
         let interval_ms = self.recoil.kick().interval_s() * 1000.0;
         let recoil = &mut self.recoil;
         let fire = keys & key::FIRE != 0;
+        let hold = hold_of(keys);
         self.cadence
-            .tick(now, fire, auto, interval_ms, |at| recoil.mean_shot(at));
+            .tick(now, fire, auto, interval_ms, |at| recoil.mean_shot(at, hold));
         taken
     }
 
@@ -2741,7 +2742,7 @@ mod tests {
             let auto = reflex.hands().held().gun.auto;
             let interval_ms = client.kick().interval_s() * 1000.0;
             cadence.tick(now, o.fire, auto, interval_ms, |t| {
-                client.mean_shot(t);
+                client.mean_shot(t, hold_of(keys));
                 shots += 1;
             });
             if o.fire {

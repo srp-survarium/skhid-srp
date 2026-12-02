@@ -930,6 +930,9 @@ items	name	base_cost	premium	like	start
 2676	srp_second_sight	0	false		
 2677	decals_4_83	10000000	true		
 2678	decals_4_84	10000000	true		
+2679	decals_4_85	10000000	true		
+2680	decals_4_86	10000000	true		
+2681	decals_4_87	10000000	true		
 2800	camo_atlas_rust_tiger	1	false		
 2801	camo_atlas_frost_splinter	1	false		
 2802	camo_atlas_quarry	1	false		

@@ -1034,6 +1034,7 @@ Coats of arms and emblems	Herby i emblematy
 Sold by the factions	Sprzedawane przez frakcje
 Badges	Odznaki
 Drops	Dropy
+Original drops	Dropy: oryginalne
 Given	Przyznawane
 Each faction sells its own for silver.	Każda frakcja sprzedaje własne za srebro.
 Sold for silver: a faction's badge by that faction at the rank it names, the others by every trader.	Sprzedawane za srebro: odznakę frakcji sprzedaje ta frakcja od rangi, którą nazywa, pozostałe każdy handlarz.
@@ -1052,3 +1053,10 @@ Shown name (empty: from the user name)	Widoczna nazwa (puste: z loginu)
 User name the player will sign in with	Login, którym gracz będzie się logował
 expired {0} UTC	wygasło {0} UTC
 until {0} UTC	do {0} UTC
+Recovery delay	Opóźnienie powrotu
+Kick time	Czas szarpnięcia
+Climb limit	Limit podrzutu
+First shot	Pierwszy strzał
+First shot after	Pierwszy strzał po
+Aimed	Przy celowaniu
+Crouched	W kucki
