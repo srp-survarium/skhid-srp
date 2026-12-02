@@ -158,8 +158,8 @@ receiving game itself (patch 87), with the same code (`srp-validate`'s typed vie
   `tools/checks.tsv` with every input it reads; a changed file it reports as `not covered` has no
   check yet (docs need none).
 - Where it has no row yet, use the patch's own self-tests and Unicorn check or the movie's
-  Ruffle harness (`selftest_026g.py` is the `selftest` row, and runs at every release in
-  `release/release.sh`). Shell/docs/page-copy changes do not need game builds, Unicorn or unrelated
+  Ruffle harness (`selftest_026g.py` is the `selftest` row; the release skill specifies when to run
+  it at release time). Shell/docs/page-copy changes do not need game builds, Unicorn or unrelated
   server tests. World save/load changes also need `check_world_roundtrip_026g.py` (the
   `ffa-native` check runs it). Reserve full suites for shared infrastructure changes that affect
   them or release validation.
