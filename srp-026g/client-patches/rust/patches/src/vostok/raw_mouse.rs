@@ -63,6 +63,11 @@ impl Rect {
         Rect { left, top, right, bottom }
     }
 
+    /// The one pixel at (`x`, `y`).
+    pub const fn pixel(x: i32, y: i32) -> Rect {
+        Rect { left: x, top: y, right: x.wrapping_add(1), bottom: y.wrapping_add(1) }
+    }
+
     /// Whether the system's `self` is the clip asked for as `asked`: every
     /// edge within two pixels. Windows gives a program that does not scale
     /// itself (the game) the screen in its own pixels, and a clip told in
@@ -72,6 +77,19 @@ impl Rect {
             a.wrapping_sub(b).unsigned_abs() <= 2
         }
         near(self.left, asked.left) && near(self.top, asked.top) && near(self.right, asked.right) && near(self.bottom, asked.bottom)
+    }
+
+    /// Whether the system's `self` is what ClipCursor could make of `asked`:
+    /// not empty and inside it (cut to the screen), give or take what a
+    /// scaled screen's rounding moves an edge (a few pixels at 350 %).
+    pub const fn made_of(self, asked: Rect) -> bool {
+        const FEW: i32 = 8;
+        self.left < self.right
+            && self.top < self.bottom
+            && self.left >= asked.left.saturating_sub(FEW)
+            && self.top >= asked.top.saturating_sub(FEW)
+            && self.right <= asked.right.saturating_add(FEW)
+            && self.bottom <= asked.bottom.saturating_add(FEW)
     }
 }
 
@@ -286,6 +304,14 @@ impl User32 {
         Window::of(unsafe { raw::engine_get_foreground_window(self.foreground) } as usize as u32)
     }
 
+    /// The pixel of the screen at the middle of `window`'s client area;
+    /// None for a window with none (minimized, gone).
+    pub fn middle(self, window: Window) -> Option<Rect> {
+        let Rect { left, top, right, bottom } = self.client(window)?;
+        let half = |from: i32, to: i32| from.wrapping_add(to.wrapping_sub(from) / 2);
+        Some(Rect::pixel(half(left, right), half(top, bottom)))
+    }
+
     /// `window`'s client area on the screen; None for a window with none
     /// (minimized, gone).
     pub fn client(self, window: Window) -> Option<Rect> {
@@ -461,6 +487,37 @@ impl Asked {
     }
 }
 
+/// Whether a match draws a cursor of its own where the system's is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MatchCursor {
+    Hidden,
+    Shown,
+}
+
+impl MatchCursor {
+    /// The game's now. The one reader of the system's cursor is
+    /// `mouse_helper::get_cursor_position` (0x25E4B0, the exe's only call
+    /// of GetCursorPos), from the game world's `on_mouse_move` (0x25D0E0).
+    /// That takes a move while the hud's cursor is shown (`show_cursor`
+    /// 0x23A930, hud +2DCh: the kits, patch 86's Tab list, the replay
+    /// controls), and the main menu's `on_mouse_move` (0x2017A0) gives it
+    /// every move while the menu is shown over the world (+44h). Either
+    /// counts while the game world is the active scene (+D4h): the lobby's
+    /// and the login's cursors move by the mouse's counts (0x26D090).
+    pub fn now(_: &Thread) -> MatchCursor {
+        let game = raw::image::game();
+        // SAFETY: the game is a static object of the image (all 0 before
+        // game::game: nothing shown), its world, hud and menu inside it;
+        // bytes the game's logic thread writes, the caller's (the mouse's
+        // poll and set_exclusive run there).
+        let shown = unsafe {
+            let world = game.world();
+            *world.active() != 0 && (*world.ui().cursor_shown() != 0 || *game.options().shown() != 0)
+        };
+        if shown { MatchCursor::Shown } else { MatchCursor::Hidden }
+    }
+}
+
 /// `window.unhandled` at a WM_KILLFOCUS: the game's window loses the
 /// keyboard, before another window has it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -529,6 +586,11 @@ mod tests {
         assert!(Rect::of(99, 50, 2021, 1131).is(held), "a pixel off");
         assert!(!Rect::of(110, 50, 2030, 1130).is(held), "another place");
         assert!(!Rect::of(0, 0, 2560, 1440).is(held), "the desktop");
+        // what ClipCursor could make of a clip: cut to the screen, rounded
+        assert!(Rect::of(700, 50, 2560, 1130).made_of(Rect::of(700, 50, 2620, 1130)));
+        assert!(Rect::of(2400, 1350, 2404, 1354).made_of(Rect::pixel(2400, 1350)), "a pixel on a screen scaled 350 %");
+        assert!(!Rect::of(0, 0, 2560, 1440).made_of(Rect::pixel(1060, 590)), "refused: the desktop");
+        assert!(!Rect::of(0, 0, 800, 600).made_of(held), "another program's");
     }
 
     #[test]

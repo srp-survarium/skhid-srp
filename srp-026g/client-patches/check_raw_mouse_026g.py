@@ -21,26 +21,42 @@ With raw input:
    the one after it no movement and the same buttons; the first packet is
    said once; the mouse's last state (+14h) is the poll before, as execute
    keeps it; a WM_INPUT of the game's own window passes as in the original;
-3. set_exclusive(1) with the game in front keeps the cursor in the window's
-   client area, returns 1 with the flag set, and lets go of the packets that
-   came before it; a poll tells the system again only when the system no
-   longer has that clip or the window moved (what the system made of a clip,
-   cut to its screen and rounded by its scale, is it);
-4. WM_KILLFOCUS frees the cursor (also one the system cut and rounded) and lets
-   go of the buttons; with another window in front a poll says so once,
-   takes the packets and hands the game nothing, and keeps no cursor;
+3. set_exclusive(1) with the game in front and no cursor of the match's
+   keeps the cursor on the middle pixel of the window's client area, returns
+   1 with the flag set, and lets go of the packets that came before it; a
+   poll tells the system again only when the system no longer has that clip;
+4. WM_KILLFOCUS frees the cursor and lets go of the buttons; with another
+   window in front a poll says so once, takes the packets and hands the game
+   nothing, and leaves the system's clip alone (another program's then, the
+   same as ours or not: Windows drops a clip when the window in front
+   changes, and WM_KILLFOCUS frees ours); a clip told in a poll during which
+   another window came in front is taken back at once; a clip the system did
+   not take (GetClipCursor not what ClipCursor could make of it) is asked
+   again at the next poll;
 5. in front again is said once; set_exclusive(0) frees the cursor; a wider
    clip (another program's) is left alone;
 6. on_activate returns as the original's and lets go of what came before it;
    in none of the above is the device called (no Acquire, Unacquire,
    SetCooperativeLevel, GetDeviceState);
-7. a match's own cursor (its menu's, the Tab list's, the kits'): the game
-   puts it at the client area's middle and reads it back from the system's
-   (mouse_helper::set_cursor_position 0x29A680 and get_cursor_position
-   0x25E4B0, whole, in a window), the system's cursor kept in the clip as
-   Windows keeps it: with the exclusive level the mouse moves it, to every
-   pixel of the client area and to no other (a one-pixel clip had kept it at
-   the middle: the 2026-12-02 report), as in the original exe;
+7. a match's own cursor, in the game's static game (0xA96848: its world's
+   +D4h active, the hud's +2DCh cursor shown, the main menu's +44h shown):
+   the game puts it at the client area's middle and reads it back from the
+   system's (mouse_helper::set_cursor_position 0x29A680 and
+   get_cursor_position 0x25E4B0, whole, in a window with a frame), the
+   system's cursor kept in the clip as Windows keeps it. While playing it is
+   pinned: the mouse moves it nowhere. The engine centres it while it is
+   still pinned (show_cursor runs between two polls), the next poll confines
+   it to the client area, the first move starts where it was shown, and the
+   mouse moves it over the client area and no further, as in the original
+   exe (the pin had kept it at the middle: the 2026-12-02 report); the game's
+   point is the frame's width right of and below the system's
+   (window_origin 0x29A6F0 ignores the frame, a stock imprecision), so a
+   strip that wide along the client's top and left is not reached in a
+   window. The hud's cursor hidden pins it again at the next poll, the menu
+   shown confines it, the menu over the lobby (the world not active) and a
+   hud flag a match left do not; set_exclusive(1) with a cursor shown
+   confines at once; a confined window moved partly off the screen, scaled:
+   told once, what the system made of it is ours, and WM_KILLFOCUS frees it;
 8. a poll on another thread than raw input was asked on frees the cursor,
    says so, and makes the original exe's device calls from then on;
 9. every function returns as the original's (ESP, the lock free, EBX ESI EDI
@@ -79,6 +95,8 @@ WM_KILLFOCUS, WM_INPUT = 0x08, 0xFF
 DATA = 0x30000000
 MOUSE, DEVICE, DEVICE_VTABLE = DATA, DATA + 0x1000, DATA + 0x2000
 HELPER, HELPER_LINK, OUTPUT_WINDOW, OUT = DATA + 0x3000, DATA + 0x3100, DATA + 0x4000, DATA + 0x5000
+GAME = 0xA96848                                  # the static game: its world +18h, the hud world +1FCh, the menu +57F4h
+WORLD_ACTIVE, CURSOR_SHOWN, MENU_SHOWN = GAME + 0x18 + 0xD4, GAME + 0x18 + 0x1FC + 0x2DC, GAME + 0x57F4 + 0x44
 STUBS = DATA + 0x10000
 RETURN = STUBS
 IMPORT_STUBS, DEVICE_STUBS, USER32_STUBS = STUBS + 0x100, STUBS + 0x400, STUBS + 0x800
@@ -90,8 +108,13 @@ STACK = 0x21000000
 KEPT = {UC_X86_REG_EBX: 0x0B0B0B0B, UC_X86_REG_ESI: 0x05050505, UC_X86_REG_EDI: 0x0E0E0E0E,
         UC_X86_REG_EBP: 0x0019FF00}
 # the window's client area on the screen, its caption's height
-ORIGIN, CLIENT, CAPTION = (100, 50), (1920, 1080), 23
+# and its frame's width (the engine's window_origin 0x29A6F0 takes the window's
+# corner and the caption, not the frame: the game's point is the frame's width
+# right of and below the system's)
+ORIGIN, CLIENT, CAPTION, FRAME = (100, 50), (1920, 1080), 23, 3
 CLIENT_RECT = (ORIGIN[0], ORIGIN[1], ORIGIN[0] + CLIENT[0], ORIGIN[1] + CLIENT[1])
+MIDDLE = (ORIGIN[0] + CLIENT[0] // 2, ORIGIN[1] + CLIENT[1] // 2)
+MIDDLE_RECT = (MIDDLE[0], MIDDLE[1], MIDDLE[0] + 1, MIDDLE[1] + 1)
 DESKTOP = (0, 0, 2560, 1440)
 
 
@@ -137,6 +160,8 @@ class Run:
         self.registers, self.windows, self.front, self.clip = registers, windows, WINDOW, None
         # the window's client corner on the screen, a scaled screen, the system's cursor
         self.origin, self.scaled, self.cursor = ORIGIN, False, (0, 0)
+        # the windows in front at the next GetForegroundWindow calls; ClipCursor refused
+        self.fronts, self.refuse = [], False
         # the polling thread is 1; the game's window is the main thread's, the same with one core
         self.inputs, self.queue, self.thread, self.main = {}, [], 1, 5 if cores > 1 else 1
         self.calls, self.lines, self.polls = [], [], 0
@@ -198,7 +223,7 @@ class Run:
             args = [(page, usage, flags, target), args[1], args[2]]
             result = int(self.registers)
         elif name == "GetForegroundWindow":
-            result, record = self.front, False
+            result, record = (self.fronts.pop(0) if self.fronts else self.front), False
         elif name == "GetClientRect":
             assert args[0] == WINDOW, args
             emu.mem_write(args[1], struct.pack("<iiii", 0, 0, *CLIENT))
@@ -213,7 +238,9 @@ class Run:
             result, record = 1, False
         elif name == "ClipCursor":
             asked = self.rect(args[0]) if args[0] else None
-            self.clip, args = asked and cut(asked, self.scaled), [asked]
+            if not self.refuse:
+                self.clip = asked and cut(asked, self.scaled)
+            args = [asked]
             self.move(0, 0)
             result = 1
         elif name == "GetCursorPos":
@@ -227,7 +254,8 @@ class Run:
         elif name == "GetWindowRect":
             assert args[0] == WINDOW, args
             x, y = self.origin
-            emu.mem_write(args[1], struct.pack("<iiii", x, y - CAPTION, x + CLIENT[0], y + CLIENT[1]))
+            emu.mem_write(args[1], struct.pack("<iiii", x - FRAME, y - CAPTION - FRAME, x + CLIENT[0] + FRAME,
+                                               y + CLIENT[1] + FRAME))
             result, record = 1, False
         elif name == "GetRawInputData":
             handle, command, buffer, size_at, header = args
@@ -312,9 +340,22 @@ class Run:
         self.word(OUTPUT_WINDOW + 0x110, WINDOW)
         self.emu.mem_write(OUTPUT_WINDOW + 0x114, b"\1")
         if at is not None:
-            assert self.call(CURSOR_SET, *at, edi=HELPER)[1] == [("SetCursorPos", at[0] + self.origin[0], at[1] + self.origin[1])]
+            # window_origin: the window's corner (less the frame) and the caption
+            put = (at[0] + self.origin[0] - FRAME, at[1] + self.origin[1] - FRAME)
+            assert self.call(CURSOR_SET, *at, edi=HELPER)[1] == [("SetCursorPos", *put)]
         assert self.call(CURSOR_READ, OUT, OUT + 4, ecx=HELPER)[1] == []
         return struct.unpack("<ii", self.emu.mem_read(OUT, 8))
+
+    def seen(self):
+        """The game's point for the system's cursor: window_origin's, clamped
+        to the output window's size as get_cursor_position does."""
+        return tuple(min(max(self.cursor[i] - self.origin[i] + FRAME, 0), CLIENT[i]) for i in (0, 1))
+
+    def show(self, active=1, hud=0, menu=0):
+        """The game's bytes: the game world the active scene, the hud's
+        cursor shown, the main menu shown."""
+        for at, value in ((WORLD_ACTIVE, active), (CURSOR_SHOWN, hud), (MENU_SHOWN, menu)):
+            self.emu.mem_write(at, bytes([value]))
 
     def message(self, message, wparam=0, lparam=0):
         return self.call(MESSAGE_PROCESSOR, WINDOW, message, wparam, lparam)
@@ -359,21 +400,19 @@ def raw_input(original, built):
 
     stale = new.input(0x506, packet(40, 40, buttons=0x4))
     al, flag, calls, lines = new.set_exclusive(1)
-    assert (al, flag, calls, lines) == (1, 1, [stale, ("ClipCursor", CLIENT_RECT)], []), (al, flag, calls, lines)
+    assert (al, flag, calls, lines) == (1, 1, [stale, ("ClipCursor", MIDDLE_RECT)], []), (al, flag, calls, lines)
     assert new.poll()[::2] == ([], (0, 0, 0, 0)), "what came before the level is let go; the clip is the system's already"
+    new.show()                                                   # a match, no cursor of its own: play
+    assert new.poll()[0] == []
     new.clip = None                                              # the system dropped it
-    assert new.poll()[0] == [("ClipCursor", CLIENT_RECT)]
-    new.origin, new.scaled = (1000, 600), True                   # the window moved, partly off the screen; scaled
-    moved = (1000, 600, 1000 + CLIENT[0], 600 + CLIENT[1])
-    assert new.poll()[0] == [("ClipCursor", moved)] and new.clip == (999, 600, 2561, 1441), new.clip
-    assert new.poll()[0] == [], "what the system made of the clip is ours"
-    print("ok 3. set_exclusive(1) keeps the cursor in the window's client area and lets go of what came; a poll tells the system again only when it lost the clip or the window moved")
+    assert new.poll()[0] == [("ClipCursor", MIDDLE_RECT)]
+    print("ok 3. set_exclusive(1) pins the cursor at the window's middle while playing and lets go of what came; a poll tells the system again only when it lost the clip")
 
     taken = [new.input(0x507, packet(9, 9, buttons=0x1))]
     assert new.poll()[::2] == (taken, (9, 9, 0, 0x01))
     passed_on = (0xDEF, [("DefWindowProcA", WINDOW, WM_KILLFOCUS, 0, 0)], [])
     assert old.message(WM_KILLFOCUS) == passed_on
-    assert new.message(WM_KILLFOCUS) == (0xDEF, [("ClipCursor", None), passed_on[1][0]], []), "the cut, rounded clip freed"
+    assert new.message(WM_KILLFOCUS) == (0xDEF, [("ClipCursor", None), passed_on[1][0]], []), "the pin freed"
     assert new.message(WM_KILLFOCUS) == passed_on, "freed once: nothing more to free"
     assert new.clip is None
     new.front = OTHER_WINDOW
@@ -381,11 +420,27 @@ def raw_input(original, built):
     calls, lines, state, _ = new.poll()
     assert (calls, lines, state) == (taken, said("another window in front: no mouse input, 8 packets so far"), (0, 0, 0, 0)), (calls, lines, state)
     assert new.poll()[:3] == ([], [], (0, 0, 0, 0)), "said once"
-    print("ok 4. WM_KILLFOCUS frees the cursor and the buttons; another window in front: said once, a poll hands the game nothing")
+    new.front = WINDOW
+    assert new.poll()[0] == [("ClipCursor", MIDDLE_RECT)]
+    new.front = OTHER_WINDOW                                     # Alt+Tab to a program that clips the same pixel
+    assert new.poll()[0] == [] and new.clip == MIDDLE_RECT, "a poll behind leaves the system's clip alone"
+    assert new.message(WM_KILLFOCUS)[1][0] == ("ClipCursor", None), "WM_KILLFOCUS frees ours"
+    new.front, new.fronts = WINDOW, [WINDOW, OTHER_WINDOW]       # another window came in front during the poll
+    calls = new.poll()[0]
+    assert calls == [("ClipCursor", MIDDLE_RECT), ("ClipCursor", None)] and new.clip is None, calls
+    new.refuse = True                                            # a clip the system did not take
+    assert new.poll()[0] == [("ClipCursor", MIDDLE_RECT)] and new.clip is None
+    assert new.poll()[0] == [("ClipCursor", MIDDLE_RECT)], "asked again"
+    new.refuse = False
+    assert new.poll()[0] == [("ClipCursor", MIDDLE_RECT)] and new.poll()[0] == []
+    new.message(WM_KILLFOCUS)
+    new.front = OTHER_WINDOW
+    assert new.poll()[0] == []
+    print("ok 4. WM_KILLFOCUS frees the cursor and the buttons; another window in front: said once, a poll hands the game nothing and leaves the system's clip alone; a clip told as another window came in front is taken back; a refused clip is asked again")
 
-    new.front, new.origin, new.scaled = WINDOW, ORIGIN, False
+    new.front = WINDOW
     calls, lines, _, _ = new.poll()
-    assert (calls, lines) == ([("ClipCursor", CLIENT_RECT)], said("the game in front")), (calls, lines)
+    assert (calls, lines) == ([("ClipCursor", MIDDLE_RECT)], said("the game in front")), (calls, lines)
     al, flag, calls, lines = new.set_exclusive(0)
     assert (al, flag, calls, lines) == (1, 0, [("ClipCursor", None)], []), (al, flag, calls)
     new.set_exclusive(1)
@@ -403,23 +458,50 @@ def raw_input(original, built):
     print("ok 6. on_activate lets go of what came; it, set_exclusive and the poll never call the DirectInput device")
 
     old.set_exclusive(1, acquires=[0])
-    assert new.set_exclusive(1)[2] == [("ClipCursor", CLIENT_RECT)]
+    assert new.set_exclusive(1)[2] == [("ClipCursor", MIDDLE_RECT)]
     middle = (CLIENT[0] // 2, CLIENT[1] // 2)
+    new.move(300, 300)
+    assert new.cursor == MIDDLE and new.game_cursor() == new.seen(), "pinned while playing: the mouse moves it nowhere"
     for run in (old, new):                                       # the original's stub device clips nothing
-        assert run.game_cursor(middle) == middle, "the cursor shown centred"
+        run.show(hud=1)                                          # show_cursor: +2DCh, then the centring
+        start = run.game_cursor(middle)
+        assert start == run.seen() == (middle if run is old else (middle[0] + FRAME, middle[1] + FRAME)), start
+        if run is new:                                           # put at the pin: the client's true middle
+            assert run.poll()[0] == [("ClipCursor", CLIENT_RECT)], "the next poll confines it"
+            assert run.cursor == MIDDLE and run.game_cursor() == start, "the first move starts where it was shown"
         run.move(300, -200)
-        assert run.game_cursor() == (middle[0] + 300, middle[1] - 200), "the mouse moves it"
-        run.move(-5000, -5000)
-        assert run.game_cursor() == (0, 0)
+        assert run.game_cursor() == (start[0] + 300, start[1] - 200), "the mouse moves it"
+    new.move(-5000, -5000)
+    assert new.cursor == ORIGIN and new.game_cursor() == (FRAME, FRAME), "the client's corner: the frame's strip unreached"
     new.move(5000, 5000)
-    assert new.game_cursor() == (CLIENT[0] - 1, CLIENT[1] - 1)
-    assert new.cursor == (CLIENT_RECT[2] - 1, CLIENT_RECT[3] - 1), "the system's cursor in the client area"
-    print("ok 7. a match's own cursor: shown centred, the mouse moves it to every pixel of the client area and the system's no further")
+    assert new.cursor == (CLIENT_RECT[2] - 1, CLIENT_RECT[3] - 1) and new.game_cursor() == CLIENT, "the system's cursor in the client area"
+    new.show(hud=0)                                              # the cursor hidden: play again
+    assert new.poll()[0] == [("ClipCursor", MIDDLE_RECT)] and new.cursor == MIDDLE
+    new.show(menu=1)                                             # Esc: the main menu over the match
+    assert new.poll()[0] == [("ClipCursor", CLIENT_RECT)]
+    new.move(-400, 100)
+    assert new.game_cursor() == (middle[0] + FRAME - 400, middle[1] + FRAME + 100), "the menu's cursor moves"
+    new.show(active=0, menu=1)                                   # the menu over the lobby: its cursor moves by counts
+    assert new.poll()[0] == [("ClipCursor", MIDDLE_RECT)]
+    new.show(active=0, hud=1)                                    # a hud flag a match left: not the lobby's
+    assert new.poll()[0] == []
+    new.show(hud=1)
+    assert new.set_exclusive(1)[2] == [("ClipCursor", CLIENT_RECT)], "set_exclusive with a cursor shown confines at once"
+    new.origin, new.scaled = (1000, 600), True                   # the window moved, partly off the screen; scaled
+    moved = (1000, 600, 1000 + CLIENT[0], 600 + CLIENT[1])
+    assert new.poll()[0] == [("ClipCursor", moved)] and new.clip == (999, 600, 2561, 1441), new.clip
+    assert new.poll()[0] == [], "what the system made of the clip is ours"
+    assert new.message(WM_KILLFOCUS)[1][0] == ("ClipCursor", None) and new.clip is None, "the cut, rounded clip freed"
+    new.origin, new.scaled = ORIGIN, False
+    assert new.poll()[0] == [("ClipCursor", CLIENT_RECT)]
+    new.show(hud=0)
+    assert new.poll()[0] == [("ClipCursor", MIDDLE_RECT)]
+    print("ok 7. pinned while playing; a match's own cursor (the hud's, the main menu's) confined at the next poll, starting where the engine centred it, moved by the mouse over the client area (the frame's strip at its top and left unreached, as window_origin ignores the frame); pinned again when hidden, and over the lobby; the cut, rounded clip freed at WM_KILLFOCUS")
 
     new.thread, old.polls = 2, new.polls                         # the stub device's state is its poll's number
     o, n = old.poll(reads=[0]), new.poll(reads=[0])
     assert n[1] == said("polled on another thread than raw input was asked on: the mouse is DirectInput's"), n[1]
-    assert n[0] == [("ClipCursor", None)] + o[0] and o[0] == [("GetDeviceState", DEVICE, 0x14)], (o[0], n[0])
+    assert n[0] == [("ClipCursor", None)] + o[0] and o[0] == [("GetDeviceState", DEVICE, 0x14)], (o[0], n[0])  # the pin freed
     assert n[2] == o[2], "the mouse's state"
     assert new.poll(reads=[0]) == old.poll(reads=[0]), "the device's from then on"
     print("ok 8. a poll on another thread than the inbox's: the cursor freed, one line, the original exe's device calls")

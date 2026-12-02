@@ -10,11 +10,12 @@
 //! With this patch the device is never asked for. The mouse's raw input,
 //! which no other program can hold, is posted to a window of the polling
 //! thread's own, and every poll takes all of it that has come: as fresh as
-//! the device's state was. Where the engine wanted the exclusive level, the
-//! cursor is kept in the game's window's client area while it is in front,
-//! so no click leaves the game; it still moves there, as under DirectInput,
-//! since a match's own cursor (its menu, the kits) is the system's. Elsewhere
-//! it is free, and the game's own cursor follows it as before.
+//! the device's state was. Where the engine wanted the exclusive level and
+//! the game is in front, no click leaves the game: the cursor is kept on the
+//! middle pixel of the window's client area, or in that area while a match
+//! draws a cursor of its own where the system's is (its menu, the kits, the
+//! Tab list), which the mouse then moves as under DirectInput. Elsewhere it
+//! is free, and the game's own cursor follows it as before.
 //!
 //! When Windows refuses raw input, the engine's DirectInput code runs as it
 //! did (patch 202's lines then say what the device answers).
@@ -23,7 +24,9 @@
 
 use crate::vostok::log::{Piece::*, line};
 use crate::vostok::mouse_device::Level;
-use crate::vostok::raw_mouse::{Asked, Buttons, FOCUS_LOST, FocusLost, Inbox, Motion, Packet, Polled, Rect, Refused, Sample, User32, Window};
+use crate::vostok::raw_mouse::{
+    Asked, Buttons, FOCUS_LOST, FocusLost, Inbox, MatchCursor, Motion, Packet, Polled, Rect, Refused, Sample, User32, Window,
+};
 use crate::vostok::{Context, Flow, Lock, NoExit, RawMouseOnActivateExit, RawMouseOnLevelExit, RawMouseOnPollExit, Thread, ThreadBound};
 
 /// The message `window.unhandled`'s entry calls [`on_message`] for.
@@ -60,6 +63,35 @@ impl Pending {
     /// A poll: what it hands the game, and what is left (the buttons held).
     pub fn polled(self) -> (Pending, Sample) {
         (Pending { sample: Sample { x: 0, y: 0, wheel: 0, held: self.sample.held }, place: self.place }, self.sample)
+    }
+}
+
+/// Where the cursor is wanted while the game's window is in front.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wanted {
+    /// Anywhere: the non-exclusive level (the login and the lobby in a
+    /// window, whose cursor is the system's).
+    Free,
+    /// On the client area's middle pixel: the exclusive level with no
+    /// cursor of the match's own (play; the login and the lobby in
+    /// fullscreen, whose cursor moves by the mouse's counts).
+    Pinned,
+    /// In the client area: the exclusive level while a match draws its
+    /// cursor where the system's is.
+    Confined,
+}
+
+impl Wanted {
+    /// For the level the engine wants and the match's cursor, asked only
+    /// for the exclusive level.
+    pub fn of(level: Level, cursor: impl FnOnce() -> MatchCursor) -> Wanted {
+        match level {
+            Level::Exclusive => match cursor() {
+                MatchCursor::Hidden => Wanted::Pinned,
+                MatchCursor::Shown => Wanted::Confined,
+            },
+            Level::NonExclusive => Wanted::Free,
+        }
     }
 }
 
@@ -121,7 +153,12 @@ impl Raw {
         match self.cursor.then(wanted, || user.clip()) {
             Some(Clip::To(asked)) => {
                 user.confine(Some(asked));
-                self.cursor = Cursor::Kept { asked, held: user.clip().unwrap_or(asked) };
+                // ours only when it is what the system could make of it (a
+                // refused or at once replaced clip is asked again next poll)
+                self.cursor = match user.clip() {
+                    Some(held) if held.made_of(asked) => Cursor::Kept { asked, held },
+                    _ => Cursor::Free,
+                };
             }
             Some(Clip::Off) => user.confine(None),
             None => {}
@@ -131,11 +168,14 @@ impl Raw {
         }
     }
 
-    /// The cursor where `level` wants it: in the window's client area for
-    /// the exclusive one while the window is in front, else free. Says whether
-    /// the window is in front, and writes a line when that changed: a mouse
-    /// that does nothing with another window in front is in the log.
-    fn hold(&mut self, window: Window, level: Level) -> bool {
+    /// The cursor where `level` and the match want it ([`Wanted`]) while
+    /// the window is in front. With another window in front the system's
+    /// clip is left alone: Windows drops a clip when the window in front
+    /// changes, WM_KILLFOCUS frees ours ([`on_message`]), and a clip the
+    /// same as ours then is another program's. Says whether the window is
+    /// in front, and writes a line when that changed: a mouse that does
+    /// nothing with another window in front is in the log.
+    fn hold(&mut self, thread: &Thread, window: Window, level: Level) -> bool {
         let front = self.user.front() == Some(window);
         let seen = if front { Seen::InFront } else { Seen::Behind };
         if seen != self.seen {
@@ -146,9 +186,21 @@ impl Raw {
                 line(&[Text("raw_mouse: another window in front: no mouse input, "), Dec(self.packets), Text(" packets so far")]);
             }
         }
-        let wanted = if front && level == Level::Exclusive { self.user.client(window) } else { None };
+        if !front {
+            return false;
+        }
+        let wanted = match Wanted::of(level, || MatchCursor::now(thread)) {
+            Wanted::Free => None,
+            Wanted::Pinned => self.user.middle(window),
+            Wanted::Confined => self.user.client(window),
+        };
         self.keep(wanted);
-        front
+        // a clip told as another window came in front: no poll would free it
+        if self.user.front() != Some(window) {
+            self.keep(None);
+            return false;
+        }
+        true
     }
 
     /// Takes the packets that have come into `pending`. False on another
@@ -234,7 +286,7 @@ impl Source {
             return None;
         }
         // a button's release goes to the window in front: none stays held
-        if !device.hold(window, level) {
+        if !device.hold(thread, window, level) {
             device.pending = Pending::NONE;
         }
         let (pending, sample) = device.pending.polled();
@@ -264,7 +316,7 @@ pub fn on_level(ctx: &mut Context<'_>) -> Flow<RawMouseOnLevelExit> {
     let ours = MOUSE.with(ctx.thread(), |mouse| {
         let device = mouse.device(ctx.thread(), asked.window)?;
         device.forget(ctx.thread());
-        device.hold(asked.window, asked.level);
+        device.hold(ctx.thread(), asked.window, asked.level);
         Some(())
     });
     if ours.is_some() { Flow::Exit(RawMouseOnLevelExit::Set) } else { Flow::Continue }
@@ -323,6 +375,14 @@ mod tests {
     }
 
     #[test]
+    fn the_cursor_is_pinned_while_playing_and_confined_while_a_match_shows_one() {
+        let never = || -> MatchCursor { panic!("asked only for the exclusive level") };
+        assert_eq!(Wanted::of(Level::Exclusive, || MatchCursor::Hidden), Wanted::Pinned);
+        assert_eq!(Wanted::of(Level::Exclusive, || MatchCursor::Shown), Wanted::Confined);
+        assert_eq!(Wanted::of(Level::NonExclusive, never), Wanted::Free);
+    }
+
+    #[test]
     fn the_system_is_told_only_what_it_does_not_have() {
         let (client, moved) = (Rect::of(100, 50, 2020, 1130), Rect::of(700, 50, 2620, 1130));
         // the window partly off a screen of 2560 x 1440: the system cuts the clip
@@ -333,6 +393,10 @@ mod tests {
         assert_eq!(Cursor::Free.then(Some(client), desktop), Some(Clip::To(client)));
         assert_eq!(kept.then(Some(client), || Some(client)), None);
         assert_eq!(kept.then(Some(client), desktop), Some(Clip::To(client)));
+        // pinned and confined, both ways
+        let pin = Rect::of(1060, 590, 1061, 591);
+        assert_eq!(kept.then(Some(pin), || Some(client)), Some(Clip::To(pin)));
+        assert_eq!(Cursor::Kept { asked: pin, held: pin }.then(Some(client), || Some(pin)), Some(Clip::To(client)));
         // the window moved; what the system made of the clip is ours
         assert_eq!(kept.then(Some(moved), || Some(client)), Some(Clip::To(moved)));
         let kept = Cursor::Kept { asked: moved, held: cut };

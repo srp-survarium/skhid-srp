@@ -48,8 +48,14 @@ The rules that the code and the check follow. Code: the Rust patch `raw_mouse`
     `game_options::activate` 0x200F50; no set_exclusive) is an input handler at priority 5 whose
     `on_mouse_move` (0x2017A0) gives each move to the scene's handler (a dynamic_cast of
     base_game_scene to vostok::input::handler, slot +0Ch: 0x25D0E0) and draws its pointer at
-    game world +8Ch, +90h. So stock 0.26g on Windows moved the system's cursor at the exclusive
-    level (hidden), or no kit nor the Esc menu could be clicked in a match.
+    game world +8Ch, +90h; it neither centres the cursor nor shows the hud's (+2DCh stays as it
+    was) nor changes the level. 0x25E4B0 is the exe's one call of GetCursorPos. So stock 0.26g on
+    Windows must have moved the system's cursor at the exclusive level (hidden), or no kit nor the
+    Esc menu could be clicked in a match: inferred from the game's needs, not run, and not known
+    from DirectInput itself.
+  - The login's and the lobby's cursor (`on_mouse_move` 0x26D090, both handlers' slot +0Ch) moves
+    by the mouse's counts in fullscreen (the output window's +114h 0) and reads the system's
+    cursor only in a window, at the non-exclusive level.
 - **The patch.** The device is created as before and never acquired. Four hooks:
   - `mouse.poll` (0x3B96CC, before GetDeviceState): the state is the raw input since the last
     poll (the movement's and the wheel's sum, the buttons held now); `execute` goes on at its own
@@ -73,23 +79,48 @@ The rules that the code and the check follow. Code: the Rust patch `raw_mouse`
   reports places, not movement (a remote desktop's, a tablet's), moves by the pixels between its
   places. Nothing a match computes changes: the same input, from another API.
 - **The cursor.**
-  - Exclusive level wanted (a match; the login and the lobby in fullscreen) and the game in
-    front: the system's cursor is kept in the window's client area (ClipCursor to it), so no
-    click lands outside the game, and the mouse still moves it there: a match's menu, Tab list
-    and kits draw their cursor where it is. The first version kept it on the client area's middle
-    pixel: in a match those cursors stood at the centre (the owner, 2026-12-02, borderless:
-    "cursor is stuck at the center", the Esc menu and Tab+Ctrl). The poll tells the system again
-    only when the system no longer has that clip (a window move, a loss of the focus, another
-    program).
-  - Otherwise (the login and the lobby in a window) it is free, and the game's cursor follows it
-    as before.
-  - set_exclusive frees or keeps it at once, the poll every time it runs, WM_KILLFOCUS frees it
-    before another window has the keyboard (Windows drops a clip at an Alt-Tab, not at the Start
-    menu's opening).
+  - One state says where it is wanted while the game is in front (`Wanted`):
+    - **Pinned** to the middle pixel of the window's client area (ClipCursor to it): the
+      exclusive level (a match; the login and the lobby in fullscreen) with no cursor of a
+      match's own. No click lands outside the game, and the cursor never rests at a screen edge
+      (an auto-hidden taskbar, a desktop's hot corner, an overlay over the client area).
+    - **Confined** to the client area: the exclusive level while a match draws a cursor where
+      the system's is (`MatchCursor`): the game world the active scene (+D4h) and the hud's
+      cursor shown (+2DCh: the kits, patch 86's Tab list, the replay controls) or the main menu
+      shown over it (+44h, its own test: Esc does not set +2DCh). Read at every poll and
+      set_exclusive from the static game (`survarium::image::game`, 0xA96848: game::game
+      constructs it in place, 0x1E8B33; its world +18h, hud world +1FCh, menu +57F4h), bytes the
+      logic thread the poll runs on writes. The mouse moves the cursor there, and the game's
+      cursor with it. Over the lobby (the world not active) the menu's cursor moves by counts:
+      pinned.
+    - **Free** at the non-exclusive level (the login and the lobby in a window): the game's
+      cursor follows the system's as before.
+  - The first version pinned in every case: a match's cursors stood at the centre (the owner,
+    2026-12-02, borderless and not: "cursor is stuck at the center", the Esc menu and Tab+Ctrl).
+  - Pinned to confined: `show_cursor` centres the cursor (SetCursorPos, 0x29A680) as it shows it,
+    between two polls, so on the pin, which is the client's middle; the next poll confines it
+    where it is, and the first move starts there. The Esc menu does not centre: its pointer
+    starts at the middle, where the pin kept the system's cursor. A move in the same tick as the
+    opening reads the middle. Confined to pinned: Windows pulls the cursor into the pin.
+  - In a window the game's point is the frame's width right of and below the system's
+    (`window_origin` 0x29A6F0 takes the window's corner and the caption, not the frame): a strip
+    that wide along the client's top and left cannot be reached by the game's cursor while it is
+    confined (stock imprecision, unchanged).
+  - In exclusive fullscreen on a monitor not at the desktop's origin, `window_origin` is 0,0
+    (stock), so the game reads the desktop's point less nothing, clamped to its size: there a
+    confined cursor sticks at an edge (stock's moved across monitors). Not changed here.
+  - set_exclusive keeps, moves or frees it at once, the poll every time it runs with the game in
+    front. With another window in front the poll leaves the system's clip alone (another
+    program's then, even the same rectangle as ours): Windows drops a clip when the window in
+    front changes (an Alt-Tab), and WM_KILLFOCUS frees ours before another window has the
+    keyboard (the Start menu's opening, which keeps clips). A clip told in a poll during which
+    another window came in front is taken back at once.
   - Windows cuts a clip to its screen (a window partly off it), and a scaled screen (the game does
     not scale itself) rounds it: the patch keeps what the system made of its clip (GetClipCursor
-    right after ClipCursor), and the system's clip is the patch's while it is that within two
-    pixels an edge. Another clip is another program's and is left alone.
+    right after ClipCursor) when it is what ClipCursor could make of it (not empty, inside the
+    rectangle asked give or take 8 pixels an edge), else it asks again at the next poll (a
+    refused or at once replaced clip). The system's clip is the patch's while it is that within
+    two pixels an edge; another clip is another program's and is left alone.
 - **Another window in front:** raw input stops by itself for another program's window (no input
   sink); the poll takes what comes, hands the game nothing and lets go of the buttons (their
   release goes to the other window).
@@ -114,12 +145,19 @@ The rules that the code and the check follow. Code: the Rust patch `raw_mouse`
   on_activate and the window procedure whole, the device and user32 stubbed: no device call, the
   window made and the mouse registered once, the packets' sum and buttons in the mouse's state,
   what came before a level let go, the clip told and freed as above, the lines, the refused cases
-  and the other thread's poll making the original's device calls; a match's cursor through the
-  game's 0x29A680 and 0x25E4B0, with a cursor that Windows keeps in the clip: shown centred, the
-  mouse moves it to every pixel of the client area and the system's no further; with the first
-  version's clip it read 960,540 after every move).
+  and the other thread's poll making the original's device calls; pinned while playing,
+  confined while the hud's cursor or the menu is shown and pinned again after, both ways at the
+  next poll, the menu over the lobby pinned; a match's cursor through the game's 0x29A680 and
+  0x25E4B0 in a window with a frame, with a cursor that Windows keeps in the clip: centred on the
+  pin, the first move from there, the mouse moving it over the client area and the system's no
+  further; with the first version's clip it read 960,540 after every move; a behind poll leaving
+  the system's clip, a clip told as another window came in front taken back, a refused clip
+  asked again).
 - **Played:** the first version (the packets through the game's own window, a frame late) under
   Wine 11.8 (Wayland driver, fullscreen) by the owner on 2026-12-02: the login, the lobby, a match
   and switching windows as before; main's of that day (the pixel's clip) in a match, borderless,
   where the Esc menu's and the Tab list's cursor stood at the centre.
-  **The client-area clip is not played, and none was run on Windows.**
+  **The pinned and confined cursor is not played, and none was run on Windows.** Not known
+  either: what Wine's Wayland driver does with a client-sized clip and a hidden cursor (whether
+  the aim's raw motion goes on at its edges; the confined cursor is only the menus', not the
+  aim's).
