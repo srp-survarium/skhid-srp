@@ -143,7 +143,8 @@ pub enum CreateError {
     /// No players, or more than 20.
     Roster(usize),
     /// Not a map and mode the client can play; with the server's bots in
-    /// the match, not one they play (modes 2 to 4).
+    /// the match, not one of the 16 supported Player vs Bots maps in
+    /// batteries or Team Deathmatch (`session::v026g::pvb::MAPS`).
     Map(maps::MapId),
     /// Two places have the same session.
     DuplicateSession(u32),
@@ -512,10 +513,13 @@ impl MatchRegistry {
         }
         let played = setup.played;
         let map = played.map();
-        // The server's bots are put in the modes `Mode::of_match` gives: none in timed batteries, Research, Free for All,
-        // Freeze Tag or Artifact Hunt.
-        if crate::v026g::bots::objective::Mode::of_match(map.mode.rules()).is_err()
-            && setup.players.iter().any(|player| player.driven)
+        // The server's bots play only on the 16 offered Player vs Bots maps (`session::v026g::pvb::MAPS`:
+        // the eight day levels in batteries and Team Deathmatch, verified by `Mode::of_match`): none in
+        // other modes (timed batteries, Research, Free for All, Freeze Tag, Artifact Hunt, Blackout) and
+        // none on other maps or weathers (evening, rain, London, 0.21, STALKER).
+        if setup.players.iter().any(|player| player.driven)
+            && (!session::v026g::pvb::MAPS.contains(&map.id)
+                || crate::v026g::bots::objective::Mode::of_match(map.mode.rules()).is_err())
         {
             return Err(CreateError::Map(map.id));
         }

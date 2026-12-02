@@ -509,7 +509,7 @@ impl Stack {
         // store, its tuning at the start). The match server builds no map at load.
         // A lobby left `Unchecked` (`Options::local`, the end-to-end tests: no match files) stays so.
         if options.lobby.pvb.enabled && options.lobby.pvb.map_files != lobby::pvb::MapFiles::Unchecked {
-            let mut projects: Vec<&str> = survarium::v026g::maps::playable().map(|map| map.project).collect();
+            let mut projects: Vec<&str> = lobby::pvb::offered_maps().map(|map| map.project).collect();
             projects.sort_unstable();
             projects.dedup();
             let started = std::time::Instant::now();
