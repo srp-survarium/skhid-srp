@@ -89,7 +89,7 @@ float3 view_point(float2 tc, float z)
 
 float depth_at(float2 tc)
 {
-    return t_frame_depth_downsampled.SampleLevel(s_accumulator, tc, 0).x;
+    return t_position.SampleLevel(s_position, tc, 0).x;
 }
 
 // The view-space point at the texel `tc` is at the centre of.
@@ -109,9 +109,12 @@ float3 tangent(float3 p, float3 a, float3 b)
 
 float4 main(v2p i) : SV_Target
 {
-    // The depth target's texels: every point is taken at a texel's centre.
+    // AO is drawn at half resolution. ssao_downsample_depth.ps averages nine
+    // depths: where a rail crosses a wall, that average can lie in empty space.
+    // Reconstruct the receiver and its blockers on the full-resolution depth
+    // grid so a camera turn does not turn a mixed texel into a moving shadow.
     float2 size;
-    t_frame_depth_downsampled.GetDimensions(size.x, size.y);
+    t_position.GetDimensions(size.x, size.y);
     float2 texel = 1 / size;
     float2 centre = (floor(i.tc * size) + 0.5) * texel;
 
@@ -127,7 +130,7 @@ float4 main(v2p i) : SV_Target
     float3 up = tangent(p, point_at(centre + float2(0, texel.y)), point_at(centre - float2(0, texel.y)));
     float3 shape = normalize(cross(across, up));
     shape = dot(shape, p) > 0 ? -shape : shape;
-    float3 shading = view_normal(i.tc);
+    float3 shading = view_normal(centre);
     float3 n = normalize(lerp(shading, shape, saturate((dot(shading, shape) - 0.3) * (1 / 0.3))));
     float radius = lerp(0.3, ao_parameters.y, saturate((z - 0.25) * 2));
     float falloff = -3 / (radius * radius);
@@ -176,6 +179,6 @@ float4 main(v2p i) : SV_Target
     float ao = pow(1 - min(sum / (SAMPLES * 0.75), 1), 4 * ao_parameters.x);
     // The bindings the effect makes stay the shader's (never true: a radius is finite).
     if (ao_parameters.y > 1e30)
-        ao += t_random_rotates.SampleLevel(s_base, i.tc, 0).x + t_position.SampleLevel(s_position, i.tc, 0).x;
+        ao += t_random_rotates.SampleLevel(s_base, i.tc, 0).x + t_frame_depth_downsampled.SampleLevel(s_accumulator, i.tc, 0).x;
     return float4(lerp(ao, 1, fade), 0, 0, 0);
 }
