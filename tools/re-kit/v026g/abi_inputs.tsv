@@ -7154,3 +7154,9 @@ va	name	location	role	basis
 0x0037a0e0	vostok::network::match_client::new_packet	entry ESP+4	the message's id, its first byte on the wire (push 46h at 0x27095C, send_apply_decal; push 4Eh at 0x26B691, find_players)	observed
 0x00379640	vostok::network::match_client::enqueue	entry ESP+4	the match client the message was begun on, the lobby client+8 for the lobby's (push ebp at 0x270A0F, send_apply_decal)	observed
 0x00379640	vostok::network::match_client::enqueue	entry ESP+8	the packet new_packet gave, its fields written (push edi at 0x270A0E, send_apply_decal; shared_upgrades_026g.asm's drop_upgrade the same)	observed
+0x002c6640	math::half2::add [descriptive]	EAX	first half2 (4 bytes)	observed
+0x002c6640	math::half2::add [descriptive]	ECX	second half2 (4 bytes)	observed
+0x002c6640	math::half2::add [descriptive]	ESI	destination half2	observed
+0x000f67b0	math::half::add [descriptive]	EDX	first half (low 16 bits)	observed
+0x000f67b0	math::half::add [descriptive]	entry ESP+4	second half (low 16 bits); caller pops	observed
+0x001fcb00	survarium::player_input_times::allocate_node [descriptive]	EAX	list: a place's network input times (game_world_core+0xE3E4 + place*0x190)	observed

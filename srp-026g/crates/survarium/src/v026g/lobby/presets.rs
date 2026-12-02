@@ -20,7 +20,7 @@ pub const PRESETS_FIRST: u32 = 2_090_000_000;
 pub const PRESET_CHOOSE_BASE: u32 = PRESETS_FIRST + 10;
 /// `PERK_BASE + kit × 10 + perk × 2 + code`: the kit `kit` (0 to 2, the account's kits in order,
 /// as the list's [`PERKS`] row) takes or declines the slot of `perk` ([`SlotPerk::index`]: 0
-/// Artifact Container, 1 Deep Pockets or Supply Pocket), `code` [`PerkSlot::code`] (1 taken, 2
+/// Artifact Container, 1 Deep Pockets), `code` [`PerkSlot::code`] (1 taken, 2
 /// declined): 1 the container, 2 the pocket again; 3 the pocket, 4 the second weapon again.
 pub const PERK_BASE: u32 = PRESETS_FIRST + 20;
 /// The last start.
