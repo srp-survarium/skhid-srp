@@ -3746,9 +3746,9 @@ st_srp_artefact_533_description	Aktiviranje Živokosti vraća svu izdržljivost.
 st_srp_artefact_533_name	Živokost II
 st_srp_artefact_534_description	Posle smrti artefakti opreme prelaze u opremu sa kojom se ponovo pojavljuješ, koliko stane u njene kontejnere.
 st_srp_artefact_534_name	Kurir
-st_srp_artefact_541_description	Pasivni efekti tvojih artefakata deluju i na žive saigrače u krugu od 9 m.
+st_srp_artefact_541_description	Pasivni efekti tvojih artefakata deluju i na žive saigrače u krugu od {skills_table/541/1} m.
 st_srp_artefact_541_name	Rezonanca
-st_srp_artefact_542_description	Aktivirani artefakti deluju i na žive saigrače u krugu od 6 m. "Oni sijaju, ti blistaš"
+st_srp_artefact_542_description	Aktivirani artefakti deluju i na žive saigrače u krugu od {skills_table/542/1} m. "Oni sijaju, ti blistaš"
 st_srp_artefact_542_name	Kaskada
 st_srp_artefact_points	 poena
 st_srp_artefact_wear	Trošenje artefakta po aktivaciji
@@ -4469,7 +4469,7 @@ st_srp_technical_433_description	Tvoje zamke u koje je pucano ponovo se otvaraju
 st_srp_technical_433_name	Ponovno nameštanje
 st_srp_technical_441_description	Tvoj dim je blago zelen i truje neprijatelje u njemu; boca s kiseonikom štiti. Dimna granata zauzima 1,5 mesta u džepu. Toksična šteta:
 st_srp_technical_441_name	Otrovni dim
-st_srp_technical_442_description	Posle svakih 20 s neprekidnog korišćenja boce s kiseonikom i kad se isprazni: +10% brzine na 20 s i puna energija.
+st_srp_technical_442_description	Posle svakih 20 s neprekidnog korišćenja boce s kiseonikom i kad se isprazni: +{skills_table/442/1 1-%}% brzine na 20 s i puna energija.
 st_srp_technical_442_name	Kiseonički nalet
 st_srp_technical_443_description	Ubistvo tvojom granatom vraća jednu granatu.
 st_srp_technical_443_name	Strvinar

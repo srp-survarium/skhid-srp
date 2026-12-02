@@ -3746,9 +3746,9 @@ st_srp_artefact_533_description	Das Aktivieren eines Lebknochens stellt die ganz
 st_srp_artefact_533_name	Lebknochen II
 st_srp_artefact_534_description	Nach dem Tod wandern die Artefakte deiner Ausrüstung in die Ausrüstung, mit der du wieder erscheinst, so viele ihre Behälter fassen.
 st_srp_artefact_534_name	Kurier
-st_srp_artefact_541_description	Die passiven Wirkungen deiner Artefakte wirken auch auf lebende Teamkameraden im Umkreis von 9 m.
+st_srp_artefact_541_description	Die passiven Wirkungen deiner Artefakte wirken auch auf lebende Teamkameraden im Umkreis von {skills_table/541/1} m.
 st_srp_artefact_541_name	Resonanz
-st_srp_artefact_542_description	Aktivierte Artefakte wirken auch auf lebende Teamkameraden im Umkreis von 6 m. "Sie leuchten, du strahlst"
+st_srp_artefact_542_description	Aktivierte Artefakte wirken auch auf lebende Teamkameraden im Umkreis von {skills_table/542/1} m. "Sie leuchten, du strahlst"
 st_srp_artefact_542_name	Kaskade
 st_srp_artefact_points	 Punkte
 st_srp_artefact_wear	Artefaktverschleiß pro Aktivierung
@@ -4469,7 +4469,7 @@ st_srp_technical_433_description	Deine Fallen, auf die geschossen wurde, öffnen
 st_srp_technical_433_name	Nachspannen
 st_srp_technical_441_description	Dein Rauch ist leicht grün und vergiftet Gegner darin; eine Sauerstoffflasche schützt. Eine Rauchgranate belegt 1,5 Taschenplätze. Giftschaden:
 st_srp_technical_441_name	Giftrauch
-st_srp_technical_442_description	Nach je 20 s ununterbrochener Nutzung der Sauerstoffflasche und wenn sie leer ist: +10% Tempo für 20 s und volle Energie.
+st_srp_technical_442_description	Nach je 20 s ununterbrochener Nutzung der Sauerstoffflasche und wenn sie leer ist: +{skills_table/442/1 1-%}% Tempo für 20 s und volle Energie.
 st_srp_technical_442_name	Sauerstoffschub
 st_srp_technical_443_description	Ein Kill mit deiner Granate gibt dir eine Granate zurück.
 st_srp_technical_443_name	Plünderer

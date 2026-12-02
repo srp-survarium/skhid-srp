@@ -54,6 +54,8 @@ names it and the content build writes it in (`localization_026g.VALUE`, `fill_va
   naming that key (for a text no config names, as `st_map_hint_13_3`).
 - `{a/b|c/d}`: each path holds it too. ` %` after the paths writes a fraction as a percent (0.05 and
   -0.05: `5`), ` 1-%` a multiplier's change (0.95: `5`); the text has the `%` and says which way.
+- `{skills_table/541/1}`: a value of the skills table (`crates/skills-table/skills.tsv`, the
+  [notes](../../docs/notes/skills-table.md)), skill 541 at rank 1; with ` %` or ` 1-%` as above.
 - No config naming the key, a config without the path, or two numbers stop the build.
 - The sentence gives the number no grammar of its own ("Artifacts to win: {…}", "by {…}%"): Slavic
   plurals change with it. Every language keeps the same placeholders (the check).

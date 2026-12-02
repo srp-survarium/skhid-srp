@@ -3746,9 +3746,9 @@ st_srp_artefact_533_description	Активація Живокосту повні
 st_srp_artefact_533_name	Живокіст II
 st_srp_artefact_534_description	Після смерті артефакти комплекту переходять у комплект, у якому ви відроджуєтеся, скільки вміститься в його контейнери.
 st_srp_artefact_534_name	Кур’єр
-st_srp_artefact_541_description	Пасивні ефекти ваших артефактів діють і на живих союзників у радіусі 9 м.
+st_srp_artefact_541_description	Пасивні ефекти ваших артефактів діють і на живих союзників у радіусі {skills_table/541/1} м.
 st_srp_artefact_541_name	Резонанс
-st_srp_artefact_542_description	Активовані артефакти діють і на живих союзників у радіусі 6 м. "Вони сяють, а ти виблискуєш"
+st_srp_artefact_542_description	Активовані артефакти діють і на живих союзників у радіусі {skills_table/542/1} м. "Вони сяють, а ти виблискуєш"
 st_srp_artefact_542_name	Каскад
 st_srp_artefact_points	 од.
 st_srp_artefact_wear	Знос артефакту за активацію
@@ -4469,7 +4469,7 @@ st_srp_technical_433_description	Ваші капкани, в які стріля
 st_srp_technical_433_name	Перезвід
 st_srp_technical_441_description	Ваш дим трохи зелений і отруює ворогів усередині; кисневий балон захищає. Димова граната займає 1,5 місця в кишені. Токсична шкода:
 st_srp_technical_441_name	Отруйний дим
-st_srp_technical_442_description	Після кожних 20 с безперервної роботи кисневого балона і коли він порожніє: +10% до швидкості на 20 с і повна енергія.
+st_srp_technical_442_description	Після кожних 20 с безперервної роботи кисневого балона і коли він порожніє: +{skills_table/442/1 1-%}% до швидкості на 20 с і повна енергія.
 st_srp_technical_442_name	Кисневий ривок
 st_srp_technical_443_description	Вбивство вашою гранатою повертає одну гранату.
 st_srp_technical_443_name	Мародер

@@ -3746,9 +3746,9 @@ st_srp_artefact_533_description	Activating a Larkspur restores all energy.
 st_srp_artefact_533_name	Larkspur II
 st_srp_artefact_534_description	After a death, your kit's artifacts move into the kit you respawn in, as many as its free containers hold.
 st_srp_artefact_534_name	Courier
-st_srp_artefact_541_description	Your artifacts' passive effects also work on living teammates within 9 m.
+st_srp_artefact_541_description	Your artifacts' passive effects also work on living teammates within {skills_table/541/1} m.
 st_srp_artefact_541_name	Resonance
-st_srp_artefact_542_description	Activated artifacts also work on living teammates within 6 m. "They glow, you shine"
+st_srp_artefact_542_description	Activated artifacts also work on living teammates within {skills_table/542/1} m. "They glow, you shine"
 st_srp_artefact_542_name	Cascade
 st_srp_artefact_points	 points
 st_srp_artefact_wear	Artifact wear per activation
@@ -4469,7 +4469,7 @@ st_srp_technical_433_description	Your traps that were shot open again after:
 st_srp_technical_433_name	Rearm
 st_srp_technical_441_description	Your smoke is tinted green and poisons enemies inside; an oxygen tank protects. A smoke grenade takes 1.5 pocket slots. Toxic damage:
 st_srp_technical_441_name	Toxic Smoke
-st_srp_technical_442_description	After every 20 s of continuous oxygen tank use and when the tank runs out: +10% speed for 20 s and full energy.
+st_srp_technical_442_description	After every 20 s of continuous oxygen tank use and when the tank runs out: +{skills_table/442/1 1-%}% speed for 20 s and full energy.
 st_srp_technical_442_name	Oxygen Rush
 st_srp_technical_443_description	A kill with your grenade gives one grenade back.
 st_srp_technical_443_name	Scavenger

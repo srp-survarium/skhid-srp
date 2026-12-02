@@ -1155,6 +1155,8 @@ def apply_edits(rows, tree, base, work, world, cache):
         folder = edits.get('localization')
         # the skills table a packed_skills reads (crates/skills-table/skills.tsv); other lists' keys as they were
         tables = [sha256((edits_dir(tree) / e['table']).read_bytes()) for e in edits.get('packed_skills', [])]
+        if isinstance(folder, str):     # the texts' numbers of the skills table (localization_026g.VALUE)
+            tables.append(sha256((tree / 'srp-026g/crates/skills-table/skills.tsv').read_bytes()))
         key = Cache.key('edit', name, sha256((edits_dir(tree) / name).read_bytes()), programs, sys.version,
                         [(p, world.sha256(p) if p in world else digests[p]) for p in paths],
                         [localization, tree_digest(edits_dir(tree) / folder)] if isinstance(folder, str) else None,

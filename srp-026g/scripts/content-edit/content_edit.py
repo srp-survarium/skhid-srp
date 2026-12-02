@@ -2828,10 +2828,16 @@ def require_headwear_bind(config, paths):
         raise ValueError('character bind is not extended by append_headwear_bind: ' + reference)
 
 
+# The skills table (crates/skills-table/skills.tsv), whose values a text names as
+# `{skills_table/<skill>/<rank>}` (config_numbers).
+SKILLS_TABLE = Path(__file__).resolve().parents[2] / 'crates' / 'skills-table' / 'skills.tsv'
+
+
 def config_numbers(files):
     """numbers(key, path) for the texts' numbers of the game data (localization_026g.VALUE): {config:
     its number at `path`} of each gameplay config of `files` holding the text `key` (the live folder
-    of a localization list has every one: build_content.py edit_paths)."""
+    of a localization list has every one: build_content.py edit_paths); for `skills_table/<skill>/<rank>`,
+    the skills table's value of that skill at that rank, whatever the key."""
     configs = sorted((p, f) for p, f in files.items() if p.startswith('gameplay/') and p.endswith('.options'))
     naming = {}
 
@@ -2848,6 +2854,12 @@ def config_numbers(files):
         return naming[key]
 
     def numbers(key, path):
+        if path.startswith('skills_table/'):
+            _, skill, rank = path.split('/')
+            values = skills_table(SKILLS_TABLE)[int(skill)][2]
+            if values is None or not 0 <= int(rank) < len(values):
+                raise ValueError('%s: %s: the skills table has no such value' % (key, path))
+            return {'skills.tsv': values[int(rank)]}
         out = {}
         for p, b in named(key).items():
             try:

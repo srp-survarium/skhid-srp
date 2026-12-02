@@ -3746,9 +3746,9 @@ st_srp_artefact_533_description	Актывацыя Жывакосту цалка
 st_srp_artefact_533_name	Жывакост II
 st_srp_artefact_534_description	Пасля смерці артэфакты камплекта пераходзяць у камплект, у якім вы адраджаецеся, колькі змесціцца ў яго кантэйнеры.
 st_srp_artefact_534_name	Кур’ер
-st_srp_artefact_541_description	Пасіўныя эфекты вашых артэфактаў дзейнічаюць і на жывых саюзнікаў у радыусе 9 м.
+st_srp_artefact_541_description	Пасіўныя эфекты вашых артэфактаў дзейнічаюць і на жывых саюзнікаў у радыусе {skills_table/541/1} м.
 st_srp_artefact_541_name	Рэзананс
-st_srp_artefact_542_description	Актываваныя артэфакты дзейнічаюць і на жывых саюзнікаў у радыусе 6 м. "Яны ззяюць, а ты бліскаеш"
+st_srp_artefact_542_description	Актываваныя артэфакты дзейнічаюць і на жывых саюзнікаў у радыусе {skills_table/542/1} м. "Яны ззяюць, а ты бліскаеш"
 st_srp_artefact_542_name	Каскад
 st_srp_artefact_points	 адз.
 st_srp_artefact_wear	Знос артэфакта за актывацыю
@@ -4469,7 +4469,7 @@ st_srp_technical_433_description	Вашы капканы, у якія страл
 st_srp_technical_433_name	Перазвод
 st_srp_technical_441_description	Ваш дым крыху зялёны і атручвае ворагаў унутры; кіслародны балон абараняе. Дымавая граната займае 1,5 месца ў кішэні. Таксічныя страты:
 st_srp_technical_441_name	Атрутны дым
-st_srp_technical_442_description	Пасля кожных 20 с бесперапыннай працы кіслароднага балона і калі ён пусцее: +10% да хуткасці на 20 с і поўная энергія.
+st_srp_technical_442_description	Пасля кожных 20 с бесперапыннай працы кіслароднага балона і калі ён пусцее: +{skills_table/442/1 1-%}% да хуткасці на 20 с і поўная энергія.
 st_srp_technical_442_name	Кіслародны рывок
 st_srp_technical_443_description	Забойства вашай гранатай вяртае адну гранату.
 st_srp_technical_443_name	Марадзёр

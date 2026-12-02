@@ -3746,9 +3746,9 @@ st_srp_artefact_533_description	Aktivacija Kokotića obnavlja svu energiju.
 st_srp_artefact_533_name	Kokotić II
 st_srp_artefact_534_description	Nakon smrti artefakti opreme prelaze u opremu s kojom se ponovno pojavljuješ, koliko stane u njezine spremnike.
 st_srp_artefact_534_name	Kurir
-st_srp_artefact_541_description	Pasivni učinci vaših artefakata djeluju i na žive suigrače unutar 9 m.
+st_srp_artefact_541_description	Pasivni učinci vaših artefakata djeluju i na žive suigrače unutar {skills_table/541/1} m.
 st_srp_artefact_541_name	Rezonancija
-st_srp_artefact_542_description	Aktivirani artefakti djeluju i na žive suigrače unutar 6 m. „Oni svijetle, vi blistate”
+st_srp_artefact_542_description	Aktivirani artefakti djeluju i na žive suigrače unutar {skills_table/542/1} m. „Oni svijetle, vi blistate”
 st_srp_artefact_542_name	Kaskada
 st_srp_artefact_points	 bodova
 st_srp_artefact_wear	Trošenje artefakta po aktivaciji
@@ -4469,7 +4469,7 @@ st_srp_technical_433_description	Vaše zamke u koje je pucano ponovno se otvaraj
 st_srp_technical_433_name	Ponovno postavljanje
 st_srp_technical_441_description	Vaš dim je zelenkast i truje neprijatelje u njemu; boca s kisikom štiti. Dimna granata zauzima 1,5 mjesta u džepu. Otrovna šteta:
 st_srp_technical_441_name	Otrovni dim
-st_srp_technical_442_description	Nakon svakih 20 s neprekidnog korištenja boce s kisikom i kad se isprazni: +10% brzine na 20 s i puna energija.
+st_srp_technical_442_description	Nakon svakih 20 s neprekidnog korištenja boce s kisikom i kad se isprazni: +{skills_table/442/1 1-%}% brzine na 20 s i puna energija.
 st_srp_technical_442_name	Kisikov nalet
 st_srp_technical_443_description	Ubojstvo vašom granatom vraća jednu granatu.
 st_srp_technical_443_name	Strvinar

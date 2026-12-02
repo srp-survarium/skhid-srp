@@ -3746,9 +3746,9 @@ st_srp_artefact_533_description	Ativar uma Espora restaura toda a energia.
 st_srp_artefact_533_name	Espora II
 st_srp_artefact_534_description	Após morrer, os artefatos do seu kit passam para o kit em que você renascer, até onde couberem nos recipientes livres dele.
 st_srp_artefact_534_name	Mensageiro
-st_srp_artefact_541_description	Os efeitos passivos dos seus artefatos também funcionam em aliados vivos a até 9 m.
+st_srp_artefact_541_description	Os efeitos passivos dos seus artefatos também funcionam em aliados vivos a até {skills_table/541/1} m.
 st_srp_artefact_541_name	Ressonância
-st_srp_artefact_542_description	Artefatos ativados também funcionam em aliados vivos a até 6 m. "Eles brilham, você reluz"
+st_srp_artefact_542_description	Artefatos ativados também funcionam em aliados vivos a até {skills_table/542/1} m. "Eles brilham, você reluz"
 st_srp_artefact_542_name	Cascata
 st_srp_artefact_points	 pontos
 st_srp_artefact_wear	Desgaste do artefato por ativação
@@ -4469,7 +4469,7 @@ st_srp_technical_433_description	Suas armadilhas atingidas por tiros reabrem ap�
 st_srp_technical_433_name	Rearmar
 st_srp_technical_441_description	Sua fumaça fica esverdeada e envenena os inimigos dentro dela; o tanque de oxigênio protege. Cada granada de fumaça ocupa 1,5 espaço no bolso. Dano tóxico:
 st_srp_technical_441_name	Fumaça Tóxica
-st_srp_technical_442_description	A cada 20 s de uso contínuo do tanque de oxigênio e quando ele acaba: +10% de velocidade por 20 s e estamina cheia.
+st_srp_technical_442_description	A cada 20 s de uso contínuo do tanque de oxigênio e quando ele acaba: +{skills_table/442/1 1-%}% de velocidade por 20 s e estamina cheia.
 st_srp_technical_442_name	Arrancada de Oxigênio
 st_srp_technical_443_description	Uma eliminação com sua granada devolve uma granada.
 st_srp_technical_443_name	Saqueador

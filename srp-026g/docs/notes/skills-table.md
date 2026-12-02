@@ -1,3 +1,4 @@
+| the texts | `{skills_table/<skill>/<rank>}` in `client-patches/localization` (the localization list's numbers) | a value, written in at the content build |
 # The skills table
 
 `srp-026g/crates/skills-table/skills.tsv` is the one source of the skills whose ranks travel packed
@@ -41,6 +42,7 @@ To give a skill another rank count: its row's `ranks` and `values`, and in its e
 the lobby's. A change of ranks or values changes what a match computes: the PR adds the `next` row
 of `simulation_changes.tsv`.
 
-Hand-kept still: the description texts of each rank (`skill_descriptions`, the lobby's tooltip),
+Hand-kept still: numbers in texts that are not the table's values (Oxygen Rush's 20 s, Spring II's
+5 %/15 %, 1.5 pocket slots), the description texts of each rank (`skill_descriptions`, the lobby's tooltip),
 skill ids that name a skill in code (`loadouts.rs`, `PlayerInfo.as`, the site), and effects the
 code computes linearly from the rank.
