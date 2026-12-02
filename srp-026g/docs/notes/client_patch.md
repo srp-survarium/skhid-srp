@@ -5674,7 +5674,7 @@ the flip model; without it nothing changes.
   fullscreen branch (Settings), and the window's size never feeds the back buffer back: nothing handles
   WM_SIZE, and resize takes the window's size only for a size of 0.
 - **The window's size and the cursor in the game** (PROVEN). The engine treats the client as the back
-  buffer: `mouse_helper::get_cursor_position` (0x25E4B0, its vtable 0x9FC8D4, RTTI mouse_helper) is
+  buffer: `mouse_helper::get_cursor_position` (0x25E4B0, its vtable 0x9FC6D4, RTTI mouse_helper) is
   GetCursorPos less `window_origin` (0x29A6F0: the window's GetWindowRect corner and the caption height for
   a windowed output window, +114h; 0,0 for a fullscreen one) clamped to the output window's size (+108h,
   +10Ch, r_resolution); `set_cursor_position` (0x29A680, from game_world_input 0x25D146 and the lobby

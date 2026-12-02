@@ -65,6 +65,7 @@ WS_POPUP, WS_VISIBLE, WS_CLIPSIBLINGS, WS_CAPTION, WS_SYSMENU = 0x80000000, 0x10
 SHOWN = WS_VISIBLE | WS_CLIPSIBLINGS | WS_CAPTION | WS_SYSMENU   # the game's window as Windows shows it
 HWND_TOPMOST, SWP = 0xFFFFFFFF, 0x60
 DISCARD, FLIP_DISCARD, ALLOW_TEARING, PRESENT_TEARING = 0, 4, 0x800, 0x200
+DXVK_IID = bytes([0x6F, 0x23, 0x6A, 0xC0, 0xE3, 0x5B, 0x8A, 0x44, 0x89, 0x43, 0x89, 0xC6, 0x11, 0xC0, 0xC2, 0xC1])
 FACTORY5_IID = bytes([0xF5, 0xE1, 0x32, 0x76, 0x65, 0xEE, 0xCA, 0x4D, 0x87, 0xFD, 0x84, 0xCD, 0x75, 0xF8, 0x83, 0x8D])
 S_OK, E_INVALIDARG, E_NOINTERFACE, OCCLUDED = 0, 0x80070057, 0x80004002, 0x087A0001
 MONITOR = (2560, 0, 5120, 1440)        # the output's monitor: right of a primary 2560x1440
@@ -106,7 +107,7 @@ class Run(hud.Run):
             at += 0x10
 
     def world(self, windowed=False, chain=CHAIN, outputs=1, factory5=True, tearing=True, flip=True, focused=True,
-              style=SHOWN, in_state=1, size=BUFFER, desc=(1, DISCARD, 0)):
+              style=SHOWN, in_state=1, size=BUFFER, desc=(1, DISCARD, 0), dxvk=False):
         """The made-up output (its window `style`, windowed or fullscreen, +EFh `in_state`, its desc the
         constructor's at `size`, its swap chain `chain`), the device (its factory: as an IDXGIFactory5 or not,
         tearing or not, the flip model taken or refused; `outputs` IDXGIOutputs), the options, the backend."""
@@ -137,7 +138,7 @@ class Run(hud.Run):
             self.word(o + offset, value)
         emu.mem_write(o + 0xEC, bytes([1, int(windowed), 0, in_state]))
         self.style, self.focused = [style, 0x100], focused
-        self.factory5, self.tearing, self.flip = factory5, tearing, flip
+        self.factory5, self.tearing, self.flip, self.dxvk = factory5, tearing, flip, dxvk
         self.display_calls = []
 
     def display_call(self, emu, address, size, name):
@@ -190,9 +191,10 @@ class Run(hud.Run):
             record = None
         elif name == "QueryInterface":
             asked = bytes(emu.mem_read(arg(1), 16))
-            assert asked == FACTORY5_IID, asked.hex()
-            self.word(arg(2), FACTORY5 if self.factory5 else 0)
-            result = S_OK if self.factory5 else E_NOINTERFACE
+            assert asked in (FACTORY5_IID, DXVK_IID), asked.hex()
+            answer = (FACTORY if self.dxvk else 0) if asked == DXVK_IID else (FACTORY5 if self.factory5 else 0)
+            self.word(arg(2), answer)
+            result = S_OK if answer else E_NOINTERFACE
         elif name == "CheckFeatureSupport":
             assert arg(1) == 0 and arg(3) == 4
             self.word(arg(2), int(self.tearing))
@@ -271,16 +273,18 @@ def main():
     cases = [
         # (what, user.cfg, the world, the original's calls, the build's, the swap chain at +CCh, its desc words)
         ("an exclusive run (no srp_borderless)", off, {}, [stock_desc()], NEW_CHAIN, (1, DISCARD, 0)),
-        ("borderless, started fullscreen, tearing", on, {}, [("QueryInterface",), ("CheckFeatureSupport",),
+        ("borderless, started fullscreen, tearing", on, {}, [("QueryInterface",), ("QueryInterface",), ("CheckFeatureSupport",),
                                                               ("Release5",), flip_desc(ALLOW_TEARING)],
          NEW_CHAIN, (2, FLIP_DISCARD, ALLOW_TEARING)),
         ("borderless, a factory without tearing", on, {"tearing": False},
-         [("QueryInterface",), ("CheckFeatureSupport",), ("Release5",), flip_desc(0)], NEW_CHAIN, (2, FLIP_DISCARD, 0)),
+         [("QueryInterface",), ("QueryInterface",), ("CheckFeatureSupport",), ("Release5",), flip_desc(0)], NEW_CHAIN, (2, FLIP_DISCARD, 0)),
         ("borderless, no IDXGIFactory5 (before Windows 10 1607)", on, {"factory5": False},
-         [("QueryInterface",), flip_desc(0)], NEW_CHAIN, (2, FLIP_DISCARD, 0)),
+         [("QueryInterface",), ("QueryInterface",), flip_desc(0)], NEW_CHAIN, (2, FLIP_DISCARD, 0)),
         ("borderless, the flip model refused (before Windows 10): the engine's own call after", on, {"flip": False},
-         [("QueryInterface",), ("CheckFeatureSupport",), ("Release5",), flip_desc(ALLOW_TEARING), stock_desc()],
+         [("QueryInterface",), ("QueryInterface",), ("CheckFeatureSupport",), ("Release5",), flip_desc(ALLOW_TEARING), stock_desc()],
          NEW_CHAIN, (1, DISCARD, 0)),
+        ("borderless, the factory is DXVK's (a Wine prefix's): the engine's own call", on, {"dxvk": True},
+         [("QueryInterface",), ("Release",), stock_desc()], NEW_CHAIN, (1, DISCARD, 0)),
         ("borderless, started in a window", on, {"windowed": True}, [stock_desc()], NEW_CHAIN, (1, DISCARD, 0)),
     ]
     for what, cfg, world, wanted, chain, words in cases:

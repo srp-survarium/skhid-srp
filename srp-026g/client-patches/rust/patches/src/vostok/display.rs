@@ -83,6 +83,9 @@ pub enum Made {
     Refused(u32),
     /// No render device or factory yet: nothing asked.
     NoFactory,
+    /// The factory is DXVK's (a Wine prefix's, a player's own): nothing
+    /// asked, two buffers would raise its frame latency.
+    Dxvk,
 }
 
 /// DXGI_SWAP_EFFECT_FLIP_DISCARD.
@@ -234,6 +237,9 @@ impl<'t> Output<'t> {
         else {
             return Made::NoFactory;
         };
+        if answers(factory, &DXVK_MONITOR_INFO) {
+            return Made::Dxvk;
+        }
         let tearing = tearing_supported(factory);
         // SAFETY: the site's live output, its desc's words, written on the
         // thread that made it before anything reads them.
@@ -296,6 +302,30 @@ fn primary() -> Option<Rect> {
     // SAFETY: GetSystemMetrics through the game's delayed user32 slot.
     let (width, height) = unsafe { ((raw::engine_screen_metric)(0), (raw::engine_screen_metric)(1)) };
     Rect::of_sides(0, 0, width as i32, height as i32)
+}
+
+/// IID_IDXGIVkMonitorInfo, c06a236f-5be3-448a-8943-89c611c0c2c1: an
+/// interface DXVK's DXGI factory answers and Windows' does not.
+const DXVK_MONITOR_INFO: [u8; 16] = [0x6F, 0x23, 0x6A, 0xC0, 0xE3, 0x5B, 0x8A, 0x44, 0x89, 0x43, 0x89, 0xC6, 0x11, 0xC0, 0xC2, 0xC1];
+
+/// Whether a COM object answers QueryInterface for `iid` (the interface let
+/// go of again).
+fn answers(object: NonNull<c_void>, iid: &[u8; 16]) -> bool {
+    // SAFETY: IUnknown::QueryInterface (the vtable's first entry, stdcall) of
+    // a live COM object; an interface it answers is ours to release (the
+    // third entry of that interface's vtable).
+    unsafe {
+        let vtable = *object.as_ptr().cast::<*const *mut c_void>();
+        let Some(query) = NonNull::new(*vtable) else { return false };
+        let mut interface = null_mut();
+        let asked = raw::engine_com_query_interface(query, object.as_ptr(), iid.as_ptr().cast(), &mut interface);
+        let Some(interface) = NonNull::new(interface).filter(|_| asked & 1 << 31 == 0) else { return false };
+        let vtable = *interface.as_ptr().cast::<*const *mut c_void>();
+        if let Some(release) = NonNull::new(*vtable.add(2)) {
+            raw::engine_com_release(release, interface.as_ptr());
+        }
+        true
+    }
 }
 
 /// Whether DXGI presents with tearing on this system: the factory as an
