@@ -264,14 +264,15 @@ fn mode_fields(mode: KeptMode, lang: Lang) -> Value {
     }
 }
 
-/// Whether a mode is a free-for-all, plain or with a twist.
+/// Whether a mode is a free-for-all's version: plain, with a twist, or Catch the Battery.
 fn is_free_for_all(mode: KeptMode) -> bool {
-    matches!(mode, KeptMode::Known(lobby) if lobby.mode() == GameMode::FreeForAll)
+    matches!(mode, KeptMode::Known(lobby) if lobby.is_free_for_all_version())
 }
 
 /// A match's mode as the boards count it: its own, but every free-for-all
-/// (plain, the Racket, the Saloon, the Roulette, the Pistols) one, the free-for-all (the
-/// owner, 2026-11-26: all of them one Free for all, each version under it).
+/// (plain, the Racket, the Saloon, the Roulette, the Pistols, Catch the Battery) one, the
+/// free-for-all (the owner, 2026-11-26: all of them one Free for all, each version under it;
+/// 2026-12-02: "it should be ffa: catch the battery").
 /// The match lists still name a match by its own.
 fn counted_as(mode: KeptMode) -> KeptMode {
     if is_free_for_all(mode) {
@@ -949,7 +950,15 @@ mod tests {
             .collect();
         assert_eq!(
             names,
-            ["Free for all", "FFA: Racket", "FFA: Saloon", "FFA: Saloon (Winchester)", "FFA: Roulette", "FFA: Pistols"]
+            [
+                "Free for all",
+                "FFA: Racket",
+                "FFA: Saloon",
+                "FFA: Saloon (Winchester)",
+                "FFA: Roulette",
+                "FFA: Pistols",
+                "FFA: Catch the Battery"
+            ]
         );
     }
 

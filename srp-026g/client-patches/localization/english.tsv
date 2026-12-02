@@ -2903,7 +2903,7 @@ st_mode_12_name	Freeze Tag
 st_mode_13_description	Find the "Glow of the Forest" artifact and deliver it to your base. Collect 5 artifacts to win.
 st_mode_13_name	Artifact Hunt
 st_mode_19_description	Every soldier fights for himself. The time you carry a battery counts, and it stays through deaths and drops. The first to hold a battery for 2:00 in all wins; when the time runs out, the longest held time wins.
-st_mode_19_name	Catch the Battery
+st_mode_19_name	FFA: Catch the Battery
 st_modification_screen_edit_decal_hint	To change the size and position of a decal, click on its slot
 st_modification_screen_hint	Drag camouflage or decal from your inventory into the item modification slot
 st_modified	Modified
@@ -4236,7 +4236,7 @@ st_srp_microphone	Microphone
 st_srp_microphone_default	Default
 st_srp_mode_artefact_hunt	Artifact Hunt
 st_srp_mode_blackout	Protective device: blackout
-st_srp_mode_catch_the_battery	Catch the Battery
+st_srp_mode_catch_the_battery	FFA: Catch the Battery
 st_srp_mode_chargers	Protective device: chargers
 st_srp_mode_cowboy	FFA: Saloon
 st_srp_mode_cowboy_winchester	FFA: Saloon (Winchester)
@@ -4588,7 +4588,7 @@ st_stamina_spending_speed_name	Endurance
 st_start_chat_action	Chat
 st_start_match_welcome_message	Find batteries and deliver them to your base!
 st_start_match_welcome_message_13	Artifact Hunt. Bring the artifact to your team's base
-st_start_match_welcome_message_19	Catch the Battery. Hold a battery for %1$s to win
+st_start_match_welcome_message_19	FFA: Catch the Battery. Hold a battery for %1$s to win
 st_start_match_welcome_message_2	Locate and protect battery charging stations!
 st_start_match_welcome_message_3	Eliminate as many enemies as possible!
 st_start_match_welcome_message_5	Find and capture research units!

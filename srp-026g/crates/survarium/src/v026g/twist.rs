@@ -4,18 +4,23 @@
 //! options' map id is one byte, and a mode's own copies of the 33 free-for-all maps would take a
 //! third of what is left); the rooms' vote draws one for its free-for-all cards
 //! (`session::v026g::rooms`), and the lobby names it by its own mode number.
+//!
+//! Catch the Battery (`docs/notes/catch-the-battery.md`) is drawn by the same cards and shares (the
+//! owner, 2026-12-02: "it should be ffa: catch the battery", "make sure it is the same as other FFA
+//! modes"), but it changes the map and the rules, not the kits: a card that draws it plays that
+//! mode's own map of the free-for-all's level and weather ([`catch_the_battery_map`]).
 
 use binary_config_parser::tree::ConfigValue;
 
 use super::cowboy::Variation;
-use super::maps::{GameMode, MapMode, MatchMap};
+use super::maps::{self, GameMode, MapMode, MatchMap};
 use super::match_msgs::static_info::MatchProfile;
 use super::pistols::{self, Pair};
 use super::racket::Gun;
 use super::roulette::{Band, Hand};
 
 /// What a free-for-all card of a server's room plays, as its share draws it ([`draw`]): the plain
-/// mode or a twist, armed for the room by [`draw`].
+/// mode, a twist, armed for the room by [`draw`], or Catch the Battery on its map's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Pick {
     Plain,
@@ -23,28 +28,45 @@ pub enum Pick {
     Cowboy(Variation),
     Roulette,
     Pistols,
+    CatchTheBattery,
 }
 
 impl Pick {
-    /// The twist it plays, if any.
-    const fn twist(self) -> Option<Twist> {
+    /// What it plays, whatever it is armed with.
+    const fn version(self) -> Version {
         match self {
-            Self::Plain => None,
-            Self::Racket => Some(Twist::Racket),
-            Self::Cowboy(_) => Some(Twist::Cowboy),
-            Self::Roulette => Some(Twist::Roulette),
-            Self::Pistols => Some(Twist::Pistols),
+            Self::Plain => Version::Plain,
+            Self::Racket => Version::Twist(Twist::Racket),
+            Self::Cowboy(_) => Version::Twist(Twist::Cowboy),
+            Self::Roulette => Version::Twist(Twist::Roulette),
+            Self::Pistols => Version::Twist(Twist::Pistols),
+            Self::CatchTheBattery => Version::CatchTheBattery,
         }
     }
+}
+
+/// What a free-for-all card plays, whatever it is armed with: what no two free-for-all cards of a
+/// vote share ([`deal`]; Saloon of either variation one, Roulette of any band one).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Version {
+    /// The free-for-all as it is.
+    Plain,
+    /// The free-for-all with a twist.
+    Twist(Twist),
+    /// Catch the Battery on the free-for-all's level and weather ([`Played::catch_the_battery`]).
+    CatchTheBattery,
 }
 
 /// What an open room's free-for-all card on a map plays ([`MapMode::open_play`], its config's
 /// `mode.srp_twists_only`). A private room's plays the plain mode on every map.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum OpenPlay {
-    /// The plain mode or a twist, by [`SHARES`] (no `srp_twists_only`, or `false`).
+    /// The plain mode, a twist or Catch the Battery, by [`SHARES`] (no `srp_twists_only`, or
+    /// `false`).
     Any,
-    /// A twist alone, by their shares (`true`: Military Warehouses).
+    /// Anything but the plain mode, by their shares (`true`: Military Warehouses; the owner,
+    /// 2026-11-22: "only ffa: racket and other variants"): a twist, or Catch the Battery where the
+    /// map has its own.
     Twisted,
     /// This twist alone (its name: Station's `"racket"`). Only a twist every room can play: one
     /// whose card a room might not deal (Roulette's and Pistols' band) would leave such a card
@@ -74,54 +96,72 @@ impl OpenPlay {
 
     /// Whether an open room's card on the map may play `pick`.
     const fn allows(self, pick: Pick) -> bool {
-        match (self, pick.twist()) {
+        match (self, pick.version()) {
             (Self::Any, _) => true,
-            (Self::Twisted | Self::Only(_), None) => false,
-            (Self::Twisted, Some(_)) => true,
-            (Self::Only(only), Some(twist)) => only as u8 == twist as u8,
+            (Self::Twisted, Version::Plain) => false,
+            (Self::Twisted, Version::Twist(_) | Version::CatchTheBattery) => true,
+            (Self::Only(only), Version::Twist(twist)) => only as u8 == twist as u8,
+            (Self::Only(_), Version::Plain | Version::CatchTheBattery) => false,
         }
     }
 }
 
-/// The shares of a free-for-all card's draw ([`draw`]), in hundredths (the owner, 2026-11-27, of
-/// Pistols: "it should be 10% of FFA cards", "take 5% from roulette and 5% from FFA normal"):
-/// plain 25, Racket 30, Roulette 25, Pistols 10, Saloon (Winchester) 5, Saloon 5 (the Colt alone).
-/// Before: plain 30, Racket 30, Roulette 30 (2026-11-22); plain 40, Racket 40, Roulette 10 (my
-/// pick, the same day); plain 50 and Racket 40 without Roulette; the Winchester 15 from 2026-11-15
-/// ("winchester should become 5% again on FFA"), Saloon 10 at first ("cowboy version should be rare
-/// with only 10% chance"). Racket's gun is its room's (`racket`, `Gun::of_room`), Roulette's band
-/// one its room allows (`roulette::Band::draw`), Pistols' 0-5 or 6-10 alone
-/// (`pistols::Band::draw`).
-pub const SHARES: [(Pick, u32); 6] = [
-    (Pick::Plain, 25),
-    (Pick::Racket, 30),
-    (Pick::Roulette, 25),
+/// The shares of a free-for-all card's draw ([`draw`]), in hundredths (the owner, 2026-12-02, of
+/// Catch the Battery: "it has more or less the same % other common ffa modes have"; the numbers
+/// mine): plain 20, Racket 20, Roulette 20, Catch the Battery 20, Pistols 10, Saloon (Winchester)
+/// 5, Saloon 5 (the Colt alone). Before: plain 25, Racket 30, Roulette 25, Pistols 10 and the two
+/// Saloons 5 each (2026-11-27, of Pistols: "it should be 10% of FFA cards", "take 5% from
+/// roulette and 5% from FFA normal"); plain 30, Racket 30, Roulette 30 (2026-11-22); plain 40,
+/// Racket 40, Roulette 10 (my pick, the same day); plain 50 and Racket 40 without Roulette; the
+/// Winchester 15 from 2026-11-15 ("winchester should become 5% again on FFA"), Saloon 10 at first
+/// ("cowboy version should be rare with only 10% chance"). Racket's gun is its room's (`racket`,
+/// `Gun::of_room`), Roulette's band one its room allows (`roulette::Band::draw`), Pistols' 0-5 or
+/// 6-10 alone (`pistols::Band::draw`), Catch the Battery only on a map that has its own
+/// ([`catch_the_battery_map`]).
+pub const SHARES: [(Pick, u32); 7] = [
+    (Pick::Plain, 20),
+    (Pick::Racket, 20),
+    (Pick::Roulette, 20),
+    (Pick::CatchTheBattery, 20),
     (Pick::Pistols, 10),
     (Pick::Cowboy(Variation::WinchesterAndColt), 5),
     (Pick::Cowboy(Variation::Colt), 5),
 ];
 
+/// The Catch the Battery map a free-for-all card on `map` plays when it draws it: the game data's
+/// map of that mode on `map`'s level and weather (`scripts/mode-maps/make.py --catch-battery` makes
+/// one of each Free for All map and weather, on its project). `None` for a map that is no
+/// free-for-all's, or one without such a map: its card never draws it.
+pub fn catch_the_battery_map(map: MatchMap) -> Option<MatchMap> {
+    if map.mode() != GameMode::FreeForAll {
+        return None;
+    }
+    let of = map.map();
+    maps::find(of.level, of.weather, GameMode::CatchTheBattery).and_then(|battery| MatchMap::of(battery.id))
+}
+
 /// What an open room's free-for-all card on `map` may draw in a room of `max_level`, each with its
 /// share.
 fn choices(map: MatchMap, max_level: u8) -> impl Iterator<Item = (Pick, u32)> {
     let open = map.map().open_play;
+    let battery = catch_the_battery_map(map).is_some();
     SHARES.into_iter().filter(move |&(pick, _)| {
         open.allows(pick)
             && match pick {
                 Pick::Roulette => Band::allowed(max_level).next().is_some(),
                 Pick::Pistols => pistols::Band::allowed(max_level).next().is_some(),
+                Pick::CatchTheBattery => battery,
                 Pick::Plain | Pick::Racket | Pick::Cowboy(_) => true,
             }
     })
 }
 
 /// What the cards of a server's room of `max_level` play on `maps`, in their order: a
-/// free-for-all's the plain mode or a twist ([`draw`]), another mode's its map as it is. No two
-/// free-for-all cards of a vote play the same (the owner, 2026-12-01: "same "twist" should never
-/// repeat, every single FFA should be different"): the plain mode once, each twist once (Saloon
-/// of either variation one, Roulette of any band one), while their maps allow another. The card
-/// whose map allows the fewest draws first (Station's Racket before a map that plays anything),
-/// so each has one left.
+/// free-for-all's the plain mode, a twist or Catch the Battery ([`draw`]), another mode's its map
+/// as it is. No two free-for-all cards of a vote play the same (the owner, 2026-12-01: "same
+/// "twist" should never repeat, every single FFA should be different"): each [`Version`] once,
+/// while their maps allow another. The card whose map allows the fewest draws first (Station's
+/// Racket before a map that plays anything), so each has one left.
 pub fn deal(maps: &[MatchMap], max_level: u8, below: &mut impl FnMut(usize) -> usize) -> Vec<Played> {
     let mut cards: Vec<Played> = maps.iter().copied().map(Played::plain).collect();
     let mut order: Vec<usize> = (0..maps.len())
@@ -131,31 +171,33 @@ pub fn deal(maps: &[MatchMap], max_level: u8, below: &mut impl FnMut(usize) -> u
     let mut taken = Vec::new();
     for at in order {
         cards[at] = draw(maps[at], max_level, &taken, below);
-        taken.push(cards[at].twist());
+        taken.extend(cards[at].version());
     }
     cards
 }
 
 /// What a free-for-all card of a server's room of `max_level` plays on `map`, drawn after it: the
-/// plain mode and each twist by its [`SHARES`], armed for the room (Racket with the room's gun,
-/// `racket::Gun::of_room`; Roulette with a band the room allows and a hand of it, Pistols with a
-/// band of its own two the room allows and a pair of it, dealt with the same rolls). On a map
-/// played with a twist only ([`MapMode::open_play`]) the twists alone, by their shares (the plain
-/// mode's taken out, so the map comes as often as any, always twisted), or its one twist; Roulette
-/// and Pistols only in a room that allows one of their bands ([`Band::allowed`],
-/// [`pistols::Band::allowed`]). `below(n)` is a roll below `n`.
-/// Nothing of `taken`, what the vote's other free-for-all cards play (`None` the plain mode), while
-/// the map allows another ([`deal`]).
+/// plain mode, each twist and Catch the Battery by its [`SHARES`], armed for the room (Racket with
+/// the room's gun, `racket::Gun::of_room`; Roulette with a band the room allows and a hand of it,
+/// Pistols with a band of its own two the room allows and a pair of it, dealt with the same
+/// rolls; Catch the Battery on its map of `map`'s level and weather,
+/// [`Played::catch_the_battery`]). On a map played with a twist only ([`MapMode::open_play`]) the
+/// others alone, by their shares (the plain mode's taken out, so the map comes as often as any,
+/// never plain), or its one twist; Roulette and Pistols only in a room that allows one of their
+/// bands ([`Band::allowed`], [`pistols::Band::allowed`]), Catch the Battery only on a map that has
+/// its own ([`catch_the_battery_map`]). `below(n)` is a roll below `n`.
+/// Nothing of `taken`, what the vote's other free-for-all cards play, while the map allows another
+/// ([`deal`]).
 /// A private room's never draws: its free-for-all is plain, and its pool has no such map
 /// (`session::v026g::rooms`).
 pub fn draw(
     map: MatchMap,
     max_level: u8,
-    taken: &[Option<Twist>],
+    taken: &[Version],
     below: &mut impl FnMut(usize) -> usize,
 ) -> Played {
     let mut drawn: Vec<(Pick, u32)> = choices(map, max_level)
-        .filter(|(pick, _)| !taken.contains(&pick.twist()))
+        .filter(|(pick, _)| !taken.contains(&pick.version()))
         .collect();
     if drawn.is_empty() {
         drawn = choices(map, max_level).collect();
@@ -170,20 +212,17 @@ pub fn draw(
         }
         roll -= share;
     }
-    let armed = match picked {
+    let played = match picked {
         Pick::Plain => None,
-        Pick::Racket => Some(Armed::Racket(Gun::of_room(max_level))),
-        Pick::Cowboy(variation) => Some(Armed::Cowboy(variation)),
-        Pick::Roulette => {
-            Band::draw(max_level, below).map(|band| Armed::Roulette(Hand::deal(band, below)))
-        }
-        Pick::Pistols => {
-            pistols::Band::draw(max_level, below).map(|band| Armed::Pistols(Pair::deal(band, below)))
-        }
+        Pick::Racket => Played::twisted(map, Armed::Racket(Gun::of_room(max_level))),
+        Pick::Cowboy(variation) => Played::twisted(map, Armed::Cowboy(variation)),
+        Pick::Roulette => Band::draw(max_level, below)
+            .and_then(|band| Played::twisted(map, Armed::Roulette(Hand::deal(band, below)))),
+        Pick::Pistols => pistols::Band::draw(max_level, below)
+            .and_then(|band| Played::twisted(map, Armed::Pistols(Pair::deal(band, below)))),
+        Pick::CatchTheBattery => Played::catch_the_battery(map),
     };
-    armed
-        .and_then(|twist| Played::twisted(map, twist))
-        .unwrap_or(Played::plain(map))
+    played.unwrap_or(Played::plain(map))
 }
 
 /// The lives a twist's ammo lasts: its stack's store is a kit's rounds this many times. The game
@@ -325,7 +364,8 @@ impl LobbyMode {
     /// its band, after Freeze Tag's 12 and Artifact Hunt's 13; Pistols' one, whatever its band (as
     /// Roulette's name is one: the owner, 2026-11-22, "roulette shouldn't show its level"), 18: 17
     /// is the unmerged Instagib twist's (branch `feat/ffa-instagib`), kept apart so neither moves.
-    /// Catch the Battery, a mode of its own, is 19 (its rules' number).
+    /// Catch the Battery's is 19, its rules' number: its card plays its own map
+    /// ([`Played::catch_the_battery`]).
     pub const fn number(self) -> u8 {
         match self {
             Self::Plain(mode) => mode.lobby_number(),
@@ -350,6 +390,12 @@ impl LobbyMode {
             Self::Plain(mode) => mode,
             Self::Racket | Self::Cowboy(_) | Self::Roulette(_) | Self::Pistols => GameMode::FreeForAll,
         }
+    }
+
+    /// Whether a free-for-all card plays it ([`Version`]): the plain free-for-all, a twist, or
+    /// Catch the Battery.
+    pub const fn is_free_for_all_version(self) -> bool {
+        matches!(self.mode(), GameMode::FreeForAll | GameMode::CatchTheBattery)
     }
 
     /// The key of its name in the game's texts: the one the rooms name it by
@@ -377,7 +423,9 @@ impl LobbyMode {
 }
 
 /// What a match plays: a map, and on a free-for-all's a twist or none. Made only by
-/// [`Self::plain`] and [`Self::twisted`], so a twist is never on another mode's map.
+/// [`Self::plain`], [`Self::twisted`] and [`Self::catch_the_battery`], so a twist is never on
+/// another mode's map. A free-for-all card's Catch the Battery is that mode's own map, plain: its
+/// match is the mode's as it is, only the card drew it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Played {
     map: MatchMap,
@@ -396,6 +444,22 @@ impl Played {
             map,
             twist: Some(twist),
         })
+    }
+
+    /// Catch the Battery on free-for-all `map`'s level and weather, its own map as it is
+    /// ([`catch_the_battery_map`]); `None` where it has none.
+    pub fn catch_the_battery(map: MatchMap) -> Option<Self> {
+        catch_the_battery_map(map).map(Self::plain)
+    }
+
+    /// What it plays as a free-for-all card's ([`Version`]); `None` on another mode's map.
+    pub fn version(self) -> Option<Version> {
+        match (self.twist, self.mode()) {
+            (Some(twist), _) => Some(Version::Twist(twist.twist())),
+            (None, GameMode::FreeForAll) => Some(Version::Plain),
+            (None, GameMode::CatchTheBattery) => Some(Version::CatchTheBattery),
+            (None, _) => None,
+        }
     }
 
     /// The map a match can be played on.
@@ -496,17 +560,20 @@ mod tests {
         };
         let plain = MatchMap::of(ffa.id).unwrap();
         let count = |map, max_level, number| rolls(map, max_level).filter(|&n| n == number).count();
-        // 25 / 30 / 25 / 10 / 5 / 5 (plain, Racket, Roulette, Pistols, the Saloons), Roulette's band
+        // The test data has no Catch the Battery maps: no card draws it (`catch_the_battery_map`).
+        assert_eq!(catch_the_battery_map(plain), None);
+        // 20 / 20 / 20 / 10 / 5 / 5 (plain, Racket, Roulette, Pistols, the Saloons), Roulette's band
         // the room's first (`below` 0), Racket by the gun.
-        assert_eq!(rolls(plain, 15).count(), 100);
-        assert_eq!((count(plain, 15, 8), count(plain, 15, 9)), (25, 30));
-        assert_eq!((count(plain, 15, 14), count(plain, 15, 18)), (25, 10));
+        assert_eq!(rolls(plain, 15).count(), 80);
+        assert_eq!((count(plain, 15, 8), count(plain, 15, 9)), (20, 20));
+        assert_eq!((count(plain, 15, 14), count(plain, 15, 18)), (20, 10));
         assert_eq!((count(plain, 15, 11), count(plain, 15, 10)), (5, 5));
         // A room that allows no band: no Roulette, no Pistols, the rest as before.
-        assert_eq!(rolls(plain, 4).count(), 65);
+        assert_eq!(rolls(plain, 4).count(), 50);
         assert_eq!((count(plain, 4, 14), count(plain, 4, 18)), (0, 0));
-        // Racket in a level-10 room: the AK-74N.
-        let racket = draw(plain, 10, &[], &mut |n| if n == 100 { 30 } else { 0 }).armed();
+        // Racket (the roll past the plain mode's 20) in a level-10 room: the AK-74N.
+        let mut first = Some(20);
+        let racket = draw(plain, 10, &[], &mut |_| first.take().unwrap_or(0)).armed();
         assert_eq!(racket, Some(Armed::Racket(Gun::Ak74n)));
         // A map played with a twist only: the twists alone, Roulette's and Pistols' too.
         let twisted = |open: OpenPlay| {
@@ -516,16 +583,16 @@ mod tests {
         };
         assert_eq!(twisted(OpenPlay::Twisted).count(), 1);
         for map in twisted(OpenPlay::Twisted) {
-            assert_eq!(rolls(map, 15).count(), 75);
-            assert_eq!((count(map, 15, 8), count(map, 15, 14), count(map, 15, 18)), (0, 25, 10));
+            assert_eq!(rolls(map, 15).count(), 60);
+            assert_eq!((count(map, 15, 8), count(map, 15, 14), count(map, 15, 18)), (0, 20, 10));
         }
         // A map played with Racket alone (Station): every card Racket, in a room with Roulette's and
         // Pistols' bands and in one without; Racket's gun by the room.
         assert_eq!(twisted(OpenPlay::Only(Twist::Racket)).count(), 1);
         for map in twisted(OpenPlay::Only(Twist::Racket)) {
             for max_level in [15, 4] {
-                assert_eq!(rolls(map, max_level).count(), 30);
-                assert_eq!(count(map, max_level, 9), 30);
+                assert_eq!(rolls(map, max_level).count(), 20);
+                assert_eq!(count(map, max_level, 9), 20);
                 assert_eq!(count(map, max_level, 18), 0);
             }
             assert_eq!(draw(map, 10, &[], &mut |_| 0).armed(), Some(Armed::Racket(Gun::Ak74n)));
@@ -560,29 +627,36 @@ mod tests {
         for maps in [[any, any, any, any], [any, any, twisted, racket], [racket, twisted, any, other]] {
             for _ in 0..2_000 {
                 let cards = deal(&maps, 15, &mut below);
-                let maps_dealt: Vec<MatchMap> = cards.iter().map(|card| card.match_map()).collect();
-                assert_eq!(maps_dealt, maps);
-                let ffa = cards.iter().filter(|card| card.mode() == GameMode::FreeForAll);
-                let twists: std::collections::HashSet<Option<Twist>> = ffa.clone().map(|card| card.twist()).collect();
-                assert_eq!(twists.len(), ffa.count(), "{cards:?}");
-                for card in &cards {
-                    match card.map().open_play {
-                        _ if card.mode() != GameMode::FreeForAll => assert_eq!(card.twist(), None),
+                assert_eq!(cards.len(), maps.len());
+                let mut versions = std::collections::HashSet::new();
+                for (card, &map) in cards.iter().zip(&maps) {
+                    // Its map, or the Catch the Battery map of its level and weather.
+                    assert!(
+                        card.match_map() == map || Some(card.match_map()) == catch_the_battery_map(map),
+                        "{cards:?}"
+                    );
+                    match map.map().open_play {
+                        _ if map.mode() != GameMode::FreeForAll => assert_eq!(card.version(), None),
                         OpenPlay::Any => {}
-                        OpenPlay::Twisted => assert!(card.twist().is_some(), "{cards:?}"),
-                        OpenPlay::Only(only) => assert_eq!(card.twist(), Some(only)),
+                        OpenPlay::Twisted => assert_ne!(card.version(), Some(Version::Plain), "{cards:?}"),
+                        OpenPlay::Only(only) => assert_eq!(card.version(), Some(Version::Twist(only))),
+                    }
+                    if map.mode() == GameMode::FreeForAll {
+                        assert!(versions.insert(card.version()), "{cards:?}");
                     }
                 }
             }
         }
-        // A room with fewer to play than cards (no band below level 5: plain, Racket, Saloon)
-        // plays one again, never a card fewer.
+        // A room with fewer to play than cards (no band below level 5, and no Catch the Battery
+        // map in the test data: plain, Racket, Saloon) plays one again, never a card fewer.
         assert_eq!(deal(&[any; 4], 4, &mut below).len(), 4);
     }
 
     /// Over many cards of a level-15 room on a plain free-for-all map, drawn as the rooms draw them
-    /// (random rolls, every band and hand dealt), each version comes as often as its share:
-    /// Pistols a tenth of the cards (the owner, 2026-11-27: "it should be 10% of FFA cards").
+    /// (random rolls, every band and hand dealt), each version comes as often as its share of what
+    /// the map draws: the test data has no Catch the Battery map, so each of the others' a quarter
+    /// more than its [`SHARES`] (Pistols' 10 % of all cards where Catch the Battery is drawn too:
+    /// the owner, 2026-11-27, "it should be 10% of FFA cards").
     #[test]
     fn many_cards_draw_each_version_by_its_share() {
         const CARDS: usize = 20_000;
@@ -604,14 +678,16 @@ mod tests {
         }
         let share = |number: u8| 100.0 * *seen.get(&number).unwrap_or(&0) as f64 / CARDS as f64;
         let roulette = share(14) + share(15) + share(16);
+        assert_eq!(catch_the_battery_map(map), None);
+        let of_drawn = |share: f64| share * 100.0 / 80.0;
         // Each within 1.5 points of its share: over 4.5 standard errors at 20,000 cards.
         for (what, got, want) in [
-            ("plain", share(8), 25.0),
-            ("Racket", share(9), 30.0),
-            ("Roulette", roulette, 25.0),
-            ("Pistols", share(18), 10.0),
-            ("Saloon (Winchester)", share(11), 5.0),
-            ("Saloon", share(10), 5.0),
+            ("plain", share(8), of_drawn(20.0)),
+            ("Racket", share(9), of_drawn(20.0)),
+            ("Roulette", roulette, of_drawn(20.0)),
+            ("Pistols", share(18), of_drawn(10.0)),
+            ("Saloon (Winchester)", share(11), of_drawn(5.0)),
+            ("Saloon", share(10), of_drawn(5.0)),
         ] {
             assert!((got - want).abs() < 1.5, "{what}: {got:.2} % of {CARDS} cards, its share {want} %");
         }

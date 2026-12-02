@@ -46,8 +46,20 @@ hunts him. The rules below marked *(pick)* are mine and open to the owner's word
   deaths, roster place; each row shows its held time. *(pick)*
 - **Score and pay:** a kill is Free for all's 10; holding pays 5 for each 10 s held (60 for a
   whole win). Pay and rating as Free for all's, the winner by held time. *(pick)*
-- **Where it is played:** the rooms' pool and vote as a mode of its own, private rooms too; not
-  with bots (they do not know the mode). *(pick)*
+- **A free-for-all's version, "FFA: Catch the Battery"** (the owner, 2026-12-02, after his first
+  match: "it should be ffa: catch the battery", "make sure it is the same as other FFA modes", "it
+  has more or less the same % other common ffa modes have"): dealt as the twists are (`ffa.md`,
+  "Twists"), not a mode with cards of its own.
+  - An open room's free-for-all card draws it by its share: plain 20, Racket 20, Roulette 20,
+    Catch the Battery 20, Pistols 10, Saloon (Winchester) 5, Saloon 5. *(pick: the numbers)*
+  - Won, the card plays this mode's map of the card's level and weather (its config, mode 19, its
+    rules, pay and results), found in the game data. A Free for All map without one never draws
+    it.
+  - Never twice in one vote, as no version is.
+  - Military Warehouses (a twist only) may draw it, Station (Racket only) not. *(pick: "only ffa:
+    racket and other variants")*
+  - A private room's free-for-all is plain, as for the twists: no private room plays it. Not with
+    bots (they do not know the mode), not in plain Play or clan matches.
 - **Maps:** every Free for all map, on its Free for all project. Free for all's own configs and
   projects are not changed.
 - **Late joiners, resyncs, replays:** everything above is in the world: the batteries, each
@@ -61,7 +73,7 @@ hunts him. The rules below marked *(pick)* are mine and open to the owner's word
 - The number of batteries by players (1-8 / 9-16 / 17+).
 - A total of 2:00 held, or 2:00 in one hold.
 - A marker in the world over a lying battery for everyone, or the map alone.
-- Its share of the rooms' vote.
+- Its share of the free-for-all cards (20, my numbers on his "more or less the same %").
 
 ## The exe
 
@@ -394,32 +406,36 @@ Built on 2026-12-01: the arena links and an exe builds with it (`link_026g.py`, 
 - The hud movie's look of `is_carrying_item` in game type 19; the feed lines of one's own takes.
 - Everything in a game.
 
-## Names (the owner picks)
+## Names
 
-The mode's name in each dictionary (`st_mode_19_name`, the room card's `st_srp_mode_catch_the_battery`
-the same), with each language's own word for the battery as its texts have it
-(`st_bring_item_to_base`), and the site's (`servers/web-server/words`):
+"FFA: Catch the Battery" (the owner, 2026-12-02: "it should be ffa: catch the battery"): each
+language's free-for-all prefix, the one its other versions have ("FFA: ", the Croatian "Svatko za
+sebe: "), then the name. The same in the room card's `st_srp_mode_catch_the_battery`, the loading
+screen's `st_mode_19_name` and the site's words (`servers/web-server/words`). The names after the
+prefix, with each language's own word for the battery as its texts have it
+(`st_bring_item_to_base`), are mine:
 
 | language | name | the battery |
 | --- | --- | --- |
-| English | Catch the Battery | battery |
-| Russian | Поймай батарею | батарея |
-| Ukrainian | Злови батарею | батарея |
-| Belarusian | Злаві батарэю | батарэя |
-| German | Fang die Batterie | Batterie |
-| Polish | Złap baterię | bateria |
-| Czech | Chyť baterii | baterie |
-| Croatian | Uhvati bateriju | baterija |
-| Serbian | Uhvati bateriju | baterija |
-| Hungarian | Kapd el az akkumulátort | akkumulátor |
-| Finnish | Nappaa akku | akku |
-| Portuguese (Brazil) | Pegue a bateria | bateria |
+| English | FFA: Catch the Battery | battery |
+| Russian | FFA: Поймай батарею | батарея |
+| Ukrainian | FFA: Злови батарею | батарея |
+| Belarusian | FFA: Злаві батарэю | батарэя |
+| German | FFA: Fang die Batterie | Batterie |
+| Polish | FFA: Złap baterię | bateria |
+| Czech | FFA: Chyť baterii | baterie |
+| Croatian | Svatko za sebe: Uhvati bateriju | baterija |
+| Serbian | FFA: Uhvati bateriju | baterija |
+| Hungarian | FFA: Kapd el az akkumulátort | akkumulátor |
+| Finnish | FFA: Nappaa akku | akku |
+| Portuguese (Brazil) | FFA: Pegue a bateria | bateria |
 
-The other texts, in all twelve: `st_mode_19_description` (the loading screen), the exe's welcome
-`st_start_match_welcome_message_19` ("Catch the Battery. Hold a battery for %1$s to win", `%1$s` the
-target as m:ss), and the game's end messages by mode, `st_finish_match_mode_19_winner_message`
-("Victory! You held a battery the longest") and `_loser_message` ("Defeat. Someone held a battery
-longer than you").
+The other texts, in all twelve: `st_mode_19_description` (the loading screen; "Every soldier fights
+for himself." first, as Free for all's), the exe's welcome `st_start_match_welcome_message_19` ("FFA:
+Catch the Battery. Hold a battery for %1$s to win", `%1$s` the target as m:ss; the name first, as
+Free for all's "Free for all. First to %1$s kills wins"), and the game's end messages by mode,
+`st_finish_match_mode_19_winner_message` ("Victory! You held a battery the longest") and
+`_loser_message` ("Defeat. Someone held a battery longer than you").
 
 ## srp
 
@@ -461,20 +477,36 @@ or played:
   place) orders the results screen's columns (`rewards::solo_columns`, Free for all's the same with no
   held time) and the history's places; the screen's win is the player's own settlement
   (`solo_screen`). The history's `Winner::MostKills` is `Winner::Solo` (kept as `most_kills`).
-- **Where it is played:** a mode of its own in every pool (`DEFAULT_MODES`; a live `SRP_MATCH_MODES`
-  must name 19), not in the lobby's FFA-only room, never with bots (`pvb::bot_maps`), private rooms
-  plain (no twist), not in plain Play or clan matches. Its share of the vote is a mode of its own's, as
-  Freeze Tag's and Artifact Hunt's: each card's mode is drawn alike among the pool's modes no card
-  shows (`session::v026g::rooms::Left::take`), so with the nine modes of the default pool it is on one
-  card of 4/9 of the votes (44 %), never on two while another mode is left.
+- **Where it is played** (since 2026-12-02, "FFA: Catch the Battery"; until then a mode of its own
+  with cards of its own in every pool): an open room's free-for-all card draws it as it draws a
+  twist, by `twist::SHARES` (`Pick::CatchTheBattery`, 20), the lobby's FFA-only room's cards too.
+  - What a card plays is `twist::Played`, as before: a card that draws it is
+    `Played::catch_the_battery(map)`, the plain play of this mode's map of the card's level and
+    weather (`twist::catch_the_battery_map`: `maps::find` in the game data, mode 19), `None` where
+    there is none, so the card never draws it (`twist::choices`). No new state: the match is mode
+    19's map played as it is, its rules, pay and results unchanged; a twist stays a free-for-all
+    map's alone (`Played::twisted`).
+  - No two free-for-all cards of a vote the same: what a card plays is a `twist::Version` (plain, a
+    twist of any variation or band, Catch the Battery), each once a vote (`twist::deal`).
+  - `srp_twists_only`: `true` (Military Warehouses) allows it with the twists, a twist's name
+    (Station's `"racket"`) does not (`OpenPlay::allows`). No name selects it alone.
+  - The pool the movie is sent (`S1;M`) lists the Catch the Battery map of each of its free-for-alls
+    as an entry only shown (`offered` 0: the lobby's `shown_entries`), so a card, a room's banner
+    and the matches list name and draw it; no create window lists it.
+  - No default pool holds its maps (`DEFAULT_MODES` leaves 19 out). `SRP_MATCH_MODES` may still
+    name 19: its maps are then that pool's as a mode of their own (a private room's cards too), a
+    local test's way to play it at will. A live server never names it.
+  - Never with bots (`pvb::bot_maps`), not in plain Play or clan matches, no private room (its
+    free-for-all is plain, as for the twists).
+  - The site: a version under Free for all on the wiki's modes page (`catch-the-battery`, its share
+    and its rules) and on the boards (counted as Free for all, its version under it).
 - **Maps:** `scripts/mode-maps/make.py --catch-battery` writes `catch-the-battery-maps-1.json`, the last
   row of `release/content.tsv`: the 49 Free for All configs copied under `game_modes/catch_battery/`,
   mode 19, ui.icon 11, `st_mode_19_*`, the rule's parameters `CTB_PARAMETERS` (`victory_items_count` 3,
   `seconds_to_win` 120, `players_per_battery` 8, `return_after_s` 60) in place of `kills_to_win`, rules
   `CTB_RULES` (93, 91, 482, 94), no `srp_twists_only` (Station and Military Warehouses play it too), on
-  the map's Free for All project unchanged; maps_dict 600-648 (`ids.tsv`). The pool grows to about 390
-  playable ids of the create window's 512. Applied once over the players' files of revision 79: no
-  unexpected difference.
+  the map's Free for All project unchanged; maps_dict 600-648 (`ids.tsv`), in no default pool (above).
+  Applied once over the players' files of revision 79: no unexpected difference.
 - **The hud movie:** `root.catch_battery_update(own, top, target, count, x0, y0, ...)`, parsed once
   (`CatchBatteryState`; a call outside its domains is refused): in the top bar Team Deathmatch's two
   bars, full at the target, the viewed player's held time (blue) and the leader's (red), each m:ss
@@ -485,11 +517,11 @@ or played:
   (`PlayerListRenderer.showHeld`). In game type 19 every carrier's dot (`is_carrying_item`) is the
   carrier's (`player_carry`), whatever his side; the chat has no team tab. The start line and the end
   messages are the exe's (the dictionary's keys above), not the movie's.
-- **The lobby movie:** `GameMode.CATCH_THE_BATTERY`, the create window's last mode, its card name and
-  colour (lime), and its loading-screen icon, `SrvGameModeIcons` frame 12 (`GameModeIconCatchTheBattery`:
+- **The lobby movie:** `GameMode.CATCH_THE_BATTERY`, the create window's last mode (listed only when
+  the pool offers its maps, a test's), its card name and colour (lime), and its loading-screen icon, `SrvGameModeIcons` frame 12 (`GameModeIconCatchTheBattery`:
   a battery with a bolt, mine, for the owner to replace); the wiki's `modes/12.webp` from it.
-- **The site:** its name, its section of the wiki's modes page (`catch-the-battery`), the boards'
-  order, in its twelve languages.
+- **The site:** its name, its version plaque under Free for all on the wiki's modes page
+  (`catch-the-battery`), the boards (under Free for all), in its twelve languages.
 
 Not done, or waits:
 

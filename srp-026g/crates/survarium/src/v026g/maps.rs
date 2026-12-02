@@ -418,7 +418,8 @@ pub struct MapMode {
     /// A free-for-all: the kills that win (`kills_to_win`, 30).
     pub kills_to_win: u32,
     /// What an open room's card on a free-for-all plays (srp's `mode.srp_twists_only`, refused on
-    /// another mode's config): the plain mode or any twist, any twist alone (`true`; the owner,
+    /// another mode's config): the plain mode or any version, any but the plain mode (`true`, a
+    /// twist or Catch the Battery; the owner,
     /// 2026-11-22, of Military Warehouses: "should not be playable on general ffa, only ffa: racket
     /// and other variants"), or one twist alone (its name, `"racket"`; the owner, 2026-11-27, of
     /// Station: "make it racket only"). An open room's card on it draws so
