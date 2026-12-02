@@ -170,6 +170,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "catch-battery-rule"
+version = "0.1.0"
+
+[[package]]
 name = "cc"
 version = "1.2.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -825,6 +829,7 @@ version = "0.1.0"
 dependencies = [
  "artefact-carry",
  "artefact-hunt-rule",
+ "catch-battery-rule",
  "quick-order",
  "second-sight",
  "survarium",
@@ -859,6 +864,7 @@ dependencies = [
  "artefact-carry",
  "artefact-hunt-rule",
  "binary-config-parser",
+ "catch-battery-rule",
  "encoding_rs",
  "log",
  "lzma-rust2",

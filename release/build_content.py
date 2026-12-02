@@ -613,6 +613,14 @@ class Drawn:
         return data, sha256(data)
 
 
+def made_digest(tree, movie_dir):
+    """The sha256 of the tables a tree's movie.json `made` makes of the repository's files
+    (flash_tree.made_tables: their scripts run, seconds), which its build compiles in."""
+    sys.path.insert(0, str(tree / 'tools' / 'actionscript'))
+    import flash_tree
+    return sha256(json.dumps(flash_tree.made_tables(movie_dir), sort_keys=True).encode())
+
+
 def build_movies(rows, tree, archive_of, sha_of, game, tools, work, world, cache):
     """Every movie row's movie, built from its tree, in `world`; returns their Drawn."""
     stand_in = os.environ.get('SKHID_TEST_BUILD_MOVIE')
@@ -637,8 +645,9 @@ def build_movies(rows, tree, archive_of, sha_of, game, tools, work, world, cache
         drawn.add(spec['movie'], name, movie_dir, archive_of[archive], sha_of[archive], donors)
         # The repository's tables movie.json's `data` makes classes of (flash_tree.data_sources).
         sources = files_digest(sorted(tree / path for path in spec.get('data', {}).values()))
-        key = Cache.key('movie', name, sha_of[archive], tree_digest(movie_dir), sources, sorted(donors.values()),
-                        programs, stand_in, sys.version)
+        made_tables = None if stand_in else made_digest(tree, movie_dir)
+        key = Cache.key('movie', name, sha_of[archive], tree_digest(movie_dir), sources, made_tables,
+                        sorted(donors.values()), programs, stand_in, sys.version)
         made = cache.get(key)
         if made:
             digest = made[0][spec['movie']]
@@ -671,6 +680,68 @@ def build_movies(rows, tree, archive_of, sha_of, game, tools, work, world, cache
         world.put(spec['movie'], data, f'movie {name} (srp-026g/flash/{name})')
         print(f'  movie {name}: {spec["movie"]}, {len(data)} bytes, sha256 {sha256(data)[:16]}…')
     return drawn
+
+
+def derive_movies(rows, tree, base, archive_of, game, tools, work, world, cache, derive_bin):
+    """A movie whose movie.json derives tables from the game data (`derived`: the lobby's, what each
+    item can roll and the weapons' second sights) built again with them, made by srp-lobby-tables of
+    the base with every gameplay/ file built over it (the packs, the edit lists): what players' game
+    will read. Its code then goes into
+    the movie as it is in `world` (with what the packs drew: flash_tree.py recoded). So whatever the
+    manifest makes is what the movie shows, and nothing of it is kept by hand. Cached by the movie,
+    its tree, the tables' bytes and the programs."""
+    stand_in = os.environ.get('SKHID_TEST_BUILD_MOVIE')
+    programs = files_digest(sorted((tree / 'tools' / 'actionscript').glob('*.py'))
+                            + [tree / 'srp-026g' / 'client-patches' / 'build_lobby_026g.py']
+                            + [Path(p) for p in (tools,) if p])
+    for kind, name, _, _, at in rows:
+        movie_dir = tree / 'srp-026g' / 'flash' / name
+        if kind != 'movie' or not json.loads((movie_dir / 'movie.json').read_text()).get('derived'):
+            continue
+        if stand_in:
+            print(f'  movie {name}: its derived tables not made (SKHID_TEST_BUILD_MOVIE)')
+            continue
+        if not derive_bin:
+            raise Problem(f'{at}: movie {name} derives tables from the game data: --derive-bin must name '
+                          'srp-lobby-tables')
+        sys.path.insert(0, str(tree / 'tools' / 'actionscript'))
+        import flash_tree
+        spec = flash_tree.load(movie_dir)
+        over, out = work / 'derived' / name / 'files', work / 'derived' / name / 'tables'
+        over.mkdir(parents=True)
+        for path in (p for p in world if p.startswith('gameplay/')):
+            (over / path).parent.mkdir(parents=True, exist_ok=True)
+            (over / path).write_bytes(world.data(path))
+        patches = [arg for archive in base[1:] for arg in ('--patch', archive)]
+        run([derive_bin, '--db', base[0], *patches, '--dir', over, '--out', out],
+            f'the derived tables of movie {name} (srp-lobby-tables)')
+        shutil.rmtree(over)
+        tables = files_digest(sorted(out.iterdir()))
+        current = world.sha256(spec['movie'])
+        key = Cache.key('movie with its derived tables', name, current, tree_digest(movie_dir), tables, programs,
+                        sys.version)
+        made = cache.get(key)
+        reason = f'movie {name}: its tables of the game data (srp-lobby-tables)'
+        if made:
+            world.put_cached(spec['movie'], made[0][spec['movie']], reason)
+            print(f'  movie {name}: with its derived tables, as an earlier build of the same made it (the cache)')
+            continue
+        folder = work / 'derived' / name
+        (folder / 'original.swf').write_bytes(game.get([archive_of[spec['archive']]], [spec['movie']])[spec['movie']])
+        originals = donor_originals(movie_dir, donor_trees(tree, movie_dir), archive_of, game, folder / 'originals')
+        if name == LOBBY:
+            command = [sys.executable, '-I', tree / 'srp-026g' / 'client-patches' / 'build_lobby_026g.py',
+                       folder / 'original.swf', folder / 'built.swf', '--tools', tools, *originals, '--derived', out]
+        else:
+            command = [sys.executable, tree / 'tools' / 'actionscript' / 'flash_tree.py', '--tools', tools,
+                       *originals, 'build', movie_dir, folder / 'original.swf', folder / 'built.swf', '--derived', out]
+        with timed(f'movie {name} with its derived tables'):
+            run(command, f'the build of movie {name} with its derived tables')
+        data = flash_tree.recoded(world.data(spec['movie']), (folder / 'built.swf').read_bytes())
+        cache.put(key, {spec['movie']: data}, '')
+        world.put(spec['movie'], data, reason)
+        print(f'  movie {name}: with its derived tables ({", ".join(p.name for p in sorted(out.iterdir()))}), '
+              f'{len(data)} bytes, sha256 {sha256(data)[:16]}…')
 
 
 def movies_packs_edit(specs, movies):
@@ -1908,6 +1979,7 @@ def main():
     for option in ('stock', 'patches', 'list', 'bin', 'tree', 'manifest', 'work'):
         parser.add_argument('--' + option, required=True, type=Path)
     parser.add_argument('--tools', type=Path)
+    parser.add_argument('--derive-bin', type=Path)
     parser.add_argument('--vostok-port', type=Path)
     parser.add_argument('--packs', type=Path)
     parser.add_argument('--stock-sha256', required=True)
@@ -1957,6 +2029,10 @@ def main():
                 apply_edits(rows, args.tree, base_layers, work, world, cache)
             with timed('the compacted configs'):
                 compact_configs(world, cache)
+            print('the movies\' tables of the game data:')
+            with timed('the derived tables'):
+                derive_movies(rows, args.tree, base, archive_of, game, args.tools, work, world, cache,
+                              args.derive_bin)
 
             # The value types every changed file keeps (content_type_check.py):
             # a key that exists in the base/live version keeps its type, a new key

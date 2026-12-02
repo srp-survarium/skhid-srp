@@ -105,7 +105,7 @@ use survarium::v026g::lobby::rooms::{
     RoomView,
 };
 use survarium::v026g::lobby::{self, ClientState};
-use survarium::v026g::twist::Played;
+use survarium::v026g::twist::{self, Played};
 use survarium::v026g::maps;
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 
@@ -271,6 +271,33 @@ pub(super) fn by_build(entries: Vec<(maps::Build, PoolEntry)>) -> Vec<PoolEntry>
         .into_iter()
         .map(|(_, entry)| entry)
         .collect()
+}
+
+/// The maps only an open room's card shows, which no create window lists (`offered` 0 in the
+/// pool sent, [`wire::room_pool`]): the Catch the Battery map of each free-for-all of `entries`
+/// that has one, which its card may draw as it draws a twist (`twist::Played::catch_the_battery`;
+/// the owner, 2026-12-02: "it should be ffa: catch the battery"), and `entries` do not hold. The
+/// movie names and draws every card, room and match by the pool it is sent.
+fn shown_entries(entries: &[PoolEntry]) -> Vec<PoolEntry> {
+    let mut shown: Vec<PoolEntry> = Vec::new();
+    for entry in entries {
+        let Some(battery) = maps::MatchMap::of(entry.map_id).and_then(twist::catch_the_battery_map) else {
+            continue;
+        };
+        let map = battery.map();
+        if entries.iter().chain(&shown).any(|each| each.map_id == map.id) {
+            continue;
+        }
+        shown.push(PoolEntry {
+            map_id: map.id,
+            level: map.level,
+            weather: map.weather,
+            mode: map.mode.lobby_number(),
+            extra: false,
+            bots: false,
+        });
+    }
+    shown
 }
 
 impl Core<'_> {
@@ -516,13 +543,15 @@ impl Core<'_> {
                 self.send_made(who.addr, list);
             }
             RoomRequest::State => self.send_room_state(who, RoomCode::None, now),
-            // Every entry a private room may hold, so none only shown: a map
-            // played with a twist only is a private room's plain free-for-all
-            // (the owner, 2026-11-27: "which is fine for pub lobbies, not for
-            // private ones").
+            // Every entry a private room may hold (a map played with a twist
+            // only is a private room's plain free-for-all: the owner,
+            // 2026-11-27, "which is fine for pub lobbies, not for private
+            // ones"), then the maps only an open room's card shows: the Catch
+            // the Battery maps its free-for-all cards may draw.
             RoomRequest::Pool { page } => {
                 let entries = self.room_entries();
-                self.send_made(who.addr, wire::room_pool(&entries, &[], page));
+                let shown = shown_entries(&entries);
+                self.send_made(who.addr, wire::room_pool(&entries, &shown, page));
             }
             // The movie put up its "Room Chat" tab: the room's last lines,
             // and its new ones from now on (`room_chat`).
@@ -2318,12 +2347,12 @@ impl Core<'_> {
             self.rooms.not_started(key, now);
             return;
         }
-        // A free-for-all (`docs/notes/ffa.md`) takes the room's members as
-        // a match of two teams does: no most players of its own (the room's
-        // size, 20 at the most). Each plays on his own, squads too: the two
-        // sides made below are only its seating (the match server gives
-        // each place a team of its own and no squad).
-        let free_for_all = played.mode() == maps::GameMode::FreeForAll;
+        // A free-for-all (`docs/notes/ffa.md`) and every mode of each for himself (Catch the
+        // Battery) takes the room's members as a match of two teams does: no most players of its
+        // own (the room's size, 20 at the most). Each plays on his own, squads too: the two
+        // sides made below are only its seating (the match server gives each place a team of
+        // its own and no squad).
+        let free_for_all = played.mode().sides() == maps::Sides::Own;
         let ready: Vec<Ready> = members
             .iter()
             .filter_map(|&account_id| self.room_ready(account_id))

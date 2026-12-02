@@ -468,6 +468,9 @@ const RULES = (() => {
         const s = (DATA.skills || {})[key];
         kit[key] = s ? clamp((pick.skills || {})[key] || 0, 0, s.ranks) * s.step : 0;
       }
+      // A skill with the regeneration modifiers (Full Recovery's limit), a rank's worth each rank.
+      for (const [key, s] of Object.entries(DATA.skills || {}))
+        for (const [k, v] of Object.entries(s.regeneration || {})) kit[k] += clamp((pick.skills || {})[key] || 0, 0, s.ranks) * v;
       return kit;
     },
     // One pool's regeneration, as body_part::regenerate (0x32A4B0) runs it:
@@ -1358,10 +1361,10 @@ function fillHealPick() {
     const src = DATA.mod_icons && DATA.mod_icons[rec.gear.icon], name = loc(rec.gear, "label");
     for (const [slot, label] of SLOTS.filter(([slot]) => rec.gear.slots.includes(slot)))
       panel.append(RULES.stepsRow(src ? el("img", { class: "gico", src, alt: "" }) : el("span", { class: "gico" }), `${name}, ${label.toLowerCase()}`,
-        rec.gear.grades.map(g => [g.id, `+${Math.round(g.value * 100)}%`]), pick.gear, slot, redraw));
+        rec.gear.grades.map(g => [g.id, `+${+(g.value * 100).toFixed(1)}%`]), pick.gear, slot, redraw));
   }
   pick.skills = pick.skills || {};
-  for (const [key, sign, unit] of [["metabolism", "−", ` ${Tc("unit", "s")}`], ["strong_bones", "+"], ["medical_training", "+"], ["take_cover", "+"], ["fast_bandaging", "−"]]) {
+  for (const [key, sign, unit] of [["metabolism", "−", ` ${Tc("unit", "s")}`], ["strong_bones", "+"], ["medical_training", "+"], ["take_cover", "+"], ["fast_bandaging", "−"], ["full_recovery", "+"]]) {
     const row = RULES.skillRow(key, sign, unit, pick.skills, redraw);
     if (row) panel.append(row);
   }

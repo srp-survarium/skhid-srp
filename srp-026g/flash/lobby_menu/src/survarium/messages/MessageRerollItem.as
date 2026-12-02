@@ -1,5 +1,6 @@
 package survarium.messages
 {
+   import flash.display.DisplayObject;
    import flash.display.MovieClip;
    import flash.geom.Rectangle;
    import flash.events.Event;
@@ -15,6 +16,7 @@ package survarium.messages
    import scaleform.gfx.TextFieldEx;
    import survarium.Util;
    import survarium.buttons.CheckBoxValue;
+   import survarium.buttons.ModificatorListRenderer;
    import survarium.controls.ButtonBarDynam;
    import survarium.controls.FixedText;
    import survarium.controls.IconRenderer;
@@ -22,10 +24,10 @@ package survarium.messages
    import survarium.controls.Message;
    import survarium.controls.PlayerInfo;
    import survarium.controls.SilverPrice;
-   import survarium.core.Icon;
    import survarium.data.IconContainer;
    import survarium.data.LocalizationData;
    import survarium.item.ModificationRolls;
+   import survarium.item.PossibleModifiers;
    import survarium.constants.MoneyType;
    import survarium.constants.RerollChoice;
 
@@ -108,6 +110,10 @@ package survarium.messages
       {
          // closed under the pointer (Enter, Esc): its card goes with it
          dispatchEvent(new Event(HIDE_CARD,true));
+         if(this._possible)
+         {
+            this._possible.dispose();
+         }
          this.itemRenderer.data = null;
          super.cleanUp();
       }
@@ -140,8 +146,6 @@ package survarium.messages
          var iconContainer:IconContainer;
          var i:uint;
          var modifier:Object;
-         var modifierIcon:Icon;
-         var option:Object;
          itemRenderer = new rendererClass();
          this.itemRenderer.x = 10;
          this.itemRenderer.y = 42;
@@ -182,6 +186,11 @@ package survarium.messages
             this.labelChooseModifier2.visible = this.modifiersList2.visible = false;
             this.itemRenderer.data = _data;
             _itemId = _data.itemId;
+            if(!this._possible)
+            {
+               this._possible = new PossibleModifiers();
+            }
+            this._possible.item = _data;
             modifiers = _data.modifiers as Array;
             if(modifiers)
             {
@@ -194,13 +203,7 @@ package survarium.messages
                   modifier = modifiers[i];
                   if(!modifier.isDefault)
                   {
-                     modifierIcon = iconContainer.getIcon(modifier.icon);
-                     option = {
-                        id:modifier.id,
-                        icon:modifierIcon,
-                        label:modifier.textValue
-                     };
-                     options.push(ModificationRolls.withRange(option,modifier));
+                     options.push(optionOf(modifier,iconContainer));
                   }
                   i++;
                }
@@ -208,6 +211,10 @@ package survarium.messages
                this.modifiersList.dataProvider = new DataProvider(options);
             }
             this.modifiersList.addEventListener(IndexEvent.INDEX_CHANGE,this.checkAcceptButton);
+            this.modifiersList.addEventListener(MouseEvent.MOUSE_OVER,this.onModifierOver);
+            this.modifiersList.addEventListener(MouseEvent.ROLL_OUT,this.onListOut);
+            this.modifiersList2.addEventListener(MouseEvent.MOUSE_OVER,this.onModifierOver);
+            this.modifiersList2.addEventListener(MouseEvent.ROLL_OUT,this.onListOut);
             this.modifiersList2.addEventListener(IndexEvent.INDEX_CHANGE,this.checkAcceptButton);
             this.setChooseReollOptionState(false);
          }
@@ -223,19 +230,9 @@ package survarium.messages
          var iconContainer:IconContainer = IconContainer.getInstance("modifiers");
          var options:Array = [];
          var i:uint = 0;
-         var modifier:Object;
-         var modifierIcon:Icon;
-         var option:Object;
          while(i < modifierCount)
          {
-            modifier = modifiers[i];
-            modifierIcon = iconContainer.getIcon(modifier.icon);
-            option = {
-               id:modifier.id,
-               icon:modifierIcon,
-               label:modifier.textValue
-            };
-            options.push(ModificationRolls.withRange(option,modifier));
+            options.push(optionOf(modifiers[i],iconContainer));
             i++;
          }
          this.showModifierSelection(selectedModifier,options);
@@ -258,8 +255,6 @@ package survarium.messages
          var rerolledIndex:int;
          var modifier:Object;
          var i:uint;
-         var modifierIcon:Icon;
-         var option:Object;
          this.lockWindow(false);
          _rerollCost = rerollData.regular_cost;
          if(this._price)
@@ -271,6 +266,7 @@ package survarium.messages
             // The card's item: its modifications as the server has them now (after a choice
             // too), with the item kind's own, as the inventory composes them.
             _data.modifiers = modifiers.concat(_data.modifiersDefault ? _data.modifiersDefault : []);
+            this._possible.item = _data;
             modifierCount = modifiers.length;
             options = [];
             iconContainer = IconContainer.getInstance("modifiers");
@@ -288,18 +284,11 @@ package survarium.messages
                i++;
             }
             i = 0;
+            // Skhid: every modifier may be changed, each any number of times (the owner's rule of
+            // 2026-10-22); the one changed last is selected.
             while(i < modifierCount)
             {
-               modifier = modifiers[i];
-               modifierIcon = iconContainer.getIcon(modifier.icon);
-               // Skhid: every modifier may be changed, each any number of times (the owner's rule
-               // of 2026-10-22); the one changed last is selected.
-               option = {
-                  id:modifier.id,
-                  icon:modifierIcon,
-                  label:modifier.textValue
-               };
-               options.push(ModificationRolls.withRange(option,modifier));
+               options.push(optionOf(modifiers[i],iconContainer));
                i++;
             }
             trace("modifiersToReroll",modifierCount,options.length,rerolledIndex,noneRerolled);
@@ -346,6 +335,58 @@ package survarium.messages
          btnAccept.enabled = false;
       }
       
+      // A row of the window's lists: a modification's icon and line, its range on hover (withRange),
+      // and the property of its kind, which the possible modifiers' panel selects.
+      private static function optionOf(modifier:Object, icons:IconContainer) : Object
+      {
+         return ModificationRolls.withRange({
+            id:modifier.id,
+            icon:icons.getIcon(modifier.icon),
+            label:modifier.textValue,
+            propId:(modifier.props && modifier.props.length ? uint(modifier.props[0].prop_id) : undefined)
+         },modifier);
+      }
+
+      // What the item can roll (PossibleModifiers, docs/notes/possible-bonuses.md), right of the
+      // window for as long as it is open (opening it is the ask, the owner 2026-12-02), beside the
+      // item's modifiers, and while the three are offered beside them. The kind of the row hovered
+      // (the item's or an offer) is selected, else that of the modifier being changed.
+      private var _possible:PossibleModifiers;
+
+      // The kind of the modifier being changed (the item's row selected), or none.
+      private function selectChanged() : void
+      {
+         var index:int = this.modifiersList.selectedIndex;
+         var options:Object = this.modifiersList.dataProvider;
+         this._possible.select(options && index >= 0 && index < options.length ? options[index].propId : undefined);
+      }
+
+      private static function rowOf(target:Object) : ModificatorListRenderer
+      {
+         var at:DisplayObject = target as DisplayObject;
+         while(at != null && !(at is ModificatorListRenderer))
+         {
+            at = at.parent;
+         }
+         return at as ModificatorListRenderer;
+      }
+
+      // A row of either list hovered: its kind selected.
+      private function onModifierOver(e:MouseEvent) : void
+      {
+         var row:ModificatorListRenderer = rowOf(e.target);
+         if(row != null && row.data != null)
+         {
+            this._possible.select(row.data.propId);
+         }
+      }
+
+      // A list left: the changed one's kind selected again.
+      private function onListOut(e:MouseEvent) : void
+      {
+         this.selectChanged();
+      }
+
       // The description's panel fits its text, DESCRIPTION_MARGIN above and below (the owner, 2026-11-08:
       // "too much padding for that text", "from above and below"), and the price row moves up by what the
       // panel gives back. All of it in the window's coordinates: the panel (rerollContainer, at y 177) is
@@ -394,6 +435,9 @@ package survarium.messages
          btnCancel.y = btnAccept.y;
          btnAccept.label = LocalizationData.getName(!choosing ? "btn_reroll_change_label" : "btn_reroll_choose_label");
          btnClose.enabled = !choosing;
+         // The possible modifiers beside the list shown, the changed one's kind selected.
+         this._possible.show(this.background,choosing ? this.modifiersList2 : this.modifiersList);
+         this.selectChanged();
       }
       
       private function lockWindow(locked:Boolean) : void

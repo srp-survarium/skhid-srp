@@ -419,25 +419,33 @@ for file in files("gameplay__items__boosters__"):
 # The skills the page counts, by their ids in the tree: the medical ones that
 # change recovery (docs/notes/medical-skills.md) and Forest Protection, which
 # changes a hit (docs/notes/artefact-skills.md); rules.js has what each does.
-# Of each: its ranks and
+# A skill whose levels carry the regeneration modifiers (Full Recovery's limit)
+# gets them as a booster does, a rank's worth. Of each: its ranks and
 # what one rank gives, the number the lobby prints for it (" <green>+0.5"),
 # and its tooltip's line for a rank as the lobby writes it: the description,
 # then that number with the postfix.
 SKILLS = {311: "metabolism", 332: "strong_bones", 312: "medical_training", 313: "take_cover", 302: "fast_bandaging",
-          523: "forest_protection"}
+          334: "full_recovery", 523: "forest_protection"}
 skills = {}
 skills_tree = rows(load("gameplay__skills__skills_tree.options.json")["skills_tree"])
 for s in skills_tree:
     if s["id"] in SKILLS:
-        printed = re.sub(r"<[^>]*>", "", s["ui"]["skill_descriptions"][0][0]).strip()
-        step = float(re.search(r"\d+(?:\.\d+)?", printed).group(0))
+        # A one-rank unlock (Full Recovery) prints no number: its one rank is the whole of it.
+        described = s["ui"].get("skill_descriptions")
+        printed = re.sub(r"<[^>]*>", "", described[0][0]).strip() if described else ""
+        step = float(re.search(r"\d+(?:\.\d+)?", printed).group(0)) if described else 1.0
         postfix = s["ui"].get("postfix", "")
+        regeneration = {}
+        for key, value in (rows(s.get("modifiers") or [None])[0] or {}).items():
+            if f"parameters/{key}" in REGENERATION:
+                regeneration[REGENERATION[f"parameters/{key}"]] = r(value)
         skills[SKILLS[s["id"]]] = {
             "id": s["id"], "name": text(s["ui"]["name"]), **texts("name", s["ui"]["name"]), "ranks": s["levels_amount"],
             "step": r(step / 100 if postfix == "st_percent_postfix" else step),
             "description": text(s["ui"]["description"]), **texts("description", s["ui"]["description"]),
             # The postfix as the game has it (" s", "%"): its own space or none.
             "rank": printed + strings.get(postfix, "").rstrip(),
+            **({"regeneration": regeneration} if regeneration else {}),
             **{f"rank_{c}": printed + strings_in[c][postfix].rstrip() if strings_in[c].get(postfix) else None for c in LANGUAGES}}
 recovery = {"gear": gear, "boosters": boosters}
 

@@ -35,6 +35,10 @@ pub(super) fn from_client(client: raw::NetworkClient, freeze_tag: bool) -> Optio
                 // Artifact Hunt (patch 171) makes its rule of native type 6.
                 _ if read(rule.rule_type()) == super::artefact_hunt::RULE_TYPE =>
                     Rule::Mode { game_mode: mode::ARTEFACT_HUNT, batteries: 0 },
+                // Catch the Battery (patch 270) makes its rule of native type 7:
+                // a gather rule object, its batteries the same vector.
+                _ if read(rule.rule_type()) == super::catch_battery::RULE_TYPE =>
+                    Rule::Mode { game_mode: mode::CATCH_THE_BATTERY, batteries: batteries(rule)? },
                 _ => Rule::Other,
             };
         }
@@ -43,7 +47,8 @@ pub(super) fn from_client(client: raw::NetworkClient, freeze_tag: bool) -> Optio
 }
 
 /// # Safety
-/// `rule` is a live gather/vi_spawn rule, identified by its concrete vtable.
+/// `rule` is a live gather/vi_spawn rule, identified by its concrete vtable,
+/// or patch 270's (a gather rule object), by its type.
 unsafe fn batteries(rule: raw::MatchRule) -> Option<usize> {
     // SAFETY: the caller proved the concrete layout. Read vector bounds
     // without following any battery pointer.

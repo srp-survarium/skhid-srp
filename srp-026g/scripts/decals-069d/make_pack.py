@@ -71,6 +71,8 @@ TEMPLATES = {
              'icon': (1, 7)},
 }
 TEMPLATES['holiday'] = TEMPLATES['flag']
+# Skhid's pictures printed on cloth as the flags are (scripts/snufkin-decals), not flags.
+TEMPLATES['picture'] = TEMPLATES['flag']
 
 STOCK = {
     DECAL_CONFIGS + 'char_decal_4_41.options': '3d73d0d0ea24c2908a4b01ea81352645c0e5768f4cef9907c414ed07303f0156',

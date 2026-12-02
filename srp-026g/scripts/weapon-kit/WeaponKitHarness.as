@@ -30,7 +30,7 @@ package
    //   a camouflage into the camouflage slot, a decal into the first free decal slot, over the first
    //   when both are full, a scope into the scope slot, the item already held left as it is, nothing
    //   the page does not show; armour's camouflage and decal; with the window closed, nothing;
-   // - the second sight (SecondSights, the movie's table: the HK416 2218 with the optics 2112 and
+   // - the second sight (SecondSights, check.sh's derived/: the HK416 2218 with the optics 2112 and
    //   2116): a wide kit (kit_second, kit_side) shows its optic under the scope (the scope's own
    //   optic's dict id: the other item of it) and its side on the Left/Right toggle; all four slots
    //   and the toggle inside the window; a side's press sends srp_set_upgrade_value(host, optic,
