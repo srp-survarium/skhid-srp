@@ -72,38 +72,43 @@ mod tests {
     #[test]
     fn the_table_is_sorted_and_finds_a_weapon_by_path_or_stem() {
         assert!(table().windows(2).all(|w| w[0].0 < w[1].0));
-        assert_eq!(reach_of("gameplay/items/weapons/wpn_ak_74u.options"), Some(150.0));
-        assert_eq!(reach_of("wpn_vss"), Some(55.0));
-        assert_eq!(reach_of("wpn_spas_12"), Some(100.0));
+        assert_eq!(reach_of("gameplay/items/weapons/wpn_ak_74u.options"), Some(240.0));
+        assert_eq!(reach_of("wpn_vss"), Some(80.0));
+        assert_eq!(reach_of("wpn_sr3m"), Some(80.0));
+        assert_eq!(reach_of("wpn_sr3m_premium"), Some(80.0));
+        assert_eq!(reach_of("wpn_spas_12"), Some(240.0));
         assert_eq!(reach_of("wpn_nothing"), None);
     }
 
-    /// The eight guns with Rudnya's environment layer (five, and main's jackhammer, KS-23M and SVU-A at
-    /// revision 48) are heard as far as it carries (240 m, the third column); the general reach stays in
-    /// the file as information; no other weapon is above 200 m.
+    /// In rev 80 (`gun-sounds-069d@3`), silenced weapons and `wpn_l85a2` reach 80 m while
+    /// unsuppressed weapons with outdoor/room environment tails reach 240 m (the third column);
+    /// the dry general reach stays in the second column as information.
     #[test]
-    fn the_guns_with_the_environment_layer_are_heard_to_240_m_and_no_other_is_above_200() {
-        const LAYERED: [&str; 8] = [
-            "wpn_jackhammer",
-            "wpn_ks_23m",
-            "wpn_neostead",
-            "wpn_neostead_2",
-            "wpn_saiga_12",
-            "wpn_svu_a",
-            "wpn_vepr_12",
-            "wpn_vepr_12_premium",
+    fn the_guns_with_the_environment_layer_are_heard_to_240_m_and_silenced_to_80() {
+        const SILENCED_OR_80: [&str; 14] = [
+            "wpn_a9_91",
+            "wpn_kriss_vector",
+            "wpn_l85a2",
+            "wpn_mp7_silencer",
+            "wpn_mp7_silencer_special",
+            "wpn_sr3m",
+            "wpn_sr3m_premium",
+            "wpn_val",
+            "wpn_vsk_94",
+            "wpn_vsk_94_premium",
+            "wpn_vss",
+            "wpn_vss_premium",
+            "wpn_vssk",
+            "wpn_vssk_camo",
         ];
-        for stem in LAYERED {
-            assert_eq!(reach_of(stem), Some(240.0), "{stem}");
-            let row = super::TABLE.lines().find(|l| l.starts_with(&format!("{stem}\t"))).unwrap();
-            let fields: Vec<&str> = row.split('\t').collect();
-            assert_eq!(fields.len(), 3, "{row}");
-            assert!(fields[1].parse::<f32>().unwrap() < 30.0, "the general reach is kept: {row}");
+        for stem in SILENCED_OR_80 {
+            assert_eq!(reach_of(stem), Some(80.0), "{stem}");
         }
-        let above: Vec<_> = table().iter().filter(|(_, m)| *m > 200.0).map(|(n, _)| *n).collect();
-        assert_eq!(above, LAYERED, "{above:?}");
-        let at_200: Vec<_> = table().iter().filter(|(_, m)| *m == 200.0).map(|(n, _)| *n).collect();
-        assert_eq!(at_200, ["wpn_mosin_nagant", "wpn_rem_700", "wpn_rem_700_premium", "wpn_sv_98"]);
+        let at_80: Vec<_> = table().iter().filter(|(_, m)| *m == 80.0).map(|(n, _)| *n).collect();
+        assert_eq!(at_80, SILENCED_OR_80, "{at_80:?}");
+        let above_200: Vec<_> = table().iter().filter(|(_, m)| *m > 200.0).map(|(n, _)| *n).collect();
+        assert_eq!(above_200.len() + at_80.len(), table().len(), "all 103 rev-80 guns are 80 m or 240 m");
+        assert!(table().iter().all(|&(_, m)| m == 80.0 || m == 240.0));
     }
 
     /// Every weapon any kit of any tier and role can carry has a row: a weapon added to a kit
