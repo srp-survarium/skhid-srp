@@ -72,32 +72,19 @@ use super::core::{Core, Who};
 /// Play-like press it could not carry out (the clan team's ready, `clans`).
 pub(super) const PLAY_REFUSED: &str = "st_cant_change_ready_state";
 
-/// The maps offered, by `maps_dict` id (the owner's list of 2026-10-16):
-/// the day of each of the eight levels in batteries (mode 2: 61 Rudnya to
-/// 103) and in Team Deathmatch (mode 4: 117 to 138). No timed batteries
-/// (mode 3), no Research (mode 5: the server's bots play modes 2 to 4) or
-/// Artifact Hunt (mode 13), no London (level 9, maps 181 to 183) and no
-/// level 88. The movie shows only the maps the status lists.
-pub const MAPS: [MapId; 16] = [
-    MapId::new(61),
-    MapId::new(67),
-    MapId::new(73),
-    MapId::new(79),
-    MapId::new(85),
-    MapId::new(91),
-    MapId::new(97),
-    MapId::new(103),
-    MapId::new(117),
-    MapId::new(120),
-    MapId::new(123),
-    MapId::new(126),
-    MapId::new(129),
-    MapId::new(132),
-    MapId::new(135),
-    MapId::new(138),
-];
-/// The map the movie shows first (the team sizes and the size it shows first: `PvbRules`).
-pub const DEFAULT_MAP: MapId = MapId::new(61);
+/// The maps offered, by `maps_dict` id: the rooms' settings' (`scripts/content-edit/rooms.tsv`,
+/// `pvb/maps`: the owner's list of 2026-10-16, the day of each of the eight levels in batteries and
+/// in Team Deathmatch), each playable (`tables::check`). The movie shows only the maps the status
+/// lists.
+pub fn map_ids() -> &'static [MapId] {
+    &rules().pvb.maps
+}
+
+/// The map the movie shows first: the first offered.
+pub fn default_map() -> MapId {
+    map_ids()[0]
+}
+
 /// How long a choice is held for the player's Play.
 pub const HOLD: Duration = Duration::from_secs(10);
 /// A Play this long after its hold ran out is still taken as one meant for
@@ -183,13 +170,13 @@ pub fn bot_maps<'a>(maps: impl Iterator<Item = &'a MapMode>, dir: &std::path::Pa
     .collect()
 }
 
-/// The offered maps as the dictionary has them: [`MAPS`], each with its
+/// The offered maps as the dictionary has them: [`map_ids`], each with its
 /// bots' map file in the release's bot data (`release/bot-data.tsv`). No
 /// free-for-all: its maps are projects of their own (`ffa.md`), which have
 /// no bots' map file, and the bots do not play it for now (the owner,
 /// 2026-11-13).
 pub fn offered_maps() -> impl Iterator<Item = &'static MapMode> {
-    MAPS.iter().filter_map(|&id| maps::map_mode(id))
+    map_ids().iter().filter_map(|&id| maps::map_mode(id))
 }
 
 /// A choice held for a player's Play.
@@ -330,7 +317,7 @@ impl Core<'_> {
             numbers,
             sizes: rules().pvb.sizes.clone(),
             default_size: rules().pvb.default_size,
-            default_map: DEFAULT_MAP,
+            default_map: default_map(),
         };
         log::debug!(
             "{}: vs bots status: code {} ({}), gear {} of {}, {} of {} bot matches",
@@ -467,13 +454,13 @@ mod tests {
     /// free-for-all.
     #[test]
     fn the_maps_are_the_days_of_batteries_and_team_deathmatch_and_playable() {
-        assert_eq!(offered_maps().count(), MAPS.len());
+        assert_eq!(offered_maps().count(), map_ids().len());
         let mut seen = std::collections::HashSet::new();
         for (n, map) in offered_maps().enumerate() {
             assert!(map.is_playable(), "{} is not playable", map.id);
             assert_eq!(map.weather, maps::weather::DAY, "{} is not day", map.id);
             // The owner's list, as it is.
-            assert_eq!(map.id, MAPS[n]);
+            assert_eq!(map.id, map_ids()[n]);
             assert!(
                 matches!(
                     map.mode,
@@ -492,7 +479,7 @@ mod tests {
             assert!(seen.insert((map.level, map.mode)), "{} twice", map.id);
         }
         for london in [181, 182, 183] {
-            assert!(!MAPS.contains(&MapId::new(london)));
+            assert!(!map_ids().contains(&MapId::new(london)));
         }
         for map in maps::all() {
             if map.level == 9
@@ -504,10 +491,10 @@ mod tests {
                         | maps::GameMode::ArtefactHunt
                 )
             {
-                assert!(!MAPS.contains(&map.id), "{} is offered", map.id);
+                assert!(!map_ids().contains(&map.id), "{} is offered", map.id);
             }
         }
-        assert!(MAPS.contains(&DEFAULT_MAP));
+        assert_eq!(default_map(), MapId::new(61));
     }
 
     #[test]

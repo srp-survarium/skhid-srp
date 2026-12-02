@@ -300,7 +300,7 @@ Common objects:
   its lines' `outcome` says who did) or `null` when not known. `map`, `map_key` (the map's
   key in the wiki's Maps page, its project's folder) and `map_icon` (the address of the map's
   picture as the rooms draw it, by its level and weather: `servers/web-server/src/icons.rs`,
-  cut by the lobby's table `MapRenders.tsv`, which the rooms read too) are `null` for a map the
+  cut by the table `flash/data/levels.tsv`, which the rooms read too) are `null` for a map the
   game data no longer has; `mode` is the text the rooms name the mode by ("FFA: Racket"), `rules` its rules' number
   (the Maps page's mode: the page links a map as `/wiki/maps#<map_key>/<rules>`).
 - A player's line of a match: `"team":0,"place":1,"outcome":"won","left":false,"rating":1180,

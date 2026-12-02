@@ -8,7 +8,7 @@ srp-026g/scripts/damage-calc/assets/maps/tools/ (build_all.py, then
 make_json.py; --only adds maps to an existing maps.json).
 
     maps = playable(raw)                      # {folder: {"map_name", "build", "modes": {(mode, layout): {...}}}}
-    minimaps = hud_minimaps(ffdec, raw, work)  # {project_name: (frame, bitmap png)}
+    minimaps = hud_minimaps(ffdec, raw, work)  # {project_name: (frame, bitmap png)}, minimaps.tsv
 """
 import os
 import re
@@ -121,45 +121,31 @@ def _number(text):
     return int(v) if v == int(v) else v
 
 
-def minimap_classes(source):
-    """Project name to bitmap class in the ActionScript exported from the released HUD."""
-    classes = re.search(r"\bMAP_CLASSES:Object = \{(.*?)\};", source, re.S)
-    if classes:
-        return dict(re.findall(r'"(\w+)":(\w+)', classes.group(1)))
-
-    # Through revision 76, the HUD held bitmap instances or references to instance fields.
-    block = re.search(r"_levels(?::Object)? = \{(.*?)\};", source, re.S)
-    if not block:
-        die("hud.swf: Minimap has no bitmap table")
-    fields = dict(re.findall(r"private var (\w+):BitmapData = new (\w+)\(\);", source))
-    return {key: cls or fields[field] for key, cls, field in
-            re.findall(r'"(\w+)":(?:new (\w+)\(\)|this\.(\w+))', block.group(1))}
+def minimap_table():
+    """{project_name: (frame {size, posX, posY}, bitmap class)} of srp-026g/flash/data/minimaps.tsv,
+    the table the hud is built with (its survarium.data.Minimaps)."""
+    table = Path(__file__).resolve().parents[2] / "flash" / "data" / "minimaps.tsv"
+    lines = [line.split("\t") for line in table.read_text(encoding="utf-8").splitlines()
+             if line and not line.startswith("#")]
+    head = lines[0]
+    rows = [dict(zip(head, line)) for line in lines[1:]]
+    return {row["map"]: ({"size": _number(row["size"]), "posX": _number(row["x"]), "posY": _number(row["y"])},
+                         row["bitmap"]) for row in rows}
 
 
 def hud_minimaps(ffdec, raw, work):
-    """{project_name: (frame {size, posX, posY}, bitmap png path)} from
-    hud.swf's class survarium.controls.Minimap: `_minimapProps` (the frame:
-    2*size metres around posX, posY) and its bitmap table, both keyed by
-    the project_name the engine passes. Exported with FFDec into `work`."""
+    """{project_name: (frame {size, posX, posY}, bitmap png path)}: each row of minimap_table (the
+    frame: 2*size metres around posX, posY), keyed by the project_name the engine passes, with its
+    bitmap as the released hud.swf has it (FFDec's export into `work`)."""
     swf = Path(raw) / "flash_movies__hud.swf"
     work = Path(work)
-    for what in ("script", "image"):
-        cmd = ["java", "-jar", str(ffdec)]
-        if what == "script":
-            cmd += ["-selectclass", "survarium.controls.Minimap"]
-        subprocess.run(cmd + ["-export", what, str(work / what), str(swf)], check=True, capture_output=True)
-    source = (work / "script" / "scripts" / "survarium" / "controls" / "Minimap.as").read_text()
-    num = r"(-?[\d.]+)"
-    props = {m.group(1): {"size": _number(m.group(2)), "posX": _number(m.group(3)), "posY": _number(m.group(4))}
-             for m in re.finditer(r"_minimapProps\.(\w+) = \{\s*\"size\":" + num + r",\s*\"posX\":" + num
-                                  + r",\s*\"posY\":" + num, source)}
-    for alias, of in re.findall(r"_minimapProps\.(\w+) = this\._minimapProps\.(\w+);", source):
-        props[alias] = props[of]
+    subprocess.run(["java", "-jar", str(ffdec), "-export", "image", str(work / "image"), str(swf)],
+                   check=True, capture_output=True)
     images = os.listdir(work / "image")
     out = {}
-    for key, cls in minimap_classes(source).items():
+    for key, (frame, cls) in minimap_table().items():
         found = [n for n in images if re.fullmatch(rf"\d+_{re.escape(cls)}(_.*)?\.png", n)]
-        if len(found) != 1 or key not in props:
+        if len(found) != 1:
             continue
-        out[key] = (props[key], work / "image" / found[0])
+        out[key] = (frame, work / "image" / found[0])
     return out

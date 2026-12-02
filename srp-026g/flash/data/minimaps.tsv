@@ -1,0 +1,35 @@
+# The hud's minimap and Tab map by a map's project (its client_project's project_name, which the
+# engine gives the hud; a port drawn as its map keeps the map's: Rudnya (v0.69) is level_01)
+# (docs/notes/maps-modes-table.md). The hud movie is built with this file (movie.json data,
+# survarium.data.Minimaps); release/build-content stops when a playable map's project_name has no
+# row; the site's Maps tab cuts its maps by it (scripts/released-game/game_maps.py).
+#   bitmap  the hud's bitmap class of the map's picture
+#   size    the picture shows 2 * size metres across, around (x, y), the map's x and z
+# The STALKER maps' frames are resource-porter's render_minimap.py's (scripts/stalker-maps/ui_images.py,
+# docs/notes/stalker-maps.md): Training Camp's on the crater wall + 15 m (--frame-outline
+# training-arena.tsv), Fire Station's on what a walker reaches, the added ways up too. London (v0.32)
+# is London's picture and frame (0.32a4's map_09.png is the same picture); London (v0.42) 0.44a5's own
+# minimap of the reworked map in London's frame (0.44a5's hud has the same frame for level_09).
+map	bitmap	size	x	y
+level_01	minimap_rudnya	130	12.558	-25.774
+level_02	minimap_school	110	21.079	105.098
+level_03	minimap_base	100	14	-42.196
+level_03_evn	minimap_base	100	14	-42.196
+level_03_rain	minimap_base	100	14	-42.196
+level_04	minimap_zavod	115	15	43
+level_05	minimap_fort	90	-1.096	-14.211
+level_06	Map_06	100	30	109
+level_07	Map_07	100	0	0
+level_08	Map_08	92	0	35
+level_09	Map_09	140	0	-5
+v032a_level_09	Map_09	140	0	-5
+v044a_level_09	minimap_v044a_level_09	140	0	-5
+v011e_level_03	minimap_bv11	100	14.23	-42.196
+v011e_level_04	minimap_zv11e	140	23.302	43.049
+cs_mp_bath	minimap_cs_mp_bath	73.143	-7.02	15.03
+cs_mp_military_1	minimap_cs_mp_military_1	141.527	-5.845	12.13
+cs_training_camp	minimap_cs_training_camp	79.709	18.685	6.53
+cs_mp_rembasa	minimap_cs_mp_rembasa	89.164	2.285	-7.7
+soc_ug_station	minimap_soc_ug_station	139.055	170.25	-53.8
+soc_ug_depository	minimap_soc_ug_depository	73.143	30.285	6.97
+cs_mp_firestation	minimap_cs_mp_firestation	73.143	-8.48	14.84

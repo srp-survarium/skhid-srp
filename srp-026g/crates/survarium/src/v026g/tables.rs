@@ -13,8 +13,8 @@ use super::drops::{self, Drops};
 use super::game_data::{GameData, GameDataError};
 use super::item_params::{self, ItemParams, PlayerLimits};
 use super::loadouts::{self, Loadouts};
-use super::lobby_modes::{self, LobbyModes};
 use super::lobby::rooms::{RULES_PATH, RoomRules};
+use super::lobby_modes::{self, LobbyModes};
 use super::localization;
 use super::maps;
 use super::modifications::{self, Modifications};
@@ -170,7 +170,7 @@ pub fn check(data: &GameData) -> Result<(), GameDataError> {
     artefacts::derive(data, &dictionary)?;
     // The modules table parses, and what it fits as a scope is a scope item.
     scopes::check(data, &dictionary)?;
-    maps::derive(data, &dictionary)?;
+    let table = maps::derive(data, &dictionary)?;
     for language in localization::Language::ALL {
         localization::of(data, language)?;
     }
@@ -195,9 +195,26 @@ pub fn check(data: &GameData) -> Result<(), GameDataError> {
         loadouts::PATH,
         Loadouts::parse(needed(data, loadouts::PATH)?, &dictionary),
     )?;
-    RoomRules::parse(needed(data, RULES_PATH)?).map_err(GameDataError)?;
-    lobby_modes::check(&LobbyModes::parse(needed(data, lobby_modes::PATH)?).map_err(GameDataError)?)
-        .map_err(GameDataError)?;
+    let rooms = RoomRules::parse(needed(data, RULES_PATH)?).map_err(GameDataError)?;
+    if rooms.pvb.maps.is_empty() {
+        return Err(GameDataError(format!(
+            "{RULES_PATH}: pvb/maps offers no map"
+        )));
+    }
+    if let Some(id) = rooms
+        .pvb
+        .maps
+        .iter()
+        .find(|&&id| !table.iter().any(|map| map.id == id && map.is_playable()))
+    {
+        return Err(GameDataError(format!(
+            "{RULES_PATH}: pvb/maps offers map {id}, which is no playable map of the data"
+        )));
+    }
+    lobby_modes::check(
+        &LobbyModes::parse(needed(data, lobby_modes::PATH)?).map_err(GameDataError)?,
+    )
+    .map_err(GameDataError)?;
     ShopRules::parse(needed(data, SHOP_PATH)?, &dictionary).map_err(GameDataError)?;
     NewAccount::parse(needed(data, new_account::PATH)?).map_err(GameDataError)?;
     if let Some(pair) = dictionary

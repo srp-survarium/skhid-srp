@@ -1,0 +1,41 @@
+# The maps the rooms, the Matches window and Player vs Bots show (docs/notes/maps-modes-table.md): a row
+# per level (a mode config's match_making_params.map_id). The lobby movie is built with this file
+# (movie.json data, survarium.data.Levels); release/build-content stops when a playable map's level
+# has no row; the site draws its match lists' pictures by it (scripts/wiki/build_icons.py).
+#   name     its name's key in the dictionaries (st_srp_map_*: the lobby is given srp's texts only)
+#   picture  its picture (the lobby's pictures/<picture>...: its loading screen's, the rooms' cards
+#            cut from its tile, bitmaps/<picture>Tile.jpg by map_tiles.py): <picture>_<weather> in a
+#            weather (day, rain, evn, night, prerain), its day one for a weather it has none of, else
+#            <picture> whatever the weather. An older look of a map is drawn as the map (the v0.21
+#            ports, School, Vostok and Cologne (v0.69), London (v0.42)); the v0.11, Rudnya (v0.69) and
+#            STALKER maps have one picture each.
+level	name	picture
+1	st_srp_map_rudnya	Level1
+2	st_srp_map_school	Level2
+3	st_srp_map_vostok	Level3
+4	st_srp_map_chemical_plant	Level4
+5	st_srp_map_tarakanovsky_fort	Level5
+6	st_srp_map_mamayev_kurgan	Level6
+7	st_srp_map_vector	Level7
+8	st_srp_map_cologne	Level8
+9	st_srp_map_london	Level9
+10	st_srp_map_vostok_v021	Level3
+11	st_srp_map_mamayev_kurgan_v021	Level6
+12	st_srp_map_chemical_plant_v011	Level_v011e_chemical
+13	st_srp_map_vostok_v011	Level_v011e
+14	st_srp_map_rudnya_v069	Level_v069d_rudnya
+15	st_srp_map_cs_mp_bath	Level_cs_mp_bath
+16	st_srp_map_cs_mp_military_1	Level_cs_mp_military_1
+17	st_srp_map_cs_training_camp	Level_cs_training_camp
+18	st_srp_map_cs_mp_rembasa	Level_cs_mp_rembasa
+19	st_srp_map_soc_ug_station	Level_soc_ug_station
+20	st_srp_map_soc_ug_depository	Level_soc_ug_depository
+23	st_srp_map_cs_mp_firestation	Level_cs_mp_firestation
+25	st_srp_map_school_v021	Level2
+26	st_srp_map_tarakanovsky_fort_v021	Level5
+27	st_srp_map_school_v069	Level2
+28	st_srp_map_vostok_v069	Level3
+29	st_srp_map_rudnya_v021	Level1
+30	st_srp_map_cologne_v069	Level8
+31	st_srp_map_chemical_plant_v021	Level4
+32	st_srp_map_london_v042	Level9

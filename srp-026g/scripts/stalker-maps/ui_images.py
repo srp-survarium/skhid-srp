@@ -7,7 +7,7 @@
 KEY is the map's project_name (the HUD minimap key, e.g. cs_mp_rembasa).
 MINIMAP.png is resource-porter's tools/playable-map-pack/render_minimap.py
 output (512 x 512 RGBA, the 0.26 HUD's style); its <KEY>.json beside it gives
-the frame (size, posX, posY), written into Minimap.as's _minimapProps by hand.
+the frame (size, posX, posY): its row of srp-026g/flash/data/minimaps.tsv (printed).
 Training Camp's is framed on its crater wall, with Free for All's gateway trucks:
 
     render_minimap.py --map 212 --frame-outline srp-026g/scripts/stalker-maps/training-arena.tsv \
@@ -64,7 +64,7 @@ def main():
         cover(Image.open(a.loading).convert('RGB'), LOADING).save(out, 'JPEG', quality=92, subsampling=0)
         print(f'lobby_menu: {out.name}')
     props = json.loads(a.minimap.with_suffix('.json').read_text())
-    print(f"Minimap.as: _minimapProps.{a.key} = size {props['size']}, posX {props['posX']}, posY {props['posY']}")
+    print(f"flash/data/minimaps.tsv: {a.key}\tminimap_{a.key}\t{props['size']}\t{props['posX']}\t{props['posY']}")
 
 
 if __name__ == '__main__':

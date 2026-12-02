@@ -7,7 +7,9 @@ package survarium.controls
    import flash.geom.Point;
    import flash.geom.Rectangle;
    import flash.utils.Dictionary;
+   import flash.utils.getDefinitionByName;
    import scaleform.clik.layout.LayoutData;
+   import survarium.data.Minimaps;
    import survarium.modes.ArtefactHuntState;
    import survarium.modes.FrozenPlaces;
    import survarium.modes.RevealedPlaces;
@@ -67,32 +69,6 @@ package survarium.controls
          "artefact_hunt_artefact":ArtefactMinimapPoint
       };
       
-      private static const MAP_CLASSES:Object = {
-         "level_01":minimap_rudnya,
-         "level_02":minimap_school,
-         "level_03":minimap_base,
-         "level_04":minimap_zavod,
-         "test":minimap_base,
-         "level_03_evn":minimap_base,
-         "level_03_rain":minimap_base,
-         "level_05":minimap_fort,
-         "level_06":Map_06,
-         "level_07":Map_07,
-         "level_08":Map_08,
-         "level_09":Map_09,
-         "v032a_level_09":Map_09,
-         "v044a_level_09":minimap_v044a_level_09,
-         "v011e_level_04":minimap_zv11e,
-         "v011e_level_03":minimap_bv11,
-         "cs_mp_bath":minimap_cs_mp_bath,
-         "cs_mp_military_1":minimap_cs_mp_military_1,
-         "cs_training_camp":minimap_cs_training_camp,
-         "cs_mp_rembasa":minimap_cs_mp_rembasa,
-         "soc_ug_station":minimap_soc_ug_station,
-         "soc_ug_depository":minimap_soc_ug_depository,
-         "cs_mp_firestation":minimap_cs_mp_firestation
-      };
-      
       // The corner and Tab maps display the same unmodified bitmap. Keep only the current map
       // in this HUD movie, including when two level names use the same image.
       private static var currentMap:BitmapData;
@@ -110,8 +86,6 @@ package survarium.controls
       protected var _renderers:Vector.<MinimapObject> = new Vector.<MinimapObject>();
       
       protected var _mapBitmap:Bitmap = new Bitmap();
-      
-      protected var _minimapProps:Object = new Object();
       
       private var _centerPlayer:Boolean = true;
       
@@ -162,112 +136,6 @@ package survarium.controls
          mouseEnabled = false;
          this.minimap.map_ground.addChild(this._mapBitmap);
          this.minimap.map_ground.y = 0;
-         this._minimapProps["default"] = {
-            "size":100,
-            "posX":-256,
-            "posY":-256
-         };
-         this._minimapProps.level_01 = {
-            "size":130,
-            "posX":12.558,
-            "posY":-25.774
-         };
-         this._minimapProps.level_02 = {
-            "size":110,
-            "posX":21.079,
-            "posY":105.098
-         };
-         this._minimapProps.level_03 = {
-            "size":100,
-            "posX":14,
-            "posY":-42.196
-         };
-         this._minimapProps.level_04 = {
-            "size":115,
-            "posX":15,
-            "posY":43
-         };
-         this._minimapProps.v011e_level_04 = {
-            "size":140,
-            "posX":23.302,
-            "posY":43.049
-         };
-         this._minimapProps.v011e_level_03 = {
-            "size":100,
-            "posX":14.23,
-            "posY":-42.196
-         };
-         // The STALKER maps (srp-026g/scripts/stalker-maps/ui_images.py; the frame of
-         // resource-porter's render_minimap.py, docs/notes/stalker-maps.md).
-         this._minimapProps.cs_mp_bath = {
-            "size":73.143,
-            "posX":-7.02,
-            "posY":15.03
-         };
-         this._minimapProps.cs_mp_military_1 = {
-            "size":141.527,
-            "posX":-5.845,
-            "posY":12.13
-         };
-         // Framed on the crater wall + 15 m (render_minimap.py --frame-outline training-arena.tsv).
-         this._minimapProps.cs_training_camp = {
-            "size":79.709,
-            "posX":18.685,
-            "posY":6.53
-         };
-         this._minimapProps.cs_mp_rembasa = {
-            "size":89.164,
-            "posX":2.285,
-            "posY":-7.7
-         };
-         this._minimapProps.soc_ug_station = {
-            "size":139.055,
-            "posX":170.25,
-            "posY":-53.8
-         };
-         this._minimapProps.soc_ug_depository = {
-            "size":73.143,
-            "posX":30.285,
-            "posY":6.97
-         };
-         // stalker-maps-2's Fire Station (the frame of render_minimap.py on what a walker reaches, the added ways up too).
-         this._minimapProps.cs_mp_firestation = {
-            "size":73.143,
-            "posX":-8.48,
-            "posY":14.84
-         };
-         this._minimapProps.level_05 = {
-            "size":90,
-            "posX":-1.096,
-            "posY":-14.211
-         };
-         this._minimapProps.level_06 = {
-            "size":100,
-            "posX":30,
-            "posY":109
-         };
-         this._minimapProps.level_07 = {
-            "size":100,
-            "posX":0,
-            "posY":0
-         };
-         this._minimapProps.level_08 = {
-            "size":92,
-            "posX":0,
-            "posY":35
-         };
-         this._minimapProps.level_09 = {
-            "size":140,
-            "posX":0,
-            "posY":-5
-         };
-         // London (v0.32), pack london-v032: London's minimap and frame (0.32a4's map_09.png is the same picture).
-         this._minimapProps.v032a_level_09 = this._minimapProps.level_09;
-         // London (v0.42), pack london-v042: 0.44a5's own minimap of the reworked map in London's frame (0.44a5's
-         // hud has the same frame for level_09).
-         this._minimapProps.v044a_level_09 = this._minimapProps.level_09;
-         this._minimapProps.level_03_rain = this._minimapProps.level_03;
-         this._minimapProps.level_03_evn = this._minimapProps.level_03;
       }
       
       override public function get width() : Number
@@ -718,26 +586,23 @@ package survarium.controls
          }
       }
       
+      // The map's picture and frame by the project_name the engine gives (`map`): its row of
+      // srp-026g/flash/data/minimaps.tsv (survarium.data.Minimaps), London's for a map without one
+      // (release/build-content refuses a playable map without its row).
       public function setProps(value:Object) : void
       {
-         var _obj:Object = null;
-         var max_map_size:int = 0;
          trace("*************setProps::",value.map);
-         if(!this._minimapProps[value.map])
-         {
-            value.map = "level_09";
-         }
-         if(Boolean(this._minimapProps[value.map]))
-         {
-            _obj = this._minimapProps[value.map];
-         }
-         else
-         {
-            _obj = this._minimapProps["default"];
-         }
+         var map:String = Minimaps.bitmap[value.map] != null ? value.map : "level_09";
+         value.map = map;
+         var _obj:Object = {
+            "size":Number(Minimaps.size[map]),
+            "posX":Number(Minimaps.x[map]),
+            "posY":Number(Minimaps.y[map])
+         };
+         var max_map_size:int = 0;
          this._map_sx = _obj.size * 2;
          this._map_sy = _obj.size * 2;
-         var mapClass:Class = MAP_CLASSES[value.map];
+         var mapClass:Class = getDefinitionByName(Minimaps.bitmap[map]) as Class;
          if(!(currentMap is mapClass))
          {
             currentMap = new mapClass();
