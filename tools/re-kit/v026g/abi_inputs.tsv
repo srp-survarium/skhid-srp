@@ -7151,3 +7151,6 @@ va	name	location	role	basis
 0x0023a930	survarium::game_world_ui::show_cursor	EDI	the hud (+18h the game world, +2DCh the cursor shown); shown: put at the client's centre (0x18D60 halved, game world vtable +3Ch 0x25D130: SetCursorPos and set_pointer), the cursor movie shown	observed
 0x0023a930	survarium::game_world_ui::show_cursor	entry ESP+4	shown (a byte); nothing when +2DCh is it already	observed
 0x001e9070	survarium::game::game	entry ESP+4	the game, always the static object 0xA96848 (its one caller pushes it, 0x1E8B33); its vtable 0x9FAC8C written at 0x1E9089, the game world constructed in place at +18h	observed
+0x0037a0e0	vostok::network::match_client::new_packet	entry ESP+4	the message's id, its first byte on the wire (push 46h at 0x27095C, send_apply_decal; push 4Eh at 0x26B691, find_players)	observed
+0x00379640	vostok::network::match_client::enqueue	entry ESP+4	the match client the message was begun on, the lobby client+8 for the lobby's (push ebp at 0x270A0F, send_apply_decal)	observed
+0x00379640	vostok::network::match_client::enqueue	entry ESP+8	the packet new_packet gave, its fields written (push edi at 0x270A0E, send_apply_decal; shared_upgrades_026g.asm's drop_upgrade the same)	observed
