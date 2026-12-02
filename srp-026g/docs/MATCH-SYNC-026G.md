@@ -276,6 +276,16 @@ once.
   report that agrees inside that time does not stop it. Its wrong world is
   asked for just ahead of the resync and saved as kind `wrong`, 2 a player
   and 8 a match at most.
+- **A disagreement on a relay the game missed goes at once** (since
+  2026-12-02, `RelayMiss`, match.md section 38): a game the transport knows
+  missed a relay, discard or roster change (dropped unacked, or a relay
+  acked past its history) and whose report, within 1 s
+  (`MISSED_RECENT_MS`) from that tick, is not the CRC of more than half of
+  the games in the simulation is resynced without the settle (2.5 s) and
+  confirm (1 s) waits, once a relay sent after the loss was acked (its line
+  carries again). The interval, the clock correction and `agrees_now`
+  still apply. A missed relay alone resyncs nothing. The log line ends
+  "(a relay it missed); resyncing it".
 - A player back in the match (in the others' worlds since its entry) is put
   at the match clock by its first world, as a resynced client is, and its
   inputs are taken while that world is on its way.
