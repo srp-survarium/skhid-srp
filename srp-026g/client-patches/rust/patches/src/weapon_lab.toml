@@ -45,7 +45,7 @@ handler = "on_bound"
 [[hook]]
 site = "sights.destroyed"
 handler = "on_destroyed"
-order = 1
+order = 2
 
 # The version in force, right after the respawn rule's own bytes (before patch 142's and 160's)
 [[hook]]
