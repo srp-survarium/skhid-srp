@@ -1209,7 +1209,7 @@ impl Default for CombatTuning {
             grenade_track_chance: 0.45,
             grenade_at_held: 1.0,
             grenade_search_off_m: 5.0,
-            grenade_search_traces: 64,
+            grenade_search_traces: 12,
             grenade_claim_m: 8.0,
             grenade_claim_ms: 6_000,
             grenade_give_up_ms: 1_500,
@@ -2571,13 +2571,16 @@ fn search_arc(
 ) -> Option<ArcPick> {
     const DYAWS_DEG: [f32; 9] = [0.0, 6.0, -6.0, 12.0, -12.0, 20.0, -20.0, 30.0, -30.0];
     const LOW_DEG: f32 = -10.0;
+    const ZERO_YAW_FIRST_WAVE: usize = 4;
+    if c.grenade_search_traces == 0 {
+        return None;
+    }
     let (bearing, flat) = planned_thrower(me, hold_ms)
         .pitch_for(arc::Grenade::bots(), at)
         .unwrap_or((bearing_to(me, at, hold_ms), 0.0));
-    let mut traces = 0;
-    for dyaw_deg in DYAWS_DEG {
-        let step = if dyaw_deg == 0.0 { 3.0 } else { 6.0 };
-        let top = arc::PITCH_HIGH.to_degrees();
+    let top = arc::PITCH_HIGH.to_degrees();
+    let columns: [Vec<f32>; DYAWS_DEG.len()] = std::array::from_fn(|i| {
+        let step = if DYAWS_DEG[i] == 0.0 { 3.0 } else { 6.0 };
         let mut pitches: Vec<f32> = (0..)
             .map(|k| LOW_DEG + step * k as f32)
             .take_while(|p| *p <= top)
@@ -2587,34 +2590,67 @@ fn search_arc(
                 .abs()
                 .total_cmp(&(b.to_radians() - flat).abs())
         });
-        for pitch_deg in pitches {
-            if traces >= c.grenade_search_traces {
-                return None;
+        pitches
+    });
+    let mut next_idx = [0usize; DYAWS_DEG.len()];
+    let mut traces = 0u32;
+    let mut try_candidate = |dyaw_deg: f32, pitch_deg: f32| -> Option<Option<ArcPick>> {
+        if traces >= c.grenade_search_traces {
+            return Some(None);
+        }
+        traces += 1;
+        let dyaw = dyaw_deg.to_radians();
+        let pitch = pitch_deg.to_radians();
+        let pick = if dyaw_deg == 0.0 {
+            ArcPick::Pitch { pitch }
+        } else {
+            ArcPick::Yawed { dyaw, pitch }
+        };
+        weigh_view(
+            me,
+            view,
+            at,
+            (bearing + dyaw, pitch),
+            error,
+            c,
+            hold_ms,
+            true,
+            ground,
+            Some(c.grenade_search_off_m),
+        )
+        .is_ok()
+        .then_some(Some(pick))
+    };
+    // Spread traces across both central loft pitches (`dyaw = 0`, up to 4) and 1st pitch per
+    // yaw offset (`±6, ±12, ±20, ±30 deg`) so a 12-trace budget probes every yaw direction.
+    for &pitch_deg in columns[0].iter().take(ZERO_YAW_FIRST_WAVE) {
+        next_idx[0] += 1;
+        if let Some(res) = try_candidate(DYAWS_DEG[0], pitch_deg) {
+            return res;
+        }
+    }
+    for i in 1..DYAWS_DEG.len() {
+        if let Some(&pitch_deg) = columns[i].first() {
+            next_idx[i] = 1;
+            if let Some(res) = try_candidate(DYAWS_DEG[i], pitch_deg) {
+                return res;
             }
-            traces += 1;
-            let dyaw = dyaw_deg.to_radians();
-            let pitch = pitch_deg.to_radians();
-            let pick = if dyaw_deg == 0.0 {
-                ArcPick::Pitch { pitch }
-            } else {
-                ArcPick::Yawed { dyaw, pitch }
-            };
-            if weigh_view(
-                me,
-                view,
-                at,
-                (bearing + dyaw, pitch),
-                error,
-                c,
-                hold_ms,
-                true,
-                ground,
-                Some(c.grenade_search_off_m),
-            )
-            .is_ok()
-            {
-                return Some(pick);
+        }
+    }
+    loop {
+        let mut progressed = false;
+        for i in 0..DYAWS_DEG.len() {
+            let idx = next_idx[i];
+            if let Some(&pitch_deg) = columns[i].get(idx) {
+                next_idx[i] += 1;
+                progressed = true;
+                if let Some(res) = try_candidate(DYAWS_DEG[i], pitch_deg) {
+                    return res;
+                }
             }
+        }
+        if !progressed {
+            break;
         }
     }
     None
@@ -15161,5 +15197,34 @@ mod tests {
         let mut r = prime_empty();
         assert_eq!(r.keys_sent(1_000, key::USE), key::USE);
         assert_eq!(r.empty_reloads(), EmptyReloads { begun: 0, blocked: 1 });
+    }
+
+    #[test]
+    fn default_grenade_search_traces_is_twelve_and_probes_yaw_within_budget() {
+        assert_eq!(CombatTuning::default().grenade_search_traces, 12);
+        // Verify both lob-over-wall and yawed-around-wall find picks within the 12-trace default cap.
+        let me = body(0, 0, Vec3::ZERO, 0.0);
+        let view = view_of(vec![me.clone()]);
+        let wall = |from: Vec3, dir: Vec3, max_t: f32| {
+            if dir.z > 0.0 && from.z < 6.0 {
+                let t = (6.0 - from.z) / dir.z;
+                if t <= max_t && (from.x + dir.x * t).abs() < 1.0 && from.y + dir.y * t < 20.0 {
+                    return Some(arc::Hit {
+                        t,
+                        normal: Vec3::new(0.0, 0.0, -1.0),
+                    });
+                }
+            }
+            arc::Ground::cast(&arc::Floor { y: 0.0 }, from, dir, max_t)
+        };
+        let place = Vec3::new(1.0, 0.0, 20.0);
+        let tuned = CombatTuning {
+            grenade_search_off_m: 8.0,
+            grenade_search_traces: 12,
+            ..combat_off()
+        };
+        let pick = weigh_place(&me, &view, place, (0.0, 0.0), &tuned, HOLD_MS, &wall)
+            .expect("12-trace budget must still probe yawed arcs");
+        assert!(matches!(pick, ArcPick::Yawed { .. }), "expected Yawed pick, got {pick:?}");
     }
 }

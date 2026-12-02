@@ -266,6 +266,8 @@ pub struct Tactics {
     walk_misses: std::sync::atomic::AtomicU64,
     /// [`Self::spots_kept`]'s lists.
     spot_lists: std::sync::Mutex<Vec<KeptSpots>>,
+    /// Scoped per-commander-tick budget for cold [`Self::spots_kept`] builds (`None` when uncapped).
+    spots_cold_left: std::sync::Mutex<Option<usize>>,
     /// [`Self::walk_up_set`]'s sets, the latest [`WALK_UP_KEPT`]: they depend
     /// on the map alone and the point asked.
     walk_ups: std::sync::Mutex<Vec<(WalkUpKey, Arc<WalkUp>)>>,
@@ -505,6 +507,21 @@ impl std::ops::BitXor<u64> for SpotKey {
 
 /// A list of [`Tactics::spots_kept`]: (key, kept until, the spots).
 type KeptSpots = (SpotKey, u32, Arc<Vec<Vec3>>);
+
+/// Maximum cold [`Tactics::spots_kept`] builds permitted per commander tick.
+pub const SPOTS_KEPT_COLD_CAP_PER_TICK: usize = 4;
+
+/// Scoped RAII guard for [`Tactics::spots_cold_cap_scope`]; restores the previous cap on drop.
+pub struct SpotsColdScope<'a> {
+    tactics: &'a Tactics,
+    prev: Option<usize>,
+}
+
+impl Drop for SpotsColdScope<'_> {
+    fn drop(&mut self) {
+        *self.tactics.spots_cold_left.lock().unwrap_or_else(|e| e.into_inner()) = self.prev;
+    }
+}
 
 /// How many of [`Tactics::walk_up_set`]'s sets are kept (each is a bit a floor of the
 /// grid, a few hundred KB on the biggest map).
@@ -1661,6 +1678,7 @@ impl Tactics {
             walk_hits: Default::default(),
             walk_misses: Default::default(),
             spot_lists: Default::default(),
+            spots_cold_left: Default::default(),
             walk_ups: Default::default(),
             #[cfg(test)]
             map_tables_trace: Default::default(),
@@ -4743,9 +4761,37 @@ impl Tactics {
         nodes.extend(best.into_iter().map(|b| b.1));
     }
 
+    /// Limits cold [`Self::spots_kept`] builds to `max_builds` while the returned guard lives.
+    /// Cache hits do not consume budget; cold keys beyond the cap return an uncached empty list.
+    pub fn spots_cold_cap_scope(&self, max_builds: usize) -> SpotsColdScope<'_> {
+        let prev = self
+            .spots_cold_left
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .replace(max_builds);
+        SpotsColdScope { tactics: self, prev }
+    }
+
+    fn take_cold_spots_budget(&self) -> bool {
+        let mut left = self.spots_cold_left.lock().unwrap_or_else(|e| e.into_inner());
+        match left.as_mut() {
+            None => true,
+            Some(0) => false,
+            Some(n) => {
+                *n -= 1;
+                true
+            }
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn spot_lists_len(&self) -> usize {
+        self.spot_lists.lock().unwrap_or_else(|e| e.into_inner()).len()
+    }
+
     /// The spots `find` gives for `key`, made once and kept for at least `keep_ms` (deterministically
     /// staggered up to `+50%` per key so entries created on the first poll do not all expire in lockstep
-    /// on the same 15 s boundary) for every bot that asks: a play that offers itself only
+    /// on the same boundary) for every bot that asks: a play that offers itself only
     /// where it has a spot (HoldExit, Crossfire) looks at each poll, and
     /// [`Self::spots`]'s sight rays are too dear for that.
     pub fn spots_kept(
@@ -4755,12 +4801,39 @@ impl Tactics {
         keep_ms: u32,
         find: impl FnOnce() -> Vec<Vec3>,
     ) -> Arc<Vec<Vec3>> {
+        self.spots_kept_inner(key, now, keep_ms, true, find)
+    }
+
+    /// As [`Self::spots_kept`], but exempt from the per-commander-tick cold cap (for callers that
+    /// already bound themselves to at most one call per tick, e.g. `breach::plan`, where returning
+    /// an empty list would be misread as `NoCover`).
+    pub fn spots_kept_uncapped(
+        &self,
+        key: SpotKey,
+        now: u32,
+        keep_ms: u32,
+        find: impl FnOnce() -> Vec<Vec3>,
+    ) -> Arc<Vec<Vec3>> {
+        self.spots_kept_inner(key, now, keep_ms, false, find)
+    }
+
+    fn spots_kept_inner(
+        &self,
+        key: SpotKey,
+        now: u32,
+        keep_ms: u32,
+        respect_cap: bool,
+        find: impl FnOnce() -> Vec<Vec3>,
+    ) -> Arc<Vec<Vec3>> {
         {
             let mut lists = self.spot_lists.lock().unwrap_or_else(|e| e.into_inner());
             lists.retain(|&(_, until, _)| now < until);
             if let Some((_, _, spots)) = lists.iter().find(|(k, ..)| *k == key) {
                 return spots.clone();
             }
+        }
+        if respect_cap && !self.take_cold_spots_budget() {
+            return Arc::default();
         }
         let spots = Arc::new(find());
         let ttl = spots_keep_staggered(key, keep_ms);
@@ -6898,6 +6971,52 @@ pub(super) mod tests {
         let freed = clear_escape_scratch();
         assert!(freed >= 256 * std::mem::size_of::<u32>(), "expected freed scratch bytes, got {freed}");
         assert_eq!(clear_escape_scratch(), 0, "second clear has nothing left to free");
+    }
+
+    #[test]
+    fn spots_kept_cold_cap_returns_uncached_empty_and_populates_next_tick() {
+        let tactics = Tactics::new(field(), 1.0);
+        let key = |tag: u32| Tactics::spot_key(tag, Some(0), Vec3::new(tag as f32 * 5.0, 0.0, 10.0));
+        let now = 2_000;
+        {
+            let _cap = tactics.spots_cold_cap_scope(SPOTS_KEPT_COLD_CAP_PER_TICK);
+            for i in 0..SPOTS_KEPT_COLD_CAP_PER_TICK as u32 {
+                let pt = Vec3::new(i as f32 * 5.0, 0.0, 10.0);
+                let got = tactics.spots_kept(key(i), now, 60_000, || vec![pt]);
+                assert_eq!(got.as_slice(), &[pt]);
+            }
+            assert_eq!(tactics.spot_lists_len(), SPOTS_KEPT_COLD_CAP_PER_TICK);
+
+            // Cache hits must not consume cold budget or trigger `find`.
+            let mut hit_ran = false;
+            let warm = tactics.spots_kept(key(0), now, 60_000, || {
+                hit_ran = true;
+                vec![Vec3::ZERO]
+            });
+            assert!(!hit_ran);
+            assert_eq!(warm.as_slice(), &[Vec3::new(0.0, 0.0, 10.0)]);
+
+            // Cold key beyond the cap returns an uncached empty Arc without poisoning `spot_lists`.
+            let mut deferred_ran = false;
+            let deferred = tactics.spots_kept(key(99), now, 60_000, || {
+                deferred_ran = true;
+                vec![Vec3::new(99.0, 0.0, 10.0)]
+            });
+            assert!(!deferred_ran);
+            assert!(deferred.is_empty());
+            assert_eq!(tactics.spot_lists_len(), SPOTS_KEPT_COLD_CAP_PER_TICK);
+        }
+
+        // Next commander tick: earlier keys stay warm, and the deferred key populates cleanly.
+        let _next_cap = tactics.spots_cold_cap_scope(SPOTS_KEPT_COLD_CAP_PER_TICK);
+        let mut deferred_ran = false;
+        let populated = tactics.spots_kept(key(99), now + 1_000, 60_000, || {
+            deferred_ran = true;
+            vec![Vec3::new(99.0, 0.0, 10.0)]
+        });
+        assert!(deferred_ran);
+        assert_eq!(populated.as_slice(), &[Vec3::new(99.0, 0.0, 10.0)]);
+        assert_eq!(tactics.spot_lists_len(), SPOTS_KEPT_COLD_CAP_PER_TICK + 1);
     }
 
 }

@@ -60,10 +60,10 @@ pub const NUMBERS: &[(&str, f32)] = &[
     // An exit's spots (in sight of it, out of the spawn areas, far from
     // the enemy's spawns) are looked for once and kept this long for the
     // whole team, seconds: the play is offered only where one is fine for
-    // the bot, as the commander polls each second. GUESS, not tuned: the
-    // sight rays cast once a quarter-minute an exit, and a hazard on a
-    // spot is still checked at each poll (`fine_spots`).
-    ("spots_keep_s", 15.0),
+    // the bot, as the commander polls each second. The sight rays cast once
+    // a minute an exit, and a hazard on a spot is still checked at each
+    // poll (`fine_spots`).
+    ("spots_keep_s", 60.0),
 ];
 
 pub fn tuning() -> PlayTuning {

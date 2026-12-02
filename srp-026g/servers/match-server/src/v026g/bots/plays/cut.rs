@@ -78,10 +78,9 @@ pub const NUMBERS: &[(&str, f32)] = &[
     ("give_up_s", 60.0),
     ("samples", 64.0),
     // A cut's spots are looked for once and kept this long for the side,
-    // seconds. GUESS, as HoldExit's and Crossfire's: the sight rays cast
-    // once a quarter-minute a cut, a hazard on a spot still checked at each
-    // poll.
-    ("spots_keep_s", 15.0),
+    // seconds: the sight rays cast once a minute a cut, and a hazard on a
+    // spot is still checked at each poll.
+    ("spots_keep_s", 60.0),
     // Cut points this near are one cut (the better way's), metres; and
     // at most this many ways are cut. GUESS: a cut's spot ring is 12-28 m,
     // so two points 10 m apart are held from the same spots; 4 is the old

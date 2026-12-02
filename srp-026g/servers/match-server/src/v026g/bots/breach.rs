@@ -14,7 +14,7 @@ use mapdata::Vec3;
 
 use super::concede::{Abort, Failed};
 use super::rng::Rng;
-use super::tactics::{SpotQuery, Tactics};
+use super::tactics::{SpotQuery, Tactics, WayTo};
 use super::threat::{HeldLine, Holder, Job, Mate, Role};
 use super::view::Place;
 
@@ -384,6 +384,12 @@ pub enum NoPlan {
     TooFar,
 }
 
+/// Distinct high-bit tag for [`Tactics::spot_key`] raw Breach cover rings.
+const COVER_SPOT_TAG: u32 = 0x8042_5245;
+
+/// How long a raw Breach cover ring stays cached in [`Tactics::spots_kept`], ms.
+const COVER_KEEP_MS: u32 = 20_000;
+
 /// The cover and gather points of a Breach on `line` for crossers standing at `feet` (§1, item 18): cover points in the
 /// cover band round his spot that see it (crouched eye to his chest), out of every held line `lanes` (his own included), fine
 /// goals out of the spawn areas; two of them [`BreachRules::apart_m`] apart and [`BreachRules::bearing_min_deg`] apart in
@@ -406,17 +412,27 @@ pub fn plan(
     // `fine_goal` already excludes the enemy spawn area; `allow_own_spawn` permits
     // our own spawn area for cover/gather points during a spawn-exit breach.
     let fine = |p: Vec3| tactics.fine_goal(p, now, side) && (allow_own_spawn || !tactics.in_spawn_area(p, None));
-    let cover_query = SpotQuery {
-        sight_to: Some(line.at),
-        column_m: super::threat::JOB_LEVELS_M,
-        side,
-        samples: 64,
-        ..SpotQuery::ring(line.at, rules.cover_m.0, rules.cover_m.1)
-    };
-    let covers: Vec<Vec3> = tactics
-        .spots(&cover_query, now, 16, rng)
-        .into_iter()
-        .map(|s| s.at)
+    let cover_tag =
+        (COVER_SPOT_TAG ^ rules.cover_m.0.to_bits().rotate_left(7) ^ rules.cover_m.1.to_bits()) | 0x8000_0000;
+    let key = Tactics::spot_key(cover_tag, side, line.at);
+    let raw_covers = tactics.spots_kept_uncapped(key, now, COVER_KEEP_MS, || {
+        let cover_query = SpotQuery {
+            sight_to: Some(line.at),
+            column_m: super::threat::JOB_LEVELS_M,
+            side,
+            samples: 48,
+            ..SpotQuery::ring(line.at, rules.cover_m.0, rules.cover_m.1)
+        };
+        let mut cache_rng = Rng::new(key ^ u64::from(now));
+        tactics
+            .spots(&cover_query, now, 24, &mut cache_rng)
+            .into_iter()
+            .map(|s| s.at)
+            .collect()
+    });
+    let covers: Vec<Vec3> = raw_covers
+        .iter()
+        .copied()
         .filter(|&p| out_of_lanes(p) && fine(p))
         .collect();
     if covers.is_empty() {
@@ -446,7 +462,7 @@ pub fn plan(
     }
     // The best pair whose cover points both have a gather point within the crosser's walk.
     let mut far = false;
-    for (_, cover) in pairs.into_iter().take(4) {
+    for (_, cover) in pairs.into_iter().take(2) {
         let mut plans = [Plan { gather: cover[0], cover: cover[0], walk_m: 0.0 }; CROSSERS];
         let mut all = true;
         for k in 0..CROSSERS {
@@ -454,20 +470,39 @@ pub fn plan(
                 unseen_by: Some(line.at),
                 column_m: super::threat::JOB_LEVELS_M,
                 side,
-                samples: 32,
+                samples: 20,
                 ..SpotQuery::ring(cover[k], rules.gather_m.0, rules.gather_m.1)
             };
-            let gather = tactics
-                .spots(&query, now, 8, rng)
+            let start = tactics.world.grid.locate(feet[k], WALK_FLOOR_M);
+            let reach = start.map(|s| tactics.reach(s, side, allow_own_spawn));
+            let mut candidates: Vec<(Vec3, f32)> = tactics
+                .spots(&query, now, 4, rng)
                 .into_iter()
                 .map(|s| s.at)
                 .filter(|&p| out_of_lanes(p) && fine(p) && p.distance_xz(line.at) > cover[k].distance_xz(line.at))
-                .filter_map(|p| walk_m(tactics, feet[k], p).map(|walk| (p, walk)))
+                .filter(|&p| {
+                    let Some(goal) = super::path::goal_floor(&tactics.world.grid, p) else {
+                        return false;
+                    };
+                    reach.as_ref().is_none_or(|r| r.way(goal) != WayTo::Never)
+                })
+                .map(|p| (p, feet[k].distance_xz(p)))
+                .collect();
+            let had_reachable = !candidates.is_empty();
+            candidates.retain(|&(_, d)| d <= rules.walk_max_m);
+            candidates.sort_by(|a, b| a.1.total_cmp(&b.1));
+            let mut walk_over_cap = false;
+            let gather = candidates
+                .into_iter()
+                .take(2)
+                .filter_map(|(p, _)| walk_m(tactics, feet[k], p).map(|walk| (p, walk)))
+                .inspect(|&(_, walk)| walk_over_cap |= walk > rules.walk_max_m)
+                .filter(|&(_, walk)| walk <= rules.walk_max_m)
                 .min_by(|a, b| a.1.total_cmp(&b.1));
             match gather {
-                Some((gather, walk_m)) if walk_m <= rules.walk_max_m => plans[k] = Plan { gather, cover: cover[k], walk_m },
-                found => {
-                    far |= found.is_some();
+                Some((gather, walk_m)) => plans[k] = Plan { gather, cover: cover[k], walk_m },
+                None => {
+                    far |= had_reachable || walk_over_cap;
                     all = false;
                     break;
                 }
@@ -729,6 +764,7 @@ pub fn tick(
         .collect();
     order.sort_by_key(|(objective, d)| (!*objective, d.until));
     let mut spent = Vec::new();
+    let mut planned_this_tick = false;
     for (objective, d) in order {
         if breaches.len() >= BREACHES_MAX {
             break;
@@ -752,7 +788,6 @@ pub fn tick(
             team.flank_jobs.iter().any(|j| Some(j.spot) != replaced_spot && j.role_of(place).is_some())
                 || breaches.iter().any(|b| b.role_of(place).is_some())
         };
-        spent.push(d.spot);
         let mut free: Vec<&Mate> = team
             .mates
             .iter()
@@ -764,6 +799,7 @@ pub fn tick(
         let pinning = replaced.and_then(|j| j.pinner).map(|h| h.place);
         free.sort_by(|a, b| (Some(a.place) == pinning).cmp(&(Some(b.place) == pinning)).then(a.feet.distance_xz(line.at).total_cmp(&b.feet.distance_xz(line.at))));
         if free.len() < CROSSERS {
+            spent.push(d.spot);
             events.push(Event::NotOpened { spot: d.spot, why: NotOpened::NoCrossers });
             continue;
         }
@@ -771,12 +807,23 @@ pub fn tick(
         let roles = CROSSERS + usize::from(with_pinner);
         let taken = off_objective_roles.saturating_sub(freed);
         if !objective && taken + CROSSERS > share {
+            spent.push(d.spot);
             events.push(Event::NotOpened { spot: d.spot, why: NotOpened::Cap });
             continue;
         }
         // The pinner only inside the cap (the crossers first).
         let with_pinner = with_pinner && (objective || taken + roles <= share);
         let feet = [free[0].feet, free[1].feet];
+        if feet.iter().any(|f| f.distance_xz(line.at) > rules.walk_max_m + rules.cover_m.1 + rules.gather_m.1) {
+            spent.push(d.spot);
+            events.push(Event::NotOpened { spot: d.spot, why: NotOpened::Plan(NoPlan::TooFar) });
+            continue;
+        }
+        if planned_this_tick {
+            continue;
+        }
+        planned_this_tick = true;
+        spent.push(d.spot);
         let plans = match plan(line, feet, spawn_exit) {
             Ok(plans) => plans,
             Err(why) => {
@@ -1420,5 +1467,76 @@ mod tests {
         let steps = b.step(&flushed_facts, 2_500, &RULES);
         assert_eq!(steps, vec![Step::Went { waited_ms: 1_500 }]);
         assert_eq!(b.phase, Phase::Go { at: 2_500 });
+    }
+
+    #[test]
+    fn bounded_plan_caches_raw_cover_bounds_walks_and_tick_defers_overflow() {
+        let tactics = Tactics::new(super::super::tactics::tests::field(), 1.0);
+        let mut rng = Rng::new(7);
+        let mut found = None;
+        'search: for x in (-30..=30).step_by(10) {
+            for z in (-30..=30).step_by(10) {
+                let at = Vec3::new(x as f32, 0.0, z as f32);
+                let Some(node) = tactics.world.grid.locate(Vec3::new(at.x, 1.0, at.z), 2.0) else {
+                    continue;
+                };
+                let at = tactics.world.grid.position(node);
+                let held = HeldLine::for_test(1, 9, at, &[at + Vec3::new(0.0, 0.0, 30.0)], Some(0));
+                let feet = [at + Vec3::new(30.0, 0.0, 0.0), at + Vec3::new(-30.0, 0.0, 0.0)];
+                if let Ok(plans) = plan(&tactics, &held, std::slice::from_ref(&held), feet, None, 0, &RULES, false, &mut rng) {
+                    found = Some((held, plans, feet));
+                    break 'search;
+                }
+            }
+        }
+        let (held, plans, feet) = found.expect("field must yield a breach plan");
+        let stats = tactics.walk_stats();
+        assert!(
+            stats.hits + stats.misses <= 8,
+            "bounded plan must call walk_estimate at most 8 times, got {:?}",
+            stats
+        );
+        let cached_len = tactics.spot_lists_len();
+        // Blocking all cached cover spots via a fresh dynamic HeldLine reuses the cached cover ring
+        // without adding another cache entry while still filtering dynamic lanes fresh.
+        let blocking: Vec<HeldLine> = plans
+            .iter()
+            .enumerate()
+            .map(|(i, p)| HeldLine::for_test(100 + i as u32, 9, held.at, &[p.cover], Some(0)))
+            .collect();
+        let all_blocked: Vec<HeldLine> = std::iter::once(held.clone()).chain(blocking).collect();
+        let _ = plan(&tactics, &held, &all_blocked, feet, None, 0, &RULES, false, &mut rng);
+        assert_eq!(tactics.spot_lists_len(), cached_len, "raw cover cache key must be reused across lane changes");
+
+        // Tick straight-line pre-filter rejects far crossers with 0 plan calls, and caps plan() to 1/tick.
+        let held_list = [
+            HeldLine::for_test(4, 9, Vec3::new(0.0, 0.0, 30.0), &[Vec3::new(0.0, 0.0, 60.0)], Some(0)),
+            HeldLine::for_test(5, 10, Vec3::new(20.0, 0.0, 30.0), &[Vec3::new(20.0, 0.0, 60.0)], Some(0)),
+        ];
+        let ok = |_: &HeldLine, _: Vec3| Ok(());
+        let far_mates = [mate(1, 20.0, 20.0, None), mate(2, 45.0, 30.0, None)];
+        let tight_rules = BreachRules { walk_max_m: 5.0, ..RULES };
+        let plan_calls = std::cell::Cell::new(0usize);
+        let mut count_plan = |_: &HeldLine, _: [Vec3; CROSSERS], _: bool| -> Result<[Plan; CROSSERS], NoPlan> {
+            plan_calls.set(plan_calls.get() + 1);
+            Err(NoPlan::NoCover)
+        };
+        let mut breaches = Vec::new();
+        let mut due = vec![Due::flank(4, 20_000)];
+        let events = tick(&mut breaches, &mut due, &held_list[..1], &held_list[..1], &team(&far_mates, &[]), &ok, &mut count_plan, 1_000, &tight_rules);
+        assert_eq!(plan_calls.get(), 0, "straight-line pre-filter must reject TooFar before plan()");
+        assert_eq!(events, vec![Event::NotOpened { spot: 4, why: NotOpened::Plan(NoPlan::TooFar) }]);
+
+        let mates = [mate(1, 20.0, 20.0, None), mate(2, -20.0, 20.0, None)];
+        let mut due = vec![Due::flank(4, 20_000), Due::flank(5, 25_000)];
+        let events = tick(&mut breaches, &mut due, &held_list, &held_list, &team(&mates, &[]), &ok, &mut count_plan, 1_000, &RULES);
+        assert_eq!(plan_calls.get(), 1, "at most 1 breach::plan() per tick");
+        assert_eq!(events, vec![Event::NotOpened { spot: 4, why: NotOpened::Plan(NoPlan::NoCover) }]);
+        assert_eq!(due.len(), 1);
+        assert_eq!(due[0].spot, 5, "second Due spot must stay deferred to next tick");
+        let events2 = tick(&mut breaches, &mut due, &held_list, &held_list, &team(&mates, &[]), &ok, &mut count_plan, 2_000, &RULES);
+        assert_eq!(plan_calls.get(), 2);
+        assert_eq!(events2, vec![Event::NotOpened { spot: 5, why: NotOpened::Plan(NoPlan::NoCover) }]);
+        assert!(due.is_empty());
     }
 }

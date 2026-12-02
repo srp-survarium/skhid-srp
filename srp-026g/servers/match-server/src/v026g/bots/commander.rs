@@ -737,6 +737,7 @@ impl Bots {
         let Some(tactics) = self.tactics.as_ref() else {
             return;
         };
+        let _spots_cold_scope = tactics.spots_cold_cap_scope(tactics::SPOTS_KEPT_COLD_CAP_PER_TICK);
         // The bench's human stand-in: a human to the plays.
         #[cfg(test)]
         let stand_in;
@@ -1460,13 +1461,9 @@ impl Bots {
                 };
                 let targets: Vec<(super::tdm_strike::StrikeTarget, Vec3)> = if is_idle {
                     let mut rng = super::rng::Rng::new((u64::from(now) << 8) ^ u64::from(team) ^ 0x57A1);
-                    raw_targets
-                        .into_iter()
-                        .filter_map(|target| {
-                            let gather_at = strike_gather_spot(tactics, target.at(), centroid, side, now, &mut rng)?;
-                            Some((target, gather_at))
-                        })
-                        .collect()
+                    collect_idle_strike_targets(raw_targets, |target| {
+                        strike_gather_spot(tactics, target.at(), centroid, side, now, &mut rng)
+                    })
                 } else if let Some(gather_at) = existing_gather {
                     raw_targets.into_iter().map(|target| (target, gather_at)).collect()
                 } else {
@@ -2252,6 +2249,21 @@ fn strike_gather_spot(
     None
 }
 
+/// Lazily computes gather spots for idle TDM strike targets, stopping after `2` valid targets.
+fn collect_idle_strike_targets(
+    raw_targets: Vec<super::tdm_strike::StrikeTarget>,
+    mut find_gather: impl FnMut(&super::tdm_strike::StrikeTarget) -> Option<Vec3>,
+) -> Vec<(super::tdm_strike::StrikeTarget, Vec3)> {
+    raw_targets
+        .into_iter()
+        .filter_map(|target| {
+            let gather_at = find_gather(&target)?;
+            Some((target, gather_at))
+        })
+        .take(2)
+        .collect()
+}
+
 /// For a bot recruited into an active `TdmStrike` (`Gather` or `Commit`), let its strike play
 /// preempt passive/non-alarm holds while keeping `Survival` (`Heal`/`Retreat`), `Rank::Alarm`,
 /// `Commit::ZoneWalk`, `Commit::Finish`, actors, and active `Breach` untouched.
@@ -2595,5 +2607,30 @@ mod tests {
             .expect("should find a cover spot behind the wall");
         assert_ne!(spot, Vec3::ZERO);
         assert!(valid_strike_gather(&tactics, spot, from_node, Some(0), 10_000));
+    }
+
+    #[test]
+    fn idle_strike_gather_stops_lazily_after_two_valid_targets() {
+        use super::super::tdm_strike::StrikeTarget;
+        let world = crate::v026g::bots::tactics::tests::field_with(|_| {});
+        let tactics = Tactics::new(world, 1.0);
+        let centroid = Vec3::new(22.0, 0.0, 20.0);
+        let mut rng = Rng::new(7);
+        let raw_targets = vec![
+            StrikeTarget::Cluster { enemy: 1, at: Vec3::new(-500.0, 0.0, -500.0) },
+            StrikeTarget::Cluster { enemy: 2, at: Vec3::new(55.0, 0.0, 12.0) },
+            StrikeTarget::Cluster { enemy: 3, at: Vec3::new(56.0, 0.0, 16.0) },
+            StrikeTarget::Cluster { enemy: 4, at: Vec3::new(57.0, 0.0, 20.0) },
+            StrikeTarget::Cluster { enemy: 5, at: Vec3::new(58.0, 0.0, 24.0) },
+        ];
+        let mut calls = 0usize;
+        let selected = collect_idle_strike_targets(raw_targets, |target| {
+            calls += 1;
+            strike_gather_spot(&tactics, target.at(), Some(centroid), Some(0), 10_000, &mut rng)
+        });
+        assert_eq!(selected.len(), 2);
+        assert_eq!(calls, 3, "must skip 1 invalid target, pick next 2 valid targets, and stop lazily");
+        assert_eq!(selected[0].0.enemy(), 2);
+        assert_eq!(selected[1].0.enemy(), 3);
     }
 }

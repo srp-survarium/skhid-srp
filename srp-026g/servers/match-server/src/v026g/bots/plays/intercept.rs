@@ -221,7 +221,9 @@ impl Ctx<'_> {
         }
         let age_ms = self.intercept_him_age(target, &carry);
         self.me.feet.distance_xz(him) < num("close_m")
-            || self.intercept_meet(him, home, num("lead_min_s"), age_ms).is_none()
+            || self
+                .intercept_meet_by(him, home, num("lead_min_s"), false, age_ms)
+                .is_none()
     }
 
     /// The battery a (running) intercept's target is about: the one its
@@ -1046,5 +1048,34 @@ mod tests {
             "stale straight meet {stale_straight:?} vs fresh {fresh_straight:?}"
         );
         assert_eq!(capped_straight, over_cap_straight, "extrapolation must cap at STALE_AGE_MAX_MS");
+    }
+
+    #[test]
+    fn candidates_do_not_trigger_sync_route_while_step_does() {
+        // Carrier outside base: candidates leaves tick_routes empty.
+        let s = scene(true);
+        let found = intercepts(&s, 0);
+        assert!(!found.is_empty());
+        assert_eq!(s.memo.tick_routes_len(), 0, "candidates must not call Memo::route");
+
+        // Carrier inside his spawn/base (`fine_goal == false`): exercises `intercept_fails_at_once`'s
+        // meet check without running `Memo::route`.
+        let mut in_base = scene(false);
+        in_base.bot(0, 0, Vec3::new(50.0, 0.0, 31.0));
+        in_base.enemy(1, 1, Vec3::new(72.0, 0.0, 30.0), Some(Source::Seen));
+        in_base.current = Some((PlayKind::Intercept, TargetRef::Place(1), in_base.view.clock - 1_000));
+        let _ = intercepts(&in_base, 0);
+        assert_eq!(
+            in_base.memo.tick_routes_len(),
+            0,
+            "intercept_fails_at_once inside candidates must stay unrouted"
+        );
+
+        // Running intercept::step still uses routed pathing (`routed: true`).
+        let cx = s.cx(0);
+        let mut rng = Rng::new(1);
+        let mut state = start(TargetRef::Place(1), &cx, &mut rng);
+        let _ = step(&mut state, TargetRef::Place(1), &cx, &mut rng);
+        assert!(s.memo.tick_routes_len() > 0, "step must still use routed Memo::route");
     }
 }
