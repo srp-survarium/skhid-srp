@@ -140,9 +140,11 @@ enum Shelf {
     Faction,
     /// A badge ([`prices::BADGE`]).
     Badge,
-    /// A premium camouflage or decal (`prm_*`), sold one by one, but for the flags and the
-    /// coats of arms.
+    /// A premium camouflage or decal (`prm_*`), sold one by one, but for the flags, the coats
+    /// of arms and Skhid's pictures.
     Premium,
+    /// A premium decal of Skhid's pictures' row ([`DecalRow::Pictures`]).
+    NewPremium,
     /// A premium decal of the flags' row ([`DecalRow::Flags`]).
     Flags,
     /// A premium decal of the coats of arms' and emblems' row ([`DecalRow::Arms`]).
@@ -160,11 +162,14 @@ enum Shelf {
 /// keep their flags in row 4 and their coats of arms and emblems (NATO's, the UN's) in row 5;
 /// Skhid's own flag and coat of arms of Kosovo too (`4_76`, `5_43`; docs/notes/kosovo-decals.md).
 /// The owner, 2026-11-28: "separate flags and coats into their own category", "nato and UN goes
-/// there too".
+/// there too". Skhid's pictures printed on cloth (Snufkin, Neco-Arc, ...) are named in a row of
+/// their own, `char_decal_art_<n>` (scripts/snufkin-decals); the owner, 2026-12-02: they are not
+/// flags, a shelf of their own beside the premium decals 0.26g came with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum DecalRow {
     Flags,
     Arms,
+    Pictures,
 }
 
 impl DecalRow {
@@ -175,6 +180,7 @@ impl DecalRow {
         match row {
             "4" => Some(Self::Flags),
             "5" => Some(Self::Arms),
+            "art" => Some(Self::Pictures),
             _ => None,
         }
     }
@@ -183,11 +189,12 @@ impl DecalRow {
         match self {
             Self::Flags => Shelf::Flags,
             Self::Arms => Shelf::Arms,
+            Self::Pictures => Shelf::NewPremium,
         }
     }
 }
 
-/// A premium item's shelf: its row's for a flag or coat of arms, else Premium.
+/// A premium item's shelf: its row's for a flag, coat of arms or picture, else Premium.
 fn premium(item: &Item) -> Shelf {
     DecalRow::of(item).map_or(Shelf::Premium, DecalRow::shelf)
 }
@@ -445,7 +452,7 @@ fn shelf_title(lang: Lang, shelf: Shelf) -> String {
     match shelf {
         Shelf::Faction => lang.t("Sold by the factions"),
         Shelf::Badge => lang.t("Badges"),
-        Shelf::Premium => lang.t("Premium"),
+        Shelf::Premium | Shelf::NewPremium => lang.t("Premium"),
         Shelf::Flags => lang.t("Flags"),
         Shelf::Arms => lang.t("Coats of arms and emblems"),
         Shelf::Drop | Shelf::NewDrop => lang.t("Drops"),
@@ -459,7 +466,9 @@ fn shelf_line(lang: Lang, shelf: Shelf) -> String {
         Shelf::Badge => lang.t(
             "Sold for silver: a faction's badge by that faction at the rank it names, the others by every trader.",
         ),
-        Shelf::Premium | Shelf::Flags | Shelf::Arms => lang.t("Sold for silver by every trader."),
+        Shelf::Premium | Shelf::NewPremium | Shelf::Flags | Shelf::Arms => {
+            lang.t("Sold for silver by every trader.")
+        }
         Shelf::Drop | Shelf::NewDrop => lang.t("Found in drops, never one you already have."),
         Shelf::Given => lang.t("Each is given to one account."),
     }
@@ -477,6 +486,7 @@ pub(crate) fn body(lang: Lang, page: Page) -> String {
     // stay in the dictionary's order (by faction, the rank badges before the factions').
     for shelf in [
         Shelf::Premium,
+        Shelf::NewPremium,
         Shelf::Flags,
         Shelf::Arms,
         Shelf::Drop,
@@ -491,8 +501,12 @@ pub(crate) fn body(lang: Lang, page: Page) -> String {
     for (&shelf, items) in &shelves {
         let anchor = format!("{shelf:?}").to_lowercase();
         let title = match shelf {
-            // "Original" only beside Skhid's own, the plain "Drops" (the decals have none).
+            // "Original" only beside Skhid's own, the plain "Drops" (the decals have none) and
+            // "Premium" (the camouflages have none).
             Shelf::Drop if shelves.contains_key(&Shelf::NewDrop) => lang.t("Original drops"),
+            Shelf::Premium if shelves.contains_key(&Shelf::NewPremium) => {
+                lang.t("Original premium")
+            }
             _ => shelf_title(lang, shelf),
         };
         let cards: String = if shelf == Shelf::Given {
@@ -582,6 +596,22 @@ mod tests {
         assert!(all(Page::Camouflages)
             .iter()
             .all(|cosmetic| !matches!(cosmetic.shelf, Shelf::Flags | Shelf::Arms)));
+        // Skhid's pictures (not in the test data) by their row's name: Snufkin's, then the Flag
+        // of Kosovo's.
+        let decal = |file: &str| Item {
+            dict_id: 1896,
+            name: "decals_4_77".into(),
+            category: 26,
+            is_stack: false,
+            is_premium: true,
+            base_cost: 0,
+            cfg_name: format!("gameplay/items/upgrades/decals/{file}.options"),
+            like: None,
+            start: Vec::new(),
+            form_of: None,
+        };
+        assert_eq!(premium(&decal("char_decal_art_77")), Shelf::NewPremium);
+        assert_eq!(premium(&decal("char_decal_4_76")), Shelf::Flags);
     }
 
     #[test]
