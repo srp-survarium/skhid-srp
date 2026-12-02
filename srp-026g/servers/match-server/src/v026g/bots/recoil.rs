@@ -31,8 +31,10 @@
 //! - The bot predicts with each range's middle; the client draws from the
 //!   weapon's own generator (seeded with the player's time as he takes the
 //!   weapon, 0x2E2C1E), which the server does not rebuild.
-//! - The bots' kit changes no kick (its recoil modifier is 0), and their
-//!   weapons' configs have none of the recoil's new keys ([`KICKS`]).
+//! - The bots' kit changes no kick (its recoil modifier is 0). Each
+//!   weapon's rule, the new keys too, is its config's in the server's game
+//!   data ([`kick_of`]); the aim and the crouch a shot is scaled by are the
+//!   tick's keys ([`hold_of`]).
 //! - An automatic weapon fires at the tick its trigger goes down and every
 //!   shot interval after while it is held, each shot in the tick its time
 //!   falls in; a one-round weapon at the tick of the press ([`Cadence`];
@@ -62,124 +64,91 @@
 //!   traced. Its middle is 0 for every bot weapon. `recoil_vert` takes the
 //!   sway only (0x2E3900), no kick. The shake (`camerashake`) is not kept.
 
+use std::sync::OnceLock;
+
 use recoil::{Aim, Draws, Fired, GameTime, Gains, Posture, Range, Shot, Tuning, Weapon};
+use survarium::v026g::dictionary::Dictionary;
+use survarium::v026g::loadouts::bot_gear::weapon_recoil;
 use survarium::v026g::match_msgs::TICK_MS;
+use survarium::v026g::weapon::CATEGORIES;
+
+use crate::v026g::drive::key;
 
 /// The config's degrees of vertical kick in a unit of pitch: the console
 /// variable `vertical_recoil_animation_half_range` (0xA707C8).
-pub const TOP_DEG_PER_UNIT: f32 = 63.735;
-/// The same of the side kick, `horizontal_recoil_animation_half_range`
-/// (0xA707C4).
-pub const SIDE_DEG_PER_UNIT: f32 = 21.48;
+pub const TOP_DEG_PER_UNIT: f32 = recoil::TOP_PER_UNIT;
 
-/// One weapon's `recoil` block and rate of fire
-/// (`gameplay/items/weapons/wpn_<name>.options`, parsed at 0x331840).
+/// One weapon's recoil rule, the client's: its config's `recoil` block and
+/// rate of fire in the server's game data (`weapon_recoil`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Kick {
     /// The item's name (`items_dict`).
     pub item: &'static str,
-    /// `rounds_per_minute`: the shot interval is `60 / rpm` s.
-    pub rpm: u32,
-    /// `min/max_top_recoil`, `min/max_left_recoil`, `min/max_right_recoil`:
-    /// the config's degrees.
-    pub top_deg: (f32, f32),
-    pub left_deg: (f32, f32),
-    pub right_deg: (f32, f32),
-    /// `recoil_power`.
-    pub power: f32,
-    /// `compensation_proportional_gain`, `_integral_gain`,
-    /// `_derivational_gain`.
-    pub gains: (f32, f32, f32),
-}
-
-fn within(range: (f32, f32), u: f32) -> f32 {
-    range.0 + (range.1 - range.0) * u
+    rule: Weapon,
 }
 
 impl Kick {
     /// The shot interval, seconds.
     pub fn interval_s(&self) -> f32 {
-        60.0 / self.rpm as f32
+        self.rule.kick.interval_s
     }
 
     /// The vertical kick of a shot drawn at `u` of its range (0.5: the
     /// middle), pitch units.
     pub fn top(&self, u: f32) -> f32 {
-        within(self.top_deg, u) / TOP_DEG_PER_UNIT
+        self.rule.kick.top.at(u)
     }
 
     /// The side kick of a shot, `R - L`, drawn at `r` and `l` of their
     /// ranges.
     pub fn side(&self, r: f32, l: f32) -> f32 {
-        (within(self.right_deg, r) - within(self.left_deg, l)) / SIDE_DEG_PER_UNIT
+        self.rule.kick.right.at(r) - self.rule.kick.left.at(l)
+    }
+
+    /// The rule with a shot kicking `top` up and `side` across (pitch
+    /// units) whatever its draws.
+    fn kicking(&self, top: f32, side: f32) -> Weapon {
+        let only = |value| Range { min: value, max: value };
+        let kick = recoil::Kick { left: only(0.0), right: only(side), top: only(top), shake: only(0.0), ..self.rule.kick };
+        Weapon { kick, ..self.rule }
     }
 }
 
-/// The weapons whose kick is known: the AK-74M first (the default, for a
-/// weapon not here), then the five the server's bots carry
-/// (`super::guns::GUNS`). From the 0.26g configs (PROVEN).
-pub const KICKS: [Kick; 6] = [
-    Kick {
-        item: "ak_74m",
-        rpm: 650,
-        top_deg: (1.8, 2.0),
-        left_deg: (1.4, 1.8),
-        right_deg: (1.4, 1.8),
-        power: 0.8,
-        gains: (5.0, 10.0, 0.0),
-    },
-    Kick {
-        item: "uzi",
-        rpm: 600,
-        top_deg: (1.0, 1.2),
-        left_deg: (1.5, 1.5),
-        right_deg: (1.5, 1.5),
-        power: 0.6,
-        gains: (5.0, 15.0, 0.0),
-    },
-    Kick {
-        item: "ak_74u",
-        rpm: 650,
-        top_deg: (2.0, 2.2),
-        left_deg: (1.4, 1.8),
-        right_deg: (1.4, 1.8),
-        power: 0.8,
-        gains: (5.0, 10.0, 0.0),
-    },
-    // Fires one barrel a press.
-    Kick {
-        item: "toz_34",
-        rpm: 240,
-        top_deg: (3.0, 3.0),
-        left_deg: (3.0, 3.0),
-        right_deg: (3.0, 3.0),
-        power: 1.0,
-        gains: (5.0, 15.0, 0.0),
-    },
-    // A bolt action: left and right the same, no side kick at all.
-    Kick {
-        item: "mosin_nagant",
-        rpm: 160,
-        top_deg: (3.0, 3.0),
-        left_deg: (3.0, 3.0),
-        right_deg: (3.0, 3.0),
-        power: 1.0,
-        gains: (5.0, 15.0, 0.0),
-    },
-    Kick {
-        item: "tt_33",
-        rpm: 300,
-        top_deg: (0.8, 0.8),
-        left_deg: (0.8, 0.8),
-        right_deg: (0.8, 0.8),
-        power: 0.5,
-        gains: (5.0, 10.0, 0.0),
-    },
-];
+/// A weapon whose config has no recoil: it kicks nothing.
+const STILL: Weapon = {
+    let none = Range { min: 0.0, max: 0.0 };
+    Weapon {
+        kick: recoil::Kick {
+            left: none,
+            right: none,
+            top: none,
+            shake: none,
+            power: 1.0,
+            gains: Gains { proportional: 0.0, integral: 0.0, derivative: 0.0 },
+            interval_s: 0.1,
+        },
+        tuning: Tuning::STOCK,
+    }
+};
 
-/// The kick of the weapon item `item`; the AK-74M's for one not known.
-pub fn kick_of(item: &str) -> &'static Kick {
-    KICKS.iter().find(|k| k.item == item).unwrap_or(&KICKS[0])
+/// The kick of the weapon item `item`, from the game data.
+pub fn kick_of(item: &'static str) -> Kick {
+    static KICKS: OnceLock<Vec<Kick>> = OnceLock::new();
+    let kicks = KICKS.get_or_init(|| {
+        let weapons = Dictionary::shared().items.iter().filter(|item| CATEGORIES.contains(&item.category));
+        weapons.filter_map(|item| Some(Kick { item: &item.name, rule: weapon_recoil(item.dict_id)? })).collect()
+    });
+    kicks.iter().find(|kick| kick.item == item).copied().unwrap_or(Kick { item, rule: STILL })
+}
+
+/// What the tick's input `keys` hold of a shot's scales: the aim and the
+/// crouch (LIKELY: the weapon's m_aimed and the clip set's posture follow
+/// the keys within the aim's and the crouch's own times).
+pub fn hold_of(keys: u32) -> (Aim, Posture) {
+    (
+        if keys & key::AIM != 0 { Aim::Aimed } else { Aim::Hip },
+        if keys & key::CROUCH != 0 { Posture::Crouched } else { Posture::Standing },
+    )
 }
 
 /// The bots' game: no kit to change a kick.
@@ -195,31 +164,10 @@ impl recoil::Game for Bots {
     }
 }
 
-impl Kick {
-    /// The client's rule for this weapon, a shot kicking `top` up and
-    /// `side` across (pitch units) whatever its draws.
-    fn rule(&self, top: f32, side: f32) -> Weapon {
-        let only = |value| Range { min: value, max: value };
-        let (proportional, integral, derivative) = self.gains;
-        Weapon {
-            kick: recoil::Kick {
-                left: only(0.0),
-                right: only(side),
-                top: only(top),
-                shake: only(0.0),
-                power: self.power,
-                gains: Gains { proportional, integral, derivative },
-                interval_s: self.interval_s(),
-            },
-            tuning: Tuning::STOCK,
-        }
-    }
-}
-
 /// One weapon's kick as the client keeps it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Recoil {
-    kick: &'static Kick,
+    kick: Kick,
     /// None since the weapon was taken in hand or reset.
     fired: Option<Fired>,
     /// The last weapon tick, ms.
@@ -228,18 +176,18 @@ pub struct Recoil {
 
 impl Default for Recoil {
     fn default() -> Self {
-        Self::new(&KICKS[0])
+        Self::new(kick_of("ak_74m"))
     }
 }
 
 impl Recoil {
     /// The weapon of `kick` just taken in hand.
-    pub fn new(kick: &'static Kick) -> Self {
+    pub fn new(kick: Kick) -> Self {
         Self { kick, fired: None, ticked: None }
     }
 
-    pub fn kick(&self) -> &'static Kick {
-        self.kick
+    pub fn kick(&self) -> &Kick {
+        &self.kick
     }
 
     /// The vertical kick: the view is the base pitch plus this (pitch
@@ -270,7 +218,7 @@ impl Recoil {
             self.ticked = Some(now);
             return;
         };
-        let rule = self.kick.rule(0.0, 0.0);
+        let rule = self.kick.rule;
         while t < now {
             let next = (t + TICK_MS).min(now);
             if let Some(fired) = &mut self.fired {
@@ -281,23 +229,22 @@ impl Recoil {
         self.ticked = Some(t);
     }
 
-    /// A shot at `at_ms` kicking `top` up and `side` across (pitch units,
-    /// [`Kick::top`] and [`Kick::side`]).
-    pub fn shot(&mut self, at_ms: f32, top: f32, side: f32) {
-        let shot = Shot {
-            at: GameTime(at_ms as u32),
-            ticked: self.ticked.map(GameTime),
-            draws: Draws::MIDDLE,
-            aim: Aim::Hip,
-            posture: Posture::Standing,
-        };
-        self.fired = Some(recoil::shot(self.fired, &self.kick.rule(top, side), &shot, &Bots));
+    fn fire(&mut self, at_ms: f32, rule: &Weapon, (aim, posture): (Aim, Posture)) {
+        let shot = Shot { at: GameTime(at_ms as u32), ticked: self.ticked.map(GameTime), draws: Draws::MIDDLE, aim, posture };
+        self.fired = Some(recoil::shot(self.fired, rule, &shot, &Bots));
     }
 
-    /// [`Self::shot`] with the middle of each range, as the bot predicts.
-    pub fn mean_shot(&mut self, at_ms: f32) {
-        let (top, side) = (self.kick.top(0.5), self.kick.side(0.5, 0.5));
-        self.shot(at_ms, top, side);
+    /// A shot at `at_ms` from the hip, standing, kicking `top` up and
+    /// `side` across (pitch units, [`Kick::top`] and [`Kick::side`]).
+    pub fn shot(&mut self, at_ms: f32, top: f32, side: f32) {
+        self.fire(at_ms, &self.kick.kicking(top, side), (Aim::Hip, Posture::Standing));
+    }
+
+    /// A shot at `at_ms` with the middle of each range, as the bot
+    /// predicts, held as `hold` ([`hold_of`]).
+    pub fn mean_shot(&mut self, at_ms: f32, hold: (Aim, Posture)) {
+        let rule = self.kick.rule;
+        self.fire(at_ms, &rule, hold);
     }
 
     /// A pitch turn `d`: the part of it the kick takes (the base pitch
@@ -359,10 +306,12 @@ mod tests {
     fn every_bot_weapon_has_its_kick_at_its_rate_of_fire() {
         for gun in &GUNS {
             let kick = kick_of(gun.item);
-            assert_eq!(kick.item, gun.item);
-            assert_eq!(kick.rpm, gun.rpm, "{}", gun.item);
+            assert_ne!(kick.rule, STILL, "{}", gun.item);
+            assert_eq!((60.0 / kick.interval_s()).round() as u32, gun.rpm, "{}", gun.item);
         }
-        assert_eq!(kick_of("pkm").item, "ak_74m");
+        // the middle of the AKS-74U's 2.0 to 2.2
+        assert!((kick_of("ak_74u").top(0.5) * TOP_DEG_PER_UNIT - 2.1).abs() < 1e-4);
+        assert_eq!(kick_of("no such weapon").rule, STILL);
     }
 
     #[test]
@@ -374,7 +323,7 @@ mod tests {
         for now in (0..=3_000).step_by(50) {
             recoil.update(now);
             rise.push(recoil.y());
-            cadence.tick(now, now <= 1_100, true, interval_ms, |t| recoil.mean_shot(t));
+            cadence.tick(now, now <= 1_100, true, interval_ms, |t| recoil.mean_shot(t, hold_of(0)));
         }
         // 12 shots of 1.9 config degrees, each a little less than the last,
         // the last (at 1015 ms) in by 1150 ms

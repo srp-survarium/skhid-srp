@@ -45,8 +45,9 @@ simulator); the check `client-patches/check_recoil_026g.py`.
   shot, the three kicks, their speeds, the controller's error and integral). Nothing new is
   saved: a late joiner, a rollback and a replay compute the same from the same config.
 - **Bots:** the server keeps each bot's own kick with the same crate, each range's middle, no
-  kit modifier. Their six weapons are a table in code with none of the keys: a tuned bot weapon
-  needs its row there.
+  kit modifier. Every weapon's rule, the new keys too, is read from its config in the server's
+  game data (`loadouts::bot_gear::weapon_recoil`), so a retune reaches the bots with the release
+  that ships it. The aim and the crouch a bot's shot is scaled by are its input's keys.
 - **The site:** the simulator runs the same rule; a custom gun has a field for each key.
 - **Tuning:** the keys are columns of `scripts/content-edit/weapon-stats.tsv` (`recoil_delay`,
   `kick_time`, `recoil_limit`, `first_shot`, `first_shot_after`, `aimed_recoil`,

@@ -74,7 +74,8 @@ pub struct Range {
 }
 
 impl Range {
-    fn at(self, draw: f32) -> f32 {
+    /// Its value at `draw` of the way from its least to its most.
+    pub fn at(self, draw: f32) -> f32 {
         self.min + (self.max - self.min) * draw
     }
 }
@@ -102,6 +103,35 @@ pub struct Kick {
     pub gains: Gains,
     /// 60 / `rounds_per_minute`, seconds.
     pub interval_s: f32,
+}
+
+/// A weapon's `recoil` block and rate of fire as its config has them (the
+/// kicks in the config's numbers).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Config {
+    pub left: Range,
+    pub right: Range,
+    pub top: Range,
+    pub shake: Range,
+    pub power: f32,
+    pub gains: Gains,
+    pub rounds_per_minute: f32,
+}
+
+impl Kick {
+    /// `config` as the game's loader takes it (0x331840).
+    pub fn loaded(config: Config) -> Kick {
+        let over = |range: Range, unit: f32| Range { min: range.min / unit, max: range.max / unit };
+        Kick {
+            left: over(config.left, SIDE_PER_UNIT),
+            right: over(config.right, SIDE_PER_UNIT),
+            top: over(config.top, TOP_PER_UNIT),
+            shake: config.shake,
+            power: config.power,
+            gains: config.gains,
+            interval_s: 60.0 / config.rounds_per_minute,
+        }
+    }
 }
 
 /// What a weapon's `recoil` block may say beyond the game's own keys, as

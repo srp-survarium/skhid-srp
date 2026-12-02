@@ -863,6 +863,7 @@ dependencies = [
  "log",
  "lzma-rust2",
  "quick-order",
+ "recoil",
  "resources-db 0.1.0",
  "second-sight",
  "serde",
