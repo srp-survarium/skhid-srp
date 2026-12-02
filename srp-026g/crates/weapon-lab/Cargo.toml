@@ -6,3 +6,7 @@ description = "The weapon lab's values, its file and its messages (docs/notes/we
 
 [lints]
 workspace = true
+
+[dependencies]
+# patch 274: the recoil keys a config need not have, and what a weapon without them has
+recoil = { path = "../recoil" }

@@ -192,6 +192,14 @@ stats! {
     SwayH "sway_h" "breath_vibration" "base_horizontal_amplitude" from(0.0, 10.0);
     SwayV "sway_v" "breath_vibration" "base_vertical_amplitude" from(0.0, 10.0);
     SwayPeriod "sway_period" "breath_vibration" "base_period" above(0.0, 1000.0);
+    // Patch 274's keys (docs/notes/recoil.md): a config need not have them ([`Stat::unsaid`]).
+    RecoilDelay "recoil_delay" "recoil" "compensation_delay" from(0.0, 60.0);
+    KickTime "kick_time" "recoil" "kick_time" from(0.0, 60.0);
+    RecoilLimit "recoil_limit" "recoil" "recoil_limit" above(0.0, 1000.0);
+    FirstShot "first_shot" "recoil" "first_shot_recoil_scale" from(0.0, 100.0);
+    FirstShotAfter "first_shot_after" "recoil" "first_shot_reset_time" from(0.0, 60.0);
+    AimedRecoil "aimed_recoil" "recoil" "aimed_recoil_scale" from(0.0, 100.0);
+    CrouchRecoil "crouch_recoil" "recoil" "crouch_recoil_scale" from(0.0, 100.0);
 }
 
 impl Stat {
@@ -202,6 +210,26 @@ impl Stat {
 
     pub fn from_byte(byte: u8) -> Option<Stat> {
         Self::ALL.get(usize::from(byte)).copied()
+    }
+
+    /// The value of a weapon whose config does not say this one: the recoil
+    /// rule's own (`recoil::Tuning::STOCK`), in the config's units, a kick's
+    /// time the shot interval of `rounds_per_minute` (the game data's; while a
+    /// table leaves it there, the kick's time follows the fire rate in force).
+    /// `None`: a value every weapon's config has.
+    pub fn unsaid(self, rounds_per_minute: f32) -> Option<f32> {
+        let stock = recoil::Tuning::STOCK;
+        let seconds = |ms: u32| ms as f32 / 1000.0;
+        match self {
+            Stat::RecoilDelay => Some(seconds(stock.delay_ms)),
+            Stat::KickTime => Some(60.0 / rounds_per_minute),
+            Stat::RecoilLimit => Some(stock.top_limit * recoil::TOP_PER_UNIT),
+            Stat::FirstShot => Some(stock.first_shot_scale),
+            Stat::FirstShotAfter => Some(seconds(stock.first_shot_after_ms)),
+            Stat::AimedRecoil => Some(stock.aimed_scale),
+            Stat::CrouchRecoil => Some(stock.crouch_scale),
+            _ => None,
+        }
     }
 
     /// The value its column name names (the file's).
@@ -340,13 +368,13 @@ mod tests {
 
     #[test]
     fn the_stats_are_the_spec_list_and_their_bytes_read_back() {
-        assert_eq!(Stat::ALL.len(), 44);
+        assert_eq!(Stat::ALL.len(), 51);
         for (n, stat) in Stat::ALL.iter().enumerate() {
             assert_eq!(usize::from(stat.byte()), n);
             assert_eq!(Stat::from_byte(stat.byte()), Some(*stat));
             assert_eq!(Stat::named(stat.name().as_bytes()), Some(*stat));
         }
-        assert_eq!(Stat::from_byte(44), None);
+        assert_eq!(Stat::from_byte(51), None);
         assert_eq!(Stat::named(b"reload_empty"), None);
         assert_eq!(Stat::named(b"level"), None);
     }
