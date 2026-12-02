@@ -5815,7 +5815,7 @@ payload (`BufferReaderStorage`) goes to the handler the dispatch's case would ca
 engine_026g.tsv): `receive_player_input` 0x27C280 (EDI the client; the reader, the id; `ret 8`),
 `receive_profile_input` 0x27C980 (EAX the reader; the client, the id; `ret 8`; new re-kit rows),
 `process_player_entered_match` 0x27C5F0 (EDI the reader; the client; `ret 4`) and
-`process_player_left_match` 0x27C690 (ESI the client; the reader; `ret 4`). Each reads its tick
+`process_player_left_match` 0x27C690 (ESI the client; the reader; `ret 4`, or tail jumps to 0x27C1F0 and, for the own place, close_current_match through vtable +58h: called by hand, `player_left_match`, as section 0.5 keeps tail jumps; the others through engine rows). Each reads its tick
 against the match wrapper's clock (+191B8h, set by this sync's 0xE5) as a relay that came just
 before the world. Then, for a raw world, the packet's reader ends at the world (`end_at_world`), so
 the native load reads it to its end as before. A stale generation returns before the sites

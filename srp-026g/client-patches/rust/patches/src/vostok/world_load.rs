@@ -156,9 +156,9 @@ impl<'t> WorldLoad<'t> {
                 unsafe { raw::engine_player_entered_match(Some(reader), Some(self.client)) }
             }
             Kind::Left => {
-                // SAFETY: as above (0xEA, `process_player_left_match`); never
-                // the game's own place and never in a first world (the parse).
-                unsafe { raw::engine_player_left_match(Some(self.client), Some(reader)) }
+                // SAFETY: as above (0xEA); never the game's own place and
+                // never in a first world (the parse).
+                unsafe { player_left_match(self.client, reader) }
             }
         }
     }
@@ -237,4 +237,33 @@ unsafe fn bytes<'t>(at: *const u8, len: usize) -> &'t [u8] {
         return &[];
     }
     unsafe { core::slice::from_raw_parts(at, len) }
+}
+
+/// `network_client::process_player_left_match` 0x27C690 (0xEA): ESI the
+/// client, the reader on the stack, which it pops, by its `ret 4` or by one
+/// of the tail jumps it leaves through (to register_message_in_stats
+/// 0x27C1F0, and to close_current_match through the client's vtable +58h for
+/// a leave of the game's own place). Called by hand: the engine library
+/// takes no function that leaves by a jump it cannot follow (client_patch.md
+/// section 0.5).
+///
+/// # Safety
+/// The game's thread; `client` the live network client, `reader` a reader
+/// of a checked 0xEA payload, both alive for the call.
+unsafe fn player_left_match(client: raw::NetworkClient, reader: raw::BufferReader) {
+    // SAFETY: as the function says; ESI (no operand on i686) is kept by
+    // hand, the game's function keeps EBX, EDI and EBP and pops its argument.
+    unsafe {
+        core::arch::asm!(
+            "push esi",
+            "mov esi, {client}",
+            "push {reader}",
+            "call {function}",
+            "pop esi",
+            client = in(reg) client.address(),
+            reader = in(reg) reader.address(),
+            function = in(reg) raw::image::PROCESS_PLAYER_LEFT_MATCH,
+            clobber_abi("C"),
+        );
+    }
 }

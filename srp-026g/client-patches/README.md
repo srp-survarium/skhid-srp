@@ -8048,7 +8048,7 @@ with the world (`srp_validate::world::sent_frame`), each message with the dispat
 none in a first world, no leave of the game's own place. Patch 87 then hands them to patch 278, which
 gives each to the handler the dispatch would
 (`receive_player_input` 0x27C280, `receive_profile_input` 0x27C980, `process_player_entered_match`
-0x27C5F0, `process_player_left_match` 0x27C690; engine rows) through a reader of ours at its
+0x27C5F0 through engine rows; `process_player_left_match` 0x27C690, which leaves by tail jumps, by hand) through a reader of ours at its
 payload, against the clock this sync's 0xE5 set, and ends the packet's reader of a raw world at the
 world (the native load then reads it to its end, as before). The input lists and events outlive the
 load (mode 1), so its catch-up plays them; a late copy of a relay is a duplicate by time. A world
