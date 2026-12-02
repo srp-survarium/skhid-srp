@@ -682,3 +682,56 @@ reported three unlisted weapon codec sites (`252B48`, `310224`, `33A51B`).
 An uninstalled local test build of that date is in this worktree's
 `private/freeze-tag/` (base a08445576, content `patch_64`): stale since the
 merge of main on 2026-11-21. A local match needs a new build.
+
+## Thaw after rollback (December 2, 2026)
+
+In match `0x1c3e7172` place 5's frozen animation was byte-identical in the
+294650 and 299650 ms uploads. At 299650 the rescue had accumulated 3450 of
+4000 ms. By 300250 both exact captures had place 5 fighting. Across the two
+worlds only that player's animation and the four bytes of horizontal speed
+differed (1.2848529 vs 2.463458). Four clients were resynced from that tick.
+
+The held tick skips the animation. Snapshot capture (0x395A90) expresses the
+tree's clocks relative to its actual time. Restore (0x395B50, called at
+0x2DB7EE) anchors the same pose to the loaded player's time. A client that
+loaded during the freeze therefore had a newer animation clock than one that
+played straight through. On the first tick after thaw they could advance a
+different amount from the same pose.
+
+At thaw the client moves the tree's clock and its nodes' clocks to the thaw
+time using the native operation in `skip_time_if_needed` (0x3916B9..0x3916D2).
+It preserves pose, event offsets and transitions without evaluating an elapsed
+freeze as movement. The headless `freeze-native` check exercises the thaw
+hook with two equivalent frozen poses at different clock origins and checks
+the resulting tree and active event times.
+
+Offscreen playback used the match's 299650 ms upload and recorded inputs.
+A read-only trace of player 5 in otherwise identical builds showed the rescue
+completed at 300200. With inputs on time, both builds produced the majority
+world's speed `0x3fa4760f` at 300250. Presenting player 4's 300200 input at
+300330 made the native client roll back across the thaw. The old build then
+produced `0x401da94c`, exactly the divergent live world's speed. The fixed
+build kept `0x3fa4760f`. Rewinding from 300050 and 299850 gave two more
+speeds on the old build and the same majority value each time on the fix.
+The injected delivery time exercises the receiver's rollback. In the actual
+recording, the server saw the first acknowledgment of player 4's 300200 input
+at 300273 from the majority representative and at 300330 from the divergent
+representative. The exact time their games applied the input is unknown.
+
+Earlier in this match, player 3 thawed at 112100 and the server resynced
+that player from 112200. Playing the 109600 upload and rolling back across
+this thaw also changed the old client's speed at 112200 (from `0x3eeadeaf`
+to `0x3e6844ac`). The patched client retained `0x3eeadeaf`. No pair of
+live worlds was captured at 112200 to compare with these values.
+
+The recording's clock-start note puts the two compared clients' acknowledgments
+of the 300250 input 72 and 186 ms after its timestamp. The earlier estimate
+used scheduled roster changes and was 318 ms high. At 231550 a separate split
+affected player 10. Its saved world still held player 6's previous input
+rotation (40522 at 231500, 0 at 231550). All eight copies carrying both
+players' changed aim went unacknowledged. The server observed player 10
+acknowledging sequence 112 throughout the rollback window. Its first
+advancing acknowledgment arrived 1024 ms after the input timestamp. At
+302800 player 10 had a similar gap. The first acknowledgment of any copy of
+player 9's input arrived at 303884, 1084 ms after its timestamp. That tick
+has no pair of live worlds to identify which input first differed.

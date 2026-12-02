@@ -1840,6 +1840,9 @@ survarium::weapon	state	0x330	ptr<survarium::weapon_state>	the state it is in (s
 survarium::weapon_state	id	0x124	u32	which state it is, the base constructor's second argument (0x31EB22): 1 show, 2 hide, 3 idle (the three idle classes: 0x30D412, 0x30F0C3, 0x30F923), 4 reload, 5 fire, 6 chamber a round, 7 and 8 a grenade's, 9 the preview's
 survarium::weapon_state	vtable	0x0	u32	its class's vtable: 0xA1C0B8 a round-by-round reload (weapon_core_shotgun_reload_state, state type 306: its constructor 0x339923, the one class with that vtable)
 survarium::player	animation_tree	0xE850	ptr<vostok::animation::n_ary_tree>	its animation player's (+750h) mixing tree (+E100h: animation_player::compute_bones_matrices 0x391AF0, update_bones_matrices 0x2FF60F); 0 with nothing playing
+vostok::animation::n_ary_tree	first_animation	0x4	ptr<vostok::animation::animation_node>	first node visited by skip_time_if_needed (0x3916B9)
+vostok::animation::n_ary_tree	actual_time	0x2C	u32	tree_actual_time (0x39238E), shifted with every node at 0x3916BC
+vostok::animation::animation_node	next_animation	0x34	ptr<vostok::animation::animation_node>	next root animation in skip_time_if_needed (0x3916CA), null at the end
 vostok::animation::n_ary_tree	animations	0x10	ptr<vostok::animation::animation_state>	the animations being mixed, one record each (n_ary_tree::compute_bones_matrices 0x39F777 hands them to the bones' computer)
 vostok::animation::n_ary_tree	animation_count	0x20	u32	their count (0x39F774)
 vostok::animation::animation_state	node	0xA8	ptr<vostok::animation::animation_node>	its animation's node in the tree (bone_matrices_computer 0x3B1956, 0x3B20C0)
