@@ -95,6 +95,8 @@ pub enum SendError {
 
 struct Outgoing {
     key: u64,
+    /// The mark of the [`Transport::send`] call it came from.
+    mark: u64,
     /// Message area of its single-format datagram.
     body: Vec<u8>,
     seqs: Vec<u16>,
@@ -118,11 +120,13 @@ pub struct Transport {
     received: Received,
     unique_out: u32,
     order_out: u32,
-    /// Bodies waiting for their first send; the flag = reliable.
-    pending: VecDeque<(Vec<u8>, bool)>,
+    /// Bodies waiting for their first send; the flag = reliable; the mark of their send call.
+    pending: VecDeque<(Vec<u8>, bool, u64)>,
     unacked: Vec<Outgoing>,
     seq_key: HashMap<u16, u64>,
     next_key: u64,
+    /// The mark the next [`Transport::send`] gets.
+    next_mark: u64,
     low_level_out: VecDeque<u8>,
     ack_due: bool,
     last_sent: Option<Instant>,
@@ -153,6 +157,7 @@ impl Transport {
             unacked: Vec::new(),
             seq_key: HashMap::new(),
             next_key: 0,
+            next_mark: 0,
             low_level_out: VecDeque::new(),
             ack_due: false,
             last_sent: None,
@@ -233,9 +238,22 @@ impl Transport {
         debug_assert_eq!(datas.len(), parts);
         for d in datas {
             let body = wire::encode_area(dir, false, &[Message::Data(d)]).expect("class checked");
-            self.pending.push_back((body, reliable));
+            self.pending.push_back((body, reliable, self.next_mark));
         }
+        self.next_mark += 1;
         Ok(x)
+    }
+
+    /// The mark the next [`Transport::send`] gets: send calls are counted from 0, the parts of a split message share
+    /// their call's mark. With [`Transport::acked`] a caller can tell when a message it queued reached the peer.
+    pub fn next_mark(&self) -> u64 {
+        self.next_mark
+    }
+
+    /// The message of send call `mark` reached the peer: it was queued, and no part of it waits for its first send or
+    /// for an ack (a reliable message is acked datagram by datagram; a plain one counts once it went out).
+    pub fn acked(&self, mark: u64) -> bool {
+        mark < self.next_mark && !self.pending.iter().any(|p| p.2 == mark) && !self.unacked.iter().any(|o| o.mark == mark)
     }
 
     /// Process one datagram of the peer.
@@ -440,13 +458,13 @@ impl Transport {
             out.push(d);
         }
         while out.len() < self.config.burst {
-            let Some((body, reliable)) = self.pending.pop_front() else { break };
+            let Some((body, reliable, mark)) = self.pending.pop_front() else { break };
             let (s, d) = self.datagram(&body, now);
             if reliable {
                 let key = self.next_key;
                 self.next_key += 1;
                 self.seq_key.insert(s, key);
-                self.unacked.push(Outgoing { key, body, seqs: vec![s], last_sent: now });
+                self.unacked.push(Outgoing { key, mark, body, seqs: vec![s], last_sent: now });
             }
             out.push(d);
         }
@@ -494,6 +512,33 @@ mod tests {
         assert_eq!(ev.len(), 3);
         assert_eq!(ev[2], Event::Message { id: 0x8B, x: Some(1), payload: vec![8] });
         assert_eq!(s.counters(), (1, 2));
+    }
+
+    /// `acked(mark)`: false while the message waits for its first send, after a lost datagram and until the peer's ack
+    /// is back; true once the peer acked every part. One mark per send call.
+    #[test]
+    fn a_send_mark_is_acked_once_the_peer_acked_every_part() {
+        let (mut c, mut s, t0) = pair();
+        c.send(0x2E, &[]).unwrap();
+        pump(&mut c, &mut s, t0);
+        let m = s.next_mark();
+        s.send(0xAE, &[1, 2, 3]).unwrap();
+        let big = s.next_mark();
+        s.send(0x87, &[7u8; 960]).unwrap();
+        assert_eq!(s.next_mark(), big + 1, "the three parts share one mark");
+        assert!(!s.acked(m) && !s.acked(big), "queued");
+        assert!(!s.acked(big + 1), "no such send yet");
+        // the first datagrams are lost
+        assert_eq!(s.poll(t0).len(), 4);
+        let t1 = t0 + Duration::from_millis(30);
+        pump(&mut c, &mut s, t1);
+        assert!(!s.acked(m) && !s.acked(big), "lost: no ack");
+        // the resends arrive; the client's ack is not back yet
+        let t2 = t0 + Duration::from_millis(1100);
+        assert_eq!(pump(&mut s, &mut c, t2).len(), 2);
+        assert!(!s.acked(m) && !s.acked(big), "delivered, not acked yet");
+        pump(&mut c, &mut s, t2 + Duration::from_millis(50));
+        assert!(s.acked(m) && s.acked(big), "acked");
     }
 
     #[test]

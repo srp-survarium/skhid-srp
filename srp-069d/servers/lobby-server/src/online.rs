@@ -463,6 +463,9 @@ struct SeatState {
     squad: Option<u32>,
     /// the seat's `82` (rejoin: sent again to bring a dropped player back)
     connect: ConnectToMatch,
+    /// the login session the match server got with the seat (C9 is checked against it); a rejoin after a new sign-in
+    /// hands the new one over
+    session: Option<u32>,
     /// achievements 415-417: the most random modifiers on one item per options profile of the loadout the match was
     /// started with ([`crate::achievements::start_mods`])
     start_mods: Vec<u32>,
@@ -602,11 +605,22 @@ pub struct OnlineBook {
     /// PvP matches whose result went out: the match server closes them after their result at that time
     /// ([`PVP_END_AFTER_RESULT`])
     close_after: Vec<(u32, Instant)>,
-    /// PvP end screen: players whose `85 00` waits until the match server let go of the match (match id, account, cap)
-    release_after: Vec<(u32, AccountId, Instant)>,
+    /// PvP end screen: players whose `85 00` waits until the match server let go of the match
+    release_after: Vec<Release>,
     /// per player: the match id and the world data (its bots) of his last bot-filled PvP result, for the result
     /// window's `38 00` on a bot row (details.rs)
     result_bots: BTreeMap<AccountId, (u32, crate::match_data::SharedWorld)>,
+}
+
+/// PvP end screen: a player whose `85 00` waits until the match server let go of the match, at most until `cap`.
+#[derive(Debug, Clone)]
+struct Release {
+    match_id: u32,
+    account: AccountId,
+    cap: Instant,
+    /// the seat's `82` values: the login pushes' `85 02` meanwhile ([`login_queue_state`])
+    order: u32,
+    side: u8,
 }
 
 impl OnlineBook {
@@ -1066,9 +1080,25 @@ fn start_with(cx: &mut Ctx, map: u32, mode: u32, weather: u32, kind: MatchKind, 
     }
     // a premium profile that ended is not used for the loadout (profiles.rs); each player's booster cost row is his
     // booster level ([`booster_level`]: the client's own rule)
+    let mut switched = vec![];
     for &a in teams.iter().flatten() {
-        crate::profiles::ensure_playable(&cx.lobby.store, a);
+        let look = crate::squads::look_before(cx, a);
+        if crate::profiles::ensure_playable(&cx.lobby.store, a) {
+            switched.push((a, look));
+        }
     }
+    let r = start_seated(cx, &*hook, map, mode, weather, kind, teams, bots, row);
+    // the fallback changed the look: the squad mates' AE (after the seats went in-match: a mate in this match gets it
+    // when he is back in the lobby, squads::look_changed)
+    for (a, look) in switched {
+        crate::squads::look_changed(cx, a, look, "premium profile fallback at an online start");
+    }
+    r
+}
+
+/// [`start_with`] after the profile check: the seats, the match server's create, the `82`s.
+#[allow(clippy::too_many_arguments)]
+fn start_seated(cx: &mut Ctx, hook: &dyn OnlineMatches, map: u32, mode: u32, weather: u32, kind: MatchKind, teams: [Vec<AccountId>; 2], bots: Option<BotFill>, row: Option<&game_data::ModeRow>) -> Result<u32, String> {
     let mut seats = vec![];
     for (team, accounts) in teams.iter().enumerate() {
         for &a in accounts {
@@ -1148,7 +1178,7 @@ fn start_with(cx: &mut Ctx, map: u32, mode: u32, weather: u32, kind: MatchKind, 
         let (in_squad, in_clan_squad) = squad_flags(&cx.lobby.store, &cx.registry.squads, s.account);
         let squad = cx.registry.squads.squad_of(s.account).filter(|q| q.members.len() > 1).map(|q| q.id);
         let start_mods = crate::achievements::start_mods(&s.profile, crate::premium::unix_now());
-        states.push(SeatState { account: s.account, team: s.team, in_squad, in_clan_squad, hero: s.hero, squad, connect, start_mods });
+        states.push(SeatState { account: s.account, team: s.team, in_squad, in_clan_squad, hero: s.hero, squad, connect, session: s.session, start_mods });
     }
     cx.registry.online.matches.insert(
         t.match_id,
@@ -1305,7 +1335,10 @@ pub fn tick(cx: &mut Ctx) {
     // connection times out (close_current_match(0) -> 0x2001783C0, shown only while the 85 state is not 0). His seat's
     // `82` goes out again: the 82 handler closes a match still loaded and connects (0x20018E276..0x20018E30B).
     for l in hook.take_dropped() {
-        if !offer_rejoin(cx, &*hook, l.match_id, l.account, None, "dropped (silence or disconnect)") {
+        // a player who signed in again before the match server noticed the drop (a restarted game: new login session)
+        // gets the rejoin with his new session, else the match server would refuse his C9
+        let session = new_session(cx, l.match_id, l.account);
+        if !offer_rejoin(cx, &*hook, l.match_id, l.account, session, "dropped (silence or disconnect)") {
             // no rejoin after all (the match is ending, the slot is gone): free him as a leaver
             release_left(cx, &l);
         }
@@ -1330,14 +1363,15 @@ pub fn tick(cx: &mut Ctx) {
     // PvP end screen: the 85 00 once the match server let go of the clients (their closing DFs went out and the
     // connections drained), or at the cap
     let pending = std::mem::take(&mut cx.registry.online.release_after);
-    for (id, a, cap) in pending {
+    for r in pending {
+        let (id, a) = (r.match_id, r.account);
         let gone = !hook.has_match(id);
-        if gone || now0 >= cap {
+        if gone || now0 >= r.cap {
             log::info!("online match {id:#x}: account {a} released after the end screen ({})", if gone { "the match server let go of the match" } else { "cap" });
             push(cx, a, S2c::QueueState(QueueState { state: 0 }));
             social::announce(cx, a, social::ST_LOBBY);
         } else {
-            cx.registry.online.release_after.push((id, a, cap));
+            cx.registry.online.release_after.push(r);
         }
     }
     for (id, _) in due {
@@ -1647,7 +1681,8 @@ fn finish(cx: &mut Ctx, id: u32) {
             // a player still in the match world (not dropped) gets his 85 00 only after the match server let go of it
             if hold && !dropped {
                 log::info!("online match {id:#x}: account {} keeps its 85 00 until the match server closed the end screen", s.account);
-                cx.registry.online.release_after.push((id, s.account, cx.now + PVP_RELEASE_CAP));
+                let (order, side) = (s.connect.order_id, s.connect.side);
+                cx.registry.online.release_after.push(Release { match_id: id, account: s.account, cap: cx.now + PVP_RELEASE_CAP, order, side });
                 continue;
             }
             push(cx, s.account, S2c::QueueState(QueueState { state: 0 }));
@@ -1714,14 +1749,83 @@ fn offer_rejoin(cx: &mut Ctx, hook: &dyn OnlineMatches, id: u32, account: Accoun
 
 /// Rejoin after a new sign-in (the game was closed or crashed): an account whose seat is kept gets its `82` once the
 /// client sends its first request after the loading messages (the lobby screen is up then).
+///
+/// The login pushes gave such an account `85 02` (its client shows the in-match lobby state, [`login_queue_state`]). When
+/// the seat cannot come back after all (the match server no longer keeps the slot), the slot is given up at the match
+/// server and the player is released at once (`85 00`, presence lobby), so he never waits in that state for a seat that
+/// is gone. Only when the match server confirms that the slot left: a refused rejoin can also mean that the rejoin
+/// completed, or that the match ended or is closing there, one tick before the lobby took that event. The relay then
+/// refuses the leave too (`leave_dropped`: no dropped slot, or not running any more; a dropped slot stays dropped to the
+/// end), and the event decides (`take_rejoined` keeps him in, [`finish`] gives him the results and `85 00`). A match
+/// that already ended releases him at its end ([`finish`], within the report grace). A seat not marked
+/// dropped yet (the sign-in came before the match server noticed the silence) gets its `82` from the drop event, with
+/// the new session ([`new_session`]).
 pub fn offer_rejoin_after_login(cx: &mut Ctx, account: AccountId) {
     let Some(id) = cx.registry.online.of.get(&account).copied() else { return };
-    if !cx.registry.online.matches.get(&id).is_some_and(|m| m.dropped.contains(&account)) {
+    let Some(m) = cx.registry.online.matches.get(&id) else { return };
+    if !m.dropped.contains(&account) {
         return;
     }
+    let ended = m.ended.is_some();
     let Some(hook) = cx.lobby.online.clone() else { return };
     let session = cx.registry.session_of(account);
-    offer_rejoin(cx, &*hook, id, account, session, "signed in again");
+    if offer_rejoin(cx, &*hook, id, account, session, "signed in again") || ended {
+        return;
+    }
+    // released only when the match server really took the slot out: a refused rejoin can also mean the slot is no longer
+    // dropped (the rejoin completed one tick before the lobby takes the rejoined event) or the match ended or is closing
+    // there (the relay keeps a dropped slot dropped to the end and refuses the leave); an 85 00 then would unload the
+    // match he is back in, or come before his results screen
+    if hook.leave_dropped(id, account) {
+        log::info!("online match {id:#x}: account {account} signed in again but the seat cannot come back: the slot left, released (85 00)");
+        release_left(cx, &Left { match_id: id, account, by_menu: false });
+    } else {
+        log::info!("online match {id:#x}: account {account} signed in again, the seat cannot come back and the match server holds no dropped slot: left to its next event (rejoined / left / ended)");
+    }
+}
+
+/// The account's login session when it differs from the one its seat was started with (a new sign-in), else None.
+fn new_session(cx: &Ctx, id: u32, account: AccountId) -> Option<u32> {
+    let seat = cx.registry.online.matches.get(&id)?.seats.iter().find(|s| s.account == account)?.session;
+    cx.registry.session_of(account).filter(|s| Some(*s) != seat)
+}
+
+/// The `85` of the login pushes (login.rs). A sign-in is also the client's own lobby reconnect (`2E` with its session),
+/// which can come while its match connection still runs the match (the lobby link alone dropped or was replaced). State 0
+/// unloads a loaded match world and returns to the lobby (85 handler 0x2001756D1..0x200175712: its gates `[menu+0x265]`,
+/// `[game+0xF4680]` and the local-match type `vt[0x118]` were all 0 in a running online match, r355), so an account still
+/// in an online match (a seat kept for a rejoin too) or whose end-screen `85 00` is held ([`Release`]) gets `85 02`
+/// instead: state 2 only clears `[menu+0xEBBD4]` and redraws the play buttons (0x2001756C8). It carries the seat's `82`
+/// values (order id, match id, side), the ones the client's own 82 handler stored (0x20018E16B, 0x20018DF3F..0x20018DF59),
+/// so the client's match state stays as it was (the none values -1 / -1 / 3 would set the match id to -1, which the lobby
+/// request senders read as "no match", 0x20018729B / 0x200187EA3 / 0x200187FF6). The `85 00` comes later from the release
+/// that frees the account ([`release_left`], the end-screen release in [`tick`], [`finish`]), pushed to the live peer.
+/// Every other sign-in gets `85 00` as before.
+pub fn login_queue_state(cx: &Ctx, account: AccountId) -> S2c {
+    login_queue_state_of(&cx.registry.online, account)
+}
+
+/// The account is still in an online match or its end-screen `85 00` is held: its client may have the match world
+/// loaded (the login pushes send `85 02`, [`login_queue_state`]; its presence stays "in a match").
+pub fn holds_client(book: &OnlineBook, account: AccountId) -> bool {
+    book.of.contains_key(&account) || book.release_after.iter().any(|r| r.account == account)
+}
+
+fn login_queue_state_of(book: &OnlineBook, account: AccountId) -> S2c {
+    let seat_of = |id: &u32| book.matches.get(id).and_then(|m| m.seats.iter().find(|s| s.account == account)).map(|s| (s.connect.order_id, s.connect.side));
+    let (id, seat, why) = match book.of.get(&account) {
+        Some(id) => (*id, seat_of(id), "in a running online match"),
+        None => match book.release_after.iter().find(|r| r.account == account) {
+            Some(r) => (r.match_id, Some((r.order, r.side)), "its end-screen 85 00 is held"),
+            None => return S2c::QueueState(QueueState { state: 0 }),
+        },
+    };
+    let msg = match seat {
+        Some((order, side)) => protocol::s2c::match_state(order, id, side),
+        None => protocol::s2c::local_match_state(),
+    };
+    log::info!("online match {id:#x}: account {account} signed in {why}: login 85 02 {seat:?} instead of 85 00 (its 85 00 comes with the release)");
+    msg
 }
 
 /// `31` from a player whose seat is kept for a rejoin: he declines it; the slot leaves for good (its leave then releases
@@ -1733,7 +1837,7 @@ pub fn decline_rejoin(cx: &mut Ctx, account: AccountId) -> bool {
     }
     let Some(hook) = cx.lobby.online.clone() else { return false };
     let ok = hook.leave_dropped(id, account);
-    log::info!("online match {id:#x}: account {account} declines the rejoin (31): {}", if ok { "the slot leaves" } else { "unknown at the match server" });
+    log::info!("online match {id:#x}: account {account} declines the rejoin (31): {}", if ok { "the slot leaves" } else { "no dropped slot to take out at the match server (unknown, back in, or the match ended or is closing)" });
     ok
 }
 
@@ -1990,6 +2094,7 @@ fn take_boxes(cx: &mut Ctx, match_id: u32, account: AccountId, boxes: &[(u32, u1
     if boxes.is_empty() {
         return;
     }
+    let look = crate::squads::look_before(cx, account);
     let gd = &cx.lobby.data;
     let name = cx.lobby.store.account(account).ok().flatten().map(|a| a.name).unwrap_or_default();
     let done = crate::dispatch::update_account(cx, account, |p| {
@@ -2019,6 +2124,8 @@ fn take_boxes(cx: &mut Ctx, match_id: u32, account: AccountId, boxes: &[(u32, u1
     if let Some(a) = acct {
         push(cx, account, S2c::Account(a));
     }
+    // the box (its count, or the emptied slot) is part of the worn look: the squad mates' AE
+    crate::squads::look_changed(cx, account, look, "premium ammo box used in a match");
 }
 
 /// Take the after-match charge from the silver (never below 0; a shortfall is logged) and push `8B`.

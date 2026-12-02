@@ -202,6 +202,11 @@ TYPES["ReloadEventState"] = {
     "binding": "let {n} = unsafe {{ ReloadEventState::from_raw(&thread, {a}) }};",
     "orig_type": "&ReloadEventState", "orig_raw": "-", "pass": "&{n}", "null": "{a}",
 }
+TYPES["MovementEffect"] = {
+    "raw": "Option<PlayerEquipmentSoundEffect>",
+    "binding": "let {n} = unsafe {{ MovementEffect::from_raw(&thread, {a}) }};",
+    "orig_type": "&MovementEffect", "orig_raw": "-", "pass": "&{n}", "null": "{a}",
+}
 TYPES["AnimationEvent"] = {
     "raw": "Option<AnimationCallbackParams>",
     "binding": "let {n} = unsafe {{ AnimationEvent::from_raw(&thread, {a}) }};",

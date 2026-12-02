@@ -38,7 +38,8 @@ game-data-id (srp-game-data as the cache knows it).
 Prints each file and why, and the
 checks; exits 1 on any problem (nothing in patch/ then). A live file of no base row that no row
 makes is a problem, unless an earlier version of a pack row added it (<packs>/<id>-<n>, n below
-the row's version, adds the path with the live bytes): printed as left from it, not packed.
+the row's version). The live bytes must match the added file or a later pack row's verified
+replacement of it. The file is printed as left from those packs.
 """
 import argparse
 import ast
@@ -979,21 +980,43 @@ class Composer:
         return {path: (data, digests[path]) for path, data in files.items()}
 
 
+def earlier_pack_source(groups, live):
+    """Follow add_file and hash-guarded replace_file operations across successive pack rows.
+    Versions of one row are alternatives. Only an earlier row can supply a replacement's input."""
+    sources = {}
+    for versions in groups:
+        outputs = {}
+        for version, file, base in versions:
+            if base is not None and base not in sources:
+                continue
+            if not os.path.isfile(file):
+                continue
+            data = Path(file).read_bytes()
+            origin = version if base is None else f'{sources[base]} + {version}'
+            if data == live:
+                return origin
+            outputs.setdefault(sha256(data), origin)
+        sources.update(outputs)
+    return None
+
+
 def left_by_earlier_packs(rows, packs_dir, paths, base_files, live, game, cache, live_id):
     """{path: '<id>@<n>'} of the live files `paths` (no base row's, made by no row) that an earlier
     version of a composed pack left: its folder <packs>/<id>-<n>, n below the row's version, adds the
-    path (add_file, not over a base file) and its files/<path> is the live file byte for byte, so it is
-    what that version shipped. Nothing refers to it: a pack's new version puts what it changes at new
+    path outside the base. Its file, or the output of subsequent hash-guarded replacements of
+    it by earlier versions of later pack rows, must match the live file byte for byte. Nothing refers to it: a pack's new version puts what it changes at new
     paths (a patch only adds files), so it stays as it is, not packed. Cached by players' archives
     (`live_id`) and each such path's files of the earlier versions (by size and time)."""
     paths = [p for p in paths if p not in base_files]
     if not paths or not packs_dir:
         return {}
-    added = {}                                    # path: [('<id>@<n>', its file)], highest n first
+    missing = set(paths)
+    history = {}                                  # path: versions grouped by pack row, highest n first
     for kind, name, source, _, at in rows:
         ident, _, version = name.partition('@')
         if kind != 'pack' or not SHA.match(source) or not version.isdigit():
             continue
+        row_files = {}
         numbers = (f.name[len(ident) + 1:] for f in Path(packs_dir).glob(f'{ident}-*'))
         for n in sorted((int(n) for n in numbers if n.isdigit() and int(n) < int(version)), reverse=True):
             manifest = Path(packs_dir) / f'{ident}-{n}' / 'pack.json'
@@ -1004,9 +1027,19 @@ def left_by_earlier_packs(rows, packs_dir, paths, base_files, live, game, cache,
                 raise Problem(f'{at}: pack {name}: {manifest} says {spec.get("id")}@{spec.get("version")}')
             files = f'{manifest.parent}/files/'
             for op in spec.get('operations', []):
+                path = op.get('path')
+                if path not in missing:
+                    continue
                 if op.get('op') == 'add_file':
-                    added.setdefault(op['path'], []).append((f'{ident}@{n}', files + op['path']))
-    wanted = [p for p in paths if p in added]
+                    base = None
+                elif op.get('op') == 'replace_file' and op.get('base_sha256'):
+                    base = op['base_sha256']
+                else:
+                    continue
+                row_files.setdefault(path, []).append((f'{ident}@{n}', files + path, base))
+        for path, versions in row_files.items():
+            history.setdefault(path, []).append(versions)
+    wanted = [p for p in paths if p in history]
 
     def stat(file):
         try:
@@ -1015,18 +1048,18 @@ def left_by_earlier_packs(rows, packs_dir, paths, base_files, live, game, cache,
             return None
         return info.st_size, info.st_mtime_ns
 
-    key = Cache.key('left by earlier packs', code_digest(left_by_earlier_packs), live_id,
-                    [(p, [(version, file, stat(file)) for version, file in added[p]]) for p in wanted])
+    key = Cache.key('left by earlier packs', code_digest(left_by_earlier_packs, earlier_pack_source), live_id,
+                    [(p, [[(v, f, base, stat(f)) for v, f, base in group] for group in history[p]])
+                     for p in wanted])
     known = cache.get(key)
     if known:
         return known[1]
     got = game.get(live, wanted)
     left = {}
     for path in wanted:
-        for version, file in added[path]:
-            if os.path.isfile(file) and Path(file).read_bytes() == got[path]:
-                left[path] = version
-                break
+        source = earlier_pack_source(history[path], got[path])
+        if source is not None:
+            left[path] = source
     cache.put(key, {}, left)
     return left
 
@@ -1039,7 +1072,8 @@ def matching(known, pattern):
 
 
 def edit_paths(edits, known):
-    """The game paths an edit list reads: its `file`s, its `files` lists and what its `files` globs match."""
+    """The game paths an edit list reads: its `file`s, its `files` lists and what its `files` globs match
+    (a rotate_clip's `files` are globs also as a list, each clip with its `.bones_names`)."""
     known = sorted(known)
     paths = set()
     if 'localization' in edits:
@@ -1051,10 +1085,17 @@ def edit_paths(edits, known):
         # dictionary and every equipment config; an item of the categories elsewhere stops the edit.
         paths.update({'gameplay/items/modifications/modifications.options', 'gameplay/db_static_dictionaries'})
         paths.update(p for p in known if p.startswith('gameplay/items/armour/'))
-    for entries in edits.values():
+    for kind, entries in edits.items():
         if not isinstance(entries, list):
             continue
         for entry in entries:
+            if kind == 'rotate_clip':
+                # Its `files` is one glob or a list of them; each clip is read with its bone names.
+                globs = [entry['files']] if isinstance(entry['files'], str) else entry['files']
+                clips = [p for g in globs for p in matching(known, g) if p.endswith('.b-spline')]
+                paths.update(clips)
+                paths.update(p.removesuffix('.b-spline') + '.bones_names' for p in clips)
+                continue
             if 'file' in entry:
                 paths.add(entry['file'])
             if isinstance(entry.get('files'), list):      # add_value: the game paths themselves

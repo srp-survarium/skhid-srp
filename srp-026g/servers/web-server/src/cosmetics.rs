@@ -147,8 +147,10 @@ enum Shelf {
     Flags,
     /// A premium decal of the coats of arms' and emblems' row ([`DecalRow::Arms`]).
     Arms,
-    /// A drop camouflage or decal (`drp_*`).
+    /// A drop camouflage or decal (`drp_*`) 0.26g came with.
     Drop,
+    /// A drop camouflage Skhid added ([`dropped`]).
+    NewDrop,
     /// Given to one account each.
     Given,
 }
@@ -188,6 +190,19 @@ impl DecalRow {
 /// A premium item's shelf: its row's for a flag or coat of arms, else Premium.
 fn premium(item: &Item) -> Shelf {
     DecalRow::of(item).map_or(Shelf::Premium, DecalRow::shelf)
+}
+
+/// A dropped item's shelf: its own for a camouflage of Skhid's Camouflage Atlas, whose config is
+/// `camo_atlas_<name>` (scripts/camo-atlas), else the drops 0.26g came with. The owner,
+/// 2026-12-02: the drops "separated into original and new ones", titled "Original drops and
+/// drops".
+fn dropped(item: &Item) -> Shelf {
+    let file = item.cfg_name.rsplit(['/', '\\']).next().unwrap_or_default();
+    if file.starts_with("camo_atlas_") {
+        Shelf::NewDrop
+    } else {
+        Shelf::Drop
+    }
 }
 
 /// A camouflage or decal.
@@ -294,11 +309,11 @@ fn all(page: Page) -> &'static [Cosmetic] {
                     // a sold shelf, its price on its card (the owner, 2026-11-28).
                     premium(item)
                 } else if kind.starts_with("drp_") {
-                    Shelf::Drop
+                    dropped(item)
                 } else if kind.starts_with("prm_") || item.is_premium {
                     premium(item)
                 } else if ways.iter().any(|way| matches!(way, Way::Dropped(_))) {
-                    Shelf::Drop
+                    dropped(item)
                 } else {
                     premium(item)
                 };
@@ -433,7 +448,7 @@ fn shelf_title(lang: Lang, shelf: Shelf) -> String {
         Shelf::Premium => lang.t("Premium"),
         Shelf::Flags => lang.t("Flags"),
         Shelf::Arms => lang.t("Coats of arms and emblems"),
-        Shelf::Drop => lang.t("Drops"),
+        Shelf::Drop | Shelf::NewDrop => lang.t("Drops"),
         Shelf::Given => lang.t("Given"),
     }
 }
@@ -445,7 +460,7 @@ fn shelf_line(lang: Lang, shelf: Shelf) -> String {
             "Sold for silver: a faction's badge by that faction at the rank it names, the others by every trader.",
         ),
         Shelf::Premium | Shelf::Flags | Shelf::Arms => lang.t("Sold for silver by every trader."),
-        Shelf::Drop => lang.t("Found in drops, never one you already have."),
+        Shelf::Drop | Shelf::NewDrop => lang.t("Found in drops, never one you already have."),
         Shelf::Given => lang.t("Each is given to one account."),
     }
 }
@@ -460,7 +475,13 @@ pub(crate) fn body(lang: Lang, page: Page) -> String {
     }
     // The long shelves by name in the page's language. The factions' camouflages and the badges
     // stay in the dictionary's order (by faction, the rank badges before the factions').
-    for shelf in [Shelf::Premium, Shelf::Flags, Shelf::Arms, Shelf::Drop] {
+    for shelf in [
+        Shelf::Premium,
+        Shelf::Flags,
+        Shelf::Arms,
+        Shelf::Drop,
+        Shelf::NewDrop,
+    ] {
         if let Some(items) = shelves.get_mut(&shelf) {
             items.sort_by_cached_key(|cosmetic| name(lang, cosmetic.item).to_lowercase());
         }
@@ -469,7 +490,11 @@ pub(crate) fn body(lang: Lang, page: Page) -> String {
     let mut sections = String::new();
     for (&shelf, items) in &shelves {
         let anchor = format!("{shelf:?}").to_lowercase();
-        let title = shelf_title(lang, shelf);
+        let title = match shelf {
+            // "Original" only beside Skhid's own, the plain "Drops" (the decals have none).
+            Shelf::Drop if shelves.contains_key(&Shelf::NewDrop) => lang.t("Original drops"),
+            _ => shelf_title(lang, shelf),
+        };
         let cards: String = if shelf == Shelf::Given {
             let mut by_icon: BTreeMap<Option<Cell>, Vec<&Cosmetic>> = BTreeMap::new();
             for &cosmetic in items {

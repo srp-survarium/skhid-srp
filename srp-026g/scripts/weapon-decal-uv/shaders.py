@@ -60,7 +60,7 @@ class Program:
         i = next(i for i, op in enumerate(self.ops) if op[0] == 0x02000068)
         self.ops.insert(i, instruction)
 
-    def varying(self, register, output):
+    def varying(self, register, output, mask=3):
         tag = b'OSGN' if output else b'ISGN'
         sig = self.chunks[tag]
         count, start = struct.unpack_from('<II', sig)
@@ -79,12 +79,13 @@ class Program:
             store(records, off, name+24)
         if texcoord is None:
             raise ValueError('expected TEXCOORD semantics')
-        records.extend(struct.pack('<5IBBH', texcoord, register, 0, 3, register, 3, 12 if output else 3, 0))
+        # The last byte: the components an output never writes, or those an input reads.
+        records.extend(struct.pack('<5IBBH', texcoord, register, 0, 3, register, mask, 15 & ~mask if output else mask, 0))
         self.chunks[tag] = words(count+1, start) + records + sig[records_end:]
         if output:
-            self.declare(ins(101, dest(register, 3, OUTPUT)))
+            self.declare(ins(101, dest(register, mask, OUTPUT)))
         else:
-            self.declare(ins(98 | (2 << 11), dest(register, 3, INPUT)))  # linear interpolation
+            self.declare(ins(98 | (2 << 11), dest(register, mask, INPUT)))  # linear interpolation
 
     def vertex_input(self, name, needed):
         sig = self.chunks[b'ISGN']
@@ -143,6 +144,19 @@ def value(number):
     return [0x4001, number]
 
 
+def swizzled(register, components, kind=TEMP):
+    swizzle = sum('xyzw'.index(c) << 2*i for i, c in enumerate(components))
+    return [0x100006 | kind << 12 | swizzle << 4, register]
+
+
+def vector(*numbers):
+    return [0x4002, *(float_bits(n) for n in numbers)]
+
+
+def reswizzled(operand, components):
+    return [operand[0] & ~0xff0 | swizzled(0, components)[0] & 0xff0, *operand[1:]]
+
+
 def atlas(program, scratch, tag):
     """Decode exactly the six bytes that unwrap.cpp writes. tag.x is true for a tagged vertex."""
     bone = program.vertex_input('BLENDINDICES', 14)
@@ -171,10 +185,15 @@ def atlas(program, scratch, tag):
 def bake_vertex(resource):
     p = Program(resource)
     p.varying(8, output=True)
+    p.varying(9, output=True, mask=15)
+    p.varying(10, output=True, mask=7)
     scratch, tag = p.temp(), p.temp()
     decode = atlas(p, scratch, tag)
+    position = p.vertex_input('POSITION', 7)
+    normal = p.vertex_input('NORMAL', 7)
     # Native: clip.xy = 2 * frac(material_uv) - 1. The native Y flip follows
-    # this block; o7.xy carries the source UV for material and camouflage.
+    # this block; o7.xy carries the source UV for the material (and an
+    # untagged mesh's camouflage).
     indices = [i for i, op in enumerate(p.ops) if op[:5] == [0xf000032, 0x100032, 1, 0x100086, 0]
                and op[-4:] == [float_bits(-1), float_bits(-1), 0, 0]]
     if len(indices) != 1:
@@ -191,20 +210,146 @@ def bake_vertex(resource):
         # Preserve unwrapped source coordinates on a triangle crossing a
         # sampler wrap boundary. Untagged assets get the stock shader result.
         ins(55, old_uv[1:3], scalar(tag, 0), pair(material, INPUT), old_uv[3:]),
+        # For the camouflage's projection: o9 the bind-pose position and
+        # whether the mesh is tagged (1.0) or not (0.0), o10 the normal, both
+        # in the model's space, decoded as the native skinning does.
+        ins(54, dest(9, 7, OUTPUT), swizzled(position, 'xyzx', INPUT)),
+        ins(1, dest(9, 8, OUTPUT), scalar(tag, 0), value(float_bits(1))),
+        ins(50, dest(10, 7, OUTPUT), swizzled(normal, 'zyxz', INPUT), vector(2, 2, 2, 0), vector(-1, -1, -1, 0)),
     ]
     return p.finish()
+
+
+# A tagged mesh's camouflage is projected from the model's three axes (X across
+# the gun, Y up, Z along the barrel; the bind pose, one space for every surface
+# of the model), one tile every TILE metres divided by data/camo_scale (12 cm
+# at the stock 4.0): its size, shape and continuity across parts follow the
+# model, not the textures' layouts.
+#
+# Where a part turns from one axis to another (a round handguard, a grip) the
+# three projections are not blended (a blend shows both patterns at once, a
+# ghost along every 45-degree line) but chosen texel by texel by the pattern
+# itself: projection i scores w_i * (LIFT + sqrt(luminance_i)), w_i the
+# normal's squared component, and the projections within DEPTH of the best
+# score are mixed by their margins. On a face along an axis that axis wins
+# everywhere; in the band between two (about 15 degrees wide for the game's
+# camouflages, 30 at most for black on white) the brighter shapes of either
+# pattern win, so the change follows the pattern's own outlines, with a soft
+# edge of DEPTH. The colour's choice is kept for the smoothness (the paint's
+# finish follows its colour). An axis's weight is zero where its normal
+# component is, so the projection of the side facing away from it, shifted
+# half a tile so that the two sides of the gun are not mirror images, changes
+# where it is never chosen.
+TILE = 0.48
+LIFT = 0.5
+DEPTH = 0.05
+LUMINANCE = (0.2126, 0.7152, 0.0722)
+CAMOUFLAGE = ('t_camouflage_diffuse', 't_camouflage_smoothness')
+
+
+def projected_camouflage(p):
+    """Replace each camouflage colour and smoothness sample by the projection for a tagged mesh.
+
+    The native sample stays as it was, in the else branch of the tag's test,
+    and the instructions added before it write only temps of their own:
+    untagged meshes (characters) bake as before.
+    """
+    slots = {name: slot for name, _, kind, slot, count in resources(p.chunks[b'RDEF'])
+             if kind == 2 and name in CAMOUFLAGE and count == 1}
+    # Native: camouflage_uv = material_uv * camouflage_scale, in .zw of a temp.
+    scales = [i for i, op in enumerate(p.ops) if op[0] == 0x8000038 and op[1] == 0x1000c2
+              and op[3:5] == swizzled(7, 'xxxy', INPUT) and op[5] == 0x208406]
+    if len(scales) != 1:
+        raise ValueError('unrecognized camouflage coordinates')
+    at = scales[0]
+    native, scale = swizzled(p.ops[at][2], 'zwzz'), p.ops[at][5:8]
+    samples = [op for op in p.ops if op[0] & 2047 in (69, 70, 71, 72, 73, 74)
+               and op[3:5] == native and op[6] in slots.values()]
+    if any(op[0] != 0xb000048 or op[9:] != value(0) for op in samples):
+        raise ValueError('unrecognized camouflage samples')
+    colour = [op[5:] for op in samples if op[6] == slots.get(CAMOUFLAGE[0])]
+    if not colour:
+        raise ValueError('no camouflage colour sample')
+    weight, near, far, scratch, score = (p.temp() for _ in range(5))
+    tile = 1 / TILE
+    setup = [
+        ins(49, dest(weight, 8), value(float_bits(.5)), scalar(9, 3, INPUT)),  # tagged
+        ins(56, dest(weight, 7), swizzled(10, 'xyzx', INPUT), swizzled(10, 'xyzx', INPUT)),
+        ins(16, dest(scratch, 1), swizzled(weight, 'xyzx'), vector(1, 1, 1, 0)),
+        ins(52, dest(scratch, 1), scalar(scratch, 0), value(float_bits(1e-30))),
+        ins(14, dest(weight, 7), swizzled(weight, 'xyzx'), swizzled(scratch, 'xxxx')),
+        ins(49, dest(scratch, 7), swizzled(10, 'xyzx', INPUT), vector(0, 0, 0, 0)),
+        ins(1, dest(scratch, 7), swizzled(scratch, 'xyzx'), vector(.5, .5, .5, 0)),
+        # X: (z, -y), Y: (z, x), Z: (x, -y), in tiles.
+        ins(56, dest(near, 15), swizzled(9, 'zyzx', INPUT), vector(tile, -tile, tile, tile)),
+        ins(56, dest(near, 15), swizzled(near, 'xyzw'), reswizzled(scale, 'xyxy')),
+        ins(0, dest(near, 15), swizzled(near, 'xyzw'), swizzled(scratch, 'xxyy')),
+        ins(56, dest(far, 3), swizzled(9, 'xyxx', INPUT), vector(tile, -tile, 0, 0)),
+        ins(56, dest(far, 3), swizzled(far, 'xyxx'), reswizzled(scale, 'xyxx')),
+        ins(0, dest(far, 3), swizzled(far, 'xyxx'), swizzled(scratch, 'zzzz')),
+        # The scores, from the camouflage's colour in the three projections.
+        ins(72, dest(scratch, 15), swizzled(near, 'xyxx'), *split(colour[0])),
+        ins(16, dest(score, 1), swizzled(scratch, 'xyzx'), vector(*LUMINANCE, 0)),
+        ins(72, dest(scratch, 15), swizzled(near, 'zwzz'), *split(colour[0])),
+        ins(16, dest(score, 2), swizzled(scratch, 'xyzx'), vector(*LUMINANCE, 0)),
+        ins(72, dest(scratch, 15), swizzled(far, 'xyxx'), *split(colour[0])),
+        ins(16, dest(score, 4), swizzled(scratch, 'xyzx'), vector(*LUMINANCE, 0)),
+        ins(75, dest(score, 7), swizzled(score, 'xyzx')),
+        ins(0, dest(score, 7), swizzled(score, 'xyzx'), vector(LIFT, LIFT, LIFT, 0)),
+        ins(56, dest(score, 7), swizzled(score, 'xyzx'), swizzled(weight, 'xyzx')),
+        ins(52, dest(score, 8), scalar(score, 0), scalar(score, 1)),
+        ins(52, dest(score, 8), scalar(score, 3), scalar(score, 2)),
+        ins(50, dest(score, 8), scalar(score, 3), value(float_bits(-1)), value(float_bits(DEPTH))),
+        ins(0, dest(score, 7), swizzled(score, 'xyzx'), swizzled(score, 'wwww')),  # DEPTH above the best
+        ins(52, dest(score, 7), swizzled(score, 'xyzx'), vector(0, 0, 0, 0)),
+        ins(16, dest(scratch, 1), swizzled(score, 'xyzx'), vector(1, 1, 1, 0)),
+        ins(14, dest(weight, 7), swizzled(score, 'xyzx'), swizzled(scratch, 'xxxx')),
+    ]
+    edited = []
+    for i, op in enumerate(p.ops):
+        if op not in samples:
+            edited.append(op)
+            if i == at:
+                edited.extend(setup)
+            continue
+        target, rest = op[1:3], op[5:]
+        if (target[0] >> 12) & 255 != TEMP:
+            raise ValueError('unrecognized camouflage sample destination')
+        result = swizzled(target[1], 'xyzw')
+        edited.extend([
+            ins(31 | 1 << 18, scalar(weight, 3)),
+            ins(72, target, swizzled(near, 'xyxx'), *split(rest)),
+            ins(56, target, result, swizzled(weight, 'xxxx')),
+            ins(72, dest(scratch, 15), swizzled(near, 'zwzz'), *split(rest)),
+            ins(50, target, swizzled(scratch, 'xyzw'), swizzled(weight, 'yyyy'), result),
+            ins(72, dest(scratch, 15), swizzled(far, 'xyxx'), *split(rest)),
+            ins(50, target, swizzled(scratch, 'xyzw'), swizzled(weight, 'zzzz'), result),
+            ins(18),
+            op,
+            ins(21),
+        ])
+    p.ops = edited
+
+
+def split(operands):
+    """A sample's resource, sampler and level operands, as ins() takes them."""
+    return operands[:2], operands[2:4], operands[4:]
 
 
 def bake_pixel(resource):
     p = Program(resource)
     p.varying(8, output=False)
+    p.varying(9, output=False, mask=15)
+    p.varying(10, output=False, mask=7)
     # Only the accumulated decal uses atlas_uv * viewport_size_scale.
-    # Camouflage, AOAC and all four base texture channels use material_uv.
+    # AOAC and all four base texture channels use material_uv; the
+    # camouflage, on tagged meshes, the model's position.
     matches = [op for op in p.ops if len(op) == 8 and op[0] & 2047 == 56
                and op[3:5] == pair(7, INPUT) and op[5:] == [0x208046, 0, 8]]
     if len(matches) != 1:
         raise ValueError('unrecognized decal accumulation lookup')
     matches[0][4] = 8
+    projected_camouflage(p)
     return p.finish()
 
 

@@ -933,7 +933,7 @@ WORLD_UNPACK = (
 # its "Release revision <n>" commit), never a feature change: a release
 # builds with --revision=<n>, the live exe's + 1, which changes the revision
 # byte alone, and records <n> here once it went out.
-REVISION = 78
+REVISION = 80
 # The first revision whose default build takes the lobby's replay link
 # (REPLAY_LINK): the server's replay rule asks for it
 # (session::v026g::replays::MIN_REVISION).
@@ -1464,7 +1464,11 @@ DEATH_CAMERA_EXITS_EXPECTED = sorted([(0xE9, WARMUP_LOOK_VA), (0xE9, WARMUP_LOOK
 # EAX 0 with "Lock vertical sensitivity" ticked (the stock step, h / w 16:9's
 # 0.5625, 0xA2D79C), EAX 1 and XMM1 the vertical sensitivity unticked (its
 # radians a count the yaw's); without the arena the call is skipped, locked.
-DEATH_CAMERA_PITCH = 0x184
+DEATH_CAMERA_PITCH = 0x19C
+# death_look's way to the original while the main menu is shown: warmup_look's
+# .original, the original's first four instructions (WARMUP_LOOK_HOOK's ten
+# bytes' instructions) and the jump back past them.
+WARMUP_LOOK_ORIGINAL = 0x1C
 DEATH_PITCH_ENTRY = "mouse_pitch_on_death_pitch"   # the generated entry of mouse.death_pitch
 
 # The order of the archive reads (patch 33, README; client_patch.md section
@@ -3239,6 +3243,9 @@ INSTALLS[0xA54A0] = (ENTRY, "btDbvt compound ray walk: reserve room for 128 pend
 INSTALLS[0xA55EE] = (JUMP, "compound ray: initialize the local pointer array, then stock root push", None, None)
 INSTALLS[0xA5822] = (JUMP, "compound ray: release a replaced heap array after growth", None, None)
 INSTALLS[0xA58D0] = (JUMP, "compound ray: release a heap array before the original epilogue", None, None)
+INSTALLS[0xA58F0] = (ENTRY, "compound convex sweep: start with 64 pending nodes in the frame", None, None)
+INSTALLS[0xA5A9A] = (JUMP, "compound convex sweep: release a replaced heap array after growth", None, None)
+INSTALLS[0xA5AEA] = (JUMP, "compound convex sweep: release a final heap array", None, None)
 INSTALLS[0x1FDF6] = (JUMP, "Scaleform command binding: retain the queued command before publication", None, None)
 
 # Patch 262 expands the triangle mesh node's two quantized bounds.
@@ -3491,7 +3498,7 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # What a larger arena costs is its own bytes of the game's address space, at
 # the image's end, where the engine's arenas and the video driver take theirs
 # from what is free (memory-report.md).
-ARENA_LIMIT = 0x300000                          # 0x100000 until patch 121, 0x180000 until patch 161
+ARENA_LIMIT = 0x310000                          # 0x100000 until patch 121, 0x180000 until patch 161
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (
@@ -4421,6 +4428,15 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                      f"patch_026g.py puts them (assembled with -DCAVE={death_va:#x} -DSTATE={death_state:#x} "
                      f"-DLOOK={WARMUP_LOOK_VA:#x} -DLOOK_STATE={look_state:#x} "
                      f"-DDRAG_END={WARMUP_LIMITS_VA + WARMUP_DRAG_END_OFFSET:#x}?)")
+        look_original = warmup_look[WARMUP_LOOK_ORIGINAL:WARMUP_LOOK_ORIGINAL + 15]
+        back = WARMUP_LOOK_HOOK[0] + len(WARMUP_LOOK_HOOK[1])
+        # push ebx / push esi / mov esi,ecx (NASM's 89 CE for the hook's 8B F1) / mov ecx,[esi+4B70h]
+        if look_original[:10] != bytes.fromhex("535689ce8b8e704b0000") or look_original[10] != 0xE9 \
+                or (WARMUP_LOOK_VA + WARMUP_LOOK_ORIGINAL + 15 + struct.unpack_from("<i", look_original, 11)[0]) & 0xFFFFFFFF != back \
+                or death_camera.count(b"\x0f\x85" + struct.pack(
+                    "<i", WARMUP_LOOK_VA + WARMUP_LOOK_ORIGINAL - (death_va + death_camera.index(b"\x0f\x85") + 6))) != 1:
+            sys.exit("death_camera_026g.section.bin: its way to the original while the main menu is shown is not "
+                     f"warmup_look's .original (+{WARMUP_LOOK_ORIGINAL:#x}: the original's start, then {back:#x})")
         if FOV_LOD_STATE_OFFSET + FOV_LOD_STATE_SIZE > DEATH_CAMERA_STATE_OFFSET \
                 or DEATH_CAMERA_STATE_OFFSET + DEATH_CAMERA_STATE_SIZE > LATE_JOIN_STATE_SIZE:
             sys.exit("the death camera's state is not between the FOV LOD scale's and the page's end")
@@ -4696,9 +4712,9 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                         + KILL_FEED_HOOKS + WEIGHT_UI_HOOKS + AMBIENT_021_HOOKS + BULLET_BOUNDS_HOOKS \
                         + MATCH_STAT_MAP_HOOKS + AUDIO_DEVICE_HOOKS + WORLD_SECTIONS_HOOKS + DETAIL_HOOKS + rust_hooks(original):
                     patch(data, va, expected, hook_bytes(arena_target(linked, symbol), va, expected, 0, opcode))
-                    # The compound walk's final heap free displaces inc [gNumAlignedFree].
+                    # Both compound walks' final heap frees displace inc [gNumAlignedFree].
                     # Its four-byte operand is now a jump displacement / padding.
-                    expected_relocations = [0xA58D2] if va == 0xA58D0 else []
+                    expected_relocations = [va + 2] if va in (0xA58D0, 0xA5AEA) else []
                     if neutralize_relocs(data, [(va, va + len(expected))]) != expected_relocations:
                         sys.exit(f"{va:#x}: unexpected base relocations under the hook to {symbol}")
                 slot, old, symbol = MATCH_KEYS_POLL_SLOT

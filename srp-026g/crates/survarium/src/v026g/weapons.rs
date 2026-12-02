@@ -131,15 +131,33 @@ pub struct WeaponParams {
     /// 0x2DBCD0, sprint-jump RE `FINDINGS.md` §1.1).
     pub stopping_power: f32,
     /// `recoil`: `min/max_top_recoil`, `min/max_left_recoil`,
-    /// `min/max_right_recoil` (the config's degrees), `recoil_power`, and
-    /// the controller's gains (proportional, integral, derivational).
+    /// `min/max_right_recoil`, `min/max_shake_recoil` (the config's degrees/units),
+    /// `recoil_power`, the controller's gains (proportional, integral, derivational),
+    /// and the optional client patch 274 recoil tuning keys.
     pub top_recoil: Range,
     pub left_recoil: Range,
     pub right_recoil: Range,
+    pub shake_recoil: Range,
     pub recoil_power: f32,
     pub recoil_gains: (f32, f32, f32),
+    pub recoil_tuning: RecoilTuningKeys,
     /// The `dispersion` block: how wide its shots spread.
     pub dispersion: Dispersion,
+}
+
+/// Optional weapon recoil tuning keys added by client patch 274 (`recoil` crate):
+/// stored as plain numbers here so `survarium` (and transitively `mapdata`) takes
+/// no dependency on `crates/recoil`. A present non-numeric value is stored as `f32::NAN`
+/// so `recoil::Tuning::parse` treats it as invalid, matching the client.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RecoilTuningKeys {
+    pub compensation_delay: Option<f32>,
+    pub recoil_limit: Option<f32>,
+    pub first_shot_recoil_scale: Option<f32>,
+    pub first_shot_reset_time: Option<f32>,
+    pub aimed_recoil_scale: Option<f32>,
+    pub crouch_recoil_scale: Option<f32>,
+    pub kick_time: Option<f32>,
 }
 
 /// A weapon's `dispersion` block (`weapon_dispersion_params` 0x330EE0;
@@ -438,12 +456,38 @@ impl WeaponParams {
             top_recoil: range("top")?,
             left_recoil: range("left")?,
             right_recoil: range("right")?,
+            shake_recoil: (
+                recoil
+                    .and_then(|t| t.get("min_shake_recoil"))
+                    .and_then(ConfigValue::as_f32)
+                    .unwrap_or(0.0),
+                recoil
+                    .and_then(|t| t.get("max_shake_recoil"))
+                    .and_then(ConfigValue::as_f32)
+                    .unwrap_or(0.0),
+            ),
             recoil_power: number(recoil, "recoil_power")?,
             recoil_gains: (
                 number(recoil, "compensation_proportional_gain")?,
                 number(recoil, "compensation_integral_gain")?,
                 number(recoil, "compensation_derivational_gain")?,
             ),
+            recoil_tuning: {
+                let key = |k: &str| {
+                    recoil
+                        .and_then(|t| t.get(k))
+                        .map(|value| value.as_f32().unwrap_or(f32::NAN))
+                };
+                RecoilTuningKeys {
+                    compensation_delay: key("compensation_delay"),
+                    recoil_limit: key("recoil_limit"),
+                    first_shot_recoil_scale: key("first_shot_recoil_scale"),
+                    first_shot_reset_time: key("first_shot_reset_time"),
+                    aimed_recoil_scale: key("aimed_recoil_scale"),
+                    crouch_recoil_scale: key("crouch_recoil_scale"),
+                    kick_time: key("kick_time"),
+                }
+            },
             dispersion: Dispersion::from_config(config.get("dispersion"))?,
         })
     }

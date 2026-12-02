@@ -11,7 +11,7 @@ package
     // or Vulkan/DXVK, built as the tab's Monitor list (a list with its label
     // on its left), and the "Vulkan options..." button under it (SrpVulkanOptions),
     // greyed while the list shows DirectX 11; and the Frame rate limit list of either
-    // renderer (SrpFrameLimit). The list is exe patch 83's
+    // renderer (SrpFrameLimit), and the Borderless checkbox on Fullscreen's row (SrpBorderless). The list is exe patch 83's
     // `srp_dxvk`, kept in user.cfg, which the game reads at its next start, with
     // the Vulkan options. Settings owns them as one change of the tab: a pick or
     // an option changed is pending (Apply saves it, Cancel or leaving without
@@ -31,6 +31,7 @@ package
         public var menu:DropdownMenuSkinnedLabel;
         public var vulkan:SrpVulkanOptions;
         public var limit:SrpFrameLimit;
+        public var borderless:SrpBorderless;
         private var content:MovieClip;
         // The saved choice, "1" (DXVK) or "0"; "" until the exe answers.
         private var saved:String = "";
@@ -60,6 +61,7 @@ package
             menu.addEventListener(ListEvent.INDEX_CHANGE, onPick);
             vulkan = new SrpVulkanOptions(content);
             limit = new SrpFrameLimit(content);
+            borderless = new SrpBorderless(content);
             note = SrpLanguage.text(SrpLanguage.noteFormat(content), 280, NOTE_ROOM);
             note.name = "_srp_renderer_note";
             note.alpha = 0.7;
@@ -96,6 +98,7 @@ package
             menu.addEventListener(ListEvent.INDEX_CHANGE, handler);
             vulkan.listen(handler);
             limit.listen(handler);
+            borderless.listen(handler);
         }
 
         // The texts of the root.srp_hud_texts: the two choices, the note, the
@@ -118,6 +121,7 @@ package
         {
             content.setChildIndex(note, content.numChildren - 1);
             content.setChildIndex(limit.menu, content.numChildren - 1);
+            content.setChildIndex(borderless.box, content.numChildren - 1);
             content.setChildIndex(vulkan.button, content.numChildren - 1);
             content.setChildIndex(vulkan.arrow, content.numChildren - 1);
             content.setChildIndex(menu, content.numChildren - 1);
@@ -127,6 +131,7 @@ package
                 SrpExe.call(NAME, null);
                 vulkan.ask();
                 SrpExe.call(SrpFrameLimit.NAME, null);
+                SrpExe.call(SrpBorderless.NAME, null);
                 SrpExe.call("srp_hud_texts", null);
             }
         }
@@ -134,11 +139,13 @@ package
         // At the place and size of the tab's Monitor list, a row under it; the
         // Vulkan options' button a row under that, the panel's rows on one step
         // over the column's `rows`, the button at the preset buttons' width (`preset`); the note
-        // under them at the labels' left edge, in the column's width; the frame rate limit at `limitY`.
+        // under them at the labels' left edge, in the column's width; the frame rate limit at `limitY`; Borderless
+        // on Fullscreen's row (`rows[1]`) at the lists' boxes' left edge.
         public function layout(monitor:DisplayObject, y:Number, step:Number, rows:Array, preset:DisplayObject,
             limitY:Number):void
         {
             limit.layout(monitor, limitY);
+            borderless.layout(rows[1], monitor.x + MENU_LEFT);
             menu.x = monitor.x;
             menu.y = y;
             menu.width = monitor.width;
@@ -155,6 +162,12 @@ package
             if (values[0] == SrpFrameLimit.NAME)
             {
                 limit.answer(values);
+                show();
+                return;
+            }
+            if (values[0] == SrpBorderless.NAME)
+            {
+                borderless.answer(values);
                 show();
                 return;
             }
@@ -178,13 +191,13 @@ package
         // The answer's name is the list's or an option's.
         public static function named(name:String):Boolean
         {
-            return name == NAME || name == SrpFrameLimit.NAME || SrpVulkanOptions.named(name);
+            return name == NAME || name == SrpFrameLimit.NAME || name == SrpBorderless.NAME || SrpVulkanOptions.named(name);
         }
 
         // The choice is not the saved one, or an option is not: a change for Apply.
         public function get pending():Boolean
         {
-            return saved != "" && state() != saved || vulkan.pending || limit.pending;
+            return saved != "" && state() != saved || vulkan.pending || limit.pending || borderless.pending;
         }
 
         // Apply: the choice and the options become the saved ones (the exe
@@ -193,6 +206,7 @@ package
         {
             vulkan.save();
             limit.save();
+            borderless.save();
             if (saved != "" && state() != saved)
             {
                 saved = state();
@@ -207,6 +221,7 @@ package
             menu.selectedIndex = saved == "1" ? DXVK : DIRECTX;
             vulkan.revert();
             limit.revert();
+            borderless.revert();
             show();
         }
 
@@ -233,7 +248,9 @@ package
                 && menu.dataProvider.length == 2;
             vulkan.show(menu.visible, menu.selectedIndex == DXVK);
             limit.menu.visible = menu.visible && limit.ready;
-            note.visible = menu.visible && (saved != running || vulkan.restart || limit.restart) && note.text != "";
+            borderless.box.visible = menu.visible && borderless.ready;
+            note.visible = menu.visible && (saved != running || vulkan.restart || limit.restart || borderless.restart)
+                && note.text != "";
         }
     }
 }

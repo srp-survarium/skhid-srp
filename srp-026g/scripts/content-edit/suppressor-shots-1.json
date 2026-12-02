@@ -1,0 +1,67 @@
+{
+ "_about": "Factory-silenced SR-3M inventory profiles and muzzle effects. Both SR-3Ms use smoke. Flash hiders suppress the flame, while normal guns and brakes show a muzzle flash.",
+ "set_string": [
+  {
+   "file": "gameplay/items/weapons/wpn_sr3m.options",
+   "path": "particles/shoot",
+   "from": "fx/weapons/ak_74",
+   "to": "fx/weapons/9x39"
+  },
+  {
+   "file": "gameplay/items/weapons/wpn_sr3m_premium.options",
+   "path": "particles/shoot",
+   "from": "fx/weapons/ak_74",
+   "to": "fx/weapons/9x39"
+  },
+  {
+   "file": "gameplay/items/weapons/wpn_msbs_carbine.options",
+   "path": "particles/shoot",
+   "from": "fx/weapons/9x39",
+   "to": "fx/weapons/rifles"
+  },
+  {
+   "file": "gameplay/items/muzzle_devices/srp_muzzle_akmsu_m24x15_muzzlebrake.options",
+   "path": "modifications[0]/modifiers[1]/value",
+   "from": "fx/weapons/ak_74",
+   "to": "fx/weapons/attach/gas_small"
+  },
+  {
+   "file": "gameplay/items/muzzle_devices/srp_muzzle_aks74u_m24x15_muzzlebrake.options",
+   "path": "modifications[0]/modifiers[1]/value",
+   "from": "fx/weapons/ak_74",
+   "to": "fx/weapons/attach/gas_small"
+  },
+  {
+   "file": "gameplay/items/muzzle_devices/srp_muzzle_redheat_ilgynagk01_m22x075_muzzlebrake.options",
+   "path": "modifications[0]/modifiers[1]/value",
+   "from": "fx/weapons/attach/dtk8",
+   "to": "fx/weapons/shotguns"
+  },
+  {
+   "file": "gameplay/items/muzzle_devices/srp_muzzle_gunsru_custom_m22x075_muzzlebrake.options",
+   "path": "modifications[0]/modifiers[1]/value",
+   "from": "fx/weapons/attach/dtk12",
+   "to": "fx/weapons/shotguns"
+  }
+ ],
+ "set": [
+  {
+   "file": "gameplay/items/weapons/wpn_sr3m.options",
+   "path": "ui_desc/icon[1]",
+   "from": 2,
+   "to": 6
+  },
+  {
+   "file": "gameplay/items/weapons/wpn_sr3m_premium.options",
+   "path": "ui_desc/icon[0]",
+   "from": 19,
+   "to": 20
+  },
+  {
+   "file": "gameplay/items/weapons/wpn_sr3m_premium.options",
+   "path": "ui_desc/icon[1]",
+   "from": 2,
+   "to": 6
+  }
+ ]
+}

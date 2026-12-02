@@ -451,7 +451,7 @@ fn native_state(state: &[u8]) -> Option<&[u8]> {
     fn carried(state: &[u8]) -> Option<&[u8]> {
         let (native, carry) = state.split_last_chunk()?;
         Carry::restore(*carry)?;
-        Some(native)
+        srp_validate::world::turn::TurnRecord::strip_end(native)
     }
     fn before_extensions(state: &[u8]) -> Option<&[u8]> {
         second_sight::Record::split_end(state)
@@ -685,6 +685,18 @@ mod tests {
         }
         assert!(Motion::read(&bytes, 5).is_some());
         assert_eq!(Motion::find(&bytes, NOW).map(|(items, _)| items), Some(5));
+    }
+
+    #[test]
+    fn movement_with_a_turn_before_the_carry() {
+        use srp_validate::world::turn::TurnRecord;
+        let mut bytes = state(true, 3, 0.9, &[]);
+        let original = Motion::read(&bytes, 3).unwrap();
+        let mut out = [0; TurnRecord::MAX_BYTES];
+        let turn = TurnRecord::encode(50, [(45, -1.5)].into_iter(), &mut out);
+        let before_carry = bytes.len() - Carry::SNAPSHOT_SIZE;
+        bytes.splice(before_carry..before_carry, turn.iter().copied());
+        assert_eq!(Motion::read(&bytes, 3), Some(original));
     }
 
     #[test]

@@ -10,11 +10,29 @@ const model = WeaponRecoil.parse(raw);
 const reference = WeaponRecoil.parse({...raw, min_top_recoil:1.9, max_top_recoil:1.9,
   min_left_recoil:1.6, max_left_recoil:1.6, min_right_recoil:1.6, max_right_recoil:1.6});
 const run = WeaponRecoil.simulate(reference,12);
-// Independent reference table from the native-code research, also checked by
-// match-server bots/recoil.rs::an_ak_74m_burst_rises_and_comes_back_as_the_clients_code_does.
-for (const [time, expected] of [[.1,1.8],[.2,3.2],[.3,4.1],[.5,4.4],[.7,5.7],[.9,7.5],[1.1,7.3],[1.3,1.5],[1.5,-.9],[1.8,-1.4]]) {
-  const frame=run.frames.find(frame=>Math.abs(frame.time-time)<1e-6);
-  assert.ok(Math.abs(frame.vertical-expected)<.05, `${time}: ${frame.vertical} vs ${expected}`);
+// Exe patch 274's rule (the recoil crate's own tests have the same cases): every
+// kick arrives whole at any rate of fire, each on top of the last, shrunk by
+// 1 - y^power; nothing comes back while the trigger is held.
+{
+  let y = 0;
+  for (let shot = 0; shot < 12; shot++) y += 1.9 / 63.735 * (1 - y ** .8);
+  for (const rpm of [600, 650, 750, 900]) {
+    const burst = WeaponRecoil.simulate(WeaponRecoil.parse({...raw, rpm, min_top_recoil:1.9, max_top_recoil:1.9}), 12);
+    const top = Math.max(...burst.frames.map(frame => frame.vertical));
+    assert.ok(Math.abs(top - y * 63.735) < 1e-6, `${rpm} rpm: ${top} vs ${y * 63.735}`);
+    const fired = burst.frames.filter(frame => frame.time <= 11 * 60 / rpm);
+    assert.ok(fired.every((frame, i) => i === 0 || frame.vertical >= fired[i - 1].vertical), `${rpm} rpm: a held trigger only climbs`);
+  }
+  const tuned = keys => WeaponRecoil.parse({...raw, rpm:600, min_top_recoil:2, max_top_recoil:2, ...keys});
+  const second = (keys, firing) => WeaponRecoil.simulate(tuned(keys), 2, 1, firing).frames.find(frame => Math.abs(frame.time - .1) < 1e-6).vertical;
+  const keys = {first_shot_recoil_scale:2, first_shot_reset_time:.2, aimed_recoil_scale:.5, crouch_recoil_scale:.8};
+  assert.ok(Math.abs(second(keys, {aim:'hip'}) - 4) < 1e-6, 'the first shot kicks twice');
+  assert.ok(Math.abs(second(keys, {aim:'aimed'}) - 2) < 1e-6, 'aimed: half');
+  assert.ok(Math.abs(second(keys, {aim:'aimed', stance:'crouch_walk'}) - 1.6) < 1e-6, 'aimed and crouched');
+  const limited = Math.max(...WeaponRecoil.simulate(tuned({recoil_limit:10}), 30).frames.map(frame => frame.vertical));
+  assert.ok(limited > 8 && limited <= 10, `a limit is where the climb stops: ${limited}`);
+  assert.deepEqual(tuned({recoil_limit:0}).tuning, tuned({}).tuning, 'a key that is no value: none of the new keys');
+  assert.equal(tuned({kick_time:0, compensation_delay:.1}).tuning.kickMs, 0);
 }
 const fixed=WeaponRecoil.parse({...raw,min_left_recoil:3,max_left_recoil:3,min_right_recoil:3,max_right_recoil:3});
 assert.ok(WeaponRecoil.simulate(fixed,12).frames.every(frame=>frame.horizontal===0), 'fixed symmetric side inputs cancel');

@@ -111,3 +111,7 @@ handler = "on_sight_zoom"
 [[hook]]
 site = "sights.scope_view"
 handler = "on_scope_view"
+
+[[hook]]
+site = "attachments.cooked_shot"
+handler = "on_cooked_shot"

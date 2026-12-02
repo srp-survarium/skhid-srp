@@ -481,6 +481,11 @@ impl MatchWorld {
                 crate::bp::query_report(&crate::run::out_dir());
             }
             crate::bp::record_prewarm(core != 0);
+            if crate::bp::record_prewarm_path().is_some() {
+                // the recording's request table and texts are freed (bp.rs): their pages go back instead of staying in
+                // the match's private memory for its whole life (measured: about 0.5 MB in a 12-slot bot match)
+                crate::run::host_heap_trim("after the pre-warm recording");
+            }
             // a match child's late-load trace: the name cache as the creation left it (registry.rs; reads only)
             if core != 0 {
                 crate::registry::creation_query_done();
@@ -749,6 +754,7 @@ impl MatchWorld {
                     }
                 }
                 let it = *((elem + toff) as *const u32);
+                crate::stepsplit::note_input_time(it);
                 if it <= present {
                     st.rolled_back += 1;
                     st.late_from = Some(st.late_from.map_or(it, |x| x.min(it)));
@@ -780,9 +786,15 @@ impl MatchWorld {
             // options storage (OPEN: whether the history item restores it); such steps are counted and logged so a
             // charge built on them can be told apart
             let storage_before = st.late_from.map(|_| self.storage_sum());
+            crate::stepsplit::lap(crate::stepsplit::Phase::DfInputs);
+            crate::stepsplit::move_begin();
+            crate::ipsample::set_move(true);
             if let Err(c) = crate::k32::call_fault_guarded3(0x2002F6610, w, t as u64, t as u64) {
                 return Err(format!("move(W, {t}) left after a fault (code {c:#x})"));
             }
+            crate::ipsample::set_move(false);
+            crate::stepsplit::move_end();
+            crate::stepsplit::lap(crate::stepsplit::Phase::Move);
             if let Some(b) = storage_before {
                 let a = self.storage_sum();
                 if a != b {
@@ -800,6 +812,7 @@ impl MatchWorld {
             self.rejected += st.rejected as u64;
             self.rolled_back += st.rolled_back as u64;
             self.note_alive_profiles();
+            crate::stepsplit::lap(crate::stepsplit::Phase::Retire);
             Ok(st)
         }
     }

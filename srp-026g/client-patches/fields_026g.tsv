@@ -787,7 +787,7 @@ vostok::physics::bullet_character_controller	last_position	0x50	f32	m_last_pos, 
 vostok::physics::bullet_character_controller	position	0xB0	f32	its position, a float3, Bullet frame (the translation of its matrix +80h: z the game's -z, set_transform 0x7F6D0 adds the capsule's offset along y (0xA7DC00), get_transform 0x7F5C0 takes it off for from_bullet 0x74620; player_step copies it to m_last_pos)
 vostok::physics::bullet_character_controller	jump_flag	0x203	u8	set: on_ground 0x7EF91 answers false at once (LIKELY a jump in progress; written 0x7F1AD, 0x7F333)
 vostok::physics::bullet_character_controller	support_normal	0x2C710	f32	the supporting surface normal, a float3 (on_ground 0x7EF90: its y at least cos 50 deg [0x21E51D8]; need_slide_on_supporting_surface 0x7BC20)
-vostok::physics::bullet_character_controller	velocity	0x2C770	f32	its velocity, a float3 (on_ground 0x7EF90: |y| under 4.0 [0xA7AB10])
+vostok::physics::bullet_character_controller	velocity	0x2C770	f32	its fall and slide velocity, a float3, never the walk's: step_down 0x7E1B0 zeroes it on walkable ground (0x7E502..0x7E51A) and adds gravity in the air (0x7E6E6..0x7E754), player_step writes only the up axis's part (0x7BF8A), update_slide_velocity 0x7FEA0 a slope's; so 0 for a player walking, running or sprinting on the ground (on_ground 0x7EF90: |y| under 4.0 [0xA7AB10]). The travelled speed is the player's +334h
 vostok::physics::bullet_character_controller	sweeper	0x210	obj<vostok::physics::step_down_sweeper>	its step-down sweep helper (step_down_sweep_test_impl 0x7EAC1: lea edi,[esi+210h], the sweep 0x84FE0's ESI)
 vostok::physics::bullet_character_controller	tick	0x2C704	f32	the physics tick in seconds, 0.05: updateAction 0x7B760 compares a step's dt with it, player_step gives a part its share dt over it (0x7C140)
 vostok::physics::can_skeep_locals	walk_squared	0xC	f32	can_skeep_player_step's local [esp+0Ch] (stored 0x7C81D): the walk asked for the step, squared; under 1e-5 [0x9CBA48] the body has nothing to walk (0x7C830)
@@ -1838,6 +1838,7 @@ survarium::hands_ik_frame	weapon	0x1C	ptr<survarium::weapon>	ESP+1Ch at hands_ik
 survarium::hands_ik_frame	item	0x0	ptr<vostok::float4x4>	ESP+0 at hands_ik.aim_alignment (0x295AA5): calculate_aim_alignment's one stack argument, the Item bone's matrix (the camera) in the user's bones, pushed at 0x295AA4 (EDI [ebp+0Ch] + its index x 40h); read by the call, never written
 survarium::weapon	state	0x330	ptr<survarium::weapon_state>	the state it is in (selected_animations 0x2E10CD calls its vtable +20h for the item's and the hands' expression)
 survarium::weapon_state	id	0x124	u32	which state it is, the base constructor's second argument (0x31EB22): 1 show, 2 hide, 3 idle (the three idle classes: 0x30D412, 0x30F0C3, 0x30F923), 4 reload, 5 fire, 6 chamber a round, 7 and 8 a grenade's, 9 the preview's
+survarium::weapon_state	vtable	0x0	u32	its class's vtable: 0xA1C0B8 a round-by-round reload (weapon_core_shotgun_reload_state, state type 306: its constructor 0x339923, the one class with that vtable)
 survarium::player	animation_tree	0xE850	ptr<vostok::animation::n_ary_tree>	its animation player's (+750h) mixing tree (+E100h: animation_player::compute_bones_matrices 0x391AF0, update_bones_matrices 0x2FF60F); 0 with nothing playing
 vostok::animation::n_ary_tree	animations	0x10	ptr<vostok::animation::animation_state>	the animations being mixed, one record each (n_ary_tree::compute_bones_matrices 0x39F777 hands them to the bones' computer)
 vostok::animation::n_ary_tree	animation_count	0x20	u32	their count (0x39F774)
@@ -1929,6 +1930,12 @@ vostok::input::mouse	vtable	0x0	u32	its vtable: MOUSE_VTABLE for the platform mo
 vostok::input::mouse	window	0x24	u32	the window (HWND) its DirectInput device's cooperative level is set for: the ctor's argument (0x3B9502), given to SetCooperativeLevel at 0x3B953E and by set_exclusive at 0x3B983E
 vostok::input::mouse	exclusive	0x34	u8	set_exclusive's (0x3B9800) argument, kept at 0x3B9808: not 0, the device's level is DISCL_EXCLUSIVE | DISCL_FOREGROUND (5); 0, DISCL_NONEXCLUSIVE | DISCL_FOREGROUND (6, 0x3B9833..0x3B983A); the ctor's is 0 (0x3B9535) and level 6 (0x3B9533)
 vostok::input::mouse_lock	mouse	-0x30	obj<vostok::input::mouse>	the mouse whose spin lock (+30h) this is: mouse::execute keeps the lock's address in EBP from 0x3B9695 (lea ebp,[esi+30h]) to its returns
+vostok::input::mouse_poll_frame	state	0x14	obj<vostok::input::device_state>	mouse::execute's DIMOUSESTATE2 (0x3B9680; by the site's ESP after its four pushes: lea edx,[esp+14h] 0x3B96C3 for GetDeviceState, lea eax,[esp+14h] 0x3B96DE for 0x3B9610)
+vostok::input::device_state	x	0x0	i32	DIMOUSESTATE2's lX: the mouse's movement to the right since the last read, in its counts (0x3B9664 copies it to the mouse's +4h)
+vostok::input::device_state	y	0x4	i32	lY: its movement towards the player (0x3B9668, the mouse's +8h)
+vostok::input::device_state	wheel	0x8	i32	lZ: the wheel since the last read, 120 a notch, positive away from the player (0x3B966E, the mouse's +0Ch)
+vostok::input::device_state	buttons	0xC	u32	rgbButtons[0..4], a byte each, not 0 while held: left, right, middle, the fourth (0x3B9614..0x3B9638 make bits 0 to 3 of the mouse's +10h of them)
+vostok::input::device_state	more_buttons	0x10	u32	rgbButtons[4..8]: the fifth button and three more (0x3B963C..0x3B9660, bits 4 to 7)
 survarium::image	mouse_vtable	0xA25518	u32	vostok::input::platform::mouse's vtable (its ctor 0x3B94F0 writes it at 0x3B94FC)
 survarium::weapon	aim_progress	0x5FC	f32	update_camera's interpolation between hip and aimed zoom at 0x1F350F
 survarium::game_world	camera_scene_view	0x8	ptr<vostok::render::scene_view>	the referenced scene view handed to set_view_matrix at 0x23DE84
@@ -1944,6 +1951,7 @@ vostok::query_result	binary_config	0x0	ptr<vostok::binary_config>	the unmanaged 
 survarium::animation_end_aware_state	weapon	0x120	ptr<survarium::weapon>	the state's weapon, as every weapon_core state's [+120h] (the reload states' get_weapon_lexeme 0x30E23D, initialize 0x30FDBA, on_animation_end_impl 0x310E41; on_animation_end 0x30DB6E compares the event's object with it and its user)
 survarium::weapon_state_methods	on_animation_end	0x24	u32	slot 9, on_animation_end_impl: 0x310E40 (weapon_core_reload_state_base's: load the magazine, reset the recoil, m_need_to_auto_reload 0) in the six reload vtables and only there, the plain 0xA14D14 (state 303), 0xA15088 (311), 0xA151FC (314) and their sound handlers' 0xA04DEC, 0xA050D4, 0xA051CC
 survarium::image	reload_on_animation_end	0x310E40	u32	weapon_core_reload_state_base::on_animation_end_impl, the slot 9 of a magazine reload (303, 311, 314); the shotgun's 306 loads its rounds one by one elsewhere (reload_one_round 0x2E1A00)
+survarium::image	shotgun_reload_state_vtable	0xA1C0B8	u32	weapon_core_shotgun_reload_state's vtable (its constructor 0x339900 writes it at 0x339923; no other class has it): a weapon in a round-by-round reload (the pump and bolt guns, state type 306), whose one_round -> finish transition (0x339DE0) ends the reload after a round when the user's input has fire (0x339EA0) or aim (0x339EE0)
 survarium::image	event_member_functor	0xA14CBC	u32	the functor manager of a boost::function<callback_return_type(animation_callback_params&)> holding a bound member function (0x30DCE0 tags it 1, its buffer copied as bytes): [0] the manager 0x30DD30, [4] the invoker 0x246200, which calls buffer+0 thiscall with this = buffer+4 + buffer+8 and the parameters
 survarium::weapon	chamber_on_reload	0x5F2	u8	chamber_a_round_on_reload (load_config_parameters 0x30AC12, a bool): a reload's initialize puts the chambered round back into the magazine (0x30FDC0..0x30FDD8) and load_magazine chambers one again after the top-up (0x2E18B8)
 survarium::player	event_channels	0x750	obj<vostok::animation::event_channels>	its animation player, whose event channels a weapon state subscribes to (0x30DAC4, 0x2548E7)
@@ -2121,3 +2129,60 @@ survarium::slot_value_frame	key_name	0x2C	u32	create_slot_value's local [esp+2Ch
 survarium::action_row	default_key	0x10	ptr<u8>	its default key's name ("kW"; 0 none), what set_default_controls 0x2078A0 gives bind_key for the row (0x2078F0)
 survarium::throw_grenade_state	idle_substate	0x134	ptr<survarium::animation_end_aware_state>	the middle of the three owned substates (constructor 0x33A062)
 survarium::grenade_animation_frame	scale	0x0	f32	grenade hands clip playback scale stored at 0x310388
+survarium::game_world	listener	0x3C	f32	the sound listener's position, a float3 (on_after_tick 0x1F7649 gives it to set_listener_properties; +2Ch the front, +1Ch the top)
+vostok::sound::composite_item	enabled	0x14	u8	the item plays (its `enabled`, default 1: composite_sound_cook 0x60B09; emit 0x63E26 skips it at 0)
+vostok::sound::composite_item	room	0x15	u8	patch 269's room tag of the item (its `sound_environment`): 0 none, else a room's number; the byte after `enabled`, padding the game copies with it (0x640AD, 0x64118) and never reads
+vostok::sound::composite_item	size	0x18	size	an item is 18h bytes: {sound, start_offset, start_offset_max, min_distance, max_distance, enabled} (emit 0x63EAC steps 18h; constructor 0x63CCC)
+vostok::sound::composite_item_frame	room	0x55	u8	composite_sound_cook's item being read, the byte after its `enabled` (esp+54h): copied with it into the item's +15h (0x63F30's dword at +10h)
+vostok::sound::composite_emit_frame	listener	0x1C	f32	emit_sound_propagators' listener position, a float3 (listener_position 0x57560 into esp+1Ch, after its push ebx: the loop's frame)
+vostok::sound::composite_emit_frame	emitter	0x28	f32	the emitting proxy's position, a float3 (get_position 0x5C1F0 into esp+28h)
+vostok::sound::composite_emit_frame	proxy	0x38	ptr<vostok::sound::sound_instance_proxy>	the emitting proxy, its argument (0x63D64; [esp+38h] in the loop, 0x63E89)
+vostok::sound::sound_instance_proxy	force_mono	0x8C	u8	patch 269's: its stereo samples play their left channel alone (0.69d's proxy +0CCh), written 0 or 1 at its first emit (sound_scene.emit) before it has a propagator, read by the mixer (sound_scene.voice_matrix). The proxy's tail padding: 90h bytes for its 8-byte alignment (its atomic positions), its last field the float at +88h (point, HUD and cone constructors at 0x5A7ED, 0x5A981 and 0x5AB07); the sound library (0x55000..0x68000) reads or writes nothing of a proxy at +8Ch
+vostok::sound::emit_order	repeat	0x28	u8	emit_sound_propagators_impl's order (its proxy +20h): 0 the proxy's play (queued at 0x5CEF0), 1 the repeat of a looped proxy as its longest propagator ends (execute_finished_callback 0x5CC38): then the new propagators follow the proxy's last (0x5D01D)
+vostok::sound::notify_frame	channels	0x13	u8	notify_listener2's frame at a voice's matrix (0x5C6C2): the sample's channels, 1 or 2 (the voice's emitter +120h, kept at 0x5C372)
+vostok::sound::notify_frame	matrix	0x4C	f32	the voice's output matrix, a float4 [left to left, right to left, left to right, right to right] (a mono sample's the first two: its gain to the left and to the right speaker): what set_output_matrix_impl 0x5DC40 is given (0x5C707), and what a new voice's source takes ([esp+54h], [esp+58h] at 0x5C6EA; its first two from xmm2 and xmm1, which a stereo sample's rule leaves as they are: the left gain and 0)
+vostok::sound::single_cook_frame	pan_3d	0x24	u8	The native default of one at 0x6129A, copied from options+10h at 0x615D1; selects positional panning at 0x5C35D.
+vostok::sound::single_cook_frame	options	0x28	obj<vostok::engine_cfg>	The complete options node copied at 0x61304..0x61327. Live up to config release at 0x6144E.
+vostok::sound::single_cook_frame	request_name	0x84	u8	Start of the bounded NUL-terminated request name copied by 0x12780, from the path chosen at 0x61234..0x61242.
+vostok::sound::sound_instance_proxy	foot_room	0x8D	u8	Physical room of a range-adjusted footfall, or zero. Cleared in all three proxy constructors in unused tail padding, frozen before the point proxy is played.
+vostok::sound::sound_instance_proxy	foot_cross_room	0x8E	u8	Cross-room mono decision at the physical foot position, valid only with a foot_room.
+vostok::sound::play_once_arguments	position	0xC	ptr<f32>	emit_and_play_once frame by EBP. The caller's float3 pointer passed to set_position at 0x658DE.
+survarium::step_item	player	0x1F8	ptr<survarium::player>	Equipment sound subscription owner, read at 0x29560F and 0x2FF562.
+survarium::step_item	equipment	0x884	obj<survarium::player_equipment_sound_effect>	Member callback receiver bound at 0x295627.
+vostok::animation::animation_callback_params	size	0x28	size	Callback frame through the flags at +23h/+24h (0x30DB68, 0x30DB96); on_player_sound_event reads only object, time and domain.
+survarium::player_logic_state	animation_selector	0x18	ptr<survarium::locomotion_selector>	The state's selector, read at 0x336901 when choosing the two native sprint clips.
+survarium::locomotion_selector	clips	0x40	ptr<survarium::locomotion_clips>	The active weapon's locomotion clip set, passed to 0x2DEFA0 at 0x33690A.
+survarium::locomotion_clips	sprint_forward	0x468	ptr<vostok::resources::managed_resource>	First third-person sprint handle, loaded with six entries at 0x2CF8C7 and read at 0x2DEFFF (the HUD counterpart at +8F8h).
+survarium::player	damage_pose_time	0x344	u32	Recompute_damage_collision_bones compares its last evaluation to player time at 0x2DA605 and updates it at 0x2DA613.
+skhid::ray_target	object	0x0	obj<vostok::physics::bt_collision_object>	Stack query object for a single convex child. addSingleResult reads transform, broadphase and shape at 0x75C53..0x75D18.
+skhid::ray_target	size	0x100	size	Query-local storage through the user pointer at +0F8h, aligned by the caller.
+survarium::player	default_animation_view	0xF4E3	u8	Nonzero selects the default clip resolver in first_third_person_animations_resolver at 0x1F265B. The hit model uses the alternate world clip resolver.
+vostok::render::console_flags	default_camera_animations	0x2	u8	At 0x1F266E, a camera handler with this flag set uses the default clip resolver.
+vostok::physics::bt_collision_object	root_shape	0xD4	ptr<vostok::physics::bt_collision_shape>	Permanent shape set with +CCh at 0x72E94; native compound ray casts temporarily exchange +CCh only at 0xA142A..0xA14B2.
+vostok::free_region_frame	base	0x2C	u32	VirtualQuery's BaseAddress in the region filler at E9FE8
+vostok::free_region_frame	minimum_low	0x54	u32	minimum eligible region size, low word (E9FAA)
+vostok::free_region_frame	minimum_high	0x58	u32	minimum eligible region size, high word (E9FA2)
+survarium::weapon_animations_frame	stand_move	0x10	u32	weapon_core::selected_animations' (0x2E10B0) copy of the logic state's movement id (0x2E10DD, [state+24h]; player_logic_state movement): 0 stand_on_site, 2 stand_run, 3 stand_sprint, 4 stand_jump; read at 0x2E113F, its stand-state test of the recoil expression
+survarium::recoil_calculator	weapon	0x0	ptr<survarium::weapon>	its weapon (weapon_core::weapon_core 0x2DF2B6 stores the weapon at its own +468h; the shot reads the kicks through it, 0x331CA9)
+survarium::recoil_calculator	random	0x4	u32	m_random: the kicks' generator, seed * 8088405h + 1 a draw (0x331CD4..0x331CED); the weapon_core constructor's third argument at first (0x2DF2BC), serialized (0x331FF3)
+survarium::recoil_calculator	last_shot	0x8	u32	m_time_of_last_shot_in_ms, -1 for none since its reset (0x332140): the shot stores EAX (0x331C59), the tick does nothing for -1 (0x331A5F), the world has the floats only after a shot (0x332038)
+survarium::recoil_calculator	recoil	0xC	f32	m_recoil, three floats: side, top, shake (the tick 0x331AE4..0x331B08; weapon +474h, +478h, +47Ch: look_pitch 0x2E0F6C adds the top to the pitch)
+survarium::recoil_calculator	speed	0x18	f32	m_recoil_speed, three floats, a second (the shot's end 0x331FDB; the tick's controller 0x331B7A)
+survarium::recoil_calculator	error	0x30	f32	its pid controller's m_error, three floats (the controller object at +24h, its +0Ch: 0x332290); 0 at a shot (0x331C6E)
+survarium::recoil_calculator	integral	0x3C	f32	the controller's integral, three floats (the controller's +18h: 0x33220F); 0 at a shot (0x331C9C)
+survarium::recoil_tick_frame	now	0x4	u32	recoil_calculator's tick (0x331A50) entry first stack argument: the time now (weapon_core::tick's, pushed at 0x2E0A0C)
+survarium::weapon	recoil_parameters	0x430	f32	its recoil's parameters as 0x331840 loads them, fourteen floats: min/max left, right (over 21.48), top (over 63.735), shake, shake_time_scale, recoil_power, the three compensation gains (copied into the controller, 0x2DF2FC), 60 / rounds_per_minute
+vostok::render::res_render_output	buffer_width	0x90	u32	its DXGI_SWAP_CHAIN_DESC (+90h..+CBh) begins here: BufferDesc.Width, the back buffer's width (initialize_swap_chain hands CreateSwapChain the desc at +90h, 0x3CF6F0; resize writes the size 0x3CFC06 and hands ResizeBuffers +90h, +94h, +A0h, +B8h, 0x3CFCE3..0x3CFCF9)
+vostok::render::res_render_output	buffer_height	0x94	u32	the desc's BufferDesc.Height, the back buffer's height (resize 0x3CFC0C)
+vostok::render::res_render_output	buffer_count	0xB8	u32	the desc's BufferCount: 1 from the constructor (0x3CF57E); ResizeBuffers is given it (0x3CFCF3)
+vostok::render::res_render_output	swap_effect	0xC4	u32	the desc's SwapEffect: 0, DXGI_SWAP_EFFECT_DISCARD, from the constructor (0x3CF5DD)
+vostok::render::res_render_output	swap_flags	0xC8	u32	the desc's Flags: 0 from the constructor (0x3CF5ED); ResizeBuffers is given 0, not these (push ebx 0x3CFCE3)
+vostok::render::res_render_output	in_state	0xEF	u8	1 while the swap chain is in the state the output wants (+EDh): show 0x3CF644, apply_fullscreen_state 0x3CFE0E and goto_fullscreen 0x3CFE77 set it after SetFullscreenState succeeded; minimize 0x3CFE94, present 0x3CF8BE (the window minimized) and resize 0x3CFBEC/0x3CFD7C clear it; goto_fullscreen asks again each tick while it is 0, present checks GetFullscreenState only while it is 1
+vostok::render::device	factory	0x128	ptr<u8>	the IDXGIFactory (CreateDXGIFactory 0x3BA7D3 writes it): initialize_swap_chain's CreateSwapChain +28h and MakeWindowAssociation +20h (0x3CF6DB..0x3CF79E)
+vostok::render::resize_buffers_frame	flags	0xC	u32	resize's pushed SwapChainFlags for ResizeBuffers (push ebx, 0, at 0x3CFCE3), by the site's ESP at 0x3CFCF3 (width, height and format pushed after it)
+survarium::cursor_read_frame	x	0x20	u32	mouse_helper::get_cursor_position's POINT (0x25E4B0: lea eax,[esp+20h] / GetCursorPos 0x25E4C7), its x in the desktop's coordinates, by the site's ESP at 0x25E4EA; the function takes the window's origin from it (0x25E4F9)
+survarium::cursor_read_frame	y	0x24	u32	the POINT's y (0x25E525)
+survarium::cursor_set_frame	x	0x4	u32	mouse_helper::set_cursor_position's (0x29A680) first argument at its entry: the x of the interface's cursor, to which it adds the window's origin before SetCursorPos (0x29A6DD)
+survarium::cursor_set_frame	y	0x8	u32	its second argument: the y (0x29A6CD)
+vostok::engine::client_size_frame	size	0x4	ptr<f32>	engine_world's window client size (0x18D60, the engine interface's slot +1Ch) at its entry: its one argument, where it writes the width and the height as two floats (0x18D8F, 0x18D97) and which it answers in EAX
+survarium::image	game	0xA96848	obj<survarium::game>	the game: a static object of the image, which game::game (0x1E9070) constructs in place (0x1E8B33: push 0A96848h; its vtable 0x9FAC8C at 0x1E9089); zero before that. Its game world (+18h), hud (world +1FCh) and main menu (+57F4h) are inside it: the raw mouse (patch 271) reads from it whether a match shows a cursor

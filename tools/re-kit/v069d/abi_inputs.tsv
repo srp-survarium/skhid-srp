@@ -42,3 +42,15 @@ va	name	location	role	basis
 0x2006d87d0	survarium::weapon::start_aim_slot_switch	RCX	weapon	observed
 0x2006d87d0	survarium::weapon::start_aim_slot_switch	EDX	switch time in ms	observed
 0x2006cc810	survarium::weapon::current_zoom_factor	RCX	weapon	observed
+0x200635f70	vostok::sound::composite_sound::play	RCX	the composite's emitter interface: +8 the master layer index (word, 0xffff none), +0x10/+0x18 its 0x40-byte items, +0x28 the seed	observed
+0x200635f70	vostok::sound::composite_sound::play	RDX	the sound_instance_proxy: +0x60 its position (three halves, atomic), +0x78/+0x80 its first and last propagator, +0x98 its scene, +0xce its room's name	observed
+0x200635f70	vostok::sound::composite_sound::play	R8D	the user argument, passed on	observed
+0x200635f70	vostok::sound::composite_sound::play	R9D	the start delay, ms: each item's play gets it plus the item's offset	observed
+0x200635f70	vostok::sound::composite_sound::play	entry RSP+0x28	the end delay, passed on	observed
+0x20062b500	vostok::sound::sound_propagator::amplitude	RCX	the propagator (+0x28 its master)	observed
+0x20062a380	vostok::sound::sound_instance_proxy::set_sound_environment	RCX	the proxy	observed
+0x20062a380	vostok::sound::sound_instance_proxy::set_sound_environment	RDX	the listener's room record (only its id words +0x20, +0x22 are read)	observed
+0x20062a380	vostok::sound::sound_instance_proxy::set_sound_environment	R8	the sound's room record (copied; its force_mono +0x24)	observed
+0x20023af50	survarium::sound_environment_controller::room_at	RCX	the controller (+8 its environments, +0x308 the triangle tree)	observed
+0x20023af50	survarium::sound_environment_controller::room_at	RDX	the room record out, 38 bytes	observed
+0x20023af50	survarium::sound_environment_controller::room_at	R8	the position (float3)	observed

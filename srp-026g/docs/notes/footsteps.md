@@ -41,16 +41,21 @@ have; the rule it removed is the one this patch relaxes.
 One lohook at the test (`player_sound.step_guard`, 0x2A6485, 14 bytes), Rust `footsteps`:
 
 - a rustle, another object's event, feet not read: the game's own test, unchanged;
-- a step past `maximum_time`: plays, as in the original;
+- a step past `maximum_time` plays unless its foot of the same effect played less than 250 ms
+  before it: then it is that contact again, from the body and the HUD clips at one time, or from
+  a blend's outgoing and incoming clips (into or out of a sprint, a change of direction), which
+  both report their own for 0.3 s (`room-acoustics.md`, "Movement contacts"). An earlier time is
+  a match clock started again and plays. Through rev79 only the same time was dropped;
 - a step at or before it (a re-simulation): plays when it is less than 250 ms before
   `maximum_time` and the same foot of the same effect played nothing in the 250 ms before it;
   otherwise it is the step already played, its time moved by the correction, or an old step of a
-  long re-simulated window (a resync), and is dropped. A foot steps once a cycle (600 ms at the
-  quickest, the sprint clips), so 250 ms keeps every real step and drops the copies, and a
-  window of any length plays at most each foot's newest step, never a burst in one frame.
+  long re-simulated window (a resync), and is dropped. A foot steps once a cycle (about 515 ms
+  at the quickest measured, the sprint clips' 18 frames played faster than 30 a second), so 250 ms
+  keeps every real step and drops the copies, and a window of any length plays at most each
+  foot's newest step, never a burst in one frame.
 - The newest played time per foot is kept for 128 effects (three player objects a player); a
   new effect takes a free slot, else the oldest. An effect not remembered plays its step.
-- Never fewer steps than the original: every step the original plays still plays.
+- Distinct first-pass contacts still play when an effect address is reused and its match clock restarts.
 
 Nothing a match computes: a step is a sound, a decal and particles, and differs between games
 already (first-person set for oneself). No simulation_changes.tsv row.
@@ -60,7 +65,7 @@ already (first-person set for oneself). No simulation_changes.tsv row.
 Two clients, one with 150-250 ms of added latency (or a real far player). From the other client,
 watch and listen to him: walk/stop/walk in short bursts and change between walking and sprinting
 near the listener, on concrete. Before the patch some first steps after each change are silent;
-after it every step is heard, none doubled. The listener's own steps are unchanged.
+listen for one contact on each planted foot, for the runner and for the listener.
 
 ## Silent ground (patch 153 and the edit list step-sounds-1)
 
@@ -250,12 +255,13 @@ ground (`on_ground`, support normal y 0.88 to 0.95), the foot 10 to 25 cm from t
 - **Walk 2** (the same walk with it): 5 of 127 steps silent, all in the air (falling 2.5 to
   7.3 m/s, jumps off the station); 62 found their ground by the contact: metall_thick 58,
   metall_thin 2, rabitz 1, 16383 (`default`) 1. The owner: "now it works".
-- **Each step plays twice (stock, not changed here).** In both walks every foot event reaches
+- **Duplicate stock events.** In both walks every foot event reaches
   `on_player_sound_event` twice in the same frame with the same time and the same effect (walk 2:
   one effect, 0x7C2F1B34, for all 616 events; 120 of the 122 played foot events came twice, both
   past `maximum_time`), so `on_step` runs twice and the step is two sounds at once (+6 dB, two
-  voices). The original's guard passes both, patch 101's too. Patch 101's rule could drop a copy
-  of the same foot and time; not done: it changes how loud every step is, the owner's ears first.
+  voices). The original guard passes both. With the 0.69d footstep mix, patch 101
+  drops the second event for the same foot, source and time on the first pass.
+  The left and right foot retain independent playback, as in 0.69d.
 
 ### step-sounds-1: the empty pairs
 

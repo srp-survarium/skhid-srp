@@ -1067,3 +1067,15 @@ impl<'t> FingerCorrector<'t> {
         Records { weapon: unsafe { self.native.weapon() }, thread: self.thread }
     }
 }
+
+/// The item cook has just relocated its own copy of this loadout's config. The
+/// query publishes it at 0x2F1FF6, after this hook. The stock config stays shared.
+pub fn select_factory_muzzle_shot(ctx: &Context<'_>) {
+    // SAFETY: ESI is the private binary_config allocated by translate_query.
+    let Some(cooked) = (unsafe { raw::site::attachments_cooked_shot::config(ctx) }) else { return };
+    // SAFETY: the cook copied the complete config to +108h and finished relocating it.
+    let Some(root) = (unsafe { cooked.root() }) else { return };
+    // SAFETY: this copy has a single owner and has never been published. Its strings
+    // and records live together in the allocation until this item config is destroyed.
+    unsafe { super::config::apply_muzzle_shot(root) };
+}

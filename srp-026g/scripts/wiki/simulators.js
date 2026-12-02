@@ -309,7 +309,7 @@
       const shots = Math.min(...sides.map(({id, round}, i) => model(id, round, firing[i].scales, firing[i].custom.recoil).recoil.magazine));
       const series = sides.map(({id, round, side}, i) => {
         const state = firing[i], {recoil, spread: weapon} = model(id, round, state.scales, state.custom.recoil), spread = weapon && WeaponSpread.condition(weapon, state);
-        const result = WeaponRecoil.simulate(recoil, shots, Number(seedInput.value), {aim: state.aim, spread, recoil: state.kit.recoil},
+        const result = WeaponRecoil.simulate(recoil, shots, Number(seedInput.value), {aim: state.aim, stance: state.stance, spread, recoil: state.kit.recoil},
           Number(find('.sim-trigger').value));
         // An initial un-fired frame makes Reset/Next shot unambiguous in the UI.
         result.frames.forEach(frame => {frame.time += .05;});
@@ -362,13 +362,16 @@
       ['min_left_recoil', `${Tc('direction', 'Left')} min`, .01], ['max_left_recoil', `${Tc('direction', 'Left')} max`, .01],
       ['min_right_recoil', `${Tc('direction', 'Right')} min`, .01], ['max_right_recoil', `${Tc('direction', 'Right')} max`, .01],
       ['recoil_power', T('Power'), .01],
-      ['compensation_proportional_gain', 'P', .1], ['compensation_integral_gain', 'I', .1], ['compensation_derivational_gain', 'D', .1]]],
+      ['compensation_proportional_gain', 'P', .1], ['compensation_integral_gain', 'I', .1], ['compensation_derivational_gain', 'D', .1],
+      ['compensation_delay', `${T('Recovery delay')} s`, .01], ['kick_time', `${T('Kick time')} s`, .01], ['recoil_limit', T('Climb limit'), .5],
+      ['first_shot_recoil_scale', `${T('First shot')} ×`, .05], ['first_shot_reset_time', `${T('First shot after')} s`, .05],
+      ['aimed_recoil_scale', `${T('Aimed')} ×`, .05], ['crouch_recoil_scale', `${T('Crouched')} ×`, .05]]],
     ['camera', T('Camera wobble'), [['up', `${up} °`, .01], ['side', `${sideways} °`, .01]]],
     ['gun', T('Gun kick'), [['back', `${Tc('direction', 'Back')} mm`, .1], ['up', `${up} °`, .01], ['side', `${sideways} °`, .01]]],
   ];
   // A field's value on the weapon itself (a motion's: its curve's peak).
   function own(id, group, key) {
-    if (group === 'recoil') return raws.get(id)[key];
+    if (group === 'recoil') return raws.get(id)[key] ?? WeaponRecoil.stock(raws.get(id))[key];
     const motions = motionsOf.get(id);
     return +WeaponMotions.peak(group === 'gun' ? motions.gun : motions.camera.aimed, key).toFixed(3);
   }

@@ -208,6 +208,13 @@ or count check (0x2002F4C40, 0x2002F4D30). So an item loads when the rule list a
   (login push). No client message carries kills, deaths or score (C9..D4 enumerated).
 * The client has no `97` request. After the match it waits for the lobby: `85 00` (queue state back to 0) is **required** or Play stays
   dead. Whether the results screen needs a `97` is not known.
+* `85 00` while the match world is still loaded unloads it (85 handler 0x200175590, state 0: 0x2001756D1..0x200175712, gates
+  `[menu+0x265]`, `[game+0xF4680]` and the local-match type, all 0 in a running online match). A lobby sign-in is also the client's own
+  lobby reconnect (`2E` with its session) and can come while the match connection still runs the match, so the login pushes send
+  `85 02 order, match id, side` (the seat's `82` values: the state the client's 82 handler stored, 0x20018E16B / 0x20018DF30) instead of
+  `85 00` while the account is in an online match (a seat kept for a rejoin too) or its end-screen `85 00` is held. State 2 only clears
+  `[menu+0xEBBD4]` and redraws the play buttons (0x2001756C8). The `85 00` comes with the release (leave, end, end-screen release); the
+  presence stays "in a match" until then.
 
 ### 3.2 What the server does (implemented: `online.rs`)
 
@@ -654,8 +661,9 @@ of one **base process**, so the start-up that does not depend on the level is do
   and about 168 MB with the base pre-warm set below; what a zygote still holds alone shows as Private_Dirty in its
   `MEM [zygote ready]` line, the part shared with the base as Shared_Dirty). Measured map sizes (Private_Dirty at
   `zygote ready` without the base pre-warm set: the level and the pre-warm list): a usual PvP map 0.11-0.15 GB (its
-  level alone 31-98 MB), a PvE mission 0.25-0.26 GB (185-192 MB), the largest, `level_11`'s three modes, 0.31 GB
-  (level 281-283 MB; measured as a zygote in a played match: 308 MB, 277 MB with the base pre-warm set, loaded 4.6-5.2 s
+  level alone 31-98 MB), a PvE mission 0.25-0.26 GB (185-192 MB), the largest, `level_11`'s three modes, 0.31-0.35 GB
+  (level 281-283 MB; measured as a zygote in a played match: 308 MB, 277 MB with the base pre-warm set, and 349 MB with
+  its own list of 1991 entries and no base set, PAGEMAP physics 163 MB, managed resources 134 MB, loaded 3.3 s; 4.6-5.2 s
   after the fork). With the set a zygote holds about
   51 MB less (PvP 112 -> 61 MB, PvE 252 -> 200 MB). A match child: a recorded two-player PvP match 37 MB at its
   creation and 41-43 MB at its end, a PvE mission 92 -> 100 MB; a 12-slot PvP match with 11 of the host's AI players
@@ -691,8 +699,10 @@ reads; the fourth changes the render command pool's capacity and free list (rend
   player-record buffer).
 * **Null-cook stand-ins in a pool, sized per class (`mem::pool_alloc`, `nullcook::null_res_size`).** An empty
   resource takes the size of its class's real object where the exe's own cook allocates a fixed size (texture 0x488,
-  particle system 0x600, sounds 0x238 ...: allocation sites in the code), rounded up to 16, instead of a 5120-byte heap
-  block. The classes with a variable-length tail get their fixed part: static render model instances (0x13, one per
+  sounds 0x238 ...: allocation sites in the code), rounded up to 16, instead of a 5120-byte heap block. Particle
+  system instances (0x3D, one per emitter: 3 500-4 000 in a PvP level) take 0x240 of their real 0x600: the guard-page
+  run with 0x3D at 0x240 saw no access past it over the recordings' level loads, creations and whole matches (3-4 MB
+  less per map). The classes with a variable-length tail get their fixed part: static render model instances (0x13, one per
   render visual of the level, the most frequent class) 0x3F0 (0x3E8 + 0x1A8 per surface in the exe), composite
   sounds (0x101, 0x238 + 0x40 per sound item) and sound collections (0x102, 0x240 + 0x20 per entry) 0x240, grass
   (0x79) 0x350. A real object of these classes can be larger (0x13 up to 0x8370 in the data); the tails are filled
@@ -791,13 +801,22 @@ a breakpoint:
 **Pre-warm top-up (`daemon::TopUp`).** A zygote reads its pre-warm list once, at start; its matches then grow the
 project's list (what their creations missed, and late loads). A zygote that started from the common seed or from no
 list therefore had every match cook those resources privately until the map was loaded again (measured on a
-two-player PvP match: 70 MB at creation instead of 39 MB with the list that match itself had just recorded). Now the
-zygote takes in what its list file gained:
+two-player PvP match: 70 MB at creation instead of 39 MB with the list that match itself had just recorded; on a
+12-slot match with 11 AI players 89.9-91.5 MB instead of 53.0 MB). The list file itself always grows (every match
+appends what it missed, whether or not its zygote tops up), so the map's next load reads the full list and only the
+zygote life that started without it pays. Now the zygote takes in what its list file gained:
 
 * **When.** On an idle turn of its hand-over loop (no hand-over for a second, so no fork and no other exe code runs),
   when the list file's size or time changed since it read it, or the last top-up left entries over; not while a child
-  forked in the last 5 s may still be in its creation (it may grow the list once more); not while MemAvailable is under
-  1.2 GB (the rule for a match over `max_matches`; logged once per wait); at most one top-up per turn, of at most
+  forked in the last 5 s may still be in its creation (it may grow the list once more); not while the available memory is under
+  the top-up's own expected cost plus one more match (`daemon::topup_need_mb`: the entries left x 27 kB, at most what
+  is left of the 48 MB below, + `MATCH_MB` 160 MB; logged once per wait). The 27 kB are measured: a zygote started
+  from the common seed grew by 27 248 kB for the 1030 entries its first match recorded. A first match's list thus
+  needs about 0.19 GB available, where it needed 1.2 GB (the rule for a match over `max_matches`, which keeps 1 GB
+  for running matches to grow) and a small server never topped up: a top-up makes every later match of the zygote
+  smaller (a 12-slot match with 11 AI players 89.9-91.5 MB at its creation without those entries, 53.0 MB with them),
+  so it only has to fit itself and keep the next match's room. While the first match still runs, its misses are held
+  twice (in it and in the zygote) until it ends; at most one top-up per turn, of at most
   200 ms of queries (the rest on the next idle turn); at most 48 MB of the zygote's private memory in all its top-ups,
   then no more (logged once). Nothing for a project with a `prewarm` file set by hand (it records nothing).
 * **What.** The entries of the project's own list file that this zygote has not queried yet (at start or by a top-up),
@@ -819,10 +838,12 @@ zygote takes in what its list file gained:
 * **Checked.** The equality suite with the top-up and with `HOST_PREWARM_TOPUP=0`: ticks and captures equal to the
   golden runs. A recorded two-player PvP match replayed twice on one zygote started from the common seed: the zygote
   topped up 723 entries in 196 ms between them, and the second match held 39 MB at its creation instead of 70 MB.
-* **Lines (zygote):** `zygote: pre-warm top-up: follows FILE (N entries queried at start)` (or `none (no recorded list
-  for this project)`); per top-up `zygote: pre-warm top-up: N new entries (K kept, E empty) in T ms; list now L (top-up
-  n; the file has F[; R left for the next idle turn]); render commands retired C; Private_Dirty A -> B kB`, then
-  `zygote: name cache [after top-up n]: ...`; `zygote: pre-warm top-up waits: MemAvailable M MB, under 1200 MB`,
+* **Lines (zygote):** `zygote: pre-warm top-up: follows FILE (N entries queried at start); gate: available memory >=
+  entries left x 27 kB (at most TOPUP_MAX_MB 48) + 160 MB for one more match` (or `none (no recorded list for this
+  project)`); per top-up `zygote: pre-warm top-up: N new entries (K kept, E empty) in T ms; list now L (top-up n; the
+  file has F[; R left for the next idle turn]); render commands retired C; Private_Dirty A -> B kB; available M MB,
+  needed G MB`, then `zygote: name cache [after top-up n]: ...`; `zygote: pre-warm top-up waits: available M MB,
+  under G MB (R entries left)`,
   `zygote: pre-warm top-up stopped: the top-ups added X kB (TOPUP_MAX_MB 48)`. A match child's `child: the zygote's
   pre-warm list: ...` ends with `; topped up by N entries (K kept, E empty) in n top-up(s)` once its zygote topped up.
 
@@ -922,7 +943,11 @@ its zygotes and every match; off by default, and without them nothing is recorde
   command pool, the match core buffer, the CRT allocator arena, the rest of .data/BSS in 1 MiB buckets, the null-cook
   pool by class, the host heap, the host's low stacks, the exe's VirtualAlloc block split by the engine's arena table
   (the offsets of its start-up lines `memory stats for arena [...]`), the host binary, libraries and anonymous memory,
-  then the 64 KiB ranges with the most private pages.
+  then the 64 KiB ranges with the most private pages. Per arena also `exe arenas (present kB): ...`, and in a match
+  child `exe arenas private kB new/copied (against the zygote's present pages at the fork): NAME:N/C ...; total N/C`:
+  right before each match fork the zygote reads which pages of the arena block are present (one bit per page, `PAGEMAP
+  [zygote: before a match fork] ...` once), the child inherits the bitmap, and a private arena page counts as copied
+  when it was present in the zygote and as new when it was not.
 * `HOST_NULL_RES_GUARD=right[,CLASS=SIZE...]` / `scan`: checks that no exe code reaches an empty resource past a size.
   `right` puts every null-cook stand-in at the end of a slot of its own with an inaccessible page right after it and a
   0xA5 fill before it, sized 0x3F0 for class 0x13, one page for 0x14, 0x310 for 0x79, 0x240 for 0x101 and 0x102, its
@@ -932,6 +957,100 @@ its zygotes and every match; off by default, and without them nothing is recorde
   stand-ins per class and the fill bytes that changed. Two mappings per stand-in: a PvE zygote and its match stay
   under the kernel's default limit of 65530 mappings. `scan` keeps the normal layout and logs per class the highest
   non-zero byte of its stand-ins (writes only).
+* `HOST_ARENA_STATS=1`: `ARENA [label] NAME: mspace M, walked A..B: in use U kB (N chunks), free F kB (K chunks) + top
+  T kB; free pages present P kB, of them private X kB` per Doug Lea arena and an `all ... Doug Lea arenas` total, at
+  the same points as `HOST_PAGEMAP`: how much of an arena is free but still resident (freed dlmalloc blocks keep their
+  pages). The arena list is the engine's own (the vector at [0x200AA7210] its start-up statistics walk); a Doug Lea
+  arena (vtables 0x200926B08 / 0x20094E738) keeps its mspace at +0x28. Read only: the mspace's top fields, every chunk
+  header from the mspace's own chunk to the top, and the pagemap of the pages wholly inside each free chunk's payload
+  (past its 0x30 bytes of links) and the top; no exe code runs. A walk that meets a header it cannot follow says where
+  (`walk stopped: ...`).
+* `HOST_BULLET_STATS=1`: a match's Bullet physics world. From right before the match cook to Ready, an execution
+  breakpoint at the allocation hook's target 0x2005E5280 (every physics world init points the hook [0x200AA36C0] back
+  at it, so it cannot be replaced) counts every allocation; at its entry RCX = size + 8 + alignment - 1, RBX = the
+  alignment, the caller at [RSP+0x30] and the caller's RBX at [RSP+0x38]. At Ready `BULLET [creation] N allocations,
+  K kB in all; M of 4 kB or more: CALLER: n x LO..HI B = T kB; ...` (by caller, largest first) and `BULLET [creation]
+  broadphase: H handles (S kB); pools made: ...` (the broadphase handles at 0x20066CDCA, max handles x 0x60; each
+  pool object from the pool constructor 0x200666C10's allocation). After every step the free counts of the newest
+  0x500 (persistent manifolds) and 0x110 (collision algorithms) pools are read; at Ready and at the end `BULLET
+  [label] manifold pool P (4096 x 0x500): free now F, lowest after a step L (at most U in use); algorithm pool ...`.
+  The breakpoint is closed before the kill log's is armed.
+* `HOST_STEP_SPLIT=1`: where a match child's CPU goes. The world thread's CPU time (CLOCK_THREAD_CPUTIME_ID) is read
+  at fixed points of the loop and charged to the phase that just ran: `frame_read`, `df_inputs` (the exe's DF reader,
+  enter / leave, change_input), `move`, `retire` (render commands, bookkeeping), `vitals`, `kills`, `results`
+  (outcome, statistics), `tick_hash`, `late_check`, `captures`, `bots`, `send`, `ticks_tsv`, `other`. At the end
+  `STEPSPLIT [end] N DF passes, world thread CPU T ms; per phase: NAME T ms (S %, p50, p99, max) ...`, `... per DF
+  pass: CPU p50 / p99 / max; busy wall (frame arrived -> handled) p50 / p99 / max; ...` (wall above CPU = time
+  waiting for a core), `... world steps 0x2002F3780: C calls in M moves (...); off-grid input times O (tick 50 ms);
+  calls - 1 - off-grid per move: K:n ...` (an execution breakpoint at the world step from the first DF on, when a
+  debug register is free; each call costs one trap, charged to `move`) and `... threads (user / system): TID NAME:
+  user U s, system S s; ...` from /proc/self/task/*/stat.
+* **Job-slot ring trim** (`ringguard.rs`, on; `HOST_JOB_RING_TRIM=0` turns it off). The world thread spawns jobs into
+  its own 64k-slot array in order (no free list) and writes all 4 MiB of it within about a minute of a match. From
+  Ready on, every 20 steps the plan (`ringguard::RingTrim`: pages behind the cursor whose 64 slots had functor and
+  count 0 at two checks, more than 4 pages from the cursor) names ring pages, and their whole OS pages
+  (`ringguard::os_pages`) go back with `MADV_DONTNEED`: they read as zeros, the state before a slot's first use, and a
+  spawn writes a slot before using it. The risk that once had it reverted: a worker reads a finished slot's parent
+  right after the count reached 0 (0x2000AD077). Proof so far: a `HOST_RING_GUARD=1` run of match_7c7cecb2 over 7981
+  steps, 7749 first accesses, all writes at the cursor, 0 findings; the three-recording guard proof is pending. Lines:
+  `job-slot ring trim: the world thread's array I at A, spawn count C; ...` at Ready, `job-slot ring: array I: spawn
+  count C (D since Ready), P pages given back in K checks, R of 1025 pages resident now` at the end.
+* `HOST_RING_GUARD=1`: the proof run for the job-slot ring trim. It replaces the trim's action: the same plan and the
+  same OS pages, made inaccessible (PROT_NONE) instead of given back. The first access
+  to such a page faults; the handler logs it, makes the page accessible again (its bytes never changed) and lets the
+  access run, so the match runs on as without the switch: `ring guard: first access to guarded page P: write|read at
+  A (slot S, +O) from code at R, tid T, spawn count C (cursor slot at X): expected: a write at the cursor | FINDING` (the
+  first 32 findings and 8 expected ones), and at the end `RINGGUARD [end] array I: spawn count C (D since Ready), N ring
+  pages planned in K checks, P OS pages made inaccessible, Q still inaccessible; first accesses: E expected, F
+  findings; null guard faults resumed G`. A spawn's write at the cursor's page on the next lap is expected; any other
+  first access is a finding. With `HOST_NULL_RES_GUARD=right,0x3d=0x240` also set, a null guard fault (an access past
+  0x240 of a class 0x3D stand-in) is logged by the null guard's own line and then resumed the same way (the guard page
+  becomes accessible and reads zeros, as the stand-in's zero-filled tail would) instead of leaving the guarded call.
+* **Arena trim** (`arenatrim.rs`, on; `HOST_ARENA_TRIM=0` turns it off). dlmalloc keeps freed pages resident: at a
+  match's Ready about 6 MB of the exe arenas' free chunks are resident and private to the child (almost all in
+  "survarium"), in a zygote at ready about 15 MB (12.8 MB the top chunk of "resources (unmanaged)"). In the base at the
+  cut, in a zygote at ready and after each top-up (before the pageout) and in a match child at Ready, the whole pages
+  inside every free chunk past dlmalloc's links (+0x40: a large chunk's tree links end with parent +0x30 and index
+  +0x38) and inside the top chunk go back with `MADV_DONTNEED`.
+  dlmalloc keeps nothing there (a free chunk's size foot is the next chunk's first word; an allocation writes its own
+  header; calloc clears). The level and game arenas (constructor 0x200096FB0) have no lock and stamp their last
+  user's thread id at +0x38, so the trim first waits, as a fork does, until the exe's timer-loop threads are in their
+  idle wait and holds the handle table, and then takes only those arenas whose last user is the world thread or one
+  of those idle threads. Line: `arena trim [label]: A arenas, R ranges of X kB given back (VmRSS a -> b kB) in T ms;
+  skipped: ...`.
+* **Bullet pool trim** (`pooltrim.rs`, on; `HOST_POOL_TRIM=0` turns it off). Every match creation makes a manifold
+  pool (4096 x 0x500) and an algorithm pool (4096 x 0x110) and writes every element's free-list link, so all 6 MB are
+  resident; a match uses at most 38 / 46 (PvP) and 115 / 136 (PvE) of them. At Ready the physics world (vtable
+  0x2009D3C08, found among the arenas' chunks in use) gives the dispatcher ([W + 0x1C6B0]; its pools at +0xF0 /
+  +0xE8, the configuration's +0x20 / +0x30). A pool whose free list ends in the untouched run 1023, 1024, ..., 4095
+  (checked node by node) gets its list ended at element 1023 and its free count lowered by 3072; its element count
+  stays, so Bullet's frees are unchanged, and the pages of elements 1024..4095 go back. Past 1024 elements in use
+  Bullet allocates each further one itself (0x20065B160), as the exe does for a full pool; the manifold pool is left
+  whole if the dispatcher's flags (+8) have bit 4 (no allocation past a full pool). Lines: `Bullet pool trim: world
+  W, dispatcher D (flags F); manifold pool P: 4096 -> 1024 elements (free A -> B), N kB of tail pages given back;
+  algorithm pool ...` at Ready, `Bullet pool trim: the NAME pool's 1024 elements are all in use: ...` when it happens.
+* `HOST_POOL_GUARD=1`: the proof run for the Bullet pool trim: the same cut, but the tail's pages are made
+  inaccessible instead of given back. Any access to them is logged (`pool guard: FINDING: read|write at A in the NAME
+  pool's tail from code at R, tid T`, the first 32), the page becomes accessible again (its bytes never changed) and the
+  access runs.
+* **Broadphase trim** (`bptrim.rs`, on; `HOST_BP_TRIM=0` turns it off). Every match creation makes a Bullet
+  broadphase (`btAxisSweep3Internal<unsigned short>`, vtable 0x2009DBCF8, at [W + 0x1C6B8] and [[W + 0x1C6C8] +
+  0x20]) with 32767 handles of 0x60 bytes, all written by its ctor (zeros and the free-list link i + 1), so 3.0 MB
+  are resident; a match uses the lowest ones (PvP about 1300, PvE about 7300 at Ready). At Ready the top run of
+  handles whose bytes are exactly the ctor's is found byte for byte, and its whole pages go back and become
+  inaccessible. The first access to such a page (Bullet taking a new handle, 0x20066DA2B) faults; the SIGSEGV hook
+  builds the page's ctor bytes in a fresh page, moves it in with one `mremap` and the access runs, so the exe reads
+  the bytes that were there. About 2.9 MB less per PvP match (2.4 MB PvE). Lines: `broadphase trim: broadphase B: N
+  handles in use (first free F), K = k of count: X kB of untouched handles given back` at Ready, `broadphase trim: N
+  pages rebuilt so far (first at A from code at R)` after a step that rebuilt one.
+* `HOST_BP_TRIM_PROOF=1`: the proof run for the broadphase trim: the range is copied before the give-back, then
+  every page is read once (each read rebuilds it) and compared with the copy. Line: `broadphase trim proof: P pages
+  rebuilt, M mismatching bytes of L`.
+* `HOST_IP_SAMPLE=1` (`ipsample.rs`): where a match child's world thread spends its CPU, by exe function. From Ready
+  on, a timer on that thread's CPU clock (every 2 ms) interrupts it; the handler unwinds the stack through the exe's
+  own unwind tables (.pdata) and keeps the chain of exe return addresses (up to 48 frames). An address outside the
+  exe keeps that address (inside `move` the chain then starts at the nearest exe return address above it). Only
+  reads. At the end `ipsample.bin` (and `ipsample.maps`) next to host.log; line `IPSAMPLE [end] ...`.
 
 Test tools for these runs: `world-host projects` (with `HOST_DATA_DIR`) lists every project a daemon serves from the
 game data with the one-shot arguments that load it (`--match MAP,MODE,VARIATION` for PvP, `HOST_PVE=D:M` for PvE; a
@@ -989,7 +1108,32 @@ with a cold load without a daemon.
   it), so its loop still dispatches, at most 25 ms late, about 40 times a second. Fork children poll as before. That
   poller is `:sound`, which only the base process has: a zygote restarts `:hdd` and `:resources manager` after its
   fork, not `:sound` (it never gets a job in a zygote), so a zygote has no worker poller. Measured: an idle zygote
-  uses about 0.1 % of a core, the idle base about 0.2 %.
+  uses about 0.1 % of a core, the idle base about 0.2 %. The `:hdd` and `:resources manager` timer loops wait in the
+  WaitForMultipleObjects stand-in for their own 1000 ms timer or a job; that stand-in used to wake every 50 ms to look
+  again (about 20 empty wake-ups a second per thread). While the gate is idle it now sleeps until the wait's own
+  timeout, the next timer due time or a notify (`handles::wait_until`): every change of a waitable state goes through
+  `handles::with` and its notify, or is a timer's due time, which the wait computes, so nothing is seen later, and an
+  empty wake-up never returned to exe code anyway. A match child (gate off), a fork and a top-up (gate not idle) poll
+  as before. Trace: the `fork gate: idle parking on|off; ...` line ends with `handle waits sleep to their own deadline
+  (no 50 ms poll)` or `poll every 50 ms` and the idle sleeps since the last line.
+* **Available memory** (`world_host_proto::memavail`, used by every memory rule of the world host: the top-up gate,
+  a map over `max_zygotes`, a match over `max_matches`, the room status's free memory; and by `srp setup` / `check`):
+  the smaller of /proc/meminfo's MemAvailable and the room left in the process's own cgroup, the tightest level
+  walking up from /proc/self/cgroup (v2: min(memory.max, memory.high) - memory.current; v1: memory.limit_in_bytes -
+  memory.usage_in_bytes). /proc/meminfo alone is the whole machine's: inside a 1 GB cgroup it read 11547 MB while
+  the cgroup had 967 MB of room, so in a container or a systemd unit with MemoryMax no rule ever held back. Each world
+  host process logs `memory available: N MB, bound by cgroup /path memory.max - memory.current (MemAvailable M MB,
+  cgroup room R MB in /path (memory.max))` (or `bound by /proc/meminfo MemAvailable`) whenever the bound changes;
+  `srp check` prints the source next to the figure.
+* **Cold pages to swap** (`pageout.rs`, R2). Only when /proc/swaps lists a swap or zram device: the base right after
+  its cut and a zygote at its ready (both before their first fork: the kernel skips a page another process still maps)
+  and again after each top-up round, on an idle turn, `madvise(MADV_PAGEOUT)` the host's own anonymous mappings (Rust
+  heap with the exe file copy, stacks; outside the image and the low area) and the exe arena "resources (unmanaged)".
+  Measured over a 12-minute bot match (Referenced after clear_refs): the idle base read 3-5 MB of its 128 MB, the
+  idle zygote 6-7 MB of 239 MB; a paged-out page comes back on its next access in that process or a fork of it, with
+  its bytes unchanged. A match child never pages out. Lines: `pageout [base: at the cut|zygote ready|zygote after
+  top-up N]: R regions, VmRSS A -> B kB, VmSwap C -> D kB in T ms (...)` or `pageout [...]: skipped: no swap or zram
+  ...`; `HOST_PAGEOUT=0` (diagnosis) turns it off.
 * **No transparent huge pages** (`mem::disable_huge_pages`, at process start, inherited by every fork): the image, the
   exe's 3 GB reserved arena and the low mappings are touched sparsely, and under the THP mode "always" a touched 4 KB
   page could be backed by a whole 2 MB page. Logged as `transparent huge pages: off for this process (system mode:
@@ -1002,7 +1146,9 @@ with a cold load without a daemon.
   (guide-server.md), and costs ksmd's CPU. Logged as `memory merging (KSM): ...; system switch ... = N`. Huge pages are
   off (above), which KSM needs: it does not merge a 2 MB page. Measured with KSM on (`pages_sharing`): about 27 MB
   for the base and two idle zygotes, about 37 MB with one PvP match running, about 185 MB with five PvE matches of one
-  mission (about 30-40 MB a match). ksmd's CPU is not measured.
+  mission (about 30-40 MB a match). With `pages_to_scan` 100, `sleep_millisecs` 20, `smart_scan` 1: ksmd 1.8 % of one
+  test-PC core (counted with a system-wide `perf` profile, 4074 pages scanned a second), saving 79-81 MB
+  (`general_profit` 53-55 MB) for the base, three PvP zygotes and three bot matches, reached in about 4 minutes.
 * **Import calls.** Each import thunk decides once per slot whether its import is in the `--escape-at` / `--end-at`
   lists (before: two formatted strings and two copies of the thread name per call), and the thread id the
   critical-section and thread-id stand-ins ask for is read once per thread (the fork child's thread reads its own).

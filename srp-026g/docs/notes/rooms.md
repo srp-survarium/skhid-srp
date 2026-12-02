@@ -30,6 +30,30 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     from a level-15 room to an available level-10 room the player can enter.
   - No member and no queue: the room disappears. An empty public room with
     waiters survives to admit them, including when everyone leaves after a match.
+- **The lobby's own room, "FFA-only"** (the owner's of 2026-12-01: "one always open room on
+  lvl 15 which is just ffa everywhere", "it should be named FFA-only and should be join
+  only"; `Host::Lobby`, `Rooms::stand`, the lobby's `room_stand`):
+  - One, always there: made at the lobby's first tick with nobody in it, and it stays when
+    its last member leaves and when its last waiter does; its chat goes with its members (who
+    comes into it empty reads none of theirs). Its name in the list is "FFA-only" (a player's room has its
+    maker's), the same in every language.
+  - Open, no PIN, max level 15 (`level_most`); otherwise as a room Play makes: 8 v 8 places
+    (16 players), from 2 players, the 15 s vote and the 30 s wait, paid as any open room.
+  - Its pool is the match pool's Free for All maps alone, every map and weather: each of the
+    4 cards is a free-for-all on another map, each with its twist drawn as any open room's
+    card (Racket, Roulette, Pistols, Saloon or plain by their shares; Military Warehouses a
+    twist only, Station Racket), and no two cards the same: of plain, Racket, Roulette,
+    Pistols and Saloon, four, one each ("A free-for-all card's twist", below).
+  - Join only: Play never puts anyone in it, never queues for it and makes its own bracket's
+    room as if it were not there. Full, it has its Queue as any room, but its waiters open no
+    other room and are never moved to one. One exception, the squads' rule: Play of a player
+    whose squad mate is in it goes to the mate.
+  - No "Switch: max 10" out of it (that is from one public room to another).
+  - A maintenance near: disbanded with the other rooms (after its match, if one is played);
+    it is made again by the restart, or at once if the maintenance does not come.
+  - No Free for All map in the match pool (`SRP_MATCH_MODES`, `SRP_MATCH_MAPS`): no such room.
+  - It counts as one of the rooms (`rooms_most`, the site's room count), and leaving it
+    frees no room's place: with the most rooms there, its only member makes no other.
 - **Making one:** players may create private rooms only, with a required 4-digit
   PIN and a chosen map/mode pool. No team-size, minimum, max-level or countdown
   controls. The server refuses a public CREATE request (code 16), including from
@@ -185,6 +209,13 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     room's is always plain Free for all, and the create window has no twist tick (the owner's of
     2026-11-15: "we can also remove from private lobbies FFA: Saloon and FFA: Racket"; ticks from
     2026-11-14 to then). A window saved with them loads, the twists' modes left out.
+    **No two free-for-all cards of a vote play the same** (the owner, 2026-12-01: "same "twist"
+    should never repeat, every single FFA should be different"; the lobby's own room's vote is
+    four of them): the plain mode once and each twist once, Saloon of either variation one,
+    Roulette of any band one. A card draws by the shares of what the others have left it; the
+    card whose map plays the fewest draws first (Station's Racket, then Military Warehouses),
+    so each has one left. Only a room with fewer to play than free-for-all cards plays one
+    again (below level 5 there is no Roulette or Pistols: three).
   - **A map played with a twist only** (Military Warehouses; the owner, 2026-11-22: "military
     warehouses should not be playable on general ffa, only ffa: racket and other variants";
     `ffa.md`, "Twists"): its config's `srp_twists_only`, which holds in open rooms alone. An

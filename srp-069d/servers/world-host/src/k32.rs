@@ -1134,6 +1134,7 @@ pub fn restart_exe_thread(name: &str) -> Option<u64> {
         32 << 20,
         Box::new(move || {
             teb::setup_current_thread();
+            crate::prio::exe_thread_started(&n);
             FORCED_TID.with(|t| t.set(old));
             teb::run_tls_callbacks(2);
             let mut saved: u64 = 0;
@@ -1175,6 +1176,7 @@ unsafe extern "win64" fn CreateThread(_sa: A, stack: A, start: A, param: A, flag
         sz,
         Box::new(move || {
             teb::setup_current_thread();
+            crate::prio::exe_thread_started("CreateThread");
             let tid = teb::gettid();
             handles::with(h, |o| {
                 if let Obj::Thread { tid: t, .. } = o {
@@ -1478,8 +1480,14 @@ fn worker_poll_gate() -> bool {
     true
 }
 
+/// The gate is idle: an idle base or zygote (its world thread runs no exe code). A match child (gate off for good),
+/// a fork in progress and a zygote's top-up are not idle.
+pub fn fork_gate_is_idle() -> bool {
+    GATE_MODE.load(Ordering::Relaxed) == GATE_IDLE
+}
+
 /// The zygote between hand-overs (its world thread runs no exe code): `on` = idle worker pollers may block in the
-/// gate (`idle_park`); off = they poll again.
+/// gate (`idle_park`), and handle waits sleep to their own deadline (handles.rs: no 50 ms poll); off = both as before.
 pub fn fork_gate_idle(on: bool) {
     if GATE_MODE.load(Ordering::SeqCst) == GATE_OFF {
         return;
@@ -1488,7 +1496,13 @@ pub fn fork_gate_idle(on: bool) {
     GATE_MODE.store(if on { GATE_IDLE } else { GATE_OPEN }, Ordering::SeqCst);
     GATE_CV.notify_all();
     let n = POLLERS.lock().unwrap_or_else(|e| e.into_inner()).len();
-    hlog!("fork gate: idle parking {}; dispatch byte [{GATE_PUMP_BYTE:#x}] = {}; {n} worker poller(s) known", if on { "on" } else { "off" }, gate_pump_byte());
+    let (sleeps, wakes) = crate::handles::idle_wait_counts();
+    hlog!(
+        "fork gate: idle parking {}; dispatch byte [{GATE_PUMP_BYTE:#x}] = {}; {n} worker poller(s) known; handle waits {} (since the last line: {sleeps} idle sleeps, {wakes} of them empty)",
+        if on { "on" } else { "off" },
+        gate_pump_byte(),
+        if on { "sleep to their own deadline (no 50 ms poll)" } else { "poll every 50 ms" }
+    );
 }
 
 /// Held across fork(): the gate's lock, and the mode the parent returns to.

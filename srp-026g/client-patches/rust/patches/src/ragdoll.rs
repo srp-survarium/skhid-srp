@@ -142,7 +142,7 @@ fn vec3([x, y, z]: [f32; 3]) -> Vec3 {
 
 /// Where each of our bones is in a skeleton's matrix array (the game's bone
 /// index - 1: object_movement, the root, has no matrix).
-type BoneIndex = [u8; BONE_COUNT];
+pub(crate) type BoneIndex = [u8; BONE_COUNT];
 
 /// What a skeleton was found to be: the one human skeleton (ours, by name
 /// and parent), or another (no ragdoll for it).
@@ -287,7 +287,6 @@ struct State {
     corpses: Corpses,
     draws: [Draw; MAX_PLACES],
     eye: EyeView,
-    mappings: [Mapping; 4],
     clock: FrameClock,
     /// The step's time, s (the frames' real times summed).
     time: f32,
@@ -311,7 +310,6 @@ static STATE: Lock<State> = Lock::new(State {
     corpses: Corpses::new(),
     draws: [Draw::Off; MAX_PLACES],
     eye: EyeView::Off,
-    mappings: [Mapping::Empty; 4],
     clock: FrameClock::UNSTARTED,
     time: 0.0,
     recent: [Recent::new(); MAX_PLACES],
@@ -360,6 +358,11 @@ impl Level for GameLevel<'_> {
 }
 
 /// The bones of ours of a skeleton, from the cache or read now.
+pub(crate) fn human_bones(thread: &Thread, skeleton: &crate::vostok::world::Skeleton<'_>) -> Option<BoneIndex> {
+    static MAPPINGS: Lock<[Mapping; 4]> = Lock::new([Mapping::Empty; 4]);
+    MAPPINGS.with(thread, |cache| mapping(cache, skeleton))
+}
+
 fn mapping(mappings: &mut [Mapping; 4], skeleton: &crate::vostok::world::Skeleton<'_>) -> Option<BoneIndex> {
     let id = skeleton.id();
     for m in mappings.iter() {
@@ -415,7 +418,6 @@ fn load_of(player: &Player<'_>) -> [f32; PARTS] {
 fn seen(
     player: &Player<'_>,
     thread: &Thread,
-    mappings: &mut [Mapping; 4],
     recent: &Recent,
     moving: &Moving,
     fatal: Option<(DeathKey, headwear::FatalHit)>,
@@ -425,7 +427,7 @@ fn seen(
         return (Seen::Alive, None);
     }
     let Some(skeleton) = player.skeleton() else { return (Seen::Alive, None) };
-    let Some(index) = mapping(mappings, &skeleton) else { return (Seen::Alive, None) };
+    let Some(index) = human_bones(thread, &skeleton) else { return (Seen::Alive, None) };
     let stood_on = pose_of(&player.transform()).map(|p| (p.position, UP));
     // a gun drops only from the hands that held it: not a battery (the
     // simulation drops the battery itself, 0x300E50), nor a carrier's
@@ -567,7 +569,7 @@ fn step(state: &mut State, client: Option<&NetworkClient<'_>>, thread: &Thread) 
                 m.at = at;
                 m.known = at.is_finite();
             }
-            let (s, index) = seen(&player, thread, &mut state.mappings, &state.recent[place], &state.moving[place],
+            let (s, index) = seen(&player, thread, &state.recent[place], &state.moving[place],
                                   state.deaths[place], state.time);
             seen_places[place] = s;
             players[place] = Some((player, index));
@@ -909,6 +911,7 @@ enum Cull {
 pub fn on_bones(ctx: &mut Context<'_>) -> Flow<NoExit> {
     crate::artefact_carry::on_bones(ctx);
     if let Some(bones) = DrawnBones::at(ctx) {
+        crate::observer_turn::draw(&bones);
         STATE.with(ctx.thread(), |state| apply(state, &bones));
     }
     Flow::Continue

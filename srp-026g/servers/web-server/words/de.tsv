@@ -1034,6 +1034,7 @@ Coats of arms and emblems	Wappen und Embleme
 Sold by the factions	Von den Fraktionen verkauft
 Badges	Abzeichen
 Drops	Drops
+Original drops	Originale Drops
 Given	Vergeben
 Each faction sells its own for silver.	Jede Fraktion verkauft ihre eigenen für Silber.
 Sold for silver: a faction's badge by that faction at the rank it names, the others by every trader.	Für Silber verkauft: das Abzeichen einer Fraktion von dieser Fraktion ab dem Rang, den es nennt, die übrigen von jedem Händler.
@@ -1052,3 +1053,10 @@ Shown name (empty: from the user name)	Angezeigter Name (leer: aus dem Anmeldena
 User name the player will sign in with	Anmeldename, mit dem sich der Spieler anmeldet
 expired {0} UTC	verfallen {0} UTC
 until {0} UTC	bis {0} UTC
+Recovery delay	Erholungsverzögerung
+Kick time	Stoßdauer
+Climb limit	Anstiegsgrenze
+First shot	Erster Schuss
+First shot after	Erster Schuss nach
+Aimed	Anvisiert
+Crouched	Hockend

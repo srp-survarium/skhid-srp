@@ -100,7 +100,7 @@ use super::pitch::Pitch;
 use super::aimpoint::PartsLook;
 use super::know::{LookOutcome, Memory, Miss, SeenTrack, Source, TeamKnowledge};
 use super::plays::heal::Wish as HealWish;
-use super::recoil::{Cadence, Recoil};
+use super::recoil::{Cadence, Recoil, hold_of};
 use super::rng::Rng;
 use super::signals::mix;
 use super::tactics::{SpotQuery, Tactics};
@@ -4760,6 +4760,7 @@ impl Reflex {
         let can_fire = !gated || (now >= self.busy_until && *ready_at <= now as f32 + 1e-3);
         let recoil = &mut self.recoil;
         let fire = keys & key::FIRE != 0 && can_fire;
+        let hold = hold_of(keys);
         #[cfg(test)]
         let mut shots = 0u8;
         #[cfg(test)]
@@ -4773,7 +4774,7 @@ impl Reflex {
                 }
                 *ready_at = at + cycle_ms;
             }
-            recoil.mean_shot(at);
+            recoil.mean_shot(at, hold);
             #[cfg(test)]
             {
                 shots = shots.saturating_add(1);
@@ -9750,9 +9751,9 @@ mod tests {
                 if random {
                     let top = truth.kick().top(draw.unit());
                     let side = truth.kick().side(draw.unit(), draw.unit());
-                    truth.shot(at, top, side);
+                    truth.shot_with(at, top, side, hold_of(keys));
                 } else {
-                    truth.mean_shot(at);
+                    truth.mean_shot(at, hold_of(keys));
                 }
             });
             let _ = truth_before;
@@ -10374,7 +10375,7 @@ mod tests {
             let auto = reflex.hands().held().gun.auto;
             let interval_ms = client.kick().interval_s() * 1000.0;
             cadence.tick(now, o.fire, auto, interval_ms, |t| {
-                client.mean_shot(t);
+                client.mean_shot(t, hold_of(keys));
                 shots += 1;
             });
             if o.fire {

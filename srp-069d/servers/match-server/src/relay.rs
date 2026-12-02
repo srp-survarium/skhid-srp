@@ -1735,8 +1735,15 @@ impl Match {
         true
     }
 
-    /// The lobby takes a dropped player out for good (he declined the rejoin): a leave bit, his drop as the reason.
+    /// The lobby takes a dropped player out for good (he declined the rejoin, or signed in again and his seat cannot come
+    /// back): a leave bit, his drop as the reason. Only while the match runs: once it ended or is closing (the PvP end
+    /// screen) a dropped slot stays dropped, its drop is its leave at the end, and the lobby gives the player his results
+    /// and `85 00` from the end; a leave event then would release him before that. false = nothing left.
     pub(crate) fn leave_dropped(&mut self, account: u64) -> bool {
+        if self.phase != Phase::Running || self.early_close.is_some() {
+            log::info!("match {:#x}: account {account}: no leave of a dropped slot: the match ended or is closing (the drop is its leave at the end)", self.id);
+            return false;
+        }
         let Some(i) = self.slots.iter().position(|s| !s.spec.bot && s.spec.account_id == account && s.left.is_none()) else { return false };
         let Some((_, why)) = self.slots[i].dropped else { return false };
         log::info!("match {:#x} slot {i}: rejoin declined: the slot leaves", self.id);
