@@ -1436,6 +1436,25 @@ fn there_step_radius(intent: &Intent, at: Vec3, arrive_m: f32) -> Option<f32> {
     Some(radius)
 }
 
+/// Builds the fallback filter for `unshut`: opens drops/dead links (when `unshut_landings` is `Some`) and
+/// soft `HeldFast` / `dead_walks` shuts while keeping `GiveUp`-shut walk legs closed for their TTL.
+fn unshut_route_filter(
+    bot: &Bot,
+    time: u32,
+    hard: &RouteFilter,
+    unshut_landings: Option<Vec<stuck::Shut>>,
+    hard_of: impl FnOnce(Vec<stuck::Shut>) -> RouteFilter,
+) -> Option<RouteFilter> {
+    let give_up_walks = bot.stuck.give_up_shut_walks(time);
+    match unshut_landings {
+        Some(lifted) => Some(hard_of(lifted).shutting_walks(give_up_walks)),
+        None => bot
+            .stuck
+            .has_reopenable_walks(time)
+            .then(|| hard.clone().shutting_walks(give_up_walks)),
+    }
+}
+
 /// Whether a body whose start floor equals its goal floor (`from == to`) should micro-step straight toward `at` via
 /// `Motor::step_to` (still guarded downstream by `guard_keys` / `guard_own_traps`) instead of setting `bot.no_way`.
 fn can_there_step(
@@ -2049,6 +2068,7 @@ fn drive_tick_inner(
             goal.unwrap_or(me.feet),
             time,
             bot.hurt.may_jump(time),
+            bot.footing == super::motor::Footing::Ground,
             reach,
         );
         // [S6] A carrier's escape begun: the exits its walk reaches, for the log.
@@ -2466,13 +2486,10 @@ fn drive_tick_inner(
                 };
                 let hard_of = |landings| hard_with(landings, traps::filter);
                 // [held fail-fast] The walk steps it was held at and the match's dead walks, shut one way; the last resort lifts
-                // them with the dead links' landings, so a held walk that is the only way is taken again.
+                // soft/dead walk steps with the dead links' landings, while keeping `GiveUp`-shut walk steps closed during their TTL.
                 let walks = bot.stuck.shut_walks(time);
-                let mut hard = hard_of(landings).shutting_walks(walks.clone());
-                let unshut = match unshut_landings {
-                    Some(lifted) => Some(hard_of(lifted)),
-                    None => walks.is_some().then(|| hard.walks_opened()),
-                };
+                let mut hard = hard_of(landings).shutting_walks(walks);
+                let unshut = unshut_route_filter(bot, time, &hard, unshut_landings, hard_of);
                 let filter = traps::soften(
                     bot,
                     hard.clone().avoiding(bot.stuck.avoided_for(time, at).collect()),
@@ -3337,10 +3354,6 @@ fn drive_tick_inner(
                     if let Some(line) = bot.motor.take_line_hold_line() {
                         bot.nav_log.push(super::nav_log::Kind::Press, time, line);
                     }
-                    // [A1b] A walk-off at release that ended: where the body came to rest (decision-neutral).
-                    if let Some(line) = bot.motor.take_walk_off_line() {
-                        bot.nav_log.push(super::nav_log::Kind::WalkOff, time, line);
-                    }
                     // [item 10] A held sprint's walk that ended: where the held steps left the body (decision-neutral).
                     if let Some(line) = bot.motor.take_held_line() {
                         bot.nav_log.push(super::nav_log::Kind::Jump, time, line);
@@ -3534,6 +3547,10 @@ fn drive_tick_inner(
             }
         }
     };
+    // [A1b] A walk-off at release that ended: drain outside `Some((route, _))` so completion lines off-route are never dropped.
+    if let Some(line) = bot.motor.take_walk_off_line() {
+        bot.nav_log.push(super::nav_log::Kind::WalkOff, time, line);
+    }
     #[cfg(test)]
     {
         bot.bench_motor_keys = decision.keys;
@@ -7985,5 +8002,111 @@ mod carrier_tests {
         // Non-Off route end (`clear`) resets.
         spin.clear();
         assert!(!spin.record_off(Vec3::new(10.55, 4.2, 10.0), 0));
+    }
+
+    #[test]
+    fn unshut_keeps_give_up_walk_shuts_closed_and_drains_off_route_walk_off_line() {
+        use crate::v026g::bots::body::tests::floor;
+        let tris = floor(0.0, 0.0, 10.0, 10.0, 0.0);
+        let grid = mapdata::WalkGrid::build(&tris, [0.0, 0.0, 10.0, 10.0], 0.5, mapdata::Body::default());
+        let a = grid.locate(Vec3::new(4.25, 0.0, 5.25), 0.5).expect("node a");
+        let (b, _) = grid.links(a).find(|&(_, k)| k == mapdata::LinkKind::Walk).expect("walk link");
+        let from = super::path::Waypoint { at: grid.position(a), node: a, jump: None, low: false };
+        let next = super::path::Waypoint { at: grid.position(b), node: b, jump: None, low: false };
+
+        let tuning = Tuning::default();
+        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        assert!(bot.stuck.shut_walk_on_give_up(10_000, &grid, from.at, from, next, true, None, None));
+        let hard = RouteFilter::open().shutting_walks(bot.stuck.shut_walks(10_000));
+        assert!(hard.walks().is_some_and(|w| w.shut_walk_is(a, b)));
+
+        // When only GiveUp walks are shut and no drops are lifted, `unshut_route_filter` returns None.
+        assert!(unshut_route_filter(&bot, 10_000, &hard, None, RouteFilter::shutting_landings).is_none());
+        // Even if `last_resort` lifts a drop shut, `unshut_route_filter` keeps the GiveUp walk closed.
+        let with_lifted = unshut_route_filter(&bot, 10_000, &hard, Some(Vec::new()), RouteFilter::shutting_landings)
+            .expect("drop last resort builds filter");
+        assert!(with_lifted.walks().is_some_and(|w| w.shut_walk_is(a, b)));
+
+        // Off-route walk-off completion finishes inside `drive_tick_inner` and logs its WalkOff line.
+        let world = crate::v026g::bots::tactics::tests::field_with(|_| {});
+        let tactics = Tactics::new(world, 1.0);
+        let take_off = Vec3::new(30.0, 2.0, 30.0);
+        let landing = Vec3::new(30.5, 0.0, 30.0);
+        let wp = |at: Vec3| path::Waypoint { at, node: 0, jump: None, low: false };
+        let mut drop_route = path::Route::new(vec![wp(Vec3::new(28.0, 2.0, 30.0)), wp(take_off), wp(landing)]).with_walk_offs(vec![
+            path::WalkOffRelease {
+                take_off,
+                landing,
+                let_go: path::LetGo::At(0.0),
+                crouched: true,
+                line: path::DropLine::ToLanding,
+            },
+        ]);
+        let approach_pose = motor::Pose {
+            feet: take_off + Vec3::new(0.05, 0.0, 0.0),
+            yaw: kin::yaw_of([1.0, 0.0]),
+            footing: motor::Footing::Ground,
+            speed: 2.0,
+            velocity: [2.0, 0.0],
+            ..Default::default()
+        };
+        let _ = bot.motor.walk_with(&mut drop_route, &approach_pose, OFF_ROUTE_M, |_| true, None, None);
+        assert!(bot.motor.letting_go(), "entered WalkOff::LetGo on route");
+
+        // Play ends / returns `Intent::stay()`, clearing `bot.route`. Landing on ground off-route finishes `LetGo` cleanly.
+        bot.route = None;
+        bot.intent = Intent::stay();
+        bot.footing = motor::Footing::Ground;
+        let me = PlaceView {
+            feet: landing,
+            yaw: kin::yaw_of([1.0, 0.0]),
+            velocity: [0.0, 0.0],
+            known_at: 10_000,
+            seen_at: 10_000,
+            ..super::tests::on_the_slab(landing.x, kin::yaw_of([1.0, 0.0]), 0.0)
+        };
+        let view = MatchView {
+            clock: 10_000,
+            mode: super::view::Mode::Batteries,
+            time_left_s: 600.0,
+            total_s: 600.0,
+            points: [0, 0],
+            places: vec![me.clone()],
+            batteries: Vec::new(),
+            marks: Vec::new(),
+            containers: Vec::new(),
+            sounds: Vec::new(),
+            deaths: Vec::new(),
+            world_time: 10_000,
+            can_respawn: [true, true],
+            next_battery: None,
+            grenades: Vec::new(),
+            smoke: super::smoke::Clouds::default(),
+        };
+        let mut searching = Searching::default();
+        let mut press = body::PressMatch::default();
+        let mut lanes = lane_draw::TeamLanes::default();
+        let mut route_prog = RouteProgressCache::default();
+        let _ = drive_tick_inner(
+            &mut bot,
+            &me,
+            &view,
+            &tactics,
+            &tuning,
+            10_000,
+            &mut searching,
+            &mut press,
+            &mut lanes,
+            &threat::Picture::default(),
+            &mut route_prog,
+        );
+        assert!(!bot.motor.letting_go(), "WalkOff::LetGo must terminate off-route in drive_tick");
+        let walk_off_logs: Vec<_> = bot
+            .nav_log
+            .take()
+            .into_iter()
+            .filter(|(_, line)| line.contains("walk-off") && line.contains("landed"))
+            .collect();
+        assert!(!walk_off_logs.is_empty(), "off-route walk-off completion must drain WalkOff log line");
     }
 }

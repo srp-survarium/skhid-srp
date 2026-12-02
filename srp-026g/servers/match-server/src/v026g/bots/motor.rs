@@ -3229,10 +3229,21 @@ impl Motor {
     /// on its first step standing under the height it has left the take-off by (`drop_check::left_take_off`, `walk_off_rest`).
     /// Every move key let go from there until down and still. Both walks run it.
     fn walk_off_keys(&mut self, route: &Route, pose: &Pose, s: f32, keys: u32) -> u32 {
+        self.step_walk_off(route.walk_off_at(s, pose.feet), pose, keys)
+    }
+
+    /// Advances the walk-off state machine even off any route (`on_leg: None`), so an active `WalkOff::LetGo` still
+    /// finishes cleanly instead of suspending when `bot.route` becomes `None`.
+    fn step_walk_off(
+        &mut self,
+        on_leg: Option<(super::path::WalkOffRelease, f32)>,
+        pose: &Pose,
+        keys: u32,
+    ) -> u32 {
         let (walk_off, effect) = super::walk_off::step(
             self.walk_off,
             super::walk_off::Input {
-                on_leg: route.walk_off_at(s, pose.feet),
+                on_leg,
                 standing: pose.footing == Footing::Ground,
                 feet: pose.feet,
                 footing: pose.footing,
@@ -5613,7 +5624,8 @@ impl Motor {
         self.facing_ticks = 0;
         self.look = None;
         let turn = self.aim_toward(pose, aim.0, aim.1);
-        Decision { keys: 0, turn }
+        let keys = self.step_walk_off(None, pose, 0);
+        Decision { keys, turn }
     }
 
     /// The decision of one tick that steps straight to `to`, a metre or
@@ -5633,12 +5645,13 @@ impl Motor {
             None => self.turn_toward(pose, pose.yaw, pose.pitch),
         };
         let (dx, dz) = (to.x - pose.feet.x, to.z - pose.feet.z);
-        if dx.abs() + dz.abs() < 1e-3 {
-            self.walking = false;
-            return Decision { keys: 0, turn };
-        }
-        self.walking = true;
-        let keys = keys_toward(wrap(yaw_of([dx, dz]) - (pose.yaw + turn.0)));
+        let raw_keys = if dx.abs() + dz.abs() < 1e-3 {
+            0
+        } else {
+            keys_toward(wrap(yaw_of([dx, dz]) - (pose.yaw + turn.0)))
+        };
+        let keys = self.step_walk_off(None, pose, raw_keys);
+        self.walking = keys & (key::FORWARD | key::BACK | key::LEFT | key::RIGHT) != 0;
         Decision { keys, turn }
     }
 
@@ -5658,7 +5671,8 @@ impl Motor {
         };
         self.look = Some((aim, ticks));
         let turn = self.turn_toward(pose, aim, 0.0);
-        Decision { keys: 0, turn }
+        let keys = self.step_walk_off(None, pose, 0);
+        Decision { keys, turn }
     }
 
     /// Hands off: no keys, no turn (dead, or waiting for a world).
@@ -11076,5 +11090,47 @@ mod tests {
             lines.iter().all(|l| l.contains("rest at the hold's end")),
             "both tries should exercise cast_creep: {lines:#?}"
         );
+    }
+
+    #[test]
+    fn walk_off_let_go_terminates_cleanly_when_route_becomes_none() {
+        let mut rng = Rng::new(11);
+        let mut motor = Motor::new(Feel::default(), &mut rng);
+        let take_off = Vec3::new(0.0, 2.0, 0.0);
+        let landing = Vec3::new(0.6, 0.15, 0.0);
+        motor.clock = 100;
+        motor.walk_off = super::super::walk_off::WalkOff::LetGo {
+            link: super::super::path::WalkOffRelease {
+                take_off,
+                landing,
+                let_go: super::super::path::LetGo::At(0.0),
+                crouched: true,
+                line: super::super::path::DropLine::ToLanding,
+            },
+            since: 100,
+            from: take_off,
+            along: 0.1,
+            step: 0.1,
+            still_on_top: 0,
+        };
+        assert!(motor.letting_go());
+
+        // While airborne off-route (`step_to`), crouch is held and move keys are stripped; `letting_go()` stays true.
+        let air = Pose { feet: Vec3::new(0.4, 1.2, 0.0), footing: Footing::Air, speed: 1.5, ..Default::default() };
+        let d_air = motor.step_to(&air, Vec3::new(5.0, 0.15, 0.0), None);
+        assert_eq!(d_air.keys, key::CROUCH);
+        assert!(motor.letting_go());
+
+        // Landed and still while `stand` / `aim_still` runs (route == None): `LetGo` completes and emits its line.
+        let down = Pose { feet: landing, footing: Footing::Ground, speed: 0.05, ..Default::default() };
+        let d_stand = motor.stand(&down, &mut rng);
+        assert_eq!(d_stand.keys, 0);
+        assert!(!motor.letting_go(), "WalkOff::LetGo must finish cleanly off-route");
+        let line = motor.take_walk_off_line().expect("ended walk-off line emitted");
+        assert!(line.contains("landed"), "{line}");
+
+        // Next `aim_still` tick transitions `Done` back to `Idle`.
+        let _ = motor.aim_still(&down, (0.0, 0.0));
+        assert_eq!(motor.walk_off, super::super::walk_off::WalkOff::Idle);
     }
 }
