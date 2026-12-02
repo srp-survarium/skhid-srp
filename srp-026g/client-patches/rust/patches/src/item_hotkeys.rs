@@ -10,17 +10,24 @@
 //! chain's order 0), each of them the builder would find (the test it makes
 //! for every bit: action_present, whatever the state) sets the quick-use bit
 //! of the first quick slot whose item is of its type, in the game's order of
-//! the quick slots (the hud's). Nothing of that type: nothing. Only the input a
+//! the quick slots (the hud's). An item's type is in its data: its config's
+//! `srp_hotkey` names its key, a medicine's influences say whether it heals,
+//! its class whether it is an oxygen pack, an artefact or a grenade; no
+//! dictionary id is in the code. Nothing of that type: nothing. Only the input a
 //! key makes changes: a game without the patch plays the bits it relays.
 
 #![forbid(unsafe_code)]
 
+use core::ffi::CStr;
+
 use artefact_carry::carry::QuickSlot;
 
-use crate::vostok::inventory::{DictId, ItemClass, QuickItem, Readiness};
+use crate::vostok::drug::Effect;
+use crate::vostok::inventory::{ItemClass, QuickItem, Readiness};
 use crate::vostok::{Action, ActionMask, Context, Flow, InputHandler, NoExit};
 
-/// An item type a key uses.
+/// A key of an item type: the items whose data names it, the oxygen packs'
+/// class, or a group's first ready item.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ItemKey {
     Onyx,
@@ -41,39 +48,24 @@ pub enum ItemKey {
     NextMedkit,
 }
 
-/// The medkits of "the next medkit": the bandages and the four medkits
-/// (scripts/medicines/medicines.tsv; not the antitoxin or the painkiller).
-const MEDKITS: [ItemKey; 5] = [
-    ItemKey::Bandages,
-    ItemKey::Medikit,
-    ItemKey::MilitaryMedkit,
-    ItemKey::BlackMarketMedkit,
-    ItemKey::ScienceMedkit,
+/// The keys an item's data names: its config's `srp_hotkey` is the key's
+/// action name, as `actions` (item_hotkeys_026g.asm) and user.cfg have it
+/// (scripts/content-edit/item-hotkeys-1.json gives today's items theirs).
+const NAMED: [(ItemKey, &CStr); 13] = [
+    (ItemKey::Onyx, c"use_onyx"),
+    (ItemKey::Spring, c"use_spring"),
+    (ItemKey::Lifebone, c"use_lifebone"),
+    (ItemKey::Bandages, c"use_bandages"),
+    (ItemKey::Medikit, c"use_medkit"),
+    (ItemKey::MilitaryMedkit, c"use_military_medkit"),
+    (ItemKey::BlackMarketMedkit, c"use_blackmarket_medkit"),
+    (ItemKey::ScienceMedkit, c"use_science_medkit"),
+    (ItemKey::Antitoxin, c"use_antitoxin"),
+    (ItemKey::Painkiller, c"use_painkiller"),
+    (ItemKey::Rgd5, c"use_rgd5"),
+    (ItemKey::RdgM, c"use_rdgm"),
+    (ItemKey::Trap, c"use_trap"),
 ];
-
-/// What a quick slot must hold for a key: an item of the dictionary; any
-/// oxygen pack (a kit has one back); a ready artefact; a ready medkit.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Target {
-    Item(DictId),
-    OxygenTank,
-    ReadyArtefact,
-    ReadyMedkit,
-}
-
-impl Target {
-    fn holds(self, item: QuickItem) -> bool {
-        match self {
-            Target::Item(id) => item.id == id,
-            Target::OxygenTank => matches!(item.class, ItemClass::OxygenTank(_)),
-            Target::ReadyArtefact => item.class == ItemClass::Artefact(Readiness::Ready),
-            Target::ReadyMedkit => {
-                item.class == ItemClass::Medicine(Readiness::Ready)
-                    && MEDKITS.iter().any(|key| key.target() == Target::Item(item.id))
-            }
-        }
-    }
-}
 
 impl ItemKey {
     pub const ALL: [ItemKey; 16] = [
@@ -94,6 +86,11 @@ impl ItemKey {
         ItemKey::NextArtefact,
         ItemKey::NextMedkit,
     ];
+
+    /// The key an item's `srp_hotkey` names; none for a name of no item key.
+    pub fn named(name: &CStr) -> Option<ItemKey> {
+        NAMED.iter().find(|(_, named)| *named == name).map(|&(key, _)| key)
+    }
 
     /// Its action: its row of `actions` (item_hotkeys_026g.asm) and of the
     /// options' `controls` (hide_ui_026g.asm), 4Ah..59h: bindings the patch
@@ -119,42 +116,34 @@ impl ItemKey {
         })
     }
 
-    /// Its item (scripts/content-edit/items.tsv; the medicines'
-    /// scripts/medicines/medicines.tsv), the oxygen packs' class, or a group's
-    /// first ready item.
-    pub const fn target(self) -> Target {
-        Target::Item(DictId(match self {
-            ItemKey::Onyx => 76,
-            ItemKey::Spring => 74,
-            ItemKey::Lifebone => 54,
-            ItemKey::Bandages => 66,
-            ItemKey::Medikit => 67,
-            ItemKey::MilitaryMedkit => 390,
-            ItemKey::BlackMarketMedkit => 1196,
-            ItemKey::ScienceMedkit => 391,
-            ItemKey::Antitoxin => 82,
-            ItemKey::Painkiller => 65,
-            ItemKey::Rgd5 => 5,
-            ItemKey::RdgM => 219,
-            ItemKey::Trap => 68,
-            ItemKey::OxygenTank => return Target::OxygenTank,
-            ItemKey::NextArtefact => return Target::ReadyArtefact,
-            ItemKey::NextMedkit => return Target::ReadyMedkit,
-        }))
+    /// Whether a press of it uses `item`: any oxygen pack (a kit has one back),
+    /// a ready artefact, a ready medicine that heals (the medkits and the
+    /// bandages: not the antitoxin or the painkiller), or an item whose data
+    /// names it.
+    fn uses(self, item: QuickItem) -> bool {
+        match self {
+            ItemKey::OxygenTank => matches!(item.class, ItemClass::OxygenTank(_)),
+            ItemKey::NextArtefact => item.class == ItemClass::Artefact(Readiness::Ready),
+            ItemKey::NextMedkit => item.class == ItemClass::Medicine(Readiness::Ready, Effect::Heals),
+            named => item.key == Some(named),
+        }
     }
 }
 
-/// The quick slot a key uses: the first of the six whose item is its
-/// (`holds`: what a quick slot holds), none for an item no quick slot holds.
-pub fn quick_slot(key: ItemKey, holds: impl Fn(QuickSlot) -> Option<QuickItem>) -> Option<QuickSlot> {
-    (0..6).filter_map(QuickSlot::parse).find(|&slot| holds(slot).is_some_and(|item| key.target().holds(item)))
+/// The first of the six quick slots whose item `wanted` (`holds`: what a
+/// quick slot holds), none when no quick slot of the six holds one.
+fn first(holds: impl Fn(QuickSlot) -> Option<QuickItem>, wanted: impl Fn(QuickItem) -> bool) -> Option<QuickSlot> {
+    (0..6).filter_map(QuickSlot::parse).find(|&slot| holds(slot).is_some_and(&wanted))
 }
 
-/// The quick slot the grenade key throws from: the first of the six holding
-/// a grenade of a key's type (the RGD-5, the RDG-M).
+/// The quick slot a key uses.
+pub fn quick_slot(key: ItemKey, holds: impl Fn(QuickSlot) -> Option<QuickItem>) -> Option<QuickSlot> {
+    first(holds, |item| key.uses(item))
+}
+
+/// The quick slot the grenade key throws from: the first holding a grenade.
 pub fn grenade_slot(holds: impl Fn(QuickSlot) -> Option<QuickItem>) -> Option<QuickSlot> {
-    let grenade = |item| [ItemKey::Rgd5, ItemKey::RdgM].iter().any(|key| key.target().holds(item));
-    (0..6).filter_map(QuickSlot::parse).find(|&slot| holds(slot).is_some_and(grenade))
+    first(holds, |item| item.class == ItemClass::Grenade)
 }
 
 /// The quick-use bits the keys of `pressed` make: each its item's first quick
@@ -184,35 +173,38 @@ pub fn on_input_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
 mod tests {
     use super::*;
 
-    const OXYGEN: u16 = 9; // scav_oxygen_1
+    const OXYGEN: &str = "an oxygen pack";
 
-    fn kit(items: &[Option<u16>]) -> impl Fn(QuickSlot) -> Option<QuickItem> + '_ {
+    /// A kit's quick slots: an item by its key's action name (or OXYGEN), none for an empty one.
+    fn kit<'a>(items: &'a [Option<&'a str>]) -> impl Fn(QuickSlot) -> Option<QuickItem> + 'a {
         |slot| {
-            let id = items.get(usize::from(slot.get())).copied().flatten()?;
-            let class = if id == OXYGEN { ItemClass::OxygenTank(Readiness::Ready) } else { ItemClass::Other };
-            Some(QuickItem { id: DictId(id), class })
+            let name = items.get(usize::from(slot.get())).copied().flatten()?;
+            let class = if name == OXYGEN { ItemClass::OxygenTank(Readiness::Ready) } else { ItemClass::Other };
+            let key = NAMED.iter().find(|(_, n)| n.to_bytes() == name.as_bytes()).map(|&(key, _)| key);
+            Some(QuickItem { class, key })
         }
     }
 
-    fn ready(items: &[Option<(u16, ItemClass)>]) -> impl Fn(QuickSlot) -> Option<QuickItem> + '_ {
-        |slot| items.get(usize::from(slot.get())).copied().flatten().map(|(id, class)| QuickItem { id: DictId(id), class })
+    fn ready(items: &[Option<ItemClass>]) -> impl Fn(QuickSlot) -> Option<QuickItem> + '_ {
+        |slot| items.get(usize::from(slot.get())).copied().flatten().map(|class| QuickItem { class, key: None })
     }
 
     #[test]
     fn a_group_key_is_its_first_ready_item() {
+        use Effect::{Antitoxin, Heals, ProtectsOnly};
         use ItemClass::{Artefact, Medicine};
         use Readiness::{Busy, Ready};
         let items = [
-            Some((82, Medicine(Ready))), // the antitoxin: no medkit
-            Some((67, Medicine(Busy))),  // a Medikit in use
-            Some((66, Medicine(Ready))), // bandages
-            Some((76, Artefact(Busy))),  // a cooling Onyx
-            Some((74, Artefact(Ready))), // a ready Spring
-            Some((390, Medicine(Ready))),
+            Some(Medicine(Ready, Antitoxin)), // no medkit
+            Some(Medicine(Busy, Heals)),      // a medkit in use
+            Some(Medicine(Ready, Heals)),     // bandages
+            Some(Artefact(Busy)),             // a cooling Onyx
+            Some(Artefact(Ready)),            // a ready Spring
+            Some(Medicine(Ready, Heals)),
         ];
         assert_eq!(quick_bits([ItemKey::NextMedkit].into_iter(), ready(&items)).bits(), bit(2));
         assert_eq!(quick_bits([ItemKey::NextArtefact].into_iter(), ready(&items)).bits(), bit(4));
-        let busy = [Some((76, Artefact(Busy))), Some((67, Medicine(Busy))), Some((65, Medicine(Ready)))];
+        let busy = [Some(Artefact(Busy)), Some(Medicine(Busy, Heals)), Some(Medicine(Ready, ProtectsOnly))];
         assert_eq!(quick_bits([ItemKey::NextArtefact, ItemKey::NextMedkit].into_iter(), ready(&busy)), ActionMask::NONE);
     }
 
@@ -223,7 +215,7 @@ mod tests {
     #[test]
     fn a_key_is_its_items_quick_slot() {
         // bandages, an RGD-5, an oxygen pack (the back), Onyx, an empty container, Onyx again
-        let items = [Some(66), Some(5), Some(OXYGEN), Some(76), None, Some(76)];
+        let items = [Some("use_bandages"), Some("use_rgd5"), Some(OXYGEN), Some("use_onyx"), None, Some("use_onyx")];
         assert_eq!(quick_bits([ItemKey::Bandages].into_iter(), kit(&items)).bits(), bit(0));
         assert_eq!(quick_bits([ItemKey::Rgd5].into_iter(), kit(&items)).bits(), bit(1));
         assert_eq!(quick_bits([ItemKey::OxygenTank].into_iter(), kit(&items)).bits(), bit(2));
@@ -233,25 +225,35 @@ mod tests {
 
     #[test]
     fn nothing_of_its_type_is_nothing() {
-        let items = [Some(66), Some(67)];
+        let items = [Some("use_bandages"), Some("use_medkit")];
         assert_eq!(quick_bits([ItemKey::Spring, ItemKey::RdgM, ItemKey::OxygenTank].into_iter(), kit(&items)),
                    ActionMask::NONE);
         assert_eq!(quick_bits(core::iter::empty(), kit(&items)), ActionMask::NONE);
         // a seventh quick slot has no key
-        let far = [None, None, None, None, None, None, Some(65)];
+        let far = [None, None, None, None, None, None, Some("use_painkiller")];
         assert_eq!(quick_bits([ItemKey::Painkiller].into_iter(), kit(&far)), ActionMask::NONE);
     }
 
     #[test]
-    fn the_actions_and_items_are_distinct_and_free() {
+    fn a_name_is_its_keys_and_only_an_item_keys() {
+        assert_eq!(ItemKey::named(c"use_science_medkit"), Some(ItemKey::ScienceMedkit));
+        for name in [c"use_oxygen_tank", c"use_next_medkit", c"use_onyx ", c""] {
+            assert_eq!(ItemKey::named(name), None, "{name:?}");
+        }
+    }
+
+    #[test]
+    fn the_actions_and_names_are_distinct_and_free() {
         // past the game's ids (0..47h) and its two "none"s (48h the options', 49h the binder's),
         // within the patch's 60h bindings (patch_026g.py's ITEM_HOTKEYS_BINDINGS)
         for (i, a) in ItemKey::ALL.iter().enumerate() {
             assert!((0x4A..0x60).contains(&a.action().0), "{a:?}");
             for b in &ItemKey::ALL[i + 1..] {
                 assert_ne!(a.action(), b.action());
-                assert_ne!(a.target(), b.target());
             }
+        }
+        for (i, (a, name)) in NAMED.iter().enumerate() {
+            assert!(NAMED[i + 1..].iter().all(|(b, other)| a != b && name != other), "{a:?}");
         }
     }
 }

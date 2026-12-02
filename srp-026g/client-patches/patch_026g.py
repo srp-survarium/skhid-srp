@@ -677,8 +677,10 @@ Patches:
   arena (item_hotkeys_026g.asm, ITEM_HOTKEYS_TABLE_REFS) with them appended,
   and the key binder's bindings 60h instead of 48h (ITEM_HOTKEYS_BINDER); at
   the input builder's end (0x2421B0) a key of them that is present sets the
-  quick-use bit of the first quick slot holding its item, as that slot's
-  key does, before patch 78's chord. Only the input a key makes;
+  quick-use bit of the first quick slot holding its item (the item whose
+  config's srp_hotkey names the key; the oxygen packs, the ready artefacts
+  and the ready healing medicines by class), as that slot's key does,
+  before patch 78's chord. Only the input a key makes;
 - the ported 0.21 maps render the 0.21 way (patch 130, the Rust patch
   v021d_render; docs/notes/client_patch.md section 3.82): effect_wet_surface
   and effect_rain compile 0.21 twins of their techniques after their own

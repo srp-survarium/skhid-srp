@@ -24,6 +24,27 @@ the next).
   `use_painkiller`, `use_rgd5`, `use_rdgm`, `use_trap`, `use_oxygen_tank`, `use_next_artefact`,
   `use_next_medkit`.
 
+## Which items a key uses: their data
+
+No dictionary id is in the code (2026-12-02, the owner: "make it data driven"): adding or removing an
+item is a content change only.
+
+- **A type key** uses the items whose config says so: `srp_hotkey` at the root of the item's config
+  (its `items_dict` `cfg_name`) is the key's action name (`use_medkit`). Today's thirteen get theirs
+  from `scripts/content-edit/item-hotkeys-1.json`. A new item takes an existing key with a row
+  there (two items may share one); an item with none has no type key; a removed item leaves its
+  key with nothing to use (its row stays in Controls).
+- **The oxygen tank key:** any oxygen pack, by its class (oxygen_tank).
+- **Next medkit:** any medicine whose data/influences heal (the `Effect` patch 84 reads:
+  `drug.rs`): the bandages and the medkits heal, the antitoxin heals only infection, the painkiller
+  only protects.
+- **Next artifact:** any artefact in a container, by its class.
+- **The hold cell of G** (patch 258: where a held key charges): the first quick slot holding a
+  grenade, by its class (a grenade set), as G throws.
+- **A new key** (a new action) is still an exe change: its row in `actions`
+  (`item_hotkeys_026g.asm`), in Controls (`hide_ui_026g.asm`), its `st_use_*_action` text and its
+  name in `item_hotkeys.rs`'s `NAMED`. Five ids are free (5Bh..5Fh, after patch 206's scope_next).
+
 ## What a key does
 
 - **A key is a press of the quick-use key of the quick slot that holds its item** (keys 3..8).
@@ -44,8 +65,9 @@ the next).
   - the artefacts: any artefact in a container, ready: passive (not active), not cooling, and one
     of the 4 of its kind that count (patch 109: a copy past them never fires). A cooling Onyx, or
     a fifth Onyx, is skipped for a ready Spring.
-  - the medkits: the bandages and the four medkits (not the antitoxin, not the painkiller), ready:
-    not in use (its activity, the use delay included) and not used up.
+  - the medkits: every medicine that heals (today the bandages and the four medkits; not the
+    antitoxin, not the painkiller), ready: not in use (its activity, the use delay included) and
+    not used up.
   - none ready in the six quick slots: nothing happens.
 - **Next grenade is G:** the game's throw_grenade already throws the first grenade pocket that is
   no empty stack (first_grenade_set_slot 0x2FE8B0), the same rule; its Controls label is now
@@ -72,7 +94,7 @@ the next).
   Ours are ids 4Ah..59h; 48h and 49h stay the game's "none" values.
 - **The input:** at the input builder's end, before patch 78's chord (`item_hotkeys.rs`). Ready is
   read as the game's own action reads it: an artefact's state and cooldown, a medkit's active
-  flag and count.
+  flag and count. An item's key is read from its dictionary entry's config (`Inventory::quick_item`).
 - **The Controls rows:** patch 62's `controls` table (`hide_ui_026g.asm`), 16 more rows.
 
 ## Picks the owner may change
@@ -80,5 +102,5 @@ the next).
 - One key for any oxygen tank (not a key per tank type): a kit has one back slot.
 - Grenade labels say "Throw" ("Throw RGD-5 grenade"), the others "Use".
 - The first quick slot of a type, when two hold it (only artefacts can: one pocket a type).
-- Room for 6 more actions (ids 5Ah..5Fh) before the bindings must grow again.
+- Room for 5 more actions (ids 5Bh..5Fh) before the bindings must grow again.
 - Not covered: boosters (carried, not used), items not in the shop or starting kits.
