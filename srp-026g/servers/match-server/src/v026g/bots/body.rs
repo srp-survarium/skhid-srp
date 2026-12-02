@@ -1200,6 +1200,8 @@ pub struct PressWorld<'a> {
 pub enum AfterLanding {
     /// Let go: the landing is held (the motor's `Ahead::let_go`).
     Hold,
+    /// Forward held for `steps` ground steps after landing, then let go (`Takeoff::SprintHeld`, `jump::HELD_STEPS`).
+    Held { steps: u32 },
     /// The walk keys stay held: the route walks on along the top.
     WalkOn,
 }
@@ -1407,10 +1409,12 @@ fn fly_pressed(mut at: Estimate, plan: &PressPlan, world: &PressWorld) -> PressO
     let walk = plan.walk & !key::JUMP;
     let tick = |at: &Estimate, keys: u32| Tick { time: at.time + TICK_MS, keys, turn: (0.0, 0.0), kick: 0.0, jump: JumpGate::Open, legs_broken: false };
     let air = walk & key::FORWARD;
-    let stay = match plan.after {
-        AfterLanding::Hold => 0,
-        AfterLanding::WalkOn => walk,
+    let (held_steps, stay) = match plan.after {
+        AfterLanding::Hold => (0, 0),
+        AfterLanding::Held { steps } => (steps, 0),
+        AfterLanding::WalkOn => (0, walk),
     };
+    let first_stay = if held_steps > 0 { key::FORWARD } else { stay };
     let mut steps = 0;
     while at.in_jump() && steps < PRESS_FLIGHT_STEPS {
         at = advance(at, tick(&at, air), kin, level, Some(grid), None, Role::Press, false);
@@ -1423,7 +1427,7 @@ fn fly_pressed(mut at: Estimate, plan: &PressPlan, world: &PressWorld) -> PressO
     // landing (`jump::STAY_KEYS`, exe-checked): a tick's input moves the step two ticks on, so the landing tick's air keys would
     // push the walk on toward the cap for a step after the landing's own (the gate bench's level_03 rim: 0.12 m further onto the
     // top, which the let-go client slid back off). The landing tick's step was the flight's, whatever its input.
-    at.keys = stay;
+    at.keys = first_stay;
     // [body physics S4] The client's body falls on by its own steps, no key, until it is down.
     if at.client.is_some() {
         let mut steps = 0;
@@ -1434,12 +1438,12 @@ fn fly_pressed(mut at: Estimate, plan: &PressPlan, world: &PressWorld) -> PressO
         if at.fall != Fall::Ground {
             return PressOutcome::NotDown { at: at.feet };
         }
-        at.keys = stay;
+        at.keys = first_stay;
     }
-    // [body physics S4] Where the client's body came down: a press lands only if it is up there too. The stay steps hold the walk
-    // keys on a route that walks on (`AfterLanding::WalkOn`), and a body down short on a lower step walks up onto the landing in
-    // them, where the motor, seeing it short at the touchdown, does not walk on (the S4a gate: level_05's two-step riser, down at
-    // 7.22 under the 7.90 landing, walked up by the stay steps; the exe's own verdict is a touchdown on the landing's floor).
+    // [body physics S4] Where the client's body came down: on a route that walks on (`AfterLanding::WalkOn`), a body down short on
+    // a lower step walks up onto the landing in the stay steps, whereas the motor does not walk on from a short touchdown. For
+    // `AfterLanding::Hold` and `AfterLanding::Held`, the settle or held steps carry the body onto sloped or stepped tops as the
+    // grid builder scores them (`rim::rim_lands_on`), so only the settled rest is checked against `is_up`.
     let touchdown = at.client.map(|_| at.feet);
     // A flight that ended in the air (falling on): its controller falls on, no key, until it is on the ground, and the rest is
     // played from there. The grid's floor under the feet is not the client's where its controller has no ground (the suite's
@@ -1473,6 +1477,10 @@ fn fly_pressed(mut at: Estimate, plan: &PressPlan, world: &PressWorld) -> PressO
         at.kept = Some(kept);
     }
     let mut grounded = true;
+    for _ in 0..held_steps {
+        at = advance(at, tick(&at, key::FORWARD), kin, level, Some(grid), None, Role::Press, false);
+        grounded &= at.fall == Fall::Ground && !at.in_jump();
+    }
     for _ in 0..mapdata::controller::jump::STAY_STEPS {
         at = advance(at, tick(&at, stay), kin, level, Some(grid), None, Role::Press, false);
         grounded &= at.fall == Fall::Ground && !at.in_jump();
@@ -1488,7 +1496,10 @@ fn fly_pressed(mut at: Estimate, plan: &PressPlan, world: &PressWorld) -> PressO
         (None, Some(kept)) => Vec3::new(at.feet.x, kept.controller.feet().y, at.feet.z),
         (None, None) => at.feet,
     };
-    let touched_up = touchdown.is_none_or(|feet| super::motor::is_up(feet, plan.take_off, plan.landing));
+    let touched_up = match plan.after {
+        AfterLanding::WalkOn => touchdown.is_none_or(|feet| super::motor::is_up(feet, plan.take_off, plan.landing)),
+        AfterLanding::Hold | AfterLanding::Held { .. } => true,
+    };
     if grounded && touched_up && super::motor::is_up(rest, plan.take_off, plan.landing) {
         return PressOutcome::Lands { rest };
     }
@@ -6097,5 +6108,32 @@ pub(super) mod tests {
         assert!((v_zero - 3.18).abs() < 0.05, "steady zero-bonus aimed speed {v_zero}");
         assert!((v_bonus - 3.18 * 1.12).abs() < 0.05, "steady +0.12 aimed speed {v_bonus}");
         assert!(dx_bonus > dx_zero + 0.30, "aim_sum +0.12 should travel farther: {dx_bonus:.3} vs {dx_zero:.3}");
+    }
+
+    /// `AfterLanding::Held { steps }` plays `steps` forward ground steps after landing then `STAY_STEPS` let-go,
+    /// and does not reject a touchdown on a lower rim/step when the held steps finish up on the landing (`touched_up`
+    /// is gated to `AfterLanding::WalkOn` only).
+    #[test]
+    fn after_landing_held_steps_climb_onto_landing_while_walk_on_keeps_touchdown_gate() {
+        let mut triangles: Vec<Triangle> = floor(0.0, 0.0, 10.0, 10.0, 0.0).to_vec();
+        triangles.extend(floor(10.0, 0.0, 11.6, 10.0, 0.75));
+        triangles.extend(floor(11.6, 0.0, 20.0, 10.0, 1.45));
+        triangles.extend(pit_wall(10.0, 0.0, 10.0, 0.0, 0.75));
+        triangles.extend(pit_wall(11.6, 0.0, 10.0, 0.75, 1.45));
+        let grid = WalkGrid::build(&triangles, [0.0, 0.0, 20.0, 10.0], 0.25, Body::default()).with_client_walker(&triangles);
+        let kin = Kinematics::default();
+        let mut track = BodyTrack::default();
+        track.fixed(fix(0, Vec3::new(9.8, 0.0, 5.0), -std::f32::consts::FRAC_PI_2), &kin, Some(&grid));
+        for time in (50..=400).step_by(50) {
+            track.decided(time, 0, (0.0, 0.0), 0.0, &kin, Some(&grid));
+        }
+        let at = *track.estimate().unwrap();
+        let world = PressWorld { kin: &kin, level: 1.0, grid: &grid };
+        let (take_off, landing) = (Vec3::new(9.9, 0.0, 5.0), Vec3::new(12.1, 1.45, 5.0));
+        let walk_on = press_forecast(&at, &PressPlan { walk: key::FORWARD, press_in: 0, take_off, landing, after: AfterLanding::WalkOn }, &world);
+        assert!(matches!(walk_on, PressOutcome::Short { .. }), "WalkOn keeps touched_up gate: {walk_on:?}");
+        // Holding forward for 7 steps (matching WalkOn's climb distance) lands and stays via AfterLanding::Held.
+        let held = press_forecast(&at, &PressPlan { walk: key::FORWARD, press_in: 0, take_off, landing, after: AfterLanding::Held { steps: 7 } }, &world);
+        assert!(matches!(held, PressOutcome::Lands { rest } if rest.y > 1.3), "Held must climb onto top and land: {held:?}");
     }
 }

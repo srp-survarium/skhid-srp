@@ -1684,7 +1684,7 @@ impl Ctx<'_> {
     fn on_shut_landing(&self, point: Vec3) -> bool {
         use crate::v026g::bots::stuck::ShutKind;
         self.bot.shut_landings.iter().any(|shut| {
-            shut.kind == ShutKind::Jump
+            matches!(shut.kind, ShutKind::Jump | ShutKind::JumpSibling)
                 && shut.lasts.at(self.now)
                 && point.distance_xz(shut.landing) <= 0.75
                 && (point.y - shut.landing.y).abs() <= 0.4

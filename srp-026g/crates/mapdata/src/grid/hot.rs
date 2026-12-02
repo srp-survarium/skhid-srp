@@ -336,13 +336,92 @@ impl WalkGrid {
     }
 }
 
+/// Runtime-only additive link-cost penalties (equivalent walk metres) for [`SlicedSearch::step_hot`]:
+/// keeps live bot routing on clean flat walk detours instead of jumps, crouched corridors, steep step-ups,
+/// or once-failed landings when an easy detour exists. Outside the grid key (`mapdata-srchash`; no `Default` impl).
+#[derive(Clone, Copy, Debug)]
+pub struct LinkBias<'a> {
+    /// Landings of once-failed (`LinkState::Failing`) match dead-links: `(x, y, z)`.
+    failing: &'a [(f32, f32, f32)],
+}
+
+impl<'a> LinkBias<'a> {
+    /// Live routing bias with no once-failed landings.
+    pub const fn link_bias_live() -> Self {
+        Self { failing: &[] }
+    }
+
+    /// Live routing bias with once-failed landings (`(x, y, z)`) soft-penalised by +20 m.
+    pub const fn link_bias_with_failing(failing: &'a [(f32, f32, f32)]) -> Self {
+        Self { failing }
+    }
+
+    /// Additive cost in equivalent walk metres for taking `u -> v` of `kind`.
+    #[inline]
+    pub fn link_bias_extra(&self, grid: &WalkGrid, hot: &HotIndex, u: NodeId, v: NodeId, kind: LinkKind) -> f32 {
+        let mut extra = 0.0f32;
+        let low = !grid.can_stand(v);
+        if low {
+            extra += 2.5 * (grid.position(v) - grid.position(u)).length();
+        }
+        let dy_up = grid.height[v as usize] - grid.height[u as usize];
+        let mut non_flat = low;
+        match kind {
+            LinkKind::Walk => {
+                if dy_up >= 0.40 || hot.hot_riser(grid, u, v).is_some() {
+                    extra += 4.0;
+                    non_flat = true;
+                }
+            }
+            LinkKind::Jump => {
+                extra += if dy_up > grid.body.max_jump { 8.0 } else { 5.0 };
+                non_flat = true;
+            }
+            LinkKind::GapJump => {
+                let sprint_like = hot.hot_off_link(grid, u, v).is_some_and(|l| {
+                    matches!(
+                        l.press,
+                        gap::Takeoff::Sprint(_) | gap::Takeoff::SprintHeld(_) | gap::Takeoff::Climb
+                    )
+                });
+                extra += if sprint_like { 10.0 } else { 6.0 };
+                non_flat = true;
+            }
+            LinkKind::Drop => {
+                if -dy_up >= 1.0 {
+                    extra += 3.0;
+                }
+                non_flat = true;
+            }
+            LinkKind::GapDrop => {
+                if -dy_up >= 1.0 {
+                    extra += 5.0;
+                }
+                non_flat = true;
+            }
+        }
+        if non_flat && !self.failing.is_empty() {
+            let q = grid.position(v);
+            let r2 = 1.5 * 1.5;
+            if self.failing.iter().any(|&(fx, fy, fz)| {
+                let dx = q.x - fx;
+                let dz = q.z - fz;
+                dx * dx + dz * dz <= r2 && (q.y - fy).abs() <= 0.5
+            }) {
+                extra += 20.0;
+            }
+        }
+        extra
+    }
+}
+
 impl SlicedSearch {
     /// [`Self::step`] by `hot`'s lookups ([`WalkGrid::links_back_hot`], [`WalkGrid::link_cost_hot`]), its open list in
     /// `queue` ([`HotOpen`]): the same floors in the same order, the same costs, the same answer. `hot` must be `grid`'s
     /// ([`HotIndex::hot_fits`]); `queue` is this search's for its life (a fresh search's start entry is moved into it at its
     /// first step, and what it held before is dropped). copy-of: `SlicedSearch::step` (the copy guard: match-server
-    /// `hot_paths.rs`), but for `shut` ([`crate::regions::ShutWalks`]): with none the same search, step for step; with some, the steps it shuts
-    /// are not taken (one more test a link while any is shut).
+    /// `hot_paths.rs`), but for `shut` ([`crate::regions::ShutWalks`]) and `bias` ([`LinkBias`]): with both `None`, the same
+    /// search, step for step.
     #[allow(clippy::too_many_arguments)]
     pub fn step_hot(
         &mut self,
@@ -352,6 +431,7 @@ impl SlicedSearch {
         allowed: impl Fn(NodeId) -> bool,
         weight: impl Fn(NodeId) -> f32,
         shut: Option<&crate::regions::ShutWalks>,
+        bias: Option<&LinkBias<'_>>,
         iters: &mut usize,
     ) -> Option<Search> {
         assert!(hot.hot_fits(grid), "a hot index of another grid");
@@ -428,9 +508,12 @@ impl SlicedSearch {
                 {
                     continue;
                 }
-                let c = cu + grid.link_cost_hot(hot, u, v, kind, reach) * weight(v);
+                let mut c = cu + grid.link_cost_hot(hot, u, v, kind, reach) * weight(v);
                 if !c.is_finite() {
                     continue;
+                }
+                if let Some(b) = bias {
+                    c += b.link_bias_extra(grid, hot, u, v, kind);
                 }
                 if m != seen || c < cost[v as usize] {
                     mark[v as usize] = seen;
@@ -647,9 +730,9 @@ mod tests {
                 loop {
                     let (mut i1, mut i2) = (slice, slice);
                     let (r1, r2) = if round % 3 == 0 {
-                        (plain.step(&grid, allowed, |_| 1.0, &mut i1), fast.step_hot(&grid, &hot, &mut queue, allowed, |_| 1.0, None, &mut i2))
+                        (plain.step(&grid, allowed, |_| 1.0, &mut i1), fast.step_hot(&grid, &hot, &mut queue, allowed, |_| 1.0, None, None, &mut i2))
                     } else {
-                        (plain.step(&grid, allowed, weight, &mut i1), fast.step_hot(&grid, &hot, &mut queue, allowed, weight, None, &mut i2))
+                        (plain.step(&grid, allowed, weight, &mut i1), fast.step_hot(&grid, &hot, &mut queue, allowed, weight, None, None, &mut i2))
                     };
                     assert_eq!(r1, r2, "round {round}: {a} -> {b}");
                     queue.hot_open_check().unwrap();
@@ -695,7 +778,7 @@ mod tests {
                 loop {
                     let (mut i1, mut i2) = (slice, slice);
                     let r1 = plain.step(&regions, &grid, allowed, region_ok, |_| 1.0, &mut i1);
-                    let r2 = fast.step_hot(&regions, &grid, &hot, &mut queue, allowed, region_ok, |_| 1.0, None, &mut i2);
+                    let r2 = fast.step_hot(&regions, &grid, &hot, &mut queue, allowed, region_ok, |_| 1.0, None, None, &mut i2);
                     assert_eq!(r1, r2, "round {round}: {a} -> {b}");
                     queue.hot_open_check().unwrap();
                     assert_eq!((i1, plain.expanded()), (i2, fast.expanded()));
@@ -760,5 +843,157 @@ mod tests {
             }
             assert!(radix.hot_pop().is_none());
         }
+    }
+
+    fn quad(x0: f32, z0: f32, x1: f32, z1: f32, y: f32) -> [crate::Triangle; 2] {
+        let a = Vec3::new(x0, y, z0);
+        let b = Vec3::new(x1, y, z0);
+        let c = Vec3::new(x1, y, z1);
+        let d = Vec3::new(x0, y, z1);
+        [
+            crate::Triangle { v: [a, c, b], walker: crate::WalkerBehaviour::BySlope },
+            crate::Triangle { v: [a, d, c], walker: crate::WalkerBehaviour::BySlope },
+        ]
+    }
+
+    fn run_hot_search(grid: &WalkGrid, from: NodeId, to: NodeId, bias: Option<&LinkBias<'_>>) -> Option<Path> {
+        let hot = HotIndex::for_grid(grid);
+        let mut search = grid.start_search_reaching(from, to, usize::MAX, Reach::FULL).ok()?;
+        let mut queue = HotOpen::hot_open_empty();
+        let mut iters = usize::MAX;
+        match search.step_hot(grid, &hot, &mut queue, |_| true, |_| 1.0, None, bias, &mut iters)? {
+            Search::Found(path) => Some(path),
+            _ => None,
+        }
+    }
+
+    /// `LinkBias` prefers a clean flat walk detour over crouched corridors, ledge jumps, sprint gap jumps,
+    /// steep +0.5 m walk step-ups, and once-failed (`failing_landings`) jumps — while still taking the
+    /// jump or crouch when no flat walk detour exists.
+    #[test]
+    fn link_bias_prefers_flat_detour_over_crouch_jump_steep_step_and_failing_landing() {
+        let live = LinkBias::link_bias_live();
+
+        // 1. Crouched corridor vs flat standing walk detour (<= 8 m longer):
+        // Direct path along z = 1..3 has a 1.35 m low ceiling (crouch-only) across x = 4..8 (4 m -> +10 m bias);
+        // standing detour loops via z = 4..6 (~4 m extra walk).
+        let mut tris = Vec::new();
+        tris.extend(quad(0.0, 0.0, 12.0, 7.0, 0.0));
+        tris.extend(quad(4.0, 0.0, 8.0, 3.5, 1.35)); // low roof over z = 0..3.5 (crouch-only)
+        let grid = WalkGrid::build(&tris, [0.0, 0.0, 12.0, 7.0], 0.25, Body::client());
+        let from = grid.locate(Vec3::new(1.5, 0.0, 1.5), 0.5).unwrap();
+        let to = grid.locate(Vec3::new(10.5, 0.0, 1.5), 0.5).unwrap();
+        let plain = run_hot_search(&grid, from, to, None).unwrap();
+        let biased = run_hot_search(&grid, from, to, Some(&live)).unwrap();
+        assert!(plain.nodes.iter().any(|&n| !grid.can_stand(n)), "unbiased path takes direct crouch corridor");
+        assert!(biased.nodes.iter().all(|&n| grid.can_stand(n)), "LinkBias must take standing detour around crouch corridor");
+
+        // When NO standing detour exists (roof covers entire width), LinkBias still finds the crouch route.
+        let mut crouch_only = Vec::new();
+        crouch_only.extend(quad(0.0, 0.0, 12.0, 3.0, 0.0));
+        crouch_only.extend(quad(4.0, 0.0, 8.0, 3.0, 1.35));
+        let grid_crouch = WalkGrid::build(&crouch_only, [0.0, 0.0, 12.0, 3.0], 0.25, Body::client());
+        let cf = grid_crouch.locate(Vec3::new(1.5, 0.0, 1.5), 0.5).unwrap();
+        let ct = grid_crouch.locate(Vec3::new(10.5, 0.0, 1.5), 0.5).unwrap();
+        let crouch_path = run_hot_search(&grid_crouch, cf, ct, Some(&live)).expect("must still traverse crouch when no detour exists");
+        assert!(crouch_path.nodes.iter().any(|&n| !grid_crouch.can_stand(n)));
+
+        // 2. Ledge jump vs short flat ramp detour (`ledge_yard` with ramp 2.5 m to the side):
+        let grid_ledge = ledge_yard(0.9, Some(3.5));
+        let lf = grid_ledge.locate(Vec3::new(8.5, 0.0, 1.0), 0.5).unwrap();
+        let lt = grid_ledge.locate(Vec3::new(11.5, 0.9, 1.0), 0.5).unwrap();
+        let biased_ledge = run_hot_search(&grid_ledge, lf, lt, Some(&live)).unwrap();
+        assert!(
+            !biased_ledge.kinds.contains(&LinkKind::Jump),
+            "LinkBias must take nearby ramp detour instead of ledge jump: {:?}",
+            biased_ledge.kinds
+        );
+        // Without any ramp, LinkBias still takes the ledge jump.
+        let grid_no_ramp = ledge_yard(0.9, None);
+        let nf = grid_no_ramp.locate(Vec3::new(8.5, 0.0, 1.0), 0.5).unwrap();
+        let nt = grid_no_ramp.locate(Vec3::new(11.5, 0.9, 1.0), 0.5).unwrap();
+        let forced_jump = run_hot_search(&grid_no_ramp, nf, nt, Some(&live)).expect("must take jump when no detour exists");
+        assert!(forced_jump.kinds.contains(&LinkKind::Jump));
+
+        // 3. Steep +0.50 m Walk step-up vs gentle walk detour:
+        // Direct path steps straight from y=0.0 to y=0.50 at x=6 (dy >= 0.40 -> +4.0 m);
+        // side detour at z=3.5..5.5 climbs two gentle 0.25 m steps (dy < 0.40 -> 0 extra).
+        let mut step_tris = Vec::new();
+        step_tris.extend(quad(0.0, 0.0, 6.0, 6.0, 0.0));
+        step_tris.extend(quad(6.0, 0.0, 12.0, 3.0, 0.50)); // steep +0.50 m step on z=0..3
+        step_tris.extend(quad(6.0, 3.0, 8.0, 6.0, 0.25)); // intermediate +0.25 m step on z=3..6
+        step_tris.extend(quad(8.0, 3.0, 12.0, 6.0, 0.50));
+        let grid_step = WalkGrid::build(&step_tris, [0.0, 0.0, 12.0, 6.0], 0.25, Body::client());
+        let sf = grid_step.locate(Vec3::new(4.5, 0.0, 1.5), 0.5).unwrap();
+        let st = grid_step.locate(Vec3::new(9.5, 0.50, 1.5), 0.5).unwrap();
+        let step_biased = run_hot_search(&grid_step, sf, st, Some(&live)).unwrap();
+        let took_steep = step_biased
+            .nodes
+            .windows(2)
+            .any(|w| grid_step.height[w[1] as usize] - grid_step.height[w[0] as usize] >= 0.40);
+        assert!(!took_steep, "LinkBias must take gentle step detour instead of >= 0.40 m step-up");
+
+        // 4. GapJump (+6/+10 m) and 1-failure failing_landings (+20 m) penalty verification:
+        // Two platforms separated by a 1.5 m gap (x = 8.0..9.5) with a flat bridge at z = 9.0..13.0.
+        let mut gap_tris = Vec::new();
+        gap_tris.extend(quad(0.0, 0.0, 8.0, 13.0, 0.0));
+        gap_tris.extend(quad(9.5, 0.0, 17.5, 13.0, 0.0));
+        gap_tris.extend(quad(8.0, 9.0, 9.5, 13.0, 0.0));
+        let grid_gap = WalkGrid::build_with_links(&gap_tris, [0.0, 0.0, 17.5, 13.0], 0.25, Body::client(), OffMeshLinks::Gaps);
+        let hot_gap = HotIndex::for_grid(&grid_gap);
+        let (ga, gb) = grid_gap
+            .floors_in([5.0, 1.0, 8.0, 3.0])
+            .flat_map(|u| grid_gap.links(u).map(move |(v, k)| (u, v, k)))
+            .find(|&(_, _, k)| k == LinkKind::GapJump)
+            .map(|(u, v, _)| (u, v))
+            .expect("a GapJump across the 1.5 m gap");
+        let base_extra = live.link_bias_extra(&grid_gap, &hot_gap, ga, gb, LinkKind::GapJump);
+        assert!(base_extra == 6.0 || base_extra == 10.0, "expected 6.0 or 10.0 GapJump bias, got {base_extra}");
+        let landing = grid_gap.position(gb);
+        let failing = [(landing.x, landing.y, landing.z)];
+        let fail_bias = LinkBias::link_bias_with_failing(&failing);
+        let fail_extra = fail_bias.link_bias_extra(&grid_gap, &hot_gap, ga, gb, LinkKind::GapJump);
+        assert!((fail_extra - (base_extra + 20.0)).abs() < 1e-4, "expected +20.0 failing penalty: {fail_extra} vs {base_extra}");
+
+        // With gap landings along z = 0..9 marked as failing (+20 m), route detours over the flat bridge at z = 9..13.
+        let gf = grid_gap.locate(Vec3::new(6.0, 0.0, 2.0), 0.5).unwrap();
+        let gt = grid_gap.locate(Vec3::new(11.5, 0.0, 2.0), 0.5).unwrap();
+        let fail_strip: Vec<(f32, f32, f32)> = (0..10).map(|i| (9.75, 0.0, i as f32)).collect();
+        let strip_bias = LinkBias::link_bias_with_failing(&fail_strip);
+        let detour_path = run_hot_search(&grid_gap, gf, gt, Some(&strip_bias)).unwrap();
+        assert!(
+            !detour_path.kinds.contains(&LinkKind::GapJump),
+            "failing_landings +20 m penalty must detour over flat bridge instead of jumping: {:?}",
+            detour_path.kinds
+        );
+
+        // Also verify sprint-takeoff GapJump (+10 m) beats a <= 8 m flat walk detour across a 2.5 m gap.
+        let mut sprint_gap_tris = Vec::new();
+        sprint_gap_tris.extend(quad(0.0, 0.0, 8.0, 8.0, 0.0));
+        sprint_gap_tris.extend(quad(10.5, 0.0, 18.5, 8.0, 0.0));
+        sprint_gap_tris.extend(quad(8.0, 5.0, 10.5, 8.0, 0.0)); // flat bridge ~6 m round-trip from z = 2.0
+        let grid_sg = WalkGrid::build_with_links(&sprint_gap_tris, [0.0, 0.0, 18.5, 8.0], 0.25, Body::client(), OffMeshLinks::Gaps);
+        let hot_sg = HotIndex::for_grid(&grid_sg);
+        if let Some((sa, sb)) = grid_sg
+            .floors_in([5.0, 1.0, 8.0, 3.0])
+            .flat_map(|u| grid_sg.links(u).map(move |(v, k)| (u, v, k)))
+            .find(|&(u, v, k)| {
+                k == LinkKind::GapJump
+                    && hot_sg.hot_off_link(&grid_sg, u, v).is_some_and(|l| {
+                        matches!(l.press, gap::Takeoff::Sprint(_) | gap::Takeoff::SprintHeld(_) | gap::Takeoff::Climb)
+                    })
+            })
+            .map(|(u, v, _)| (u, v))
+        {
+            assert!((live.link_bias_extra(&grid_sg, &hot_sg, sa, sb, LinkKind::GapJump) - 10.0).abs() < 1e-4);
+        }
+        let sg_from = grid_sg.locate(Vec3::new(6.0, 0.0, 2.0), 0.5).unwrap();
+        let sg_to = grid_sg.locate(Vec3::new(12.5, 0.0, 2.0), 0.5).unwrap();
+        let sg_path = run_hot_search(&grid_sg, sg_from, sg_to, Some(&live)).unwrap();
+        assert!(
+            !sg_path.kinds.contains(&LinkKind::GapJump),
+            "LinkBias must take <= 8 m bridge detour instead of sprint GapJump: {:?}",
+            sg_path.kinds
+        );
     }
 }
