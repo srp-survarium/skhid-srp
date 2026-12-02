@@ -63,11 +63,6 @@ impl Rect {
         Rect { left, top, right, bottom }
     }
 
-    /// The one pixel at (`x`, `y`).
-    pub const fn pixel(x: i32, y: i32) -> Rect {
-        Rect { left: x, top: y, right: x.wrapping_add(1), bottom: y.wrapping_add(1) }
-    }
-
     /// Whether the system's `self` is the clip asked for as `asked`: every
     /// edge within two pixels. Windows gives a program that does not scale
     /// itself (the game) the screen in its own pixels, and a clip told in
@@ -77,14 +72,6 @@ impl Rect {
             a.wrapping_sub(b).unsigned_abs() <= 2
         }
         near(self.left, asked.left) && near(self.top, asked.top) && near(self.right, asked.right) && near(self.bottom, asked.bottom)
-    }
-
-    /// A clip that holds the cursor still: a few pixels each way, whatever
-    /// the screen's scale made of one. No program keeps the cursor so but
-    /// to pin it.
-    pub const fn pins(self) -> bool {
-        const FEW: u32 = 8;
-        self.right.wrapping_sub(self.left).unsigned_abs() <= FEW && self.bottom.wrapping_sub(self.top).unsigned_abs() <= FEW
     }
 }
 
@@ -299,9 +286,9 @@ impl User32 {
         Window::of(unsafe { raw::engine_get_foreground_window(self.foreground) } as usize as u32)
     }
 
-    /// The pixel of the screen at the middle of `window`'s client area;
-    /// None for a window with none (minimized, gone).
-    pub fn middle(self, window: Window) -> Option<Rect> {
+    /// `window`'s client area on the screen; None for a window with none
+    /// (minimized, gone).
+    pub fn client(self, window: Window) -> Option<Rect> {
         let mut client = Rect { left: 0, top: 0, right: 0, bottom: 0 };
         // SAFETY: GetClientRect writes the RECT it is given.
         if unsafe { raw::engine_get_client_rect(self.client_rect, window.handle(), (&raw mut client).cast()) } == 0 {
@@ -310,12 +297,13 @@ impl User32 {
         if client.right <= 0 || client.bottom <= 0 {
             return None;
         }
-        let mut point = [client.right / 2, client.bottom / 2];
+        let mut corner = [0i32; 2];
         // SAFETY: ClientToScreen reads and writes the POINT it is given.
-        if unsafe { raw::engine_client_to_screen(self.to_screen, window.handle(), point.as_mut_ptr().cast()) } == 0 {
+        if unsafe { raw::engine_client_to_screen(self.to_screen, window.handle(), corner.as_mut_ptr().cast()) } == 0 {
             return None;
         }
-        Some(Rect::pixel(point[0], point[1]))
+        let [left, top] = corner;
+        Some(Rect { left, top, right: left.wrapping_add(client.right), bottom: top.wrapping_add(client.bottom) })
     }
 
     /// Where the cursor is kept now (the whole desktop when nowhere).
@@ -536,14 +524,11 @@ mod tests {
 
     #[test]
     fn a_clip_is_ours_within_the_screens_rounding() {
-        let asked = Rect::pixel(960, 540);
-        assert!(asked.is(asked) && asked.pins());
-        // a screen at 150 %: the pixel told came back a pixel off and wider
-        assert!(Rect::of(959, 540, 962, 541).is(asked));
-        assert!(!Rect::pixel(950, 540).is(asked), "another place");
-        let desktop = Rect::of(0, 0, 2560, 1440);
-        assert!(!desktop.is(asked) && !desktop.pins());
-        assert!(Rect::of(2400, 1350, 2404, 1354).pins(), "a pixel on a screen scaled 350 %");
+        let held = Rect::of(100, 50, 2020, 1130);
+        assert!(held.is(held));
+        assert!(Rect::of(99, 50, 2021, 1131).is(held), "a pixel off");
+        assert!(!Rect::of(110, 50, 2030, 1130).is(held), "another place");
+        assert!(!Rect::of(0, 0, 2560, 1440).is(held), "the desktop");
     }
 
     #[test]

@@ -11,9 +11,10 @@
 //! which no other program can hold, is posted to a window of the polling
 //! thread's own, and every poll takes all of it that has come: as fresh as
 //! the device's state was. Where the engine wanted the exclusive level, the
-//! cursor is kept at the middle of the game's window while it is in front,
-//! as DirectInput kept it still; elsewhere it is free, and the game's own
-//! cursor follows it as before.
+//! cursor is kept in the game's window's client area while it is in front,
+//! so no click leaves the game; it still moves there, as under DirectInput,
+//! since a match's own cursor (its menu, the kits) is the system's. Elsewhere
+//! it is free, and the game's own cursor follows it as before.
 //!
 //! When Windows refuses raw input, the engine's DirectInput code runs as it
 //! did (patch 202's lines then say what the device answers).
@@ -66,8 +67,9 @@ impl Pending {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cursor {
     Free,
-    /// In this rectangle, the system told so.
-    Kept(Rect),
+    /// In the rectangle `asked`, which the system holds as `held` (cut to
+    /// its screen, rounded by its scale), the system told so.
+    Kept { asked: Rect, held: Rect },
 }
 
 /// What to tell the system about the cursor.
@@ -79,15 +81,16 @@ pub enum Clip {
 
 impl Cursor {
     /// The cursor `wanted` in a rectangle (None: anywhere), `now` where the
-    /// system keeps it. The system is told only what it does not have. A
-    /// cursor of ours is freed while the system still pins it (ours, or
-    /// what the screen's scale made of ours); a wider clip is another
-    /// program's, set since, and is left alone.
-    pub fn then(self, wanted: Option<Rect>, now: impl FnOnce() -> Option<Rect>) -> (Cursor, Option<Clip>) {
+    /// system keeps it: what to tell it. It is told only what it does not
+    /// have; a cursor of ours is freed while the system still holds it so,
+    /// and another clip (another program's, set since) is left alone.
+    pub fn then(self, wanted: Option<Rect>, now: impl Fn() -> Option<Rect>) -> Option<Clip> {
+        let holds = |held: Rect| now().is_some_and(|now| now.is(held));
         match (self, wanted) {
-            (_, Some(rect)) => (Cursor::Kept(rect), (!now().is_some_and(|now| now.is(rect))).then_some(Clip::To(rect))),
-            (Cursor::Kept(_), None) => (Cursor::Free, now().is_some_and(Rect::pins).then_some(Clip::Off)),
-            (Cursor::Free, None) => (Cursor::Free, None),
+            (Cursor::Kept { asked, held }, Some(rect)) if asked == rect && holds(held) => None,
+            (_, Some(rect)) => Some(Clip::To(rect)),
+            (Cursor::Kept { held, .. }, None) => holds(held).then_some(Clip::Off),
+            (Cursor::Free, None) => None,
         }
     }
 }
@@ -115,17 +118,21 @@ struct Raw {
 impl Raw {
     fn keep(&mut self, wanted: Option<Rect>) {
         let user = self.user;
-        let (cursor, clip) = self.cursor.then(wanted, || user.clip());
-        self.cursor = cursor;
-        match clip {
-            Some(Clip::To(rect)) => user.confine(Some(rect)),
+        match self.cursor.then(wanted, || user.clip()) {
+            Some(Clip::To(asked)) => {
+                user.confine(Some(asked));
+                self.cursor = Cursor::Kept { asked, held: user.clip().unwrap_or(asked) };
+            }
             Some(Clip::Off) => user.confine(None),
             None => {}
         }
+        if wanted.is_none() {
+            self.cursor = Cursor::Free;
+        }
     }
 
-    /// The cursor where `level` wants it: at the window's middle for the
-    /// exclusive one while the window is in front, else free. Says whether
+    /// The cursor where `level` wants it: in the window's client area for
+    /// the exclusive one while the window is in front, else free. Says whether
     /// the window is in front, and writes a line when that changed: a mouse
     /// that does nothing with another window in front is in the log.
     fn hold(&mut self, window: Window, level: Level) -> bool {
@@ -139,7 +146,7 @@ impl Raw {
                 line(&[Text("raw_mouse: another window in front: no mouse input, "), Dec(self.packets), Text(" packets so far")]);
             }
         }
-        let wanted = if front && level == Level::Exclusive { self.user.middle(window) } else { None };
+        let wanted = if front && level == Level::Exclusive { self.user.client(window) } else { None };
         self.keep(wanted);
         front
     }
@@ -317,20 +324,24 @@ mod tests {
 
     #[test]
     fn the_system_is_told_only_what_it_does_not_have() {
-        let (middle, other) = (Rect::pixel(960, 540), Rect::pixel(1, 1));
+        let (client, moved) = (Rect::of(100, 50, 2020, 1130), Rect::of(700, 50, 2620, 1130));
+        // the window partly off a screen of 2560 x 1440: the system cuts the clip
+        let cut = Rect::of(700, 50, 2560, 1130);
+        let kept = Cursor::Kept { asked: client, held: client };
         let desktop = || -> Option<Rect> { None };
         // kept: told once, then only when the system lost it
-        assert_eq!(Cursor::Free.then(Some(middle), desktop), (Cursor::Kept(middle), Some(Clip::To(middle))));
-        assert_eq!(Cursor::Kept(middle).then(Some(middle), || Some(middle)), (Cursor::Kept(middle), None));
-        assert_eq!(Cursor::Kept(middle).then(Some(middle), desktop), (Cursor::Kept(middle), Some(Clip::To(middle))));
-        // the window moved
-        assert_eq!(Cursor::Kept(middle).then(Some(other), || Some(middle)), (Cursor::Kept(other), Some(Clip::To(other))));
-        // freed: a pin is taken off, ours or what the screen's scale made of it
-        assert_eq!(Cursor::Kept(middle).then(None, || Some(middle)), (Cursor::Free, Some(Clip::Off)));
-        assert_eq!(Cursor::Kept(middle).then(None, || Some(other)), (Cursor::Free, Some(Clip::Off)));
+        assert_eq!(Cursor::Free.then(Some(client), desktop), Some(Clip::To(client)));
+        assert_eq!(kept.then(Some(client), || Some(client)), None);
+        assert_eq!(kept.then(Some(client), desktop), Some(Clip::To(client)));
+        // the window moved; what the system made of the clip is ours
+        assert_eq!(kept.then(Some(moved), || Some(client)), Some(Clip::To(moved)));
+        let kept = Cursor::Kept { asked: moved, held: cut };
+        assert_eq!(kept.then(Some(moved), || Some(cut)), None);
+        // freed: ours is taken off
+        assert_eq!(kept.then(None, || Some(cut)), Some(Clip::Off));
         // another program's clip since, and no clip, are left
-        assert_eq!(Cursor::Kept(middle).then(None, || Some(Rect::of(0, 0, 800, 600))), (Cursor::Free, None));
-        assert_eq!(Cursor::Kept(middle).then(None, desktop), (Cursor::Free, None));
-        assert_eq!(Cursor::Free.then(None, || panic!("a free cursor asks nothing")), (Cursor::Free, None));
+        assert_eq!(kept.then(None, || Some(Rect::of(0, 0, 800, 600))), None);
+        assert_eq!(kept.then(None, desktop), None);
+        assert_eq!(Cursor::Free.then(None, || panic!("a free cursor asks nothing")), None);
     }
 }
