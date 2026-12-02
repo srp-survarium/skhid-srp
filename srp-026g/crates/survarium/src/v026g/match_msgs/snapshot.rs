@@ -64,6 +64,9 @@ pub mod event {
     pub const BRING_VICTORY_ITEM: usize = 6;
     pub const TEAMMATE_CURE: usize = 7;
     pub const TEAMMATE_RESCUE: usize = 8;
+    /// A battery's carrier killed, by ones (`victory_item_carrier_kill`; Research's
+    /// [`KILL_INVADER`]).
+    pub const CARRIER_KILL: usize = 10;
     pub const PARTICIPATING: usize = 11;
     pub const WON: usize = 12;
     pub const MELEE_KILL: usize = 13;
@@ -102,7 +105,7 @@ pub mod event {
     pub const RESEARCH_NEUTRALISE: usize = RECOVER_VICTORY_ITEM;
     /// an enemy killed inside a unit his team does not own, by ones (a
     /// battery carrier killed).
-    pub const KILL_INVADER: usize = 10;
+    pub const KILL_INVADER: usize = CARRIER_KILL;
 }
 
 /// The CRC a client reports in 0xDF for a world: boost's CRC-32 (the

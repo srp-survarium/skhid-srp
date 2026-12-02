@@ -44,9 +44,12 @@ hunts him. The rules below marked *(pick)* are mine and open to the owner's word
   be no count on top"); the held times are on the Tab list. At the start "Catch the Battery. Hold a battery for 2:00 to win"; at the end victory to
   the winner, defeat to the others. *(pick)*
 - **Tab list and results:** one ranking, as Free for all's, by held time, then kills, score, fewer
-  deaths, roster place; each row shows its held time in the score column's place (the owner, 2026-12-02: "no need for normal score, all sorting and all is done like this").
-- **Score and pay:** a kill is Free for all's 10; holding pays 5 for each 10 s held (60 for a
-  whole win). Pay and rating as Free for all's, the winner by held time. *(pick)*
+  deaths, roster place; each row shows its held time, m:ss, in the score column's place, on the Tab
+  list and on the results screen (the owner, 2026-12-02: "no need for normal score, all sorting and
+  all is done like this").
+- **Score and pay:** a kill is Free for all's 10, a battery carrier's too (the game's carrier kill
+  weighs nothing here); holding pays 5 for each 10 s held (60 for a whole win). Pay and rating as
+  Free for all's, the winner by held time. *(pick)*
 - **A free-for-all's version, "FFA: Catch the Battery"** (the owner, 2026-12-02, after his first
   match: "it should be ffa: catch the battery", "make sure it is the same as other FFA modes", "it
   has more or less the same % other common ffa modes have"): dealt as the twists are (`ffa.md`,
@@ -409,9 +412,9 @@ Built on 2026-12-01: the arena links and an exe builds with it (`link_026g.py`, 
     `set_parameterized_message` plays none; the battery's own sounds as in every mode. Left.
   - score: a carrier's killer counts event 10, "carrier kill" (`generate_killed_event`
     0x2DA1BD..0x2DA1DA: the victim's carried item, its slot +94h 0x246380 returns itself;
-    `on_player_killed` 0x2F4EB0), which the server weighs 5 in every mode but Research
-    (`CATCH_BATTERY_WEIGHTS` changes event 20 alone): a carrier's kill scores 15, not "Score and
-    pay"'s 10. Left: the owner's call, the server's weight.
+    `on_player_killed` 0x2F4EB0), which the server weighs 5 in the battery modes; mode 19 weighs
+    it 0 (`CATCH_BATTERY_WEIGHTS`, since 2026-12-02; until then a carrier's kill scored 15), so a
+    carrier's kill is "Score and pay"'s 10.
   - the statistics' take, drop and spot events: not counted (the guard above).
 - **Not done:** `check_catch_battery_026g.py`, the Unicorn check the patch's two vtable copies name
   (rust_patches.md: a slot's proof is its native dispatch check); it is for the release's checks.
@@ -503,8 +506,9 @@ or played:
   delay (`game.rs`, `observe`); its first terminal world owns the results, as a free-for-all's. A rule is
   plausible when it has no more batteries in play than the map, and no place held longer than play
   lasted or than the goal (`catch_battery::plausible`).
-- **Score and pay:** event 20 weighs 5 in mode 19 (`static_info::CATCH_BATTERY_WEIGHTS`: a mark of
-  10 s held, 60 for a whole win); its pay is held to a whole win's marks a place, 12
+- **Score and pay:** event 20 weighs 5 in mode 19 (`static_info::CATCH_BATTERY_WEIGHTS`,
+  `CATCH_BATTERY_MARK`: a mark of 10 s held, 60 for a whole win), event 10 (the game's carrier kill)
+  0 (a carrier's kill is a kill, 10); its pay is held to a whole win's marks a place, 12
   (`catch_battery::marks`, `reward_caps::Objectives::CatchBattery`, `catch_battery_cap`); the history
   counts no batteries for it.
 - **Results:** each result row carries its held time (`PlayerResult::held`, the match server's and the
@@ -514,6 +518,18 @@ or played:
   place) orders the results screen's columns (`rewards::solo_columns`, Free for all's the same with no
   held time) and the history's places; the screen's win is the player's own settlement
   (`solo_screen`). The history's `Winner::MostKills` is `Winner::Solo` (kept as `most_kills`).
+  - The match server's "winner None" and "standing None" (its end log, the settle log) are the
+    match's team winner and teams' standing, which a mode of each for himself has none of, as Free
+    for all's: the winners are judged by the lobby from each row's held time (`Judged::of`,
+    `Winners::LongestHeld`; `won` for the screen, pay, rating and quests), not from that field.
+  - The results screen's score column is the held time, m:ss (the owner, 2026-12-02, of the Tab
+    list's: "no need for normal score, all sorting and all is done like this"): the `97` row's score
+    is the whole seconds held, once the rows are ranked (`rewards::Shared::match_stats`); the lobby movie,
+    in game mode 19, ranks the rows as one list by it, then the server's order (`PlayerList.held`,
+    `heldStanding`), and writes it m:ss (`PlayerListRenderer`), with no teams' names or score, as
+    Free for all's. Only the screen reads those rows: pay, rating, quests, the history, the site's
+    match lists and the best player's title take the real score from the result's lines. The history
+    and the site show each player's real score for these matches, and keep no held time.
 - **Where it is played** (since 2026-12-02, "FFA: Catch the Battery"; until then a mode of its own
   with cards of its own in every pool): an open room's free-for-all card draws it as it draws a
   twist, by `twist::SHARES` (`Pick::CatchTheBattery`, 20), the lobby's FFA-only room's cards too.
@@ -566,9 +582,7 @@ or played:
 
 Not done, or waits:
 
-- The results screen cannot show a row's held time: the lobby's `97` row (`lobby::ResultRow`) has no
-  field for it, and the screen fills its rows from what the exe reads of it. The server ranks the rows
-  by it; the screen shows them in that order, with kills, deaths and score.
+- The results screen's held time (in the score column, above) is unseen: built, not played.
 - Nothing of the hud was seen: the held-time column's place and the bars' m:ss in their fields, the
   carriers' dot in game type 19 (`player_carry` is the battery modes' teammate carrier's) are as the
   code puts them, for the owner's look.

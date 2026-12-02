@@ -4,14 +4,14 @@
 //! score, quests and rating keep the counters as played.
 
 use survarium::v026g::match_msgs::snapshot::{Statistics, event};
-use survarium::v026g::match_msgs::static_info::CATCH_BATTERY_WEIGHTS;
+use survarium::v026g::match_msgs::static_info::CATCH_BATTERY_MARK;
 
 use super::battery_cap::cut;
 use super::research_cap::Cut;
 
 /// Each place's event 20 to `marks`, the most its rule counts in a match.
 pub(crate) fn cap(statistics: &mut Statistics, marks: u32) -> Vec<Cut> {
-    let weight = CATCH_BATTERY_WEIGHTS[0].1 as u32;
+    let weight = CATCH_BATTERY_MARK as u32;
     let mut cuts = Vec::new();
     for (place, player) in statistics.players.iter_mut().enumerate() {
         let counted = player.total(event::PUT_VICTORY_ITEM_IN_CONTAINER);

@@ -2825,7 +2825,21 @@ impl<'a> Shared<'a> {
                 if free_for_all {
                     solo_columns(&mut rows);
                 }
-                rows.into_iter().map(|(row, _)| row).collect()
+                // Catch the Battery's screen shows the held time in the score column, m:ss (the
+                // lobby movie's `PlayerList.held`; the owner, 2026-12-02: "no need for normal
+                // score, all sorting and all is done like this"): the row's score is the whole
+                // seconds held, once ranked. Its real score stays in pay, rating, history and the
+                // best player's title, which read the lines, never these rows.
+                let catch_battery = result.mode == GameMode::CatchTheBattery;
+                rows.into_iter()
+                    .map(|(row, held)| {
+                        if catch_battery {
+                            ResultRow { score: clamp_u16(held.seconds()), ..row }
+                        } else {
+                            row
+                        }
+                    })
+                    .collect()
             },
         }
     }

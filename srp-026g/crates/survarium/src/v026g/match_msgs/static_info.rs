@@ -176,11 +176,18 @@ pub const ARTEFACT_HUNT_WEIGHTS: [(usize, f32); 2] = [
     (event::BRING_VICTORY_ITEM, 50.0),
 ];
 
-/// What Catch the Battery (mode 19) weighs otherwise: its rule counts event 20 (by ones) each
-/// time a place's held time crosses a mark of
-/// 10 s (`catch_battery_rule::MARK_MS`); 5 each, 60 for a
-/// whole win's 12 (`catch-the-battery.md`, "Score").
-pub const CATCH_BATTERY_WEIGHTS: [(usize, f32); 1] = [(event::PUT_VICTORY_ITEM_IN_CONTAINER, 5.0)];
+/// What Catch the Battery (mode 19) weighs otherwise (`catch-the-battery.md`, "Score"): its rule
+/// counts event 20 (by ones) each time a place's held time crosses a mark of 10 s
+/// (`catch_battery_rule::MARK_MS`), [`CATCH_BATTERY_MARK`] each, 60 for a whole win's 12; and the
+/// game's carrier kill (event 10, counted when a battery's carrier is killed) weighs nothing: a
+/// kill of the carrier is a kill, Free for all's 10.
+pub const CATCH_BATTERY_WEIGHTS: [(usize, f32); 2] = [
+    (event::PUT_VICTORY_ITEM_IN_CONTAINER, CATCH_BATTERY_MARK),
+    (event::CARRIER_KILL, 0.0),
+];
+
+/// What a mark of 10 s held (event 20) scores in Catch the Battery.
+pub const CATCH_BATTERY_MARK: f32 = 5.0;
 
 /// What Freeze Tag (mode 12) weighs otherwise: a thaw (event 14, counted
 /// for each fighting teammate within reach of the body thawed) scores as a
