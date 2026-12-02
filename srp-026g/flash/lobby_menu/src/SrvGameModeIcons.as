@@ -11,7 +11,7 @@ package
    // twists, which have no config of their own (docs/notes/ffa.md, "Twists"): 7 Racket, 8 Saloon,
    // 9 Saloon (Winchester), 10 Roulette, 11 Pistols (two TT-33s crossed, in Racket's steel), shown
    // for Free for All's icon by the twist the room's match plays (forTwist); 12 Catch the Battery
-   // (`ui.icon` 11, GameModeIconCatchTheBattery: a battery with a bolt); each where the
+   // (`ui.icon` 11, GameModeIconCatchTheBattery: the kill feed's battery); each where the
    // protective device's 61 x 55 lies, in its place (frame 1's art hidden under it). The owner
    // picked the first five pictures (2026-11-22).
    public dynamic class SrvGameModeIcons extends MovieClip
