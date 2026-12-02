@@ -436,3 +436,5 @@ engine_com_query_interface	-	-	unsigned int engine_com_query_interface(void *obj
 engine_set_window_pos	0xaefec4	-	unsigned int engine_set_window_pos(void *window, void *after, unsigned int x, unsigned int y, unsigned int width, unsigned int height, unsigned int flags)	import	
 engine_get_monitor_info_a	0xaefe94	-	unsigned int engine_get_monitor_info_a(void *monitor, void *info)	import	
 engine_screen_metric	0xaeff04	-	unsigned int engine_screen_metric(unsigned int index)	import	
+engine_new_packet	0x37a0e0	EAX:receiver ESP+4:id	struct match_packet *engine_new_packet(struct match_client *client, unsigned int id)	thunk	
+engine_enqueue	0x379640	ESP+4:client ESP+8:packet	void engine_enqueue(struct match_client *client, struct match_packet *packet)	thunk	
