@@ -15,8 +15,9 @@
 //!   spawners); slots 15 and 16 the state and the lying batteries' records.
 //! - **The tick** (the world's second list, after the time rule's): the
 //!   carriers' held time and its score events (event 20, one a 10 s), the
-//!   batteries that come into play and the ones that return, at Free for
-//!   all's points.
+//!   batteries that come into play and the ones that return, at the map's
+//!   battery search spawners (as their battery), else at Free for all's
+//!   points.
 //! - **The statistics**: with no battery rule they keep no battery records;
 //!   a take, a drop or a spot reports to them, and is not counted.
 //! - **The hud**: the held times, the lying batteries and their returns (`catch_battery_update`,
@@ -28,7 +29,8 @@
 use core::ffi::CStr;
 
 use catch_battery_rule::{
-    Action, BatteryNow, Carriers, MAX_BATTERIES, PLACES, Params, Play, Point, RawParams, Rule, Tick, Time, choose,
+    Action, BatteryNow, Carriers, MAX_BATTERIES, MAX_SPAWNERS, PLACES, Params, Play, Point, RawParams, RawSpawner, Rule,
+    Spawners, Tick, Time, choose,
 };
 
 use crate::vostok::artefact_hunt::{self as hunt, RuleCore, RuleQuery, RuleReader, RuleWriter};
@@ -55,6 +57,9 @@ struct Catch {
     rule: RuleKey,
     world: Option<WorldKey>,
     params: Params,
+    /// Where the batteries appear: the map's battery search spawners; none,
+    /// Free for all's points.
+    spawners: Option<Spawners>,
     seed: u32,
     state: Rule,
 }
@@ -109,6 +114,25 @@ fn read_config(root: &ConfigTable<'_>) -> Result<Params, &'static str> {
     Params::new(values).map_err(|_| "parameters (seconds_to_win, victory_items_count, players_per_battery, return_after_s)")
 }
 
+/// `mode.catch_battery.spawners[] {position, rotation}` as the rule puts
+/// batteries at them; none without `mode.catch_battery`.
+fn read_spawners(root: &ConfigTable<'_>) -> Result<Option<Spawners>, &'static str> {
+    const KEY: &str = "catch_battery.spawners";
+    let mode = table(root, c"mode")?;
+    let Some(catch) = mode.get(c"catch_battery").map_err(|_| "catch_battery")? else { return Ok(None) };
+    let listed = catch.table().and_then(|catch| catch.required(c"spawners")?.entries()).map_err(|_| KEY)?;
+    if listed.len() > MAX_SPAWNERS {
+        return Err(KEY);
+    }
+    let mut given = [RawSpawner { position: [0.0; 3], rotation: [0.0; 3] }; MAX_SPAWNERS];
+    for (out, entry) in given.iter_mut().zip(listed.iter()) {
+        let entry = entry.and_then(|value| value.table()).map_err(|_| KEY)?;
+        let vector = |key: &CStr| entry.required(key).and_then(|value| value.vector()).map_err(|_| KEY);
+        *out = RawSpawner { position: vector(c"position")?, rotation: vector(c"rotation")? };
+    }
+    Spawners::parse(&given[..listed.len()]).map(Some).map_err(|_| KEY)
+}
+
 /// game::query_base_resources' start: the cook registered.
 pub fn on_register(ctx: &mut Context<'_>) -> Flow<NoExit> {
     // A taken class leaves the mode unloaded (its rule cannot be made).
@@ -121,9 +145,10 @@ pub fn on_register(ctx: &mut Context<'_>) -> Flow<NoExit> {
 pub fn on_cook_create(_: &OrigCtbCookCreate, cook: &mut CtbCook<'_>, query: &RuleQuery<'_>) -> u32 {
     let Some(root) = query.config() else { refused("mode (no config)") };
     let params = read_config(&root).unwrap_or_else(|key| refused(key));
+    let spawners = read_spawners(&root).unwrap_or_else(|key| refused(key));
     let Some(rule) = cook.make_rule(crate::vostok::catch_battery_rule_vtable_handle(), query) else { return 0 };
     let seed = query.seed().unwrap_or(0);
-    CATCH.with(cook.thread(), |catch| *catch = Some(Catch { rule, world: None, params, seed, state: Rule::NEW }));
+    CATCH.with(cook.thread(), |catch| *catch = Some(Catch { rule, world: None, params, spawners, seed, state: Rule::NEW }));
     TOLD.set(cook.thread(), Told::NEW);
     rule.address()
 }
@@ -268,16 +293,31 @@ fn battery_now(battery: &Battery<'_>) -> BatteryNow {
     if battery.held() || battery.being_taken() { BatteryNow::Held } else { BatteryNow::Lying }
 }
 
-/// Battery `number` put at a point drawn among Free for all's: nobody living
-/// near, nor another lying battery.
+/// Battery `number` put at a point drawn among the map's spawners (as the
+/// spawner puts its battery), else among Free for all's points (upright, a
+/// little over it): nobody living near, no lying battery, a returning one not
+/// where it lay.
 fn place_battery(world: &CatchWorld<'_>, rule: &CtbRule<'_>, catch: &Catch, number: u8, now: u32) {
     let Some(battery) = rule.battery(number) else { return };
-    let mut solo = [SoloPoint { position: [0.0; 3], radius: 0.0 }; MAX_POINTS];
-    let count = world.solo_points(&mut solo);
-    let mut points = [Point { position: [0.0; 3], radius: 0.0 }; MAX_POINTS];
-    for (point, at) in points.iter_mut().zip(&solo[..count]) {
-        *point = Point { position: at.position, radius: at.radius };
-    }
+    let mut points = [Point { position: [0.0; 3], radius: 0.0 }; POINTS];
+    let count = match &catch.spawners {
+        Some(spawners) => {
+            for (point, spawner) in points.iter_mut().zip(spawners.as_slice()) {
+                *point = spawner.point();
+            }
+            spawners.as_slice().len()
+        }
+        None => {
+            let mut solo = [SoloPoint { position: [0.0; 3], radius: 0.0 }; MAX_POINTS];
+            let count = world.solo_points(&mut solo);
+            for (point, at) in points.iter_mut().zip(&solo[..count]) {
+                *point = Point { position: at.position, radius: at.radius };
+            }
+            count
+        }
+    };
+    // Who stands near, and every lying battery: a returning one where it lies,
+    // so that it appears at another point.
     let mut near = [[0.0f32; 3]; PLACES + MAX_BATTERIES];
     let mut len = 0;
     let players = world.players();
@@ -287,18 +327,25 @@ fn place_battery(world: &CatchWorld<'_>, rule: &CtbRule<'_>, catch: &Catch, numb
             len += 1;
         }
     }
-    for other in (0..catch.state.batteries()).filter(|&other| other != number) {
+    for other in 0..catch.state.batteries() {
         if let Some(lying) = rule.battery(other).filter(|other| !other.held() && other.inserted()) {
             near[len] = lying.position();
             len += 1;
         }
     }
     let Some(index) = choose(&points[..count], &near[..len], catch.seed, Time::from_ms(now), number) else {
-        log::line(&[Piece::Text("catch_battery: no Free for all point to put a battery at")]);
+        log::line(&[Piece::Text("catch_battery: no point to put a battery at")]);
         return;
     };
-    battery.put_at(points[index].position);
+    match catch.spawners.as_ref().and_then(|spawners| spawners.as_slice().get(index)) {
+        Some(spawner) => battery.put_as_spawned(spawner),
+        None => battery.put_at(points[index].position),
+    }
 }
+
+/// The most points a battery is drawn among: a map's spawners or its Free
+/// for all points.
+const POINTS: usize = if MAX_SPAWNERS > MAX_POINTS { MAX_SPAWNERS } else { MAX_POINTS };
 
 /// The tick (the delegate's function): one step of the rule and its actions.
 pub fn on_tick(rule: &CtbTickRule<'_>, dt: u32, time: u32, _step: u32) {

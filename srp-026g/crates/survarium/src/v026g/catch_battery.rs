@@ -10,7 +10,7 @@
 use std::cmp::{Ordering, Reverse};
 
 use binary_config_parser::tree::{ConfigError, ConfigValue};
-pub use catch_battery_rule::{HeldMs, Limits, Params, Rule};
+pub use catch_battery_rule::{HeldMs, Limits, Params, Rule, Spawners};
 
 /// The rule's resource class (`docs/notes/catch-the-battery.md`, "The exe"): its cook is a copy of
 /// the gather rule's with three slots of the patch's.
@@ -27,8 +27,10 @@ pub const RULE_CLASSES: &[u16] = &[93, 91, RULE_CLASS, 94];
 pub const SPAWN_HISTORY_LEN: usize = srp_validate::world::SpawnHistory::LEN;
 
 /// A Catch the Battery config's `mode.parameters`, as its cook parses them (a config it cannot
-/// parse stops the game, and the server's data).
+/// parse stops the game, and the server's data). Its spawners too ([`spawners_of_mode`]), which
+/// the server only checks: it puts no battery.
 pub fn params_of_mode(mode: &ConfigValue) -> Result<Params, ConfigError> {
+    spawners_of_mode(mode)?;
     let parameters = mode.req("parameters")?;
     let int = |key: &str| -> Result<u32, ConfigError> {
         parameters
@@ -44,6 +46,27 @@ pub fn params_of_mode(mode: &ConfigValue) -> Result<Params, ConfigError> {
         return_after_s: int("return_after_s")?,
     };
     Params::new(raw).map_err(|why| ConfigError(format!("Catch the Battery's parameters {raw:?}: {why:?}")))
+}
+
+/// Where a config's batteries appear, as its cook reads it: `mode.catch_battery.spawners[]
+/// {position, rotation}` (the level's battery search spawners); none without `catch_battery`
+/// (Free for all's points).
+pub fn spawners_of_mode(mode: &ConfigValue) -> Result<Option<Spawners>, ConfigError> {
+    let Some(catch) = mode.get("catch_battery") else { return Ok(None) };
+    let raw = catch
+        .req("spawners")?
+        .children()
+        .into_iter()
+        .map(|spawner| {
+            Ok(catch_battery_rule::RawSpawner {
+                position: spawner.float3_at("position")?,
+                rotation: spawner.float3_at("rotation")?,
+            })
+        })
+        .collect::<Result<Vec<_>, ConfigError>>()?;
+    Spawners::parse(&raw)
+        .map(Some)
+        .map_err(|why| ConfigError(format!("Catch the Battery's `catch_battery.spawners`: {why:?}")))
 }
 
 /// The score marks a whole win counts (12 at 120 s): the most event 20 a place counts in a match

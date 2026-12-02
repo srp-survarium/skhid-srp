@@ -29,12 +29,15 @@ hunts him. The rules below marked *(pick)* are mine and open to the owner's word
   - By the players in the match now: a battery is added when the count first reaches 9 and 17.
     None is removed when players leave.
   - A player carries one battery at a time; his held time is one clock whichever he carries.
-- **Where a battery appears:** at one of the map's Free for all spawn points, drawn by the match's
-  seed among those with no player within 20 m (any point when none is clear). The first at the
-  countdown's end. *(pick: no points of its own to place on every map.)*
+- **Where a battery appears:** at one of the map's battery spawns of its battery search mode
+  (Protective device), as that mode puts its battery there (the owner, 2026-12-02: "if the map has
+  spawns for batteries from battery search mode, those spawns should be used instead"); on a map
+  without them (the STALKER ports), at one of its Free for all spawn points. Drawn by the match's
+  seed among those with no living player and no lying battery within 20 m (any point when none is
+  clear). The first at the countdown's end.
 - **A battery nobody takes for 60 s** (fallen out of the level, out of reach) appears again at
-  another point. The owner, 2026-12-02: "if the battery is not picked up by anyone in 1 minute it
-  respawns at another location".
+  another point: none within 20 m of where it lay, when one is clear. The owner, 2026-12-02: "if
+  the battery is not picked up by anyone in 1 minute it respawns at another location".
 - **Always on the map:** every battery, lying or carried, is on the corner minimap and on the Tab
   list's map of every player, all match long.
   - A carried one is its carrier's dot, shown as a battery.
@@ -214,14 +217,23 @@ inside one step") reads the world and acts; nothing else of the patch changes th
 - **How many** (`players_per_battery` 8): wanted = min(the items, max(1, ceil(players / 8))), players
   the core's places in the match (+18FD8h, patch 142's count). While fewer are in play, one more is
   inserted a tick, never taken out.
-- **Where**: the respawn rule's team-2 points (+190h, count +19Ch, 38h each, the position +8h, the
-  radius +34h: Free for all's, 20 m on every map), patch 142's own reads. The pool: points with no
-  living player inside their radius (and no other lying battery: a pick); none clear, every point. The
-  index: patch 142's integer mix of the options' seed, the time and the battery's number, modulo the
-  pool. Placed with the battery's own `insert` (vtable +9Ch, 0x300900: `set_transform`, physics in,
-  +2C8h 1, the last safe transform) at the point's position 0.3 m up (a pick: to be judged by look),
-  facing the point's yaw. Mode 3's tick inserts and re-inserts its batteries so in play (client_patch
-  §4, 0x3148A0); live since release.
+- **Where**: the map's battery search spawners when its config lists them
+  (`mode.catch_battery.spawners`, below), each 20 m round; else the respawn rule's team-2 points
+  (+190h, count +19Ch, 38h each, the position +8h, the radius +34h: Free for all's, 20 m on every
+  map), patch 142's own reads. The pool: points with nothing inside their radius of the living
+  players and the lying batteries, a returning one where it lies (so it appears elsewhere); none
+  clear, every point. The index: patch 142's integer mix of the options' seed, the time and the
+  battery's number, modulo the pool. Placed with the battery's own `insert` (vtable +9Ch, 0x300900:
+  `set_transform`, physics in, +2C8h 1, the last safe transform). Mode 3's tick inserts and
+  re-inserts its batteries so in play (client_patch §4, 0x3148A0); live since release.
+  - At a spawner, as the native spawner puts its battery (PROVEN, `load_spawner` 0x2F2230 read
+    2026-12-02): its `spawned_item`'s rotation (`create_rotation` 0x725E0, x87 sin and cos, the
+    engine's own: the native modes compute the same matrix at every game's load), then its
+    position (`create_translation` 0x573C0, `multiply_affine` 0xEE700, the rotation first): the
+    transform at the spawner's +18h, which mode 3's insert takes.
+  - At a Free for all point: upright, the point's position 0.3 m up (a pick: to be judged by look).
+  - The spawners are config, not world: every game reads the same config, so a world's bytes, the
+    world check and patch 87 are as before (`Limits` has no points).
 - **60 s** (`return_after_s` 60): each battery in play keeps the last tick it was carried or placed.
   Carried (battery+8, the user, set): now. Lying for 60 s: `remove` (vtable +A0h, 0x300690) and
   `insert` at a new point. That covers "fallen out of the level" (the battery itself goes back to
@@ -358,8 +370,10 @@ rule's bytes, little-endian, one definition in the crate for the game's serializ
 - **Batteries added in mid-match** cost nothing over a count fixed at the start: before the start
   none is in play either, so the reconcile at a load and the one insertion path are needed anyway;
   the addition is the tick's `while in play < wanted`.
-- **Free for all's points** against points of the mode's own: the respawn rule has them at run time;
-  points of its own need a list per map in the projects (Free for all's would change) and a read.
+- **The battery search spawners in the config** against reading them from the map's Protective
+  device project at run time: the mode loads Free for all's project, which has none; a second
+  project query is a second cook. The config's copy is made from the game files by the script.
+  Free for all's points stay for a map without them.
 - **A marker over a lying battery in the world, for everyone**: one hook more (the icons' rule search
   0x23AA46 takes type 7 too) and bit 2 set in each lying battery's mask (the native icon is drawn for
   a battery the viewer's side spotted). The map alone costs nothing.
@@ -406,7 +420,8 @@ Built on 2026-12-01: the arena links and an exe builds with it (`link_026g.py`, 
     time between the goal and the time played passed both checks and crashed every game that loaded
     it.)
   - a battery being taken (its usable users, +3Ch) is held for the 60 s return, as above;
-  - a battery is put upright, 0.3 m over the point, the point's facing not used;
+  - a battery is put at a battery search spawner as that mode's own (2026-12-02, above); at a Free
+    for all point upright, 0.3 m over it, the point's facing not used;
   - the tick's dt is the ms since the step before (PROVEN: atomic_tick's argument, 0x2D22D6..
     0x2D22E2, given on to every delegate, 0x2D1E54..0x2D1E5C);
   - the hud's update is always fourteen numbers (the count says how many batteries follow; ten
@@ -587,6 +602,15 @@ or played:
   `CTB_RULES` (93, 91, 482, 94), no `srp_twists_only` (Station and Military Warehouses play it too), on
   the map's Free for All project unchanged; maps_dict 600-648 (`ids.tsv`), in no default pool (above).
   Applied once over the players' files of revision 79: no unexpected difference.
+  - **Where its batteries appear** (2026-12-02): 44 of the 49, each level and weather whose
+    Protective device (mode 2; Blackout's copy left out) project has battery spawners, also get
+    `mode.catch_battery.spawners[] {position, rotation}` (vectors), each spawner's `spawned_item` read
+    from that project in the game files (`battery_spawners`; the same level's frame, checked), in its
+    order: 22 to 51 a map. The five STALKER ports have no battery mode and none. The domain
+    (`catch_battery_rule::Spawners::parse`, the exe's cook and the server's `spawners_of_mode`
+    alike; a config outside it stops the game and is refused by the server's data): 1 to 64
+    spawners, each coordinate within 100 km, each angle within a whole turn (the data's are within
+    3.142). `content_edit.py`'s `add_value` takes `"vectors": true` for the list of tables.
 - **The hud movie:** `root.catch_battery_update(own, top, target, count, whole, x0, y0, left0, ...)`,
   parsed once (`CatchBatteryState`, the time it came with it; a call outside its domains is
   refused): the top bar is the match timer alone (`FfaProgress`, as Free for all's; the update's own,

@@ -1,10 +1,12 @@
-//! Where a battery appears: one of the map's Free for all points, drawn from
-//! the match's seed among those nobody stands near.
+//! Where a battery appears: one of the map's points (its battery search
+//! spawners, [`crate::Spawners`], else Free for all's points), drawn from the
+//! match's seed among those nobody stands near.
 
 use crate::time::Time;
 
-/// A point a battery may appear at: the respawn rule's team-2 point's
-/// position and its enemy radius (20 m on every Free for all map).
+/// A point a battery may appear at: a spawner ([`crate::Spawner::point`]),
+/// or the respawn rule's team-2 point's position and its enemy radius (20 m
+/// on every Free for all map).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Point {
     pub position: [f32; 3],
@@ -30,9 +32,9 @@ fn mix(seed: u32, now: Time, battery: u8) -> u32 {
 }
 
 /// The point battery `battery` appears at `now`: among the points with
-/// nothing of `near` (living players, the other lying batteries) inside
-/// their radius, in map order, the seed's draw; any point when none is
-/// clear; none without points.
+/// nothing of `near` (living players, the lying batteries, a returning one
+/// where it lies) inside their radius, in map order, the seed's draw; any
+/// point when none is clear; none without points.
 pub fn choose(points: &[Point], near: &[[f32; 3]], seed: u32, now: Time, battery: u8) -> Option<usize> {
     let clear = |point: &Point| near.iter().all(|&at| distance_squared(point.position, at) >= point.radius * point.radius);
     let pool = points.iter().filter(|point| clear(point)).count();

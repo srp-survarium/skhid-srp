@@ -7908,7 +7908,10 @@ had at least 2,083,568 bytes of writable stack below ESP.
 Mode 19: rule class 482, a native gather rule object of type 7 whose cook is a copy of the client
 gather cook's (its own query makes the map's `victory_items_count` batteries; the project's spawners
 and containers are skipped for it and the query finished at the second), holds the batteries, puts
-them at Free for all's points, returns one left lying 60 s, counts each place's held time and an
+them at the map's battery search spawners its config lists (`mode.catch_battery.spawners`, as the
+native spawner puts its battery: `engine_create_rotation` 0x725E0 of the spawned item's rotation,
+then its position), else at Free for all's points, returns one left lying 60 s at another point,
+counts each place's held time and an
 event 20 a 10 s held, and writes its state and the lying batteries' records after patch 142's spawn
 history. A battery's statistics event with no battery rule counts nothing. A carrier is on every
 minimap; the hud movie gets `root.catch_battery_update` (with each lying battery's ms until it returns,

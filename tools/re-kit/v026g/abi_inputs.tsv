@@ -7127,6 +7127,8 @@ va	name	location	role	basis
 0x00156a80	vostok::render::find_streamable_texture_info [descriptive]	entry ESP+4	texture pointer to find	observed
 0x00153730	vostok::buffer_vector<vostok::render::streaming_ready_texture>::destroy(iterator, iterator const&)	EAX	first ready-texture entry to destroy	observed
 0x00153730	vostok::buffer_vector<vostok::render::streaming_ready_texture>::destroy(iterator, iterator const&)	EDI	pointer to the past-last entry pointer	observed
+0x002f2230	survarium::gather_victory_items_rule_cook::load_spawner [descriptive]	entry ESP+4	the spawner written (0x64 bytes, engine_malloc 0xE4F90 in 0x2F2880's loop)	observed
+0x002f2230	survarium::gather_victory_items_rule_cook::load_spawner [descriptive]	entry ESP+8	the project's victory_item_spawners entry (a binary config table)	observed
 0x002f2880	survarium::gather_victory_items_rule_cook::on_project_and_items_loaded [descriptive]	ECX	the cook	observed
 0x002f2880	survarium::gather_victory_items_rule_cook::on_project_and_items_loaded [descriptive]	entry ESP+4	the query: +38h the results' count, +12Ch + 2E0h x i result i's resource (0 the project, then the batteries)	observed
 0x002f2880	survarium::gather_victory_items_rule_cook::on_project_and_items_loaded [descriptive]	entry ESP+8	the create's argument (pushed to slot 9, 0x2F28AE)	observed

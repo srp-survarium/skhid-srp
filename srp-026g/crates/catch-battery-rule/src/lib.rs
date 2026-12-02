@@ -15,12 +15,14 @@
 mod params;
 mod place;
 mod rule;
+mod spawner;
 mod time;
 mod wire;
 
 pub use params::{Limits, ParamError, Params, RawParams};
 pub use place::{Point, choose};
 pub use rule::{Action, Actions, BatteryNow, Carriers, MARK_MS, Play, Rule, Tick};
+pub use spawner::{MAX_SPAWNERS, RawSpawner, SPAWNER_CLEAR_M, Spawner, SpawnerError, Spawners};
 pub use time::{HeldMs, Time};
 pub use wire::{Field, ReadBack, Value, WireError};
 

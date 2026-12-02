@@ -303,11 +303,30 @@ impl<'t> Battery<'t> {
         [matrix[12], matrix[13], matrix[14]]
     }
 
-    /// Into the world at `at` (upright, [`LIFT`] over it), out of it first
-    /// when it is in (as mode 3's tick 0x3148A0 moves its batteries).
+    /// Into the world at `at` (upright, [`LIFT`] over it): a Free for all
+    /// point's.
     pub fn put_at(&self, at: [f32; 3]) {
+        self.insert([1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, at[0], at[1] + LIFT, at[2], 1.0]);
+    }
+
+    /// Into the world as a Protective device spawner puts its battery
+    /// (victory_item_spawner's load 0x2F2230: its `spawned_item` rotation,
+    /// create_rotation 0x725E0, then its position, multiply_affine 0xEE700).
+    pub fn put_as_spawned(&self, spawner: &catch_battery_rule::Spawner) {
+        let mut matrix = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+        let angles = spawner.rotation();
+        // SAFETY: create_rotation writes the 16 floats of our local matrix
+        // from the three of our local angles, nothing else (0x725E0..0x727A9).
+        unsafe { raw::engine_create_rotation(matrix.as_mut_ptr(), angles.as_ptr()) };
+        let [x, y, z] = spawner.position();
+        matrix[12..15].copy_from_slice(&[x, y, z]);
+        self.insert(matrix);
+    }
+
+    /// Into the world with `matrix`, out of it first when it is in (as mode
+    /// 3's tick 0x3148A0 moves its batteries).
+    fn insert(&self, matrix: [f32; 16]) {
         let _ = self.thread;
-        let matrix = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, at[0], at[1] + LIFT, at[2], 1.0];
         // SAFETY: the live battery on the simulation's thread; its own
         // virtuals (the client's insert adds its model to the scene); the
         // matrix a local the insert copies before it returns.

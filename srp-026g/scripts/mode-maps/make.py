@@ -63,6 +63,10 @@ has every Free for All list of release/content.tsv applied and not this one:
   the kill target (kills_to_win), no srp_twists_only, its rule classes CTB_RULES; its
   maps_dict row of ids.tsv (CTB_FIRST_ID for the first). Free for All's own configs and projects are
   not touched. Its rows go after the dictionary's last row.
+- Where its batteries appear: a level and weather whose Protective device (mode 2, battery search)
+  project has battery spawners gets them as mode.catch_battery.spawners[] {position, rotation}, each
+  spawner's spawned_item (where the native spawner puts its battery); the others none (the rule then
+  takes Free for All's points). The --base needs those projects too.
 """
 import argparse
 import copy
@@ -100,6 +104,9 @@ CTB_PARAMETERS = {'victory_items_count': 3, 'seconds_to_win': 120, 'players_per_
 # 482), the kd stats. The one place they are set for its configs; the server's are
 # survarium::v026g::catch_battery::RULE_CLASSES, and it refuses data whose differ.
 CTB_RULES = [93, 91, 482, 94]
+# Protective device (battery search), whose spawners are a level's battery places; the most a
+# Catch the Battery config lists (catch_battery_rule::MAX_SPAWNERS).
+BATTERY_SEARCH, CTB_MAX_SPAWNERS = 2, 64
 # The first ids of a mode ids.tsv has none of: past Artifact Hunt's 300-326, over a byte (exe patch
 # 154); Freeze Tag's apart, with room for Artifact Hunt's to grow; Catch the Battery's past every id
 # taken on 2026-12-01 (552, Vostok Radar Station v0.69's Free for All).
@@ -279,6 +286,35 @@ def free_for_alls(base, dictionary):
     return maps
 
 
+def battery_spawners(base, dictionary):
+    """{(level, weather): (project, spawners)} of the maps_dict configs of Protective device (mode 2,
+    battery search; Blackout's variant left out) whose project the data has: its
+    server_objects.victory_item_spawners, each as the native spawner puts its battery (its
+    spawned_item's position and rotation, victory_item_spawner's load 0x2F2230)."""
+    maps = {}
+    for entry in dictionary:
+        path = base / (MODES_DIR + entry['cfg_mode_name'])
+        if not path.exists():
+            continue
+        mode = bcw.loads(path.read_bytes())['mode']
+        making = mode.get('match_making_params', {})
+        project = making.get('map_name', '')
+        if mode['mode'] != BATTERY_SEARCH or 'srp_variant' in mode or not (base / project_file(project)).exists():
+            continue
+        key = (making['map_id'], making['map_weather_id'])
+        if key in maps:
+            sys.exit(f"level {key[0]} weather {key[1]}: two Protective device configs, {maps[key][0]} and {project}")
+        spawners = []
+        for spawner in load(base, project_file(project))['server_objects'].get('victory_item_spawners', []):
+            item = spawner.get('spawned_item')
+            if item is None:
+                sys.exit(f"{project}: {spawner['full_name']} has no spawned_item (the native puts it otherwise)")
+            spawners.append({'position': list(item['position']), 'rotation': list(item['rotation'])})
+        if spawners:
+            maps[key] = (project, spawners)
+    return maps
+
+
 def rules_edits(target, have, want):
     """set, remove_item and append_item edits that make the rule list `have` `want`: each item both
     have that differs set in place, `have`'s past `want`'s length out, `want`'s past `have`'s in."""
@@ -289,10 +325,10 @@ def rules_edits(target, have, want):
             [{'file': target, 'path': path, 'value': value} for value in want[len(have):]])
 
 
-def catch_battery_edits(free, anchor, ids):
+def catch_battery_edits(free, batteries, anchor, ids):
     edits = {'_about': '', 'copy': [], 'set': [], 'remove_key': [], 'add_value': [], 'replace_string': [],
              'remove_item': [], 'append_item': [], 'add_entry': []}
-    rows = []
+    rows, spawned = [], []
     for key in sorted(free, key=order):
         cfg, mode = free[key]
         name = cfg.rsplit('/', 1)[-1]
@@ -311,6 +347,14 @@ def catch_battery_edits(free, anchor, ids):
         edits['remove_key'].append({'files': target, 'keys': gone})
         edits['add_value'] += [{'files': [target], 'table': 'mode/parameters', 'key': key, 'value': value}
                                for key, value in CTB_PARAMETERS.items()]
+        if key in batteries:
+            # The level's battery search spawners, where its batteries appear (the owner, 2026-12-02).
+            project, spawners = batteries[key]
+            if project.split('/')[0] != mode['match_making_params']['map_name'].split('/')[0]:
+                sys.exit(f'{cfg}: its Protective device plays {project}, another level\'s frame')
+            edits['add_value'].append({'files': [target], 'table': 'mode', 'key': 'catch_battery',
+                                       'value': {'spawners': spawners}, 'vectors': True})
+            spawned.append((name, project, len(spawners)))
         edits['replace_string'] += [{'files': target, 'from': 'st_mode_08_name', 'to': 'st_mode_19_name'},
                                     {'files': target, 'from': 'st_mode_08_description', 'to': 'st_mode_19_description'}]
         sets, out, into = rules_edits(target, mode['rules'], CTB_RULES)
@@ -328,10 +372,18 @@ def catch_battery_edits(free, anchor, ids):
         + ', '.join(f'{key} {value}' for key, value in CTB_PARAMETERS.items())
         + f' in place of kills_to_win, no srp_twists_only, rules {CTB_RULES} with the rule\'s class 482), '
         f'maps_dict {spans(r[0] for r in rows)}. '
+        f'The {len(spawned)} of a level and weather with a Protective device (mode 2, battery search) whose '
+        'project has battery spawners also have mode.catch_battery.spawners: each spawner\'s spawned_item '
+        '{position, rotation}, where the batteries appear (the owner, 2026-12-02: "if the map has spawns for '
+        'batteries from battery search mode, those spawns should be used instead"); the others put them at '
+        'Free for All\'s points. '
         'Free for All\'s own configs and projects untouched. Generated by scripts/mode-maps/make.py '
         '--catch-battery, after every list that makes or edits a Free for All config (its rows after the '
         'dictionary\'s last).')
-    return edits, rows
+    for name, project, count in spawned:
+        if count > CTB_MAX_SPAWNERS:
+            sys.exit(f'{name}: {count} spawners in {project}, more than the rule takes ({CTB_MAX_SPAWNERS})')
+    return edits, rows, spawned
 
 
 # ---- Artifact Hunt -------------------------------------------------------------------------
@@ -630,12 +682,15 @@ def main():
     if args.catch_battery:
         # Its base has Freeze Tag's and Artifact Hunt's lists applied: their rows of ids.tsv are in it.
         ids = Ids((taken | listed_ids()) - {row[3] for row in Ids(set()).rows if row[2] != CTB_MODE})
-        ctb, ctb_rows = catch_battery_edits(free_for_alls(args.base, dictionary), last, ids)
+        ctb, ctb_rows, spawned = catch_battery_edits(free_for_alls(args.base, dictionary),
+                                                     battery_spawners(args.base, dictionary), last, ids)
         new = [row[0] for row in ctb_rows]
         if taken & set(new) or len(set(new)) != len(new):
             sys.exit(f'maps_dict ids taken or twice: {sorted(taken & set(new))}')
         print(f'Catch the Battery {len(ctb_rows)} new:')
         print('\n'.join(f'  {map_id} {cfg} ({project})' for map_id, cfg, project in ctb_rows))
+        print(f'{len(spawned)} with battery spawners:')
+        print('\n'.join(f'  {name}: {count} of {project}' for name, project, count in spawned))
         if args.write:
             ids.write()
             dump_edits(ctb, args.write / CTB_EDITS)
