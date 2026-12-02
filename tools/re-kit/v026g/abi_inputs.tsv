@@ -3663,8 +3663,6 @@ va	name	location	role	basis
 0x00379320	vostok::network::match_client::set_connection_ports	stack+20	second low16-bit port capture	inferred
 0x00379480	vostok::network::enqueue_impl	entry ESP+4	implementation-pointer slot	observed
 0x00379480	vostok::network::enqueue_impl	entry ESP+8	source packet	observed
-0x00379640	vostok::network::match_client::enqueue	stack+4	match client receiver	inferred
-0x00379640	vostok::network::match_client::enqueue	stack+8	queued value retained in command field34 and passed to queue helper	inferred
 0x00379760	vostok::network::match_client::send_queued_packets	stack+4	match client receiver	inferred
 0x00379760	vostok::network::match_client::send_queued_packets	stack+8	32-bit send argument copied into callback capture; exact role unverified	inferred
 0x003798b0	vostok::network::match_client::send_heart_beat	ECX	match-client receiver	observed
@@ -3677,7 +3675,6 @@ va	name	location	role	basis
 0x00379f20	vostok::network::match_client::on_disconnect	ECX	match-client receiver	observed
 0x00379f20	vostok::network::match_client::on_disconnect	entry ESP+4	forwarded disconnect event	observed
 0x0037a0e0	vostok::network::match_client::new_packet	EAX	match-client receiver	observed
-0x0037a0e0	vostok::network::match_client::new_packet	entry ESP+4	channel value forwarded to initialization	observed
 0x0037a140	vostok::network::match_client::stats	EAX	match-client receiver	observed
 0x003860f0	vostok::network::match_client_impl::clone_packet	ECX	implementation receiver	observed
 0x003860f0	vostok::network::match_client_impl::clone_packet	EAX	source packet	observed
@@ -7154,3 +7151,6 @@ va	name	location	role	basis
 0x003a6cb0	vostok::animation::mixing::shift_animation_node_time	entry ESP+4	animation root from tree+4 or previous node+34h	observed
 0x003a6cb0	vostok::animation::mixing::shift_animation_node_time	entry ESP+8	elapsed time in milliseconds, added to each active channel at node.state+80h/+90h/+A0h	observed
 0x002d86e0	survarium::base_player::apply_new_input	at 0x2D86EE..0x2D8741	the two early-outs exactly: m_is_alive [player+33Ch] 0 leaves (0x2D86F5); else the input actions (+4) equal to [player+330h] and both halves of its own turn (+0, +2, half_to_float 0xF66D0) equal to 0.0 (ucomiss: -0.0 too, a NaN not) leave (0x2D8741). The stored turn +32Ch is not compared; every other input is applied (0x2D8747)	observed
+0x0037a0e0	vostok::network::match_client::new_packet	entry ESP+4	the message's id, its first byte on the wire (push 46h at 0x27095C, send_apply_decal; push 4Eh at 0x26B691, find_players)	observed
+0x00379640	vostok::network::match_client::enqueue	entry ESP+4	the match client the message was begun on, the lobby client+8 for the lobby's (push ebp at 0x270A0F, send_apply_decal)	observed
+0x00379640	vostok::network::match_client::enqueue	entry ESP+8	the packet new_packet gave, its fields written (push edi at 0x270A0E, send_apply_decal; shared_upgrades_026g.asm's drop_upgrade the same)	observed

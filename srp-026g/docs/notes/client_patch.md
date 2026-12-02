@@ -5734,3 +5734,44 @@ the flip model; without it nothing changes.
   monitor, a scaled (DPI) monitor; the frame rate and pacing against the window and the exclusive
   fullscreen; AMD's Vulkan driver under DXVK with a popup that is not topmost (DXGI's rule takes it).
   **Not played.**
+
+### 3.127 An item's form switched from the lobby movie: `46 0B` (written 2026-12-02, README patch 276; the rules: `visor-switch.md`) — read in the code; built, no check run, not played
+
+The item menu's Close visor / Open visor (the "Keeper" helmet, `edge_helmet_5` 202 and its closed
+form 1820) calls `ExternalInterface.call("srp_switch_form", item)` with the item's id. The exe makes
+it srp's lobby request **`46 0B <u32 item>`**, a sub of the inventory family the stock client never
+sends (its subs stop at `0A`, items.md). The server checks the item is the account's and one of a
+pair the game data names, swaps its dict id, applies the covering rule to every kit and sends the
+account, as after patch 207's `46 05`: the patch itself changes nothing in the client's inventory.
+
+**The site** is patch 207's `lobby.callback` (3.111), as a lohook chain: 207 first (order 1), 276
+second (order 2); each takes its own method (EAX 1, the `done` exit) and passes every other call on.
+The call is parsed there: exactly one argument (the frame's count), a whole number a u32 holds (a
+GFx uint, an int not below 0 or a Number, as 207 reads them), an item of the account's inventory
+(lc+1EA978h..+1EA97Ch, as find_item_by_id), and the lobby connection up (lc+1E55C8h's connection,
+its state 0 or 4, as every messaging sender checks first, 0x28C1B6..0x28C1D6). Else nothing is sent
+and the patches' refusal log says why.
+
+**How a lobby request is written** (read in send_apply_decal 0x270950, messaging_client::find_players
+0x26B660 and patch 30's drop_upgrade, which writes `46 02` by hand the same way):
+
+- the lobby client's match client is at **lc+8** (`lea ebp,[ebx+8]`, 0x270959; find_players
+  `add eax,8`, 0x26B66F): a `vostok::network::match_client`, its +1E55C0h the link slot
+  (lc+1E55C8h), its +0 the packet pool;
+- **match_client::new_packet 0x37A0E0** (EAX the match client, ESP+4 the message's id: `push 46h`
+  0x27095C, `push 4Eh` 0x26B691; `ret 4`; EAX the packet) takes a 2C0h-byte packet from the pool
+  with the id; without a connection it begins one all the same (0x37A12A), so the patch checks the
+  connection first, as the messaging senders do;
+- the fields are appended to the packet's buffer (packet+2A8h is its `buffer_writer`, whose +14h,
+  packet+2BCh, is the mutable_buffer {.., bytes +4, capacity +8, count +0Ch}): send_apply_decal
+  resizes it (mutable_buffer::resize 0x7AB30) and stores at the old count; the patch calls the
+  game's own field writers w<unsigned char> 0x1F3DE0 and w<unsigned int> 0x1F48A0 (engine library
+  rows already, 0.5), which do the same (0x1F3E78..0x1F3E95, 0x1F4938..0x1F4955);
+- **match_client::enqueue 0x379640** (ESP+4 the match client, ESP+8 the packet: `push edi / push
+  ebp` at 0x270A0E; `ret 8`) queues it on the link.
+
+New engine rows `engine_new_packet` and `engine_enqueue`; a new field `survarium::lobby_client`
+`transport` (+8, `obj<vostok::network::match_client>`); re-kit: observed abi_inputs rows for
+0x37A0E0's ESP+4 and 0x379640's two slots (the earlier ones were inferred). On the wire: `46 0B`
+and the item id, little-endian: 6 bytes. Nothing a match computes. **Not played**; no Unicorn check
+yet.

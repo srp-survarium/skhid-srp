@@ -368,6 +368,7 @@ survarium::explode_frame	manager	0x4	ptr<survarium::bullet_manager>	bullet_manag
 survarium::explode_frame	centre	0x8	ptr<f32>	its second: the blast's centre, a float3 (a grenade's transform +30h 0x30A4E6, a trap's +1D0h 0x30571E)
 
 survarium::lobby_client	quest_faction	0x1EA998	u32	the account's quest faction, 0x8E's last byte (0x2717CF; 0 none, factions_dict 1..4)
+survarium::lobby_client	transport	0x8	obj<vostok::network::match_client>	the lobby connection's match client, which every lobby request is begun and sent on (lea ebp,[ebx+8] at 0x270959 for new_packet 0x37A0E0 and enqueue 0x379640, send_apply_decal; find_players 0x26B66F); its +1E55C0h is the lobby client's link (+1E55C8h)
 survarium::lobby_client	active_kit	0x1EA964	u32	the active kit's profile id: the kit accept_decal_edit's 46 05 names (0x263A52: [lc+1EA964h] pushed for send_apply_decal 0x270950)
 survarium::lobby_client	inventory	0x1EA978	obj<survarium::item_records>	the account's inventory: its item records' begin and end (+1EA97Ch; find_item_by_id 0x277AA0 searches them, send_apply_decal 0x270A1E, copy_account_items 0x270342)
 survarium::lobby_client	squad_revision	0x1EAAA0	u32	0xA1's revision (read_squad_info 0x2748BC)

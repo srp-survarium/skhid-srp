@@ -34,6 +34,11 @@ pub struct Item {
     pub like: Option<u16>,
     /// The modifications of its own a new item comes with (`srp_start`).
     pub start: Vec<u32>,
+    /// The item this one is another form of (`srp_form`, by its name): the
+    /// same item switched in the lobby (`docs/notes/visor-switch.md`), the
+    /// closed Keeper of the open one. The named item is no form itself and
+    /// has no other.
+    pub form_of: Option<u16>,
 }
 
 /// A row of `shop_bundles_dict`. The bundle's config has only its name,
@@ -205,11 +210,15 @@ impl Dictionary {
         let root = ConfigValue::parse(dictionaries)?;
 
         let mut entries = rows(&root, "items_dict", |item| {
-            let like = item.get("srp_like").map(|name| {
-                name.as_str()
-                    .map(str::to_owned)
-                    .ok_or_else(|| ConfigError("`srp_like` is not a name".into()))
-            });
+            let name_at = |key: &str| {
+                item.get(key).map(|name| {
+                    name.as_str()
+                        .map(str::to_owned)
+                        .ok_or_else(|| ConfigError(format!("`{key}` is not a name")))
+                })
+            };
+            let like = name_at("srp_like");
+            let form = name_at("srp_form").transpose()?;
             let start = item.get("srp_start").map_or(Ok(Vec::new()), |ids| {
                 let ConfigValue::Indexed(ids) = ids else {
                     return Err(ConfigError("`srp_start` is not a list of ids".into()));
@@ -232,8 +241,9 @@ impl Dictionary {
                 cfg_name: item.str_at("cfg_name")?.to_owned(),
                 like: None,
                 start,
+                form_of: None,
             };
-            Ok((entry, like.transpose()?))
+            Ok((entry, (like.transpose()?, form)))
         })?;
         entries.sort_by_key(|(item, _)| item.dict_id);
         let plain = |item: &Item, name: &str| {
@@ -245,7 +255,7 @@ impl Dictionary {
             };
             let mut named = entries.iter().filter(|(other, _)| other.name == name);
             match (named.next(), named.next()) {
-                (Some((plain, None)), None)
+                (Some((plain, (None, _))), None)
                     if plain.dict_id != item.dict_id && plain.category == item.category =>
                 {
                     Ok(plain.dict_id)
@@ -257,12 +267,37 @@ impl Dictionary {
         };
         let likes = entries
             .iter()
-            .map(|(item, like)| like.as_deref().map(|name| plain(item, name)).transpose())
+            .map(|(item, (like, _))| like.as_deref().map(|name| plain(item, name)).transpose())
+            .collect::<Result<Vec<_>, _>>()?;
+        // A form names another item of its category that names none itself,
+        // and no other form names it.
+        let base = |item: &Item, name: &str| {
+            let refuse = |why: &str| {
+                ConfigError(format!("item {} `{}`: srp_form `{name}` {why}", item.dict_id, item.name))
+            };
+            let mut named = entries.iter().filter(|(other, _)| other.name == name);
+            let others = entries.iter().filter(|(other, (_, form))| {
+                other.dict_id != item.dict_id && form.as_deref() == Some(name)
+            });
+            match (named.next(), named.next()) {
+                (Some((base, (_, None))), None)
+                    if base.dict_id != item.dict_id && base.category == item.category =>
+                {
+                    if others.count() == 0 { Ok(base.dict_id) } else { Err(refuse("has another form")) }
+                }
+                (Some(_), None) => Err(refuse("is not another item of its category without a form")),
+                (None, _) => Err(refuse("is no item")),
+                _ => Err(refuse("names two items")),
+            }
+        };
+        let forms = entries
+            .iter()
+            .map(|(item, (_, form))| form.as_deref().map(|name| base(item, name)).transpose())
             .collect::<Result<Vec<_>, _>>()?;
         let items: Vec<Item> = entries
             .into_iter()
-            .zip(likes)
-            .map(|((item, _), like)| Item { like, ..item })
+            .zip(likes.into_iter().zip(forms))
+            .map(|((item, _), (like, form_of))| Item { like, form_of, ..item })
             .collect();
 
         let pairs = rows(&root, "items_compatibility", |pair| {
@@ -372,6 +407,14 @@ impl Dictionary {
             .binary_search_by_key(&dict_id, |item| item.dict_id)
             .ok()
             .map(|index| &self.items[index])
+    }
+
+    /// The other form of the item `dict_id` (`srp_form`, either way): what
+    /// the lobby's switch makes of it.
+    pub fn other_form(&self, dict_id: u16) -> Option<u16> {
+        self.item(dict_id).and_then(|item| item.form_of).or_else(|| {
+            self.items.iter().find(|item| item.form_of == Some(dict_id)).map(|item| item.dict_id)
+        })
     }
 
     pub fn item_named(&self, name: &str) -> Option<&Item> {
