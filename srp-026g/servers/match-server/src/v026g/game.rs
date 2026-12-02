@@ -665,6 +665,54 @@ struct Divergence {
     since: Instant,
 }
 
+/// What the transport tells of the relays a client got since its last
+/// world (`check_in_flight`). One it never got, or got past its history,
+/// leaves it without an input the others have from that tick on, and that
+/// does not heal: the input never comes, or comes at a tick of the game's
+/// own. So a disagreement that starts within [`MISSED_RECENT_MS`] of such a
+/// tick is acted on as soon as more than half of the games show it, without
+/// the settle and confirm waits, but only once a relay sent after the loss
+/// was acked: a world sent into a line that carries nothing is lost too.
+/// A missed relay alone resyncs nothing: on 2026-12-02 half of the games
+/// that missed one never reported a wrong hash.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RelayMiss {
+    /// Every relay since its last world reached it in time.
+    None,
+    /// One did not (its tick is in `Peer::missed`); none sent since `lost`
+    /// has been acked yet.
+    Unheard { lost: Instant },
+    /// One did not, and the line has carried a relay since.
+    Heard,
+}
+
+/// What `check_in_flight` learns of one relay, discard or roster change.
+#[derive(Clone, Copy, Debug)]
+enum RelayFate {
+    /// Dropped unacked at the end of its life.
+    Lost { now: Instant },
+    /// Acked, and certainly past the game's history: moved by its game.
+    Moved,
+    /// Acked in time; first sent at `sent`.
+    Delivered { sent: Option<Instant> },
+}
+
+impl RelayMiss {
+    fn next(self, fate: RelayFate) -> Self {
+        match (self, fate) {
+            (_, RelayFate::Lost { now }) => RelayMiss::Unheard { lost: now },
+            // Its ack came now: the line carries.
+            (_, RelayFate::Moved) => RelayMiss::Heard,
+            (RelayMiss::Unheard { lost }, RelayFate::Delivered { sent: Some(sent) })
+                if sent > lost =>
+            {
+                RelayMiss::Heard
+            }
+            (state, RelayFate::Delivered { .. }) => state,
+        }
+    }
+}
+
 /// Inputs of one client that came too late in a short run.
 struct DiscardRun {
     since: Instant,
@@ -921,6 +969,7 @@ struct Peer {
     /// Ticks whose relay, discard or roster change it never acked since it
     /// last started from a snapshot: it lacks what the others have.
     missed: VecDeque<u32>,
+    relay_miss: RelayMiss,
     /// Ticks of its own inputs it was told to drop (0xF1) since it last
     /// started from a snapshot, the latest [`MISSED_KEPT`]: a game whose
     /// drop order came past its history keeps an input nobody else has.
@@ -1517,6 +1566,7 @@ impl Game {
             load_reports: Vec::new(),
             correction_ends: None,
             missed: VecDeque::new(),
+            relay_miss: RelayMiss::None,
             discarded: VecDeque::new(),
             in_flight: VecDeque::new(),
             relays_acked: 0,
@@ -3232,6 +3282,7 @@ impl Game {
             );
         }
         peer.missed.clear();
+        peer.relay_miss = RelayMiss::None;
         peer.discarded.clear();
         peer.in_flight.clear();
         // Its reports up to now are of the world it leaves.
@@ -4777,6 +4828,35 @@ impl Game {
             .and_then(|(time, agrees)| agrees.then_some(time))
     }
 
+    /// The first tick, within [`MISSED_RECENT_MS`] from a tick the client
+    /// at `index` missed a relay for, at which its report is not the CRC of
+    /// more than half of the games in the simulation, if its line carries
+    /// again (`RelayMiss::Heard`). No report still to come can turn such a
+    /// tick, so it needs no settle time.
+    fn missed_and_wrong(&self, index: usize) -> Option<u32> {
+        let peer = self.peers[index].as_ref()?;
+        if peer.stage != Stage::Live || peer.relay_miss != RelayMiss::Heard {
+            return None;
+        }
+        let after = peer.agreed_at.unwrap_or(0).max(peer.judge_from);
+        let live = self.live();
+        peer.missed.iter().find_map(|missed| {
+            let (from, to) = ((*missed).max(after + 1), missed + MISSED_RECENT_MS);
+            if from >= to {
+                return None;
+            }
+            self.hashes.range(from..to).find_map(|(time, reports)| {
+                let own = *reports.get(&index)?;
+                let mut counts: HashMap<u32, usize> = HashMap::new();
+                for crc in reports.values() {
+                    *counts.entry(*crc).or_default() += 1;
+                }
+                let (crc, _) = counts.into_iter().find(|(_, count)| count * 2 > live)?;
+                (crc != own).then_some(*time)
+            })
+        })
+    }
+
     /// A client's report at `time` was wrong (`right` false) or right.
     ///
     /// A report taken for right by no strict majority (a tie judged by the
@@ -4861,16 +4941,32 @@ impl Game {
         self.hashes_checked_until = self.hashes_checked_until.max(settled);
         let keep_from = clock.saturating_sub(HASH_KEEP_MS);
         self.hashes = self.hashes.split_off(&keep_from);
+        // A disagreement that stands on a relay the game missed does not
+        // heal: judged as soon as more than half of the games show it, with
+        // no settle and no confirm wait (`RelayMiss`).
+        let missed_wrong: Vec<(usize, u32)> = if installing {
+            Vec::new()
+        } else {
+            (0..self.peers.len())
+                .filter_map(|index| Some((index, self.missed_and_wrong(index)?)))
+                .collect()
+        };
+        for (index, time) in &missed_wrong {
+            self.note_report(*index, *time, false, true, now);
+        }
+        let on_missed = |index: usize| missed_wrong.iter().any(|(each, _)| *each == index);
         let desynced: Vec<usize> = self
             .peers
             .iter()
             .enumerate()
-            .filter(|(_, peer)| {
+            .filter(|(index, peer)| {
                 peer.as_ref().is_some_and(|peer| {
                     !installing
                         && peer.stage == Stage::Live
                         && peer.diverged.as_ref().is_some_and(|divergence| {
-                            divergence.last - divergence.first >= timing.divergence_confirm_ms
+                            on_missed(*index)
+                                || divergence.last - divergence.first
+                                    >= timing.divergence_confirm_ms
                                 || now.saturating_duration_since(divergence.since)
                                     >= timing.divergence_confirm_max
                         })
@@ -4958,6 +5054,11 @@ impl Game {
                     divergence.first, divergence.last
                 )
             });
+            let cause = if on_missed(index) {
+                " (a relay it missed)"
+            } else {
+                ""
+            };
             peer.last_resync = Some(now);
             if peer.resynced_at.len() >= RESYNCS_PER_MINUTE {
                 peer.resynced_at.pop_front();
@@ -4966,7 +5067,7 @@ impl Game {
             peer.resyncs += 1;
             peer.restores_unagreed += 1;
             log::warn!(
-                "Match {:#x}: player {index} is out of sync{wrong}; resyncing it",
+                "Match {:#x}: player {index} is out of sync{wrong}{cause}; resyncing it",
                 self.id
             );
             // Its wrong world first, to look at: asked for ahead of its
@@ -5171,6 +5272,7 @@ impl Game {
         for each in in_flight {
             if peer.transport.is_lost(each.serial) {
                 peer.relays_lost += 1;
+                peer.relay_miss = peer.relay_miss.next(RelayFate::Lost { now });
                 if peer.missed.len() == MISSED_KEPT {
                     peer.missed.pop_front();
                 }
@@ -5211,6 +5313,12 @@ impl Game {
                         each.time
                     );
                 }
+                let fate = if moved_for_sure {
+                    RelayFate::Moved
+                } else {
+                    RelayFate::Delivered { sent: each.sent }
+                };
+                peer.relay_miss = peer.relay_miss.next(fate);
             } else {
                 peer.in_flight.push_back(each);
             }
