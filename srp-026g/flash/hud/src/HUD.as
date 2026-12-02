@@ -32,6 +32,7 @@ package
    import scaleform.clik.layout.LayoutData;
    import survarium.Util;
    import survarium.constants.BodyPartState;
+   import survarium.chat.RoomHistory;
    import survarium.constants.Colors;
    import survarium.constants.CombatAction;
    import survarium.constants.CombatLogTeam;
@@ -408,6 +409,8 @@ package
          _keptLayer = new KeptLayer(this,this.keepLaidOut);
          _forcedView = new ForcedView(this._keptLayer,this.keptWhenForced,this.keptOnTab,this.keptWhileTyping,
                                       this.holdChatHistory);
+         _roomHistory = new RoomHistory(this.showRoomLine);
+         this.followRoomHistory();
          stage.addChildAt(this._keptLayer,stage.getChildIndex(this) + 1);
          _stageLayer = new Sprite();
          this._stageLayer.name = "stageLayer";
@@ -691,6 +694,30 @@ package
       // Freeze Tag: the places revealed now (freeze_tag_revealed), an enemy of them marked on the maps (showRevealed).
       private var _revealed:RevealedPlaces = RevealedPlaces.NONE;
       private var _pregameText:String = "";
+      // The room's last lines: asked once a match's chat is up, again after reset (a new match);
+      // shown in every match tab.
+      private var _roomHistory:RoomHistory;
+
+      private function showRoomLine(value:Object) : void
+      {
+         this.chat.addRoomLine(value);
+      }
+
+      // Each frame until the room's last lines are asked for (its tries sent): no frame runs after.
+      private function onRoomHistoryFrame(event:Event) : void
+      {
+         this._roomHistory.update(getTimer(),this.chat != null && this.chat.introductionReady(),
+            this.chat != null ? this.chat.send_function : null);
+         this.followRoomHistory();
+      }
+
+      private function followRoomHistory() : void
+      {
+         if(this._roomHistory.pending)
+            addEventListener(Event.ENTER_FRAME,this.onRoomHistoryFrame);
+         else
+            removeEventListener(Event.ENTER_FRAME,this.onRoomHistoryFrame);
+      }
 
       // Each frame the mode notice shows (its countdown, then its reading time): its end, and its place
       // under the countdown or the match timer. The rest of the match, no frame runs anything for it.
@@ -1310,6 +1337,9 @@ package
          if(value)
          {
             trace("add_chat_message::");
+            // The room's channel in a match: the answer to the ask for the room's last lines.
+            if(this._roomHistory.receive(value))
+               return;
             this.chat.got_message(value);
          }
       }
@@ -1765,6 +1795,8 @@ package
          this._modeNotice.reset();
          this.followModeNotice();
          this._pregameText = "";
+         this._roomHistory.reset();
+         this.followRoomHistory();
          // a new match starts with the interface shown (the movie is the last match's; the exe's
          // patch 62 shows the player icons' with it); a forced one stays forced until patch 65
          // tells the movie the new match's state
