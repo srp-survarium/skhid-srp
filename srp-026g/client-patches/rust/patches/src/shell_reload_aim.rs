@@ -8,7 +8,7 @@
 //! is a level, the same for the hold key (wpn_aim) and the toggle (wpn_aim_toggle,
 //! kept in the handler's held actions): a player who aims when the magazine
 //! runs dry, or presses reload while aiming, still has it, so the reload stops
-//! after its first round (or before any, with rounds left).
+//! after its first round.
 //!
 //! The local game takes the aim bit out of its own input while its player's
 //! gun is in such a reload and the aim has been on since the reload's first
