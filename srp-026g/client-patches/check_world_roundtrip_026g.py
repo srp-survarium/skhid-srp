@@ -23,7 +23,7 @@ over the bytes it owns in a recorded world:
   the guns its records name that this game has no copy of);
 - in each place's state, as base_player::deserialize reaches them:
   `pickup.load` (0x2DB4CF) at offset 2, patch 85's record, and `carry.load`
-  (0x2DBAB5) at its tail: the carry (32 bytes), optional second sights
+  (0x2DBAB5) at its tail: optional signed turns, the carry (32 bytes), optional second sights
   (11 bytes) and optional shared Spring sample (5 bytes). Then, as
   base_player::serialize does, each place's `pickup.save` (0x2DAF70) and
   `carry.save` (0x2DB47E), with the game's byte writer (0x1F3DE0).
@@ -312,7 +312,7 @@ def walk(body):
     return states
 
 
-def tail_at(state):
+def carry_at(state):
     """Find the carry version before either optional player snapshot extension."""
     def sights(record):
         tags_ok = all(record[at] < 4 and (record[at] >= 2 or record[at + 1:at + 5] == bytes(4)) for at in (0, 5))
@@ -331,12 +331,35 @@ def tail_at(state):
     raise ValueError("missing carry record")
 
 
-def with_extensions(body, now, sights, spring):
+def tail_at(state):
+    carry = carry_at(state)
+    tag = state[carry - 1]
+    if tag in (0x54, 0x55, 0x56):
+        count = state[carry - 2]
+        start = carry - (8 + 5 * count + {0x54: 0, 0x55: 18, 0x56: 34}[tag])
+        if start < 0 or state[start:start + 2] != bytes([tag, count]):
+            raise ValueError("invalid turn record before carry")
+        return start
+    return carry
+
+
+def with_extensions(body, now, sights, spring, turn):
     """Exercise the optional records independently, including a known zero Spring sample."""
     out, at = bytearray(body[:4]), 4
     for place, start, end in walk(body):
         state = bytes(body[start:end])
-        state = state[:tail_at(state) + CARRY]
+        carry = carry_at(state)
+        prefix = state[:tail_at(state)]
+        if turn == "feet":
+            prefix += struct.pack("<BBIBfBfH8fBB", 0x56, 2, now, 224, 1.5, 5, -0.75,
+                                  340, 1.75, 0.8, 0.0, 0.3, -0.07, 0.2, -0.1, 0.3, 2, 0x56)
+        elif turn == "step":
+            prefix += struct.pack("<BBIHffffBB", 0x55, 0, now, 350, 1.0, 1.0, 0.1, 0.0, 0, 0x55)
+        elif turn == "settling":
+            prefix += struct.pack("<BBIH8fBB", 0x56, 0, now, 444, -1.5, -1.5, 0.0, 0.0, 0.01, 0.02, 0.03, 0.04, 0, 0x56)
+        elif turn:
+            prefix += struct.pack("<BBIBfBfBB", 0x54, 2, now, 224, 1.5, 5, -0.75, 2, 0x54)
+        state = prefix + state[carry:carry + CARRY]
         if sights:
             first, second = ((1, 0), (2, now - 30)) if place % 2 == 0 else ((3, now - 30), (0, 0))
             state += struct.pack("<BIBIB", *first, *second, 1)
@@ -531,13 +554,15 @@ def record_version(data):
     return record[0], len(record)
 
 
-def round_trip(game, name, now, body):
+def round_trip(game, name, now, body, saved_as):
     """Failures of `game` loading `body` and saving it at once: [(what, the bytes that differ, the world, the
-    line)]."""
+    line)]. It saves what it read, but for a turn record's foot transfer (SAVED_AS): the tails of `saved_as`."""
     game.log = []
     read = game.load(now, body)
+    tails = {place: saved_as[start + tail_at(saved_as[start:end]):end] for place, start, end in walk(saved_as)}
     failures = []
-    for place, (player, record, carry) in read.items():
+    for place, (player, record, _) in read.items():
+        carry = tails[place]
         saved = game.save(player)
         for what, loaded, written in (("record", record, saved[0]), ("carry", carry, saved[1])):
             where = f"{name} place {place} {what}"
@@ -549,6 +574,11 @@ def round_trip(game, name, now, body):
                                                  f"saved {written.hex()}"))
     failures += [("log", (), name, f"{name}: {line}") for line in game.log if NOT_MATCHING.search(line)]
     return failures
+
+
+# Revision 79 saved a foot transfer with the turn record (tags 55h and 56h). The game reads such a record,
+# keeps its samples alone and saves them as a plain record (54h), or none when it has no samples.
+SAVED_AS = {"feet": True, "step": False, "settling": False}
 
 
 def summary(failures, worlds):
@@ -639,20 +669,22 @@ def main():
     recorded = worlds(args.worlds)
     loaded = [(name, now, migrate(body, version, size)) for name, now, body in recorded]
     games = {what: (lambda kit=kit: Game(patched, kit)) for what, kit in OWN_KITS.items()}
-    variants = [("recorded player tails", loaded)]
-    for sights, spring in itertools.product((False, True), repeat=2):
-        fixtures = [(name, now, with_extensions(body, now, sights, spring)) for name, now, body in loaded]
-        if fixtures != loaded:
-            variants.append((f"carry {CARRY}, sights {sights}, shared Spring {spring}", fixtures))
+    variants = [("recorded player tails", [(name, now, body, body) for name, now, body in loaded])]
+    for sights, spring, turn in itertools.product((False, True), (False, True), (False, True, "step", "feet", "settling")):
+        fixtures = [(name, now, with_extensions(body, now, sights, spring, turn),
+                     with_extensions(body, now, sights, spring, SAVED_AS.get(turn, turn)))
+                    for name, now, body in loaded]
+        if fixtures != variants[0][1]:
+            variants.append((f"carry {CARRY}, sights {sights}, shared Spring {spring}, turn {turn}", fixtures))
     for tail, worlds_of in variants:
         resync = Game(patched, OWN_KITS["fresh A"])
         for what in [*games, "resync"]:
             failures = []
-            for name, now, body in worlds_of:
+            for name, now, body, saved_as in worlds_of:
                 game = resync if what == "resync" else games[what]()
                 if args.contexts:
                     game.validation_context = contexts[name]
-                failures += round_trip(game, name, now, body)
+                failures += round_trip(game, name, now, body, saved_as)
             for _, _, _, line in failures[:args.show]:
                 print(f"  FAIL  {what}: {line}")
             print(f"  {'FAIL' if failures else 'ok'}  {what}: {len(worlds_of)} worlds loaded and saved at once "

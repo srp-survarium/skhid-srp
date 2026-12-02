@@ -241,6 +241,13 @@ The window is the lobby movie's `RerollItem`; the server code is `workshop::rero
   the item's `premium_to_reroll` gold or `details_to_reroll` spare parts, charged here. Answer `83 45 05 u32 item,
   3 x (u16 group, u16 grade)` and 8B. Refused (unknown item or modifier, not enough money): the old pair three times
   and no stored offer, so the pick keeps the modifier.
+* The three rows (CHOICE, no file gives the original rule; `CraftData::reroll_choices`): first one row per free
+  modifier type, as an upgrade offers (a random group of the type, grade by `drop_weight`); while rows are missing, other
+  groups of the free types (types not offered yet first, grade by weight), then other grades of the free groups (by
+  weight, without replacement). A (group, grade) pair never repeats (the client draws exactly what is sent, so copies
+  showed as identical rows, and a premium row could sell the free row's pair); the old pair is offered only when no
+  other pair is left (no 0.69d item: every free group has more than three grades). The reader reads exactly three pairs
+  (0x200190918), so the answer always has three. Log line: "45 05 reroll item I modifier (g, r) (gold G): offered [...]".
 * How the client shows the three rows (PROVEN): the reader (0x200190918) passes the rows in wire order to the list
   builder 0x2002477E0, which does not sort and only skips a row of the module-rarity group 312; `updateReroll` and
   `setRerollOptions` keep that order. Row 0 is a normal ("choose") row. When the reroll was paid with spare parts, rows

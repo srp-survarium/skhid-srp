@@ -22,7 +22,7 @@
 //! from that table, so "ordered" cannot be sent; no switch exists. `protocol::ids::s2c_class(0xAE)` says Ordered but
 //! is not used by `Peer::push`.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::net::SocketAddr;
 
 use accounts::{account_of_public_id, public_id, AccountId, Store};
@@ -128,9 +128,21 @@ pub struct Squads {
     invites: BTreeMap<(AccountId, AccountId), (Invite, u8)>,
     next_id: u32,
     next_msg: u32,
+    /// Receivers whose look update was held back while they were in a match ([`look_changed`]), with the members whose
+    /// look changed meanwhile.
+    look_pending: BTreeMap<AccountId, BTreeSet<AccountId>>,
+    /// Per receiver: the members its last AE listed ([`note_ae`]) and whether its client is known to hold that list
+    /// ([`ae_delivered`]). An unsolicited `88` may only name a member the client has in its squad list (the 88 handler
+    /// has no null check).
+    listed: BTreeMap<AccountId, (BTreeSet<AccountId>, bool)>,
 }
 
 impl Squads {
+    /// The account waits for a look update that a mate's look change held back.
+    pub fn look_pending(&self, a: AccountId) -> bool {
+        self.look_pending.contains_key(&a)
+    }
+
     pub fn squad_of(&self, a: AccountId) -> Option<&SquadState> {
         self.of.get(&a).and_then(|id| self.by_id.get(id))
     }
@@ -403,12 +415,158 @@ pub fn ae_for(store: &Store, gd: &game_data::GameData, reg: &Registry, acct: Acc
     })
 }
 
-/// Queue an AE for each of `accounts` (delivered after the handler returned).
+/// Queue an AE for each of `accounts` (delivered after the handler returned). The AE carries every member's current
+/// version, so a held-back look update ([`look_changed`]) is delivered with it.
 pub(crate) fn notify(cx: &mut Ctx, accounts: Vec<AccountId>) {
     for to in accounts {
         let msg = ae_for(&cx.lobby.store, &cx.lobby.data, cx.registry, to);
+        note_ae(&mut cx.registry.squads, to, &msg);
         cx.fx.push(Cross { to, msg });
     }
+}
+
+/// Remember what an AE queued for `to` lists (every AE sender calls it): the client's squad list after it is exactly
+/// these members (`fill_squad_info` rebuilds it from the AE; an AE with squad id 0 empties it, 0x20018DC33). Also ends a
+/// held-back look update for `to` (the AE carries every member's current version).
+pub(crate) fn note_ae(squads: &mut Squads, to: AccountId, msg: &S2c) {
+    squads.look_pending.remove(&to);
+    squads.listed.insert(to, (ae_members(msg), false));
+}
+
+/// The members an AE lists (none for squad id 0).
+pub(crate) fn ae_members(msg: &S2c) -> BTreeSet<AccountId> {
+    match msg {
+        S2c::Squad(SquadUpdate { squad: Some(s) }) => s.members.iter().filter_map(|m| account_of_public_id(m.account_id)).collect(),
+        _ => BTreeSet::new(),
+    }
+}
+
+/// After the transport read the peer's acks: when the newest AE on this connection is acked, its client holds the list
+/// that AE carries, provided it was queued after the lobby-load handshake and no earlier AE was still unacked then
+/// ("clean", [`Peer`] `sent_ae`). AE is a
+/// unique-class message and `88` an ordered one; an AE in flight could arrive after the `88`, and an older AE resent
+/// after a newer one would leave the client with the older list. With the ack the AE was in the client before the `88`
+/// was even queued. The client acks a datagram after it parsed it, before its message loop, and drops a unique id it
+/// has seen (0x20075C9E5, dup check 0x200765170, PROVEN control flow); that it handles the AE before an `88` that
+/// arrives later is LIKELY. Only the connection the account is signed in on counts (a replaced one is ignored).
+pub(crate) fn ae_delivered(reg: &mut Registry, peer: &mut Peer) {
+    let Some(acct) = peer.account else { return };
+    if !peer.ae_last.as_ref().is_some_and(|(mark, _, _)| peer.transport.acked(*mark)) {
+        return;
+    }
+    let Some((_, members, clean)) = peer.ae_last.take() else { return };
+    if reg.addr_of(acct) != Some(peer.addr) || members.is_empty() {
+        return;
+    }
+    match reg.squads.listed.get_mut(&acct) {
+        Some((l, ok)) if *l == members => {
+            if clean {
+                *ok = true;
+                log::info!("account {acct}: its client acked the AE listing {members:?}: unsolicited 88s may name them");
+            } else {
+                log::info!("account {acct}: its client acked the AE listing {members:?}, but it was queued before the lobby-load handshake or behind an AE in flight: not taken as its list");
+            }
+        }
+        _ => {}
+    }
+}
+
+/// A new client for `account` (a sign-in, also one that replaces a connection) or none any more (gone): what the old
+/// client listed and the look update held back for it no longer apply; until the new client acks an AE, a look change
+/// reaches it as an AE.
+pub(crate) fn forget_client(squads: &mut Squads, account: AccountId, why: &str) {
+    let listed = squads.listed.remove(&account).is_some();
+    let held = squads.look_pending.remove(&account).is_some();
+    if listed || held {
+        log::info!("account {account}: {why}: its last AE list and held look update are forgotten");
+    }
+}
+
+/// The look key ([`crate::build::look_key`]) of an account in a squad of two or more, before a change; None = no mate
+/// to tell (no key is computed then).
+pub(crate) fn look_before(cx: &Ctx, account: AccountId) -> Option<u64> {
+    if cx.registry.squads.squad_of(account).is_none_or(|s| s.members.len() < 2) {
+        return None;
+    }
+    look_of(cx, account)
+}
+
+fn look_of(cx: &Ctx, account: AccountId) -> Option<u64> {
+    let p = cx.lobby.store.load_profile(account).ok()?;
+    let name = cx.lobby.store.account(account).ok().flatten()?.name;
+    Some(crate::build::look_key(&cx.lobby.data, &p, &name))
+}
+
+/// A squad mate's look: the client draws each mate from the `88` it asks for (`33`) when an AE record's profile version
+/// differs from the one it holds (fill_squad_info 0x2001C4820: compare 0x2001C4CEA, `33` 0x2001C4D45; the AE is the only
+/// caller, 0x20018F125). So after anything that changed the look of `account` (`before` = its look key from
+/// [`look_before`]), each other member gets the new version:
+/// * normally an AE (his client then asks `33` itself and gets the `88`);
+/// * in a PvE squad an unsolicited `88` instead: every AE runs `PVEManager.updateSquadInfo` -> `setSquadType(type)`, which
+///   resets the PvE seat lock state and, with type 1 and the PvE window hidden, shows the PvE preview again (lobby movie,
+///   PROVEN), while the 88 handler 0x200186B60 has no pending-`33` gate and no PVEManager call: it finds the member in the
+///   client's squad list, rebuilds that character only when the account or the version differs (0x200277E80) and
+///   refreshes the player-type and booster panels (PROVEN, whole function). Only for a member the mate's last AE listed
+///   ([`note_ae`]) once his client acked that AE ([`ae_delivered`]): an unknown member would make the handler use the
+///   slot past the list (no null check); otherwise an AE as for a normal squad;
+/// * held back for a mate in a match (presence `ST_INGAME`: online, its held end screen, local): the rebuild under a
+///   loaded match world is not traced, so it is not risked; the update goes out when his presence is back in the lobby
+///   ([`look_flush`]).
+///
+/// The client rebuilds only on a changed version (0x2001C4D01 / 0x200277F06), so one update per change is enough.
+pub(crate) fn look_changed(cx: &mut Ctx, account: AccountId, before: Option<u64>, why: &str) {
+    let Some(before) = before else { return };
+    let Some(after) = look_of(cx, account) else { return };
+    if after == before {
+        return;
+    }
+    let Some(s) = cx.registry.squads.squad_of(account) else { return };
+    let mates: Vec<AccountId> = s.members.iter().map(|m| m.account).filter(|m| *m != account).collect();
+    let (held, now): (Vec<AccountId>, Vec<AccountId>) = mates.into_iter().partition(|m| cx.registry.status(*m) == crate::social::ST_INGAME);
+    log::info!(
+        "account {account}: look changed ({why}): update to squad mates {now:?}{}",
+        if held.is_empty() { String::new() } else { format!(", held back for {held:?} (in a match)") }
+    );
+    for m in held {
+        cx.registry.squads.look_pending.entry(m).or_default().insert(account);
+    }
+    for m in now {
+        send_look(cx, m, &[account]);
+    }
+}
+
+/// The look update of `members` to `to`: an unsolicited `88` per member in a PvE squad when `to`'s client lists them
+/// (its client acked the AE that lists them), else one AE ([`look_changed`]).
+fn send_look(cx: &mut Ctx, to: AccountId, members: &[AccountId]) {
+    let pve = cx.registry.squads.squad_of(to).is_some_and(|s| s.is_pve());
+    let listed = cx.registry.squads.listed.get(&to).filter(|(_, held)| *held).map(|(l, _)| l.clone());
+    if pve && listed.is_some_and(|l| members.iter().all(|m| l.contains(m))) {
+        cx.registry.squads.look_pending.remove(&to);
+        for &m in members {
+            if let Some(msg) = member_88(&cx.lobby.store, &cx.lobby.data, m) {
+                log::info!("account {to}: PvE squad: unsolicited 88 of mate {m} (an AE would reset the PvE seat locks)");
+                cx.fx.push(Cross { to, msg });
+            }
+        }
+    } else {
+        if pve {
+            log::info!("account {to}: PvE squad: AE for the look of {members:?} (its last AE does not list them, or its client has not acked it)");
+        }
+        notify(cx, vec![to]);
+    }
+}
+
+/// The account's presence is back in the lobby: the look update a mate's change held back for him ([`look_changed`])
+/// goes out now.
+pub(crate) fn look_flush(cx: &mut Ctx, account: AccountId) {
+    let Some(members) = cx.registry.squads.look_pending.remove(&account) else { return };
+    let Some(s) = cx.registry.squads.squad_of(account) else { return };
+    let members: Vec<AccountId> = members.into_iter().filter(|m| s.members.iter().any(|x| x.account == *m)).collect();
+    if members.is_empty() {
+        return;
+    }
+    log::info!("account {account}: back in the lobby: the look update of {members:?} held back");
+    send_look(cx, account, &members);
 }
 
 /// Called from the server when a peer is gone: a disconnect is a leave; the others get their AE directly.
@@ -438,6 +596,7 @@ pub fn on_disconnect(lobby: &crate::Lobby, registry: &mut Registry, peers: &mut 
     for to in changed.into_iter().filter(|a| *a != acct) {
         if let Some(a) = registry.addr_of(to) {
             let msg = ae_for(&lobby.store, &lobby.data, registry, to);
+            note_ae(&mut registry.squads, to, &msg);
             if let Some(p) = peers.get_mut(&a) {
                 p.push(&msg);
             }
@@ -633,13 +792,19 @@ pub fn member_profile(cx: &mut Ctx, peer: &mut Peer, member: u64) {
         log::info!("{}: 33 for {m}: not a squad mate, ignored", peer.addr);
         return;
     }
-    let (Ok(p), Ok(Some(acc))) = (cx.lobby.store.load_profile(m), cx.lobby.store.account(m)) else { return };
-    let mut body = crate::build::account_body_current(&cx.lobby.data, &p, &acc.name);
-    let pid = mate_profile_id(m);
+    if let Some(msg) = member_88(&cx.lobby.store, &cx.lobby.data, m) {
+        peer.push(&msg);
+    }
+}
+
+/// The `88` of squad member `m`: his current profile under his mate profile id, and the profile version AE carries.
+pub(crate) fn member_88(store: &Store, gd: &game_data::GameData, m: AccountId) -> Option<S2c> {
+    let (Ok(p), Ok(Some(acc))) = (store.load_profile(m), store.account(m)) else { return None };
+    let mut body = crate::build::account_body_current(gd, &p, &acc.name);
     if let Some(wp) = body.profiles.first_mut() {
-        wp.id = pid;
+        wp.id = mate_profile_id(m);
     }
     // the trailing u32 is the profile version (the same value AE sends as `profile_version`)
-    let version = crate::build::wire_version(&cx.lobby.data, &p, &acc.name);
-    peer.push(&S2c::MemberProfile(MemberProfile88 { body, version }));
+    let version = crate::build::wire_version(gd, &p, &acc.name);
+    Some(S2c::MemberProfile(MemberProfile88 { body, version }))
 }

@@ -7,10 +7,14 @@
 #![cfg(all(target_os = "linux", target_arch = "x86_64"))]
 #![allow(clippy::missing_safety_doc)]
 
+pub mod arenastats;
+pub mod arenatrim;
 pub mod base;
 pub mod baseset;
 pub mod bots;
 pub mod bp;
+pub mod bptrim;
+pub mod bulletstats;
 pub mod cmdline;
 pub mod crash;
 pub mod crypt;
@@ -20,6 +24,7 @@ pub mod dinput;
 pub mod fdpass;
 pub mod files;
 pub mod handles;
+pub mod ipsample;
 pub mod k32;
 pub mod kills;
 pub mod log;
@@ -27,10 +32,15 @@ pub mod mem;
 pub mod nullcook;
 pub mod other;
 pub mod pagemap;
+pub mod pageout;
 pub mod pe;
+pub mod pooltrim;
+pub mod prio;
 pub mod registry;
+pub mod ringguard;
 pub mod run;
 pub mod session;
+pub mod stepsplit;
 pub mod strings;
 pub mod teb;
 pub mod thunks;

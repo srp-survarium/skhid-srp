@@ -377,3 +377,41 @@ fn an_open_rooms_card_on_a_map_played_with_racket_alone_is_racket() {
     assert_eq!(setup.played.map().id, racket);
     assert!(matches!(setup.played.armed(), Some(Armed::Racket(_))), "Racket");
 }
+
+/// The lobby's own room (the owner's of 2026-12-01; `rooms.md`, "The lobby's
+/// own room"): there from the first tick with nobody in it, "FFA-only" in
+/// the list, max level 15, every card a free-for-all. Play makes its own
+/// room beside it; a Join goes in; it stays when its last member leaves.
+#[test]
+fn the_lobbys_own_room_is_always_there_and_only_joined() {
+    let mut world = World::with_settings(Settings::local("127.0.0.1:0"));
+    let alice = world.connect("Alice");
+    let bob = world.connect("Bob");
+    world.advance(Duration::from_secs(1));
+    let own = world.core.rooms.standing().expect("made at the first tick").key;
+    let list = rows(&mut world, alice, ROOMS_LIST, 32);
+    assert_eq!(list[0], "S1;L;1;0");
+    // key;level;max level;size;players;phase;secs;map;pin;name
+    let row: Vec<&str> = list[1].split(';').collect();
+    assert_eq!(
+        (row[0], row[2], row[3], row[4], row[8], row[9]),
+        (own.to_string().as_str(), "15", "8", "0", "0", "FFA-only"),
+        "{list:?}"
+    );
+
+    assert_ne!(play_into_room(&mut world, alice), own.to_string(), "Play's own room");
+    assert_eq!(world.core.rooms.len(), 2);
+
+    let joined = rows(&mut world, bob, ROOM_JOIN_BASE + own, 1);
+    assert_eq!(header(&joined)[KEY], own.to_string(), "{joined:?}");
+    let offered = cards(&joined);
+    assert_eq!(offered.len(), session::v026g::rooms::CARDS, "{joined:?}");
+    for card in offered {
+        assert_eq!(maps::map_mode(card).map(|map| map.mode), Some(maps::GameMode::FreeForAll));
+    }
+
+    rows(&mut world, bob, ROOM_LEAVE, 1);
+    world.advance(Duration::from_secs(1));
+    let room = world.core.rooms.standing().expect("it stays");
+    assert_eq!((room.key, room.members.len()), (own, 0));
+}

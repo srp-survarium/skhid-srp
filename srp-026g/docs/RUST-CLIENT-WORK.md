@@ -3,6 +3,391 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-01 — the body on its turn axis, the planted step removed
+
+After revision 79 went live the owner and MASLENOK666 reported legs that do
+not follow the body when strafing with a moving camera. The planted-foot
+layer faded by the controller's velocity, which is the fall and slide
+velocity alone (0 on walkable ground at any speed), so it held the boots of
+every running player on the foot targets of his camera turns. It is removed: `standing_turn.rs` and `footwork.rs`
+are gone, the legs turn with the body, and a snapshot's turn record carries
+no foot transfer (the parser still reads revision 79's).
+
+The body is drawn and hit 22 cm further forward, on the capsule's axis
+(`observer_turn.rs`, `ON_AXIS`; measurements in
+[the note](notes/standing-turn.md)). The draw step now runs inside the
+ragdoll's bone hook, between the held artefact and the corpse capture, so a
+ragdoll starts from the pose that was on screen.
+
+- **Implemented, tested.** The patches crate's tests pass (722). Clippy
+  stops only on `hold_keys.rs:96` (`manual_is_multiple_of`), as on main.
+  `subtick-hits` passes. `check_world_roundtrip_026g.py`, run alone, passes
+  (a revision 79 foot transfer is read and saved back without it);
+  `ffa-native` stops before it in `check_late_join_026g.py`'s
+  `native_preparation`, as in every run of 2026-12-01 on main.
+  `check_ragdoll_026g.py`, `check_artefact_carry_026g.py` and
+  `check_weapon_pickup_026g.py` fail here exactly as they fail on revision
+  79's own tree (an unmapped read at mt_draw's 0x247716, another in
+  artefact_carry's site, and a HUD expectation): not this change's.
+- **Not played, not released.** The local build is
+  `private/local-clients-turn-pivot` (`survarium_skhid.turn-pivot.exe`).
+  To look at in the game: muzzle flashes and shells on other players'
+  guns, name tags, the first frames of a death, bodies against walls.
+
+## 2026-12-01 — owner standing-turn playtest
+
+The owner watched the scripted second client in local Military Warehouses
+match `1207c826` and accepted the visual result. The actor performed standing
+turns, airborne strafing turns and crouched sidesteps. The recorded actor
+state confirms crouch at 474750 ms and jump at 479750 ms. Jumping and
+crouching keep the authored 0.26 poses with the shared turn rotation. The
+planted-foot correction applies to grounded standing. Match simulation and
+damage poses remain at 20 Hz. Extra collision sampling was only evaluated
+offline.
+
+The branch was also played after integrating main at `2631c26e4`.
+Both clients in Military Warehouses match `33691ab9` reported SHA-256
+`61e3adb0e27207f919346dc017ff7b21d480d1245f9333b2e81acfd21dfc9075`.
+The server checker accepted all 9 uploaded worlds in that match and all 189
+in the owner's match. The integrated executable loaded and saved all 12
+local dumps with each of two fresh kit configurations and over earlier
+worlds. Three player states carried a settling foot transfer.
+
+## 2026-12-01 — continuous knee bend for mid-step reversals
+
+The local 0.26 client transports each authored knee plane with the leg and
+eases into full extension. A fixed-rig sweep evaluated all 721 integral
+headings from −360° to +360° alone and with reversals at 50, 175, 250 and
+450 ms. The worst knee displacement across adjacent 1 ms evaluations fell
+from 6.79 to 1.85 cm. Both versions use the same timeline and player inputs.
+
+- **Replayed.** The final angle sweep drew 1,640 poses with a median spacing
+  of 12 ms (range 10–15 ms), alongside 389 damage poses 50 ms apart. At
+  all 29 common times, six joint origins agreed to 0.001 mm. Two further
+  replays confirmed the fix in the client. On 356° out-and-back turns,
+  the largest knee displacement over 12 ms fell from 26.43 to 10.13 cm
+  left and from 9.01 to 6.26 cm right. See the [angle and collision
+  comparisons](notes/standing-turn.md).
+- **Render cadence.** Repeating the final replay at a 45 FPS cap gave 875
+  distinct draws (median 22 ms) versus 1,640 draws at the 120 FPS cap
+  (median 12 ms). Both produced 389 damage poses at 50 ms intervals. Across
+  the standing-angle trials, the two runs agreed to 0.001 mm at all 73
+  common draw times and 353 common damage times, at both ankles, both knees,
+  the hips and the head.
+- **Checked.** The linked subtick-hit test passed (`dba15690c9c0`). All 708
+  executed Rust tests passed (3 ignored), including the new near-extension
+  and thigh-axis regression. Clippy still reports the existing
+  `manual_is_multiple_of` diagnostic in `hold_keys.rs`. Local playable
+  executable: `survarium_skhid.standingknee.exe`. No release.
+
+- **Played.** Both clients used SHA-256
+  `0652344437505e9b2007a8a279eecd522f6b05622db030fc7fe07f9dcba5f3d2`
+  in local Military Warehouses match `123d54a6` for standing flicks,
+  strafing, jumping, crouching and shots. The server checker accepted all 12
+  recorded worlds. The final executable loaded and saved all 12 dumps on
+  each of two fresh kit configurations and over preceding worlds. The dumps
+  include recent yaw and a settling foot transfer.
+
+- **Historical corpus.** The server checker accepted 43,093 of 47,227
+  checked worlds. The 4,134 refusals and 20 unchecked cases match the
+  earlier baseline. In a separate comparison the native and host validators
+  agreed on all 25,636 sampled worlds and their mutated copies (20 chunks).
+  The check runner reported that inputs changed during this run and left
+  the pass uncached. The final match above was checked separately.
+
+## 2026-12-01 — planted boots and hip weight transfer on the stock 0.26 rig
+
+The native solver holds the feet during a quick glance, steps after a held
+turn and pivots through large turns. At an interruption it retains each
+boot's current yaw, height and horizontal pivot offset. A two-link solve
+preserves the stock thigh and shin lengths. A bounded hip shift distributes
+the large-turn motion between the pelvis and spine. All inputs are causal.
+World save and load now preserve a foot transfer past the end of yaw history.
+
+- **Replayed.** The instrumented weighted client drew 1,536 poses across 19.443 s
+  (median 12 ms, range 8–18 ms). It evaluated 389 damage poses at exactly
+  50 ms intervals.
+  Both directions of 30°, 60°, 94°, 135°, 180° and 360°, twelve consecutive
+  30° inputs and a 94° glance reversed after 250 ms exercised the same code.
+  The six traced joint origins agreed to 0.001 mm at all 32 common draw and
+  damage times. At intermediate draws, reconstructing joint origins using
+  the two damage samples and measured head yaw differed by up to 4.59 cm at
+  the head and 10.30 cm at an ankle on single-input spins. This is a joint
+  position diagnostic. See the [solver comparison](notes/standing-turn.md).
+- **Native and host checks.** The linked subtick bullet regression passed
+  (`74997e13e1a6`), as did `cargo:srp-validate` (`4162c7884efc`) and
+  707 client tests (3 ignored). Clippy reported the existing
+  `manual_is_multiple_of` diagnostic in `hold_keys.rs`. The updated native
+  round-trip fixture passed all extension combinations on the moving-pivot
+  build. The weighted variant uses the same snapshot encoding.
+- **Played.** The two-client local matches `4c86713e` and `5f46af67`
+  exercised the original and moving-pivot variants. The server checker
+  accepted all 18 recorded worlds. Two clients then played the weighted build
+  (`survarium_skhid.standingweight.exe`) on Military Warehouses in match
+  `40c05f7e`. Both ran the same executable hash. Turns, strafes, jumps and
+  shots were exercised. All 13 recorded worlds passed. Of 22 player states
+  in 12 dumps, two carried a foot transfer (0x55), one carried recent yaw
+  (0x54) and 19 had settled. All 12 dumps also round-tripped in the final
+  executable with fresh kits and resync, with every optional snapshot
+  combination (283 s, native harness with the recorded FFA rule).
+  The full historical server check still refused 4,134 worlds, with 20
+  unchecked, the same totals as before this experiment. These builds are local.
+
+## 2026-12-01 — standing-turn experiment and pose cadence
+
+- **Native implementation.** On branch `experiment/standing-turn`, the local
+  0.26 client gives the standing hips and upper body separate turn rotations.
+  The lower spine can bring the stock head sphere toward a path reconstructed
+  from signed input. The chest retains weapon facing. Draw, damage and carried
+  items use the same correction function. This first build used the authored
+  legs. The subsequent native footwork trial is recorded above.
+- **Reference games.** Bodycam Steam build 26975234, plugin `ALS_AnimBP`,
+  calls `RInterpTo` in `UpdateAimingValues`. `TurnInPlaceCheck` compares angle
+  and aim yaw rate and maps the angle to a delay. `TurnInPlace` selects signed
+  90° and 180° clips using normalized yaw. Its multiplayer rate is unverified.
+  Dirty Bomb build 3461293 configures `IpDrv.TcpNetDriver.NetServerMaxTickRate`
+  to 60. The two-handed male and female turns cover 90° in 19 samples over
+  0.60 s, the heavy variants in 25 samples over 0.80 s. They all store 30
+  intervals per second. The 100 Hz value belongs to the demo driver.
+- **Offline comparison.** On the stock rifle stance, the original 360° quick
+  return produced a 22.9 cm head discontinuity at the signed half-turn.
+  Signed quarter-turns, adaptive quarter/half turns, delayed planted turns
+  and continuous swivels give different foot paths. In the scripted family
+  trial, linearly interpolating the head centre from 20/60 Hz samples differed
+  from the 1 ms trajectory by up to 1.63/0.31 cm for 180° and 8.21/2.46 cm for
+  the single-input 360°. Both tests reversed the input after 250 ms and sampled
+  ten phases of each cadence. The bullet code uses signed-arc reconstruction.
+  These numbers measure linear sampling error on the preview.
+- **Instrumented native replay.** At 800×600 with a 120 FPS cap, the local
+  experimental build produced 275 distinct draw timestamps in the measured
+  3.35 s window, median spacing 12 ms. The damage skeleton had 67 timestamps
+  at 50 ms intervals. The first 175 ms of the 94° turn contained 14 draw
+  timestamps. The head advanced at 606°/s through the middle of the turn.
+  The standing correction ran on both paths. At seven exact timestamp matches
+  including movement the head centres matched. On the standing out-and-back,
+  36 intermediate draw samples were held out. Reconstructing head position
+  from neighbouring damage poses relative to the player, with measured head
+  yaw, gave 0.55 cm maximum error. Holding the preceding pose gave 5.54 cm.
+  This compares pose paths; the experiment did not measure a new two-client
+  shot or a full roster under load.
+
+- **Validation.** Native linked `subtick-hits` passed (5c17b1343077).
+  Host tests passed (705, 3 ignored). Clippy still reports the previously
+  recorded `manual_is_multiple_of` diagnostic in `hold_keys.rs`. Built
+  the separately named `survarium_skhid.standingturn.exe` for local testing.
+  The experiment has no release.
+
+## 2026-12-01 — audio review after the Rudnya listening match
+
+An 8v8 Rudnya game with 15 bots exercised the preview. Its trace selected two room tags absent from the map. The point-proxy constructor (0x5A7ED) now clears its cached room alongside HUD and cone construction. The trace reports selection before native distance and voice checks. The 14 edited clips keep body contacts on a visual-only channel and play retail audio independently. All seven imported layouts now copy the selected donor profile, including ambience class, path and fades. Profiles with the same echo and different ambience remain distinct. The earlier preview was played; the reviewed fixes are unreleased.
+
+On the tree integrated with main at `a9af48a66`, the native footsteps, room-acoustics (including nested gun layers), attachment, startup-memory and compound-ray-stack checks passed. The native contact fixture counted sound and visual branches separately on coincident, duplicate and ordinary events. Content editing and mapdata checks passed. All 123 environment records on the seven imported layouts matched complete donor profiles, with 80 ambient references resolving in the pinned pack. The patch crate passed 722 tests (three ignored); its Clippy check still flags the divisibility expression in `hold_keys.rs:96`, unchanged from main.
+
+## 2026-12-01 — room coverage and independent movement audio
+
+Patch 269 now reads each converted recording's pan flag, queries the authored
+ambience emitter class, and takes a quiet footstep's room at its physical source.
+The content manifest covers 299 match projects on 30 layouts. Earlier Survarium
+layouts use retail volumes fitted to their collision, including the −7.277 m
+Mamayev offset. Seven S.T.A.L.K.E.R. layouts use their own geometry and the
+nearest retail room mix. `room-acoustics@5` adds 66 ambience files. Every
+file from @4 is present with the same bytes.
+
+Patch 101 plays the 24-frame retail sprint cadence independently of the 18-frame
+body pose. The 46 mapped native clips retain their original bone data and native
+timing. Eight run and crouch clips change contacts, and six sprint clips drive the
+new sound clock. The two shared left-strafe clips select the left foot at frame
+13 for the rifle animation set and frame 14 for the pistol set. The retail
+equipment handler leaves domain-2 rustles silent, so
+run clothing still plays only through the donor mixes.
+
+The local executable and its focused native fixtures exercised the subscription,
+both sprint cadences, both strafe contacts, duplicate delivery, panning, layered
+ambience and quiet steps across a room boundary. All 299 packaged room tables
+matched their sources. The native parser accepted a mounted room table for each
+of the 30 layouts, including the 234 meshes on Military. All 5,946 mounted
+pack assets matched the pinned pack. The mounted clips preserved all 46 sets of
+bone curves and all non-audio channels.
+
+Local preview SHA-256 values are
+`54afa390f40869fdb8fe441b8dbe2c258e1f65d4cfb2d6855dec9dccd9c4b751`
+for the executable and
+`94f7ac70250009a04f8c38bb1307a510ce83c67d8d11af67e34b9d92e6a69f5c`
+for the quick content archive. In-match listening and release are pending.
+
+## 2026-12-01 — retail footstep mix
+
+The corrected local preview uses the final 0.69d material pairs and sound resources.
+It replaces the experimental gain adjustment described below. All 240 footstep pairs,
+including 16 silent ones, matched the donor when read back from the mounted preview.
+The 630 previously adjusted 0.26g files matched their original bytes. The reachable
+mixes cover 81 composites, 148 collections and 1,871 recordings. Gains and the nine
+authored distance curves matched the retail data. The port bakes pitch into recordings
+because the 0.26g client lacks the donor playback pitch setting.
+
+Patch 101 suppresses duplicate first-pass contacts from the HUD and body clips.
+Six footstep model tests passed. Unicorn ran two same-timestamp events per foot in
+the original executable and local preview, producing two plays and one respectively.
+The local client and content builds completed. In-match listening and release are pending.
+
+## 2026-12-01 — room acoustics and observer footsteps
+
+Patch 269 adds room-tag filtering for composite sounds, listener ambience and the
+donor's cross-room stereo behavior. The room-aware firing pack covers both views
+and the existing muzzle states. The room edit carries 64 environments across nine
+layouts and their matching donor ports. Observer footsteps have +3 dB of dry gain.
+
+All 19 room model tests passed. Unicorn exercised positional and HUD shots, room
+changes, map unload, ambience requests, cross-room stereo and nested composite
+selection in the local preview executable. The nested playback cases also ran against
+retail 0.69d. The client read all nine authored zone tables, including the 146-mesh
+Fort table. All 923 layers of the 200 packaged firing composites matched the donor
+on resource, tag, enabled state, distance limits and timing. The combined content
+build applied the room and footstep edit to 847 files with zero unexpected differences.
+`tools/check room-acoustics` passed. In-match listening and release are pending.
+
+## 2026-12-01 — Wine 11.23 WoW64 startup
+
+Implemented the startup fix (now patch 267) in a local build from `a2ee4ed35`, test revision 78.
+Client SHA-256 `6dd3d9234356fb012e4645303fe0a5357a33c493bed11bf9070db8caad1e55d8`.
+The region filler probes the final 64 KiB of a candidate ending at 0xffff0000
+and counts it only when the OS can reserve it. The shipping exe failed twice
+at that boundary on this workstation. [Allocation note](notes/startup_memory.md)
+
+Native-tested in fresh prefixes on an RTX 3060 Ti, DXVK 2.7.1, with
+`-minimum_resources_memory_size=768` and no maximum. Wine 11.23 Staging
+ran recorded match `m4424.sur` past simulation time 124508 ms. Wine 11.8
+Staging reached the login screen. Each initialized 536870912 and 268435456
+bytes for managed and unmanaged resources. Logs are in
+`private/wine-startup-20261201/boundary-11.23-replay-5k_iognc` and
+`boundary-11.8-menu-yixtbujv` under the same directory. A second 160-second launch on Wine 11.23
+with upstream DXVK 3.1.1 reached a replay event at 146966 ms with the same
+two pool sizes (`boundary-11.23-dxvk311-aqhe42zo`). Both replay runs ended
+at the test timeout with the process alive.
+
+The same executable subsequently played the five most recent finished
+recordings retrieved from the live server on December 1. Each ran from
+the beginning at normal speed on Wine 11.23 Staging WoW64 and upstream
+DXVK 3.1.1 on the RTX 3060 Ti. The three 16-place and two 20-place
+recordings cover two maps and 4,326,600 ms of playback. All five timelines
+advanced to the end and automatically rewound. Four game logs also show
+events at or beyond the recording's final timestamp. All five reported
+512 MiB managed and 256 MiB unmanaged with no maximum set. There were
+no client crashes or Vulkan device-loss errors. The per-match observations
+and log directories are listed in
+`private/wine-startup-20261201/server-sample/tested.tsv`.
+
+The linked hook passed `tools/check startup-memory`. The client crate passed
+700 tests (3 ignored). Clippy stopped on the existing modulo expression in
+`hold_keys.rs:96`. The verification covers offline playback and startup.
+Live play, the reported GTX 1650 / GE-DXVK renderer abort, and native
+Windows remain unverified. Local build only.
+
+After integration with `8625674cc`, client build `c5be76d44` reached network
+client creation on Wine 11.23 Staging and DXVK 3.1.1 with the same 512 MiB
+and 256 MiB pools. The client was still running when the 40-second check ended.
+Logs are in `private/wine-startup-20261201/merged-11.23-menu-q40rn3w0`.
+Both linked checks passed (`startup-memory` and `subtick-hits`). The combined
+crate passed 703 tests with 3 ignored. Clippy still reported the existing
+`hold_keys.rs:96` warning.
+
+## 2026-12-01 — easing large observer turns after the two-client trial
+
+In match `19ef827e` the observer still saw large flicks snap with the first
+50 ms implementation. The revised trajectory keeps small corrections on that
+path and eases larger accumulated turns for up to 175 ms. The snapshot now
+retains 225 ms to cover the same pose at a bullet crossing.
+
+- **Measured with stock 0.26 animations.** Replayed two signed 94° inputs sent
+  to the observer 250 ms apart. At a 45 FPS cap the largest measured change
+  in projected head heading was 60.2° over 32 ms before and 21.8° over 36 ms
+  after. Interpolating each measured heading trace to compare equal 22.22 ms
+  intervals gave peaks of 41.8° and 13.5°. On the recorded consecutive turns
+  during a jump, the respective equal-interval peaks were 41.6° and 31.9°.
+- **Compared with the 0.69 movement branch.** On the same jumping input, the
+  50 ms build's peak of 50.7° in 27 ms became 34.6° in 24 ms. The revised
+  render and damage head centres agreed within 0.008 mm at 142 measured
+  timestamps. The five timestamps shared exactly with the previous build
+  had bit-identical root position and horizontal facing.
+- **Crossing accuracy.** The linked native convex-ray test hits the curved
+  path of a 94° flick in the following step and misses its chord. In an
+  independent check, 14 stock standing-turn frames held out between pairs
+  of measured endpoints agreed within 0.01 mm at the head. Across 51
+  holdouts including jumping and landing, p95 was 1.53 cm and the maximum
+  4.94 cm, at landing. The latter is a reconstruction of animated body
+  motion between samples. Full-roster cost and network corrections remain
+  unmeasured.
+- **Played and restored.** Two local stock clients exercised turns, jumping
+  reversals, strafing and shots in match `043eedcb`. All 18 uploads and
+  dumps passed the server checker. Ten dumps round-tripped natively on two
+  fresh kit configurations and over preceding worlds. All optional-record
+  combinations passed with a 224 ms old turn in the linked fixture.
+- **Checks and release.** The final linked bullet regression passed
+  (`19820be2ea5c`). Client unit tests passed (703, with 3 ignored). Clippy
+  reports the existing `manual_is_multiple_of` warning in `hold_keys.rs`.
+  These are local test builds.
+
+## 2026-12-01 — first 50 ms third-person turn build and bullet crossing poses
+
+- **Implemented on the 0.26g client.** The third-person skeleton and damage
+  skeleton share a 50 ms turn. The bullet query interpolates each hit shape
+  between two poses captured on the simulation thread. The world carries the
+  recent turn history for resync. [Implementation and crossing rules](notes/subtick_bullet_hits.md#rapid-third-person-turns-and-animated-hit-shapes-patch-266).
+- **Native-tested.** `tools/check subtick-hits` passed, including a planted
+  target moving into and out of a shot, the arc of a signed turn, body-part
+  identity and wall occlusion. The stock-fixture world round-trip passed all
+  combinations of turn, sights and Spring on fresh clients and resync.
+- **Played with stock clips.** Two local clients entered Military Warehouses
+  match `2e0b483c` and exercised turns, reversals, crouches, jumps and shots.
+  The server checker accepted all 8 recorded uploads and 10 local dumps. The
+  34,550 ms dump contains a signed turn in place 1. The ten dumps round-tripped
+  natively on two fresh kit configurations and over preceding worlds using
+  the map's free-for-all respawn context.
+- **Tested with the separate 0.69 movement branch** at `6e170e93e`. Two clients played the same input trial in match
+  `1a34da89` with the combined client and server. On the
+  same recorded jumping turn, original presentation moved the projected head
+  92.9° over 22 ms. The combined build's largest sampled change was 50.7°
+  over 27 ms. Across 138 matched draw and damage timestamps, the largest
+  head-centre difference was 0.0067 mm. All 23 timestamps shared with the
+  baseline had bit-identical root XYZ and horizontal facing. Between-sample
+  hitbox reconstruction has separate error. Full-roster frame cost and
+  replication under packet loss are open measurements.
+- **Release status.** Local test builds only. The feature has its own pending
+  simulation change and requires integration testing again if either PR moves.
+
+## 2026-12-01 — donor firing sounds and both factory-silenced SR-3Ms
+
+Both SR-3Ms now use the same factory-muzzle rule as the 9A-91, Vector, suppressed
+MP7s and VSKs. The compiled loadout table retained all 79,077 previously accepted
+combinations. The stock and premium inventory icons were rendered from their
+respective whole models and read back from their individual lobby atlas cells.
+
+All 103 weapon firing lists were compared with the donor game config. Running the
+local client executable's item cook in Unicorn with the packaged configs selected
+the expected shooter and observer sound events in 127 loadouts, including the eight
+factory silencers with a sight, a replacement muzzle, and after clearing the slot.
+Room-dependent playback, in-match listening and release are pending.
+
+## 2026-12-01 — SR-3M variants and replacement muzzle effects
+
+The standard SR-3M has its original shot mix and nine muzzle devices. The premium
+uses the Val shot mix and smoke. The two suppressed MP7s and both VSK-94s now
+switch shot mixes with the same item-cook hook as the 9A-91 and KRISS Vector.
+Unicorn exercised 28 loadouts with the packaged weapon configs and local client
+executable, reading the selected sound for both the shooter and observers.
+The mounted content audit covered 103 weapon configs, 54 muzzle devices and
+204 whole and bare model configurations. Live firing and release are pending.
+
+## 2026-11-30 — factory muzzle shot sounds
+
+Implemented in patch 161's attachment hooks. The item cook selects the first-person and observer
+shot on its private, relocated loadout config before publication. `tools/check attachments`
+exercised the native hook in Unicorn for the factory muzzle, an optic, a replacement device,
+removal, an ordinary weapon and an incomplete sound pair. A second Unicorn run loaded the
+edited weapon configs into the local test client. Both views selected the original mixes on
+the stock 9A-91 and Vector, the SR-3M/SR-2M and MP7 mixes with a replacement muzzle, and
+the Val mixes on both SR-3Ms. In-game listening and release are pending.
+
 ## 2026-11-30 — snapshot animation validation
 
 The shared `world-frame` reader now skips fixed-width animation fields together

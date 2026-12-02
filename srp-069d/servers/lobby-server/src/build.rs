@@ -109,7 +109,7 @@ pub fn wire_profile_id(idx: u8) -> u32 {
 /// Equipment profile of the 87: slot table (item index in the 87 list, rounds / units), name, flags. A profile the account
 /// cannot use (not bought, no premium) is sent with state byte 2: the client shows it as a slot to buy
 /// (`ProfileSelector.setupProfiles`, docs/notes/profiles.md).
-fn wire_profile(p: &Profile, idx: u8, now: i64) -> WireProfile {
+fn wire_profile(p: &Profile, idx: u8, now: i64, mods: &BTreeMap<u16, f32>) -> WireProfile {
     let available = p.profile_available(idx, now);
     let mut slots = BTreeMap::new();
     if available {
@@ -135,9 +135,20 @@ fn wire_profile(p: &Profile, idx: u8, now: i64) -> WireProfile {
         id: wire_profile_id(idx),
         name: if e.name.is_empty() { default_profile_name(idx) } else { e.name.clone() },
         slots,
-        mods: BTreeMap::new(),
+        mods: mods.clone(),
         voice: String::new(),
     }
+}
+
+/// The modifier block of every 87 / 88 / 93 profile: the learned skills' sums, the same
+/// `skill_modifiers(match_keys(skills))` the match options put into every profile (local-match `options::put_mods`), as
+/// f32 (the options write `v as f32` too). The lobby reads the block only from the 87 profile (reader 0x200125710: the
+/// 18-byte mask, then for ids 0..137 one f32 per set bit added to the cleared block, 0x2001259E0..0x200125A32): the
+/// ammo bags (14, skill 152: `fill_player_profile_items` 0x2001BF328, `request_item_relocation` 0x20024C5F8), the pocket
+/// count (62, skill 353: 0x20031FD48) and the stats panel numbers (2, 6, 122, 123). CHOICE: every skill id, as the match
+/// block holds; boosters stay out (match only).
+pub fn skill_block(gd: &GameData, p: &Profile) -> BTreeMap<u16, f32> {
+    gd.matches.skill_modifiers(&game_data::Skills::match_keys(&p.skills)).into_iter().filter(|(i, _)| *i < 138).map(|(i, v)| (i as u16, v as f32)).collect()
 }
 
 /// The profile version sent in 87 / 88 / AE: FNV-1a of the stored counter and the encoded 87 body (nickname, profiles,
@@ -163,7 +174,8 @@ pub fn wire_version(gd: &GameData, p: &Profile, name: &str) -> u32 {
 /// The 87 body with all three profiles (shared by [`account_87`] and [`wire_version`]).
 fn account_body_all(gd: &GameData, p: &Profile, name: &str) -> AccountBody {
     let now = crate::premium::unix_now();
-    let profiles: Vec<WireProfile> = (0..accounts::equip::PROFILES as u8).map(|i| wire_profile(p, i, now)).collect();
+    let mods = skill_block(gd, p);
+    let profiles: Vec<WireProfile> = (0..accounts::equip::PROFILES as u8).map(|i| wire_profile(p, i, now, &mods)).collect();
     AccountBody {
         name: name.to_string(),
         profiles,
@@ -202,6 +214,34 @@ fn body_items(p: &Profile) -> Vec<&accounts::ItemRow> {
     out.extend(rest);
     out.truncate(BODY_ITEM_CAP);
     out
+}
+
+/// What a squad mate's lobby character is built from: the `88` body's current profile (name, slot table; its modifier
+/// block left out, see below), the records of the items it wears and of the modules on them, the name and the face, plus the equipment level
+/// the `AE` shows. A change of this key is a change a mate can see; [`wire_version`] also changes with every other item
+/// of the account (a purchase, a sale), which a mate cannot see. FNV-1a 64 of the encoded parts.
+pub fn look_key(gd: &GameData, p: &Profile, name: &str) -> u64 {
+    use protocol::Encode;
+    // the parts of the 88 body (account_body_current) a mate's character uses, built for the worn rows only
+    let now = crate::premium::unix_now();
+    let worn: std::collections::BTreeSet<u32> = p.profile_slots(p.equip.current).values().copied().collect();
+    let mut bytes: Vec<u8> = name.as_bytes().to_vec();
+    bytes.push(0);
+    bytes.push(p.face);
+    bytes.push(crate::items::equipment_level(gd, p, now));
+    // the profile without its modifier block: no reader of a mate's character uses it (the block's lobby readers are the
+    // local player's own panels), so a skill learn or reset rebuilds no mate (`wire_version` still changes: the next AE
+    // makes the mates refetch)
+    bytes.extend(wire_profile(p, p.equip.current, now, &BTreeMap::new()).to_bytes().unwrap_or_default());
+    for row in p.items.iter().filter(|r| worn.contains(&r.uid) || p.owner_of(r.uid).is_some_and(|w| worn.contains(&w))) {
+        bytes.extend(record(gd, p, row).to_bytes().unwrap_or_default());
+    }
+    let mut h: u64 = 0xCBF2_9CE4_8422_2325;
+    for b in bytes {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x0100_0000_01B3);
+    }
+    h
 }
 
 /// The body other players see (93 player details, 88 member profile): the account with its CURRENT profile only.
@@ -312,5 +352,45 @@ pub fn factions_8e(p: &Profile) -> Factions8E {
             .collect(),
         active: if chosen { p.faction } else { 0 },
         battle: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The look key moves with what a squad mate sees (worn items, their modifiers, modules on a worn weapon, face,
+    /// name) and stays with what he does not (an item in the inventory, money).
+    #[test]
+    fn the_look_key_follows_what_a_mate_sees() {
+        game_data::require_tables!();
+        let gd = game_data::testing::tables();
+        let base = Profile::starter();
+        let k = |p: &Profile, n: &str| look_key(&gd, p, n);
+        let k0 = k(&base, "alpha");
+        let mut p = base.clone();
+        p.add_item(3, 1);
+        p.silver += 5;
+        assert_eq!(k(&p, "alpha"), k0, "an inventory item and money: same look");
+        let mut p = base.clone();
+        p.skills.insert(152, 1);
+        assert_eq!(k(&p, "alpha"), k0, "a learned skill (the modifier block): no mate character reads it");
+        assert_ne!(wire_version(&gd, &p, "alpha"), wire_version(&gd, &base, "alpha"), "the version still changes");
+        let mut p = base.clone();
+        p.slots.remove(&2);
+        assert_ne!(k(&p, "alpha"), k0, "the torso taken off");
+        let mut p = base.clone();
+        p.mods.insert(accounts::UID_BASE, vec![(101, 1)]);
+        assert_ne!(k(&p, "alpha"), k0, "a modifier on the worn weapon");
+        let mut p = base.clone();
+        let m = p.add_item(1393, 1393);
+        let mut q = p.clone();
+        let km = k(&p, "alpha");
+        q.attach.entry(accounts::UID_BASE).or_default().insert("scope_picatinnyrail".into(), m);
+        assert_ne!(k(&q, "alpha"), km, "a module put on the worn weapon");
+        let mut p = base.clone();
+        p.face = 5;
+        assert_ne!(k(&p, "alpha"), k0, "the face");
+        assert_ne!(k(&base, "bravo"), k0, "the name");
     }
 }

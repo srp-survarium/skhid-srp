@@ -2500,6 +2500,23 @@ mod tests {
             State::Settled(Sight::Second),
             State::Switching { to: Sight::Main, pressed: GameTime(104_520) },
         );
+        let mut bytes = [0; super::super::turn::TurnRecord::MAX_BYTES];
+        let turns = super::super::turn::TurnRecord::encode(24, [(u32::MAX, 1.5), (24, -0.5)].into_iter(), &mut bytes);
+        let mut turning = state.clone();
+        let carry_at = turning.len() - artefact_carry::carry::Carry::SNAPSHOT_SIZE;
+        turning.splice(carry_at..carry_at, turns.iter().copied());
+        assert_eq!(read(&turning), Ok((None, None)));
+        let split = super::super::turn::TurnRecord::prefix(turns).unwrap();
+        assert_eq!(split.0.samples().collect::<Vec<_>>(), [(u32::MAX, 1.5), (24, -0.5)]);
+        assert_eq!(split.1, turns.len());
+        turning.extend(record.encode());
+        turning.extend(crate::world::SharedSpringMovement::from_value(0.5).unwrap().encode());
+        assert!(read(&turning).is_ok());
+        for corrupt in [1, 6, 11, turns.len() - 2, turns.len() - 1] {
+            let mut bad = turning.clone();
+            bad[carry_at + corrupt] = 255;
+            assert!(matches!(reason(&bad, &[]), Reason::TailTurn));
+        }
         let mut with = state.clone();
         with.extend(record.encode());
         assert_eq!(read(&with), Ok((Some(record), None)));

@@ -1049,6 +1049,9 @@ st_character_decals_4_7_name	Flaga Litwy
 st_character_decals_4_82_name	Neco-Arc
 st_character_decals_4_83_name	ENA — Mówiący portret
 st_character_decals_4_84_name	Horo — Czerwone jabłko
+st_character_decals_4_85_name	Initial D
+st_character_decals_4_86_name	Gold Ship
+st_character_decals_4_87_name	Agnes Tachyon
 st_character_decals_4_8_name	Flaga Estonii
 st_character_decals_4_9_name	Flaga Mołdawii
 st_character_decals_5_10_name	Godło Gruzji
@@ -3766,6 +3769,7 @@ st_srp_ban_reason_racism	Rasizm lub nazizm.
 st_srp_ban_reason_teamkilling	Zabijanie sojuszników.
 st_srp_ban_reason_threats	Groźby w prawdziwym życiu.
 st_srp_blast_protection	Obrażenia od wybuchów
+st_srp_borderless_option	Bez ramki
 st_srp_crosshair_dynamic	Celownik dynamiczny
 st_srp_crosshair_hidden	Celownik ukryty
 st_srp_crosshair_static	Celownik statyczny

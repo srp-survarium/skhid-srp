@@ -9,6 +9,50 @@ release that made it what it is now.
 
 ---
 
+## 2 Dec, 09:44 — Game update 80 (update required)
+
+<!-- Revision 80 (026g-rev80), released 2026-12-02 09:44 UTC. -->
+
+### English
+
+* Recoil doesn't stop climbing after ~8th shot.
+* Fixed multiple animation issues from the previous release.
+* Improved camo on weapons.
+* Fixed multiple bugs causing mouse capture issues.
+* Added new **Borderless** option in settings. This fixes multiple Alt+Tab issues.
+* Added permanent **FFA-only** room.
+
+### Українська
+
+* Віддача більше не перестає зростати після ~8-го пострілу.
+* Виправлено кілька проблем з анімаціями з попереднього релізу.
+* Покращено камуфляж на зброї.
+* Виправлено кілька помилок, що спричиняли проблеми із захопленням миші.
+* Додано нову опцію **Без рамки** в налаштуваннях. Вона виправляє кілька проблем з Alt+Tab.
+* Додано постійну кімнату **FFA-only**.
+
+### Русский
+
+* Отдача больше не перестаёт расти после ~8-го выстрела.
+* Исправлено несколько проблем с анимациями из предыдущего релиза.
+* Улучшен камуфляж на оружии.
+* Исправлено несколько ошибок, вызывавших проблемы с захватом мыши.
+* Добавлена новая опция **Без рамки** в настройках. Она исправляет несколько проблем с Alt+Tab.
+* Добавлена постоянная комната **FFA-only**.
+
+## 1 Dec, 11:24 — TODO: the owner's words (update required)
+
+<!-- Revision 79 (026g-rev79), released 2026-12-01 11:24 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3012 srp-069d 0.2.1: lobby fixes and world host memory and CPU
+- TODO: #3014 Restore factory silencers and port 0.69 weapon firing sounds
+- TODO: #3013 Reduce repeated work in the HUD, streaming, visibility, footsteps and shader constants
+- TODO: #3015 Smooth third-person turns and sample animated hit shapes at bullet crossing
+- TODO: #3017 Check the last WoW64 memory block before sizing startup arenas
+- TODO: #3018 Avoid the initial heap allocation in compound convex sweeps and record allocation profiles
+- TODO: #3019 Port retail room acoustics and keep movement audio independent of visual contacts
+- TODO: #3024 Plant the feet and smooth the knees during standing turns
+
 ## 30 Nov, 14:18 — TODO: the owner's words (update required)
 
 <!-- Revision 78 (026g-rev78), released 2026-11-30 14:18 UTC. To be worded for players; what it shipped: -->

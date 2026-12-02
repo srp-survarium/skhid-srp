@@ -23,7 +23,8 @@ pub const EXE_SIZE: u64 = 13_386_392;
 pub const EXE_SHA256: &str = "1e1ae04dc981fc4f5734c56559fb0f2e0e74c787bcc53ebbfdc233f440d65448";
 /// Memory one loaded map ("zygote") takes on its own, the largest kind, counted without the base pre-warm set's
 /// saving: the largest map (one level of three modes, the level alone 0.28 GB) with a pre-warm list measures
-/// 0.32-0.34 GB in one-shot runs and 308 MB as a zygote in a played match (kept at 0.35), a PvE mission zygote
+/// 0.32-0.34 GB in one-shot runs, 308 MB as a zygote in a played match and 349 MB (340 MiB, the unit of these constants:
+/// MemAvailable / 1024) with its own list of 1991 entries and no base set (kept at 0.35), a PvE mission zygote
 /// 0.25-0.26 GB (0.2 with the set), a usual PvP map 0.11-0.15 GB (61 MB measured with the set). Zygotes are forks of the world host's base
 /// process and share its start-up pages (docs/guide-server.md, "Memory: how many maps and matches").
 const ZYGOTE_MB: u64 = 350;
@@ -38,9 +39,11 @@ const MATCH_MB: u64 = 165;
 const BASE_MB: u64 = 350;
 /// A usual PvP map once its list's common part sits in the base process (measured 61-68 MB; 101-116 MB without it,
 /// levels alone 31-98 MB) and a usual PvP match: filled with AI players (the default settings fill a match short of
-/// players after bot_wait_secs; 11 AI players in 12 slots measured 0.13-0.14 GB): the typical-PvP fit.
+/// players after bot_wait_secs) on a map that has its recorded list: 11 AI players in 12 slots measured 53 MB at the
+/// start and 63 MB at the end, 13 AI players in 14 slots 58 / 69 MB. A map's first match before its list exists
+/// (89-120 MB) happens once per map, since the list file is kept: the typical-PvP fit.
 const TYPICAL_PVP_MAP_MB: u64 = 85;
-const TYPICAL_PVP_MATCH_MB: u64 = 130;
+const TYPICAL_PVP_MATCH_MB: u64 = 70;
 
 /// The most the server can use with `max_zygotes` maps of `max_matches` matches each (the guide's formula, larger
 /// kinds), in MB; None for `max_zygotes` 0 (no cap).
@@ -64,7 +67,7 @@ pub fn typical_pvp_maps_that_fit(available_mb: u64, max_matches: u32) -> u32 {
 /// `max_matches` the usual fit also counts with on a small machine: the same memory then holds more maps (more
 /// variety) with fewer matches each.
 const SMALL_MAX_MATCHES: u32 = 2;
-/// Fewer usual PvP maps than this at the configured `max_matches` = a small machine (2 GB: 1 map of 4 matches, or 3
+/// Fewer usual PvP maps than this at the configured `max_matches` = a small machine (1.5 GB: 1 map of 4 matches, or 2
 /// maps of 2).
 const SMALL_USUAL_MAPS: u32 = 3;
 
@@ -291,12 +294,10 @@ pub fn platform_of(version: &str) -> Platform {
     }
 }
 
-/// MemAvailable of `/proc/meminfo` in MB.
-fn available_mb() -> Option<u64> {
-    let t = std::fs::read_to_string("/proc/meminfo").ok()?;
-    let line = t.lines().find(|l| l.starts_with("MemAvailable:"))?;
-    let kb: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
-    Some(kb / 1024)
+/// The memory available in MB and what bound it: the smaller of MemAvailable and this process's cgroup room (a
+/// container or a unit with MemoryMax; `world_host_proto::memavail`).
+fn available_mb() -> Option<(u64, String)> {
+    world_host_proto::memavail::available().map(|a| (a.mb, a.source()))
 }
 
 #[cfg(target_os = "linux")]
@@ -600,10 +601,10 @@ pub fn run(o: &Options) -> i32 {
         Err(e) => r.problem(&e, ""),
     }
     let (zyg, per_map) = c.world_host.daemon.as_ref().map_or((8, 4), |d| (d.max_zygotes, d.max_matches));
-    if let Some(mb) = available_mb() {
+    if let Some((mb, src)) = available_mb() {
         let need = memory_need_mb(zyg, per_map);
         let txt = format!(
-            "memory: {:.1} GB available{}; {}",
+            "memory: {:.1} GB available ({src}){}; {}",
             mb as f64 / 1024.0,
             need.map_or(String::new(), |n| format!(
                 " (the server uses up to about {:.1} GB with world_host.max_zygotes = {zyg} and max_matches = {per_map}, every map full)",
@@ -724,24 +725,25 @@ mod tests {
 
     #[test]
     fn setup_prints_the_worst_case_fit_and_the_usual_pvp_fit() {
-        // the guide's "Suggested settings by memory", usual PvP maps: 0.35 GB + n x (0.085 GB + max_matches x 0.13 GB)
-        assert_eq!(typical_pvp_maps_that_fit(2048 - 512, 4), 1);
-        assert_eq!(typical_pvp_maps_that_fit(4096 - 512, 4), 5);
-        assert_eq!(typical_pvp_maps_that_fit(8192 - 512, 4), 12);
-        assert_eq!(typical_pvp_maps_that_fit(16384 - 512, 4), 25);
+        // the guide's "Suggested settings by memory", usual PvP maps: 0.35 GB + n x (0.085 GB + max_matches x 0.07 GB)
+        assert_eq!(typical_pvp_maps_that_fit(2048 - 512, 4), 3);
+        assert_eq!(typical_pvp_maps_that_fit(4096 - 512, 4), 8);
+        assert_eq!(typical_pvp_maps_that_fit(8192 - 512, 4), 20);
+        assert_eq!(typical_pvp_maps_that_fit(16384 - 512, 4), 42);
         assert_eq!(typical_pvp_maps_that_fit(100, 4), 1, "never below one");
-        assert_eq!(typical_pvp_maps_that_fit(4096 - 512, 2), 9, "3234 / 345");
+        assert_eq!(typical_pvp_maps_that_fit(4096 - 512, 2), 14, "3234 / 225");
         assert_eq!(
             memory_fit_text(8192 - 512, 4),
-            "this memory fits 7 map(s) in the worst case (each map its largest kind, every match slot used) or about 12 usual PvP maps, with max_matches = 4"
+            "this memory fits 7 map(s) in the worst case (each map its largest kind, every match slot used) or about 20 usual PvP maps, with max_matches = 4"
         );
-        // a small machine also gets the fit with 2 matches a map: 2 GB holds 3 such maps instead of 1 of 4
-        assert_eq!(typical_pvp_maps_that_fit(2048 - 512, 2), 3, "1186 / 345");
+        assert!(!memory_fit_text(2048 - 512, 4).contains("; with"), "2 GB: 3 usual maps of 4 matches fit");
+        // a small machine also gets the fit with 2 matches a map: 1.5 GB holds 2 such maps instead of 1 of 4
+        assert_eq!(typical_pvp_maps_that_fit(1536 - 512, 2), 2, "674 / 225");
         assert_eq!(
-            memory_fit_text(2048 - 512, 4),
-            "this memory fits 1 map(s) in the worst case (each map its largest kind, every match slot used) or about 1 usual PvP maps, with max_matches = 4; with max_matches = 2 about 3 usual PvP maps (the same memory, more maps)"
+            memory_fit_text(1536 - 512, 4),
+            "this memory fits 1 map(s) in the worst case (each map its largest kind, every match slot used) or about 1 usual PvP maps, with max_matches = 4; with max_matches = 2 about 2 usual PvP maps (the same memory, more maps)"
         );
-        assert!(!memory_fit_text(2048 - 512, 2).contains("; with"), "already at 2: nothing more to say");
+        assert!(!memory_fit_text(1536 - 512, 2).contains("; with"), "already at 2: nothing more to say");
     }
 
     #[test]

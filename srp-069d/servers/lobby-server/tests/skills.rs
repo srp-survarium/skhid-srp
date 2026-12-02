@@ -72,8 +72,9 @@ fn learn_flow_points_accounting() {
     let mut c = client_with_xp(&mut e, 2790);
     // level 6 = 5 points (one per level gained)
     let m = learn(&mut e, &mut c, &[(112, 3)]);
-    // no 83 47 reply, only the list (no B9: 401 counts the fewest points of all branches, still 0 with one branch)
-    assert_eq!(m.iter().map(|m| m.id()).collect::<Vec<_>>(), [0x8C]);
+    // no 83 47 reply: the list, then the 87 with the skill block (no B9: 401 counts the fewest points of all branches,
+    // still 0 with one branch)
+    assert_eq!(m.iter().map(|m| m.id()).collect::<Vec<_>>(), [0x8C, 0x87]);
     assert_eq!(level8c(&m).unwrap().skills, vec![(112, 3)]);
     assert_eq!(e.store.load_profile(c.account).unwrap().skills.len(), 1);
     // the client sends the whole set again with one more skill
@@ -118,7 +119,7 @@ fn reset_each_branch_costs_money() {
     let p0 = e.store.load_profile(c.account).unwrap();
     // branch 0 (skills 1xx): 6 points, paid in silver
     let m = reset(&mut e, &mut c, 0, 0);
-    assert_eq!(m.iter().map(|m| m.id()).collect::<Vec<_>>(), [0x8B, 0x8C]);
+    assert_eq!(m.iter().map(|m| m.id()).collect::<Vec<_>>(), [0x8B, 0x8C, 0x87]);
     assert_eq!(level8c(&m).unwrap().skills, vec![(212, 2)]);
     assert_eq!(money(&m).unwrap().silver as u64, p0.silver as u64 - 6 * per);
     assert_eq!(money(&m).unwrap().gold, p0.gold);
@@ -223,4 +224,52 @@ fn prestige_ranks_add_skill_points() {
     let m2 = e.handshake(&mut c);
     let l = level8c(&m2).or(level8c(&m)).expect("8C");
     assert_eq!(u32::from(l.level.points), base + 2);
+}
+
+fn block_of(m: &[S2c]) -> Vec<std::collections::BTreeMap<u16, f32>> {
+    let a = m.iter().rev().find_map(|x| if let S2c::Account(a) = x { Some(a) } else { None }).expect("an 87");
+    a.body.profiles.iter().map(|p| p.mods.clone()).collect()
+}
+
+/// The 87 carries the learned skills' sums in every profile's modifier block (the match options' block, the one the
+/// lobby reads the ammo bags (14, Ammunition 152) and the pocket count (62, Supply Pocket 353) from), and goes out after
+/// every learn and reset; a refused learn sends the list only.
+#[test]
+fn the_87_carries_the_skill_block_after_learn_and_reset() {
+    game_data::require_tables!();
+    let (_d, mut e) = env();
+    let gd = game_data::testing::tables();
+    let xp = 50_000_000;
+    assert!(gd.levels.level_fields(xp).skill_points >= 42, "enough points for both 20-point tiers");
+    let mut c = e.client("test");
+    e.store.update_profile(c.account, |p| Ok::<_, ()>(p.xp = xp)).unwrap();
+    let m = e.sign_in(&mut c);
+    assert!(block_of(&m).iter().all(|b| b.is_empty()), "nothing learned: an empty block");
+    // 152 and 353 need 20 points in their branch first
+    let set = [(112u16, 5u8), (113, 5), (132, 5), (142, 5), (152, 1), (312, 5), (313, 5), (331, 5), (332, 5), (353, 1)];
+    let m = learn(&mut e, &mut c, &set);
+    assert_eq!(level8c(&m).unwrap().skills, set.to_vec(), "learned");
+    assert_eq!(m.iter().map(|x| x.id()).filter(|i| *i == 0x8C || *i == 0x87).collect::<Vec<_>>(), [0x8C, 0x87]);
+    let want: std::collections::BTreeMap<u16, f32> = gd
+        .matches
+        .skill_modifiers(&game_data::Skills::match_keys(&set.iter().copied().collect()))
+        .into_iter()
+        .map(|(i, v)| (i as u16, v as f32))
+        .collect();
+    assert_eq!(want.get(&14), Some(&1.0), "Ammunition: one more ammo bag");
+    assert_eq!(want.get(&62), Some(&1.0), "Supply Pocket: one more pocket");
+    for b in block_of(&m) {
+        assert_eq!(b, want, "every profile carries the block");
+    }
+    // a refused learn: the list again, no 87
+    let m = learn(&mut e, &mut c, &[(112, 1)]);
+    assert!(!m.iter().any(|x| x.id() == 0x87), "{m:?}");
+    // the reset of branch 1 (1xx) takes 14 out, 62 stays
+    let m = reset(&mut e, &mut c, 0, 0);
+    let b = &block_of(&m)[0];
+    assert!(!b.contains_key(&14) && b.get(&62) == Some(&1.0), "{b:?}");
+    // the 87 of a later sign-in carries the same block
+    let mut r = e.reconnect(&c);
+    let m = e.sign_in(&mut r);
+    assert_eq!(&block_of(&m)[0], b);
 }

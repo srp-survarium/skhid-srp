@@ -7,7 +7,14 @@
    },
    "separable": [],
    "bake": [],
-   "model_path": "weapons/remodel_069/a9_91/a9_91"
+   "model_path": "weapons/remodel_069/a9_91/a9_91",
+   "replaceable_suppressor": "vsk_94_suppressor",
+   "fixed": [
+    [
+     "vsk_94_suppressor",
+     "m24x15_muzzle"
+    ]
+   ]
   },
   "a545": {
    "rig": {
@@ -370,6 +377,13 @@
    "separable": [],
    "bake": [],
    "model_path": "weapons/remodel_069/kriss_vector/kriss_vector",
+   "replaceable_suppressor": "defiance_hps4gsk_m16x1l_suppressor",
+   "fixed": [
+    [
+     "defiance_hps4gsk_m16x1l_suppressor",
+     "m16x1l_muzzle"
+    ]
+   ],
    "optic": true
   },
   "ks_23": {
@@ -454,11 +468,18 @@
    "rig": {
     "live": "models/weapons/hk_mp7/hk_mp7_silencer.skinned_model"
    },
-   "separable": [],
-   "bake": [
+   "separable": [
     "hkmp7_camo_muzzlebrake"
    ],
-   "model_path": "weapons/remodel_069/mp7_silencer/mp7_silencer"
+   "bake": [],
+   "model_path": "weapons/remodel_069/mp7_silencer/mp7_silencer_factory",
+   "replaceable_suppressor": "bandt_mp7_lock_suppressor",
+   "fixed": [
+    [
+     "bandt_mp7_lock_suppressor",
+     "i05x28_muzzle"
+    ]
+   ]
   },
   "mp_153": {
    "rig": {
@@ -704,11 +725,18 @@
    "rig": {
     "live": "models/weapons/sr3m/sr3m.skinned_model"
    },
-   "separable": [],
-   "bake": [
+   "separable": [
     "sr3m_muzzlebrake"
    ],
-   "model_path": "weapons/remodel_069/sr3m/sr3m"
+   "bake": [],
+   "model_path": "weapons/remodel_069/sr3m/sr3m_suppressed",
+   "replaceable_suppressor": "sr3m_suppressor",
+   "fixed": [
+    [
+     "sr3m_suppressor",
+     "m24x15_muzzle"
+    ]
+   ]
   },
   "sr3m_premium": {
    "rig": {
@@ -717,12 +745,18 @@
    "separable": [
     "walther_competition2_collimator",
     "sr3m_camo_default_foregrip",
-    "sr3m_suppressor"
-   ],
-   "bake": [
+    "sr3m_suppressor",
     "sr3m_camo_muzzlebrake"
    ],
-   "model_path": "weapons/remodel_069/sr3m_premium/sr3m_premium"
+   "bake": [],
+   "model_path": "weapons/remodel_069/sr3m_premium/sr3m_premium_suppressed",
+   "replaceable_suppressor": "sr3m_suppressor",
+   "fixed": [
+    [
+     "sr3m_suppressor",
+     "m24x15_muzzle"
+    ]
+   ]
   },
   "sv_98": {
    "rig": {
@@ -935,7 +969,8 @@
    },
    "separable": [],
    "bake": [],
-   "model_path": "weapons/remodel_069/vsk_94/vsk_94",
+   "model_path": "weapons/remodel_069/vsk_94/vsk_94_factory",
+   "replaceable_suppressor": "vsk_94_suppressor",
    "optic": true
   },
   "vsk_94_premium": {
@@ -948,7 +983,8 @@
     "gandp_ris_foregrip"
    ],
    "bake": [],
-   "model_path": "weapons/remodel_069/vsk_94_premium/vsk_94_premium",
+   "model_path": "weapons/remodel_069/vsk_94_premium/vsk_94_premium_factory",
+   "replaceable_suppressor": "vsk_94_camo_suppressor",
    "optic": true
   },
   "vss": {

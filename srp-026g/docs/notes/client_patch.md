@@ -1006,7 +1006,7 @@ The owner's request: the armour camouflages on the regular weapons, painted wher
 - **Why weapons stay plain** (PROVEN). Only three places make a camouflage_decal_cook_parameters (`type_to_int<P*>` 0x119590 has three producers): the profile's visual for the character's seven parts (0x204560: `parameters/camo_available` and `data/camouflage` of the part's merged config, then 0x129830 asks for a class-6Ch bake per flagged part), the lobby's decal editor (0x2641A0, one part of a model on screen, callback 0x2648E0) and skeleton_model_instance_cook's bake (0x1268C0), dead: the variant type it tests is never set. weapon_cook (0x24A920 → 0x24ACF0) queries `object/model` as class 10h with no user data and asks for no bake. The weapon's merged config (0x30A880 → 0x2F14C0) holds its upgrades as for armour.
 - **What a bake needs** (PROVEN). The baker (0x12D1D0) takes surface `[P+794h]` of `get_all_surfaces([P+790h])` (0x159700) and its gbuffer material's textures; the camouflage layer is P+520h/+5ACh/+6C4h (diffuse, `_nmap`, `_smap`; fresnel never), its scale P+798h (4.0, [0x9E4EB4]); the `<diffuse>_aoac` layer must load or the type is refused, silently (0x12E8E9). The baked files are `user_data/streamed_textures/<P+7A4h><d|n|f|s>.dds`. P+7A0h is 1 in the editor only.
 - **A camouflage's data** (PROVEN). The camouflage item's modification is a type-3 modifier at path `data` (`camouflage`, `<texture>`); 0x2F1430 finds the path in the host config or drops the modifier: a weapon config needs a `data` table (the data patch adds one).
-- **The patch** (`WEAPON_CAMO_HOOK`, `weapon_camo_026g.asm` in `.srpw` at 0xA42A000, 739 bytes since patch 47, which looks up and fills what is painted: section 3.44): at 0x24B0D2 (the model loaded, `[esp+20h]`, the merged config `[esp+3Ch]`) `call weapon_ready`, which asks for the editor's bake for each surface (at most 8) with the weapon's camouflage, `data/camo_scale` or 4.0, the name `srpw1_` and 16 hex digits that the Rust patch weapon_camo writes through `call [bake_name]` (entry `weapon_camo.bake_name`; the FNV-1a 64 of the model, surface, scale and the layers that have a texture (an empty layer's matrix is never written: not read); until 2026-11-12 `srpw1_<camouflage>_<object/model>_<surface>` and the decals' parts, too long for a Windows path under a long Documents folder: a player's crash), the game's allocator and no parent query; `bake_done` (through boost's bind invoker 0x127700, manager 0x9ED148) releases the render instance (0x11540) and frees P (0x1539D0), as 0x2648E0. Details: README patch 44.
+- **The patch** (`WEAPON_CAMO_HOOK`, `weapon_camo_026g.asm` in `.srpw` at 0xA42A000, 739 bytes since patch 47, which looks up and fills what is painted: section 3.44): at 0x24B0D2 (the model loaded, `[esp+20h]`, the merged config `[esp+3Ch]`) `call weapon_ready`, which asks for the editor's bake for each surface (at most 16, `MAX_SURFACES`; 8 until 0.69d0's bodies: the AKMSU's has 11, the HK416's, the SCAR-H's and the Glock 17's 9, and a surface past the eighth stayed plain) with the weapon's camouflage, `data/camo_scale` or 4.0, the name `srpw1_` and 16 hex digits that the Rust patch weapon_camo writes through `call [bake_name]` (entry `weapon_camo.bake_name`; the FNV-1a 64 of the model, surface, scale and the layers that have a texture (an empty layer's matrix is never written: not read); until 2026-11-12 `srpw1_<camouflage>_<object/model>_<surface>` and the decals' parts, too long for a Windows path under a long Documents folder: a player's crash), the game's allocator and no parent query; `bake_done` (through boost's bind invoker 0x127700, manager 0x9ED148) releases the render instance (0x11540) and frees P (0x1539D0), as 0x2648E0. Details: README patch 44.
 - **Checked:** selftest check 44; `check_weapon_camo_026g.py`. In a game (2026-10-20, local): an AK-12 and an Uzi with the City camouflage in slot 2 baked their three textures and showed them in the lobby. **Not seen:** a match, a replay; the cost of many bakes at a match's start.
 - **The camouflage's relief left out** (2026-11-11; the owner: "for weapons we use skins from equipment and it has this \"cloth\" pattern", "can it be removed?"; the rule: `weapon-camo.md`) — PROVEN in the code and the shader, the site run with Unicorn; not run in a game.
   - **Where the weave was** (PROVEN). Every camouflage has three textures (`<camo>`, `_nmap`, `_smap`); the `_nmap` is a cloth weave (a twill in the premium ones, whose colours are flat). The bake's shader (`bake_decal_composition.ps`, a permutation with `t_camouflage_normal`) adds it to the surface's normal as a detail and keeps it by the `_aoac` mask, when `camouflage_texture_use_flags.y` > 0; otherwise the surface's normal passes through.
@@ -2968,7 +2968,7 @@ NASM or NASM_DIR name others than `cc`, `ld` and `nasm`); NASM other than
 in a code block only); a relocation other than R_386_32 and R_386_PC32 (GOT,
 PLT, 16- or 8-bit addresses: the code is not position-independent and the
 exe is never rebased); a symbol no source defines or one defined twice (ld);
-a block with nothing in it; an arena past `ARENA_LIMIT` (0x300000, a
+a block with nothing in it; an arena past `ARENA_LIMIT` (0x310000, a
 deliberate cap against a runaway state array; our own number, raised on
 purpose: 0x100000 until patch 121, 0x180000 until patch 161, which left it
 at 96.5 %. `.srpx` is the image's last section, so nothing in the file's
@@ -5566,3 +5566,172 @@ through `vostok::resources::query_mount_archive`. The exe with 62 files beside i
 - **Players:** the release's list (`release/patches.tsv`) has 56 patches; the 63rd would have ended every
   game at its start. Nothing a match computes changes.
 - **Checked:** the exe builds with the eleven bytes changed. **Not run:** `selftest`, a game.
+
+### 3.125 An aim held since a round-by-round reload began does not end it (written 2026-12-02, README patch 272) — PROVEN in the code, the reader and the builder run with Unicorn in both exes; built, not played
+
+The owner, 2026-12-02, from play: a gun that reloads round by round, aimed with the hold key when its
+magazine runs dry, loads one round and stops; unaimed it fills the magazine.
+
+- **The reload** (PROVEN). The pump and bolt guns' reload (state type 306) is
+  `weapon_core_shotgun_reload_state` (constructor 0x339900, its one vtable 0xA1C0B8, written at
+  0x339923; state id 4, the base constructor's argument): an fsm of three substates, start, one_round
+  (a round at each cycle clip's end, `reload_one_round` 0x2E1A00) and finish, whose transitions the
+  constructor adds: start -> finish when 0x339EA0, start -> one_round always (0x372420), one_round ->
+  finish when 0x339DE0. `ai::fsm::tick` (0x38CA20) asks a state's transitions at a tick its state is
+  ready (vtable +18h): start and one_round are when their clip has ended (the flag +12Dh, 0x24A3F0),
+  finish always (0x372420).
+- **What ends it** (PROVEN). 0x339DE0 is true when the magazine is full (+5E5h == +5E4h), the stack is
+  empty (the retained ammunition +538h, a stack by its entry +22Ah, count +260h 0), or 0x339EA0 or
+  0x339EE0: the gun holds a round (+5E5h + chambered +5F1h != 0) and the user's (+8) input actions
+  (+330h, the applied input) have fire (bit 5, 20h; 0x339EC1) or aim (bit 7, 80h; 0x339F01). 0.10b's
+  `finish_reload_predicate` has only the fire target; 0.26g added the aim. The bit is a level: a
+  player aiming when the magazine runs dry (the auto reload, +5F5h) still aims at the first round's
+  end, and the reload ends with one round; pressing reload while aiming ends it at its first cycle
+  clip's end the same way. A fire held into the reload ends it at the start clip's end (unchanged).
+- **The hold key and the toggle are one bit** (PROVEN). `process_first_person_mode` (0x241250) sets
+  80h when `action_present` (0x242460) finds wpn_aim (28h, mouse2, a held key: an event of the frame)
+  or wpn_aim_toggle (29h, mouse3, kind 1: its press toggles it in the handler's held actions +2A8h,
+  0x240050, read as state 2), 0x241F36..0x241F53. The held set loses 29h only to another press, to the
+  dependent rules at a held action's event (0x240170: the table 0xA746E0, 14 rows of {action, state,
+  dropped}: aim 28h, jump, wpn_1, wpn_2, melee and the wheel drop 29h; reload 27h is not there) and to
+  0x242B90 (the handler cleared, from 0x26D5BF): a toggle on when the magazine runs dry stops the
+  reload after one round as the held key does. So "without the hold button" in the report is a gun
+  not aimed.
+- **Other readers of the aim bit** (code read): the user's animation selector, `is_going_to_aim`
+  (0x2FC2A0, the weapon's can-aim 0x2E3AA0 false in a reload, state id 4) and the sprint predicates
+  0x2FBCE0, 0x2FBD50 (through 0x2FBC90 and the weapon's 0x2E3A10: state id 3 or 8 only, so not in a
+  reload). No other load of a player's +330h in the exe is
+  followed by a test of 80h or a shift by 7.
+- **The patch** (`rust/patches/src/shell_reload_aim.rs`, `shell_reload_aim.toml`): at
+  `input_builder.end` (0x2421B0), the chain's last (order 2), it reads the handler's local player
+  (alive, +33Ch), his held object (+128h, a weapon by its vtable 0xA04174 or 0xA11094), its state
+  (+330h) and that state's vtable (`fields_026g.tsv`'s `weapon_state.vtable`, `image.shotgun_reload_state_vtable`;
+  `vostok::reload`, `Player::reloading_round_by_round`). States: no reload; a reload whose every input
+  so far aimed (the aim was on before it): bit 80h taken out of the input; a reload with an input that
+  did not aim: the input as built. So an aim held or toggled into the reload never ends it; let go
+  (or toggled off) and pressed (or toggled on) again it ends it as before; once the reload is over a
+  held aim aims again (the gun goes to idle, then to aim at the next input).
+- **What changes:** only the bit the player's own game sends. No new bit, no simulation change: no row
+  in `simulation_changes.tsv`; other games, the server, bots and replays play the relayed input. Nothing
+  else reads the bit in a reload (the readers above), so nothing else of the reload changes.
+- **Checked:** `check_shell_reload_aim_026g.py` (Unicorn; `tools/check shell-reload-aim`): the
+  original's 0x339DE0 on a made-up gun (aim or fire with a round in: true; aim with none, neither:
+  false; full, empty stack: true); the original's builder: wpn_aim held, pressed and wpn_aim_toggle on
+  all 80h; `process_first_person_mode` whole in the build over a made-up local player whose gun's state
+  is 0xA1C0B8 or a magazine reload's: the sequences above, registers and stack kept. `cargo test`:
+  `shell_reload_aim::tests`. **Not played.**
+
+### 3.126 Borderless fullscreen (written 2026-12-02, README patch 275; the rules: `borderless.md`) — PROVEN in the code, the engine's render output, cursor and window-size code run with Unicorn in both exes; built, not run on Windows, not played
+
+Players: Alt+Tab out of the exclusive fullscreen loses the mouse, leaves the taskbar over the game, breaks
+stream capture; a window is slower and uneven. The owner: borderless fullscreen with a flip-model swap
+chain. With `srp_borderless on` at the start, the fullscreen is a popup over its monitor and the swap chain
+the flip model; without it nothing changes.
+
+- **The swap chain** (PROVEN). One, made by `initialize_swap_chain` (0x3CF6C0) from the constructor
+  (0x3CF5F3) with the desc at +90h: the size `select_resolution` (0x3CF920) takes from the window
+  (GetClientRect windowed, GetWindowRect fullscreen), Format R8G8B8A8_UNORM (1Ch, 0x3CF574), RefreshRate 0/0,
+  SampleDesc 1/0 (0x3CF5CD), BufferUsage RENDER_TARGET_OUTPUT (20h, 0x3CF588), BufferCount 1 (0x3CF57E),
+  OutputWindow, Windowed 1 (0x3CF5E3), SwapEffect DISCARD (0x3CF5DD), Flags 0 (0x3CF5ED);
+  `IDXGIFactory::CreateSwapChain` (+28h of the render device's factory +128h, the device +17Ch) at
+  0x3CF6FC into +CCh, a second identical call and the assert 0x3CF765 on a failure. Then
+  `MakeWindowAssociation(window, DXGI_MWA_NO_ALT_ENTER)` (0x3CF781) and `(window,
+  DXGI_MWA_NO_WINDOW_CHANGES)` (0x3CF79E) on the same factory, ShowWindow, `update_targets` (0x3CFEF0:
+  GetBuffer(0) 0x3CFF24, CreateRenderTargetView without a desc 0x3CFFB7, the buffer released). Its size
+  changes only in `resize` (0x3CFB30, from `set_size`'s two calls 0x3CF9ED, 0x3CFA39): +D4h, +D0h and the
+  depth target released, `ResizeBuffers(+B8h, the width, the height, +A0h, 0)` (0x3CFCFB; the flags a
+  pushed 0, 0x3CFCE3), `apply_fullscreen_state`, `update_targets`.
+- **Alt+Enter** (PROVEN in the code; DXGI's rule from its documentation). The second association replaces
+  the first; with DXGI_MWA_NO_WINDOW_CHANGES DXGI does not watch the window's messages, so it sees no
+  Alt+Enter: the engine never had DXGI's Alt+Enter. The flip swap chain is made with that factory before
+  those calls (the hook's exit is 0x3CF766, the first of them). The window procedure handles no Alt+Enter
+  either (message_processor 0x181E0, its table 0x184AC/0x184C0: WM_DESTROY, WM_ACTIVATE 0x1827A, WM_CLOSE,
+  WM_GETMINMAXINFO; WM_SYSCOMMAND SC_KEYMENU with no key swallowed 0x183B0; WM_INPUTLANGCHANGE*,
+  WM_DRAWCLIPBOARD/WM_CHANGECBCHAIN; no WM_SIZE, no WM_DISPLAYCHANGE).
+- **The exclusive fullscreen's states** (PROVEN). +EDh windowed, +EFh "the swap chain in the state the
+  output wants". `show` (0x3CF600, once, `renderer::render` 0x13DB11) and `apply_fullscreen_state`
+  (0x3CFDB0, from resize after it cleared +EFh, with 1: even without the focus) call
+  `SetFullscreenState(+EDh == 0, fullscreen_output())` and set +EFh after a success; `fullscreen_output`
+  (0x3CFAF0) is the render device's outputs (+184h..+188h) at r_monitor_index (options +D0h), 0 for a
+  windowed output. `goto_fullscreen` (0x3CFE20, each engine tick through game vtable +30h) does the same
+  while +EFh is 0 and the window has the focus and is not iconic. `minimize` (0x3CFE80, the deactivation)
+  clears +EFh for a fullscreen output and minimizes the window (SW_FORCEMINIMIZE) after
+  `SetFullscreenState(FALSE, the output)` succeeds. `present` (0x3CF7F0) with +EFh 1 asks
+  GetFullscreenState (0x3CF832) and, the window without the focus and the swap chain not in the output's
+  mode, clears +EFh and minimizes the window (SW_MINIMIZE 0x3CF8C5). With +EFh kept 1 and minimize and
+  that check skipped, nothing of it runs: goto_fullscreen returns at its first test.
+- **The window** (PROVEN). Made with WS_CAPTION|WS_SYSMENU (new_window 0x184F0). At the start
+  `render_output_window_cook::translate_query` (0x138030) places it: fullscreen at 0,0 at r_resolution
+  (SetWindowPos HWND_TOP, flags 0, 0x13818C), windowed centred on the primary monitor (AdjustWindowRect).
+  `render_output_window::set_size` (0x119AB0) returns before `res_render_output::set_size` when the size and
+  the mode are its own (0x119AD9..0x119AFA), which they are right after the constructor read them from that
+  window (0x119939): at a start the engine's set_size places nothing, and the fullscreen is show's
+  SetFullscreenState alone. Settings' Apply (end_render_options_changing 0x1181CF) reaches
+  `res_render_output::set_size` (0x3CF980): to fullscreen its style +E0h 0 when it was windowed, then
+  SetWindowPos(HWND_TOPMOST, 0, 0, the size, SWP_SHOWWINDOW|SWP_FRAMECHANGED) (0x3CFA20); to a window its
+  style +DCh (WS_CAPTION|WS_SYSMENU) when it was fullscreen, centred on the primary monitor's
+  SM_CXSCREEN/SM_CYSCREEN (render device +1A8h, +1ACh, 0x3BA83E) at the client size (AdjustWindowRectEx,
+  SetWindowPos HWND_TOP 0x3CFAD8). So the patch places the popup in `show` (the start) and in set_size's
+  fullscreen branch (Settings), and the window's size never feeds the back buffer back: nothing handles
+  WM_SIZE, and resize takes the window's size only for a size of 0.
+- **The window's size and the cursor in the game** (PROVEN). The engine treats the client as the back
+  buffer: `mouse_helper::get_cursor_position` (0x25E4B0, its vtable 0x9FC6D4, RTTI mouse_helper) is
+  GetCursorPos less `window_origin` (0x29A6F0: the window's GetWindowRect corner and the caption height for
+  a windowed output window, +114h; 0,0 for a fullscreen one) clamped to the output window's size (+108h,
+  +10Ch, r_resolution); `set_cursor_position` (0x29A680, from game_world_input 0x25D146 and the lobby
+  camera's drag 0x283DE8) adds the same and tail-jumps to SetCursorPos. The window's client size is
+  engine_world's (0x18D60, its engine_user::engine vtable 0x9DB880 slot +1Ch, GetClientRect as two floats):
+  the mouse's aspect in the input builder (0x2402E9, 0x2413B6: height over width), the cursor put at the
+  client's centre (0x23A94F), the lobby camera's turn per pixel (0x27ABA8, 0x283E0C), camera_director::apply (0x243476) and two log lines
+  (0x240F5C, 0x241E30). A window over the monitor with the back buffer at r_resolution breaks that only
+  through these three functions, so the resolution stays the player's and they are mapped while the
+  window covers its monitor: the system cursor's point scaled from the monitor to the back buffer (from
+  pixel centre to pixel centre), the game's point the other way inside the monitor, the client size the
+  back buffer's. The stock fullscreen's 0,0 origin is the desktop's: on a monitor not at the desktop's
+  origin the stock exclusive menu cursor is off by the monitor's position (a stock defect, unchanged);
+  the borderless mapping takes the monitor's corner.
+- **What the flip model forbids, against the engine** (PROVEN in the code; the rules from DXGI's
+  documentation). A multisampled back buffer: SampleDesc 1. An _SRGB back buffer: R8G8B8A8_UNORM, and the
+  render target view takes the buffer's format. More than buffer 0: the engine takes only buffer 0, at its
+  creation and after ResizeBuffers (Direct3D 11 gives the current back buffer as buffer 0). ResizeBuffers
+  with other flags: the engine pushes 0, so ALLOW_TEARING is written into that argument
+  (`render_output.resize_buffers`); its buffer count is the desc's, 2. A flip-model Present unbinds the back
+  buffer from the pipeline (IDXGISwapChain::Present's remarks): the render backend caches its bound
+  targets (+298Ch..+2998h, the depth +299Ch) and binds them in `flush` (0x3C8CB0, OMSetRenderTargets only
+  when a changed byte +71h..+75h is set); `reset_render_targets` (0x139310) at the frame's start flags slot
+  0 only when the view differs, so a frame that ends and starts on the back buffer (the menus, the loading
+  screens) would draw unbound: after each flip Present the slot's byte is set, and the next flush binds the
+  same views again. A back buffer read after Present: none (it is RENDER_TARGET_OUTPUT only; patch 152 reads
+  it before Present). Its scaling: the legacy CreateSwapChain is DXGI_SCALING_STRETCH.
+- **The patch** (`rust/patches/src/borderless.rs`, `borderless.toml`, `src/vostok/display.rs`; patch 83
+  registers `srp_borderless`, reads it with the Renderer at the start and answers the Settings, its running
+  value this run's). One state, `Display` (Unread, Exclusive, Borderless { chain, window }), one `step`.
+  Twelve lohooks, all acting only in a borderless run: `render_output.create_swap_chain` (0x3CF6DB) makes
+  the flip swap chain (two buffers, FLIP_DISCARD, ALLOW_TEARING when IDXGIFactory5::CheckFeatureSupport
+  says so) through the engine's factory and device into +CCh and exits to 0x3CF766; refused, the desc is
+  put back and the engine makes its own; not under DXVK (`hud_options::dxvk_loaded`) or for a start in a
+  window. `render_output.show` and `render_output.fullscreen_size` (0x3CF9F2) place the popup (WS_POPUP,
+  WS_VISIBLE kept; SetWindowPos HWND_TOP over GetMonitorInfoA's rcMonitor of the fullscreen output's
+  HMONITOR from IDXGIOutput::GetDesc, else SM_CXSCREEN x SM_CYSCREEN at 0,0) and exit past the engine's
+  SetFullscreenState / topmost window; `render_output.apply_state` sets +EFh and returns; `minimize` and
+  `present_check` (0x3CF7F6) return / skip to the sync interval; `windowed_size` (0x3CFA2F) notes the
+  window; `resize_buffers` (0x3CFCF3) the flags; `swap_present` (0x3CF905) presents the flip swap chain
+  itself (DXGI_PRESENT_ALLOW_TEARING at sync interval 0), marks the backend's slot 0 changed and exits to
+  0x3CF910 with the HRESULT; `cursor.read` (0x25E4EA), `cursor.set` (0x29A680), `engine.client_size`
+  (0x18D60) map while the window covers its monitor. `srp_patches.log`: `borderless: on`, the swap chain
+  made (or why the engine's), each placement (the monitor, its rectangle, the picture's size), `a window
+  again`.
+- **What changes:** the window, the swap chain and the cursor of a player who ticks Borderless. No
+  simulation change: no row in `simulation_changes.tsv`. The mouse device (DirectInput, draft #3041's
+  sites 0x3B96CC, 0x3B9821, 0x3B95C6, 0x18444) is untouched.
+- **Checked:** `check_borderless_026g.py` (Unicorn; `tools/check borderless`): the cases in its docstring,
+  all passing on the build of this change. `cargo test` of `borderless::tests` (the mapping, the state, the
+  flags) written, not run here.
+- **Not proven, needs a Windows run:** that Windows' DXGI takes FLIP_DISCARD through the legacy
+  CreateSwapChain for this window and device and stretches a smaller back buffer to it; that the swap chain
+  reaches independent flip (DXGI's presentation mode, PresentMon) and tears with vsync off; that the
+  shell's taskbar goes under the popup at each activation (its full-screen window rule; patch 83's
+  MarkFullscreenWindow is not called in this mode); Alt+Tab with the mouse, stream capture, a second
+  monitor, a scaled (DPI) monitor; the frame rate and pacing against the window and the exclusive
+  fullscreen; AMD's Vulkan driver under DXVK with a popup that is not topmost (DXGI's rule takes it).
+  **Not played.**

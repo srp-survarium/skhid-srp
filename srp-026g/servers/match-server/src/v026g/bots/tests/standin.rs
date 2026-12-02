@@ -2200,7 +2200,7 @@ impl Game {
         let (gun, keys) = (body.gun, body.keys);
         let truth = body.recoil.y();
         let mirror = body.mirror.map(|m| m.0);
-        self.bodies[shooter].recoil.shot(at, top, 0.0);
+        self.bodies[shooter].recoil.shot_with(at, top, 0.0, super::recoil::hold_of(keys));
         let (aim_state, cone) = self.bodies[shooter].spread.shot(gun, keys, at, self.gates);
         let view_dir = dir;
         let (origin, dir) = self.shot_line(shooter, eye, dir, cone);

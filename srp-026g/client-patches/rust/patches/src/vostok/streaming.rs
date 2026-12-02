@@ -199,25 +199,23 @@ pub fn remove_pending(ctx: &Context<'_>) {
             for r in 0..removed {
                 let owner = read(first_removal.at(r).owner());
                 let mut at = texture.instances();
-                texture.set_instances(None);
-                let mut kept: Option<raw::StreamingTextureInstance> = None;
+                let mut previous: Option<raw::StreamingTextureInstance> = None;
                 while let Some(record) = at {
                     at = record.next();
                     if read(record.owner()) == owner {
+                        // Only the link into a removed record changes. Its own next
+                        // stays intact, including when several neighbours leave.
+                        match previous {
+                            None => texture.set_instances(at),
+                            Some(before) => before.set_next(at),
+                        }
                         record.set_free_next(scene.record_pool_free());
                         scene.set_record_pool_free(Some(record));
                         let used = scene.record_pool_used();
                         used.write_volatile(read(used).wrapping_sub(1));
                     } else {
-                        match kept {
-                            None => texture.set_instances(Some(record)),
-                            Some(before) => before.set_next(Some(record)),
-                        }
-                        kept = Some(record);
+                        previous = Some(record);
                     }
-                }
-                if let Some(last) = kept {
-                    last.set_next(None);
                 }
             }
         }

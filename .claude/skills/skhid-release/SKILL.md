@@ -1,6 +1,6 @@
 ---
 name: skhid-release
-description: Make a release of skhid-srp (the Survarium 0.26g server "Skhid") — a new players' download (exe, launcher, updater, crash reporter), new game content as a resources.db patch, server code, or any mix — with release/release.sh, which prepares and stages everything first (nothing players see), then at the owner's go plans the maintenance at once to start 30 seconds after the last running match ends and swaps it all in at its end, keeps a folder per release on the host and rolls back by itself when the new server does not come up. Covers the questions to ask first, the revision (each release sets it and tags itself), the offered-patch list, the dry run, the test environment, what to watch, rollback, and the step scripts in release/. Use when asked to make, ship, test or roll out a release of skhid-srp.
+description: Prepare, test, resume or ship a Skhid Survarium 0.26g release with release/release.sh. Covers player downloads, game content, server code, maintenance, verification, rollback and the release record.
 ---
 
 # Making a Skhid 0.26g release
@@ -170,22 +170,21 @@ The test environment's revision is its own exe's + 1, which can be another
 number than live's next: a patch tried there is named for the test's
 (a copy of the file under that name), then for live's.
 
-Then, first on the test environment, then live:
+For a live release, reuse a completed `build-content <revision> --full`
+from the release inputs. On a handoff, check the build log, patch hash and
+last completed release step before restarting work. The owner's usual live
+run goes straight to the release script, which runs its own preflight:
 
 ```sh
-release/release.sh --test --dry-run [--resources <path>/resources.db.patch_<rev>]
-release/release.sh --test            [--resources ...]   # then play it there
-release/release.sh --dry-run         [--resources ...]
-release/release.sh                   [--resources ...]
+release/release.sh --no-selftest --end-bot-and-private-matches [--resources <path>/resources.db.patch_<rev>]
 ```
 
-Show the owner each dry run's output (every read-only check runs, the
-exe patches' self-test too; every other command is printed; nothing is
-planned or written). Then the same
-without `--dry-run`: after its preflight it prepares and stages
-everything (nothing players see), then waits for **the go**, and the
-go is the owner's to give (below); before the swap it asks one y/N
-(`--yes --i-know` answers it, never the go).
+Use `--dry-run` for a requested rehearsal and `--test` for a test-server
+release. Report any known failures from an earlier run. The real run stages
+the release and waits for the owner's go for this revision. Maintenance gives
+normal matches time to finish. Bot matches and private PIN rooms still running
+at the swap end without results. The script verifies the swap and rolls back
+on a failed check.
 
 ## What is offered: release/patches.tsv
 
@@ -343,8 +342,8 @@ release's own exe and server, every world it uploads checked. `--worlds
 <folder>` is still taken, for old command lines, and ignored with a WARNING
 in the preflight.
 
-`--no-selftest` skips the exe patches' self-test (steps 1-2), for a **quick fix
-release** only (an urgent fix that cannot wait for it); the default runs it.
+`--no-selftest` skips the exe patches' self-test in steps 1–2. Omit it
+when the owner requests the full release self-test.
 It is said as a WARNING in the preflight, the plan, the step-2 output and the
 summary, and written in the tag's message and the record's commit ("Shipped
 WITHOUT the exe patches' self-test"), so it stays visible which release went
@@ -685,8 +684,8 @@ The target's srp must say the normal matches apart: `/api/stats` gives
 added them on. A target without them is a preflight problem (the release
 stops before the lock), never a silent wait for every match or for none:
 release it without the option, or with `--now`. So the option works from the
-release after the one that ships that server change. Use it only when the
-owner asks for it: every player in a bot or private match loses that match.
+release after the one that ships that server change. Omit it when the
+owner wants bot and private matches to finish too.
 
 ### The release folder
 

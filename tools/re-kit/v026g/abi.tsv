@@ -1910,7 +1910,7 @@ va	name	source	ret_cleanup	result
 0x002e0f60	survarium::weapon_core::look_pitch	manual	0	ST0 = clamp([[ECX+8]+48Ch] (the player's base look pitch) + [ECX+474h+4] (the kick's y, recoil object at +468h), -1 (0xA2D778) .. 1 (0xA70884)); weapon_core vtable +8, read by look_time_factor_calculator 0x2FBF90
 0x002e0fb0		auto	4	
 0x002e10b0	survarium::weapon_core::selected_animations	manual	8	
-0x002e1210	survarium::weapon_core::get_recoil_expression	manual	4	
+0x002e1210	survarium::weapon_core::get_recoil_expression	manual	4	EAX's expression: recoil_horiz (additive priority 2), recoil_vert (3), camerashake_v2 (5), none with a weight interpolator or a weight-driving lexeme, so binary_tree_animation_node 0x394BB0 gives each the instant one (vtable 0xA17130) and the mixer adds and drops them whole in one tick
 0x002e13a0	survarium::weapon_core::get_camera_shake_lexeme	manual	4	Builds the lexeme of recoil_animations[2] (camerashake_v2) into ECX: weight calculator 0x2E39B0 (+0Ch), animated object the user (+2Ch), time scale (+44h) = weapon +450h (shake_time_scale) when [[weapon+330h]+124h] == 5 (fire state; 0.10b order inactive, show, hide, idle, reload, fire, aim, aim_fire, chamber, chamber_aimed) else 0, time-sync group 1 (+4Ch), additivity priority 5 (+54h). Called last by get_recoil_expression (0x2E1369). Lexeme offsets: 0.10b animation_lexeme_parameters plus 0Ch before animated_object.
 0x002e1560	survarium::weapon_core::get_recoil_animation_lexeme	manual	20	
 0x002e1730	survarium::weapon_core::update_dispersion	manual	4	
@@ -4037,6 +4037,63 @@ va	name	source	ret_cleanup	result
 0x003cfe20	vostok::render::res_render_output::goto_fullscreen	manual	0	none; with +EFh 0 (not in its fullscreen state), the window ([+E4h]) the focus (GetFocus) and not minimized (IsIconic): its swap chain's SetFullscreenState(+EDh 0, fullscreen_output 0x3CFAF0) through vtable +28h, +EFh 1 when that succeeded
 0x003cfe80	vostok::render::res_render_output::minimize	manual	0	none; a fullscreen output only (+EDh 0): +EFh 0, SetFullscreenState(FALSE, the monitor's output), ShowWindow(SW_FORCEMINIMIZE) only when that succeeds (DXGI and DXVK refuse FALSE with an output: never)
 0x003d3010	vostok::render::texture_pool::add_texture	manual	12	EAX: the texture made; no soft failure: a failed CreateTexture2D asserts (0x3D30D8; int3 0x3D30F1 to break) and then AddRefs the texture it did not get (0x3D30F2), a push past the slots' room asserts (0x3D35C2)
+0x00018d60	vostok::engine::engine_world::get_window_client_size [descriptive]	manual	4	EAX its argument, where it writes the client width and height of the window [ECX+2E4h] (GetClientRect) as two floats; the constant at 0xA2D75C for both when GetClientRect fails
+0x00020da0	boost::function::manage_scaleform_command_binding [descriptive]	manual	0	void; caller cleans stack
+0x00020dd0	boost::function::invoke_scaleform_command_binding [descriptive]	manual	0	void; caller cleans stack
+0x0003a9b0	vostok::math::pow	manual	0	ST0: the first float argument to the power of the second (fld both, then the CRT's _CIpow 0x8260F0); cdecl. The recoil's shot calls it three times (0x331D8C, 0x331E7B, 0x331F30)
+0x0005a6b0	vostok::sound::sound_instance_proxy_internal::sound_instance_proxy_internal (point)	manual	16	EAX: the initialized proxy (ESI)
+0x0005cc00	vostok::sound::new_sound_propagator::execute_finished_callback	manual	4	none; a looped proxy (mode +2Ch 1): emit_sound_propagators_impl again at once with the order's repeat byte 1 and its start the propagator's end delay (0x5CC38); else an order of 0x5B5B0 queued for the proxy (0x5CC83)
+0x0005cea0	vostok::sound::sound_scene::emit_sound_propagators	manual		none; queues emit_sound_propagators_impl 0x5CFF0 for the proxy with the order's repeat byte 0 (0x5CEF0)
+0x0005cff0	vostok::sound::sound_scene::emit_sound_propagators_impl	manual	8	none; the proxy's emitter (+70h) asked for its propagators (vtable slot 0 at 0x5D10E: the proxy, the order's +18h, its +1Ch start plus the proxy's time, end delay 0), then the one that ends last flagged (+34h, 0x5D146); with none made an order of 0x5B5B0 is queued at once (0x5D185); sound_scene.emit (patch 269) is its 0x5D000
+0x00060860	vostok::sound::composite_sound_cook::create_resource (reads composite_sound.sound_items: filename, resource_type, start_offset, start_offset_max, min_distance, max_distance, enabled; use_master_layer_index, master_layer_index)	manual	8	none; the composite built in place (constructor 0x63CB0 at 0x60988), each item through add_item 0x63F30 with the struct {start_offset, start_offset_max, min_distance (0), max_distance (FLT_MAX 0xA2DC20), enabled byte (1)} at esp+44h of the loop: its byte +11h (patch 269 room tag) is never written by the game
+0x00061220	vostok::sound::single_sound_cook::on_raw_options_loaded	manual	8	reads the raw options result, then requests encoded audio and its RMS with the cooked options
+0x00063cb0	vostok::sound::composite_sound::composite_sound	manual	8	EAX: the composite (ESI); vtables 9E1F98h and, at +108h, 9E1FC0h; +10Ch master layer index FFFFh; +110h/+114h/+118h its items' first, end and capacity (EDI the storage, the count 18h-byte items); +11Ch the seed
+0x00063d60	vostok::sound::composite_sound::emit_sound_propagators	manual	16	none; per item: sound present, enabled (+14h), min_distance <= |listener - proxy| <= max_distance, then the item's emitter vtable slot 0 with its start offset; no room test (0.69d's at composite_sound::play 0x200635F70)
+0x00063f30	vostok::sound::composite_sound::add_item (the item struct copied whole, 14h bytes, after its sound)	manual		none; 5 dwords of the struct (movq, movq, mov), so an item's +15h..+17h are the struct's +11h..+13h
+0x00064280	vostok::sound::single_sound::emit_sound_propagators	manual	16	none; a propagator made (create_sound_propagator 0x5D2A0, the proxy's scene +68h in EAX), its start delay +1Ch and end delay +20h set, its end +28h = length +2Ch + start (FFFFFFFFh for a stream, +10h), then linked last in the proxy's list (+58h first, +5Ch last, +50h the count; next at +0)
+0x00064ed0	vostok::sound::ogg_encoded_sound_interface::decompress	manual	16	EAX: decoded bytes
+0x00065ea0	ogg_malloc_impl	manual	0	EAX: sound arena allocation, return at 0x65EB6
+0x00065ec0	ogg_calloc_impl	manual	0	EAX: zeroed sound arena allocation, allocator returns at 0x65EE4
+0x000660c0	vostok::sound::ogg_utils::decompress	manual	0	EAX: total decoded bytes
+0x000684c9	vorbis_staticbook_unpack	manual	0	EAX: unpacked static codebook, or null on failure
+0x0006cd6c	res0_look	manual	0	EAX: initialized residue lookup
+0x00072e90	btCollisionObject::setCollisionShape	manual	4	none; writes the shape to m_collisionShape +CCh and m_rootCollisionShape +D4h
+0x00074410	bullet_alloc	manual	0	EAX: physics allocator result, return at 0x74433
+0x00074440	bullet_free	manual	0	none
+0x0008a130	btAlignedAllocDefault	manual	0	EAX: aligned allocation with original pointer at -4, or null
+0x000a10b0	btCollisionWorld::rayTestSingle::RayTester::Process	manual	0	void, ray cast against the compound child
+0x000a2c30	btCollisionWorld::objectQuerySingle::VolumeTester::Process	manual	0	none, queries one child of the compound shape
+0x000a54a0	btDbvt::rayTest<btCollisionWorld::rayTestSingle::RayTester>	manual	0	void, overlapping children in traversal order
+0x000a58f0	btDbvt::collideTV<btCollisionWorld::objectQuerySingle::VolumeTester>	manual	8	none, calls Process on overlapping leaves
+0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	manual	24	void; offers each accepted leaf to the node callback in traversal order
+0x000e8c10	try_to_allocate_arenas(regions,managed,unmanaged,only_resources)	manual	0	AL boolean; failure leaves caller regions unchanged, partial resource reservation freed; success copies both region descriptors
+0x000e9f60	iterate_regions<regions_filler>	manual	0	void; appends 16-byte eligible free-region descriptors via E2280
+0x00153730	vostok::buffer_vector<vostok::render::streaming_ready_texture>::destroy(iterator, iterator const&)	manual	0	none, destroys the ready entries from begin up to end
+0x00155fe0	vostok::buffer_vector<vostok::render::requested_streamable_texture>::erase	manual	12	none, moves the tail down in 118h-byte steps then destroys the old tail
+0x00156690	vostok::buffer_vector<vostok::render::streaming_ready_texture>::erase	manual	12	none, moves the tail down in 124h-byte steps then destroys the old tail
+0x00156930	vostok::render::find_requested_streamable_texture [descriptive]	manual	0	EAX: first record whose +110h texture matches, or end
+0x00156a80	vostok::render::find_streamable_texture_info [descriptive]	manual	0	EAX: first 148h-byte record whose texture at +114h matches, or end
+0x00156d10	vostok::render::streaming_ready_texture::streaming_ready_texture	manual	0	EAX: destination after copying the path, retaining the references and copying the remaining fields
+0x001eede0	survarium::game_world::change_local_input [descriptive]	manual	12	the local player's input given to game_world_core::change_input 0x1FAB50 (0x1EEE0F) of the world's core (its world +1F8h): the same path a relayed input takes; game_world::tick 0x1F7923 its one caller (observed)
+0x0023a200	survarium::game_world_ui::update_quick_slot	manual	4	
+0x0023a380	survarium::game_world_ui::clear_quick_slot	manual	4	none; draws quick cell [esp+4] empty: zero item info to 0x239CC0 (the movie's slot object) and root.<0xA038E0>, as update_quick_slot does for an empty slot, without writing the cell's cache (+1B5Ch + cell x 8); its one call: the hud's reset loop 0x23B5C1 (all six, then the caches zeroed at 0x23B5D7)
+0x0023a660	survarium::game_world_ui::set_replay_position [descriptive]	manual	0	none used by replay_network_client::tick at 0x218C16
+0x0023a6c0	survarium::game_world_ui::set_replay_play_state [descriptive]	manual	0	none used by replay_network_client::tick at 0x218C27
+0x0023a9d0	survarium::game_world_ui::show_replay_ui	manual	4	
+0x0023da80	survarium::base_game_scene::exclusive_mouse [descriptive]	manual	0	AL: 1 when the output window is fullscreen (game +53B0h, its +114h 0), else 0: the mouse level the scene asks for (vtable +2Ch; base_game_scene's and lobby_menu's; game_world's is 0x372420, always 1)
+0x0023dcb0	survarium::base_game_scene::tick [descriptive]	manual	0	none; when the output window's +115h is set (the fullscreen changed) clears it and gives the scene's level (vtable +2Ch) to the platform mouse's set_exclusive again (0x23DD35)
+0x00242580	survarium::player_input_handler::events_push_back	manual	0	
+0x00242640	survarium::player_input_handler::events_find	manual	0	EAX: the out iterator (entry ESP+4) with the index of the first event of that action from the first iterator on, the second's index when none; cdecl, the caller pops (add esp,18h at 0x2424AC)
+0x0025e4b0	survarium::mouse_helper::get_cursor_position [descriptive]	manual	8	none; GetCursorPos less the window's origin (0x29A6F0) and, for a windowed output window, the caption height (SM_CYCAPTION), clamped to the output window's size (+108h, +10Ch), into its two arguments
+0x0029a680	survarium::mouse_helper::set_cursor_position [descriptive]	manual	8	SetCursorPos's (a tail jump, 0x29A6E3) for its point plus the window's origin (0x29A6F0) and, windowed, the caption height
+0x0029a6f0	survarium::mouse_helper::window_origin [descriptive]	manual	0	EAX = ESI, the POINT it fills: GetWindowRect's corner of the output window ([[EAX+4]]+110h) when it is windowed (+114h), else 0,0
+0x002a6470	survarium::player_equipment_sound_effect::on_player_sound_event	manual	4	EAX: callback_return_type 0, ret 4 at 0x2A6500
+0x002aefc0	survarium::scaleform_render_command_queue_impl::PushThreadCommand	manual	4	void (tail-jumps through engine vtable slot 0; game::execute_scaleform_command returns with ret 4 at 0x1E9BD1)
+0x002e41d0	survarium::weapon_core::set_ammo_slots	manual	20	
+0x00339900	survarium::weapon_core_shotgun_reload_state::weapon_core_shotgun_reload_state	manual	20	EAX: the state (the first argument); vtable 0xA1C0B8 (0x339923); the substate fsm at +140h, its transitions start->finish 0x339EA0, start->one_round 0x372420 (true), one_round->finish 0x339DE0
+0x00339de0	survarium::weapon_core_shotgun_reload_state::finish_reload_predicate	manual	0	AL: 1 when the magazine is full (weapon +5E5h == +5E4h), the retained stack (+538h, a stack by its entry +22Ah) has count 0 (+260h), or 0x339EA0 or 0x339EE0; else 0
+0x00339ea0	survarium::weapon_core_shotgun_reload_state::round_in_and_firing [descriptive]	manual	0	EAX: 1 when the weapon (+120h) holds a round (+5E5h + (chambered +5F1h != 0)) and its user's (+8) input actions (+330h) have bit 5 (fire, 20h)
+0x00339ee0	survarium::weapon_core_shotgun_reload_state::round_in_and_aiming [descriptive]	manual	0	EAX: 1 when the weapon (+120h) holds a round (+5E5h + (chambered +5F1h != 0)) and its user's (+8) input actions (+330h) have bit 7 (aim, 80h: wpn_aim held or wpn_aim_toggle on)
 0x003d3c70	vostok::render::hw_buffer_pool_chunk::hw_buffer_pool_chunk [descriptive]	manual	4	EAX: the receiver (ESI)
 0x003d40d0	vostok::render::hw_buffer_pool::hw_buffer_pool [descriptive]	manual	12	EAX: the receiver (EDI)
 0x003d43a0	vostok::render::hw_buffer_pool::used_memory [descriptive]	manual	0	EAX: the bytes of every chunk's taken ranges (last - first + 1 each; untyped_buffer's "No enough memory" line prints it as the first figure)
@@ -4047,6 +4104,8 @@ va	name	source	ret_cleanup	result
 0x003e36a1	get_install_location (InstallLocation of an uninstall key, HKCU then HKLM)	manual	0	AL: 1 when found (cdecl, the caller pops 8)
 0x003fa240	vostok::network_core::udp_match_connection::try_parse_single_message	manual	0	AL accepted; constructs/appends 1Ch message_data to output vector and advances reader; false does not append
 0x003fdf30	vostok::network_core::udp_match_connection::instant_disconnect	manual	4	none; the connection's state +154h := 3, every seq 0FFh, the trackers and both channel trees reset, then a tail call of the disconnect callback +0B0h with the reason, when one is set (0x3FDFD7..0x3FDFF3)
+0x00402b60	ov_pcm_seek	manual	0	EAX: seek status
+0x004037c0	ov_pcm_tell	manual	0	EDX:EAX: PCM sample at +50h or OV_EINVAL if state at +58h is below OPENED
 0x00420789		manual	0	EAX: ECX + 8
 0x00426ae1	setlocale	manual	0	EAX: the locale's name, or 0 (MSVC CRT setlocale: SEH frame 0x42DA08, category above 5 refused with errno 22)
 0x00429f20	_chkstk	manual	0	ESP lowered by EAX, each 4 KiB page of it touched from the top down (the CRT's _alloca_probe; `mov eax,<frame>` / `call 0x429F20` in a prologue: 1754 of them, 6 above 256 KiB)

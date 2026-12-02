@@ -20,6 +20,10 @@ for their bare bodies). For each 0.69d0 item:
 - bake: the gun's own default muzzle device, bipod or foregrip (0.69d0's default_modules), in the
   whole body as 0.69d0 shows the gun; separable: every other attachment (default optics, the
   premium items' bundled optics, lasers, brakes and grips): the scopes' and the kit's;
+- fixed: the suppressor the live gun has built in, where 0.69d0 links it only in another shape
+  (BUILT_IN), with its slot. FACTORY_MUZZLES names the guns whose silencer a fitted device
+  displaces. The others keep it in both bodies; a default in that slot (the MP7's brake) leaves the body. port-modules finds the
+  others by laying each linked suppressor on the live mesh (the VSK-94's);
 - model_path: weapons/remodel_069/<item>/<item>, new to the players' files; the bare body (without
   the own parts a fit can displace) is made beside it at model_path + '_bare'.
 """
@@ -37,6 +41,16 @@ BONE_MAP = {'vss': {'magazin3': 'magazin2'}, 'vss_premium': {'magazin3': 'magazi
 # Where 0.69d0's iron sights stand otherwise than ours on the same body (the Uzi's taller rear sight):
 # the aim on 0.69d0's own sight line (aim_069), as the renders compare them.
 AIM_069 = {'uzi', 'uzi_premium', 'uzi_premium_2'}
+# The suppressor a live gun fires and is drawn with (its config's shot sound and flash), where 0.69d0
+# links it only in another shape, so it lies off the live mesh (the 9A-91's VSK can 4.6 mm, the
+# KRISS's Defiance 16 mm), or gives the item of that name none (0.69d0's "MP7 silencer" is a
+# camouflaged MP7 with a brake; the MP7's B&T can takes the brake's thread). Lost with revision 69.
+BUILT_IN = {'a9_91': 'vsk_94_suppressor', 'kriss_vector': 'defiance_hps4gsk_m16x1l_suppressor',
+            'mp7_silencer': 'bandt_mp7_lock_suppressor',
+            'sr3m': 'sr3m_suppressor', 'sr3m_premium': 'sr3m_suppressor'}
+# The VSK variants retain the suppressor and grip rail identified on each donor mesh.
+FACTORY_MUZZLES = dict(BUILT_IN)
+FACTORY_MUZZLES.update(vsk_94='vsk_94_suppressor', vsk_94_premium='vsk_94_camo_suppressor')
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'sight-alignment'))
 import model as cfgs  # noqa: E402
@@ -84,15 +98,32 @@ def main():
         cfg = cfgs.config(live / r['cfg_name'])
         live_model = cfg['object']['model']
         model_path = f'weapons/remodel_069/{w}/{w}'
+        # Mounted archives merge render directories. A retired surface from an older
+        # body makes the renderer reject every material on the new one.
+        if w in ('sr3m', 'sr3m_premium'):
+            model_path += '_suppressed'
+        elif w in ('mp7_silencer', 'vsk_94', 'vsk_94_premium'):
+            model_path += '_factory'
         rows.append(f"{name}\t{r['cfg_name']}\t{live_model}\t{w}\t{model_path}")
         if w in guns:
             continue
         defaults = listed(D, f'weapons.{w}.default_modules', 'module')
         modules = listed(D, f'weapons.{w}.bundled_modules', 'module') + defaults
-        bake = [m for m in defaults if attachment(m) and any(k in m or f"/{k}" in D.get(f'weapon_modules.{m}.model', '') for k in BAKED_KINDS)]
+        fixed, displaced = [], []
+        if w in BUILT_IN:
+            slot = listed(D, f'weapon_modules.{BUILT_IN[w]}.slots_to_attach_to', 'slot')[0]
+            fixed = [[BUILT_IN[w], slot]]
+            # The default in that slot leaves the body (separable: drawn by neither).
+            displaced = [m for i, m in enumerate(defaults) if D.get(f'weapons.{w}.default_modules[{i}].slot') == slot]
+        bake = [m for m in defaults if attachment(m) and m not in displaced
+                and any(k in m or f"/{k}" in D.get(f'weapon_modules.{m}.model', '') for k in BAKED_KINDS)]
         guns[w] = {'rig': {'live': f'models/{live_model}.skinned_model'},
                    'separable': [m for m in modules if attachment(m) and m not in bake],
                    'bake': bake, 'model_path': model_path}
+        if w in FACTORY_MUZZLES:
+            guns[w]['replaceable_suppressor'] = FACTORY_MUZZLES[w]
+        if fixed:
+            guns[w]['fixed'] = fixed
         if w in BONE_MAP:
             guns[w]['bone_map'] = BONE_MAP[w]
         if w in AIM_069:

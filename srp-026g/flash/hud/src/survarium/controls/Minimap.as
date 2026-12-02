@@ -133,6 +133,7 @@ package survarium.controls
       // Artifact Hunt: the carrier's place (an icon's player_id), -1 none; his icon is marked
       // (MinimapObjectPlayer.carrying).
       protected var _carrier:int = -1;
+      private var _localRing:CarryRing;
 
       // Freeze Tag (HUD.freeze_tag_rows): the places frozen; a frozen teammate's icon is ice blue
       // (MinimapObjectPlayer.frozen), an enemy's as it is.
@@ -438,7 +439,7 @@ package survarium.controls
             }
          }
          this.setObjectData(this._exeObjects);
-         CarryRing.mark(this.minimap.player,state != null && state.viewerCarries);
+         this._localRing = CarryRing.update(this.minimap.player,this._localRing,state != null && state.viewerCarries);
          if(carrier != this._carrier)
          {
             this._carrier = carrier;

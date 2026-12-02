@@ -26,6 +26,7 @@
 pub mod attachments;
 pub mod reload;
 pub mod weapon_view;
+pub mod weapon_animations;
 pub mod back_buffer;
 pub mod baker;
 pub mod aim;
@@ -40,6 +41,7 @@ pub mod freeze;
 pub mod desync;
 pub mod camera;
 pub mod carry_runtime;
+pub mod observer_turn;
 pub mod carry_ground;
 pub mod carry_flower;
 mod cell;
@@ -77,6 +79,7 @@ pub mod login;
 pub mod openssl;
 pub mod mouse;
 pub mod mouse_device;
+pub mod raw_mouse;
 pub mod game_log;
 pub mod log;
 pub mod run_log;
@@ -92,6 +95,7 @@ pub mod parse;
 pub mod resources;
 pub mod skin_cook;
 pub mod renderer;
+pub mod display;
 pub mod render_stage;
 pub mod probe_tiers;
 pub mod ssao;
@@ -115,6 +119,7 @@ pub mod srp_modifiers;
 pub mod ray_test;
 mod rt;
 pub mod sound;
+pub mod room_sound;
 pub mod step;
 pub mod system;
 pub mod modules;
@@ -170,6 +175,8 @@ mod generated {
     #[allow(unused_imports)]
     use super::reload::{AnimationEvent, ReloadEventState};
     #[allow(unused_imports)]
+    use super::footstep::MovementEffect;
+    #[allow(unused_imports)]
     use core::ffi::c_void;
     include!("../../../../hooks_026g.rs");
 }
@@ -213,6 +220,7 @@ pub use artefact::{ArtefactPickup, Slots};
 pub mod statistics;
 pub mod weapon_stats;
 pub mod second_sight;
+pub mod recoil;
 pub mod sight_view;
 pub use statistics::{Band, Batteries, Battery, BatteryCarry, Cell, Delivery, Held, Life, Progress, Saving, ScoreEvent, Team, BATTERIES};
 
@@ -242,3 +250,4 @@ mod world_context;
 pub mod replay_file;
 pub mod respawn;
 pub use respawn::{Due, Point, PointIndex, RespawnSelect, Side, TwoTeams};
+pub(crate) mod startup_arenas;

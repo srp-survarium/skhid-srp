@@ -281,7 +281,7 @@
    "file": "gameplay/items/weapons/wpn_mp7_silencer.options",
    "path": "object/model",
    "from": "weapons/hk_mp7/hk_mp7_silencer",
-   "to": "weapons/remodel_069/mp7_silencer/mp7_silencer"
+   "to": "weapons/remodel_069/mp7_silencer/mp7_silencer_factory"
   },
   {
    "file": "gameplay/items/weapons/wpn_mp_153.options",
@@ -437,13 +437,13 @@
    "file": "gameplay/items/weapons/wpn_sr3m.options",
    "path": "object/model",
    "from": "weapons/sr3m/sr3m",
-   "to": "weapons/remodel_069/sr3m/sr3m"
+   "to": "weapons/remodel_069/sr3m/sr3m_suppressed"
   },
   {
    "file": "gameplay/items/weapons/wpn_sr3m_premium.options",
    "path": "object/model",
    "from": "weapons/sr3m/sr3m",
-   "to": "weapons/remodel_069/sr3m_premium/sr3m_premium"
+   "to": "weapons/remodel_069/sr3m_premium/sr3m_premium_suppressed"
   },
   {
    "file": "gameplay/items/weapons/wpn_sv_98.options",
@@ -569,13 +569,13 @@
    "file": "gameplay/items/weapons/wpn_vsk_94.options",
    "path": "object/model",
    "from": "weapons/vsk_94/vsk_94",
-   "to": "weapons/remodel_069/vsk_94/vsk_94"
+   "to": "weapons/remodel_069/vsk_94/vsk_94_factory"
   },
   {
    "file": "gameplay/items/weapons/wpn_vsk_94_premium.options",
    "path": "object/model",
    "from": "weapons/vsk_94/vsk_94_camo",
-   "to": "weapons/remodel_069/vsk_94_premium/vsk_94_premium"
+   "to": "weapons/remodel_069/vsk_94_premium/vsk_94_premium_factory"
   },
   {
    "file": "gameplay/items/weapons/wpn_vss.options",
@@ -617,7 +617,7 @@
    "file": "gameplay/items/weapons/wpn_mp7_silencer_special.options",
    "path": "object/model",
    "from": "weapons/hk_mp7/hk_mp7_silencer",
-   "to": "weapons/remodel_069/mp7_silencer/mp7_silencer"
+   "to": "weapons/remodel_069/mp7_silencer/mp7_silencer_factory"
   }
  ]
 }
