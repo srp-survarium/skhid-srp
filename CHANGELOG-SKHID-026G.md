@@ -9,27 +9,36 @@ release that made it what it is now.
 
 ---
 
-## 2 Dec, 09:44 — TODO: the owner's words (update required)
+## 2 Dec, 09:44 — Game update 80 (update required)
 
-<!-- Revision 80 (026g-rev80), released 2026-12-02 09:44 UTC. To be worded for players; what it shipped: -->
+<!-- Revision 80 (026g-rev80), released 2026-12-02 09:44 UTC. -->
 
-- TODO: #3033 Stand the third-person body on its turn axis and drop the planted step
-- TODO: #3031 Rooms: the lobby's own always-open "FFA-only" room
-- TODO: #3036 Weapon camouflage: projected from the model, one size on every part (weapon-decal-uv@8)
-- TODO: #3032 Weapon camouflage: the whole gun is painted, on every gun (weapon-modules@21, weapons-069-camo@7, patch 44)
-- TODO: #3038 Sprint clips as revision 78 had them: no throwback after a sprint press
-- TODO: #3044 Movement loops in step with the forward run
-- TODO: #3046 Patch 272: an aim held into a round-by-round reload does not end it
-- TODO: #3050 Patch 273: no view snap at a sprint's or a jump's start and end
-- TODO: #3041 Patch 271: the mouse read from raw input, its DirectInput device never acquired
-- TODO: #3054 Patch 274: a held trigger climbs shot by shot; a weapon's own recoil values
-- TODO: #3055 Patch 275: borderless fullscreen with a flip-model swap chain
-- TODO: #3056 Add Initial D, Gold Ship and Agnes Tachyon cloth decals
-- TODO: #3057 Wiki camouflages: the drops as original and new ones
-- TODO: #3059 Raw mouse (patch 271): a match's pointer can move; pinned only while playing
-- TODO: #3058 Patch 275: under any DXVK the engine's swap chain
-- TODO: #3060 build-content reads a rotate_clip's files; the aligned loops named one by one
-- TODO: #3061 Warmup and death camera: no drag while the main menu is open; raw mouse: buttons let go at a focus change
+### English
+
+* Recoil doesn't stop climbing after ~8th shot.
+* Fixed multiple animation issues from the previous release.
+* Improved camo on weapons.
+* Fixed multiple bugs causing mouse capture issues.
+* Added new **Borderless** option in settings. This fixes multiple Alt+Tab issues.
+* Added permanent **FFA-only** room.
+
+### Українська
+
+* Віддача більше не перестає зростати після ~8-го пострілу.
+* Виправлено кілька проблем з анімаціями з попереднього релізу.
+* Покращено камуфляж на зброї.
+* Виправлено кілька помилок, що спричиняли проблеми із захопленням миші.
+* Додано нову опцію **Без рамки** в налаштуваннях. Вона виправляє кілька проблем з Alt+Tab.
+* Додано постійну кімнату **FFA-only**.
+
+### Русский
+
+* Отдача больше не перестаёт расти после ~8-го выстрела.
+* Исправлено несколько проблем с анимациями из предыдущего релиза.
+* Улучшен камуфляж на оружии.
+* Исправлено несколько ошибок, вызывавших проблемы с захватом мыши.
+* Добавлена новая опция **Без рамки** в настройках. Она исправляет несколько проблем с Alt+Tab.
+* Добавлена постоянная комната **FFA-only**.
 
 ## 1 Dec, 11:24 — TODO: the owner's words (update required)
 
