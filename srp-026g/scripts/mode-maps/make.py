@@ -99,7 +99,7 @@ CTB_ICON = 11
 # (the most a match plays), the held seconds that win, one battery for every this many players
 # begun, the seconds a battery nobody carries lies before it appears elsewhere. The server's
 # reading of them is survarium::v026g::catch_battery::Params.
-CTB_PARAMETERS = {'victory_items_count': 3, 'seconds_to_win': 120, 'players_per_battery': 8, 'return_after_s': 60}
+CTB_PARAMETERS = {'victory_items_count': 3, 'seconds_to_win': 120, 'players_per_battery': 6, 'return_after_s': 60}
 # Its rule classes, in the world's order: the time rule, the respawn rule, the mode's rule (class
 # 482), the kd stats. The one place they are set for its configs; the server's are
 # survarium::v026g::catch_battery::RULE_CLASSES, and it refuses data whose differ.
