@@ -170,12 +170,20 @@ impl Mods {
             .urgency_time
             .eval(value(tuning.urgency_time.input))
             .get();
-        let step = |m: &mut f32, target: f32| {
-            *m += (target.clamp(tuning.min, tuning.max) - *m) * tuning.smoothing;
+        let step = |m: &mut f32, target: f32, min: f32| {
+            *m += (target.clamp(min, tuning.max) - *m) * tuning.smoothing;
         };
-        step(&mut self.aggression, aggression);
-        step(&mut self.risk, risk);
-        step(&mut self.objective_urgency, urgency);
+        let aggression_min = if signals.score_gap >= 2.0 {
+            tuning.min.max(0.25).min(tuning.max)
+        } else {
+            tuning.min
+        };
+        step(&mut self.aggression, aggression, aggression_min);
+        if signals.score_gap >= 2.0 {
+            self.aggression = self.aggression.max(aggression_min);
+        }
+        step(&mut self.risk, risk, tuning.min);
+        step(&mut self.objective_urgency, urgency, tuning.min);
     }
 
     pub fn input(&self, input: Input) -> Option<f32> {
@@ -288,6 +296,18 @@ impl Skill {
     }
 }
 
+/// Smooth `[0, 1]` high-skill readiness ramp across `skill` `0.60 -> 0.75`: exact `0.0` at
+/// `skill <= 0.60` (preserving Tier 3 `0.60` baseline identity) and `1.0` from `skill >= 0.75`.
+pub fn high_skill_readiness(skill: f32) -> f32 {
+    if skill.is_nan() || skill <= 0.60 {
+        0.0
+    } else if skill >= 0.75 {
+        1.0
+    } else {
+        ((skill - 0.60) / 0.15).clamp(0.0, 1.0)
+    }
+}
+
 /// `a` to `b` by `t` in `[0, 1]`.
 pub fn mix(range: (f32, f32), t: f32) -> f32 {
     range.0 + (range.1 - range.0) * t.clamp(0.0, 1.0)
@@ -379,6 +399,18 @@ mod tests {
             mods.update(&behind, &tuning);
         }
         assert!(mods.aggression > 0.7, "{}", mods.aggression);
+        let mut slight = Mods::default();
+        for _ in 0..30 {
+            slight.update(
+                &MatchSignals {
+                    score_gap: 1.0,
+                    time_left_s: 800.0,
+                    ..MatchSignals::default()
+                },
+                &tuning,
+            );
+        }
+        assert!(slight.aggression < 0.2, "{}", slight.aggression);
         let mut ahead = Mods::default();
         for _ in 0..30 {
             ahead.update(
@@ -390,7 +422,98 @@ mod tests {
                 &tuning,
             );
         }
-        assert!(ahead.aggression < 0.2, "{}", ahead.aggression);
+        assert!(ahead.aggression >= 0.25 && ahead.aggression < 0.30, "{}", ahead.aggression);
+    }
+
+    #[test]
+    fn high_skill_readiness_is_zero_up_to_060_and_one_from_075() {
+        assert_eq!(high_skill_readiness(0.0), 0.0);
+        assert_eq!(high_skill_readiness(0.3), 0.0);
+        assert_eq!(high_skill_readiness(0.6), 0.0);
+        assert_eq!(high_skill_readiness(f32::NAN), 0.0);
+        assert!((high_skill_readiness(0.675) - 0.5).abs() < 1e-5);
+        assert_eq!(high_skill_readiness(0.75), 1.0);
+        assert_eq!(high_skill_readiness(0.90), 1.0);
+        assert_eq!(high_skill_readiness(1.0), 1.0);
+    }
+
+    #[test]
+    fn behind_scales_linearly_from_zero_to_three_points_down() {
+        let at = |gap| MatchSignals { score_gap: gap, ..MatchSignals::default() }.behind();
+        assert_eq!(at(2.0), 0.0);
+        assert_eq!(at(0.0), 0.0);
+        assert!((at(-1.0) - 1.0 / 3.0).abs() < 1e-6);
+        assert!((at(-2.0) - 2.0 / 3.0).abs() < 1e-6);
+        assert_eq!(at(-3.0), 1.0);
+        assert_eq!(at(-6.0), 1.0);
+    }
+
+    #[test]
+    fn comfortable_lead_deturtles_aggression_without_touching_risk_or_urgency() {
+        let tuning = ModTuning::default();
+        for gap in [2.0_f32, 3.0_f32, 5.0_f32] {
+            let mut mods = Mods::default();
+            for _ in 0..60 {
+                mods.update(
+                    &MatchSignals {
+                        score_gap: gap,
+                        time_left_s: 800.0,
+                        enemies_dead: 0.0,
+                        ..MatchSignals::default()
+                    },
+                    &tuning,
+                );
+            }
+            assert!(mods.aggression >= 0.25 && mods.aggression < 0.26, "gap={gap}: {}", mods.aggression);
+            assert!((mods.risk - tuning.min).abs() < 1e-4, "risk stays at min: {}", mods.risk);
+            assert!(
+                (mods.objective_urgency - tuning.min).abs() < 1e-4,
+                "urgency stays at min: {}",
+                mods.objective_urgency
+            );
+        }
+        // Jumping straight into >= 2.0 lead from an earlier low aggression lifts immediately to >= 0.25.
+        let mut from_low = Mods { aggression: 0.10, risk: 0.10, objective_urgency: 0.10 };
+        from_low.update(
+            &MatchSignals { score_gap: 2.0, time_left_s: 800.0, ..MatchSignals::default() },
+            &tuning,
+        );
+        assert!(from_low.aggression >= 0.25, "immediate floor: {}", from_low.aggression);
+        assert_eq!(from_low.risk, 0.10);
+        assert_eq!(from_low.objective_urgency, 0.10);
+
+        // Symmetric: holds identically for team 0 or team 1 leading by 2+ batteries.
+        let view_t0 = MatchView {
+            clock: 1_000,
+            world_time: 1_000,
+            mode: Mode::Batteries,
+            time_left_s: 800.0,
+            total_s: 900.0,
+            points: [4, 2],
+            places: Vec::new(),
+            batteries: Vec::new(),
+            marks: Vec::new(),
+            containers: Vec::new(),
+            sounds: Vec::new(),
+            deaths: Vec::new(),
+            can_respawn: [true, true],
+            next_battery: None,
+            grenades: Vec::new(),
+            smoke: Default::default(),
+        };
+        let mut view_t1 = view_t0.clone();
+        view_t1.points = [2, 4];
+        let sig_t0 = MatchSignals::read(&view_t0, 0, 1e6, |_| false);
+        let sig_t1 = MatchSignals::read(&view_t1, 1, 1e6, |_| false);
+        assert_eq!(sig_t0.score_gap, 2.0);
+        assert_eq!(sig_t1.score_gap, 2.0);
+        let (mut m0, mut m1) = (Mods::default(), Mods::default());
+        for _ in 0..40 {
+            m0.update(&sig_t0, &tuning);
+            m1.update(&sig_t1, &tuning);
+        }
+        assert_eq!(m0, m1);
+        assert!(m0.aggression >= 0.25);
     }
 
     #[test]

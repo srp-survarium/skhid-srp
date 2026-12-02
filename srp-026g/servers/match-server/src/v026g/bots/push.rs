@@ -163,6 +163,8 @@ pub struct Picture<'a> {
     pub now: u32,
     /// The team is behind by the rule ([`PushRule::behind`]) in a battery mode: a push starts only then.
     pub behind: bool,
+    /// Symmetric `[0, 1]` deficit severity (`MatchSignals::behind()`), scaling rest/gather cadence.
+    pub behind_share: f32,
     /// Fair match HUD time remaining, seconds (`MatchSignals::time_left_s`).
     pub time_left_s: f32,
     /// Fair match HUD share of enemy team currently dead on respawn timers (`MatchSignals::enemies_dead`).
@@ -497,7 +499,7 @@ impl Push {
             Push::Idle => start(p, rule),
             Push::Resting { since, until } => {
                 let nominal_ms = until.saturating_sub(since);
-                let urgency_ms = ms(rule.effective_rest_s(p.behind, p.time_left_s));
+                let urgency_ms = ms(rule.effective_rest_s_for(p.behind, p.behind_share, p.time_left_s));
                 let base_ms = nominal_ms.min(urgency_ms);
                 let wipe = rule.wipe_window(p.behind, p.enemies_dead_share);
                 let effective_ms = if wipe {
@@ -527,7 +529,7 @@ impl Push {
                     let defenders = p.defenders(target).unwrap_or(0);
                     let near = near_taker(taker, escorts.iter().copied(), p, rule.gather_m);
                     let met = near >= defenders.max(1);
-                    let gather_s = rule.effective_gather_s(p.behind, p.time_left_s);
+                    let gather_s = rule.effective_gather_s_for(p.behind, p.behind_share, p.time_left_s);
                     let waited = p.now >= since.saturating_add(ms(gather_s));
                     let flushed_go = p.target_flushed && near >= 1;
                     if met || waited || flushed_go {
@@ -595,7 +597,7 @@ fn ms(s: f32) -> u32 {
 
 /// Enter `Push::Resting` using the urgency-compressed `rest_s` for the current clock.
 fn rest(p: &Picture, rule: &PushRule) -> Push {
-    let rest_s = rule.effective_rest_s(p.behind, p.time_left_s);
+    let rest_s = rule.effective_rest_s_for(p.behind, p.behind_share, p.time_left_s);
     if rest_s < rule.rest_s {
         log::debug!(
             "push: urgency-compressed rest_s {:.1} -> {:.1} s at {} ms (time_left={:.1} s)",
@@ -930,6 +932,7 @@ mod tests {
         Picture {
             now,
             behind: true,
+            behind_share: 0.0,
             time_left_s: 600.0,
             enemies_dead_share: 0.0,
             enemy_carrier: false,
@@ -1450,5 +1453,46 @@ mod tests {
         let (commit, events) = gather.next(&Picture { target_flushed: true, ..picture(2_000, &bots, &[(THEIRS, 2)]) }, &rule);
         assert!(matches!(commit, Push::Commit { taker: 2, .. }), "flushed target commits with 1 near escort: {commit:?}");
         assert!(matches!(events[..], [Event::Committed { near: 2, .. }]), "{events:?}");
+    }
+
+    #[test]
+    fn deficit_severity_compresses_push_rest_and_gather_smoothly() {
+        let rule = PushRule::default();
+        // Exact identity at behind_share = 0.0 (and when behind == false).
+        assert_eq!(rule.effective_rest_s_for(true, 0.0, 300.0), 15.0);
+        assert_eq!(rule.effective_gather_s_for(true, 0.0, 300.0), 20.0);
+        assert_eq!(rule.effective_rest_s_for(false, 1.0, 30.0), 15.0);
+        assert_eq!(rule.effective_gather_s_for(false, 1.0, 30.0), 20.0);
+
+        // Midpoint behind_share = 0.5 (-1.5 points).
+        assert!((rule.effective_rest_s_for(true, 0.5, 300.0) - 11.5).abs() < 1e-4);
+        assert!((rule.effective_gather_s_for(true, 0.5, 300.0) - 16.0).abs() < 1e-4);
+
+        // Full deficit behind_share = 1.0 (-3+ points): 15 -> 8 s rest, 20 -> 12 s gather, and 5 / 10 s late.
+        assert!((rule.effective_rest_s_for(true, 1.0, 300.0) - 8.0).abs() < 1e-4);
+        assert!((rule.effective_rest_s_for(true, 1.0, 120.0) - 8.0).abs() < 1e-4);
+        assert!((rule.effective_rest_s_for(true, 1.0, 0.0) - 5.0).abs() < 1e-4);
+        assert!((rule.effective_gather_s_for(true, 1.0, 300.0) - 12.0).abs() < 1e-4);
+        assert!((rule.effective_gather_s_for(true, 1.0, 0.0) - 10.0).abs() < 1e-4);
+
+        // Respects custom rule upper bounds smoothly.
+        let custom = PushRule { rest_s: 10.0, gather_s: 15.0, ..rule };
+        assert!((custom.effective_rest_s_for(true, 1.0, 300.0) - 10.0 * (8.0 / 15.0)).abs() < 1e-4);
+        assert!((custom.effective_gather_s_for(true, 1.0, 300.0) - 15.0 * (12.0 / 20.0)).abs() < 1e-4);
+
+        // State machine integration: Resting wakes at 8 s and Gather times out at 12 s when behind_share == 1.0.
+        let bots = [bot(2, 10.0), bot(3, 20.0), bot(4, 70.0)];
+        let targets = [(THEIRS, 2)];
+        let resting = Push::Resting { since: 10_000, until: 25_000 };
+        let calm_zero = Picture { behind_share: 0.0, ..picture(18_000, &bots, &targets) };
+        assert!(matches!(resting.clone().next(&calm_zero, &rule).0, Push::Resting { .. }));
+        let full_def = Picture { behind_share: 1.0, ..picture(18_000, &bots, &targets) };
+        assert!(matches!(resting.next(&full_def, &rule).0, Push::Gather { .. }), "full deficit wakes at 8 s");
+
+        let gather = Push::Gather { target: THEIRS, taker: 4, escorts: vec![2, 3], since: 1_000 };
+        let gather_zero = Picture { behind_share: 0.0, ..picture(13_000, &bots, &targets) };
+        assert!(matches!(gather.clone().next(&gather_zero, &rule).0, Push::Gather { .. }));
+        let gather_full = Picture { behind_share: 1.0, ..picture(13_000, &bots, &targets) };
+        assert!(matches!(gather.next(&gather_full, &rule).0, Push::Commit { .. }), "full deficit commits at 12 s");
     }
 }

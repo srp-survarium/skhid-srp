@@ -111,6 +111,8 @@ pub struct Picture<'a> {
     pub losses: &'a [(Vec3, u32)],
     /// Whether a friendly post-frag flush window is active near the strike target.
     pub target_flushed: bool,
+    /// Fair match HUD share of enemy team currently dead on respawn timers (`MatchSignals::enemies_dead`).
+    pub enemies_dead_share: f32,
 }
 
 impl Picture<'_> {
@@ -167,8 +169,9 @@ pub enum TdmStrike {
         since: u32,
         short_since: Option<u32>,
     },
-    /// Cooldown between strikes to prevent trickling.
+    /// Cooldown between strikes to prevent trickling (`since`: start, `until`: nominal end).
     Resting {
+        since: u32,
         until: u32,
     },
 }
@@ -326,15 +329,21 @@ impl TdmStrike {
         let min_group = usize::from(rule.min_group);
         let max_group = usize::from(rule.max_group).max(min_group);
         let rest = |reason: AbortReason| {
-            (Self::Resting { until: pic.now.saturating_add(rest_ms) }, Some(Event::Ended { reason }))
+            (Self::Resting { since: pic.now, until: pic.now.saturating_add(rest_ms) }, Some(Event::Ended { reason }))
         };
 
         match self {
-            Self::Resting { until } => {
-                if pic.now >= until {
+            Self::Resting { since, until } => {
+                let nominal_ms = until.saturating_sub(since);
+                let effective_ms = if pic.enemies_dead_share >= super::tuning::PushRule::WIPE_DEAD_SHARE {
+                    ((nominal_ms as f32) * super::tuning::PushRule::WIPE_REST_FACTOR) as u32
+                } else {
+                    nominal_ms
+                };
+                if pic.now >= since.saturating_add(effective_ms) {
                     (Self::Idle, None)
                 } else {
-                    (Self::Resting { until }, None)
+                    (Self::Resting { since, until }, None)
                 }
             }
             Self::Idle => {
@@ -520,6 +529,7 @@ mod tests {
             kills: &[],
             losses: &[],
             target_flushed: false,
+            enemies_dead_share: 0.0,
         }
     }
 
@@ -616,7 +626,7 @@ mod tests {
         ];
         let p = pic(11_000, true, -3.0, 299.0, &bots, &targets, &five_enemies);
         let (state, event) = state.next(&p, &rule);
-        assert_eq!(state, TdmStrike::Resting { until: 23_000 });
+        assert_eq!(state, TdmStrike::Resting { since: 11_000, until: 23_000 });
         assert_eq!(event, Some(Event::Ended { reason: AbortReason::LowConfidence }));
 
         // 2 strikers vs 4 enemies (confidence 0.50: >= 0.45 drop, < 0.75 start): holds in Gather!
@@ -657,13 +667,13 @@ mod tests {
         // At +15 s commit expires -> Resting for 12 s (until 38_000).
         let p = pic(26_000, true, -3.0, 284.0, &bots, &targets, &enemies);
         let (state, event) = state.next(&p, &rule);
-        assert_eq!(state, TdmStrike::Resting { until: 38_000 });
+        assert_eq!(state, TdmStrike::Resting { since: 26_000, until: 38_000 });
         assert_eq!(event, Some(Event::Ended { reason: AbortReason::CommitTimedOut }));
 
         // Before 38_000: stays Resting even though trailing and bots are ready.
         let p = pic(37_500, true, -4.0, 272.0, &bots, &targets, &enemies);
         let (state, event) = state.next(&p, &rule);
-        assert_eq!(state, TdmStrike::Resting { until: 38_000 });
+        assert_eq!(state, TdmStrike::Resting { since: 26_000, until: 38_000 });
         assert!(event.is_none());
 
         // At 38_000: transitions back to Idle, then next tick can recruit again.
@@ -773,5 +783,37 @@ mod tests {
         let (commit, ev) = gather.next(&flushed_pic, &rule);
         assert!(matches!(commit, TdmStrike::Commit { .. }), "flushed target commits early with 1 ready: {commit:?}");
         assert!(matches!(ev, Some(Event::Committed { ready: 1, .. })));
+    }
+
+    #[test]
+    fn enemy_wipe_window_halves_tdm_strike_resting_cooldown() {
+        let rule = TdmStrikeTuning::default(); // rest_s = 12.0
+        let targets = [(held_target(), gather_spot())];
+        let bots = [bot(0, 28.0, 50.0), bot(1, 27.0, 52.0)];
+        let enemies = [(10, Vec3::new(50.0, 0.0, 50.0))];
+        let resting = TdmStrike::Resting { since: 10_000, until: 22_000 };
+
+        // Below 0.35 dead share at +6 s: stays Resting.
+        let calm = Picture {
+            enemies_dead_share: 0.34,
+            ..pic(16_000, true, -3.0, 280.0, &bots, &targets, &enemies)
+        };
+        assert_eq!(resting.clone().next(&calm, &rule).0, resting);
+
+        // At 0.50 dead share at +5.999 s: still Resting (doesn't bypass half cooldown).
+        let wipe_early = Picture {
+            enemies_dead_share: 0.50,
+            ..pic(15_999, true, -3.0, 280.0, &bots, &targets, &enemies)
+        };
+        assert_eq!(resting.clone().next(&wipe_early, &rule).0, resting);
+
+        // At 0.35 dead share at +6.0 s: wakes into Idle immediately!
+        let wipe_ready = Picture {
+            enemies_dead_share: 0.35,
+            ..pic(16_000, true, -3.0, 280.0, &bots, &targets, &enemies)
+        };
+        let (woken, ev) = resting.next(&wipe_ready, &rule);
+        assert_eq!(woken, TdmStrike::Idle);
+        assert!(ev.is_none());
     }
 }
