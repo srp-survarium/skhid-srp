@@ -92,15 +92,19 @@ impl<'c> LobbyCall<'c> {
         }
     }
 
-    /// The call's one argument, when it has exactly one and it is a whole
+    /// The call's `N` arguments, when it has exactly `N` and each is a whole
     /// number a u32 holds ([`LobbyCall::uint_argument`]).
-    pub fn sole_uint_argument(&self) -> Option<u32> {
+    pub fn uint_arguments<const N: usize>(&self) -> Option<[u32; N]> {
         // SAFETY: the callback's argument count, alive for the call.
         let count = unsafe { *self.frame.count() };
-        if count != 1 {
+        if count as usize != N {
             return None;
         }
-        self.uint_argument(0)
+        let mut values = [0; N];
+        for (index, value) in values.iter_mut().enumerate() {
+            *value = self.uint_argument(index as u32)?;
+        }
+        Some(values)
     }
 
     /// The lobby's inventory: the lobby client of the menu's game (its
@@ -156,16 +160,22 @@ pub enum NotSwitched {
     NotConnected,
     /// The match client gave no packet.
     NoPacket,
+    /// The form asked is no other dict id.
+    SameForm,
 }
 
 impl LobbyInventory<'_> {
     /// Sends the lobby `46 0B <id>`: item `id`'s form switched (srp's
     /// request; the lobby answers with the account), when the item is in the
-    /// inventory and the lobby connection is up. Nothing of the client's
-    /// inventory changes here.
-    pub fn switch_form(&self, id: u32) -> Result<(), NotSwitched> {
-        if self.record(id).is_none() {
-            return Err(NotSwitched::NotOwned);
+    /// inventory, `form` is another dict id and the lobby connection is up;
+    /// then gives the client's record of the item `form` and copies the
+    /// account's items, as the lobby will hold it: the account the lobby
+    /// sends after changes no dict id of an item the client has.
+    pub fn switch_form(&self, id: u32, form: u16) -> Result<(), NotSwitched> {
+        let record = self.record(id).ok_or(NotSwitched::NotOwned)?;
+        // SAFETY: an item record of the inventory, alive on its thread.
+        if form == 0 || unsafe { *record.dict() } == form {
+            return Err(NotSwitched::SameForm);
         }
         // SAFETY: the lobby client, alive on the lobby's thread.
         if !unsafe { lobby::sending(self.client) } {
@@ -191,6 +201,14 @@ impl LobbyInventory<'_> {
         // SAFETY: the packet given to the match client it was begun on, which
         // takes it (send_apply_decal 0x270A0E..0x270A15).
         unsafe { raw::engine_enqueue(Some(self.client.transport()), Some(packet)) };
+        // SAFETY: the item's record of the inventory, alive on its thread
+        // (nothing above changed the vector); copy_account_items copies the
+        // inventory into the profile's items, as after send_apply_decal's
+        // own write (0x270AC6).
+        unsafe {
+            *record.dict() = form;
+            raw::engine_copy_account_items(Some(self.client));
+        }
         Ok(())
     }
 

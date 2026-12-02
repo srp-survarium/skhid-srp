@@ -2118,7 +2118,8 @@ package survarium.controls
       }
 
       // The menu's Close visor / Open visor: the owned item the menu was opened on, switched to its
-      // other form by the server (srp_switch_form: client patch, lobby request 46 0B).
+      // other form by the server (srp_switch_form: client patch 276, lobby request 46 0B, which
+      // gives the client's copy of the item that form).
       protected function switchForm(event:Event = null) : void
       {
          var item:ItemData = this.menuItem();
@@ -2126,7 +2127,10 @@ package survarium.controls
          {
             return;
          }
-         ExternalInterface.call("srp_switch_form",item.itemId);
+         var dictId:int = int(item.dictId);
+         var index:int = ItemDictId.FORMS.indexOf(dictId);
+         var form:int = index != -1 ? int(ItemDictId.FORMS_BASE[index]) : int(ItemDictId.FORMS[ItemDictId.FORMS_BASE.indexOf(dictId)]);
+         ExternalInterface.call("srp_switch_form",item.itemId,uint(form));
       }
 
       // The menu's Sell: the owned item the menu was opened on (a row of the inventory, a kit's

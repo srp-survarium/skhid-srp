@@ -119,7 +119,7 @@ own timer; `ItemControlPanel` shows `rerollTime / 60` minutes). srp sends
 | `46 07` | u32 item, u32 modification id (`item.mods[index]`), **bool gold** | `reroll_item_modifier(item, index, money type)` |
 | `46 08` | u32 item, u32 old modification id, **u32 the place of the choice (0..2)**; srp's window sends 3 to keep the old one ([reroll-keep-old.md](reroll-keep-old.md)) | `modifier_choosed(item, index, modifiersList2.selectedIndex)`: the third is an index into the three offered, not an id |
 | `46 09` | **u32 item, u32 donor item, bool gold** | `craft_item(slot1.itemId, slot2.itemId, premium)` |
-| `46 0B` | u32 item | srp's own: the lobby movie's `srp_switch_form(item)`, sent by patch 276 (client_patch.md §3.127); the item switched to its other form ([visor-switch.md](visor-switch.md)), answered with the account |
+| `46 0B` | u32 item | srp's own: the lobby movie's `srp_switch_form(item, form)`, sent by patch 276 (client_patch.md §3.127); the item switched to its other form ([visor-switch.md](visor-switch.md)), answered with the account |
 | `47 03` | u32 item, u8 kind, u32 kit item if kind 2 | as before |
 
 `83 46 <ev>` (0x275520):

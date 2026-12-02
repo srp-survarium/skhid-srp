@@ -5738,16 +5738,20 @@ the flip model; without it nothing changes.
 ### 3.127 An item's form switched from the lobby movie: `46 0B` (written 2026-12-02, README patch 276; the rules: `visor-switch.md`) — read in the code; built, no check run, not played
 
 The item menu's Close visor / Open visor (the "Keeper" helmet, `edge_helmet_5` 202 and its closed
-form 1820) calls `ExternalInterface.call("srp_switch_form", item)` with the item's id. The exe makes
-it srp's lobby request **`46 0B <u32 item>`**, a sub of the inventory family the stock client never
-sends (its subs stop at `0A`, items.md). The server checks the item is the account's and one of a
-pair the game data names, swaps its dict id, applies the covering rule to every kit and sends the
-account, as after patch 207's `46 05`: the patch itself changes nothing in the client's inventory.
+form 1820) calls `ExternalInterface.call("srp_switch_form", item, form)` with the item's id and its
+other form (the movie's `ItemDictId.FORMS`). The exe makes it srp's lobby request **`46 0B <u32
+item>`**, a sub of the inventory family the stock client never sends (its subs stop at `0A`,
+items.md). The server checks the item is the account's and one of a pair the game data names, swaps
+its dict id, applies the covering rule to every kit and sends the account. That account changes no
+dict id of an item the client already has (the first play, 2026-12-02: the server switched the
+Keeper, the lobby kept showing the closed one), so after the send the patch gives the client's
+record of the item `form` (item record +4, its dict) and copies the account's items
+(copy_account_items 0x270320), as patch 207 writes its side after `46 05`.
 
 **The site** is patch 207's `lobby.callback` (3.111), as a lohook chain: 207 first (order 1), 276
 second (order 2); each takes its own method (EAX 1, the `done` exit) and passes every other call on.
-The call is parsed there: exactly one argument (the frame's count), a whole number a u32 holds (a
-GFx uint, an int not below 0 or a Number, as 207 reads them), an item of the account's inventory
+The call is parsed there: exactly two arguments (the frame's count), whole numbers a u32 holds (a
+GFx uint, an int not below 0 or a Number, as 207 reads them), the first an item of the account's inventory, the second a dict id other than the item's,
 (lc+1EA978h..+1EA97Ch, as find_item_by_id), and the lobby connection up (lc+1E55C8h's connection,
 its state 0 or 4, as every messaging sender checks first, 0x28C1B6..0x28C1D6). Else nothing is sent
 and the patches' refusal log says why.
