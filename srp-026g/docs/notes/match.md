@@ -836,7 +836,7 @@ saved worlds unless tagged.
 
 ## 38. A disagreement on a relay the game missed is acted on at once (added 2026-12-02)
 
-`game.rs`: `RelayMiss`, `check_in_flight`, `missed_and_wrong`, `check_hashes`.
+`game.rs`: `RelayMiss`, `check_in_flight`, `judge_missed`, `final_majority`, `check_hashes`.
 
 **Why.** Of the live desync captures of 2026-12-02 (rev80) whose first difference is another
 player's look or move, the splitting game's world lacked exactly the input of that tick the others
