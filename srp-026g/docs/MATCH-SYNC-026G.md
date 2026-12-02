@@ -283,9 +283,12 @@ once.
   (`MISSED_RECENT_MS`) from that tick, is not the CRC of more than half of
   the games in the simulation is resynced without the settle (2.5 s) and
   confirm (1 s) waits, once a relay sent after the loss was acked (its line
-  carries again). The interval, the clock correction and `agrees_now`
-  still apply. A missed relay alone resyncs nothing. The log line ends
-  "(a relay it missed); resyncing it".
+  carries again). No report of a tick the games were installing a new
+  place in is judged so (they differ by it then). The verdict is kept apart
+  from the settled judgement (it never goes through `note_report`); the
+  interval, the clock correction and `agrees_now` (past the verdict's tick)
+  still hold the resync. A missed relay alone resyncs nothing. The log line
+  ends "(a relay it missed); resyncing it".
 - A player back in the match (in the others' worlds since its entry) is put
   at the match clock by its first world, as a resynced client is, and its
   inputs are taken while that world is on its way.
