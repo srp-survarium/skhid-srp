@@ -7,8 +7,9 @@ Status: the shared crate `crates/weapon-lab` (values, file, messages, world reco
 server are built and tested on the host (`cargo test -p weapon-lab`, the match server's
 `tests/weapon_lab.rs`); the game's side is exe patch 270 (`client-patches/rust/patches/src/
 weapon_lab.rs`), implemented and host-tested (its pure parts: the values a version gives a gun,
-the lab's state, the file's looks; `srp-validate`'s read of the world's record). Nothing is
-played yet.
+the lab's state, the file's looks; `srp-validate`'s read of the world's record). Since
+2026-12-02 it is over main's recoil rule (patch 274) and sets its seven values too; the exe
+builds. Nothing is played yet.
 
 ## The owner's rules
 
@@ -169,8 +170,15 @@ state, switched at one tick:
   a base of 0 (most guns' `movement`, `pid_d`) the gun's difference to it is kept (built +
   new). `magazine` is rounded to a whole number, 1..255. A time of 0 (chambering on a gun that
   chambers) leaves that pace as it was.
-- **Derived values follow:** the fire rate's shot interval and its clips' pace, each timing's
-  clip pace, the PID gains' second copy, the carried weight.
+- **Patch 274's seven** are kept in its rule's own units (`recoil::Tuning`: whole milliseconds,
+  the limit a part of the look range), the base and the new value taken into them as the rule
+  takes a config's (`Tuning::parse`); built / base x new there, a time rounded to the
+  millisecond, a limit the whole look range at most. A `kick_time` the table changes becomes a
+  fixed time, from the gun's own (its shot interval while it followed the fire rate); one it
+  does not change stays as built, so a gun whose config has none follows the fire rate in force.
+- **Derived values follow:** the fire rate's shot interval (which patch 274's rule reads at every
+  shot and tick: the way back's start, and a kick's time while it follows the fire rate) and its
+  clips' pace, each timing's clip pace, the carried weight.
 - **State that no longer fits:** a magazine holding more than the new size holds the new size
   from the switch tick. An aim under way goes on at the new pace (its time is read each tick).
   A reload, a draw or a chambering takes the new pace from its state's next pick of its clip
@@ -203,10 +211,18 @@ state, switched at one tick:
   sends another).
 - **The game data's value** of a gun is its items dictionary entry's config with the exe's
   defaults: `reload_start` and `reload_end` the reload's time when absent (0x30B393,
-  0x30B3CB), `aim_time` 0.2, `hip_spread` and `aim_spread` 1, `movement` 0; `chamber` only
-  for a gun whose states chamber (0x30B42B), none for another (the file refuses it there).
-- **The arena** grows by about 100 KB (each gun's baseline, 320 at most; five tables):
-  `ARENA_LIMIT` 0x310000 -> 0x330000.
+  0x30B3CB), `aim_time` 0.2, `hip_spread` and `aim_spread` 1, `movement` 0, patch 274's seven
+  `Stat::unsaid`; `chamber` only for a gun whose states chamber (0x30B42B), none for another
+  (the file refuses it there).
+- **A gun's recoil tuning** is patch 274's (`recoil.rs`'s table, by the weapon's address): made
+  from its config at its constructor, before the lab first sees the gun. The lab reads it into
+  the gun's baseline then (`recoil::tuning`) and sets each version's through `recoil::tune`,
+  the table's one way in besides the constructor; the destructor drops both (patch 274's hook
+  first, then the lab's). The table holds 512 tuned weapons (`recoil.md`): every gun of a lab
+  match may be tuned, and a gun left without room in one game and not in another would play
+  otherwise.
+- **The arena** grows by about 120 KB (each gun's baseline with its tuning, 320 at most; five
+  tables; patch 274's table from 256 weapons to 512): `ARENA_LIMIT` 0x310000 -> 0x340000.
 
 ## Bots
 
@@ -237,12 +253,13 @@ built (the ctor `weapon_core::weapon_core` 0x2DF0D0 and its loaders, `load_confi
 | spread, shot_spread, reload_spread, aim_speed, spread_growth, max_spread, hip_spread, aim_spread | +3D8h..+3F4h | as in the config |
 | left_min/max, right_min/max | +430h..+43Ch | config / 21.48 |
 | top_min/max | +440h, +444h | config / 63.735 |
-| shake_min/max, shake_time, recoil | +448h..+454h | as in the config |
-| pid_p, pid_i, pid_d | +458h..+460h and the PID's copy +4B0h..+4B8h | as in the config |
+| shake_min/max, recoil | +448h, +44Ch, +454h (patch 274's rule) | as in the config |
+| shake_time | +450h (the camera shake's time scale while the weapon fires, get_camera_shake_lexeme 0x2E13EA; patch 274's rule does not read it) | as in the config |
+| pid_p, pid_i, pid_d | +458h..+460h (patch 274's rule) | as in the config |
 | sway_h, sway_v, sway_period | +27Ch..+284h | as in the config |
 | aim_time | +5F8h | as in the config |
 | zoom | +5B4h | 1 / config |
-| rpm | +464h (60 / rpm); each fire state's clip scale +138h (len / 30 x rpm / 60) | |
+| rpm | +464h (60 / rpm, patch 274's rule); each fire state's clip scale +138h (len / 30 x rpm / 60) | |
 | reload | the reload state's +138h (len / 30 / time); a tube reload's one-round substate +14Ch (len / 30 x magazine / time) | |
 | reload_start, reload_end | a tube reload's start and finish substates +14Ch | len / 30 / time |
 | show_time, hide_time | the show and hide states' +150h | len / 30 / time |
@@ -250,6 +267,10 @@ built (the ctor `weapon_core::weapon_core` 0x2DF0D0 and its loaders, `load_confi
 | magazine | +5E4h (u8); a tube reload's one-round scale | |
 | weight | the weapon's inventory item +218h; its inventory's weight is recomputed when +184h is set | as in the config |
 | movement | the item's modifier 4 (+118h) and the weapon's node value +61Ch, linked into its user's kit list 4 | as in the config |
+| recoil_delay, kick_time, recoil_limit, first_shot, first_shot_after, aimed_recoil, crouch_recoil | not in the weapon: patch 274's table by its address (`recoil::Tuning`) | whole ms; the limit / 63.735, 1 at most; a kick time the shot interval or whole ms |
+
+The game's copy of the PID gains at +4B0h..+4B8h (the constructor's, 0x2DF37E) is read only by the
+game's controller 0x3321E0, whose one caller is the tick patch 274 replaces: the lab leaves it.
 
 A weapon's states are the list at +328h (next at +4), each known by its vtable (the image rows of
 `fields_026g.tsv`, a plain class and its sound handler's); a tube reload holds its three
