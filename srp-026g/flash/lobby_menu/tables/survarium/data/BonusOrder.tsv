@@ -7,62 +7,66 @@
 # makes it the class survarium.data.BonusOrder (tools/actionscript/README.md, "Tables");
 # ItemInfoRenderer puts the built-in lines in it and stops on a line whose property has no row, never
 # drawing it last. Every property a modification shows has a row (srp's modifications::tests).
-list	prop:int	name:String
-lines	20	Ammo bags
-lines	10	Item slots
-lines	117	Pocket capacity
-lines	9	Artifact container
-lines	106	Weight limit
-lines	105	Movement speed
-lines	180	Movement while aiming
-lines	181	Crouch-walk speed
-lines	182	Backpedal speed
-lines	184	Quiet steps
-lines	116	Energy costs
-lines	104	Stamina regeneration
-lines	103	Regeneration
-lines	179	Slow from bullets
-lines	183	Explosion damage
-lines	101	Dispersion off the hip
-lines	102	Aiming speed
-lines	114	Reload speed
-lines	185	Grenade throw time
-lines	115	Weapon recoil
-lines	108	Collection time
-lines	127	Experience
-lines	128	Reputation: Scavengers
-lines	129	Reputation: Black Market
-lines	125	Sight sway
-lines	124	Respawn time
-lines	173	Artifact recharge
-lines	171	Regeneration delay
-lines	172	Regeneration limit
-lines	175	Melee knockback
-lines	178	Artifact wear per activation
-lines	126	Silver
-lines	130	Reputation: Renaissance Army
-lines	131	Reputation: Fringe Settlers
-lines	15	Weight
-lines	6	Armor
-lines	8	Isolation
-lines	11	Oxygen capacity
-lines	1	Damage
-lines	3	Armor penetration
-lines	4	Rate of fire
-lines	2	Dispersion
-lines	24	Distance
-lines	118	Weapon reload speed
-lines	119	Chambering time
-lines	123	Reliability
-lines	109	Anomaly damage
-lines	12	Healing
-lines	13	Disinfection
-lines	17	Pain threshold
-lines	107	Pain threshold
-lines	18	Duration
-lines	19	Activation
-lines	23	Explosion radius
-lines	113	Explosion radius
-lines	112	Device damage
-lines	110	Use speed
-lines	111	Success probability
+# The inventory search's bonuses are these rows too (InventoryList.searchBonuses): a "+" word names a
+# row's property by the card's text of it or by its English words (`words` and `name`, whatever the
+# game's language), and the search tip lists the first of them for each row some item has, in this
+# order. So a new row is in the search as it is.
+list	prop:int	name:String	words:String
+lines	20	Ammo bags	ammo bags pouches ammunition
+lines	10	Item slots	slot item slots device
+lines	117	Pocket capacity	pocket capacity pockets
+lines	9	Artifact container	artifact artefact container
+lines	106	Weight limit	carry weight limit
+lines	105	Movement speed	movement speed move
+lines	180	Movement while aiming	aiming movement move speed
+lines	181	Crouch-walk speed	crouch walk speed
+lines	182	Backpedal speed	backpedal backward back speed
+lines	184	Quiet steps	quiet steps silent footsteps
+lines	116	Energy costs	energy costs stamina
+lines	104	Stamina regeneration	stamina regeneration regen energy
+lines	103	Regeneration	regen regeneration health
+lines	179	Slow from bullets	slow stopping stagger bullets
+lines	183	Explosion damage	blast explosion damage
+lines	101	Dispersion off the hip	hip dispersion spread accuracy
+lines	102	Aiming speed	aim aiming speed
+lines	114	Reload speed	reload speed
+lines	185	Grenade throw time	grenade throw time
+lines	115	Weapon recoil	recoil weapon
+lines	108	Collection time	collection time
+lines	127	Experience	xp experience received exp
+lines	128	Reputation: Scavengers	rep scavengers reputation
+lines	129	Reputation: Black Market	rep black market reputation
+lines	125	Sight sway	sway sight breath
+lines	124	Respawn time	respawn time
+lines	173	Artifact recharge	recharge artifact artefact time
+lines	171	Regeneration delay	delay regeneration regen
+lines	172	Regeneration limit	limit regeneration regen
+lines	175	Melee knockback	knockback melee stock
+lines	178	Artifact wear per activation	wear artifact artefact
+lines	126	Silver	silver received money
+lines	130	Reputation: Renaissance Army	rep renaissance army reputation
+lines	131	Reputation: Fringe Settlers	rep fringe settlers reputation
+lines	15	Weight	weight
+lines	6	Armor	armor armour protection
+lines	8	Isolation	isolation insulation
+lines	11	Oxygen capacity	oxygen capacity air
+lines	1	Damage	damage dmg
+lines	3	Armor penetration	penetration armor armour piercing
+lines	4	Rate of fire	rpm rate fire firerate
+lines	2	Dispersion	spread dispersion accuracy
+lines	24	Distance	range distance
+lines	118	Weapon reload speed	reload speed
+lines	119	Chambering time	chambering time bolt
+lines	123	Reliability	reliability jam
+lines	109	Anomaly damage	anomaly damage
+lines	12	Healing	healing
+lines	13	Disinfection	disinfect
+lines	17	Pain threshold	pain threshold
+lines	107	Pain threshold	pain threshold
+lines	18	Duration	duration
+lines	19	Activation	activation
+lines	23	Explosion radius	explosion radius
+lines	113	Explosion radius	explosion radius
+lines	112	Device damage	device damage
+lines	110	Use speed	use speed
+lines	111	Success probability	success probability chance
