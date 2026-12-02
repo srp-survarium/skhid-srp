@@ -1693,15 +1693,23 @@ impl Ctx<'_> {
 
     /// Stand for this bot to take a battery lying at `at`: uses [`Tactics::stand_to_take`], and
     /// when that lands on `at`'s own elevated floor whose access is blocked (`!can_go` or a shut
-    /// jump landing), falls back to a reachable adjacent floor within client battery reach
-    /// ([`Tactics::stand_to_take_alt`]).
+    /// jump landing), falls back to the single clearest reachable dry floor beside it within client
+    /// battery reach ([`Tactics::stand_to_take_alt`]). The fallback does not filter on `can_go` so
+    /// an unreachable fallback stops cleanly via `no_way` instead of cycling through sibling cells.
     pub fn stand_to_take(&self, at: Vec3) -> Option<Vec3> {
         let primary = self.tactics.stand_to_take(at)?;
         if (primary - at).length() < 0.01
             && (!self.can_go(primary) || self.on_shut_landing(primary))
-            && let Some(alt) = self
-                .tactics
-                .stand_to_take_alt(at, |feet| self.can_go(feet) && !self.on_shut_landing(feet))
+            && let Some(alt) = self.tactics.stand_to_take_alt(at, |feet| {
+                !self.on_shut_landing(feet)
+                    && self.reachable(feet, false)
+                    && self
+                        .tactics
+                        .world
+                        .grid
+                        .locate(feet, 0.5)
+                        .is_some_and(|n| self.tactics.allowed(n, self.now, self.bot.side, false))
+            })
         {
             return Some(alt);
         }
