@@ -9,7 +9,8 @@
 //!   ([`maps::playable_in`], [`maps::MapMode`]): a span where maps differ;
 //! - Freeze Tag's are its rule's ([`freeze`]), a free-for-all's versions
 //!   their shares and arms ([`twist::SHARES`], [`racket`], [`cowboy`],
-//!   [`roulette`], [`pistols`]);
+//!   [`roulette`], [`pistols`]), Catch the Battery, a version of its own
+//!   maps and rules, its configs';
 //! - the rooms' offer is the running lobby's pools ([`Pools`]).
 
 use std::collections::BTreeSet;
@@ -158,6 +159,7 @@ fn anchor(mode: LobbyMode) -> &'static str {
         LobbyMode::Plain(GameMode::FreeForAll) => "free-for-all",
         LobbyMode::Plain(GameMode::FreezeTag) => "freeze-tag",
         LobbyMode::Plain(GameMode::ArtefactHunt) => "artifact-hunt",
+        LobbyMode::Plain(GameMode::CatchTheBattery) => "catch-the-battery",
         LobbyMode::Racket => "racket",
         LobbyMode::Cowboy(Variation::Colt) => "saloon",
         LobbyMode::Cowboy(Variation::WinchesterAndColt) => "saloon-winchester",
@@ -171,7 +173,9 @@ fn anchor(mode: LobbyMode) -> &'static str {
 const PLAIN_VERSION: &str = "plain";
 
 /// The modes in the order the lobby lists them: the protective device's
-/// kinds, then the rest.
+/// kinds, then the rest. Catch the Battery is a free-for-all's version
+/// ([`versions`]: the owner, 2026-12-02, "it should be ffa: catch the
+/// battery").
 const MODES: [GameMode; 8] = [
     GameMode::Batteries,
     GameMode::TimedBatteries,
@@ -300,6 +304,21 @@ fn mode_rules(lang: Lang, mode: GameMode, maps: &[&MapMode]) -> Vec<String> {
             respawn_line,
             lang.t("Public rooms: each FFA card draws a version."),
             lang.t("Private rooms: plain FFA only."),
+        ],
+        GameMode::CatchTheBattery => vec![
+            lang.t("Carry a battery: your held time counts, through deaths and drops."),
+            lang.tf(
+                "First to hold a battery for {0} in all wins.",
+                &[(
+                    "0",
+                    &span(
+                        maps.iter().filter_map(|map| map.catch_battery).map(|params| params.limits().target().seconds()),
+                        clock,
+                    ),
+                )],
+            ),
+            lang.tf("Time limit {0}: the longest held time wins.", &[("0", &time)]),
+            respawn_line,
         ],
         GameMode::FreezeTag => vec![
             lang.t("A lethal hit freezes you in place."),
@@ -474,6 +493,12 @@ fn version_rules(lang: Lang, mode: LobbyMode) -> Vec<String> {
             lines
         }
         LobbyMode::Plain(GameMode::FreeForAll) => vec![lang.t("Everyone plays his own kits.")],
+        // Its own maps and rules, their numbers its configs'.
+        LobbyMode::Plain(GameMode::CatchTheBattery) => mode_rules(
+            lang,
+            GameMode::CatchTheBattery,
+            &maps::playable_in(GameMode::CatchTheBattery).collect::<Vec<_>>(),
+        ),
         LobbyMode::Plain(_) => Vec::new(),
     }
 }
@@ -489,7 +514,8 @@ fn share(pick: Pick) -> u32 {
 }
 
 /// The free-for-all's versions: their subsections, the plain one's first
-/// (the owner, 2026-11-27: the plain FFA had no plaque of its own).
+/// (the owner, 2026-11-27: the plain FFA had no plaque of its own), Catch the
+/// Battery's last, where the data has its maps.
 fn versions(lang: Lang, out: &mut String) {
     let _ = write!(out, "<h3 class=mode-versions>{}</h3>", lang.t("Versions"));
     for (mode, pick) in [
@@ -502,7 +528,13 @@ fn versions(lang: Lang, out: &mut String) {
         ),
         (LobbyMode::Roulette(Band::Low), Pick::Roulette),
         (LobbyMode::Pistols, Pick::Pistols),
+        (LobbyMode::Plain(GameMode::CatchTheBattery), Pick::CatchTheBattery),
     ] {
+        if mode == LobbyMode::Plain(GameMode::CatchTheBattery)
+            && maps::playable_in(GameMode::CatchTheBattery).next().is_none()
+        {
+            continue;
+        }
         let name = match mode {
             LobbyMode::Roulette(_) => lang.t("FFA: Roulette"),
             other => lobby_mode_name(lang, other),
@@ -510,8 +542,8 @@ fn versions(lang: Lang, out: &mut String) {
         let mut lines = vec![lang.tf("{0} % of FFA cards.", &[("0", &share(pick))])];
         lines.extend(version_rules(lang, mode));
         let id = match mode {
-            LobbyMode::Plain(_) => PLAIN_VERSION,
-            twist => anchor(twist),
+            LobbyMode::Plain(GameMode::FreeForAll) => PLAIN_VERSION,
+            other => anchor(other),
         };
         let _ = write!(
             out,
@@ -644,7 +676,7 @@ mod tests {
         }
         let page = body(Lang::En, &Pools::every_playable());
         let plain = page.split_once("<section class=mode-version id=plain>").unwrap().1;
-        assert!(plain.contains(">Free for all</h3><ul class=mode-rules><li>25 % of FFA cards.</li><li>Everyone plays his own kits.</li></ul>"), "{plain:.300}");
+        assert!(plain.contains(">Free for all</h3><ul class=mode-rules><li>20 % of FFA cards.</li><li>Everyone plays his own kits.</li></ul>"), "{plain:.300}");
         // The plain one's icon is the mode's own (its maps' `ui.icon`).
         let section = page.split_once("<section class=\"modifiers mode\" id=free-for-all><h2>").unwrap().1;
         let icon = section.split_once("alt=\"\">").unwrap().0;

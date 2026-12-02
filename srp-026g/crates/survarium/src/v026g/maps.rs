@@ -69,11 +69,15 @@ pub enum RuleMode {
     /// (`crates/artefact-hunt-rule`, `docs/notes/artefact_hunt.md`). The
     /// match ends at the rule's end, never at the time rule's.
     ArtefactHunt = 13,
+    /// Catch the Battery: a free-for-all around the battery modes' battery, the first to hold
+    /// one for `seconds_to_win` in all wins (`docs/notes/catch-the-battery.md`). Free for all's
+    /// sides, spawns and projects; its rule is the crate `catch_battery_rule`'s ([`super::catch_battery`]).
+    CatchTheBattery = 19,
 }
 
 impl RuleMode {
     /// The modes a match can be.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Batteries,
         Self::TimedBatteries,
         Self::TeamDeathmatch,
@@ -81,6 +85,7 @@ impl RuleMode {
         Self::FreeForAll,
         Self::FreezeTag,
         Self::ArtefactHunt,
+        Self::CatchTheBattery,
     ];
 
     /// The mode of a config's `mode.mode`, if srp plays it.
@@ -98,6 +103,21 @@ impl RuleMode {
         matches!(self, Self::Batteries | Self::TimedBatteries)
     }
 
+    /// Who plays against whom: the two teams, or each place for himself (a free-for-all and
+    /// Catch the Battery). Sides, seating, late joins, voice, chat, bots, rating and pay ask
+    /// this, not which mode it is.
+    pub const fn sides(self) -> Sides {
+        match self {
+            Self::FreeForAll | Self::CatchTheBattery => Sides::Own,
+            Self::Batteries
+            | Self::TimedBatteries
+            | Self::TeamDeathmatch
+            | Self::Research
+            | Self::FreezeTag
+            | Self::ArtefactHunt => Sides::Teams,
+        }
+    }
+
     /// The rule classes a map of it plays (`mode.rules`), in the order its
     /// world saves them: timelimit (93), respawn (91), its own rule (a
     /// free-for-all has none), kd stats (94). srp reads a world's rules section in that order alone
@@ -111,6 +131,7 @@ impl RuleMode {
             Self::Research => &[93, 91, 480, 94],
             Self::FreeForAll | Self::FreezeTag => &[93, 91, 94],
             Self::ArtefactHunt => &[93, 91, 481, 94],
+            Self::CatchTheBattery => super::catch_battery::RULE_CLASSES,
         }
     }
 
@@ -138,6 +159,16 @@ impl std::fmt::Display for RuleMode {
 /// The rules a Blackout match plays: the plain battery mode (no chargers).
 pub const BLACKOUT_RULES: RuleMode = RuleMode::Batteries;
 
+/// Who plays against whom in a mode ([`RuleMode::sides`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Sides {
+    /// Two teams, 0 and 1, of the lobby's teams and squads.
+    Teams,
+    /// Each roster place a side of its own ([`free_for_all_team`]), in no squad: no team chat, the
+    /// whole match's radio, one ranking, its top the winners.
+    Own,
+}
+
 /// The mode a match is played in, as its map's config says: its rules
 /// (`mode.mode`, [`RuleMode`]), or a variant of srp's of them
 /// (`mode.srp_variant`, [`VARIANTS`]). A map is one mode: the lobby, the
@@ -155,6 +186,7 @@ pub enum GameMode {
     /// 65) and its own pay.
     Blackout,
     ArtefactHunt,
+    CatchTheBattery,
 }
 
 /// srp's variants of a config's rules, by `mode.srp_variant`, and the
@@ -189,7 +221,13 @@ impl GameMode {
             Self::FreezeTag => RuleMode::FreezeTag,
             Self::Blackout => BLACKOUT_RULES,
             Self::ArtefactHunt => RuleMode::ArtefactHunt,
+            Self::CatchTheBattery => RuleMode::CatchTheBattery,
         }
+    }
+
+    /// Who plays against whom ([`RuleMode::sides`]).
+    pub const fn sides(self) -> Sides {
+        self.rules().sides()
     }
 
     /// Its number in the lobby (the rooms' pool, cards and rows, the room
@@ -208,7 +246,7 @@ impl GameMode {
     }
 
     /// Every mode.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Batteries,
         Self::TimedBatteries,
         Self::TeamDeathmatch,
@@ -217,6 +255,7 @@ impl GameMode {
         Self::FreezeTag,
         Self::Blackout,
         Self::ArtefactHunt,
+        Self::CatchTheBattery,
     ];
 
     /// The notice the hud introduces it with under the match timer, if any
@@ -231,7 +270,8 @@ impl GameMode {
             | Self::TeamDeathmatch
             | Self::Research
             | Self::FreeForAll
-            | Self::ArtefactHunt => None,
+            | Self::ArtefactHunt
+            | Self::CatchTheBattery => None,
         }
     }
 }
@@ -275,6 +315,7 @@ impl From<RuleMode> for GameMode {
             RuleMode::FreeForAll => Self::FreeForAll,
             RuleMode::FreezeTag => Self::FreezeTag,
             RuleMode::ArtefactHunt => Self::ArtefactHunt,
+            RuleMode::CatchTheBattery => Self::CatchTheBattery,
         }
     }
 }
@@ -377,7 +418,8 @@ pub struct MapMode {
     /// A free-for-all: the kills that win (`kills_to_win`, 30).
     pub kills_to_win: u32,
     /// What an open room's card on a free-for-all plays (srp's `mode.srp_twists_only`, refused on
-    /// another mode's config): the plain mode or any twist, any twist alone (`true`; the owner,
+    /// another mode's config): the plain mode or any version, any but the plain mode (`true`, a
+    /// twist or Catch the Battery; the owner,
     /// 2026-11-22, of Military Warehouses: "should not be playable on general ffa, only ffa: racket
     /// and other variants"), or one twist alone (its name, `"racket"`; the owner, 2026-11-27, of
     /// Station: "make it racket only"). An open room's card on it draws so
@@ -388,6 +430,10 @@ pub struct MapMode {
     /// from the same config ([`artefact_hunt_params`]). Some exactly when
     /// `mode` is [`GameMode::ArtefactHunt`].
     pub artefact_hunt: Option<&'static artefact_hunt_rule::Params>,
+    /// Catch the Battery: its rule's parameters, as its cook reads them from the same config
+    /// ([`super::catch_battery::params_of_mode`]). Some exactly when `mode` is
+    /// [`GameMode::CatchTheBattery`].
+    pub catch_battery: Option<super::catch_battery::Params>,
     /// How many respawn points the project has: every entry of its
     /// `server_objects.respawn_points`, whatever its team or layer, is
     /// loaded (`player_respawn_rule_cook` 0x2C6910), so this is how many
@@ -1032,6 +1078,10 @@ impl MapMode {
             RuleMode::ArtefactHunt => Some(&*Box::leak(Box::new(artefact_hunt_params(mode)?))),
             _ => None,
         };
+        let catch_battery = match rule_mode {
+            RuleMode::CatchTheBattery => Some(super::catch_battery::params_of_mode(mode)?),
+            _ => None,
+        };
         let objects = project
             .map(|project| {
                 ProjectObjects::from_project(project, rule_mode.has_batteries(), data, dictionary)
@@ -1078,6 +1128,7 @@ impl MapMode {
             kills_to_win: int(p, "kills_to_win")?,
             open_play,
             artefact_hunt,
+            catch_battery,
             respawn_points: objects.respawn_points,
             solo_respawn_points: objects.solo_respawn_points,
             container_teams: objects
@@ -1110,6 +1161,12 @@ impl MapMode {
                     "it is a free-for-all with {} kills to win and {} team-2 respawn points in {}",
                     row.kills_to_win,
                     row.solo_respawn_points,
+                    row.project
+                )));
+            }
+            if rule_mode == RuleMode::CatchTheBattery && row.solo_respawn_points == 0 {
+                return Err(ConfigError(format!(
+                    "it is Catch the Battery with no team-2 respawn points in {}",
                     row.project
                 )));
             }
@@ -1391,7 +1448,9 @@ mod tests {
                 RuleMode::TeamDeathmatch => (&[93, 91, 90, 94], 2),
                 RuleMode::FreeForAll => (&[93, 91, 94], 2),
                 RuleMode::Research | RuleMode::FreezeTag => panic!("the test data has no Research or Freeze Tag"),
-                RuleMode::ArtefactHunt => panic!("the test data has no Artifact Hunt"),
+                RuleMode::ArtefactHunt | RuleMode::CatchTheBattery => {
+                    panic!("the test data has no Artifact Hunt or Catch the Battery")
+                }
             };
             assert_eq!(map.rules, rules, "{}", map.id);
             assert_eq!(map.icon, icon, "{}", map.id);
@@ -1980,6 +2039,7 @@ mod tests {
                 inventory: None,
                 dict_ids: None,
                 artefact_hunt: None,
+                catch_the_battery: None,
             };
             let section = srp_validate::world::Section { at: 0, bytes: &bytes };
             assert_eq!(srp_validate::world::objects(&section, &context), Ok(()), "{}", map.project);

@@ -81,6 +81,7 @@ fn context(time: u32, game_mode: u8, batteries: usize, respawn: usize) -> Contex
         inventory: None,
         dict_ids: None,
         artefact_hunt: None,
+        catch_the_battery: None,
     }
 }
 

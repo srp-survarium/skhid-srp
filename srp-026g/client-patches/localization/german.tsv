@@ -2553,6 +2553,8 @@ st_finish_match_mode_05_loser_message	Niederlage. Die gegnerische Manschaft hat 
 st_finish_match_mode_05_winner_message	Sieg! Ihre Mannschaft hat die Forschung der anomalen Aktivität beendet
 st_finish_match_mode_08_loser_message	Niederlage. Sie haben nicht die meisten Abschüsse
 st_finish_match_mode_08_winner_message	Sieg! Sie haben die meisten Abschüsse
+st_finish_match_mode_19_loser_message	Niederlage. Jemand hat länger eine Batterie gehalten als Sie
+st_finish_match_mode_19_winner_message	Sieg! Sie haben am längsten eine Batterie gehalten
 st_first_weapon_action	Waffe 1
 st_fix	Reparieren
 st_fn_fnc_description	Belgisches Sturmgewehr, Munition: 5,56x45. In den 1970er Jahren von FN Herstal entwickelt und von der belgischen Armee eingeführt; Lizenzversionen dienen in Schweden und Indonesien. Mit einem 30-Schuss-Magazin ausgestattet. Einzel- und Dauerfeuer.
@@ -2904,6 +2906,8 @@ st_mode_12_description	Friere alle Gegner ein. Das erste Team mit 5 Rundensiegen
 st_mode_12_name	Fang den Frost
 st_mode_13_description	Finde das Artefakt „Schimmer des Waldes“ und liefere es an deine Basis. Sammle 5 Artefakte, um zu gewinnen.
 st_mode_13_name	Artefaktsuche
+st_mode_19_description	Jeder kämpft für sich allein. Die Zeit, in der man eine Batterie trägt, zählt und bleibt auch nach Tod und Verlust der Batterie erhalten. Wer zuerst insgesamt 2:00 eine Batterie hält, gewinnt; läuft die Zeit ab, gewinnt, wer sie am längsten gehalten hat.
+st_mode_19_name	FFA: Fang die Batterie
 st_modification_screen_edit_decal_hint	Um die Größe und Lage der Litze zu verändern, klicken Sie auf ihren Schlitz
 st_modification_screen_hint	Verlegen Sie die Tarnung oder die Litze aus Ihrem Inventar in entsprechende Zelle der Modifikation des Gegenstandes
 st_modified	Modifiziert
@@ -4237,6 +4241,7 @@ st_srp_microphone	Mikrofon
 st_srp_microphone_default	Standard
 st_srp_mode_artefact_hunt	Artefaktsuche
 st_srp_mode_blackout	Schutzeinrichtung: Blackout
+st_srp_mode_catch_the_battery	FFA: Fang die Batterie
 st_srp_mode_chargers	Schutzeinrichtung: Ladestationen
 st_srp_mode_cowboy	FFA: Saloon
 st_srp_mode_cowboy_winchester	FFA: Saloon (Winchester)
@@ -4588,6 +4593,7 @@ st_stamina_spending_speed_name	Ausdauer
 st_start_chat_action	Chat
 st_start_match_welcome_message	Finden Sie die Batterie und bringen Sie sie zur Base!
 st_start_match_welcome_message_13	Artefaktjagd. Bring das Artefakt zur Basis deines Teams
+st_start_match_welcome_message_19	FFA: Fang die Batterie. Halte %1$s lang eine Batterie, um zu gewinnen
 st_start_match_welcome_message_2	Finden und beschützen Sie Aufladungs Platz der Batterien
 st_start_match_welcome_message_3	Zerstören Sie möglichst viel Gegner!
 st_start_match_welcome_message_5	Die Forschungsanlagen finden und ergreifen!

@@ -7932,6 +7932,24 @@ batches per size and build had matching ordered callback hashes. The 67 live
 samples in this walker with the fired-bullet return address on their stack
 had at least 2,083,568 bytes of writable stack below ESP.
 
+## Catch the Battery (patch 270, unreleased)
+
+Mode 19: rule class 482, a native gather rule object of type 7 whose cook is a copy of the client
+gather cook's (its own query makes the map's `victory_items_count` batteries; the project's spawners
+and containers are skipped for it and the query finished at the second), holds the batteries, puts
+them at the map's battery search spawners its config lists (`mode.catch_battery.spawners`, as the
+native spawner puts its battery: `engine_create_rotation` 0x725E0 of the spawned item's rotation,
+then its position), else at Free for all's points, returns one left lying 60 s at another point,
+counts each place's held time and an
+event 20 a 10 s held, and writes its state and the lying batteries' records after patch 142's spawn
+history. A battery's statistics event with no battery rule counts nothing. A carrier is on every
+minimap; the hud movie gets `root.catch_battery_update` (with each lying battery's ms until it returns,
+at a change of its whole seconds and every 60 frames) and `root.catch_battery_held`. A take does not
+tell its taker the battery modes' `st_bring_item_to_base` (`game_world_ui.bring_to_base`, 0x237866,
+skipped while the rule plays). Patch 142 plays
+the match's own sides by the options' tag 10. The design and what was built:
+[Catch the Battery](../docs/notes/catch-the-battery.md), "The exe".
+
 ## Room acoustics (patch 269, unreleased)
 
 The composite cook keeps the room tag on each item. Playback selects the emitter's

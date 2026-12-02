@@ -30,7 +30,8 @@
 use srp_validate::world::freeze::FreezeTag;
 use std::collections::HashMap;
 
-use super::super::maps::RuleMode;
+use super::super::catch_battery;
+use super::super::maps::{RuleMode, Sides};
 use srp_validate::world::SpawnHistory;
 use super::{MAX_PLAYERS, players, rules};
 
@@ -63,6 +64,9 @@ pub mod event {
     pub const BRING_VICTORY_ITEM: usize = 6;
     pub const TEAMMATE_CURE: usize = 7;
     pub const TEAMMATE_RESCUE: usize = 8;
+    /// A battery's carrier killed, by ones (`victory_item_carrier_kill`; Research's
+    /// [`KILL_INVADER`]).
+    pub const CARRIER_KILL: usize = 10;
     pub const PARTICIPATING: usize = 11;
     pub const WON: usize = 12;
     pub const MELEE_KILL: usize = 13;
@@ -101,7 +105,7 @@ pub mod event {
     pub const RESEARCH_NEUTRALISE: usize = RECOVER_VICTORY_ITEM;
     /// an enemy killed inside a unit his team does not own, by ones (a
     /// battery carrier killed).
-    pub const KILL_INVADER: usize = 10;
+    pub const KILL_INVADER: usize = CARRIER_KILL;
 }
 
 /// The CRC a client reports in 0xDF for a world: boost's CRC-32 (the
@@ -1439,12 +1443,15 @@ pub struct Rules {
     /// Mode 5: the bytes before the kd stats, as many as its units make.
     pub research: Option<Research>,
     /// Mode 8: the 40 bytes before the kd stats, exe patch 142's spawn
-    /// history.
+    /// history; mode 19: the 40 before its rule.
     pub free_for_all: Option<SpawnHistory>,
     pub freeze_tag: Option<FreezeTag>,
     /// Mode 13: the bytes before the kd stats that the rule's last byte
     /// counts.
     pub artefact_hunt: Option<ArtefactHunt>,
+    /// Mode 19: Catch the Battery's rule, as [`catch_battery::read_back`] reads it (its lying
+    /// batteries' records are the world check's).
+    pub catch_the_battery: Option<catch_battery::Rule>,
     /// One for each roster place.
     pub kills_deaths: Vec<KillsDeaths>,
     /// The blackboard's `team_1_respawn`, `team_2_respawn`: whether each
@@ -1535,10 +1542,17 @@ impl Rules {
             Some((at, rule)) => (Some(at), Some(rule)),
             None => (None, None),
         };
-        let free_for_all = (game_mode == RuleMode::FreeForAll)
-            .then(|| middle.len().checked_sub(SpawnHistory::LEN))
-            .flatten()
-            .and_then(|at| SpawnHistory::read(&middle[at..]));
+        // Catch the Battery's rule, read from its end, and Free for all's spawn history before it.
+        let (catch_the_battery_at, catch_battery_spawns, catch_the_battery) =
+            match (game_mode == RuleMode::CatchTheBattery).then(|| catch_battery::read_back(middle)).flatten() {
+                Some((at, spawns, rule)) => (Some(at), Some(spawns), Some(rule)),
+                None => (None, None, None),
+            };
+        let free_for_all = match game_mode {
+            RuleMode::FreeForAll => middle.len().checked_sub(SpawnHistory::LEN).map(|at| &middle[at..]),
+            _ => catch_battery_spawns,
+        }
+        .and_then(SpawnHistory::read);
         let (artefact_hunt_at, artefact_hunt) = match (game_mode == RuleMode::ArtefactHunt)
             .then(|| ArtefactHunt::read_back(middle))
             .flatten()
@@ -1559,6 +1573,7 @@ impl Rules {
                 // history begins.
                 RuleMode::FreeForAll => Some(middle.len().checked_sub(SpawnHistory::LEN)),
                 RuleMode::ArtefactHunt => Some(artefact_hunt_at),
+                RuleMode::CatchTheBattery => Some(catch_the_battery_at),
                 RuleMode::Batteries | RuleMode::TimedBatteries => None,
             };
             if let Some(end) = fixed_at {
@@ -1589,6 +1604,7 @@ impl Rules {
             free_for_all,
             freeze_tag,
             artefact_hunt,
+            catch_the_battery,
             kills_deaths,
             team_respawn,
         })
@@ -1617,6 +1633,8 @@ impl Rules {
         if let Some(hunt) = &self.artefact_hunt {
             mode_rule.extend(hunt.bytes());
         }
+        // Catch the Battery's rule is not written: its lying batteries' records are the game's, which
+        // a read keeps none of ([`catch_battery::read_back`]).
         self.encode(&respawn, &mode_rule)
     }
 
@@ -1673,8 +1691,8 @@ impl Decoded<'_> {
     /// Research's shown points when its rule was read (the rule copies
     /// them into the statistics in play only), else the statistics'.
     pub fn standing(&self, game_mode: RuleMode, teams: &[u8]) -> Option<Standing> {
-        // A free-for-all has no teams' standing: its players rank by the kd
-        // rule's kills.
+        // A mode of each for himself has no teams' standing: its players rank by the kd rule's
+        // kills (a free-for-all) or the held times (Catch the Battery).
         if game_mode == RuleMode::FreezeTag {
             // The leader by round wins, as the game's statistics have it: a match won at the
             // wins, and one the time limit ends (`FreezeTag::leader`), even a draw.
@@ -1682,7 +1700,7 @@ impl Decoded<'_> {
             let winner = rule.leader().map_or(rules::DRAW, |team| team.index() as u8);
             return Some(Standing { points: rule.points(), winner });
         }
-        if game_mode == RuleMode::FreeForAll {
+        if game_mode.sides() == Sides::Own {
             return None;
         }
         let tail = self.statistics.as_ref().map(|statistics| statistics.tail);
@@ -2819,6 +2837,7 @@ mod tests {
             free_for_all: None,
             freeze_tag: None,
             artefact_hunt: None,
+            catch_the_battery: None,
             kills_deaths: vec![KillsDeaths::default(); 2],
             team_respawn: [true, true],
         };
@@ -2848,6 +2867,7 @@ mod tests {
             free_for_all: Some(history),
             freeze_tag: None,
             artefact_hunt: None,
+            catch_the_battery: None,
             kills_deaths: vec![KillsDeaths::default(); 2],
             team_respawn: [true, true],
         };
@@ -2883,6 +2903,7 @@ mod tests {
                 free_for_all: None,
                 freeze_tag: None,
                 artefact_hunt: Some(ArtefactHunt::of(&rule)),
+                catch_the_battery: None,
                 kills_deaths: vec![KillsDeaths::default(); 2],
                 team_respawn: [true, true],
             };
@@ -2937,7 +2958,7 @@ mod tests {
             timelimit: Timelimit::read(&TIMELIMIT).unwrap(),
             respawn: Some(Respawn { times: vec![], seed: 7, points: vec![[0, 0]; 22] }),
             gather: None, tdm: None, research: None, free_for_all: None,
-            freeze_tag: Some(freeze), artefact_hunt: None,
+            freeze_tag: Some(freeze), artefact_hunt: None, catch_the_battery: None,
             kills_deaths: vec![KillsDeaths::default(); 2], team_respawn: [true, true],
         };
         let bytes = rules.to_bytes();
@@ -3162,6 +3183,7 @@ mod tests {
             free_for_all: None,
             freeze_tag: None,
             artefact_hunt: None,
+            catch_the_battery: None,
             kills_deaths: vec![KillsDeaths::default(); 2],
             team_respawn: [true, true],
         }

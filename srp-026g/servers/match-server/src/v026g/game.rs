@@ -102,7 +102,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use survarium::v026g::dictionary::Dictionary;
-use survarium::v026g::maps::RuleMode;
+use survarium::v026g::maps::{RuleMode, Sides};
 use survarium::v026g::match_msgs::client_model::EVENT_HORIZON_MS;
 use survarium::v026g::match_msgs::players::{self, Supplies};
 use survarium::v026g::match_msgs::rules::{self, TimelimitParams, TimelimitRule, Transition};
@@ -4449,10 +4449,10 @@ impl Game {
     /// Read a trusted snapshot's statistics and rules: the standing, the
     /// phase, and whether the mode's rule has its end.
     fn observe(&mut self, snapshot: &Snapshot, vouchers: usize) {
-        // FFA's first terminal trusted world owns the results throughout
-        // the closing delay. Later uploads still serve synchronization,
-        // but cannot replace its standings, statistics or kill streaks.
-        if self.game_mode() == RuleMode::FreeForAll && self.mode_end_at.is_some() {
+        // FFA's (and every mode of each for himself's) first terminal trusted world owns the
+        // results throughout the closing delay. Later uploads still serve synchronization, but
+        // cannot replace its standings, statistics or kill streaks.
+        if self.game_mode().sides() == Sides::Own && self.mode_end_at.is_some() {
             return;
         }
         let Some(decoded) = snapshot::decode(
@@ -4585,6 +4585,14 @@ impl Game {
                         self.formed.played.map().kills_to_win,
                     )
                 }),
+                // Catch the Battery's end is its rule's, derived: a place held a battery for
+                // the goal (`catch_battery_rule::Rule::reached`), the end delay after it.
+                RuleMode::CatchTheBattery => decoded
+                    .rules
+                    .as_ref()
+                    .and_then(|read| read.catch_the_battery.as_ref())
+                    .zip(self.formed.played.map().catch_battery)
+                    .is_some_and(|(rule, params)| rule.reached(params.limits())),
                 RuleMode::Batteries | RuleMode::TimedBatteries => standing.is_some_and(|standing| {
                     rules::gather_finished(standing.points, self.batteries() as u32)
                 }),
@@ -4690,6 +4698,14 @@ impl Game {
                     return Err(format!("{home} batteries home after {played} ms"));
                 }
             }
+        }
+        // Catch the Battery's held times: none longer than the match was played, nor than the
+        // target (its rule counts no further).
+        if let (Some(rule), Some(params)) = (
+            decoded.rules.as_ref().and_then(|read| read.catch_the_battery.as_ref()),
+            self.formed.played.map().catch_battery,
+        ) {
+            survarium::v026g::catch_battery::plausible(rule, played, params)?;
         }
         if let Some(statistics) = &decoded.statistics {
             let total = |event: usize| -> u32 {
@@ -5709,6 +5725,9 @@ impl Game {
                         .and_then(|statistics| statistics.weapons.as_ref()?.get(index))
                         .cloned()
                         .unwrap_or_default(),
+                    held: state
+                        .and_then(|state| state.rules.as_ref()?.catch_the_battery.as_ref())
+                        .map(|rule| rule.held(index)),
                 }
             })
             .collect();

@@ -491,8 +491,8 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
         // Entries `{tag, len, bytes}`, each tag once: the whole map id's
         // `{4, 2, id}` (over a byte, its low byte the options' byte),
         // Blackout's `{2, 1, 1}`, Freeze Tag's `{6, 1, 1}` or a
-        // free-for-all's `{3, 2, kills to win}` (a u16, never 0), which only
-        // a roster of own sides has, the faces' `{5, roster, a face a place}`
+        // free-for-all's `{3, 2, kills to win}` (a u16, never 0) or Catch the
+        // Battery's `{10, 1, 1}`, one of which a roster of own sides has, the faces' `{5, roster, a face a place}`
         // (not every one face 0; a face the game's data does not list is
         // drawn as face 0), and after Blackout's or Freeze Tag's entry the
         // notices' `{7, roster, 0 or 1 a place}`, and a private room's
@@ -523,6 +523,8 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
                 [3, 2, low, high, ..] => {
                     own_sides && (*low, *high) != (0, 0) && !core::mem::replace(&mut mode, true)
                 }
+                // Catch the Battery's: own sides, no kill target.
+                [10, 1, 1, ..] => own_sides && !core::mem::replace(&mut mode, true),
                 [5, len, entry @ ..] if *len == roster => {
                     entry
                         .get(..usize::from(roster))

@@ -85,6 +85,13 @@ package survarium.controls
          invalidateData();
       }
       
+      // Seconds as m:ss.
+      private static function clock(seconds:int) : String
+      {
+         var s:int = seconds % 60;
+         return int(seconds / 60) + ":" + (s < 10 ? "0" : "") + s;
+      }
+
       public function updateData() : void
       {
          var colorTransform:ColorTransform;
@@ -105,9 +112,11 @@ package survarium.controls
             this.ui_kills.text = _data.kills;
             this.ui_deaths.text = _data.deaths;
             this.ui_rank.text = _data.rank;
+            // Catch the Battery (PlayerList.held): the score column shows the held time, m:ss; the
+            // server sends the held seconds in the row's score (the hud's Tab list does the same).
             if(this.ui_score)
             {
-               this.ui_score.text = _data.score;
+               this.ui_score.text = board != null && board.held ? clock(int(_data.score)) : _data.score;
             }
             if(this.background)
             {
