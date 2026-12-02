@@ -197,6 +197,9 @@ const RULES = (() => {
         const s = (DATA.skills || {})[key];
         kit[key] = s ? clamp((pick.skills || {})[key] || 0, 0, s.ranks) * s.step : 0;
       }
+      // A skill with the regeneration modifiers (Full Recovery's limit), a rank's worth each rank.
+      for (const [key, s] of Object.entries(DATA.skills || {}))
+        for (const [k, v] of Object.entries(s.regeneration || {})) kit[k] += clamp((pick.skills || {})[key] || 0, 0, s.ranks) * v;
       return kit;
     },
     // One pool's regeneration, as body_part::regenerate (0x32A4B0) runs it:
