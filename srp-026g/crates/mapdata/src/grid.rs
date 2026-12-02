@@ -4545,6 +4545,11 @@ impl WalkGrid {
         let (out_first, out) = wide.adjacency();
         let out_of = |a: usize| &out[out_first[a] as usize..out_first[a + 1] as usize];
         flood(&starts, &mut flags, REACHED, out_of);
+        // Floors reachable from spawns via navigable links alone (before accidental cliff `slips`):
+        // `main_area` must pick the largest SCC within `out_reached` so a larger out-of-bounds exterior
+        // region reached only via a one-way `slip` cannot hijack `main_area` and turn the entire playable
+        // arena and all spawns into a shut pocket.
+        let out_reached = flags.clone();
         // A floor a slip off a reached take-off comes down on is reached, and what is walked to from it ([`Body::slip_landings`]),
         // till no slip adds one.
         loop {
@@ -4575,7 +4580,7 @@ impl WalkGrid {
                 filled[b as usize] += 1;
             }
         }
-        let main = self.main_area(out_of, &flags, &into, &first);
+        let main = self.main_area(out_of, &out_reached, &into, &first);
         flood(&main, &mut flags, RETURNS, |b| {
             &into[first[b] as usize..first[b + 1] as usize]
         });
@@ -7506,6 +7511,46 @@ pub(crate) mod tests {
         let top = grid.locate(Vec3::new(2.0, 2.0, 5.0), 0.3).unwrap();
         assert!(grid.reached(top) && grid.returns(top) && !grid.in_pocket(top));
         assert!((0..grid.len() as NodeId).all(|f| !grid.in_pocket(f)));
+    }
+
+    /// A larger exterior region reached only via a one-way `wide.slips` edge
+    /// must not hijack `main_area` and turn the smaller playable arena into a
+    /// shut pocket:
+    /// - without a return link, the arena stays `main_area` and the exterior is
+    ///   a pocket;
+    /// - with a one-way return link from exterior back to arena, both return to
+    ///   `main_area` and neither is a pocket.
+    #[test]
+    fn a_larger_slip_only_exterior_cannot_hijack_main_area() {
+        let mut tris: Vec<Triangle> = floor(0.0, 0.0, 3.0, 3.0, 0.0).to_vec();
+        tris.extend(floor(5.0, 0.0, 12.0, 7.0, 0.0));
+        let mut grid = WalkGrid::build(&tris, [0.0, 0.0, 12.0, 7.0], 0.5, Body::default());
+        let mut wide = grid.link(&vec![false; grid.len()]);
+        let spawn = Vec3::new(1.5, 0.0, 1.5);
+        let arena = grid.locate(spawn, 0.5).unwrap();
+        let exterior = grid.locate(Vec3::new(8.5, 0.0, 3.5), 0.5).unwrap();
+        wide.slips.push((arena, exterior));
+
+        // Case 1: slip-only exterior with no return back to arena.
+        grid.mark_pockets(&wide, &[spawn]);
+        assert!(grid.reached(arena) && grid.returns(arena) && !grid.in_pocket(arena));
+        assert!(grid.reached(exterior) && !grid.returns(exterior) && grid.in_pocket(exterior));
+
+        // Case 2: one-way return from an exterior boundary floor back into arena.
+        let (ext_edge, slot) = (0..grid.len())
+            .find_map(|i| {
+                grid.in_pocket(i as u32).then(|| {
+                    wide.links[i]
+                        .iter()
+                        .position(|&b| b == NONE)
+                        .map(|slot| (i, slot))
+                })?
+            })
+            .expect("exterior boundary floor has an open neighbour slot");
+        wide.links[ext_edge][slot] = arena;
+        grid.mark_pockets(&wide, &[spawn]);
+        assert!(grid.reached(arena) && grid.returns(arena) && !grid.in_pocket(arena));
+        assert!(grid.reached(exterior) && grid.returns(exterior) && !grid.in_pocket(exterior));
     }
 
     #[test]
