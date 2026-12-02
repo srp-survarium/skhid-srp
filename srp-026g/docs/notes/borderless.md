@@ -22,8 +22,9 @@ after Alt+Tab", "Refresh rate and fullscreen exits").
 - **The swap chain.** Made in a borderless run that starts fullscreen with Windows' own DXGI: the flip model,
   FLIP_DISCARD, two buffers, tearing allowed where the system has it (IDXGIFactory5), Present with
   DXGI_PRESENT_ALLOW_TEARING without vsync. Refused (Windows before 10), the engine's own, said once in
-  `srp_patches.log`. Under DXVK, and in a run started in a window, the engine's own (one buffer: DXVK's frame
-  latency stays 1). It is made once: switching Fullscreen in Settings keeps it.
+  `srp_patches.log`. Under DXVK (the game's own, or one the exe did not load: a Wine prefix's, known by its
+  factory answering IDXGIVkMonitorInfo), and in a run started in a window, the engine's own (one buffer:
+  DXVK's frame latency stays 1). It is made once: switching Fullscreen in Settings keeps it.
 - **Resolution.** The back buffer keeps `r_resolution`; DXGI stretches it over the monitor. The game reads
   the system cursor and the window's size as the back buffer's while the window covers its monitor, as it
   does in a window and in the exclusive fullscreen.
