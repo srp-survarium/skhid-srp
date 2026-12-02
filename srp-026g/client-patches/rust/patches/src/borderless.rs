@@ -266,6 +266,11 @@ pub fn on_create(ctx: &mut Context<'_>) -> Flow<BorderlessOnCreateExit> {
             line(&[Text("borderless: no DXGI factory: the engine's swap chain")]);
             Flow::Continue
         }
+        Made::Dxvk => {
+            drive(thread, Event::Made(Chain::Stock));
+            line(&[Text("borderless: the DXGI is DXVK's: the engine's swap chain")]);
+            Flow::Continue
+        }
     }
 }
 

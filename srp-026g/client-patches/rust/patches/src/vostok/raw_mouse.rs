@@ -79,12 +79,17 @@ impl Rect {
         near(self.left, asked.left) && near(self.top, asked.top) && near(self.right, asked.right) && near(self.bottom, asked.bottom)
     }
 
-    /// A clip that holds the cursor still: a few pixels each way, whatever
-    /// the screen's scale made of one. No program keeps the cursor so but
-    /// to pin it.
-    pub const fn pins(self) -> bool {
-        const FEW: u32 = 8;
-        self.right.wrapping_sub(self.left).unsigned_abs() <= FEW && self.bottom.wrapping_sub(self.top).unsigned_abs() <= FEW
+    /// Whether the system's `self` is what ClipCursor could make of `asked`:
+    /// not empty and inside it (cut to the screen), give or take what a
+    /// scaled screen's rounding moves an edge (a few pixels at 350 %).
+    pub const fn made_of(self, asked: Rect) -> bool {
+        const FEW: i32 = 8;
+        self.left < self.right
+            && self.top < self.bottom
+            && self.left >= asked.left.saturating_sub(FEW)
+            && self.top >= asked.top.saturating_sub(FEW)
+            && self.right <= asked.right.saturating_add(FEW)
+            && self.bottom <= asked.bottom.saturating_add(FEW)
     }
 }
 
@@ -302,6 +307,14 @@ impl User32 {
     /// The pixel of the screen at the middle of `window`'s client area;
     /// None for a window with none (minimized, gone).
     pub fn middle(self, window: Window) -> Option<Rect> {
+        let Rect { left, top, right, bottom } = self.client(window)?;
+        let half = |from: i32, to: i32| from.wrapping_add(to.wrapping_sub(from) / 2);
+        Some(Rect::pixel(half(left, right), half(top, bottom)))
+    }
+
+    /// `window`'s client area on the screen; None for a window with none
+    /// (minimized, gone).
+    pub fn client(self, window: Window) -> Option<Rect> {
         let mut client = Rect { left: 0, top: 0, right: 0, bottom: 0 };
         // SAFETY: GetClientRect writes the RECT it is given.
         if unsafe { raw::engine_get_client_rect(self.client_rect, window.handle(), (&raw mut client).cast()) } == 0 {
@@ -310,12 +323,13 @@ impl User32 {
         if client.right <= 0 || client.bottom <= 0 {
             return None;
         }
-        let mut point = [client.right / 2, client.bottom / 2];
+        let mut corner = [0i32; 2];
         // SAFETY: ClientToScreen reads and writes the POINT it is given.
-        if unsafe { raw::engine_client_to_screen(self.to_screen, window.handle(), point.as_mut_ptr().cast()) } == 0 {
+        if unsafe { raw::engine_client_to_screen(self.to_screen, window.handle(), corner.as_mut_ptr().cast()) } == 0 {
             return None;
         }
-        Some(Rect::pixel(point[0], point[1]))
+        let [left, top] = corner;
+        Some(Rect { left, top, right: left.wrapping_add(client.right), bottom: top.wrapping_add(client.bottom) })
     }
 
     /// Where the cursor is kept now (the whole desktop when nowhere).
@@ -473,6 +487,37 @@ impl Asked {
     }
 }
 
+/// Whether a match draws a cursor of its own where the system's is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MatchCursor {
+    Hidden,
+    Shown,
+}
+
+impl MatchCursor {
+    /// The game's now. The one reader of the system's cursor is
+    /// `mouse_helper::get_cursor_position` (0x25E4B0, the exe's only call
+    /// of GetCursorPos), from the game world's `on_mouse_move` (0x25D0E0).
+    /// That takes a move while the hud's cursor is shown (`show_cursor`
+    /// 0x23A930, hud +2DCh: the kits, patch 86's Tab list, the replay
+    /// controls), and the main menu's `on_mouse_move` (0x2017A0) gives it
+    /// every move while the menu is shown over the world (+44h). Either
+    /// counts while the game world is the active scene (+D4h): the lobby's
+    /// and the login's cursors move by the mouse's counts (0x26D090).
+    pub fn now(_: &Thread) -> MatchCursor {
+        let game = raw::image::game();
+        // SAFETY: the game is a static object of the image (all 0 before
+        // game::game: nothing shown), its world, hud and menu inside it;
+        // bytes the game's logic thread writes, the caller's (the mouse's
+        // poll and set_exclusive run there).
+        let shown = unsafe {
+            let world = game.world();
+            *world.active() != 0 && (*world.ui().cursor_shown() != 0 || *game.options().shown() != 0)
+        };
+        if shown { MatchCursor::Shown } else { MatchCursor::Hidden }
+    }
+}
+
 /// `window.unhandled` at a WM_KILLFOCUS: the game's window loses the
 /// keyboard, before another window has it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -536,14 +581,16 @@ mod tests {
 
     #[test]
     fn a_clip_is_ours_within_the_screens_rounding() {
-        let asked = Rect::pixel(960, 540);
-        assert!(asked.is(asked) && asked.pins());
-        // a screen at 150 %: the pixel told came back a pixel off and wider
-        assert!(Rect::of(959, 540, 962, 541).is(asked));
-        assert!(!Rect::pixel(950, 540).is(asked), "another place");
-        let desktop = Rect::of(0, 0, 2560, 1440);
-        assert!(!desktop.is(asked) && !desktop.pins());
-        assert!(Rect::of(2400, 1350, 2404, 1354).pins(), "a pixel on a screen scaled 350 %");
+        let held = Rect::of(100, 50, 2020, 1130);
+        assert!(held.is(held));
+        assert!(Rect::of(99, 50, 2021, 1131).is(held), "a pixel off");
+        assert!(!Rect::of(110, 50, 2030, 1130).is(held), "another place");
+        assert!(!Rect::of(0, 0, 2560, 1440).is(held), "the desktop");
+        // what ClipCursor could make of a clip: cut to the screen, rounded
+        assert!(Rect::of(700, 50, 2560, 1130).made_of(Rect::of(700, 50, 2620, 1130)));
+        assert!(Rect::of(2400, 1350, 2404, 1354).made_of(Rect::pixel(2400, 1350)), "a pixel on a screen scaled 350 %");
+        assert!(!Rect::of(0, 0, 2560, 1440).made_of(Rect::pixel(1060, 590)), "refused: the desktop");
+        assert!(!Rect::of(0, 0, 800, 600).made_of(held), "another program's");
     }
 
     #[test]
