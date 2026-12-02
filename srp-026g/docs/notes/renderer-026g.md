@@ -1191,6 +1191,39 @@ flag, the gun's. A first-person thing that moves on the screen (the gun's bob in
 keeps half of its last frame's image in TAA, as the gun always has. The pass's depth test left
 parts of the first person without the flag; 10.2 has that and its fix.
 
+**Default resolve replacement** (`temporal-aa@1`, built by
+`shaders/taa_pack.py` from `shaders/sm_4_0/temporal_antialiasing.ps`). The stock resolve above is
+the only blob the pack replaces. The pass already supplies the previous raw colour frame. Where a
+mesh writes the zero vector with the object flag, its previous screen position is unknown. The
+shader smooths the edge in the current frame with two bilinear samples along its luminance contour.
+Elsewhere it projects into the previous frame with the camera or the mesh vector, checks that the
+sample footprint is on screen, then clips its colour towards the current pixel using four neighbours.
+At a depth step, the neighbour on the other surface is excluded from that bound. The two samples
+get equal weight when they agree with the current neighbourhood, at any camera speed. There is no
+previous depth or bone pose bound to this effect. Overlapping surfaces of similar colour can still
+pass the colour test.
+
+D3D11 draws of the stock and replacement DXBC, 32 × 16 target, reading the centre texel (colour
+0 to 1):
+
+| Input | Stock | Replacement |
+|---|---:|---:|
+| White held edge moves onto a black history pixel | 0.500 | 1.000 |
+| Black background uncovered beside a nearer white edge, white history | 0.500 | <0.001 |
+| Camera pans two texels, history supplies the other sample of a black/white detail | 0.000 | 0.500 |
+| Mesh moves two texels with the same detail | 0.000 | 0.500 |
+| Object projects off screen, current black | 0.000 | 0.000 |
+| Diagonal white held edge with black history | 0.500 | 0.750 |
+| Point behind the old camera projects back onto the same texel | 0.500 | 0.000 |
+| Stationary flat grey | 0.250 | 0.250 |
+
+Also exercised in Fire Station, AK-12 with ACOG TA01, at 1920 × 1080 with motion blur off.
+Thirteen poses each with stock and replacement included standing, strafing and two turn speeds.
+The two runs captured different instants in motion. The values above come from the controlled
+draws (`private/taa-history-check/draw.c`, `quad.hlsl`, `draw-confirmed.log`). A separate run with the
+revision 80 player executable and its game data captured both outdoor Fire Station views. DXVK
+loaded the pack's exact DXBC (SHA-1 `9a1e47ea6c34774a63cd3aa212f2524dec4a2f3f`).
+
 ### 10.2 Motion blur
 
 **When.** `stage_postprocess::execute` draws it while `r_motion_blur_quality` (opt+E4h) is not 0 and
