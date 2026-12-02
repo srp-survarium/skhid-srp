@@ -460,8 +460,8 @@ struct Placed {
 }
 
 /// The exit pupil's shadow: the clear field's shift per glass radius the eye
-/// is off the optic's axis (on it at a steady aim; off it while the gun comes
-/// up to the eye, sways or moves), and its soft edge, glass radii. A real
+/// is off its rest on the optic's glass ([`EyeRest`]: at rest at a steady aim;
+/// off it while the gun comes up to the eye, sways or moves), and its soft edge, glass radii. A real
 /// scope's eye box is a few mm across: 6 darkens the field at about a sixth
 /// of a radius off. 0: no shadow.
 const PUPIL_GAIN: f32 = 6.0;
@@ -472,7 +472,46 @@ const PUPIL_SOFT: f32 = 0.35;
 /// strafe's sway is that much; without it half the picture went dark at each step.
 const PUPIL_FREE: f32 = 0.1;
 
-/// The clear field's shift for the eye `off` the axis (glass radii).
+/// Where the eye rests on an optic's glass (glass radii off its axis), which
+/// follows the eye slowly: the shadow is the eye's move off that place, not
+/// the place itself. The six rifles' own optics are not made to be looked
+/// along: aimed, the eye stands 5 degrees off the SVD's PSO-1's axis (0.65 of
+/// its glass's radius), and its whole picture was in the shadow.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct EyeRest {
+    optic: ModelId,
+    at: [f32; 2],
+    seen_ms: f64,
+}
+
+/// The rest follows the eye with this time constant, ms: quick enough that
+/// the shadow of the gun coming up to the eye clears in a third of a second
+/// (at 500 the SVD's own PSO-1 was dark for a second after each aim), slow
+/// enough that a strafe's sway, a step or more a second, still shows.
+const REST_FOLLOW_MS: f64 = 150.0;
+/// A lens not placed for this long begins anew at the eye's place, ms (another aim).
+const REST_GAP_MS: f64 = 250.0;
+
+static EYE_REST: Lock<Option<EyeRest>> = Lock::new(None);
+
+/// The eye's place off its rest on `optic`'s glass, the rest moved toward `eye`.
+fn off_rest(thread: &Thread, optic: ModelId, eye: [f32; 2]) -> [f32; 2] {
+    let now = second_view::cpu_ms(thread);
+    EYE_REST.with(thread, |rest| {
+        let next = match *rest {
+            Some(was) if was.optic == optic && (0.0..REST_GAP_MS).contains(&(now - was.seen_ms)) => {
+                let step = now - was.seen_ms;
+                let share = (step / (REST_FOLLOW_MS + step)) as f32;
+                EyeRest { at: [was.at[0] + (eye[0] - was.at[0]) * share, was.at[1] + (eye[1] - was.at[1]) * share], seen_ms: now, ..was }
+            }
+            _ => EyeRest { optic, at: eye, seen_ms: now },
+        };
+        *rest = Some(next);
+        [eye[0] - next.at[0], eye[1] - next.at[1]]
+    })
+}
+
+/// The clear field's shift for the eye `off` its rest (glass radii).
 fn pupil_shift(off: [f32; 2]) -> [f32; 2] {
     let far = second_view::norm([off[0], off[1], 0.0]);
     if far <= PUPIL_FREE {
@@ -1239,7 +1278,7 @@ pub fn on_foreground(ctx: &mut Context<'_>) -> Flow<NoExit> {
                 *seen = Some((aimed, frame));
                 frame
             });
-            let disc = disc.map(|placed| Placed { pupil: pupil_shift(placed.eye), ..placed });
+            let disc = disc.map(|placed| Placed { pupil: pupil_shift(off_rest(thread, aimed, placed.eye)), ..placed });
             if let Some(placed) = disc.filter(|_| frame % 30 == 0) {
                 Note::new("pip: the eye off the glass's axis (thousandths of its radius)").milli(placed.eye[0]).milli(placed.eye[1])
                     .text(", the exit pupil's shift").milli(placed.pupil[0]).milli(placed.pupil[1]).send();
@@ -1248,7 +1287,7 @@ pub fn on_foreground(ctx: &mut Context<'_>) -> Flow<NoExit> {
             if frame == 0 || frame == 30 {
                 log_surfaces(ctx, aimed, camera, disc);
             }
-            // an aimed model without the lens's glass (the six rifles' own optics: other meshes) at once
+            // an aimed model without a glass the lens knows, at once
             if frame == 0 && second_view::glass_record(aimed).is_none() {
                 refuse(thread, aimed, "its model has no lens glass");
             }

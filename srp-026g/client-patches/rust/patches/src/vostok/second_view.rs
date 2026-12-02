@@ -1340,11 +1340,17 @@ pub fn set_stage(_: &Thread, stage: Stage, on: bool) -> bool {
     }
 }
 
-/// The aimed model's glass: every 0.69 optic's `scope_lense_1p_s` is a
-/// fan of 60 triangles about its centre (the pack's meshes, checked for the
-/// ten rifle scopes), its vertex and index counts these; the reticle's,
-/// red dot's and body's are others.
-pub const GLASS_MESH: (u32, u32) = (61, 180);
+/// Whether a mesh of these vertex and index counts is an aimed model's
+/// glass: one flat round of triangles. Every 0.69 optic's `scope_lense_1p_s`
+/// is a fan of 60 about its centre (61 vertices, 180 indices; the pack's
+/// meshes, checked for the ten rifle scopes); the six rifles' own optics
+/// (0.26g's models) have a fan of 8 about a centre (the PSO-1 of the SVD, VSS
+/// and VSK-94: 9, 24) or a round cut from its rim (the Rem 700's 16, 42; the
+/// SV-98's and VSSK's 12, 30). The reticle's, the dot's (6 vertices) and the
+/// body's are none of these.
+fn glass_mesh(vertices: u32, indices: u32) -> bool {
+    (8..=64).contains(&vertices) && (indices == 3 * (vertices - 1) || indices == 3 * (vertices - 2))
+}
 
 /// A record's render surface's vertex and index counts (a static one's).
 ///
@@ -1819,30 +1825,44 @@ pub fn records(model: ModelId) -> ([Option<raw::RenderSurfaceInstance>; SEEN], u
 /// lens surface, which would cover the whole picture) and every surface
 /// whose bound sphere is larger than the glass's, its body: what lies
 /// within the glass (the reticle, the dot) is smaller, and the body,
-/// narrowed as the picture is, would stand in the picture. Its glass alone
-/// before the renderer placed the spheres.
+/// narrowed as the picture is, would stand in the picture. A model with
+/// nothing within its glass keeps its body: the reticle is in it (the Rem
+/// 700's, the SV-98's and the VSSK's own optics: a body and a glass). Its
+/// glass alone before the renderer placed the spheres.
 pub fn outside_glass(model: ModelId) -> [Option<u32>; EXCEPT] {
     let mut out = [None; EXCEPT];
     let Some(glass) = glass_record(model) else { return out };
     out[0] = Some(glass.address());
-    let within = sphere_radius(glass).filter(|radius| radius.is_finite() && *radius > 0.0);
+    let Some(lens) = sphere_radius(glass).filter(|radius| radius.is_finite() && *radius > 0.0) else { return out };
     let (records, count) = records(model);
-    let body = records.iter().take(count).flatten().filter(|record| {
-        record.address() != glass.address()
-            && matches!((within, sphere_radius(**record)), (Some(glass), Some(radius)) if radius.is_finite() && radius > glass)
-    });
-    for (slot, record) in out[1..].iter_mut().zip(body) {
+    let others = || records.iter().take(count).flatten().filter(|record| record.address() != glass.address());
+    let larger = |record: &raw::RenderSurfaceInstance| sphere_radius(*record).is_some_and(|radius| radius.is_finite() && radius > lens);
+    if others().all(|record| larger(record)) {
+        return out;
+    }
+    for (slot, record) in out[1..].iter_mut().zip(others().filter(|record| larger(record))) {
         *slot = Some(record.address());
     }
     out
 }
 
-/// The aimed model's glass record (its [`GLASS_MESH`]).
+/// The aimed model's glass record: of its [`glass_mesh`] surfaces the
+/// largest (by its bound sphere, then its vertices: a 0.69 optic's dot is a
+/// small fan of 18 or 20 beside the glass's 60).
 pub fn glass_record(model: ModelId) -> Option<raw::RenderSurfaceInstance> {
     // SAFETY: the model alive (see ModelId) on the render thread, its records its own.
     unsafe {
         let (first, count) = surfaces(model)?;
-        (0..count).map(|index| first.at(index)).find(|&record| mesh_of(record) == Some(GLASS_MESH))
+        (0..count)
+            .map(|index| first.at(index))
+            .filter_map(|record| {
+                let (vertices, indices) = mesh_of(record)?;
+                // FLT_MAX before the renderer placed it: none yet
+                let placed = sphere_radius(record).filter(|radius| (0.0..1000.0).contains(radius)).unwrap_or(0.0);
+                glass_mesh(vertices, indices).then_some((record, placed, vertices))
+            })
+            .max_by(|a, b| a.1.total_cmp(&b.1).then(a.2.cmp(&b.2)))
+            .map(|(record, _, _)| record)
     }
 }
 
