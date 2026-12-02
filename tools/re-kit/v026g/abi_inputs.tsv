@@ -7209,7 +7209,7 @@ va	name	location	role	basis
 0x0027c980	survarium::network_client::receive_profile_input	entry ESP+4	network_client receiver (push esi at 0x27A4B2)	observed
 0x0027c980	survarium::network_client::receive_profile_input	entry ESP+8	message discriminator (push ecx at 0x27A4B1, the id 0xF3)	observed
 0x0027bff0	survarium::network_client::process_dynamic_match_info	at 0x27C0D9	the unpacked world goes to 0x2D0B70 through a reader built at 0x27C0D0..0x27C0D6 from ESI (the buffer begin) and EDX (its size); game_state_history_item::deserialize 0x324D80 reads from the cursor and never reads the reader end, so bytes after the world effects are left unread (patch 278)	observed
-0x0027b570	survarium::network_client::process_set_time_request	at 0x27B59E	EBX network_client, DL the generation; taken when (DL - [EBX+1F1C68h]) mod 256 is 1..127 (0x27B5A9..0x27B5CD); +1F1C68h is not written (0x27C040 in process_dynamic_match_info stores it, on a world of an equal or newer generation): so a world of the generation before a newer 0xE5 taken still loads	observed
+0x0027b570	survarium::network_client::process_set_time_request	at 0x27B59E	EBX network_client, DL the generation; taken when (DL - [EBX+1F1C68h]) mod 256 is 1..127, or 128 when DL is below it (0x27B5A9..0x27B5CD); +1F1C68h is not written (0x27C040 in process_dynamic_match_info stores it, on a world of an equal or newer generation): so a world of the generation before a newer 0xE5 taken still loads	observed
 0x002c6640	math::half2::add [descriptive]	EAX	first half2 (4 bytes)	observed
 0x002c6640	math::half2::add [descriptive]	ECX	second half2 (4 bytes)	observed
 0x002c6640	math::half2::add [descriptive]	ESI	destination half2	observed

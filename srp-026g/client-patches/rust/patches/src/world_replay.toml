@@ -24,8 +24,7 @@ site = "world_load.raw"
 handler = "on_raw"
 order = 1
 
-# after patch 125-127's, 97's and the reports' (orders 1 to 7)
+# on_match_ready as it sets the world generation to 0xFF: the record starts over
 [[hook]]
-site = "match_recovery.close"
-handler = "on_close"
-order = 8
+site = "match_ready.generation_reset"
+handler = "on_match_ready"

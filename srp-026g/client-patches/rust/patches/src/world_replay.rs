@@ -22,11 +22,11 @@
 use srp_validate::carried::Carried;
 
 use crate::vostok::{
-    closing_client, Context, Flow, GameCell, NoExit, SetTime, WorldLoad, WorldReplayOnRawExit,
-    WorldReplayOnUnpackedExit,
+    Context, Flow, GameCell, NoExit, SetTime, WorldLoad, WorldReplayOnRawExit, WorldReplayOnUnpackedExit,
 };
 
-/// The newest 0xE5 generation a client took in its match.
+/// The newest 0xE5 generation a client took in its match: cleared where the
+/// game starts its generations over (`on_match_ready`).
 #[derive(Clone, Copy)]
 struct Timed {
     client: u32,
@@ -34,24 +34,30 @@ struct Timed {
 }
 static TIMED: GameCell<Option<Timed>> = GameCell::new(None);
 
-/// Whether generation `a` is after `b` as the game counts them: ahead by 1
-/// to 127, mod 256 (its 0xE5 test, 0x27B5A9..0x27B5CD).
+/// Whether generation `a` is after `b`: ahead by 1 to 127, mod 256. The
+/// game's 0xE5 and 0xE8 tests also take exactly 128 ahead when the number
+/// wraps (`a` below `b`, 0x27B5A9..0x27B5CD, 0x27C00C..0x27C02C); no record
+/// and world are that far apart (a resync takes 8 generations at most,
+/// `RESYNC_GENERATIONS_MAX`).
 fn after(a: u8, b: u8) -> bool {
     (1..=127).contains(&a.wrapping_sub(b))
 }
 
+/// Whether the game takes an 0xE5 of `generation` over its newest world's
+/// `loaded`, as its own test does (0x27B5A9..0x27B5CD).
+fn takes(generation: u8, loaded: u8) -> bool {
+    after(generation, loaded) || (generation.wrapping_sub(loaded) == 128 && generation < loaded)
+}
+
 /// The newest 0xE5 generation after the client takes `set`'s, if it does.
 fn timed(record: Option<Timed>, set: &SetTime) -> Option<Timed> {
-    if !after(set.generation, set.loaded) {
+    if !takes(set.generation, set.loaded) {
         return record;
     }
-    let taken = Timed { client: set.client, generation: set.generation };
     match record {
-        // Its match has a world: a late copy of an older 0xE5 is no newer.
-        Some(kept) if kept.client == set.client && set.loaded != 0xFF && after(kept.generation, set.generation) => {
-            Some(kept)
-        }
-        _ => Some(taken),
+        // A late copy of an older 0xE5 is no newer.
+        Some(kept) if kept.client == set.client && after(kept.generation, set.generation) => Some(kept),
+        _ => Some(Timed { client: set.client, generation: set.generation }),
     }
 }
 
@@ -86,12 +92,12 @@ fn skipped(ctx: &Context<'_>, load: WorldLoad<'_>) -> bool {
     true
 }
 
-/// The match closes on its client: its 0xE5s are of no later match.
-pub fn on_close(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let client = closing_client(ctx);
-    if TIMED.get(ctx.thread()).is_some_and(|kept| Some(kept.client) == client) {
-        TIMED.set(ctx.thread(), None);
-    }
+/// The game starts a match's generations over (`on_match_ready` sets
+/// +1F1C68h to 0xFF, 0x27AE9A, before its 0xDA, which every 0xE5 follows): a
+/// first start, a late join, a player back in, a match after a log-off. No
+/// 0xE5 of an earlier match counts.
+pub fn on_match_ready(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    TIMED.set(ctx.thread(), None);
     Flow::Continue
 }
 
@@ -125,7 +131,10 @@ mod tests {
         // Across 255 and 0.
         let wrapped = timed(None, &set(1, 254));
         assert!(stale(wrapped, 1, 255) && !stale(wrapped, 1, 1));
-        // A new match (no world loaded yet) starts over.
-        assert!(!stale(timed(record, &set(0, 0xFF)), 1, 0));
+        // A late copy of an older 0xE5 keeps the newer, 0xFF or not.
+        let late = timed(timed(None, &set(0, 0xFF)), &set(0xFF, 0xFE));
+        assert!(!stale(late, 1, 0) && stale(late, 1, 0xFF));
+        // Exactly 128 ahead: taken only when the number wraps.
+        assert!(takes(2, 130) && !takes(130, 2));
     }
 }

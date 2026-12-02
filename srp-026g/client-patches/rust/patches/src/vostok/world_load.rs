@@ -211,8 +211,8 @@ pub struct SetTime {
     pub client: u32,
     /// The 0xE5's generation.
     pub generation: u8,
-    /// The generation of the newest world the game loaded (+1F1C68h): 0xFF
-    /// before its first (0x27AE9A).
+    /// The generation of the newest world the game took (+1F1C68h): 0xFF
+    /// from its match's start (0x27AE9A) to its first.
     pub loaded: u8,
 }
 
@@ -226,12 +226,6 @@ impl SetTime {
         let loaded = unsafe { read(client.world_generation()) };
         Some(SetTime { client: client.address(), generation, loaded })
     }
-}
-
-/// The client at `match_recovery.close` (a value to compare).
-pub fn closing_client(ctx: &Context<'_>) -> Option<u32> {
-    // SAFETY: the site's ECX is the network client, for the hook.
-    unsafe { raw::site::match_recovery_close::client(ctx) }.map(|client| client.address())
 }
 
 /// The `len` bytes at `at`; none for a null pointer.
