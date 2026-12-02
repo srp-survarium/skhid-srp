@@ -101,8 +101,18 @@ impl AimAt {
     /// From the saved transition: `None` for values the client does not use (a target other than 0 or 1, a settled value
     /// other than 0 or 1).
     pub fn of(aim: &srp_validate::world::Transition) -> Option<Self> {
-        let (current, target) = (aim.current_value().get(), aim.target_value().get());
-        match aim.start_transition_time_ms() {
+        Self::of_parts(
+            aim.current_value().get(),
+            aim.target_value().get(),
+            aim.transition_time().get(),
+            aim.start_transition_time_ms(),
+        )
+    }
+
+    fn of_parts(current: f32, target: f32, transition_time: f32, start_transition_time_ms: Option<u32>) -> Option<Self> {
+        match start_transition_time_ms {
+            // The 0.26g client leaves `start_transition_time_ms` populated after aiming down finishes at 0.0 -> 0.0.
+            Some(_) if target == 0.0 && current == 0.0 => Some(Self::Down),
             Some(start) => {
                 let target_up = match target {
                     1.0 => true,
@@ -113,7 +123,7 @@ impl AimAt {
                     target_up,
                     current,
                     start_weapon_ms: start,
-                    transition_time: aim.transition_time().get(),
+                    transition_time,
                 })
             }
             None => match current {
@@ -156,6 +166,15 @@ const RELOADS_KEPT: usize = 4;
 /// Hits kept, the newest last.
 const HITS_KEPT: usize = 16;
 
+/// A world-observed hands' sprint refusal held in [`OwnGates`]: active on `[since, until)` when bounded, or from `since` until a
+/// later world clears it when `until` is `None`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct SprintHold {
+    since: u32,
+    until: Option<u32>,
+    why: SprintRefusal,
+}
+
 /// A bot's own gates on its keys: its reloads (from the press to the magazine's end) and how long its sights take to come down.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct OwnGates {
@@ -169,9 +188,9 @@ pub struct OwnGates {
     /// [A388 (e)] A tube's reload loop the worlds show under way (`StateData::ShotgunReload`, state id 4): since this world's
     /// time, held until a world shows the gun out of it ([`Self::world_tube_reload`]).
     tube_since: Option<u32>,
-    /// [Gap 5] The hands' sprint refusal the worlds show ([`WorldGates::refuses_sprint`]): since this world's time, held until a world
-    /// shows it over ([`Self::world_sprint_refusal`]).
-    refused_since: Option<(u32, SprintRefusal)>,
+    /// [Gap 5] The hands' sprint refusal the worlds show ([`WorldGates::refuses_sprint`]): since this world's time, held until
+    /// its expiry or until a world shows it over ([`Self::world_sprint_refusal`]).
+    refused_since: Option<SprintHold>,
     /// [register #24] Since when a world showed AIM held with the gun not aimed ([`WorldGates::refuses_aim`]): held until a world
     /// shows the gun aimed or AIM up ([`Self::world_aim_refusal`]).
     aim_refused_since: Option<u32>,
@@ -248,7 +267,10 @@ impl OwnGates {
     /// stamina flag no sprint.
     pub fn taken(&self, time: u32, keys: u32) -> u32 {
         let keys = if self.reloading(time) { keys & !(key::AIM | key::SPRINT) } else { keys };
-        let refused = self.low_stamina || self.refused_since.is_some_and(|(since, _)| since <= time);
+        let refused = self.low_stamina
+            || self
+                .refused_since
+                .is_some_and(|hold| hold.since <= time && hold.until.is_none_or(|until| time < until));
         if refused { keys & !key::SPRINT } else { keys }
     }
 
@@ -270,15 +292,17 @@ impl OwnGates {
         self.aim_refused_since.is_some_and(|since| since <= time)
     }
 
-    /// [Gap 5] A world made at `at` and the hands' sprint refusal it shows, if any ([`WorldGates::refuses_sprint`]). The end of such a
-    /// refusal is not in the world (the gun's clip ends, its aim transition's clock), so one seen is held until a world shows it over:
-    /// exact at each world, at most one world's interval long past its end. A refusal of another kind replaces it from this world.
-    /// Returns whether the gates changed.
-    pub fn world_sprint_refusal(&mut self, at: u32, refusal: Option<SprintRefusal>) -> bool {
+    /// [Gap 5] A world made at `at` and the hands' sprint refusal it shows, if any ([`WorldGates::sprint_refusal_hold`]), optionally
+    /// bounded until `until` (exclusive). When `until` is `None`, the refusal is held until a world shows it over; a refusal of
+    /// another kind replaces it from this world. Returns whether the gates changed.
+    pub fn world_sprint_refusal(&mut self, at: u32, refusal: Option<SprintRefusal>, until: Option<u32>) -> bool {
         let was = self.refused_since;
         self.refused_since = match (was, refusal) {
-            (Some((since, kept)), Some(seen)) if kept == seen => Some((since, kept)),
-            (_, Some(seen)) => Some((at, seen)),
+            (_, Some(_)) if until.is_some_and(|u| u <= at) => None,
+            (Some(kept), Some(seen)) if kept.why == seen && kept.until.is_none_or(|u| at < u) => {
+                Some(SprintHold { since: kept.since, until, why: seen })
+            }
+            (_, Some(seen)) => Some(SprintHold { since: at, until, why: seen }),
             (_, None) => None,
         };
         self.refused_since != was
@@ -303,6 +327,9 @@ impl WorldGates {
     /// prove nothing here (a battery's own refusal, `can_sprint` 0x397C20, is the carrier's: `body::Hands`), nor the gun's config
     /// flag (+5EAh) or the aim wish (0x2FC2A0), which the world does not carry.
     pub fn refuses_sprint(&self) -> Option<SprintRefusal> {
+        if self.sprinting {
+            return None;
+        }
         let WorldHands::Gun(gun) = self.hands else {
             return None;
         };
@@ -313,6 +340,42 @@ impl WorldGates {
             (HandsState::Idle | HandsState::Melee, _, AimAt::Moving { .. } | AimAt::Up) => Some(SprintRefusal::Aim),
             (HandsState::Idle | HandsState::Melee, _, AimAt::Down) => None,
         }
+    }
+
+    /// The hands' sprint refusal and optional expiry (`[time, until)`) to hold in [`OwnGates`] for a world at `time` with world
+    /// keys `keys` and known gun aim-out time `aim_out_ms`.
+    ///
+    /// `Busy` and `Melee` remain unbounded (`until = None`). For `Aim`:
+    /// - When `AIM` is held and `aim_out_ms > 0`, returns `None`: while `AIM` stays held the movement model refuses sprint, and
+    ///   after `AIM` is released `as_taken` strips `SPRINT` for `aim_out_ms` directly (avoiding a 1 Hz lockout). When `AIM` is
+    ///   held with `aim_out_ms == 0` (e.g. humans), returns `Some((Aim, None))`.
+    /// - When `AIM` is up and aiming down (`target_up: false, current > 0.0`), bounds by the remaining transition duration
+    ///   `(current * transition_time * 1000.0).ceil()` (falling back to `aim_out_ms` if `transition_time` is non-finite or `<= 0`).
+    /// - When `AIM` is up and `AimAt::Up` or `Moving { target_up: true, .. }`, bounds by `aim_out_ms` when `aim_out_ms > 0`.
+    pub fn sprint_refusal_hold(&self, time: u32, keys: u32, aim_out_ms: u32) -> Option<(SprintRefusal, Option<u32>)> {
+        let why = self.refuses_sprint()?;
+        if why != SprintRefusal::Aim {
+            return Some((why, None));
+        }
+        let WorldHands::Gun(gun) = self.hands else {
+            return None;
+        };
+        if keys & key::AIM != 0 {
+            return (aim_out_ms == 0).then_some((SprintRefusal::Aim, None));
+        }
+        let until = match gun.aim {
+            AimAt::Moving { target_up: false, current, transition_time, .. } if current.is_finite() && current > 0.0 => {
+                let rem_ms = if transition_time.is_finite() && transition_time > 0.0 {
+                    (current * transition_time * 1000.0).ceil() as u32
+                } else {
+                    aim_out_ms
+                };
+                (rem_ms > 0).then(|| time.saturating_add(rem_ms))
+            }
+            AimAt::Up | AimAt::Moving { .. } if aim_out_ms > 0 => Some(time.saturating_add(aim_out_ms)),
+            _ => None,
+        };
+        Some((SprintRefusal::Aim, until))
     }
 }
 
@@ -461,12 +524,99 @@ mod tests {
         assert_eq!(WorldGates { sprinting: false, hands: WorldHands::NoGun }.refuses_sprint(), None);
         let mut gates = OwnGates::default();
         let run = key::FORWARD | key::SPRINT;
-        assert!(gates.world_sprint_refusal(1_000, Some(SprintRefusal::Busy)));
+        assert!(gates.world_sprint_refusal(1_000, Some(SprintRefusal::Busy), None));
         assert_eq!(gates.taken(999, run), run);
         assert_eq!(gates.taken(1_300, run), key::FORWARD);
-        assert!(!gates.world_sprint_refusal(1_200, Some(SprintRefusal::Busy)), "the same refusal: held from its first world");
-        assert!(gates.world_sprint_refusal(1_400, None));
+        assert!(!gates.world_sprint_refusal(1_200, Some(SprintRefusal::Busy), None), "the same refusal: held from its first world");
+        assert!(gates.world_sprint_refusal(1_400, None, None));
         assert_eq!(gates.taken(1_400, run), run);
+    }
+
+    #[test]
+    fn aim_at_settled_zero_and_world_sprinting_do_not_refuse_sprint() {
+        // Stale start_transition_time_ms after aiming down reaches 0.0 -> 0.0 must decode as Down, not Moving.
+        assert_eq!(AimAt::of_parts(0.0, 0.0, 0.2, Some(12_345)), Some(AimAt::Down));
+        // Aim-up start (current 0.0, target 1.0) remains Moving.
+        assert_eq!(
+            AimAt::of_parts(0.0, 1.0, 0.2, Some(12_345)),
+            Some(AimAt::Moving { target_up: true, current: 0.0, start_weapon_ms: 12_345, transition_time: 0.2 })
+        );
+        // Active aim-down (current > 0.0, target 0.0) remains Moving.
+        assert_eq!(
+            AimAt::of_parts(0.5, 0.0, 0.2, Some(12_345)),
+            Some(AimAt::Moving { target_up: false, current: 0.5, start_weapon_ms: 12_345, transition_time: 0.2 })
+        );
+        // If the world controller already reports `sprinting: true`, refuses_sprint must return None.
+        let sprinting_aim_up = WorldGates {
+            sprinting: true,
+            hands: WorldHands::Gun(GunGate { state: HandsState::Idle, aim: AimAt::Up, sprint_wait: None, aimed: true }),
+        };
+        assert_eq!(sprinting_aim_up.refuses_sprint(), None);
+        let sprinting_busy = WorldGates {
+            sprinting: true,
+            hands: WorldHands::Gun(GunGate { state: HandsState::Busy, aim: AimAt::Down, sprint_wait: None, aimed: false }),
+        };
+        assert_eq!(sprinting_busy.refuses_sprint(), None);
+    }
+
+    #[test]
+    fn aim_sprint_refusal_is_bounded_and_busy_melee_stay_held() {
+        let run = key::FORWARD | key::SPRINT;
+        let moving_down = WorldGates {
+            sprinting: false,
+            hands: WorldHands::Gun(GunGate {
+                state: HandsState::Idle,
+                aim: AimAt::Moving { target_up: false, current: 0.5, start_weapon_ms: 900, transition_time: 0.2 },
+                sprint_wait: None,
+                aimed: false,
+            }),
+        };
+        // Remaining aim-down duration = ceil(0.5 * 0.2 * 1000) = 100 ms, not 1000 ms.
+        assert_eq!(moving_down.sprint_refusal_hold(1_000, run, 250), Some((SprintRefusal::Aim, Some(1_100))));
+        let mut gates = OwnGates::default();
+        gates.set_aim_out_ms(250);
+        let hold = moving_down.sprint_refusal_hold(1_000, run, gates.aim_out_ms());
+        assert!(gates.world_sprint_refusal(1_000, hold.map(|(w, _)| w), hold.and_then(|(_, u)| u)));
+        assert_eq!(gates.taken(1_000, run), key::FORWARD);
+        assert_eq!(gates.taken(1_099, run), key::FORWARD);
+        assert_eq!(gates.taken(1_100, run), run, "sprint unlocks right after remaining aim-down time");
+
+        // Non-finite or zero transition_time falls back to aim_out_ms.
+        let bad_transition = WorldGates {
+            sprinting: false,
+            hands: WorldHands::Gun(GunGate {
+                state: HandsState::Idle,
+                aim: AimAt::Moving { target_up: false, current: 0.5, start_weapon_ms: 900, transition_time: 0.0 },
+                sprint_wait: None,
+                aimed: false,
+            }),
+        };
+        assert_eq!(bad_transition.sprint_refusal_hold(1_000, run, 250), Some((SprintRefusal::Aim, Some(1_250))));
+
+        // AIM held with aim_out_ms > 0 does not pin an unbounded hold (as_taken bounds post-release).
+        let aim_up = WorldGates {
+            sprinting: false,
+            hands: WorldHands::Gun(GunGate { state: HandsState::Idle, aim: AimAt::Up, sprint_wait: None, aimed: true }),
+        };
+        assert_eq!(aim_up.sprint_refusal_hold(2_000, key::FORWARD | key::AIM, 250), None);
+        // Human (aim_out_ms == 0) with AIM held keeps unbounded hold.
+        assert_eq!(aim_up.sprint_refusal_hold(2_000, key::FORWARD | key::AIM, 0), Some((SprintRefusal::Aim, None)));
+        // AIM released while world still shows AimAt::Up bounds by aim_out_ms.
+        assert_eq!(aim_up.sprint_refusal_hold(2_000, run, 250), Some((SprintRefusal::Aim, Some(2_250))));
+
+        // Busy and Melee stay unbounded until the next world clears them.
+        let busy = WorldGates {
+            sprinting: false,
+            hands: WorldHands::Gun(GunGate { state: HandsState::Busy, aim: AimAt::Down, sprint_wait: None, aimed: false }),
+        };
+        let melee = WorldGates {
+            sprinting: false,
+            hands: WorldHands::Gun(GunGate { state: HandsState::Melee, aim: AimAt::Down, sprint_wait: None, aimed: false }),
+        };
+        assert_eq!(busy.sprint_refusal_hold(3_000, run, 250), Some((SprintRefusal::Busy, None)));
+        assert_eq!(melee.sprint_refusal_hold(3_000, run, 250), Some((SprintRefusal::Melee, None)));
+        assert!(gates.world_sprint_refusal(3_000, Some(SprintRefusal::Melee), None));
+        assert_eq!(gates.taken(5_000, run), key::FORWARD);
     }
 
     /// [register #24] A world with AIM held and the gun not aimed refuses the aim (not in a reload or the sprint state); the refusal

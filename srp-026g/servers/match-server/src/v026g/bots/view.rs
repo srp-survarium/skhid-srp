@@ -549,6 +549,7 @@ struct PlaceState {
     /// disconnect preserves them when the player reconnects.
     prior_level: Option<f32>,
     speed_candidates: Vec<f32>,
+    none_speed_level: Option<f32>,
     speed_bonuses: SpeedBonuses,
     /// Active kit's `srp_quiet_steps_modifier` (`#2937`), clamped `0.0..=0.5`.
     quiet_steps: f32,
@@ -835,6 +836,7 @@ impl Tracker {
                 state.keys = 0;
                 let prior_level = state.prior_level;
                 let candidates = state.speed_candidates.clone();
+                let none_speed_level = state.none_speed_level;
                 let speed_bonuses = state.speed_bonuses;
                 let body = state.body_mut();
                 *body = BodyTrack::default();
@@ -843,6 +845,7 @@ impl Tracker {
                 if !candidates.is_empty() {
                     body.set_speed_candidates(candidates);
                 }
+                body.set_none_speed_level(none_speed_level);
             }
         }
     }
@@ -903,6 +906,14 @@ impl Tracker {
         if let Some(state) = self.places.get_mut(place) {
             state.speed_candidates = candidates.clone();
             state.body_mut().set_speed_candidates(candidates);
+        }
+    }
+
+    /// `place`'s active kit empty-hands speed factor (`KitSpeeds::none`; [`BodyTrack::set_none_speed_level`]).
+    pub fn set_none_speed_level(&mut self, place: Place, level: Option<f32>) {
+        if let Some(state) = self.places.get_mut(place) {
+            state.none_speed_level = level;
+            state.body_mut().set_none_speed_level(level);
         }
     }
 
@@ -1782,7 +1793,7 @@ impl Tracker {
         let walls = self.arc_walls(world);
         // [A331] A battery carrier does not sprint (the owner; `can_sprint` 0x2DBF40, LIKELY): the believed carrier's world keys
         // move its body at a run, and its level is read against the run.
-        let carrying = self.carries.iter().any(|carry| carry.carrier == Some(place));
+        let carrying = fix.carrying.unwrap_or_else(|| self.carries.iter().any(|carry| carry.carrier == Some(place)));
         if carrying {
             fix.keys &= !key::SPRINT;
         }
@@ -2479,7 +2490,7 @@ mod tests {
     use super::*;
 
     fn fix(time: u32, feet: Vec3) -> Fix {
-        Fix { fall: None, controller: None, gates: None, jump: None,
+        Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
             time,
             alive: true,
             inserted: 10,
@@ -2745,7 +2756,7 @@ mod tests {
         for place in 0..3 {
             tracker.entered(place, true);
         }
-        let dead = |time: u32| Fix { fall: None, controller: None, gates: None, jump: None,
+        let dead = |time: u32| Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
             alive: false,
             feet: None,
             ..fix(time, Vec3::ZERO)
@@ -2793,7 +2804,7 @@ mod tests {
         assert!(new.is_empty());
         // A life a world showed, then its death: its own spot.
         let there = Vec3::new(30.0, 0.0, 2.0);
-        let respawned = Fix { fall: None, controller: None, gates: None, jump: None,
+        let respawned = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
             inserted: 3_500,
             ..fix(4_000, there)
         };
@@ -2870,7 +2881,7 @@ mod tests {
         }
 
         fn stand(&mut self, place: Place, time: u32, feet: Vec3, yaw: f32, pitch: f32) {
-            let fix = Fix { fall: None, controller: None, gates: None, jump: None,
+            let fix = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
                 yaw,
                 pitch,
                 ..fix(time, feet)
@@ -3407,5 +3418,38 @@ mod tests {
         let pins_total: Vec<_> = v2.sounds.iter().filter(|s| s.kind == SoundKind::PinPull && s.from == 1).collect();
         assert_eq!(pins_total.len(), 2);
         assert_eq!(pins_total[1].time, 3_000);
+    }
+
+    #[test]
+    fn fix_carrying_updates_hands_and_strips_sprint_before_facts_and_entered_preserves_none_level() {
+        let kin = Kinematics::default();
+        let mut tracker = Tracker::new(Mode::Batteries, &[0, 1], &[true, false], vec![]);
+        tracker.entered(0, true);
+        tracker.set_speed_candidates(0, vec![1.05]);
+        tracker.set_none_speed_level(0, Some(0.986));
+
+        // World reports carrying = Some(true) BEFORE facts() has updated self.carries.
+        let mut carrying_fix = fix(1_000, Vec3::new(5.0, 0.0, 5.0));
+        carrying_fix.keys = key::FORWARD | key::SPRINT;
+        carrying_fix.carrying = Some(true);
+        tracker.fixed(0, carrying_fix, Some(1.0), &kin, None);
+
+        let body = tracker.body(0).expect("place 0 body");
+        assert_eq!(body.estimate().expect("estimate").keys, key::FORWARD, "SPRINT stripped immediately on carrying world");
+        if let Some(term) = survarium::v026g::bot_skills::carried_battery_term() {
+            let expected = (0.986 + term).max(0.0);
+            assert!((body.level() - expected).abs() < 1e-6, "got {}, expected {expected}", body.level());
+        }
+
+        // Disconnect/reconnect resets BodyTrack while preserving none_speed_level.
+        tracker.entered(0, false);
+        tracker.entered(0, true);
+        let mut carrying_again = fix(2_000, Vec3::new(5.0, 0.0, 5.0));
+        carrying_again.carrying = Some(true);
+        tracker.fixed(0, carrying_again, Some(1.0), &kin, None);
+        if let Some(term) = survarium::v026g::bot_skills::carried_battery_term() {
+            let expected = (0.986 + term).max(0.0);
+            assert!((tracker.body(0).unwrap().level() - expected).abs() < 1e-6);
+        }
     }
 }

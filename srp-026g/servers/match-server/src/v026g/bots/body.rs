@@ -70,6 +70,8 @@ pub struct Fix {
     /// [Gap 10] The body's jump as the world's animation selector saves it ([`super::jump_arc::WorldJump`]), if the held
     /// object's selector was read: every body's, a human's too.
     pub jump: Option<super::jump_arc::WorldJump>,
+    /// Whether this world's place block carried a battery (`m_carried_item` present), if read.
+    pub carrying: Option<bool>,
 }
 
 /// The body as the bot reckons it at a tick.
@@ -1808,6 +1810,8 @@ pub struct BodyTrack {
     /// [A331] The kit in use's computed speed factor for each weapon it could have in hands, the primary's first
     /// ([`Self::set_speed_candidates`], [`LevelSource::Computed`]); empty: not known.
     candidates: Vec<f32>,
+    /// The active kit's empty-hands speed factor (`KitSpeeds::none`), used by [`Self::carrier_level`].
+    none_level: Option<f32>,
     /// Per-place rev 76-78 movement bonuses (`aim_sum`, `crouch_speed`, `backpedal_speed`) of the active kit.
     speed_bonuses: SpeedBonuses,
     /// [A388 (e) gap 18] What the body holds in its hands for its speed level ([`Hands`]).
@@ -1925,6 +1929,11 @@ impl BodyTrack {
         }
     }
 
+    /// Sets the active kit's empty-hands speed factor (`KitSpeeds::none`), used by [`Self::carrier_level`].
+    pub fn set_none_speed_level(&mut self, level: Option<f32>) {
+        self.none_level = level.filter(|level| level.is_finite() && *level > 0.0);
+    }
+
     /// Per-place rev 76-78 movement bonuses (`aim_sum`, `crouch_speed`, `backpedal_speed`) of the active kit.
     pub fn set_speed_bonuses(&mut self, bonuses: SpeedBonuses) {
         self.speed_bonuses = bonuses;
@@ -1936,13 +1945,13 @@ impl BodyTrack {
         self.hands = hands;
     }
 
-    /// [A388 (e) gap 18] A carrier's speed factor: the kit's with empty hands (the last of [`Self::set_speed_candidates`]'s, the
-    /// gun's term unlinked while the battery is held) with the battery's term (`bot_skills::carried_battery_term`), never under
+    /// [A388 (e) gap 18] A carrier's speed factor: the kit's with empty hands ([`Self::set_none_speed_level`], falling back to
+    /// the last of [`Self::set_speed_candidates`]'s) with the battery's term (`bot_skills::carried_battery_term`), never under
     /// 0. None while the body holds its kit's own, or without the kit's values or the term.
     fn carrier_level(&self) -> Option<f32> {
         match self.hands {
             Hands::Battery => {
-                let none = *self.candidates.last()?;
+                let none = self.none_level.or_else(|| self.candidates.last().copied())?;
                 let term = survarium::v026g::bot_skills::carried_battery_term()?;
                 Some((none + term).max(0.0))
             }
@@ -2202,12 +2211,12 @@ impl BodyTrack {
         if self.fix.as_ref().is_some_and(|last| last.time >= fix.time) {
             return false;
         }
-        // [Gap 5] The hands' sprint refusal the world shows, every body's, held to the next world that shows it over; a world whose
-        // gates are not read leaves the hold as it was.
+        // [Gap 5] The hands' sprint refusal the world shows, every body's, bounded for Aim and held for Busy/Melee until a world
+        // shows it over; a world whose gates are not read leaves the hold as it was.
         if let Some(gates) = fix.gates {
-            let refusal = gates.refuses_sprint();
-            let changed = self.own.world_sprint_refusal(fix.time, refusal);
-            if let Some(why) = refusal {
+            let hold = gates.sprint_refusal_hold(fix.time, fix.keys, self.own.aim_out_ms());
+            let changed = self.own.world_sprint_refusal(fix.time, hold.map(|(why, _)| why), hold.and_then(|(_, until)| until));
+            if let Some(why) = gates.refuses_sprint() {
                 super::sprint_gates::world_refusals::seen(why, changed);
             }
             // [register #24] The aim the world shows refused (AIM held, the gun not aimed), held to the next world that shows it
@@ -2532,7 +2541,7 @@ impl BodyTrack {
         let world_fall = fix.fall;
         // [body physics S3] The client's body at the world ([`Self::client_at`]): its controller's own fall, not the grid's.
         if let Some(grid) = grid.filter(|grid| grid.has_client_walker()) {
-            estimate.client = self.client_at(&fix, feet, level, grid, (&mut estimate.arc, &mut estimate.client_due));
+            estimate.client = self.client_at(&fix, feet, level, estimate.step_creep, grid, (&mut estimate.arc, &mut estimate.client_due));
             if let Some(body) = estimate.client {
                 let down = -body.controller().velocity.y;
                 estimate.kept = Some(KeptBody { controller: *body.controller(), feet: body.feet(), airborne: false });
@@ -2596,11 +2605,12 @@ impl BodyTrack {
         fix: &Fix,
         feet: Vec3,
         level: f32,
+        step_creep: Creep,
         grid: &WalkGrid,
         (arc, due): (&mut Option<Jump>, &mut Option<ClientPress>),
     ) -> Option<client_body::ClientBody> {
         let taken: Vec<Tick> = self.ticks.iter().filter(|tick| tick.time <= fix.time).map(|tick| self.as_taken(*tick)).collect();
-        let legs_broken = taken.last().is_some_and(|tick| tick.time == fix.time && tick.legs_broken);
+        let legs_broken = self.leg_damage.at(fix.time) == LegGate::Stand;
         let ck = client_body::Kin { level, legs_broken };
         let mut body = match fix.controller.as_ref() {
             Some(saved) => {
@@ -2616,7 +2626,15 @@ impl BodyTrack {
                     if inputs.len() == CLIENT_INPUTS_BEFORE {
                         break;
                     }
-                    inputs.push(client_body::Input { keys: tick.keys, yaw: wrap(yaw) });
+                    let on_site = if inputs.is_empty() {
+                        step_creep == Creep::OnSite
+                            || (step_creep == Creep::Unknown
+                                && self.trail.iter().rev().find(|r| r.time == tick.time).is_some_and(|r| r.creep == Creep::OnSite))
+                    } else {
+                        self.trail.iter().rev().find(|r| r.time == tick.time).is_some_and(|r| r.creep == Creep::OnSite)
+                    };
+                    let keys = if on_site { tick.keys & !MOVE_KEYS } else { tick.keys };
+                    inputs.push(client_body::Input { keys, yaw: wrap(yaw) });
                     yaw -= tick.turn.0;
                 }
                 if inputs.is_empty() {
@@ -2625,7 +2643,7 @@ impl BodyTrack {
                 inputs.reverse();
                 client_body::ClientBody::from_saved(saved, &inputs, ck)
             }
-            None => put_down(grid, feet, wrap(fix.yaw), level),
+            None => put_down(grid, feet, wrap(fix.yaw), level, legs_broken),
         };
         if let Some(Jump::Clip(clip)) = *arc {
             let pressed = clip.pressed_at();
@@ -2647,12 +2665,15 @@ impl BodyTrack {
             // the world at P + 50 is after): at a world W, (W - P) / 50 - 1 of its steps are flown; at the press's own world, none yet,
             // and the press waits for the body's next step.
             let walker = super::client_walker::GridWalker(grid);
-            *arc = None;
             match fix.time.saturating_sub(pressed) / TICK_MS {
-                0 => *due = Some(ClientPress::of(press)),
+                0 => {
+                    *arc = None;
+                    *due = Some(ClientPress::of(press));
+                }
                 ticks => {
                     let leg = (mapdata::controller::jump::Leg::Left, mapdata::controller::jump::SPRINT_FIRST_AIR_FRAMES[0]);
                     body.resume_jump(&walker, (press, speed), ck, leg, ticks - 1).ok()?;
+                    *arc = None;
                 }
             }
         }
@@ -3149,7 +3170,7 @@ const CLIENT_FALLING_MS: f32 = 2.0;
 /// landing): standing ([`client_body::ClientBody::placed`]), or crouched where the grid's floor leaves a standing capsule no room
 /// (`WalkGrid::can_stand`: the client's body there is crouched, its block's `capsule_crouch` with `can_stand` false, as the
 /// reckoning's controller started crouched there before S3).
-fn put_down(grid: &WalkGrid, feet: Vec3, yaw: f32, level: f32) -> client_body::ClientBody {
+fn put_down(grid: &WalkGrid, feet: Vec3, yaw: f32, level: f32, legs_broken: bool) -> client_body::ClientBody {
     if !grid.locate(feet, LOCATE_M).is_some_and(|node| !grid.can_stand(node)) {
         return client_body::ClientBody::placed(feet, yaw);
     }
@@ -3166,7 +3187,7 @@ fn put_down(grid: &WalkGrid, feet: Vec3, yaw: f32, level: f32) -> client_body::C
         ceiling_normal: Vec3::new(0.0, -1.0, 0.0),
         ceiling_slide: Vec3::ZERO,
     };
-    client_body::ClientBody::from_saved(&crouched, &[client_body::Input { keys: 0, yaw }], client_body::Kin { level, legs_broken: false })
+    client_body::ClientBody::from_saved(&crouched, &[client_body::Input { keys: 0, yaw }], client_body::Kin { level, legs_broken })
 }
 
 /// [body physics S3] The grid whose client walker moves `at` by the client's body ([`client_steps`]): for the reckoning and the
@@ -3203,17 +3224,23 @@ fn client_steps(at: &mut Estimate, legs_broken: bool, level: f32, grid: &WalkGri
         Some(body) => body,
         None => {
             kept_clock::anew(role.clock());
-            put_down(grid, at.feet, at.yaw, level)
+            put_down(grid, at.feet, at.yaw, level, legs_broken)
         }
     };
     let walker = super::client_walker::GridWalker(grid);
     let ck = client_body::Kin { level, legs_broken };
-    let now = client_body::Input { keys: at.keys, yaw: at.yaw };
+    // [F42] Both legs broken in `Creep::OnSite`: mask move keys (preserving CROUCH and `legs_broken: true`) so `body.moving`
+    // does not advance the body while the crouch selector is on site.
+    let now_keys = if legs_broken && at.creep == Creep::OnSite { at.keys & !MOVE_KEYS } else { at.keys };
+    let now = client_body::Input { keys: now_keys, yaw: at.yaw };
     // [jump start] The move of the step before these: a waiting press's speed.
     let press_move = at.velocity[0].hypot(at.velocity[1]);
     let mut before = at.feet;
     let mut last = None;
-    for _ in 0..steps {
+    for step in 1..=steps {
+        if legs_broken && role != Role::Press {
+            creep_steps::step(if step == 1 { at.step_creep } else { at.creep });
+        }
         before = body.feet();
         last = Some(body.tick(&walker, ck, now));
     }
@@ -4298,7 +4325,7 @@ pub(super) mod tests {
     }
 
     fn fix(time: u32, feet: Vec3, yaw: f32) -> Fix {
-        Fix { fall: None, controller: None, gates: None, jump: None,
+        Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
             time,
             alive: true,
             inserted: 100,
@@ -4443,7 +4470,7 @@ pub(super) mod tests {
         // kept.
         track.decided(2_050, key::FORWARD, (0.0, 0.0), 0.0, &kin, None);
         // The world has its tick's keys: forward.
-        let walking = Fix { fall: None, controller: None, gates: None, jump: None,
+        let walking = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
             keys: key::FORWARD,
             ..fix(1_500, Vec3::new(5.0, 0.0, 6.0), 0.0)
         };
@@ -4490,7 +4517,7 @@ pub(super) mod tests {
         // Dead: nothing reckoned; alive again with a new spawn time is a
         // new life.
         track.fixed(
-            Fix { fall: None, controller: None, gates: None, jump: None,
+            Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
                 alive: false,
                 feet: None,
                 ..fix(2_000, Vec3::ZERO, 0.0)
@@ -4500,7 +4527,7 @@ pub(super) mod tests {
         );
         assert!(track.dead() && track.estimate().is_none());
         assert!(track.fixed(
-            Fix { fall: None, controller: None, gates: None, jump: None,
+            Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
                 inserted: 3_000,
                 ..fix(3_200, Vec3::new(1.0, 0.0, 1.0), 0.0)
             },
@@ -4534,7 +4561,7 @@ pub(super) mod tests {
         let z = track.estimate().unwrap().feet.z;
         assert!((z - kin.walk[0] * 0.9 * 0.90).abs() < 1e-3, "{z}");
         // A world shows it walking at 1.1: that is the life's level.
-        let walking = Fix { fall: None, controller: None, gates: None, jump: None,
+        let walking = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
             keys: key::FORWARD,
             speed: Some(kin.walk[0] * 1.1),
             ..fix(1_000, Vec3::ZERO, 0.0)
@@ -4543,7 +4570,7 @@ pub(super) mod tests {
         assert!((track.level() - 1.1).abs() < 1e-5);
         // A new life: the profile's again.
         track.fixed(
-            Fix { fall: None, controller: None, gates: None, jump: None,
+            Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
                 inserted: 5_000,
                 ..fix(5_000, Vec3::ZERO, 0.0)
             },
@@ -4564,7 +4591,7 @@ pub(super) mod tests {
         let mut track = BodyTrack::default();
         track.set_legs(Some(0.9));
         assert!((track.level() - 0.9).abs() < 1e-6);
-        let walking = |speed: f32, time: u32| Fix { fall: None, controller: None, gates: None, jump: None, keys: key::FORWARD, speed: Some(speed), ..fix(time, Vec3::ZERO, 0.0) };
+        let walking = |speed: f32, time: u32| Fix { fall: None, controller: None, gates: None, jump: None, carrying: None, keys: key::FORWARD, speed: Some(speed), ..fix(time, Vec3::ZERO, 0.0) };
         track.fixed(fix(0, Vec3::ZERO, 0.0), &kin, None);
         for k in 1..=7u32 {
             track.decided(k * 50, key::FORWARD, (0.0, 0.0), 0.0, &kin, None);
@@ -4606,7 +4633,7 @@ pub(super) mod tests {
             for k in 1..=7u32 {
                 track.decided(at + k * 50, key::FORWARD, (0.0, 0.0), 0.0, &kin, None);
             }
-            track.fixed(Fix { fall: None, controller: None, gates: None, jump: None, keys: key::FORWARD, speed: Some(speed), ..fix(at + 400, Vec3::ZERO, 0.0) }, &kin, None);
+            track.fixed(Fix { fall: None, controller: None, gates: None, jump: None, carrying: None, keys: key::FORWARD, speed: Some(speed), ..fix(at + 400, Vec3::ZERO, 0.0) }, &kin, None);
             track.level()
         };
         let mut track = BodyTrack::default();
@@ -4625,7 +4652,7 @@ pub(super) mod tests {
         let kin = Kinematics::default();
         let mut track = BodyTrack::default();
         track.fixed(fix(0, Vec3::ZERO, 0.0), &kin, None);
-        let world = |time: u32, speed: f32| Fix { fall: None, controller: None, gates: None, jump: None, keys: key::FORWARD, speed: Some(speed), ..fix(time, Vec3::ZERO, 0.0) };
+        let world = |time: u32, speed: f32| Fix { fall: None, controller: None, gates: None, jump: None, carrying: None, keys: key::FORWARD, speed: Some(speed), ..fix(time, Vec3::ZERO, 0.0) };
         // Two ticks into a walk from rest: in the fade (3.18 m/s of 3.71 would read 0.857).
         for k in 1..=2u32 {
             track.decided(k * 50, key::FORWARD, (0.0, 0.0), 0.0, &kin, None);
@@ -5420,7 +5447,7 @@ pub(super) mod tests {
         );
         assert_eq!(at.air_until, 0);
         // A world after the jump: it did not get up.
-        let below = Fix { fall: None, controller: None, gates: None, jump: None,
+        let below = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
             keys: key::FORWARD,
             ..fix(2_000, Vec3::new(9.6, 0.0, 5.0), yaw)
         };
@@ -5435,7 +5462,7 @@ pub(super) mod tests {
         let mut track = BodyTrack::default();
         start(&mut track);
         walk(&mut track, 50, 1_000, Some(450));
-        let foot = Fix { fall: None, controller: None, gates: None, jump: None,
+        let foot = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
             keys: key::FORWARD,
             ..fix(600, Vec3::new(9.4, 0.0, 5.0), yaw)
         };
@@ -5458,7 +5485,7 @@ pub(super) mod tests {
         assert!((at.pitch - 0.02).abs() < 1e-6 && (at.view().units() - 0.04).abs() < 1e-6);
         // A world of tick 100: its base pitch, the bot's kick of that tick,
         // the ticks after played again.
-        let world = Fix { fall: None, controller: None, gates: None, jump: None,
+        let world = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
             pitch: 0.025,
             ..fix(100, Vec3::ZERO, 0.0)
         };
@@ -5912,5 +5939,126 @@ pub(super) mod tests {
             after_first.asked > 0 && after_second.remembered > after_first.remembered,
             "second identical Reckoning client_steps should hit sweep_memo: {after_first:?} -> {after_second:?}"
         );
+    }
+
+    #[test]
+    fn carrier_level_uses_explicit_none_speed_level_over_single_held_candidate() {
+        let mut track = BodyTrack::default();
+        // Single-element held-weapon candidate (hands_slot = Some(slot)) with explicit KitSpeeds::none.
+        track.set_speed_candidates(vec![1.05]);
+        track.set_none_speed_level(Some(0.986));
+        track.set_hands(Hands::Battery);
+        if let Some(term) = survarium::v026g::bot_skills::carried_battery_term() {
+            let expected = (0.986 + term).max(0.0);
+            assert!(
+                (track.level() - expected).abs() < 1e-6,
+                "carrier_level should use none_level (0.986), not held candidate (1.05): got {}, expected {expected}",
+                track.level()
+            );
+        } else {
+            assert_eq!(track.none_level, Some(0.986));
+        }
+        track.set_hands(Hands::Kit);
+        assert!((track.level() - 1.05).abs() < 1e-6);
+    }
+
+    #[test]
+    fn aim_held_world_lets_aim_out_ms_unlock_sprint_after_release() {
+        use super::super::sprint_gates::{AimAt, GunGate, HandsState, WorldGates, WorldHands};
+        let kin = Kinematics::default();
+        let mut track = BodyTrack::default();
+        track.set_aim_out_ms(200);
+        let aim_keys = key::FORWARD | key::AIM;
+        let sprint_keys = key::FORWARD | key::SPRINT;
+        let aim_gates = WorldGates {
+            sprinting: false,
+            hands: WorldHands::Gun(GunGate { state: HandsState::Idle, aim: AimAt::Up, sprint_wait: None, aimed: true }),
+        };
+        track.decided(1_000, aim_keys, (0.0, 0.0), 0.0, &kin, None);
+        track.fixed(Fix { keys: aim_keys, gates: Some(aim_gates), ..fix(1_000, Vec3::ZERO, 0.0) }, &kin, None);
+        // Release AIM at 1_050 and try to sprint: as_taken strips SPRINT for 200 ms (through 1_200), then unlocks at 1_250.
+        for t in (1_050..=1_250).step_by(50) {
+            track.decided(t, sprint_keys, (0.0, 0.0), 0.0, &kin, None);
+        }
+        let sample = |time| {
+            track
+                .as_taken(Tick { time, keys: sprint_keys, turn: (0.0, 0.0), kick: 0.0, jump: JumpGate::Open, legs_broken: false })
+                .keys
+        };
+        assert_eq!(sample(1_150), key::FORWARD, "within 200 ms aim_out_ms after releasing AIM");
+        assert_eq!(sample(1_250), sprint_keys, "sprint unlocks past 200 ms aim_out_ms instead of 1 Hz lockout");
+    }
+
+    #[test]
+    fn client_body_honors_creep_on_site_in_steps_and_from_saved() {
+        let triangles = floor(0.0, 0.0, 20.0, 10.0, 0.0).to_vec();
+        let grid = WalkGrid::build(&triangles, [0.0, 0.0, 20.0, 10.0], 0.25, Body::default()).with_client_walker(&triangles);
+        let kin = Kinematics::default();
+        let start = Vec3::new(5.0, 0.0, 5.0);
+        let yaw = -std::f32::consts::FRAC_PI_2;
+        let keys = key::CROUCH | key::FORWARD;
+
+        // 1. Steady Creep::OnSite via client_steps: stays crouched and stationary.
+        let mut track = BodyTrack::default();
+        track.set_leg_damage(LegDamage::of(&[10_000, 10_000], 0));
+        track.set_creep(0, Creep::OnSite);
+        track.fixed(Fix { keys, ..fix(0, start, yaw) }, &kin, Some(&grid));
+        for t in (50..=500).step_by(50) {
+            track.decided(t, keys, (0.0, 0.0), 0.0, &kin, Some(&grid));
+        }
+        let at = track.estimate().unwrap();
+        assert!(at.client.is_some());
+        assert!(at.kept.is_some_and(|k| k.controller.crouched && k.controller.input_crouch), "CROUCH preserved");
+        assert!(
+            at.feet.distance_xz(start) < 1e-3,
+            "Creep::OnSite must keep ClientBody stationary: moved {:.4} m to {:?}",
+            at.feet.distance_xz(start),
+            at.feet
+        );
+
+        // 2. Saved controller at W with W-50 holding CROUCH|FORWARD while step_creep == Creep::OnSite:
+        //    client_at masks W-50 so body.moving does not carry an unmasked move key into W+50.
+        let saved = at.client.unwrap().save();
+        let mut from_world = BodyTrack::default();
+        from_world.set_leg_damage(LegDamage::of(&[10_000, 10_000], 0));
+        from_world.decided(950, keys, (0.0, 0.0), 0.0, &kin, Some(&grid));
+        from_world.decided(1_000, keys, (0.0, 0.0), 0.0, &kin, Some(&grid));
+        from_world.set_creep(1_000, Creep::OnSite);
+        from_world.fixed(Fix { controller: Some(saved), keys, ..fix(1_000, start, yaw) }, &kin, Some(&grid));
+        for t in (1_050..=1_300).step_by(50) {
+            from_world.decided(t, keys, (0.0, 0.0), 0.0, &kin, Some(&grid));
+        }
+        let after = from_world.estimate().unwrap();
+        assert!(
+            after.feet.distance_xz(start) < 1e-3,
+            "client_at must mask OnSite W-50 input: moved {:.4} m to {:?}",
+            after.feet.distance_xz(start),
+            after.feet
+        );
+    }
+
+    #[test]
+    fn put_down_preserves_legs_broken_and_failed_resume_jump_keeps_arc() {
+        let mut triangles: Vec<Triangle> = floor(0.0, 0.0, 20.0, 10.0, 0.0).to_vec();
+        triangles.extend(floor(2.0, 0.0, 8.0, 10.0, 1.3));
+        let grid = WalkGrid::build(&triangles, [0.0, 0.0, 20.0, 10.0], 0.25, Body::default()).with_client_walker(&triangles);
+        let under = Vec3::new(4.0, 0.0, 5.0);
+        let yaw = -std::f32::consts::FRAC_PI_2;
+        let crouched = put_down(&grid, under, yaw, 1.0, true);
+        assert!(crouched.controller().crouched && !crouched.controller().can_stand);
+
+        // Standing JUMP (no FORWARD) passes Direction::Forward in client_at, then resume_jump returns Err(Unported).
+        // `*arc` must NOT be cleared before resume_jump succeeds.
+        let open = Vec3::new(14.0, 0.0, 5.0);
+        let kin = Kinematics::default();
+        let mut track = BodyTrack::default();
+        track.decided(1_000, key::JUMP, (0.0, 0.0), 0.0, &kin, Some(&grid));
+        let world = fix(1_100, open, yaw);
+        let mut arc = Some(Jump::Clip(JumpArc::pressed(1_000, key::JUMP, [0.0, 0.0], open, yaw)));
+        let mut due = None;
+        let body = track.client_at(&world, open, 1.0, Creep::Free, &grid, (&mut arc, &mut due));
+        assert!(body.is_none(), "standing jump resume_jump returns Err(Unported)");
+        assert!(arc.is_some(), "failed resume_jump must preserve *arc fallback");
+        assert!(due.is_none());
     }
 }

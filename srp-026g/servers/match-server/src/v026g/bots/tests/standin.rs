@@ -3396,7 +3396,7 @@ impl Game {
                     .client
                     .filter(|_| body.alive && body.flight.is_none() && super::standin_jump::stand_in_world_controller())
                     .map(|c| c.save());
-                Fix { fall: saved.map(|s| -s.velocity.y), controller: saved, gates: None, jump: None,
+                Fix { fall: saved.map(|s| -s.velocity.y), controller: saved, gates: None, jump: None, carrying: None,
                 time: self.tick,
                 alive: body.alive,
                 inserted: body.spawned,

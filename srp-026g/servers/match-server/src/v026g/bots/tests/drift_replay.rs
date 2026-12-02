@@ -322,6 +322,7 @@ fn drift_on_a_real_match() {
                     controller: None,
                     gates: None,
                     jump: None,
+                    carrying: None,
                 },
                 supplies: r.get("kit").and_then(|kit| kit.parse::<u8>().ok()).and_then(|kit| {
                     let speeds: Vec<f32> = r.get("speeds")?.split(';').filter_map(|v| v.parse().ok()).collect();
