@@ -15,7 +15,6 @@
 
 use super::context::Context;
 use super::drug::HitType;
-use super::types::Place;
 use super::world::read;
 use crate::raw;
 
@@ -34,6 +33,11 @@ impl BulletKey {
     unsafe fn of(bullet: raw::Bullet) -> BulletKey {
         // SAFETY: the caller's.
         unsafe { BulletKey { id: read(bullet.id()), born: read(bullet.born()) } }
+    }
+
+    /// Fired by the same shot: a shotgun's pellets share their fire time.
+    pub fn same_shot(self, other: BulletKey) -> bool {
+        self.born == other.born
     }
 
     #[cfg(test)]
@@ -105,8 +109,9 @@ pub struct Collected {
 }
 
 impl Collected {
-    pub fn collector(self) -> CollectorId {
-        self.collector
+    /// The same collector's hits on the same player.
+    pub fn same_victim(self, other: Collected) -> bool {
+        (self.collector, self.victim) == (other.collector, other.victim)
     }
 
     #[cfg(test)]
@@ -129,7 +134,6 @@ unsafe fn collected(collector: raw::DamageCollector) -> Collected {
 /// A bullet's hit gone into its shooter's collector (`damage_collector.hit`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CollectorHit {
-    pub shooter: Place,
     pub collected: Collected,
     pub bullet: BulletKey,
 }
@@ -137,12 +141,11 @@ pub struct CollectorHit {
 /// The hit at `damage_collector.hit`.
 pub fn collector_hit(ctx: &Context<'_>) -> Option<CollectorHit> {
     use raw::site::damage_collector_hit as site;
-    // SAFETY: the context is this site's: generate_hit_event's arguments,
-    // the shooter's collector and the bullet, alive while it runs, on its
+    // SAFETY: the context is this site's: the shooter's collector and the
+    // bullet, alive while it runs, on its
     // thread.
     unsafe {
-        let shooter = Place::new(read(site::frame(ctx)?.attacker()))?;
-        Some(CollectorHit { shooter, collected: collected(site::collector(ctx)?), bullet: BulletKey::of(site::bullet(ctx)?) })
+        Some(CollectorHit { collected: collected(site::collector(ctx)?), bullet: BulletKey::of(site::bullet(ctx)?) })
     }
 }
 

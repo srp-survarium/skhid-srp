@@ -30,14 +30,18 @@ What a game shows, for a shooter at place 2 on the victim at place 7:
 - the next clear hit: the marker again, with the collected fraction; one on
   the first victim again after a hidden one on another, the same damage as
   its first (the draw took the hidden one's copy);
-- a clear hit not drawn yet, then a walled one in a later step: the marker;
-- pellets of one step: one clear among walled ones shows it, in either order;
-  only walled ones: none;
+- a clear hit not drawn yet, then another shot's walled one: none (the draw
+  decides by the hit the collector shows);
+- pellets of one shot (one born time): one clear among walled ones shows it,
+  in either order; only walled ones: none;
 - a world load's re-simulation making a clear hit again after its draw (the
-  hud's copy unchanged), then a round through a wall: none in the build (it
-  showed before the fix: the clear hit made again stayed pending); a walled
-  hit made again with other damage, the copy changed: none; both made again,
-  then a round through a wall: none;
+  hud's copy unchanged), then a round through a wall: none in the build; the
+  same at a new time with the same damage: none (revision 80 showed it: the
+  clear hit made again stayed pending); a walled hit made again with other
+  damage, the copy changed: none; both made again, then a round through a
+  wall: none;
+- a world load undoing a walled hit, the collector back at an earlier walled
+  hit: none (revision 80 showed it: the mark was the undone hit's);
 - another shooter's (place 5) collector: its own hits only;
 - a bullet try_pierce stopped is not noted;
 - a lethal round through a wall: no white marker, then its kill event, run
@@ -151,12 +155,13 @@ class Game:
         assert hits, f"stopped at {emu.reg_read(UC_X86_REG_EIP):#x}"
         return hits[0], {reg: emu.reg_read(reg) for reg in KEPT}
 
-    def bullet(self, kind=RANGED):
-        """A made-up bullet: its id, born time, ammo (its damage type)."""
+    def bullet(self, kind=RANGED, shot=None):
+        """A made-up bullet: its id, born time (its shot's: a shotgun's pellets
+        share one, else each bullet its own), ammo (its damage type)."""
         self.bullets += 1
         bullet, ammo = BULLETS + 0x100 * self.bullets, AMMO + 0x100 * self.bullets
         self.u32(bullet + 4, 1000 + self.bullets)
-        self.u32(bullet + 0x5C, 40_000)
+        self.u32(bullet + 0x5C, 40_000 + self.bullets if shot is None else shot)
         self.u32(bullet + 0x40, ammo)
         self.u32(ammo + 0x4C, kind)
         return bullet
@@ -259,12 +264,12 @@ def main():
                 check((kept, drawn) == regs, f"{what}: the registers the game keeps are the original's")
         check(seen == [[round(x, 4) for x in shows] for shows in (stock_shows, ours_shows)], f"{what}: the original shows {stock_shows}, the build {ours_shows}")
 
-    def clear(time, fraction, shooter=2, victim=VICTIM):
-        return lambda game: game.hit(shooter, game.bullet(), time, fraction, victim)
+    def clear(time, fraction, shooter=2, victim=VICTIM, shot=None):
+        return lambda game: game.hit(shooter, game.bullet(shot=shot), time, fraction, victim)
 
-    def through(material, time, fraction, kind=RANGED, receiver=0, shooter=2, victim=VICTIM):
+    def through(material, time, fraction, kind=RANGED, receiver=0, shooter=2, victim=VICTIM, shot=None):
         def steps(game):
-            bullet = game.bullet(kind)
+            bullet = game.bullet(kind, shot)
             stop, ebp, _ = game.pierce(bullet, material, receiver)
             assert stop == PIERCE_ON and ebp == 2, "check_collision goes on, pierced"
             return game.hit(shooter, bullet, time, fraction, victim)
@@ -293,17 +298,20 @@ def main():
     both("a clear hit on another victim (8)", clear(205, 0.2, victim=8), [0.2], [0.2])
     both("through a wall on the first (7)", through(CONCRETE, 210, 0.5), [0.5], [])
     both("a clear hit on 8 again, the damage of its first", clear(215, 0.2, victim=8), [0.2], [0.2])
-    both("a clear hit not drawn, then a walled one a step later",
-         then(clear(217, 0.3), through(CONCRETE, 218, 0.35)), [0.35], [0.35])
+    both("a clear hit not drawn, then another shot's walled one: the walled one is shown",
+         then(clear(217, 0.3), through(CONCRETE, 218, 0.35)), [0.35], [])
     both("a round through glass_hard (armour 0.10)", through(GLASS_HARD, 220, 0.65), [0.65], [])
     for n, open_ in enumerate((0.0, -0.0)):
         both(f"a round through glass, foliage, cloth, paper (armour {open_})", through(open_, 250 + n, 0.7 + n / 100),
              [0.7 + n / 100], [0.7 + n / 100])
     both("a round through a body (a hit receiver)", through(CONCRETE, 300, 0.75, receiver=0x5A5A0000), [0.75], [0.75])
     both("a gun-stock (blunt) through a wall", through(CONCRETE, 320, 0.8, kind=BLUNT), [0.8], [0.8])
-    both("a walled pellet, then a clear one, one step", then(through(CONCRETE, 350, 0.82), clear(350, 0.84)), [0.84], [0.84])
-    both("a clear pellet, then a walled one, one step", then(clear(400, 0.86), through(CONCRETE, 400, 0.88)), [0.88], [0.88])
-    both("two walled pellets, one step", then(through(CONCRETE, 450, 0.9), through(CONCRETE, 450, 0.92)), [0.92], [])
+    both("a walled pellet, then a clear one, one shot",
+         then(through(CONCRETE, 350, 0.82, shot=350), clear(350, 0.84, shot=350)), [0.84], [0.84])
+    both("a clear pellet, then a walled one a millisecond later, one shot",
+         then(clear(400, 0.86, shot=400), through(CONCRETE, 401, 0.88, shot=400)), [0.88], [0.88])
+    both("two walled pellets, one shot",
+         then(through(CONCRETE, 450, 0.9, shot=450), through(CONCRETE, 450, 0.92, shot=450)), [0.92], [])
     def made(game, name, steps):
         """Runs `steps`, keeping the bullet it fires as `name` (a re-simulation fires it again)."""
         bullets = game.bullets
@@ -325,6 +333,18 @@ def main():
          then(again("clear", 470, 0.93), again("walled", 480, 0.96)), [], [])
     both("a round through a wall after them", through(CONCRETE, 490, 0.97), [0.97], [])
     both("a clear hit after them", clear(500, 1.0), [1.0], [1.0])
+
+    def collector(victim, time, fraction, shooter=2):
+        """A world load putting the shooter's collector back as an earlier hit left it."""
+        return lambda game: game.emu.mem_write(PLAYERS[shooter] + COLLECTOR, struct.pack("<BxxxIf", victim, time, fraction))
+
+    both("a reset collector", collector(0xFF, 0, 0.0), [], [])
+    both("a clear hit", lambda game: made(game, "moved", clear(510, 0.3)), [0.3], [0.3])
+    both("that clear hit again a millisecond later, the same damage (the hud's copy unchanged)",
+         then(collector(0xFF, 0, 0.0), again("moved", 511, 0.3)), [], [])
+    both("a round through a wall after it", through(CONCRETE, 520, 0.5), [0.5], [])
+    both("another round through a wall", through(CONCRETE, 530, 0.7), [0.7], [])
+    both("a world load undoing the second: the collector as the first left it", collector(VICTIM, 520, 0.5), [0.5], [])
 
     def stopped(game):
         bullet = game.bullet()
@@ -393,9 +413,9 @@ def main():
     history.hit(2, bullets[-1], 200, 0.4)
     check(history.draw(2)[0] == [], "the newest wall note survived")
 
-    history.hit(2, bullets[0], 250, 0.5)  # clear hit pending when player::tick resets its collector
+    history.hit(2, bullets[0], 250, 0.5)  # a clear hit not drawn when player::tick resets its collector
     history.emu.mem_write(PLAYERS[2] + COLLECTOR, struct.pack("<BxxxIf", 0xFF, 0, 0.0))
-    check(history.draw(2)[0] == [], "the drawn collector reset consumes its pending clear mark")
+    check(history.draw(2)[0] == [], "the reset collector draws nothing")
     history.hit(2, bullets[-1], 300, 0.6)
     check(history.draw(2)[0] == [], "a walled hit after the collector reset stays quiet")
 
@@ -412,7 +432,7 @@ def main():
     hits.hit(2, wall_round, 129, 0.55)
     hits.hit(2, clear_round, 1, 0.25)
     hits.hit(2, wall_round, 130, 0.75)
-    check(hits.draw(2)[0] == [0.75], "the evicted clear hit can leave a new pending mark")
+    check(hits.draw(2)[0] == [], "a clear hit of another shot made again does not show a walled hit")
 
     if failed:
         sys.exit(f"{failed} check(s) failed")

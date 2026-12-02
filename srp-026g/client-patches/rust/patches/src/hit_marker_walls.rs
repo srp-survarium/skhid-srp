@@ -3,17 +3,15 @@
 //!
 //! - A bullet that went through a wall, a surface of armour above 0 (not
 //!   glass, foliage, cloth, paper), is noted (by its key) when it does.
-//! - Each bullet hit the game writes into its shooter's collector leaves the
-//!   shooter's mark: a clear hit not drawn yet, or walled when the bullet
-//!   was noted.
-//! - A changed collector drawn while it shows a walled hit gives no marker,
-//!   as "Kill marker only" treats a hit; the draw still takes its copy. The
-//!   kill's marker is another call.
-//! - A hit this game made before (the same bullet into the same collector,
-//!   victim and time) is a world load's re-simulation making it again: it
-//!   leaves the mark as it is. The hud drew it already and its copy does not
-//!   change, so a clear hit made again would stay pending and show the next
-//!   walled hit's marker.
+//! - Each bullet hit the game writes into a shooter's collector is kept: the
+//!   bullet, what the collector then shows (whom, when) and whether the
+//!   bullet was noted. A re-simulation making it again keeps it once.
+//! - A changed collector is drawn without the marker when the hit it shows
+//!   was made through a wall and no pellet of that shot hit the victim
+//!   clear, as "Kill marker only" treats a hit; the draw still takes its
+//!   copy. The kill's marker is another call.
+//! - The draw decides from what the collector shows, not from what came
+//!   before it: a rollback that changes or undoes hits leaves no mark behind.
 //!
 //! The notes are this game's alone: the collector and the bullets are the
 //! world's, as they were.
@@ -21,8 +19,7 @@
 #![forbid(unsafe_code)]
 
 use crate::vostok::drug::HitType;
-use crate::vostok::hit_marker::{self, BulletKey, Collected, CollectorId, Pierce, Through};
-use crate::vostok::types::Place;
+use crate::vostok::hit_marker::{self, BulletKey, Collected, Pierce, Through};
 use crate::vostok::{Context, Flow, GameCell, HitMarkerWallsOnDrawExit, NoExit, Thread};
 
 /// The walled bullets and the made hits kept: a bullet hits in the step it
@@ -41,59 +38,48 @@ impl<T: Copy + PartialEq> Recent<T> {
         Recent { items: [const { GameCell::new(None) }; NOTED], next: GameCell::new(0) }
     }
 
-    fn holds(&self, thread: &Thread, item: T) -> bool {
+    fn iter<'a>(&'a self, thread: &'a Thread) -> impl Iterator<Item = T> + Clone + 'a {
         // Inserts fill the prefix in order. Once the ring wraps it has no empty slots.
-        self.items.iter().map_while(|slot| slot.get(thread)).any(|noted| noted == item)
+        self.items.iter().map_while(|slot| slot.get(thread))
     }
 
-    fn insert(&self, thread: &Thread, item: T) -> bool {
-        if self.holds(thread, item) {
-            return false;
+    fn insert(&self, thread: &Thread, item: T) {
+        if self.iter(thread).any(|noted| noted == item) {
+            return;
         }
         let next = self.next.get(thread);
         self.items[next].set(thread, Some(item));
         self.next.set(thread, (next + 1) % NOTED);
-        true
     }
 }
 
-/// A bullet hit as this game made it: the bullet, and the collector with
-/// whom and when it shows. A re-simulation makes the same again.
-type Made = (BulletKey, Collected);
-
-/// A shooter's last bullet hit, until the draw shows it (None: nothing to
-/// show, or shown).
+/// A bullet hit as this game made it: the bullet, what the collector showed
+/// after it, and whether the bullet came through a wall.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Mark {
-    /// A clear hit into this collector, not drawn yet: walled hits after it
-    /// show with it (a shotgun's pellets, some past the wall's edge).
-    Pending(CollectorId),
-    /// The collector shows this, and every hit since the last drawn went
-    /// through a wall.
-    Walled(Collected),
+struct Made {
+    bullet: BulletKey,
+    collected: Collected,
+    walled: bool,
 }
 
-impl Mark {
-    fn after_hit(last: Option<Mark>, collected: Collected, walled: bool) -> Mark {
-        let pending = Mark::Pending(collected.collector());
-        if walled && last != Some(pending) { Mark::Walled(collected) } else { pending }
-    }
-
-    /// The mark once the draw took `drawn`, and whether it shows no marker.
-    fn after_draw(mark: Option<Mark>, drawn: Collected) -> (Option<Mark>, bool) {
-        match mark {
-            Some(Mark::Walled(shown)) if shown == drawn => (mark, true),
-            Some(Mark::Pending(collector)) if collector == drawn.collector() => (None, false),
-            _ => (mark, false),
-        }
-    }
+/// Whether a collector showing `drawn` gets the marker: unless the hit it
+/// shows was made here through a wall and no pellet of that shot hit the
+/// same victim clear. A hit not made here (a loaded world's) shows, as in
+/// the original.
+fn shows(made: impl Iterator<Item = Made> + Clone, drawn: Collected) -> bool {
+    let mut shown = made.clone().filter(|hit| hit.collected == drawn).peekable();
+    shown.peek().is_none()
+        || shown.any(|hit| {
+            made.clone().any(|other| {
+                !other.walled && other.collected.same_victim(drawn) && other.bullet.same_shot(hit.bullet)
+            })
+        })
 }
 
 // The bullet manager's 192 slots fit below its 256-bullet task threshold.
 // The collector is drawn by st_draw (0x1F7F1F), after the mt_draw join (0x1F7D7F).
 static WALLED: Recent<BulletKey> = Recent::new();
 static MADE: Recent<Made> = Recent::new();
-static MARKS: [GameCell<Option<Mark>>; Place::COUNT] = [const { GameCell::new(None) }; Place::COUNT];
 
 fn through_wall(pierce: Pierce) -> bool {
     pierce.kind == Some(HitType::Ranged) && pierce.through == Through::Wall
@@ -110,16 +96,11 @@ pub fn on_pierced(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 /// A bullet's hit written into its shooter's collector (`damage_collector.hit`).
-/// One made before is a re-simulation's: the hud already drew it.
 pub fn on_hit(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(hit) = hit_marker::collector_hit(ctx) {
         let thread = ctx.thread();
-        let made = (hit.bullet, hit.collected);
-        if !MADE.insert(thread, made) {
-            return Flow::Continue;
-        }
-        let walled = WALLED.holds(thread, hit.bullet);
-        MARKS[hit.shooter.index()].update(thread, |mark| Some(Mark::after_hit(mark, hit.collected, walled)));
+        let walled = WALLED.iter(thread).any(|bullet| bullet == hit.bullet);
+        MADE.insert(thread, Made { bullet: hit.bullet, collected: hit.collected, walled });
     }
     Flow::Continue
 }
@@ -127,19 +108,10 @@ pub fn on_hit(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// draw_damage_collector with a changed collector, its copy taken
 /// (`damage_collector.draw`).
 pub fn on_draw(ctx: &mut Context<'_>) -> Flow<HitMarkerWallsOnDrawExit> {
-    let Some(drawn) = hit_marker::drawn(ctx) else {
-        return Flow::Continue;
-    };
-    let mut quiet = false;
-    for slot in &MARKS {
-        let mark = slot.get(ctx.thread());
-        let (next, hidden) = Mark::after_draw(mark, drawn);
-        if next != mark {
-            slot.set(ctx.thread(), next);
-        }
-        quiet |= hidden;
+    match hit_marker::drawn(ctx) {
+        Some(drawn) if !shows(MADE.iter(ctx.thread()), drawn) => Flow::Exit(HitMarkerWallsOnDrawExit::Quiet),
+        _ => Flow::Continue,
     }
-    if quiet { Flow::Exit(HitMarkerWallsOnDrawExit::Quiet) } else { Flow::Continue }
 }
 
 #[cfg(test)]
@@ -152,26 +124,34 @@ mod tests {
         Collected::for_test(MINE, victim, time)
     }
 
-    fn pending() -> Mark {
-        Mark::Pending(at(0, 0).collector())
+    fn hit(id: u32, shot: u32, collected: Collected, walled: bool) -> Made {
+        Made { bullet: BulletKey::for_test(id, shot), collected, walled }
+    }
+
+    fn quiet(made: &[Made], drawn: Collected) -> bool {
+        !shows(made.iter().copied(), drawn)
     }
 
     #[test]
-    fn a_clear_hit_waits_for_the_draw() {
-        assert_eq!(Mark::after_hit(None, at(3, 100), false), pending());
-        assert_eq!(Mark::after_hit(Some(Mark::Walled(at(3, 100))), at(3, 100), false), pending());
-        assert_eq!(Mark::after_draw(Some(pending()), at(3, 100)), (None, false));
+    fn the_shown_hit_decides() {
+        let made = [hit(1, 10, at(3, 100), false), hit(2, 20, at(3, 150), true), hit(3, 30, at(3, 200), true)];
+        assert!(!quiet(&made, at(3, 100)));
+        assert!(quiet(&made, at(3, 150)));
+        assert!(quiet(&made, at(3, 200)));
+        // A hit not made here, a loaded world's: as the original.
+        assert!(!quiet(&made, at(3, 250)));
+        assert!(!quiet(&made, Collected::for_test(MINE + 0x10000, 3, 150)));
     }
 
     #[test]
-    fn a_walled_hit_hides_unless_a_clear_one_waits() {
-        assert_eq!(Mark::after_hit(None, at(3, 100), true), Mark::Walled(at(3, 100)));
-        assert_eq!(Mark::after_hit(Some(pending()), at(3, 150), true), pending());
-        let other = Collected::for_test(MINE + 0x10000, 3, 100);
-        assert_eq!(Mark::after_hit(Some(Mark::Pending(other.collector())), at(3, 150), true), Mark::Walled(at(3, 150)));
-        assert_eq!(Mark::after_draw(Some(Mark::Walled(at(3, 150))), at(3, 150)), (Some(Mark::Walled(at(3, 150))), true));
-        assert_eq!(Mark::after_draw(Some(Mark::Walled(at(3, 150))), at(0xFF, 0)), (Some(Mark::Walled(at(3, 150))), false));
-        assert_eq!(Mark::after_draw(Some(Mark::Walled(at(3, 150))), other), (Some(Mark::Walled(at(3, 150))), false));
+    fn a_clear_pellet_of_the_shot_shows_it() {
+        let made = [hit(1, 10, at(3, 100), false), hit(2, 10, at(3, 100), true)];
+        assert!(!quiet(&made, at(3, 100)));
+        let made = [hit(1, 10, at(3, 100), true), hit(2, 10, at(3, 101), false), hit(3, 10, at(3, 102), true)];
+        assert!(!quiet(&made, at(3, 102)));
+        // Another victim's clear pellet, or another shot's clear hit, does not.
+        let made = [hit(1, 10, at(4, 100), false), hit(2, 10, at(3, 100), true), hit(3, 5, at(3, 90), false)];
+        assert!(quiet(&made, at(3, 100)));
     }
 
     #[test]
@@ -185,17 +165,5 @@ mod tests {
         }
         assert!(!through_wall(pierce(Some(HitType::Ranged), Through::Receiver)));
         assert!(!through_wall(pierce(Some(HitType::Blunt), Through::surface(0.23))));
-    }
-
-    #[test]
-    fn made_hits_are_told_by_bullet_collector_victim_and_time() {
-        let bullet = BulletKey::for_test(1, 2);
-        let made = (bullet, at(3, 100));
-        assert_eq!(made, (bullet, at(3, 100)));
-        assert_ne!(made, (BulletKey::for_test(2, 2), at(3, 100)));
-        assert_ne!(made, (BulletKey::for_test(1, 3), at(3, 100)));
-        assert_ne!(made, (bullet, at(4, 100)));
-        assert_ne!(made, (bullet, at(3, 101)));
-        assert_ne!(made, (bullet, Collected::for_test(MINE + 0x10000, 3, 100)));
     }
 }
