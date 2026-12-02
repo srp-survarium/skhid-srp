@@ -1,0 +1,115 @@
+// 0.26g keeps one raw colour frame. Its motion target distinguishes camera motion
+// (unflagged), static mesh motion (xy, flagged), and skinned/held meshes (zero, flagged).
+row_major float4x4 prev_view_matrix_parameter;
+float3 s_eye_ray_corner;
+
+cbuffer static_globals : register(b1)
+{
+    row_major float4x4 m_P;
+    row_major float4x4 m_VP;
+    row_major float3x4 m_V;
+    row_major float3x4 m_V2W;
+};
+
+Texture2D t_position : register(t0);
+Texture2D t_current_frame_color : register(t1);
+Texture2D t_previous_frame_color : register(t2);
+Texture2D t_object_motion_vectors : register(t3);
+SamplerState s_linear : register(s0);
+
+float luma(float3 c)
+{
+    return dot(c, float3(0.299, 0.587, 0.114));
+}
+
+float3 current_at(int2 p, int2 last)
+{
+    return t_current_frame_color.Load(int3(clamp(p, 0, last), 0)).rgb;
+}
+
+// Keep a foreground edge out of the colour range of the background it just
+// uncovered. A continuous sloped plane may change depth across both pixels;
+// the smaller one-sided slope provides its local tolerance.
+void restrict_depth_pair(float depth, float2 sides, float3 centre,
+                         inout float3 a, inout float3 b)
+{
+    float2 dz = abs(sides - depth);
+    // On a slope the neighbours bracket the centre. Across a thin gap both
+    // are closer; their distance from the background cannot estimate its slope.
+    bool brackets = (sides.x < depth) != (sides.y < depth);
+    float tolerance = 0.01 * abs(depth) + (brackets ? 2 * min(dz.x, dz.y) : 0);
+    if (dz.x > tolerance) a = centre;
+    if (dz.y > tolerance) b = centre;
+}
+
+float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
+{
+    uint width, height;
+    t_current_frame_color.GetDimensions(width, height);
+    int2 last = int2(width, height) - 1;
+    float2 texel = 1.0 / float2(width, height);
+    int2 pixel = int2(position.xy);
+    float3 centre = current_at(pixel, last);
+    float3 west = current_at(pixel - int2(1, 0), last);
+    float3 east = current_at(pixel + int2(1, 0), last);
+    float3 north = current_at(pixel - int2(0, 1), last);
+    float3 south = current_at(pixel + int2(0, 1), last);
+
+    // Where history is unavailable, sample along the edge. A horizontal or
+    // vertical step stays sharp; a staircase on a diagonal receives coverage.
+    float2 tangent = float2(luma(north - south), luma(east - west));
+    float2 offset = 0.5 * texel * tangent / max(max(abs(tangent.x), abs(tangent.y)), 1.0 / 255.0);
+    float2 loUV = 0.5 * texel, hiUV = 1.0 - loUV;
+    float3 spatial = 0.5 * (
+        t_current_frame_color.SampleLevel(s_linear, clamp(uv - offset, loUV, hiUV), 0).rgb +
+        t_current_frame_color.SampleLevel(s_linear, clamp(uv + offset, loUV, hiUV), 0).rgb);
+
+    float3 object = t_object_motion_vectors.Load(int3(pixel, 0)).xyz;
+    float2 previousUV;
+    float depth = t_position.Load(int3(pixel, 0)).x;
+    if (object.z > 0)
+    {
+        // Skinned surfaces and first-person parts have no previous screen pose.
+        // Reusing this pixel across frames makes a moving gun edge translucent.
+        if (all(object.xy == 0))
+            return float4(spatial, 0);
+        previousUV = uv - object.xy;
+    }
+    else
+    {
+        // Match the native camera reprojection, including its projection offset.
+        float3 ray = float3((1 - 2 * uv) * s_eye_ray_corner.xy / s_eye_ray_corner.z, 1);
+        float4 view = float4(depth * ray, 1);
+        float3 world = mul(m_V2W, view);
+        float3 oldView = mul(prev_view_matrix_parameter, float4(world, 1)).xyz;
+        float4 oldClip = mul(m_P, float4(oldView, 1));
+        float4 clip = mul(m_P, view);
+        if (min(clip.w, oldClip.w) <= 0)
+            return float4(spatial, 0);
+        previousUV = uv + float2(0.5, -0.5) * (oldClip.xy / oldClip.w - clip.xy / clip.w);
+    }
+    // Test the footprint of the sample actually used, including object motion.
+    if (!all(previousUV >= loUV && previousUV <= hiUV))
+        return float4(spatial, 0);
+
+    float3 history = t_previous_frame_color.SampleLevel(s_linear, previousUV, 0).rgb;
+    float2 zAcross = float2(t_position.Load(int3(max(pixel - int2(1, 0), 0), 0)).x,
+                            t_position.Load(int3(min(pixel + int2(1, 0), last), 0)).x);
+    float2 zDown = float2(t_position.Load(int3(max(pixel - int2(0, 1), 0), 0)).x,
+                          t_position.Load(int3(min(pixel + int2(0, 1), last), 0)).x);
+    restrict_depth_pair(depth, zAcross, centre, west, east);
+    restrict_depth_pair(depth, zDown, centre, north, south);
+    float3 low = min(centre, min(min(west, east), min(north, south)));
+    float3 high = max(centre, max(max(west, east), max(north, south)));
+    // Clip towards the current pixel along the RGB line. This rejects stale
+    // colour in a newly revealed region without changing the hue of an edge.
+    float3 delta = history - centre;
+    float3 room = float3(delta.x >= 0 ? high.x - centre.x : centre.x - low.x,
+                         delta.y >= 0 ? high.y - centre.y : centre.y - low.y,
+                         delta.z >= 0 ? high.z - centre.z : centre.z - low.z);
+    float3 allowed = saturate((room + 1.0 / 255.0) / max(abs(delta), 1.0 / 255.0));
+    float trust = min(allowed.x, min(allowed.y, allowed.z));
+    // Two raw jittered frames get equal weight whenever reprojection agrees,
+    // including fast pans. Fall back to the spatial estimate as trust drops.
+    return float4(lerp(spatial, centre + 0.5 * delta * trust, trust), 0);
+}
