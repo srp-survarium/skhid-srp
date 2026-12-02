@@ -1,8 +1,8 @@
-# Patch 274: borderless fullscreen (borderless.rs; docs/notes/borderless.md).
+# Patch 275: borderless fullscreen (borderless.rs; docs/notes/borderless.md).
 # The sites are sites_026g.tsv's; each acts only in a run whose user.cfg had
 # `srp_borderless on` at the start (patch 83 reads it).
 name = "borderless"
-patch = 274
+patch = 275
 uses = ["hud_options"]
 
 # initialize_swap_chain before the engine's CreateSwapChain: the flip model

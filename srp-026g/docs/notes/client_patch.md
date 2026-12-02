@@ -5620,7 +5620,7 @@ magazine runs dry, loads one round and stops; unaimed it fills the magazine.
   is 0xA1C0B8 or a magazine reload's: the sequences above, registers and stack kept. `cargo test`:
   `shell_reload_aim::tests`. **Not played.**
 
-### 3.126 Borderless fullscreen (written 2026-12-02, README patch 274; the rules: `borderless.md`) — PROVEN in the code, the engine's render output, cursor and window-size code run with Unicorn in both exes; built, not run on Windows, not played
+### 3.126 Borderless fullscreen (written 2026-12-02, README patch 275; the rules: `borderless.md`) — PROVEN in the code, the engine's render output, cursor and window-size code run with Unicorn in both exes; built, not run on Windows, not played
 
 Players: Alt+Tab out of the exclusive fullscreen loses the mouse, leaves the taskbar over the game, breaks
 stream capture; a window is slower and uneven. The owner: borderless fullscreen with a flip-model swap

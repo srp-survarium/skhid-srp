@@ -1,4 +1,4 @@
-//! Patch 274: borderless fullscreen (docs/notes/borderless.md). With the
+//! Patch 275: borderless fullscreen (docs/notes/borderless.md). With the
 //! Graphics tab's "Borderless" ticked (`srp_borderless`, read from user.cfg
 //! once at the start by patch 83, so it holds for the run), the game's
 //! fullscreen is a window without caption or frame covering its monitor,

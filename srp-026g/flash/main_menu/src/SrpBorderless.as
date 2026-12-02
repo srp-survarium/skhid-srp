@@ -6,7 +6,7 @@ package
 
     // The Graphics tab's "Borderless" checkbox on Fullscreen's row (docs/notes/borderless.md): the game's fullscreen
     // a window without a frame over its monitor instead of the exclusive one. Exe patch 83 keeps it in user.cfg
-    // (`srp_borderless`); the next start reads it (exe patch 274). Usable while the tab's Fullscreen checkbox is
+    // (`srp_borderless`); the next start reads it (exe patch 275). Usable while the tab's Fullscreen checkbox is
     // ticked, as it shows before Apply. Part of the Renderer's change of the tab (SrpRendererChoice: Apply saves
     // it, Cancel puts the saved one back, its "Applies after restart." note). The exe answers
     // ExternalInterface.call(NAME[, "1" or "0"]) with root.srp_check_option(NAME, label, saved, running), running

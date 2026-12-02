@@ -1,4 +1,4 @@
-//! What patch 274's borderless fullscreen asks of the engine's render output
+//! What patch 275's borderless fullscreen asks of the engine's render output
 //! and of Windows (docs/notes/borderless.md): the output at its sites, the
 //! monitor its fullscreen output is on, its window made a popup over that
 //! monitor, a flip-model swap chain made in the engine's place, that swap
@@ -96,7 +96,7 @@ const FACTORY5: [u8; 16] = [0xF5, 0xE1, 0x32, 0x76, 0x65, 0xEE, 0xCA, 0x4D, 0x87
 /// DXGI_FEATURE_PRESENT_ALLOW_TEARING.
 const FEATURE_ALLOW_TEARING: u32 = 0;
 
-/// The game's render output (res_render_output) at one of patch 274's sites,
+/// The game's render output (res_render_output) at one of patch 275's sites,
 /// for the hook's length.
 pub struct Output<'t> {
     output: raw::ResRenderOutput,
@@ -294,7 +294,7 @@ fn output_rect(output: NonNull<c_void>) -> Option<Rect> {
 /// The primary monitor: (0, 0) and SM_CXSCREEN by SM_CYSCREEN.
 fn primary() -> Option<Rect> {
     // SAFETY: GetSystemMetrics through the game's delayed user32 slot.
-    let (width, height) = unsafe { ((raw::engine_get_system_metrics)(0), (raw::engine_get_system_metrics)(1)) };
+    let (width, height) = unsafe { ((raw::engine_screen_metric)(0), (raw::engine_screen_metric)(1)) };
     Rect::of_sides(0, 0, width as i32, height as i32)
 }
 

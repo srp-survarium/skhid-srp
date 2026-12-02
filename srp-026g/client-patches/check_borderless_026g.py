@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run patch 274 (borderless fullscreen: rust/patches/src/borderless.rs, its lohooks of borderless.toml;
+"""Run patch 275 (borderless fullscreen: rust/patches/src/borderless.rs, its lohooks of borderless.toml;
 docs/notes/borderless.md, client_patch.md section 3.126) in the default build on a made-up render output,
 the original beside it.
 

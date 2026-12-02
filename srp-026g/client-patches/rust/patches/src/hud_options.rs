@@ -8,7 +8,7 @@
 //!
 //! - on_configs_loaded before user.cfg (`configs.start`, after patch 79):
 //!   the console variables `srp_hide_scores`, `srp_map_names`, `srp_hide_crosshair`
-//!   and `srp_dxvk`, the Graphics tab's `srp_borderless` (patch 274's), and the
+//!   and `srp_dxvk`, the Graphics tab's `srp_borderless` (patch 275's), and the
 //!   Gameplay tab's `srp_tank_autostart` (patch 252 reads it), saved in user.cfg, off by default, the hit marker list's
 //!   `srp_hide_hit_markers` (`off`, `hits`, `on`: [`HitMarkers`]),
 //!   the frame rate limit `srp_dxvk_frame_limit` (either renderer: [`own_frame_limit`]),
@@ -34,7 +34,7 @@
 //! - the process's start (`memory.allocate_arenas`, the engine's first
 //!   memory set-up, before the VRAM check's Direct3DCreate9 0xE9C3F and the
 //!   render device; every Direct3D DLL is a delayed import, so none has run
-//!   yet): `srp_borderless` handed to patch 274 (this run's fullscreen) and
+//!   yet): `srp_borderless` handed to patch 275 (this run's fullscreen) and
 //!   the renderer chosen ([`step`]). With Vulkan/DXVK picked in
 //!   user.cfg, the four DLLs it loads in `dxvk\`, no marker left and a Vulkan 1.4
 //!   device, DXVK's DLLs are loaded from `dxvk\` by their full paths, after
@@ -150,7 +150,7 @@ pub static TANK_AUTOSTART: Setting = Setting::new(c"srp_tank_autostart", c"st_sr
 pub static DXVK: Setting = Setting::new(c"srp_dxvk", c"st_srp_renderer_option");
 
 /// The Graphics tab's "Borderless" by Fullscreen: the next start reads it from
-/// user.cfg with the Renderer, and patch 274 makes that run's fullscreen a
+/// user.cfg with the Renderer, and patch 275 makes that run's fullscreen a
 /// borderless window (docs/notes/borderless.md).
 pub static BORDERLESS: Setting = Setting::new(c"srp_borderless", c"st_srp_borderless_option");
 

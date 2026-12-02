@@ -417,6 +417,15 @@ engine_action_push	0x242580	ECX:ring EDX:event	void engine_action_push(struct ac
 engine_dependent_actions	0x240170	ESP+4:receiver ESP+8:mapped ESP+12:state	void engine_dependent_actions(struct player_input_handler *handler, unsigned int action, unsigned int state)	stdcall	
 engine_player_sound_event	0x2a6470	ECX:player_equipment_sound_effect ESP+4:animation_callback_params	unsigned int engine_player_sound_event(struct player_equipment_sound_effect *effect, struct animation_callback_params *event)	thiscall	effect: MovementEffect, event: AnimationEvent -> u32
 engine_pose_damage	0x2da5b0	ECX:player ESP+4:requester	unsigned int engine_pose_damage(struct player *player, const void *requester)	thiscall
+engine_register_raw_input_devices	-	-	unsigned int engine_register_raw_input_devices(const void *devices, unsigned int count, unsigned int size)	dynamic
+engine_get_raw_input_data	-	-	unsigned int engine_get_raw_input_data(void *input, unsigned int command, void *data, unsigned int *size, unsigned int header)	dynamic
+engine_clip_cursor	-	-	unsigned int engine_clip_cursor(const void *rect)	dynamic
+engine_get_clip_cursor	-	-	unsigned int engine_get_clip_cursor(void *rect)	dynamic
+engine_get_client_rect	-	-	unsigned int engine_get_client_rect(void *window, void *rect)	dynamic
+engine_client_to_screen	-	-	unsigned int engine_client_to_screen(void *window, void *point)	dynamic
+engine_get_system_metrics	-	-	unsigned int engine_get_system_metrics(unsigned int which)	dynamic
+engine_create_window_ex_a	-	-	void *engine_create_window_ex_a(unsigned int ex_style, const char *class_name, const char *name, unsigned int style, unsigned int x, unsigned int y, unsigned int width, unsigned int height, void *parent, void *menu, void *instance, void *param)	dynamic
+engine_def_window_proc_a	-	-	unsigned int engine_def_window_proc_a(void *window, unsigned int message, unsigned int wparam, unsigned int lparam)	dynamic
 engine_fullscreen_output	0x3cfaf0	ECX:receiver	void *engine_fullscreen_output(struct res_render_output *output)	thiscall	
 engine_output_get_desc	IDXGIOutput+0x1c	-	unsigned int engine_output_get_desc(void *output, void *desc)	com	
 engine_factory_create_swap_chain	IDXGIFactory+0x28	-	unsigned int engine_factory_create_swap_chain(void *factory, void *device, void *desc, struct swap_chain **chain)	com	
@@ -424,5 +433,5 @@ engine_factory5_check_feature_support	IDXGIFactory5+0x70	-	unsigned int engine_f
 engine_swap_chain_present	IDXGISwapChain+0x20	-	unsigned int engine_swap_chain_present(struct swap_chain *chain, unsigned int interval, unsigned int flags)	com	
 engine_com_query_interface	-	-	unsigned int engine_com_query_interface(void *object, const void *iid, void **interface)	dynamic	
 engine_set_window_pos	0xaefec4	-	unsigned int engine_set_window_pos(void *window, void *after, unsigned int x, unsigned int y, unsigned int width, unsigned int height, unsigned int flags)	import	
-engine_get_system_metrics	0xaeff04	-	unsigned int engine_get_system_metrics(unsigned int index)	import	
 engine_get_monitor_info_a	0xaefe94	-	unsigned int engine_get_monitor_info_a(void *monitor, void *info)	import	
+engine_screen_metric	0xaeff04	-	unsigned int engine_screen_metric(unsigned int index)	import	

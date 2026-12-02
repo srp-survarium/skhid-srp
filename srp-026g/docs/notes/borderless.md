@@ -3,7 +3,7 @@
 Players' reports, relayed by the owner: in fullscreen Alt+Tab loses the mouse, leaves the taskbar over the
 game or breaks stream capture; in a window Alt+Tab works but the frame rate is lower and frames are uneven.
 The owner (2026-12): borderless fullscreen with a flip-model swap chain, "follow modern standards". Exe
-patch 274 (`client-patches/rust/patches/src/borderless.rs`); the engine's addresses and the reasoning are in
+patch 275 (`client-patches/rust/patches/src/borderless.rs`); the engine's addresses and the reasoning are in
 `client_patch.md` 3.126, the stock fullscreen in `dxvk-option.md` ("The fullscreen window", "The taskbar
 after Alt+Tab", "Refresh rate and fullscreen exits").
 

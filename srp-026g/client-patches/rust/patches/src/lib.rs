@@ -138,6 +138,7 @@ pub mod keyboard_layout;
 pub mod mouse_pitch;
 // patch 202: a line in the patches' log when the game cannot take the mouse
 pub mod mouse_acquire;
+pub mod raw_mouse;
 // patch 207: the lobby movie's srp_set_upgrade_value is the decal editor's 46 05
 pub mod upgrade_value;
 pub mod bake_cache;
@@ -252,5 +253,5 @@ pub mod startup_memory;
 pub mod shell_reload_aim;
 // patch 273: the recoil animations stay on in a sprint and a jump (no one-frame eye jump)
 pub mod sprint_recoil;
-// patch 274: borderless fullscreen, a flip-model swap chain (Settings, Graphics, "Borderless")
+// patch 275: borderless fullscreen, a flip-model swap chain (Settings, Graphics, "Borderless")
 pub mod borderless;
