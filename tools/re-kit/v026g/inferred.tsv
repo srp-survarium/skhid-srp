@@ -3778,3 +3778,5 @@ va	status	ref_021d	name
 0x001fcb00	inferred-high		survarium::player_input_times::allocate_node [descriptive]
 0x003d4010	inferred-medium		vostok::render::hw_buffer_pool_chunk::map_staging [descriptive]
 0x003d4080	inferred-medium		vostok::render::hw_buffer_pool_chunk::unmap_staging [descriptive]
+0x00320400	inferred-medium		survarium::create_body_part
+0x00329e00	inferred-medium		survarium::body_part::body_part

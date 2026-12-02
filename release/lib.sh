@@ -327,6 +327,21 @@ game_data_bin() {
     printf '%s\n' "$ROOT/srp-026g/target/release/srp-game-data"
 }
 
+# Our srp-lobby-tables (the lobby's tables of the game data, made of the files a content build
+# makes: what each item can roll, the weapons' second sights; movie.json derived):
+# $SRP_LOBBY_TABLES_BIN, else built from this checkout (at nice 10).
+lobby_tables_bin() {
+    if [[ -n ${SRP_LOBBY_TABLES_BIN:-} ]]; then
+        printf '%s\n' "$SRP_LOBBY_TABLES_BIN"
+        return
+    fi
+    say "building srp-lobby-tables (srp-026g, nix develop) ..." >&2
+    (cd "$ROOT" && nice -n 10 nix develop ./srp-026g -c bash -c \
+        'cd srp-026g && cargo build --quiet --release -p survarium --bin srp-lobby-tables') >&2 ||
+        die "srp-lobby-tables did not build"
+    printf '%s\n' "$ROOT/srp-026g/target/release/srp-lobby-tables"
+}
+
 # Our srp-check-game-data (what srp checks of its game data at start):
 # $SRP_CHECK_GAME_DATA_BIN, else built from this checkout (at nice 10).
 check_data_bin() {

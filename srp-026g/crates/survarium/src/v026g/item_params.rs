@@ -12,7 +12,7 @@ use binary_config_parser::tree::{ConfigError, ConfigValue};
 use srp_validate::world::{Artefact, Chamber, GunState};
 
 use super::dictionary::Dictionary;
-use super::game_data::{GameData, GameDataError};
+use super::game_data::{GameDataError, GameFiles};
 
 /// The most default modifications an item may have. The client keeps them in a `buffer_vector<u32>`
 /// of eight inside the item (the item's constructor 0x2CB310: begin item+0x240, capacity +0x20 bytes,
@@ -347,7 +347,10 @@ pub fn all() -> &'static [ItemParams] {
 
 /// One row for each item of `dictionary`, by `dict_id`, from its config in
 /// `data` (`cfg_name`), which each must have.
-pub fn derive(data: &GameData, dictionary: &Dictionary) -> Result<Vec<ItemParams>, GameDataError> {
+pub fn derive<F: GameFiles + ?Sized>(
+    data: &F,
+    dictionary: &Dictionary,
+) -> Result<Vec<ItemParams>, GameDataError> {
     let mut rows = Vec::with_capacity(dictionary.items.len());
     for item in &dictionary.items {
         let path = item.cfg_name.as_str();
@@ -363,10 +366,10 @@ pub fn derive(data: &GameData, dictionary: &Dictionary) -> Result<Vec<ItemParams
         // default bonus and no base rarity, a premium armour piece only its
         // plain piece's default and no base rarity, as their patched configs
         // say (srp refuses other data at start, `golden::check`).
-        if super::golden::is_golden_weapon_name(&item.name) {
+        if super::golden::is_golden_weapon_item(item) {
             row.default_modifications = &[];
             row.base_rarity_level = 0;
-        } else if let Some(bonuses) = super::golden::armour_bonuses(&item.name) {
+        } else if let Some(bonuses) = super::golden::armour_bonuses_of(item) {
             let plain: Vec<u32> = row
                 .default_modifications
                 .iter()

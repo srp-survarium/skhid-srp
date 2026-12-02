@@ -518,8 +518,8 @@ Not done:
    stacked under the scope on the Attachments page in armour's three decal places, only the kinds
    the weapon takes. What goes on a weapon is the items dictionary's `items_compatibility` pairs of
    all three kinds (`UpgradeWindow.attachmentPairs`); a pair's kind is the shop's scope range or
-   `survarium.data.ModuleKinds`, the table `ids.py --movie` writes from `ids.tsv` (check
-   `module-kinds`). A muzzle device and a grip that do not go together are refused by the server
+   `survarium.data.ModuleKinds`, the table `ids.py` makes of `ids.tsv` at every build of the movie
+   (movie.json `made`). A muzzle device and a grip that do not go together are refused by the server
    with their own text (`st_srp_attach_unfit`), and the slot shows what the weapon holds again at
    the account's update. An account's load checks each record's slot, not yet the pair the weapon
    holds.

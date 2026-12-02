@@ -14,17 +14,20 @@ Without --live, the factors are sight_factors.tsv's. A weapon aimed through a se
 as that optic does when it is the scope (update_camera 0x1F3480: the camera's zoom 1 + (fov_factor - 1)
 x aim, its near plane (1 + (near_plane_factor - 1) x aim) x 0.05): client patch 161 reads them from the
 items dictionary's srp_sight_views, one row an optic, {sight: its dict id, fov: [fov_factor,
-near_plane_factor]}. The optics are every one the lobby's SecondSights table offers (that table is the
-listed weapon-modules pack's record's: second_sights.py --check), their items ids.tsv's.
+near_plane_factor]}. The optics are every one a gun of the listed weapon-modules pack's record takes as
+its second sight (the record beside the pack release/content.tsv lists, in the main checkout's
+private/content-packs; the lobby's SecondSights is made of the same table at its build), their items
+ids.tsv's.
 """
 import json
+import re
 import struct
+import subprocess
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SCRIPTS = HERE.parent
-SIGHTS = SCRIPTS.parent / 'flash/lobby_menu/tables/survarium/data/SecondSights.tsv'
 FACTORS = HERE / 'sight_factors.tsv'
 EDIT = SCRIPTS / 'content-edit/sight-views-1.json'
 ABOUT = ("The second sights' world zoom (client patch 161, docs/notes/second-sights.md): under each optic the lobby's "
@@ -36,13 +39,34 @@ HEAD = ('# The optics a weapon takes as a second sight and their items\' zoom fa
         '# optic\titem\tfov_factor\tnear_plane_factor\n')
 
 
+def listed_record():
+    root = HERE.parents[2]
+    (version,) = re.findall(r'^pack\tweapon-modules@([^\t]+)\t', (root / 'release/content.tsv').read_text(), re.M)
+    common = subprocess.run(['git', '-C', str(root), 'rev-parse', '--path-format=absolute', '--git-common-dir'],
+                            check=True, capture_output=True, text=True).stdout.strip()
+    return Path(common).parent / 'private/content-packs' / f'weapon-modules-{version}.modules-069d.json'
+
+
 def optics():
-    """The optic dict ids SecondSights offers."""
-    rows = [line.split('\t') for line in SIGHTS.read_text().splitlines() if line.startswith('fits\t')]
-    found = sorted({int(optic) for _, _, optic, _ in rows})
+    """The optic dict ids a gun item of the listed record takes as its second sight: its plan's fits, or
+    its base gun's when it takes those (`fits_like`)."""
+    record = json.loads(listed_record().read_text())
+    ids = {}
+    for line in (HERE / 'ids.tsv').read_text().splitlines():
+        if line and not line.startswith('#'):
+            module, dict_id = line.split('\t')[:2]
+            ids[module] = int(dict_id)
+    guns, found = record['guns'], set()
+    for name, (_, donor) in record['items'].items():
+        gun = guns.get(donor) or guns.get(name)
+        if gun is None:
+            continue
+        base = guns.get(gun.get('fits_like') or donor, gun)
+        plan = base if base.get('plan', {}).get('fits') else gun
+        found |= {ids[fit['module']] for fit in plan.get('plan', {}).get('fits', []) if fit.get('kind') == 'second_sight'}
     if not found:
-        sys.exit(f'{SIGHTS} offers no second sight')
-    return found
+        sys.exit(f'{listed_record()} has no second sight')
+    return sorted(found)
 
 
 def items():
@@ -126,7 +150,7 @@ def main():
             print(f'{path} is not what its sources give: run sight_views.py', file=sys.stderr)
         if wrong:
             sys.exit(1)
-        print(f'{EDIT.name}: as {FACTORS.name} and {SIGHTS.name} give' + (f', the factors as {live} has them' if live else ''))
+        print(f'{EDIT.name}: as {FACTORS.name} and {listed_record().name} give' + (f', the factors as {live} has them' if live else ''))
         return
     EDIT.write_text(text)
     print(f'{EDIT}: {len(json.loads(text)["add_value"][0]["value"])} optics')

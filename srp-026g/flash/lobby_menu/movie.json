@@ -5,5 +5,15 @@
   "movie_sha256": "3ca94f2aa3d56da554e25c3ce24e3c5e6620368942fab728a90a2528c8b18a60",
   "data": {
     "survarium/data/ModificationValues": "srp-026g/scripts/content-edit/modifications.tsv"
+  },
+  "made": {
+    "survarium/data/ModuleKinds": "srp-026g/scripts/weapon-modules/ids.py",
+    "survarium/data/AttachmentStats": "srp-026g/scripts/weapon-modules/ids.py",
+    "survarium/data/ItemCopies": "srp-026g/scripts/content-edit/item_copies.py"
+  },
+  "derived": {
+    "survarium/data/ItemRolls": ["dict_id", "kinds"],
+    "survarium/data/RollKinds": ["kind", "prop", "icon", "values"],
+    "survarium/data/SecondSights": {"fits": ["weapon:int", "optic:int", "sides:int"]}
   }
 }

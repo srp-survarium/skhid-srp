@@ -1,0 +1,5 @@
+# The harness's own (check.sh --derived): the HK416 takes the DeltaPoint Pro and the RSA-S as its
+# second sight on either side (WeaponKitHarness.as WIDE_RIFLE, OPTIC_A, OPTIC_B), as the game data does.
+list	weapon:int	optic:int	sides:int
+fits	2218	2112	3
+fits	2218	2116	3

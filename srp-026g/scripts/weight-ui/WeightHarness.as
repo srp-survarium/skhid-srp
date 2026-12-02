@@ -92,8 +92,8 @@ package {
    new Container("weapons",1,1,new BitmapData(1,1,true,0),false,1,0,0,false);
    var Descriptor:Class=domain.getDefinition("survarium.data.ItemDescriptor") as Class;
    var descriptor:Object=new Descriptor("weapon-shop-check");
-   var Ids:Object=domain.getDefinition("survarium.constants.ItemDictId");
-   var golden:int=Ids.GOLDEN_WEAPONS[0];
+   var Copies:Object=domain.getDefinition("survarium.data.ItemCopies");
+   var golden:int=Copies.copy[0].dict;
    var specs:Array=[[2229,-.05],[363,0],[9000,.05],[golden,.05]];
    var descriptors:Array=[],offers:Array=[];
    for each(var spec:Array in specs) {
