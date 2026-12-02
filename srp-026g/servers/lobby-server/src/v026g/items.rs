@@ -29,6 +29,7 @@
 use session::LockExt;
 use session::v026g::items_rules::{self, Detached, ItemError, RerollWindow};
 use session::v026g::wire;
+use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::lobby::requests::id;
 use survarium::v026g::lobby::{self, Crafted};
 
@@ -257,6 +258,27 @@ impl Core<'_> {
     }
 
     // ----------------------------------------------------------- craft
+
+    /// `46 0B <item>`: the item switched to its other form; the account
+    /// answers it, as after a move. Not for a worn item while the account
+    /// waits for or plays a match (`visor-switch.md`: the lobby only).
+    pub(super) fn switch_form(&mut self, who: &Who, item_id: u32) {
+        let busy = self.player(who.addr).is_some_and(|player| {
+            player.queued_since.is_some()
+                || player.in_match.is_some_and(|id| self.matches.contains_key(&id))
+        });
+        let switched = items_rules::switch_form(
+            &mut who.account.locked(),
+            Dictionary::shared(),
+            item_id,
+            busy,
+        );
+        match switched {
+            Ok(form) => log::info!("{} switched item {item_id} to dict {form}", who.name),
+            Err(why) => log::info!("{}: a switch of item {item_id} refused: {why}", who.name),
+        }
+        self.item_changed(who);
+    }
 
     /// `46 09 <item> <donor>`.
     pub(super) fn craft(&mut self, who: &Who, item_id: u32, donor: u32) {

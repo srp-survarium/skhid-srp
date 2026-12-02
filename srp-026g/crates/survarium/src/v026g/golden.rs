@@ -139,9 +139,12 @@ pub fn plain_name(name: &str) -> Option<&'static str> {
         .map(|plain| plain.name.as_str())
 }
 
-/// The item `dict_id` counts as in a craft: a golden item's plain item;
-/// anything else itself.
+/// The item `dict_id` counts as in a craft: a golden item's plain item,
+/// another form's base item (the closed Keeper's open one); anything else
+/// itself.
 pub fn kin(dict_id: u16) -> u16 {
+    let dictionary = Dictionary::shared();
+    let dict_id = dictionary.item(dict_id).and_then(|item| item.form_of).unwrap_or(dict_id);
     golden(dict_id)
         .and_then(|item| item.like)
         .unwrap_or(dict_id)
