@@ -673,8 +673,6 @@ from the side, the bullet from the eye along the view	z boku: pocisk od oka wzd�
 custom	własna
 Up	W górę
 Side	W bok
-Rate	Tempo
-Power	Wykładnik
 Camera wobble	Chwianie kamery
 Gun kick	Szarpnięcie broni
 Custom gun	Własna broń
@@ -1053,10 +1051,41 @@ Shown name (empty: from the user name)	Widoczna nazwa (puste: z loginu)
 User name the player will sign in with	Login, którym gracz będzie się logował
 expired {0} UTC	wygasło {0} UTC
 until {0} UTC	do {0} UTC
-Recovery delay	Opóźnienie powrotu
 Kick time	Czas szarpnięcia
 Climb limit	Limit podrzutu
 First shot	Pierwszy strzał
 First shot after	Pierwszy strzał po
 Aimed	Przy celowaniu
 Crouched	W kucki
+Way back	Powrót
+Taper	Wygasanie
+Delay	Opóźnienie
+Pull	Przyciąganie
+Build-up	Narastanie
+Brake	Hamulec
+shot interval	odstęp między strzałami
+offset	odchylenie
+speed back	prędkość powrotu
+kick	szarpnięcie
+climb	podrzut
+default	domyślnie
+Shots the gun fires in a minute.	Ile strzałów broń oddaje na minutę.
+How far one shot pushes your view up. Each shot picks a random amount between min and max.	Jak mocno jeden strzał podrzuca widok w górę. Każdy strzał losuje wartość między min a max.
+Each shot also pushes the view left and right by random amounts, and it moves by the difference. Same ranges: it shakes without drifting; bigger right: it drifts right.	Każdy strzał pcha też widok w lewo i w prawo o losową wartość, a widok przesuwa się o różnicę. Równe zakresy: trzęsie, ale nie znosi; większe w prawo: znosi w prawo.
+How far each shot tilts the camera up, in degrees; the bullets go with it. Negative: down.	Jak mocno każdy strzał przechyla kamerę w górę, w stopniach; pociski lecą razem z nią. Ujemne: w dół.
+How far each shot tilts the camera to the right, in degrees; the bullets go with it. Negative: left.	Jak mocno każdy strzał przechyla kamerę w prawo, w stopniach; pociski lecą razem z nią. Ujemne: w lewo.
+How long shots keep their full kick as the view climbs, sideways too. Higher: the gun keeps climbing hard; lower: the kick fades early.	Jak długo strzały trzymają pełne szarpnięcie, gdy widok idzie w górę; w bok tak samo. Więcej: broń dalej mocno podbija; mniej: szarpnięcie wcześnie słabnie.
+Halfway to the climb limit: Taper 1 leaves half the kick, Taper 2 three quarters, Taper 0.5 under a third.	W połowie drogi do limitu podrzutu: Wygasanie 1 zostawia połowę szarpnięcia, Wygasanie 2 trzy czwarte, Wygasanie 0,5 mniej niż jedną trzecią.
+Once the view has climbed this high, shots stop pushing it up, and close to it they barely kick (see Taper). Lower: the gun stops climbing sooner.	Gdy widok wejdzie tak wysoko, strzały przestają go podrzucać, a blisko tej granicy ledwo szarpią (zob. Wygasanie). Mniej: broń wcześniej przestaje się wspinać.
+How long one kick takes to reach its full height. 0: an instant snap; longer: a smoother push.	Ile trwa, zanim jedno szarpnięcie osiągnie pełną wysokość. 0: natychmiastowy skok; dłużej: płynniej.
+Kick of a first shot: after a pause, a reload or taking the gun out. 2 = twice the kick, 0.5 = half.	Szarpnięcie pierwszego strzału: po przerwie, przeładowaniu lub wyjęciu broni. 2 = dwa razy mocniej, 0,5 = o połowę słabiej.
+Stop firing this long and the next shot counts as a first shot again.	Przestań strzelać na tyle czasu, a następny strzał znowu liczy się jako pierwszy.
+Kick while aiming down the sights. 0.5 = half the kick.	Szarpnięcie przy celowaniu przez przyrządy. 0,5 = o połowę słabiej.
+Kick while crouching, still or moving. 0.5 = half the kick.	Szarpnięcie w kucki, w miejscu lub w ruchu. 0,5 = o połowę słabiej.
+How long the view stays up after you stop firing before it starts to come back, counted from when the gun could have fired again.	Jak długo widok zostaje w górze po tym, jak przestaniesz strzelać, zanim zacznie wracać; liczone od chwili, gdy broń mogłaby znowu strzelić.
+How fast the view comes back down. Higher: faster, but far too high and it shakes.	Jak szybko widok wraca w dół. Więcej: szybciej, ale za dużo i zaczyna trząść.
+Extra pull that grows the longer the view stays up. Higher: it snaps back harder and can dip below where you aimed.	Dodatkowe przyciąganie, które rośnie, im dłużej widok jest w górze. Więcej: mocniej ściąga i może zejść poniżej miejsca, w które celowałeś.
+Leave at 0, as every stock gun has it. Higher makes the view jerk back at once and swing.	Zostaw 0, jak w każdej broni z gry. Więcej: widok od razu szarpie z powrotem i się buja.
+How far the gun jumps back toward you on a shot while aiming. Only what you see: the bullets do not move.	Jak daleko broń odskakuje do ciebie przy strzale, gdy celujesz. Tylko obraz: pociski się nie przesuwają.
+How far the sight jumps up on a shot while aiming, in degrees (negative: down). Only what you see: the bullets do not move.	Jak wysoko celownik broni podskakuje przy strzale, gdy celujesz, w stopniach (ujemne: w dół). Tylko obraz: pociski się nie przesuwają.
+How far the sight jumps to the right on a shot while aiming, in degrees (negative: left). Only what you see: the bullets do not move.	Jak daleko celownik broni ucieka w prawo przy strzale, gdy celujesz, w stopniach (ujemne: w lewo). Tylko obraz: pociski się nie przesuwają.
