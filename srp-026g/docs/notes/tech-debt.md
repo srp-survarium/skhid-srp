@@ -9,7 +9,7 @@ Known shortcuts and special cases to revisit; one bullet each, with where it liv
 - **Premium armour's experience and reputation bonuses are granted modifications, not config defaults**
   (2026-10-22): the golden weapons' special cases extended to the four pieces (`like` and `start` in
   `scripts/content-edit/items.tsv`, `golden::check`, the lobby's
-  `ItemDictId.PREMIUM_ARMOUR*` and `ItemFactory.BONUS_UI`), so that they can be rerolled. See
+  `ItemCopies` and `ItemFactory.BONUS_UI`), so that they can be rerolled. See
   [premium_armour.md](premium_armour.md).
 - **The lobby keeps its own copy of the values each bonus rolls** (2026-10-22): the movie gets no
   modification id, so `ModificationRolls.ROLLS` (by property) decides gold and the reroll window's

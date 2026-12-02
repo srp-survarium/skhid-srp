@@ -205,17 +205,17 @@ def game_data_bin():
     return ROOT / 'srp-026g' / 'target' / 'release' / 'srp-game-data'
 
 
-def lobby_rolls_bin():
-    if os.environ.get('SRP_LOBBY_ROLLS_BIN'):
-        return Path(os.environ['SRP_LOBBY_ROLLS_BIN'])
-    run(['cargo', 'build', '--quiet', '--release', '-p', 'survarium', '--bin', 'srp-lobby-rolls'], cwd=ROOT / 'srp-026g')
-    return ROOT / 'srp-026g' / 'target' / 'release' / 'srp-lobby-rolls'
+def lobby_tables_bin():
+    if os.environ.get('SRP_LOBBY_TABLES_BIN'):
+        return Path(os.environ['SRP_LOBBY_TABLES_BIN'])
+    run(['cargo', 'build', '--quiet', '--release', '-p', 'survarium', '--bin', 'srp-lobby-tables'], cwd=ROOT / 'srp-026g')
+    return ROOT / 'srp-026g' / 'target' / 'release' / 'srp-lobby-tables'
 
 
 def derived(tree, setup, files, work):
     """The folder of a movie tree's derived tables (movie.json `derived`, flash_tree.derived_tables), made
     of the game the setup mounts with the inputs' gameplay/ files over it, as release/build-content makes
-    them of what it builds (srp-lobby-rolls); None for a tree that has none."""
+    them of what it builds (srp-lobby-tables); None for a tree that has none."""
     import flash_tree
     if not flash_tree.load(tree).get('derived'):
         return None
@@ -228,7 +228,7 @@ def derived(tree, setup, files, work):
                 shutil.copyfile(data, over / path)
             else:
                 (over / path).write_bytes(data)
-    run([lobby_rolls_bin(), *setup.layers, '--dir', over, '--out', out])
+    run([lobby_tables_bin(), *setup.layers, '--dir', over, '--out', out])
     return out
 
 

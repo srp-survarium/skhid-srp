@@ -15,9 +15,10 @@ it for good and still gets the new one after a rebuild.
 <revision>: the Skhid patch revision the configs were read at (stock 0.26g
 when left out); the page says so in its header.
 
-assets/ (next to this script) gives the HUD doll, the modification icons and
-the font; the icons dir holds the item icons as <config name>.webp
-(assets/tools/regenerate.sh). Without it the page has no item pictures.
+assets/ (next to this script) gives the HUD doll and the font; the icons dir
+holds the item icons as <config name>.webp, and the modification icons are in
+mods/ beside it (assets/tools/build_icons.py). Without it the page has no item
+or modification pictures.
 """
 import base64
 import hashlib
@@ -90,16 +91,21 @@ skill_icons = os.path.join(here, "..", "..", "servers", "web-server", "skills", 
 data["skill_icons"] = {str(s["id"]): uri(os.path.join(skill_icons, f"{s['id']}.webp"), "image/webp")
                        for s in (data.get("skills") or {}).values()
                        if os.path.isfile(os.path.join(skill_icons, f"{s['id']}.webp"))}
-data["mod_icons"] = {name.removeprefix("mod_icon_").removesuffix(".png"): uri(os.path.join(assets, "mod_icons", name), "image/png")
-                     for name in os.listdir(os.path.join(assets, "mod_icons"))}
-# assets/mod_icons are cells of lobby_menu.swf's LobbyMenu_ModifierIcons
-# (character 3279, 38 px, column-major): one for each the page shows.
+# The modification icons the page shows: cells of lobby_menu.swf's
+# LobbyMenu_ModifierIcons as the build cuts them (mods/ beside the icons dir),
+# the recovery gear's white (<n>.glyph.png).
 recovery = data.get("recovery") or {}
-shown = {m["icon"] for m in data["mods"].values()} | {(recovery.get("gear") or {}).get("icon")} \
+gear = (recovery.get("gear") or {}).get("icon")
+shown = {m["icon"] for m in data["mods"].values()} | {gear} \
     | {line.get("icon") for b in (recovery.get("boosters") or {}).values() for line in b["card"]}
-missing = sorted(str(i) for i in shown - {None} if str(i) not in data["mod_icons"])
-if missing:
-    sys.exit(f"no assets/mod_icons/mod_icon_<n>.png for modification icons {', '.join(missing)}")
+data["mod_icons"] = {}
+if icons_dir:
+    mods_dir = os.path.join(os.path.dirname(os.path.normpath(icons_dir)), "mods")
+    for icon in sorted(shown - {None}):
+        path = os.path.join(mods_dir, f"{icon}{'.glyph' if icon == gear else ''}.png")
+        if not os.path.isfile(path):
+            sys.exit(f"no {path} for modification icon {icon}: no such cell of LobbyMenu_ModifierIcons")
+        data["mod_icons"][str(icon)] = uri(path, "image/png")
 # Top-down maps: the scale and heights go in the page, the images ship beside
 # it as maps/<key>.webp and load when a map is picked.
 with open(os.path.join(assets, "maps", "maps.json"), encoding="utf-8") as f:

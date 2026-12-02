@@ -41,7 +41,7 @@ OLDER = {
 
 def build(movie, tools, report=print, originals=None, derived=None):
     """The lobby movie from source (bytes); `derived` the folder of the tables made of the game data it
-    ships with (flash_tree.derived_tables: what each item can roll, srp-lobby-rolls)."""
+    ships with (flash_tree.derived_tables: what each item can roll, the second sights; srp-lobby-tables)."""
     digest = hashlib.sha256(movie.read_bytes()).hexdigest()
     if digest in OLDER:
         raise ValueError(f"This is {OLDER[digest]} lobby movie; give revision 24's (resources.db.patch_24)")
@@ -59,7 +59,7 @@ def main():
     parser.add_argument("--originals", type=Path, default=None,
                         help="where the originals glyphs.tsv takes fonts' glyphs from are (flash_tree.py --originals)")
     parser.add_argument("--derived", type=Path, default=None,
-                        help="the tables made of the game data the movie ships with (srp-lobby-rolls --out); "
+                        help="the tables made of the game data the movie ships with (srp-lobby-tables --out); "
                              "empty without")
     args = parser.parse_args()
     if args.output.exists() or args.output.is_symlink():

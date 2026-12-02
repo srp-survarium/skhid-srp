@@ -24,7 +24,7 @@ use std::sync::OnceLock;
 use weapon_modules::{DictId, Malformed, Table, Wanted, resolve};
 pub use weapon_modules::{Kind, Refusal, Side};
 
-use super::game_data::{self, GameData};
+use super::game_data::{self, GameDataError, GameFiles};
 use super::scopes::SCOPE_SLOT;
 use super::weapon_kit::{self, GRIP_SLOT, MUZZLE_SLOT, SECOND_SIGHT_SLOT};
 
@@ -157,7 +157,7 @@ impl Modules {
     }
 
     /// The table of `data`; none when it has no such file.
-    pub fn of(data: &GameData) -> Result<Modules, Malformed> {
+    pub fn of<F: GameFiles + ?Sized>(data: &F) -> Result<Modules, Malformed> {
         match data.file(TABLE_PATH) {
             Some(bytes) => Modules::parse(bytes.to_vec()),
             None => Ok(Modules::NONE),
@@ -243,6 +243,43 @@ impl Modules {
         }
         resolve(gun, wanted).map(|_| ()).map_err(Unfit::Refused)
     }
+}
+
+/// The lobby's `SecondSights.tsv` of the game's files (`flash/lobby_menu/movie.json`, `derived`;
+/// `srp-lobby-tables`): a row `fits` a weapon and an optic it takes as its second sight, the sides it
+/// goes on a mask (1 left, 2 right: the lobby's `SightPlace.bit`), each side one the one fit check
+/// ([`Modules::check`]) lets the optic alone take. A weapon with no row has no second-sight slot; a
+/// data without the table, no row.
+pub fn lobby_second_sights<F: GameFiles + ?Sized>(
+    files: &F,
+) -> Result<(&'static str, String), GameDataError> {
+    let modules = Modules::of(files)
+        .map_err(|why| GameDataError(format!("{TABLE_PATH} does not parse: {why:?}")))?;
+    let mut rows = Vec::new();
+    for gun in modules.table.iter().flat_map(|table| table.guns()) {
+        let weapon = gun.dict().get();
+        for (optic, kind) in modules.fits(weapon) {
+            if kind != Kind::SecondSight || rows.iter().any(|&(w, o, _)| (w, o) == (weapon, optic)) {
+                continue;
+            }
+            let sides = [(Side::Left, 1), (Side::Right, 2)]
+                .into_iter()
+                .filter(|&(side, _)| {
+                    let fitted = Fitted::default().with(Kind::SecondSight, Some(optic)).on_side(side);
+                    modules.check(weapon, fitted).is_ok()
+                })
+                .fold(0, |mask, (_, bit)| mask | bit);
+            if sides != 0 {
+                rows.push((weapon, optic, sides));
+            }
+        }
+    }
+    rows.sort_unstable();
+    let mut text = String::from("list\tweapon:int\toptic:int\tsides:int\n");
+    for (weapon, optic, sides) in rows {
+        text.push_str(&format!("fits\t{weapon}\t{optic}\t{sides}\n"));
+    }
+    Ok(("SecondSights.tsv", text))
 }
 
 /// Tables made up for tests, this crate's and the crates' that use it.
