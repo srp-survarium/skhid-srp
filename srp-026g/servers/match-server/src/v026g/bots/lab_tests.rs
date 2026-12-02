@@ -7,8 +7,9 @@ use survarium::v026g::maps::RuleMode;
 use weapon_lab::wire::{Place, SaveId};
 use weapon_lab::{Entry, Stat, Table, Version, WeaponId};
 
-use super::guns::gun;
-use super::recoil::kick_of;
+use super::guns::{GUNS, derived_guns, gun};
+use super::recoil::{Kick, TOP_DEG_PER_UNIT, kick_of};
+use super::tests::{bench_tuning, soak_lab};
 use super::trace::Trace;
 use super::tuning::Tuning;
 use super::view::Clock;
@@ -45,7 +46,9 @@ pub(super) fn table(entries: &[(&str, Stat, f32)]) -> Table {
     let mut table = Table::EMPTY;
     for &(name, stat, value) in entries {
         let weapon = WeaponId::new(Dictionary::shared().item_named(name).unwrap().dict_id).unwrap();
-        table.insert(Entry::new(weapon, stat, value).unwrap()).unwrap();
+        table
+            .insert(Entry::new(weapon, stat, value).unwrap())
+            .unwrap();
     }
     table
 }
@@ -66,16 +69,21 @@ fn lab_of(table: Table, at: u32) -> Lab {
     lab
 }
 
-/// The Uzi at 900 a minute, 10 rounds, a 4 s reload, switched at `at`.
+/// The Uzi at 900 a minute, 10 rounds, a 4 s reload, a harder top kick
+/// coming back later.
+fn uzi_table() -> Table {
+    table(&[
+        ("uzi", Stat::Rpm, 900.0),
+        ("uzi", Stat::Magazine, 10.0),
+        ("uzi", Stat::Reload, 4.0),
+        ("uzi", Stat::TopMax, 4.0),
+        ("uzi", Stat::RecoilDelay, 0.2),
+    ])
+}
+
+/// [`uzi_table`] switched at `at`.
 fn lab(at: u32) -> Lab {
-    lab_of(
-        table(&[
-            ("uzi", Stat::Rpm, 900.0),
-            ("uzi", Stat::Magazine, 10.0),
-            ("uzi", Stat::Reload, 4.0),
-        ]),
-        at,
-    )
+    lab_of(uzi_table(), at)
 }
 
 #[test]
@@ -113,6 +121,7 @@ fn a_lab_bot_fires_by_the_values_in_force_at_the_tick_it_plays() {
         (held.rpm, held.magazine, held.reload_ms(0, 10)),
         (900, 10, 4_000)
     );
+    assert_eq!(held.kick(), Kick::in_lab("uzi", &uzi_table()));
     assert_eq!(held.kick().interval_s(), 60.0 / 900.0);
     assert_eq!(
         (
@@ -139,4 +148,32 @@ fn a_bot_of_any_other_match_keeps_todays_weapons() {
     assert_eq!(bot.reflex.held_gun(), *gun("uzi").unwrap());
     assert_eq!(bot.kits[0].0.primary.0, *gun("uzi").unwrap());
     assert_eq!(*bot.reflex.hands(), super::guns::Hands::of(&bot.kits[0].0));
+}
+
+/// A lab match plays as any other until its first switch, its bots' inputs
+/// to the bit; a switch that retunes their guns' kick changes them.
+#[test]
+fn a_lab_match_plays_as_any_other_until_its_switch() {
+    use std::hash::Hasher;
+    let soak = |lab: Option<&Lab>| soak_lab(2, 3, 0, None, 40, 3, bench_tuning(), lab);
+    let plain = soak(None);
+    let unswitched = soak(Some(&Lab::default()));
+    assert!(plain.shots > 0);
+    assert_eq!(
+        (plain.inputs.finish(), plain.shots),
+        (unswitched.inputs.finish(), unswitched.shots)
+    );
+    // Every bot gun's top kick three times the game data's from 10 s.
+    let dictionary = Dictionary::shared();
+    let mut harder = Table::EMPTY;
+    for gun in derived_guns().iter().chain(&GUNS) {
+        let weapon = WeaponId::new(dictionary.item_named(gun.item).unwrap().dict_id).unwrap();
+        let top = kick_of(gun.item).top(1.0) * TOP_DEG_PER_UNIT;
+        for stat in [Stat::TopMin, Stat::TopMax] {
+            // A gun of both lists once.
+            let _ = harder.insert(Entry::new(weapon, stat, 3.0 * top).unwrap());
+        }
+    }
+    let switched = soak(Some(&lab_of(harder, 10_000)));
+    assert_ne!(switched.inputs.finish(), plain.inputs.finish());
 }

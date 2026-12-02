@@ -4693,4 +4693,38 @@ mod tests {
         );
         assert_eq!(reflex.arms().unwrap().primary.0, uzi);
     }
+
+    /// A weapon lab switch with a kick under way: the weapon in hand kicks
+    /// by the table's rule from the switch, its climb so far kept; the
+    /// weapon not in hand gets its rule when it is taken.
+    #[test]
+    fn a_lab_switch_retunes_the_kick_under_way() {
+        use crate::v026g::bots::lab_tests::table;
+        use crate::v026g::bots::recoil::Kick;
+        use weapon_lab::Stat;
+        let arms = Arms {
+            pistol: guns::gun("tt_33").map(|gun| (*gun, 50)),
+            ..*Arms::of_role("flanker").unwrap()
+        };
+        let mut reflex = Reflex::armed(Some(arms));
+        reflex.in_hand();
+        assert_eq!(reflex.recoil.kick(), &kick_of("uzi"));
+        reflex.recoil.update(0);
+        reflex.recoil.mean_shot(0.0, hold_of(0));
+        reflex.recoil.update(50);
+        let climbed = reflex.recoil.y();
+        assert!(climbed > 0.0);
+        let table = table(&[
+            ("uzi", Stat::KickTime, 0.3),
+            ("uzi", Stat::TopMax, 4.0),
+            ("tt_33", Stat::TopMin, 3.0),
+        ]);
+        reflex.retune(50, |gun| gun.in_lab(&table));
+        assert_eq!(reflex.recoil.kick(), &Kick::in_lab("uzi", &table));
+        assert_eq!(reflex.recoil.y(), climbed);
+        assert_eq!(
+            reflex.hands().pistol.unwrap().gun.kick(),
+            Kick::in_lab("tt_33", &table)
+        );
+    }
 }

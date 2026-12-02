@@ -783,7 +783,12 @@ mod tests {
         use crate::v026g::bots::recoil::TOP_DEG_PER_UNIT;
         for today in derived_guns().iter().chain(&GUNS) {
             let lab = today.in_lab(&Table::EMPTY);
-            assert_eq!(lab.kick, KickRule::Lab(kick_of(today.item)), "{}", today.item);
+            assert_eq!(
+                lab.kick,
+                KickRule::Lab(kick_of(today.item)),
+                "{}",
+                today.item
+            );
             assert_eq!(
                 Gun {
                     kick: KickRule::GameData,
@@ -812,7 +817,10 @@ mod tests {
         let (kick, data) = (tt.kick(), kick_of("tt_33"));
         assert_eq!(kick.interval_s(), 60.0 / 450.0);
         assert_eq!(kick.top(0.0), 2.0 / TOP_DEG_PER_UNIT);
-        assert_eq!((kick.top(1.0), kick.side(0.3, 0.7)), (data.top(1.0), data.side(0.3, 0.7)));
+        assert_eq!(
+            (kick.top(1.0), kick.side(0.3, 0.7)),
+            (data.top(1.0), data.side(0.3, 0.7))
+        );
         // The Mosin's one-round loop: the reload over the magazine.
         let mosin = gun("mosin_nagant").unwrap();
         let lab = mosin.in_lab(&table(&[
@@ -824,6 +832,10 @@ mod tests {
         assert_eq!(lab.cycle_ms(), mosin.cycle_ms() - 2_167 + 1_000);
         // A gun with no chamber state chambers nothing.
         let svd = gun("svd").unwrap();
-        assert_eq!(svd.in_lab(&table(&[("svd", Stat::Chamber, 1.0)])).chamber_ms, 0);
+        assert_eq!(
+            svd.in_lab(&table(&[("svd", Stat::Chamber, 1.0)]))
+                .chamber_ms,
+            0
+        );
     }
 }

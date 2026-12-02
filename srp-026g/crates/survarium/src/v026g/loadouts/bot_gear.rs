@@ -340,8 +340,11 @@ pub fn weapon_recoil_over(
     });
     // a key that is there and no number is no value
     let key = |key: &str| {
-        over("recoil", key)
-            .or_else(|| table.get(key).map(|value| value.as_f32().unwrap_or(f32::NAN)))
+        over("recoil", key).or_else(|| {
+            table
+                .get(key)
+                .map(|value| value.as_f32().unwrap_or(f32::NAN))
+        })
     };
     let tuning = recoil::Tuning::parse(recoil::Keys {
         compensation_delay: key("compensation_delay"),

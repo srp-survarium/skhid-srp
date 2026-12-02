@@ -176,14 +176,25 @@ state, switched at one tick:
   that follow the reload keep their proportion to it (a pistol's or two barrels' from empty;
   a tube's one round is the reload over the magazine). A value the table does not name is the
   bots' own as outside the lab (`bots/guns.rs`; some are the clips' lengths, not the data's).
-- **Its recoil:** in a lab match, from its start, a bot's kick is the game data's `recoil`
-  block and `rpm` of its own gun with the table over them. The config's numbers are the units
-  `bots::recoil::Kick` holds (degrees; the exe divides the top range by 63.735 and the side
-  ranges by 21.48 as it loads them, and so does `Kick`). Outside the lab it stays `KICKS`:
-  six guns, the AK-74M's for every other.
+- **Its recoil:** a bot's recoil rule is patch 274's (`recoil.md`), the game data's for its
+  gun (`bot_gear::weapon_recoil`; `KickRule::GameData`). In a lab match its gun kicks by
+  `bot_gear::weapon_recoil_over`: its config's `recoil` block and `rounds_per_minute` with each
+  value the table names in place of its key, loaded the same way (`bots::recoil::Kick::in_lab`).
+  So the thirteen kick values (ranges, `recoil`, the three gains, shake) and the seven of patch
+  274 (the `recoil::Tuning`) are the table's where it names them, in the units the loader makes
+  of a config's numbers; `shake_time` is no part of the rule, so it changes nothing of a bot.
+  The shot interval is the fire rate in force. A `kick_time` the table does not name is the
+  config's, and with none in the config it follows the rate in force (`KickTime::Interval`);
+  one the table names is that time whatever the rate.
+- **No modifications:** the games apply a value so that a gun's built value keeps its
+  proportion to the base (above); a bot's gun has none (a bot kit is items, slots and
+  counts, `SlotItem`; `bot_gear` takes none of a player's modifications), and the bots' rule
+  takes no kit modifier (`recoil::Game::modified` is the identity), so for a bot the value the
+  table names is its gun's value.
 - **At the switch:** a magazine over the new size holds the new size (the ammo carried
-  stays); a trigger held, a reload, a bolt's wait and the kick go on at the new pace (a
-  reload's rest by the ratio of a whole reload from empty). Its kits get the new values too.
+  stays); a trigger held, a reload and a bolt's wait go on at the new pace (a
+  reload's rest by the ratio of a whole reload from empty), the kick under way by the new
+  rule, its climb so far kept (`Recoil::retune`). Its kits get the new values too.
 - **Its tick, not the clock:** a bot takes the values in force at each tick it decides
   (`Lab::in_force_at`). It decides up to two ticks ahead of the match clock
   (`encode::LEAD_TICKS`, 100 ms), so ticks it decided before the server relayed the switch

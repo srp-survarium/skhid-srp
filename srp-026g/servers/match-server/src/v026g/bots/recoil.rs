@@ -349,6 +349,71 @@ mod tests {
         assert_eq!(kick_of("no such weapon").rule, STILL);
     }
 
+    /// The weapon lab: each of the twenty recoil values and the fire rate a
+    /// table names is the rule's, in the units the loader takes the
+    /// config's to; the rest is the game data's.
+    #[test]
+    fn a_lab_kick_is_the_game_datas_with_the_tables_values() {
+        use crate::v026g::bots::lab_tests::table;
+        use recoil::{KickTime, SIDE_PER_UNIT, TOP_PER_UNIT};
+        use weapon_lab::Stat;
+        let data = kick_of("ak_74u").rule;
+        assert_eq!(Kick::in_lab("ak_74u", &Table::EMPTY), kick_of("ak_74u"));
+        // The kick and the rate alone: the tuning stays the game data's, a
+        // kick's time the shot interval of the new rate.
+        let named = |stat, value| Kick::in_lab("ak_74u", &table(&[("ak_74u", stat, value)])).rule;
+        assert_eq!(named(Stat::Rpm, 900.0), Weapon { kick: recoil::Kick { interval_s: 60.0 / 900.0, ..data.kick }, ..data });
+        assert_eq!(data.tuning.kick_time, KickTime::Interval);
+        // The camera shake's time is no part of the rule.
+        assert_eq!(named(Stat::ShakeTime, 3.0), data);
+        let lab = Kick::in_lab(
+            "ak_74u",
+            &table(&[
+                ("ak_74u", Stat::Rpm, 900.0),
+                ("ak_74u", Stat::LeftMin, 1.0),
+                ("ak_74u", Stat::LeftMax, 2.0),
+                ("ak_74u", Stat::RightMin, 3.0),
+                ("ak_74u", Stat::RightMax, 4.0),
+                ("ak_74u", Stat::TopMin, 5.0),
+                ("ak_74u", Stat::TopMax, 6.0),
+                ("ak_74u", Stat::ShakeMin, 0.25),
+                ("ak_74u", Stat::ShakeMax, 0.5),
+                ("ak_74u", Stat::Recoil, 1.5),
+                ("ak_74u", Stat::PidP, 7.0),
+                ("ak_74u", Stat::PidI, 8.0),
+                ("ak_74u", Stat::PidD, 9.0),
+                ("ak_74u", Stat::RecoilDelay, 0.12),
+                ("ak_74u", Stat::KickTime, 0.2),
+                ("ak_74u", Stat::RecoilLimit, 30.0),
+                ("ak_74u", Stat::FirstShot, 1.5),
+                ("ak_74u", Stat::FirstShotAfter, 0.4),
+                ("ak_74u", Stat::AimedRecoil, 0.5),
+                ("ak_74u", Stat::CrouchRecoil, 0.75),
+                ("uzi", Stat::TopMin, 9.0),
+            ]),
+        );
+        let over = |min: f32, max: f32, unit: f32| Range { min: min / unit, max: max / unit };
+        let kick = recoil::Kick {
+            left: over(1.0, 2.0, SIDE_PER_UNIT),
+            right: over(3.0, 4.0, SIDE_PER_UNIT),
+            top: over(5.0, 6.0, TOP_PER_UNIT),
+            shake: over(0.25, 0.5, 1.0),
+            power: 1.5,
+            gains: Gains { proportional: 7.0, integral: 8.0, derivative: 9.0 },
+            interval_s: 60.0 / 900.0,
+        };
+        let tuning = Tuning {
+            delay_ms: 120,
+            top_limit: 30.0 / TOP_PER_UNIT,
+            first_shot_after_ms: 400,
+            first_shot_scale: 1.5,
+            aimed_scale: 0.5,
+            crouch_scale: 0.75,
+            kick_time: KickTime::Ms(200),
+        };
+        assert_eq!(lab, Kick { item: "ak_74u", rule: Weapon { kick, tuning } });
+    }
+
     #[test]
     fn a_held_trigger_climbs_and_the_kick_comes_back_after_it() {
         let mut recoil = Recoil::new(kick_of("ak_74m"));

@@ -39,7 +39,7 @@ use survarium::v026g::match_msgs::TICK_MS;
 use super::body::{Fix, slide};
 use super::guns::{Arms, Gun};
 use super::kin::{Blend, Kinematics, TICK_S, forward, to_world};
-use super::recoil::{Cadence, Recoil, kick_of};
+use super::recoil::{Cadence, Recoil};
 use super::rng::Rng;
 use super::trace::Trace;
 use super::tuning::Tuning;
@@ -214,7 +214,7 @@ impl Game {
         let gun = Arms::fallback().primary.0;
         let body = |team| Body {
             gun,
-            recoil: Recoil::new(kick_of(gun.item)),
+            recoil: Recoil::new(gun.kick()),
             cadence: Cadence::default(),
             team,
             feet: Vec3::ZERO,
@@ -303,7 +303,7 @@ impl Game {
         body.carrying = None;
         // Weapon 1 in hand afresh.
         body.gun = Arms::fallback().primary.0;
-        body.recoil = Recoil::new(kick_of(body.gun.item));
+        body.recoil = Recoil::new(body.gun.kick());
         body.cadence = Cadence::default();
     }
 
@@ -351,11 +351,18 @@ impl Game {
                 // Another weapon taken, or a reload: no kick.
                 if gun.item != body.gun.item {
                     body.gun = gun;
-                    body.recoil = Recoil::new(kick_of(gun.item));
+                    body.recoil = Recoil::new(gun.kick());
                     body.recoil.update(tick);
                     body.cadence = Cadence::default();
-                } else if pressed[place] & key::RELOAD != 0 {
-                    body.recoil.reset();
+                } else {
+                    // A weapon lab switch: the kick under way by the new rule.
+                    if gun.kick != body.gun.kick {
+                        body.recoil.retune(gun.kick());
+                    }
+                    body.gun = gun;
+                    if pressed[place] & key::RELOAD != 0 {
+                        body.recoil.reset();
+                    }
                 }
                 body.yaw += turn.0;
                 let taken = body.recoil.turn(turn.1);
@@ -744,14 +751,16 @@ impl Decisions {
 
 /// How a soak run went.
 #[derive(Debug, Default)]
-struct Outcome {
+pub(super) struct Outcome {
+    /// Every input the bots made, hashed.
+    pub(super) inputs: std::hash::DefaultHasher,
     decisions: Decisions,
     winner: Option<u8>,
     end_s: f32,
     kills: [u32; 2],
     delivered: [u32; 2],
     stolen: u32,
-    shots: u32,
+    pub(super) shots: u32,
     hits: u32,
     walled: u32,
     hidden: u32,
@@ -800,6 +809,30 @@ fn soak_tuned(
     limit_s: u32,
     seed: u64,
     tuning: Tuning,
+) -> Outcome {
+    soak_lab(
+        per_team,
+        win,
+        tdm_tickets,
+        timed_s,
+        limit_s,
+        seed,
+        tuning,
+        None,
+    )
+}
+
+/// [`soak_tuned`] of a weapon lab match with `lab`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn soak_lab(
+    per_team: usize,
+    win: u32,
+    tdm_tickets: u32,
+    timed_s: Option<u32>,
+    limit_s: u32,
+    seed: u64,
+    tuning: Tuning,
+    lab: Option<&crate::v026g::weapon_lab::Lab>,
 ) -> Outcome {
     let world = soak_world();
     let teams: Vec<u8> = (0..2 * per_team).map(|p| u8::from(p >= per_team)).collect();
@@ -851,15 +884,17 @@ fn soak_tuned(
                 out.notes.extend(notes);
             }
         }
-        let (made, notes) = bots.poll(Clock {
+        let clock_now = Clock {
             clock,
             time_left_s: (limit_ms - clock) as f32 / 1000.0,
             total_s: limit_s as f32,
             playing: true,
-        });
+        };
+        let (made, notes) = bots.poll_lab(clock_now, lab);
         notes.iter().for_each(|note| out.decisions.note(note));
         out.notes.extend(notes);
         for made in made {
+            std::hash::Hash::hash(&format!("{made:?}"), &mut out.inputs);
             out.decisions.made(&made);
             // Every input keeps the rules: on the grid, ahead, in order,
             // no forbidden bit, a turn under π.
@@ -1816,7 +1851,7 @@ fn reset_peak_memory() {
     let _ = std::fs::write("/proc/self/clear_refs", "5");
 }
 
-fn bench_tuning() -> Tuning {
+pub(super) fn bench_tuning() -> Tuning {
     let mut tuning = Tuning::default();
     // The battery cheat instead of the fair battery knowledge.
     if std::env::var_os("SRP_BENCH_CHEAT").is_some() {
