@@ -89,6 +89,10 @@ pub struct CrossBody {
     pub share: f32,
     pub left: f32,
     pub give_up_left: f32,
+    /// Intensity pricing rule for `Collect` battery crossings (`Intent::zone_ok` only):
+    /// `None` on all general non-battery crossings, preserving exact `|_| 1.0` `hurt`
+    /// and unweighted crossing searches.
+    pub battery_hurt: Option<super::hazards::HurtTest>,
 }
 
 impl CrossBody {
@@ -98,7 +102,13 @@ impl CrossBody {
     pub fn searched() -> Self {
         let rows = super::tuning::ZoneSpend::default();
         let spend = rows.spend(super::tuning::ZoneErrand::Take { outside: 0 });
-        Self { budget: Budget::raw(1.0), share: spend.share, left: spend.left, give_up_left: rows.give_up_left }
+        Self {
+            budget: Budget::raw(1.0),
+            share: spend.share,
+            left: spend.left,
+            give_up_left: rows.give_up_left,
+            battery_hurt: None,
+        }
     }
 
     /// `me`'s body now, by `tuning`'s rule: its zone budget (`Budget::of_bot`: its pools `pools` and its armour
@@ -114,7 +124,19 @@ impl CrossBody {
         let budget = Budget::of_bot(me.health, pools, armour);
         let rows = super::plays::collect::zone_spend_rows(tuning);
         let spend = rows.spend(super::plays::collect::zone_errand(view, me));
-        Self { budget, share: spend.share, left: spend.left, give_up_left: rows.give_up_left }
+        Self {
+            budget,
+            share: spend.share,
+            left: spend.left,
+            give_up_left: rows.give_up_left,
+            battery_hurt: None,
+        }
+    }
+
+    /// Attaches intensity-weighted pricing strictly for `Collect` battery crossings (`Intent::zone_ok`).
+    pub fn with_battery_hurt(mut self, hurt: super::hazards::HurtTest) -> Self {
+        self.battery_hurt = Some(hurt);
+        self
     }
 
     /// The body pool (the health the old rules read).
@@ -161,7 +183,11 @@ pub fn crossable(tactics: &Tactics, node: NodeId, body: &CrossBody) -> bool {
     let hazards = &tactics.hazards;
     hazards.only_fixed_at(node) && {
         let thinnest = 2.0 * hazards.margin.max(CROSS_STEP_M);
-        body.leaves(hazards.cost_per_s(node, body.armour()) * (thinnest / CROSS_MPS))
+        let rate = match body.battery_hurt {
+            Some(rule) => hazards.leg_cost_per_s(&tactics.world.grid, node, body.armour(), rule),
+            None => hazards.cost_per_s(node, body.armour()),
+        };
+        body.leaves(rate * (thinnest / CROSS_MPS))
     }
 }
 
@@ -357,6 +383,53 @@ pub fn hurt(tactics: &Tactics, route: &Route, from_m: f32, to_m: f32, armour: Op
     walk.total()
 }
 
+/// Dose weight multiplier (metres per unit pool loss) for `Collect` battery crossings
+/// (`CrossBody::battery_hurt` only), steering A* along the same low-intensity fringe route
+/// priced by `collect::routed_crossing_on`.
+const BATTERY_DOSE_WEIGHT_M: f32 = 200.0;
+
+/// Intensity-weighted walk cost for `Collect` battery crossings only (`CrossBody::battery_hurt`).
+fn hurt_with(
+    tactics: &Tactics,
+    route: &Route,
+    from_m: f32,
+    to_m: f32,
+    armour: Option<&ZoneArmour>,
+    rule: super::hazards::HurtTest,
+) -> Cost {
+    let grid = &tactics.world.grid;
+    let d = (to_m - from_m).max(0.0);
+    let n = (d / CROSS_STEP_M).ceil().max(1.0) as usize;
+    let ds = d / n as f32;
+    let mut walk = super::zone_cost::WalkPrice::default();
+    for i in 0..n {
+        let point = route.floor_point(from_m + (i as f32 + 0.5) * ds);
+        match grid.locate(point, 0.6).filter(|&node| tactics.hazards.only_fixed_at(node)) {
+            Some(node) => tactics.hazards.leg_walk_step(&mut walk, grid, node, armour, rule, ds / CROSS_MPS),
+            None => walk.step(std::iter::empty(), armour, ds / CROSS_MPS, super::zone_cost::Cost::ZERO),
+        }
+    }
+    walk.total()
+}
+
+/// Walk cost of `route` for `body`: uses `hurt` (full `|_| 1.0` hit) on all general crossings,
+/// and intensity-weighted `hurt_with` strictly when `body.battery_hurt` is set (`Collect` battery crossings).
+pub fn hurt_for(tactics: &Tactics, route: &Route, from_m: f32, to_m: f32, body: &CrossBody) -> Cost {
+    match body.battery_hurt {
+        None => hurt(tactics, route, from_m, to_m, body.armour()),
+        Some(rule) => hurt_with(tactics, route, from_m, to_m, body.armour(), rule),
+    }
+}
+
+/// Per-floor A* weight (>= 1.0) for a `Collect` battery crossing (`CrossBody::battery_hurt`).
+fn battery_dose_weight(tactics: &Tactics, node: NodeId, armour: Option<&ZoneArmour>, rule: super::hazards::HurtTest) -> f32 {
+    let rate = tactics
+        .hazards
+        .leg_cost_per_s(&tactics.world.grid, node, armour, rule)
+        .most();
+    1.0 + rate.clamp(0.0, 100.0) * (BATTERY_DOSE_WEIGHT_M / CROSS_MPS)
+}
+
 /// A crossing's search from floor `from` to floor `to` for a bot of
 /// `health` ([`Tactics::start_crossing`] with [`crossable`]), counted. It
 /// keeps off the hard part of `filter` (the landings of jumps the body gave
@@ -377,18 +450,35 @@ pub fn start(
     count(Count::Searched);
     #[cfg(test)]
     let before = path::searches().expanded;
-    let route = tactics.start_crossing(
-        from,
-        to,
-        time,
-        side,
-        objective,
-        |n| filter.hard_open(&tactics.world.grid, n),
-        |n| crossable(tactics, n, body),
-        filter.reach(),
-        filter.walks(),
-        floors,
-    );
+    let route = if let Some(rule) = body.battery_hurt {
+        let weight = |node: NodeId| battery_dose_weight(tactics, node, body.armour(), rule);
+        tactics.start_crossing_weighted(
+            from,
+            to,
+            time,
+            side,
+            objective,
+            |n| filter.hard_open(&tactics.world.grid, n),
+            |n| crossable(tactics, n, body),
+            Some(&weight),
+            filter.reach(),
+            filter.walks(),
+            floors,
+        )
+    } else {
+        tactics.start_crossing(
+            from,
+            to,
+            time,
+            side,
+            objective,
+            |n| filter.hard_open(&tactics.world.grid, n),
+            |n| crossable(tactics, n, body),
+            filter.reach(),
+            filter.walks(),
+            floors,
+        )
+    };
     #[cfg(test)]
     expanded(path::searches().expanded - before);
     route
@@ -409,16 +499,31 @@ pub fn resume(
 ) -> Option<Option<Route>> {
     #[cfg(test)]
     let before = path::searches().expanded;
-    let route = tactics.resume_crossing(
-        planning,
-        from,
-        time,
-        side,
-        objective,
-        |n| filter.hard_open(&tactics.world.grid, n),
-        |n| crossable(tactics, n, body),
-        floors,
-    );
+    let route = if let Some(rule) = body.battery_hurt {
+        let weight = |node: NodeId| battery_dose_weight(tactics, node, body.armour(), rule);
+        tactics.resume_crossing_weighted(
+            planning,
+            from,
+            time,
+            side,
+            objective,
+            |n| filter.hard_open(&tactics.world.grid, n),
+            |n| crossable(tactics, n, body),
+            &weight,
+            floors,
+        )
+    } else {
+        tactics.resume_crossing(
+            planning,
+            from,
+            time,
+            side,
+            objective,
+            |n| filter.hard_open(&tactics.world.grid, n),
+            |n| crossable(tactics, n, body),
+            floors,
+        )
+    };
     #[cfg(test)]
     expanded(path::searches().expanded - before);
     route
@@ -445,7 +550,7 @@ pub const START_HEALTH: f32 = 0.7;
 /// bot under 0.6 health (10 before crossings), and bots died 10 s into a
 /// zone of 0.25 a second.
 pub fn still_borne(tactics: &Tactics, route: &Route, walked: f32, body: &CrossBody) -> bool {
-    body.leaves(hurt(tactics, route, walked, route.length(), body.armour()))
+    body.leaves(hurt_for(tactics, route, walked, route.length(), body))
 }
 
 /// [A390] The way out of a zone from floor `from` for `body` ([`Tactics::escape`] with `hard`, toward `goal`), by any way when
@@ -530,9 +635,15 @@ pub fn choose(
         let kept = plain.is_some();
         return (plain, false, kept, None);
     };
-    let cost = hurt(tactics, &crossed, 0.0, crossed.length(), body.armour());
-    // [zone start gate] Each pool the crossing takes from at `START_HEALTH` or more, not the body pool whatever it takes.
-    let gate = body.budget.reserve.start_refusal(cost, START_HEALTH);
+    let cost = hurt_for(tactics, &crossed, 0.0, crossed.length(), body);
+    // [zone start gate] Each pool the crossing takes from at `START_HEALTH` or more when entering
+    // from outside a zone; a bot already inside a fixed zone finishing a short leg is governed by
+    // `body.bears(cost)` without re-applying the start gate.
+    let gate = if tactics.hazards.only_fixed_at(from) {
+        None
+    } else {
+        body.budget.reserve.start_refusal(cost, START_HEALTH)
+    };
     let borne = cost.most() <= 0.0 || (gate.is_none() && body.bears(cost));
     let not_borne = || gate.clone().map_or_else(|| "not borne".to_string(), |gate| format!("not begun: {gate}"));
     match plain {
@@ -775,7 +886,13 @@ pub(crate) mod tests {
     /// The body these checks were written for: the raw hit in the body pool of `health`, a share of 0.5 and a reserve of
     /// 0.4, giving up under 0.25 (a fixture: the bots go by `ZoneSpend`, `CrossBody::of`).
     pub(crate) fn fixture(health: f32) -> CrossBody {
-        CrossBody { budget: Budget::raw(health), share: 0.5, left: 0.4, give_up_left: 0.25 }
+        CrossBody {
+            budget: Budget::raw(health),
+            share: 0.5,
+            left: 0.4,
+            give_up_left: 0.25,
+            battery_hurt: None,
+        }
     }
 
     use mapdata::{Rotation, Shape, ShapeKind, Vec3, Zone, ZoneKind};
@@ -1142,5 +1259,125 @@ pub(crate) mod tests {
         let searches_refused = path::searches().searches - before;
         assert!(route_refused.is_some());
         assert_eq!(searches_refused, 1, "unchanged Refused-only filter must not re-run escape_way");
+    }
+
+    /// Fix 4: `crossing::choose` enforces `START_HEALTH` when entering from a dry floor, but
+    /// skips `START_HEALTH` when `from` is already inside a fixed zone (still enforcing `body.bears`).
+    #[test]
+    fn choose_skips_start_health_when_already_inside_fixed_zone() {
+        let weak = tactics(0.04, 0.0);
+        let grid = &weak.world.grid;
+        let dry_from = grid.locate(Vec3::new(36.25, 0.0, 32.5), 1.5).unwrap();
+        let in_zone_from = grid.locate(Vec3::new(38.0, 0.0, 32.5), 1.5).unwrap();
+        let goal = grid.locate(Vec3::new(39.5, 0.0, 32.5), 1.5).unwrap();
+        assert!(!weak.hazards.only_fixed_at(dry_from));
+        assert!(weak.hazards.only_fixed_at(in_zone_from));
+
+        let below_start = fixture(START_HEALTH - 0.05);
+        let mut iters = usize::MAX;
+        let dry_route = start(&weak, dry_from, goal, 0, Some(0), false, &fixture(1.0), &RouteFilter::open(), &mut iters)
+            .ok()
+            .flatten()
+            .expect("route from dry edge");
+        let (dry_chosen, _, _, _) = choose(&weak, dry_from, None, Some(dry_route), &below_start, 0, Some(0), false, &RouteFilter::open());
+        assert!(dry_chosen.is_none(), "dry-floor entry under START_HEALTH must still be refused");
+
+        let mut iters = usize::MAX;
+        let in_zone_route = start(&weak, in_zone_from, goal, 0, Some(0), false, &fixture(1.0), &RouteFilter::open(), &mut iters)
+            .ok()
+            .flatten()
+            .expect("short route inside zone");
+        let (in_chosen, in_crossed, _, _) =
+            choose(&weak, in_zone_from, None, Some(in_zone_route.clone()), &below_start, 0, Some(0), false, &RouteFilter::open());
+        assert!(in_chosen.is_some() && in_crossed, "in-zone borne finish must not be blocked by START_HEALTH");
+
+        // Still refuses when `body.bears(cost)` fails (e.g. health below `left = 0.40`).
+        let too_low = fixture(0.35);
+        let (low_chosen, _, _, _) = choose(&weak, in_zone_from, None, Some(in_zone_route), &too_low, 0, Some(0), false, &RouteFilter::open());
+        assert!(low_chosen.is_none(), "in-zone crossing must still respect body.bears");
+    }
+
+    /// Fix 7: `Collect` battery crossings (`CrossBody::battery_hurt = Some(...)`) route around an
+    /// intense core via the low-intensity fringe and price using intensity-weighted `hurt_for`,
+    /// while general non-battery crossings (`battery_hurt = None`) keep exact unweighted search
+    /// and `|_| 1.0` `crossing::hurt`.
+    #[test]
+    fn battery_crossing_uses_intensity_weighted_route_and_cost_while_general_keeps_raw_hurt() {
+        let world = field_with(|map| {
+            // Radial linear-falloff radiation cylinder centered at (40, 32) with radius 10 m.
+            // Core hits 0.36/s (`intensity = 1.0`), outer fringe at r=8.5 m hits ~0.054/s (`intensity = 0.15`).
+            map.zones.push(Zone {
+                kind: ZoneKind::Damage,
+                name: "rad_falloff".into(),
+                team: -1,
+                position: Vec3::new(40.0, 0.0, 32.0),
+                protection: None,
+                damage_type: "fire".into(),
+                damage: Some(mapdata::Damage {
+                    max_hit: 0.18,
+                    parts: 2,
+                    continuous: true,
+                    hit_curve: vec![(0.0, 1.0), (1.0, 0.0)],
+                    ..mapdata::Damage::default()
+                }),
+                shapes: vec![Shape {
+                    kind: ShapeKind::Cylinder,
+                    center: Vec3::new(40.0, 1.0, 32.0),
+                    rotation: Rotation::IDENTITY,
+                    half: Vec3::new(10.0, 2.0, 10.0),
+                }],
+            });
+        });
+        let tactics = Tactics::new(world, 1.0);
+        let grid = &tactics.world.grid;
+        // Dry entry on the west fringe to a goal on the east fringe; straight line cuts through the core.
+        let from = grid.locate(Vec3::new(28.0, 0.0, 32.0), 1.5).unwrap();
+        let to = grid.locate(Vec3::new(48.5, 0.0, 32.0), 1.5).unwrap();
+        let rule = super::super::hazards::HurtTest {
+            floors: super::super::hazards::HurtFloors::Margin,
+            by_intensity: true,
+        };
+        let general_body = fixture(1.0);
+        let battery_body = fixture(1.0).with_battery_hurt(rule);
+
+        // General crossing (`battery_hurt = None`): unweighted search through the core, priced at `|_| 1.0`.
+        let mut iters = usize::MAX;
+        let gen_route = start(&tactics, from, to, 0, Some(0), false, &general_body, &RouteFilter::open(), &mut iters)
+            .ok()
+            .flatten()
+            .expect("general route");
+        let raw_cost = hurt(&tactics, &gen_route, 0.0, gen_route.length(), None);
+        assert_eq!(
+            hurt_for(&tactics, &gen_route, 0.0, gen_route.length(), &general_body),
+            raw_cost,
+            "non-battery hurt_for must stay bit-for-bit identical to crossing::hurt"
+        );
+        let (gen_chosen, _, _, _) = choose(&tactics, from, None, Some(gen_route.clone()), &general_body, 0, Some(0), false, &RouteFilter::open());
+        assert!(gen_chosen.is_none(), "general raw-priced route through core ({raw_cost:?}) must be refused");
+
+        // Battery crossing (`battery_hurt = Some(rule)`): dose-weighted search arcs along the cheap fringe
+        // and intensity-weighted `hurt_for` admits it.
+        let mut iters = usize::MAX;
+        let bat_route = start(&tactics, from, to, 0, Some(0), false, &battery_body, &RouteFilter::open(), &mut iters)
+            .ok()
+            .flatten()
+            .expect("battery fringe route");
+        let bat_cost = hurt_for(&tactics, &bat_route, 0.0, bat_route.length(), &battery_body);
+        assert!(
+            bat_cost.body < raw_cost.body * 0.5,
+            "battery fringe cost ({:.3}) must be much lower than raw core cost ({:.3})",
+            bat_cost.body,
+            raw_cost.body
+        );
+        assert!(
+            bat_route.length() > gen_route.length(),
+            "battery fringe route ({:.1} m) should arc around the core vs direct ({:.1} m)",
+            bat_route.length(),
+            gen_route.length()
+        );
+        let (bat_chosen, bat_crossed, _, _) =
+            choose(&tactics, from, None, Some(bat_route.clone()), &battery_body, 0, Some(0), false, &RouteFilter::open());
+        assert!(bat_chosen.is_some() && bat_crossed, "battery crossing must be borne ({bat_cost:?})");
+        assert!(still_borne(&tactics, &bat_route, 0.0, &battery_body));
     }
 }

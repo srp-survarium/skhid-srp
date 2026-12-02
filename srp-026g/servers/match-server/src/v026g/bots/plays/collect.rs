@@ -229,6 +229,15 @@ pub enum TakeEnd {
 /// "could not take it" for every reader that matches its start.
 pub const NO_STAND_LEFT: &str = "could not take it: no stand left";
 
+/// The failure when this bot's own health/pools cannot bear a battery's zone crossing.
+pub const ZONE_HURTS_TOO_MUCH: &str = "its zone hurts too much";
+
+/// Whether a `Collect` failure reason is specific to this bot's current health/pools
+/// rather than a geometric or stand failure, so it must not poison [`TeamTakes`] for healthy teammates.
+pub fn personal_failure(why: &str) -> bool {
+    why == ZONE_HURTS_TOO_MUCH
+}
+
 /// A battery's failed takes the team remembers.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct TakeFails {
@@ -447,7 +456,7 @@ fn use_from(
 fn ring_stands(cx: &Ctx, at: Vec3, aim: Vec3, crossing: bool) -> Vec<(TakeStand, f32)> {
     let grid = &cx.tactics.world.grid;
     let mut out: Vec<(TakeStand, f32)> = Vec::new();
-    let ring_pitch = take_pitch_limits(cx).0;
+    let (ring_pitch, first_pitch) = take_pitch_limits(cx);
     for k in 0..8 {
         let a = k as f32 * std::f32::consts::FRAC_PI_4;
         for r in RING_M {
@@ -484,6 +493,15 @@ fn ring_stands(cx: &Ctx, at: Vec3, aim: Vec3, crossing: bool) -> Vec<(TakeStand,
                     continue;
                 }
                 let stand = TakeStand { feet, crouch };
+                // Keep non-sunk stands outside the client's downward pitch clamp (`Pitch(-1.0)`)
+                // with a small horizontal margin so snapped cells never force a clamped look-down.
+                if !sunk_take(stand, at) {
+                    let dy = (stand.eye().y - aim.y).max(0.0);
+                    let min_flat = take_flat_m(dy, first_pitch) + 0.02;
+                    if feet.distance_xz(at) < min_flat {
+                        continue;
+                    }
+                }
                 if let UseFrom::Clear(pitch) =
                     use_from(cx, stand, at, aim, use_m, ring_pitch)
                     && (crossing || cx.reachable(feet, false))
@@ -1241,6 +1259,13 @@ impl Crossing {
         self.fits_by(budget, cost, share, left)
     }
 
+    /// [`Self::fits_zone_take`] without re-applying the `START_HEALTH` entry gate, for a bot
+    /// already committed inside `State::Take`.
+    pub fn fits_zone_take_committed(&self, budget: &Budget, rule: &ZoneTake, spend: Spend) -> bool {
+        let (cost, share, left) = self.zone_take_terms(rule, spend);
+        budget.reserve.refusal(cost, share, left).is_none()
+    }
+
     /// [take.zone_take] The cost, the share and the reserve [`Self::fits_zone_take`] weighs.
     fn zone_take_terms(&self, rule: &ZoneTake, spend: Spend) -> (Cost, f32, f32) {
         let cost = self.leg * (CROSS_MPS / rule.in_mps) + self.leg_out + self.at_per_s * CROSS_TAKE_S;
@@ -1654,9 +1679,46 @@ impl Ctx<'_> {
         self.crossing_ask(at).answer()
     }
 
+    /// Whether `point` sits on a jump landing currently shut for this bot (its own failed jump
+    /// or a match dead link).
+    fn on_shut_landing(&self, point: Vec3) -> bool {
+        use crate::v026g::bots::stuck::ShutKind;
+        self.bot.shut_landings.iter().any(|shut| {
+            shut.kind == ShutKind::Jump
+                && shut.lasts.at(self.now)
+                && point.distance_xz(shut.landing) <= 0.75
+                && (point.y - shut.landing.y).abs() <= 0.4
+        })
+    }
+
+    /// Stand for this bot to take a battery lying at `at`: uses [`Tactics::stand_to_take`], and
+    /// when that lands on `at`'s own elevated floor whose access is blocked (`!can_go` or a shut
+    /// jump landing), falls back to a reachable adjacent floor within client battery reach
+    /// ([`Tactics::stand_to_take_alt`]).
+    pub fn stand_to_take(&self, at: Vec3) -> Option<Vec3> {
+        let primary = self.tactics.stand_to_take(at)?;
+        if (primary - at).length() < 0.01
+            && (!self.can_go(primary) || self.on_shut_landing(primary))
+            && let Some(alt) = self
+                .tactics
+                .stand_to_take_alt(at, |feet| self.can_go(feet) && !self.on_shut_landing(feet))
+        {
+            return Some(alt);
+        }
+        Some(primary)
+    }
+
+    /// Whether this bot is already committed inside `State::Take` for the battery lying at `at`.
+    fn in_take_of(&self, at: Vec3) -> bool {
+        self.bot
+            .in_take
+            .and_then(|target| self.point_of(target))
+            .is_some_and(|p| p.distance_xz(at) < 0.5 && (p.y - at.y).abs() < 0.5)
+    }
+
     /// [entry slices] [`Self::crossing`], or not yet: its entry search is under way (`memo::Memo::entry_ask`).
     pub fn crossing_ask(&self, at: Vec3) -> CrossingAsk {
-        let Some(stand) = self.tactics.stand_to_take(at) else {
+        let Some(stand) = self.stand_to_take(at) else {
             return CrossingAsk::Known(None);
         };
         if !self.needs_crossing(stand) {
@@ -1678,6 +1740,29 @@ impl Ctx<'_> {
     /// Whether this bot makes `crossing` with `budget` at the battery's class's spend ([`Self::zone_spend`]).
     pub fn crossing_bears(&self, crossing: &Crossing, budget: &Budget) -> bool {
         crossing.fits_zone_take(budget, &self.tuning.take.zone_take, self.zone_spend())
+    }
+
+    /// Whether this bot bears `crossing` for `at` right now: outside `State::Take` applies full
+    /// entry checks including `START_HEALTH`; once committed inside `State::Take`, skips the
+    /// `START_HEALTH` start gate (and once already inside a fixed zone relies on the remaining
+    /// take + way-out reserve against `zone_give_up_left` so bots beside the battery are not evicted).
+    fn crossing_bears_now(&self, crossing: &Crossing, budget: &Budget, at: Vec3) -> bool {
+        if !self.in_take_of(at) {
+            return self.crossing_bears(crossing, budget);
+        }
+        let in_zone = self
+            .tactics
+            .world
+            .grid
+            .locate(self.me.feet, 1.5)
+            .is_some_and(|node| self.tactics.hazards.only_fixed_at(node));
+        if in_zone {
+            budget
+                .reserve
+                .leaves(crossing.leg_out + crossing.at_per_s * CROSS_TAKE_S, self.zone_give_up_left())
+        } else {
+            crossing.fits_zone_take_committed(budget, &self.tuning.take.zone_take, self.zone_spend())
+        }
     }
 
     /// Why this bot does not make `crossing` ([`Self::crossing_bears`]'s rule), as the log writes it.
@@ -1786,7 +1871,7 @@ impl Ctx<'_> {
         if let Some(why) = contract_refusal(self, at) {
             return Some(why);
         }
-        let Some(stand) = self.tactics.stand_to_take(at) else {
+        let Some(stand) = self.stand_to_take(at) else {
             // No way is planned into a pocket the grid knows no way out of,
             // so none of its floors is a stand; a battery there is its.
             let grid = &self.tactics.world.grid;
@@ -1817,7 +1902,7 @@ impl Ctx<'_> {
                 return Some("no crossing to its zone");
             };
             let budget = self.budget();
-            if !self.crossing_bears(&crossing, &budget) {
+            if !self.crossing_bears_now(&crossing, &budget, at) {
                 // [owner-5] The term that refused it, against its limit, for the log (one line per battery and term).
                 if let Some(term) = self.crossing_refusal(&crossing, &budget) {
                     let key = crate::v026g::bots::nav_log::key(("zone", (at.x * 4.0) as i32, (at.z * 4.0) as i32, term.split(':').next().unwrap_or("")));
@@ -1829,7 +1914,7 @@ impl Ctx<'_> {
                     };
                     self.lines.push(crate::v026g::bots::nav_log::Kind::Zone, Some(key), crate::v026g::bots::nav_log::zone_line(at, &term));
                 }
-                return Some("its zone hurts too much");
+                return Some(ZONE_HURTS_TOO_MUCH);
             }
             // [cheapest entry, zone start gate] A routed crossing borne: its entry, its price in the pools it takes, and the
             // body the old gate read (one line per battery and entry).
@@ -2572,7 +2657,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                 take_counts::count(take_counts::Count::ZoneLookWalk);
                 return Step::Continue(Intent::to(spot, cx.zone_pace(cx.pace_toward(spot))).within(1.0).looking(Look::Use(at)));
             }
-            let Some(stand) = cx.tactics.stand_to_take(at) else {
+            let Some(stand) = cx.stand_to_take(at) else {
                 return Step::Failed("no way to it");
             };
             // A stand in zones on all match is looked at from its crossing's dry edge, as the take is (`State::Fetch`):
@@ -2581,7 +2666,8 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
             let stand = if cx.needs_crossing(stand) {
                 match cx.crossing(at) {
                     Some(crossing) if cx.crossing_bears(&crossing, &cx.budget()) => crossing.edge,
-                    _ => return Step::Failed("no way to it"),
+                    Some(_) => return Step::Failed(ZONE_HURTS_TOO_MUCH),
+                    None => return Step::Failed("no way to it"),
                 }
             } else {
                 stand
@@ -2614,7 +2700,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                 return step(state, target, cx, rng);
             }
             // A hazard switched on round it (the cloud's energy rose).
-            let Some(stand) = cx.tactics.stand_to_take(at) else {
+            let Some(stand) = cx.stand_to_take(at) else {
                 return Step::Failed("no way to it");
             };
             // In zones on all match: to its crossing's dry edge first
@@ -2626,6 +2712,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                         routed = crossing.routed;
                         Some(crossing.edge)
                     }
+                    Some(_) => return Step::Failed(ZONE_HURTS_TOO_MUCH),
                     // [anomaly batteries] In an energy core's zones that switch: to the way's dry entry, then the take's own walk.
                     None if super::zone_take::in_core(cx, at) => {
                         let plan = match super::zone_take::decide(cx, at, true) {
@@ -2646,7 +2733,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                         }
                         return Step::Continue(Intent::to(entry, cx.pace_toward(entry)).within(0.0));
                     }
-                    _ => return Step::Failed("no way to it"),
+                    None => return Step::Failed("no way to it"),
                 }
             } else {
                 None
@@ -2664,7 +2751,8 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                     return Step::Failed(NO_WAY_HOME_FROM_IT);
                 }
             }
-            let stand = crossing.unwrap_or(stand);
+            let battery_stand = stand;
+            let stand = crossing.unwrap_or(battery_stand);
             // Or every way in crosses a hazard (a battery ringed by fire):
             // the search said so, and the bot does something else. [row 9] Not within the use's reach: no way is needed.
             if !cx.in_use_reach(at) && !cx.can_go(stand) {
@@ -2698,7 +2786,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                     tries: 0,
                     last_use: 0,
                     stand: None,
-                    since: cx.now + storey_walk_ms(cx, stand),
+                    since: cx.now + storey_walk_ms(cx, battery_stand),
                     arrived: None,
                     tried: Vec::new(),
                     from: (cx.me.feet.distance_xz(at) >= FROM_M).then_some(cx.me.feet),
@@ -2744,25 +2832,34 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
         } => {
             // On a crossing, the zone's floor is the play's choice
             // (`Intent::zone_ok`): no way out of it is walked meanwhile.
-            let crossing = crossing.is_some();
+            let crossing_edge = *crossing;
+            let crossing = crossing_edge.is_some();
             // Over the battery's floor (an overhang, a box top, the level
-            // above): not a take from there, whatever the believed height
-            // was when it began (`over_goal`, as the Fetch's gate), down by
-            // the route to the stand at its floor's height. A Take over a
-            // battery a storey below stepped forward and back for 81 s on
-            // Vector Laboratory (`hover`), the only end the 120 s give-up.
-            if !crossing
-                && let TargetRef::Battery(battery) = target
-                && let Some(stand) = cx
-                    .battery_lying(battery)
-                    .and_then(|at| cx.tactics.stand_to_take(at))
-                && over_goal(cx, stand)
+            // above, or a crossing's dry rim above a pit): not a take from
+            // there, whatever the believed height was when it began
+            // (`over_goal`, as the Fetch's gate), down by the route to the
+            // stand at its floor's height. On a crossing, keep `zone_ok` and
+            // `zone_pace` so the motor descends into the pit instead of
+            // stalling on the upper rim.
+            if let TargetRef::Battery(battery) = target
+                && let Some(at) = cx.battery_lying(battery)
+                && let Some(battery_stand) = cx.stand_to_take(at)
+                && over_goal(cx, battery_stand)
             {
+                if let Some(edge) = crossing_edge
+                    && !crossing_leaves_give_up(cx, at, edge)
+                {
+                    #[cfg(test)]
+                    if cx.crossing(at).is_some_and(|c| c.routed) {
+                        routed_asks::count(routed_asks::Ask::Aborted);
+                    }
+                    return Step::Failed(ZONE_HURTS_TOO_MUCH);
+                }
                 // Over it, within reach across, for [`WRONG_FLOOR_MS`] with
                 // the route down not taking it there: the battery is out of
                 // its reach for now (a drop it cannot make), set aside by
                 // the think step ([`WRONG_FLOOR`]), for another to take.
-                if cx.me.feet.distance_xz(stand) <= WRONG_FLOOR_ACROSS_M {
+                if cx.me.feet.distance_xz(battery_stand) <= WRONG_FLOOR_ACROSS_M {
                     let since = *over_since.get_or_insert(cx.now);
                     if cx.now >= since + WRONG_FLOOR_MS {
                         return Step::Failed(WRONG_FLOOR);
@@ -2770,7 +2867,11 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                 } else {
                     *over_since = None;
                 }
-                return Step::Continue(Intent::to(stand, cx.pace_toward(stand)).within(0.0));
+                let mut intent = Intent::to(battery_stand, cx.pace_toward(battery_stand)).within(0.0);
+                if crossing {
+                    intent = Intent { pace: cx.zone_pace(intent.pace), ..intent.zone_ok() };
+                }
+                return Step::Continue(intent);
             }
             *over_since = None;
             // Under its floor (fallen, or under an overhang), a stand there
@@ -2781,7 +2882,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                 && let TargetRef::Battery(battery) = target
                 && let Some(stand) = cx
                     .battery_lying(battery)
-                    .and_then(|at| cx.tactics.stand_to_take(at))
+                    .and_then(|at| cx.stand_to_take(at))
                 && cx.me.feet.y < stand.y - BELOW_STAND_M
             {
                 return Step::Continue(Intent::to(stand, cx.pace_toward(stand)).within(0.0));
@@ -3532,6 +3633,50 @@ fn way_home(cx: &Ctx, home: Vec3, rng: &mut Rng) -> Vec<Vec3> {
         .unwrap_or_default()
 }
 
+/// Whether the way out from the bot's current feet on a crossing to `edge` (for battery `at`)
+/// still leaves [`Ctx::zone_give_up_left`].
+fn crossing_leaves_give_up(cx: &Ctx, _at: Vec3, edge: Vec3) -> bool {
+    let me = cx.me.feet;
+    let out_cost = crossing_to(cx.tactics, me, cx.bot.side, 0.0, cx.zone_armour(), cx.rules().hurt)
+        .map_or_else(|| line_hurt(cx.tactics, me, edge, cx.zone_armour(), cx.rules().hurt), |out| out.leg);
+    cx.budget().reserve.leaves(out_cost, cx.zone_give_up_left())
+}
+
+/// Horizontal arrival radius for a `FirstPress::Stands` walk-in to `to` (for a battery at `at`,
+/// aimed at `aim`), bounded so a crouched eye is guaranteed within `USE_NEAR_M - 0.1` in 3D
+/// (preventing `0.00 m/s` stalls on slopes/ramps/steps) while staying outside the downward pitch
+/// clamp when not sunk.
+fn take_approach_within(me: Vec3, to: Vec3, at: Vec3, aim: Vec3, first_pitch_max: f32) -> f32 {
+    let below = view::still_eye(me, true).y - aim.y;
+    let reach = USE_NEAR_M - 0.1;
+    let within = if (to - at).length() < 0.01 {
+        if below >= reach {
+            0.0
+        } else {
+            let max_flat = (reach * reach - below.max(0.0).powi(2)).max(0.0).sqrt();
+            let dy = (view::still_eye(me, true).y - at.y).max(0.0);
+            let min_flat = if to.y >= at.y + SUNK_MIN_M {
+                0.25
+            } else {
+                (take_flat_m(dy, first_pitch_max) + 0.05).min(max_flat).max(0.25)
+            };
+            take_flat_m(below, TAKE_PITCH_RAD).min(max_flat).max(min_flat)
+        }
+    } else if (at - view::still_eye(to, true)).length() > USE_NEAR_M {
+        // Tight off-battery stand (e.g. elevated prop ground stand at 1.86 m): step squarely onto `to`.
+        0.05
+    } else {
+        0.25
+    };
+    // Over a sunk battery the patched client takes it from
+    // close: stopped short, the 0.9 m across is lost.
+    if to.y >= at.y + SUNK_MIN_M {
+        within.min(0.6)
+    } else {
+        within
+    }
+}
+
 /// A take: uses at the stand where it stopped; when they fail (or no use
 /// reaches from there: the battery under a ledge, right under its feet),
 /// at other stands round the battery, crouched and standing in turn, none
@@ -3579,17 +3724,13 @@ fn take(state: &mut State, target: TargetRef, cx: &Ctx) -> Step {
     // the line back to its edge. The motor walks it out of the zone once
     // the play ends (no `Intent::zone_ok`).
     if let Some(edge) = crossing
-        && !cx.budget().reserve.leaves(
-            crossing_to(cx.tactics, me, cx.bot.side, 0.0, cx.zone_armour(), cx.rules().hurt)
-                .map_or_else(|| line_hurt(cx.tactics, me, edge, cx.zone_armour(), cx.rules().hurt), |out| out.leg),
-            cx.zone_give_up_left(),
-        )
+        && !crossing_leaves_give_up(cx, at, edge)
     {
         #[cfg(test)]
         if cx.crossing(at).is_some_and(|c| c.routed) {
             routed_asks::count(routed_asks::Ask::Aborted);
         }
-        return Step::Failed("its zone hurts too much");
+        return Step::Failed(ZONE_HURTS_TOO_MUCH);
     }
     // In an enemy's sight, the fight first (`Ctx::exposed_to`): the play
     // stays, its look gives way to the reflex's (no use within reach, so
@@ -3698,13 +3839,24 @@ fn take(state: &mut State, target: TargetRef, cx: &Ctx) -> Step {
         FirstPress::Stands { .. } => {}
     }
     let mut failed = None;
+    let target_stand = cx.stand_to_take(at);
     // The first stand: where it stopped, if a use reaches from there.
     if stand.is_none() && tried.is_empty() {
         let here = TakeStand {
             feet: me,
             crouch: true,
         };
-        match use_from(cx, here, at, aim, USE_NEAR_M, take_pitch_limits(cx).1) {
+        let at_off_stand = target_stand.is_some_and(|to| {
+            (to - at).length() >= 0.01
+                && me.distance_xz(to) <= AT_STAND_M * 1.5
+                && (me.y - to.y).abs() <= AT_STAND_UP_M
+        });
+        let first_max_m = if at_off_stand {
+            crate::v026g::bots::tactics::BATTERY_USE_REACH_M
+        } else {
+            USE_NEAR_M
+        };
+        match use_from(cx, here, at, aim, first_max_m, take_pitch_limits(cx).1) {
             UseFrom::Clear(_) if !gave_up(here) => {
                 *stand = Some(here);
                 *since = cx.now;
@@ -3724,22 +3876,10 @@ fn take(state: &mut State, target: TargetRef, cx: &Ctx) -> Step {
             {
                 // On the floor: stopped short of it, where the look down
                 // is easy; on a shelf: at the floor beside it.
-                let Some(to) = cx.tactics.stand_to_take(at) else {
+                let Some(to) = target_stand else {
                     return Step::Failed("no way to it");
                 };
-                let below = view::still_eye(me, true).y - aim.y;
-                let within = if (to - at).length() < 0.01 {
-                    take_flat_m(below, TAKE_PITCH_RAD).max(0.25)
-                } else {
-                    0.25
-                };
-                // Over a sunk battery the patched client takes it from
-                // close: stopped short, the 0.9 m across is lost.
-                let within = if to.y >= at.y + SUNK_MIN_M {
-                    within.min(0.6)
-                } else {
-                    within
-                };
+                let within = take_approach_within(me, to, at, aim, take_pitch_limits(cx).1);
                 let mut intent = Intent::to(to, Pace::Walk).within(within);
                 // Across a zone, upright till near (a crouch walks slower).
                 if crossing.is_none() || me.distance_xz(to) <= STRAIGHT_M {
@@ -3780,10 +3920,19 @@ fn take(state: &mut State, target: TargetRef, cx: &Ctx) -> Step {
                     feet: me,
                     crouch: s.crouch,
                 };
+                let stand_max_m = if target_stand.is_some_and(|to| {
+                    (to - at).length() >= 0.01
+                        && to.distance_xz(s.feet) <= AT_STAND_M * 1.5
+                        && (to.y - s.feet.y).abs() <= AT_STAND_UP_M
+                }) {
+                    crate::v026g::bots::tactics::BATTERY_USE_REACH_M
+                } else {
+                    RING_USE_M
+                };
                 if off > 0.05
                     && cx.now < arrived_at + SETTLE_MS
                     && !matches!(
-                        use_from(cx, here, at, aim_now, RING_USE_M, take_pitch_limits(cx).1),
+                        use_from(cx, here, at, aim_now, stand_max_m, take_pitch_limits(cx).1),
                         UseFrom::Clear(_)
                     )
                 {
@@ -4123,7 +4272,7 @@ fn approach(cx: &Ctx, at: Vec3, crossing: bool) -> Option<Intent> {
     if crossing {
         return None;
     }
-    let to = cx.tactics.stand_to_take(at)?;
+    let to = cx.stand_to_take(at)?;
     if to.y >= at.y + SUNK_MIN_M {
         return None;
     }
@@ -8017,5 +8166,270 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Fix 1 & Fix 8: `take_approach_within` bounds horizontal arrival so a crouched eye is always
+    /// within `USE_NEAR_M` in 3D (preventing `0.00 m/s` stalls on slopes/ramps/steps), keeps sunk
+    /// batteries within `0.6 m`, and keeps non-sunk ring stands outside the downward pitch clamp.
+    #[test]
+    fn take_approach_within_caps_3d_reach_and_guards_pitch_clamp() {
+        let mut s = Scenario::field(Mode::Batteries);
+        s.bot(0, 0, Vec3::new(18.0, 0.0, 20.0));
+        let first_pitch = take_pitch_limits(&s.cx(0)).1;
+        let at = Vec3::new(20.0, 0.0, 20.0);
+        let aim = at + Vec3::new(0.0, BATTERY_AIM_M, 0.0);
+
+        // Flat ground (`below = 0.94 m`): 3D eye-to-aim distance at `within` stays <= USE_NEAR_M - 0.1.
+        let flat_me = Vec3::new(18.0, 0.0, 20.0);
+        let flat_w = take_approach_within(flat_me, at, at, aim, first_pitch);
+        let flat_below = view::still_eye(flat_me, true).y - aim.y;
+        let flat_3d = flat_below.hypot(flat_w);
+        assert!(flat_3d <= USE_NEAR_M - 0.1 + 1e-4, "flat 3D reach {flat_3d} must stay <= 1.50 m (within={flat_w})");
+
+        // Downward ramp (`below = 1.26 m`, VL Sp(17)): 3D reach stays <= USE_NEAR_M - 0.1 instead of stalling at 1.95 m.
+        let ramp_me = Vec3::new(18.0, 0.32, 20.0);
+        let ramp_w = take_approach_within(ramp_me, at, at, aim, first_pitch);
+        let ramp_below = view::still_eye(ramp_me, true).y - aim.y;
+        let ramp_3d = ramp_below.hypot(ramp_w);
+        assert!(ramp_below > 1.2 && ramp_3d <= USE_NEAR_M - 0.1 + 1e-4, "ramp 3D reach {ramp_3d} (below={ramp_below}, within={ramp_w})");
+
+        // High step/rim (`below >= USE_NEAR_M - 0.1`): walks directly onto `to` (`within = 0.0`) instead of stalling above.
+        let high_me = Vec3::new(19.0, 0.80, 20.0);
+        assert_eq!(take_approach_within(high_me, at, at, aim, first_pitch), 0.0);
+
+        // Sunk battery preserves the `<= 0.6 m` cap.
+        let sunk_to = Vec3::new(20.0, 0.30, 20.0);
+        let sunk_w = take_approach_within(Vec3::new(18.0, 0.30, 20.0), sunk_to, at, aim, first_pitch);
+        assert!(sunk_w <= 0.6, "sunk within {sunk_w} must stay <= 0.6 m");
+
+        // Fix 8: non-sunk ring stands stay horizontally outside `dy / tan(first_pitch)` so `Pitch(-1.0)` does not clamp.
+        let stands = ring_stands(&s.cx(0), at, aim, false);
+        assert!(!stands.is_empty());
+        for (stand, _) in stands {
+            let dy = (stand.eye().y - aim.y).max(0.0);
+            let min_flat = take_flat_m(dy, first_pitch);
+            assert!(
+                stand.feet.distance_xz(at) >= min_flat + 0.015,
+                "ring stand {stand:?} too close horizontally ({:.3} m < {:.3} m)",
+                stand.feet.distance_xz(at),
+                min_flat + 0.015
+            );
+        }
+    }
+
+    /// Fix 2: a crossing whose dry `edge` sits vertically above `battery_stand` enters `State::Take`
+    /// at the upper rim and then descends via `over_goal` with `within(0.0)` and `zone_ok()`,
+    /// still failing cleanly with `WRONG_FLOOR` if stuck above an un-droppable cliff for `WRONG_FLOOR_MS`.
+    #[test]
+    fn crossing_take_over_battery_floor_descends_with_zone_ok_and_guards_wrong_floor() {
+        use mapdata::{RayTree, Triangle, WalkGrid, WalkerBehaviour, World};
+        let tri = |a, b, c| Triangle { v: [a, b, c], walker: WalkerBehaviour::BySlope };
+        // Lower floor at y = 0 (x 0..40, z 0..40) and upper ledge at y = 3.0 (x 16..24, z 16..24).
+        let mut tris = vec![
+            tri(Vec3::new(0.0, 0.0, 0.0), Vec3::new(40.0, 0.0, 0.0), Vec3::new(40.0, 0.0, 40.0)),
+            tri(Vec3::new(0.0, 0.0, 0.0), Vec3::new(40.0, 0.0, 40.0), Vec3::new(0.0, 0.0, 40.0)),
+            tri(Vec3::new(16.0, 3.0, 16.0), Vec3::new(24.0, 3.0, 16.0), Vec3::new(24.0, 3.0, 24.0)),
+            tri(Vec3::new(16.0, 3.0, 16.0), Vec3::new(24.0, 3.0, 24.0), Vec3::new(16.0, 3.0, 24.0)),
+        ];
+        let _ = &mut tris;
+        let grid = WalkGrid::build(&tris, [0.0, 0.0, 40.0, 40.0], 0.25, mapdata::Body::default());
+        let mut s = Scenario::field(Mode::Batteries);
+        let mut map = s.tactics.world.map.clone();
+        map.zones.push(Zone {
+            kind: ZoneKind::Damage,
+            name: "pit_fire".into(),
+            team: -1,
+            position: Vec3::new(20.0, 0.0, 20.0),
+            protection: None,
+            damage_type: "fire".into(),
+            damage: Some(mapdata::Damage {
+                max_hit: 0.01,
+                interval_ms: 1000,
+                parts: 2,
+                ..mapdata::Damage::default()
+            }),
+            shapes: vec![Shape {
+                kind: ShapeKind::Sphere,
+                center: Vec3::new(20.0, 0.5, 20.0),
+                rotation: Rotation::IDENTITY,
+                half: Vec3::new(2.0, 1.5, 2.0),
+            }],
+        });
+        let world = std::sync::Arc::new(World::assemble(map, grid.into(), RayTree::build(&tris).into()));
+        s.tactics = Tactics::new(world, 1.0);
+        let at = Vec3::new(20.0, 0.0, 20.0);
+        let edge = Vec3::new(20.0, 3.0, 20.0);
+        s.battery(BatteryState::Free(at));
+        s.bot(0, 0, edge);
+        let target = TargetRef::Battery(0);
+        s.current = Some((PlayKind::Collect, target, s.view.clock));
+        let mut rng = Rng::new(1);
+        let mut state = State::Take {
+            tries: 0,
+            last_use: 0,
+            stand: None,
+            since: s.view.clock,
+            arrived: None,
+            tried: Vec::new(),
+            from: None,
+            backing: None,
+            crossing: Some(edge),
+            over_since: None,
+            first: FirstPress::Stands { pressed: false },
+            wait_since: None,
+        };
+        let intent = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
+        assert!(intent.zone_ok, "crossing descent must keep zone_ok: {intent:?}");
+        assert_eq!(intent.pace, Pace::Run, "crossing descent must use zone_pace: {intent:?}");
+        assert!(
+            matches!(intent.go, Go::To { at: to, within_m } if to.distance_xz(at) < 0.01 && (to.y - at.y).abs() < 0.01 && within_m == 0.0),
+            "must walk down to battery_stand with within(0.0), got {intent:?}"
+        );
+        // Hovering above an un-droppable cliff for `WRONG_FLOOR_MS` still fails cleanly with `WRONG_FLOOR`.
+        s.view.clock += WRONG_FLOOR_MS;
+        assert_eq!(step(&mut state, target, &s.cx(0), &mut rng), Step::Failed(WRONG_FLOOR));
+    }
+
+    /// Fix 4: `START_HEALTH = 0.70` refuses a bot starting a routed crossing outside `State::Take`,
+    /// but does NOT evict a bot already committed in `State::Take` inside the zone (still aborting
+    /// if remaining reserve drops below `zone_give_up_left`).
+    #[test]
+    fn start_health_gate_does_not_evict_bot_already_committed_in_state_take() {
+        let at = Vec3::new(25.0, 0.0, 32.0);
+        let mut s = with_hurting(26.0, 0.005);
+        s.battery(BatteryState::Free(at));
+        let crossing = s.cx(0).crossing(at).expect("routed crossing");
+        assert!(crossing.routed);
+
+        // Outside `State::Take` below `START_HEALTH`: refused.
+        s.bot(0, 0, Vec3::new(24.0, 0.0, 32.0)).health = START_HEALTH - 0.05;
+        s.in_take = None;
+        assert_eq!(s.cx(0).take_block(at), Some(ZONE_HURTS_TOO_MUCH));
+
+        // Committed inside `State::Take` standing in the zone at `0.65 < START_HEALTH`: NOT evicted.
+        s.in_take = Some(TargetRef::Battery(0));
+        assert_eq!(s.cx(0).take_block(at), None, "committed State::Take must not be evicted by START_HEALTH");
+
+        // Still aborts once reserve drops below `zone_give_up_left + remaining`.
+        s.bot(0, 0, Vec3::new(24.0, 0.0, 32.0)).health = s.cx(0).zone_give_up_left();
+        assert_eq!(s.cx(0).take_block(at), Some(ZONE_HURTS_TOO_MUCH));
+    }
+
+    /// Fix 5: a chipped-health bot failing `crossing_bears` in `State::Fetch` returns
+    /// `ZONE_HURTS_TOO_MUCH` (marked as `personal_failure`) instead of `"no way to it"`.
+    #[test]
+    fn chipped_health_crossing_bears_failure_returns_personal_failure() {
+        let at = Vec3::new(25.0, 0.0, 32.0);
+        let mut s = with_hurting(4.0, 0.01);
+        s.battery(BatteryState::Free(at));
+        s.bot(0, 0, Vec3::new(10.0, 0.0, 10.0)).health = 0.3;
+        let target = TargetRef::Battery(0);
+        s.current = Some((PlayKind::Collect, target, s.view.clock));
+        let mut rng = Rng::new(1);
+        let mut state = State::Fetch;
+        assert_eq!(
+            step(&mut state, target, &s.cx(0), &mut rng),
+            Step::Failed(ZONE_HURTS_TOO_MUCH)
+        );
+        assert!(personal_failure(ZONE_HURTS_TOO_MUCH));
+        assert!(!personal_failure("no way to it"));
+        assert!(!personal_failure(NO_STAND_LEFT));
+    }
+
+    /// Fix 6: when a battery sits on a raised prop top whose jump landing is shut (`DeadLinks` /
+    /// `no_way_to`), `Ctx::stand_to_take` falls back to a reachable ground stand within client
+    /// battery reach (`1.86 m <= BATTERY_USE_REACH_M`), `no_way_near` does not falsely block the
+    /// lower floor, and `take()` clears `use_from` and presses `USE`.
+    #[test]
+    fn elevated_prop_top_shut_falls_back_to_ground_stand_and_presses_use() {
+        use mapdata::{RayTree, Triangle, WalkGrid, WalkerBehaviour, World};
+        let tri = |a, b, c| Triangle { v: [a, b, c], walker: WalkerBehaviour::BySlope };
+        // Ground floor at y = 0 (x 0..40, z 0..40) and wide elevated cabinet top at y = 0.80
+        // (x 20..24, z 17..23) with all 4 vertical walls so ground floors only lie outside x < 20.
+        let tris = vec![
+            tri(Vec3::new(0.0, 0.0, 0.0), Vec3::new(40.0, 0.0, 0.0), Vec3::new(40.0, 0.0, 40.0)),
+            tri(Vec3::new(0.0, 0.0, 0.0), Vec3::new(40.0, 0.0, 40.0), Vec3::new(0.0, 0.0, 40.0)),
+            // Cabinet top (both windings so upward rays through the underside are blocked too).
+            tri(Vec3::new(20.0, 0.80, 17.0), Vec3::new(24.0, 0.80, 17.0), Vec3::new(24.0, 0.80, 23.0)),
+            tri(Vec3::new(20.0, 0.80, 17.0), Vec3::new(24.0, 0.80, 23.0), Vec3::new(20.0, 0.80, 23.0)),
+            tri(Vec3::new(20.0, 0.80, 17.0), Vec3::new(24.0, 0.80, 23.0), Vec3::new(24.0, 0.80, 17.0)),
+            tri(Vec3::new(20.0, 0.80, 17.0), Vec3::new(20.0, 0.80, 23.0), Vec3::new(24.0, 0.80, 23.0)),
+            // West vertical wall at x = 20.
+            tri(Vec3::new(20.0, 0.0, 17.0), Vec3::new(20.0, 0.0, 23.0), Vec3::new(20.0, 0.80, 23.0)),
+            tri(Vec3::new(20.0, 0.0, 17.0), Vec3::new(20.0, 0.80, 23.0), Vec3::new(20.0, 0.80, 17.0)),
+            // East, south, north walls so inside the cabinet has no walkable ground stand.
+            tri(Vec3::new(24.0, 0.0, 17.0), Vec3::new(24.0, 0.0, 23.0), Vec3::new(24.0, 0.80, 23.0)),
+            tri(Vec3::new(24.0, 0.0, 17.0), Vec3::new(24.0, 0.80, 23.0), Vec3::new(24.0, 0.80, 17.0)),
+            tri(Vec3::new(20.0, 0.0, 17.0), Vec3::new(24.0, 0.0, 17.0), Vec3::new(24.0, 0.80, 17.0)),
+            tri(Vec3::new(20.0, 0.0, 17.0), Vec3::new(24.0, 0.80, 17.0), Vec3::new(20.0, 0.80, 17.0)),
+            tri(Vec3::new(20.0, 0.0, 23.0), Vec3::new(24.0, 0.0, 23.0), Vec3::new(24.0, 0.80, 23.0)),
+            tri(Vec3::new(20.0, 0.0, 23.0), Vec3::new(24.0, 0.80, 23.0), Vec3::new(20.0, 0.80, 23.0)),
+        ];
+        let grid = WalkGrid::build(&tris, [0.0, 0.0, 40.0, 40.0], 0.25, mapdata::Body::default());
+        let mut s = Scenario::field(Mode::Batteries);
+        let world = std::sync::Arc::new(World::assemble(
+            s.tactics.world.map.clone(),
+            grid.into(),
+            RayTree::build(&tris).into(),
+        ));
+        s.tactics = Tactics::new(world, 1.0);
+        // Battery on cabinet top, ~1.84 m horizontally from the nearest walkable ground cell outside x = 20
+        // (body radius 0.38 -> nearest ground cell x ~ 19.625, dx ~ 1.84 m -> d_cr_eye ~ 1.85 m, in (1.80, 1.89]).
+        let at = Vec3::new(21.46, 0.89, 20.0);
+        s.battery(BatteryState::Free(at));
+        s.bot(0, 0, Vec3::new(10.0, 0.0, 20.0));
+
+        // While cabinet top is unblocked, primary stand is `at`.
+        assert_eq!(s.cx(0).stand_to_take(at), Some(at));
+
+        // Shut the cabinet top via a dead jump landing AND a `no_way_to` proof on `at`.
+        s.shut_landings.push(crate::v026g::bots::stuck::Shut {
+            kind: crate::v026g::bots::stuck::ShutKind::Jump,
+            landing: Vec3::new(21.46, 0.80, 20.0),
+            lasts: crate::v026g::bots::stuck::Lasts::Match,
+        });
+        s.no_way_to.push((at, s.view.clock + crate::v026g::bots::search::NO_WAY_KEEP_MS));
+
+        let alt = s.cx(0).stand_to_take(at).expect("ground fallback stand");
+        assert!(alt.y < 0.1, "fallback must be on ground floor, got {alt:?}");
+        let eye_d = (at - view::still_eye(alt, true)).length();
+        assert!(
+            eye_d > crate::v026g::bots::tactics::USE_REACH_M
+                && eye_d <= crate::v026g::bots::tactics::BATTERY_USE_REACH_M,
+            "ground stand eye dist {eye_d:.3} m should sit in (1.80, 1.89] (alt={alt:?})"
+        );
+        assert_eq!(s.cx(0).take_block(at), None, "fallback stand must be takeable (not blocked by prop-top no_way_to)");
+
+        // Standing crouched at the ground stand aimed at the battery clears `use_from` and fires `USE`.
+        let aim = at + Vec3::new(0.0, BATTERY_AIM_M, 0.0);
+        let eye = view::still_eye(alt, true);
+        let d = aim - eye;
+        let bot = s.bot(0, 0, alt);
+        bot.keys = key::CROUCH;
+        bot.yaw = crate::v026g::bots::kin::yaw_of([d.x, d.z]);
+        bot.pitch = d.y.atan2(d.x.hypot(d.z));
+        let target = TargetRef::Battery(0);
+        s.current = Some((PlayKind::Collect, target, s.view.clock));
+        let mut state = State::Take {
+            tries: 0,
+            last_use: 0,
+            stand: None,
+            since: s.view.clock,
+            arrived: None,
+            tried: Vec::new(),
+            from: None,
+            backing: None,
+            crossing: None,
+            over_since: None,
+            first: FirstPress::Stands { pressed: false },
+            wait_since: None,
+        };
+        let mut rng = Rng::new(1);
+        let intent = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
+        assert_ne!(
+            intent.press & key::USE,
+            0,
+            "USE must fire from the 1.85 m ground fallback stand, got {intent:?}"
+        );
     }
 }

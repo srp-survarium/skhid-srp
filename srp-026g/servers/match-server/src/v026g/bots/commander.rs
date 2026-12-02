@@ -362,11 +362,12 @@ fn threat_tick(
                 return false;
             };
             let no_way = team_no_way(bot, team_stuck, now);
+            let shut_landings: Vec<super::stuck::Shut> = bot.stuck.shut_landings(now).collect();
             let cx = Ctx {
                 now,
                 view,
                 me,
-                bot: bot_facts(bot, me, tactics, tuning, weapons, &no_way),
+                bot: bot_facts(bot, me, tactics, tuning, weapons, &no_way, &shut_landings),
                 memory: &bot.memory,
                 team: knowledge,
                 sig: signals,
@@ -1297,11 +1298,12 @@ impl Bots {
                             a.kind == plays::PlayKind::Collect
                                 && b.running.as_ref().is_some_and(|r| {
                                     let no_way = team_no_way(b, &team_state.features.stuck.no_way_to, now);
+                                    let shut_landings: Vec<super::stuck::Shut> = b.stuck.shut_landings(now).collect();
                                     let cx = Ctx {
                                         now,
                                         view,
                                         me: p,
-                                        bot: bot_facts(b, p, tactics, &tuning, &self.features.weapons, &no_way),
+                                        bot: bot_facts(b, p, tactics, &tuning, &self.features.weapons, &no_way, &shut_landings),
                                         memory: &b.memory,
                                         team: &team_state.knowledge,
                                         sig: &team_state.signals,
@@ -1619,11 +1621,12 @@ impl Bots {
                 continue;
             };
             let no_way = team_no_way(bot, &state.features.stuck.no_way_to, now);
+            let shut_landings: Vec<super::stuck::Shut> = bot.stuck.shut_landings(now).collect();
             let cx = Ctx {
                 now,
                 view,
                 me,
-                bot: bot_facts(bot, me, tactics, &tuning, &self.features.weapons, &no_way),
+                bot: bot_facts(bot, me, tactics, &tuning, &self.features.weapons, &no_way, &shut_landings),
                 memory: &bot.memory,
                 team: &state.knowledge,
                 sig: &state.signals,
@@ -1962,6 +1965,7 @@ impl Bots {
             // (Per start: a claim made by an earlier start of this pass is seen by the next.)
             let state = &self.teams[usize::from(team)];
             let no_way = team_no_way(bot, &state.features.stuck.no_way_to, now);
+            let shut_landings: Vec<super::stuck::Shut> = bot.stuck.shut_landings(now).collect();
             let cx = Ctx {
                 now,
                 view,
@@ -1991,6 +1995,8 @@ impl Bots {
                     ammo: bot.ammo(),
                     crossing: walks_crossing(bot),
                     held_choke: bot.held_choke,
+                    in_take: None,
+                    shut_landings: &shut_landings,
                 },
                 memory: &bot.memory,
                 team: &state.knowledge,
@@ -2147,7 +2153,14 @@ fn bot_facts<'a>(
     tuning: &'a Tuning,
     weapons: &'a [Option<reflex::WeaponKind>],
     no_way: &'a [(Vec3, u32)],
+    shut_landings: &'a [super::stuck::Shut],
 ) -> BotFacts<'a> {
+    let in_take = bot
+        .running
+        .as_ref()
+        .is_some_and(plays::Running::in_take)
+        .then(|| bot.assignment.as_ref().map(|a| a.target))
+        .flatten();
     BotFacts {
         personality: bot.personality(tuning),
         skill: bot.skill,
@@ -2173,6 +2186,8 @@ fn bot_facts<'a>(
         ammo: bot.ammo(),
         crossing: walks_crossing(bot),
         held_choke: bot.held_choke,
+        in_take,
+        shut_landings,
     }
 }
 

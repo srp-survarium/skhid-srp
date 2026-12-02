@@ -69,6 +69,8 @@ pub struct Scenario {
     /// `BotFacts::crossing`.
     pub crossing: Option<Vec3>,
     pub held_choke: Option<(Place, Vec3, u32)>,
+    pub in_take: Option<TargetRef>,
+    pub shut_landings: Vec<crate::v026g::bots::stuck::Shut>,
 }
 
 impl Scenario {
@@ -164,6 +166,8 @@ impl Scenario {
             use_pressed: None,
             crossing: None,
             held_choke: None,
+            in_take: None,
+            shut_landings: Vec::new(),
         };
         s.signals();
         s
@@ -336,6 +340,8 @@ impl Scenario {
                 ammo: self.ammo,
                 crossing: self.crossing,
                 held_choke: self.held_choke,
+                in_take: self.in_take,
+                shut_landings: &self.shut_landings,
             },
             memory: &self.memory,
             team: &self.team,
