@@ -529,6 +529,7 @@ items	name	base_cost	premium	like	start
 1814	face_069d_balaclava	1300	false		
 1815	face_069d_buff	1300	false		
 1816	face_069d_protective_mask	13130	false		
+1820	edge_helmet_5_closed	42750	false		
 1821	novice_026_helmet	2000	false		
 1822	stk2_novice_026_torso	12350	false		
 1823	army_026_mask	5230	false		
