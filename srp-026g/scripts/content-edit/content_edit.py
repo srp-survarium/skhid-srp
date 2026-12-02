@@ -152,6 +152,12 @@ Edits (edits.json):
   "movement_sound_track": [{"file", "from", "to"}]     replace the sound channel of a movement loop;
                                                        frames, knots and domains at both ends are explicit;
                                                        a player_sound_events target keeps the native one.
+  "rotate_clip": [{"files", "frames", "moved"}]        a looping clip started `frames` later (rotate_clip):
+                                                       every `.b-spline` a glob (or a list of globs) matches (its `.bones_names` beside
+                                                       it); `moved` each event knot the bones carried away
+                                                       and the frame of the clip's own it is kept at,
+                                                       [file, channel, carried to, kept at], exactly as the
+                                                       tool gives them (a changed base fails)
   "make_held_flower": [{"files": ["four model resources"], "sha256": {"path": "hash"},
                         "source": "models/...model/", "output": "models/...held.model/", "minimum_y": 0.425}],
   "make_pose_clip": [{"files": ["clip.b-spline", "clip.bones_names"], "source_sha256", "names_sha256",
@@ -2341,6 +2347,170 @@ def movement_sound_track(source, old, target):
     return bytes(separated)
 
 
+CLIP_INTERVALS = 'anim_intervals'  # the time-sync intervals (create_animation_intervals): kept where they are
+CLIP_ROOT = 'object_movement'      # the root motion: its translation re-based across the old loop seam
+# A rotated clip's event knots stay at the frames the clip had them (docs/notes/phase-aligned-runs.md):
+# base_player::tick_animations ticks the tree to each next event, and in a blend the synchronised clips'
+# time runs on from each split, so where a knot is changes how the player moves. Replays of rotated clips
+# with their knots carried to new frames had a tick standing still or one tick's step backwards inside a
+# blend (the strafes' knots 7 and 16 to 19 of 24, the sprints' 10, 11 and 16 of 18), as moved knots had
+# before (17 and 17.9 of the sprint; one on an interval boundary drifted metres); with the knots at their
+# own frames the rotated clips moved as main's do.
+
+
+def _spline_tracks(tracks):
+    """A clip's tracks as [(knots, points)] (each a list of floats), in file order."""
+    out, off = [], 0
+    while off < len(tracks):
+        n = struct.unpack_from('<I', tracks, off)[0]
+        pairs = struct.unpack_from('<%df' % (2 * n), tracks, off + 4)
+        out.append((list(pairs[0::2]), list(pairs[1::2])))
+        off += 4 + 8 * n
+    return out
+
+
+def _spline_bytes(track_list):
+    out = bytearray()
+    for knots, points in track_list:
+        out += struct.pack('<I', len(knots))
+        for k, p in zip(knots, points):
+            out += struct.pack('<ff', k, p)
+    return bytes(out)
+
+
+def _bezier_segments(knots, points):
+    """[(start, end, [P0..P3])] of a track in the clips' piecewise Bezier form (the first knot four times,
+    each inner one three, the last once, a point a knot, the last point unused), or None otherwise."""
+    n = (len(knots) - 2) // 3
+    if n < 1 or len(knots) != 3 * n + 2 or len(points) != len(knots) or knots[:4] != [knots[0]] * 4:
+        return None
+    times = [knots[0]] + [knots[4 + 3 * i] for i in range(n - 1)] + [knots[-1]]
+    for i in range(n - 1):
+        if knots[4 + 3 * i:7 + 3 * i] != [times[i + 1]] * 3:
+            return None
+    if any(b <= a for a, b in zip(times, times[1:])):
+        return None
+    return [(times[i], times[i + 1], points[3 * i:3 * i + 4]) for i in range(n)]
+
+
+def _general_segments(knots, points):
+    """Any track's spans as Bezier segments (vostok's non-uniform cubic B-spline basis, the evaluation
+    get_spline_params does; scripts/battery-hit/clips.py's Channel.coefficients)."""
+    k = lambda i: knots[min(max(i, 0), len(knots) - 1)]
+    p = lambda i: points[min(max(i, 0), len(points) - 1)]
+    out = []
+    for i in range(3, len(knots) - 1):
+        if k(i + 1) - k(i) < 1e-7:
+            continue
+        dm1, d0, d1, d2, d3 = (k(i - 1) - k(i - 2), k(i) - k(i - 1), k(i + 1) - k(i), k(i + 2) - k(i + 1),
+                               k(i + 3) - k(i + 2))
+        k0 = 1 / (d1 * (d1 + d0) * (d1 + d0 + dm1))
+        k11 = 1 / (d1 * (d1 + d0) * (d1 + d0 + d2))
+        k12 = 1 / (d1 * (d1 + d2) * (d1 + d0 + d2))
+        k22 = 1 / (d1 * (d1 + d2) * (d1 + d2 + d3))
+        f = [[k22, -k11 - k12 - k22, k0 + k11 + k12, -k0],
+             [0, k11 * (d1 - 2 * d0) + k12 * (d1 + d2 - d0) + k22 * (d1 + d2 + d3),
+              k0 * (dm1 + d0 - 2 * d1) + k11 * (-2 * d1 - d2 + d0) + k12 * (-2 * (d1 + d2)), k0 * 3 * d1],
+             [0, k11 * (2 * d0 * d1 - d0 * d0) + k12 * (d0 * (d1 + d2)),
+              k0 * (d1 * d1 - 2 * d1 * (dm1 + d0)) + k11 * (-d0 * d1 + (d1 - d0) * (d1 + d2))
+              + k12 * ((d1 + d2) * (d1 + d2)), -k0 * 3 * d1 * d1],
+             [0, k11 * (d1 * d0 * d0), k0 * (d1 * d1 * (dm1 + d0)) + k11 * (d1 * d0 * (d1 + d2)),
+              k0 * d1 * d1 * d1]]
+        q = [p(i), p(i - 1), p(i - 2), p(i - 3)]
+        c0, c1, c2, c3 = (sum(a * b for a, b in zip(f[r], q)) for r in (3, 2, 1, 0))
+        out.append((k(i), k(i + 1), [c0, c0 + c1 * d1 / 3, c0 + 2 * c1 * d1 / 3 + c2 * d1 * d1 / 3,
+                                     c0 + c1 * d1 + c2 * d1 * d1 + c3 * d1 ** 3]))
+    return out
+
+
+def _rotate_track(knots, points, s, length, root):
+    """One track started at `s` (0 < s < length); `root`: a root translation, its value re-based so that
+    the loop's travel is kept. Returns (knots, points, the old loop seam's mismatch)."""
+    if len(knots) == 5 and len(set(points[:4])) == 1:
+        return knots, points, 0.0  # a constant
+    segs = _bezier_segments(knots, points) or _general_segments(knots, points)
+    if not segs or segs[0][0] != 0 or segs[-1][1] != length:
+        raise ValueError('rotate_clip: a track does not span the clip (0..%g)' % length)
+    head, tail = [], []  # the old [s, end] first, then the old [0, s]
+    for a, b, P in segs:
+        if b <= s:
+            tail.append((a, b, P))
+        elif a >= s:
+            head.append((a, b, P))
+        else:  # de Casteljau at s
+            u = (s - a) / (b - a)
+            lerp = lambda x, y: x + (y - x) * u
+            p01, p12, p23 = lerp(P[0], P[1]), lerp(P[1], P[2]), lerp(P[2], P[3])
+            p012, p123 = lerp(p01, p12), lerp(p12, p23)
+            mid = lerp(p012, p123)
+            tail.append((a, s, [P[0], p01, p012, mid]))
+            head.append((s, b, [mid, p123, p23, P[3]]))
+    f0, fs, fl = segs[0][2][0], head[0][2][0], segs[-1][2][3]
+    lift_head, lift_tail = (f0 - fs, fl - fs) if root else (0.0, 0.0)
+    new = [(a - s, b - s, [p + lift_head for p in P]) for a, b, P in head] \
+        + [(a + length - s, b + length - s, [p + lift_tail for p in P]) for a, b, P in tail]
+    seam = abs((fl + lift_head) - (f0 + lift_tail))
+    out_k, out_p = [new[0][0]] * 4, [new[0][2][0]]
+    for i, (a, b, P) in enumerate(new):
+        out_p += P[1:]
+        out_k += [b] * (3 if i < len(new) - 1 else 1)
+    out_p.append(points[-1])  # the unused last point, as it was
+    return out_k, out_p, seam
+
+
+def _knots_kept(carried, frames, length):
+    """The clip's own knot frames (sorted) given to the carried knots (sorted, as many): knot i takes frame
+    (i + r) mod n for the r with the least total distance around the loop (earlier r on a tie), so every
+    knot keeps its order and takes the nearest of the frames the clip had. Returns the frame of each knot."""
+    n = len(frames)
+    around = lambda a, b: min(abs(a - b), length - abs(a - b))
+    r = min(range(n), key=lambda r: (sum(around(carried[i], frames[(i + r) % n]) for i in range(n)), r))
+    return [frames[(i + r) % n] for i in range(n)]
+
+
+def rotate_clip(source, names, frames):
+    """A looping clip that starts `frames` later: every bone track rotated (its span split at the new
+    start), the root (`object_movement`) translation re-based so that the travel over a loop is the
+    same, and the time-sync intervals (`anim_intervals`) left where they are. Every other event channel
+    keeps the frames it had: carried with the bones, each knot (its domain: a contact's foot) goes to the
+    nearest of them, in order (_knots_kept). Returns (bytes, [(channel, carried to, kept at)], the largest
+    mismatch of a non-root track across the old loop seam)."""
+    start, heads, tracks, channels, pads = clip_parse(source)
+    if clip_bytes(start, heads, tracks, channels, pads) != source:
+        raise ValueError('rotate_clip: the clip does not read back byte for byte')
+    length = clip_end(tracks)
+    s = frames % length
+    if s == 0:
+        return bytes(source), [], 0.0
+    bones = CLIP_HEAD.unpack_from(source, 0)[0]
+    if len(names) != bones:
+        raise ValueError('rotate_clip: %d bone names for %d bones' % (len(names), bones))
+    new, worst = [], 0.0
+    for i, (k, p) in enumerate(_spline_tracks(tracks)):
+        bone, channel = divmod(i, 9)
+        root = names[bone] == CLIP_ROOT and channel < 3
+        k2, p2, seam = _rotate_track(k, p, s, length, root)
+        if not root:
+            worst = max(worst, seam)
+        new.append((k2, p2))
+    moved, out_channels = [], []
+    for c in channels:
+        if c['name'] == CLIP_INTERVALS:
+            out_channels.append(c)
+            continue
+        pairs = sorted(((k - s) % length, d) for k, d in zip(c['knots'], c['domains']))
+        kept = _knots_kept([k for k, _ in pairs], list(c['knots']), length)
+        moved += [(c['name'], k, f) for (k, _), f in zip(pairs, kept) if k != f]
+        pairs = sorted(zip(kept, [d for _, d in pairs]))
+        knots = [k for k, _ in pairs]
+        out_channels.append(dict(c, knots=knots, domains=[d for _, d in pairs]))
+    out = clip_bytes(start, heads, _spline_bytes(new), out_channels, pads)
+    s2, h2, t2, c2, _ = clip_parse(out)  # read back
+    if s2 != start or h2 != heads or clip_end(t2) != length or [c['name'] for c in c2] != [c['name'] for c in channels]:
+        raise ValueError('rotate_clip: the rotated clip reads back otherwise')
+    return bytes(out), moved, worst
+
+
 def game_path(name):
     return name.replace('__', '/')
 
@@ -2962,6 +3132,23 @@ def main():
             raise ValueError(f'conflicting movement sound track edit: {path}')
         clips[path] = movement_sound_track(Path(files[path]).read_bytes(), entry['from'], entry['to'])
         print(f'movement sound track {path}: {entry["to"]}')
+
+    for entry in edits.get('rotate_clip', []):
+        globs = [entry['files']] if isinstance(entry['files'], str) else entry['files']
+        paths = sorted({p for g in globs for p in fnmatch.filter(files, g) if p.endswith('.b-spline')})
+        if not paths:
+            sys.exit('rotate_clip: no clip matches %s' % (entry['files'],))
+        moved = []
+        for path in paths:
+            if path in clips or path in bufs:
+                raise ValueError(f'rotate_clip: {path} is edited otherwise in this list')
+            names = Path(files[path.removesuffix('.b-spline') + '.bones_names']).read_bytes()
+            names = [name_at(names, rec(names, at)[0]).decode() for at in children(names, find(names, 'bones_names'))]
+            clips[path], knots, seam = rotate_clip(Path(files[path]).read_bytes(), names, entry['frames'])
+            moved += [[path, *k] for k in knots]
+            print(f'rotate {path} by {entry["frames"]} frames: knots moved {knots}, loop seam {seam:.2g}')
+        if moved != entry.get('moved', []):
+            sys.exit('rotate_clip: %s moved %s, the list says %s' % (entry['files'], moved, entry.get('moved', [])))
 
     vegetation = {}
     for e in edits.get('runtime_vegetation', []):
