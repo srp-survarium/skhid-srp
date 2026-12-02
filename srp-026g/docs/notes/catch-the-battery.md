@@ -41,7 +41,10 @@ hunts him. The rules below marked *(pick)* are mine and open to the owner's word
   - No marker over the carrier in the world through walls. *(pick: the owner's rule for Artifact
     Hunt's carrier, 2026-11-26: "which is wh and is not interesting gameplay".)*
 - **The hud:** the match timer alone on top, as Free for all's (the owner, 2026-12-02: "there should
-  be no count on top"); the held times are on the Tab list. At the start "Catch the Battery. Hold a battery for 2:00 to win"; at the end victory to
+  be no count on top"); under it, where Artifact Hunt has its artefact and in its look, each lying
+  battery with the time left before it appears at another point (the owner, 2026-12-02: "there is no
+  timer like in arthunt showing that the battery will respawn in 1 minute"); a carried battery is not
+  there. The held times are on the Tab list. At the start "Catch the Battery. Hold a battery for 2:00 to win"; at the end victory to
   the winner, defeat to the others. *(pick)*
 - **Tab list and results:** one ranking, as Free for all's, by held time, then kills, score, fewer
   deaths, roster place; each row shows its held time, m:ss, in the score column's place, on the Tab
@@ -275,10 +278,24 @@ inside one step") reads the world and acts; nothing else of the patch changes th
 
 ### The hud and the messages (the calls; the movie is content)
 
-- `root.catch_battery_update(own, top, target, count, x0, y0, x1, y1, x2, y2)` (numbers, Invoke
-  type 5 as Artifact Hunt's `artefact_hunt_update`): the viewed place's held seconds (the hud state's
-  first byte, the network client's player), the most of any place, the target, the lying batteries.
-  Told at `player_icons.update_start` when it changed, and again after `hud.initialize_match`.
+- `root.catch_battery_update(own, top, target, count, whole, x0, y0, left0, x1, y1, left1, x2, y2,
+  left2)` (14 numbers, always; Invoke type 5 as Artifact Hunt's `artefact_hunt_update`). Told at
+  `player_icons.update_start` when what it shows changed (each left as whole seconds, rounded up, as
+  Artifact Hunt's #5) and every 60 frames, and again after `hud.initialize_match`; the movie counts
+  the lefts down between by its own clock.
+
+  | # | value | domain |
+  |---|---|---|
+  | 0 | the viewed place's held seconds (the hud state's first byte, the network client's player) | 0..#2; 0 a viewer with no place |
+  | 1 | the most held seconds of any place | #0..#2 |
+  | 2 | the target, s (`seconds_to_win`) | 1..3600 |
+  | 3 | the lying batteries (in play, nobody's, in the world), by number | 0..3 |
+  | 4 | a return's whole length, ms (`return_after_s` x 1000) while the rule steps (in play, nobody at the target); else 0 | 0..3600000 |
+  | 5 + 3i, 6 + 3i | lying battery i's x, -z | past #3: 0 |
+  | 7 + 3i | ms until it returns at another point (`Rule::return_left` at the world's time, the last step's); 0 while #4 is 0 | 0..#4; past #3: 0 |
+
+  Read only: the rule's state as the tick left it; nothing of the match, the rule's bytes or the
+  world changes.
 - `root.catch_battery_held(s0 .. s19)` (uints): each place's held seconds, for the Tab list's ranking
   and its rows.
 - Free for all's `set_ffa_progress` is told only in a match with a kill target (below); FfaProgress
@@ -383,7 +400,8 @@ Built on 2026-12-01: the arena links and an exe builds with it (`link_026g.py`, 
   - a battery is put upright, 0.3 m over the point, the point's facing not used;
   - the tick's dt is the ms since the step before (PROVEN: atomic_tick's argument, 0x2D22D6..
     0x2D22E2, given on to every delegate, 0x2D1E54..0x2D1E5C);
-  - the hud's update is always ten numbers (the count says how many batteries follow), the held
+  - the hud's update is always fourteen numbers (the count says how many batteries follow; ten
+    until 2026-12-02, when each battery's return and the return's whole length came in), the held
     times twenty uints, a place's whole seconds;
   - the minimap's handler is order 4 at `minimap.enemy_spotted`, after Freeze Tag's 3; the hud's
     order 7 at `player_icons.update_start`, 5 at `hud.initialize_match`, 3 at the welcome; Artifact
@@ -560,11 +578,25 @@ or played:
   `CTB_RULES` (93, 91, 482, 94), no `srp_twists_only` (Station and Military Warehouses play it too), on
   the map's Free for All project unchanged; maps_dict 600-648 (`ids.tsv`), in no default pool (above).
   Applied once over the players' files of revision 79: no unexpected difference.
-- **The hud movie:** `root.catch_battery_update(own, top, target, count, x0, y0, ...)`, parsed once
-  (`CatchBatteryState`; a call outside its domains is refused): the top bar is the match timer alone
-  (`FfaProgress`, as Free for all's; the update's own, top and target are parsed and not drawn); the
-  lying batteries on the corner minimap and the Tab map
+- **The hud movie:** `root.catch_battery_update(own, top, target, count, whole, x0, y0, left0, ...)`,
+  parsed once (`CatchBatteryState`, the time it came with it; a call outside its domains is
+  refused): the top bar is the match timer alone (`FfaProgress`, as Free for all's; the update's own,
+  top and target are parsed and not drawn); the lying batteries on the corner minimap and the Tab map
   as the battery modes' own objects ("artifact", `Minimap.setCatchBattery`).
+  - Under the timer, in Artifact Hunt's row's place (`ArtefactHuntRow.TOP`, the row following the
+    indicator as Research's and Artifact Hunt's: `HUD.topRow`, `followTopRow`), each lying battery
+    (`CatchBatteryRow`), side by side at Research's units' spacing: Artifact Hunt's circle
+    (`ArtefactHuntLook.drawPip`, shared with its row: grey, the ring in the artefact's light as far
+    round as the return's time left of #4), the minimaps' battery (`ArtifactArrow`) in it, the time
+    left under it, m:ss (`ResearchUnits.timeText`, the caption's font). Counted down every frame
+    from the last update (`CatchBatteryState.leftAt`). While #4 is 0 (before play, once decided)
+    the circles stay, without ring or time.
+  - A carried battery is not in the row: Artifact Hunt's carried artefact is its carrier's team's
+    colour, and the viewer's own carry larger with "You carry the artifact"; without teams the
+    colour means nothing, and the own carry would need a text of its own and the carry in the
+    update. The minimaps show every carrier.
+  - The respawn and pre-match countdowns go under the row as in Artifact Hunt's
+    (`ResearchCountdownLayout`); with no battery lying, under the timer.
   `root.catch_battery_held(s0..s19)`: the Tab list one ranking as Free for all's, held time first
   (`PlayerList.held`, `byStanding`), each row's held time, m:ss, in the score
   column instead of the score (`PlayerListRenderer`). In game type 19 every carrier's dot (`is_carrying_item`) is the
@@ -584,8 +616,9 @@ Not done, or waits:
 
 - The results screen's held time (in the score column, above) is unseen: built, not played.
 - Nothing of the hud was seen: the held-time column's place and the bars' m:ss in their fields, the
-  carriers' dot in game type 19 (`player_carry` is the battery modes' teammate carrier's) are as the
-  code puts them, for the owner's look.
+  carriers' dot in game type 19 (`player_carry` is the battery modes' teammate carrier's), the
+  returns' row under the timer (the battery symbol's size in its circle, the countdowns under it) are
+  as the code puts them, for the owner's look.
 - The exe's: the patch (`catch_battery`, its calls above), the options check of tag 10 and the
   world's `ModeRule::CatchBattery` in srp-validate (until then a world of mode 19 is refused), and the
   `next` row of `simulation_changes.tsv`.

@@ -51,6 +51,7 @@ package
    import survarium.modes.ArtefactHuntLook;
    import survarium.modes.ArtefactHuntRow;
    import survarium.modes.ArtefactHuntState;
+   import survarium.modes.CatchBatteryRow;
    import survarium.modes.CatchBatteryState;
    import survarium.modes.FfaProgress;
    import survarium.modes.FrozenPlaces;
@@ -264,10 +265,13 @@ package
 
       // Catch the Battery (mode 19, docs/notes/catch-the-battery.md "The hud and the messages"): a
       // free-for-all's Tab list and chat, ranked by held time (catch_battery_held), and its top bar: the
-      // match timer alone (FfaProgress; the owner, 2026-12-02: "there should be no count on top"); the
-      // lying batteries on both minimaps, a carrier's dot in the battery's look, from the last
-      // root.catch_battery_update (_catch).
+      // match timer alone (FfaProgress; the owner, 2026-12-02: "there should be no count on top"),
+      // under it each lying battery's return (catchRow); the lying batteries on both minimaps, a
+      // carrier's dot in the battery's look; from the last root.catch_battery_update (_catch) and the
+      // time since.
       protected const GAME_MODE_CATCH_BATTERY:uint = 19;
+
+      public var catchRow:CatchBatteryRow;
 
       protected var _catch:CatchBatteryState = null;
 
@@ -465,6 +469,8 @@ package
          huntRow = new ArtefactHuntRow(new DefaultLabel3().textField,new SrvContextInfoPregame().contextText,
             function():DisplayObject { return progress_indicator.match_time_2_tdm; });
          addChild(this.huntRow);
+         catchRow = new CatchBatteryRow(new DefaultLabel3().textField);
+         addChild(this.catchRow);
          voiceSpeakers = new VoiceSpeakers();
          addChild(this.voiceSpeakers);
          pregameInfo = new SrvContextInfoPregame();
@@ -1936,6 +1942,7 @@ package
             this.progress_indicator.gotoAndStop(this.GAME_MODE_TEAMDEATHMATCH + 1);
             this._ffaProgress.show(this.progress_indicator);
             this.minimap.catchBattery = this.tabMinimap.catchBattery = true;
+            this.followTopRow();
             this.drawCatchBattery();
             return;
          }
@@ -1954,14 +1961,7 @@ package
          }
          if(this.topRow() != null)
          {
-            this.researchUnits.addEventListener(Event.ENTER_FRAME,this.onResearchFrame);
-            // Research centres the visible score bars on the actual viewport.
-            // Timeline labels can change width after generic layout offsets
-            // were measured; Research must not wait for a resize to settle.
-            if(this.progress_indicator.layoutData)
-            {
-               this.progress_indicator.layoutData.alignH = "none";
-            }
+            this.followTopRow();
             this.progress_indicator.gotoAndStop(this.GAME_MODE_TEAMDEATHMATCH + 1);
             if(this.progress_indicator.team1LastPlayers)
             {
@@ -2501,12 +2501,13 @@ package
          this.drawArtefactHunt();
       }
 
-      // Catch the Battery (mode 19), told by the exe patch when it changed and after
-      // hud.initialize_match: own, top, target (held seconds), the lying batteries' count and their
-      // places (CatchBatteryState). A call outside the contract's domains is refused and changes nothing.
+      // Catch the Battery (mode 19), told by the exe patch at a change, every 60 frames and after
+      // hud.initialize_match: own, top, target (held seconds), a return's whole time, the lying
+      // batteries' count, their places and returns (CatchBatteryState). A call outside the contract's
+      // domains is refused and changes nothing.
       public function catch_battery_update(... values) : void
       {
-         var state:CatchBatteryState = CatchBatteryState.parse(values);
+         var state:CatchBatteryState = CatchBatteryState.parse(values,getTimer());
          if(state == null)
          {
             return;
@@ -2537,7 +2538,7 @@ package
          this.player_list.players.held = held;
       }
 
-      // The minimaps' lying batteries from _catch.
+      // The lying batteries from _catch: their returns under the timer, their places on the minimaps.
       private function drawCatchBattery() : void
       {
          if(this._gameType != this.GAME_MODE_CATCH_BATTERY)
@@ -2546,8 +2547,17 @@ package
          }
          var state:CatchBatteryState = this._catch;
          var batteries:Array = state == null ? [] : state.batteries;
+         if(state == null)
+         {
+            this.catchRow.clear();
+         }
+         else
+         {
+            this.catchRow.draw(state,getTimer());
+         }
          this.minimap.setCatchBattery(batteries);
          this.tabMinimap.setCatchBattery(batteries);
+         this.placeTopRow();
       }
 
       // The mode's state forgotten and nothing of it shown (another mode, a new match).
@@ -2558,6 +2568,7 @@ package
             return;
          }
          this._catch = null;
+         this.catchRow.clear();
          this.player_list.players.held = null;
          this.minimap.catchBattery = this.tabMinimap.catchBattery = false;
          this.minimap.setCatchBattery([]);
@@ -2670,14 +2681,31 @@ package
          }
       }
 
-      // The mode's row under the bars: Research's units, Artifact Hunt's artefact; null another mode.
+      // The mode's row under the bars: Research's units, Artifact Hunt's artefact, Catch the Battery's
+      // batteries; null another mode.
       private function topRow() : TopRow
       {
          if(this._gameType == this.GAME_MODE_RESEARCH)
          {
             return this.researchUnits;
          }
+         if(this._gameType == this.GAME_MODE_CATCH_BATTERY)
+         {
+            return this.catchRow;
+         }
          return this._gameType == this.GAME_MODE_ARTEFACT_HUNT ? this.huntRow : null;
+      }
+
+      // The mode's row follows the indicator every frame (onResearchFrame), centring the visible
+      // bars on the actual viewport: timeline labels can change width after generic layout offsets
+      // were measured, and the row must not wait for a resize to settle.
+      private function followTopRow() : void
+      {
+         this.researchUnits.addEventListener(Event.ENTER_FRAME,this.onResearchFrame);
+         if(this.progress_indicator.layoutData)
+         {
+            this.progress_indicator.layoutData.alignH = "none";
+         }
       }
 
       // The mode's row centred under Team Deathmatch's bars and the timer, measured
@@ -2708,7 +2736,7 @@ package
             top = bars.bottom;
          }
          _researchX = bars == null ? 0 : bars.x + bars.width / 2;
-         _researchY = top + (row == this.huntRow ? ArtefactHuntRow.TOP : ResearchUnits.TOP);
+         _researchY = top + (row == this.researchUnits ? ResearchUnits.TOP : ArtefactHuntRow.TOP);
          this.followIndicator();
       }
 
@@ -2723,15 +2751,19 @@ package
          }
       }
 
-      // Every frame of a Research or an Artifact Hunt match (set_game_type): the layout moves the
-      // indicator at many calls (scores, messages, resizes), the row follows it; Artifact Hunt's
-      // times run on between its updates.
+      // Every frame of a Research, an Artifact Hunt or a Catch the Battery match (set_game_type): the
+      // layout moves the indicator at many calls (scores, messages, resizes), the row follows it;
+      // Artifact Hunt's times and the batteries' returns run on between their updates.
       private function onResearchFrame(e:Event) : void
       {
          if(this._hunt != null)
          {
             this.huntRow.tick(getTimer());
             this.roundFade.update(this._hunt,getTimer());
+         }
+         if(this._catch != null)
+         {
+            this.catchRow.tick(getTimer());
          }
          this.followIndicator();
          this.placeResearchCountdowns();

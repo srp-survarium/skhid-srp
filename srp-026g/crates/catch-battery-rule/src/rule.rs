@@ -123,6 +123,14 @@ impl Rule {
         (battery < self.batteries).then(|| self.touched[usize::from(battery)])
     }
 
+    /// The ms at `now` until battery `battery`, lying since its clock, returns
+    /// ([`Rule::step`] returns it at 0); none for a battery not in play. Read
+    /// by the hud alone.
+    pub fn return_left(&self, params: &Params, battery: u8, now: Time) -> Option<u32> {
+        let touched = self.touched(battery)?;
+        Some(params.return_after_ms().saturating_sub(now.since(touched)))
+    }
+
     /// `place`'s held time (none past the places).
     pub fn held(&self, place: usize) -> HeldMs {
         self.held.get(place).copied().unwrap_or(HeldMs::ZERO)

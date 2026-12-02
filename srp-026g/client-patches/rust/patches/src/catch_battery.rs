@@ -19,7 +19,7 @@
 //!   all's points.
 //! - **The statistics**: with no battery rule they keep no battery records;
 //!   a take, a drop or a spot reports to them, and is not counted.
-//! - **The hud**: the held times, the lying batteries (`catch_battery_update`,
+//! - **The hud**: the held times, the lying batteries and their returns (`catch_battery_update`,
 //!   `catch_battery_held`), the start and end messages; a carrier on the
 //!   minimap for everyone; no "bring the battery to your base" at a take.
 
@@ -351,7 +351,9 @@ pub fn on_enemy(ctx: &mut Context<'_>) -> Flow<CatchBatteryOnEnemyExit> {
 /// the end's message.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Told {
+    /// The movie and the update as it shows it ([`shown`]), the frames since.
     update: Option<(usize, [f64; UPDATE])>,
+    frames: u32,
     held: Option<(usize, [u32; PLACES])>,
     phase: Phase,
 }
@@ -366,18 +368,24 @@ enum Phase {
 }
 
 impl Told {
-    const NEW: Told = Told { update: None, held: None, phase: Phase::Before };
+    const NEW: Told = Told { update: None, frames: 0, held: None, phase: Phase::Before };
 }
 
-/// own, top, target, count, then x and y of each battery.
-const UPDATE: usize = 4 + 2 * MAX_BATTERIES;
+/// own, top, target, count, a return's whole ms; then x, y and the ms to its
+/// return of each lying battery ("HUD calls").
+const HEAD: usize = 5;
+const UPDATE: usize = HEAD + 3 * MAX_BATTERIES;
+/// The movie gets the update at most this often unchanged (Artifact Hunt's):
+/// it counts the returns down between.
+const RESEND_FRAMES: u32 = 60;
 static TOLD: GameCell<Told> = GameCell::new(Told::NEW);
 /// The hud's messages stay this long, as the game's welcome (0x23B35B).
 const MESSAGE_MS: u32 = 6000;
 
 /// update_player_icons' start, every frame of a match, after the rules: the
-/// movie told the held times and the lying batteries when they changed, and
-/// the match's end its message.
+/// movie told the held times and the lying batteries with their returns when
+/// they changed (and every [`RESEND_FRAMES`] frames), and the match's end its
+/// message.
 pub fn on_update_icons(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let Some((world, catch)) = playing(thread) else { return Flow::Continue };
@@ -392,6 +400,10 @@ pub fn on_update_icons(ctx: &mut Context<'_>) -> Flow<NoExit> {
     update[0] = f64::from(own.unwrap_or(0));
     update[1] = f64::from(state.top().seconds());
     update[2] = f64::from(target.seconds());
+    // A lying battery returns while the rule steps: in play, nobody at the goal.
+    let now = world.players().now();
+    let returns = matches!(world.clock(now), Some(MatchClock::Playing { .. })) && !state.reached(catch.params.limits());
+    update[4] = if returns { f64::from(catch.params.return_after_ms()) } else { 0.0 };
     if let Some(rule) = world.rule() {
         let mut count = 0;
         for number in 0..state.batteries() {
@@ -399,14 +411,21 @@ pub fn on_update_icons(ctx: &mut Context<'_>) -> Flow<NoExit> {
                 continue;
             };
             let [x, _, z] = battery.position();
-            update[4 + 2 * count] = f64::from(x);
-            update[5 + 2 * count] = f64::from(-z);
+            let at = HEAD + 3 * count;
+            update[at] = f64::from(x);
+            update[at + 1] = f64::from(-z);
+            if returns {
+                update[at + 2] = f64::from(state.return_left(&catch.params, number, Time::from_ms(now)).unwrap_or(0));
+            }
             count += 1;
         }
         update[3] = count as f64;
     }
-    if told.update != Some((movie.id(), update)) && movie.invoke_numbers(c"root.catch_battery_update", &update) {
-        told.update = Some((movie.id(), update));
+    told.frames = told.frames.saturating_add(1);
+    let seen = Some((movie.id(), shown(&update)));
+    if (told.update != seen || told.frames >= RESEND_FRAMES) && movie.invoke_numbers(c"root.catch_battery_update", &update) {
+        told.update = seen;
+        told.frames = 0;
     }
     let held: [u32; PLACES] = core::array::from_fn(|place| state.held(place).seconds());
     if told.held != Some((movie.id(), held)) && movie.invoke_uints(c"root.catch_battery_held", &held) {
@@ -434,6 +453,17 @@ pub fn on_update_icons(ctx: &mut Context<'_>) -> Flow<NoExit> {
     }
     TOLD.set(thread, told);
     Flow::Continue
+}
+
+/// The update as the movie shows it: each return's ms as the whole seconds
+/// its countdown shows, rounded up (the ms between are the movie's own).
+fn shown(update: &[f64; UPDATE]) -> [f64; UPDATE] {
+    let mut shown = *update;
+    for battery in 0..MAX_BATTERIES {
+        let left = &mut shown[HEAD + 3 * battery + 2];
+        *left = f64::from((*left as u32).div_ceil(1000));
+    }
+    shown
 }
 
 /// initialize_match's start: the movie is told everything again.
