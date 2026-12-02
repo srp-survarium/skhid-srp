@@ -3,6 +3,28 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-02 — Firestation tank resync on a replayed kit change
+
+Match `0x81c232` resynced place 3 at 314650 and 670850 ms. The two
+314650 ms uploads have CRCs `7d65b4b3` (owner) and `b7cfa199` (peer).
+The [tank investigation](notes/tank-autostart.md#firestation-kit-rollback-2026-12-02)
+records the same-tick comparisons and the native world reader’s path through
+kit removal and reinitialization. Dumps and the local test executables are in
+`private/resync-20261202-81c232/` in the main checkout.
+
+Implemented full-kit tank deactivation and per-spawn carry initialization.
+The native regression reproduces the owner’s tank on with 144950 ms of air
+on the spawn tick and off after the shared press on the tagged rev80 build
+(arena SHA256 `9f261849f988addcf56c653a4945d49cc6189128153cee818a9e4e469bfdc03f`).
+The fixed build matches a fresh kit at spawn and has the tank on with 142000 ms
+left after 60 ticks. The default `check_world_roundtrip_026g.py` fixtures
+passed in 113 seconds and `tools/check tank-autostart` passed. The full
+server corpus check returned 43408 passed, 4134 refused and 175 unchecked,
+with a byte-identical report on a separate tree without this fix (SHA256
+`579226ecd07eaed8df5d59edbfde4db877b15eda7e9860b050d7553e8cd7eef9`).
+The changed simulation has a pending replay boundary.
+The fixed build awaits a played match and release.
+
 ## 2026-12-01 — the body on its turn axis, the planted step removed
 
 After revision 79 went live the owner and MASLENOK666 reported legs that do

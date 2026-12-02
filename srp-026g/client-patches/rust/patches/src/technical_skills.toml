@@ -32,6 +32,12 @@ order = 2
 site = "technical.tank_spent"
 handler = "on_tank_spent"
 
+# End the tank's tick and influences before its kit is unloaded.
+[[hook]]
+site = "pickup.remove"
+handler = "on_kit_remove"
+order = -1
+
 [[hook]]
 site = "technical.tank_switch"
 handler = "on_tank_switch"
