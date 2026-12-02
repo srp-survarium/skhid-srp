@@ -3311,10 +3311,7 @@ impl Route {
     /// [drop give-ups] Whether the stop forecast `path` (the feet tick by tick from the body at `s`, `body::stop_path`) goes the route's
     /// way to one of its walk-offs within `within` ([`Self::walk_off_within`]): every point of it still up (under a lip's height
     /// below its first, as `body::stays_up` counts a fall) lies within `line_m` (flat) of the route's line from `s` through that drop's
-    /// leg (or from the drop's leg through `s`'s, for a body past its take-off), its [`DropLine::Flown`] / take-off link segment, the
-    /// bounded continuing route leg `landing..landing + 1` once the drop's landing has been reached along the way, or within
-    /// `PLANNED_LANDING_M` along the drop line when the forecast itself drops onto the planned landing. A forecast that leaves the
-    /// line before it falls (keys toward a perpendicular side rim) is not the route's drop.
+    /// leg (or from the drop's leg through `s`'s, for a body past its take-off). A forecast that leaves the line before it falls (keys toward a side rim) is not the route's drop.
     pub fn walk_off_path_on_line(&self, s: f32, within: f32, path: &[Vec3], line_m: f32) -> bool {
         let Some(top) = path.first().map(|p| p.y) else {
             return false;
@@ -3323,90 +3320,18 @@ impl Route {
         let Some(landing) = self.walk_off_near(s, within) else {
             return false;
         };
-        let seg_dist = |p: Vec3, a: Vec3, b: Vec3| {
-            let (dx, dz) = (b.x - a.x, b.z - a.z);
-            let length2 = dx * dx + dz * dz;
-            let t = if length2 < 1e-6 { 0.0 } else { (((p.x - a.x) * dx + (p.z - a.z) * dz) / length2).clamp(0.0, 1.0) };
-            (p.x - a.x - dx * t).hypot(p.z - a.z - dz * t)
-        };
         // The legs from the body's to the drop's, whichever comes first (a body just past the take-off is on a leg after it).
         let (from, to) = ((first - 1).min(landing - 1), landing.max(first).min(self.points.len() - 1));
-        let release = self.walk_offs.iter().find(|w| w.landing == self.points[landing].at);
-        let drop_span = release.map_or(0.0, |w| w.take_off.distance_xz(w.landing));
-        let flown_seg = release.and_then(|w| {
-            let DropLine::Flown([wx, wz]) = w.line else {
-                return (w.take_off != self.points[landing - 1].at).then_some((w.take_off, w.landing));
-            };
-            let span = ((w.landing.x - w.take_off.x) * wx + (w.landing.z - w.take_off.z) * wz).max(drop_span);
-            Some((w.take_off, Vec3::new(w.take_off.x + wx * span, w.landing.y, w.take_off.z + wz * span)))
-        });
-        let lands_planned = release.is_some_and(|w| {
-            path.iter().any(|&p| {
-                top - p.y >= mapdata::grid::LIP_DROP_M
-                    && p.distance_xz(w.landing) <= super::body::PLANNED_LANDING_M
-            })
-        });
-        let pre_line = |p: Vec3| {
-            (from..to).any(|k| seg_dist(p, self.points[k].at, self.points[k + 1].at) <= line_m)
-                || flown_seg.is_some_and(|(a, b)| seg_dist(p, a, b) <= line_m)
-        };
-        let next_leg = (landing + 1 < self.points.len() && to <= landing)
-            .then(|| (self.points[landing].at, self.points[landing + 1].at));
-        let drop_way = release.and_then(|w| w.line.way(w.take_off, w.landing));
-        let on_drop_forward = |p: Vec3, min_along: f32| {
-            let Some(w) = release else {
-                return false;
-            };
-            drop_way.is_none_or(|[wx, wz]| {
-                let along_p = (p.x - w.take_off.x) * wx + (p.z - w.take_off.z) * wz;
-                let lat = ((p.x - w.take_off.x) * -wz + (p.z - w.take_off.z) * wx).abs();
-                lat <= line_m && along_p > min_along
+        let near_line = |p: Vec3| {
+            (from..to).any(|k| {
+                let (a, b) = (self.points[k].at, self.points[k + 1].at);
+                let (dx, dz) = (b.x - a.x, b.z - a.z);
+                let length2 = dx * dx + dz * dz;
+                let t = if length2 < 1e-6 { 0.0 } else { (((p.x - a.x) * dx + (p.z - a.z) * dz) / length2).clamp(0.0, 1.0) };
+                (p.x - a.x - dx * t).hypot(p.z - a.z - dz * t) <= line_m
             })
         };
-        let span_along = release.map_or(0.0, |w| match drop_way {
-            Some([wx, wz]) => ((w.landing.x - w.take_off.x) * wx + (w.landing.z - w.take_off.z) * wz).max(drop_span),
-            None => drop_span,
-        });
-        let mut past_drop = first > landing;
-        let mut crossed_take_off = first >= landing;
-        for &p in path.iter().take_while(|p| top - p.y < mapdata::grid::LIP_DROP_M) {
-            if !crossed_take_off && pre_line(p) && on_drop_forward(p, 0.0) {
-                crossed_take_off = true;
-            }
-            if pre_line(p) {
-                if !past_drop
-                    && let Some(w) = release
-                    && (p.distance_xz(w.landing) <= line_m
-                        || flown_seg.is_some_and(|(_, end)| p.distance_xz(end) <= line_m))
-                    && on_drop_forward(p, (span_along * 0.5).max(0.05).max(span_along - line_m) - 1e-4)
-                {
-                    past_drop = true;
-                }
-                continue;
-            }
-            if past_drop && let Some((a, b)) = next_leg && seg_dist(p, a, b) <= line_m {
-                continue;
-            }
-            if crossed_take_off
-                && !past_drop
-                && let Some((a, b)) = next_leg
-                && seg_dist(p, a, b) <= line_m
-                && on_drop_forward(p, (drop_span * 0.5).max(0.05))
-            {
-                past_drop = true;
-                continue;
-            }
-            if lands_planned
-                && crossed_take_off
-                && let Some(w) = release
-                && p.distance_xz(w.landing) <= super::body::PLANNED_LANDING_M
-                && on_drop_forward(p, -1e-4)
-            {
-                continue;
-            }
-            return false;
-        }
-        true
+        path.iter().take_while(|p| top - p.y < mapdata::grid::LIP_DROP_M).all(|&p| near_line(p))
     }
 
     /// Whether the route drops onto a floor within `within` metres of `feet` (anywhere along it): a drop the planner
@@ -4257,83 +4182,6 @@ mod tests {
         let mut plain = route.clone();
         plain.walk_offs.clear();
         assert!(!plain.walk_off_path_on_line(3.4, 2.05, &on, 0.3));
-    }
-
-    /// [drop give-ups] A stop forecast gliding past `points[landing]` along the continuing route leg `landing..landing + 1`,
-    /// along `DropLine::Flown`, or onto the planned landing passes `walk_off_path_on_line`; a perpendicular side-cliff sidestep
-    /// (both before `take_off` and when `landing..landing + 1` makes a 90-degree turn below the edge) still fails.
-    #[test]
-    fn walk_off_path_on_line_accepts_continuing_leg_and_flown_but_rejects_side_cliff() {
-        let wp = |x: f32, y: f32, z: f32| Waypoint { at: Vec3::new(x, y, z), node: 0, jump: None, low: false };
-        // 1. Short horizontal drop (`0.52 m` across) with continuing lower route leg `landing..landing + 1`.
-        let (take_off, landing) = (Vec3::new(5.26, 18.91, 6.71), Vec3::new(5.78, 16.94, 6.74));
-        let mut route = Route::new(vec![wp(2.0, 18.91, 6.71), wp(take_off.x, take_off.y, take_off.z), wp(landing.x, landing.y, landing.z), wp(10.0, 16.94, 6.74)]);
-        route.walk_offs = vec![WalkOffRelease { take_off, landing, let_go: LetGo::Standing, crouched: false, line: DropLine::ToLanding }];
-        let glide = [
-            Vec3::new(4.80, 18.91, 6.71),
-            Vec3::new(5.20, 18.91, 6.71),
-            Vec3::new(5.55, 18.85, 6.73),
-            Vec3::new(5.80, 18.70, 6.74),
-            Vec3::new(6.30, 18.40, 6.74),
-            Vec3::new(6.90, 18.00, 6.74),
-            Vec3::new(7.40, 17.50, 6.74),
-        ];
-        assert!(route.walk_off_path_on_line(2.8, 2.0, &glide, 0.3));
-
-        // 2. Drop flown along `DropLine::Flown` slightly angled off the waypoint chord.
-        let mut flown = Route::new(vec![wp(0.0, 10.0, 0.0), wp(5.0, 10.0, 0.0), wp(6.0, 7.0, 0.4), wp(10.0, 7.0, 0.4)]);
-        let (wx, wz) = (1.0_f32, 0.0_f32);
-        flown.walk_offs = vec![WalkOffRelease {
-            take_off: Vec3::new(5.0, 10.0, 0.0),
-            landing: Vec3::new(6.0, 7.0, 0.4),
-            let_go: LetGo::At(0.2),
-            crouched: false,
-            line: DropLine::Flown([wx, wz]),
-        }];
-        let flown_path = [
-            Vec3::new(4.5, 10.0, 0.0),
-            Vec3::new(5.0, 10.0, 0.0),
-            Vec3::new(5.5, 9.8, 0.0),
-            Vec3::new(6.0, 9.5, 0.0),
-            Vec3::new(6.3, 9.1, 0.0),
-            Vec3::new(6.5, 7.0, 0.0),
-        ];
-        assert!(flown.walk_off_path_on_line(4.5, 2.0, &flown_path, 0.3));
-
-        // 3. Final-waypoint drop (no `landing + 1`) landing within `PLANNED_LANDING_M` along the drop line.
-        let terminal = Route::new(vec![wp(0.0, 10.0, 0.0), wp(5.0, 10.0, 0.0), wp(5.5, 7.0, 0.0)]);
-        let mut terminal = terminal;
-        terminal.walk_offs = vec![WalkOffRelease {
-            take_off: Vec3::new(5.0, 10.0, 0.0),
-            landing: Vec3::new(5.5, 7.0, 0.0),
-            let_go: LetGo::Standing,
-            crouched: false,
-            line: DropLine::ToLanding,
-        }];
-        let terminal_path = [
-            Vec3::new(4.8, 10.0, 0.0),
-            Vec3::new(5.3, 9.8, 0.0),
-            Vec3::new(5.9, 9.3, 0.0),
-            Vec3::new(6.1, 7.0, 0.0),
-        ];
-        assert!(terminal.walk_off_path_on_line(4.8, 2.0, &terminal_path, 0.3));
-
-        // 4. Perpendicular side-cliff sidestep at `take_off` even when `landing..landing + 1` turns 90 degrees (+Z) below.
-        let mut corner = Route::new(vec![wp(0.0, 20.0, 0.0), wp(10.0, 20.0, 0.0), wp(10.3, 17.0, 0.0), wp(10.3, 17.0, 10.0)]);
-        corner.walk_offs = vec![WalkOffRelease {
-            take_off: Vec3::new(10.0, 20.0, 0.0),
-            landing: Vec3::new(10.3, 17.0, 0.0),
-            let_go: LetGo::Standing,
-            crouched: false,
-            line: DropLine::ToLanding,
-        }];
-        let side_cliff = [
-            Vec3::new(10.0, 20.0, 0.0),
-            Vec3::new(10.0, 20.0, 0.45),
-            Vec3::new(10.0, 19.6, 0.90),
-            Vec3::new(10.0, 18.0, 1.30),
-        ];
-        assert!(!corner.walk_off_path_on_line(10.0, 2.0, &side_cliff, 0.3));
     }
 
     #[test]

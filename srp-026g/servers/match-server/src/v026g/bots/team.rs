@@ -864,9 +864,10 @@ fn assign_given_up(
                 .map(|c| (current, c))
         });
         // Whether the running play is kept by its band and the margin (a [`Commit::Band`] against any of its band; an active
-        // survival play against any non-survival play so `Retreat`/`Heal` are never evicted by higher bands or `Commit::Resumes`).
+        // survival play against non-Alarm plays so `Retreat`/`Heal` are not evicted by `Objective` plays, while urgent
+        // `Rank::Alarm` plays such as `Deliver`/`Escort`/`Intercept` still take precedence).
         let kept = |c: &Candidate| {
-            (survival(c) && !survival(best))
+            (survival(c) && !survival(best) && cband(best) < Rank::Alarm)
                 || band(c) > cband(best)
                 || (band(c) == cband(best) && ((bot.commit == Commit::Band && !survival(best)) || by(best) < c.score.get() + MARGIN))
         };
@@ -897,7 +898,7 @@ fn assign_given_up(
         // [fix-team 2] The suspended play, once the play that interrupted it is no longer kept: taken back unless another
         // interrupter comes first (which keeps it suspended); dropped when it is no longer a free candidate.
         let resume = match bot.commit {
-            Commit::Resumes { kind, target } if !running.is_some_and(|(_, c)| kept(c)) => {
+            Commit::Resumes { kind, target } if !running.is_some_and(|(_, c)| kept(c) || survival(c)) => {
                 match bot.candidates.iter().filter(free).find(|c| c.kind == kind && c.target == target) {
                     Some(s) if interrupts(best, cband(best), band(s)) => Some((best, true, INTERRUPT_REASON)),
                     Some(s) => {
@@ -2345,24 +2346,29 @@ mod tests {
         let escort_alarm = c(PlayKind::Escort, Rank::Alarm, 0.9, None, 11);
         let collect_held = c(PlayKind::Collect, Rank::Alarm, 0.7, None, 0);
 
-        // Running `Retreat` (`Rank::Fight`) must NOT be evicted by `Objective` or `Alarm` candidates (`Commit::Free`).
-        for best in [trade_obj.clone(), escort_alarm.clone()] {
-            let out = ask(Commit::Free, Some(&retreat_cur), vec![retreat_cand(), best.clone()]);
-            assert!(
-                !out[0].changed && out[0].assignment.kind == PlayKind::Retreat,
-                "active Retreat evicted by {best:?}: {out:?}"
-            );
-        }
+        // Running `Retreat` (`Rank::Fight`) must NOT be evicted by `Objective` candidates (`Commit::Free`),
+        // while urgent `Rank::Alarm` plays (`Escort`/`Deliver`/`Intercept`) still take precedence.
+        let out_obj = ask(Commit::Free, Some(&retreat_cur), vec![retreat_cand(), trade_obj.clone()]);
+        assert!(
+            !out_obj[0].changed && out_obj[0].assignment.kind == PlayKind::Retreat,
+            "active Retreat evicted by Objective: {out_obj:?}"
+        );
+        let out_alarm = ask(Commit::Free, Some(&retreat_cur), vec![retreat_cand(), escort_alarm.clone()]);
+        assert!(
+            out_alarm[0].changed && out_alarm[0].assignment.kind == PlayKind::Escort,
+            "urgent Alarm play should take precedence over Retreat: {out_alarm:?}"
+        );
 
-        // Running `Retreat` with `Commit::Resumes` must NOT be evicted back to suspended `Collect` even with `Alarm` `best`.
-        let resumes = Commit::Resumes { kind: PlayKind::Collect, target: TargetRef::Battery(0) };
-        let out = ask(resumes, Some(&retreat_cur), vec![retreat_cand(), collect_held.clone(), escort_alarm]);
+        // Running `Retreat` with `Commit::Resumes` must NOT bounce back to the suspended `Objective` play.
+        let resumes_obj = Commit::Resumes { kind: PlayKind::Trade, target: trade_obj.target };
+        let out = ask(resumes_obj, Some(&retreat_cur), vec![retreat_cand(), trade_obj.clone()]);
         assert!(
             !out[0].changed && out[0].assignment.kind == PlayKind::Retreat,
             "active Retreat must stay over Commit::Resumes: {out:?}"
         );
 
         // Once `Retreat` exits candidates, the suspended `Collect` resumes normally.
+        let resumes = Commit::Resumes { kind: PlayKind::Collect, target: TargetRef::Battery(0) };
         let out = ask(resumes, None, vec![collect_held, trade_obj]);
         assert!(
             out[0].changed && out[0].assignment.kind == PlayKind::Collect && out[0].assignment.reason == RESUME_REASON,
