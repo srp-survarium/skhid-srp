@@ -597,6 +597,7 @@ st_camo_atlas_graphite_broken_grid	Grafitna lomljena rešetka
 st_camo_atlas_graphite_rosette	Grafitne rozete
 st_camo_atlas_graphite_shard	Grafitna krhotina
 st_camo_atlas_greek_key	Grčki meandar
+st_camo_atlas_guilloche	Giljoš
 st_camo_atlas_harbor_tiger	Lučki tigar
 st_camo_atlas_hazard_pixel	Pikseli opasnosti
 st_camo_atlas_honey_rosette	Medene rozete
@@ -605,6 +606,9 @@ st_camo_atlas_icelandic_stone_chip	Islandski kameni drobir
 st_camo_atlas_icelandic_watercolor	Islandski akvarel
 st_camo_atlas_inkstone	Kamen za tuš
 st_camo_atlas_iris_mosaic	Perunikin mozaik
+st_camo_atlas_iznik_carnation	Vrt karanfila
+st_camo_atlas_iznik_medallion	Iznički medaljon
+st_camo_atlas_iznik_peony	Kobaltni božur
 st_camo_atlas_jgsdf_desert	JGSDF pustinjski
 st_camo_atlas_jgsdf_type_ii	JGSDF tip II
 st_camo_atlas_jgsdf_winter	JGSDF zimski
@@ -659,6 +663,9 @@ st_camo_atlas_mauve_static	Sljezasti šum
 st_camo_atlas_mm_14	MM-14
 st_camo_atlas_mm_25	MM-25
 st_camo_atlas_moro	Moro
+st_camo_atlas_mosaic_cubes	Mozaične kocke
+st_camo_atlas_moser_astarta	Astarta
+st_camo_atlas_moser_ravens	Tisuću gavranova
 st_camo_atlas_moth_hour	Sat moljaca
 st_camo_atlas_mulberry_cloud	Dudov oblak
 st_camo_atlas_mutagen	Mutagen
@@ -667,6 +674,7 @@ st_camo_atlas_nfp_cloth	Tkanina NFP
 st_camo_atlas_nfp_green	Zeleni NFP
 st_camo_atlas_nfp_multitone	Višetonski NFP
 st_camo_atlas_night_silk	Noćna svila
+st_camo_atlas_nile_spiral	Nilska spirala
 st_camo_atlas_obh	OBH
 st_camo_atlas_ochre_cut	Okerni izrezak
 st_camo_atlas_oil_slick	Naftna mrlja
@@ -685,6 +693,7 @@ st_camo_atlas_oxblood_woodgrain	Bordo godovi drva
 st_camo_atlas_pantera	Pantera
 st_camo_atlas_pantera_desert	Pustinjska Pantera
 st_camo_atlas_peacock	Paun
+st_camo_atlas_peche_goldfish	Zvijezda zlatnih ribica
 st_camo_atlas_persimmon_ink	Kakijeva tinta
 st_camo_atlas_petal_wash	Laticna lavura
 st_camo_atlas_pewter_cut_paper	Kositreni izrezani papir
@@ -822,6 +831,7 @@ st_camo_atlas_woodland_watercolor	Šumski akvarel
 st_camo_atlas_woodland_wave_fan	Šumska lepeza valova
 st_camo_atlas_woodland_woodgrain	Šumski godovi drva
 st_camo_atlas_woven_woodland	Tkana šuma
+st_camo_atlas_zuber_rosette	Medaljon s buketićem
 st_camo_black_leather_01_name	Gavran
 st_camo_black_leather_name	Crna smrt
 st_camo_blue_leather_name	Povjetarac

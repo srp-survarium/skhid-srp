@@ -597,6 +597,7 @@ st_camo_atlas_graphite_broken_grid	Graphite Broken Grid
 st_camo_atlas_graphite_rosette	Graphite Rosette
 st_camo_atlas_graphite_shard	Graphite Shard
 st_camo_atlas_greek_key	Greek Key
+st_camo_atlas_guilloche	Guilloche
 st_camo_atlas_harbor_tiger	Harbor Tiger
 st_camo_atlas_hazard_pixel	Hazard Pixel
 st_camo_atlas_honey_rosette	Honey Rosette
@@ -605,6 +606,9 @@ st_camo_atlas_icelandic_stone_chip	Icelandic Stone Chip
 st_camo_atlas_icelandic_watercolor	Icelandic Watercolor
 st_camo_atlas_inkstone	Inkstone
 st_camo_atlas_iris_mosaic	Iris Mosaic
+st_camo_atlas_iznik_carnation	Carnation Garden
+st_camo_atlas_iznik_medallion	Iznik Ogee
+st_camo_atlas_iznik_peony	Cobalt Peony
 st_camo_atlas_jgsdf_desert	JGSDF Desert
 st_camo_atlas_jgsdf_type_ii	JGSDF Type II
 st_camo_atlas_jgsdf_winter	JGSDF Winter
@@ -659,6 +663,9 @@ st_camo_atlas_mauve_static	Mauve Static
 st_camo_atlas_mm_14	MM-14
 st_camo_atlas_mm_25	MM-25
 st_camo_atlas_moro	Moro
+st_camo_atlas_mosaic_cubes	Tumbling Tesserae
+st_camo_atlas_moser_astarta	Astarta
+st_camo_atlas_moser_ravens	Thousand Ravens
 st_camo_atlas_moth_hour	Moth Hour
 st_camo_atlas_mulberry_cloud	Mulberry Cloud
 st_camo_atlas_mutagen	Mutagen
@@ -667,6 +674,7 @@ st_camo_atlas_nfp_cloth	NFP Cloth
 st_camo_atlas_nfp_green	NFP Green
 st_camo_atlas_nfp_multitone	NFP Multitone
 st_camo_atlas_night_silk	Night Silk
+st_camo_atlas_nile_spiral	Nile Spiral
 st_camo_atlas_obh	OBH
 st_camo_atlas_ochre_cut	Ochre Cut
 st_camo_atlas_oil_slick	Oil Slick
@@ -685,6 +693,7 @@ st_camo_atlas_oxblood_woodgrain	Oxblood Woodgrain
 st_camo_atlas_pantera	Pantera
 st_camo_atlas_pantera_desert	Pantera Desert
 st_camo_atlas_peacock	Peacock
+st_camo_atlas_peche_goldfish	Goldfish Star
 st_camo_atlas_persimmon_ink	Persimmon Ink
 st_camo_atlas_petal_wash	Petal Wash
 st_camo_atlas_pewter_cut_paper	Pewter Cut Paper
@@ -822,6 +831,7 @@ st_camo_atlas_woodland_watercolor	Woodland Watercolor
 st_camo_atlas_woodland_wave_fan	Woodland Wave Fan
 st_camo_atlas_woodland_woodgrain	Woodland Woodgrain
 st_camo_atlas_woven_woodland	Woven Woodland
+st_camo_atlas_zuber_rosette	Posy Medallion
 st_camo_black_leather_01_name	Raven
 st_camo_black_leather_name	Black death
 st_camo_blue_leather_name	Breeze

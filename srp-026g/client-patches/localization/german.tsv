@@ -597,6 +597,7 @@ st_camo_atlas_graphite_broken_grid	Graphit-Bruchraster
 st_camo_atlas_graphite_rosette	Graphit-Rosette
 st_camo_atlas_graphite_shard	Graphit-Scherbe
 st_camo_atlas_greek_key	Mäander
+st_camo_atlas_guilloche	Guilloche
 st_camo_atlas_harbor_tiger	Hafentiger
 st_camo_atlas_hazard_pixel	Warnpixel
 st_camo_atlas_honey_rosette	Honigrosette
@@ -605,6 +606,9 @@ st_camo_atlas_icelandic_stone_chip	Island-Steinsplitt
 st_camo_atlas_icelandic_watercolor	Island-Aquarell
 st_camo_atlas_inkstone	Tuschstein
 st_camo_atlas_iris_mosaic	Irismosaik
+st_camo_atlas_iznik_carnation	Nelkengarten
+st_camo_atlas_iznik_medallion	Iznik-Medaillon
+st_camo_atlas_iznik_peony	Kobalt-Pfingstrose
 st_camo_atlas_jgsdf_desert	JGSDF Wüste
 st_camo_atlas_jgsdf_type_ii	JGSDF Typ II
 st_camo_atlas_jgsdf_winter	JGSDF Winter
@@ -659,6 +663,9 @@ st_camo_atlas_mauve_static	Malvenrauschen
 st_camo_atlas_mm_14	MM-14
 st_camo_atlas_mm_25	MM-25
 st_camo_atlas_moro	Moro
+st_camo_atlas_mosaic_cubes	Mosaikwürfel
+st_camo_atlas_moser_astarta	Astarta
+st_camo_atlas_moser_ravens	Tausend Raben
 st_camo_atlas_moth_hour	Mottenstunde
 st_camo_atlas_mulberry_cloud	Maulbeerwolke
 st_camo_atlas_mutagen	Mutagen
@@ -667,6 +674,7 @@ st_camo_atlas_nfp_cloth	NFP-Stoff
 st_camo_atlas_nfp_green	NFP-Grün
 st_camo_atlas_nfp_multitone	NFP-Mehrton
 st_camo_atlas_night_silk	Nachtseide
+st_camo_atlas_nile_spiral	Nil-Spirale
 st_camo_atlas_obh	OBH
 st_camo_atlas_ochre_cut	Ocker-Schnitt
 st_camo_atlas_oil_slick	Ölfilm
@@ -685,6 +693,7 @@ st_camo_atlas_oxblood_woodgrain	Ochsenblut-Maserung
 st_camo_atlas_pantera	Pantera
 st_camo_atlas_pantera_desert	Pantera Wüste
 st_camo_atlas_peacock	Pfau
+st_camo_atlas_peche_goldfish	Goldfischstern
 st_camo_atlas_persimmon_ink	Kakitusche
 st_camo_atlas_petal_wash	Blütenlasur
 st_camo_atlas_pewter_cut_paper	Zinn-Scherenschnitt
@@ -822,6 +831,7 @@ st_camo_atlas_woodland_watercolor	Wald-Aquarell
 st_camo_atlas_woodland_wave_fan	Wald-Wellenfächer
 st_camo_atlas_woodland_woodgrain	Wald-Maserung
 st_camo_atlas_woven_woodland	Gewebter Wald
+st_camo_atlas_zuber_rosette	Sträußchen-Medaillon
 st_camo_black_leather_01_name	Rabe
 st_camo_black_leather_name	Schwarzer Tod
 st_camo_blue_leather_name	Brise

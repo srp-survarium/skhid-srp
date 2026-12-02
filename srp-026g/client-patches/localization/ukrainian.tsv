@@ -597,6 +597,7 @@ st_camo_atlas_graphite_broken_grid	Графітова ламана сітка
 st_camo_atlas_graphite_rosette	Графітові розетки
 st_camo_atlas_graphite_shard	Графітовий уламок
 st_camo_atlas_greek_key	Грецький меандр
+st_camo_atlas_guilloche	Гільош
 st_camo_atlas_harbor_tiger	Портовий тигр
 st_camo_atlas_hazard_pixel	Піксель небезпеки
 st_camo_atlas_honey_rosette	Медові розетки
@@ -605,6 +606,9 @@ st_camo_atlas_icelandic_stone_chip	Ісландська кам'яна крихт
 st_camo_atlas_icelandic_watercolor	Ісландська акварель
 st_camo_atlas_inkstone	Тушечниця
 st_camo_atlas_iris_mosaic	Ірисова мозаїка
+st_camo_atlas_iznik_carnation	Сад гвоздик
+st_camo_atlas_iznik_medallion	Ізницький медальйон
+st_camo_atlas_iznik_peony	Кобальтова півонія
 st_camo_atlas_jgsdf_desert	JGSDF пустельний
 st_camo_atlas_jgsdf_type_ii	JGSDF тип II
 st_camo_atlas_jgsdf_winter	JGSDF зимовий
@@ -659,6 +663,9 @@ st_camo_atlas_mauve_static	Бузкові завади
 st_camo_atlas_mm_14	ММ-14
 st_camo_atlas_mm_25	ММ-25
 st_camo_atlas_moro	Моро
+st_camo_atlas_mosaic_cubes	Мозаїчні куби
+st_camo_atlas_moser_astarta	Астарта
+st_camo_atlas_moser_ravens	Тисяча воронів
 st_camo_atlas_moth_hour	Година метеликів
 st_camo_atlas_mulberry_cloud	Шовковична хмара
 st_camo_atlas_mutagen	Мутаген
@@ -667,6 +674,7 @@ st_camo_atlas_nfp_cloth	Тканина NFP
 st_camo_atlas_nfp_green	Зелений NFP
 st_camo_atlas_nfp_multitone	Багатотонний NFP
 st_camo_atlas_night_silk	Нічний шовк
+st_camo_atlas_nile_spiral	Нільська спіраль
 st_camo_atlas_obh	OBH
 st_camo_atlas_ochre_cut	Вохриста аплікація
 st_camo_atlas_oil_slick	Нафтова пляма
@@ -685,6 +693,7 @@ st_camo_atlas_oxblood_woodgrain	Бордовий деревний візерун
 st_camo_atlas_pantera	Пантера
 st_camo_atlas_pantera_desert	Пантера пустельна
 st_camo_atlas_peacock	Павич
+st_camo_atlas_peche_goldfish	Зірка золотих рибок
 st_camo_atlas_persimmon_ink	Хурмова туш
 st_camo_atlas_petal_wash	Пелюсткова заливка
 st_camo_atlas_pewter_cut_paper	Олов'яна аплікація
@@ -822,6 +831,7 @@ st_camo_atlas_woodland_watercolor	Лісова акварель
 st_camo_atlas_woodland_wave_fan	Лісове віяло хвиль
 st_camo_atlas_woodland_woodgrain	Лісовий деревний візерунок
 st_camo_atlas_woven_woodland	Тканий ліс
+st_camo_atlas_zuber_rosette	Медальйон із букетиком
 st_camo_black_leather_01_name	Ворон
 st_camo_black_leather_name	Чорна смерть
 st_camo_blue_leather_name	Бриз

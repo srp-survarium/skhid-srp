@@ -597,6 +597,7 @@ st_camo_atlas_graphite_broken_grid	Grafitowa łamana siatka
 st_camo_atlas_graphite_rosette	Grafitowe rozety
 st_camo_atlas_graphite_shard	Grafitowy odłamek
 st_camo_atlas_greek_key	Meander grecki
+st_camo_atlas_guilloche	Gilosz
 st_camo_atlas_harbor_tiger	Portowy tygrys
 st_camo_atlas_hazard_pixel	Ostrzegawczy piksel
 st_camo_atlas_honey_rosette	Miodowe rozety
@@ -605,6 +606,9 @@ st_camo_atlas_icelandic_stone_chip	Islandzki kamienny grys
 st_camo_atlas_icelandic_watercolor	Islandzka akwarela
 st_camo_atlas_inkstone	Kamień do tuszu
 st_camo_atlas_iris_mosaic	Irysowa mozaika
+st_camo_atlas_iznik_carnation	Ogród goździków
+st_camo_atlas_iznik_medallion	Medalion z Izniku
+st_camo_atlas_iznik_peony	Kobaltowa piwonia
 st_camo_atlas_jgsdf_desert	JGSDF pustynny
 st_camo_atlas_jgsdf_type_ii	JGSDF typ II
 st_camo_atlas_jgsdf_winter	JGSDF zimowy
@@ -659,6 +663,9 @@ st_camo_atlas_mauve_static	Liliowe zakłócenia
 st_camo_atlas_mm_14	MM-14
 st_camo_atlas_mm_25	MM-25
 st_camo_atlas_moro	Moro
+st_camo_atlas_mosaic_cubes	Mozaikowe sześciany
+st_camo_atlas_moser_astarta	Astarta
+st_camo_atlas_moser_ravens	Tysiąc kruków
 st_camo_atlas_moth_hour	Godzina ciem
 st_camo_atlas_mulberry_cloud	Morwowa chmura
 st_camo_atlas_mutagen	Mutagen
@@ -667,6 +674,7 @@ st_camo_atlas_nfp_cloth	Tkanina NFP
 st_camo_atlas_nfp_green	Zielony NFP
 st_camo_atlas_nfp_multitone	Wielotonowy NFP
 st_camo_atlas_night_silk	Nocny jedwab
+st_camo_atlas_nile_spiral	Spirala nilowa
 st_camo_atlas_obh	OBH
 st_camo_atlas_ochre_cut	Ochrowa wycinanka
 st_camo_atlas_oil_slick	Plama ropy
@@ -685,6 +693,7 @@ st_camo_atlas_oxblood_woodgrain	Bordowe słoje drewna
 st_camo_atlas_pantera	Pantera
 st_camo_atlas_pantera_desert	Pantera pustynna
 st_camo_atlas_peacock	Paw
+st_camo_atlas_peche_goldfish	Gwiazda złotych rybek
 st_camo_atlas_persimmon_ink	Persymonowy tusz
 st_camo_atlas_petal_wash	Płatkowe lawowanie
 st_camo_atlas_pewter_cut_paper	Cynowa wycinanka
@@ -822,6 +831,7 @@ st_camo_atlas_woodland_watercolor	Leśna akwarela
 st_camo_atlas_woodland_wave_fan	Leśny wachlarz fal
 st_camo_atlas_woodland_woodgrain	Leśne słoje drewna
 st_camo_atlas_woven_woodland	Tkany las
+st_camo_atlas_zuber_rosette	Medalion z bukiecikiem
 st_camo_black_leather_01_name	Kruk
 st_camo_black_leather_name	Czarna śmierć
 st_camo_blue_leather_name	Bryza

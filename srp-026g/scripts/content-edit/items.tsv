@@ -1256,6 +1256,16 @@ items	name	base_cost	premium	like	start	form
 3202	camo_atlas_python	1	false			
 3203	camo_atlas_greek_key	1	false			
 3204	camo_atlas_letov_collage	1	false			
+3205	camo_atlas_guilloche	1	false			
+3206	camo_atlas_mosaic_cubes	1	false			
+3207	camo_atlas_iznik_medallion	1	false			
+3208	camo_atlas_iznik_carnation	1	false			
+3209	camo_atlas_iznik_peony	1	false			
+3210	camo_atlas_zuber_rosette	1	false			
+3211	camo_atlas_nile_spiral	1	false			
+3212	camo_atlas_peche_goldfish	1	false			
+3213	camo_atlas_moser_astarta	1	false			
+3214	camo_atlas_moser_ravens	1	false			
 5001	decals_num_0001	0	true			
 5002	decals_num_0002	0	true			
 5003	decals_num_0003	0	true			

@@ -597,6 +597,7 @@ st_camo_atlas_graphite_broken_grid	Grade quebrada grafite
 st_camo_atlas_graphite_rosette	Roseta grafite
 st_camo_atlas_graphite_shard	Estilhaço grafite
 st_camo_atlas_greek_key	Grega
+st_camo_atlas_guilloche	Guilhochê
 st_camo_atlas_harbor_tiger	Tigre do porto
 st_camo_atlas_hazard_pixel	Pixel de perigo
 st_camo_atlas_honey_rosette	Roseta mel
@@ -605,6 +606,9 @@ st_camo_atlas_icelandic_stone_chip	Lasca de pedra islandesa
 st_camo_atlas_icelandic_watercolor	Aquarela islandesa
 st_camo_atlas_inkstone	Pedra de tinta
 st_camo_atlas_iris_mosaic	Mosaico íris
+st_camo_atlas_iznik_carnation	Jardim de cravos
+st_camo_atlas_iznik_medallion	Medalhão de Iznik
+st_camo_atlas_iznik_peony	Peônia cobalto
 st_camo_atlas_jgsdf_desert	JGSDF deserto
 st_camo_atlas_jgsdf_type_ii	JGSDF tipo II
 st_camo_atlas_jgsdf_winter	JGSDF inverno
@@ -659,6 +663,9 @@ st_camo_atlas_mauve_static	Estática malva
 st_camo_atlas_mm_14	MM-14
 st_camo_atlas_mm_25	MM-25
 st_camo_atlas_moro	Moro
+st_camo_atlas_mosaic_cubes	Cubos de mosaico
+st_camo_atlas_moser_astarta	Astarta
+st_camo_atlas_moser_ravens	Mil corvos
 st_camo_atlas_moth_hour	Hora das mariposas
 st_camo_atlas_mulberry_cloud	Nuvem amora
 st_camo_atlas_mutagen	Mutagênico
@@ -667,6 +674,7 @@ st_camo_atlas_nfp_cloth	Tecido NFP
 st_camo_atlas_nfp_green	NFP verde
 st_camo_atlas_nfp_multitone	NFP multitom
 st_camo_atlas_night_silk	Seda noturna
+st_camo_atlas_nile_spiral	Espiral do Nilo
 st_camo_atlas_obh	OBH
 st_camo_atlas_ochre_cut	Recorte ocre
 st_camo_atlas_oil_slick	Mancha de óleo
@@ -685,6 +693,7 @@ st_camo_atlas_oxblood_woodgrain	Veio de madeira sangue de boi
 st_camo_atlas_pantera	Pantera
 st_camo_atlas_pantera_desert	Pantera deserto
 st_camo_atlas_peacock	Pavão
+st_camo_atlas_peche_goldfish	Estrela de peixinhos
 st_camo_atlas_persimmon_ink	Tinta caqui
 st_camo_atlas_petal_wash	Aguada de pétalas
 st_camo_atlas_pewter_cut_paper	Papel recortado estanho
@@ -822,6 +831,7 @@ st_camo_atlas_woodland_watercolor	Aquarela da floresta
 st_camo_atlas_woodland_wave_fan	Leque de ondas da floresta
 st_camo_atlas_woodland_woodgrain	Veio de madeira da floresta
 st_camo_atlas_woven_woodland	Floresta tecida
+st_camo_atlas_zuber_rosette	Medalhão de buquê
 st_camo_black_leather_01_name	Corvo
 st_camo_black_leather_name	Morte Negra
 st_camo_blue_leather_name	Brisa

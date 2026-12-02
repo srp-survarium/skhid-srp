@@ -597,6 +597,7 @@ st_camo_atlas_graphite_broken_grid	Grafitová lomená mřížka
 st_camo_atlas_graphite_rosette	Grafitové rozety
 st_camo_atlas_graphite_shard	Grafitový střep
 st_camo_atlas_greek_key	Řecký meandr
+st_camo_atlas_guilloche	Gilioš
 st_camo_atlas_harbor_tiger	Přístavní tygr
 st_camo_atlas_hazard_pixel	Výstražné pixely
 st_camo_atlas_honey_rosette	Medové rozety
@@ -605,6 +606,9 @@ st_camo_atlas_icelandic_stone_chip	Islandská kamenná drť
 st_camo_atlas_icelandic_watercolor	Islandský akvarel
 st_camo_atlas_inkstone	Kámen na tuš
 st_camo_atlas_iris_mosaic	Kosatcová mozaika
+st_camo_atlas_iznik_carnation	Karafiátová zahrada
+st_camo_atlas_iznik_medallion	Iznický medailon
+st_camo_atlas_iznik_peony	Kobaltová pivoňka
 st_camo_atlas_jgsdf_desert	JGSDF pouštní
 st_camo_atlas_jgsdf_type_ii	JGSDF typ II
 st_camo_atlas_jgsdf_winter	JGSDF zimní
@@ -659,6 +663,9 @@ st_camo_atlas_mauve_static	Lila šum
 st_camo_atlas_mm_14	MM-14
 st_camo_atlas_mm_25	MM-25
 st_camo_atlas_moro	Moro
+st_camo_atlas_mosaic_cubes	Mozaikové kostky
+st_camo_atlas_moser_astarta	Astarta
+st_camo_atlas_moser_ravens	Tisíc havranů
 st_camo_atlas_moth_hour	Hodina můr
 st_camo_atlas_mulberry_cloud	Morušový mrak
 st_camo_atlas_mutagen	Mutagen
@@ -667,6 +674,7 @@ st_camo_atlas_nfp_cloth	Látka NFP
 st_camo_atlas_nfp_green	Zelený NFP
 st_camo_atlas_nfp_multitone	Vícetónový NFP
 st_camo_atlas_night_silk	Noční hedvábí
+st_camo_atlas_nile_spiral	Nilská spirála
 st_camo_atlas_obh	OBH
 st_camo_atlas_ochre_cut	Okrová vystřihovánka
 st_camo_atlas_oil_slick	Ropná skvrna
@@ -685,6 +693,7 @@ st_camo_atlas_oxblood_woodgrain	Vínová dřevěná kresba
 st_camo_atlas_pantera	Pantera
 st_camo_atlas_pantera_desert	Pouštní Pantera
 st_camo_atlas_peacock	Páv
+st_camo_atlas_peche_goldfish	Hvězda zlatých rybek
 st_camo_atlas_persimmon_ink	Tomelová tuš
 st_camo_atlas_petal_wash	Okvětní lavírka
 st_camo_atlas_pewter_cut_paper	Cínová vystřihovánka
@@ -822,6 +831,7 @@ st_camo_atlas_woodland_watercolor	Lesní akvarel
 st_camo_atlas_woodland_wave_fan	Lesní vějíř vln
 st_camo_atlas_woodland_woodgrain	Lesní dřevěná kresba
 st_camo_atlas_woven_woodland	Tkaný les
+st_camo_atlas_zuber_rosette	Medailon s kytičkou
 st_camo_black_leather_01_name	Havran
 st_camo_black_leather_name	Černá smrt
 st_camo_blue_leather_name	Vánek
