@@ -1092,3 +1092,45 @@ fn every_modification_line_of_the_built_game_data_has_a_place_in_the_bonus_order
     let missing = without_a_bonus_place(&table);
     assert!(missing.is_empty(), "no row in BonusOrder.tsv: {missing:?}");
 }
+
+/// The lobby's tables of what each item can roll (`lobby_rolls`, made at
+/// the lobby's build) give every item the kinds the server's rolls pick
+/// from for it ([`Modifications::candidates`] holding nothing), and each kind
+/// its row.
+#[test]
+fn the_lobbys_tables_are_the_servers_rolls() {
+    let data = Modifications::shared();
+    let [(_, items), (_, kinds)] = lobby_rolls(super::super::game_data::shared()).unwrap();
+    let listed: std::collections::BTreeMap<u16, Vec<u8>> = items
+        .lines()
+        .skip(1)
+        .map(|line| {
+            let (dict_id, kinds) = line.split_once('\t').unwrap();
+            (
+                dict_id.parse().unwrap(),
+                kinds.split(' ').map(|kind| kind.parse().unwrap()).collect(),
+            )
+        })
+        .collect();
+    for item in all_item_mods() {
+        let mut expected: Vec<u8> = data
+            .candidates(item.dict_id, &[])
+            .iter()
+            .map(|row| row.kind)
+            .collect();
+        expected.sort_unstable();
+        expected.dedup();
+        assert_eq!(
+            listed.get(&item.dict_id).cloned().unwrap_or_default(),
+            expected,
+            "{}",
+            item.dict_id
+        );
+    }
+    assert!(listed.len() > 150, "{}", listed.len());
+    // Every kind listed has its row.
+    let rows: Vec<&str> = kinds.lines().skip(1).collect();
+    for kind in listed.values().flatten() {
+        assert!(rows.iter().any(|row| row.split('\t').next() == Some(&kind.to_string())), "{kind}");
+    }
+}

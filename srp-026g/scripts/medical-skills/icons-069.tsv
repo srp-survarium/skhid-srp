@@ -6,7 +6,6 @@
 312	Medical Training	flash_movies/textures/ui_icons/skills/survival/5.png	313 st_medical_training_name	79fd996952e6ce8410d16c5a53d5337da0e2aadac0a4d0e0961f54d22b4f1333
 321	Adrenalin	flash_movies/textures/ui_icons/skills/survival/10.png	342 st_run_speed_low_hp_name	c742e5069b18479a6f63eb7951fcb4b835d592ec54447bade43ef84e3ad3ae7a
 322	Additional Medicine	made by make_icons.py	lobby AmmoIcons military medkit [16, 3] and Medikit [15, 1] fanned, field dressing [2, 2] in front (owner's pick 2026-11-22: "many medkits/bandages"; it had survival/11.png, which the antitoxin skills shared)	04af41e9eaab24a677015786d28304c263e0bd3d8fadd94d5645648fdd682825
-331	Supply Pocket	flash_movies/textures/ui_icons/skills/survival/12.png	353 st_additional_med_pocket_name	3759c0d933021d25955406b55fd60df6507efe882726b8d8dae4eac4a2ac9eeb
 332	Strong Bones	flash_movies/textures/ui_icons/skills/survival/13.png	344 st_strong_bones_name	f23041645b190463d1c195ad31e412dc3e415d13ff1b20ca3c4efb60f02b4742
 341	Medic	flash_movies/textures/ui_icons/skills/survival/14.png	324 st_heal_ally_name	dcf65c3554d4d2f42906c6aa088c6373777bad72942bd00ac90c4d3e8566e3f8
 342	Brothers in Arms	flash_movies/textures/ui_icons/skills/survival/16.png	312 st_less_ally_damage_name	320e1c8a5d196e219c58dba33b3a99fe9014dea8a1988746f23bc6b69bb97821
@@ -15,3 +14,4 @@
 314	Sharp Eye	made by make_icons.py	lobby AmmoIcons antitoxin [16, 1] + 0.69d0 modifiers/7.png (crosshair: aim time)	6fb99457425f96d81a4de78dc43a7df46831e3ca6521123c2848827a07b02702
 324	Second Wind	made by make_icons.py	lobby AmmoIcons antitoxin [16, 1] + 0.69d0 modifiers/10.png (lungs: stamina)	cebe90b3c3be5d21ab9d50bfc114e3b61c6fc0eed240228c59baaeaf08622672
 333	Concentration	made by make_icons.py	lobby AmmoIcons antitoxin [16, 1] + stopwatch badge (reload speed)	1a176e60a69a7bccdda488e2e68aeab90f06c0832a00bfd898970193d1adf04d
+334	Full Recovery	made by make_icons.py	lobby AmmoIcons Rations [10, 3], three stacked (the owner, 2026-12-02: "three stacked rations"; replaces Supply Pocket 331)	dafd8b1bc80bfa4e635251225e1d9ef40893bbb9a26a586b610a6e8fca8a0e00

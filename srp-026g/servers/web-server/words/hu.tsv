@@ -488,6 +488,9 @@ Time limit {0}: more points wins.	Időkorlát {0}: több pont nyer.
 Every player for himself.	Mindenki mindenki ellen.
 First to {0} kills wins.	Az nyer, aki elsőként eléri a {0} ölést.
 Time limit {0}: most kills wins.	Időkorlát {0}: a legtöbb ölés nyer.
+Carry a battery: your held time counts, through deaths and drops.	Vigyél akkumulátort: a tartás ideje számít, és halál vagy az akkumulátor elvesztése után is megmarad.
+First to hold a battery for {0} in all wins.	Az nyer, aki elsőként összesen {0} ideig tart akkumulátort.
+Time limit {0}: the longest held time wins.	Időkorlát {0}: a leghosszabb tartási idő nyer.
 Public rooms: each FFA card draws a version.	Nyilvános szobák: minden FFA-kártya változatot sorsol.
 Private rooms: plain FFA only.	Privát szobák: csak sima FFA.
 A lethal hit freezes you in place.	Egy halálos találat a helyedre fagyaszt.
@@ -1005,6 +1008,7 @@ Protective device: blackout	Védelmi berendezés: áramszünet
 Free for all	Mindenki mindenki ellen
 Freeze Tag	Fagyasztó fogó
 Artifact Hunt	Artefaktumvadászat
+FFA: Catch the Battery	FFA: Kapd el az akkumulátort
 FFA: Racket	FFA: Zsivaj
 FFA: Saloon	FFA: Saloon
 FFA: Saloon (Winchester)	FFA: Saloon (Winchester)
@@ -1033,6 +1037,7 @@ Sold by the factions	A frakciók árulják
 Badges	Jelvények
 Drops	Dropok
 Original drops	Eredeti dropok
+Original premium	Eredeti prémium
 Given	Kiosztott
 Each faction sells its own for silver.	Minden frakció a sajátjait árulja ezüstért.
 Sold for silver: a faction's badge by that faction at the rank it names, the others by every trader.	Ezüstért árulják: egy frakció jelvényét az a frakció, a nevében szereplő rangtól, a többit minden kereskedő.

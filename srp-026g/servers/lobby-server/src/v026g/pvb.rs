@@ -165,7 +165,7 @@ impl Config {
 /// The maps of `maps` the server's bots play: in the modes they play
 /// (batteries, timed batteries, Team Deathmatch, and a free-for-all, which
 /// they play as a Team Deathmatch with no teammates: not Research, which
-/// the match server refuses them, nor Artifact Hunt, whose rule they do not
+/// the match server refuses them, nor Artifact Hunt or Catch the Battery, whose rules they do not
 /// know, nor Blackout, which Play vs Bots never offered) and with a bots'
 /// map in `dir` (`SRP_MAPDATA_DIR`, the match server's: without one its
 /// bots only run their script).

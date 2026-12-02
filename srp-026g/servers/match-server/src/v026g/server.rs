@@ -605,6 +605,7 @@ impl Server {
                             kit_changes: 0,
                             supplies: None,
                             weapons: Vec::new(),
+                            held: None,
                         })
                         .collect(),
                 });

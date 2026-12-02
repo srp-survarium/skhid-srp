@@ -22,6 +22,7 @@ package survarium.messages
    import survarium.data.ItemData;
    import survarium.data.LocalizationData;
    import survarium.item.ItemFactory;
+   import survarium.item.PossibleModifiers;
    import survarium.constants.CraftResult;
    import survarium.constants.ItemRank;
    import survarium.constants.MatchMakingState;
@@ -159,6 +160,10 @@ package survarium.messages
       
       override protected function cleanUp(event:Event = null) : void
       {
+         if(this._possible)
+         {
+            this._possible.dispose();
+         }
          super.cleanUp();
       }
       
@@ -213,6 +218,14 @@ package survarium.messages
             this.dragItemSlot1.addEventListener(MouseEvent.CLICK,this.onSlotClick);
             this.dragItemSlot2.addEventListener(MouseEvent.CLICK,this.onSlotClick);
             this.dragItemSlot1.dispatchEvent(new Event(Events.DROPED_IN));
+            if(!this._possible)
+            {
+               this._possible = new PossibleModifiers();
+            }
+            this.dragItemSlot1.addEventListener(MouseEvent.ROLL_OVER,this.onPossibleOver);
+            this.dragItemSlot3.addEventListener(MouseEvent.ROLL_OVER,this.onPossibleOver);
+            this.dragItemSlot1.addEventListener(MouseEvent.ROLL_OUT,this.onPossibleOut);
+            this.dragItemSlot3.addEventListener(MouseEvent.ROLL_OUT,this.onPossibleOut);
             this.dragItemSlot3.dragEnabled = false;
             this.dragItemSlot3.visible = false;
             this._price.cost = _regularCost;
@@ -530,6 +543,30 @@ package survarium.messages
          upgraded.itemId = main.itemId;
          upgraded.upgrades = main.upgrades;
          return upgraded;
+      }
+
+      // What an upgrade can add (PossibleModifiers, docs/notes/possible-bonuses.md), right of the
+      // window while the item being upgraded is hovered, or the upgraded one, the new modification's
+      // kind selected.
+      private var _possible:PossibleModifiers;
+
+      private function onPossibleOver(e:MouseEvent) : void
+      {
+         var slot:MovieClip = e.currentTarget as MovieClip;
+         if(slot == null || slot.data == null)
+         {
+            this._possible.hide();
+            return;
+         }
+         var added:Object = slot == this.dragItemSlot3 && this.newModiferRenderer.visible ? this.newModiferRenderer.data : null;
+         this._possible.item = slot.data;
+         this._possible.select(added && added.props && added.props.length ? added.props[0].prop_id : undefined);
+         this._possible.show(this.background,slot);
+      }
+
+      private function onPossibleOut(e:MouseEvent) : void
+      {
+         this._possible.hide();
       }
 
       // The list leaves out the items in the slots, so it shows what is moved (still owned).

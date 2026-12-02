@@ -18,6 +18,7 @@ fn context(places: usize, game_mode: u8, batteries: usize) -> Context<'static> {
         inventory: None,
         dict_ids: None,
         artefact_hunt: None,
+        catch_the_battery: None,
     }
 }
 
@@ -139,6 +140,7 @@ fn current_tdm_rules_and_time_are_checked() {
         free_for_all: None,
         freeze_tag: None,
         artefact_hunt: None,
+        catch_the_battery: None,
         kills_deaths: vec![
             native::KillsDeaths {
                 kills: 0,

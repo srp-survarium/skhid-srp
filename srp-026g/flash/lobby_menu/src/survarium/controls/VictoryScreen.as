@@ -1286,7 +1286,12 @@ package survarium.controls
          this.treasureTextfield.visible = true;
          this.buyTreasureMaps.visible = true;
          // A free for all: one ranking over both columns (PlayerList.ranked), no team's name or score.
-         var ranked:Boolean = value.game_mode == GameMode.FREE_FOR_ALL;
+         // Catch the Battery too, ranked by the held time, which its rows carry as their score
+         // (PlayerList.held; the owner, 2026-12-02: "no need for normal score, all sorting and all
+         // is done like this").
+         var held:Boolean = value.game_mode == GameMode.CATCH_THE_BATTERY;
+         var ranked:Boolean = value.game_mode == GameMode.FREE_FOR_ALL || held;
+         this.players_list.held = held;
          this.txAlly.visible = !ranked;
          this.txEnemy.visible = !ranked;
          this.iconsTeam1.visible = true;
