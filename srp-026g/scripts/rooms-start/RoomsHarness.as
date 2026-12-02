@@ -453,7 +453,7 @@ package
                   var ButtonEvent:Class = loader.contentLoaderInfo.applicationDomain.getDefinition("scaleform.clik.events.ButtonEvent") as Class;
                   b.dispatchEvent(new ButtonEvent(ButtonEvent["CLICK"]));
                   misses = misses.concat(overlaps(language + ", create"));
-                  // a tick for each mode of the pool, in RoomsCreate.MODE_ORDER (named by its mode),
+                  // a tick for each mode of the pool, in the lobby modes' order (named by its mode),
                   // before the pool's tiles (named by their levels)
                   var ticks:Array = [];
                   findRows(win, ticks);

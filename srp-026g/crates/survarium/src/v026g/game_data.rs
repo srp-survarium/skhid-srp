@@ -260,6 +260,14 @@ const SRP_TABLES: &[(&str, &str)] = &[
     ),
 ];
 
+/// srp's own configs each made by a list table of `scripts/content-edit` (`content_edit.py` STATS
+/// with `list`): the config, the list, the table.
+const SRP_LISTS: &[(&str, &str, &str)] = &[(
+    super::lobby_modes::PATH,
+    "modes",
+    include_str!("../../../../scripts/content-edit/lobby-modes.tsv"),
+)];
+
 /// The dictionary's entries as `scripts/content-edit/items.tsv` writes them
 /// into the content patch: their price and srp's keys, `srp_like` and
 /// `srp_start`.
@@ -753,6 +761,9 @@ fn with_srp_tables(files: &mut BTreeMap<String, Vec<u8>>) {
     for (path, table) in SRP_TABLES {
         files.insert((*path).to_owned(), key_value_config(table));
     }
+    for (path, list, table) in SRP_LISTS {
+        files.insert((*path).to_owned(), key_value_config(&list_rows(list, table)));
+    }
     let mut lines = ITEMS_TABLE
         .lines()
         .filter(|line| !line.trim().is_empty() && !line.starts_with('#'));
@@ -809,6 +820,24 @@ fn with_srp_tables(files: &mut BTreeMap<String, Vec<u8>>) {
         .map(|line| format!("{line}\n"))
         .collect();
     files.insert(super::prices::SHOP_PATH.to_owned(), key_value_config(&shop));
+}
+
+/// A list table as the key/value table `content_edit.py` makes of it: each row the entry
+/// `list[i]`, its keys the header's columns but its empty cells.
+fn list_rows(list: &str, table: &str) -> String {
+    let mut lines = table
+        .lines()
+        .filter(|line| !line.trim().is_empty() && !line.starts_with('#'));
+    let head: Vec<&str> = lines.next().expect("a header").split('\t').collect();
+    let mut out = String::from("key\tvalue\n");
+    for (at, line) in lines.enumerate() {
+        for (column, cell) in head.iter().zip(line.split('\t')) {
+            if !cell.is_empty() {
+                out.push_str(&format!("{list}[{at}]/{column}\t{cell}\n"));
+            }
+        }
+    }
+    out
 }
 
 /// A key/value table's config, as `content_edit.py`'s `new_config` makes it:

@@ -349,28 +349,6 @@ impl LobbyMode {
             Self::Racket | Self::Cowboy(_) | Self::Roulette(_) | Self::Pistols => GameMode::FreeForAll,
         }
     }
-
-    /// The key of its name in the game's texts: the one the rooms name it by
-    /// (`RoomsText.as`, `MODES`; a test holds the two together).
-    pub const fn name_key(self) -> &'static str {
-        match self {
-            Self::Plain(GameMode::Batteries) => "st_srp_mode_protective_device",
-            Self::Plain(GameMode::TimedBatteries) => "st_srp_mode_chargers",
-            Self::Plain(GameMode::TeamDeathmatch) => "st_srp_mode_team_deathmatch",
-            Self::Plain(GameMode::Research) => "st_srp_mode_research",
-            Self::Plain(GameMode::Blackout) => "st_srp_mode_blackout",
-            Self::Plain(GameMode::FreeForAll) => "st_srp_mode_free_for_all",
-            Self::Plain(GameMode::FreezeTag) => "st_srp_mode_freeze_tag",
-            Self::Plain(GameMode::ArtefactHunt) => "st_srp_mode_artefact_hunt",
-            Self::Racket => "st_srp_mode_racket",
-            Self::Cowboy(Variation::Colt) => "st_srp_mode_cowboy",
-            Self::Cowboy(Variation::WinchesterAndColt) => "st_srp_mode_cowboy_winchester",
-            Self::Roulette(Band::Low) => "st_srp_mode_roulette_low",
-            Self::Roulette(Band::Mid) => "st_srp_mode_roulette_mid",
-            Self::Roulette(Band::High) => "st_srp_mode_roulette_high",
-            Self::Pistols => "st_srp_mode_pistols",
-        }
-    }
 }
 
 /// What a match plays: a map, and on a free-for-all's a twist or none. Made only by
@@ -438,28 +416,9 @@ mod tests {
     use super::super::maps::{self, playable_in};
     use super::*;
 
-    /// The rooms name each mode by the same key (`RoomsText.as`, `MODES`): the site's names and
-    /// the game's cannot part.
+    /// Each mode is its own number.
     #[test]
-    fn the_lobby_modes_are_named_as_the_rooms_name_them() {
-        let rooms = include_str!("../../../../flash/lobby_menu/src/survarium/rooms/RoomsText.as");
-        let modes = rooms.split_once("MODES:Object = {").unwrap().1;
-        let modes = modes.split_once("};").unwrap().0;
-        let mut named: Vec<(u8, &str)> = modes
-            .lines()
-            .filter_map(|line| line.trim().strip_prefix('"'))
-            .map(|line| {
-                let (number, key) = line.split_once("\": \"").unwrap();
-                (number.parse().unwrap(), key.trim_end_matches(',').trim_end_matches('"'))
-            })
-            .collect();
-        named.sort_unstable();
-        let mut own: Vec<(u8, &str)> = LobbyMode::ALL
-            .iter()
-            .map(|mode| (mode.number(), mode.name_key()))
-            .collect();
-        own.sort_unstable();
-        assert_eq!(own, named);
+    fn a_lobby_number_is_one_modes() {
         for mode in LobbyMode::ALL {
             assert_eq!(LobbyMode::of_number(mode.number()), Some(mode));
         }

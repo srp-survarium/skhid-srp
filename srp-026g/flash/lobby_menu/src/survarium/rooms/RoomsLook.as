@@ -20,6 +20,7 @@ package survarium.rooms
     import scaleform.gfx.FocusManager;
     import scaleform.gfx.MouseEventEx;
     import survarium.constants.UiSound;
+    import survarium.data.LobbyModes;
 
     // The rooms window's look, the game's: its colours, the maps' renders,
     // and the parts its views are drawn of (texts, the game's buttons, the
@@ -54,14 +55,11 @@ package survarium.rooms
         // font out a little wider than it measures (the rooms harness's FIT_MARGIN).
         internal static const FIT_SPARE:Number = 0.05;
         private static var _renders:Object = {};
-        // A vote card's mode tag: the protective devices blue, team
-        // deathmatch red, Research green, Blackout white, free for all amber, Artifact Hunt
-        // the artefact's forest glow, Roulette's three bands one gold, Pistols gunmetal.
-        private static const MODE_COLOUR:Object = {"4": 0xB23A2A, "5": 0x6E9A3C, "6": 0xE8EEF2, "8": 0xD08A2E, "9": 0xC94FD6, "10": 0xB07A3C, "11": 0xB07A3C, "13": 0x3CB4A8, "14": 0xE5C84A, "15": 0xE5C84A, "16": 0xE5C84A, "18": 0x8FA3BC};
-
+        // A vote card's mode tag (scripts/content-edit/lobby-modes.tsv), the protective device's
+        // blue for a mode without a row.
         public static function modeColour(mode:int):uint
         {
-            var colour:* = MODE_COLOUR[String(mode)];
+            var colour:* = LobbyModes.colour[String(mode)];
             return colour != null ? uint(colour) : 0x5A8FB5;
         }
 

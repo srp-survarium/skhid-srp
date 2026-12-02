@@ -565,20 +565,10 @@ package survarium.gsearch
          return key != null ? LocalizationData.getName(key) : "";
       }
       
-      // The game's own name of a mode, without its trailing spaces; free for all's is srp's.
+      // A mode as the rooms name it (scripts/content-edit/lobby-modes.tsv).
       protected function pvbModeName(mode:int) : String
       {
-         if(mode == GameMode.FREE_FOR_ALL)
-         {
-            return RoomsText.modeName(mode);
-         }
-         var key:String = mode == GameMode.TEAM_DEATHMATCH ? "match_settings_checkbox_team_match" : "match_settings_checkbox_battery_charge";
-         var word:String = LocalizationData.getName(key);
-         while(word.length > 0 && word.charAt(word.length - 1) == " ")
-         {
-            word = word.substr(0,word.length - 1);
-         }
-         return word;
+         return RoomsText.modeName(mode);
       }
       
       protected function pvbMapName(row:Object) : String
@@ -765,12 +755,6 @@ package survarium.gsearch
          }
       }
       
-      // The mode menu's kinds: team deathmatch, free for all, the protective device (every other mode).
-      protected function pvbKind(mode:int) : int
-      {
-         return mode == GameMode.TEAM_DEATHMATCH || mode == GameMode.FREE_FOR_ALL ? mode : GameMode.GATHER_VICTORY_ITEMS;
-      }
-      
       protected function pvbMapRow(id:int) : Object
       {
          var i:int = 0;
@@ -792,7 +776,7 @@ package survarium.gsearch
          var level:int = row ? int(row.level) : this.pvbLevel;
          var first:Object = null;
          var same:Object = null;
-         if(row && this.pvbKind(int(row.mode)) == this.pvbMode)
+         if(row && int(row.mode) == this.pvbMode)
          {
             this.pvbLevel = int(row.level);
             return;
@@ -800,7 +784,7 @@ package survarium.gsearch
          i = 0;
          while(i < this.pvbMaps.length)
          {
-            if(this.pvbKind(int(this.pvbMaps[i].mode)) == this.pvbMode)
+            if(int(this.pvbMaps[i].mode) == this.pvbMode)
             {
                if(!first)
                {
@@ -817,7 +801,7 @@ package survarium.gsearch
          {
             if(row)
             {
-               this.pvbMode = this.pvbKind(int(row.mode));
+               this.pvbMode = int(row.mode);
                this.pvbLevel = int(row.level);
                return;
             }
@@ -827,7 +811,7 @@ package survarium.gsearch
                return;
             }
             first = this.pvbMaps[0];
-            this.pvbMode = this.pvbKind(int(first.mode));
+            this.pvbMode = int(first.mode);
          }
          row = same ? same : first;
          this.pvbMap = int(row.id);
@@ -871,7 +855,7 @@ package survarium.gsearch
          i = 0;
          while(i < this.pvbMaps.length)
          {
-            kind = this.pvbKind(int(this.pvbMaps[i].mode));
+            kind = int(this.pvbMaps[i].mode);
             if(kinds.indexOf(kind) < 0)
             {
                kinds.push(kind);
@@ -883,7 +867,7 @@ package survarium.gsearch
          i = 0;
          while(i < this.pvbMaps.length)
          {
-            if(this.pvbKind(int(this.pvbMaps[i].mode)) == this.pvbMode)
+            if(int(this.pvbMaps[i].mode) == this.pvbMode)
             {
                this.pvbLevelRows.push(this.pvbMaps[i]);
             }
@@ -1359,7 +1343,7 @@ package survarium.gsearch
             }
             if(this.pvbMapRow(this.pvbMap))
             {
-               this.pvbMode = this.pvbKind(int(this.pvbMapRow(this.pvbMap).mode));
+               this.pvbMode = int(this.pvbMapRow(this.pvbMap).mode);
             }
          }
          this.pvbAsking = false;

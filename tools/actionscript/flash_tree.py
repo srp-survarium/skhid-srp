@@ -275,16 +275,17 @@ def data_sources(movie_dir):
 def data_class(path, package, name):
     """The ActionScript of a data table (tab-separated, `#` lines comments, the header first): a class
     whose `public static const <column>:Object` is, for each column but the first, its cells (texts) by
-    the first column's, as the table has them."""
+    the first column's, as the table has them, and `KEYS:Array` the first column's cells in its order."""
     header, rows = read_table(path)
-    if any(not IDENTIFIER.match(column) for column in header[1:]):
-        raise ValueError(f'{path}: a column is not a name')
+    if any(not IDENTIFIER.match(column) or column == 'KEYS' for column in header[1:]):
+        raise ValueError(f'{path}: a column is not a name, or is KEYS')
     keys = [row[0] for row in rows]
     if len(set(keys)) != len(keys):
         raise ValueError(f'{path}: a key twice in its first column')
     source = [f'package {package}', '{',
               f'   // Made by the build (tools/actionscript/flash_tree.py) from {path.name} (movie.json data): '
-              'edit that.', f'   public class {name}', '   {']
+              'edit that.', f'   public class {name}', '   {',
+              f'      public static const KEYS:Array = [{",".join(json.dumps(key) for key in keys)}];']
     for i, column in enumerate(header[1:], 1):
         cells = ',\n'.join(f'         {json.dumps(row[0])}:{json.dumps(row[i])}' for row in rows)
         source += [f'      public static const {column}:Object = {{', cells, '      };']

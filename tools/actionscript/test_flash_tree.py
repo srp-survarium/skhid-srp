@@ -346,6 +346,7 @@ class TreeTests(unittest.TestCase):
    // Made by the build (tools/actionscript/flash_tree.py) from modifications.tsv (movie.json data): edit that.
    public class Values
    {
+      public static const KEYS:Array = ["1240","1250"];
       public static const kind:Object = {
          "1240":"parameters/experience_bonus",
          "1250":"x"

@@ -77,77 +77,66 @@ TYPE_CHANGES = {
 
 # The value-type check's allowlist (content_type_check.py): a NEW key whose
 # type is not one 0.26g uses at that structural path, with the reason it is
-# right: {(game path, structural path): reason}. It never lets a key that
+# right: {(game path pattern, structural path): reason}. It never lets a key that
 # exists change its type (a number between int and float only where the base
-# configs have both there: content_type_check.number_either).
+# configs have both there: content_type_check.number_either). A project's mode is
+# a pattern (`day_*`): every mode's copy of a map's project (Free for All's `_8`,
+# Artifact Hunt's `_ah`, a new mode's) has the key its source has.
 # Rudnya v0.21 (pack maps-021d-rudnya): numbers 0.21d authored as floats where 0.26g's own projects
 # happen to have whole numbers.
-# Mode 8: Rudnya's and Chemical Plant's (v021d_level_04) Free for All projects are the Team
-# Deathmatch ones copied as they are (ffa-rudnya-v021-1.json, ffa-chemical-plant-v021-1.json).
 TYPE_ALLOWLIST = {
-    **{(f'projects/v021d_level_01/day_{mode}/client_project',
-        '/client_objects[environment]/properties/sky_clouds_color_multiplier'):
-       "0.21d's 1.28 in its day environment (a 0.21d key 0.26g does not read; its environment loader "
-       'load_environment_properties_impl 0x34E1E0 reads a float as it is and an int through cvtsi2ss)'
-       for mode in (2, 4, 8, 'ah')},
-    **{(f'projects/v021d_level_01/day_{mode}/client_project', '/client_objects[damage_zone]/max_armor_piercing'):
-       "0.21d's 0.02 on the swamp anomaly's fourth sensor: a fraction the hit takes with max_hit "
-       '(damage_zone_core::hit_objects 0x319AF0, +1C4h beside the float +1C0h), as srp reads it '
-       "(mapdata's f32_or); 0.26g's own zones have a whole 0 there"
-       for mode in (2, 4, 8, 'ah')},
+    ('projects/v021d_level_01/day_*/client_project',
+     '/client_objects[environment]/properties/sky_clouds_color_multiplier'):
+    "0.21d's 1.28 in its day environment (a 0.21d key 0.26g does not read; its environment loader "
+    'load_environment_properties_impl 0x34E1E0 reads a float as it is and an int through cvtsi2ss)',
+    ('projects/v021d_level_01/day_*/client_project', '/client_objects[damage_zone]/max_armor_piercing'):
+    "0.21d's 0.02 on the swamp anomaly's fourth sensor: a fraction the hit takes with max_hit "
+    '(damage_zone_core::hit_objects 0x319AF0, +1C4h beside the float +1C0h), as srp reads it '
+    "(mapdata's f32_or); 0.26g's own zones have a whole 0 there",
     # London's evening (pack london-weathers): 0.31a2's stratosphere turns at 0.62, a fraction where
-    # 0.26g's corpus has whole numbers; the reader takes either (stratosphere 0x34E84F). `ah`:
-    # Artifact Hunt's copy of evening_4 (artefact-hunt-1.json), the same value.
-    **{(f'projects/level_09/evening_{mode}/client_project',
-        '/client_objects[environment]/properties/stratosphere_rotation_speed'):
-       "0.31a2's London evening 0.62; load_environment_properties_impl 0x34E1E0 reads float/int "
-       "numerically (stratosphere 0x34E84F)"
-       for mode in (2, 3, 4, 'ah')},
-    # `ah` in the rows below: Artifact Hunt's copies of the Team Deathmatch projects (artefact-hunt-maps-1).
+    # 0.26g's corpus has whole numbers; the reader takes either (stratosphere 0x34E84F).
+    ('projects/level_09/evening_*/client_project',
+     '/client_objects[environment]/properties/stratosphere_rotation_speed'):
+    "0.31a2's London evening 0.62; load_environment_properties_impl 0x34E1E0 reads float/int "
+    "numerically (stratosphere 0x34E84F)",
     # London (v0.32) (pack london-v032): 0.32a4's evening stratosphere turns at a fraction too, and its
     # evening's camera track (only the console command demo_play flies it, game_world::demo_play
     # 0x1F9800) has the editor's whole key values as ints and fractions as floats, as 0.26g's own lobby
     # track mixes them channel by channel, which its curve reader takes alike.
-    **{(f'projects/v032a_level_09/evening_{mode}/client_project',
-        '/client_objects[environment]/properties/stratosphere_rotation_speed'):
-       "0.32a4's London evening; load_environment_properties_impl 0x34E1E0 reads float/int "
-       "numerically (stratosphere 0x34E84F)"
-       for mode in (2, 3, 4, 'ah')},
-    **{(f'projects/v032a_level_09/evening_{mode}/client_project',
+    ('projects/v032a_level_09/evening_*/client_project',
+     '/client_objects[environment]/properties/stratosphere_rotation_speed'):
+    "0.32a4's London evening; load_environment_properties_impl 0x34E1E0 reads float/int "
+    "numerically (stratosphere 0x34E84F)",
+    **{('projects/v032a_level_09/evening_*/client_project',
         f'/client_objects[track]/path/channels/{channel}/keys[]/value'):
        "0.32a4's London evening track: whole key values as ints, fractions as floats, as the editor writes "
        "them and as 0.26g's lobby track (projects/lobby_scene/day) mixes them"
-       for mode in (2, 3, 4, 'ah') for channel in ('translateX', 'translateY', 'translateZ', 'rotateX', 'rotateY', 'rotateZ')},
+       for channel in ('translateX', 'translateY', 'translateZ', 'rotateX', 'rotateY', 'rotateZ')},
     # London (v0.42) (pack london-v042): 0.44a5's vignette power is 2.56, a fraction where 0.26g's
     # corpus has whole numbers; the reader takes either (0x34F2C2, the same read as the stratosphere's).
-    # Mode 8: its Free for All projects are the Team Deathmatch ones copied as they are (ffa-london-v042-1.json).
-    **{(f'projects/v044a_level_09/{weather}_{mode}/client_project',
-        '/client_objects[environment]/properties/vignette_effect_power'):
-       "0.44a5's London 2.56; load_environment_properties_impl 0x34E1E0 reads float/int "
-       'numerically (vignette 0x34F2C2)'
-       for weather in ('day', 'rain', 'evening') for mode in (2, 3, 4, 8, 'ah')},
+    ('projects/v044a_level_09/*/client_project', '/client_objects[environment]/properties/vignette_effect_power'):
+    "0.44a5's London 2.56; load_environment_properties_impl 0x34E1E0 reads float/int "
+    'numerically (vignette 0x34F2C2)',
     # Its evening's camera track (only the console command demo_play flies it, game_world::demo_play
     # 0x1F9800): the editor writes a whole key value as an int and a fraction as a float, and 0.26g's own
     # lobby track mixes them channel by channel (rotateZ's ints, rotateY's floats), which its curve
     # reader takes alike.
-    **{(f'projects/v044a_level_09/evening_{mode}/client_project',
+    **{('projects/v044a_level_09/evening_*/client_project',
         f'/client_objects[track]/path/channels/{channel}/keys[]/value'):
        "0.44a5's London evening track: whole key values as ints, fractions as floats, as the editor writes "
        "them and as 0.26g's lobby track (projects/lobby_scene/day) mixes them"
-       for mode in (2, 3, 4, 8, 'ah') for channel in ('translateX', 'translateY', 'translateZ', 'rotateX', 'rotateY', 'rotateZ')},
+       for channel in ('translateX', 'translateY', 'translateZ', 'rotateX', 'rotateY', 'rotateZ')},
     # Its rain and evening: 0.44a5's stratosphere turns at a fraction, as London's evening above.
-    **{(f'projects/v044a_level_09/{weather}_{mode}/client_project',
+    **{(f'projects/v044a_level_09/{weather}_*/client_project',
         '/client_objects[environment]/properties/stratosphere_rotation_speed'):
        "0.44a5's London rain and evening; load_environment_properties_impl 0x34E1E0 reads float/int "
        'numerically (stratosphere 0x34E84F)'
-       for weather in ('rain', 'evening') for mode in (2, 3, 4, 8, 'ah')},
+       for weather in ('rain', 'evening')},
     # Original 0.21 weather scalar representations, scoped to the exact
     # projects/keys that differ from the 0.26 corpus. The native reader tests
     # binary-config type 2 then uses movss; otherwise it uses cvtsi2ss. Keep
     # fractional donor values instead of rounding them to the corpus's ints.
-    # `ah`: Artifact Hunt's copies of the Team Deathmatch projects (artefact-hunt-maps-1.json);
-    # 8: Rudnya's and Chemical Plant's Free for All copies (above).
-    **{(f'projects/v021d_level_{level}/{weather}_{mode}/client_project',
+    **{(f'projects/v021d_level_{level}/{weather}_*/client_project',
         f'/client_objects[environment]/properties/{key}'):
        "Original 0.21d weather scalar; load_environment_properties_impl 0x34E1E0 "
        "reads float/int numerically (stratosphere 0x34E84F, cloud fog 0x34EA16, "
@@ -166,11 +155,11 @@ TYPE_ALLOWLIST = {
            ('05', 'rain', ('mie_fog_base_height', 'rain_u_scale', 'sky_clouds_color_multiplier', 'stratosphere_rotation')),
            ('06', 'evening', ('mie_fog_base_height', 'stratosphere_rotation')),
            ('06', 'rain', ('mie_fog_base_height', 'sky_clouds_color_multiplier', 'stratosphere_rotation')),
-       ) for mode in (2, 4, 'ah') + ((8,) if level in ('01', '04') else ()) for key in keys},
-    **{(f'projects/v021d_level_01/{weather}_{mode}/client_project', '/client_objects[damage_zone]/max_armor_piercing'):
+       ) for key in keys},
+    **{(f'projects/v021d_level_01/{weather}_*/client_project', '/client_objects[damage_zone]/max_armor_piercing'):
        "Same authored Rudnya day swamp sensor's 0.02; damage_zone_core::hit_objects 0x319AF0 "
        "reads float +1C4h beside max_hit +1C0h (mapdata f32_or), retained in both original weathers"
-       for weather in ('rain', 'evening') for mode in (2, 4, 8, 'ah')},
+       for weather in ('rain', 'evening')},
 }
 
 SIMULATION_CHANGES = 'srp-026g/crates/session/src/v026g/simulation_changes.tsv'

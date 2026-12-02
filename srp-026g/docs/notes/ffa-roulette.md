@@ -302,7 +302,7 @@ No exe patch. Server, lobby movie, the names, the icons.
   not the hand's `Debug`.
 - `match-server` tests (`tests/free_for_all.rs`): a Roulette match sends every player, and a late
   joiner, the same armed profile.
-- Lobby movie: `RoomsText.as` `MODES` rows 14-16, `RoomsLook.as` `MODE_COLOUR` 14-16; the test that
+- Lobby movie: `lobby-modes.tsv` rows 14-16 (name, tag colour, icon; once `RoomsText.as` `MODES` and `RoomsLook.as` `MODE_COLOUR`); the check that
   ties them to `LobbyMode` follows. A movie edit, no new content row; the movie and the server ship
   together (an older movie shows no name for a number it does not know: `RoomsText.modeName`).
 - Names: 3 keys in the 11 `client-patches/localization/*.tsv` (in key order); the content patch

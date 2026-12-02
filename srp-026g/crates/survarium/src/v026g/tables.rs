@@ -13,6 +13,7 @@ use super::drops::{self, Drops};
 use super::game_data::{GameData, GameDataError};
 use super::item_params::{self, ItemParams, PlayerLimits};
 use super::loadouts::{self, Loadouts};
+use super::lobby_modes::{self, LobbyModes};
 use super::lobby::rooms::{RULES_PATH, RoomRules};
 use super::localization;
 use super::maps;
@@ -195,6 +196,8 @@ pub fn check(data: &GameData) -> Result<(), GameDataError> {
         Loadouts::parse(needed(data, loadouts::PATH)?, &dictionary),
     )?;
     RoomRules::parse(needed(data, RULES_PATH)?).map_err(GameDataError)?;
+    lobby_modes::check(&LobbyModes::parse(needed(data, lobby_modes::PATH)?).map_err(GameDataError)?)
+        .map_err(GameDataError)?;
     ShopRules::parse(needed(data, SHOP_PATH)?, &dictionary).map_err(GameDataError)?;
     NewAccount::parse(needed(data, new_account::PATH)?).map_err(GameDataError)?;
     if let Some(pair) = dictionary

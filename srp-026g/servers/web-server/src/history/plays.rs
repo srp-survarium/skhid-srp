@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 use session::v026g::persist::history::{KeptMode, PlayWindow, Played, Plays, Winner};
+use survarium::v026g::lobby_modes;
 use survarium::v026g::maps::{self, Build, GameMode, MapId, MapMode};
 use survarium::v026g::roulette::Band;
 use survarium::v026g::twist::LobbyMode;
@@ -290,38 +291,23 @@ fn version_of(mode: KeptMode) -> KeptMode {
     }
 }
 
-/// The modes in the order the rooms' create window lists them
-/// (`RoomsCreate.as`, `MODE_ORDER`; a test holds the two together): the
-/// protective device's three kinds together, then Team Deathmatch, Research,
-/// Freeze Tag, the free-for-all and Artifact Hunt (the owner, 2026-11-26:
-/// "Blackout next to the other Protective Device").
-const MODE_ORDER: [GameMode; 8] = [
-    GameMode::Batteries,
-    GameMode::TimedBatteries,
-    GameMode::Blackout,
-    GameMode::TeamDeathmatch,
-    GameMode::Research,
-    GameMode::FreezeTag,
-    GameMode::FreeForAll,
-    GameMode::ArtefactHunt,
-];
-
-/// Where a mode stands in the boards' lists: its mode's place in
-/// [`MODE_ORDER`], a free-for-all's twists right after it (by their lobby
-/// numbers); a mode srp no longer knows last.
+/// Where a mode stands in the boards' lists: its mode's place in the lobby
+/// modes' order, the rooms' create window's ([`lobby_modes`]: the protective
+/// device's three kinds together, then Team Deathmatch, Research, Freeze Tag,
+/// the free-for-all and Artifact Hunt; the owner, 2026-11-26: "Blackout next
+/// to the other Protective Device"), a free-for-all's twists right after it
+/// (by their lobby numbers); a mode srp no longer knows last.
 fn mode_rank(mode: KeptMode) -> (usize, u8) {
+    let modes = lobby_modes::shared();
     match mode {
         KeptMode::Known(lobby) => (
-            MODE_ORDER
-                .iter()
-                .position(|&each| each == lobby.mode())
-                .unwrap_or(MODE_ORDER.len()),
+            modes.place(lobby.mode().lobby_number()).unwrap_or(modes.len()),
             match lobby {
                 LobbyMode::Plain(_) => 0,
                 twist => twist.number(),
             },
         ),
-        KeptMode::Unknown(number) => (MODE_ORDER.len() + 1, number),
+        KeptMode::Unknown(number) => (modes.len() + 1, number),
     }
 }
 
@@ -386,7 +372,7 @@ fn in_mode_order(tallies: &BTreeMap<u8, (KeptMode, Tally)>) -> Vec<(KeptMode, Ta
 /// free-for-alls left out: no side wins one) added up: their count, average
 /// length and how its sides fared (the owner: "a map just shows general team
 /// 1 vs team 2"). Under it, for more, each mode played on it in the create
-/// window's order ([`MODE_ORDER`]; every free-for-all one, its versions
+/// window's order ([`mode_rank`]; every free-for-all one, its versions
 /// under it), with its own, and under that each weather of it (each its map
 /// id).
 pub(super) fn maps(plays: &Plays, span: Span, lang: Lang, atlas: &Atlas, rooms: &[MapId]) -> Value {
@@ -468,7 +454,7 @@ pub(super) fn maps(plays: &Plays, span: Span, lang: Lang, atlas: &Atlas, rooms: 
 
 /// The Modes board: each mode with its matches, its share of them all, its
 /// popularity's `rank` (1: the most played) and its average length, in the
-/// create window's order ([`MODE_ORDER`]), with its matches in each step of the
+/// create window's order ([`mode_rank`]), with its matches in each step of the
 /// trend (`steps`: each step's start, Unix seconds); every free-for-all one
 /// mode, its versions under it (`versions`, each with its own); then the
 /// [`PAIRS`] most played map + mode pairs (every ported version its own map,
@@ -881,29 +867,12 @@ mod tests {
         assert!(map["modes"].as_array().unwrap().iter().all(|mode| mode["mode"] == "Free for all" || mode.get("versions").is_none()), "only the free-for-all has versions");
     }
 
-    /// The modes come in the rooms' create window's order (`RoomsCreate.as`'s
-    /// `MODE_ORDER`, read here so that the two cannot drift): Blackout right
-    /// after the protective device's other kinds, a free-for-all's twists
-    /// right after it, a mode srp no longer knows last.
+    /// The modes come in the rooms' create window's order (the lobby modes'
+    /// table, which the lobby lists them by too): Blackout right after the
+    /// protective device's other kinds, a free-for-all's twists right after
+    /// it, a mode srp no longer knows last.
     #[test]
     fn modes_come_in_the_create_windows_order() {
-        let create = include_str!("../../../../flash/lobby_menu/src/survarium/rooms/RoomsCreate.as");
-        let constants = include_str!("../../../../flash/lobby_menu/src/survarium/constants/GameMode.as");
-        let list = create
-            .split_once("MODE_ORDER:Array = [")
-            .and_then(|(_, rest)| rest.split_once("];"))
-            .expect("MODE_ORDER")
-            .0;
-        let number = |name: &str| -> u8 {
-            let head = format!("public static const {name}:int = ");
-            let at = constants.find(&head).unwrap_or_else(|| panic!("{name}")) + head.len();
-            constants[at..].split(';').next().unwrap().trim().parse().unwrap()
-        };
-        let window: Vec<u8> = list
-            .split(',')
-            .map(|item| number(item.trim().strip_prefix("GameMode.").unwrap()))
-            .collect();
-        assert_eq!(window, MODE_ORDER.map(GameMode::lobby_number));
         let mut all: Vec<KeptMode> = LobbyMode::ALL.into_iter().map(|mode| counted_as(KeptMode::Known(mode))).collect();
         all.push(KeptMode::Unknown(200));
         all.sort_by_key(|mode| mode_rank(*mode));
@@ -968,7 +937,8 @@ mod tests {
                     .to_owned()
             };
             for mode in LobbyMode::ALL {
-                assert_eq!(launcher::lobby_mode_name(lang, mode), game(mode.name_key()), "{file}: {mode:?}");
+                let key = lobby_modes::shared().name_key(mode.number()).expect("a row");
+                assert_eq!(launcher::lobby_mode_name(lang, mode), game(key), "{file}: {mode:?}");
             }
             for (weather, key) in [
                 (maps::weather::DAY, "st_srp_weather_day"),

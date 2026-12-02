@@ -1226,7 +1226,9 @@ def medicine_card(buf):
 #                      of files (a row each, by its name)
 #   'file#list[key]'   a row per entry of the indexed table `list`, named by its `key`
 #   'file'             no `columns`: a key/value table (`key  value`), a row a key path; the config is
-#                      made anew when no archive has it
+#                      made anew when no archive has it. With `list`: a table of rows (its header the
+#                      columns), each row the entry `list[i]` of that config, its keys the columns but
+#                      its empty cells.
 # `columns`: their key paths; `[*]` every item, `[field=cell]` the entries whose field reads so, `[i]`.
 # A Derived key: code makes its cell from the value there (a modification's kind from its modifiers).
 # A cell takes its key's type (an int, a float, true/false, a text); an empty cell: no such key. A cell
@@ -1507,6 +1509,8 @@ STATS = {
     # srp reads them from its game data (RoomRules, ShopRules): nothing a match computes.
     'rooms': {'configs': 'gameplay/srp/rooms.options', 'match': set()},
     'shop': {'configs': 'gameplay/srp/shop.options', 'match': set()},
+    # The modes the lobby shows (survarium v026g::lobby_modes); the lobby movie is built with the table.
+    'lobby-modes': {'configs': 'gameplay/srp/lobby_modes.options', 'list': 'modes', 'match': set()},
     # srp reads it from its game data (survarium v026g::new_account): a new account's grant.
     'new-account': {'configs': 'gameplay/srp/new_account.options', 'match': set()},
     # `like`: the plain item a golden or premium one is a copy of (its name); `start`: the modifications
@@ -1595,7 +1599,8 @@ def stats_label(category, row, path=None):
 
 def read_stats(path):
     """(category, {column: key path}, {row: {column: cell}}) of a stats table; a key/value table
-    (`key  value`) is one row '', a column a key."""
+    (`key  value`) is one row '', a column a key, and so is a list table (`list`), its rows' cells by
+    `list[i]/column`."""
     category = stats_category(path)
     with open(path, encoding='utf-8') as f:
         lines = [l.split('\t') for l in f.read().splitlines() if l.strip() and not l.startswith('#')]
@@ -1606,6 +1611,10 @@ def read_stats(path):
     names = [fields[0] for fields in body]
     if len(set(names)) != len(names):
         raise ValueError('%s: %s is there twice' % (path, sorted(n for n in names if names.count(n) > 1)[0]))
+    if 'list' in category:
+        cells = {'%s[%d]/%s' % (category['list'], i, column): cell
+                 for i, fields in enumerate(body) for column, cell in zip(head, fields) if cell}
+        return category, {k: k for k in cells}, {'': cells}
     if 'columns' not in category:
         if head != ['key', 'value']:
             raise ValueError('%s: a key/value table: key, value' % path)

@@ -33,6 +33,7 @@ violations; build-content passes the manifest's edit lists, the CLI the
 lists named after the game path) the one with the same key, else the one of
 the same name or index (raw_types).
 """
+import fnmatch
 import re
 import struct
 import sys
@@ -287,8 +288,10 @@ def violations(walk, old, new, path, corp, allowlist, keys=None, changes=frozens
       has, is a problem (keyed_entries);
     - a value at a path new to the file, whose structural path 0.26g already
       uses (the corpus, and the file's own previous version), has one of the
-      types used there, unless `allowlist` has (file, structural path): a
-      new key only, never a key that exists.
+      types used there, unless `allowlist` has (file, structural path), the
+      file a pattern (`projects/level_09/evening_*/client_project`: every
+      mode's project of that map and weather): a new key only, never a key
+      that exists.
     A `new` that is not a config walk reads has no problems here (build-
     content refuses one at a config path before)."""
     try:
@@ -317,10 +320,15 @@ def violations(walk, old, new, path, corp, allowlist, keys=None, changes=frozens
                            f"(a key that exists keeps its value type)")
             continue
         known = corp.get(structural, set()) | own.get(structural, set())
-        if known and t not in known and (path, structural) not in allowlist:
+        if known and t not in known and not allowed(allowlist, path, structural):
             out.append(f"{path}: new key {key or '/'} is {type_name(t)}, but 0.26g uses {fmt(known)} at "
                        f"{structural}; use that type, or allowlist (file, path) with a reason")
     return out
+
+
+def allowed(allowlist, path, structural):
+    """Whether `allowlist` has (a pattern of `path`, `structural`)."""
+    return any(at == structural and fnmatch.fnmatchcase(path, pattern) for pattern, at in allowlist)
 
 
 def fmt(kinds):

@@ -23,11 +23,21 @@ from released import die  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "site-texts"))
 from texts import DICTIONARIES  # noqa: E402
 
-# The modes a match can be (2 batteries, 3 batteries with chargers, 4 team
-# deathmatch, 5 Research, 8 free for all, 12 Freeze Tag, 13 Artifact Hunt),
-# as the server plays them (crates/survarium/src/v026g/maps.rs, `RuleMode`).
+# The modes a match can be: the lobby's modes (srp-026g/scripts/content-edit/lobby-modes.tsv, which
+# srp reads from its game data) but the twists (a row with `plays`), each its configs' `mode.mode`
+# (Blackout's 6 has none: its configs are mode 2's with srp_variant).
 FREE_FOR_ALL = 8
-MODES = (2, 3, 4, 5, FREE_FOR_ALL, 12, 13)
+
+
+def lobby_modes():
+    """The rows of lobby-modes.tsv, each {column: cell}, in its order."""
+    table = Path(__file__).resolve().parents[1] / "content-edit" / "lobby-modes.tsv"
+    lines = [line.split("\t") for line in table.read_text(encoding="utf-8").splitlines()
+             if line and not line.startswith("#")]
+    return [dict(zip(lines[0], line)) for line in lines[1:]]
+
+
+MODES = tuple(int(row["mode"]) for row in lobby_modes() if not row["plays"])
 # How each language's pickup hint names an artefact ("Onyx artifact. ...", "Артефакт Онікс. ..."):
 # the game ships no names for the artefacts' configs.
 ARTEFACT_HINT = {"en": r"(.+?) artifact\.", "uk": r"Артефакт (.+?)\.", "ru": r"Артефакт (.+?)\.",
