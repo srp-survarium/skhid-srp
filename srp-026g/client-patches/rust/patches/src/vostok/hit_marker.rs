@@ -19,13 +19,14 @@ use super::types::Place;
 use super::world::read;
 use crate::raw;
 
-/// A bullet as a value kept between hooks: its id (the manager's count) and
-/// the time it was fired. A world reloaded under a rollback gives the bullet
-/// both again, so the key outlives the object.
+/// A bullet as a value kept between hooks: its id, the manager's count of
+/// bullets fired (emit_bullet 0x322872), which a world reloaded under a
+/// rollback gives it again, so the key outlives the object. Not its +5Ch:
+/// change_trajectory moves that on at every pierce (0x32EE7E), between the
+/// wall and the body behind it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BulletKey {
     id: u32,
-    born: u32,
 }
 
 impl BulletKey {
@@ -33,12 +34,12 @@ impl BulletKey {
     /// `bullet` is alive on this hook's thread.
     unsafe fn of(bullet: raw::Bullet) -> BulletKey {
         // SAFETY: the caller's.
-        unsafe { BulletKey { id: read(bullet.id()), born: read(bullet.born()) } }
+        unsafe { BulletKey { id: read(bullet.id()) } }
     }
 
     #[cfg(test)]
-    pub fn for_test(id: u32, born: u32) -> BulletKey {
-        BulletKey { id, born }
+    pub fn for_test(id: u32) -> BulletKey {
+        BulletKey { id }
     }
 }
 
