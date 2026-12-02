@@ -64,23 +64,35 @@ impl Draw {
     }
 }
 
-/// Resistance's rank, 0..=5.
+/// Modifier 40 (`artefact_power`): the artefact tree's packed skills.
+const PACKED: usize = 40;
+
+/// Skill `id`'s bit in modifier 40 (the skills table's, crates/skills-table/skills.tsv: a one-rank skill).
+const fn bit(id: u16) -> u16 {
+    let (first, width) = skills_table::skill(id).bits(PACKED);
+    assert!(width == 1, "an artefact skill kept as one bit has one");
+    1 << first
+}
+
+/// Resistance's rank, 0..=5 (bits 0..2).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Resistance(u8);
 
+const _: () = assert!(skills_table::skill(502).bits(PACKED).0 == 0 && skills_table::skill(502).bits(PACKED).1 == 3);
+
 impl Resistance {
-    pub const MOST: u8 = 5;
+    pub const MOST: u8 = skills_table::skill(502).ranks;
     /// Armour a rank against the anomalous types: +5 isolation points (the card x100).
     pub const ARMOUR: f32 = 0.05;
 }
 
 /// Resonance's reach (metres, between the feet): a carrier's passives to its teammates (the
-/// owner, 2026-11-07: 9 m, was 8 m).
-pub const RESONANCE_REACH: f32 = 9.0;
+/// skills table's value of its rank).
+pub const RESONANCE_REACH: f32 = skills_table::skill(541).values()[1];
 
 /// Cascade's reach (metres): a carrier's actives to its teammates, Larkspur's heal too (patch 94's
-/// Medic, which only Cascade grants) (the owner, 2026-11-07: 6 m, was 5 m).
-pub const CASCADE_REACH: f32 = 6.0;
+/// Medic, which only Cascade grants) (the skills table's value of its rank).
+pub const CASCADE_REACH: f32 = skills_table::skill(542).values()[1];
 
 /// The packed skills of a kit's modifier 40: its bits, valid ([`Skills::parse`]). Kept packed, each
 /// skill a bit test: the aura reads every carrier's at every modifier getter's call.
@@ -88,21 +100,21 @@ pub const CASCADE_REACH: f32 = 6.0;
 pub struct Skills(u16);
 
 impl Skills {
-    const KEEPER: u16 = 1 << 3;
-    const RESONANCE: u16 = 1 << 4;
-    const SPRING: u16 = 1 << 5;
-    const ONYX: u16 = 1 << 6;
-    const LARKSPUR: u16 = 1 << 7;
-    const CASCADE: u16 = 1 << 8;
-    const SIGHT: u16 = 1 << 12;
+    const KEEPER: u16 = bit(521);
+    const RESONANCE: u16 = bit(541);
+    const SPRING: u16 = bit(531);
+    const ONYX: u16 = bit(532);
+    const LARKSPUR: u16 = bit(533);
+    const CASCADE: u16 = bit(542);
+    const SIGHT: u16 = bit(513);
+    /// srp's, not a skill's (survarium::v026g::keeper::LATE).
     const LATE: u16 = 1 << 13;
-    const COURIER: u16 = 1 << 14;
+    const COURIER: u16 = bit(534);
 
-    /// Bits: 0..2 Resistance, 3 Keeper, 4 Resonance, 5 Spring II, 6 Onyx II, 7 Larkspur II,
-    /// 8 Cascade, 9..11 the match's Keeper draw 1..6 (0 none; with the skill or not), 12 Artifact
-    /// Sight, 13 a late joiner's kit (srp's mark, survarium::v026g::keeper::LATE), 14 Courier.
-    /// Anything else (a fraction, a negative, a rank past 5, a draw of 7, a bit past 14) is no skill
-    /// at all.
+    /// Bits: the skills' as the skills table has them (Resistance 0..2, the others one each), and
+    /// srp's: 9..11 the match's Keeper draw 1..6 (0 none; with the skill or not), 13 a late joiner's
+    /// kit (survarium::v026g::keeper::LATE). Anything else (a fraction, a negative, a rank past
+    /// Resistance's, a draw of 7, a bit past 14) is no skill at all.
     pub fn parse(value: f32) -> Option<Self> {
         if !(0.0..32768.0).contains(&value) || value != (value as u32) as f32 {
             return None;

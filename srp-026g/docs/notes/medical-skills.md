@@ -283,6 +283,8 @@ The unchanged 68-float modifier block transports the ranks as exact integers in
 two unused slots, parsed once together (`Skills::parse`); either one invalid
 leaves the player with no medical skill at all.
 
+- The fields of 43 and 45 are the skills table's ([skills-table.md](skills-table.md)), which the exe,
+  srp, the lobby and the edit list read; it holds the layout below.
 - Slot 43 `armored_trap`, 24 bits, the layout it shipped with: bit offsets 0
   (Potent Painkiller, 0..3), 3 (Fast Bandaging, 0..2), 6 (Metabolism, 0..5),
   9 (Medical Training, 0..3), 12 (Adrenalin, 0..3), 15 (Additional Medicine),

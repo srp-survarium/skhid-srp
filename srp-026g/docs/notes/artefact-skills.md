@@ -66,7 +66,8 @@ preferred-image VAs; `apply_modifier` is the kit-modifier getter 0x2D5AE0.
   (`skills.rs`), as every stock skill.
 - Exe skills: one packed integer in modifier 40 (`artefact_power`), parsed once (`Skills::parse`
   in the patch); invalid (fractional, negative, too large, a rank past its levels) is no
-  artefact skill at all. Bits: 0..2 Resistance (0..5), 3 Keeper, 4 Resonance, 5 Spring II,
+  artefact skill at all. The skills' bits are the skills table's ([skills-table.md](skills-table.md)).
+  Bits: 0..2 Resistance (0..5), 3 Keeper, 4 Resonance, 5 Spring II,
   6 Onyx II, 7 Larkspur II, 8 Cascade, 9..11 Keeper's draw, 12 Artifact Sight, 13 a late
   joiner's kit (srp's mark, not a skill: Keeper below), 14 Courier.
 - Modifier 40 evidence (the exact 0.26g exe, 2026-11-05): all 94 calls of `apply_modifier` and

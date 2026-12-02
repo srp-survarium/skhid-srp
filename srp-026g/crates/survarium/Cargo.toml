@@ -15,6 +15,7 @@ recoil = { path = "../recoil" }
 # client patch 206: the second sights' record a state may end with
 second-sight = { path = "../second-sight" }
 technical-skills = { path = "../technical-skills" }
+skills-table = { path = "../skills-table" }
 # the kits' quick keys: their order, which exe patch 256 reads in the match too
 quick-order = { path = "../quick-order" }
 # Client patch 85 starts each player's state with its pickup record

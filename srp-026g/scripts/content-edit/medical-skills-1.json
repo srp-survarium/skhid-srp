@@ -8,7 +8,7 @@
       "unique_key": "id",
       "value": {
         "id": 301,
-        "levels_amount": 3,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 3
         },
@@ -51,13 +51,13 @@
         },
         "modifiers": [
           {
-            "armored_trap_modifier": 1.0
+            "armored_trap_modifier": 0.0
           },
           {
-            "armored_trap_modifier": 1.0
+            "armored_trap_modifier": 0.0
           },
           {
-            "armored_trap_modifier": 1.0
+            "armored_trap_modifier": 0.0
           }
         ]
       }
@@ -69,7 +69,7 @@
       "unique_key": "id",
       "value": {
         "id": 302,
-        "levels_amount": 2,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 0
         },
@@ -106,10 +106,10 @@
         },
         "modifiers": [
           {
-            "armored_trap_modifier": 8.0
+            "armored_trap_modifier": 0.0
           },
           {
-            "armored_trap_modifier": 8.0
+            "armored_trap_modifier": 0.0
           }
         ]
       }
@@ -121,7 +121,7 @@
       "unique_key": "id",
       "value": {
         "id": 303,
-        "levels_amount": 2,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 7
         },
@@ -158,10 +158,10 @@
         },
         "modifiers": [
           {
-            "can_defuse_traps_modifier": 1.0
+            "can_defuse_traps_modifier": 0.0
           },
           {
-            "can_defuse_traps_modifier": 1.0
+            "can_defuse_traps_modifier": 0.0
           }
         ]
       }
@@ -173,7 +173,7 @@
       "unique_key": "id",
       "value": {
         "id": 311,
-        "levels_amount": 4,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 3
         },
@@ -222,16 +222,16 @@
         },
         "modifiers": [
           {
-            "armored_trap_modifier": 64.0
+            "armored_trap_modifier": 0.0
           },
           {
-            "armored_trap_modifier": 64.0
+            "armored_trap_modifier": 0.0
           },
           {
-            "armored_trap_modifier": 64.0
+            "armored_trap_modifier": 0.0
           },
           {
-            "armored_trap_modifier": 64.0
+            "armored_trap_modifier": 0.0
           }
         ]
       }
@@ -243,7 +243,7 @@
       "unique_key": "id",
       "value": {
         "id": 312,
-        "levels_amount": 3,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 3
         },
@@ -286,15 +286,15 @@
         },
         "modifiers": [
           {
-            "armored_trap_modifier": 512.0,
+            "armored_trap_modifier": 0.0,
             "drug_amount_modifier": 0.08
           },
           {
-            "armored_trap_modifier": 512.0,
+            "armored_trap_modifier": 0.0,
             "drug_amount_modifier": 0.08
           },
           {
-            "armored_trap_modifier": 512.0,
+            "armored_trap_modifier": 0.0,
             "drug_amount_modifier": 0.08
           }
         ]
@@ -307,7 +307,7 @@
       "unique_key": "id",
       "value": {
         "id": 314,
-        "levels_amount": 3,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 3
         },
@@ -350,13 +350,13 @@
         },
         "modifiers": [
           {
-            "can_defuse_traps_modifier": 4096.0
+            "can_defuse_traps_modifier": 0.0
           },
           {
-            "can_defuse_traps_modifier": 4096.0
+            "can_defuse_traps_modifier": 0.0
           },
           {
-            "can_defuse_traps_modifier": 4096.0
+            "can_defuse_traps_modifier": 0.0
           }
         ]
       }
@@ -368,7 +368,7 @@
       "unique_key": "id",
       "value": {
         "id": 321,
-        "levels_amount": 3,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 7
         },
@@ -411,13 +411,13 @@
         },
         "modifiers": [
           {
-            "armored_trap_modifier": 4096.0
+            "armored_trap_modifier": 0.0
           },
           {
-            "armored_trap_modifier": 4096.0
+            "armored_trap_modifier": 0.0
           },
           {
-            "armored_trap_modifier": 4096.0
+            "armored_trap_modifier": 0.0
           }
         ]
       }
@@ -429,7 +429,7 @@
       "unique_key": "id",
       "value": {
         "id": 322,
-        "levels_amount": 1,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 17,
           "antiskills": [
@@ -447,7 +447,7 @@
         },
         "modifiers": [
           {
-            "armored_trap_modifier": 32768.0
+            "armored_trap_modifier": 0.0
           }
         ]
       }
@@ -459,7 +459,7 @@
       "unique_key": "id",
       "value": {
         "id": 323,
-        "levels_amount": 4,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 12
         },
@@ -508,16 +508,16 @@
         },
         "modifiers": [
           {
-            "can_defuse_traps_modifier": 16.0
+            "can_defuse_traps_modifier": 0.0
           },
           {
-            "can_defuse_traps_modifier": 16.0
+            "can_defuse_traps_modifier": 0.0
           },
           {
-            "can_defuse_traps_modifier": 16.0
+            "can_defuse_traps_modifier": 0.0
           },
           {
-            "can_defuse_traps_modifier": 16.0
+            "can_defuse_traps_modifier": 0.0
           }
         ]
       }
@@ -529,7 +529,7 @@
       "unique_key": "id",
       "value": {
         "id": 324,
-        "levels_amount": 3,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 7
         },
@@ -572,13 +572,13 @@
         },
         "modifiers": [
           {
-            "can_defuse_traps_modifier": 1024.0
+            "can_defuse_traps_modifier": 0.0
           },
           {
-            "can_defuse_traps_modifier": 1024.0
+            "can_defuse_traps_modifier": 0.0
           },
           {
-            "can_defuse_traps_modifier": 1024.0
+            "can_defuse_traps_modifier": 0.0
           }
         ]
       }
@@ -590,7 +590,7 @@
       "unique_key": "id",
       "value": {
         "id": 331,
-        "levels_amount": 1,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 17,
           "antiskills": [
@@ -610,7 +610,7 @@
         },
         "modifiers": [
           {
-            "armored_trap_modifier": 65536.0,
+            "armored_trap_modifier": 0.0,
             "disable_second_weapon_modifier": 1,
             "pocket_slots_modifier": 1
           }
@@ -624,7 +624,7 @@
       "unique_key": "id",
       "value": {
         "id": 332,
-        "levels_amount": 5,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 12
         },
@@ -679,19 +679,19 @@
         },
         "modifiers": [
           {
-            "armored_trap_modifier": 131072.0
+            "armored_trap_modifier": 0.0
           },
           {
-            "armored_trap_modifier": 131072.0
+            "armored_trap_modifier": 0.0
           },
           {
-            "armored_trap_modifier": 131072.0
+            "armored_trap_modifier": 0.0
           },
           {
-            "armored_trap_modifier": 131072.0
+            "armored_trap_modifier": 0.0
           },
           {
-            "armored_trap_modifier": 131072.0
+            "armored_trap_modifier": 0.0
           }
         ]
       }
@@ -703,7 +703,7 @@
       "unique_key": "id",
       "value": {
         "id": 333,
-        "levels_amount": 3,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 12
         },
@@ -746,13 +746,13 @@
         },
         "modifiers": [
           {
-            "can_defuse_traps_modifier": 128.0
+            "can_defuse_traps_modifier": 0.0
           },
           {
-            "can_defuse_traps_modifier": 128.0
+            "can_defuse_traps_modifier": 0.0
           },
           {
-            "can_defuse_traps_modifier": 128.0
+            "can_defuse_traps_modifier": 0.0
           }
         ]
       }
@@ -764,7 +764,7 @@
       "unique_key": "id",
       "value": {
         "id": 342,
-        "levels_amount": 1,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 0
         },
@@ -795,7 +795,7 @@
         },
         "modifiers": [
           {
-            "armored_trap_modifier": 2097152.0
+            "armored_trap_modifier": 0.0
           }
         ]
       }
@@ -819,6 +819,13 @@
       },
       "key": "preconditions/antiskills",
       "value": 331
+    }
+  ],
+  "packed_skills": [
+    {
+      "file": "gameplay/skills/skills_tree.options",
+      "table": "../../crates/skills-table/skills.tsv",
+      "branch": 3
     }
   ]
 }

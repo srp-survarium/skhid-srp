@@ -790,9 +790,7 @@
     {
       "file": "gameplay/skills/skills_tree.options",
       "table": "../../crates/skills-table/skills.tsv",
-      "modifiers": [
-        47
-      ]
+      "branch": 4
     }
   ]
 }
