@@ -511,6 +511,37 @@ impl ServerMessage {
         }
     }
 
+    /// A resync's 0xE8 payload whose world carries its replay
+    /// (`srp_validate::carried`, client patch 278): the state is the
+    /// world's time and body, then the tail of `replay`'s messages, always
+    /// packed (the client's unpack buffer is the one bound of it). `None`
+    /// when the state is over [`COMPRESSED_SNAPSHOT_BUFFER`] or a message
+    /// is none a replay is made of: such a replay goes as messages.
+    pub fn carrying_snapshot_payload(
+        generation: u8,
+        time: u32,
+        body: &[u8],
+        replay: &[ServerMessage],
+    ) -> Option<Vec<u8>> {
+        use srp_validate::carried;
+        let count = u16::try_from(replay.len()).ok()?;
+        let mut state = time.to_le_bytes().to_vec();
+        state.extend_from_slice(body);
+        state.extend(carried::MAGIC);
+        state.extend(count.to_le_bytes());
+        for message in replay {
+            let kind = carried::Kind::of(message.id())?;
+            state.push(kind.id());
+            state.extend(message.payload());
+        }
+        if state.len() > COMPRESSED_SNAPSHOT_BUFFER {
+            return None;
+        }
+        let mut out = vec![generation, 1];
+        out.extend(lzma2::packed(&state));
+        Some(out)
+    }
+
     pub fn id(&self) -> u8 {
         match self {
             Self::Ports { .. } => id::PORTS,

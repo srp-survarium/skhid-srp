@@ -5786,3 +5786,43 @@ yet.
 - **New rows:** fields hw_buffer_pool_chunk `buffer` (+0C00Ch) and `changed` (+0C01Ch), pool_commit_frame `data` (+0C038h) and `bytes` (+0C03Ch); engine `engine_context_update_subresource`; re-kit 0x3D4010 `hw_buffer_pool_chunk::map_staging` and 0x3D4080 `unmap_staging` (descriptive names) with their abi rows.
 - **What changes:** no wait for the GPU, no 2 x 4 MiB of copies on the GPU for each buffer; the chunk holds the same bytes. Nothing a match computes; no row in `../../crates/session/src/v026g/simulation_changes.tsv`.
 - **Measured** (headless, Wine 11.8 staging with DXVK, the same replay to 40 s of its match, the timing diagnostic): the match load's 320 finish_model_creation calls 1720 ms before, 490 ms after; the pool's commits 1190 ms before, 5 ms after (3 138 allocations). A player joining a match mid-way not measured yet. Not run on Windows, where a Map of a staging buffer waits for the driver's queue the same way.
+
+### 3.129 A resync's world carries its replay (written 2026-12-02, README patch 278; the rules: match.md section 30) — read in the code; built, no check run, not played
+
+**Why.** A resync's replay went as messages and the world only once they were acked (a round trip):
+a relay that came after the load would be moved (match.md 5.1), and the match's messages are not
+ordered (transport.md 4: ordering is the receiver's per-id table, and no match id has it). One 0xE8
+that holds both cannot come in halves.
+
+**What the game reads of a world** (PROVEN, 2026-12-02): `process_dynamic_match_info` 0x27BFF0 hands
+the world to `0x2D0B70` through a reader: the packet's (raw, 0x27C109) or one built over its unpack
+buffer from ESI and EDX (0x27C0D0..0x27C0D6). `game_state_history_item::deserialize` 0x324D80 reads
+the time, the mask, the player blocks and the six u16-prefixed sections from the cursor and returns
+(`ret 8`, 0x325140) without reading the reader's begin or size: bytes after the effects are never
+read. The dispatcher's reader is the message's own (`on_match_packet_received` 0x27A300, `[ebp+0Ch]`);
+past the handler only the journal (off, patch 14) re-reads it (0x27A710).
+
+**The tail** (`srp_validate::carried`): after the effects, "SRPR", a u16 count, then each message's id
+(0xE9, 0xEA, 0xEB, 0xEC or 0xF3) and its payload of the id's fixed length. Patch 87 parses it with the
+world (`world::sent_frame`): the world is what `world_frame::Frame::parse_front` walks, the rest must
+be that tail, whole, and each payload passes the dispatch's check (`messages::check`). A game says it
+takes one in its 0xD8: `late_join_026g.asm`'s connect_capability writes 0x8E/0x8F (0x08,
+`messages::CARRIED_REPLAY`).
+
+**Patch 278** (`world_replay.rs`): lohooks at `world_load.unpacked` and `world_load.raw`, order 2
+after patch 87's order 1 (a refused world ends the chain). For each message, a reader of ours at its
+payload (`BufferReaderStorage`) goes to the handler the dispatch's case would call (re-kit,
+engine_026g.tsv): `receive_player_input` 0x27C280 (EDI the client; the reader, the id; `ret 8`),
+`receive_profile_input` 0x27C980 (EAX the reader; the client, the id; `ret 8`; new re-kit rows),
+`process_player_entered_match` 0x27C5F0 (EDI the reader; the client; `ret 4`) and
+`process_player_left_match` 0x27C690 (ESI the client; the reader; `ret 4`, or tail jumps to 0x27C1F0 and, for the own place, close_current_match through vtable +58h: called by hand, `player_left_match`, as section 0.5 keeps tail jumps; the others through engine rows). Each reads its tick
+against the match wrapper's clock (+191B8h, set by this sync's 0xE5) as a relay that came just
+before the world. Then, for a raw world, the packet's reader ends at the world (`end_at_world`), so
+the native load reads it to its end as before. A stale generation returns before the sites
+(0x27C02E).
+
+**A world older than the newest 0xE5 taken** (PROVEN in the code): `process_set_time_request` 0x27B570 takes an 0xE5 whose generation is 1 to 127 after +1F1C68h (or exactly 128 when the number wraps) and does not store it; `process_dynamic_match_info` stores a world's generation (0x27C040) when it is at least +1F1C68h. So after a sync done again (g, then g + 1, 0xE5(g + 1) taken), world g, its parts still sent again, can complete and load, and g + 1's replay, fed before its own load, would then meet a history and a clock and be moved. Patch 278's lohook `set_time.generation` (0x27B59E, `mov al,[ebx+1F1C68h]`, before the test; EBX the client, DL the generation) keeps the newest generation taken (per client; a late copy of an older 0xE5 does not move it back), cleared where the game starts its generations over: `match_ready.generation_reset`, 0x27AE9A, on_match_ready's one write of 0xFF to +1F1C68h, before the 0xDA every 0xE5 follows (a first start, a late join, a player back in, a match after a log-off; close_current_match 0x27A790 is reached only through the client's vtable +58h, and `network_client::disconnect` 0x27B110, the log-off, does not call it itself, so a clear there could miss a match). The game's network client changes only in `game::set_network_client` 0x1ED6E0 (live or a replay's), and at both world sites (order 1, before patch 87) a world older than it is skipped: the packet's reader read to its end, the handler's epilogue, no receipt (the server has moved on). Patch 87 is order 2 and hands the replay it parsed to patch 278 (`world_replay::feed`); a carried replay in a first world (no local player) or a carried leave of the local place (+1F1C44h) is refused by the parse.
+
+**Not proven:** that every handler behaves inside the 0xE8 handler as it does at the dispatch (they
+read only the reader and the client's match wrapper; not run); the unpack buffer's 0xF000 bytes
+bound world and tail together (the server keeps to it: `carrying_snapshot_payload`).

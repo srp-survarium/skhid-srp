@@ -93,10 +93,107 @@ impl<'t> WorldLoad<'t> {
         self.thread
     }
 
+    /// The world's generation: the handler stored it at 0x27C040, before
+    /// either site.
+    pub fn generation(&self) -> u8 {
+        // SAFETY: a plain byte of the handler's client, on its thread.
+        unsafe { read(self.client.world_generation()) }
+    }
+
+    /// Which client this is (its address): a value to compare, never read
+    /// through.
+    pub fn client_key(&self) -> u32 {
+        self.client.address()
+    }
+
+    /// The game the world goes to, as a carried replay is checked
+    /// (`srp_validate::carried::Receiver`): no local player yet is a first
+    /// world; else its own place (+1F1C44h, as the 0xEA handler reads it).
+    pub fn receiver(&self) -> srp_validate::carried::Receiver {
+        use srp_validate::carried::Receiver;
+        if self.network_client().local_player().is_none() {
+            return Receiver::FirstWorld;
+        }
+        // SAFETY: a plain byte of the handler's client, on its thread.
+        let local = unsafe { read(self.client.local_index()) };
+        Receiver::Playing { local }
+    }
+
+    /// A message the world carries (patch 278, `srp_validate::carried`),
+    /// handed to its own handler as the dispatch hands it one that came
+    /// (`network_client::on_match_packet_received` 0x27A300, its cases
+    /// 0xE9, 0xEA, 0xEB/0xEC and 0xF3): a reader at its payload, the client.
+    /// The handler reads it against the clock this sync's 0xE5 set, as a
+    /// relay that came just before the world.
+    pub fn feed(&self, message: srp_validate::carried::Message<'_>) {
+        use srp_validate::carried::Kind;
+        let mut room = raw::BufferReaderStorage::zeroed();
+        let reader = room.handle();
+        let begin = message.payload.as_ptr().cast_mut();
+        // SAFETY: the reader is our room, alive for this call. It spans the
+        // payload, alive for the hook (the world's own bytes), which the
+        // handlers only read, the cursor within begin..begin+size.
+        unsafe { reader.set_begin(begin) };
+        // SAFETY: as above.
+        unsafe { reader.set_cursor(begin) };
+        // SAFETY: as above; a payload is at most 11 bytes.
+        unsafe { reader.size().write_volatile(message.payload.len() as u32) };
+        let id = u32::from(message.kind.id());
+        // Each handler takes the handler's client, on its thread, and its
+        // message's fixed payload, whose length and place byte the parse
+        // checked as the dispatch's check does.
+        match message.kind {
+            Kind::Input | Kind::PreciseInput => {
+                // SAFETY: as above (0xEB/0xEC, `receive_player_input`).
+                unsafe { raw::engine_receive_player_input(Some(self.client), Some(reader), id) }
+            }
+            Kind::ProfileInput => {
+                // SAFETY: as above (0xF3, `receive_profile_input`).
+                unsafe { raw::engine_receive_profile_input(Some(reader), Some(self.client), id) }
+            }
+            Kind::Entered => {
+                // SAFETY: as above (0xE9, `process_player_entered_match`).
+                unsafe { raw::engine_player_entered_match(Some(reader), Some(self.client)) }
+            }
+            Kind::Left => {
+                // SAFETY: as above (0xEA); never the game's own place and
+                // never in a first world (the parse).
+                unsafe { player_left_match(self.client, reader) }
+            }
+        }
+    }
+
+    /// The world's own bytes end after `len` (its time and body): the
+    /// packet's reader is made to end there, so the native load reads it to
+    /// its end as it reads a world with nothing after it. The unpacked
+    /// world's reader is the handler's own and goes with it.
+    pub fn end_at_world(&self, len: usize) {
+        let Source::Packet(reader) = self.source else { return };
+        // SAFETY: at_raw checked cursor..begin+size inside the packet.
+        let (begin, cursor) = unsafe { (reader.begin() as usize, reader.cursor() as usize) };
+        let size = cursor.saturating_sub(begin).saturating_add(len.min(self.state.len()));
+        // SAFETY: the new size is cursor + len, within the packet (len is at
+        // most the state's, which ends at begin+size).
+        unsafe { reader.size().write_volatile(size as u32) };
+    }
+
+    /// Skip the world: not loaded, nothing told (the native handler's own
+    /// path for a world of an older generation, 0x27C02E, reads the
+    /// packet's reader to its end the same way).
+    pub fn skip(self) {
+        self.read_to_end();
+    }
+
     /// Ignore the world without touching simulation state. Tell only the
     /// server that this recipient needs a new generation. The server waits
     /// for an actual load receipt, never just the transport acknowledgement.
     pub fn discard(self) {
+        self.read_to_end();
+        let connection = super::packet_recovery::Connection::of(self.client, self.thread);
+        if let Some(connection) = &connection { connection.rejected_current(); }
+    }
+
+    fn read_to_end(&self) {
         if let Source::Packet(reader) = self.source {
             // SAFETY: at_raw already checked this reader's allocation bounds.
             unsafe {
@@ -104,10 +201,31 @@ impl<'t> WorldLoad<'t> {
                 reader.set_cursor(end as *mut u8);
             }
         }
-        let connection = super::packet_recovery::Connection::of(self.client, self.thread);
-        if let Some(connection) = &connection { connection.rejected_current(); }
     }
+}
 
+/// An 0xE5 the game is about to test (`set_time.generation`, in
+/// `process_set_time_request` 0x27B570 before its generation test).
+pub struct SetTime {
+    /// Its client's address (a value to compare).
+    pub client: u32,
+    /// The 0xE5's generation.
+    pub generation: u8,
+    /// The generation of the newest world the game took (+1F1C68h): 0xFF
+    /// from its match's start (0x27AE9A) to its first.
+    pub loaded: u8,
+}
+
+impl SetTime {
+    pub fn at(ctx: &Context<'_>) -> Option<SetTime> {
+        use raw::site::set_time_generation as site;
+        // SAFETY: the site's EBX is the network client, DL the generation,
+        // on the game's thread for the hook.
+        let (client, generation) = unsafe { (site::client(ctx)?, site::generation(ctx) as u8) };
+        // SAFETY: a plain byte of that client.
+        let loaded = unsafe { read(client.world_generation()) };
+        Some(SetTime { client: client.address(), generation, loaded })
+    }
 }
 
 /// The `len` bytes at `at`; none for a null pointer.
@@ -119,4 +237,33 @@ unsafe fn bytes<'t>(at: *const u8, len: usize) -> &'t [u8] {
         return &[];
     }
     unsafe { core::slice::from_raw_parts(at, len) }
+}
+
+/// `network_client::process_player_left_match` 0x27C690 (0xEA): ESI the
+/// client, the reader on the stack, which it pops, by its `ret 4` or by one
+/// of the tail jumps it leaves through (to register_message_in_stats
+/// 0x27C1F0, and to close_current_match through the client's vtable +58h for
+/// a leave of the game's own place). Called by hand: the engine library
+/// takes no function that leaves by a jump it cannot follow (client_patch.md
+/// section 0.5).
+///
+/// # Safety
+/// The game's thread; `client` the live network client, `reader` a reader
+/// of a checked 0xEA payload, both alive for the call.
+unsafe fn player_left_match(client: raw::NetworkClient, reader: raw::BufferReader) {
+    // SAFETY: as the function says; ESI (no operand on i686) is kept by
+    // hand, the game's function keeps EBX, EDI and EBP and pops its argument.
+    unsafe {
+        core::arch::asm!(
+            "push esi",
+            "mov esi, {client}",
+            "push {reader}",
+            "call {function}",
+            "pop esi",
+            client = in(reg) client.address(),
+            reader = in(reg) reader.address(),
+            function = in(reg) raw::image::PROCESS_PLAYER_LEFT_MATCH,
+            clobber_abi("C"),
+        );
+    }
 }
