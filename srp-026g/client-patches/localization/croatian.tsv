@@ -4213,12 +4213,12 @@ st_srp_medical_323_description	Dok analgetik djeluje, smanjenje zaustavne moći 
 st_srp_medical_323_name	Nepokolebljiv
 st_srp_medical_324_description	Kad antitoksin počne djelovati, vraćena izdržljivost:
 st_srp_medical_324_name	Drugi dah
-st_srp_medical_331_description	Zamjenjuje mjesto za sporedno oružje dodatnim džepom za zalihe.
-st_srp_medical_331_name	Džep za zalihe
 st_srp_medical_332_description	Bonus najvećem zdravlju ruku i nogu (ne povećava prag boli):
 st_srp_medical_332_name	Čvrste kosti
 st_srp_medical_333_description	Dok antitoksin djeluje, bonus brzini punjenja:
 st_srp_medical_333_name	Koncentracija
+st_srp_medical_334_description	Obnova zdravlja vraća ga u potpunosti, a ne samo djelomično.
+st_srp_medical_334_name	Potpuni oporavak
 st_srp_medical_342_description	Smanjenje štete primljene od saveznika:
 st_srp_medical_342_name	Braća po oružju
 st_srp_medical_seconds	 s

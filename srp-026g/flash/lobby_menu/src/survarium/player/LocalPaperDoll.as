@@ -947,7 +947,7 @@ package survarium.player
             this._weaponLock.hide();
             return;
          }
-         var text:String = LocalizationData.format("st_srp_weapon_slot_closed",LocalizationData.getName(PlayerInfo.supplyPocket ? "st_srp_medical_331_name" : "st_srp_deep_pockets_name"));
+         var text:String = LocalizationData.format("st_srp_weapon_slot_closed",LocalizationData.getName("st_srp_deep_pockets_name"));
          var switchable:Boolean = this.weaponMark.shown == PerkSlotMark.TAKEN;
          this._weaponLock.show(this,slot,switchable ? this.weaponMark.label() : text,switchable ? this.weaponMark.blockedClicked : null);
       }

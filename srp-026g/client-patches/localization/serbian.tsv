@@ -4213,12 +4213,12 @@ st_srp_medical_323_description	Dok analgetik deluje, smanjenje zaustavne moći n
 st_srp_medical_323_name	Nepokolebljiv
 st_srp_medical_324_description	Kada protivotrov počne da deluje, vraćena izdržljivost:
 st_srp_medical_324_name	Drugi dah
-st_srp_medical_331_description	Zamenjuje mesto za sekundarno oružje dodatnim džepom za zalihe.
-st_srp_medical_331_name	Džep za zalihe
 st_srp_medical_332_description	Dodatak maksimalnom zdravlju ruku i nogu (ne podiže prag bola):
 st_srp_medical_332_name	Jake kosti
 st_srp_medical_333_description	Dok protivotrov deluje, dodatak brzini punjenja:
 st_srp_medical_333_name	Koncentracija
+st_srp_medical_334_description	Obnavljanje zdravlja ga vraća u potpunosti, a ne samo delimično.
+st_srp_medical_334_name	Potpuni oporavak
 st_srp_medical_342_description	Smanjenje štete koju nanose saveznici:
 st_srp_medical_342_name	Braća po oružju
 st_srp_medical_seconds	 s

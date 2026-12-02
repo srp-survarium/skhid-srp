@@ -45,10 +45,6 @@ package survarium.controls
 
       private static var heavyTraps:Boolean = false;
 
-      // Supply Pocket (331) taken: the skill that closes the second weapon slot, where Deep
-      // Pockets does not.
-      public static var supplyPocket:Boolean = false;
-
       // Tank Container (445) taken: a kit that wears an oxygen tank has one more artefact
       // container (srp's kit block; the tank's card lists it).
       public static var tankContainer:Boolean = false;
@@ -57,7 +53,6 @@ package survarium.controls
       public static function committedSkills(value:Array) : void
       {
          additionalMedicine = false;
-         supplyPocket = false;
          tankContainer = false;
          heavyGrenades = false;
          heavyTraps = false;
@@ -66,10 +61,6 @@ package survarium.controls
             if(skill == null || skill.value <= 0)
             {
                continue;
-            }
-            if(skill.id == 331)
-            {
-               supplyPocket = true;
             }
             if(skill.id == 322)
             {
