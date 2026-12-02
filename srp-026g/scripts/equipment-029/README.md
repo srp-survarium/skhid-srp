@@ -39,8 +39,9 @@ first two owned modifications, following the existing premium system.
 Keeper of the Sun uses this same rule in place of its donor combat bonuses.
 Each premium piece's row of `scripts/content-edit/items.tsv` names its plain
 item (`like`) and bonus IDs (`start`); the server reads them from the
-dictionary. The Flash movie cannot read them, so `Equipment029.as` is a
-generated mirror, which a `golden` test holds to the table.
+dictionary. The lobby's build makes its `ItemCopies` of the same rows
+(`scripts/content-edit/item_copies.py`, movie.json `made`); `check_pack.py`
+holds the pack's `srp_premium` to them.
 
 The donor models, textures, sounds and item icons are retained. Native
 equipment data type 4 replaces donor type 5. Omicron's mask keeps the player's
@@ -80,8 +81,6 @@ python srp-026g/scripts/equipment-029/make_pack.py \
   --assets private/equipment-029/inputs/assets \
   --base private/equipment-029/inputs/base \
   --out private/content-packs/equipment-029-4
-cmp private/content-packs/equipment-029-4/ui/Equipment029.as \
-  srp-026g/flash/lobby_menu/src/survarium/constants/Equipment029.as
 python srp-026g/scripts/equipment-029/check_pack.py \
   private/content-packs/equipment-029-4 private/equipment-029/inputs/base
 python srp-026g/scripts/equipment-029/balance_audit.py \

@@ -6,8 +6,14 @@
   "data": {
     "survarium/data/ModificationValues": "srp-026g/scripts/content-edit/modifications.tsv"
   },
+  "made": {
+    "survarium/data/ModuleKinds": "srp-026g/scripts/weapon-modules/ids.py",
+    "survarium/data/AttachmentStats": "srp-026g/scripts/weapon-modules/ids.py",
+    "survarium/data/ItemCopies": "srp-026g/scripts/content-edit/item_copies.py"
+  },
   "derived": {
     "survarium/data/ItemRolls": ["dict_id", "kinds"],
-    "survarium/data/RollKinds": ["kind", "prop", "icon", "values"]
+    "survarium/data/RollKinds": ["kind", "prop", "icon", "values"],
+    "survarium/data/SecondSights": {"fits": ["weapon:int", "optic:int", "sides:int"]}
   }
 }

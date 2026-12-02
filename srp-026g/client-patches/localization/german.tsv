@@ -144,7 +144,7 @@ st_add_to_ignore	In Block Liste
 st_add_to_squad_request	Um der Ableitung beizutreten.
 st_additional_max_weight_name	Tragbarer Gewicht
 st_additive_quick_slot_size_modifier	Taschen Größe
-st_aek919k_description	Russische kompakte Maschinenpistole, Munition: 9x18 PM. In den 1990er Jahren im Mechanischen Werk Kowrow für das Innenministerium und andere Sicherheitskräfte entwickelt. Mit einem 20-Schuss-Magazin ausgestattet. Einzel- und Dauerfeuer.
+st_aek919k_description	Russische kompakte Maschinenpistole, Munition: 9x18 PM. In den 1990er Jahren im Mechanischen Werk Kowrow für das Innenministerium und andere Sicherheitskräfte entwickelt. Einzel- und Dauerfeuer.
 st_aek919k_name	AEK-919K "Kashtan"
 st_aim_time_description	Geschwindigkeit Sichtung:
 st_aim_time_name	Schnelle Reaktion
@@ -154,7 +154,7 @@ st_aiming_booster_name	Extrakt des Herzgespanns
 st_aiming_speed_correction_perc_name	Geschwindigkeit des Zielens
 st_ak12_description	Description is not ready!!!
 st_ak12_name	AK-12
-st_ak12_premium_description	Russisches Sturmgewehr der neuen Kalaschnikow-Generation. Anfang der 2010er Jahre von Ischmasch entwickelt, mit Schienen für Visiere und Zubehör sowie überarbeitetem Schaft und Bedienelementen. Mit einem 30-Schuss-Magazin ausgestattet. Einzel-, Feuerstoß- und Dauerfeuer. Premium-Version mit einer besonderen Tarnlackierung.
+st_ak12_premium_description	Russisches Sturmgewehr der neuen Kalaschnikow-Generation. Anfang der 2010er Jahre von Ischmasch entwickelt, mit Schienen für Visiere und Zubehör sowie überarbeitetem Schaft und Bedienelementen. Einzel-, Feuerstoß- und Dauerfeuer. Premium-Version mit einer besonderen Tarnlackierung.
 st_ak12_premium_name	AK-12M1
 st_ak74m_description	Die modernisierte Variante von Kalaschnikow mit der Munition 5.45N...39. War auf der Ausrüstung übernommen und hat die gute Reputation unter den Streitkräften verdient. Unterstüzt das einzelne und automatische Regime der Schießerei.
 st_ak74m_name	AK-74M
@@ -210,7 +210,7 @@ st_ammo_545x39_7n22_description	Description is not ready!!!
 st_ammo_545x39_7n22_name	5.45x39 7N22
 st_ammo_545x39_7n6m_description	Die sowjetische Zwischenpatrone mit Stahlkern und niedriger Impulsionstärke ausgestattet ist. Das Kleinkalibergeschoss mit der hohen Anfangsgeschwindigkeit gewährleistet hoche Ebenheit der Schussbahn.
 st_ammo_545x39_7n6m_name	5.45x39 7N6M
-st_ammo_556x45_belt_description	Ein Gurt mit 100 Patronen 5,56x45 für das FN Minimi. Belegt zwei Munitionstaschen.
+st_ammo_556x45_belt_description	Ein Gurt mit Patronen 5,56x45 für das FN Minimi. Belegt zwei Munitionstaschen.
 st_ammo_556x45_belt_name	5,56x45 Gurt
 st_ammo_556x45_description	NATO-Mittelpatrone für Gewehre, aus der amerikanischen .223 Remington entwickelt und 1980 von der NATO standardisiert. Ein leichtes, schnelles Geschoss mit gestreckter Flugbahn und geringem Rückstoß.
 st_ammo_556x45_name	5.56x45
@@ -226,11 +226,11 @@ st_ammo_762x39_description	Die 7.62-mm Patrone des Musters von Jahr 1943, wird a
 st_ammo_762x39_m_description	Description is not ready!!!
 st_ammo_762x39_m_name	7.62x39 PRD
 st_ammo_762x39_name	7.62x39 
-st_ammo_762x51_20_description	Gewehrpatronen 7,62x51 in Packungen zu 30 Patronen für das H&K G3SG/1.
-st_ammo_762x51_20_name	7,62x51, 30-Schuss-Magazin
+st_ammo_762x51_20_description	Gewehrpatronen 7,62x51 in Packungen für das H&K G3SG/1.
+st_ammo_762x51_20_name	7,62x51, Magazin
 st_ammo_762x51_M59_description	Der modifizierte der Armeegewehrpatrone des Kalibers 7.62 . Kugel ist mit dem Stahlkern ausgestattet.
 st_ammo_762x51_M59_name	7.62x51 M59
-st_ammo_762x51_belt_description	NATO-Gewehrpatrone im 100-Schuss-Gurt für Maschinengewehre.
+st_ammo_762x51_belt_description	NATO-Gewehrpatrone im Gurt für Maschinengewehre.
 st_ammo_762x51_belt_name	7,62x51, Gurt
 st_ammo_762x51_description	Die populäre Armeepatrone mit Stahl geschlossenen Hülle, vorbestimmt für die Nutzung in Scharfschützen und alltags Waffen.
 st_ammo_762x51_name	7.62x51
@@ -322,7 +322,7 @@ st_ban_reason_reallife_treating	Drohung im realen Leben.
 st_ban_reason_teamkilling	Teamkill
 st_bandit_026_mask_desc	Banditen-Sturmhaube aus dem eingestellten S.T.A.L.K.E.R. 2.
 st_bandit_026_mask_name	Banditen-Sturmhaube
-st_base_bandages_description	Heilt Arme und Beine vollständig. Stellt 35% von Körper, Kopf und Schmerz wieder her.
+st_base_bandages_description	Heilt Arme und Beine vollständig. Heilt Körper und Kopf teilweise und lindert Schmerz.
 st_base_bandages_name	Verbandpackung
 st_base_medkit_description	Die grundlegende Apotheke der Erstversorgung. Lässt nicht nur zu den Effekt der kritischen Verwundung zu neutralisieren, sondern auch, das Befinden des Verwundeten zu verbessern.
 st_base_medkit_name	Erste-Hilfe 
@@ -407,7 +407,7 @@ st_bm_boots_2_desc	Die niedrigen Lederstiefel, schützen die Beine gut. Auf der 
 st_bm_boots_2_name	Ropers
 st_bm_boots_3_desc	Die mächtigen Cowboystiefel mit den eisernen Einschüben und den Riemen. Ist das Kennzeichnen des Status unter allen Banden des schwarzen Marktes.
 st_bm_boots_3_name	Choppers
-st_bm_gloves_1_desc	Fingerlose Lederhandschuhe. Bequem zum Kämpfen und beim Gebrauch der Schießwaffen genau so wie beim stopfen von einer Pfeife. Erhöht die Nachladungsgeschwindigkeit um 2%.
+st_bm_gloves_1_desc	Fingerlose Lederhandschuhe. Bequem zum Kämpfen und beim Gebrauch der Schießwaffen genau so wie beim stopfen von einer Pfeife.
 st_bm_gloves_1_name	Biker Handschuhe
 st_bm_gloves_2_desc	Die schweren, mächtigen Stachelhandschuhe. Sehr nützlich beim Nähkampf.
 st_bm_gloves_2_name	Stachelhandschuhe
@@ -2350,7 +2350,7 @@ st_edge_helmet_6_name	Helm "Pilger"
 st_edge_kd_ratio_descr	Wer bist du, das Opfer oder das Raubtier? Der Jäger, oder seine Beute? In der Welt der Nachapokalypse ist jeder für sich. Nur der Stärkster ist auf das Überleben berechtigt.
 st_edge_kd_ratio_name	Natürliche Selektion
 st_edge_kd_ratio_obj	Das Feld zu behaupten mit Verhältnis der Totschläge und der Tode nicht weniger als:
-st_edge_legs_1_desc	Die Hosen aus dem dicken Pelz der mutierenden Tiere gewährleisten den guten Schutz wie von den Anomalien, als auch von Pistol Kugel. Erhöht die Geschwindigkeit der Fortbewegung auf 3 %.
+st_edge_legs_1_desc	Die Hosen aus dem dicken Pelz der mutierenden Tiere gewährleisten den guten Schutz wie von den Anomalien, als auch von Pistol Kugel.
 st_edge_legs_1_name	Jäger Hose
 st_edge_legs_2_desc	Description is not ready!!!
 st_edge_legs_2_name	Stalkers Hose
@@ -2557,17 +2557,17 @@ st_finish_match_mode_19_loser_message	Niederlage. Jemand hat länger eine Batter
 st_finish_match_mode_19_winner_message	Sieg! Sie haben am längsten eine Batterie gehalten
 st_first_weapon_action	Waffe 1
 st_fix	Reparieren
-st_fn_fnc_description	Belgisches Sturmgewehr, Munition: 5,56x45. In den 1970er Jahren von FN Herstal entwickelt und von der belgischen Armee eingeführt; Lizenzversionen dienen in Schweden und Indonesien. Mit einem 30-Schuss-Magazin ausgestattet. Einzel- und Dauerfeuer.
+st_fn_fnc_description	Belgisches Sturmgewehr, Munition: 5,56x45. In den 1970er Jahren von FN Herstal entwickelt und von der belgischen Armee eingeführt; Lizenzversionen dienen in Schweden und Indonesien. Einzel- und Dauerfeuer.
 st_fn_fnc_name	FN FNC
-st_fn_minimi_description	Belgisches leichtes Maschinengewehr, Munition: 5,56x45. Das Gruppen-MG von FN Herstal aus den 1970er Jahren, in den USA als M249 im Dienst. 100-Schuss-Kasten. Einzel- und Dauerfeuer.
+st_fn_minimi_description	Belgisches leichtes Maschinengewehr, Munition: 5,56x45. Das Gruppen-MG von FN Herstal aus den 1970er Jahren, in den USA als M249 im Dienst. Einzel- und Dauerfeuer.
 st_fn_minimi_name	FN Minimi
-st_fn_p90_description	Belgische Verteidigungswaffe (PDW), Munition: 5,7x28. Um 1990 von FN Herstal zusammen mit einer eigenen Patrone entwickelt; eine Bullpup-Waffe mit einem 50-Schuss-Magazin, das oben längs auf der Waffe liegt. Bei Spezialkräften und der Polizei vieler Länder im Einsatz. Einzel- und Dauerfeuer.
+st_fn_p90_description	Belgische Verteidigungswaffe (PDW), Munition: 5,7x28. Um 1990 von FN Herstal zusammen mit einer eigenen Patrone entwickelt; eine Bullpup-Waffe mit einem Magazin, das oben längs auf der Waffe liegt. Bei Spezialkräften und der Polizei vieler Länder im Einsatz. Einzel- und Dauerfeuer.
 st_fn_p90_name	FN P90
 st_fort401_foregrip_desc	Rückstoß -3.5%. Zielzeit +1.2%.
 st_fort401_foregrip_name	Fort-401 Standard Vordergriff
 st_fort_17_description	Die ukrainische Selbstladende Pistole mit dem Kaliber 9N...18. Die Serienfertigung ist in 2004 gestartet worden. Wurde von den Truppen des Innenministeriums und einigen Sondereinheiten verwendet.
 st_fort_17_name	Fort 17
-st_fort_401_description	Ukrainisches leichtes Maschinengewehr, Munition: 7,62x51. Ein in Lizenz in Winnyzja gebautes Negev mit 100-Schuss-Kasten.
+st_fort_401_description	Ukrainisches leichtes Maschinengewehr, Munition: 7,62x51. Ein in Lizenz in Winnyzja gebautes Negev.
 st_fort_401_name	Fort-401
 st_fov_option	Sichtfeld
 st_freedom_026_boots_desc	Schwere gepanzerte Stiefel in den Farben der Freiheit, zu schwerer Rüstung getragen.
@@ -2610,13 +2610,13 @@ st_hide_interface_action	Oberfläche ausblenden
 st_hide_quest_list	Aufgaben Fenster schließen 
 st_hide_spam_option	Sprachchat deaktivieren
 st_hide_squad_list	Truppen Fenster schließen
-st_hk416_description	Deutsches Sturmgewehr, Munition: 5,56x45. Die Weiterentwicklung der AR-15-Konstruktion von Heckler & Koch mit Kurzhub-Gaskolben, Mitte der 2000er Jahre vorgestellt und bei Spezialkräften und den Armeen mehrerer NATO-Staaten im Einsatz. Diese Waffe trägt ein holografisches Visier EOTech 552. Mit einem 30-Schuss-Magazin ausgestattet. Einzel- und Dauerfeuer.
+st_hk416_description	Deutsches Sturmgewehr, Munition: 5,56x45. Die Weiterentwicklung der AR-15-Konstruktion von Heckler & Koch mit Kurzhub-Gaskolben, Mitte der 2000er Jahre vorgestellt und bei Spezialkräften und den Armeen mehrerer NATO-Staaten im Einsatz. Diese Waffe trägt ein holografisches Visier EOTech 552. Einzel- und Dauerfeuer.
 st_hk416_name	H&K 416A5
-st_hk_mp7_description	Deutsche Verteidigungswaffe (PDW), Munition: 4,6x30. Von Heckler & Koch zusammen mit einer eigenen, gegen Schutzwesten ausgelegten Patrone entwickelt; 2001 vorgestellt und bei der Bundeswehr und Spezialeinheiten der Polizei im Einsatz. Mit einem 20-Schuss-Magazin ausgestattet. Einzel- und Dauerfeuer.
+st_hk_mp7_description	Deutsche Verteidigungswaffe (PDW), Munition: 4,6x30. Von Heckler & Koch zusammen mit einer eigenen, gegen Schutzwesten ausgelegten Patrone entwickelt; 2001 vorgestellt und bei der Bundeswehr und Spezialeinheiten der Polizei im Einsatz. Einzel- und Dauerfeuer.
 st_hk_mp7_name	H&K MP7
-st_hk_mp7_silencer_description	Deutsche Verteidigungswaffe (PDW), Munition: 4,6x30, hier in der Version MP7A1 mit Schalldämpfer. Von Heckler & Koch zusammen mit einer eigenen panzerbrechenden Patrone entwickelt und bei der Bundeswehr und Spezialeinheiten der Polizei im Einsatz. Mit einem 20-Schuss-Magazin ausgestattet. Einzel- und Dauerfeuer.
+st_hk_mp7_silencer_description	Deutsche Verteidigungswaffe (PDW), Munition: 4,6x30, hier in der Version MP7A1 mit Schalldämpfer. Von Heckler & Koch zusammen mit einer eigenen panzerbrechenden Patrone entwickelt und bei der Bundeswehr und Spezialeinheiten der Polizei im Einsatz. Einzel- und Dauerfeuer.
 st_hk_mp7_silencer_name	H&K MP7A1
-st_hk_mp7_silencer_special_description	Deutsche Verteidigungswaffe (PDW), Munition: 4,6x30, hier in der Version MP7A1 mit Schalldämpfer. Von Heckler & Koch zusammen mit einer eigenen panzerbrechenden Patrone entwickelt und bei der Bundeswehr und Spezialeinheiten der Polizei im Einsatz. Mit einem 20-Schuss-Magazin ausgestattet. Einzel- und Dauerfeuer. Premium-Version mit einer besonderen Tarnlackierung.
+st_hk_mp7_silencer_special_description	Deutsche Verteidigungswaffe (PDW), Munition: 4,6x30, hier in der Version MP7A1 mit Schalldämpfer. Von Heckler & Koch zusammen mit einer eigenen panzerbrechenden Patrone entwickelt und bei der Bundeswehr und Spezialeinheiten der Polizei im Einsatz. Einzel- und Dauerfeuer. Premium-Version mit einer besonderen Tarnlackierung.
 st_hk_mp7_silencer_special_name	H&K MP7A1 "Legende"
 st_hold_artifact_action	Artefakt halten
 st_hour_short	st.
@@ -2725,14 +2725,14 @@ st_izh27_description	Description is not ready!!!
 st_izh27_name	MP-27M "Lankaster"
 st_izh27_premium_2_description	Russische Bockdoppelflinte, Kaliber 12. Vom Ischewsker Mechanischen Werk unter dem Namen Baikal gebaut, eine der verbreitetsten Jagd- und Sportdoppelflinten. Zwei Läufe mit je einer Patrone. Feuert einen Lauf oder beide zugleich. Premium-Version mit einer besonderen Tarnlackierung.
 st_izh27_premium_2_name	MP-27 "Donnerschlag"
-st_jackhammer_description	Amerikanische automatische Schrotflinte, Munition: 12/70. Ein Bullpup mit 10-Schuss-Trommel, nur Dauerfeuer.
+st_jackhammer_description	Amerikanische automatische Schrotflinte, Munition: 12/70. Ein Bullpup mit Trommel, nur Dauerfeuer.
 st_jackhammer_name	Pancor Jackhammer
 st_jump_action	Springen
-st_kedr_description	Sowjetische Maschinenpistole, Munition: 9x18 PM. Von Jewgeni Dragunow Anfang der 1970er Jahre entwickelt, in Serie gefertigt erst seit den 1990er Jahren, für das russische Innenministerium und die Polizei. Mit einem 30-Schuss-Magazin ausgestattet. Einzel- und Dauerfeuer.
+st_kedr_description	Sowjetische Maschinenpistole, Munition: 9x18 PM. Von Jewgeni Dragunow Anfang der 1970er Jahre entwickelt, in Serie gefertigt erst seit den 1990er Jahren, für das russische Innenministerium und die Polizei. Einzel- und Dauerfeuer.
 st_kedr_name	PP-91 "Kedr"
 st_kg_postfix	kg
 st_kick_clan_message	Sind Sie sicher, dass Sie den Spieler aus dem Klan vertreiben wollen.
-st_kiparis_description	Die Maschinengewehr Pistole für Munition 9x18 MP war noch in 70 Jahren entwickelt, aber ist in die Serienfertigung nicht geraten. Darüber hat man sich in den 90er erinnert, wenn das Bedürfnis nach der Maschinengewehr Pistole für die Kräfte des Innenministeriums Russlands entstanden ist. Ist mit dem Käfig für 30 Patronen ausgestattet.
+st_kiparis_description	Die Maschinengewehr Pistole für Munition 9x18 MP war noch in 70 Jahren entwickelt, aber ist in die Serienfertigung nicht geraten. Darüber hat man sich in den 90er erinnert, wenn das Bedürfnis nach der Maschinengewehr Pistole für die Kräfte des Innenministeriums Russlands entstanden ist.
 st_kiparis_name	OTS-02 Kiparis
 st_knowledge_skills_descr	Durch die Entdeckung der neuen Welten, lernen Sie Artefakte und Anomalien besser im Griff zu haben.
 st_knowledge_skills_name	Weltwissen
@@ -2750,7 +2750,7 @@ st_knw_protecting_desc	Während Sie in der Anomalie sind, erhalten Sie einen zus
 st_knw_protecting_name	Schutz der Anomalie
 st_knw_synergy_desc	Stärke der Artefakten vergrößert sich proportional zu ihrer Menge.
 st_knw_synergy_name	Synergie
-st_kriss_vector_description	Amerikanische Maschinenpistole, Munition: .45 ACP. In den 2000er Jahren von KRISS vorgestellt; ihr Rückstoßsystem lenkt den Verschluss nach unten ab und hält so die Mündung ruhig. Diese Waffe trägt ein Rotpunktvisier Walther Competition II. Mit einem 30-Schuss-Magazin ausgestattet. Einzel-, Feuerstoß- und Dauerfeuer.
+st_kriss_vector_description	Amerikanische Maschinenpistole, Munition: .45 ACP. In den 2000er Jahren von KRISS vorgestellt; ihr Rückstoßsystem lenkt den Verschluss nach unten ab und hält so die Mündung ruhig. Diese Waffe trägt ein Rotpunktvisier Walther Competition II. Einzel-, Feuerstoß- und Dauerfeuer.
 st_kriss_vector_name	KRISS Vector
 st_l85a2_description	Britisches Bullpup-Sturmgewehr, Munition: 5,56x45. Das Standardgewehr der britischen Armee.
 st_l85a2_name	L85A2
@@ -2811,7 +2811,7 @@ st_login_menu_status_user_not_confirmed	Ihr Benutzerkonto ist nicht bestätigt. 
 st_login_str	E-mail
 st_lost_modifier	Verlorener Modifikator 
 st_loyalty_bonus_rep	Loyalität Bonus
-st_m4a1_description	Amerikanischer Karabiner, Munition: 5,56x45. Eine verkürzte, leichtere Weiterentwicklung des M16-Gewehrs, in den 1990er Jahren bei den US-Streitkräften eingeführt; die Version M4A1 schießt vollautomatisch und wird von Spezialkräften verwendet. Mit einem 30-Schuss-Magazin ausgestattet. Einzel- und Dauerfeuer.
+st_m4a1_description	Amerikanischer Karabiner, Munition: 5,56x45. Eine verkürzte, leichtere Weiterentwicklung des M16-Gewehrs, in den 1990er Jahren bei den US-Streitkräften eingeführt; die Version M4A1 schießt vollautomatisch und wird von Spezialkräften verwendet. Einzel- und Dauerfeuer.
 st_m4a1_name	M4A1
 st_magnum_description	Der Magnum Revolver des Kalibers .357. War in 1955 zum ersten Mal vorgestellt. Einige meinen, dass es einer der besten Vertreter der Klasse ist. Es unterscheidet sich durch den weichen Abstieg und hocher Genauigkeit.
 st_magnum_name	Colt Phyton
@@ -2821,7 +2821,7 @@ st_maintenance	Die technische Wartung des Server hat angefangen. Die Amwendung w
 st_map	Karte
 st_map_hint_13_1	Finde das Artefakt „Schimmer des Waldes“
 st_map_hint_13_2	Liefere „Schimmer des Waldes“ an deine Basis
-st_map_hint_13_3	Sammle 5 Artefakte, um zu gewinnen
+st_map_hint_13_3	Artefakte zum Sieg: {st_mode_13_description:mode/parameters/score}
 st_match_items_found	Gefunden
 st_match_making_level	Match Level
 st_match_rewards	Kampf Beholung
@@ -2877,7 +2877,7 @@ st_message_reroll_text	Die Fertigkeiten rücksetzen?
 st_messages_censor_option	Die Zensur der Mitteilungen aufzunehmen. 
 st_messages_only_from_friends_option	Die persönlichen Mitteilungen nur von Freunden zu nehmen
 st_microphone_sensitivity_option	Die Sensibilität des Mikrofons.
-st_military_medkit_description	Heilt Arme und Beine vollständig. Stellt 60% von Körper und Kopf und 50% von Schmerz wieder her.
+st_military_medkit_description	Heilt Arme und Beine vollständig. Heilt Körper und Kopf teilweise und lindert Schmerz.
 st_military_medkit_name	Armee-Kit
 st_minimap	Minikarte
 st_minimap_bottom	Minikarte unten links
@@ -2902,9 +2902,9 @@ st_mode_05_description	Ihre Aufgabe - die Kontrolle über die mobilen Forschungs
 st_mode_05_name	Forschung
 st_mode_08_description	Jeder kämpft für sich allein. Das Match endet, wenn jemand die nötige Zahl an Abschüssen erreicht oder die Zeit abläuft. Es gewinnt der Kämpfer mit den meisten Abschüssen.
 st_mode_08_name	Jeder gegen jeden
-st_mode_12_description	Friere alle Gegner ein. Das erste Team mit 5 Rundensiegen gewinnt. Bleibe 4 Sekunden innerhalb von 2 m eines eingefrorenen Teammitglieds, um es aufzutauen.
+st_mode_12_description	Friere alle Gegner ein, um die Runde zu gewinnen. Bleib neben einem eingefrorenen Teammitglied, um es aufzutauen.
 st_mode_12_name	Fang den Frost
-st_mode_13_description	Finde das Artefakt „Schimmer des Waldes“ und liefere es an deine Basis. Sammle 5 Artefakte, um zu gewinnen.
+st_mode_13_description	Finde das Artefakt „Schimmer des Waldes“ und liefere es an deine Basis. Artefakte zum Sieg: {mode/parameters/score}.
 st_mode_13_name	Artefaktsuche
 st_mode_19_description	Jeder kämpft für sich allein. Die Zeit, in der man eine Batterie trägt, zählt und bleibt auch nach Tod und Verlust der Batterie erhalten. Wer zuerst insgesamt 2:00 eine Batterie hält, gewinnt; läuft die Zeit ab, gewinnt, wer sie am längsten gehalten hat.
 st_mode_19_name	FFA: Fang die Batterie
@@ -2921,7 +2921,7 @@ st_money_reward_premium	Premium Bonus
 st_money_reward_quest	Aufgabe Gewinn
 st_monitor_ajust	Monitor Einstellungen
 st_monitor_count_option	Anzahl der Monitoren
-st_mosin_description	Das Ladengewehr für die Munition 7.62N...54 mm. War auf die Ausrüstung von der Russischen Kaiserlicher Armee übernommen. Gut hat sich das in den ersten und zweiten Weltkriegen bewährt. Ist mit dem nicht abnehmbaren Geschäft auf 5 Patronen ausgestattet.
+st_mosin_description	Das Ladengewehr für die Munition 7.62N...54 mm. War auf die Ausrüstung von der Russischen Kaiserlicher Armee übernommen. Gut hat sich das in den ersten und zweiten Weltkriegen bewährt. Mit einem festen Magazin.
 st_mosin_name	Mosin Karabin
 st_motion_blur_amount_options	Bewegungsunschärfe
 st_mouse_invertion_option	Maus Invertierung
@@ -2937,13 +2937,13 @@ st_movement_speed_description	Bewegungs Geschwindigkeit
 st_movement_speed_name	Ungestüm
 st_movement_speed_when_aiming_description	Die  Bewegungs Geschwindigkeit im Sichtung Modus:
 st_movement_speed_when_aiming_name	Kampfhaltung
-st_mp153_description	Das Russischer halbautomatische Gewehr mit dem reibungslose Stamm nutzt Munition 12N...70. Dank dem nicht hohen Preis und der guten Zuverlässigkeit, hat den breiten Vertrieb wie die Jagd- und sportlichen Waffen bekommen. Es ist mit dem Rohrgeschäft auf 4 Patronen ausgestattet.
+st_mp153_description	Das Russischer halbautomatische Gewehr mit dem reibungslose Stamm nutzt Munition 12N...70. Dank dem nicht hohen Preis und der guten Zuverlässigkeit, hat den breiten Vertrieb wie die Jagd- und sportlichen Waffen bekommen. Mit einem Röhrenmagazin.
 st_mp153_name	MP-153 "Baikal"
 st_mp443_description	Russische Armeepistole, Munition: 9x19. 2003 als Ersatz für die Makarow eingeführt.
 st_mp443_name	MP-443 Gratsch
 st_mp5a1_description	Deutsche Maschinenpistole, Munition: 9x19. Der Klassiker von Polizei und Spezialeinheiten, mit Rollenverschluss.
 st_mp5a1_name	H&K MP5
-st_msbs_carbine_description	Polnischer modularer Karabiner, Munition: 5,56x45. In den 2010er Jahren von der Militärtechnischen Akademie in Warschau und der Fabryka Broni in Radom entwickelt; von der polnischen Armee als Grot eingeführt. Diese Waffe trägt ein holografisches Visier EOTech 552. Mit einem 30-Schuss-Magazin ausgestattet. Einzel-, Feuerstoß- und Dauerfeuer.
+st_msbs_carbine_description	Polnischer modularer Karabiner, Munition: 5,56x45. In den 2010er Jahren von der Militärtechnischen Akademie in Warschau und der Fabryka Broni in Radom entwickelt; von der polnischen Armee als Grot eingeführt. Diese Waffe trägt ein holografisches Visier EOTech 552. Einzel-, Feuerstoß- und Dauerfeuer.
 st_msbs_carbine_name	MSBS Radon
 st_multiplicative_breath_vibration_modifier	Verwackeln des Zielfernrohrs
 st_multiplicative_chamber_a_round_time_modifier	Cham Zeit
@@ -3066,9 +3066,9 @@ st_muzzle_zenit_dtk4_m24x15_muzzlebrake_name	Zenit DTK-4 Mündungsbremse, M24x1.
 st_muzzle_zenit_dtk4_m30x1_clamp_firearrestor_description	
 st_muzzle_zenit_dtk4_m30x1_clamp_firearrestor_name	Zenit DTK-4 Mündungsfeuerdämpfer, M30x1
 st_my_place	Mein Rating
-st_neostead_description	Südafrikanische Vorderschaftrepetierflinte, Kaliber 12. In den 1990er Jahren von Tony Neophytou in Bullpup-Bauweise konstruiert; sie hat zwei Röhrenmagazine über dem Lauf, und zum Repetieren wird der Vorderschaft nach vorn geschoben. Fasst 12 Patronen. Nur Einzelfeuer.
+st_neostead_description	Südafrikanische Vorderschaftrepetierflinte, Kaliber 12. In den 1990er Jahren von Tony Neophytou in Bullpup-Bauweise konstruiert; sie hat zwei Röhrenmagazine über dem Lauf, und zum Repetieren wird der Vorderschaft nach vorn geschoben. Nur Einzelfeuer.
 st_neostead_name	NeoStead 2000
-st_neostead_premium_description	Südafrikanische Vorderschaftrepetierflinte, Kaliber 12. In den 1990er Jahren von Tony Neophytou in Bullpup-Bauweise konstruiert; sie hat zwei Röhrenmagazine über dem Lauf, und zum Repetieren wird der Vorderschaft nach vorn geschoben. Fasst 12 Patronen. Nur Einzelfeuer. Premium-Version mit einer besonderen Tarnlackierung.
+st_neostead_premium_description	Südafrikanische Vorderschaftrepetierflinte, Kaliber 12. In den 1990er Jahren von Tony Neophytou in Bullpup-Bauweise konstruiert; sie hat zwei Röhrenmagazine über dem Lauf, und zum Repetieren wird der Vorderschaft nach vorn geschoben. Nur Einzelfeuer. Premium-Version mit einer besonderen Tarnlackierung.
 st_neostead_premium_name	NeoStead 2000 M2
 st_new_items_unlocked	neue Objekte im Laden:
 st_new_level_reached	Sie haben einen neuen Level errreicht!
@@ -3103,7 +3103,7 @@ st_on_spawn_victory_item	Batterie ist aufgeladen! Bringen Sie sie in die Base.
 st_one_handed	Zubehör
 st_online_store	Gold einkaufen
 st_onyx_activation_hint	Onyx aktiviert! Treffer verursachen %s Sekunden lang weniger Schaden und durchdringen weniger Panzerung.
-st_onyx_pickup_hint	Das Artefakt der Onyx. Verringert den Verlust und Penetration der in den Spieler fliegenden Geschosse um 5 %.
+st_onyx_pickup_hint	Das Artefakt der Onyx. Verringert den Verlust und Penetration der in den Spieler fliegenden Geschosse um {data/passive/damage_mul|data/passive/armor_piercing_mul 1-%} %.
 st_open	Öffnen 
 st_options_2taa	2xTAA
 st_options_adjust_gamma	Gamma:
@@ -3138,7 +3138,7 @@ st_options_video	Graphik:
 st_options_voice	Stimme:
 st_options_volume	Lautstärke:
 st_other	Andere
-st_ots14_description	Russisches Bullpup-Sturmgewehr, Munition: 9x39. In den 1990er Jahren vom ZKIB SOO auf Basis der AKS-74U für Spezialeinheiten gebaut. 20-Schuss-Magazin. Einzel- und Dauerfeuer.
+st_ots14_description	Russisches Bullpup-Sturmgewehr, Munition: 9x39. In den 1990er Jahren vom ZKIB SOO auf Basis der AKS-74U für Spezialeinheiten gebaut. Einzel- und Dauerfeuer.
 st_ots14_name	OZ-14 "Grosa"
 st_oust_commander	Kommandanten wechseln
 st_overweight_penalty_description	Einfluss des Gewichts auf die Bewegungs Geschwindigkeit
@@ -3185,7 +3185,7 @@ st_physical_skills_name	Körperliche Vorbereitung
 st_picatinny_scope_medium_name	Optiken / Kollimatoren
 st_pickup_item	Heben ({USE})
 st_ping_postfix	ms.
-st_pkp_pecheneg_description	Russisches Universal-Maschinengewehr, Munition: 7,62x54R. Von ZNIITochMasch auf Grundlage des PKM entwickelt und 2001 eingeführt; der schwere Lauf mit Zwangsluftkühlung erlaubt lange Feuerstöße ohne Laufwechsel. Zuführung aus einem 100-Schuss-Gurt. Einzel- und Dauerfeuer.
+st_pkp_pecheneg_description	Russisches Universal-Maschinengewehr, Munition: 7,62x54R. Von ZNIITochMasch auf Grundlage des PKM entwickelt und 2001 eingeführt; der schwere Lauf mit Zwangsluftkühlung erlaubt lange Feuerstöße ohne Laufwechsel. Gurtzuführung. Einzel- und Dauerfeuer.
 st_pkp_pecheneg_foregrip_desc	Rückstoß -3.5%. Zielzeit +1.2%.
 st_pkp_pecheneg_foregrip_name	PKP Standard Vordergriff
 st_pkp_pecheneg_name	PKP "Pecheneg"
@@ -3198,7 +3198,7 @@ st_player_level	LEVEL
 st_player_not_found	Spieler nicht gefunden.
 st_player_skills_check_failed	Fehlerbestätigung  beim Lernfähigkeiten.
 st_players_list_filter_text	Sortieren nach Name
-st_pm_description	Die Makarow-Pistole mit der Munition 9N...18 MP wurde entwickelt in 1948, wie der Ersatz für die Pistole. War als persönliche Waffen auf der Ausrüstung in der Armee und den Rechtsschutzorganen benutzt. Der Käfig enthält 8 Patronen.
+st_pm_description	Die Makarow-Pistole mit der Munition 9N...18 MP wurde entwickelt in 1948, wie der Ersatz für die Pistole. War als persönliche Waffen auf der Ausrüstung in der Armee und den Rechtsschutzorganen benutzt.
 st_pm_name	PM
 st_pockets	Taschen
 st_point	Punkte
@@ -3207,7 +3207,7 @@ st_points_earned	Ihr Niveau
 st_post_process_options	Postprozessoren Qualität
 st_pp2000_description	Description is not ready!!!
 st_pp2000_name	PP-2000
-st_ppsh_description	Die sagenhaften Waffen des Sieges, die Maschinengewehr Pistole des Systems Schpagina. In den abgesonderten Staaten wurde sie bis zum Ende 80er Jahre verwendet. Ist mit einem Teilkäfig für 35 Patronen ausgestattet.
+st_ppsh_description	Die sagenhaften Waffen des Sieges, die Maschinengewehr Pistole des Systems Schpagina. In den abgesonderten Staaten wurde sie bis zum Ende 80er Jahre verwendet. Mit einem Stangenmagazin.
 st_ppsh_name	PPSH-41
 st_premium	Premium
 st_premium_3_day	3 Tage
@@ -3312,11 +3312,11 @@ st_regular_money	Silber
 st_reload_speed_description	Nachladung Geschwindigkeit
 st_reload_speed_name	Nachladung
 st_relocate	Versetzen 
-st_rem700_description	Das amerikanische Ladengewehr mit der Munition 7.62N...51. Hat die Anerkennung wie Sportliche-, Jäger- und Scharfschützengewehr gefunden. Ist mit dem Käfig für 5 Patronen ausgestattet.
+st_rem700_description	Das amerikanische Ladengewehr mit der Munition 7.62N...51. Hat die Anerkennung wie Sportliche-, Jäger- und Scharfschützengewehr gefunden.
 st_rem700_name	Remington 700
-st_rem700_premium_description	Das amerikanische Ladengewehr mit der Munition 7.62N...51. Hat die Anerkennung wie Sportliche-, Jäger- und Scharfschützengewehr gefunden. Ist mit dem Käfig für 5 Patronen ausgestattet. Premium-Version mit einer besonderen Tarnlackierung.
+st_rem700_premium_description	Das amerikanische Ladengewehr mit der Munition 7.62N...51. Hat die Anerkennung wie Sportliche-, Jäger- und Scharfschützengewehr gefunden. Premium-Version mit einer besonderen Tarnlackierung.
 st_rem700_premium_name	Remington 700 "Henker"
-st_rem870_description	Die amerikanischer Flinte mit der Munition 12x70. Oft wurde sie polizeilich und jägerhaft verwendet. In der Jagdmodifikation ist mit dem Rohrkäfig auf 4 Patronen ausgestattet.
+st_rem870_description	Die amerikanischer Flinte mit der Munition 12x70. Oft wurde sie polizeilich und jägerhaft verwendet. Die Jagdversion hat ein Röhrenmagazin.
 st_rem870_name	Remington 870
 st_remove	Entfernen
 st_remove_from_friends	Von Freund Liste Löschen
@@ -3492,7 +3492,7 @@ st_saiga_12_name	Saiga-12K
 st_saiga_12_premium_description	Russische Selbstladeflinte, Kaliber 12. In den 1990er Jahren von Ischmasch auf dem Kalaschnikow-System für Jagd und Sicherheitsdienste gebaut; die Version S hat einen Klappschaft. Mit einem Kastenmagazin ausgestattet. Nur Einzelfeuer.
 st_saiga_12_premium_name	Saiga-12S
 st_save_password_str	Passwort Speichern
-st_scar_h_description	Belgisches Kampfgewehr, Munition: 7,62x51. Die schwere SCAR von FN Herstal, in den 2000er Jahren von US-Spezialkräften eingeführt. 20-Schuss-Magazin. Einzel- und Dauerfeuer.
+st_scar_h_description	Belgisches Kampfgewehr, Munition: 7,62x51. Die schwere SCAR von FN Herstal, in den 2000er Jahren von US-Spezialkräften eingeführt. Einzel- und Dauerfeuer.
 st_scar_h_name	FN SCAR-H
 st_scav_back_1_desc	Selbst gemachter Artefakten Container, eignet sich für Rücksäcke. Sehr nützlich wenn man Artefakten jagen geht.
 st_scav_back_1_name	Rücksack mit Container
@@ -3500,9 +3500,9 @@ st_scav_boots_1_desc	Die einfachen Schuhe, die auf dem Müllhaufen gefunden oder
 st_scav_boots_1_name	Leder Schuhe
 st_scav_boots_2_desc	Der dichte Schutz der Beine bei der Umstellung auf giftigen Oberflächen. Mit solchen Stiefeln kann man in  schwer zugänglichen Stellen eindringen, wohin die Mehrheit nicht geraten kann.
 st_scav_boots_2_name	Chemikalien schützende Stiefel
-st_scav_boots_3_desc	Die festen wasserdichten Schuhe mit der Stahlsocke und wärmedämmung. Solche Schuhe - wertlose Beute für den Landstreicher. In den strengen Wetterbedingungen vergrössert die Chancen auf das Überleben wesentlich. Erhöht die Geschwindigkeit der Fortbewegung auf 2 %.
+st_scav_boots_3_desc	Die festen wasserdichten Schuhe mit der Stahlsocke und wärmedämmung. Solche Schuhe - wertlose Beute für den Landstreicher. In den strengen Wetterbedingungen vergrössert die Chancen auf das Überleben wesentlich.
 st_scav_boots_3_name	Schienbein Stiefel
-st_scav_gloves_1_desc	Die einfachen Handschuhe mit den beschnittenen Fingern. Erwärmen und schützen die Hände in der Wanderungen. Sind in der Nutzung bequem - muss man nicht abnehmen, um etwas zu erreichen oder zu verwenden. Erhöht die Geschwindigkeit des Zielens auf 2 %.
+st_scav_gloves_1_desc	Die einfachen Handschuhe mit den beschnittenen Fingern. Erwärmen und schützen die Hände in der Wanderungen. Sind in der Nutzung bequem - muss man nicht abnehmen, um etwas zu erreichen oder zu verwenden.
 st_scav_gloves_1_name	Fingerlose Handschuhe
 st_scav_gloves_2_desc	Die Gummierte Isolatins Handschuhe für die Arbeit mit den verschmutzten und anomalen Materialien. Die notwendige Ausrüstung für den Jäger der Artefakten.
 st_scav_gloves_2_name	Chemikalien schützende Handschuhe
@@ -3582,7 +3582,7 @@ st_scavengers_win_score_obj	Das Feld zu behaupten mit der Anzahl der gebrachten 
 st_scavengers_win_x_games_descr	Wir leben in der grausamen Welt. Dem Sieger fällt alles zu, und den Verlierern ist erzwungen, sich nur mit den Knirpsen zu begnügen. Merke dir, die in den Kampf siegende Mannschaft bekommt die großere Belohnung.
 st_scavengers_win_x_games_name	Sieg Geschmack
 st_scavengers_win_x_games_obj	Kämpfe zu gewinnen:
-st_science_medkit_description	Heilt Arme, Beine, Körper und Kopf vollständig. Stellt 50% von Schmerz wieder her. Heilt Vergiftungen und Strahlenkrankheit.
+st_science_medkit_description	Heilt Arme, Beine, Körper und Kopf vollständig. Lindert Schmerz. Heilt Vergiftungen und Strahlenkrankheit.
 st_science_medkit_name	Wissenschafts-Kit
 st_scientists_faction	Institut
 st_screenshot_action	Screenshot
@@ -3659,11 +3659,11 @@ st_show_quests_progress_option	Fortschritt der Aufgaben im Kampf anzeigen
 st_show_shop_action	Laden
 st_show_squad_list	Truppen Fenster anzeigen
 st_skills_already_rerolled	Fähigkeiten sind schon zurück gesetzt
-st_sks_description	Der selbstnachladende Karabiner Simonowa mit Patrone 7.62×39mm. Hat auf die Ausrüstung der sowjetischen Armee in 1949 gehandelt, aber war von der automatischen Feuerwaffe verdrängt. Ist mit dem nicht abnehmbaren Käfig auf 10 Patronen ausgestattet.
+st_sks_description	Der selbstnachladende Karabiner Simonowa mit Patrone 7.62×39mm. Hat auf die Ausrüstung der sowjetischen Armee in 1949 gehandelt, aber war von der automatischen Feuerwaffe verdrängt. Mit einem festen Magazin.
 st_sks_name	SKS
-st_sks_premium_2_description	Der selbstnachladende Karabiner Simonowa mit Patrone 7.62×39mm. Hat auf die Ausrüstung der sowjetischen Armee in 1949 gehandelt, aber war von der automatischen Feuerwaffe verdrängt. Ist mit dem nicht abnehmbaren Käfig auf 10 Patronen ausgestattet. Premium-Version mit einer besonderen Tarnlackierung.
+st_sks_premium_2_description	Der selbstnachladende Karabiner Simonowa mit Patrone 7.62×39mm. Hat auf die Ausrüstung der sowjetischen Armee in 1949 gehandelt, aber war von der automatischen Feuerwaffe verdrängt. Mit einem festen Magazin. Premium-Version mit einer besonderen Tarnlackierung.
 st_sks_premium_2_name	SKS "Pfeilspitze"
-st_sks_premium_description	Der selbstnachladende Karabiner Simonowa mit Patrone 7.62×39mm. Hat auf die Ausrüstung der sowjetischen Armee in 1949 gehandelt, aber war von der automatischen Feuerwaffe verdrängt. Ist mit dem nicht abnehmbaren Käfig auf 10 Patronen ausgestattet. Premium-Version mit einer besonderen Tarnlackierung.
+st_sks_premium_description	Der selbstnachladende Karabiner Simonowa mit Patrone 7.62×39mm. Hat auf die Ausrüstung der sowjetischen Armee in 1949 gehandelt, aber war von der automatischen Feuerwaffe verdrängt. Mit einem festen Magazin. Premium-Version mit einer besonderen Tarnlackierung.
 st_sks_premium_name	SKS-MF
 st_slide1_button_accept_label	Weiter
 st_slide1_text	Wir begrüssen Sie, Überlebender. Ihnen ist es geglückt, das Ende der Welt zu erleben. Nach den Wochen des Umherwanderns haben Sie endlich geschafft, bis zu den Stellen zu gelangen, die noch nicht dazugekommen sind, vom Wald absorbiert zu werden.
@@ -3689,7 +3689,7 @@ st_snp_steady_grip_desc	Erhöht die Genauigkeit des Schießens beim Bewegen.
 st_snp_steady_grip_name	Fest im Griff
 st_soc_ug_depository_name	Depot
 st_soc_ug_station_name	Station
-st_soc_vepr_description	Russischer Selbstladekarabiner der Wepr-Familie, Munition: 7,62x39. Vom Werk Molot in Wjatskije Poljany auf dem verstärkten Gehäuse des RPK-Maschinengewehrs als Jagd- und Sportwaffe gebaut. Mit einem 10-Schuss-Magazin ausgestattet. Nur Einzelfeuer.
+st_soc_vepr_description	Russischer Selbstladekarabiner der Wepr-Familie, Munition: 7,62x39. Vom Werk Molot in Wjatskije Poljany auf dem verstärkten Gehäuse des RPK-Maschinengewehrs als Jagd- und Sportwaffe gebaut. Nur Einzelfeuer.
 st_soc_vepr_name	SOK-94
 st_socom16_description	Description is not ready!!!
 st_socom16_name	SOCOM 16
@@ -3708,7 +3708,7 @@ st_speed_booster_description	Energie Getränke mit höche Koffein -  und Taurinh
 st_speed_booster_name	Tornado
 st_spot_action	Feind markieren
 st_spring_activation_hint	Feder aktiviert! Bewegung, Zielen und Ausdauerregeneration sind schneller. Kugeltreffer bremsen dich weniger.
-st_spring_pickup_hint	Artefakt Feder. Erhöht die Geschwindigkeit der Fortbewegung und des Zielens um 5%.
+st_spring_pickup_hint	Artefakt Feder. Erhöht die Geschwindigkeit der Fortbewegung und des Zielens um {data/passive/movement_speed_mod|data/passive/aim_time_mod %}%.
 st_sprint_action	Sprint (halt.)
 st_sprint_toggle_action	Sprint
 st_squad	Abteilung
@@ -3724,8 +3724,8 @@ st_srp_aim_movement	Bewegung beim Zielen
 st_srp_ammo069_23mm_r_desc	Eine 23-mm-Schrotpatrone für die KS-23M. Bringt hohen Schaden gegen nicht gepanzerte Ziele.
 st_srp_ammo069_23mm_r_name	23x75R, Schrotkugel
 st_srp_ammo_buckshot	Schrot
-st_srp_ammo_scar_ap_desc	Panzerbrechende Patronen 7,62x51 für das FN SCAR-H. Jede Munitionstasche fasst 30 Patronen.
-st_srp_ammo_scar_ap_name	7,62x51 AP SCAR-H, 30 Schuss
+st_srp_ammo_scar_ap_desc	Panzerbrechende Patronen 7,62x51 für das FN SCAR-H.
+st_srp_ammo_scar_ap_name	7,62x51 AP SCAR-H
 st_srp_ammo_slug	Flintenkugel
 st_srp_ammo_stats	Munitionswerte
 st_srp_artefact_501_description	Zeit zum Einsammeln eines Artefakts:
@@ -3834,7 +3834,7 @@ st_srp_equipment029_edge_helmet_7_desc	Beschreibung noch nicht verfügbar.
 st_srp_equipment029_edge_helmet_7_name	Kriegerhelm
 st_srp_equipment029_edge_legs_0_desc	Beschreibung noch nicht verfügbar.
 st_srp_equipment029_edge_legs_0_name	Tierhauthose
-st_srp_equipment029_edge_legs_1_desc	 Hosen gefertigt aus dem widerstandsfähigen Häuten mutierterter Tiere.  Gewährleisten guten Schutz gegen Anomalien  auch von gegen  Pistolenkugeln. Erhöht die  Fortbewegungsgewschwindigkeit um 3 %.
+st_srp_equipment029_edge_legs_1_desc	 Hosen gefertigt aus dem widerstandsfähigen Häuten mutierterter Tiere.  Gewährleisten guten Schutz gegen Anomalien  auch von gegen  Pistolenkugeln.
 st_srp_equipment029_edge_legs_1_name	Hose "Hunter"
 st_srp_equipment029_edge_legs_4_desc	Beschreibung noch nicht verfügbar.
 st_srp_equipment029_edge_legs_4_name	"Leshy" Hose
@@ -4053,8 +4053,8 @@ st_srp_hud_blackout_intro	Blackout: Bringe Batterien zum Gerät deines Teams. HU
 st_srp_hud_blackout_start	Blackout\nBringe Batterien zum Gerät deines Teams.\nHUD und Trefferanzeigen sind ausgeblendet. Halte Tab, um Munition und Gesundheit zu sehen.
 st_srp_hud_freeze_draw	Unentschieden
 st_srp_hud_freeze_frozen	Eingefroren (%1$s)
-st_srp_hud_freeze_help	Friere alle Gegner ein. Das erste Team mit 5 Rundensiegen gewinnt. Bleibe 4 Sekunden innerhalb von 2 m eines eingefrorenen Teammitglieds, um es aufzutauen.
-st_srp_hud_freeze_lose	Niederlage — Gegner haben fünf Runden gewonnen.
+st_srp_hud_freeze_help	Friere alle Gegner ein, um die Runde zu gewinnen. Bleib neben einem eingefrorenen Teammitglied, um es aufzutauen.
+st_srp_hud_freeze_lose	Niederlage
 st_srp_hud_freeze_reveal_enemy	Letzter Gegner wird in %1$s s aufgedeckt
 st_srp_hud_freeze_reveal_self	Du wirst in %1$s s aufgedeckt
 st_srp_hud_freeze_reveal_teammate	Dein letztes Teammitglied wird in %1$s s aufgedeckt
@@ -4065,9 +4065,9 @@ st_srp_hud_freeze_round_draw	Unentschieden. Neustart in %1$s s.
 st_srp_hud_freeze_round_lose	Runde verloren. Nächste Runde in %1$s s.
 st_srp_hud_freeze_round_win	Runde gewonnen. Nächste Runde in %1$s s.
 st_srp_hud_freeze_standing	Im Kampf: dein Team %1$s — Gegner %2$s
-st_srp_hud_freeze_start	Fang den Frost\nEin tödlicher Treffer friert ein. Friere das ganze gegnerische Team ein, um die Runde zu gewinnen.\nStell dich neben ein eingefrorenes Teammitglied, um es aufzutauen.\nDas Team, das zuerst 5 Runden gewinnt, gewinnt.
+st_srp_hud_freeze_start	Fang den Frost\nEin tödlicher Treffer friert ein. Friere das ganze gegnerische Team ein, um die Runde zu gewinnen.\nStell dich neben ein eingefrorenes Teammitglied, um es aufzutauen.
 st_srp_hud_freeze_thawing	Teammitglied wird aufgetaut…
-st_srp_hud_freeze_win	Sieg — fünf Runden gewonnen.
+st_srp_hud_freeze_win	Sieg
 st_srp_hud_friend_not_sent	Freundschaftsanfrage nicht gesendet
 st_srp_hud_friend_sent	Freundschaftsanfrage gesendet
 st_srp_hud_mute_hide	Chat ausblenden
@@ -4525,11 +4525,11 @@ st_srp_weapon069_famas_desc	Französisches Bullpup-Sturmgewehr, Munition: 5,56x4
 st_srp_weapon069_famas_name	FAMAS
 st_srp_weapon069_g3sg1_desc	Deutsches Präzisionsgewehr, Munition: 7,62x51. Einzelfeuer und Dreischussfeuerstöße.
 st_srp_weapon069_g3sg1_name	H&K G3SG/1
-st_srp_weapon069_ks_23m_desc	Russischer Vorderschaftrepetierer, Munition: 23x75R. Röhrenmagazin für 4 Patronen.
+st_srp_weapon069_ks_23m_desc	Russischer Vorderschaftrepetierer, Munition: 23x75R. Röhrenmagazin.
 st_srp_weapon069_ks_23m_name	KS-23M
 st_srp_weapon069_mauser_m712_desc	Deutsche Maschinenpistole, Munition: 7,62x25. Einzel- und Dauerfeuer.
 st_srp_weapon069_mauser_m712_name	Mauser M.712
-st_srp_weapon069_ppsh_drum_desc	Schpagin-Maschinenpistole mit Trommelmagazin für 71 Patronen, Munition: 7,62x25. Einzel- und Dauerfeuer.
+st_srp_weapon069_ppsh_drum_desc	Schpagin-Maschinenpistole mit Trommelmagazin, Munition: 7,62x25. Einzel- und Dauerfeuer.
 st_srp_weapon069_ppsh_drum_name	PPSH-41 „Trommel“
 st_srp_weapon_aim_zoom	Basis-Zielzoom
 st_srp_weapon_chamber	Repetierzeit
@@ -4663,7 +4663,7 @@ st_survival_notes_complete	Sie beendeten
 st_survival_skills_label	Fertigkeiten des Überlebens
 st_sv_98_description	Description is not ready!!!
 st_sv_98_name	SV-98
-st_svd_description	Das SWD (Scharfschätzengewehr von Dragunow) unter die Patrone 7.62N...54. Es war langen Jahre ein Hauptscharfschützengewehr der Armee der UdSSR. Ist mit dem Käfig für 5 Patronen ausgestattet.
+st_svd_description	Das SWD (Scharfschätzengewehr von Dragunow) unter die Patrone 7.62N...54. Es war langen Jahre ein Hauptscharfschützengewehr der Armee der UdSSR.
 st_svd_name	SVD
 st_svu_a_description	Russisches Bullpup-Scharfschützengewehr, Munition: 7,62x54R. Ein verkürztes SWD für den Nahkampf, Selbstlader.
 st_svu_a_name	SWU
@@ -4681,7 +4681,7 @@ st_to_all	Für alle
 st_top100	Top 100
 st_total	Insgesamt:
 st_tournaments	Turnieren
-st_toz122_description	Der mehrladene Karabiner unter die Patrone 7.62N...51. Entstand speziell für die liebhaberische und professionelle Jagd. Ist mit dem Käfig für 5 Patronen ausgestattet.
+st_toz122_description	Der mehrladene Karabiner unter die Patrone 7.62N...51. Entstand speziell für die liebhaberische und professionelle Jagd.
 st_toz122_name	TOZ-122
 st_toz34_description	Die Büchse mit der senkrechten Anordnung der Stämme mit der Munition 12x70. Eine der ersten, serienmäßig hergestellten Büchsen. Unterscheidet sich durch das kleine Gewicht und hocher Gruppierung.
 st_toz34_name	TOZ-34
@@ -4691,7 +4691,7 @@ st_trap_damage	Schaden der Falle
 st_treasure_map_advert	Verwenden Sie die Karte Caches, um mehr Gegenstände zu finden.
 st_troy_modular_foregrip_desc	Rückstoß -3.5%. Zielzeit +1.2%.
 st_troy_modular_foregrip_name	Troy Modular Vordergriff
-st_tt_description	Tuler Tokarews des Musters 1933 mit der Munition 7.62N...25 mm. Ist in 30er Jahren des zwanzigsten Jahrhundertes entwickelt und ist erste halbautomatische Pistole der armee- von UdSSR. Der Käfig enthält 8 Patronen.
+st_tt_description	Tuler Tokarews des Musters 1933 mit der Munition 7.62N...25 mm. Ist in 30er Jahren des zwanzigsten Jahrhundertes entwickelt und ist erste halbautomatische Pistole der armee- von UdSSR.
 st_tt_name	TT-33
 st_turn_down_action	
 st_turn_left_action	
@@ -4750,17 +4750,17 @@ st_uzi_premium_2_description	Die Maschinengewehr Pistole mit der Munition 9N...1
 st_uzi_premium_2_name	UZI "Schatten"
 st_val_description	Description is not ready!!!
 st_val_name	AS "Wal"
-st_valmet_description	Finnisches Sturmgewehr, Munition: 7,62x39. Von Valmet und Sako auf Grundlage der Kalaschnikow gebaut und 1962 bei den finnischen Streitkräften eingeführt, daher der Name. Bekannt für Präzision und Zuverlässigkeit unter arktischen Bedingungen. Mit einem 30-Schuss-Magazin ausgestattet. Einzel- und Dauerfeuer.
+st_valmet_description	Finnisches Sturmgewehr, Munition: 7,62x39. Von Valmet und Sako auf Grundlage der Kalaschnikow gebaut und 1962 bei den finnischen Streitkräften eingeführt, daher der Name. Bekannt für Präzision und Zuverlässigkeit unter arktischen Bedingungen. Einzel- und Dauerfeuer.
 st_valmet_name	Valmet Rk.62
-st_vepr_12_description	Russische Selbstladeflinte, Kaliber 12. Vom Werk Molot in Wjatskije Poljany auf dem verstärkten Gehäuse des RPK-Maschinengewehrs gebaut; in den 2000er Jahren für Sportschießen, Jagd und Sicherheitsdienste eingeführt. Mit einem 8-Schuss-Kastenmagazin ausgestattet. Nur Einzelfeuer.
+st_vepr_12_description	Russische Selbstladeflinte, Kaliber 12. Vom Werk Molot in Wjatskije Poljany auf dem verstärkten Gehäuse des RPK-Maschinengewehrs gebaut; in den 2000er Jahren für Sportschießen, Jagd und Sicherheitsdienste eingeführt. Mit einem Kastenmagazin ausgestattet. Nur Einzelfeuer.
 st_vepr_12_name	Vepr-12
-st_vepr_12_premium_description	Russische Selbstladeflinte, Kaliber 12. Vom Werk Molot in Wjatskije Poljany auf dem verstärkten Gehäuse des RPK-Maschinengewehrs gebaut; in den 2000er Jahren für Sportschießen, Jagd und Sicherheitsdienste eingeführt. Mit einem 8-Schuss-Kastenmagazin ausgestattet. Nur Einzelfeuer. Premium-Version mit einer besonderen Tarnlackierung.
+st_vepr_12_premium_description	Russische Selbstladeflinte, Kaliber 12. Vom Werk Molot in Wjatskije Poljany auf dem verstärkten Gehäuse des RPK-Maschinengewehrs gebaut; in den 2000er Jahren für Sportschießen, Jagd und Sicherheitsdienste eingeführt. Mit einem Kastenmagazin ausgestattet. Nur Einzelfeuer. Premium-Version mit einer besonderen Tarnlackierung.
 st_vepr_12_premium_name	Wildschwein-12 "Hammer"
 st_vepr_description	Description is not ready!!!
 st_vepr_name	Wildschwein
-st_vepr_premium_description	Russischer Karabiner der Wepr-Familie, Munition: 5,45x39. Vom Werk Molot in Wjatskije Poljany auf dem verstärkten Gehäuse des RPK-74-Maschinengewehrs gebaut. Mit einem 30-Schuss-Magazin ausgestattet. Einzel- und Dauerfeuer. Premium-Version mit einer besonderen Tarnlackierung.
+st_vepr_premium_description	Russischer Karabiner der Wepr-Familie, Munition: 5,45x39. Vom Werk Molot in Wjatskije Poljany auf dem verstärkten Gehäuse des RPK-74-Maschinengewehrs gebaut. Einzel- und Dauerfeuer. Premium-Version mit einer besonderen Tarnlackierung.
 st_vepr_premium_name	Vepr "Der Wanderer"
-st_vhs_2_description	Kroatisches Bullpup-Sturmgewehr, Munition: 5,56x45. Von HS Produkt gebaut, seit den 2010er Jahren bei der kroatischen Armee. 30-Schuss-Magazin. Einzel- und Dauerfeuer.
+st_vhs_2_description	Kroatisches Bullpup-Sturmgewehr, Munition: 5,56x45. Von HS Produkt gebaut, seit den 2010er Jahren bei der kroatischen Armee. Einzel- und Dauerfeuer.
 st_vhs_2_name	VHS-2
 st_victory	Sieg
 st_victory_screen_no_dropped_item	Sie haben auf dem Schlachtfeld nichts gefunden.
@@ -4771,18 +4771,18 @@ st_vityaz_name	PP-19-01 Vityaz
 st_voice_chat_volume_option	Voice Chat
 st_vsk94_description	Description is not ready!!!
 st_vsk94_name	VSK-94
-st_vsk94_premium_description	Russisches Scharfschützengewehr, Munition: 9x39. In den 1990er Jahren vom KBP in Tula auf Grundlage des 9A-91 entwickelt, mit Schalldämpfer und Scharfschützenschaft; für leises Schießen auf kurze und mittlere Entfernung gedacht. Mit einem 20-Schuss-Magazin ausgestattet. Einzel- und Dauerfeuer. Premium-Version mit einer besonderen Tarnlackierung.
+st_vsk94_premium_description	Russisches Scharfschützengewehr, Munition: 9x39. In den 1990er Jahren vom KBP in Tula auf Grundlage des 9A-91 entwickelt, mit Schalldämpfer und Scharfschützenschaft; für leises Schießen auf kurze und mittlere Entfernung gedacht. Einzel- und Dauerfeuer. Premium-Version mit einer besonderen Tarnlackierung.
 st_vsk94_premium_name	VSK-94 "der Hüter"
 st_vss_bundle_descr	<white>Enthält folgende Sachen:\n- Verbessert VSS "Vintorez" \n- 1000 9x39 SP-5 Patronen.</white>
 st_vss_bundle_name	Set VSS "Vintorez"
 st_vss_description	Description is not ready!!!
 st_vss_name	VSS "Vintorez"
-st_vssk_camo_description	Russisches Repetier-Scharfschützengewehr, Munition: 12,7x55. In den 2000er Jahren vom ZKIB SOO in Tula mit einem großen Schalldämpfer entwickelt, für Spezialeinheiten, die leise Schüsse auf Ziele hinter Deckung oder in Schutzwesten brauchen. Mit einem 5-Schuss-Magazin ausgestattet. Nur Einzelfeuer. Version mit einer besonderen Tarnlackierung.
+st_vssk_camo_description	Russisches Repetier-Scharfschützengewehr, Munition: 12,7x55. In den 2000er Jahren vom ZKIB SOO in Tula mit einem großen Schalldämpfer entwickelt, für Spezialeinheiten, die leise Schüsse auf Ziele hinter Deckung oder in Schutzwesten brauchen. Nur Einzelfeuer. Version mit einer besonderen Tarnlackierung.
 st_vssk_camo_name	SV-1367 "Abenddämmerung"
 st_vssk_description	Description is not ready!!!
 st_vssk_name	VKS "Auspuff"
 st_vsync_option	Vertikalsynchronisations
-st_vz58_description	Tschechoslowakisches Sturmgewehr, Munition: 7,62x39. Von Jiří Čermák konstruiert und 1958 eingeführt; es sieht einer Kalaschnikow ähnlich, hat aber einen eigenen Kurzhub-Gaskolben und einen eigenen Verschluss. Die Version P hat einen festen Holzschaft. Mit einem 30-Schuss-Magazin ausgestattet. Einzel- und Dauerfeuer.
+st_vz58_description	Tschechoslowakisches Sturmgewehr, Munition: 7,62x39. Von Jiří Čermák konstruiert und 1958 eingeführt; es sieht einer Kalaschnikow ähnlich, hat aber einen eigenen Kurzhub-Gaskolben und einen eigenen Verschluss. Die Version P hat einen festen Holzschaft. Einzel- und Dauerfeuer.
 st_vz58_name	vz. 58 P
 st_waiting_for_players	Warten auf andere Spieler:
 st_walther_competition2_collimator_desc	Deutsches Rotpunktvisier von Walther, ursprünglich für das Sportschießen entwickelt. In seinem Rohrgehäuse leuchtet ein Zielpunkt.
@@ -4802,7 +4802,7 @@ st_weapon_switching	Waffenwechsel abwarten
 st_wear	Anziehen
 st_weight_booster_description	Das Protein, das die notwendigen Stoffe für die Größe der Muskeln und die Erhöhungen der Kraft benötigen.  Ist jedoch ohne physische Belastung, sinnlos anzuwenden.
 st_weight_booster_name	 Anomalie Starke
-st_winchester1894_description	Entwickelt vom amerikanischen Konstrukteur im Jahre 1894, wurde das vorliegende Gewehr bis 2006 ausgegeben, was zugelassen hat, eines der bekanntesten und populären Jagdgewehre zu werden. Ist mit dem Rohrgeschäft auf 6 Patronen ausgestattet.
+st_winchester1894_description	Entwickelt vom amerikanischen Konstrukteur im Jahre 1894, wurde das vorliegende Gewehr bis 2006 ausgegeben, was zugelassen hat, eines der bekanntesten und populären Jagdgewehre zu werden. Mit einem Röhrenmagazin.
 st_winchester1894_name	Winchester 1894
 st_wrong_skill_points_count	Falsche Fähigkeiten Anzahl
 st_wrong_symbol_clan_string	Zeile enthält nicht druckbare Zeichen
