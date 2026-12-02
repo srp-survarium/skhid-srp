@@ -477,6 +477,10 @@ struct Looked {
     part: Option<Part>,
     /// Whether some part showed where he was, or none, smoke hiding one.
     look: PartsLook,
+    /// When point-blank collision dead-reckoning drift fell back to fresh authoritative world-fix
+    /// positions inside smoke: `(fix_eye, fix_part - fix_eye)` so aiming turns along the true
+    /// relative vector and clear-shot rays start from `fix_eye`.
+    fix_aim: Option<(Vec3, Vec3)>,
 }
 
 /// What the target's parts looked like at a tick, for the sight (the
@@ -655,13 +659,40 @@ impl Sight {
         });
         if due {
             #[cfg(test)]
-            let (part, look) = if self.head_first(who) {
+            let head_first = self.head_first(who);
+            #[cfg(test)]
+            let (mut part, mut look) = if head_first {
                 aim_part_moving_in(&HEAD_FIRST_ORDER, eye, body, then, sight, veil)
             } else {
                 aim_part_moving(eye, body, then, sight, veil)
             };
             #[cfg(not(test))]
-            let (part, look) = aim_part_moving(eye, body, then, sight, veil);
+            let (mut part, mut look) = aim_part_moving(eye, body, then, sight, veil);
+            let mut fix_aim = None;
+            if part.is_none()
+                && look == PartsLook::Smoke
+                && let Some((my_fix, their_fix)) =
+                    super::view::close_fix_contact(me, body, view.clock, smoke.thin_m.get())
+            {
+                let fix_eye = super::view::still_eye(my_fix, me.crouched());
+                let fix_body = PlaceView { feet: their_fix, velocity: [0.0, 0.0], ..body.clone() };
+                #[cfg(test)]
+                let (fp, fl) = if head_first {
+                    aim_part_moving_in(&HEAD_FIRST_ORDER, fix_eye, &fix_body, their_fix, sight, veil)
+                } else {
+                    aim_part_moving(fix_eye, &fix_body, their_fix, sight, veil)
+                };
+                #[cfg(not(test))]
+                let (fp, fl) = aim_part_moving(fix_eye, &fix_body, their_fix, sight, veil);
+                if let Some(shown_part) = fp {
+                    let fix_point = shown_part.point(&fix_body, fix_eye);
+                    fix_aim = Some((fix_eye, fix_point - fix_eye));
+                    part = Some(shown_part);
+                    look = fl;
+                } else {
+                    look = fl;
+                }
+            }
             self.looked = Some(Looked {
                 who,
                 at: now,
@@ -669,6 +700,7 @@ impl Sight {
                 crouched: body.crouched(),
                 part,
                 look,
+                fix_aim,
             });
         }
         let look = self.looked.map_or(PartsLook::Hidden, |l| l.look);
@@ -682,13 +714,24 @@ impl Sight {
             }
             return Some(TargetLook { look, fresh: due });
         };
-        let point = part.point(body, eye);
-        self.last_seen = Some((who, point, now));
-        self.last_body = BodyAt::of(body);
-        self.reach = (point - eye)
-            .length()
-            .min((part.point_at(BodyAt { feet: then, ..BodyAt::of(body) }, eye) - eye).length())
-            - SHORT_M;
+        if let Some((fix_eye, offset)) = self.looked.and_then(|l| l.fix_aim) {
+            let fix_point = fix_eye + offset;
+            self.last_seen = Some((who, fix_point, now));
+            self.last_body = BodyAt {
+                feet: body.fix_feet.unwrap_or(body.feet),
+                crouched: body.crouched(),
+                yaw: body.yaw,
+            };
+            self.reach = offset.length() - SHORT_M;
+        } else {
+            let point = part.point(body, eye);
+            self.last_seen = Some((who, point, now));
+            self.last_body = BodyAt::of(body);
+            self.reach = (point - eye)
+                .length()
+                .min((part.point_at(BodyAt { feet: then, ..BodyAt::of(body) }, eye) - eye).length())
+                - SHORT_M;
+        }
         Some(TargetLook { look, fresh: due })
     }
 
@@ -712,6 +755,9 @@ impl Sight {
             .filter(|(seen, _, _)| *seen == who)
             .map(|(_, at, _)| at);
         match (looked.and_then(|l| l.part), body, last_seen) {
+            (Some(_), Some(_), _) if let Some((_, offset)) = looked.and_then(|l| l.fix_aim) => {
+                Aim::Shows(self.eye + offset)
+            }
             (Some(part), Some(body), _) => Aim::Shows(part.point(body, self.eye)),
             (_, _, Some(at)) if self.spray == Some(who) => Aim::Spray(at),
             (_, _, Some(at)) => Aim::Hidden(at),
@@ -744,6 +790,10 @@ impl Sight {
             return true;
         }
         let eye = me.eye();
+        let cast_eye = self
+            .looked
+            .and_then(|l| l.fix_aim)
+            .map_or(eye, |(fix_eye, _)| fix_eye);
         let along = |yaw: f32, pitch: f32| {
             let [fx, fz] = forward(yaw);
             let (c, s) = (pitch.cos(), pitch.sin());
@@ -756,7 +806,7 @@ impl Sight {
         );
         [along(me.yaw, me.pitch), along(yaw, pitch)]
             .into_iter()
-            .all(|dir| !ray_hits(&world.sight, eye, dir, self.reach))
+            .all(|dir| !ray_hits(&world.sight, cast_eye, dir, self.reach))
     }
 
     /// [measure] What keeps [`Self::clear_shot`] from passing, if anything:
@@ -773,6 +823,10 @@ impl Sight {
             return None;
         }
         let eye = me.eye();
+        let cast_eye = self
+            .looked
+            .and_then(|l| l.fix_aim)
+            .map_or(eye, |(fix_eye, _)| fix_eye);
         let along = |yaw: f32, pitch: f32| {
             let [fx, fz] = forward(yaw);
             let (c, s) = (pitch.cos(), pitch.sin());
@@ -783,10 +837,10 @@ impl Sight {
             yaw_of([to.x, to.z]) + error.0,
             to.y.atan2(to.x.hypot(to.z)) + error.1,
         );
-        if let Some(m) = ray_cast(&world.sight, eye, along(me.yaw, me.pitch), self.reach) {
+        if let Some(m) = ray_cast(&world.sight, cast_eye, along(me.yaw, me.pitch), self.reach) {
             return Some(Blocked::View(m));
         }
-        ray_cast(&world.sight, eye, along(yaw, pitch), self.reach).map(Blocked::Aim)
+        ray_cast(&world.sight, cast_eye, along(yaw, pitch), self.reach).map(Blocked::Aim)
     }
 
     /// [measure] How long ago its target's parts were last looked at, ms.
@@ -917,6 +971,9 @@ mod tests {
             late_ms: 0,
             known_at: 0,
             quiet_steps: 0.0,
+            capsule_crouched: false,
+            fix_feet: None,
+            colliding_with_player: false,
         }
     }
 
@@ -2023,5 +2080,83 @@ mod tests {
         }
         assert!(lost(4_000, 450).is_some() || lost(4_050, 450).is_some());
         assert!(lost(4_000, 1_000).is_some() && lost(4_050, 1_000).is_some());
+    }
+
+    #[test]
+    fn point_blank_colliding_drift_in_smoke_aims_along_fix_vector_and_clears_shot() {
+        use crate::v026g::bots::smoke::{Clouds, Forming, MatchMs, SmokeGrenade, SmokeThrow};
+        use crate::v026g::bots::tuning::SmokeTuning;
+        use crate::v026g::bots::view::Mode;
+
+        let smoke_tuning = SmokeTuning::default();
+        let c = SmokeThrow {
+            by: 0,
+            team: 0,
+            press: MatchMs(1_000),
+            keys: 0,
+            release: None,
+            grenade: SmokeGrenade::RDG_M,
+        }
+        .cloud_at(Vec3::ZERO, |_| None);
+        let full = c.pours.0 + Forming::of(&smoke_tuning).ms(&c.shape) + 200;
+        let clouds = Clouds::new(vec![c]);
+
+        let me = PlaceView {
+            feet: Vec3::new(0.0, 0.0, 2.2),
+            yaw: 0.0,
+            fix_feet: Some(Vec3::new(0.0, 0.0, 0.0)),
+            colliding_with_player: true,
+            seen_at: full - 400,
+            velocity: [0.0, 3.0],
+            ..body(0, 0, Vec3::new(0.0, 0.0, 2.2), false)
+        };
+        let enemy = PlaceView {
+            feet: Vec3::new(0.0, 0.0, -1.6),
+            fix_feet: Some(Vec3::new(0.0, 0.0, 0.78)),
+            colliding_with_player: true,
+            seen_at: full - 400,
+            velocity: [0.0, -3.0],
+            ..body(1, 1, Vec3::new(0.0, 0.0, -1.6), false)
+        };
+        let view = MatchView {
+            clock: full,
+            mode: Mode::Batteries,
+            time_left_s: 600.0,
+            total_s: 600.0,
+            points: [0, 0],
+            places: vec![me.clone(), enemy.clone()],
+            batteries: Vec::new(),
+            marks: Vec::new(),
+            containers: Vec::new(),
+            sounds: Vec::new(),
+            deaths: Vec::new(),
+            world_time: full,
+            can_respawn: [true, true],
+            next_battery: None,
+            grenades: Vec::new(),
+            smoke: clouds,
+        };
+
+        // Open world in smoke: Sight::update recovers the target via fix_feet and aims forward (+z).
+        let open = world_of(&[]);
+        let mut sight = Sight::default();
+        sight.update(&me, Some(1), &view, &open, &smoke_tuning, full);
+        let aim = sight.aim(1, Some(&enemy), enemy.chest(), enemy.chest());
+        match aim {
+            Aim::Shows(pt) => {
+                assert!(pt.z > me.eye().z, "must aim forward along fix vector, not drifted -z: {pt:?}");
+            }
+            other => panic!("expected Aim::Shows for colliding point-blank enemy in smoke, got {other:?}"),
+        }
+        assert!(sight.clear_shot(&me, &aim, (0.0, 0.0)));
+        assert_eq!(sight.blocked(&me, &aim, (0.0, 0.0)), None);
+
+        // Solid wall at z = 0.4 between authoritative fix_feet: Sight hides the target (no wallhack).
+        let walled = world_of(&[wall(0.4, -4.0, 4.0, 0.0, 3.0)]);
+        let mut sight_w = Sight::default();
+        sight_w.update(&me, Some(1), &view, &walled, &smoke_tuning, full);
+        let aim_w = sight_w.aim(1, Some(&enemy), enemy.chest(), enemy.chest());
+        assert!(!aim_w.may_fire(), "wall between fix_feet must block aimpoint: {aim_w:?}");
+        assert!(!sight_w.clear_shot(&me, &aim_w, (0.0, 0.0)));
     }
 }

@@ -455,6 +455,28 @@ pub fn launch_after_ms(hold_ms: u32) -> u32 {
     launch_at(0, hold_ms)
 }
 
+/// How far along the start of a throw the early-flight clearance probe checks for nearby
+/// doorframes, pillars, and low lintels, metres (farther windows/doorways are left to the centre
+/// arc so valid long-range window throws are preserved).
+pub const EARLY_CLEAR_M: f32 = 3.5;
+/// Lateral and vertical clearance offset for the early-flight probe, metres.
+pub const EARLY_CLEAR_OFFSET_M: f32 = 0.08;
+/// Stop the early-flight clearance probe this far before the first contact so offset rays do not
+/// falsely clip the intended landing surface itself, metres.
+const EARLY_CLEAR_CONTACT_MARGIN_M: f32 = 0.35;
+
+/// Whether the short segment from the thrower's `eye` to the hand's `release` point is free of
+/// walls, pillars, and doorframes (padded by [`RADIUS_M`] past `release` so a hand pressed into a
+/// wall face is rejected).
+pub fn eye_to_release_clear(eye: Vec3, release: Vec3, ground: &(impl Ground + ?Sized)) -> bool {
+    let d = release - eye;
+    let len = d.length();
+    if len <= 1e-5 {
+        return true;
+    }
+    ground.cast(eye, d * (1.0 / len), len + RADIUS_M).is_none()
+}
+
 /// Where a grenade leaves the hand of a thrower at `feet`, standing or `crouched`, throwing along `yaw`
 /// ([`RELEASE_UP_M`], [`RELEASE_BACK_M`], [`RELEASE_RIGHT_M`]).
 pub fn release_point(feet: Vec3, crouched: bool, yaw: f32) -> Vec3 {
@@ -475,6 +497,11 @@ pub struct Thrower {
 }
 
 impl Thrower {
+    /// The thrower's still eye height over [`Self::feet`] for this stance.
+    pub fn eye(&self) -> Vec3 {
+        super::view::still_eye(self.feet, self.crouched)
+    }
+
     /// The release point of a throw along `yaw` ([`release_point`]).
     pub fn release(&self, yaw: f32) -> Vec3 {
         release_point(self.feet, self.crouched, yaw)
@@ -616,6 +643,57 @@ impl Flight {
             from = to;
         }
         None
+    }
+
+    /// Whether the first [`EARLY_CLEAR_M`] metres of this flight stay clear of nearby walls,
+    /// doorframes, and pillars by [`EARLY_CLEAR_OFFSET_M`] laterally and vertically, using two
+    /// parabolic chord segments per offset (at most 12 short rays, only intended to run after the
+    /// centre arc has already passed).
+    pub fn early_flight_clear(&self, contact: &Contact, ground: &(impl Ground + ?Sized)) -> bool {
+        let speed = self.velocity.length();
+        if speed <= 1e-3 {
+            return true;
+        }
+        let contact_dist = (contact.t * speed).max(0.0);
+        let check_m = EARLY_CLEAR_M.min((contact_dist - EARLY_CLEAR_CONTACT_MARGIN_M).max(0.0));
+        if check_m < 0.2 {
+            return true;
+        }
+        let t_end = (check_m / speed).min(contact.t);
+        let dir0 = self.velocity * (1.0 / speed);
+        let horiz = dir0.x.hypot(dir0.z);
+        let right = if horiz > 1e-3 {
+            Vec3::new(-dir0.z / horiz, 0.0, dir0.x / horiz)
+        } else {
+            Vec3::new(1.0, 0.0, 0.0)
+        };
+        let up_raw = right.cross(dir0);
+        let up_len = up_raw.length();
+        let up = if up_len > 1e-5 { up_raw * (1.0 / up_len) } else { Vec3::Y };
+        let p0 = self.start;
+        let p1 = self.position_at(t_end * 0.5);
+        let p2 = self.position_at(t_end);
+        for axis in [right, -right, up, -up] {
+            if ground.cast(p0, axis, EARLY_CLEAR_OFFSET_M).is_some() {
+                return false;
+            }
+            let off = axis * EARLY_CLEAR_OFFSET_M;
+            let (s0, s1, s2) = (p0 + off, p1 + off, p2 + off);
+            for (a, b) in [(s0, s1), (s1, s2)] {
+                let seg = b - a;
+                let len = seg.length();
+                if len > 1e-5 && ground.cast(a, seg * (1.0 / len), len).is_some() {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
+    /// Combined hand-release (`eye -> start`) and early-flight wall-clearance check for candidate
+    /// throw arcs that have already passed their centre-arc landing test.
+    pub fn clear_throw(&self, eye: Vec3, contact: &Contact, ground: &(impl Ground + ?Sized)) -> bool {
+        eye_to_release_clear(eye, self.start, ground) && self.early_flight_clear(contact, ground)
     }
 
     /// Where it lands and where it rests: [`Self::first_contact`] within
@@ -1704,5 +1782,73 @@ mod tests {
         assert_eq!(launch_at_with(1_000, 1_600, -0.10), 2_050);
         // Clamped floor at 0.5x duration.
         assert_eq!(launch_at_with(1_000, 1_050, -0.90), 1_450);
+    }
+
+    #[test]
+    fn eye_to_release_and_early_flight_clearance_reject_near_edges_but_allow_far_windows() {
+        let thrower = Thrower { feet: Vec3::ZERO, crouched: false, launch_ms: TAP_LAUNCH_MS };
+        let target = Vec3::new(0.0, 0.0, 16.0);
+        let (yaw, pitch) = thrower.pitch_for(Grenade::bots(), target).expect("flat arc");
+        let flight = Flight::thrown(&thrower, yaw, pitch);
+        let eye = thrower.eye();
+
+        // Open floor: both hand-release and early-flight checks pass.
+        let floor_contact = flight.first_contact(&Floor { y: 0.0 }, flight.max_s).expect("lands");
+        assert!(eye_to_release_clear(eye, flight.start, &Floor { y: 0.0 }));
+        assert!(flight.clear_throw(eye, &floor_contact, &Floor { y: 0.0 }));
+
+        // Wall slicing between eye (x = 0) and right-hand release (x ~ +0.21): rejected.
+        let wall_x = |x_plane: f32| {
+            move |from: Vec3, dir: Vec3, max_t: f32| {
+                if dir.x.abs() > 1e-6 {
+                    let t = (x_plane - from.x) / dir.x;
+                    if t >= 0.0 && t <= max_t {
+                        return Some(Hit { t, normal: Vec3::new(-dir.x.signum(), 0.0, 0.0) });
+                    }
+                }
+                Floor { y: 0.0 }.cast(from, dir, max_t)
+            }
+        };
+        assert!(!eye_to_release_clear(eye, flight.start, &wall_x(0.12)));
+        // Wall pressed within RADIUS_M behind the release hand: also rejected.
+        assert!(!eye_to_release_clear(eye, flight.start, &wall_x(flight.start.x + 0.02)));
+
+        // Doorframe jamb at z = 1.5 m (within EARLY_CLEAR_M = 3.5 m), 0.05 m right of centre path:
+        // centre arc still lands at 16 m, but early_flight_clear rejects the tight graze.
+        let p_at_z = |z_plane: f32| {
+            let t = (z_plane - flight.start.z) / flight.velocity.z;
+            flight.position_at(t)
+        };
+        let near_p = p_at_z(1.5);
+        let near_jamb = |from: Vec3, dir: Vec3, max_t: f32| {
+            if dir.z > 1e-6 && from.z < 1.5 {
+                let t = (1.5 - from.z) / dir.z;
+                if t >= 0.0 && t <= max_t && from.x + dir.x * t >= near_p.x + 0.05 {
+                    return Some(Hit { t, normal: Vec3::new(0.0, 0.0, -1.0) });
+                }
+            }
+            Floor { y: 0.0 }.cast(from, dir, max_t)
+        };
+        let near_contact = flight.first_contact(&near_jamb, flight.max_s).expect("centre clears jamb");
+        assert!(near_contact.point.z > 12.0, "centre arc passes jamb: {near_contact:?}");
+        assert!(!flight.early_flight_clear(&near_contact, &near_jamb));
+        assert!(!flight.clear_throw(eye, &near_contact, &near_jamb));
+
+        // Window frame at z = 6.0 m (beyond EARLY_CLEAR_M = 3.5 m), 0.04 m right of centre path:
+        // centre arc passes through the window and early_flight_clear does NOT falsely reject it.
+        let far_p = p_at_z(6.0);
+        let far_window = |from: Vec3, dir: Vec3, max_t: f32| {
+            if dir.z > 1e-6 && from.z < 6.0 {
+                let t = (6.0 - from.z) / dir.z;
+                if t >= 0.0 && t <= max_t && from.x + dir.x * t >= far_p.x + 0.04 {
+                    return Some(Hit { t, normal: Vec3::new(0.0, 0.0, -1.0) });
+                }
+            }
+            Floor { y: 0.0 }.cast(from, dir, max_t)
+        };
+        let far_contact = flight.first_contact(&far_window, flight.max_s).expect("centre clears window");
+        assert!(far_contact.point.z > 12.0, "centre arc passes far window: {far_contact:?}");
+        assert!(flight.early_flight_clear(&far_contact, &far_window));
+        assert!(flight.clear_throw(eye, &far_contact, &far_window));
     }
 }

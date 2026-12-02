@@ -1848,6 +1848,18 @@ impl BodyTrack {
         self.fix.as_ref()
     }
 
+    /// Whether the body's physical capsule or leg-damage state forces crouch at `estimate` even if
+    /// the crouch key is not currently held (low ceiling / incomplete stand-up / both legs broken).
+    pub fn capsule_or_legs_crouched(&self, estimate: &Estimate, grid: Option<&WalkGrid>) -> bool {
+        self.leg_damage.at(estimate.time) == LegGate::Stand || capsule_crouched(estimate, grid)
+    }
+
+    /// Whether the body is actually crouched at `estimate` with `keys` (crouch key held, capsule
+    /// crouched under low cover, or both legs broken forcing crouch).
+    pub fn is_crouched(&self, estimate: &Estimate, keys: u32, grid: Option<&WalkGrid>) -> bool {
+        keys & key::CROUCH != 0 || self.capsule_or_legs_crouched(estimate, grid)
+    }
+
     /// The bench only: `estimate` as a human's body is seen, known `late`
     /// ms before `clock` (his ping) and reckoned on to the clock: the feet
     /// of its last decided tick by then and its speed between that tick and

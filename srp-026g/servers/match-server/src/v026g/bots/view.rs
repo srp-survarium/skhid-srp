@@ -241,11 +241,80 @@ pub struct PlaceView {
     /// Active kit's `srp_quiet_steps_modifier` (`#2937`, mods `1410..1414`), clamped `0.0..=0.5`:
     /// shrinks audible footstep and landing range linearly by `(1.0 - quiet_steps)`.
     pub quiet_steps: f32,
+    /// Whether the body's physical capsule or broken-legs state forces crouch even when
+    /// `key::CROUCH` is not held (`capsule_crouch` under low cover / `LegGate::Stand`).
+    pub capsule_crouched: bool,
+    /// Feet from the last authoritative alive world snapshot (`BodyTrack::fix`), at [`Self::seen_at`].
+    pub fix_feet: Option<Vec3>,
+    /// Whether the last world snapshot's controller reported overlapping an enemy body
+    /// (`m_colliding_with_player`).
+    pub colliding_with_player: bool,
+}
+
+/// Maximum age of an authoritative world fix for point-blank smoke/collision drift recovery, ms.
+pub const CLOSE_FIX_MAX_AGE_MS: u32 = 1_200;
+/// Maximum timestamp skew between two players' world fixes for [`close_fix_contact`], ms.
+const CLOSE_FIX_SKEW_MS: u32 = 1_000;
+/// Maximum physical chest-to-chest capsule contact separation (two standing capsules ~0.8 m diameter).
+const CLOSE_FIX_BODY_M: f32 = 1.25;
+
+/// Detects when two living enemies were physically colliding chest-to-chest (`<= min(max_m, 1.25 m)`)
+/// in their fresh authoritative world fixes (`fix_feet`), while dead-reckoning drifted them past
+/// `max_m` because of enemy-to-enemy body collision (which `BodyTrack` does not simulate between
+/// worlds). Intended strictly for smoke-vision fallback (`Miss::Smoke` / `PartsLook::Smoke`).
+pub fn close_fix_contact(
+    me: &PlaceView,
+    enemy: &PlaceView,
+    clock: u32,
+    max_m: f32,
+) -> Option<(Vec3, Vec3)> {
+    if !(me.colliding_with_player || enemy.colliding_with_player) {
+        return None;
+    }
+    let (my_fix, their_fix) = (me.fix_feet?, enemy.fix_feet?);
+    if clock.saturating_sub(me.seen_at) > CLOSE_FIX_MAX_AGE_MS
+        || clock.saturating_sub(enemy.seen_at) > CLOSE_FIX_MAX_AGE_MS
+        || me.seen_at.abs_diff(enemy.seen_at) > CLOSE_FIX_SKEW_MS
+    {
+        return None;
+    }
+    let fix_dist = (my_fix - their_fix).length();
+    if fix_dist > max_m.min(CLOSE_FIX_BODY_M) {
+        return None;
+    }
+    let est_dist = (me.feet - enemy.feet).length();
+    if est_dist <= max_m {
+        return None;
+    }
+    let delta = their_fix - my_fix;
+    let my_drift = me.feet - my_fix;
+    let their_drift = enemy.feet - their_fix;
+    let pushed_into = my_drift.x * delta.x + my_drift.z * delta.z > 0.0
+        || their_drift.x * (-delta.x) + their_drift.z * (-delta.z) > 0.0;
+    pushed_into.then_some((my_fix, their_fix))
 }
 
 impl PlaceView {
     pub fn crouched(&self) -> bool {
         self.keys & key::CROUCH != 0
+    }
+
+    /// Actual stance for grenade/smoke release height: crouched when either the crouch key is
+    /// held or the body's capsule / broken-legs state forces crouch. Kept separate from
+    /// [`Self::crouched`] so friendly-fire height checks and standing-stance checks keep using
+    /// the key stance.
+    pub fn throw_crouched(&self) -> bool {
+        self.keys & key::CROUCH != 0 || self.capsule_crouched
+    }
+
+    /// Hypothetical standing copy of this view (clearing both crouch key and capsule crouch),
+    /// used when evaluating whether standing up clears an obstacle for a throw.
+    pub fn as_standing(&self) -> Self {
+        Self {
+            keys: self.keys & !key::CROUCH,
+            capsule_crouched: false,
+            ..self.clone()
+        }
     }
 
     pub fn eye(&self) -> Vec3 {
@@ -1651,7 +1720,8 @@ impl Tracker {
             return Launch::Dead;
         };
         let pitch = e.view_pitch();
-        let thrower = arc::Thrower { feet: e.feet, crouched: e.keys & key::CROUCH != 0, launch_ms };
+        let crouched = state.body.is_crouched(&e, e.keys, Some(&world.grid));
+        let thrower = arc::Thrower { feet: e.feet, crouched, launch_ms };
         let flight = Flight::thrown_by(grenade, &thrower, e.yaw, pitch);
         match flight.landing(&Mesh(&world.sight)) {
             Some(landing) => Launch::Lands(landing),
@@ -2431,6 +2501,21 @@ impl Tracker {
                     late_ms: state.late.map_or(0, |late| late.round() as u32),
                     known_at: estimate.map_or(clock.clock, |e| e.time),
                     quiet_steps: state.quiet_steps,
+                    capsule_crouched: estimate.is_some_and(|e| {
+                        state
+                            .body
+                            .capsule_or_legs_crouched(&e, world.map(|world| &*world.grid))
+                    }),
+                    fix_feet: state
+                        .body
+                        .fix()
+                        .filter(|fix| fix.alive)
+                        .and_then(|fix| fix.feet),
+                    colliding_with_player: state
+                        .body
+                        .fix()
+                        .and_then(|fix| fix.controller.as_ref())
+                        .is_some_and(|c| c.colliding_with_player),
                 }
             })
             .collect();

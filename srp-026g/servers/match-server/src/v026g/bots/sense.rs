@@ -237,30 +237,55 @@ pub fn look(
     if let Err(miss) = gate(me, enemy, since, tuning) {
         return LookOutcome::Failed(miss);
     }
-    ray_test(me, enemy, sight, Veil::Clear, rays)
+    ray_test(me, enemy, me.known_at.max(enemy.known_at), sight, Veil::Clear, rays).0
 }
 
 /// [`look`]'s rays, through `veil` (`smoke.rs`): a part the smoke hides is not looked at, and a look that found
-/// none showing with one hidden so is lost to smoke ([`Miss::Smoke`]).
+/// none showing with one hidden so is lost to smoke ([`Miss::Smoke`]). When dead-reckoning drifted two
+/// colliding point-blank enemies apart past `thin_m` inside smoke, re-tests against their fresh
+/// authoritative world-fix positions (still casting full bullet-mesh wall rays) and returns the
+/// enemy's world-fix feet when that fallback saw them.
 fn ray_test(
     me: &PlaceView,
     enemy: &PlaceView,
+    clock: u32,
     sight: &RayTree,
     veil: Veil<'_>,
     rays: &mut RayBudget,
-) -> LookOutcome {
+) -> (LookOutcome, Option<(Vec3, Vec3)>) {
     let mut starved = false;
     let looked = super::aimpoint::look_parts(me.eye(), enemy, sight, veil, || {
         let given = rays.take(me.place, me.team);
         starved |= !given;
         given
     });
-    match (looked, starved) {
+    let outcome = match (looked, starved) {
         (PartsLook::Shows, _) => LookOutcome::Seen,
         (_, true) => LookOutcome::Untested,
         (PartsLook::Smoke, false) => LookOutcome::Failed(Miss::Smoke),
         (PartsLook::Hidden, false) => LookOutcome::Failed(Miss::Blocked),
+    };
+    if outcome == LookOutcome::Failed(Miss::Smoke)
+        && let Some(thin_m) = veil.thin_m()
+        && let Some((my_fix, their_fix)) = super::view::close_fix_contact(me, enemy, clock, thin_m)
+    {
+        let fix_eye = super::view::still_eye(my_fix, me.crouched());
+        let fix_enemy = PlaceView { feet: their_fix, ..enemy.clone() };
+        let mut fix_starved = false;
+        let fix_looked = super::aimpoint::look_parts(fix_eye, &fix_enemy, sight, veil, || {
+            let given = rays.take(me.place, me.team);
+            fix_starved |= !given;
+            given
+        });
+        let fix_outcome = match (fix_looked, fix_starved) {
+            (PartsLook::Shows, _) => LookOutcome::Seen,
+            (_, true) => LookOutcome::Untested,
+            (PartsLook::Smoke, false) => LookOutcome::Failed(Miss::Smoke),
+            (PartsLook::Hidden, false) => LookOutcome::Failed(Miss::Blocked),
+        };
+        return (fix_outcome, (fix_outcome == LookOutcome::Seen).then_some((fix_eye, their_fix)));
     }
+    (outcome, None)
 }
 
 /// Whether `to` lies within the view of a body facing `yaw` (`view_deg`
@@ -359,8 +384,15 @@ pub fn sense_looks_through(
             continue;
         }
         if let Err(miss) = reach(me, enemy, tuning) {
-            looks.push((who, LookOutcome::Failed(miss)));
-            continue;
+            let smoke_contact = miss == Miss::Cone
+                && veil
+                    .thin_m()
+                    .and_then(|thin_m| super::view::close_fix_contact(me, enemy, view.clock, thin_m))
+                    .is_some();
+            if !smoke_contact {
+                looks.push((who, LookOutcome::Failed(miss)));
+                continue;
+            }
         }
         // [aimpoint] Seen when some part of him shows, not only the eyes
         // or the chest: legs on a stair, a head over a wall. An enemy in
@@ -369,13 +401,31 @@ pub fn sense_looks_through(
         // cannot see what is in front of it, because the others took the
         // rays, is no fair bot.
         let mut own = RayBudget::new(LOOK_RAYS);
-        let outcome = ray_test(me, enemy, sight, veil, &mut own);
+        let (outcome, fix_at) = ray_test(me, enemy, view.clock, sight, veil, &mut own);
         rays.exempt += LOOK_RAYS - own.left;
         looks.push((who, outcome));
         if outcome == LookOutcome::Seen {
             #[cfg(test)]
-            super::smoke::tally::record_seen(me, enemy, view.clock);
-            out.push(seen_percept(enemy, view));
+            if let Some((fix_eye, their_fix)) = fix_at {
+                super::smoke::tally::looked_seen(
+                    me.place,
+                    enemy.place,
+                    super::smoke::tally::SeenLook {
+                        time: view.clock,
+                        eye: fix_eye,
+                        feet: their_fix,
+                        crouched: enemy.crouched(),
+                        yaw: enemy.yaw,
+                    },
+                );
+            } else {
+                super::smoke::tally::record_seen(me, enemy, view.clock);
+            }
+            let mut percept = seen_percept(enemy, view);
+            if let Some((_, at)) = fix_at {
+                percept.at = at;
+            }
+            out.push(percept);
         }
     }
     let hearing = cheats.hearing.max(1.0);
@@ -743,6 +793,9 @@ mod tests {
             late_ms: 0,
             known_at: 0,
             quiet_steps: 0.0,
+            capsule_crouched: false,
+            fix_feet: None,
+            colliding_with_player: false,
         }
     }
 
@@ -1877,5 +1930,124 @@ mod tests {
         assert!(heard_step(9.0, true, 0.0));
         assert!(!heard_step(9.0, true, 0.15));
         assert!(heard_step(8.0, true, 0.15));
+    }
+
+    #[test]
+    fn point_blank_colliding_enemy_in_smoke_is_seen_despite_dead_reckoning_drift_unless_walled() {
+        use crate::v026g::bots::smoke::{Clouds, Forming, MatchMs, SmokeGrenade, SmokeThrow};
+        use crate::v026g::bots::tuning::SmokeTuning;
+
+        let smoke_tuning = SmokeTuning::default();
+        let c = SmokeThrow {
+            by: 0,
+            team: 0,
+            press: MatchMs(1_000),
+            keys: 0,
+            release: None,
+            grenade: SmokeGrenade::RDG_M,
+        }
+        .cloud_at(Vec3::ZERO, |_| None);
+        let full = c.pours.0 + Forming::of(&smoke_tuning).ms(&c.shape) + 200;
+        let clouds = Clouds::new(vec![c]);
+        let veil = clouds.veil(full, &smoke_tuning);
+        let tuning = SenseTuning::default();
+        let cheats = CheatTuning::default();
+        let empty = RayTree::build(&[]);
+
+        // Authoritative world-fix positions: 0.78 m apart inside smoke, colliding chest-to-chest.
+        // Dead-reckoned feet drifted past each other to 3.8 m apart (and swapped sides!).
+        let me = PlaceView {
+            feet: Vec3::new(0.0, 0.0, 2.2),
+            fix_feet: Some(Vec3::new(0.0, 0.0, 0.0)),
+            colliding_with_player: true,
+            seen_at: full - 400,
+            velocity: [0.0, 3.0],
+            ..place(0, 0, Vec3::new(0.0, 0.0, 2.2), 0.0)
+        };
+        let enemy = PlaceView {
+            feet: Vec3::new(0.0, 0.0, -1.6),
+            fix_feet: Some(Vec3::new(0.0, 0.0, 0.78)),
+            colliding_with_player: true,
+            seen_at: full - 400,
+            velocity: [0.0, -3.0],
+            ..place(1, 1, Vec3::new(0.0, 0.0, -1.6), std::f32::consts::PI)
+        };
+        let mut v = view(vec![me.clone(), enemy.clone()], vec![]);
+        v.clock = full;
+
+        // Open world in smoke: close-fix fallback recovers sight and reports authoritative fix_feet.
+        let (percepts, looks) = sense_looks_through(
+            &me,
+            &v,
+            &empty,
+            veil,
+            &tuning,
+            &cheats,
+            0,
+            &[1],
+            &mut RayBudget::new(100),
+            &mut Rng::new(1),
+        );
+        let seen = percepts
+            .iter()
+            .find(|p| p.source == Source::Seen)
+            .unwrap_or_else(|| panic!("colliding enemy 0.78 m away in smoke must be seen: {looks:?} {percepts:?}"));
+        assert!((seen.at - Vec3::new(0.0, 0.0, 0.78)).length() < 1e-3);
+
+        // Solid wall at z = 0.4 between their authoritative fix_feet: still blocked (no wallhack).
+        let wall_between = RayTree::from_corners(vec![
+            [Vec3::new(-5.0, 0.0, 0.4), Vec3::new(5.0, 0.0, 0.4), Vec3::new(5.0, 4.0, 0.4)],
+            [Vec3::new(-5.0, 0.0, 0.4), Vec3::new(5.0, 4.0, 0.4), Vec3::new(-5.0, 4.0, 0.4)],
+        ]);
+        let (walled, walled_looks) = sense_looks_through(
+            &me,
+            &v,
+            &wall_between,
+            veil,
+            &tuning,
+            &cheats,
+            0,
+            &[1],
+            &mut RayBudget::new(100),
+            &mut Rng::new(1),
+        );
+        assert!(
+            !walled.iter().any(|p| p.source == Source::Seen),
+            "wall between fix_feet must still block sight: {walled_looks:?}"
+        );
+
+        // Not colliding and genuinely moving away from each other: no false fallback sight.
+        let me_apart = PlaceView {
+            feet: Vec3::new(0.0, 0.0, -1.6),
+            fix_feet: Some(Vec3::new(0.0, 0.0, 0.0)),
+            colliding_with_player: false,
+            velocity: [0.0, -3.0],
+            ..me.clone()
+        };
+        let enemy_apart = PlaceView {
+            feet: Vec3::new(0.0, 0.0, 2.4),
+            fix_feet: Some(Vec3::new(0.0, 0.0, 0.78)),
+            colliding_with_player: false,
+            velocity: [0.0, 3.0],
+            ..enemy.clone()
+        };
+        let mut v_apart = view(vec![me_apart.clone(), enemy_apart], vec![]);
+        v_apart.clock = full;
+        let (apart, apart_looks) = sense_looks_through(
+            &me_apart,
+            &v_apart,
+            &empty,
+            veil,
+            &tuning,
+            &cheats,
+            0,
+            &[1],
+            &mut RayBudget::new(100),
+            &mut Rng::new(1),
+        );
+        assert!(
+            !apart.iter().any(|p| p.source == Source::Seen),
+            "players genuinely running apart in smoke must stay hidden: {apart_looks:?}"
+        );
     }
 }

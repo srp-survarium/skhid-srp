@@ -1385,6 +1385,9 @@ mod tests {
             late_ms: 0,
             known_at: 1_000,
             quiet_steps: 0.0,
+            capsule_crouched: false,
+            fix_feet: None,
+            colliding_with_player: false,
         }
     }
 

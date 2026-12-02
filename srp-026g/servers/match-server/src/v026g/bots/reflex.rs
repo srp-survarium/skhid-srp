@@ -2437,13 +2437,13 @@ impl GrenadeStats {
 /// [play 20] `me` as the thrower of a throw it plans: its feet and stance now, its grenade leaving the hand after the
 /// throw's own hold, drawn at its roll (`grenade_hold`, [`arc::launch_after_ms`]).
 fn planned_thrower(me: &PlaceView, hold_ms: u32) -> arc::Thrower {
-    arc::Thrower { feet: me.feet, crouched: me.crouched(), launch_ms: arc::launch_after_ms(hold_ms) }
+    arc::Thrower { feet: me.feet, crouched: me.throw_crouched(), launch_ms: arc::launch_after_ms(hold_ms) }
 }
 
 /// Real frag tap reach from `me` over `target_y`, at least `c.grenade_m.1`.
 fn frag_max_reach(me: &PlaceView, target_y: f32, c: &CombatTuning) -> f32 {
     let thrower =
-        arc::Thrower { feet: me.feet, crouched: me.crouched(), launch_ms: arc::launch_after_ms(0) };
+        arc::Thrower { feet: me.feet, crouched: me.throw_crouched(), launch_ms: arc::launch_after_ms(0) };
     thrower
         .max_range(arc::Grenade::bots(), target_y.min(thrower.release_y()))
         .unwrap_or(c.grenade_m.1)
@@ -2545,6 +2545,10 @@ fn weigh_throw(
     weigh_view(me, view, at, view_yp, error, c, hold_ms, mates, ground, Some(c.grenade_off_m))
 }
 
+/// Maximum horizontal coasting speed before pulling the pin on a smoke or frag throw, m/s.
+/// Waiting for movement blend to settle prevents releasing while sliding past a doorframe or corner.
+const THROW_SETTLE_MPS: f32 = 0.5;
+
 /// [play 20] The checks of [`weigh_throw`] for the view `(yaw, pitch)` of a
 /// throw at `at`, the first contact to be within `off_m` of the place (none: anywhere, [`ArcPick::Away`]).
 #[allow(clippy::too_many_arguments)]
@@ -2562,6 +2566,8 @@ fn weigh_view(
 ) -> Result<(), Refuse> {
     const WALL_BANK_CONTACT_M: f32 = 7.0;
     const WALL_BANK_REST_M: f32 = 8.5;
+    const WALL_BOUNCE_REST_MAX_M: f32 = 6.0;
+    const FLOOR_ROLL_TOL_M: f32 = 2.0;
     let by = planned_thrower(me, hold_ms);
     let flight = arc::Flight::thrown(&by, yaw + error.0, pitch + error.1);
     let contact = flight.first_contact(ground, flight.max_s).ok_or(Refuse::Nowhere)?;
@@ -2598,14 +2604,49 @@ fn weigh_view(
             return Err(Refuse::Wall);
         }
     }
-    if off_m.is_some_and(|off_m| landing.contact.point.distance_xz(at) > off_m) {
-        return Err(Refuse::Off);
+    if let Some(off_m) = off_m {
+        if landing.contact.point.distance_xz(at) > off_m {
+            return Err(Refuse::Off);
+        }
+        let half = flight.grenade.half_health_m();
+        let wall_rest_max = if half > 0.0 {
+            WALL_BOUNCE_REST_MAX_M.min(half)
+        } else {
+            WALL_BOUNCE_REST_MAX_M
+        };
+        if landing.contact.is_wall() {
+            if (landing.rest - at).length() > off_m.min(wall_rest_max) {
+                return Err(Refuse::Off);
+            }
+        } else {
+            // Non-wall contact: reject throws whose flown rest deflects backward/sideways off
+            // another obstacle or ends on a different elevation far from `at`, while tolerating
+            // level forward roll along the throw heading (where 60 Hz floor skims can roll far on
+            // open flat planes).
+            let slide = landing.rest - landing.contact.point;
+            let flat_forward_skim = (landing.rest.y - at.y).abs() <= 2.5
+                && (landing.rest.y - landing.contact.point.y).abs() <= 1.5
+                && landing.heading.dot(landing.heading) > 0.25
+                && {
+                    let along = slide.x * landing.heading.x + slide.z * landing.heading.z;
+                    let side = (slide.x - landing.heading.x * along)
+                        .hypot(slide.z - landing.heading.z * along);
+                    along >= 0.0 && side <= 1.5
+                };
+            let rest_limit = off_m + FLOOR_ROLL_TOL_M;
+            if !flat_forward_skim && (landing.rest - at).length() > rest_limit {
+                return Err(Refuse::Off);
+            }
+        }
     }
     let mate = mates.then(|| mate_in_blast(me, view, &landing, c));
-    match mate.flatten() {
-        Some((mate, zone_m)) => Err(Refuse::Mate(mate, Some((zone_m * 10.0).round() as u16))),
-        None => Ok(()),
+    if let Some((mate, zone_m)) = mate.flatten() {
+        return Err(Refuse::Mate(mate, Some((zone_m * 10.0).round() as u16)));
     }
+    if !flight.clear_throw(by.eye(), &landing.contact, ground) {
+        return Err(Refuse::Wall);
+    }
+    Ok(())
 }
 
 /// [G2] Where the flat arc to `at` is refused for the thrower's blast, a
@@ -2713,11 +2754,34 @@ fn search_arc(
     None
 }
 
+/// Conservative yaw angle a bot of `skill` can complete turning through in `remaining_ms`
+/// before grenade launch (accounting for one tick of input latency, motor turn acceleration,
+/// skill turn-speed cap, and ease-out settling), radians.
+fn reachable_away_yaw_rad(remaining_ms: u32, skill: f32) -> f32 {
+    let feel = super::motor::Feel::default();
+    let cap = feel.max_turn_speed
+        + skill.clamp(0.0, 1.0) * (feel.max_turn_speed_top - feel.max_turn_speed).max(0.0);
+    let accel = feel.max_turn_accel.max(1.0);
+    let eff_s = (remaining_ms as f32 / 1000.0 - 0.05).max(0.0);
+    if eff_s <= 0.0 {
+        return 0.0;
+    }
+    let t_ramp = cap / accel;
+    let raw = if eff_s <= t_ramp {
+        0.5 * accel * eff_s * eff_s
+    } else {
+        0.5 * accel * t_ramp * t_ramp + cap * (eff_s - t_ramp)
+    };
+    (raw * 0.8).min(std::f32::consts::PI)
+}
+
 /// [A260] An arc away from the place, for a throw that can no longer be taken back (`grenade_commit`) and whose place no
-/// arc reaches now: the first view turned 0, ±45, ±90, ±135 or 180 degrees from the bearing to the place, at pitches of
-/// 35, 20, 10 then 0 degrees (flat/low pitches keep indoor redirects under 2.5-3.0 m ceilings from bouncing back), whose
-/// landing passes [`weigh_view`] with no place (the thrower out of his own blast, no steep wall near him, no teammate
-/// in it). At most 32 traces.
+/// arc reaches now: the first view turned 0, ±20, ±45, ±90, ±135 or 180 degrees from the bearing to the place (plus the
+/// bot's current yaw when already turned), restricted to yaws reachable from `me.yaw` within `max_yaw_rad` before launch
+/// so a cooked frag is never released mid-turn into a wall, at pitches of 35, 20, 10 then 0 degrees (flat/low pitches keep
+/// indoor redirects under 2.5-3.0 m ceilings from bouncing back), whose landing passes [`weigh_view`] with no place (the
+/// thrower out of his own blast, no steep wall near him, no teammate in it).
+#[allow(clippy::too_many_arguments)]
 fn away_arc(
     me: &PlaceView,
     view: &MatchView,
@@ -2725,16 +2789,25 @@ fn away_arc(
     error: (f32, f32),
     c: &CombatTuning,
     hold_ms: u32,
+    max_yaw_rad: f32,
     ground: &dyn arc::Ground,
 ) -> Option<ArcPick> {
-    const DYAWS_DEG: [f32; 8] = [0.0, 45.0, -45.0, 90.0, -90.0, 135.0, -135.0, 180.0];
+    const DYAWS_DEG: [f32; 10] = [0.0, 20.0, -20.0, 45.0, -45.0, 90.0, -90.0, 135.0, -135.0, 180.0];
     const PITCHES_DEG: [f32; 4] = [35.0, 20.0, 10.0, 0.0];
     let bearing = bearing_to(me, at, hold_ms);
-    DYAWS_DEG
-        .iter()
-        .flat_map(|dyaw| PITCHES_DEG.iter().map(move |pitch| (dyaw.to_radians(), pitch.to_radians())))
-        .find(|&(dyaw, pitch)| weigh_view(me, view, at, (bearing + dyaw, pitch), error, c, hold_ms, true, ground, None).is_ok())
-        .map(|(dyaw, pitch)| ArcPick::Away { dyaw, pitch })
+    let current_dyaw = super::kin::wrap(me.yaw - bearing - error.0);
+    let candidates = std::iter::once(current_dyaw)
+        .chain(DYAWS_DEG.iter().map(|d| d.to_radians()))
+        .filter(|&dyaw| super::kin::wrap(bearing + dyaw + error.0 - me.yaw).abs() <= max_yaw_rad + 1e-4);
+    for dyaw in candidates {
+        for &pitch_deg in &PITCHES_DEG {
+            let pitch = pitch_deg.to_radians();
+            if weigh_view(me, view, at, (bearing + dyaw, pitch), error, c, hold_ms, true, ground, None).is_ok() {
+                return Some(ArcPick::Away { dyaw, pitch });
+            }
+        }
+    }
+    None
 }
 
 /// [play 20] The arc for one place: the flat arc if it passes every check;
@@ -3257,6 +3330,9 @@ pub struct Reflex {
     /// under way.
     smoke_key: Option<u32>,
     smoke_throw: Option<SmokeThrowing>,
+    /// Cooldown after a pre-press smoke re-verification abort so `think` does not immediately restart
+    /// the same blocked smoke and stall the bot in a stop-abort loop.
+    smoke_abort_until: u32,
     /// [A208] A hold for a cloud under way.
     cloud_hold: Option<CloudHolding>,
     /// [A208] The crossing of the last hold that ended and when: a mate's cloud holds it there no second time.
@@ -4423,7 +4499,13 @@ impl Reflex {
     pub fn can_smoke(&self) -> bool {
         // [Gap 7] No throw with both hands broken (0x2E40EC), as of its last tick.
         let hands = self.last_tick.is_none_or(|now| !self.hands_broken(now));
-        hands && self.smoke_key.is_some() && self.smoke_throw.is_none() && self.throw.is_none() && self.cloud_hold.is_none()
+        let cooled = self.last_tick.is_none_or(|now| now >= self.smoke_abort_until);
+        hands
+            && cooled
+            && self.smoke_key.is_some()
+            && self.smoke_throw.is_none()
+            && self.throw.is_none()
+            && self.cloud_hold.is_none()
     }
 
     /// [A208 `smoke.wait_for_cloud`] Whether it holds for a cloud now.
@@ -4494,6 +4576,9 @@ impl Reflex {
     /// With `wait` (`smoke::CloudWait::of`, `smoke.wait_for_cloud`), after the launch it holds short of the plan's
     /// crossing until the cloud hides the line.
     pub fn start_smoke(&mut self, plan: super::smoke::SmokePlan, now: u32, wait: Option<super::smoke::CloudWait>) -> bool {
+        if now < self.smoke_abort_until {
+            return false;
+        }
         let Some(key) = self.smoke_key.filter(|_| self.can_smoke()) else {
             return false;
         };
@@ -4538,10 +4623,67 @@ impl Reflex {
         self.sniper_smokes
     }
 
-    /// [smoke] A smoke throw's tick ([`SmokeThrowing`]): the bot stands, turns to the plan's view, holds the key
-    /// `smoke_hold_ms` (the humans' median: no draw) once within `grenade_within_deg`, lets go, and keeps the
-    /// look to the launch (`arc::launch_after_ms` of that hold) and `grenade_look_after_ms` more. Given up after `grenade_give_up_ms` without
-    /// a press. `None`: no smoke throw this tick.
+    /// Re-verifies a planned smoke throw from `me`'s settled feet and actual crouch height just
+    /// before pulling the pin: first re-flies the planned `(yaw, pitch)` directly (avoiding
+    /// roll-compounding from re-aiming at `plan.at` which is the rolled `rest`), then falls back to
+    /// up to 3 bounded `Reach::aim` probes (`plan.at`, then ±1.5 m along `plan.line`) only if the
+    /// planned arc now clips or bounces short after coasting. Rejects blocked arcs and near-thrower
+    /// wall bounces (`smoke_landing_ok`).
+    fn reverify_smoke_aim(
+        mesh: &mapdata::RayTree,
+        me: &PlaceView,
+        plan: &super::smoke::SmokePlan,
+        hold_ms: u32,
+    ) -> Option<super::smoke::SmokeAim> {
+        let reach = super::smoke::Reach {
+            mesh,
+            grenade: *super::smoke::SmokeGrenade::of_game_data(),
+            thrower: arc::Thrower {
+                feet: me.feet,
+                crouched: me.throw_crouched(),
+                launch_ms: arc::launch_after_ms(hold_ms),
+            },
+        };
+        if let Some(aim) = reach.check_aim(plan.aim.yaw, plan.aim.pitch)
+            && super::smoke::smoke_landing_ok(me.feet, plan.at, aim.rest)
+        {
+            return Some(aim);
+        }
+        if let Some(aim) = reach.aim(plan.at)
+            && super::smoke::smoke_landing_ok(me.feet, plan.at, aim.rest)
+        {
+            return Some(aim);
+        }
+        // Up to 2 bounded fallback probes shifted ±1.5 m along the planned smoke line.
+        let along = Vec3::new(plan.line.eye.x - plan.line.target.x, 0.0, plan.line.eye.z - plan.line.target.z);
+        let len = along.x.hypot(along.z);
+        if len <= 1e-3 {
+            return None;
+        }
+        let unit = along * (1.0 / len);
+        for shift in [1.5_f32, -1.5_f32] {
+            let probe = plan.at + unit * shift;
+            let Some(floor) = reach.floor(probe) else {
+                continue;
+            };
+            let Some(aim) = reach.aim(floor) else {
+                continue;
+            };
+            if super::smoke::smoke_landing_ok(me.feet, floor, aim.rest)
+                && aim.rest.distance_xz(plan.at) <= 4.0
+            {
+                return Some(aim);
+            }
+        }
+        None
+    }
+
+    /// [smoke] A smoke throw's tick ([`SmokeThrowing`]): the bot stands, waits for coasting
+    /// horizontal speed to settle, turns to the plan's view, re-verifies the arc from its settled
+    /// stance, holds the key `smoke_hold_ms` (the humans' median: no draw) once within
+    /// `grenade_within_deg`, lets go, and keeps the look to the launch (`arc::launch_after_ms` of
+    /// that hold) and `grenade_look_after_ms` more. Given up after `grenade_give_up_ms` without a
+    /// press. `None`: no smoke throw this tick.
     fn smoke_throwing(
         &mut self,
         me: &PlaceView,
@@ -4552,7 +4694,7 @@ impl Reflex {
         settle_s: f32,
     ) -> Option<Override> {
         let mut t = self.smoke_throw?;
-        let look = me.eye() + arc::view_forward(t.plan.aim.yaw, t.plan.aim.pitch) * 10.0;
+        let mut look = me.eye() + arc::view_forward(t.plan.aim.yaw, t.plan.aim.pitch) * 10.0;
         let hold_ms = c.smoke_hold_ms;
         let mut keys = 0;
         match t.phase {
@@ -4600,9 +4742,42 @@ impl Reflex {
                 super::smoke::tally::thrown(me.team, t.plan.for_use, false);
                 return None;
             }
-            SmokePhase::Turning if off_by(me, look, (0.0, 0.0)) <= c.grenade_within_deg.to_radians() => {
-                t.phase = SmokePhase::Held(now);
-                keys = t.key;
+            SmokePhase::Turning
+                if me.speed() <= THROW_SETTLE_MPS
+                    && off_by(me, look, (0.0, 0.0)) <= c.grenade_within_deg.to_radians() =>
+            {
+                if let Some(mesh) = self.sight.ground() {
+                    let Some(aim) = Self::reverify_smoke_aim(&mesh, me, &t.plan, hold_ms) else {
+                        log::debug!(
+                            "reflex: cancelling smoke throw ({:?}) before press: re-verified arc blocked or too close",
+                            t.plan.for_use
+                        );
+                        self.smoke_throw = None;
+                        self.smoke_abort_until = now.saturating_add(4_000);
+                        self.smoke_notes.push(format!(
+                            "gave up a smoke for {:?}: re-verified arc blocked or too close",
+                            t.plan.for_use
+                        ));
+                        #[cfg(test)]
+                        super::smoke::tally::thrown(me.team, t.plan.for_use, false);
+                        return None;
+                    };
+                    t.plan.aim = aim;
+                    look = me.eye() + arc::view_forward(aim.yaw, aim.pitch) * 10.0;
+                    if off_by(me, look, (0.0, 0.0)) <= c.grenade_within_deg.to_radians() {
+                        t.phase = SmokePhase::Held(now);
+                        keys = t.key;
+                    } else if now >= t.started + c.grenade_give_up_ms {
+                        self.smoke_throw = None;
+                        self.smoke_notes.push(format!("gave up a smoke for {:?}: the view did not come round", t.plan.for_use));
+                        #[cfg(test)]
+                        super::smoke::tally::thrown(me.team, t.plan.for_use, false);
+                        return None;
+                    }
+                } else {
+                    t.phase = SmokePhase::Held(now);
+                    keys = t.key;
+                }
             }
             SmokePhase::Turning if now >= t.started + c.grenade_give_up_ms => {
                 self.smoke_throw = None;
@@ -6459,9 +6634,16 @@ impl Reflex {
         let mut checks_left = MAX_EXTRA_CHECKS;
 
         over_ground(mesh, at.y, |ground| {
-            if me.crouched() && checks_left > 0 {
+            let can_stand_here = sit.tactics.is_none_or(|tactics| {
+                tactics
+                    .world
+                    .grid
+                    .locate(me.feet, 1.5)
+                    .is_none_or(|node| tactics.world.grid.can_stand(node))
+            });
+            if me.crouched() && !me.capsule_crouched && can_stand_here && checks_left > 0 {
                 checks_left -= 1;
-                let standing = PlaceView { keys: me.keys & !key::CROUCH, ..me.clone() };
+                let standing = me.as_standing();
                 if weigh_throw(&standing, view, at, error, c, hold_ms, true, ground).is_ok() {
                     return Some((true, None));
                 }
@@ -6487,7 +6669,7 @@ impl Reflex {
                     continue;
                 }
                 checks_left -= 1;
-                let stepped = PlaceView { feet: pos, keys: me.keys & !key::CROUCH, ..me.clone() };
+                let stepped = PlaceView { feet: pos, ..me.as_standing() };
                 if weigh_throw(&stepped, view, at, error, c, hold_ms, true, ground).is_ok() {
                     return Some((
                         true,
@@ -6521,6 +6703,25 @@ impl Reflex {
     /// Whether a frag or smoke throw is currently active (including pre-press turning).
     pub fn throwing_or_smoking(&self) -> bool {
         self.throw.is_some() || self.smoke_throw.is_some()
+    }
+
+    /// Cancels any unpressed (`Turning` / pre-pin-pull) frag or smoke throw when an emergency
+    /// override (`grenade_threat`, `carrier_strike`, `unstick`) takes over; never cancels an
+    /// already-pressed/pinned throw. Returns whether an unpressed throw was cancelled.
+    pub fn cancel_unpressed_throw(&mut self, reason: &str) -> bool {
+        let mut cancelled = false;
+        if self.throw.is_some_and(|t| t.pressed.is_none()) {
+            log::debug!("reflex: cancelling unpressed frag throw on {reason}");
+            self.throw = None;
+            cancelled = true;
+        }
+        if let Some(t) = self.smoke_throw.filter(|t| matches!(t.phase, SmokePhase::Turning)) {
+            log::debug!("reflex: cancelling unpressed smoke throw ({:?}) on {reason}", t.plan.for_use);
+            self.smoke_throw = None;
+            self.smoke_notes.push(format!("gave up a smoke for {:?}: {reason}", t.plan.for_use));
+            cancelled = true;
+        }
+        cancelled
     }
 
     /// [G2] The arc for `throw`'s place searched again from where the
@@ -6561,13 +6762,16 @@ impl Reflex {
         c: &CombatTuning,
         why: Refuse,
         after: bool,
+        max_away_yaw_rad: f32,
     ) -> Option<ArcPick> {
         self.grenade_stats.committed[usize::from(after)] += 1;
         let found = match self.repick(mesh, throw, me, view, c, why) {
             Some(pick) => Some((pick, 2)),
             None if matches!(why, Refuse::Thrower | Refuse::Wall | Refuse::Mate(..)) => {
-                over_ground(mesh, throw.at.y, |ground| away_arc(me, view, throw.at, throw.error, c, throw.hold_ms, ground))
-                    .map(|pick| (pick, 3))
+                over_ground(mesh, throw.at.y, |ground| {
+                    away_arc(me, view, throw.at, throw.error, c, throw.hold_ms, max_away_yaw_rad, ground)
+                })
+                .map(|pick| (pick, 3))
             }
             None => None,
         };
@@ -6617,6 +6821,7 @@ impl Reflex {
         now: u32,
         c: &CombatTuning,
         settle_s: f32,
+        skill: f32,
     ) -> Option<Override> {
         const FRAG_ABORT_CLOSE_M: f32 = 10.0;
         self.held_ms = 0;
@@ -6659,7 +6864,7 @@ impl Reflex {
         // [A260] A pressed throw that can no longer be taken back keeps its last pitch too.
         let thrower_view_storage;
         let thrower_me = if throw.stand && me.crouched() && throw.pressed.is_none() {
-            thrower_view_storage = PlaceView { keys: me.keys & !key::CROUCH, ..me.clone() };
+            thrower_view_storage = me.as_standing();
             &thrower_view_storage
         } else {
             me
@@ -6754,10 +6959,12 @@ impl Reflex {
             }
             None => {}
             Some(pressed) => {
+                let launch = pressed + arc::launch_after_ms(throw.hold_ms);
+                let max_away_yaw = reachable_away_yaw_rad(launch.saturating_sub(now), skill);
                 if now < pressed + throw.hold_ms {
                     // [A260] The throw has started: it goes, where the view is at the launch.
                     if let Err(why) = weigh(true, throw.pick)
-                        && let Some(pick) = self.refind(mesh.as_deref(), &throw, me, view, c, why, false)
+                        && let Some(pick) = self.refind(mesh.as_deref(), &throw, me, view, c, why, false, max_away_yaw)
                     {
                         throw.pick = pick;
                         if let Some((_, turned)) = throw_view_of(me, throw.at, c, throw.hold_ms, pick) {
@@ -6834,11 +7041,11 @@ impl Reflex {
                             o.z
                         ));
                     }
-                } else if committed && now < pressed + arc::launch_after_ms(throw.hold_ms) {
+                } else if committed && now < launch {
                     // [A260] Weighed to the launch: the grenade leaves along the view then, whatever the key does, and
                     // the thrower's own step can have put a face before it since the let-go.
                     if let Err(why) = weigh(true, throw.pick)
-                        && let Some(pick) = self.refind(mesh.as_deref(), &throw, me, view, c, why, true)
+                        && let Some(pick) = self.refind(mesh.as_deref(), &throw, me, view, c, why, true, max_away_yaw)
                     {
                         throw.pick = pick;
                         if let Some((_, turned)) = throw_view_of(me, throw.at, c, throw.hold_ms, pick) {
@@ -6847,7 +7054,7 @@ impl Reflex {
                         }
                     }
                 }
-                if now >= pressed + arc::launch_after_ms(throw.hold_ms) + c.grenade_look_after_ms && throw.released
+                if now >= launch + c.grenade_look_after_ms && throw.released
                 {
                     self.throw = None;
                     return None;
@@ -7690,7 +7897,7 @@ impl Reflex {
         let floor = aim.angle(aim.error_deg, skill, class).to_radians();
         // Play 20: a throw under way has the look and the hands.
         if let Some(throw) = self.throw
-            && let Some(over) = self.throwing(throw, me, view, memory, now, c, settle_s)
+            && let Some(over) = self.throwing(throw, me, view, memory, now, c, settle_s, skill)
         {
             return over;
         }
@@ -8954,6 +9161,9 @@ mod tests {
             late_ms: 0,
             known_at: 0,
             quiet_steps: 0.0,
+            capsule_crouched: false,
+            fix_feet: None,
+            colliding_with_player: false,
         }
     }
 
@@ -14905,7 +15115,7 @@ mod tests {
             step: None,
         };
         r.throw = Some(throw);
-        assert!(r.throwing(throw, &me, &view, &memory, 1_000, &aim.combat, 0.5).is_none());
+        assert!(r.throwing(throw, &me, &view, &memory, 1_000, &aim.combat, 0.5, 0.5).is_none());
         assert!(r.throw.is_none(), "broken hands before press cancels throw");
     }
 
@@ -15481,7 +15691,7 @@ mod tests {
         let mut r = Reflex::default();
         r.hit_at = Some(1_020);
         r.throw = Some(base_throw);
-        assert!(r.throwing(base_throw, &me, &view, &Memory::default(), 1_050, &c, 0.1).is_none());
+        assert!(r.throwing(base_throw, &me, &view, &Memory::default(), 1_050, &c, 0.1, 0.5).is_none());
         assert!(r.throw.is_none());
 
         // Close direct-LOS enemy (<= 10 m) before press cancels throw.
@@ -15490,7 +15700,7 @@ mod tests {
         sense(&mut mem, &[percept(1, Vec3::new(0.0, 0.0, 7.0), 700, Source::Seen)], 700);
         sense(&mut mem, &[percept(1, Vec3::new(0.0, 0.0, 7.0), 1_050, Source::Seen)], 1_050);
         r.throw = Some(base_throw);
-        assert!(r.throwing(base_throw, &me, &view, &mem, 1_050, &c, 0.1).is_none());
+        assert!(r.throwing(base_throw, &me, &view, &mem, 1_050, &c, 0.1, 0.5).is_none());
         assert!(r.throw.is_none());
 
         // Cooked throw released at 2_200 (pressed at 1_000, hold 1_200): flushed_frag stores exact blast = pressed + fuse!
@@ -15502,7 +15712,7 @@ mod tests {
         };
         let mut r = Reflex::default();
         r.throw = Some(cooked);
-        let _ = r.throwing(cooked, &me, &view, &Memory::default(), 2_200, &c, 0.1);
+        let _ = r.throwing(cooked, &me, &view, &Memory::default(), 2_200, &c, 0.1, 0.5);
         assert_eq!(r.take_flushed_frag(), Some((Some(42), target, 1_000 + fuse)));
 
         // Quick throw released at 1_050 (pressed at 1_000, hold 0): flushed_frag also stores exact blast = pressed + fuse!
@@ -15514,7 +15724,7 @@ mod tests {
         };
         let mut r = Reflex::default();
         r.throw = Some(quick);
-        let _ = r.throwing(quick, &me, &view, &Memory::default(), 1_050, &c, 0.1);
+        let _ = r.throwing(quick, &me, &view, &Memory::default(), 1_050, &c, 0.1, 0.5);
         assert_eq!(r.take_flushed_frag(), Some((Some(42), target, 1_000 + fuse)));
 
         // ArcPick::Away redirect must NOT mark the held spot flushed.
@@ -15526,7 +15736,7 @@ mod tests {
         };
         let mut r = Reflex::default();
         r.throw = Some(away_throw);
-        let _ = r.throwing(away_throw, &me, &view, &Memory::default(), 1_500, &c, 0.1);
+        let _ = r.throwing(away_throw, &me, &view, &Memory::default(), 1_500, &c, 0.1, 0.5);
         assert_eq!(r.take_flushed_frag(), None, "ArcPick::Away redirect must not mark held spot flushed");
     }
 
@@ -15546,7 +15756,7 @@ mod tests {
         let me = body(0, 0, Vec3::ZERO, 0.0);
         let view = view_of(vec![me.clone()]);
         let c = CombatTuning::default();
-        let pick = away_arc(&me, &view, Vec3::new(0.0, 0.0, 15.0), (0.0, 0.0), &c, 0, &arc::Mesh(&mesh))
+        let pick = away_arc(&me, &view, Vec3::new(0.0, 0.0, 15.0), (0.0, 0.0), &c, 0, std::f32::consts::PI, &arc::Mesh(&mesh))
             .expect("flat/low pitch redirect under 2.4 m ceiling");
         assert!(matches!(pick, ArcPick::Away { .. }), "{pick:?}");
     }
@@ -15787,7 +15997,7 @@ mod tests {
         r.think_with(&crouched, &sit, &Memory::default(), 1_000, &aim, 0.5, &mut Rng::new(7));
         let th = r.throw.expect("stand-to-throw recovery should begin throw");
         assert!(th.stand && th.step.is_none());
-        let ov = r.throwing(th, &crouched, &view, &Memory::default(), 1_050, &aim.combat, 0.1).expect("standing override");
+        let ov = r.throwing(th, &crouched, &view, &Memory::default(), 1_050, &aim.combat, 0.1, 0.5).expect("standing override");
         assert_eq!(ov.keys & key::GRENADE, 0, "must stand before pressing GRENADE");
         assert!(ov.legs.is_some_and(|l| l.why == LegsWhy::Throwing && !l.crouch));
 
@@ -15819,7 +16029,7 @@ mod tests {
         let step = th2.step.expect("ThrowStep must be scheduled");
         assert!((step.at.x - field_me.feet.x).abs() >= 0.8);
         assert_eq!(step.deadline, 1_000 + 1_200);
-        let ov2 = r2.throwing(th2, &field_me, &f_view, &Memory::default(), 1_050, &aim.combat, 0.1).expect("step override");
+        let ov2 = r2.throwing(th2, &field_me, &f_view, &Memory::default(), 1_050, &aim.combat, 0.1, 0.5).expect("step override");
         assert!(ov2.legs.is_some_and(|l| l.why == LegsWhy::ThrowStep && !l.crouch));
 
         // 3. Wall-bank clearance decoupling: glancing wall bank with contact ~8.2 m (< 10 m grenade_land_m, >= 7.0 m)
@@ -16036,5 +16246,237 @@ mod tests {
         assert_eq!(roll_at(0.75, Some(1)), 4_000, "skill 0.75 cuts delay by 25% to 3000 ms");
         assert_eq!(roll_at(0.6, Some(0)), 5_000, "no_frag roll preserves 4000 ms at 0.6");
         assert_eq!(roll_at(0.75, Some(0)), 4_000, "no_frag roll scales -25% at 0.75");
+    }
+
+    #[test]
+    fn smoke_throw_waits_for_coasting_settle_and_aborts_on_blocked_or_short_reverify() {
+        use super::super::smoke::{PlacedBy, Reach, SmokeGrenade, SmokeLine, SmokePlan, SmokeUse};
+        use super::super::tuning::SmokeTuning;
+
+        let open_world = floor_and(&[]);
+        let aim = AimTuning::default();
+        let c = &aim.combat;
+        let target = Vec3::new(0.0, 0.0, 12.0);
+        let reach = Reach {
+            mesh: &open_world.sight,
+            grenade: SmokeGrenade::RDG_M,
+            thrower: arc::Thrower { feet: Vec3::ZERO, crouched: false, launch_ms: arc::launch_after_ms(c.smoke_hold_ms) },
+        };
+        let smoke_aim = reach.aim(target).expect("open smoke aim");
+        let plan = SmokePlan {
+            at: target,
+            aim: smoke_aim,
+            for_use: SmokeUse::CrossLane,
+            covers_m: 6.0,
+            line: SmokeLine {
+                eye: Vec3::new(0.0, 1.6, 20.0),
+                target: Vec3::new(0.0, 1.3, 12.0),
+                crossing: target,
+            },
+            placed_by: PlacedBy::Between,
+        };
+
+        // 1. Coasting speed (> THROW_SETTLE_MPS) holds Turning and does not press smoke key until settled.
+        let mut r = Reflex::default();
+        r.set_smoke_key(Some(key::QUICK[3]));
+        let mut me = PlaceView {
+            velocity: [0.0, 2.0],
+            ..body(0, 0, Vec3::ZERO, smoke_aim.yaw)
+        };
+        me.pitch = smoke_aim.pitch;
+        let view = view_of(vec![me.clone()]);
+        let mut mem = Memory::default();
+        r.look_through(&me, &view, &open_world, &mut mem, &SenseTuning::default(), &SmokeTuning::default(), 950);
+        assert!(r.start_smoke(plan, 1_000, None));
+        let o_moving = r.smoke_throwing(&me, &view, &mem, 1_050, c, 0.1).expect("turning override");
+        assert_eq!(o_moving.keys & key::QUICK[3], 0, "must wait for coasting speed to settle before press");
+        assert!(o_moving.legs.is_some_and(|l| l.why == LegsWhy::ThrowingSmoke));
+
+        // Once settled on open floor, re-verification succeeds and presses the smoke key.
+        me.velocity = [0.0, 0.0];
+        let o_settled = r.smoke_throwing(&me, &view, &mem, 1_100, c, 0.1).expect("held override");
+        assert_ne!(o_settled.keys & key::QUICK[3], 0, "settled open smoke must press key");
+
+        // 2. Wall right in front of thrower (z = 1.5 m): re-verification rejects blocked/short (< 2.5 m)
+        //    landing and aborts cleanly without pressing the smoke key.
+        let walled = floor_and(&wall_at(1.5));
+        let mut r_wall = Reflex::default();
+        r_wall.set_smoke_key(Some(key::QUICK[3]));
+        r_wall.look_through(&me, &view, &walled, &mut mem, &SenseTuning::default(), &SmokeTuning::default(), 950);
+        assert!(r_wall.start_smoke(plan, 1_000, None));
+        let o_aborted = r_wall.smoke_throwing(&me, &view, &mem, 1_050, c, 0.1);
+        assert!(o_aborted.is_none(), "blocked/short smoke must abort cleanly");
+        assert!(!r_wall.throwing_or_smoking(), "aborted smoke clears state");
+
+        // 3. Deliberate self-feet smoke (target < 2.5 m from thrower): re-verifies and presses key.
+        let close_target = Vec3::new(0.0, 0.0, 1.4);
+        let close_aim = reach.aim(close_target).expect("close self-feet aim");
+        let close_plan = SmokePlan {
+            at: close_target,
+            aim: close_aim,
+            for_use: SmokeUse::ObjectiveActor,
+            covers_m: 6.0,
+            line: SmokeLine {
+                eye: Vec3::new(0.0, 1.6, 10.0),
+                target: Vec3::new(0.0, 1.3, 1.4),
+                crossing: close_target,
+            },
+            placed_by: PlacedBy::Between,
+        };
+        let mut me_close = body(0, 0, Vec3::ZERO, close_aim.yaw);
+        me_close.pitch = close_aim.pitch;
+        let mut r_close = Reflex::default();
+        r_close.set_smoke_key(Some(key::QUICK[3]));
+        r_close.look_through(&me_close, &view, &open_world, &mut mem, &SenseTuning::default(), &SmokeTuning::default(), 950);
+        assert!(r_close.start_smoke(close_plan, 1_000, None));
+        let o_close = r_close.smoke_throwing(&me_close, &view, &mem, 1_050, c, 0.1).expect("close smoke presses");
+        assert_ne!(o_close.keys & key::QUICK[3], 0, "deliberate close defensive smoke must not abort");
+    }
+
+    #[test]
+    fn frag_weigh_view_rejects_wall_bounce_resting_far_from_target_and_away_arc_respects_turn_rate() {
+        let c = CombatTuning::default();
+        let me = body(0, 0, Vec3::ZERO, 0.0);
+        let view = view_of(vec![me.clone()]);
+
+        // Wall at z = 13.0 m, target at z = 20.0 m: first contact is 7.0 m from target (within
+        // grenade_off_m = 8.0 m) and >= 10 m from thrower (clear of grenade_land_m/wall_m), yet the
+        // wall bounce drops the grenade at z ~ 12.9 m (> 6.0 m off target) -> Refuse::Off!
+        let wall13 = floor_and(&wall_at(13.0));
+        let target = Vec3::new(0.0, 0.0, 20.0);
+        let view_yp = throw_view(&me, target, &c, HOLD_MS).expect("flat view");
+        assert_eq!(
+            weigh_view(&me, &view, target, view_yp, (0.0, 0.0), &c, HOLD_MS, false, &arc::Mesh(&wall13.sight), Some(c.grenade_off_m)),
+            Err(Refuse::Off)
+        );
+
+        // Turn-rate reachability for late ArcPick::Away redirects.
+        assert_eq!(reachable_away_yaw_rad(0, 0.5), 0.0);
+        assert!(reachable_away_yaw_rad(150, 0.5) < 45.0_f32.to_radians());
+        assert!(reachable_away_yaw_rad(800, 0.5) >= 90.0_f32.to_radians());
+
+        // Wall 4 m ahead across x in [-100, 100]: only turning >= 90 deg clears it.
+        // With a tight remaining turn budget (25 deg), away_arc refuses unreachable 90/180 deg turns;
+        // with full turn budget (PI), it finds a safe away redirect.
+        let close_wall = floor_and(&wall_at(4.0));
+        assert_eq!(
+            away_arc(&me, &view, target, (0.0, 0.0), &c, 0, 25.0_f32.to_radians(), &arc::Mesh(&close_wall.sight)),
+            None
+        );
+        assert!(
+            away_arc(&me, &view, target, (0.0, 0.0), &c, 0, std::f32::consts::PI, &arc::Mesh(&close_wall.sight)).is_some()
+        );
+    }
+
+    #[test]
+    fn frag_pre_pin_brakes_and_capsule_crouch_and_emergency_cancel_work() {
+        use super::super::smoke::{PlacedBy, SmokeAim, SmokeLine, SmokePlan, SmokeUse};
+
+        let c = CombatTuning::default();
+        let target = Vec3::new(0.0, 0.0, 18.0);
+        let (yaw, pitch) = throw_view(&body(0, 0, Vec3::ZERO, 0.0), target, &c, HOLD_MS).expect("flat view");
+        let base_throw = Throw {
+            at: target,
+            started: 1_000,
+            hold_ms: HOLD_MS,
+            pressed: None,
+            error: (0.0, 0.0),
+            released: false,
+            pitch: Some(pitch),
+            pick: ArcPick::Flat,
+            source: PlaceSource::Held,
+            spot: None,
+            push_safe: true,
+            stand: false,
+            step: None,
+        };
+
+        // 1. Pre-pin frag turning does NOT claim LegsWhy::Throwing (which would drop bot.route and
+        //    kill sprint before pressing); once GRENADE is pressed, LegsWhy::Throwing brakes to launch.
+        let me_turning = PlaceView {
+            velocity: [0.0, 2.0],
+            pitch,
+            ..body(0, 0, Vec3::ZERO, yaw + 1.0)
+        };
+        let view = view_of(vec![me_turning.clone()]);
+        let mut r = Reflex::default();
+        r.throw = Some(base_throw);
+        let ov_turning = r.throwing(base_throw, &me_turning, &view, &Memory::default(), 1_050, &c, 0.1, 0.5).expect("turning");
+        assert_eq!(ov_turning.keys & key::GRENADE, 0, "still turning toward target");
+        assert!(ov_turning.legs.is_none(), "pre-press frag turning must not drop route via LegsWhy::Throwing");
+
+        let me_aligned = PlaceView { yaw, ..me_turning };
+        let view_aligned = view_of(vec![me_aligned.clone()]);
+        let th_next = r.throw.expect("throw still active");
+        let ov_press = r.throwing(th_next, &me_aligned, &view_aligned, &Memory::default(), 1_100, &c, 0.1, 0.5).expect("press");
+        assert_ne!(ov_press.keys & key::GRENADE, 0, "aligned frag throw pulls pin");
+        assert!(ov_press.legs.is_some_and(|l| l.why == LegsWhy::Throwing), "pressed frag throw brakes to launch");
+
+        // 1b. Smoke re-verification re-flies the planned (yaw, pitch) directly so a long flat-ground
+        //     roll (where plan.at = aim.rest lies metres past first contact) never compounds roll
+        //     and aborts a valid smoke.
+        let open_world = floor_and(&[]);
+        let reach = super::super::smoke::Reach {
+            mesh: &open_world.sight,
+            grenade: *super::super::smoke::SmokeGrenade::of_game_data(),
+            thrower: arc::Thrower {
+                feet: Vec3::ZERO,
+                crouched: false,
+                launch_ms: arc::launch_after_ms(c.smoke_hold_ms),
+            },
+        };
+        let floor_aim = Vec3::new(0.0, 0.0, 14.0);
+        let planned_aim = reach.aim(floor_aim).expect("planned open smoke");
+        let rolled_plan = SmokePlan {
+            at: planned_aim.rest,
+            aim: planned_aim,
+            for_use: SmokeUse::CrossLane,
+            covers_m: 8.0,
+            line: SmokeLine {
+                eye: Vec3::new(0.0, 1.6, 25.0),
+                target: Vec3::new(0.0, 1.3, 14.0),
+                crossing: floor_aim,
+            },
+            placed_by: PlacedBy::MidLine,
+        };
+        let still_me = body(0, 0, Vec3::ZERO, planned_aim.yaw);
+        let reverified = Reflex::reverify_smoke_aim(&open_world.sight, &still_me, &rolled_plan, c.smoke_hold_ms)
+            .expect("planned (yaw, pitch) must pass reverify directly without roll-compounding");
+        assert!((reverified.yaw - planned_aim.yaw).abs() < 1e-5);
+        assert!((reverified.pitch - planned_aim.pitch).abs() < 1e-5);
+
+        // 2. Actual capsule crouch height (even with keys == 0) uses crouched 1.29 m release point.
+        let capsule_crouched = PlaceView {
+            keys: 0,
+            capsule_crouched: true,
+            ..body(0, 0, Vec3::ZERO, 0.0)
+        };
+        assert!(!capsule_crouched.crouched());
+        assert!(capsule_crouched.throw_crouched());
+        assert!((planned_thrower(&capsule_crouched, HOLD_MS).release_y() - arc::RELEASE_UP_M.1).abs() < 1e-4);
+
+        // 3. Emergency cancel: cancels Turning frag/smoke throws, never cancels pressed/held throws.
+        let mut r_cancel = Reflex::default();
+        r_cancel.throw = Some(base_throw);
+        assert!(r_cancel.cancel_unpressed_throw("grenade_threat"));
+        assert!(r_cancel.throw.is_none());
+
+        r_cancel.throw = Some(Throw { pressed: Some(1_050), ..base_throw });
+        assert!(!r_cancel.cancel_unpressed_throw("grenade_threat"));
+        assert!(r_cancel.throw.is_some(), "already-pressed frag throw must not cancel");
+
+        let smoke_plan = SmokePlan {
+            at: target,
+            aim: SmokeAim { yaw, pitch, rest: target },
+            for_use: SmokeUse::CrossLane,
+            covers_m: 6.0,
+            line: SmokeLine { eye: target, target, crossing: target },
+            placed_by: PlacedBy::Between,
+        };
+        r_cancel.throw = None;
+        r_cancel.set_smoke_key(Some(key::QUICK[3]));
+        assert!(r_cancel.start_smoke(smoke_plan, 1_000, None));
+        assert!(r_cancel.cancel_unpressed_throw("unstick"));
+        assert!(!r_cancel.throwing_or_smoking());
     }
 }

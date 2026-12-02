@@ -905,7 +905,7 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
         grenade,
         thrower: super::arc::Thrower {
             feet: me.feet,
-            crouched: me.crouched(),
+            crouched: me.throw_crouched() || bot.hurt.leg_damage.at(now) == super::legs::LegGate::Stand,
             launch_ms: super::arc::launch_after_ms(hold_ms),
         },
     };
@@ -2193,6 +2193,9 @@ mod phase_tests {
             late_ms: 0,
             known_at: 0,
             quiet_steps: 0.0,
+            capsule_crouched: false,
+            fix_feet: None,
+            colliding_with_player: false,
         }
     }
 
