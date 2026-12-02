@@ -48,7 +48,8 @@ use crate::{KITS, Part, Place, Places, Reason, Refusal, mode};
 pub use frame::{Block, Frame, PLAYER_STATE_CAP, Section, frame};
 pub use rules::{
     Battery, Container, ContainerId, FreeBattery, Gather, KillsDeaths, LastSpawns, ModeRule, Phase,
-    PlaceList, Research, ResearchUnit, Respawn, Rules, SpawnHistory, SpawnPoint, Tdm, Timed, Timelimit,
+    CatchTheBattery, PlaceList, Research, ResearchUnit, Respawn, Rules, SpawnHistory, SpawnPoint, Tdm, Timed,
+    Timelimit,
     rules,
 };
 pub use statistics::{
@@ -79,7 +80,7 @@ pub struct Context<'a> {
     /// The roster places the world's statistics and rules are for.
     pub places: usize,
     pub game_mode: u8,
-    /// Modes 2 and 3: the map's `victory_items_count`.
+    /// Modes 2, 3 and 19: the map's `victory_items_count`.
     pub batteries: usize,
     /// The map's respawn points for the mode, when known.
     pub respawn_points: Option<usize>,
@@ -118,6 +119,11 @@ pub struct Context<'a> {
     /// config's, `Params::parse`). A world of mode 13 without them is
     /// refused: its rule cannot be read.
     pub artefact_hunt: Option<&'a artefact_hunt_rule::Params>,
+    /// Mode 19: the map's Catch the Battery limits (its goal and its
+    /// batteries), which its rule's bytes are read with, as the game's own
+    /// reader reads them (the game: its rule's own; the server: the mode
+    /// config's). A world of mode 19 without them is refused.
+    pub catch_the_battery: Option<catch_battery_rule::Limits>,
 }
 
 /// What a world's player block is checked against.
@@ -170,6 +176,16 @@ impl Profile {
 /// map's batteries in modes 2 and 3, none in Team Deathmatch or Research.
 fn battery_records(context: &Context) -> usize {
     if mode::WITH_BATTERIES.contains(&context.game_mode) {
+        context.batteries
+    } else {
+        0
+    }
+}
+
+/// The batteries the registry of active objects has (a player may carry
+/// one): the map's in modes 2, 3 and 19.
+fn registry_batteries(context: &Context) -> usize {
+    if mode::CARRIED_BATTERIES.contains(&context.game_mode) {
         context.batteries
     } else {
         0
@@ -309,6 +325,38 @@ pub fn relations(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Refusal
         }
     }
     let read = Rules::read(&frame.rules(), context)?;
+    // Mode 19: the rule writes the batteries that lie; each other one in play
+    // is one player's, and none past them is anyone's.
+    if let ModeRule::CatchTheBattery(rule) = read.mode_rule() {
+        for place in rule.lying().iter().flatten().flat_map(|battery| battery.users()) {
+            user(Part::Rules, rules_at, *place)?;
+        }
+        let in_play = usize::from(rule.rule().batteries());
+        let mut carriers = [0u8; catch_battery_rule::MAX_BATTERIES];
+        for block in frame.blocks() {
+            let Some(place) = Place::new(block.place) else {
+                continue;
+            };
+            let Some(battery) = state_of(place).and_then(|(_, state)| state.inventory().carried()) else {
+                continue;
+            };
+            let number = usize::from(battery.id()).checked_sub(player_tail::FIRST_BATTERY);
+            let carried = number.filter(|&number| number < in_play && rule.lying().get(number).is_some_and(Option::is_none));
+            let Some(count) = carried.and_then(|number| carriers.get_mut(number)) else {
+                return relation(Part::Player(block.place), block.at, "a carried battery the rule has not in play or lying", place);
+            };
+            if *count != 0 {
+                return relation(Part::Player(block.place), block.at, "a battery carried twice", place);
+            }
+            *count = 1;
+        }
+        let without = (0..in_play)
+            .any(|number| rule.lying().get(number).is_some_and(Option::is_none) && carriers.get(number) == Some(&0));
+        if without {
+            return relation(Part::Rules, rules_at, "a battery in play neither lying nor carried", Place::FIRST);
+        }
+        return Ok(());
+    }
     let ModeRule::Gather(gather) = read.mode_rule() else {
         return Ok(());
     };

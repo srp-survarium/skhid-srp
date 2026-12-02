@@ -5797,8 +5797,8 @@ va	name	location	role	basis
 0x0033e2c0	survarium::oxygen_tank::~oxygen_tank	ECX	oxygenreceiver	inferred
 0x0033e3a0	survarium::oxygen_tank::action	ECX	oxygenreceiver	inferred
 0x0033e3a0	survarium::oxygen_tank::action	stack+4	pressedboolean	inferred
-0x0033e400	survarium::oxygen_tank::set_active	EDI	oxygenreceiver	inferred
-0x0033e400	survarium::oxygen_tank::set_active	AL	activeboolean	inferred
+0x0033e400	survarium::oxygen_tank::set_active	EDI	oxygen tank, from ECX at 0x33E3BB	observed
+0x0033e400	survarium::oxygen_tank::set_active	AL	new active flag at 0x33E3B8, consumed at 0x33E403	observed
 0x0033e5d0	survarium::oxygen_tank::tick	ECX	wholeoxygenreceiver	inferred
 0x0033e5d0	survarium::oxygen_tank::tick	stack+4	elapsedmilliseconds	inferred
 0x0033e680	survarium::oxygen_tank::find_influence	EAX	the oxygen tank (+28Ch the influence rows, +290h their count)	observed
@@ -6051,8 +6051,6 @@ va	name	location	role	basis
 0x00379320	vostok::network::match_client::set_connection_ports	stack+20	second low16-bit port capture	inferred
 0x00379480	vostok::network::enqueue_impl	entry ESP+4	implementation-pointer slot	observed
 0x00379480	vostok::network::enqueue_impl	entry ESP+8	source packet	observed
-0x00379640	vostok::network::match_client::enqueue	stack+4	match client receiver	inferred
-0x00379640	vostok::network::match_client::enqueue	stack+8	queued value retained in command field34 and passed to queue helper	inferred
 0x00379760	vostok::network::match_client::send_queued_packets	stack+4	match client receiver	inferred
 0x00379760	vostok::network::match_client::send_queued_packets	stack+8	32-bit send argument copied into callback capture; exact role unverified	inferred
 0x003798b0	vostok::network::match_client::send_heart_beat	ECX	match-client receiver	observed
@@ -6067,7 +6065,6 @@ va	name	location	role	basis
 0x00379f20	vostok::network::match_client::on_disconnect	ECX	match-client receiver	observed
 0x00379f20	vostok::network::match_client::on_disconnect	entry ESP+4	forwarded disconnect event	observed
 0x0037a0e0	vostok::network::match_client::new_packet	EAX	match-client receiver	observed
-0x0037a0e0	vostok::network::match_client::new_packet	entry ESP+4	channel value forwarded to initialization	observed
 0x0037a140	vostok::network::match_client::stats	EAX	match-client receiver	observed
 0x00385910	vostok::network::match_client_impl::match_client_impl	entry ESP+4	this: +0..+0AFFFFh the packet arena, +0B0000h its single_size_buffer_allocator<704> (1024 packets, ctor 0x279C40 at 0x385934)	observed
 0x003860f0	vostok::network::match_client_impl::clone_packet	ECX	implementation receiver	observed
@@ -7657,6 +7654,7 @@ va	name	location	role	basis
 0x0011b5a0	vostok::render::shader_constant_buffer::set_memory	entry ESP+4	shader_constant_buffer receiver	observed
 0x00126830	vostok::render::skeleton_model_instance_cook::on_bake_finished	entry ESP+4	the bind's first bound argument	observed
 0x00126830	vostok::render::skeleton_model_instance_cook::on_bake_finished	entry ESP+8	the cook parameters (freed here)	observed
+0x00237720	survarium::game_world_ui::on_victory_item_put_take	entry ESP+4	the game_world_ui (its records [ui+1Ch], 45FCh each)	observed
 0x00127c30	vostok::render::skeleton_combined_cook_data::skeleton_combined_cook_data	ESI	the data (F328h bytes, from profile_skin_visual_cook at 0x2045A9): +0 the bind pose's path and +118h the skeleton's (buffer_strings of 114h: begin, end, the buffer's end, then 104h bytes), +234h 20 part records of C0Ch (constructed by 0x127CB0 through the array helper 0x11100), +F324h the records in use (u8), +F325h the pushed byte	observed
 0x00127c30	vostok::render::skeleton_combined_cook_data::skeleton_combined_cook_data	entry ESP+4	a byte kept at +F325h (0 from 0x2045A7)	observed
 0x00127cb0	vostok::render::skeleton_combined_cook_data::part::part	ECX	a part record (C0Ch): +0 base_model, +114h part_name, +228h material (buffer_strings over their own 104h bytes), +33Ch..+348h four zeroed words, +34Ch the camouflage_decal_cook_parameters (0x119760); +C08h the part (on_configs_loaded writes 0 for the head, 1 + the slot table's index (0xA79870: gloves, torso, boots, pants, helmet, mask, back) for an item's and its additional_models; nothing reads +C08h directly)	observed
@@ -8566,41 +8564,7 @@ va	name	location	role	basis
 0x002d2770	survarium::game_world_core::deserialize	loop 0x2D2CB3..0x2D2D55 (the tail)	inserts every active place's current player: for each bit of the active places [core+18FD8h] (0x2D2CB3), the place record [core+18458h] + 30h x index, its current player [place + 4 x byte [place+0Ch]] gets vtable+20h (player::insert 0x1F2720 -> base_player::insert 0x2DA850, +33Fh := 1 at 0x2DA869 unconditionally) at 0x2D2D51 with link = newly active (the bit set in [ESP+7Ch], 0x2D2D21) || current player changed (byte [place+2Dh], 0x2D2D25); so after a world load (0xE8, 0x27C116) no alive player is out of the world	observed
 0x002d2770	survarium::game_world_core::deserialize	the tail's link 0 at 0x2D2D51	a place active before and after the load, its kit unchanged, gets player::insert(0) for its current player: one out of the world before the load (+33Fh 0) comes out with +33Fh 1 and no models, no player effect +0F540h and no tick lists (its time the loaded world's, base_player::deserialize 0x2DB4A5); the stock game never has an active place out of the world at a load	observed
 0x002d36b0	survarium::game_world_core::fill_match_hud_state	at 0x2D36D0..0x2D36E0	each rule's slot +44h (hud state, the game's time) in the rules vector's order (core+18824h..18828h: the config's rules order), then [core+18F54h] vtable +1Ch with the same two	observed
-0x002d36b0	survarium::game_world_core::fill_match_hud_state	entry ESP+0Ch	the time, ms	observed
-0x002d36b0	survarium::game_world_core::fill_match_hud_state	entry ESP+4	the core world: each rule of +18824h..+18828h asked through its vtable +44h (0x2D36D4), then the object at +18F54h through its +1Ch	observed
-0x002d36b0	survarium::game_world_core::fill_match_hud_state	entry ESP+8	the hud state (game_world +220h, the hud's +24h: game_world::tick 0x1F7F7A, which first writes its byte 0, the place of the network client's player or 0FFh, 0x1F7F82)	observed
-0x002d3700	survarium::game_world_core::drop_world_events_after	EDX	the core (its world events from +12744h, the last +12748h)	observed
-0x002d3700	survarium::game_world_core::drop_world_events_after	entry ESP+4	the loaded time: every event after it is dropped from the tail (the world load, 0x2D2FFE), and the re-simulation makes them again	observed
-0x002d43b0	survarium::game_world_core::new_world_event	EAX	the core's world events (core+12740h)	observed
-0x002d4540	survarium::active_objects::append	ESI	fixed vector header: begin, end, capacity end; capacity 255 entries	observed
-0x002d4540	survarium::active_objects::append	entry ESP+4	pointer to the active-object pointer to append	observed
-0x002d4540	vostok::buffer_vector<survarium::active_object *>::push_back	ESI	vector header (begin/end/capacity pointers)	observed
-0x002d4540	vostok::buffer_vector<survarium::active_object *>::push_back	entry ESP+4	address of active-object pointer to append	observed
-0x002d48b0	survarium::player_input_list::evict_oldest	EAX	list: nonempty per-place input list	verified
-0x002d48c7	survarium::player_input_list::evict_oldest.nonempty	EAX	generic list before unlink; head at +4, pool at +10; same routine called by input/seen/other pool allocators, so recognize registered input-list base before journal mutation	observed
-0x002d4e40	survarium::game_world_core::snap_player_inputs	entry ESP+4	core: game world core	verified
-0x002d4e40	survarium::game_world_core::snap_player_inputs	entry ESP+8	limit: latest permitted snapped time	verified
-0x002d4e46	survarium::game_world_core::snap_player_inputs.pending	EBX	core; core+18FCC is pending cursor, FFFFFFFF exits; walk can snap precise nodes before checking precise only on limit refusal at2D4F60; completed local pickup must also retire its matching pending cursor	observed
-0x002d55b0	survarium::pvp_match_core::pvp_match_core	stack+0x10	match options pointer, retained as borrowed field+124	observed
-0x002d55b0	survarium::pvp_match_core::pvp_match_core	stack+0x20	owned physics world stored+130; cook destroys after wrapper destructor	observed
-0x002d5ae0	survarium::player_params_modifiers_container::apply_modifier	EAX	the kit's modifiers, whose float of the index ESI is XMM0 at 0x2D5AE6 (movss xmm0,[eax+esi*4]), to which the list's node values are added at 0x2D5B33; patch 109's artefact.shared_modifier adds the shared Springs' nodes there	observed
-0x002d5ae0	survarium::player_params_modifiers_container::apply_modifier	EDI at 0x2D5B0C	the index ESI's node list (+110h + index x 14h: +4 its first node; a node {prev, next +4, index +8, value +0Ch}); the loop 0x2D5B20 sums the values into XMM1 as value + sum, in list order, with no count of what linked them (each carried Spring's passive node adds); patch 109's artefact.own_modifier	observed
-0x002d5bc0	survarium::player_params_modifiers_container::apply_modifiers	EDI at 0x2D5C46	one pair's index's node list, summed into XMM2 (0x2D5C50, XMM3 0) in list order with no count; patch 109's artefact.own_modifiers	observed
-0x002d5bc0	survarium::player_params_modifiers_container::apply_modifiers	XMM0 at 0x2D5C18	one pair's index's own kit float (movss xmm0,[ebx+eax*4], EAX the index), stored at 0x2D5C2A, its nodes added at 0x2D5C69; patch 109's artefact.shared_modifiers	observed
-0x002d5bc0	survarium::player_params_modifiers_container::apply_modifiers	stack+12	B, the base value	observed
-0x002d5bc0	survarium::player_params_modifiers_container::apply_modifiers	stack+4	the kit's modifiers (EBX in the loop)	observed
-0x002d5bc0	survarium::player_params_modifiers_container::apply_modifiers	stack+8	a vector {begin, end} of pairs {u32 index, f32 weight}	observed
-0x002d6590	survarium::animations_registry::animation_id	EAX	the pair: two resource pointers {first, second}	observed
-0x002d6590	survarium::animations_registry::animation_id	stack+4	the registry (map at +E030h)	observed
-0x002d6990	survarium::base_player::base_player	entry ESP+4	destination storage, copied to EBP at 0x2D6995	observed
-0x002d7650	survarium::base_player::tick_active_object	at 0x2D7655	a pending object (+12Ch) other than held is asked vtable+0(player) first and dropped (pending = held) when it says no; a client weapon's (vtable 0xA04174 +0 = 0x301CA0) always says yes	observed
-0x002d77c0	survarium::base_player::on_player_death	ECX	live player before remove_alive(1) and inventory death callback; ret 4	observed
-0x002d7800	survarium::base_player::on_fire	ECX, entry ESP+4	the player + 110h (vtable 0xA10B1C; called by instant_fire through [weapon+594h] slot +4 at 0x2E258D), the pellet count; held weapon [ECX+18h], inventory [ECX-4] selected slot +170h	observed
-0x002d7800	survarium::base_player::on_fire	ESI at 0x2D7843	the player + 110h (ECX's copy), entry ESP+4 the count at the site's ESP+14h; the handler is called (slot +8, 0x2D78A5, its only caller) when core+18FA8h is not 0, with the place [esi+4] and kit [esi+5]	observed
-0x002d8220	survarium::base_player::on_physical_controller_landing	ECX at 0x2D8220	its ret 4 at 0x2D84AE (after add esp,6Ch) is reachable from the entry with nothing pushed; patch 109's artefact.landing exits there (Onyx II)	observed
-0x002d84c0	survarium::base_player::detect_usable_object	entry ESP+4	the player ([+33Ch] alive, else 0 at once; +350h its physics world, +47Ch the eye, +46Ch the view, +130h the user data can_use gets)	observed
-0x002d84c0	survarium::base_player::detect_usable_object	entry ESP+8	the point (float3*, or 0): the result's hit point, written when one is found (apply_new_input 0x2D88E8 gives one, the prompt 0x246FCB and the use's tick 0x2D86AA give 0)	observed
-0x002d86e0	survarium::base_player::apply_new_input	ECX	live player; incoming input is copied at 0x2D875F/0x2D876C before quick-slot processing	observed
+0x002677f0	survarium::match_time_vi_spawn_rule::on_victory_item_spawned [descriptive]	ECX	the match_time_vi_spawn_rule (its +1E8h the game, whose +214h the game_world_ui)	observed
 0x002d86e0	survarium::base_player::apply_new_input	at 0x2D8747: EDI, ESI, EBP	the player, the new input (+4 its actions) and the frame ([EBP+8] the time), once both early-outs are passed (a dead player 0x2D86F5; the same actions and no turn 0x2D870A..0x2D8741), before the copy to +32Ch (site technical.throw_back)	observed
 0x002d86e0	survarium::base_player::apply_new_input	at 0x2D877C: EDI, ESP+24h, EBP+8	once process_quick_slots (0x2D8777, ret 0Ch) returned: EDI the player, +330h this input's actions (patch 78's filter applied), [esp+24h] the actions before it (the copy at 0x2D8764), [ebp+8] its time; the spot's edge follows (shr eax,1Ch, 0x2D8782); patch 206's site sights.press	observed
 0x002d86e0	survarium::base_player::apply_new_input	at 0x2D88B1..0x2D88DF	a use starts only with none going ([player+134h] 0) on Use's edge: bit 21 clear in the actions before ([esp+24h]) and set in the new +330h; then detect_usable_object 0x2D84C0, its can_use (vtable+30h) and its use start (vtable+3Ch). A Use held from before starts nothing	observed
@@ -9752,6 +9716,51 @@ va	name	location	role	basis
 0x00156a80	vostok::render::find_streamable_texture_info [descriptive]	entry ESP+4	texture pointer to find	observed
 0x00153730	vostok::buffer_vector<vostok::render::streaming_ready_texture>::destroy(iterator, iterator const&)	EAX	first ready-texture entry to destroy	observed
 0x00153730	vostok::buffer_vector<vostok::render::streaming_ready_texture>::destroy(iterator, iterator const&)	EDI	pointer to the past-last entry pointer	observed
+0x002f2230	survarium::gather_victory_items_rule_cook::load_spawner [descriptive]	entry ESP+4	the spawner written (0x64 bytes, engine_malloc 0xE4F90 in 0x2F2880's loop)	observed
+0x002f2230	survarium::gather_victory_items_rule_cook::load_spawner [descriptive]	entry ESP+8	the project's victory_item_spawners entry (a binary config table)	observed
+0x002f2880	survarium::gather_victory_items_rule_cook::on_project_and_items_loaded [descriptive]	ECX	the cook	observed
+0x002f2880	survarium::gather_victory_items_rule_cook::on_project_and_items_loaded [descriptive]	entry ESP+4	the query: +38h the results' count, +12Ch + 2E0h x i result i's resource (0 the project, then the batteries)	observed
+0x002f2880	survarium::gather_victory_items_rule_cook::on_project_and_items_loaded [descriptive]	entry ESP+8	the create's argument (pushed to slot 9, 0x2F28AE)	observed
+0x00313a50	survarium::gather_victory_items_rule_core::on_event [descriptive]	ECX	the rule	observed
+0x00313a50	survarium::gather_victory_items_rule_core::on_event [descriptive]	entry ESP+4	the event type (2 handled)	observed
+0x00313a50	survarium::gather_victory_items_rule_core::on_event [descriptive]	entry ESP+8	the data: +0 the team, +4 0 put in, else taken out	observed
+0x00313a50	survarium::gather_victory_items_rule_core::on_event [descriptive]	entry ESP+0Ch	the time	observed
+0x00314000	survarium::gather_victory_items_rule_core::on_match_ready [descriptive]	ECX	the rule	observed
+0x00314000	survarium::gather_victory_items_rule_core::on_match_ready [descriptive]	entry ESP+4	the time (unused)	observed
+0x00313ca0	survarium::gather_victory_items_rule_core::serialize	ECX	the rule	observed
+0x00313ca0	survarium::gather_victory_items_rule_core::serialize	entry ESP+4	the writer	observed
+0x00313dd0	survarium::gather_victory_items_rule_core::deserialize [descriptive]	ECX	the rule	observed
+0x00313dd0	survarium::gather_victory_items_rule_core::deserialize [descriptive]	entry ESP+4	the reader (+4 its cursor)	observed
+0x00313dd0	survarium::gather_victory_items_rule_core::deserialize [descriptive]	entry ESP+8	a dword passed on to each battery's deserialize	observed
+0x003140c0	survarium::gather_victory_items_rule_core::fill_match_hud_state [descriptive]	ECX	the rule	observed
+0x003140c0	survarium::gather_victory_items_rule_core::fill_match_hud_state [descriptive]	entry ESP+4	the hud state (game_world_ui+24h)	observed
+0x002f5570	survarium::shared_statistics::on_victory_item_event	EAX	the shared statistics (the handler's +8)	observed
+0x002f5570	survarium::shared_statistics::on_victory_item_event	DL	the place	observed
+0x002f5570	survarium::shared_statistics::on_victory_item_event	entry ESP+4	the kit	observed
+0x002f5570	survarium::shared_statistics::on_victory_item_event	entry ESP+8	the type: 0 put in, 1 taken from a container, 2 taken from the ground, 3 dropped (the take 0x300B20, the drop 0x300F40), 4 spotted (set_spotted 0x301C40)	observed
+0x002f5570	survarium::shared_statistics::on_victory_item_event	entry ESP+0Ch	the battery	observed
+0x00300900	survarium::victory_item_core::insert	ECX	the battery	observed
+0x00300900	survarium::victory_item_core::insert	entry ESP+4	the transform, a float4x4 (on_match_ready passes a spawner's +18h)	observed
+0x00313970	survarium::gather_victory_items_rule_core::gather_victory_items_rule_core	ESI	this, the rule's room (170h; the client's create 0x206335)	observed
+0x00313970	survarium::gather_victory_items_rule_core::gather_victory_items_rule_core	entry ESP+4	the query: [query] the match options, whose +577B0h seeds the rule's +140h (0x3139DD..0x3139E5)	observed
+0x00206310	survarium::gather_victory_items_rule_cook::create_client_rule [descriptive]	ECX	the cook: +20h the client's game (0x206339)	observed
+0x00206310	survarium::gather_victory_items_rule_cook::create_client_rule [descriptive]	entry ESP+4	the query, given on to the constructor 0x313970	observed
+0x00206300	survarium::gather_victory_items_rule_cook::client_rule_size [descriptive]	ECX	the cook (not read)	observed
+0x00313f50	survarium::gather_victory_items_rule::set_game_world_core	ECX	the rule	observed
+0x00313f50	survarium::gather_victory_items_rule::set_game_world_core	entry ESP+4	the core, kept at +158h	observed
+0x00313b40	survarium::gather_victory_items_rule_core::select_spawners [descriptive]	ECX	the rule	observed
+0x00313b40	survarium::gather_victory_items_rule_core::select_spawners [descriptive]	entry ESP+4	the count of spawners to choose (the items')	observed
+0x00300690	survarium::victory_item_core::deactivate_physics [descriptive]	ECX	the battery	observed
+0x00246680	survarium::victory_item::insert [descriptive]	ECX	the battery	observed
+0x00246680	survarium::victory_item::insert [descriptive]	entry ESP+4	the transform, a float4x4	observed
+0x002466e0	survarium::victory_item::remove [descriptive]	ECX	the battery	observed
+0x00301470	survarium::victory_item_core::serialize	ECX	the battery	observed
+0x00301470	survarium::victory_item_core::serialize	entry ESP+4	the writer	observed
+0x00301470	survarium::victory_item_core::serialize	entry ESP+8	a context, given on to a carried one's state (0 from the gather rule's serialize 0x313D91)	observed
+0x00301660	survarium::victory_item_core::deserialize	ECX	the battery	observed
+0x00301660	survarium::victory_item_core::deserialize	entry ESP+4	the reader (+4 its cursor)	observed
+0x00301660	survarium::victory_item_core::deserialize	entry ESP+8	a context, given on to a carried one's state (0 from the gather rule's deserialize 0x313E52)	observed
+0x00301660	survarium::victory_item_core::deserialize	entry ESP+12	the dword the rule's deserialize was given (0x313E46)	observed
 0x00339900	survarium::weapon_core_shotgun_reload_state::weapon_core_shotgun_reload_state	entry ESP+4	the state to construct (mov ebp,[esp+2Ch] after sub esp,20h and two pushes, 0x339909)	observed
 0x00339900	survarium::weapon_core_shotgun_reload_state::weapon_core_shotgun_reload_state	entry ESP+8	the weapon (pushed to the base constructor 0x31EAB0 with id 4, 0x339911)	observed
 0x00339900	survarium::weapon_core_shotgun_reload_state::weapon_core_shotgun_reload_state	entry ESP+12..ESP+20	the start, one_round and finish substates, in the fsm in that order	observed
@@ -9782,3 +9791,19 @@ va	name	location	role	basis
 0x0023a930	survarium::game_world_ui::show_cursor	EDI	the hud (+18h the game world, +2DCh the cursor shown); shown: put at the client's centre (0x18D60 halved, game world vtable +3Ch 0x25D130: SetCursorPos and set_pointer), the cursor movie shown	observed
 0x0023a930	survarium::game_world_ui::show_cursor	entry ESP+4	shown (a byte); nothing when +2DCh is it already	observed
 0x001e9070	survarium::game::game	entry ESP+4	the game, always the static object 0xA96848 (its one caller pushes it, 0x1E8B33); its vtable 0x9FAC8C written at 0x1E9089, the game world constructed in place at +18h	observed
+0x003a6cb0	vostok::animation::mixing::shift_animation_node_time	entry ESP+4	animation root from tree+4 or previous node+34h	observed
+0x003a6cb0	vostok::animation::mixing::shift_animation_node_time	entry ESP+8	elapsed time in milliseconds, added to each active channel at node.state+80h/+90h/+A0h	observed
+0x002d86e0	survarium::base_player::apply_new_input	at 0x2D86EE..0x2D8741	the two early-outs exactly: m_is_alive [player+33Ch] 0 leaves (0x2D86F5); else the input actions (+4) equal to [player+330h] and both halves of its own turn (+0, +2, half_to_float 0xF66D0) equal to 0.0 (ucomiss: -0.0 too, a NaN not) leave (0x2D8741). The stored turn +32Ch is not compared; every other input is applied (0x2D8747)	observed
+0x0037a0e0	vostok::network::match_client::new_packet	entry ESP+4	the message's id, its first byte on the wire (push 46h at 0x27095C, send_apply_decal; push 4Eh at 0x26B691, find_players)	observed
+0x00379640	vostok::network::match_client::enqueue	entry ESP+4	the match client the message was begun on, the lobby client+8 for the lobby's (push ebp at 0x270A0F, send_apply_decal)	observed
+0x00379640	vostok::network::match_client::enqueue	entry ESP+8	the packet new_packet gave, its fields written (push edi at 0x270A0E, send_apply_decal; shared_upgrades_026g.asm's drop_upgrade the same)	observed
+0x002c6640	math::half2::add [descriptive]	EAX	first half2 (4 bytes)	observed
+0x002c6640	math::half2::add [descriptive]	ECX	second half2 (4 bytes)	observed
+0x002c6640	math::half2::add [descriptive]	ESI	destination half2	observed
+0x000f67b0	math::half::add [descriptive]	EDX	first half (low 16 bits)	observed
+0x000f67b0	math::half::add [descriptive]	entry ESP+4	second half (low 16 bits); caller pops	observed
+0x001fcb00	survarium::player_input_times::allocate_node [descriptive]	EAX	list: a place's network input times (game_world_core+0xE3E4 + place*0x190)	observed
+0x003d4010	vostok::render::hw_buffer_pool_chunk::map_staging [descriptive]	EDI	the chunk: GetDesc (+28h) of both buffers, then CopyResource (immediate context +0BCh) of its whole buffer (+0C00Ch) into the staging buffer	observed
+0x003d4010	vostok::render::hw_buffer_pool_chunk::map_staging [descriptive]	ESI	the pool's staging buffer (the pool's +2078h, a chunk's bytes, usage STAGING), mapped D3D11_MAP_WRITE (context +38h), which waits for that copy: allocate_range's commit (0x3D3E63) its only caller	observed
+0x003d4080	vostok::render::hw_buffer_pool_chunk::unmap_staging [descriptive]	EDI	the chunk: its changed word (+0C01Ch) set to 1 (xchg; hw_buffer_pool::sync clears it, changed reads it), then CopyResource of the staging buffer back into its whole buffer (+0C00Ch)	observed
+0x003d4080	vostok::render::hw_buffer_pool_chunk::unmap_staging [descriptive]	ESI	the staging buffer, unmapped (context +3Ch) first: allocate_range's commit (0x3D3E86) its only caller	observed

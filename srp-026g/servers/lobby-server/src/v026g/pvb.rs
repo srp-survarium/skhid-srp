@@ -305,10 +305,10 @@ fn parse_rusher_kits(value: &str) -> Result<RusherKits, String> {
 
 /// The maps of `maps` the server's bots play: only the offered Player vs Bots
 /// maps ([`MAPS`]) in the modes they play (batteries and Team Deathmatch: not
-/// timed batteries, Research, Free for All, Freeze Tag, Artifact Hunt or
-/// Blackout, nor evening/rain/other levels outside [`MAPS`]) and with a bots'
-/// map in `dir` (`SRP_MAPDATA_DIR`, the match server's: without one its bots
-/// only run their script).
+/// timed batteries, Research, Free for All, Freeze Tag, Artifact Hunt, Catch
+/// the Battery or Blackout, nor evening/rain/other levels outside [`MAPS`])
+/// and with a bots' map in `dir` (`SRP_MAPDATA_DIR`, the match server's:
+/// without one its bots only run their script).
 pub fn bot_maps<'a>(maps: impl Iterator<Item = &'a MapMode>, dir: &std::path::Path) -> Vec<MapId> {
     maps.filter(|map| {
         MAPS.contains(&map.id)

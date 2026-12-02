@@ -39,6 +39,7 @@ use std::sync::OnceLock;
 use binary_config_parser::tree::ConfigValue;
 use resources_db::checked::{CHECKED, Checked};
 use resources_db::Archive;
+use resources_db::overlay::Overlay;
 pub use resources_db::server::Provenance;
 use resources_db::server::{
     CLIP_LENGTHS, ClipLengths, GAMEPLAY, LOCALIZATIONS, PROJECT_MARKER, PROJECTS,
@@ -995,8 +996,103 @@ fn init_with(data: GameData) -> Result<&'static GameData, GameDataError> {
     Ok(data)
 }
 
+/// What a table is derived from: the game's files by path. The server's
+/// game data ([`GameData`]), or the files of a build before any is made
+/// ([`LaidFiles`]).
+pub trait GameFiles {
+    fn file(&self, path: &str) -> Option<&[u8]>;
+}
+
+impl GameFiles for GameData {
+    fn file(&self, path: &str) -> Option<&[u8]> {
+        GameData::file(self, path)
+    }
+}
+
+/// The `gameplay/` files as the players' game sees them through archives
+/// laid over one another (`resources.db`, then its patches in ascending n),
+/// and last the files of a folder (`<folder>/gameplay/...`: what a content
+/// build makes before it packs them). What the lobby's tables are derived
+/// from when the lobby is built ([`super::modifications::lobby_rolls`]); no
+/// server data, so no provenance.
+pub struct LaidFiles {
+    files: BTreeMap<String, Vec<u8>>,
+}
+
+impl LaidFiles {
+    /// `archives` the game mounts, in order, then `folder`'s files.
+    pub fn read(archives: &[PathBuf], folder: Option<&Path>) -> Result<Self, GameDataError> {
+        let mut opened = Vec::new();
+        let mut names = Vec::new();
+        for path in archives {
+            let file = std::fs::File::open(path)
+                .map_err(|cause| error(format!("{}: {cause}", path.display())))?;
+            opened.push(
+                Archive::new(file).map_err(|cause| error(format!("{}: {cause}", path.display())))?,
+            );
+            names.push(path.display().to_string());
+        }
+        let mut overlay =
+            Overlay::new(opened, &names).map_err(|cause| error(cause.to_string()))?;
+        let paths: Vec<String> = overlay
+            .files_under(GAMEPLAY)
+            .map(|(path, _, _)| path.to_owned())
+            .collect();
+        let mut files = BTreeMap::new();
+        for path in paths {
+            let bytes = overlay
+                .read(&path)
+                .map_err(|cause| error(format!("{path}: {cause}")))?
+                .ok_or_else(|| error(format!("{path}: not read")))?;
+            files.insert(path, bytes);
+        }
+        if let Some(folder) = folder {
+            add_folder(&mut files, folder, &folder.join(GAMEPLAY.trim_end_matches('/')))?;
+        }
+        Ok(Self { files })
+    }
+}
+
+/// Every file under `at` into `files`, by its path from `root`.
+fn add_folder(
+    files: &mut BTreeMap<String, Vec<u8>>,
+    root: &Path,
+    at: &Path,
+) -> Result<(), GameDataError> {
+    let Ok(entries) = std::fs::read_dir(at) else {
+        return Ok(());
+    };
+    for entry in entries {
+        let path = entry
+            .map_err(|cause| error(format!("{}: {cause}", at.display())))?
+            .path();
+        if path.is_dir() {
+            add_folder(files, root, &path)?;
+        } else {
+            let bytes = std::fs::read(&path)
+                .map_err(|cause| error(format!("{}: {cause}", path.display())))?;
+            let name = path
+                .strip_prefix(root)
+                .ok()
+                .and_then(Path::to_str)
+                .ok_or_else(|| error(format!("{}: not a path of the archive", path.display())))?;
+            files.insert(name.replace('\\', "/"), bytes);
+        }
+    }
+    Ok(())
+}
+
+impl GameFiles for LaidFiles {
+    fn file(&self, path: &str) -> Option<&[u8]> {
+        self.files.get(path).map(Vec::as_slice)
+    }
+}
+
 /// A config of the game's files, parsed.
-pub fn config(data: &GameData, path: &str) -> Result<Option<ConfigValue>, GameDataError> {
+pub fn config<F: GameFiles + ?Sized>(
+    data: &F,
+    path: &str,
+) -> Result<Option<ConfigValue>, GameDataError> {
     data.file(path)
         .map(|bytes| {
             ConfigValue::parse(bytes).map_err(|cause| error(format!("{path}: {}", cause.0)))

@@ -5,6 +5,7 @@ pub mod armour;
 pub mod artefacts;
 pub mod awards;
 pub mod bot_skills;
+pub mod catch_battery;
 pub mod damage;
 pub mod cowboy;
 pub mod dictionary;

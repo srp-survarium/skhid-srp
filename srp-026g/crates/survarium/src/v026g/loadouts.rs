@@ -253,11 +253,9 @@ pub const MAX_POCKET_UNITS: u32 = 5;
 /// Artifact Container, artefact skill 522 (`docs/notes/artefact-skills.md`): one pocket becomes
 /// an artefact container.
 pub const ARTIFACT_CONTAINER: u16 = 522;
-/// Deep Pockets, stock skill 113: a pocket more, no second weapon.
+/// Deep Pockets, stock skill 113: a pocket more, no second weapon. (Supply Pocket, medical
+/// 331, did the same until 2026-12-02: `docs/notes/medical-skills.md`.)
 pub const DEEP_POCKETS: u16 = 113;
-/// Supply Pocket, medical skill 331 (`docs/notes/medical-skills.md`): a pocket more, no second
-/// weapon; it excludes Deep Pockets, so a kit has one of the two at most.
-pub const SUPPLY_POCKET: u16 = 331;
 
 /// Tank Container, technical skill 445: one more artefact container with an oxygen tank worn.
 pub use technical_skills::TANK_CONTAINER;
@@ -269,7 +267,7 @@ pub use technical_skills::TANK_CONTAINER;
 pub enum SlotPerk {
     /// Artifact Container: a pocket becomes an artefact container.
     ArtifactContainer,
-    /// Deep Pockets or Supply Pocket: the second weapon slot becomes a pocket.
+    /// Deep Pockets: the second weapon slot becomes a pocket.
     WeaponPocket,
 }
 
@@ -280,7 +278,7 @@ impl SlotPerk {
     pub fn skills(self) -> &'static [u16] {
         match self {
             SlotPerk::ArtifactContainer => &[ARTIFACT_CONTAINER],
-            SlotPerk::WeaponPocket => &[DEEP_POCKETS, SUPPLY_POCKET],
+            SlotPerk::WeaponPocket => &[DEEP_POCKETS],
         }
     }
 
@@ -377,7 +375,7 @@ pub enum PocketRole {
     /// The `n`-th pocket the gear and the other skills open (0 the first), Artifact Container's
     /// aside.
     Base(u8),
-    /// The weapon perk's added pocket (Deep Pockets, Supply Pocket), never a container: taken an
+    /// The weapon perk's added pocket (Deep Pockets), never a container: taken an
     /// open pocket; declined blocked (the lobby's red lock; the second weapon slot open instead,
     /// and the game has a pocket fewer).
     Added(PerkSlot),
@@ -2683,7 +2681,7 @@ const SECOND_WEAPON_SLOT: u8 = 10;
 /// - Additional Medicine (322): a pocket holds one more medicine, at most
 ///   [`MAX_POCKET_UNITS`] (`PlayerInfo.pocketUnits`).
 /// - The second weapon, by the skills' [`CarryRule`]: none with Deep
-///   Pockets or Supply Pocket (`disable_second_weapon`), not a
+///   Pockets (`disable_second_weapon`), not a
 ///   double-handed one beside another without Terminator
 ///   (`use_two_double_handed_weapons`; `LocalPaperDoll`).
 /// - Ammo bags: the player's `ammo_bags_count` (3) plus what the worn

@@ -4669,6 +4669,7 @@ va	status	ref_021d	name
 0x00306720	inferred-medium		survarium::booby_trap_set_core::action
 0x00306820	inferred-medium		survarium::booby_trap_set_core::inventory_item_clear
 0x003068e0	inferred-medium		survarium::booby_trap_set_core::find_oldest_placed_trap
+0x002677f0	inferred-high		survarium::match_time_vi_spawn_rule::on_victory_item_spawned [descriptive]
 0x00306b60	inferred-medium		survarium::game_material_manager::game_material_manager [descriptive]
 0x00306e00	inferred-medium		survarium::game_material_manager::find_material_id [descriptive]
 0x00309e70	inferred-medium		survarium::grenade_set_core::reset_grenades
@@ -4814,6 +4815,24 @@ va	status	ref_021d	name
 0x002d59a0	inferred-high		survarium::modifier_list::modifier_list [descriptive]
 0x002d59c0	inferred-medium		survarium::modifier_list::sort [descriptive]
 0x0023a9d0	inferred-high		survarium::game_world_ui::show_replay_ui
+0x002f2460	inferred-high		survarium::gather_victory_items_rule_cook::create [descriptive]
+0x002f24a0	inferred-high		survarium::gather_victory_items_rule_cook::translate_query [descriptive]
+0x002f2880	inferred-high		survarium::gather_victory_items_rule_cook::on_project_and_items_loaded [descriptive]
+0x002f2f50	inferred-high		survarium::gather_victory_items_rule_cook::on_containers_loaded [descriptive]
+0x002f2230	inferred-high		survarium::gather_victory_items_rule_cook::load_spawner [descriptive]
+0x00206310	inferred-high		survarium::gather_victory_items_rule_cook::create_client_rule [descriptive]
+0x00206300	inferred-high		survarium::gather_victory_items_rule_cook::client_rule_size [descriptive]
+0x00266830	inferred-high		survarium::gather_victory_items_rule::on_event [descriptive]
+0x00313a50	inferred-high		survarium::gather_victory_items_rule_core::on_event [descriptive]
+0x00313b40	inferred-high		survarium::gather_victory_items_rule_core::select_spawners [descriptive]
+0x00313ca0	inferred-high		survarium::gather_victory_items_rule_core::serialize
+0x00313fd0	inferred-high		survarium::gather_victory_items_rule_core::register_items_animations [descriptive]
+0x00314000	inferred-high		survarium::gather_victory_items_rule_core::on_match_ready [descriptive]
+0x00314070	inferred-high		survarium::gather_victory_items_rule_core::remove_items [descriptive]
+0x003140c0	inferred-high		survarium::gather_victory_items_rule_core::fill_match_hud_state [descriptive]
+0x00314230	inferred-high		survarium::gather_victory_items_rule_core::rule_completed [descriptive]
+0x003348a0	inferred-high		survarium::victory_item_event_manager::clear [descriptive]
+0x00301140	inferred-medium		survarium::victory_item_core::update_from_body [descriptive]
 0x003b7d40	inferred-high	0x002645a9	vostok::input::input_world::acquire
 0x003b7d50	inferred-high	0x002645b9	vostok::input::input_world::unacquire
 0x003b7f30	inferred-medium		vostok::input::input_world::on_activate [descriptive]
@@ -4829,3 +4848,8 @@ va	status	ref_021d	name
 0x00391a20	inferred-medium		vostok::animation::animation_player::compute_bone_matrix [descriptive]
 0x002fabb0	inferred-medium		survarium::weapon_user_animations_selector::create_logic_states [descriptive]
 0x0023da80	inferred-medium		menu_scene_wants_exclusive_mouse [descriptive]
+0x002c6640	inferred-high		math::half2::add [descriptive]
+0x000f67b0	inferred-high		math::half::add [descriptive]
+0x001fcb00	inferred-high		survarium::player_input_times::allocate_node [descriptive]
+0x003d4010	inferred-medium		vostok::render::hw_buffer_pool_chunk::map_staging [descriptive]
+0x003d4080	inferred-medium		vostok::render::hw_buffer_pool_chunk::unmap_staging [descriptive]

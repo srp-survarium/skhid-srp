@@ -459,6 +459,7 @@ impl World {
                 pay_statistics: None,
                 supplies: None,
                 weapons: Vec::new(),
+                held: None,
             }],
         };
         let terms = Terms::at(session::v026g::quests::now());

@@ -277,31 +277,63 @@ def data_class(path, package, name):
     whose `public static const <column>:Object` is, for each column but the first, its cells (texts) by
     the first column's, as the table has them."""
     header, rows = read_table(path)
+    return data_source(header, rows, path, f'{path.name} (movie.json data): edit that', package, name)
+
+
+def derived_tables(movie_dir, derived=None):
+    """{<package path>/<Class>: (header, rows)} of movie.json's `derived`: the tables the build is given,
+    made of the game data the movie ships with (`<derived>/<Class>.tsv`, each with the columns movie.json
+    names; srp-lobby-rolls makes the lobby's), empty without `derived` (a build for a check)."""
+    spec = load(movie_dir) if (movie_dir / 'movie.json').is_file() else {}
+    out = {}
+    for name, header in spec.get('derived', {}).items():
+        if derived is None:
+            out[name] = (header, [])
+            continue
+        path = Path(derived) / (Path(name).name + '.tsv')
+        given, rows = read_table(path)
+        if given != header:
+            raise ValueError(f"{path}: the columns {given}, not movie.json's {header}")
+        out[name] = (header, rows)
+    return out
+
+
+def data_source(header, rows, path, origin, package, name):
+    """data_class's ActionScript of a table's header and rows (`path` names it in errors, `origin` says
+    what it is made of)."""
     if any(not IDENTIFIER.match(column) for column in header[1:]):
         raise ValueError(f'{path}: a column is not a name')
     keys = [row[0] for row in rows]
     if len(set(keys)) != len(keys):
         raise ValueError(f'{path}: a key twice in its first column')
     source = [f'package {package}', '{',
-              f'   // Made by the build (tools/actionscript/flash_tree.py) from {path.name} (movie.json data): '
-              'edit that.', f'   public class {name}', '   {']
+              f'   // Made by the build (tools/actionscript/flash_tree.py) from {origin}.',
+              f'   public class {name}', '   {']
     for i, column in enumerate(header[1:], 1):
         cells = ',\n'.join(f'         {json.dumps(row[0])}:{json.dumps(row[i])}' for row in rows)
         source += [f'      public static const {column}:Object = {{', cells, '      };']
     return '\n'.join(source + ['   }', '}', ''])
 
 
-def tables(movie_dir):
+def tables(movie_dir, derived=None):
     """{path under src/: ActionScript} of the tree's tables/<package path>/<Class>.tsv and of its
-    movie.json's data tables."""
+    movie.json's data and derived tables (derived_tables, `derived` the folder of the latter)."""
     out = {}
-    for name, path in data_sources(movie_dir).items():
+    sources = {name: (path, None) for name, path in data_sources(movie_dir).items()}
+    sources |= {name: (None, table) for name, table in derived_tables(movie_dir, derived).items()}
+    for name, (path, table) in sources.items():
         relative = Path(name + '.as')
         if not all(IDENTIFIER.match(part) for part in Path(name).parts):
             raise ValueError(f'movie.json data {name}: not <package path>/<Class>')
         if (movie_dir / 'src' / relative).exists():
             raise ValueError(f'movie.json data {name}: src/{relative} is a class of the tree already')
-        out[relative] = data_class(path, '.'.join(relative.parts[:-1]), relative.stem)
+        package = '.'.join(relative.parts[:-1])
+        if table is None:
+            out[relative] = data_class(path, package, relative.stem)
+        else:
+            origin = 'the game data the movie ships with (movie.json derived)' if derived else \
+                'nothing: movie.json derived, a build given none (for a check)'
+            out[relative] = data_source(*table, name, origin, package, relative.stem)
     return out | table_classes(movie_dir)
 
 
@@ -557,8 +589,9 @@ def check(movie):
     return len(classes)
 
 
-def build(movie_dir, original_swf, tools, report=print, originals=None):
-    """The tree's movie (bytes); `originals` where other trees' originals are (ORIGINALS by default)."""
+def build(movie_dir, original_swf, tools, report=print, originals=None, derived=None):
+    """The tree's movie (bytes); `originals` where other trees' originals are (ORIGINALS by default),
+    `derived` the folder of movie.json's derived tables (derived_tables)."""
     spec = load(movie_dir)
     data = original_swf.read_bytes()
     if sha(data) != spec['movie_sha256']:
@@ -571,7 +604,7 @@ def build(movie_dir, original_swf, tools, report=print, originals=None):
         if (place / 'src').exists():
             shutil.rmtree(place / 'src')
         shutil.copytree(movie_dir / 'src', place / 'src')
-        for relative, source in (tables(movie_dir) | picture_classes(movie_dir)).items():
+        for relative, source in (tables(movie_dir, derived) | picture_classes(movie_dir)).items():
             (place / 'src' / relative).write_text(source, encoding='utf-8')
         try:
             code = compile_tree(place / 'src', tools, swf.uncompressed(data)[3], Path(work))
@@ -618,6 +651,18 @@ def with_code(drawn, built):
     return swf.compressed(swf.join(header, tags[:at] + code + tags[at + 1:]), built)
 
 
+def recoded(movie, built):
+    """`movie` (build()'s movie of a tree, or with_code()'s) with the code of `built` (build()'s of the
+    same tree, with other derived tables) in place of its own, compressed as `movie` is: what a pack drew
+    kept, the code the new build's."""
+    header, tags = swf.split(movie)
+    at = [i for i, (kind, _) in enumerate(tags) if kind in (swf.DO_ABC, swf.DO_ABC_OLD)]
+    if not at or at != list(range(at[0], at[-1] + 1)):
+        raise ValueError('Not a movie of build(): no single run of code')
+    code = [t for t in swf.split(built)[1] if t[0] in (swf.DO_ABC, swf.DO_ABC_OLD)]
+    return swf.compressed(swf.join(header, tags[:at[0]] + code + tags[at[-1] + 1:]), movie)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--tools', type=Path, default=REPO / 'private' / 'actionscript' / 'tools.json',
@@ -635,6 +680,8 @@ def main():
     make.add_argument('movie_dir', type=Path)
     make.add_argument('original', type=Path)
     make.add_argument('output', type=Path)
+    make.add_argument('--derived', type=Path, default=None,
+                      help="the folder of movie.json's derived tables (srp-lobby-rolls); empty without")
     drawn = commands.add_parser('graphics')
     drawn.add_argument('movie_dir', type=Path)
     drawn.add_argument('original', type=Path)
@@ -659,7 +706,7 @@ def main():
     else:
         if args.output.exists():
             raise ValueError('Output already exists; choose a new path')
-        data = build(args.movie_dir, args.original, args.tools, originals=args.originals)
+        data = build(args.movie_dir, args.original, args.tools, originals=args.originals, derived=args.derived)
         with args.output.open('xb') as stream:
             stream.write(data)
         print(f'Created {args.output}: sha256 {sha(data)}')

@@ -100,6 +100,17 @@ package survarium.constants
          353 // bm_legs_4
       ];
       
+      // The items with another form, switched in the inventory's menu (docs/notes/visor-switch.md),
+      // and the item each is another form of, in the same places: items.tsv's `form` column, which
+      // the server reads (srp_form).
+      public static const FORMS:Array = [
+         1820 // edge_helmet_5_closed
+      ];
+
+      public static const FORMS_BASE:Array = [
+         202 // edge_helmet_5
+      ];
+
       public static const PREMIUM_ARMOUR_BONUSES:Array = [
          [1240,1250], // scav_torso_4_premium
          [1240,1250], // scav_legs_4_premium

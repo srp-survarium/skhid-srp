@@ -2323,6 +2323,7 @@ impl World {
                     pay_statistics: None,
                     supplies: None,
                     weapons: Vec::new(),
+                    held: None,
                 }
             })
             .collect();
@@ -2397,6 +2398,7 @@ impl World {
                 pay_statistics: None,
                 supplies: None,
                 weapons: Vec::new(),
+                held: None,
             })
             .collect();
         let result = MatchResult {

@@ -636,6 +636,7 @@ mod tests {
             inventory,
             dict_ids: None,
             artefact_hunt: None,
+            catch_the_battery: None,
         }
     }
     fn checked(records: &[u8], count: u32, context: &Context<'_>) -> Result<(), Refusal> {

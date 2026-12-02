@@ -41,9 +41,10 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     (16 players), from 2 players, the 15 s vote and the 30 s wait, paid as any open room.
   - Its pool is the match pool's Free for All maps alone, every map and weather: each of the
     4 cards is a free-for-all on another map, each with its twist drawn as any open room's
-    card (Racket, Roulette, Pistols, Saloon or plain by their shares; Military Warehouses a
-    twist only, Station Racket), and no two cards the same: of plain, Racket, Roulette,
-    Pistols and Saloon, four, one each ("A free-for-all card's twist", below).
+    card (Racket, Roulette, Catch the Battery, Pistols, Saloon or plain by their shares; Military
+    Warehouses a twist only, Station Racket), and no two cards the same: of plain, Racket,
+    Roulette, Catch the Battery, Pistols and Saloon, four, one each ("A free-for-all card's
+    twist", below).
   - Join only: Play never puts anyone in it, never queues for it and makes its own bracket's
     room as if it were not there. Full, it has its Queue as any room, but its waiters open no
     other room and are never moved to one. One exception, the squads' rule: Play of a player
@@ -201,21 +202,24 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     (`ffa.md`, "Where it is played").
   - **A free-for-all card's twist** (`ffa.md`, "Twists"): an open room's (the server's) card
     draws "FFA: Racket", "FFA: Roulette" (one of its bands, not shown: `ffa-roulette.md`), "FFA:
-    Pistols" (`ffa-pistols.md`), "FFA: Saloon (Winchester)", "FFA: Saloon" (the Colt alone) or none
-    by the owner's shares (Racket 30, Roulette 25, Pistols 10, the Saloons 5 and 5, plain 25 since
-    2026-11-27; 30 / 30 / 5 / 5 / 30 from 2026-11-22; the two Saloons by their own names since
-    2026-11-15, "so
-    people know what they get and can vote based on this"); a private
+    Pistols" (`ffa-pistols.md`), "FFA: Saloon (Winchester)", "FFA: Saloon" (the Colt alone), "FFA:
+    Catch the Battery" (`catch-the-battery.md`: the card then plays that mode's map of its level and
+    weather) or none by the shares (Racket 20, Roulette 20, Catch the Battery 20, Pistols 10, the
+    Saloons 5 and 5, plain 20 since 2026-12-02, the owner: "it has more or less the same % other
+    common ffa modes have", the numbers mine; Racket 30, Roulette 25, Pistols 10, the Saloons 5 and
+    5, plain 25 from 2026-11-27; 30 / 30 / 5 / 5 / 30 from 2026-11-22; the two Saloons by their own
+    names since 2026-11-15, "so people know what they get and can vote based on this"); a private
     room's is always plain Free for all, and the create window has no twist tick (the owner's of
     2026-11-15: "we can also remove from private lobbies FFA: Saloon and FFA: Racket"; ticks from
     2026-11-14 to then). A window saved with them loads, the twists' modes left out.
     **No two free-for-all cards of a vote play the same** (the owner, 2026-12-01: "same "twist"
     should never repeat, every single FFA should be different"; the lobby's own room's vote is
-    four of them): the plain mode once and each twist once, Saloon of either variation one,
-    Roulette of any band one. A card draws by the shares of what the others have left it; the
+    four of them): the plain mode once, each twist and Catch the Battery once, Saloon of either
+    variation one, Roulette of any band one. A card draws by the shares of what the others have left it; the
     card whose map plays the fewest draws first (Station's Racket, then Military Warehouses),
     so each has one left. Only a room with fewer to play than free-for-all cards plays one
-    again (below level 5 there is no Roulette or Pistols: three).
+    again (below level 5 there is no Roulette or Pistols: four, three on a map without a Catch
+    the Battery map).
   - **A map played with a twist only** (Military Warehouses; the owner, 2026-11-22: "military
     warehouses should not be playable on general ffa, only ffa: racket and other variants";
     `ffa.md`, "Twists"): its config's `srp_twists_only`, which holds in open rooms alone. An
@@ -476,11 +480,24 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   - Entering the room any way (make, join, Play, the queue, Switch room, a late join) puts a
     member in it; leaving, a kick, a switch, the room gone (disbanded, nobody left) take it
     out. A switch shows the new room's chat.
-  - A newcomer's tab gets the room's last 20 lines (kept with the room; nothing outlives
-    it).
-  - "X joined the room" / "X left the room" lines, in blue, in the player's language.
-  - In a match it gets nothing (the match chat is untouched); after it, the tab is given the
-    last 20 lines again, what was said during the match among them.
+  - A newcomer's tab gets the room's last lines: the last 20 said in the room and the last
+    20 of its matches' all-chat, each kept apart, so a busy match does not push out what
+    was said in the room meanwhile (kept with the room; nothing outlives it).
+  - Who joined or left is not said (the owner's of 2026-11-06).
+  - In a match the tab is sent no line as it is said (the match chat is its own); after it,
+    the tab is given the room's last lines again, what was said during the match among them.
+  - At the match's start (the owner's of 2026-11-06: "when the match starts last messages
+    can be shown too from room chat"): the match chat shows the room's last 10 lines (as many
+    as its log shows), in every tab, as players' lines; once a match chat (again after a
+    reconnect, whose chat starts empty); the match's own all-chat said before is not among
+    them (the chat has it), an ignored player's are left out, and none with "Hide chat in
+    match" checked. Only in the room's own match: a member playing against bots meanwhile
+    gets none.
+  - The match's all-chat (the owner's of 2026-11-06: "show history across the previous
+    match of messages to all"): a member's line to all in its room's match is kept in the
+    room's chat too, so the tab shows it after the match. Team lines are not kept, nor
+    another match's (one against bots). A member in the lobby meanwhile (one who came
+    during the match) sees it as it is said.
   - Moderation is the other channels': the lobby's flood limit, an ignored player's lines
     not shown, the game's length limit and its censor.
   - Wire: `social.md` §9.8, `lobby.md` §2.16.3 (2 060 000 030).
@@ -580,6 +597,3 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     - How: the new sounds into `gameplay/ui_sounds` (ids 19 and up) by a content edit; the rooms
       window plays them by id (`sound_play`), driven from one end time each frame; a big 10...1
       over the lobby; stopped at once when the vote stops.
-  - **Some of a match's chat in the Room Chat tab** (the owner's of 2026-10-21: "match messages
-    should be preserved and shown in room chat (not all, but some)"): which lines (for example
-    all-chat lines, not team or system lines) to decide with the owner.

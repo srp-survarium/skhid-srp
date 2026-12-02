@@ -19,6 +19,8 @@ artefact-carry = { path = "../artefact-carry" }
 second-sight = { path = "../second-sight" }
 # Artifact Hunt's rule (mode 13): the one definition of its bytes (`Rule::read_back`).
 artefact-hunt-rule = { path = "../artefact-hunt-rule" }
+# Catch the Battery's rule (mode 19): the one definition of its bytes (`Rule::read_back`).
+catch-battery-rule = { path = "../catch-battery-rule" }
 
 [dev-dependencies]
 survarium = { workspace = true }

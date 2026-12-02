@@ -164,6 +164,7 @@ use survarium::v026g::lobby::{
     self, AccountBody, BonusColumn, FULL_CONDITION, FullResult, ItemDescr, ResultRow,
     ServerMessage, TitleHolder, WireError, limits,
 };
+use survarium::v026g::catch_battery::{self, HeldMs, SoloRank};
 use survarium::v026g::maps::{GameMode, RuleMode};
 use survarium::v026g::match_msgs::snapshot::{EVENTS, HUNDREDTHS, KITS, PlayerStatistics, event};
 use survarium::v026g::match_msgs::static_info::{self, SCORE_WEIGHTS};
@@ -202,9 +203,19 @@ pub fn ffa_top_kills(kills: impl IntoIterator<Item = u16>) -> Option<u16> {
 /// when not.
 fn ffa_screen(stats: &lobby::MatchStats, player_id: u32) -> lobby::MatchStats {
     let top = ffa_top_kills(stats.rows.iter().map(|row| row.kills));
+    solo_screen(stats, player_id, |row| top == Some(row.kills))
+}
+
+/// A mode of each for himself's screen for the player `player_id`, who won when `won` says so of
+/// his row: the winner team his column's then, the other's when not ([`ffa_screen`]).
+fn solo_screen(
+    stats: &lobby::MatchStats,
+    player_id: u32,
+    won: impl Fn(&ResultRow) -> bool,
+) -> lobby::MatchStats {
     let own = stats.rows.iter().find(|row| row.player_id == player_id);
     let winner_team = match own {
-        Some(row) if top == Some(row.kills) => row.team,
+        Some(row) if won(row) => row.team,
         Some(row) => 1 - row.team,
         None => NO_WINNER,
     };
@@ -222,6 +233,9 @@ enum Winners {
     /// A free-for-all: everyone with this many kills, the most
     /// ([`ffa_top_kills`]); `None`: not known, or nobody killed.
     MostKills(Option<u16>),
+    /// Catch the Battery: everyone who held a battery this long, the longest
+    /// ([`catch_battery::top_held`]); `None`: not known, or nobody held one.
+    LongestHeld(Option<HeldMs>),
 }
 
 impl Winners {
@@ -230,25 +244,44 @@ impl Winners {
     fn team(self) -> Option<u8> {
         match self {
             Self::Team(team) => team,
-            Self::MostKills(_) => None,
+            Self::MostKills(_) | Self::LongestHeld(_) => None,
         }
+    }
+
+    /// Whether its winners are players, each on his own: a mode of each for himself
+    /// ([`survarium::v026g::maps::Sides::Own`]), whose rating and ranking are Free for all's.
+    fn solo(self) -> bool {
+        match self {
+            Self::Team(_) => false,
+            Self::MostKills(_) | Self::LongestHeld(_) => true,
+        }
+    }
+
+    /// Whether players won it: a team, or players of a mode of each for himself.
+    fn decided(self) -> bool {
+        matches!(
+            self,
+            Self::Team(Some(0 | 1)) | Self::MostKills(Some(_)) | Self::LongestHeld(Some(_))
+        )
     }
 }
 
-/// A free-for-all's results screen rows (`docs/notes/ffa.md`): one ranking
-/// in the screen's two columns, by kills, which decide the match (then
-/// score, fewer deaths, the roster place), the upper half (the extra one of
-/// an odd count) team 0, the rest team 1: the screen takes no other team.
-fn ffa_columns(rows: &mut [ResultRow]) {
-    rows.sort_by(|a, b| {
-        b.kills
-            .cmp(&a.kills)
-            .then(b.score.cmp(&a.score))
-            .then(a.deaths.cmp(&b.deaths))
-            .then(a.player_id.cmp(&b.player_id))
-    });
+/// A mode of each for himself's results screen rows (`docs/notes/ffa.md`): one ranking in the
+/// screen's two columns, by what decides the match ([`SoloRank::order`]: the held time in Catch
+/// the Battery, then kills, score, fewer deaths, the roster place; a free-for-all's held times
+/// are none, so it ranks by kills), the upper half (the extra one of an odd count) team 0, the
+/// rest team 1: the screen takes no other team. Each row with its held time.
+fn solo_columns(rows: &mut [(ResultRow, HeldMs)]) {
+    let rank = |(row, held): &(ResultRow, HeldMs)| SoloRank {
+        held: *held,
+        kills: u32::from(row.kills),
+        score: u32::from(row.score),
+        deaths: u32::from(row.deaths),
+        place: row.player_id,
+    };
+    rows.sort_by(|a, b| rank(a).order(&rank(b)));
     let upper = rows.len().div_ceil(2);
-    for (rank, row) in rows.iter_mut().enumerate() {
+    for (rank, (row, _)) in rows.iter_mut().enumerate() {
         row.team = u8::from(rank >= upper);
     }
 }
@@ -353,6 +386,9 @@ pub struct PlayerResult {
     /// What it did with each weapon, in the last trusted snapshot (the
     /// match server's `PlayerResult::weapons`); empty: not known.
     pub weapons: Vec<survarium::v026g::match_msgs::snapshot::WeaponCounts>,
+    /// Catch the Battery: its held time in the last trusted snapshot (the match server's
+    /// `PlayerResult::held`); `None`: another mode, or not known.
+    pub held: Option<HeldMs>,
 }
 
 /// How a match ended (the match server's `MatchResult`).
@@ -662,6 +698,14 @@ impl MatchReport {
         if self.stats.game_mode == RuleMode::FreeForAll.number() {
             return Some(lobby::match_stats(
                 &ffa_screen(&self.stats, player.player_id),
+                &player.full,
+            ));
+        }
+        // Catch the Battery's rows do not say who held longest: the player's own settlement does.
+        if self.stats.game_mode == RuleMode::CatchTheBattery.number() {
+            let won = player.reward.won;
+            return Some(lobby::match_stats(
+                &solo_screen(&self.stats, player.player_id, |_| won),
                 &player.full,
             ));
         }
@@ -1675,14 +1719,30 @@ impl<'a> Judged<'a> {
         Self {
             result,
             trusted,
-            winners: if result.mode == GameMode::FreeForAll {
-                Winners::MostKills(
+            winners: match result.mode {
+                GameMode::FreeForAll => Winners::MostKills(
                     trusted
                         .then(|| ffa_top_kills(result.players.iter().map(|player| player.kills)))
                         .flatten(),
-                )
-            } else {
-                Winners::Team(result.winner.filter(|&winner| trusted && winner <= DRAW))
+                ),
+                GameMode::CatchTheBattery => Winners::LongestHeld(
+                    trusted
+                        .then(|| {
+                            catch_battery::top_held(
+                                result.players.iter().map(|player| player.held.unwrap_or(HeldMs::ZERO)),
+                            )
+                        })
+                        .flatten(),
+                ),
+                GameMode::Batteries
+                | GameMode::TimedBatteries
+                | GameMode::TeamDeathmatch
+                | GameMode::Research
+                | GameMode::FreezeTag
+                | GameMode::Blackout
+                | GameMode::ArtefactHunt => {
+                    Winners::Team(result.winner.filter(|&winner| trusted && winner <= DRAW))
+                }
             },
         }
     }
@@ -1704,6 +1764,7 @@ impl<'a> Judged<'a> {
             && match self.winners {
                 Winners::Team(winner) => player.team < 2 && winner == Some(player.team),
                 Winners::MostKills(top) => top == Some(player.kills),
+                Winners::LongestHeld(top) => top.is_some() && top == player.held,
             }
     }
 
@@ -1821,11 +1882,13 @@ pub fn history_record(
 ) -> Option<MatchRecord> {
     let result = judged.result;
     let research = result.mode == GameMode::Research;
-    let decided = matches!(
-        judged.winners,
-        Winners::Team(Some(0 | 1)) | Winners::MostKills(Some(_))
-    );
+    // Catch the Battery counts its held-time marks in event 20 (`static_info::CATCH_BATTERY_WEIGHTS`):
+    // no battery is delivered.
+    let delivers = !matches!(result.mode, GameMode::Research | GameMode::CatchTheBattery);
+    let decided = judged.winners.decided();
     let mut players: Vec<history::PlayerRecord> = Vec::new();
+    // By line: its held time (Catch the Battery's), when the numbers can be used.
+    let mut held: Vec<HeldMs> = Vec::new();
     for (((player, &bot), paid), kits) in result.players.iter().zip(bots).zip(paid).zip(kits) {
         let presence = match judged.standing(player) {
             Standing::Finished => history::Presence::Finished,
@@ -1846,6 +1909,7 @@ pub fn history_record(
         };
         let events = judged.events(player);
         let count = |event| u64::from(total(&events, event));
+        held.push(if judged.trusted { player.held.unwrap_or(HeldMs::ZERO) } else { HeldMs::ZERO });
         players.push(history::PlayerRecord {
             account_id: player.account_id,
             clan_id: people.clan_of(player.account_id),
@@ -1866,10 +1930,10 @@ pub fn history_record(
                     melee_kills: count(event::MELEE_KILL),
                     // Research counts its captures where a battery
                     // mode counts a delivery's share (`event`).
-                    batteries: if research {
-                        0
-                    } else {
+                    batteries: if delivers {
                         count(event::PUT_VICTORY_ITEM_IN_CONTAINER)
+                    } else {
+                        0
                     },
                     capture_hundredths: if research {
                         count(event::RESEARCH_CAPTURE)
@@ -1893,15 +1957,16 @@ pub fn history_record(
     if players.is_empty() {
         return None;
     }
-    // The place in its team by score, or among everyone of a
-    // free-for-all by kills, then score; a tie goes to the roster's
-    // order.
-    let free_for_all = matches!(judged.winners, Winners::MostKills(_));
-    let rank = |line: &history::PlayerLine| {
+    // The place in its team by score, or among everyone of a mode of each
+    // for himself by held time (Catch the Battery's; none in a free-for-all),
+    // kills, then score; a tie goes to the roster's order.
+    let free_for_all = judged.winners.solo();
+    let rank = |index: usize| {
+        let line = &players[index].line;
         if free_for_all {
-            (line.kills, line.score)
+            (held[index], line.kills, line.score)
         } else {
-            (line.score, 0)
+            (HeldMs::ZERO, line.score, 0)
         }
     };
     let places: Vec<u8> = players
@@ -1910,8 +1975,7 @@ pub fn history_record(
         .map(|(index, me)| {
             let ahead = players.iter().enumerate().filter(|&(other, them)| {
                 (free_for_all || them.line.team == me.line.team)
-                    && (rank(&them.line) > rank(&me.line)
-                        || (rank(&them.line) == rank(&me.line) && other < index))
+                    && (rank(other) > rank(index) || (rank(other) == rank(index) && other < index))
             });
             u8::try_from(ahead.count() + 1).unwrap_or(u8::MAX)
         })
@@ -1940,7 +2004,7 @@ pub fn history_record(
             match_level: result.match_level,
             winner: match judged.winners {
                 Winners::Team(team) => history::Winner::of(team, DRAW),
-                Winners::MostKills(_) => history::Winner::MostKills,
+                Winners::MostKills(_) | Winners::LongestHeld(_) => history::Winner::Solo,
             },
             team_points: result.team_points,
         },
@@ -2216,10 +2280,10 @@ impl<'a> Shared<'a> {
                     )
             })
             .collect();
-        // FFA: a finished winner earns the normal Elo victory gain against
-        // the other participants' average. Everyone else stays unchanged,
+        // FFA (and every mode of each for himself): a finished winner earns the normal Elo
+        // victory gain against the other participants' average. Everyone else stays unchanged,
         // including leavers. Tied leaders each earn their own victory gain.
-        if matches!(self.winners, Winners::MostKills(_)) {
+        if self.winners.solo() {
             for &index in &rated {
                 let player = &self.result.players[index];
                 if self.standing(player) != Standing::Finished || !self.won(player) {
@@ -2507,7 +2571,7 @@ impl<'a> Shared<'a> {
         // The rating.
         if matches!(
             self.winners,
-            Winners::Team(Some(_)) | Winners::MostKills(Some(_))
+            Winners::Team(Some(_)) | Winners::MostKills(Some(_)) | Winners::LongestHeld(Some(_))
         ) && !self.unrated
         {
             account.rating_before = account.rating;
@@ -2786,7 +2850,7 @@ impl<'a> Shared<'a> {
         let shooter = best(&|line| line.accuracy * 0x1_0000 + line.shots.min(0xFFFF));
         let support = best(&|line| line.support);
         let explorer = best(&|line| line.artefacts + line.items);
-        let free_for_all = result.mode == GameMode::FreeForAll;
+        let free_for_all = self.winners.solo();
         let team_size = |team: u8| {
             result
                 .players
@@ -2826,28 +2890,46 @@ impl<'a> Shared<'a> {
             explorer_artefacts: clamp_u16(explorer.map_or(0, |line| line.artefacts)),
             explorer_items: clamp_u16(explorer.map_or(0, |line| line.items)),
             rows: {
-                let mut rows: Vec<ResultRow> = lines
+                let mut rows: Vec<(ResultRow, HeldMs)> = lines
                     .iter()
                     .zip(held)
                     // A team past 1 would corrupt the client's stack: a
                     // free-for-all's own teams become its columns.
                     .filter(|(line, _)| free_for_all || line.player.team < 2)
                     .take(limits::RESULT_ROWS)
-                    .map(|(line, held)| ResultRow {
-                        name: line.player.name.clone(),
-                        clan_tag: line.tag.to_owned(),
-                        player_id: player_id(line.player),
-                        score: clamp_u16(line.score),
-                        kills: if self.trusted { line.player.kills } else { 0 },
-                        deaths: if self.trusted { line.player.deaths } else { 0 },
-                        team: line.player.team,
-                        level: held.as_ref().map_or(0, |held| u16::from(held.1)),
+                    .map(|(line, held)| {
+                        let row = ResultRow {
+                            name: line.player.name.clone(),
+                            clan_tag: line.tag.to_owned(),
+                            player_id: player_id(line.player),
+                            score: clamp_u16(line.score),
+                            kills: if self.trusted { line.player.kills } else { 0 },
+                            deaths: if self.trusted { line.player.deaths } else { 0 },
+                            team: line.player.team,
+                            level: held.as_ref().map_or(0, |held| u16::from(held.1)),
+                        };
+                        let battery = line.player.held.filter(|_| self.trusted).unwrap_or(HeldMs::ZERO);
+                        (row, battery)
                     })
                     .collect();
                 if free_for_all {
-                    ffa_columns(&mut rows);
+                    solo_columns(&mut rows);
                 }
-                rows
+                // Catch the Battery's screen shows the held time in the score column, m:ss (the
+                // lobby movie's `PlayerList.held`; the owner, 2026-12-02: "no need for normal
+                // score, all sorting and all is done like this"): the row's score is the whole
+                // seconds held, once ranked. Its real score stays in pay, rating, history and the
+                // best player's title, which read the lines, never these rows.
+                let catch_battery = result.mode == GameMode::CatchTheBattery;
+                rows.into_iter()
+                    .map(|(row, held)| {
+                        if catch_battery {
+                            ResultRow { score: clamp_u16(held.seconds()), ..row }
+                        } else {
+                            row
+                        }
+                    })
+                    .collect()
             },
         }
     }

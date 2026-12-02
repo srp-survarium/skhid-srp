@@ -74,7 +74,7 @@ pub mod lobby;
 pub mod lobby_camera;
 pub mod lobby_menu;
 mod lobby_call;
-pub use lobby_call::{LobbyCall, LobbyInventory, LobbyItem, NotGiven};
+pub use lobby_call::{LobbyCall, LobbyInventory, LobbyItem, NotGiven, NotSwitched};
 pub mod login;
 pub mod openssl;
 pub mod mouse;
@@ -86,6 +86,7 @@ pub mod run_log;
 pub mod melee;
 pub mod battery;
 pub mod artefact_hunt;
+pub mod catch_battery;
 pub mod round_countdown;
 pub mod memory;
 pub mod memory_profile;
@@ -169,6 +170,8 @@ mod generated {
     use super::shape::{Triangle, TriangleSink};
     #[allow(unused_imports)]
     use super::artefact_hunt::{HudState, HuntCook, HuntRule, RuleCore, RuleEvent, RuleQuery, RuleReader, RuleWriter, TickRule};
+    #[allow(unused_imports)]
+    use super::catch_battery::{CtbCook, CtbRule, CtbTickRule};
     use super::attachments::FingerCorrector;
     #[allow(unused_imports)]
     use super::models_tree::{OctTree, TreeCallback, TreeCuboid, TreeObject, TreeResults, TreeTransform};

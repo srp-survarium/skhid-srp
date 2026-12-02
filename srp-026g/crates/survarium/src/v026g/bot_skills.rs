@@ -1075,14 +1075,14 @@ mod tests {
         #[rustfmt::skip]
         let now = medical_tab(&[
             (342, 1, 0, 2, 1, &[]), (302, 2, 0, 3, 1, &[]),
-            (301, 3, 3, 1, 2, &[]), (311, 4, 3, 2, 2, &[]), (312, 3, 3, 3, 2, &[]), (314, 3, 3, 4, 2, &[]),
+            (301, 3, 3, 1, 2, &[]), (311, 3, 3, 2, 2, &[]), (312, 3, 3, 3, 2, &[]), (314, 3, 3, 4, 2, &[]),
             (303, 2, 7, 1, 3, &[]), (321, 3, 7, 2, 3, &[]), (324, 3, 7, 4, 3, &[]),
             (323, 4, 12, 1, 4, &[]), (332, 5, 12, 2, 4, &[]), (333, 3, 12, 4, 4, &[]),
-            (331, 1, 17, 2, 5, &[322]), (322, 1, 17, 3, 5, &[331]),
+            (334, 1, 17, 2, 5, &[322]), (322, 1, 17, 3, 5, &[334]),
         ]);
         let build = resolve(&now, &[MEDICAL]).expect("the tree allows the block");
-        assert_eq!(build.skills, [(302, 2), (342, 1), (312, 3), (311, 4)]);
-        assert_eq!((build.level, build.unspent), (10, 1));
+        assert_eq!(build.skills, [(302, 2), (342, 1), (312, 3), (311, 3)]);
+        assert_eq!((build.level, build.unspent), (9, 2));
         assert!(build.short.is_empty(), "{:?}", build.short);
         // Without 342 among the openers row 2 stays locked there (301 is in row 2 itself): what main's tree did to the
         // block of before.
@@ -1306,10 +1306,10 @@ mod tests {
                 let medical: Vec<(u16, u8)> =
                     with.skills.iter().copied().filter(|&(id, _)| MEDICAL.want.contains(&id) || MEDICAL.open.contains(&id)).collect();
                 assert_eq!(with.modifiers[packed] - without.modifiers[packed], tree.modifiers(&medical)[packed]);
-                // The tree of 2026-11-19 (revision 57 on): 302:2, 311:4, 312:3, 342:1 in the client's packed ranks (bits 3, 6,
+                // Current medical tree: 302:2, 311:3, 312:3, 342:1 in the client's packed ranks (bits 3, 6,
                 // 9, 21), the drug x 1.24.
-                assert_eq!(with.modifiers[packed] - without.modifiers[packed], (2 * 8 + 4 * 64 + 3 * 512 + (1 << 21)) as f32);
-                assert_eq!(medical, [(302, 2), (342, 1), (312, 3), (311, 4)], "{tier:?} {pouch}");
+                assert_eq!(with.modifiers[packed] - without.modifiers[packed], (2 * 8 + 3 * 64 + 3 * 512 + (1 << 21)) as f32);
+                assert_eq!(medical, [(302, 2), (342, 1), (312, 3), (311, 3)], "{tier:?} {pouch}");
                 assert!((with.modifiers[index("drug_amount")] - 0.24).abs() < 1e-6);
                 eprintln!(
                     "A372 build gear<={} pouch={pouch}: level {} unspent {} skills {:?} short {:?}",

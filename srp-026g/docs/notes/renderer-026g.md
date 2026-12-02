@@ -1191,6 +1191,43 @@ flag, the gun's. A first-person thing that moves on the screen (the gun's bob in
 keeps half of its last frame's image in TAA, as the gun always has. The pass's depth test left
 parts of the first person without the flag; 10.2 has that and its fix.
 
+**Default resolve replacement** (`temporal-aa@2`, built by
+`shaders/taa_pack.py` from `shaders/sm_4_0/temporal_antialiasing.ps`). The stock resolve above is
+the only blob the pack replaces. The pass already supplies the previous raw colour frame. Where a
+mesh writes the zero vector with the object flag, its previous screen position is unknown. The
+shader smooths the edge in the current frame with two bilinear samples along its luminance contour.
+Elsewhere it projects into the previous frame with the camera or the mesh vector, checks that the
+sample footprint is on screen, then clips its colour towards the current pixel using four neighbours.
+A neighbour across a depth step is excluded from that bound. The depth tolerance follows the
+local slope only where the two neighbours bracket the centre depth. The two samples
+get equal weight when they agree with the current neighbourhood, at any camera speed. There is no
+previous depth or bone pose bound to this effect. Overlapping surfaces of similar colour can still
+pass the colour test.
+
+D3D11 draws of the stock and replacement DXBC, 32 × 16 target, reading the centre texel (colour
+0 to 1):
+
+| Input | Stock | Replacement |
+|---|---:|---:|
+| White held edge moves onto a black history pixel | 0.500 | 1.000 |
+| Black background uncovered beside a nearer white edge, white history | 0.500 | <0.001 |
+| Camera pans two texels, history supplies the other sample of a black/white detail | 0.000 | 0.500 |
+| Mesh moves two texels with the same detail | 0.000 | 0.500 |
+| Object projects off screen, current black | 0.000 | 0.000 |
+| Diagonal white held edge with black history | 0.500 | 0.750 |
+| Point behind the old camera projects back onto the same texel | 0.500 | 0.000 |
+| One-pixel gap onto black background, white foreground on both sides | 0.500 | <0.001 |
+| Continuous sloped surface, alternating black and white detail | 0.500 | 0.500 |
+| Stationary flat grey | 0.250 | 0.250 |
+
+Also exercised in Fire Station, AK-12 with ACOG TA01, at 1920 × 1080 with motion blur off.
+Thirteen poses each with stock and with the reviewed pack included standing, strafing and two turn speeds.
+The two runs captured different instants in motion. The values above come from the controlled
+draws (`private/taa-history-check/review/draw.c`, `private/taa-history-check/quad.hlsl`,
+`private/taa-history-check/review/review-after.log`). A separate run with the
+revision 80 player executable and its game data captured both outdoor Fire Station views. DXVK
+loaded the reviewed pack's exact DXBC (SHA-1 `7dd593a2c09b786bf1a89dd1770822d372b6fd66`).
+
 ### 10.2 Motion blur
 
 **When.** `stage_postprocess::execute` draws it while `r_motion_blur_quality` (opt+E4h) is not 0 and

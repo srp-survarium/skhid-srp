@@ -504,7 +504,7 @@ Patches:
   registers a cc_bool named as the gameplay options' dead option 4
   (g_private_messages_in_game), which makes that option live and saved in
   user.cfg; add_message's call for a received line (0x26B916) drops a
-  player's line in a match while it is on (channels 3 and 5 to 9);
+  player's line in a match while it is on (channels 3 and 5 to 10, 10 the room's last lines);
 - one key hides the whole interface and shows it again, in a match and in
   the lobby (patch 62, with the late join; docs/notes/hide-ui-key.md): the
   game's action toggle_replay_ui (19h), which only worked in a replay; F11
@@ -583,7 +583,7 @@ Patches:
   (PIERCE_DISTANCE, 0x32F174); its damage falls as before. Walls and
   ricochets lower it as before. A simulation change;
 - every wall costs a bullet something (patch 175, docs/notes/client_patch.md
-  section 3.96): try_pierce's k is 1 - (A / P)^2 (PIERCE_WALLS, 0x32D99E),
+  section 3.96): try_pierce's k is 1 - q^3 (2 - q), q = A / P (PIERCE_WALLS, 0x32D99E),
   not 1 - (1 - clamp((P - A) / A, 0, 1))^2, which was 1 from P = 2A on.
   A = 0 still lets a bullet through whole, P <= A still stops it. A
   simulation change;
@@ -1814,19 +1814,29 @@ PIERCE_DISTANCE = (0x32F174, bytes.fromhex("f30f114f74"), bytes.fromhex("0f1f440
 # section 3.96). try_pierce 0x32D960 gives a wall's k = 1 - (1 - t)^2, t =
 # clamp((P - A) / A, 0, 1): 1 once P >= 2A, so with patch 173 a strong round
 # went through brick and concrete for nothing at any range. PIERCE_WALLS makes
-# it k = 1 - (A / P)^2 in place (0x32D99E..0x32D9CE): xmm0 is 1.0, xmm1 P,
+# it k = 1 - q^3 (2 - q), q = A / P, in place (0x32D99E..0x32D9CE; 1 - q^2 until
+# the owner, 2026-12-02, found walls too punishing: above the square, never above
+# the original): xmm0 is 1.0, xmm1 P,
 # xmm2 A, xmm3 0 and AH the flags of A against 0. A = 0 still jumps to the
-# store with k = 1 (also for P = 0, which would be 0 / 0); P <= A gives k <= 0
-# and the bullet stops as before. Only the site's own branches land in it; no
+# store with k = 1 (also for P = 0, which would be 0 / 0); P <= A (q >= 1, P = 0's
+# q infinite too) gives k = 1 - q <= 0 and the bullet stops as before: the
+# formula would let q >= 2 through. Only the site's own branches land in it; no
 # base relocation under it; xmm1 and xmm2 are dead after it.
 PIERCE_WALLS = (0x32D99E,
                 bytes.fromhex("f6c4447b17f30f5ccaf30f5eca0f2fd972050f28cbeb080f2fc173030f28c8"
                               "0f28d0f30f5cd10f28caf30f59caf30f5cc1"),
-                bytes.fromhex("f6c4447b2c"              # test ah,44h / jnp 0x32D9CF (A = 0: k = 1)
-                              "f30f5ed1"                # divss xmm2,xmm1: A / P
-                              "f30f59d2"                # mulss xmm2,xmm2
-                              "f30f5cc2"                # subss xmm0,xmm2: k = 1 - (A / P)^2
-                              + "0f1f840000000000" * 4))
+                bytes.fromhex(("f6c4447b2c"             # test ah,44h / jnp 0x32D9CF (A = 0: k = 1)
+                               "f30f5ed1"               # divss xmm2,xmm1: q = A / P
+                               "0f2fd0"                 # comiss xmm2,xmm0
+                               "731d"                   # jae stop (q >= 1)
+                               "0f28c8"                 # movaps xmm1,xmm0
+                               "f30f5cca"               # subss xmm1,xmm2: 1 - q
+                               "f30f58c8")              # addss xmm1,xmm0: 2 - q
+                              + "f30f59ca" * 3          # mulss xmm1,xmm2, three times: q^3 (2 - q)
+                              + ("f30f5cc1"             # subss xmm0,xmm1: k = 1 - q^3 (2 - q)
+                                 "eb06"                 # jmp 0x32D9CF
+                                 "f30f5cc2"             # stop: subss xmm0,xmm2: k = 1 - q <= 0
+                                 "6690")))              # nop; 0x32D9CF: the store
 
 # A thrown grenade stays above the ground (patch 105, ../docs/notes/grenade_ccd.md).
 # grenade_core::load 0x303890 gives the grenade (RGD-5 and RDG-M) a capsule of
@@ -2589,7 +2599,7 @@ ARTEFACTS_SIZES = (
 #   look their variables up;
 # - process_incoming_text_message's `call 0x208AD0` (add_message) at
 #   0x26B916: with the option on, in a match, a player's line on a channel
-#   the hud shows (3, 5..9) is dropped (`ret 14h`, add_message's).
+#   the hud shows (3, 5..10) is dropped (`ret 14h`, add_message's).
 # No base relocation is under a site and no branch aims inside one.
 # And a slot (MATCH_KEYS_POLL_SLOT): the game world's input handler's +14h
 # (its vtable 0x9FC588; `ret 4` at 0x75AF0 in the original), which the input
@@ -3498,7 +3508,7 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # What a larger arena costs is its own bytes of the game's address space, at
 # the image's end, where the engine's arenas and the video driver take theirs
 # from what is free (memory-report.md).
-ARENA_LIMIT = 0x310000                          # 0x100000 until patch 121, 0x180000 until patch 161
+ARENA_LIMIT = 0x320000                          # 0x100000 until patch 121, 0x180000 until patch 161, 0x310000 until patch 270
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (

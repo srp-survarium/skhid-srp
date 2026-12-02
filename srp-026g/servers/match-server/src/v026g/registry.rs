@@ -20,8 +20,9 @@ use session::v026g::replays::ReplayId;
 use survarium::v026g::keeper;
 use survarium::v026g::twist::{Armed, Played};
 use survarium::v026g::dictionary::Dictionary;
+use survarium::v026g::catch_battery::HeldMs;
 use survarium::v026g::loadouts::BotPocketKit;
-use survarium::v026g::maps::{self, GameMode};
+use survarium::v026g::maps::{self, GameMode, Sides};
 use survarium::v026g::match_msgs::MAX_PLAYERS;
 use survarium::v026g::match_msgs::players::Supplies;
 use survarium::v026g::match_msgs::snapshot::{PlayerStatistics, Standing, WeaponCounts};
@@ -333,10 +334,9 @@ impl RadioChannel {
     /// The radio of a place of `team` in a match of `mode`: the one place
     /// the relay's radio routing is decided.
     pub fn of(mode: GameMode, team: u8) -> RadioChannel {
-        if mode == GameMode::FreeForAll {
-            RadioChannel::Match
-        } else {
-            RadioChannel::Team(team)
+        match mode.sides() {
+            Sides::Own => RadioChannel::Match,
+            Sides::Teams => RadioChannel::Team(team),
         }
     }
 }
@@ -1085,11 +1085,11 @@ pub enum MatchEnd {
     NotMade,
 }
 
-/// A free-for-all's place plays on a side of its own and in no squad
-/// (`maps::free_for_all_team`); in any other mode the lobby's team and squad
-/// stand.
+/// A place of a mode of each for himself (a free-for-all, Catch the Battery) plays on a side of
+/// its own and in no squad (`maps::free_for_all_team`); in any other mode the lobby's team and
+/// squad stand.
 fn own_side(map: &maps::MapMode, place: usize, profile: &mut MatchProfile) {
-    if map.mode == GameMode::FreeForAll {
+    if map.mode.sides() == Sides::Own {
         profile.team = maps::free_for_all_team(place);
         profile.squad = 0;
     }
@@ -1152,6 +1152,9 @@ pub struct PlayerResult {
     /// a dict id, rising, `dict_id` 0 no weapon known. Empty: no snapshot
     /// was trusted, or its games count none.
     pub weapons: Vec<WeaponCounts>,
+    /// Catch the Battery: its held time in the last trusted snapshot whose rule read
+    /// (`catch_battery::read_back`). `None`: another mode, or no such snapshot.
+    pub held: Option<HeldMs>,
 }
 
 /// How a match ended, for the results screen and the rewards. Every match
