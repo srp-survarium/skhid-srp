@@ -350,6 +350,7 @@ pub(super) struct Due<'a> {
 /// What the senses of one think found: the percepts, and whether the bot sensed and remembered nothing.
 pub(super) struct Sensed {
     pub(super) percepts: Vec<Percept>,
+    pub(super) vulnerable: Vec<know::VulnerableCue>,
     pub(super) quiet: bool,
 }
 
@@ -385,6 +386,54 @@ pub(super) fn sense(due: &Due, bot: &mut Bot, rays: &mut RayBudget) -> Sensed {
         rays,
         &mut bot.rng,
     );
+    // Fair audio/visual enemy vulnerability cues (`SoundKind::{Reload, Switch, PinPull, Use}`), 0 raycasts.
+    let mut vulnerable: Vec<know::VulnerableCue> = Vec::new();
+    let hearing = tuning.cheats.hearing.max(1.0);
+    for sound in view.sounds.iter().filter(|sound| sound.time > bot.heard_until) {
+        let kind = match sound.kind {
+            view::SoundKind::Reload => know::VulnerableKind::Reload,
+            view::SoundKind::Use => know::VulnerableKind::Use,
+            view::SoundKind::PinPull => know::VulnerableKind::PinPull,
+            view::SoundKind::Switch => know::VulnerableKind::Switch,
+            _ => continue,
+        };
+        let Some(enemy) = view.place(sound.from).filter(|p| p.alive && p.team != me.team) else {
+            continue;
+        };
+        if view.deaths.iter().any(|d| d.place == sound.from && sound.time <= d.time) {
+            continue;
+        }
+        let d3 = (me.feet - sound.at).length();
+        let audible_m = match sound.kind {
+            view::SoundKind::Use => (hearing * tuning.sense.use_m).min(know::VULN_HEARD_MAX_M),
+            _ => (hearing * tuning.sense.reload_m).min(sense::RELOAD_CULL_M),
+        };
+        let heard_fair = d3 <= audible_m;
+        let seen_fair = d3 <= know::VULN_SEEN_MAX_M
+            && (percepts
+                .iter()
+                .any(|p| p.who == sound.from && p.source == Source::Seen)
+                || bot.memory.seen(sound.from, now, view.clock).is_some());
+        if !(heard_fair || seen_fair) {
+            continue;
+        }
+        let at = percepts
+            .iter()
+            .find(|p| p.who == sound.from && matches!(p.source, Source::Seen | Source::Heard))
+            .map_or(if seen_fair { enemy.feet } else { sound.at }, |p| p.at);
+        let cue = know::VulnerableCue {
+            who: sound.from,
+            at,
+            kind,
+            ready_at: now.saturating_add(tuning.sense.callout_ms),
+            until: sound.time.saturating_add(kind.window_ms()),
+        };
+        match vulnerable.iter_mut().find(|c| c.who == cue.who) {
+            Some(existing) if cue.until > existing.until => *existing = cue,
+            Some(_) => {}
+            None => vulnerable.push(cue),
+        }
+    }
     // [patch 179] The enemies' gun shots its own senses had at this think (`protection::ShotsKnown`): a shot heard (a
     // heard percept is busy for a shot only), or the shots of an enemy it sees, since its last think.
     for percept in &percepts {
@@ -425,7 +474,7 @@ pub(super) fn sense(due: &Due, bot: &mut Bot, rays: &mut RayBudget) -> Sensed {
     }
     tell_looks(&mut bot.memory, &live, &looks, view, me.feet);
     let quiet = percepts.is_empty() && bot.memory.all_seen(now, view.clock).is_empty();
-    Sensed { percepts, quiet }
+    Sensed { percepts, vulnerable, quiet }
 }
 
 /// What a think's looks tell the memory of the sights it had (`live`: who,
@@ -489,8 +538,12 @@ pub(super) fn share(
     } = *due;
     let Sensed {
         mut percepts,
+        vulnerable,
         quiet,
     } = sensed;
+    for cue in vulnerable {
+        state.knowledge.note_vulnerable(cue, now);
+    }
     for percept in &percepts {
         // [#1861] A sight of him, or his shot heard, shows the team his weapon.
         if percept.source == Source::Seen || (percept.source == Source::Heard && percept.busy) {
@@ -1067,9 +1120,10 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
             .or_else(|| smoke::smoke_assault_close(&reach, eye, crossing, me.feet, thin, for_use))
     };
     // Coordinated Breach execute smoke (`SmokeUse::Breach`): a Breach crosser or pinner carrying
-    // smoke screens the held spot during Gather or Go (max 1 smoke per Breach via `smoke_claimed`).
+    // smoke screens the held spot during Gather or Go (max 1 smoke per Breach via `smoke_claimed`),
+    // exempt from `can_self_smoke` skill throttling alongside `SmokeUse::ObjectiveActor`.
     let breach_smoke = || {
-        if !can_self_smoke || sprinting {
+        if sprinting {
             return None;
         }
         let (b, role) = super::breach::role_in(&knowledge.breaches, bot.place)?;
@@ -1101,6 +1155,85 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
         log::debug!("smoke: bot {} planning SmokeUse::Breach for spot {} ({:?}) at {now} ms", bot.place, b.spot, role);
         Some((plan, why, eye, None, Some(b.shooter), stretch))
     };
+    // Shared assault smoke builder for `Push` escorts and `TdmStrike` members: uses active `HeldLine`
+    // covering `anchor` first, falling back to nearest living team `Track::own` (<= 10 s, 14..=45 m)
+    // verified by 1 ray after the anti-duel-blinding guard (`fighting` teammate within 22 m aborts).
+    let assault_smoke_for = |anchor: Vec3, label: &str, role_name: &str| {
+        const TRACK_MAX_AGE_MS: u32 = 10_000;
+        const TRACK_MIN_M: f32 = 14.0;
+        const TRACK_MAX_M: f32 = 45.0;
+        const DUEL_GUARD_M: f32 = 22.0;
+
+        let grid = &tactics.world.grid;
+        let crossing = grid.locate(anchor, 1.5).map_or(anchor, |n| grid.position(n));
+        let chest = crossing + chest_over;
+        let held = knowledge
+            .threat
+            .held
+            .iter()
+            .filter(|l| {
+                l.seen.is_some_and(|sensed| {
+                    view.clock.saturating_sub(sensed) <= smoke::FAIR_SENSED_MS
+                        && !smoke::died_since(&view.deaths, l.shooter, sensed, smoke::FAIR_SENSED_MS)
+                }) && l.at.distance_xz(crossing) <= l.reach_m
+            })
+            .filter(|l| tactics.sees(camper_eye(l.at), chest))
+            .min_by(|a, b| a.at.distance_xz(crossing).total_cmp(&b.at.distance_xz(crossing)));
+
+        let (shooter, threat_at) = if let Some(line) = held {
+            (line.shooter, line.at)
+        } else {
+            let (enemy_who, track_at) = bot
+                .memory
+                .tracks()
+                .iter()
+                .filter_map(|t| {
+                    let (at, sensed) = t.own?;
+                    if now.saturating_sub(sensed) > TRACK_MAX_AGE_MS
+                        || !view.place(t.who).is_some_and(|p| p.alive && p.team != bot.team)
+                        || smoke::died_since(&view.deaths, t.who, sensed, TRACK_MAX_AGE_MS)
+                    {
+                        return None;
+                    }
+                    let dist = at.distance_xz(crossing);
+                    (TRACK_MIN_M..=TRACK_MAX_M).contains(&dist).then_some((t.who, at, dist))
+                })
+                .min_by(|a, b| a.2.total_cmp(&b.2))
+                .map(|(who, at, _)| (who, at))?;
+            // Anti-duel-blinding guard (0 rays): never smoke a teammate actively dueling that enemy within 22 m.
+            if knowledge.fighting.iter().any(|f| {
+                f.enemy == enemy_who
+                    && view
+                        .place(f.mate)
+                        .is_some_and(|m| m.alive && m.feet.distance_xz(track_at) <= DUEL_GUARD_M)
+            }) {
+                return None;
+            }
+            if !tactics.sees(camper_eye(track_at), chest) {
+                return None;
+            }
+            (enemy_who, track_at)
+        };
+
+        let eye = camper_eye(threat_at);
+        if smoke_there(eye, chest) {
+            return None;
+        }
+        if knowledge.smoke_claimed(bot.place, crossing, eye, now, 15.0, t.claim_ms) {
+            return None;
+        }
+        let stretch = vec![chest];
+        let plan = plan_assault(eye, crossing, chest, SmokeUse::ObjectiveActor)?;
+        let why = format!(
+            "{role_name} screening {label} from player {shooter} at ({:.1}, {:.1}, {:.1}), crossing at ({:.1}, {:.1}, {:.1})",
+            threat_at.x, threat_at.y, threat_at.z, crossing.x, crossing.y, crossing.z
+        );
+        log::debug!(
+            "smoke: {role_name} {} planning SmokeUse::ObjectiveActor on {label} against player {shooter} at {now} ms",
+            bot.place,
+        );
+        Some((plan, why, eye, None, Some(shooter), stretch))
+    };
     // Coordinated Push escort smoke (`SmokeUse::ObjectiveActor`): scoped strictly to active Push
     // escorts during `Push::Commit` or `Push::Home` so global smoke rate stays bounded; max one
     // smoke per push target/exit via `smoke_claimed` and `smoke_there`.
@@ -1130,40 +1263,20 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
             }
             _ => return None,
         };
-        let grid = &tactics.world.grid;
-        let crossing = grid.locate(anchor, 1.5).map_or(anchor, |n| grid.position(n));
-        let chest = crossing + chest_over;
-        let held = knowledge
-            .threat
-            .held
-            .iter()
-            .filter(|l| {
-                l.seen.is_some_and(|sensed| {
-                    view.clock.saturating_sub(sensed) <= smoke::FAIR_SENSED_MS
-                        && !smoke::died_since(&view.deaths, l.shooter, sensed, smoke::FAIR_SENSED_MS)
-                }) && l.at.distance_xz(crossing) <= l.reach_m
-            })
-            .filter(|l| tactics.sees(camper_eye(l.at), chest))
-            .min_by(|a, b| a.at.distance_xz(crossing).total_cmp(&b.at.distance_xz(crossing)))?;
-        let eye = camper_eye(held.at);
-        if smoke_there(eye, chest) {
+        assault_smoke_for(anchor, label, "Push escort")
+    };
+    // Coordinated TDM strike assault smoke (`SmokeUse::ObjectiveActor`): screens the committed strike
+    // anchor (`TdmStrike::Commit`) against a `HeldLine` or team-sensed `Track::own` threat (`14..=45 m`),
+    // honoring the same anti-duel-blinding guard (`22 m`) and 3-probe `smoke_assault_fast`.
+    let tdm_strike_smoke = || {
+        if tuning.tdm.strike.is_none() || sprinting {
             return None;
         }
-        if knowledge.smoke_claimed(bot.place, crossing, eye, now, 15.0, t.claim_ms) {
-            return None;
-        }
-        let stretch = vec![chest];
-        let plan = plan_assault(eye, crossing, chest, SmokeUse::ObjectiveActor)?;
-        let why = format!(
-            "Push escort screening {label} from player {} at ({:.1}, {:.1}, {:.1}), crossing at ({:.1}, {:.1}, {:.1})",
-            held.shooter, held.at.x, held.at.y, held.at.z, crossing.x, crossing.y, crossing.z
-        );
-        log::debug!(
-            "smoke: Push escort {} planning SmokeUse::ObjectiveActor on {label} against player {} at {now} ms",
-            bot.place,
-            held.shooter
-        );
-        Some((plan, why, eye, None, Some(held.shooter), stretch))
+        let anchor = match &knowledge.tdm_strike {
+            super::tdm_strike::TdmStrike::Commit { anchor, members, .. } if members.contains(&bot.place) => *anchor,
+            _ => return None,
+        };
+        assault_smoke_for(anchor, "strike anchor", "TdmStrike")
     };
     // Proactive smoke-to-cross against a long-range sniper/camper's active `HeldLine`: when
     // `smoke.anti_sniper` is ON and our upcoming route intersects a known long-range (`>= 28 m`)
@@ -1344,6 +1457,7 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
         ProactiveAntiSniper,
         HeldLane,
         PushEscort,
+        TdmStrike,
         EnemyContainer,
     }
     let checks = [
@@ -1352,6 +1466,7 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
         (SmokeCheck::ProactiveAntiSniper, smoke::SmokeRule::AntiSniper),
         (SmokeCheck::HeldLane, smoke::SmokeRule::HeldLane),
         (SmokeCheck::PushEscort, smoke::SmokeRule::OurCarrier),
+        (SmokeCheck::TdmStrike, smoke::SmokeRule::HeldLane),
         (SmokeCheck::EnemyContainer, smoke::SmokeRule::OurCarrier),
     ];
     let mut chosen = None;
@@ -1363,6 +1478,7 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
             SmokeCheck::ProactiveAntiSniper => proactive_sniper(),
             SmokeCheck::HeldLane => lane(),
             SmokeCheck::PushEscort => push_escort_smoke(),
+            SmokeCheck::TdmStrike => tdm_strike_smoke(),
             SmokeCheck::EnemyContainer => enemy_container_smoke(),
         };
         let Some(found) = found else {
@@ -1412,9 +1528,9 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
     let Some((plan, why, against, hold, threat, stretch)) = chosen else {
         return;
     };
-    // [fix-team 5 T6 `skill.tactics.smoke`] A smoke for itself (across a lane, against a sniper, a Breach thrower's) only on
-    // the lives its skill gives one; the objective actor's smoke is team play and never scaled.
-    if plan.for_use != smoke::SmokeUse::ObjectiveActor && !can_self_smoke {
+    // [fix-team 5 T6 `skill.tactics.smoke`] A smoke for itself (across a lane, against a sniper) only on
+    // the lives its skill gives one; team-coordinated objective and breach executes stay active.
+    if !matches!(plan.for_use, smoke::SmokeUse::ObjectiveActor | smoke::SmokeUse::Breach) && !can_self_smoke {
         log::debug!("player {} at {now} ms: no smoke of its own this life (skill {:.2})", bot.place, bot.skill);
         return;
     }
@@ -1501,11 +1617,75 @@ pub(super) fn react(
     });
     let target_flushed = bot.reflex.target().is_some_and(|enemy| {
         state.knowledge.threat.is_shooter_flushed(enemy, now)
+            || bot
+                .memory
+                .tracks()
+                .iter()
+                .find(|t| t.who == enemy && t.source.own())
+                .is_some_and(|t| state.knowledge.zone_flushed(t.at, now, threat::AREA_M))
     });
+    let target_vulnerable = bot
+        .reflex
+        .target()
+        .is_some_and(|enemy| state.knowledge.vulnerable_for(enemy, now).is_some());
+    let pinning_target = state
+        .knowledge
+        .threat
+        .jobs
+        .iter()
+        .find(|j| j.pinner.is_some_and(|p| p.place == bot.place))
+        .filter(|j| {
+            j.flanker
+                .is_some_and(|f| view.place(f.place).is_some_and(|p| p.alive))
+        })
+        .and_then(|j| state.knowledge.threat.line(j.spot).map(|l| l.shooter))
+        .or_else(|| {
+            super::breach::role_in(&state.knowledge.breaches, bot.place).and_then(|(b, role)| {
+                (role == super::breach::BreachRole::Pinner
+                    && matches!(
+                        b.phase,
+                        super::breach::Phase::Go { .. } | super::breach::Phase::Hold { .. }
+                    ))
+                .then_some(b.shooter)
+            })
+        })
+        .or_else(|| match &state.knowledge.tdm_strike {
+            super::tdm_strike::TdmStrike::Commit { target, members, .. }
+                if members.first() == Some(&bot.place)
+                    && members
+                        .iter()
+                        .skip(1)
+                        .any(|&m| view.place(m).is_some_and(|p| p.alive)) =>
+            {
+                Some(target.enemy())
+            }
+            _ => None,
+        })
+        .or_else(|| match &state.knowledge.push {
+            super::push::Push::Commit { target, escorts, .. }
+                if escorts.contains(&bot.place)
+                    && me.feet.distance_xz(target.at())
+                        <= tuning.mods.push.map_or(25.0, |r| r.group_m) =>
+            {
+                let group_m = tuning.mods.push.map_or(25.0, |r| r.group_m);
+                bot.reflex.last_fire_target(now, 4_000).or_else(|| {
+                    state
+                        .knowledge
+                        .threat
+                        .held
+                        .iter()
+                        .find(|l| l.at.distance_xz(target.at()) <= group_m)
+                        .map(|l| l.shooter)
+                })
+            }
+            _ => None,
+        });
     let tempo = reflex::CombatTempo {
         in_push_commit,
         mate_fighting_same,
         target_flushed,
+        target_vulnerable,
+        pinning_target,
         behind_late: state.signals.behind_late(),
         time_left_s: state.signals.time_left_s,
     };
@@ -1565,6 +1745,7 @@ pub(super) fn react(
             at,
             blast_at,
         );
+        state.knowledge.note_flushed_zone(at, blast_at);
     }
     // Hit from a direction alone (the HUD's marker): its callout.
     if let Some((at, bearing)) = bot.reflex.take_hit_note() {
@@ -2633,5 +2814,243 @@ mod phase_tests {
             notes.iter().any(|n| n.text.contains("for ObjectiveActor:")),
             "ObjectiveActor smoke must stay active when self-smoke is culled: {notes:?}"
         );
+    }
+
+    #[test]
+    fn non_held_line_strike_smoke_anti_duel_guard_and_breach_exemption() {
+        use super::super::breach::{Breach, Crosser, Phase};
+        use super::super::know::Fighting;
+        use super::super::tdm_strike::{StrikeTarget, TdmStrike};
+        use super::super::threat::{HeldLine, Holder};
+        use super::super::tuning::{Tactic, TacticRow};
+        let tactics = super::super::tactics::Tactics::new(super::super::tactics::tests::field(), 1.0);
+        let mut tuning = Tuning::default();
+        tuning.skill.tactics = None;
+        tuning.tdm.strike = Some(super::super::tuning::TdmStrikeTuning::default());
+
+        // 1. Non-HeldLine TdmStrike::Commit uses living Track::own within 14..=45 m + 1 sees ray.
+        let anchor = Vec3::new(30.0, 0.0, 32.0);
+        let shooter_at = Vec3::new(55.0, 0.0, 32.0); // 25 m from anchor (inside 14..=45 m), no HeldLine!
+        let mut striker = Bot::new(1, 0, 0, None, &tuning);
+        striker.entered = Some(0);
+        striker.reflex.set_smoke_key(Some(key::QUICK[3]));
+        striker.memory.update(
+            &[Percept {
+                who: 1,
+                at: shooter_at,
+                time: 4_500,
+                source: Source::Seen,
+                error_m: 0.0,
+                busy: false,
+            }],
+            4_500,
+            |_| 0,
+            5_000,
+            20_000,
+        );
+        let mut me = us();
+        me.place = 0;
+        me.feet = Vec3::new(22.0, 0.0, 30.0);
+        let mut mate = us();
+        mate.place = 2;
+        mate.feet = Vec3::new(38.0, 0.0, 32.0); // 17 m from shooter (within 22 m DUEL_GUARD_M)
+        let mut shooter = enemy(1, 0);
+        shooter.feet = shooter_at;
+        let view = view_at(5_000, vec![me.clone(), shooter, mate]);
+        let mut knowledge = know::TeamKnowledge::default();
+        knowledge.tdm_strike = TdmStrike::Commit {
+            target: StrikeTarget::Cluster { enemy: 1, at: shooter_at },
+            anchor,
+            members: vec![0, 2],
+            since: 4_800,
+            short_since: None,
+        };
+
+        // First: teammate actively dueling enemy 1 within 22 m -> anti-duel-blinding guard aborts smoke!
+        knowledge.fighting.push(Fighting { mate: 2, enemy: 1, since: 4_900 });
+        let mut notes = Vec::new();
+        let due = Due { now: 5_000, view: &view, me: &me, tactics: &tactics, tuning: &tuning };
+        smoke_uses(&due, &mut striker, &mut knowledge, &mut notes);
+        assert!(notes.is_empty(), "must abort assault smoke while mate duels enemy within 22 m: {notes:?}");
+
+        // Without active close duel: non-HeldLine assault smoke succeeds with SmokeUse::ObjectiveActor!
+        knowledge.fighting.clear();
+        let due = Due { now: 5_000, view: &view, me: &me, tactics: &tactics, tuning: &tuning };
+        smoke_uses(&due, &mut striker, &mut knowledge, &mut notes);
+        assert!(
+            notes.iter().any(|n| n.text.contains("TdmStrike screening")),
+            "expected non-HeldLine TdmStrike assault smoke: {notes:?}"
+        );
+
+        // 2. SmokeUse::Breach stays active even when `skill.tactics` culls `can_self_smoke == false`.
+        let mut culled_tuning = Tuning::default();
+        if let Some(ref mut st) = culled_tuning.skill.tactics {
+            st.smoke = TacticRow { floor: 0.0, top: 1.0 };
+        }
+        let mut breacher = Bot::new(1, 0, 0, None, &culled_tuning);
+        breacher.entered = Some(0);
+        breacher.skill = 0.0;
+        assert!(!signals::life_uses(
+            breacher.life_key,
+            Tactic::Smoke,
+            culled_tuning.skill.tactics.unwrap().share(Tactic::Smoke, breacher.skill)
+        ));
+        breacher.reflex.set_smoke_key(Some(key::QUICK[3]));
+        let spot_at = Vec3::new(35.0, 0.0, 20.0);
+        let cover_a = Vec3::new(25.0, 0.0, 14.0);
+        let cover_b = Vec3::new(25.0, 0.0, 26.0);
+        let mut bp = us();
+        bp.place = 0;
+        bp.feet = Vec3::new(15.0, 0.0, 16.0);
+        let mut b_enemy = enemy(1, 0);
+        b_enemy.feet = spot_at;
+        let b_view = view_at(5_000, vec![bp.clone(), b_enemy]);
+        let mut b_knowledge = know::TeamKnowledge::default();
+        let line = HeldLine::at_battery(&know::BatteryHold::new(1, spot_at, 4_500, 0, spot_at));
+        let spot_id = line.id;
+        b_knowledge.threat = Arc::new(super::super::threat::Picture { held: vec![line], ..Default::default() });
+        b_knowledge.breaches = Arc::new(vec![Breach {
+            spot: spot_id,
+            shooter: 1,
+            at: spot_at,
+            objective: false,
+            since: 1_000,
+            pinner: None,
+            crossers: [
+                Crosser { holder: Holder { place: 0, since: 1_000 }, gather: bp.feet, cover: cover_a },
+                Crosser { holder: Holder { place: 2, since: 1_000 }, gather: Vec3::new(15.0, 0.0, 24.0), cover: cover_b },
+            ],
+            points_at_open: None,
+            phase: Phase::Go { at: 5_000 },
+        }]);
+        let mut b_notes = Vec::new();
+        let due_b = Due { now: 5_000, view: &b_view, me: &bp, tactics: &tactics, tuning: &culled_tuning };
+        smoke_uses(&due_b, &mut breacher, &mut b_knowledge, &mut b_notes);
+        assert!(
+            b_notes.iter().any(|n| n.text.contains("for Breach:")),
+            "SmokeUse::Breach must stay exempt when self-smoke is culled: {b_notes:?}"
+        );
+    }
+
+    #[test]
+    fn sense_shares_fair_vulnerable_cues_and_react_sets_pinning_target_by_role() {
+        use super::super::breach::{Breach, Crosser, Phase};
+        use super::super::push::{Push, Target};
+        use super::super::tdm_strike::{StrikeTarget, TdmStrike};
+        use super::super::threat::{HeldLine, Holder, Job};
+        let tactics = super::super::tactics::Tactics::new(super::super::tactics::tests::field(), 1.0);
+        let tuning = Tuning::default();
+        let mk_state = || commander::TeamState {
+            knowledge: know::TeamKnowledge::default(),
+            mods: Mods::default(),
+            skill: Skill::new(&tuning.skill, BotTier::default()),
+            cheats: CheatClock::default(),
+            signals: MatchSignals::default(),
+            next_commander: 0,
+            last_commander: None,
+            commander_deferred: 0,
+            features: TeamFeatures::default(),
+            suspended: Vec::new(),
+        };
+
+        // Enemy 1 pulls a pin behind bot 0 at 8 m (inside 9 m audible cull) and enemy 2 reloads at 12 m (unheard & unseen).
+        let mut me = us();
+        me.place = 0;
+        me.feet = Vec3::new(20.0, 0.0, 35.0);
+        me.yaw = 0.0; // faces +z
+        let mut e1 = enemy(1, 0);
+        e1.feet = Vec3::new(20.0, 0.0, 27.0); // 8 m behind (-z)
+        let mut e2 = enemy(2, 0);
+        e2.feet = Vec3::new(20.0, 0.0, 23.0); // 12 m behind (-z)
+        let mut view = view_at(5_000, vec![me.clone(), e1.clone(), e2.clone()]);
+        view.sounds = vec![
+            view::Sound { from: 1, kind: view::SoundKind::PinPull, at: e1.feet, time: 4_950, reach_m: None },
+            view::Sound { from: 2, kind: view::SoundKind::Reload, at: e2.feet, time: 4_950, reach_m: None },
+        ];
+        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        let mut state = mk_state();
+        let tracker = view::Tracker::new(Mode::TeamDeathmatch, &[0, 1, 1], &[true, false, false], vec![]);
+        let due = Due { now: 5_000, view: &view, me: &me, tactics: &tactics, tuning: &tuning };
+        let mut rays = sense::RayBudget::new(50);
+        let sensed = sense(&due, &mut bot, &mut rays);
+        assert_eq!(sensed.vulnerable.len(), 1, "only <= 9 m PinPull triggers fair cue: {:?}", sensed.vulnerable);
+        assert_eq!(sensed.vulnerable[0].who, 1);
+        assert_eq!(sensed.vulnerable[0].ready_at, 5_000 + tuning.sense.callout_ms);
+        let _ = share(&due, &mut bot, &mut state, &tracker, sensed, &[None; 3]);
+        assert!(state.knowledge.vulnerable_for(1, 5_000).is_none(), "callout delay respected");
+        assert!(state.knowledge.vulnerable_for(1, 5_000 + tuning.sense.callout_ms).is_some());
+        assert!(state.knowledge.vulnerable_for(2, 6_000).is_none());
+
+        // `react` populates `pinning_target` for K2 Pinner, Breach Pinner, TdmStrike slot 0, and Push Commit escort.
+        let mut notes = Vec::new();
+        let mut mate = us();
+        mate.place = 2;
+        mate.feet = Vec3::new(24.0, 0.0, 35.0);
+        let mut r_view = view_at(5_500, vec![me.clone(), e1.clone(), mate.clone()]);
+        let weapons = vec![None; 3];
+
+        // A. K2 Pinner with alive Flanker -> pinning_target = Some(1); dead Flanker -> None.
+        let spot_at = Vec3::new(40.0, 0.0, 35.0);
+        let line = HeldLine::for_test(7, 1, spot_at, &[Vec3::new(20.0, 0.0, 35.0)], Some(5_000));
+        let job = Job::of(7, 1, Some(Holder { place: 2, since: 5_000 }), Some(Holder { place: 0, since: 5_000 }));
+        let mut k2_state = mk_state();
+        k2_state.knowledge.threat = Arc::new(threat::Picture { held: vec![line], jobs: vec![job], ..Default::default() });
+        let due_r = Due { now: 5_500, view: &r_view, me: &me, tactics: &tactics, tuning: &tuning };
+        react(&due_r, &mut bot, &mut k2_state, &weapons, &mut notes);
+        assert_eq!(bot.reflex.tempo().pinning_target, Some(1));
+        r_view.places[2].alive = false;
+        let due_dead = Due { now: 5_550, view: &r_view, me: &me, tactics: &tactics, tuning: &tuning };
+        react(&due_dead, &mut bot, &mut k2_state, &weapons, &mut notes);
+        assert_eq!(bot.reflex.tempo().pinning_target, None, "dead flanker clears K2 pinning_target");
+        r_view.places[2].alive = true;
+        let due_r = Due { now: 5_500, view: &r_view, me: &me, tactics: &tactics, tuning: &tuning };
+
+        // B. BreachRole::Pinner in Phase::Go -> Some(1).
+        let mut b_state = mk_state();
+        b_state.knowledge.breaches = Arc::new(vec![Breach {
+            spot: 7,
+            shooter: 1,
+            at: spot_at,
+            objective: false,
+            since: 5_000,
+            pinner: Some(Holder { place: 0, since: 5_000 }),
+            crossers: [
+                Crosser { holder: Holder { place: 2, since: 5_000 }, gather: mate.feet, cover: Vec3::new(30.0, 0.0, 30.0) },
+                Crosser { holder: Holder { place: 3, since: 5_000 }, gather: mate.feet, cover: Vec3::new(30.0, 0.0, 40.0) },
+            ],
+            points_at_open: None,
+            phase: Phase::Go { at: 5_200 },
+        }]);
+        react(&due_r, &mut bot, &mut b_state, &weapons, &mut notes);
+        assert_eq!(bot.reflex.tempo().pinning_target, Some(1));
+
+        // C. TdmStrike::Commit slot 0 with alive teammate -> Some(1).
+        let mut s_state = mk_state();
+        s_state.knowledge.tdm_strike = TdmStrike::Commit {
+            target: StrikeTarget::Cluster { enemy: 1, at: e1.feet },
+            anchor: e1.feet,
+            members: vec![0, 2],
+            since: 5_000,
+            short_since: None,
+        };
+        react(&due_r, &mut bot, &mut s_state, &weapons, &mut notes);
+        assert_eq!(bot.reflex.tempo().pinning_target, Some(1));
+
+        // D. Push::Commit escort near target matching HeldLine shooter -> Some(1).
+        let mut p_state = mk_state();
+        let target_at = Vec3::new(32.0, 0.0, 35.0);
+        p_state.knowledge.threat = Arc::new(threat::Picture {
+            held: vec![HeldLine::for_test(9, 1, target_at, &[me.feet], Some(5_000))],
+            ..Default::default()
+        });
+        p_state.knowledge.push = Push::Commit {
+            target: Target::Battery { index: 0, at: target_at },
+            taker: 2,
+            escorts: vec![0],
+            short_since: None,
+            second: None,
+        };
+        react(&due_r, &mut bot, &mut p_state, &weapons, &mut notes);
+        assert_eq!(bot.reflex.tempo().pinning_target, Some(1));
     }
 }

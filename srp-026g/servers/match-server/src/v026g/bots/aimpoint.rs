@@ -809,6 +809,11 @@ impl Sight {
             .map(|(who, _, at)| (who, self.last_body, at))
     }
 
+    /// Cached world point of the last part seen of an enemy target, within `within_ms` of `now` (0 raycasts).
+    pub fn last_seen_edge(&self, now: u32, within_ms: u32) -> Option<(Place, Vec3, u32)> {
+        self.last_seen.filter(|(_, _, at)| now <= at + within_ms)
+    }
+
     /// The share of a bullet's damage that reaches `to` from the bot's eye (`from`), by the game's rule `rule`: the line followed
     /// through what a bullet pierces, giving up under `floor`; so a share under `floor` is only an upper bound. None: no map.
     pub fn damage_share(&self, from: Vec3, to: Vec3, rule: CoverRule, floor: f32) -> Option<f32> {

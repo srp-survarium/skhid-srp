@@ -974,7 +974,7 @@ impl Ctx<'_> {
         let similar = |p: Vec3| p.distance_xz(self.me.feet) <= to.distance_xz(self.me.feet) * 1.5 + 10.0 && !in_lanes(p);
         let alternative = match target {
             TargetRef::Battery(b) => (0..self.view.batteries.len())
-                .filter(|&o| o != b)
+                .filter(|&o| o != b && !self.set_aside(PlayKind::Collect, TargetRef::Battery(o)))
                 .filter_map(|o| self.battery_lying(o).filter(|&at| self.can_take(at)))
                 .any(similar),
             TargetRef::Container(id) => {
@@ -1534,6 +1534,27 @@ impl Ctx<'_> {
             super::nav_log::role_line(threat::role_name(role), target, kind, offer.name(), c.as_ref().map(|c| c.score.get())),
         );
         c
+    }
+
+    /// Whether a known enemy near `at` or `me.feet` (<= 14 m) has an active fair [`VulnerableCue`]
+    /// and this bot is armed and healthy enough to press (`!dry && health >= 0.45`).
+    pub(crate) fn vulnerable_near(&self, at: Vec3) -> bool {
+        const RUSH_M: f32 = 14.0;
+        !self.bot.dry
+            && self.me.health >= 0.45
+            && (self.team.nearest_vulnerable(at, self.now, RUSH_M).is_some()
+                || self.team.nearest_vulnerable(self.me.feet, self.now, RUSH_M).is_some())
+    }
+
+    /// Whether a friendly frag blast near `at` (<= 15 m) is in its safe post-detonation swing window.
+    pub(crate) fn flushed_near(&self, at: Vec3) -> bool {
+        self.team.zone_flushed(at, self.now, 15.0)
+            || self
+                .team
+                .threat
+                .held
+                .iter()
+                .any(|l| l.at.distance_xz(at) <= 15.0 && l.is_flushed(self.now))
     }
 
     /// Whether `kind` on `target` is set aside for this bot now: by its own failures (`BotFacts::set_aside`), and with

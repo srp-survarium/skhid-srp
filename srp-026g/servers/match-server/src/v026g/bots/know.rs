@@ -835,6 +835,40 @@ pub struct Answer {
     pub bot: Place,
 }
 
+/// Fair hearing distance cap (metres) for opening a [`VulnerableCue`] (`Reload`/`Switch`/`PinPull`/`Use`).
+pub const VULN_HEARD_MAX_M: f32 = 10.0;
+/// Fair visual distance cap (metres) for opening a [`VulnerableCue`] when directly seeing the enemy.
+pub const VULN_SEEN_MAX_M: f32 = 22.0;
+
+/// Disarming or channeling action that opens a fair short rush window on an enemy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VulnerableKind {
+    Reload,
+    Use,
+    PinPull,
+    Switch,
+}
+
+impl VulnerableKind {
+    /// Duration of the vulnerable window from observation, ms.
+    pub const fn window_ms(self) -> u32 {
+        match self {
+            Self::Reload | Self::Use => 2_500,
+            Self::PinPull | Self::Switch => 1_500,
+        }
+    }
+}
+
+/// A fair team-shared vulnerability cue (`0` extra raycasts), unlocked at `ready_at = time + callout_ms`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct VulnerableCue {
+    pub who: Place,
+    pub at: Vec3,
+    pub kind: VulnerableKind,
+    pub ready_at: u32,
+    pub until: u32,
+}
+
 /// Losses are kept this long, ms.
 pub const LOSS_KEEP_MS: u32 = 120_000;
 
@@ -1258,6 +1292,10 @@ pub struct TeamKnowledge {
     pub region_field: RegionField,
     /// Teammates actively running `PlayKind::Raid` with their current goal/entry point.
     pub raiders: Vec<(Place, Vec3)>,
+    /// Fair audio/visual enemy vulnerability cues shared at `ready_at = time + callout_ms`.
+    pub vulnerable: Vec<VulnerableCue>,
+    /// Fixed 4-slot post-frag flush zones `(at, from_ms, until_ms)` (zero heap allocations).
+    pub flushed_zones: [(Vec3, u32, u32); 4],
 }
 
 /// Half-life of per-region combat danger decay, seconds.
@@ -1414,6 +1452,17 @@ impl RegionField {
         }
         self.last_hit_ms = max_hit;
     }
+}
+
+/// Whether any slot in `zones` is inside its post-blast `[from, until)` swing window near `at`.
+pub fn zone_flushed_in(zones: &[(Vec3, u32, u32); 4], at: Vec3, now: u32, radius_m: f32) -> bool {
+    zones.iter().any(|&(z, from, until)| {
+        until > 0
+            && from <= now
+            && now < until
+            && z.distance_xz(at) <= radius_m
+            && (z.y - at.y).abs() <= super::threat::RELOCATE_DY_M
+    })
 }
 
 impl TeamKnowledge {
@@ -1589,6 +1638,71 @@ impl TeamKnowledge {
     pub fn forget_callouts(&mut self, who: Place) {
         self.callouts.retain(|(_, percept, _)| percept.who != who);
         self.battery_holds.retain(|h| h.who != who);
+        self.vulnerable.retain(|c| c.who != who);
+    }
+
+    /// Records a fair vulnerability cue for `cue.who`, replacing any earlier expired/shorter cue on the same player.
+    pub fn note_vulnerable(&mut self, cue: VulnerableCue, now: u32) {
+        self.vulnerable.retain(|c| c.until > now);
+        match self.vulnerable.iter_mut().find(|c| c.who == cue.who) {
+            Some(existing) => {
+                existing.at = cue.at;
+                existing.kind = cue.kind;
+                existing.ready_at = existing.ready_at.min(cue.ready_at);
+                existing.until = existing.until.max(cue.until);
+            }
+            None => self.vulnerable.push(cue),
+        }
+    }
+
+    /// Active vulnerability cue for `who` at `now` (`ready_at <= now < until`).
+    pub fn vulnerable_for(&self, who: Place, now: u32) -> Option<VulnerableCue> {
+        self.vulnerable
+            .iter()
+            .copied()
+            .find(|c| c.who == who && c.ready_at <= now && now < c.until)
+    }
+
+    /// Nearest active vulnerability cue within `max_m` of `from` at `now`.
+    pub fn nearest_vulnerable(&self, from: Vec3, now: u32, max_m: f32) -> Option<VulnerableCue> {
+        self.vulnerable
+            .iter()
+            .copied()
+            .filter(|c| c.ready_at <= now && now < c.until && c.at.distance_xz(from) <= max_m)
+            .min_by(|a, b| a.at.distance_xz(from).total_cmp(&b.at.distance_xz(from)))
+    }
+
+    /// Stamps a post-detonation flush window `(at, blast_at + FLUSH_SAFETY_MS, blast_at + FLUSH_POST_BLAST_MS)`
+    /// into the fixed 4-slot `flushed_zones` table (zero heap allocations).
+    pub fn note_flushed_zone(&mut self, at: Vec3, blast_at: u32) {
+        let from = blast_at.saturating_add(super::threat::FLUSH_SAFETY_MS);
+        let until = blast_at.saturating_add(super::threat::FLUSH_POST_BLAST_MS);
+        if let Some(slot) = self.flushed_zones.iter_mut().find(|(z, _, u)| {
+            *u > 0
+                && z.distance_xz(at) <= super::threat::AREA_M
+                && (z.y - at.y).abs() <= super::threat::RELOCATE_DY_M
+        }) {
+            *slot = (at, slot.1.min(from), slot.2.max(until));
+            return;
+        }
+        let target_idx = self
+            .flushed_zones
+            .iter()
+            .position(|&(_, _, u)| u == 0)
+            .unwrap_or_else(|| {
+                self.flushed_zones
+                    .iter()
+                    .enumerate()
+                    .min_by_key(|(_, (_, _, u))| *u)
+                    .map_or(0, |(idx, _)| idx)
+            });
+        self.flushed_zones[target_idx] = (at, from, until);
+    }
+
+    /// Whether any friendly frag blast within `radius_m` (same floor band) is in its safe post-blast
+    /// swing window `[from, until)` at `now`.
+    pub fn zone_flushed(&self, at: Vec3, now: u32, radius_m: f32) -> bool {
+        zone_flushed_in(&self.flushed_zones, at, now, radius_m)
     }
 
     /// Where the team believes battery `battery` lies.
@@ -1845,6 +1959,12 @@ impl TeamKnowledge {
         self.claims.retain(|c| c.time + CLAIM_KEEP_MS >= now);
         self.route_claims.retain(|c| c.seen + CLAIM_KEEP_MS >= now);
         self.throws.retain(|c| c.time + THROW_CLAIM_KEEP_MS >= now);
+        self.vulnerable.retain(|c| c.until > now);
+        for slot in &mut self.flushed_zones {
+            if slot.2 > 0 && slot.2 <= now {
+                *slot = (Vec3::ZERO, 0, 0);
+            }
+        }
     }
 
     /// `who`, going for a battery lying at `at`, fell near it (once in
@@ -3002,5 +3122,73 @@ mod tests {
         // Unattributed enemy carrier on a known theft -> true.
         view.batteries[1] = BatteryState::Carried(None);
         assert!(team.has_stolen_carrier(&view, 0));
+    }
+
+    #[test]
+    fn flushed_zones_keeps_four_slots_respects_post_blast_window_and_expires() {
+        let mut team = TeamKnowledge::default();
+        let blast = 10_000;
+        let a = Vec3::new(10.0, 0.0, 10.0);
+        let b = Vec3::new(30.0, 0.0, 10.0);
+        let c = Vec3::new(50.0, 0.0, 10.0);
+        let d = Vec3::new(70.0, 0.0, 10.0);
+        let e = Vec3::new(90.0, 0.0, 10.0);
+
+        team.note_flushed_zone(a, blast);
+        // Never before detonation + safety margin; active inside [blast + SAFETY, blast + POST_BLAST).
+        assert!(!team.zone_flushed(a, blast, 15.0));
+        assert!(!team.zone_flushed(a, blast + super::super::threat::FLUSH_SAFETY_MS - 1, 15.0));
+        assert!(team.zone_flushed(a, blast + super::super::threat::FLUSH_SAFETY_MS, 15.0));
+        assert!(team.zone_flushed(a + Vec3::new(8.0, 0.0, 0.0), blast + 1_000, 15.0));
+        assert!(!team.zone_flushed(b, blast + 1_000, 15.0));
+        assert!(!team.zone_flushed(a, blast + super::super::threat::FLUSH_POST_BLAST_MS, 15.0));
+
+        // Fill remaining 3 slots and push a 5th zone -> earliest-expiring (a) gets overwritten.
+        team.note_flushed_zone(b, blast + 500);
+        team.note_flushed_zone(c, blast + 600);
+        team.note_flushed_zone(d, blast + 700);
+        team.note_flushed_zone(e, blast + 800);
+        assert!(!team.zone_flushed(a, blast + 1_500, 5.0), "5th zone evicts earliest-expiring slot");
+        for &z in &[b, c, d, e] {
+            assert!(team.zone_flushed(z, blast + 1_500, 5.0));
+        }
+        team.forget_old(blast + super::super::threat::FLUSH_POST_BLAST_MS + 1_000);
+        assert_eq!(team.flushed_zones, [(Vec3::ZERO, 0, 0); 4]);
+    }
+
+    #[test]
+    fn vulnerable_cues_respect_callout_delay_expiry_and_forget() {
+        let mut team = TeamKnowledge::default();
+        let at = Vec3::new(40.0, 0.0, 25.0);
+        team.note_vulnerable(
+            VulnerableCue {
+                who: 7,
+                at,
+                kind: VulnerableKind::PinPull,
+                ready_at: 2_300,
+                until: 3_500,
+            },
+            2_000,
+        );
+        // Fair callout delay: invisible before ready_at, active in [ready_at, until), gone at until.
+        assert!(team.vulnerable_for(7, 2_250).is_none());
+        assert_eq!(team.vulnerable_for(7, 2_300).map(|c| c.kind), Some(VulnerableKind::PinPull));
+        assert!(team.nearest_vulnerable(at + Vec3::new(5.0, 0.0, 0.0), 2_400, 10.0).is_some());
+        assert!(team.nearest_vulnerable(at + Vec3::new(15.0, 0.0, 0.0), 2_400, 10.0).is_none());
+        assert!(team.vulnerable_for(7, 3_500).is_none());
+
+        // `forget_callouts` clears the cue on disconnect/death.
+        team.note_vulnerable(
+            VulnerableCue {
+                who: 8,
+                at,
+                kind: VulnerableKind::Reload,
+                ready_at: 3_000,
+                until: 5_500,
+            },
+            3_000,
+        );
+        team.forget_callouts(8);
+        assert!(team.vulnerable_for(8, 3_100).is_none());
     }
 }

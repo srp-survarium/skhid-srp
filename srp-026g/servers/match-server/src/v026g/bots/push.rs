@@ -179,6 +179,8 @@ pub struct Picture<'a> {
     pub targets: &'a [(Target, usize)],
     /// Weak-side scores (`RegionField::weak_side_score`) parallel to `targets` for tie-breaking.
     pub target_weakness: &'a [f32],
+    /// Whether a friendly post-frag flush window is active near the push target.
+    pub target_flushed: bool,
     /// [second taker] The escape from the push's target, when its tick may pick a second taker ([`Push::second_wanted`]).
     pub escape: Option<Escape>,
     /// [fix-team logging] The enemies alive, where the worlds put them (the truth, not the team's knowledge): the push's lines
@@ -527,7 +529,8 @@ impl Push {
                     let met = near >= defenders.max(1);
                     let gather_s = rule.effective_gather_s(p.behind, p.time_left_s);
                     let waited = p.now >= since.saturating_add(ms(gather_s));
-                    if met || waited {
+                    let flushed_go = p.target_flushed && near >= 1;
+                    if met || waited || flushed_go {
                         if waited && !met && gather_s < rule.gather_s {
                             log::debug!(
                                 "push: urgency-compressed gather timeout {:.1} -> {:.1} s committed push at {} ms (time_left={:.1} s)",
@@ -935,6 +938,7 @@ mod tests {
             home: HOME,
             targets,
             target_weakness: &[],
+            target_flushed: false,
             escape: None,
             enemies: &[],
         }
@@ -1432,5 +1436,19 @@ mod tests {
         assert!(matches!(p_4v4, Push::Gather { taker: 3, .. }), "4-bot team launches with 2 free bots: {p_4v4:?}");
         let (p_8v8, _) = Push::Idle.next(&Picture { team_bots: 8, ..picture(0, &two, &[(THEIRS, 1)]) }, &rule);
         assert_eq!(p_8v8, Push::Idle, "8-bot team still requires 3 free bots outside final 90 s");
+    }
+
+    #[test]
+    fn target_flushed_commits_gather_early_when_one_member_is_near() {
+        let rule = PushRule::default();
+        // 1 escort (3) within gather_m of taker (2), 1 far (4), against 2 defenders (met = 1 >= 2 is false).
+        let bots = [bot(2, 85.0), bot(3, 82.0), bot(4, 30.0)];
+        let gather = Push::Gather { target: THEIRS, taker: 2, escorts: vec![3, 4], since: 1_000 };
+        let (stay, _) = gather.clone().next(&picture(2_000, &bots, &[(THEIRS, 2)]), &rule);
+        assert!(matches!(stay, Push::Gather { .. }), "unflushed 1 near vs 2 defenders must stay Gather: {stay:?}");
+
+        let (commit, events) = gather.next(&Picture { target_flushed: true, ..picture(2_000, &bots, &[(THEIRS, 2)]) }, &rule);
+        assert!(matches!(commit, Push::Commit { taker: 2, .. }), "flushed target commits with 1 near escort: {commit:?}");
+        assert!(matches!(events[..], [Event::Committed { near: 2, .. }]), "{events:?}");
     }
 }

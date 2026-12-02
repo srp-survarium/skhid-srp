@@ -408,7 +408,14 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
         let mut intent = if d_spot <= 1.5 {
             Intent::stay().looking(look)
         } else {
-            let pace = if d_spot <= 14.0 { Pace::Walk } else { cx.pace_toward(*spot) };
+            let rush = cx.vulnerable_near(live_focus) || cx.flushed_near(target_at);
+            let pace = if rush {
+                Pace::Run
+            } else if d_spot <= 14.0 {
+                Pace::Walk
+            } else {
+                cx.pace_toward(*spot)
+            };
             Intent::to(*spot, pace).within(1.5).looking(look)
         };
         if into_base {
@@ -502,7 +509,16 @@ fn step_follow(state: &mut State, him: &PlaceView, is_push_escort: bool, cx: &Ct
     } else {
         him.feet
     };
-    let pace = if d > num("catch_up_m") {
+    let push_rush = is_push_escort
+        && (cx.vulnerable_near(goal)
+            || cx
+                .team
+                .push
+                .target()
+                .is_some_and(|t| cx.flushed_near(t.at())));
+    let pace = if push_rush {
+        Pace::Run
+    } else if d > num("catch_up_m") {
         cx.pace_toward(goal)
     } else if him.crouched() {
         Pace::Sneak
@@ -683,6 +699,35 @@ mod tests {
         // Watch looks forward/flanks (+x component > 0), not behind the taker.
         let Look::At(look2) = i2.look else { panic!("{i2:?}") };
         assert!(look2.x > s.view.places[2].feet.x, "forward/flank watch: {look2:?}");
+    }
+
+    #[test]
+    fn push_escort_follow_and_clear_run_when_vulnerable_or_flushed_near() {
+        use crate::v026g::bots::push::{Push, Target};
+        let mut s = Scenario::field(Mode::Batteries);
+        let battery_at = Vec3::new(80.0, 0.0, 30.0); // > PUSH_CLEAR_RANGE_M (35 m) so st remains Follow
+        s.bot(0, 0, Vec3::new(35.0, 0.0, 30.0));
+        s.bot(2, 0, Vec3::new(32.0, 0.0, 30.0)); // near taker (Walk baseline in Follow)
+        let target = Target::Battery { index: 0, at: battery_at };
+        s.team.push = Push::Commit { target, taker: 0, escorts: vec![2], short_since: None, second: None };
+        let mut rng = Rng::new(7);
+        let mut st = State::Follow {
+            keep_m: 6.0,
+            side_deg: 25.0,
+            watch_deg: 25.0,
+            turn_at: s.view.clock + 5_000,
+            until: s.view.clock + 10_000,
+        };
+        let Step::Continue(walk_i) = step(&mut st, TargetRef::Place(0), &s.cx(2), &mut rng) else {
+            panic!("expected Continue");
+        };
+        assert_eq!(walk_i.pace, Pace::Walk);
+        let blast = s.view.clock - 400;
+        s.team.note_flushed_zone(battery_at, blast);
+        let Step::Continue(rush_i) = step(&mut st, TargetRef::Place(0), &s.cx(2), &mut rng) else {
+            panic!("expected Continue");
+        };
+        assert_eq!(rush_i.pace, Pace::Run, "flushed push target upgrades Follow to Pace::Run");
     }
 
     #[test]

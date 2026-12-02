@@ -715,3 +715,28 @@ fn lone_into_cued_exempts_threat_spot_jobs() {
     assert!(!cx.lone_into_cued(PlayKind::Flank, TargetRef::ThreatSpot(7)));
     assert!(!cx.lone_into_cued(PlayKind::Crossfire, TargetRef::ThreatSpot(7)));
 }
+
+#[test]
+fn lane_goal_weight_skips_set_aside_alternative_battery() {
+    use crate::v026g::bots::know::KnownBattery;
+    use crate::v026g::bots::threat::{HeldLine, Picture};
+    use crate::v026g::bots::view::BatteryState;
+    let mut s = Scenario::field(Mode::Batteries);
+    s.tuning.threat.lane_goal_weight = Some(0.4);
+    s.bot(0, 0, Vec3::new(15.0, 0.0, 20.0));
+    let bat0 = Vec3::new(30.0, 0.0, 20.0); // in held line lanes
+    let bat1 = Vec3::new(25.0, 0.0, 35.0); // safe outside held line lanes
+    s.view.batteries = vec![BatteryState::Free(bat0), BatteryState::Free(bat1)];
+    s.team.set_battery(0, Some(KnownBattery { at: bat0, time: s.view.clock, hud: false }));
+    s.team.set_battery(1, Some(KnownBattery { at: bat1, time: s.view.clock, hud: false }));
+    let mut line = HeldLine::for_test(7, 15, Vec3::new(55.0, 0.0, 20.0), &[bat0], Some(s.view.clock));
+    line.kills = 2;
+    s.team.threat = Arc::new(Picture { held: vec![line], ..Picture::default() });
+    assert_eq!(s.cx(0).lane_goal_weight(PlayKind::Collect, TargetRef::Battery(0)), 0.4);
+
+    // Once safe alternative bat1 is set_aside(Collect), Collect on bat0 must NOT be penalized.
+    let aside = [(PlayKind::Collect, TargetRef::Battery(1), s.view.clock + 10_000)];
+    let mut cx = s.cx(0);
+    cx.bot.set_aside = &aside;
+    assert_eq!(cx.lane_goal_weight(PlayKind::Collect, TargetRef::Battery(0)), 1.0);
+}

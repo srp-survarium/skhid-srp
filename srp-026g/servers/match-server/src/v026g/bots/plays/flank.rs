@@ -679,6 +679,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
         return Step::Done("he left his angle");
     }
     let reach = num("reach_m");
+    let rush = cx.vulnerable_near(him) || (strike_at.is_some() && cx.flushed_near(him));
     match state {
         State::NoSpot => Step::Failed("no flank spot round the held spot"),
         State::Via { via, spot } => {
@@ -690,7 +691,8 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
             if cx.me.feet.distance_xz(via) < reach * 1.5 {
                 *state = State::Approach { spot };
             }
-            Step::Continue(Intent::to(via, Pace::Walk).within(reach))
+            let pace = if rush { Pace::Run } else { Pace::Walk };
+            Step::Continue(Intent::to(via, pace).within(reach))
         }
         State::Approach { spot } => {
             let spot = *spot;
@@ -702,13 +704,15 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                 };
                 return Step::Continue(Intent::stay().crouched().looking(Look::At(him)));
             }
-            let pace = if d < num("sneak_m") {
+            let pace = if rush {
+                Pace::Run
+            } else if d < num("sneak_m") {
                 Pace::Sneak
             } else {
                 Pace::Walk
             };
             let mut intent = Intent::to(spot, pace).within(reach * 0.7);
-            if d < num("sneak_m") {
+            if !rush && d < num("sneak_m") {
                 intent = intent.looking(Look::At(him));
             }
             Step::Continue(intent)
@@ -893,7 +897,6 @@ mod tests {
         s.team.threat = std::sync::Arc::new(Picture { held: vec![line], ..Picture::default() });
         s.enemy(15, 1, him, Some(crate::v026g::bots::know::Source::Seen));
         let (in_lane, out) = (TargetRef::Point(Vec3::new(40.0, 0.0, 20.0)), TargetRef::Point(Vec3::new(60.0, 0.0, 60.0)));
-        // Off: as before.
         assert_eq!(s.cx(0).lane_goal_weight(PlayKind::Cut, in_lane), 1.0);
         assert!(!s.cx(0).lone_into_cued(PlayKind::PairUp, TargetRef::Place(15)));
         s.tuning.threat.lane_goal_weight = Some(0.5);
@@ -1074,5 +1077,46 @@ mod tests {
             !matches!(round(&s.cx(0), line.at, line.facing_dir(), &cached, &mut rng), State::Via { .. } | State::Approach { .. } if cached.iter().any(|&p| !s.tactics.fine_goal(p, s.view.clock, Some(0)) && p == match round(&s.cx(0), line.at, line.facing_dir(), &cached, &mut rng) { State::Approach { spot } | State::Via { spot, .. } => spot, _ => Vec3::ZERO })),
             "round must not pick hazard-covered cached spot"
         );
+    }
+
+    #[test]
+    fn flank_upgrades_pace_to_run_when_vulnerable_or_strike_flushed_near() {
+        use crate::v026g::bots::know::{VulnerableCue, VulnerableKind};
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        s.bot(0, 0, Vec3::new(28.0, 0.0, 22.0));
+        let him = Vec3::new(35.0, 0.0, 32.0); // 12.2 m away (<= 14 m vulnerable rush band)
+        s.enemy(1, 1, him, Some(Source::Heard));
+        let spot = Vec3::new(35.0, 0.0, 22.0); // 7.0 m from me (< sneak_m = 10.0)
+        let via = Vec3::new(20.0, 0.0, 22.0); // 8.0 m from me (> reach_m * 1.5)
+        let mut rng = Rng::new(5);
+
+        // Baseline: short approach sneaks; via walks.
+        let mut st_approach = State::Approach { spot };
+        let Step::Continue(base_approach) = step(&mut st_approach, TargetRef::Place(1), &s.cx(0), &mut rng) else {
+            panic!("expected Continue");
+        };
+        assert_eq!(base_approach.pace, Pace::Sneak);
+        let mut st_via = State::Via { via, spot };
+        let Step::Continue(base_via) = step(&mut st_via, TargetRef::Place(1), &s.cx(0), &mut rng) else {
+            panic!("expected Continue");
+        };
+        assert_eq!(base_via.pace, Pace::Walk);
+
+        // Active fair VulnerableCue near enemy upgrades both Approach and Via to Pace::Run.
+        let now = s.view.clock;
+        s.team.note_vulnerable(
+            VulnerableCue { who: 1, at: him, kind: VulnerableKind::PinPull, ready_at: now, until: now + 1_500 },
+            now,
+        );
+        let mut st_approach_v = State::Approach { spot };
+        let Step::Continue(vuln_approach) = step(&mut st_approach_v, TargetRef::Place(1), &s.cx(0), &mut rng) else {
+            panic!("expected Continue");
+        };
+        assert_eq!(vuln_approach.pace, Pace::Run);
+        let mut st_via_v = State::Via { via, spot };
+        let Step::Continue(vuln_via) = step(&mut st_via_v, TargetRef::Place(1), &s.cx(0), &mut rng) else {
+            panic!("expected Continue");
+        };
+        assert_eq!(vuln_via.pace, Pace::Run);
     }
 }

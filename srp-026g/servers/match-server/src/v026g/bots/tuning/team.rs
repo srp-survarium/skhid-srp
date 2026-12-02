@@ -931,3 +931,18 @@ impl Check for ThinkTuning {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn threat_1453_switches_default_off() {
+        let on = ThreatTuning::default();
+        assert_eq!(on.cue_merge_m, None);
+        assert_eq!(on.lane_goal_weight, None);
+        assert!(!on.replan_on_cue);
+        assert_eq!(on.spot_follows_m, None);
+        assert_eq!(on.no_lone_m, None);
+    }
+}
