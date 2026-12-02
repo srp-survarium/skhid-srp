@@ -4545,6 +4545,11 @@ impl WalkGrid {
         let (out_first, out) = wide.adjacency();
         let out_of = |a: usize| &out[out_first[a] as usize..out_first[a + 1] as usize];
         flood(&starts, &mut flags, REACHED, out_of);
+        // Floors reachable from spawns via navigable links alone (before accidental cliff `slips`):
+        // `main_area` must pick the largest SCC within `out_reached` so a larger out-of-bounds exterior
+        // region reached only via a one-way `slip` cannot hijack `main_area` and turn the entire playable
+        // arena and all spawns into a shut pocket.
+        let out_reached = flags.clone();
         // A floor a slip off a reached take-off comes down on is reached, and what is walked to from it ([`Body::slip_landings`]),
         // till no slip adds one.
         loop {
@@ -4575,7 +4580,7 @@ impl WalkGrid {
                 filled[b as usize] += 1;
             }
         }
-        let main = self.main_area(out_of, &flags, &into, &first);
+        let main = self.main_area(out_of, &out_reached, &into, &first);
         flood(&main, &mut flags, RETURNS, |b| {
             &into[first[b] as usize..first[b + 1] as usize]
         });
