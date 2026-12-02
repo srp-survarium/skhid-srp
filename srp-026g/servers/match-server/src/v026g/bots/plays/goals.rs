@@ -203,12 +203,19 @@ fn free_point(cx: &Ctx, point: Vec3) -> Option<Vec3> {
         })
 }
 
+/// Vertical separation beyond which two goals lie on distinct floors/surfaces (e.g. a prop
+/// top vs the ground beside it), so a no-way proof for one does not falsely block the other.
+pub(in crate::v026g::bots) const NO_WAY_UP_M: f32 = 0.6;
+
 /// Whether `list` (goals no way was found to, each with the time it is
 /// left until) has one near `at`, within the motor's replan distance
-/// ([`crate::v026g::bots::drive::REPLAN_MOVED_M`]), still unexpired at `now`.
+/// ([`crate::v026g::bots::drive::REPLAN_MOVED_M`]) and [`NO_WAY_UP_M`] vertically, still unexpired at `now`.
 pub fn no_way_near(list: &[(Vec3, u32)], at: Vec3, now: u32) -> bool {
-    list.iter()
-        .any(|&(goal, until)| now < until && goal.distance_xz(at) <= crate::v026g::bots::drive::REPLAN_MOVED_M)
+    list.iter().any(|&(goal, until)| {
+        now < until
+            && goal.distance_xz(at) <= crate::v026g::bots::drive::REPLAN_MOVED_M
+            && (goal.y - at.y).abs() <= NO_WAY_UP_M
+    })
 }
 
 /// How lately a search to a goal must have failed to count as failing still, ms: the motor searches again every half second while it has no way, so a mark that
@@ -219,7 +226,10 @@ pub const NO_WAY_FRESH_MS: u32 = 4_000;
 pub fn no_way_failing(list: &[(Vec3, u32)], at: Vec3, now: u32) -> bool {
     let kept = crate::v026g::bots::search::NO_WAY_KEEP_MS;
     list.iter().any(|&(goal, until)| {
-        now < until && until > now.saturating_add(kept.saturating_sub(NO_WAY_FRESH_MS)) && goal.distance_xz(at) <= crate::v026g::bots::drive::REPLAN_MOVED_M
+        now < until
+            && until > now.saturating_add(kept.saturating_sub(NO_WAY_FRESH_MS))
+            && goal.distance_xz(at) <= crate::v026g::bots::drive::REPLAN_MOVED_M
+            && (goal.y - at.y).abs() <= NO_WAY_UP_M
     })
 }
 

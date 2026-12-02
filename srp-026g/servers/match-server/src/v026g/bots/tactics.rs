@@ -59,6 +59,11 @@ const WALK_UP_MAX_FLOORS: usize = 40_000;
 /// `usable_objects_detection_distance`, 2.0 (PROVEN), and must hit the
 /// object's own shape; 0.2 is kept for the aim and the body's sway.
 pub const USE_REACH_M: f32 = 1.8;
+/// Client use reach onto a battery's inner ball (`USE_RAY_CLIENT_M + BATTERY_INNER_M`
+/// less 0.03 m margin): matches `mapdata::objective::battery_reach` so jump-free
+/// ground stands beside elevated props are admitted consistently with `Contract`.
+pub const BATTERY_USE_REACH_M: f32 =
+    mapdata::stands::USE_RAY_CLIENT_M + mapdata::objective::BATTERY_INNER_M - 0.03;
 /// A way out of a zone is looked for over at most this many floors.
 const ESCAPE_FLOORS: usize = 20_000;
 /// Maximum A* floor expansions for planning a route out of a zone (`escape_way`, `out_of_ring`).
@@ -3032,6 +3037,29 @@ impl Tactics {
         walks: Option<Arc<mapdata::regions::ShutWalks>>,
         iters: &mut usize,
     ) -> Result<Option<Route>, path::Planning> {
+        self.start_crossing_weighted(start, goal, time, side, objective, hard, crossable, None, reach, walks, iters)
+    }
+
+    /// [`Self::start_crossing`] with an optional per-floor A* weight (`weight >= 1.0`):
+    /// used strictly for `Collect` battery crossings (`CrossBody::battery_hurt`) so motor routing
+    /// follows the same low-intensity fringe route as `collect::routed_crossing_on`.
+    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::result_large_err)]
+    #[cfg_attr(test, track_caller)]
+    pub fn start_crossing_weighted(
+        &self,
+        start: NodeId,
+        goal: NodeId,
+        time: u32,
+        side: Option<i32>,
+        objective: bool,
+        hard: impl Fn(NodeId) -> bool,
+        crossable: impl Fn(NodeId) -> bool,
+        weight: Option<&dyn Fn(NodeId) -> f32>,
+        reach: mapdata::Reach,
+        walks: Option<Arc<mapdata::regions::ShutWalks>>,
+        iters: &mut usize,
+    ) -> Result<Option<Route>, path::Planning> {
         #[cfg(test)]
         let _asker = path::slowest::Scope::at(std::panic::Location::caller());
         #[cfg(test)]
@@ -3048,7 +3076,7 @@ impl Tactics {
             |node| self.crossing_allowed(node, time, side, objective, at, &hard, &crossable),
             |region| self.spawn_ok(self.base.regions.middle(region), side, objective),
             reach,
-            None,
+            weight,
             walks,
             iters,
         )
@@ -3069,6 +3097,24 @@ impl Tactics {
         crossable: impl Fn(NodeId) -> bool,
         iters: &mut usize,
     ) -> Option<Option<Route>> {
+        self.resume_crossing_weighted(planning, start, time, side, objective, hard, crossable, &|_| 1.0, iters)
+    }
+
+    /// A [`Self::start_crossing_weighted`] search goes on with `weight`.
+    #[allow(clippy::too_many_arguments)]
+    #[cfg_attr(test, track_caller)]
+    pub fn resume_crossing_weighted(
+        &self,
+        planning: &mut path::Planning,
+        start: NodeId,
+        time: u32,
+        side: Option<i32>,
+        objective: bool,
+        hard: impl Fn(NodeId) -> bool,
+        crossable: impl Fn(NodeId) -> bool,
+        weight: &dyn Fn(NodeId) -> f32,
+        iters: &mut usize,
+    ) -> Option<Option<Route>> {
         #[cfg(test)]
         let _asker = path::slowest::Scope::at(std::panic::Location::caller());
         #[cfg(test)]
@@ -3082,7 +3128,7 @@ impl Tactics {
             &self.base.hot,
             |node| self.crossing_allowed(node, time, side, objective, at, &hard, &crossable),
             |region| self.spawn_ok(self.base.regions.middle(region), side, objective),
-            &|_| 1.0,
+            weight,
             iters,
         )
     }
@@ -3981,8 +4027,8 @@ impl Tactics {
 
     /// Where a body stands to take a battery lying at `at`: `at` itself
     /// when the floor there is one a walk gets to (nearly every battery);
-    /// else the walkable floor whose crouched eye is nearest it, within a
-    /// use's reach ([`USE_REACH_M`]) and in a clear line (a battery on a
+    /// else the walkable floor whose crouched eye is nearest it, within client
+    /// battery use reach ([`BATTERY_USE_REACH_M`]) and in a clear line (a battery on a
     /// shelf, taken from the floor beside it, as players do); none if no
     /// floor is so.
     pub fn stand_to_take(&self, at: Vec3) -> Option<Vec3> {
@@ -3993,16 +4039,43 @@ impl Tactics {
         {
             return Some(at);
         }
-        let r = USE_REACH_M;
+        self.stand_to_take_beside(at, None, |_| true)
+    }
+
+    /// Fallback walkable stand beside `at` within client battery reach ([`BATTERY_USE_REACH_M`])
+    /// and clear line (`mapdata::objective::battery_reach`), excluding `at`'s own floor node and
+    /// sibling cells on the same elevated surface. Used when `at`'s prop-top floor is unreachable
+    /// or its access jump is shut in `DeadLinks` / `no_way_lately`.
+    pub fn stand_to_take_alt(&self, at: Vec3, allowed: impl Fn(Vec3) -> bool) -> Option<Vec3> {
+        let own = self.world.grid.locate(at, LOCATE_M);
+        self.stand_to_take_beside(at, own, allowed)
+    }
+
+    fn stand_to_take_beside(
+        &self,
+        at: Vec3,
+        exclude: Option<NodeId>,
+        allowed: impl Fn(Vec3) -> bool,
+    ) -> Option<Vec3> {
+        let grid = &self.world.grid;
+        let excluded_pos = exclude.map(|n| grid.position(n));
+        let r = BATTERY_USE_REACH_M;
         let mut best: Option<(f32, Vec3)> = None;
         for node in grid.floors_in([at.x - r, at.z - r, at.x + r, at.z + r]) {
-            if !self.walkable(node) {
+            if Some(node) == exclude || !self.walkable(node) {
                 continue;
             }
             let feet = grid.position(node);
+            // When falling back off an elevated prop top (`exclude`), only accept a strictly lower
+            // floor beside the prop, never a sideways cell on the same flat surface.
+            if let Some(own) = excluded_pos
+                && feet.y >= own.y - 0.25
+            {
+                continue;
+            }
             let eye = still_eye(feet, true);
             let d = (at - eye).length();
-            if d <= r && best.is_none_or(|(b, _)| d < b) && self.sees(eye, at) {
+            if d <= r && best.is_none_or(|(b, _)| d < b) && allowed(feet) && self.sees(eye, at) {
                 best = Some((d, feet));
             }
         }

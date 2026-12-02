@@ -1952,6 +1952,8 @@ pub(super) fn decide(
         .assignment
         .as_ref()
         .map_or(plays::TargetRef::None, |a| a.target);
+    let in_take = running.in_take().then_some(target);
+    let shut_landings: Vec<stuck::Shut> = bot.stuck.shut_landings(now).collect();
     let cx = Ctx {
         now,
         view,
@@ -1981,6 +1983,8 @@ pub(super) fn decide(
             ammo: bot.ammo(),
             crossing: walks_crossing(bot),
             held_choke: bot.held_choke,
+            in_take,
+            shut_landings: &shut_landings,
         },
         memory: &bot.memory,
         team: &state.knowledge,
@@ -2104,8 +2108,12 @@ pub(super) fn decide(
                 };
                 bot.features.memory.set_aside.push((a.kind, a.target, now + keep));
             }
-            // [A394] Every failed Collect play is one for the team's memory, whatever its reason.
-            if let Some(a) = bot.assignment.as_ref() {
+            // [A394] Failed Collect plays count toward the team's memory, except personal
+            // health/pool refusals (`personal_failure`, e.g. chipped health failing `crossing_bears`),
+            // which must not lock healthy teammates out via `TeamTakes`.
+            if let Some(a) = bot.assignment.as_ref()
+                && !plays::collect::personal_failure(why)
+            {
                 let end = if why == plays::collect::NO_STAND_LEFT {
                     plays::collect::TakeEnd::NoStandLeft
                 } else if why.starts_with("could not take it") {
@@ -3052,5 +3060,81 @@ mod phase_tests {
         };
         react(&due_r, &mut bot, &mut p_state, &weapons, &mut notes);
         assert_eq!(bot.reflex.tempo().pinning_target, Some(1));
+    }
+
+    /// Fix 5: chipped-health `crossing_bears` failures (`ZONE_HURTS_TOO_MUCH`) must NOT increment
+    /// `TeamTakes` or set the battery aside for healthy teammates.
+    #[test]
+    fn chipped_crossing_bears_failure_does_not_poison_team_takes() {
+        use mapdata::{Rotation, Shape, ShapeKind, Zone, ZoneKind};
+        let at = Vec3::new(25.0, 0.0, 32.0);
+        let world = tactics::tests::field_with(|map| {
+            map.zones.push(Zone {
+                kind: ZoneKind::Damage,
+                name: "toxic".into(),
+                team: -1,
+                position: at,
+                protection: None,
+                damage_type: "toxic".into(),
+                damage: Some(mapdata::Damage {
+                    max_hit: 0.01,
+                    interval_ms: 1000,
+                    parts: 2,
+                    ..mapdata::Damage::default()
+                }),
+                shapes: vec![Shape {
+                    kind: ShapeKind::Sphere,
+                    center: Vec3::new(25.0, 1.0, 32.0),
+                    rotation: Rotation::IDENTITY,
+                    half: Vec3::new(4.0, 4.0, 4.0),
+                }],
+            });
+        });
+        let tactics = Tactics::new(world, 1.0);
+        let mut tuning = Tuning::default();
+        tuning.take.team_memory.aside_after = 1;
+        let mut me = us();
+        me.feet = Vec3::new(10.0, 0.0, 10.0);
+        me.health = 0.25;
+        let mut view = view_at(5_000, vec![me.clone()]);
+        view.mode = Mode::Batteries;
+        view.batteries = vec![view::BatteryState::Free(at)];
+        let memo = plays::memo::Memo::default();
+        let weapons = vec![None; 2];
+        let mut state = commander::TeamState {
+            knowledge: know::TeamKnowledge::default(),
+            mods: Mods::default(),
+            skill: Skill::new(&tuning.skill, BotTier::default()),
+            cheats: CheatClock::default(),
+            signals: MatchSignals::default(),
+            next_commander: 0,
+            last_commander: None,
+            commander_deferred: 0,
+            features: TeamFeatures::default(),
+            suspended: Vec::new(),
+        };
+        state
+            .knowledge
+            .set_battery(0, Some(know::KnownBattery { at, time: 4_000, hud: false }));
+        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        let mut notes = Vec::new();
+        for tick in 0..3 {
+            let now = 5_000 + tick * 1_000;
+            bot.assignment = Some(Assignment {
+                kind: plays::PlayKind::Collect,
+                target: plays::TargetRef::Battery(0),
+                slot: Some(plays::SlotKey { kind: plays::PlayKind::Collect, key: 0 }),
+                score: 0.8,
+                since: now,
+                reason: "",
+            });
+            bot.running = Some(plays::Running::Collect(plays::collect::State::Fetch));
+            let due = Due { now, view: &view, me: &me, tactics: &tactics, tuning: &tuning };
+            decide(&due, &mut bot, &mut state, &memo, &weapons, &mut notes);
+            assert!(
+                !state.knowledge.takes.aside(0, at, now),
+                "personal health crossing refusal must never set battery aside for the team"
+            );
+        }
     }
 }

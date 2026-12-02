@@ -1900,7 +1900,7 @@ fn drive_tick_inner(
         let hurt = here.is_some_and(|node| {
             tactics.hazards.on_at(node, time) || tactics.hazards.hits_feet(&tactics.world.grid, node, me.feet, time)
         });
-        if Gates::runs_out(intent.pace, hurt, zone_legs_free) {
+        if !Gates::keeps_zone_take_stance(&intent) && Gates::runs_out(intent.pace, hurt, zone_legs_free) {
             intent.pace = Pace::Escape(EscapeWhy::Zone);
             intent.crouch = false;
             #[cfg(test)]
@@ -2162,10 +2162,13 @@ fn drive_tick_inner(
                 && let Some((route, _)) = bot.route.as_mut()
             {
                 let (walked, _) = route_prog.of(route, me.feet);
-                let body = crossing::CrossBody::of(tuning, view, me, bot.features.stock.pools, &bot.features.crossing.armour);
+                let mut body = crossing::CrossBody::of(tuning, view, me, bot.features.stock.pools, &bot.features.crossing.armour);
+                if intent.zone_ok {
+                    body = body.with_battery_hurt(super::hazards::HurtTest::of(&tuning.hazard, tactics.world.grid.body().radius));
+                }
                 if !crossing::still_borne(tactics, route, walked, &body) {
                     // The log's line: the rest's price against the body (decision-neutral).
-                    let rest = crossing::hurt(tactics, route, walked, route.length(), body.armour());
+                    let rest = crossing::hurt_for(tactics, route, walked, route.length(), &body);
                     let line = crossing::priced_line("crossing given up", "its rest leaves too little", rest, &body, route.length() - walked);
                     bot.nav_log.push(super::nav_log::Kind::Route, time, line);
                     crossing::count(crossing::Count::Aborted);
@@ -2300,7 +2303,9 @@ fn drive_tick_inner(
             }
             // A goal with no way lately: not searched again every tick.
             let no_way = bot.no_way.is_some_and(|(goal, until)| {
-                time < until && goal.distance_xz(at) <= REPLAN_MOVED_M
+                time < until
+                    && goal.distance_xz(at) <= REPLAN_MOVED_M
+                    && (goal.y - at.y).abs() <= super::plays::goals::NO_WAY_UP_M
             });
             // The answer of its search that went on over several polls, if
             // it is for this goal (it walks the way so far meanwhile).
@@ -2889,7 +2894,12 @@ fn drive_tick_inner(
                 let mut crossed = false;
                 let mut second = None;
                 // [zone price] The body its crossings are weighed for: the battery's class's spend (`CrossBody::of`).
-                let cross_body = crossing::CrossBody::of(tuning, view, me, bot.features.stock.pools, &bot.features.crossing.armour);
+                // Strictly for `Collect` battery crossings (`intent.zone_ok`), attach intensity-weighted pricing so
+                // motor routing and cost evaluation agree with `collect::routed_crossing_on`.
+                let mut cross_body = crossing::CrossBody::of(tuning, view, me, bot.features.stock.pools, &bot.features.crossing.armour);
+                if intent.zone_ok {
+                    cross_body = cross_body.with_battery_hurt(super::hazards::HurtTest::of(&tuning.hazard, tactics.world.grid.body().radius));
+                }
                 // [no-way crossing] Asked for a no-way its shut landings may make (`crossing::wanted_past_shuts`).
                 let mut past_shuts = false;
                 if left.is_none()
@@ -6098,6 +6108,15 @@ impl Gates {
         hurt && legs_free && !matches!(pace, Pace::Escape(_))
     }
 
+    /// Whether a play deliberately standing or crouching to use in a hurting zone (`Intent::zone_ok`)
+    /// preserves its stance and walk pace instead of letting [`Self::runs_out`] stand it up to sprint.
+    /// Upright transit (`Go::To` without `crouch`) and all non-`zone_ok` intents still run out.
+    pub(super) fn keeps_zone_take_stance(intent: &Intent) -> bool {
+        intent.zone_ok
+            && (matches!(intent.go, Go::Stay)
+                || (intent.crouch && matches!(intent.look, Look::Use(_))))
+    }
+
     /// Whether the walk is by keys with no route (`Intent::straight`): not when a zone's way out is the goal.
     pub(super) fn straight(straight: bool, zone_out: bool) -> bool {
         straight && !zone_out
@@ -7300,6 +7319,27 @@ mod tests {
         assert!(!Gates::runs_out(Pace::Escape(EscapeWhy::Zone), true, true));
         assert!(!Gates::runs_out(Pace::Walk, false, true));
         assert!(!Gates::runs_out(Pace::Walk, true, false));
+    }
+
+    /// Fix 3: `Gates::keeps_zone_take_stance` preserves crouch and walk pace on `zone_ok` take stands
+    /// (`Go::Stay` or crouched `Look::Use`), while upright transit and all non-`zone_ok` intents
+    /// still run out of hurting zones.
+    #[test]
+    fn zone_ok_take_stance_is_preserved_while_non_zone_ok_and_transit_still_run_out() {
+        let bat = Vec3::new(20.0, 0.0, 20.0);
+        let stay_crouched = Intent::stay().crouched().looking(Look::Use(bat)).zone_ok();
+        let stay_upright = Intent::stay().looking(Look::Use(bat)).zone_ok();
+        let close_crouched = Intent::to(bat, Pace::Walk).crouched().looking(Look::Use(bat)).zone_ok();
+        let upright_transit = Intent::to(bat, Pace::Run).looking(Look::Use(bat)).zone_ok();
+        let non_zone_ok_stay = Intent::stay().crouched().looking(Look::Use(bat));
+        let non_zone_ok_walk = Intent::to(bat, Pace::Walk).crouched().looking(Look::Use(bat));
+
+        assert!(Gates::keeps_zone_take_stance(&stay_crouched));
+        assert!(Gates::keeps_zone_take_stance(&stay_upright));
+        assert!(Gates::keeps_zone_take_stance(&close_crouched));
+        assert!(!Gates::keeps_zone_take_stance(&upright_transit), "upright transit across a zone still runs out");
+        assert!(!Gates::keeps_zone_take_stance(&non_zone_ok_stay), "non-zone_ok standing crouched still runs out");
+        assert!(!Gates::keeps_zone_take_stance(&non_zone_ok_walk), "non-zone_ok walking crouched still runs out");
     }
 
     #[test]

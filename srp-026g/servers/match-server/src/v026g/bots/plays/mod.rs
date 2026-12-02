@@ -545,6 +545,10 @@ pub struct BotFacts<'a> {
     pub held_choke: Option<(Place, Vec3, u32)>,
     /// [threat.concede, item 15] Its last hit from a shooter it sensed (`Reflex::last_hit`).
     pub hit: Option<super::concede::Hit>,
+    /// Target of a `Collect` play already committed inside `State::Take`, if any.
+    pub in_take: Option<TargetRef>,
+    /// Active shut landings for this bot (its own failed jumps/drops plus match dead links).
+    pub shut_landings: &'a [super::stuck::Shut],
 }
 
 /// A play that fails this soon after it starts ...
@@ -1032,7 +1036,9 @@ impl Ctx<'_> {
     /// Whether the motor is currently backing off a failed or own-trap-refused search to `at` (`Bot::no_way`).
     pub fn no_way_backing_off(&self, at: Vec3) -> bool {
         self.bot.no_way.is_some_and(|(goal, until)| {
-            self.now < until && goal.distance_xz(at) <= crate::v026g::bots::drive::REPLAN_MOVED_M
+            self.now < until
+                && goal.distance_xz(at) <= crate::v026g::bots::drive::REPLAN_MOVED_M
+                && (goal.y - at.y).abs() <= goals::NO_WAY_UP_M
         })
     }
 
@@ -1711,6 +1717,11 @@ impl Running {
     /// [anomaly batteries] Whether this is a Collect take inside an energy core's zones (`team::Commit::ZoneWalk`).
     pub fn in_zone_take(&self) -> bool {
         matches!(self, Self::Collect(collect::State::ZoneTake(_)))
+    }
+
+    /// Whether this is a Collect play already committed inside `State::Take`.
+    pub fn in_take(&self) -> bool {
+        matches!(self, Self::Collect(collect::State::Take { .. }))
     }
 
     /// [A394 (b)] Whether this is a Collect take to finish before another play ([`collect::finishing`]).
