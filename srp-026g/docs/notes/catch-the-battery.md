@@ -44,7 +44,7 @@ hunts him. The rules below marked *(pick)* are mine and open to the owner's word
   be no count on top"); the held times are on the Tab list. At the start "Catch the Battery. Hold a battery for 2:00 to win"; at the end victory to
   the winner, defeat to the others. *(pick)*
 - **Tab list and results:** one ranking, as Free for all's, by held time, then kills, score, fewer
-  deaths, roster place; each row shows its held time in the score column's place. *(pick)*
+  deaths, roster place; each row shows its held time in the score column's place (the owner, 2026-12-02: "no need for normal score, all sorting and all is done like this").
 - **Score and pay:** a kill is Free for all's 10; holding pays 5 for each 10 s held (60 for a
   whole win). Pay and rating as Free for all's, the winner by held time. *(pick)*
 - **Where it is played:** the rooms' pool and vote as a mode of its own, private rooms too; not
