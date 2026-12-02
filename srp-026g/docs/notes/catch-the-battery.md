@@ -487,7 +487,10 @@ or played:
   messages are the exe's (the dictionary's keys above), not the movie's.
 - **The lobby movie:** `GameMode.CATCH_THE_BATTERY`, the create window's last mode, its card name and
   colour (lime), and its loading-screen icon, `SrvGameModeIcons` frame 12 (`GameModeIconCatchTheBattery`:
-  a battery with a bolt, mine, for the owner to replace); the wiki's `modes/12.webp` from it.
+  the kill feed's battery drawing, the game's battery mesh in three-quarter view, in the battery's own
+  texture with the other mode icons' navy outline, `scripts/kill-feed-icons/make_battery_icon.py
+  --mode-icon`; the owner, 2026-12-02, of a first drawn battery with a bolt: "has nothing to do with
+  game batteries"); the wiki's `modes/12.webp` from it.
 - **The site:** its name, its section of the wiki's modes page (`catch-the-battery`), the boards'
   order, in its twelve languages.
 
