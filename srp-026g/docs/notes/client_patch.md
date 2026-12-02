@@ -5565,3 +5565,56 @@ through `vostok::resources::query_mount_archive`. The exe with 62 files beside i
 - **Players:** the release's list (`release/patches.tsv`) has 56 patches; the 63rd would have ended every
   game at its start. Nothing a match computes changes.
 - **Checked:** the exe builds with the eleven bytes changed. **Not run:** `selftest`, a game.
+
+### 3.125 An aim held since a round-by-round reload began does not end it (written 2026-12-02, README patch 272) — PROVEN in the code, the reader and the builder run with Unicorn in both exes; built, not played
+
+The owner, 2026-12-02, from play: a gun that reloads round by round, aimed with the hold key when its
+magazine runs dry, loads one round and stops; unaimed it fills the magazine.
+
+- **The reload** (PROVEN). The pump and bolt guns' reload (state type 306) is
+  `weapon_core_shotgun_reload_state` (constructor 0x339900, its one vtable 0xA1C0B8, written at
+  0x339923; state id 4, the base constructor's argument): an fsm of three substates, start, one_round
+  (a round at each cycle clip's end, `reload_one_round` 0x2E1A00) and finish, whose transitions the
+  constructor adds: start -> finish when 0x339EA0, start -> one_round always (0x372420), one_round ->
+  finish when 0x339DE0. `ai::fsm::tick` asks a state's transitions at every tick its state is ready,
+  and one_round always is.
+- **What ends it** (PROVEN). 0x339DE0 is true when the magazine is full (+5E5h == +5E4h), the stack is
+  empty (the retained ammunition +538h, a stack by its entry +22Ah, count +260h 0), or 0x339EA0 or
+  0x339EE0: the gun holds a round (+5E5h + chambered +5F1h != 0) and the user's (+8) input actions
+  (+330h, the applied input) have fire (bit 5, 20h; 0x339EC1) or aim (bit 7, 80h; 0x339F01). 0.10b's
+  `finish_reload_predicate` has only the fire target; 0.26g added the aim. The bit is a level: a
+  player aiming when the magazine runs dry (the auto reload, +5F5h) still aims at the first round's
+  end, and the reload ends with one round; pressing reload while aiming with rounds in ends it after
+  the start clip with none loaded. A fire held into the reload ends it the same way (unchanged).
+- **The hold key and the toggle are one bit** (PROVEN). `process_first_person_mode` (0x241250) sets
+  80h when `action_present` (0x242460) finds wpn_aim (28h, mouse2, a held key: an event of the frame)
+  or wpn_aim_toggle (29h, mouse3, kind 1: its press toggles it in the handler's held actions +2A8h,
+  0x240050, read as state 2), 0x241F36..0x241F53. The held set loses 29h only to another press, to the
+  dependent rules at a held action's event (0x240170: the table 0xA746E0, 14 rows of {action, state,
+  dropped}: aim 28h, jump, wpn_1, wpn_2, melee and the wheel drop 29h; reload 27h is not there) and to
+  0x242B90 (the handler cleared, from 0x26D5BF): a toggle on when the magazine runs dry stops the
+  reload after one round as the held key does. So "without the hold button" in the report is a gun
+  not aimed.
+- **Other readers of the aim bit** (code read): the user's animation selector, `is_going_to_aim`
+  (0x2FC2A0, the weapon's can-aim 0x2E3AA0 false in a reload, state id 4) and the sprint predicates
+  0x2FBCE0, 0x2FBD50 (an aim blocks the sprint). No other load of a player's +330h in the exe is
+  followed by a test of 80h or a shift by 7.
+- **The patch** (`rust/patches/src/shell_reload_aim.rs`, `shell_reload_aim.toml`): at
+  `input_builder.end` (0x2421B0), the chain's last (order 2), it reads the handler's local player
+  (alive, +33Ch), his held object (+128h, a weapon by its vtable 0xA04174 or 0xA11094), its state
+  (+330h) and that state's vtable (`fields_026g.tsv`'s `weapon_state.vtable`, `image.shotgun_reload_state_vtable`;
+  `vostok::reload`, `Player::reloading_round_by_round`). States: no reload; a reload whose every input
+  so far aimed (the aim was on before it): bit 80h taken out of the input; a reload with an input that
+  did not aim: the input as built. So an aim held or toggled into the reload never ends it; let go
+  (or toggled off) and pressed (or toggled on) again it ends it as before; once the reload is over a
+  held aim aims again (the gun goes to idle, then to aim at the next input).
+- **What changes:** only the bit the player's own game sends. No new bit, no simulation change: no row
+  in `simulation_changes.tsv`; other games, the server, bots and replays play the relayed input. While
+  the bit is out the game reads no aim from him: a sprint held with it starts (and leaves the reload,
+  as a sprint does).
+- **Checked:** `check_shell_reload_aim_026g.py` (Unicorn; `tools/check shell-reload-aim`): the
+  original's 0x339DE0 on a made-up gun (aim or fire with a round in: true; aim with none, neither:
+  false; full, empty stack: true); the original's builder: wpn_aim held, pressed and wpn_aim_toggle on
+  all 80h; `process_first_person_mode` whole in the build over a made-up local player whose gun's state
+  is 0xA1C0B8 or a magazine reload's: the sequences above, registers and stack kept. `cargo test`:
+  `shell_reload_aim::tests`. **Not played.**
