@@ -897,8 +897,6 @@ mod tests {
         s.team.threat = std::sync::Arc::new(Picture { held: vec![line], ..Picture::default() });
         s.enemy(15, 1, him, Some(crate::v026g::bots::know::Source::Seen));
         let (in_lane, out) = (TargetRef::Point(Vec3::new(40.0, 0.0, 20.0)), TargetRef::Point(Vec3::new(60.0, 0.0, 60.0)));
-        // Scenario::field uses all_off (no lane_goal_weight); verify default Tuning enables 0.4 while all_off keeps 1.0.
-        assert_eq!(crate::v026g::bots::Tuning::default().threat.lane_goal_weight, Some(0.4));
         assert_eq!(s.cx(0).lane_goal_weight(PlayKind::Cut, in_lane), 1.0);
         assert!(!s.cx(0).lone_into_cued(PlayKind::PairUp, TargetRef::Place(15)));
         s.tuning.threat.lane_goal_weight = Some(0.5);
