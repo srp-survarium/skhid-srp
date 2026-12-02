@@ -501,6 +501,7 @@ st_buy_premium_with_discount	Kup w niższej cenie już dziś!
 st_buy_profile_confirmation_text	Stworzyć nowego bohatera?
 st_buy_profile_price_text	Profil dostępny dla:
 st_buy_treasure_maps	Kup mapę
+st_camo_atlas_abyssal	Otchłań
 st_camo_atlas_ahegao_brushstrokes	Pociągnięcia pędzla ahegao
 st_camo_atlas_all_terrain	Każdy teren
 st_camo_atlas_amber_circuit	Bursztynowy obwód
@@ -587,6 +588,7 @@ st_camo_atlas_frost_splinter	Mroźne odłamki
 st_camo_atlas_garnet_broken_grid	Rubinowa łamana siatka
 st_camo_atlas_garnet_rosette	Rubinowe rozety
 st_camo_atlas_garnet_shard	Rubinowy odłamek
+st_camo_atlas_girih_star	Gwiazda girih
 st_camo_atlas_glacial_stone_chip	Lodowcowy kamienny grys
 st_camo_atlas_glacial_tiger_stripe	Lodowcowy tygrysi pas
 st_camo_atlas_glacial_watercolor	Lodowcowa akwarela
@@ -594,6 +596,7 @@ st_camo_atlas_glacier_cut	Lodowcowa wycinanka
 st_camo_atlas_graphite_broken_grid	Grafitowa łamana siatka
 st_camo_atlas_graphite_rosette	Grafitowe rozety
 st_camo_atlas_graphite_shard	Grafitowy odłamek
+st_camo_atlas_greek_key	Meander grecki
 st_camo_atlas_harbor_tiger	Portowy tygrys
 st_camo_atlas_hazard_pixel	Ostrzegawczy piksel
 st_camo_atlas_honey_rosette	Miodowe rozety
@@ -616,12 +619,15 @@ st_camo_atlas_kingfisher	Zimorodek
 st_camo_atlas_kingfisher_cut_paper	Wycinanka zimorodka
 st_camo_atlas_kingfisher_reed_stripe	Trzcinowy pas zimorodka
 st_camo_atlas_kingfisher_screenprint	Sitodruk zimorodka
+st_camo_atlas_koi_pond	Staw koi
 st_camo_atlas_lagoon_rosette	Lagunowe rozety
 st_camo_atlas_lapis_cloud	Lazurytowa chmura
 st_camo_atlas_lapis_netting	Lazurytowa sieć
 st_camo_atlas_lapis_tiger_stripe	Lazurytowy tygrysi pas
 st_camo_atlas_lapis_woodgrain	Lazurytowe słoje drewna
+st_camo_atlas_lava_crust	Skorupa lawy
 st_camo_atlas_leadlight	Witraż
+st_camo_atlas_letov_collage	Kolaż Letowa
 st_camo_atlas_lichen_pixel	Porostowy piksel
 st_camo_atlas_lime_spots	Limonkowe cętki
 st_camo_atlas_linocut_pines	Sosnowy linoryt
@@ -639,6 +645,7 @@ st_camo_atlas_madder_crackle	Kraplakowa krakelura
 st_camo_atlas_madder_cut_paper	Kraplakowa wycinanka
 st_camo_atlas_madder_reed_stripe	Kraplakowy trzcinowy pas
 st_camo_atlas_malachite	Malachit
+st_camo_atlas_marbled	Papier marmurkowy
 st_camo_atlas_marigold_broken_grid	Nagietkowa łamana siatka
 st_camo_atlas_marigold_pebble	Nagietkowy otoczak
 st_camo_atlas_marigold_rosette	Nagietkowe rozety
@@ -662,6 +669,7 @@ st_camo_atlas_nfp_multitone	Wielotonowy NFP
 st_camo_atlas_night_silk	Nocny jedwab
 st_camo_atlas_obh	OBH
 st_camo_atlas_ochre_cut	Ochrowa wycinanka
+st_camo_atlas_oil_slick	Plama ropy
 st_camo_atlas_olive_tide	Oliwkowy przypływ
 st_camo_atlas_opal_fault	Opalowy uskok
 st_camo_atlas_orchid_broken_grid	Orchideowa łamana siatka
@@ -676,6 +684,7 @@ st_camo_atlas_oxblood_tiger_stripe	Bordowy tygrysi pas
 st_camo_atlas_oxblood_woodgrain	Bordowe słoje drewna
 st_camo_atlas_pantera	Pantera
 st_camo_atlas_pantera_desert	Pantera pustynna
+st_camo_atlas_peacock	Paw
 st_camo_atlas_persimmon_ink	Persymonowy tusz
 st_camo_atlas_petal_wash	Płatkowe lawowanie
 st_camo_atlas_pewter_cut_paper	Cynowa wycinanka
@@ -684,6 +693,7 @@ st_camo_atlas_polar_mesh	Polarna siatka
 st_camo_atlas_polissia_stars	Gwiazdy Polesia
 st_camo_atlas_porcelain_tide	Porcelanowy przypływ
 st_camo_atlas_puma	Puma
+st_camo_atlas_python	Pyton
 st_camo_atlas_quarry	Kamieniołom
 st_camo_atlas_reef_tiger	Rafowy tygrys
 st_camo_atlas_riptide_broadbrush	Szeroki pędzel przyboju

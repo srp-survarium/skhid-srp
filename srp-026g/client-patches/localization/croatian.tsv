@@ -501,6 +501,7 @@ st_buy_premium_with_discount	Kupite sada uz popust!
 st_buy_profile_confirmation_text	Stvoriti novog lika? 
 st_buy_profile_price_text	Profil je dostupan za: 
 st_buy_treasure_maps	Kupi kartu
+st_camo_atlas_abyssal	Ponor
 st_camo_atlas_ahegao_brushstrokes	Ahegao potezi kistom
 st_camo_atlas_all_terrain	Svaki teren
 st_camo_atlas_amber_circuit	Jantarni sklop
@@ -587,6 +588,7 @@ st_camo_atlas_frost_splinter	Mrazne krhotine
 st_camo_atlas_garnet_broken_grid	Grimizna lomljena rešetka
 st_camo_atlas_garnet_rosette	Grimizne rozete
 st_camo_atlas_garnet_shard	Grimizna krhotina
+st_camo_atlas_girih_star	Girih zvijezda
 st_camo_atlas_glacial_stone_chip	Ledenjački kameni drobir
 st_camo_atlas_glacial_tiger_stripe	Ledenjačka tigrasta pruga
 st_camo_atlas_glacial_watercolor	Ledenjački akvarel
@@ -594,6 +596,7 @@ st_camo_atlas_glacier_cut	Ledenjački izrezak
 st_camo_atlas_graphite_broken_grid	Grafitna lomljena rešetka
 st_camo_atlas_graphite_rosette	Grafitne rozete
 st_camo_atlas_graphite_shard	Grafitna krhotina
+st_camo_atlas_greek_key	Grčki meandar
 st_camo_atlas_harbor_tiger	Lučki tigar
 st_camo_atlas_hazard_pixel	Pikseli opasnosti
 st_camo_atlas_honey_rosette	Medene rozete
@@ -616,12 +619,15 @@ st_camo_atlas_kingfisher	Vodomar
 st_camo_atlas_kingfisher_cut_paper	Izrezani papir vodomara
 st_camo_atlas_kingfisher_reed_stripe	Trščana pruga vodomara
 st_camo_atlas_kingfisher_screenprint	Sitotisak vodomara
+st_camo_atlas_koi_pond	Ribnjak koi
 st_camo_atlas_lagoon_rosette	Lagunske rozete
 st_camo_atlas_lapis_cloud	Lazurni oblak
 st_camo_atlas_lapis_netting	Lazurna mreža
 st_camo_atlas_lapis_tiger_stripe	Lazurna tigrasta pruga
 st_camo_atlas_lapis_woodgrain	Lazurni godovi drva
+st_camo_atlas_lava_crust	Kora lave
 st_camo_atlas_leadlight	Vitraj
+st_camo_atlas_letov_collage	Letovljev kolaž
 st_camo_atlas_lichen_pixel	Lišajni piksel
 st_camo_atlas_lime_spots	Limetine mrlje
 st_camo_atlas_linocut_pines	Borovi u linorezu
@@ -639,6 +645,7 @@ st_camo_atlas_madder_crackle	Rumena krakelira
 st_camo_atlas_madder_cut_paper	Rumeni izrezani papir
 st_camo_atlas_madder_reed_stripe	Rumena trščana pruga
 st_camo_atlas_malachite	Malahit
+st_camo_atlas_marbled	Mramorni papir
 st_camo_atlas_marigold_broken_grid	Narančasta lomljena rešetka
 st_camo_atlas_marigold_pebble	Narančasti oblutak
 st_camo_atlas_marigold_rosette	Narančaste rozete
@@ -662,6 +669,7 @@ st_camo_atlas_nfp_multitone	Višetonski NFP
 st_camo_atlas_night_silk	Noćna svila
 st_camo_atlas_obh	OBH
 st_camo_atlas_ochre_cut	Okerni izrezak
+st_camo_atlas_oil_slick	Naftna mrlja
 st_camo_atlas_olive_tide	Maslinasta plima
 st_camo_atlas_opal_fault	Opalni rasjed
 st_camo_atlas_orchid_broken_grid	Orhidejna lomljena rešetka
@@ -676,6 +684,7 @@ st_camo_atlas_oxblood_tiger_stripe	Bordo tigrasta pruga
 st_camo_atlas_oxblood_woodgrain	Bordo godovi drva
 st_camo_atlas_pantera	Pantera
 st_camo_atlas_pantera_desert	Pustinjska Pantera
+st_camo_atlas_peacock	Paun
 st_camo_atlas_persimmon_ink	Kakijeva tinta
 st_camo_atlas_petal_wash	Laticna lavura
 st_camo_atlas_pewter_cut_paper	Kositreni izrezani papir
@@ -684,6 +693,7 @@ st_camo_atlas_polar_mesh	Polarna mrežica
 st_camo_atlas_polissia_stars	Zvijezde Polesja
 st_camo_atlas_porcelain_tide	Porculanska plima
 st_camo_atlas_puma	Puma
+st_camo_atlas_python	Piton
 st_camo_atlas_quarry	Kamenolom
 st_camo_atlas_reef_tiger	Grebenski tigar
 st_camo_atlas_riptide_broadbrush	Vrtložni široki kist

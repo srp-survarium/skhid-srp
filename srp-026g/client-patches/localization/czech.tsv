@@ -501,6 +501,7 @@ st_buy_premium_with_discount	Kup teď se slevou!
 st_buy_profile_confirmation_text	Vytvořit novou postavu? 
 st_buy_profile_price_text	Profil je dostupný za: 
 st_buy_treasure_maps	Koupit mapu
+st_camo_atlas_abyssal	Hlubina
 st_camo_atlas_ahegao_brushstrokes	Tahy štětcem ahegao
 st_camo_atlas_all_terrain	Každý terén
 st_camo_atlas_amber_circuit	Jantarový obvod
@@ -587,6 +588,7 @@ st_camo_atlas_frost_splinter	Mrazivé střepy
 st_camo_atlas_garnet_broken_grid	Granátová lomená mřížka
 st_camo_atlas_garnet_rosette	Granátové rozety
 st_camo_atlas_garnet_shard	Granátový střep
+st_camo_atlas_girih_star	Hvězda girih
 st_camo_atlas_glacial_stone_chip	Ledovcová kamenná drť
 st_camo_atlas_glacial_tiger_stripe	Ledovcový tygří pruh
 st_camo_atlas_glacial_watercolor	Ledovcový akvarel
@@ -594,6 +596,7 @@ st_camo_atlas_glacier_cut	Ledovcová vystřihovánka
 st_camo_atlas_graphite_broken_grid	Grafitová lomená mřížka
 st_camo_atlas_graphite_rosette	Grafitové rozety
 st_camo_atlas_graphite_shard	Grafitový střep
+st_camo_atlas_greek_key	Řecký meandr
 st_camo_atlas_harbor_tiger	Přístavní tygr
 st_camo_atlas_hazard_pixel	Výstražné pixely
 st_camo_atlas_honey_rosette	Medové rozety
@@ -616,12 +619,15 @@ st_camo_atlas_kingfisher	Ledňáček
 st_camo_atlas_kingfisher_cut_paper	Vystřihovánka ledňáčka
 st_camo_atlas_kingfisher_reed_stripe	Rákosový pruh ledňáčka
 st_camo_atlas_kingfisher_screenprint	Sítotisk ledňáčka
+st_camo_atlas_koi_pond	Jezírko koi
 st_camo_atlas_lagoon_rosette	Lagunové rozety
 st_camo_atlas_lapis_cloud	Lazuritový mrak
 st_camo_atlas_lapis_netting	Lazuritová síť
 st_camo_atlas_lapis_tiger_stripe	Lazuritový tygří pruh
 st_camo_atlas_lapis_woodgrain	Lazuritová dřevěná kresba
+st_camo_atlas_lava_crust	Lávová kůra
 st_camo_atlas_leadlight	Vitráž
+st_camo_atlas_letov_collage	Letovova koláž
 st_camo_atlas_lichen_pixel	Lišejníkový pixel
 st_camo_atlas_lime_spots	Limetkové skvrny
 st_camo_atlas_linocut_pines	Borový linoryt
@@ -639,6 +645,7 @@ st_camo_atlas_madder_crackle	Mořenová krakeláž
 st_camo_atlas_madder_cut_paper	Mořenová vystřihovánka
 st_camo_atlas_madder_reed_stripe	Mořenový rákosový pruh
 st_camo_atlas_malachite	Malachit
+st_camo_atlas_marbled	Mramorovaný papír
 st_camo_atlas_marigold_broken_grid	Měsíčková lomená mřížka
 st_camo_atlas_marigold_pebble	Měsíčkový oblázek
 st_camo_atlas_marigold_rosette	Měsíčkové rozety
@@ -662,6 +669,7 @@ st_camo_atlas_nfp_multitone	Vícetónový NFP
 st_camo_atlas_night_silk	Noční hedvábí
 st_camo_atlas_obh	OBH
 st_camo_atlas_ochre_cut	Okrová vystřihovánka
+st_camo_atlas_oil_slick	Ropná skvrna
 st_camo_atlas_olive_tide	Olivový příliv
 st_camo_atlas_opal_fault	Opálový zlom
 st_camo_atlas_orchid_broken_grid	Orchidejová lomená mřížka
@@ -676,6 +684,7 @@ st_camo_atlas_oxblood_tiger_stripe	Vínový tygří pruh
 st_camo_atlas_oxblood_woodgrain	Vínová dřevěná kresba
 st_camo_atlas_pantera	Pantera
 st_camo_atlas_pantera_desert	Pouštní Pantera
+st_camo_atlas_peacock	Páv
 st_camo_atlas_persimmon_ink	Tomelová tuš
 st_camo_atlas_petal_wash	Okvětní lavírka
 st_camo_atlas_pewter_cut_paper	Cínová vystřihovánka
@@ -684,6 +693,7 @@ st_camo_atlas_polar_mesh	Polární síťka
 st_camo_atlas_polissia_stars	Hvězdy Polesí
 st_camo_atlas_porcelain_tide	Porcelánový příliv
 st_camo_atlas_puma	Puma
+st_camo_atlas_python	Krajta
 st_camo_atlas_quarry	Lom
 st_camo_atlas_reef_tiger	Útesový tygr
 st_camo_atlas_riptide_broadbrush	Široký štětec příboje

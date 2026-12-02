@@ -501,6 +501,7 @@ st_buy_premium_with_discount	Compre agora com desconto!
 st_buy_profile_confirmation_text	Criar personagem novo?
 st_buy_profile_price_text	Perfil disponível por:
 st_buy_treasure_maps	Comprar mapa
+st_camo_atlas_abyssal	Abissal
 st_camo_atlas_ahegao_brushstrokes	Pinceladas ahegao
 st_camo_atlas_all_terrain	Todo terreno
 st_camo_atlas_amber_circuit	Circuito âmbar
@@ -587,6 +588,7 @@ st_camo_atlas_frost_splinter	Estilhaços de geada
 st_camo_atlas_garnet_broken_grid	Grade quebrada granada
 st_camo_atlas_garnet_rosette	Roseta granada
 st_camo_atlas_garnet_shard	Estilhaço granada
+st_camo_atlas_girih_star	Estrela girih
 st_camo_atlas_glacial_stone_chip	Lasca de pedra glacial
 st_camo_atlas_glacial_tiger_stripe	Tigrado glacial
 st_camo_atlas_glacial_watercolor	Aquarela glacial
@@ -594,6 +596,7 @@ st_camo_atlas_glacier_cut	Recorte glaciar
 st_camo_atlas_graphite_broken_grid	Grade quebrada grafite
 st_camo_atlas_graphite_rosette	Roseta grafite
 st_camo_atlas_graphite_shard	Estilhaço grafite
+st_camo_atlas_greek_key	Grega
 st_camo_atlas_harbor_tiger	Tigre do porto
 st_camo_atlas_hazard_pixel	Pixel de perigo
 st_camo_atlas_honey_rosette	Roseta mel
@@ -616,12 +619,15 @@ st_camo_atlas_kingfisher	Martim-pescador
 st_camo_atlas_kingfisher_cut_paper	Papel recortado martim-pescador
 st_camo_atlas_kingfisher_reed_stripe	Listra de junco martim-pescador
 st_camo_atlas_kingfisher_screenprint	Serigrafia martim-pescador
+st_camo_atlas_koi_pond	Lago koi
 st_camo_atlas_lagoon_rosette	Roseta laguna
 st_camo_atlas_lapis_cloud	Nuvem lápis-lazúli
 st_camo_atlas_lapis_netting	Rede lápis-lazúli
 st_camo_atlas_lapis_tiger_stripe	Tigrado lápis-lazúli
 st_camo_atlas_lapis_woodgrain	Veio de madeira lápis-lazúli
+st_camo_atlas_lava_crust	Crosta de lava
 st_camo_atlas_leadlight	Vitral
+st_camo_atlas_letov_collage	Colagem de Letov
 st_camo_atlas_lichen_pixel	Pixel líquen
 st_camo_atlas_lime_spots	Manchas de lima
 st_camo_atlas_linocut_pines	Pinheiros em linogravura
@@ -639,6 +645,7 @@ st_camo_atlas_madder_crackle	Craquelê garança
 st_camo_atlas_madder_cut_paper	Papel recortado garança
 st_camo_atlas_madder_reed_stripe	Listra de junco garança
 st_camo_atlas_malachite	Malaquita
+st_camo_atlas_marbled	Papel marmorizado
 st_camo_atlas_marigold_broken_grid	Grade quebrada calêndula
 st_camo_atlas_marigold_pebble	Pedrisco calêndula
 st_camo_atlas_marigold_rosette	Roseta calêndula
@@ -662,6 +669,7 @@ st_camo_atlas_nfp_multitone	NFP multitom
 st_camo_atlas_night_silk	Seda noturna
 st_camo_atlas_obh	OBH
 st_camo_atlas_ochre_cut	Recorte ocre
+st_camo_atlas_oil_slick	Mancha de óleo
 st_camo_atlas_olive_tide	Maré oliva
 st_camo_atlas_opal_fault	Falha opala
 st_camo_atlas_orchid_broken_grid	Grade quebrada orquídea
@@ -676,6 +684,7 @@ st_camo_atlas_oxblood_tiger_stripe	Tigrado sangue de boi
 st_camo_atlas_oxblood_woodgrain	Veio de madeira sangue de boi
 st_camo_atlas_pantera	Pantera
 st_camo_atlas_pantera_desert	Pantera deserto
+st_camo_atlas_peacock	Pavão
 st_camo_atlas_persimmon_ink	Tinta caqui
 st_camo_atlas_petal_wash	Aguada de pétalas
 st_camo_atlas_pewter_cut_paper	Papel recortado estanho
@@ -684,6 +693,7 @@ st_camo_atlas_polar_mesh	Malha polar
 st_camo_atlas_polissia_stars	Estrelas da Políssia
 st_camo_atlas_porcelain_tide	Maré de porcelana
 st_camo_atlas_puma	Puma
+st_camo_atlas_python	Píton
 st_camo_atlas_quarry	Pedreira
 st_camo_atlas_reef_tiger	Tigre do recife
 st_camo_atlas_riptide_broadbrush	Pincelada larga da ressaca

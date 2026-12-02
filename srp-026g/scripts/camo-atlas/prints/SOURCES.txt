@@ -3,3 +3,25 @@ https://www.reddit.com/r/Animemes/comments/byf8oz/ahegao_brushstrokes/
 https://i.redd.it/aym3kxhjk8331.jpg
 Source SHA-256: 23ba21acf6dde39320964da56bfbd71d5b0a52e030c3d29ca206f1653a15b76b
 Converted to lossless RGB WebP. Artist and licence unverified.
+
+Greek Key (3203) is a meander from plate 15 of Owen Jones, The Grammar of Ornament (London:
+B. Quaritch, 1910), scanned by the National Library of Poland (Polona) and on Wikimedia Commons as
+public domain (PD-old-100: Jones died in 1874; published before 1931).
+https://commons.wikimedia.org/wiki/File:The_grammar_of_ornament_1910_(139551129).jpg
+https://upload.wikimedia.org/wikipedia/commons/9/9c/The_grammar_of_ornament_1910_%28139551129%29.jpg
+Source SHA-256: 1924c7763363ba03ffdc6d88a7f69bcb09183d9b066eb0235ad61907fc7eb49f (3926 × 5474 JPEG)
+One repeat of the meander, the lattice cell spanned by (538.95, -0.5) and (2.8, 539.85) source
+pixels from (450, 2972), resampled to 768 × 768 (bicubic at twice the size, then Lanczos), its
+opposite edges joined by a 19 px blend. Three stray light paper flecks inside the dark lines, at
+about (180, 217), (219, 525) and (20, 730) of the tile, were covered with the line's own print
+texture from nearby, so the meander lines run unbroken; nothing else was retouched. Lossless RGB
+WebP.
+
+Letov Collage (3204) is a collage by Egor Letov, photographed from Natalia Chumakova's archive and
+shown in The City's article on the exhibition «Трава по пояс» (Voznesensky Center).
+https://thecity.m24.ru/articles/16645
+https://thecity.m24.ru/b/d/SYketSiveY0_JPLXfurQC04VAxhsdX2wkIdGMmtJvlX_49eCzXzJFQrlYMY7JVR6WoTD2DI04RDHeM3PN6f3GWEN5xZVlR0M=YvowNKrG9yZQ0rvKxc-hrg.jpg
+Source SHA-256: 1c9a2761136e7908091e113099f3bd37c4494df5802c8b2b7839a289278c5fb2 (1200 × 1200 JPEG)
+Made seamless by joining opposite edges along minimum-cost seams through a 300 px overlap with an
+8 px feather; the 900 px repeat was resampled to 768 × 768. Lossless RGB WebP. Artist's rights,
+licence not stated.

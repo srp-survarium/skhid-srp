@@ -501,6 +501,7 @@ st_buy_premium_with_discount	Kaufen Sie jetzt mit Rabatt!
 st_buy_profile_confirmation_text	Wollen Sie neuer Charakter erfügen?
 st_buy_profile_price_text	Erstellung Kosten
 st_buy_treasure_maps	Karte kaufen
+st_camo_atlas_abyssal	Tiefsee
 st_camo_atlas_ahegao_brushstrokes	Ahegao-Pinselstriche
 st_camo_atlas_all_terrain	Allgelände
 st_camo_atlas_amber_circuit	Bernstein-Schaltkreis
@@ -587,6 +588,7 @@ st_camo_atlas_frost_splinter	Frostsplitter
 st_camo_atlas_garnet_broken_grid	Granat-Bruchraster
 st_camo_atlas_garnet_rosette	Granat-Rosette
 st_camo_atlas_garnet_shard	Granat-Scherbe
+st_camo_atlas_girih_star	Girih-Stern
 st_camo_atlas_glacial_stone_chip	Gletscher-Steinsplitt
 st_camo_atlas_glacial_tiger_stripe	Gletscher-Tigerstreifen
 st_camo_atlas_glacial_watercolor	Gletscher-Aquarell
@@ -594,6 +596,7 @@ st_camo_atlas_glacier_cut	Gletscher-Schnitt
 st_camo_atlas_graphite_broken_grid	Graphit-Bruchraster
 st_camo_atlas_graphite_rosette	Graphit-Rosette
 st_camo_atlas_graphite_shard	Graphit-Scherbe
+st_camo_atlas_greek_key	Mäander
 st_camo_atlas_harbor_tiger	Hafentiger
 st_camo_atlas_hazard_pixel	Warnpixel
 st_camo_atlas_honey_rosette	Honigrosette
@@ -616,12 +619,15 @@ st_camo_atlas_kingfisher	Eisvogel
 st_camo_atlas_kingfisher_cut_paper	Eisvogel-Scherenschnitt
 st_camo_atlas_kingfisher_reed_stripe	Eisvogel-Schilfstreifen
 st_camo_atlas_kingfisher_screenprint	Eisvogel-Siebdruck
+st_camo_atlas_koi_pond	Koi-Teich
 st_camo_atlas_lagoon_rosette	Lagunenrosette
 st_camo_atlas_lapis_cloud	Lapis-Wolke
 st_camo_atlas_lapis_netting	Lapis-Netz
 st_camo_atlas_lapis_tiger_stripe	Lapis-Tigerstreifen
 st_camo_atlas_lapis_woodgrain	Lapis-Maserung
+st_camo_atlas_lava_crust	Lavakruste
 st_camo_atlas_leadlight	Bleiglas
+st_camo_atlas_letov_collage	Letow-Collage
 st_camo_atlas_lichen_pixel	Flechtenpixel
 st_camo_atlas_lime_spots	Limettenflecken
 st_camo_atlas_linocut_pines	Linolschnitt-Kiefern
@@ -639,6 +645,7 @@ st_camo_atlas_madder_crackle	Krapp-Craquelé
 st_camo_atlas_madder_cut_paper	Krapp-Scherenschnitt
 st_camo_atlas_madder_reed_stripe	Krapp-Schilfstreifen
 st_camo_atlas_malachite	Malachit
+st_camo_atlas_marbled	Marmorpapier
 st_camo_atlas_marigold_broken_grid	Ringelblumen-Bruchraster
 st_camo_atlas_marigold_pebble	Ringelblumen-Kiesel
 st_camo_atlas_marigold_rosette	Ringelblumen-Rosette
@@ -662,6 +669,7 @@ st_camo_atlas_nfp_multitone	NFP-Mehrton
 st_camo_atlas_night_silk	Nachtseide
 st_camo_atlas_obh	OBH
 st_camo_atlas_ochre_cut	Ocker-Schnitt
+st_camo_atlas_oil_slick	Ölfilm
 st_camo_atlas_olive_tide	Olivflut
 st_camo_atlas_opal_fault	Opalverwerfung
 st_camo_atlas_orchid_broken_grid	Orchideen-Bruchraster
@@ -676,6 +684,7 @@ st_camo_atlas_oxblood_tiger_stripe	Ochsenblut-Tigerstreifen
 st_camo_atlas_oxblood_woodgrain	Ochsenblut-Maserung
 st_camo_atlas_pantera	Pantera
 st_camo_atlas_pantera_desert	Pantera Wüste
+st_camo_atlas_peacock	Pfau
 st_camo_atlas_persimmon_ink	Kakitusche
 st_camo_atlas_petal_wash	Blütenlasur
 st_camo_atlas_pewter_cut_paper	Zinn-Scherenschnitt
@@ -684,6 +693,7 @@ st_camo_atlas_polar_mesh	Polargeflecht
 st_camo_atlas_polissia_stars	Sterne aus Polissja
 st_camo_atlas_porcelain_tide	Porzellanflut
 st_camo_atlas_puma	Puma
+st_camo_atlas_python	Python
 st_camo_atlas_quarry	Steinbruch
 st_camo_atlas_reef_tiger	Rifftiger
 st_camo_atlas_riptide_broadbrush	Brandungs-Breitpinsel
