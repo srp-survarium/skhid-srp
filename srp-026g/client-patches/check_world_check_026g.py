@@ -38,8 +38,11 @@ BREADCRUMB_CHECK = int.from_bytes(b"BRCS", "little")                     # vosto
 CLIENT, GAME, READER = 0x40000000, 0x40400000, 0x40500000
 WORLD, STACK, STUBS = 0x41000000, 0x42000000, 0x43000000
 HOLDER, POOL, PACKET = 0x44000000, 0x44100000, 0x44200000
-WORLD_ROOM, STACK_ROOM = 0x20000, 0x10000
-FRAME = STACK + 0x8000                     # the handler's EBP
+# The stack below the handler's frame. The game runs it on its logic thread, whose stack is 2 MiB
+# (patch 128). Checking a live battery world (mode 2, 10 batteries; srp_validate's battery rules)
+# takes 0x8068 bytes of it, past the 0x7FD0 this harness used to give. Only the stack is mapped there.
+WORLD_ROOM, STACK_ROOM = 0x20000, 0x40000
+FRAME = STACK + 0x38000                    # the handler's EBP
 CORE = GAME + 0x1F8                        # [client+1F1C40h] + 1F8h
 KEPT = (UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP)
 MUTATIONS = 16
