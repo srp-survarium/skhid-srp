@@ -3754,3 +3754,6 @@ va	status	ref_021d	name
 0x00391a20	inferred-medium		vostok::animation::animation_player::compute_bone_matrix [descriptive]
 0x002fabb0	inferred-medium		survarium::weapon_user_animations_selector::create_logic_states [descriptive]
 0x0023da80	inferred-medium		menu_scene_wants_exclusive_mouse [descriptive]
+0x002c6640	inferred-high		math::half2::add [descriptive]
+0x000f67b0	inferred-high		math::half::add [descriptive]
+0x001fcb00	inferred-high		survarium::player_input_times::allocate_node [descriptive]
