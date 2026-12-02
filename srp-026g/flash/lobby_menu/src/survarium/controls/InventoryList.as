@@ -1373,7 +1373,9 @@ package survarium.controls
          {
             itemData = this._inventoryItems[i];
             itemId = (itemData.id);
-            created = this._inventoryItemsDict[itemId] != null;
+            // An item whose form was switched (the Keeper's visor, docs/notes/visor-switch.md) keeps
+            // its id under another dict id: it is made anew, as another item would be.
+            created = this._inventoryItemsDict[itemId] != null && int(ItemData(this._inventoryItemsDict[itemId]).dictId) == int(itemData.dictId);
             if(!created)
             {
                item = this.createItemData(itemData);
