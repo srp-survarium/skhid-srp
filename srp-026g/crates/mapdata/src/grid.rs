@@ -7513,6 +7513,46 @@ pub(crate) mod tests {
         assert!((0..grid.len() as NodeId).all(|f| !grid.in_pocket(f)));
     }
 
+    /// A larger exterior region reached only via a one-way `wide.slips` edge
+    /// must not hijack `main_area` and turn the smaller playable arena into a
+    /// shut pocket:
+    /// - without a return link, the arena stays `main_area` and the exterior is
+    ///   a pocket;
+    /// - with a one-way return link from exterior back to arena, both return to
+    ///   `main_area` and neither is a pocket.
+    #[test]
+    fn a_larger_slip_only_exterior_cannot_hijack_main_area() {
+        let mut tris: Vec<Triangle> = floor(0.0, 0.0, 3.0, 3.0, 0.0).to_vec();
+        tris.extend(floor(5.0, 0.0, 12.0, 7.0, 0.0));
+        let mut grid = WalkGrid::build(&tris, [0.0, 0.0, 12.0, 7.0], 0.5, Body::default());
+        let mut wide = grid.link(&vec![false; grid.len()]);
+        let spawn = Vec3::new(1.5, 0.0, 1.5);
+        let arena = grid.locate(spawn, 0.5).unwrap();
+        let exterior = grid.locate(Vec3::new(8.5, 0.0, 3.5), 0.5).unwrap();
+        wide.slips.push((arena, exterior));
+
+        // Case 1: slip-only exterior with no return back to arena.
+        grid.mark_pockets(&wide, &[spawn]);
+        assert!(grid.reached(arena) && grid.returns(arena) && !grid.in_pocket(arena));
+        assert!(grid.reached(exterior) && !grid.returns(exterior) && grid.in_pocket(exterior));
+
+        // Case 2: one-way return from an exterior boundary floor back into arena.
+        let (ext_edge, slot) = (0..grid.len())
+            .find_map(|i| {
+                grid.in_pocket(i as u32).then(|| {
+                    wide.links[i]
+                        .iter()
+                        .position(|&b| b == NONE)
+                        .map(|slot| (i, slot))
+                })?
+            })
+            .expect("exterior boundary floor has an open neighbour slot");
+        wide.links[ext_edge][slot] = arena;
+        grid.mark_pockets(&wide, &[spawn]);
+        assert!(grid.reached(arena) && grid.returns(arena) && !grid.in_pocket(arena));
+        assert!(grid.reached(exterior) && grid.returns(exterior) && !grid.in_pocket(exterior));
+    }
+
     #[test]
     fn a_path_keeps_off_the_floors_it_is_not_allowed() {
         let tris = floor(0.0, 0.0, 10.0, 10.0, 0.0);
