@@ -5712,7 +5712,12 @@ fn guard_keys_at(
     }
     let full = true;
     // [fix-lip] The stop forecast's margin: the reckoning's error the bot measured at its last worlds, at most `RECKONING_M`.
-    let margin = bot.reckon_error.margin_m(me.speed());
+    // Widen slightly on floors adjacent to a fixed lethal damage zone so drift cannot step off a rim into instant death.
+    const LETHAL_LIP_MARGIN_EXTRA_M: f32 = 0.15;
+    let mut margin = bot.reckon_error.margin_m(me.speed());
+    if here.is_some_and(|node| tactics.near_lethal_zone(node)) {
+        margin = (margin + LETHAL_LIP_MARGIN_EXTRA_M).max(body::RECKONING_M);
+    }
     let hold = bot.motor.feel.lip_guard_ticks;
     let kept = bot.reckoned_kept;
     const MOVE: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::SPRINT;

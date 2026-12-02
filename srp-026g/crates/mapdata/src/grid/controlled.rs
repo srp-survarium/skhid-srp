@@ -492,6 +492,19 @@ fn take_pull_walk(ticks: u32) -> bool {
 /// How many answers [`PULL_WALKS`] keeps before it starts over.
 const PULL_WALKS_MAX: usize = 1 << 20;
 
+/// Drops the thread-local [`PULL_WALKS`] cache and releases its heap allocation ([`crate::free_search_memory`]).
+/// Not reachable from grid-builder roots so `SRC_GRID` stays unchanged.
+pub(crate) fn free_pull_walks() {
+    let _ = PULL_WALKS.try_with(|c| drop(std::mem::take(&mut *c.borrow_mut())));
+}
+
+/// Approximate heap bytes currently held by this thread's [`PULL_WALKS`] cache.
+pub(crate) fn pull_walks_bytes() -> usize {
+    PULL_WALKS
+        .try_with(|c| c.borrow().capacity() * std::mem::size_of::<((u64, NodeId, NodeId), bool)>())
+        .unwrap_or(0)
+}
+
 /// How far [`out_of_walls`] moves a floor's feet at most, m (the 0.42 m hold less the grid's 0.3175 m, and a little).
 pub const OUT_OF_WALLS_M: f32 = 0.15;
 
@@ -2189,5 +2202,23 @@ mod tests {
         assert_eq!(bridged.walk, None);
         assert_eq!(bridged.aim, super::super::gap::Aim::STRAIGHT);
         assert_eq!(bridged.way, None);
+    }
+
+    #[test]
+    fn free_search_memory_clears_pull_walks_cache() {
+        PULL_WALKS.with(|c| {
+            let mut map = c.borrow_mut();
+            map.insert((42, 1, 2), false);
+            map.insert((42, 3, 4), true);
+        });
+        assert!(pull_walks_bytes() > 0);
+        crate::free_search_memory();
+        let (len, cap) = PULL_WALKS.with(|c| {
+            let map = c.borrow();
+            (map.len(), map.capacity())
+        });
+        assert_eq!(len, 0);
+        assert_eq!(cap, 0);
+        assert_eq!(pull_walks_bytes(), 0);
     }
 }

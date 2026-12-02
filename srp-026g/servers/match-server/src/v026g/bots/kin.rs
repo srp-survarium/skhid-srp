@@ -55,16 +55,7 @@ pub const TICK_S: f32 = 0.05;
 /// The desired speeds of a movement class: forward, side, back (m/s).
 pub type Speeds = [f32; 3];
 
-/// Per-place movement modifiers beyond the base speed factor `F = 1 + S4` (rev 76-78):
-/// - `aim_sum`: `movement_speed_when_aiming` (skill 102 + mods 1370..1374), added into the aimed speed scale `(level + aim_sum).max(0.0)`.
-/// - `crouch_speed`: `srp_crouch_speed_modifier` (mods 1380..1384), scaling non-sprint crouched speeds by `1 + crouch_speed`.
-/// - `backpedal_speed`: `srp_backpedal_speed_modifier` (mods 1390..1394), scaling non-sprint backward speeds by `1 + backpedal_speed`.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct SpeedBonuses {
-    pub aim_sum: f32,
-    pub crouch_speed: f32,
-    pub backpedal_speed: f32,
-}
+pub use mapdata::motion::SpeedBonuses;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]

@@ -210,6 +210,55 @@ pub fn capped(local: Local, cap_keys: u32, level: f32) -> Local {
     if len > cap { [local[0] * cap / len, local[1] * cap / len] } else { local }
 }
 
+/// Per-place movement modifiers beyond the base speed factor `F = 1 + S4` (rev 76-78):
+/// - `aim_sum`: `movement_speed_when_aiming` (skill 102 + mods 1370..1374), added into the aimed speed scale `(level + aim_sum).max(0.0)`.
+/// - `crouch_speed`: `srp_crouch_speed_modifier` (mods 1380..1384), scaling non-sprint crouched speeds by `1 + crouch_speed`.
+/// - `backpedal_speed`: `srp_backpedal_speed_modifier` (mods 1390..1394), scaling non-sprint backward speeds by `1 + backpedal_speed`.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SpeedBonuses {
+    pub aim_sum: f32,
+    pub crouch_speed: f32,
+    pub backpedal_speed: f32,
+}
+
+/// Runtime-only [`target_local`] applying rev 76-78 per-place movement bonuses (`SpeedBonuses`).
+/// Matches `bots::kin::Kinematics::target_local_with` and `controller::speed::ground_speed`.
+/// Not called by grid builders or memo sites so `SRC_GRID` and `MEMO_SITES` stay unchanged.
+pub fn target_local_with(k: u32, level: f32, bonuses: SpeedBonuses) -> Local {
+    if bonuses == SpeedBonuses::default() {
+        return target_local(k, level);
+    }
+    let ahead = f32::from(i8::from(k & keys::FORWARD != 0) - i8::from(k & keys::BACK != 0));
+    let left = f32::from(i8::from(k & keys::LEFT != 0) - i8::from(k & keys::RIGHT != 0));
+    if ahead == 0.0 && left == 0.0 {
+        return [0.0, 0.0];
+    }
+    let clip = clip_of(k);
+    let base = clip_speed(clip);
+    let n = ahead.hypot(left);
+    if clip == Clip::Sprint {
+        let speed = base * level;
+        return [ahead / n * speed, left / n * speed];
+    }
+    let mut roll = 1.0f32;
+    if k & keys::CROUCH != 0 {
+        roll *= 1.0 + bonuses.crouch_speed;
+    }
+    if ahead < 0.0 {
+        roll *= 1.0 + bonuses.backpedal_speed;
+    }
+    let scale = if k & keys::AIM != 0 { (level + bonuses.aim_sum).max(0.0) } else { level };
+    let speed = base * roll * scale;
+    [ahead / n * speed, left / n * speed]
+}
+
+/// Runtime-only [`capped`] companion for [`target_local_with`].
+/// `max_speed` 0x2DC010 is unpatched in rev 76-78 (`controller::speed::cap`), so the flat cap depends only on `cap_keys`
+/// (whether `now.keys` sprints) and `level`, independent of `SpeedBonuses`.
+pub fn capped_with(local: Local, cap_keys: u32, level: f32, _bonuses: SpeedBonuses) -> Local {
+    capped(local, cap_keys, level)
+}
+
 /// The ground direction a body faces at `yaw` (map frame, x and z): `(-sin, cos)`, as `bots::kin::forward`.
 pub fn forward(yaw: f32) -> [f32; 2] {
     let (s, c) = yaw.sin_cos();
@@ -714,6 +763,77 @@ impl ClientBody {
     pub fn flying(&self) -> bool {
         matches!(self.phase, Phase::Flying(_))
     }
+
+    /// Runtime-only [`Self::from_saved`] replaying the mixer with rev 76-78 per-place [`SpeedBonuses`].
+    /// Not called by grid builders or memo sites so `SRC_GRID` and `MEMO_SITES` stay unchanged.
+    pub fn from_saved_with_bonuses(saved: &Saved, before: &[Input], kin: Kin, bonuses: SpeedBonuses) -> Self {
+        let yaw = before.last().map_or(0.0, |i| i.yaw);
+        let mut body = Self::of(Controller::deserialized(saved), yaw);
+        for input in before {
+            body.blend.tick(target_local_with(body.moving.keys, kin.level, bonuses), clip_of(body.moving.keys));
+            body.walk_yaw = body.moving.yaw;
+            body.moving = *input;
+        }
+        body
+    }
+
+    /// Runtime-only [`Self::walk_of`] applying rev 76-78 per-place [`SpeedBonuses`] to `self.moving.keys`
+    /// while keeping `now.keys` capped via [`capped_with`] (`max_speed` 0x2DC010).
+    pub fn walk_of_with_bonuses(&self, now: Input, kin: Kin, bonuses: SpeedBonuses) -> ([f32; 2], WalkBlend) {
+        let mut blend = self.blend;
+        let (target, clip) = match self.phase {
+            Phase::Landing { travel, clip } => ([travel, 0.0], clip),
+            _ => (target_local_with(self.moving.keys, kin.level, bonuses), clip_of(self.moving.keys)),
+        };
+        let local = blend.tick(target, clip);
+        let local = if self.controller.jumping { local } else { capped_with(local, now.keys, kin.level, bonuses) };
+        let v = to_world(local, self.walk_yaw);
+        ([v[0] * DT, v[1] * DT], blend)
+    }
+
+    /// Runtime-only [`Self::tick`] applying rev 76-78 per-place [`SpeedBonuses`] via [`Self::walk_of_with_bonuses`].
+    pub fn tick_with_bonuses(&mut self, world: &impl Walker, kin: Kin, bonuses: SpeedBonuses, now: Input) -> Tick {
+        let (walk, blend) = self.walk_of_with_bonuses(now, kin, bonuses);
+        let (notes, walk) = match &mut self.phase {
+            Phase::Flying(flying) => {
+                let sign = |a: u32, b: u32| i8::from(now.keys & a != 0) - i8::from(now.keys & b != 0);
+                let air = Flying::air_of(flying.press(), sign(keys::FORWARD, keys::BACK), sign(keys::RIGHT, keys::LEFT));
+                let f = forward(self.moving.yaw);
+                let step: FlightStep = world.fly(&mut self.controller, flying, (f[0], f[1]), air);
+                let landed = flying.landed();
+                if landed {
+                    let travel = flying.last_travel();
+                    let clip = clip_of(now.keys);
+                    self.blend = WalkBlend::at([travel, 0.0], clip);
+                    self.phase = Phase::Landing { travel, clip };
+                }
+                let notes = StepNotes { airborne: !step.on_ground, ..StepNotes::default() };
+                (notes, [0.0, 0.0])
+            }
+            Phase::Ground | Phase::Landing { .. } => {
+                self.blend = blend;
+                self.phase = Phase::Ground;
+                let input = TickInput {
+                    walk: Vec3::new(walk[0], 0.0, walk[1]),
+                    air_control: Vec3::ZERO,
+                    crouch: CrouchInput::Tested { key: now.keys & keys::CROUCH != 0, legs_broken: kin.legs_broken },
+                    sprinting: sprints(now.keys),
+                };
+                (world.step(&mut self.controller, input), walk)
+            }
+        };
+        self.walk_yaw = self.moving.yaw;
+        self.moving = now;
+        Tick {
+            feet: self.controller.feet(),
+            on_ground: self.controller.on_ground(&SETTINGS),
+            airborne: notes.airborne,
+            in_jump: self.controller.jumping,
+            landing: notes.landing,
+            walk,
+            ceiling: notes.ceiling,
+        }
+    }
 }
 
 /// How far over a floor point [`ClientBody::at_rest`] puts the body, m.
@@ -1077,5 +1197,59 @@ mod tests {
         let mut body = ClientBody::at_rest(&world, Vec3::ZERO, 0.0).expect("rests");
         assert_eq!(body.press_forward(keys::LEFT, 2.0, Kin::CLIENT, Leg::Left, 6.57), Err(Unported));
         assert!(!body.flying());
+    }
+
+    /// Runtime-only `SpeedBonuses` helpers match the grid-builder path bit-for-bit at zero bonuses,
+    /// and apply `aim_sum`, `crouch_speed`, and `backpedal_speed` exactly on runtime steps.
+    #[test]
+    fn speed_bonuses_match_zero_bit_for_bit_and_scale_aimed_walk() {
+        let floor = floor();
+        let world = Client { world: &floor };
+        let zero = SpeedBonuses::default();
+        let base = ClientBody::at_rest(&world, Vec3::ZERO, 0.3).expect("rests");
+        let saved = base.save();
+        let inputs = [
+            Input { keys: keys::FORWARD, yaw: 0.3 },
+            Input { keys: keys::FORWARD | keys::AIM, yaw: 0.4 },
+            Input { keys: keys::BACK | keys::CROUCH | keys::AIM, yaw: 0.5 },
+            Input { keys: keys::FORWARD | keys::SPRINT, yaw: 0.6 },
+        ];
+        // (a) Zero bonuses: bit-for-bit identical for from_saved, walk_of, and tick.
+        let mut a = ClientBody::from_saved(&saved, &inputs, Kin::CLIENT);
+        let mut b = ClientBody::from_saved_with_bonuses(&saved, &inputs, Kin::CLIENT, zero);
+        assert!(a.same_bits_on_ground(&b), "from_saved_with_bonuses(zero) must match from_saved bit-for-bit");
+        for &inp in &inputs {
+            let (wa, ba) = a.walk_of(inp, Kin::CLIENT);
+            let (wb, bb) = b.walk_of_with_bonuses(inp, Kin::CLIENT, zero);
+            assert_eq!(wa[0].to_bits(), wb[0].to_bits());
+            assert_eq!(wa[1].to_bits(), wb[1].to_bits());
+            assert!(ba.same_bits(&bb));
+            let ta = a.tick(&world, Kin::CLIENT, inp);
+            let tb = b.tick_with_bonuses(&world, Kin::CLIENT, zero, inp);
+            assert_eq!(ta.walk[0].to_bits(), tb.walk[0].to_bits());
+            assert_eq!(ta.walk[1].to_bits(), tb.walk[1].to_bits());
+            assert!(a.same_bits_on_ground(&b));
+        }
+
+        // (b) aim_sum = 0.12 advances steady aimed forward walk by 3.18 * 1.12 * DT.
+        let bonuses = SpeedBonuses { aim_sum: 0.12, crouch_speed: 0.10, backpedal_speed: 0.08 };
+        let aim_fwd = Input { keys: keys::FORWARD | keys::AIM, yaw: 0.0 };
+        let steady_inputs = [aim_fwd; 8];
+        let mut aimed = ClientBody::from_saved_with_bonuses(&saved, &steady_inputs, Kin::CLIENT, bonuses);
+        let tick = aimed.tick_with_bonuses(&world, Kin::CLIENT, bonuses, aim_fwd);
+        let want_aim = 3.18 * 1.12 * DT;
+        assert!((tick.walk[1] - want_aim).abs() < 1e-5, "aimed walk {} vs {want_aim}", tick.walk[1]);
+
+        // Unpatched max_speed (0x2DC010) still caps large aim_sum at 3.71 * level.
+        let huge_aim = SpeedBonuses { aim_sum: 0.30, ..zero };
+        let mut capped_body = ClientBody::from_saved_with_bonuses(&saved, &steady_inputs, Kin::CLIENT, huge_aim);
+        let capped_tick = capped_body.tick_with_bonuses(&world, Kin::CLIENT, huge_aim, aim_fwd);
+        assert!((capped_tick.walk[1] - 3.71 * DT).abs() < 1e-5, "capped aimed walk {} vs {}", capped_tick.walk[1], 3.71 * DT);
+
+        // Crouch + backpedal bonuses stack multiplicatively and do not alter sprint.
+        let cb = target_local_with(keys::BACK | keys::CROUCH, 1.0, bonuses);
+        assert!((cb[0] + 2.0670 * 1.10 * 1.08).abs() < 1e-4, "crouch back {cb:?}");
+        let sp = target_local_with(keys::FORWARD | keys::SPRINT, 1.0, bonuses);
+        assert!((sp[0] - SPRINT_MS).abs() < 1e-5, "sprint unaffected {sp:?}");
     }
 }
