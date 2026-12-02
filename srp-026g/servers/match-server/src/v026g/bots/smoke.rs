@@ -1276,6 +1276,107 @@ pub fn smoke_best_cover(
         .map(|(_, plan)| plan)
 }
 
+#[cfg(test)]
+thread_local! {
+    static LAST_ASSAULT_FAST_PROBES: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+pub(crate) fn last_assault_fast_probes() -> u32 {
+    LAST_ASSAULT_FAST_PROBES.with(std::cell::Cell::get)
+}
+
+#[derive(Clone, Copy)]
+struct AssaultRule {
+    fracs: &'static [f32],
+    min_threat_m: f32,
+}
+
+/// Bounded assault smoke along `chest -> threat_eye`: tries each `rule.fracs` in order,
+/// pre-filtered to `6..=25 m` from `me_feet`, requiring `rest` at least `rule.min_threat_m`
+/// from `threat_eye`, `6.5 m` from `me_feet`, and covering `> thin_m + PLAN_MARGIN_M`.
+fn smoke_assault_along(
+    reach: &Reach<'_>,
+    threat_eye: Vec3,
+    crossing: Vec3,
+    me_feet: Vec3,
+    thin_m: f32,
+    for_use: SmokeUse,
+    rule: AssaultRule,
+) -> Option<SmokePlan> {
+    let chest = crossing + Vec3::new(0.0, 1.3, 0.0);
+    if chest.distance_xz(threat_eye) < 4.0 {
+        return None;
+    }
+    rule.fracs.iter().copied().find_map(|frac| {
+        let on_line = chest + (threat_eye - chest) * frac;
+        if !(6.0..=25.0).contains(&me_feet.distance_xz(on_line)) {
+            return None;
+        }
+        #[cfg(test)]
+        LAST_ASSAULT_FAST_PROBES.with(|c| c.set(c.get() + 1));
+        let floor = reach.floor(on_line)?;
+        let aim = reach.aim(floor)?;
+        let rest = aim.rest;
+        if rest.distance_xz(threat_eye) < rule.min_threat_m || rest.distance_xz(me_feet) < 6.5 {
+            return None;
+        }
+        let covers_m = reach.smoke_on_line(rest, threat_eye, chest);
+        (covers_m > thin_m + PLAN_MARGIN_M).then_some(SmokePlan {
+            at: rest,
+            aim,
+            for_use,
+            covers_m,
+            line: SmokeLine { eye: threat_eye, target: chest, crossing },
+            placed_by: PlacedBy::MidLine,
+        })
+    })
+}
+
+/// Bounded 3-probe assault smoke along `chest -> threat_eye` (`[0.50, 0.35, 0.65]`) for Breach
+/// and Push escorts, avoiding full-line `smoke_best_cover` ray scans.
+pub fn smoke_assault_fast(
+    reach: &Reach<'_>,
+    threat_eye: Vec3,
+    crossing: Vec3,
+    me_feet: Vec3,
+    thin_m: f32,
+    for_use: SmokeUse,
+) -> Option<SmokePlan> {
+    #[cfg(test)]
+    LAST_ASSAULT_FAST_PROBES.with(|c| c.set(0));
+    smoke_assault_along(
+        reach,
+        threat_eye,
+        crossing,
+        me_feet,
+        thin_m,
+        for_use,
+        AssaultRule { fracs: &[0.50, 0.35, 0.65], min_threat_m: 9.0 },
+    )
+}
+
+/// Close-range assault fallback (`[0.25, 0.15, 0.35]`, `>= 3.0 m` threat clearance) when
+/// `smoke_assault_fast` (`>= 9.0 m`) and `smoke_on` both fail on short back-walled lines.
+pub fn smoke_assault_close(
+    reach: &Reach<'_>,
+    threat_eye: Vec3,
+    crossing: Vec3,
+    me_feet: Vec3,
+    thin_m: f32,
+    for_use: SmokeUse,
+) -> Option<SmokePlan> {
+    smoke_assault_along(
+        reach,
+        threat_eye,
+        crossing,
+        me_feet,
+        thin_m,
+        for_use,
+        AssaultRule { fracs: &[0.25, 0.15, 0.35], min_threat_m: 3.0 },
+    )
+}
+
 /// [A291 `smoke.shooter_spot`] A smoke on the threat's own spot: the floor under his eye, flown there, kept when it rests
 /// within `rule.rest_within_m` of him across the ground AND its poured cloud holds his eye (radius and height: 1.3 m under
 /// its floor to 5 m over it). Without the height test, 140 of 296 level lanes with no covering landing rested near him on a
@@ -2966,5 +3067,37 @@ mod scenarios {
         // Spawn centroid within 2 m of container or empty spawns falls back to container.
         assert_eq!(enemy_container_smoke_target(container, [Vec3::new(21.0, 0.0, 10.0)]), container);
         assert_eq!(enemy_container_smoke_target(container, std::iter::empty()), container);
+    }
+
+    #[test]
+    fn smoke_assault_fast_probes_at_most_three_points_and_respects_clearances() {
+        let mesh = flat();
+        let me_feet = Vec3::new(20.0, 0.0, 10.0);
+        let reach = Reach {
+            mesh: &mesh,
+            grenade: SmokeGrenade::RDG_M,
+            thrower: crate::v026g::bots::arc::Thrower {
+                feet: me_feet,
+                crouched: false,
+                launch_ms: crate::v026g::bots::arc::TAP_LAUNCH_MS,
+            },
+        };
+        let crossing = Vec3::new(20.0, 0.0, 20.0);
+        let threat_eye = Vec3::new(48.0, 1.6, 20.0);
+        let thin = SmokeTuning::default().thin_m.get();
+        let plan = smoke_assault_fast(&reach, threat_eye, crossing, me_feet, thin, SmokeUse::ObjectiveActor)
+            .expect("assault smoke must find landing between crossing and threat");
+        assert!(last_assault_fast_probes() >= 1 && last_assault_fast_probes() <= 3);
+        assert!(plan.at.distance_xz(threat_eye) >= 9.0, "{plan:?}");
+        assert!(plan.at.distance_xz(me_feet) >= 6.5, "{plan:?}");
+        assert!(plan.covers_m > thin + PLAN_MARGIN_M, "{plan:?}");
+
+        // When threat is too close to crossing (< 9 m clearance impossible), probes <= 3 and returns None.
+        let close_eye = Vec3::new(28.0, 1.6, 20.0);
+        assert_eq!(
+            smoke_assault_fast(&reach, close_eye, crossing, me_feet, thin, SmokeUse::Breach),
+            None
+        );
+        assert!(last_assault_fast_probes() <= 3);
     }
 }

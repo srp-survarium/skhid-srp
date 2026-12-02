@@ -235,7 +235,9 @@ fn job_line<'a>(cx: &Ctx<'a>, target: TargetRef) -> Option<&'a crate::v026g::bot
 /// each mate before it gives the role (`threat::JobTeam::spot`).
 pub fn job_spot(cx: &Ctx, line: &crate::v026g::bots::threat::HeldLine) -> bool {
     matches!(cx.bot.current, Some((PlayKind::Flank, TargetRef::ThreatSpot(id), _)) if id == line.id)
-        || job_flank_spots(cx, line).iter().any(|&at| cx.can_go(at))
+        || job_flank_spots(cx, line)
+            .iter()
+            .any(|&at| cx.tactics.fine_goal(at, cx.now, cx.bot.side) && cx.can_go(at))
 }
 
 /// The job flank round the held spot `line` (its runtime flank spots), or `NoSpot`.
@@ -568,7 +570,7 @@ fn round(cx: &Ctx, him: Vec3, facing: [f32; 2], spots: &[Vec3], rng: &mut Rng) -
     let spot = spots
         .iter()
         .copied()
-        .filter(|&at| cx.can_go(at))
+        .filter(|&at| cx.tactics.fine_goal(at, cx.now, cx.bot.side) && cx.can_go(at))
         .min_by(|a, b| a.distance_xz(cx.me.feet).total_cmp(&b.distance_xz(cx.me.feet)));
     let Some(spot) = spot else {
         if let Some(anchor) = route_flank_anchor(cx, him, facing) {
@@ -1032,5 +1034,43 @@ mod tests {
         // Dead enemy is NOT offered.
         s.view.places[1].alive = false;
         assert!(flank_of(&s).is_none(), "dead strike target must not be offered");
+    }
+
+    #[test]
+    fn job_flank_spots_rechecks_fine_goal_when_hazard_spawns_after_cache() {
+        use crate::v026g::bots::live_zones::{FieldId, FieldKind, FieldPhase, WorldField};
+        use crate::v026g::bots::threat::HeldLine;
+        use mapdata::{Rotation, Shape, ShapeKind};
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        s.bot(0, 0, Vec3::new(25.0, 0.0, 32.0));
+        let line = HeldLine::for_test(4, 1, Vec3::new(45.0, 0.0, 30.0), &[Vec3::new(20.0, 0.0, 30.0)], Some(s.view.clock));
+        let cached = job_flank_spots(&s.cx(0), &line);
+        assert!(!cached.is_empty(), "field must yield at least one flank spot");
+        assert!(job_spot(&s.cx(0), &line), "flank spot initially open");
+        // Spawn active hazards covering every cached flank spot without waiting for TTL expiry.
+        let fields: Vec<WorldField> = cached
+            .iter()
+            .enumerate()
+            .map(|(i, &at)| WorldField {
+                id: FieldId(i as u32 + 1),
+                kind: FieldKind::Spring,
+                shape: Shape {
+                    kind: ShapeKind::Cylinder,
+                    center: Vec3::new(at.x, 1.0, at.z),
+                    rotation: Rotation::IDENTITY,
+                    half: Vec3::new(3.0, 3.0, 3.0),
+                },
+                phase: FieldPhase::Holding,
+                hit: crate::v026g::bots::tests::standin_fields::standin_hit(),
+            })
+            .collect();
+        let grid = s.tactics.world.grid.clone();
+        s.tactics.hazards.set_fields(&fields, &grid, s.view.clock);
+        assert!(!job_spot(&s.cx(0), &line), "newly-spawned hazard must invalidate cached flank spots");
+        let mut rng = Rng::new(7);
+        assert!(
+            !matches!(round(&s.cx(0), line.at, line.facing_dir(), &cached, &mut rng), State::Via { .. } | State::Approach { .. } if cached.iter().any(|&p| !s.tactics.fine_goal(p, s.view.clock, Some(0)) && p == match round(&s.cx(0), line.at, line.facing_dir(), &cached, &mut rng) { State::Approach { spot } | State::Via { spot, .. } => spot, _ => Vec3::ZERO })),
+            "round must not pick hazard-covered cached spot"
+        );
     }
 }

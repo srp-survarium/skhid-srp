@@ -67,11 +67,11 @@ pub const NUMBERS: &[(&str, f32)] = &[
     // A spot too near the other half's is chosen again at most this often.
     ("repick_every_s", 3.0),
     ("samples", 64.0),
-    // A choke's spots (in sight of it, out of the spawn areas) are looked
+    // A choke's static spots (in sight of it, out of the spawn areas) are looked
     // for once and kept this long for the whole team, seconds: the play is
     // offered only where one is fine for the bot, as the commander polls
-    // each second. GUESS, as HoldExit's.
-    ("spots_keep_s", 15.0),
+    // each second. Dynamic chokes stay capped at 15 s in `spots_by`.
+    ("spots_keep_s", 60.0),
 ];
 
 pub fn tuning() -> PlayTuning {
@@ -317,10 +317,12 @@ fn halves(cx: &Ctx, choke: &Choke) -> Vec<(Place, Vec3)> {
 fn spots_by(cx: &Ctx, choke: &Choke) -> std::sync::Arc<Vec<Vec3>> {
     let num = |name| cx.num(PlayKind::Crossfire, name);
     // A job's pin on a held spot (K2): its own ring, at the edge of his reach.
+    let static_choke = matches!(choke.target, TargetRef::Exit(_) | TargetRef::Point(_));
     let (job, choke) = (choke.job, choke.at);
     let kind = PlayKind::Crossfire as u32 + if job.is_some() { 1_000 } else { 0 };
     let key = Tactics::spot_key(kind, cx.bot.side, choke);
-    let keep = (num("spots_keep_s") * 1000.0) as u32;
+    let base_keep = (num("spots_keep_s") * 1000.0) as u32;
+    let keep = if static_choke { base_keep } else { base_keep.min(15_000) };
     cx.tactics.spots_kept(key, cx.now, keep, || {
         let query = choke_query(cx, job, choke);
         let mut rng = Rng::new(key ^ u64::from(cx.now));

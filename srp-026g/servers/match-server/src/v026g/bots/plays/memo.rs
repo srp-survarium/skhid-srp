@@ -184,8 +184,8 @@ pub struct Memo {
     slices: std::sync::Mutex<EntrySlices>,
     /// The escorts' posts off the line, by the carrier's floor ([`Memo::escort_post`]).
     posts: QueryMemo<PostKey, Option<Vec3>>,
-    /// The containers' stands: they depend on the map alone, so they are
-    /// made at the first ask and kept for the match.
+    /// The containers' and resupply zones' stands: prewarmed at map load
+    /// (`MapLoad`, `LoadPart::UseStands`), falling back to first ask in standalone tests.
     stands: OnceLock<UseStands>,
     /// [take.zone_look] A dry floor to look at a zone spawner's spot from, by the spot ([`Memo::zone_look`]).
     zone_looks: QueryMemo<(u32, u32, u32), Option<Vec3>>,
@@ -1000,6 +1000,11 @@ impl Memo {
             kept.entries.insert(key, route.clone());
         }
         route
+    }
+
+    #[cfg(test)]
+    pub fn tick_routes_len(&self) -> usize {
+        self.tick_routes.lock().unwrap_or_else(PoisonError::into_inner).entries.len()
     }
 
     /// Memoized [`Ctx::shut_all_match`]: depends only on the map and fixed zones (`zones_stamp`),

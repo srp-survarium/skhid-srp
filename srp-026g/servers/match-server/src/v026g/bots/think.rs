@@ -925,16 +925,30 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
         }
         planned
     };
+    // [fix-team 5 T6 `skill.tactics.smoke`] Hoist per-life self-smoke allowance so low/mid-skill lives
+    // skip expensive self-smoke planning (`sniper`, `proactive_sniper`, `lane`, `breach_smoke`) while
+    // keeping `SmokeUse::ObjectiveActor` team throws active.
+    let can_self_smoke = tuning.skill.tactics.is_none_or(|skill_tactics| {
+        signals::life_uses(
+            bot.life_key,
+            crate::v026g::bots::tuning::Tactic::Smoke,
+            skill_tactics.share(crate::v026g::bots::tuning::Tactic::Smoke, bot.skill),
+        )
+    });
     // Against a sniper that outranges its weapon (play 11's matchup), sensed where he is within `lane_sensed_ms`:
     // behind cover, smoke the crossing ahead on the route; caught in the open (and not already running to cover),
     // smoke our own exposed line defensively instead of self-cancelling.
     // Not a sniper the kill feed showed dead since (or just before) it sensed him: a human reads the feed and smokes no dead
     // man's line. Without this, 2 of 23 anti-sniper smokes went against a sniper already dead (`h2h-sniper-final-20261030T0807`,
     // class d); a death before the window is an earlier life of his.
-    let outranged = bot.reflex.outranged_by().filter(|out| {
-        view.clock.saturating_sub(out.seen_at) <= t.lane_sensed_ms
-            && !smoke::died_since(&view.deaths, out.who, out.seen_at, t.lane_sensed_ms)
-    });
+    let outranged = can_self_smoke
+        .then(|| {
+            bot.reflex.outranged_by().filter(|out| {
+                view.clock.saturating_sub(out.seen_at) <= t.lane_sensed_ms
+                    && !smoke::died_since(&view.deaths, out.who, out.seen_at, t.lane_sensed_ms)
+            })
+        })
+        .flatten();
     let sniper_crossing = outranged.and_then(|out| {
         let eyes = sniper_eyes(me.feet, out, t.sniper_eye_spread_m.get());
         let in_his_sight = eyes.iter().any(|&e| tactics.sees(e, me.feet + chest_over));
@@ -1001,7 +1015,7 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
     }
     // Across the first held lane its route enters ahead, before it steps in.
     let lane = || {
-        if bot.smoke_threat.is_empty() || bot.lanes.is_empty() || bot.reflex.lane_smokes() >= t.lanes_a_life {
+        if !can_self_smoke || bot.smoke_threat.is_empty() || bot.lanes.is_empty() || bot.reflex.lane_smokes() >= t.lanes_a_life {
             return None;
         }
         let grid = &tactics.world.grid;
@@ -1041,10 +1055,21 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
             (plan, why, camper_eye(held.at), hold, Some(held.shooter), stretch)
         })
     };
+    // Bounded assault smoke planner shared by Breach and Push escorts: prefers >= 9 m threat
+    // clearance (`smoke_assault_fast`), falls back to screening the held spot (`smoke_on`),
+    // then bounded close mid-line coverage for short back-walled holds (`smoke_assault_close`).
+    let plan_assault = |eye: Vec3, crossing: Vec3, chest: Vec3, for_use: SmokeUse| {
+        smoke::smoke_assault_fast(&reach, eye, crossing, me.feet, thin, for_use)
+            .or_else(|| {
+                smoke::smoke_on(&reach, eye, chest, for_use)
+                    .filter(|p| p.covers_m > thin + smoke::PLAN_MARGIN_M)
+            })
+            .or_else(|| smoke::smoke_assault_close(&reach, eye, crossing, me.feet, thin, for_use))
+    };
     // Coordinated Breach execute smoke (`SmokeUse::Breach`): a Breach crosser or pinner carrying
     // smoke screens the held spot during Gather or Go (max 1 smoke per Breach via `smoke_claimed`).
     let breach_smoke = || {
-        if sprinting {
+        if !can_self_smoke || sprinting {
             return None;
         }
         let (b, role) = super::breach::role_in(&knowledge.breaches, bot.place)?;
@@ -1068,11 +1093,7 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
             return None;
         }
         let stretch = vec![chest];
-        let plan = smoke::smoke_aimed(&reach, eye, crossing, &stretch, thin, SmokeUse::Breach, Some(t.aim_point))
-            .or_else(|| {
-                smoke::smoke_on(&reach, eye, chest, SmokeUse::Breach)
-                    .filter(|p| p.covers_m > thin + smoke::PLAN_MARGIN_M)
-            })?;
+        let plan = plan_assault(eye, crossing, chest, SmokeUse::Breach)?;
         let why = format!(
             "Breach on spot {} ({:?}) against player {} at ({:.1}, {:.1}, {:.1})",
             b.spot, role, b.shooter, b.at.x, b.at.y, b.at.z
@@ -1132,7 +1153,7 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
             return None;
         }
         let stretch = vec![chest];
-        let plan = smoke::smoke_aimed(&reach, eye, crossing, &stretch, thin, SmokeUse::ObjectiveActor, Some(t.aim_point))?;
+        let plan = plan_assault(eye, crossing, chest, SmokeUse::ObjectiveActor)?;
         let why = format!(
             "Push escort screening {label} from player {} at ({:.1}, {:.1}, {:.1}), crossing at ({:.1}, {:.1}, {:.1})",
             held.shooter, held.at.x, held.at.y, held.at.z, crossing.x, crossing.y, crossing.z
@@ -1150,7 +1171,8 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
     // sniper's line, `8-16 m` ahead of us) instead of at his distant feet. Strictly O(1) geometric
     // pre-filter over `knowledge.threat.held` (zero raycasts unless a candidate matches).
     let proactive_sniper = || {
-        if sprinting
+        if !can_self_smoke
+            || sprinting
             || bot.reflex.target().is_some()
             || bot.reflex.sniper_smokes() >= t.snipers_a_life
             || knowledge.threat.held.is_empty()
@@ -1392,10 +1414,7 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
     };
     // [fix-team 5 T6 `skill.tactics.smoke`] A smoke for itself (across a lane, against a sniper, a Breach thrower's) only on
     // the lives its skill gives one; the objective actor's smoke is team play and never scaled.
-    if plan.for_use != smoke::SmokeUse::ObjectiveActor
-        && let Some(tactics) = tuning.skill.tactics
-        && !signals::life_uses(bot.life_key, crate::v026g::bots::tuning::Tactic::Smoke, tactics.share(crate::v026g::bots::tuning::Tactic::Smoke, bot.skill))
-    {
+    if plan.for_use != smoke::SmokeUse::ObjectiveActor && !can_self_smoke {
         log::debug!("player {} at {now} ms: no smoke of its own this life (skill {:.2})", bot.place, bot.skill);
         return;
     }
@@ -2546,5 +2565,73 @@ mod phase_tests {
         let due = Due { now: 5_000, view: &view, me: &me, tactics: &tactics, tuning: &tuning };
         smoke_uses(&due, &mut bot, &mut knowledge, &mut notes);
         assert_eq!(bot.reflex.sniper_smokes(), 0, "must not plan proactive sniper smoke mid-fight: {notes:?}");
+    }
+
+    #[test]
+    fn hoisted_life_uses_skips_self_smoke_but_keeps_objective_actor_smoke() {
+        use super::super::push::{Push, Target};
+        use super::super::threat::HeldLine;
+        use super::super::tuning::{TacticRow, Tactic};
+        let tactics = super::super::tactics::Tactics::new(super::super::tactics::tests::field(), 1.0);
+        let mut tuning = Tuning::default();
+        if let Some(ref mut st) = tuning.skill.tactics {
+            st.smoke = TacticRow { floor: 0.0, top: 1.0 };
+        }
+        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        bot.entered = Some(0);
+        bot.skill = 0.0;
+        bot.reflex.set_smoke_key(Some(key::QUICK[3]));
+        assert!(
+            !signals::life_uses(
+                bot.life_key,
+                Tactic::Smoke,
+                tuning.skill.tactics.unwrap().share(Tactic::Smoke, bot.skill)
+            ),
+            "life must be culled from self smokes"
+        );
+
+        // Self-smoke (proactive sniper) must NOT plan when life_uses(Tactic::Smoke) is false.
+        let sniper_at = Vec3::new(10.0, 0.0, 36.0);
+        let wp = |x: f32, z: f32| path::Waypoint { at: Vec3::new(x, 0.0, z), node: 0, jump: None, low: false };
+        let route = path::Route::new(vec![wp(28.0, 10.0), wp(4.0, 10.0)]);
+        bot.route = Some((route, Vec3::new(4.0, 0.0, 10.0)));
+        let mut me = us();
+        me.place = 0;
+        me.feet = Vec3::new(28.0, 0.0, 10.0);
+        let mut sniper = enemy(1, 0);
+        sniper.feet = sniper_at;
+        let mut view = view_at(5_000, vec![me.clone(), sniper]);
+        let mut knowledge = know::TeamKnowledge::default();
+        let line = HeldLine::for_test(9, 1, sniper_at, &[Vec3::new(10.0, 0.0, 6.0), Vec3::new(10.0, 0.0, 8.0)], Some(4_500));
+        knowledge.threat = Arc::new(threat::Picture { held: vec![line], ..Default::default() });
+        let mut notes = Vec::new();
+        let due = Due { now: 5_000, view: &view, me: &me, tactics: &tactics, tuning: &tuning };
+        smoke_uses(&due, &mut bot, &mut knowledge, &mut notes);
+        assert!(notes.is_empty(), "culled life must skip self-smoke planning: {notes:?}");
+
+        // ObjectiveActor (Push escort) STILL fires even when self-smoke is culled!
+        tuning.mods.push = Some(super::super::tuning::PushRule::default());
+        view.mode = super::super::view::Mode::Batteries;
+        let target_at = Vec3::new(35.0, 0.0, 32.0);
+        let shooter_at = Vec3::new(45.0, 0.0, 32.0);
+        let mut push_line = HeldLine::at_battery(&know::BatteryHold::new(1, shooter_at, 4_500, 0, target_at));
+        push_line.reach_m = 40.0;
+        knowledge.threat = Arc::new(threat::Picture { held: vec![push_line], ..Default::default() });
+        knowledge.push = Push::Commit {
+            target: Target::Battery { index: 0, at: target_at },
+            taker: 2,
+            escorts: vec![0],
+            short_since: None,
+            second: None,
+        };
+        me.feet = Vec3::new(22.0, 0.0, 30.0);
+        view.places[0].feet = me.feet;
+        view.places[1].feet = shooter_at;
+        let due = Due { now: 5_000, view: &view, me: &me, tactics: &tactics, tuning: &tuning };
+        smoke_uses(&due, &mut bot, &mut knowledge, &mut notes);
+        assert!(
+            notes.iter().any(|n| n.text.contains("for ObjectiveActor:")),
+            "ObjectiveActor smoke must stay active when self-smoke is culled: {notes:?}"
+        );
     }
 }
