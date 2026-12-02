@@ -2903,7 +2903,7 @@ st_mode_12_name	Fang den Frost
 st_mode_13_description	Finde das Artefakt „Schimmer des Waldes“ und liefere es an deine Basis. Sammle 5 Artefakte, um zu gewinnen.
 st_mode_13_name	Artefaktsuche
 st_mode_19_description	Jeder kämpft für sich allein. Die Zeit, in der man eine Batterie trägt, zählt und bleibt auch nach Tod und Verlust der Batterie erhalten. Wer zuerst insgesamt 2:00 eine Batterie hält, gewinnt; läuft die Zeit ab, gewinnt, wer sie am längsten gehalten hat.
-st_mode_19_name	Fang die Batterie
+st_mode_19_name	FFA: Fang die Batterie
 st_modification_screen_edit_decal_hint	Um die Größe und Lage der Litze zu verändern, klicken Sie auf ihren Schlitz
 st_modification_screen_hint	Verlegen Sie die Tarnung oder die Litze aus Ihrem Inventar in entsprechende Zelle der Modifikation des Gegenstandes
 st_modified	Modifiziert
@@ -4236,7 +4236,7 @@ st_srp_microphone	Mikrofon
 st_srp_microphone_default	Standard
 st_srp_mode_artefact_hunt	Artefaktsuche
 st_srp_mode_blackout	Schutzeinrichtung: Blackout
-st_srp_mode_catch_the_battery	Fang die Batterie
+st_srp_mode_catch_the_battery	FFA: Fang die Batterie
 st_srp_mode_chargers	Schutzeinrichtung: Ladestationen
 st_srp_mode_cowboy	FFA: Saloon
 st_srp_mode_cowboy_winchester	FFA: Saloon (Winchester)
@@ -4588,7 +4588,7 @@ st_stamina_spending_speed_name	Ausdauer
 st_start_chat_action	Chat
 st_start_match_welcome_message	Finden Sie die Batterie und bringen Sie sie zur Base!
 st_start_match_welcome_message_13	Artefaktjagd. Bring das Artefakt zur Basis deines Teams
-st_start_match_welcome_message_19	Fang die Batterie. Halte %1$s lang eine Batterie, um zu gewinnen
+st_start_match_welcome_message_19	FFA: Fang die Batterie. Halte %1$s lang eine Batterie, um zu gewinnen
 st_start_match_welcome_message_2	Finden und beschützen Sie Aufladungs Platz der Batterien
 st_start_match_welcome_message_3	Zerstören Sie möglichst viel Gegner!
 st_start_match_welcome_message_5	Die Forschungsanlagen finden und ergreifen!

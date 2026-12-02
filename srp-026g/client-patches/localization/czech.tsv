@@ -2903,7 +2903,7 @@ st_mode_12_name	Zmrazování
 st_mode_13_description	Najdi artefakt "Záře Lesa" a dones ho na svou základnu. Získej 5 artefaktů a vyhraj.
 st_mode_13_name	Lov na artefakt
 st_mode_19_description	Každý bojuje sám za sebe. Čas, kdy neseš baterii, se počítá a zůstává i po smrti a ztrátě baterie. Vyhrává ten, kdo jako první udrží baterii celkem 2:00; když vyprší čas, vyhrává ten, kdo ji držel nejdéle.
-st_mode_19_name	Chyť baterii
+st_mode_19_name	FFA: Chyť baterii
 st_modification_screen_edit_decal_hint	Velikost a umístění nášivky změníš kliknutím na její slot
 st_modification_screen_hint	Přetáhni kamufláž nebo nášivku z inventáře do slotu úprav předmětu
 st_modified	Upraveno
@@ -4236,7 +4236,7 @@ st_srp_microphone	Mikrofon
 st_srp_microphone_default	Výchozí
 st_srp_mode_artefact_hunt	Lov na artefakt
 st_srp_mode_blackout	Ochranné zařízení: výpadek
-st_srp_mode_catch_the_battery	Chyť baterii
+st_srp_mode_catch_the_battery	FFA: Chyť baterii
 st_srp_mode_chargers	Ochranné zařízení: nabíječky
 st_srp_mode_cowboy	FFA: Saloon
 st_srp_mode_cowboy_winchester	FFA: Saloon (Winchester)
@@ -4588,7 +4588,7 @@ st_stamina_spending_speed_name	Výdrž
 st_start_chat_action	Chat
 st_start_match_welcome_message	Najdi baterie a dones je na svou základnu!
 st_start_match_welcome_message_13	Lov artefaktu. Doruč artefakt na základnu svého týmu
-st_start_match_welcome_message_19	Chyť baterii. Udrž baterii %1$s a vyhraj
+st_start_match_welcome_message_19	FFA: Chyť baterii. Udrž baterii %1$s a vyhraj
 st_start_match_welcome_message_2	Najdi a chraň nabíjecí stanice baterií!
 st_start_match_welcome_message_3	Vyřaď co nejvíce nepřátel!
 st_start_match_welcome_message_5	Najdi a zaber výzkumné jednotky!

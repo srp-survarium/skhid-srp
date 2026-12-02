@@ -429,7 +429,7 @@ pub(crate) fn lobby_mode_name(lang: Lang, mode: LobbyMode) -> String {
         LobbyMode::Plain(GameMode::FreeForAll) => lang.t("Free for all"),
         LobbyMode::Plain(GameMode::FreezeTag) => lang.t("Freeze Tag"),
         LobbyMode::Plain(GameMode::ArtefactHunt) => lang.t("Artifact Hunt"),
-        LobbyMode::Plain(GameMode::CatchTheBattery) => lang.t("Catch the Battery"),
+        LobbyMode::Plain(GameMode::CatchTheBattery) => lang.t("FFA: Catch the Battery"),
         LobbyMode::Racket => lang.t("FFA: Racket"),
         LobbyMode::Cowboy(Variation::Colt) => lang.t("FFA: Saloon"),
         LobbyMode::Cowboy(Variation::WinchesterAndColt) => lang.t("FFA: Saloon (Winchester)"),

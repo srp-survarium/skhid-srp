@@ -2903,7 +2903,7 @@ st_mode_12_name	Заморозка
 st_mode_13_description	Найдите артефакт "Сияние Леса" и принесите его на базу. Соберите 5 артефактов, чтобы победить.
 st_mode_13_name	Охота за артефактом
 st_mode_19_description	Каждый сам за себя. Время, пока вы несёте батарею, засчитывается и не пропадает после смерти и потери батареи. Побеждает первый, кто продержит батарею 2:00 в сумме; если время истечёт, побеждает тот, кто держал её дольше всех.
-st_mode_19_name	Поймай батарею
+st_mode_19_name	FFA: Поймай батарею
 st_modification_screen_edit_decal_hint	Чтобы изменить размер и положение нашивки, кликните на ее слот
 st_modification_screen_hint	Перетяните камуфляж или нашивку из вашего инвентаря в соответствующий слот модификации предмета
 st_modified	Модифицировано
@@ -4236,7 +4236,7 @@ st_srp_microphone	Микрофон
 st_srp_microphone_default	По умолчанию
 st_srp_mode_artefact_hunt	Охота за артефактом
 st_srp_mode_blackout	Защитное устройство: блэкаут
-st_srp_mode_catch_the_battery	Поймай батарею
+st_srp_mode_catch_the_battery	FFA: Поймай батарею
 st_srp_mode_chargers	Защитное устройство: зарядники
 st_srp_mode_cowboy	FFA: Салун
 st_srp_mode_cowboy_winchester	FFA: Салун (Винчестер)
@@ -4588,7 +4588,7 @@ st_stamina_spending_speed_name	Выносливость
 st_start_chat_action	Чат
 st_start_match_welcome_message	Найдите батареи и доставьте их на базу!
 st_start_match_welcome_message_13	Охота за артефактом. Доставьте артефакт на базу своей команды
-st_start_match_welcome_message_19	Поймай батарею. Удержи батарею %1$s, чтобы победить
+st_start_match_welcome_message_19	FFA: Поймай батарею. Удержи батарею %1$s, чтобы победить
 st_start_match_welcome_message_2	Найдите и защитите места зарядки батарей!
 st_start_match_welcome_message_3	Уничтожьте как можно больше противников!
 st_start_match_welcome_message_5	Найдите и захватите исследовательские установки!
