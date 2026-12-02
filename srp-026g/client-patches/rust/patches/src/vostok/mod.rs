@@ -95,6 +95,7 @@ pub mod parse;
 pub mod resources;
 pub mod skin_cook;
 pub mod renderer;
+pub mod display;
 pub mod render_stage;
 pub mod probe_tiers;
 pub mod ssao;

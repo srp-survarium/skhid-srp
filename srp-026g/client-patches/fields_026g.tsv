@@ -2172,3 +2172,16 @@ survarium::recoil_calculator	error	0x30	f32	its pid controller's m_error, three 
 survarium::recoil_calculator	integral	0x3C	f32	the controller's integral, three floats (the controller's +18h: 0x33220F); 0 at a shot (0x331C9C)
 survarium::recoil_tick_frame	now	0x4	u32	recoil_calculator's tick (0x331A50) entry first stack argument: the time now (weapon_core::tick's, pushed at 0x2E0A0C)
 survarium::weapon	recoil_parameters	0x430	f32	its recoil's parameters as 0x331840 loads them, fourteen floats: min/max left, right (over 21.48), top (over 63.735), shake, shake_time_scale, recoil_power, the three compensation gains (copied into the controller, 0x2DF2FC), 60 / rounds_per_minute
+vostok::render::res_render_output	buffer_width	0x90	u32	its DXGI_SWAP_CHAIN_DESC (+90h..+CBh) begins here: BufferDesc.Width, the back buffer's width (initialize_swap_chain hands CreateSwapChain the desc at +90h, 0x3CF6F0; resize writes the size 0x3CFC06 and hands ResizeBuffers +90h, +94h, +A0h, +B8h, 0x3CFCE3..0x3CFCF9)
+vostok::render::res_render_output	buffer_height	0x94	u32	the desc's BufferDesc.Height, the back buffer's height (resize 0x3CFC0C)
+vostok::render::res_render_output	buffer_count	0xB8	u32	the desc's BufferCount: 1 from the constructor (0x3CF57E); ResizeBuffers is given it (0x3CFCF3)
+vostok::render::res_render_output	swap_effect	0xC4	u32	the desc's SwapEffect: 0, DXGI_SWAP_EFFECT_DISCARD, from the constructor (0x3CF5DD)
+vostok::render::res_render_output	swap_flags	0xC8	u32	the desc's Flags: 0 from the constructor (0x3CF5ED); ResizeBuffers is given 0, not these (push ebx 0x3CFCE3)
+vostok::render::res_render_output	in_state	0xEF	u8	1 while the swap chain is in the state the output wants (+EDh): show 0x3CF644, apply_fullscreen_state 0x3CFE0E and goto_fullscreen 0x3CFE77 set it after SetFullscreenState succeeded; minimize 0x3CFE94, present 0x3CF8BE (the window minimized) and resize 0x3CFBEC/0x3CFD7C clear it; goto_fullscreen asks again each tick while it is 0, present checks GetFullscreenState only while it is 1
+vostok::render::device	factory	0x128	ptr<u8>	the IDXGIFactory (CreateDXGIFactory 0x3BA7D3 writes it): initialize_swap_chain's CreateSwapChain +28h and MakeWindowAssociation +20h (0x3CF6DB..0x3CF79E)
+vostok::render::resize_buffers_frame	flags	0xC	u32	resize's pushed SwapChainFlags for ResizeBuffers (push ebx, 0, at 0x3CFCE3), by the site's ESP at 0x3CFCF3 (width, height and format pushed after it)
+survarium::cursor_read_frame	x	0x20	u32	mouse_helper::get_cursor_position's POINT (0x25E4B0: lea eax,[esp+20h] / GetCursorPos 0x25E4C7), its x in the desktop's coordinates, by the site's ESP at 0x25E4EA; the function takes the window's origin from it (0x25E4F9)
+survarium::cursor_read_frame	y	0x24	u32	the POINT's y (0x25E525)
+survarium::cursor_set_frame	x	0x4	u32	mouse_helper::set_cursor_position's (0x29A680) first argument at its entry: the x of the interface's cursor, to which it adds the window's origin before SetCursorPos (0x29A6DD)
+survarium::cursor_set_frame	y	0x8	u32	its second argument: the y (0x29A6CD)
+vostok::engine::client_size_frame	size	0x4	ptr<f32>	engine_world's window client size (0x18D60, the engine interface's slot +1Ch) at its entry: its one argument, where it writes the width and the height as two floats (0x18D8F, 0x18D97) and which it answers in EAX

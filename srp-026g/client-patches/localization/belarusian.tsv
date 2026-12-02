@@ -3766,6 +3766,7 @@ st_srp_ban_reason_racism	Расізм або нацызм.
 st_srp_ban_reason_teamkilling	Забойства саюзнікаў.
 st_srp_ban_reason_threats	Пагрозы ў рэальным жыцці.
 st_srp_blast_protection	Шкода ад выбухаў
+st_srp_borderless_option	Без рамкі
 st_srp_crosshair_dynamic	Дынамічны прыцэл
 st_srp_crosshair_hidden	Схаваны прыцэл
 st_srp_crosshair_static	Статычны прыцэл

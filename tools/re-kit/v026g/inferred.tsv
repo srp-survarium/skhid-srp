@@ -3369,7 +3369,6 @@ va	status	ref_021d	name
 0x00018b30	inferred-high	0x00015871	vostok::engine::engine_world::run
 0x001ed430	inferred-medium		survarium::game::on_fullscreen_alttab
 0x001ed450	inferred-medium	0x0015422f	survarium::game::on_alttab
-0x003cfdb0	inferred-medium		vostok::render::res_render_output::apply_fullscreen_state
 0x00107260	inferred-high		ptmalloc3::public_mALLINFo
 0x000eb5f0	inferred-high		vostok::memory::pthreads_allocator::total_size
 0x000eb630	inferred-high		vostok::memory::pthreads_allocator::allocated_size
@@ -3513,7 +3512,6 @@ va	status	ref_021d	name
 0x003d43a0	inferred-medium		vostok::render::hw_buffer_pool::used_memory [descriptive]
 0x0030f5a0	inferred-medium		survarium::double_barreled_weapon_core_reload_state::get_weapon_lexeme
 0x00311070	inferred-medium		survarium::weapon_core_shotgun_reload_base_substate::get_weapon_lexeme
-0x003cfaf0	inferred-medium		vostok::render::res_render_output::fullscreen_output
 0x00395af0	inferred-medium		vostok::animation::animation_player::capture_state
 0x001fb660	inferred-medium		survarium::game_world::process_world_events
 0x001fb6c0	inferred-medium		survarium::game_world::process_kill_cross_events

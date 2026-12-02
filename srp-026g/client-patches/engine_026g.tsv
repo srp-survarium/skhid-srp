@@ -427,3 +427,12 @@ engine_get_system_metrics	-	-	unsigned int engine_get_system_metrics(unsigned in
 engine_create_window_ex_a	-	-	void *engine_create_window_ex_a(unsigned int ex_style, const char *class_name, const char *name, unsigned int style, unsigned int x, unsigned int y, unsigned int width, unsigned int height, void *parent, void *menu, void *instance, void *param)	dynamic
 engine_def_window_proc_a	-	-	unsigned int engine_def_window_proc_a(void *window, unsigned int message, unsigned int wparam, unsigned int lparam)	dynamic
 engine_pow	0x03a9b0	ESP+4:base ESP+8:exponent	float engine_pow(float base, float exponent)	cdecl	base: f32, exponent: f32 -> f32
+engine_fullscreen_output	0x3cfaf0	ECX:receiver	void *engine_fullscreen_output(struct res_render_output *output)	thiscall	
+engine_output_get_desc	IDXGIOutput+0x1c	-	unsigned int engine_output_get_desc(void *output, void *desc)	com	
+engine_factory_create_swap_chain	IDXGIFactory+0x28	-	unsigned int engine_factory_create_swap_chain(void *factory, void *device, void *desc, struct swap_chain **chain)	com	
+engine_factory5_check_feature_support	IDXGIFactory5+0x70	-	unsigned int engine_factory5_check_feature_support(void *factory, unsigned int feature, void *data, unsigned int size)	com	
+engine_swap_chain_present	IDXGISwapChain+0x20	-	unsigned int engine_swap_chain_present(struct swap_chain *chain, unsigned int interval, unsigned int flags)	com	
+engine_com_query_interface	-	-	unsigned int engine_com_query_interface(void *object, const void *iid, void **interface)	dynamic	
+engine_set_window_pos	0xaefec4	-	unsigned int engine_set_window_pos(void *window, void *after, unsigned int x, unsigned int y, unsigned int width, unsigned int height, unsigned int flags)	import	
+engine_get_monitor_info_a	0xaefe94	-	unsigned int engine_get_monitor_info_a(void *monitor, void *info)	import	
+engine_screen_metric	0xaeff04	-	unsigned int engine_screen_metric(unsigned int index)	import	
