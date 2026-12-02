@@ -2652,3 +2652,5 @@ va	status	ref_021d	name
 0x0025e4b0	reviewed		survarium::mouse_helper::get_cursor_position [descriptive]
 0x0029a680	reviewed		survarium::mouse_helper::set_cursor_position [descriptive]
 0x0029a6f0	reviewed		survarium::mouse_helper::window_origin [descriptive]
+0x0023da80	reviewed		survarium::base_game_scene::exclusive_mouse [descriptive]
+0x0023dcb0	reviewed		survarium::base_game_scene::tick [descriptive]

@@ -7147,3 +7147,7 @@ va	name	location	role	basis
 0x0029a680	survarium::mouse_helper::set_cursor_position	entry ESP+8	the cursor's y in the output window	observed
 0x0029a6f0	survarium::mouse_helper::window_origin	EAX	mouse helper receiver	observed
 0x0029a6f0	survarium::mouse_helper::window_origin	ESI	POINT output storage	observed
+0x0023da80	survarium::base_game_scene::exclusive_mouse [descriptive]	ECX	the scene (+9Ch its game, game +53B0h the output window)	observed
+0x0023a930	survarium::game_world_ui::show_cursor	EDI	the hud (+18h the game world, +2DCh the cursor shown); shown: put at the client's centre (0x18D60 halved, game world vtable +3Ch 0x25D130: SetCursorPos and set_pointer), the cursor movie shown	observed
+0x0023a930	survarium::game_world_ui::show_cursor	entry ESP+4	shown (a byte); nothing when +2DCh is it already	observed
+0x001e9070	survarium::game::game	entry ESP+4	the game, always the static object 0xA96848 (its one caller pushes it, 0x1E8B33); its vtable 0x9FAC8C written at 0x1E9089, the game world constructed in place at +18h	observed
