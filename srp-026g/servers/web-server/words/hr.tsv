@@ -673,8 +673,6 @@ from the side, the bullet from the eye along the view	sa strane: metak od oka du
 custom	vlastito
 Up	Gore
 Side	U stranu
-Rate	Tempo
-Power	Eksponent
 Camera wobble	Njihanje kamere
 Gun kick	Trzaj oružja
 Custom gun	Vlastito oružje
@@ -1053,10 +1051,34 @@ Shown name (empty: from the user name)	Prikazano ime (prazno: iz imena za prijav
 User name the player will sign in with	Ime za prijavu kojim će se igrač prijavljivati
 expired {0} UTC	isteklo {0} UTC
 until {0} UTC	do {0} UTC
-Recovery delay	Odgoda oporavka
 Kick time	Trajanje trzaja
 Climb limit	Granica dizanja
 First shot	Prvi hitac
 First shot after	Prvi hitac nakon
 Aimed	Pri ciljanju
 Crouched	U čučnju
+Way back	Povratak
+Taper	Slabljenje
+Delay	Odgoda
+Pull	Povlačenje
+Build-up	Nakupljanje
+Brake	Kočnica
+Each shot kicks the view up by a random number between min and max. Game numbers: 1 ≈ 0.94°.	Svaki hitac podigne pogled za nasumičan broj između min i max. Brojevi igre: 1 ≈ 0,94°.
+Each shot draws a left and a right kick, each between its min and max, and the view moves by right − left (game numbers). Equal ranges: no drift, just jitter.	Svaki hitac izvuče trzaj ulijevo i udesno, svaki između svog min i max, a pogled se pomakne za desno − lijevo (brojevi igre). Jednaki rasponi: bez zanošenja, samo podrhtavanje.
+The peak of the shot clip turning the camera up, degrees (− = down). The bullets turn with it.	Vrh okreta kamere prema gore u animaciji hica, stupnjevi (− = dolje). Meci se okreću s njom.
+The peak of the shot clip turning the camera right, degrees (− = left). The bullets turn with it.	Vrh okreta kamere udesno u animaciji hica, stupnjevi (− = ulijevo). Meci se okreću s njom.
+Rounds a minute: a shot every 60 ÷ this seconds. The kick time and the way back follow it.	Metaka u minuti: hitac svakih 60 ÷ ova vrijednost sekundi. Po njoj se ravnaju trajanje trzaja i povratak.
+Each kick × (1 − (climb ÷ climb limit)^this): kicks shrink as the view climbs (sideways: toward 21.48). Higher = they stay full longer; 0 = no kick.	Svaki trzaj × (1 − (dizanje ÷ granica dizanja)^ova vrijednost): što je pogled više, trzaji su slabiji (u stranu: prema 21,48). Više = dulje ostaju puni; 0 = nema trzaja.
+The climb, in the Up numbers, at which a kick up shrinks to nothing. Lower = the view stops climbing sooner; 63.735 = the whole look range.	Dizanje u brojevima „Gore”, na kojem trzaj prema gore nestaje. Manje = pogled se ranije prestaje dizati; 63,735 = cijeli raspon pogleda.
+Seconds a kick takes to arrive in full; 0 = at once. Default: one shot interval (60 ÷ fire rate).	Koliko sekundi trzaj stiže u cijelosti; 0 = odmah. Zadano: jedan razmak između hitaca (60 ÷ brzina paljbe).
+A first shot kicks this many times as hard: the first of a burst, after a reload or after taking the gun.	Prvi hitac trza toliko puta jače: prvi u rafalu, nakon punjenja ili nakon vađenja oružja.
+A shot this many seconds or more after the one before counts as a first shot.	Hitac toliko sekundi ili više nakon prethodnog računa se kao prvi.
+The kick while aimed, times this (from the hip: × 1).	Trzaj pri ciljanju, puta ova vrijednost (iz kuka: × 1).
+The kick while crouched, walking or not, times this.	Trzaj u čučnju, u hodu ili ne, puta ova vrijednost.
+Seconds the view holds still once the gun could fire again, before it starts back; never before the kick has fully arrived.	Koliko sekundi pogled miruje kad bi oružje već moglo opet pucati, prije nego krene natrag; nikad prije nego trzaj stigne u cijelosti.
+The speed back, a second, is this × how far the view is off. Higher = back faster.	Brzina povratka u sekundi = ova vrijednost × odmak pogleda. Više = brži povratak.
+Adds this × how far off the view has been, summed over time. Higher = a harder pull the longer it stays up, and a deeper dip below your aim.	Dodaje ovu vrijednost × odmak pogleda zbrojen kroz vrijeme. Više = što dulje pogled stoji gore, jače vuče, i dublje padne ispod nišana.
+Works against the speed of the way back, but its first step jumps back this × the climb at once. 0 on every stock gun; 1 already swings wildly.	Djeluje protiv brzine povratka, ali njegov prvi korak odmah vrati za ovu vrijednost × dizanje. 0 kod svakog oružja igre; već 1 divlje ljulja.
+How far the gun jumps back toward the eye at its peak, mm, while aimed. Only the sight moves, not the bullets.	Koliko oružje odskoči natrag prema oku na vrhu, mm, pri ciljanju. Miče se samo nišan oružja, ne meci.
+How far the sight of the gun jumps up at its peak, degrees (− = down), while aimed. Only the sight moves, not the bullets.	Koliko nišan oružja poskoči gore na vrhu, stupnjevi (− = dolje), pri ciljanju. Miče se samo nišan oružja, ne meci.
+How far the sight of the gun jumps right at its peak, degrees (− = left), while aimed. Only the sight moves, not the bullets.	Koliko nišan oružja skoči udesno na vrhu, stupnjevi (− = ulijevo), pri ciljanju. Miče se samo nišan oružja, ne meci.

@@ -673,8 +673,6 @@ from the side, the bullet from the eye along the view	збоку, куля ві�
 custom	власна
 Up	Вгору
 Side	Убік
-Rate	Темп
-Power	Степінь
 Camera wobble	Хитання камери
 Gun kick	Поштовх зброї
 Custom gun	Власна зброя
@@ -1053,10 +1051,34 @@ Shown name (empty: from the user name)	Показане ім'я (порожнє:
 User name the player will sign in with	Ім'я, з яким гравець входитиме
 expired {0} UTC	сплив {0} UTC
 until {0} UTC	до {0} UTC
-Recovery delay	Затримка відновлення
 Kick time	Час поштовху
 Climb limit	Межа підйому
 First shot	Перший постріл
 First shot after	Перший постріл через
 Aimed	Прицільно
 Crouched	Присівши
+Way back	Повернення
+Taper	Згасання
+Delay	Затримка
+Pull	Тяга
+Build-up	Накопичення
+Brake	Гальмо
+Each shot kicks the view up by a random number between min and max. Game numbers: 1 ≈ 0.94°.	Кожен постріл підкидає камеру вгору на випадкове число між min і max. Числа гри: 1 ≈ 0,94°.
+Each shot draws a left and a right kick, each between its min and max, and the view moves by right − left (game numbers). Equal ranges: no drift, just jitter.	Кожен постріл бере поштовх ліворуч і праворуч, кожен між своїми min і max, а камера зсувається на праворуч − ліворуч (числа гри). Однакові діапазони: без зносу, лише тремтіння.
+The peak of the shot clip turning the camera up, degrees (− = down). The bullets turn with it.	Пік повороту камери вгору в анімації пострілу, градуси (− = вниз). Кулі повертаються разом із нею.
+The peak of the shot clip turning the camera right, degrees (− = left). The bullets turn with it.	Пік повороту камери праворуч в анімації пострілу, градуси (− = ліворуч). Кулі повертаються разом із нею.
+Rounds a minute: a shot every 60 ÷ this seconds. The kick time and the way back follow it.	Пострілів за хвилину: постріл кожні 60 ÷ це секунд. Від нього залежать час поштовху та повернення.
+Each kick × (1 − (climb ÷ climb limit)^this): kicks shrink as the view climbs (sideways: toward 21.48). Higher = they stay full longer; 0 = no kick.	Кожен поштовх × (1 − (підйом ÷ межа підйому)^це): що вище камера, то слабші поштовхи (убік: до 21,48). Більше = довше лишаються повними; 0 = поштовху немає.
+The climb, in the Up numbers, at which a kick up shrinks to nothing. Lower = the view stops climbing sooner; 63.735 = the whole look range.	Підйом у числах «Вгору», на якому поштовх угору зникає. Менше = камера раніше перестає підійматися; 63,735 = увесь діапазон огляду.
+Seconds a kick takes to arrive in full; 0 = at once. Default: one shot interval (60 ÷ fire rate).	Скільки секунд поштовх надходить повністю; 0 = одразу. Типово: один проміжок між пострілами (60 ÷ темп стрільби).
+A first shot kicks this many times as hard: the first of a burst, after a reload or after taking the gun.	Перший постріл б'є в стільки разів сильніше: перший у черзі, після перезаряджання або коли щойно взяли зброю.
+A shot this many seconds or more after the one before counts as a first shot.	Постріл через стільки секунд або більше після попереднього вважається першим.
+The kick while aimed, times this (from the hip: × 1).	Поштовх під час прицілювання, помножений на це (від стегна: × 1).
+The kick while crouched, walking or not, times this.	Поштовх присівши, у русі чи ні, помножений на це.
+Seconds the view holds still once the gun could fire again, before it starts back; never before the kick has fully arrived.	Скільки секунд камера стоїть, коли зброя вже могла б вистрілити знову, перш ніж піти назад; ніколи раніше, ніж поштовх надійде повністю.
+The speed back, a second, is this × how far the view is off. Higher = back faster.	Швидкість повернення за секунду = це × наскільки камера відхилилася. Більше = швидше назад.
+Adds this × how far off the view has been, summed over time. Higher = a harder pull the longer it stays up, and a deeper dip below your aim.	Додає це × відхилення камери, підсумоване за час. Більше = що довше камера вгорі, то сильніше тягне, і то глибше опускається нижче точки прицілювання.
+Works against the speed of the way back, but its first step jumps back this × the climb at once. 0 on every stock gun; 1 already swings wildly.	Діє проти швидкості повернення, але перший крок одразу кидає назад на це × підйом. 0 у всієї зброї гри; уже 1 дико розгойдує.
+How far the gun jumps back toward the eye at its peak, mm, while aimed. Only the sight moves, not the bullets.	Наскільки зброя відскакує назад до ока на піку, мм, під час прицілювання. Рухається лише приціл зброї, не кулі.
+How far the sight of the gun jumps up at its peak, degrees (− = down), while aimed. Only the sight moves, not the bullets.	Наскільки приціл зброї підскакує вгору на піку, градуси (− = вниз), під час прицілювання. Рухається лише приціл зброї, не кулі.
+How far the sight of the gun jumps right at its peak, degrees (− = left), while aimed. Only the sight moves, not the bullets.	Наскільки приціл зброї зсувається праворуч на піку, градуси (− = ліворуч), під час прицілювання. Рухається лише приціл зброї, не кулі.

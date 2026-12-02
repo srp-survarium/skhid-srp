@@ -673,8 +673,6 @@ from the side, the bullet from the eye along the view	z boku: střela od oka pod
 custom	vlastní
 Up	Nahoru
 Side	Do strany
-Rate	Kadence
-Power	Mocnina
 Camera wobble	Kývání kamery
 Gun kick	Kopnutí zbraně
 Custom gun	Vlastní zbraň
@@ -1053,10 +1051,34 @@ Shown name (empty: from the user name)	Zobrazované jméno (prázdné: z přihla
 User name the player will sign in with	Přihlašovací jméno, kterým se hráč bude přihlašovat
 expired {0} UTC	vypršel {0} UTC
 until {0} UTC	do {0} UTC
-Recovery delay	Zpoždění obnovy
 Kick time	Doba kopnutí
 Climb limit	Limit zdvihu
 First shot	První výstřel
 First shot after	První výstřel po
 Aimed	Při míření
 Crouched	V přikrčení
+Way back	Návrat
+Taper	Útlum
+Delay	Prodleva
+Pull	Tah
+Build-up	Narůstání
+Brake	Brzda
+Each shot kicks the view up by a random number between min and max. Game numbers: 1 ≈ 0.94°.	Každý výstřel kopne pohled nahoru o náhodné číslo mezi min a max. Čísla hry: 1 ≈ 0,94°.
+Each shot draws a left and a right kick, each between its min and max, and the view moves by right − left (game numbers). Equal ranges: no drift, just jitter.	Každý výstřel vylosuje kopnutí doleva a doprava, každé mezi svým min a max, a pohled se posune o doprava − doleva (čísla hry). Stejné rozsahy: žádné ujíždění, jen chvění.
+The peak of the shot clip turning the camera up, degrees (− = down). The bullets turn with it.	Vrchol otočení kamery nahoru v animaci výstřelu, stupně (− = dolů). Kulky se otáčejí s ní.
+The peak of the shot clip turning the camera right, degrees (− = left). The bullets turn with it.	Vrchol otočení kamery doprava v animaci výstřelu, stupně (− = doleva). Kulky se otáčejí s ní.
+Rounds a minute: a shot every 60 ÷ this seconds. The kick time and the way back follow it.	Ran za minutu: výstřel každých 60 ÷ tato hodnota sekund. Řídí se jí doba kopnutí i návrat.
+Each kick × (1 − (climb ÷ climb limit)^this): kicks shrink as the view climbs (sideways: toward 21.48). Higher = they stay full longer; 0 = no kick.	Každé kopnutí × (1 − (zdvih ÷ limit zdvihu)^tato hodnota): čím výš pohled, tím slabší kopnutí (do strany: k 21,48). Víc = déle zůstávají plná; 0 = žádné kopnutí.
+The climb, in the Up numbers, at which a kick up shrinks to nothing. Lower = the view stops climbing sooner; 63.735 = the whole look range.	Zdvih v číslech „Nahoru“, při kterém kopnutí nahoru zmizí. Méně = pohled dřív přestane stoupat; 63,735 = celý rozsah pohledu.
+Seconds a kick takes to arrive in full; 0 = at once. Default: one shot interval (60 ÷ fire rate).	Kolik sekund kopnutí přichází celé; 0 = hned. Výchozí: jeden interval mezi výstřely (60 ÷ kadence).
+A first shot kicks this many times as hard: the first of a burst, after a reload or after taking the gun.	První výstřel kopne tolikrát silněji: první v dávce, po přebití nebo po vytažení zbraně.
+A shot this many seconds or more after the one before counts as a first shot.	Výstřel tolik sekund nebo víc po předchozím se počítá jako první.
+The kick while aimed, times this (from the hip: × 1).	Kopnutí při míření, krát tato hodnota (z boku: × 1).
+The kick while crouched, walking or not, times this.	Kopnutí v přikrčení, v pohybu i bez, krát tato hodnota.
+Seconds the view holds still once the gun could fire again, before it starts back; never before the kick has fully arrived.	Kolik sekund pohled stojí, když by zbraň už mohla znovu vystřelit, než se začne vracet; nikdy dřív, než kopnutí dorazí celé.
+The speed back, a second, is this × how far the view is off. Higher = back faster.	Rychlost návratu za sekundu = tato hodnota × odchylka pohledu. Víc = rychlejší návrat.
+Adds this × how far off the view has been, summed over time. Higher = a harder pull the longer it stays up, and a deeper dip below your aim.	Přidává tuto hodnotu × odchylku pohledu sečtenou v čase. Víc = čím déle je pohled nahoře, tím silněji táhne, a tím hlouběji klesne pod míření.
+Works against the speed of the way back, but its first step jumps back this × the climb at once. 0 on every stock gun; 1 already swings wildly.	Působí proti rychlosti návratu, ale jeho první krok hned vrátí o tuto hodnotu × zdvih. 0 u všech zbraní hry; už 1 divoce houpe.
+How far the gun jumps back toward the eye at its peak, mm, while aimed. Only the sight moves, not the bullets.	Jak daleko zbraň odskočí k oku ve vrcholu, mm, při míření. Hýbe se jen mířidlo zbraně, ne kulky.
+How far the sight of the gun jumps up at its peak, degrees (− = down), while aimed. Only the sight moves, not the bullets.	Jak daleko mířidlo zbraně poskočí nahoru ve vrcholu, stupně (− = dolů), při míření. Hýbe se jen mířidlo zbraně, ne kulky.
+How far the sight of the gun jumps right at its peak, degrees (− = left), while aimed. Only the sight moves, not the bullets.	Jak daleko mířidlo zbraně uskočí doprava ve vrcholu, stupně (− = doleva), při míření. Hýbe se jen mířidlo zbraně, ne kulky.

@@ -673,8 +673,6 @@ from the side, the bullet from the eye along the view	von der Seite: die Kugel v
 custom	eigene
 Up	Hoch
 Side	Seitlich
-Rate	Rate
-Power	Potenz
 Camera wobble	Kamerawackeln
 Gun kick	Waffenstoß
 Custom gun	Eigene Waffe
@@ -1053,10 +1051,34 @@ Shown name (empty: from the user name)	Angezeigter Name (leer: aus dem Anmeldena
 User name the player will sign in with	Anmeldename, mit dem sich der Spieler anmeldet
 expired {0} UTC	verfallen {0} UTC
 until {0} UTC	bis {0} UTC
-Recovery delay	Erholungsverzögerung
 Kick time	Stoßdauer
 Climb limit	Anstiegsgrenze
 First shot	Erster Schuss
 First shot after	Erster Schuss nach
 Aimed	Anvisiert
 Crouched	Hockend
+Way back	Rückkehr
+Taper	Abklingen
+Delay	Verzögerung
+Pull	Zug
+Build-up	Aufbau
+Brake	Bremse
+Each shot kicks the view up by a random number between min and max. Game numbers: 1 ≈ 0.94°.	Jeder Schuss stößt die Sicht um eine Zufallszahl zwischen min und max nach oben. Spielzahlen: 1 ≈ 0,94°.
+Each shot draws a left and a right kick, each between its min and max, and the view moves by right − left (game numbers). Equal ranges: no drift, just jitter.	Jeder Schuss zieht einen Stoß nach links und einen nach rechts, jeden zwischen seinem min und max, und die Sicht wandert um rechts − links (Spielzahlen). Gleiche Bereiche: kein Abdriften, nur Zittern.
+The peak of the shot clip turning the camera up, degrees (− = down). The bullets turn with it.	Der Höchstwert, um den der Schussclip die Kamera nach oben dreht, Grad (− = nach unten). Die Kugeln drehen mit.
+The peak of the shot clip turning the camera right, degrees (− = left). The bullets turn with it.	Der Höchstwert, um den der Schussclip die Kamera nach rechts dreht, Grad (− = nach links). Die Kugeln drehen mit.
+Rounds a minute: a shot every 60 ÷ this seconds. The kick time and the way back follow it.	Schüsse pro Minute: alle 60 ÷ diesen Wert Sekunden ein Schuss. Stoßdauer und Rückkehr richten sich danach.
+Each kick × (1 − (climb ÷ climb limit)^this): kicks shrink as the view climbs (sideways: toward 21.48). Higher = they stay full longer; 0 = no kick.	Jeder Stoß × (1 − (Anstieg ÷ Anstiegsgrenze)^dieser Wert): je höher die Sicht, desto schwächer die Stöße (seitlich: bis 21,48). Höher = sie bleiben länger voll; 0 = kein Stoß.
+The climb, in the Up numbers, at which a kick up shrinks to nothing. Lower = the view stops climbing sooner; 63.735 = the whole look range.	Der Anstieg in den Hoch-Zahlen, bei dem ein Stoß nach oben ganz verschwindet. Niedriger = die Sicht steigt früher nicht mehr; 63,735 = der ganze Blickbereich.
+Seconds a kick takes to arrive in full; 0 = at once. Default: one shot interval (60 ÷ fire rate).	Sekunden, bis ein Stoß ganz angekommen ist; 0 = sofort. Standard: ein Schussabstand (60 ÷ Feuerrate).
+A first shot kicks this many times as hard: the first of a burst, after a reload or after taking the gun.	Ein erster Schuss stößt so viel Mal stärker: der erste einer Salve, nach dem Nachladen oder nach dem Ziehen der Waffe.
+A shot this many seconds or more after the one before counts as a first shot.	Ein Schuss so viele Sekunden oder mehr nach dem vorigen zählt als erster Schuss.
+The kick while aimed, times this (from the hip: × 1).	Der Stoß beim Zielen, mal diesem Wert (aus der Hüfte: × 1).
+The kick while crouched, walking or not, times this.	Der Stoß in der Hocke, gehend oder nicht, mal diesem Wert.
+Seconds the view holds still once the gun could fire again, before it starts back; never before the kick has fully arrived.	Sekunden, die die Sicht stillsteht, sobald die Waffe wieder feuern könnte, bevor sie zurückgeht; nie bevor der Stoß ganz angekommen ist.
+The speed back, a second, is this × how far the view is off. Higher = back faster.	Die Rückkehr pro Sekunde ist dieser Wert × die Abweichung der Sicht. Höher = schneller zurück.
+Adds this × how far off the view has been, summed over time. Higher = a harder pull the longer it stays up, and a deeper dip below your aim.	Addiert diesen Wert × die über die Zeit summierte Abweichung der Sicht. Höher = je länger die Sicht oben bleibt, desto stärker der Zug, und desto tiefer sackt sie unter dein Ziel.
+Works against the speed of the way back, but its first step jumps back this × the climb at once. 0 on every stock gun; 1 already swings wildly.	Wirkt gegen das Tempo der Rückkehr, aber sein erster Schritt springt sofort um diesen Wert × den Anstieg zurück. 0 bei jeder Waffe des Spiels; schon 1 schaukelt wild.
+How far the gun jumps back toward the eye at its peak, mm, while aimed. Only the sight moves, not the bullets.	Wie weit die Waffe im Höchstwert zum Auge zurückspringt, mm, beim Zielen. Nur die Visierung bewegt sich, nicht die Kugeln.
+How far the sight of the gun jumps up at its peak, degrees (− = down), while aimed. Only the sight moves, not the bullets.	Wie weit die Visierung der Waffe im Höchstwert nach oben springt, Grad (− = nach unten), beim Zielen. Nur die Visierung bewegt sich, nicht die Kugeln.
+How far the sight of the gun jumps right at its peak, degrees (− = left), while aimed. Only the sight moves, not the bullets.	Wie weit die Visierung der Waffe im Höchstwert nach rechts springt, Grad (− = nach links), beim Zielen. Nur die Visierung bewegt sich, nicht die Kugeln.

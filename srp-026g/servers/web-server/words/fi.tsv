@@ -673,8 +673,6 @@ from the side, the bullet from the eye along the view	sivulta: luoti silmästä 
 custom	oma
 Up	Ylös
 Side	Sivulle
-Rate	Tahti
-Power	Eksponentti
 Camera wobble	Kameran heilunta
 Gun kick	Aseen potku
 Custom gun	Oma ase
@@ -1053,10 +1051,34 @@ Shown name (empty: from the user name)	Näkyvä nimi (tyhjä: kirjautumisnimest�
 User name the player will sign in with	Kirjautumisnimi, jolla pelaaja kirjautuu
 expired {0} UTC	vanhentunut {0} UTC
 until {0} UTC	{0} UTC asti
-Recovery delay	Palautumisen viive
 Kick time	Potkun kesto
 Climb limit	Nousun raja
 First shot	Ensimmäinen laukaus
 First shot after	Ensimmäinen laukaus tauon jälkeen
 Aimed	Tähdäten
 Crouched	Kyykyssä
+Way back	Paluu
+Taper	Hiipuminen
+Delay	Viive
+Pull	Veto
+Build-up	Kertymä
+Brake	Jarru
+Each shot kicks the view up by a random number between min and max. Game numbers: 1 ≈ 0.94°.	Jokainen laukaus potkaisee näkymää ylös satunnaisella luvulla minin ja maxin väliltä. Pelin luvut: 1 ≈ 0,94°.
+Each shot draws a left and a right kick, each between its min and max, and the view moves by right − left (game numbers). Equal ranges: no drift, just jitter.	Jokainen laukaus arpoo potkun vasemmalle ja oikealle, kumpikin oman mininsä ja maxinsa väliltä, ja näkymä siirtyy oikea − vasen (pelin luvut). Samat välit: ei ajautumista, vain värinää.
+The peak of the shot clip turning the camera up, degrees (− = down). The bullets turn with it.	Laukausanimaation kameran käännön huippu ylöspäin, asteina (− = alas). Luodit kääntyvät sen mukana.
+The peak of the shot clip turning the camera right, degrees (− = left). The bullets turn with it.	Laukausanimaation kameran käännön huippu oikealle, asteina (− = vasemmalle). Luodit kääntyvät sen mukana.
+Rounds a minute: a shot every 60 ÷ this seconds. The kick time and the way back follow it.	Laukauksia minuutissa: laukaus 60 ÷ tämä sekunnin välein. Potkun kesto ja paluu seuraavat sitä.
+Each kick × (1 − (climb ÷ climb limit)^this): kicks shrink as the view climbs (sideways: toward 21.48). Higher = they stay full longer; 0 = no kick.	Jokainen potku × (1 − (nousu ÷ nousun raja)^tämä): mitä ylempänä näkymä, sitä heikommat potkut (sivulle: kohti 21,48). Suurempi = pysyvät täysinä pidempään; 0 = ei potkua.
+The climb, in the Up numbers, at which a kick up shrinks to nothing. Lower = the view stops climbing sooner; 63.735 = the whole look range.	Nousu Ylös-luvuissa, jossa ylöspäin potku katoaa kokonaan. Pienempi = näkymä lakkaa nousemasta aiemmin; 63,735 = koko katsealue.
+Seconds a kick takes to arrive in full; 0 = at once. Default: one shot interval (60 ÷ fire rate).	Sekunnit, joissa potku tulee kokonaan; 0 = heti. Oletus: yksi laukausväli (60 ÷ tulinopeus).
+A first shot kicks this many times as hard: the first of a burst, after a reload or after taking the gun.	Ensimmäinen laukaus potkaisee näin monta kertaa kovempaa: sarjan ensimmäinen, latauksen jälkeen tai aseen esiin ottamisen jälkeen.
+A shot this many seconds or more after the one before counts as a first shot.	Laukaus vähintään näin monta sekuntia edellisen jälkeen lasketaan ensimmäiseksi.
+The kick while aimed, times this (from the hip: × 1).	Potku tähdätessä, kertaa tämä (lonkalta: × 1).
+The kick while crouched, walking or not, times this.	Potku kyykyssä, liikkuen tai ei, kertaa tämä.
+Seconds the view holds still once the gun could fire again, before it starts back; never before the kick has fully arrived.	Sekunnit, jotka näkymä pysyy paikallaan, kun ase voisi jo ampua uudestaan, ennen kuin se lähtee palaamaan; ei koskaan ennen kuin potku on tullut kokonaan.
+The speed back, a second, is this × how far the view is off. Higher = back faster.	Paluunopeus sekunnissa = tämä × näkymän poikkeama. Suurempi = nopeammin takaisin.
+Adds this × how far off the view has been, summed over time. Higher = a harder pull the longer it stays up, and a deeper dip below your aim.	Lisää tämä × näkymän poikkeama ajan yli summattuna. Suurempi = mitä kauemmin näkymä on ylhäällä, sitä kovempi veto, ja sitä syvemmälle se painuu tähtäyksen alle.
+Works against the speed of the way back, but its first step jumps back this × the climb at once. 0 on every stock gun; 1 already swings wildly.	Vastustaa paluun nopeutta, mutta sen ensimmäinen askel hyppää heti takaisin tämä × nousu. 0 jokaisessa pelin aseessa; jo 1 heiluttaa villisti.
+How far the gun jumps back toward the eye at its peak, mm, while aimed. Only the sight moves, not the bullets.	Kuinka pitkälle ase hyppää taaksepäin kohti silmää huipussaan, mm, tähdätessä. Vain aseen tähtäin liikkuu, ei luodit.
+How far the sight of the gun jumps up at its peak, degrees (− = down), while aimed. Only the sight moves, not the bullets.	Kuinka paljon aseen tähtäin hyppää ylös huipussaan, asteina (− = alas), tähdätessä. Vain aseen tähtäin liikkuu, ei luodit.
+How far the sight of the gun jumps right at its peak, degrees (− = left), while aimed. Only the sight moves, not the bullets.	Kuinka paljon aseen tähtäin hyppää oikealle huipussaan, asteina (− = vasemmalle), tähdätessä. Vain aseen tähtäin liikkuu, ei luodit.

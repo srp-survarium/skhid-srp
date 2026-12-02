@@ -673,8 +673,6 @@ from the side, the bullet from the eye along the view	z boku: pocisk od oka wzd�
 custom	własna
 Up	W górę
 Side	W bok
-Rate	Tempo
-Power	Wykładnik
 Camera wobble	Chwianie kamery
 Gun kick	Szarpnięcie broni
 Custom gun	Własna broń
@@ -1053,10 +1051,34 @@ Shown name (empty: from the user name)	Widoczna nazwa (puste: z loginu)
 User name the player will sign in with	Login, którym gracz będzie się logował
 expired {0} UTC	wygasło {0} UTC
 until {0} UTC	do {0} UTC
-Recovery delay	Opóźnienie powrotu
 Kick time	Czas szarpnięcia
 Climb limit	Limit podrzutu
 First shot	Pierwszy strzał
 First shot after	Pierwszy strzał po
 Aimed	Przy celowaniu
 Crouched	W kucki
+Way back	Powrót
+Taper	Wygasanie
+Delay	Opóźnienie
+Pull	Przyciąganie
+Build-up	Narastanie
+Brake	Hamulec
+Each shot kicks the view up by a random number between min and max. Game numbers: 1 ≈ 0.94°.	Każdy strzał podrzuca widok w górę o losową liczbę między min a max. Liczby gry: 1 ≈ 0,94°.
+Each shot draws a left and a right kick, each between its min and max, and the view moves by right − left (game numbers). Equal ranges: no drift, just jitter.	Każdy strzał losuje szarpnięcie w lewo i w prawo, każde między swoim min a max, a widok przesuwa się o prawo − lewo (liczby gry). Równe zakresy: bez znoszenia, tylko drganie.
+The peak of the shot clip turning the camera up, degrees (− = down). The bullets turn with it.	Szczyt obrotu kamery w górę w animacji strzału, stopnie (− = w dół). Pociski obracają się razem z nią.
+The peak of the shot clip turning the camera right, degrees (− = left). The bullets turn with it.	Szczyt obrotu kamery w prawo w animacji strzału, stopnie (− = w lewo). Pociski obracają się razem z nią.
+Rounds a minute: a shot every 60 ÷ this seconds. The kick time and the way back follow it.	Strzały na minutę: strzał co 60 ÷ ta wartość sekund. Od niej zależą czas szarpnięcia i powrót.
+Each kick × (1 − (climb ÷ climb limit)^this): kicks shrink as the view climbs (sideways: toward 21.48). Higher = they stay full longer; 0 = no kick.	Każde szarpnięcie × (1 − (podrzut ÷ limit podrzutu)^ta wartość): im wyżej widok, tym słabsze szarpnięcia (w bok: do 21,48). Więcej = dłużej zostają pełne; 0 = brak szarpnięcia.
+The climb, in the Up numbers, at which a kick up shrinks to nothing. Lower = the view stops climbing sooner; 63.735 = the whole look range.	Podrzut w liczbach „W górę”, przy którym szarpnięcie w górę znika. Mniej = widok wcześniej przestaje się wspinać; 63,735 = cały zakres patrzenia.
+Seconds a kick takes to arrive in full; 0 = at once. Default: one shot interval (60 ÷ fire rate).	Ile sekund szarpnięcie dochodzi w całości; 0 = od razu. Domyślnie: jeden odstęp między strzałami (60 ÷ szybkostrzelność).
+A first shot kicks this many times as hard: the first of a burst, after a reload or after taking the gun.	Pierwszy strzał szarpie tyle razy mocniej: pierwszy w serii, po przeładowaniu lub po wyjęciu broni.
+A shot this many seconds or more after the one before counts as a first shot.	Strzał tyle sekund lub więcej po poprzednim liczy się jako pierwszy.
+The kick while aimed, times this (from the hip: × 1).	Szarpnięcie przy celowaniu, razy ta wartość (z biodra: × 1).
+The kick while crouched, walking or not, times this.	Szarpnięcie w kucki, w ruchu lub nie, razy ta wartość.
+Seconds the view holds still once the gun could fire again, before it starts back; never before the kick has fully arrived.	Ile sekund widok stoi w miejscu, gdy broń mogłaby już znowu strzelić, zanim zacznie wracać; nigdy zanim szarpnięcie dojdzie w całości.
+The speed back, a second, is this × how far the view is off. Higher = back faster.	Prędkość powrotu na sekundę = ta wartość × odchylenie widoku. Więcej = szybszy powrót.
+Adds this × how far off the view has been, summed over time. Higher = a harder pull the longer it stays up, and a deeper dip below your aim.	Dodaje tę wartość × odchylenie widoku zsumowane w czasie. Więcej = tym mocniej ciągnie, im dłużej widok jest w górze, i tym głębiej schodzi poniżej celu.
+Works against the speed of the way back, but its first step jumps back this × the climb at once. 0 on every stock gun; 1 already swings wildly.	Działa przeciw prędkości powrotu, ale jego pierwszy krok od razu cofa o tę wartość × podrzut. 0 w każdej broni z gry; już 1 dziko kołysze.
+How far the gun jumps back toward the eye at its peak, mm, while aimed. Only the sight moves, not the bullets.	Jak daleko broń odskakuje do oka w szczycie, mm, przy celowaniu. Rusza się tylko celownik broni, nie pociski.
+How far the sight of the gun jumps up at its peak, degrees (− = down), while aimed. Only the sight moves, not the bullets.	Jak daleko celownik broni podskakuje w górę w szczycie, stopnie (− = w dół), przy celowaniu. Rusza się tylko celownik broni, nie pociski.
+How far the sight of the gun jumps right at its peak, degrees (− = left), while aimed. Only the sight moves, not the bullets.	Jak daleko celownik broni ucieka w prawo w szczycie, stopnie (− = w lewo), przy celowaniu. Rusza się tylko celownik broni, nie pociski.

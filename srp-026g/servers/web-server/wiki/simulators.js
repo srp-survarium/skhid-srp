@@ -919,22 +919,61 @@ const HUD = (() => {
   const custom = panels.map(() => ({recoil: {}, camera: {}, gun: {}}));
   const isCustom = side => Object.values(custom[side]).some(values => Object.keys(values).length > 0);
   const titleOf = (side, id) => isCustom(side) ? `${name(id)} · ${T('custom')}` : name(id);
-  // Its fields, a group a motion (named as its layer): [key, label, step].
-  const up = T('Up'), sideways = T('Side');
+  // Its fields under a heading each, `group` the motion they change (named as
+  // its layer): [key, label, unit, step, help]. A help says what the rule
+  // (recoil.js, motions.js) does with the value; `deg` fields show their
+  // degrees of view (the top kick's numbers, UP_DEG).
+  const up = T('Up'), sideways = T('Side'), sec = Tc('unit', 's');
+  const helpUp = T('Each shot kicks the view up by a random number between min and max. Game numbers: 1 ≈ 0.94°.');
+  const helpSide = T('Each shot draws a left and a right kick, each between its min and max, and the view moves by right − left (game numbers). Equal ranges: no drift, just jitter.');
+  const helpCameraUp = T('The peak of the shot clip turning the camera up, degrees (− = down). The bullets turn with it.');
+  const helpCameraSide = T('The peak of the shot clip turning the camera right, degrees (− = left). The bullets turn with it.');
   const FIELDS = [
     ['recoil', T('Recoil'), [
-      ['rpm', T('Rate'), 1],
-      ['min_top_recoil', `${up} min`, .01], ['max_top_recoil', `${up} max`, .01],
-      ['min_left_recoil', `${Tc('direction', 'Left')} min`, .01], ['max_left_recoil', `${Tc('direction', 'Left')} max`, .01],
-      ['min_right_recoil', `${Tc('direction', 'Right')} min`, .01], ['max_right_recoil', `${Tc('direction', 'Right')} max`, .01],
-      ['recoil_power', T('Power'), .01],
-      ['compensation_proportional_gain', 'P', .1], ['compensation_integral_gain', 'I', .1], ['compensation_derivational_gain', 'D', .1],
-      ['compensation_delay', `${T('Recovery delay')} s`, .01], ['kick_time', `${T('Kick time')} s`, .01], ['recoil_limit', T('Climb limit'), .5],
-      ['first_shot_recoil_scale', `${T('First shot')} ×`, .05], ['first_shot_reset_time', `${T('First shot after')} s`, .05],
-      ['aimed_recoil_scale', `${T('Aimed')} ×`, .05], ['crouch_recoil_scale', `${T('Crouched')} ×`, .05]]],
-    ['camera', T('Camera wobble'), [['up', `${up} °`, .01], ['side', `${sideways} °`, .01]]],
-    ['gun', T('Gun kick'), [['back', `${Tc('direction', 'Back')} mm`, .1], ['up', `${up} °`, .01], ['side', `${sideways} °`, .01]]],
+      ['rpm', T('Fire rate'), Tc('unit', 'rpm'), 1, T('Rounds a minute: a shot every 60 ÷ this seconds. The kick time and the way back follow it.')],
+      ['min_top_recoil', `${up} min`, '', .01, helpUp, 'deg'], ['max_top_recoil', `${up} max`, '', .01, helpUp, 'deg'],
+      ['min_left_recoil', `${Tc('direction', 'Left')} min`, '', .01, helpSide], ['max_left_recoil', `${Tc('direction', 'Left')} max`, '', .01, helpSide],
+      ['min_right_recoil', `${Tc('direction', 'Right')} min`, '', .01, helpSide], ['max_right_recoil', `${Tc('direction', 'Right')} max`, '', .01, helpSide],
+      ['recoil_power', T('Taper'), '', .01, T('Each kick × (1 − (climb ÷ climb limit)^this): kicks shrink as the view climbs (sideways: toward 21.48). Higher = they stay full longer; 0 = no kick.')],
+      ['recoil_limit', T('Climb limit'), '', .5, T('The climb, in the Up numbers, at which a kick up shrinks to nothing. Lower = the view stops climbing sooner; 63.735 = the whole look range.'), 'deg'],
+      ['kick_time', T('Kick time'), sec, .01, T('Seconds a kick takes to arrive in full; 0 = at once. Default: one shot interval (60 ÷ fire rate).')],
+      ['first_shot_recoil_scale', T('First shot'), '×', .05, T('A first shot kicks this many times as hard: the first of a burst, after a reload or after taking the gun.')],
+      ['first_shot_reset_time', T('First shot after'), sec, .05, T('A shot this many seconds or more after the one before counts as a first shot.')],
+      ['aimed_recoil_scale', T('Aimed'), '×', .05, T('The kick while aimed, times this (from the hip: × 1).')],
+      ['crouch_recoil_scale', T('Crouched'), '×', .05, T('The kick while crouched, walking or not, times this.')]]],
+    ['recoil', T('Way back'), [
+      ['compensation_delay', T('Delay'), sec, .01, T('Seconds the view holds still once the gun could fire again, before it starts back; never before the kick has fully arrived.')],
+      ['compensation_proportional_gain', T('Pull'), '', .1, T('The speed back, a second, is this × how far the view is off. Higher = back faster.')],
+      ['compensation_integral_gain', T('Build-up'), '', .1, T('Adds this × how far off the view has been, summed over time. Higher = a harder pull the longer it stays up, and a deeper dip below your aim.')],
+      ['compensation_derivational_gain', T('Brake'), '', .1, T('Works against the speed of the way back, but its first step jumps back this × the climb at once. 0 on every stock gun; 1 already swings wildly.')]]],
+    ['camera', T('Camera wobble'), [['up', up, '°', .01, helpCameraUp], ['side', sideways, '°', .01, helpCameraSide]]],
+    ['gun', T('Gun kick'), [
+      ['back', Tc('direction', 'Back'), 'mm', .1, T('How far the gun jumps back toward the eye at its peak, mm, while aimed. Only the sight moves, not the bullets.')],
+      ['up', up, '°', .01, T('How far the sight of the gun jumps up at its peak, degrees (− = down), while aimed. Only the sight moves, not the bullets.')],
+      ['side', sideways, '°', .01, T('How far the sight of the gun jumps right at its peak, degrees (− = left), while aimed. Only the sight moves, not the bullets.')]]],
   ];
+  // A field's value in degrees of view, beside it.
+  const degreesOf = value => value === '' || !Number.isFinite(Number(value)) ? '' : `≈ ${+viewUp(Number(value)).toFixed(2)}°`;
+  // A field's name with its unit (a scale's "×" as it reads: "Aimed ×").
+  const named = (text, unit) => !unit ? text : unit === '×' ? `${text} ×` : `${text}, ${unit}`;
+  // A field's help card (hud.js's, as a setup row's label has it), kept on the screen.
+  function helpLabel(text, unit, help) {
+    const name = HUD.el('span', {class: 'glabel fxhint', tabindex: '0'}, text, unit ? node('small', unit) : null);
+    const card = HUD.card(named(text, unit), help);
+    name.append(card);
+    const place = () => {
+      const width = Math.min(260, document.documentElement.clientWidth - 32), left = name.getBoundingClientRect().left;
+      card.style.width = `${width}px`;
+      card.style.left = `${Math.max(16 - left, Math.min(0, document.documentElement.clientWidth - 16 - width - left))}px`;
+    };
+    name.addEventListener('pointerenter', place);
+    name.addEventListener('focus', place);
+    name.addEventListener('click', () => {
+      for (const open of document.querySelectorAll('.glabel.fxhint.open')) if (open !== name) open.classList.remove('open');
+      place(); name.classList.toggle('open');
+    });
+    return name;
+  }
   // A field's value on the weapon itself (a motion's: its curve's peak).
   function own(id, group, key) {
     if (group === 'recoil') return raws.get(id)[key] ?? WeaponRecoil.stock(raws.get(id))[key];
@@ -962,8 +1001,10 @@ const HUD = (() => {
     for (const [group, heading, keys] of FIELDS) {
      const grid = HUD.el('div', {class: 'sim-custom-fields'});
      fields.append(node('p', heading, 'sim-custom-group'), grid);
-     for (const [key, label, step] of keys) {
-      const input = HUD.el('input', {type: 'number', step: String(step)}), field = node('label', label);
+     for (const [key, label, unit, step, help, shown] of keys) {
+      const input = HUD.el('input', {type: 'number', step: String(step), 'aria-label': named(label, unit)});
+      const field = node('div', undefined, 'sim-custom-field');
+      field.append(helpLabel(label, unit, help), input);
       input.dataset.group = group; input.dataset.key = key;
       input.addEventListener('change', () => {
         const id = slots.sides()[side].id, value = Number(input.value);
@@ -974,7 +1015,14 @@ const HUD = (() => {
         panel.querySelector('.sim-setup-name').textContent = `${side ? 'B' : 'A'} · ${titleOf(side, id)}`;
         simulation.refresh();
       });
-      field.append(input); grid.append(field);
+      // Its degrees as typed, and as a change or fill() leaves it.
+      if (shown === 'deg') {
+        const degrees = node('output', undefined, 'sim-custom-degrees');
+        const show = () => { degrees.textContent = degreesOf(input.value); };
+        input.addEventListener('input', show); input.addEventListener('change', show);
+        field.append(degrees);
+      }
+      grid.append(field);
      }
     }
     const reset = node('button', T('Reset')); reset.type = 'button';
@@ -984,7 +1032,10 @@ const HUD = (() => {
   // A side's custom gun starts as its weapon: every field the weapon's value.
   function fill(side, id) {
     custom[side] = {recoil: {}, camera: {}, gun: {}};
-    for (const input of panels[side].querySelectorAll('.sim-custom input')) input.value = id ? own(id, input.dataset.group, input.dataset.key) ?? '' : '';
+    for (const input of panels[side].querySelectorAll('.sim-custom input')) {
+      input.value = id ? own(id, input.dataset.group, input.dataset.key) ?? '' : '';
+      input.dispatchEvent(new Event('input'));
+    }
     if (id) panels[side].querySelector('.sim-setup-name').textContent = `${side ? 'B' : 'A'} · ${name(id)}`;
   }
   const shownIds = panels.map(() => null);

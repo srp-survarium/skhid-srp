@@ -188,9 +188,16 @@ main.wiki { max-width: 1160px; gap: 0; margin-top: 28px }
 .sim-custom { margin-top:10px; border:1px solid var(--rule); background:var(--bg); padding:8px 12px }
 .sim-custom summary { cursor:pointer; font:700 .75rem var(--display); text-transform:uppercase; letter-spacing:.06em }
 .sim-custom-group { margin:10px 0 0; font:.72rem var(--data); color:var(--ink) }
-.sim-custom-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(84px,1fr)); gap:8px 10px; margin:6px 0 10px }
-.sim-custom-fields label { display:block; margin:0; font:.72rem var(--body); text-transform:none; letter-spacing:normal; color:var(--ink-3) }
-.sim-custom-fields input { display:block; width:100%; margin-top:4px; padding:6px 8px; background:var(--panel); color:var(--ink); border:1px solid var(--rule); font:.85rem var(--data) }
+.sim-custom-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(84px,1fr)); gap:18px 10px; margin:6px 0 16px }
+.sim-custom-field { position:relative; display:flex; flex-direction:column; min-width:0 }
+/* A field's name opens its help card (hud.js's; simulators.js keeps it on the screen) */
+.sim-custom-field .glabel { display:block; flex:1 0 auto; font:.72rem/1.3 var(--body); color:var(--ink-3) }
+.sim-custom-field .glabel::after { content:"?"; display:inline-grid; place-items:center; width:13px; height:13px; margin-left:4px; vertical-align:-2px; border:1px solid currentColor; border-radius:50%; font:700 9px/1 var(--data) }
+.sim-custom-field .glabel:hover,.sim-custom-field .glabel.open,.sim-custom-field .glabel:focus-visible { color:var(--accent) }
+.sim-custom-field .glabel small { margin-left:4px; font:.68rem var(--data) }
+.sim-custom-field .fxhint > .gamemods { max-width:none; font-size:13px; text-transform:none; letter-spacing:normal }
+.sim-custom-field input { display:block; width:100%; margin-top:4px; padding:6px 8px; background:var(--panel); color:var(--ink); border:1px solid var(--rule); font:.85rem var(--data) }
+.sim-custom-degrees { position:absolute; top:100%; left:0; margin-top:1px; font:.68rem var(--data); color:var(--ink-3) }
 .sim-custom button { margin:0; padding:8px 14px; font-size:.75rem }
 /* Each weapon's setup: the calculator's panel of rows (hud.css), side by side */
 .sim-setups { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr)); gap:16px; margin:16px 0 }

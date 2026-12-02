@@ -673,8 +673,6 @@ from the side, the bullet from the eye along the view	de lado: a bala do olho ao
 custom	personalizada
 Up	Cima
 Side	Lado
-Rate	Taxa
-Power	Expoente
 Camera wobble	Balanço da câmera
 Gun kick	Coice da arma
 Custom gun	Arma personalizada
@@ -1053,10 +1051,34 @@ Shown name (empty: from the user name)	Nome mostrado (vazio: do nome de usuário
 User name the player will sign in with	Nome de usuário com que o jogador vai entrar
 expired {0} UTC	expirou {0} UTC
 until {0} UTC	até {0} UTC
-Recovery delay	Atraso da recuperação
 Kick time	Tempo do coice
 Climb limit	Limite de subida
 First shot	Primeiro tiro
 First shot after	Primeiro tiro após
 Aimed	Mirando
 Crouched	Agachado
+Way back	Retorno
+Taper	Atenuação
+Delay	Atraso
+Pull	Puxada
+Build-up	Acúmulo
+Brake	Freio
+Each shot kicks the view up by a random number between min and max. Game numbers: 1 ≈ 0.94°.	Cada tiro joga a visão para cima por um número aleatório entre min e max. Números do jogo: 1 ≈ 0,94°.
+Each shot draws a left and a right kick, each between its min and max, and the view moves by right − left (game numbers). Equal ranges: no drift, just jitter.	Cada tiro sorteia um coice para a esquerda e um para a direita, cada um entre seu min e max, e a visão se move direita − esquerda (números do jogo). Faixas iguais: sem desvio, só tremida.
+The peak of the shot clip turning the camera up, degrees (− = down). The bullets turn with it.	O pico do giro da câmera para cima na animação do tiro, graus (− = para baixo). As balas giram junto.
+The peak of the shot clip turning the camera right, degrees (− = left). The bullets turn with it.	O pico do giro da câmera para a direita na animação do tiro, graus (− = para a esquerda). As balas giram junto.
+Rounds a minute: a shot every 60 ÷ this seconds. The kick time and the way back follow it.	Tiros por minuto: um tiro a cada 60 ÷ este valor segundos. O tempo do coice e o retorno seguem isso.
+Each kick × (1 − (climb ÷ climb limit)^this): kicks shrink as the view climbs (sideways: toward 21.48). Higher = they stay full longer; 0 = no kick.	Cada coice × (1 − (subida ÷ limite de subida)^este valor): quanto mais alta a visão, mais fracos os coices (para o lado: rumo a 21,48). Maior = ficam cheios por mais tempo; 0 = sem coice.
+The climb, in the Up numbers, at which a kick up shrinks to nothing. Lower = the view stops climbing sooner; 63.735 = the whole look range.	A subida, nos números de Cima, em que o coice para cima some. Menor = a visão para de subir antes; 63,735 = toda a faixa de olhar.
+Seconds a kick takes to arrive in full; 0 = at once. Default: one shot interval (60 ÷ fire rate).	Segundos que um coice leva para chegar inteiro; 0 = na hora. Padrão: um intervalo entre tiros (60 ÷ taxa de fogo).
+A first shot kicks this many times as hard: the first of a burst, after a reload or after taking the gun.	O primeiro tiro dá um coice este tanto de vezes mais forte: o primeiro de uma rajada, após recarregar ou após sacar a arma.
+A shot this many seconds or more after the one before counts as a first shot.	Um tiro este tanto de segundos ou mais após o anterior conta como primeiro tiro.
+The kick while aimed, times this (from the hip: × 1).	O coice mirando, vezes este valor (do quadril: × 1).
+The kick while crouched, walking or not, times this.	O coice agachado, andando ou não, vezes este valor.
+Seconds the view holds still once the gun could fire again, before it starts back; never before the kick has fully arrived.	Segundos que a visão fica parada depois que a arma já poderia atirar de novo, antes de começar a voltar; nunca antes de o coice chegar inteiro.
+The speed back, a second, is this × how far the view is off. Higher = back faster.	A velocidade de volta, por segundo, é este valor × o quanto a visão está fora. Maior = volta mais rápido.
+Adds this × how far off the view has been, summed over time. Higher = a harder pull the longer it stays up, and a deeper dip below your aim.	Soma este valor × o quanto a visão ficou fora, acumulado no tempo. Maior = puxa mais forte quanto mais tempo ela fica no alto, e afunda mais abaixo da sua mira.
+Works against the speed of the way back, but its first step jumps back this × the climb at once. 0 on every stock gun; 1 already swings wildly.	Age contra a velocidade do retorno, mas seu primeiro passo volta de uma vez este valor × a subida. 0 em toda arma do jogo; 1 já balança loucamente.
+How far the gun jumps back toward the eye at its peak, mm, while aimed. Only the sight moves, not the bullets.	Quanto a arma pula para trás rumo ao olho no pico, mm, mirando. Só a mira da arma se move, não as balas.
+How far the sight of the gun jumps up at its peak, degrees (− = down), while aimed. Only the sight moves, not the bullets.	Quanto a mira da arma pula para cima no pico, graus (− = para baixo), mirando. Só a mira da arma se move, não as balas.
+How far the sight of the gun jumps right at its peak, degrees (− = left), while aimed. Only the sight moves, not the bullets.	Quanto a mira da arma pula para a direita no pico, graus (− = para a esquerda), mirando. Só a mira da arma se move, não as balas.
