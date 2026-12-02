@@ -858,7 +858,7 @@ Bullet	Luoti
 D, P = weapon × ammo, D falling with distance	D, P = ase × patruuna, D heikkenee etäisyyden myötä
 {n} pellets	{n} haulia
 Wall	Seinä
-P ≤ A: the bullet stays in the wall · else D, P × (1 − (A / P)²)	P ≤ A: luoti jää seinään · muuten D, P × (1 − (A / P)²)
+P ≤ A: the bullet stays in the wall · else D, P × (1 − q³ (2 − q)), q = A / P	P ≤ A: luoti jää seinään · muuten D, P × (1 − q³ (2 − q)), q = A / P
 stays in the wall	jää seinään
 each	kukin
 rank	aste
