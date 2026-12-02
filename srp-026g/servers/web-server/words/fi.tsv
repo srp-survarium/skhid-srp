@@ -1052,3 +1052,10 @@ Shown name (empty: from the user name)	N채kyv채 nimi (tyhj채: kirjautumisnimest�
 User name the player will sign in with	Kirjautumisnimi, jolla pelaaja kirjautuu
 expired {0} UTC	vanhentunut {0} UTC
 until {0} UTC	{0} UTC asti
+Recovery delay	Palautumisen viive
+Kick time	Potkun kesto
+Climb limit	Nousun raja
+First shot	Ensimm채inen laukaus
+First shot after	Ensimm채inen laukaus tauon j채lkeen
+Aimed	T채hd채ten
+Crouched	Kyykyss채

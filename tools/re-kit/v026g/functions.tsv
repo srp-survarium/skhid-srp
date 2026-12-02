@@ -2645,6 +2645,7 @@ va	status	ref_021d	name
 0x00339de0	verified		survarium::weapon_core_shotgun_reload_state::finish_reload_predicate
 0x00339ea0	verified		survarium::weapon_core_shotgun_reload_state::round_in_and_firing [descriptive]
 0x00339ee0	verified		survarium::weapon_core_shotgun_reload_state::round_in_and_aiming [descriptive]
+0x0003a9b0	reviewed		vostok::math::pow
 0x003cfdb0	reviewed		vostok::render::res_render_output::apply_fullscreen_state
 0x003cfaf0	reviewed		vostok::render::res_render_output::fullscreen_output
 0x00018d60	reviewed		vostok::engine::engine_world::get_window_client_size [descriptive]

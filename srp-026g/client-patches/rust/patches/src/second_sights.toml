@@ -30,9 +30,11 @@ handler = "on_deactivate"
 site = "sights.made"
 handler = "on_made"
 
+# first of ~weapon_core's chain (patch 274's recoil.toml, order 1)
 [[hook]]
 site = "sights.destroyed"
 handler = "on_destroyed"
+order = 0
 
 [[hook]]
 site = "sights.bullet_aim"

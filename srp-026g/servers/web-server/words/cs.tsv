@@ -1052,3 +1052,10 @@ Shown name (empty: from the user name)	Zobrazované jméno (prázdné: z přihla
 User name the player will sign in with	Přihlašovací jméno, kterým se hráč bude přihlašovat
 expired {0} UTC	vypršel {0} UTC
 until {0} UTC	do {0} UTC
+Recovery delay	Zpoždění obnovy
+Kick time	Doba kopnutí
+Climb limit	Limit zdvihu
+First shot	První výstřel
+First shot after	První výstřel po
+Aimed	Při míření
+Crouched	V přikrčení
