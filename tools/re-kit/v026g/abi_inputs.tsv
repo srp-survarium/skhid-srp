@@ -7160,3 +7160,7 @@ va	name	location	role	basis
 0x000f67b0	math::half::add [descriptive]	EDX	first half (low 16 bits)	observed
 0x000f67b0	math::half::add [descriptive]	entry ESP+4	second half (low 16 bits); caller pops	observed
 0x001fcb00	survarium::player_input_times::allocate_node [descriptive]	EAX	list: a place's network input times (game_world_core+0xE3E4 + place*0x190)	observed
+0x003d4010	vostok::render::hw_buffer_pool_chunk::map_staging [descriptive]	EDI	the chunk: GetDesc (+28h) of both buffers, then CopyResource (immediate context +0BCh) of its whole buffer (+0C00Ch) into the staging buffer	observed
+0x003d4010	vostok::render::hw_buffer_pool_chunk::map_staging [descriptive]	ESI	the pool's staging buffer (the pool's +2078h, a chunk's bytes, usage STAGING), mapped D3D11_MAP_WRITE (context +38h), which waits for that copy: allocate_range's commit (0x3D3E63) its only caller	observed
+0x003d4080	vostok::render::hw_buffer_pool_chunk::unmap_staging [descriptive]	EDI	the chunk: its changed word (+0C01Ch) set to 1 (xchg; hw_buffer_pool::sync clears it, changed reads it), then CopyResource of the staging buffer back into its whole buffer (+0C00Ch)	observed
+0x003d4080	vostok::render::hw_buffer_pool_chunk::unmap_staging [descriptive]	ESI	the staging buffer, unmapped (context +3Ch) first: allocate_range's commit (0x3D3E86) its only caller	observed

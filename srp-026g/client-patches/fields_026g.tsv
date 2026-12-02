@@ -1342,6 +1342,10 @@ vostok::render::hw_buffer_pool_chunk	ranges_end	0x4	ptr<vostok::render::hw_buffe
 vostok::render::hw_buffer_pool_chunk	range_room	0xC	obj<vostok::render::hw_buffer_pool_range>	the vector's room, 1000h ranges (capacity end at +C00Ch, 0x3D3C82)
 vostok::render::hw_buffer_pool_chunk	bytes	0xC020	u32	the chunk's D3D11 buffer's bytes (the constructor 0x3D3C91; allocate_geometry_pool sums them, 0x11AA96)
 vostok::render::hw_buffer_pool_chunk	size	0xC028	size	a chunk's bytes (malloc 0x3D4251), from the render arena
+vostok::render::hw_buffer_pool_chunk	buffer	0xC00C	ptr<d3d11::hw_resource>	the chunk's D3D11 buffer, usage DEFAULT, bound as vertices or indices (its constructor's CreateBuffer writes it, 0x3D3CD8; 0x3D4010 copies it whole into the pool's staging buffer, 0x3D4080 back)
+vostok::render::hw_buffer_pool_chunk	changed	0xC01C	u32	1 once bytes were copied into the chunk (0x3D4080's xchg), 0 again by hw_buffer_pool::sync (0x3D4590, from renderer::sync_pools 0x13DFC0 and 0x1A40AB); hw_buffer_pool::changed (0x3D4560) reads it
+vostok::render::pool_commit_frame	data	0xC038	ptr<u8>	hw_buffer_pool_chunk::allocate_range's (0x3D3D60, ret 18h) bytes to copy in, by its ESP in its body (its third argument; the memcpy at 0x3D3E7E reads them)
+vostok::render::pool_commit_frame	bytes	0xC03C	u32	their count (its fourth argument; the memcpy's size, 0x3D3E6B)
 vostok::render::hw_buffer_pool_range	first	0x4	u32	its first byte in the chunk, a multiple of the buffer's stride (allocate_range's commit 0x3D3E3D)
 vostok::render::hw_buffer_pool_range	last	0x8	u32	its last byte, the range's size less 1 (0x3D3E40; 0x3D43A0 counts last - first + 1)
 vostok::render::hw_buffer_pool_range	size	0xC	size	{chunk, first, last} (the vectors step 0Ch, 0x3D43C6)

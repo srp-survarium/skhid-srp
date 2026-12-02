@@ -2970,3 +2970,5 @@ va	name	source	ret_cleanup	result
 0x002c6640	math::half2::add [descriptive]	manual	0	EAX = ESI, the sum written there; each half added by 0x0F67B0 (integer half arithmetic, no float conversion)
 0x000f67b0	math::half::add [descriptive]	manual	0	AX = the half sum of EDX and entry ESP+4
 0x001fcb00	survarium::player_input_times::allocate_node [descriptive]	manual	0	EAX node (links zeroed; the caller writes the time at +8); a full pool first evicts the oldest node (0x2D48B0), so the duplicate test of change_input (0x1FAB66..0x1FAC4E, a time match only) forgets the oldest times
+0x003d4010	vostok::render::hw_buffer_pool_chunk::map_staging [descriptive]	manual	0	EAX: the staging buffer's mapped bytes (pData of the D3D11_MAPPED_SUBRESOURCE on its stack)
+0x003d4080	vostok::render::hw_buffer_pool_chunk::unmap_staging [descriptive]	manual	0	none
