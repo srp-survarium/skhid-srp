@@ -1063,22 +1063,29 @@ Delay	Prodleva
 Pull	Tah
 Build-up	Narůstání
 Brake	Brzda
-Each shot kicks the view up by a random number between min and max. Game numbers: 1 ≈ 0.94°.	Každý výstřel kopne pohled nahoru o náhodné číslo mezi min a max. Čísla hry: 1 ≈ 0,94°.
-Each shot draws a left and a right kick, each between its min and max, and the view moves by right − left (game numbers). Equal ranges: no drift, just jitter.	Každý výstřel vylosuje kopnutí doleva a doprava, každé mezi svým min a max, a pohled se posune o doprava − doleva (čísla hry). Stejné rozsahy: žádné ujíždění, jen chvění.
-The peak of the shot clip turning the camera up, degrees (− = down). The bullets turn with it.	Vrchol otočení kamery nahoru v animaci výstřelu, stupně (− = dolů). Kulky se otáčejí s ní.
-The peak of the shot clip turning the camera right, degrees (− = left). The bullets turn with it.	Vrchol otočení kamery doprava v animaci výstřelu, stupně (− = doleva). Kulky se otáčejí s ní.
-Rounds a minute: a shot every 60 ÷ this seconds. The kick time and the way back follow it.	Ran za minutu: výstřel každých 60 ÷ tato hodnota sekund. Řídí se jí doba kopnutí i návrat.
-Each kick × (1 − (climb ÷ climb limit)^this): kicks shrink as the view climbs (sideways: toward 21.48). Higher = they stay full longer; 0 = no kick.	Každé kopnutí × (1 − (zdvih ÷ limit zdvihu)^tato hodnota): čím výš pohled, tím slabší kopnutí (do strany: k 21,48). Víc = déle zůstávají plná; 0 = žádné kopnutí.
-The climb, in the Up numbers, at which a kick up shrinks to nothing. Lower = the view stops climbing sooner; 63.735 = the whole look range.	Zdvih v číslech „Nahoru“, při kterém kopnutí nahoru zmizí. Méně = pohled dřív přestane stoupat; 63,735 = celý rozsah pohledu.
-Seconds a kick takes to arrive in full; 0 = at once. Default: one shot interval (60 ÷ fire rate).	Kolik sekund kopnutí přichází celé; 0 = hned. Výchozí: jeden interval mezi výstřely (60 ÷ kadence).
-A first shot kicks this many times as hard: the first of a burst, after a reload or after taking the gun.	První výstřel kopne tolikrát silněji: první v dávce, po přebití nebo po vytažení zbraně.
-A shot this many seconds or more after the one before counts as a first shot.	Výstřel tolik sekund nebo víc po předchozím se počítá jako první.
-The kick while aimed, times this (from the hip: × 1).	Kopnutí při míření, krát tato hodnota (z boku: × 1).
-The kick while crouched, walking or not, times this.	Kopnutí v přikrčení, v pohybu i bez, krát tato hodnota.
-Seconds the view holds still once the gun could fire again, before it starts back; never before the kick has fully arrived.	Kolik sekund pohled stojí, když by zbraň už mohla znovu vystřelit, než se začne vracet; nikdy dřív, než kopnutí dorazí celé.
-The speed back, a second, is this × how far the view is off. Higher = back faster.	Rychlost návratu za sekundu = tato hodnota × odchylka pohledu. Víc = rychlejší návrat.
-Adds this × how far off the view has been, summed over time. Higher = a harder pull the longer it stays up, and a deeper dip below your aim.	Přidává tuto hodnotu × odchylku pohledu sečtenou v čase. Víc = čím déle je pohled nahoře, tím silněji táhne, a tím hlouběji klesne pod míření.
-Works against the speed of the way back, but its first step jumps back this × the climb at once. 0 on every stock gun; 1 already swings wildly.	Působí proti rychlosti návratu, ale jeho první krok hned vrátí o tuto hodnotu × zdvih. 0 u všech zbraní hry; už 1 divoce houpe.
-How far the gun jumps back toward the eye at its peak, mm, while aimed. Only the sight moves, not the bullets.	Jak daleko zbraň odskočí k oku ve vrcholu, mm, při míření. Hýbe se jen mířidlo zbraně, ne kulky.
-How far the sight of the gun jumps up at its peak, degrees (− = down), while aimed. Only the sight moves, not the bullets.	Jak daleko mířidlo zbraně poskočí nahoru ve vrcholu, stupně (− = dolů), při míření. Hýbe se jen mířidlo zbraně, ne kulky.
-How far the sight of the gun jumps right at its peak, degrees (− = left), while aimed. Only the sight moves, not the bullets.	Jak daleko mířidlo zbraně uskočí doprava ve vrcholu, stupně (− = doleva), při míření. Hýbe se jen mířidlo zbraně, ne kulky.
+shot interval	interval výstřelů
+offset	odchylka
+speed back	rychlost návratu
+kick	kopnutí
+climb	zdvih
+default	výchozí
+Shots the gun fires in a minute.	Kolik ran zbraň vystřelí za minutu.
+How far one shot pushes your view up. Each shot picks a random amount between min and max.	Jak moc jeden výstřel nadhodí pohled nahoru. Každý výstřel si vybere náhodnou hodnotu mezi min a max.
+Each shot also pushes the view left and right by random amounts, and it moves by the difference. Same ranges: it shakes without drifting; bigger right: it drifts right.	Každý výstřel taky strčí pohled doleva i doprava o náhodnou hodnotu a pohled se posune o rozdíl. Stejné rozsahy: třese se, ale neujíždí; větší doprava: ujíždí doprava.
+How far each shot tilts the camera up, in degrees; the bullets go with it. Negative: down.	Jak moc každý výstřel nakloní kameru nahoru, ve stupních; kulky letí s ní. Záporné: dolů.
+How far each shot tilts the camera to the right, in degrees; the bullets go with it. Negative: left.	Jak moc každý výstřel nakloní kameru doprava, ve stupních; kulky letí s ní. Záporné: doleva.
+How long shots keep their full kick as the view climbs, sideways too. Higher: the gun keeps climbing hard; lower: the kick fades early.	Jak dlouho si výstřely drží plné kopnutí, když pohled stoupá; do strany stejně. Víc: zbraň dál silně leze nahoru; míň: kopnutí brzy slábne.
+Halfway to the climb limit: Taper 1 leaves half the kick, Taper 2 three quarters, Taper 0.5 under a third.	V půlce cesty k limitu zdvihu: Útlum 1 nechá polovinu kopnutí, Útlum 2 tři čtvrtiny, Útlum 0,5 necelou třetinu.
+Once the view has climbed this high, shots stop pushing it up, and close to it they barely kick (see Taper). Lower: the gun stops climbing sooner.	Když pohled vystoupá takhle vysoko, výstřely ho přestanou nadhazovat a blízko téhle hranice skoro nekopou (viz Útlum). Míň: zbraň přestane stoupat dřív.
+How long one kick takes to reach its full height. 0: an instant snap; longer: a smoother push.	Jak dlouho jedno kopnutí trvá, než dosáhne plné výšky. 0: okamžité trhnutí; déle: plynulejší.
+Kick of a first shot: after a pause, a reload or taking the gun out. 2 = twice the kick, 0.5 = half.	Kopnutí prvního výstřelu: po pauze, po přebití nebo po vytažení zbraně. 2 = dvakrát silnější, 0,5 = poloviční.
+Stop firing this long and the next shot counts as a first shot again.	Přestaň střílet na takovou dobu a další výstřel se zase počítá jako první.
+Kick while aiming down the sights. 0.5 = half the kick.	Kopnutí při míření přes mířidla. 0,5 = poloviční.
+Kick while crouching, still or moving. 0.5 = half the kick.	Kopnutí v přikrčení, na místě i v pohybu. 0,5 = poloviční.
+How long the view stays up after you stop firing before it starts to come back, counted from when the gun could have fired again.	Jak dlouho pohled zůstane nahoře, když přestaneš střílet, než se začne vracet; počítá se od chvíle, kdy by zbraň mohla znovu vystřelit.
+How fast the view comes back down. Higher: faster, but far too high and it shakes.	Jak rychle se pohled vrací dolů. Víc: rychleji, ale moc a začne se třást.
+Extra pull that grows the longer the view stays up. Higher: it snaps back harder and can dip below where you aimed.	Extra tah, který roste, čím déle je pohled nahoře. Víc: stáhne ho prudčeji a může klesnout pod místo, kam jsi mířil.
+Leave at 0, as every stock gun has it. Higher makes the view jerk back at once and swing.	Nech 0, jako mají všechny zbraně ve hře. Víc: pohled hned cukne zpátky a rozhoupe se.
+How far the gun jumps back toward you on a shot while aiming. Only what you see: the bullets do not move.	Jak daleko zbraň při výstřelu odskočí k tobě, když míříš. Jen obraz: kulky se nehnou.
+How far the sight jumps up on a shot while aiming, in degrees (negative: down). Only what you see: the bullets do not move.	Jak moc mířidlo zbraně při výstřelu poskočí nahoru, když míříš, ve stupních (záporné: dolů). Jen obraz: kulky se nehnou.
+How far the sight jumps to the right on a shot while aiming, in degrees (negative: left). Only what you see: the bullets do not move.	Jak moc mířidlo zbraně při výstřelu uskočí doprava, když míříš, ve stupních (záporné: doleva). Jen obraz: kulky se nehnou.

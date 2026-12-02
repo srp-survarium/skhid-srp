@@ -1063,22 +1063,29 @@ Delay	Kašnjenje
 Pull	Povlačenje
 Build-up	Nagomilavanje
 Brake	Kočnica
-Each shot kicks the view up by a random number between min and max. Game numbers: 1 ≈ 0.94°.	Svaki hitac podigne pogled za nasumičan broj između min i max. Brojevi igre: 1 ≈ 0,94°.
-Each shot draws a left and a right kick, each between its min and max, and the view moves by right − left (game numbers). Equal ranges: no drift, just jitter.	Svaki hitac izvuče trzaj ulevo i udesno, svaki između svog min i max, a pogled se pomeri za desno − levo (brojevi igre). Jednaki opsezi: bez zanošenja, samo podrhtavanje.
-The peak of the shot clip turning the camera up, degrees (− = down). The bullets turn with it.	Vrh okreta kamere nagore u animaciji hica, stepeni (− = dole). Meci se okreću s njom.
-The peak of the shot clip turning the camera right, degrees (− = left). The bullets turn with it.	Vrh okreta kamere udesno u animaciji hica, stepeni (− = ulevo). Meci se okreću s njom.
-Rounds a minute: a shot every 60 ÷ this seconds. The kick time and the way back follow it.	Metaka u minuti: hitac svakih 60 ÷ ova vrednost sekundi. Po njoj se ravnaju trajanje trzaja i povratak.
-Each kick × (1 − (climb ÷ climb limit)^this): kicks shrink as the view climbs (sideways: toward 21.48). Higher = they stay full longer; 0 = no kick.	Svaki trzaj × (1 − (dizanje ÷ granica dizanja)^ova vrednost): što je pogled više, trzaji su slabiji (u stranu: ka 21,48). Više = duže ostaju puni; 0 = nema trzaja.
-The climb, in the Up numbers, at which a kick up shrinks to nothing. Lower = the view stops climbing sooner; 63.735 = the whole look range.	Dizanje u brojevima „Gore”, na kom trzaj nagore nestaje. Manje = pogled ranije prestaje da se diže; 63,735 = ceo opseg pogleda.
-Seconds a kick takes to arrive in full; 0 = at once. Default: one shot interval (60 ÷ fire rate).	Koliko sekundi trzaj stiže u celosti; 0 = odmah. Podrazumevano: jedan razmak između hitaca (60 ÷ brzina paljbe).
-A first shot kicks this many times as hard: the first of a burst, after a reload or after taking the gun.	Prvi hitac trza toliko puta jače: prvi u rafalu, posle punjenja ili posle vađenja oružja.
-A shot this many seconds or more after the one before counts as a first shot.	Hitac toliko sekundi ili više posle prethodnog računa se kao prvi.
-The kick while aimed, times this (from the hip: × 1).	Trzaj pri nišanjenju, puta ova vrednost (iz kuka: × 1).
-The kick while crouched, walking or not, times this.	Trzaj u čučnju, u hodu ili ne, puta ova vrednost.
-Seconds the view holds still once the gun could fire again, before it starts back; never before the kick has fully arrived.	Koliko sekundi pogled miruje kad bi oružje već moglo opet da puca, pre nego što krene nazad; nikad pre nego što trzaj stigne u celosti.
-The speed back, a second, is this × how far the view is off. Higher = back faster.	Brzina povratka u sekundi = ova vrednost × odmak pogleda. Više = brži povratak.
-Adds this × how far off the view has been, summed over time. Higher = a harder pull the longer it stays up, and a deeper dip below your aim.	Dodaje ovu vrednost × odmak pogleda sabran kroz vreme. Više = što duže pogled stoji gore, jače vuče, i dublje padne ispod nišana.
-Works against the speed of the way back, but its first step jumps back this × the climb at once. 0 on every stock gun; 1 already swings wildly.	Deluje protiv brzine povratka, ali njegov prvi korak odmah vrati za ovu vrednost × dizanje. 0 kod svakog oružja igre; već 1 divlje ljulja.
-How far the gun jumps back toward the eye at its peak, mm, while aimed. Only the sight moves, not the bullets.	Koliko oružje odskoči nazad ka oku na vrhu, mm, pri nišanjenju. Pomera se samo nišan oružja, ne meci.
-How far the sight of the gun jumps up at its peak, degrees (− = down), while aimed. Only the sight moves, not the bullets.	Koliko nišan oružja poskoči nagore na vrhu, stepeni (− = dole), pri nišanjenju. Pomera se samo nišan oružja, ne meci.
-How far the sight of the gun jumps right at its peak, degrees (− = left), while aimed. Only the sight moves, not the bullets.	Koliko nišan oružja skoči udesno na vrhu, stepeni (− = ulevo), pri nišanjenju. Pomera se samo nišan oružja, ne meci.
+shot interval	razmak hitaca
+offset	odmak
+speed back	brzina povratka
+kick	trzaj
+climb	dizanje
+default	podrazumevano
+Shots the gun fires in a minute.	Koliko metaka oružje ispali u minuti.
+How far one shot pushes your view up. Each shot picks a random amount between min and max.	Koliko jedan hitac podigne pogled. Svaki hitac uzme nasumičnu vrednost između min i max.
+Each shot also pushes the view left and right by random amounts, and it moves by the difference. Same ranges: it shakes without drifting; bigger right: it drifts right.	Svaki hitac gurne pogled i ulevo i udesno za nasumičan iznos, a pogled se pomeri za razliku. Jednaki opsezi: trese se bez zanošenja; veće desno: zanosi udesno.
+How far each shot tilts the camera up, in degrees; the bullets go with it. Negative: down.	Koliko svaki hitac nagne kameru nagore, u stepenima; meci idu s njom. Negativno: nadole.
+How far each shot tilts the camera to the right, in degrees; the bullets go with it. Negative: left.	Koliko svaki hitac nagne kameru udesno, u stepenima; meci idu s njom. Negativno: ulevo.
+How long shots keep their full kick as the view climbs, sideways too. Higher: the gun keeps climbing hard; lower: the kick fades early.	Koliko dugo hici zadržavaju pun trzaj dok se pogled diže; u stranu isto. Više: oružje se i dalje jako diže; manje: trzaj rano slabi.
+Halfway to the climb limit: Taper 1 leaves half the kick, Taper 2 three quarters, Taper 0.5 under a third.	Na pola puta do granice dizanja: Slabljenje 1 ostavlja pola trzaja, Slabljenje 2 tri četvrtine, Slabljenje 0,5 manje od trećine.
+Once the view has climbed this high, shots stop pushing it up, and close to it they barely kick (see Taper). Lower: the gun stops climbing sooner.	Kad se pogled digne ovoliko, hici ga više ne podižu, a blizu te granice jedva trzaju (vidi Slabljenje). Manje: oružje ranije prestaje da se diže.
+How long one kick takes to reach its full height. 0: an instant snap; longer: a smoother push.	Koliko treba da jedan trzaj dođe do pune visine. 0: trenutni trzaj; duže: mekši potisak.
+Kick of a first shot: after a pause, a reload or taking the gun out. 2 = twice the kick, 0.5 = half.	Trzaj prvog hica: posle pauze, punjenja ili vađenja oružja. 2 = dupli trzaj, 0,5 = pola.
+Stop firing this long and the next shot counts as a first shot again.	Prestani da pucaš ovoliko dugo i sledeći hitac se opet računa kao prvi.
+Kick while aiming down the sights. 0.5 = half the kick.	Trzaj kad nišaniš kroz nišan. 0,5 = pola trzaja.
+Kick while crouching, still or moving. 0.5 = half the kick.	Trzaj u čučnju, u mestu ili u hodu. 0,5 = pola trzaja.
+How long the view stays up after you stop firing before it starts to come back, counted from when the gun could have fired again.	Koliko pogled ostaje gore pošto prestaneš da pucaš, pre nego što počne da se vraća; broji se od trenutka kad bi oružje već moglo opet da opali.
+How fast the view comes back down. Higher: faster, but far too high and it shakes.	Koliko brzo se pogled vraća dole. Više: brže, ali previše i počne da se trese.
+Extra pull that grows the longer the view stays up. Higher: it snaps back harder and can dip below where you aimed.	Dodatno povlačenje koje raste što duže pogled stoji gore. Više: jače ga vrati i može da padne ispod mesta na koje si nišanio.
+Leave at 0, as every stock gun has it. Higher makes the view jerk back at once and swing.	Ostavi 0, kao kod svakog oružja u igri. Više: pogled odmah trzne nazad i ljulja se.
+How far the gun jumps back toward you on a shot while aiming. Only what you see: the bullets do not move.	Koliko oružje pri hicu odskoči ka tebi dok nišaniš. Samo slika: meci se ne pomeraju.
+How far the sight jumps up on a shot while aiming, in degrees (negative: down). Only what you see: the bullets do not move.	Koliko nišan oružja pri hicu poskoči nagore dok nišaniš, u stepenima (negativno: nadole). Samo slika: meci se ne pomeraju.
+How far the sight jumps to the right on a shot while aiming, in degrees (negative: left). Only what you see: the bullets do not move.	Koliko nišan oružja pri hicu skoči udesno dok nišaniš, u stepenima (negativno: ulevo). Samo slika: meci se ne pomeraju.

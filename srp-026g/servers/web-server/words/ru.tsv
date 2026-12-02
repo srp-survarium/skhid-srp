@@ -1063,22 +1063,29 @@ Delay	Задержка
 Pull	Тяга
 Build-up	Накопление
 Brake	Тормоз
-Each shot kicks the view up by a random number between min and max. Game numbers: 1 ≈ 0.94°.	Каждый выстрел подкидывает камеру вверх на случайное число между min и max. Числа игры: 1 ≈ 0,94°.
-Each shot draws a left and a right kick, each between its min and max, and the view moves by right − left (game numbers). Equal ranges: no drift, just jitter.	Каждый выстрел берёт толчок влево и вправо, каждый между своими min и max, и камера сдвигается на вправо − влево (числа игры). Одинаковые диапазоны: без увода, только дрожь.
-The peak of the shot clip turning the camera up, degrees (− = down). The bullets turn with it.	Пик поворота камеры вверх в анимации выстрела, градусы (− = вниз). Пули поворачиваются вместе с ней.
-The peak of the shot clip turning the camera right, degrees (− = left). The bullets turn with it.	Пик поворота камеры вправо в анимации выстрела, градусы (− = влево). Пули поворачиваются вместе с ней.
-Rounds a minute: a shot every 60 ÷ this seconds. The kick time and the way back follow it.	Выстрелов в минуту: выстрел каждые 60 ÷ это секунд. От него зависят время толчка и возврат.
-Each kick × (1 − (climb ÷ climb limit)^this): kicks shrink as the view climbs (sideways: toward 21.48). Higher = they stay full longer; 0 = no kick.	Каждый толчок × (1 − (подъём ÷ предел подъёма)^это): чем выше камера, тем слабее толчки (вбок: к 21,48). Больше = дольше остаются полными; 0 = толчка нет.
-The climb, in the Up numbers, at which a kick up shrinks to nothing. Lower = the view stops climbing sooner; 63.735 = the whole look range.	Подъём в числах «Вверх», на котором толчок вверх исчезает. Меньше = камера раньше перестаёт подниматься; 63,735 = весь диапазон обзора.
-Seconds a kick takes to arrive in full; 0 = at once. Default: one shot interval (60 ÷ fire rate).	Сколько секунд толчок приходит полностью; 0 = сразу. По умолчанию: один промежуток между выстрелами (60 ÷ скорострельность).
-A first shot kicks this many times as hard: the first of a burst, after a reload or after taking the gun.	Первый выстрел бьёт во столько раз сильнее: первый в очереди, после перезарядки или когда только взяли оружие.
-A shot this many seconds or more after the one before counts as a first shot.	Выстрел через столько секунд или больше после предыдущего считается первым.
-The kick while aimed, times this (from the hip: × 1).	Толчок при прицеливании, умноженный на это (от бедра: × 1).
-The kick while crouched, walking or not, times this.	Толчок в приседе, в движении или нет, умноженный на это.
-Seconds the view holds still once the gun could fire again, before it starts back; never before the kick has fully arrived.	Сколько секунд камера стоит, когда оружие уже могло бы выстрелить снова, прежде чем пойти назад; никогда раньше, чем толчок придёт полностью.
-The speed back, a second, is this × how far the view is off. Higher = back faster.	Скорость возврата в секунду = это × насколько камера отклонилась. Больше = быстрее назад.
-Adds this × how far off the view has been, summed over time. Higher = a harder pull the longer it stays up, and a deeper dip below your aim.	Добавляет это × отклонение камеры, накопленное за время. Больше = чем дольше камера наверху, тем сильнее тянет, и тем глубже уходит ниже точки прицеливания.
-Works against the speed of the way back, but its first step jumps back this × the climb at once. 0 on every stock gun; 1 already swings wildly.	Действует против скорости возврата, но первый шаг сразу бросает назад на это × подъём. 0 у всего оружия игры; уже 1 дико раскачивает.
-How far the gun jumps back toward the eye at its peak, mm, while aimed. Only the sight moves, not the bullets.	Насколько оружие отскакивает назад к глазу на пике, мм, при прицеливании. Двигается только прицел оружия, не пули.
-How far the sight of the gun jumps up at its peak, degrees (− = down), while aimed. Only the sight moves, not the bullets.	Насколько прицел оружия подскакивает вверх на пике, градусы (− = вниз), при прицеливании. Двигается только прицел оружия, не пули.
-How far the sight of the gun jumps right at its peak, degrees (− = left), while aimed. Only the sight moves, not the bullets.	Насколько прицел оружия уходит вправо на пике, градусы (− = влево), при прицеливании. Двигается только прицел оружия, не пули.
+shot interval	интервал выстрелов
+offset	отклонение
+speed back	скорость возврата
+kick	толчок
+climb	подъём
+default	по умолчанию
+Shots the gun fires in a minute.	Сколько выстрелов оружие делает за минуту.
+How far one shot pushes your view up. Each shot picks a random amount between min and max.	Насколько один выстрел подкидывает камеру вверх. Каждый выстрел берёт случайное значение между min и max.
+Each shot also pushes the view left and right by random amounts, and it moves by the difference. Same ranges: it shakes without drifting; bigger right: it drifts right.	Каждый выстрел ещё толкает камеру влево и вправо на случайную величину, и она сдвигается на разницу. Одинаковые диапазоны: трясёт без увода; больше вправо: уводит вправо.
+How far each shot tilts the camera up, in degrees; the bullets go with it. Negative: down.	Насколько каждый выстрел наклоняет камеру вверх, в градусах; пули летят вместе с ней. Отрицательное: вниз.
+How far each shot tilts the camera to the right, in degrees; the bullets go with it. Negative: left.	Насколько каждый выстрел наклоняет камеру вправо, в градусах; пули летят вместе с ней. Отрицательное: влево.
+How long shots keep their full kick as the view climbs, sideways too. Higher: the gun keeps climbing hard; lower: the kick fades early.	Как долго выстрелы сохраняют полный толчок, пока камера ползёт вверх; вбок так же. Больше: оружие и дальше сильно задирает; меньше: толчок рано слабеет.
+Halfway to the climb limit: Taper 1 leaves half the kick, Taper 2 three quarters, Taper 0.5 under a third.	На полпути к пределу подъёма: Затухание 1 оставляет половину толчка, Затухание 2 — три четверти, Затухание 0,5 — меньше трети.
+Once the view has climbed this high, shots stop pushing it up, and close to it they barely kick (see Taper). Lower: the gun stops climbing sooner.	Когда камера поднялась так высоко, выстрелы перестают её подкидывать, а у этого предела еле толкают (см. Затухание). Меньше: оружие раньше перестаёт задираться.
+How long one kick takes to reach its full height. 0: an instant snap; longer: a smoother push.	За сколько один толчок доходит до полной высоты. 0: мгновенный рывок; больше: плавнее.
+Kick of a first shot: after a pause, a reload or taking the gun out. 2 = twice the kick, 0.5 = half.	Толчок первого выстрела: после паузы, перезарядки или когда только достал оружие. 2 — вдвое сильнее, 0,5 — вдвое слабее.
+Stop firing this long and the next shot counts as a first shot again.	Не стреляй столько времени — и следующий выстрел снова считается первым.
+Kick while aiming down the sights. 0.5 = half the kick.	Толчок, когда целишься через прицел. 0,5 — вдвое слабее.
+Kick while crouching, still or moving. 0.5 = half the kick.	Толчок в приседе, на месте или в движении. 0,5 — вдвое слабее.
+How long the view stays up after you stop firing before it starts to come back, counted from when the gun could have fired again.	Сколько камера держится наверху после того, как перестал стрелять, прежде чем начнёт возвращаться; отсчёт — с момента, когда оружие уже могло бы выстрелить снова.
+How fast the view comes back down. Higher: faster, but far too high and it shakes.	Как быстро камера возвращается вниз. Больше: быстрее, но если слишком — трясёт.
+Extra pull that grows the longer the view stays up. Higher: it snaps back harder and can dip below where you aimed.	Дополнительная тяга, которая растёт, пока камера держится наверху. Больше: резче возвращает и может опустить ниже, чем ты целился.
+Leave at 0, as every stock gun has it. Higher makes the view jerk back at once and swing.	Оставь 0, как у всего оружия игры. Больше — камера сразу дёргается назад и раскачивается.
+How far the gun jumps back toward you on a shot while aiming. Only what you see: the bullets do not move.	Насколько оружие отскакивает к тебе при выстреле, когда целишься. Это только картинка: пули не смещаются.
+How far the sight jumps up on a shot while aiming, in degrees (negative: down). Only what you see: the bullets do not move.	Насколько прицел оружия подскакивает вверх при выстреле, когда целишься, в градусах (отрицательное: вниз). Это только картинка: пули не смещаются.
+How far the sight jumps to the right on a shot while aiming, in degrees (negative: left). Only what you see: the bullets do not move.	Насколько прицел оружия уходит вправо при выстреле, когда целишься, в градусах (отрицательное: влево). Это только картинка: пули не смещаются.
