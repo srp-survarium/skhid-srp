@@ -192,9 +192,10 @@ fn premium(item: &Item) -> Shelf {
     DecalRow::of(item).map_or(Shelf::Premium, DecalRow::shelf)
 }
 
-/// A dropped item's shelf: New drops for a camouflage of Skhid's Camouflage Atlas, whose config
-/// is `camo_atlas_<name>` (scripts/camo-atlas), else the drops 0.26g came with. The owner,
-/// 2026-12-02: the drops "separated into original and new ones".
+/// A dropped item's shelf: its own for a camouflage of Skhid's Camouflage Atlas, whose config is
+/// `camo_atlas_<name>` (scripts/camo-atlas), else the drops 0.26g came with. The owner,
+/// 2026-12-02: the drops "separated into original and new ones", titled "Original drops and
+/// drops".
 fn dropped(item: &Item) -> Shelf {
     let file = item.cfg_name.rsplit(['/', '\\']).next().unwrap_or_default();
     if file.starts_with("camo_atlas_") {
@@ -447,8 +448,7 @@ fn shelf_title(lang: Lang, shelf: Shelf) -> String {
         Shelf::Premium => lang.t("Premium"),
         Shelf::Flags => lang.t("Flags"),
         Shelf::Arms => lang.t("Coats of arms and emblems"),
-        Shelf::Drop => lang.t("Drops"),
-        Shelf::NewDrop => lang.t("New drops"),
+        Shelf::Drop | Shelf::NewDrop => lang.t("Drops"),
         Shelf::Given => lang.t("Given"),
     }
 }
@@ -491,7 +491,7 @@ pub(crate) fn body(lang: Lang, page: Page) -> String {
     for (&shelf, items) in &shelves {
         let anchor = format!("{shelf:?}").to_lowercase();
         let title = match shelf {
-            // "Original" only beside the new ones (the decals have none).
+            // "Original" only beside Skhid's own, the plain "Drops" (the decals have none).
             Shelf::Drop if shelves.contains_key(&Shelf::NewDrop) => lang.t("Original drops"),
             _ => shelf_title(lang, shelf),
         };
