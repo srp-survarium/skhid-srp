@@ -38,9 +38,10 @@ With raw input:
 8. every function returns as the original's (ESP, the lock free, EBX ESI EDI
    EBP kept).
 
-Refused (no window made, or RegisterRawInputDevices fails): one line with
-the system's error, then the poll, set_exclusive and on_activate make the
-original exe's device calls and leave its mouse state.
+Refused (no window made, RegisterRawInputDevices fails, or the game on one
+core, whose polling thread pumps its window's messages and would take the
+packets with them): one line, then the poll, set_exclusive and on_activate
+make the original exe's device calls and leave its mouse state.
 """
 import struct
 import sys
@@ -61,7 +62,7 @@ DEVICE_SLOTS = {0x1C: ("Acquire", 1), 0x20: ("Unacquire", 1), 0x24: ("GetDeviceS
                 0x34: ("SetCooperativeLevel", 3)}
 USER32_EXPORTS = {"RegisterRawInputDevices": 3, "GetRawInputData": 5, "GetForegroundWindow": 0, "GetClientRect": 2,
                   "ClientToScreen": 2, "ClipCursor": 1, "GetClipCursor": 1, "GetSystemMetrics": 1,
-                  "CreateWindowExA": 12, "PeekMessageW": 5, "DefWindowProcA": 4}
+                  "CreateWindowExA": 12, "PeekMessageW": 5, "DefWindowProcA": 4, "GetWindowThreadProcessId": 2}
 DEVICE_CALLS = tuple(name for name, _ in DEVICE_SLOTS.values())
 
 WM_KILLFOCUS, WM_INPUT = 0x08, 0xFF
@@ -92,7 +93,7 @@ def packet(x=0, y=0, buttons=0, data=0, flags=0):
 
 
 class Run:
-    def __init__(self, data, registers=True, windows=True):
+    def __init__(self, data, registers=True, windows=True, cores=2):
         self.emu = emu = Uc(UC_ARCH_X86, UC_MODE_32)
         for _, rva, vsize, raw, rsize, _ in base.Headers(data).sections(data):
             start = base.IMAGE_BASE + rva
@@ -116,7 +117,8 @@ class Run:
         self.word(MOUSE + 0x28, DEVICE)
         self.word(DEVICE, DEVICE_VTABLE)
         self.registers, self.windows, self.front, self.clip = registers, windows, WINDOW, None
-        self.inputs, self.queue, self.thread = {}, [], 1
+        # the polling thread is 1; the game's window is the main thread's, the same with one core
+        self.inputs, self.queue, self.thread, self.main = {}, [], 1, 5 if cores > 1 else 1
         self.calls, self.lines, self.polls = [], [], 0
 
     def stub_at(self, address, name, count):
@@ -159,6 +161,9 @@ class Run:
             result, record = (USER32 if self.string(args[0]).lower() == "user32.dll" else 0), False
         elif name == "GetProcAddress":
             result, record = (self.exports.get(self.string(args[1]), 0) if args[0] == USER32 else 0), False
+        elif name == "GetWindowThreadProcessId":
+            assert args == [WINDOW, 0], args
+            result, record = self.main, False
         elif name == "CreateWindowExA":
             args[1] = self.string(args[1])
             result = INBOX if self.windows else 0
@@ -354,7 +359,7 @@ def refused(original, built, line, **without):
     old, new = Run(original, **without), Run(built, **without)
     lost, taken = 0x8007001E, 0
     o, n = old.poll(reads=[lost, 0], acquires=[taken]), new.poll(reads=[lost, 0], acquires=[taken])
-    assert n[1] == ["srp: raw_mouse: " + line + ", error 5: the mouse is DirectInput's\r\n"], n[1]
+    assert n[1] == ["srp: raw_mouse: " + line + ": the mouse is DirectInput's\r\n"], n[1]
     assert [c for c in n[0] if c[0] not in ("CreateWindowExA", "RegisterRawInputDevices")] == o[0], (o[0], n[0])
     assert (n[2], n[3]) == (o[2], o[3]), "the mouse's state"
     o, n = old.set_exclusive(1, acquires=[taken]), new.set_exclusive(1, acquires=[taken])
@@ -363,7 +368,7 @@ def refused(original, built, line, **without):
     assert n[1] == o[1] == [("Acquire", DEVICE)], (o, n)
     o, n = old.poll(reads=[0]), new.poll(reads=[0])
     assert n == o and n[0] == [("GetDeviceState", DEVICE, 0x14)], (o, n)
-    print(f"ok refused ({line}): one line with the system's error, then the original exe's device calls and mouse state")
+    print(f"ok refused ({line}): one line, then the original exe's device calls and mouse state")
 
 
 def main():
@@ -373,8 +378,9 @@ def main():
     code = open(base.default_bin("section"), "rb").read()
     built, _ = base.build(original, "section", code, None, open(base.late_join_bin(), "rb").read())
     raw_input(original, bytes(built))
-    refused(original, bytes(built), "RegisterRawInputDevices refused", registers=False)
-    refused(original, bytes(built), "no window for raw input", windows=False)
+    refused(original, bytes(built), "RegisterRawInputDevices refused, error 5", registers=False)
+    refused(original, bytes(built), "no window for raw input, error 5", windows=False)
+    refused(original, bytes(built), "the game on one core polls on its window's thread", cores=1)
     print("ok every call returned as the original's (ESP, the mouse's lock free, EBX ESI EDI EBP kept)")
 
 

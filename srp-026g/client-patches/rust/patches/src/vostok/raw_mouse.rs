@@ -25,7 +25,7 @@ use core::num::NonZeroU32;
 use core::ptr::{NonNull, null};
 
 use super::mouse_device::Level;
-use super::{Context, Thread, ThreadBound};
+use super::{Context, Thread, ThreadBound, ThreadId};
 use crate::raw;
 
 /// The window loses the keyboard focus (WM_KILLFOCUS).
@@ -189,6 +189,7 @@ pub struct User32 {
     register: NonNull<c_void>,
     data: NonNull<c_void>,
     create_window: NonNull<c_void>,
+    window_thread: NonNull<c_void>,
     peek: NonNull<c_void>,
     default: NonNull<c_void>,
     foreground: NonNull<c_void>,
@@ -218,6 +219,7 @@ impl User32 {
             register: export(c"RegisterRawInputDevices")?,
             data: export(c"GetRawInputData")?,
             create_window: export(c"CreateWindowExA")?,
+            window_thread: export(c"GetWindowThreadProcessId")?,
             peek: export(c"PeekMessageW")?,
             default: export(c"DefWindowProcA")?,
             foreground: export(c"GetForegroundWindow")?,
@@ -234,7 +236,18 @@ impl User32 {
     /// flags: the mouse's own messages and the cursor stay as they are).
     /// SDL's recipe (`WIN_RawInputThread`): a window of the system's class
     /// "Message" under HWND_MESSAGE, the mouse registered for it.
-    pub fn open(self, thread: &Thread) -> Result<ThreadBound<Inbox>, Refused> {
+    ///
+    /// Not on the thread of `game`, the game's window (the game on one
+    /// core polls there): that thread's pump takes the messages of every
+    /// window of its own (`process_messages` 0x18AC0, PeekMessageA with no
+    /// window), the inbox's packets among them, before a poll could.
+    pub fn open(self, thread: &Thread, game: Window) -> Result<ThreadBound<Inbox>, Refused> {
+        // SAFETY: GetWindowThreadProcessId with no place for the process:
+        // the window's thread, 0 for no window.
+        let pump = unsafe { raw::engine_get_window_thread_process_id(self.window_thread, game.handle(), core::ptr::null_mut()) };
+        if pump == ThreadId::current(thread).id() {
+            return Err(Refused::Pumped);
+        }
         // RAWINPUTDEVICE: the generic desktop page's mouse, no flags.
         #[repr(C)]
         struct Device {
@@ -350,6 +363,8 @@ pub enum Refused {
     Window(u32),
     /// RegisterRawInputDevices refused the mouse.
     Input(u32),
+    /// The calling thread pumps the game's window's messages.
+    Pumped,
 }
 
 /// A window that only gets messages (under HWND_MESSAGE), the mouse's raw

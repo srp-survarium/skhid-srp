@@ -83,6 +83,10 @@ The rules that the code and the check follow. Code: the Rust patch `raw_mouse`
   DirectInput's`), and every hook lets the engine's own code run, as without the patch (patch
   202's lines then tell what the device answers). The same when a poll runs on another thread
   than the one raw input was asked on (the engine's do not): its queue is not that thread's.
+- **The game on one core** (one logical processor, `-core_affinity` of one, `debug_single_thread`)
+  polls the mouse on the main thread, whose pump takes the messages of every window of its own
+  (PeekMessageA with no window, 0x18AC0), the packets among them, before a poll could: the mouse
+  stays DirectInput's there, with a line saying so.
 - **The log** (`srp_patches.<date>.log`), for a report of a mouse that does nothing:
   - `raw_mouse: the mouse is read from raw input`, once a run, at the mouse's first hook;
   - `raw_mouse: the game in front` and `raw_mouse: another window in front: no mouse input, <n>

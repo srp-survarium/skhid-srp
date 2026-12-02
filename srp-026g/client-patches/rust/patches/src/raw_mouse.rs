@@ -181,11 +181,12 @@ enum Source {
 static MOUSE: Lock<Source> = Lock::new(Source::Untried);
 
 impl Source {
-    /// The raw mouse, asked for at the first call: its inbox is the calling
-    /// thread's, the one the engine's mouse runs on.
-    fn device(&mut self, thread: &Thread) -> Option<&mut Raw> {
+    /// The raw mouse, asked for at the first call (`window` the mouse's,
+    /// the game's): its inbox is the calling thread's, the one the engine's
+    /// mouse runs on.
+    fn device(&mut self, thread: &Thread, window: Window) -> Option<&mut Raw> {
         if let Source::Untried = self {
-            *self = match User32::find(thread).map(|user| (user, user.open(thread))) {
+            *self = match User32::find(thread).map(|user| (user, user.open(thread, window))) {
                 Some((user, Ok(inbox))) => {
                     line(&[Text("raw_mouse: the mouse is read from raw input")]);
                     Source::Raw(Raw { user, inbox, pending: Pending::NONE, cursor: Cursor::Free, seen: Seen::Never, packets: 0 })
@@ -196,6 +197,10 @@ impl Source {
                 }
                 Some((_, Err(Refused::Input(error)))) => {
                     line(&[Text("raw_mouse: RegisterRawInputDevices refused, error "), Dec(error), Text(": the mouse is DirectInput's")]);
+                    Source::DirectInput
+                }
+                Some((_, Err(Refused::Pumped))) => {
+                    line(&[Text("raw_mouse: the game on one core polls on its window's thread: the mouse is DirectInput's")]);
                     Source::DirectInput
                 }
                 None => {
@@ -214,7 +219,7 @@ impl Source {
     /// is DirectInput's, which it also becomes when the poll runs on
     /// another thread than the inbox's (the engine polls where it asks).
     fn polled(&mut self, thread: &Thread, window: Window, level: Level) -> Option<Sample> {
-        let device = self.device(thread)?;
+        let device = self.device(thread, window)?;
         if !device.take(thread) {
             device.keep(None);
             line(&[Text("raw_mouse: polled on another thread than raw input was asked on: the mouse is DirectInput's")]);
@@ -250,7 +255,7 @@ pub fn on_poll(ctx: &mut Context<'_>) -> Flow<RawMouseOnPollExit> {
 pub fn on_level(ctx: &mut Context<'_>) -> Flow<RawMouseOnLevelExit> {
     let Some(asked) = Asked::at_level(ctx) else { return Flow::Continue };
     let ours = MOUSE.with(ctx.thread(), |mouse| {
-        let device = mouse.device(ctx.thread())?;
+        let device = mouse.device(ctx.thread(), asked.window)?;
         device.forget(ctx.thread());
         device.hold(asked.window, asked.level);
         Some(())
@@ -261,10 +266,8 @@ pub fn on_level(ctx: &mut Context<'_>) -> Flow<RawMouseOnLevelExit> {
 /// on_activate: no Acquire for a mouse that is raw input's; what came while
 /// the input was off is let go.
 pub fn on_activate(ctx: &mut Context<'_>) -> Flow<RawMouseOnActivateExit> {
-    if Asked::at_activate(ctx).is_none() {
-        return Flow::Continue;
-    }
-    let ours = MOUSE.with(ctx.thread(), |mouse| mouse.device(ctx.thread()).map(|device| device.forget(ctx.thread())));
+    let Some(asked) = Asked::at_activate(ctx) else { return Flow::Continue };
+    let ours = MOUSE.with(ctx.thread(), |mouse| mouse.device(ctx.thread(), asked.window).map(|device| device.forget(ctx.thread())));
     if ours.is_some() { Flow::Exit(RawMouseOnActivateExit::Active) } else { Flow::Continue }
 }
 
