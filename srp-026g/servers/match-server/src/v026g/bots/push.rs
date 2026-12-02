@@ -169,6 +169,8 @@ pub struct Picture<'a> {
     pub enemies_dead_share: f32,
     /// An enemy carries one of our batteries: Intercept's, the push waits.
     pub enemy_carrier: bool,
+    /// Total entered bots on this team (alive + dead), used to scale small-team launch size.
+    pub team_bots: usize,
     /// The team's live bots.
     pub bots: &'a [Member],
     /// Our container.
@@ -865,7 +867,12 @@ fn start(p: &Picture, rule: &PushRule) -> (Push, Vec<Event>) {
         return (Push::Idle, Vec::new());
     };
     let min_group = rule.effective_min_group(p.behind, p.time_left_s);
-    let min_launch = usize::from(min_group);
+    let team_cap = if p.team_bots == 0 || p.team_bots >= 5 {
+        usize::from(min_group)
+    } else {
+        2
+    };
+    let min_launch = usize::from(min_group).min(team_cap);
     let want = min_launch.max(defenders).saturating_add(1);
     if free.len() < min_launch {
         return (Push::Idle, Vec::new());
@@ -923,6 +930,7 @@ mod tests {
             time_left_s: 600.0,
             enemies_dead_share: 0.0,
             enemy_carrier: false,
+            team_bots: 8,
             bots,
             home: HOME,
             targets,
@@ -1417,5 +1425,12 @@ mod tests {
         let Push::Gather { taker, escorts, .. } = p_role else { panic!("{p_role:?}") };
         assert_eq!(taker, 3, "Rusher preferred for taker: {taker}");
         assert_eq!(escorts[0], 2, "Support with frag prioritized in escort slots: {escorts:?}");
+
+        // 6. Small 4v4 teams (team_bots <= 4) allow 2 free bots to launch a Push.
+        let two = [bot(2, 50.0), bot(3, 60.0)];
+        let (p_4v4, _) = Push::Idle.next(&Picture { team_bots: 4, ..picture(0, &two, &[(THEIRS, 1)]) }, &rule);
+        assert!(matches!(p_4v4, Push::Gather { taker: 3, .. }), "4-bot team launches with 2 free bots: {p_4v4:?}");
+        let (p_8v8, _) = Push::Idle.next(&Picture { team_bots: 8, ..picture(0, &two, &[(THEIRS, 1)]) }, &rule);
+        assert_eq!(p_8v8, Push::Idle, "8-bot team still requires 3 free bots outside final 90 s");
     }
 }

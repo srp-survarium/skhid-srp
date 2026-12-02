@@ -59,6 +59,7 @@ pub struct Inputs<'a> {
     pub time_left_s: f32,
     pub stolen_carrier: bool,
     pub spawn_breach_active: bool,
+    pub team_bots: usize,
     pub dead_mates: usize,
     pub spawners: &'a [FreshSpawner],
     pub losses: &'a [Loss],
@@ -104,6 +105,17 @@ impl Muster {
             && !p.spawn_breach_active
             && p.dead_mates > 0;
 
+        let wave_target = if p.team_bots == 0 {
+            WAVE_TARGET
+        } else {
+            (p.team_bots / 2).clamp(2, WAVE_TARGET)
+        };
+        let recent_deaths_min = if p.team_bots == 0 {
+            RECENT_DEATHS_MIN
+        } else {
+            (p.team_bots / 2).clamp(2, RECENT_DEATHS_MIN)
+        };
+
         match self {
             Self::Cooldown { until } => {
                 if now >= until {
@@ -121,14 +133,14 @@ impl Muster {
                     .iter()
                     .filter(|l| l.time <= now && now.saturating_sub(l.time) <= RECENT_DEATH_WINDOW_MS)
                     .count();
-                if recent_deaths < RECENT_DEATHS_MIN {
+                if recent_deaths < recent_deaths_min {
                     return Self::Idle;
                 }
                 let mut fresh: Vec<(Place, Vec3)> = Vec::new();
                 for s in p.spawners.iter().filter(|s| eligible_fresh(s)) {
                     fresh.push((s.place, s.exit));
                 }
-                if !(1..WAVE_TARGET).contains(&fresh.len()) {
+                if !(1..wave_target).contains(&fresh.len()) {
                     return Self::Idle;
                 }
                 let fresh_feet = p.spawners.iter().filter(|s| eligible_fresh(s)).map(|s| s.feet);
@@ -163,7 +175,7 @@ impl Muster {
                 let break_out = !can_hold
                     || held_fighting
                     || held.is_empty()
-                    || held.len() >= WAVE_TARGET
+                    || held.len() >= wave_target
                     || now >= until
                     || enemy_within_35m(p.enemies, held_feet);
                 if break_out {
@@ -212,6 +224,7 @@ mod tests {
             time_left_s: 300.0,
             stolen_carrier: false,
             spawn_breach_active: false,
+            team_bots: 8,
             dead_mates: 2,
             spawners,
             losses,
@@ -300,5 +313,19 @@ mod tests {
             Muster::Idle.step(&Inputs { can_respawn: false, ..base(14_000, &one, &three_losses, &[]) }),
             Muster::Idle
         );
+    }
+
+    #[test]
+    fn scales_wave_and_wipe_threshold_for_small_4v4_teams() {
+        let two_losses = losses(&[10_000, 12_000]);
+        let one = [spawner(0, 500)];
+        let p4 = Inputs { team_bots: 4, dead_mates: 1, ..base(14_000, &one, &two_losses, &[]) };
+        let held = Muster::Idle.step(&p4);
+        assert_eq!(held.held_count(), 1, "4-bot team triggers muster on 2 recent deaths");
+
+        // Second fresh spawner reaches the 2-bot wave target and releases immediately.
+        let two = [spawner(0, 1_500), spawner(1, 200)];
+        let released = held.step(&Inputs { team_bots: 4, dead_mates: 1, ..base(15_000, &two, &two_losses, &[]) });
+        assert_eq!(released, Muster::Cooldown { until: 27_000 });
     }
 }

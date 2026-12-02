@@ -1632,6 +1632,5 @@ mod tests {
         let mut no_cover = |_: &HeldLine, _: [Vec3; CROSSERS], _: bool| Err(NoPlan::NoCover);
         tick(&mut breaches, &mut due_static, &held, &held, &team(&two, &[]), &ok, &mut no_cover, 7_000, &default_rules);
         assert!(due_static.is_empty());
->>>>>>> f8a79962d (bots: squad breakthroughs, region danger field, wave muster, and double-swing)
     }
 }

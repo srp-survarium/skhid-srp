@@ -1298,7 +1298,18 @@ impl Bots {
                             })
                     })
             };
-            let dead_mates = view.team(team).filter(|p| p.present && !p.alive).count();
+            let team_bots = self
+                .bots
+                .iter()
+                .flatten()
+                .filter(|b| b.team == team && b.entered.is_some())
+                .count();
+            let dead_mates = self
+                .bots
+                .iter()
+                .flatten()
+                .filter(|b| b.team == team && b.entered.is_some() && view.place(b.place).is_some_and(|p| p.present && !p.alive))
+                .count();
             let spawners: Vec<super::muster::FreshSpawner> = self
                 .bots
                 .iter()
@@ -1328,6 +1339,7 @@ impl Bots {
                 time_left_s,
                 stolen_carrier,
                 spawn_breach_active,
+                team_bots,
                 dead_mates,
                 spawners: &spawners,
                 losses: &state.knowledge.losses,
@@ -1439,12 +1451,19 @@ impl Bots {
             let state = &mut self.teams[usize::from(team)];
             // [fix-team logging] The enemies alive where the worlds put them: the push lines count them by the target.
             let alive_enemies: Vec<Vec3> = view.enemies_of(team).map(|p| p.feet).collect();
+            let team_bots = self
+                .bots
+                .iter()
+                .flatten()
+                .filter(|b| b.team == team && b.entered.is_some())
+                .count();
             let picture = super::push::Picture {
                 now,
                 behind: view.objective().has_homes() && home.is_some() && rule.behind(state.signals.score_gap),
                 time_left_s: state.signals.time_left_s,
                 enemies_dead_share: state.signals.enemies_dead,
                 enemy_carrier,
+                team_bots,
                 bots: &bots,
                 home: home.unwrap_or(Vec3::new(0.0, 0.0, 0.0)),
                 targets: &targets,
