@@ -52,6 +52,7 @@ package survarium.controls
    import survarium.constants.InventoryTab;
    import survarium.constants.KeyCode;
    import survarium.constants.ItemCategory;
+   import survarium.constants.ItemDictId;
    import survarium.constants.ItemCondition;
    import survarium.constants.ItemDefaults;
    import survarium.constants.ItemPlace;
@@ -2105,6 +2106,29 @@ package survarium.controls
          dispatchEvent(new Event(Events.CRAFFT_ITEM));
       }
       
+      // The menu entry of an item with another form (ItemDictId.FORMS): a base item closes, its
+      // form opens; null for any other item.
+      private static function formLabel(dictId:int) : String
+      {
+         if(ItemDictId.FORMS.indexOf(dictId) != -1)
+         {
+            return "st_srp_visor_open";
+         }
+         return ItemDictId.FORMS_BASE.indexOf(dictId) != -1 ? "st_srp_visor_close" : null;
+      }
+
+      // The menu's Close visor / Open visor: the owned item the menu was opened on, switched to its
+      // other form by the server (srp_switch_form: client patch, lobby request 46 0B).
+      protected function switchForm(event:Event = null) : void
+      {
+         var item:ItemData = this.menuItem();
+         if(item == null)
+         {
+            return;
+         }
+         ExternalInterface.call("srp_switch_form",item.itemId);
+      }
+
       // The menu's Sell: the owned item the menu was opened on (a row of the inventory, a kit's
       // item), as the inventory has it. Not the list's selected row: in the shop the list holds
       // only the shop's entries and a kit item has no row there, so Sell sold nothing (as Buy
@@ -3654,6 +3678,15 @@ package survarium.controls
                      }
                   }
                }
+            }
+            // The other form of an item that has one (the Keeper's visor closed or open,
+            // docs/notes/visor-switch.md); the server answers with the account.
+            if(itemAvailable && owned && formLabel(int(itemData.dictId)) != null)
+            {
+               options.push({
+                  name:LocalizationData.getName(formLabel(int(itemData.dictId))),
+                  click_function:this.switchForm
+               });
             }
             if(ItemFactory.isItemCraftable(itemData) && itemAvailable && owned)
             {

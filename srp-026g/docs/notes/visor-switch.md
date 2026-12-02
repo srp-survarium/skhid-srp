@@ -16,6 +16,10 @@ The owner's rules (2026-12-02) for the "Keeper" helmet (`edge_helmet_5`, 202) an
 - **Stats:** both forms have the native helmet's armour, weight, level, price and modification
   pool (`armor.tsv`); the closed form also protects the face with the helmet's armour
   (`hit_params.face`, the `brain` values), as the native helmets with a built-in mask do.
+- **The mask instead:** the open Keeper with its own mask (`edge_mask_5`) stays a choice against
+  closing the visor: the mask weighs 2 kg more but covers the face better (armour 0.68 against the
+  closed visor's 0.58, isolation 0.45 against 0.25; the owner, 2026-12-02: "buff mask a bit too,
+  so that it weighs more sure, but it has other advantages compared to closing a visor").
 - **Modifying:** the closed form's right-click offers what the open one's does (Modification,
   Upgrade, Craft, Sell) and its windows work the same: the same modification pool to reroll from,
   the same upgrades fitting it, wherever the game data names the open form (a list of items an

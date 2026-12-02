@@ -176,10 +176,16 @@ package survarium.item
          return ItemDictId.GOLDEN_WEAPONS.indexOf(dictId) != -1 || ItemDictId.PREMIUM_ARMOUR.indexOf(dictId) != -1 || contentPremium(dictId) != null;
       }
       
-      // A golden item's plain item; anything else itself.
+      // A golden item's plain item, another form's base item (the closed Keeper's open one);
+      // anything else itself.
       public static function plainOf(dictId:int) : int
       {
-         var index:int = ItemDictId.GOLDEN_WEAPONS.indexOf(dictId);
+         var index:int = ItemDictId.FORMS.indexOf(dictId);
+         if(index != -1)
+         {
+            dictId = int(ItemDictId.FORMS_BASE[index]);
+         }
+         index = ItemDictId.GOLDEN_WEAPONS.indexOf(dictId);
          if(index != -1)
          {
             return int(ItemDictId.GOLDEN_PLAIN[index]);

@@ -77,6 +77,7 @@ mod tests {
             cfg_name: format!("gameplay/items/upgrades/decals/char_decal_num_{n:04}.options"),
             like: None,
             start: Vec::new(),
+            form_of: None,
         }));
         dictionary
     }

@@ -259,6 +259,10 @@ pub enum ClientMessage {
     /// (0x2A4678) and waits for the inventory (`89`): `tutorial_model`.
     /// (No weapon is chosen yet, whatever the name says.)
     TutorialWeaponChosen,
+    /// `46 0B <item>`: srp's own, from the lobby movie's
+    /// `srp_switch_form(item)` (a client patch): switch the item to its other
+    /// form (`docs/notes/visor-switch.md`). No stock client sends it.
+    SwitchForm { item_id: u32 },
 
     /// `47 00`: buy `count` steps of an item (a clip of ammo, else one
     /// item) from `faction`.
@@ -742,6 +746,7 @@ fn parse_inventory(r: &mut Reader<'_>) -> Result<ClientMessage, ParseError> {
             M::Craft { a0, a1 }
         }
         0x0A => M::TutorialWeaponChosen,
+        0x0B => M::SwitchForm { item_id: r.u32()? },
         sub => return Err(r.unknown_sub(sub)),
     })
 }

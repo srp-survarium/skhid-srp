@@ -232,6 +232,7 @@ fn inventory_actions() {
         }
     );
     assert_eq!(read("46 06 05000000"), M::OpenReroll { item_id: 5 });
+    assert_eq!(read("46 0B 05000000"), M::SwitchForm { item_id: 5 });
     assert_eq!(
         read("46 07 05000000 1A040000 FF"),
         M::RerollModifier {
