@@ -154,8 +154,14 @@ not played.
 - **Messages:** at the start "FFA: Arms Race. Two kills with each of 15 guns, then one with the
   battery"; at a step nothing (the gun in hands says it); at the end Free for all's victory or
   defeat line **(pick)**.
-- **Loading-screen icon:** `SrvGameModeIcons` frame 13, drawn from the lobby's own bitmaps
-  **(pick: three variants, `private/renders/arms-race/`)**.
+- **Icon** **(owner: "this is the same skull used by tdm, let's use f5 without config, at least it
+  looks interesting")**: 0.69d's own loading-screen mode icon frame 5 (`SrvGameModeIcons`, character
+  51 of `loading_screen.gfx` in 0.69d0's `resources.58.db`, the DefineSubImage of
+  `loading_screen_i1.dds`, 73 x 65, its native size), which no 0.69d config uses: a soldier raising
+  a weapon over a blue-grey disc. Fitted into the lobby's 61 x 56 (aspect kept, 61 x 54, centred;
+  `scripts/kill-feed-icons/make_arms_race_icon.py`) as `GameModeIconArmsRace`: the rooms' card and
+  the loading screen's frame 13 (`SrvGameModeIcons`, srp's, as Catch the Artifact's frame 12);
+  the site's `wiki/icons/modes/13.webp` by the wiki build's own `mode_square` and `webp`.
 
 ## The design
 

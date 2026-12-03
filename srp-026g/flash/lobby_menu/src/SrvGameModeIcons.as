@@ -12,8 +12,8 @@ package
    // 9 Saloon (Winchester), 10 Roulette, 11 Pistols (two TT-33s crossed, in Racket's steel), shown
    // for Free for All's icon by the twist the room's match plays (forTwist); 12 Catch the Artifact
    // (`ui.icon` 11, GameModeIconCatchTheBattery: the game's artefact in its glow); 13 Arms Race
-   // (`ui.icon` 12, GameModeIconArmsRace: three of the lobby's gun pictures as steps, the PKP, the
-   // MP5 and the TT-33, under a double chevron, in Racket's steel); each where the
+   // (`ui.icon` 12, GameModeIconArmsRace: 0.69d's own mode icon frame 5, unused there, a soldier
+   // raising a weapon over a blue-grey disc; the owner's pick, 2026-12-03); each where the
    // protective device's 61 x 55 lies, in its place (frame 1's art hidden under it). The owner
    // picked the first five pictures (2026-11-22).
    public dynamic class SrvGameModeIcons extends MovieClip
