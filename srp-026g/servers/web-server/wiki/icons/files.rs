@@ -650,6 +650,7 @@ files! {
     "items/edge_helmet_3.webp" => "image/webp",
     "items/edge_helmet_4.webp" => "image/webp",
     "items/edge_helmet_5.webp" => "image/webp",
+    "items/edge_helmet_5_closed.webp" => "image/webp",
     "items/edge_helmet_6.webp" => "image/webp",
     "items/edge_helmet_7.webp" => "image/webp",
     "items/edge_hunter_back_1.webp" => "image/webp",

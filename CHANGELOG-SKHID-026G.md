@@ -9,6 +9,42 @@ release that made it what it is now.
 
 ---
 
+## 3 Dec, 00:10 — TODO: the owner's words (update required)
+
+<!-- Revision 81 (026g-rev81), released 2026-12-03 00:10 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3065 Publish revision 80 player notes in English, Ukrainian and Russian
+- TODO: #3063 Document the default live release workflow
+- TODO: #3067 Restore retail default camouflage textures for ported armour
+- TODO: #3068 2xTAA: stop weapon-edge ghosting and retain detail during pans
+- TODO: #3071 Reset oxygen tank state on replayed kit changes
+- TODO: #3070 Wiki simulators: the custom gun's fields say what they do
+- TODO: #3066 Self-test after rev80: two wrong vtables.tsv vtables, check 46 with the main menu's exit
+- TODO: #3077 Keep Freeze Tag thaw movement deterministic across rollback
+- TODO: #3078 Stabilize contact shadows beside thin rails during camera rotation
+- TODO: #1411 Room chat: match all-chat kept, last lines at match start, no joins/leaves
+- TODO: #3069 Keeper helmet (closed) and the lobby's visor switch (1820, keeper-closed@6, patch 276)
+- TODO: #3082 re-kit: base_player's vtable and apply_new_input's exact early-outs
+- TODO: #3085 Patch 167: key a bullet by its id (hit markers still shown through walls)
+- TODO: #3089 Content: the exoskeleton helmets with a knit neck under them (exo-helmet-neck@1)
+- TODO: #3087 Patch 175: a wall costs a bullet less, k = 1 - q³(2 - q), never above the original
+- TODO: #3081 re-kit 0.26g: the input merge's half adds and the relayed-times list's allocator
+- TODO: #3079 Desync capture: no limit a match; a game whose split healed cools down 15 s
+- TODO: #3091 Full Recovery replaces Supply Pocket; Metabolism 3 × 0.5 s; faster regeneration
+- TODO: #3103 Regeneration pace: body to 50 % in 8 s, pain 4 s with the full build
+- TODO: #3086 Match server: resync at once on a disagreement that stands on a relay the game missed
+- TODO: #3102 Patch 277: a buffer's bytes go into the geometry pool without a GPU wait
+- TODO: #3104 Calculator: Full Recovery, and bonuses with a half percent
+- TODO: #3105 FFA: Catch the Battery (mode 19)
+- TODO: #3106 Catch the Battery: the Unicorn check of patch 270
+- TODO: #3107 Wiki decals: Skhid's pictures on a Premium shelf of their own, not on Flags
+- TODO: #3088 Lobby: possible modifiers beside the modification and upgrade windows
+- TODO: #3092 Lobby search: the bonus words from BonusOrder.tsv
+- TODO: #3097 Derived tables made at build: lobby module/copy/second-sight tables, calculator mod icons
+- TODO: #3096 Texts: numbers of the game data from the game data
+- TODO: #3110 Content type check: regeneration_timeout may turn float
+- TODO: #3111 New account: Metabolism 3 points, as its three ranks
+
 ## 2 Dec, 09:44 — Game update 80 (update required)
 
 <!-- Revision 80 (026g-rev80), released 2026-12-02 09:44 UTC. -->
