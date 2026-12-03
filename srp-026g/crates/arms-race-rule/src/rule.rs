@@ -394,3 +394,109 @@ impl Rule {
         Ok(ReadBack { at, rule })
     }
 }
+
+/// The options' srp entry of an Arms Race match (tag [`Ladder::TAG`]): the match's ladder, which
+/// the match server draws and writes, and the exe and the world check parse once.
+///
+/// | size | field | domain |
+/// |---|---|---|
+/// | u8 | version | 1 |
+/// | 15 x (u16, u16, u8, u8) | each gun of the ladder, the first first: its dict id, its ammunition's dict id, the gun's item and the ammunition's item in every profile | items under [`MAX_ITEMS`], each gun its own item, no gun's item an ammunition's |
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Ladder {
+    rungs: [LadderGun; GUNS],
+}
+
+/// A gun of the ladder as the profiles hold it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct LadderGun {
+    /// The gun's dict id.
+    pub gun: u16,
+    /// Its ammunition's dict id.
+    pub ammo: u16,
+    /// The gun's item in every profile of the match.
+    pub gun_item: u8,
+    /// The ammunition's item in every profile of the match.
+    pub ammo_item: u8,
+}
+
+/// The items a profile holds at most (the game's table, unchecked by it: `static_info.md`).
+pub const MAX_ITEMS: u8 = 69;
+
+/// Why an entry is no ladder.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LadderError {
+    /// Not the entry's length or version.
+    Shape,
+    /// An item past a profile's.
+    Item,
+    /// Two guns on one item, or a gun on an ammunition's item.
+    Shared,
+}
+
+impl Ladder {
+    /// The entry's tag in srp's block after the options.
+    pub const TAG: u8 = 11;
+    pub const VERSION: u8 = 1;
+    /// The entry's length.
+    pub const LEN: usize = 1 + GUNS * 6;
+
+    /// A ladder of `guns`, the first first, if its items are a ladder's.
+    pub fn new(guns: [LadderGun; GUNS]) -> Result<Ladder, LadderError> {
+        for (at, gun) in guns.iter().enumerate() {
+            if gun.gun_item >= MAX_ITEMS || gun.ammo_item >= MAX_ITEMS {
+                return Err(LadderError::Item);
+            }
+            let shared = guns.iter().enumerate().any(|(other_at, other)| {
+                (other_at != at && other.gun_item == gun.gun_item) || other.ammo_item == gun.gun_item
+            });
+            if shared {
+                return Err(LadderError::Shared);
+            }
+        }
+        Ok(Ladder { rungs: guns })
+    }
+
+    pub const fn gun(&self, gun: Gun) -> LadderGun {
+        self.rungs[gun.index()]
+    }
+
+    pub fn guns(&self) -> impl Iterator<Item = (Gun, LadderGun)> + '_ {
+        self.rungs.iter().enumerate().filter_map(|(at, &rung)| Some((Gun::new(at as u8)?, rung)))
+    }
+
+    /// The gun of the ladder whose dict id is `dict_id`, if any.
+    pub fn of_dict_id(&self, dict_id: u16) -> Option<Gun> {
+        self.guns().find(|(_, rung)| rung.gun == dict_id).map(|(gun, _)| gun)
+    }
+
+    /// The entry's bytes (after its tag and length).
+    pub fn bytes(&self) -> [u8; Ladder::LEN] {
+        let mut out = [0u8; Ladder::LEN];
+        out[0] = Ladder::VERSION;
+        for (chunk, rung) in out[1..].chunks_exact_mut(6).zip(&self.rungs) {
+            chunk[..2].copy_from_slice(&rung.gun.to_le_bytes());
+            chunk[2..4].copy_from_slice(&rung.ammo.to_le_bytes());
+            chunk[4] = rung.gun_item;
+            chunk[5] = rung.ammo_item;
+        }
+        out
+    }
+
+    /// The ladder of an entry's bytes (after its tag and length).
+    pub fn parse(bytes: &[u8]) -> Result<Ladder, LadderError> {
+        if bytes.len() != Ladder::LEN || bytes[0] != Ladder::VERSION {
+            return Err(LadderError::Shape);
+        }
+        let mut guns = [LadderGun { gun: 0, ammo: 0, gun_item: 0, ammo_item: 0 }; GUNS];
+        for (gun, chunk) in guns.iter_mut().zip(bytes[1..].chunks_exact(6)) {
+            *gun = LadderGun {
+                gun: u16::from_le_bytes([chunk[0], chunk[1]]),
+                ammo: u16::from_le_bytes([chunk[2], chunk[3]]),
+                gun_item: chunk[4],
+                ammo_item: chunk[5],
+            };
+        }
+        Ladder::new(guns)
+    }
+}

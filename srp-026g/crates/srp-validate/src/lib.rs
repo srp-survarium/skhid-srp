@@ -20,6 +20,11 @@
 #[cfg(test)]
 extern crate std;
 
+// Arms Race's rule (mode 20): the crate `arms-race-rule`'s one file, compiled in here by path and
+// not a Cargo dependency, so no Cargo.lock entry that names the bots' built map files changes
+// (`mapdata-srchash`'s outside inputs). Its users (srp, the exe's patches) take it from here.
+#[path = "../../arms-race-rule/src/rule.rs"]
+pub mod arms_race_rule;
 pub mod carried;
 pub mod checks;
 pub mod input_report;
@@ -68,12 +73,17 @@ pub mod mode {
     /// (`world::Context::catch_the_battery`); its artefacts the rule's own;
     /// the gather cook's batteries in the registry, never in the world.
     pub const CATCH_THE_BATTERY: u8 = 19;
+    /// Arms Race (`arms-race.md`): its rule read through [`super::arms_race_rule`]; its batteries
+    /// the gather cook's, in the registry, one a place, carried only by its own place on the
+    /// battery rung.
+    pub const ARMS_RACE: u8 = 20;
     /// The modes whose statistics and gather rule hold the map's batteries.
     pub const WITH_BATTERIES: [u8; 2] = [BATTERIES, TIMED_BATTERIES];
     /// The modes whose batteries are in the registry of active objects (in
     /// modes 2 and 3 a player may carry one; mode 19's are never in the
     /// world).
-    pub const CARRIED_BATTERIES: [u8; 3] = [BATTERIES, TIMED_BATTERIES, CATCH_THE_BATTERY];
+    /// world; in mode 20 a place on the battery rung carries its own).
+    pub const CARRIED_BATTERIES: [u8; 4] = [BATTERIES, TIMED_BATTERIES, CATCH_THE_BATTERY, ARMS_RACE];
 }
 
 /// The timelimit rule's states (`rules::state` in the server); a world's

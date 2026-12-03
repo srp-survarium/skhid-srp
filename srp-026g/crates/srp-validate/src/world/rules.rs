@@ -952,6 +952,36 @@ pub enum ModeRule {
     /// history, read by its own crate (`catch_battery_rule::Rule::read_back`,
     /// the one definition of its bytes) with the map's limits.
     CatchTheBattery(CatchTheBattery),
+    /// Mode 20: Arms Race's rule after exe patch 142's spawn history, read by its own file
+    /// (`arms_race_rule::Rule::read_back`, the one definition of its bytes).
+    ArmsRace(ArmsRace),
+}
+
+/// Arms Race's rule as a world has it: each place's rung and the outcome.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ArmsRace {
+    history: SpawnHistory,
+    rule: crate::arms_race_rule::Rule,
+}
+
+impl ArmsRace {
+    /// Exe patch 142's spawn history, before the rule.
+    pub fn history(&self) -> &SpawnHistory {
+        &self.history
+    }
+
+    pub fn rule(&self) -> &crate::arms_race_rule::Rule {
+        &self.rule
+    }
+
+    /// The rule from the end of `middle`: where the spawn history before it starts, or the
+    /// rule's refusal.
+    fn read_back(middle: &[u8]) -> Result<(usize, Self), Reason> {
+        let back = crate::arms_race_rule::Rule::read_back(middle).map_err(|error| Reason::ArmsRaceRule { error })?;
+        let at = back.at.checked_sub(SpawnHistory::LEN).ok_or(Reason::NoSpawnHistory)?;
+        let history = middle.get(at..back.at).and_then(SpawnHistory::read).ok_or(Reason::NoSpawnHistory)?;
+        Ok((at, Self { history, rule: back.rule }))
+    }
 }
 
 /// Catch the Artifact's rule as a world has it: its artefacts are the
@@ -1109,6 +1139,11 @@ impl<'a> Rules<'a> {
                     Err(reason) => return Err(refuse(reason)),
                 }
             }
+            // Its last field says where it starts, the spawn history before it.
+            mode::ARMS_RACE => match ArmsRace::read_back(middle) {
+                Ok((at, rule)) => (respawn_to(at), Some(ModeRule::ArmsRace(rule))),
+                Err(reason) => return Err(refuse(reason)),
+            },
             // Its last byte says where it starts: no other split, so what
             // does not read is the rule's own refusal.
             mode::ARTEFACT_HUNT => {
@@ -1283,8 +1318,25 @@ pub fn rules(section: &Section, context: &Context) -> Result<(), Refusal> {
             Some(reason) => refuse(reason),
             None => spawn_history_fault(ctb.history(), context, section.at),
         },
+        ModeRule::ArmsRace(race) => match arms_race_fault(race, &read, places) {
+            Some(reason) => refuse(reason),
+            None => spawn_history_fault(race.history(), context, section.at),
+        },
         ModeRule::FreeForAll(history) => spawn_history_fault(history, context, section.at),
     }
+}
+
+/// What in Arms Race's rule its own bytes cannot say against the rest of the rules
+/// (`arms-race.md`, "srp-validate"): no place past the match's has climbed, and nobody before
+/// play.
+fn arms_race_fault(race: &ArmsRace, read: &Rules, places: usize) -> Option<Reason> {
+    let rule = race.rule();
+    let places = u8::try_from(places).unwrap_or(u8::MAX);
+    if !rule.untouched_from(places) {
+        return Some(Reason::ArmsRacePast { places: usize::from(places) });
+    }
+    let playing = matches!(read.timelimit().phase(), Phase::InProcess { .. });
+    (!playing && !rule.untouched_from(0)).then_some(Reason::ArmsRaceStage)
 }
 
 /// A spawn history naming a point past the map's team-2 group.

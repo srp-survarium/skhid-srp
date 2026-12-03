@@ -194,3 +194,25 @@ mod heapless_vec {
         places.iter().map(|&p| Place::new(p).unwrap()).collect()
     }
 }
+
+#[test]
+fn a_ladders_entry_reads_back_and_refuses_shared_items() {
+    let guns = core::array::from_fn(|at| LadderGun {
+        gun: 100 + at as u16,
+        ammo: 500 + (at as u16 % 4),
+        gun_item: at as u8,
+        ammo_item: GUNS as u8 + (at as u8 % 4),
+    });
+    let ladder = Ladder::new(guns).unwrap();
+    let bytes = ladder.bytes();
+    assert_eq!(Ladder::parse(&bytes), Ok(ladder));
+    assert_eq!(ladder.of_dict_id(103), Some(gun(3)));
+    assert_eq!(ladder.of_dict_id(99), None);
+    assert_eq!(Ladder::parse(&bytes[1..]), Err(LadderError::Shape));
+    let mut shared = guns;
+    shared[2].gun_item = 1;
+    assert_eq!(Ladder::new(shared), Err(LadderError::Shared));
+    let mut past = guns;
+    past[0].ammo_item = MAX_ITEMS;
+    assert_eq!(Ladder::new(past), Err(LadderError::Item));
+}

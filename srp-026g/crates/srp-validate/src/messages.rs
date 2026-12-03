@@ -496,7 +496,7 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
         // `{4, 2, id}` (over a byte, its low byte the options' byte),
         // Blackout's `{2, 1, 1}`, Freeze Tag's `{6, 1, 1}` or a
         // free-for-all's `{3, 2, kills to win}` (a u16, never 0) or Catch the
-        // Battery's `{10, 1, 1}`, one of which a roster of own sides has, the faces' `{5, roster, a face a place}`
+        // Battery's `{10, 1, 1}` or Arms Race's `{11, 91, the ladder}`, one of which a roster of own sides has, the faces' `{5, roster, a face a place}`
         // (not every one face 0; a face the game's data does not list is
         // drawn as face 0), and after Blackout's or Freeze Tag's entry the
         // notices' `{7, roster, 0 or 1 a place}`, and a private room's
@@ -529,6 +529,19 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
                 }
                 // Catch the Battery's: own sides, no kill target.
                 [10, 1, 1, ..] => own_sides && !core::mem::replace(&mut mode, true),
+                // Arms Race's: own sides, no kill target, the ladder (`arms_race_rule::Ladder`),
+                // each gun and ammunition one the dictionary has.
+                [11, len, entry @ ..] if usize::from(*len) == crate::arms_race_rule::Ladder::LEN => {
+                    own_sides
+                        && entry.get(..usize::from(*len)).is_some_and(|entry| {
+                            crate::arms_race_rule::Ladder::parse(entry).is_ok_and(|ladder| {
+                                ladder.guns().all(|(_, rung)| {
+                                    dictionary.item(rung.gun) == Some(false) && dictionary.item(rung.ammo) == Some(true)
+                                })
+                            })
+                        })
+                        && !core::mem::replace(&mut mode, true)
+                }
                 [5, len, entry @ ..] if *len == roster => {
                     entry
                         .get(..usize::from(roster))

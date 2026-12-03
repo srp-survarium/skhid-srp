@@ -281,6 +281,16 @@ pub enum Reason {
     CatchTheBatteryTime,
     /// A place held an artefact longer than play has lasted.
     CatchTheBatteryHeld,
+    /// Arms Race's rule's own bytes refused (`arms_race_rule::Rule::read_back`).
+    ArmsRaceRule {
+        error: crate::arms_race_rule::WireError,
+    },
+    /// A place past the match's has climbed the ladder.
+    ArmsRacePast {
+        places: usize,
+    },
+    /// A place has climbed before play.
+    ArmsRaceStage,
     Batteries {
         found: usize,
         map: usize,
@@ -770,6 +780,9 @@ impl fmt::Display for Reason {
             }
             Reason::CatchTheBatteryTime => f.write_str("a catch the artifact clock past the world's time"),
             Reason::CatchTheBatteryHeld => f.write_str("a catch the artifact held time longer than play"),
+            Reason::ArmsRaceRule { error } => write!(f, "an arms race rule its own reader refuses: {error:?}"),
+            Reason::ArmsRacePast { places } => write!(f, "an arms race rung past the match's {places} places"),
+            Reason::ArmsRaceStage => f.write_str("an arms race rung climbed before play"),
             Reason::Batteries { found, map } => write!(f, "{found} batteries, the map has {map}"),
             Reason::BatteryNotNumber { battery } => {
                 write!(f, "battery {battery}'s position is no number")

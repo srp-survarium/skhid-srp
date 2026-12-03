@@ -339,6 +339,26 @@ pub fn relations(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Refusal
         }
         return Ok(());
     }
+    // Mode 20: the gather cook's batteries are one a place (registry id FIRST_BATTERY + place),
+    // never in the world but in the hands of their own place on the battery rung.
+    if let ModeRule::ArmsRace(race) = read.mode_rule() {
+        for block in frame.blocks() {
+            let Some(place) = Place::new(block.place) else {
+                continue;
+            };
+            let Some(battery) = state_of(place).and_then(|(_, state)| state.inventory().carried()) else {
+                continue;
+            };
+            if usize::from(battery.id()) != player_tail::FIRST_BATTERY + place.index() {
+                return relation(Part::Player(block.place), block.at, "another place's battery carried in Arms Race", place);
+            }
+            let rung = crate::arms_race_rule::Place::new(block.place).map(|place| race.rule().rung(place));
+            if rung != Some(crate::arms_race_rule::Rung::Battery) {
+                return relation(Part::Player(block.place), block.at, "a battery carried below the battery rung", place);
+            }
+        }
+        return Ok(());
+    }
     let ModeRule::Gather(gather) = read.mode_rule() else {
         return Ok(());
     };
