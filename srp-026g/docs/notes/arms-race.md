@@ -6,7 +6,7 @@ match), with each they have to make 2 kills and final one is 1 kill with battery
 battery that cannot be removed and which doesn't drop when you die".
 
 Every bullet below is marked **(owner)** when it is his word above, else **(pick)**: mine, open to
-his. Status: spec and design (2026-12-03); what is built is said at the end.
+his. Status (2026-12-03): built but the rung's gun ("Patch 279 as built"); not played.
 
 ## Picks that need the owner's yes
 
@@ -19,6 +19,8 @@ his. Status: spec and design (2026-12-03); what is built is said at the end.
    (from 20), plain Free for all 20, Pistols 10, the Saloons 5 and 5.
 6. A mode of its own, 20, with its own 49 configs on the Free for all projects (why: "Mode").
 7. The time limit's winner: the most ladder progress, ties share.
+8. The battery at a respawn: the kit's gun drawn and holstered for it at once (about a second),
+   the game's own switch; never a forced swap.
 
 ## Rules
 
@@ -52,11 +54,13 @@ his. Status: spec and design (2026-12-03); what is built is said at the end.
   hands with the game's own switch (the old one holstered, the new one drawn), in every game at
   the same tick. A rung's gun is the one he respawns with.
 - **The last rung, the battery** **(owner)**: the fifteenth gun's second kill puts the battery
-  (the battery modes' own, native) in his hands at once.
+  (the battery modes' own, native) in his hands at once: the gun in hands holstered, then the
+  battery's 0.5 s take, the game's own switch **(pick)**.
   - It cannot be put away: weapon keys, the quick slots and the Drop key do nothing while it is
     held **(owner: "cannot be removed")**.
-  - It does not drop at his death **(owner)**: it goes with him and he respawns holding it
-    **(pick)**; a leaver's battery leaves with him.
+  - It does not drop at his death **(owner)**: it goes with him, and at his respawn his kit's gun
+    is holstered at once for it **(pick: about a second; a respawn straight into the hands would
+    be a forced swap)**; a leaver's battery leaves with him.
   - It cannot be shot with (a carrier never shoots, as in every battery mode); it strikes
     (`battery-hit.md`, patch 143).
   - **One kill by its strike wins** **(owner)** and ends the match, after the usual end delay
@@ -198,22 +202,65 @@ his. Status: spec and design (2026-12-03); what is built is said at the end.
 - **Pickups off:** in this mode a death leaves no drop (`weapon_pickup::died`), no prompt is
   offered and the server refuses a pickup command (`sane`).
 
-### The battery in the hands
+### The battery in the hands (built 2026-12-03, not played)
 
-- **Given:** the place's own battery (registry id 120 + place: no state of its own) is put in
-  his hands by replaying the switch as the pickup's install does (`deactivate(1)` of the gun,
-  `forget_active_object`, held = pending = the battery, `set_user`, `initialize` (its take: the
-  native 0.5 s take state, then the carry), `activate(1)`), at the kill's tick, or at the
-  spawn. It never lies in the world.
-- **Kept:** at `tick_active_object`'s entry (0x2D7650, before the carry's fsm tick), while a
-  living player on the battery rung holds his battery, his pending item is set back to it:
-  the Drop key, a fire press, the weapon keys, the quick slots and a broken hand only ever set
-  the pending item, so none of them starts the put (`is_user_switching` 0x301B30). At his death
-  the native let-go runs (`on_holder_death` 0x2FCA50), and the battery, dropped, is taken out of
-  the world at once (`remove` 0x300690) instead of lying there; at his respawn it is given again.
-  A leaver's is taken out the same way. (A dead player keeping it in his hands would fail the
-  world check's held-object test.)
+The battery goes in through the game's own switch, as a weapon key's gun does; nothing of ours
+moves an object in or out of the hands, and nothing of ours is kept between ticks. What the
+hands are to hold is derived each tick from the world alone: the place's rung (the rule's state)
+and its held and pending ids (`base_player` +128h, +12Ch, saved as registry ids). So every game,
+a late joiner, a game resynced or rolled back and a replay reach the same hands at the same tick.
+
+- **The battery:** the place's own, the gather cook's battery registered at 120 + place (the
+  mode's config makes 20: `victory_items_count`; `set_game_world_core` 0x313F50 registers them
+  after the places' weapons). It never lies in the world. Ours is told by its rule (+2ACh, the
+  class-482 rule of the race) and its vtable (a battery's).
+- **Given** (`arms_race::on_player_tick`, at `freeze.player_tick`: base_player::tick's entry, each
+  tick of each player): a living player in the world on the battery rung whose battery is neither
+  held nor pending gets it pending, and m_need_to_select_animations (+33Eh) set as set_input sets
+  it for a changed input, so this tick's tick_animations runs tick_active_object and the gun in
+  hands starts its hide now.
+- **Taken:** tick_active_object (0x2D7650) asks the pending object whether it may be held twice:
+  before the held object's update (0x2D766D) and once the held one may be put away (0x2D76BC).
+  The battery's own ask (`can_be_activated` 0x300D40) says yes only through a use: no user (+8)
+  and the player's use node (`usable_user` at +130h) on its usable (+14h) or its container
+  (+1A8h); a no puts the held object back as pending (0x2D7673, 0x2D76C2). Two lohooks at those
+  asks (`arms_race.may_take` 0x2D7668, `arms_race.may_switch` 0x2D76B7) say yes for a living
+  battery-rung player's own battery and go on past them; any other object is asked as before. So
+  the gun holsters as for a weapon key (a gun firing or drawing is not ready: the switch waits),
+  and the game's own switch (0x2D76D0) puts it away (`deactivate(1)`, `forget_active_object`)
+  and takes the battery (held = pending, `set_user`, `initialize`: its take state, the
+  inventory's `m_carried_item` +178h, then `activate(1)`). No use is made: the use's node, its
+  point and `update_use`'s distance test (0x300830, 2 m) never come into it.
+- **Kept** (the same reconcile at `freeze.player_tick` and at `pickup.tick_active`,
+  tick_active_object's entry, before the held battery's update looks at the pending object):
+  while he holds it, anything else made pending (a weapon key, a quick slot, the Drop key or a
+  fire press while carrying, `process_quick_slots` 0x2D8E73; a broken hand's fallback, 0x2D7744)
+  is replaced by the battery before the carry sees it. The carry state never lets a living
+  holder put it away by itself (`is_ready_to_be_deactivated` 0x301270: the carry's says yes only
+  for a dead user, 0x338E90).
+- **His death and his leaving:** the game's own let-go (`on_holder_death` 0x2FCA50: nothing
+  pending; the dead holder's switch then deactivates it with a drop, 0x300F40; a leaver's
+  `base_player::remove(1)` the same). The drop lays it at his feet (vtable +B4h, 0x246630 ->
+  0x300E50) and our lohook right after (`arms_race.battery_dropped` 0x301098, its user still
+  set) takes it out of the world at once with its own remove (vtable +A0h, 0x2466E0 -> 0x300690:
+  its body and usable object out, its models out of the scene, the user's deferred drop hook
+  cleared). A world's load that puts away a battery this game had in hands (0x2DB669 calls its
+  deactivate with 1) is the same drop. At his respawn he holds his kit's gun, which the next
+  tick's reconcile holsters for the battery (about the draw and the hide, then the 0.5 s take).
+- **In the world:** the carrier's, as in the native battery modes: the inventory saves the
+  carried battery's id and the battery's own state (0x2FE3A6..0x2FE3F3: its user's place, its
+  machine), and a load restores it there (the held id resolved and `set_user` 0x2DB67B, then the
+  inventory's 0x2FE5C2..0x2FE5DC). srp-validate's mode 20 already asks that a carried battery be
+  the carrier's own (120 + place) and his place on the battery rung; a pending battery is a
+  registered battery (`Registry::batteries`).
+- **No carrier mark** (`player_icons.carrier_mark`, after Artifact Hunt's: the icon record's
+  carry flag left 0) and no "bring the battery to your base" at one's own take
+  (`game_world_ui.bring_to_base`, after Catch the Artifact's).
 - **The strike:** patch 143's, unchanged.
+- **Not used:** patch 85's install, any write of the held object, the use. The old plan here
+  (replay the switch's calls at the kill's tick; reset the pending object at
+  tick_active_object's entry) is the second half of what is built; its first half was a forced
+  swap, which patch 85 learned not to make (83Lb41's crashes, `weapon_pickup.md`).
 
 ### Patch 279 as built (2026-12-03)
 
@@ -225,47 +272,69 @@ his. Status: spec and design (2026-12-03); what is built is said at the end.
   battery strike won); the hud calls `root.arms_race_update(rung, togo)` and
   `root.arms_race_rungs(r0..r19)`, the welcome (`st_start_match_welcome_message_20`) and the end
   messages (`st_finish_match_mode_20_winner_message` and `_loser_message`: the strike's winner, or
-  at the time limit the leaders by progress); the world check's mode 20. Checked by
-  `check_arms_race_026g.py` (Unicorn, 6/6: the options' ladder entry read as own sides with the
-  spawn history, a cut ladder and a shared item refused, the kd rule counting every kill, mode 19
-  after it as before), `check_catch_battery_026g.py` unchanged (42/42), `check_free_for_all_026g.py`
-  and `check_world_check_026g.py` passing, the patches crate's tests, and one exe build.
-- **Not built:** the rung's gun and the battery put in the hands ("A gun in the hands", "The
-  battery in the hands" above). Until they are, every player plays the ladder's first gun all
-  match (the kits' own), and a rung past the first is counted but not held: the mode is not
-  playable as a gun game yet. The rule's state says what each place's hands are to hold
-  (`arms_race::held_by_rung`); the arming is to be a reconcile from it at `pickup.tick_active`
-  (each living player each tick: start the switch to his rung's gun when his slot 7 holds another,
-  through a ladder recipe in patch 85's record, so that a world's load installs it as a pick), and
-  for the battery the native take (inserted at his feet, then `use_initialize` 0x3007E0) kept by
-  resetting his pending object at the same site.
-- **Why the arming stopped here (2026-12-03, read in the exe):**
-  - *The battery.* The native switch (tick_active_object 0x2D7650) asks the pending object's slot
-    0 twice (0x2D766D, 0x2D76BC) and puts the held one back as pending when it says no; the
-    battery's slot 0 (0x300D40) says yes only with no user (+8) and the player's use node's object
-    (+134h) the battery (+14h, or its container +1A8h). So a battery is held only through a use:
-    `use_initialize` 0x3007E0 (the node linked in the battery's users, the start point and eye
-    offset in the node, then `set_target`). Each tick `base_player::update_use` 0x2D86A0 asks the
-    battery's `update_use` 0x300830 (no broken hand; the start's eye offset carried with the feet
-    within the use distance of the point) and ends the use (+40h) on no. A battery out of the
-    world has no point of its own, and the gun's holster lasts several ticks while the player runs:
-    the use would end before the switch unless the point and the use are made again every tick.
-    Writing +134h alone would leave a node the battery's users list does not hold for +40h to
-    unlink. Neither is proven safe, and the use's state is in the world's player bytes (a late
-    joiner or a rollback mid-holster loads it). Needed first: read +40h (the use's end) and the
-    node's world bytes, then a Unicorn case of the give, the holster ticks and the end of a use.
-  - *The gun.* Patch 85's install with its switch is the way, but its pickup is driven by a
-    command (an input) and a drop: a ladder pick needs a recipe of its own in the record (kit 3,
-    the gun's index in the place bits: a world-format change of the record and srp-validate's view
-    of it), a take without a drop, the cook of a ladder item from the player's own profile
-    (`gun_cook::ProfileCopy` with slot 7 and 8 rewritten), its cache entries (`At`, `mark_held`,
-    `release_where`) and `before_world_load` taught the new recipe, the drops and prompts off in
-    mode 20, and a reconcile each tick at `pickup.tick_active`. Every part touches the code behind
-    the live desyncs of revisions 41, 42 and 47 (`weapon_pickup.md`), and its Unicorn harness
-    (`check_weapon_pickup_026g.py`) already fails at the PR's base (stage 2b, the prompt's hud
-    call) before any change of this patch.
-- **Unverified:** patch 270's slots for mode 20 driven through their native callers (Unicorn drove
-  patch 142's part only); everything in a game.
+  at the time limit the leaders by progress); the world check's mode 20; the battery in the hands
+  (above); no weapon drop at a death in mode 20 (`weapon_pickup::died`: no drop recorded, so no
+  copy cooked, no prompt, every pickup refused in every game alike; the server refuses the
+  command too).
+- **A local test's start:** `SKHID_ARMS_RACE_RUNG=<1..16>` in every game of the test (run.py
+  passes its own environment to its clients) starts every place on that rung (16 the battery),
+  read at the rule's create; unset in players' games. A game without it differs at the first
+  world and is resynced to the others'.
+- **Checks:** `check_arms_race_026g.py` (Unicorn, 21/21: the first six as before; then on
+  `check_catch_battery`'s harness a mode-20 config through the gather cook's results with twenty
+  batteries registered from 120 and the rule's state read through slot 16: the tick's give and
+  look, tick_active_object run whole through a gun not ready and then ready with the game's own
+  switch calls in order, the original exe's own ask of a battery with no use putting the gun back,
+  a weapon key undone at the tick and at tick_active_object's entry, a dead holder left alone, a
+  dropped battery taken out (another rule's not), no carrier mark, no "bring to base");
+  `check_catch_battery_026g.py` 42/42 unchanged; `check_free_for_all_026g.py`,
+  `check_artefact_hunt_026g.py` (55/55), `check_freeze_tag_026g.py` and
+  `check_weapon_pickup_026g.py` passing (the shared sites given explicit orders); the patches
+  crate's tests (754); one exe build (`tools/test-build 83 <folder> exe`). The crate's Clippy
+  reports 17 errors in files this PR does not touch (rt.rs, png.rs, quick_keys.rs and others),
+  none in its own.
+- **check_weapon_pickup_026g.py's stage 2b** failed since 9de36a2c2 (2026-11-12): that commit
+  made `GameWorldUi::places` read the places from the match wrapper's options (game world +4D4Ch,
+  then +124h), as the game's own ui does (0x23B42C..0x23B435), and the harness never set +124h,
+  so the prompt's place test (`weapon_pickup::allowed`) refused every drop and no hud call came.
+  The harness now sets it and the whole check passes. The game was not affected: in a game the
+  wrapper's +124h is the options (its constructor 0x2D55B0), so live pickups were not broken by it.
+- **Not built: the rung's gun.** Every player keeps his kit's gun (the ladder's first) until the
+  battery rung: the ladder's rungs are counted (a kill counts only with the rung's gun, so from
+  the second rung on only the kit's gun 1 is held and no ladder kill can be made). The mode is not
+  playable as a gun game yet; the battery rung is (reach it with `SKHID_ARMS_RACE_RUNG=16`).
+- **The gun's arming, the plan** (patch 85's machinery: "A gun in the hands" above):
+  1. A ladder recipe in patch 85's record: a pick's byte with kit 3 (free today: kits are 0..2)
+     names the ladder's gun `n` in its place bits (`n + 1`, 1..15), cooked from the picker's own
+     profile. A world-format change: `weapon_pickup::Record`'s decode, srp-validate's record view
+     (`Registry::of`'s picks, the own kit set aside) and the server's reading of a pick (its kit
+     stacks for autobuy) in the same PR.
+  2. The cook: `gun_cook::ProfileCopy` of the player's profile with the kit's slot 7 the ladder's
+     gun item and slot 8 its ammunition item (every other slot FFFFh), its key the gun (every
+     place's copy is the same: the server gives every profile the same items). All 15 cooked at
+     the match's load in every game (the meshes, textures and animations loaded before play),
+     the next one cooked in the background for each place entering a gun; never at the kill on
+     the main thread (patch 277's join freeze).
+  3. The reconcile at `freeze.player_tick` beside the battery's: a living player whose slot 7
+     does not hold his rung's gun has a ladder pickup started as patch 85's command does (the gun
+     registered under the pending id, pending, the record's `pending` with the ladder recipe,
+     +33Eh), with no drop taken; the switch is patch 85's (`pickup.switch`: install, deadline,
+     hold fire). At a respawn the record is empty (`Record::respawned`), so the same reconcile
+     starts the rung's gun after the spawn.
+  4. Loads: patch 85's loaded-record path with the new recipe (`before_world_load` cooks a ladder
+     recipe a world names; `let_go`, `reuse`, `mark_held`, `release_where` keyed by it).
+  5. Unicorn: `check_weapon_pickup`'s harness (now passing) with a ladder recipe: the reconcile's
+     start, the switch, a rollback into the holster, a late joiner's load mid-holster and after,
+     a respawn; and `world-check` over worlds of a local match.
+  Every part touches the code behind the live desyncs of revisions 41, 42 and 47
+  (`weapon_pickup.md`): it needs its own careful PR-sized piece of work and a played match.
+- **Unverified:** everything in a game: the battery's take from a holstering gun, the hold, a
+  death and the respawn's give, a late joiner and a resync while someone holds it, a replay; what
+  the game's own battery events (the take and drop events of `initialize` and `deactivate`, core
+  +12740h) show in the kill feed of a free-for-all (the viewer's own "bring the battery to your
+  base" is quieted; another player's take may show the battery modes' lines); patch 270's slots
+  9, 11 and 16 for mode 20 are now driven through their native callers, slots 13, 15 and the tick
+  for mode 20 not.
 
 ### srp-validate
 
@@ -294,6 +363,32 @@ his. Status: spec and design (2026-12-03); what is built is said at the end.
 - To measure in the first local match: the arenas' use at the load and after a full ladder
   (`SKHID_MEMORY_PROFILE=on`, the cook's log lines), on the largest Free for all map with 16
   players.
+
+## A local test for the owner (not run: needs his go)
+
+- **Build:** `tools/test-build 83 <folder> exe server --slow content` (the exe of this branch, the
+  debug server, and the content: the edit list `arms-race-maps-1.json`'s 49 configs, the texts,
+  the hud and lobby movies; ~20 min for the content). The setup's server config: mode 20 in its
+  pool (`SRP_MATCH_MODES=20`, as for mode 19).
+- **Start on the battery:** `SKHID_ARMS_RACE_RUNG=16 python3 srp-026g/scripts/local-clients/run.py
+  ...` (two clients, any Free for all map; the variable reaches every client run.py starts).
+  Without it the match starts on the first gun.
+- **What he should see** (rung 16 from the start):
+  - the hud line "16/16 · battery", Tab's rung column 16 for everyone;
+  - at the countdown's end the gun in hands holsters and the battery is taken (about the hide,
+    then 0.5 s): the battery in both hands, no gun;
+  - the weapon keys, the wheel, the quick-slot keys, the Drop key and the fire key do nothing to
+    it; the melee key strikes with it (patch 143);
+  - killed: no battery lies by the body; at the respawn the kit's gun is drawn, holstered at once,
+    and the battery taken again;
+  - one kill by a strike: the winner's message for him, the loser's for the other, the match ends
+    after the usual delay;
+  - no marker over a holder's head through walls; no "bring the battery to your base".
+- **Then without the variable** (`SKHID_ARMS_RACE_RUNG` unset): the first gun all match; kills
+  with it move rung 1 to rung 2 ("1/16 · 1 kill", "2/16 · 2 kills") and no further, since the
+  next guns are not given yet; no gun drops at a death.
+- **After it:** the match's worlds checked (`tools/check world-check world-drift` over the local
+  recordings) before merge; a late join (a third client) while someone holds the battery.
 
 ## Release
 
