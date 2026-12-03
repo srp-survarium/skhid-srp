@@ -143,7 +143,8 @@ use udp_transport::PacketLog;
 pub use patch_check::{check_min_patch_revision, min_patch_revision_from_env};
 pub use play::{LiveView, MatchHost, MatchPlayer, MatchSetup, MatchTicket, match_profile};
 
-/// The modes played when `SRP_MATCH_MODES` is unset: all the client has but Catch the Battery,
+/// The modes played when `SRP_MATCH_MODES` is unset: all the client has but Catch the Battery and
+/// Arms Race (20, the same way),
 /// which a free-for-all card draws as it draws a twist, on its map of the free-for-all's level and
 /// weather (the owner, 2026-12-02: "it should be ffa: catch the battery"; `twist::SHARES`). Named
 /// in `SRP_MATCH_MODES` (19), its maps are a pool's as a mode of their own: a local test's way to

@@ -368,6 +368,7 @@ impl Sim {
             artefact_hunt: hunt.as_ref().map(snapshot::ArtefactHunt::of),
             // Catch the Battery's rule is not written by the scripted clients.
             catch_the_battery: None,
+            arms_race: None,
             kills_deaths,
             team_respawn: self
                 .team_respawn_from

@@ -196,6 +196,18 @@ pub fn used(
     used
 }
 
+/// [`used`] in an Arms Race match (`arms-race.md`): its kits held the account's armour and pockets but
+/// no gun and no ammunition of its own (the ladder's is nobody's), so no ammunition is charged, and
+/// without a block nothing (the shot counters were of the ladder's guns).
+pub fn used_in_arms_race(account: &Account, supplies: Option<&Supplies>, shots: &[u32], respawns: u32) -> Vec<(u16, u32)> {
+    if supplies.is_none_or(|supplies| supplies.alive && !supplies.inventory_read) {
+        return Vec::new();
+    }
+    let mut used = used(account, supplies, shots, respawns, None);
+    used.retain(|&(dict_id, _)| !is_ammo(dict_id));
+    used
+}
+
 /// What a step of the shop (a clip of ammo, else one item) of `dict_id`
 /// costs the account, if it may buy it: the shop's price from a seller
 /// whose level it has, or nothing for a stack the game prices at nothing.

@@ -34,8 +34,8 @@ his. Status: spec and design (2026-12-03); what is built is said at the end.
   - The guns **(pick)**: those Roulette deals from (`roulette::Pool`): whole items, no golden or
     premium copy of another; a pistol is held in one hand (the Kashtan is no pistol). Bare: no
     attachment, no bonus, unworn; a sniper rifle keeps the scope its config names.
-  - The draw **(pick)**: by the match server at the match's creation, from the match's seed (the
-    options' seed), written into the options (below): every game, a late joiner and a replay read
+  - The draw **(pick)**: by the match server at the match's creation (a random draw, as the Keeper's
+    artefact's), written into the options (below): every game, a late joiner and a replay read
     the same ladder; nothing is drawn in the game.
 - **A rung:** the player's only firearm is the rung's gun, in weapon slot 7; slot 10 is empty
   **(pick)**. Its ammunition is the highest the gun fires (Roulette's), a shotgun's buckshot, as
@@ -91,7 +91,7 @@ his. Status: spec and design (2026-12-03); what is built is said at the end.
     Station (Racket only) not, as Catch the Artifact.
   - No private room plays it (their free-for-all is plain), no plain Play, no clan match, no bots.
   - `SRP_MATCH_MODES` may name 20 for a local test: its maps become a pool's, as mode 19's.
-- **Mode** **(pick, as mode 19)**: mode 20, rule class 483, lobby number 20, its own configs
+- **Mode** **(pick, as mode 19)**: mode 20, rule class 482 (shared with mode 19, below), lobby number 20, its own configs
   `game_modes/arms_race/<map>_20.options`, made by `scripts/mode-maps/make.py --arms-race` from the
   49 Free for all configs, on their projects unchanged, maps_dict 650-698. Why a mode and not a
   twist on Free for all's configs: the rule's state must be in the world, and a world's rules are
@@ -135,10 +135,26 @@ his. Status: spec and design (2026-12-03); what is built is said at the end.
 
 ### The rule in the world (exe, patch 279)
 
-- **Class 483**, a copy of the client gather cook as mode 19's 482 (its batteries are the native
-  objects the battery rung needs: `victory_items_count` 20 in the configs, one a place, cooked at
-  the match's load). Slots 11, 13, 15, 16 and 20 ours as 482's; no battery is put in the world
-  except into a battery rung's hands.
+- **Class 482, shared with Catch the Artifact** (patch 270; my pick of 2026-12-03, accepted by the
+  worker leading the PR): 482's cook and rule are generated copies of the client gather cook's and
+  rule's vtables, wired through `sites_026g.tsv` (`ctb_cook.*`, `ctb_rule.*`), and the gather
+  cook's two lohooks (`gather_cook.spawners`, `.containers`) recognise that one cook by its
+  address; a class 483 would need a second static cook, second vtable copies and those lohooks
+  told about it, for a rule of 21 bytes. So mode 20's configs list rules 93, 91, 482, 94 with
+  `parameters.victory_items_count` 20 (one battery a place, registry ids 120 + place, cooked at the
+  match's load) and no `catch_battery` table.
+  - **The hand-off** is decided once, at the options' read: patch 142 reads srp's entry 11 into
+    its goal (`Goal::Ladder(ladder)`), and `arms_race::rule_482` gives the closed
+    `Rule482 { CatchTheArtifact, ArmsRace(Ladder) }` from it. Patch 270's create (slot 9),
+    set_core (11), serialize (15) and deserialize (16) hand a mode-20 match to `arms_race.rs` and
+    play mode 19's as before; size (10) is the same object's; select_spawners (20) and
+    match_ready (13) do nothing for either; the tick delegate is 482's, which finds no Catch
+    the Artifact state in a mode-20 match and does nothing. Mode 20's create reads
+    `victory_items_count` alone (it must be 20) and stops the game on anything else.
+  - **The world check** (patch 87) tells the two apart by the options alone: a rule of type 7 is
+    mode 20's when patch 142 read the ladder (`world_context::from_client`'s `arms_race`), with
+    up to 20 batteries, else mode 19's (at most 16, as before).
+  - No battery is put in the world except into a battery rung's hands.
 - **The state:** `arms_race_rule::Rule` (the crate `crates/arms-race-rule`, one transition
   function `Rule::step` from (state, event) to (state, action), total over its one event): each
   place's rung and the outcome, 21 bytes and `m_size` in the rules blob between the respawn rule
@@ -198,6 +214,58 @@ his. Status: spec and design (2026-12-03); what is built is said at the end.
   A leaver's is taken out the same way. (A dead player keeping it in his hands would fail the
   world check's held-object test.)
 - **The strike:** patch 143's, unchanged.
+
+### Patch 279 as built (2026-12-03)
+
+- **Built and checked:** the hand-off of class 482 (above); the rule's state in the world (slots 15
+  and 16, `Rule::fields` and `Rule::read_head` with `m_size`); the kill at `player.killed_event`
+  (order 3, after the ragdoll's and Scavenger's; the frame's bullet at +54h, PROVEN by the push at
+  0x2D9EFF and the load at 0x2DA179) stepping the rule in play only; patch 142's `Goal::Ladder`
+  (own sides, spawns and their history, voice; no kill target, the kd rule's kills frozen once a
+  battery strike won); the hud calls `root.arms_race_update(rung, togo)` and
+  `root.arms_race_rungs(r0..r19)`, the welcome (`st_start_match_welcome_message_20`) and the end
+  messages (`st_finish_match_mode_20_winner_message` and `_loser_message`: the strike's winner, or
+  at the time limit the leaders by progress); the world check's mode 20. Checked by
+  `check_arms_race_026g.py` (Unicorn, 6/6: the options' ladder entry read as own sides with the
+  spawn history, a cut ladder and a shared item refused, the kd rule counting every kill, mode 19
+  after it as before), `check_catch_battery_026g.py` unchanged (42/42), `check_free_for_all_026g.py`
+  and `check_world_check_026g.py` passing, the patches crate's tests, and one exe build.
+- **Not built:** the rung's gun and the battery put in the hands ("A gun in the hands", "The
+  battery in the hands" above). Until they are, every player plays the ladder's first gun all
+  match (the kits' own), and a rung past the first is counted but not held: the mode is not
+  playable as a gun game yet. The rule's state says what each place's hands are to hold
+  (`arms_race::held_by_rung`); the arming is to be a reconcile from it at `pickup.tick_active`
+  (each living player each tick: start the switch to his rung's gun when his slot 7 holds another,
+  through a ladder recipe in patch 85's record, so that a world's load installs it as a pick), and
+  for the battery the native take (inserted at his feet, then `use_initialize` 0x3007E0) kept by
+  resetting his pending object at the same site.
+- **Why the arming stopped here (2026-12-03, read in the exe):**
+  - *The battery.* The native switch (tick_active_object 0x2D7650) asks the pending object's slot
+    0 twice (0x2D766D, 0x2D76BC) and puts the held one back as pending when it says no; the
+    battery's slot 0 (0x300D40) says yes only with no user (+8) and the player's use node's object
+    (+134h) the battery (+14h, or its container +1A8h). So a battery is held only through a use:
+    `use_initialize` 0x3007E0 (the node linked in the battery's users, the start point and eye
+    offset in the node, then `set_target`). Each tick `base_player::update_use` 0x2D86A0 asks the
+    battery's `update_use` 0x300830 (no broken hand; the start's eye offset carried with the feet
+    within the use distance of the point) and ends the use (+40h) on no. A battery out of the
+    world has no point of its own, and the gun's holster lasts several ticks while the player runs:
+    the use would end before the switch unless the point and the use are made again every tick.
+    Writing +134h alone would leave a node the battery's users list does not hold for +40h to
+    unlink. Neither is proven safe, and the use's state is in the world's player bytes (a late
+    joiner or a rollback mid-holster loads it). Needed first: read +40h (the use's end) and the
+    node's world bytes, then a Unicorn case of the give, the holster ticks and the end of a use.
+  - *The gun.* Patch 85's install with its switch is the way, but its pickup is driven by a
+    command (an input) and a drop: a ladder pick needs a recipe of its own in the record (kit 3,
+    the gun's index in the place bits: a world-format change of the record and srp-validate's view
+    of it), a take without a drop, the cook of a ladder item from the player's own profile
+    (`gun_cook::ProfileCopy` with slot 7 and 8 rewritten), its cache entries (`At`, `mark_held`,
+    `release_where`) and `before_world_load` taught the new recipe, the drops and prompts off in
+    mode 20, and a reconcile each tick at `pickup.tick_active`. Every part touches the code behind
+    the live desyncs of revisions 41, 42 and 47 (`weapon_pickup.md`), and its Unicorn harness
+    (`check_weapon_pickup_026g.py`) already fails at the PR's base (stage 2b, the prompt's hud
+    call) before any change of this patch.
+- **Unverified:** patch 270's slots for mode 20 driven through their native callers (Unicorn drove
+  patch 142's part only); everything in a game.
 
 ### srp-validate
 

@@ -21,9 +21,10 @@ use super::racket::free_bags;
 use super::roulette::{Band, Pool, pick};
 use super::twist::STORE_LIVES;
 
-/// The rule's resource class (`arms-race.md`, "The rule in the world"): its cook is a copy of the
-/// gather rule's, as Catch the Artifact's 482.
-pub const RULE_CLASS: u16 = 483;
+/// The rule's resource class (`arms-race.md`, "The rule in the world"): Catch the Artifact's 482, whose
+/// cook the exe hands to Arms Race by the options' entry 11. Mode 19 and mode 20 are told apart by
+/// their configs' `mode.mode` alone, never by the class or the rule's bytes.
+pub const RULE_CLASS: u16 = super::catch_battery::RULE_CLASS;
 
 /// The rule classes an Arms Race config loads (`mode.rules`), in its world's order: the timelimit
 /// (93), the respawn rule (91), the rule ([`RULE_CLASS`]), the kd stats (94). The configs' are
@@ -237,6 +238,49 @@ pub fn read_back(middle: &[u8]) -> Option<(usize, &[u8], Rule)> {
     let read = Rule::read_back(middle).ok()?;
     let points_end = read.at.checked_sub(super::catch_battery::SPAWN_HISTORY_LEN)?;
     Some((points_end, &middle[points_end..read.at], read.rule))
+}
+
+/// How far a place climbed in a match: what its result carries (the match server's and the lobby's
+/// `PlayerResult::climb`) and what the winners and the ranking are judged by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Climb {
+    /// Still climbing: the ladder kills made to reach its rung (0 to 30, [`Rung::progress`]).
+    Climbing { progress: u8 },
+    /// Its battery strike won the match.
+    Won,
+}
+
+impl Climb {
+    /// A place's climb in `rule`.
+    pub fn of(rule: &Rule, place: Place) -> Self {
+        match rule.outcome() {
+            Outcome::Won(winner) if winner == place => Climb::Won,
+            _ => Climb::Climbing { progress: rule.rung(place).progress() },
+        }
+    }
+
+    /// What it ranks by: the progress, the win above the battery's 30.
+    pub const fn key(self) -> u8 {
+        match self {
+            Climb::Climbing { progress } => progress,
+            Climb::Won => GUNS as u8 * srp_validate::arms_race_rule::KILLS_A_GUN + 1,
+        }
+    }
+
+    /// The rung the results screen shows, 1 to [`RUNGS`] (`arms-race.md`, "Tab and results").
+    pub fn rung_number(self) -> u8 {
+        match self {
+            Climb::Climbing { progress } => Rung::of_byte(progress).map_or(1, Rung::number),
+            Climb::Won => RUNGS,
+        }
+    }
+}
+
+/// The winners' climb: the highest of `climbs`, the winners all who have it; `None` when nobody
+/// made a ladder kill (`arms-race.md`: "the leaders win: the most ladder kills made, at least
+/// one; ties share").
+pub fn top_climb(climbs: impl IntoIterator<Item = Climb>) -> Option<Climb> {
+    climbs.into_iter().max_by_key(|climb| climb.key()).filter(|climb| climb.key() > 0)
 }
 
 /// What a place ranks by first in Arms Race (`arms-race.md`, "Ranking"): the ladder kills made to

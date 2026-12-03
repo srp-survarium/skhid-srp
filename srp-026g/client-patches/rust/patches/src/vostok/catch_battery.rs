@@ -376,6 +376,16 @@ pub fn statistics_without_batteries(ctx: &Context<'_>) -> bool {
 /// A field of the rule's state through the game's writer of its size (as
 /// the gather rule's serialize writes its own): its bytes, and its name in
 /// the hash-mismatch dump.
+/// Patch 279's field (Arms Race's rule, which shares this class), written as [`write_field`] writes
+/// 482's.
+pub fn write_race_field(writer: &RuleWriter<'_>, field: srp_validate::arms_race_rule::Field, line: u32) {
+    let value = match field.value {
+        srp_validate::arms_race_rule::Value::U8(value) => catch_battery_rule::Value::U8(value),
+        srp_validate::arms_race_rule::Value::U16(value) => catch_battery_rule::Value::U16(value),
+    };
+    write_field(writer, catch_battery_rule::Field { name: field.name, value }, line);
+}
+
 pub fn write_field(writer: &RuleWriter<'_>, field: catch_battery_rule::Field, line: u32) {
     const FILE: &CStr = c"catch_battery.rs";
     const SERIALIZE: &CStr = c"srp::catch_battery_rule::serialize";

@@ -274,6 +274,7 @@ pub fn match_result(result: matches::MatchResult) -> rewards::MatchResult {
                 supplies: player.supplies,
                 weapons: player.weapons,
                 held: player.held,
+                climb: player.climb,
             })
             .collect(),
     }

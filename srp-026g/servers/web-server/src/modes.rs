@@ -17,6 +17,7 @@ use std::collections::BTreeSet;
 use std::fmt::Write;
 
 use srp_validate::world::freeze;
+use survarium::v026g::arms_race;
 use survarium::v026g::cowboy::{self, Variation};
 use survarium::v026g::dictionary::{Dictionary, MapId};
 use survarium::v026g::item_params;
@@ -160,6 +161,7 @@ fn anchor(mode: LobbyMode) -> &'static str {
         LobbyMode::Plain(GameMode::FreezeTag) => "freeze-tag",
         LobbyMode::Plain(GameMode::ArtefactHunt) => "artifact-hunt",
         LobbyMode::Plain(GameMode::CatchTheBattery) => "catch-the-battery",
+        LobbyMode::Plain(GameMode::ArmsRace) => "arms-race",
         LobbyMode::Racket => "racket",
         LobbyMode::Cowboy(Variation::Colt) => "saloon",
         LobbyMode::Cowboy(Variation::WinchesterAndColt) => "saloon-winchester",
@@ -318,6 +320,15 @@ fn mode_rules(lang: Lang, mode: GameMode, maps: &[&MapMode]) -> Vec<String> {
                 )],
             ),
             lang.tf("Time limit {0}: the longest held time wins.", &[("0", &time)]),
+            respawn_line,
+        ],
+        GameMode::ArmsRace => vec![
+            lang.tf(
+                "Everyone climbs the same ladder of {0} random guns, strongest first: two kills with each move you on.",
+                &[("0", &arms_race::GUNS.to_string())],
+            ),
+            lang.t("Then the battery, which you cannot put away or drop: one kill with its strike wins."),
+            lang.tf("Time limit {0}: the highest on the ladder wins.", &[("0", &time)]),
             respawn_line,
         ],
         GameMode::FreezeTag => vec![
@@ -499,6 +510,11 @@ fn version_rules(lang: Lang, mode: LobbyMode) -> Vec<String> {
             GameMode::CatchTheBattery,
             &maps::playable_in(GameMode::CatchTheBattery).collect::<Vec<_>>(),
         ),
+        LobbyMode::Plain(GameMode::ArmsRace) => mode_rules(
+            lang,
+            GameMode::ArmsRace,
+            &maps::playable_in(GameMode::ArmsRace).collect::<Vec<_>>(),
+        ),
         LobbyMode::Plain(_) => Vec::new(),
     }
 }
@@ -529,9 +545,11 @@ fn versions(lang: Lang, out: &mut String) {
         (LobbyMode::Roulette(Band::Low), Pick::Roulette),
         (LobbyMode::Pistols, Pick::Pistols),
         (LobbyMode::Plain(GameMode::CatchTheBattery), Pick::CatchTheBattery),
+        (LobbyMode::Plain(GameMode::ArmsRace), Pick::ArmsRace),
     ] {
-        if mode == LobbyMode::Plain(GameMode::CatchTheBattery)
-            && maps::playable_in(GameMode::CatchTheBattery).next().is_none()
+        // A version of its own maps only where the data has them.
+        if let LobbyMode::Plain(own @ (GameMode::CatchTheBattery | GameMode::ArmsRace)) = mode
+            && maps::playable_in(own).next().is_none()
         {
             continue;
         }

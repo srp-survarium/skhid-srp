@@ -1779,6 +1779,7 @@ survarium::medical_hit	item	0x40	ptr<survarium::item>	the item the hit came from
 survarium::killed_event_frame	time	0x44	u32	generate_killed_event's first argument by ESP at 0x2DA3DF: the hit's time (0x2DA3AD reads it there)
 survarium::killed_event_frame	killer	0x48	u8	its second: the killer's place, 0FFh none (0x2DA3B4)
 survarium::killed_event_frame	source	0x50	ptr<survarium::item>	its fourth: the item the kill came from (hit +40h; a grenade's own stack)
+survarium::killed_event_frame	bullet	0x54	ptr<survarium::bullet>	its fifth: the killing bullet, 0 none (a grenade, a trap, a fall; the caller hit_impl pushes its [ebp-4] at 0x2D9EFF; 0x2DA179 loads it as EBP from [esp+50h] past two pushes)
 survarium::image	trap_set_vtable	0xA044D4	u32	the game's booby_trap_set vtable (client class; technical-skills.md)
 survarium::image	trap_set_core_vtable	0xA14414	u32	booby_trap_set_core's vtable (ctor 0x305950); its +64h answers no grenade set
 survarium::item	trap_set	0x0	obj<survarium::booby_trap_set>	itself as a trap stack: only when its vtable is one of the two trap set vtables, which the reader checks first

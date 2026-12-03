@@ -349,7 +349,7 @@ pub fn relations(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Refusal
             let Some(battery) = state_of(place).and_then(|(_, state)| state.inventory().carried()) else {
                 continue;
             };
-            if usize::from(battery.id()) != player_tail::FIRST_BATTERY + place.index() {
+            if usize::from(battery.id()).checked_sub(player_tail::FIRST_BATTERY) != Some(place.index()) {
                 return relation(Part::Player(block.place), block.at, "another place's battery carried in Arms Race", place);
             }
             let rung = crate::arms_race_rule::Place::new(block.place).map(|place| race.rule().rung(place));

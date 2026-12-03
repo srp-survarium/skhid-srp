@@ -638,6 +638,7 @@ impl Server {
                             supplies: None,
                             weapons: Vec::new(),
                             held: None,
+                            climb: None,
                         })
                         .collect(),
                 });

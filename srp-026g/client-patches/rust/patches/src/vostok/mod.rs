@@ -86,6 +86,7 @@ pub mod run_log;
 pub mod melee;
 pub mod battery;
 pub mod artefact_hunt;
+pub mod arms_race;
 pub mod catch_battery;
 pub mod round_countdown;
 pub mod memory;

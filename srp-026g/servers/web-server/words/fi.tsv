@@ -1094,3 +1094,7 @@ Leave at 0, as every stock gun has it. Higher makes the view jerk back at once a
 How far the gun jumps back toward you on a shot while aiming. Only what you see: the bullets do not move.	Kuinka pitkälle ase hyppää laukauksessa sinua kohti tähdätessä. Vain kuva: luodit eivät liiku.
 How far the sight jumps up on a shot while aiming, in degrees (negative: down). Only what you see: the bullets do not move.	Kuinka paljon tähtäin hyppää laukauksessa ylös tähdätessä, asteina (negatiivinen: alas). Vain kuva: luodit eivät liiku.
 How far the sight jumps to the right on a shot while aiming, in degrees (negative: left). Only what you see: the bullets do not move.	Kuinka paljon tähtäin hyppää laukauksessa oikealle tähdätessä, asteina (negatiivinen: vasemmalle). Vain kuva: luodit eivät liiku.
+FFA: Arms Race	FFA: Asevarustelu
+Everyone climbs the same ladder of {0} random guns, strongest first: two kills with each move you on.	Kaikki kiipeävät samoja {0} satunnaisen aseen tikkaita, vahvimmasta alkaen: kaksi tappoa kullakin vie eteenpäin.
+Then the battery, which you cannot put away or drop: one kill with its strike wins.	Sitten akku, jota et voi laittaa pois tai pudottaa: yksi tappo sen iskulla voittaa.
+Time limit {0}: the highest on the ladder wins.	Aikaraja {0}: korkeimmalle tikkailla noussut voittaa.

@@ -1,0 +1,35 @@
+# Patch 279: Arms Race, mode 20 (docs/notes/arms-race.md, "The rule in the
+# world"). The rule object is patch 270's class 482: its create, set_core,
+# serialize and deserialize hand a mode-20 match over to arms_race.rs (the
+# options' entry {11, 91, the ladder}, read by patch 142 into
+# arms_race::Rule482). Its sides, spawns and voice are patch 142's.
+name = "arms_race"
+patch = 279
+
+# the kill: after the ragdoll's (1) and Scavenger's (2)
+[[hook]]
+site = "player.killed_event"
+handler = "on_killed"
+order = 3
+
+# the hud: the rung and the rungs, the end's message; told again at a
+# match's start; the welcome
+[[hook]]
+site = "player_icons.update_start"
+handler = "on_update_icons"
+order = 8
+
+[[hook]]
+site = "hud.initialize_match"
+handler = "on_initialize_match"
+order = 6
+
+[[hook]]
+site = "game_world_ui.welcome"
+handler = "on_welcome"
+order = 4
+
+[[hook]]
+site = "game_world.deactivate"
+handler = "on_deactivate"
+order = 8

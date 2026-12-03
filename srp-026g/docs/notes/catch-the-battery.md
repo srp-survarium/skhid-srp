@@ -435,6 +435,11 @@ rule's bytes, little-endian, one definition in the crate for the game's serializ
 
 ### The implementation (patch 270)
 
+- **482 serves mode 20 too** (Arms Race, patch 279, `arms-race.md`, "The rule in the world"): its
+  create, set_core, serialize and deserialize hand a match whose options carry the ladder entry 11
+  (decided once at the options' read, `arms_race::Rule482`) to `arms_race.rs`; a mode-19 match is
+  played as before (`check_catch_battery_026g.py` unchanged, 42/42 on the build with patch 279).
+
 Built on 2026-12-01: the arena links and an exe builds with it (`link_026g.py`, `patch_026g.py`);
 `cargo check` of the client crate, the rule's crate and srp-validate. No check of any kind was run
 (no Unicorn, no `cargo test`), and nothing in a game.

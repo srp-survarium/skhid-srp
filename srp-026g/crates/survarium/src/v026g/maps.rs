@@ -1778,6 +1778,31 @@ mod tests {
         assert_eq!(GameMode::of_config(13, None), Ok(Some(GameMode::ArtefactHunt)));
     }
 
+    /// Arms Race's config has Catch the Artifact's rule classes (482, which the exe hands to Arms Race
+    /// by the options' entry 11): the two are told apart by `mode.mode` alone. Mode 20's needs no
+    /// `catch_battery` table; mode 19's still does.
+    #[test]
+    fn an_arms_race_map_is_played_from_its_data_and_told_from_mode_19_by_its_mode() {
+        let added = fixtures::AddedMap {
+            id: MapId::new(650),
+            config: "arms_race/level_12_day_8.options",
+            mode: RuleMode::ArmsRace.number(),
+            ..fixtures::AddedMap::level_12_tdm()
+        };
+        let table = fixtures::table_of(&fixtures::with_map(&added)).unwrap();
+        let map = *table.iter().find(|map| map.id == added.id).unwrap();
+        assert!(map.is_playable());
+        assert_eq!((map.mode, map.mode.lobby_number(), map.mode.sides()), (GameMode::ArmsRace, 20, Sides::Own));
+        assert_eq!(map.rules, [93, 91, 482, 94]);
+        assert_eq!(map.victory_items_count, super::super::arms_race::BATTERIES);
+        assert!(map.solo_respawn_points > 0);
+        assert!(map.catch_battery.is_none());
+        // The same config as mode 19 lacks the Catch the Artifact table: it stops the data.
+        let catch = fixtures::AddedMap { mode: RuleMode::CatchTheBattery.number(), ..added };
+        let message = fixtures::table_of(&fixtures::with_map(&catch)).unwrap_err().to_string();
+        assert!(message.contains("seconds_to_win"), "{message}");
+    }
+
     #[test]
     fn an_artefact_hunt_config_the_rule_refuses_stops_the_data() {
         let mode = || ConfigValue::Named(fixtures::artefact_hunt_mode());

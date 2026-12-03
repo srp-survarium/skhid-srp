@@ -3978,6 +3978,7 @@ impl Game {
         let late_inputs = self.settings.late_inputs;
         let reach = self.late_relay_reach(index);
         let places = u8::try_from(self.players()).unwrap_or(u8::MAX);
+        let arms_race = self.game_mode() == RuleMode::ArmsRace;
         let kits = self.formed.profiles.get(index).map(|profile| profile.kits.as_slice()).unwrap_or_default();
         let Some(peer) = self.peers[index].as_mut() else {
             return;
@@ -4021,6 +4022,10 @@ impl Game {
         let refused = match srp_validate::messages::input(input.rotation) {
             Err(reason) => Some(reason.to_string()),
             Ok(()) if !weapon_pickup::sane(input.actions, places) => Some("a pickup or corpse shot of no place of the match".into()),
+            // Arms Race has no pickup (`arms-race.md`, "Dropped guns"): its client offers none.
+            Ok(()) if arms_race && weapon_pickup::command(input.actions).is_some() => {
+                Some("a pickup in Arms Race".into())
+            }
             // Client patch 180: a throw-back (Return to Sender) from a player none of whose kits
             // has the skill; the client sends one only from a kit that has it
             // (`technical_skills::throw_back::sane`, its twin).
@@ -4734,6 +4739,13 @@ impl Game {
                     .and_then(|read| read.catch_the_battery.as_ref())
                     .zip(self.formed.played.map().catch_battery)
                     .is_some_and(|(rule, params)| rule.reached(params.limits())),
+                // Arms Race's is its rule's: a battery strike won (`arms_race_rule::Outcome::Won`), the end
+                // delay after it; else the time limit.
+                RuleMode::ArmsRace => decoded
+                    .rules
+                    .as_ref()
+                    .and_then(|read| read.arms_race.as_ref())
+                    .is_some_and(|rule| matches!(rule.outcome(), survarium::v026g::arms_race::Outcome::Won(_))),
                 RuleMode::Batteries | RuleMode::TimedBatteries => standing.is_some_and(|standing| {
                     rules::gather_finished(standing.points, self.batteries() as u32)
                 }),
@@ -5865,6 +5877,10 @@ impl Game {
                     held: state
                         .and_then(|state| state.rules.as_ref()?.catch_the_battery.as_ref())
                         .map(|rule| rule.held(index)),
+                    climb: state
+                        .and_then(|state| state.rules.as_ref()?.arms_race.as_ref())
+                        .zip(u8::try_from(index).ok().and_then(survarium::v026g::arms_race::Place::new))
+                        .map(|(rule, place)| survarium::v026g::arms_race::Climb::of(rule, place)),
                 }
             })
             .collect();

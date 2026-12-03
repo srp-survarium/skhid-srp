@@ -141,6 +141,7 @@ fn current_tdm_rules_and_time_are_checked() {
         freeze_tag: None,
         artefact_hunt: None,
         catch_the_battery: None,
+        arms_race: None,
         kills_deaths: vec![
             native::KillsDeaths {
                 kills: 0,

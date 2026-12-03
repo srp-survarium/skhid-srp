@@ -20,6 +20,8 @@ pub const GUNS: usize = 15;
 /// The kills a gun of the ladder takes (the owner, 2026-12-03: "with each they have to make 2
 /// kills").
 pub const KILLS_A_GUN: u8 = 2;
+/// The ladder kills that reach the battery: every gun's.
+pub const BATTERY_PROGRESS: u8 = (GUNS as u8).wrapping_mul(KILLS_A_GUN);
 /// The rungs of the ladder: each gun, then the battery.
 pub const RUNGS: u8 = GUNS as u8 + 1;
 
@@ -68,7 +70,7 @@ impl Gun {
 
     /// The gun after it; none after the last.
     pub const fn next(self) -> Option<Gun> {
-        Gun::new(self.0 + 1)
+        Gun::new(self.0.wrapping_add(1))
     }
 }
 
@@ -104,7 +106,7 @@ impl Rung {
     /// Its number, 1 (the first gun) to [`RUNGS`] (the battery): what Tab shows.
     pub const fn number(self) -> u8 {
         match self {
-            Rung::Gun { gun, .. } => gun.0 + 1,
+            Rung::Gun { gun, .. } => gun.0.wrapping_add(1),
             Rung::Battery => RUNGS,
         }
     }
@@ -112,7 +114,7 @@ impl Rung {
     /// The kills it still takes to leave it (the battery's one wins).
     pub const fn kills_to_go(self) -> u8 {
         match self {
-            Rung::Gun { kills, .. } => KILLS_A_GUN - kills.count(),
+            Rung::Gun { kills, .. } => KILLS_A_GUN.saturating_sub(kills.count()),
             Rung::Battery => 1,
         }
     }
@@ -121,8 +123,8 @@ impl Rung {
     /// The standing orders places by it.
     pub const fn progress(self) -> u8 {
         match self {
-            Rung::Gun { gun, kills } => gun.0 * KILLS_A_GUN + kills.count(),
-            Rung::Battery => GUNS as u8 * KILLS_A_GUN,
+            Rung::Gun { gun, kills } => gun.0.wrapping_mul(KILLS_A_GUN).wrapping_add(kills.count()),
+            Rung::Battery => BATTERY_PROGRESS,
         }
     }
 
@@ -145,8 +147,7 @@ impl Rung {
 
     /// The rung of a world's byte.
     pub const fn of_byte(byte: u8) -> Option<Rung> {
-        let battery = GUNS as u8 * KILLS_A_GUN;
-        if byte == battery {
+        if byte == BATTERY_PROGRESS {
             return Some(Rung::Battery);
         }
         let Some(gun) = Gun::new(byte / KILLS_A_GUN) else { return None };
@@ -207,8 +208,9 @@ impl Rule {
     /// A match's start: every place on the first gun, nobody won.
     pub const NEW: Rule = Rule { rungs: [Rung::FIRST; PLACES], outcome: Outcome::Playing };
 
-    pub const fn rung(&self, place: Place) -> Rung {
-        self.rungs[place.index()]
+    pub fn rung(&self, place: Place) -> Rung {
+        // A place is under PLACES: always there.
+        self.rungs.get(place.index()).copied().unwrap_or(Rung::FIRST)
     }
 
     pub const fn outcome(&self) -> Outcome {
@@ -242,7 +244,9 @@ impl Rule {
                         (next, Some(Action::Won { place: killer }))
                     }
                     Some(after) => {
-                        next.rungs[killer.index()] = after;
+                        if let Some(rung) = next.rungs.get_mut(killer.index()) {
+                            *rung = after;
+                        }
                         let armed = match (rung, after) {
                             (Rung::Gun { gun, .. }, Rung::Gun { gun: now, .. }) if gun == now => None,
                             _ => Some(Action::Arm { place: killer, rung: after }),
@@ -258,7 +262,7 @@ impl Rule {
     /// winners when the time runs out (ties share); a won match's winner alone.
     pub fn leaders(&self, places: u8) -> impl Iterator<Item = Place> + '_ {
         let count = usize::from(places).min(PLACES);
-        let top = self.rungs[..count].iter().map(|rung| rung.progress()).max().unwrap_or(0);
+        let top = self.rungs.iter().take(count).map(|rung| rung.progress()).max().unwrap_or(0);
         let outcome = self.outcome;
         Place::all().take(count).filter(move |&place| match outcome {
             Outcome::Won(winner) => place == winner,
@@ -344,12 +348,12 @@ pub const BYTES: usize = PLACES + 1;
 impl Rule {
     /// The fields before `m_size`, in order.
     pub fn fields(&self, field: &mut impl FnMut(Field)) {
-        for place in Place::all() {
-            field(Field { name: RUNG[place.index()], value: Value::U8(self.rung(place).byte()) });
+        for (&name, rung) in RUNG.iter().zip(self.rungs) {
+            field(Field { name, value: Value::U8(rung.byte()) });
         }
         let winner = match self.outcome {
             Outcome::Playing => 0,
-            Outcome::Won(place) => place.get() + 1,
+            Outcome::Won(place) => place.get().wrapping_add(1),
         };
         field(Field { name: c"m_winner", value: Value::U8(winner) });
     }
@@ -366,10 +370,10 @@ impl Rule {
         for (rung, &byte) in rule.rungs.iter_mut().zip(own) {
             *rung = Rung::of_byte(byte).ok_or(WireError::Rung)?;
         }
-        rule.outcome = match own[PLACES] {
+        rule.outcome = match own.get(PLACES).copied().ok_or(WireError::Short)? {
             0 => Outcome::Playing,
             byte => {
-                let winner = Place::new(byte - 1).ok_or(WireError::Winner)?;
+                let winner = Place::new(byte.wrapping_sub(1)).ok_or(WireError::Winner)?;
                 if rule.rung(winner) != Rung::Battery {
                     return Err(WireError::Winner);
                 }
@@ -457,8 +461,9 @@ impl Ladder {
         Ok(Ladder { rungs: guns })
     }
 
-    pub const fn gun(&self, gun: Gun) -> LadderGun {
-        self.rungs[gun.index()]
+    pub fn gun(&self, gun: Gun) -> LadderGun {
+        // A gun is under GUNS: always there.
+        self.rungs.get(gun.index()).copied().unwrap_or(LadderGun { gun: 0, ammo: 0, gun_item: 0, ammo_item: 0 })
     }
 
     pub fn guns(&self) -> impl Iterator<Item = (Gun, LadderGun)> + '_ {
@@ -473,29 +478,30 @@ impl Ladder {
     /// The entry's bytes (after its tag and length).
     pub fn bytes(&self) -> [u8; Ladder::LEN] {
         let mut out = [0u8; Ladder::LEN];
-        out[0] = Ladder::VERSION;
-        for (chunk, rung) in out[1..].chunks_exact_mut(6).zip(&self.rungs) {
-            chunk[..2].copy_from_slice(&rung.gun.to_le_bytes());
-            chunk[2..4].copy_from_slice(&rung.ammo.to_le_bytes());
-            chunk[4] = rung.gun_item;
-            chunk[5] = rung.ammo_item;
+        let Some((version, rest)) = out.split_first_mut() else { return out };
+        *version = Ladder::VERSION;
+        for (chunk, rung) in rest.chunks_exact_mut(6).zip(&self.rungs) {
+            if let [g0, g1, a0, a1, gun_item, ammo_item] = chunk {
+                [*g0, *g1] = rung.gun.to_le_bytes();
+                [*a0, *a1] = rung.ammo.to_le_bytes();
+                *gun_item = rung.gun_item;
+                *ammo_item = rung.ammo_item;
+            }
         }
         out
     }
 
     /// The ladder of an entry's bytes (after its tag and length).
     pub fn parse(bytes: &[u8]) -> Result<Ladder, LadderError> {
-        if bytes.len() != Ladder::LEN || bytes[0] != Ladder::VERSION {
+        let Some((&version, rest)) = bytes.split_first() else { return Err(LadderError::Shape) };
+        if bytes.len() != Ladder::LEN || version != Ladder::VERSION {
             return Err(LadderError::Shape);
         }
         let mut guns = [LadderGun { gun: 0, ammo: 0, gun_item: 0, ammo_item: 0 }; GUNS];
-        for (gun, chunk) in guns.iter_mut().zip(bytes[1..].chunks_exact(6)) {
-            *gun = LadderGun {
-                gun: u16::from_le_bytes([chunk[0], chunk[1]]),
-                ammo: u16::from_le_bytes([chunk[2], chunk[3]]),
-                gun_item: chunk[4],
-                ammo_item: chunk[5],
-            };
+        for (gun, chunk) in guns.iter_mut().zip(rest.chunks_exact(6)) {
+            if let &[g0, g1, a0, a1, gun_item, ammo_item] = chunk {
+                *gun = LadderGun { gun: u16::from_le_bytes([g0, g1]), ammo: u16::from_le_bytes([a0, a1]), gun_item, ammo_item };
+            }
         }
         Ladder::new(guns)
     }

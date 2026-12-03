@@ -1094,3 +1094,7 @@ Leave at 0, as every stock gun has it. Higher makes the view jerk back at once a
 How far the gun jumps back toward you on a shot while aiming. Only what you see: the bullets do not move.	Наколькі зброя адскоквае да цябе пры стрэле, калі цэлішся. Гэта толькі карцінка: кулі не зрушваюцца.
 How far the sight jumps up on a shot while aiming, in degrees (negative: down). Only what you see: the bullets do not move.	Наколькі прыцэл зброі падскоквае ўверх пры стрэле, калі цэлішся, у градусах (адмоўнае: уніз). Гэта толькі карцінка: кулі не зрушваюцца.
 How far the sight jumps to the right on a shot while aiming, in degrees (negative: left). Only what you see: the bullets do not move.	Наколькі прыцэл зброі сыходзіць управа пры стрэле, калі цэлішся, у градусах (адмоўнае: улева). Гэта толькі карцінка: кулі не зрушваюцца.
+FFA: Arms Race	FFA: Гонка ўзбраенняў
+Everyone climbs the same ladder of {0} random guns, strongest first: two kills with each move you on.	Усе падымаюцца па адной лесвіцы з {0} выпадковых ствалоў, ад моцнага да слабага: два забойствы кожным пераводзяць на наступны.
+Then the battery, which you cannot put away or drop: one kill with its strike wins.	Потым батарэя, якую нельга прыбраць ці выкінуць: адно забойства яе ўдарам прыносіць перамогу.
+Time limit {0}: the highest on the ladder wins.	Ліміт часу {0}: перамагае той, хто вышэй за ўсіх на лесвіцы.
