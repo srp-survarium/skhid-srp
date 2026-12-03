@@ -363,7 +363,8 @@ a late joiner, a game resynced or rolled back and a replay reach the same hands 
   `check_weapon_pickup_026g.py` passing (the shared sites given explicit orders); the patches
   crate's tests (755), weapon-pickup's (11), srp-validate's (151: a ladder pick walked with the
   match's ladder, refused without one), survarium's, match-server's (`tools/check`'s cargo rows);
-  `world-check` and `world-drift` over the corpus (no world has a ladder recipe: none refused);
+  `world-check` over the corpus (47 738 worlds: the same 4 289 refused as before this change, by
+  the same reasons, none a pickup record's) and `world-drift` (26 147 worlds and their mutated copies, the game's check and the host's agree);
   one exe build (`tools/test-build 83 <folder> exe`: the arena at 98.9 % of its limit,
   0x3176CC of 0x320000); mapdata's SRC_GRID unchanged (d1f2b53d75cc4de7dd9faa8058c32e01). The
   crate's Clippy reports 17 errors in files this PR does not touch (rt.rs, png.rs, quick_keys.rs
