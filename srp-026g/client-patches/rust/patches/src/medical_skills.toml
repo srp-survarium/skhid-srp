@@ -120,25 +120,10 @@ site = "medical.regenerate"
 handler = "on_regenerate"
 order = 2
 
-# Drunk (the painkiller's relief and the Black Market Medkit's at once): the aimed sway and a shot's
-# dispersion after Steady Breath's (patch 180, order 0).
-[[hook]]
-site = "technical.breath_vibration"
-handler = "on_drunk_sway"
-order = 1
-
-[[hook]]
-site = "technical.dispersion"
-handler = "on_drunk_dispersion"
-order = 1
-
-# Drunk: its game effect played at each player's tick (after the other glows and the technical
-# skills, orders 1-7); its query's arrival.
+# The overdose (the painkiller's relief and the Black Market Medkit's at once): its toxic dose at
+# each player's tick, as a damage zone's, after the artefacts' glows and the technical skills
+# (orders 1-7).
 [[hook]]
 site = "battery.carrier_tick"
-handler = "on_drunk_tick"
+handler = "on_overdose_tick"
 order = 8
-
-[[hook]]
-site = "resources.query_done"
-handler = "on_drunk_loaded"

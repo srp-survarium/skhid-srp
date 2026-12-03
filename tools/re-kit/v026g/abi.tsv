@@ -3226,3 +3226,4 @@ va	name	source	ret_cleanup	result
 0x001fcb00	survarium::player_input_times::allocate_node [descriptive]	manual	0	EAX node (links zeroed; the caller writes the time at +8); a full pool first evicts the oldest node (0x2D48B0), so the duplicate test of change_input (0x1FAB66..0x1FAC4E, a time match only) forgets the oldest times
 0x003d4010	vostok::render::hw_buffer_pool_chunk::map_staging [descriptive]	manual	0	EAX: the staging buffer's mapped bytes (pData of the D3D11_MAPPED_SUBRESOURCE on its stack)
 0x003d4080	vostok::render::hw_buffer_pool_chunk::unmap_staging [descriptive]	manual	0	none
+0x0031d3b0	survarium::breath_vibration_calculator::can_hold_breath	manual	0	EAX 1 when the holder (+3Ch) is not exhausted (player +738h, player_stamina +78h, 0), its hold key is down (player +330h bits 20 and 7), the penalty (+58h) is 0.0 and the gun (+38h) aimed (+5E8h): normal -> holding; else 0 (0x31D3F4)
