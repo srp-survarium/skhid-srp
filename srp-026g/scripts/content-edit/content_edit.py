@@ -1678,7 +1678,10 @@ NUMBER = re.compile(r'-?\d+(\.\d+)?(e-?\d+)?')
 def same_cell(cell, have):
     if cell == have or not (NUMBER.fullmatch(cell) and NUMBER.fullmatch(have)):
         return cell == have
-    return struct.pack('<f', float(cell)) == struct.pack('<f', float(have))
+    try:
+        return struct.pack('<f', float(cell)) == struct.pack('<f', float(have))
+    except OverflowError:  # digits past a float's range: a 0/1 mask (54 characters), text
+        return False
 
 
 def write_cell(buf, off, cell):
