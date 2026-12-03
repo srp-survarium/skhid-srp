@@ -2,7 +2,7 @@
 //! for the paused hook; a core lookup owns one reference until its guard drops.
 use super::{Context, Reg, Thread, config::ConfigValue, drug::{self, DrugsInUse, Effect}};
 use crate::{
-    medical_skills::{Antitoxin, Course, Painkiller, Regeneration, Relief, ReliefMs, Relieved, Skills, Source, Stance},
+    medical_skills::{Antitoxin, Course, Drunk, DrunkKeys, Painkiller, Regeneration, Relief, ReliefMs, Relieved, Running, Skills, Source, Stance},
     raw,
 };
 use super::effect::OwnedEffect;
@@ -74,6 +74,41 @@ impl<'t> Player<'t> {
     /// parts, 0x33D638); a medkit's relief is none.
     fn painkiller(self) -> Painkiller {
         self.relieved().painkiller()
+    }
+    /// Drunk or not: its painkiller's relief and a medkit's at once, as
+    /// their courses have them (in the world: every game, a late joiner and
+    /// a replay agree), with the painkiller's `data/srp_drunk`.
+    pub(super) fn drunk(self) -> Drunk {
+        let (mut painkiller, mut medkit, mut keys) = (None, None, None);
+        // SAFETY: a hook's player is alive on its thread; a drug in use is
+        // its inventory's medkit, which owns its records, its timers and its
+        // item's dictionary entry; its current kit as set_active reads it.
+        unsafe {
+            for drug in DrugsInUse::of(self.thread, self.at) {
+                let item = drug.medkit();
+                let relief = relief(item);
+                let course = course(self.thread, self.at, item);
+                match (relief, relief.source(course.delay_ms, course.remaining_ms)) {
+                    (_, Some(Source::Painkiller)) => {
+                        // its relief runs from the press: its use time, then its active time
+                        let used = raw::engine_apply_modifier(kit_modifiers(self.at), 33, *item.use_delay() as f32, 1.0) as u32;
+                        painkiller = Some(Running {
+                            elapsed_ms: used.saturating_sub(course.delay_ms) + course.active_ms.saturating_sub(course.remaining_ms),
+                            left_ms: course.delay_ms + course.remaining_ms,
+                        });
+                        keys = drunk_keys(item);
+                    }
+                    (Relief::AfterHeal(after), Some(Source::Medkit)) => {
+                        medkit = Some(Running {
+                            elapsed_ms: after.ms().saturating_sub(course.remaining_ms),
+                            left_ms: course.remaining_ms,
+                        });
+                    }
+                    _ => {}
+                }
+            }
+        }
+        keys.map_or(Drunk::Sober, |keys: DrunkKeys| keys.drunk(painkiller.zip(medkit).map(|(p, m)| p.with(m))))
     }
     /// Any antitoxin of its inventory in use, by the same flag.
     fn antitoxin(self) -> Antitoxin {
@@ -230,6 +265,60 @@ pub(super) unsafe fn relief(item: raw::Medkit) -> Relief {
     match seconds.flatten() {
         Some(seconds) => Relief::AfterHeal(ReliefMs::parse(Some(seconds))),
         None => Relief::Painkiller,
+    }
+}
+/// A painkiller's `data/srp_drunk` (content-edit painkiller-drunk-1).
+///
+/// # Safety
+/// As [`relief`].
+unsafe fn drunk_keys(item: raw::Medkit) -> Option<DrunkKeys> {
+    // SAFETY: as relief's: the entry's config lives for the match.
+    unsafe {
+        let root = item.item().entry()?.config()?.root()?;
+        let data = ConfigValue::read(root).ok()?.table().ok()?.get(c"data").ok()??.table().ok()?;
+        let drunk = data.get(c"srp_drunk").ok()??.table().ok()?;
+        let number = |key| drunk.get(key).ok().flatten().and_then(|value| value.number().ok());
+        DrunkKeys::parse(
+            number(c"delay_sec")?,
+            number(c"fade_sec")?,
+            number(c"sway")?,
+            number(c"dispersion")?,
+            number(c"fall_track_sec")?,
+        )
+    }
+}
+/// Drunk or not, a player a game effect hook met.
+pub fn drunk_of(player: &super::world::Player<'_>) -> Drunk {
+    Player::new(player.thread, player.this).drunk()
+}
+/// The aimed sway's stores (`technical.breath_vibration`, after Steady
+/// Breath): drunk, both offsets x [`Drunk::sway`].
+pub fn drunk_sway(ctx: &mut Context<'_>) {
+    use raw::site::technical_breath_vibration as site;
+    // SAFETY: the calculator's tick runs for a live weapon of a living user.
+    let factor = unsafe {
+        let Some(at) = site::calculator(ctx).and_then(|c| c.user()) else { return };
+        Player::new(ctx.thread(), at).drunk().sway()
+    };
+    if factor != 1.0 {
+        let scale = |bits: u32| (f32::from_bits(bits) * factor).to_bits();
+        let (h, v) = (ctx.reg(Reg::Eax), ctx.reg(Reg::Ecx));
+        ctx.set_reg(Reg::Eax, scale(h));
+        ctx.set_reg(Reg::Ecx, scale(v));
+    }
+}
+/// A shot's dispersion (`technical.dispersion`, after Steady Breath):
+/// drunk, x [`Drunk::dispersion`].
+pub fn drunk_dispersion(ctx: &mut Context<'_>) {
+    use raw::site::technical_dispersion as site;
+    // SAFETY: instant_fire's weapon and its user.
+    let factor = unsafe {
+        let Some(at) = site::weapon(ctx).and_then(|w| w.user()) else { return };
+        Player::new(ctx.thread(), at).drunk().dispersion()
+    };
+    if factor != 1.0 {
+        let dispersion = ctx.xmm_f32(1);
+        ctx.set_xmm_f32(1, dispersion * factor);
     }
 }
 /// # Safety

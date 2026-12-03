@@ -5,8 +5,11 @@
 //! Regeneration booster). No new world state or snapshot side table.
 #![forbid(unsafe_code)]
 
-use crate::vostok::effect;
-use crate::vostok::{Context, Flow, NoExit, medical};
+use crate::vostok::effect::{self, KeptEffect};
+use crate::vostok::log::{self, Piece::Text};
+use crate::vostok::resources::{self, Arrived, QueryResults, QueryTag};
+use crate::vostok::world::Player;
+use crate::vostok::{Context, Flow, GameCell, NoExit, medical};
 
 /// What the kit's items add to passive regeneration (the Regeneration
 /// booster's built-in modifications 1290, 1300; regeneration-booster.md),
@@ -227,6 +230,99 @@ pub enum Antitoxin {
     Active,
 }
 
+/// One source of a player's relief as its drug's course has it: how long
+/// it has relieved (a painkiller from its press, a medkit from its heal's
+/// end) and how long it still will.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Running {
+    pub elapsed_ms: u32,
+    pub left_ms: u32,
+}
+
+impl Running {
+    /// The overlap of two sources: since the later one began, until the
+    /// earlier one ends.
+    pub fn with(self, other: Running) -> Running {
+        Running { elapsed_ms: self.elapsed_ms.min(other.elapsed_ms), left_ms: self.left_ms.min(other.left_ms) }
+    }
+}
+
+/// Being drunk (the owner, 2026-12-03: the painkiller and the Black Market
+/// Medkit's relief at once, "you get heavily debuffed, but get a double
+/// bonus too", STALKER's vodka at its strongest; "starts 2 seconds into
+/// usage, so it has skill component to it"): the painkiller's config's
+/// `data/srp_drunk`, parsed once. None of it: never drunk.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DrunkKeys {
+    /// From the overlap's start to the effect's.
+    delay_ms: u32,
+    /// Its rise after the delay and its fall before the overlap's end.
+    fade_ms: u32,
+    /// The aimed sway's and every shot's dispersion's factor at full strength.
+    sway: f32,
+    dispersion: f32,
+    /// Where the game effect's track has its fall (its time, seconds).
+    fall_track_s: f32,
+}
+
+impl DrunkKeys {
+    /// The keys' numbers (seconds, factors): every one finite, the times
+    /// from 0 to a minute, the factors from 1 to 20.
+    pub fn parse(delay_s: f32, fade_s: f32, sway: f32, dispersion: f32, fall_track_s: f32) -> Option<Self> {
+        let time = |s: f32| (0.0..=60.0).contains(&s).then_some((s * 1000.0 + 0.5) as u32);
+        let factor = |f: f32| (1.0..=20.0).contains(&f).then_some(f);
+        Some(Self {
+            delay_ms: time(delay_s)?,
+            fade_ms: time(fade_s)?,
+            sway: factor(sway)?,
+            dispersion: factor(dispersion)?,
+            fall_track_s: (0.0..=600.0).contains(&fall_track_s).then_some(fall_track_s)?,
+        })
+    }
+
+    /// The player's state in `overlap` (none: one relief or none).
+    pub fn drunk(self, overlap: Option<Running>) -> Drunk {
+        let Some(overlap) = overlap.filter(|o| o.elapsed_ms >= self.delay_ms && o.left_ms > 0) else {
+            return Drunk::Sober;
+        };
+        let since = overlap.elapsed_ms - self.delay_ms;
+        let ramp = |ms: u32| if self.fade_ms == 0 { 1.0 } else { (ms as f32 / self.fade_ms as f32).min(1.0) };
+        let strength = ramp(since).min(ramp(overlap.left_ms));
+        let track_s = if overlap.left_ms < self.fade_ms {
+            self.fall_track_s + 1.0 - overlap.left_ms as f32 / self.fade_ms as f32
+        } else {
+            since as f32 / 1000.0
+        };
+        Drunk::Drunk { strength, track_s, keys: self }
+    }
+}
+
+/// A player drunk or not, at a moment.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Drunk {
+    Sober,
+    /// `strength` 0 to 1 (the rise and the fall), `track_s` the time of the
+    /// game effect's track it shows.
+    Drunk { strength: f32, track_s: f32, keys: DrunkKeys },
+}
+
+impl Drunk {
+    fn factor(self, full: impl Fn(DrunkKeys) -> f32) -> f32 {
+        match self {
+            Drunk::Sober => 1.0,
+            Drunk::Drunk { strength, keys, .. } => 1.0 + strength * (full(keys) - 1.0),
+        }
+    }
+    /// The aimed sway's offsets' factor.
+    pub fn sway(self) -> f32 {
+        self.factor(|keys| keys.sway)
+    }
+    /// A shot's dispersion's factor.
+    pub fn dispersion(self) -> f32 {
+        self.factor(|keys| keys.dispersion)
+    }
+}
+
 /// The player's effective crouch (the controller's, which stays crouched
 /// under a low ceiling), not the crouch key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -438,6 +534,97 @@ impl Skills {
     }
 }
 
+/// The drunk's game effect, gameplay/effects/effect_srp_drunk.options
+/// (content-edit painkiller-drunk-1: a post-process, its track in seconds
+/// of being drunk, its fall at `fall_track_sec`): asked for at the first
+/// player tick, kept for the process once it came.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DrunkEffect {
+    Unasked,
+    Asked,
+    Ready(KeptEffect),
+    /// Not in the game's data: drunk without the picture this session.
+    Missing,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum EffectEvent {
+    Tick,
+    Arrived(Option<KeptEffect>),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum EffectAction {
+    Nothing,
+    Ask,
+    Show(KeptEffect),
+    Report,
+}
+
+impl DrunkEffect {
+    fn step(self, event: EffectEvent) -> (DrunkEffect, EffectAction) {
+        match (self, event) {
+            (DrunkEffect::Unasked, EffectEvent::Tick) => (DrunkEffect::Asked, EffectAction::Ask),
+            (DrunkEffect::Ready(kept), EffectEvent::Tick) => (self, EffectAction::Show(kept)),
+            (DrunkEffect::Asked, EffectEvent::Arrived(Some(kept))) => (DrunkEffect::Ready(kept), EffectAction::Nothing),
+            (DrunkEffect::Asked, EffectEvent::Arrived(None)) => (DrunkEffect::Missing, EffectAction::Report),
+            (DrunkEffect::Asked | DrunkEffect::Missing, EffectEvent::Tick)
+            | (DrunkEffect::Unasked | DrunkEffect::Ready(_) | DrunkEffect::Missing, EffectEvent::Arrived(_)) => {
+                (self, EffectAction::Nothing)
+            }
+        }
+    }
+}
+
+static DRUNK_EFFECT: GameCell<DrunkEffect> = GameCell::new(DrunkEffect::Unasked);
+
+/// Its name (gameplay/effects/effect_<name>.options).
+const DRUNK_EFFECT_NAME: [&core::ffi::CStr; 1] = [c"srp_drunk"];
+
+/// A player's simulation tick: drunk, its effect played when none of it
+/// plays (so it is in the world's history, and a rollback keeps it); its
+/// own calculator ends it when it is sober (`on_effect_clock`). Every
+/// player's, as the game's own pain and intoxication effects.
+pub fn on_drunk_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let Some(player) = Player::at_tick(ctx) else { return Flow::Continue };
+    let thread = ctx.thread();
+    let (state, action) = DRUNK_EFFECT.get(thread).step(EffectEvent::Tick);
+    DRUNK_EFFECT.set(thread, state);
+    match action {
+        EffectAction::Ask => resources::query_effects(thread, &DRUNK_EFFECT_NAME, crate::vostok::medical_skills_on_drunk_loaded_entry()),
+        EffectAction::Show(kept) => {
+            if medical::drunk_of(&player) != Drunk::Sober && !player.plays_effect(kept) {
+                player.hold_effect(kept);
+            }
+        }
+        EffectAction::Nothing | EffectAction::Report => {}
+    }
+    Flow::Continue
+}
+
+/// The drunk effect's query came back.
+pub fn on_drunk_loaded(results: QueryResults<'_>, tag: QueryTag) {
+    let thread = results.thread();
+    let Arrived::Effects(arrived) = results.arrived(tag) else { return };
+    let (state, action) = DRUNK_EFFECT.get(thread).step(EffectEvent::Arrived(arrived.get(0)));
+    DRUNK_EFFECT.set(thread, state);
+    if action == EffectAction::Report {
+        log::line(&[Text("medical_skills: the drunk game effect (srp_drunk) did not load")]);
+    }
+}
+
+/// Drunk, the aimed sway after Steady Breath's.
+pub fn on_drunk_sway(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    medical::drunk_sway(ctx);
+    Flow::Continue
+}
+
+/// Drunk, a shot's dispersion after Steady Breath's.
+pub fn on_drunk_dispersion(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    medical::drunk_dispersion(ctx);
+    Flow::Continue
+}
+
 pub fn on_duration_start(ctx: &mut Context<'_>) -> Flow<NoExit> {
     medical::duration_start(ctx);
     Flow::Continue
@@ -507,16 +694,27 @@ pub fn on_effect_capacity(ctx: &mut Context<'_>) -> Flow<NoExit> {
     for name in [c"artefact_spring", c"artefact_lifebone", c"artefact_onyx"] {
         effect::effect_capacity(ctx, name, 20);
     }
+    // a drunk player at each of the 20 places
+    effect::effect_capacity(ctx, DRUNK_EFFECT_NAME[0], 20);
     Flow::Continue
 }
 
-/// Medic's shared actives end at their activation's length.
+/// Medic's shared actives end at their activation's length; the drunk
+/// effect shows its track at the player's time of being drunk, and ends when
+/// it is sober.
 pub fn on_effect_clock(ctx: &mut Context<'_>) -> Flow<crate::vostok::MedicalSkillsOnEffectClockExit> {
     if effect::timed_clock(ctx) {
-        Flow::Exit(crate::vostok::MedicalSkillsOnEffectClockExit::Returned)
-    } else {
-        Flow::Continue
+        return Flow::Exit(crate::vostok::MedicalSkillsOnEffectClockExit::Returned);
     }
+    if let DrunkEffect::Ready(kept) = DRUNK_EFFECT.get(ctx.thread())
+        && effect::kept_clock_at(ctx, kept, |player| match medical::drunk_of(player) {
+            Drunk::Drunk { track_s, .. } => Some(track_s),
+            Drunk::Sober => None,
+        })
+    {
+        return Flow::Exit(crate::vostok::MedicalSkillsOnEffectClockExit::Returned);
+    }
+    Flow::Continue
 }
 
 pub fn on_sprint(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -785,5 +983,29 @@ mod tests {
         assert_eq!(core::iter::empty().collect::<Relieved>(), Relieved::None);
         assert_eq!(Relieved::Medkit.painkiller(), Painkiller::Inactive);
         assert_eq!(Relieved::Both.painkiller(), Painkiller::Active);
+    }
+    #[test]
+    fn drunk_two_seconds_into_both_reliefs() {
+        let keys = DrunkKeys::parse(2.0, 1.0, 3.0, 2.0, 20.0).unwrap();
+        let at = |elapsed_ms, left_ms| keys.drunk(Some(Running { elapsed_ms, left_ms }));
+        // One relief alone, or the overlap's first 2 s: sober.
+        assert_eq!(keys.drunk(None), Drunk::Sober);
+        assert_eq!(at(1_999, 6_000), Drunk::Sober);
+        // Rising over a second, then full: the sway x3 and the dispersion x2.
+        assert_eq!(at(2_500, 6_000).sway(), 2.0);
+        assert_eq!(at(4_000, 6_000).sway(), 3.0);
+        assert_eq!(at(4_000, 6_000).dispersion(), 2.0);
+        // Falling over its last second, the track at its fall; at the end sober.
+        let Drunk::Drunk { strength, track_s, .. } = at(9_000, 250) else { panic!() };
+        assert_eq!((strength, track_s), (0.25, 20.75));
+        let Drunk::Drunk { track_s, .. } = at(5_000, 3_000) else { panic!() };
+        assert_eq!(track_s, 3.0);
+        assert_eq!(at(9_000, 0), Drunk::Sober);
+        // The overlap: since the later source began, until the earlier ends.
+        let painkiller = Running { elapsed_ms: 6_000, left_ms: 5_000 };
+        let medkit = Running { elapsed_ms: 1_000, left_ms: 9_000 };
+        assert_eq!(painkiller.with(medkit), Running { elapsed_ms: 1_000, left_ms: 5_000 });
+        assert!(DrunkKeys::parse(2.0, 1.0, 0.5, 2.0, 20.0).is_none(), "a factor below 1");
+        assert!(DrunkKeys::parse(f32::NAN, 1.0, 3.0, 2.0, 20.0).is_none());
     }
 }
