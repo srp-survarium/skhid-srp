@@ -369,7 +369,7 @@ pub struct TryStart {
 }
 
 /// What a [`Measure::Custom`] keeps between frames, in a type of its own.
-pub trait CustomMeter: std::fmt::Debug {
+pub trait CustomMeter: std::fmt::Debug + Send {
     /// One frame of the try (the owner is in it).
     fn sample(&mut self, frame: &Frame);
     /// The value of the measure's `n`-th name at the end of the try; none: no value.

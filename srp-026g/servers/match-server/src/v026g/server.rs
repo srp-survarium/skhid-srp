@@ -6,8 +6,9 @@
 use std::collections::{HashMap, HashSet};
 use std::io;
 use std::net::UdpSocket;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use session::SessionStore;
@@ -21,6 +22,13 @@ use super::bots::tuning::LiveTuning;
 use super::game::Game;
 use super::record::{Desk, Recorder};
 use super::registry::{MatchEnd, MatchRegistry, MatchResult, PlayerResult, ResultsSink};
+
+// Compile-time check: `Game` must stay `Send` so concurrent bot matches can be moved
+// to worker threads for `Game::poll` and returned to the main thread for ownership & drop.
+const _: fn() = || {
+    fn assert_send<T: Send>() {}
+    assert_send::<Game>();
+};
 
 /// How long a receive waits before the matches are advanced anyway.
 const RECEIVE_WAIT: Duration = Duration::from_millis(5);
@@ -95,12 +103,13 @@ pub fn run(
     let switch = |on: bool| if on { "on" } else { "off" };
     log::info!(
         "Match server (0.26g) on {}; late inputs: {:?}, clock correction: {}, initial world \
-         check: {}, relays packed for {} ms",
+         check: {}, relays packed for {} ms, match threads: {}",
         config.match_server.bind_addr(),
         settings.late_inputs,
         switch(settings.clock_correction),
         switch(settings.check_initial_world),
-        settings.pack.as_millis()
+        settings.pack.as_millis(),
+        settings.match_threads
     );
     serve(
         listen(&socket, udp_transport::relay::Relays::from_env()?)?,
@@ -177,12 +186,13 @@ pub fn run_on_with_replays(
     let switch = |on: bool| if on { "on" } else { "off" };
     log::info!(
         "Match server (0.26g) on UDP {}; late inputs: {:?}, clock correction: {}, initial world \
-         check: {}, relays packed for {} ms",
+         check: {}, relays packed for {} ms, match threads: {}",
         socket.local_addr()?,
         settings.late_inputs,
         switch(settings.clock_correction),
         switch(settings.check_initial_world),
-        settings.pack.as_millis()
+        settings.pack.as_millis(),
+        settings.match_threads
     );
     let port = registry.port();
     serve(
@@ -242,6 +252,271 @@ pub(crate) fn serve(
     Ok(())
 }
 
+/// Result of polling one match on a worker or main thread.
+struct PolledGame {
+    id: u32,
+    game: Game,
+    /// `None` if polling panicked in a non-test build (the match is isolated
+    /// and closed on the main thread rather than taking down other live matches).
+    datagrams: Option<Vec<(Peer, Vec<u8>)>>,
+}
+
+enum WorkerMsg {
+    Poll {
+        games: Vec<(u32, Game)>,
+        now: Instant,
+    },
+    FreeMemory,
+    Shutdown,
+}
+
+enum WorkerOut {
+    Polled(Vec<PolledGame>),
+    Freed,
+}
+
+struct PollWorker {
+    tx: mpsc::SyncSender<WorkerMsg>,
+    rx: mpsc::Receiver<WorkerOut>,
+    handle: Option<thread::JoinHandle<()>>,
+}
+
+/// Persistent worker pool for polling concurrent bot matches (`SRP_MATCH_THREADS`).
+///
+/// The main thread stays thread 0 and retains ownership of every [`Game`] before
+/// and after each poll (so `Game::new` and `Game::drop`, including `SearchMemory`'s
+/// thread-local match count, always run on the main thread). When fewer than two
+/// bot matches are active or `workers` is empty, polling stays inline on the main
+/// thread with zero channel or allocation overhead.
+struct PollPool {
+    workers: Vec<PollWorker>,
+}
+
+#[cfg(not(test))]
+fn panic_message(payload: &(dyn std::any::Any + Send)) -> &str {
+    if let Some(s) = payload.downcast_ref::<&str>() {
+        s
+    } else if let Some(s) = payload.downcast_ref::<String>() {
+        s.as_str()
+    } else {
+        "non-string panic payload"
+    }
+}
+
+fn poll_game_owned(id: u32, mut game: Game, now: Instant) -> PolledGame {
+    #[cfg(not(test))]
+    let datagrams = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| game.poll(now)))
+    {
+        Ok(out) => Some(out),
+        Err(payload) => {
+            log::error!(
+                "Match {id:#x} panicked during poll and will be closed: {}",
+                panic_message(&*payload)
+            );
+            None
+        }
+    };
+    #[cfg(test)]
+    let datagrams = Some(game.poll(now));
+    PolledGame {
+        id,
+        game,
+        datagrams,
+    }
+}
+
+fn poll_game_mut(game: &mut Game, now: Instant) -> Option<Vec<(Peer, Vec<u8>)>> {
+    #[cfg(not(test))]
+    {
+        let id = game.id;
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| game.poll(now))) {
+            Ok(out) => Some(out),
+            Err(payload) => {
+                log::error!(
+                    "Match {id:#x} panicked during poll and will be closed: {}",
+                    panic_message(&*payload)
+                );
+                None
+            }
+        }
+    }
+    #[cfg(test)]
+    {
+        Some(game.poll(now))
+    }
+}
+
+impl PollPool {
+    fn new(total_threads: usize) -> Self {
+        let worker_count = total_threads.saturating_sub(1);
+        let mut workers = Vec::with_capacity(worker_count);
+        for index in 0..worker_count {
+            let (tx, rx_in) = mpsc::sync_channel::<WorkerMsg>(1);
+            let (tx_out, rx) = mpsc::sync_channel::<WorkerOut>(1);
+            let name = format!("match-poll-{}", index + 1);
+            match thread::Builder::new().name(name.clone()).spawn(move || {
+                while let Ok(msg) = rx_in.recv() {
+                    match msg {
+                        WorkerMsg::Poll { games, now } => {
+                            let polled = games
+                                .into_iter()
+                                .map(|(id, game)| poll_game_owned(id, game, now))
+                                .collect();
+                            if tx_out.send(WorkerOut::Polled(polled)).is_err() {
+                                break;
+                            }
+                        }
+                        WorkerMsg::FreeMemory => {
+                            super::bots::free_worker_thread_memory();
+                            if tx_out.send(WorkerOut::Freed).is_err() {
+                                break;
+                            }
+                        }
+                        WorkerMsg::Shutdown => break,
+                    }
+                }
+            }) {
+                Ok(handle) => workers.push(PollWorker {
+                    tx,
+                    rx,
+                    handle: Some(handle),
+                }),
+                Err(error) => {
+                    log::error!("Match server: couldn't start worker thread {name}: {error}");
+                }
+            }
+        }
+        Self { workers }
+    }
+
+    fn is_single_thread(&self) -> bool {
+        self.workers.is_empty()
+    }
+
+    /// Polls `games` (expected sorted by match id for deterministic bucket split)
+    /// across the main thread and persistent workers, returning all matches sorted
+    /// by match id.
+    fn poll_batch(&self, games: Vec<(u32, Game)>, now: Instant) -> Vec<PolledGame> {
+        let count = games.len();
+        let threads = (self.workers.len() + 1).min(count).max(1);
+        if threads <= 1 {
+            return games
+                .into_iter()
+                .map(|(id, game)| poll_game_owned(id, game, now))
+                .collect();
+        }
+        let mut buckets: Vec<Vec<(u32, Game)>> = (0..threads)
+            .map(|_| Vec::with_capacity(count.div_ceil(threads)))
+            .collect();
+        for (idx, item) in games.into_iter().enumerate() {
+            buckets[idx % threads].push(item);
+        }
+        let mut buckets = buckets.into_iter();
+        let main_bucket = buckets.next().unwrap_or_default();
+        let mut dispatched = Vec::with_capacity(threads - 1);
+        let mut fallback = Vec::new();
+        for (worker_idx, bucket) in buckets.enumerate() {
+            match self.workers[worker_idx]
+                .tx
+                .send(WorkerMsg::Poll { games: bucket, now })
+            {
+                Ok(()) => dispatched.push(worker_idx),
+                Err(mpsc::SendError(WorkerMsg::Poll { games, .. })) => {
+                    log::error!(
+                        "Match poll worker {} channel closed; falling back to main thread",
+                        worker_idx + 1
+                    );
+                    fallback.extend(games);
+                }
+                Err(_) => {}
+            }
+        }
+        let mut polled = Vec::with_capacity(count);
+        for (id, game) in main_bucket.into_iter().chain(fallback) {
+            polled.push(poll_game_owned(id, game, now));
+        }
+        for worker_idx in dispatched {
+            match self.workers[worker_idx].rx.recv() {
+                Ok(WorkerOut::Polled(out)) => polled.extend(out),
+                Ok(WorkerOut::Freed) => {
+                    log::error!(
+                        "Match poll worker {} returned unexpected Freed response",
+                        worker_idx + 1
+                    );
+                }
+                Err(error) => {
+                    log::error!(
+                        "Match poll worker {} failed while polling: {error}",
+                        worker_idx + 1
+                    );
+                }
+            }
+        }
+        polled.sort_by_key(|item| item.id);
+        polled
+    }
+
+    /// Asks every idle worker thread to release its thread-local search scratch
+    /// and caches once no bot matches remain on the server.
+    fn free_worker_memory(&self) {
+        let mut sent = Vec::with_capacity(self.workers.len());
+        for (idx, worker) in self.workers.iter().enumerate() {
+            if worker.tx.send(WorkerMsg::FreeMemory).is_ok() {
+                sent.push(idx);
+            }
+        }
+        for idx in sent {
+            let _ = self.workers[idx].rx.recv();
+        }
+    }
+}
+
+impl Drop for PollPool {
+    fn drop(&mut self) {
+        for worker in &self.workers {
+            let _ = worker.tx.send(WorkerMsg::Shutdown);
+        }
+        for worker in &mut self.workers {
+            if let Some(handle) = worker.handle.take() {
+                let _ = handle.join();
+            }
+        }
+    }
+}
+
+fn finish_game_poll(
+    game: &mut Game,
+    registry: &MatchRegistry,
+    store: &SessionStore,
+    results_sink: &mut dyn ResultsSink,
+    now: Instant,
+    tell_live: bool,
+    results: &mut Vec<MatchResult>,
+) {
+    // A player removed as idle (anti-AFK) gives its place up there,
+    // and the chat says so (the lobby, through srp).
+    release_quits(game, registry, store);
+    for removed in game.take_idle_removed() {
+        results_sink.idle_removed(removed);
+    }
+    for (place, account_id) in game.take_rejected_joins() {
+        if registry.release_place(game.id, place) {
+            store.matchmaking().join_failed(account_id);
+        }
+    }
+    // The phase with the admission, in one record: a join reads both (Keeper's late joiner).
+    registry.set_admitting(
+        game.id,
+        game.roster_size(),
+        game.admission(now),
+        game.live_phase(),
+    );
+    if tell_live {
+        registry.set_live(game.id, game.live_now(now));
+    }
+    results.extend(game.take_result());
+}
+
 pub(crate) struct Server {
     port: u16,
     registry: Arc<MatchRegistry>,
@@ -252,6 +527,10 @@ pub(crate) struct Server {
     /// `SRP_RECORD_DIR`: the match recordings' writer.
     recorder: Option<Recorder>,
     pub(crate) games: HashMap<u32, Game>,
+    /// Persistent worker pool for polling concurrent bot matches.
+    poll_pool: PollPool,
+    /// Whether worker threads have polled bot matches since their last memory cleanup.
+    workers_used_for_bots: bool,
     /// Clients not yet placed: their 0xD8 hasn't come.
     pending: HashMap<Peer, Transport>,
     /// Each placed client's match and roster place.
@@ -298,6 +577,7 @@ impl Server {
                 }
             }
         });
+        let poll_pool = PollPool::new(settings.match_threads);
         Self {
             port,
             registry,
@@ -307,6 +587,8 @@ impl Server {
             packet_log: None,
             recorder,
             games: HashMap::new(),
+            poll_pool,
+            workers_used_for_bots: false,
             pending: HashMap::new(),
             routes: HashMap::new(),
             strays_logged: HashSet::new(),
@@ -507,33 +789,100 @@ impl Server {
         if tell_live {
             self.next_live = now + LIVE_EVERY;
         }
-        for game in self.games.values_mut() {
-            if let Some(formed) = self.registry.formed(game.id) {
-                game.sync_roster(formed, now);
+        let bot_matches = self.games.values().filter(|game| game.has_walkers()).count();
+        if bot_matches < 2 || self.poll_pool.is_single_thread() {
+            let mut panicked = Vec::new();
+            for game in self.games.values_mut() {
+                if let Some(formed) = self.registry.formed(game.id) {
+                    game.sync_roster(formed, now);
+                }
+                let Some(out) = poll_game_mut(game, now) else {
+                    panicked.push(game.id);
+                    continue;
+                };
+                datagrams.extend(out);
+                finish_game_poll(
+                    game,
+                    &self.registry,
+                    &self.store,
+                    &mut *self.results,
+                    now,
+                    tell_live,
+                    &mut results,
+                );
             }
-            datagrams.extend(game.poll(now));
-            // A player removed as idle (anti-AFK) gives its place up there,
-            // and the chat says so (the lobby, through srp).
-            release_quits(game, &self.registry, &self.store);
-            for removed in game.take_idle_removed() {
-                self.results.idle_removed(removed);
+            for match_id in panicked {
+                self.cleanup_panicked(match_id);
             }
-            for (place, account_id) in game.take_rejected_joins() {
-                if self.registry.release_place(game.id, place) {
-                    self.store.matchmaking().join_failed(account_id);
+        } else {
+            for game in self.games.values_mut() {
+                if let Some(formed) = self.registry.formed(game.id) {
+                    game.sync_roster(formed, now);
                 }
             }
-            // The phase with the admission, in one record: a join reads both (Keeper's late joiner).
-            self.registry.set_admitting(
-                game.id,
-                game.roster_size(),
-                game.admission(now),
-                game.live_phase(),
-            );
-            if tell_live {
-                self.registry.set_live(game.id, game.live_now(now));
+            let bot_ids: Vec<u32> = self
+                .games
+                .iter()
+                .filter(|(_, game)| game.has_walkers())
+                .map(|(id, _)| *id)
+                .collect();
+            let mut bot_games = Vec::with_capacity(bot_ids.len());
+            for id in bot_ids {
+                if let Some(game) = self.games.remove(&id) {
+                    bot_games.push((id, game));
+                }
             }
-            results.extend(game.take_result());
+            bot_games.sort_by_key(|(id, _)| *id);
+
+            // Poll non-bot (PvP) matches inline on the main thread first.
+            let mut panicked = Vec::new();
+            for game in self.games.values_mut() {
+                let Some(out) = poll_game_mut(game, now) else {
+                    panicked.push(game.id);
+                    continue;
+                };
+                datagrams.extend(out);
+                finish_game_poll(
+                    game,
+                    &self.registry,
+                    &self.store,
+                    &mut *self.results,
+                    now,
+                    tell_live,
+                    &mut results,
+                );
+            }
+            for match_id in panicked {
+                self.cleanup_panicked(match_id);
+            }
+
+            // Poll concurrent bot matches across the main thread and worker pool,
+            // then return ownership of every `Game` to the main thread.
+            self.workers_used_for_bots = true;
+            for PolledGame {
+                id,
+                mut game,
+                datagrams: out,
+            } in self.poll_pool.poll_batch(bot_games, now)
+            {
+                let Some(out) = out else {
+                    // Drop `game` on the main thread so `SearchMemory` stays balanced.
+                    drop(game);
+                    self.cleanup_panicked(id);
+                    continue;
+                };
+                datagrams.extend(out);
+                finish_game_poll(
+                    &mut game,
+                    &self.registry,
+                    &self.store,
+                    &mut *self.results,
+                    now,
+                    tell_live,
+                    &mut results,
+                );
+                self.games.insert(id, game);
+            }
         }
         // Before the clients hear the end: back in the lobby, they ask.
         for result in results {
@@ -560,6 +909,20 @@ impl Server {
         datagrams
     }
 
+    /// Tears down a match whose `Game::poll` panicked (non-test builds) without
+    /// taking down the other live matches on the server.
+    fn cleanup_panicked(&mut self, match_id: u32) {
+        self.games.remove(&match_id);
+        self.routes.retain(|_, (id, _)| *id != match_id);
+        if let Some(formed) = self.registry.end(match_id) {
+            for place in &formed.places {
+                if place.account_id != 0 {
+                    self.store.leave_match(place.account_id);
+                }
+            }
+        }
+    }
+
     /// Finished matches free their seats; the clients in a match count as
     /// seen; a made match nobody reached is given up.
     fn housekeeping(&mut self, now: Instant) {
@@ -579,6 +942,10 @@ impl Server {
             self.routes.retain(|_, (id, _)| *id != match_id);
             self.registry.end(match_id);
             log::info!("Match {match_id:#x} is over");
+        }
+        if self.workers_used_for_bots && !self.games.values().any(Game::has_walkers) {
+            self.poll_pool.free_worker_memory();
+            self.workers_used_for_bots = false;
         }
         for game in self.games.values() {
             for session_id in game.sessions() {
@@ -643,5 +1010,187 @@ impl Server {
                 });
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::v026g::bots::maps::Maps;
+    use crate::v026g::tests as harness;
+    use session::persist::MemoryRepository;
+
+    struct NullSink;
+
+    impl ResultsSink for NullSink {
+        fn match_ended(&mut self, _result: MatchResult) {}
+    }
+
+    fn test_store() -> Arc<SessionStore> {
+        Arc::new(
+            SessionStore::with_repository(
+                Duration::from_secs(60),
+                Box::new(MemoryRepository::default()),
+            )
+            .expect("memory session store"),
+        )
+    }
+
+    fn add_match(
+        server: &mut Server,
+        registry: &MatchRegistry,
+        base_session: u32,
+        driven: bool,
+        now: Instant,
+    ) -> u32 {
+        let mut setup = harness::setup(4, harness::MAP_TDM);
+        for (i, player) in setup.players.iter_mut().enumerate() {
+            if driven && i > 0 {
+                player.driven = true;
+                player.session_id = 0;
+                player.account_id = 0;
+            } else {
+                player.session_id = base_session + i as u32;
+                player.account_id = 10_000 + base_session + i as u32;
+            }
+        }
+        let ticket = registry
+            .create_with_dialect(setup, now, true)
+            .expect("match created");
+        let formed = registry.formed(ticket.match_id).expect("formed match");
+        let game = Game::new(formed, 1236, server.settings.clone(), now);
+        assert_eq!(game.has_walkers(), driven);
+        server.games.insert(ticket.match_id, game);
+        ticket.match_id
+    }
+
+    #[test]
+    fn poll_pool_thread_counts() {
+        let single = PollPool::new(1);
+        assert!(single.is_single_thread());
+        assert_eq!(single.workers.len(), 0);
+
+        let multi = PollPool::new(3);
+        assert!(!multi.is_single_thread());
+        assert_eq!(multi.workers.len(), 2);
+        multi.free_worker_memory();
+    }
+
+    #[test]
+    fn parallel_bot_match_polling_runs_on_workers_and_cleans_up() {
+        let now = Instant::now();
+        let registry = Arc::new(MatchRegistry::new("127.0.0.1", 1236).with_last_id(100));
+        let settings = Settings {
+            maps: Some(Maps::new(None)),
+            match_threads: 3,
+            ..Settings::default()
+        };
+        let mut server = Server::new(
+            1236,
+            registry.clone(),
+            test_store(),
+            Box::new(NullSink),
+            settings,
+            now,
+        );
+        let bot1 = add_match(&mut server, &registry, 100, true, now);
+        let bot2 = add_match(&mut server, &registry, 200, true, now);
+        let bot3 = add_match(&mut server, &registry, 300, true, now);
+        let pvp = add_match(&mut server, &registry, 400, false, now);
+
+        assert!(!server.workers_used_for_bots);
+        for step in 1..=4 {
+            let t = now + Duration::from_millis(50 * step);
+            let _ = server.poll(t);
+            assert!(server.workers_used_for_bots);
+            assert_eq!(server.games.len(), 4);
+            assert!(server.games[&bot1].has_walkers());
+            assert!(server.games[&bot2].has_walkers());
+            assert!(server.games[&bot3].has_walkers());
+            assert!(!server.games[&pvp].has_walkers());
+        }
+
+        // Removing all bot matches triggers worker thread-local memory cleanup on housekeeping.
+        server.games.remove(&bot1);
+        server.games.remove(&bot2);
+        server.games.remove(&bot3);
+        let _ = server.poll(now + Duration::from_secs(2));
+        assert!(!server.workers_used_for_bots);
+        assert_eq!(server.games.len(), 1);
+        assert!(server.games.contains_key(&pvp));
+    }
+
+    #[test]
+    fn parallel_poll_matches_single_thread_determinism() {
+        let now = Instant::now();
+        let run_with_threads = |threads: usize| {
+            let registry = Arc::new(MatchRegistry::new("127.0.0.1", 1236).with_last_id(777));
+            let settings = Settings {
+                maps: Some(Maps::new(None)),
+                match_threads: threads,
+                ..Settings::default()
+            };
+            let mut server = Server::new(
+                1236,
+                registry.clone(),
+                test_store(),
+                Box::new(NullSink),
+                settings,
+                now,
+            );
+            let m1 = add_match(&mut server, &registry, 1000, true, now);
+            let m2 = add_match(&mut server, &registry, 2000, true, now);
+            let mut all_datagrams = Vec::new();
+            for step in 1..=5 {
+                let t = now + Duration::from_millis(40 * step);
+                all_datagrams.extend(server.poll(t));
+            }
+            let ids: Vec<u32> = {
+                let mut v: Vec<u32> = server.games.keys().copied().collect();
+                v.sort_unstable();
+                v
+            };
+            (ids, (m1, m2), all_datagrams)
+        };
+
+        let one = run_with_threads(1);
+        let two = run_with_threads(2);
+        assert_eq!(one.0, two.0);
+        assert_eq!(one.1, two.1);
+        assert_eq!(one.2, two.2);
+    }
+
+    #[test]
+    fn cleanup_panicked_removes_game_routes_and_registry_seat() {
+        let now = Instant::now();
+        let registry = Arc::new(MatchRegistry::new("127.0.0.1", 1236).with_last_id(50));
+        let settings = Settings {
+            maps: Some(Maps::new(None)),
+            match_threads: 2,
+            ..Settings::default()
+        };
+        let mut server = Server::new(
+            1236,
+            registry.clone(),
+            test_store(),
+            Box::new(NullSink),
+            settings,
+            now,
+        );
+        let m1 = add_match(&mut server, &registry, 500, true, now);
+        let m2 = add_match(&mut server, &registry, 600, true, now);
+        let peer1 = Peer::direct("127.0.0.1:41001".parse().expect("addr"));
+        let peer2 = Peer::direct("127.0.0.1:41002".parse().expect("addr"));
+        server.routes.insert(peer1, (m1, 0));
+        server.routes.insert(peer2, (m2, 0));
+
+        server.cleanup_panicked(m1);
+
+        assert!(!server.games.contains_key(&m1));
+        assert!(server.games.contains_key(&m2));
+        assert!(!server.routes.contains_key(&peer1));
+        assert!(server.routes.contains_key(&peer2));
+        assert!(!registry.is_open(m1));
+        assert!(registry.is_open(m2));
     }
 }

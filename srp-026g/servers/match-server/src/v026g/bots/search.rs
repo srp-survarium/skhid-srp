@@ -425,6 +425,23 @@ impl Drop for SearchMemory {
     }
 }
 
+/// Frees the thread-local search scratch and caches held by a match-poll worker thread once no bot
+/// matches remain on the server (the main thread's own thread-locals are freed by [`SearchMemory`]).
+pub(crate) fn free_worker_thread_memory() {
+    let rests = super::body::clear_rests();
+    let sweeps = mapdata::controller::sweep_memo::clear_table();
+    let escape_bytes = super::tactics::clear_escape_scratch();
+    let bytes = mapdata::search_memory_bytes();
+    mapdata::free_search_memory();
+    if bytes > 0 || escape_bytes > 0 || rests > 0 || sweeps > 0 {
+        log::info!(
+            "Match worker idle: search arrays given back ({:.1} MB), escape scratch ({:.1} MB), cleared {rests} client-rest and {sweeps} sweep-memo entries",
+            bytes as f64 / 1e6,
+            escape_bytes as f64 / 1e6
+        );
+    }
+}
+
 /// [S6] Scopes `mapdata`'s thread-local `FALLS_CLOSED` list to one bot's search work on one grid:
 /// clears any stale entries on entry and drops any unconsumed entries on every exit path, so a
 /// paused slice or early return on one match's grid can never leak raw `NodeId`s into another
