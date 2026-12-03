@@ -1399,9 +1399,34 @@ layout (eight maps: Fire Station, Bath, Military Warehouses, Training Camp,
 v021d level 05, level 08 day and evening, London level 09; not Station,
 which plays Racket only). Every kit gets the same hip-fired Barrett, three
 ten-round magazines and four native Springs, including a late joiner's kit.
-The laser uses a short cyan beam and an electrical firing sound. A fatal
+Exe patch 280 (`instagib.rs`; maps_dict 700..707 are the paired layouts). A fatal
 shot anchors the struck part of the ragdoll when its path meets a static
 wall within four metres. Open space and floors leave the ragdoll free.
+
+The owner, 2026-12-03: "ragdoll there needs fixing and sounds are annoying",
+"firing laser gun sound we added", "there are no tracers too", "ragdoll look
+from numbers, bodies don't properly get stuck on walls from shots".
+
+- **The shot** is the SVD's (`v069d/weapons/svd`, `svd_m` in third person:
+  the composite with its close and distant layers, queue 2), set by
+  `content-edit/ffa-instagib-1.json` over pack ffa-instagib's electric
+  anomaly hit (`anomalies/electric_rand_anom_hit`: nine takes of 0.73 to
+  1.38 s, volume_k 1.7, the anomaly distance preset, the same take near and
+  far, queue 6). Another sound is those two strings.
+- **The beam** was a one-pixel depth-tested debug line for 125 ms (the ammo's
+  native tracer is off: at 30,000 m/s it would not be seen). It is two
+  crossed ribbons along the shot, 0.6 cm wide at the gun and 3.5 cm from 2 m
+  on, with a bright core line, drawn for 400 ms (full for 150 ms, then
+  fading), in every game that simulates the shot (`bullet.ray_traced`,
+  drawn at `render.debug_lines`).
+- **`SKHID_INSTAGIB_LOG=on`** (read once; off, nothing): srp_patches.log
+  gets each beam made (bullet, ends, length), the render frame it is first
+  drawn in and the frames it was drawn, each fatal laser hit (place, point,
+  direction), what its wall pin's ray found (the part pinned and the wall's
+  distance, or why none: nothing within 4 m, a floor or ceiling, a surface
+  the shot does not go into) and the pinned part's distance from where it is
+  held 1 s and 5 s on, a pin the body started without, and a pinned body
+  gone early.
 
 The selectable FFA projects keep their existing object tables. An Instagib
 card loads the paired project named in the game data, with four distinct
