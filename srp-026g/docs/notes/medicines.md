@@ -203,3 +203,37 @@ painkiller effect, the difference is that you don't get painkiller bonuses from 
 - The bots carry neither (`bots/stock.rs`: the Medikit, the bandages, the antitoxin, the military
   medkit): nothing of theirs changes.
 - Not played; the simulation changes (`simulation_changes.tsv` `next`).
+
+## Drunk: the painkiller and the green medkit's effect at once (the owner, 2026-12-03)
+
+The owner: "we can come up with some interesting effect if you use two, for example the 'vodka'
+effect from stalker", "the highest level one [...], but it also stacks", "so you get heavily
+debuffed, but get a double bonus too", "the 'vodka' effect starts 2 seconds into usage, so it has
+skill component to it".
+
+- Both protections stack (above). Drunk: from 2 s after both reliefs run (the later one's start:
+  the painkiller's press, or the medkit's heal's end or its cut) until the first of them ends; if
+  the overlap ends before 2 s, never. Its strength rises over 1 s and falls over the overlap's last
+  second (`medical_skills::DrunkKeys`, `Drunk`, `Running`).
+- What it does (exe patch 94), every game alike (from the two drugs' courses, which the world
+  holds: a late joiner, a resync and a replay agree; the `next` row): the aimed sway's offsets
+  (`technical.breath_vibration`, after Steady Breath's) x 3 and every shot's dispersion
+  (`technical.dispersion`) x 2 at full strength.
+- What it shows: the game effect `srp_drunk` (gameplay/effects/effect_srp_drunk.options, a
+  post-process copied from 0.26g's intoxication one: a double image by its channel blur that swings,
+  a radial blur that grows), played on the drunk player at its tick as the artefacts' glows are
+  (held while drunk, `effect::kept_clock_at`), its track's time the seconds of being drunk, the fall
+  at 20 s of the track.
+- The numbers are the painkiller's `data/srp_drunk` (content-edit `painkiller-drunk-1`): `delay_sec`
+  2, `fade_sec` 1, `sway` 3, `dispersion` 2, `fall_track_sec` 20; the picture is the effect's
+  keyframes.
+- STALKER's (OpenXRay `CActorCondition::UpdateCondition`, `effector_alcohol`): the alcohol level (0
+  to 1) lerps `alcohol.ppe` (a double image swinging by up to 3 % of the screen, colour pulses, grey,
+  noise, a 36 s cycle) and `camera_effects\drunk.anm` (a 20 s cycle of the camera's pitch -14 to
+  +30 degrees, heading +-10, roll +-20): the strongest level is the level 1, the animations whole.
+  None of the game effect types 0.26g's data uses animates the camera (110 particles and glows, 111
+  a threshold's set, 112 the post-process, 113 the hud's flashes), and the post-process's properties
+  the data uses (colour grading, bloom, channel and radial blur, blueshift) have no noise: no roll or
+  pitch of the view, no noise, the double image is a channel blur (LIKELY: what the properties do
+  is read from their names, not the renderer). Its sway is the aimed one only (the hip shots: the dispersion).
+- Not played.

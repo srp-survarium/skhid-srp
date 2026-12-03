@@ -12,10 +12,14 @@ order = 1
 [[hook]]
 site = "technical.breath_vibration"
 handler = "on_breath_vibration"
+# before the drunk sway and dispersion (medical_skills, order 1)
+order = 0
 
 [[hook]]
 site = "technical.dispersion"
 handler = "on_dispersion"
+# before the drunk sway and dispersion (medical_skills, order 1)
+order = 0
 
 # Deep Breaths: the sprint's stamina cost while the oxygen tank is on, after Numb Legs (order 1).
 [[hook]]
