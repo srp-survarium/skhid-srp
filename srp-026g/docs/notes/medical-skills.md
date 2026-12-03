@@ -69,13 +69,18 @@ data, not in code; Rations keep their -2 s.
   takes the int), body, head, arms and legs 6.25 % of their maximum a second (were 3 %; pain keeps
   10 %).
 - **The regeneration bonuses** (`modifications.tsv` 1090-1094, the gear's three slots and the
-  Rations' built-in 1094): +12.5/+20/+25/+30/+37.5 % (were +5..+15 %). One bonus drives every
-  pool's speed, pain's too (body_part::regenerate's modifier 2, 0x32A4E2).
+  Rations' built-in 1094): +10/+15/+20/+25/+30 % (the owner, 2026-12-03, "a tiny bit" less, whole
+  numbers; +12.5..+37.5 % in revision 81, +5..+15 % before). One bonus drives every pool's speed,
+  pain's too (body_part::regenerate's modifier 2, 0x32A4E2). Since 2026-12-03 only body armour and
+  trousers roll it; backpacks no longer do (they roll backpedal speed and explosion damage instead,
+  `built-in-bonuses.md`), and a backpack's built-in one stays (bm_back_8 +25 %, edge_back_6 +30 %).
 - **What it gives** (the owner, later: pain "no bonuses should be 10s, bonuses 4s", "body parts
   from 16s to 8s", one shared bonus): no bonuses, the body back to its 50 % in 8 s (16.7 s before)
   and pain 0 to 100 % in 10 s, 5.5 s after a hit; Metabolism 3, three +37.5 % pieces and the
   Rations (speed x2.5) and Full Recovery: the body 0 to 100 % in 6.4 s and pain in 4 s, 2 s after a
-  hit.
+  hit. Since 2026-12-03 the most is a rolled +30 % vest and trousers, edge_back_6's built-in +30 %
+  and the Rations' +30 % (speed x2.2): the body 0 to 100 % in 7.3 s and pain in 4.5 s, 2 s after a
+  hit with Metabolism 3.
 - A simulation change: the `next` row of `simulation_changes.tsv`.
 
 ## Icons (owner decision, 2026-11-22)

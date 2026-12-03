@@ -10,7 +10,8 @@ lets health regenerate to full and starts it 2 s sooner, while it is in a pocket
   (`regeneration_timeout`) after the pool's last hit. Other pools do not regenerate (rate 0).
   Stock: 0.03/s and 8 s, until 2026-12-02 (`regeneration-1.json`, `medical-skills.md`).
 - Before: built-in modification 1094, regeneration speed +15 % (kit modifier 2). Kept; since
-  2026-12-02 1094 is +37.5 % (the gear's regeneration 1090-1094 +12.5..+37.5 %).
+  2026-12-02 1094 is +37.5 % (the gear's regeneration 1090-1094 +12.5..+37.5 %), since 2026-12-03
+  +30 % (1090-1094 +10..+30 %).
 - Added: delay -2 s and limit +100 %, so every regenerating pool goes to full (at most 100 %).
 - Metabolism (skill 311, -0.5 s a rank, 3 ranks) stays where it was (the pool's delay, at the
   player's construction); the booster's seconds come after it: 5.5 s, with Metabolism 3 ranks 4 s,
