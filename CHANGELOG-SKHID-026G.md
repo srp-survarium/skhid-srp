@@ -9,6 +9,32 @@ release that made it what it is now.
 
 ---
 
+## 3 Dec, 08:29 — TODO: the owner's words (update required)
+
+<!-- Revision 82 (026g-rev82), released 2026-12-03 08:29 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3084 Resync: a patched game's world carries its replay (patch 277)
+- TODO: #343 Player vs Bots for every level: tiered bots, top players' weapons and skills, stuck fixes, no farming
+- TODO: #3117 Dockerfile: copy flake.nix and flake.lock for mapdata build.rs
+- TODO: #3108 Camouflage atlas: twenty more tiles (camo-atlas@9, 331 items)
+- TODO: #3124 re-kit 0.26g: main's rows back after #343, with #343's own rows
+- TODO: #3119 Regeneration +10..+30 %, Rations nerf; backpacks roll backpedal speed and blast protection
+- TODO: #3120 Backpacks: rolled back armour (+2..+8 on the back hit box)
+- TODO: #3121 Backpacks: ammo crate refill time, a rolled kind
+- TODO: #3122 Regeneration delay: its own icon (cross + clock, modifiers cell 31)
+- TODO: #3123 Backpacks: a rolled regeneration becomes ammo crate refill time of its grade
+- TODO: #3125 Medkits: yellow heals all pain, green gives the painkiller's effect after its heal
+- TODO: #3126 Drunk: the painkiller and the green medkit's painkiller effect at once
+- TODO: #3127 Camouflage atlas: the sourced tiles only (camo-atlas@10, 323 items)
+- TODO: #3128 Overdose: painkiller + green medkit effect at once costs 20 intoxication a second
+- TODO: #3129 Catch the Artifact: mode 19 plays Artifact Hunt's artefact
+- TODO: #3130 Lobby: gold for the best roll from the built data, not a hand table
+- TODO: #3131 Player vs Bots: the drop every time again, but none for a score of 0
+- TODO: #3133 2xTAA: a still view is steady again (temporal-aa@3)
+- TODO: #3135 Mode 19's description says its 180 seconds itself (content build stopped)
+- TODO: #3136 Mode 19's rule crate takes no Cargo dependency: the bots' built maps keep their names
+- TODO: #3137 re-kit: Bullet shape vtable slots as byte offsets, ret_cleanup in decimal (the exe self-test passes again)
+
 ## 3 Dec, 00:10 — TODO: the owner's words (update required)
 
 <!-- Revision 81 (026g-rev81), released 2026-12-03 00:10 UTC. To be worded for players; what it shipped: -->
