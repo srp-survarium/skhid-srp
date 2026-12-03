@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the camo-atlas resource-porter pack from its artwork and the retail 0.26g archive.
 
-python3 make_pack.py --db /path/to/resources.db --reader /path/to/srp-game-data --out /path/to/camo-atlas-9
+python3 make_pack.py --db /path/to/resources.db --reader /path/to/srp-game-data --out /path/to/camo-atlas-10
 Requires Pillow, NumPy and ImageMagick. Each catalog row's id is its permanent item; the item's
 modification and icon cell follow from it, so a retired item leaves its id, modification and cell unused.
 """
@@ -99,7 +99,7 @@ def build(stock, target):
         images.append((index, path))
     ops.append({'op': 'dictionary_add', 'table': 'items_dict', 'entries': entries})
     ops.extend(icons.icon_operations(target, images))
-    manifest = dict(format_version=1, id='camo-atlas', version='9', target_build='0.26g',
+    manifest = dict(format_version=1, id='camo-atlas', version='10', target_build='0.26g',
                     description='Camouflage Atlas appearance items for armour and weapons',
                     operations=ops, server={'items': [{'dict_id': e['dict_id']} for e in entries]})
     manifest_bytes = (json.dumps(manifest, indent=2, ensure_ascii=False) + '\n').encode()
