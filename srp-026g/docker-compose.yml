@@ -161,6 +161,7 @@ services:
       # played to its own end (time or score) pays at all.
       - SRP_PVB=${SRP_PVB:-on}
       - SRP_PVB_MAX_MATCHES=${SRP_PVB_MAX_MATCHES:-1}
+      - SRP_MATCH_THREADS
       - SRP_PVB_PAY
       - SRP_PVB_STALL_S
       # SRP_PVB_RUSHER_KIT: the kit of the rusher bots of the tiers 9-10 and

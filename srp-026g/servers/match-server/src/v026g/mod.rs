@@ -318,6 +318,9 @@ pub(crate) struct Settings {
     /// `SRP_RELEASED_EXE_SHA256`: the release's own game executable, which
     /// no game is asked for; `None`: every unknown one is collected.
     pub released_executable: Option<executable::Released>,
+    /// `SRP_MATCH_THREADS`: threads used to poll concurrent bot matches (`1..=8`;
+    /// unset defaults to `available_parallelism().clamp(1, 4)` in [`Settings::from_env`]).
+    pub match_threads: usize,
     pub timing: Timing,
 }
 
@@ -336,9 +339,18 @@ impl Default for Settings {
             bot_tuning: Arc::default(),
             anti_afk: afk::Setting::default(),
             released_executable: None,
+            match_threads: 1,
             timing: Timing::default(),
         }
     }
+}
+
+/// Default `SRP_MATCH_THREADS` when unset: available CPUs (respecting container cgroup quotas), capped at 4.
+fn default_match_threads() -> u32 {
+    std::thread::available_parallelism()
+        .map(std::num::NonZeroUsize::get)
+        .unwrap_or(1)
+        .clamp(1, 4) as u32
 }
 
 /// `SRP_CAPTURE_MAX_MB` when unset: some 1000 captures of 0.1 to 0.2 MB.
@@ -461,6 +473,12 @@ impl Settings {
                     ..Timing::default()
                 }
             },
+            match_threads: parse_number(
+                "SRP_MATCH_THREADS",
+                var("SRP_MATCH_THREADS").as_deref(),
+                default_match_threads(),
+            )
+            .clamp(1, 8) as usize,
         }
     }
 }

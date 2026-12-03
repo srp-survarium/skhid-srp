@@ -6042,6 +6042,11 @@ impl Game {
         self.finished_at = Some(now);
     }
 
+    /// Whether this match runs server-driven map-walking bots (`Walkers`).
+    pub(crate) fn has_walkers(&self) -> bool {
+        self.walkers.is_some()
+    }
+
     /// Advance the match, and return the datagrams to send.
     pub fn poll(&mut self, now: Instant) -> Vec<(relay::Peer, Vec<u8>)> {
         for peer in self.peers.iter_mut().flatten() {

@@ -148,6 +148,7 @@ pub mod rays;
 #[cfg(test)]
 pub mod route_twins;
 mod search;
+pub(crate) use search::free_worker_thread_memory;
 mod think;
 
 use std::sync::Arc;
