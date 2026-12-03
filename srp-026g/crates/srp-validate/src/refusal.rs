@@ -259,23 +259,27 @@ pub enum Reason {
     /// The statistics' `m_team_points` or `m_winner_team` are not the
     /// rule's scores and leader.
     ArtefactHuntStanding,
-    /// A world of mode 19 checked without the map's Catch the Battery limits
+    /// A world of mode 19 checked without the map's Catch the Artifact limits
     /// (`Context::catch_the_battery`): its rule cannot be read.
     NoCatchTheBatteryLimits,
-    /// Catch the Battery's rule bytes are no state of the map's rule (the
-    /// crate's refusal, or a lying battery's record that does not read).
+    /// Catch the Artifact's rule bytes are no state of the map's rule (the
+    /// crate's refusal).
     CatchTheBatteryRule {
         error: catch_battery_rule::WireError,
     },
-    /// Batteries in play out of play, or held time with none in play.
+    /// Artefacts in play out of play, or held time with none in play.
     CatchTheBatteryStage,
     /// Held time of a place past the match's.
     CatchTheBatteryHeldPast {
         places: usize,
     },
-    /// A battery's clock past the world's time.
+    /// An artefact carried by a place past the match's.
+    CatchTheBatteryCarrierPast {
+        places: usize,
+    },
+    /// A lying artefact's clock past the world's time.
     CatchTheBatteryTime,
-    /// A place held a battery longer than play has lasted.
+    /// A place held an artefact longer than play has lasted.
     CatchTheBatteryHeld,
     Batteries {
         found: usize,
@@ -750,19 +754,22 @@ impl fmt::Display for Reason {
                 "the statistics' team points or winner are not the artifact hunt rule's",
             ),
             Reason::NoCatchTheBatteryLimits => {
-                f.write_str("a catch the battery world checked without its map's limits")
+                f.write_str("a catch the artifact world checked without its map's limits")
             }
             Reason::CatchTheBatteryRule { error } => {
-                write!(f, "the catch the battery rule does not read: {error:?}")
+                write!(f, "the catch the artifact rule does not read: {error:?}")
             }
             Reason::CatchTheBatteryStage => {
-                f.write_str("the catch the battery rule's batteries or held time are not the timelimit's phase's")
+                f.write_str("the catch the artifact rule's artefacts or held time are not the timelimit's phase's")
             }
             Reason::CatchTheBatteryHeldPast { places } => {
-                write!(f, "a catch the battery held time of a place past the {places} places")
+                write!(f, "a catch the artifact held time of a place past the {places} places")
             }
-            Reason::CatchTheBatteryTime => f.write_str("a catch the battery clock past the world's time"),
-            Reason::CatchTheBatteryHeld => f.write_str("a catch the battery held time longer than play"),
+            Reason::CatchTheBatteryCarrierPast { places } => {
+                write!(f, "a catch the artifact carrier past the {places} places")
+            }
+            Reason::CatchTheBatteryTime => f.write_str("a catch the artifact clock past the world's time"),
+            Reason::CatchTheBatteryHeld => f.write_str("a catch the artifact held time longer than play"),
             Reason::Batteries { found, map } => write!(f, "{found} batteries, the map has {map}"),
             Reason::BatteryNotNumber { battery } => {
                 write!(f, "battery {battery}'s position is no number")

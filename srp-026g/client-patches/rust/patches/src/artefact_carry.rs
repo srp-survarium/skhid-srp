@@ -76,6 +76,9 @@ pub fn on_input(ctx: &mut Context<'_>) -> Flow<ArtefactCarryOnInputExit> {
     // Artifact Hunt (patch 171) first: its take or delivery has the use key's press.
     let hunt = crate::artefact_hunt::input(&player, now.0, before.use_pressed(actions),
                                            before.pressed(actions, DROP));
+    // Catch the Artifact (patch 270) then: its take has the use key's press too.
+    let catch = crate::catch_battery::input(&player, now.0, before.use_pressed(actions),
+                                            before.pressed(actions, DROP));
     let allowed = player.carry_allowed();
     if !allowed {
         event(&player, ctx, Event::Gone);
@@ -83,7 +86,7 @@ pub fn on_input(ctx: &mut Context<'_>) -> Flow<ArtefactCarryOnInputExit> {
     let artefact = QuickSlot::from_actions(actions).filter(|_| allowed)
         .and_then(|slot| player.inventory()?.quick_artefact(slot));
     event(&player, ctx, Event::Input { now, actions, artefact });
-    if hunt == crate::artefact_hunt::Input::Used {
+    if hunt == crate::artefact_hunt::Input::Used || catch == crate::catch_battery::Input::Used {
         consume_use(&player, ctx);
         return Flow::Continue;
     }
@@ -262,7 +265,7 @@ pub fn on_hud(ctx: &Context<'_>) {
     // prompt is the one shown. Then patch 180's live enemy grenade (it is about
     // to explode), then patch 78's own targets, then patch 85's gun.
     let local = native::local_player(ctx);
-    if local.as_ref().is_some_and(crate::artefact_hunt::offers) {
+    if local.as_ref().is_some_and(|player| crate::artefact_hunt::offers(player) || crate::catch_battery::offers(player)) {
         crate::weapon_pickup::aim(ctx, None);
         HINT.set(ctx.thread(), None);
         return;

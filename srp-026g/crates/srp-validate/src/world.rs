@@ -119,8 +119,8 @@ pub struct Context<'a> {
     /// config's, `Params::parse`). A world of mode 13 without them is
     /// refused: its rule cannot be read.
     pub artefact_hunt: Option<&'a artefact_hunt_rule::Params>,
-    /// Mode 19: the map's Catch the Battery limits (its goal and its
-    /// batteries), which its rule's bytes are read with, as the game's own
+    /// Mode 19: the map's Catch the Artifact limits (its goal and its
+    /// artefacts), which its rule's bytes are read with, as the game's own
     /// reader reads them (the game: its rule's own; the server: the mode
     /// config's). A world of mode 19 without them is refused.
     pub catch_the_battery: Option<catch_battery_rule::Limits>,
@@ -325,35 +325,17 @@ pub fn relations(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Refusal
         }
     }
     let read = Rules::read(&frame.rules(), context)?;
-    // Mode 19: the rule writes the batteries that lie; each other one in play
-    // is one player's, and none past them is anyone's.
-    if let ModeRule::CatchTheBattery(rule) = read.mode_rule() {
-        for place in rule.lying().iter().flatten().flat_map(|battery| battery.users()) {
-            user(Part::Rules, rules_at, *place)?;
-        }
-        let in_play = usize::from(rule.rule().batteries());
-        let mut carriers = [0u8; catch_battery_rule::MAX_BATTERIES];
+    // Mode 19: the artefacts are the rule's own (lying, or carried by a
+    // place: checked with the rule). The gather cook's batteries are in the
+    // registry and never in the world: nobody carries one.
+    if let ModeRule::CatchTheBattery(_) = read.mode_rule() {
         for block in frame.blocks() {
             let Some(place) = Place::new(block.place) else {
                 continue;
             };
-            let Some(battery) = state_of(place).and_then(|(_, state)| state.inventory().carried()) else {
-                continue;
-            };
-            let number = usize::from(battery.id()).checked_sub(player_tail::FIRST_BATTERY);
-            let carried = number.filter(|&number| number < in_play && rule.lying().get(number).is_some_and(Option::is_none));
-            let Some(count) = carried.and_then(|number| carriers.get_mut(number)) else {
-                return relation(Part::Player(block.place), block.at, "a carried battery the rule has not in play or lying", place);
-            };
-            if *count != 0 {
-                return relation(Part::Player(block.place), block.at, "a battery carried twice", place);
+            if state_of(place).is_some_and(|(_, state)| state.inventory().carried().is_some()) {
+                return relation(Part::Player(block.place), block.at, "a battery carried in Catch the Artifact", place);
             }
-            *count = 1;
-        }
-        let without = (0..in_play)
-            .any(|number| rule.lying().get(number).is_some_and(Option::is_none) && carriers.get(number) == Some(&0));
-        if without {
-            return relation(Part::Rules, rules_at, "a battery in play neither lying nor carried", Place::FIRST);
         }
         return Ok(());
     }

@@ -1,5 +1,6 @@
-//! Catch the Battery (mode 19, `docs/notes/catch-the-battery.md`): a free-for-all around the
-//! battery modes' battery, whoever first held one for the map's `seconds_to_win` in all wins.
+//! Catch the Artifact (mode 19, `docs/notes/catch-the-battery.md`; Catch the Battery until revision
+//! 81): a free-for-all around Artifact Hunt's artefact, whoever first held one for the map's
+//! `seconds_to_win` in all wins.
 //!
 //! The rule is the crate `catch_battery_rule`'s, the one definition of its state and its bytes for
 //! the game, the world check and srp. Here: what srp reads of it. A config's parameters, parsed once
@@ -10,13 +11,13 @@
 use std::cmp::{Ordering, Reverse};
 
 use binary_config_parser::tree::{ConfigError, ConfigValue};
-pub use catch_battery_rule::{HeldMs, Limits, Params, Rule, Spawners};
+pub use catch_battery_rule::{HeldMs, Limits, Params, Rule};
 
 /// The rule's resource class (`docs/notes/catch-the-battery.md`, "The exe"): its cook is a copy of
 /// the gather rule's with three slots of the patch's.
 pub const RULE_CLASS: u16 = 482;
 
-/// The rule classes a Catch the Battery config loads (`mode.rules`), in its world's order: the
+/// The rule classes a Catch the Artifact config loads (`mode.rules`), in its world's order: the
 /// timelimit (93), the respawn rule (91), the rule ([`RULE_CLASS`]), the kd stats (94). The one
 /// place the server keeps them ([`super::maps::RuleMode::rule_classes`]); the configs' are
 /// `scripts/mode-maps/make.py`'s `CTB_RULES`, and the server refuses data whose differ.
@@ -26,11 +27,10 @@ pub const RULE_CLASSES: &[u16] = &[93, 91, RULE_CLASS, 94];
 /// mode 19 too: the respawn rule's points end this many bytes before the rule.
 pub const SPAWN_HISTORY_LEN: usize = srp_validate::world::SpawnHistory::LEN;
 
-/// A Catch the Battery config's `mode.parameters`, as its cook parses them (a config it cannot
-/// parse stops the game, and the server's data). Its spawners too ([`spawners_of_mode`]), which
-/// the server only checks: it puts no battery.
+/// A Catch the Artifact config's mode, as its cook parses it (a config it cannot parse stops the
+/// game, and the server's data): `parameters`, `catch_battery.item`'s numbers and
+/// `catch_battery.spawners[].position`, the places the artefacts appear at.
 pub fn params_of_mode(mode: &ConfigValue) -> Result<Params, ConfigError> {
-    spawners_of_mode(mode)?;
     let parameters = mode.req("parameters")?;
     let int = |key: &str| -> Result<u32, ConfigError> {
         parameters
@@ -45,28 +45,20 @@ pub fn params_of_mode(mode: &ConfigValue) -> Result<Params, ConfigError> {
         players_per_battery: int("players_per_battery")?,
         return_after_s: int("return_after_s")?,
     };
-    Params::new(raw).map_err(|why| ConfigError(format!("Catch the Battery's parameters {raw:?}: {why:?}")))
-}
-
-/// Where a config's batteries appear, as its cook reads it: `mode.catch_battery.spawners[]
-/// {position, rotation}` (the level's battery search spawners); none without `catch_battery`
-/// (Free for all's points).
-pub fn spawners_of_mode(mode: &ConfigValue) -> Result<Option<Spawners>, ConfigError> {
-    let Some(catch) = mode.get("catch_battery") else { return Ok(None) };
-    let raw = catch
+    let catch = mode.req("catch_battery")?;
+    let item = catch.req("item")?;
+    let number = |key: &str| -> Result<f32, ConfigError> {
+        item.req(key)?.as_f32().ok_or_else(|| ConfigError(format!("`catch_battery.item.{key}` is no number")))
+    };
+    let item = catch_battery_rule::RawItem { usable_radius: number("usable_radius")?, drop_lift: number("drop_lift")? };
+    let spawners = catch
         .req("spawners")?
         .children()
         .into_iter()
-        .map(|spawner| {
-            Ok(catch_battery_rule::RawSpawner {
-                position: spawner.float3_at("position")?,
-                rotation: spawner.float3_at("rotation")?,
-            })
-        })
+        .map(|spawner| spawner.float3_at("position"))
         .collect::<Result<Vec<_>, ConfigError>>()?;
-    Spawners::parse(&raw)
-        .map(Some)
-        .map_err(|why| ConfigError(format!("Catch the Battery's `catch_battery.spawners`: {why:?}")))
+    Params::new(raw, item, &spawners)
+        .map_err(|why| ConfigError(format!("Catch the Artifact's parameters {raw:?}, {item:?}: {why:?}")))
 }
 
 /// The score marks a whole win counts (12 at 120 s): the most event 20 a place counts in a match
@@ -79,7 +71,7 @@ pub const fn marks(limits: Limits) -> u32 {
 /// config can give. The world check holds every world to its map's own; the server checks the held
 /// times against them where it has the map ([`plausible`]).
 fn widest() -> Limits {
-    Limits::new(3600, catch_battery_rule::MAX_BATTERIES as u32).expect("an hour and the most batteries")
+    Limits::new(3600, catch_battery_rule::MAX_ARTEFACTS as u32).expect("an hour and the most artefacts")
 }
 
 /// The rule's state from a rules section's bytes between the timelimit and the kd stats
@@ -93,12 +85,12 @@ pub fn read_back(middle: &[u8]) -> Option<(usize, &[u8], Rule)> {
 }
 
 /// Whether a rule could have come from play `played_ms` long on a map of `params`: no more
-/// batteries in play than the map has, no place held longer than the match was played, nor than
+/// artefacts in play than the map has, no place held longer than the match was played, nor than
 /// the goal (the rule counts no further).
-pub fn plausible(rule: &Rule, played_ms: u32, params: Params) -> Result<(), String> {
+pub fn plausible(rule: &Rule, played_ms: u32, params: &Params) -> Result<(), String> {
     let limits = params.limits();
-    if rule.batteries() > limits.batteries() {
-        return Err(format!("{} batteries in play of {}", rule.batteries(), limits.batteries()));
+    if rule.artefacts().len() > usize::from(limits.artefacts()) {
+        return Err(format!("{} artefacts in play of {}", rule.artefacts().len(), limits.artefacts()));
     }
     match rule
         .held_all()
@@ -116,7 +108,7 @@ pub fn plausible(rule: &Rule, played_ms: u32, params: Params) -> Result<(), Stri
 }
 
 /// The winners' held time: the longest anyone of `held` has, the winners all who have it (equal
-/// times share the win); `None` when nobody held a battery for a step.
+/// times share the win); `None` when nobody held an artefact for a step.
 pub fn top_held(held: impl IntoIterator<Item = HeldMs>) -> Option<HeldMs> {
     held.into_iter().max().filter(|&most| most != HeldMs::ZERO)
 }

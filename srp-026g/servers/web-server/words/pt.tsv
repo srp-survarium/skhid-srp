@@ -488,8 +488,8 @@ Time limit {0}: more points wins.	Limite de tempo {0}: vence quem tiver mais pon
 Every player for himself.	Cada um por si.
 First to {0} kills wins.	Vence o primeiro a fazer {0} abates.
 Time limit {0}: most kills wins.	Limite de tempo {0}: vence quem tiver mais abates.
-Carry a battery: your held time counts, through deaths and drops.	Carregue uma bateria: o tempo com ela conta e não se perde com a morte nem ao perder a bateria.
-First to hold a battery for {0} in all wins.	Vence quem primeiro segurar uma bateria por {0} no total.
+Carry an artifact: your held time counts, through deaths and drops.	Carregue um artefato: o tempo com ele conta e não se perde com a morte nem ao perder o artefato.
+First to hold an artifact for {0} in all wins.	Vence quem primeiro segurar um artefato por {0} no total.
 Time limit {0}: the longest held time wins.	Limite de tempo {0}: vence o maior tempo com a bateria.
 Public rooms: each FFA card draws a version.	Salas públicas: cada carta de FFA sorteia uma versão.
 Private rooms: plain FFA only.	Salas privadas: só FFA normal.
@@ -1008,7 +1008,7 @@ Protective device: blackout	Pegue a Bateria: blecaute
 Free for all	Todos contra Todos
 Freeze Tag	Pique-Congela
 Artifact Hunt	Caça ao Artefato
-FFA: Catch the Battery	FFA: Pegue a bateria
+FFA: Catch the Artifact	FFA: Pegue o artefato
 FFA: Racket	FFA: Bagunça
 FFA: Saloon	FFA: Saloon
 FFA: Saloon (Winchester)	FFA: Saloon (Winchester)

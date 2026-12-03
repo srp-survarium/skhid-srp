@@ -264,13 +264,13 @@ fn mode_fields(mode: KeptMode, lang: Lang) -> Value {
     }
 }
 
-/// Whether a mode is a free-for-all's version: plain, with a twist, or Catch the Battery.
+/// Whether a mode is a free-for-all's version: plain, with a twist, or Catch the Artifact.
 fn is_free_for_all(mode: KeptMode) -> bool {
     matches!(mode, KeptMode::Known(lobby) if lobby.is_free_for_all_version())
 }
 
 /// A match's mode as the boards count it: its own, but every free-for-all
-/// (plain, the Racket, the Saloon, the Roulette, the Pistols, Catch the Battery) one, the
+/// (plain, the Racket, the Saloon, the Roulette, the Pistols, Catch the Artifact) one, the
 /// free-for-all (the owner, 2026-11-26: all of them one Free for all, each version under it;
 /// 2026-12-02: "it should be ffa: catch the battery").
 /// The match lists still name a match by its own.
@@ -294,7 +294,7 @@ fn version_of(mode: KeptMode) -> KeptMode {
 /// The modes in the order the rooms' create window lists them
 /// (`RoomsCreate.as`, `MODE_ORDER`; a test holds the two together): the
 /// protective device's three kinds together, then Team Deathmatch, Research,
-/// Freeze Tag, the free-for-all, Artifact Hunt and Catch the Battery (the owner, 2026-11-26:
+/// Freeze Tag, the free-for-all, Artifact Hunt and Catch the Artifact (the owner, 2026-11-26:
 /// "Blackout next to the other Protective Device").
 const MODE_ORDER: [GameMode; 9] = [
     GameMode::Batteries,
@@ -957,7 +957,7 @@ mod tests {
                 "FFA: Saloon (Winchester)",
                 "FFA: Roulette",
                 "FFA: Pistols",
-                "FFA: Catch the Battery"
+                "FFA: Catch the Artifact"
             ]
         );
     }

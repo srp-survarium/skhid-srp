@@ -2565,8 +2565,8 @@ st_finish_match_mode_05_loser_message	Defeat. The enemy team has completed resea
 st_finish_match_mode_05_winner_message	Victory! Your team has completed researching anomalous activity
 st_finish_match_mode_08_loser_message	Defeat. You do not have the most kills
 st_finish_match_mode_08_winner_message	Victory! You have the most kills
-st_finish_match_mode_19_loser_message	Defeat. Someone held a battery longer than you
-st_finish_match_mode_19_winner_message	Victory! You held a battery the longest
+st_finish_match_mode_19_loser_message	Defeat. Someone held an artifact longer than you
+st_finish_match_mode_19_winner_message	Victory! You held an artifact the longest
 st_first_weapon_action	Weapon 1
 st_fix	Fix
 st_fn_fnc_description	Belgian assault rifle, ammo: 5.56x45. Developed by FN Herstal in the 1970s and adopted by the Belgian army; licence versions serve in Sweden and Indonesia. Supports single and automatic fire.
@@ -2919,8 +2919,8 @@ st_mode_12_description	Freeze every opponent to win a round. Stand next to a fro
 st_mode_12_name	Freeze Tag
 st_mode_13_description	Find the "Glow of the Forest" artifact and deliver it to your base. Artifacts to win: {mode/parameters/score}.
 st_mode_13_name	Artifact Hunt
-st_mode_19_description	Every soldier fights for himself. The time you carry a battery counts, and it stays through deaths and drops. The first to hold a battery for 2:00 in all wins; when the time runs out, the longest held time wins.
-st_mode_19_name	FFA: Catch the Battery
+st_mode_19_description	Every soldier fights for himself. The time you carry an artifact counts, and it stays through deaths and drops. The first to hold one long enough in all wins; when the time runs out, the longest held time wins. Seconds to hold: {mode/parameters/seconds_to_win}.
+st_mode_19_name	FFA: Catch the Artifact
 st_modification_screen_edit_decal_hint	To change the size and position of a decal, click on its slot
 st_modification_screen_hint	Drag camouflage or decal from your inventory into the item modification slot
 st_modified	Modified
@@ -4256,7 +4256,7 @@ st_srp_microphone	Microphone
 st_srp_microphone_default	Default
 st_srp_mode_artefact_hunt	Artifact Hunt
 st_srp_mode_blackout	Protective device: blackout
-st_srp_mode_catch_the_battery	FFA: Catch the Battery
+st_srp_mode_catch_the_battery	FFA: Catch the Artifact
 st_srp_mode_chargers	Protective device: chargers
 st_srp_mode_cowboy	FFA: Saloon
 st_srp_mode_cowboy_winchester	FFA: Saloon (Winchester)
@@ -4609,7 +4609,7 @@ st_stamina_spending_speed_name	Endurance
 st_start_chat_action	Chat
 st_start_match_welcome_message	Find batteries and deliver them to your base!
 st_start_match_welcome_message_13	Artifact Hunt. Bring the artifact to your team's base
-st_start_match_welcome_message_19	FFA: Catch the Battery. Hold a battery for %1$s to win
+st_start_match_welcome_message_19	FFA: Catch the Artifact. Hold an artifact for %1$s to win
 st_start_match_welcome_message_2	Locate and protect battery charging stations!
 st_start_match_welcome_message_3	Eliminate as many enemies as possible!
 st_start_match_welcome_message_5	Find and capture research units!

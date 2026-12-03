@@ -62,15 +62,17 @@ pub mod mode {
     /// `artefact_hunt_rule` with the map's parameters
     /// (`world::Context::artefact_hunt`).
     pub const ARTEFACT_HUNT: u8 = 13;
-    /// Catch the Battery (`catch-the-battery.md`): its rule read through
+    /// Catch the Artifact (`catch-the-battery.md`; Catch the Battery until
+    /// revision 81): its rule read through
     /// `catch_battery_rule` with the map's limits
-    /// (`world::Context::catch_the_battery`); its batteries the game's own,
-    /// carried or lying, none in the statistics.
+    /// (`world::Context::catch_the_battery`); its artefacts the rule's own;
+    /// the gather cook's batteries in the registry, never in the world.
     pub const CATCH_THE_BATTERY: u8 = 19;
     /// The modes whose statistics and gather rule hold the map's batteries.
     pub const WITH_BATTERIES: [u8; 2] = [BATTERIES, TIMED_BATTERIES];
-    /// The modes whose batteries are in the registry of active objects (a
-    /// player may carry one).
+    /// The modes whose batteries are in the registry of active objects (in
+    /// modes 2 and 3 a player may carry one; mode 19's are never in the
+    /// world).
     pub const CARRIED_BATTERIES: [u8; 3] = [BATTERIES, TIMED_BATTERIES, CATCH_THE_BATTERY];
 }
 

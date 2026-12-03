@@ -148,10 +148,7 @@ the hud movie's `survarium/controls/CombatLogItem.as` and `flash/hud/bitmaps/`; 
   showing battery locations"): the same battery, no burst, as a vector SVG (`marker`, traced at
   16x: a dark silhouette, the white faces over it), the Maps tab's battery spawn marker; its build
   (`scripts/maps-tab/build.py`) draws it from the released game's mesh.
-- **Catch the Battery's mode icon** (the owner, 2026-12-02: "we already have good killfeed drawing"):
-  the same drawing, no burst, 57 px wide in the lobby's 61 x 56 mode icon (`--mode-icon`,
-  `GameModeIconCatchTheBattery.png`), in the other mode icons' look: the battery's own texture
-  (`quest_electrobox/electrobox.dds`, by the mesh's texture coordinates), the faces lit by their turn
-  (top, long side, end), the cuts and wells at 45 %, a 1.5 px navy outline (`catch-the-battery.md`).
-- **Catch the Battery's hud row:** the website's marker as a bitmap (`--hud-marker`,
-  `flash/hud/bitmaps/CatchBatteryIcon.png`, 44 x 36 shown at half), in each lying battery's circle.
+- **Catch the Battery's mode icon and hud row** (2026-12-02) were this drawing in the battery's own
+  texture and the website's marker as a bitmap; since the mode became Catch the Artifact (2026-12-03)
+  its icon is the artefact's (`make_artefact_icon.py`) and its hud row draws Artifact Hunt's orb, so
+  `make_battery_icon.py` makes the kill feed icon and the website's marker alone.

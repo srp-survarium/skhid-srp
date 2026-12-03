@@ -264,12 +264,12 @@ package
 
       private var _ffaProgress:FfaProgress = new FfaProgress();
 
-      // Catch the Battery (mode 19, docs/notes/catch-the-battery.md "The hud and the messages"): a
+      // Catch the Artifact (mode 19, docs/notes/catch-the-battery.md "The hud and the messages"): a
       // free-for-all's Tab list and chat, ranked by held time (catch_battery_held), and its top bar: the
       // match timer alone (FfaProgress; the owner, 2026-12-02: "there should be no count on top"),
-      // under it each lying battery's return (catchRow); the lying batteries on both minimaps, a
-      // carrier's dot in the battery's look; from the last root.catch_battery_update (_catch) and the
-      // time since.
+      // under it each lying artefact's return (catchRow); the lying artefacts on both minimaps and
+      // each carrier's dot, in Artifact Hunt's look; from the last root.catch_battery_update (_catch)
+      // and the time since.
       protected const GAME_MODE_CATCH_BATTERY:uint = 19;
 
       public var catchRow:CatchBatteryRow;
@@ -2533,10 +2533,10 @@ package
          this.drawArtefactHunt();
       }
 
-      // Catch the Battery (mode 19), told by the exe patch at a change, every 60 frames and after
+      // Catch the Artifact (mode 19), told by the exe patch at a change, every 60 frames and after
       // hud.initialize_match: own, top, target (held seconds), a return's whole time, the lying
-      // batteries' count, their places and returns (CatchBatteryState). A call outside the contract's
-      // domains is refused and changes nothing.
+      // artefacts' count, their places and returns, the carriers' places (CatchBatteryState). A call
+      // outside the contract's domains is refused and changes nothing.
       public function catch_battery_update(... values) : void
       {
          var state:CatchBatteryState = CatchBatteryState.parse(values,getTimer());
@@ -2570,7 +2570,8 @@ package
          this.player_list.players.held = held;
       }
 
-      // The lying batteries from _catch: their returns under the timer, their places on the minimaps.
+      // The lying artefacts from _catch: their returns under the timer, their places on the minimaps;
+      // the carriers' dots marked there.
       private function drawCatchBattery() : void
       {
          if(this._gameType != this.GAME_MODE_CATCH_BATTERY)
@@ -2579,6 +2580,7 @@ package
          }
          var state:CatchBatteryState = this._catch;
          var batteries:Array = state == null ? [] : state.batteries;
+         var carriers:Array = state == null ? [] : state.carriers;
          if(state == null)
          {
             this.catchRow.clear();
@@ -2587,8 +2589,8 @@ package
          {
             this.catchRow.draw(state,getTimer());
          }
-         this.minimap.setCatchBattery(batteries);
-         this.tabMinimap.setCatchBattery(batteries);
+         this.minimap.setCatchBattery(batteries,carriers);
+         this.tabMinimap.setCatchBattery(batteries,carriers);
          this.placeTopRow();
       }
 
@@ -2603,8 +2605,8 @@ package
          this.catchRow.clear();
          this.player_list.players.held = null;
          this.minimap.catchBattery = this.tabMinimap.catchBattery = false;
-         this.minimap.setCatchBattery([]);
-         this.tabMinimap.setCatchBattery([]);
+         this.minimap.setCatchBattery([],[]);
+         this.tabMinimap.setCatchBattery([],[]);
       }
 
       // Everything of the mode from _hunt; nothing without one.
