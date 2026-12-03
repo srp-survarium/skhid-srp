@@ -725,6 +725,7 @@ Base	Base	hunt
 Feet	Pés	parts
 m/s	m/s	unit
 HP/s	HP/s	unit
+built in	embutida	regeneration
 active	ativo
 passive	passivo
 Damage ×{damage}, penetration ×{pierce}, before armour: lower penetration makes the armour stop more.	Dano ×{damage}, penetração ×{pierce}, antes da armadura: com penetração menor, a armadura bloqueia mais.

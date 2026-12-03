@@ -725,6 +725,7 @@ Base	Základna	hunt
 Feet	Chodidla	parts
 m/s	m/s	unit
 HP/s	HP/s	unit
+built in	vestavěná	regeneration
 active	aktivní
 passive	pasivní
 Damage ×{damage}, penetration ×{pierce}, before armour: lower penetration makes the armour stop more.	Poškození ×{damage}, průbojnost ×{pierce}, před ochranou: s nižší průbojností ochrana zastaví víc.
