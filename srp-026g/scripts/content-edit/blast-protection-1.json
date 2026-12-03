@@ -66,6 +66,26 @@
       "gameplay/items/armour/torso/stk2_loner_026_torso.options",
       "gameplay/items/armour/torso/stk2_novice_026_torso.options",
       "gameplay/items/armour/torso/stk2_novice_026_torso_v2.options"
+    ]},
+    {"table": "parameters", "key": "srp_blast_damage_modifier", "value": 0.0, "files": [
+      "gameplay/items/armour/back/bm_back_1.options",
+      "gameplay/items/armour/back/bm_back_6.options",
+      "gameplay/items/armour/back/bm_back_8.options",
+      "gameplay/items/armour/back/bm_back_9.options",
+      "gameplay/items/armour/back/edge_back_1.options",
+      "gameplay/items/armour/back/edge_back_5.options",
+      "gameplay/items/armour/back/edge_back_6.options",
+      "gameplay/items/armour/back/eq046_bm_back_10.options",
+      "gameplay/items/armour/back/eq046_edge_back_6.options",
+      "gameplay/items/armour/back/eq046_edge_back_7.options",
+      "gameplay/items/armour/back/eq069_leagues_back_2.options",
+      "gameplay/items/armour/back/eq069_leagues_back_5.options",
+      "gameplay/items/armour/back/ren_back_1.options",
+      "gameplay/items/armour/back/ren_back_8.options",
+      "gameplay/items/armour/back/scavenger_back_1.options",
+      "gameplay/items/armour/back/scavenger_back_7.options",
+      "gameplay/items/armour/back/scavenger_back_8.options",
+      "gameplay/items/armour/back/stk2_novice_026_back.options"
     ]}
   ],
   "append_entry": [

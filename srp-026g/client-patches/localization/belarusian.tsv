@@ -3778,6 +3778,7 @@ st_srp_artefact_points	 адз.
 st_srp_artefact_wear	Знос артэфакта за актывацыю
 st_srp_attach_unfit	Не спалучаецца з дульнай прыладай або рукаяццю зброі.
 st_srp_attachments	Абвес
+st_srp_back_armor	Браня спіны
 st_srp_backpedal_speed	Хуткасць руху назад
 st_srp_ban_reason_account_trading	Продаж або спроба продажу ўліковага запісу.
 st_srp_ban_reason_administration	Рашэнне адміністрацыі.
@@ -3795,6 +3796,7 @@ st_srp_ban_reason_teamkilling	Забойства саюзнікаў.
 st_srp_ban_reason_threats	Пагрозы ў рэальным жыцці.
 st_srp_blast_protection	Шкода ад выбухаў
 st_srp_borderless_option	Без рамкі
+st_srp_crate_refill_time	Час папаўнення каля скрыні з боепрыпасамі
 st_srp_crosshair_dynamic	Дынамічны прыцэл
 st_srp_crosshair_hidden	Схаваны прыцэл
 st_srp_crosshair_static	Статычны прыцэл

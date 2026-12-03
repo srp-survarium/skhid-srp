@@ -29,7 +29,7 @@ hover). The check:
   take no roll and no defect), so each is the most that booster gives. Its stock ones were gold
   already by their value (the regeneration +15 %, the search time -25 %: the strongest of their
   types); now also those of a property that does not roll: the aim sway -20 % (1210), the respawn
-  -20 % (1220), the delay after a hit -2 s and the limit +100 % (1290, 1300), the artefact cooldown
+  -20 % (1220), the delay after a hit -1 s and the limit +100 % (1290, 1300), the artefact cooldown
   -20 % (1310), the knockback (1330), and any built-in a booster gets later. The movie knows a
   booster as the item that fills a whole pocket (`fills_whole_pocket`, `QuickSlotSize.WHOLE`), as
   `PlayerInfo.pocketUnits` does; the rule is `ModificationRolls.styleOn`, which the item card's

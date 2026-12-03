@@ -3778,6 +3778,7 @@ st_srp_artefact_points	 pistettä
 st_srp_artefact_wear	Artefaktin kuluminen aktivointia kohden
 st_srp_attach_unfit	Ei sovi aseen piipun suulaitteen tai kahvan kanssa.
 st_srp_attachments	Lisävarusteet
+st_srp_back_armor	Selkäpanssari
 st_srp_backpedal_speed	Nopeus taaksepäin
 st_srp_ban_reason_account_trading	Tilin myynti tai myyntiyritys.
 st_srp_ban_reason_administration	Ylläpidon päätös.
@@ -3795,6 +3796,7 @@ st_srp_ban_reason_teamkilling	Joukkuetovereiden tappaminen.
 st_srp_ban_reason_threats	Uhkaukset tosielämässä.
 st_srp_blast_protection	Räjähdysvahinko
 st_srp_borderless_option	Reunaton
+st_srp_crate_refill_time	Ammuslaatikolla täydentämisen aika
 st_srp_crosshair_dynamic	Dynaaminen tähtäin
 st_srp_crosshair_hidden	Piilotettu tähtäin
 st_srp_crosshair_static	Kiinteä tähtäin

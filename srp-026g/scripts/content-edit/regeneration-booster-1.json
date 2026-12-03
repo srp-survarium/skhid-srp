@@ -1,5 +1,5 @@
 {
-  "_about": "The Regeneration booster's two new bonuses as built-in modifications (docs/notes/regeneration-booster.md): 1290 the delay after a hit -2 s (kit modifier 10, engineer_success_chance) and 1300 the regeneration limit +100 % (kit modifier 9, engineer_use_time), which exe patch 94 applies in body_part::regenerate; their card lines (UI properties 171, 172) and the two parameters at 0 in the booster's config, so the item cook has keys to add the modifications to (it skips a modification whose key the config lacks). Their values are rows of modifications.tsv; which booster has them, boosters.tsv.",
+  "_about": "The Regeneration booster's two new bonuses as built-in modifications (docs/notes/regeneration-booster.md): 1290 the delay after a hit (kit modifier 10, engineer_success_chance) and 1300 the regeneration limit +100 % (kit modifier 9, engineer_use_time), which exe patch 94 applies in body_part::regenerate; their card lines (UI properties 171, 172) and the two parameters at 0 in the booster's config, so the item cook has keys to add the modifications to (it skips a modification whose key the config lacks). Their values are rows of modifications.tsv; which booster has them, boosters.tsv.",
   "append_entry": [
     {
       "file": "gameplay/items/modifications/modifications.options",

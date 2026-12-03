@@ -1,10 +1,10 @@
 //! Patch 229's hooks and the one owner of srp's modifiers (crate::srp_modifiers): the items' rows
 //! and the kits they count for. Reached on whatever thread the game makes, links or destroys an
 //! item (a cook may make one off the match thread), so the table is behind a lock.
-use super::{Context, Thread, config::ConfigValue, drug::HitType, melee::DealingHit, sync::Lock};
+use super::{Context, Thread, config::ConfigValue, context::Reg, drug::HitType, melee::DealingHit, sync::Lock};
 use crate::{
     raw,
-    srp_modifiers::{Event, SrpModifier, Table, Values, blast_damage},
+    srp_modifiers::{Event, SrpModifier, Table, Values, blast_damage, crate_refill_ms},
 };
 
 /// An armour piece or a booster, by its address: a row's key between its constructor and its
@@ -195,4 +195,18 @@ pub fn grenade_throw(ctx: &Context<'_>) {
     let modifier = of(ctx.thread(), player, SrpModifier::GrenadeThrowTime);
     // SAFETY: the clip builder initialized this stack argument at 0x310388 and consumes it at 0x310396.
     unsafe { *frame.scale() = crate::srp_modifiers::grenade_playback_rate(modifier) };
+}
+
+/// `technical.resupply_time` (after Dexterous Hands): EAX, the ms passed at an ammo crate, counted
+/// as the user's kit's refill time speeds them ([`crate_refill_ms`]); the use ends by them and the
+/// hud's bar divides them.
+pub fn crate_refill(ctx: &mut Context<'_>) {
+    use raw::site::technical_resupply_time as site;
+    // SAFETY: update_use's live user, the player at the crate.
+    let Some(player) = (unsafe { site::player(ctx) }) else { return };
+    let sum = of(ctx.thread(), player, SrpModifier::CrateRefillTime);
+    if sum != 0.0 {
+        let elapsed = ctx.reg(Reg::Eax);
+        ctx.set_reg(Reg::Eax, crate_refill_ms(elapsed, sum));
+    }
 }
