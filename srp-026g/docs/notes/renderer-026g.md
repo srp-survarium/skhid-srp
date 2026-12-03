@@ -1263,7 +1263,7 @@ D3D11 draws of the three DXBC blobs, 32 × 16 target, reading the centre texel (
 
 And a synthetic jittered scene, 192 × 112, the same blobs: sky, textured ground, a wall, a 0.35 px
 wire, sub-pixel grass, a crate, a skinned character and the held gun. Pixels of a still view
-whose output changes from one frame to the next by more than 0.05: stock 0, `@2` 2130, `@3` 12
+whose output changes from one frame to the next by more than 0.05: stock 0, `@2` 2162, `@3` 12
 (the largest change 0.114, in the grass). Ghosts in motion (a pixel 0.2 off the frame's own
 two-sample picture, and 0.1 further off than the frame alone is), away from a depth edge / on
 the edge pixel:
@@ -1274,12 +1274,13 @@ the edge pixel:
 | Held gun against the sky moves 3 px a frame, still camera | 135 / 53 | 6 / 26 | 9 / 42 |
 | Character runs 5 px a frame, still camera | 290 / 92 | 0 / 13 | 4 / 91 |
 | Camera strafes: crate 6.7 px a frame, character 3.3, wall 1.3 | 410 / 179 | 0 / 17 | 0 / 12 |
+| Camera turns 6 px a frame, the world sliding past the gun | 171 / 50 | 0 / 19 | 0 / 21 |
 
 PROVEN for the blobs (`private/taa-history-check/wobble`: `taa_model.py` writes the inputs and
 holds a numpy transcription of `@2` and `@3`, `draw.c` draws them with a blob, `run.sh` on the CPU
-(wined3d on llvmpipe); the transcriptions and the blobs' pictures agree within 0.0001 but for
-`@2`'s outermost pixels, where it compares a uv with a bound it rounds past and takes no history:
-`@3` has a slack there). `@3`'s DXBC: SHA-256
+(wined3d on llvmpipe), under a view matrix that is not the identity; the transcriptions and the
+blobs' pictures agree within 0.001 but for `@2`'s outermost pixels, where it compares a uv with
+a bound it rounds past and takes no history: `@3` has a slack there). `@3`'s DXBC: SHA-256
 `f77789cf46553618fb541ce1ee26fd0e7b3c10251237e01bc857a516c973d278`. `@3` has not been seen in a
 game. `@2` was (Fire Station, AK-12 with ACOG TA01, 1920 × 1080, motion blur off: thirteen poses
 standing, strafing and turning, `private/taa-history-check/review`): single pictures, which
