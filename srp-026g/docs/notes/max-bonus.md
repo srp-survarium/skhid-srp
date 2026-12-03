@@ -7,11 +7,10 @@ same day: "silver received +10% should be golden too (as well as other premium b
 are highest level achievable".
 
 Code, in `flash/lobby_menu/src` ([lobby-source.md](lobby-source.md)):
-`survarium/item/ModificationRolls` (the table, `style`, `isPremium`, `rangeTip`), the bonus lines of
+`survarium/item/ModificationRolls` (`isBest`, `style`, `isPremium`, `rangeTip`), the bonus lines of
 `ItemFactory`, `InventoryList` and `ItemCard`, `MessageRerollItem` and `ModificatorListRenderer` (the
-hover). The check:
-`survarium::v026g::modifications::tests::the_lobby_knows_the_values_each_bonus_rolls` and
-`the_premium_bonuses_are_the_most_their_property_gives`.
+hover); the values, `RollKinds`, made at the build. The check of the premium bonuses:
+`survarium::v026g::modifications::tests::the_premium_bonuses_are_the_most_their_property_gives`.
 
 ## What "max" is
 
@@ -22,8 +21,8 @@ hover). The check:
   all five. So the max does not depend on the item, its kind or its level.
 - Types that share a property (weight, aim time, reliability, recoil, reload, anomaly armour) roll
   the same five values.
-- Only bonuses that roll: drop weight above 0, a type some item takes. The rest stay green:
-  pockets, slots, ammo bags.
+- Only bonuses that roll: drop weight above 0, a type some item takes (reliability too, which no
+  longer rolls but items hold). The rest stay green: pockets, slots, ammo bags.
 - **A booster's bonuses are gold** (owner 2026-11-06: "new bonuses we added to boosters should be
   golden, not green"): a booster's bonuses are all built-in (its `default_modifications`; its masks
   take no roll and no defect), so each is the most that booster gives. Its stock ones were gold
@@ -64,18 +63,18 @@ hover). The check:
 
 - The movie gets no modification id: the exe hands it `{state, icon, props:[{prop_id,
   prop_value}]}` (0x229A40), and adding a field means an exe patch.
-- So the movie keeps a table by `prop_id`: the values each property rolls, weakest first
-  (`ModificationRolls.ROLLS`).
-- The Rust test builds the same table from the server's game data and fails when they differ,
-  printing the table to paste. A content patch that changes the modifications fails it until the
-  table follows.
-- srp's own kinds count too: the test reads the rows the live edit lists add (release/content.tsv's
-  `edit` rows, their `append_entry` to `modifications.options`; the armour kinds 179-184, slow from
-  bullets to quiet steps). Until 2026-11-29 it read the stock archive alone, so those six were never
-  in `ROLLS` and their best rolls and built-ins showed green (the owner: "new bonuses we added don't
-  have gold colors").
-- The premium bonuses are not in `ROLLS` (they do not roll): the movie knows them by
+- So the movie reads the values by `prop_id`: `RollKinds` (a kind: its property, its values as
+  the cards print them, weakest first), which `srp-lobby-tables` makes of the game data at every
+  lobby build (`movie.json` `derived`; [possible-bonuses.md](possible-bonuses.md)). A new kind, a
+  removed one or a retune needs no lobby edit. Kinds that share a property roll the same values;
+  were they to differ, a bonus reads the kind that has its value.
+- The card's value is compared with the cards' values, not with modifications.tsv's: an edit
+  rounds a retuned card's text to its old decimals (`content_edit.py` `shown_value`), which made a
+  top grade miss before (closed #3118).
+- A build without the tables (the checks' `tools/checks/movie.sh`) has them empty: nothing is gold
+  but the premium bonuses, and no range shows.
+- The premium bonuses are not in `RollKinds` (they do not roll): the movie knows them by
   `ItemFactory.BONUS_UI`, the rows the shop already shows them by, held to the data by
   `golden::tests::the_lobby_shows_the_bonuses_of_the_data`. A bonus with one of those properties at
-  that value or more is gold (`ModificationRolls.isPremium`). The second test fails when a
+  that value or more is gold (`ModificationRolls.isPremium`). The premium test fails when a
   modification gives one of those properties more, or rolls it.

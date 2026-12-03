@@ -887,9 +887,14 @@ impl Modifications {
 ///
 /// - `ItemRolls.tsv`: a row an item that rolls anything, its `dict_id` and
 ///   its kinds (`type_mask`), in the kinds' order;
-/// - `RollKinds.tsv`: a row a kind an item rolls, the property its line
-///   shows, its icon (`ui_desc.icon`) and the values it rolls as the cards
-///   print them (`ui_desc.props_list`), the most common (the weakest) first.
+/// - `RollKinds.tsv`: a row a kind of some item's mask with modifications of
+///   a drop weight (those a roll gives, and reliability, which rolled until
+///   2026-10-23 and items still hold), the property its line shows, its icon
+///   (`ui_desc.icon`) and those modifications' values as the cards print
+///   them (`ui_desc.props_list`), the most common (the weakest) first. The
+///   lobby's possible bonuses read the kinds of `ItemRolls`; its gold for the
+///   best roll (`ModificationRolls.isBest`) and the reroll window's range read
+///   them all by property.
 ///
 /// An item, a kind, a mask or a value the data changes is the lobby's at its
 /// next build: nothing of it is kept by hand.
@@ -912,8 +917,9 @@ pub fn lobby_rolls<F: GameFiles + ?Sized>(
     .map_err(|cause| parsed(MODIFICATIONS_PATH, cause))?;
     let params = super::item_params::derive(files, &dictionary)?;
     let mut items = String::from("dict_id\tkinds\n");
-    let mut rolled: u64 = 0;
+    let mut taken: u64 = 0;
     for item in derive_item_mods(files, &dictionary)? {
+        taken |= item.modifications;
         let defaults = params
             .iter()
             .find(|row| row.dict_id == item.dict_id)
@@ -924,7 +930,6 @@ pub fn lobby_rolls<F: GameFiles + ?Sized>(
         if kinds == 0 {
             continue;
         }
-        rolled |= kinds;
         let kinds: Vec<String> = (0..64)
             .filter(|kind| kinds & 1 << kind != 0)
             .map(|kind| kind.to_string())
@@ -932,12 +937,15 @@ pub fn lobby_rolls<F: GameFiles + ?Sized>(
         items.push_str(&format!("{}\t{}\n", item.dict_id, kinds.join(" ")));
     }
     let mut kinds = String::from("kind\tprop\ticon\tvalues\n");
-    for kind in (0..64_u8).filter(|kind| rolled & 1 << kind != 0) {
+    for kind in (0..64_u8).filter(|kind| taken & 1 << kind != 0) {
         let mut rows: Vec<&Modification> = table
             .modifications
             .iter()
-            .filter(|row| row.kind == kind && row.rolls())
+            .filter(|row| row.kind == kind && row.drop_weight > 0.0)
             .collect();
+        if rows.is_empty() {
+            continue;
+        }
         rows.sort_by(|a, b| b.drop_weight.total_cmp(&a.drop_weight).then(a.id.cmp(&b.id)));
         let shown = rows[0].shown;
         if let Some(other) = rows.iter().find(|row| row.shown.property != shown.property) {

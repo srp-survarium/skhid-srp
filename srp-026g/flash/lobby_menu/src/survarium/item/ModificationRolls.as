@@ -8,7 +8,6 @@ package survarium.item
    import survarium.data.BonusOrder;
    import survarium.data.ItemRolls;
    import survarium.data.RollKinds;
-   import survarium.data.ModificationValues;
    import survarium.data.PropertiesDescriptor;
 
    // A bonus at the best value its modifications roll shows gold, not green; the reroll window shows
@@ -17,63 +16,71 @@ package survarium.item
    public class ModificationRolls
    {
 
-      // By prop_id: the modifications that roll the property, [the first of its five ids, the card's
-      // scale], the values (rolls) the game's own (ModificationValues, made by the build from
-      // scripts/content-edit/modifications.tsv, the one place they are written), each times the
-      // scale, as its card line shows it (ui_desc/props_list: armour x100, a reload or a reliability
-      // of a weapon the opposite sign). The movie gets no modification id, only {prop_id,
-      // prop_value}; the types that share a property (weight, aim time, reliability, recoil, reload,
-      // anomaly armour) roll the same values, so one run of ids stands for them. srp's
-      // modifications::tests::the_lobby_knows_the_values_each_bonus_rolls checks it against the
-      // data and prints the table when it differs.
-      private static const ROLLS:Object = {
-         1:[2000,1], // damage
-         2:[2020,1], // dispersion
-         3:[2110,1], // armour piercing
-         4:[2030,1], // rate of fire
-         6:[1000,100], // armour
-         8:[1020,100], // anomaly armour, the mask's filters (1180..)
-         11:[1190,1], // oxygen
-         15:[1060,1], // weight (2060..)
-         24:[2010,1], // damage distance
-         101:[1070,1], // accuracy
-         102:[1080,1], // aim time (2070..)
-         103:[1090,1], // health regeneration
-         104:[1100,1], // stamina regeneration
-         105:[1110,1], // movement speed
-         106:[1120,1], // carried weight
-         108:[1130,1], // artefact search
-         114:[1140,1], // reload (2040.., the opposite sign)
-         115:[1150,1], // recoil (2080..)
-         116:[1160,1], // stamina spending
-         119:[2050,1], // chamber a round
-         123:[1200,-1], // reliability (2090..)
-         179:[1360,1], // slow from bullets (body armour)
-         180:[1370,1], // movement while aiming (boots)
-         181:[1380,1], // crouch-walk speed (trousers)
-         182:[1390,1], // backpedal speed (trousers)
-         183:[1400,1], // explosion damage (body armour)
-         184:[1410,1], // quiet steps (boots)
-         185:[1420,1], // grenade throw time (gloves)
-         186:[1430,100], // back armour (backpacks)
-         188:[1450,1] // ammo crate refill time (backpacks)
-      };
+      // By prop_id, the values each kind of modification that shows the property rolls, [[values]] in
+      // the order of the kinds, each weakest first as the cards print them: RollKinds, made by the
+      // build of the game data the movie ships with by the server's rule (srp-lobby-tables, movie.json
+      // `derived`): every kind of an item's mask that a roll gives, and reliability, which rolled
+      // until 2026-10-23. Made on first use; empty in a build given no tables (a check), where
+      // nothing but a premium bonus is gold.
+      private static var byProperty:Object;
 
-      // The values a property rolls, weakest first (ROLLS); null for a property that does not roll.
-      private static function rollsOf(propId:uint) : Array
+      private static function kindsShowing(propId:uint) : Array
       {
-         var row:Array = ROLLS[propId] as Array;
-         if(!row)
+         var kinds:Array;
+         var kind:String;
+         if(!byProperty)
          {
-            return null;
+            byProperty = {};
+            kinds = [];
+            for(kind in RollKinds.prop)
+            {
+               kinds.push(int(kind));
+            }
+            kinds.sort(Array.NUMERIC);
+            for each(kind in kinds)
+            {
+               if(!byProperty[RollKinds.prop[kind]])
+               {
+                  byProperty[RollKinds.prop[kind]] = [];
+               }
+               byProperty[RollKinds.prop[kind]].push(valuesOf(kind));
+            }
          }
+         return byProperty[String(propId)] ? byProperty[String(propId)] : [];
+      }
+
+      // A kind's values (RollKinds), weakest first.
+      private static function valuesOf(kind:String) : Array
+      {
          var values:Array = [];
-         for(var i:int = 0; i < 5; i++)
+         var text:String;
+         for each(text in String(RollKinds.values[kind]).split(" "))
          {
-            // Rounded: 0.15 x 100 is 15.000000000000002.
-            values.push(Math.round(Number(ModificationValues.value[String(int(row[0]) + i)]) * Number(row[1]) * 1000000) / 1000000);
+            values.push(Number(text));
          }
          return values;
+      }
+
+      // The values a bonus of `propId` at `value` rolls among, weakest first: those of the kind
+      // showing the property that has the value, else the first kind's (the movie gets no
+      // modification id, only {prop_id, prop_value}; the kinds that share a property, as weight or
+      // reload on gear and on weapons, roll the same values); null for a property no kind rolls.
+      private static function rollsOf(propId:uint, value:Number) : Array
+      {
+         var kinds:Array = kindsShowing(propId);
+         var values:Array;
+         var i:int;
+         for each(values in kinds)
+         {
+            for(i = 0; i < values.length; i++)
+            {
+               if(Math.abs(values[i] - value) < EPSILON)
+               {
+                  return values;
+               }
+            }
+         }
+         return kinds.length ? kinds[0] : null;
       }
 
       private static const EPSILON:Number = 0.000001;
@@ -99,7 +106,7 @@ package survarium.item
       // slots, ammo bags).
       public static function isBest(propId:uint, value:Number) : Boolean
       {
-         var rolls:Array = rollsOf(propId);
+         var rolls:Array = rollsOf(propId,value);
          if(!rolls)
          {
             return isPremium(propId,value);
@@ -194,18 +201,13 @@ package survarium.item
          var i:int;
          var kind:String;
          var values:Array;
-         var text:String;
          for(i = 0; i < BonusOrder.lines.length; i++)
          {
             rank[BonusOrder.lines[i].prop] = i;
          }
          for each(kind in cell ? cell.split(" ") : [])
          {
-            values = [];
-            for each(text in String(RollKinds.values[kind]).split(" "))
-            {
-               values.push(Number(text));
-            }
+            values = valuesOf(kind);
             kinds.push({
                kind:int(kind),
                prop_id:uint(RollKinds.prop[kind]),
@@ -276,7 +278,8 @@ package survarium.item
          var text:String;
          for each(prop in modifier.props)
          {
-            rolls = rollsOf(uint(prop.prop_id));
+            rolled = value(prop);
+            rolls = rollsOf(uint(prop.prop_id),rolled);
             if(!rolls)
             {
                continue;
@@ -286,7 +289,6 @@ package survarium.item
             {
                continue;
             }
-            rolled = value(prop);
             parts = [];
             marked = false;
             i = 0;

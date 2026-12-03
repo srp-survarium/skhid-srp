@@ -141,8 +141,8 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
   armor.tsv column). The crate's 3 s (`resupply_time_in_ms`) times 1 + the kit's sum
   (`srp-modifiers.md`). The bots hold the use key 3.2 s whatever they wear (a hold past the end
   starts nothing).
-- **Not done:** the lobby's `ModificationRolls.ROLLS` has no row for 179-184 (its test reads the stock
-  archive), so their strongest roll shows green, not gold, and the reroll window shows no range.
+- The lobby's gold for the strongest roll and the reroll window's range come from the built data
+  (`RollKinds`, [max-bonus.md](max-bonus.md)): these kinds have them like any other.
 - Checked: `tools/check movement-bonuses` and `srp-modifiers` (Unicorn, both exes), the content edit over rev 75's
   configs. Not played. The backpedal speed: not checked yet (none run, the owner's word: at the
   release), not played.
