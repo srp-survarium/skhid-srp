@@ -245,6 +245,17 @@ make damage (though it cannot be reduced)".
 - Precision: each tick's dose is the rate x whole ms of the drugs' timers; the overlap's last tick may
   count up to a tick's length more or less than the timers' end (where the medkit's tick runs in the
   player's tick: not read), a fraction of 1 of the 100.
+- The first dose loads nothing (read, then measured 2026-12-03): the dose's hit takes a gas zone's own path
+  (`damage_zone_core::hit_objects` 0x319CAA and the patch both call `base_player::hit`; `hit_by_type`
+  stores the health, then `check_affects` and `body_part_parameters::play_effect`, 0x32A2B3..0x32A2BD).
+  `play_effect` (0x32A7A0) only emits from resources the pool holds: the infection pool's `intoxication`
+  effect is a child of the damage model's cook, asked for with the player (0x320C54), and its
+  `color_grading_texture` a child of the effect's own cook (0x259E0C). Measured in a headless game with
+  every thread sampled (a new process and an empty driver shader cache each run, two maps, the medkit
+  and the painkiller pressed within 0.3 s): from the medkit's press to 4 s into the first overdose,
+  neither the simulation's thread nor the main one was out of its frame wait longer than the 0.25 s
+  between two samples, and no thread worked more. A 2.95 s stall of the owner's game at a first dose
+  (2026-12-03) did not come again at the first dose of his next game on the same exe.
 - Not played; the simulation changes (`simulation_changes.tsv` `next`).
 
 - Not played.
