@@ -2605,43 +2605,58 @@ fn a_match_against_bots_played_to_its_end_pays_its_share() {
     assert!(!alice.reward.forfeited && !reference.reward.forfeited);
 }
 
-/// A match against bots played to its end gives its drop every time,
-/// whatever its pay share, but none to a player whose score is 0 (the
-/// owner's of 2026-12-03). A match of players drops for a score of 0 too.
+/// A player who stayed to the end finds the drop every time with a score
+/// above 0, against bots (whatever the pay share) as between players, and
+/// none with a score of 0 (the owner's of 2026-12-03). A match of players
+/// without a trusted snapshot has no score to read, and drops.
 #[test]
-fn a_match_against_bots_always_drops_but_for_a_score_of_0() {
+fn a_match_always_drops_but_for_a_score_of_0() {
     let quarter = Terms {
         pvb_pay: 0.25,
         ..terms()
     };
-    let settle = |paid_as: PaidAs, scored: bool, seed: u64| {
-        let (store, _) = against_bots_account();
+    let played = |paid_as: PaidAs, scored: bool| {
         let mut outcome = against_bots(MatchEnd::TimeLimit, true);
         outcome.paid_as = paid_as;
         if !scored {
             // Alice did nothing that scores.
             outcome.players[0] = player(0, 0, "Alice", counters_of(0, &[(event::DEATH, 2)]));
         }
+        outcome
+    };
+    let settle = |outcome: &MatchResult, seed: u64| {
+        let (store, _) = against_bots_account();
         let report = Results::new()
-            .settle(&outcome, &store, &quarter, &mut Rng::new(seed))
+            .settle(outcome, &store, &quarter, &mut Rng::new(seed))
             .unwrap();
         report.players[0].clone()
     };
-    for seed in 1..=20 {
-        let alice = settle(PaidAs::WithBots, true, seed);
-        assert!(alice.reward.score > 0);
-        assert!(alice.reward.drop.is_some(), "seed {seed}");
-        assert!(alice.full.dropped.is_some());
-        assert_eq!(alice.full.drop_chances, [1.0, 0.0, 0.0, 0.0]);
+    for paid_as in [PaidAs::WithBots, PaidAs::Normal] {
+        for seed in 1..=20 {
+            let alice = settle(&played(paid_as, true), seed);
+            assert!(alice.reward.score > 0);
+            assert!(alice.reward.drop.is_some(), "{paid_as:?}, seed {seed}");
+            assert!(alice.full.dropped.is_some());
+            assert_eq!(alice.full.drop_chances, [1.0, 0.0, 0.0, 0.0]);
 
-        // A score of 0: paid as the match is, and nothing found or shown.
-        let alice = settle(PaidAs::WithBots, false, seed);
-        assert_eq!(alice.reward.score, 0);
-        assert!(!alice.reward.forfeited && alice.reward.money > 0);
-        assert_eq!((alice.reward.drop, alice.reward.drop_chance), (None, 0.0), "seed {seed}");
-        assert_eq!((&alice.full.dropped, alice.full.drop_chances), (&None, [0.0; 4]));
+            // A score of 0: paid as the match is, and nothing found or shown.
+            let alice = settle(&played(paid_as, false), seed);
+            assert_eq!(alice.reward.score, 0);
+            assert!(!alice.reward.forfeited && alice.reward.money > 0);
+            assert_eq!(
+                (alice.reward.drop, alice.reward.drop_chance),
+                (None, 0.0),
+                "{paid_as:?}, seed {seed}"
+            );
+            assert_eq!((&alice.full.dropped, alice.full.drop_chances), (&None, [0.0; 4]));
+        }
     }
-    assert!(settle(PaidAs::Normal, false, 1).reward.drop.is_some());
+    // No snapshot trusted: nobody's score is known.
+    let mut unknown = played(PaidAs::Normal, true);
+    unknown.trusted_by = 0;
+    let alice = settle(&unknown, 1);
+    assert_eq!(alice.reward.score, 0);
+    assert!(alice.reward.drop.is_some());
 }
 
 /// The flat silver for staying to the end in a match against bots: its

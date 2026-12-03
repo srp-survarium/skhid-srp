@@ -86,8 +86,7 @@
 //!   flat silver for staying to the end; reputation, the drop and the pay of
 //!   a level reached are as in any match, but at most at match level 11
 //!   ([`super::pvb::MAX_REWARD_LEVEL`] for the pay,
-//!   [`super::pvb::MAX_DROP_LEVEL`] for the drop), and a player whose score
-//!   is 0 finds no drop (the owner's of 2026-12-03). It
+//!   [`super::pvb::MAX_DROP_LEVEL`] for the drop). It
 //!   counts for no quest and no daily bonus, and, as every match with a bot
 //!   of the server's, moves no rating and no balance rating. **It pays only when it came to its own end** (the
 //!   mode's rule or the time limit) with its player in it (the owner's of
@@ -109,7 +108,9 @@
 //!   `drop_card_drop` at the match's drop level, as a drop card's (the
 //!   owner's of 2026-11-04): a weapon, an armour piece or a camouflage or
 //!   decal not owned yet, whole; never money or a voucher. The screen shows
-//!   its chance, 100 %, as the first of its parts.
+//!   its chance, 100 %, as the first of its parts. None for a player whose
+//!   score is 0 (the owner's of 2026-12-03, [`Shared::gives_drop`]): the
+//!   screen gets no item and a chance of 0.
 //! - **A drop card** (`drop_card`, used on the results screen) is one
 //!   roll of `drop_card_drop` at the match's level, and only one for each
 //!   player that finished the match: [`Results::use_drop_card`]
@@ -128,7 +129,7 @@
 //! | the player | gets |
 //! |---|---|
 //! | stayed to the end | everything above |
-//! | stayed to the end of a match against bots with a score of 0 | everything above but the drop |
+//! | stayed to the end with a score of 0 | everything above but the drop |
 //! | of a match against bots that did not come to its own end, or that it was not in at the end | nothing paid; what it used is taken ([`Reward::forfeited`]) |
 //! | left early | what its counters earned (kills, help, other score), a loss in the rating whatever its team did, quests; nothing of the activity row's fixed part, no floor, no 30,000 for staying, no daily bonus and no drop |
 //! | never got into the match | nothing; its rating stays (0.21d) |
@@ -2161,12 +2162,17 @@ impl<'a> Shared<'a> {
     }
 
     /// Whether a player who stayed to the end of the match with `score`
-    /// ([`Reward::score`], the results screen's) finds its drop: always, but
-    /// against the server's bots only with a score above 0 (the owner's of
-    /// 2026-12-03: "if you end up with score 0, you don't get any loot").
+    /// ([`Reward::score`], the results screen's) finds its drop: with a
+    /// score above 0, in every match (the owner's of 2026-12-03: "if you
+    /// end up with score 0, you don't get any loot", against bots and then
+    /// between players too). A match of players without a trusted snapshot
+    /// has no score to read (every player's is 0) because its games did
+    /// not agree, which no player decides alone: it drops as it did.
+    /// Against bots the player's own game is the only witness: no score,
+    /// no drop.
     fn gives_drop(&self, score: u32) -> bool {
         match self.result.paid_as {
-            PaidAs::Normal => true,
+            PaidAs::Normal => score > 0 || !self.trusted,
             PaidAs::WithBots => score > 0,
             PaidAs::PrivateRoom => false,
         }
@@ -2776,8 +2782,8 @@ impl<'a> Shared<'a> {
         // whole; the screen shows its chance, 100 %, as the first part.
         // A match against the server's bots drops as any other (the owner,
         // 2026-12-03: "bot match loot is always 100%"; its pay share is of
-        // the silver and experience alone), but nothing for a score of 0
-        // ([`Self::gives_drop`]), and a forfeited one drops nothing.
+        // the silver and experience alone), and a forfeited one drops
+        // nothing. No match drops for a score of 0 ([`Self::gives_drop`]).
         if standing == Standing::Finished && game > 0 && !forfeited && self.gives_drop(reward.score) {
             let table = &Drops::shared().drop_card;
             reward.drop_chance = table.item_chance();

@@ -332,7 +332,7 @@ Code: `crates/session/src/v026g/pay.rs` (every number, each with its tag) and `r
 - **The "x18" of SHOT1** against 17 kills on its scoreboard: the row's events are 0 (kill) and 4 (team kill), so the 18th is LIKELY a team kill, which paid nothing. It does not explain the lesser kind of kill (ten of them). srp's amount counts kills only [choice].
 - **Score weights** (`static_info.rs` `SCORE_WEIGHTS`): kill 10, assist 5, stolen battery 35 (the wiki of February 2015; the stolen battery is event 17, LIKELY); the others are srp's 0.21d choices divided by ten. A Research match (mode 5) is sent and paid with three others (`static_info::RESEARCH_WEIGHTS`, 0.27d's awards): a capture (event 6) and a neutralisation (event 18) 30 for a whole one, a "kill invader" (event 10) 10. Its battery rules do not apply there: no per-match cap of the battery events (`battery_credit.md`), no drop chance a battery, no battery quests.
 - **Quests**: a quest's silver × `money_k` and its reputation × `reputation_k` of the match it was completed in (that the level matters is PROVEN, patch note 0.23h; these multipliers LIKELY), each rounded down; its reputation twice in one of the day's doubled victories (LIKELY, patch note 0.25a). A 0.26g quest awards no experience. The silver rate does not touch a quest's silver; `SRP_REPUTATION_RATE` does raise its reputation (× the percent, in the same rounding down, before the doubling).
-- **The drop** (the owner's of 2026-11-04): every player who finished a match finds one item, rolled as a drop card is (`drop_card_drop` at the match's drop level): a weapon, an armour piece, or a camouflage or decal not owned yet, whole; never money, a voucher or ammo. The four f32 of §1.3 are sent as 1, 0, 0, 0.
+- **The drop** (the owner's of 2026-11-04): every player who finished a match with a score above 0 (2026-12-03: a score of 0 finds nothing, against bots as between players; `Shared::gives_drop`; a match of players without a trusted snapshot has no score and drops) finds one item, rolled as a drop card is (`drop_card_drop` at the match's drop level): a weapon, an armour piece, or a camouflage or decal not owned yet, whole; never money, a voucher or ammo. The four f32 of §1.3 are sent as 1, 0, 0, 0.
   With unowned items in both cosmetic categories, each roll gives 37.5% weapons, 37.5% armour, 10% decals and 15% camouflage (`camouflage-drop-rates-1.json`). The server skips exhausted cosmetic categories and divides the roll among the remaining groups by weight.
 - **Levels**: 100 is the highest; reaching it pays 250 gold (the wiki's table). **Rating** starts at 100 for a new 0.26g account (LIKELY); accounts made before keep theirs.
 - **The seven days** (`bonus.rs`): a day counts when its three victories are made, a day missed or not made does not reset the run, and the reward comes with the third victory of the seventh such day (patch notes 0.24a, 0.24c). `SRP_DAILY_BONUS=off` turns the bonus off (no 0x99 is sent); `SRP_DAILY_BONUS_RESET_HOUR` moves the start of a bonus day.
@@ -472,8 +472,8 @@ at `min(actual match level, 11)` (`pvb::MAX_DROP_LEVEL`, `Shared::drop_level`): 
 row of match level 11, up to item level 12, so players against bots can gear up for levels 11 to 15,
 which now play together (it was 7, item levels 5 to 8). The pay stays capped at 7. PvP drops roll at
 the match's own level.
-It is given every time, as in PvP, but not to a player whose score in the match is 0 (the owner,
-2026-12-03; `Shared::gives_drop`); `SRP_PVB_PAY` does not touch it.
+It is given every time, as in PvP (`SRP_PVB_PAY` does not touch it), and as there not to a player
+whose score in the match is 0 (the owner, 2026-12-03; `Shared::gives_drop`).
 A drop card used on a PvE match's results screen rolls at the same level (`pvb::drop_level`, the
 report's `PaidAs::WithBots`, kept as `vs_bots`; a report kept before it has none and is read as
 PvP). A room with bots' match is the same `WithBots` as Play vs Bots'.
