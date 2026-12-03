@@ -61,6 +61,26 @@ pub const KEEP: usize = 1;
 /// loading or kept.
 pub const AT_ONCE: usize = 1;
 
+/// Lowers the map-loader thread's scheduling priority on Linux (nice 10) so reading
+/// and decompressing 70–145 MB map files never starves live PvP or bot matches.
+fn lower_loader_priority() {
+    #[cfg(all(target_os = "linux", not(test)))]
+    {
+        // SAFETY: `gettid` and `setpriority` take plain integer arguments; on Linux
+        // `PRIO_PROCESS` with a thread id adjusts that thread's nice value alone.
+        let set = unsafe {
+            let thread = libc::syscall(libc::SYS_gettid);
+            libc::setpriority(libc::PRIO_PROCESS, thread as libc::id_t, 10)
+        };
+        if set != 0 {
+            log::warn!(
+                "Bot maps: loader thread priority not lowered: {}",
+                std::io::Error::last_os_error()
+            );
+        }
+    }
+}
+
 /// The folder under `SRP_MAPDATA_DIR` of the built grids and trees.
 pub const BUILT_DIR: &str = "built";
 
@@ -416,6 +436,7 @@ impl Maps {
         let spawned = std::thread::Builder::new()
             .name(format!("map {project}"))
             .spawn(move || {
+                lower_loader_priority();
                 let result = {
                     let _turn = builds.lock().unwrap_or_else(|p| p.into_inner());
                     build(&path, built.as_deref(), at_load, &cache, &grid, wall_clearance, open_sides)
@@ -454,6 +475,9 @@ impl Maps {
                         cache.entries.insert(name, Entry::NotPrebuilt(reason));
                     }
                 }
+                // Return temporary loader buffers and any evicted map's pages to the OS
+                // before exposing `Ready` so the build thread finishes cleanly.
+                mapdata::trim_freed_memory();
             });
         #[cfg(test)]
         let spawned = spawned.map(|handle| {
