@@ -28,6 +28,11 @@ fn terms() -> Terms {
         pvb_pay: 0.5,
         kill: pay::KILL,
         finish_silver: 0,
+        pvb_finish_silver: None,
+        pvb_min_actions: 0,
+        pvb_drop_chance: 1.0,
+        pvb_max_reward_level: super::super::pvb::MAX_REWARD_LEVEL,
+        pvb_max_drop_level: super::super::pvb::MAX_DROP_LEVEL,
     }
 }
 
@@ -4667,4 +4672,88 @@ fn a_free_for_alls_history_keeps_its_winners_by_kills() {
         };
         assert_eq!(line.line.outcome, outcome, "{}", line.account_id);
     }
+}
+
+#[test]
+fn pvb_min_actions_soft_floor_finish_silver_and_drop_chance() {
+    let base_terms = Terms {
+        pvb_pay: 0.75,
+        finish_silver: pay::FINISH_SILVER,
+        pvb_finish_silver: Some(20_000),
+        pvb_min_actions: 8,
+        pvb_drop_chance: 1.0,
+        ..terms()
+    };
+
+    let run = |events: &[(usize, u16)], t: &Terms, seed: u64| {
+        let (store, _) = against_bots_account();
+        let mut outcome = against_bots(MatchEnd::TimeLimit, true);
+        outcome.players[0] = player(0, 0, "Alice", counters_of(0, events));
+        let report = Results::new()
+            .settle(&outcome, &store, t, &mut Rng::new(seed))
+            .unwrap();
+        report.players[0].clone()
+    };
+
+    // Below 8 actions (3 kills + 1 assist = 4): keeps row silver/exp (soft floor),
+    // but gets no 20k finish silver and no drop.
+    let low = run(&[(event::KILL, 3), (event::ASSIST, 1)], &base_terms, 1);
+    let low_no_finish = run(
+        &[(event::KILL, 3), (event::ASSIST, 1)],
+        &Terms {
+            pvb_finish_silver: Some(0),
+            pvb_min_actions: 0,
+            ..base_terms.clone()
+        },
+        1,
+    );
+    assert!(!low.reward.forfeited);
+    assert!(low.reward.money > 0 && low.reward.experience > 0);
+    assert_eq!(low.reward.money, low_no_finish.reward.money);
+    assert_eq!((low.reward.drop, low.reward.drop_chance), (None, 0.0));
+    assert_eq!(low.full.drop_chances, [0.0; 4]);
+
+    // Exactly 8 actions via Battery Retrieval (2 kills + 2 assists + 2 batteries = 8):
+    // qualifies for flat 20,000 finish silver and drop.
+    let br_events = [
+        (event::KILL, 2),
+        (event::ASSIST, 2),
+        (event::PUT_VICTORY_ITEM_IN_CONTAINER, 2),
+    ];
+    let qualified = run(&br_events, &base_terms, 1);
+    let qualified_no_finish = run(
+        &br_events,
+        &Terms {
+            pvb_finish_silver: Some(0),
+            ..base_terms.clone()
+        },
+        1,
+    );
+    assert_eq!(qualified.reward.money, qualified_no_finish.reward.money + 20_000);
+    assert!(qualified.reward.drop.is_some());
+    assert_eq!(qualified.full.drop_chances, [1.0, 0.0, 0.0, 0.0]);
+
+    // pvb_drop_chance = 0.75: shows 0.75 on screen and drops on ~75% of seeds (not 0%, not 100%).
+    let at_75 = Terms {
+        pvb_drop_chance: 0.75,
+        ..base_terms.clone()
+    };
+    let mut dropped = 0u32;
+    for seed in 1..=80 {
+        let p = run(&br_events, &at_75, seed);
+        assert!((p.reward.drop_chance - 0.75).abs() < 1e-5);
+        assert!((p.full.drop_chances[0] - 0.75).abs() < 1e-5);
+        if p.reward.drop.is_some() {
+            dropped += 1;
+        }
+    }
+    assert!((40..=75).contains(&dropped), "expected ~60/80 drops at 0.75, got {dropped}");
+
+    // pvb_drop_chance = 0.0: never drops.
+    let at_0 = Terms {
+        pvb_drop_chance: 0.0,
+        ..base_terms
+    };
+    let p = run(&br_events, &at_0, 1);
+    assert_eq!((p.reward.drop, p.reward.drop_chance), (None, 0.0));
 }

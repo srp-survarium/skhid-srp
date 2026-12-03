@@ -119,6 +119,50 @@ pub(super) fn idle_removed_text(name: &str, language: Option<u8>) -> String {
     }
 }
 
+/// System chat notice when a player is kicked from a bot match and placed on
+/// PvB re-queue cooldown.
+pub(super) fn pvb_kicked_cooldown_text(cooldown_s: u64, language: Option<u8>) -> String {
+    match language {
+        Some(1) => format!(
+            "Вы исключены из матча с ботами за бездействие. Повторный вход в PvB доступен через {cooldown_s} с."
+        ),
+        Some(2) => format!(
+            "Вас виключено з матчу з ботами за бездіяльність. Повторний вхід у PvB доступний через {cooldown_s} с."
+        ),
+        Some(3) => format!(
+            "Du wurdest wegen Inaktivität aus dem Bot-Match entfernt. PvB-Abklingzeit: {cooldown_s} s."
+        ),
+        Some(4) => format!(
+            "Zostałeś wyrzucony z meczu z botami za brak aktywności. Ponowne wejście do PvB za {cooldown_s} s."
+        ),
+        _ => format!(
+            "You were kicked from the bot match for inactivity. PvB re-queue cooldown: {cooldown_s}s."
+        ),
+    }
+}
+
+/// System chat notice when a player tries to start a solo PvB match or a
+/// private room with bots while on PvB AFK cooldown.
+pub(super) fn pvb_cooldown_text(remaining_s: u64, language: Option<u8>) -> String {
+    match language {
+        Some(1) => format!(
+            "Бои с ботами временно недоступны после кика за бездействие (осталось {remaining_s} с)."
+        ),
+        Some(2) => format!(
+            "Бої з ботами тимчасово недоступні після кіку за бездіяльність (залишилось {remaining_s} с)."
+        ),
+        Some(3) => format!(
+            "Bot-Matches sind nach einem Inaktivitäts-Kick noch {remaining_s} s gesperrt."
+        ),
+        Some(4) => format!(
+            "Mecze z botami są tymczasowo zablokowane po wyrzuceniu za brak aktywności (pozostało {remaining_s} s)."
+        ),
+        _ => format!(
+            "Bot matches are on cooldown after an inactivity kick ({remaining_s}s remaining)."
+        ),
+    }
+}
+
 /// What a player may still send of friend requests, and when that was
 /// counted: [`FRIEND_REQUEST_BURST`] at first, one more each
 /// [`FRIEND_REQUEST_EVERY`], never more than the burst.
@@ -472,19 +516,81 @@ impl Core<'_> {
         }
     }
 
+    /// Sends a personal System chat line on `channel::GENERAL` explaining the
+    /// remaining PvB AFK cooldown.
+    pub(super) fn pvb_send_cooldown_notice(&mut self, addr: Peer, remaining: Duration) {
+        let Some(language) = self.player(addr).map(|player| player.language) else {
+            return;
+        };
+        let seconds = remaining.as_secs().max(1);
+        let text = pvb_cooldown_text(seconds, language);
+        let line = lobby::chat_text(sender::ACCOUNT, 0, SYSTEM_NAME, "", channel::GENERAL, &text);
+        self.send(addr, line);
+    }
+
     /// The player of `account_id`, `name` in the match, was removed from
-    /// the match server's match `match_id` for being idle (anti-AFK,
-    /// `docs/notes/anti-afk.md`; the owner's of 2026-11-02: "both in general
-    /// chat and in a match"). One line on the match's channel to everyone
-    /// the lobby sent to that match but the removed player, and one on the
-    /// general channel to everyone who subscribed to it, the removed player
-    /// too (its lobby has it when it is back). A server's line: an account
-    /// line of id 0 named "System" (the owner's of 2026-11-02: "it can be
-    /// System name"; [`SYSTEM_NAME`], the same in every language), its
-    /// text in each receiver's language ([`idle_removed_text`]).
-    pub(super) fn idle_removed(&mut self, match_id: u32, account_id: u32, name: &str) {
+    /// the match server's match `match_id` for being idle (anti-AFK or PvB
+    /// zero-activity).
+    ///
+    /// For normal PvP (`!vs_bots`), sends one line on the match's channel to
+    /// everyone in that match except the removed player, and one on general
+    /// chat to everyone subscribed.
+    ///
+    /// For bot matches (`vs_bots`), applies the per-account PvB re-queue
+    /// cooldown (`SRP_PVB_AFK_COOLDOWN_S`), tells other humans in the same
+    /// bot room on the match channel, and notifies the removed player on
+    /// general chat without broadcasting to unrelated players.
+    pub(super) fn idle_removed(
+        &mut self,
+        match_id: u32,
+        account_id: u32,
+        name: &str,
+        vs_bots: bool,
+        now: Instant,
+    ) {
         let running = self.running_id(match_id);
         let subscribed = |id: u32| id != 0 && id != u32::MAX;
+        if vs_bots {
+            let cooldown = self.settings.pvb.afk_cooldown;
+            if !cooldown.is_zero() {
+                self.pvb_cooldowns.insert(account_id, now + cooldown);
+            }
+            let mut match_lines = Vec::new();
+            let mut self_notice = None;
+            for addr in self.players() {
+                let Some(player) = self.player(addr) else {
+                    continue;
+                };
+                let language = player.language;
+                if player.account_id == account_id {
+                    self_notice = Some((addr, language));
+                } else if running.is_some() && player.in_match == running {
+                    match_lines.push((addr, language));
+                }
+            }
+            log::info!(
+                "{name} (account {account_id}) was removed from bot match {match_id:#x} for inactivity; \
+                 PvB cooldown {} s",
+                cooldown.as_secs()
+            );
+            for (addr, language) in match_lines {
+                let text = idle_removed_text(name, language);
+                let line =
+                    lobby::chat_text(sender::ACCOUNT, 0, SYSTEM_NAME, "", channel::MATCH, &text);
+                self.send(addr, line);
+            }
+            if let Some((addr, language)) = self_notice {
+                let text = if cooldown.is_zero() {
+                    idle_removed_text(name, language)
+                } else {
+                    pvb_kicked_cooldown_text(cooldown.as_secs(), language)
+                };
+                let line =
+                    lobby::chat_text(sender::ACCOUNT, 0, SYSTEM_NAME, "", channel::GENERAL, &text);
+                self.send(addr, line);
+            }
+            return;
+        }
         let mut lines = Vec::new();
         for addr in self.players() {
             let Some(player) = self.player(addr) else {

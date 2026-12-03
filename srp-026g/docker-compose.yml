@@ -164,6 +164,14 @@ services:
       - SRP_PVB_MAX_TEAM_SIZE
       - SRP_MATCH_THREADS
       - SRP_PVB_PAY
+      - SRP_PVB_FINISH_SILVER
+      - SRP_PVB_MIN_ACTIONS
+      - SRP_PVB_DROP_CHANCE
+      - SRP_PVB_MAX_REWARD_LEVEL
+      - SRP_PVB_MAX_DROP_LEVEL
+      - SRP_PVB_ANTI_AFK
+      - SRP_PVB_ZERO_ACTIVITY_S
+      - SRP_PVB_AFK_COOLDOWN_S
       - SRP_PVB_STALL_S
       # SRP_PVB_RUSHER_KIT: the kit of the rusher bots of the tiers 9-10 and
       # 13-15, the owner's 9-10=alt,13-15=smg when unset; `control` is the

@@ -239,6 +239,10 @@ pub(super) struct Core<'a> {
     /// The choices of a match against bots held for the players' Play, by
     /// account, kept a while after they ran out (`pvb`).
     pub pvb_holds: HashMap<u32, super::pvb::Hold>,
+    /// Per-account PvB re-queue cooldown after an AFK/zero-activity kick from a
+    /// bot match: until this instant, solo PvB and private rooms with bots are
+    /// refused (`SRP_PVB_AFK_COOLDOWN_S`).
+    pub pvb_cooldowns: HashMap<u32, Instant>,
     /// The match against bots being made, by the queue's match id: what
     /// it was chosen with (`pvb`, `play::launch`).
     pub pvb_launching: HashMap<u32, super::pvb::Choice>,
@@ -300,6 +304,7 @@ impl<'a> Core<'a> {
             // which a window still open may name: the keys start at the
             // time.
             pvb_holds: HashMap::new(),
+            pvb_cooldowns: HashMap::new(),
             pvb_launching: HashMap::new(),
             replays: None,
             rooms: Default::default(),
@@ -1037,7 +1042,8 @@ impl<'a> Core<'a> {
                 match_id,
                 account_id,
                 name,
-            } => self.idle_removed(match_id, account_id, &name),
+                vs_bots,
+            } => self.idle_removed(match_id, account_id, &name, vs_bots, now),
             Notice::AccountChanged { account_id } => {
                 self.refresh_nickname(account_id);
                 let Some(who) = self.who_is(account_id) else {
