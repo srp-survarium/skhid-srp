@@ -3595,7 +3595,7 @@ st_scavengers_win_score_obj	Wygraj rozgrywkę z dostarczonymi bateriami:
 st_scavengers_win_x_games_descr	Świat, w którym żyjemy, jest okrutny. Zwycięzca dostaje wszystko, a pokonany musi się zadowolić resztkami. Pamiętaj, zwycięska drużyna otrzymuje większą nagrodę.
 st_scavengers_win_x_games_name	Smak zwycięstwa
 st_scavengers_win_x_games_obj	Rozgrywki do wygrania:
-st_science_medkit_description	W pełni leczy ręce, nogi, tułów, głowę i ból. Leczy zatrucie i chorobę popromienną.
+st_science_medkit_description	W pełni leczy ręce, nogi, tułów i głowę. Łagodzi ból. Leczy zatrucie i chorobę popromienną.
 st_science_medkit_name	Apteczka naukowa
 st_scientists_faction	Instytut
 st_screenshot_action	Zrzut ekranu

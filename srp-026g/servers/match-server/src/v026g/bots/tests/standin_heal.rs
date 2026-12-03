@@ -14,7 +14,7 @@
 //!   0x33D790 adds rate x seconds, clamped to the pool's maximum; A305 1.1,
 //!   `origin/main:srp-026g/docs/notes/medicines.md`, PROVEN there): the
 //!   medkit 2 s then 3 s, 1.0 in all on the head (0.4), the body (1.0), the
-//!   hands and legs (0.5), a third a second, and since revision 40 0.4 of the
+//!   hands and legs (0.5), a third a second, and since revision 40 the
 //!   pain over the 3 s ([`MEDKIT_PAIN_TOTAL`]); the bandages of revision 32
 //!   (`origin/main:srp-026g/scripts/content-edit/bandages-1.json`) 1 s then
 //!   1 s, 1.0 on hands and legs, 0.35 on the body, 0.14 on the head, 0.35 on
@@ -213,9 +213,9 @@ impl Group {
     }
 }
 
-/// The Medikit's pain over its course, since revision 40: 40 % of the pool over its 3 s
-/// (`origin/main:srp-026g/scripts/medicines/medicines.tsv`, 32c661400, PROVEN).
-pub(crate) const MEDKIT_PAIN_TOTAL: f32 = 0.4;
+/// The Medikit's pain over its course: all of the pool over its 3 s (`scripts/content-edit/medicines.tsv` `medkit`,
+/// the owner, 2026-12-03; 40 % from revision 40).
+pub(crate) const MEDKIT_PAIN_TOTAL: f32 = 1.0;
 
 /// What a drug does: the client's `.options` (PROVEN) and the revision 32
 /// bandages.
@@ -804,8 +804,8 @@ mod tests {
         run(&mut heal, &mut pools, 12_450, 3_000);
         assert_eq!(pools.body, 1.0);
         assert!((pools.head - 0.4).abs() < 1e-3, "head clamped at 0.4");
-        // 40 % of the pain since revision 40, no infection.
-        assert!((pools.pain - 0.9).abs() < 1e-3, "{}", pools.pain);
+        // All of the pain, no infection.
+        assert_eq!(pools.pain, 1.0);
         assert_eq!(pools.infection, 0.3);
         assert!(heal.uses.is_empty(), "over after 5 s");
     }

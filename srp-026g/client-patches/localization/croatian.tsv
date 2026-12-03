@@ -3595,7 +3595,7 @@ st_scavengers_win_score_obj	Pobijedite u borbi s donesenim baterijama:
 st_scavengers_win_x_games_descr	Živimo u okrutnom svijetu. Pobjednik uzima sve, a gubitnik se mora zadovoljiti ostatcima. Zapamtite, pobjednička ekipa dobiva veću nagradu.
 st_scavengers_win_x_games_name	Okus pobjede
 st_scavengers_win_x_games_obj	Pobijedite u borbama:
-st_science_medkit_description	Potpuno liječi ruke, noge, trup i glavu te uklanja bol. Liječi trovanje i radijacijsku bolest.
+st_science_medkit_description	Potpuno liječi ruke, noge, trup i glavu. Ublažava bol. Liječi trovanje i radijacijsku bolest.
 st_science_medkit_name	Znanstvena prva pomoć
 st_scientists_faction	Institut
 st_screenshot_action	Snimka zaslona

@@ -3595,7 +3595,7 @@ st_scavengers_win_score_obj	Das Feld zu behaupten mit der Anzahl der gebrachten 
 st_scavengers_win_x_games_descr	Wir leben in der grausamen Welt. Dem Sieger fällt alles zu, und den Verlierern ist erzwungen, sich nur mit den Knirpsen zu begnügen. Merke dir, die in den Kampf siegende Mannschaft bekommt die großere Belohnung.
 st_scavengers_win_x_games_name	Sieg Geschmack
 st_scavengers_win_x_games_obj	Kämpfe zu gewinnen:
-st_science_medkit_description	Heilt Arme, Beine, Körper, Kopf und Schmerz vollständig. Heilt Vergiftungen und Strahlenkrankheit.
+st_science_medkit_description	Heilt Arme, Beine, Körper und Kopf vollständig. Lindert Schmerz. Heilt Vergiftungen und Strahlenkrankheit.
 st_science_medkit_name	Wissenschafts-Kit
 st_scientists_faction	Institut
 st_screenshot_action	Screenshot
