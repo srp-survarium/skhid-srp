@@ -1,9 +1,9 @@
 {
- "_about": "The card line of medkit-painkiller-1: the Black Market Medkit's painkiller effect after its heal, in seconds (UI property 186, st_inv_painkiller_after, made like the active time's 18), its value the config's data/srp_painkiller_sec. Presentation only.",
+ "_about": "The card line of medkit-painkiller-1: the Black Market Medkit's painkiller effect after its heal, in seconds (UI property 187, st_inv_painkiller_after, made like the active time's 18), its value the config's data/srp_painkiller_sec. Presentation only.",
  "add_entry": [
   {"files": "gameplay/static_game_parameters.options", "list": "ui_properties", "after": {"prop_id": 185}, "like": {"prop_id": 18},
-   "values": {"prop_id": 186, "prop_name": "st_inv_painkiller_after"}},
+   "values": {"prop_id": 187, "prop_name": "st_inv_painkiller_after"}},
   {"files": "gameplay/items/medicines/blackmarket_medkit.options", "list": "ui_desc/props_list", "after": {"prop_id": 137}, "like": {"prop_id": 137},
-   "values": {"prop_id": 186, "prop_value": "{data/srp_painkiller_sec}"}, "expected_files": 1}
+   "values": {"prop_id": 187, "prop_value": "{data/srp_painkiller_sec}"}, "expected_files": 1}
  ]
 }
