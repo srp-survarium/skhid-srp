@@ -127,6 +127,7 @@ impl CarrierAhead {
         if self.idle() {
             return;
         }
+        let _falls_scope = super::search::FallsClosedScope::enter();
         let started = std::time::Instant::now();
         #[cfg(test)]
         let cpu = super::cpu_time::thread();

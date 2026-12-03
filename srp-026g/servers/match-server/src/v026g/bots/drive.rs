@@ -628,8 +628,8 @@ pub(super) fn drive_tick(
     bot.motor.gauge = Some(bot.stamina.gauge());
     // [2d] In a carried route jump no other jump is pressed (`jump_carry`).
     bot.motor.carrying = bot.carry.holds(time);
-    // [S6] The closed drops of this bot's searches only.
-    drop(mapdata::take_falls_closed());
+    // [S6] The closed drops of this bot's searches only; also cleared on every exit path.
+    let _falls_scope = super::search::FallsClosedScope::enter();
     bot.key_tick = super::key_sources::Tick::default();
     // [held watch] Its reckoning held with a walk key down: the line and count of a hold that ended (decides nothing).
     held_watch(bot, &tactics.world.grid, time);
@@ -3033,6 +3033,7 @@ fn drive_tick_inner(
                         second: Some(second),
                         unshut: None,
                         was_unshut: unshut_proof,
+                        falls_closed: Vec::new(),
                     });
                 } else if let (Some((round, planning)), Some(ends)) = (left, ends) {
                     // It goes on at the next polls (`Bots::go_on_searching`).
@@ -3077,6 +3078,7 @@ fn drive_tick_inner(
                         second: None,
                         unshut: pending_unshut,
                         was_unshut: left_was_unshut || unshut_proof,
+                        falls_closed: Vec::new(),
                     });
                 } else {
                     // [#2081] The way keeps the clearance from the team's own traps, or there is none (not a way out of a zone); the
