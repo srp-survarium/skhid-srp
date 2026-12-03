@@ -140,7 +140,8 @@ not played.
   it is) and wake with the options' ladder. Not taken: every plain Free for all match would load
   20 batteries it never uses, and plain Free for all stays exactly as it is (the owner: its own
   mode).
-- **Names** **(owner: "гонка вооружений"; the rest mine)**: "FFA: Arms Race", "FFA: Гонка
+- **Names** **(owner: "гонка вооружений"; the English "FFA: Arms Race" his too: "Arms Race is better", over
+  0.69d's "Guns race"; the rest mine, open with him)**: "FFA: Arms Race", "FFA: Гонка
   вооружений", and in the other ten languages (the table in "Names").
 
 ## The player's screens
@@ -551,7 +552,7 @@ a late joiner, a game resynced or rolled back and a replay reach the same hands 
 
 | language | name |
 | --- | --- |
-| English | FFA: Arms Race |
+| English | FFA: Arms Race (the owner's: "Arms Race is better") |
 | Russian | FFA: Гонка вооружений (the owner's) |
 | Ukrainian | FFA: Гонка озброєнь |
 | Belarusian | FFA: Гонка ўзбраенняў |
