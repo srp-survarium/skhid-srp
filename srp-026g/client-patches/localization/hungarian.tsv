@@ -2919,7 +2919,7 @@ st_mode_12_description	Fagyaszd meg az összes ellenfelet a kör megnyeréséhez
 st_mode_12_name	Fagyasztó fogó
 st_mode_13_description	Keresd meg az "Erdő Ragyogása" artefaktumot, és vidd a bázisodra. Győzelemhez szükséges artefaktumok: {mode/parameters/score}.
 st_mode_13_name	Artefaktumvadászat
-st_mode_19_description	Mindenki magáért harcol. Az idő, amíg artefaktumot viszel, számít, és halál vagy az artefaktum elvesztése után is megmarad. Az nyer, aki elsőként összesen elég ideig tart artefaktumot; ha lejár az idő, az nyer, aki a legtovább tartotta. Tartandó másodpercek: {mode/parameters/seconds_to_win}.
+st_mode_19_description	Mindenki magáért harcol. Az idő, amíg artefaktumot viszel, számít, és halál vagy az artefaktum elvesztése után is megmarad. Az nyer, aki elsőként összesen elég ideig tart artefaktumot; ha lejár az idő, az nyer, aki a legtovább tartotta. Tartandó másodpercek: 180.
 st_mode_19_name	FFA: Kapd el az artefaktumot
 st_modification_screen_edit_decal_hint	A matrica méretéhez és helyéhez kattints a rekeszére
 st_modification_screen_hint	Húzd az álcázást vagy matricát a leltárból a tárgy módosítási rekeszébe

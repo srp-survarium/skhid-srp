@@ -2919,7 +2919,7 @@ st_mode_12_description	Zamroź wszystkich przeciwników, aby wygrać rundę. St�
 st_mode_12_name	Zamrażanie
 st_mode_13_description	Odnajdź artefakt "Leśny Blask" i dostarcz go do swojej bazy. Artefaktów do wygranej: {mode/parameters/score}.
 st_mode_13_name	Poszukiwanie artefaktów
-st_mode_19_description	Każdy walczy sam za siebie. Czas, przez który niesiesz artefakt, się liczy i nie przepada po śmierci ani po utracie artefaktu. Wygrywa ten, kto pierwszy utrzyma artefakt łącznie wystarczająco długo; gdy skończy się czas, wygrywa ten, kto trzymał go najdłużej. Sekund trzymania: {mode/parameters/seconds_to_win}.
+st_mode_19_description	Każdy walczy sam za siebie. Czas, przez który niesiesz artefakt, się liczy i nie przepada po śmierci ani po utracie artefaktu. Wygrywa ten, kto pierwszy utrzyma artefakt łącznie wystarczająco długo; gdy skończy się czas, wygrywa ten, kto trzymał go najdłużej. Sekund trzymania: 180.
 st_mode_19_name	FFA: Złap artefakt
 st_modification_screen_edit_decal_hint	Aby zmienić rozmiar i pozycję naszywki, kliknij na jej okno
 st_modification_screen_hint	Przeciągnij kamuflaż lub naszywkę z ekwipunku do okna ulepszenia przedmiotu

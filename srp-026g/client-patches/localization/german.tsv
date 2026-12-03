@@ -2919,7 +2919,7 @@ st_mode_12_description	Friere alle Gegner ein, um die Runde zu gewinnen. Bleib n
 st_mode_12_name	Fang den Frost
 st_mode_13_description	Finde das Artefakt „Schimmer des Waldes“ und liefere es an deine Basis. Artefakte zum Sieg: {mode/parameters/score}.
 st_mode_13_name	Artefaktsuche
-st_mode_19_description	Jeder kämpft für sich allein. Die Zeit, in der man ein Artefakt trägt, zählt und bleibt auch nach Tod und Verlust des Artefakts erhalten. Wer zuerst insgesamt lange genug ein Artefakt hält, gewinnt; läuft die Zeit ab, gewinnt, wer es am längsten gehalten hat. Sekunden zu halten: {mode/parameters/seconds_to_win}.
+st_mode_19_description	Jeder kämpft für sich allein. Die Zeit, in der man ein Artefakt trägt, zählt und bleibt auch nach Tod und Verlust des Artefakts erhalten. Wer zuerst insgesamt lange genug ein Artefakt hält, gewinnt; läuft die Zeit ab, gewinnt, wer es am längsten gehalten hat. Sekunden zu halten: 180.
 st_mode_19_name	FFA: Fang das Artefakt
 st_modification_screen_edit_decal_hint	Um die Größe und Lage der Litze zu verändern, klicken Sie auf ihren Schlitz
 st_modification_screen_hint	Verlegen Sie die Tarnung oder die Litze aus Ihrem Inventar in entsprechende Zelle der Modifikation des Gegenstandes

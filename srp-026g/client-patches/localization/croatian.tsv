@@ -2919,7 +2919,7 @@ st_mode_12_description	Zamrzni sve protivnike da osvojiš rundu. Stoj uz zamrznu
 st_mode_12_name	Zamrzavanje
 st_mode_13_description	Pronađite artefakt "Sjaj Šume" i dostavite ga u svoju bazu. Artefakata za pobjedu: {mode/parameters/score}.
 st_mode_13_name	Lov na artefakt
-st_mode_19_description	Svaki se vojnik bori za sebe. Vrijeme dok nosite artefakt se broji i ostaje i nakon smrti i gubitka artefakta. Pobjeđuje onaj tko prvi zadrži artefakt ukupno dovoljno dugo; kad istekne vrijeme, pobjeđuje onaj tko ga je najdulje držao. Sekundi držanja: {mode/parameters/seconds_to_win}.
+st_mode_19_description	Svaki se vojnik bori za sebe. Vrijeme dok nosite artefakt se broji i ostaje i nakon smrti i gubitka artefakta. Pobjeđuje onaj tko prvi zadrži artefakt ukupno dovoljno dugo; kad istekne vrijeme, pobjeđuje onaj tko ga je najdulje držao. Sekundi držanja: 180.
 st_mode_19_name	Svatko za sebe: Uhvati artefakt
 st_modification_screen_edit_decal_hint	Za promjenu veličine i položaja oznake kliknite na njezino mjesto
 st_modification_screen_hint	Povucite kamuflažu ili oznaku iz inventara na mjesto za modifikaciju predmeta
