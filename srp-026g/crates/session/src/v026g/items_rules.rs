@@ -122,6 +122,7 @@ use survarium::v026g::item_params::item_params;
 use survarium::v026g::lobby::requests::KEEP_OLD_MODIFICATION;
 use survarium::v026g::lobby::{Crafted, limits};
 use survarium::v026g::modifications::{self, Bonuses, MAX_RANK, Modifications};
+use survarium::v026g::retired_rolls;
 use survarium::v026g::scopes::{SCOPE_CATEGORY, SCOPE_SLOT};
 use survarium::v026g::weapon_kit;
 use survarium::v026g::weapon_modules::{self, Fitted, Kind, Modules};
@@ -249,6 +250,54 @@ pub fn scope_records_to_own_ids(account: &mut Account) -> usize {
         }
     }
     rewritten
+}
+
+/// An own modification [`replace_retired_rolls`] replaced.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Replaced {
+    pub item_id: u32,
+    pub old: u32,
+    pub new: u32,
+}
+
+/// Replaces each rolled modification an owned item holds of a type its mask
+/// no longer takes by the same grade of the type
+/// [`retired_rolls::REPLACEMENTS`] names, wherever the item names it: its own
+/// modifications, the one changed last and a waiting change's offer. Its
+/// defaults and every other modification stay. Run at each load, before
+/// the repairs (`GameAccounts::with_repository`); an item it changed holds
+/// only types it rolls, so a second run changes nothing. Returns each own
+/// modification replaced; a type with no replacement is an error naming the
+/// item (its id), and srp does not start.
+pub fn replace_retired_rolls(
+    account: &mut Account,
+) -> Result<Vec<Replaced>, (u32, retired_rolls::Unreplaced)> {
+    let table = Modifications::shared();
+    let mut replaced = Vec::new();
+    for item in &mut account.inventory {
+        let takes = modifications::item_mods(item.dict_id).map_or(0, |mods| mods.modifications);
+        let item_id = item.item_id;
+        let swap = |id: &mut u32| -> Result<Option<u32>, (u32, retired_rolls::Unreplaced)> {
+            let new = retired_rolls::replacement(table, takes, *id).map_err(|why| (item_id, why))?;
+            let old = *id;
+            *id = new.unwrap_or(old);
+            Ok(new.map(|_| old))
+        };
+        for (id, _) in item.modifications.iter_mut().filter(|(_, defect)| !defect) {
+            if let Some(old) = swap(id)? {
+                replaced.push(Replaced { item_id, old, new: *id });
+            }
+        }
+        if item.reroll.modification != 0 {
+            swap(&mut item.reroll.modification)?;
+        }
+        if let Some((replaced_id, choices)) = &mut item.reroll.offer {
+            for id in std::iter::once(replaced_id).chain(choices.iter_mut()) {
+                swap(id)?;
+            }
+        }
+    }
+    Ok(replaced)
 }
 
 /// The upgrade records of `before` that `after` (the same account,

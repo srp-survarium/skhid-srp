@@ -214,11 +214,28 @@ impl GameAccounts {
             // Saved up to release 68: a scope's record held a variant's dict
             // id. Each takes its scope's own, before the repairs judge it.
             let rewritten = items_rules::scope_records_to_own_ids(&mut account);
-            let migrated = (rewritten > 0).then(|| {
+            if rewritten > 0 {
                 log::info!(
                     "0.26g account {account_id}: {rewritten} scope record(s) now hold their \
                      scope's own dict id (the scope variants are retired)"
                 );
+            }
+            // A rolled modification of a type its item no longer rolls: the
+            // same grade of its replacement (`retired_rolls`).
+            let replaced = items_rules::replace_retired_rolls(&mut account).map_err(|(item_id, why)| {
+                PersistError::BadRow(account_id, format!("item {item_id}: {why}"))
+            })?;
+            if !replaced.is_empty() {
+                let list: Vec<String> =
+                    replaced.iter().map(|change| format!("item {} {}->{}", change.item_id, change.old, change.new)).collect();
+                log::info!(
+                    "0.26g account {account_id}: {} rolled modification(s) of a type their item no \
+                     longer rolls replaced: {}",
+                    replaced.len(),
+                    list.join(", ")
+                );
+            }
+            let migrated = (rewritten > 0 || !replaced.is_empty()).then(|| {
                 dirty.insert(account_id);
                 account.clone()
             });
