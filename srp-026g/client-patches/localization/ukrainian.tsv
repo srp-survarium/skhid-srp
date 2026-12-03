@@ -501,7 +501,6 @@ st_buy_premium_with_discount	Придбайте зараз зі знижкою!
 st_buy_profile_confirmation_text	Створити нового персонажа?
 st_buy_profile_price_text	Вартість створення:
 st_buy_treasure_maps	Придбати мапу
-st_camo_atlas_abyssal	Безодня
 st_camo_atlas_ahegao_brushstrokes	Мазки ахеґао
 st_camo_atlas_all_terrain	Будь-яка місцевість
 st_camo_atlas_amber_circuit	Бурштинова схема
@@ -588,7 +587,6 @@ st_camo_atlas_frost_splinter	Морозні уламки
 st_camo_atlas_garnet_broken_grid	Гранатова ламана сітка
 st_camo_atlas_garnet_rosette	Гранатові розетки
 st_camo_atlas_garnet_shard	Гранатовий уламок
-st_camo_atlas_girih_star	Зірка гірих
 st_camo_atlas_glacial_stone_chip	Льодовикова кам'яна крихта
 st_camo_atlas_glacial_tiger_stripe	Льодовикова тигрова смуга
 st_camo_atlas_glacial_watercolor	Льодовикова акварель
@@ -623,13 +621,11 @@ st_camo_atlas_kingfisher	Рибалочка
 st_camo_atlas_kingfisher_cut_paper	Аплікація рибалочки
 st_camo_atlas_kingfisher_reed_stripe	Очеретяна смуга рибалочки
 st_camo_atlas_kingfisher_screenprint	Шовкографія рибалочки
-st_camo_atlas_koi_pond	Ставок кої
 st_camo_atlas_lagoon_rosette	Розетки лагуни
 st_camo_atlas_lapis_cloud	Лазуритова хмара
 st_camo_atlas_lapis_netting	Лазуритова сіть
 st_camo_atlas_lapis_tiger_stripe	Лазуритова тигрова смуга
 st_camo_atlas_lapis_woodgrain	Лазуритовий деревний візерунок
-st_camo_atlas_lava_crust	Лавова кірка
 st_camo_atlas_leadlight	Вітраж
 st_camo_atlas_letov_collage	Колаж Лєтова
 st_camo_atlas_lichen_pixel	Лишайниковий піксель
@@ -649,7 +645,6 @@ st_camo_atlas_madder_crackle	Мареновий кракелюр
 st_camo_atlas_madder_cut_paper	Маренова аплікація
 st_camo_atlas_madder_reed_stripe	Маренова очеретяна смуга
 st_camo_atlas_malachite	Малахіт
-st_camo_atlas_marbled	Мармуровий папір
 st_camo_atlas_marigold_broken_grid	Чорнобривцева ламана сітка
 st_camo_atlas_marigold_pebble	Чорнобривцева галька
 st_camo_atlas_marigold_rosette	Чорнобривцеві розетки
@@ -677,7 +672,6 @@ st_camo_atlas_night_silk	Нічний шовк
 st_camo_atlas_nile_spiral	Нільська спіраль
 st_camo_atlas_obh	OBH
 st_camo_atlas_ochre_cut	Вохриста аплікація
-st_camo_atlas_oil_slick	Нафтова пляма
 st_camo_atlas_olive_tide	Оливковий приплив
 st_camo_atlas_opal_fault	Опаловий розлам
 st_camo_atlas_orchid_broken_grid	Орхідейна ламана сітка
@@ -692,7 +686,6 @@ st_camo_atlas_oxblood_tiger_stripe	Бордова тигрова смуга
 st_camo_atlas_oxblood_woodgrain	Бордовий деревний візерунок
 st_camo_atlas_pantera	Пантера
 st_camo_atlas_pantera_desert	Пантера пустельна
-st_camo_atlas_peacock	Павич
 st_camo_atlas_peche_goldfish	Зірка золотих рибок
 st_camo_atlas_persimmon_ink	Хурмова туш
 st_camo_atlas_petal_wash	Пелюсткова заливка
@@ -702,7 +695,6 @@ st_camo_atlas_polar_mesh	Полярна сітка
 st_camo_atlas_polissia_stars	Зорі Полісся
 st_camo_atlas_porcelain_tide	Порцеляновий приплив
 st_camo_atlas_puma	Пума
-st_camo_atlas_python	Пітон
 st_camo_atlas_quarry	Кар'єр
 st_camo_atlas_reef_tiger	Рифовий тигр
 st_camo_atlas_riptide_broadbrush	Широкий мазок прибою

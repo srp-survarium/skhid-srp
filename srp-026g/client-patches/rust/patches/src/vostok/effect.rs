@@ -55,19 +55,10 @@ impl TimedClock {
 /// # Safety
 /// `out` is the clock call's live result record.
 unsafe fn answer(ctx: &mut Context<'_>, out: raw::MedicalClockResult, ended: bool) {
-    // SAFETY: the caller's.
-    unsafe { answer_at(ctx, out, ended, 0.0) }
-}
-
-/// The default clock's answer at `time` (seconds of the effect's track).
-///
-/// # Safety
-/// As [`answer`].
-unsafe fn answer_at(ctx: &mut Context<'_>, out: raw::MedicalClockResult, ended: bool, time: f32) {
     // SAFETY: the caller's record.
     unsafe {
         *out.interval() = 0;
-        *out.time() = time;
+        *out.time() = 0.0;
         *out.ended() = u8::from(ended);
     }
     ctx.set_reg(Reg::Eax, out.address());
@@ -117,28 +108,6 @@ pub fn kept_clock<const N: usize>(
         let player = Player { this: calculator.owner(), thread: ctx.thread() };
         let ended = !shows(index, &player);
         answer(ctx, out, ended);
-        true
-    }
-}
-
-/// The default clock's call (`medical.effect_clock`) for an effect of `kept`,
-/// played only with its player's own calculator ([`Player::hold_effect`]):
-/// `at` gives the time of its track the player shows now, None when it no
-/// longer shows it (ended). False for any other effect, which goes on
-/// unchanged.
-pub fn kept_clock_at(ctx: &mut Context<'_>, kept: KeptEffect, at: impl FnOnce(&Player<'_>) -> Option<f32>) -> bool {
-    use raw::site::medical_effect_clock as site;
-    // SAFETY: as kept_clock's.
-    unsafe {
-        let Some(frame) = site::frame(ctx) else { return false };
-        let (Some(out), Some(node)) = (frame.result(), frame.node()) else { return false };
-        if node.effect().and_then(|effect| effect.resource()) != Some(kept.0) {
-            return false;
-        }
-        let Some(calculator) = site::calculator(ctx) else { return false };
-        let player = Player { this: calculator.owner(), thread: ctx.thread() };
-        let time = at(&player);
-        answer_at(ctx, out, time.is_none(), time.unwrap_or(0.0));
         true
     }
 }
