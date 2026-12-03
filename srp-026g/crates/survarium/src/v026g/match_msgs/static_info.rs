@@ -695,6 +695,10 @@ pub struct MatchOptions {
     /// Whose room the match is: a room's with a PIN carries srp's private
     /// room entry (tag 8; exe patch 156: the collision view).
     pub privacy: Privacy,
+    /// An Arms Race match's ladder (`arms-race.md`): Some exactly on a map of
+    /// [`maps::GameMode::ArmsRace`], whose options carry it as srp's entry [`SRPX_ARMS_RACE`]; the
+    /// match server draws it at the match's creation ([`super::super::arms_race::draw`]).
+    pub ladder: Option<super::super::arms_race::Ladder>,
 }
 
 /// Whose room a match is, as its games are told (`collision-view.md`).
@@ -747,6 +751,9 @@ pub const SRPX_QUICK_KEYS: u8 = 9;
 /// of 1, which puts the free-for-all exe patch in its state of own sides without a kill target (its
 /// spawns, spawn history and voice for all; `catch-the-battery.md`, "Free for all's part").
 pub const SRPX_CATCH_BATTERY: u8 = 10;
+/// The entry of an Arms Race map's options ([`maps::GameMode::ArmsRace`]): its ladder,
+/// `{11, 91, arms_race_rule::Ladder::bytes}` (exe patch 279 and srp-validate read it).
+pub const SRPX_ARMS_RACE: u8 = super::super::arms_race::Ladder::TAG;
 /// A place's bytes of [`SRPX_QUICK_KEYS`]: three a kit.
 pub const QUICK_KEYS_PLACE: usize = 3 * MAX_KITS;
 
@@ -1081,7 +1088,8 @@ pub fn options_bytes(
         .notice()
         .map(|_| options.players.iter().map(|profile| profile.notice).collect());
     let quick_keys: Vec<[Order; MAX_KITS]> = options.players.iter().map(MatchProfile::quick_keys).collect();
-    write_srp_block(Some(map_id), SrpBlock::of(options.map), &faces, notices.as_deref(), Some(&quick_keys), options.privacy, &mut out);
+    let block = SrpBlock::of(options.map, options.ladder).ok_or(StaticInfoError::SrpBlock)?;
+    write_srp_block(Some(map_id), block, &faces, notices.as_deref(), Some(&quick_keys), options.privacy, &mut out);
     if out.len() > OPTIONS_BUFFER {
         return Err(StaticInfoError::TooLarge(out.len()));
     }
@@ -1317,6 +1325,10 @@ pub fn parse_options(
     }
     let squads = reader.take(MAX_PLAYERS)?;
     let SrpEntries { wide, mode: block, faces, notices, quick_keys, privacy } = read_srp_block(&mut reader, roster)?;
+    let ladder = match block {
+        SrpBlock::ArmsRace(ladder) => Some(ladder),
+        _ => None,
+    };
     if !reader.bytes.is_empty() {
         return Err(StaticInfoError::Trailing(reader.bytes.len()));
     }
@@ -1333,7 +1345,7 @@ pub fn parse_options(
     // another mode, none on a Blackout map, another kill target than a
     // free-for-all's): no map and mode the client plays.
     let map = maps::MatchMap::of(map_id)
-        .filter(|&map| SrpBlock::of(map) == block)
+        .filter(|&map| SrpBlock::of(map, ladder) == Some(block))
         .ok_or(StaticInfoError::Map(map_id))?;
     // The notices: in every match of a mode with a notice, in no other.
     if notices.is_some() != map.mode().notice().is_some() {
@@ -1368,6 +1380,7 @@ pub fn parse_options(
         match_level,
         score_weights,
         privacy,
+        ladder,
     })
 }
 
@@ -1419,6 +1432,8 @@ fn read_srp_block(reader: &mut Reader, roster: usize) -> Result<SrpEntries, Stat
             (SRPX_BLACKOUT, [1]) => block.replace(SrpBlock::Blackout).is_none(),
             (SRPX_FREEZE_TAG, [1]) => block.replace(SrpBlock::FreezeTag).is_none(),
             (SRPX_CATCH_BATTERY, [1]) => block.replace(SrpBlock::CatchTheBattery).is_none(),
+            (SRPX_ARMS_RACE, entry) => super::super::arms_race::Ladder::parse(entry)
+                .is_ok_and(|ladder| block.replace(SrpBlock::ArmsRace(ladder)).is_none()),
             (SRPX_FREE_FOR_ALL, &[low, high]) if (low, high) != (0, 0) => block
                 .replace(SrpBlock::FreeForAll {
                     kills_to_win: u16::from_le_bytes([low, high]),
@@ -1488,6 +1503,10 @@ fn write_srp_block(
         SrpBlock::Blackout => entries.extend([SRPX_BLACKOUT, 1, 1]),
         SrpBlock::FreezeTag => entries.extend([SRPX_FREEZE_TAG, 1, 1]),
         SrpBlock::CatchTheBattery => entries.extend([SRPX_CATCH_BATTERY, 1, 1]),
+        SrpBlock::ArmsRace(ladder) => {
+            entries.extend([SRPX_ARMS_RACE, super::super::arms_race::Ladder::LEN as u8]);
+            entries.extend(ladder.bytes());
+        }
         SrpBlock::FreeForAll { kills_to_win } => {
             entries.extend([SRPX_FREE_FOR_ALL, 2]);
             entries.extend(kills_to_win.to_le_bytes());
@@ -1529,24 +1548,31 @@ enum SrpBlock {
     FreeForAll { kills_to_win: u16 },
     /// [`SRPX_CATCH_BATTERY`].
     CatchTheBattery,
+    /// [`SRPX_ARMS_RACE`] with the ladder.
+    ArmsRace(super::super::arms_race::Ladder),
 }
 
 impl SrpBlock {
-    /// The block of a match on `map`.
-    fn of(map: maps::MatchMap) -> Self {
-        match map.mode() {
+    /// The block of a match on `map` with `ladder`; none when the ladder is not the map's (one
+    /// exactly on an Arms Race map).
+    fn of(map: maps::MatchMap, ladder: Option<super::super::arms_race::Ladder>) -> Option<Self> {
+        if ladder.is_some() != (map.mode() == maps::GameMode::ArmsRace) {
+            return None;
+        }
+        Some(match map.mode() {
             maps::GameMode::Blackout => Self::Blackout,
             maps::GameMode::FreezeTag => Self::FreezeTag,
             maps::GameMode::FreeForAll => Self::FreeForAll {
                 kills_to_win: u16::try_from(map.map().kills_to_win).unwrap_or(u16::MAX),
             },
             maps::GameMode::CatchTheBattery => Self::CatchTheBattery,
+            maps::GameMode::ArmsRace => Self::ArmsRace(ladder?),
             maps::GameMode::Batteries
             | maps::GameMode::TimedBatteries
             | maps::GameMode::TeamDeathmatch
             | maps::GameMode::Research
             | maps::GameMode::ArtefactHunt => Self::Plain,
-        }
+        })
     }
 }
 
@@ -1653,6 +1679,7 @@ mod tests {
             match_level: 3,
             score_weights: SCORE_WEIGHTS,
             privacy: Privacy::Public,
+            ladder: None,
         }
     }
 

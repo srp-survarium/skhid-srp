@@ -600,6 +600,7 @@ impl MatchRegistry {
             match_level: setup.match_level,
             score_weights,
             privacy: privacy(setup.kind),
+            ladder: None,
         };
         let info =
             StaticInfo::new(&options, Dictionary::shared()).map_err(CreateError::StaticInfo)?;
@@ -763,6 +764,7 @@ impl MatchRegistry {
                 match_level: next.match_level,
                 score_weights: next.score_weights,
                 privacy: privacy(next.kind),
+                ladder: None,
             },
             Dictionary::shared(),
         )

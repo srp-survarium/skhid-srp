@@ -2567,6 +2567,8 @@ st_finish_match_mode_08_loser_message	Tappio. Sinulla ei ole eniten tappoja
 st_finish_match_mode_08_winner_message	Voitto! Sinulla on eniten tappoja
 st_finish_match_mode_19_loser_message	Tappio. Joku piti artefaktia pidempään kuin sinä
 st_finish_match_mode_19_winner_message	Voitto! Pidit artefaktia pisimpään
+st_finish_match_mode_20_loser_message	Tappio. Joku nousi sinua korkeammalle
+st_finish_match_mode_20_winner_message	Voitto! Nousit tikkaat ensimmäisenä
 st_first_weapon_action	Ase 1
 st_fix	Korjaa
 st_fn_fnc_description	Belgialainen rynnäkkökivääri, kaliiperi 5.56x45. FN Herstalin 1970-luvun kehitystyö, Belgian armeijan käytössä. Lisenssiversioita Ruotsissa ja Indonesiassa. Kerta- ja sarjatuli.
@@ -2921,6 +2923,8 @@ st_mode_13_description	Etsi Metsän Hohde -artefakti ja vie se tukikohtaasi. Art
 st_mode_13_name	Artefaktijahti
 st_mode_19_description	Jokainen taistelee itsensä puolesta. Aika, jonka kannat artefaktia, lasketaan, ja se säilyy kuoleman ja artefaktin menettämisen jälkeenkin. Ensimmäisenä yhteensä tarpeeksi kauan artefaktia pitänyt voittaa; jos aika loppuu, voittaa se, joka piti artefaktia pisimpään. Pidettäviä sekunteja: 180.
 st_mode_19_name	FFA: Nappaa artefakti
+st_mode_20_description	Jokainen taistelee itsensä puolesta. Kaikki nousevat samoja 15 aseen tikkaita vahvimmasta heikoimpaan: kaksi tappoa kullakin aseella antaa seuraavan. Viimeisen jälkeen käsissäsi on akku; yksi tappo sen iskulla voittaa.
+st_mode_20_name	FFA: Asevarustelu
 st_modification_screen_edit_decal_hint	Muuta merkin kokoa ja sijaintia klikkaamalla sen paikkaa
 st_modification_screen_hint	Vedä maastokuvio tai merkki tavaroistasi esineen muokkauspaikkaan
 st_modified	Muokattu
@@ -4062,6 +4066,9 @@ st_srp_hold_move	Tämän näppäimen pitkä painallus on jo käytössä: "%s". S
 st_srp_hold_row	(pitkä painallus)
 st_srp_hold_time_option	Pitkän painalluksen kesto, s
 st_srp_hud_add_friend	Lisää kaveriksi
+st_srp_hud_arms_race_battery	16/16 · akku
+st_srp_hud_arms_race_kill	%1$s/16 · 1 tappo
+st_srp_hud_arms_race_kills	%1$s/16 · %2$s tappoa
 st_srp_hud_artefact_hunt_carrying	Kannat artefaktia
 st_srp_hud_artefact_hunt_sudden_death	Äkkikuolema
 st_srp_hud_blackout_intro	Blackout: tuo akkuja joukkueesi laitteelle. Käyttöliittymä ja osumamerkit on piilotettu eläytymisen vuoksi. Pidä Tab pohjassa: ammukset, terveys, chat; kuolleena varustesarjan valinta.
@@ -4254,6 +4261,7 @@ st_srp_mic_test_playing	Toisto %1$s
 st_srp_mic_test_recording	Äänitys %1$s
 st_srp_microphone	Mikrofoni
 st_srp_microphone_default	Oletus
+st_srp_mode_arms_race	FFA: Asevarustelu
 st_srp_mode_artefact_hunt	Artefaktijahti
 st_srp_mode_blackout	Suojalaite: sähkökatko
 st_srp_mode_catch_the_battery	FFA: Nappaa artefakti
@@ -4611,6 +4619,7 @@ st_start_match_welcome_message	Etsi akkuja ja vie ne tukikohtaasi!
 st_start_match_welcome_message_13	Artefaktijahti. Vie artefakti joukkueesi tukikohtaan
 st_start_match_welcome_message_19	FFA: Nappaa artefakti. Pidä artefaktia %1$s voittaaksesi
 st_start_match_welcome_message_2	Etsi ja suojaa akkujen latausasemat!
+st_start_match_welcome_message_20	FFA: Asevarustelu. Kaksi tappoa kullakin 15 aseella, sitten yksi akulla
 st_start_match_welcome_message_3	Eliminoi mahdollisimman monta vihollista!
 st_start_match_welcome_message_5	Etsi ja valtaa tutkimusyksiköt!
 st_start_match_welcome_message_8	Kaikki kaikkia vastaan. Ensimmäisenä %1$s tappoa saanut voittaa

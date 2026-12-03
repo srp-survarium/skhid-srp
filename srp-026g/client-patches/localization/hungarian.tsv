@@ -2567,6 +2567,8 @@ st_finish_match_mode_08_loser_message	Vereség. Nem neked van a legtöbb ölése
 st_finish_match_mode_08_winner_message	Győzelem! Neked van a legtöbb ölésed
 st_finish_match_mode_19_loser_message	Vereség. Valaki tovább tartotta az artefaktumot nálad
 st_finish_match_mode_19_winner_message	Győzelem! Te tartottad a legtovább az artefaktumot
+st_finish_match_mode_20_loser_message	Vereség. Valaki magasabbra jutott nálad
+st_finish_match_mode_20_winner_message	Győzelem! Elsőként jutottál végig a létrán
 st_first_weapon_action	1. fegyver
 st_fix	Javítás
 st_fn_fnc_description	Belga gépkarabély, 5.56x45 lőszerrel. Az FN Herstal fejlesztette az 1970-es években, a belga hadsereg rendszeresítette. Licencelt változatai Svédországban és Indonéziában szolgálnak. Egyes és sorozatlövés.
@@ -2921,6 +2923,8 @@ st_mode_13_description	Keresd meg az "Erdő Ragyogása" artefaktumot, és vidd a
 st_mode_13_name	Artefaktumvadászat
 st_mode_19_description	Mindenki magáért harcol. Az idő, amíg artefaktumot viszel, számít, és halál vagy az artefaktum elvesztése után is megmarad. Az nyer, aki elsőként összesen elég ideig tart artefaktumot; ha lejár az idő, az nyer, aki a legtovább tartotta. Tartandó másodpercek: 180.
 st_mode_19_name	FFA: Kapd el az artefaktumot
+st_mode_20_description	Mindenki magáért harcol. Mindenki ugyanazon a 15 fegyverből álló létrán halad, a legerősebbtől a leggyengébbig: minden fegyverrel két ölés hozza a következőt. Az utolsó után az akkumulátor van a kezedben; egy ölés az ütésével győz.
+st_mode_20_name	FFA: Fegyverkezési verseny
 st_modification_screen_edit_decal_hint	A matrica méretéhez és helyéhez kattints a rekeszére
 st_modification_screen_hint	Húzd az álcázást vagy matricát a leltárból a tárgy módosítási rekeszébe
 st_modified	Módosítva
@@ -4062,6 +4066,9 @@ st_srp_hold_move	A billentyű nyomva tartása már ki van osztva: "%s". Áthelye
 st_srp_hold_row	(nyomva tartás)
 st_srp_hold_time_option	Billentyű nyomva tartási ideje, s
 st_srp_hud_add_friend	Hozzáadás a barátokhoz
+st_srp_hud_arms_race_battery	16/16 · akkumulátor
+st_srp_hud_arms_race_kill	%1$s/16 · 1 ölés
+st_srp_hud_arms_race_kills	%1$s/16 · %2$s ölés
 st_srp_hud_artefact_hunt_carrying	Nálad van az artefaktum
 st_srp_hud_artefact_hunt_sudden_death	Hirtelen halál
 st_srp_hud_blackout_intro	Blackout: vigyél akkumulátorokat a csapatod készülékéhez. A beleélés érdekében nincs HUD és találatjelzés. Tartsd nyomva a Tabot: lőszer, életerő, csevegés; halál után felszerelésválasztás.
@@ -4254,6 +4261,7 @@ st_srp_mic_test_playing	Lejátszás %1$s
 st_srp_mic_test_recording	Felvétel %1$s
 st_srp_microphone	Mikrofon
 st_srp_microphone_default	Alapértelmezett
+st_srp_mode_arms_race	FFA: Fegyverkezési verseny
 st_srp_mode_artefact_hunt	Artefaktumvadászat
 st_srp_mode_blackout	Védelmi berendezés: áramszünet
 st_srp_mode_catch_the_battery	FFA: Kapd el az artefaktumot
@@ -4611,6 +4619,7 @@ st_start_match_welcome_message	Keress akkumulátorokat, és vidd őket a báziso
 st_start_match_welcome_message_13	Artefaktumvadászat. Vidd az artefaktumot a csapatod bázisára
 st_start_match_welcome_message_19	FFA: Kapd el az artefaktumot. Tarts artefaktumot %1$s-ig a győzelemhez
 st_start_match_welcome_message_2	Keresd meg és védd az akkumulátortöltő állomásokat!
+st_start_match_welcome_message_20	FFA: Fegyverkezési verseny. Két ölés mind a 15 fegyverrel, aztán egy az akkumulátorral
 st_start_match_welcome_message_3	Iktass ki minél több ellenséget!
 st_start_match_welcome_message_5	Keresd meg és foglald el a kutatóegységeket!
 st_start_match_welcome_message_8	Mindenki mindenki ellen. Az nyer, aki elsőként ér el %1$s ölést

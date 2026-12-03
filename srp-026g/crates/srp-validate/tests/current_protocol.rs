@@ -45,6 +45,7 @@ fn options(blackout: bool) -> info::MatchOptions {
         match_level: 3,
         score_weights: info::SCORE_WEIGHTS,
         privacy: info::Privacy::Public,
+        ladder: None,
     }
 }
 

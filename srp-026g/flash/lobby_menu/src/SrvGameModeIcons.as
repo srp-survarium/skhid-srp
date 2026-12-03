@@ -11,7 +11,9 @@ package
    // twists, which have no config of their own (docs/notes/ffa.md, "Twists"): 7 Racket, 8 Saloon,
    // 9 Saloon (Winchester), 10 Roulette, 11 Pistols (two TT-33s crossed, in Racket's steel), shown
    // for Free for All's icon by the twist the room's match plays (forTwist); 12 Catch the Artifact
-   // (`ui.icon` 11, GameModeIconCatchTheBattery: the game's artefact in its glow); each where the
+   // (`ui.icon` 11, GameModeIconCatchTheBattery: the game's artefact in its glow); 13 Arms Race
+   // (`ui.icon` 12, GameModeIconArmsRace: three of the lobby's gun pictures as steps, the PKP, the
+   // MP5 and the TT-33, under a double chevron, in Racket's steel); each where the
    // protective device's 61 x 55 lies, in its place (frame 1's art hidden under it). The owner
    // picked the first five pictures (2026-11-22).
    public dynamic class SrvGameModeIcons extends MovieClip
@@ -33,6 +35,8 @@ package
       public static const PISTOLS:int = 11;
 
       public static const CATCH_THE_BATTERY:int = 12;
+
+      public static const ARMS_RACE:int = 13;
 
       // srp's frames' bitmaps, made at their first showing; the one shown, if any.
       private const own:Object = {};
@@ -66,6 +70,8 @@ package
                return new GameModeIconPistols();
             case CATCH_THE_BATTERY:
                return new GameModeIconCatchTheBattery();
+            case ARMS_RACE:
+               return new GameModeIconArmsRace();
             default:
                return null;
          }

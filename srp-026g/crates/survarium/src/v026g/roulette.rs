@@ -120,7 +120,7 @@ pub struct Ammo {
 
 impl Ammo {
     /// Its rounds for `bags` ammo bags: a clip for each clip's bags.
-    fn rounds(self, bags: u32) -> u32 {
+    pub(super) fn rounds(self, bags: u32) -> u32 {
         bags / self.clip_bags * self.clip
     }
 }
@@ -466,6 +466,12 @@ pub(super) struct BandPool {
 }
 
 impl BandPool {
+    /// Every gun it deals, the main classes' and the pistols, as dealt (bare, their ammunition the
+    /// highest they fire): Arms Race's ladder draws from every band's (`super::arms_race`).
+    pub(super) fn guns(&self) -> impl Iterator<Item = &Gun> + '_ {
+        self.classes.iter().flatten().chain(&self.pistols)
+    }
+
     /// The band's pistols ([`Self::pistols`]), by dict id.
     pub(super) fn pistols(&self) -> impl Iterator<Item = u16> + '_ {
         self.pistols.iter().map(|gun| gun.gun)

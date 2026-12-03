@@ -52,6 +52,7 @@ package
    import survarium.modes.ArtefactHuntLook;
    import survarium.modes.ArtefactHuntRow;
    import survarium.modes.ArtefactHuntState;
+   import survarium.modes.ArmsRaceRow;
    import survarium.modes.CatchBatteryRow;
    import survarium.modes.CatchBatteryState;
    import survarium.modes.FfaProgress;
@@ -276,6 +277,13 @@ package
 
       protected var _catch:CatchBatteryState = null;
 
+      // Arms Race (mode 20, docs/notes/arms-race.md "The player's screens"): a free-for-all's Tab list and
+      // chat, ranked by rung (arms_race_rungs), and its top bar: the match timer alone (FfaProgress),
+      // under it the viewed player's rung and the kills left on it (armsRow, arms_race_update).
+      protected const GAME_MODE_ARMS_RACE:uint = 20;
+
+      public var armsRow:ArmsRaceRow;
+
       // Artifact Hunt (mode 13, docs/notes/artefact_hunt.md "HUD calls"): the teams' points in Team
       // Deathmatch's bars as Research's, the artefact under them (huntRow), the bases, the artefact and
       // the carrier on the minimaps, the round's fade (roundFade); all of it
@@ -474,6 +482,8 @@ package
          addChild(this.huntRow);
          catchRow = new CatchBatteryRow(new DefaultLabel3().textField);
          addChild(this.catchRow);
+         armsRow = new ArmsRaceRow(new DefaultLabel3().textField);
+         addChild(this.armsRow);
          voiceSpeakers = new VoiceSpeakers();
          addChild(this.voiceSpeakers);
          pregameInfo = new SrvContextInfoPregame();
@@ -1964,7 +1974,12 @@ package
          {
             this.endCatchBattery();
          }
-         var solo:Boolean = type == this.GAME_MODE_FREE_FOR_ALL || type == this.GAME_MODE_CATCH_BATTERY;
+         if(type != this.GAME_MODE_ARMS_RACE)
+         {
+            this.endArmsRace();
+         }
+         var solo:Boolean = type == this.GAME_MODE_FREE_FOR_ALL || type == this.GAME_MODE_CATCH_BATTERY
+            || type == this.GAME_MODE_ARMS_RACE;
          this.player_list.players.ranked = solo;
          // a free for all has no team: its chat has no team tab (GameChat.teamChannel)
          this.chat.teamChannel = !solo;
@@ -1976,6 +1991,14 @@ package
             this.minimap.catchBattery = this.tabMinimap.catchBattery = true;
             this.followTopRow();
             this.drawCatchBattery();
+            return;
+         }
+         if(type == this.GAME_MODE_ARMS_RACE)
+         {
+            this.progress_indicator.gotoAndStop(this.GAME_MODE_TEAMDEATHMATCH + 1);
+            this._ffaProgress.show(this.progress_indicator);
+            this.followTopRow();
+            this.placeTopRow();
             return;
          }
          if(type == this.GAME_MODE_FREE_FOR_ALL)
@@ -2234,7 +2257,7 @@ package
       {
          if(this._gameType == this.GAME_MODE_TEAMDEATHMATCH || this._gameType == this.GAME_MODE_RESEARCH
             || this._gameType == this.GAME_MODE_FREE_FOR_ALL || this._gameType == 12 || this._gameType == this.GAME_MODE_ARTEFACT_HUNT
-            || this._gameType == this.GAME_MODE_CATCH_BATTERY)
+            || this._gameType == this.GAME_MODE_CATCH_BATTERY || this._gameType == this.GAME_MODE_ARMS_RACE)
          {
             return this.progress_indicator.match_time_2_tdm;
          }
@@ -2444,7 +2467,8 @@ package
             this.progress_indicator.team1Progress.text = String(team1);
             this.progress_indicator.team2Progress.text = String(team2);
          }
-         else if(this._gameType == this.GAME_MODE_FREE_FOR_ALL || this._gameType == this.GAME_MODE_CATCH_BATTERY)
+         else if(this._gameType == this.GAME_MODE_FREE_FOR_ALL || this._gameType == this.GAME_MODE_CATCH_BATTERY
+            || this._gameType == this.GAME_MODE_ARMS_RACE)
          {
             // Native progress refreshes must keep the team counters hidden.
             this._ffaProgress.draw();
@@ -2568,6 +2592,47 @@ package
             held.push(int(seconds));
          }
          this.player_list.players.held = held;
+      }
+
+      // Arms Race (mode 20), told by the exe patch at a change and after hud.initialize_match: the
+      // viewed place's rung, 1 to 16 (16 the battery; 0 none viewed), and the kills left on it (1 or 2).
+      // A call outside those domains hides the line.
+      public function arms_race_update(rung:Number, togo:Number) : void
+      {
+         if(this._gameType != this.GAME_MODE_ARMS_RACE)
+         {
+            this.set_game_type(this.GAME_MODE_ARMS_RACE);
+         }
+         this.armsRow.draw(int(rung),int(togo));
+         this.placeTopRow();
+      }
+
+      // Arms Race: each roster place's rung (r0..r19), 1 to 16, 0 for none, for the Tab list's ranking
+      // and its rows (n/16 in the score column). A call outside the domain is refused and changes nothing.
+      public function arms_race_rungs(... values) : void
+      {
+         var rungs:Array = [];
+         for(var i:int = 0; i < values.length; i++)
+         {
+            var rung:Number = Number(values[i]);
+            if(!isFinite(rung) || rung < 0 || rung > ArmsRaceRow.RUNGS || rung != int(rung))
+            {
+               trace("arms_race_rungs refused: place " + i + " (" + values + ")");
+               return;
+            }
+            rungs.push(int(rung));
+         }
+         this.player_list.players.rungs = rungs;
+      }
+
+      // The mode's line and ranking forgotten (another mode, a new match).
+      private function endArmsRace() : void
+      {
+         this.armsRow.clear();
+         if(this.player_list.players.rungs != null)
+         {
+            this.player_list.players.rungs = null;
+         }
       }
 
       // The lying artefacts from _catch: their returns under the timer, their places on the minimaps;
@@ -2726,6 +2791,10 @@ package
          if(this._gameType == this.GAME_MODE_CATCH_BATTERY)
          {
             return this.catchRow;
+         }
+         if(this._gameType == this.GAME_MODE_ARMS_RACE)
+         {
+            return this.armsRow;
          }
          return this._gameType == this.GAME_MODE_ARTEFACT_HUNT ? this.huntRow : null;
       }

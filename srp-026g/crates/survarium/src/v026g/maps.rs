@@ -73,11 +73,15 @@ pub enum RuleMode {
     /// one for `seconds_to_win` in all wins (`docs/notes/catch-the-battery.md`). Free for all's
     /// sides, spawns and projects; its rule is the crate `catch_battery_rule`'s ([`super::catch_battery`]).
     CatchTheBattery = 19,
+    /// Arms Race: a free-for-all up a ladder of 15 guns, then the battery's strike
+    /// (`docs/notes/arms-race.md`). Free for all's sides, spawns and projects; its rule is
+    /// `srp_validate::arms_race_rule`'s ([`super::arms_race`]).
+    ArmsRace = 20,
 }
 
 impl RuleMode {
     /// The modes a match can be.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Batteries,
         Self::TimedBatteries,
         Self::TeamDeathmatch,
@@ -86,6 +90,7 @@ impl RuleMode {
         Self::FreezeTag,
         Self::ArtefactHunt,
         Self::CatchTheBattery,
+        Self::ArmsRace,
     ];
 
     /// The mode of a config's `mode.mode`, if srp plays it.
@@ -108,7 +113,7 @@ impl RuleMode {
     /// this, not which mode it is.
     pub const fn sides(self) -> Sides {
         match self {
-            Self::FreeForAll | Self::CatchTheBattery => Sides::Own,
+            Self::FreeForAll | Self::CatchTheBattery | Self::ArmsRace => Sides::Own,
             Self::Batteries
             | Self::TimedBatteries
             | Self::TeamDeathmatch
@@ -132,6 +137,7 @@ impl RuleMode {
             Self::FreeForAll | Self::FreezeTag => &[93, 91, 94],
             Self::ArtefactHunt => &[93, 91, 481, 94],
             Self::CatchTheBattery => super::catch_battery::RULE_CLASSES,
+            Self::ArmsRace => super::arms_race::RULE_CLASSES,
         }
     }
 
@@ -187,6 +193,8 @@ pub enum GameMode {
     Blackout,
     ArtefactHunt,
     CatchTheBattery,
+    /// "FFA: Arms Race" (`docs/notes/arms-race.md`).
+    ArmsRace,
 }
 
 /// srp's variants of a config's rules, by `mode.srp_variant`, and the
@@ -222,6 +230,7 @@ impl GameMode {
             Self::Blackout => BLACKOUT_RULES,
             Self::ArtefactHunt => RuleMode::ArtefactHunt,
             Self::CatchTheBattery => RuleMode::CatchTheBattery,
+            Self::ArmsRace => RuleMode::ArmsRace,
         }
     }
 
@@ -246,7 +255,7 @@ impl GameMode {
     }
 
     /// Every mode.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Batteries,
         Self::TimedBatteries,
         Self::TeamDeathmatch,
@@ -256,6 +265,7 @@ impl GameMode {
         Self::Blackout,
         Self::ArtefactHunt,
         Self::CatchTheBattery,
+        Self::ArmsRace,
     ];
 
     /// The notice the hud introduces it with under the match timer, if any
@@ -271,7 +281,8 @@ impl GameMode {
             | Self::Research
             | Self::FreeForAll
             | Self::ArtefactHunt
-            | Self::CatchTheBattery => None,
+            | Self::CatchTheBattery
+            | Self::ArmsRace => None,
         }
     }
 }
@@ -316,6 +327,7 @@ impl From<RuleMode> for GameMode {
             RuleMode::FreezeTag => Self::FreezeTag,
             RuleMode::ArtefactHunt => Self::ArtefactHunt,
             RuleMode::CatchTheBattery => Self::CatchTheBattery,
+            RuleMode::ArmsRace => Self::ArmsRace,
         }
     }
 }
@@ -1184,9 +1196,9 @@ impl MapMode {
                     row.project
                 )));
             }
-            if rule_mode == RuleMode::CatchTheBattery && row.solo_respawn_points == 0 {
+            if matches!(rule_mode, RuleMode::CatchTheBattery | RuleMode::ArmsRace) && row.solo_respawn_points == 0 {
                 return Err(ConfigError(format!(
-                    "it is Catch the Battery with no team-2 respawn points in {}",
+                    "it is mode {rule_mode} (own sides) with no team-2 respawn points in {}",
                     row.project
                 )));
             }
@@ -1468,8 +1480,8 @@ mod tests {
                 RuleMode::TeamDeathmatch => (&[93, 91, 90, 94], 2),
                 RuleMode::FreeForAll => (&[93, 91, 94], 2),
                 RuleMode::Research | RuleMode::FreezeTag => panic!("the test data has no Research or Freeze Tag"),
-                RuleMode::ArtefactHunt | RuleMode::CatchTheBattery => {
-                    panic!("the test data has no Artifact Hunt or Catch the Battery")
+                RuleMode::ArtefactHunt | RuleMode::CatchTheBattery | RuleMode::ArmsRace => {
+                    panic!("the test data has no Artifact Hunt, Catch the Battery or Arms Race")
                 }
             };
             assert_eq!(map.rules, rules, "{}", map.id);
