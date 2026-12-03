@@ -2,7 +2,7 @@
 //! for the paused hook; a core lookup owns one reference until its guard drops.
 use super::{Context, Reg, Thread, config::ConfigValue, drug::{self, DrugsInUse, Effect}};
 use crate::{
-    medical_skills::{Antitoxin, Course, Drunk, DrunkKeys, Painkiller, Regeneration, Relief, ReliefMs, Relieved, Running, Skills, Source, Stance},
+    medical_skills::{Antitoxin, Course, Overdose, OverdoseKeys, Painkiller, Regeneration, Relief, ReliefMs, Relieved, Running, Skills, Source, Stance},
     raw,
 };
 use super::effect::OwnedEffect;
@@ -75,10 +75,10 @@ impl<'t> Player<'t> {
     fn painkiller(self) -> Painkiller {
         self.relieved().painkiller()
     }
-    /// Drunk or not: its painkiller's relief and a medkit's at once, as
-    /// their courses have them (in the world: every game, a late joiner and
-    /// a replay agree), with the painkiller's `data/srp_drunk`.
-    pub(super) fn drunk(self) -> Drunk {
+    /// Its painkiller's relief and a medkit's at once or not, as their
+    /// courses have them (in the world: every game, a late joiner and a
+    /// replay agree), with the painkiller's `data/srp_overdose`.
+    pub(super) fn overdose(self) -> Overdose {
         let (mut painkiller, mut medkit, mut keys) = (None, None, None);
         // SAFETY: a hook's player is alive on its thread; a drug in use is
         // its inventory's medkit, which owns its records, its timers and its
@@ -96,7 +96,7 @@ impl<'t> Player<'t> {
                             elapsed_ms: used.saturating_sub(course.delay_ms) + course.active_ms.saturating_sub(course.remaining_ms),
                             left_ms: course.delay_ms + course.remaining_ms,
                         });
-                        keys = drunk_keys(item);
+                        keys = overdose_keys(item);
                     }
                     (Relief::AfterHeal(after), Some(Source::Medkit)) => {
                         medkit = Some(Running {
@@ -108,7 +108,7 @@ impl<'t> Player<'t> {
                 }
             }
         }
-        keys.map_or(Drunk::Sober, |keys: DrunkKeys| keys.drunk(painkiller.zip(medkit).map(|(p, m)| p.with(m))))
+        keys.map_or(Overdose::None, |keys: OverdoseKeys| keys.overdose(painkiller.zip(medkit).map(|(p, m)| p.with(m))))
     }
     /// Any antitoxin of its inventory in use, by the same flag.
     fn antitoxin(self) -> Antitoxin {
@@ -267,60 +267,69 @@ pub(super) unsafe fn relief(item: raw::Medkit) -> Relief {
         None => Relief::Painkiller,
     }
 }
-/// A painkiller's `data/srp_drunk` (content-edit painkiller-drunk-1).
+/// A painkiller's `data/srp_overdose` (content-edit painkiller-overdose-1).
 ///
 /// # Safety
 /// As [`relief`].
-unsafe fn drunk_keys(item: raw::Medkit) -> Option<DrunkKeys> {
+unsafe fn overdose_keys(item: raw::Medkit) -> Option<OverdoseKeys> {
     // SAFETY: as relief's: the entry's config lives for the match.
     unsafe {
         let root = item.item().entry()?.config()?.root()?;
         let data = ConfigValue::read(root).ok()?.table().ok()?.get(c"data").ok()??.table().ok()?;
-        let drunk = data.get(c"srp_drunk").ok()??.table().ok()?;
-        let number = |key| drunk.get(key).ok().flatten().and_then(|value| value.number().ok());
-        DrunkKeys::parse(
-            number(c"delay_sec")?,
-            number(c"fade_sec")?,
-            number(c"sway")?,
-            number(c"dispersion")?,
-            number(c"fall_track_sec")?,
-        )
+        let overdose = data.get(c"srp_overdose").ok()??.table().ok()?;
+        OverdoseKeys::parse(overdose.get(c"toxic_per_sec").ok()??.number().ok()?)
     }
 }
-/// Drunk or not, a player a game effect hook met.
-pub fn drunk_of(player: &super::world::Player<'_>) -> Drunk {
-    Player::new(player.thread, player.this).drunk()
-}
-/// The aimed sway's stores (`technical.breath_vibration`, after Steady
-/// Breath): drunk, both offsets x [`Drunk::sway`].
-pub fn drunk_sway(ctx: &mut Context<'_>) {
-    use raw::site::technical_breath_vibration as site;
-    // SAFETY: the calculator's tick runs for a live weapon of a living user.
-    let factor = unsafe {
-        let Some(at) = site::calculator(ctx).and_then(|c| c.user()) else { return };
-        Player::new(ctx.thread(), at).drunk().sway()
-    };
-    if factor != 1.0 {
-        let scale = |bits: u32| (f32::from_bits(bits) * factor).to_bits();
-        let (h, v) = (ctx.reg(Reg::Eax), ctx.reg(Reg::Ecx));
-        ctx.set_reg(Reg::Eax, scale(h));
-        ctx.set_reg(Reg::Ecx, scale(v));
+/// The hit kind of a toxic dose (survarium::hit_type: base_player::hit's
+/// kind, hit +1Ch), as the gas zones' and Toxic Smoke's.
+const TOXIC: u32 = 4;
+/// Its armour piercing: above any armour, so the worn isolation takes
+/// nothing off (hit_by_type 0x32A058: x (1 - clamp(armour - piercing, 0, 1))).
+const PAST_ANY_ARMOUR: f32 = 1000.0;
+/// The box a dose is taken on: the face, as Toxic Smoke's (its toxic
+/// damage goes to the infection pool).
+const FACE: &CStr = c"face";
+/// A player's simulation tick (`battery.carrier_tick`: EDI now, EBP the
+/// tick's ms): both reliefs at once, the infection pool's dose of the
+/// overlap's time in this tick ([`Overdose::toxic_dose`]), a real toxic hit
+/// with no attacker, as a gas zone's.
+pub fn overdose_tick(ctx: &Context<'_>) {
+    use raw::site::battery_carrier_tick as site;
+    // SAFETY: base_player::tick's live player.
+    let Some(at) = (unsafe { site::player(ctx) }) else { return };
+    // SAFETY: as above: its alive byte.
+    if unsafe { *at.alive() } == 0 {
+        return;
     }
-}
-/// A shot's dispersion (`technical.dispersion`, after Steady Breath):
-/// drunk, x [`Drunk::dispersion`].
-pub fn drunk_dispersion(ctx: &mut Context<'_>) {
-    use raw::site::technical_dispersion as site;
-    // SAFETY: instant_fire's weapon and its user.
-    let factor = unsafe {
-        let Some(at) = site::weapon(ctx).and_then(|w| w.user()) else { return };
-        Player::new(ctx.thread(), at).drunk().dispersion()
-    };
-    if factor != 1.0 {
-        let dispersion = ctx.xmm_f32(1);
-        ctx.set_xmm_f32(1, dispersion * factor);
+    let dose = Player::new(ctx.thread(), at).overdose().toxic_dose(ctx.reg(Reg::Ebp));
+    if dose <= 0.0 {
+        return;
     }
+    let mut part = raw::HitPartStorage::zeroed();
+    let thread = ctx.thread();
+    DOSE.set(thread, Dose::Applying);
+    // SAFETY: the game's own hit inside the player's tick, as Toxic Smoke
+    // makes it (vostok::technical_smoke) and as a damage zone's
+    // (damage_zone_core::hit_objects 0x319C8B..0x319CAA: no attacker, no
+    // initiator, no source item; an item without an initiator ends the
+    // game, hit_impl 0x2D9CD5): its receiver, the tick's time, a part named
+    // face that lives for the call.
+    unsafe {
+        part.handle().set_name(FACE.as_ptr().cast_mut().cast());
+        raw::engine_player_hit(Some(at.hit_receiver()), ctx.reg(Reg::Edi), None, Some(part.handle()), TOXIC, dose,
+            PAST_ANY_ARMOUR, core::ptr::null::<core::ffi::c_void>(), None);
+    }
+    DOSE.set(thread, Dose::Idle);
 }
+/// An overdose's hit in flight: inside it (`engine_player_hit`, on the
+/// simulation thread, which runs medkit::reduce_damage within) no drug's
+/// protection takes any of it off (the owner: "it cannot be reduced").
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Dose {
+    Idle,
+    Applying,
+}
+static DOSE: super::GameCell<Dose> = super::GameCell::new(Dose::Idle);
 /// # Safety
 /// The player and medkit are live on this hook's simulation thread.
 pub(super) unsafe fn adjusted_duration(
@@ -667,6 +676,9 @@ pub fn hit(ctx: &mut Context<'_>) {
 }
 pub fn protect(ctx: &mut Context<'_>) {
     use raw::site::medical_protection as site;
+    if DOSE.get(ctx.thread()) == Dose::Applying {
+        return;
+    }
     // SAFETY: replacement of medkit::reduce_damage's complete body. Entry
     // arguments and protection records are borrowed, pierce stays untouched.
     unsafe {

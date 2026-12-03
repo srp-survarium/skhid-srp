@@ -204,36 +204,47 @@ painkiller effect, the difference is that you don't get painkiller bonuses from 
   medkit): nothing of theirs changes.
 - Not played; the simulation changes (`simulation_changes.tsv` `next`).
 
-## Drunk: the painkiller and the green medkit's effect at once (the owner, 2026-12-03)
+## The overdose: the painkiller and the green medkit's effect at once (the owner, 2026-12-03)
 
-The owner: "we can come up with some interesting effect if you use two, for example the 'vodka'
-effect from stalker", "the highest level one [...], but it also stacks", "so you get heavily
-debuffed, but get a double bonus too", "the 'vodka' effect starts 2 seconds into usage, so it has
-skill component to it".
+The owner: "we can come up with some interesting effect if you use two", then, replacing the drunk
+look and aim of #3126: "just every single second both are active +20 intoxication damage", "if it
+can be more smooth [...] so that it grows linearly than jumps, let's", "in the same way anomalies
+make damage (though it cannot be reduced)".
 
-- Both protections stack (above). Drunk: from 2 s after both reliefs run (the later one's start:
-  the painkiller's press, or the medkit's heal's end or its cut) until the first of them ends; if
-  the overlap ends before 2 s, never. Its strength rises over 1 s and falls over the overlap's last
-  second (`medical_skills::DrunkKeys`, `Drunk`, `Running`).
-- What it does (exe patch 94), every game alike (from the two drugs' courses, which the world
-  holds: a late joiner, a resync and a replay agree; the `next` row): the aimed sway's offsets
-  (`technical.breath_vibration`, after Steady Breath's) x 3 and every shot's dispersion
-  (`technical.dispersion`) x 2 at full strength.
-- What it shows: the game effect `srp_drunk` (gameplay/effects/effect_srp_drunk.options, a
-  post-process copied from 0.26g's intoxication one: a double image by its channel blur that swings,
-  a radial blur that grows), played on the drunk player at its tick as the artefacts' glows are
-  (held while drunk, `effect::kept_clock_at`), its track's time the seconds of being drunk, the fall
-  at 20 s of the track.
-- The numbers are the painkiller's `data/srp_drunk` (content-edit `painkiller-drunk-1`): `delay_sec`
-  2, `fade_sec` 1, `sway` 3, `dispersion` 2, `fall_track_sec` 20; the picture is the effect's
-  keyframes.
-- STALKER's (OpenXRay `CActorCondition::UpdateCondition`, `effector_alcohol`): the alcohol level (0
-  to 1) lerps `alcohol.ppe` (a double image swinging by up to 3 % of the screen, colour pulses, grey,
-  noise, a 36 s cycle) and `camera_effects\drunk.anm` (a 20 s cycle of the camera's pitch -14 to
-  +30 degrees, heading +-10, roll +-20): the strongest level is the level 1, the animations whole.
-  None of the game effect types 0.26g's data uses animates the camera (110 particles and glows, 111
-  a threshold's set, 112 the post-process, 113 the hud's flashes), and the post-process's properties
-  the data uses (colour grading, bloom, channel and radial blur, blueshift) have no noise: no roll or
-  pitch of the view, no noise, the double image is a channel blur (LIKELY: what the properties do
-  is read from their names, not the renderer). Its sway is the aimed one only (the hip shots: the dispersion).
+- While both reliefs run (the painkiller's from its press, the medkit's from its heal's end or its
+  cut, `medical_skills::Running`; the overlap from the later start to the earlier end), the player
+  loses 20 of the infection pool's 100 a second of the overlap. Both protections still apply (above).
+- How (exe patch 94, `medical_skills::Overdose`, `vostok::medical::overdose_tick`): at each player's
+  simulation tick (`battery.carrier_tick`, order 8), the rate x the overlap's time in the tick (the
+  tick's ms, EBP = now - player +324h, or the overlap's elapsed ms at its first tick) is one hit
+  through `base_player::hit` 0x2D9AE0, as a continuous damage zone's (`damage_zone_core::hit_objects`
+  0x319AF0: a zone's rate x the tick, each tick, through the same call): kind toxic (4), on the face
+  (its toxic damage goes to the `infection` pool, as Toxic Smoke's), no attacker (place 0xFF: a death
+  of it has no killer, as a zone's), no initiator, no source item.
+- It cannot be reduced: its piercing (1000) is above any armour (hit_by_type 0x32A058: x (1 -
+  clamp(armour - piercing, 0, 1)), so isolation takes nothing; no drug's protection applies to it
+  (patch 94's medkit::reduce_damage, `medical.protection`, returns at once while the dose is in
+  flight), the antitoxin's halving and threshold included; Forest Protection's modifier 41 needs an
+  attacker. Modifiers 8 (`anomaly_damage`) and 51 (`toxic_damage`) still apply (0x332890, 0x3328F0):
+  no skill or item of today's data gives them.
+- It sticks: the infection pool does not regenerate; the antitoxin and the yellow medkit cure it.
+  What the player gets is the game's own: the pool's hit effect, the toxic sounds
+  (`min/max_toxic_damage_sounds_interval`), the poisoning below full, death at 0.
+- Every game alike: the dose follows the drugs' timers, which the world holds, at the tick, so a late
+  joiner, a resync and a replay take the same doses; the pool is in the world. The world format does
+  not change.
+- How long (no skills; the painkiller's relief is its 1 s use and 10 s active from the press, the
+  medkit's 10 s from its heal's end, 3 s after its press): the medkit first, the painkiller pressed x
+  s into its relief, 10 - x s (200 - 20x); pressed together, 8 s (160); the painkiller pressed y s
+  before the medkit (y from 1 to 8), 8 - y s; Potent Painkiller lengthens the painkiller's, a skill
+  that shortens a use time moves its start. Neither relief can be ended early (a bullet does not stop
+  the painkiller, and in the medkit's relief does nothing; a used item cannot be pressed again while
+  its course runs); only the second press's moment sets the overlap. From a clean pool an overlap of
+  5 s kills (5 x 20 = 100).
+- Data: the painkiller's `data/srp_overdose/toxic_per_sec` 0.2 (content-edit `painkiller-overdose-1`).
+- Precision: each tick's dose is the rate x whole ms of the drugs' timers; the overlap's last tick may
+  count up to a tick's length more or less than the timers' end (where the medkit's tick runs in the
+  player's tick: not read), a fraction of 1 of the 100.
+- Not played; the simulation changes (`simulation_changes.tsv` `next`).
+
 - Not played.
