@@ -34,6 +34,8 @@ pub const NUMBERS: &[(&str, f32)] = &[
     ("stay_min_s", 5.0),
     ("stay_max_s", 8.0),
     ("give_up_s", 45.0),
+    // USE held this long on the box, ms: the client's 3000 plus a margin.
+    ("hold_ms", 3200.0),
 ];
 
 pub fn tuning() -> PlayTuning {
@@ -55,10 +57,18 @@ fn num(cx: &Ctx, name: &str) -> f32 {
     cx.num(PlayKind::Retreat, name)
 }
 
+/// Whether the resupply zone `index` is used by its box's stands: the
+/// Resupply play's switch is on (`resupply::NUMBERS` "on", off by default)
+/// and the box has stands. Else Retreat goes to the zone's pivot and holds
+/// USE with its chest inside the box, as before the play.
+fn on_stands(cx: &Ctx, index: usize) -> bool {
+    cx.num(PlayKind::Resupply, "on") > 0.0 && !cx.zone_stands(index).is_empty()
+}
+
 /// Under fire: an enemy seen now, or seen or heard within `under_fire_s`.
 pub fn under_fire(cx: &Ctx) -> bool {
     let within = (num(cx, "under_fire_s") * 1000.0) as u32;
-    !cx.memory.all_seen(cx.now).is_empty()
+    !cx.memory.all_seen(cx.now, cx.view.clock).is_empty()
         || cx
             .memory
             .tracks()
@@ -66,12 +76,65 @@ pub fn under_fire(cx: &Ctx) -> bool {
             .any(|t| matches!(t.source, Source::Seen | Source::Heard) && t.time + within >= cx.now)
 }
 
+/// Health threshold at which an in-progress Retreat exits early if the bot
+/// still has medkits left (e.g. healed in cover while falling back).
+const HEALED_EXIT_HEALTH: f32 = 0.75;
+/// Tightened Retreat entry threshold under late-clock desperation or close `Push::Commit`.
+const URGENT_BELOW: f32 = 0.15;
+/// Remaining match time (s) at or below which a trailing team enters final-push urgency.
+const FINAL_PUSH_LEFT_S: f32 = 45.0;
+/// Distance (m) from `push.target()` within which a `Push::Commit` member holds off retreating.
+const PUSH_COMMIT_NEAR_M: f32 = 25.0;
+/// Minimum health for the `Push::Commit` proximity override (still retreats below 0.20 outside final 45 s).
+const PUSH_COMMIT_MIN_HEALTH: f32 = 0.20;
+
+/// Effective health threshold for entering `Retreat`: normally `below` (`0.35`), tightened to
+/// [`URGENT_BELOW`] (`0.15`) during final-45 s trailing desperation (when able to respawn or in
+/// Batteries) or while executing `Push::Commit` within 25 m of the push target with `health >= 0.20`.
+/// Never overrides survival when `!can_respawn` in TDM.
+pub(crate) fn entry_below(cx: &Ctx) -> f32 {
+    let base = num(cx, "below");
+    let can_respawn = cx.view.objective().has_homes()
+        || cx.view.can_respawn[usize::from(cx.me.team & 1)];
+    if !can_respawn {
+        return base;
+    }
+    let final_push = cx.sig.time_left_s <= FINAL_PUSH_LEFT_S && cx.sig.score_gap < 0.0;
+    let push_commit_near = matches!(cx.team.push, crate::v026g::bots::push::Push::Commit { .. })
+        && cx.team.push.role(cx.me.place).is_some()
+        && cx
+            .team
+            .push
+            .target()
+            .is_some_and(|t| cx.me.feet.distance_xz(t.at()) <= PUSH_COMMIT_NEAR_M)
+        && cx.health() >= PUSH_COMMIT_MIN_HEALTH;
+    if final_push || push_commit_near {
+        base.min(URGENT_BELOW)
+    } else {
+        base
+    }
+}
+
 pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     let running = matches!(cx.bot.current, Some((PlayKind::Retreat, _, _)));
+    if running && cx.health() >= HEALED_EXIT_HEALTH && super::heal::medkits_left(cx) > 0 {
+        return;
+    }
+    let below = entry_below(cx);
     if !running
-        && (cx.me.health >= num(cx, "below")
+        && (cx.health() >= below
             || (super::heal::medkits_left(cx) > 0 && !under_fire(cx)))
     {
+        if cx.health() < num(cx, "below") && cx.health() >= below {
+            log::trace!(
+                "retreat: bot {} holds fight under urgency (health={:.2}, below={:.2}, time_left={:.1}s, gap={:.1})",
+                cx.me.place,
+                cx.health(),
+                below,
+                cx.sig.time_left_s,
+                cx.sig.score_gap,
+            );
+        }
         return;
     }
     if goal(cx).is_none() {
@@ -84,19 +147,30 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 pub fn goal(cx: &Ctx) -> Option<(Vec3, Option<usize>)> {
     let side = cx.bot.side?;
     let map = &cx.tactics.world.map;
+    // The zone's pivot is 1-28 m from its box, and the use needs the ray on
+    // the box: the goal is a stand of the box's own list
+    // (`resupply`), the pivot only for a zone with no box or stand.
     let zone = map
         .zones
         .iter()
         .enumerate()
         .filter(|(_, z)| z.kind == ZoneKind::Resupply && z.team == side)
-        .filter(|(_, z)| cx.tactics.fine_goal(z.position, cx.now, Some(side)))
+        .map(|(index, z)| {
+            let at = if cx.num(PlayKind::Resupply, "on") > 0.0 {
+                cx.nearest_zone_stand(index, &[])
+                    .map_or(z.position, |stand| stand.feet)
+            } else {
+                z.position
+            };
+            (index, at)
+        })
+        .filter(|&(_, at)| cx.tactics.fine_goal(at, cx.now, Some(side)))
         .min_by(|a, b| {
-            a.1.position
-                .distance_xz(cx.me.feet)
-                .total_cmp(&b.1.position.distance_xz(cx.me.feet))
+            a.1.distance_xz(cx.me.feet)
+                .total_cmp(&b.1.distance_xz(cx.me.feet))
         });
-    if let Some((index, zone)) = zone {
-        return Some((zone.position, Some(index)));
+    if let Some((index, at)) = zone {
+        return Some((at, Some(index)));
     }
     // The edge of its own spawn area, on its side of it.
     let spawn = map
@@ -182,6 +256,10 @@ pub enum State {
     Staying {
         until: u32,
         zone: Option<usize>,
+        /// How the use of the box goes (a zone with a box and stands).
+        press: Press,
+        /// When it began staying.
+        since: u32,
     },
     /// No place to fall back to.
     Nowhere,
@@ -197,11 +275,27 @@ pub fn start(_target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> State {
     }
 }
 
-/// Whether the bot stands in the resupply zone `index`.
+/// The use of a resupply box in a stay.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Press {
+    /// The key is not held yet (the view is turning to the box).
+    Idle,
+    /// Held since this time, ms.
+    Holding(u32),
+    /// The top-up was given.
+    Given,
+}
+
+/// Whether the bot stands in the resupply zone `index`: the game's use ray
+/// from its eye can meet the zone's box (a zone with a box and stands), else
+/// its chest is inside the shape, else it is near the zone's pivot.
 fn in_zone(cx: &Ctx, index: usize) -> bool {
     let Some(zone) = cx.tactics.world.map.zones.get(index) else {
         return false;
     };
+    if on_stands(cx, index) {
+        return cx.zone_press(cx.me.eye(), index).is_some();
+    }
     let chest = cx.me.feet + Vec3::new(0.0, 0.9, 0.0);
     if zone.shapes.is_empty() {
         cx.me.feet.distance_xz(zone.position) <= num(cx, "zone_m")
@@ -215,6 +309,15 @@ pub fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rng) -> S
         && cx.now > started + (num(cx, "give_up_s") * 1000.0) as u32
     {
         return Step::Failed("took too long");
+    }
+    if cx.health() >= HEALED_EXIT_HEALTH && super::heal::medkits_left(cx) > 0 {
+        log::debug!(
+            "retreat: bot {} exits early after healing (health={:.2}, medkits_left={})",
+            cx.me.place,
+            cx.health(),
+            super::heal::medkits_left(cx),
+        );
+        return Step::Done("healed before resupply");
     }
     let carrying = cx.me.carrying.is_some();
     let going = |at: Vec3| {
@@ -232,7 +335,7 @@ pub fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rng) -> S
         State::Nowhere => Step::Failed("nowhere to fall back to"),
         State::Via { via, goal, zone } => {
             let (via, goal, zone) = (*via, *goal, *zone);
-            if cx.me.feet.distance_xz(via) < 4.0 {
+            if cx.me.feet.distance_xz(via) < 4.0 || !cx.tactics.fine_goal(via, cx.now, cx.bot.side) {
                 *state = State::Going { goal, zone };
                 return step(state, _target, cx, rng);
             }
@@ -240,19 +343,30 @@ pub fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rng) -> S
         }
         State::Going { goal, zone } => {
             let (goal, zone) = (*goal, *zone);
-            let there = cx.me.feet.distance_xz(goal) <= num(cx, "arrive_m")
+            // A box with stands: there is where the ray meets the box (the
+            // stand itself at the latest), not near the stand.
+            let stands = zone.is_some_and(|zone| on_stands(cx, zone));
+            let arrive = if stands { 0.2 } else { num(cx, "arrive_m") };
+            let there = cx.me.feet.distance_xz(goal) <= arrive
                 || zone.is_some_and(|zone| in_zone(cx, zone));
             if there {
                 let stay = rng.range(num(cx, "stay_min_s"), num(cx, "stay_max_s"));
                 *state = State::Staying {
                     until: cx.now + (stay * 1000.0) as u32,
                     zone,
+                    press: Press::Idle,
+                    since: cx.now,
                 };
                 return step(state, _target, cx, rng);
             }
-            Step::Continue(going(goal))
+            Step::Continue(if stands { going(goal).within(0.15) } else { going(goal) })
         }
-        State::Staying { until, zone } => {
+        State::Staying {
+            until,
+            zone,
+            press,
+            since,
+        } => {
             if cx.now >= *until {
                 return Step::Done("fell back and resupplied");
             }
@@ -260,7 +374,36 @@ pub fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rng) -> S
             if carrying {
                 intent = intent.hold_fire();
             }
-            if zone.is_some_and(|zone| in_zone(cx, zone)) {
+            let Some(index) = *zone else {
+                return Step::Continue(intent);
+            };
+            // A box with stands: the view on the box, then USE held for
+            // the client's time (`resupply`); the pivot-only zones keep the
+            // old hold.
+            if on_stands(cx, index) {
+                let Some(aim) = cx.zone_press(cx.me.eye(), index) else {
+                    *press = Press::Idle;
+                    return Step::Continue(intent);
+                };
+                intent = intent.looking(Look::Use(aim));
+                match *press {
+                    Press::Idle => {
+                        if collect::aimed_at(cx, aim) || cx.now >= *since + 1_500 {
+                            *press = Press::Holding(cx.now);
+                            intent.hold |= key::USE;
+                        }
+                    }
+                    Press::Holding(from) => {
+                        if cx.now >= from + num(cx, "hold_ms") as u32 {
+                            intent.resupplied = Some(index);
+                            *press = Press::Given;
+                        } else {
+                            intent.hold |= key::USE;
+                        }
+                    }
+                    Press::Given => {}
+                }
+            } else if in_zone(cx, index) {
                 intent.hold |= key::USE;
             }
             Step::Continue(intent)
@@ -289,6 +432,7 @@ mod tests {
                 name: format!("resupply_{team}"),
                 team,
                 position: Vec3::new(x, 0.0, 35.0),
+                protection: None,
                 damage_type: String::new(),
                 damage: None,
                 shapes: Vec::new(),
@@ -347,7 +491,8 @@ mod tests {
         s.bot(0, 0, Vec3::new(45.0, 0.0, 32.0)).health = 0.3;
         assert!(s.candidates(0).iter().all(|c| c.kind != PlayKind::Retreat));
         // Both medkits used this life: it falls back.
-        s.medkits_used = 2;
+        s.pantry.pressed(0, 0);
+        s.pantry.pressed(0, 0);
         assert!(s.candidates(0).iter().any(|c| c.kind == PlayKind::Retreat));
         // Healthy enough: not.
         s.view.places[0].health = 0.5;
@@ -378,5 +523,228 @@ mod tests {
         let enemy = Vec3::new(45.0, 0.0, 30.0);
         assert!(via.distance_xz(enemy) >= 7.0, "{via:?}");
         assert!(via.z > enemy.z, "{via:?}");
+    }
+
+    #[test]
+    fn with_the_resupply_switch_off_retreat_goes_to_the_pivot_and_never_gives_a_top_up() {
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut world = Arc::try_unwrap(crate::v026g::bots::tactics::tests::field())
+            .ok()
+            .unwrap();
+        world.map.zones.push(mapdata::Zone {
+            kind: ZoneKind::Resupply,
+            name: "resupply_0".into(),
+            team: 0,
+            position: Vec3::new(26.0, 0.0, 20.0),
+            protection: None,
+            damage_type: String::new(),
+            damage: None,
+            shapes: vec![mapdata::Shape {
+                kind: mapdata::ShapeKind::Box,
+                center: Vec3::new(20.0, 0.5, 20.0),
+                rotation: mapdata::Rotation::IDENTITY,
+                half: Vec3::new(0.85, 0.5, 0.65),
+            }],
+        });
+        s.tactics = Tactics::new(Arc::new(world), 1.0);
+        s.bot(0, 0, Vec3::new(35.0, 0.0, 22.0)).health = 0.3;
+        s.enemy(1, 1, Vec3::new(65.0, 0.0, 33.0), Some(Source::Seen));
+        let steps = s.run(0, PlayKind::Retreat, TargetRef::None, 200, 100, 4.0);
+        let me = s.view.places[0].feet;
+        assert!(me.distance_xz(Vec3::new(26.0, 0.0, 20.0)) < 2.5, "the pivot: {me:?}");
+        assert!(
+            steps
+                .iter()
+                .all(|s| !matches!(s, Step::Continue(i) if i.resupplied.is_some())),
+            "no top-up with the play off"
+        );
+    }
+
+    #[test]
+    fn to_a_zone_with_a_box_it_goes_to_a_stand_and_holds_use_on_the_box_once_to_the_end() {
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut world = Arc::try_unwrap(crate::v026g::bots::tactics::tests::field())
+            .ok()
+            .unwrap();
+        // The pivot 6 m off the box, as on most maps.
+        world.map.zones.push(mapdata::Zone {
+            kind: ZoneKind::Resupply,
+            name: "resupply_0".into(),
+            team: 0,
+            position: Vec3::new(26.0, 0.0, 20.0),
+            protection: None,
+            damage_type: String::new(),
+            damage: None,
+            shapes: vec![mapdata::Shape {
+                kind: mapdata::ShapeKind::Box,
+                center: Vec3::new(20.0, 0.5, 20.0),
+                rotation: mapdata::Rotation::IDENTITY,
+                half: Vec3::new(0.85, 0.5, 0.65),
+            }],
+        });
+        s.tactics = Tactics::new(Arc::new(world), 1.0);
+        s.tuning
+            .plays
+            .entry(PlayKind::Resupply)
+            .or_insert_with(|| crate::v026g::bots::plays::default_tuning(PlayKind::Resupply))
+            .numbers
+            .insert("on".into(), 1.0);
+        s.bot(0, 0, Vec3::new(35.0, 0.0, 22.0)).health = 0.3;
+        s.enemy(1, 1, Vec3::new(65.0, 0.0, 33.0), Some(Source::Seen));
+        let steps = s.run(0, PlayKind::Retreat, TargetRef::None, 200, 100, 4.0);
+        let me = s.view.places[0].feet;
+        assert!(me.distance_xz(Vec3::new(20.0, 0.0, 20.0)) < 3.6, "{me:?}");
+        assert!(s.cx(0).zone_press(s.view.places[0].eye(), 0).is_some());
+        let held = steps
+            .iter()
+            .filter(|s| matches!(s, Step::Continue(i) if i.hold & key::USE != 0))
+            .count();
+        assert!((28..=36).contains(&held), "{held}");
+        let given = steps
+            .iter()
+            .filter(|s| matches!(s, Step::Continue(i) if i.resupplied == Some(0)))
+            .count();
+        assert_eq!(given, 1);
+    }
+
+    /// The rework on: the kit's medkits counted for the match (`stock.rs`) take the place of the tip's count a life.
+    #[test]
+    fn it_falls_back_when_the_kit_has_no_medkit_left() {
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        with_zones(&mut s);
+        s.bot(0, 0, Vec3::new(45.0, 0.0, 32.0)).health = 0.3;
+        assert!(s.candidates(0).iter().all(|c| c.kind != PlayKind::Retreat));
+        s.pantry.pressed(0, 0);
+        s.pantry.pressed(0, 0);
+        assert!(s.candidates(0).iter().any(|c| c.kind == PlayKind::Retreat));
+        // The tip's count a life is not looked at: a bot that "used" two this life but whose kit still has them.
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        with_zones(&mut s);
+        s.bot(0, 0, Vec3::new(45.0, 0.0, 32.0)).health = 0.3;
+        s.medkits_used = 2;
+        assert!(s.candidates(0).iter().all(|c| c.kind != PlayKind::Retreat));
+    }
+
+    #[test]
+    fn exits_retreat_early_when_healed_with_medkits_left_but_not_when_empty() {
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        with_zones(&mut s);
+        s.bot(0, 0, Vec3::new(45.0, 0.0, 32.0)).health = 0.3;
+        s.enemy(1, 1, Vec3::new(65.0, 0.0, 33.0), Some(Source::Seen));
+        let mut rng = Rng::new(7);
+        let mut state = start(TargetRef::None, &s.cx(0), &mut rng);
+        assert!(matches!(state, State::Going { .. } | State::Via { .. }));
+        // Still hurt: keeps retreating.
+        assert!(matches!(step(&mut state, TargetRef::None, &s.cx(0), &mut rng), Step::Continue(_)));
+        // Healed to >= 0.75 with a medkit still left: exits Retreat immediately.
+        s.view.places[0].health = 0.80;
+        s.pantry.pressed(0, 0);
+        assert_eq!(
+            step(&mut state, TargetRef::None, &s.cx(0), &mut rng),
+            Step::Done("healed before resupply")
+        );
+        // Healed to >= 0.75 but with 0 medkits left: keeps retreating to resupply.
+        s.pantry.pressed(0, 0);
+        assert!(matches!(
+            step(&mut state, TargetRef::None, &s.cx(0), &mut rng),
+            Step::Continue(_)
+        ));
+    }
+
+    #[test]
+    fn urgency_tightens_retreat_in_final_45s_and_near_push_commit_but_respects_no_respawn() {
+        use crate::v026g::bots::push::{Push, Target};
+
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        with_zones(&mut s);
+        s.bot(0, 0, Vec3::new(45.0, 0.0, 32.0)).health = 0.25;
+        s.pantry.pressed(0, 0);
+        s.pantry.pressed(0, 0); // dry on medkits
+        s.sig.time_left_s = 30.0;
+        s.sig.score_gap = -2.0;
+
+        // Final 45 s while trailing and can_respawn: 0.25 HP holds fight (>= 0.15).
+        s.view.can_respawn = [true, true];
+        assert!(
+            s.candidates(0).iter().all(|c| c.kind != PlayKind::Retreat),
+            "final 45 s trailing should not retreat at 0.25 HP"
+        );
+
+        // Critical < 0.15 HP still retreats even in final 45 s.
+        s.view.places[0].health = 0.14;
+        assert!(
+            s.candidates(0).iter().any(|c| c.kind == PlayKind::Retreat),
+            "critical 0.14 HP must still retreat"
+        );
+
+        // TDM with !can_respawn: NEVER overrides survival even in final 45 s.
+        s.view.places[0].health = 0.25;
+        s.view.can_respawn = [false, true];
+        assert!(
+            s.candidates(0).iter().any(|c| c.kind == PlayKind::Retreat),
+            "!can_respawn in TDM must keep 0.35 retreat threshold"
+        );
+
+        // Push::Commit member within 25 m of push target with health >= 0.20 holds fight.
+        let mut b = Scenario::field(Mode::Batteries);
+        with_zones(&mut b);
+        b.bot(0, 0, Vec3::new(45.0, 0.0, 32.0)).health = 0.24;
+        b.pantry.pressed(0, 0);
+        b.pantry.pressed(0, 0);
+        b.sig.time_left_s = 300.0;
+        b.sig.score_gap = -1.0;
+        let target = Target::Container { id: 1, at: Vec3::new(60.0, 0.0, 32.0), batteries: 2 };
+        b.team.push = Push::Commit { target, taker: 0, escorts: vec![2], short_since: None, second: None };
+        assert!(
+            b.candidates(0).iter().all(|c| c.kind != PlayKind::Retreat),
+            "Push::Commit member 15 m from target at 0.24 HP stays in fight"
+        );
+
+        // Below 0.20 HP (outside final 45 s): retreats even in Push::Commit.
+        b.view.places[0].health = 0.18;
+        assert!(
+            b.candidates(0).iter().any(|c| c.kind == PlayKind::Retreat),
+            "Push::Commit member at 0.18 HP (< 0.20) still retreats"
+        );
+
+        // Farther than 25 m from push target: normal 0.35 threshold applies.
+        b.view.places[0].health = 0.24;
+        b.view.places[0].feet = Vec3::new(25.0, 0.0, 32.0); // 35 m from target
+        assert!(
+            b.candidates(0).iter().any(|c| c.kind == PlayKind::Retreat),
+            "Push::Commit member 35 m from target still retreats at 0.24 HP"
+        );
+    }
+
+    #[test]
+    fn state_via_skips_detour_waypoint_shut_by_newly_active_damage_zone() {
+        use crate::v026g::bots::live_zones::{FieldId, FieldKind, FieldPhase, WorldField};
+        use mapdata::{Rotation, Shape, ShapeKind};
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        s.bot(0, 0, Vec3::new(20.0, 0.0, 20.0)).health = 0.25;
+        let via = Vec3::new(30.0, 0.0, 25.0);
+        let goal = Vec3::new(10.0, 0.0, 30.0);
+        let grid = s.tactics.world.grid.clone();
+        s.tactics.hazards.set_fields(
+            &[WorldField {
+                id: FieldId(1),
+                kind: FieldKind::Spring,
+                shape: Shape {
+                    kind: ShapeKind::Cylinder,
+                    center: Vec3::new(via.x, 1.0, via.z),
+                    rotation: Rotation::IDENTITY,
+                    half: Vec3::new(3.0, 2.0, 3.0),
+                },
+                phase: FieldPhase::Damaging { until: None },
+                hit: crate::v026g::bots::tests::standin_fields::standin_hit(),
+            }],
+            &grid,
+            0,
+        );
+        let mut rng = Rng::new(1);
+        let mut state = State::Via { via, goal, zone: None };
+        let stepped = step(&mut state, TargetRef::None, &s.cx(0), &mut rng);
+        assert!(matches!(state, State::Going { goal: g, .. } if g == goal), "must skip damaged via waypoint: {state:?}");
+        assert!(matches!(stepped, Step::Continue(Intent { go: Go::To { at, .. }, .. }) if at == goal));
     }
 }

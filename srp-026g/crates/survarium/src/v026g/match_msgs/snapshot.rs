@@ -2103,6 +2103,37 @@ mod tests {
     }
 
     #[test]
+    fn a_section_before_revision_41_reads_its_batteries_without_progress() {
+        // Revision 40's record: today's without patch 92's progress and held steps (the last 7 bytes of the
+        // test battery); an untouched battery is 22 bytes, not 25.
+        let today = battery_bytes();
+        let old = today[..today.len() - 7].to_vec();
+        let mut bytes = EMPTY_PLAYER.to_vec();
+        bytes.extend(EMPTY_PLAYER);
+        bytes.extend(&old);
+        bytes.extend([0; 22]);
+        bytes.extend(TAIL);
+        assert_eq!(Statistics::decode(&bytes, 2, 2), None, "today's reader refuses it");
+        let statistics = Statistics::decode_as(&bytes, 2, 2, BatteryRecords::BeforePatch92).unwrap();
+        let first = &statistics.victory_items[0];
+        assert_eq!(first.carried_distances[0][1], 2.0);
+        assert_eq!(first.nearest_positions, [1.0, 3.0]);
+        assert_eq!((first.owner_team, first.first_finder), (1, 0));
+        assert_eq!((first.progress, first.held.len()), ([0, 0], 0), "no progress, no held steps");
+        assert_eq!(statistics.victory_items[1], VictoryItemStatus::default());
+        assert_eq!(statistics.tail, Statistics::decode_as(&bytes, 2, 2, BatteryRecords::BeforePatch92).unwrap().tail);
+        // From revision 41 it is today's reader.
+        assert_eq!(Statistics::decode_as(&bytes, 2, 2, BatteryRecords::Patch92), None);
+        let mut now = EMPTY_PLAYER.to_vec();
+        now.extend(EMPTY_PLAYER);
+        now.extend(&today);
+        now.extend([0; 25]);
+        now.extend(TAIL);
+        assert_eq!(Statistics::decode_as(&now, 2, 2, BatteryRecords::Patch92), Statistics::decode(&now, 2, 2));
+        assert!(Statistics::decode(&now, 2, 2).is_some());
+    }
+
+    #[test]
     fn batteries_follow_the_players_in_modes_two_and_three() {
         let mut bytes = EMPTY_PLAYER.to_vec();
         bytes.extend(EMPTY_PLAYER);

@@ -104,7 +104,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::maps::{RuleMode, Sides};
 use survarium::v026g::match_msgs::client_model::EVENT_HORIZON_MS;
-use survarium::v026g::match_msgs::players::{self, Supplies};
+use survarium::v026g::match_msgs::players::Supplies;
 use survarium::v026g::match_msgs::rules::{self, TimelimitParams, TimelimitRule, Transition};
 use survarium::v026g::match_msgs::snapshot::{self, Rules, Standing, Statistics, event};
 use survarium::v026g::match_msgs::upload::{Pushed, Reassembler, Upload};
@@ -130,10 +130,15 @@ use super::kill_cap;
 use super::record::{AcceptedWorld, Recorder, Recording};
 use super::registry::{Formed, IdleRemoved, MatchEnd, MatchResult, PlayerResult};
 use super::{LateInputs, Settings};
+use super::world_validation;
 
 mod afk_watch;
 mod desync_capture;
 mod driven;
+#[cfg(test)]
+pub(crate) use driven::world_period;
+#[cfg(test)]
+pub(crate) use driven::Handover;
 mod late_join;
 mod live;
 mod start;
@@ -1179,6 +1184,8 @@ struct Snapshot {
 struct Candidate {
     from: usize,
     snapshot: Snapshot,
+    /// Each place's state as the upload's check read it.
+    checked: world_validation::Checked,
     since: Instant,
 }
 
@@ -1513,6 +1520,12 @@ impl Game {
     pub fn close(&mut self, now: Instant) -> Option<MatchResult> {
         // A desync capture on its way is written with what came.
         self.finish_capture();
+        if let Some(walkers) = self.walkers.take() {
+            // Drain server-wide match-end bot counters so a deserted/closed match does not
+            // leak telemetry into the next match, and release Maps::at_once immediately.
+            let _ = walkers.bots.drift_report();
+            log::debug!("Match {:#x}: dropped bot walkers on close", self.id);
+        }
         if self.result_made {
             return self.result.take();
         }
@@ -2542,6 +2555,19 @@ impl Game {
             } else if peer.stage == Stage::Live
                 && let Some(serial) = send(peer, &message)
             {
+                // [entry clock] A change stamped behind the client's clock (read at the real time, as the client's runs)
+                // reaches its game in its past (live, 2026-11-28: such bots' entries were never acked, the bots never
+                // shown).
+                if let Some(client) = given_clock(&peer.set_times, now.max(Instant::now()))
+                    && at < client
+                {
+                    log::warn!(
+                        "Match {:#x}: player {index}'s {} is stamped at {at} ms, behind player {other}'s clock (about \
+                         {client} ms): it reaches its game in its past",
+                        self.id,
+                        if entered { "entry" } else { "leave" }
+                    );
+                }
                 track(peer, serial, Flight::Roster(message.clone()), at);
             }
         }
@@ -4120,7 +4146,7 @@ impl Game {
             }
         }
         peer.placed.push_back((time, relayed_time));
-        self.observe_input(index, relayed_time, &relayed);
+        self.observe_input(index, relayed_time, clock.saturating_sub(time), &relayed);
         let what = Relayed::Input(relayed);
         self.relay_to_others(index, &what, relayed_time, now);
         self.inputs.push((relayed_time, index, what));
@@ -4204,6 +4230,7 @@ impl Game {
         };
         self.relay_to_others(index, &what, relayed_time, now);
         self.inputs.push((relayed_time, index, what));
+        self.observe_profile(index, relayed_time, value);
     }
 
     /// A kit choice of the player at `index`, relayed for `time`: counted
@@ -4317,6 +4344,16 @@ impl Game {
     /// A client's whole world came (its 0xE0 chunks).
     fn uploaded(&mut self, index: usize, upload: Upload, now: Instant) {
         let clock = self.clock(now);
+        // TEST ONLY (`bots/jump_test.rs`): a world the jump test asked for is logged and goes no further.
+        #[cfg(feature = "jump-test")]
+        if self.jump_test_upload(upload.item_time, clock, upload.body.len(), &upload.body) {
+            if let Some(peer) = self.peers[index].as_mut() {
+                peer.asked = None;
+                peer.unanswered_since = None;
+                peer.simulating_at = Some(now);
+            }
+            return;
+        }
         let initial = self.snapshot.is_none() && self.requested_at.is_none();
         let joiner = self.waiting_entry(index);
         let places = self.snapshot_players();
@@ -4360,26 +4397,27 @@ impl Game {
             Some(Wanted::Vote(round)) if !joiner => Some(Judged::Asked(round)),
             _ => None,
         };
-        let roster = super::world_validation::Roster::of(&self.formed);
-        if let Err(refusal) =
-            super::world_validation::check(&snapshot.body, snapshot.time, places, roster)
-        {
-            peer.uploads_refused += 1;
-            if let Some(unlogged) = peer.uploads_log.refuse(now) {
-                log::warn!(
-                    "Match {id:#x}: player {index}'s upload at {} ms ({} bytes) is no world a \
-                     game could load, {refusal}; sent to nobody{}",
-                    snapshot.time,
-                    snapshot.body.len(),
-                    refusal_log::since(unlogged)
-                );
+        let roster = world_validation::Roster::of(&self.formed);
+        let checked = match world_validation::check_kept(&snapshot.body, snapshot.time, places, roster) {
+            Ok(checked) => checked,
+            Err(refusal) => {
+                peer.uploads_refused += 1;
+                if let Some(unlogged) = peer.uploads_log.refuse(now) {
+                    log::warn!(
+                        "Match {id:#x}: player {index}'s upload at {} ms ({} bytes) is no world a \
+                         game could load, {refusal}; sent to nobody{}",
+                        snapshot.time,
+                        snapshot.body.len(),
+                        refusal_log::since(unlogged)
+                    );
+                }
+                self.dump(&snapshot, index, "unloadable");
+                if let Some(judged) = judged {
+                    self.judge_upload(index, judged, Verdict::Refused, snapshot.time, now);
+                }
+                return;
             }
-            self.dump(&snapshot, index, "unloadable");
-            if let Some(judged) = judged {
-                self.judge_upload(index, judged, Verdict::Refused, snapshot.time, now);
-            }
-            return;
-        }
+        };
         let Some(peer) = self.peers[index].as_mut() else {
             return;
         };
@@ -4419,7 +4457,7 @@ impl Game {
         }
         let time = snapshot.time;
         if initial {
-            let verdict = self.first_snapshot(index, snapshot, now);
+            let verdict = self.first_snapshot(index, snapshot, &checked, now);
             self.judge_upload(index, Judged::Initial, verdict, time, now);
             return;
         }
@@ -4444,6 +4482,7 @@ impl Game {
         self.candidates.push(Candidate {
             from: index,
             snapshot,
+            checked,
             since: now,
         });
         if let Some(judged @ Judged::Asked(_)) = judged {
@@ -4453,7 +4492,13 @@ impl Game {
 
     /// The first upload starts the match, once it passed the world check
     /// and holds nothing an initial world cannot: the verdict.
-    fn first_snapshot(&mut self, index: usize, mut snapshot: Snapshot, now: Instant) -> Verdict {
+    fn first_snapshot(
+        &mut self,
+        index: usize,
+        mut snapshot: Snapshot,
+        checked: &world_validation::Checked,
+        now: Instant,
+    ) -> Verdict {
         if self.settings.check_initial_world
             && let Some(why) = self.not_initial(&snapshot)
         {
@@ -4494,7 +4539,7 @@ impl Game {
         );
         self.rule.on_match_ready(snapshot.time);
         self.dump(&snapshot, index, "initial");
-        self.observe(&snapshot, 1);
+        self.observe(&snapshot, checked, 1);
         self.snapshot = Some(snapshot);
         Verdict::Passed
     }
@@ -4544,7 +4589,7 @@ impl Game {
 
     /// Read a trusted snapshot's statistics and rules: the standing, the
     /// phase, and whether the mode's rule has its end.
-    fn observe(&mut self, snapshot: &Snapshot, vouchers: usize) {
+    fn observe(&mut self, snapshot: &Snapshot, checked: &world_validation::Checked, vouchers: usize) {
         // FFA's (and every mode of each for himself's) first terminal trusted world owns the
         // results throughout the closing delay. Later uploads still serve synchronization, but
         // cannot replace its standings, statistics or kill streaks.
@@ -4572,7 +4617,7 @@ impl Game {
         {
             return;
         }
-        self.observe_driven(snapshot, &decoded);
+        self.observe_driven(snapshot, checked, &decoded);
         let teams: Vec<u8> = self.formed.places.iter().map(|place| place.team).collect();
         let standing = decoded.standing(self.game_mode(), &teams);
         if let Err(why) = self.plausible(&decoded, standing, snapshot.time) {
@@ -4714,15 +4759,10 @@ impl Game {
             );
             self.mode_end_at = Some(at);
         }
-        // What each player has left, from its block.
+        // What each player has left, as the world's check read its state.
         let mut supplies = vec![None; self.players()];
-        for block in players::blocks(&snapshot.body).unwrap_or_default() {
-            let place = usize::from(block.place);
-            if let (Some(slot), Some(profile)) =
-                (supplies.get_mut(place), self.formed.profiles.get(place))
-            {
-                *slot = Supplies::read(&block, profile, Dictionary::shared());
-            }
+        for (slot, place) in supplies.iter_mut().zip(&checked.places) {
+            *slot = place.as_ref().map(|place| place.supplies.clone());
         }
         self.state = Some(Observed {
             time: snapshot.time,
@@ -4732,6 +4772,7 @@ impl Game {
             standing,
             supplies,
         });
+        self.observe_stock(snapshot.time);
     }
 
     /// Whether a snapshot's results could have come from real play: no
@@ -4889,7 +4930,7 @@ impl Game {
                     let needed = self.in_match().clamp(1, 2);
                     let vouchers = self.vouchers(candidate.snapshot.time, crc);
                     if vouchers >= needed {
-                        self.observe(&candidate.snapshot, vouchers);
+                        self.observe(&candidate.snapshot, &candidate.checked, vouchers);
                     } else {
                         log::info!(
                             "Match {:#x}: only player {} vouches for the snapshot at {} ms; its \
@@ -5909,6 +5950,64 @@ impl Game {
                 .map(|peer| peer.uploads_refused)
                 .sum::<u32>()
         );
+        if let Some(walkers) = self.walkers.take() {
+            log::info!(
+                "Match {:#x}: the bots' polls: {}",
+                self.id,
+                walkers.bots.poll_report()
+            );
+            log::info!(
+                "Match {:#x}: the bots' pockets: {}",
+                self.id,
+                walkers.bots.pocket_report()
+            );
+            log::info!(
+                "Match {:#x}: the bots' Breaches: {}",
+                self.id,
+                walkers.bots.breach_report()
+            );
+            log::info!(
+                "Match {:#x}: the bots' base protection: {}",
+                self.id,
+                walkers.bots.base_report()
+            );
+            log::info!(
+                "Match {:#x}: the bots' guns: {}",
+                self.id,
+                walkers.bots.gun_report()
+            );
+            log::info!(
+                "Match {:#x}: the live grenade list: {}",
+                self.id,
+                walkers.bots.grenade_report()
+            );
+            log::info!(
+                "Match {:#x}: the bots' smokes: {}",
+                self.id,
+                walkers.bots.smoke_report()
+            );
+            log::info!(
+                "Match {:#x}: the bots' grenade landings: {}",
+                self.id,
+                walkers.bots.landing_report()
+            );
+            log::info!(
+                "Match {:#x}: the bots' bursts: {}",
+                self.id,
+                walkers.bots.burst_report()
+            );
+            log::info!(
+                "Match {:#x}: the bots' traps: {}",
+                self.id,
+                walkers.bots.trap_report()
+            );
+            log::info!("Match {:#x}: the bots' {}", self.id, walkers.bots.hit_share_line());
+            // A294: the bots' drift against the worlds, by bot and by the map cells where it began.
+            for line in walkers.bots.drift_report() {
+                log::info!("Match {:#x}: the bots' {line}", self.id);
+            }
+            log::debug!("Match {:#x}: dropped bot walkers on finish", self.id);
+        }
         self.result = Some(result);
         self.result_made = true;
         for (index, peer) in self.peers.iter_mut().enumerate() {
@@ -6323,6 +6422,8 @@ impl Game {
             self.request_upload(usize::MAX, now, SNAPSHOT_WAIT.min(every));
         }
         self.send_requests(now);
+        #[cfg(feature = "jump-test")]
+        self.jump_test_burst(now);
         if self.inputs.len() > 4096
             && self
                 .inputs
@@ -6379,6 +6480,11 @@ impl Game {
     /// it, or the time limit, as the server's copy of the clients' rule
     /// has it.
     fn check_end(&mut self, clock: u32, now: Instant) {
+        // TEST ONLY: the jump test keeps the match going while tries remain.
+        #[cfg(feature = "jump-test")]
+        if self.jump_test_holds_end() {
+            return;
+        }
         let timing = self.settings.timing.clone();
         if self.finished_at.is_some() || self.clock_start.is_none() {
             return;

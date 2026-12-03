@@ -68,10 +68,8 @@
 #      each compared with the data volume's own (a read): those it lacks or
 #      has otherwise are put in at the swap (step 2 stages them, step 5
 #      puts them in place with srp26 stopped, the old ones kept in the
-#      folder for the rollback); and a warning about the maps' built grids
-#      and trees (mapdata/built, keyed by SIGHT_ALGO and GRID_ALGO): srp has
-#      no build command, a match builds a map it needs, on the host's one
-#      core (--no-bot-data leaves all of it out, said loudly);
+#      folder for the rollback); srp-build-maps built, for the built maps'
+#      check of step 2 (--no-bot-data leaves all of it out, said loudly);
 #      which server code differs between main and the target's tree;
 #      whether main changes what a match computes: a `next` row of
 #      srp-026g/crates/session/src/v026g/simulation_changes.tsv, which a PR
@@ -94,7 +92,14 @@
 #      release/upload-patch (with --resources: publishes it and adds its row
 #      to the list; no server offers it before the swap),
 #      release/build-server-db (of the list; the URLs the preflight checked
-#      are not asked again: --urls-checked), release/build-zip (--ref: the
+#      are not asked again: --urls-checked); the maps' built grids, sight
+#      trees and tactics (mapdata/built, keyed by this checkout's rules, the
+#      map file and that server data's fastest bot): each offered map's three
+#      files, as srp-build-maps --files names them with that data
+#      (SRP_GAME_DATA), must be in the list (release/build-bot-maps builds
+#      and lists them), or the release stops here, before the go, as a map
+#      without them is built by the first match on it, on the host's one
+#      core, while its bots stand; release/build-zip (--ref: the
 #      commit checked in step 1; --revision: the release's; --patches: the
 #      list, with the new patch, whose every patch the exe requires at its
 #      start: patch 49), then release/build-torrent over that ZIP's files
@@ -1526,6 +1531,11 @@ else
     elif bd_out=$(bot_data_check_folder "$bd_dir"); then
         bd_ok=1
         okay "the bots' data: ${#BD_PATH[@]} file(s) in $bd_dir, each with the sha256 and size of release/bot-data.tsv (what was benched)"
+        has_grass=0
+        for p in "${BD_PATH[@]}"; do [[ $p == mapdata/bot-grass.json ]] && has_grass=1; done
+        if ((!has_grass)); then
+            say "  note     release/bot-data.tsv does not list mapdata/bot-grass.json yet (add with release/bot-data add \$SKHID_BOT_DATA mapdata/bot-grass.json once benched)"
+        fi
     else
         while IFS= read -r line; do problem "the bots' data: $line"; done <<<"$bd_out"
     fi
@@ -1558,30 +1568,31 @@ else
         fi
     fi
 fi
-# The maps' built grids and trees (mapdata/built, srp's own cache, written
-# by whichever match first needs a map): their key has SIGHT_ALGO and
-# GRID_ALGO of crates/mapdata and the map file's content, so a changed
-# algorithm or a replaced map file makes the first match on that map build
-# it again, on the host's one core (0.3-0.8 s off the match thread on a PC;
-# seconds there). srp has no command that builds them (a match asks:
-# bots/maps.rs `Maps::get`), so this release cannot do it before the swap:
-# it says so, and what is likely to rebuild.
-built_note=''
-if ((target_ok)) && [[ -n $main_commit && -n ${RUN_VOLUME_DIR:-} ]]; then
-    algo_main=$(git -C "$REPO" show "$main_commit:srp-026g/crates/mapdata/src/lib.rs" 2>/dev/null | grep -E '^pub const (SIGHT|GRID)_ALGO' | tr -s ' ' || true)
-    algo_live=$(on_target "cd $D && grep -E '^pub const (SIGHT|GRID)_ALGO' crates/mapdata/src/lib.rs 2>/dev/null | tr -s ' '; true" || true)
-    built_n=$(on_target "ls $(q "$RUN_VOLUME_DIR")/mapdata/built 2>/dev/null | wc -l" || echo '?')
-    maps_new=$(for i in "${BD_TODO[@]}"; do [[ ${BD_PATH[i]} == *.mapdata ]] && printf '%s\n' "${BD_PATH[i]}"; done | grep -c . || true)
-    if [[ -z $algo_main || -z $algo_live ]]; then
-        built_note="the built maps (mapdata/built, $built_n file(s) now): the algorithm constants (SIGHT_ALGO, GRID_ALGO) could not be read on main or in the live tree: the first match on each map after the swap may build it (srp has no pre-build command)"
-    elif [[ $algo_main != "$algo_live" ]]; then
-        built_note="WARNING the built maps (mapdata/built, $built_n file(s) now): $(tr '\n' ' ' <<<"$algo_live")on the live tree, $(tr '\n' ' ' <<<"$algo_main")on main: the first match on each map after the swap builds its grid and tree again, on the host's one core (srp has no pre-build command, so none is done here): the first matches per map start late; watch CPU and RAM (the container is capped at 1600 MB)"
-    elif ((maps_new)); then
-        built_note="the built maps (mapdata/built, $built_n file(s) now): the algorithm constants are the live tree's, but $maps_new map file(s) change: those maps are built again by the first match on each (srp has no pre-build command)"
+# The maps' built grids, sight trees and tactics (mapdata/built, srp's own
+# cache, keyed by the grid, sight and tactics rules of this checkout and the
+# map file): every offered map of the bots' data list must have its three
+# files in the list (release/build-bot-maps builds and lists them), or the
+# release stops. A map without them is built by the first match on it, on
+# the host's one core, longer than the countdown, while its bots stand
+# (the owner's 14 matches, 2026-11-08: 9 built in the match, 18-47 s on a
+# PC against the 20 s countdown; the server now holds the countdown up to
+# a minute for them, game/driven.rs MAP_HOLD_CAP).
+# The keys hold the server data's fastest bot (its walk cap), so they are
+# checked in step 2, with the server data the release ships ($data, from
+# release/build-server-db), before anything players feel: here srp-build-maps
+# is built.
+built_note='' BUILD_MAPS=''
+if ((no_bot_data)); then
+    built_note="the built maps: not checked (--no-bot-data): a map whose files the volume lacks is built by the first match on it"
+    say "  WARNING  $built_note"
+elif ((bd_ok)); then
+    if ! BUILD_MAPS=$(build_maps_bin 2>"$work/build-maps-build.log"); then
+        BUILD_MAPS=''
+        problem "the built maps: srp-build-maps did not build: $(tail -n 3 "$work/build-maps-build.log" | tr '\n' ' ')"
     else
-        built_note="the built maps (mapdata/built, $built_n file(s) now) keep their keys: the algorithm constants are the live tree's and no map file changes"
+        built_note="the built maps: checked in step 2 against the server data it builds (every offered map's grid, sight tree and tactics in the list, by this checkout's keys)"
+        okay "srp-build-maps built; $built_note"
     fi
-    case $built_note in WARNING*) say "  WARNING  ${built_note#WARNING }" ;; *) say "  note     $built_note" ;; esac
 fi
 
 # The site.
@@ -1779,6 +1790,9 @@ else
     say "  the exe patches' self-test: $SELFTEST (above)"
 fi
 if [[ -n $built_note ]]; then say "  ${built_note#WARNING }"; fi
+if ((build_code)) || [[ -n $resources ]]; then
+    say "  bot gate (AGENTS.md): verify tools/check bot-skills-live + match-server-features + toolchain-enum-tags, 96-pair A/B verdict: PASS (no deaths-dry regression, zone deaths == 0, no stuck lockout), and clean JOBS=4 16-map CPU <= 50 ms/s (srp-026g/scripts/bot-bench/baseline.md)"
+fi
 if [[ -n $site_tree ]]; then
     say "  the Maps tab and the calculator: rebuilt from what /patches will offer (in the server's source; the record commits them)"
 elif ((site_stale)); then
@@ -1853,6 +1867,7 @@ image=$work/image.tar.zst
 build_zip=("$BUILD_ZIP" --ref "$main_commit" --revision "$rev" --patches "$PATCH_LIST" --work "$work/zip" "${step_flags[@]}")
 if ((DRY_RUN)); then
     say "[dry run] 2. build here: release/build-server-db${step_flags[*]:+ ${step_flags[*]}} --urls-checked $URLS_CHECKED --out $data (the URLs the preflight checked are not asked again)"
+    if [[ -n $BUILD_MAPS ]]; then say "[dry run]    then the built maps with it: SRP_GAME_DATA=$data srp-build-maps --files $bd_dir/mapdata <the offered maps> (a file the list lacks stops the release)"; fi
     say "[dry run]    and: ${build_zip[*]}"
     say "[dry run]    and: $BUILD_TORRENT${step_flags[*]:+ ${step_flags[*]}} --patches $PATCH_LIST --zip $zip --out $work/skhid-rev$rev.torrent --zip-out <the ZIP with it> --revision $rev --public-key <the commit's $signing_pub>$(git -C "$REPO" cat-file -e "$main_commit:$BOOTSTRAP_TORRENT" 2>/dev/null && printf ' --bootstrap <the commit'"'"'s %s> --bootstrap-list <its %s>' "$BOOTSTRAP_TORRENT" "$BOOTSTRAP_LIST"), which replaces the ZIP"
     if ((build_code)); then say "[dry run]    and the server's image of main's source (podman): $image"; fi
@@ -1870,6 +1885,20 @@ else
     progress "2. building the server data (release/build-server-db)"
     "$here/build-server-db" "${step_flags[@]}" --urls-checked "$URLS_CHECKED" --out "$data" </dev/null || die "build-server-db failed"
     selftest_poll
+    # The built maps by the keys a server with this data computes (lib.sh
+    # bot_maps_built_check): a map without its files would be built in the
+    # first match on it, on the host's one core, while its bots stand.
+    if [[ -n $BUILD_MAPS ]]; then
+        progress "2. the built maps, by this data's keys (srp-build-maps --files)"
+        if built_out=$(bot_maps_built_check "$BUILD_MAPS" "$bd_dir/mapdata" "$data" "$work/build-maps-files.log"); then
+            built_note="the built maps: every offered map's grid, sight tree and tactics are listed (mapdata/built), by this checkout's keys and this server data"
+            say "$built_note; $(grep -m1 'walk cap' "$work/build-maps-files.log" || true)"
+        else
+            while IFS= read -r line; do say "  the built maps: $line"; done <<<"$built_out"
+            die "the built maps: a file is not in the list (above; log $work/build-maps-files.log): run release/build-bot-maps (it builds the offered maps with the server data the release ships and lists their files), commit release/bot-data.tsv, release again"
+        fi
+        selftest_poll
+    fi
     progress "2. building the ZIP of $(git -C "$REPO" log -1 --format=%h "$main_commit") (release/build-zip)"
     "${build_zip[@]}" </dev/null 2>&1 | tee "$work/build-zip.log" || die "build-zip failed"
     selftest_poll

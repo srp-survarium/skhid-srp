@@ -1,0 +1,1012 @@
+use super::*;
+
+/// A goal no way was found to is not planned to again for this long, ms.
+pub(super) const NO_WAY_RETRY_MS: u32 = 500;
+
+/// How long the plays leave a goal no way was found to (`Bot::no_way_to`):
+/// a zone on a timer may open meanwhile, and the bot does something else.
+pub const NO_WAY_KEEP_MS: u32 = 20_000;
+
+/// How long the whole team leaves a goal one of its bots proved no way to
+/// (`TeamState::no_way_to`): in the owner's match of 2026-10-16 all six
+/// bots tried one battery 183 times, each learning on its own, for 20 s.
+/// A pocket that zones on all match close is left for the match anyway
+/// (`Ctx::reachable`); this is for the rest (a switching zone's, a spawn
+/// area's).
+pub const TEAM_NO_WAY_KEEP_MS: u32 = 60_000;
+
+/// Grid searches a poll may make for all the match's bots: a search costs
+/// up to tens of ms on the host, and the match loop is the server's one
+/// thread. A bot left without one plans at its next tick, its old route
+/// meanwhile. The floors they expand are bounded too
+/// ([`tuning::ThinkTuning::search_floors_per_poll`], [`Searching`]).
+pub(super) const SEARCHES_PER_POLL: u32 = 2;
+
+/// A poll's route searches for the bots' drive, as Detour's crowd runs its
+/// path queue: at most [`SEARCHES_PER_POLL`] searches and `floors` floors
+/// expanded a poll. A search that runs past its floors is left under way
+/// and goes on first at the next polls; no other search of its queue starts
+/// meanwhile, and its bot walks the way so far. The floors are counted, not
+/// timed, so the bots stay deterministic. (The plays' own route questions,
+/// such as `Tactics::route`, are not drawn from it.)
+///
+/// The one owner of the drive's budget: a search starts only through
+/// [`Self::grant`], goes on only through [`Self::resume`], and the floors it
+/// spends are booked when its [`Grant`] drops. The poll's searches are the
+/// match's, and the bots go in turn by team, one of each, the team that did
+/// not get the last search first, and each team round robin from the bot after
+/// its last served one (a bot that keeps asking is served within its team's
+/// size of grants); the floors are each team's by its living bots (a team's
+/// costly searches starve only its own bots), a team whose bots have all gone
+/// lending the rest to the other; each team has its own search under way,
+/// which after the poll's bots goes on with what both teams left.
+pub(super) struct Searching {
+    /// The poll's searches left (the match's).
+    left: u32,
+    /// Each team's part.
+    teams: [Share; 2],
+    /// The team that goes first (the one that did not get the last search).
+    first: u8,
+}
+
+/// A team's part of a fair queue.
+struct Share {
+    /// Its floors left this poll.
+    floors: usize,
+    /// Its search under way (boxed: it is large, and most polls have none).
+    pending: Option<Box<Pending>>,
+    /// The place after its last served bot: its round robin goes on there.
+    cursor: usize,
+    /// Whether its bots have all gone this poll (its rest is the other's).
+    going: Going,
+    /// The bench's: a bot of it wanted a search this poll and had none.
+    #[cfg(test)]
+    starved: bool,
+}
+
+impl Share {
+    fn new() -> Self {
+        Self {
+            floors: 0,
+            pending: None,
+            cursor: 0,
+            going: Going::Going,
+            #[cfg(test)]
+            starved: false,
+        }
+    }
+}
+
+/// Whether a team's bots still go this poll.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Going {
+    Going,
+    Done,
+}
+
+/// The bench's counts of the queue, by team (`tests/tallies/owner/search_queue.rs`):
+/// - searches granted (started on a grant), bot ticks starved (a search wanted and none to be had), floors spent
+///   (by the team of the search's bot, each slice), the polls a bot waited before its search (their sum, and the
+///   grants after a wait);
+/// - floors handed over (drawn from the other team's rest once its bots had all gone); floors left idle at a poll's
+///   end while the team had a starved bot or a search under way;
+/// - searches under way dropped: their goal moved, the hazards changed, their bot left;
+/// - drive ticks walked on a search's way so far (a partial route); unstick jumps, and those within 5 s of walking a
+///   partial route;
+/// - floors overdrawn: spent past a grant by a search with floors of its own (K1's whole-route search,
+///   `ThreatTuning::whole_route_floors`), booked to the poll; and those past both teams' floors (past the poll's cap).
+#[cfg(test)]
+pub mod queue {
+    use std::cell::Cell;
+
+    pub const GRANTED: usize = 0;
+    pub const STARVED: usize = 1;
+    pub const FLOORS: usize = 2;
+    pub const WAITED_POLLS: usize = 3;
+    pub const WAITED: usize = 4;
+    pub const HANDED_OVER: usize = 5;
+    pub const IDLE_WITH_DEMAND: usize = 6;
+    pub const DROPPED_MOVED: usize = 7;
+    pub const DROPPED_HAZARDS: usize = 8;
+    pub const DROPPED_GONE: usize = 9;
+    pub const PARTIAL_TICKS: usize = 10;
+    pub const UNSTICKS: usize = 11;
+    pub const UNSTICKS_PARTIAL: usize = 12;
+    pub const OVERDRAWN: usize = 13;
+    pub const OVER_POLL: usize = 14;
+    pub const NAMES: [&str; 15] = [
+        "granted",
+        "starved",
+        "floors",
+        "waited_polls",
+        "waited",
+        "handed_over",
+        "idle_with_demand",
+        "dropped_moved",
+        "dropped_hazards",
+        "dropped_gone",
+        "partial_ticks",
+        "unsticks",
+        "unsticks_partial",
+        "overdrawn",
+        "over_poll",
+    ];
+    /// An unstick jump within this of walking a partial route counts as on one, ms.
+    pub const PARTIAL_RECENT_MS: u32 = 5_000;
+
+    thread_local! {
+        static COUNTS: Cell<[[u64; 15]; 2]> = const { Cell::new([[0; 15]; 2]) };
+    }
+
+    /// `n` of count `what` for team `team`.
+    pub fn add(team: u8, what: usize, n: u64) {
+        COUNTS.with(|c| {
+            let mut all = c.get();
+            all[usize::from(team & 1)][what] += n;
+            c.set(all);
+        });
+    }
+
+    /// The counts so far, by team.
+    pub fn counted() -> [[u64; 15]; 2] {
+        COUNTS.with(Cell::get)
+    }
+}
+
+impl Default for Searching {
+    fn default() -> Self {
+        Self { left: SEARCHES_PER_POLL, teams: [Share::new(), Share::new()], first: 0 }
+    }
+}
+
+/// A search granted on a [`Searching`]: the floors it may expand
+/// ([`Self::floors`], spent as the search runs); left under way with
+/// [`Self::leave_under_way`]. When it drops, what it spent is taken off its
+/// team's floors first, then the lending team's.
+pub(super) struct Grant<'a> {
+    searching: &'a mut Searching,
+    team: u8,
+    lent: usize,
+    pub(super) floors: usize,
+    /// Floors spent past `floors` by a search with a budget of its own
+    /// ([`Overdraft::spend`]), booked when it drops with the rest.
+    pub(super) overdraft: Overdraft,
+}
+
+/// Floors a grant's search spent past what the grant lent it.
+#[derive(Default)]
+pub(super) struct Overdraft(usize);
+
+impl Overdraft {
+    /// `spent` floors of a search with its own budget: off `floors` first,
+    /// the rest past the grant.
+    pub(super) fn spend(&mut self, floors: &mut usize, spent: usize) {
+        let own = spent.min(*floors);
+        *floors -= own;
+        self.0 += spent - own;
+    }
+}
+
+impl Grant<'_> {
+    /// Its search goes on at the next polls, in its team's slot.
+    pub(super) fn leave_under_way(&mut self, pending: Pending) {
+        *self.searching.slot_mut(self.team) = Some(Box::new(pending));
+    }
+}
+
+impl Drop for Grant<'_> {
+    fn drop(&mut self) {
+        let spent = self.lent - self.floors.min(self.lent) + self.overdraft.0;
+        #[cfg(test)]
+        {
+            queue::add(self.team, queue::FLOORS, spent as u64);
+            queue::add(self.team, queue::OVERDRAWN, self.overdraft.0 as u64);
+        }
+        let own = usize::from(self.team & 1);
+        let teams = &mut self.searching.teams;
+        let from_own = spent.min(teams[own].floors);
+        teams[own].floors -= from_own;
+        let rest = spent - from_own;
+        let from_other = rest.min(teams[1 - own].floors);
+        teams[1 - own].floors -= from_other;
+        #[cfg(test)]
+        queue::add(self.team, queue::HANDED_OVER, from_other as u64);
+        let past = rest - from_other;
+        // Past both teams' floors: past the poll's cap (the bench's count).
+        #[cfg(test)]
+        queue::add(self.team, queue::OVER_POLL, past as u64);
+        #[cfg(not(test))]
+        let _ = past;
+    }
+}
+
+impl Searching {
+    /// A new poll's searches and `floors`, for the living bots of
+    /// each team `living` (shares the floors by them; a team with none,
+    /// such as the humans' side of a PvB match, has none and is done).
+    pub(super) fn new_poll(&mut self, floors: usize, living: [usize; 2]) {
+        self.left = SEARCHES_PER_POLL;
+        let all = living[0] + living[1];
+        let zero = (floors * living[0]).checked_div(all).unwrap_or(0);
+        let shares = [zero, if all == 0 { 0 } else { floors - zero }];
+        for (t, share) in self.teams.iter_mut().enumerate() {
+            share.floors = shares[t];
+            share.going = if living[t] == 0 { Going::Done } else { Going::Going };
+            #[cfg(test)]
+            {
+                share.starved = false;
+            }
+        }
+    }
+
+    /// The places of `bots` in the order the poll takes them: in turn by team,
+    /// one of each, the team that goes first first, each team from its round
+    /// robin's place on.
+    pub(super) fn order(&self, bots: &[Option<Bot>]) -> Vec<usize> {
+        let teams: Vec<Option<u8>> = bots.iter().map(|b| b.as_ref().map(|b| b.team & 1)).collect();
+        self.order_of(&teams)
+    }
+
+    /// [`Self::order`] for each place's team (`None`: no bot there).
+    fn order_of(&self, place_teams: &[Option<u8>]) -> Vec<usize> {
+        let by_team = [0u8, 1].map(|team| {
+            let mut places: Vec<usize> = (0..place_teams.len()).filter(|&p| place_teams[p] == Some(team)).collect();
+            let cursor = self.teams[usize::from(team)].cursor;
+            let k = places.iter().position(|&p| p >= cursor).unwrap_or(0);
+            places.rotate_left(k);
+            places
+        });
+        let first = usize::from(self.first & 1);
+        let (a, b) = (&by_team[first], &by_team[1 - first]);
+        let mut order = Vec::with_capacity(place_teams.len());
+        for i in 0..a.len().max(b.len()) {
+            order.extend(a.get(i));
+            order.extend(b.get(i));
+        }
+        order
+    }
+
+    /// Team `team`'s bots have all gone this poll: its rest is the other's to draw on.
+    pub(super) fn team_done(&mut self, team: u8) {
+        self.teams[usize::from(team & 1)].going = Going::Done;
+    }
+
+    /// The searches under way's slots: one a team.
+    pub(super) fn slots(&self) -> u8 {
+        2
+    }
+
+    /// The search under way of team `team`'s queue.
+    fn slot_mut(&mut self, team: u8) -> &mut Option<Box<Pending>> {
+        &mut self.teams[usize::from(team & 1)].pending
+    }
+
+    fn slot(&self, team: u8) -> Option<&Pending> {
+        self.teams[usize::from(team & 1)].pending.as_deref()
+    }
+
+    /// The floors a search of team `team` may draw now: its team's, with the
+    /// other's rest once that team's bots have all gone.
+    fn available(&self, team: u8) -> usize {
+        let (own, other) = (&self.teams[usize::from(team & 1)], &self.teams[usize::from(!team & 1)]);
+        own.floors + if other.going == Going::Done { other.floors } else { 0 }
+    }
+
+    /// Whether a search of team `team` may start now: a search and floors
+    /// left to it, and no search of its queue under way.
+    pub(super) fn may_start(&self, team: u8) -> bool {
+        self.left > 0 && self.available(team) > 0 && self.slot(team).is_none()
+    }
+
+    /// A search for team `team`'s bot at `place`, if one may start
+    /// ([`Self::may_start`]): one of the poll's searches is taken, its team's
+    /// round robin moves past `place`, and the other team goes first next.
+    pub(super) fn grant(&mut self, team: u8, place: Place) -> Option<Grant<'_>> {
+        if !self.may_start(team) {
+            return None;
+        }
+        self.left -= 1;
+        self.teams[usize::from(team & 1)].cursor = place + 1;
+        self.first = !team & 1;
+        let lent = self.available(team);
+        Some(Grant { searching: self, team, lent, floors: lent, overdraft: Overdraft::default() })
+    }
+
+    /// The search under way in slot `slot`, taken out to go on (`None`: none).
+    pub(super) fn take_under_way(&mut self, slot: u8) -> Option<Pending> {
+        self.slot_mut(slot).take().map(|pending| *pending)
+    }
+
+    /// The search under way of team `team`, taken back when there is no search
+    /// left to this poll, else given one of the poll's searches and its team's
+    /// floors to go on with (the bot's `team`, for the books).
+    pub(super) fn resume(&mut self, slot: u8, team: u8, pending: Pending) -> Option<(Pending, Grant<'_>)> {
+        if self.left == 0 {
+            *self.slot_mut(slot) = Some(Box::new(pending));
+            return None;
+        }
+        self.left -= 1;
+        let lent = self.available(team);
+        Some((pending, Grant { searching: self, team, lent, floors: lent, overdraft: Overdraft::default() }))
+    }
+
+    /// Team `team`'s search under way for the bot at `place`, if that bot's: its goal.
+    pub(super) fn own_under_way(&self, team: u8, place: Place) -> Option<Vec3> {
+        self.slot(team).filter(|p| p.place == place).map(|p| p.goal)
+    }
+
+    /// Team `team`'s search under way is dropped (its goal moved on).
+    pub(super) fn drop_own(&mut self, team: u8) {
+        *self.slot_mut(team) = None;
+        #[cfg(test)]
+        queue::add(team, queue::DROPPED_MOVED, 1);
+    }
+
+    /// The bench's: a bot of team `team` wanted a search and had none.
+    #[cfg(test)]
+    pub(super) fn starved(&mut self, team: u8) {
+        self.teams[usize::from(team & 1)].starved = true;
+    }
+
+    /// The bench's count at a poll's end: floors left while a team had demand.
+    #[cfg(test)]
+    pub(super) fn count_idle(&self) {
+        for (t, share) in self.teams.iter().enumerate() {
+            if share.floors > 0 && (share.starved || share.pending.is_some()) {
+                queue::add(t as u8, queue::IDLE_WITH_DEMAND, share.floors as u64);
+            }
+        }
+    }
+
+    /// Whether the poll's end gives the searches under way another go on
+    /// what both teams left.
+    pub(super) fn goes_on_at_poll_end(&self) -> bool {
+        true
+    }
+}
+
+/// The living bots of each team (entered, alive in `view`), for the poll's fair shares.
+pub(super) fn living(bots: &[Option<Bot>], view: &MatchView) -> [usize; 2] {
+    let mut n = [0usize; 2];
+    for bot in bots.iter().flatten() {
+        if bot.entered.is_some() && view.place(bot.place).is_some_and(|p| p.alive) {
+            n[usize::from(bot.team & 1)] += 1;
+        }
+    }
+    n
+}
+
+/// A match's hold on its thread's search arrays (8 bytes a floor of the
+/// largest grid searched, twice while a search is left under way): when
+/// the thread's last match with bots ends, they are given back
+/// ([`mapdata::free_search_memory`]), so the match loop keeps none between
+/// matches with bots.
+pub(super) struct SearchMemory;
+
+impl SearchMemory {
+    pub(super) fn hold() -> Self {
+        let _ = MATCHES_WITH_BOTS.try_with(|n| n.set(n.get() + 1));
+        Self
+    }
+}
+
+impl Drop for SearchMemory {
+    fn drop(&mut self) {
+        let left = MATCHES_WITH_BOTS.try_with(|n| {
+            n.set(n.get().saturating_sub(1));
+            n.get()
+        });
+        if left == Ok(0) {
+            let rests = super::body::clear_rests();
+            let sweeps = mapdata::controller::sweep_memo::clear_table();
+            let escape_bytes = super::tactics::clear_escape_scratch();
+            let bytes = mapdata::search_memory_bytes();
+            mapdata::free_search_memory();
+            // [marked walk] A log's only, once the last match with bots ends: how often the marked walks' price (a link the
+            // client's walk tick does not walk, priced as no press makes) raised a link's price in the searches and fields, and
+            // how many routes still took one (no other way went).
+            let (priced, taken) = (mapdata::grid::take_marked_walk_priced(), path::take_marked_walk_routes());
+            if priced > 0 || taken > 0 {
+                log::info!("Bots' marked walks since the last such line: priced up {priced} times, taken by {taken} routes");
+            }
+            // [A334] And the pulled legs held back unwalked because the poll's walk budget was spent.
+            let unknown = path::take_pull_walk_unknown();
+            if unknown > 0 {
+                log::info!("Bots' pulled legs held back unwalked (walk budget spent) since the last such line: {unknown}");
+            }
+            if bytes > 0 || escape_bytes > 0 || rests > 0 || sweeps > 0 {
+                log::info!(
+                    "No match with bots left: search arrays given back ({:.1} MB), escape scratch ({:.1} MB), cleared {rests} client-rest and {sweeps} sweep-memo entries",
+                    bytes as f64 / 1e6,
+                    escape_bytes as f64 / 1e6
+                );
+            }
+        }
+    }
+}
+
+/// A route search left under way, and what it is for: it lets through the
+/// floors it started with ([`Tactics::resume_route`]).
+pub(super) struct Pending {
+    pub(super) place: Place,
+    pub(super) goal: Vec3,
+    pub(super) time: u32,
+    pub(super) side: Option<i32>,
+    pub(super) objective: bool,
+    /// From and to.
+    pub(super) ends: (NodeId, NodeId),
+    /// What it keeps out: with the spots the body got stuck at as its soft
+    /// part for the first search of two (the second goes through them,
+    /// [`RouteFilter::without_soft`]), and the landings of jumps it gave up
+    /// ([`Stuck::shut_landings`]) as its hard part for both.
+    pub(super) filter: RouteFilter,
+    /// [`hazards::Hazards::version`] when it started.
+    pub(super) hazards: u64,
+    pub(super) planning: path::Planning,
+    /// The bot's body when it started, for a crossing's search (its health and spend, `crossing::CrossBody`).
+    pub(super) body: crossing::CrossBody,
+    /// A crossing's search, after the plain one (`crossing.rs`).
+    pub(super) second: Option<crossing::Second>,
+    /// [unstick.drop_shut_last_resort] Retry filter with the body's shut drops/walks opened again if the main search finds no way.
+    pub(super) unshut: Option<RouteFilter>,
+    /// Whether this search ran on the unshut filter, making a no-way answer proof for the plays.
+    pub(super) was_unshut: bool,
+}
+
+impl Bots {
+    /// The route search left under way goes on, first in the poll (as
+    /// Detour's path queue goes on with its head): its answer to its bot,
+    /// for its next tick. Dropped when its bot left or the hazards changed.
+    pub(super) fn go_on_searching(&mut self) {
+        for slot in 0..self.features.searching.slots() {
+            let Some(pending) = self.features.searching.take_under_way(slot) else {
+                continue;
+            };
+            let team = self.bots.get(pending.place).and_then(Option::as_ref).map(|bot| bot.team);
+            // TEST ONLY: the work counters count a pending search for the team of the bot it is for.
+            #[cfg(test)]
+            if let Some(team) = team {
+                super::bench_work::set(super::bench_work::Who::Team(team));
+            }
+            self.go_on_searching_with(slot, team, pending);
+            #[cfg(test)]
+            super::bench_work::set(super::bench_work::Who::Shared);
+        }
+    }
+
+    /// The search under way of slot `slot` (its bot's `team`, none when the
+    /// bot left) goes on, on a search and the floors its grant lends.
+    fn go_on_searching_with(&mut self, slot: u8, team: Option<u8>, pending: Pending) {
+        let Some(tactics) = self.tactics.as_ref() else {
+            return;
+        };
+        let Some(team) = team else {
+            #[cfg(test)]
+            queue::add(slot, queue::DROPPED_GONE, 1);
+            return;
+        };
+        if tactics.hazards.version() != pending.hazards {
+            #[cfg(test)]
+            queue::add(team, queue::DROPPED_HAZARDS, 1);
+            return;
+        }
+        let Some((mut pending, mut grant)) = self.features.searching.resume(slot, team, pending) else {
+            return;
+        };
+        let floors = &mut grant.floors;
+        let (time, side, objective) = (pending.time, pending.side, pending.objective);
+        let mut filter = pending.filter.clone();
+        let start = pending.ends.0;
+        let body = pending.body.clone();
+        #[cfg(test)]
+        let _tag = path::tag::Scope::new(
+            self.bots
+                .get(pending.place)
+                .and_then(Option::as_ref)
+                .map_or(path::tag::OTHER, |bot| bot.features.threat.search_tag),
+        );
+        let ended = if pending.second.is_some() {
+            crossing::resume(
+                tactics,
+                &mut pending.planning,
+                start,
+                time,
+                side,
+                objective,
+                &body,
+                &filter,
+                floors,
+            )
+        } else {
+            tactics.resume_route(
+                &mut pending.planning,
+                pending.ends,
+                time,
+                side,
+                objective,
+                &filter,
+                floors,
+            )
+        };
+        let Some(mut route) = ended else {
+            grant.leave_under_way(pending);
+            return;
+        };
+        let mut crossed = false;
+        let mut kept = false;
+        // The log's line of a crossing found and not taken (`crossing::choose`).
+        let mut crossing_line: Option<String> = None;
+        let (from, to) = pending.ends;
+        let long_kept = self
+            .bots
+            .get(pending.place)
+            .and_then(|bot| bot.as_ref())
+            .is_some_and(|bot| long_kept(bot.features.crossing.long_kept, pending.goal, time));
+        // [no-way crossing] A crossing taken for a no-way its shut landings may make (`crossing::wanted_past_shuts`), or one
+        // asked that took nothing.
+        let mut past_shuts_taken = false;
+        let mut past_shuts_nothing = false;
+        let held_off = self
+            .bots
+            .get(pending.place)
+            .and_then(|bot| bot.as_ref())
+            .is_some_and(|bot| crossing::past_shuts_held_off(&bot.features.crossing, time));
+        if let Some(second) = pending.second.take() {
+            #[cfg(test)]
+            if second.past_shuts && route.is_some() {
+                crossing::past_shuts::count(crossing::past_shuts::FOUND);
+            }
+            let past_shuts = second.past_shuts;
+            (route, crossed, kept, crossing_line) = crossing::choose(
+                tactics,
+                from,
+                second.plain,
+                route,
+                &body,
+                time,
+                side,
+                objective,
+                &filter,
+            );
+            // [bot traps] The plain search's end, from the poll it ended in, stays the proof of a no-way.
+            second.plain_ends.put_back();
+            past_shuts_taken = past_shuts && route.is_some();
+            past_shuts_nothing = past_shuts && route.is_none();
+        } else {
+            // None round the spots it got stuck at: through them.
+            if route.is_none() && filter.has_soft() {
+                let through = filter.without_soft();
+                match tactics.start_route(from, to, time, side, objective, &through, floors) {
+                    Ok(found) => {
+                        route = found;
+                        filter = through;
+                    }
+                    Err(planning) => {
+                        pending.planning = planning;
+                        pending.filter = through;
+                        grant.leave_under_way(pending);
+                        return;
+                    }
+                }
+            }
+            // [unstick.drop_shut_last_resort] A275: no way with the drops/walks it shut, so retry with them opened again.
+            if route.is_none()
+                && let Some(unshut) = pending.unshut.take()
+            {
+                let found = tactics.start_route(from, to, time, side, objective, &unshut, floors);
+                #[cfg(test)]
+                super::stuck::drop_shuts::count(match found {
+                    Ok(Some(_)) => super::stuck::drop_shuts::UNSHUT_FOUND,
+                    Ok(None) => super::stuck::drop_shuts::UNSHUT_NONE,
+                    Err(_) => super::stuck::drop_shuts::UNSHUT_LEFT,
+                });
+                match found {
+                    Ok(found) => {
+                        log::debug!(
+                            "bot {} pending search unshut retry toward {:?}: {}",
+                            pending.place,
+                            pending.goal,
+                            if found.is_some() { "found" } else { "none" }
+                        );
+                        route = found;
+                        filter = unshut;
+                        pending.was_unshut = true;
+                    }
+                    Err(planning) => {
+                        log::debug!(
+                            "bot {} pending search continuing unshut multi-poll toward {:?}",
+                            pending.place,
+                            pending.goal
+                        );
+                        pending.planning = planning;
+                        pending.filter = unshut;
+                        pending.was_unshut = true;
+                        grant.leave_under_way(pending);
+                        return;
+                    }
+                }
+            }
+            // No way, or a long one past zones on all match: a crossing's
+            // search (`crossing.rs`).
+            let mut past_shuts = false;
+            if !(route.is_some() && long_kept)
+                && (crossing::wanted(tactics, route.as_ref(), from, to, side, objective, &body) || {
+                    past_shuts = crossing::wanted_past_shuts(tactics, route.as_ref(), from, to, time, side, objective, &filter, held_off);
+                    past_shuts
+                })
+            {
+                #[cfg(test)]
+                if past_shuts {
+                    crossing::past_shuts::count(crossing::past_shuts::ASKED);
+                }
+                // [bot traps] The plain search's end stays the proof of a no-way: a crossing found and refused is not it.
+                let plain_ends = path::ends_kept();
+                match crossing::start(
+                    tactics, from, to, time, side, objective, &body, &filter, floors,
+                ) {
+                    Ok(crossing_route) => {
+                        #[cfg(test)]
+                        if past_shuts && crossing_route.is_some() {
+                            crossing::past_shuts::count(crossing::past_shuts::FOUND);
+                        }
+                        (route, crossed, kept, crossing_line) = crossing::choose(
+                            tactics,
+                            from,
+                            route,
+                            crossing_route,
+                            &body,
+                            time,
+                            side,
+                            objective,
+                            &filter,
+                        );
+                        past_shuts_taken = past_shuts && route.is_some();
+                        past_shuts_nothing = past_shuts && route.is_none();
+                        plain_ends.put_back();
+                    }
+                    Err(planning) => {
+                        pending.planning = planning;
+                        pending.second = Some(crossing::Second {
+                            plain: route,
+                            body,
+                            past_shuts,
+                            plain_ends,
+                        });
+                        grant.leave_under_way(pending);
+                        return;
+                    }
+                }
+            }
+        }
+        // [owner-5] How the last of its searches ended, for the log's line if it found no way.
+        let last_end = super::path::last_end();
+        // [lane draw] A search kept to a drawn lane's room (`lane_draw`) that found no way proves nothing of the goal: its bot
+        // takes L1 for the goal and plans again at its next tick (no no-way line, no cool-down, no answer).
+        let lane_set = self.tunings.of(team).spacing.lane_draw;
+        if route.is_none()
+            && let (Some(set), Some(Some(bot))) = (lane_set, self.bots.get_mut(pending.place))
+            && bot.features.lane.second_for(pending.goal, set.away_m.get())
+        {
+            bot.features.lane.drop_lane();
+            bot.end_route(super::route_end::RouteEnd::Replanned, time);
+            return;
+        }
+        if let Some(Some(bot)) = self.bots.get_mut(pending.place) {
+            // [S6] The drops its search closed as lethal.
+            for closed in mapdata::take_falls_closed() {
+                let line = super::nav_log::fall_closed_line(&tactics.world.grid, &closed);
+                bot.nav_log.push_once(super::nav_log::Kind::Route, super::nav_log::fall_closed_key(&closed), time, line);
+            }
+            if route.is_none() {
+                let retried = super::drive::NoWayRetries {
+                    stuck_spots: filter.has_soft(),
+                    drop_shuts: pending.was_unshut,
+                    unshut_proof: pending.was_unshut,
+                    reach: filter.reach(),
+                };
+                super::drive::no_way_line(bot, tactics, (Some(from), Some(to)), pending.goal, last_end, retried, (time, side, objective));
+                // [bot traps] An exhaustive failure (no budget cut it short): the goal on cool-down for this bot while it stays
+                // where the search could walk from.
+                if let Some(end) = last_end.filter(|end| end.exhaustive()) {
+                    super::unreachable::note(bot, tactics, pending.goal, from, end, time);
+                }
+            }
+            if kept {
+                bot.features.crossing.long_kept = Some((pending.goal, time + crossing::LONG_RETRY_MS));
+            }
+            if let Some(line) = crossing_line.take() {
+                bot.nav_log.push(super::nav_log::Kind::Route, time, line);
+            }
+            if past_shuts_nothing {
+                crossing::past_shuts_took_nothing(&mut bot.features.crossing, time);
+            }
+            if past_shuts_taken && let Some(taken) = route.as_ref() {
+                let from_at = tactics.world.grid.position(from);
+                let line = crossing::past_shuts_taken(
+                    &mut bot.features.crossing,
+                    taken,
+                    pending.goal,
+                    body.health(),
+                    from_at,
+                    filter.landings().len(),
+                    time,
+                );
+                bot.nav_log.push(super::nav_log::Kind::Route, time, line);
+            }
+            #[cfg(test)]
+            {
+                bot.bench_found_ring = crossed && crossing::last_ring();
+            }
+            bot.features.crossing.found = Some(crossing::Found {
+                goal: pending.goal,
+                route,
+                crossed,
+                was_unshut: pending.was_unshut,
+            });
+        }
+    }
+}
+
+/// Whether a crossing's search for a long route to `goal` kept the plain
+/// one lately (`Bot::long_kept`, `crossing::LONG_RETRY_MS`).
+pub(super) fn long_kept(kept: Option<(Vec3, u32)>, goal: Vec3, now: u32) -> bool {
+    kept.is_some_and(|(to, until)| now < until && to.distance_xz(goal) <= crossing::LONG_RETRY_M)
+}
+
+/// The bench's counts of the route searches a drive makes ([`asks::searched`]):
+/// all, those from a start floor in a pocket, those within a second of the
+/// bot's last, and the asks a bot given up in its pocket was spared
+/// ([`Ask::Skipped`], in drive ticks) and the episodes of a bot shut in ([`Ask::Episodes`]).
+#[cfg(test)]
+pub(super) mod asks {
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    #[derive(Clone, Copy)]
+    pub(crate) enum Ask {
+        All,
+        Pocket,
+        Again,
+        Skipped,
+        Episodes,
+    }
+
+    /// One bot's own: when its last search was, and how many it made.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub(crate) struct Asked {
+        pub(crate) last: u32,
+        pub(crate) total: u32,
+    }
+
+    static COUNTS: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
+
+    pub(crate) fn count(kind: Ask) {
+        COUNTS[kind as usize].fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn counts() -> [u64; 5] {
+        std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
+    }
+
+    /// A search at `time` by a bot (`asked`); from a pocket's floor or not.
+    pub(crate) fn searched(asked: &mut Asked, time: u32, in_pocket: bool) {
+        count(Ask::All);
+        if in_pocket {
+            count(Ask::Pocket);
+        }
+        if asked.total != 0 && time.saturating_sub(asked.last) <= 1_000 {
+            count(Ask::Again);
+        }
+        asked.last = time;
+        asked.total += 1;
+    }
+}
+
+#[cfg(test)]
+mod queue_tests {
+    use super::*;
+
+    /// Fair: the floors by living bots; a team's rest lent once its bots are done; a botless team none; a grant books
+    /// its floors off its own first.
+    #[test]
+    fn fair_shares_by_the_living_and_lends_a_done_teams_rest() {
+        let mut s = Searching::default();
+        s.new_poll(10_000, [3, 7]);
+        assert_eq!(s.slots(), 2);
+        assert_eq!((s.available(0), s.available(1)), (3_000, 7_000));
+        let mut g = s.grant(0, 0).expect("team 0");
+        assert_eq!(g.floors, 3_000);
+        g.floors = 0;
+        drop(g);
+        assert_eq!(s.available(0), 0);
+        s.team_done(1);
+        assert_eq!(s.available(0), 7_000, "team 1 done: its rest is team 0's to draw");
+        let mut g = s.grant(0, 1).expect("team 0 again, on team 1's rest");
+        g.floors -= 500;
+        drop(g);
+        assert_eq!(s.available(1), 6_500, "taken off team 1's rest");
+        assert!(!s.may_start(0) && !s.may_start(1), "both searches spent");
+        // A botless team (the humans' side of a PvB match): the other's floors are the whole, and it is done.
+        s.new_poll(10_000, [4, 0]);
+        assert_eq!((s.available(0), s.available(1)), (10_000, 0), "a botless team never draws");
+    }
+
+    /// Fair, round robin by grant: with every bot asking at every drive poll, each team's bots are served in turn (a
+    /// bot within its team's size of grants), and the teams alternate first, for team sizes 1 to 10 each.
+    #[test]
+    fn fair_serves_every_bot_within_its_teams_size_of_grants() {
+        for n0 in 1..=10usize {
+            for n1 in 1..=10usize {
+                let mut place_teams = vec![Some(0u8); n0];
+                place_teams.extend(vec![Some(1u8); n1]);
+                let mut s = Searching::default();
+                let mut served: [Vec<usize>; 2] = [Vec::new(), Vec::new()];
+                for _ in 0..2 * (n0 + n1) {
+                    s.new_poll(10_000, [n0, n1]);
+                    for place in s.order_of(&place_teams) {
+                        let team = place_teams[place].unwrap();
+                        if let Some(mut g) = s.grant(team, place) {
+                            g.floors -= 1;
+                            served[usize::from(team)].push(place);
+                        }
+                    }
+                }
+                for (t, n) in [(0usize, n0), (1, n1)] {
+                    for window in served[t].windows(n) {
+                        let mut seen = window.to_vec();
+                        seen.sort_unstable();
+                        seen.dedup();
+                        assert_eq!(seen.len(), n, "team {t} of {n} (other {}): {:?}", if t == 0 { n1 } else { n0 }, served[t]);
+                    }
+                }
+                // Equal claims: each team about half of the grants.
+                let (g0, g1) = (served[0].len() as i64, served[1].len() as i64);
+                assert!((g0 - g1).abs() <= 1, "{n0} v {n1}: {g0} vs {g1}");
+                // Each grant's floor is booked to its team when it drops.
+                let floors = queue::counted();
+                assert!(floors[0][queue::FLOORS] >= g0 as u64 && floors[1][queue::FLOORS] >= g1 as u64);
+            }
+        }
+    }
+
+    /// The pending slot of team t holds only team t's search; its search under way holds only its own team.
+    #[test]
+    fn fair_starts_with_each_teams_slot_free() {
+        let mut s = Searching::default();
+        s.new_poll(10_000, [2, 2]);
+        assert!(s.own_under_way(0, 0).is_none() && s.may_start(0) && s.may_start(1));
+    }
+
+    /// Two concurrent matches on the same thread keep warm client-rest and sweep-memo entries when one starts or ends;
+    /// both thread caches clear only when the last match with bots drops.
+    #[test]
+    fn multi_match_search_memory_clears_thread_caches_only_on_last_drop() {
+        let _ = super::super::body::clear_rests();
+        let _ = mapdata::controller::sweep_memo::clear_table();
+        let first = SearchMemory::hold();
+        let mut tris = Vec::new();
+        let a = mapdata::Vec3::new(0.0, 0.0, 0.0);
+        let b = mapdata::Vec3::new(4.0, 0.0, 0.0);
+        let c = mapdata::Vec3::new(4.0, 0.0, 4.0);
+        let d = mapdata::Vec3::new(0.0, 0.0, 4.0);
+        tris.push(mapdata::Triangle { v: [a, b, c], walker: mapdata::WalkerBehaviour::Walk });
+        tris.push(mapdata::Triangle { v: [a, c, d], walker: mapdata::WalkerBehaviour::Walk });
+        let grid = mapdata::WalkGrid::build(&tris, [0.0, 0.0, 4.0, 4.0], 0.25, mapdata::Body::default());
+        let _ = super::super::body::client_rest_at(&grid, mapdata::Vec3::new(2.0, 0.0, 2.0), 0.0);
+        let second = SearchMemory::hold();
+        let _ = mapdata::controller::sweep_memo::take_counts();
+        drop(first);
+        // Second match is still live: client-rest cache stays populated if the grid had a client walker.
+        let kept_rests = super::super::body::rest_cache_len();
+        assert_eq!(kept_rests, usize::from(grid.has_client_walker()));
+        drop(second);
+        assert_eq!(super::super::body::rest_cache_len(), 0);
+        assert_eq!(mapdata::controller::sweep_memo::held_entries(), 0);
+    }
+
+    #[test]
+    fn pending_search_retries_unshut_and_sets_was_unshut() {
+        let world = super::super::tactics::tests::field();
+        let tactics = super::super::tactics::Tactics::new(world.clone(), 1.0);
+        let grid = &world.grid;
+        let from = grid.locate(Vec3::new(15.0, 0.0, 20.0), 1.0).unwrap();
+        let to = grid.locate(Vec3::new(35.0, 0.0, 20.0), 1.0).unwrap();
+        let goal = grid.position(to);
+
+        // Put a shut vertical band at x = 25 +/- 1.5 m between `from` (x=15) and `to` (x=35) so both endpoints
+        // are open, the initial search expands >1 floor (going pending under a 1-floor budget) and then fails
+        // exhaustively on resume, while `unshut` is fully open.
+        let grid_for_closed = world.grid.clone();
+        let closed = RouteFilter::open().with_floors(move |n| (grid_for_closed.position(n).x - 25.0).abs() > 1.5);
+        let unshut = RouteFilter::open();
+
+        // Force multi-poll by starting with a 1-floor budget.
+        let mut tiny = 1usize;
+        let planning = tactics
+            .start_route(from, to, 1_000, Some(0), false, &closed, &mut tiny)
+            .expect_err("1-floor budget leaves search pending");
+
+        let tuning = std::sync::Arc::new(super::super::tuning::Tuning::default());
+        let mut bots = Bots::new(
+            1,
+            survarium::v026g::maps::RuleMode::Batteries,
+            1,
+            &[0],
+            &[true],
+            &[None],
+            tuning,
+            super::super::Trace::none(0),
+        );
+        bots.tactics = Some(tactics);
+        bots.features.searching.new_poll(10_000, [1, 0]);
+        {
+            let mut grant = bots.features.searching.grant(0, 0).expect("grant");
+            grant.leave_under_way(Pending {
+                place: 0,
+                goal,
+                time: 1_000,
+                side: Some(0),
+                objective: false,
+                ends: (from, to),
+                filter: closed.clone(),
+                hazards: bots.tactics.as_ref().unwrap().hazards.version(),
+                planning,
+                body: crossing::CrossBody::searched(),
+                second: None,
+                unshut: Some(unshut),
+                was_unshut: false,
+            });
+        }
+        bots.features.searching.new_poll(50_000, [1, 0]);
+        bots.go_on_searching();
+        let found = bots.bots[0]
+            .as_mut()
+            .unwrap()
+            .features
+            .crossing
+            .found
+            .take()
+            .expect("pending search finished");
+        assert!(found.route.is_some(), "pending search must retry unshut and find the open route");
+        assert!(found.was_unshut, "was_unshut must be true after unshut retry");
+
+        // Now test when unshut ALSO finds no way: was_unshut must still be true for no-way proof.
+        let mut tiny2 = 1usize;
+        let planning2 = bots
+            .tactics
+            .as_ref()
+            .unwrap()
+            .start_route(from, to, 2_000, Some(0), false, &closed, &mut tiny2)
+            .expect_err("1-floor budget leaves search pending");
+        bots.features.searching.new_poll(10_000, [1, 0]);
+        {
+            let mut grant = bots.features.searching.grant(0, 0).expect("grant");
+            grant.leave_under_way(Pending {
+                place: 0,
+                goal,
+                time: 2_000,
+                side: Some(0),
+                objective: false,
+                ends: (from, to),
+                filter: closed.clone(),
+                hazards: bots.tactics.as_ref().unwrap().hazards.version(),
+                planning: planning2,
+                body: crossing::CrossBody::searched(),
+                second: None,
+                unshut: Some(closed),
+                was_unshut: false,
+            });
+        }
+        let mut found2 = None;
+        for _ in 0..8 {
+            bots.features.searching.new_poll(50_000, [1, 0]);
+            bots.go_on_searching();
+            if let Some(ans) = bots.bots[0].as_mut().unwrap().features.crossing.found.take() {
+                found2 = Some(ans);
+                break;
+            }
+        }
+        let found2 = found2.expect("pending unshut-none search finished");
+        assert!(found2.route.is_none());
+        assert!(found2.was_unshut, "was_unshut must be true even when unshut finds no way");
+    }
+}

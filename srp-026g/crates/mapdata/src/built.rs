@@ -65,14 +65,15 @@ pub fn write(
 ) -> Result<(), Error> {
     let temporary = path.with_extension("tmp");
     let result = (|| {
-        let mut out = Out(BufWriter::new(File::create(&temporary)?));
+        let mut out = Out(Sink::File(BufWriter::new(File::create(&temporary)?)));
         out.bytes(magic)?;
         out.u32(VERSION)?;
         out.u64(key)?;
         out.u64(digest)?;
         body(&mut out)?;
         out.bytes(END)?;
-        out.0.into_inner().map_err(|e| e.into_error())?.sync_all()?;
+        let Sink::File(file) = out.0 else { unreachable!("made as a file") };
+        file.into_inner().map_err(|e| e.into_error())?.sync_all()?;
         std::fs::rename(&temporary, path)
     })();
     result.map_err(|e| {
@@ -126,11 +127,23 @@ pub fn read<T>(
     Ok(value)
 }
 
-pub struct Out(BufWriter<File>);
+/// Where a structure's bytes go: a file ([`write`]) or a digest of them ([`body_digest`]).
+pub struct Out(Sink);
+
+enum Sink {
+    File(BufWriter<File>),
+    Digest(crate::digest::Digest128),
+}
 
 impl Out {
     pub fn bytes(&mut self, bytes: &[u8]) -> std::io::Result<()> {
-        self.0.write_all(bytes)
+        match &mut self.0 {
+            Sink::File(file) => file.write_all(bytes),
+            Sink::Digest(digest) => {
+                digest.bytes(bytes);
+                Ok(())
+            }
+        }
     }
 
     pub fn u32(&mut self, v: u32) -> std::io::Result<()> {
@@ -156,6 +169,16 @@ impl Out {
     }
 }
 
+/// [incremental grids] The 128-bit digest of the bytes `body` writes: the bytes a file of [`write`] holds between its header and
+/// its end mark, so two structures of one key whose digests are equal are written to byte-equal files (the header's digest is
+/// the structure's own). However `body` cuts its writes, the same bytes give the same digest.
+pub fn body_digest(body: impl FnOnce(&mut Out) -> std::io::Result<()>) -> u128 {
+    let mut out = Out(Sink::Digest(crate::digest::Digest128::default()));
+    body(&mut out).expect("a digest's writes do not fail");
+    let Sink::Digest(digest) = out.0 else { unreachable!("made as a digest") };
+    digest.finish()
+}
+
 pub struct In {
     reader: BufReader<File>,
     /// Bytes the file has left.
@@ -163,6 +186,12 @@ pub struct In {
 }
 
 impl In {
+    /// Whether only the end mark is left: a section written only when it
+    /// holds something ends here when it does not.
+    pub fn ends(&self) -> bool {
+        self.left == END.len() as u64
+    }
+
     fn array<const N: usize>(&mut self) -> Result<[u8; N], String> {
         if self.left < N as u64 {
             return Err("the file ends early".into());

@@ -21,6 +21,7 @@ use survarium::v026g::keeper;
 use survarium::v026g::twist::{Armed, Played};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::catch_battery::HeldMs;
+use survarium::v026g::loadouts::BotPocketKit;
 use survarium::v026g::maps::{self, GameMode, Sides};
 use survarium::v026g::match_msgs::MAX_PLAYERS;
 use survarium::v026g::match_msgs::players::Supplies;
@@ -143,7 +144,8 @@ pub enum CreateError {
     /// No players, or more than 20.
     Roster(usize),
     /// Not a map and mode the client can play; with the server's bots in
-    /// the match, not one they play (modes 2 to 4).
+    /// the match, not one of the 16 supported Player vs Bots maps in
+    /// batteries or Team Deathmatch (`session::v026g::pvb::MAPS`).
     Map(maps::MapId),
     /// Two places have the same session.
     DuplicateSession(u32),
@@ -422,6 +424,8 @@ pub struct MatchRegistry {
     host: String,
     port: u16,
     inner: Mutex<Inner>,
+    /// The pockets the server's own bots' kits are made with (`kit` of the bots' tuning: the store and the smoke).
+    bot_pockets: BotPocketKit,
 }
 
 impl MatchRegistry {
@@ -434,7 +438,26 @@ impl MatchRegistry {
                 last_id: random() | 1,
                 ..Inner::default()
             }),
+            bot_pockets: BotPocketKit::default(),
         }
+    }
+
+    /// TEST ONLY: the match ids follow from `last_id` instead of a [`random`] one, so a test whose bots' draws are seeded by
+    /// the match id plays the same each run.
+    #[cfg(test)]
+    pub(crate) fn with_last_id(self, last_id: u32) -> Self {
+        if let Ok(mut inner) = self.inner.lock() {
+            inner.last_id = last_id;
+        }
+        self
+    }
+
+    /// The pockets of the server's own bots: the lobby builds their profiles with the default
+    /// ([`BotPocketKit::default`]) and a match made here has them built again with these. The bots' tuning is not the
+    /// lobby's, so the match server is where `kit` (`pocket_store`, `smoke`) is applied.
+    pub fn with_bot_pockets(mut self, pockets: BotPocketKit) -> Self {
+        self.bot_pockets = pockets;
+        self
     }
 
     /// The registry of the configured match server (`SRP_PUBLIC_HOST`,
@@ -481,7 +504,7 @@ impl MatchRegistry {
 
     pub(crate) fn create_with_dialect(
         &self,
-        setup: MatchSetup,
+        mut setup: MatchSetup,
         now: Instant,
         growing_roster: bool,
     ) -> Result<MatchTicket, CreateError> {
@@ -490,13 +513,21 @@ impl MatchRegistry {
         }
         let played = setup.played;
         let map = played.map();
-        // The server's bots play modes 2 to 4 (`bots`): none in Research or
-        // Artifact Hunt.
-        let unplayed = matches!(map.mode.rules(), maps::RuleMode::Research | maps::RuleMode::ArtefactHunt);
-        if unplayed && setup.players.iter().any(|player| player.driven) {
+        // The server's bots play only on the 16 offered Player vs Bots maps (`session::v026g::pvb::MAPS`:
+        // the eight day levels in batteries and Team Deathmatch, verified by `Mode::of_match`): none in
+        // other modes (timed batteries, Research, Free for All, Freeze Tag, Artifact Hunt, Blackout) and
+        // none on other maps or weathers (evening, rain, London, 0.21, STALKER).
+        if setup.players.iter().any(|player| player.driven)
+            && (!session::v026g::pvb::MAPS.contains(&map.id)
+                || crate::v026g::bots::objective::Mode::of_match(map.mode.rules()).is_err())
+        {
             return Err(CreateError::Map(map.id));
         }
-        let mut setup = setup;
+        if self.bot_pockets != BotPocketKit::default() {
+            for player in setup.players.iter_mut().filter(|player| player.driven) {
+                survarium::v026g::loadouts::with_bot_pockets(&mut player.profile, self.bot_pockets);
+            }
+        }
         for (place, player) in setup.players.iter_mut().enumerate() {
             own_side(map, place, &mut player.profile);
         }

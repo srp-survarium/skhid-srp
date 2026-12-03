@@ -223,10 +223,16 @@ One player against the server's own bots, chosen in srp's changed lobby movie (`
 
 | Variable | Default | What |
 |---|---|---|
-| `SRP_PVB` | off (the compose file sets `on`) | `on`: the mode is offered |
+| `SRP_PVB` | on (the compose file sets it too) | `off`: the mode is not offered |
 | `SRP_PVB_MAX_MATCHES` | 5 | The most matches against bots at once, 1 to 20 (choices held for a Play count too). With `SRP_PVB=on` the match server keeps up to this many bots' maps in memory (or `SRP_MAPDATA_AT_ONCE` if more): about 35-70 MB each |
-| `SRP_PVB_PAY` | 0.5 | The share of a match's silver and experience such a match pays, 0 to 1. It counts for no quest and no daily bonus, and moves no rating |
+| `SRP_PVB_PAY` | 0.25 | The share of a match's silver, experience and drop chance such a match gives, 0 to 1. Only a match that came to its own end (the mode's rule or the time limit) with its player in it pays at all: one left, lost or stalled pays nothing. It counts for no quest and no daily bonus, and moves no rating |
 | `SRP_PVB_STALL_S` | 60 | A match against bots whose player has been asked for its world this long and uploaded none while it plays is over (as deserted), 10 to 3600 |
+| `SRP_PVB_RUSHER_KIT` | `9-10=alt,13-15=smg` | The kit the rusher bots of the tiers 9-10 and 13-15 wear (`docs/notes/pvb-tiers.md` §3.1): the owner's `9-10=alt,13-15=smg` when unset; `control` (the old kit: the SPAS-12 with buckshot), `smg` (the tier's SMG: `sr2m`, `fn_p90`), `alt` (`ump45`, `kriss_vector`), `slug` or `helmet` (the SPAS-12 with slugs or buckshot and the SMG kit's helmet). One word for both tiers or `9-10=alt,13-15=smg`; read when the server starts. A kit whose items the game data lacks is the old kit |
+| `SRP_PVB_MASKS` | top | Whether every bot wears the respirator the top players of its tier wear (`docs/notes/pvb-tiers.md` §3.2): `top` (the default) puts `ren_mask_3` at 9-10, `edge_resp_3` at 13-15 in the mask slot of every role, in place of the table's piece; the lowest tier has none (two in three of its top players wear none). Read when the server starts. An item the game data lacks: none |
+| `SRP_BOT_TRACE_DIR` | unset (off) | Where each match's bots write their decision trace, one JSON line a decision (`bots_<match>.jsonl`, `servers/match-server/src/v026g/bots/trace.rs`): what a stuck or odd bot was doing and why |
+| `SRP_BOT_TRACE_MAX_MB` | 2000 | The traces over this many MB together go, the oldest first, when a match opens its own |
+| `SRP_BOT_TUNING` | unset (the shipped defaults) | The bots' tuning: a JSON merge patch over the defaults (`servers/match-server/src/v026g/bots/tuning/mod.rs`). A file the server cannot use stops it at the start; it is read again before each match, and one refused then (unreadable, a value refused, or a change of the maps' grid or the bots' kits, which needs a restart) keeps the last good tuning, logged and shown on the admin page |
+| `SRP_BOT_ADMIN_TUNING` | `/srv/srp/data/bot-admin-tuning.json` (the compose file; unset: in memory only) | Where the admin page's Bots tab keeps its changes over the tuning (a JSON merge patch of the tab's knobs only, from the next match), with their audit beside it (`<name>.audit.jsonl`: when, from which address, the knob, old and new). One that cannot be used at the start is left out and shown on the tab (`bots/tuning/live.rs`) |
 
 ### Match server (`servers/match-server/src/v026g/mod.rs`)
 
@@ -241,9 +247,13 @@ Each is an escape hatch for one thing not proven against a live client.
 | `SRP_COMPRESS_STATE` | on | `off`: the world (0xE8) goes to the clients as it is, not as LZMA2 (since 2026-10-13; `docs/notes/match.md` section 27) |
 | `SRP_ANTI_AFK` | 180 | A player without input for this many seconds of play (at least 60) is removed from the match as one who leaves; never in a private room's match nor one against bots; `off` or `0`: never (`docs/notes/anti-afk.md`) |
 | `SRP_MAPDATA_DIR` | unset (off; the compose file sets `/srv/srp/data/mapdata`) | The bots' maps: the `<project>.mapdata` files (`docs/notes/player_bots_mapdata.md` section 6; game data, copied into the data volume by hand). A folder that is not there, or a project with no file: bots without maps (a warning) |
-| `SRP_MAPDATA_BUILT` | `<SRP_MAPDATA_DIR>/built` | Where the server writes the grids and trees it builds of the maps and reads them the next time; `off`: built at each load |
+| `SRP_MAPDATA_BUILT` | `<SRP_MAPDATA_DIR>/built` | Where the server reads the bots' maps' pre-built grids, sight trees and tactics (`release/build-bot-maps`); `off`: none, so no map is offered against bots |
+| `SRP_BOT_MAPS_BUILD_AT_LOAD` | off | `on` (local servers only): a map whose built files are not there is built at load and written to `SRP_MAPDATA_BUILT`. Off, it is not built: an ERROR line, and the lobby offers against bots only maps whose files are there |
 | `SRP_MAPDATA_KEEP` | 1 | Built maps kept that no match holds |
 | `SRP_MAPDATA_AT_ONCE` | 1 | The most bots' maps in memory at once (with `SRP_PVB=on`, at least `SRP_PVB_MAX_MATCHES`) |
+| `SRP_BOT_ROUTES` | `<SRP_MAPDATA_DIR>/bot-routes.json` when present | Optional human-routes table for play 17 (`bots/routes.rs`). A path overrides the file; empty or `off` disables it (bots roam to exits) |
+| `SRP_BOT_FOLIAGE` | `<SRP_MAPDATA_DIR>/bot-foliage.json` when present | Optional bush-occlusion boxes (`bots/foliage.rs`, made by `scripts/foliage-volumes/foliage_volumes.py`). A path overrides the file; empty or `off` disables bush occlusion |
+| `SRP_BOT_GRASS` | `<SRP_MAPDATA_DIR>/bot-grass.json` when present | Optional grass-occlusion cells (`bots/grass.rs`, made by `scripts/foliage-volumes/foliage_volumes.py --grass`). A path overrides the file; empty or `off` disables grass occlusion |
 | `SRP_ENTRY_STATE_SECONDS` | 4 | How long the first world of a game that has none yet is kept on its way before its sync starts over; 2 to 5, and less for an old snapshot (the ticks on the wire reach 6.35 s from the clock the game waits at). A game that plays is resynced within 1.75 s |
 | `SRP_RELAY_PACK_MS` | 15 | How long a relay or a drop order may wait for others to share its datagram (at most 50; 0: each goes at once). Anything else queued, a full datagram or an ack due sends them at once (since 2026-10-14; `docs/notes/transport.md` section 11.1) |
 

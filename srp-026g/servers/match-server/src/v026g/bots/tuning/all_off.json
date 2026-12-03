@@ -1,0 +1,121 @@
+{
+  "aim": {
+    "class_aim": {
+      "bolt": [1.0, 1.0, 1.0],
+      "marksman": [1.0, 1.0, 1.0],
+      "mg": [1.0, 1.0, 1.0],
+      "pistol": [1.0, 1.0, 1.0],
+      "rifle": [1.0, 1.0, 1.0],
+      "shotgun": [1.0, 1.0, 1.0],
+      "smg": [1.0, 1.0, 1.0]
+    },
+    "combat": {
+      "recoil_pull_low": 0.5,
+      "fire_through_ms": 0,
+      "grenade_chance": 0.15,
+      "grenade_friend_m": 6.0,
+      "grenade_land_m": 12.0,
+      "grenade_lead_s": 4.0,
+      "grenade_track_chance": 0.08,
+      "grenade_wall_m": 18.0,
+      "settle_k_low": 1.0
+    }
+  },
+  "cheats": {
+    "sight_hold_ms": 0
+  },
+  "feel": {
+    "landing_cancel_deg": 0.0,
+    "lip_guard_ticks": 0,
+    "lip_look_ahead_m": 0.0,
+    "max_turn_speed_top": 5.0,
+    "press_forecast": false
+  },
+  "grid": {
+    "client_controller": false,
+    "crouch_floors": false,
+    "drop_room_walk_faces": false,
+    "exact_erosion": false,
+    "gap_links": false,
+    "honest_drops": false,
+    "jump_cap_m": 1.05,
+    "landing_carry": false,
+    "ramp_faces": false,
+    "walk_off_lips": false
+  },
+  "kit": {
+    "frags": "off",
+    "medkit": "medikit",
+    "smoke": "off"
+  },
+  "pace": {
+    "leave_m": 34.0,
+    "old_rule_plays": ["collect"],
+    "ring_m": 30.0,
+    "track_age_ms": 20000
+  },
+  "spacing": {
+    "lane_draw": null
+  },
+  "skill": {
+    "tactics": null,
+    "tiers": {
+      "13-15": {
+        "max": 1.0,
+        "min": 0.65,
+        "start": 0.85
+      },
+      "4-5": {
+        "max": 1.0,
+        "min": 0.3,
+        "start": 0.6
+      },
+      "9-10": {
+        "max": 1.0,
+        "min": 0.5,
+        "start": 0.75
+      }
+    }
+  },
+  "take": {
+    "clear_first": false
+  },
+  "mods": {
+    "comeback": null,
+    "push": null,
+    "raid_approach": null,
+    "raid_regroup": null
+  },
+  "tdm": {
+    "behind_holds": null,
+    "gap_full_tickets": null,
+    "strike": null
+  },
+  "threat": {
+    "breach": null,
+    "support": null,
+    "support_attackers": null,
+    "concede": null,
+    "gang_up": null,
+    "sniper_memory": null
+  },
+  "traps": {
+    "camper_job": null,
+    "chance": 0.35,
+    "enemy_near_m": 50.0,
+    "enemy_quiet_s": 4.0,
+    "min_score": 0.2,
+    "ring_m": 0.0
+  },
+  "unstick": {
+    "blind_stop_ms": null,
+    "dead_links": null,
+    "drop_shut": null,
+    "home_gate_max_ms": null,
+    "home_no_way_ms": null,
+    "progress_ms": null,
+    "suicide_after_ms": null,
+    "shut_pocket_kill_ms": null,
+    "suicide_loud": null
+  }
+}

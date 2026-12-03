@@ -10,8 +10,6 @@ workspace = true
 # Client patch 78 ends each player's state with the carry's snapshot
 # (`v026g::match_msgs::motion`).
 artefact-carry = { path = "../artefact-carry" }
-# client patch 274: a weapon's recoil rule, read from its config for the match server's bots
-recoil = { path = "../recoil" }
 # client patch 206: the second sights' record a state may end with
 second-sight = { path = "../second-sight" }
 technical-skills = { path = "../technical-skills" }
@@ -52,6 +50,9 @@ udp-transport = { workspace = true }
 # Game data made up for tests (`v026g::maps::fixtures`), for the tests of
 # the crates that use this one.
 fixtures = ["weapon-modules/encode"]
+# What only the tests use: the kit and upgrade switches set for one thread (`v026g::loadouts::KitSwitches::scope`), so tests of
+# the old kit and of the new run in one process. Enabled by the dev-dependencies of the crates whose tests need it.
+test-support = []
 
 [dev-dependencies]
 # `v026g::weapon_modules::fixtures` writes its made-up tables.

@@ -441,6 +441,12 @@ pub struct MapMode {
     /// (snapshot_rules.md §2.3). PROVEN (code and data). 0 without a
     /// project.
     pub respawn_points: usize,
+    /// By team (0, 1): the spawn protection its respawn points give, ms: the largest of the team's points'
+    /// `server_objects.respawn_points[i].invulnerability_time` (an int of seconds; the loader 0x2F4580 keeps it in ms,
+    /// 0x2F462A; a missing key is 0) times 1000. A spawn at a point makes the damage model's invulnerability end the
+    /// spawn time plus it, with no fade (0x316E72..0x316E96; `docs/notes/v011e_spawn_protection.md`). Every point of the
+    /// shipped maps has 6 s. `None`: the team has no point (or no project).
+    pub spawn_protection_ms: [Option<u32>; 2],
     /// Of those, the team-2 points: a free-for-all's (its exe patch spawns
     /// its players there and nowhere else).
     pub solo_respawn_points: usize,
@@ -708,6 +714,8 @@ fn leak_str(text: &str) -> &'static str {
 pub struct ProjectObjects {
     /// [`MapMode::respawn_points`].
     pub respawn_points: usize,
+    /// [`MapMode::spawn_protection_ms`].
+    pub spawn_protection_ms: [Option<u32>; 2],
     /// [`MapMode::solo_respawn_points`].
     pub solo_respawn_points: usize,
     /// The battery containers' teams by container id, if the project has
@@ -738,6 +746,15 @@ impl ProjectObjects {
             .map(ConfigValue::children)
             .unwrap_or_default();
         let respawn_points = points.len();
+        let mut spawn_protection_ms: [Option<u32>; 2] = [None, None];
+        for point in &points {
+            let team = point.get("team").and_then(ConfigValue::as_i32).unwrap_or(-1);
+            let seconds = point.get("invulnerability_time").and_then(ConfigValue::as_i32).unwrap_or(0);
+            if let (Some(slot), Ok(seconds)) = (usize::try_from(team).ok().and_then(|team| spawn_protection_ms.get_mut(team)), u32::try_from(seconds)) {
+                let ms = seconds.saturating_mul(1000);
+                *slot = Some(slot.map_or(ms, |was| was.max(ms)));
+            }
+        }
         let solo_respawn_points = points
             .iter()
             .filter(|point| point.get("team").and_then(ConfigValue::as_i32) == Some(2))
@@ -778,6 +795,7 @@ impl ProjectObjects {
         };
         Ok(Self {
             respawn_points,
+            spawn_protection_ms,
             solo_respawn_points,
             container_teams,
             world_objects: world_objects(project, data, dictionary)?,
@@ -1089,6 +1107,7 @@ impl MapMode {
             .transpose()?
             .unwrap_or(ProjectObjects {
                 respawn_points: 0,
+                spawn_protection_ms: [None, None],
                 solo_respawn_points: 0,
                 container_teams: None,
                 world_objects: &NO_WORLD_OBJECTS,
@@ -1130,6 +1149,7 @@ impl MapMode {
             artefact_hunt,
             catch_battery,
             respawn_points: objects.respawn_points,
+            spawn_protection_ms: objects.spawn_protection_ms,
             solo_respawn_points: objects.solo_respawn_points,
             container_teams: objects
                 .container_teams

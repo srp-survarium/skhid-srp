@@ -1,0 +1,516 @@
+{
+  "error_deg": [
+    6.0,
+    0.9
+  ],
+  "wander_deg": [
+    3.0,
+    0.8
+  ],
+  "wander_s": 0.4,
+  "settled_wander_deg": [
+    1.5,
+    0.0
+  ],
+  "settle_tau_s": [
+    3.0,
+    1.0
+  ],
+  "settle_s": [
+    0.35,
+    0.1
+  ],
+  "notice": [
+    1.5,
+    0.6
+  ],
+  "fire_within_deg": 4.0,
+  "burst_ms": [
+    500,
+    1000
+  ],
+  "pause_ms": [
+    150,
+    700
+  ],
+  "range_m": 80.0,
+  "reaction_ms": [
+    450.0,
+    120.0
+  ],
+  "class_aim": {
+    "pistol": [
+      0.4,
+      0.77,
+      1.32
+    ],
+    "smg": [
+      0.4,
+      0.77,
+      1.32
+    ],
+    "rifle": [
+      0.4,
+      0.77,
+      1.32
+    ],
+    "mg": [
+      0.4,
+      0.77,
+      1.32
+    ],
+    "shotgun": [
+      0.94,
+      1.04,
+      1.3
+    ],
+    "marksman": [
+      1.18,
+      1.24,
+      0.72
+    ],
+    "bolt": [
+      0.74,
+      0.97,
+      1.4
+    ]
+  },
+  "combat": {
+    "wounded_bonus_m": 20.0,
+    "duel_ms": 3000,
+    "punish_m": 25.0,
+    "punish_heard_m": 12.5,
+    "punish_window_ms": 1500,
+    "punish_ms": 1500,
+    "punish_chance": 0.8,
+    "hit_drop": 0.03,
+    "hide_m": [
+      2.0,
+      10.0
+    ],
+    "hide_wait_ms": [
+      1000,
+      2000
+    ],
+    "hide_give_up_ms": 4000,
+    "peek_m": [
+      2.0,
+      8.0
+    ],
+    "repeek_min_deg": 15.0,
+    "repeek_min_m": 4.0,
+    "peek_ms": 4000,
+    "band_pistol": [
+      0.0,
+      20.0
+    ],
+    "band_smg": [
+      10.0,
+      35.0
+    ],
+    "band_shotgun": [
+      5.0,
+      25.0
+    ],
+    "band_rifle": [
+      15.0,
+      50.0
+    ],
+    "band_sniper": [
+      40.0,
+      95.0
+    ],
+    "keep_from_shotgun_m": 15.0,
+    "close_on_sniper_m": 30.0,
+    "band_slack_m": 3.0,
+    "band_step_m": 6.0,
+    "spot_cooldown_ms": 3000,
+    "spot_again_ms": 15000,
+    "spot_within_deg": 8.0,
+    "spot_chance": 1.0,
+    "grenades": 2,
+    "grenade_roll_ms": 4000,
+    "grenade_chance": 0.6,
+    "grenade_m": [
+      12.0,
+      27.0
+    ],
+    "grenade_hold": [
+      [
+        0.0,
+        50
+      ],
+      [
+        0.05,
+        100
+      ],
+      [
+        0.1,
+        100
+      ],
+      [
+        0.2,
+        150
+      ],
+      [
+        0.3,
+        150
+      ],
+      [
+        0.4,
+        150
+      ],
+      [
+        0.5,
+        150
+      ],
+      [
+        0.6,
+        200
+      ],
+      [
+        0.7,
+        200
+      ],
+      [
+        0.75,
+        250
+      ],
+      [
+        0.8,
+        250
+      ],
+      [
+        0.85,
+        350
+      ],
+      [
+        0.9,
+        1150
+      ],
+      [
+        0.95,
+        1800
+      ],
+      [
+        0.97,
+        2100
+      ],
+      [
+        0.99,
+        2621
+      ]
+    ],
+    "smoke_hold_ms": 150,
+    "grenade_within_deg": 6.0,
+    "grenade_friend_m": 5.0,
+    "grenade_lead_s": 2.5,
+    "grenade_look_after_ms": 300,
+    "grenade_land_m": 10.0,
+    "grenade_wall_m": 10.0,
+    "grenade_off_m": 8.0,
+    "grenade_places": 3,
+    "grenade_track_ms": 4000,
+    "grenade_track_gap_ms": 500,
+    "grenade_track_error_m": 8.0,
+    "grenade_track_chance": 0.45,
+    "grenade_at_held": 1.0,
+    "grenade_search_off_m": 5.0,
+    "grenade_search_traces": 64,
+    "grenade_claim_m": 8.0,
+    "grenade_claim_ms": 6000,
+    "grenade_give_up_ms": 1500,
+    "grenade_push_ms": [
+      1500,
+      3500
+    ],
+    "grenade_push_after_ms": 300,
+    "held_speed": 0.3,
+    "held_memory_ms": 5000,
+    "camp_ms": 8000,
+    "camp_m": 3.0,
+    "trade_ms": 3000,
+    "trade_m": 40.0,
+    "reload_idle_ms": 400,
+    "reload_some_share": 0.4,
+    "press_ms": 100,
+    "press_gap_ms": 50,
+    "recoil_pull": 1.0,
+    "recoil_pull_low": 0.5,
+    "ads_near_m": 10.0,
+    "ads_near_chance": 0.85,
+    "aim_in_margin_ms": 50,
+    "hip_cone_share": 0.58,
+    "aim_carry_ms": 1000,
+    "range_floor_rifle_m": 65.0,
+    "range_floor_smg_m": 58.0,
+    "range_floor_shotgun_m": 49.0,
+    "range_floor_pistol_m": 1000.0,
+    "range_floor_mg_m": 1000.0,
+    "range_floor_marksman_m": 74.0,
+    "range_floor_bolt_m": 105.0,
+    "body_half_m": 0.25,
+    "strafe_run_ms": [
+      250,
+      700
+    ],
+    "strafe_still_chance": 0.5,
+    "strafe_still_ms": [
+      150,
+      450
+    ],
+    "sniper_crouch_chance": 0.25,
+    "fire": {
+      "smg": [
+        {
+          "up_to_m": 20.0,
+          "tap_chance": 0.11,
+          "hold_ms": [
+            400,
+            1150
+          ]
+        },
+        {
+          "up_to_m": 35.0,
+          "tap_chance": 0.2,
+          "hold_ms": [
+            450,
+            1350
+          ]
+        },
+        {
+          "up_to_m": 60.0,
+          "tap_chance": 0.36,
+          "hold_ms": [
+            450,
+            1500
+          ]
+        },
+        {
+          "up_to_m": 3.4028235e+38,
+          "tap_chance": 0.65,
+          "hold_ms": [
+            300,
+            900
+          ]
+        }
+      ],
+      "rifle": [
+        {
+          "up_to_m": 20.0,
+          "tap_chance": 0.16,
+          "hold_ms": [
+            400,
+            1200
+          ]
+        },
+        {
+          "up_to_m": 35.0,
+          "tap_chance": 0.19,
+          "hold_ms": [
+            400,
+            1200
+          ]
+        },
+        {
+          "up_to_m": 60.0,
+          "tap_chance": 0.36,
+          "hold_ms": [
+            300,
+            1100
+          ]
+        },
+        {
+          "up_to_m": 3.4028235e+38,
+          "tap_chance": 0.61,
+          "hold_ms": [
+            250,
+            650
+          ]
+        }
+      ],
+      "burst_pause": {
+        "floor_ms": 100,
+        "top_ms": 700,
+        "smg": [
+          {
+            "from_m": 20.0,
+            "q": [
+              100,
+              250,
+              500
+            ]
+          },
+          {
+            "from_m": 40.0,
+            "q": [
+              100,
+              200,
+              450
+            ]
+          }
+        ],
+        "rifle": [
+          {
+            "from_m": 20.0,
+            "q": [
+              100,
+              200,
+              462
+            ]
+          },
+          {
+            "from_m": 40.0,
+            "q": [
+              100,
+              200,
+              350
+            ]
+          }
+        ]
+      },
+      "tap_ms": [
+        100,
+        200
+      ],
+      "semi_wait": [
+        {
+          "up_to_m": 20.0,
+          "extra_ms": [
+            0,
+            150
+          ]
+        },
+        {
+          "up_to_m": 35.0,
+          "extra_ms": [
+            30,
+            210
+          ]
+        },
+        {
+          "up_to_m": 60.0,
+          "extra_ms": [
+            110,
+            500
+          ]
+        },
+        {
+          "up_to_m": 3.4028235e+38,
+          "extra_ms": [
+            280,
+            1000
+          ]
+        }
+      ],
+      "bolt_reaim_ms": [
+        600,
+        1700
+      ],
+      "bolt_still_ms": 300,
+      "barrels_wait_ms": [
+        50,
+        300
+      ],
+      "bolt_range_m": 120.0,
+      "crouch_auto": 0.16,
+      "crouch_machine_gun": 0.35,
+      "crouch_marksman": 0.3,
+      "crouch_other": 0.15,
+      "strafe_bolt": 0.5,
+      "strafe_marksman": 0.5,
+      "burst_human": {
+        "smg": {
+          "typical": [
+            { "at_m": 6.9, "q": [50, 250, 500, 600, 700, 800, 900, 1050, 1200, 1500, 1800, 2450, 2850] },
+            { "at_m": 15.2, "q": [50, 200, 350, 500, 600, 750, 850, 1000, 1250, 1600, 1800, 2200, 3100] },
+            { "at_m": 28.4, "q": [50, 150, 300, 500, 600, 750, 850, 1050, 1250, 1600, 1850, 2350, 2900] },
+            { "at_m": 50.8, "q": [50, 100, 200, 350, 550, 700, 800, 950, 1200, 1550, 1800, 2250, 2850] }
+          ],
+          "best": [
+            { "at_m": 6.6, "q": [50, 300, 400, 500, 600, 750, 800, 950, 1250, 1550, 1800, 2200, 2500] },
+            { "at_m": 14.8, "q": [50, 250, 400, 500, 650, 750, 900, 1050, 1350, 1700, 2200, 2700, 2750] },
+            { "at_m": 28.3, "q": [50, 150, 350, 500, 600, 700, 850, 1000, 1300, 1600, 1900, 2500, 2850] },
+            { "at_m": 52.4, "q": [50, 100, 150, 450, 600, 700, 800, 950, 1100, 1500, 2250, 2500, 2550] }
+          ]
+        },
+        "rifle": {
+          "typical": [
+            { "at_m": 6.8, "q": [50, 150, 450, 600, 700, 800, 900, 1050, 1250, 1550, 1850, 2500, 3300] },
+            { "at_m": 15.4, "q": [50, 100, 300, 550, 650, 800, 900, 1100, 1350, 1650, 1900, 2550, 3550] },
+            { "at_m": 28.8, "q": [50, 100, 150, 250, 450, 650, 800, 950, 1200, 1600, 1950, 2600, 3300] },
+            { "at_m": 49.7, "q": [50, 50, 100, 150, 200, 450, 650, 850, 1050, 1500, 1900, 2750, 3450] }
+          ],
+          "best": [
+            { "at_m": 6.8, "q": [50, 100, 150, 300, 500, 650, 800, 900, 1100, 1400, 1700, 1900, 3250] },
+            { "at_m": 15.6, "q": [50, 100, 200, 350, 500, 650, 800, 950, 1150, 1500, 1750, 2800, 3500] },
+            { "at_m": 28.9, "q": [50, 100, 150, 250, 500, 600, 700, 900, 1100, 1550, 1800, 2400, 3100] },
+            { "at_m": 51.5, "q": [50, 100, 100, 150, 200, 250, 450, 700, 900, 1300, 1700, 2350, 3100] }
+          ]
+        }
+      }
+    },
+    "worth": {
+      "credit_ms": 2000,
+      "told_ms": 400,
+      "push_bots": 2
+    },
+    "switch_share": 0.65,
+    "switch_near_m": 25.0,
+    "switch_margin_m": 5.0,
+    "lead_most_ms": 300,
+    "settle_k": 1.0,
+    "settle_k_low": 2.0,
+    "settle_max_wait_ms": 5000,
+    "threat_shot_ms": 1000,
+    "threat_heard_m": 25.0,
+    "threat_off_deg": 45.0,
+    "threat_ms": 1000,
+    "threat_again_ms": 1500,
+    "threat_match_m": 6.0,
+    "sound_ms": 1000,
+    "sound_again_ms": 1500,
+    "glance_heard_m": 10.0,
+    "glance_heard_share": 0.5,
+    "glance_told_fresh_ms": 3000,
+    "glance_told_every_ms": 4000,
+    "glance_ms": 1000,
+    "hit_bearing_error_deg": 8.0,
+    "hit_shot_ms": 3000,
+    "hit_aim_deg": 8.0,
+    "hit_match_deg": 15.0,
+    "hit_cover_m": 30.0,
+    "fire_through_ms": 750,
+    "fire_through_share": 0.8,
+    "fire_through_gap_ms": 1000,
+    "hit_look_m": 30.0,
+    "hit_told_m": 40.0,
+    "still_wait_ms": [
+      2000,
+      4000
+    ],
+    "outranged_aimed_deg": 180.0,
+    "sights_up": {
+      "max_m": 49.3,
+      "lead_ms": 1558
+    },
+    "gate_from_client": {
+      "sprint_out_ms": 300,
+      "jump_ms": 1200
+    }
+  },
+  "friends": {
+    "body_m": 0.35,
+    "human_m": 0.25,
+    "spread_deg": {
+      "auto": 3.0,
+      "semi": 1.5,
+      "bolt": 0.75,
+      "shotgun": 4.0
+    },
+    "past_target_m": 15.0,
+    "near_m": 0.63,
+    "lead_extra_ms": 0,
+    "touch_m": 2.0
+  }
+}

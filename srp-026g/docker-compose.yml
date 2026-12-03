@@ -146,26 +146,77 @@ services:
       - SRP_PACKET_LOG
       # Anti-AFK (docs/notes/anti-afk.md): seconds without input; `off` or `0` turns it off.
       - SRP_ANTI_AFK
-      # "Player vs Bots" (the lobby's `pvb.rs`; on here, `off` in .env to
-      # switch it off; the code's own default is off). Each match against
-      # bots may hold a bots' map of its own in memory (35-150 MB, up to
-      # SRP_PVB_MAX_MATCHES maps): raise SRP26_MEMORY with it.
+      # "Player vs Bots" (the lobby's `pvb.rs`; on by default here and in
+      # `crates/session/src/v026g/pvb.rs` (`DEFAULT_ENABLED = true`), `off`
+      # in .env to switch it off). Each match against bots may hold a bots'
+      # map of its own in memory (84-145 MB, up to SRP_PVB_MAX_MATCHES maps):
+      # defaults to 1 here so the default 512m SRP26_MEMORY limit cannot OOM
+      # at 2-3 maps; raise SRP26_MEMORY alongside SRP_PVB_MAX_MATCHES on
+      # larger hosts (e.g. 1536m for 5).
+      # SRP_PVB_MAX_GEAR: the highest equipment level let in, 15 (every
+      # level) when unset; the bots wear the player's tier's equipment
+      # (docs/notes/pvb-tiers.md). SRP_PVB_PAY (default 0.35): the share of
+      # silver, experience and drop chance such a match gives, and only one
+      # played to its own end (time or score) pays at all.
       - SRP_PVB=${SRP_PVB:-on}
-      - SRP_PVB_MAX_MATCHES
+      - SRP_PVB_MAX_MATCHES=${SRP_PVB_MAX_MATCHES:-1}
       - SRP_PVB_PAY
       - SRP_PVB_STALL_S
+      # SRP_PVB_RUSHER_KIT: the kit of the rusher bots of the tiers 9-10 and
+      # 13-15, the owner's 9-10=alt,13-15=smg when unset; `control` is the
+      # old SPAS-12 kit (docs/notes/pvb-tiers.md).
+      - SRP_PVB_RUSHER_KIT
+      # SRP_PVB_MASKS: the respirator the top players of the tier wear on
+      # every bot (ren_mask_3 at 9-10, edge_resp_3 at 13-15), `top` when
+      # unset; `off` for the tables' pieces (docs/notes/pvb-tiers.md).
+      - SRP_PVB_MASKS
+      # The bots' decision traces (off unless set; e.g.
+      # /srv/srp/data/bot-traces), cut to SRP_BOT_TRACE_MAX_MB (default
+      # 2000) together, the oldest first.
+      - SRP_BOT_TRACE_DIR
+      - SRP_BOT_TRACE_MAX_MB
+      # The bots' tuning (docs/SRP-026G.md): a JSON merge patch over the
+      # shipped defaults, read at the start and again before each match;
+      # unset: the defaults. The admin page's Bots tab keeps its changes
+      # over it in SRP_BOT_ADMIN_TUNING (from the next match), with their
+      # audit beside it (bot-admin-tuning.audit.jsonl); empty: in memory.
+      - SRP_BOT_TUNING
+      - SRP_BOT_ADMIN_TUNING=${SRP_BOT_ADMIN_TUNING-/srv/srp/data/bot-admin-tuning.json}
       # Rooms, the players' "servers" (servers/lobby-server/src/v026g/rooms.rs):
       # every PvP match is a room's; they need the lobby movie that has them.
       - SRP_ROOMS_EXTRA_MAPS
       # The bots' maps (docs/notes/player_bots_mapdata.md section 6): the
       # <project>.mapdata files, game data copied by hand into the data
-      # volume. The grids and trees the server builds of them are written
-      # to <dir>/built (SRP_MAPDATA_BUILT) and read from there next time. A
-      # folder that is not there: bots without maps (a warning), as `off`.
+      # volume. Their grids, trees and tactics are read from <dir>/built
+      # (SRP_MAPDATA_BUILT), pre-built by release/build-bot-maps: a map whose
+      # files are not there is not built here (an ERROR line; its bots run
+      # the stage 0 script). SRP_BOT_MAPS_BUILD_AT_LOAD=on builds it (local
+      # servers only). A folder that is not there: bots without maps (a
+      # warning), as `off`.
       - SRP_MAPDATA_DIR=${SRP_MAPDATA_DIR-/srv/srp/data/mapdata}
       - SRP_MAPDATA_BUILT
       - SRP_MAPDATA_KEEP
       - SRP_MAPDATA_AT_ONCE
+      # The routes humans took, for the bots' play 17 (bots/routes.rs):
+      # private data made from the players' worlds, copied by hand into the
+      # mapdata folder as bot-routes.json, read from there when this is
+      # unset. A path reads that file instead; empty or `off`: none. Without
+      # it the bots roam to the exits.
+      - SRP_BOT_ROUTES
+      # Bush and grass occlusion tables for the bots' sight (bots/foliage.rs,
+      # bots/grass.rs; made from the game's resources.db by
+      # scripts/foliage-volumes/foliage_volumes.py). Default to
+      # bot-foliage.json and bot-grass.json inside SRP_MAPDATA_DIR when unset;
+      # a path overrides the file; empty or `off` disables occlusion.
+      - SRP_BOT_FOLIAGE
+      - SRP_BOT_GRASS
+      # The bots' kit of 2026-10-26 (docs/notes/pvb-tiers.md): bandages,
+      # traps and their placing, frags, a fourth pocket and skill 109's ammo
+      # bag. On unless `0`, `off` or `false`; the lobby reads it once.
+      - SRP_BOT_KIT
+      # The upgrades on the bots' armour (loadouts::BOT_UPGRADES): on unless
+      # `0`, `off` or `false`.
+      - SRP_BOT_UPGRADES
     ports:
       # Login: TLS over TCP.
       - "${SRP26_LOGIN_PORT:-2234}:${SRP26_LOGIN_PORT:-2234}/tcp"

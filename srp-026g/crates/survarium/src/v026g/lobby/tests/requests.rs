@@ -654,10 +654,10 @@ fn what_is_not_a_client_message_is_refused() {
         }
     }
     assert_eq!(
-        parse(0x46, &h("0B")),
+        parse(0x46, &h("0C")),
         Err(ParseError::UnknownSubType {
             id: 0x46,
-            sub: 0x0B
+            sub: 0x0C
         })
     );
     assert_eq!(

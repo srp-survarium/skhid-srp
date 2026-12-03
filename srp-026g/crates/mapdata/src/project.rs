@@ -28,10 +28,18 @@ use std::collections::HashMap;
 
 use binary_config_parser::ConfigValue;
 
+use crate::bullet::{object_transform, BulletWorld};
 use crate::config::{children, float3, float3_or, float3_req, i32_or, str_or};
 use crate::library::{Library, Materials, WalkerBehaviour};
+use crate::pierce::FaceArmor;
+use crate::sight::RayTree;
 use crate::math::{Rotation, Transform, Vec3};
 use crate::resources::{Error, Resources};
+
+/// A model's walking body's collision and its bullets' (`lib_name`s
+/// `<model>.model/walker_collision#[..]` and `<model>.model/collision#[..]`).
+const WALKER_COLLISION: &str = ".model/walker_collision";
+const BULLET_COLLISION: &str = ".model/collision";
 
 /// A body's collision filter: it meets an object when
 /// `object.cgroup & body.mask != 0` and `object.cmask & body.group != 0`.
@@ -142,11 +150,64 @@ pub struct Zone {
     /// -1 when the zone has no team.
     pub team: i32,
     pub position: Vec3,
+    /// What an effect zone keeps up for its own team's players inside ([`Protection`]); `None` for other kinds, and
+    /// for an effect zone read from a map data file older than version 7.
+    pub protection: Option<Protection>,
     /// `damage_type` of a damage zone (`toxic`, ...), else empty.
     pub damage_type: String,
     /// What a damage zone does to a body in it; `None` for other kinds.
     pub damage: Option<Damage>,
     pub shapes: Vec<Shape>,
+}
+
+impl Zone {
+    /// How far `point` is from the zone's centre towards its surface, `[0, 1]`: the least over its shapes
+    /// ([`Shape::normalised_distance`]), from 1 (the client's `collision_sensor` helper 0x307870 starts at 1.0 and keeps the
+    /// least of `damage_zone_shape::normalised_distance` 0x2F9860, PROVEN).
+    pub fn normalised_distance(&self, point: Vec3) -> f32 {
+        Shape::least_normalised_distance(&self.shapes, point)
+    }
+
+    /// The share of the zone's full hit a body at `point` takes: the hit curve at its normalised distance
+    /// ([`Damage::intensity`]); 1 for a zone with no damage.
+    pub fn intensity_at(&self, point: Vec3) -> f32 {
+        self.damage.as_ref().map_or(1.0, |damage| damage.intensity(self.normalised_distance(point)))
+    }
+
+    /// What a body whose feet are at `point` (the client's dose point) takes a second in this zone, before armour: [`Damage::rate_at`] at its
+    /// normalised distance; 0 for a zone with no damage.
+    pub fn hit_rate_at(&self, point: Vec3) -> f32 {
+        self.damage.as_ref().map_or(0.0, |damage| damage.rate_at(self.normalised_distance(point)))
+    }
+}
+
+/// An effect zone's spawn protection (`effect_zone` config, a team's base in the battery modes; PROVEN, the client's
+/// code): its loader `effect_zone_core::load` 0x31AC10 reads `invulnerability_duration` (+0x48),
+/// `invulnerability_attenuation` (+0x4C) and `team` (+0x50), each the config value's 4 bytes as they are; while a
+/// player of the zone's `team` is in it, `effect_zone_core::apply_invulnerability` 0x31ACA0 sets his damage model's
+/// end of invulnerability to the time now plus `duration_ms` (+0x32C, an integer add 0x31AD0B) and its fade to
+/// `attenuation_ms` (+0x330). `damage_model::get_invulnerability` 0x2E5550 is then 1 until that end, then
+/// `1 - (now - end) / attenuation`, then 0; a hit's damage is times `1 - it` (0x2E50A8;
+/// `docs/notes/v011e_spawn_protection.md`). So a player is protected in his base and for `duration_ms` after he
+/// leaves it, then fades over `attenuation_ms`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Protection {
+    /// `invulnerability_duration`, milliseconds.
+    pub duration_ms: u32,
+    /// `invulnerability_attenuation`, milliseconds.
+    pub attenuation_ms: u32,
+}
+
+impl Protection {
+    /// An `effect_zone` object's two values: integers (the loader keeps the config value's 4 bytes and the zone adds
+    /// them to the time in milliseconds); a missing, negative or non-integer value is `None` (no such zone ships).
+    fn of(object: &ConfigValue) -> Option<Self> {
+        let ms = |key: &str| match object.get(key)? {
+            ConfigValue::Integer(value) => u32::try_from(*value).ok(),
+            _ => None,
+        };
+        Some(Self { duration_ms: ms("invulnerability_duration")?, attenuation_ms: ms("invulnerability_attenuation")? })
+    }
 }
 
 /// A damage zone's hit (`damage_zone` config; the zone side of the hit is
@@ -156,7 +217,9 @@ pub struct Zone {
 /// - else one hit of `max_hit × intensity` to each part, at most once per
 ///   `interval_ms` per zone, the first on entry;
 /// - `intensity = hit_curve(d)`, `d` 0 at the centre and 1 at the edge
-///   (LIKELY); every shipped speed curve is 1.
+///   (PROVEN: [`Shape::normalised_distance`], 0x2F9860, the least over the
+///   zone's shapes, 0x307870), times the speed curve at the body's
+///   horizontal speed (0x31A410); every shipped speed curve is 1.
 ///
 /// Raw values before armour; health is 1.0.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -171,6 +234,9 @@ pub struct Damage {
     pub continuous: bool,
     /// How many body parts each hit goes to (`hit_parts_filter`).
     pub parts: u8,
+    /// The parts' names, as the project gives them (`face`, `left_foot`, ...), in its order.
+    /// Empty in a file written before format 4 (the count in `parts` is all it knew).
+    pub part_names: Vec<String>,
     /// `hit_curve` keys as `(d, value)`, sorted by `d`.
     pub hit_curve: Vec<(f32, f32)>,
 }
@@ -187,9 +253,38 @@ impl Damage {
         self.max_hit * f32::from(self.parts)
     }
 
+    /// What a body takes a second inside at full intensity, the client's rate: a continuous zone gives each part
+    /// `max_hit x intensity x dt / interval_ms` every tick, the others `max_hit x intensity` once an interval
+    /// (`damage_zone_core::tick` 0x319A70 -> 0x319AF0, PROVEN; the interval is the zone's `interval_in_msec`), so both are
+    /// `raw() x 1000 / interval_ms` a second. [`Self::raw`] is that rate only for an interval of 1000 ms, which every
+    /// shipped continuous zone has but Vector Laboratory's `death_damage_zone` (500 ms: twice `raw()`).
+    pub fn rate_per_s(&self) -> f32 {
+        self.part_rate_per_s() * f32::from(self.parts)
+    }
+
+    /// [`Self::rate_per_s`] for one part.
+    pub fn part_rate_per_s(&self) -> f32 {
+        // A continuous zone whose file gives no interval counts as 1000 ms (hand-made test zones; every shipped one gives it).
+        let interval_ms = if self.continuous && self.interval_ms == 0 { 1000 } else { self.interval_ms.max(1) };
+        self.max_hit * 1000.0 / interval_ms as f32
+    }
+
+    /// [`Self::rate_per_s`] at the zone's normalised distance `d` ([`Self::intensity`]).
+    pub fn rate_at(&self, d: f32) -> f32 {
+        self.rate_per_s() * self.intensity(d)
+    }
+
+    /// [`Self::part_rate_per_s`] at the zone's normalised distance `d`.
+    pub fn part_rate_at(&self, d: f32) -> f32 {
+        self.part_rate_per_s() * self.intensity(d)
+    }
+
     /// The hit curve at `d` (0 centre, 1 edge): linear between keys,
-    /// clamped to [0, 1]. Keys are Hermite in the game (GUESS: close
-    /// enough for a cost); no keys is 1.
+    /// clamped to [0, 1]; no keys is 1. The game evaluates the keys as a cubic
+    /// (0x25F30, PROVEN), but every shipped key's tangents lie on the chord to
+    /// its neighbour, so every segment is a straight line: the largest gap to
+    /// this function is 0.001 over all the shipped zones (`fx-zones-armour-re.md`
+    /// section 5).
     pub fn intensity(&self, d: f32) -> f32 {
         let d = d.clamp(0.0, 1.0);
         let curve = &self.hit_curve;
@@ -270,6 +365,34 @@ pub struct AnomalyArtefacts {
     pub containers: u32,
 }
 
+/// What an anomaly core names of its artefacts: the containers a spawn puts one in, with the
+/// holding time and the cooldown their objects give, and the pool the spawn draws from. Kept
+/// apart from [`Anomaly`] (format version 3; a version 2 file has none): `core` is that
+/// anomaly's `name`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ArtefactCore {
+    /// The anomaly core's `full_name`.
+    pub core: String,
+    /// `artefacts`: `(dict_id, count)` in config order. `dict_id` is the item's id in the game's
+    /// dictionary (54 lifebone, 74 spring, 76 onyx in 0.26g).
+    pub pool: Vec<(u32, u32)>,
+    /// `artefact_containers`, in config order.
+    pub containers: Vec<ArtefactContainer>,
+}
+
+/// An artefact container a core names: the zone of the same name (`ZoneKind::ArtefactContainer`)
+/// is its place.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ArtefactContainer {
+    /// The container object's `full_name`.
+    pub name: String,
+    /// `artefacts_search_time_sec`: how long a player holds USE to take the artefact (6 in every
+    /// project but Vostok's electro corridor, 5, and London's, 2).
+    pub search_s: f32,
+    /// `artefacts_cooldown_time_sec`: how long the container is shut after a take (80).
+    pub cooldown_s: f32,
+}
+
 /// One state of an anomaly core.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AnomalyState {
@@ -312,8 +435,9 @@ pub enum ShapeKind {
     Sphere = 0,
     Box = 1,
     /// Round about the local y axis: radius `half.x`, half height `half.y`
-    /// (mesh type 2; axis and half height LIKELY: the editor draws
-    /// `radius, half_length, radius`).
+    /// (mesh type 2; PROVEN: the client's cylinder helper 0x2F9550 measures
+    /// round the shape's own y axis with the size getter 0x747E0's radius
+    /// and half height, [`Shape::normalised_distance`]).
     Cylinder = 2,
 }
 
@@ -343,9 +467,64 @@ pub struct Shape {
     pub half: Vec3,
 }
 
+/// The client's normalised distance is 0 strictly within this of a shape's centre (0x2F9860, the constant 0x91A8F0).
+const CENTRE_M: f32 = 0.001;
+
 impl Shape {
     pub fn contains(&self, point: Vec3) -> bool {
         self.distance(point) <= 0.0
+    }
+
+    /// The client's normalised distance of `point` in the shape (`damage_zone_shape::normalised_distance` 0x2F9860 with
+    /// its per-kind helpers; PROVEN, `owner-5/zone-price-design.md` 1.1, exactness's review of #1842), clamped to `[0, 1]`
+    /// (over 1 or NaN is 1, 0x2F9AA0), 0 strictly within 1 mm of the centre (0x91A8F0). `(x, y, z)` is `point - center`
+    /// in the shape's own axes; a box or a cylinder is taken without Bullet's margin ([`crate::bullet::boxlike_margin`]:
+    /// the helpers see the implicit dimensions, the size getter 0x747E0):
+    /// - a sphere: `|v| / r`;
+    /// - a box: `|v| / |c|`, `c` the point `(clamp(x, ±hx), clamp(y, ±hy), hz)`. The size goes to the box helper 0x2F9050
+    ///   as `(hx, hy, -hz)` (0x747E0, its box branch 0x747F4), and the helper clamps each axis first over `h`, then
+    ///   under `-h` (0x2F9152..0x2F9166), which for the negated z always ends at `+hz`. So `d` is 1 only on or past the
+    ///   two z faces, and under 1 at the x and y faces;
+    /// - a cylinder round its y axis (the helper 0x2F9550): with `r'`, `h'` its core radius and half height,
+    ///   `sqrt((rho^2 + y^2) / (r'^2 + y^2))` while strictly `|y| < h'` (the axis segment's `0 < t < 1`), else 1; on the
+    ///   axis itself (`rho` 0, past the centre's 1 mm) the helper's unit vector is NaN and so is `d`: 1.
+    pub fn normalised_distance(&self, point: Vec3) -> f32 {
+        let v = point - self.center;
+        if v.length() < CENTRE_M {
+            return 0.0;
+        }
+        let ratio = |num: f32, den: f32| if den > 0.0 { num / den } else { 1.0 };
+        let local = || self.rotation.transposed().apply(v);
+        let core = || {
+            let margin = crate::bullet::boxlike_margin([self.half.x, self.half.y, self.half.z]);
+            Vec3::new(self.half.x - margin, self.half.y - margin, self.half.z - margin)
+        };
+        let d = match self.kind {
+            ShapeKind::Sphere => ratio(v.length(), self.half.x),
+            ShapeKind::Box => {
+                let (p, h) = (local(), core());
+                let c = Vec3::new(p.x.clamp(-h.x, h.x), p.y.clamp(-h.y, h.y), h.z);
+                ratio(p.length(), c.length())
+            }
+            ShapeKind::Cylinder => {
+                let (p, c) = (local(), core());
+                let rho = p.x.hypot(p.z);
+                // Strictly under the core half height (NaN is not): the axis segment's `0 < t < 1`.
+                let within = p.y.abs() < c.y;
+                if !within || rho == 0.0 {
+                    1.0
+                } else {
+                    ratio((rho * rho + p.y * p.y).sqrt(), (c.x * c.x + p.y * p.y).sqrt())
+                }
+            }
+        };
+        d.clamp(0.0, 1.0)
+    }
+
+    /// The least [`Self::normalised_distance`] over `shapes`, 1 for none: a zone's (the client's helper 0x307870 keeps the
+    /// least over its shapes). The one place the zone's shapes are folded, for [`Zone`] and for a copy of its shapes.
+    pub fn least_normalised_distance(shapes: &[Shape], point: Vec3) -> f32 {
+        shapes.iter().map(|shape| shape.normalised_distance(point)).fold(1.0, f32::min)
     }
 
     /// Metres from `point` to the shape, 0 inside.
@@ -423,6 +602,53 @@ pub struct Triangle {
     pub walker: WalkerBehaviour,
 }
 
+/// The bullet mesh in the map frame: the triangles a bullet meets, each with what it is made of (one
+/// armor per triangle, in the same order).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct BulletMesh {
+    triangles: Vec<Triangle>,
+    armor: Vec<FaceArmor>,
+}
+
+impl BulletMesh {
+    pub fn triangles(&self) -> &[Triangle] {
+        &self.triangles
+    }
+
+    /// What a bullet meets in each triangle, in the triangles' order.
+    pub fn armor(&self) -> &[FaceArmor] {
+        &self.armor
+    }
+
+    pub fn len(&self) -> usize {
+        self.triangles.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.triangles.is_empty()
+    }
+
+    /// The key of the tree this mesh builds ([`crate::sight_key`]).
+    pub fn key(&self) -> u64 {
+        crate::sight_key(&self.triangles, &self.armor)
+    }
+
+    /// The sight tree, with each triangle's armor.
+    pub fn build_tree(&self) -> RayTree {
+        // [srchash oracle] The sight tree's code, for the coverage check of its digest (`crate::coverage`).
+        crate::coverage::window("sight", || self.build_tree_inner())
+    }
+
+    fn build_tree_inner(&self) -> RayTree {
+        RayTree::from_armored_corners(
+            self.triangles
+                .iter()
+                .zip(&self.armor)
+                .map(|(t, &armor)| (t.v, armor)),
+        )
+    }
+}
+
 /// Everything this crate knows of one project; what [`crate::format`]
 /// stores.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -439,9 +665,15 @@ pub struct MapData {
     pub stations: Vec<Vec3>,
     pub zones: Vec<Zone>,
     pub anomalies: Vec<Anomaly>,
+    /// What the anomaly cores name of their artefacts, for the cores that name any (none in a
+    /// version 2 file).
+    pub artefact_cores: Vec<ArtefactCore>,
     /// Each collision library a placement uses, once, in its own space.
     pub libraries: Vec<Library>,
     pub placements: Vec<Placement>,
+    /// The game's own Bullet shapes of the libraries and the placements' object transforms (`crate::bullet`);
+    /// `None` in a file older than version 6.
+    pub bullet: Option<BulletWorld>,
 }
 
 impl MapData {
@@ -456,6 +688,8 @@ impl MapData {
         let mut map = Self::from_config(project, &root)?;
         let mut names: HashMap<String, u32> = HashMap::new();
         let mut placements = Vec::new();
+        let mut shapes = Vec::new();
+        let mut objects = Vec::new();
         for object in children(&root, "collision_objects") {
             let filter_value = |key: &str| -> Result<u16, Error> {
                 u16::try_from(object.i32_at(key)?)
@@ -472,20 +706,28 @@ impl MapData {
                 Some(&index) => index,
                 None => {
                     let index = map.libraries.len() as u32;
-                    map.libraries
-                        .push(Library::load(resources, materials, lib_name)?);
+                    let (library, shape) = Library::load(resources, materials, lib_name)?;
+                    map.libraries.push(library);
+                    shapes.push(shape);
                     names.insert(lib_name.to_owned(), index);
                     index
                 }
             };
-            placements.push(Placement {
+            let placement = Placement {
                 library,
                 position: float3_req(object, "position")?,
                 rotation: float3_req(object, "rotation")?,
                 cgroup,
                 cmask,
-            });
+            };
+            objects.push(object_transform(placement.rotation, placement.position, float3_or(object, "scale", Vec3::ONE)));
+            placements.push(placement);
         }
+        let face_counts: Vec<u32> = map.libraries.iter().map(|l| l.faces.len() as u32).collect();
+        map.bullet = Some(
+            BulletWorld::new(shapes, objects, &face_counts, placements.len())
+                .map_err(|e| Error(format!("{project}: {e}")))?,
+        );
         map.placements = placements;
         Ok(map)
     }
@@ -556,6 +798,11 @@ impl MapData {
                 map.stations.push(point_at(station, "position"));
             }
         }
+        let container_objects: HashMap<&str, &ConfigValue> = children(root, "client_objects")
+            .into_iter()
+            .filter(|object| str_or(object, "game_object_type") == "artefact_container")
+            .map(|object| (str_or(object, "full_name"), object))
+            .collect();
         for object in children(root, "client_objects") {
             let kind = str_or(object, "game_object_type");
             if let Some(kind) = ZoneKind::from_game_object_type(kind) {
@@ -564,45 +811,86 @@ impl MapData {
                     name: str_or(object, "full_name").to_owned(),
                     team: i32_or(object, "team", -1),
                     position: point_at(object, "position"),
+                    protection: (kind == ZoneKind::Effect).then(|| Protection::of(object)).flatten(),
                     damage_type: str_or(object, "damage_type").to_owned(),
                     damage: (kind == ZoneKind::Damage).then(|| damage_of(object)),
                     shapes: shapes_of(object),
                 });
             } else if kind == "generic_anomaly_core" {
                 map.anomalies.push(anomaly_of(object));
+                if let Some(core) = artefact_core_of(object, &container_objects) {
+                    map.artefact_cores.push(core);
+                }
             }
         }
         Ok(map)
     }
 
     /// Every triangle a body with `filter` meets, placed in the map frame.
+    ///
+    /// A walking body's placement of a `walker_collision` the archive does
+    /// not have (fruit trees, level 3's anomalous trees, a bench, a wheel:
+    /// 0-60 placements a map) meets the model's own `collision` instead,
+    /// when the map has it. LIKELY: in the live logs of 2026-10-17..23
+    /// bots stood caught against those trees' bullet meshes with nothing
+    /// of the walker mesh within reach, and on level_02 two bodies at once
+    /// stayed stuck for minutes inside an anomalous tree
+    /// (`player_bots_stuck.md`); the engine's loading of a missing one is
+    /// not read.
     pub fn triangles(&self, filter: CollisionFilter) -> Vec<Triangle> {
-        let count = self
-            .placements
+        let mut out = Vec::new();
+        self.place_faces(filter, |triangle, _| out.push(triangle));
+        out
+    }
+
+    /// For each library, the library a body with `filter` meets in its place: itself, or, for a walking body's
+    /// `walker_collision` the archive does not have, the model's own `collision` when the map has it
+    /// ([`Self::triangles`]).
+    pub fn libraries_met(&self, filter: CollisionFilter) -> Vec<u32> {
+        let own = 0..self.libraries.len() as u32;
+        if filter != CollisionFilter::WALKER {
+            return own.collect();
+        }
+        let by_name: HashMap<&str, u32> = self
+            .libraries
             .iter()
-            .filter(|p| filter.meets(p.cgroup, p.cmask))
-            .map(|p| self.libraries[p.library as usize].triangles.len())
-            .sum();
-        let mut out = Vec::with_capacity(count);
+            .zip(own.clone())
+            .map(|(library, i)| (library.name.as_str(), i))
+            .collect();
+        own.map(|i| {
+            let library = &self.libraries[i as usize];
+            if !library.faces.is_empty() || !library.name.contains(WALKER_COLLISION) {
+                return i;
+            }
+            let stand_in = library.name.replacen(WALKER_COLLISION, BULLET_COLLISION, 1);
+            by_name.get(stand_in.as_str()).copied().unwrap_or(i)
+        })
+        .collect()
+    }
+
+    /// Each triangle a body with `filter` meets, placed in the map frame, with its face's armor
+    /// ([`Self::triangles`] without the armor, [`Self::bullet_mesh`] with it).
+    fn place_faces(&self, filter: CollisionFilter, mut each: impl FnMut(Triangle, FaceArmor)) {
+        let met = self.libraries_met(filter);
         for placement in &self.placements {
             if !filter.meets(placement.cgroup, placement.cmask) {
                 continue;
             }
-            let library = &self.libraries[placement.library as usize];
+            let library = &self.libraries[met[placement.library as usize] as usize];
             let transform = placement.transform();
             let world: Vec<Vec3> = library
                 .vertices
                 .iter()
                 .map(|&v| transform.apply(v))
                 .collect();
-            for (t, &walker) in library.triangles.iter().zip(&library.walker) {
-                out.push(Triangle {
-                    v: t.map(|i| world[i as usize]),
-                    walker,
-                });
+            for face in &library.faces {
+                let triangle = Triangle {
+                    v: face.corners.map(|i| world[i as usize]),
+                    walker: face.surface.walker,
+                };
+                each(triangle, face.surface.armor);
             }
         }
-        out
     }
 
     /// Where a body is known to get to, for [`crate::WalkGrid::build_kept`]:
@@ -624,6 +912,16 @@ impl MapData {
     /// The bullet world: what stops shots and sight.
     pub fn bullet_triangles(&self) -> Vec<Triangle> {
         self.triangles(CollisionFilter::BULLET)
+    }
+
+    /// [`Self::bullet_triangles`] with what a bullet meets in each ([`FaceArmor`]).
+    pub fn bullet_mesh(&self) -> BulletMesh {
+        let (mut triangles, mut armor) = (Vec::new(), Vec::new());
+        self.place_faces(CollisionFilter::BULLET, |triangle, face_armor| {
+            triangles.push(triangle);
+            armor.push(face_armor);
+        });
+        BulletMesh { triangles, armor }
     }
 
     /// The area a walk grid should cover, as `[x0, z0, x1, z1]`: the
@@ -739,8 +1037,47 @@ fn damage_of(object: &ConfigValue) -> Damage {
         interval_ms: u32_or_0(object, "interval_in_msec"),
         continuous: bool_or(object, "continuous_hit", false),
         parts: u8::try_from(children(object, "hit_parts_filter").len()).unwrap_or(u8::MAX),
+        part_names: children(object, "hit_parts_filter")
+            .into_iter()
+            .filter_map(|part| part.as_str().map(str::to_owned))
+            .collect(),
         hit_curve,
     }
+}
+
+/// The containers and the pool a core names, if it names any of either. A container the core
+/// names that no `artefact_container` object has keeps its name with no times (0).
+fn artefact_core_of(
+    object: &ConfigValue,
+    container_objects: &HashMap<&str, &ConfigValue>,
+) -> Option<ArtefactCore> {
+    let containers: Vec<ArtefactContainer> = children(object, "artefact_containers")
+        .into_iter()
+        .filter_map(|name| name.as_str())
+        .map(|name| {
+            let times = container_objects.get(name);
+            let time = |key: &str| times.map_or(0.0, |object| f32_or(object, key, 0.0));
+            ArtefactContainer {
+                name: name.to_owned(),
+                search_s: time("artefacts_search_time_sec"),
+                cooldown_s: time("artefacts_cooldown_time_sec"),
+            }
+        })
+        .collect();
+    let pool: Vec<(u32, u32)> = children(object, "artefacts")
+        .into_iter()
+        .map(|artefact| {
+            (
+                u32_or_0(artefact, "dict_id"),
+                u32_or_0(artefact, "count"),
+            )
+        })
+        .collect();
+    (!containers.is_empty() || !pool.is_empty()).then(|| ArtefactCore {
+        core: str_or(object, "full_name").to_owned(),
+        pool,
+        containers,
+    })
 }
 
 fn anomaly_of(object: &ConfigValue) -> Anomaly {
@@ -818,6 +1155,91 @@ fn anomaly_of(object: &ConfigValue) -> Anomaly {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::Face;
+
+    fn shape(kind: ShapeKind, half: Vec3) -> Shape {
+        Shape { kind, center: Vec3::new(10.0, 5.0, 10.0), rotation: Rotation::IDENTITY, half }
+    }
+
+    /// 0 at a shape's centre, then the client's rules (0x2F9860): a sphere its radius's share; a cylinder and a box without
+    /// Bullet's margin, a box 1 only on its z faces.
+    #[test]
+    fn a_shapes_normalised_distance_runs_from_its_centre_to_its_surface() {
+        let at = |dx: f32, dy: f32, dz: f32| Vec3::new(10.0 + dx, 5.0 + dy, 10.0 + dz);
+        let sphere = shape(ShapeKind::Sphere, Vec3::new(4.0, 4.0, 4.0));
+        assert_eq!(sphere.normalised_distance(at(0.0, 0.0, 0.0)), 0.0);
+        assert!((sphere.normalised_distance(at(2.0, 0.0, 0.0)) - 0.5).abs() < 1e-6);
+        assert_eq!(sphere.normalised_distance(at(0.0, 9.0, 0.0)), 1.0);
+        // The cylinder's radius less Bullet's margin 0.04: 9.96; d = sqrt((rho^2 + y^2) / (r'^2 + y^2)) within its height.
+        let cylinder = shape(ShapeKind::Cylinder, Vec3::new(10.0, 2.0, 10.0));
+        assert!((cylinder.normalised_distance(at(4.98, 0.0, 0.0)) - 0.5).abs() < 1e-6);
+        let expect = ((1.0f32 + 1.8 * 1.8) / (9.96 * 9.96 + 1.8 * 1.8)).sqrt();
+        assert!((cylinder.normalised_distance(at(1.0, 1.8, 0.0)) - expect).abs() < 1e-6, "{expect}");
+        assert_eq!(cylinder.normalised_distance(at(1.0, 2.1, 0.0)), 1.0, "over its half height");
+        // Its core half height is 1.96: feet on a floor at its bottom face (|y| 1.96..2.0) are past the axis segment's end.
+        assert_eq!(cylinder.normalised_distance(at(1.0, -1.98, 0.0)), 1.0, "the band between the core and the face");
+        assert_eq!(cylinder.normalised_distance(at(1.0, 1.96, 0.0)), 1.0, "strictly under h'");
+        assert!(cylinder.normalised_distance(at(1.0, 1.95, 0.0)) < 1.0);
+        assert_eq!(cylinder.normalised_distance(at(0.0, 1.0, 0.0)), 1.0, "on the axis: the exe's NaN, 1");
+        // A box (4, 1, 2), its core (3.96, 0.96, 1.96): 1 only on or past a z face, under 1 at the x and y faces.
+        let cuboid = shape(ShapeKind::Box, Vec3::new(4.0, 1.0, 2.0));
+        let on_x_face = (3.96f32).hypot(0.0) / (3.96f32.powi(2) + 1.96f32.powi(2)).sqrt();
+        assert!((cuboid.normalised_distance(at(3.96, 0.0, 0.0)) - on_x_face).abs() < 1e-6, "{on_x_face}");
+        assert_eq!(cuboid.normalised_distance(at(0.0, 0.0, 1.96)), 1.0, "a z face");
+        assert_eq!(cuboid.normalised_distance(at(0.0, 0.0, -2.5)), 1.0, "past the other z face");
+        assert!((cuboid.normalised_distance(at(0.0, 0.0, 0.98)) - 0.5).abs() < 1e-6);
+        assert_eq!(cuboid.normalised_distance(at(0.0005, 0.0, 0.0)), 0.0, "within 1 mm of the centre");
+        assert!(cuboid.normalised_distance(at(0.0, 0.0, 0.001)) > 0.0, "strictly within");
+    }
+
+    /// The client's rate is the hit over the interval, a second's worth whatever the interval: Vector Laboratory's
+    /// `death_damage_zone` (0.2 x 4 parts, 500 ms, continuous) takes 1.6 a second at its centre, the 1000 ms zones their `raw()`.
+    #[test]
+    fn a_zones_rate_is_its_hit_over_its_interval_at_its_intensity() {
+        let death = Damage { max_hit: 0.2, parts: 4, interval_ms: 500, continuous: true, hit_curve: vec![(0.0, 1.0), (1.0, 0.0)], ..Damage::default() };
+        assert!((death.rate_per_s() - 1.6).abs() < 1e-6 && (death.raw() - 0.8).abs() < 1e-6);
+        assert!((death.rate_at(0.75) - 0.4).abs() < 1e-6);
+        let anomaly = Damage { max_hit: 0.08, parts: 4, interval_ms: 1000, continuous: true, ..death.clone() };
+        assert_eq!(anomaly.rate_per_s(), anomaly.raw());
+        let pulse = Damage { continuous: false, ..death };
+        assert!((pulse.rate_per_s() - 1.6).abs() < 1e-6, "a hit each 500 ms is 2 hits a second");
+        let zone = Zone {
+            kind: ZoneKind::Damage,
+            name: "z".into(),
+            team: -1,
+            position: Vec3::new(10.0, 5.0, 10.0),
+            protection: None,
+            damage_type: "radiation".into(),
+            damage: Some(anomaly),
+            shapes: vec![shape(ShapeKind::Sphere, Vec3::new(4.0, 4.0, 4.0))],
+        };
+        assert!((zone.hit_rate_at(Vec3::new(12.0, 5.0, 10.0)) - 0.32 * 0.5).abs() < 1e-6);
+        assert_eq!(Zone { damage: None, ..zone }.hit_rate_at(Vec3::new(10.0, 5.0, 10.0)), 0.0);
+    }
+
+    /// A zone's intensity is its hit curve at the least normalised distance over its shapes: Vector Laboratory's radiation
+    /// zones fall in a straight line from 1 at the centre to 0 at the rim.
+    #[test]
+    fn a_zones_intensity_is_its_hit_curve_at_its_normalised_distance() {
+        let zone = Zone {
+            kind: ZoneKind::Damage,
+            name: "logic/anomaly/anomaly_damage_zone".into(),
+            team: -1,
+            position: Vec3::new(10.0, 5.0, 10.0),
+            protection: None,
+            damage_type: "radiation".into(),
+            damage: Some(Damage { max_hit: 0.08, hit_curve: vec![(0.0, 1.0), (1.0, 0.0)], ..Damage::default() }),
+            shapes: vec![
+                shape(ShapeKind::Cylinder, Vec3::new(10.0, 2.0, 10.0)),
+                Shape { center: Vec3::new(40.0, 5.0, 10.0), ..shape(ShapeKind::Sphere, Vec3::new(2.0, 2.0, 2.0)) },
+            ],
+        };
+        // The cylinder's radius less Bullet's margin: 9.96, so halfway out is 4.98 m.
+        assert!((zone.intensity_at(Vec3::new(14.98, 5.0, 10.0)) - 0.5).abs() < 1e-6);
+        assert!((zone.intensity_at(Vec3::new(10.0, 5.0, 10.0)) - 1.0).abs() < 1e-6);
+        assert_eq!(zone.intensity_at(Vec3::new(25.0, 5.0, 10.0)), 0.0);
+        assert!((zone.intensity_at(Vec3::new(41.0, 5.0, 10.0)) - 0.5).abs() < 1e-6, "the nearer shape counts");
+    }
 
     #[test]
     fn filters_follow_the_engine_groups() {
@@ -859,6 +1281,10 @@ mod tests {
                   "hit_curve": { "key1": { "position": [1.0, 0.5] }, "key0": { "position": [0.8, 1.0] } },
                   "collision_geometries": [ { "name": "pool" }, { "name": "pillar" } ] },
                 { "game_object_type": "resupply_zone", "full_name": "resupply", "team": 1, "position": [8.0, 0.0, 8.0], "collision_geometries": [] },
+                { "game_object_type": "effect_zone", "full_name": "logic/base_zone", "team": 1, "position": [9.0, 0.0, 9.0],
+                  "invulnerability_duration": 2000, "invulnerability_attenuation": 1500, "collision_geometries": [] },
+                { "game_object_type": "effect_zone", "full_name": "logic/half_zone", "team": 0, "position": [9.0, 0.0, 9.0],
+                  "invulnerability_duration": 2000, "collision_geometries": [] },
                 { "game_object_type": "generic_anomaly_core", "full_name": "core", "position": [-5.0, 0.0, -5.0],
                   "energy_enabled": true, "energy_initial": 1, "energy_decrease_speed": 25,
                   "artefacts_enabled": true, "artefacts_first_spawn_time_sec": 60, "max_artefacts_count": 1,
@@ -869,6 +1295,21 @@ mod tests {
                 { "game_object_type": "ambient_light", "full_name": "light", "position": [0.0, 0.0, 0.0] },
             ],
         })
+    }
+
+    /// An effect zone keeps its `invulnerability_duration` and `invulnerability_attenuation` (ms, the client's
+    /// `effect_zone_core::load` 0x31AC10); one missing either has none, and no other kind of zone has any.
+    #[test]
+    fn an_effect_zone_keeps_its_spawn_protection() {
+        let config = binary_config_parser::BinaryConfig::parse_json(&project_json());
+        let root = ConfigValue::parse(config.as_bytes()).unwrap();
+        let map = MapData::from_config("test/day_2", &root).unwrap();
+        let zone = |name: &str| map.zones.iter().find(|z| z.name == name).unwrap();
+        assert_eq!(zone("logic/base_zone").kind, ZoneKind::Effect);
+        assert_eq!(zone("logic/base_zone").team, 1);
+        assert_eq!(zone("logic/base_zone").protection, Some(Protection { duration_ms: 2000, attenuation_ms: 1500 }));
+        assert_eq!(zone("logic/half_zone").protection, None, "no attenuation");
+        assert!(map.zones.iter().filter(|z| z.kind != ZoneKind::Effect).all(|z| z.protection.is_none()));
     }
 
     /// A battery goes in at the use box (as on level_06, where the
@@ -890,6 +1331,50 @@ mod tests {
         assert_eq!(container.use_point(), container.position);
     }
 
+    /// A core names its containers (with the times their objects give) and its pool; a core that
+    /// names neither has no entry, and a container no object has keeps its name with no times.
+    #[test]
+    fn a_core_names_its_containers_with_their_times_and_its_pool() {
+        let json = serde_json::json!({
+            "levelmap_min": [-10.0, 0.0, -10.0],
+            "levelmap_max": [10.0, 1.0, 10.0],
+            "collision_objects": [],
+            "server_objects": {},
+            "client_objects": [
+                { "game_object_type": "artefact_container", "full_name": "af/c1", "position": [0.0, 0.0, 0.0],
+                  "artefacts_search_time_sec": 6, "artefacts_cooldown_time_sec": 80, "collision_geometries": [] },
+                { "game_object_type": "generic_anomaly_core", "full_name": "core", "position": [0.0, 0.0, 0.0],
+                  "artefact_containers": ["af/c1", "af/missing"],
+                  "artefacts": [ { "dict_id": 76, "count": 5 }, { "dict_id": 74, "count": 2 } ],
+                  "states": [] },
+                { "game_object_type": "generic_anomaly_core", "full_name": "bare", "position": [1.0, 0.0, 0.0], "states": [] },
+            ],
+        });
+        let config = binary_config_parser::BinaryConfig::parse_json(&json);
+        let root = ConfigValue::parse(config.as_bytes()).unwrap();
+        let map = MapData::from_config("test/day_4", &root).unwrap();
+        assert_eq!(map.anomalies.len(), 2);
+        assert_eq!(
+            map.artefact_cores,
+            vec![ArtefactCore {
+                core: "core".into(),
+                pool: vec![(76, 5), (74, 2)],
+                containers: vec![
+                    ArtefactContainer {
+                        name: "af/c1".into(),
+                        search_s: 6.0,
+                        cooldown_s: 80.0,
+                    },
+                    ArtefactContainer {
+                        name: "af/missing".into(),
+                        search_s: 0.0,
+                        cooldown_s: 0.0,
+                    },
+                ],
+            }]
+        );
+    }
+
     #[test]
     fn reads_objectives_from_a_project() {
         let config = binary_config_parser::BinaryConfig::parse_json(&project_json());
@@ -903,7 +1388,7 @@ mod tests {
         assert!(use_box.contains(Vec3::new(4.5, 1.2, 5.5)));
         assert!(!use_box.contains(Vec3::new(4.0, 1.0, 3.5)));
         assert_eq!(map.battery_spawners[0].item, Vec3::new(0.5, 0.2, 0.5));
-        assert_eq!(map.zones.len(), 2);
+        assert_eq!(map.zones.len(), 4, "the pool, the resupply and two effect zones");
         let pool = &map.zones[0];
         assert_eq!(
             (pool.kind, pool.damage_type.as_str()),
@@ -1006,8 +1491,7 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
                 Vec3::new(0.0, 0.0, 1.0),
             ],
-            triangles: vec![[0, 1, 2]],
-            walker: vec![WalkerBehaviour::Walk],
+            faces: vec![Face::unknown([0, 1, 2], WalkerBehaviour::Walk)],
             primitives: 0,
         };
         let map = MapData {
@@ -1035,6 +1519,54 @@ mod tests {
         assert_eq!(walker[0].walker, WalkerBehaviour::Walk);
         let b = walker[0].v[1];
         assert!((b - Vec3::new(9.0, 1.0, 0.0)).length() < 1e-5, "{b:?}");
+        assert_eq!(map.bullet_triangles().len(), 1);
+    }
+
+    /// A tree whose `walker_collision` the archive lacks: the walking body
+    /// meets its `collision` (the same scale), the bullets as before; a
+    /// model with neither has nothing.
+    #[test]
+    fn a_missing_walker_collision_is_stood_in_for_by_the_models_collision() {
+        let empty = |name: &str| Library {
+            name: name.into(),
+            ..Library::default()
+        };
+        let trunk = Library {
+            name: "resources/models/flora/tree.model/collision#[1.20][1.20][1.20]".into(),
+            vertices: vec![
+                Vec3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 2.0, 0.0),
+                Vec3::new(0.3, 0.0, 0.0),
+            ],
+            faces: vec![Face::unknown([0, 1, 2], WalkerBehaviour::BySlope)],
+            primitives: 0,
+        };
+        let placement = |library: u32, cgroup: u16, cmask: u16| Placement {
+            library,
+            position: Vec3::new(5.0, 0.0, 5.0),
+            rotation: Vec3::ZERO,
+            cgroup,
+            cmask,
+        };
+        let map = MapData {
+            libraries: vec![
+                empty("resources/models/flora/tree.model/walker_collision#[1.20][1.20][1.20]"),
+                trunk,
+                empty("resources/models/flora/bush.model/walker_collision"),
+                // Another scale's collision is not this placement's.
+                empty("resources/models/flora/tree.model/walker_collision"),
+            ],
+            placements: vec![
+                placement(0, 2, 4),
+                placement(1, 8, 16),
+                placement(2, 2, 4),
+                placement(3, 2, 4),
+            ],
+            ..MapData::default()
+        };
+        let walker = map.walker_triangles();
+        assert_eq!(walker.len(), 1, "the trunk, once");
+        assert!((walker[0].v[1] - Vec3::new(5.0, 2.0, 5.0)).length() < 1e-5);
         assert_eq!(map.bullet_triangles().len(), 1);
     }
 }

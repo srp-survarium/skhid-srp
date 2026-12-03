@@ -19,8 +19,11 @@
 //!    the rule is checked again and the match made at once with this player
 //!    alone, on team 0 against the server's bots, the teams fixed
 //!    (`Matchmaking::seat_solo`): N − 1 bots on its side and N on the
-//!    other (`play::server_bot_teams`), on the map chosen. No rule of two
-//!    parties, of levels or of a gather window; the play counts towards no
+//!    other (`play::server_bot_teams`), on the map chosen. The bots wear
+//!    the equipment of the player's tier (`loadouts::BotTier::of_gear` of
+//!    its equipment level, `matchmaking::gear_level`: 0-5 → bots of level
+//!    4-5, 6-10 → 9-10, 11-15 → 13-15; `docs/notes/pvb-tiers.md`). No rule
+//!    of two parties, of levels or of a gather window; the play counts towards no
 //!    map rotation. A Play whose hold ran out within [`EXPIRED_REFUSED`]
 //!    is refused (`st_cant_change_ready_state`) and never goes into a
 //!    room: the player meant bots.
@@ -28,7 +31,10 @@
 //! A match against bots takes no late joiner (its teams are fixed:
 //! `play::late_admission`). Its rewards are
 //! `session::v026g::rewards`' for `vs_bots`: [`SRP_PVB_PAY`] of the silver
-//! and experience, no quest, no daily bonus, no rating. The match server
+//! and experience, no quest, no daily bonus, no rating; and nothing at all
+//! unless the match came to its own end (the mode's rule or the time limit)
+//! with its player in it: left, lost or stalled, it pays nothing
+//! (`rewards::Reward::forfeited`). The match server
 //! ends it when its player stops uploading the worlds it is asked for
 //! (`SRP_PVB_STALL_S`), and keeps one bots' map in memory for each match
 //! that may run (`SRP_PVB_MAX_MATCHES`).
@@ -40,7 +46,8 @@
 //! it is in a match, sent to one, or has a place in one (4); it waits with
 //! its clan team (3); it is in a squad with others (2); it is in
 //! its clan's team (9); its equipment level (the client's, of the kits it
-//! can play: `matchmaking::gear_level`) is over [`Config::max_gear`] (1);
+//! can play: `matchmaking::gear_level`) is over [`Config::max_gear`] (1:
+//! never by default, the highest level there is);
 //! a planned maintenance is 30 minutes away or less (8); as many matches
 //! against bots run, or are held for players who chose one, as
 //! [`Config::max_matches`] (7).
@@ -49,10 +56,12 @@
 //!
 //! | Setting | Default | What | Read by |
 //! |---|---|---|---|
-//! | `SRP_PVB` | off | the mode is offered (`on`) | the lobby, the match server |
+//! | `SRP_PVB` | on | `off`: the mode is not offered | the lobby, the match server |
 //! | `SRP_PVB_MAX_MATCHES` | 5 | the most matches against bots at once (private rooms' with bots too, `rooms`), 1 to 20; the match server keeps up to that many bots' maps in memory | the lobby, the match server |
-//! | `SRP_PVB_PAY` | 0.5 | the share of a match's silver and experience it pays, 0 to 1 | the rewards (`session::v026g::pvb`) |
+//! | `SRP_PVB_RUSHER_KIT` | `9-10=alt,13-15=smg` | what the rusher bots of tiers 9-10 and 13-15 wear: the owner's `9-10=alt,13-15=smg` when unset; `control` (the old kit: the SPAS-12 with buckshot), `smg` (the tier's SMG: `sr2m`, `fn_p90`), `alt` (`ump45`, `kriss_vector`), `slug` / `helmet` (the SPAS-12 with slugs / buckshot and the SMG kit's helmet); one word for both tiers or `9-10=alt,13-15=smg`; a kit whose items the game data lacks is the old kit (`loadouts::RusherKit`) | the lobby |
+//! | `SRP_PVB_PAY` | 0.25 | the share of a match's silver and experience it pays, 0 to 1; only a match played to its own end pays | the rewards (`session::v026g::pvb`) |
 //! | `SRP_PVB_STALL_S` | 60 | a match whose only player uploads no world it is asked for this long is over, 10 to 3600 | the match server |
+//! | `SRP_PVB_WORLD_MS` | 2000 | while the bots play, a world is asked for this often, ms, 250 to 2000 (client-test plays: denser worlds in the recording) | the match server |
 //!
 //! [`SRP_PVB_PAY`]: session::v026g::pvb::pay
 
@@ -60,6 +69,7 @@ use std::time::{Duration, Instant};
 
 use session::v026g::{matchmaking, quests};
 use session::{LockExt, QueuePool};
+use survarium::v026g::loadouts::{Masks, RusherKits};
 use survarium::v026g::lobby::requests::id;
 use survarium::v026g::lobby::rooms::rules;
 use survarium::v026g::lobby::{self, PvbCode, PvbMap, PvbNumbers, PvbStatus};
@@ -72,30 +82,12 @@ use super::core::{Core, Who};
 /// Play-like press it could not carry out (the clan team's ready, `clans`).
 pub(super) const PLAY_REFUSED: &str = "st_cant_change_ready_state";
 
-/// The maps offered, by `maps_dict` id (the owner's list of 2026-10-16):
-/// the day of each of the eight levels in batteries (mode 2: 61 Rudnya to
-/// 103) and in Team Deathmatch (mode 4: 117 to 138). No timed batteries
-/// (mode 3), no Research (mode 5: the server's bots play modes 2 to 4) or
-/// Artifact Hunt (mode 13), no London (level 9, maps 181 to 183) and no
-/// level 88. The movie shows only the maps the status lists.
-pub const MAPS: [MapId; 16] = [
-    MapId::new(61),
-    MapId::new(67),
-    MapId::new(73),
-    MapId::new(79),
-    MapId::new(85),
-    MapId::new(91),
-    MapId::new(97),
-    MapId::new(103),
-    MapId::new(117),
-    MapId::new(120),
-    MapId::new(123),
-    MapId::new(126),
-    MapId::new(129),
-    MapId::new(132),
-    MapId::new(135),
-    MapId::new(138),
-];
+/// The maps offered against the server's bots ([`session::v026g::pvb::MAPS`]):
+/// the day of each of the eight levels in batteries (mode 2: 61 Rudnya to 103)
+/// and in Team Deathmatch (mode 4: 117 to 138). The movie shows only the maps
+/// the status lists, and private rooms with bots are restricted to these same
+/// 16 maps.
+pub use session::v026g::pvb::MAPS;
 /// The map the movie shows first (the team sizes and the size it shows first: `PvbRules`).
 pub const DEFAULT_MAP: MapId = MapId::new(61);
 /// How long a choice is held for the player's Play.
@@ -107,25 +99,79 @@ pub const EXPIRED_REFUSED: Duration = Duration::from_secs(30);
 /// The mode's settings in the lobby.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Config {
-    /// `SRP_PVB` (default off).
+    /// `SRP_PVB` (default on).
     pub enabled: bool,
     /// The highest equipment level let in (`PvbRules::max_gear`).
     pub max_gear: u8,
     /// `SRP_PVB_MAX_MATCHES` (default 5).
     pub max_matches: usize,
+    /// `SRP_PVB_RUSHER_KIT` (default `9-10=alt,13-15=smg`, the owner's; `control` is the old table): the kit the
+    /// rusher bots of each tier wear; `SRP_PVB_MASKS` (default `top`; `off`): whether every bot wears the respirator
+    /// the top players of its tier wear.
+    pub rusher_kits: RusherKits,
     /// The maps a private room with bots may hold ([`bot_maps`]); none with
     /// the mode off.
     pub bot_maps: Vec<MapId>,
+    /// [A197] Which maps have the bots' built files ([`MapFiles`]): only those are offered or played against bots.
+    pub map_files: MapFiles,
+}
+
+/// [A197] Which bots' maps have their built files (the grid, the sight tree and the tactics the match server reads at
+/// load): the match server builds no map at load, so a map without them is neither offered nor played against bots.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MapFiles {
+    /// Not checked: every map (the lobby's own tests, which run no match server).
+    Unchecked,
+    /// Named by the match server's store ([`BuiltMaps`]); a lobby that was given none offers no bots' map.
+    Checked(BuiltMaps),
+}
+
+/// [A197] The built files of the bots' maps, as the match server's store names them at its keys (`srp` asks it at its
+/// start: `match_server::v026g::bot_map_files`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BuiltMaps {
+    /// The built folder (`SRP_MAPDATA_BUILT`); `None`: none, so no map has its files.
+    pub dir: Option<std::path::PathBuf>,
+    /// Each map's project (`level_01/day_4`) and the names of its three files, or why they could not be named.
+    pub files: Vec<(String, Result<[String; 3], String>)>,
+}
+
+impl BuiltMaps {
+    /// Whether `project`'s three files are in the built folder now; else why not (the file it lacks).
+    pub fn ready(&self, project: &str) -> Result<(), String> {
+        let dir = self.dir.as_ref().ok_or("no built folder (SRP_MAPDATA_BUILT=off or SRP_MAPDATA_DIR unset)")?;
+        let names = match self.files.iter().find(|(p, _)| p == project) {
+            None => return Err("its built files were not named at the start".into()),
+            Some((_, Err(why))) => return Err(why.clone()),
+            Some((_, Ok(names))) => names,
+        };
+        match names.iter().map(|name| dir.join(name)).find(|path| !path.is_file()) {
+            Some(path) => Err(format!("{} is not there", path.display())),
+            None => Ok(()),
+        }
+    }
+}
+
+impl MapFiles {
+    /// Whether `map` has its built files now ([`BuiltMaps::ready`]).
+    pub fn ready(&self, map: &MapMode) -> Result<(), String> {
+        match self {
+            Self::Unchecked => Ok(()),
+            Self::Checked(built) => built.ready(map.project),
+        }
+    }
 }
 
 impl Default for Config {
-    /// Off; the owner's numbers.
+    /// On; the owner's numbers.
     fn default() -> Self {
         Self {
-            enabled: false,
+            enabled: session::v026g::pvb::DEFAULT_ENABLED,
             max_gear: rules().pvb.max_gear,
             max_matches: session::v026g::pvb::DEFAULT_MAX_MATCHES,
+            rusher_kits: RusherKits::owners(),
             bot_maps: Vec::new(),
+            map_files: MapFiles::Unchecked,
         }
     }
 }
@@ -133,7 +179,30 @@ impl Default for Config {
 impl Config {
     /// The environment's.
     pub fn from_env() -> Self {
-        let enabled = session::v026g::pvb::enabled();
+        let mut rusher_kits = match std::env::var("SRP_PVB_RUSHER_KIT") {
+            Ok(value) => parse_rusher_kits(&value).unwrap_or_else(|why| {
+                log::error!("SRP_PVB_RUSHER_KIT is `{value}` ({why}). Using the owner's kits");
+                RusherKits::owners()
+            }),
+            Err(_) => RusherKits::owners(),
+        };
+        // The respirator is the owner's unless the environment says `off`: a kit set alone does not take it away.
+        rusher_kits.masks = match std::env::var("SRP_PVB_MASKS") {
+            Ok(value) if !value.trim().is_empty() => Masks::parse(&value).unwrap_or_else(|why| {
+                log::error!("SRP_PVB_MASKS is `{value}` ({why}). Using the top players'");
+                Masks::TopPlayers
+            }),
+            _ => Masks::TopPlayers,
+        };
+        // [A372] The bots' skills, resolved against the players' tree once and logged; a build the tree refuses starts no bots.
+        let enabled = session::v026g::pvb::enabled()
+            && match survarium::v026g::bot_skills::BotBuilds::shared() {
+                Ok(_) => true,
+                Err(refused) => {
+                    log::error!("Player vs Bots is off: {refused}");
+                    false
+                }
+            };
         let dir = std::env::var("SRP_MAPDATA_DIR").ok();
         let dir = dir
             .as_deref()
@@ -143,18 +212,22 @@ impl Config {
             enabled,
             max_gear: rules().pvb.max_gear,
             max_matches: session::v026g::pvb::max_matches(),
+            rusher_kits,
             bot_maps: match (enabled, dir) {
-                (true, Some(dir)) => bot_maps(maps::playable(), std::path::Path::new(dir)),
+                (true, Some(dir)) => bot_maps(offered_maps(), std::path::Path::new(dir)),
                 _ => Vec::new(),
             },
+            // [A197] None named until the match server's store names them (`srp`, [`Config::with_built`]).
+            map_files: MapFiles::Checked(BuiltMaps::default()),
         };
         if config.enabled {
             log::info!(
                 "Player vs Bots is on: equipment level {} at most, {} matches at once, pay {} of \
-                 silver and experience; {} maps for rooms with bots",
+                 silver and experience, rusher kits {:?}; {} maps for rooms with bots",
                 config.max_gear,
                 config.max_matches,
                 session::v026g::pvb::pay(),
+                config.rusher_kits,
                 config.bot_maps.len()
             );
         }
@@ -162,25 +235,94 @@ impl Config {
     }
 }
 
-/// The maps of `maps` the server's bots play: in the modes they play
-/// (batteries, timed batteries, Team Deathmatch, and a free-for-all, which
-/// they play as a Team Deathmatch with no teammates: not Research, which
-/// the match server refuses them, nor Artifact Hunt or Catch the Battery, whose rules they do not
-/// know, nor Blackout, which Play vs Bots never offered) and with a bots'
-/// map in `dir` (`SRP_MAPDATA_DIR`, the match server's: without one its
-/// bots only run their script).
+impl Config {
+    /// [A197] With the bots' built files `built` (`srp` names them through the match server's store at its start): the maps
+    /// against bots, offered and in rooms, are those whose files are there. Logs the maps offered and, as ERROR, each map
+    /// left out with the file it lacks.
+    pub fn with_built(self, built: BuiltMaps) -> Self {
+        let map_files = MapFiles::Checked(built);
+        let bot_maps: Vec<MapId> = self
+            .bot_maps
+            .iter()
+            .copied()
+            .filter(|&id| {
+                MAPS.contains(&id)
+                    && maps::map_mode(id)
+                        .is_some_and(|map| bots_play(map.mode) && map_files.ready(map).is_ok())
+            })
+            .collect();
+        if self.enabled {
+            let mut offered = Vec::new();
+            for map in offered_maps().filter(|map| map.is_playable()) {
+                match map_files.ready(map) {
+                    Ok(()) => offered.push(map.id),
+                    Err(why) => log::error!("Player vs Bots: map {} ({}) is not offered: {why}", map.id, map.project),
+                }
+            }
+            log::info!(
+                "Player vs Bots: {} of {} maps offered, with their bots' built files: {offered:?}; {} maps for rooms with bots",
+                offered.len(),
+                MAPS.len(),
+                bot_maps.len()
+            );
+        }
+        Self { bot_maps, map_files, ..self }
+    }
+
+    /// [A197] The maps a room with bots may hold now: [`Self::bot_maps`] restricted to the offered PvB maps
+    /// ([`MAPS`]) in the bots' modes ([`bots_play`]: a setting that names another is not taken) whose bots' built
+    /// files are there at this call; empty when the mode is off.
+    pub fn bot_maps_ready(&self) -> Vec<MapId> {
+        if !self.enabled {
+            return Vec::new();
+        }
+        self.bot_maps
+            .iter()
+            .copied()
+            .filter(|&id| {
+                MAPS.contains(&id)
+                    && maps::map_mode(id)
+                        .is_some_and(|map| bots_play(map.mode) && self.map_files.ready(map).is_ok())
+            })
+            .collect()
+    }
+}
+
+/// `SRP_PVB_RUSHER_KIT`: empty is the default (the owner's kits); else one kit
+/// for both tiers (`alt`, or `control` for the old table) or a kit a tier
+/// (`9-10=alt,13-15=smg`; a tier left out keeps the old table's).
+fn parse_rusher_kits(value: &str) -> Result<RusherKits, String> {
+    if value.trim().is_empty() {
+        return Ok(RusherKits::owners());
+    }
+    let kits = RusherKits::parse(value)?;
+    // [A267] The bench's calibration kits are not the players' opponents'.
+    match [kits.mid, kits.high].into_iter().find(|kit| kit.bench_only()) {
+        Some(kit) => Err(format!("`{}` is a bench-only kit", kit.name())),
+        None => Ok(kits),
+    }
+}
+
+/// The maps of `maps` the server's bots play: only the offered Player vs Bots
+/// maps ([`MAPS`]) in the modes they play (batteries and Team Deathmatch: not
+/// timed batteries, Research, Free for All, Freeze Tag, Artifact Hunt, Catch
+/// the Battery or Blackout, nor evening/rain/other levels outside [`MAPS`])
+/// and with a bots' map in `dir` (`SRP_MAPDATA_DIR`, the match server's:
+/// without one its bots only run their script).
 pub fn bot_maps<'a>(maps: impl Iterator<Item = &'a MapMode>, dir: &std::path::Path) -> Vec<MapId> {
     maps.filter(|map| {
-        matches!(
-            map.mode,
-            maps::GameMode::Batteries
-                | maps::GameMode::TimedBatteries
-                | maps::GameMode::TeamDeathmatch
-                | maps::GameMode::FreeForAll
-        ) && dir.join(mapdata::format::file_name(map.project)).is_file()
+        MAPS.contains(&map.id)
+            && bots_play(map.mode)
+            && dir.join(mapdata::format::file_name(map.project)).is_file()
     })
     .map(|map| map.id)
     .collect()
+}
+
+/// Whether the server's bots play `mode` ([`bot_maps`]): batteries and Team Deathmatch; the match server refuses them
+/// in any other (`bots::objective::Mode::of_match`), timed batteries too.
+pub fn bots_play(mode: maps::GameMode) -> bool {
+    matches!(mode, maps::GameMode::Batteries | maps::GameMode::TeamDeathmatch)
 }
 
 /// The offered maps as the dictionary has them: [`MAPS`], each with its
@@ -317,7 +459,7 @@ impl Core<'_> {
             0
         };
         let maps: Vec<PvbMap> = offered_maps()
-            .filter(|map| map.is_playable())
+            .filter(|map| map.is_playable() && self.settings.pvb.map_files.ready(map).is_ok())
             .map(|map| PvbMap {
                 map_id: map.id,
                 level: map.level,
@@ -352,6 +494,15 @@ impl Core<'_> {
         self.pvb_holds.remove(&who.account_id);
         let choice = lobby::pvb_choice(start).filter(|(size, map_id)| {
             rules().pvb.sizes.contains(size) && offered_maps().any(|map| map.id == *map_id)
+        });
+        // [A197] A map whose bots' built files are not there is not played against bots (not offered: a choice of it is a
+        // race with the files' removal).
+        let choice = choice.filter(|&(_, map_id)| match maps::map_mode(map_id).map(|map| self.settings.pvb.map_files.ready(map)) {
+            Some(Err(why)) => {
+                log::error!("{}: vs bots on map {map_id}: refused, its bots' built files are not there: {why}", who.name);
+                false
+            }
+            _ => true,
         });
         let fit = match choice {
             None => Err(PvbCode::UnknownChoice),
@@ -392,6 +543,18 @@ impl Core<'_> {
         }
     }
 
+    /// [A197] `map_id` if its bots' built files are there, else the first offered map whose files are (the default map
+    /// first); else why `map_id` has none.
+    fn pvb_map_with_files(&self, map_id: MapId) -> Result<MapId, String> {
+        let files = &self.settings.pvb.map_files;
+        let ready = |id: MapId| maps::map_mode(id).is_some_and(|map| map.is_playable() && files.ready(map).is_ok());
+        if ready(map_id) {
+            return Ok(map_id);
+        }
+        let why = maps::map_mode(map_id).map_or_else(|| "no such map".to_owned(), |map| files.ready(map).err().unwrap_or_default());
+        std::iter::once(DEFAULT_MAP).chain(MAPS).find(|&id| ready(id)).ok_or(why)
+    }
+
     /// Play with a choice held (`hold`, live): the rule is checked again,
     /// and the match is made at once with this player alone against the
     /// server's bots (`play::launch` takes the choice). Otherwise the Play
@@ -412,6 +575,23 @@ impl Core<'_> {
             refuse(self, format!("{}; code {}", why(code), code as u8));
             return;
         }
+        // [A197] Its map's bots' built files gone since the choice: another offered map that has them, else no match.
+        let hold = match self.pvb_map_with_files(hold.map_id) {
+            Ok(map_id) if map_id == hold.map_id => hold,
+            Ok(map_id) => {
+                log::error!(
+                    "{}: Play vs bots on map {}: its bots' built files are not there; played on map {map_id} instead",
+                    who.name,
+                    hold.map_id
+                );
+                Hold { map_id, ..hold }
+            }
+            Err(why) => {
+                log::error!("{}: Play vs bots on map {}: no offered map has its bots' built files ({why})", who.name, hold.map_id);
+                refuse(self, "no map has its bots' built files".to_owned());
+                return;
+            }
+        };
         let Some(pool) = self.pool_for_sessions([who.session_id]) else {
             refuse(self, "its game's revision is not known".to_owned());
             return;
@@ -513,13 +693,17 @@ mod tests {
     #[test]
     fn the_settings_read_as_documented() {
         let config = Config::default();
-        assert!(!config.enabled);
-        assert_eq!(config.max_gear, rules().pvb.max_gear);
+        assert!(config.enabled, "on unless SRP_PVB says off");
+        assert_eq!(
+            (config.max_gear, config.max_matches),
+            (rules().pvb.max_gear, 5)
+        );
         assert!(config.bot_maps.is_empty());
     }
 
-    /// The bots play a map of their modes with a bots' map file, nothing
-    /// else: every map has one here but those in batteries.
+    /// The bots play only the 16 offered PvB maps ([`MAPS`]) in their modes with
+    /// a bots' map file, nothing else: every map has one here but those in
+    /// batteries.
     #[test]
     fn the_bots_play_their_modes_maps_with_a_file() {
         let dir = std::env::temp_dir().join(format!("srp-bot-maps-{}", std::process::id()));
@@ -534,26 +718,67 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
         let expected: Vec<MapId> = maps::playable()
             .filter(|map| {
-                matches!(
-                    map.mode,
-                    maps::GameMode::Batteries
-                        | maps::GameMode::TimedBatteries
-                        | maps::GameMode::TeamDeathmatch
-                        | maps::GameMode::FreeForAll
-                ) && with_file.iter().any(|other| other.project == map.project)
+                MAPS.contains(&map.id)
+                    && matches!(
+                        map.mode,
+                        maps::GameMode::Batteries | maps::GameMode::TeamDeathmatch
+                    )
+                    && with_file.iter().any(|other| other.project == map.project)
             })
             .map(|map| map.id)
             .collect();
         assert!(!found.is_empty());
         assert_eq!(found, expected);
-        // A free-for-all is one of their modes, with a file of its own
-        // project (none is in the release's bot data: `offered_maps`);
-        // Blackout is not, file or no file.
+        assert!(found.iter().all(|id| MAPS.contains(id)));
+        // Playable Batteries/TDM maps outside the 16 offered maps (evening,
+        // rain, London, 0.21, STALKER) are excluded even with a file on disk.
+        let unoffered_tdm: Vec<MapId> = maps::playable_in(maps::GameMode::TeamDeathmatch)
+            .filter(|map| !MAPS.contains(&map.id))
+            .map(|map| map.id)
+            .collect();
+        assert!(!unoffered_tdm.is_empty());
+        assert!(unoffered_tdm.iter().all(|id| !found.contains(id)));
+        let config = Config {
+            bot_maps: unoffered_tdm.clone(),
+            ..Config::default()
+        };
+        assert!(config.bot_maps_ready().is_empty());
+        let disabled = Config {
+            enabled: false,
+            bot_maps: MAPS.to_vec(),
+            ..Config::default()
+        };
+        assert!(disabled.bot_maps_ready().is_empty());
+        // A free-for-all is none of their modes (the match server refuses
+        // bots in one), nor Blackout, file or no file.
         let of = |mode| maps::playable_in(mode).map(|map| map.id).collect::<Vec<MapId>>();
         let free_for_all = of(maps::GameMode::FreeForAll);
         assert!(!free_for_all.is_empty());
-        assert!(free_for_all.iter().all(|id| found.contains(id)));
+        assert!(free_for_all.iter().all(|id| !found.contains(id)));
         assert!(of(maps::GameMode::Blackout).iter().all(|id| !found.contains(id)));
+    }
+
+    /// Timed batteries are none of the bots' modes (the match server refuses
+    /// them there): a map of it with a bots' map file is not theirs, for a
+    /// room with bots neither.
+    #[test]
+    fn the_bots_play_no_timed_batteries() {
+        assert!(!bots_play(maps::GameMode::TimedBatteries));
+        let timed: Vec<&MapMode> = maps::playable_in(maps::GameMode::TimedBatteries).collect();
+        assert!(!timed.is_empty());
+        let dir = std::env::temp_dir().join(format!("srp-bot-maps-timed-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for map in &timed {
+            std::fs::write(dir.join(mapdata::format::file_name(map.project)), b"").unwrap();
+        }
+        let found = bot_maps(timed.iter().copied(), &dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(found.is_empty(), "{found:?}");
+        let config = Config {
+            bot_maps: timed.iter().map(|map| map.id).collect(),
+            ..Config::default()
+        };
+        assert!(config.bot_maps_ready().is_empty());
     }
 
     /// Artifact Hunt is none of the bots' modes, as Research: a map of it
@@ -562,7 +787,9 @@ mod tests {
     fn the_bots_play_no_artefact_hunt() {
         let dir = std::env::temp_dir().join(format!("srp-bot-maps-hunt-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let tdm = maps::playable_in(maps::GameMode::TeamDeathmatch).next().unwrap();
+        let tdm = offered_maps()
+            .find(|map| map.mode == maps::GameMode::TeamDeathmatch)
+            .unwrap();
         std::fs::write(dir.join(mapdata::format::file_name(tdm.project)), b"").unwrap();
         let hunt = MapMode {
             mode: maps::GameMode::ArtefactHunt,
@@ -571,5 +798,35 @@ mod tests {
         let found = bot_maps([tdm, &hunt].into_iter(), &dir);
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(found, [tdm.id]);
+    }
+
+    /// The rusher kit setting: the owner's kits (`alt` at 9-10, `smg` at 13-15, the top players' respirator) unless set, `control`
+    /// for the old table, one word for both tiers, or the per-tier form the RK sweep's pick is given in.
+    #[test]
+    fn the_rusher_kit_setting_is_the_owners_unless_set_and_reads_a_kit_a_tier() {
+        use survarium::v026g::loadouts::{BotTier, Masks, RusherKit};
+        let owners = RusherKits::owners();
+        assert_eq!((owners.of(BotTier::Mid), owners.of(BotTier::High), owners.masks), (RusherKit::Alt, RusherKit::Smg, Masks::TopPlayers));
+        assert_eq!(Config::default().rusher_kits, owners);
+        assert_eq!(parse_rusher_kits(""), Ok(owners));
+        assert_eq!(parse_rusher_kits("  "), Ok(owners));
+        let off = RusherKits::both(RusherKit::Control);
+        assert_eq!(parse_rusher_kits("control"), Ok(off));
+        let picked = parse_rusher_kits("9-10=alt,13-15=smg").unwrap();
+        assert_eq!(picked.of(BotTier::Mid), RusherKit::Alt);
+        assert_eq!(picked.of(BotTier::High), RusherKit::Smg);
+        assert_eq!(picked.of(BotTier::Low), RusherKit::Control);
+        assert_eq!(
+            parse_rusher_kits(" 9-10 = alt , 13-15 = smg "),
+            Ok(picked),
+            "spaces around the words are let"
+        );
+        let one_tier = parse_rusher_kits("13-15=smg").unwrap();
+        assert_eq!(one_tier.of(BotTier::Mid), RusherKit::Control);
+        assert_eq!(one_tier.of(BotTier::High), RusherKit::Smg);
+        assert!(parse_rusher_kits("9-10=nope").is_err());
+        // [A267] The bench's calibration kits are refused.
+        assert!(parse_rusher_kits("mg").is_err());
+        assert!(parse_rusher_kits("13-15=pistol").is_err());
     }
 }

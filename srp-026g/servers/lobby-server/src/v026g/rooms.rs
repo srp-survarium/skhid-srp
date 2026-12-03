@@ -317,6 +317,7 @@ impl Core<'_> {
             .extra_maps
             .iter()
             .filter(|id| !pool.contains(id));
+        let bot_maps = self.settings.pvb.bot_maps_ready();
         let entries: Vec<(maps::Build, PoolEntry)> = pool
             .iter()
             .map(|id| (*id, false))
@@ -329,7 +330,7 @@ impl Core<'_> {
                     weather: map.weather,
                     mode: map.mode.lobby_number(),
                     extra,
-                    bots: self.settings.pvb.bot_maps.contains(&id),
+                    bots: bot_maps.contains(&id),
                 };
                 Some((map.build, entry))
             })
@@ -703,7 +704,7 @@ impl Core<'_> {
                 };
                 let code = match self
                     .room_fit(who)
-                    .and(if self.settings.pvb.bot_maps.is_empty() {
+                    .and(if self.settings.pvb.bot_maps_ready().is_empty() {
                         Err(RoomCode::Bad)
                     } else {
                         Ok(())
@@ -1063,7 +1064,7 @@ impl Core<'_> {
                     },
                     &entries,
                     &default,
-                    &self.settings.pvb.bot_maps,
+                    &self.settings.pvb.bot_maps_ready(),
                     self.settings.rooms.max_rooms,
                     now,
                     &mut |bound| rng.below(bound as u32) as usize,
@@ -1081,7 +1082,7 @@ impl Core<'_> {
                         min_players: 2 * spec.min_side,
                     },
                     pool,
-                    &self.settings.pvb.bot_maps,
+                    &self.settings.pvb.bot_maps_ready(),
                     self.settings.rooms.max_rooms,
                     &mut |bound| rng.below(bound as u32) as usize,
                 )?
@@ -2338,14 +2339,45 @@ impl Core<'_> {
             return;
         }
         // A room with bots plays only while the server's bots may play
-        // one more match (`pvb`: the mode on, under its most at once).
-        if door.kind() == wire::RoomKind::WithBots
-            && (!self.settings.pvb.enabled
-                || self.pvb_running() + self.pvb_held(0, now) >= self.settings.pvb.max_matches)
-        {
-            log::info!("Room {key}: no match now, as many bot matches run as the server allows");
-            self.rooms.not_started(key, now);
-            return;
+        // one more match (`pvb`: the mode on, under its most at once), and
+        // only on an offered PvB map whose bots' built files are still ready.
+        if door.kind() == wire::RoomKind::WithBots {
+            if !self.settings.pvb.enabled
+                || self.pvb_running() + self.pvb_held(0, now) >= self.settings.pvb.max_matches
+            {
+                log::info!("Room {key}: no match now, as many bot matches run as the server allows");
+                self.rooms.not_started(key, now);
+                return;
+            }
+            let map = played.map();
+            if !super::pvb::MAPS.contains(&map.id) || !super::pvb::bots_play(map.mode) {
+                log::error!(
+                    "Room {key}: refusing to start with bots on unsupported map {} ({}, {:?})",
+                    map.id,
+                    map.project,
+                    map.mode
+                );
+                self.rooms.not_started(key, now);
+                return;
+            }
+            if let Err(why) = self.settings.pvb.map_files.ready(map) {
+                log::error!(
+                    "Room {key}: no match with bots on map {} ({}): its bots' built files are not ready ({why})",
+                    map.id,
+                    map.project
+                );
+                self.rooms.not_started(key, now);
+                return;
+            }
+            if !self.settings.pvb.bot_maps_ready().contains(&map.id) {
+                log::error!(
+                    "Room {key}: refusing to start with bots on map {} ({}): not in bot_maps_ready",
+                    map.id,
+                    map.project
+                );
+                self.rooms.not_started(key, now);
+                return;
+            }
         }
         // A free-for-all (`docs/notes/ffa.md`) and every mode of each for himself (Catch the
         // Battery) takes the room's members as a match of two teams does: no most players of its

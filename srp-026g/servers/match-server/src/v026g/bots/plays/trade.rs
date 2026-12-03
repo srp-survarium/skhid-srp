@@ -13,6 +13,9 @@
 
 use super::*;
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
+use crate::v026g::bots::group::{Count, NotCover, count, cover_ok};
+use crate::v026g::bots::tactics::SpotQuery;
+use crate::v026g::bots::tuning::GroupUp;
 
 pub const NUMBERS: &[(&str, f32)] = &[
     // A death this recent is traded, seconds.
@@ -115,62 +118,498 @@ fn shot_from_afar(cx: &Ctx, at: Vec3, time: u32) -> bool {
             .any(|t| t.at.distance_xz(at) <= killer_m)
 }
 
+/// A held spot with at least this many kills is a line no trade goes into
+/// (K3): his second kill from one spot proves the lane. One kill keeps the
+/// trade on the spot, the fast trade behind 46 % of the live humans' stops
+/// of a holder (`an-anticamper.md` §2.5).
+pub const PROVEN_KILLS: usize = 2;
+
+/// A bot this near the partner's death still trades it in a held line, m:
+/// the fast trade from close by (the live humans' stopping killer was within
+/// 25 m of the 2nd victim in 45-46 % of stops, `an-anticamper.md` §2.5,
+/// §8.1). Refusing those too cut the trades that killed the holder by 35 %
+/// (p1-bench 631feece, 108 -> 70).
+pub const NEAR_TRADE_M: f32 = 25.0;
+
+/// Whether the trade to `at` is refused for a held line
+/// (`ThreatTuning::trade_out_of_lines`): `at` lies in the lanes of a held
+/// spot that killed twice or more, and the bot is farther than
+/// [`NEAR_TRADE_M`] from it, so it would walk into his lane to get there:
+/// the 3 s pair the owner kills (18 % of his kills against 3.5-3.9 % live,
+/// `an-anticamper.md` §8.2).
+fn in_held_line(cx: &Ctx, at: Vec3) -> bool {
+    at.distance_xz(cx.me.feet) > NEAR_TRADE_M
+        && cx.team.threat.held.iter().any(|l| l.kills >= PROVEN_KILLS && l.covers(at))
+}
+
+/// [A396] A trade reaches the killer from at most this distance to the body, m: the A396 finding's own cut (of 243 trades in
+/// the five reference matches, 120 started over 25 m away and 2 of those reached the killer; the A396 row of `TASKS.md`). The
+/// finding measured the trader's straight ground distance to the trade's spot at the take (`math.hypot` over x and z,
+/// `owner-5/scripts/fights/f9_more.py`), so the bound is that distance, not a path one (`Ctx::path_dist` is at least 1.25
+/// times it) nor one to the killer.
+pub const TRADE_REACH_M: f32 = 25.0;
+
+/// [A396] Whether the bot is within [`TRADE_REACH_M`] of the trade's spot `body`, by the straight ground distance as the finding
+/// measured it.
+fn reaches_in_time(cx: &Ctx, body: Vec3) -> bool {
+    cx.me.feet.distance_xz(body) <= TRADE_REACH_M
+}
+
+/// [fix-team 3 `threat.support`] The mate whose fight this bot answers, if one is due, and this bot is in no fight itself:
+/// the fight the commander gave this bot (`TeamKnowledge::answers`: each fight the nearest free mover within `answer_m`).
+///
+/// The enemy's place is the bot's own memory's ([`Ctx::known_place`]); not known, no cover (counted).
+fn fight_to_answer(cx: &Ctx) -> Option<Place> {
+    let fighting = &cx.team.fighting;
+    if fighting.iter().any(|f| f.mate == cx.me.place) {
+        return None;
+    }
+    let mate = cx.team.answers.iter().find(|a| a.bot == cx.me.place)?.mate;
+    let enemy = answer_enemy(cx, mate)?;
+    if cx.known_place(enemy).is_none() {
+        count(Count::CoverUnknown);
+        return None;
+    }
+    Some(mate)
+}
+
+/// Whether `at` matches a recent death of `cx.bot.partner` (within `fresh_s + trade_max_s`).
+fn has_partner_death_near(cx: &Ctx, at: Vec3) -> bool {
+    let Some(partner) = cx.bot.partner else {
+        return false;
+    };
+    let window = ((cx.num(PlayKind::Trade, "fresh_s") + cx.num(PlayKind::Trade, "trade_max_s")) * 1000.0) as u32;
+    let feed = cx.view.deaths.iter().filter(|d| d.place == partner).map(|d| (d.at, d.time));
+    let danger = cx.team.danger.iter().filter(|d| d.victim == partner).map(|d| (d.at, d.time));
+    feed.chain(danger)
+        .any(|(pos, time)| time <= cx.now && cx.now - time <= window && pos.distance_xz(at) <= 1.0)
+}
+
+/// Reachable firing spot covering `target_at` for a `TdmStrike::Commit` lead striker,
+/// falling back to `target_at` or `anchor` only when reachable.
+fn strike_commit_spot(cx: &Ctx, target_at: Vec3, anchor: Option<Vec3>, samples: usize, rng: &mut Rng) -> Option<Vec3> {
+    let query = SpotQuery {
+        sight_to: Some(target_at),
+        side: cx.bot.side,
+        samples,
+        ..SpotQuery::ring(target_at, 8.0, 20.0)
+    };
+    cx.tactics
+        .spots(&query, cx.now, 12, rng)
+        .into_iter()
+        .map(|s| s.at)
+        .filter(|&at| {
+            !cx.tactics.in_spawn_area(at, None)
+                && cx.tactics.fine_goal(at, cx.now, cx.bot.side)
+                && cx.can_go(at)
+        })
+        .min_by(|a, b| a.distance_xz(cx.me.feet).total_cmp(&b.distance_xz(cx.me.feet)))
+        .or_else(|| cx.can_go(target_at).then_some(target_at))
+        .or_else(|| anchor.filter(|&a| cx.can_go(a)))
+}
+
 pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if cx.me.carrying.is_some() {
         return;
     }
+    // Coordinated TDM strike (`tdm.strike`): staging during Gather, lead striker during Commit.
+    // Offered in `Rank::Objective` so `Survival` and `Rank::Alarm` (partner death trades) still preempt it.
+    let mut strike_owned_target: Option<TargetRef> = None;
+    let strike_target = if cx.tuning.tdm.strike.is_some() && !cx.bot.dry {
+        match cx.team.tdm_strike.role(cx.me.place) {
+            Some(crate::v026g::bots::tdm_strike::Role::Gather { gather_at, .. }) => {
+                let target = TargetRef::Point(gather_at);
+                strike_owned_target = Some(target);
+                if !cx.set_aside(PlayKind::Trade, target)
+                    && cx.can_go(gather_at)
+                    && cx.tactics.fine_goal(gather_at, cx.now, cx.bot.side)
+                {
+                    out.push(Candidate {
+                        kind: PlayKind::Trade,
+                        target,
+                        rank: Rank::Objective,
+                        score: Score::new(0.82),
+                        why: Explain::default(),
+                        slot: None,
+                    });
+                    Some(target)
+                } else {
+                    None
+                }
+            }
+            Some(crate::v026g::bots::tdm_strike::Role::Commit { anchor, slot_index: 0, .. }) => {
+                let target = TargetRef::Point(anchor);
+                strike_owned_target = Some(target);
+                if !cx.set_aside(PlayKind::Trade, target) {
+                    out.push(Candidate {
+                        kind: PlayKind::Trade,
+                        target,
+                        rank: Rank::Objective,
+                        score: Score::new(0.85),
+                        why: Explain::default(),
+                        slot: None,
+                    });
+                    Some(target)
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        }
+    } else {
+        None
+    };
+    let running_strike = strike_target.is_some()
+        && matches!(cx.bot.current, Some((PlayKind::Trade, t, _)) if Some(t) == strike_target);
+    // [fix-team 3 `threat.support`] A mate's fight, answered before his death: the cover goes to a spot
+    // with a line on the mate's enemy and looks at him, the target the mate fights; a running cover stays a candidate until
+    // its step ends it. Do not churn a running coordinated TDM strike `Trade` with a competing cover offer.
+    if !running_strike && cx.tuning.threat.support.is_some() {
+        let fight_rank = |mut c: Candidate| {
+            c.rank = Rank::Fight;
+            c
+        };
+        if let Some((PlayKind::Trade, target @ TargetRef::Place(_), _)) = cx.bot.current {
+            out.extend(cx.candidate(PlayKind::Trade, target, None).map(fight_rank));
+            return;
+        }
+        if let Some(mate) = fight_to_answer(cx) {
+            out.extend(cx.candidate(PlayKind::Trade, TargetRef::Place(mate), None).map(fight_rank));
+            return;
+        }
+    }
+    let in_committed_push = matches!(cx.team.push, crate::v026g::bots::push::Push::Commit { .. })
+        && cx.team.push.role(cx.me.place).is_some();
     let reach = reach(cx.tuning, cx.bot.current.map(|(kind, _, _)| kind));
-    if let Some((at, time)) = partner_death(cx)
+    if !in_committed_push
+        && let Some((at, time)) = partner_death(cx)
         && at.distance_xz(cx.me.feet) <= reach
         && !shot_from_afar(cx, at, time)
     {
-        out.extend(cx.candidate(PlayKind::Trade, TargetRef::Point(at), None));
-        return;
+        if in_held_line(cx, at) {
+            crate::v026g::bots::threat::count(crate::v026g::bots::threat::Count::TradeRefused);
+        } else if !reaches_in_time(cx, at) && killer_near(cx, at).is_none() {
+            // [A396] Too far to reach in the trade's time, and no known place of the killer to cover: no trade.
+            crate::v026g::bots::threat::count(crate::v026g::bots::threat::Count::TradeTooFar);
+        } else {
+            out.extend(cx.candidate(PlayKind::Trade, TargetRef::Point(at), None));
+            return;
+        }
     }
-    // The running trade stays a candidate until its step ends it.
-    if let Some((PlayKind::Trade, target, _)) = cx.bot.current {
-        out.extend(cx.candidate(PlayKind::Trade, target, None));
+    // The running trade stays a candidate until its step ends it, or its
+    // spot turns out to be in a held line (skipping the strike point handled above,
+    // unreachable points, and stale strike points after phase transitions).
+    if !in_committed_push
+        && let Some((PlayKind::Trade, target, _)) = cx.bot.current
+        && Some(target) != strike_owned_target
+        && cx.point_of(target).is_none_or(|at| !in_held_line(cx, at) && cx.can_go(at))
+    {
+        let stale_strike_point = cx.tuning.tdm.strike.is_some()
+            && matches!(target, TargetRef::Point(pt) if !has_partner_death_near(cx, pt))
+            && (cx.team.tdm_strike.role(cx.me.place).is_some() || !cx.view.objective().has_homes());
+        if !stale_strike_point {
+            out.extend(cx.candidate(PlayKind::Trade, target, None));
+        }
     }
 }
+
+const STRIKE_COMMIT_REPICK_MS: u32 = 3_000;
+const STRIKE_COMMIT_DRIFT_M: f32 = 10.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum State {
-    Trade { until: u32 },
+    /// A partner's death traded until `until`; [A297 `tdm.group`] from `from`, a cover spot round the death that sees the
+    /// killer's known place, instead of the body's spot.
+    Trade { until: u32, from: Option<Vec3> },
+    /// [A297 `tdm.group`] The partner `mate`'s fight with `enemy` covered from `spot` (a second bearing), until the fight has
+    /// been over `linger_s` (since `quiet_since`), or `until` at most.
+    Cover { mate: Place, enemy: Place, spot: Vec3, until: u32, quiet_since: Option<u32> },
+    /// [A297 `tdm.group`] No spot covered the partner's fight: the step gives the play up (set aside a while).
+    NoCover,
+    /// Coordinated TDM strike: staging at `gather_at` out of enemy sight.
+    StrikeGather { gather_at: Vec3, target_at: Vec3 },
+    /// Coordinated TDM strike commit (lead striker): advancing to firing `spot` covering `target_at`.
+    StrikeCommit { enemy: Place, spot: Vec3, target_at: Vec3, repick_at: u32, until: u32 },
 }
 
-pub fn start(_target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
+pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
+    if let Some(rule) = cx.tuning.tdm.strike {
+        match cx.team.tdm_strike.role(cx.me.place) {
+            Some(crate::v026g::bots::tdm_strike::Role::Gather { target: st, gather_at, .. })
+                if target == TargetRef::Point(gather_at) =>
+            {
+                return State::StrikeGather { gather_at, target_at: st.at() };
+            }
+            Some(crate::v026g::bots::tdm_strike::Role::Commit { target: st, anchor, slot_index: 0, .. })
+                if target == TargetRef::Point(anchor) =>
+            {
+                let Some(spot) = strike_commit_spot(cx, st.at(), Some(anchor), 32, rng) else {
+                    return State::NoCover;
+                };
+                return State::StrikeCommit {
+                    enemy: st.enemy(),
+                    spot,
+                    target_at: st.at(),
+                    repick_at: cx.now.saturating_add(STRIKE_COMMIT_REPICK_MS),
+                    until: cx.now.saturating_add((rule.commit_s * 1000.0) as u32),
+                };
+            }
+            _ => {}
+        }
+    }
+    if let (Some(rules), TargetRef::Place(mate)) = (cx.tuning.threat.support, target) {
+        return start_cover(cx, &rules, mate, rng);
+    }
     let s = rng.range(
         cx.num(PlayKind::Trade, "trade_min_s"),
         cx.num(PlayKind::Trade, "trade_max_s"),
     );
+    // [A396] Too far to reach the killer in the trade's time: from a spot that sees his known place,
+    // else where it stands, its view on him.
+    let far = cx
+        .point_of(target)
+        .and_then(|body| killer_near(cx, body).map(|killer| (body, killer)))
+        .filter(|&(body, _)| !reaches_in_time(cx, body));
+    let from = far.map(|(body, killer)| {
+        let rules = GroupUp::default();
+        let spot = cover_spot(cx, &rules, body, killer, rng).unwrap_or(cx.me.feet);
+        crate::v026g::bots::threat::count(crate::v026g::bots::threat::Count::TradeFromCover);
+        log::debug!(
+            "player {} (the server's bot) at {} ms: trade too far ({:.0} m to the body, the killer's known place ({:.1}, {:.1})): \
+             from ({:.1}, {:.1})",
+            cx.me.place,
+            cx.now,
+            cx.me.feet.distance_xz(body),
+            killer.x,
+            killer.z,
+            spot.x,
+            spot.z
+        );
+        spot
+    });
     State::Trade {
         until: cx.now + (s * 1000.0) as u32,
+        from,
     }
 }
 
-pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
-    let num = |name| cx.num(PlayKind::Trade, name);
-    let State::Trade { until } = state;
-    if cx.now >= *until {
-        return Step::Done("traded or broke off");
-    }
-    let Some(spot) = cx.point_of(target) else {
-        return Step::Failed("no spot to trade on");
-    };
-    // The killer: the known enemy nearest the spot.
-    let killer = cx
-        .memory
+/// The known enemy nearest `spot` within `killer_m`: the killer.
+fn killer_near(cx: &Ctx, spot: Vec3) -> Option<Vec3> {
+    cx.memory
         .tracks()
         .iter()
-        .filter(|t| t.at.distance_xz(spot) <= num("killer_m"))
+        .filter(|t| t.at.distance_xz(spot) <= cx.num(PlayKind::Trade, "killer_m"))
         .min_by(|a, b| a.at.distance_xz(spot).total_cmp(&b.at.distance_xz(spot)))
-        .map(|t| t.at);
-    let look = Look::At(killer.unwrap_or(spot));
+        .map(|t| t.at)
+}
+
+/// [A297 `tdm.group`] A spot round `mate` (`min_m`..`max_m`) that sees `enemy`, from a second bearing, off fresh deaths and
+/// their lanes ([`cover_ok`]), outside the spawn areas: of the query's spots, the nearest to the bot.
+fn cover_spot(cx: &Ctx, rules: &GroupUp, mate: Vec3, enemy: Vec3, rng: &mut Rng) -> Option<Vec3> {
+    let query = SpotQuery {
+        sight_to: Some(enemy),
+        side: cx.bot.side,
+        ..SpotQuery::ring(mate, rules.min_m.get(), rules.max_m.get())
+    };
+    let spots = cx.tactics.spots(&query, cx.now, query.samples, rng);
+    let mut why = None;
+    let best = spots
+        .into_iter()
+        .map(|s| s.at)
+        .filter(|at| !cx.tactics.in_spawn_area(*at, None))
+        .filter(|at| match cover_ok(*at, mate, enemy, &cx.team.losses, cx.now, rules) {
+            Ok(()) => true,
+            Err(not) => {
+                why.get_or_insert(not);
+                false
+            }
+        })
+        .min_by(|a, b| a.distance_xz(cx.me.feet).total_cmp(&b.distance_xz(cx.me.feet)));
+    if best.is_none() {
+        count(match why {
+            Some(NotCover::InFile) => Count::OnlyInFile,
+            Some(NotCover::OnDeath | NotCover::InKilledLane) => Count::OnlyDeadLanes,
+            None => Count::NoSightSpot,
+        });
+    }
+    best
+}
+
+/// The enemy this bot covers `mate` from: the one its answer names ([fix-team `threat.support_attackers`]: one of his
+/// attackers), else his first fight's; none when that fight is over.
+fn answer_enemy(cx: &Ctx, mate: Place) -> Option<Place> {
+    let fighting = &cx.team.fighting;
+    match cx.team.answers.iter().find(|a| a.bot == cx.me.place && a.mate == mate) {
+        Some(a) => fighting.iter().any(|f| f.mate == mate && f.enemy == a.enemy).then_some(a.enemy),
+        None => fighting.iter().find(|f| f.mate == mate).map(|f| f.enemy),
+    }
+}
+
+/// [A297 `tdm.group`] The cover of `mate`'s fight: its spot, picked once.
+fn start_cover(cx: &Ctx, rules: &GroupUp, mate: Place, rng: &mut Rng) -> State {
+    let found = answer_enemy(cx, mate).and_then(|enemy| {
+        let mate_at = cx.known_place(mate)?;
+        let enemy_at = cx.known_place(enemy)?;
+        cover_spot(cx, rules, mate_at, enemy_at, rng).map(|spot| (enemy, spot))
+    });
+    match found {
+        Some((enemy, spot)) => {
+            count(Count::CoverTaken);
+            State::Cover { mate, enemy, spot, until: cx.now + (rules.max_s.get() * 1000.0) as u32, quiet_since: None }
+        }
+        None => State::NoCover,
+    }
+}
+
+/// [A297 `tdm.group`] A cover's step: to the spot (run, then walk the last `walk_m`), the view on the enemy's known place;
+/// over when the mate died (his death is the next poll's trade), his fight has been over `linger_s`, or at `max_s`.
+fn step_cover(state: &mut State, cx: &Ctx) -> Step {
+    let Some(rules) = cx.tuning.threat.support else {
+        return Step::Failed("not grouping");
+    };
+    let State::Cover { mate, enemy, spot, until, quiet_since } = state else {
+        return Step::Failed("not a cover");
+    };
+    if cx.now >= *until {
+        return Step::Done("covered long enough");
+    }
+    if cx.known_place(*mate).is_none() {
+        return Step::Done("mate down");
+    }
+    let fighting = cx.team.fighting.iter().any(|f| f.mate == *mate);
+    if fighting {
+        *quiet_since = None;
+    } else {
+        let since = *quiet_since.get_or_insert(cx.now);
+        if cx.now.saturating_sub(since) >= (rules.linger_s.get() * 1000.0) as u32 {
+            return Step::Done("mate's fight over");
+        }
+    }
+    let look = Look::At(cx.known_place(*enemy).unwrap_or(*spot));
+    let d = cx.me.feet.distance_xz(*spot);
+    let reach = cx.num(PlayKind::Trade, "reach_m");
+    if d <= reach {
+        if fighting {
+            count(Count::CoverHeld);
+        }
+        return Step::Continue(Intent::stay().looking(look));
+    }
+    let rush = cx.vulnerable_near(cx.known_place(*enemy).unwrap_or(*spot));
+    let pace = if d > rules.walk_m.get() || rush { Pace::Run } else { Pace::Walk };
+    Step::Continue(Intent::to(*spot, pace).within(reach * 0.7).looking(look))
+}
+
+pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
+    let num = |name| cx.num(PlayKind::Trade, name);
+    let (until, from) = match state {
+        State::Trade { until, from } => (*until, *from),
+        State::Cover { .. } => return step_cover(state, cx),
+        State::NoCover => return Step::Failed("no spot covers the mate's fight"),
+        State::StrikeGather { gather_at, target_at } => {
+            match cx.team.tdm_strike.role(cx.me.place) {
+                Some(crate::v026g::bots::tdm_strike::Role::Gather { target: st, .. }) => {
+                    *target_at = st.at();
+                }
+                _ => return Step::Done("tdm strike gather ended"),
+            }
+            if !cx.can_go(*gather_at) || !cx.tactics.fine_goal(*gather_at, cx.now, cx.bot.side) {
+                log::debug!(
+                    "trade: bot {} strike gather spot ({:.1}, {:.1}) shut at {} ms",
+                    cx.me.place,
+                    gather_at.x,
+                    gather_at.z,
+                    cx.now
+                );
+                return Step::Failed("strike gather spot shut");
+            }
+            let d = cx.me.feet.distance_xz(*gather_at);
+            let look = Look::At(*target_at);
+            if d <= 2.5 {
+                return Step::Continue(Intent::stay().crouched().looking(look));
+            }
+            let pace = if d > 10.0 { Pace::Cruise } else { Pace::Walk };
+            return Step::Continue(Intent::to(*gather_at, pace).within(2.0).looking(look));
+        }
+        State::StrikeCommit { enemy, spot, target_at, repick_at, until } => {
+            if cx.now >= *until || !cx.team.tdm_strike.is_committed(cx.me.place) {
+                return Step::Done("tdm strike commit ended");
+            }
+            if let Some(st) = cx.team.tdm_strike.target() {
+                *enemy = st.enemy();
+            }
+            let look_at = cx
+                .known_place(*enemy)
+                .or_else(|| cx.team.tdm_strike.target().map(|t| t.at()))
+                .unwrap_or(*target_at);
+            let drifted = cx.now >= *repick_at && look_at.distance_xz(*target_at) > STRIKE_COMMIT_DRIFT_M;
+            if !cx.can_go(*spot) {
+                match strike_commit_spot(cx, look_at, None, 16, rng) {
+                    Some(alt) => {
+                        log::debug!(
+                            "trade: bot {} strike commit repicked reachable spot ({:.1}, {:.1}) at {} ms",
+                            cx.me.place,
+                            alt.x,
+                            alt.z,
+                            cx.now
+                        );
+                        *spot = alt;
+                        *target_at = look_at;
+                        *repick_at = cx.now.saturating_add(STRIKE_COMMIT_REPICK_MS);
+                    }
+                    None => return Step::Failed("no reachable strike commit spot"),
+                }
+            } else if drifted {
+                *target_at = look_at;
+                *repick_at = cx.now.saturating_add(STRIKE_COMMIT_REPICK_MS);
+                if let Some(alt) = strike_commit_spot(cx, look_at, None, 16, rng) {
+                    log::debug!(
+                        "trade: bot {} strike commit repicked spot ({:.1}, {:.1}) after >10 m target drift at {} ms",
+                        cx.me.place,
+                        alt.x,
+                        alt.z,
+                        cx.now
+                    );
+                    *spot = alt;
+                }
+            }
+            let look = Look::At(look_at);
+            let d = cx.me.feet.distance_xz(*spot);
+            if d <= num("reach_m") {
+                return Step::Continue(Intent::stay().looking(look));
+            }
+            let rush = cx.vulnerable_near(look_at) || cx.flushed_near(look_at);
+            let pace = if rush {
+                Pace::Run
+            } else if d > num("walk_m") {
+                Pace::Cruise
+            } else {
+                Pace::Walk
+            };
+            return Step::Continue(
+                Intent::to(*spot, pace)
+                    .within(num("reach_m") * 0.7)
+                    .looking(look),
+            );
+        }
+    };
+    if cx.now >= until {
+        return Step::Done("traded or broke off");
+    }
+    let Some(body) = cx.point_of(target) else {
+        return Step::Failed("no spot to trade on");
+    };
+    // [A297 `tdm.group`, A302 `threat.trade_cover`] From the cover spot when one was found (or where it stood), else on the body's
+    // spot.
+    let spot = from.unwrap_or(body);
+    // The killer: the known enemy nearest the body's spot.
+    let killer = killer_near(cx, body);
+    let look = Look::At(killer.unwrap_or(body));
     let d = cx.me.feet.distance_xz(spot);
     if d <= num("reach_m") {
         return Step::Continue(Intent::stay().looking(look));
     }
-    let pace = if d > num("walk_m") {
+    let rush = cx.vulnerable_near(killer.unwrap_or(body));
+    let pace = if d > num("walk_m") || rush {
         Pace::Run
     } else {
         Pace::Walk
@@ -320,5 +759,235 @@ mod tests {
         let ms = (steps.len() - 1) as f32 * 250.0;
         assert!((2_500.0..=3_750.0).contains(&ms), "{ms}");
         assert!(s.view.places[0].feet.distance_xz(SPOT) < 6.0);
+    }
+
+    /// [A396] The bound is the straight ground distance to the body (the finding's measure): bot 0 10.2 m from it (20.0 m from
+    /// the killer, 25.0 m of `path_dist`) walks onto the body; 30 m off it starts from a spot that sees the killer, and with
+    /// the killer not known it does not trade; with `threat.trade_reach` off, as before.
+    #[test]
+    fn a_trade_over_25_m_from_the_body_starts_off_it_or_is_not_taken() {
+        let from = |s: &Scenario| match start(TargetRef::Point(SPOT), &s.cx(0), &mut Rng::new(3)) {
+            State::Trade { from, .. } => from,
+            other => panic!("{other:?}"),
+        };
+        let near = widowed(1_000);
+        assert_eq!(from(&near), None, "10.2 m from the body: onto it");
+        let mut far = widowed(1_000);
+        far.view.places[0].feet = SPOT + Vec3::new(-30.0, 0.0, 0.0);
+        assert_eq!(trades(&far).len(), 1, "the killer known: taken");
+        let spot = from(&far).expect("from a spot off the body");
+        assert!(spot.distance_xz(SPOT) > 1.0, "{spot:?}");
+        far.memory = Memory::default();
+        assert!(trades(&far).is_empty(), "the killer not known: no trade");
+    }
+
+    /// Bot 0 at (28, 0, 35), its partner 2 at (38, 0, 33) fighting enemy 1, whom bot 0 heard at (58, 0, 34).
+    fn covering() -> Scenario {
+        use crate::v026g::bots::know::Fighting;
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        s.bot(0, 0, Vec3::new(28.0, 0.0, 35.0));
+        s.bot(2, 0, SPOT);
+        s.enemy(1, 1, Vec3::new(58.0, 0.0, 34.0), Some(Source::Heard));
+        s.partner = Some(2);
+        s.team.fighting = vec![Fighting { mate: 2, enemy: 1, since: s.view.clock - 500 }];
+        s.team.answers = vec![crate::v026g::bots::know::Answer { mate: 2, enemy: 1, bot: 0 }];
+        s.tuning.threat.support = None;
+        s
+    }
+
+    /// [fix-team 3] With `threat.support` (the default) the fight is answered in every mode, in the fight band, by the bot the
+    /// commander gave it; off, no cover before a death.
+    #[test]
+    fn the_support_answers_a_mates_fight_in_every_mode_in_the_fight_band() {
+        assert!(trades(&covering()).is_empty(), "off: no trade before a death");
+        for mode in [Mode::Batteries, Mode::TeamDeathmatch] {
+            let mut s = covering();
+            s.view.mode = mode;
+            s.tuning.threat.support = crate::v026g::bots::tuning::Tuning::default().threat.support;
+            assert!(s.tuning.threat.support.is_some(), "on by default");
+            let out = trades(&s);
+            assert_eq!(out.len(), 1, "{mode:?}: {out:#?}");
+            assert_eq!((out[0].target, out[0].rank), (TargetRef::Place(2), Rank::Fight), "{mode:?}");
+            // Its start: a cover spot with a line on the mate's enemy, the shared target.
+            let mut rng = Rng::new(7);
+            match start(TargetRef::Place(2), &s.cx(0), &mut rng) {
+                State::Cover { mate: 2, enemy: 1, .. } | State::NoCover => {}
+                other => panic!("{mode:?}: {other:?}"),
+            }
+            // Given to another bot: none.
+            s.team.answers = vec![crate::v026g::bots::know::Answer { mate: 2, enemy: 1, bot: 3 }];
+            assert!(trades(&s).is_empty());
+        }
+    }
+
+    #[test]
+    fn tdm_strike_trade_skips_unreachable_gather_and_does_not_churn_with_answering() {
+        use crate::v026g::bots::know::{Answer, Fighting};
+        use crate::v026g::bots::tdm_strike::{StrikeTarget, TdmStrike};
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        s.tuning.tdm.strike = Some(crate::v026g::bots::tuning::TdmStrikeTuning::default());
+        s.tuning.threat.support = crate::v026g::bots::tuning::Tuning::default().threat.support;
+        s.bot(0, 0, Vec3::new(25.0, 0.0, 32.0));
+        s.bot(2, 0, Vec3::new(38.0, 0.0, 33.0));
+        let enemy_at = Vec3::new(58.0, 0.0, 34.0);
+        s.enemy(1, 1, enemy_at, Some(Source::Heard));
+        let gather_at = Vec3::new(35.0, 0.0, 30.0);
+        s.team.tdm_strike = TdmStrike::Gather {
+            target: StrikeTarget::Cluster { enemy: 1, at: enemy_at },
+            members: vec![0, 2],
+            gather_at,
+            since: s.view.clock,
+        };
+        // Reachable gather spot is offered at Rank::Objective.
+        let out = trades(&s);
+        assert!(
+            out.iter().any(|c| c.target == TargetRef::Point(gather_at) && c.rank == Rank::Objective),
+            "{out:#?}"
+        );
+
+        // Once running the strike Gather, `answering(cx)` must NOT emit a competing Trade candidate.
+        s.current = Some((PlayKind::Trade, TargetRef::Point(gather_at), s.view.clock));
+        s.team.fighting = vec![Fighting { mate: 2, enemy: 1, since: s.view.clock - 500 }];
+        s.team.answers = vec![Answer { mate: 2, enemy: 1, bot: 0 }];
+        let out = trades(&s);
+        assert_eq!(out.len(), 1, "must not churn running strike Trade with answering(): {out:#?}");
+        assert_eq!(out[0].target, TargetRef::Point(gather_at));
+        assert_eq!(out[0].rank, Rank::Objective);
+
+        // Unreachable gather spot is NOT offered and must NOT leak through as Rank::Alarm.
+        s.no_way_to = vec![(gather_at, s.view.clock + 10_000)];
+        s.team.fighting.clear();
+        s.team.answers.clear();
+        let out = trades(&s);
+        assert!(
+            out.is_empty(),
+            "unreachable gather_at must not be offered or leaked to Rank::Alarm: {out:#?}"
+        );
+    }
+
+    #[test]
+    fn committed_push_suppresses_new_and_running_non_strike_trades() {
+        use crate::v026g::bots::push::{Push, Target};
+        let target = Target::Container { id: 1, at: Vec3::new(68.0, 0.0, 30.0), batteries: 2 };
+        let mut s = widowed(1_000);
+        assert_eq!(trades(&s).len(), 1, "baseline partner death offers Trade");
+
+        // During Push::Gather: new partner death Trade still fires.
+        s.team.push = Push::Gather { target, taker: 0, escorts: vec![4], since: s.view.clock };
+        assert_eq!(trades(&s).len(), 1);
+
+        // During Push::Commit when bot 0 is in Push: both new and running partner Trades are suppressed!
+        s.team.push = Push::Commit { target, taker: 0, escorts: vec![4], short_since: None, second: None };
+        assert!(trades(&s).is_empty(), "new partner death Trade suppressed in Push::Commit");
+        s.current = Some((PlayKind::Trade, TargetRef::Point(SPOT), s.view.clock - 500));
+        assert!(trades(&s).is_empty(), "running non-strike Trade continuation suppressed in Push::Commit");
+
+        // Non-member bot keeps partner death Trade.
+        s.team.push = Push::Commit { target, taker: 4, escorts: vec![6], short_since: None, second: None };
+        assert_eq!(trades(&s).len(), 1, "non-member still trades partner");
+    }
+
+    #[test]
+    fn strike_commit_ignores_unroutable_anchor_and_repicks_after_target_drift() {
+        use crate::v026g::bots::tdm_strike::{StrikeTarget, TdmStrike};
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        s.tuning.tdm.strike = Some(crate::v026g::bots::tuning::TdmStrikeTuning::default());
+        s.bot(0, 0, Vec3::new(25.0, 0.0, 32.0));
+        let enemy_at = Vec3::new(50.0, 0.0, 32.0);
+        s.enemy(1, 1, enemy_at, Some(Source::Seen));
+        let offgrid_anchor = Vec3::new(500.0, 0.0, 500.0);
+        s.team.tdm_strike = TdmStrike::Commit {
+            target: StrikeTarget::Cluster { enemy: 1, at: enemy_at },
+            anchor: offgrid_anchor,
+            members: vec![0, 2],
+            since: s.view.clock,
+            short_since: None,
+        };
+        s.no_way_to = vec![(offgrid_anchor, s.view.clock + 10_000)];
+        let out = trades(&s);
+        assert!(
+            out.iter().any(|c| c.target == TargetRef::Point(offgrid_anchor) && c.rank == Rank::Objective),
+            "fixed strike Commit anchor must bypass no_way/grid gate: {out:#?}"
+        );
+
+        let mut rng = Rng::new(3);
+        let mut st = start(TargetRef::Point(offgrid_anchor), &s.cx(0), &mut rng);
+        let State::StrikeCommit { repick_at, target_at, .. } = st else {
+            panic!("expected StrikeCommit, got {st:?}");
+        };
+        assert_eq!(target_at, enemy_at);
+
+        // Enemy drifts > 10 m; before repick_at it holds, at repick_at it updates target_at & repick_at.
+        let drifted = Vec3::new(62.0, 0.0, 32.0);
+        s.enemy(1, 1, drifted, Some(Source::Seen));
+        let _ = step(&mut st, TargetRef::Point(offgrid_anchor), &s.cx(0), &mut rng);
+        assert!(matches!(st, State::StrikeCommit { target_at: t, .. } if t == enemy_at));
+        s.view.clock = repick_at;
+        let _ = step(&mut st, TargetRef::Point(offgrid_anchor), &s.cx(0), &mut rng);
+        assert!(matches!(st, State::StrikeCommit { target_at: t, repick_at: next, .. } if t == drifted && next > repick_at));
+    }
+
+    #[test]
+    fn trade_and_strike_commit_upgrade_pace_to_run_when_vulnerable_or_flushed_near() {
+        use crate::v026g::bots::know::{VulnerableCue, VulnerableKind};
+        use crate::v026g::bots::tdm_strike::{StrikeTarget, TdmStrike};
+        let mut s = widowed(500);
+        let me_at = Vec3::new(28.0, 0.0, 35.0);
+        // Short trade step (8 m <= walk_m): walks normally, runs once killer is vulnerable <= 14 m.
+        let spot = me_at + Vec3::new(7.0, 0.0, 0.0);
+        s.enemy(1, 1, spot + Vec3::new(3.0, 0.0, 0.0), Some(Source::Heard));
+        let mut rng = Rng::new(4);
+        let mut st = State::Trade { until: s.view.clock + 4_000, from: Some(spot) };
+        let Step::Continue(walk_i) = step(&mut st, TargetRef::Point(SPOT), &s.cx(0), &mut rng) else {
+            panic!("expected Continue");
+        };
+        assert_eq!(walk_i.pace, Pace::Walk);
+        let now = s.view.clock;
+        s.team.note_vulnerable(
+            VulnerableCue {
+                who: 1,
+                at: spot + Vec3::new(3.0, 0.0, 0.0),
+                kind: VulnerableKind::Reload,
+                ready_at: now,
+                until: now + 2_500,
+            },
+            now,
+        );
+        let Step::Continue(run_i) = step(&mut st, TargetRef::Point(SPOT), &s.cx(0), &mut rng) else {
+            panic!("expected Continue");
+        };
+        assert_eq!(run_i.pace, Pace::Run);
+
+        // StrikeCommit runs inside walk_m on flushed_zones post-blast too.
+        let mut s2 = Scenario::field(Mode::TeamDeathmatch);
+        s2.tuning.tdm.strike = Some(crate::v026g::bots::tuning::TdmStrikeTuning::default());
+        s2.bot(0, 0, me_at);
+        let him = me_at + Vec3::new(10.0, 0.0, 0.0);
+        s2.enemy(1, 1, him, Some(Source::Seen));
+        s2.team.tdm_strike = TdmStrike::Commit {
+            target: StrikeTarget::Cluster { enemy: 1, at: him },
+            anchor: him,
+            members: vec![0, 2],
+            since: s2.view.clock,
+            short_since: None,
+        };
+        let spot_short = me_at + Vec3::new(6.0, 0.0, 0.0);
+        let mut st_strike = State::StrikeCommit {
+            enemy: 1,
+            spot: spot_short,
+            target_at: him,
+            repick_at: s2.view.clock + 5_000,
+            until: s2.view.clock + 10_000,
+        };
+        let Step::Continue(base_s) = step(&mut st_strike, TargetRef::Point(him), &s2.cx(0), &mut rng) else {
+            panic!("expected Continue");
+        };
+        assert_eq!(base_s.pace, Pace::Walk);
+        let blast = s2.view.clock - 500;
+        s2.team.note_flushed_zone(him, blast);
+        let Step::Continue(flush_s) = step(&mut st_strike, TargetRef::Point(him), &s2.cx(0), &mut rng) else {
+            panic!("expected Continue");
+        };
+        assert_eq!(flush_s.pace, Pace::Run);
     }
 }

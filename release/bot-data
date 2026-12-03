@@ -22,7 +22,7 @@
 #            another sha256 is refused unless --replace (a new benched file:
 #            commit the list with the change that was benched)
 #
-# Maps and the foliage need no code here: one row each.
+# Maps, foliage (mapdata/bot-foliage.json) and grass (mapdata/bot-grass.json) need no code here: one row each.
 . "$(dirname "$0")/lib.sh"
 
 mode=${1:-}

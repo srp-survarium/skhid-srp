@@ -3,7 +3,9 @@ members = [
   "crates/ban-reason",
   "crates/sign-in-cipher",
   "crates/binary-config-parser",
+  "crates/client-body",
   "crates/mapdata",
+  "crates/mapdata-srchash",
   "crates/research-rule",
   "crates/artefact-hunt-rule",
   "crates/catch-battery-rule",
@@ -50,6 +52,9 @@ needless_range_loop = "allow"
 # srp-validate's views are no_std and allocation-free: a state's largest
 # variant cannot be boxed, and each view is built once in place.
 large_enum_variant = "allow"
+# New in clippy since nightly-2026-07-12. srp-validate is also linked into the game's exe arena (patch 87): rewriting its chunk
+# loops as `as_chunks` would change the arena's code for no gain, and a toolchain bump must leave the exe's code as it was.
+chunks_exact_to_as_chunks = "allow"
 
 [workspace.dependencies]
 arrayref = "0.3.9" # TODO: Remove
@@ -73,18 +78,17 @@ serde_json = { version = "1.0.140", features = ["std"] }
 sha2 = "0.10"
 socket2 = { version = "0.5", features = ["all"] }
 thiserror = "2.0.12"
+# `mapdata-srchash`: the source digests of the grid builder, from its items' tokens (the versions Cargo.lock already has).
+proc-macro2 = "1.0.97"
+quote = "1.0.40"
+syn = { version = "2.0.105", features = ["full"] }
 # The Unicode categories a user name may not hold (`session::client_text`).
 unicode-general-category = "1.1.0"
 
-actix-web = "4.10.2"
 log = "0.4"
-sqlx = { version = "0.8", features = [ "runtime-tokio" ] }
 
 binary-config-parser = { path = "crates/binary-config-parser" }
 resources-db = { path = "crates/resources-db" }
-# The mapdata dump's reader of the shipped archive (hard links resolved);
-# kept beside the in-tree crate above under its own name.
-vostok-resources-db = { package = "resources-db", git = "https://github.com/srp-survarium/vostok-resources-db", rev = "9498aca14014ef74460429f51eb41a6af333522c" }
 artefact-hunt-rule = { path = "crates/artefact-hunt-rule" }
 catch-battery-rule = { path = "crates/catch-battery-rule" }
 ban-reason = { path = "crates/ban-reason" }
@@ -97,6 +101,14 @@ vostok = { path = "crates/vostok" }
 world-frame = { path = "crates/world-frame" }
 weapon-kit = { path = "crates/weapon-kit" }
 weapon-modules = { path = "crates/weapon-modules" }
+
+# The release build (servers, grid builds, benches) as one codegen unit with
+# fat LTO: cross-crate inlining into the bots' hot paths (mapdata's casts and
+# searches called from match-server). Bots' thread CPU on real_bot_cost 5-10 %
+# lower, decisions identical. Dev and test builds keep their defaults.
+[profile.release]
+lto = "fat"
+codegen-units = 1
 
 # Password hashing runs in srp's debug build too: unoptimized, argon2 takes
 # seconds a sign-in.

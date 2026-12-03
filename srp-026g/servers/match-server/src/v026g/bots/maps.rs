@@ -2,7 +2,9 @@
 //! `docs/notes/player_bots_mapdata.md` §6): one [`mapdata::World`] and its
 //! [`TacticsBase`] per project, built from `<dir>/<project>.mapdata` (the
 //! file `mapdata-dump` writes) on a thread of its own. A build takes
-//! 0.3-0.8 s and the match loop is one thread, so a caller never waits: it
+//! 18-47 s on a PC with today's grid rules (the owner's 14 matches' logs,
+//! 2026-11-08; a read of its built files 1.4-2.4 s), and the one core of
+//! the players' host is slower; the match loop is one thread, so a caller never waits: it
 //! asks early ([`Maps::request`]) and looks again each tick
 //! ([`Maps::get`]) until the map is [`MapState::Ready`].
 //!
@@ -45,10 +47,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::Instant;
 
-use mapdata::{Body, MapData, RayTree, WalkGrid, World};
+use mapdata::{MapData, RayTree, WalkGrid, World};
 
 use super::tactics::TacticsBase;
-use super::tuning::Tuning;
+use super::tuning::{GridTuning, Tuning};
 
 /// How many built maps the store keeps by default, beyond those running
 /// matches hold. With 72 projects the next match is rarely on the last
@@ -75,6 +77,69 @@ pub enum MapState {
     Waiting(String),
     /// Its world and its tactics for the default hazard margin.
     Ready(Arc<TacticsBase>),
+    /// A built file of it is not there (or refused) and the store builds nothing at load ([`AtLoad::Refuse`]): its bots run
+    /// the stage 0 script. The reason names the file and its key, for the log's ERROR line.
+    NotPrebuilt(Unbuilt),
+}
+
+/// [A197] Why a map's built file could not be read, on a store that builds nothing at load.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Unbuilt {
+    /// No built folder (`SRP_MAPDATA_BUILT=off`) for this file.
+    NoFolder { file: String },
+    /// The file is not there (its name is its key): a release without it, a key that changed, or removed; `others` says
+    /// what the folder holds of its kind.
+    Missing { path: PathBuf, others: String },
+    /// The file is there and was refused (a bad copy, another version or key inside).
+    Refused { path: PathBuf, why: String },
+}
+
+impl fmt::Display for Unbuilt {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoFolder { file } => write!(f, "no built folder (SRP_MAPDATA_BUILT=off) for its {file}"),
+            Self::Missing { path, others } => write!(f, "its built file {} is not there (the key it wants); {others}", path.display()),
+            Self::Refused { path, why } => write!(f, "its built file {} was refused ({why})", path.display()),
+        }
+    }
+}
+
+impl Unbuilt {
+    /// What a match that asked for the map knows of it, the lobby having found its files there before the Play
+    /// (`lobby_server::v026g::pvb::MapFiles`): only facts.
+    pub fn after_the_lobby(&self) -> &'static str {
+        match self {
+            Self::Missing { .. } => "files removed after the lobby check",
+            Self::Refused { .. } => "a built file the lobby found there was refused",
+            Self::NoFolder { .. } => "no built folder",
+        }
+    }
+}
+
+/// [A197] What a store does when a map's built file is not there, or is refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AtLoad {
+    /// Builds it here and writes it: the pre-build (`srp-build-maps`), tests, and a local server that asks for it
+    /// (`SRP_BOT_MAPS_BUILD_AT_LOAD=on`).
+    Build,
+    /// Builds nothing: the map is [`MapState::NotPrebuilt`]. The server's default: a build on the live host's one core takes
+    /// hours beside the human matches.
+    Refuse,
+}
+
+impl AtLoad {
+    /// The environment setting a server builds at load with.
+    pub const ENV: &str = "SRP_BOT_MAPS_BUILD_AT_LOAD";
+
+    /// From [`Self::ENV`]'s value: `on` builds; unset, empty or `off` refuses; anything else is an error.
+    pub fn parse(value: Option<&str>) -> Result<Self, String> {
+        match value.map(str::trim) {
+            None | Some("") => Ok(Self::Refuse),
+            Some(v) if v.eq_ignore_ascii_case("off") => Ok(Self::Refuse),
+            Some(v) if v.eq_ignore_ascii_case("on") => Ok(Self::Build),
+            Some(v) => Err(format!("{}={v}: on or off", Self::ENV)),
+        }
+    }
 }
 
 impl fmt::Debug for MapState {
@@ -84,8 +149,54 @@ impl fmt::Debug for MapState {
             Self::Loading => f.write_str("Loading"),
             Self::Waiting(reason) => f.debug_tuple("Waiting").field(reason).finish(),
             Self::Ready(base) => write!(f, "Ready({})", base.world.map.project),
+            Self::NotPrebuilt(reason) => f.debug_tuple("NotPrebuilt").field(reason).finish(),
         }
     }
+}
+
+/// Where a build thread is, for the tests: a build that does not finish names the step it is in (a no-op
+/// outside the tests).
+#[cfg(test)]
+mod stage {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+    use std::thread::ThreadId;
+    use std::time::{Duration, Instant};
+
+    type Where = HashMap<ThreadId, (&'static str, &'static str, Instant)>;
+    static NOW: Mutex<Option<Where>> = Mutex::new(None);
+
+    fn put(step: Option<&'static str>, detail: &'static str) {
+        let mut now = NOW.lock().unwrap_or_else(|p| p.into_inner());
+        let id = std::thread::current().id();
+        let step = step.unwrap_or_else(|| now.as_ref().and_then(|w| w.get(&id)).map_or("", |s| s.0));
+        now.get_or_insert_with(HashMap::new).insert(id, (step, detail, Instant::now()));
+    }
+
+    /// The build thread begins `step`.
+    pub fn set(step: &'static str) {
+        put(Some(step), "");
+    }
+
+    /// It is in `detail` of its step (reading, building or writing a built file).
+    pub fn detail(detail: &'static str) {
+        put(None, detail);
+    }
+
+    /// The step a thread was last in, the detail and how long ago it began it.
+    pub fn of(id: ThreadId) -> Option<(&'static str, &'static str, Duration)> {
+        let now = NOW.lock().unwrap_or_else(|p| p.into_inner());
+        now.as_ref()?.get(&id).map(|(step, detail, since)| (*step, *detail, since.elapsed()))
+    }
+}
+
+#[cfg(not(test))]
+mod stage {
+    #[inline(always)]
+    pub fn set(_step: &'static str) {}
+
+    #[inline(always)]
+    pub fn detail(_detail: &'static str) {}
 }
 
 /// The store of built maps, shared by every match of the server.
@@ -95,12 +206,24 @@ pub struct Maps {
     /// each load.
     built: Option<PathBuf>,
     keep: usize,
+    /// The grids' body and off-mesh links: the server's tuning (`SRP_BOT_TUNING`, read once at its start), which
+    /// every match of the server runs on. A grid is the map's, shared by every match on it.
+    grid: GridTuning,
+    /// Whether the grids get their table of wall clearances ([`Tuning::needs_wall_clearance`] of the server's tuning).
+    wall_clearance: bool,
+    /// The support their table of open sides is made for, if they get one ([`Tuning::needs_open_sides`] of the server's tuning).
+    open_sides: Option<f32>,
     /// At most this many maps in memory ([`AT_ONCE`]).
     at_once: usize,
+    /// What it does when a built file is not there ([`AtLoad`]).
+    at_load: AtLoad,
     cache: Arc<Mutex<Cache>>,
     /// Held by the build under way: one at a time, for memory and the one
     /// core of the host.
     builds: Arc<Mutex<()>>,
+    /// The build threads, to say in a test what one that does not finish is doing.
+    #[cfg(test)]
+    builders: Mutex<HashMap<String, std::thread::JoinHandle<()>>>,
 }
 
 #[derive(Default)]
@@ -112,6 +235,8 @@ struct Cache {
     /// while something holds it.
     grids: HashMap<u64, Weak<WalkGrid>>,
     sights: HashMap<u64, Weak<RayTree>>,
+    /// By project: how the build that made its map made it (a map taken back from the dropped is that build's).
+    made: HashMap<String, Made>,
 }
 
 enum Entry {
@@ -124,37 +249,66 @@ enum Entry {
     /// only its world when it built tactics of its own).
     Dropped(Weak<TacticsBase>, Weak<World>),
     Failed(String),
+    /// [`MapState::NotPrebuilt`].
+    NotPrebuilt(Unbuilt),
 }
 
 impl Maps {
-    /// A store loading from `dir`; `None`: every project is absent.
+    /// A store loading from `dir`; `None`: every project is absent. Its grids are the code defaults': for tests; the
+    /// server's store is [`Maps::configured`] with the loaded tuning's.
+    #[cfg(test)]
     pub fn new(dir: Option<PathBuf>) -> Arc<Self> {
         let built = dir.as_ref().map(|dir| dir.join(BUILT_DIR));
-        Self::configured(dir, KEEP, AT_ONCE, built)
+        Self::configured(dir, KEEP, AT_ONCE, built, GridTuning::default())
     }
 
     /// As [`Maps::new`], keeping `keep` maps (at least one), with no bound
     /// on the maps in memory at once.
+    #[cfg(test)]
     pub fn with_keep(dir: Option<PathBuf>, keep: usize) -> Arc<Self> {
         let built = dir.as_ref().map(|dir| dir.join(BUILT_DIR));
-        Self::configured(dir, keep, usize::MAX, built)
+        Self::configured(dir, keep, usize::MAX, built, GridTuning::default())
     }
 
     /// As [`Maps::with_keep`], at most `at_once` maps in memory (at least
-    /// one), the built files in `built` (none: built at each load).
+    /// one), the built files in `built` (none: built at each load), the grids made as `grid` says.
     pub fn configured(
         dir: Option<PathBuf>,
         keep: usize,
         at_once: usize,
         built: Option<PathBuf>,
+        grid: GridTuning,
+    ) -> Arc<Self> {
+        Self::configured_for(dir, keep, at_once, built, grid, false, None, AtLoad::Build)
+    }
+
+    /// [`Maps::configured`], with the grids' table of wall clearances when `wall_clearance` and their table of open sides for the
+    /// support `open_sides` (the server derives both from its tuning: [`Tuning::needs_wall_clearance`], [`Tuning::needs_open_sides`]),
+    /// and doing `at_load` when a built file is not there.
+    #[allow(clippy::too_many_arguments)]
+    pub fn configured_for(
+        dir: Option<PathBuf>,
+        keep: usize,
+        at_once: usize,
+        built: Option<PathBuf>,
+        grid: GridTuning,
+        wall_clearance: bool,
+        open_sides: Option<f32>,
+        at_load: AtLoad,
     ) -> Arc<Self> {
         Arc::new(Self {
             dir,
             built,
+            at_load,
+            grid,
+            wall_clearance,
+            open_sides,
             keep: keep.max(1),
             at_once: at_once.max(1),
             cache: Arc::default(),
             builds: Arc::default(),
+            #[cfg(test)]
+            builders: Mutex::default(),
         })
     }
 
@@ -162,10 +316,31 @@ impl Maps {
         self.dir.as_deref()
     }
 
-    /// The hazard margin the shared tactics are built for: the tuning's
+    /// The names of the files `project`'s grid, sight tree and tactics are read from in the built folder
+    /// ([`mapdata::built`]), by the keys this store's build computes ([`build`]), with nothing built: what a pre-built folder
+    /// must hold for the store to read the map instead of building it (`srp-build-maps --files`, `release/release.sh`).
+    pub fn built_file_names(&self, project: &str) -> Result<[String; 3], String> {
+        let dir = self.dir.as_ref().ok_or("no mapdata folder")?;
+        let (map, map_file) = read_map(&dir.join(mapdata::format::file_name(project)))?;
+        let grid_key = grid_key(&map, &map.walker_triangles(), map_file, &self.grid);
+        let sight_key = map.bullet_mesh().key();
+        let tactics_key = TacticsBase::key(map_file, grid_key, Self::marking());
+        Ok([
+            mapdata::built::grid_file_name(grid_key),
+            mapdata::built::sight_file_name(sight_key),
+            mapdata::built::tactics_file_name(tactics_key),
+        ])
+    }
+
+    /// How `project`'s map was made by the build that made it, once one has.
+    pub fn made(&self, project: &str) -> Option<Made> {
+        lock(&self.cache).made.get(project).copied()
+    }
+
+    /// The hazard marking the shared tactics are built for: the tuning's
     /// default. A match tuned otherwise builds its own.
-    pub fn margin() -> f32 {
-        Tuning::default().hazard_margin
+    pub fn marking() -> super::hazards::Marking {
+        super::hazards::Marking::of(&Tuning::default().hazard)
     }
 
     /// Starts building `project`'s map (`level_01/day_4`) unless it is
@@ -186,6 +361,12 @@ impl Maps {
         let revived = match cache.entries.get_mut(project) {
             Some(Entry::Loading) => return MapState::Loading,
             Some(Entry::Failed(reason)) => return MapState::Absent(reason.clone()),
+            // Not kept: files put in since are read at the next ask (the lobby checks them live too).
+            Some(Entry::NotPrebuilt(reason)) => {
+                let reason = reason.clone();
+                cache.entries.remove(project);
+                return MapState::NotPrebuilt(reason);
+            }
             Some(Entry::Ready { base, used }) => {
                 *used = clock;
                 return MapState::Ready(base.clone());
@@ -230,14 +411,16 @@ impl Maps {
     fn spawn_build(&self, project: &str, path: PathBuf) {
         let (cache, builds) = (self.cache.clone(), self.builds.clone());
         let (keep, name) = (self.keep, project.to_owned());
-        let built = self.built.clone();
+        let (built, grid, wall_clearance, open_sides, at_load) =
+            (self.built.clone(), self.grid.clone(), self.wall_clearance, self.open_sides, self.at_load);
         let spawned = std::thread::Builder::new()
             .name(format!("map {project}"))
             .spawn(move || {
                 let result = {
                     let _turn = builds.lock().unwrap_or_else(|p| p.into_inner());
-                    build(&path, built.as_deref(), &cache)
+                    build(&path, built.as_deref(), at_load, &cache, &grid, wall_clearance, open_sides)
                 };
+                stage::set("putting the map in the store");
                 let mut cache = lock(&cache);
                 match result {
                     Ok((base, built)) => {
@@ -247,14 +430,38 @@ impl Maps {
                             built.how(),
                             (world_bytes(&base.world) + base.memory_bytes()) >> 20
                         );
+                        log_removed_floors(&name, &base.world.grid);
+                        // [R83] Its rim jumps aimed off the line (debug; read or built).
+                        let aimed = base.world.grid.off_links().iter().filter(|l| !l.aim.is_straight()).count();
+                        log::info!("Bot map {name} grid: {aimed} rim jumps pressed aimed off the line");
+                        // [S7] Its crouched walks and, of them, the crouched climbs (debug).
+                        let grid = &base.world.grid;
+                        log::info!(
+                            "Bot map {name} grid: {} crouched walk links, {} of them crouched climbs (rising over {} m)",
+                            grid.walk_crouched_count(),
+                            grid.crouch_climb_count(),
+                            mapdata::grid::controlled::CUT_RISE_M
+                        );
+                        cache.made.insert(name.clone(), built.made());
                         cache.insert_ready(&name, Arc::new(base), keep);
                     }
-                    Err(reason) => {
+                    Err(BuildFail::Failed(reason)) => {
                         log::warn!("Bot map {name}: {reason}; bots on it keep their script");
                         cache.entries.insert(name, Entry::Failed(reason));
                     }
+                    Err(BuildFail::NotPrebuilt(reason)) => {
+                        log::error!("{}", not_prebuilt_line(&name, &reason));
+                        cache.entries.insert(name, Entry::NotPrebuilt(reason));
+                    }
                 }
             });
+        #[cfg(test)]
+        let spawned = spawned.map(|handle| {
+            self.builders
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .insert(project.to_owned(), handle);
+        });
         if let Err(error) = spawned {
             let reason = format!("can't start its build: {error}");
             log::warn!("Bot map {project}: {reason}");
@@ -314,7 +521,7 @@ impl Cache {
                     Arc::strong_count(base) > 1 || Arc::strong_count(&base.world) > 1
                 }
                 Entry::Dropped(base, world) => base.strong_count() > 0 || world.strong_count() > 0,
-                Entry::Failed(_) => false,
+                Entry::Failed(_) | Entry::NotPrebuilt(_) => false,
             })
             .map(|(name, _)| name.clone())
             .collect();
@@ -355,9 +562,9 @@ impl Cache {
     }
 }
 
-/// Where a grid or tree came from, for the log.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Source {
+/// Where a grid, tree or tactics came from: for the log, and for the pre-build's check ([`prebuild`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Source {
     /// Another project of the same geometry has it.
     Shared,
     /// Read from its built file.
@@ -372,9 +579,33 @@ struct Built {
     grid: Source,
     sight: Source,
     tactics: Source,
+    /// The tactics' share of `seconds`, the map's walker walls among them (`TacticsBase`): built here once a map, not in a
+    /// match tick.
+    tactics_s: f32,
+    /// The grid's key ([`grid_key`]), the name of its pre-built file.
+    grid_key: u64,
+}
+
+/// How a map's grid, sight tree and tactics were made by the build that made it ([`Maps::made`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Made {
+    pub grid: Source,
+    pub sight: Source,
+    pub tactics: Source,
+}
+
+impl Made {
+    /// Whether nothing of it was built: every part read from its file or shared with another project of the geometry.
+    pub fn none_built(self) -> bool {
+        [self.grid, self.sight, self.tactics].iter().all(|&source| source != Source::Built)
+    }
 }
 
 impl Built {
+    fn made(&self) -> Made {
+        Made { grid: self.grid, sight: self.sight, tactics: self.tactics }
+    }
+
     fn how(&self) -> String {
         let word = |source: Source| match source {
             Source::Shared => "shared",
@@ -382,94 +613,445 @@ impl Built {
             Source::Built => "built",
         };
         format!(
-            "grid {}, sight tree {}, tactics {}",
+            "grid {} (key {:016x}), sight tree {}, tactics {} in {:.2} s with the walker walls",
             word(self.grid),
+            self.grid_key,
             word(self.sight),
-            word(self.tactics)
+            word(self.tactics),
+            self.tactics_s
         )
     }
 }
 
-/// The structure of `key` from its file in `built` if that reads back,
-/// else made by `build` and written there for the next time.
+/// Why a map's build gave no map.
+#[derive(Debug)]
+enum BuildFail {
+    /// The map file or the build failed.
+    Failed(String),
+    /// A built file is not there (or refused) and the store builds nothing at load ([`AtLoad::Refuse`]).
+    NotPrebuilt(Unbuilt),
+}
+
+impl From<String> for BuildFail {
+    fn from(reason: String) -> Self {
+        Self::Failed(reason)
+    }
+}
+
+/// [A197] The ERROR line of a map whose built file is not there on a store that builds nothing at load: once when found,
+/// and once by each match that asks for the map (`game/driven.rs`).
+pub fn not_prebuilt_line(project: &str, reason: &Unbuilt) -> String {
+    format!(
+        "Bot map {project}: not pre-built: {reason}; nothing is built at load ({} is off): its bots run the stage 0 script",
+        AtLoad::ENV
+    )
+}
+
+/// What `built` holds of the kind of `file_name` (`grid-`, `sight-`, `tactics-` and a key): the names say only the key,
+/// not the map, so the count.
+fn others_of_kind(built: &Path, file_name: &str) -> String {
+    let kind = file_name.split_once('-').map_or(file_name, |(kind, _)| kind);
+    match std::fs::read_dir(built) {
+        Ok(entries) => {
+            let n = entries.filter_map(Result::ok).filter(|e| e.file_name().to_string_lossy().starts_with(&format!("{kind}-"))).count();
+            format!("{} holds {n} {kind} file(s), each of another key (the names carry the key only)", built.display())
+        }
+        Err(e) => format!("{}: {e}", built.display()),
+    }
+}
+
+/// The structure of `key` from its file in `built` if that reads back, else, with `at_load` [`AtLoad::Build`], made by
+/// `build` and written there for the next time; with [`AtLoad::Refuse`], the reason it is not there.
 fn read_or_build<T>(
     built: Option<&Path>,
+    at_load: AtLoad,
     file_name: String,
     read: impl FnOnce(&Path) -> Result<T, mapdata::Error>,
     build: impl FnOnce() -> T,
     write: impl FnOnce(&T, &Path) -> Result<(), mapdata::Error>,
-) -> (T, Source) {
+) -> Result<(T, Source), Unbuilt> {
     let Some(built) = built else {
-        return (build(), Source::Built);
+        if at_load == AtLoad::Refuse {
+            return Err(Unbuilt::NoFolder { file: file_name });
+        }
+        log::warn!("Bot map file {file_name}: no built folder (SRP_MAPDATA_BUILT=off): built here now ({}=on), and at each load", AtLoad::ENV);
+        stage::detail("building (no built files)");
+        return Ok((build(), Source::Built));
     };
-    let path = built.join(file_name);
+    let path = built.join(&file_name);
     if path.is_file() {
+        stage::detail("reading the built file");
         match read(&path) {
-            Ok(value) => return (value, Source::Read),
+            Ok(value) => return Ok((value, Source::Read)),
+            Err(why) if at_load == AtLoad::Refuse => return Err(Unbuilt::Refused { path, why: why.to_string() }),
             Err(why) => log::warn!("Bot map file refused ({why}); built again"),
         }
+    } else if at_load == AtLoad::Refuse {
+        // The file's name is its key: a release without the file, or a key that changed since the pre-build.
+        return Err(Unbuilt::Missing { others: others_of_kind(built, &file_name), path });
+    } else {
+        log::warn!("Bot map file {} is not there: built here now ({}=on)", path.display(), AtLoad::ENV);
     }
+    stage::detail("building");
     let value = build();
+    stage::detail("writing the built file");
     let written = std::fs::create_dir_all(built)
         .map_err(|e| mapdata::Error(format!("{}: {e}", built.display())))
         .and_then(|()| write(&value, &path));
     if let Err(why) = written {
         log::warn!("Bot map file not written ({why}); built at each load");
     }
-    (value, Source::Built)
+    Ok((value, Source::Built))
+}
+
+/// A map file read: the map, and the digest of its bytes (the tactics' key has it).
+fn read_map(path: &Path) -> Result<(MapData, u64), String> {
+    stage::set("reading the map file");
+    let bytes = std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    stage::set("parsing the map file");
+    let mut map_file = mapdata::digest::Digest::new();
+    map_file.bytes(&bytes);
+    let map_file = map_file.finish();
+    let map = MapData::from_bytes(&bytes).map_err(|error| format!("{}: {error}", path.display()))?;
+    Ok((map, map_file))
+}
+
+/// The key of `map`'s walk grid as `grid_tuning` builds it (`walker`: the map's walker triangles; `map_file`: the digest of
+/// the map file's bytes, [`read_map`]): [`World::map_grid_key`], the key of the build's own call ([`World::map_grid`]). The one
+/// definition the build ([`build`]) and the pre-built files' names ([`Maps::built_file_names`]) share. Before, it held the
+/// walker triangles but not the game's shapes the rim jumps fly on, nor the spawns: a grid built for other objects or spawns
+/// on the same walker triangles was read back (a pre-built file) or shared (another project).
+fn grid_key(map: &MapData, walker: &[mapdata::Triangle], map_file: u64, grid_tuning: &GridTuning) -> u64 {
+    World::map_grid_key(map, walker, map_file, mapdata::CELL, grid_tuning.body(), grid_tuning.off_mesh_links())
 }
 
 /// Reads one map, takes or builds its grid and tree, and builds its
 /// tactics for the default margin.
+/// [A389] The players' positions file (`positions.tsv` of the routes corpus: `project x y z visits ...`), when set: every
+/// spot of the map the build lost is logged with its rule ([`log_removed_floors`]). A log's only: no decision reads it.
+pub const PLAYER_SPOTS_ENV: &str = "SRP_BOT_PLAYER_SPOTS";
+
+/// [A389] One line per map built: the floors each grid rule took and the gap links it made, and with [`PLAYER_SPOTS_ENV`] set
+/// each player's spot the build lost (a floor `held_floors` took covers it, within 0.35 m across and 0.3 m in height, and no
+/// kept floor does). `walk_face_stands` takes no floor and `gap_flights` none either (they make and price links). Logs only.
+fn log_removed_floors(name: &str, grid: &mapdata::WalkGrid) {
+    let taken = grid.held_taken();
+    let off = grid.off_links();
+    let flown = off.iter().filter(|l| l.share.flown().is_some()).count();
+    log::info!(
+        "Bot map {name} grid rules: held_floors took {} floors; walk_face_stands took 0; gap links {} ({flown} flown by the client's jump, {} not)",
+        taken.len(),
+        off.len(),
+        off.len() - flown
+    );
+    let Ok(path) = std::env::var(PLAYER_SPOTS_ENV) else { return };
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        log::warn!("Bot map {name}: {PLAYER_SPOTS_ENV} {path} unreadable");
+        return;
+    };
+    let project = name.replace('/', "_");
+    let kept = |p: mapdata::Vec3| grid.locate_within(p, 0.35, 0.3).is_some_and(|n| (grid.position(n).y - p.y).abs() <= 0.3);
+    let mut lost = 0usize;
+    for row in text.lines().skip(1) {
+        let f: Vec<&str> = row.split('\t').collect();
+        if f.len() < 5 || f[0].replace('/', "_") != project {
+            continue;
+        }
+        let (Ok(x), Ok(y), Ok(z)) = (f[1].parse::<f32>(), f[2].parse::<f32>(), f[3].parse::<f32>()) else { continue };
+        let p = mapdata::Vec3::new(x, y, z);
+        if let Some(q) = grid.held_taken_near(p, 0.35, 0.3)
+            && !kept(p)
+        {
+            lost += 1;
+            log::info!(
+                "Bot map {name}: player spot {} ({} visits) lost: held_floors took the floor at {}",
+                super::nav_log::at(p),
+                f[4],
+                super::nav_log::at(q)
+            );
+        }
+    }
+    log::info!("Bot map {name}: {lost} player spots lost to the grid rules");
+}
+
 fn build(
     path: &Path,
     built: Option<&Path>,
+    at_load: AtLoad,
     cache: &Mutex<Cache>,
-) -> Result<(TacticsBase, Built), String> {
+    grid_tuning: &GridTuning,
+    wall_clearance: bool,
+    open_sides: Option<f32>,
+) -> Result<(TacticsBase, Built), BuildFail> {
     let started = Instant::now();
-    let bytes = std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
-    let mut map_file = mapdata::digest::Digest::new();
-    map_file.bytes(&bytes);
-    let map_file = map_file.finish();
-    let mut map =
-        MapData::from_bytes(&bytes).map_err(|error| format!("{}: {error}", path.display()))?;
-    drop(bytes);
+    let (mut map, map_file) = read_map(path)?;
     let built = catch_unwind(AssertUnwindSafe(|| {
-        let (cell, body) = (mapdata::CELL, Body::default());
+        stage::set("the grid key");
+        let (cell, body) = (mapdata::CELL, grid_tuning.body());
         let walker = map.walker_triangles();
-        let area = map.play_area(mapdata::AREA_MARGIN);
-        let seeds = map.grid_seeds();
-        let grid_key = mapdata::grid_key(&walker, area, cell, body, &seeds);
+        // With the gap links when the server's tuning has them (`GridTuning::gap_links`).
+        let links = grid_tuning.off_mesh_links();
+        let grid_key = grid_key(&map, &walker, map_file, grid_tuning);
+        stage::set("the grid");
         let shared = lock(cache).grids.get(&grid_key).and_then(Weak::upgrade);
         let (grid, grid_source) = match shared {
             Some(grid) => (grid, Source::Shared),
             None => {
                 let (grid, source) = read_or_build(
                     built,
+                    at_load,
                     mapdata::built::grid_file_name(grid_key),
-                    |path| WalkGrid::read(path, grid_key),
-                    || WalkGrid::build_kept(&walker, area, cell, body, &seeds),
+                    |path| WalkGrid::read(path, grid_key, body),
+                    // [A364 C2 rows 11/12] The rim jumps fly on the game's shapes (a format 6 map), built for the grid only: by the
+                    // one entry the bench's worlds build their grids by too.
+                    || {
+                        let started = Instant::now();
+                        let ties_before = mapdata::controller::sweep_ties();
+                        let cull_before = mapdata::controller::sweep_cull();
+                        let top_before = mapdata::controller::top_check_start();
+                        let stands_before = mapdata::grid::give_back_stands();
+                        let (grid, stats) = World::map_grid_with_stats(&map, &walker, cell, body, links);
+                        // A grid its own file's read would refuse (the off-mesh links' rule): an error, naming the link; written, it
+                        // would be built again at every start.
+                        if let Some(problem) = grid.off_links_problem() {
+                            log::error!("Bot map {} grid breaks the off-mesh links' rule: {problem}", path.display());
+                        }
+                        // [S3] The same for the line tops' rule.
+                        if let Some(problem) = grid.line_tops_problem() {
+                            log::error!("Bot map {} grid breaks the line tops' rule: {problem}", path.display());
+                        }
+                        // [L36] The sweeps' ties at their closest fraction during this build (the process's counters' growth: a
+                        // build that runs beside another counts its ties too). A log's only.
+                        let ties = mapdata::controller::sweep_ties();
+                        log::info!(
+                            "Bot map {} sweep ties: {} sweeps tied; one mesh {}, one object's parts {} (in the port's order {}), across objects {}, faces {}",
+                            path.display(),
+                            ties.sweeps - ties_before.sweeps,
+                            ties.one_mesh - ties_before.one_mesh,
+                            ties.same_object_parts - ties_before.same_object_parts,
+                            ties.same_object_unordered - ties_before.same_object_unordered,
+                            ties.across_objects - ties_before.across_objects,
+                            ties.faces - ties_before.faces
+                        );
+                        // [L36] Where the sweeps' compound-child cull parted from the old world-box test during this build (the
+                        // process's counters' growth, as the ties). A log's only.
+                        let cull = mapdata::controller::sweep_cull();
+                        log::info!(
+                            "Bot map {} sweep child cull: {} children skipped that the world box offered, {} offered that it did not; {} sweeps' ends not rebuilt to their bits",
+                            path.display(),
+                            cull.skipped - cull_before.skipped,
+                            cull.added - cull_before.added,
+                            cull.end_rebuilt_differs - cull_before.end_rebuilt_differs
+                        );
+                        // [L36] Where the move test's top check, with the main start, answered otherwise than with each shape's
+                        // own start during this build (the counters' growth). A log's only.
+                        let top = mapdata::controller::top_check_start();
+                        log::info!(
+                            "Bot map {} top check start: {} fraction-0 contacts and {} wall rays answered otherwise than with the shape's own start",
+                            path.display(),
+                            top.fraction_zero - top_before.fraction_zero,
+                            top.wall_ray - top_before.wall_ray
+                        );
+                        // A log's only: what each pass of the build did (a grid read from the cache has no such line). The wall
+                        // give-back's stand tests are the process's counters' growth, as the ties.
+                        let stands = mapdata::grid::give_back_stands();
+                        log::info!(
+                            "Bot map {} grid built: {} floors; wall give-back {} (stand tests {}, stood {} of them on the ring {}, jammed {}), rest floors {}, held floors (a jam at the centre is held) {:?}, drops walked {:?} re-aimed {} (one link a pair: {:?}), gaps {:?}",
+                            path.display(),
+                            grid.len(),
+                            stats.wall_given_back,
+                            stands.tests - stands_before.tests,
+                            stands.stood - stands_before.stood,
+                            stands.stood_on_ring - stands_before.stood_on_ring,
+                            stands.jammed - stands_before.jammed,
+                            stats.rest_floors,
+                            stats.held,
+                            stats.drops_walked,
+                            stats.drops_reaimed,
+                            stats.drops_reaim_pairs,
+                            stats.gaps
+                        );
+                        // [D2] At debug, each Drop link a walk overshot past the harmless fall that no way within it took down,
+                        // kept at the walk's deep landing (its count is in the drops walked above).
+                        if log::log_enabled!(log::Level::Debug) {
+                            for (from, to) in &stats.drops_past_harmless_cut {
+                                log::debug!(
+                                    "Bot map {} drop past the harmless fall, kept at its depth: ({:.2}, {:.2}, {:.2}) -> ({:.2}, {:.2}, {:.2})",
+                                    path.display(),
+                                    from.x,
+                                    from.y,
+                                    from.z,
+                                    to.x,
+                                    to.y,
+                                    to.z
+                                );
+                            }
+                            // [deep walk-offs] And each deep landing kept beside a way within the harmless fall.
+                            for (from, to) in &stats.drops_past_harmless_also {
+                                log::debug!(
+                                    "Bot map {} drop past the harmless fall, kept beside a way within it: ({:.2}, {:.2}, {:.2}) -> ({:.2}, {:.2}, {:.2})",
+                                    path.display(),
+                                    from.x,
+                                    from.y,
+                                    from.z,
+                                    to.x,
+                                    to.y,
+                                    to.z
+                                );
+                            }
+                        }
+                        // [give-back ids] A log's only: per link table the passes before the wall give-back made (the walk check's
+                        // marked and crouched walks, the risers' presses, the lips, the drops' landing speeds), its entries, how many
+                        // the give-back moved to new ids, and how many name no link after it (the final grid drops those).
+                        let t = stats.give_back_tables;
+                        let ids = |t: mapdata::grid::TableIds| format!("{}/{}/{}", t.entries, t.moved, t.not_links);
+                        log::info!(
+                            "Bot map {} link tables after the wall give-back (entries/moved/naming no link): marked {}, crouched {}, risers {}, lips {}, landing speeds {}",
+                            path.display(),
+                            ids(t.marked),
+                            ids(t.crouched),
+                            ids(t.risers),
+                            ids(t.lips),
+                            ids(t.drop_speeds)
+                        );
+                        // [item 2] Each held floor's drop a steep landing closes for a full pool: its take-off, the point the
+                        // walk aimed at and its landing (what re-walks it from data), and its landings' speeds, all of them and
+                        // on walkable ground alone. A log's only.
+                        for closed in &stats.steep_closed {
+                            let v = |l: mapdata::grid::held_floors::Landings| match l.also {
+                                Some(also) => format!("{:.3} and {also:.3}", l.most),
+                                None => format!("{:.3}", l.most),
+                            };
+                            let p = |p: mapdata::Vec3| format!("({:.3}, {:.3}, {:.3})", p.x, p.y, p.z);
+                            log::info!(
+                                "Bot map {} drop from {} closed by a steep landing: walked at {}, lands at {}; landings {} m/s, on walkable ground {} m/s",
+                                path.display(),
+                                p(closed.from),
+                                p(closed.aim),
+                                p(closed.to),
+                                v(closed.landed.all),
+                                v(closed.landed.walkable)
+                            );
+                        }
+                        // [R83] The aimed presses' line (debug): made, tried, flights, and the grid's build time.
+                        let rim = stats.rim;
+                        log::info!(
+                            "Bot map {} grid built in {:.1} s: aimed presses made {} of {} near misses tried, {} aimed flights of {} rim flights; \
+                             jumps the carry rule took away flown: {} made of {}; held sprints made {} of {} tried, {} held flights; share-0 aimed presses {}, held sweeps over them {}, replaced {}",
+                            path.display(),
+                            started.elapsed().as_secs_f32(),
+                            rim.aimed_made,
+                            rim.aimed_tried,
+                            rim.aimed_flights,
+                            rim.flights,
+                            stats.carry_flown.walked + stats.carry_flown.sprinted + stats.carry_flown.slowed + stats.carry_flown.climbed,
+                            stats.carry_flown.tried,
+                            rim.held_made,
+                            rim.held_tried,
+                            rim.held_flights,
+                            rim.aimed_share0,
+                            rim.held_over_share0,
+                            rim.held_replaced
+                        );
+                        // [row 6] The walk check's counts (on the game's shapes): walks checked, failed and taken away, failed and
+                        // kept as a floor's only way (marked), walked crouched; and the marked walks in the grid.
+                        let walked = &stats.controlled;
+                        log::info!(
+                            "Bot map {} walk check: {} checked, {} failed and cut, {} failed and kept (marked {}), {} crouched, {} no way round",
+                            path.display(),
+                            walked.checks,
+                            walked.checks_dropped,
+                            walked.checks_kept,
+                            grid.walk_marked_count(),
+                            walked.checks_crouched,
+                            walked.checks_no_way_round
+                        );
+                        // [bridge spare ticks] The walked bridges: tried, kept (added new), too narrow, the later bridges' tried and
+                        // added, and of every kept one those a line of which arrived only in the spare ticks.
+                        log::info!(
+                            "Bot map {} bridges: {} tried, {} walked ({} new), {} narrow, later {} tried {} added, {} walked by the spare ticks",
+                            path.display(),
+                            walked.bridges_tried,
+                            walked.bridges_walked,
+                            walked.bridges_added,
+                            walked.bridges_narrow,
+                            walked.bridges_later_tried,
+                            walked.bridges_later,
+                            walked.bridges_by_spare
+                        );
+                        // [given-back walks] The wall give-back's walks walked after it: checked, failed and cut, failed and kept as a
+                        // floor's only way (marked), failed and kept for no walking way round (marked).
+                        log::info!(
+                            "Bot map {} given-back walks: {} checked, {} failed and cut, {} failed and kept, {} no way round",
+                            path.display(),
+                            walked.given_back_checks,
+                            walked.given_back_dropped,
+                            walked.given_back_kept,
+                            walked.given_back_no_way_round
+                        );
+                        // [incremental grids] Where the build's time went: per pass and per `parallel` call (`mapdata::grid::timing`).
+                        let fin = stats.off_finalized;
+                        if fin.reordered > 0 || fin.self_loops > 0 || fin.duplicates > 0 || fin.in_cap_trimmed > 0 {
+                            log::info!(
+                                "Bot map {} off-links finalized: reordered {} self_loops {} duplicates {} in_cap_trimmed {}",
+                                path.display(),
+                                fin.reordered,
+                                fin.self_loops,
+                                fin.duplicates,
+                                fin.in_cap_trimmed
+                            );
+                        }
+                        for line in stats.timing.table().lines() {
+                            log::info!("Bot map {} build time: {line}", path.display());
+                        }
+                        // [item 10] Each held sprint built (`Takeoff::SprintHeld`: the forward key held on after the landing).
+                        for l in grid.off_links().iter().filter(|l| matches!(l.press, mapdata::grid::gap::Takeoff::SprintHeld(_))) {
+                            let (from, to) = (grid.position(l.from), grid.position(l.to));
+                            log::debug!(
+                                "Bot map {} held sprint built: ({:.2}, {:.2}, {:.2}) -> ({:.2}, {:.2}, {:.2}), press {:?}, aim {:?}, share {:?}",
+                                path.display(),
+                                from.x,
+                                from.y,
+                                from.z,
+                                to.x,
+                                to.y,
+                                to.z,
+                                l.press,
+                                l.aim,
+                                l.share
+                            );
+                        }
+                        grid
+                    },
                     |grid, path| grid.write(path, grid_key),
-                );
+                )?;
+                // [A346] The tables the tuning in force needs ([`Tuning::needs_wall_clearance`], [`Tuning::needs_open_sides`]) and
+                // the client's walker, in neither the cached file nor the key: by the one step every world uses
+                // ([`mapdata::GridExtras::apply`]; the bench's and the tests' worlds through `World::build_with_extras`).
+                let grid = mapdata::GridExtras { wall_clearance, open_sides, pull_hold: None, pull_walk: true, walker_shapes: true }
+                    .apply(grid, &walker, &map);
                 let grid = Arc::new(grid);
                 lock(cache).grids.insert(grid_key, Arc::downgrade(&grid));
                 (grid, source)
             }
         };
         drop(walker);
-        let bullet = map.bullet_triangles();
-        let sight_key = mapdata::sight_key(&bullet);
+        stage::set("the sight tree key");
+        let bullet = map.bullet_mesh();
+        let sight_key = bullet.key();
+        stage::set("the sight tree");
         let shared = lock(cache).sights.get(&sight_key).and_then(Weak::upgrade);
         let (sight, sight_source) = match shared {
             Some(sight) => (sight, Source::Shared),
             None => {
                 let (sight, source) = read_or_build(
                     built,
+                    at_load,
                     mapdata::built::sight_file_name(sight_key),
                     |path| RayTree::read(path, sight_key),
-                    || RayTree::build(&bullet),
+                    || bullet.build_tree(),
                     |sight, path| sight.write(path, sight_key),
-                );
+                )?;
                 let sight = Arc::new(sight);
                 lock(cache).sights.insert(sight_key, Arc::downgrade(&sight));
                 (sight, source)
@@ -479,20 +1061,25 @@ fn build(
         // The meshes are not read once the grid and the tree are built.
         map.libraries = Vec::new();
         map.placements = Vec::new();
+        stage::set("assembling the world");
         let world = Arc::new(World::assemble(map, grid, sight));
-        let margin = Maps::margin();
-        let key = TacticsBase::key(map_file, grid_key, margin);
+        stage::set("the tactics");
+        let marking = Maps::marking();
+        let key = TacticsBase::key(map_file, grid_key, marking);
+        let tactics_started = Instant::now();
         let (base, tactics_source) = read_or_build(
             built,
+            at_load,
             mapdata::built::tactics_file_name(key),
-            |path| TacticsBase::read(path, key, world.clone(), margin),
-            || TacticsBase::build(world.clone(), margin),
+            |path| TacticsBase::read(path, key, world.clone(), marking),
+            || TacticsBase::build(world.clone(), marking),
             |base, path| base.write(path, key),
-        );
-        (base, grid_source, sight_source, tactics_source)
+        )?;
+        Ok::<_, Unbuilt>((base, grid_source, sight_source, tactics_source, tactics_started.elapsed().as_secs_f32(), grid_key))
     }))
-    .map_err(|_| format!("{}: the build panicked", path.display()))?;
-    let (base, grid, sight, tactics) = built;
+    .map_err(|_| format!("{}: the build panicked", path.display()))?
+    .map_err(BuildFail::NotPrebuilt)?;
+    let (base, grid, sight, tactics, tactics_s, grid_key) = built;
     Ok((
         base,
         Built {
@@ -500,8 +1087,66 @@ fn build(
             grid,
             sight,
             tactics,
+            tactics_s,
+            grid_key,
         },
     ))
+}
+
+/// One map of a pre-build ([`prebuild`]): how the first store made it and in how long, and its digests (grid, sight tree,
+/// tactics), which a second store read back the same.
+#[derive(Clone, Debug)]
+pub struct Prebuilt {
+    pub project: String,
+    pub made: Made,
+    pub seconds: f32,
+    pub digests: [u64; 3],
+}
+
+/// `project`'s map from `maps`, waiting up to `limit` for its build.
+fn ready(maps: &Maps, project: &str, limit: std::time::Duration) -> Result<Arc<TacticsBase>, String> {
+    let started = Instant::now();
+    loop {
+        match maps.get(project) {
+            MapState::Ready(base) => return Ok(base),
+            MapState::Absent(why) => return Err(format!("{project}: {why}")),
+            MapState::NotPrebuilt(why) => return Err(format!("{project}: {why}")),
+            MapState::Loading | MapState::Waiting(_) if started.elapsed() < limit => {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            other => return Err(format!("{project}: {other:?} after {:?}, over the limit of {limit:?}", started.elapsed())),
+        }
+    }
+}
+
+/// The bots' maps of `projects` built ahead of a release (A197): a store from `store` (the server's own,
+/// [`crate::v026g::bot_maps`], so the files have the keys the server computes) makes each map, one at a time, and writes
+/// its grid, sight tree and tactics to its built folder; then a second store from `store` (a restart) loads each again and
+/// must read every part (or share it) with the same digests. Err names the first project a restart would build again, or
+/// read otherwise: a key the server would not find fails here, not in the first live match on the map.
+pub fn prebuild(store: impl Fn() -> Arc<Maps>, projects: &[String], limit: std::time::Duration) -> Result<Vec<Prebuilt>, String> {
+    let digests = |base: &TacticsBase| [base.world.grid.digest(), base.world.sight.digest(), base.digest()];
+    let first = store();
+    let mut done = Vec::with_capacity(projects.len());
+    for project in projects {
+        let started = Instant::now();
+        let base = ready(&first, project, limit)?;
+        let made = first.made(project).ok_or_else(|| format!("{project}: ready with no build"))?;
+        done.push(Prebuilt { project: project.clone(), made, seconds: started.elapsed().as_secs_f32(), digests: digests(&base) });
+    }
+    drop(first);
+    let second = store();
+    for map in &done {
+        let base = ready(&second, &map.project, limit)?;
+        let made = second.made(&map.project).ok_or_else(|| format!("{}: ready with no build", map.project))?;
+        if !made.none_built() {
+            return Err(format!("{}: a restart built it again ({made:?}): its files are not where the server looks", map.project));
+        }
+        if digests(&base) != map.digests {
+            return Err(format!("{}: read back otherwise than built ({:?} vs {:?})", map.project, digests(&base), map.digests));
+        }
+    }
+    Ok(done)
 }
 
 /// Bytes a built world holds: the grid, the sight tree and what is left of
@@ -514,8 +1159,7 @@ pub fn world_bytes(world: &World) -> usize {
         .map(|library| {
             library.name.len()
                 + library.vertices.len() * size_of::<mapdata::Vec3>()
-                + library.triangles.len() * size_of::<[u32; 3]>()
-                + library.walker.len() * size_of::<mapdata::WalkerBehaviour>()
+                + library.faces.len() * size_of::<mapdata::library::Face>()
         })
         .sum();
     world.grid.memory_bytes()
@@ -578,8 +1222,10 @@ mod tests {
                 Vec3::new(10.0, 0.0, 10.0),
                 Vec3::new(-10.0, 0.0, 10.0),
             ],
-            triangles: vec![[0, 2, 1], [0, 3, 2]],
-            walker: vec![WalkerBehaviour::Walk; 2],
+            faces: vec![
+                mapdata::library::Face::unknown([0, 2, 1], WalkerBehaviour::Walk),
+                mapdata::library::Face::unknown([0, 3, 2], WalkerBehaviour::Walk),
+            ],
             primitives: 0,
         };
         let spawn = |team: i32, x: f32| Spawn {
@@ -614,6 +1260,36 @@ mod tests {
         dir
     }
 
+    /// What the build thread of `project` is doing, for a build that does not finish in time: whether it ended
+    /// (and with what panic), else the step it is in and for how long.
+    fn build_report(maps: &Maps, project: &str) -> String {
+        let mut builders = maps.builders.lock().unwrap_or_else(|p| p.into_inner());
+        let Some(handle) = builders.remove(project) else {
+            return "no build thread was started for it".to_owned();
+        };
+        let id = handle.thread().id();
+        let at = stage::of(id).map_or_else(
+            || "no step recorded".to_owned(),
+            |(step, detail, since)| format!("step \"{step}\" {detail} for {since:?}"),
+        );
+        if handle.is_finished() {
+            return match handle.join() {
+                Ok(()) => format!("the build thread ended without a result in the store ({at})"),
+                Err(payload) => {
+                    let why = payload
+                        .downcast_ref::<&str>()
+                        .map(|s| (*s).to_owned())
+                        .or_else(|| payload.downcast_ref::<String>().cloned())
+                        .unwrap_or_else(|| "a payload that is no text".to_owned());
+                    format!("the build thread panicked: {why} ({at})")
+                }
+            };
+        }
+        let report = format!("the build thread is still running: {at}");
+        builders.insert(project.to_owned(), handle);
+        report
+    }
+
     fn wait_ready(maps: &Maps, project: &str, limit: Duration) -> Arc<TacticsBase> {
         let started = Instant::now();
         loop {
@@ -622,9 +1298,37 @@ mod tests {
                 MapState::Loading if started.elapsed() < limit => {
                     std::thread::sleep(Duration::from_millis(5))
                 }
-                other => panic!("{project}: {other:?} after {:?}", started.elapsed()),
+                other => panic!(
+                    "{project}: {other:?} after {:?}; {}",
+                    started.elapsed(),
+                    build_report(maps, project)
+                ),
             }
         }
+    }
+
+    /// The diagnosis of a build that does not finish names its thread and step.
+    #[test]
+    fn a_build_that_does_not_finish_in_time_is_reported_with_its_step() {
+        let dir = temp_dir("report");
+        let project = "tiny/day_4";
+        tiny_map(project)
+            .write(&dir.join(mapdata::format::file_name(project)))
+            .unwrap();
+        let maps = Maps::new(Some(dir.clone()));
+        // Holding the build turn keeps the thread from starting its work: it waits, with no step yet.
+        let turn = maps.builds.lock().unwrap();
+        assert!(matches!(maps.get(project), MapState::Loading));
+        std::thread::sleep(Duration::from_millis(50));
+        let report = build_report(&maps, project);
+        assert!(report.contains("still running"), "{report}");
+        drop(turn);
+        let _ = wait_ready(&maps, project, Duration::from_secs(10));
+        // In the store: the thread ended cleanly, and its last step is on record.
+        let report = build_report(&maps, project);
+        assert!(report.contains("ended without a result"), "{report}");
+        assert!(report.contains("putting the map in the store"), "{report}");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
@@ -684,7 +1388,7 @@ mod tests {
         let base = wait_ready(&maps, project, Duration::from_secs(10));
         let world = base.world.clone();
         assert_eq!(world.map.project, project);
-        assert_eq!(base.margin(), Maps::margin());
+        assert_eq!(base.marking(), Maps::marking());
         // The meshes went once the grid and the tree were built.
         assert!(world.map.libraries.is_empty() && world.map.placements.is_empty());
         let a = world.grid.locate(Vec3::new(-5.0, 0.0, 0.0), 1.0).unwrap();
@@ -715,6 +1419,12 @@ mod tests {
         assert!(files.iter().any(|name| name.starts_with("grid-")));
         assert!(files.iter().any(|name| name.starts_with("sight-")));
         assert!(files.iter().any(|name| name.starts_with("tactics-")));
+        // The names a release checks for (`srp-build-maps --files`) are the files the build wrote, nothing built.
+        let mut named = Maps::new(Some(dir.clone())).built_file_names(project).unwrap().to_vec();
+        let mut written = files.clone();
+        named.sort();
+        written.sort();
+        assert_eq!(named, written);
         // A new store (a restart) reads them: the same grid and tree.
         let second = wait_ready(&Maps::new(Some(dir.clone())), project, wait);
         assert!(!Arc::ptr_eq(&first.world.grid, &second.world.grid));
@@ -735,14 +1445,103 @@ mod tests {
             let path = dir.join(BUILT_DIR).join(name);
             let key = u64::from_str_radix(&name[name.len() - 20..name.len() - 4], 16).unwrap();
             let fine = if name.starts_with("grid-") {
-                WalkGrid::read(&path, key).is_ok()
+                WalkGrid::read(&path, key, GridTuning::default().body()).is_ok()
             } else if name.starts_with("sight-") {
                 RayTree::read(&path, key).is_ok()
             } else {
-                TacticsBase::read(&path, key, third.world.clone(), Maps::margin()).is_ok()
+                TacticsBase::read(&path, key, third.world.clone(), Maps::marking()).is_ok()
             };
             assert!(fine, "{name} written over");
         }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A197: the maps built ahead of a release (`srp-build-maps`: [`prebuild`] through [`crate::v026g::bot_maps`]) are what
+    /// the server's own store (`parse_mapdata_dir`, as the server makes it from its settings) reads at load, grid, sight
+    /// tree and tactics alike, with the same digests: their keys are the server's.
+    #[test]
+    fn a_prebuilt_map_is_read_by_the_servers_store() {
+        let dir = temp_dir("prebuilt");
+        let built = dir.join("built");
+        let project = "tiny/day_4";
+        tiny_map(project).write(&dir.join(mapdata::format::file_name(project))).unwrap();
+        let tuning = crate::v026g::bots::tuning::Tuning::default();
+        let store = || crate::v026g::bot_maps(dir.clone(), KEEP, AT_ONCE, Some(built.clone()), &tuning, AtLoad::Build);
+        let done = prebuild(store, &[project.to_owned()], Duration::from_secs(10)).unwrap();
+        assert_eq!(done.len(), 1);
+        assert!(done[0].made.grid == Source::Built && done[0].made.sight == Source::Built && done[0].made.tactics == Source::Built);
+        let server = crate::v026g::parse_mapdata_dir(
+            dir.to_str(),
+            KEEP as u32,
+            AT_ONCE as u32,
+            built.to_str(),
+            &tuning,
+            AtLoad::Refuse,
+        )
+        .unwrap();
+        let base = wait_ready(&server, project, Duration::from_secs(10));
+        assert_eq!(server.made(project), Some(Made { grid: Source::Read, sight: Source::Read, tactics: Source::Read }));
+        assert_eq!([base.world.grid.digest(), base.world.sight.digest(), base.digest()], done[0].digests);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A pre-build a restart would not read back fails the run (here: a store that keeps no files), naming the map.
+    #[test]
+    fn a_prebuild_whose_files_a_restart_does_not_find_fails() {
+        let dir = temp_dir("prebuilt-none");
+        let project = "tiny/day_4";
+        tiny_map(project).write(&dir.join(mapdata::format::file_name(project))).unwrap();
+        let store = || Maps::configured(Some(dir.clone()), KEEP, AT_ONCE, None, GridTuning::default());
+        let why = prebuild(store, &[project.to_owned()], Duration::from_secs(10)).unwrap_err();
+        assert!(why.starts_with("tiny/day_4: a restart built it again"), "{why}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// [A197] The keys carry the tuning's grid: a server tuned otherwise than the pre-build does not find its grid. It builds
+    /// nothing at load (the server's default): the map is not pre-built, its ERROR line names the file it wanted, and the
+    /// match's bots run the stage 0 script (`game/driven.rs`). Asked to (`SRP_BOT_MAPS_BUILD_AT_LOAD=on`), it builds it.
+    #[test]
+    fn a_server_tuned_otherwise_builds_nothing_and_its_bots_run_the_script() {
+        let dir = temp_dir("prebuilt-other");
+        let built = dir.join("built");
+        let project = "tiny/day_4";
+        tiny_map(project).write(&dir.join(mapdata::format::file_name(project))).unwrap();
+        let tuning = crate::v026g::bots::tuning::Tuning::default();
+        let store = || crate::v026g::bot_maps(dir.clone(), KEEP, AT_ONCE, Some(built.clone()), &tuning, AtLoad::Build);
+        prebuild(store, &[project.to_owned()], Duration::from_secs(10)).unwrap();
+        let other = crate::v026g::bots::tuning::Tuning {
+            grid: GridTuning { client_numbers: false, gap_links: false, ..GridTuning::default() },
+            ..Default::default()
+        };
+        let server =
+            crate::v026g::parse_mapdata_dir(dir.to_str(), KEEP as u32, AT_ONCE as u32, built.to_str(), &other, AtLoad::Refuse).unwrap();
+        let started = Instant::now();
+        let reason = loop {
+            match server.get(project) {
+                MapState::NotPrebuilt(reason) => break reason,
+                MapState::Loading if started.elapsed() < Duration::from_secs(10) => std::thread::sleep(Duration::from_millis(5)),
+                other => panic!("{other:?}"),
+            }
+        };
+        let [wanted, _, _] = server.built_file_names(project).unwrap();
+        assert!(matches!(reason, Unbuilt::Missing { .. }) && reason.to_string().contains(&wanted), "{reason}");
+        assert_eq!(reason.after_the_lobby(), "files removed after the lobby check");
+        let line = not_prebuilt_line(project, &reason);
+        assert!(line.contains("stage 0 script") && line.contains(AtLoad::ENV) && line.contains(&wanted), "{line}");
+        assert_eq!(server.made(project), None, "nothing built");
+        // Not kept: the next ask reads again (files put in since are found), and is told so again.
+        let started = Instant::now();
+        loop {
+            match server.get(project) {
+                MapState::NotPrebuilt(_) => break,
+                MapState::Loading if started.elapsed() < Duration::from_secs(10) => std::thread::sleep(Duration::from_millis(5)),
+                other => panic!("asked again: {other:?}"),
+            }
+        }
+        let local =
+            crate::v026g::parse_mapdata_dir(dir.to_str(), KEEP as u32, AT_ONCE as u32, built.to_str(), &other, AtLoad::Build).unwrap();
+        wait_ready(&local, project, Duration::from_secs(10));
+        assert_eq!(local.made(project).map(|made| made.grid), Some(Source::Built));
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -774,10 +1573,104 @@ mod tests {
         assert!(!Arc::ptr_eq(&day.world.grid, &evening.world.grid));
         assert!(!Arc::ptr_eq(&day.world.sight, &evening.world.sight));
         // A shared grid is the grid the project builds on its own.
-        let alone = World::build(tiny_map("tiny/rain_4"), mapdata::CELL, Body::default());
+        let defaults = crate::v026g::bots::tuning::Tuning::default();
+        let alone = World::build_with_links(
+            tiny_map("tiny/rain_4"),
+            mapdata::CELL,
+            defaults.grid_body(),
+            defaults.off_mesh_links(),
+        );
         assert_eq!(rain.world.grid.digest(), alone.grid.digest());
         assert_eq!(rain.world.sight.digest(), alone.sight.digest());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A tuning file's `grid` keys reach the server's grids (A137): the maps are built as the loaded tuning says, not
+    /// as the code's defaults.
+    #[test]
+    fn the_grids_are_built_as_the_servers_tuning_says() {
+        let dir = temp_dir("tuned-grid");
+        tiny_map("tiny/day_4").write(&dir.join(mapdata::format::file_name("tiny/day_4"))).unwrap();
+        let grid_tuning = GridTuning { client_numbers: false, gap_links: false, ..GridTuning::default() };
+        assert_ne!(grid_tuning, GridTuning::default());
+        let wait = Duration::from_secs(10);
+        let tuned = wait_ready(
+            &Maps::configured(Some(dir.clone()), KEEP, AT_ONCE, None, grid_tuning.clone()),
+            "tiny/day_4",
+            wait,
+        );
+        let alone = World::build_with_links(
+            tiny_map("tiny/day_4"),
+            mapdata::CELL,
+            grid_tuning.body(),
+            grid_tuning.off_mesh_links(),
+        );
+        assert_eq!(tuned.world.grid.digest(), alone.grid.digest());
+        let default = wait_ready(&Maps::configured(Some(dir.clone()), KEEP, AT_ONCE, None, GridTuning::default()), "tiny/day_4", wait);
+        assert_ne!(tuned.world.grid.digest(), default.world.grid.digest(), "the body is in the grid");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// [A346] A world built as the bench and the tests build theirs (`World::build_with`, from the tuning's grid body, links and
+    /// tables) is the server's: the same grid digest and the same derived tables (`mapdata::GridExtras`), built here or read back
+    /// from the store's built file, with the tables off and on. The bench was blind twice to a table only the store added.
+    #[test]
+    fn a_bench_world_is_the_map_stores_world() {
+        let dir = temp_dir("bench-world");
+        let built = temp_dir("bench-world-built");
+        tiny_map("tiny/day_4").write(&dir.join(mapdata::format::file_name("tiny/day_4"))).unwrap();
+        let wait = Duration::from_secs(10);
+        let tuning = crate::v026g::bots::tuning::Tuning::default();
+        let (wall_clearance, open_sides) = (tuning.needs_wall_clearance(), tuning.needs_open_sides());
+        let bench =
+            World::build_with_extras(tiny_map("tiny/day_4"), mapdata::CELL, tuning.grid_body(), tuning.off_mesh_links(), tuning.grid_extras());
+        // Built by the store, then read back from its built file by a second store.
+        for _ in 0..2 {
+            let store = Maps::configured_for(
+                Some(dir.clone()),
+                KEEP,
+                AT_ONCE,
+                Some(built.clone()),
+                tuning.grid.clone(),
+                wall_clearance,
+                open_sides,
+                AtLoad::Build,
+            );
+            let served = wait_ready(&store, "tiny/day_4", wait);
+            assert_eq!(served.world.grid.digest(), bench.grid.digest());
+            assert_eq!(mapdata::GridExtras::held_by(&served.world.grid), mapdata::GridExtras::held_by(&bench.grid));
+        }
+        let (clearances, sides, walker, hold, pull_walk) = mapdata::GridExtras::held_by(&bench.grid);
+        assert_eq!((clearances, sides), (wall_clearance, open_sides.is_some()));
+        assert!(hold.is_none());
+        assert!(pull_walk);
+        assert!(walker > 0, "the client's walker is always kept");
+        let _ = std::fs::remove_dir_all(dir);
+        let _ = std::fs::remove_dir_all(built);
+    }
+
+    /// [A346] [`a_bench_world_is_the_map_stores_world`] on real maps: `SRP_MAPDATA_DIR` (the map files), `SRP_A346_PROJECTS`
+    /// (comma-separated projects), the tuning `SRP_BENCH_TUNING` (JSON over the defaults, `{}` if unset). Prints each map's
+    /// digests and tables both ways.
+    #[test]
+    #[ignore = "real maps; minutes a map"]
+    fn bench_worlds_are_the_stores_on_real_maps() {
+        let dir = crate::v026g::bots::tests::real_maps::dir().expect("SRP_MAPDATA_DIR");
+        let projects = std::env::var("SRP_A346_PROJECTS").expect("SRP_A346_PROJECTS");
+        let tuning: crate::v026g::bots::tuning::Tuning =
+            serde_json::from_str(&std::env::var("SRP_BENCH_TUNING").unwrap_or_else(|_| "{}".into())).expect("SRP_BENCH_TUNING");
+        let (wall_clearance, open_sides) = (tuning.needs_wall_clearance(), tuning.needs_open_sides());
+        for project in projects.split(',').filter(|p| !p.is_empty()) {
+            let path = dir.join(mapdata::format::file_name(project));
+            let map = MapData::from_bytes(&std::fs::read(&path).expect("map file")).expect("map");
+            let bench = World::build_with_extras(map, mapdata::CELL, tuning.grid_body(), tuning.off_mesh_links(), tuning.grid_extras());
+            let store = Maps::configured_for(Some(dir.clone()), KEEP, AT_ONCE, None, tuning.grid.clone(), wall_clearance, open_sides, AtLoad::Build);
+            let served = wait_ready(&store, project, Duration::from_secs(1800));
+            let (a, b) = (bench.grid.digest(), served.world.grid.digest());
+            let (ta, tb) = (mapdata::GridExtras::held_by(&bench.grid), mapdata::GridExtras::held_by(&served.world.grid));
+            println!("A346 {project}: bench {a:?} {ta:?} store {b:?} {tb:?} {}", if a == b && ta == tb { "EQUAL" } else { "DIFFER" });
+            assert_eq!((a, ta), (b, tb), "{project}");
+        }
     }
 
     #[test]
@@ -832,7 +1725,7 @@ mod tests {
                 .write(&dir.join(mapdata::format::file_name(project)))
                 .unwrap();
         }
-        let maps = Maps::configured(Some(dir.clone()), 1, 1, None);
+        let maps = Maps::configured(Some(dir.clone()), 1, 1, None, GridTuning::default());
         let wait = Duration::from_secs(10);
         let a = wait_ready(&maps, "a/day_4", wait);
         // A match holds a: b waits, and so does it again.
@@ -890,7 +1783,7 @@ mod tests {
         }
         let at_once = session::v026g::pvb::maps_at_once(AT_ONCE, true, 5);
         assert_eq!(at_once, 5);
-        let maps = Maps::configured(Some(dir.clone()), KEEP, at_once, None);
+        let maps = Maps::configured(Some(dir.clone()), KEEP, at_once, None, GridTuning::default());
         let wait = Duration::from_secs(10);
         let mut held: Vec<Arc<TacticsBase>> = projects[..5]
             .iter()
@@ -947,6 +1840,7 @@ mod tests {
             KEEP,
             session::v026g::pvb::maps_at_once(AT_ONCE, true, projects.len()),
             built,
+            GridTuning::default(),
         );
         let before = resident();
         eprintln!("before any map: {}", show(before));
@@ -980,19 +1874,29 @@ mod tests {
 
     /// The directory of real maps, if the environment names one.
     fn real_dir() -> Option<PathBuf> {
-        let dir = std::env::var_os("SRP_MAPDATA_DIR").map(PathBuf::from);
+        let dir = crate::v026g::bots::tests::real_maps::dir();
         if dir.is_none() {
             eprintln!("skipping: SRP_MAPDATA_DIR is not set");
         }
         dir
     }
 
+    /// How long [`a_real_map_loads`] waits for its map, seconds: a full live grid build (see the test).
+    const REAL_MAP_BUILD_LIMIT_S: u64 = 3600;
+
     /// One real map, only with `SRP_MAPDATA_DIR=<dir of mapdata-dump files>`.
     #[test]
     fn a_real_map_loads() {
         let Some(dir) = real_dir() else { return };
-        let maps = Maps::new(Some(dir));
-        let world = wait_ready(&maps, "level_01/day_4", Duration::from_secs(300))
+        // [A364 C2 rows 11/12] With the rim jumps off: their flights are the pre-build's (the grids ship built, the 2f package), a
+        // map's live build with them is many minutes; the rim pass has its own tests (`mapdata::grid::rim`).
+        // The store builds the grid here: no prebuilt grid of this body is read (a `built` folder of the shipped grids holds the
+        // rim jumps' body, under another key, and none tracks the builder in use), so the wait covers the full build. Measured at
+        // 1140 s and 1181 s on 2026-11-21 (two clean runs, both passing but for the old 300 s limit); 3600 s keeps a margin
+        // of about 3x for a loaded machine.
+        let built = dir.join(BUILT_DIR);
+        let maps = Maps::configured(Some(dir), KEEP, AT_ONCE, Some(built), GridTuning { rim_jumps: false, ..GridTuning::default() });
+        let world = wait_ready(&maps, "level_01/day_4", Duration::from_secs(REAL_MAP_BUILD_LIMIT_S))
             .world
             .clone();
         assert_eq!(world.map.project, "level_01/day_4");
@@ -1033,11 +1937,11 @@ mod tests {
                 base.digest(),
             )
         };
-        let first = Maps::configured(Some(dir.clone()), 1, AT_ONCE, Some(built.clone()));
+        let first = Maps::configured(Some(dir.clone()), 1, AT_ONCE, Some(built.clone()), GridTuning::default());
         let started = Instant::now();
         let written: Vec<_> = projects.iter().map(|p| digests(&first, p)).collect();
         let build_s = started.elapsed().as_secs_f32();
-        let second = Maps::configured(Some(dir.clone()), 1, AT_ONCE, Some(built.clone()));
+        let second = Maps::configured(Some(dir.clone()), 1, AT_ONCE, Some(built.clone()), GridTuning::default());
         let started = Instant::now();
         for (project, written) in projects.iter().zip(&written) {
             assert_eq!(&digests(&second, project), written, "{project}");
