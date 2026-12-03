@@ -3795,6 +3795,7 @@ st_srp_ban_reason_teamkilling	Ubijanje saveznika.
 st_srp_ban_reason_threats	Pretnje u stvarnom životu.
 st_srp_blast_protection	Šteta od eksplozija
 st_srp_borderless_option	Bez okvira
+st_srp_crate_refill_time	Vreme dopune kod sanduka s municijom
 st_srp_crosshair_dynamic	Dinamični nišan
 st_srp_crosshair_hidden	Skriven nišan
 st_srp_crosshair_static	Statični nišan

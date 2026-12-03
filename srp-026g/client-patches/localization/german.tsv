@@ -3795,6 +3795,7 @@ st_srp_ban_reason_teamkilling	Töten von Teamkameraden.
 st_srp_ban_reason_threats	Drohungen im echten Leben.
 st_srp_blast_protection	Explosionsschaden
 st_srp_borderless_option	Randlos
+st_srp_crate_refill_time	Auffüllzeit an der Munitionskiste
 st_srp_crosshair_dynamic	Dynamisches Visier
 st_srp_crosshair_hidden	Verstecktes Visier
 st_srp_crosshair_static	Statisches Visier

@@ -4723,6 +4723,8 @@ va	name	location	role	basis
 0x002f7660	survarium::player_profile::apply_kit_parameter	at 0x2F76E8	ESI parameter index, XMM0 complete value after skills and all equipment; epilogue pops EDI/ESI/EBP/EBX and ret; indices 15 and 17 are pocket count and pocket capacity	observed
 0x002f7c10	survarium::inventory_item_descr::inventory_item_descr	ECX	this (B4h bytes)	observed
 0x002f7c50	survarium::player_profile::construct_body	ECX	this (45FCh bytes; also the prefix constructed by player_profile ctor 2F73F0)	observed
+0x002f7fe0	survarium::resupply_zone_core::load	ECX	the resupply zone (this; ESI from 0x2F7FE8)	observed
+0x002f7fe0	survarium::resupply_zone_core::load	entry ESP+4	the zone's config value (binary_config_value, read by operator[] 0xF6B10 with the keys `team` and `resupply_time_in_ms`)	observed
 0x002f8080	survarium::resupply_zone_core::can_use	ECX	resupply zone	observed
 0x002f8080	survarium::resupply_zone_core::can_use	entry ESP+4	interaction record; first pointer is base_player	observed
 0x002f8080	survarium::resupply_zone_core::can_use	ECX	the usable object (this)	observed

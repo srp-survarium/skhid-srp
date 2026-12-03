@@ -1794,6 +1794,7 @@ va	status	ref_021d	name
 0x002f5da0	reviewed	0x001e5a42	vostok::network_core::buffer_writer::w<unsigned short>
 0x002f7660	verified		survarium::player_profile::apply_kit_parameter
 0x002f7c50	verified		survarium::player_profile::construct_body
+0x002f7fe0	observed		survarium::resupply_zone_core::load
 0x002f8080	verified		survarium::resupply_zone_core::can_use
 0x002f80c0	verified		survarium::resupply_zone_core::use_hint
 0x002f8120	verified		survarium::resupply_zone_core::update_use

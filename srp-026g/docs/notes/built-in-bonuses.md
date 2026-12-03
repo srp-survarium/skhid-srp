@@ -62,6 +62,7 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
 | Trousers | Backpedal speed (48) | 1390-1394 | +4, +6, +8, +10, +12 % | srp's `srp_backpedal_speed` (patch 229) | 182 `st_srp_backpedal_speed` |
 | Body armour | Explosion damage (49) | 1400-1404 | -5, -8, -10, -12, -15 % | srp's `srp_blast_damage` (patch 229) | 183 `st_srp_blast_protection` |
 | Boots | Quiet steps (50) | 1410-1414 | 5, 7.5, 10, 12.5, 15 % | srp's `srp_quiet_steps` (patch 229) | 184 `st_srp_quiet_steps` |
+| Backpacks | Ammo crate refill time (54) | 1450-1454 | -5, -10, -15, -20, -25 % | srp's `srp_crate_refill_time` (patch 229) | 188 `st_srp_crate_refill_time` |
 
 - **Who rolls them.** Every body armour, pair of boots and pair of trousers of `armor.tsv` (61, 40, 57):
   all of a slot rolled the same kinds before, the Duty and Freedom exoskeletons' pieces included, so
@@ -114,6 +115,13 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
   boots rolls it (the mask's character 49), and armor.tsv's `quiet_steps` column holds a built-in one
   (no item has it yet). Patch 259 plays the wearer's step sounds 1 / (1 - q) times as far from each
   game's listener, so they are heard 1 - q as far (`footsteps.md`, "Quiet steps").
+- **Ammo crate refill time** (the owner, 2026-12-03: "refill time in ammo crates", deliberately
+  weak). Edit list `crate-refill-time-1.json` (the rows, card property 188, the key at 0), icon cell
+  30 (a crate with a cartridge and a stopwatch). The 18 backpacks that roll regeneration roll it
+  (mask character 53; not the oxygen tanks, not the Duty exoskeleton's); none has it built in (no
+  armor.tsv column). The crate's 3 s (`resupply_time_in_ms`) times 1 + the kit's sum
+  (`srp-modifiers.md`). The bots hold the use key 3.2 s whatever they wear (a hold past the end
+  starts nothing).
 - **Not done:** the lobby's `ModificationRolls.ROLLS` has no row for 179-184 (its test reads the stock
   archive), so their strongest roll shows green, not gold, and the reroll window shows no range.
 - Checked: `tools/check movement-bonuses` and `srp-modifiers` (Unicorn, both exes), the content edit over rev 75's

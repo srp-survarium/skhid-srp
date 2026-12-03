@@ -2041,6 +2041,7 @@ va	name	source	ret_cleanup	result
 0x002f7660	survarium::player_profile::apply_kit_parameter	manual	0	XMM0: getter(B, k 1) of the kit's skills, plus 0x2F7470 over the slots of 0x92655C {13..18, 3, 0, 1, 2, 4, 5, 6}: each item's own parameter and its modifications' lobby_info value (rows of 0x2C9E10); the caller truncates and keeps the low byte
 0x002f7c10	survarium::inventory_item_descr::inventory_item_descr	manual	0	the two buffer_vectors point at their inline storage (+20h..+60h, +6Ch..+B4h)
 0x002f7c50	survarium::player_profile::construct_body	manual	0	EAX: this; constructs the 45FCh profile body including three kits and 69 inline item descriptors; descriptive label
+0x002f7fe0	survarium::resupply_zone_core::load	manual	4	none; usable_object::load 0x2F81F0 first, then the config's `team` (a byte, the descriptor 0x9FD90C) to +54h and `resupply_time_in_ms` (a u32, 0xA131FC) to +50h, the ms update_use 0x2F8120 compares the use's time with (0x2F8147)
 0x002f8080	survarium::resupply_zone_core::can_use	manual	4	AL (EAX 0 or 1): 1 when team permits and inventory can resupply
 0x002f80c0	survarium::resupply_zone_core::use_hint	manual	4	EAX: localization key
 0x002f8120	survarium::resupply_zone_core::update_use	manual	12	AL: interaction still running

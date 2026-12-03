@@ -3795,6 +3795,7 @@ st_srp_ban_reason_teamkilling	Вбивство союзників.
 st_srp_ban_reason_threats	Погрози в реальному житті.
 st_srp_blast_protection	Ушкодження від вибухів
 st_srp_borderless_option	Без рамки
+st_srp_crate_refill_time	Час поповнення біля ящика з боєприпасами
 st_srp_crosshair_dynamic	Динамічний приціл
 st_srp_crosshair_hidden	Прихований приціл
 st_srp_crosshair_static	Статичний приціл
