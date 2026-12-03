@@ -697,7 +697,7 @@ impl Core<'_> {
             RoomRequest::CreateWithBots => {
                 let default = wire::rules().default;
                 let spec = RoomSpec {
-                    size: wire::rules().pvb.default_size,
+                    size: self.settings.pvb.default_size(),
                     max_level: 0,
                     wait: default.wait,
                     min_side: default.min_side,
