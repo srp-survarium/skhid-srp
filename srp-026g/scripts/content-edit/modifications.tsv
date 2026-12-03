@@ -99,7 +99,7 @@ modifications	kind	value	op	drop_weight
 1260	parameters/reputation_bonus	0.5	1	0
 1270	parameters/reputation_bonus	0.5	1	0
 1280	parameters/reputation_bonus	0.5	1	0
-1290	parameters/engineer_success_chance_modifier	-2	1	0
+1290	parameters/engineer_success_chance_modifier	-1	1	0
 1300	parameters/engineer_use_time_modifier	1	1	0
 1310	parameters/artefact_cooldown_modifier	-0.2	1	0
 1330	parameters/srp_melee_knockback_modifier	15	1	0
