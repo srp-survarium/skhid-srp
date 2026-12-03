@@ -38,8 +38,8 @@ number from the game data, the rules as the client's hit code applies them. Buil
   "those should all be togglable", "I want this to be combinable"): everything that changes the
   healing section's numbers is picked there, each on or off in any mix, and both tables follow:
   - the Larkspurs carried, none to four (item tiles; each adds its own regeneration callback);
-  - a booster with a regeneration bonus (the Rations: speed +15 %, the delay −2 s, the limit
-    +100 %), an item tile; hovering it (or focusing it; on a phone, a tap) shows its card, the
+  - a booster with a regeneration bonus (the Rations: speed +30 %, the delay −1 s; the data's values),
+    an item tile; hovering it (or focusing it; on a phone, a tap) shows its card, the
     name and its built-in bonuses as the lobby lists them (the owner: "when I hover over rations,
     I want to see what they do", "helper window");
   - the Regeneration bonus of each slot that takes one (jacket, trousers, backpack), a button per

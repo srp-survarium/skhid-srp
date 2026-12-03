@@ -423,7 +423,7 @@ const REGENERATION_MODIFIER: &str = "health_regeneration_speed_modifier";
 /// [G37] The scale of the pools' regeneration rate for a body wearing `kit` (the respirator `mask` in place of the
 /// table's mask piece): `max(0, 1 + S2)`, S2 the added modifiers on [`REGENERATION_MODIFIER`] of the worn items' default
 /// modifications (the game data's; `body_part::regenerate` 0x32A4B0: rate = speed x max(0, 1 + S2), PROVEN; exactness
-/// `settle-body` 13: modifications 1093 +0.12 and 1094 +0.15). Every worn item counts, a backpack too (two of the
+/// `settle-body` 13: modifications 1093 +0.25 and 1094 +0.3 since 2026-12-03). Every worn item counts, a backpack too (two of the
 /// modifications' carriers are backpacks). On the live game data no bots' tier kit wears a carrier, so their scale is 1
 /// (the ignored test `the_live_kits_carry_no_regeneration_modification`).
 pub(crate) fn regeneration_scale(kit: Option<&RoleGear>, mask: Option<Mask>) -> f32 {
@@ -697,8 +697,8 @@ mod tests {
         }
     }
 
-    /// [G37] On the live game data (`SRP_GAME_DATA`): modification 1093 adds 0.12 and 1094 0.15 to the regeneration
-    /// (exactness `settle-body` 13); a kit wearing one of their carriers, a torso and a backpack, regenerates 1.27 times as
+    /// [G37] On the live game data (`SRP_GAME_DATA`): modification 1093 adds 0.25 and 1094 0.3 to the regeneration
+    /// (exactness `settle-body` 13); a kit wearing one of their carriers, a torso and a backpack, regenerates 1.55 times as
     /// fast; no bots' tier kit wears a carrier (each kit's items and scale printed). Run alone:
     /// `SRP_GAME_DATA=<server-game-data.db> cargo test -p match-server --lib -- --ignored --exact
     /// v026g::bots::tests::standin_damage::tests::the_live_kits_carry_no_regeneration_modification`.
@@ -707,10 +707,10 @@ mod tests {
     fn the_live_kits_carry_no_regeneration_modification() {
         use survarium::v026g::loadouts::BotRole;
         survarium::v026g::game_data::init().expect("SRP_GAME_DATA reads and passes srp's checks");
-        // The two modifications add 0.12 and 0.15 to the parameter (type 1, added).
+        // The two modifications add 0.25 and 0.3 to the parameter (type 1, added).
         let table = survarium::v026g::modifications::Modifications::shared();
         let path = format!("parameters/{REGENERATION_MODIFIER}");
-        for (id, value) in [(1093, 0.12), (1094, 0.15)] {
+        for (id, value) in [(1093, 0.25), (1094, 0.3)] {
             let row = table.modification(id).expect("the modification");
             let added: f32 = row.modifiers.iter().filter(|m| m.kind == 1 && m.path == path).map(|m| m.value).sum();
             assert!(near(added, value), "{id}: {added}");
@@ -726,9 +726,9 @@ mod tests {
             .map(|item| item.name.as_str())
             .collect();
         eprintln!("carriers: {carriers:?}");
-        // A torso with 1093 and a backpack with 1094: 1 + 0.12 + 0.15.
-        static CARRYING: RoleGear = RoleGear { weapon: "", ammo: "", armour: &[(2, "edge_torso_4"), (3, "edge_back_6")] };
-        assert!(near(regeneration_scale(Some(&CARRYING), None), 1.27), "{}", regeneration_scale(Some(&CARRYING), None));
+        // A torso with 1093 and a backpack with 1094: 1 + 0.25 + 0.3.
+        static CARRYING: RoleGear = RoleGear { weapon: "", ammo: "", armour: &[(2, "blackmarket_torso_5"), (3, "edge_back_6")] };
+        assert!(near(regeneration_scale(Some(&CARRYING), None), 1.55), "{}", regeneration_scale(Some(&CARRYING), None));
         for tier in BotTier::ALL {
             for role in BotRole::ALL {
                 let kit = kit_of(tier, RusherKit::Control, tier.gear().of(role).weapon);
