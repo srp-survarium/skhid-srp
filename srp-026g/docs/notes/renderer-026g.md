@@ -1177,6 +1177,13 @@ the reprojected pixel lands on one); then half of the history there while the mo
 of the screen (weight 0.5 x (1 - 100 |motion|), 0 off the screen), nothing past it. There is no
 clamp of the history to the pixel's neighbours. PROVEN (bytecode).
 
+**The jitter.** `temporal_projection_matrix_modifier::push_jittering` (0x1BE4A0, 0.21d 0x13275F;
+`renderer::render` calls it at 0x13D3E3) adds (2 jx / width, 2 jy / height) to the third row of
+the context's projection (+4F58h) and returns it as it was: (jx, jy) is (0.25, -0.25) or
+(-0.25, 0.25) pixels by bit 0 of scene view +1DE08h (the constants 0xA2D724, 0xA2DB64). The two
+frames sample a still surface half a pixel apart on each axis. PROVEN (code); that the bit
+alternates every frame is 0.21d's reading, not traced here.
+
 **First person** (patch 215, `first_person_motion`). The gun and the hands are skinned: no motion,
 their own pixel's history. 0.69d0's modules (patch 161's optics and parts) are static models, and
 their written motion was a share of the view's: in turns, steps and the gun's sway TAA took half
@@ -1191,42 +1198,92 @@ flag, the gun's. A first-person thing that moves on the screen (the gun's bob in
 keeps half of its last frame's image in TAA, as the gun always has. The pass's depth test left
 parts of the first person without the flag; 10.2 has that and its fix.
 
-**Default resolve replacement** (`temporal-aa@2`, built by
+**Default resolve replacement** (`temporal-aa@3`, built by
 `shaders/taa_pack.py` from `shaders/sm_4_0/temporal_antialiasing.ps`). The stock resolve above is
-the only blob the pack replaces. The pass already supplies the previous raw colour frame. Where a
-mesh writes the zero vector with the object flag, its previous screen position is unknown. The
-shader smooths the edge in the current frame with two bilinear samples along its luminance contour.
-Elsewhere it projects into the previous frame with the camera or the mesh vector, checks that the
-sample footprint is on screen, then clips its colour towards the current pixel using four neighbours.
-A neighbour across a depth step is excluded from that bound. The depth tolerance follows the
-local slope only where the two neighbours bracket the centre depth. The two samples
-get equal weight when they agree with the current neighbourhood, at any camera speed. There is no
-previous depth or bone pose bound to this effect. Overlapping surfaces of similar colour can still
-pass the colour test.
+the only blob the pack replaces. The pass already supplies the previous raw colour frame: for a
+pixel nothing moved in, its other jitter sample. The shader projects into that frame with the
+camera or the mesh vector (a skinned or held mesh writes the zero vector: the same pixel), checks
+that the sample is on screen, and clips its colour towards the current pixel with the colours of
+the eight neighbours. Where the clip passes, the two samples get equal weight, at any camera
+speed; where it does not, the pixel is the current frame's, two bilinear samples along its
+luminance contour. The thresholds are constants at the top of the shader, each with what it trades.
 
-D3D11 draws of the stock and replacement DXBC, 32 × 16 target, reading the centre texel (colour
-0 to 1):
+- A neighbour across a depth step (1 % of the depth; the local slope more, where the two opposite
+  neighbours bracket the centre) bounds the history only while the two surfaces have not moved
+  apart: under half a pixel between the frames, the jitter's own shift, it stays, from one pixel
+  on it is out. The camera's motion is taken at each one's depth, a flagged mesh's from its
+  vector. A skinned or held mesh has none to read: next to another surface it counts as moved
+  apart once the camera's motion moves the world at its depth.
+- In a still view (the camera's motion moves nothing by half a pixel, at the pixel's depth and
+  from 1 m outwards, and no neighbour moved) the history is also taken when the previous frame on
+  both sides of that pixel, along any of the four lines through it, fits the colours around the
+  current one. A detail thinner than a pixel (a wire, a blade of grass) is in one jitter sample
+  and in nothing around the other.
 
-| Input | Stock | Replacement |
-|---|---:|---:|
-| White held edge moves onto a black history pixel | 0.500 | 1.000 |
-| Black background uncovered beside a nearer white edge, white history | 0.500 | <0.001 |
-| Camera pans two texels, history supplies the other sample of a black/white detail | 0.000 | 0.500 |
-| Mesh moves two texels with the same detail | 0.000 | 0.500 |
-| Object projects off screen, current black | 0.000 | 0.000 |
-| Diagonal white held edge with black history | 0.500 | 0.750 |
-| Point behind the old camera projects back onto the same texel | 0.500 | 0.000 |
-| One-pixel gap onto black background, white foreground on both sides | 0.500 | <0.001 |
-| Continuous sloped surface, alternating black and white detail | 0.500 | 0.500 |
-| Stationary flat grey | 0.250 | 0.250 |
+There is no previous depth or bone pose bound to this effect. Overlapping surfaces of similar
+colour can still pass the colour test. The pass reads 30 texels a pixel, 38 where the second test
+runs (`temporal-aa@2`: 14).
 
-Also exercised in Fire Station, AK-12 with ACOG TA01, at 1920 × 1080 with motion blur off.
-Thirteen poses each with stock and with the reviewed pack included standing, strafing and two turn speeds.
-The two runs captured different instants in motion. The values above come from the controlled
-draws (`private/taa-history-check/review/draw.c`, `private/taa-history-check/quad.hlsl`,
-`private/taa-history-check/review/review-after.log`). A separate run with the
-revision 80 player executable and its game data captured both outdoor Fire Station views. DXVK
-loaded the reviewed pack's exact DXBC (SHA-1 `7dd593a2c09b786bf1a89dd1770822d372b6fd66`).
+**Why `@3`.** `temporal-aa@2` (revision 81) left every neighbour across a depth step out
+of the bound, moved or not, and gave skinned and held meshes no history. A still silhouette's
+other jitter sample is the surface across the step, so along every depth edge, on the whole gun
+and on every character it showed one jitter sample a frame, and sub-pixel detail in every second
+one: a still view flipped by a pixel there, every frame (the owner, 2026-12-03: "everything
+wobbly and unstable"). Its draw "black background uncovered beside a nearer white edge" had no
+motion in it: that input is a still edge. What `@3` gives up for it: the edge pixel of a gun or a
+character that moves on a still screen is a half blend with what was there a frame ago (one
+pixel; nothing tells that edge from a still one), and a part of such a thing thinner than a
+pixel, or the tip of a corner, leaves a half copy for a frame where it was.
+
+D3D11 draws of the three DXBC blobs, 32 × 16 target, reading the centre texel (colour 0 to 1):
+
+| Input | Stock | `@2` | `@3` |
+|---|---:|---:|---:|
+| Held edge, black history (the other jitter sample, or the pixel it moved onto) | 0.500 | 1.000 | 0.500 |
+| Held surface 3 px inside its edge, black history | 0.500 | 1.000 | 1.000 |
+| Still edge, farther side: black beside a nearer white, white history | 0.500 | <0.001 | 0.500 |
+| Still edge, nearer side: white, the black beyond it in history | 0.500 | 1.000 | 0.500 |
+| Uncovered by a mesh that moved 2 px: black, white history | 0.500 | <0.001 | <0.001 |
+| Uncovered in a strafe (2 px here, 20 px the nearer surface): black, white history | 0.000 | <0.001 | <0.001 |
+| Held edge, the world beside it moved 2 px, black history | 1.000 | 1.000 | 1.000 |
+| World beside a held edge after moving 2 px: black, white history | 0.000 | <0.001 | <0.001 |
+| Skinned edge against a far background, camera strafes 2 px at its depth | 0.500 | 1.000 | 1.000 |
+| Camera pans 2 px, history supplies the other sample of a black/white detail | 0.000 | 0.500 | 0.500 |
+| Mesh moves 2 px with the same detail | 0.000 | 0.500 | 0.500 |
+| Object projects off screen, current black | 0.000 | 0.000 | 0.000 |
+| Diagonal white edge, no history (off screen) | 1.000 | 0.750 | 0.750 |
+| Point behind the old camera projects back onto the same texel | 0.500 | 0.000 | 0.000 |
+| Still 1 px gap onto black, white nearer on both sides, white history | 0.500 | <0.001 | 0.500 |
+| The same gap, its sides a mesh that moved 2 px | 0.500 | <0.001 | <0.001 |
+| Continuous sloped surface, alternating black and white detail | 0.500 | 0.500 | 0.500 |
+| Stationary flat grey | 0.250 | 0.250 | 0.250 |
+| Still view: black, a 1 px white line through it in history | 0.500 | <0.001 | 0.500 |
+| The same line, camera pans 2 px | 0.000 | <0.001 | <0.001 |
+| Still view: black, the edge of a white thing here in history | 0.500 | <0.001 | <0.001 |
+
+And a synthetic jittered scene, 192 × 112, the same blobs: sky, textured ground, a wall, a 0.35 px
+wire, sub-pixel grass, a crate, a skinned character and the held gun. Pixels of a still view
+whose output changes from one frame to the next by more than 0.05: stock 0, `@2` 2130, `@3` 12
+(the largest change 0.114, in the grass). Ghosts in motion (a pixel 0.2 off the frame's own
+two-sample picture, and 0.1 further off than the frame alone is), away from a depth edge / on
+the edge pixel:
+
+| Motion | Stock | `@2` | `@3` |
+|---|---:|---:|---:|
+| Crate moves 4 px a frame, still camera | 83 / 38 | 0 / 13 | 2 / 2 |
+| Held gun against the sky moves 3 px a frame, still camera | 135 / 53 | 6 / 26 | 9 / 42 |
+| Character runs 5 px a frame, still camera | 290 / 92 | 0 / 13 | 4 / 91 |
+| Camera strafes: crate 6.7 px a frame, character 3.3, wall 1.3 | 410 / 179 | 0 / 17 | 0 / 12 |
+
+PROVEN for the blobs (`private/taa-history-check/wobble`: `taa_model.py` writes the inputs and
+holds a numpy transcription of `@2` and `@3`, `draw.c` draws them with a blob, `run.sh` on the CPU
+(wined3d on llvmpipe); the transcriptions and the blobs' pictures agree within 0.0001 but for
+`@2`'s outermost pixels, where it compares a uv with a bound it rounds past and takes no history:
+`@3` has a slack there). `@3`'s DXBC: SHA-256
+`f77789cf46553618fb541ce1ee26fd0e7b3c10251237e01bc857a516c973d278`. `@3` has not been seen in a
+game. `@2` was (Fire Station, AK-12 with ACOG TA01, 1920 × 1080, motion blur off: thirteen poses
+standing, strafing and turning, `private/taa-history-check/review`): single pictures, which
+cannot show a change from one frame to the next.
 
 ### 10.2 Motion blur
 
