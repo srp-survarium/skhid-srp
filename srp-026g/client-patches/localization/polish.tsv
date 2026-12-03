@@ -384,7 +384,7 @@ st_blackmarket_level_unlock_2	Gratulacje! Jesteś teraz bojownikiem Czarnego Ryn
 st_blackmarket_level_unlock_3	Gratulacje! Jesteś teraz desantowcem Czarnego Rynku!
 st_blackmarket_level_unlock_4	Gratulacje! Jesteś teraz centurionem Czarnego Rynku!
 st_blackmarket_level_unlock_5	Gratulacje! Jesteś teraz elitarnym bojownikiem Czarnego Rynku!
-st_blackmarket_medkit_description	W pełni leczy tułów, głowę i ból. Nie leczy rąk i nóg.
+st_blackmarket_medkit_description	W pełni leczy tułów, głowę i ból, potem działa jak środek przeciwbólowy. Nie leczy rąk i nóg.
 st_blackmarket_medkit_name	Apteczka Czarnego Rynku
 st_blackmarket_meele_kill_descr	Jeśli nie możesz wykonać zadania czysto, bądź gotów do ubrudzenia sobie rąk. Właśnie tym różnimy się od pozostałych. Udowodnij, że jesteś jednym z nas - zrób uczynek ze swoich dłoni.
 st_blackmarket_meele_kill_name	Brudna robota
@@ -2691,6 +2691,7 @@ st_inv_max_damage_distance	Odległość
 st_inv_move_speed_modifier	Szybkość poruszania się
 st_inv_oxygen_amount	Zapas tlenu
 st_inv_pain_relief	Ulga w bólu
+st_inv_painkiller_after	Środki przeciwbólowe po leczeniu
 st_inv_reload	Szybkość przeładowania
 st_inv_rpm	Szybkostrzelność
 st_inv_splash_radius	Pole rażenia
@@ -3602,7 +3603,7 @@ st_scavengers_win_score_obj	Wygraj rozgrywkę z dostarczonymi bateriami:
 st_scavengers_win_x_games_descr	Świat, w którym żyjemy, jest okrutny. Zwycięzca dostaje wszystko, a pokonany musi się zadowolić resztkami. Pamiętaj, zwycięska drużyna otrzymuje większą nagrodę.
 st_scavengers_win_x_games_name	Smak zwycięstwa
 st_scavengers_win_x_games_obj	Rozgrywki do wygrania:
-st_science_medkit_description	W pełni leczy ręce, nogi, tułów i głowę. Łagodzi ból. Leczy zatrucie i chorobę popromienną.
+st_science_medkit_description	W pełni leczy ręce, nogi, tułów, głowę i ból. Leczy zatrucie i chorobę popromienną.
 st_science_medkit_name	Apteczka naukowa
 st_scientists_faction	Instytut
 st_screenshot_action	Zrzut ekranu

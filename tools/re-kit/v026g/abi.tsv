@@ -1832,6 +1832,7 @@ va	name	source	ret_cleanup	result
 0x002d4b50		auto	0	
 0x002d4e40	survarium::game_world_core::snap_player_inputs	manual	8	not established; snaps local first-bank input nodes to simulation grid; 2D4F3B has EBX core, EDI node, ESI effective time before store; fixture covers wait/retime
 0x002d55b0	survarium::pvp_match_core::pvp_match_core	manual	76	EAX wrapper; constructor arg4 match options stored+124 at2D563B, arg8 physics stored+130 at2D567B, embedded core at+1F8; original field writes checked under Unicorn (2026-10)
+0x002d5a90	survarium::player_params_modifiers_container::link_modifier	manual	0	void; links the node at its list's end (its +8 the modifier index, list = EDX + index x 14h + 110h: count, first, last) and clears the list's sorted byte (+10h) when the node's value (+0Ch) is below the previous last's; EAX, EDX clobbered
 0x002d5ae0	survarium::player_params_modifiers_container::apply_modifier	manual	8	XMM0 low32: B x max(0, 1 + k x S) for a multiplicative index, B + k x S for an additive one (index list 0x927E08); S = the kit's float plus its item nodes; EAX, ECX, EDX clobbered
 0x002d5bc0	survarium::player_params_modifiers_container::apply_modifiers	manual	12	XMM0: S = the sum over the pairs {index, weight} of (the kit's float + its list's nodes) x weight; B + S when the first pair's index is additive (table 0x927E08, 0x2D5BD4), else B x max(0, 1 + S)
 0x002d6230	survarium::character_breath_vibration_params::load	manual	8	

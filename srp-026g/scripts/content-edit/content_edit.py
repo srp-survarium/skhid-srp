@@ -86,7 +86,9 @@ Edits (edits.json):
                     an int, a float (a number with a point), a text, a vector (a list of 2-4
                     numbers: a float2..float4, as a position), or an object (a named table of
                     those); a file that has the key already is refused. With "vectors": true, a
-                    list of any other kind is an indexed table (of tables, say), as append_entry's
+                    list of any other kind is an indexed table (of tables, say), as append_entry's.
+                    "copy_of": {"file", "path"} in place of "value": that config's value, as the
+                    rows above leave it, whole (its tables and types); declare the file in _inputs
   "remove_item":   [{"file", "path", "value"}]        the one item equal to `value` of an indexed table of
                                                        numbers (an item's `default_modifications`) or of
                                                        strings (a weapon's `death` animations); the
@@ -616,6 +618,19 @@ def value_record(buf, name_off, key, value):
         return REC.pack(append(buf, floats), name_off, crc, T_INDEXED + len(value), len(floats))
     text = value.encode()
     return REC.pack(append(buf, text + b'\0'), name_off, crc, T_STR, len(text) + 1)
+
+
+def subtree(buf, off):
+    """The value at `off` as value_record takes it: an indexed table a dict of its items by index, a
+    named one by name, a native vector a list, every number and text its type kept."""
+    d, _, _, t, cnt = rec(buf, off)
+    if t == T_INDEXED:
+        return {i: subtree(buf, c) for i, c in enumerate(children(buf, off))} if cnt else EmptyList()
+    if t == T_NAMED:
+        return {name_at(buf, rec(buf, c)[1]).decode(): subtree(buf, c) for c in children(buf, off)}
+    if t == T_BOOL:
+        return bool(d & 1)
+    return value_of(buf, off)
 
 
 def add_value(buf, table, key, value):
@@ -3027,8 +3042,17 @@ def main():
         grown[e['file']]['/' + e['table']] += 1
     for e in edits.get('add_value', []):
         # "vectors": the value as append_entry's (a list an indexed table, a list of 2 to 4
-        # numbers a native vector): a table holding a list of tables.
-        value = as_table(e['value'], vectors=True) if e.get('vectors') else e['value']
+        # numbers a native vector): a table holding a list of tables. "copy_of": another
+        # config's value, as the rows above leave it.
+        if 'copy_of' in e:
+            # read, not edited: the source is no file of this list's output unless an edit changes it
+            q = e['copy_of']['file']
+            if q not in bufs and q not in files:
+                sys.exit('%s: not in the live folder' % q)
+            source = bufs[q] if q in bufs else bytearray(open(files[q], 'rb').read())
+            value = subtree(source, find(source, e['copy_of']['path']))
+        else:
+            value = as_table(e['value'], vectors=True) if e.get('vectors') else e['value']
         for p in e['files']:
             add_value(buf(p), e['table'], e['key'], value)
             table = '/' + e['table'] if e['table'] else ''

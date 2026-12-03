@@ -384,7 +384,7 @@ st_blackmarket_level_unlock_2	Onneksi olkoon! Olet nyt Mustan pörssin taistelij
 st_blackmarket_level_unlock_3	Onneksi olkoon! Olet nyt Mustan pörssin työnjohtaja!
 st_blackmarket_level_unlock_4	Onneksi olkoon! Sinut ylennettiin Mustan pörssin sadanpäämieheksi!
 st_blackmarket_level_unlock_5	Onneksi olkoon! Kuulut nyt Mustan pörssin eliittiin!
-st_blackmarket_medkit_description	Parantaa vartalon ja pään täysin ja poistaa kivun. Ei hoida käsiä eikä jalkoja.
+st_blackmarket_medkit_description	Parantaa vartalon ja pään täysin ja poistaa kivun, sitten toimii kipulääkkeenä. Ei hoida käsiä eikä jalkoja.
 st_blackmarket_medkit_name	Mustan pörssin ensiapupakkaus
 st_blackmarket_meele_kill_descr	Jos homma ei hoidu siististi, on liattava kädet. Se erottaa meidät muista. Näytä, että kuulut joukkoon: hoida homma omin käsin.
 st_blackmarket_meele_kill_name	Likainen työ
@@ -2691,6 +2691,7 @@ st_inv_max_damage_distance	Etäisyys
 st_inv_move_speed_modifier	Liikenopeus
 st_inv_oxygen_amount	Happikapasiteetti
 st_inv_pain_relief	Kivunlievitys
+st_inv_painkiller_after	Kipulääke hoidon jälkeen
 st_inv_reload	Latausnopeus
 st_inv_rpm	Tulinopeus
 st_inv_splash_radius	Räjähdyssäde
@@ -3602,7 +3603,7 @@ st_scavengers_win_score_obj	Voita ottelu ja tuo akkuja:
 st_scavengers_win_x_games_descr	Elämme julmassa maailmassa. Voittaja saa kaiken, häviäjä tyytyy tähteisiin. Muista, että voittajajoukkue saa suuremman palkinnon.
 st_scavengers_win_x_games_name	Voiton maku
 st_scavengers_win_x_games_obj	Voita otteluita:
-st_science_medkit_description	Parantaa kädet, jalat, vartalon ja pään täysin. Vähentää kipua. Parantaa myrkytyksen ja säteilysairauden.
+st_science_medkit_description	Parantaa kädet, jalat, vartalon ja pään täysin ja poistaa kivun. Parantaa myrkytyksen ja säteilysairauden.
 st_science_medkit_name	Tieteellinen ensiapupakkaus
 st_scientists_faction	Instituutti
 st_screenshot_action	Kuvakaappaus

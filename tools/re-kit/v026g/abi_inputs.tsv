@@ -4295,6 +4295,8 @@ va	name	location	role	basis
 0x002d4e46	survarium::game_world_core::snap_player_inputs.pending	EBX	core; core+18FCC is pending cursor, FFFFFFFF exits; walk can snap precise nodes before checking precise only on limit refusal at2D4F60; completed local pickup must also retire its matching pending cursor	observed
 0x002d55b0	survarium::pvp_match_core::pvp_match_core	stack+0x10	match options pointer, retained as borrowed field+124	observed
 0x002d55b0	survarium::pvp_match_core::pvp_match_core	stack+0x20	owned physics world stored+130; cook destroys after wrapper destructor	observed
+0x002d5a90	survarium::player_params_modifiers_container::link_modifier	ECX	the node linked (a medkit's drug_activity node +2B4h, 0x33D885; a weapon's movement node +610h, 0x2E2C26): +0 next, +4 previous, +8 its modifier index, +0Ch its value	observed
+0x002d5a90	survarium::player_params_modifiers_container::link_modifier	EDX	the kit's modifiers container (profile +F4h + kit x 704h, 0x33D88B), whose per-index lists it links into	observed
 0x002d5ae0	survarium::player_params_modifiers_container::apply_modifier	EAX	the kit's 68 modifiers: profile [player+6B8h] + kit [player+115h] x 704h + 0F4h; node lists at +110h + index x 14h	observed
 0x002d5ae0	survarium::player_params_modifiers_container::apply_modifier	ESI	player_params_modifiers_enum index (22 change_weapon_speed)	observed
 0x002d5ae0	survarium::player_params_modifiers_container::apply_modifier	stack+4	float B, the value modified	observed

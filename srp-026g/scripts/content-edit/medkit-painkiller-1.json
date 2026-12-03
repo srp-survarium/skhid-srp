@@ -1,0 +1,13 @@
+{
+ "_about": "The Black Market Medkit (green, 1196) gives the painkiller's effect when its healing ends or a bullet cuts it (the owner, 2026-12-03; docs/notes/medicines.md): its config takes the painkiller's own data/damage_protection (native set_active links it; exe patch 94 lets it act only once the heal is over, without the painkiller's skills) and data/srp_painkiller_sec, the painkiller's active time, the effect's length. Copied from the painkiller's config as the rows above leave it: retuning the painkiller retunes this.",
+ "_inputs": [{"files": "gameplay/items/drugs/painkiller.options"}],
+ "remove_key": [
+  {"files": "gameplay/items/medicines/blackmarket_medkit.options", "keys": ["data/damage_protection"]}
+ ],
+ "add_value": [
+  {"files": ["gameplay/items/medicines/blackmarket_medkit.options"], "table": "data", "key": "damage_protection",
+   "copy_of": {"file": "gameplay/items/drugs/painkiller.options", "path": "data/damage_protection"}},
+  {"files": ["gameplay/items/medicines/blackmarket_medkit.options"], "table": "data", "key": "srp_painkiller_sec",
+   "copy_of": {"file": "gameplay/items/drugs/painkiller.options", "path": "data/activity_time_sec"}}
+ ]
+}

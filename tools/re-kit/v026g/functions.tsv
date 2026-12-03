@@ -1686,6 +1686,7 @@ va	status	ref_021d	name
 0x002d48b0	verified		survarium::player_input_list::evict_oldest
 0x002d4e40	verified		survarium::game_world_core::snap_player_inputs
 0x002d55b0	observed	0x001dc824	survarium::pvp_match_core::pvp_match_core
+0x002d5a90	observed		survarium::player_params_modifiers_container::link_modifier
 0x002d5ae0	reviewed	0x001deba7	survarium::player_params_modifiers_container::apply_modifier
 0x002d6230	reviewed	0x001d2573	survarium::character_breath_vibration_params::load
 0x002d6990	observed	0x001d2e62	survarium::base_player::base_player

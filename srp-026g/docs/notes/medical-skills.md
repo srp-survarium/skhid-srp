@@ -259,6 +259,8 @@ Replaced on 2026-11-19 (above): this is what it was.
 - "A painkiller is active" is native set_active's flag on a painkiller in the
   player's inventory: the whole time its pain protection is linked, from the use
   (0x33D638) to its end (0x33DA3E).
+  The Black Market Medkit's painkiller effect after its heal (since 2026-12-03,
+  medicines.md) is none: no painkiller skill acts on it (`Relief`, `Relieved`).
 - Fewer ranks, the same or a near maximum: Potent Painkiller 3 x (+8%, +1.5 s; additive +1 point since 2026-11-06);
   Fast Bandaging 2 x -5%; Medical Training 3 x +8%; Adrenalin 3 x +5% below
   30 health (was 20); Brothers in Arms 2 x -25% (one rank of -50% in tier 1

@@ -384,7 +384,7 @@ st_blackmarket_level_unlock_2	Čestitamo! Sada ste borac Crnog tržišta!
 st_blackmarket_level_unlock_3	Čestitamo! Sada ste predradnik Crnog tržišta!
 st_blackmarket_level_unlock_4	Čestitamo! Promaknuti ste u centuriona Crnog tržišta!
 st_blackmarket_level_unlock_5	Čestitamo! Sada ste elita Crnog tržišta!
-st_blackmarket_medkit_description	Potpuno liječi trup i glavu te uklanja bol. Ne liječi ruke i noge.
+st_blackmarket_medkit_description	Potpuno liječi trup i glavu te uklanja bol, zatim djeluje kao anestetik. Ne liječi ruke i noge.
 st_blackmarket_medkit_name	Prva pomoć Crnog tržišta
 st_blackmarket_meele_kill_descr	Kad posao ne možete obaviti čisto, budite spremni zaprljati ruke. To nas razlikuje od ostalih. Dokažite da ste jedan od nas: poslužite se rukama.
 st_blackmarket_meele_kill_name	Prljav posao
@@ -2691,6 +2691,7 @@ st_inv_max_damage_distance	Udaljenost
 st_inv_move_speed_modifier	Brzina kretanja
 st_inv_oxygen_amount	Kapacitet kisika
 st_inv_pain_relief	Ublažavanje boli
+st_inv_painkiller_after	Anestetik nakon liječenja
 st_inv_reload	Brzina punjenja
 st_inv_rpm	Brzina paljbe
 st_inv_splash_radius	Polumjer eksplozije
@@ -3602,7 +3603,7 @@ st_scavengers_win_score_obj	Pobijedite u borbi s donesenim baterijama:
 st_scavengers_win_x_games_descr	Živimo u okrutnom svijetu. Pobjednik uzima sve, a gubitnik se mora zadovoljiti ostatcima. Zapamtite, pobjednička ekipa dobiva veću nagradu.
 st_scavengers_win_x_games_name	Okus pobjede
 st_scavengers_win_x_games_obj	Pobijedite u borbama:
-st_science_medkit_description	Potpuno liječi ruke, noge, trup i glavu. Ublažava bol. Liječi trovanje i radijacijsku bolest.
+st_science_medkit_description	Potpuno liječi ruke, noge, trup i glavu te uklanja bol. Liječi trovanje i radijacijsku bolest.
 st_science_medkit_name	Znanstvena prva pomoć
 st_scientists_faction	Institut
 st_screenshot_action	Snimka zaslona

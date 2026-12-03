@@ -205,6 +205,17 @@ class MapEditorEdits(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ce.add_value(fixture(), '', 'v', bad)
 
+    def test_a_copied_value_keeps_its_tables_and_types(self):
+        """add_value's copy_of (medkit-painkiller-1): a list of tables, an int, a float, a text."""
+        source = config({'data': {'damage_protection': [{'body_part': 'pain', 'hit_coeff': 0.9, 'threshold': 0}],
+                                  'activity_time_sec': 10}})
+        data = fixture()
+        for key in ('damage_protection', 'activity_time_sec'):
+            ce.add_value(data, '', key, ce.subtree(source, ce.find(source, 'data/' + key)))
+        was = {p[len('/data'):]: (t, v) for p, t, v in ce.walk(source) if p.startswith('/data/')}
+        now = {p: (t, v) for p, t, v in ce.walk(data) if p.startswith(('/damage_protection', '/activity_time_sec'))}
+        self.assertEqual(now, was)
+
     def test_modifier_retarget_by_its_path(self):
         """A modification's modifiers differ only in their `path`: `where` takes a path in the entry."""
         def modifier(key):

@@ -384,7 +384,7 @@ st_blackmarket_level_unlock_2	Поздравляем! Вы теперь боец
 st_blackmarket_level_unlock_3	Поздравляем! Вы теперь десятник Черного Рынка!
 st_blackmarket_level_unlock_4	Поздравляем! Вы теперь сотник Черного Рынка!
 st_blackmarket_level_unlock_5	Поздравляем! Вы теперь элита Черного Рынка!
-st_blackmarket_medkit_description	Полностью лечит тело, голову и боль. Не лечит руки и ноги.
+st_blackmarket_medkit_description	Полностью лечит тело, голову и боль, затем действует как обезболивающее. Не лечит руки и ноги.
 st_blackmarket_medkit_name	Аптечка Чёрного Рынка
 st_blackmarket_meele_kill_descr	Когда не можешь выполнить работу чисто - будь готов запачкать руки. Именно этим мы и отличаемся от остальных. Докажи, что ты один из нас - поработай руками.
 st_blackmarket_meele_kill_name	Грязная работа
@@ -2691,6 +2691,7 @@ st_inv_max_damage_distance	Дистанция
 st_inv_move_speed_modifier	Скорость передвижения
 st_inv_oxygen_amount	Запас кислорода
 st_inv_pain_relief	Снятие боли
+st_inv_painkiller_after	Обезболивающее после лечения
 st_inv_reload	Скорость перезарядки
 st_inv_rpm	Скорострельность
 st_inv_splash_radius	Радиус взрыва
@@ -3602,7 +3603,7 @@ st_scavengers_win_score_obj	Выиграть бой со счетом прине
 st_scavengers_win_x_games_descr	Мы живем в жестоком мире. Победителю достается все, а проигравший вынужден довольствоваться лишь крохами. Запомни, победившая в бою команда получает большую награду.
 st_scavengers_win_x_games_name	Вкус победы
 st_scavengers_win_x_games_obj	Выиграть боев:
-st_science_medkit_description	Полностью лечит руки, ноги, тело и голову. Снимает боль. Излечивает отравление и лучевую болезнь.
+st_science_medkit_description	Полностью лечит руки, ноги, тело, голову и боль. Излечивает отравление и лучевую болезнь.
 st_science_medkit_name	Научная аптечка
 st_scientists_faction	Институт
 st_screenshot_action	Снимок экрана
