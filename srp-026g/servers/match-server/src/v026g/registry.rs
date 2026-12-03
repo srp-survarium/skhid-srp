@@ -164,7 +164,7 @@ impl std::fmt::Display for CreateError {
         match self {
             Self::Roster(players) => write!(f, "a roster of {players}"),
             Self::Map(id) => write!(f, "map id {id} cannot be played"),
-            Self::NoLadder => f.write_str("no Arms Race ladder in the game data"),
+            Self::NoLadder => f.write_str("no Arms Race ladder or kit in the game data"),
             Self::DuplicateSession(session) => {
                 write!(f, "session {session:#x} has two places")
             }
@@ -231,16 +231,17 @@ pub(crate) struct Formed {
     /// Keeper of the Artifacts' kind, drawn once when the match is made and written into every
     /// kit of every profile, a late joiner's too (`survarium::v026g::keeper`).
     pub keeper: keeper::Kind,
-    /// Arms Race's ladder (`arms-race.md`), drawn once when the match is made, written into the
-    /// options (entry 11) and every profile, a late joiner's too. Some exactly on a map of mode 20
-    /// ([`ladder_of`]).
-    pub ladder: Option<arms_race::Ladder>,
+    /// Arms Race's ladder and kit (`arms-race.md`), drawn once when the match is made: the ladder
+    /// written into the options (entry 11), the kit and the ladder into every profile, a late
+    /// joiner's too. Some exactly on a map of mode 20 ([`race_of`]).
+    pub race: Option<arms_race::Race>,
 }
 
-/// A match on `map`'s ladder: one drawn from `seed` on an Arms Race map, none on any other. `None`
-/// as an error: the game data has no ladder (srp refused such data at start).
-fn ladder_of(map: maps::MatchMap, seed: u32) -> Result<Option<arms_race::Ladder>, CreateError> {
-    if map.mode() != GameMode::ArmsRace {
+/// The race of a match `played`: its ladder and its kit drawn from `seed` on an Arms Race map, the kit
+/// of the band its card drew (a pool's mode-20 map, a local test's, any band, drawn from `seed`); none
+/// on any other map. `None` as an error: the game data has no race (srp refused such data at start).
+fn race_of(played: Played, seed: u32) -> Result<Option<arms_race::Race>, CreateError> {
+    if played.mode() != GameMode::ArmsRace {
         return Ok(None);
     }
     let mut state = u64::from(seed) | 1;
@@ -248,7 +249,8 @@ fn ladder_of(map: maps::MatchMap, seed: u32) -> Result<Option<arms_race::Ladder>
         state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
         ((state >> 33) as usize) % n.max(1)
     };
-    arms_race::draw(&mut below).map(Some).ok_or(CreateError::NoLadder)
+    let band = played.race_band().or_else(|| arms_race::Band::draw(0, &mut below)).ok_or(CreateError::NoLadder)?;
+    arms_race::Race::draw(band, &mut below).map(Some).ok_or(CreateError::NoLadder)
 }
 
 
@@ -607,7 +609,8 @@ impl MatchRegistry {
             .map(|player| (!player.driven).then_some(player.session_id))
             .collect();
         let keeper = keeper::draw(random());
-        let ladder = ladder_of(played.match_map(), random())?;
+        let race = race_of(played, random())?;
+        let ladder = race.map(|race| *race.ladder());
         let options = MatchOptions {
             players: setup
                 .players
@@ -615,8 +618,8 @@ impl MatchRegistry {
                 .map(|player| {
                     let mut profile = player.profile;
                     played.arm(&mut profile);
-                    if let Some(ladder) = &ladder {
-                        arms_race::arm(&mut profile, ladder);
+                    if let Some(race) = &race {
+                        arms_race::arm(&mut profile, race);
                     }
                     keeper::give(&mut profile, keeper);
                     profile
@@ -661,7 +664,7 @@ impl MatchRegistry {
                 kind: setup.kind,
                 room_minimum: setup.room_minimum,
                 keeper,
-                ladder,
+                race,
             }),
         );
         let count = |which: fn(&Place) -> bool| {
@@ -781,8 +784,8 @@ impl MatchRegistry {
         next.profiles.extend(players.iter().map(|player| {
             let mut profile = player.profile.clone();
             next.played.arm(&mut profile);
-            if let Some(ladder) = &next.ladder {
-                arms_race::arm(&mut profile, ladder);
+            if let Some(race) = &next.race {
+                arms_race::arm(&mut profile, race);
             }
             gift(&mut profile, next.keeper);
             profile
@@ -795,7 +798,7 @@ impl MatchRegistry {
                 match_level: next.match_level,
                 score_weights: next.score_weights,
                 privacy: privacy(next.kind),
-                ladder: next.ladder,
+                ladder: next.race.map(|race| *race.ladder()),
             },
             Dictionary::shared(),
         )

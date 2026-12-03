@@ -2625,8 +2625,10 @@ impl<'a> Shared<'a> {
             let respawns = total(&events, event::DEATH)
                 .saturating_add(u32::from(player.kit_changes))
                 .saturating_add(u32::from(self.result.round_starts));
+            // An Arms Race's kits held nothing of the account's: the race's one kit and the ladder, nobody's
+            // (`survarium::v026g::arms_race::arm`), as Roulette's and Pistols'.
             reward.supplies_used = if self.result.mode == GameMode::ArmsRace {
-                super::autobuy::used_in_arms_race(account, player.supplies.as_ref(), &shots, respawns)
+                Vec::new()
             } else {
                 super::autobuy::used(account, player.supplies.as_ref(), &shots, respawns, self.result.twist)
             };
@@ -2727,8 +2729,9 @@ impl<'a> Shared<'a> {
             // armour, `items_rules::kit_bonuses`): the screen's "premium
             // items" column. [GUESS: the
             // three bytes are the percents.]
-            // None in Roulette and Pistols: their kits were not the account's.
+            // None in Roulette, Pistols and Arms Race: their kits were not the account's.
             let gear = match self.result.twist {
+                _ if self.result.mode == GameMode::ArmsRace => survarium::v026g::modifications::Bonuses::default(),
                 Some(twist) if !twist.keeps_own_items() => survarium::v026g::modifications::Bonuses::default(),
                 _ => items_rules::kit_bonuses(account, kit),
             };
@@ -2947,7 +2950,8 @@ impl<'a> Shared<'a> {
                 // score, all sorting and all is done like this"): the row's score is the whole
                 // seconds held, once ranked. Its real score stays in pay, rating, history and the
                 // best player's title, which read the lines, never these rows.
-                // Arms Race's shows the rung, 1 to 16, there (the lobby movie writes it n/16).
+                // Arms Race's shows the kills that counted for the ladder there, 0 to 31 (the owner, 2026-12-03:
+                // "enough to just show number of kills").
                 let catch_battery = result.mode == GameMode::CatchTheBattery;
                 let arms_race = result.mode == GameMode::ArmsRace;
                 rows.into_iter()
@@ -2955,8 +2959,8 @@ impl<'a> Shared<'a> {
                         if catch_battery {
                             ResultRow { score: clamp_u16(held.seconds()), ..row }
                         } else if arms_race {
-                            let rung = climb.unwrap_or(Climb::Climbing { progress: 0 }).rung_number();
-                            ResultRow { score: u16::from(rung), ..row }
+                            let kills = climb.unwrap_or(Climb::Climbing { progress: 0 }).key();
+                            ResultRow { score: u16::from(kills), ..row }
                         } else {
                             row
                         }

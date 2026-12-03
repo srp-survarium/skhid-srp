@@ -4066,9 +4066,6 @@ st_srp_hold_move	Držanje ove tipke već je dodijeljeno: "%s". Premjestiti?
 st_srp_hold_row	(držanje)
 st_srp_hold_time_option	Vrijeme držanja tipke, s
 st_srp_hud_add_friend	Dodaj u prijatelje
-st_srp_hud_arms_race_battery	16/16 · baterija
-st_srp_hud_arms_race_kill	%1$s/16 · 1 ubojstvo
-st_srp_hud_arms_race_kills	%1$s/16 · %2$s ubojstva
 st_srp_hud_artefact_hunt_carrying	Nosite artefakt
 st_srp_hud_artefact_hunt_sudden_death	Iznenadna smrt
 st_srp_hud_blackout_intro	Zamračenje: donesite baterije do uređaja svoje ekipe. Sučelje i pokazatelji pogodaka skriveni su radi uranjanja u igru. Držite Tab za streljivo, zdravlje, razgovor i odabir opreme nakon smrti.

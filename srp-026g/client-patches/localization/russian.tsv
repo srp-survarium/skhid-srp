@@ -4066,9 +4066,6 @@ st_srp_hold_move	Удержание этой клавиши уже назнач�
 st_srp_hold_row	(удержание)
 st_srp_hold_time_option	Время удержания клавиши, с
 st_srp_hud_add_friend	Добавить в друзья
-st_srp_hud_arms_race_battery	16/16 · батарея
-st_srp_hud_arms_race_kill	%1$s/16 · 1 убийство
-st_srp_hud_arms_race_kills	%1$s/16 · %2$s убийства
 st_srp_hud_artefact_hunt_carrying	Вы несёте артефакт
 st_srp_hud_artefact_hunt_sudden_death	Внезапная смерть
 st_srp_hud_blackout_intro	Блэкаут: несите батареи к устройству своей команды. Интерфейс и маркеры попаданий скрыты для погружения. Удерживайте Tab: боезапас, здоровье, чат; после смерти — выбор комплекта.

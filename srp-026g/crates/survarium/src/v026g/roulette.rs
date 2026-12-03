@@ -47,7 +47,7 @@ pub const PISTOL_HANDS_PERCENT: usize = 5;
 const ARMOUR_ORDER: [u8; 7] = [2, 0, 1, 4, 5, 6, 3];
 
 /// The kinds of pocket item a kit is dealt: a medkit, a grenade, then four others.
-const POCKET_KINDS: usize = POCKET_SLOTS.len();
+pub(super) const POCKET_KINDS: usize = POCKET_SLOTS.len();
 
 /// The times a kit's armour is drawn again while the kit is over a player's carry limit.
 const WEIGHT_DRAWS: usize = 16;
@@ -287,7 +287,7 @@ impl Dealt {
     /// one weapon every rule allows), a clip of its ammo for every ammo bag of the kit (a
     /// shotgun's buckshot the first and every other one, its slugs the rest), the pocket items as
     /// many as the kit's pockets open, each pocket full.
-    fn slots(&self, modifiers: &[f32; MODIFIERS]) -> [Option<(u16, u32)>; PROFILE_SLOTS] {
+    pub(super) fn slots(&self, modifiers: &[f32; MODIFIERS]) -> [Option<(u16, u32)>; PROFILE_SLOTS] {
         let mut slots = [None; PROFILE_SLOTS];
         for (slot, piece) in self.armour.iter().enumerate() {
             slots[slot] = piece.map(|piece| (piece.piece, 1));
@@ -517,6 +517,14 @@ impl BandPool {
             }
             *pocket = Some(others.remove(pick(others.len(), below)));
         }
+        self.dressed(main, pockets, below)
+    }
+
+    /// A kit of `main` and `pockets` with the band's armour drawn for it: again while it is over a
+    /// player's carry limit, [`WEIGHT_DRAWS`] times at most, then its heaviest pieces left out until
+    /// it fits. No bonuses (a hand's are rolled by [`Self::dress`]).
+    pub(super) fn dressed(&self, main: Gun, pockets: [Option<u16>; POCKET_KINDS],
+                          below: &mut impl FnMut(usize) -> usize) -> Dealt {
         let mut kit = Dealt {
             main,
             armour: [None; 7],

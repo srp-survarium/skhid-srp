@@ -106,9 +106,10 @@ package survarium.controls
             this.ui_kills.text = _data.kills;
             this.ui_deaths.text = _data.deaths;
             // The Tab row's points column is ui_rank (the hud's row has no ui_score). Catch the Battery
-            // (PlayerList.held): the held time, m:ss, in its place; Arms Race (PlayerList.rungs) the rung, n/16.
+            // (PlayerList.held): the held time, m:ss, in its place; Arms Race (PlayerList.ladder) the kills
+            // that count for the ladder.
             this.ui_rank.text = _data.held != undefined ? CatchBatteryState.clock(int(_data.held))
-               : _data.rung != undefined ? int(_data.rung) + "/16" : _data.rank;
+               : _data.ladder != undefined ? String(int(_data.ladder)) : _data.rank;
             if(this.ui_score)
             {
                this.ui_score.text = _data.score;

@@ -38,7 +38,7 @@ impl<'a> Roster<'a> {
             map: formed.played.match_map(),
             profiles: &formed.profiles,
             initial_players: formed.initial_players,
-            ladder: formed.ladder,
+            ladder: formed.race.map(|race| *race.ladder()),
         }
     }
 }

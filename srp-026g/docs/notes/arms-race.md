@@ -9,18 +9,34 @@ Every bullet below is marked **(owner)** when it is his word above, else **(pick
 his. Status (2026-12-03): built, the rung's gun too ("Patch 279 as built"), checked under Unicorn;
 not played.
 
+## The owner's answers (2026-12-03)
+
+- **The kit:** "Everyone gets the same kit, also random one, no traps or grenades".
+- **The ladder:** "gun race should treat all classes as the same except for pistols, which are
+  counted two levels weaker".
+- **No demotion:** "no losing a step" (the "struck by the battery costs a step" variant is not
+  wanted).
+- **The time limit's winners** (15:00, the furthest along the ladder win, ties share) and **late
+  joiners at the first gun**: "yes".
+- **Tab and results:** "enough to just show number of kills".
+- **Its own mode:** "let's then have it as its own mode sure" (after "I want it to be the same FFA"
+  and "also art catch is FFA but doesn't have this limit": mode 20 as built, beside Catch the
+  Artifact's 19; "Considered and not taken" below).
+- **The cards' shares:** plain FFA 15, Arms Race 20, Catch the Artifact 20, Racket 15, Roulette 15,
+  Pistols 5 ("we can make pistols 5%"), Saloon 5 and 5. Instagib is not counted for now; when it
+  lands it takes its share from plain FFA's.
+
 ## Picks that need the owner's yes
 
-1. The ladder's rule: five classes in a fixed order, guns drawn at random inside each (below).
-2. A gun changes at once on the second kill, with the game's own switch (holster, draw).
-3. Only the rung's own weapon advances; grenades, traps and other kills score as in Free for all
-   and do not advance. A stock strike of the rung's gun counts as that gun.
-4. No grenades and no traps in the kits; medkits and the other pocket items stay.
-5. Its share of the free-for-all cards: 15, and Racket, Roulette and Catch the Artifact 15 each
-   (from 20), plain Free for all 20, Pistols 10, the Saloons 5 and 5.
-6. A mode of its own, 20, with its own 49 configs on the Free for all projects (why: "Mode").
-7. The time limit's winner: the most ladder progress, ties share.
-8. The battery at a respawn: the kit's gun drawn and holstered for it at once (about a second),
+1. A gun changes at once on the second kill, with the game's own switch (holster, draw).
+2. Only the rung's own weapon advances; other kills score as in Free for all and do not advance. A
+   stock strike of the rung's gun counts as that gun.
+3. The ladder's draw from one pool (his rule): the guns ranked by level, a pistol two lower, cut
+   into 15 equal bands, one gun drawn from each (below).
+4. The kit: its armour of one level band, a band the room allows drawn with the card as
+   Roulette's; bare pieces; the pockets a medkit and bandages; all three kits of a profile the
+   same kit, each with that kit's own skills (below).
+5. The battery at a respawn: the kit's gun drawn and holstered for it at once (about a second),
    the game's own switch; never a forced swap.
 
 ## Rules
@@ -29,28 +45,44 @@ not played.
   and 0.5 s protection, voice for all, no team chat. **(owner: "for FFA")**
 - **The ladder:** 15 guns, the same for every player of the match **(owner)**, strongest first,
   weakest last **(owner)**, drawn at random for each match **(owner: "randomized")**.
-  - The rule **(pick)**: by class, in this order, drawn from the game data's guns (never a list of
-    ids: a new gun of a class joins by itself): machine guns 2, assault rifles 3, sniper rifles 2,
-    shotguns 2, submachine guns 3, pistols 3. Inside a class the drawn guns go by their
-    `match_making_level`, highest first. A class with fewer guns than its count gives what it has
-    and the next class gives the rest (the pistols the last ones).
+  - The rule **(owner: "treat all classes as the same except for pistols, which are counted two
+    levels weaker")**: one pool of every gun of every class, each ranked by its
+    `match_making_level`, a pistol by its level less 2 (`arms_race::PISTOL_HANDICAP`). The draw
+    **(pick)**: the pool shuffled, then sorted strongest first (the guns of one strength in a
+    random order), cut into 15 bands as even as can be, one gun drawn from each band: the ladder
+    spans the pool's strongest to its weakest and never climbs, and two matches seldom share a
+    ladder. (15 guns drawn freely from the pool would mostly be of its crowded middle levels.)
   - The guns **(pick)**: those Roulette deals from (`roulette::Pool`): whole items, no golden or
-    premium copy of another; a pistol is held in one hand (the Kashtan is no pistol). Bare: no
-    attachment, no bonus, unworn; a sniper rifle keeps the scope its config names.
-  - The draw **(pick)**: by the match server at the match's creation (a random draw, as the Keeper's
-    artefact's), written into the options (below): every game, a late joiner and a replay read
-    the same ladder; nothing is drawn in the game.
-- **A rung:** the player's only firearm is the rung's gun, in weapon slot 7; slot 10 is empty
-  **(pick)**. Its ammunition is the highest the gun fires (Roulette's), a shotgun's buckshot, as
-  many clips as the kit's ammo bags take, from a store that lasts more lives than a match has
-  (`twist::STORE_LIVES`); the ammo crate refills it as any gun **(pick)**.
-  - His armour, backpack, skills, artefacts and pocket items stay his **(pick)**; his grenades and
-    traps are left out of the kits **(pick: they never advance him, and a ladder is about guns)**.
-  - The three kits of a profile are armed alike (the first gun, the kit's own armour and pockets).
+    premium copy of another, a gun the shop sells an ammunition for (its highest); a pistol is
+    held in one hand (the Kashtan is a submachine gun). Bare: no attachment, no bonus, unworn; a
+    sniper rifle keeps the scope its config names.
+  - The draw **(pick)**: by the match server at the match's creation, from the match's seed, with
+    the kit, written into the options (below): every game, a late joiner and a replay read the
+    same ladder; nothing is drawn in the game.
+- **The kit** **(owner: "Everyone gets the same kit, also random one, no traps or grenades")**: one
+  kit, every player's, late joiners' too, drawn with the ladder; nothing of the player's own but
+  his skills (`arms_race::Race`, `arms_race::arm`).
+  - Its armour **(pick)**: of one level band (Roulette's 0-5, 6-10 or 11-15), the band drawn with
+    the card from those the room allows, as Roulette's (`twist::draw`; a pool's mode-20 map in a
+    local test: any band); slot by slot as Roulette draws a kit's (helmet, mask, torso, back,
+    trousers, gloves, boots; a piece covering another slot leaves it empty), drawn again while the
+    kit is over a player's carry limit (`roulette::BandPool::dressed`). Each piece whole, with its
+    built-in bonuses, no rolled modification.
+  - Its pockets **(pick)**: the plain medkit and the bandages (the dictionary's `medkit` and
+    `bandages`), as many of the two as the kit's armour opens pockets, each full; no grenade, no
+    trap, no booster, no ration, no artefact.
+  - Its gun: the ladder's first, in slot 7; slot 10 empty. Its ammunition: as many clips as the
+    kit's ammo bags take, from a store that lasts more lives than a match has
+    (`twist::STORE_LIVES`); the ammo crate refills it as any gun.
+  - All three kits of a profile are this kit **(pick)**, each with that kit's own skills (skills
+    are the player's, not the kit's: two players may still differ by their skills, as in every
+    twist; the owner may want that decided).
+  - Nothing is charged or lost: no ammunition, no medkit, no wear, and the kit's items pay no
+    items' bonus (as Roulette's and Pistols').
 - **Two kills a gun** **(owner)**: a kill counts for the ladder when it is made with the rung's
-  own gun, a shot or its stock **(pick)**, of another player, in play. Anything else (a grenade, a
-  trap, an anomaly, a bullet of the gun before still in flight) is a kill as in Free for all (Tab,
-  score, pay) and does not move him **(pick)**.
+  own gun, a shot or its stock **(pick)**, of another player, in play. Anything else (an anomaly,
+  a fall, a bullet of the gun before still in flight) is a kill as in Free for all (score, pay)
+  and does not move him **(pick)**.
 - **The change of gun, at once** **(pick)**: the second kill's tick puts the next gun in his
   hands with the game's own switch (the old one holstered, the new one drawn), in every game at
   the same tick. A rung's gun is the one he respawns with.
@@ -66,18 +98,17 @@ not played.
     (`battery-hit.md`, patch 143).
   - **One kill by its strike wins** **(owner)** and ends the match, after the usual end delay
     **(pick)**. A kill by anything else on this rung does not count **(pick)**.
-  - Nobody else can take it **(pick: it is never on the ground)**. Others see who is on the
-    battery: his rung on Tab, and the battery in his hands; no marker through walls **(pick: the
-    owner's rule for carriers, Artifact Hunt 2026-11-26)**.
-- **No demotion** **(pick)**: being killed changes nothing. Offered, not built: "killed by a
-  battery strike loses a rung" (cheap: one more arm of the rule's step).
+  - Nobody else can take it **(pick: it is never on the ground)**. Others see the battery in his
+    hands and his 30 kills on Tab; no marker through walls **(pick: the owner's rule for carriers,
+    Artifact Hunt 2026-11-26)**.
+- **No demotion** **(owner: "no losing a step")**: being killed, by anything, changes nothing.
 - **Suicides, falls and deaths** change nothing **(pick)**.
-- **Late joiners** start at the first gun **(pick)**; a player who leaves and returns is a new
-  place (places are never reused), so he starts there too.
-- **Time:** Free for all's 15:00 and its respawn wait **(pick)**. When it runs out the leaders win:
-  the most ladder kills made (the rung, then the kills on it), at least one; ties share **(pick)**.
-- **Ranking** (Tab, results): rung, kills on it, then Free for all's order (kills, score, fewer
-  deaths, place) **(pick)**.
+- **Late joiners** start at the first gun **(owner: "yes")**; a player who leaves and returns is a
+  new place (places are never reused), so he starts there too.
+- **Time** **(owner: "yes")**: Free for all's 15:00 and its respawn wait. When it runs out the
+  player furthest along the ladder wins (the most ladder kills, at least one); ties share the win.
+- **Ranking** (Tab, results): the kills that counted for the ladder, then Free for all's order
+  (kills, score, fewer deaths, place) **(pick)**.
 - **Score and pay:** Free for all's (a kill 10, an assist 5), no score of its own; Free for all's
   pay and rating, with the winners above **(pick)**.
 - **Bots:** none. The server's bots play the battery modes and Team Deathmatch only
@@ -89,30 +120,36 @@ not played.
 
 - **An FFA card's version** **(owner: "for FFA")**, "FFA: Arms Race": dealt as Catch the
   Artifact is (`twist::Pick`, `twist::SHARES`): an open room's free-for-all card draws it by its
-  share and then plays this mode's map of the card's level and weather. **(pick)** Shares: plain
-  20, Racket 15, Roulette 15, Catch the Artifact 15, Arms Race 15, Pistols 10, Saloon (Winchester)
-  5, Saloon 5.
+  share, with a kit band the room allows, and then plays this mode's map of the card's level and
+  weather. Shares **(owner)**: plain 15, Arms Race 20, Catch the Artifact 20, Racket 15, Roulette
+  15, Pistols 5, Saloon (Winchester) 5, Saloon 5.
   - Never twice in one vote (`twist::Version`). Military Warehouses (a twist only) may draw it,
-    Station (Racket only) not, as Catch the Artifact.
+    Station (Racket only) not, as Catch the Artifact. A room under level 5 (no band) does not.
   - No private room plays it (their free-for-all is plain), no plain Play, no clan match, no bots.
   - `SRP_MATCH_MODES` may name 20 for a local test: its maps become a pool's, as mode 19's.
-- **Mode** **(pick, as mode 19)**: mode 20, rule class 482 (shared with mode 19, below), lobby number 20, its own configs
-  `game_modes/arms_race/<map>_20.options`, made by `scripts/mode-maps/make.py --arms-race` from the
-  49 Free for all configs, on their projects unchanged, maps_dict 650-698. Why a mode and not a
-  twist on Free for all's configs: the rule's state must be in the world, and a world's rules are
-  the ones its config lists (the rule's cook); Free for all's `kills_to_win` 30 would end a match
-  before anyone could finish a ladder (31 kills at least); the loading screen, the welcome and the
-  end messages are the mode's own.
+- **Mode** **(owner: "let's then have it as its own mode sure")**: mode 20, rule class 482 (shared
+  with mode 19, below), lobby number 20, its own configs `game_modes/arms_race/<map>_20.options`,
+  made by `scripts/mode-maps/make.py --arms-race` from the 49 Free for all configs, on their
+  projects unchanged, maps_dict 650-698. Why a mode: the rule's state must be in the world, and a
+  world's rules are the ones its config lists (the rule's cook); Free for all's `kills_to_win` 30
+  would end a match before anyone could finish a ladder (31 kills at least); the loading screen,
+  the welcome and the end messages are the mode's own.
+- **Considered and not taken: Arms Race inside Free for all's own configs.** Free for all's 49
+  configs would list rule 482 and 20 batteries, and the rule would lie dormant in a plain match
+  (its state none, 0 bytes: the rules section has no framing per rule, so a plain world stays as
+  it is) and wake with the options' ladder. Not taken: every plain Free for all match would load
+  20 batteries it never uses, and plain Free for all stays exactly as it is (the owner: its own
+  mode).
 - **Names** **(owner: "гонка вооружений"; the rest mine)**: "FFA: Arms Race", "FFA: Гонка
   вооружений", and in the other ten languages (the table in "Names").
 
 ## The player's screens
 
 - **Top bar:** the match timer alone, as Free for all's **(pick)**.
-- **Under the timer:** a short line: the rung and what is left, "7/16 · 1 kill", on the battery
-  "16/16 · battery" **(pick)**.
-- **Tab and results:** one ranking (above); each row's rung, n/16, in the score column's place
-  **(pick)**.
+- **Tab and results** **(owner: "enough to just show number of kills")**: one ranking (above); each
+  row's score column shows the kills that counted for the ladder, 0 to 31 (two a gun, the battery's
+  strike the 31st), so the number is the race itself **(pick: these kills, not all kills; all kills
+  are still in the kills column)**. No other line under the timer.
 - **Messages:** at the start "FFA: Arms Race. Two kills with each of 15 guns, then one with the
   battery"; at a step nothing (the gun in hands says it); at the end Free for all's victory or
   defeat line **(pick)**.
@@ -123,17 +160,18 @@ not played.
 
 ### The options and the profiles (server)
 
-- The match server draws the ladder (`survarium::v026g::arms_race::Ladder::draw`, from the match's
-  seed) and arms every profile (`arms_race::arm`): the profile's items begin with the ladder's
-  guns (gun `n` its item `n`) and then their ammunitions, each once (guns of one calibre share
-  one stack), then the kits' own items; each kit's slot 7 the first gun, slot 10 empty, its
-  ammo slots the first gun's ammunition, grenades and traps out.
+- The lobby's card draws the kit's band (`twist::draw`, `Played::arms_race(map, band)`). The
+  match server draws the race from the match's seed (`registry::race_of`,
+  `survarium::v026g::arms_race::Race::draw`: the ladder, then the kit's armour) and arms every
+  profile, a late joiner's too (`arms_race::arm`): its items are the ladder's guns (gun `n` its
+  item `n`) and then their ammunitions, each once (guns of one calibre share one stack), then the
+  kit's armour and pocket items, each once; every kit of it the race's kit with its own skills
+  (its pockets and ammo bags as its layout gives), slot 7 the first gun, slot 8 its ammunition,
+  slot 10 empty. Nothing of the account's items: its stacks are not charged
+  (`session::v026g::rewards`: no supplies used), its items pay no bonus.
 - A profile holds at most 69 items and the game does not check it (`static_info.md`): the
-  ladder takes 15 guns and at most 15 ammunitions; the kits' own items (armour, pockets,
-  artefacts) go after them, and a profile that would pass 69 leaves out the third kit's, then
-  the second's pocket items that no other kit holds, until it fits **(pick)**. The server refuses
-  to start a match with a profile it cannot fit (never happens with 7 armour pieces and 6 pocket
-  kinds a kit).
+  ladder takes 15 guns and at most 15 ammunitions, the kit at most 7 armour pieces and 2 pocket
+  items: 39 at most.
 - The options' srp block carries `{11, 91, [1, (gun dict id u16, ammo dict id u16, gun item u8,
   ammo item u8) x 15]}`: the ladder, which the exe and srp-validate parse once (a profile whose
   items at those indices are not those dict ids is refused by both).
@@ -328,8 +366,8 @@ a late joiner, a game resynced or rolled back and a replay reach the same hands 
   (order 3, after the ragdoll's and Scavenger's; the frame's bullet at +54h, PROVEN by the push at
   0x2D9EFF and the load at 0x2DA179) stepping the rule in play only; patch 142's `Goal::Ladder`
   (own sides, spawns and their history, voice; no kill target, the kd rule's kills frozen once a
-  battery strike won); the hud calls `root.arms_race_update(rung, togo)` and
-  `root.arms_race_rungs(r0..r19)`, the welcome (`st_start_match_welcome_message_20`) and the end
+  battery strike won); the hud call `root.arms_race_kills(k0..k19)` (Tab's
+  score column), the welcome (`st_start_match_welcome_message_20`) and the end
   messages (`st_finish_match_mode_20_winner_message` and `_loser_message`: the strike's winner, or
   at the time limit the leaders by progress); the world check's mode 20; the battery in the hands
   (above); no weapon drop at a death in mode 20 (`weapon_pickup::died`: no drop recorded, so no
@@ -369,6 +407,18 @@ a late joiner, a game resynced or rolled back and a replay reach the same hands 
   0x3176CC of 0x320000); mapdata's SRC_GRID unchanged (d1f2b53d75cc4de7dd9faa8058c32e01). The
   crate's Clippy reports 17 errors in files this PR does not touch (rt.rs, png.rs, quick_keys.rs
   and others), none in its own.
+- **The owner's answers of 2026-12-03** (the kit, the ladder by level, the kills on Tab and the
+  results, the shares): `arms_race`'s tests in survarium (the ladder never climbs and takes gun `k`
+  from the pool's `k`-th fifteenth by strength, a pistol 2 under its level; two profiles of other
+  kits armed for one race wear the same kit in all three kits, no grenade or trap, the medkit and
+  bandages, under the item limit, sent as the static info sends; the same rolls the same race),
+  `twist`'s (the shares), session's results (the score column the ladder kills: 31 the strike's
+  winner), the patches crate's (Tab's kills, 31 for the winner), `ffa-ui` and
+  `catch-artifact-hud` (Ruffle: the hud and lobby movies), `arms-race-native` 40/40. An example
+  race of revision 82's quick-built data (`an_example_race`, seed 20261203, band 6-10): PKP,
+  AK-12, VSK-94, P90, MP7 (silenced), RPK, FNC, SV-98, KS-23M, AKMN, Remington 700, MP-443 (6,
+  counted 4), Kedr, Uzi, TT-33 (0, counted -2); armour Edge helmet 3, Ren mask 2, Edge torso 2,
+  Edge back 6, Edge legs 3, Edge gloves 5, BM boots 5 (levels 8-9); pockets medkit, bandages.
 - **check_weapon_pickup_026g.py's stage 2b** failed since 9de36a2c2 (2026-11-12): that commit
   made `GameWorldUi::places` read the places from the match wrapper's options (game world +4D4Ch,
   then +124h), as the game's own ui does (0x23B42C..0x23B435), and the harness never set +124h,
@@ -441,32 +491,35 @@ a late joiner, a game resynced or rolled back and a replay reach the same hands 
   every game of the test must have the same): every place starts on rung `n` (1 the first gun,
   2..15 the ladder's guns 1..14, 16 the battery). Unset: the first gun.
 - **1. The ladder from the start** (unset; two clients A and B, a third for the joins below):
-  - "1/16 · 2 kills" for both, the kit's gun in hand; A's first kill of B with it "1/16 · 1 kill";
+  - both wear the same kit (armour, the medkit and bandages, no grenade or trap) whatever their own
+    kits, the ladder's first gun in hand; Tab's score column 0 for both; A's first kill of B with it 1;
   - A's second kill: at once his gun holsters and the ladder's second gun is drawn (the holster's
     and the draw's time, as a weapon key's switch; a shot under way ends first, no new shot or
-    reload meanwhile); "2/16 · 2 kills"; its magazine full, its reserve the kit's ammo bags in
+    reload meanwhile); Tab 2; its magazine full, its reserve the kit's ammo bags in
     its rounds, the crate fills it as any gun;
   - a kill with anything else (an anomaly, a fall) does not move him; a bullet of the gun before
     still in flight neither; a stock strike of the rung's gun does;
   - A killed: no gun lies by the body; at his respawn he holds the second gun at once (drawn as a
     spawn's gun, no holster), its magazine full;
   - B on the first gun throughout: the kit's gun, at every respawn too;
-  - Tab: each row's rung; the hud line under the timer.
+  - Tab: each row's ladder kills in the score column, ranked by them; nothing under the timer;
+  - after the match: the results' score column the same numbers; nothing of A's or B's own
+    ammunition or medkits used up.
 - **2. A late gun** (`SKHID_ARMS_RACE_RUNG=12`, gun 11): everyone spawns holding the ladder's
   eleventh gun (no switch at the start); two kills move to the twelfth as above.
 - **3. The last gun and the battery** (`SKHID_ARMS_RACE_RUNG=15`): the fifteenth gun's second
   kill holsters it and the battery is taken (the hide, then 0.5 s; no other gun drawn);
-  "16/16 · battery"; then as below.
+  Tab 30; then as below.
 - **4. The battery** (`SKHID_ARMS_RACE_RUNG=16`):
-  - the hud line "16/16 · battery", Tab's rung column 16 for everyone;
+  - Tab's score column 30 for everyone;
   - at the countdown's end the gun in hands holsters and the battery is taken (about the hide,
     then 0.5 s): the battery in both hands, no gun;
   - the weapon keys, the wheel, the quick-slot keys, the Drop key and the fire key do nothing to
     it; the melee key strikes with it (patch 143);
   - killed: no battery lies by the body; at the respawn the kit's gun is drawn, holstered at once,
     and the battery taken again;
-  - one kill by a strike: the winner's message for him, the loser's for the other, the match ends
-    after the usual delay;
+  - one kill by a strike: the winner's message for him (Tab 31), the loser's for the other, the
+    match ends after the usual delay;
   - no marker over a holder's head through walls; no "bring the battery to your base".
 - **5. Joins and resyncs** (in 1 or 2, two players on different guns, one mid-switch if it can be
   timed): a third client joins and sees each player's gun in his hands (its first world names

@@ -779,7 +779,9 @@ rules, spawns, pay and results, every kit's guns changed by the server.
   by its share (`twist::SHARES`, `twist::draw`, armed for the room). Since 2026-12-02 (the owner,
   of Catch the Battery: "it should be ffa: catch the battery", "it has more or less the same %
   other common ffa modes have"; the numbers mine) plain 20, Racket 20, Roulette 20, Catch the
-  Battery 20, Pistols 10, the Saloons 5 and 5:
+  Battery 20, Pistols 10, the Saloons 5 and 5; since Arms Race (`arms-race.md`, 2026-12-03, the owner's
+  numbers) plain 15, Racket 15, Roulette 15, Catch the Battery 20, Arms Race 20, Pistols 5 ("we can
+  make pistols 5%"), the Saloons 5 and 5:
   - plain Free for all 20 % (25 from 2026-11-27, the owner, of Pistols: "take 5% from roulette and
     5% from FFA normal"; 30 from 2026-11-22, 50 and 40 before Roulette), **Racket** 20 % (30
     before 2026-12-02);

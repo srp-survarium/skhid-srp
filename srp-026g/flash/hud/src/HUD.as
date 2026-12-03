@@ -52,7 +52,6 @@ package
    import survarium.modes.ArtefactHuntLook;
    import survarium.modes.ArtefactHuntRow;
    import survarium.modes.ArtefactHuntState;
-   import survarium.modes.ArmsRaceRow;
    import survarium.modes.CatchBatteryRow;
    import survarium.modes.CatchBatteryState;
    import survarium.modes.FfaProgress;
@@ -278,11 +277,9 @@ package
       protected var _catch:CatchBatteryState = null;
 
       // Arms Race (mode 20, docs/notes/arms-race.md "The player's screens"): a free-for-all's Tab list and
-      // chat, ranked by rung (arms_race_rungs), and its top bar: the match timer alone (FfaProgress),
-      // under it the viewed player's rung and the kills left on it (armsRow, arms_race_update).
+      // chat, ranked by the ladder's kills (arms_race_kills, shown in the score column), and its top bar:
+      // the match timer alone (FfaProgress).
       protected const GAME_MODE_ARMS_RACE:uint = 20;
-
-      public var armsRow:ArmsRaceRow;
 
       // Artifact Hunt (mode 13, docs/notes/artefact_hunt.md "HUD calls"): the teams' points in Team
       // Deathmatch's bars as Research's, the artefact under them (huntRow), the bases, the artefact and
@@ -482,8 +479,6 @@ package
          addChild(this.huntRow);
          catchRow = new CatchBatteryRow(new DefaultLabel3().textField);
          addChild(this.catchRow);
-         armsRow = new ArmsRaceRow(new DefaultLabel3().textField);
-         addChild(this.armsRow);
          voiceSpeakers = new VoiceSpeakers();
          addChild(this.voiceSpeakers);
          pregameInfo = new SrvContextInfoPregame();
@@ -2594,44 +2589,39 @@ package
          this.player_list.players.held = held;
       }
 
-      // Arms Race (mode 20), told by the exe patch at a change and after hud.initialize_match: the
-      // viewed place's rung, 1 to 16 (16 the battery; 0 none viewed), and the kills left on it (1 or 2).
-      // A call outside those domains hides the line.
-      public function arms_race_update(rung:Number, togo:Number) : void
+      // Arms Race (mode 20), told by the exe patch at a change and after hud.initialize_match: each roster
+      // place's kills that count for the ladder (k0..k19), 0 to 31 (two a gun, the battery's strike the
+      // 31st), for the Tab list's ranking and its score column (the owner, 2026-12-03: "enough to just
+      // show number of kills"). A call outside the domain is refused and changes nothing.
+      public function arms_race_kills(... values) : void
       {
          if(this._gameType != this.GAME_MODE_ARMS_RACE)
          {
             this.set_game_type(this.GAME_MODE_ARMS_RACE);
          }
-         this.armsRow.draw(int(rung),int(togo));
-         this.placeTopRow();
-      }
-
-      // Arms Race: each roster place's rung (r0..r19), 1 to 16, 0 for none, for the Tab list's ranking
-      // and its rows (n/16 in the score column). A call outside the domain is refused and changes nothing.
-      public function arms_race_rungs(... values) : void
-      {
-         var rungs:Array = [];
+         var kills:Array = [];
          for(var i:int = 0; i < values.length; i++)
          {
-            var rung:Number = Number(values[i]);
-            if(!isFinite(rung) || rung < 0 || rung > ArmsRaceRow.RUNGS || rung != int(rung))
+            var count:Number = Number(values[i]);
+            if(!isFinite(count) || count < 0 || count > LADDER_KILLS || count != int(count))
             {
-               trace("arms_race_rungs refused: place " + i + " (" + values + ")");
+               trace("arms_race_kills refused: place " + i + " (" + values + ")");
                return;
             }
-            rungs.push(int(rung));
+            kills.push(int(count));
          }
-         this.player_list.players.rungs = rungs;
+         this.player_list.players.ladder = kills;
       }
 
-      // The mode's line and ranking forgotten (another mode, a new match).
+      // The kills that win Arms Race: two with each of 15 guns, one with the battery.
+      protected const LADDER_KILLS:int = 31;
+
+      // The mode's ranking forgotten (another mode, a new match).
       private function endArmsRace() : void
       {
-         this.armsRow.clear();
-         if(this.player_list.players.rungs != null)
+         if(this.player_list.players.ladder != null)
          {
-            this.player_list.players.rungs = null;
+            this.player_list.players.ladder = null;
          }
       }
 
@@ -2791,10 +2781,6 @@ package
          if(this._gameType == this.GAME_MODE_CATCH_BATTERY)
          {
             return this.catchRow;
-         }
-         if(this._gameType == this.GAME_MODE_ARMS_RACE)
-         {
-            return this.armsRow;
          }
          return this._gameType == this.GAME_MODE_ARTEFACT_HUNT ? this.huntRow : null;
       }

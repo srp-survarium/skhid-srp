@@ -4066,9 +4066,6 @@ st_srp_hold_move	This key is already the hold for "%s". Move it?
 st_srp_hold_row	(hold)
 st_srp_hold_time_option	Key hold time, s
 st_srp_hud_add_friend	Add to friends
-st_srp_hud_arms_race_battery	16/16 · battery
-st_srp_hud_arms_race_kill	%1$s/16 · 1 kill
-st_srp_hud_arms_race_kills	%1$s/16 · %2$s kills
 st_srp_hud_artefact_hunt_carrying	You carry the artifact
 st_srp_hud_artefact_hunt_sudden_death	Sudden death
 st_srp_hud_blackout_intro	Blackout: bring batteries to your team’s device. HUD and hitmarkers are hidden for immersion. Hold Tab for ammo, health, chat and kit selection when dead.

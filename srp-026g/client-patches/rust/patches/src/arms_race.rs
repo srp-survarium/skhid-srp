@@ -27,8 +27,8 @@
 //!   the spawn takes slot 7's gun in hand (`ladder_spawn`); a world's load installs what its
 //!   records name (patch 85's loaded-record path). Copies are cooked ahead, outside any tick
 //!   (`ladder_upkeep`), and kept and reused to the match's end.
-//! - **The hud**: the viewed place's rung and the kills it still takes (`arms_race_update`), every
-//!   place's rung on Tab (`arms_race_rungs`), the start and end messages.
+//! - **The hud**: every place's kills that counted for the ladder on Tab (`arms_race_kills`), the
+//!   start and end messages.
 
 #![forbid(unsafe_code)]
 
@@ -260,8 +260,7 @@ pub fn on_killed(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// What the hud movie was last told, and which movie; where the match is for the end's message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Told {
-    update: Option<(usize, [u32; 2])>,
-    rungs: Option<(usize, [u32; PLACES])>,
+    kills: Option<(usize, [u32; PLACES])>,
     phase: Phase,
 }
 
@@ -273,27 +272,19 @@ enum Phase {
 }
 
 impl Told {
-    const NEW: Told = Told { update: None, rungs: None, phase: Phase::Before };
+    const NEW: Told = Told { kills: None, phase: Phase::Before };
 }
 
 static TOLD: GameCell<Told> = GameCell::new(Told::NEW);
 /// The hud's messages stay this long, as the game's welcome (0x23B35B).
 const MESSAGE_MS: u32 = 6000;
 
-/// The viewed place's update (`root.arms_race_update(rung, togo)`): its rung 1..16 and the kills it
-/// still takes; 0, 0 for no place.
-fn update_of(state: &Rule, viewed: Option<Place>) -> [u32; 2] {
-    viewed.map_or([0, 0], |place| {
-        let rung = state.rung(place);
-        [u32::from(rung.number()), u32::from(rung.kills_to_go())]
-    })
-}
-
-/// Every place's rung for Tab (`root.arms_race_rungs`): 1..16 for the match's places, 0 past them.
-fn rungs_of(state: &Rule, places: u8) -> [u32; PLACES] {
+/// Every place's kills that counted for the ladder, for Tab (`root.arms_race_kills`; the owner,
+/// 2026-12-03: "enough to just show number of kills"): 0..31 for the match's places, 0 past them.
+fn kills_of(state: &Rule, places: u8) -> [u32; PLACES] {
     core::array::from_fn(|at| {
         let place = Place::new(at as u8).filter(|place| place.get() < places);
-        place.map_or(0, |place| u32::from(state.rung(place).number()))
+        place.map_or(0, |place| u32::from(state.ladder_kills(place)))
     })
 }
 
@@ -303,8 +294,8 @@ fn won_by(state: &Rule, places: u8, viewed: Place) -> bool {
     state.leaders(places).any(|place| place == viewed)
 }
 
-/// update_player_icons' start, every frame of a match, after the rules: the movie told the rung
-/// and the rungs when they changed, the match's end its message.
+/// update_player_icons' start, every frame of a match, after the rules: the movie told every
+/// place's ladder kills when they changed, the match's end its message.
 pub fn on_update_icons(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let Some((_, race)) = playing(thread) else { return Flow::Continue };
@@ -313,13 +304,9 @@ pub fn on_update_icons(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(places) = ui.places() else { return Flow::Continue };
     let mut told = TOLD.get(thread);
     let viewed = ui.viewed_place().and_then(|place| Place::new(place.get())).filter(|place| place.get() < places);
-    let update = (movie.id(), update_of(&race.state, viewed));
-    if told.update != Some(update) && movie.invoke_uints(c"root.arms_race_update", &update.1) {
-        told.update = Some(update);
-    }
-    let rungs = (movie.id(), rungs_of(&race.state, places));
-    if told.rungs != Some(rungs) && movie.invoke_uints(c"root.arms_race_rungs", &rungs.1) {
-        told.rungs = Some(rungs);
+    let kills = (movie.id(), kills_of(&race.state, places));
+    if told.kills != Some(kills) && movie.invoke_uints(c"root.arms_race_kills", &kills.1) {
+        told.kills = Some(kills);
     }
     let over = match ui.clock() {
         Some(MatchClock::Pregame) | None => None,
@@ -347,7 +334,7 @@ pub fn on_update_icons(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// initialize_match's start: the movie is told everything again.
 pub fn on_initialize_match(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    TOLD.update(ctx.thread(), |told| Told { update: None, rungs: None, ..told });
+    TOLD.update(ctx.thread(), |told| Told { kills: None, ..told });
     Flow::Continue
 }
 
@@ -566,16 +553,15 @@ mod tests {
     }
 
     #[test]
-    fn the_hud_gets_the_rung_and_the_kills_to_go() {
-        let state = Rule::NEW;
+    fn tab_gets_each_places_ladder_kills() {
         let first = Place::new(0).unwrap();
-        assert_eq!(update_of(&state, Some(first)), [1, 2]);
-        assert_eq!(update_of(&state, None), [0, 0]);
-        let (state, _) = state.step(Event::Kill { killer: first, victim: Place::new(1).unwrap(), weapon: Weapon::Ladder(Gun::FIRST) });
-        assert_eq!(update_of(&state, Some(first)), [1, 1]);
-        let rungs = rungs_of(&state, 3);
-        assert_eq!(&rungs[..4], &[1, 1, 1, 0]);
+        assert_eq!(&kills_of(&Rule::NEW, 3)[..4], &[0, 0, 0, 0]);
+        let (state, _) = Rule::NEW.step(Event::Kill { killer: first, victim: Place::new(1).unwrap(), weapon: Weapon::Ladder(Gun::FIRST) });
+        assert_eq!(&kills_of(&state, 3)[..4], &[1, 0, 0, 0], "a place past the match's none");
         assert!(won_by(&state, 3, first));
+        let battery = starting_on(16).unwrap();
+        let (won, _) = battery.step(Event::Kill { killer: first, victim: Place::new(1).unwrap(), weapon: Weapon::BatteryStrike });
+        assert_eq!(&kills_of(&won, 3)[..3], &[31, 30, 30], "the strike's the 31st");
     }
 
     #[test]

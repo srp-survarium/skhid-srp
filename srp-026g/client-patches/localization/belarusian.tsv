@@ -4066,9 +4066,6 @@ st_srp_hold_move	Утрыманне гэтай клавішы ўжо прызн�
 st_srp_hold_row	(утрыманне)
 st_srp_hold_time_option	Час утрымання клавішы, с
 st_srp_hud_add_friend	Дадаць у сябры
-st_srp_hud_arms_race_battery	16/16 · батарэя
-st_srp_hud_arms_race_kill	%1$s/16 · 1 забойства
-st_srp_hud_arms_race_kills	%1$s/16 · %2$s забойствы
 st_srp_hud_artefact_hunt_carrying	Вы несяце артэфакт
 st_srp_hud_artefact_hunt_sudden_death	Раптоўная смерць
 st_srp_hud_blackout_intro	Блэкаўт: нясіце батарэі да прылады сваёй каманды. Інтэрфейс і маркеры траплянняў схаваныя для паглыблення ў гульню. Утрымлівайце Tab: боезапас, здароўе, чат; пасля смерці — выбар камплекта.

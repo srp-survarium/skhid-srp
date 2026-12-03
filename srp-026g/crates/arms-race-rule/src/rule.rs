@@ -25,6 +25,9 @@ pub const BATTERY_PROGRESS: u8 = (GUNS as u8).wrapping_mul(KILLS_A_GUN);
 /// The rungs of the ladder: each gun, then the battery.
 pub const RUNGS: u8 = GUNS as u8 + 1;
 
+/// The kills that win: two with each gun, one with the battery.
+pub const LADDER_KILLS: u8 = BATTERY_PROGRESS + 1;
+
 /// A roster place, 0..20.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Place(u8);
@@ -215,6 +218,16 @@ impl Rule {
 
     pub const fn outcome(&self) -> Outcome {
         self.outcome
+    }
+
+    /// The kills `place` made that counted for the ladder: two a gun climbed, one more on its gun,
+    /// the battery's strike that won the 31st ([`LADDER_KILLS`]). What Tab and the results show (the
+    /// owner, 2026-12-03: "enough to just show number of kills"), and what they rank by.
+    pub fn ladder_kills(&self, place: Place) -> u8 {
+        match self.outcome {
+            Outcome::Won(winner) if winner == place => LADDER_KILLS,
+            _ => self.rung(place).progress(),
+        }
     }
 
     /// The state after `event`, and what the game is to do. A kill counts for the ladder when it is
