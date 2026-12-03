@@ -33,3 +33,47 @@ order = 4
 site = "game_world.deactivate"
 handler = "on_deactivate"
 order = 8
+
+# the battery into the hands (docs/notes/arms-race.md, "The battery in the
+# hands"): each tick a living player on the battery rung has his place's
+# battery pending (after Freeze Tag's and the observer's turn)
+[[hook]]
+site = "freeze.player_tick"
+handler = "on_player_tick"
+order = 2
+
+# kept: before the switch looks at the pending object (after patch 85's)
+[[hook]]
+site = "pickup.tick_active"
+handler = "on_tick_active"
+order = 1
+
+# tick_active_object's two asks whether the pending object may be held: yes
+# for a battery-rung player's own battery (the battery's own says yes only
+# through a use)
+[[hook]]
+site = "arms_race.may_take"
+handler = "on_may_take"
+
+[[hook]]
+site = "arms_race.may_switch"
+handler = "on_may_switch"
+
+# a dropped battery (its holder's death, his leaving, a load's put-away) is
+# taken out of the world at once
+[[hook]]
+site = "arms_race.battery_dropped"
+handler = "on_battery_dropped"
+
+# no carrier mark over a battery's holder (after Artifact Hunt's)
+[[hook]]
+site = "player_icons.carrier_mark"
+handler = "on_mark"
+order = 1
+
+# no "bring the battery to your base" at one's own take (after Catch the
+# Artifact's)
+[[hook]]
+site = "game_world_ui.bring_to_base"
+handler = "on_bring_to_base"
+order = 1

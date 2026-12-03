@@ -3228,3 +3228,7 @@ va	name	source	ret_cleanup	result
 0x003d4010	vostok::render::hw_buffer_pool_chunk::map_staging [descriptive]	manual	0	EAX: the staging buffer's mapped bytes (pData of the D3D11_MAPPED_SUBRESOURCE on its stack)
 0x003d4080	vostok::render::hw_buffer_pool_chunk::unmap_staging [descriptive]	manual	0	none
 0x0031d3b0	survarium::breath_vibration_calculator::can_hold_breath	manual	0	EAX 1 when the holder (+3Ch) is not exhausted (player +738h, player_stamina +78h, 0), its hold key is down (player +330h bits 20 and 7), the penalty (+58h) is 0.0 and the gun (+38h) aimed (+5E8h): normal -> holding; else 0 (0x31D3F4)
+0x00300d40	survarium::victory_item_core::can_be_activated	manual	4	AL: 1 when it has no user (+8) and [stack+4]'s use node object (+134h) is its usable (+14h), or its container (+1A8h) when it has one
+0x00300d70	survarium::victory_item_core::can_be_held	manual	4	AL: 1 when [stack+4]'s hand is not broken (+389h of [player+108h] vfn +8)
+0x00300f40	survarium::victory_item_core::deactivate	manual	4	none; its state exited; with [stack+4] 1 (a drop): the carrier's inventory +178h 0, a core event, into the container its carrier's use node is on (vfn +B8h) or else into the world at his feet (vfn +B4h, 0x301096), the kit's modifiers, the statistics, +8 0 last (0x301125)
+0x00246630	survarium::victory_item::drop	manual	0	none; victory_item_core::drop 0x300E50 (insert at the user's feet), 0x2464F0, the hand model (+2E0h) out of the scene

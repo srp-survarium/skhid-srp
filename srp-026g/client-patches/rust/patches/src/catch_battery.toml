@@ -85,6 +85,7 @@ handler = "on_statistics"
 [[hook]]
 site = "game_world_ui.bring_to_base"
 handler = "on_bring_to_base"
+order = 0
 
 # a carrier on everyone's minimap
 [[hook]]

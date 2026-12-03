@@ -7510,3 +7510,9 @@ va	name	location	role	basis
 0x0034e1e0	vostok::render::load_environment_properties_impl<vostok::configs::binary_config_value const >	entry ESP+8, a game effect's key frame	a post-process key frame's properties too (post_process_game_effect_emitter_cook::finish_query 0x2597F1): channel_blur_amount (0x34EEC2..0x34EED3, +A4h) and radial_blur_intensity (0x34EF26..0x34EF37, +ACh) read as a float when the value's type is 2 and through cvtsi2ss otherwise	observed
 0x002596a0	survarium::post_process_game_effect_emitter_cook::finish_query	EBX at 0x2596C1	the effect's config: each key_frames entry's time (a float or an int, 0x2597B6..0x2597CA) and its properties through load_environment_properties_impl 0x34E1E0 (0x2597F1)	observed
 0x002daa60	survarium::base_player::tick	EBP from 0x2DAA70	the tick's ms: now (entry ESP+4, EDI) less the player's last tick time (+324h), which it then takes; still so at battery.carrier_tick 0x2DAAD3	observed
+0x00300d40	survarium::victory_item_core::can_be_activated	ECX	the battery	observed
+0x00300d40	survarium::victory_item_core::can_be_activated	entry ESP+4	the player asking (tick_active_object's ESI)	observed
+0x00300f40	survarium::victory_item_core::deactivate	ECX	the battery	observed
+0x00300f40	survarium::victory_item_core::deactivate	entry ESP+4	the drop flag (byte): 1 from the switch 0x2D76DB and the state reader 0x2DB667	observed
+0x003007e0	survarium::victory_item_core::use_initialize	ECX	the battery's usable object (battery +14h)	observed
+0x003007e0	survarium::victory_item_core::use_initialize	entry ESP+4	the user node (the player's +130h: +0 the player)	observed

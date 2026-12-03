@@ -295,3 +295,17 @@ vtable	slot	va	class	base	basis
 0x00a10aac	0x44	0x002d86e0	survarium::base_player	survarium::base_player	observed: apply_new_input; player::apply_new_input calls it (0x1F372C)
 0x00a10aac	0x48	0x002daa60	survarium::base_player	survarium::base_player	observed: tick
 0x00a10aac	0x4c	0x002d77c0	survarium::base_player	survarium::base_player	observed: on_player_death
+0x00a042ac	0x0	0x00300d40	survarium::victory_item	survarium::active_object	observed: tick_active_object asks the pending object at 0x2D766D and 0x2D76BC (can_be_activated: no user and the player's use node +134h on its usable +14h, or its container +1A8h)
+0x00a042ac	0x4	0x00300d70	survarium::victory_item	survarium::active_object	observed: tick_active_object asks the held object at 0x2D7749 for a living player (can_be_held: the hand not broken, +389h of [player+108h] vfn +8); no: inventory::action to a gun slot, else drop_carried_item 0x2FC810
+0x00a042ac	0x10	0x00300b00	survarium::victory_item	survarium::active_object	observed: set_user, the switch's 0x2D7706 and the state reader's 0x2DB67B
+0x00a042ac	0x14	0x00300b20	survarium::victory_item	survarium::active_object	observed: initialize, the switch's 0x2D7713 (the take: inventory +178h set, the machine's first state)
+0x00a042ac	0x18	0x00246a30	survarium::victory_item	survarium::active_object	observed: activate, the switch's 0x2D7722: the hand model into the scene
+0x00a042ac	0x1c	0x00246ad0	survarium::victory_item	survarium::active_object	observed: deactivate, a jmp to victory_item_core::deactivate 0x300F40 (the switch's 0x2D76DD and the state reader's 0x2DB669 with 1: a drop)
+0x00a042ac	0x2c	0x00301240	survarium::victory_item	survarium::active_object	observed: the held object's update in tick_active_object (0x2D768A, 0x2D772F)
+0x00a042ac	0x30	0x00301270	survarium::victory_item	survarium::active_object	observed: is_ready_to_be_deactivated (0x2D76A3): the current state's +20h (take no; carry: its user not alive, 0x338E90) and the clip set's +20h +2Bh
+0x00a042ac	0xb4	0x00246630	survarium::victory_item	survarium::victory_item_core	observed: the drop into the world, deactivate(1)'s 0x301096: victory_item_core::drop 0x300E50, then the hand model out of the scene
+0x00a042ac	0xb8	0x00300f20	survarium::victory_item	survarium::victory_item_core	observed: put into a container, deactivate(1)'s 0x301046 when the carrier's use node is on the battery's container
+0x00a042ac	0xbc	0x00246ae0	survarium::victory_item	survarium::victory_item_core	observed: picked up from the world, initialize's 0x300BD4 (no container): victory_item_core::picked_up_by_player 0x300CE0 (every use of it finished, removed from the world, inventory +178h set), then its models
+0x00a0437c	0x38	0x00300830	survarium::victory_item	survarium::usable_object	observed: update_use, base_player::update_use's 0x2D86C6 (no means the use's end, +40h)
+0x00a0437c	0x3c	0x003007e0	survarium::victory_item	survarium::usable_object	observed: use_initialize: the user node linked into +30h..+34h (+28h counted), node +4 the usable, +8 the second argument, then the player's set_new_active_item (+108h vfn +4) with the battery: the battery pending
+0x00a0437c	0x40	0x002f85b0	survarium::victory_item	survarium::usable_object	observed: the use's end (usable_object::use_finalize): node +4..+24h zeroed, unlinked; the pending object left as it is

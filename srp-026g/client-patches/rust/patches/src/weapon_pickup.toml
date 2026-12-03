@@ -62,6 +62,7 @@ handler = "on_client_resupply"
 [[hook]]
 site = "pickup.tick_active"
 handler = "on_tick_active"
+order = 0
 
 [[hook]]
 site = "pickup.switch"

@@ -8,16 +8,22 @@
 //!   two lohooks recognise that one cook). What it plays is decided once, at the options' read,
 //!   into [`Rule482`]: patch 270's create, set_core, tick, serialize and deserialize hand a mode-20
 //!   match to the functions here and play mode 19's as before. Its batteries (the config's
-//!   `victory_items_count`, 20: one a place, registry ids 120 + place) stay out of the world.
+//!   `victory_items_count`, 20: one a place, registry ids 120 + place) never lie in the world.
+//! - **The battery in the hands**: a reconcile from the world (the place's rung, its held and
+//!   pending ids), the same in every game and after any load: each tick a living player on the
+//!   battery rung has his battery pending; tick_active_object's asks say yes for it (its own says
+//!   yes only through a use), so the game's own switch holsters the gun and takes it; while held
+//!   it is pending again before the switch looks (nothing puts it away); a drop (death, leaving, a
+//!   load's put-away) is taken out of the world at once. In the world it is the carrier's, as a
+//!   native battery mode's (the inventory's `m_carried_item` and the battery's own state).
 //! - **The kill** (`player.killed_event`, simulation: once a death in every game, again at a
 //!   rollback's step, none at a world's load): an [`Event::Kill`] of the killer, the victim and what
 //!   killed (the ladder's gun by its dict id, a battery strike, anything else), only in play.
 //! - **The hud**: the viewed place's rung and the kills it still takes (`arms_race_update`), every
 //!   place's rung on Tab (`arms_race_rungs`), the start and end messages.
 //!
-//! Not built yet (docs/notes/arms-race.md, "Built"): the rung's gun and the battery put in the
-//! hands. The rule's state says what each place's hands must hold ([`Rung`]); their arming is to be
-//! a reconcile from it.
+//! Not built yet (docs/notes/arms-race.md, "Patch 279 as built"): the rung's gun put in the hands;
+//! every player keeps his kit's gun (the ladder's first) until the battery rung.
 
 #![forbid(unsafe_code)]
 
@@ -29,7 +35,8 @@ use crate::vostok::catch_battery::{self as ctb, CatchWorld, CtbCook, CtbRule, Ru
 use crate::vostok::config::ConfigTable;
 use crate::vostok::log::{self, Piece};
 use crate::vostok::world::WorldKey;
-use crate::vostok::{Context, Flow, GameCell, GameWorldUi, Lock, MatchClock, NoExit, Thread};
+use crate::vostok::{ArmsRaceOnBringToBaseExit, ArmsRaceOnMarkExit, ArmsRaceOnMaySwitchExit, ArmsRaceOnMayTakeExit,
+                    Context, Flow, GameCell, GameWorldUi, Lock, MatchClock, NoExit, Thread};
 
 /// What the rule of class 482 plays, decided at the options' read (patch 142's goal): Catch the
 /// Artifact's (mode 19, patch 270) or Arms Race's with the match's ladder.
@@ -71,6 +78,11 @@ fn playing(thread: &Thread) -> Option<(CatchWorld<'_>, Race)> {
     Some((world, race))
 }
 
+/// Whether an Arms Race match is being played (its rule's world the match's).
+pub fn running(thread: &Thread) -> bool {
+    playing(thread).is_some()
+}
+
 /// Whether the match being played was won by a battery strike (patch 142 freezes the kd rule's
 /// kills after it).
 pub fn won(thread: &Thread) -> bool {
@@ -104,9 +116,46 @@ pub fn on_cook_create(cook: &mut CtbCook<'_>, query: &RuleQuery<'_>, ladder: Lad
     let Some(root) = query.config() else { refused("mode (no config)") };
     read_config(&root).unwrap_or_else(|what| refused(what));
     let Some(rule) = cook.make_rule(crate::vostok::catch_battery_rule_vtable_handle(), query) else { return 0 };
-    RACE.with(cook.thread(), |race| *race = Some(Race { rule, world: None, ladder, state: Rule::NEW }));
+    let state = start(cook.thread());
+    RACE.with(cook.thread(), |race| *race = Some(Race { rule, world: None, ladder, state }));
     TOLD.set(cook.thread(), Told::NEW);
     rule.address()
+}
+
+/// A local test's start (`SKHID_ARMS_RACE_RUNG`, 1 the first gun to 16 the battery; unset in
+/// players' games): every place starts on that rung, to reach the battery or a late gun without
+/// 30 kills. It changes what the match computes, so every game of the test must have it (a game
+/// without it differs at the first world and is resynced to the others').
+const START_VARIABLE: &core::ffi::CStr = c"SKHID_ARMS_RACE_RUNG";
+
+fn start(thread: &Thread) -> Rule {
+    let mut room = [0u8; 8];
+    let len = crate::vostok::renderer::get_environment(thread, START_VARIABLE, &mut room);
+    let Some(number) = room.get(..len).and_then(|text| core::str::from_utf8(text).ok()).and_then(|text| text.trim().parse().ok())
+    else {
+        return Rule::NEW;
+    };
+    let Some(state) = starting_on(number) else {
+        log::line(&[Piece::Text("arms_race: SKHID_ARMS_RACE_RUNG is no rung (1 to 16): the first gun")]);
+        return Rule::NEW;
+    };
+    log::line(&[Piece::Text("arms_race: every place starts on rung "), Piece::Dec(u32::from(number)),
+                Piece::Text(" (SKHID_ARMS_RACE_RUNG)")]);
+    state
+}
+
+/// The rule with every place on rung `number` (1..=16), nobody won: its world bytes read back.
+fn starting_on(number: u8) -> Option<Rule> {
+    let progress = match number {
+        1..=15 => number.wrapping_sub(1).wrapping_mul(srp_validate::arms_race_rule::KILLS_A_GUN),
+        16 => srp_validate::arms_race_rule::BATTERY_PROGRESS,
+        _ => return None,
+    };
+    let mut bytes = [progress; srp_validate::arms_race_rule::BYTES];
+    if let Some(winner) = bytes.get_mut(PLACES) {
+        *winner = 0;
+    }
+    Rule::read_head(&bytes).ok().map(|(rule, _)| rule)
 }
 
 /// Slot 11 for mode 20, after the native registration: the rule's world.
@@ -316,15 +365,115 @@ pub fn on_deactivate(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// The rung a place's hands are to hold: its gun of the ladder (dict id) or the battery; what the
-/// arming (not built yet) reconciles the hands to.
-pub fn held_by_rung(thread: &Thread, place: u8) -> Option<Option<u16>> {
-    let (_, race) = playing(thread)?;
-    let place = Place::new(place)?;
-    Some(match race.state.rung(place) {
-        Rung::Gun { gun, .. } => Some(race.ladder.gun(gun).gun),
-        Rung::Battery => None,
-    })
+// ---- the battery in the hands --------------------------------------------------------------
+
+/// What the arming does to a living player's hands on its tick, from its rung and what its hands
+/// hold (all of it the world's: the rule's state, the held and pending ids): the same in every
+/// game, a loaded one too.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Arming {
+    /// Nothing of ours: a gun's rung, or the battery already on its way in.
+    Leave,
+    /// The battery in hands with something else pending (a weapon key, a quick slot, the Drop key
+    /// or a fire press while carrying, a broken hand's fallback): the battery pending again, so the
+    /// carry never sees another object to put it away for.
+    Keep,
+    /// The battery rung with the battery not in hands nor pending: the battery made pending and
+    /// the switch looked at now (the gun's own hide, then the battery's take).
+    Give,
+}
+
+fn arming(rung: Rung, holds: bool, pending: bool) -> Arming {
+    match (rung, holds, pending) {
+        (Rung::Battery, true, false) => Arming::Keep,
+        (Rung::Battery, false, false) => Arming::Give,
+        _ => Arming::Leave,
+    }
+}
+
+fn arm(ctx: &Context<'_>, site: native::HandsSite) {
+    let thread = ctx.thread();
+    let Some((_, race)) = playing(thread) else { return };
+    let Some(hands) = native::hands(ctx, site, native::RuleAddress(race.rule.address())) else { return };
+    let Some(place) = Place::new(hands.place()) else { return };
+    if !hands.playing() {
+        return;
+    }
+    match arming(race.state.rung(place), hands.holds_battery(), hands.battery_pending()) {
+        Arming::Leave => {}
+        Arming::Keep => {
+            hands.pend_battery(false);
+        }
+        Arming::Give => {
+            if hands.pend_battery(true) {
+                log::line(&[Piece::Text("arms_race: place "), Piece::Dec(u32::from(place.get())),
+                            Piece::Text(" takes its battery (the gun in hands holstered first)")]);
+            }
+        }
+    }
+}
+
+/// base_player::tick's entry, each tick of each player: a living player on the battery rung has
+/// its battery pending (given, or kept).
+pub fn on_player_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    arm(ctx, native::HandsSite::Tick);
+    Flow::Continue
+}
+
+/// tick_active_object's entry, before the pending object is asked and the held one updated: the
+/// same, so nothing set between the tick's entry and here (the input's quick slots) is seen.
+pub fn on_tick_active(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    arm(ctx, native::HandsSite::TickActive);
+    Flow::Continue
+}
+
+/// Whether tick_active_object's ask may say yes for the pending object without asking it: a
+/// living player's own battery on the battery rung (the battery's own ask says yes only through
+/// a use, `use_initialize` 0x3007E0, which the arming does not make).
+fn may_hold(ctx: &Context<'_>, ask: native::Ask) -> bool {
+    let thread = ctx.thread();
+    let Some((_, race)) = playing(thread) else { return false };
+    let Some((place, alive)) = native::asked_own_battery(ctx, ask, native::RuleAddress(race.rule.address())) else {
+        return false;
+    };
+    alive && Place::new(place).is_some_and(|place| race.state.rung(place) == Rung::Battery)
+}
+
+pub fn on_may_take(ctx: &mut Context<'_>) -> Flow<ArmsRaceOnMayTakeExit> {
+    if may_hold(ctx, native::Ask::Take) { Flow::Exit(ArmsRaceOnMayTakeExit::May) } else { Flow::Continue }
+}
+
+pub fn on_may_switch(ctx: &mut Context<'_>) -> Flow<ArmsRaceOnMaySwitchExit> {
+    if may_hold(ctx, native::Ask::Switch) { Flow::Exit(ArmsRaceOnMaySwitchExit::May) } else { Flow::Continue }
+}
+
+/// victory_item_core::deactivate's drop of a battery of the race (its holder's death or
+/// leaving, a loaded world's put-away of a battery this game had in hands): out of the world at
+/// once, never lying there ("doesn't drop when you die"); its holder takes it again at his
+/// respawn.
+pub fn on_battery_dropped(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let thread = ctx.thread();
+    let Some((_, race)) = playing(thread) else { return Flow::Continue };
+    if native::take_out_dropped(ctx, native::RuleAddress(race.rule.address())) {
+        log::line(&[Piece::Text("arms_race: a battery let go is out of the world")]);
+    }
+    Flow::Continue
+}
+
+/// on_victory_item_put_take at the viewer's own take of his battery: the battery modes' "bring the
+/// battery to your base" is not his (there are no bases).
+pub fn on_bring_to_base(ctx: &mut Context<'_>) -> Flow<ArmsRaceOnBringToBaseExit> {
+    if playing(ctx.thread()).is_some() { Flow::Exit(ArmsRaceOnBringToBaseExit::Quiet) } else { Flow::Continue }
+}
+
+/// The icon record's carry test: in an Arms Race match a battery's holder gets no carrier mark
+/// (no marker through walls; others see the battery in his hands and his rung on Tab).
+pub fn on_mark(ctx: &mut Context<'_>) -> Flow<ArmsRaceOnMarkExit> {
+    if playing(ctx.thread()).is_none() {
+        return Flow::Continue;
+    }
+    native::unmark_carrier(ctx);
+    Flow::Exit(ArmsRaceOnMarkExit::Carrier)
 }
 
 #[cfg(test)]
@@ -362,5 +511,33 @@ mod tests {
         let rungs = rungs_of(&state, 3);
         assert_eq!(&rungs[..4], &[1, 1, 1, 0]);
         assert!(won_by(&state, 3, first));
+    }
+
+    #[test]
+    fn the_battery_rung_has_the_battery_given_then_kept() {
+        let gun = Rung::FIRST;
+        // A gun's rung: the arming leaves the hands (the gun's arming is not built).
+        for (holds, pending) in [(false, false), (true, false), (false, true), (true, true)] {
+            assert_eq!(arming(gun, holds, pending), Arming::Leave);
+        }
+        // Neither held nor pending: given (the switch looked at now).
+        assert_eq!(arming(Rung::Battery, false, false), Arming::Give);
+        // On its way in (pending, the gun holstering): left to the game's switch.
+        assert_eq!(arming(Rung::Battery, false, true), Arming::Leave);
+        // In hands with another object pending (a weapon key, the Drop key): kept.
+        assert_eq!(arming(Rung::Battery, true, false), Arming::Keep);
+        assert_eq!(arming(Rung::Battery, true, true), Arming::Leave);
+    }
+
+    #[test]
+    fn a_test_start_puts_every_place_on_its_rung() {
+        let place = Place::new(7).unwrap();
+        assert_eq!(starting_on(1), Some(Rule::NEW));
+        assert_eq!(starting_on(15).unwrap().rung(place), Rung::Gun { gun: Gun::LAST, kills: srp_validate::arms_race_rule::GunKills::None });
+        let battery = starting_on(16).unwrap();
+        assert!(Place::all().all(|place| battery.rung(place) == Rung::Battery));
+        assert_eq!(battery.outcome(), Outcome::Playing);
+        assert_eq!(starting_on(0), None);
+        assert_eq!(starting_on(17), None);
     }
 }

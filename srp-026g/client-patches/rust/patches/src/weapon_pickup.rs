@@ -908,7 +908,8 @@ pub fn died(player: &Player<'_>, thread: &Thread) {
     // Its drop replaces the one before (at most one a place).
     update_placed(thread, world, place, |r, b| {
         r.drop = match (gun_cook::held_gun(player), player.kit()) {
-            (Some(slot), Some(kit)) => r.death_drop(place, kit, slot),
+            // Arms Race (mode 20, patch 279): no drop; a picked gun would be a second firearm.
+            (Some(slot), Some(kit)) if !crate::arms_race::running(thread) => r.death_drop(place, kit, slot),
             _ => DropState::None,
         };
         *b = Some(body);
