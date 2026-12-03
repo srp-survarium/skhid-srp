@@ -790,6 +790,7 @@ va	name	source	ret_cleanup	result
 0x001bd320	vostok::render::stage_screen_image::execute	manual	4	
 0x001bde20	vostok::render::lights_db::add_light	manual	4	
 0x001be3a0	vostok::math::float4x4::create_rotation_x	manual	0	EAX = ESI; rows (1, 0, 0), (0, cos a, -sin a), (0, sin a, cos a); caller pops
+0x001be4a0	vostok::render::temporal_projection_matrix_modifier::push_jittering	manual	8	EAX = the second argument: the projection before the jitter, written there
 0x001be690	vostok::render::effect_editor_view_mode::compile	manual	12	
 0x001be980	vostok::render::effect_fill_environment_probe_face::compile	manual	12	
 0x001bed60	vostok::render::effect_fill_sky_ao_map::compile	manual	12	

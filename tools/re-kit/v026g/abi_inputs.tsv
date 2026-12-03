@@ -1947,6 +1947,8 @@ va	name	location	role	basis
 0x001bde20	vostok::render::lights_db::add_light	stack+4	light_props pointer; type discriminator at+0x64	inferred
 0x001be3a0	vostok::math::float4x4::create_rotation_x	ESI	out matrix	observed
 0x001be3a0	vostok::math::float4x4::create_rotation_x	entry ESP+4	float angle (radians)	observed
+0x001be4a0	vostok::render::temporal_projection_matrix_modifier::push_jittering	entry ESP+4	the modifier: +0 the render context, +4 and +8 the target's width and height, +0Ch byte jitter on (off: the projection is only copied out), +0Dh byte set once pushed (renderer::render calls it at 0x13D3E3)	observed
+0x001be4a0	vostok::render::temporal_projection_matrix_modifier::push_jittering	entry ESP+8	float4x4 written with the context's projection (+4F58h) as it was; the context gets it with (2 jx / width, 2 jy / height) in its third row, (jx, jy) = (0.25, -0.25) or (-0.25, 0.25) pixels by bit 0 of scene view [context+4170h]+1DE08h	observed
 0x001be690	vostok::render::effect_editor_view_mode::compile	entry ESP+4	effect compiler object	observed
 0x001be980	vostok::render::effect_fill_environment_probe_face::compile	entry ESP+4	effect compiler object	observed
 0x001bed60	vostok::render::effect_fill_sky_ao_map::compile	entry ESP+4	effect compiler object	observed
