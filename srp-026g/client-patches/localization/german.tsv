@@ -3778,6 +3778,7 @@ st_srp_artefact_points	 Punkte
 st_srp_artefact_wear	Artefaktverschleiß pro Aktivierung
 st_srp_attach_unfit	Passt nicht zum Mündungsaufsatz oder Griff der Waffe.
 st_srp_attachments	Anbauteile
+st_srp_back_armor	Rückenrüstung
 st_srp_backpedal_speed	Geschwindigkeit rückwärts
 st_srp_ban_reason_account_trading	Verkauf oder versuchter Verkauf eines Kontos.
 st_srp_ban_reason_administration	Entscheidung der Administration.

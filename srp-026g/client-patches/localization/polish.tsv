@@ -3778,6 +3778,7 @@ st_srp_artefact_points	 pkt
 st_srp_artefact_wear	Zużycie artefaktu na aktywację
 st_srp_attach_unfit	Nie pasuje do urządzenia wylotowego lub chwytu broni.
 st_srp_attachments	Dodatki
+st_srp_back_armor	Pancerz pleców
 st_srp_backpedal_speed	Szybkość ruchu w tył
 st_srp_ban_reason_account_trading	Sprzedaż lub próba sprzedaży konta.
 st_srp_ban_reason_administration	Decyzja administracji.

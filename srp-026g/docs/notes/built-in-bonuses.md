@@ -62,6 +62,7 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
 | Trousers, backpacks | Backpedal speed (48) | 1390-1394 | +4, +6, +8, +10, +12 % | srp's `srp_backpedal_speed` (patch 229) | 182 `st_srp_backpedal_speed` |
 | Body armour, backpacks | Explosion damage (49) | 1400-1404 | -5, -8, -10, -12, -15 % | srp's `srp_blast_damage` (patch 229) | 183 `st_srp_blast_protection` |
 | Boots | Quiet steps (50) | 1410-1414 | 5, 7.5, 10, 12.5, 15 % | srp's `srp_quiet_steps` (patch 229) | 184 `st_srp_quiet_steps` |
+| Backpack | Back armour (52) | 1430-1434 | +1, +1, +2, +2, +3 (x100) | `hit_params/back/hit_types/ranged/armor` (no exe change) | 186 `st_srp_back_armor` |
 
 - **Who rolls them.** Every body armour, pair of boots and pair of trousers of `armor.tsv` (61, 40, 57):
   all of a slot rolled the same kinds before, the Duty and Freedom exoskeletons' pieces included, so
@@ -119,6 +120,19 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
   boots rolls it (the mask's character 49), and armor.tsv's `quiet_steps` column holds a built-in one
   (no item has it yet). Patch 259 plays the wearer's step sounds 1 / (1 - q) times as far from each
   game's listener, so they are heard 1 - q as far (`footsteps.md`, "Quiet steps").
+- **Back armour** (the owner, 2026-12-03: backpacks lose their regeneration roll and get small kinds
+  of their own). Content-edit `back-armour-1.json`, icon cell 29 (a pack with a shield on it); the
+  stock armour roll's strengths and drop weights, on the back hit box's bullet armour only. A backpack
+  had no `hit_params`, so each of the 18 that rolled regeneration (not the oxygen tanks, not the Duty
+  exoskeleton's pack) gets `hit_params/back/hit_types/ranged/armor` 0 (armor.tsv's `back` column 0) and
+  rolls type 52 (its mask's character 51). The client sums a box's armour over every worn item
+  (`armor::on_holder_assigned`, armour-params.md), so the roll adds to the vest's back. A hit on `back`
+  is cut by its armour in `hit_by_type` (0x32A058..0x32A0AC, the damage written in place) and
+  `apply_damage` (0x33FA80) routes that cut damage, x1 to `body` and x1 to `pain`, through
+  `hit_by_type` of each pool with piercing 0; the pools have no armour (`human_hit_params` and no item),
+  so the pain needs no key of its own: a pain armour would cut the pain of every hit, wherever it lands.
+  Example: AK-74M with 7N6M (D 0.5, P 0.3) on the back of a level-15 vest of 0.85: 0.5 x (1 - 0.55) =
+  0.225 to the body and to the pain; with +3, 0.5 x (1 - 0.58) = 0.21 (still 5 back hits to empty a pool).
 - **Not done:** the lobby's `ModificationRolls.ROLLS` has no row for 179-184 (its test reads the stock
   archive), so their strongest roll shows green, not gold, and the reroll window shows no range.
 - Checked: `tools/check movement-bonuses` and `srp-modifiers` (Unicorn, both exes), the content edit over rev 75's
