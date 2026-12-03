@@ -3595,7 +3595,7 @@ st_scavengers_win_score_obj	Nyerj meccset ennyi bevitt akkumulátorral:
 st_scavengers_win_x_games_descr	Kegyetlen világban élünk. A győztesé minden, a vesztesnek csak a maradék jut. Ne feledd: a győztes csapat nagyobb jutalmat kap.
 st_scavengers_win_x_games_name	A győzelem íze
 st_scavengers_win_x_games_obj	Nyerj meccseket:
-st_science_medkit_description	Teljesen meggyógyítja a karokat, a lábakat, a törzset és a fejet, és megszünteti a fájdalmat. Meggyógyítja a mérgezést és a sugárbetegséget.
+st_science_medkit_description	Teljesen meggyógyítja a karokat, a lábakat, a törzset és a fejet. Csökkenti a fájdalmat. Meggyógyítja a mérgezést és a sugárbetegséget.
 st_science_medkit_name	Tudományos elsősegélycsomag
 st_scientists_faction	Intézet
 st_screenshot_action	Képernyőkép
