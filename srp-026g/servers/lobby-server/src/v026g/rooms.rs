@@ -702,9 +702,10 @@ impl Core<'_> {
                     wait: default.wait,
                     min_side: default.min_side,
                 };
+                let cooldown = self.pvb_cooldown_remaining(who.account_id, now);
                 let code = match self
                     .room_fit(who)
-                    .and(if self.settings.pvb.bot_maps_ready().is_empty() {
+                    .and(if self.settings.pvb.bot_maps_ready().is_empty() || cooldown.is_some() {
                         Err(RoomCode::Bad)
                     } else {
                         Ok(())
@@ -724,6 +725,9 @@ impl Core<'_> {
                 };
                 if code != RoomCode::None {
                     log::info!("{}: create a room with bots: refused ({code:?})", who.name);
+                }
+                if let Some(remaining) = cooldown {
+                    self.pvb_send_cooldown_notice(who.addr, remaining);
                 }
                 self.send_room_state(who, code, now);
             }
@@ -975,6 +979,16 @@ impl Core<'_> {
                             (Door::Private { pin: create.pin }, default.size)
                         }
                         wire::PrivateKind::WithBots { size } => {
+                            if let Some(remaining) = self.pvb_cooldown_remaining(who.account_id, now) {
+                                self.pvb_send_cooldown_notice(who.addr, remaining);
+                                log::info!(
+                                    "{}: create a room with bots in one request: refused (PvB AFK cooldown {} s left)",
+                                    who.name,
+                                    remaining.as_secs()
+                                );
+                                self.send_room_state(who, RoomCode::Bad, now);
+                                return;
+                            }
                             (Door::WithBots { pin: create.pin }, size)
                         }
                     };
@@ -2342,6 +2356,23 @@ impl Core<'_> {
         // one more match (`pvb`: the mode on, under its most at once), and
         // only on an offered PvB map whose bots' built files are still ready.
         if door.kind() == wire::RoomKind::WithBots {
+            if let Some((member_id, remaining)) = members
+                .iter()
+                .find_map(|&member| {
+                    self.pvb_cooldown_remaining(member, now)
+                        .map(|remaining| (member, remaining))
+                })
+            {
+                log::info!(
+                    "Room {key}: no match with bots now, account {member_id} is on PvB AFK cooldown ({} s left)",
+                    remaining.as_secs()
+                );
+                if let Some(&addr) = self.by_account.get(&member_id) {
+                    self.pvb_send_cooldown_notice(addr, remaining);
+                }
+                self.rooms.not_started(key, now);
+                return;
+            }
             if !self.settings.pvb.enabled
                 || self.pvb_running() + self.pvb_held(0, now) >= self.settings.pvb.max_matches
             {

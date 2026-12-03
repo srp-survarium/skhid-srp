@@ -636,3 +636,93 @@ fn max_team_size_caps_offered_sizes_and_allows_override() {
     assert_eq!(choose(&mut world, bob, 8, MapId::new(61)), "B2;no;10;0;15;1;5");
     assert_eq!(choose(&mut world, bob, 6, MapId::new(61)), "B2;ok;6;61");
 }
+
+#[test]
+fn pvb_afk_cooldown_blocks_kicked_account_for_solo_and_bot_rooms_until_expiry() {
+    use crate::v026g::pvb::{DEFAULT_AFK_COOLDOWN_S, parse_afk_cooldown};
+    use survarium::v026g::lobby::rooms::{ROOM_CREATE_BOTS, ROOM_PIN_BASE};
+
+    // Env parser: default 300s, 0/off disables, valid seconds kept, invalid falls back to default.
+    assert_eq!(
+        parse_afk_cooldown(None),
+        Duration::from_secs(DEFAULT_AFK_COOLDOWN_S)
+    );
+    assert_eq!(parse_afk_cooldown(Some("0")), Duration::ZERO);
+    assert_eq!(parse_afk_cooldown(Some("OFF")), Duration::ZERO);
+    assert_eq!(parse_afk_cooldown(Some("120")), Duration::from_secs(120));
+    assert_eq!(
+        parse_afk_cooldown(Some("bad")),
+        Duration::from_secs(DEFAULT_AFK_COOLDOWN_S)
+    );
+
+    let mut world = world_with(5);
+    world.core.settings.pvb.bot_maps = vec![MapId::new(61)];
+    let alice = world.connect("Alice");
+    let bob = world.connect("Bob");
+    let alice_id = world.ids[alice].0;
+
+    // Kick Alice from a bot match -> 300s cooldown recorded for Alice only.
+    world.inbox.idle_removed(0x42, alice_id, "Alice", true);
+    world.settle();
+    let alice_msgs = world.take(alice);
+    assert!(
+        alice_msgs.iter().any(|m| matches!(
+            m,
+            Decoded::ChatText { body, .. } if body.contains("300s")
+        )),
+        "kicked player should receive PvB cooldown notice: {alice_msgs:?}"
+    );
+    // Bob (unrelated player) does NOT get general-chat spam for Alice's solo PvB kick.
+    let bob_msgs = world.take(bob);
+    assert!(
+        !bob_msgs
+            .iter()
+            .any(|m| matches!(m, Decoded::ChatText { .. })),
+        "unrelated player should not receive PvB kick broadcast: {bob_msgs:?}"
+    );
+
+    // Solo PvB status & choose refused with AtLimit (code 7) for Alice (plus
+    // personal System chat notice); Bob is unaffected.
+    let (header, _) = status(&mut world, alice);
+    assert_eq!(header, "B1;7;0;15;6.8;8;61;0;5");
+    let start = pvb_choice_start(8, MapId::new(61)).unwrap();
+    world.take(alice);
+    world.ask(alice, request::ranking(start, 1));
+    world.settle();
+    let alice_choose_msgs = world.take(alice);
+    assert!(
+        alice_choose_msgs.iter().any(|m| matches!(
+            m,
+            Decoded::EloList(rows)
+                if rows.len() == 1 && rows[0].0 == "B2;no;7;0;15;0;5"
+        )),
+        "expected B2;no;7 refusal row: {alice_choose_msgs:?}"
+    );
+    assert!(
+        alice_choose_msgs.iter().any(|m| matches!(
+            m,
+            Decoded::ChatText { body, .. } if body.contains("cooldown")
+        )),
+        "expected cooldown notice on refused choose: {alice_choose_msgs:?}"
+    );
+    assert_eq!(choose(&mut world, bob, 8, MapId::new(61)), "B2;ok;8;61");
+
+    // Private room with bots creation is also refused for Alice while on cooldown.
+    let _ = answered(&mut world, alice, ROOM_PIN_BASE + 1234, 1);
+    world.take(alice);
+    world.ask(alice, request::ranking(ROOM_CREATE_BOTS, 1));
+    world.settle();
+    let alice_room_msgs = world.take(alice);
+    assert!(
+        alice_room_msgs.iter().any(|m| matches!(
+            m,
+            Decoded::ChatText { body, .. } if body.contains("cooldown")
+        )),
+        "bot-room create while on cooldown should emit notice: {alice_room_msgs:?}"
+    );
+    assert!(world.core.rooms.of(alice_id).is_none());
+
+    // After 301 s, cooldown expires and Alice can queue PvB again.
+    world.advance(Duration::from_secs(301));
+    assert_eq!(choose(&mut world, alice, 8, MapId::new(61)), "B2;ok;8;61");
+}

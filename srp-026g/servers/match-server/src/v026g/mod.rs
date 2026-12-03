@@ -106,9 +106,16 @@
 //!   bots play, a world is asked for this often (a client-test play sets
 //!   it lower so its recording carries denser worlds for the drift lab).
 //! - `SRP_ANTI_AFK` (default 180, at least 60; `off` or `0`): a player who gives
-//!   no input for that many seconds of play is removed from the match, as
-//!   one who leaves; never in a private room's match nor one against
-//!   bots ([`afk`], `docs/notes/anti-afk.md`);
+//!   no input for that many seconds of play is removed from a normal PvP match,
+//!   as one who leaves; never in a non-bot private room's match ([`afk`],
+//!   `docs/notes/anti-afk.md`);
+//! - `SRP_PVB_ANTI_AFK` (default 130, at least 30; `off` or `0`): input
+//!   anti-AFK timeout for matches against the server's bots (both solo PvB and
+//!   private rooms with bots);
+//! - `SRP_PVB_ZERO_ACTIVITY_S` (default 300, at least 60; `off` or `0`):
+//!   mid-match kick in bot matches (both solo PvB and private rooms with bots)
+//!   when a player spends that many seconds alive in play with zero kills,
+//!   deaths, assists, batteries, and score;
 //! - `SRP_RELEASED_EXE_SHA256` (default none; the release sets it): the
 //!   SHA-256 of the game executable in the players' download. A game that
 //!   reports it is not asked for its file; every other executable the
@@ -313,8 +320,12 @@ pub(crate) struct Settings {
     /// `SRP_BOT_TUNING` and the admin page's changes: what each match's bots run on, taken when the match starts
     /// ([`bots::tuning::LiveTuning::for_match`]); the maps are made with the tuning the server started on.
     pub bot_tuning: Arc<bots::tuning::LiveTuning>,
-    /// `SRP_ANTI_AFK`: when an idle player is removed, if ever.
+    /// `SRP_ANTI_AFK`: when an idle player is removed in normal PvP, if ever.
     pub anti_afk: afk::Setting,
+    /// `SRP_PVB_ANTI_AFK`: input anti-AFK timeout in bot matches (solo PvB and private rooms with bots).
+    pub pvb_anti_afk: afk::Setting,
+    /// `SRP_PVB_ZERO_ACTIVITY_S`: mid-match zero-activity kick timeout in bot matches.
+    pub pvb_zero_activity: afk::Setting,
     /// `SRP_RELEASED_EXE_SHA256`: the release's own game executable, which
     /// no game is asked for; `None`: every unknown one is collected.
     pub released_executable: Option<executable::Released>,
@@ -338,6 +349,8 @@ impl Default for Settings {
             maps: None,
             bot_tuning: Arc::default(),
             anti_afk: afk::Setting::default(),
+            pvb_anti_afk: afk::Setting::pvb_default(),
+            pvb_zero_activity: afk::Setting::pvb_zero_activity_default(),
             released_executable: None,
             match_threads: 1,
             timing: Timing::default(),
@@ -412,6 +425,10 @@ impl Settings {
             ),
             bot_tuning,
             anti_afk: afk::Setting::parse(var("SRP_ANTI_AFK").as_deref()),
+            pvb_anti_afk: afk::Setting::parse_pvb_anti_afk(var("SRP_PVB_ANTI_AFK").as_deref()),
+            pvb_zero_activity: afk::Setting::parse_pvb_zero_activity(
+                var("SRP_PVB_ZERO_ACTIVITY_S").as_deref(),
+            ),
             released_executable: executable::Released::parse(
                 var("SRP_RELEASED_EXE_SHA256").as_deref(),
             ),
