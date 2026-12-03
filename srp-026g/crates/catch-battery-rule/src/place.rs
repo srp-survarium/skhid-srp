@@ -1,7 +1,7 @@
 //! Where an artefact appears: one of the map's places (`mode.catch_battery.spawners`), drawn from
 //! the match's seed among those nobody stands near.
 
-use artefact_hunt_rule::Position;
+use crate::geometry::Position;
 
 use crate::time::Time;
 

@@ -1,6 +1,7 @@
 //! The rule's state and its one transition.
 
-use artefact_hunt_rule::{Place, Position};
+use crate::geometry::Position;
+use crate::roster::Place;
 
 use crate::params::{Limits, Params};
 use crate::place::choose;

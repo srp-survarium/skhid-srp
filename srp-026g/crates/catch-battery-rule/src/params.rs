@@ -1,7 +1,9 @@
 //! The mode's parameters: the config's raw values parsed once. Never in a world: every game and
 //! srp read the same config.
 
-use artefact_hunt_rule::{Position, REACH, Shape, View};
+use crate::REACH;
+use crate::geometry::Position;
+use crate::shape::{Shape, View};
 
 use crate::time::HeldMs;
 use crate::{MAX_ARTEFACTS, PLACES};
