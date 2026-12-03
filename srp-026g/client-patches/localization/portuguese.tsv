@@ -384,7 +384,7 @@ st_blackmarket_level_unlock_2	Parabéns! Você é um Pugilista do Mercado Negro 
 st_blackmarket_level_unlock_3	Parabéns! Você é um Capataz do Mercado Negro agora!
 st_blackmarket_level_unlock_4	Parabéns! Você é um Centurião do Mercado Negro agora!
 st_blackmarket_level_unlock_5	Parabéns! Agora você faz parte da Elite do Mercado Negro!
-st_blackmarket_medkit_description	Cura totalmente corpo e cabeça e elimina a dor. Não trata braços e pernas.
+st_blackmarket_medkit_description	Cura totalmente corpo e cabeça e elimina a dor, depois age como anestésico. Não trata braços e pernas.
 st_blackmarket_medkit_name	Kit médico do Mercado Negro
 st_blackmarket_meele_kill_descr	Quando não dá para fazer o serviço de forma limpa, esteja pronto para sujar as mãos. É isso que nos diferencia dos outros. Prove que você é um de nós: trabalhe com as mãos.
 st_blackmarket_meele_kill_name	Trabalho sujo
@@ -2691,6 +2691,7 @@ st_inv_max_damage_distance	Distância
 st_inv_move_speed_modifier	Velocidade de movimento
 st_inv_oxygen_amount	Capacidade de oxigênio
 st_inv_pain_relief	Alívio da dor
+st_inv_painkiller_after	Anestésico após a cura
 st_inv_reload	Velocidade de recarga
 st_inv_rpm	Taxa de fogo
 st_inv_splash_radius	Raio da explosão
@@ -3602,7 +3603,7 @@ st_scavengers_win_score_obj	Vença uma partida com baterias entregues:
 st_scavengers_win_x_games_descr	Vivemos num mundo cruel. O vencedor leva tudo, e o perdedor tem que se contentar com as sobras. Lembre-se: a equipe vencedora recebe a recompensa maior.
 st_scavengers_win_x_games_name	Gostinho de vitória
 st_scavengers_win_x_games_obj	Vença partidas:
-st_science_medkit_description	Cura totalmente braços, pernas, tronco e cabeça. Alivia a dor. Cura intoxicação e envenenamento por radiação.
+st_science_medkit_description	Cura totalmente braços, pernas, tronco e cabeça e elimina a dor. Cura intoxicação e envenenamento por radiação.
 st_science_medkit_name	Kit Médico Científico
 st_scientists_faction	Instituto
 st_screenshot_action	Captura de tela

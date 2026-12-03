@@ -16,6 +16,9 @@ healing stops." Exe patch 84 (`client-patches/rust/patches/src/drug_interrupt.rs
 - **Hit in the active time:** it stops at once. What it healed so far stays, injuries it removed
   stay removed.
 - **The unit stays used.** It was taken at the press, as before. Another drug can be used at once.
+- **The Black Market Medkit is not stopped** (the owner, 2026-12-03): its heal ends at the hit and the
+  painkiller's effect, its relief, starts there (`medicines.md`, "The Black Market Medkit's painkiller
+  effect"); a bullet in its relief does nothing.
 - **A bullet** is a hit of type `ranged`: every round of every gun (no 0.26g ammo sets
   `damage_type`, so all are ranged). Melee hits (blunt), grenades and the trap (explosive,
   slash), falls (blunt) and anomalies (fire, radiation, toxic, shock) do not stop a drug.

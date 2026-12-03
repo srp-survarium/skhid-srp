@@ -384,7 +384,7 @@ st_blackmarket_level_unlock_2	Congrats! You are a Black Market Fighter now!
 st_blackmarket_level_unlock_3	Congratulations! You are a Black Market Foreman now!
 st_blackmarket_level_unlock_4	Congrats! You've been promoted to the Black Market Centurion now!
 st_blackmarket_level_unlock_5	Congratulations! You are a Black Market Elite now!
-st_blackmarket_medkit_description	Fully heals body, head and pain. Does not treat arms and legs.
+st_blackmarket_medkit_description	Fully heals body, head and pain, then works as an anesthetic. Does not treat arms and legs.
 st_blackmarket_medkit_name	Black Market Medkit
 st_blackmarket_meele_kill_descr	When you can't do the job cleanly - be prepared to get your hands dirty. That's what differs us from the rest. Prove that you're one of us - work with your hands.
 st_blackmarket_meele_kill_name	Dirty work
@@ -2691,6 +2691,7 @@ st_inv_max_damage_distance	Distance
 st_inv_move_speed_modifier	Movement speed
 st_inv_oxygen_amount	Oxygen capacity
 st_inv_pain_relief	Pain relief
+st_inv_painkiller_after	Anesthetic after healing
 st_inv_reload	Reload speed
 st_inv_rpm	Rate of fire
 st_inv_splash_radius	Explosion radius
@@ -3602,7 +3603,7 @@ st_scavengers_win_score_obj	Win a match with batteries brought:
 st_scavengers_win_x_games_descr	We live in a cruel world. The Winner takes everything while the loser is forced to be content with leftovers. Remember, the winning team receives the greater reward.
 st_scavengers_win_x_games_name	Taste of victory
 st_scavengers_win_x_games_obj	Win matches:
-st_science_medkit_description	Fully heals arms, legs, body and head. Relieves pain. Cures intoxication and radiation sickness.
+st_science_medkit_description	Fully heals arms, legs, body, head and pain. Cures intoxication and radiation sickness.
 st_science_medkit_name	Science Medkit
 st_scientists_faction	Institute
 st_screenshot_action	Screenshot

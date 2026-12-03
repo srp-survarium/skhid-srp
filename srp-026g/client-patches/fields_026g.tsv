@@ -653,6 +653,7 @@ survarium::medkit	item	0x0	obj<survarium::item>	Medical hook typed object bounda
 survarium::medkit	protection	0x294	ptr<survarium::medical_protection>	configured protection records
 survarium::medkit	protection_count	0x298	u8	number of protection records
 survarium::medkit	heals	0x280	ptr<survarium::medical_influence>	data/influences' records, the pools it heals, `influences` of them (medkit::tick 0x33D8F5, 14h apart: 0x33DA1B)
+survarium::medkit	drug_activity	0x2B4	obj<survarium::drug_activity_node>	its node in the kit's modifier list while its active time runs (+8 the modifier 3, +0Ch its value, the constructor 0x33CB6A..0x33CB87): the first active tick links it (0x33D892, 0x2D5A90), deserialize links it for a course past its start (0x33DDC1), set_active(0) unlinks it then (0x33D583)
 survarium::medical_influence	name	0x0	u8	the pool it heals, its name inline (16 bytes; medkit::tick looks it up, 0x2E58B9 comparing the record's own bytes)
 survarium::medical_influence	amount	0x10	f32	what it heals over the active time (0x33D92C; 0 for a pool the drug does not heal: the antitoxin keeps the medkit template's seven at 0)
 survarium::medical_influence	size	0x14	size	one data/influences record (medkit::tick's stride, 0x33DA1B; its amount at +10h, 0x33D92C)
@@ -677,6 +678,7 @@ survarium::medical_pool	delay	0xAC	u32	regeneration delay milliseconds
 survarium::medical_pool	previous_health	0xB4	f32	health at last hit
 survarium::medical_protect_frame	hit	0x4	ptr<survarium::medical_hit>	hit_info argument at entry
 survarium::medical_protect_frame	damage	0x8	ptr<f32>	damage output argument at entry
+survarium::medical_heal_frame	elapsed	0x1C	f32	medkit::tick's active seconds of this tick (its ms x 0.001, fstp [esp+1Ch] at 0x33D8E3), which each influence's amount multiplies (0x33D937), by the site's ESP at medical.medicine_heal
 survarium::medical_damage_frame	amount	0x8	f32	local invulnerability adjusted damage at 0x2E50C7
 survarium::regeneration_frame	rate	0x10	f32	body_part::regenerate's rate after kit modifier 2 and the pool's own regeneration modifiers (the site's ESP+10h at 0x32A53F)
 survarium::regeneration_frame	limit	0x18	f32	its limit, the fraction of the maximum regeneration stops at (ESP+18h, read at 0x32A573)

@@ -1114,6 +1114,7 @@ va	status	ref_021d	name
 0x002d2770	reviewed	0x001cc6da	survarium::game_world_core::deserialize
 0x002d2e10	reviewed	0x001ccbae	survarium::game_world_core::snap_inputs
 0x002d2e40	reviewed	0x001ccca3	survarium::game_world_core::move
+0x002d5a90	observed		survarium::player_params_modifiers_container::link_modifier
 0x002d5ae0	reviewed	0x001deba7	survarium::player_params_modifiers_container::apply_modifier
 0x002d6230	reviewed	0x001d2573	survarium::character_breath_vibration_params::load
 0x002d84c0	reviewed	0x001d41c1	survarium::base_player::detect_usable_object

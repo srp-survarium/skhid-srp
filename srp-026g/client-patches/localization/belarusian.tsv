@@ -384,7 +384,7 @@ st_blackmarket_level_unlock_2	Віншуем! Вы цяпер баец Чорн�
 st_blackmarket_level_unlock_3	Віншуем! Вы цяпер дзясятнік Чорнага Рынку!
 st_blackmarket_level_unlock_4	Віншуем! Вы цяпер сотнік Чорнага Рынку!
 st_blackmarket_level_unlock_5	Віншуем! Вы цяпер эліта Чорнага Рынку!
-st_blackmarket_medkit_description	Цалкам лечыць цела, галаву і боль. Не лечыць рукі і ногі.
+st_blackmarket_medkit_description	Цалкам лечыць цела, галаву і боль, потым дзейнічае як абязбольвальнае. Не лечыць рукі і ногі.
 st_blackmarket_medkit_name	Аптэчка Чорнага Рынку
 st_blackmarket_meele_kill_descr	Калі не можаш выканаць працу чыста - будзь гатовы запэцкаць рукі. Менавіта гэтым мы і адрозніваемся ад астатніх. Дакажы, што ты адзін з нас - папрацуй рукамі.
 st_blackmarket_meele_kill_name	Брудная праца
@@ -2691,6 +2691,7 @@ st_inv_max_damage_distance	Дыстанцыя
 st_inv_move_speed_modifier	Хуткасць перамяшчэння
 st_inv_oxygen_amount	Запас кіслароду
 st_inv_pain_relief	Зняцце болю
+st_inv_painkiller_after	Абязбольвальнае пасля лячэння
 st_inv_reload	Хуткасць перазарадкі
 st_inv_rpm	Хуткастрэльнасць
 st_inv_splash_radius	Радыус выбуху
@@ -3602,7 +3603,7 @@ st_scavengers_win_score_obj	Выйграць бой з лікам прынесе
 st_scavengers_win_x_games_descr	Мы жывём у жорсткім свеце. Пераможцу дастаецца ўсё, а таму, хто прайграў, застаюцца толькі крошкі. Запомні: каманда, якая перамагла ў баі, атрымлівае большую ўзнагароду.
 st_scavengers_win_x_games_name	Смак перамогі
 st_scavengers_win_x_games_obj	Выйграць баёў:
-st_science_medkit_description	Цалкам лечыць рукі, ногі, цела і галаву. Здымае боль. Вылечвае атручванне і прамянёвую хваробу.
+st_science_medkit_description	Цалкам лечыць рукі, ногі, цела, галаву і боль. Вылечвае атручванне і прамянёвую хваробу.
 st_science_medkit_name	Навуковая аптэчка
 st_scientists_faction	Інстытут
 st_screenshot_action	Здымак экрана
