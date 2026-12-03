@@ -154,6 +154,7 @@ mod tests {
             face: Face::DEFAULT,
             items: vec![MatchItem::default()],
             kits: vec![MatchKit::empty(1, "first"), MatchKit::empty(2, "second")],
+            notice: crate::v026g::match_msgs::static_info::Notice::Skipped,
         };
         profile.kits[1].slots[0] = Some((0, 1));
         profile.kits[1].modifiers[3] = 0.5;

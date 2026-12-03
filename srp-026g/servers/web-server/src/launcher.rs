@@ -435,6 +435,7 @@ pub(crate) fn lobby_mode_name(lang: Lang, mode: LobbyMode) -> String {
         LobbyMode::Cowboy(Variation::WinchesterAndColt) => lang.t("FFA: Saloon (Winchester)"),
         LobbyMode::Roulette(_) => lang.t("FFA: Roulette"),
         LobbyMode::Pistols => lang.t("FFA: Pistols"),
+        LobbyMode::Instagib => lang.t("FFA: Instagib"),
     }
 }
 
