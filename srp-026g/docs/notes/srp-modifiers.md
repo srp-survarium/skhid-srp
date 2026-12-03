@@ -21,11 +21,21 @@ a modifier whose key the config lacks, so an item that can carry one has the key
 | `BlastDamage` | `srp_blast_damage_modifier` | body armour's and backpacks' roll 1400-1404 | patch 229's own `medical.hit` (order 3, after Blast Drill): an explosive hit's damage x max(0, 1 + it) |
 | `QuietSteps` | `srp_quiet_steps_modifier` | boots' roll 1410-1414 | patch 259 (sound): the wearer's step sounds heard 1 - it as far |
 | `GrenadeThrowTime` | `srp_grenade_throw_time_modifier` | gloves' roll 1420-1424 | grenade pin pull and release take 2/4/6/8/10% less time |
+| `CrateRefillTime` | `srp_crate_refill_time_modifier` | backpacks' roll 1450-1454 | `technical.resupply_time` (order 1, after Dexterous Hands): an ammo crate's time x max(0, 1 + it) |
 
 The grenade state builds the current substate's hands clip at 0x33A6C3. For the pin pull and throw,
 `grenade.throw_scale` sets its playback rate to the reciprocal of the rolled duration factor.
 The held idle (parent +134h) keeps its original rate. The throw substate receives the chosen clip's
 end at 0x310680 and calls the release at 0x33A770. The fuse uses its own timer.
+
+An ammo crate's use (`resupply_zone_core::update_use` 0x2F8120, each tick while the use key is held
+and the ray is on the crate) ends when the ms since the use began (EAX at 0x2F8147, now - record +8)
+reach the zone's `resupply_time_in_ms` (+50h, read from the map's project by load 0x2F7FE0: 3000 on
+every crate), and stores their quotient as the hud's progress (record +24h). At 0x2F8147 Dexterous
+Hands (order 0) and then the user's kit's `CrateRefillTime` (order 1) scale EAX: ms x 1000 / its
+factor in whole thousandths, so the use ends at 3000 x (1 + sum) ms (2850, 2700, 2550, 2400, 2250)
+and the bar fills as fast. Nothing of it is in the world: a late joiner, a resync and a replay seek
+rebuild the kit's value from its linked items as they do the game's own modifiers.
 
 A new kind is a variant and its name; its content a modification row with its path and the key at 0
 in the configs that can carry it.

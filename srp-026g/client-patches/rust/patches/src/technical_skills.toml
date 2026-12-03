@@ -79,6 +79,7 @@ handler = "on_battery_take"
 [[hook]]
 site = "technical.resupply_time"
 handler = "on_resupply_time"
+order = 0
 
 # Sapper: the disarming's time.
 [[hook]]

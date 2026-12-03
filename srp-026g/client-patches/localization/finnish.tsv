@@ -3796,6 +3796,7 @@ st_srp_ban_reason_teamkilling	Joukkuetovereiden tappaminen.
 st_srp_ban_reason_threats	Uhkaukset tosielämässä.
 st_srp_blast_protection	Räjähdysvahinko
 st_srp_borderless_option	Reunaton
+st_srp_crate_refill_time	Ammuslaatikolla täydentämisen aika
 st_srp_crosshair_dynamic	Dynaaminen tähtäin
 st_srp_crosshair_hidden	Piilotettu tähtäin
 st_srp_crosshair_static	Kiinteä tähtäin

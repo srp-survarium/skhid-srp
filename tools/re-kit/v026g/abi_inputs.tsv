@@ -3049,6 +3049,8 @@ va	name	location	role	basis
 0x002f73f0	survarium::player_profile::player_profile	ECX	this (4634h bytes)	observed
 0x002f7470	survarium::player_profile::add_item_kit_parameters	entry [ebp+8], [ebp+0Ch], [ebp+10h]	the parameter index, the profile item, the dictionary; result: the entry's params[i] plus its rows' lobby field (map at 0x2F7643)	observed
 0x002f7c10	survarium::inventory_item_descr::inventory_item_descr	ECX	this (B4h bytes)	observed
+0x002f7fe0	survarium::resupply_zone_core::load	ECX	the resupply zone (this; ESI from 0x2F7FE8)	observed
+0x002f7fe0	survarium::resupply_zone_core::load	entry ESP+4	the zone's config value (binary_config_value, read by operator[] 0xF6B10 with the keys `team` and `resupply_time_in_ms`)	observed
 0x002f81f0	survarium::usable_object::load	ECX	usable_receiver	inferred
 0x002f81f0	survarium::usable_object::load	stack+4	config	inferred
 0x002f8280	survarium::usable_object::resolve_links	ECX	link_resolver_receiver	inferred

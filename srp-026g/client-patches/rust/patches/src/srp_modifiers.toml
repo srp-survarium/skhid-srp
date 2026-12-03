@@ -59,3 +59,9 @@ order = 3
 [[hook]]
 site = "grenade.throw_scale"
 handler = "on_grenade_throw"
+
+# Ammo crate refill time: the ms passed at a crate count faster; after Dexterous Hands (order 0).
+[[hook]]
+site = "technical.resupply_time"
+handler = "on_crate_refill"
+order = 1
