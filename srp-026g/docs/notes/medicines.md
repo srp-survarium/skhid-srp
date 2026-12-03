@@ -181,7 +181,7 @@ painkiller effect, the difference is that you don't get painkiller bonuses from 
   painkiller's config by the content build (`add_value`'s `copy_of`): retuning the painkiller retunes
   it. A medkit with `srp_painkiller_sec` is one that relieves after its heal; its protection records,
   linked from the press as every drug's (set_active 0x33D638), act only once its heal is over (exe
-  patch 94, `medical::protect`). The card: UI property 186 `st_inv_painkiller_after`, the seconds.
+  patch 94, `medical::protect`). The card: UI property 187 `st_inv_painkiller_after`, the seconds.
 - The state is the medkit's own native course, nothing new (`medical_skills::Relief`, `Course`): its
   active time is its heal's plus the relief's (patch 94's duration hooks at set_active 0x33D41B,
   medkit::tick 0x33D852 and deserialize 0x33DD65, as Potent Painkiller lengthens the painkiller's),
