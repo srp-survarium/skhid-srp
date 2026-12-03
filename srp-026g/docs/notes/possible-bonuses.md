@@ -64,8 +64,9 @@ tables: `survarium::v026g::modifications::lobby_rolls` (`srp-lobby-tables`), mad
 - An item without a row (none in the data, or it rolls nothing) shows no panel. A property's name
   is the game's (`ui_properties`, handed by the exe); its place the cards' order (`BonusOrder`),
   one the order lacks after them.
-- Not derived: the cards' gold for the best roll elsewhere in the lobby (`ModificationRolls.ROLLS`,
-  [max-bonus.md](max-bonus.md), held to the data by its test); the panel does not use it.
+- `RollKinds` also lists the kinds no item rolls any more but items still hold (reliability), which
+  no `ItemRolls` row names: the cards' gold for the best roll and the reroll window's range read it
+  by property ([max-bonus.md](max-bonus.md)).
 
 ## Release
 
