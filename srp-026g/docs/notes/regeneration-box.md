@@ -19,7 +19,7 @@ the next column"; then "it should just be regen and then stamina regen".
   A row is an item by its name (armour head to boots, then the pockets), then the skills; none at
   0; green faster, red slower. A section with no rows shows its heading alone (100%).
 - **Not shown:** seconds or health a second (the base rates are not given to the lobby: below);
-  the regeneration's delay and limit (the Regeneration booster's -2 s and +100 %, Metabolism's
+  the regeneration's delay and limit (the Regeneration booster's -1 s, Full Recovery's +100 %, Metabolism's
   -0.5 s a rank: regeneration-booster.md, medical-skills.md); artefacts (Larkspur, Spring: found in
   a match, not part of a kit). Sprint stamina use stays in the Speed tip: another number (what a
   sprint takes, modifiers 19 and 67), not this one (what comes back, modifier 3).

@@ -59,9 +59,10 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
 | Body armour | Slow from bullets (45) | 1360-1364 | -5, -8, -10, -12, -15 % | 42 `artefact_synergy` | 179 `st_srp_hit_slow` |
 | Boots | Movement while aiming (46) | 1370-1374 | +2, +3, +4, +5, +6 % | 20 `movement_speed_when_aiming` | 180 `st_srp_aim_movement` |
 | Trousers | Crouch-walk speed (47) | 1380-1384 | +4, +6, +8, +10, +12 % | srp's `srp_crouch_speed` (patch 229) | 181 `st_srp_crouch_speed` |
-| Trousers | Backpedal speed (48) | 1390-1394 | +4, +6, +8, +10, +12 % | srp's `srp_backpedal_speed` (patch 229) | 182 `st_srp_backpedal_speed` |
-| Body armour | Explosion damage (49) | 1400-1404 | -5, -8, -10, -12, -15 % | srp's `srp_blast_damage` (patch 229) | 183 `st_srp_blast_protection` |
+| Trousers, backpacks | Backpedal speed (48) | 1390-1394 | +4, +6, +8, +10, +12 % | srp's `srp_backpedal_speed` (patch 229) | 182 `st_srp_backpedal_speed` |
+| Body armour, backpacks | Explosion damage (49) | 1400-1404 | -5, -8, -10, -12, -15 % | srp's `srp_blast_damage` (patch 229) | 183 `st_srp_blast_protection` |
 | Boots | Quiet steps (50) | 1410-1414 | 5, 7.5, 10, 12.5, 15 % | srp's `srp_quiet_steps` (patch 229) | 184 `st_srp_quiet_steps` |
+| Backpack | Back armour (52) | 1430-1434 | +1, +1, +2, +2, +3 (x100) | `hit_params/back/hit_types/ranged/armor` (no exe change) | 186 `st_srp_back_armor` |
 | Backpacks | Ammo crate refill time (54) | 1450-1454 | -5, -10, -15, -20, -25 % | srp's `srp_crate_refill_time` (patch 229) | 188 `st_srp_crate_refill_time` |
 
 - **Who rolls them.** Every body armour, pair of boots and pair of trousers of `armor.tsv` (61, 40, 57):
@@ -69,6 +70,11 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
   theirs get the new kind too. An item's mask character `type - 1` (`modifications.rs`): the vests'
   masks end `100001` (45 and 49), the boots' `000001`, the trousers' `0000001`. Types 42 to 44 are others' (44 the
   Artifact-master's mark, 42 and 43 #2129's).
+- **Backpacks** (the owner, 2026-12-03): the 18 backpacks that rolled regeneration (type 21) roll
+  backpedal speed and explosion damage in its place (masks ending `0000000011`, each pack's key at 0
+  in both edit lists); the five oxygen tanks and the Duty exoskeleton's back never rolled
+  regeneration and roll neither. Each sums with the trousers' or the vest's roll (srp modifiers are
+  the kit's sum): at most +24 % and -30 %.
 - **How an armour piece's modifier reaches the kit.** The cooked config's 68 `_modifier` floats become a
   node each (armor::armor 0x33EAA0, all 0x44 indices) that armor::add_modifiers (0x33F3A0) links into
   the kit's list of that index (kit +204h + index x 14h), where the getter (0x2D5AE0) sums them with
@@ -115,6 +121,19 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
   boots rolls it (the mask's character 49), and armor.tsv's `quiet_steps` column holds a built-in one
   (no item has it yet). Patch 259 plays the wearer's step sounds 1 / (1 - q) times as far from each
   game's listener, so they are heard 1 - q as far (`footsteps.md`, "Quiet steps").
+- **Back armour** (the owner, 2026-12-03: backpacks lose their regeneration roll and get small kinds
+  of their own). Content-edit `back-armour-1.json`, icon cell 29 (a pack with a shield on it); the
+  stock armour roll's strengths and drop weights, on the back hit box's bullet armour only. A backpack
+  had no `hit_params`, so each of the 18 that rolled regeneration (not the oxygen tanks, not the Duty
+  exoskeleton's pack) gets `hit_params/back/hit_types/ranged/armor` 0 (armor.tsv's `back` column 0) and
+  rolls type 52 (its mask's character 51). The client sums a box's armour over every worn item
+  (`armor::on_holder_assigned`, armour-params.md), so the roll adds to the vest's back. A hit on `back`
+  is cut by its armour in `hit_by_type` (0x32A058..0x32A0AC, the damage written in place) and
+  `apply_damage` (0x33FA80) routes that cut damage, x1 to `body` and x1 to `pain`, through
+  `hit_by_type` of each pool with piercing 0; the pools have no armour (`human_hit_params` and no item),
+  so the pain needs no key of its own: a pain armour would cut the pain of every hit, wherever it lands.
+  Example: AK-74M with 7N6M (D 0.5, P 0.3) on the back of a level-15 vest of 0.85: 0.5 x (1 - 0.55) =
+  0.225 to the body and to the pain; with +3, 0.5 x (1 - 0.58) = 0.21 (still 5 back hits to empty a pool).
 - **Ammo crate refill time** (the owner, 2026-12-03: "refill time in ammo crates", deliberately
   weak). Edit list `crate-refill-time-1.json` (the rows, card property 188, the key at 0), icon cell
   30 (a crate with a cartridge and a stopwatch). The 18 backpacks that roll regeneration roll it

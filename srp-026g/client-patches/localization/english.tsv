@@ -3778,6 +3778,7 @@ st_srp_artefact_points	 points
 st_srp_artefact_wear	Artifact wear per activation
 st_srp_attach_unfit	It does not go with the weapon's muzzle device or grip.
 st_srp_attachments	Attachments
+st_srp_back_armor	Back armor
 st_srp_backpedal_speed	Backpedal speed
 st_srp_ban_reason_account_trading	Selling or trying to sell an account.
 st_srp_ban_reason_administration	Decision of the administration.

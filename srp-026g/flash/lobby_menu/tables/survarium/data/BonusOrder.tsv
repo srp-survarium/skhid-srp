@@ -27,6 +27,7 @@ lines	104	Stamina regeneration	stamina regeneration regen energy
 lines	103	Regeneration	regen regeneration health
 lines	179	Slow from bullets	slow stopping stagger bullets
 lines	183	Explosion damage	blast explosion damage
+lines	186	Back armor	back armor armour protection backpack
 lines	101	Dispersion off the hip	hip dispersion spread accuracy
 lines	102	Aiming speed	aim aiming speed
 lines	114	Reload speed	reload speed

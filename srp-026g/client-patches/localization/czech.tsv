@@ -3778,6 +3778,7 @@ st_srp_artefact_points	 bodů
 st_srp_artefact_wear	Opotřebení artefaktu za aktivaci
 st_srp_attach_unfit	Nejde dohromady s úsťovým zařízením nebo rukojetí zbraně.
 st_srp_attachments	Příslušenství
+st_srp_back_armor	Ochrana zad
 st_srp_backpedal_speed	Rychlost pohybu vzad
 st_srp_ban_reason_account_trading	Prodej nebo pokus o prodej účtu.
 st_srp_ban_reason_administration	Rozhodnutí administrátorů.

@@ -55,6 +55,7 @@ package survarium.item
          183:[1400,1], // explosion damage (body armour)
          184:[1410,1], // quiet steps (boots)
          185:[1420,1], // grenade throw time (gloves)
+         186:[1430,100], // back armour (backpacks)
          188:[1450,1] // ammo crate refill time (backpacks)
       };
 
