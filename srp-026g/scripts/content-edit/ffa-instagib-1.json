@@ -1,5 +1,5 @@
 {
- "_about": "Instagib copies of the eligible Free for All layouts (maps_dict 700..707, each the copy of the map its srp_instagib_of names; not Station, which plays Racket only). The ordinary projects keep their world object tables. Each Instagib project has 80 Springs for 20 places and fits the 128-object native artefact table.",
+ "_about": "Instagib copies of the eligible Free for All layouts (maps_dict 700..707, each the copy of the map its srp_instagib_of names; not Station, which plays Racket only). The ordinary projects keep their world object tables. Each Instagib project has 80 Springs for 20 places and fits the 128-object native artefact table. The rifle fires with the SVD's shot (v069d/weapons/svd, and svd_m in third person, a composite with its distance layers; queue 2), not the electric anomaly hit pack ffa-instagib@2 gives it (the owner, 2026-12-03: the firing sound is annoying); the sound is the two set_string values.",
  "copy": [
   {
    "files": "projects/v010b_cs_mp_firestation/day_8/client_project",
@@ -416,6 +416,40 @@
    "files": "gameplay/game_modes/instagib/level_09_day_8.options",
    "from": "v032a_level_09/day_8",
    "to": "v032a_level_09/day_i"
+  }
+ ],
+ "set": [
+  {
+   "file": "gameplay/items/weapons/wpn_barrett_instagib.options",
+   "path": "states/fire/sounds/first_view[0][0]",
+   "from": 258,
+   "to": 257
+  },
+  {
+   "file": "gameplay/items/weapons/wpn_barrett_instagib.options",
+   "path": "states/fire/sounds/third_view[0][0]",
+   "from": 258,
+   "to": 257
+  },
+  {
+   "file": "gameplay/items/weapons/wpn_barrett_instagib.options",
+   "path": "states/fire/sounds/simultaneous_sounds_queue_size",
+   "from": 6,
+   "to": 2
+  }
+ ],
+ "set_string": [
+  {
+   "file": "gameplay/items/weapons/wpn_barrett_instagib.options",
+   "path": "states/fire/sounds/first_view[0][1]",
+   "from": "anomalies/electric_rand_anom_hit",
+   "to": "v069d/weapons/svd"
+  },
+  {
+   "file": "gameplay/items/weapons/wpn_barrett_instagib.options",
+   "path": "states/fire/sounds/third_view[0][1]",
+   "from": "anomalies/electric_rand_anom_hit",
+   "to": "v069d/weapons/svd_m"
   }
  ]
 }

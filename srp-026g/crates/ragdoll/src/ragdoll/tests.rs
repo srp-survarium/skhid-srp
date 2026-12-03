@@ -1759,12 +1759,55 @@ fn instagib_pins_the_hit_part_to_a_near_wall_only() {
             rag.step(1.0 / 60.0, None, &mut level);
         }
         if wall == Some(2.0) {
-            let WallPin::Attached { part, anchor } = rag.pin else { panic!("missing wall pin") };
+            let WallPin::Attached { part, anchor, .. } = rag.pin else { panic!("missing wall pin") };
             assert_eq!(part, Part::Head);
             assert!((rag.bodies[part.index()].pose.position - anchor).length() < 0.01);
             assert!(rag.bodies[Part::Pelvis.index()].pose.position.y < anchor.y - 0.2);
         } else {
-            assert_eq!(rag.pin, WallPin::Free);
+            assert!(matches!(rag.pin, WallPin::Missed { .. }), "{:?}", rag.pin);
+        }
+    }
+}
+
+/// The wall pin measured: each case's pin, and the pinned part's distance
+/// from its anchor after 1 s and 5 s of 60 Hz frames (`--nocapture`).
+#[test]
+fn instagib_pin_measured() {
+    extern crate std;
+    use std::{format, println};
+    let pose = standing(Quat::IDENTITY, Vec3::ZERO);
+    let bones = driver_bones(&pose);
+    let parts = [("head", Vec3::new(0.0, 1.62, -0.1)), ("chest", Vec3::new(0.0, 1.3, -0.15)),
+                 ("pelvis", Vec3::new(0.0, 1.0, -0.15)), ("shin", Vec3::new(0.1, 0.35, -0.08))];
+    let level_dir = Vec3::Z;
+    let down = Vec3::new(0.0, -0.26, 0.97);
+    let slant = Vec3::new(0.6, 0.0, 0.8);
+    println!("case\twall m\tpinned\tpart\tdrift 1 s\tdrift 5 s\tpelvis y 5 s\tsettled s");
+    for (name, at) in parts {
+        for (dir_name, dir) in [("level", level_dir), ("down 15", down), ("slant 37", slant)] {
+            for wall in [0.6, 1.0, 2.0, 3.5, 4.5, 8.0] {
+                let shot = Shot::new(at, dir, 4.0).unwrap();
+                let mut s = start(&pose, &bones, Cause::Body { part: Part::Torso, direction: dir.direction().unwrap(), heavy: true }, None);
+                s.pin = Some(shot);
+                let mut rag = Ragdoll::new(&s).unwrap();
+                let mut level = Ground { wall: Some(wall), ..Ground::flat() };
+                let (mut d1, mut settled) = (f32::NAN, None);
+                for frame in 1..=300 {
+                    if rag.step(1.0 / 60.0, None, &mut level) == Motion::Settled && settled.is_none() {
+                        settled = Some(frame as f32 / 60.0);
+                    }
+                    if frame == 60 {
+                        d1 = match rag.pin { WallPin::Attached { part, anchor, .. } => (rag.bodies[part.index()].pose.position - anchor).length(), _ => f32::NAN };
+                    }
+                }
+                let (pinned, part, d5) = match rag.pin {
+                    WallPin::Attached { part, anchor, .. } => ("yes", format!("{part:?}"), (rag.bodies[part.index()].pose.position - anchor).length()),
+                    WallPin::Seeking { .. } => ("seeking", "-".into(), f32::NAN),
+                    WallPin::Free | WallPin::Missed { .. } => ("no", "-".into(), f32::NAN),
+                };
+                println!("{name} {dir_name}\t{wall}\t{pinned}\t{part}\t{d1:.3}\t{d5:.3}\t{:.2}\t{settled:?}",
+                         rag.bodies[Part::Pelvis.index()].pose.position.y);
+            }
         }
     }
 }

@@ -503,11 +503,27 @@ pub enum Motion {
     Settled,
 }
 
+/// An Instagib kill's wall pin: none asked (any other death), its ray not
+/// cast yet, what its ray found that pins nothing, or the struck part held
+/// at the wall.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum WallPin {
+pub enum WallPin {
     Free,
     Seeking { part: Part, shot: crate::shot::Shot },
-    Attached { part: Part, anchor: Vec3 },
+    Missed { part: Part, miss: Miss },
+    Attached { part: Part, anchor: Vec3, wall: f32 },
+}
+
+/// Why a wall pin's ray pinned nothing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Miss {
+    /// Nothing within the shot's length.
+    Clear,
+    /// A surface too flat to be a wall (a floor, a ceiling): its normal's
+    /// part along up.
+    Flat { up: f32, distance: f32 },
+    /// A wall the shot does not go into: its normal's part along the shot.
+    Away { along: f32, distance: f32 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -970,6 +986,16 @@ impl Ragdoll {
     }
 
     /// What it started with.
+    /// Its wall pin, and how far the pinned part's centre is from where it is
+    /// held (none while nothing is pinned); its age, s.
+    pub fn pin(&self) -> (WallPin, Option<f32>, f32) {
+        let drift = match self.pin {
+            WallPin::Attached { part, anchor, .. } => Some((self.bodies[part.index()].pose.position - anchor).length()),
+            _ => None,
+        };
+        (self.pin, drift, self.age)
+    }
+
     pub fn report(&self) -> StartReport {
         self.report
     }
@@ -1010,15 +1036,7 @@ impl Ragdoll {
         };
         let gravity = self.up * -GRAVITY;
         if let WallPin::Seeking { part, shot } = self.pin {
-            self.pin = match level.wall(&shot) {
-                Sweep::Deferred => self.pin,
-                Sweep::Hit { point, normal }
-                    if point.is_finite() && crate::math::abs(normal.dot(self.up)) < 0.6
-                        && normal.dot(shot.direction) < -0.15 => {
-                    WallPin::Attached { part, anchor: point + normal * part.radius() }
-                }
-                _ => WallPin::Free,
-            };
+            self.pin = pin_of(part, &shot, level.wall(&shot), self.up).unwrap_or(self.pin);
         }
         self.query(dt, gravity, level);
         let h = SUBSTEP;
@@ -1052,7 +1070,7 @@ impl Ragdoll {
             }
             // Drive only the struck capsule to the wall. The other bodies
             // continue to fall and swing on their ordinary joints.
-            if let WallPin::Attached { part, anchor } = self.pin {
+            if let WallPin::Attached { part, anchor, .. } = self.pin {
                 let body = &mut self.bodies[part.index()];
                 body.pose.position = body.previous.position
                     + limit_length(anchor - body.previous.position, 18.0 * h);
@@ -1425,6 +1443,29 @@ impl Ragdoll {
 
 /// The frame's whole substeps of `dt` s (capped at 1/30) and their time,
 /// the rest kept in `pending` for the next frame; None when there is none.
+/// What a wall pin's ray found: the pin, or `None` while the level defers it.
+/// A wall is a surface no flatter than 0.6 along `up` that the shot goes into.
+fn pin_of(part: Part, shot: &crate::shot::Shot, found: Sweep, up: Vec3) -> Option<WallPin> {
+    let miss = |miss| Some(WallPin::Missed { part, miss });
+    match found {
+        Sweep::Deferred => None,
+        Sweep::Clear => miss(Miss::Clear),
+        Sweep::Hit { point, normal } => {
+            let distance = (point - shot.from).dot(shot.direction);
+            let (flat, along) = (normal.dot(up), normal.dot(shot.direction));
+            if !point.is_finite() || !normal.is_finite() {
+                miss(Miss::Clear)
+            } else if crate::math::abs(flat) >= 0.6 {
+                miss(Miss::Flat { up: flat, distance })
+            } else if along >= -0.15 {
+                miss(Miss::Away { along, distance })
+            } else {
+                Some(WallPin::Attached { part, anchor: point + normal * part.radius(), wall: distance })
+            }
+        }
+    }
+}
+
 fn substeps(pending: &mut f32, dt: f32) -> Option<(usize, f32)> {
     substeps_up_to(pending, dt, MAX_SUBSTEPS)
 }

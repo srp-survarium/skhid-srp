@@ -215,13 +215,35 @@ impl<'t> DebugLines<'t> {
         Some(DebugLines { renderer, _thread: ctx.thread() })
     }
 
-    /// One short-lived world-space effect in this render pass.
-    pub fn segment(&self, vertices: [LineVertex; 2]) {
+    /// One line from `ends[0]` to `ends[1]` (the game's frame) in this pass.
+    pub fn segment(&self, ends: [[f32; 3]; 2], color: LineColor) {
+        let vertices = ends.map(|at| LineVertex { at, color });
         let indices = [0u16, 1];
         let v = vertices.as_ptr_range();
         let i = indices.as_ptr_range();
         // SAFETY: this render callback owns the renderer. draw_lines copies both slices before returning.
         unsafe { raw::engine_draw_lines(v.end.cast(), Some(self.renderer), v.start.cast(), i.start, i.end, DEPTH_TESTED) };
+    }
+
+    /// At most eight filled triangles (three corners each, the game's frame),
+    /// both faces seen, in this pass.
+    pub fn triangles(&self, corners: &[[f32; 3]], color: LineColor) {
+        const MOST: usize = 8 * 3;
+        let count = corners.len().min(MOST) / 3 * 3;
+        let mut vertices = [LineVertex::default(); MOST];
+        for (vertex, &at) in vertices.iter_mut().zip(&corners[..count]) {
+            *vertex = LineVertex { at, color };
+        }
+        let mut indices = [0u16; 2 * MOST];
+        for i in 0..MOST / 3 {
+            let first = (3 * i) as u16;
+            indices[6 * i..6 * i + 6].copy_from_slice(&[first, first + 1, first + 2, first, first + 2, first + 1]);
+        }
+        let v = vertices[..count].as_ptr_range();
+        let i = indices[..2 * count].as_ptr_range();
+        // SAFETY: this render callback owns the renderer; draw_triangles copies
+        // the vertices and the indices (each below `count`) before returning.
+        unsafe { raw::engine_draw_triangles(Some(self.renderer), v.start.cast(), v.end.cast(), i.start, i.end, DEPTH_TESTED) };
     }
 
     /// The buffer's filled triangles, then its lines over them, CHUNK
