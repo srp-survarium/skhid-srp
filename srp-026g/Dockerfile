@@ -11,7 +11,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends pkg-config libssl-dev build-essential \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
-COPY Cargo.toml Cargo.lock ./
+COPY Cargo.toml Cargo.lock flake.nix flake.lock ./
 COPY crates crates
 COPY client-voice client-voice
 COPY servers servers
