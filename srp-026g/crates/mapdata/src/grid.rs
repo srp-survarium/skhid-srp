@@ -1734,6 +1734,9 @@ pub struct BuildStats {
     pub rim: rim::RimStats,
     /// [body physics S5b] What R1 did to the off links ([`r1`]).
     pub r1: r1::R1Stats,
+    /// [walk gate] Each Walk link the walk check's gate ran on ([`WalkGrid::walk_gate`]): its floors, the answer, and whether the
+    /// link is gone after the walk check's cuts (the given-back walks' too). The build's trace of the gate.
+    pub walk_gate: Vec<controlled::GateTrace>,
     /// [body physics S5d] The share-0 sprint links flown again ([`Body::share0_drop`]).
     pub share0: share0::Share0Stats,
     /// [bot traps, ledge line-up] The low risers judged ([`Body::walk_gait`]).
@@ -1910,6 +1913,23 @@ impl WalkGrid {
         seeds: &[Vec3],
         spawns: &[Vec3],
         links: OffMeshLinks,
+        memo: &mut memo::Memo,
+    ) -> (Self, BuildStats) {
+        Self::build_kept_memo_with(triangles, shapes, area, cell, body, seeds, spawns, links, &controlled::HumanKept::default(), memo)
+    }
+
+    /// [walk gate] [`Self::build_kept_memo`] with the map's human-kept links ([`controlled::HumanKept`]).
+    #[allow(clippy::too_many_arguments)]
+    pub fn build_kept_memo_with(
+        triangles: &[Triangle],
+        shapes: Option<&crate::controller::Collision>,
+        area: [f32; 4],
+        cell: f32,
+        body: Body,
+        seeds: &[Vec3],
+        spawns: &[Vec3],
+        links: OffMeshLinks,
+        human_kept: &controlled::HumanKept,
         memo: &mut memo::Memo,
     ) -> (Self, BuildStats) {
         assert!(cell > 0.0, "cell size must be positive");
@@ -2182,7 +2202,7 @@ impl WalkGrid {
         }
         clock.lap("slip landings");
         if body.client_controller {
-            let (controlled, failing) = grid.controlled_links(&mut wide, triangles, shapes, memo);
+            let (controlled, failing, gated) = grid.controlled_links(&mut wide, triangles, shapes, memo, human_kept);
             stats.controlled = controlled;
             clock.lap("walk check");
             // The walk links the client's body does not walk go, but none that is a floor's only way in from the seeds and spawns
@@ -2200,6 +2220,8 @@ impl WalkGrid {
                 wide.marked.sort_unstable();
                 wide.marked.dedup();
             }
+            // [walk gate] The gate's links as the walk check's cut left them (the floors' ids are this build's until the pack).
+            stats.walk_gate = grid.gate_traces(&wide, &gated);
         }
         clock.lap("walk check's cut (reach)");
         // [later bridges] The links as the walk check left them, for the bridges after the passes that cut.
@@ -2320,7 +2342,8 @@ impl WalkGrid {
             if body.client_controller && body.walk_every_link {
                 let world = world.expect("a world");
                 clock.lap("give back");
-                grid.walk_given_back(&mut wide, world, seeds, spawns, &mut stats.controlled);
+                let traces = grid.walk_given_back(&mut wide, world, seeds, spawns, &mut stats.controlled, human_kept);
+                stats.walk_gate.extend(traces);
                 clock.lap("given-back walks");
             }
         }

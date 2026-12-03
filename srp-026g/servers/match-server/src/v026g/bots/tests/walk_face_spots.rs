@@ -42,7 +42,7 @@ fn vector_laboratorys_box_top_has_no_link_up_the_pillars_side_and_no_way_to_its_
         pull_walk: true,
         walker_shapes: true,
     };
-    let world = super::grid_cache::world(map, map_file, mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras);
+    let world = super::grid_cache::world(map, map_file, &mapdata::grid::controlled::HumanKept::default(), mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras);
     let grid = &world.grid;
     let from = grid.locate(BOX_TOP, 0.5).expect("the box top's floor");
     let to = grid.locate(PILLAR_TOP, 0.5).expect("the pillar top's floor");

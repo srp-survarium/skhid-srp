@@ -171,7 +171,7 @@ pub(super) fn map91() -> Option<Map91> {
         pull_walk: true,
         walker_shapes: true,
     };
-    let world = Arc::new(super::grid_cache::world(map, map_file, mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras));
+    let world = Arc::new(super::grid_cache::world(map, map_file, &mapdata::grid::controlled::HumanKept::default(), mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras));
     let grid = &world.grid;
     let near = |n: NodeId, p: Vec3| {
         let q = grid.position(n);

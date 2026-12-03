@@ -185,7 +185,7 @@ fn held_spots() {
             pull_walk: true,
             walker_shapes: true,
         };
-        let world = Arc::new(super::grid_cache::world(map, map_file, mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras));
+        let world = Arc::new(super::grid_cache::world(map, map_file, &mapdata::grid::controlled::HumanKept::default(), mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras));
         let grid = &world.grid;
         // The leg's way across, the start 3 m back along it from the spot, the goal 4 m on past the route's next point: floors.
         let (dx, dz) = (place.next.x - place.spot.x, place.next.z - place.spot.z);

@@ -198,7 +198,7 @@ fn world_of(project: &str) -> Arc<World> {
         pull_walk: true,
         walker_shapes: true,
     };
-    Arc::new(super::grid_cache::world(map, map_file, mapdata::CELL, bench_tuning().grid_body(), links, extras))
+    Arc::new(super::grid_cache::world(map, map_file, &mapdata::grid::controlled::HumanKept::default(), mapdata::CELL, bench_tuning().grid_body(), links, extras))
 }
 
 /// The floor of `p` (within PASS_M / PASS_Y_M, the nearest), else the grid's nearest within 2 m.

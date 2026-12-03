@@ -42,7 +42,7 @@ fn world_of(project: &str) -> Arc<World> {
         pull_walk: true,
         walker_shapes: true,
     };
-    Arc::new(super::grid_cache::world(map, map_file, mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras))
+    Arc::new(super::grid_cache::world(map, map_file, &mapdata::grid::controlled::HumanKept::default(), mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras))
 }
 
 /// A body at rest at `feet` facing `yaw`, as the reckoning has it after a world's fix.

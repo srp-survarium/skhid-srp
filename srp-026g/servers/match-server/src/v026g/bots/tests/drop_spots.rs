@@ -184,7 +184,7 @@ fn drop_spots() {
             pull_walk: true,
             walker_shapes: true,
         };
-        let world = Arc::new(super::grid_cache::world(map, map_file, mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras));
+        let world = Arc::new(super::grid_cache::world(map, map_file, &mapdata::grid::controlled::HumanKept::default(), mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras));
         let grid = &world.grid;
         let Some(to) = grid.locate(spot.landing, 1.0) else {
             panic!("{}: no floor at the landing on this grid", spot.name);
@@ -259,7 +259,7 @@ fn strip_rim_walks_stay_on_the_top() {
         pull_walk: true,
         walker_shapes: true,
     };
-    let world = Arc::new(super::grid_cache::world(map, map_file, mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras));
+    let world = Arc::new(super::grid_cache::world(map, map_file, &mapdata::grid::controlled::HumanKept::default(), mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras));
     let gun = Arms::fallback().primary.0;
     let mut fell = Vec::new();
     for x in [11.20f32, 11.15, 11.10, 11.05, 11.00, 10.95] {

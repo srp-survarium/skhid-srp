@@ -138,7 +138,7 @@ fn a_bot_refused_the_sprint_at_schools_gap_walks_round_with_no_sprint_jump() {
         pull_walk: true,
         walker_shapes: true,
     };
-    let world = Arc::new(super::grid_cache::world(map, map_file, mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras));
+    let world = Arc::new(super::grid_cache::world(map, map_file, &mapdata::grid::controlled::HumanKept::default(), mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras));
     let grid = &world.grid;
     let sprint = link_at(grid, TAKE_OFF, LANDING).expect("the sprint link");
     assert!(matches!(sprint.press, mapdata::grid::gap::Takeoff::Sprint(_)), "{:?}", sprint.press);

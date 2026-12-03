@@ -1038,7 +1038,9 @@ pub(crate) fn real_bot_cost() {
             walker_shapes: true,
         };
         // From the cache of built grids and sight trees when the run has one (`SRP_BENCH_GRID_CACHE`), else built.
-        let world = Arc::new(super::grid_cache::world(map, map_file, mapdata::CELL, bench_tuning().grid_body(), links, extras));
+        // [walk gate] The map's human-kept links (the file beside it; none without one), as the server's map store reads them.
+        let kept = mapdata::grid::controlled::HumanKept::beside(&file).unwrap_or_else(|why| panic!("{why}"));
+        let world = Arc::new(super::grid_cache::world(map, map_file, &kept, mapdata::CELL, bench_tuning().grid_body(), links, extras));
         // The baked-all alternative to the live zones, for what it costs (`SRP_BENCH_BAKE_FIELD_PLACES=<n>`).
         let world = match bench_settings().number::<usize>("SRP_BENCH_BAKE_FIELD_PLACES").filter(|&n| n > 0) {
             Some(n) => {

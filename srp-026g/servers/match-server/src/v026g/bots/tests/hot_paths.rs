@@ -36,7 +36,7 @@ fn world_of(dir: &std::path::Path, project: &str) -> Arc<World> {
         pull_walk: true,
         walker_shapes: true,
     };
-    Arc::new(super::grid_cache::world(map, map_file, mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras))
+    Arc::new(super::grid_cache::world(map, map_file, &mapdata::grid::controlled::HumanKept::default(), mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras))
 }
 
 /// Every map of the bench: levels 1-8, batteries (day 2) and Team Deathmatch (day 4).
