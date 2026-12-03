@@ -421,12 +421,14 @@ impl Drop for SearchMemory {
                     escape_bytes as f64 / 1e6
                 );
             }
+            mapdata::trim_freed_memory();
         }
     }
 }
 
 /// Frees the thread-local search scratch and caches held by a match-poll worker thread once no bot
 /// matches remain on the server (the main thread's own thread-locals are freed by [`SearchMemory`]).
+#[allow(dead_code)]
 pub(crate) fn free_worker_thread_memory() {
     let rests = super::body::clear_rests();
     let sweeps = mapdata::controller::sweep_memo::clear_table();
@@ -440,6 +442,7 @@ pub(crate) fn free_worker_thread_memory() {
             escape_bytes as f64 / 1e6
         );
     }
+    mapdata::trim_freed_memory();
 }
 
 /// [S6] Scopes `mapdata`'s thread-local `FALLS_CLOSED` list to one bot's search work on one grid:

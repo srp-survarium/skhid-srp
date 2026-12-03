@@ -979,6 +979,15 @@ impl Core<'_> {
                             (Door::Private { pin: create.pin }, default.size)
                         }
                         wire::PrivateKind::WithBots { size } => {
+                            if !self.settings.pvb.sizes().contains(&size) {
+                                log::info!(
+                                    "{}: create a room with bots in one request: refused (size {size} not offered; allowed {:?})",
+                                    who.name,
+                                    self.settings.pvb.sizes()
+                                );
+                                self.send_room_state(who, RoomCode::Bad, now);
+                                return;
+                            }
                             if let Some(remaining) = self.pvb_cooldown_remaining(who.account_id, now) {
                                 self.pvb_send_cooldown_notice(who.addr, remaining);
                                 log::info!(
