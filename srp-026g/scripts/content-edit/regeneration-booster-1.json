@@ -10,7 +10,7 @@
         "id": 1290,
         "drop_weight": 0,
         "lobby_info": {"engineer_success_chance_modifier": -2.0},
-        "ui_desc": {"name": "st_regen_delay_name", "icon": 9, "props_list": [{"prop_value": "-2", "prop_id": 171}]},
+        "ui_desc": {"name": "st_regen_delay_name", "icon": 31, "props_list": [{"prop_value": "-2", "prop_id": 171}]},
         "type_mask": "00000000000000000000010000000000000000000",
         "type_requirements_mask": "00000000000000000000010000000000000000000",
         "modifiers": [{"path": ["parameters", "engineer_success_chance_modifier"], "value": -2.0, "type": 1}]
