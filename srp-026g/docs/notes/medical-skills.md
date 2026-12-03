@@ -51,12 +51,12 @@ metabolism a bit", "each metabolism skill should give +0.5s up to 1.5s and other
 become built in", "is 3 points", "skill stays where it is"; "speed up regen default values a
 bit", "so that if people put everything into regen it starts to feel", "regen build should start
 healing 2s and heal in like 5 seconds, no? otherwise medkits are always better"; the 2.5 s in the
-data, not in code; Rations keep their -2 s.
+data, not in code; Rations keep their -2 s (-1 s since 2026-12-03).
 
 - **Full Recovery** (334, tier 5 column 2, one rank, in Supply Pocket's place): passive
-  regeneration goes to full health, as the Rations do: modifier 9 (`engineer_use_time`) +1, which
+  regeneration goes to full health (the only source since 2026-12-03; the Rations did too before): modifier 9 (`engineer_use_time`) +1, which
   srp sums into the kit's block and exe patch 94 reads as the regeneration limit's raise
-  (`regeneration-booster.md`); with the Rations too it stays at full. It and Additional Medicine
+  (`regeneration-booster.md`). It and Additional Medicine
   exclude each other. Icon: three Rations stacked (the booster's lobby render, cell [10, 3];
   `make_icons.py`, `icons-069.tsv`). Texts st_srp_medical_334_* in the twelve languages.
 - **Supply Pocket** (331) leaves: saved points come back (`SkillsTree::settle`, no new rule: a
@@ -69,13 +69,18 @@ data, not in code; Rations keep their -2 s.
   takes the int), body, head, arms and legs 6.25 % of their maximum a second (were 3 %; pain keeps
   10 %).
 - **The regeneration bonuses** (`modifications.tsv` 1090-1094, the gear's three slots and the
-  Rations' built-in 1094): +12.5/+20/+25/+30/+37.5 % (were +5..+15 %). One bonus drives every
-  pool's speed, pain's too (body_part::regenerate's modifier 2, 0x32A4E2).
+  Rations' built-in 1094): +10/+15/+20/+25/+30 % (the owner, 2026-12-03, "a tiny bit" less, whole
+  numbers; +12.5..+37.5 % in revision 81, +5..+15 % before). One bonus drives every pool's speed,
+  pain's too (body_part::regenerate's modifier 2, 0x32A4E2). Since 2026-12-03 only body armour and
+  trousers roll it; backpacks no longer do (they roll backpedal speed and explosion damage instead,
+  `built-in-bonuses.md`), and a backpack's built-in one stays (bm_back_8 +25 %, edge_back_6 +30 %).
 - **What it gives** (the owner, later: pain "no bonuses should be 10s, bonuses 4s", "body parts
   from 16s to 8s", one shared bonus): no bonuses, the body back to its 50 % in 8 s (16.7 s before)
   and pain 0 to 100 % in 10 s, 5.5 s after a hit; Metabolism 3, three +37.5 % pieces and the
   Rations (speed x2.5) and Full Recovery: the body 0 to 100 % in 6.4 s and pain in 4 s, 2 s after a
-  hit.
+  hit. Since 2026-12-03 the most is a rolled +30 % vest and trousers, edge_back_6's built-in +30 %
+  and the Rations' +30 % (speed x2.2) with Full Recovery (the Rations no longer heal to full): the body 0 to 100 % in 7.3 s and pain in 4.5 s, 3 s after a
+  hit with Metabolism 3.
 - A simulation change: the `next` row of `simulation_changes.tsv`.
 
 ## Icons (owner decision, 2026-11-22)
