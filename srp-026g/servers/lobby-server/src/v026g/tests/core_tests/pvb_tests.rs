@@ -109,7 +109,7 @@ fn gear_5_gets_an_8_v_8_with_15_bots_on_the_map_chosen() {
     let alice = world.connect("Alice");
     with_gear(&mut world, alice, 5);
     let (header, maps) = status(&mut world, alice);
-    assert_eq!(header, "B1;0;5;15;6.8.10;8;61;0;5");
+    assert_eq!(header, "B1;0;5;15;6.8;8;61;0;5");
     // The owner's maps, each free for five matches.
     let listed: Vec<MapId> = maps
         .iter()
@@ -160,21 +160,16 @@ fn gear_5_gets_an_8_v_8_with_15_bots_on_the_map_chosen() {
     assert!(world.core.rooms.of(world.ids[alice].0).is_none());
     // It is one of the five now.
     let (header, maps) = status(&mut world, alice);
-    assert_eq!(header, "B1;4;5;15;6.8.10;8;61;1;5");
+    assert_eq!(header, "B1;4;5;15;6.8;8;61;1;5");
     assert!(maps.iter().all(|row| row.ends_with(";4")), "{maps:?}");
     world.assert_clean();
 }
 
-/// Each size: N - 1 bots with the player, N against it.
+/// Each offered size: N - 1 bots with the player, N against it.
 #[test]
 fn every_size_has_its_bots_on_both_sides() {
     let mut world = world_with(5);
-    for (n, &size) in survarium::v026g::lobby::rooms::rules()
-        .pvb
-        .sizes
-        .iter()
-        .enumerate()
-    {
+    for (n, size) in world.core.settings.pvb.sizes().into_iter().enumerate() {
         let player = world.connect(&format!("P{n}"));
         let (ticket, _) = play_vs_bots(&mut world, player, size, MapId::new(117));
         let made = world.host.made.locked();
@@ -366,7 +361,7 @@ fn gear_6_is_refused_with_code_1_and_its_level_over_an_operators_most() {
     let bob = world.connect("Bob");
     with_gear(&mut world, bob, 6);
     let (header, maps) = status(&mut world, bob);
-    assert_eq!(header, "B1;1;6;5;6.8.10;8;61;0;5");
+    assert_eq!(header, "B1;1;6;5;6.8;8;61;0;5");
     assert_eq!(maps.len(), MAPS.len());
     assert_eq!(choose(&mut world, bob, 8, MapId::new(61)), "B2;no;1;6;5;0;5");
     assert!(world.core.pvb_holds.is_empty());
@@ -401,7 +396,7 @@ fn every_refusal_says_its_code() {
     world.core.settings.pvb.enabled = false;
     let dave = world.connect("Dave");
     let (header, maps) = status(&mut world, dave);
-    assert_eq!(header, "B1;6;0;15;6.8.10;8;61;0;5");
+    assert_eq!(header, "B1;6;0;15;6.8;8;61;0;5");
     assert!(maps.iter().all(|row| row.ends_with(";0")));
     assert_eq!(choose(&mut world, dave, 8, MapId::new(61)), "B2;no;6;0;15;0;5");
     // A start past the choices is no choice of these.
@@ -420,7 +415,7 @@ fn the_sixth_bot_match_is_refused_with_code_7() {
     }
     let sixth = world.connect("Sixth");
     let (header, maps) = status(&mut world, sixth);
-    assert_eq!(header, "B1;7;0;15;6.8.10;8;61;5;5");
+    assert_eq!(header, "B1;7;0;15;6.8;8;61;5;5");
     assert!(maps.iter().all(|row| row.ends_with(";0")), "{maps:?}");
     assert_eq!(choose(&mut world, sixth, 6, MapId::new(61)), "B2;no;7;0;15;5;5");
     assert_eq!(world.host.made.locked().len(), 5);
@@ -433,7 +428,7 @@ fn the_sixth_bot_match_is_refused_with_code_7() {
     assert!(
         status(&mut world, sixth)
             .0
-            .starts_with("B1;7;0;15;6.8.10;8;61;5;5")
+            .starts_with("B1;7;0;15;6.8;8;61;5;5")
     );
     // Its choice given up (a choice not granted replaces it), the sixth
     // gets in.
@@ -600,4 +595,44 @@ fn the_bots_of_a_match_are_made_with_their_drawn_faces() {
     );
     // Fifteen bots over the test data's three faces: not one face for all.
     assert!(drawn.iter().any(|&face| face != drawn[0]), "{drawn:?}");
+}
+
+#[test]
+fn max_team_size_caps_offered_sizes_and_allows_override() {
+    use crate::v026g::pvb::{DEFAULT_MAX_TEAM_SIZE, parse_max_team_size};
+
+    // Env parser: default 8, valid positive numbers kept, invalid/zero falls back to 8.
+    assert_eq!(parse_max_team_size(None), DEFAULT_MAX_TEAM_SIZE);
+    assert_eq!(parse_max_team_size(Some("")), DEFAULT_MAX_TEAM_SIZE);
+    assert_eq!(parse_max_team_size(Some("6")), 6);
+    assert_eq!(parse_max_team_size(Some("8")), 8);
+    assert_eq!(parse_max_team_size(Some("10")), 10);
+    assert_eq!(parse_max_team_size(Some("0")), DEFAULT_MAX_TEAM_SIZE);
+    assert_eq!(parse_max_team_size(Some("abc")), DEFAULT_MAX_TEAM_SIZE);
+
+    // Default cap (8): offers 6 and 8, refuses 10 with UnknownChoice (code 10).
+    let mut world = world_with(5);
+    let alice = world.connect("Alice");
+    let (header, _) = status(&mut world, alice);
+    assert_eq!(header, "B1;0;0;15;6.8;8;61;0;5");
+    assert_eq!(choose(&mut world, alice, 10, MapId::new(61)), "B2;no;10;0;15;0;5");
+    assert_eq!(choose(&mut world, alice, 8, MapId::new(61)), "B2;ok;8;61");
+
+    // Override to 10: offers 6, 8, 10 and accepts 10 v 10.
+    world.core.settings.pvb.max_team_size = 10;
+    let (header, _) = status(&mut world, alice);
+    assert_eq!(header, "B1;0;0;15;6.8.10;8;61;0;5");
+    let (ticket, _) = play_vs_bots(&mut world, alice, 10, MapId::new(117));
+    let made = world.host.made.locked();
+    let (_, setup) = made.iter().find(|(id, _)| *id == ticket).unwrap();
+    assert_eq!(setup.players.len(), 20);
+    drop(made);
+
+    // Tight cap (6): offers only 6, clamps default_size from 8 to 6, refuses 8 and 10.
+    world.core.settings.pvb.max_team_size = 6;
+    let bob = world.connect("Bob");
+    let (header, _) = status(&mut world, bob);
+    assert_eq!(header, "B1;0;0;15;6;6;61;1;5");
+    assert_eq!(choose(&mut world, bob, 8, MapId::new(61)), "B2;no;10;0;15;1;5");
+    assert_eq!(choose(&mut world, bob, 6, MapId::new(61)), "B2;ok;6;61");
 }

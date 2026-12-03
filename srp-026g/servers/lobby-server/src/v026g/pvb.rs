@@ -58,6 +58,7 @@
 //! |---|---|---|---|
 //! | `SRP_PVB` | on | `off`: the mode is not offered | the lobby, the match server |
 //! | `SRP_PVB_MAX_MATCHES` | 5 | the most matches against bots at once (private rooms' with bots too, `rooms`), 1 to 20; the match server keeps up to that many bots' maps in memory | the lobby, the match server |
+//! | `SRP_PVB_MAX_TEAM_SIZE` | 8 | upper cap on players per side offered for Player vs Bots (and private rooms with bots), filtering `rooms.options`'s `pvb/sizes` (`6`, `8`, `10`) | the lobby |
 //! | `SRP_PVB_RUSHER_KIT` | `9-10=alt,13-15=smg` | what the rusher bots of tiers 9-10 and 13-15 wear: the owner's `9-10=alt,13-15=smg` when unset; `control` (the old kit: the SPAS-12 with buckshot), `smg` (the tier's SMG: `sr2m`, `fn_p90`), `alt` (`ump45`, `kriss_vector`), `slug` / `helmet` (the SPAS-12 with slugs / buckshot and the SMG kit's helmet); one word for both tiers or `9-10=alt,13-15=smg`; a kit whose items the game data lacks is the old kit (`loadouts::RusherKit`) | the lobby |
 //! | `SRP_PVB_PAY` | 0.25 | the share of a match's silver and experience it pays, 0 to 1; only a match played to its own end pays | the rewards (`session::v026g::pvb`) |
 //! | `SRP_PVB_STALL_S` | 60 | a match whose only player uploads no world it is asked for this long is over, 10 to 3600 | the match server |
@@ -88,6 +89,8 @@ pub(super) const PLAY_REFUSED: &str = "st_cant_change_ready_state";
 /// the status lists, and private rooms with bots are restricted to these same
 /// 16 maps.
 pub use session::v026g::pvb::MAPS;
+/// Default `SRP_PVB_MAX_TEAM_SIZE`: at most 8 players per side (8 v 8) unless overridden.
+pub const DEFAULT_MAX_TEAM_SIZE: u8 = 8;
 /// The map the movie shows first (the team sizes and the size it shows first: `PvbRules`).
 pub const DEFAULT_MAP: MapId = MapId::new(61);
 /// How long a choice is held for the player's Play.
@@ -105,6 +108,8 @@ pub struct Config {
     pub max_gear: u8,
     /// `SRP_PVB_MAX_MATCHES` (default 5).
     pub max_matches: usize,
+    /// `SRP_PVB_MAX_TEAM_SIZE` (default 8): caps players per side offered from `PvbRules::sizes`.
+    pub max_team_size: u8,
     /// `SRP_PVB_RUSHER_KIT` (default `9-10=alt,13-15=smg`, the owner's; `control` is the old table): the kit the
     /// rusher bots of each tier wear; `SRP_PVB_MASKS` (default `top`; `off`): whether every bot wears the respirator
     /// the top players of its tier wear.
@@ -169,9 +174,27 @@ impl Default for Config {
             enabled: session::v026g::pvb::DEFAULT_ENABLED,
             max_gear: rules().pvb.max_gear,
             max_matches: session::v026g::pvb::DEFAULT_MAX_MATCHES,
+            max_team_size: DEFAULT_MAX_TEAM_SIZE,
             rusher_kits: RusherKits::owners(),
             bot_maps: Vec::new(),
             map_files: MapFiles::Unchecked,
+        }
+    }
+}
+
+/// Parses `SRP_PVB_MAX_TEAM_SIZE`: unset or empty uses [`DEFAULT_MAX_TEAM_SIZE`]; invalid values
+/// log an error and fall back to [`DEFAULT_MAX_TEAM_SIZE`].
+pub(crate) fn parse_max_team_size(value: Option<&str>) -> u8 {
+    let Some(raw) = value.map(str::trim).filter(|s| !s.is_empty()) else {
+        return DEFAULT_MAX_TEAM_SIZE;
+    };
+    match raw.parse::<u8>() {
+        Ok(n) if n >= 1 => n,
+        _ => {
+            log::error!(
+                "SRP_PVB_MAX_TEAM_SIZE is `{raw}`; it must be a positive number. Using {DEFAULT_MAX_TEAM_SIZE}"
+            );
+            DEFAULT_MAX_TEAM_SIZE
         }
     }
 }
@@ -208,10 +231,12 @@ impl Config {
             .as_deref()
             .map(str::trim)
             .filter(|dir| !dir.is_empty() && !dir.eq_ignore_ascii_case("off"));
+        let max_team_size = parse_max_team_size(std::env::var("SRP_PVB_MAX_TEAM_SIZE").ok().as_deref());
         let config = Self {
             enabled,
             max_gear: rules().pvb.max_gear,
             max_matches: session::v026g::pvb::max_matches(),
+            max_team_size,
             rusher_kits,
             bot_maps: match (enabled, dir) {
                 (true, Some(dir)) => bot_maps(offered_maps(), std::path::Path::new(dir)),
@@ -222,16 +247,47 @@ impl Config {
         };
         if config.enabled {
             log::info!(
-                "Player vs Bots is on: equipment level {} at most, {} matches at once, pay {} of \
-                 silver and experience, rusher kits {:?}; {} maps for rooms with bots",
+                "Player vs Bots is on: equipment level {} at most, {} matches at once, max team \
+                 size {} ({:?}), pay {} of silver and experience, rusher kits {:?}; {} maps for \
+                 rooms with bots",
                 config.max_gear,
                 config.max_matches,
+                config.max_team_size,
+                config.sizes(),
                 session::v026g::pvb::pay(),
                 config.rusher_kits,
                 config.bot_maps.len()
             );
         }
         config
+    }
+
+    /// Team sizes offered for Player vs Bots after applying [`Self::max_team_size`].
+    /// Never empty: if the cap is below the smallest configured size, keeps the smallest size.
+    pub fn sizes(&self) -> Vec<u8> {
+        let all = &rules().pvb.sizes;
+        let kept: Vec<u8> = all
+            .iter()
+            .copied()
+            .filter(|&size| size <= self.max_team_size)
+            .collect();
+        if kept.is_empty() {
+            all.iter().copied().min().into_iter().collect()
+        } else {
+            kept
+        }
+    }
+
+    /// Default team size shown first in Player vs Bots (and used for private rooms with bots),
+    /// clamped into [`Self::sizes`].
+    pub fn default_size(&self) -> u8 {
+        let offered = self.sizes();
+        let wanted = rules().pvb.default_size;
+        if offered.contains(&wanted) {
+            wanted
+        } else {
+            offered.into_iter().max().unwrap_or(wanted)
+        }
     }
 }
 
@@ -470,8 +526,8 @@ impl Core<'_> {
         let status = PvbStatus {
             code,
             numbers,
-            sizes: rules().pvb.sizes.clone(),
-            default_size: rules().pvb.default_size,
+            sizes: self.settings.pvb.sizes(),
+            default_size: self.settings.pvb.default_size(),
             default_map: DEFAULT_MAP,
         };
         log::debug!(
@@ -492,8 +548,9 @@ impl Core<'_> {
     pub(super) fn pvb_choose(&mut self, who: &Who, start: u32, now: Instant) {
         self.pvb_forget_old(now);
         self.pvb_holds.remove(&who.account_id);
+        let allowed_sizes = self.settings.pvb.sizes();
         let choice = lobby::pvb_choice(start).filter(|(size, map_id)| {
-            rules().pvb.sizes.contains(size) && offered_maps().any(|map| map.id == *map_id)
+            allowed_sizes.contains(size) && offered_maps().any(|map| map.id == *map_id)
         });
         // [A197] A map whose bots' built files are not there is not played against bots (not offered: a choice of it is a
         // race with the files' removal).

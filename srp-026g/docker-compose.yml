@@ -161,6 +161,7 @@ services:
       # played to its own end (time or score) pays at all.
       - SRP_PVB=${SRP_PVB:-on}
       - SRP_PVB_MAX_MATCHES=${SRP_PVB_MAX_MATCHES:-1}
+      - SRP_PVB_MAX_TEAM_SIZE
       - SRP_MATCH_THREADS
       - SRP_PVB_PAY
       - SRP_PVB_STALL_S
