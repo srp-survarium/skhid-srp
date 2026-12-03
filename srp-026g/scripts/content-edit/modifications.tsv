@@ -139,11 +139,11 @@ modifications	kind	value	op	drop_weight
 1422	parameters/srp_grenade_throw_time_modifier	-0.06	1	6.4
 1423	parameters/srp_grenade_throw_time_modifier	-0.08	1	5.12
 1424	parameters/srp_grenade_throw_time_modifier	-0.1	1	4.096
-1430	hit_params/back/hit_types/ranged/armor	0.02	1	10
-1431	hit_params/back/hit_types/ranged/armor	0.03	1	8
-1432	hit_params/back/hit_types/ranged/armor	0.04	1	6.4
-1433	hit_params/back/hit_types/ranged/armor	0.05	1	5.12
-1434	hit_params/back/hit_types/ranged/armor	0.08	1	4.096
+1430	hit_params/back/hit_types/ranged/armor	0.01	1	10
+1431	hit_params/back/hit_types/ranged/armor	0.01	1	8
+1432	hit_params/back/hit_types/ranged/armor	0.02	1	6.4
+1433	hit_params/back/hit_types/ranged/armor	0.02	1	5.12
+1434	hit_params/back/hit_types/ranged/armor	0.03	1	4.096
 2000	parameters/bullet_damage	0.01	2	10
 2001	parameters/bullet_damage	0.02	2	8
 2002	parameters/bullet_damage	0.03	2	6.4

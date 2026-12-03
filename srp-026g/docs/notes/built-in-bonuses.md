@@ -62,7 +62,7 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
 | Trousers | Backpedal speed (48) | 1390-1394 | +4, +6, +8, +10, +12 % | srp's `srp_backpedal_speed` (patch 229) | 182 `st_srp_backpedal_speed` |
 | Body armour | Explosion damage (49) | 1400-1404 | -5, -8, -10, -12, -15 % | srp's `srp_blast_damage` (patch 229) | 183 `st_srp_blast_protection` |
 | Boots | Quiet steps (50) | 1410-1414 | 5, 7.5, 10, 12.5, 15 % | srp's `srp_quiet_steps` (patch 229) | 184 `st_srp_quiet_steps` |
-| Backpack | Back armour (52) | 1430-1434 | +2, +3, +4, +5, +8 (x100) | `hit_params/back/hit_types/ranged/armor` (no exe change) | 186 `st_srp_back_armor` |
+| Backpack | Back armour (52) | 1430-1434 | +1, +1, +2, +2, +3 (x100) | `hit_params/back/hit_types/ranged/armor` (no exe change) | 186 `st_srp_back_armor` |
 
 - **Who rolls them.** Every body armour, pair of boots and pair of trousers of `armor.tsv` (61, 40, 57):
   all of a slot rolled the same kinds before, the Duty and Freedom exoskeletons' pieces included, so
@@ -127,8 +127,7 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
   `hit_by_type` of each pool with piercing 0; the pools have no armour (`human_hit_params` and no item),
   so the pain needs no key of its own: a pain armour would cut the pain of every hit, wherever it lands.
   Example: AK-74M with 7N6M (D 0.5, P 0.3) on the back of a level-15 vest of 0.85: 0.5 x (1 - 0.55) =
-  0.225 to the body and to the pain; with +8, 0.5 x (1 - 0.63) = 0.185 (5 back hits to empty a pool
-  become 6).
+  0.225 to the body and to the pain; with +3, 0.5 x (1 - 0.58) = 0.21 (still 5 back hits to empty a pool).
 - **Not done:** the lobby's `ModificationRolls.ROLLS` has no row for 179-184 (its test reads the stock
   archive), so their strongest roll shows green, not gold, and the reroll window shows no range.
 - Checked: `tools/check movement-bonuses` and `srp-modifiers` (Unicorn, both exes), the content edit over rev 75's
