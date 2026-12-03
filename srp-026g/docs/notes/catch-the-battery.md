@@ -70,7 +70,7 @@ hunts him. The rules below marked *(pick)* are mine and open to the owner's word
 - **Held time:** each player's total over the match of the time he carried a battery, counted by
   the simulation's steps. It is kept through his deaths and drops; it never goes down. *(pick:
   a total, as Quake's score, not one unbroken hold.)*
-- **The first to 2:00 held wins** (`seconds_to_win` 120 in the mode's configs): the match ends
+- **The first to 3:00 held wins** (`seconds_to_win` 180 in the mode's configs): the match ends
   there, after the usual end delay.
 - **The match's time** is Free for all's 15:00. *(pick)* When it runs out, whoever held the longest
   wins, with at least one step held; equal times share the win.
@@ -98,7 +98,7 @@ hunts him. The rules below marked *(pick)* are mine and open to the owner's word
   be no count on top"); under it, where Artifact Hunt has its artefact and in its look, each lying
   battery with the time left before it appears at another point (the owner, 2026-12-02: "there is no
   timer like in arthunt showing that the battery will respawn in 1 minute"); a carried battery is not
-  there. The held times are on the Tab list. At the start "Catch the Battery. Hold a battery for 2:00 to win"; at the end victory to
+  there. The held times are on the Tab list. At the start "Catch the Battery. Hold an artifact for 3:00 to win"; at the end victory to
   the winner, defeat to the others. *(pick)*
 - **Tab list and results:** one ranking, as Free for all's, by held time, then kills, score, fewer
   deaths, roster place; each row shows its held time, m:ss, in the score column's place, on the Tab
@@ -657,7 +657,7 @@ or played:
 - **Maps:** `scripts/mode-maps/make.py --catch-battery` writes `catch-the-battery-maps-1.json`, the last
   row of `release/content.tsv`: the 49 Free for All configs copied under `game_modes/catch_battery/`,
   mode 19, ui.icon 11, `st_mode_19_*`, the rule's parameters `CTB_PARAMETERS` (`victory_items_count` 3,
-  `seconds_to_win` 120, `players_per_battery` 6, `return_after_s` 60) in place of `kills_to_win`, rules
+  `seconds_to_win` 180, `players_per_battery` 6, `return_after_s` 60) in place of `kills_to_win`, rules
   `CTB_RULES` (93, 91, 482, 94), no `srp_twists_only` (Station and Military Warehouses play it too), on
   the map's Free for All project unchanged; maps_dict 600-648 (`ids.tsv`), in no default pool (above).
   Applied once over the players' files of revision 79: no unexpected difference.

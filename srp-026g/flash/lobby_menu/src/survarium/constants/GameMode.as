@@ -27,7 +27,7 @@ package survarium.constants
       // Artifact Hunt: bring the one artefact to your base, first to 5 (docs/notes/artefact_hunt.md)
       public static const ARTEFACT_HUNT:int = 13;
 
-      // Catch the Artifact: everyone for themselves, the first to hold an artefact for 2:00 in all
+      // Catch the Artifact: everyone for themselves, the first to hold an artefact for 3:00 in all
       // wins (docs/notes/catch-the-battery.md); 14 to 18 are the free-for-all's twists' lobby modes
       public static const CATCH_THE_BATTERY:int = 19;
       
