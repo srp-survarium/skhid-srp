@@ -6,7 +6,8 @@ match), with each they have to make 2 kills and final one is 1 kill with battery
 battery that cannot be removed and which doesn't drop when you die".
 
 Every bullet below is marked **(owner)** when it is his word above, else **(pick)**: mine, open to
-his. Status (2026-12-03): built but the rung's gun ("Patch 279 as built"); not played.
+his. Status (2026-12-03): built, the rung's gun too ("Patch 279 as built"), checked under Unicorn;
+not played.
 
 ## Picks that need the owner's yes
 
@@ -175,32 +176,90 @@ his. Status (2026-12-03): built but the rung's gun ("Patch 279 as built"); not p
   outcome), the server ends the match on the trusted world that shows it.
 - **Spawns:** patch 142's, as a match of own sides without a kill target (`Goal::Ladder`).
 
-### A gun in the hands (patch 85's machinery)
+### A gun in the hands (patch 85's machinery; built 2026-12-03, not played)
 
-- A rung's gun is a **cooked gun** (`vostok::gun_cook`, patch 85: an inventory cooked from a copy
-  of the place's profile in which one kit keeps one weapon slot): its recipe here is the ladder's
-  item `2n` in slot 7 with its ammunition, of the killer's own profile (`gun_cook::Recipe::Ladder`).
-- **Ahead of time:** at the match's load every game cooks each of the 15 guns once (so every mesh,
-  texture and animation of the ladder is loaded before play, and every later cook makes only the
-  instance); in play, a place entering gun `n` has gun `n + 1` cooked for it in the background. A
-  gun let go goes back to its rung's pool and is reused by the next place that reaches it (keep and
-  reuse, never freed in a match: the engine keeps raw pointers to a gun its bullets flew from).
-- **The swap:** patch 85's install with its switch (`install(Mode::Switch)`): at the kill's
-  tick the rung's gun becomes the pending held item, the old one is holstered (its own
-  `is_ready_to_be_deactivated`, as a pickup's), then the new one is drawn: about the holster's
-  time, in every game the same tick. Never a forced swap in the middle of a shot: that crashed
-  the game twice (`weapon_pickup.md`, 83Lb41). At a world load (rollback, late join, resync,
-  replay) the install without the switch (`install(Mode::Load)`), the gun in hands derived from
-  the rule's rung (no pickup record holds it: the records stay empty in this mode). A cook not
-  made in a game when its gun is due is waited for, at most 2 s, as the pickup's; the cooks
-  ahead make that wait the exception (measured: a cook of a gun already loaded is 59 ms at the
-  median, 170 ms at p90).
-- **A respawn:** the kit's own gun is the first; a place on a later rung has its rung's gun
-  installed at the spawn (after `initialize`, before the player enters the world, 0x316EA0: no
-  put-away, `set_user`, `initialize`, `activate`), and the gun let go at the death (patch 85's
-  `on_remove`) goes back to its rung's pool.
+The ladder's first gun is every kit's own slot-7 gun. A later gun is a **pick** in slot 7, as a
+dropped gun picked up is (patch 85, `weapon_pickup.md`): the own gun and its stack hidden in the
+copy's cooked inventory, the copy in its place under the slot's reserved registry id. Everything a
+game needs to put the same gun in the same hands is in the world: the rule's rung (the rules
+section) and the place's pickup record (the player state's head, read before the native readers).
+
+- **Why a pick, and not guns already in the inventory:** an inventory makes objects only of its
+  kit's slots, and a place has 3 kits of 2 weapon slots: 6 guns, not 15 (the profile's items list
+  the ladder, but no slot holds them). And a world's reader needs the gun of slot 7 to be the
+  same object class as the writer's before it reads the state (weapon_core's codec is the
+  reader's own gun's: rev47's crash), while the rung is read after the players (the rules
+  section): so the gun must be named in the player state itself. The pickup record is that name.
+- **The world format:** the record's recipe byte gains a value: kit bits 3 (no kit's) is a ladder
+  gun, its index + 1 in the place bits (2..15: the guns 1..14), slot 7's bit
+  (`weapon_pickup::Recipe::Ladder`). Same 29 bytes, same version 8: every older world reads as
+  before, and a ladder recipe out of range (gun 0, 15, slot 10's bit) is refused. srp-validate's
+  pick takes a ladder gun's shape from the match's ladder (`Inventory::ladder`, the server's
+  `arms_race::ladder_items`); the match server's bots read a ladder pick as the slot's own gun
+  (no bots play mode 20).
+- **The cook** (`gun_cook::start_ladder`): a copy of the holder's own profile whose current kit
+  holds only the ladder gun's item in slot 7 and its ammunition's in slot 8 (every profile holds
+  the ladder's items alike, gun `n` item `n`): the copies of one gun are interchangeable, so a gun
+  let go is the next place's.
+- **The switch** (`weapon_pickup::ladder_arm`, from the rule's tick at `freeze.player_tick`): each
+  tick a living player in the world whose slot 7 is not his rung's gun (as his record says: its
+  pick, its pending pickup), with his hands settled on slot 7's gun, has the switch started as a
+  pickup's command starts it (no drop is taken): a made copy registered under his pending id and
+  made his pending object, the record's pending pickup set (a ladder recipe), the switch looked at
+  this tick (+33Eh). From there it is patch 85's: the game's own switch holsters the gun in hands
+  (`on_tick_active` keeps the copy pending, `hold_fire` lets the trigger go, the 3 s nudge), and
+  `on_switch` installs it (`install(Mode::Switch)` over the own gun, `Mode::Replace` over the gun
+  before), then fills its stack to the kit's bags in its rounds (`native::refill`, the crate's
+  rule: "as many clips as the kit's ammo bags take"). Nothing starts while a switch is under way or
+  while the hands hold anything else (a medkit in use): the next ticks, the same in every game.
+  The kill is the victim's tick; the switch starts at the killer's tick, this one or the next.
+- **The respawn** (`ladder_spawn`, new site `arms_race.spawn_gun` 0x2DADC0: base_player::initialize
+  after setup_from_profile, before it takes slot 7's gun in hand): the removal before the spawn
+  let the last pick go (patch 85's `on_remove`: the own gun back, the copy idle, the record
+  empty); on a ladder gun's rung the copy is installed in slot 7 while nothing is in hands
+  (`Mode::Spawn`: no weapon call of ours; a fresh life's fields, unworn, `+5F4h` so its own
+  initialize loads the magazine, its stack the kit's bags), and the game's own spawn takes it in
+  hand as the kit's gun (inventory::action, set_user, initialize, activate) and seeds it (the
+  spawn's weapon_random_hook). So he respawns holding his rung's gun, with no holster. On the
+  first gun's rung and on the battery's the kit's own gun, as before.
+- **A world's load** (rollback, late join, resync, replay key frame): patch 85's loaded-record path
+  as for any pick (`reconcile`): a pick the record names is installed with no weapon call
+  (`Mode::Load`) and a pending one registered for the reader, from a copy this game has, else
+  cooked from the holder's profile. Before a sent world (0xE8) every ladder gun it names that this
+  game has no made copy of is cooked and waited for (`before_world_load`, also the idle copies
+  still cooking), at most 6 s for ladder guns (2 s for a drop's, as before): a late joiner's first
+  world names nearly every place's gun.
+- **Copies ahead** (`ladder_upkeep`, `arms_race.on_after_move`: once a frame, outside any tick):
+  one copy of each of the 14 guns from the match's first frame (its meshes, textures and
+  animations loaded before anyone reaches it), and an idle copy for each place one kill from a gun
+  and for each place on a gun's rung without it; so a switch or a spawn takes a made copy and
+  never cooks in a tick. A cook a switch or spawn still has to wait for is waited for in the tick
+  (at most 2 s, refused while a player is being made); a place's start that waited in vain takes
+  only a made copy after it (`LADDER_WAITED`: one stall at most; that game differs and the resync's
+  world brings the pick). Copies are kept and reused to the match's end (the engine keeps raw
+  pointers to a gun its bullets flew from); the ones never in hands are freed at
+  `game_world.deactivate` (`release_ladder_spares`).
 - **Pickups off:** in this mode a death leaves no drop (`weapon_pickup::died`), no prompt is
   offered and the server refuses a pickup command (`sane`).
+- **The live desyncs and crashes this code had, and why the ladder does not bring them back:**
+  - rev41 (`weapon_pickup.md`, "The live desyncs of rev41"): a record carried bytes each game
+    filled from its own objects. The ladder adds no byte: its recipe is the gun's index, the
+    pick's tick and the own gun's wear the world carried; the set-aside own kit is the kit's in
+    every game (`set_aside`, `give_back_the_kit`), and a ladder gun's ammunition at the switch is
+    the crate's rule from the synced kit and configs; at a spawn the same from the kit.
+  - rev42 ("records surviving their owners"): records are by place and world; destruction forgets
+    them (unchanged); a ladder copy is the match's (`MatchId`), freed with its holder or at the
+    match's end, never another match's.
+  - rev47 ("one record, two guns"): a copy holding another gun is never handed out (`stray`, here
+    too: `ladder_copy` filters it), an install refuses a slot whose gun is a copy's (the own gun
+    only is parked), and a rollback naming a pick takes back the copy that pick had (`last`),
+    else any made copy of the same gun (all copies of a ladder gun are alike, and the switch and
+    the spawn give it a fresh life's state).
+  - 83Lb41 (the forced swap): never a forced swap. A rung's gun comes only through the game's own
+    switch (the gun in hands holstered when it is ready) or before anything is in hands at a
+    spawn; a load makes no weapon call (the rev75 fix kept).
+  - rev57 (a joiner's pick not installed, the world misread): the ladder's guns are cooked before
+    the 0xE8's load, with the longer wait above; a cook not made then is still the risk it was.
 
 ### The battery in the hands (built 2026-12-03, not played)
 
@@ -280,55 +339,51 @@ a late joiner, a game resynced or rolled back and a replay reach the same hands 
   passes its own environment to its clients) starts every place on that rung (16 the battery),
   read at the rule's create; unset in players' games. A game without it differs at the first
   world and is resynced to the others'.
-- **Checks:** `check_arms_race_026g.py` (Unicorn, 21/21: the first six as before; then on
+- **Checks:** `check_arms_race_026g.py` (Unicorn, 40/40: the first six as before; then on
   `check_catch_battery`'s harness a mode-20 config through the gather cook's results with twenty
   batteries registered from 120 and the rule's state read through slot 16: the tick's give and
   look, tick_active_object run whole through a gun not ready and then ready with the game's own
   switch calls in order, the original exe's own ask of a battery with no use putting the gun back,
   a weapon key undone at the tick and at tick_active_object's entry, a dead holder left alone, a
-  dropped battery taken out (another rule's not), no carrier mark, no "bring to base");
+  dropped battery taken out (another rule's not), no carrier mark, no "bring to base"; then the
+  rung's gun, 19 cases in the same world with real client weapons (the weapon vtable 0xA04174, the
+  game's set_item, remove_item, set_owner, inventory::action and set_new_active_item run as they
+  are; a cook's query completed through the game's boost invoker from dispatch_callbacks): a kill
+  with the rung's gun at the kill hook, the killer's next tick cooking the ladder's gun from his
+  own profile (its kit only that gun and its ammunition), registering it pending, the record's
+  ladder recipe, tick_active_object holding it while the gun is not ready and then switching with
+  the game's calls in order, the stack filled to the kit's bags, the record's pick, the next tick
+  starting nothing; the respawn's removal and base_player::initialize's take run whole from the
+  new site: the rung's gun in hand, the same copy, its magazine loaded by its own initialize from
+  90 rounds; a spawn on the first gun's rung the kit's own; a world's record naming a ladder pick
+  and a pending one installed and registered with no weapon call, then switched; the last gun's
+  second kill putting the battery pending and starting no gun switch);
   `check_catch_battery_026g.py` 42/42 unchanged; `check_free_for_all_026g.py`,
   `check_artefact_hunt_026g.py` (55/55), `check_freeze_tag_026g.py` and
   `check_weapon_pickup_026g.py` passing (the shared sites given explicit orders); the patches
-  crate's tests (754); one exe build (`tools/test-build 83 <folder> exe`). The crate's Clippy
-  reports 17 errors in files this PR does not touch (rt.rs, png.rs, quick_keys.rs and others),
-  none in its own.
+  crate's tests (755), weapon-pickup's (11), srp-validate's (151: a ladder pick walked with the
+  match's ladder, refused without one), survarium's, match-server's (`tools/check`'s cargo rows);
+  `world-check` and `world-drift` over the corpus (no world has a ladder recipe: none refused);
+  one exe build (`tools/test-build 83 <folder> exe`: the arena at 98.9 % of its limit,
+  0x3176CC of 0x320000); mapdata's SRC_GRID unchanged (d1f2b53d75cc4de7dd9faa8058c32e01). The
+  crate's Clippy reports 17 errors in files this PR does not touch (rt.rs, png.rs, quick_keys.rs
+  and others), none in its own.
 - **check_weapon_pickup_026g.py's stage 2b** failed since 9de36a2c2 (2026-11-12): that commit
   made `GameWorldUi::places` read the places from the match wrapper's options (game world +4D4Ch,
   then +124h), as the game's own ui does (0x23B42C..0x23B435), and the harness never set +124h,
   so the prompt's place test (`weapon_pickup::allowed`) refused every drop and no hud call came.
   The harness now sets it and the whole check passes. The game was not affected: in a game the
   wrapper's +124h is the options (its constructor 0x2D55B0), so live pickups were not broken by it.
-- **Not built: the rung's gun.** Every player keeps his kit's gun (the ladder's first) until the
-  battery rung: the ladder's rungs are counted (a kill counts only with the rung's gun, so from
-  the second rung on only the kit's gun 1 is held and no ladder kill can be made). The mode is not
-  playable as a gun game yet; the battery rung is (reach it with `SKHID_ARMS_RACE_RUNG=16`).
-- **The gun's arming, the plan** (patch 85's machinery: "A gun in the hands" above):
-  1. A ladder recipe in patch 85's record: a pick's byte with kit 3 (free today: kits are 0..2)
-     names the ladder's gun `n` in its place bits (`n + 1`, 1..15), cooked from the picker's own
-     profile. A world-format change: `weapon_pickup::Record`'s decode, srp-validate's record view
-     (`Registry::of`'s picks, the own kit set aside) and the server's reading of a pick (its kit
-     stacks for autobuy) in the same PR.
-  2. The cook: `gun_cook::ProfileCopy` of the player's profile with the kit's slot 7 the ladder's
-     gun item and slot 8 its ammunition item (every other slot FFFFh), its key the gun (every
-     place's copy is the same: the server gives every profile the same items). All 15 cooked at
-     the match's load in every game (the meshes, textures and animations loaded before play),
-     the next one cooked in the background for each place entering a gun; never at the kill on
-     the main thread (patch 277's join freeze).
-  3. The reconcile at `freeze.player_tick` beside the battery's: a living player whose slot 7
-     does not hold his rung's gun has a ladder pickup started as patch 85's command does (the gun
-     registered under the pending id, pending, the record's `pending` with the ladder recipe,
-     +33Eh), with no drop taken; the switch is patch 85's (`pickup.switch`: install, deadline,
-     hold fire). At a respawn the record is empty (`Record::respawned`), so the same reconcile
-     starts the rung's gun after the spawn.
-  4. Loads: patch 85's loaded-record path with the new recipe (`before_world_load` cooks a ladder
-     recipe a world names; `let_go`, `reuse`, `mark_held`, `release_where` keyed by it).
-  5. Unicorn: `check_weapon_pickup`'s harness (now passing) with a ladder recipe: the reconcile's
-     start, the switch, a rollback into the holster, a late joiner's load mid-holster and after,
-     a respawn; and `world-check` over worlds of a local match.
-  Every part touches the code behind the live desyncs of revisions 41, 42 and 47
-  (`weapon_pickup.md`): it needs its own careful PR-sized piece of work and a played match.
-- **Unverified:** everything in a game: the battery's take from a holstering gun, the hold, a
+- **The rung's gun** (2026-12-03, "A gun in the hands" above): the switch at a kill, the gun at a
+  respawn, a world's load, the copies ahead, the record's ladder recipe and its world check. The
+  mode is playable as a gun game in Unicorn's terms; not played.
+- **Unverified:** everything in a game. The gun: the holster and draw at a kill (the gun's own
+  animations, the hud's ammo and icon after a switch), the respawn straight into a ladder gun
+  (`Mode::Spawn` before the spawn's take: Unicorn ran base_player::initialize's take whole, not the
+  rest of a spawn), the magazine and the stack after the switch and the spawn, the crate's refill
+  of a ladder gun, the copies ahead (`ladder_upkeep` runs in no Unicorn case) and their address
+  space, a late joiner's first world naming a dozen ladder guns (the 6 s wait), a rollback across
+  a switch, a replay. The battery: its take from a holstering gun, the hold, a
   death and the respawn's give, a late joiner and a resync while someone holds it, a replay; what
   the game's own battery events (the take and drop events of `initialize` and `deactivate`, core
   +12740h) show in the kill feed of a free-for-all (the viewer's own "bring the battery to your
@@ -344,6 +399,10 @@ a late joiner, a game resynced or rolled back and a replay reach the same hands 
   winner on the battery, every place past the match's untouched. Batteries: mode 20 has 20 in
   its registry (`CARRIED_BATTERIES`), each carried only by its own place (id 120 + place), and
   only by a place on the battery rung; none lies in the world.
+- A player state's pickup record may name a ladder gun (`weapon_pickup::Recipe::Ladder`, kit bits
+  3): the walk puts that gun's shape in slot 7 (`Inventory::ladder`, the server's
+  `arms_race::ladder_items` of the match's ladder: its states and chamber, a pick's ammo list); a
+  match with no ladder refuses such a record (`PickupRecord`).
 
 ### Memory
 
@@ -352,11 +411,17 @@ a late joiner, a game resynced or rolled back and a replay reach the same hands 
   for all of 16 players holds up to 32 different guns (two a kit) in the same arenas: a ladder
   match holds fewer different models than such a match, never more.
 - **Instances:** a cooked gun costs its own objects (weapon, states, pose, ammo, model instances),
-  about 54 KiB each in the 32 MiB survarium arena (patch 85's 180 copies, 9.5 MiB). A place holds
-  one gun and has one cooked ahead; a gun let go goes to its rung's pool and the next place to
-  reach that rung takes it, so a match of 16 holds at most 16 held + 16 ahead + 15 warm-up +
-  what the pools keep: under 100 copies, about 5 MiB, inside patch 85's 192 tickets (without
-  reuse 16 x 14 = 224 would pass them).
+  about 54 KiB each in the 32 MiB survarium arena (patch 85's 180 copies, 9.5 MiB). As built
+  (`ladder_upkeep`): one copy of each of the 14 picked guns from the first frame (14 cooks during
+  the countdown), then a gun gets another copy only while more places hold it, are one kill from
+  it, or are on its rung without it than it has copies; a copy let go is the next place's, and
+  none is freed before the match's end. So gun `k` ends the match with as many copies as the most
+  places that were on it or one kill before it at once: a few for most guns (players spread out
+  along the ladder), 16 at the very most. Statically: 14 warm-up + 16 in hands + 16 ahead is 46
+  copies, 2.4 MiB, for a match whose players spread; the worst case (all 16 in lockstep through
+  every gun) is 14 x 16 = 224, past patch 85's 192 tickets (then an ask is refused, logged, and
+  that game's switch does not start: it differs and is resynced). The first local match logs the
+  copies (a diagnostics build's `memory (...)` lines: the arenas, "copies kept N of 192").
 - **Meshes:** 15 guns' meshes go into the static geometry pool (88 MB, maps use 43 to 48 MiB) as a
   Free for all's players' own guns do.
 - **Batteries:** 20 battery objects cooked at the load (the battery mesh once).
@@ -370,10 +435,28 @@ a late joiner, a game resynced or rolled back and a replay reach the same hands 
   debug server, and the content: the edit list `arms-race-maps-1.json`'s 49 configs, the texts,
   the hud and lobby movies; ~20 min for the content). The setup's server config: mode 20 in its
   pool (`SRP_MATCH_MODES=20`, as for mode 19).
-- **Start on the battery:** `SKHID_ARMS_RACE_RUNG=16 python3 srp-026g/scripts/local-clients/run.py
-  ...` (two clients, any Free for all map; the variable reaches every client run.py starts).
-  Without it the match starts on the first gun.
-- **What he should see** (rung 16 from the start):
+- **A start on any rung:** `SKHID_ARMS_RACE_RUNG=<n> python3 srp-026g/scripts/local-clients/run.py
+  ...` (two clients, any Free for all map; the variable reaches every client run.py starts, and
+  every game of the test must have the same): every place starts on rung `n` (1 the first gun,
+  2..15 the ladder's guns 1..14, 16 the battery). Unset: the first gun.
+- **1. The ladder from the start** (unset; two clients A and B, a third for the joins below):
+  - "1/16 · 2 kills" for both, the kit's gun in hand; A's first kill of B with it "1/16 · 1 kill";
+  - A's second kill: at once his gun holsters and the ladder's second gun is drawn (the holster's
+    and the draw's time, as a weapon key's switch; a shot under way ends first, no new shot or
+    reload meanwhile); "2/16 · 2 kills"; its magazine full, its reserve the kit's ammo bags in
+    its rounds, the crate fills it as any gun;
+  - a kill with anything else (an anomaly, a fall) does not move him; a bullet of the gun before
+    still in flight neither; a stock strike of the rung's gun does;
+  - A killed: no gun lies by the body; at his respawn he holds the second gun at once (drawn as a
+    spawn's gun, no holster), its magazine full;
+  - B on the first gun throughout: the kit's gun, at every respawn too;
+  - Tab: each row's rung; the hud line under the timer.
+- **2. A late gun** (`SKHID_ARMS_RACE_RUNG=12`, gun 11): everyone spawns holding the ladder's
+  eleventh gun (no switch at the start); two kills move to the twelfth as above.
+- **3. The last gun and the battery** (`SKHID_ARMS_RACE_RUNG=15`): the fifteenth gun's second
+  kill holsters it and the battery is taken (the hide, then 0.5 s; no other gun drawn);
+  "16/16 · battery"; then as below.
+- **4. The battery** (`SKHID_ARMS_RACE_RUNG=16`):
   - the hud line "16/16 · battery", Tab's rung column 16 for everyone;
   - at the countdown's end the gun in hands holsters and the battery is taken (about the hide,
     then 0.5 s): the battery in both hands, no gun;
@@ -384,20 +467,29 @@ a late joiner, a game resynced or rolled back and a replay reach the same hands 
   - one kill by a strike: the winner's message for him, the loser's for the other, the match ends
     after the usual delay;
   - no marker over a holder's head through walls; no "bring the battery to your base".
-- **Then without the variable** (`SKHID_ARMS_RACE_RUNG` unset): the first gun all match; kills
-  with it move rung 1 to rung 2 ("1/16 · 1 kill", "2/16 · 2 kills") and no further, since the
-  next guns are not given yet; no gun drops at a death.
+- **5. Joins and resyncs** (in 1 or 2, two players on different guns, one mid-switch if it can be
+  timed): a third client joins and sees each player's gun in his hands (its first world names
+  them: the join's load may hold a few seconds while the guns cook); no resync in the log
+  (`srp_patches.log`: "NOT installed", "NOT started" or "NOT made before the world's load" are
+  failures).
+- **What to send back:** the three clients' `srp_patches.log` (the `pickup:` and `arms_race:`
+  lines: each switch's start, install and refill, each spawn's install, the cooks and their ms),
+  the server's log (resyncs), and what the hands showed.
 - **After it:** the match's worlds checked (`tools/check world-check world-drift` over the local
-  recordings) before merge; a late join (a third client) while someone holds the battery.
+  recordings) before merge.
 
 ## Release
 
 - The exe (patch 279), the match server and lobby (card, shares, kits, results), srp-validate, the
   content (the 49 configs, the texts in twelve languages, the hud and lobby movies, the icon)
   together; a `next` row of `simulation_changes.tsv` (a new mode: no older match plays otherwise,
-  but the exe's world format grows a rule).
+  but the exe's world format grows a rule and the pickup record a ladder recipe).
 - **Other modes do not change:** every hook passes on a match whose options have no entry 11; the
-  shares change (the owner's yes); nothing else of the twists, Free for all or mode 19.
+  shares change (the owner's yes); nothing else of the twists, Free for all or mode 19. Patch 85
+  in other modes: its record's bytes as before (a ladder recipe is never written there, and is
+  refused in a match with no ladder), its live behaviour as before but two: a world's idle copies
+  still cooking are waited for before its load too (a joiner's reader then never waits in the
+  load), and the logs name a recipe through one helper (the same text for a kit gun).
 - A local match must be played, its worlds recorded and checked by `world-check` and
   `world-drift`, before it is merged.
 

@@ -7516,3 +7516,6 @@ va	name	location	role	basis
 0x00300f40	survarium::victory_item_core::deactivate	entry ESP+4	the drop flag (byte): 1 from the switch 0x2D76DB and the state reader 0x2DB667	observed
 0x003007e0	survarium::victory_item_core::use_initialize	ECX	the battery's usable object (battery +14h)	observed
 0x003007e0	survarium::victory_item_core::use_initialize	entry ESP+4	the user node (the player's +130h: +0 the player)	observed
+0x002e27c0	survarium::weapon_core::load_ammo	at 0x2E27CE..0x2E2858	the magazine loaded from the retained stack (+538h) unless that stack's entry +22Ah is set and its count +260h is 0; an empty magazine (+5E5h 0) through 0x2E17D0, then the chamber when the weapon has one (+5F0h)	observed
+0x002e2a30	survarium::weapon_core::initialize	at 0x2E2B71..0x2E2B81	+5F4h (setup_from_profile's mark of a kit's gun, 0x2FCBEC) loads the magazine through load_ammo 0x2E27C0 from the stack it just bound (+538h := the inventory slot +5ACh[+5B1h], 0x2E2A99..0x2E2B0A), then clears it	observed
+0x002fcaa0	survarium::inventory::action	at 0x2FCAE5..0x2FCB18	a weapon (its item +24Ch 2) whose slot is already the selected one (+170h) with nothing carried (+178h 0) returns 1 and asks nothing; else the holder (+174h, its vtable +4: set_new_active_item 0x2D8210) gets the active object (item - 10h) and the slot is selected	observed

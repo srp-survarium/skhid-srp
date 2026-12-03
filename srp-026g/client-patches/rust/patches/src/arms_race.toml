@@ -77,3 +77,16 @@ order = 1
 site = "game_world_ui.bring_to_base"
 handler = "on_bring_to_base"
 order = 1
+
+# the rung's gun at a respawn: installed in slot 7 before the spawn takes it
+# in hand (docs/notes/arms-race.md, "A gun in the hands")
+[[hook]]
+site = "arms_race.spawn_gun"
+handler = "on_spawn_gun"
+
+# the ladder's copies cooked ahead, once a frame outside any tick (after the
+# other modes' frame hooks)
+[[hook]]
+site = "game_world.after_move"
+handler = "on_after_move"
+order = 10

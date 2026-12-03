@@ -162,6 +162,20 @@ impl Hands<'_> {
     }
 }
 
+/// The player base_player::tick's entry ticks (`freeze.player_tick`), whose
+/// slot 7 the arming makes its rung's gun.
+pub fn ticked<'t>(ctx: &'t Context<'_>) -> Option<super::world::Player<'t>> {
+    // SAFETY: the site's typed register, the live player it ticks.
+    super::world::Player::of(ctx, unsafe { raw::site::freeze_player_tick::player(ctx) })
+}
+
+/// The player base_player::initialize spawns (`arms_race.spawn_gun`: its
+/// inventory set up from the profile, nothing taken in hand yet).
+pub fn spawning<'t>(ctx: &'t Context<'_>) -> Option<super::world::Player<'t>> {
+    // SAFETY: the site's typed register, the live player being initialized.
+    super::world::Player::of(ctx, unsafe { raw::site::arms_race_spawn_gun::player(ctx) })
+}
+
 /// tick_active_object's two asks whether the pending object may be held.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ask {

@@ -1233,6 +1233,8 @@ impl Game {
                 // A pick whose donor's profile is not in the match's list falls back to the slot's own gun (never the donor's
                 // kit and slot read in another profile).
                 let donor = pick.and_then(|recipe| {
+                    // An Arms Race ladder gun (no bots play mode 20) has no kit slot: the slot's own gun.
+                    let weapon_pickup::Recipe::Kit(recipe) = recipe else { return None };
                     let profile = self.formed.profiles.get(usize::from(recipe.place.get()))?;
                     Some((profile, usize::from(recipe.kit.get()), usize::from(recipe.slot.slot())))
                 });

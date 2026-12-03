@@ -19,22 +19,30 @@
 //! - **The kill** (`player.killed_event`, simulation: once a death in every game, again at a
 //!   rollback's step, none at a world's load): an [`Event::Kill`] of the killer, the victim and what
 //!   killed (the ladder's gun by its dict id, a battery strike, anything else), only in play.
+//! - **The rung's gun** (patch 85's machinery, `weapon_pickup`'s ladder part): a ladder gun past
+//!   the first is a pick in slot 7 of recipe `Recipe::Ladder` in the place's pickup record (the
+//!   world's), cooked from the holder's own profile (every profile holds the ladder's items). Each
+//!   tick a living player whose slot 7 is not his rung's gun has the switch to it started (the
+//!   game's own holster, then the draw: `ladder_arm`); a spawn on such a rung installs it before
+//!   the spawn takes slot 7's gun in hand (`ladder_spawn`); a world's load installs what its
+//!   records name (patch 85's loaded-record path). Copies are cooked ahead, outside any tick
+//!   (`ladder_upkeep`), and kept and reused to the match's end.
 //! - **The hud**: the viewed place's rung and the kills it still takes (`arms_race_update`), every
 //!   place's rung on Tab (`arms_race_rungs`), the start and end messages.
-//!
-//! Not built yet (docs/notes/arms-race.md, "Patch 279 as built"): the rung's gun put in the hands;
-//! every player keeps his kit's gun (the ladder's first) until the battery rung.
 
 #![forbid(unsafe_code)]
 
-use srp_validate::arms_race_rule::{Event, Ladder, Outcome, PLACES, Place, Rule, Rung, Weapon};
+use srp_validate::arms_race_rule::{Event, GunKills, Ladder, Outcome, PLACES, Place, Rule, Rung, Weapon};
+use weapon_pickup::LadderGun;
+
+use crate::weapon_pickup::LadderPlace;
 
 use crate::vostok::artefact_hunt::{RuleCore, RuleQuery, RuleReader, RuleWriter};
 use crate::vostok::arms_race::{self as native, Killing};
 use crate::vostok::catch_battery::{self as ctb, CatchWorld, CtbCook, CtbRule, RuleKey};
 use crate::vostok::config::ConfigTable;
 use crate::vostok::log::{self, Piece};
-use crate::vostok::world::WorldKey;
+use crate::vostok::world::{GameWorld, WorldKey};
 use crate::vostok::{ArmsRaceOnBringToBaseExit, ArmsRaceOnMarkExit, ArmsRaceOnMaySwitchExit, ArmsRaceOnMayTakeExit,
                     Context, Flow, GameCell, GameWorldUi, Lock, MatchClock, NoExit, Thread};
 
@@ -361,6 +369,7 @@ pub fn on_welcome(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// the same address).
 pub fn on_deactivate(ctx: &mut Context<'_>) -> Flow<NoExit> {
     RACE.with(ctx.thread(), |race| *race = None);
+    crate::weapon_pickup::release_ladder_spares(ctx.thread());
     TOLD.set(ctx.thread(), Told::NEW);
     Flow::Continue
 }
@@ -399,7 +408,15 @@ fn arm(ctx: &Context<'_>, site: native::HandsSite) {
     if !hands.playing() {
         return;
     }
-    match arming(race.state.rung(place), hands.holds_battery(), hands.battery_pending()) {
+    let rung = race.state.rung(place);
+    // A gun's rung at the tick's entry: slot 7 made its gun (patch 85's switch).
+    if site == native::HandsSite::Tick && let Rung::Gun { gun, .. } = rung {
+        if let Some(player) = native::ticked(ctx) {
+            crate::weapon_pickup::ladder_arm(&player, thread, LadderGun::new(gun.get()));
+        }
+        return;
+    }
+    match arming(rung, hands.holds_battery(), hands.battery_pending()) {
         Arming::Leave => {}
         Arming::Keep => {
             hands.pend_battery(false);
@@ -418,6 +435,54 @@ fn arm(ctx: &Context<'_>, site: native::HandsSite) {
 pub fn on_player_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     arm(ctx, native::HandsSite::Tick);
     Flow::Continue
+}
+
+/// base_player::initialize at a spawn (`arms_race.spawn_gun`, its kit set up, nothing in hand
+/// yet): a place on a ladder gun's rung has it installed in slot 7, which the spawn then takes in
+/// hand as the kit's own gun ("at respawn he holds his current rung's gun").
+pub fn on_spawn_gun(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let thread = ctx.thread();
+    let Some((_, race)) = playing(thread) else { return Flow::Continue };
+    let Some(player) = native::spawning(ctx) else { return Flow::Continue };
+    let Some(place) = Place::new(player.place()) else { return Flow::Continue };
+    if let Rung::Gun { gun, .. } = race.state.rung(place)
+        && let Some(gun) = LadderGun::new(gun.get()) {
+        crate::weapon_pickup::ladder_spawn(&player, thread, gun);
+    }
+    Flow::Continue
+}
+
+/// Once a frame after the simulation's move, outside any tick: the ladder's copies cooked ahead
+/// (`weapon_pickup::ladder_upkeep`): each gun once from the match's first frame, and one for each
+/// place a kill away from it or on its rung without it.
+pub fn on_after_move(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let thread = ctx.thread();
+    let Some((_, race)) = playing(thread) else { return Flow::Continue };
+    let (Some(world), Some(client)) = (race.world, GameWorld::at_after_move(ctx).and_then(|w| w.network_client()))
+    else {
+        return Flow::Continue;
+    };
+    let count = client.places().min(PLACES as u32) as u8;
+    let mut places = [None; PLACES];
+    for (room, place) in places.iter_mut().zip(Place::all().filter(|place| place.get() < count)) {
+        *room = ladder_place(race.state.rung(place), place);
+    }
+    crate::weapon_pickup::ladder_upkeep(&client, thread, world, &places);
+    Flow::Continue
+}
+
+/// What the copies ahead keep for `place` on `rung`: its rung's ladder gun (a pick: not the first,
+/// not the battery), and the next one when a kill is all it takes.
+fn ladder_place(rung: Rung, place: Place) -> Option<LadderPlace> {
+    let place = weapon_pickup::Place::new(place.get())?;
+    Some(match rung {
+        Rung::Gun { gun, kills } => LadderPlace {
+            place,
+            rung: LadderGun::new(gun.get()),
+            next: (kills == GunKills::One).then(|| gun.next()).flatten().and_then(|next| LadderGun::new(next.get())),
+        },
+        Rung::Battery => LadderPlace { place, rung: None, next: None },
+    })
 }
 
 /// tick_active_object's entry, before the pending object is asked and the held one updated: the
@@ -516,7 +581,7 @@ mod tests {
     #[test]
     fn the_battery_rung_has_the_battery_given_then_kept() {
         let gun = Rung::FIRST;
-        // A gun's rung: the arming leaves the hands (the gun's arming is not built).
+        // A gun's rung: the battery's arming leaves the hands (its gun is patch 85's switch).
         for (holds, pending) in [(false, false), (true, false), (false, true), (true, true)] {
             assert_eq!(arming(gun, holds, pending), Arming::Leave);
         }
@@ -527,6 +592,22 @@ mod tests {
         // In hands with another object pending (a weapon key, the Drop key): kept.
         assert_eq!(arming(Rung::Battery, true, false), Arming::Keep);
         assert_eq!(arming(Rung::Battery, true, true), Arming::Leave);
+    }
+
+    /// The copies ahead: the first gun's rung wants no pick, a later gun's its own; the next gun is
+    /// wanted once a kill is all it takes, none after the last gun (the battery) nor on the battery.
+    #[test]
+    fn the_copies_ahead_follow_the_rung() {
+        let place = Place::new(4).unwrap();
+        let at = |gun: u8, kills| ladder_place(Rung::Gun { gun: Gun::new(gun).unwrap(), kills }, place).unwrap();
+        let ladder = weapon_pickup::LadderGun::new;
+        assert_eq!((at(0, GunKills::None).rung, at(0, GunKills::None).next), (None, None));
+        assert_eq!((at(0, GunKills::One).rung, at(0, GunKills::One).next), (None, ladder(1)));
+        assert_eq!((at(6, GunKills::None).rung, at(6, GunKills::None).next), (ladder(6), None));
+        assert_eq!((at(6, GunKills::One).rung, at(6, GunKills::One).next), (ladder(6), ladder(7)));
+        assert_eq!((at(14, GunKills::One).rung, at(14, GunKills::One).next), (ladder(14), None));
+        let battery = ladder_place(Rung::Battery, place).unwrap();
+        assert_eq!((battery.rung, battery.next, battery.place.get()), (None, None, 4));
     }
 
     #[test]

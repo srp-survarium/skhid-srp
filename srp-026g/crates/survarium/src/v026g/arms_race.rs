@@ -221,6 +221,26 @@ pub fn arm(profile: &mut MatchProfile, ladder: &Ladder) {
     profile.items = items;
 }
 
+/// The ladder's 15 guns as the world check walks a slot-7 gun (`srp_validate::world::Inventory::ladder`):
+/// what a ladder pick (client patch 85's record, `weapon_pickup::Recipe::Ladder`) puts in its holder's slot 7.
+/// Gun `n` at index `n`; its ammo list the picker's game's own, as any pick's.
+pub fn ladder_items(ladder: &Ladder) -> Result<Vec<srp_validate::world::Item<'static>>, String> {
+    use srp_validate::world::{Ammo, Body, Gun as Shape, Item, Measure};
+    ladder
+        .guns()
+        .map(|(_, rung)| {
+            let gun = item_params::item_params(rung.gun)
+                .and_then(|params| params.gun)
+                .ok_or_else(|| format!("the ladder's gun {} has no states", rung.gun))?;
+            Ok(Item {
+                slot: GUN_SLOT as u8,
+                measure: Measure::Condition,
+                body: Body::Weapon(Shape { states: gun.states, chamber: gun.chamber, ammo: Ammo::Picked }),
+            })
+        })
+        .collect()
+}
+
 /// The stacks the ladder gives, which its match never charges (`session::v026g::autobuy`): its
 /// ammunitions, nobody's.
 pub fn gives(ladder: &Ladder) -> Vec<u16> {

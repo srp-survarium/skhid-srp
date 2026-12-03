@@ -28,6 +28,8 @@ pub struct Roster<'a> {
     pub profiles: &'a [MatchProfile],
     /// The places of the first roster; the late joiners come after them.
     pub initial_players: usize,
+    /// Arms Race's ladder (mode 20): what a ladder pick puts in slot 7.
+    pub ladder: Option<survarium::v026g::arms_race::Ladder>,
 }
 
 impl<'a> Roster<'a> {
@@ -36,6 +38,7 @@ impl<'a> Roster<'a> {
             map: formed.played.match_map(),
             profiles: &formed.profiles,
             initial_players: formed.initial_players,
+            ladder: formed.ladder,
         }
     }
 }
@@ -327,8 +330,15 @@ pub fn with_contexts<R>(
             .map(|[a, b, c]| [&a[..], &b[..], &c[..]])
             .collect()
     });
+    // A ladder whose guns the check cannot walk leaves its picks refused (srp refuses such data at start).
+    let ladder = roster
+        .ladder
+        .as_ref()
+        .and_then(|ladder| survarium::v026g::arms_race::ladder_items(ladder).ok())
+        .unwrap_or_default();
     let inventory = kits.as_ref().map(|kits| Inventory {
         kits,
+        ladder: &ladder,
         body_parts: item_params::body_parts(),
     });
     let bounds: Vec<usize> = (roster.initial_players.min(known)..=known).rev().collect();
