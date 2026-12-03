@@ -22,6 +22,8 @@ not played.
 - **Its own mode:** "let's then have it as its own mode sure" (after "I want it to be the same FFA"
   and "also art catch is FFA but doesn't have this limit": mode 20 as built, beside Catch the
   Artifact's 19; "Considered and not taken" below).
+- **The guns' dress:** "all weapons should roll different modifiers, camo, scopes/attachments"
+  (after the icon; "Rules", "The guns' dress" below).
 - **The cards' shares:** plain FFA 15, Arms Race 20, Catch the Artifact 20, Racket 15, Roulette 15,
   Pistols 5 ("we can make pistols 5%"), Saloon 5 and 5. Instagib is not counted for now; when it
   lands it takes its share from plain FFA's.
@@ -38,6 +40,10 @@ not played.
    same kit, each with that kit's own skills (below).
 5. The battery at a respawn: the kit's gun drawn and holstered for it at once (about a second),
    the game's own switch; never a forced swap.
+6. The guns' dress (his rule, "Rules" below): three modifications by the drops' weights; one
+   camouflage of all that fit; a module in every slot something fits (a scope always where the
+   gun takes one, so iron sights only where it takes none; a second sight on a drawn side); a
+   sniper rifle keeps its own scope; no decals; the kit's armour stays bare.
 
 ## Rules
 
@@ -54,8 +60,23 @@ not played.
     ladder. (15 guns drawn freely from the pool would mostly be of its crowded middle levels.)
   - The guns **(pick)**: those Roulette deals from (`roulette::Pool`): whole items, no golden or
     premium copy of another, a gun the shop sells an ammunition for (its highest); a pistol is
-    held in one hand (the Kashtan is a submachine gun). Bare: no attachment, no bonus, unworn; a
-    sniper rifle keeps the scope its config names.
+    held in one hand (the Kashtan is a submachine gun). Unworn; each dressed (below).
+  - **The guns' dress** **(owner: "all weapons should roll different modifiers, camo,
+    scopes/attachments")**: each of the 15 guns comes with what the match server draws for it
+    from the match's seed with the ladder (`arms_race::Dress`), the same in every profile, game,
+    late joiner and replay; copies the match makes, never charged, never kept:
+    - **modifications** **(pick)**: three ("gold"), each of another type the gun takes, drawn by
+      the game's drop weights (`Modifications::roll_for_rarity`, the drops' and upgrades' one
+      pool); fewer only where the gun takes fewer types;
+    - **a camouflage** **(pick)**: one of every camouflage that goes on the gun
+      (`modifications::upgrade_slots`, its slot 2), each as likely;
+    - **modules** **(pick)**: in each slot the gun has (scope, muzzle device, grip, second sight),
+      one of those that fit beside the ones drawn before it (the game's own fit check,
+      `Modules::check`), each as likely, a second sight on a side it may go on; a slot is empty
+      only where nothing fits, so iron sights only on a gun that takes no scope. A sniper rifle
+      keeps the scope its config names (as Roulette's); an optic is never both its scope and its
+      second sight (the kit names a module once);
+    - **no decals**.
   - The draw **(pick)**: by the match server at the match's creation, from the match's seed, with
     the kit, written into the options (below): every game, a late joiner and a replay read the
     same ladder; nothing is drawn in the game.
@@ -171,7 +192,9 @@ not played.
   match server draws the race from the match's seed (`registry::race_of`,
   `survarium::v026g::arms_race::Race::draw`: the ladder, then the kit's armour) and arms every
   profile, a late joiner's too (`arms_race::arm`): its items are the ladder's guns (gun `n` its
-  item `n`) and then their ammunitions, each once (guns of one calibre share one stack), then the
+  item `n`, wearing its dress: the modifications as the item's own, the camouflage and the modules
+  as its upgrade records, packed as an account's weapon's, `weapon_kit::pack`, at most three
+  records) and then their ammunitions, each once (guns of one calibre share one stack), then the
   kit's armour and pocket items, each once; every kit of it the race's kit with its own skills
   (its pockets and ammo bags as its layout gives), slot 7 the first gun, slot 8 its ammunition,
   slot 10 empty. Nothing of the account's items: its stacks are not charged
@@ -421,11 +444,26 @@ a late joiner, a game resynced or rolled back and a replay reach the same hands 
   bandages, under the item limit, sent as the static info sends; the same rolls the same race),
   `twist`'s (the shares), session's results (the score column the ladder kills: 31 the strike's
   winner), the patches crate's (Tab's kills, 31 for the winner), `ffa-ui` and
-  `catch-artifact-hud` (Ruffle: the hud and lobby movies), `arms-race-native` 40/40. An example
-  race of revision 82's quick-built data (`an_example_race`, seed 20261203, band 6-10): PKP,
-  AK-12, VSK-94, P90, MP7 (silenced), RPK, FNC, SV-98, KS-23M, AKMN, Remington 700, MP-443 (6,
-  counted 4), Kedr, Uzi, TT-33 (0, counted -2); armour Edge helmet 3, Ren mask 2, Edge torso 2,
-  Edge back 6, Edge legs 3, Edge gloves 5, BM boots 5 (levels 8-9); pockets medkit, bandages.
+  `catch-artifact-hud` (Ruffle: the hud and lobby movies), `arms-race-native` 40/40. Example
+  races of revision 82's data, one a band (`example_races`, seeds 20261203 to 20261205; the
+  owner's preview `private/renders/arms-race/example-races.png`), e.g. band 0-5: PKP, AK-12,
+  VSK-94, P90, MP7 (silenced), RPK, FNC, SV-98, KS-23M, AKM, Remington 700, MP-443 (6, counted
+  4), Kedr, Uzi, TT-33 (0, counted -2), each with three modifications, a camouflage and the
+  modules it takes (the PKP: rate of fire +8 %, weight -12 %, armour penetration +2 %, Urban
+  Ribbon, Competition II collimator, Krymsk-2 flash hider, its standard foregrip).
+- **The guns' dress** (2026-12-03): survarium's `every_ladder_gun_wears_its_dress` (test data)
+  and the same rules over 30 races of revision 82's data (`example_races`): every profile's
+  ladder alike, three modifications of three types where the gun takes three, the camouflage and
+  the modules as the records the client unpacks (`weapon_kit::unpack`), a fit the game's check
+  allows, no slot left empty that something fits, the profile sent as the static info sends it.
+  The cook needs nothing new: a ladder copy is cooked from a deep copy of its holder's profile
+  (`ProfileCopy::ladder`, the game's operator=), whose item carries the records and the
+  modifications, as a picked-up gun's does (its scope at its locator, its camouflage from patch
+  70's bake cache, `weapon_pickup.md`); a world's load and a late joiner's first world cook from
+  the profile the static info sent, so nothing comes from a game's own state. srp-validate needs
+  nothing: the world holds a gun's states, chamber and magazine, which no record or modification
+  changes (the magazine is not bounded by a capacity), and patch 206's sight record, which it
+  decodes alone; the static info's three-record limit holds (one kit record: no decals).
 - **check_weapon_pickup_026g.py's stage 2b** failed since 9de36a2c2 (2026-11-12): that commit
   made `GameWorldUi::places` read the places from the match wrapper's options (game world +4D4Ch,
   then +124h), as the game's own ui does (0x23B42C..0x23B435), and the harness never set +124h,
@@ -480,6 +518,17 @@ a late joiner, a game resynced or rolled back and a replay reach the same hands 
   every gun) is 14 x 16 = 224, past patch 85's 192 tickets (then an ask is refused, logged, and
   that game's switch does not start: it differs and is resynced). The first local match logs the
   copies (a diagnostics build's `memory (...)` lines: the arenas, "copies kept N of 192").
+- **The dress** (not measured): the modules' meshes and textures load once by name, as the guns'
+  (a ladder holds at most 15 x 4 modules, fewer different ones: a 16-player Free for all can hold
+  32 dressed guns); each copy adds its modules' model instances (a scope's at its locator, as a
+  pickup's, `weapon_pickup.md`) to the ~54 KiB a copy costs: more per copy, not more copies, so
+  patch 85's tickets are as above. The camouflages are the new weight: one bake per ladder gun's
+  painted surface (two 2048² textures, about 5.5 MB of video memory, `weapon-camo.md`), shared by
+  every copy of it (patch 70's bake cache), 15 guns' at the countdown's cooks where a usual match
+  has the few its players paint. A 16-player match of painted guns makes up to 32, so it is no
+  case the game has not met, but every Arms Race match now makes it. The modifications cost
+  nothing (numbers in the item's config). The first local match measures it: the address space
+  after the countdown and after a full ladder (`SKHID_MEMORY_PROFILE=on`), and the bakes' hitches.
 - **Meshes:** 15 guns' meshes go into the static geometry pool (88 MB, maps use 43 to 48 MiB) as a
   Free for all's players' own guns do.
 - **Batteries:** 20 battery objects cooked at the load (the battery mesh once).

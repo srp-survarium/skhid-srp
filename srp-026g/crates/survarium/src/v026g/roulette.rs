@@ -57,7 +57,7 @@ const POCKET_FILL: u32 = 100;
 
 /// Where the item ids of a profile's attachment records start ([`arm`]): over every item id of a
 /// profile (its items' are 1 up), as an owned module's is no item of the profile.
-const RECORD_IDS: u32 = 1_000_000;
+pub(super) const RECORD_IDS: u32 = 1_000_000;
 
 /// A level band: every gun and armour piece of a hand is of one (the owner, 2026-11-22: "it should
 /// be either lvl1 to 5, lvl6 to 10, lvl11 to 15"; level 0 with the low one, his of the same day),
