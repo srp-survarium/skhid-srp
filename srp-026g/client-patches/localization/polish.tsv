@@ -3778,6 +3778,7 @@ st_srp_artefact_points	 pkt
 st_srp_artefact_wear	Zużycie artefaktu na aktywację
 st_srp_attach_unfit	Nie pasuje do urządzenia wylotowego lub chwytu broni.
 st_srp_attachments	Dodatki
+st_srp_back_armor	Pancerz pleców
 st_srp_backpedal_speed	Szybkość ruchu w tył
 st_srp_ban_reason_account_trading	Sprzedaż lub próba sprzedaży konta.
 st_srp_ban_reason_administration	Decyzja administracji.
@@ -3795,6 +3796,7 @@ st_srp_ban_reason_teamkilling	Zabijanie sojuszników.
 st_srp_ban_reason_threats	Groźby w prawdziwym życiu.
 st_srp_blast_protection	Obrażenia od wybuchów
 st_srp_borderless_option	Bez ramki
+st_srp_crate_refill_time	Czas uzupełniania przy skrzyni z amunicją
 st_srp_crosshair_dynamic	Celownik dynamiczny
 st_srp_crosshair_hidden	Celownik ukryty
 st_srp_crosshair_static	Celownik statyczny

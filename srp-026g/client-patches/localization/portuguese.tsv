@@ -3778,6 +3778,7 @@ st_srp_artefact_points	 pontos
 st_srp_artefact_wear	Desgaste do artefato por ativação
 st_srp_attach_unfit	Não é compatível com o dispositivo de boca ou a empunhadura da arma.
 st_srp_attachments	Acessórios
+st_srp_back_armor	Armadura nas costas
 st_srp_backpedal_speed	Velocidade andando para trás
 st_srp_ban_reason_account_trading	Venda ou tentativa de venda de conta.
 st_srp_ban_reason_administration	Decisão da administração.
@@ -3795,6 +3796,7 @@ st_srp_ban_reason_teamkilling	Matar aliados.
 st_srp_ban_reason_threats	Ameaças na vida real.
 st_srp_blast_protection	Dano de explosões
 st_srp_borderless_option	Sem bordas
+st_srp_crate_refill_time	Tempo de reabastecimento na caixa de munição
 st_srp_crosshair_dynamic	Mira dinâmica
 st_srp_crosshair_hidden	Mira oculta
 st_srp_crosshair_static	Mira estática

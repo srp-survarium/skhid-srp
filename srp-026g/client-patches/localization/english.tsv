@@ -3778,6 +3778,7 @@ st_srp_artefact_points	 points
 st_srp_artefact_wear	Artifact wear per activation
 st_srp_attach_unfit	It does not go with the weapon's muzzle device or grip.
 st_srp_attachments	Attachments
+st_srp_back_armor	Back armor
 st_srp_backpedal_speed	Backpedal speed
 st_srp_ban_reason_account_trading	Selling or trying to sell an account.
 st_srp_ban_reason_administration	Decision of the administration.
@@ -3795,6 +3796,7 @@ st_srp_ban_reason_teamkilling	Killing teammates.
 st_srp_ban_reason_threats	Real-life threats.
 st_srp_blast_protection	Explosion damage
 st_srp_borderless_option	Borderless
+st_srp_crate_refill_time	Ammo crate refill time
 st_srp_crosshair_dynamic	Dynamic crosshair
 st_srp_crosshair_hidden	Hidden crosshair
 st_srp_crosshair_static	Static crosshair
