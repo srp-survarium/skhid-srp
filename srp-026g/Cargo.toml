@@ -9,6 +9,7 @@ members = [
   "crates/research-rule",
   "crates/artefact-hunt-rule",
   "crates/catch-battery-rule",
+  "crates/arms-race-rule",
   "crates/resources-db",
   "crates/session",
   "crates/artefact-carry",
