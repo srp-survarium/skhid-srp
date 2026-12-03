@@ -74,6 +74,11 @@ hover). The check:
   bullets to quiet steps). Until 2026-11-29 it read the stock archive alone, so those six were never
   in `ROLLS` and their best rolls and built-ins showed green (the owner: "new bonuses we added don't
   have gold colors").
+- The movie compares the card line's text (`ui_desc/props_list`), which `content_edit.py`
+  (`shown_value`) rescales when modifications.tsv retunes a value. Until 2026-12-03 it kept the old
+  text's decimals, so revision 81's regeneration 0.375 and 0.125 were written `0.37` and `0.12`:
+  the top grade read +37 % and stayed green. It now writes the exact value, with more decimals when
+  needed.
 - The premium bonuses are not in `ROLLS` (they do not roll): the movie knows them by
   `ItemFactory.BONUS_UI`, the rows the shop already shows them by, held to the data by
   `golden::tests::the_lobby_shows_the_bonuses_of_the_data`. A bonus with one of those properties at

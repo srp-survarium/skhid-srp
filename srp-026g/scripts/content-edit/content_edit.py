@@ -1148,17 +1148,26 @@ def shown_value():
     """A modification's (or a defect's) value, one place for all it shows: every modifier's `value`
     (the cell; modifiers that differ read a|b), and, when it changes, what the lobby shows of it by the
     same ratio: each number of `lobby_info` and each card line's `ui_desc/props_list[*]/prop_value` (its
-    text, with its decimals: 0.05 -> 0.20 for 0.05 -> 0.2; an armour line, x100 of its value, 8 for
-    0.08), as the game's own rows have them (each kind one ratio of text to value)."""
+    text, with its decimals and as many more as the value needs: 0.05 -> 0.20 for 0.05 -> 0.2, 0.15 ->
+    0.375 for 0.15 -> 0.375; an armour line, x100 of its value, 8 for 0.08), as the game's own rows have
+    them (each kind one ratio of text to value)."""
     def read(buf, entry):
         return '|'.join(sorted({cell_text(buf, o) for _, o in resolve(buf, 'modifiers[*]/value', entry)}))
+
+    def card_text(text, cell, was):
+        # Exact (decimal, not the float32 ratio's 0.37499998), never cut to the old decimals: the lobby
+        # colours a line gold when it equals the best its modification rolls (docs/notes/max-bonus.md).
+        value = decimal.Decimal(text) * decimal.Decimal(cell) / decimal.Decimal(was)
+        value = decimal.Decimal('%.6g' % value)
+        places = max(len(text.partition('.')[2]), -value.normalize().as_tuple().exponent)
+        return format(value, '.%df' % places)
 
     def write(buf, entry, cell):
         values = resolve(buf, 'modifiers[*]/value', entry)
         olds = {value_of(buf, o) for _, o in values}
         if len(olds) != 1 or not NUMBER.fullmatch(cell):
             raise ValueError('a value of modifiers that differ (%s), or not a number (%r)' % (sorted(olds), cell))
-        old, written = olds.pop(), []
+        old, was, written = olds.pop(), cell_text(buf, values[0][1]), []
         for at, o in values:
             if not same_cell(cell, cell_text(buf, o)):
                 write_cell(buf, o, cell)
@@ -1174,8 +1183,7 @@ def shown_value():
             text = cell_text(buf, o)
             if not NUMBER.fullmatch(text):
                 raise ValueError('card line %s is %r, not a number to scale' % (at, text))
-            decimals = len(text.partition('.')[2])
-            write_cell(buf, o, '%.*f' % (decimals, float(text) * ratio))
+            write_cell(buf, o, card_text(text, cell, was))
             written.append(at)
         return written, []
     return Derived('', read, write)
