@@ -24,7 +24,9 @@ number from the game data, the rules as the client's hit code applies them. Buil
   its four tiles are in the healing section, for the recovery it gives. Under the doll: the hit
   part's pool and pain only, after the stepper's shot, tagged when each kills or breaks.
   Armour bonuses always shown, for the item on the part being hit only, under its icon and its
-  armour on each part it covers (after the bonuses; the part being hit marked).
+  armour on each part it covers (after the bonuses; the part being hit marked). An item whose
+  bullet armour there is 0 counts as on it (a backpack's back: its Back armor bonus adds to the
+  jacket's back).
 - Armour slots pick as the weapons do: the lobby icons, by level, with search.
 - A closed helmet (or an exo suit) takes the slots its model covers: their cards are locked.
 - Map: every map the Maps tab has (its names, its order), the game's minimap or the top-down render (a toggle, the minimap first), cropped to the play area (the native minimap's), at most 75% of the
