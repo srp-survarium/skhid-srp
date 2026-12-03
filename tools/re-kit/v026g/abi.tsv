@@ -2842,7 +2842,7 @@ va	name	source	ret_cleanup	result
 0x000e29c0	vostok::core::generate_log_file_name	manual	0	the name in EDI's buffer_string: user_data_directory (+ "\\" + the application name, appended as a path) + "_%s" (0x9E6248) of the Windows user name when it has one + ".%s" (0x9E624C) of "log" (0x9E62E4, the extension inlined); its only call 0xE31F3 (logging_initialize)
 0x001128d0	vostok::logging::new_log_file	manual	0	EAX the log_file (0x4460 bytes of the allocator 0x1F1D61C) or 0; log_file::log_file 0x112340 with g_log_file_usage 0x1B3A1B8: usage 1 (create_log) opens the file create_always, any other append_or_create (0x11245F: dec/neg/sbb/and 2); the name copied (0x1123E9); cdecl, its only call 0xE31FD
 0x00305540	survarium::booby_trap_core::hit	manual	40	no result used
-0x00305540	survarium::booby_trap_core::hit_by_type	manual	28h	none; the hit receiver's vtable +24h (bullets 0x32DA3A, splash): when the 4th argument (the hit type) == the set's +298h defuse_by_hit (absent: 8, none), is_explosive (+220h) ? explode (vfn +40h) : disarm 0x3050C0; no team test
+0x00305540	survarium::booby_trap_core::hit_by_type	manual	40	none; the hit receiver's vtable +24h (bullets 0x32DA3A, splash): when the 4th argument (the hit type) == the set's +298h defuse_by_hit (absent: 8, none), is_explosive (+220h) ? explode (vfn +40h) : disarm 0x3050C0; no team test
 0x00305580	survarium::booby_trap_core::hit	manual	32	no result used
 0x00305ea0	survarium::booby_trap_set_core::try_to_place_trap	manual	4	AL = a trap was placed
 0x00306490	survarium::booby_trap_set_core::get_visible_place_transform	manual	20	AL = a place was found; the 64-byte transform is written through a stack pointer argument
