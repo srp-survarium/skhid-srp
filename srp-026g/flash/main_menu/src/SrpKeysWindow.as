@@ -17,6 +17,7 @@ package
     import flash.text.TextFormatAlign;
     import scaleform.clik.events.ButtonEvent;
     import survarium.constants.KeyBindGroup;
+    import survarium.controls.Message;
     import survarium.menu.BindKeyRender;
     import survarium.menu.Settings;
 
@@ -49,6 +50,23 @@ package
     // window closes it. Its texts (the button's and the title, the kinds' names) are root.srp_hud_texts'
     // 16th to 21st: the button shows once they are there. A script-added child of the Settings window, sized
     // to the screen as the menu scales it (1 at 1080p and below).
+    //
+    // Holds (exe patch 258, docs/notes/quick-slots.md "Tap and hold"): a key's hold is a second binding,
+    // fired when the key stays down. The exe's table names every action a hold may fire (its H lines: the
+    // action, its key's name, whether a key with that action as its own can take a hold); each such row
+    // has a hold row under it, the row's mark ("(hold)", the table's T line) and the hold's key. A press
+    // of a hold row asks the exe for its key (srp_hold_wait: the row's box orange, the table's W line):
+    // the next key pressed is it, or a key of the keyboard pressed with the pointer (srp_bind_hold
+    // "action code"); the keys that cannot take a hold (their own action is held down for what it does;
+    // the mouse's) are faded while it waits, and one pressed anyway is edged red (the table's R line). A
+    // second press of the waiting row takes its key (srp_unbind_hold), Esc ends the wait. A key that is
+    // another hold's is asked about first (the table's C line, the menu's own question box) and moved on
+    // a yes (srp_move_hold). A hold set here is in effect at the Settings' Apply, as a row's key is, and
+    // Cancel throws it away (the table's P line while one waits). A key shows its hold's action under its own, past a dashed line. A row with
+    // no key of its own whose hold has one names that key in its own key box, in the hold rows' dimmer ink
+    // ("Hold G", the table's T line "key"; the owner, 2026-11-29, of the box left empty and the row
+    // dimmed: "it looks like it is unbound"): bound by its hold; a press still asks for its key. A hold is
+    // kept in user.cfg by the exe when the tab is applied.
     public class SrpKeysWindow extends Sprite
     {
         public static const NAME:String = "_srp_keys_window";
@@ -58,11 +76,12 @@ package
         private static const BUTTON_GAP:Number = 10;
         private static const KEYS_FRAME:int = 2;
         // The kinds of action, by the exe's action ids (item_hotkeys_026g.asm's `actions`), and their colours: the
-        // groups of the exe's rows (hide_ui_026g.asm's `controls`): movement; the weapon's, melee and use as combat;
+        // groups of the exe's rows (hide_ui_026g.asm's `controls`): movement; the weapon's (patch 206's scope_next, 5Ah,
+        // with them), melee and use as combat;
         // the three "next" keys, the quick slots and the item keys as items; communication; the interface.
         public static const KINDS:Array = [
             {colour: 0x4FB8AD, ids: [0x04, 0x05, 0x06, 0x07, 0x08, 0x0B, 0x0C, 0x0D, 0x0E]},
-            {colour: 0xE3953C, ids: [0x09, 0x0A, 0x1D, 0x1E, 0x21, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2A,
+            {colour: 0xE3953C, ids: [0x09, 0x0A, 0x1D, 0x1E, 0x21, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x5A,
                 0x35, 0x36]},
             {colour: 0x94C451, ids: [0x20, 0x39, 0x3A, 0x3B, 0x3C, 0x3D, 0x3E, 0x4A, 0x4B, 0x4C, 0x4D, 0x4E, 0x4F, 0x50,
                 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59]},
@@ -120,6 +139,13 @@ package
         private static const BOX_EDGE:uint = 0x8F9296;
         private static const BOX_EDGE_FREE:uint = 0x3E4246;
         private static const AWAITED:uint = 0xF08A24;
+        // A hold row's mark and a key's hold action: dimmer than a row's label; a key just refused a hold.
+        private static const HOLD_INK:uint = 0x9FA6AC;
+        private static const HOLD_INDENT:Number = 10;
+        private static const REFUSED:uint = 0xD0453A;
+        // A row's key that another row has too (a hold on another action's key; Sprint and Breath hold on LShift):
+        // its text greyed, as a free key's name on the keyboard (the owner, 2026-11-29: "just be obvious that that key is taken").
+        private static const SHARED_INK:uint = 0x8A8D90;
 
         // The tab's button that opens the window.
         public var button:SetingsButton;
@@ -135,6 +161,22 @@ package
         private var rowKeys:Object = {};
         // The row whose key the stock wait is for (a row's or a key's press), or null.
         private var awaited:Object = null;
+        // The holds as the exe's table has them: each action a hold may fire in the table's order, its key's
+        // name by action ("" none), the actions a hold key can have as its own (the table's tap 1); the
+        // action whose hold's key the exe waits for (-1 none), the key it last refused; the hold rows' mark
+        // and the question before a key is moved from another hold (its %s that hold's action).
+        private var holdActions:Array = [];
+        private var holdKeys:Object = {};
+        private var tapActions:Object = {};
+        private var awaitedHold:int = -1;
+        private var refusedKey:String = "";
+        // The holds as the window has them are not the ones in effect yet (the table's P line): a change of
+        // the Controls tab, which Apply keeps and Cancel throws away as it does a row's key (Settings counts it).
+        public var holdsPending:Boolean = false;
+        private var holdMark:String = "";
+        private var moveQuestion:String = "";
+        // What an action bound by a hold alone is called ("Hold %s", its %s the key's text).
+        private var keyHold:String = "";
         // The parts: the dimmed screen, the board (frame, title, close button), its body (keyboard, mouse, chips,
         // lists), each key's view {name, sprite, kinds} and each row's {row, sprite, kind}.
         private var backdrop:Sprite;
@@ -147,6 +189,8 @@ package
         private var keyViews:Array = [];
         private var rowViews:Array = [];
         private var unit:Number = MAX_UNIT;
+        // How many rows (own keys and holds) each key name is on: set by build.
+        private var keyUses:Object = {};
         // The lists' key box (as wide as the binder's widest key text at KEY_FONT), the keys' names' and actions'
         // one size each (the unit's): set by build.
         private var keyBox:Number = KEY_BOX;
@@ -262,13 +306,23 @@ package
             }
         }
 
-        // The exe's table (root.srp_keys): lines "K<TAB>name<TAB>code<TAB>text" (the binder's keys) and
-        // "A<TAB>action<TAB>name" (each row's key, "" none).
+        // The exe's table (root.srp_keys): lines "K<TAB>name<TAB>code<TAB>text" (the binder's keys),
+        // "A<TAB>action<TAB>name" (each row's key, "" none), and the holds': "H<TAB>action<TAB>name<TAB>tap"
+        // (a hold's key; tap 1: a key with this action as its own can take a hold), "W<TAB>action" (the hold
+        // whose key the exe waits for), "R<TAB>code" (a key just refused), "C<TAB>action<TAB>code<TAB>other"
+        // (the key is the hold of `other`: asked about here), "T<TAB>hold|move<TAB>text" (the two texts).
         public function answerKeys(table:String):void
         {
             binder = {};
             byCode = {};
             rowKeys = {};
+            holdActions = [];
+            holdKeys = {};
+            tapActions = {};
+            awaitedHold = -1;
+            holdsPending = false;
+            var refused:int = -1;
+            var asked:Array = null;
             for each (var line:String in table.split("\n"))
             {
                 var fields:Array = line.split("\t");
@@ -281,11 +335,77 @@ package
                 {
                     rowKeys[int(fields[1])] = fields[2];
                 }
+                else if (fields[0] == "H" && fields.length == 4)
+                {
+                    holdActions.push(int(fields[1]));
+                    holdKeys[int(fields[1])] = fields[2];
+                    if (fields[3] == "1")
+                    {
+                        tapActions[int(fields[1])] = true;
+                    }
+                }
+                else if (fields[0] == "W" && fields.length == 2)
+                {
+                    awaitedHold = int(fields[1]);
+                }
+                else if (fields[0] == "P")
+                {
+                    holdsPending = true;
+                }
+                else if (fields[0] == "R" && fields.length == 2)
+                {
+                    refused = int(fields[1]);
+                }
+                else if (fields[0] == "C" && fields.length == 4)
+                {
+                    asked = fields;
+                }
+                else if (fields[0] == "T" && fields.length == 3)
+                {
+                    if (fields[1] == "hold")
+                    {
+                        holdMark = fields[2];
+                    }
+                    else if (fields[1] == "move")
+                    {
+                        moveQuestion = fields[2];
+                    }
+                    else if (fields[1] == "key")
+                    {
+                        keyHold = fields[2];
+                    }
+                }
             }
+            refusedKey = refused != -1 && byCode[refused] != undefined ? byCode[refused] : "";
             if (open)
             {
                 build();
+                if (asked != null)
+                {
+                    askMove(int(asked[1]), int(asked[2]), int(asked[3]));
+                }
             }
+        }
+
+        // The key of `code` is the hold of `other`: the menu's question box (its apply message) asks whether it
+        // moves to `action`'s hold; a yes tells the exe (srp_move_hold "action code").
+        private function askMove(action:int, code:int, other:int):void
+        {
+            var label:String = "";
+            for each (var row:Object in shownRows())
+            {
+                if (row.action_id == other)
+                {
+                    label = SrpKeysWindow.label(row);
+                }
+            }
+            stage.focus = null;
+            Message.showMessage("apply", {
+                text: moveQuestion.replace("%s", label),
+                label_ok: Settings.get_label("button_ok"),
+                label_cancel: Settings.get_label("button_cancel"),
+                onYes: function():void { SrpExe.call("srp_move_hold", action + " " + code); }
+            }, true);
         }
 
         public function get open():Boolean
@@ -304,6 +424,7 @@ package
             stage.removeEventListener(Event.RESIZE, onResize);
             stage.removeEventListener(Event.CANCEL, onWaitEnd, true);
             awaited = null;
+            endHoldWait();
             clear();
             return true;
         }
@@ -393,17 +514,73 @@ package
             for each (var row:Object in shownRows())
             {
                 k = kindOf(row.action_id);
-                if (k == -1)
+                var rows:Array = k == -1 ? other.rows : out[k].rows;
+                rows.push(row);
+                if (holdActions.indexOf(row.action_id) != -1)
                 {
-                    other.rows.push(row);
-                }
-                else
-                {
-                    out[k].rows.push(row);
+                    rows.push(holdRow(row));
                 }
             }
             out.push(other);
             return out.filter(function(s:Object, i:int, a:Array):Boolean { return s.rows.length > 0; });
+        }
+
+        // The hold row under `row`: the mark for its label, the hold's key's text for its key.
+        private function holdRow(row:Object):Object
+        {
+            var key:Object = binder[holdKeys[row.action_id]];
+            return {hold: true, action_id: row.action_id, label: holdMark, key: key != null ? String(key.text) : "",
+                group_id: row.group_id, type: row.type};
+        }
+
+        // The rows whose hold each key has: {name: [rows]}.
+        private function holdsByKey():Object
+        {
+            var out:Object = {};
+            for each (var row:Object in shownRows())
+            {
+                var name:String = holdKeys[row.action_id];
+                if (name != null && name != "")
+                {
+                    (out[name] = out[name] || []).push(row);
+                }
+            }
+            return out;
+        }
+
+        // Whether the key named `name` can take a hold: a keyboard key (the mouse's codes are past 255, Esc
+        // is 1) each of whose rows is an action the exe's table lets a hold key have as its own.
+        private function canHold(name:String, rows:Array):Boolean
+        {
+            var key:Object = binder[name];
+            if (key == null || key.code <= 1 || key.code > 255)
+            {
+                return false;
+            }
+            for each (var row:Object in rows || [])
+            {
+                if (!tapActions[row.action_id])
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        // What the key box of `row` says of its hold: "Hold <key>" for a row with no key of its own whose hold
+        // has one, "" for any other.
+        private function heldBy(row:Object):String
+        {
+            if (row.hold || (row.key != null && row.key != ""))
+            {
+                return "";
+            }
+            var key:Object = binder[holdKeys[row.action_id]];
+            if (key == null)
+            {
+                return "";
+            }
+            return keyHold != "" ? keyHold.replace("%s", String(key.text)) : String(key.text) + " " + holdMark;
         }
 
         // The columns for the sections at most `tall` high: each column's pieces, a heading ({section, top}; none at
@@ -478,6 +655,16 @@ package
                 probe.text = String(key.text);
                 keyBox = Math.max(keyBox, Math.ceil(probe.textWidth) + 12);
             }
+            // (and as wide as "Hold <key>" in the box of a row bound by its hold alone)
+            for each (var shown:Object in shownRows())
+            {
+                var hold:String = heldBy(shown);
+                if (hold != "")
+                {
+                    probe.text = hold;
+                    keyBox = Math.max(keyBox, Math.ceil(probe.textWidth) + 12);
+                }
+            }
             var columns:Array = listColumns(parts, Math.max(1, Math.floor((width + LIST_GAP) / (LIST_COLUMN + keyBox - KEY_BOX + LIST_GAP))));
             var tallest:Number = 0;
             for each (var column:Array in columns)
@@ -498,6 +685,7 @@ package
             drawMouse(deskLeft + unit * (DESK_UNITS + MOUSE_GAP), deskTop);
             drawCaps(capsOf(deskLeft, deskTop));
             legend(left, chipsTop, width);
+            keyUses = usesOf();
             drawLists(columns, left, listTop, width);
             drawFrame(w, h);
             titleField.text = title;
@@ -568,31 +756,47 @@ package
             return out;
         }
 
-        // The keys to draw, each [name, x, y, w, h, rows]: the keyboard's, the mouse's, and the bound ones the
-        // keyboard and the mouse do not draw (the numpad's, the mouse's other buttons) under the mouse.
+        // The keys to draw, each [name, x, y, w, h, rows, holds]: the keyboard's, the mouse's, and the bound ones
+        // the keyboard and the mouse do not draw (the numpad's, the mouse's other buttons) under the mouse; `holds`
+        // the rows whose hold the key has.
         private function capsOf(x:Number, y:Number):Array
         {
             var bound:Object = rowsByKey();
+            var held:Object = holdsByKey();
             var drawn:Object = {};
             var out:Array = [];
             for each (var key:Array in KEYBOARD)
             {
                 drawn[key[0]] = true;
-                out.push([key[0], x + key[1] * unit, y + key[2] * unit, key[3] * unit, unit, bound[key[0]]]);
+                out.push([key[0], x + key[1] * unit, y + key[2] * unit, key[3] * unit, unit, bound[key[0]], held[key[0]]]);
             }
             var mouseX:Number = x + unit * (DESK_UNITS + MOUSE_GAP);
             for each (var part:Array in MOUSE)
             {
                 drawn[part[0]] = true;
-                out.push([part[0], mouseX + part[1] * unit, y + part[2] * unit, part[3] * unit, part[4] * unit, bound[part[0]]]);
+                out.push([part[0], mouseX + part[1] * unit, y + part[2] * unit, part[3] * unit, part[4] * unit, bound[part[0]],
+                    held[part[0]]]);
+            }
+            var others:Array = [];
+            var name:String;
+            for (name in bound)
+            {
+                others.push(name);
+            }
+            for (name in held)
+            {
+                if (others.indexOf(name) == -1)
+                {
+                    others.push(name);
+                }
             }
             var n:int = 0;
-            for (var name:String in bound)
+            for each (name in others)
             {
                 if (!drawn[name])
                 {
                     out.push([name, mouseX + (n % 3) * unit, y + unit * (MOUSE_HEIGHT + 0.35) + int(n / 3) * unit, unit, unit,
-                        bound[name]]);
+                        bound[name], held[name]]);
                     n++;
                 }
             }
@@ -616,7 +820,9 @@ package
                 return inner(c[4]) - (probe.textHeight + 2) - 4;
             };
             var fits:Function = function(c:Array):Boolean {
-                var actions:String = actionsOf(c[5]);
+                // (a key's hold actions under its own: their lines count)
+                var actions:String = [actionsOf(c[5]), holdsOf(c[6])].filter(
+                    function(t:String, i:int, a:Array):Boolean { return t != ""; }).join("\n");
                 if (actions == "")
                 {
                     return true;
@@ -633,7 +839,7 @@ package
             }
             for each (var c:Array in caps)
             {
-                cap(c[0], c[1], c[2], c[3], c[4], c[5]);
+                cap(c[0], c[1], c[2], c[3], c[4], c[5], c[6]);
             }
         }
 
@@ -659,6 +865,12 @@ package
             return (rows || []).map(function(r:Object, i:int, a:Array):String { return label(r); }).join(" · ");
         }
 
+        // A key's hold actions as they read on it: each with the hold rows' mark.
+        private function holdsOf(rows:Array):String
+        {
+            return (rows || []).map(function(r:Object, i:int, a:Array):String { return label(r) + " " + holdMark; }).join(" · ");
+        }
+
         // The mouse's shell (its parts are keys: capsOf).
         private function drawMouse(x:Number, y:Number):void
         {
@@ -673,7 +885,7 @@ package
 
         // A key: its name's text in its corner; its rows' actions on it; tinted by its first row's kind; plain when
         // free, inert when the binder has no such key (or it is Esc).
-        private function cap(name:String, x:Number, y:Number, w:Number, h:Number, rows:Array):void
+        private function cap(name:String, x:Number, y:Number, w:Number, h:Number, rows:Array, holds:Array):void
         {
             var gap:Number = Math.max(3, Math.round(unit * 0.09));
             var key:Object = binder[name];
@@ -686,10 +898,9 @@ package
             var match:Array = rows || [];
             var first:Object = match.length > 0 ? match[0] : null;
             var kind:int = first != null ? kindOf(first.action_id) : -1;
-            var view:Object = {name: name, sprite: sprite, kinds: kindsOf(rows), rows: rows || [], w: w - gap, h: h - gap,
-                kind: kind, live: live};
-            paintCap(view, false);
-            var legendField:TextField = text(legendSize, first != null ? 0xFFFFFF : 0x8A8D90, true);
+            var view:Object = {name: name, sprite: sprite, kinds: kindsOf(rows).concat(kindsOf(holds)), rows: rows || [],
+                holds: holds || [], w: w - gap, h: h - gap, kind: kind, live: live, holdRule: 0};
+            var legendField:TextField = text(legendSize, first != null || view.holds.length > 0 ? 0xFFFFFF : 0x8A8D90, true);
             legendField.multiline = legendField.wordWrap = true;
             legendField.width = view.w - 6;
             legendField.text = legendOf(name);
@@ -707,7 +918,22 @@ package
                 field.x = 3;
                 field.y = top;
                 sprite.addChild(field);
+                top += field.height - 2;
             }
+            // its hold's action under its own, past a dashed line (paintCap draws it at holdRule)
+            var held:String = holdsOf(holds);
+            if (held != "" && top + 4 < view.h)
+            {
+                view.holdRule = top + 2;
+                var holdField:TextField = text(actionSize, HOLD_INK, true);
+                holdField.multiline = holdField.wordWrap = true;
+                holdField.width = view.w - 6;
+                holdField.text = held;
+                holdField.x = 3;
+                holdField.y = top + 3;
+                sprite.addChild(holdField);
+            }
+            paintCap(view, false);
             // every text inside the key (a field is as tall as its lines; the last ones cut)
             for (var t:int = 0; t < sprite.numChildren; t++)
             {
@@ -723,6 +949,11 @@ package
                 sprite.addEventListener(MouseEvent.ROLL_OVER, function(e:MouseEvent):void { paintCap(view, true); });
                 sprite.addEventListener(MouseEvent.ROLL_OUT, function(e:MouseEvent):void { paintCap(view, false); });
                 sprite.addEventListener(MouseEvent.CLICK, function(e:MouseEvent):void { pressKey(view); });
+                // while a hold's key is awaited: the keys that cannot take one faded
+                if (awaitedHold != -1 && !canHold(name, rows))
+                {
+                    sprite.alpha = FADED;
+                }
             }
             else
             {
@@ -739,7 +970,8 @@ package
             var g:Graphics = view.sprite.graphics;
             g.clear();
             var waiting:Boolean = awaited != null && view.rows.indexOf(awaited) != -1;
-            var edge:uint = waiting ? AWAITED : over ? 0xFFFFFF : view.kind != -1 || view.rows.length > 0 ? BOX_EDGE : BOX_EDGE_FREE;
+            var bound:Boolean = view.kind != -1 || view.rows.length > 0 || view.holds.length > 0;
+            var edge:uint = view.name == refusedKey ? REFUSED : waiting ? AWAITED : over ? 0xFFFFFF : bound ? BOX_EDGE : BOX_EDGE_FREE;
             g.lineStyle(1, edge, 1, true);
             g.beginFill(over ? 0x1C1E21 : BOX_FILL, 0.88);
             g.drawRect(0.5, 0.5, view.w - 1, view.h - 1);
@@ -753,6 +985,15 @@ package
                 g.endFill();
                 g.beginFill(colour, 0.95);
                 g.drawRect(1, view.h - 4, view.w - 2, 3);
+                g.endFill();
+            }
+            if (view.holdRule > 0)
+            {
+                g.beginFill(HOLD_INK, 0.8);
+                for (var dash:Number = 3; dash + 3 <= view.w - 3; dash += 6)
+                {
+                    g.drawRect(dash, view.holdRule, 3, 1);
+                }
                 g.endFill();
             }
         }
@@ -827,7 +1068,8 @@ package
             {
                 if (key.live)
                 {
-                    key.sprite.alpha = kind == -1 || key.kinds.indexOf(kind) != -1 ? 1 : FADED;
+                    var faded:Boolean = awaitedHold != -1 && !canHold(key.name, key.rows);
+                    key.sprite.alpha = !faded && (kind == -1 || key.kinds.indexOf(kind) != -1) ? 1 : FADED;
                 }
             }
             for each (var view:Object in rowViews)
@@ -881,40 +1123,82 @@ package
             g.endFill();
         }
 
-        // A row: its label, its key in a small key box at its right; a press asks the exe for a key (the stock
-        // wait).
+        // How many rows each key is on: {name: count}, a row's own key and its hold's each once.
+        private function usesOf():Object
+        {
+            var out:Object = {};
+            for each (var row:Object in shownRows())
+            {
+                for each (var name:String in [keyName(row), holdKeys[row.action_id]])
+                {
+                    if (name != null && name != "")
+                    {
+                        out[name] = int(out[name]) + 1;
+                    }
+                }
+            }
+            return out;
+        }
+
+        // A row: its label, its key in a small key box at its right, greyed when another row has the key too (the
+        // pointer over it lights that row as well); a press asks the exe for a key (the stock wait).
         private function listRow(row:Object, x:Number, y:Number, width:Number):void
         {
             var sprite:Sprite = new Sprite();
-            sprite.name = NAME + "_row_" + row.action_id;
+            sprite.name = NAME + (row.hold ? "_hold_" : "_row_") + row.action_id;
             sprite.mouseChildren = false;
             sprite.x = Math.round(x);
             sprite.y = Math.round(y);
             var view:Object = {row: row, sprite: sprite, kind: kindOf(row.action_id), width: width};
-            var field:TextField = text(12, INK, true);
+            // (a row bound by its hold alone: "Hold <key>" in its own box, dimmer than a key of its own)
+            var held:String = heldBy(row);
+            var field:TextField = text(12, row.hold ? HOLD_INK : INK, true);
             field.text = label(row);
-            field.x = 0;
+            field.x = row.hold ? HOLD_INDENT : 0;
             field.y = Math.round((LIST_ROW - field.height) / 2);
-            fitLine(field, width - keyBox - 8);
+            fitLine(field, width - keyBox - 8 - field.x);
             sprite.addChild(field);
-            var keyField:TextField = text(KEY_FONT, 0xFFFFFF, true);
+            view.keyName = row.hold ? String(holdKeys[row.action_id]) : keyName(row);
+            view.shared = int(keyUses[view.keyName]) > 1;
+            var keyField:TextField = text(KEY_FONT, held != "" ? HOLD_INK : view.shared ? SHARED_INK : 0xFFFFFF, true);
             keyField.autoSize = TextFieldAutoSize.NONE;
             keyField.width = keyBox - 4;
             keyField.height = LIST_ROW - 4;
             var centred:TextFormat = keyField.defaultTextFormat;
             centred.align = TextFormatAlign.CENTER;
             keyField.defaultTextFormat = centred;
-            keyField.text = row.key != null ? String(row.key) : "";
+            keyField.text = held != "" ? held : row.key != null ? String(row.key) : "";
             keyField.x = width - keyBox + 2;
             keyField.y = 1;
             sprite.addChild(keyField);
             view.keyField = keyField;
             paintRow(view, false);
-            sprite.addEventListener(MouseEvent.ROLL_OVER, function(e:MouseEvent):void { paintRow(view, true); });
-            sprite.addEventListener(MouseEvent.ROLL_OUT, function(e:MouseEvent):void { paintRow(view, false); });
-            sprite.addEventListener(MouseEvent.CLICK, function(e:MouseEvent):void { startWait(view.row); });
+            sprite.addEventListener(MouseEvent.ROLL_OVER, function(e:MouseEvent):void { paintShared(view, true); });
+            sprite.addEventListener(MouseEvent.ROLL_OUT, function(e:MouseEvent):void { paintShared(view, false); });
+            sprite.addEventListener(MouseEvent.CLICK, function(e:MouseEvent):void {
+                if (view.row.hold)
+                {
+                    pressHold(view.row);
+                }
+                else
+                {
+                    startWait(view.row);
+                }
+            });
             body.addChild(sprite);
             rowViews.push(view);
+        }
+
+        // A row under the pointer or not, and every other row with its key when it is shared.
+        private function paintShared(view:Object, over:Boolean):void
+        {
+            for each (var other:Object in rowViews)
+            {
+                if (other == view || view.shared && other.keyName == view.keyName)
+                {
+                    paintRow(other, over);
+                }
+            }
         }
 
         private function paintRow(view:Object, over:Boolean):void
@@ -925,7 +1209,7 @@ package
             g.drawRect(-4, 0, view.width + 4, LIST_ROW - 1);
             g.endFill();
             var free:Boolean = view.row.key == null || view.row.key == "";
-            var waiting:Boolean = awaited == view.row;
+            var waiting:Boolean = view.row.hold ? awaitedHold == view.row.action_id : awaited == view.row;
             g.lineStyle(1, waiting ? AWAITED : free ? BOX_EDGE_FREE : BOX_EDGE, 1, true);
             g.beginFill(BOX_FILL, 0.9);
             g.drawRect(view.width - keyBox + 0.5, 1.5, keyBox - 1, LIST_ROW - 4);
@@ -946,6 +1230,12 @@ package
             var key:Object = binder[view.name];
             if (key == null || awaited != null)
             {
+                return;
+            }
+            if (awaitedHold != -1)
+            {
+                // the awaited hold's key, picked with the pointer (the exe refuses one that cannot take it)
+                SrpExe.call("srp_bind_hold", awaitedHold + " " + key.code);
                 return;
             }
             if (selector != null)
@@ -970,6 +1260,34 @@ package
             }
         }
 
+        // A press of a hold row: the exe waits for its key (the next key pressed, or a key of the keyboard
+        // pressed here); a press of the row it waits for takes the hold's key instead.
+        private function pressHold(row:Object):void
+        {
+            if (awaited != null)
+            {
+                return;
+            }
+            if (awaitedHold == row.action_id)
+            {
+                SrpExe.call("srp_unbind_hold", String(row.action_id));
+            }
+            else
+            {
+                SrpExe.call("srp_hold_wait", String(row.action_id));
+            }
+        }
+
+        // The exe's wait for a hold's key, ended (its answer redraws the window).
+        private function endHoldWait():void
+        {
+            if (awaitedHold != -1)
+            {
+                awaitedHold = -1;
+                SrpExe.call("srp_hold_wait", "");
+            }
+        }
+
         // The stock wait for a row's key, as its key box starts it (BindKeyRender.startKey): the exe asked
         // (start_bind_key), the menu told (its "press a key" message) by an event whose target's data is the row;
         // it ends with the menu's end_keybind (its Event.CANCEL).
@@ -979,6 +1297,7 @@ package
             {
                 return;
             }
+            endHoldWait();
             awaited = row;
             try
             {

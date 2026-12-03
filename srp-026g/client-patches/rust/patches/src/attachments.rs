@@ -37,11 +37,17 @@
 
 #![forbid(unsafe_code)]
 
-use weapon_modules::{Bare, EyeAnchor, Gun, Hand, Loadout, Placement, resolve};
+pub(crate) mod sights;
+pub(crate) mod view;
+pub use sights::{on_scope_view, on_sight_eye, on_sight_zoom};
+pub use view::{on_foreground, on_view_begin, on_view_camera, on_view_end, on_view_frame, on_view_no_gun, on_view_submit};
 
-use crate::vostok::attachments::{self, Cook, FingerCorrector, HandSet, Leaving, Named, Records};
+use weapon_modules::{Bare, EyeAnchor, Gun, Hand, Loadout, Part, Placement, resolve};
+
+use crate::vostok::attachments::{self, Cook, FingerCorrector, HandSet, Leaving, Named, PartModels, Records};
 use crate::vostok::{
-    AttachmentsOnScopeDictExit, AttachmentsOnScopeResultExit, Context, Flow, NoExit, OrigFingersSetWeaponModel, Thread,
+    AttachmentsOnScopeDictExit, AttachmentsOnScopeResultExit, Context, Flow, Lock, NoExit, OrigFingersSetWeaponModel,
+    Thread,
 };
 
 /// What the eye is fixed to while aiming through an optic: the gun's aimed
@@ -58,10 +64,49 @@ const HAND_SETS: [HandSet; 2] = [HandSet::Idle, HandSet::Lobby];
 /// lacks, a fit it refuses, or nothing fitted (the game's own weapon stays
 /// as it is).
 fn bare(thread: &Thread, named: Named, with: impl FnOnce(Gun<'static>, &Bare<'static>)) {
-    let Some(gun) = attachments::modules(thread).and_then(|table| table.gun(named.gun)) else { return };
-    if let Ok(Loadout::Bare(bare)) = resolve(gun, named.wanted) {
+    if let Resolved::Bare(gun, bare) = resolved(thread, named) {
         with(gun, &bare);
     }
+}
+
+/// What a weapon config resolves to: a function of the config and the
+/// modules table, which stays as game data first gave it.
+#[derive(Clone, Copy)]
+enum Resolved {
+    /// The table lacks the gun, refuses the fit, or nothing is fitted.
+    Nothing,
+    Bare(Gun<'static>, Bare<'static>),
+}
+
+/// The configs resolved last, the next one written at `next`: the hand,
+/// sight and camera sites ask every tick and frame for the same few guns.
+struct Recent {
+    entries: [Option<(Named, Resolved)>; RECENT],
+    next: usize,
+}
+
+const RECENT: usize = 16;
+
+static RECENT_RESOLVED: Lock<Recent> = Lock::new(Recent { entries: [None; RECENT], next: 0 });
+
+/// `named` resolved, once for each config while it is among the recent ones.
+fn resolved(thread: &Thread, named: Named) -> Resolved {
+    let Some(table) = attachments::modules(thread) else { return Resolved::Nothing };
+    let kept = RECENT_RESOLVED.with(thread, |recent| {
+        recent.entries.iter().flatten().find(|(of, _)| *of == named).map(|(_, resolved)| *resolved)
+    });
+    if let Some(resolved) = kept {
+        return resolved;
+    }
+    let resolved = match table.gun(named.gun).map(|gun| (gun, resolve(gun, named.wanted))) {
+        Some((gun, Ok(Loadout::Bare(bare)))) => Resolved::Bare(gun, bare),
+        _ => Resolved::Nothing,
+    };
+    RECENT_RESOLVED.with(thread, |recent| {
+        recent.entries[recent.next] = Some((named, resolved));
+        recent.next = (recent.next + 1) % RECENT;
+    });
+    resolved
 }
 
 /// The shells' frame as a matrix times the scope's new one: where the scope
@@ -69,6 +114,14 @@ fn bare(thread: &Thread, named: Named, with: impl FnOnce(Gun<'static>, &Bare<'st
 /// scope.
 pub fn shells(was: &Placement, now: &Placement) -> Option<weapon_modules::Affine> {
     was.frame_over(now)
+}
+
+/// A part's models: a second sight's aimed one too (with its reticle,
+/// shown in its place while the eye looks through it; 0.69d0 draws the
+/// current aim slot's reticle alone).
+fn models(bare: &Bare<'static>, part: &Part<'static>) -> PartModels {
+    let second = bare.second.filter(|second| second.module.index() == part.module.index() && second.at == part.at);
+    PartModels { model: part.model(), aimed: second.and_then(|second| second.module.aimed()) }
 }
 
 fn fingers(weapon: &mut Records<'_>, hand: &Hand) {
@@ -84,6 +137,8 @@ pub fn on_dictionary_requests(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// items_dictionary_cook::on_configs_loaded's entry (0x2C8AA0).
 pub fn on_dictionary_configs(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    crate::vostok::weapon_view::load_profiles(ctx);
+    crate::vostok::sight_view::load_views(ctx);
     if let Err(why) = attachments::arrived(ctx) {
         attachments::refused(why);
     }
@@ -105,7 +160,7 @@ pub fn on_scope_result(ctx: &mut Context<'_>) -> Flow<AttachmentsOnScopeResultEx
 pub fn on_request_room(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(named) = attachments::cooking(ctx, Cook::Room) {
         let mut parts = 0;
-        bare(ctx.thread(), named, |_, bare| parts = bare.parts().count());
+        bare(ctx.thread(), named, |_, bare| parts = bare.parts().map(|part| models(bare, part).requests()).sum());
         attachments::more_requests(ctx, parts);
     }
     Flow::Continue
@@ -117,7 +172,7 @@ pub fn on_asked(ctx: &mut Context<'_>) -> Flow<NoExit> {
     attachments::fresh(ctx);
     if let Some(named) = attachments::cooking(ctx, Cook::Asked) {
         bare(ctx.thread(), named, |gun, bare| {
-            attachments::request_parts(ctx, named, gun.bare(), bare.parts().map(|part| part.model()));
+            attachments::request_parts(ctx, named, gun.bare(), bare.parts().map(|part| models(bare, part)));
         });
     }
     Flow::Continue
@@ -127,7 +182,7 @@ pub fn on_asked(ctx: &mut Context<'_>) -> Flow<NoExit> {
 pub fn on_ready(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(asked) = attachments::asked(ctx) {
         let named = asked.named();
-        bare(ctx.thread(), named, |_, bare| asked.hold(bare.parts().map(|part| part.at)));
+        bare(ctx.thread(), named, |_, bare| asked.hold(bare.parts().map(|part| (part.at, models(bare, part).aimed.is_some()))));
     }
     Flow::Continue
 }
@@ -135,6 +190,7 @@ pub fn on_ready(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// on_weapon_subresources_ready after load_weapon (0x24B0E1).
 pub fn on_loaded(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(mut weapon) = Records::loaded(ctx) else { return Flow::Continue };
+    sights::forget_eye(weapon.thread(), weapon.id());
     let Some(kept) = attachments::kept(weapon.thread(), weapon.id()) else { return Flow::Continue };
     bare(weapon.thread(), kept.named, |gun, bare| {
         // every placement of this gun names a bone below the table's count
@@ -162,7 +218,7 @@ pub fn on_loaded(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// weapon::draw after the weapon model's update (0x245017).
 pub fn on_draw(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    attachments::draw(ctx);
+    attachments::draw(ctx, || sights::shown(ctx));
     Flow::Continue
 }
 
@@ -218,6 +274,12 @@ pub fn on_shells(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// weapon_cook::delete_resource's entry (0x24B190).
 pub fn on_release(ctx: &mut Context<'_>) -> Flow<NoExit> {
     attachments::released(ctx);
+    Flow::Continue
+}
+
+/// Select the shot for a fitted muzzle before the game publishes this loadout's config.
+pub fn on_cooked_shot(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    attachments::select_factory_muzzle_shot(ctx);
     Flow::Continue
 }
 

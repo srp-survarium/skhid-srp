@@ -40,7 +40,9 @@ pub enum ItemClass {
     /// Ready: not active (+2B0h) and, a stack, not empty: what medkit::action
     /// (0x33D700) uses.
     Medicine(Readiness),
-    OxygenTank,
+    /// Ready: off (+268h) with air left (+26Ch), what a press of its key
+    /// (oxygen_tank::action 0x33E3A0, a toggle) switches on.
+    OxygenTank(Readiness),
     Other,
 }
 
@@ -147,6 +149,38 @@ impl<'t> Inventory<'t> {
     fn quick_place(&self, quick: QuickSlot) -> Option<QuickPlace> {
         // SAFETY: native lookup, verified ABI; it only reads this inventory.
         let slot = unsafe { raw::engine_quick_inventory_slot(Some(self.this), u32::from(quick.get())) };
+        self.place_of_slot(slot)
+    }
+
+    /// Quick-use ordinal `quick` as a kit's quick keys name it (patch 256, `quick_order::Place`):
+    /// a pocket (13 + its index), the back (3: the oxygen tank, the one worn item the walk counts),
+    /// a container; `Some(None)` for another slot the walk counted; none past the walk.
+    pub fn walk_place(&self, quick: QuickSlot) -> Option<Option<quick_order::Place>> {
+        use quick_order::{Index, Place};
+        // SAFETY: native lookup, verified ABI; it only reads this inventory.
+        let slot = unsafe { raw::engine_quick_inventory_slot(Some(self.this), u32::from(quick.get())) };
+        if slot == u32::from(SLOTS) {
+            return None;
+        }
+        Some(match self.place_of_slot(slot) {
+            Some(QuickPlace::Container(index)) => Index::parse(index.get()).map(Place::Container),
+            _ => match slot {
+                13..=18 => Index::parse((slot - 13) as u8).map(Place::Pocket),
+                3 => Some(Place::Tank),
+                _ => None,
+            },
+        })
+    }
+
+    /// The inventory slot the game's walk gives quick-use ordinal `quick` (what the hud's cell is
+    /// drawn from: `inventory + 10Ch + 4 x slot`), for the hud's cell alone (`quick_keys::show`).
+    pub(super) fn walk_slot(&self, quick: QuickSlot) -> Option<u32> {
+        // SAFETY: native lookup, verified ABI; it only reads this inventory.
+        let slot = unsafe { raw::engine_quick_inventory_slot(Some(self.this), u32::from(quick.get())) };
+        (slot != u32::from(SLOTS)).then_some(slot)
+    }
+
+    fn place_of_slot(&self, slot: u32) -> Option<QuickPlace> {
         if slot == u32::from(SLOTS) {
             return None;
         }
@@ -167,6 +201,14 @@ impl<'t> Inventory<'t> {
         container.or_else(|| (slot < u32::from(SLOTS)).then(|| QuickPlace::Slot(unsafe { self.this.slots().at(slot as usize) })))
     }
 
+    pub(super) fn slot_wear(&self, slot: u32) -> Option<(u8, srp_validate::world::ArtefactWear, srp_validate::world::WearRate)> {
+        let QuickPlace::Container(index) = self.place_of_slot(slot)? else { return None };
+        let item = self.item_in(index)?;
+        super::artefact_skills::kind_of(item)?;
+        // SAFETY: the live container holds this registered artefact.
+        Some((unsafe { *item.id() }, super::artefact_skills::wear(item), super::artefact_skills::rate(self.thread, item)))
+    }
+
     /// The item quick-use ordinal `quick` holds, as the hud shows it
     /// (game_world_ui::update_local_player_state 0x23B740): none past the last
     /// quick slot, or for an empty artefact container.
@@ -179,8 +221,8 @@ impl<'t> Inventory<'t> {
         };
         // SAFETY: a slot of this live inventory, its item alive while the slot
         // holds it, its vtable its own, its dictionary entry the game's (static
-        // data); a container's item is an artefact, a medkit's fields read only
-        // after its vtable says it is one.
+        // data); a container's item is an artefact, a medkit's or an oxygen
+        // tank's fields read only after its vtable says it is one.
         unsafe {
             let item = entry.item()?;
             let dictionary = item.entry()?;
@@ -192,7 +234,10 @@ impl<'t> Inventory<'t> {
                 match read(item.vtable()) {
                     raw::image::MEDKIT_VTABLE => ItemClass::Medicine(ready(
                         read(item.medkit().active()) == 0 && (read(dictionary.stack()) == 0 || read(item.count()) > 0))),
-                    raw::image::OXYGEN_TANK_VTABLE => ItemClass::OxygenTank,
+                    raw::image::OXYGEN_TANK_VTABLE => {
+                        let tank = item.oxygen_tank();
+                        ItemClass::OxygenTank(ready(read(tank.active()) == 0 && read(tank.amount()) > 0))
+                    }
                     _ => ItemClass::Other,
                 }
             };

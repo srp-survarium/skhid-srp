@@ -2,17 +2,25 @@ package survarium.gsearch
 {
    import flash.display.Bitmap;
    import flash.display.BitmapData;
+   import flash.display.Loader;
    import flash.display.MovieClip;
+   import flash.display.Sprite;
    import flash.events.Event;
    import flash.text.TextField;
    import flash.text.TextFieldAutoSize;
    import scaleform.clik.layout.LayoutData;
+   import survarium.Picture;
    import survarium.data.LocalizationData;
    
    public class LobbyGameLoad extends MovieClip
    {
       
-      protected var _backImage:Bitmap = new Bitmap();
+      // The map's picture (pictures/, a Picture), decoded while the loading screen shows it.
+      protected var _backImage:Sprite = new Sprite();
+
+      private var _backPicture:Class;
+
+      private var _backShown:Loader;
       
       protected var _frontTopImage:Bitmap = new Bitmap();
       
@@ -42,7 +50,7 @@ package survarium.gsearch
          this._bottomContainer.addChild(this.levelLabel);
          this._bottomContainer.addChild(this.loading);
          this.setMode("",1);
-         this._backImage.smoothing = this._frontTopImage.smoothing = this._frontBottomImage.smoothing = true;
+         this._frontTopImage.smoothing = this._frontBottomImage.smoothing = true;
          LocalizationData.addCallback(this.initLocal,"label_status");
          addEventListener(Event.ADDED_TO_STAGE,this.init);
       }
@@ -125,13 +133,36 @@ package survarium.gsearch
       
       public function backgroundImage(value:Class) : void
       {
-         this._backImage.bitmapData = new value();
+         this.releaseBackground();
+         this._backPicture = value;
+         this.showBackground();
          this.placeImages();
          addChildAt(this._bottomContainer,0);
          addChildAt(this._frontTopImage,0);
          addChildAt(this._backImage,0);
       }
       
+      // The picture shown again (the loading screen shown after its release).
+      public function showBackground() : void
+      {
+         if(this._backShown == null && this._backPicture != null)
+         {
+            this._backShown = Picture.shown(this._backPicture);
+            this._backImage.addChild(this._backShown);
+         }
+      }
+
+      // The picture let go (its decoded pixels freed): the loading screen is hidden.
+      public function releaseBackground() : void
+      {
+         if(this._backShown != null)
+         {
+            this._backImage.removeChild(this._backShown);
+            this._backShown.unloadAndStop();
+            this._backShown = null;
+         }
+      }
+
       public function placeImages(e:Event = null) : void
       {
          var scaleFactorTop:Number = stage.stageWidth / 1920;
@@ -144,18 +175,20 @@ package survarium.gsearch
          var topOffset:Number = 176 * scaleFactorTop;
          var bottomOffset:Number = 251 * scaleFactorTop;
          var backgroundArea:Number = stage.stageHeight - topOffset - bottomOffset;
-         var imageH:int = this._backImage.height / this._backImage.scaleY;
-         var scaleImageHeight:Number = backgroundArea / imageH;
-         trace("scaleFactorTop::",stage.stageHeight,this._backImage.height);
-         var backImageScale:Number = Math.max(0,Math.max(scaleFactorTop,scaleImageHeight));
-         this._backImage.scaleX = backImageScale;
-         this._backImage.scaleY = backImageScale;
-         this._backImage.y = topOffset + (backgroundArea - this._backImage.height) / 2;
-         if(topOffset < this._backImage.y || this._backImage.y + this._backImage.height < stage.stageHeight - bottomOffset)
+         var imageW:int = this._backPicture != null ? int(Object(this._backPicture).WIDTH) : 0;
+         var imageH:int = this._backPicture != null ? int(Object(this._backPicture).HEIGHT) : 0;
+         if(imageH > 0)
          {
-            this._backImage.y = topOffset;
+            var backImageScale:Number = Math.max(0,Math.max(scaleFactorTop,backgroundArea / imageH));
+            this._backImage.scaleX = backImageScale;
+            this._backImage.scaleY = backImageScale;
+            this._backImage.y = topOffset + (backgroundArea - imageH * backImageScale) / 2;
+            if(topOffset < this._backImage.y || this._backImage.y + imageH * backImageScale < stage.stageHeight - bottomOffset)
+            {
+               this._backImage.y = topOffset;
+            }
+            this._backImage.x = stage.stageWidth / 2 - imageW * backImageScale / 2;
          }
-         this._backImage.x = stage.stageWidth / 2 - this._backImage.width / 2;
          this._frontTopImage.x = 0;
          this._frontTopImage.y = 0;
          this._frontTopImage.x = 0;

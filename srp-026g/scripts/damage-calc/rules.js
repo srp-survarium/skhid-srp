@@ -197,6 +197,9 @@ const RULES = (() => {
         const s = (DATA.skills || {})[key];
         kit[key] = s ? clamp((pick.skills || {})[key] || 0, 0, s.ranks) * s.step : 0;
       }
+      // A skill with the regeneration modifiers (Full Recovery's limit), a rank's worth each rank.
+      for (const [key, s] of Object.entries(DATA.skills || {}))
+        for (const [k, v] of Object.entries(s.regeneration || {})) kit[k] += clamp((pick.skills || {})[key] || 0, 0, s.ranks) * v;
       return kit;
     },
     // One pool's regeneration, as body_part::regenerate (0x32A4B0) runs it:
@@ -250,6 +253,7 @@ const RULES = (() => {
         wbox.append(el("span", { class: "note", text: T("This weapon takes no damage bonuses.") }));
       else if (w.mod_types.mod.length) wbox.append(el("span", { class: "note", text: T("An item holds at most 3 modifications. Bonuses on one stat add up before they apply.") }));
       // The items on the part being hit: their bonuses are the ones that count.
+      // An item with the part's bullet armour at 0 counts too (a backpack's back): its bonuses add to it.
       const abox = document.getElementById("amods"); abox.innerHTML = "";
       state.amods = state.amods || {};
       const part = PARTS[state.part].toLowerCase();
@@ -257,7 +261,7 @@ const RULES = (() => {
       for (const [slot, label] of SLOTS) {
         const key = state.armour[slot]; if (!key) continue;
         const item = DATA.armour[key];
-        if (!((item.hit_params[state.part] || {}).ranged > 0)) continue;
+        if (!("ranged" in (item.hit_params[state.part] || {}))) continue;
         covering++;
         state.amods[key] = state.amods[key] || {};
         // The item and its gunshot armour on each part it covers, after the

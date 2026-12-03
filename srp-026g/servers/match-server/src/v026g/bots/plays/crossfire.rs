@@ -17,8 +17,21 @@
 
 use super::*;
 use crate::v026g::bots::curve::{Consideration, Curve, Input, Score};
-use crate::v026g::bots::tactics::SpotQuery;
-use crate::v026g::bots::view::Mode;
+use crate::v026g::bots::tactics::{SpotQuery, Tactics};
+use crate::v026g::bots::fairness::Basis;
+use crate::v026g::bots::threat::{HeldLine, Role};
+
+/// The slot keys of the team job's pinners (K2) start here: one pinner a
+/// held spot.
+pub const JOB_KEY: u32 = 2_000_000;
+/// A pinner of a job holds above this health: the play's own gate.
+const JOB_HEALTH: f32 = 0.35;
+/// The pinner's spot lies this far inside the held spot's reach at most, m:
+/// at the edge of where he kills (his longest kill and 15 m more).
+pub const PIN_DEPTH_M: f32 = 15.0;
+/// [A192] The walk to a choke is timed at the client's walk cap, m/s (rev 76:
+/// 3.71 m/s times 1 + the movement modifiers, `motor.rs`; a sprint is 5.3).
+pub const WALK_M_S: f32 = mapdata::controller::jump::WALK_CAP_MS;
 
 pub const NUMBERS: &[(&str, f32)] = &[
     // The spot: this far from the choke, metres.
@@ -30,6 +43,10 @@ pub const NUMBERS: &[(&str, f32)] = &[
     ("partner_m", 35.0),
     // Higher ground: weight per metre above the choke.
     ("prefer_high", 0.3),
+    // Spots on the storeys over the anchor are looked at up to this many metres
+    // over it (0: only the floor the grid finds, at most 2 m over it). GUESS: 8 m,
+    // a storey or two (the players' heights span 9-18 m a map); V-S2a.
+    ("up_m", 8.0),
     // A known enemy's last place is a choke this near the bot, metres.
     ("enemy_choke_m", 60.0),
     ("reach_m", 2.0),
@@ -43,10 +60,18 @@ pub const NUMBERS: &[(&str, f32)] = &[
     // The score times this by mode.
     ("weight_tdm", 1.0),
     ("weight_batteries", 0.7),
+    // Timed batteries: as the plain ones until a bench says otherwise (it was
+    // `weight_batteries` there).
+    ("weight_timed", 0.7),
     ("give_up_s", 70.0),
     // A spot too near the other half's is chosen again at most this often.
     ("repick_every_s", 3.0),
     ("samples", 64.0),
+    // A choke's static spots (in sight of it, out of the spawn areas) are looked
+    // for once and kept this long for the whole team, seconds: the play is
+    // offered only where one is fine for the bot, as the commander polls
+    // each second. Dynamic chokes stay capped at 15 s in `spots_by`.
+    ("spots_keep_s", 60.0),
 ];
 
 pub fn tuning() -> PlayTuning {
@@ -75,16 +100,40 @@ pub fn tuning() -> PlayTuning {
     }
 }
 
+/// Modest score factor for own-side `Camp | High` route vantage chokes (keeps them below
+/// direct enemy exits and active track chokes).
+const CAMP_HIGH_SCORE_FACTOR: f32 = 0.82;
+
 /// The candidate's score times the mode's weight (`weight_tdm`,
-/// `weight_batteries`): the players' research favours the play in one mode.
+/// `weight_batteries`, `weight_timed`): the players' research favours the
+/// play in one mode.
 fn weighed(cx: &Ctx, kind: PlayKind, mut c: Candidate) -> Option<Candidate> {
-    let weight = if cx.view.mode == Mode::TeamDeathmatch {
-        cx.num(kind, "weight_tdm")
+    let weight = cx.num(kind, cx.view.objective().weight_key());
+    let point_factor = if matches!(c.target, TargetRef::Point(_)) {
+        CAMP_HIGH_SCORE_FACTOR
     } else {
-        cx.num(kind, "weight_batteries")
+        1.0
     };
-    c.score = Score::new(c.score.get() * weight);
+    c.score = Score::new(c.score.get() * weight * point_factor);
     (!c.score.is_zero()).then_some(c)
+}
+
+/// Whether this bot has a spot for a job's pinner role on `line`: it runs that pin already, or has a fine spot round
+/// him out of the lanes. The role's offer asks it, and [fix-team 1] the
+/// staffing asks it of each mate before it gives the role (`threat::JobTeam::spot`).
+pub fn job_spot(cx: &Ctx, line: &HeldLine) -> bool {
+    let target = TargetRef::ThreatSpot(line.id);
+    let choke = Choke { target, at: line.at, job: job_at(cx, target, line.at) };
+    matches!(cx.bot.current, Some((PlayKind::Crossfire, TargetRef::ThreatSpot(id), _)) if id == line.id)
+        || has_fine_spot(cx, &choke)
+}
+
+/// Deterministic slot key offset for a `TargetRef::Point` choke (e.g. a `Camp | High` route anchor),
+/// staying strictly below `JOB_KEY / 2`.
+fn point_choke_key(at: Vec3) -> u32 {
+    let gx = (at.x.round() as i32 as u32).wrapping_mul(0x9E37_79B1);
+    let gz = (at.z.round() as i32 as u32).wrapping_mul(0x85EB_CA77);
+    2_000 + ((gx ^ gz) % 400_000)
 }
 
 /// The choke's number for its slots.
@@ -92,13 +141,44 @@ fn choke_key(target: TargetRef) -> Option<u32> {
     match target {
         TargetRef::Exit(index) => Some(index as u32),
         TargetRef::Place(who) => Some(1_000 + who as u32),
+        TargetRef::Point(at) => Some(point_choke_key(at)),
         _ => None,
     }
 }
 
 pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    // A crossfire needs two: some teammate alive.
-    if cx.view.team(cx.me.team).all(|p| p.place == cx.me.place) {
+    // [K2] The team's job on a held spot gives this bot the pin: hold him
+    // from the edge of his reach, out of his lanes, while the flanker goes
+    // round (F.E.A.R.'s suppress while others flank).
+    // Offered only where a spot is fine for it now, as the plain one
+    // (taking it to find none fails at once, then the cooldown).
+    if let Some((job, Role::Pinner, line)) = cx.team.threat.job_of(cx.me.place) {
+        let has_spot = job_spot(cx, line);
+        #[cfg(test)]
+        if !has_spot {
+            let target = TargetRef::ThreatSpot(line.id);
+            let choke = Choke { target, at: line.at, job: job_at(cx, target, line.at) };
+            crate::v026g::bots::threat::no_spot_why(cx.me.place, Role::Pinner, why_no_fine_spot(cx, &choke));
+            crate::v026g::bots::threat::no_spot_centre(Role::Pinner, &cx.tactics.world.grid, line.at);
+        }
+        out.extend(cx.job_offer(Role::Pinner, PlayKind::Crossfire, TargetRef::ThreatSpot(line.id), JOB_KEY + job.spot, JOB_HEALTH, has_spot));
+    }
+    // [threat.breach] A Breach's pinner: the same pin while its crossers go (F.E.A.R.'s suppress while others advance).
+    if cx.tuning.threat.breach.is_some()
+        && let Some((b, crate::v026g::bots::breach::BreachRole::Pinner)) = crate::v026g::bots::breach::role_in(&cx.team.breaches, cx.me.place)
+        && let Some(line) = cx.team.threat.line(b.spot)
+    {
+        let target = TargetRef::ThreatSpot(line.id);
+        let choke = Choke { target, at: line.at, job: job_at(cx, target, line.at) };
+        let has_spot = matches!(cx.bot.current, Some((PlayKind::Crossfire, TargetRef::ThreatSpot(id), _)) if id == line.id)
+            || has_fine_spot(cx, &choke);
+        out.extend(cx.job_offer(Role::Pinner, PlayKind::Crossfire, target, JOB_KEY + b.spot, JOB_HEALTH, has_spot));
+    }
+    // A crossfire needs two: some teammate alive, and the bot must pass bot-level gates before scanning chokes.
+    if cx.view.team(cx.me.team).all(|p| p.place == cx.me.place)
+        || !cx.bot_can_offer(PlayKind::Crossfire)
+        || cx.num(PlayKind::Crossfire, cx.view.objective().weight_key()) <= 0.0
+    {
         return;
     }
     let mut chokes: Vec<TargetRef> = Vec::new();
@@ -106,26 +186,64 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         chokes.extend((0..cx.tactics.exits(enemy).len()).map(TargetRef::Exit));
     }
     let far = cx.num(PlayKind::Crossfire, "enemy_choke_m");
+    let mut has_track_choke = false;
     for track in cx.memory.tracks() {
         // A last known place, not one seen now: the reflex has those.
-        if cx.memory.seen(track.who, cx.now).is_none()
+        if cx.memory.seen(track.who, cx.now, cx.view.clock).is_none()
             && track.at.distance_xz(cx.me.feet) <= far
             && !cx.tactics.in_spawn_area(track.at, None)
         {
+            // [A192] A new crossfire only on a place the team's own senses gave
+            // within the owner's 15 s rule (`fairness::Basis::Fresh`); a running one keeps its choke below.
+            if Basis::of(track, cx.now) != Basis::Fresh {
+                #[cfg(test)]
+                bench::refused(cx.me.team);
+                continue;
+            }
+            has_track_choke = true;
             chokes.push(TargetRef::Place(track.who));
         }
     }
     // The running one stays while it has a place.
-    if let Some((PlayKind::Crossfire, t, _)) = cx.bot.current
+    let running = match cx.bot.current {
+        Some((PlayKind::Crossfire, t, _)) => Some(t),
+        _ => None,
+    };
+    if running.is_none() && !has_track_choke {
+        // At most 2 prioritized `Camp | High` anchors from `goals::camp_high_anchors`.
+        for &anchor in super::goals::camp_high_anchors(cx).iter() {
+            chokes.push(TargetRef::Point(anchor));
+        }
+    }
+    if let Some(t) = running
         && !chokes.contains(&t)
+        && choke_key(t).is_some()
         && cx.point_of(t).is_some()
     {
         chokes.push(t);
+    }
+    // ... and is the only one offered: a crossfire is held on its choke
+    // until it ends, not moved to each enemy's newer last place. Moved, the
+    // bots chased (bench, one side so: deaths past half way +8 a run and
+    // K/D −0.047 ± 0.022; kept: K/D +0.016 ± 0.024; §3.2).
+    if let Some(t) = running {
+        chokes.retain(|c| *c == t);
     }
     for choke in chokes {
         let Some(key) = choke_key(choke) else {
             continue;
         };
+        if cx.set_aside(PlayKind::Crossfire, choke) || cx.lone_into_cued(PlayKind::Crossfire, choke) {
+            continue;
+        }
+        // Offered only where a spot is fine for it now: taking it to find
+        // none ended it within the second (the audit's churn: "no spot
+        // round the choke", mostly round a known enemy's last place).
+        if running != Some(choke)
+            && choke_of(cx, choke).is_none_or(|c| !has_fine_spot(cx, &c))
+        {
+            continue;
+        }
         for half in 0..2 {
             out.extend(
                 cx.candidate(PlayKind::Crossfire, choke, Some(key * 2 + half))
@@ -170,40 +288,201 @@ fn round(choke: Vec3, a: Vec3, b: Vec3) -> f32 {
     )
 }
 
-/// The teammates in the choke's ring (the other half): (place, feet).
-fn halves(cx: &Ctx, choke: Vec3) -> Vec<(Place, Vec3)> {
+/// The teammates in the choke's ring (the other half): (place, where).
+///
+/// Off `commit.crossfire_apart_mates`: every teammate within `partner_m` of
+/// the choke, where it stands (one passing by counts). On [A192]: the
+/// teammates running Crossfire on this choke, at the point each means to be
+/// at (its claim, else its feet), within `partner_m` of the choke.
+fn halves(cx: &Ctx, choke: &Choke) -> Vec<(Place, Vec3)> {
     let near = cx.num(PlayKind::Crossfire, "partner_m");
-    cx.view
-        .team(cx.me.team)
-        .filter(|p| p.place != cx.me.place && p.feet.distance_xz(choke) <= near)
-        .map(|p| (p.place, p.feet))
+    let mates = cx.view.team(cx.me.team).filter(|p| p.place != cx.me.place);
+    mates
+        .filter(|p| cx.team.crossfiring.contains(&(p.place, choke.target)))
+        .map(|p| {
+            let at = cx
+                .team
+                .claims_of_others(cx.me.place, cx.now)
+                .find(|c| c.who == p.place)
+                .map_or(p.feet, |c| c.at);
+            (p.place, at)
+        })
+        .filter(|(_, at)| at.distance_xz(choke.at) <= near)
         .collect()
 }
 
-/// A spot for the choke, `apart_deg` from every teammate in its ring.
-fn pick(cx: &Ctx, choke: Vec3, rng: &mut Rng) -> Option<Vec3> {
+/// The spots to cover `choke` from that stay so for a while, best first:
+/// in sight of it, outside every spawn area; found once for the side and
+/// kept `spots_keep_s`.
+fn spots_by(cx: &Ctx, choke: &Choke) -> std::sync::Arc<Vec<Vec3>> {
     let num = |name| cx.num(PlayKind::Crossfire, name);
-    let others = halves(cx, choke);
-    let query = SpotQuery {
+    // A job's pin on a held spot (K2): its own ring, at the edge of his reach.
+    let static_choke = matches!(choke.target, TargetRef::Exit(_) | TargetRef::Point(_));
+    let (job, choke) = (choke.job, choke.at);
+    let kind = PlayKind::Crossfire as u32 + if job.is_some() { 1_000 } else { 0 };
+    let key = Tactics::spot_key(kind, cx.bot.side, choke);
+    let base_keep = (num("spots_keep_s") * 1000.0) as u32;
+    let keep = if static_choke { base_keep } else { base_keep.min(15_000) };
+    cx.tactics.spots_kept(key, cx.now, keep, || {
+        let query = choke_query(cx, job, choke);
+        let mut rng = Rng::new(key ^ u64::from(cx.now));
+        cx.tactics
+            .spots(&query, cx.now, query.samples, &mut rng)
+            .into_iter()
+            .map(|s| s.at)
+            .filter(|at| !cx.tactics.in_spawn_area(*at, None))
+            .collect()
+    })
+}
+
+/// The spot query of [`spots_by`] round `choke` (a job's pin ring with `job`).
+fn choke_query(cx: &Ctx, job: Option<&HeldLine>, choke: Vec3) -> SpotQuery {
+    let num = |name| cx.num(PlayKind::Crossfire, name);
+    let (min_m, max_m) = match job {
+        Some(line) => pin_ring(cx, line),
+        None => (num("spot_min_m"), num("spot_max_m")),
+    };
+    SpotQuery {
         sight_to: Some(choke),
         prefer_high: num("prefer_high"),
+        up_m: num("up_m"),
+        down_m: 0.0,
+        // [fix-team D5] A job's pin spots on the ground round him, not only at his height.
+        column_m: if job.is_some() { crate::v026g::bots::threat::JOB_LEVELS_M } else { 0.0 },
         side: cx.bot.side,
         samples: num("samples") as usize,
-        ..SpotQuery::ring(choke, num("spot_min_m"), num("spot_max_m"))
-    };
-    let fine: Vec<Vec3> = cx
-        .tactics
-        .spots(&query, cx.now, 12, rng)
-        .into_iter()
-        .map(|s| s.at)
-        .filter(|at| {
-            cx.tactics.fine_goal(*at, cx.now, cx.bot.side)
-                && !cx.tactics.in_spawn_area(*at, None)
-                && others
-                    .iter()
-                    .all(|(_, o)| round(choke, *at, *o) >= num("apart_deg"))
+        exposure: Some(cx.tuning.cover.hold_exposure),
+        ..SpotQuery::ring(choke, min_m, max_m)
+    }
+}
+
+/// What a crossfire covers: the choke's point, and the held line when it is
+/// a job's pin (K2, a `TargetRef::ThreatSpot` with `job` on), found by the
+/// spot's id once ([`choke_of`]).
+#[derive(Clone, Copy)]
+struct Choke<'a> {
+    /// What the play covers ([A192] the teammates on the same one are its
+    /// other half).
+    target: TargetRef,
+    at: Vec3,
+    job: Option<&'a HeldLine>,
+}
+
+/// The choke of `target` now, if it has a place.
+fn choke_of<'a>(cx: &Ctx<'a>, target: TargetRef) -> Option<Choke<'a>> {
+    let at = cx.point_of(target)?;
+    Some(Choke { target, at, job: job_at(cx, target, at) })
+}
+
+/// The held line a crossfire on `target` (at `at`) pins as a job (K2): by the spot's id.
+fn job_at<'a>(cx: &Ctx<'a>, target: TargetRef, _at: Vec3) -> Option<&'a HeldLine> {
+    #[cfg(test)]
+    if cx.team.threat.line_by_spot(_at).is_some_and(|l| target != TargetRef::ThreatSpot(l.id)) {
+        crate::v026g::bots::threat::count(crate::v026g::bots::threat::Count::CrossfireChokeOnSpot);
+    }
+    match target {
+        TargetRef::ThreatSpot(id) => cx.team.threat.line(id),
+        _ => None,
+    }
+}
+
+/// The pinner's ring round a held spot: from [`PIN_DEPTH_M`] inside his
+/// reach to his reach, never nearer than the play's own nearest.
+fn pin_ring(cx: &Ctx, line: &HeldLine) -> (f32, f32) {
+    let min_m = cx.num(PlayKind::Crossfire, "spot_min_m");
+    let max_m = line.reach_m.max(min_m + 5.0);
+    ((max_m - PIN_DEPTH_M).max(min_m), max_m)
+}
+
+/// Of [`spots_by`], those this bot may take now, best first: fine goals it
+/// has a way to ([`Ctx::reachable`], no search lately proved none),
+/// `apart_deg` round the choke from every teammate in its ring.
+fn fine_spots(cx: &Ctx, choke: &Choke) -> Vec<Vec3> {
+    let apart = cx.num(PlayKind::Crossfire, "apart_deg");
+    let others = halves(cx, choke);
+    let spots = spots_by(cx, choke);
+    // The bench's count: the spots of a pick left out for a held line.
+    #[cfg(test)]
+    if out_of_lines(cx, choke) {
+        let refused = spots.iter().filter(|at| cx.team.threat.line_at(**at).is_some()).count();
+        crate::v026g::bots::threat::count_n(crate::v026g::bots::threat::Count::CrossfireSpotRefused, refused as u64);
+    }
+    spots.iter().copied().filter(|at| is_fine(cx, choke, apart, &others, *at)).collect()
+}
+
+/// Whether this choke's spots keep out of the held lines (K3).
+fn out_of_lines(_cx: &Ctx, _choke: &Choke) -> bool {
+    true
+}
+
+/// Whether [`fine_spots`] has one: scans non-storey spots first (0 pierce raycasts in
+/// `exposed_climb`) before storey spots, stopping at the first that passes.
+fn has_fine_spot(cx: &Ctx, choke: &Choke) -> bool {
+    let apart = cx.num(PlayKind::Crossfire, "apart_deg");
+    let others = halves(cx, choke);
+    let spots = spots_by(cx, choke);
+    super::goals::any_fine_spot(&spots, choke.at, |at| is_fine(cx, choke, apart, &others, at))
+}
+
+/// Why [`has_fine_spot`] found none (the bench's class): the test that left the most of the choke's spots out
+/// ([`is_fine`]'s tests, in its order), or none sampled.
+#[cfg(test)]
+fn why_no_fine_spot(cx: &Ctx, choke: &Choke) -> &'static str {
+    let apart = cx.num(PlayKind::Crossfire, "apart_deg");
+    let others = halves(cx, choke);
+    let fails: Vec<&'static str> = spots_by(cx, choke)
+        .iter()
+        .map(|&at| {
+            if !cx.tactics.fine_goal(at, cx.now, cx.bot.side) {
+                "not_fine_goal"
+            } else if out_of_lines(cx, choke) && cx.team.threat.line_at(at).is_some() {
+                "in_held_line"
+            } else if !others.iter().all(|(_, o)| round(choke.at, at, *o) >= apart) {
+                "near_a_mate_round"
+            } else if cx.spot_taken(at, super::goals::APART_M) {
+                "taken"
+            } else if !cx.can_go(at) {
+                "no_way"
+            } else {
+                "exposed_climb"
+            }
         })
         .collect();
+    if fails.is_empty() {
+        // None sampled: which stage of the spot query lost them (its own rng).
+        let mut rng = Rng::new(u64::from(cx.now) ^ 0x5eed);
+        return match cx.tactics.spots_why(&choke_query(cx, choke.job, choke.at), cx.now, &mut rng) {
+            "no_floor" => "none_sampled_no_floor",
+            "floor_off_height" => "none_sampled_floor_off_height",
+            "off_ring" => "none_sampled_off_ring",
+            "not_walkable" => "none_sampled_not_walkable",
+            "not_allowed" => "none_sampled_not_allowed",
+            "storey_no_walk" => "none_sampled_storey_no_walk",
+            "no_sight" => "none_sampled_no_sight",
+            _ => "none_sampled_other",
+        };
+    }
+    crate::v026g::bots::threat::most_failed(&fails)
+}
+
+/// Whether the bot may take `at` now: a fine goal it has a way to, `apart`
+/// degrees round the choke from every teammate in its ring (`others`).
+fn is_fine(cx: &Ctx, choke: &Choke, apart: f32, others: &[(Place, Vec3)], at: Vec3) -> bool {
+    cx.tactics.fine_goal(at, cx.now, cx.bot.side)
+        // Never in a held spot's lanes (K3, and a job's pin): where he
+        // killed is where the next one dies.
+        && !(out_of_lines(cx, choke) && cx.team.threat.line_at(at).is_some())
+        && others.iter().all(|(_, o)| round(choke.at, at, *o) >= apart)
+        && !cx.spot_taken(at, super::goals::APART_M)
+        && cx.can_go(at)
+        && !cx.exposed_climb(at, choke.at)
+}
+
+/// A spot for the choke, `apart_deg` from every teammate in its ring.
+fn pick(cx: &Ctx, choke: &Choke, rng: &mut Rng) -> Option<Vec3> {
+    // [posts apart] Apart by bearing from the teammates' HoldExit and Cut posts round the choke too (its halves are its own).
+    let fine = super::goals::apart_from_posts(cx, PlayKind::Crossfire, choke.at, fine_spots(cx, choke));
+    let fine = super::goals::perch_first(cx, choke.at, rng, fine);
     // Among the best three, any (not always the best: hard to read).
     let n = fine.len().min(3);
     (n > 0).then(|| fine[rng.below(n)])
@@ -211,19 +490,28 @@ fn pick(cx: &Ctx, choke: Vec3, rng: &mut Rng) -> Option<Vec3> {
 
 /// Whether a teammate of a lower place stands within `apart_deg` of `spot`
 /// round the choke: this bot then picks again.
-fn crowded(cx: &Ctx, choke: Vec3, spot: Vec3) -> bool {
+fn crowded(cx: &Ctx, choke: &Choke, spot: Vec3) -> bool {
     let apart = cx.num(PlayKind::Crossfire, "apart_deg");
     halves(cx, choke)
         .iter()
-        .any(|(place, o)| *place < cx.me.place && round(choke, spot, *o) < apart)
+        .any(|(place, o)| *place < cx.me.place && round(choke.at, spot, *o) < apart)
+}
+
+/// Whether the bot checks now that its spot is apart from the other half:
+/// every `repick_every_s`; [A192] with `commit.crossfire_apart_mates` only
+/// within `sneak_m` of the spot (on the way, the halves still move).
+fn check_apart(cx: &Ctx, checked: u32, spot: Vec3) -> bool {
+    let num = |name| cx.num(PlayKind::Crossfire, name);
+    let every = (num("repick_every_s") * 1000.0) as u32;
+    cx.now >= checked + every && cx.me.feet.distance_xz(spot) <= num("sneak_m")
 }
 
 pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
-    match cx.point_of(target).and_then(|choke| pick(cx, choke, rng)) {
-        Some(spot) => State::Going {
-            spot,
-            checked: cx.now,
-        },
+    let Some(choke) = choke_of(cx, target) else {
+        return State::NoSpot;
+    };
+    match pick(cx, &choke, rng) {
+        Some(spot) => State::Going { spot, checked: cx.now },
         None => State::NoSpot,
     }
 }
@@ -235,17 +523,23 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
     {
         return Step::Done("covered the choke long enough");
     }
-    let Some(choke) = cx.point_of(target) else {
+    let Some(choke) = choke_of(cx, target) else {
         return Step::Done("the choke is gone");
     };
-    let every = (num("repick_every_s") * 1000.0) as u32;
+    // The team's job ended: the spot is no longer held.
+    if matches!(target, TargetRef::ThreatSpot(_)) && choke.job.is_none() {
+        return Step::Done("the spot is no longer held");
+    }
     let reach = num("reach_m");
     match state {
+        // A job's pin has one slot a spot and no other half: a teammate by
+        // the spot (its flanker, most often) is no reason to move or end
+        // (the bench: pins ended "no spot apart from the other half" 3 s in).
         State::Going { spot, checked } | State::Hold { spot, checked, .. }
-            if cx.now >= *checked + every && crowded(cx, choke, *spot) =>
+            if check_apart(cx, *checked, *spot) && choke.job.is_none() && crowded(cx, &choke, *spot) =>
         {
             *checked = cx.now;
-            let Some(new) = pick(cx, choke, rng) else {
+            let Some(new) = pick(cx, &choke, rng) else {
                 return Step::Failed("no spot apart from the other half");
             };
             *state = State::Going {
@@ -255,21 +549,27 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
             Step::Continue(Intent::to(new, cx.pace_toward(new)).within(reach))
         }
         State::NoSpot => Step::Failed("no spot round the choke"),
-        State::Going { spot, .. } => {
+        State::Going { spot, checked } => {
+            // Its spot proved no way to: another of the fine ones (none:
+            // kept, and the think leaves the play, `goal_shut`).
+            if goals::repick_if_shut(cx, spot, || pick(cx, &choke, rng)) {
+                *checked = cx.now;
+            }
             let spot = *spot;
             let d = cx.me.feet.distance_xz(spot);
             if d <= reach {
-                let s = if cx.view.mode == Mode::TeamDeathmatch {
-                    rng.range(num("hold_tdm_min_s"), num("hold_tdm_max_s"))
-                } else {
-                    rng.range(num("hold_batteries_min_s"), num("hold_batteries_max_s"))
-                };
+                let (lo, hi) = cx.view.objective().by_mode(
+                    (num("hold_tdm_min_s"), num("hold_tdm_max_s")),
+                    (num("hold_batteries_min_s"), num("hold_batteries_max_s")),
+                    (num("hold_batteries_min_s"), num("hold_batteries_max_s")),
+                );
+                let s = rng.range(lo, hi);
                 *state = State::Hold {
                     spot,
                     until: cx.now + (s * 1000.0) as u32,
                     checked: cx.now,
                 };
-                return Step::Continue(Intent::stay().crouched().looking(Look::At(choke)));
+                return Step::Continue(Intent::stay().crouched().looking(Look::At(choke.at)));
             }
             let pace = if d < num("sneak_m") {
                 Pace::Sneak
@@ -282,8 +582,44 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
             if cx.now >= *until {
                 return Step::Done("held the crossfire");
             }
-            Step::Continue(Intent::stay().crouched().looking(Look::At(choke)))
+            Step::Continue(Intent::stay().crouched().looking(Look::At(choke.at)))
         }
+    }
+}
+
+/// [A192] The bench's Crossfire arrivals (test builds): a bot's walk to its spot ended there, kept apart from the bots'
+/// notes (which the decisions' digest hashes) and written by the bench's notes dump (`tests/tallies/carry.rs`).
+#[cfg(test)]
+pub mod bench {
+    use std::cell::RefCell;
+
+    thread_local! {
+        static ARRIVED: RefCell<Vec<(usize, u32)>> = const { RefCell::new(Vec::new()) };
+        static REFUSED: std::cell::Cell<[u64; 2]> = const { std::cell::Cell::new([0; 2]) };
+    }
+
+    /// A last known place a bot of `team` left out as a new crossfire's choke: not sensed within 15 s.
+    pub fn refused(team: u8) {
+        REFUSED.with(|r| {
+            let mut n = r.get();
+            n[usize::from(team & 1)] += 1;
+            r.set(n);
+        });
+    }
+
+    /// Those so far on this thread, by team.
+    pub fn refused_counts() -> [u64; 2] {
+        REFUSED.with(std::cell::Cell::get)
+    }
+
+    /// The bot at `place` reached its spot at `now`.
+    pub fn arrived(place: usize, now: u32) {
+        ARRIVED.with(|a| a.borrow_mut().push((place, now)));
+    }
+
+    /// The arrivals since the last take.
+    pub fn take() -> Vec<(usize, u32)> {
+        ARRIVED.with(|a| std::mem::take(&mut *a.borrow_mut()))
     }
 }
 
@@ -291,6 +627,8 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
 mod tests {
     use super::super::tests::Scenario;
     use super::*;
+    use crate::v026g::bots::know::Source;
+    use crate::v026g::bots::view::Mode;
 
     fn crossfires(s: &Scenario, place: Place) -> Vec<Candidate> {
         let mut out = Vec::new();
@@ -377,13 +715,254 @@ mod tests {
     }
 
     #[test]
+    fn a_running_crossfire_is_offered_on_its_own_choke_only() {
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        s.bot(0, 0, Vec3::new(30.0, 0.0, 35.0));
+        s.bot(2, 0, Vec3::new(20.0, 0.0, 35.0));
+        // An enemy heard 30 m off: his last place is a choke too.
+        s.enemy(5, 1, Vec3::new(60.0, 0.0, 35.0), Some(Source::Heard));
+        let all = crossfires(&s, 0);
+        let exit = TargetRef::Exit(0);
+        assert!(all.iter().any(|c| c.target == TargetRef::Place(5)), "{all:#?}");
+        assert!(all.iter().any(|c| c.target == exit), "{all:#?}");
+        // Running on the exit, it is not moved to his place.
+        s.current = Some((PlayKind::Crossfire, exit, s.view.clock));
+        let out = crossfires(&s, 0);
+        assert_eq!(out.len(), 2, "{out:#?}");
+        assert!(out.iter().all(|c| c.target == exit), "{out:#?}");
+    }
+
+    #[test]
+    fn a_crossfire_on_a_last_known_place_outlives_the_memory_of_him_only_when_the_switch_is_on() {
+        let place = TargetRef::Place(5);
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        s.bot(0, 0, Vec3::new(30.0, 0.0, 35.0));
+        s.bot(2, 0, Vec3::new(20.0, 0.0, 35.0));
+        s.enemy(5, 1, Vec3::new(60.0, 0.0, 35.0), Some(Source::Heard));
+        let at = s.cx(0).point_of(place).expect("his place is known");
+        // Running on it; the memory then forgets him (no track).
+        s.current = Some((PlayKind::Crossfire, place, s.view.clock));
+        let now = s.view.clock;
+        s.memory = Default::default();
+        let offered = |s: &Scenario| crossfires(s, 0).iter().any(|c| c.target == place);
+        // Without a held choke: no point, no choke, the play is no longer offered.
+        assert!(s.cx(0).point_of(place).is_none());
+        assert!(!offered(&s));
+        // With a held choke: kept where the play began, for crossfire_point_s.
+        s.held_choke = Some((5, at, now));
+        assert_eq!(s.cx(0).point_of(place), Some(at));
+        assert!(offered(&s));
+        // Another enemy's place is not that point.
+        assert!(s.cx(0).point_of(TargetRef::Place(6)).is_none());
+        // Past the cap it is gone again.
+        s.view.clock = now + (s.tuning.commit.crossfire_point_s * 1000.0) as u32 + 1;
+        assert!(s.cx(0).point_of(place).is_none());
+    }
+
+    /// The offer asks whether a fine spot exists; it says what the list does,
+    /// for every exit, with teammates near or far and with every spot proved
+    /// no way to (the list then empty).
+    #[test]
+    fn the_offer_finds_a_spot_when_the_list_has_one() {
+        for mate in [Vec3::new(20.0, 0.0, 38.0), Vec3::new(70.0, 0.0, 5.0)] {
+            let mut s = Scenario::field(Mode::TeamDeathmatch);
+            s.bot(0, 0, Vec3::new(25.0, 0.0, 35.0));
+            s.bot(2, 0, mate);
+            let mut any = 0;
+            for &choke in &s.tactics.exits(1).to_vec() {
+                let at = Choke { target: TargetRef::Exit(0), at: choke, job: None };
+                let list = fine_spots(&s.cx(0), &at);
+                assert_eq!(has_fine_spot(&s.cx(0), &at), !list.is_empty(), "{choke:?}");
+                any += list.len();
+                // Every one of them proved no way to: none left, both ways.
+                s.no_way_to = list.iter().map(|&at| (at, s.view.clock + 5_000)).collect();
+                assert!(fine_spots(&s.cx(0), &at).is_empty(), "{choke:?}");
+                assert!(!has_fine_spot(&s.cx(0), &at), "{choke:?}");
+                s.no_way_to.clear();
+            }
+            assert!(any > 0, "the scenario has fine spots");
+        }
+    }
+
+    #[test]
     fn of_two_bots_too_close_the_higher_place_picks_again() {
         let mut s = Scenario::field(Mode::TeamDeathmatch);
         let choke = s.tactics.exits(1)[0];
         let near = Vec3::new(choke.x - 20.0, 0.0, choke.z.min(38.0));
         s.bot(0, 0, near);
         s.bot(3, 0, near + Vec3::new(0.0, 0.0, -1.0));
-        assert!(crowded(&s.cx(3), choke, s.view.places[3].feet));
-        assert!(!crowded(&s.cx(0), choke, s.view.places[0].feet));
+        s.team.crossfiring = vec![(0, TargetRef::Exit(0)), (3, TargetRef::Exit(0))];
+        let choke = Choke { target: TargetRef::Exit(0), at: choke, job: None };
+        assert!(crowded(&s.cx(3), &choke, s.view.places[3].feet));
+        assert!(!crowded(&s.cx(0), &choke, s.view.places[0].feet));
+    }
+
+    /// [A192] A new crossfire goes on a last known place only while the team sensed
+    /// him within 15 s; a running one keeps its choke.
+    #[test]
+    fn a_new_crossfire_needs_a_place_sensed_within_15_s() {
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        s.bot(0, 0, Vec3::new(30.0, 0.0, 35.0));
+        s.bot(2, 0, Vec3::new(20.0, 0.0, 35.0));
+        s.enemy(5, 1, Vec3::new(60.0, 0.0, 35.0), Some(Source::Heard));
+        let place = TargetRef::Place(5);
+        assert!(crossfires(&s, 0).iter().any(|c| c.target == place), "heard 0.4 s ago: a choke");
+        s.view.clock += 16_000;
+        if s.cx(0).point_of(place).is_none() {
+            return; // the memory let him go: nothing left to gate
+        }
+        assert!(crossfires(&s, 0).iter().all(|c| c.target != place), "16 s on: no new crossfire there");
+        s.current = Some((PlayKind::Crossfire, place, s.view.clock - 2_000));
+        assert!(crossfires(&s, 0).iter().any(|c| c.target == place), "a running one keeps its choke");
+    }
+
+    /// [A192] A teammate by the choke on another play is no other half; one on a Crossfire of the same
+    /// choke is, at the point it means to be at (its claim).
+    #[test]
+    fn the_other_half_is_a_mate_on_the_same_choke_at_its_claimed_spot() {
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let at = s.tactics.exits(1)[0];
+        let near = Vec3::new(at.x - 20.0, 0.0, at.z.min(38.0));
+        s.bot(0, 0, near);
+        s.bot(3, 0, near + Vec3::new(0.0, 0.0, -1.0));
+        let choke = Choke { target: TargetRef::Exit(0), at, job: None };
+        assert!(halves(&s.cx(3), &choke).is_empty(), "a mate on no Crossfire is no half");
+        assert!(!crowded(&s.cx(3), &choke, s.view.places[3].feet));
+        s.team.crossfiring = vec![(0, TargetRef::Exit(1))];
+        assert!(halves(&s.cx(3), &choke).is_empty(), "a Crossfire of another choke is no half");
+        s.team.crossfiring = vec![(0, TargetRef::Exit(0))];
+        assert_eq!(halves(&s.cx(3), &choke), vec![(0, s.view.places[0].feet)], "no claim: where it stands");
+        assert!(crowded(&s.cx(3), &choke, s.view.places[3].feet));
+        // Its claim on the far side of the choke: apart.
+        let far = Vec3::new(2.0 * at.x - near.x, 0.0, 2.0 * at.z - near.z);
+        s.team.claim(0, far, s.view.clock);
+        assert_eq!(halves(&s.cx(3), &choke), vec![(0, far)]);
+        assert!(!crowded(&s.cx(3), &choke, s.view.places[3].feet));
+    }
+
+    /// [A192] A running crossfire checks it is apart only within `sneak_m` of its spot.
+    #[test]
+    fn the_apart_check_waits_for_the_spot() {
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let me = Vec3::new(10.0, 0.0, 10.0);
+        s.bot(0, 0, me);
+        s.view.clock += 10_000;
+        let far = me + Vec3::new(30.0, 0.0, 0.0);
+        let close = me + Vec3::new(5.0, 0.0, 0.0);
+        let now = s.cx(0).now;
+        assert!(!check_apart(&s.cx(0), now - 5_000, far), "not on the way");
+        assert!(check_apart(&s.cx(0), now - 5_000, close));
+        assert!(!check_apart(&s.cx(0), now - 1_000, close));
+    }
+
+    /// A spot its bot proved no way to is left for another fine one; with
+    /// none left it is kept, for the think to leave the play (`goal_shut`).
+    #[test]
+    fn a_spot_proved_no_way_to_is_left_for_another() {
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        s.bot(0, 0, Vec3::new(25.0, 0.0, 35.0));
+        s.bot(2, 0, Vec3::new(20.0, 0.0, 38.0));
+        let mut rng = Rng::new(2);
+        let exit = TargetRef::Exit(0);
+        s.current = Some((PlayKind::Crossfire, exit, s.view.clock));
+        let mut state = start(exit, &s.cx(0), &mut rng);
+        let State::Going { spot: first, .. } = state else {
+            panic!("{state:?}")
+        };
+        s.no_way_to = vec![(first, s.view.clock + 5_000)];
+        let st = step(&mut state, exit, &s.cx(0), &mut rng);
+        let State::Going { spot, .. } = state else {
+            panic!("{state:?}")
+        };
+        assert!(!s.cx(0).no_way_lately(spot), "{first:?} {spot:?}");
+        assert!(
+            matches!(st, Step::Continue(Intent { go: Go::To { at, .. }, .. }) if at == spot),
+            "{st:?}"
+        );
+        // Every spot proved no way to: kept.
+        let choke = s.tactics.exits(1)[0];
+        let until = s.view.clock + 5_000;
+        s.no_way_to = spots_by(&s.cx(0), &Choke { target: TargetRef::Exit(0), at: choke, job: None })
+            .iter()
+            .map(|&at| (at, until))
+            .collect();
+        step(&mut state, exit, &s.cx(0), &mut rng);
+        assert!(matches!(state, State::Going { spot: kept, .. } if kept == spot), "{state:?}");
+    }
+
+    #[test]
+    fn crossfire_offers_camp_high_route_anchors_when_no_track_choke_exists() {
+        use crate::v026g::bots::routes::{HumanRoute, RouteRole};
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        s.bot(0, 0, Vec3::new(30.0, 0.0, 35.0));
+        s.bot(2, 0, Vec3::new(20.0, 0.0, 35.0));
+        let vantage = Vec3::new(30.0, 0.0, 10.0);
+        assert!(s.tactics.exits(1).iter().all(|e| e.distance_xz(vantage) >= 15.0));
+        s.tactics.set_routes(vec![HumanRoute {
+            team: 0,
+            lives: 12,
+            reward: 2.0,
+            fight: 2.0,
+            points: vec![Vec3::new(15.0, 0.0, 10.0), vantage],
+            roles: vec![RouteRole::High],
+            ..Default::default()
+        }]);
+        let out = crossfires(&s, 0);
+        assert!(
+            out.iter().any(|c| matches!(c.target, TargetRef::Point(p) if p.distance_xz(vantage) < 0.5)),
+            "expected Camp/High anchor in Crossfire without active track: {out:#?}"
+        );
+        // With an active enemy track choke present, Crossfire focuses on the track rather than route anchors.
+        s.enemy(1, 1, Vec3::new(45.0, 0.0, 30.0), Some(Source::Heard));
+        let with_track = crossfires(&s, 0);
+        assert!(with_track.iter().any(|c| c.target == TargetRef::Place(1)));
+        assert!(!with_track.iter().any(|c| matches!(c.target, TargetRef::Point(p) if p.distance_xz(vantage) < 0.5)));
+    }
+
+    #[test]
+    fn crossfire_camp_high_anchors_apply_score_factor_and_cap_at_two() {
+        use crate::v026g::bots::routes::{HumanRoute, RouteRole};
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        s.bot(0, 0, Vec3::new(30.0, 0.0, 20.0));
+        s.bot(2, 0, Vec3::new(20.0, 0.0, 20.0));
+        let mk = |vantage: Vec3, reward: f32, roles: Vec<RouteRole>| HumanRoute {
+            team: 0,
+            lives: 12,
+            reward,
+            fight: reward,
+            points: vec![Vec3::new(15.0, 0.0, 15.0), vantage],
+            roles,
+            ..Default::default()
+        };
+        let p1 = Vec3::new(26.0, 0.0, 4.0);
+        let p2 = Vec3::new(26.0, 0.0, 20.0);
+        let p3 = Vec3::new(24.0, 0.0, 36.0);
+        let p4 = Vec3::new(46.0, 0.0, 4.0);
+        s.tactics.set_routes(vec![
+            mk(p1, 1.0, vec![RouteRole::Camp]),
+            mk(p2, 2.0, vec![RouteRole::Camp]),
+            mk(p3, 3.0, vec![RouteRole::High]),
+            mk(p4, 4.0, vec![RouteRole::High]),
+        ]);
+        let out = crossfires(&s, 0);
+        let points: Vec<&Candidate> = out.iter().filter(|c| matches!(c.target, TargetRef::Point(_))).collect();
+        // At most 2 anchors x 2 crossfire halves = 4 Point candidates.
+        assert!(
+            !points.is_empty() && points.len() <= 4,
+            "expected at most 2 Camp/High anchors (4 half-slots), got {}: {points:#?}",
+            points.len()
+        );
+        // Verify score factor (0.82) relative to raw candidate before `weighed`.
+        let first = points[0];
+        let raw = s
+            .cx(0)
+            .candidate(PlayKind::Crossfire, first.target, first.slot.map(|k| k.key))
+            .expect("raw candidate");
+        assert!(
+            (first.score.get() - raw.score.get() * CAMP_HIGH_SCORE_FACTOR).abs() < 1e-4,
+            "got {}, expected {}",
+            first.score.get(),
+            raw.score.get() * CAMP_HIGH_SCORE_FACTOR
+        );
     }
 }

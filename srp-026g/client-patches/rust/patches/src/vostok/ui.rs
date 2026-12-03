@@ -77,6 +77,16 @@ pub struct GameWorldUi<'t> {
 }
 
 impl<'t> GameWorldUi<'t> {
+    /// The hud a site of `vostok` holds, alive on the hook's thread for `'t`.
+    pub(super) fn of(this: raw::GameWorldUi, _: &'t Thread) -> GameWorldUi<'t> {
+        GameWorldUi { this, thread: PhantomData }
+    }
+
+    /// Its handle, for `vostok`'s own reads.
+    pub(super) fn raw(&self) -> raw::GameWorldUi {
+        self.this
+    }
+
     /// The hud's game world (+18h).
     pub fn game_world(&self, thread: &'t Thread) -> Option<super::world::GameWorld<'t>> {
         // SAFETY: the live ui's world, alive while the hud is.
@@ -116,6 +126,27 @@ impl<'t> GameWorldUi<'t> {
         // while it runs on the game's thread.
         let this = unsafe { raw::site::game_world_ui_welcome::ui(ctx) }?;
         Some(GameWorldUi { this, thread: PhantomData })
+    }
+
+    /// At `update_ui.between_ticks` (update_ui between its 25 Hz ticks: EDI the ui).
+    pub fn at_between_ticks(ctx: &'t Context<'_>) -> Option<GameWorldUi<'t>> {
+        // SAFETY: the context is this site's: EDI update_ui's hud, alive
+        // while it runs on the game's thread.
+        let this = unsafe { raw::site::update_ui_between_ticks::ui(ctx) }?;
+        Some(GameWorldUi { this, thread: PhantomData })
+    }
+
+    /// At `update_ui.replay_advance` (its tick at the replay movie's advance: EDI the ui).
+    pub fn at_replay_advance(ctx: &'t Context<'_>) -> Option<GameWorldUi<'t>> {
+        // SAFETY: as at_between_ticks.
+        let this = unsafe { raw::site::update_ui_replay_advance::ui(ctx) }?;
+        Some(GameWorldUi { this, thread: PhantomData })
+    }
+
+    /// Whether a replay's controls are shown (+2DDh, show_replay_ui's).
+    pub fn replay_controls_shown(&self) -> bool {
+        // SAFETY: the ui is alive for the hook; a byte of it.
+        unsafe { read(self.this.replay_controls_shown()) != 0 }
     }
 
     /// The place the hud shows the match of (its state's first byte, which

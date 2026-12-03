@@ -29,7 +29,8 @@ release makes them again from its own patches. Writes <out>/ anew:
   data's icon to faction_id; ButtonIconCenter: icon.gotoAndStop(icon)), in
   its colours;
 - maps/<level>_<weather>.webp: the picture the rooms draw a map with, small (128x72): the
-  library bitmap the lobby's table tables/survarium/rooms/MapRenders.tsv names for the level
+  picture (the lobby's pictures/<name>.jpg or .png, its loading screen's) the lobby's table
+  tables/survarium/rooms/MapRenders.tsv names for the level
   (match_making_params.map_id) and weather (map_weather_id), by the rule of the rooms' own
   RoomsLook.renderClass, which reads the same table; one for every level and weather that has a
   picture, so the site's match lists and the rooms cannot part;
@@ -39,6 +40,19 @@ release makes them again from its own patches. Writes <out>/ anew:
   lobby's bitmaps/<class>.png, the ones the movie is built with; and modes/twist-<lobby mode>.webp,
   the frame SrvGameModeIcons.forTwist shows for a free-for-all's twist (its lobby mode number),
   in their colours;
+- tiles/: the pictures of the wiki index's tiles that the sets above have too small for a tile
+  (about 196x116 CSS pixels): tiles/maps.webp and tiles/maps@2x.webp, level 1's day picture
+  (the Maps tile's, as maps/1_1) covering 220x124 and 440x248 from the 1920-wide bitmap; and
+  tiles/quests.webp, the four factions' emblems side by side as the lobby's factionIconsBig has
+  them (66x66 cells, IconContainer("factionIconsBig", 66, 66, ..., 2, 2): the middle column
+  is their normal state), at their own size: the quest window's faction tab draws a 38x51
+  bitmap, which no tile could show sharp;
+- camos/<row>_<column>.webp and decals/<row>_<column>.webp: each cell of the camouflage (72x72) and
+  decal (82x82) atlases that a camouflage's or decal's config (item_category 25, 26) names by its
+  `ui_desc.icon` [row, column], from 1: the lobby's own cut (ItemFactory.createBaseItem:
+  IconContainer("camo", 72, 72, ...) and ("decals", 82, 82, ...), iconId = (column - 1) * rows +
+  row - 1, column-major); one file a cell, so items that share a cell share it (the 1,000 number
+  decals' one icon), lossy (`photo`); a named cell with nothing drawn in it stops the build;
 - files.rs: those files, for the server's include (servers/web-server/src/icons.rs).
 
 The modification and filter icons are light glyphs with a dark drop shadow.
@@ -77,6 +91,9 @@ FILTER_FRAME = 300
 QUEST_ICONS = (("SrvQuestSideRenderer", "questIcon", "quests", 64),
                ("SrvQuestFactionTab", "icon", "factions", 96))
 TYPES = {"webp": "image/webp"}
+# The cosmetics' atlases (LobbyMenu.as: IconContainer("camo", 72, 72, ...), ("decals", 82, 82, ...)),
+# by item_category: (folder, the bitmap's class in FFDec's export `<id>_<class>.png`, cell side).
+COSMETICS = {25: ("camos", "LobbyMenu_CamoIcons", 72), 26: ("decals", "LobbyMenu_DecalsIcons", 82)}
 
 
 def load(json_dir, name):
@@ -119,6 +136,14 @@ def glyph(image):
 def webp(image):
     data = io.BytesIO()
     image.save(data, "WEBP", lossless=True, quality=100, method=6, exact=True)
+    return data.getvalue()
+
+
+def photo(image):
+    """A camouflage's or decal's icon: cloth and print, lossy (a third of the lossless size, the
+    same at 72 pixels), its alpha whole."""
+    data = io.BytesIO()
+    image.save(data, "WEBP", quality=90, alpha_quality=100, method=6)
     return data.getvalue()
 
 
@@ -216,25 +241,18 @@ MAP_SIZE = (128, 72)
 MAP_LEVELS = range(1, 128)
 
 
-def map_pictures(lobby, images):
+def map_pictures(lobby):
     """{(level, weather): picture} by the rooms' rule (RoomsLook.renderClass) over the lobby's
     table MapRenders.tsv: ONE's picture whatever the weather; else LIKE's name, or `Level<level>`,
-    with the weather's word, its day one for a weather it has none of. `images`: FFDec's export of
-    the movie's bitmaps (`<character id>_<class name>.<type>`); a level with no picture is not
-    there."""
+    with the weather's word, its day one for a weather it has none of. The pictures are the lobby's
+    pictures/<name>.jpg or .png; a level with no picture is not there."""
     _, table = read_table(lobby / "tables" / "survarium" / "rooms" / "MapRenders.tsv")
     lists = {}
     for name, key, value in table:
         lists.setdefault(name, {})[int(key)] = value
     weathers, like, one = lists["WEATHERS"], lists.get("LIKE", {}), lists.get("ONE", {})
-    exported = {}
-    for path in images.iterdir():
-        match = re.fullmatch(r"\d+_(\w+)\.(?:png|jpg|jpeg)", path.name)
-        if match:
-            # The original movie's bitmaps are exported under their name twice (`Level1_day_Level1_day`).
-            name = match.group(1)
-            half = name[:len(name) // 2]
-            exported[half if name == f"{half}_{half}" else name] = path
+    exported = {path.stem: path for path in (lobby / "pictures").iterdir()
+                if path.suffix in (".jpg", ".png") and not path.name.endswith(".alpha.png")}
     found = {}
     for level in MAP_LEVELS:
         for weather, word in weathers.items():
@@ -248,8 +266,26 @@ def map_pictures(lobby, images):
                 found[level, weather] = picture
     missing = sorted(name for name in one.values() if name not in exported)
     if missing:
-        raise SystemExit(f"MapRenders.tsv names pictures the movie has not: {', '.join(missing)}")
+        raise SystemExit(f"MapRenders.tsv names pictures the lobby's pictures/ has not: {', '.join(missing)}")
     return found
+
+
+# The wiki index's tiles (servers/web-server/src/wiki.rs `sections`).
+TILE_MAP = (1, 1)
+TILE_MAP_SIZE = (220, 124)
+FACTION_ATLAS = "3274_LobbyMenu_FactionIconsBig.png"
+FACTION_CELL, FACTION_STEP, FACTION_COLUMN = 66, 68, 1
+TILE_FACTIONS = range(1, 5)
+TILE_GAP = 8
+
+
+def faction_row(atlas):
+    """The factions' emblems (rows TILE_FACTIONS of the atlas, its FACTION_COLUMN) in a row."""
+    row = Image.new("RGBA", (len(TILE_FACTIONS) * (FACTION_CELL + TILE_GAP) - TILE_GAP, FACTION_CELL))
+    for at, faction in enumerate(TILE_FACTIONS):
+        left, top = FACTION_COLUMN * FACTION_STEP, faction * FACTION_STEP
+        row.paste(atlas.crop((left, top, left + FACTION_CELL, top + FACTION_CELL)), (at * (FACTION_CELL + TILE_GAP), 0))
+    return row
 
 
 def covered(image, size):
@@ -305,6 +341,31 @@ def main():
     if missing:
         raise SystemExit(f"no lobby icon for {', '.join(missing)}")
 
+    # The camouflages' and decals' cells, each once.
+    for category, (folder, cls, side) in COSMETICS.items():
+        found = [path for path in args.images.iterdir() if re.fullmatch(rf"\d+_{cls}\.png", path.name)]
+        if len(found) != 1:
+            raise SystemExit(f"{args.images}: {len(found)} exported bitmaps of {cls}, not one")
+        atlas = Image.open(found[0]).convert("RGBA")
+        rows_, columns = atlas.height // side, atlas.width // side
+        cells = {}
+        for item in dictionary:
+            if item["item_category"] != category:
+                continue
+            config = load(args.json, item["cfg_name"].replace("/", "__") + ".json")
+            icon = config.get("ui_desc", {}).get("icon")
+            if not (isinstance(icon, list) and len(icon) == 2 and all(isinstance(n, int) for n in icon)):
+                raise SystemExit(f"{item['name']}: ui_desc.icon is {icon!r}, no [row, column]")
+            cells.setdefault(tuple(icon), item["name"])
+        for (row, column), name in sorted(cells.items()):
+            if not (1 <= row <= rows_ and 1 <= column <= columns):
+                raise SystemExit(f"{name}: icon [{row}, {column}] is outside {cls}'s {rows_}x{columns} cells")
+            left, top = (column - 1) * side, (row - 1) * side
+            cell = atlas.crop((left, top, left + side, top + side))
+            if cell.getchannel("A").getbbox() is None:
+                raise SystemExit(f"{name}: icon [{row}, {column}] of {cls} is empty")
+            write(f"{folder}/{row}_{column}.webp", photo(cell))
+
     atlas = Image.open(args.images / MOD_ATLAS).convert("RGBA")
     cells = atlas.height // MOD_CELL
     shown = {row["ui_desc"]["icon"] for row in rows(
@@ -341,21 +402,29 @@ def main():
             write(f"modes/twist-{number}.webp", webp(mode_square(pictures[frame])))
 
     small = {}
-    for (level, weather), picture in sorted(map_pictures(args.lobby, args.images).items()):
+    pictures = map_pictures(args.lobby)
+    for (level, weather), picture in sorted(pictures.items()):
         if picture not in small:
             data = io.BytesIO()
             covered(Image.open(picture).convert("RGB"), MAP_SIZE).save(data, "WEBP", quality=82, method=6)
             small[picture] = data.getvalue()
         write(f"maps/{level}_{weather}.webp", small[picture])
 
+    whole = Image.open(pictures[TILE_MAP]).convert("RGB")
+    for name, scale in (("maps", 1), ("maps@2x", 2)):
+        data = io.BytesIO()
+        covered(whole, (TILE_MAP_SIZE[0] * scale, TILE_MAP_SIZE[1] * scale)).save(data, "WEBP", quality=85, method=6)
+        write(f"tiles/{name}.webp", data.getvalue())
+    write("tiles/quests.webp", webp(faction_row(Image.open(args.images / FACTION_ATLAS).convert("RGBA"))))
+
     (out / "files.rs").write_text(
         "// Built by srp-026g/scripts/wiki/build_icons.py; do not edit. The wiki's icons.\n"
         "files! {\n" + "".join(f'    "{path}" => "{kind}",\n' for path, kind in sorted(files.items())) + "}\n")
     total = sum((out / path).stat().st_size for path in files)
     counts = {kind: sum(path.startswith(kind + "/") for path in files)
-              for kind in ("items", "mods", "groups", "quests", "factions", "maps", "modes")}
+              for kind in ("items", "mods", "groups", "quests", "factions", "maps", "modes", "camos", "decals")}
     print(f"{out}: {counts['items']} items, {counts['mods']} modification, {counts['groups']} group, "
-          f"{counts['quests']} quest and {counts['factions']} faction icons, {counts['maps']} map pictures, {counts['modes']} mode icons, "
+          f"{counts['quests']} quest and {counts['factions']} faction icons, {counts['maps']} map pictures, {counts['modes']} mode icons, {counts['camos']} camouflage and {counts['decals']} decal icons, "
           f"{total / 1024:.0f} KB")
 
 

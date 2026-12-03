@@ -6,6 +6,13 @@ edition.workspace = true
 [lints]
 workspace = true
 
+[features]
+# TEST ONLY (grid-record.md J0): the jump test for the real client. Off by default, so normal and live builds do not compile it.
+jump-test = []
+# TEST ONLY (`bots/client_tests`): the client-test runner, inert unless `SRP_CLIENT_TEST=<plan>` is set on a local server. Off by
+# default, so normal and live builds do not compile it, and a server built without it refuses to start with the variable set.
+client-test = []
+
 [dependencies]
 crc32fast = { workspace = true }
 # The voice wire's channel byte, as the games' DLL has it (`v026g::voice`).
@@ -17,6 +24,8 @@ mapdata = { path = "../../crates/mapdata" }
 # SHA-256 of a replay file (`v026g::replay`): its sidecar, the updater's check.
 openssl = { workspace = true }
 serde_json = { workspace = true }
+# `srp-history-backfill`: a copy of srp.db and the bundle it writes.
+rusqlite = { workspace = true }
 
 session = { workspace = true }
 survarium = { workspace = true }
@@ -26,10 +35,16 @@ vostok = { workspace = true }
 # check the game itself runs (exe patch 87), one crate for both.
 world-frame = { workspace = true }
 srp-validate = { workspace = true }
+# The files a match checks (`resource_checks`), as the game data names them.
+resources-db = { workspace = true }
 # Artifact Hunt's rule: its end in a trusted world (`game.rs::observe`).
 artefact-hunt-rule = { workspace = true }
+# Client patch 274's recoil rule: the bots' own weapons kick as the clients' do (their configs' values).
+recoil = { path = "../../crates/recoil" }
 # Client patch 85's pickup command, checked as the clients check it.
 weapon-pickup = { path = "../../crates/weapon-pickup" }
+# [body physics S3] The one model of the client's body: the bots' reckoning moves by it (`bots::body`), as the bench's stand-in does.
+client-body = { path = "../../crates/client-body" }
 # Client patch 180's throw-back command (Return to Sender), checked against the kits' skills.
 technical-skills = { path = "../../crates/technical-skills" }
 
@@ -38,8 +53,14 @@ technical-skills = { path = "../../crates/technical-skills" }
 libc = { workspace = true }
 
 [dev-dependencies]
+# [CPU hot paths] mapdata's items by their tokens, for the copy guard of the bots' runtime copies of mapdata's search
+# (`bots::tests::hot_paths::hot_copies_follow_their_originals`).
+mapdata-srchash = { path = "../../crates/mapdata-srchash" }
 # Sessions without a sign-in, for the tests (`SessionStore::create_session`).
 session = { workspace = true, features = ["test-support"] }
+# A patched copy of the game data (`GameData::laid_over`, `weapons::fixtures`) for the
+# test that a patched value reaches the bots' numbers (`bots::tests::weapon_data`).
+survarium ={ workspace = true, features = ["fixtures", "test-support"] }
 
 # Exercise the shipped codec/jitter implementation through the real voice relay.
 skhid-voice = { path = "../../client-voice" }

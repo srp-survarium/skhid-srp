@@ -21,7 +21,22 @@ the configs read by `survarium::v026g::artefacts`): each artefact's passive and
 active with its numbers, active time, cooldown, weight and skill, the rules of
 carrying several (exe patches 54 and 109, `docs/notes/artefacts.md`) and the
 artefact tree's skills. Its icons are the lobby's, made with the wiki's
-(`build_icons.py`).
+(`build_icons.py`). Its "Power per activation" (`#wear`) says the wear rule in
+two sentences (`docs/notes/artefacts.md`, "Wear from activation": each successful
+activation leaves a copy 80% of its power) and gives the power after 0 to 10
+activations; under it each kind's name opens its table, closed at first, with the
+site's opener (`.stats-opener`, the stats' Maps board's "Modes (n) ▾"), and the
+finer points as notes under the table. A table holds what wears: the config's numbers at the power
+of `srp_validate::world::ArtefactWear` (the rule's own code), as the patch scales
+them (`at_power`, `spring_value`, `heal_amount`). Active time, cooldown, weight
+and the injuries cured do not wear and are left out of those tables.
+
+The camouflages and decals (`/wiki/camouflages`, `/wiki/decals`) have no build step but their
+icons: the web server makes them from its game data (`servers/web-server/src/cosmetics.rs`), every
+item of `items_dict` category 25 or 26 with how a player gets it as srp gives it (the price list the
+lobby is sent, the drop tables, the number decals' grant), grouped by that, and what takes it
+(`camo_available`, `decal_available`, `modifications::cosmetic_slots`). The icons are the cells of the
+lobby's camouflage and decal atlases each config names (`ui_desc.icon`), cut by `build_icons.py`.
 
 The weapons section is a searchable weapon catalogue with class filters,
 sorting and expandable weapon stats. Both pages are one copy for every language
@@ -49,7 +64,9 @@ with its card (hover, keyboard focus or a tap). A setup is the aim (from the hip
 aiming in, fully aimed), the stance (standing, walking, crouching, crouch-walking,
 sprinting, jumping), broken arms, the ranks of the skills that change the spread or
 the kick, and a row per modification kind and piece that can have it: the weapon's
-(its kick ranges, the cook's type 2), and each armour slot whose items roll it or come
+(the cook's type 2 on its own values: Weapon recoil its kick ranges, Dispersion its
+`dispersion/base_dispersion`, the base every bullet's spread has, all of it fully
+aimed; `gen_calc_data.py` `WEAPON`), and each armour slot whose items roll it or come
 with it, the pieces adding up in the kit's player modifier (as `apply_modifier` takes
 the sum). A Skhid item has no defects: srp rolls none. The kit's recoil modifier (18)
 scales each axis's step a shot, the camera shake's too (`recoil.js`). `spread.js`
@@ -94,11 +111,17 @@ A side's **custom gun** (the panel under its setup) is its weapon with any of
 those values the visitor's own: the recoil numbers by the config's keys, and
 each motion's peak, which scales the weapon's own curve or, where it has none,
 a standard one (to its peak in the pass's first fifth, back by its end). The
-same weapon in both slots compares it with its custom gun.
+same weapon in both slots compares it with its custom gun. Each field's name (with its unit) opens a
+card, as a setup row's does: what the player sees change and which way is more, and where the value
+enters the rule its formula (MathML, named by the fields' own labels, set smaller to fit the card); the
+top kick's numbers and the climb limit show their degrees of view (60 / 63.735 a number). Fields of a
+kind start a row of their own (a min and its max one cell); a row's columns are as wide as its longest
+name, which never breaks its line.
 
-`recoil.js` models the native shot, ramp and recovery operations at 50 ms ticks,
-matching the research reference in `match-server/.../bots/recoil.rs`. Weapon
-parameters all come from the dataset. The fixed animation normalization factors
+`recoil.js` models the recoil as exe patch 274 runs it (the `recoil` crate,
+`docs/notes/recoil.md`) at 50 ms ticks: every kick whole, the recovery after the
+trigger is let go, and a weapon's own values where its config has them (a custom
+gun has a field for each). Weapon parameters all come from the dataset. The fixed animation normalization factors
 63.735 / 21.48 come from the executable. Random samples use a repeatable xorshift
 seed, not the native generator. This is a recoil model, not a bullet-impact
 prediction: no mouse compensation or confirmed horizontal screen projection. Next shot, reset and timeline
@@ -170,7 +193,10 @@ EN/UK, expanded rows, mobile sizing, images and the site's CSP. It saves review
 screenshots to `/tmp/wiki-weapons-review`.
 
 Focused model checks: `node scripts/wiki/test_recoil.mjs servers/web-server/damage/calc.js`
-and `python3 -m unittest discover -s scripts/wiki -p 'test_*.py'` from `srp-026g`.
+and `python3 -m unittest discover -s scripts/wiki -p 'test_*.py'` from `srp-026g`. `tools/check`
+runs them as `wiki-model` (the models and the released data's weapons and modification rows) and
+`wiki-stats`, and the browser check as `wiki-browser` (`tools/checks/wiki_browser.sh`: its own
+preview, Firefox and ports).
 
 ## Icons
 
@@ -188,7 +214,15 @@ gives an address with its `?v=` hash):
   (FilterItemCatRenderer's `itemIcon`, sprite 1125, frame 300 + the icon of
   that category's filter in the lobby's table
   `flash/lobby_menu/tables/survarium/data/ShopFilters.tsv`, the one the movie
-  is built with).
+  is built with);
+- `tiles/`: the index's tile pictures that the other sets have too small for
+  a tile: `maps.webp` and `maps@2x.webp` (the Maps tile, a `srcset`), level
+  1's day picture from its 1920-wide bitmap, and `quests.webp`, the four
+  factions' emblems from the lobby's `factionIconsBig` atlas at their own
+  66x66 (the faction tab's emblem is a 38x51 bitmap).
+
+The other bitmap tiles' pictures have no larger source in the game: an item's
+171x83 atlas cell, a mode's 61x56 icon, and the skills page's own icon.
 
 The modification and group icons are written white, with the glyph's
 brightness as alpha (their baked drop shadow drops out), for the page to
@@ -219,7 +253,8 @@ by set (a faction's tier: `<family>_<slot>_<tier>` configs) or slot.
 quests page: one page, a section a mode in the lobby's order, each with its
 anchor (`#team-deathmatch`, `#protective-device`, `#chargers`, `#blackout`,
 `#research`, `#free-for-all`, `#freeze-tag`, `#artifact-hunt`) and the free-for-all's
-versions under it (`#racket`, `#saloon`, `#saloon-winchester`, `#roulette`). A
+versions under it, a plaque each, the plain one's first (`#plain`, `#racket`, `#saloon`,
+`#saloon-winchester`, `#roulette`, `#pistols`). A
 section has the mode's loading-screen icon (`icons/modes/`, above), its game
 name, the rooms that offer it, its rules a short line each, and its maps with
 their weathers, each linked to the Maps tab (`#<project folder>/<mode>`) when
@@ -233,7 +268,7 @@ the tab has it. Nothing in it is typed in that the server has:
   constants (`srp_validate::world::freeze`);
 - a free-for-all's versions: their shares (`twist::SHARES`), Racket's guns and
   sight (`racket`), Saloon's (`cowboy`), Roulette's kits, bands and pistol share
-  (`roulette`);
+  (`roulette`), Pistols' kits and each band's pistols (`pistols`);
 - the rooms: the running lobby's pools (`SRP_MATCH_MAPS`,
   `SRP_ROOMS_EXTRA_MAPS`; srp hands them to the page as `web_server::Pools`):
   a mode is public with a map of the match pool, private only with an

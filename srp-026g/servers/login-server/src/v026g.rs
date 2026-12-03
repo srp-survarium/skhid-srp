@@ -1,5 +1,5 @@
-//! The login server of the 0.26g client (build 2777, January 2015), beside
-//! 0.21d's in `lib.rs`. What differs (`docs/notes/login_chat.md`
+//! The login server of the 0.26g client (build 2777, January 2015). What
+//! differs from 0.21d's (`srp-021d`; `docs/notes/login_chat.md`
 //! §4): the version, the password message (a SHA-1 digest, with the password
 //! itself only when it was typed), the answer (the session and the lobby's
 //! UDP address, no browser server) and the numbers of the refusals. The
@@ -12,12 +12,21 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use ban_reason::{BanEnd, BanReason, BanTold};
-use session::{SESSION_IDLE_LIMIT, SessionStore, SignInError};
+use session::client_text::Escaped;
+use session::{SESSION_IDLE_LIMIT, SessionStore, SignInError, UserName};
 use vostok::config::{self, ServerConfig};
 
+use super::admission::{AddressPlace, Admission, Admitted, Refusals, Slot};
 use super::sealed::{self, Sealed, ServerKey};
+use super::timed::{CONNECTION_TIME, Timed};
 use udp_transport::relay::{Peer, Relays, Route};
 use super::{COLLECT_INTERVAL, GONE_CHECK_INTERVAL, parse_sign_in, read_message, sign_in_length};
+
+/// The stack of a connection's thread (not the default 2 MiB). A sign-in's
+/// deepest is its handshake and the password hash under it, a route
+/// check's its 16 KiB buffer: this module's tests, which take every path,
+/// pass with 32 KiB built for release and 96 KiB unoptimized (not 64).
+const HANDLER_STACK: usize = 256 << 10;
 
 /// The version field of a 0.26g sign-in (`sign_in_on_connected` 0x3807D0
 /// copies it from 0x9DAE98 into 12 zeroed bytes).
@@ -119,12 +128,12 @@ pub struct RevisionGate {
 }
 
 impl RevisionGate {
-    fn refuses(&self, revision: u8, user_name: &str) -> bool {
+    fn refuses(&self, revision: u8, user_name: &UserName) -> bool {
         revision < self.min
             && !self
                 .exempt
                 .iter()
-                .any(|name| name.eq_ignore_ascii_case(user_name))
+                .any(|name| name.eq_ignore_ascii_case(user_name.as_str()))
     }
 }
 
@@ -337,6 +346,8 @@ fn accept(
     }
     let gate = Arc::new(gate);
     let relays = Arc::new(relays);
+    let admission = Admission::new();
+    let mut no_thread = Refusals::default();
 
     for stream in listener.incoming() {
         let stream = match stream {
@@ -347,23 +358,74 @@ fn accept(
                 continue;
             }
         };
+        let accepted = Instant::now();
+        let Ok(from) = stream.peer_addr() else {
+            continue;
+        };
+        // Over a limit: closed as it is dropped, unread. A direct client's
+        // address is known now, before its thread; a relay's client's once
+        // the relay's header is read.
+        let arrival = if relays.is_relay(from) {
+            Arrival::Relayed
+        } else {
+            match admission.address(from.ip(), accepted) {
+                Some(place) => Arrival::Direct(place),
+                None => continue,
+            }
+        };
+        let Some(slot) = admission.enter(&stream, accepted) else {
+            continue;
+        };
         let (store, key, gate) = (store.clone(), key.clone(), gate.clone());
-        let relays = relays.clone();
-        std::thread::spawn(move || {
-            if std::panic::catch_unwind(|| handle_client(&store, &key, lobby, &gate, &relays, stream))
-                .is_err()
-            {
+        let (relays, admission) = (relays.clone(), admission.clone());
+        let handler = move || {
+            let handled = std::panic::catch_unwind(|| {
+                let entry = Entry {
+                    slot,
+                    arrival,
+                    accepted,
+                };
+                handle_client(&store, &key, lobby, &gate, &relays, &admission, entry, stream);
+            });
+            if handled.is_err() {
                 log::error!("Connection handler panicked; dropped the connection");
             }
-        });
+        };
+        // Not spawned: the connection and its places go with the handler.
+        if let Err(error) = std::thread::Builder::new()
+            .name("login connection".to_owned())
+            .stack_size(HANDLER_STACK)
+            .spawn(handler)
+            && let Some(failed) = no_thread.refuse(Instant::now())
+        {
+            log::error!(
+                "No thread for a login connection: {error} ({failed} since this was last said, \
+                 once a minute)"
+            );
+        }
     }
     Ok(())
 }
 
+/// Where a connection's address limits stand when its thread starts.
+enum Arrival {
+    /// A client's own: its place is taken.
+    Direct(AddressPlace),
+    /// A relay's: its client is told by the relay's header.
+    Relayed,
+}
+
+/// A connection accepted at `accepted`, with its place among all.
+struct Entry {
+    slot: Slot,
+    arrival: Arrival,
+    accepted: Instant,
+}
+
 /// End the sessions nothing was seen of for too long, as 0.21d's
-/// `run_presence` does between its pings. The 0.26g client sends the login
-/// server nothing once signed in, so a session is seen only through its
-/// lobby and match connections (`SessionStore::hold`, `touch`,
+/// `run_presence` (`srp-021d`) does between its pings. The 0.26g client
+/// sends the login server nothing once signed in, so a session is seen only
+/// through its lobby and match connections (`SessionStore::hold`, `touch`,
 /// `seen_in_match`); one whose client never reached the lobby ends here.
 pub fn run_collector(store: Arc<SessionStore>) {
     let mut next_collect = Instant::now() + COLLECT_INTERVAL;
@@ -391,14 +453,21 @@ pub fn run_collector(store: Arc<SessionStore>) {
     }
 }
 
+/// One connection: it has [`crate::timed::FIRST_BYTES_TIME`] from its accept for what a
+/// game sends at once, and ends [`CONNECTION_TIME`] after it at the latest.
+#[expect(clippy::too_many_arguments)]
 fn handle_client(
     store: &SessionStore,
     key: &ServerKey,
     lobby: Lobby,
     gate: &RevisionGate,
     relays: &Relays,
+    admission: &Admission,
+    entry: Entry,
     mut stream: TcpStream,
 ) {
+    // A relay's own header first (it waits 10 s at most): the client behind
+    // it is the one its connection counts for. A direct client has none.
     let peer = match relays.accept(&mut stream) {
         Ok(peer) => peer,
         Err(error) => {
@@ -406,16 +475,26 @@ fn handle_client(
             return;
         }
     };
-    if stream.set_read_timeout(Some(std::time::Duration::from_secs(10))).is_err() {
-        return;
-    }
+    let address = match entry.arrival {
+        Arrival::Direct(place) => place,
+        // Over its address's limits: closed unread.
+        Arrival::Relayed => match admission.address(peer.ip(), Instant::now()) {
+            Some(place) => place,
+            None => return,
+        },
+    };
+    let admitted = Admitted::new(entry.slot, address);
+    let mut stream = Timed::new(stream, admitted, entry.accepted);
     let mut request_type = [0_u8];
     if let Err(error) = io::Read::read_exact(&mut stream, &mut request_type) {
         log::info!("Login connection closed before its request: {error}");
         return;
     }
     if request_type[0] == udp_transport::relay::PROBE_PREFIX[0] {
-        let _ = echo_probe(stream, request_type[0]);
+        let start = Instant::now();
+        let probe = echo_probe(stream, request_type[0]);
+        let seconds = start.elapsed().as_secs_f64();
+        log::info!("Route check from {peer}: {seconds:.1} s, {probe}");
         return;
     }
     // The 0.26g client connects only to sign in: it signs out without a word
@@ -424,44 +503,77 @@ fn handle_client(
         handle_sign_in(store, key, lobby, gate, peer, stream);
     } else {
         log::warn!(
-            "Unknown login request type {}; dropped the connection",
+            "Unknown login request type {} from {peer}; dropped the connection",
             request_type[0]
         );
     }
 }
 
+/// A route check's bytes echoed and how it ended.
+struct Probe {
+    echoed: u64,
+    end: ProbeEnd,
+}
+enum ProbeEnd {
+    /// All of `PROBE_BYTES`, the check's whole.
+    Whole,
+    /// The client closed before.
+    Closed,
+    /// Its first bytes are not the check's.
+    NotAProbe,
+    /// A read or write failed, or the connection's time ran out.
+    Failed(io::Error),
+}
+impl std::fmt::Display for Probe {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} bytes echoed, ", self.echoed)?;
+        match &self.end {
+            ProbeEnd::Whole => f.write_str("whole"),
+            ProbeEnd::Closed => f.write_str("closed by the client before the whole"),
+            ProbeEnd::NotAProbe => f.write_str("not a route check"),
+            // The deadline, or a socket timeout set to the time left to it.
+            ProbeEnd::Failed(error)
+                if matches!(error.kind(), io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock) =>
+            {
+                write!(f, "cut at {} s", CONNECTION_TIME.as_secs())
+            }
+            ProbeEnd::Failed(error) => write!(f, "{error}"),
+        }
+    }
+}
+
 /// The updater's route check: its bytes echoed as they come, so never more
-/// than were sent, up to `PROBE_BYTES` and for `PROBE_TIME` at most.
-fn echo_probe(mut stream: TcpStream, first: u8) -> io::Result<()> {
-    use udp_transport::relay::{PROBE_BYTES, PROBE_PREFIX};
-    const PROBE_TIME: std::time::Duration = std::time::Duration::from_secs(30);
-    let deadline = Instant::now() + PROBE_TIME;
-    // The time left, or a timed-out error once there is none.
-    let wait = || {
-        Some(deadline.saturating_duration_since(Instant::now()))
-            .filter(|wait| !wait.is_zero())
-            .ok_or_else(|| io::Error::from(io::ErrorKind::TimedOut))
+/// than were sent, up to `PROBE_BYTES` and within the connection's time.
+fn echo_probe(stream: Timed, first: u8) -> Probe {
+    let mut echoed = 0;
+    let end = match echo_probe_counted(stream, first, &mut echoed) {
+        Ok(end) => end,
+        Err(error) => ProbeEnd::Failed(error),
     };
+    Probe { echoed, end }
+}
+fn echo_probe_counted(mut stream: Timed, first: u8, echoed: &mut u64) -> io::Result<ProbeEnd> {
+    use udp_transport::relay::{PROBE_BYTES, PROBE_PREFIX};
     let mut buffer = [0; 16384];
     buffer[0] = first;
     io::Read::read_exact(&mut stream, &mut buffer[1..PROBE_PREFIX.len()])?;
     if &buffer[..PROBE_PREFIX.len()] != PROBE_PREFIX {
-        return Ok(());
+        return Ok(ProbeEnd::NotAProbe);
     }
+    stream.heard();
     let mut length = PROBE_PREFIX.len();
     let mut left = PROBE_BYTES;
     loop {
-        stream.set_write_timeout(Some(wait()?))?;
         stream.write_all(&buffer[..length])?;
         left -= length as u64;
+        *echoed += length as u64;
         if left == 0 {
-            return Ok(());
+            return Ok(ProbeEnd::Whole);
         }
-        stream.set_read_timeout(Some(wait()?))?;
         let want = buffer.len().min(usize::try_from(left).unwrap_or(usize::MAX));
         length = io::Read::read(&mut stream, &mut buffer[..want])?;
         if length == 0 {
-            return Ok(());
+            return Ok(ProbeEnd::Closed);
         }
     }
 }
@@ -549,20 +661,20 @@ fn connection_info(session_id: u32, ip: Ipv4Addr, port: u16) -> [u8; 11] {
     reply
 }
 
-/// What the client is told of a refused sign-in. A wrong password, a name
-/// locked out for too many of them and a name no account can have get the
-/// same answer, so a guesser learns nothing more.
-fn refusal(store: &SessionStore, user_name: &str, error: SignInError) -> Vec<u8> {
+/// What the client is told of a refused sign-in. A wrong password and a
+/// name locked out for too many of them get the answer a name no account
+/// can have gets, so a guesser learns nothing more.
+fn refusal(store: &SessionStore, user_name: &UserName, error: SignInError) -> Vec<u8> {
     let code = match error {
-        SignInError::WrongPassword
-        | SignInError::TooManyAttempts
-        | SignInError::InvalidUserName => INVALID_USER_NAME_OR_PASSWORD,
+        SignInError::WrongPassword | SignInError::TooManyAttempts | SignInError::Expired => {
+            INVALID_USER_NAME_OR_PASSWORD
+        }
         SignInError::TooManyFromAddress | SignInError::RegistrationLimit => TOO_MANY_ATTEMPTS,
         SignInError::RegistrationsClosed => REGISTRATION_CLOSED,
         // A ban lifted this very moment has no reason left to tell.
         SignInError::Banned => {
             return store
-                .account_id_by_name(user_name)
+                .account_id_of(user_name)
                 .and_then(|account_id| store.account_ban(account_id))
                 .map_or_else(|| vec![BANNED], |ban| ban_answer(&ban, unix_now()));
         }
@@ -597,11 +709,10 @@ fn handle_sign_in(
     key: &ServerKey,
     lobby: Lobby,
     gate: &RevisionGate,
-    origin: Peer,
-    mut stream: TcpStream,
+    peer: Peer,
+    mut stream: Timed,
 ) {
     let mut buffer = [0; 1024];
-    let peer = origin.address();
     let reached = stream.local_addr().ok().map(|reached| reached.ip());
     let len = match read_message(&mut stream, &mut buffer, sign_in_length) {
         Ok(len) => len,
@@ -610,13 +721,23 @@ fn handle_sign_in(
             return;
         }
     };
+    stream.heard();
     let sign_in = parse_sign_in(&buffer[..len]);
-    let user_name = sign_in.user_name;
+    // A name no account can have is refused before the password, as the
+    // original server answered an unknown user name.
+    let user_name = match sign_in.user_name {
+        Ok(user_name) => user_name,
+        Err(error) => {
+            log::info!("Sign-in from {peer} refused: user name {error}");
+            let _ = stream.write_all(&[INVALID_USER_NAME_OR_PASSWORD]);
+            return;
+        }
+    };
     log::info!("User name: {user_name}");
     log::info!(
         "Client version: {}, patch revision {}, cheat flags {:#04x} (from the EULA window: {}, \
          queue order: {:#x})",
-        sign_in.version,
+        Escaped(&sign_in.version),
         sign_in.patch_revision,
         sign_in.cheat_flags,
         sign_in.from_eula_window,
@@ -661,13 +782,6 @@ fn handle_sign_in(
         let _ = stream.write_all(&[ban_code(ban_reason(&ban.ban.reason))]);
         return;
     }
-    // A name no account can have is refused before the password, as the
-    // original server answered an unknown user name.
-    if session::persist::user_name_key(&user_name).is_none() {
-        log::info!("Sign-in from {peer} refused: empty or over-long user name");
-        let _ = stream.write_all(&[INVALID_USER_NAME_OR_PASSWORD]);
-        return;
-    }
     if let Err(error) = stream.write_all(&[VALID_USER_NAME]) {
         log::warn!("Sign-in of {user_name} dropped: {error}");
         return;
@@ -710,12 +824,14 @@ fn handle_sign_in(
                     SignInError::TooManyAttempts => log::info!(
                         "Wrong password for {user_name}: too many in a row, refused for a while"
                     ),
-                    SignInError::InvalidUserName => log::info!("Invalid user name {user_name}"),
                     SignInError::TooManyFromAddress | SignInError::RegistrationLimit => {
                         log::warn!("Sign-in of {user_name} from {peer} refused: {error:?}");
                     }
                     SignInError::RegistrationsClosed => log::info!(
                         "Sign-in of new user name {user_name} from {peer}: registration is closed"
+                    ),
+                    SignInError::Expired => log::info!(
+                        "Sign-in of {user_name} from {peer} refused: the account was not claimed in time"
                     ),
                     SignInError::Banned => {
                         log::warn!("Sign-in of banned account {user_name} from {peer} refused");
@@ -734,7 +850,7 @@ fn handle_sign_in(
         return;
     };
     store.signed_in_from(account_id, peer.ip());
-    let (lobby_ip, lobby_port) = lobby.address_for_origin(origin, reached);
+    let (lobby_ip, lobby_port) = lobby.address_for_origin(peer, reached);
     log::info!(
         "Sign-in: account={account_id:#x} from {peer} session={session_id:#x}, \
          sent to the lobby at UDP {lobby_ip}:{lobby_port}"
@@ -765,10 +881,17 @@ mod tests {
         sent.extend((0..PROBE_BYTES - PROBE_PREFIX.len() as u64).map(|i| i as u8));
         std::thread::scope(|scope| {
             scope.spawn(|| {
-                let (mut stream, _) = listener.accept().unwrap();
+                let (mut stream, from) = listener.accept().unwrap();
                 let mut first = [0];
                 stream.read_exact(&mut first).unwrap();
-                echo_probe(stream, first[0]).unwrap();
+                let (admission, now) = (Admission::new(), Instant::now());
+                let admitted = Admitted::new(
+                    admission.enter(&stream, now).unwrap(),
+                    admission.address(from.ip(), now).unwrap(),
+                );
+                let stream = Timed::new(stream, admitted, now);
+                let probe = echo_probe(stream, first[0]);
+                assert_eq!(probe.to_string(), "65536 bytes echoed, whole");
             });
             let mut stream = TcpStream::connect(address).unwrap();
             stream
@@ -855,16 +978,13 @@ mod tests {
         start_gated(store, lobby, RevisionGate::default())
     }
 
-    /// [`start`], refusing the games `gate` refuses.
+    /// [`start`], refusing the games `gate` refuses. The server's own
+    /// accept: its threads and their stacks.
     fn start_gated(store: Arc<SessionStore>, lobby: Lobby, gate: RevisionGate) -> SocketAddr {
-        let key = sealed::test_key();
+        let key = Arc::new(sealed::test_key());
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
-        std::thread::spawn(move || {
-            for stream in listener.incoming().flatten() {
-                handle_client(&store, &key, lobby, &gate, &Relays::default(), stream);
-            }
-        });
+        std::thread::spawn(move || accept(&listener, store, key, lobby, gate, Relays::default()));
         addr
     }
 
@@ -1105,10 +1225,10 @@ mod tests {
     #[test]
     fn each_refusal_gets_its_0_26g_number() {
         let store = SessionStore::new();
-        let code = |error| refusal(&store, "nobody", error)[0];
+        let name = |text: &str| text.parse::<UserName>().unwrap();
+        let code = |error| refusal(&store, &name("nobody"), error)[0];
         assert_eq!(code(SignInError::WrongPassword), 0x0A);
         assert_eq!(code(SignInError::TooManyAttempts), 0x0A);
-        assert_eq!(code(SignInError::InvalidUserName), 0x0A);
         assert_eq!(code(SignInError::TooManyFromAddress), 0x0C);
         assert_eq!(code(SignInError::RegistrationLimit), 0x0C);
         assert_eq!(code(SignInError::RegistrationsClosed), 0x20);
@@ -1119,12 +1239,12 @@ mod tests {
         // is asked as the login server asks it, from elsewhere).
         let from = "203.0.113.7".parse::<IpAddr>().unwrap();
         let now = Instant::now();
-        let mut last = Err(SignInError::InvalidUserName);
-        for name in ["one", "two", "three", "four"] {
-            last = store.sign_in_with_digest_from(name, DIGEST_1, from, now);
+        let mut last = Err(SignInError::WrongPassword);
+        for user in ["one", "two", "three", "four"] {
+            last = store.sign_in_with_digest_from(&name(user), DIGEST_1, from, now);
         }
         assert_eq!(last, Err(SignInError::RegistrationLimit));
-        assert_eq!(refusal(&store, "four", last.unwrap_err()), [0x0C]);
+        assert_eq!(refusal(&store, &name("four"), last.unwrap_err()), [0x0C]);
     }
 
     #[test]
@@ -1170,9 +1290,10 @@ mod tests {
             .unwrap()
             .lock()
             .unwrap()
-            .password_hash
-            .clone()
-            .unwrap();
+            .password
+            .hash()
+            .unwrap()
+            .to_owned();
         assert!(hash.starts_with("$argon2id$"));
         assert!(!hash.contains(std::str::from_utf8(DIGEST_1).unwrap()));
     }
@@ -1203,9 +1324,12 @@ mod tests {
         assert_eq!(store.account_id_by_name("newcomer"), None);
         assert_eq!(store.session_count(), 1);
 
-        // No user name: refused before the password.
-        let (answer, reply) = sign_in(addr, b"", &remembered(DIGEST_1));
-        assert_eq!((answer, reply), (0x0A, Vec::new()));
+        // No user name, or one no account can have: refused before the
+        // password.
+        for name in [&b""[..], b"e2e-user\n", b"e2e\xe2\x80\xaeuser", b"e2e-\xffuser"] {
+            let (answer, reply) = sign_in(addr, name, &remembered(DIGEST_1));
+            assert_eq!((answer, reply), (0x0A, Vec::new()), "{name:?}");
+        }
         assert_eq!(store.session_count(), 1);
     }
 

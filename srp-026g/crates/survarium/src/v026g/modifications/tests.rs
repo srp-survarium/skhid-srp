@@ -405,135 +405,41 @@ fn a_reroll_offers_three_on_an_item_of_few_types() {
     }
 }
 
-/// The lobby colours a bonus at the best value it rolls gold and shows its
-/// range in the reroll window (`ModificationRolls.ROLLS`,
-/// `docs/notes/max-bonus.md`): for each property the values the
-/// modifications that roll give it (a drop weight, a type some item takes),
-/// weakest first, as `ui_desc/props_list` has them. The movie gets no
-/// modification id, only `{prop_id, prop_value}`, so the table is by property;
-/// the types that share one (weight, aim time, reliability, recoil, reload,
-/// anomaly armour) roll the same values.
-#[test]
-fn the_lobby_knows_the_values_each_bonus_rolls() {
-    use std::collections::BTreeMap;
-
-    let data = Modifications::shared();
-    let taken = all_item_mods()
-        .iter()
-        .fold(0u64, |mask, item| mask | item.modifications);
-    let root = ConfigValue::parse(super::super::game_data::file(MODIFICATIONS_PATH)).unwrap();
-    // Property -> type -> (drop weight, value).
-    let mut by_type: BTreeMap<u32, BTreeMap<u8, Vec<(f32, f64)>>> = BTreeMap::new();
-    for row in root.req("modifications").unwrap().children() {
-        let id = number(row.req("id").unwrap()).unwrap();
-        let modification = data.modification(id).unwrap();
-        if modification.drop_weight <= 0.0 || taken & (1 << modification.kind) == 0 {
+/// The modifications the live edit lists add (release/content.tsv's `edit`
+/// rows, content-edit's `append_entry` to `modifications.options`), with
+/// the list that adds each.
+fn appended_modifications() -> Vec<(String, serde_json::Value)> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let manifest = std::fs::read_to_string(root.join("release/content.tsv")).unwrap();
+    let mut rows = Vec::new();
+    for line in manifest.lines().filter(|line| !line.starts_with('#')) {
+        let cells: Vec<&str> = line.split('\t').collect();
+        if cells.first() != Some(&"edit") || !cells[1].ends_with(".json") {
             continue;
         }
-        let props = row
-            .req("ui_desc")
-            .and_then(|desc| desc.req("props_list"))
-            .unwrap()
-            .children();
-        assert_eq!(props.len(), 1, "modification {id} shows one property");
-        let prop_id = u32::try_from(props[0].i32_at("prop_id").unwrap()).unwrap();
-        let value = props[0].req("prop_value").unwrap();
-        let value = value
-            .as_str()
-            .and_then(|text| text.parse::<f64>().ok())
-            .or_else(|| value.as_f32().map(f64::from))
-            .unwrap_or_else(|| panic!("modification {id}: a prop_value"));
-        by_type
-            .entry(prop_id)
-            .or_default()
-            .entry(modification.kind)
-            .or_default()
-            .push((modification.drop_weight, value));
-    }
-    let mut expected: BTreeMap<u32, Vec<f64>> = BTreeMap::new();
-    for (prop_id, kinds) in by_type {
-        for (kind, mut rows) in kinds {
-            // The most common first: the weakest.
-            rows.sort_by(|a, b| b.0.total_cmp(&a.0));
-            let values: Vec<f64> = rows.into_iter().map(|(_, value)| value).collect();
-            assert!(
-                values.windows(2).all(|pair| pair[0].abs() < pair[1].abs()),
-                "property {prop_id}, type {kind}: the rarer, the stronger: {values:?}"
-            );
-            match expected.get(&prop_id) {
-                Some(other) => assert_eq!(
-                    other, &values,
-                    "property {prop_id}: type {kind} rolls other values"
-                ),
-                None => {
-                    expected.insert(prop_id, values);
-                }
+        let path = root.join("srp-026g/scripts/content-edit").join(cells[1]);
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+        let edits: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let Some(entries) = edits.get("append_entry").and_then(|value| value.as_array()) else {
+            continue;
+        };
+        for entry in entries {
+            if entry["file"] == "gameplay/items/modifications/modifications.options"
+                && entry["list"] == "modifications"
+            {
+                rows.push((cells[1].to_owned(), entry["value"].clone()));
             }
         }
     }
-    assert!(expected.len() > 10, "{expected:?}");
-    // The owner's example: +5 % damage is the best, +4 % is not.
-    assert_eq!(expected[&1], [0.01, 0.02, 0.03, 0.04, 0.05]);
-
-    let source =
-        include_str!("../../../../../flash/lobby_menu/src/survarium/item/ModificationRolls.as");
-    let start = source.find("ROLLS:Object = {").expect("the lobby's ROLLS");
-    let rows = &source[start + "ROLLS:Object = {".len()..];
-    let rows = &rows[..rows.find("};").expect("the end of ROLLS")];
-    // `<prop id>:[<first id>,<scale>], // <name>` a line; the movie reads
-    // the five ids' values from modifications.tsv (ModificationValues),
-    // each times the scale (`ModificationRolls.rollsOf`).
-    let tsv = include_str!("../../../../../scripts/content-edit/modifications.tsv");
-    let value_of = |id: u32| -> f64 {
-        tsv.lines()
-            .find_map(|line| {
-                let cells: Vec<&str> = line.split('\t').collect();
-                (cells[0] == id.to_string()).then(|| cells[2].parse().unwrap())
-            })
-            .unwrap_or_else(|| panic!("modifications.tsv: no {id}"))
-    };
-    let lobby: BTreeMap<u32, Vec<f64>> = rows
-        .lines()
-        .map(|line| line.split("//").next().unwrap().trim())
-        .filter(|line| !line.is_empty())
-        .map(|line| {
-            let (prop, row) = line.split_once(':').expect("<prop id>:[first id,scale]");
-            let row = row.trim().trim_end_matches(',');
-            let row = row.trim_start_matches('[').trim_end_matches(']');
-            let [first, scale] = row.split(',').map(str::trim).collect::<Vec<_>>()[..] else {
-                panic!("a ROLLS row: {line}")
-            };
-            let (first, scale): (u32, f64) = (first.parse().unwrap(), scale.parse().unwrap());
-            let values = (first..first + 5)
-                .map(|id| (value_of(id) * scale * 1e6).round() / 1e6)
-                .collect();
-            (prop.trim().parse().unwrap(), values)
-        })
-        .collect();
-    let same = lobby.len() == expected.len()
-        && lobby.iter().zip(&expected).all(|((a, x), (b, y))| {
-            a == b && x.len() == y.len() && x.iter().zip(y).all(|(x, y)| (x - y).abs() < 1e-9)
-        });
-    // An object literal: no comma after the last row.
-    let table: Vec<String> = expected
-        .iter()
-        .map(|(id, values)| {
-            let values: Vec<String> = values.iter().map(f64::to_string).collect();
-            format!("         {id}:[{}]", values.join(","))
-        })
-        .collect();
-    let table = table.join(",\n");
-    assert!(
-        same,
-        "ModificationRolls.ROLLS (its runs of ids, their modifications.tsv values times the scale) should give, by this data:\n{table}"
-    );
+    rows
 }
 
 /// The lobby shows the premium bonuses (the golden weapons' silver, the
 /// premium armour's experience and reputation) in gold as the most there
 /// is (`ModificationRolls.isPremium`, by `ItemFactory.BONUS_UI`'s property
 /// and value; docs/notes/max-bonus.md). True while no modification gives
-/// that property more, and none rolls it (`ROLLS` would decide then).
+/// that property more, and none rolls it (its `RollKinds` row would decide then).
 #[test]
 fn the_premium_bonuses_are_the_most_their_property_gives() {
     use std::collections::BTreeMap;
@@ -606,7 +512,7 @@ fn the_premium_bonuses_are_the_most_their_property_gives() {
             let modification = data.modification(id).unwrap();
             assert!(
                 modification.drop_weight <= 0.0 || taken & (1 << modification.kind) == 0,
-                "modification {id} rolls property {prop_id}: ModificationRolls.ROLLS decides it"
+                "modification {id} rolls property {prop_id}: its RollKinds row decides it"
             );
         }
     }
@@ -929,13 +835,79 @@ fn every_item_of_the_built_game_data_rolls_three_types() {
     assert!(short.is_empty(), "fewer than three types: {short:?}");
 }
 
+fn change(kind: u8, value: f32) -> Modifier {
+    Modifier {
+        path: "parameters/k".into(),
+        value,
+        kind,
+    }
+}
+
+fn applied(base: f32, changes: &[Modifier]) -> f32 {
+    apply(base, &changes.iter().collect::<Vec<_>>())
+}
+
+/// The client's rule (0x357F10 / 0x357F80 / 0x358010): the changes to one key
+/// add, then take effect once; the floor is 0.
+#[test]
+fn changes_to_a_key_apply_by_the_clients_rule() {
+    assert_eq!(applied(10.0, &[]), 10.0);
+    // Type 2: -5 % and -10 % are -15 %, not 0.95 x 0.9.
+    let both = applied(10.0, &[change(2, -0.05), change(2, -0.10)]);
+    assert!((both - 8.5).abs() < 1e-5, "{both}");
+    // The floor is 0; nothing caps a rise.
+    assert_eq!(applied(10.0, &[change(2, -0.8), change(2, -0.5)]), 0.0);
+    assert!((applied(10.0, &[change(2, 3.0)]) - 40.0).abs() < 1e-4);
+    // Type 1 adds, type 0 sets to the last value.
+    assert_eq!(applied(10.0, &[change(1, 2.0), change(1, -5.0)]), 7.0);
+    assert_eq!(applied(10.0, &[change(0, 1.0), change(0, 4.0)]), 4.0);
+}
+
+/// A weapon's mod and a defect on one key add their fractions before they
+/// multiply; a key the mod does not touch stays.
+#[test]
+fn a_mod_and_a_defect_on_one_key_add_before_they_multiply() {
+    let data = Modifications::shared();
+    let defect = data
+        .defects
+        .iter()
+        .find(|row| {
+            row.modifiers
+                .iter()
+                .any(|modifier| modifier.path == "parameters/reload_time")
+        })
+        .expect("a defect slows the reload");
+    let slower = defect
+        .modifiers
+        .iter()
+        .find(|modifier| modifier.path == "parameters/reload_time")
+        .unwrap();
+    assert_eq!(slower.kind, 2);
+    // 2044: the reload time -15 %.
+    let alone = data.modified(&[(2044, false)], "parameters/reload_time", 3.167);
+    assert!((alone - 3.167 * 0.85).abs() < 1e-5, "{alone}");
+    let with = data.modified(
+        &[(2044, false), (defect.id, true)],
+        "parameters/reload_time",
+        3.167,
+    );
+    assert!(
+        (with - 3.167 * (1.0 - 0.15 + slower.value)).abs() < 1e-4,
+        "{with}"
+    );
+    assert_eq!(
+        data.modified(&[(2044, false)], "parameters/rounds_per_minute", 600.0),
+        600.0
+    );
+}
+
 /// The properties of the lobby's one order of a card's built-in lines
 /// (`BonusOrder.tsv`, `ItemInfoRenderer.inBonusOrder`), each once.
 fn lobby_bonus_order() -> Vec<u32> {
     let table =
         include_str!("../../../../../flash/lobby_menu/tables/survarium/data/BonusOrder.tsv");
     let mut lines = table.lines().filter(|line| !line.starts_with('#'));
-    assert_eq!(lines.next(), Some("list\tprop:int\tname:String"));
+    assert_eq!(lines.next(), Some("list\tprop:int\tname:String\twords:String"));
     let props: Vec<u32> = lines
         .map(|line| line.split('\t').nth(1).unwrap().parse().unwrap())
         .collect();
@@ -959,7 +931,16 @@ fn without_a_bonus_place(data: &Modifications) -> Vec<String> {
 
 #[test]
 fn every_modification_line_has_a_place_in_the_lobbys_bonus_order() {
-    let missing = without_a_bonus_place(Modifications::shared());
+    let mut missing = without_a_bonus_place(Modifications::shared());
+    let order = lobby_bonus_order();
+    for (list, row) in appended_modifications() {
+        for prop in row["ui_desc"]["props_list"].as_array().unwrap() {
+            let id = u32::try_from(prop["prop_id"].as_u64().unwrap()).unwrap();
+            if !order.contains(&id) {
+                missing.push(format!("{list}: {} ({id})", row["id"]));
+            }
+        }
+    }
     assert!(missing.is_empty(), "no row in BonusOrder.tsv: {missing:?}");
 }
 
@@ -982,4 +963,46 @@ fn every_modification_line_of_the_built_game_data_has_a_place_in_the_bonus_order
     assert!(table.modifications.len() > 160, "{}", table.modifications.len());
     let missing = without_a_bonus_place(&table);
     assert!(missing.is_empty(), "no row in BonusOrder.tsv: {missing:?}");
+}
+
+/// The lobby's tables of what each item can roll (`lobby_rolls`, made at
+/// the lobby's build) give every item the kinds the server's rolls pick
+/// from for it ([`Modifications::candidates`] holding nothing), and each kind
+/// its row.
+#[test]
+fn the_lobbys_tables_are_the_servers_rolls() {
+    let data = Modifications::shared();
+    let [(_, items), (_, kinds)] = lobby_rolls(super::super::game_data::shared()).unwrap();
+    let listed: std::collections::BTreeMap<u16, Vec<u8>> = items
+        .lines()
+        .skip(1)
+        .map(|line| {
+            let (dict_id, kinds) = line.split_once('\t').unwrap();
+            (
+                dict_id.parse().unwrap(),
+                kinds.split(' ').map(|kind| kind.parse().unwrap()).collect(),
+            )
+        })
+        .collect();
+    for item in all_item_mods() {
+        let mut expected: Vec<u8> = data
+            .candidates(item.dict_id, &[])
+            .iter()
+            .map(|row| row.kind)
+            .collect();
+        expected.sort_unstable();
+        expected.dedup();
+        assert_eq!(
+            listed.get(&item.dict_id).cloned().unwrap_or_default(),
+            expected,
+            "{}",
+            item.dict_id
+        );
+    }
+    assert!(listed.len() > 150, "{}", listed.len());
+    // Every kind listed has its row.
+    let rows: Vec<&str> = kinds.lines().skip(1).collect();
+    for kind in listed.values().flatten() {
+        assert!(rows.iter().any(|row| row.split('\t').next() == Some(&kind.to_string())), "{kind}");
+    }
 }

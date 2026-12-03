@@ -15,7 +15,7 @@ DATA_NAME=server-game-data.db
 # Where a checkout keeps its item tables (srp-item-tables).
 # shellcheck disable=SC2034 # used by the scripts that source this
 ITEM_TABLES_DIR=srp-026g/docs/data
-# The file in the folder of a quick build (build-content --quick), which
+# The file in the folder of a quick build (build-content --slow: build_content.py --quick), which
 # release.sh refuses a patch beside.
 # shellcheck disable=SC2034 # used by the scripts that source this
 QUICK_MARK=QUICK-BUILD
@@ -327,6 +327,21 @@ game_data_bin() {
     printf '%s\n' "$ROOT/srp-026g/target/release/srp-game-data"
 }
 
+# Our srp-lobby-tables (the lobby's tables of the game data, made of the files a content build
+# makes: what each item can roll, the weapons' second sights; movie.json derived):
+# $SRP_LOBBY_TABLES_BIN, else built from this checkout (at nice 10).
+lobby_tables_bin() {
+    if [[ -n ${SRP_LOBBY_TABLES_BIN:-} ]]; then
+        printf '%s\n' "$SRP_LOBBY_TABLES_BIN"
+        return
+    fi
+    say "building srp-lobby-tables (srp-026g, nix develop) ..." >&2
+    (cd "$ROOT" && nice -n 10 nix develop ./srp-026g -c bash -c \
+        'cd srp-026g && cargo build --quiet --release -p survarium --bin srp-lobby-tables') >&2 ||
+        die "srp-lobby-tables did not build"
+    printf '%s\n' "$ROOT/srp-026g/target/release/srp-lobby-tables"
+}
+
 # Our srp-check-game-data (what srp checks of its game data at start):
 # $SRP_CHECK_GAME_DATA_BIN, else built from this checkout (at nice 10).
 check_data_bin() {
@@ -368,6 +383,57 @@ world_check_bin() {
         'cd srp-026g && cargo build --quiet --release -p match-server --bin srp-world-check') >&2 ||
         die "srp-world-check did not build"
     printf '%s\n' "$ROOT/srp-026g/target/release/srp-world-check"
+}
+
+# srp-build-maps built from this checkout ($SRP_BUILD_MAPS_BIN names one built
+# already), as release/build-bot-maps builds it: prints its path.
+build_maps_bin() {
+    if [[ -n ${SRP_BUILD_MAPS_BIN:-} ]]; then
+        printf '%s\n' "$SRP_BUILD_MAPS_BIN"
+        return
+    fi
+    say "building srp-build-maps (srp-026g, nix develop) ..." >&2
+    (cd "$ROOT" && nice -n 10 nix develop ./srp-026g -c bash -c \
+        'cd srp-026g && cargo build --quiet --release -p match-server --bin srp-build-maps') >&2 ||
+        die "srp-build-maps did not build"
+    printf '%s\n' "$ROOT/srp-026g/target/release/srp-build-maps"
+}
+
+# The built files (mapdata/built/<name>) the server reads each offered map
+# of the bots' data list from (its mapdata/<level>_<weather>.mapdata rows),
+# by the keys this checkout's srp-build-maps computes (--files: nothing is
+# built) with the server data the release ships (SRP_GAME_DATA=<data>: a
+# grid's key holds the fastest bot's walk cap, which that data's bot
+# profiles set; srp reads it at start), checked against the list: one line a
+# file the list lacks; fails when there is one. Its log (stderr: the game
+# data, the walk cap) goes to <log>, stdout is the names alone.
+# <bin> <mapdata folder> <server data> <log>.
+bot_maps_built_check() {
+    local bin=$1 maps=$2 data=$3 log=$4 path project rest names name i listed bad=0
+    local projects=()
+    [[ -f $data ]] || { say "the server data $data: no such file"; return 1; }
+    for path in "${BD_PATH[@]}"; do
+        [[ $path =~ ^mapdata/(level_[0-9a-z]+)_([a-z]+_[0-9]+)\.mapdata$ ]] || continue
+        projects+=("${BASH_REMATCH[1]}/${BASH_REMATCH[2]}")
+    done
+    ((${#projects[@]})) || return 0
+    names=$(SRP_GAME_DATA=$data "$bin" --files "$maps" "${projects[@]}" 2>"$log") || {
+        say "srp-build-maps --files failed: $(tail -n 2 "$log" | tr '\n' ' ')"
+        return 1
+    }
+    while IFS=$'\t' read -r project rest; do
+        for name in $rest; do
+            listed=0
+            for i in "${!BD_PATH[@]}"; do
+                if [[ ${BD_PATH[i]} == "mapdata/built/$name" ]]; then listed=1; break; fi
+            done
+            if ((!listed)); then
+                say "$project: mapdata/built/$name is not in the list (its key is this checkout's grid, sight or tactics rules and the map file)"
+                bad=1
+            fi
+        done
+    done <<<"$names"
+    return "$bad"
 }
 
 # The server's image (srp-026g/Dockerfile) built here from <src>, main's
@@ -735,16 +801,24 @@ cache_patches() {
 # to the next. False, with URL_PROBLEM saying why, when <needed URL> fails
 # (a patch's on the patches server: the release builds the server data from
 # it) or no URL gives the file. URLS_GOOD: how many gave it.
-URLS_GOOD=0
+# URLS_CHECKED_LOG: a file each URL that gave it is added to, as
+# `<sha256> <size> <url>` (release.sh's preflight); URLS_CHECKED_BEFORE: such
+# a file of this run, whose URLs are not asked again (build-server-db
+# --urls-checked: release.sh's step 2, minutes after its preflight).
+URLS_GOOD=0 URLS_CHECKED_LOG='' URLS_CHECKED_BEFORE=''
 check_file_urls() {
     local name=$1 sha=$2 size=$3 urls=$4 dir=$5 how=$6 needed=${7:-} url last=''
     local -a each
     read -r -a each <<<"$urls"
     URLS_GOOD=0
     for url in "${each[@]}"; do
-        if check_patch_url "$url" "$sha" "$size" "$dir" "$how"; then
+        if [[ -n $URLS_CHECKED_BEFORE ]] && grep -qxF -- "$sha $size $url" "$URLS_CHECKED_BEFORE" 2>/dev/null; then
+            URLS_GOOD=$((URLS_GOOD + 1))
+            say "  ok       $name at $url: checked by this release's preflight"
+        elif check_patch_url "$url" "$sha" "$size" "$dir" "$how"; then
             URLS_GOOD=$((URLS_GOOD + 1))
             say "  ok       $name at $url: $CHECKED"
+            if [[ -n $URLS_CHECKED_LOG ]]; then printf '%s %s %s\n' "$sha" "$size" "$url" >>"$URLS_CHECKED_LOG"; fi
         elif [[ $url == "$needed" ]]; then
             return 1
         else
@@ -830,7 +904,6 @@ target_command() {
 # One command on the target; its stdin is $2 (an upload) or nothing.
 # shellcheck disable=SC2029
 on_target() { ssh "${TARGET_VIA:-$TARGET_SSH}" "$(target_command "$1")" <"${2:-/dev/null}"; }
-on_live() { on_target "$@"; }
 
 # A write: printed only with DRY_RUN=1; else asked for, then run; a no
 # stops the script. <where> is `live` (the target) or `patches`; [file] is
@@ -1079,8 +1152,7 @@ inspect_target() {
 # the recreate takes its value from the target's .env, where it may have sat
 # unused. env_settings_set <compose file text> prints the names of those the
 # compose file passes and the .env sets (never a value).
-NEW_SETTINGS=(SRP_ITEM_WEAR SRP_DROP_CONDITION SRP_DROP_DEFECT SRP_DROP_PLAYTIME_BONUS SRP_DAILY_BONUS
-    SRP_DAILY_BONUS_RESET_HOUR SRP_MATCH_SEARCH_STEP_SECONDS SRP_LOBBY_MATCH_LINK_TIMEOUT_SECONDS
+NEW_SETTINGS=(SRP_DAILY_BONUS SRP_DAILY_BONUS_RESET_HOUR SRP_LOBBY_MATCH_LINK_TIMEOUT_SECONDS
     SRP_LOBBY_SESSION_GRACE_SECONDS)
 env_settings_set() {
     local name passed=()
@@ -1089,19 +1161,6 @@ env_settings_set() {
     done
     ((${#passed[@]})) || return 0
     on_target "cd $D && { grep -oE '^($(IFS='|' && printf '%s' "${passed[*]}"))=' .env || true; } | tr -d = | LC_ALL=C sort -u | tr '\n' ' '" | sed 's/ $//'
-}
-
-# The original menus' blobs that download/resources/ on the target must keep:
-# the updater's one-time restore to the stock resources.db (from the region
-# releases before #105) fetches them from /resources/<sha256>. Prints the
-# missing ones, `<name> <sha256 prefix>` a line.
-ORIGINAL_BLOBS=(main_menu:0ff118a8 lobby_menu:ab6f22d8 login_menu:805ea5f8)
-missing_original_blobs() {
-    local there blob
-    there=$(on_target "cd $D && ls download/resources 2>/dev/null; true")
-    for blob in "${ORIGINAL_BLOBS[@]}"; do
-        grep -q "^${blob#*:}[0-9a-f]*$" <<<"$there" || say "${blob%%:*} ${blob#*:}…"
-    done
 }
 
 # The value of SRP_MIN_PATCH_REVISION in the target's .env, `none` when the

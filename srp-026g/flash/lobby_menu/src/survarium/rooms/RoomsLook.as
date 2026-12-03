@@ -50,11 +50,15 @@ package survarium.rooms
         public static const FOOT_H:Number = 46;
         // The game's bold Calibri (the font of these lists) has U+2026.
         public static const DOTS:String = "…";
+        // What fitSize leaves of a field's width: Scaleform lays the embedded
+        // font out a little wider than it measures (the rooms harness's FIT_MARGIN).
+        internal static const FIT_SPARE:Number = 0.05;
         private static var _renders:Object = {};
         // A vote card's mode tag: the protective devices blue, team
         // deathmatch red, Research green, Blackout white, free for all amber, Artifact Hunt
-        // the artefact's forest glow, Roulette's three bands one gold.
-        private static const MODE_COLOUR:Object = {"4": 0xB23A2A, "5": 0x6E9A3C, "6": 0xE8EEF2, "8": 0xD08A2E, "9": 0xC94FD6, "10": 0xB07A3C, "11": 0xB07A3C, "13": 0x3CB4A8, "14": 0xE5C84A, "15": 0xE5C84A, "16": 0xE5C84A};
+        // the artefact's forest glow, Roulette's three bands one gold, Pistols gunmetal, Catch the
+        // Artifact a forest lime.
+        private static const MODE_COLOUR:Object = {"4": 0xB23A2A, "5": 0x6E9A3C, "6": 0xE8EEF2, "8": 0xD08A2E, "9": 0xC94FD6, "10": 0xB07A3C, "11": 0xB07A3C, "13": 0x3CB4A8, "14": 0xE5C84A, "15": 0xE5C84A, "16": 0xE5C84A, "18": 0x8FA3BC, "19": 0x9BD13A};
 
         public static function modeColour(mode:int):uint
         {
@@ -563,25 +567,50 @@ package survarium.rooms
             return null;
         }
 
-        // The library bitmap of a level in a weather, as MapRenders says
+        // The library bitmap of a level's picture in a weather, as MapRenders says
         // (tables/survarium/rooms/MapRenders.tsv, which the site's match
-        // lists are cut by too): its day one when that weather has none.
+        // lists are cut by too), its day one when that weather has none: the
+        // picture's tile (<picture>Tile, a third of its size; the picture is
+        // the loading screen's, decoded only while it shows it).
         private function renderClass(level:int, weather:int):Class
         {
             var one:String = renderName(MapRenders.ONE, level);
             if (one != null)
-                return getDefinitionByName(one) as Class;
+                return getDefinitionByName(one + TILE) as Class;
             var base:String = renderName(MapRenders.LIKE, level);
             if (base == null)
                 base = "Level" + level;
             try
             {
-                return getDefinitionByName(base + "_" + renderName(MapRenders.WEATHERS, weather)) as Class;
+                return getDefinitionByName(base + "_" + renderName(MapRenders.WEATHERS, weather) + TILE) as Class;
             }
             catch (e:Error)
             {
             }
-            return getDefinitionByName(base + "_day") as Class;
+            return getDefinitionByName(base + "_day" + TILE) as Class;
+        }
+
+        private static const TILE:String = "Tile";
+
+        // A one-line field's text whole in its width, with FIT_SPARE of it to
+        // spare: its font a point smaller at a time, down to `smallest`, and
+        // only then cut to it (fitName). The points it took off, for the caller
+        // to keep the line where it was.
+        internal static function fitSize(field:TextField, smallest:int):int
+        {
+            var format:TextFormat = field.getTextFormat();
+            var was:int = int(format.size);
+            var size:int = was;
+            while (field.textWidth * (1 + FIT_SPARE) > field.width - 4 && size > smallest)
+            {
+                size--;
+                format.size = size;
+                field.defaultTextFormat = format;
+                field.setTextFormat(format);
+            }
+            if (field.textWidth > field.width - 4)
+                fitName(field, field.text, "");
+            return was - size;
         }
 
         // A name cut to its field by its width in the field's own font and

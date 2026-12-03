@@ -119,3 +119,11 @@ handler = "on_drug_begin"
 site = "medical.regenerate"
 handler = "on_regenerate"
 order = 2
+
+# The overdose (the painkiller's relief and the Black Market Medkit's at once): its toxic dose at
+# each player's tick, as a damage zone's, after the artefacts' glows and the technical skills
+# (orders 1-7).
+[[hook]]
+site = "battery.carrier_tick"
+handler = "on_overdose_tick"
+order = 8

@@ -278,6 +278,25 @@ def slot_word(snapshot, kit, slot):
     return struct.unpack_from("<HH", snapshot, at)
 
 
+def death_crumbs(r, data, place):
+    """The crash report's breadcrumbs of `place`'s deaths (vostok/breadcrumbs.rs: the ring found by its
+    header, its own address then that xor "BRCS"; an entry 32 bytes after the 64 of the header, kind 7
+    a death, its place the entry's +5): their lives."""
+    check = int.from_bytes(b"BRCS", "little")
+    for name, rva, vsize, _, _, _ in base.Headers(data).sections(data):
+        if not name.startswith(b".srp"):
+            continue
+        start = base.IMAGE_BASE + rva
+        memory = r.emu.mem_read(start, vsize & ~3)
+        for at in range(0, len(memory) - 0x40, 4):
+            first, second = struct.unpack_from("<II", memory, at)
+            if first == start + at and second == first ^ check:
+                count = struct.unpack_from("<I", memory, at + 0x10)[0]
+                entries = [memory[at + 0x40 + 32 * i:at + 0x60 + 32 * i] for i in range(min(count, 1024))]
+                return [struct.unpack_from("<I", e, 16)[0] for e in entries if e[4] == 7 and e[5] == place]
+    return []
+
+
 def main():
     original = open(sys.argv[1], 'rb').read()
     for va, hexbytes in ORIGINAL.items():
@@ -323,7 +342,10 @@ def main():
     r.death()
     assert r.queries == [], "a replayed death asks again"
     assert sum("pickup: death hook: place 5 " in l for l in r.log) == 1, r.log
-    print("ok the same life's death again (a rollback replaying it): no second cook, its line said once")
+    crumbs = death_crumbs(r, patched, 5)
+    assert len(crumbs) == 1, f"the death's breadcrumbs: {crumbs}"
+    print("ok the same life's death again (a rollback replaying it): no second cook, its line said once, "
+          "its breadcrumb recorded once")
 
     r.complete(q, COOKED)
     assert r.read(COOKED + 0xD0) == 2 and recipe in r.frees and copy in r.live
@@ -1067,11 +1089,13 @@ def late_join(patched):
     r.load(r.picker, record(slot10=(DIED + 900, 6, KIT, 1)))
     assert len(r.queries) == 1 and r.slot(r.inventory, 10) == gun + 0x10, r.log
     assert r.slot(cooked, 10) == r.own_gun + 0x10
-    assert r.native == [("set_user", gun, r.picker), ("initialize", gun)], ("a fresh cook: set_user + initialize", r.native)
+    # No user of ours: the reader set_users the gun only if the state holds it; a holstered one has none where
+    # it was written, and weapon_core::deserialize reads the hands' block by the user (the rev75 crash).
+    assert r.native == [] and r.read(gun + 8) == 0, ("a fresh cook: no weapon call", r.native)
     assert any("a loaded record: installed: slot 10's picked gun (taken at 13250 ms, the gun of place 6 kit 1 "
                "slot 10)" in l for l in r.log), r.log
     print("ok a loaded record naming a gun not on this client, no world load before it: cooked from its recipe "
-          "in the wait (the game's dispatch), installed without the switch")
+          "in the wait (the game's dispatch), installed without the switch nor a user")
 
 
 PLAYER_MADE_SITE, PLAYER_MADE_AFTER = 0x202DD0, 0x202DD6
@@ -1192,7 +1216,7 @@ def late_join_after_player_made(patched):
     r.load(r.picker, loaded)
     assert r.queries == [] and r.slot(r.inventory, 10) == gun + 0x10, r.log
     assert r.slot(cooked, 10) == r.own_gun + 0x10
-    assert r.native == [("set_user", gun, r.picker), ("initialize", gun)], ("a fresh cook: set_user + initialize", r.native)
+    assert r.native == [] and r.read(gun + 8) == 0, ("a fresh cook: no weapon call", r.native)
     assert not any("NOT installed" in l for l in r.log), r.log
     assert r.save(r.picker) == loaded, "the state matches the record"
     # A world whose records name only guns this client has: nothing cooked.
@@ -1219,7 +1243,7 @@ def late_join_after_player_made(patched):
           "a gun), each logged NOT made before the load" % held_for)
     print("ok a late join's first world with its players made this frame (player_cook.ready): the gun a record "
           "names that this client never cooked is cooked at the 0xE8 handler before the load, the reader installs "
-          "it with no wait (fresh: set_user + initialize), the state saved is the record; a world naming only kept "
+          "it with no wait (no weapon call: no user), the state saved is the record; a world naming only kept "
           "guns cooks nothing; the record read alone with the flag up still refuses (as before)")
 
 
@@ -2695,7 +2719,7 @@ def stage2b(patched):
     r.setup()
     assert r.draw(), "an open drop's gun is drawn"
     assert r.hud() == [("st_weapon_pick_up", NAME)], r.invokes()
-    assert r.hud() == [("st_weapon_pick_up", NAME)]
+    assert r.hud() == [], "the same prompt is not sent again"
     assert sights(r) == ["offered"], "once per drop and reason"
     # The picker turning away and back, again and again: each sight once a body.
     for _ in range(3):
@@ -2795,7 +2819,7 @@ def stage2b(patched):
     assert g.draw() and g.hud() == [("st_weapon_pick_up", NAME)], "60 s after the death, the body still there"
     g.remove(PLAYER, DIED + 61_000)
     g.word(PLAYER + 0x33C, 1)                           # alive again: no ragdoll draws the gun now
-    assert g.hud() == [("st_weapon_pick_up", NAME)], "its respawn leaves the gun where it lay, at its last pose"
+    assert g.hud() == [], "its respawn leaves the gun where it lay, at its last pose (the prompt as it was)"
     left_match(g, PLACE, PLAYER, KIT, DIED + 600_000)
     assert g.hud() == [("",)] and g.hud() == [] and g.build(USE) == USE, "its player left the match: no prompt"
     assert sights(g) == ["offered"], sights(g)

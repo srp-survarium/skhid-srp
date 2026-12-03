@@ -259,6 +259,28 @@ pub enum Reason {
     /// The statistics' `m_team_points` or `m_winner_team` are not the
     /// rule's scores and leader.
     ArtefactHuntStanding,
+    /// A world of mode 19 checked without the map's Catch the Artifact limits
+    /// (`Context::catch_the_battery`): its rule cannot be read.
+    NoCatchTheBatteryLimits,
+    /// Catch the Artifact's rule bytes are no state of the map's rule (the
+    /// crate's refusal).
+    CatchTheBatteryRule {
+        error: catch_battery_rule::WireError,
+    },
+    /// Artefacts in play out of play, or held time with none in play.
+    CatchTheBatteryStage,
+    /// Held time of a place past the match's.
+    CatchTheBatteryHeldPast {
+        places: usize,
+    },
+    /// An artefact carried by a place past the match's.
+    CatchTheBatteryCarrierPast {
+        places: usize,
+    },
+    /// A lying artefact's clock past the world's time.
+    CatchTheBatteryTime,
+    /// A place held an artefact longer than play has lasted.
+    CatchTheBatteryHeld,
     Batteries {
         found: usize,
         map: usize,
@@ -452,9 +474,21 @@ pub enum Reason {
     },
     /// The carry snapshot is of another version.
     TailCarry,
+    /// Bytes after the carry snapshot that are no second sights' record
+    /// (client patch 206, `second_sight::Record`).
+    TailSights,
+    /// Invalid tag or movement value in the shared Spring sample.
+    TailSharedSpring,
+    TailTurn,
     TailWeaponAmmo {
         ammo: u8,
         count: u8,
+    },
+    /// Two sections of a world say different things of `place`
+    /// (`world::relations`).
+    Relation {
+        what: &'static str,
+        place: u8,
     },
     /// A field of a player's state holds a value its writer never
     /// produces (`world::PlayerState` and the views it hands out).
@@ -487,14 +521,29 @@ pub enum Reason {
     RotationNotSane {
         half: u16,
     },
-    /// An input's actions with bit 29 or 30, which no stock client sets.
-    UnusedActions {
-        actions: u32,
-    },
     /// 0xE8's compressed flag: srp sends 0 or 1.
     SnapshotFlag {
         flag: u8,
     },
+    /// 0xF6 of two bytes whose first is not 1 (`messages::UploadRequest`).
+    UploadRequestForm {
+        first: u8,
+    },
+    /// A 0xE8's bytes after the world that do not start with
+    /// `carried::MAGIC`.
+    CarriedMagic,
+    /// A carried message of an id a replay is not made of.
+    CarriedMessage {
+        id: u8,
+    },
+    /// Bytes after a carried replay's last message.
+    CarriedTrailing {
+        len: usize,
+    },
+    /// A carried replay in a world that is a game's first.
+    CarriedInFirstWorld,
+    /// A carried 0xEA of the receiving game's own place.
+    CarriedOwnLeave,
 
     // 0xE4's options.
     OptionsTooLarge {
@@ -704,6 +753,23 @@ impl fmt::Display for Reason {
             Reason::ArtefactHuntStanding => f.write_str(
                 "the statistics' team points or winner are not the artifact hunt rule's",
             ),
+            Reason::NoCatchTheBatteryLimits => {
+                f.write_str("a catch the artifact world checked without its map's limits")
+            }
+            Reason::CatchTheBatteryRule { error } => {
+                write!(f, "the catch the artifact rule does not read: {error:?}")
+            }
+            Reason::CatchTheBatteryStage => {
+                f.write_str("the catch the artifact rule's artefacts or held time are not the timelimit's phase's")
+            }
+            Reason::CatchTheBatteryHeldPast { places } => {
+                write!(f, "a catch the artifact held time of a place past the {places} places")
+            }
+            Reason::CatchTheBatteryCarrierPast { places } => {
+                write!(f, "a catch the artifact carrier past the {places} places")
+            }
+            Reason::CatchTheBatteryTime => f.write_str("a catch the artifact clock past the world's time"),
+            Reason::CatchTheBatteryHeld => f.write_str("a catch the artifact held time longer than play"),
             Reason::Batteries { found, map } => write!(f, "{found} batteries, the map has {map}"),
             Reason::BatteryNotNumber { battery } => {
                 write!(f, "battery {battery}'s position is no number")
@@ -892,12 +958,16 @@ impl fmt::Display for Reason {
             Reason::TailAffect { kind } => write!(f, "a body part affect of type {kind}"),
             Reason::TailBool { at } => write!(f, "a bool at {at} that is not 0x00 or 0xFF"),
             Reason::TailCarry => f.write_str("a carry snapshot of another version"),
+            Reason::TailSharedSpring => f.write_str("invalid saved shared Spring movement"),
+            Reason::TailTurn => f.write_str("invalid saved body turn"),
+            Reason::TailSights => f.write_str("bytes after the carry snapshot that are no second sights' record"),
             Reason::TailWeaponAmmo { ammo, count } => {
                 write!(
                     f,
                     "a weapon's current ammo id {ammo}, past its {count} ammo"
                 )
             }
+            Reason::Relation { what, place } => write!(f, "{what} (place {place})"),
             Reason::TailField { at, field, value } => {
                 write!(f, "{field} at {at} is {value:#x}, no value its writer saves")
             }
@@ -913,13 +983,19 @@ impl fmt::Display for Reason {
                 f,
                 "a rotation half {half:#06x} that is no number under 1024"
             ),
-            Reason::UnusedActions { actions } => write!(
-                f,
-                "actions {actions:#010x} with bit 29 or 30, which no client sets"
-            ),
             Reason::SnapshotFlag { flag } => {
                 write!(f, "a compressed flag of {flag:#04x}, not 0 or 1")
             }
+            Reason::UploadRequestForm { first } => {
+                write!(f, "an upload request of form {first:#04x}, not 1")
+            }
+            Reason::CarriedMagic => f.write_str("bytes after the world that are no carried replay"),
+            Reason::CarriedMessage { id } => {
+                write!(f, "a carried message {id:#04x}, none a replay is made of")
+            }
+            Reason::CarriedTrailing { len } => write!(f, "{len} bytes after the carried replay"),
+            Reason::CarriedInFirstWorld => f.write_str("a carried replay in a game's first world"),
+            Reason::CarriedOwnLeave => f.write_str("a carried leave of the game's own place"),
             Reason::OptionsTooLarge { len } => {
                 write!(f, "{len} bytes, over the client's 0x578a0")
             }

@@ -148,3 +148,7 @@ the hud movie's `survarium/controls/CombatLogItem.as` and `flash/hud/bitmaps/`; 
   showing battery locations"): the same battery, no burst, as a vector SVG (`marker`, traced at
   16x: a dark silhouette, the white faces over it), the Maps tab's battery spawn marker; its build
   (`scripts/maps-tab/build.py`) draws it from the released game's mesh.
+- **Catch the Battery's mode icon and hud row** (2026-12-02) were this drawing in the battery's own
+  texture and the website's marker as a bitmap; since the mode became Catch the Artifact (2026-12-03)
+  its icon is the artefact's (`make_artefact_icon.py`) and its hud row draws Artifact Hunt's orb, so
+  `make_battery_icon.py` makes the kill feed icon and the website's marker alone.

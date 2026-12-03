@@ -1,5 +1,5 @@
 name = "instagib"
-patch = 203
+patch = 280
 
 [[hook]]
 site = "gun.can_aim"

@@ -47,13 +47,19 @@ the mode. This note is the specification: the rules below are 0.46c2's; where 0.
   world"); before the fade's end, it respawns him with everyone.
 - **No new round** with less than 90 s of match time left (`time_needed_to_continue_match`): the
   match ends (scores differ) or goes to sudden death (equal).
-- **Respawn in a round:** in waves every 15 s (`respawn_time`) counted from the match start: a
-  death comes back at the wave the hud shows when he dies, however near it is (the owner,
-  2026-11-23: dead 4 s before a wave he waited for the next one; 0.46c2 waits at least 7 s,
-  `time_needed_to_respawn`, below). The respawn modifier (the radio) has no effect: everyone
-  respawns in the same waves (the owner, 2026-11-23: "No effect in wave modes"). The hud counts to
-  the next wave beside the match time, for everyone, the same time as the game's "Respawn in" line
-  (srp's addition: "HUD calls", "The respawn wave").
+- **Respawn in a round:** in waves every 20 s (`respawn_time`; 0.46c2's 15 s until the owner's
+  2026-11-27: "make timers 20 seconds now since we removed wait time", edit list
+  artefact-hunt-waves-1), at the moments the match clock shows a multiple of it (14:40, 14:20..;
+  both teams' the same waves): a death comes back at the wave the hud shows when he dies,
+  however near it is (the owner, 2026-11-23: dead 4 s before a wave he waited for the next one;
+  0.46c2 waits at least 7 s, `time_needed_to_respawn`, below). The respawn modifier (the radio)
+  has no effect: everyone respawns in the same waves (the owner, 2026-11-23: "No effect in wave
+  modes"). The hud counts to the next wave beside the match time, for everyone, the same time as
+  the game's "Respawn in" line
+  (srp's addition: "HUD calls", "The respawn wave"). The clock and the wave show their seconds
+  rounded up alike, so the clock less the wave is always a multiple of `respawn_time` (the owner,
+  2026-11-27: "the general timer and wave timer should be similar", 14:53 beside 14 while the
+  clock was rounded down).
 - **Match time** 900 s (`match_time`). When it runs out: the higher score wins at once; equal scores:
   sudden death.
 - **Sudden death,** 180 s (`draw_additional_time`): no respawns; a team with nobody left gives the
@@ -93,6 +99,13 @@ Each one a decision; the owner's are marked, the rest are the port's and open to
   moves a player's wave by his modifier (`m` above, its parameter 59); here the radio's -20 %
   (0.26g's parameter 60) does nothing in this mode, so every dead player comes back in the wave the
   timer shows. Modes without waves keep it (the native respawn rule's own delay).
+- **The other team sees the carrier on the minimaps alone** (the owner, 2026-11-23: "it should only
+  be map and maybe minimap"; 2026-11-26: "player with art is still seen in ui, not only on map —
+  which is wh and is not interesting gameplay"). 0.46c2 shows his marker to both teams and marks
+  him in the player list. Here his dot on the corner minimap and the Tab list's map (in the
+  artefact's light) is all; no marker over his head (it showed through walls), no name under the
+  hud's artefact row, no mark in the Tab list. His teammates see his marker as any teammate's, the
+  artefact's mark on it. His glow stays: it is drawn in the world (below, "The carrier").
 
 ## Data (the content pack's contract with the rule)
 
@@ -122,7 +135,7 @@ Each one a decision; the owner's are marked, the rest are the port's and open to
   level's Artifact Hunt fits would get none (there is none). Concrete stands under the boxes are
   parked for later (the owner, 2026-11-23: "with slabs we will work later"; the research is in PR
   #2377's history). Pack `artefact-hunt-maps` (the configs) and `artefact-hunt-maps-1.json`
-  (projects, maps_dict 327-350), both made by `scripts/mode-maps/make.py` (each map's id kept in
+  (projects, maps_dict 327-353), both made by `scripts/mode-maps/make.py` (each map's id kept in
   its `ids.tsv`: a new map's is the next free one). London plays 0.32a4's projects
   (`london-v032-1`): maps 324-326 keep their ids and play configs of level 09's points on copies of
   v0.32's Team Deathmatch projects (`artefact_hunt/v032a_level_09_<weather>_ah`); artefact-hunt-1's
@@ -139,6 +152,9 @@ Each one a decision; the owner's are marked, the rest are the port's and open to
   | 14 | Rudnya v0.69 | day | 434 | 335 | level 01's |
   | 25 | School v0.21 | 3 | 435-437 | 336-338 | level 02's |
   | 26 | Tarakanovsky Fort v0.21 | 3 | 438-440 | 339-341 | level 05's |
+  | 27 | School v0.69 | day | 451 | 351 | level 02's |
+  | 28 | Vostok Radar Station v0.69 | day | 452 | 352 | level 03's |
+  | 30 | Cologne v0.69 | day | 453 | 353 | level 08's |
   | 29 | Rudnya v0.21 | 3 | 441-443 | 342-344 | level 01's |
   | 31 | Chemical Plant v0.21 | 3 | 444-446 | 345-347 | level 04's |
   | 32 | London v0.42 | 3 | 447-449 | 348-350 | level 09's |
@@ -246,7 +262,7 @@ says what of this design is built, and what turned out otherwise).
   | slot | function | ret | ours |
   |---|---|---|---|
   | 7 | `on_event(type, data, time)` | 0Ch | 0: `Start`; 1 `{killer, victim}`: `Died` |
-  | 8 / 9 | `entered` / `left(place, time)` | 8 | `Entered` / `Left` |
+  | 8 / 9 | `entered` / `left(place, time)` | 8 | `Entered` / `Left`; the place is the dword's low byte (below) |
   | 11 | `set_game_world_core(core)` | 4 | keeps the core, puts the tick delegate in list 1 |
   | 15 | `serialize(writer)` | 4 | `Rule::fields`, a named write a field |
   | 16 | `deserialize(reader, dword)` | 8 | `Rule::read`, then publish |
@@ -316,7 +332,9 @@ says what of this design is built, and what turned out otherwise).
 - **The native clock.** The client time rule's fill 0x267B10 writes hud+4 = whole seconds left, 0
   once over, which update_ui shows as `root.set_match_time` ("" for 0, 0x236A23). Our slot 17 runs
   after it (`fill_match_hud_state` 0x2D36D0..0x2D36E0 calls the rules in the vector's order) and
-  writes hud+4 = `Hud::clock_ms / 1000`: the same number before 900 s, sudden death's own after.
+  writes hud+4 = `Hud::clock_seconds` (the ms left rounded up, as the wave's and the respawn line's:
+  until 2026-11-27 rounded down, the native rule's form, which showed 14:53 beside the wave's 14
+  where both now show 14:54 and 14), sudden death's own after 900 s.
   What `[core+18F54h]` vtable+1Ch, called after the rules, writes into the hud state was not read:
   LIKELY not +4, since the native time rule's +4, written before it, is what the hud shows.
 
@@ -333,8 +351,8 @@ The native respawn rule (91) keeps its points and its spawn; four things are ask
   return address of the floor call; EAX = D, EDI the rule, EBX the victim's player, `[ESP+20h]` the
   time). In this mode, with `Rule::respawn_at(params, time)` = `Some(at)`, it sets `EAX = at -
   time` in place of D (the modifier dropped); the native grid and store follow. The time: the first
-  multiple of 15 s from the match's start after the death's step (the wave the hud shows at that
-  step). `None` (before the start, after the end) leaves the native delay.
+  wave after the death's step (a moment the clock shows a multiple of `respawn_time`, 20 s; the
+  wave the hud shows at that step). `None` (before the start, after the end) leaves the native delay.
   - The tick spawns a place whose time **equals** the step's time (0x3168BA `cmp [edx],ecx / jnz`):
     a time must be a grid time, which is why the native rounding is kept and the rule's time is
     never stored directly.
@@ -414,7 +432,7 @@ The native respawn rule (91) keeps its points and its spawn; four things are ask
   play, the camera is theirs, and a client that builds an input anyway would move.
 - **The patch drops every input in the simulation** while `Rule::frozen()` (`Round::Countdown`).
   PROVEN, `base_player::apply_new_input` 0x2D86E0 (each player's node, at his input's time): an
-  input the same as the stored one (+330h the mask, +32Ch the rotation's two halves) or of a dead
+  input with the stored mask (+330h) and no turn (both its halves 0.0) or of a dead
   player leaves at once (0x2D86F5, 0x2D8741 to the common epilogue 0x2D8A06) and nothing of the
   player changes; so an input not applied is the native "nothing new". The site is patch 78's
   `carry.input` (0x2D86E0, the entry, before its early returns), whose handler already asks this
@@ -564,25 +582,51 @@ late join need nothing, and a world gains no byte.
   player's tick (`battery.carrier_tick` 0x2DAAD3, a chain): a living carrier who plays none gets
   one; `medical.effect_clock` ends it when he carries no more. First and third person are the
   effect's own (a composite with a `view` 0 twin, the pack's).
-- **His marker for both teams** (PROVEN sites, patch 135's):
-  - head marker: `player::render_name` shows an enemy only while spotted (0x1F2B50, site
-    `player_names.enemy_spotted`, exit `shown`): the carrier is shown always. The icon's
-    `modifier_visible` (record +388h, from `[inventory+178h] != 0` at 0x1F2D8B) is the native
-    carrier mark: a lohook at 0x1F2D8B (`83 BA 78 01 00 00 00`, 7 bytes) sets it for the carrier.
-    The icons movie hides enemy ids unless told: one new call, `root.srp_show_carriers(true)`, at
-    `player_icons.enemy_ids` 0x235709 (a `flash/player_icons` change);
+- **His dot on the minimaps for both teams, nothing else for the other team** (PROVEN sites,
+  patch 135's; the owner, 2026-11-23 and 2026-11-26, "Differences from 0.46c2"):
   - minimap: `update_minimap_players` 0x239420 lists an enemy only while spotted (0x239505, site
     `minimap.enemy_spotted`): the carrier always; its `is_carrying_item` (0x239521) is left alone,
     the hud movie marks the dot of the update call's carrier place (on both minimaps, the corner's
     and the Tab list's);
+  - head marker: the game's own. `player::render_name` places an enemy's only while spotted
+    (0x1F2B50, site `player_names.enemy_spotted`; patch 171 hooked it until 2026-11-26 to show the
+    carrier always, the marker the owner called a wallhack), and the icons movie never shows an
+    enemy's player icon but in a replay (`HUDIconLayer.canShow`). A teammate carrier's marker shows
+    as ever, with the carrier mark: the icon's `modifier_visible` (record +388h, from
+    `[inventory+178h] != 0` at 0x1F2D8B) is the native carrier mark, a lohook at 0x1F2D8B
+    (`83 BA 78 01 00 00 00`, 7 bytes) sets it for the carrier; `root.srp_show_carriers(true)` at
+    `player_icons.enemy_ids` 0x235709 makes the mark the artefact's orb, not the battery's box (a
+    `flash/player_icons` change);
   - nowhere else in the hud: no name under the artefact's row, no mark in the Tab list (the owner,
     2026-11-23: "it should only be map and maybe minimap").
+  - The glow (above, and "Built after") is no overlay: a particle system of the level's scene
+    (`play_particle_system`), as Forest Protection's on any player. PROVEN: the scene's particles
+    are culled by the hi-Z occlusion query (renderer-026g.md 5.7); LIKELY, not read: the forward
+    particle stages (18, 20) draw against the scene's depth. So it stays, depth-tested as it is: a
+    wall hides it as it hides him.
 - **His death and leaving** are the rule's own slots. PROVEN: event 1 is sent from `hit_impl` at
   0x2D9ED3..0x2D9EF7 when the hit set `pending_death`, the victim still alive and in the world (his
   `on_player_death` runs at his next tick), so his feet are there for the drop; it is the only
   sender of type 1, and the respawn rule schedules only on it. `on_player_left_match` 0x2D2040 calls
-  slot 9 while the place still holds its player. `Left` is given the ground only for the rule's
-  carrier. A living player taken out by a round start is no death (`remove_alive` counts nothing)
+  slot 9 while the place still holds its player and is still in the world's active places (its bit
+  goes at 0x2D214E, after the loop). `Left` is given the ground only for the rule's carrier: the
+  ground under his feet, else his feet, as a death's drop; he lets go of it there, out of his side.
+  PROVEN, the exe: slots 8 and 9 are given the place as a dword whose upper three bytes are not the
+  place's. `process_events` 0x2D2180 counts the places in its second argument's stack slot with
+  `mov [esp+1Ch],bl` (0x2D218B, the low byte alone) and pushes that whole dword as the place
+  (0x2D2194), so its upper bytes are the roster records' pointer's; on_player_entered_match and
+  on_player_left_match push it on whole (0x2D201C, 0x2D213C), and every native rule reads the byte
+  (tdm 0x3165D3 `mov cl,[esp+8]`, kd stats 0x323A00 `movzx`). Patch 171 reads its low byte
+  (`slot_place`): through revision 74 it refused the dword whole, so no leave and no slot-8 entry
+  ever reached the rule (below, "After the live report"). Every way out of a match reaches slot 9:
+  the leaver's 0xE0, a closed link, the client timeout (10 s of silence) and a new connection for
+  the place each make the match server's 0xEA (`Game::leave`, client_patch.md "How a leave reaches
+  the other games"; the match server's tests `a_player_who_leaves_is_seen_to_go_...`,
+  `a_client_that_falls_silent_times_out`, `a_player_back_in_the_match_enters_for_the_others_first`
+  and `a_new_connection_for_a_live_place_is_its_leave_then_its_entry`). The respawn rule's own leave
+  handler (0x316BE0, the rules vector's second, before ours) takes the player out of the world
+  first; his feet stay where they were (LIKELY, not read: `remove` with 1 leaves the transform; in
+  the two-window test). A living player taken out by a round start is no death (`remove_alive` counts nothing)
   and carries nothing then (the delivery ended the carry). LIKELY, not read: that every lethal
   source goes through `hit_impl` (a suicide does).
 
@@ -669,8 +713,9 @@ The code is `client_patch.md` "Artifact Hunt (patch 171)"; checked by `check_art
 
 - **Built:** the cook and its registration, the rule and its slots 7, 8, 9, 11, 15, 16, 17, 18, the tick,
   the respawn rule's two sites, the input (freeze, take, delivery, Drop), the carrier's two modifiers,
-  no sprint, his head marker and minimap dot for both teams, `root.srp_show_carriers` at every match
-  start (true in a hunt, false otherwise), the hud's update call, the messages, the prompt, the
+  no sprint, his minimap dot for both teams (his head marker for both until 2026-11-26: the other
+  team's now the game's own), `root.srp_show_carriers` at every match start (true in a hunt, false
+  otherwise: the carrier mark the artefact's), the hud's update call, the messages, the prompt, the
   welcome, the world check's parameters.
 - **After the first local test (2026-11-21, map 309, two windows):**
   - nobody was ever in the match (the rule's `m_sides` 0 in every world): slot 8 comes before the
@@ -738,6 +783,25 @@ The code is `client_patch.md` "Artifact Hunt (patch 171)"; checked by `check_art
   - The mark: `player_icons.carrier_mark` at 0x1F2D8B (the record's `cmp [edx+178h],0`, 7 bytes):
     for the hunt's carrier of either team EAX = place x 3 and CL = 1, out at the record's compare
     0x1F2D98; for anyone else the game's own test.
+- **After the live report (2026-11-26, revision 74):** the owner: "when someone leaves and rejoins
+  in arthunt, they spawn with art on their base", "without having to carry it all the way through";
+  then "fix it, art should also drop when leaving the game". Live match 0x45331d4d (map 336), its
+  uploads' rule state: place 0 took the artefact at about 383.9 s and left at 397.6 s; the other
+  games' worlds then had the time rule's player mask and kd stats' `online` without him, and the
+  rule still his carry and his side; he came back at 412.85 s (the entry spawn at his team's
+  points, his base) and delivered at about 427.4 s, the third of team 0's five. Places 1 and 3 left
+  too and stayed on their sides. The cause: slots 8 and 9's place dword (above, "His death and
+  leaving"), taken whole, so `on_left` returned at once (`on_entered` too, which the tick's take-in
+  hid: the first test's "slot 8 comes before the team" was partly this). So, through revision 74, a
+  carrier who left kept the artefact out of the world until he came back, and came back carrying
+  it; a leaver stayed in the hud's counts, in sudden death's standing and in the way's shares.
+  Now it reads the low byte: the carrier's leave drops it where he stood (lying for
+  `vi_dropped_ttl`, the drop cue and line for both teams, anyone may take it), he comes back with
+  nothing, a leaver is out of his side, and a player whose team is known at slot 8 is in from it.
+  `check_artefact_hunt_026g.py` case 19b drives `process_events` 0x2D2180 with a carrier's leave
+  (the place dword the game's, the events pointer's upper bytes; it fails with the old handler:
+  the carrier kept, then a delivery at his base); the rule's test
+  `a_carrier_who_leaves_and_comes_back_comes_back_without_it`.
 - **Otherwise than above:**
   - the rule object's layout: tdm's slot 12 (0x267820, it writes +118h) is kept, so the blackboard is
     at +118h, the tick delegate at +120h, the core at +138h, the game at +13Ch (0x140 bytes);
@@ -893,7 +957,7 @@ re-simulation undoes: Research has the same exposure.
   | 19 | carrier's team | 0, 1; 2 none |
   | 20 | the viewed player carries | 0, 1 |
   | 21 | ms to the next respawn wave | 1..#22 in a hunt out of sudden death; else 0 |
-  | 22 | a wave's whole length, ms | `respawn_time` (15000) with #21; else 0 |
+  | 22 | a wave's whole length, ms | `respawn_time` (20000) with #21; else 0 |
   | 23 | bases | 2 |
   | 24..29 | a base: team, x, -z | team 0's first |
 
@@ -909,7 +973,8 @@ re-simulation undoes: Research has the same exposure.
 - **The respawn wave** (#21, #22; the owner, 2026-11-22: "for art hunt since respawns there are
   timer based, this timer should also be visible", "exactly like in dirty bomb", "a smaller timer
   after the main one"). `Rule::hud`'s `wave`: in a round's hunt out of sudden death, the time from
-  now to the first multiple of `respawn_time` from the match's start after now (the arithmetic of
+  now to the next moment the clock shows a multiple of `respawn_time` (the multiples from the
+  match's start, 900 s being one; the arithmetic of
   `Rule::respawn_at`, one function: a wave of this very step has come, the respawn rule's tick
   being before the hud's); `None` before the start, in the 3 s, the fade and the countdown (respawns
   held), in sudden death and once over. The game spawns a wave at the simulation step at or after

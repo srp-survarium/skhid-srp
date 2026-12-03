@@ -1,0 +1,21 @@
+The 6 tiles of this folder (motifs/catalog.tsv, items 3185-3190) are original work drawn by
+motifs_art.py: moths, fern fronds, linocut pines and cut-paper tulips and rosettes are polygons
+and curves defined in the script, the stained glass is a relaxed periodic Voronoi pattern and
+Mutagen is a Gray-Scott reaction-diffusion simulation run on a wrapping grid. The script reads
+no image or other file, so no third-party artwork is in them; it reproduces the 6 WebPs byte for
+byte (checked 2026-11-29 with NumPy 2.4.4, Pillow 12.2.0 and SciPy 1.17.1).
+
+Every shape is drawn with its wrapped copies on a canvas at twice the tile size, which is reduced
+from a wrapped border, so each tile repeats with no seam (checked on a 3 x 3 repeat). The
+motifs are a fifth to a third of the tile across, so that they still read on a weapon, where
+camo_scale 4.0 repeats the tile four times across the texture.
+
+They were made on 2026-11-29 for camo-atlas@6 by a coding agent, which wrote the script and
+chose the names and palettes. No catalog row has a source_url: nothing was traced or downloaded,
+and none recreates an issued pattern, another game's camouflage or a brand.
+
+No licence has been stated for these tiles. The project owner has to set one.
+
+Items 3195-3202 were eight more tiles drawn by this script (Abyssal, Girih Star, Koi Pond, Lava
+Crust, Marbled, Oil Slick, Peacock, Python) in camo-atlas@9, which was never released; the owner
+dropped them on 2026-12-03 and their ids stay unused.

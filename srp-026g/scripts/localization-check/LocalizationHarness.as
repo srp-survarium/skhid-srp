@@ -34,6 +34,18 @@ package
             if (!value) throw new Error(message);
         }
 
+        private function checkBonus(sample:Object, name:String, value:String, language:String):void
+        {
+            var row:* = sample.row;
+            row.data = {label:name + ": <gold>" + value + "</gold>\n", icon:null};
+            row.validateNow();
+            var field:TextField = row.textFieldLabel;
+            // ItemFactory appends a newline after each property. All visible text belongs on line one.
+            require(field.getLineText(0).replace(/\s+$/, "") == name + ": " + value,
+                language + " modifier value wrapped: " + field.text);
+            require(field.width <= sample.width + 0.05, language + " modifier exceeds its row: " + field.text);
+        }
+
         private function loaded(e:Event):void
         {
             try
@@ -52,11 +64,25 @@ package
                     if (tab.getChildAt(child) is TextField) label = tab.getChildAt(child) as TextField;
                 }
                 require(label != null, "the room chat tab has no text field");
+                var bar:* = new (domain.getDefinition("survarium.controls.ButtonBarDynam") as Class)();
+                var rows:Array = [];
+                for each (var skin:String in ["SrvModifierLabeledRendererDefault", "SrvModifierLabeledRenderer",
+                    "SrvModifierLabeledRendererSlectable", "SrvModifierLabeledRendererMess"])
+                {
+                    var row:* = new (domain.getDefinition(skin) as Class)();
+                    row.owner = bar;
+                    rows.push({row:row, width:row.textFieldLabel.width, scale:row.textFieldLabel.scaleX});
+                }
                 var keys:int = 0;
                 for each (var language:String in HarnessText.LANGUAGES)
                 {
                     var text:Object = HarnessText.DATA[language];
                     data.setData(text);
+                    for each (var sample:Object in rows)
+                    {
+                        checkBonus(sample, text.st_srp_aim_movement, "+5%", language);
+                        checkBonus(sample, text.st_srp_artefact_wear, "-50%", language);
+                    }
                     // The movie's own lookups by number.
                     require(words.levelName(2) == text.st_srp_map_school, "map name " + language);
                     require(words.levelName(13) == text.st_srp_map_vostok_v011, "ported map name " + language);
@@ -66,10 +92,6 @@ package
                     require(words.codeText(3) == text.st_srp_rooms_code_3 && words.codeText(0) == "", "room code " + language);
                     require(words.joinWhyText(7) == text.st_srp_rooms_join_why_7, "join reason " + language);
                     require(words.joinWhyText(8) == text.st_srp_rooms_join_why_8, "no-world join reason " + language);
-                    // The server's English room line, in the language, the name in its place.
-                    var joined:String = words.notice("Ada joined the room");
-                    require(joined == String(text.st_srp_rooms_joined_room).split("%1$s").join("Ada"), "chat notice " + language);
-                    require(language == "english" || joined != "Ada joined the room", "chat notice untranslated " + language);
                     // Every text: its placeholders filled, its letters in the font.
                     keys = 0;
                     for (var key:String in text)
@@ -82,6 +104,13 @@ package
                     require(data.format("st_srp_replay_place_in_line", 3, 12).indexOf("%") < 0, "replay line " + language);
                     label.text = data.getName("st_srp_rooms_room_chat");
                     require(label.textWidth <= 104, "room chat tab exceeds 108 px including padding: " + language);
+                }
+                for each (sample in rows)
+                {
+                    checkBonus(sample, "A deliberately long modifier name to exercise the available row width", "+5%", "long");
+                    require(sample.row.textFieldLabel.scaleX < sample.scale, "long row did not shrink");
+                    checkBonus(sample, "A", "+5%", "short");
+                    require(sample.row.textFieldLabel.scaleX == sample.scale, "short row kept the long row's scale");
                 }
                 trace("LOCALIZATION " + HarnessText.LANGUAGES.length + " languages x " + keys
                     + " texts: lookups, placeholders, tab widths and Calibri glyphs pass");

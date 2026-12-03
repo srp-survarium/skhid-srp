@@ -236,6 +236,7 @@ impl Core<'_> {
             } => self.choose_modifier(who, item_id, old_modification_id, new_modification_id),
             // The item and its donor.
             M::Craft { a0, a1 } => self.craft(who, a0, a1),
+            M::SwitchForm { item_id } => self.switch_form(who, item_id),
             // No client runs the tutorial (`session::v026g::tutorial`): its
             // steps are not answered.
             M::TutorialWeaponChosen | M::TutorialStep { .. } | M::SkipTutorial => {

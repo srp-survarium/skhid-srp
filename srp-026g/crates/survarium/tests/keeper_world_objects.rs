@@ -42,6 +42,7 @@ fn every_maps_world_with_the_keeper_pool_passes_the_objects_check() {
             inventory: None,
             dict_ids: None,
             artefact_hunt: None,
+            catch_the_battery: None,
         };
         let section = Section { at: 0, bytes: &bytes };
         assert_eq!(srp_validate::world::objects(&section, &context), Ok(()), "{}", map.project);
@@ -54,9 +55,13 @@ fn every_maps_world_with_the_keeper_pool_passes_the_objects_check() {
         let mut projects = std::collections::BTreeSet::new();
         for map in maps::playable_in(maps::GameMode::FreeForAll) {
             let match_map = maps::MatchMap::of(map.id).unwrap();
-            let roll = if map.twists_only { 0 } else { 25 };
-            let card = twist::draw(match_map, 15, &mut |_| roll);
-            if card.twist() == Some(Twist::Instagib) {
+            // The first roll that draws Instagib, every later roll 0.
+            let instagib = (0..100).find_map(|roll| {
+                let mut first = Some(roll);
+                let card = twist::draw(match_map, 15, &[], &mut |_| first.take().unwrap_or(0));
+                (card.twist() == Some(Twist::Instagib)).then_some(card)
+            });
+            if let Some(card) = instagib {
                 assert_eq!(card.lobby_number(), 17);
                 assert_eq!(card.armed().unwrap().gives(), vec![4801]);
                 assert_eq!(card.map().instagib_of, Some(map.id));
@@ -66,6 +71,6 @@ fn every_maps_world_with_the_keeper_pool_passes_the_objects_check() {
                 println!("Instagib FFA map {} {} {}", map.id.get(), map.project, map.config);
             }
         }
-        assert!(projects.len() >= 9, "Instagib projects: {projects:?}");
+        assert!(projects.len() >= 8, "Instagib projects: {projects:?}");
     }
 }

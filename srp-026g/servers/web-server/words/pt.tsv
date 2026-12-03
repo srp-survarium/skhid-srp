@@ -95,8 +95,6 @@ Not found.	Não encontrado.
 Too many wrong tokens; wait a minute.	Tokens errados demais; aguarde um minuto.
 Wrong token.	Token errado.
 No such user.	Usuário não encontrado.
-Silver and gold are whole numbers, + or -, or empty.	Prata e ouro são números inteiros, + ou -, ou vazio.
-{user}: now {silver_now} silver and {gold_now} gold.	{user}: agora {silver_now} de prata e {gold_now} de ouro.
 New accounts are taken again.	Novas contas voltaram a ser aceitas.
 New accounts are refused; existing players sign in as before.	Novas contas são recusadas; jogadores existentes entram normalmente.
 Maintenance cancelled.	Manutenção cancelada.
@@ -138,9 +136,8 @@ Q:	P:
 A:	R:
 If something goes wrong	Se algo der errado
 Download the files	Baixar os arquivos
-Download the game	Baixar o jogo
 The download link is coming soon.	O link de download chega em breve.
-Can't download? Run {script}: it downloads the whole game into a Survarium folder beside it.	Não consegue baixar? Execute {script}: ele baixa o jogo inteiro para uma pasta Survarium ao lado dele.
+Chrome or your antivirus refuses the download? Try this script: {script}. It downloads the whole game into a Survarium folder beside it.	O Chrome ou o antivírus bloqueia o download? Experimente este script: {script}. Ele baixa o jogo inteiro para uma pasta Survarium ao lado dele.
 Get the game	Obtenha o jogo
 The link is coming soon.	O link chega em breve.
 Get the original Survarium 0.26g (build 2777) and unpack it.	Obtenha o Survarium 0.26g original (build 2777) e extraia.
@@ -155,10 +152,6 @@ Run <code>Skhid.bat</code> and press <b>PLAY</b>.	Execute o <code>Skhid.bat</cod
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh launcher</code>, see <code>LINUX.txt</code>.	O Windows avisa sobre um editor desconhecido? Deixe executar.<br>Linux: <code>bash Skhid.sh launcher</code>, veja <code>LINUX.txt</code>.
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh</code>, see <code>LINUX.txt</code>.	O Windows avisa sobre um editor desconhecido? Deixe executar.<br>Linux: <code>bash Skhid.sh</code>, veja <code>LINUX.txt</code>.
 Run <code>play_skhid.bat</code> in <code>game\\binaries\\x86</code>.	Execute o <code>play_skhid.bat</code> em <code>game\\binaries\\x86</code>.
-Start it with this command line:	Inicie o jogo com esta linha de comando:
-english	english
-server address	endereço do servidor
-language: english, russian, ukrainian	idioma: english, russian, ukrainian
 Skhid (Ukrainian for “east”) is a community server that lets the Survarium {version} client sign in, trade, form squads and play matches again.	Skhid (“leste” em ucraniano) é um servidor comunitário que permite ao cliente Survarium {version} entrar, negociar, formar esquadrões e jogar partidas de novo.
 Project Discord: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>	Discord do projeto: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>
 Early test server.	Servidor em teste inicial.
@@ -167,7 +160,6 @@ How to play	Como jogar
 Download our files and unpack them into an empty folder (e.g. D:\\Survarium). <b>You do this only once.</b>	Baixe nossos arquivos e extraia-os em uma pasta vazia (ex.: D:\\Survarium). <b>Isso é feito só uma vez.</b>
 Download our files and unpack them into the game's folder, the one with the <code>game</code> folder, replacing files. <b>You do this only once.</b>	Baixe nossos arquivos e extraia-os na pasta do jogo, a que tem a pasta <code>game</code>, substituindo os arquivos. <b>Isso é feito só uma vez.</b>
 Download our files and unpack them over the game's <code>game</code> folder.	Baixe nossos arquivos e extraia-os por cima da pasta <code>game</code> do jogo.
-Download the patched game and unpack it.	Baixe o jogo já com o patch e extraia.
 Sign in with any name and password: a new name registers itself. Remember the password.	Entre com qualquer nome e senha: um nome novo se cadastra sozinho. Guarde a senha.
 New accounts are taken.	Novas contas são aceitas.
 Stop new registrations	Suspender novos cadastros
@@ -177,7 +169,6 @@ Shown once the token is right.	Aparece quando o token estiver certo.
 Password	Senha
 User name	Nome de usuário
 Silver, + or -	Prata, + ou -
-Gold, + or -	Ouro, + ou -
 Change	Alterar
 Admin	Admin
 Token	Token
@@ -408,6 +399,7 @@ Kills	Eliminações
 Deaths	Mortes
 K/D	K/D
 Kills/min	Eliminações/min
+Experience/min	Experiência/min
 Assists	Assistências
 Score	Pontuação	stats
 Avg score	Pontuação média
@@ -436,6 +428,7 @@ Draw	Empate
 Left	Saiu
 won	venceu
 More players	Mais jogadores
+More matches	Mais partidas
 Older matches	Partidas anteriores
 Hours played	Horas jogadas
 Replay	Replay
@@ -456,6 +449,7 @@ Favourite equipment	Equipamento favorito
 HS %	HS %
 Avg distance	Distância média
 Through walls	Através de paredes
+WALLS %	PAREDES %
 Ricochets	Ricochetes
 No weapons counted yet.	Nenhuma arma contabilizada ainda.
 No public matches yet.	Nenhuma partida pública ainda.
@@ -470,7 +464,6 @@ Nobody yet.	Ninguém ainda.
 Modes	Modos
 Every mode: its rules, numbers and maps.	Todos os modos: regras, números e mapas.
 Versions	Versões
-Public rooms only	Só salas públicas
 Private rooms only	Só salas privadas
 Not offered now	Não oferecido agora
 Respawn after {0} s.	Renascimento após {0} s.
@@ -495,6 +488,9 @@ Time limit {0}: more points wins.	Limite de tempo {0}: vence quem tiver mais pon
 Every player for himself.	Cada um por si.
 First to {0} kills wins.	Vence o primeiro a fazer {0} abates.
 Time limit {0}: most kills wins.	Limite de tempo {0}: vence quem tiver mais abates.
+Carry an artifact: your held time counts, through deaths and drops.	Carregue um artefato: o tempo com ele conta e não se perde com a morte nem ao perder o artefato.
+First to hold an artifact for {0} in all wins.	Vence quem primeiro segurar um artefato por {0} no total.
+Time limit {0}: the longest held time wins.	Limite de tempo {0}: vence o maior tempo com a bateria.
 Public rooms: each FFA card draws a version.	Salas públicas: cada carta de FFA sorteia uma versão.
 Private rooms: plain FFA only.	Salas privadas: só FFA normal.
 A lethal hit freezes you in place.	Um golpe letal congela você no lugar.
@@ -511,10 +507,10 @@ Bring it to your own base: 1 point, and the round ends.	Leve-o à sua base: 1 po
 The carrier is slower and seen by everyone.	O portador fica mais lento e visível para todos.
 Respawn in waves every {0} s.	Renascimento em ondas a cada {0} s.
 Time limit {0}: the higher score wins; a tie plays {1} of sudden death without respawns.	Limite de tempo {0}: vence o placar maior; no empate, {1} de morte súbita sem renascimento.
-Sniper rifles, silenced guns and guns without automatic fire are replaced.	Fuzis de precisão, armas com silenciador e armas sem tiro automático são substituídos.
-Rooms up to level {0}: {1}.	Salas até o nível {0}: {1}.
-Other rooms: {0}.	Outras salas: {0}.
-Sight: {0}.	Mira: {0}.
+Everyone fights with an assault rifle: sniper rifles, silenced guns and guns without automatic fire are swapped for an {0} (rooms up to level {1}) or an {2} (higher rooms).	Todos lutam com fuzis de assalto: fuzis de precisão, armas com silenciador e armas sem tiro automático são trocados por um {0} (salas até o nível {1}) ou um {2} (salas mais altas).
+Each comes with an {0}.	Cada um vem com {0}.
+a revolver	um revólver
+a lever-action rifle	um rifle de alavanca
 Every kit: {0} only.	Todo kit: só {0}.
 Every kit: {0} and {1}.	Todo kit: {0} e {1}.
 Everyone plays the same {0} random kits.	Todos jogam com os mesmos {0} kits aleatórios.
@@ -522,9 +518,14 @@ Level bands: {0}.	Faixas de nível: {0}.
 A room draws bands up to its level.	Uma sala sorteia faixas até o seu nível.
 Each kit a gun of another class, with random bonuses and attachments.	Cada kit com uma arma de outra classe, com bônus e acessórios aleatórios.
 {0} % of deals: pistols only.	{0} % das distribuições: só pistolas.
-Plain FFA: {0} % of FFA cards.	FFA normal: {0} % das cartas de FFA.
+Everyone plays his own kits.	Cada um joga com os seus próprios kits.
+Everyone plays the same {0} random kits, each with one pistol; the third kit stays empty.	Todos jogam com os mesmos {0} kits aleatórios, cada um com uma pistola; o terceiro kit fica vazio.
+Pistols of levels {0}: {1}.	Pistolas dos níveis {0}: {1}.
+A room draws bands up to its level; a room above level 10 plays 0–5 or 6–10.	Uma sala sorteia faixas até o seu nível; uma sala acima do nível 10 joga 0–5 ou 6–10.
+Two different pistols of the band, with random armour, bonuses and attachments.	Duas pistolas diferentes da faixa, com armadura, bônus e acessórios aleatórios.
 {0} % of FFA cards.	{0} % das cartas de FFA.
 FFA: Roulette	FFA: Roleta
+FFA: Pistols	FFA: Pistolas
 
 # The wiki's weapons and simulators (pages built at a release: scripts/site-texts)
 Search weapons	Buscar armas
@@ -565,6 +566,7 @@ No effect fully aimed.	Sem efeito com a mira completa.
 Spread while walking {v} per rank, from the hip or aiming in. Not crouch-walking.	Dispersão ao andar {v} por rank, da cintura ou mirando. Não andando agachado.
 Spread from broken arms {v} per rank.	Dispersão com braços quebrados {v} por rank.
 This weapon's kick ranges, up and sideways. Not the camera shake.	Faixas de recuo desta arma, para cima e para os lados. Não inclui o tremor da câmera.
+This weapon's base spread, in every shot: all of the spread fully aimed, little of it from the hip. Not the stance's spread or a shot's.	A dispersão base desta arma, em todo tiro: toda a dispersão com a mira completa, pouco dela da cintura. Não a dispersão da postura nem a de um tiro.
 The stance's spread and each shot's. No effect sprinting, jumping or fully aimed.	Dispersão da postura e de cada tiro. Sem efeito correndo, pulando ou com a mira completa.
 Each shot's kick with any weapon: up, sideways and the camera shake.	Recuo de cada tiro com qualquer arma: para cima, para os lados e o tremor da câmera.
 Base	Base
@@ -674,8 +676,6 @@ from the side, the bullet from the eye along the view	de lado: a bala do olho ao
 custom	personalizada
 Up	Cima
 Side	Lado
-Rate	Taxa
-Power	Expoente
 Camera wobble	Balanço da câmera
 Gun kick	Coice da arma
 Custom gun	Arma personalizada
@@ -861,7 +861,7 @@ Bullet	Bala
 D, P = weapon × ammo, D falling with distance	D, P = arma × munição, D caindo com a distância
 {n} pellets	{n} bagos
 Wall	Parede
-P ≤ A: the bullet stays in the wall · else D, P × (1 − (A / P)²)	P ≤ A: a bala fica na parede · senão D, P × (1 − (A / P)²)
+P ≤ A: the bullet stays in the wall · else D, P × (1 − q³ (2 − q)), q = A / P	P ≤ A: a bala fica na parede · senão D, P × (1 − q³ (2 − q)), q = A / P
 stays in the wall	fica na parede
 each	cada
 rank	rank
@@ -950,3 +950,147 @@ A key fires every ready copy of its kind and restarts the cooldown of the ones s
 Copies of a kind add up (Onyx's passive multiplies); at most 4 count.	Cópias de um tipo se somam (o passivo do Ônix se multiplica); contam no máximo 4.
 Spring's and Larkspur's actives add to the passive; Onyx's replaces it.	O ativo da Fonte e da Espora soma-se ao passivo; o do Ônix o substitui.
 Onyx fired together: one reduction, 1 s longer per extra copy.	Ônix ativados juntos: uma redução, 1 s a mais por cópia extra.
+Power per activation	Força por ativação
+Activations	Ativações
+Power	Força	artefact
+Next activation	Próxima ativação
+Regeneration limit	Limite de regeneração
+Missing health restored	Vida perdida restaurada
+Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%…, and 90% while its holder has the {booster} in a pocket: 100 → 90 → 81 → 73%… It never runs out, and its activations stay with that copy until you get a new one.	Cada ativação deixa ao artefato 80% da sua força: 100 → 80 → 64 → 51%…, e 90% enquanto quem o leva tem o {booster} num bolso: 100 → 90 → 81 → 73%… Nunca se esgota, e as ativações ficam com essa cópia até você conseguir uma nova.
+Each row: after that many activations at 80% each, the passive now and the next activation's. Only the copies a press fires wear.	Cada linha: após tantas ativações de 80% cada, o passivo agora e a próxima ativação. Só enfraquecem as cópias que uma tecla ativa.
+It still cures injuries on every activation.	Continua curando ferimentos a cada ativação.
+Its skills work at its power: {skills}.	As suas habilidades agem com a sua força: {skills}.
+Regeneration limit adds to each body part's own limit, never past full.	O limite de regeneração soma-se ao limite próprio de cada parte do corpo, nunca acima do total.
+
+# The maps' anomalies (scripts/maps-tab/ui.js)
+Anomalies	Anomalias
+Anomaly	Anomalia
+Artefacts come from the anomalies. Each anomaly puts one of its artefacts into one of its free containers, one per time window, until its maximum lies uncollected; a pickup starts the window again. It gives only those of its artefacts that no player is carrying. Point at an anomaly or an artefact (or tap it) for its numbers.	Os artefatos vêm das anomalias. Cada anomalia coloca um dos seus artefatos em um dos seus recipientes livres, um por janela de tempo, até que o seu máximo esteja à espera de coleta; uma coleta reinicia a janela. Ela só dá os seus artefatos que nenhum jogador está carregando. Aponte para uma anomalia ou um artefato (ou toque nele) para ver os números dela.
+{s} s	{s} s
+{a}–{b} s	{a}–{b} s
+Holds	Contém
+First one	Primeiro
+Then every	Depois a cada
+Chance	Chance
+Max uncollected	Máx. não coletados
+Search	Busca	artefact
+Zones switch every	Zonas alternam a cada
+After a pickup the next one comes {next} later; that container stays empty for {cooldown}.	Após uma coleta, o próximo vem {next} depois; esse recipiente fica vazio por {cooldown}.
+Its own zone does no damage.	A própria zona dela não causa dano.
+Searching a container takes {search}; after a pickup it stays empty for {cooldown}.	Revistar um recipiente leva {search}; após uma coleta ele fica vazio por {cooldown}.
+After a pickup the next one comes {next} later.	Após uma coleta, o próximo vem {next} depois.
+whole body	corpo inteiro
+{n} % a hit, at most every {t}	{n} % por acerto, no máximo a cada {t}
+deadly	mortal
+{n} % a second	{n} % por segundo
+Damage is a share of each body part's health, before armour.	O dano é uma parte da vida de cada parte do corpo, antes da armadura.
+It gives no artefacts.	Ela não dá artefatos.
+
+# The stats' Maps and Modes boards.
+Last 7 days	Últimos 7 dias
+Last 24 hours	Últimas 24 horas
+Avg length	Duração média
+Sides	Lados
+No result	Sem resultado
+Share	Parcela
+Trend	Tendência
+by hour	por hora
+by day	por dia
+by week	por semana
+Most played maps and modes	Mapas e modos mais jogados
+
+# The modes and weathers as the game names them (client-patches/localization: the stats' Maps and Modes boards, the match lists).
+Protective device	Pegue a Bateria
+Protective device: chargers	Pegue a Bateria: carregadores
+Team Deathmatch	Mata-Mata em Equipe
+Research	Captura de Ponto
+Protective device: blackout	Pegue a Bateria: blecaute
+Free for all	Todos contra Todos
+Freeze Tag	Pique-Congela
+Artifact Hunt	Caça ao Artefato
+FFA: Catch the Artifact	FFA: Pegue o artefato
+FFA: Racket	FFA: Bagunça
+FFA: Saloon	FFA: Saloon
+FFA: Saloon (Winchester)	FFA: Saloon (Winchester)
+Mode {0}	Modo {0}
+day	dia	weather
+rain	chuva	weather
+evening	entardecer	weather
+night	noite	weather
+before rain	antes da chuva	weather
+Weathers	Climas
+Variants	Variantes
+History since {0}.	Histórico desde {0}.
+History since {0}, plus {1} earlier matches made again from their recordings, from {2} on; the matches of before {0} are not all there.	Histórico desde {0}, mais {1} partidas anteriores refeitas a partir das suas gravações, desde {2}; as partidas antes de {0} não estão todas.
+
+# The wiki's camouflages and decals (src/cosmetics.rs).
+Camouflages	Camuflagens
+Decals	Decalques
+Every camouflage: how to get it.	Cada camuflagem: como obtê-la.
+Every decal: how to get it.	Cada decalque: como obtê-lo.
+Given to account {0}	Dado à conta {0}
+Premium	Premium
+Flags	Bandeiras
+Coats of arms and emblems	Brasões e emblemas
+{count} items, each given to the account of the same id	{count} itens, cada um dado à conta de mesmo ID
+Sold by the factions	Vendidas pelas facções
+Badges	Insígnias
+Drops	Drops
+Original drops	Drops originais
+Original premium	Premium originais
+Given	Concedidos
+Each faction sells its own for silver.	Cada facção vende as suas por prata.
+Sold for silver: a faction's badge by that faction at the rank it names, the others by every trader.	Vendidas por prata: a insígnia de uma facção por essa facção a partir da patente que ela nomeia, as outras por todo comerciante.
+Sold for silver by every trader.	Vendidas por prata por todo comerciante.
+Found in drops, never one you already have.	Vêm de drops, nunca um que você já tem.
+Each is given to one account.	Cada um é dado a uma conta.
+In players' kits	Nos kits dos jogadores
+A user name: 1 to 99 bytes, no control or invisible characters.	Nome de usuário: de 1 a 99 bytes, sem caracteres de controle ou invisíveis.
+Account #{account_id} made: user name {login}, shown as {name}. Its first sign-in sets the password; unused, it expires at {at} UTC.	Conta #{account_id} criada: nome de usuário {login}, mostrada como {name}. O primeiro login define a senha; sem uso, ela expira em {at} UTC.
+An account signs in with that user name already.	Já existe uma conta com esse nome de usuário.
+Create	Criar
+Makes the account even while sign-ups are closed. It has no password: the player's first sign-in with this user name sets it. Unused for {hours} hours, it expires and nobody can sign in to it.	Cria a conta mesmo com os cadastros fechados. Ela não tem senha: o primeiro login do jogador com esse nome de usuário a define. Sem uso por {hours} horas, ela expira e ninguém mais entra nela.
+New account	Nova conta
+Not signed in yet	Ainda não entraram
+Shown name (empty: from the user name)	Nome mostrado (vazio: do nome de usuário)
+User name the player will sign in with	Nome de usuário com que o jogador vai entrar
+expired {0} UTC	expirou {0} UTC
+until {0} UTC	até {0} UTC
+Kick time	Tempo do coice
+Climb limit	Limite de subida
+First shot	Primeiro tiro
+First shot after	Primeiro tiro após
+Aimed	Mirando
+Crouched	Agachado
+Way back	Retorno
+Taper	Atenuação
+Delay	Atraso
+Pull	Puxada
+Build-up	Acúmulo
+Brake	Freio
+shot interval	intervalo entre tiros
+offset	desvio
+speed back	velocidade de volta
+kick	coice
+climb	subida
+default	padrão
+Shots the gun fires in a minute.	Quantos tiros a arma dispara por minuto.
+How far one shot pushes your view up. Each shot picks a random amount between min and max.	Quanto um tiro empurra sua visão para cima. Cada tiro sorteia um valor entre min e max.
+Each shot also pushes the view left and right by random amounts, and it moves by the difference. Same ranges: it shakes without drifting; bigger right: it drifts right.	Cada tiro também empurra a visão para a esquerda e para a direita por valores aleatórios, e ela anda a diferença. Faixas iguais: treme sem desviar; direita maior: desvia para a direita.
+How far each shot tilts the camera up, in degrees; the bullets go with it. Negative: down.	Quanto cada tiro inclina a câmera para cima, em graus; as balas vão junto. Negativo: para baixo.
+How far each shot tilts the camera to the right, in degrees; the bullets go with it. Negative: left.	Quanto cada tiro inclina a câmera para a direita, em graus; as balas vão junto. Negativo: para a esquerda.
+How long shots keep their full kick as the view climbs, sideways too. Higher: the gun keeps climbing hard; lower: the kick fades early.	Por quanto tempo os tiros mantêm o coice cheio enquanto a visão sobe; para o lado também. Maior: a arma continua subindo forte; menor: o coice enfraquece cedo.
+Halfway to the climb limit: Taper 1 leaves half the kick, Taper 2 three quarters, Taper 0.5 under a third.	Na metade do caminho até o limite de subida: Atenuação 1 deixa metade do coice, Atenuação 2 três quartos, Atenuação 0,5 menos de um terço.
+Once the view has climbed this high, shots stop pushing it up, and close to it they barely kick (see Taper). Lower: the gun stops climbing sooner.	Quando a visão sobe até aqui, os tiros param de empurrá-la para cima, e perto desse ponto quase não dão coice (veja Atenuação). Menor: a arma para de subir antes.
+How long one kick takes to reach its full height. 0: an instant snap; longer: a smoother push.	Quanto tempo um coice leva para chegar à altura máxima. 0: um tranco instantâneo; mais: um empurrão mais suave.
+Kick of a first shot: after a pause, a reload or taking the gun out. 2 = twice the kick, 0.5 = half.	Coice de um primeiro tiro: depois de uma pausa, de recarregar ou de sacar a arma. 2 = o dobro do coice, 0,5 = a metade.
+Stop firing this long and the next shot counts as a first shot again.	Pare de atirar por esse tempo e o próximo tiro conta como primeiro de novo.
+Kick while aiming down the sights. 0.5 = half the kick.	Coice mirando pela mira. 0,5 = metade do coice.
+Kick while crouching, still or moving. 0.5 = half the kick.	Coice agachado, parado ou andando. 0,5 = metade do coice.
+How long the view stays up after you stop firing before it starts to come back, counted from when the gun could have fired again.	Quanto tempo a visão fica lá em cima depois que você para de atirar, antes de começar a voltar; contado a partir de quando a arma já poderia atirar de novo.
+How fast the view comes back down. Higher: faster, but far too high and it shakes.	Quão rápido a visão volta para baixo. Maior: mais rápido, mas alto demais e ela treme.
+Extra pull that grows the longer the view stays up. Higher: it snaps back harder and can dip below where you aimed.	Puxada extra que cresce quanto mais tempo a visão fica no alto. Maior: volta com mais força e pode descer abaixo de onde você mirou.
+Leave at 0, as every stock gun has it. Higher makes the view jerk back at once and swing.	Deixe em 0, como em toda arma do jogo. Maior: a visão dá um tranco de volta na hora e balança.
+How far the gun jumps back toward you on a shot while aiming. Only what you see: the bullets do not move.	Quanto a arma pula para trás na sua direção a cada tiro, mirando. Só a imagem: as balas não se mexem.
+How far the sight jumps up on a shot while aiming, in degrees (negative: down). Only what you see: the bullets do not move.	Quanto a mira da arma pula para cima a cada tiro, mirando, em graus (negativo: para baixo). Só a imagem: as balas não se mexem.
+How far the sight jumps to the right on a shot while aiming, in degrees (negative: left). Only what you see: the bullets do not move.	Quanto a mira da arma pula para a direita a cada tiro, mirando, em graus (negativo: para a esquerda). Só a imagem: as balas não se mexem.

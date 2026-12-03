@@ -14,15 +14,19 @@
 #      downloaded there; the stock resources.db ($SKHID_STOCK_DB, its sha256);
 #   2. builds what the manifest says (release/build_content.py): every movie
 #      of srp-026g/flash from source, the packs composed (vostok-port), the
-#      edit lists applied in order (content_edit.py), over the base;
+#      edit lists applied in order (content_edit.py), over the base; then a
+#      movie whose movie.json derives tables from the game data (the lobby's:
+#      what each item can roll, the weapons' second sights) gets its code
+#      again, built with them as srp-lobby-tables makes them of the base with
+#      what was built over it;
 #   3. compares each file it made with what players have (the stock db and
 #      every listed patch, mounted in order) and prints each one, why it is
 #      made (the rows) and whether players have it so already; a file a
 #      listed patch gives that is neither in a base row nor made by the
 #      manifest is a problem (what made it?), and nothing is written, but
 #      one an earlier version of a pack row added (its folder <id>-<n> in
-#      SKHID_PACKS_DIR, n below the row's: add_file, the live bytes) is
-#      listed as left from it, not packed;
+#      SKHID_PACKS_DIR, n below the row's) is listed as left when its bytes, or a later
+#      pack row's hash-guarded replacement of them, match the installed file;
 #   4. packs the files that differ into resources.db.patch_<revision>
 #      (release/build-patch), then builds the server game data of the stock
 #      db, the list's patches and it (srp-game-data build, the new patch at
@@ -214,9 +218,10 @@ fi
 cache_patches
 took "the offered patches"
 bin=$(game_data_bin)
+lobby_bin=$(lobby_tables_bin)
 tables_bin=''
 ((!full)) || tables_bin=$(item_tables_bin)
-took "the tools (srp-game-data$( ((!full)) || printf ', srp-item-tables'))"
+took "the tools (srp-game-data, srp-lobby-tables$( ((!full)) || printf ', srp-item-tables'))"
 common=$(dirname "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)")
 tools=${SKHID_FLASH_TOOLS:-$common/private/actionscript/tools.json}
 mkdir -p "$out"
@@ -232,7 +237,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 args=(--stock "$SKHID_STOCK_DB" --patches "$PATCH_CACHE" --list "$PATCH_LIST" --bin "$bin"
-    --tree "$tree" --manifest "$manifest" --work "$work/build" --tools "$tools")
+    --tree "$tree" --manifest "$manifest" --work "$work/build" --tools "$tools" --derive-bin "$lobby_bin")
 args+=(--stock-sha256 "$STOCK_SHA")
 # srp-game-data built here is known to the cache by its sources (another checkout's build of them
 # reads the same), one named by SRP_GAME_DATA_BIN by its bytes.

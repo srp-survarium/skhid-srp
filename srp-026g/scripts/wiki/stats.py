@@ -30,6 +30,10 @@ def with_round(weapon, ammo):
     for key, factor in ROUND_FACTORS:
         if key in fired:
             fired[key] = fired[key] * ammo[factor]
+    # A bullet is born at its full damage (bullet::bullet 0x32BB38) and keeps the smaller of it
+    # and the fall (update_bullet_position 0x32F0E0): a floor above 1 retains 100 %.
+    if "min_damage_amount" in fired:
+        fired["min_damage_amount"] = min(1, fired["min_damage_amount"])
     spread = weapon.get("dispersion", {})
     if "base_dispersion" in spread:
         fired["dispersion"] = {**spread, "base_dispersion": spread["base_dispersion"] * ammo["dispersion"]}

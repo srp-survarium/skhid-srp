@@ -2018,18 +2018,18 @@
 },
 {
 "game": {
-"en": "7.62x51, 20-round magazine",
-"uk": "7.62x51, магазин на 20",
-"ru": "7.62x51, магазин на 20",
-"de": "7,62x51, 20-Schuss-Magazin",
-"pl": "7,62x51, magazynek na 20",
-"sr": "7,62x51, okvir od 20",
-"cs": "7.62x51, zásobník na 20",
-"hu": "7.62x51, 20 lőszeres tár",
-"fi": "7.62x51, 20 patruunan lipas",
-"be": "7.62x51, магазін на 20",
-"hr": "7.62x51, spremnik za 20 metaka",
-"pt": "7.62x51, carregador de 20 balas"
+"en": "7.62x51, magazine",
+"uk": "7.62x51, магазин",
+"ru": "7.62x51, магазин",
+"de": "7,62x51, Magazin",
+"pl": "7,62x51, magazynek",
+"sr": "7,62x51, okvir",
+"cs": "7.62x51, zásobník",
+"hu": "7.62x51, tár",
+"fi": "7.62x51, lipas",
+"be": "7.62x51, магазін",
+"hr": "7.62x51, spremnik",
+"pt": "7.62x51, carregador"
 }
 },
 {
@@ -2066,18 +2066,18 @@
 },
 {
 "game": {
-"en": "7.62x51 AP SCAR-H, 20-round pack",
-"uk": "7.62x51 ББ SCAR-H, 20 набоїв",
-"ru": "7.62x51 ББ SCAR-H, 20 патронов",
-"de": "7,62x51 AP SCAR-H, 20 Schuss",
-"pl": "7,62x51 AP SCAR-H, 20 nabojów",
-"sr": "7,62x51 AP SCAR-H, 20 metaka",
-"cs": "7,62x51 AP SCAR-H, 20 nábojů",
-"hu": "7,62x51 AP SCAR-H, 20 lőszer",
-"fi": "7.62x51 AP SCAR-H, 20 patruunaa",
-"be": "7.62x51 ББ SCAR-H, 20 патронаў",
-"hr": "7.62x51 AP SCAR-H, pakiranje od 20 metaka",
-"pt": "7.62x51 AP SCAR-H, pacote de 20 cartuchos"
+"en": "7.62x51 AP SCAR-H",
+"uk": "7.62x51 ББ SCAR-H",
+"ru": "7.62x51 ББ SCAR-H",
+"de": "7,62x51 AP SCAR-H",
+"pl": "7,62x51 AP SCAR-H",
+"sr": "7,62x51 AP SCAR-H",
+"cs": "7,62x51 AP SCAR-H",
+"hu": "7,62x51 AP SCAR-H",
+"fi": "7.62x51 AP SCAR-H",
+"be": "7.62x51 ББ SCAR-H",
+"hr": "7.62x51 AP SCAR-H",
+"pt": "7.62x51 AP SCAR-H"
 }
 },
 {
@@ -2450,7 +2450,7 @@
 {
 "word": "Skhid revision {revision}",
 "places": {
-"revision": "73"
+"revision": "82"
 }
 }
 ]

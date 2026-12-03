@@ -1,7 +1,7 @@
 //! The 0.26g match server's socket: one UDP port for every match. A
 //! datagram goes to the match of the client that sent it; a new client is
 //! placed by the session in its 0xD8, through the registry the lobby made
-//! the match in. (0.21d: `crate::server`.)
+//! the match in. (0.21d: `srp-021d/servers/match-server/src/server.rs`.)
 
 use std::collections::{HashMap, HashSet};
 use std::io;
@@ -17,6 +17,7 @@ use udp_transport::relay::Peer;
 use udp_transport::{Config, Event, PacketLog, Table, Transport};
 
 use super::Settings;
+use super::bots::tuning::LiveTuning;
 use super::game::Game;
 use super::record::{Desk, Recorder};
 use super::registry::{MatchEnd, MatchRegistry, MatchResult, PlayerResult, ResultsSink};
@@ -68,7 +69,7 @@ struct Stray {
 fn release_quits(game: &mut Game, registry: &MatchRegistry, store: &SessionStore) {
     for (session_id, account_id) in game.take_quits() {
         registry.release(session_id);
-        store.matchmaking().leave_match(account_id);
+        store.leave_match(account_id);
         log::info!(
             "Match {:#x}: session {session_id:#x} gave its place up (it left by its own word, \
              0xE0, or was removed as idle), and its room if it was in one",
@@ -90,7 +91,7 @@ pub fn run(
 ) -> io::Result<()> {
     let config = vostok::config::get();
     let socket = UdpSocket::bind(config.match_server.bind_addr())?;
-    let settings = Settings::from_env();
+    let settings = Settings::from_env(bot_tuning_from_env()?);
     let switch = |on: bool| if on { "on" } else { "off" };
     log::info!(
         "Match server (0.26g) on {}; late inputs: {:?}, clock correction: {}, initial world \
@@ -124,14 +125,41 @@ pub fn run_on(
     stop: &AtomicBool,
 ) -> io::Result<()> {
     let relays = udp_transport::relay::Relays::from_env()?;
-    run_on_with_replays(socket, registry, store, results, relays, stop, None)
+    run_on_with_replays(socket, registry, store, results, relays, stop, None, bot_tuning_from_env()?)
+}
+
+/// `SRP_BOT_TUNING`, parsed, with the admin page's changes (`SRP_BOT_ADMIN_TUNING`, [`LiveTuning`]): a file the server
+/// cannot use is an error that says why, never the defaults. A caller that starts the server in a thread of a supervisor
+/// parses it before that ([`run_on_with_replays`]), so that the error stops the program at its start; srp's admin page
+/// shares the same store.
+pub fn bot_tuning_from_env() -> io::Result<Arc<LiveTuning>> {
+    // TEST ONLY: the client tests (`bots/client_tests`). A server that cannot run them, or that looks live, does not start with
+    // `SRP_CLIENT_TEST` set.
+    #[cfg(not(feature = "client-test"))]
+    if std::env::var_os("SRP_CLIENT_TEST").is_some_and(|v| !v.is_empty()) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "SRP_CLIENT_TEST is set, but this build has no client tests (cargo feature `client-test`): it is for a local server only",
+        ));
+    }
+    let live = LiveTuning::from_env().map_err(|why| io::Error::new(io::ErrorKind::InvalidData, why))?;
+    #[cfg(feature = "client-test")]
+    {
+        let loaded = live.for_match();
+        super::bots::client_tests::init(loaded.tuning().hash(), loaded.data_line()).map_err(|why| io::Error::new(io::ErrorKind::InvalidData, why))?;
+    }
+    Ok(Arc::new(live))
 }
 
 /// [`run_on`] whose recordings' writer tells `replays` of every file it
 /// keeps, drops or deletes (`SRP_REPLAY_DIR`, `super::replay`): srp's, one
 /// for the process, which its lobby and web page share. `relays`: the
 /// relays whose tunnel addresses may say a datagram's own address
-/// (`SRP_RELAYS`, parsed once by the caller).
+/// (`SRP_RELAYS`, parsed once by the caller). `bot_tuning` is what the
+/// matches' bots run on ([`bot_tuning_from_env`]): parsed by the caller, so that a
+/// restart of this server keeps the store the admin page changes.
+// main's `relays` beside the bots' `bot_tuning`: each parsed once by the caller, srp.
+#[allow(clippy::too_many_arguments)]
 pub fn run_on_with_replays(
     socket: &UdpSocket,
     registry: Arc<MatchRegistry>,
@@ -140,8 +168,9 @@ pub fn run_on_with_replays(
     relays: udp_transport::relay::Relays,
     stop: &AtomicBool,
     replays: Option<Arc<Replays>>,
+    bot_tuning: Arc<LiveTuning>,
 ) -> io::Result<()> {
-    let mut settings = Settings::from_env();
+    let mut settings = Settings::from_env(bot_tuning);
     if let Some(record) = settings.record.as_mut() {
         record.replays = replays.map(Desk);
     }
@@ -445,7 +474,13 @@ impl Server {
             game.sync_roster(formed, now);
         }
         game.attach(index, addr, session_id, revision, transport, now);
-        if matches!(debug, 0x82 | 0x83) { game.enable_world_receipts(index); }
+        if survarium::v026g::match_msgs::late_join::has_world_receipts(debug) { game.enable_world_receipts(index); }
+        // It answers an upload request for a tick (patch 211): the desync
+        // capture asks it for the split's own tick.
+        if survarium::v026g::match_msgs::late_join::has_exact_worlds(debug) { game.enable_exact_worlds(index); }
+        // It takes a resync's replay inside its world (patch 278): its
+        // world goes as soon as its time is answered.
+        if survarium::v026g::match_msgs::late_join::has_carried_replay(debug) { game.enable_carried_replay(index); }
         self.routes.insert(addr, (seat.match_id, index));
         // The voice relay takes the place's talk only from this IP's
         // network and by this route.
@@ -577,8 +612,7 @@ impl Server {
                     played_ms: None,
                     trusted_snapshot_ms: None,
                     trusted_by: 0,
-                    vs_bots: formed.kind.vs_bots(),
-                    private: formed.kind.private(),
+                    kind: formed.kind,
                     players: formed
                         .places
                         .iter()
@@ -603,6 +637,7 @@ impl Server {
                             kit_changes: 0,
                             supplies: None,
                             weapons: Vec::new(),
+                            held: None,
                         })
                         .collect(),
                 });

@@ -1461,50 +1461,50 @@
 },
 {
 "html": {
-"en": "<p class=\"skill-now\">Current value:&nbsp;<span class=\"skill-value\">+1 s</span></p><p class=\"skill-now\">Current value:&nbsp;<span class=\"skill-value\">+2 s</span></p><p class=\"skill-now\">Current value:&nbsp;<span class=\"skill-value\">+3 s</span></p><p class=\"skill-now\">Current value:&nbsp;<span class=\"skill-value\">+4 s</span></p>",
-"uk": "<p class=\"skill-now\">Поточне значення:&nbsp;<span class=\"skill-value\">+1 s</span></p><p class=\"skill-now\">Поточне значення:&nbsp;<span class=\"skill-value\">+2 s</span></p><p class=\"skill-now\">Поточне значення:&nbsp;<span class=\"skill-value\">+3 s</span></p><p class=\"skill-now\">Поточне значення:&nbsp;<span class=\"skill-value\">+4 s</span></p>",
-"ru": "<p class=\"skill-now\">Текущее значение:&nbsp;<span class=\"skill-value\">+1 s</span></p><p class=\"skill-now\">Текущее значение:&nbsp;<span class=\"skill-value\">+2 s</span></p><p class=\"skill-now\">Текущее значение:&nbsp;<span class=\"skill-value\">+3 s</span></p><p class=\"skill-now\">Текущее значение:&nbsp;<span class=\"skill-value\">+4 s</span></p>",
-"de": "<p class=\"skill-now\">Aktueller Wert&nbsp;<span class=\"skill-value\">+1 s</span></p><p class=\"skill-now\">Aktueller Wert&nbsp;<span class=\"skill-value\">+2 s</span></p><p class=\"skill-now\">Aktueller Wert&nbsp;<span class=\"skill-value\">+3 s</span></p><p class=\"skill-now\">Aktueller Wert&nbsp;<span class=\"skill-value\">+4 s</span></p>",
-"pl": "<p class=\"skill-now\">Bieżąca wartość:&nbsp;<span class=\"skill-value\">+1 s</span></p><p class=\"skill-now\">Bieżąca wartość:&nbsp;<span class=\"skill-value\">+2 s</span></p><p class=\"skill-now\">Bieżąca wartość:&nbsp;<span class=\"skill-value\">+3 s</span></p><p class=\"skill-now\">Bieżąca wartość:&nbsp;<span class=\"skill-value\">+4 s</span></p>",
-"sr": "<p class=\"skill-now\">Trenutna vrednost:&nbsp;<span class=\"skill-value\">+1 s</span></p><p class=\"skill-now\">Trenutna vrednost:&nbsp;<span class=\"skill-value\">+2 s</span></p><p class=\"skill-now\">Trenutna vrednost:&nbsp;<span class=\"skill-value\">+3 s</span></p><p class=\"skill-now\">Trenutna vrednost:&nbsp;<span class=\"skill-value\">+4 s</span></p>",
-"cs": "<p class=\"skill-now\">Aktuální hodnota:&nbsp;<span class=\"skill-value\">+1 s</span></p><p class=\"skill-now\">Aktuální hodnota:&nbsp;<span class=\"skill-value\">+2 s</span></p><p class=\"skill-now\">Aktuální hodnota:&nbsp;<span class=\"skill-value\">+3 s</span></p><p class=\"skill-now\">Aktuální hodnota:&nbsp;<span class=\"skill-value\">+4 s</span></p>",
-"hu": "<p class=\"skill-now\">Jelenlegi érték:&nbsp;<span class=\"skill-value\">+1 mp</span></p><p class=\"skill-now\">Jelenlegi érték:&nbsp;<span class=\"skill-value\">+2 mp</span></p><p class=\"skill-now\">Jelenlegi érték:&nbsp;<span class=\"skill-value\">+3 mp</span></p><p class=\"skill-now\">Jelenlegi érték:&nbsp;<span class=\"skill-value\">+4 mp</span></p>",
-"fi": "<p class=\"skill-now\">Nykyinen arvo:&nbsp;<span class=\"skill-value\">+1 s</span></p><p class=\"skill-now\">Nykyinen arvo:&nbsp;<span class=\"skill-value\">+2 s</span></p><p class=\"skill-now\">Nykyinen arvo:&nbsp;<span class=\"skill-value\">+3 s</span></p><p class=\"skill-now\">Nykyinen arvo:&nbsp;<span class=\"skill-value\">+4 s</span></p>",
-"be": "<p class=\"skill-now\">Бягучае значэнне:&nbsp;<span class=\"skill-value\">+1 с</span></p><p class=\"skill-now\">Бягучае значэнне:&nbsp;<span class=\"skill-value\">+2 с</span></p><p class=\"skill-now\">Бягучае значэнне:&nbsp;<span class=\"skill-value\">+3 с</span></p><p class=\"skill-now\">Бягучае значэнне:&nbsp;<span class=\"skill-value\">+4 с</span></p>",
-"hr": "<p class=\"skill-now\">Trenutačna vrijednost:&nbsp;<span class=\"skill-value\">+1 s</span></p><p class=\"skill-now\">Trenutačna vrijednost:&nbsp;<span class=\"skill-value\">+2 s</span></p><p class=\"skill-now\">Trenutačna vrijednost:&nbsp;<span class=\"skill-value\">+3 s</span></p><p class=\"skill-now\">Trenutačna vrijednost:&nbsp;<span class=\"skill-value\">+4 s</span></p>",
-"pt": "<p class=\"skill-now\">Valor atual:&nbsp;<span class=\"skill-value\">+1 s</span></p><p class=\"skill-now\">Valor atual:&nbsp;<span class=\"skill-value\">+2 s</span></p><p class=\"skill-now\">Valor atual:&nbsp;<span class=\"skill-value\">+3 s</span></p><p class=\"skill-now\">Valor atual:&nbsp;<span class=\"skill-value\">+4 s</span></p>"
+"en": "<p class=\"skill-now\">Current value:&nbsp;<span class=\"skill-value\">+0.5 s</span></p><p class=\"skill-now\">Current value:&nbsp;<span class=\"skill-value\">+1 s</span></p><p class=\"skill-now\">Current value:&nbsp;<span class=\"skill-value\">+1.5 s</span></p>",
+"uk": "<p class=\"skill-now\">Поточне значення:&nbsp;<span class=\"skill-value\">+0.5 s</span></p><p class=\"skill-now\">Поточне значення:&nbsp;<span class=\"skill-value\">+1 s</span></p><p class=\"skill-now\">Поточне значення:&nbsp;<span class=\"skill-value\">+1.5 s</span></p>",
+"ru": "<p class=\"skill-now\">Текущее значение:&nbsp;<span class=\"skill-value\">+0.5 s</span></p><p class=\"skill-now\">Текущее значение:&nbsp;<span class=\"skill-value\">+1 s</span></p><p class=\"skill-now\">Текущее значение:&nbsp;<span class=\"skill-value\">+1.5 s</span></p>",
+"de": "<p class=\"skill-now\">Aktueller Wert&nbsp;<span class=\"skill-value\">+0.5 s</span></p><p class=\"skill-now\">Aktueller Wert&nbsp;<span class=\"skill-value\">+1 s</span></p><p class=\"skill-now\">Aktueller Wert&nbsp;<span class=\"skill-value\">+1.5 s</span></p>",
+"pl": "<p class=\"skill-now\">Bieżąca wartość:&nbsp;<span class=\"skill-value\">+0.5 s</span></p><p class=\"skill-now\">Bieżąca wartość:&nbsp;<span class=\"skill-value\">+1 s</span></p><p class=\"skill-now\">Bieżąca wartość:&nbsp;<span class=\"skill-value\">+1.5 s</span></p>",
+"sr": "<p class=\"skill-now\">Trenutna vrednost:&nbsp;<span class=\"skill-value\">+0.5 s</span></p><p class=\"skill-now\">Trenutna vrednost:&nbsp;<span class=\"skill-value\">+1 s</span></p><p class=\"skill-now\">Trenutna vrednost:&nbsp;<span class=\"skill-value\">+1.5 s</span></p>",
+"cs": "<p class=\"skill-now\">Aktuální hodnota:&nbsp;<span class=\"skill-value\">+0.5 s</span></p><p class=\"skill-now\">Aktuální hodnota:&nbsp;<span class=\"skill-value\">+1 s</span></p><p class=\"skill-now\">Aktuální hodnota:&nbsp;<span class=\"skill-value\">+1.5 s</span></p>",
+"hu": "<p class=\"skill-now\">Jelenlegi érték:&nbsp;<span class=\"skill-value\">+0.5 mp</span></p><p class=\"skill-now\">Jelenlegi érték:&nbsp;<span class=\"skill-value\">+1 mp</span></p><p class=\"skill-now\">Jelenlegi érték:&nbsp;<span class=\"skill-value\">+1.5 mp</span></p>",
+"fi": "<p class=\"skill-now\">Nykyinen arvo:&nbsp;<span class=\"skill-value\">+0.5 s</span></p><p class=\"skill-now\">Nykyinen arvo:&nbsp;<span class=\"skill-value\">+1 s</span></p><p class=\"skill-now\">Nykyinen arvo:&nbsp;<span class=\"skill-value\">+1.5 s</span></p>",
+"be": "<p class=\"skill-now\">Бягучае значэнне:&nbsp;<span class=\"skill-value\">+0.5 с</span></p><p class=\"skill-now\">Бягучае значэнне:&nbsp;<span class=\"skill-value\">+1 с</span></p><p class=\"skill-now\">Бягучае значэнне:&nbsp;<span class=\"skill-value\">+1.5 с</span></p>",
+"hr": "<p class=\"skill-now\">Trenutačna vrijednost:&nbsp;<span class=\"skill-value\">+0.5 s</span></p><p class=\"skill-now\">Trenutačna vrijednost:&nbsp;<span class=\"skill-value\">+1 s</span></p><p class=\"skill-now\">Trenutačna vrijednost:&nbsp;<span class=\"skill-value\">+1.5 s</span></p>",
+"pt": "<p class=\"skill-now\">Valor atual:&nbsp;<span class=\"skill-value\">+0.5 s</span></p><p class=\"skill-now\">Valor atual:&nbsp;<span class=\"skill-value\">+1 s</span></p><p class=\"skill-now\">Valor atual:&nbsp;<span class=\"skill-value\">+1.5 s</span></p>"
 }
 },
 {
 "html": {
-"en": "Health regeneration starts this many seconds sooner:&nbsp;<span class=\"skill-value\">+1 s</span>",
-"uk": "Регенерація здоров&#x27;я починається на стільки секунд раніше:&nbsp;<span class=\"skill-value\">+1 s</span>",
-"ru": "Регенерация здоровья начинается на столько секунд раньше:&nbsp;<span class=\"skill-value\">+1 s</span>",
-"de": "Die Gesundheitsregeneration beginnt so viele Sekunden früher:&nbsp;<span class=\"skill-value\">+1 s</span>",
-"pl": "Regeneracja zdrowia zaczyna się o tyle sekund wcześniej:&nbsp;<span class=\"skill-value\">+1 s</span>",
-"sr": "Obnavljanje zdravlja počinje ovoliko sekundi ranije:&nbsp;<span class=\"skill-value\">+1 s</span>",
-"cs": "Regenerace zdraví začíná o tento počet sekund dříve:&nbsp;<span class=\"skill-value\">+1 s</span>",
-"hu": "Az életerő regenerálódása ennyi másodperccel korábban kezdődik:&nbsp;<span class=\"skill-value\">+1 mp</span>",
-"fi": "Terveyden palautuminen alkaa näin monta sekuntia aiemmin:&nbsp;<span class=\"skill-value\">+1 s</span>",
-"be": "Аднаўленне здароўя пачынаецца на столькі секунд раней:&nbsp;<span class=\"skill-value\">+1 с</span>",
-"hr": "Obnova zdravlja počinje ovoliko sekundi ranije:&nbsp;<span class=\"skill-value\">+1 s</span>",
-"pt": "Segundos a menos até a regeneração de vida começar:&nbsp;<span class=\"skill-value\">+1 s</span>"
+"en": "Health regeneration starts this many seconds sooner:&nbsp;<span class=\"skill-value\">+0.5 s</span>",
+"uk": "Регенерація здоров&#x27;я починається на стільки секунд раніше:&nbsp;<span class=\"skill-value\">+0.5 s</span>",
+"ru": "Регенерация здоровья начинается на столько секунд раньше:&nbsp;<span class=\"skill-value\">+0.5 s</span>",
+"de": "Die Gesundheitsregeneration beginnt so viele Sekunden früher:&nbsp;<span class=\"skill-value\">+0.5 s</span>",
+"pl": "Regeneracja zdrowia zaczyna się o tyle sekund wcześniej:&nbsp;<span class=\"skill-value\">+0.5 s</span>",
+"sr": "Obnavljanje zdravlja počinje ovoliko sekundi ranije:&nbsp;<span class=\"skill-value\">+0.5 s</span>",
+"cs": "Regenerace zdraví začíná o tento počet sekund dříve:&nbsp;<span class=\"skill-value\">+0.5 s</span>",
+"hu": "Az életerő regenerálódása ennyi másodperccel korábban kezdődik:&nbsp;<span class=\"skill-value\">+0.5 mp</span>",
+"fi": "Terveyden palautuminen alkaa näin monta sekuntia aiemmin:&nbsp;<span class=\"skill-value\">+0.5 s</span>",
+"be": "Аднаўленне здароўя пачынаецца на столькі секунд раней:&nbsp;<span class=\"skill-value\">+0.5 с</span>",
+"hr": "Obnova zdravlja počinje ovoliko sekundi ranije:&nbsp;<span class=\"skill-value\">+0.5 s</span>",
+"pt": "Segundos a menos até a regeneração de vida começar:&nbsp;<span class=\"skill-value\">+0.5 s</span>"
 }
 },
 {
 "html": {
-"en": "&nbsp;<span class=\"skill-value\">+4 s</span>",
-"uk": "&nbsp;<span class=\"skill-value\">+4 s</span>",
-"ru": "&nbsp;<span class=\"skill-value\">+4 s</span>",
-"de": "&nbsp;<span class=\"skill-value\">+4 s</span>",
-"pl": "&nbsp;<span class=\"skill-value\">+4 s</span>",
-"sr": "&nbsp;<span class=\"skill-value\">+4 s</span>",
-"cs": "&nbsp;<span class=\"skill-value\">+4 s</span>",
-"hu": "&nbsp;<span class=\"skill-value\">+4 mp</span>",
-"fi": "&nbsp;<span class=\"skill-value\">+4 s</span>",
-"be": "&nbsp;<span class=\"skill-value\">+4 с</span>",
-"hr": "&nbsp;<span class=\"skill-value\">+4 s</span>",
-"pt": "&nbsp;<span class=\"skill-value\">+4 s</span>"
+"en": "&nbsp;<span class=\"skill-value\">+1.5 s</span>",
+"uk": "&nbsp;<span class=\"skill-value\">+1.5 s</span>",
+"ru": "&nbsp;<span class=\"skill-value\">+1.5 s</span>",
+"de": "&nbsp;<span class=\"skill-value\">+1.5 s</span>",
+"pl": "&nbsp;<span class=\"skill-value\">+1.5 s</span>",
+"sr": "&nbsp;<span class=\"skill-value\">+1.5 s</span>",
+"cs": "&nbsp;<span class=\"skill-value\">+1.5 s</span>",
+"hu": "&nbsp;<span class=\"skill-value\">+1.5 mp</span>",
+"fi": "&nbsp;<span class=\"skill-value\">+1.5 s</span>",
+"be": "&nbsp;<span class=\"skill-value\">+1.5 с</span>",
+"hr": "&nbsp;<span class=\"skill-value\">+1.5 s</span>",
+"pt": "&nbsp;<span class=\"skill-value\">+1.5 s</span>"
 }
 },
 {
@@ -1861,18 +1861,18 @@
 },
 {
 "html": {
-"en": "Bonus to maximum health of arms and legs:&nbsp;<span class=\"skill-value\">+10%</span>",
-"uk": "Бонус до максимального здоров&#x27;я рук і ніг:&nbsp;<span class=\"skill-value\">+10%</span>",
-"ru": "Бонус к максимальному здоровью рук и ног:&nbsp;<span class=\"skill-value\">+10%</span>",
-"de": "Bonus auf die maximale Gesundheit von Armen und Beinen:&nbsp;<span class=\"skill-value\">+10%</span>",
-"pl": "Premia do maksymalnego zdrowia rąk i nóg:&nbsp;<span class=\"skill-value\">+10%</span>",
-"sr": "Dodatak maksimalnom zdravlju ruku i nogu:&nbsp;<span class=\"skill-value\">+10%</span>",
-"cs": "Bonus k maximálnímu zdraví paží a nohou:&nbsp;<span class=\"skill-value\">+10%</span>",
-"hu": "A karok és lábak maximális életerejének bónusza:&nbsp;<span class=\"skill-value\">+10%</span>",
-"fi": "Lisäys käsien ja jalkojen enimmäisterveyteen:&nbsp;<span class=\"skill-value\">+10%</span>",
-"be": "Бонус да максімальнага здароўя рук і ног:&nbsp;<span class=\"skill-value\">+10%</span>",
-"hr": "Bonus najvećem zdravlju ruku i nogu:&nbsp;<span class=\"skill-value\">+10%</span>",
-"pt": "Bônus na vida máxima de braços e pernas:&nbsp;<span class=\"skill-value\">+10%</span>"
+"en": "Bonus to maximum health of arms and legs (does not raise the pain threshold):&nbsp;<span class=\"skill-value\">+10%</span>",
+"uk": "Бонус до максимального здоров&#x27;я рук і ніг (больовий поріг не підвищує):&nbsp;<span class=\"skill-value\">+10%</span>",
+"ru": "Бонус к максимальному здоровью рук и ног (болевой порог не повышает):&nbsp;<span class=\"skill-value\">+10%</span>",
+"de": "Bonus auf die maximale Gesundheit von Armen und Beinen (erhöht nicht die Schmerzgrenze):&nbsp;<span class=\"skill-value\">+10%</span>",
+"pl": "Premia do maksymalnego zdrowia rąk i nóg (nie zwiększa progu bólu):&nbsp;<span class=\"skill-value\">+10%</span>",
+"sr": "Dodatak maksimalnom zdravlju ruku i nogu (ne podiže prag bola):&nbsp;<span class=\"skill-value\">+10%</span>",
+"cs": "Bonus k maximálnímu zdraví paží a nohou (nezvyšuje práh bolesti):&nbsp;<span class=\"skill-value\">+10%</span>",
+"hu": "A karok és lábak maximális életerejének bónusza (a fájdalomküszöböt nem növeli):&nbsp;<span class=\"skill-value\">+10%</span>",
+"fi": "Lisäys käsien ja jalkojen enimmäisterveyteen (ei nosta kipukynnystä):&nbsp;<span class=\"skill-value\">+10%</span>",
+"be": "Бонус да максімальнага здароўя рук і ног (болевы парог не павышае):&nbsp;<span class=\"skill-value\">+10%</span>",
+"hr": "Bonus najvećem zdravlju ruku i nogu (ne povećava prag boli):&nbsp;<span class=\"skill-value\">+10%</span>",
+"pt": "Bônus na vida máxima de braços e pernas (não aumenta o limite de dor):&nbsp;<span class=\"skill-value\">+10%</span>"
 }
 },
 {
@@ -1941,34 +1941,34 @@
 },
 {
 "game": {
-"en": "Supply Pocket",
-"uk": "Кишеня для припасів",
-"ru": "Карман для припасов",
-"de": "Vorratstasche",
-"pl": "Kieszeń na zapasy",
-"sr": "Džep za zalihe",
-"cs": "Zásobovací kapsa",
-"hu": "Felszerelészseb",
-"fi": "Tarviketasku",
-"be": "Кішэня для прыпасаў",
-"hr": "Džep za zalihe",
-"pt": "Bolso Extra"
+"en": "Full Recovery",
+"uk": "Повне відновлення",
+"ru": "Полное восстановление",
+"de": "Volle Erholung",
+"pl": "Pełna regeneracja",
+"sr": "Potpuni oporavak",
+"cs": "Úplné zotavení",
+"hu": "Teljes felépülés",
+"fi": "Täysi toipuminen",
+"be": "Поўнае аднаўленне",
+"hr": "Potpuni oporavak",
+"pt": "Recuperação Total"
 }
 },
 {
 "html": {
-"en": "Replaces the secondary weapon slot with an additional supply pocket.",
-"uk": "Замінює комірку додаткової зброї додатковою кишенею для припасів.",
-"ru": "Заменяет ячейку дополнительного оружия дополнительным карманом для припасов.",
-"de": "Ersetzt den Platz für die Sekundärwaffe durch eine zusätzliche Vorratstasche.",
-"pl": "Zastępuje miejsce na broń dodatkową dodatkową kieszenią na zapasy.",
-"sr": "Zamenjuje mesto za sekundarno oružje dodatnim džepom za zalihe.",
-"cs": "Nahradí slot pro sekundární zbraň další zásobovací kapsou.",
-"hu": "A másodlagos fegyver helyét egy további felszerelészsebre cseréli.",
-"fi": "Korvaa toissijaisen aseen paikan ylimääräisellä tarviketaskulla.",
-"be": "Замяняе слот дадатковай зброі дадатковай кішэняй для прыпасаў.",
-"hr": "Zamjenjuje mjesto za sporedno oružje dodatnim džepom za zalihe.",
-"pt": "Substitui o espaço da arma secundária por um bolso extra de suprimentos."
+"en": "Health regenerates to full instead of stopping partway.",
+"uk": "Регенерація здоров&#x27;я відновлює його повністю, а не лише частково.",
+"ru": "Регенерация здоровья восстанавливает его полностью, а не лишь частично.",
+"de": "Die Gesundheitsregeneration stellt die Gesundheit vollständig wieder her, nicht nur teilweise.",
+"pl": "Regeneracja zdrowia przywraca je w pełni, a nie tylko częściowo.",
+"sr": "Obnavljanje zdravlja ga vraća u potpunosti, a ne samo delimično.",
+"cs": "Regenerace zdraví ho obnoví úplně, ne jen částečně.",
+"hu": "Az életerő regenerálódása teljesen visszatölti, nem csak részben.",
+"fi": "Terveyden palautuminen palauttaa sen täyteen eikä vain osittain.",
+"be": "Аднаўленне здароўя вяртае яго цалкам, а не толькі часткова.",
+"hr": "Obnova zdravlja vraća ga u potpunosti, a ne samo djelomično.",
+"pt": "A regeneração de vida restaura a vida por completo, não só em parte."
 }
 },
 {

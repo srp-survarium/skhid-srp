@@ -40,9 +40,11 @@ Edits (edits.json):
                                                        value (a stale base is refused), `to` appended
   "edit_text":      [{"file", "path", "from", "to"}]   in one text (UTF-8, as the localization tables
                                                        keep it), its one `from` becomes `to`
-  "add_entry":      [{"files", "list", "after", "like", "values", "only_if", "expected_files"}]
+  "add_entry":      [{"files", "list", "after" | "at_end", "like", "values", "only_if", "expected_files"}]
                     a new entry of the indexed table `list` (a lobby card's `ui_desc/props_list`, the
-                    card lines' `ui_properties`) after the entry whose keys match `after`, made like
+                    card lines' `ui_properties`) after the entry whose keys match `after` (with
+                    "at_end": true instead, after its last entry: a project's new visuals, whose
+                    last may have a twin), made like
                     the entry matching `like` with `values` set; a value "{a/b}" is that number of
                     the same file, a list of numbers a vector (a position), a list of vectors an
                     indexed table of vectors (a wire's points) made anew; a key of `values` may be a
@@ -62,7 +64,14 @@ Edits (edits.json):
   "retime_reload":  [{"files" (glob)}]               compile explicit reload_empty_time pairs after
                     weapon-stats.tsv. Private hands/item clips and event times follow the pair;
                     declare source .b-spline and .bones_names dependencies in _inputs.
-  "append_entry":   [{"file", "list", "expected_count", "unique_key", "value"}]
+  "reload_commit":  [{"files" (glob)}]               each item reload clip of a magazine reload
+                    (state 303, 311, 314) gets the `reload_commit` channel: one knot, domain 1, at
+                    the clip's own seat sound (reload_seat: the last sound event of a magazine,
+                    belt, shell or stripper going in), where client patch 205 counts the new
+                    ammunition; a clip two guns read at two seats, or one without a seat sound,
+                    stops it. After retime_reload (it reads the clips as they are); declare the
+                    clips in _inputs (docs/notes/reload-commit.md).
+  "append_entry":  [{"file", "list", "expected_count", "unique_key", "value"}]
                     append a new indexed record, refusing stale counts and duplicate identities;
                     "unique_key": null for a list whose entries are known by their index (the
                     game reads them by it: a battery's `states`), the count check alone;
@@ -76,8 +85,11 @@ Edits (edits.json):
                     a new key of the named table in each file, in its place by name CRC: a bool,
                     an int, a float (a number with a point), a text, a vector (a list of 2-4
                     numbers: a float2..float4, as a position), or an object (a named table of
-                    those); a file that has the key already is refused
-  "remove_item":    [{"file", "path", "value"}]        the one item equal to `value` of an indexed table of
+                    those); a file that has the key already is refused. With "vectors": true, a
+                    list of any other kind is an indexed table (of tables, say), as append_entry's.
+                    "copy_of": {"file", "path"} in place of "value": that config's value, as the
+                    rows above leave it, whole (its tables and types); declare the file in _inputs
+  "remove_item":   [{"file", "path", "value"}]        the one item equal to `value` of an indexed table of
                                                        numbers (an item's `default_modifications`) or of
                                                        strings (a weapon's `death` animations); the
                                                        later items move down in place, the count drops by 1
@@ -100,6 +112,8 @@ Edits (edits.json):
   "localization":   "relative/path/to/tsv/folder"
                     compile every registered language from its complete TSV dictionary;
                     preserve all source keys, check formats and the native text buffer limit;
+                    fill in the texts' numbers of the game data from the gameplay configs
+                    (localization_026g.VALUE);
                     map each of srp's own texts (st_srp_*) to itself in the UI mapping of the
                     movies that read them (localization_026g.FLASH_MOVIES: each movie its
                     prefix's), after their rows.
@@ -140,6 +154,15 @@ Edits (edits.json):
                                                        is its live event channels, `add` one more after them,
                                                        each {"name", "type", "knots", "domains"}; the bone
                                                        tracks stay byte for byte (see clip_parse)
+  "movement_sound_track": [{"file", "from", "to"}]     replace the sound channel of a movement loop;
+                                                       frames, knots and domains at both ends are explicit;
+                                                       a player_sound_events target keeps the native one.
+  "rotate_clip": [{"files", "frames", "moved"}]        a looping clip started `frames` later (rotate_clip):
+                                                       every `.b-spline` a glob (or a list of globs) matches (its `.bones_names` beside
+                                                       it); `moved` each event knot the bones carried away
+                                                       and the frame of the clip's own it is kept at,
+                                                       [file, channel, carried to, kept at], exactly as the
+                                                       tool gives them (a changed base fails)
   "make_held_flower": [{"files": ["four model resources"], "sha256": {"path": "hash"},
                         "source": "models/...model/", "output": "models/...held.model/", "minimum_y": 0.425}],
   "make_pose_clip": [{"files": ["clip.b-spline", "clip.bones_names"], "source_sha256", "names_sha256",
@@ -468,16 +491,16 @@ def filled(buf, text):
 
 
 def add_entry(buf, path, after, like, values):
-    """A new entry of the indexed table `path` after the one matching `after`: the entry matching
-    `like` copied (its keys, types and order), the keys of `values` set. Its records and the table's
-    new array are appended; the old array stays, unreferenced. Returns the new entry's index, or None
-    when the file has no such table or entry."""
+    """A new entry of the indexed table `path` after the one matching `after` (None: after its last):
+    the entry matching `like` copied (its keys, types and order), the keys of `values` set. Its
+    records and the table's new array are appended; the old array stays, unreferenced. Returns the
+    new entry's index, or None when the file has no such table or entry."""
     try:
         lst = find(buf, path)
     except KeyError:
         return None
     kids = children(buf, lst)
-    at = [i for i, e in enumerate(kids) if matches(buf, e, after)]
+    at = [len(kids) - 1] if after is None else [i for i, e in enumerate(kids) if matches(buf, e, after)]
     model = [e for e in kids if matches(buf, e, like)]
     if not at or not model:
         return None
@@ -595,6 +618,19 @@ def value_record(buf, name_off, key, value):
         return REC.pack(append(buf, floats), name_off, crc, T_INDEXED + len(value), len(floats))
     text = value.encode()
     return REC.pack(append(buf, text + b'\0'), name_off, crc, T_STR, len(text) + 1)
+
+
+def subtree(buf, off):
+    """The value at `off` as value_record takes it: an indexed table a dict of its items by index, a
+    named one by name, a native vector a list, every number and text its type kept."""
+    d, _, _, t, cnt = rec(buf, off)
+    if t == T_INDEXED:
+        return {i: subtree(buf, c) for i, c in enumerate(children(buf, off))} if cnt else EmptyList()
+    if t == T_NAMED:
+        return {name_at(buf, rec(buf, c)[1]).decode(): subtree(buf, c) for c in children(buf, off)}
+    if t == T_BOOL:
+        return bool(d & 1)
+    return value_of(buf, off)
 
 
 def add_value(buf, table, key, value):
@@ -780,12 +816,15 @@ def single(v):
 def pierce_kept(pierce, armor):
     """What a wall of material `armor` leaves of a bullet of piercing `pierce` (its damage, speed and
     piercing are all multiplied by it; 0 or less stops it), as survarium::bullet::try_pierce 0x32D960
-    computes it with exe patch 175, in single precision: 1 - (A / P)^2, 1 when A is 0. No thickness
+    computes it with exe patch 175, in single precision: 1 - q^3 (2 - q), q = A / P, 1 when A is 0. No thickness
     and no angle: every wall of the material alike. Asked only of a bullet the wall lets through."""
     if armor == 0:
         return 1.0
     q = single(armor / pierce)
-    return single(1 - single(q * q))
+    if q >= 1:
+        return single(1 - q)
+    t = single(single(1 - q) + 1)
+    return single(1 - single(single(single(t * q) * q) * q))
 
 
 def pierce_lines(read, paths, spec):
@@ -1240,6 +1279,11 @@ STATS = {
             'pid_d': 'recoil/compensation_derivational_gain',
             'shake_min': 'recoil/min_shake_recoil', 'shake_max': 'recoil/max_shake_recoil',
             'shake_time': 'recoil/shake_time_scale',
+            # exe patch 274's keys (docs/notes/recoil.md): an empty cell is the rule's own value
+            'recoil_delay': 'recoil/compensation_delay', 'kick_time': 'recoil/kick_time',
+            'recoil_limit': 'recoil/recoil_limit', 'first_shot': 'recoil/first_shot_recoil_scale',
+            'first_shot_after': 'recoil/first_shot_reset_time', 'aimed_recoil': 'recoil/aimed_recoil_scale',
+            'crouch_recoil': 'recoil/crouch_recoil_scale',
             'sway_h': 'breath_vibration/base_horizontal_amplitude', 'sway_v': 'breath_vibration/base_vertical_amplitude',
             'sway_period': 'breath_vibration/base_period', 'melee': 'melee/data/k_damage',
             'rarity': 'parameters/base_rarity_level',
@@ -1253,13 +1297,16 @@ STATS = {
         },
         # a bonus cell of a gun with no built-in list makes its default_modifications
         'add': {'reload_empty', 'silver_bonus', 'damage_bonus', 'spread_bonus', 'rpm_bonus', 'reload_bonus',
-                'chamber_bonus', 'weight_bonus', 'aim_bonus', 'recoil_bonus', 'reliability_bonus'},
+                'chamber_bonus', 'weight_bonus', 'aim_bonus', 'recoil_bonus', 'reliability_bonus',
+                'recoil_delay', 'kick_time', 'recoil_limit', 'first_shot', 'first_shot_after', 'aimed_recoil',
+                'crouch_recoil'},
         'match': {'damage', 'pierce', 'rpm', 'magazine', 'reload', 'reload_empty', 'reload_start', 'reload_end', 'chamber',
                   'aim_time', 'show_time', 'hide_time', 'weight', 'movement', 'stopping', 'stamina_damage',
                   'near_m', 'far_m', 'far_damage', 'spread', 'shot_spread', 'max_spread', 'spread_growth',
                   'aim_speed', 'hip_spread', 'aim_spread', 'reload_spread', 'recoil', 'top_min', 'top_max',
                   'left_min', 'left_max', 'right_min', 'right_max', 'pid_p', 'pid_i', 'pid_d', 'shake_min',
-                  'shake_max', 'shake_time', 'sway_h', 'sway_v', 'sway_period', 'melee', 'damage_bonus',
+                  'shake_max', 'shake_time', 'recoil_delay', 'kick_time', 'recoil_limit', 'first_shot',
+                  'first_shot_after', 'aimed_recoil', 'crouch_recoil', 'sway_h', 'sway_v', 'sway_period', 'melee', 'damage_bonus',
                   'spread_bonus', 'rpm_bonus', 'reload_bonus', 'chamber_bonus', 'weight_bonus', 'aim_bonus',
                   'recoil_bonus', 'reliability_bonus'},
         'cards': weapon_card,
@@ -1397,9 +1444,15 @@ STATS = {
             'artefact_slots': default_modification(104),
             'max_weight': default_modification(112),
             'movement': default_modification(111),
+            'aim_move': default_modification(137),
+            'crouch': default_modification(138),
+            'backpedal': default_modification(139),
+            'quiet_steps': default_modification(141),
             'stamina_spend': default_modification(116),
             'stamina_regen': default_modification(110),
             'health_regen': default_modification(109),
+            'hit_slow': default_modification(136),
+            'blast': default_modification(140),
             'accuracy': default_modification(107),
             'aim': default_modification(108),
             'reload_speed': default_modification(114),
@@ -1411,9 +1464,16 @@ STATS = {
             # scope sway (breath vibration), the NVD's alone among the gear (the aiming booster has 1210)
             'sway': default_modification(121),
         },
+        # a bonus cell of a piece with no built-in list makes its default_modifications (Renaissance
+        # 12 boots, stock without one, move while aiming), as a gun's does
+        'add': {'ammo_bags', 'pockets', 'slot_size', 'artefact_slots', 'max_weight', 'movement', 'aim_move',
+                'crouch', 'backpedal', 'quiet_steps', 'stamina_spend', 'stamina_regen', 'health_regen', 'hit_slow',
+                'blast', 'accuracy', 'aim', 'reload_speed', 'recoil', 'artefact_search', 'experience', 'rep_scav',
+                'rep_bm', 'sway'},
         'match': {'armor', 'ano', 'arms', 'back', 'weight', 'oxygen_s', 'pockets', 'artefact_slots', 'ammo_bags',
                   'accuracy', 'aim', 'max_weight', 'health_regen', 'stamina_regen', 'movement', 'artefact_search',
-                  'reload_speed', 'recoil', 'stamina_spend', 'slot_size', 'sway'},
+                  'reload_speed', 'recoil', 'stamina_spend', 'slot_size', 'sway', 'aim_move', 'crouch',
+                  'backpedal', 'quiet_steps', 'hit_slow', 'blast'},
         'cards': armour_card,
     },
     'medicines': {
@@ -1450,12 +1510,15 @@ STATS = {
             # after a hit (seconds) and to its limit (a fraction of the maximum, at most all of it)
             'regen_delay': default_modification(129),
             'regen_limit': default_modification(130),
-            # srp's player modifier 29, which the exe never reads (force-protein-knockback-1.json): the
+            # srp's own modifier srp_melee_knockback (exe patch 229; force-protein-knockback-1.json): the
             # ragdoll (patch 76, visual only) pushes a gun-stock kill's body 1 + it times as hard
             'knockback': default_modification(133),
+            # srp's own modifier srp_artefact_wear (exe patch 229; artefact-master-wear-1.json): above 0,
+            # its holder's artefacts keep 90 % per activation, not 80 % (exe patch 109)
+            'artefact_wear': default_modification(135),
         },
         'match': {'weight', 'artefact_cooldown', 'regen_delay', 'regen_limit', 'health_regen', 'stamina_regen', 'movement', 'max_weight',
-                  'artefact_search', 'sway', 'respawn'},
+                  'artefact_search', 'sway', 'respawn', 'artefact_wear'},
     },
     'character': {'configs': 'gameplay/players/default.player', 'match': {'player'}},
     'battery': {'configs': 'gameplay/victory_items/default.options', 'match': {'parameters', 'states'}},
@@ -1465,12 +1528,13 @@ STATS = {
     # srp reads it from its game data (survarium v026g::new_account): a new account's grant.
     'new-account': {'configs': 'gameplay/srp/new_account.options', 'match': set()},
     # `like`: the plain item a golden or premium one is a copy of (its name); `start`: the modifications
-    # of its own a new item comes with. srp reads both from the dictionary.
+    # of its own a new item comes with; `form`: the item this one is another form of (its name, the
+    # lobby's switch). srp reads them from the dictionary.
     'items': {
         'configs': DICTIONARY + '#items_dict[dict_id]',
         'columns': {'name': 'name', 'base_cost': 'base_cost', 'premium': 'is_premium', 'like': 'srp_like',
-                    'start': id_list('srp_start')},
-        'add': {'like'},
+                    'start': id_list('srp_start'), 'form': 'srp_form'},
+        'add': {'like', 'form'},
         'match': set(),
     },
 }
@@ -1614,7 +1678,10 @@ NUMBER = re.compile(r'-?\d+(\.\d+)?(e-?\d+)?')
 def same_cell(cell, have):
     if cell == have or not (NUMBER.fullmatch(cell) and NUMBER.fullmatch(have)):
         return cell == have
-    return struct.pack('<f', float(cell)) == struct.pack('<f', float(have))
+    try:
+        return struct.pack('<f', float(cell)) == struct.pack('<f', float(have))
+    except OverflowError:  # digits past a float's range: a 0/1 mask (54 characters), text
+        return False
 
 
 def write_cell(buf, off, cell):
@@ -2038,7 +2105,7 @@ CLIP_BONE, CLIP_EVENT = 0x48, 0x10
 CLIP_NAME_MAX = 31  # the engine copies a channel's name into 32 bytes (0x3A84CA)
 
 
-def clip_parse(b):
+def clip_parse(b, *, event_header=CLIP_EVENT):
     """A `.b-spline` clip, the memory image the engine fixes up on load (vostok's
     create_baked_animation_in_place): u16 bones, u8 event channels, u8 type; per bone nine 8-byte
     track pointers, per event channel a 16-byte header (8-byte knots pointer, u16 knots, u8 domains,
@@ -2049,8 +2116,8 @@ def clip_parse(b):
     tracks, the channels, their padding); clip_bytes makes the same bytes again."""
     bones, events, _ = CLIP_HEAD.unpack_from(b, 0)
     heads_at = CLIP_HEAD.size + bones * CLIP_BONE
-    heads = [bytes(b[heads_at + CLIP_EVENT * i:heads_at + CLIP_EVENT * (i + 1)]) for i in range(events)]
-    off = tracks_at = heads_at + CLIP_EVENT * events
+    heads = [bytes(b[heads_at + event_header * i:heads_at + event_header * (i + 1)]) for i in range(events)]
+    off = tracks_at = heads_at + event_header * events
     for _ in range(bones * 9):
         off += 4 + 8 * struct.unpack_from('<I', b, off)[0]
     tracks = bytes(b[tracks_at:off])
@@ -2200,6 +2267,59 @@ def retime_reload(config, weapon, read_asset):
     return assets, written
 
 
+RELOAD_COMMIT = 'reload_commit'  # the channel client patch 205 subscribes a magazine reload to
+RELOAD_COMMIT_SEATED = 1         # its one domain value: the new ammunition is in the gun
+RELOAD_COMMIT_TYPE = 2           # an event channel's type, as the clips' own (sound_events, shoot)
+# The reload states whose end loads the magazine (weapon_core_reload_state_base::on_animation_end_impl
+# 0x310E40): 303 one clip, 314 a tactical and an empty one, 311 a double barrel's two.
+RELOAD_COMMIT_STATES = (303, 311, 314)
+# A sound of the new ammunition going in: a magazine in or set (not its _ready or _start), a belt laid,
+# a shell loaded, a revolver's shells or a stripper's rounds in.
+SEAT_SOUND = re.compile(r'(mag_(in|set|slide_in|in_set|set_in|in_rnd|power_set)|belt_(set|on)|(^|_)load_\d'
+                        r'|shells_in|bullets_in)(_\d+)?$')
+
+
+def reload_sounds(config):
+    """The reload state's first-view sounds (their last path part), in the list's order."""
+    return [value_of(config, children(config, sound)[1]).rsplit('/', 1)[-1]
+            for sound in children(config, find(config, 'states/reload/sounds/first_view'))]
+
+
+def reload_seat(channels, sounds):
+    """The frame of a reload clip's seat: its last sound event whose sound is SEAT_SOUND's. A knot of
+    domain 255 plays the list's next sound (weapon_sound_effect::on_sound_event 0x297D11: the index
+    from 0FFh, a byte, then modulo the list), any other the sound of that index. None without one."""
+    events = [c for c in channels if c['name'] == 'sound_events']
+    if len(events) != 1 or not sounds:
+        return None
+    seat, index = None, 0xff
+    for knot, domain in zip(events[0]['knots'], events[0]['domains']):
+        index = ((index + 1) & 0xff) % len(sounds) if domain == 255 else domain
+        if index < len(sounds) and SEAT_SOUND.search(sounds[index]):
+            seat = knot
+    return seat
+
+
+def reload_commit_seats(config, read_clip):
+    """{item reload clip: its seat frame} of a magazine reload's config; {} for another reload."""
+    try:
+        state = value_of(config, find(config, 'states/reload/state_type'))
+    except KeyError:
+        return {}
+    if state not in RELOAD_COMMIT_STATES:
+        return {}
+    sounds = reload_sounds(config)
+    seats = {}
+    for off in children(config, find(config, 'states/reload/animations')):
+        clip = value_of(config, off).removeprefix('resources/') + '.b-spline'
+        _, _, tracks, channels, _ = clip_parse(read_clip(clip))
+        seat = reload_seat(channels, sounds)
+        if seat is None or not 0 <= seat < clip_end(tracks):
+            raise ValueError(f'{clip}: no seat sound in {sounds}')
+        seats[clip] = seat
+    return seats
+
+
 def f32(values):
     return [struct.unpack('<f', struct.pack('<f', v))[0] for v in values]
 
@@ -2226,6 +2346,202 @@ def add_event_channel(buf, frm, add):
             or t2 != tracks or c2 != channels + [new] or p2[:-1] != pads:
         sys.exit('add_event_channel: the edited clip reads back otherwise')
     buf[:] = out
+
+
+def movement_sound_track(source, old, target):
+    """Replace one audio channel, keeping the native bone tracks and other channels byte for byte.
+    A `player_sound_events` target is the native track itself, as `old` (the clip as the base has
+    it: a loop whose subscribed knots must stay where they are, room-acoustics.md)."""
+    start, heads, tracks, channels, pads = clip_parse(source)
+    index, = (i for i, c in enumerate(channels) if c['name'] == 'player_sound_events' and c['type'] == 2)
+    if old != dict(frames=clip_end(tracks), knots=channels[index]['knots'], domains=channels[index]['domains']):
+        raise ValueError(f'movement sound track differs from {old}')
+    if target['channel'] == 'player_sound_events':
+        if dict(target, channel=None) != dict(old, channel=None):
+            raise ValueError(f'a native movement sound track stays as it is: {target} is not {old}')
+        return bytes(source)
+    frames, knots, domains = target['frames'], target['knots'], target['domains']
+    if (not math.isfinite(frames) or frames <= 0 or not knots or len(knots) != len(domains)
+            or not all(0 <= k < frames for k in knots) or sorted(set(knots)) != knots
+            or not all(d in (3, 4, 5, 6) for d in domains) or len(knots) > 255):
+        raise ValueError(f'invalid movement sound track {target}')
+    if frames != old['frames']:
+        raise ValueError('an audio edit cannot retime the body')
+    if target['channel'] != 'srp_movement_audio' or any(d not in (0, 1) for d in old['domains']):
+        raise ValueError('movement split needs a retail audio track and native left/right body contacts')
+    # Preserve the body's contact knots. Distinct event domains let the shared
+    # native callback recognize visual contacts even during animation blends.
+    body = channels[index]
+    body['name'] = 'srp_body_contacts'
+    body['domains'] = [7 + side for side in body['domains']]
+    pads[index] = bytes(-(len(body['domains']) + len(body['name']) + 1) % 4)
+    separated = bytearray(clip_bytes(start, heads, tracks, channels, pads))
+    add_event_channel(separated, channels, dict(name=target['channel'], type=2, knots=knots, domains=domains))
+    return bytes(separated)
+
+
+CLIP_INTERVALS = 'anim_intervals'  # the time-sync intervals (create_animation_intervals): kept where they are
+CLIP_ROOT = 'object_movement'      # the root motion: its translation re-based across the old loop seam
+# A rotated clip's event knots stay at the frames the clip had them (docs/notes/phase-aligned-runs.md):
+# base_player::tick_animations ticks the tree to each next event, and in a blend the synchronised clips'
+# time runs on from each split, so where a knot is changes how the player moves. Replays of rotated clips
+# with their knots carried to new frames had a tick standing still or one tick's step backwards inside a
+# blend (the strafes' knots 7 and 16 to 19 of 24, the sprints' 10, 11 and 16 of 18), as moved knots had
+# before (17 and 17.9 of the sprint; one on an interval boundary drifted metres); with the knots at their
+# own frames the rotated clips moved as main's do.
+
+
+def _spline_tracks(tracks):
+    """A clip's tracks as [(knots, points)] (each a list of floats), in file order."""
+    out, off = [], 0
+    while off < len(tracks):
+        n = struct.unpack_from('<I', tracks, off)[0]
+        pairs = struct.unpack_from('<%df' % (2 * n), tracks, off + 4)
+        out.append((list(pairs[0::2]), list(pairs[1::2])))
+        off += 4 + 8 * n
+    return out
+
+
+def _spline_bytes(track_list):
+    out = bytearray()
+    for knots, points in track_list:
+        out += struct.pack('<I', len(knots))
+        for k, p in zip(knots, points):
+            out += struct.pack('<ff', k, p)
+    return bytes(out)
+
+
+def _bezier_segments(knots, points):
+    """[(start, end, [P0..P3])] of a track in the clips' piecewise Bezier form (the first knot four times,
+    each inner one three, the last once, a point a knot, the last point unused), or None otherwise."""
+    n = (len(knots) - 2) // 3
+    if n < 1 or len(knots) != 3 * n + 2 or len(points) != len(knots) or knots[:4] != [knots[0]] * 4:
+        return None
+    times = [knots[0]] + [knots[4 + 3 * i] for i in range(n - 1)] + [knots[-1]]
+    for i in range(n - 1):
+        if knots[4 + 3 * i:7 + 3 * i] != [times[i + 1]] * 3:
+            return None
+    if any(b <= a for a, b in zip(times, times[1:])):
+        return None
+    return [(times[i], times[i + 1], points[3 * i:3 * i + 4]) for i in range(n)]
+
+
+def _general_segments(knots, points):
+    """Any track's spans as Bezier segments (vostok's non-uniform cubic B-spline basis, the evaluation
+    get_spline_params does; scripts/battery-hit/clips.py's Channel.coefficients)."""
+    k = lambda i: knots[min(max(i, 0), len(knots) - 1)]
+    p = lambda i: points[min(max(i, 0), len(points) - 1)]
+    out = []
+    for i in range(3, len(knots) - 1):
+        if k(i + 1) - k(i) < 1e-7:
+            continue
+        dm1, d0, d1, d2, d3 = (k(i - 1) - k(i - 2), k(i) - k(i - 1), k(i + 1) - k(i), k(i + 2) - k(i + 1),
+                               k(i + 3) - k(i + 2))
+        k0 = 1 / (d1 * (d1 + d0) * (d1 + d0 + dm1))
+        k11 = 1 / (d1 * (d1 + d0) * (d1 + d0 + d2))
+        k12 = 1 / (d1 * (d1 + d2) * (d1 + d0 + d2))
+        k22 = 1 / (d1 * (d1 + d2) * (d1 + d2 + d3))
+        f = [[k22, -k11 - k12 - k22, k0 + k11 + k12, -k0],
+             [0, k11 * (d1 - 2 * d0) + k12 * (d1 + d2 - d0) + k22 * (d1 + d2 + d3),
+              k0 * (dm1 + d0 - 2 * d1) + k11 * (-2 * d1 - d2 + d0) + k12 * (-2 * (d1 + d2)), k0 * 3 * d1],
+             [0, k11 * (2 * d0 * d1 - d0 * d0) + k12 * (d0 * (d1 + d2)),
+              k0 * (d1 * d1 - 2 * d1 * (dm1 + d0)) + k11 * (-d0 * d1 + (d1 - d0) * (d1 + d2))
+              + k12 * ((d1 + d2) * (d1 + d2)), -k0 * 3 * d1 * d1],
+             [0, k11 * (d1 * d0 * d0), k0 * (d1 * d1 * (dm1 + d0)) + k11 * (d1 * d0 * (d1 + d2)),
+              k0 * d1 * d1 * d1]]
+        q = [p(i), p(i - 1), p(i - 2), p(i - 3)]
+        c0, c1, c2, c3 = (sum(a * b for a, b in zip(f[r], q)) for r in (3, 2, 1, 0))
+        out.append((k(i), k(i + 1), [c0, c0 + c1 * d1 / 3, c0 + 2 * c1 * d1 / 3 + c2 * d1 * d1 / 3,
+                                     c0 + c1 * d1 + c2 * d1 * d1 + c3 * d1 ** 3]))
+    return out
+
+
+def _rotate_track(knots, points, s, length, root):
+    """One track started at `s` (0 < s < length); `root`: a root translation, its value re-based so that
+    the loop's travel is kept. Returns (knots, points, the old loop seam's mismatch)."""
+    if len(knots) == 5 and len(set(points[:4])) == 1:
+        return knots, points, 0.0  # a constant
+    segs = _bezier_segments(knots, points) or _general_segments(knots, points)
+    if not segs or segs[0][0] != 0 or segs[-1][1] != length:
+        raise ValueError('rotate_clip: a track does not span the clip (0..%g)' % length)
+    head, tail = [], []  # the old [s, end] first, then the old [0, s]
+    for a, b, P in segs:
+        if b <= s:
+            tail.append((a, b, P))
+        elif a >= s:
+            head.append((a, b, P))
+        else:  # de Casteljau at s
+            u = (s - a) / (b - a)
+            lerp = lambda x, y: x + (y - x) * u
+            p01, p12, p23 = lerp(P[0], P[1]), lerp(P[1], P[2]), lerp(P[2], P[3])
+            p012, p123 = lerp(p01, p12), lerp(p12, p23)
+            mid = lerp(p012, p123)
+            tail.append((a, s, [P[0], p01, p012, mid]))
+            head.append((s, b, [mid, p123, p23, P[3]]))
+    f0, fs, fl = segs[0][2][0], head[0][2][0], segs[-1][2][3]
+    lift_head, lift_tail = (f0 - fs, fl - fs) if root else (0.0, 0.0)
+    new = [(a - s, b - s, [p + lift_head for p in P]) for a, b, P in head] \
+        + [(a + length - s, b + length - s, [p + lift_tail for p in P]) for a, b, P in tail]
+    seam = abs((fl + lift_head) - (f0 + lift_tail))
+    out_k, out_p = [new[0][0]] * 4, [new[0][2][0]]
+    for i, (a, b, P) in enumerate(new):
+        out_p += P[1:]
+        out_k += [b] * (3 if i < len(new) - 1 else 1)
+    out_p.append(points[-1])  # the unused last point, as it was
+    return out_k, out_p, seam
+
+
+def _knots_kept(carried, frames, length):
+    """The clip's own knot frames (sorted) given to the carried knots (sorted, as many): knot i takes frame
+    (i + r) mod n for the r with the least total distance around the loop (earlier r on a tie), so every
+    knot keeps its order and takes the nearest of the frames the clip had. Returns the frame of each knot."""
+    n = len(frames)
+    around = lambda a, b: min(abs(a - b), length - abs(a - b))
+    r = min(range(n), key=lambda r: (sum(around(carried[i], frames[(i + r) % n]) for i in range(n)), r))
+    return [frames[(i + r) % n] for i in range(n)]
+
+
+def rotate_clip(source, names, frames):
+    """A looping clip that starts `frames` later: every bone track rotated (its span split at the new
+    start), the root (`object_movement`) translation re-based so that the travel over a loop is the
+    same, and the time-sync intervals (`anim_intervals`) left where they are. Every other event channel
+    keeps the frames it had: carried with the bones, each knot (its domain: a contact's foot) goes to the
+    nearest of them, in order (_knots_kept). Returns (bytes, [(channel, carried to, kept at)], the largest
+    mismatch of a non-root track across the old loop seam)."""
+    start, heads, tracks, channels, pads = clip_parse(source)
+    if clip_bytes(start, heads, tracks, channels, pads) != source:
+        raise ValueError('rotate_clip: the clip does not read back byte for byte')
+    length = clip_end(tracks)
+    s = frames % length
+    if s == 0:
+        return bytes(source), [], 0.0
+    bones = CLIP_HEAD.unpack_from(source, 0)[0]
+    if len(names) != bones:
+        raise ValueError('rotate_clip: %d bone names for %d bones' % (len(names), bones))
+    new, worst = [], 0.0
+    for i, (k, p) in enumerate(_spline_tracks(tracks)):
+        bone, channel = divmod(i, 9)
+        root = names[bone] == CLIP_ROOT and channel < 3
+        k2, p2, seam = _rotate_track(k, p, s, length, root)
+        if not root:
+            worst = max(worst, seam)
+        new.append((k2, p2))
+    moved, out_channels = [], []
+    for c in channels:
+        if c['name'] == CLIP_INTERVALS:
+            out_channels.append(c)
+            continue
+        pairs = sorted(((k - s) % length, d) for k, d in zip(c['knots'], c['domains']))
+        kept = _knots_kept([k for k, _ in pairs], list(c['knots']), length)
+        moved += [(c['name'], k, f) for (k, _), f in zip(pairs, kept) if k != f]
+        pairs = sorted(zip(kept, [d for _, d in pairs]))
+        knots = [k for k, _ in pairs]
+        out_channels.append(dict(c, knots=knots, domains=[d for _, d in pairs]))
+    out = clip_bytes(start, heads, _spline_bytes(new), out_channels, pads)
+    s2, h2, t2, c2, _ = clip_parse(out)  # read back
+    if s2 != start or h2 != heads or clip_end(t2) != length or [c['name'] for c in c2] != [c['name'] for c in channels]:
+        raise ValueError('rotate_clip: the rotated clip reads back otherwise')
+    return bytes(out), moved, worst
 
 
 def game_path(name):
@@ -2437,6 +2753,39 @@ def require_headwear_bind(config, paths):
         raise ValueError('character bind is not extended by append_headwear_bind: ' + reference)
 
 
+def config_numbers(files):
+    """numbers(key, path) for the texts' numbers of the game data (localization_026g.VALUE): {config:
+    its number at `path`} of each gameplay config of `files` holding the text `key` (the live folder
+    of a localization list has every one: build_content.py edit_paths)."""
+    configs = sorted((p, f) for p, f in files.items() if p.startswith('gameplay/') and p.endswith('.options'))
+    naming = {}
+
+    def named(key):
+        if key not in naming:
+            raw = key.encode()
+            naming[key] = {}
+            for p, f in configs:
+                data = open(f, 'rb').read()
+                if raw + b'\0' in data:
+                    b = bytearray(data)
+                    if any(t == T_STR and v == raw for _, t, v in walk(b)):
+                        naming[key][p] = b
+        return naming[key]
+
+    def numbers(key, path):
+        out = {}
+        for p, b in named(key).items():
+            try:
+                off = find(b, path)
+            except (KeyError, AssertionError):
+                raise ValueError('%s names %s and has no %s' % (p, key, path))
+            if rec(b, off)[3] not in (T_INT, T_FLOAT):
+                raise ValueError('%s %s: not a number' % (p, path))
+            out[p] = value_of(b, off)
+        return out
+    return numbers
+
+
 def main():
     if sys.argv[1:2] == ['--dump-stats']:
         return dump_stats(*sys.argv[2:4])
@@ -2595,7 +2944,7 @@ def main():
                         bufs[target] = bytearray(open(files[source], 'rb').read())
         sources = {language: bytes(buf(f'localization/{language}/localization'))
                    for language in languages}
-        compiled = compile_catalog(directory, sources)
+        compiled = compile_catalog(directory, sources, config_numbers(files))
         mapping = 'localization/flash_movies_localizations.options'
         if mapping in files:
             config, errors = read_config(bytes(buf(mapping)))
@@ -2657,7 +3006,9 @@ def main():
                 if p not in pierced:
                     continue
                 values = dict(values, prop_value=pierced[p])
-            at = add_entry(b, e['list'], e['after'], e['like'], values)
+            if ('after' in e) == bool(e.get('at_end')):
+                raise ValueError('add_entry %s of %s: "after" or "at_end", one of them' % (e['list'], e['files']))
+            at = add_entry(b, e['list'], None if e.get('at_end') else e['after'], e['like'], values)
             if at is None:
                 continue
             bufs[p] = b
@@ -2671,8 +3022,8 @@ def main():
             grown[p][lst] += 1
         if 'expected_files' in e and n != e['expected_files']:
             raise ValueError('add_entry %s of %s after %s: %d files took it, not %d'
-                             % (e['list'], e['files'], e['after'], n, e['expected_files']))
-        print('entry %s after %s: %d files' % (e['list'], e['after'], n))
+                             % (e['list'], e['files'], e.get('after', 'its end'), n, e['expected_files']))
+        print('entry %s after %s: %d files' % (e['list'], e.get('after', 'its end'), n))
     for e in edits.get('append_entry', []):
         if 'files' in e:
             if len(e['files']) != len(e['expected_counts']):
@@ -2693,8 +3044,20 @@ def main():
         grown.setdefault(e['file'], {}).setdefault('/' + e['table'], 0)
         grown[e['file']]['/' + e['table']] += 1
     for e in edits.get('add_value', []):
+        # "vectors": the value as append_entry's (a list an indexed table, a list of 2 to 4
+        # numbers a native vector): a table holding a list of tables. "copy_of": another
+        # config's value, as the rows above leave it.
+        if 'copy_of' in e:
+            # read, not edited: the source is no file of this list's output unless an edit changes it
+            q = e['copy_of']['file']
+            if q not in bufs and q not in files:
+                sys.exit('%s: not in the live folder' % q)
+            source = bufs[q] if q in bufs else bytearray(open(files[q], 'rb').read())
+            value = subtree(source, find(source, e['copy_of']['path']))
+        else:
+            value = as_table(e['value'], vectors=True) if e.get('vectors') else e['value']
         for p in e['files']:
-            add_value(buf(p), e['table'], e['key'], e['value'])
+            add_value(buf(p), e['table'], e['key'], value)
             table = '/' + e['table'] if e['table'] else ''
             added.setdefault(p, []).append('%s/%s' % (table, e['key']))
             grown.setdefault(p, {}).setdefault(table, 0)
@@ -2775,6 +3138,27 @@ def main():
             allowed.setdefault(p, set()).update(written)
             clips.update(assets)
             print('retimed reload %s: %d private animation resources' % (p, len(assets)))
+    for e in edits.get('reload_commit', []):
+        paths = sorted(fnmatch.filter(files, e['files']))
+        if not paths:
+            raise ValueError('reload_commit: no matching weapons')
+        live_clip = lambda path: bytes(clips[path]) if path in clips else open(files[path], 'rb').read()
+        seats = {}  # clip: (its seat, the first config that reads it)
+        for p in paths:
+            config = bufs[p] if p in bufs else bytearray(open(files[p], 'rb').read())
+            for clip, seat in reload_commit_seats(config, live_clip).items():
+                first = seats.setdefault(clip, (seat, p))
+                if first[0] != seat:
+                    raise ValueError('reload_commit: %s seats at %g for %s, %g for %s' % (clip, first[0], first[1], seat, p))
+        if not seats:
+            raise ValueError('reload_commit: no magazine reload')
+        for clip, (seat, _) in sorted(seats.items()):
+            buf = bytearray(live_clip(clip))
+            live = clip_parse(buf)[3]
+            add_event_channel(buf, live, {'name': RELOAD_COMMIT, 'type': RELOAD_COMMIT_TYPE, 'knots': [seat],
+                                          'domains': [RELOAD_COMMIT_SEATED]})
+            clips[clip] = buf
+        print('reload commit: %d clips of %d configs' % (len(seats), len(paths)))
     for e in edits.get('make_held_flower', []):
         made = make_held_flower({p: open(files[p], 'rb').read() for p in e['files']}, e)
         for p, data in made.items():
@@ -2819,6 +3203,30 @@ def main():
             clips[p] = bytearray(open(files[p], 'rb').read())
         add_event_channel(clips[p], e['from'], e['add'])
         print('event channel %s: %s knots %s domains %s' % (p, e['add']['name'], e['add']['knots'], e['add']['domains']))
+
+    for entry in edits.get('movement_sound_track', []):
+        path = entry['file']
+        if path in clips or path in bufs:
+            raise ValueError(f'conflicting movement sound track edit: {path}')
+        clips[path] = movement_sound_track(Path(files[path]).read_bytes(), entry['from'], entry['to'])
+        print(f'movement sound track {path}: {entry["to"]}')
+
+    for entry in edits.get('rotate_clip', []):
+        globs = [entry['files']] if isinstance(entry['files'], str) else entry['files']
+        paths = sorted({p for g in globs for p in fnmatch.filter(files, g) if p.endswith('.b-spline')})
+        if not paths:
+            sys.exit('rotate_clip: no clip matches %s' % (entry['files'],))
+        moved = []
+        for path in paths:
+            if path in clips or path in bufs:
+                raise ValueError(f'rotate_clip: {path} is edited otherwise in this list')
+            names = Path(files[path.removesuffix('.b-spline') + '.bones_names']).read_bytes()
+            names = [name_at(names, rec(names, at)[0]).decode() for at in children(names, find(names, 'bones_names'))]
+            clips[path], knots, seam = rotate_clip(Path(files[path]).read_bytes(), names, entry['frames'])
+            moved += [[path, *k] for k in knots]
+            print(f'rotate {path} by {entry["frames"]} frames: knots moved {knots}, loop seam {seam:.2g}')
+        if moved != entry.get('moved', []):
+            sys.exit('rotate_clip: %s moved %s, the list says %s' % (entry['files'], moved, entry.get('moved', [])))
 
     vegetation = {}
     for e in edits.get('runtime_vegetation', []):

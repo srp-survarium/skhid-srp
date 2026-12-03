@@ -71,7 +71,7 @@ use weapon_pickup::{Drop as DropState, Handedness, Hands, Held, Lying, Ms, Pendi
 use crate::vostok::gun_cook::{self, CookId, Cooked, Gun, Refusal, TICKETS};
 use crate::vostok::log::Piece::{self, Dec, Hex, Text};
 use crate::vostok::breadcrumbs::{self, Crumb, Pickup, Reading};
-use crate::vostok::pickup::{self as native, Failure, Fresh, GunBox, GunPose, Installed, Mode, NameKey, Registered,
+use crate::vostok::pickup::{self as native, Failure, GunBox, GunPose, Installed, Mode, NameKey, Registered,
                             RegistryId, Role, Select, Site};
 use crate::vostok::world::{GameWorld, ItemId, MatchId, Player, PlayerId, WorldKey};
 use crate::vostok::{clock, ActionMask, Context, Flow, GameCell, GameWorldUi, InputHandler, Lock, NoExit, Thread, WorldLoad};
@@ -196,8 +196,8 @@ enum History {
     Fresh,
     /// Was registered as `holder`'s pending object.
     Registered { holder: PlayerId },
-    /// Was in `holder`'s hands (installed): a loaded record re-installing it
-    /// makes no weapon call of ours. Kept until its holder is destroyed.
+    /// Was in `holder`'s hands (installed). Kept until its holder is
+    /// destroyed.
     Used { holder: PlayerId },
 }
 
@@ -465,11 +465,6 @@ fn cancel(player: &Player<'_>, thread: &Thread, why: Cancel) {
     log_pick(Pickup::Cancelled, player, pending.slot, pending.pick, why.text());
 }
 
-/// Whether the cook `id`'s gun was ever installed on this client.
-fn used(thread: &Thread, id: CookId) -> bool {
-    CACHE.with(thread, |cache| cache.iter().flatten().any(|e| e.gun.id() == id && matches!(e.history, History::Used { .. })))
-}
-
 /// The cook `id`'s gun is `holder`'s now: registered, or (`installed`) in
 /// its hands. Kept until `holder` is destroyed.
 fn mark_held(thread: &Thread, id: CookId, holder: PlayerId, installed: bool, slot: WeaponSlot, pick: Pick) {
@@ -599,14 +594,12 @@ fn reconcile(player: &Player<'_>, thread: &Thread, record: Record) {
         let outcome = (|| {
             let (id, from) = gun_for(player, thread, slot, pick)?;
             let at = RegistryId::reserved(Place::new(player.place()).ok_or(Why::NoPlace)?, Role::Picked(slot));
-            let fresh = if used(thread, id) { Fresh::No } else { Fresh::Yes };
-            let installed = native::install(player, slot, id, pick.recipe.slot, at, Mode::Load(fresh))
+            let installed = native::install(player, slot, id, pick.recipe.slot, at, Mode::Load)
                 .map_err(|f| Why::Install(f.refusal()))?;
             move_to(thread, id, |_| At::Held { picker: player.id(), slot, pick, installed, from });
             mark_held(thread, id, player.id(), true, slot, pick);
             log_gun(player, "a loaded record re-installed", installed.gun(), Some(installed.id()), slot,
-                    if fresh == Fresh::No { "no weapon call (the reader set_users and activates it)" }
-                    else { "fresh: set_user + initialize" });
+                    "no weapon call (the reader set_users it if held)");
             Ok::<_, Why>(())
         })();
         match outcome {
@@ -869,7 +862,10 @@ pub fn on_remove(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// The life whose death and whose removal each place's line last said: a
 /// rollback runs both hooks again at each tick it simulates again, the same
-/// death or removal at another time, and its line is said once a life.
+/// death or removal at another time, and its line is said once a life. A
+/// death's breadcrumb is recorded once a life too: recorded at every pass, one
+/// death filled the crash report's ring 10 to 18 times (2026-11-26's report:
+/// 864 of its 901 events).
 static DEATHS_SAID: GameCell<[Option<u32>; PLACES as usize]> = GameCell::new([None; PLACES as usize]);
 static REMOVALS_SAID: GameCell<[Option<u32>; PLACES as usize]> = GameCell::new([None; PLACES as usize]);
 
@@ -896,8 +892,8 @@ fn first_line<K: Copy + PartialEq>(said: &GameCell<[Option<K>; PLACES as usize]>
 /// is there (a rollback replaying the death). The ragdoll draws the gun in
 /// its hands; the prompt's box is the copy's, the same gun.
 pub fn died(player: &Player<'_>, thread: &Thread) {
-    breadcrumbs::record(thread, Crumb::Death { place: player.place(), life: player.spawned(), time: player.time() });
     if first_line(&DEATHS_SAID, thread, usize::from(player.place()), player.spawned()) {
+        breadcrumbs::record(thread, Crumb::Death { place: player.place(), life: player.spawned(), time: player.time() });
         log(&[Text("death hook: place "), Dec(u32::from(player.place())), Text(" life "), Dec(player.spawned()),
               Text(" at "), Dec(player.time()), Text(" ms")]);
     }
@@ -1745,7 +1741,7 @@ pub fn aim(ctx: &Context<'_>, viewer: Option<&Player<'_>>) -> Option<Prompt> {
 }
 
 /// What the prompt shows for the gun aimed at (in reach and in sight).
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Prompt {
     /// "Pick up <gun> (E)": Use takes it (its name once its cook is made
     /// here; until then the pickup waits for it).

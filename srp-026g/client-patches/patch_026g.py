@@ -263,7 +263,7 @@ Patches:
   death that completed the rule left it set and the replay of that death
   was skipped: one dead player of the team that was out stayed in the alive
   mask, the server saw a player alive and the match ran to the time limit
-  (match.md section 28). The `jnz` at 0x3160F1 becomes six nops, as the
+  (match.md section 37). The `jnz` at 0x3160F1 becomes six nops, as the
   battery rule's does;
 - the resources.db file table's signature is not checked (patch revision
   12, client_patch.md section 0.1): verify_sign's call of verify_sign_impl
@@ -504,7 +504,7 @@ Patches:
   registers a cc_bool named as the gameplay options' dead option 4
   (g_private_messages_in_game), which makes that option live and saved in
   user.cfg; add_message's call for a received line (0x26B916) drops a
-  player's line in a match while it is on (channels 3 and 5 to 9);
+  player's line in a match while it is on (channels 3 and 5 to 10, 10 the room's last lines);
 - one key hides the whole interface and shows it again, in a match and in
   the lobby (patch 62, with the late join; docs/notes/hide-ui-key.md): the
   game's action toggle_replay_ui (19h), which only worked in a replay; F11
@@ -583,7 +583,7 @@ Patches:
   (PIERCE_DISTANCE, 0x32F174); its damage falls as before. Walls and
   ricochets lower it as before. A simulation change;
 - every wall costs a bullet something (patch 175, docs/notes/client_patch.md
-  section 3.96): try_pierce's k is 1 - (A / P)^2 (PIERCE_WALLS, 0x32D99E),
+  section 3.96): try_pierce's k is 1 - q^3 (2 - q), q = A / P (PIERCE_WALLS, 0x32D99E),
   not 1 - (1 - clamp((P - A) / A, 0, 1))^2, which was 1 from P = 2A on.
   A = 0 still lets a bullet through whole, P <= A still stops it. A
   simulation change;
@@ -691,6 +691,12 @@ Patches:
   of a material with srp_grass_v021d its 0.21 vertex shader family
   (0x1CD1B6), the forward water of one with srp_water_v021d 0.21's wave
   normals (0x1E603C). Nothing a match computes;
+- a material draws with the shaders, textures and constants its own config
+  names (patch 221, the Rust patch material_shaders; docs/notes/client_patch.md
+  section 3.116): compile_begin's begin_pass takes the family a material's
+  srp_pixel_shader gives for the pass's own (0x1CD1B6), its end sends the
+  material's srp_constants (0x1CD361), and the forward water binds the
+  material's srp_textures t_normal_map (0x1E603C). Nothing a match computes;
 - the ported Londons' deferred composition is 0.44a5's (patch 178, the
   Rust patch composition_v044a; docs/notes/client_patch.md section 3.98):
   the eight effect_composition compiles compile a twin of their technique
@@ -927,7 +933,7 @@ WORLD_UNPACK = (
 # its "Release revision <n>" commit), never a feature change: a release
 # builds with --revision=<n>, the live exe's + 1, which changes the revision
 # byte alone, and records <n> here once it went out.
-REVISION = 73
+REVISION = 82
 # The first revision whose default build takes the lobby's replay link
 # (REPLAY_LINK): the server's replay rule asks for it
 # (session::v026g::replays::MIN_REVISION).
@@ -960,7 +966,7 @@ GATHER = (GATHER_EVENTS, GATHER_LOCK)
 # alive mask) -> the jnz becomes nops, as for the battery rule above. The
 # completion time is not serialized (the constructor's 0x31601D is the only
 # write of -1), so a rollback over the death that completed the rule keeps
-# it, and the replay of that death is skipped (match.md section 28).
+# it, and the replay of that death is skipped (match.md section 37).
 TDM_DEATHS = (0x3160F1, bytes.fromhex("0f85e6000000"), b"\x90" * 6)
 
 # camouflage_decal_texture_type_baker_cook::check_loaded_baked_texture
@@ -988,6 +994,21 @@ BAKED_TEXTURE_MISSING = (0x131C1E, bytes.fromhex("7553"), bytes.fromhex("eb53"))
 AI_ARENA_VA = 0x1E8CCB
 AI_ARENA_SIZE = 0x400000
 AI_ARENA = (AI_ARENA_VA, bytes.fromhex("c744241800000400"), bytes.fromhex("c744241800004000"))
+
+# Patch 260: the "engine" arena is 512 KiB, not 64. engine_world's constructor
+# (0x13660) registers it right before "render": the allocator 0xA7B688, its
+# size `mov dword [esp+0D8h],10000h` at 0x13A58, its name 0x9DB588 "engine"
+# (0x13A71), register_allocator at 0x13A7C. vostok::resources::
+# query_mount_archive (0xE7EF0) takes 3E0h bytes from it for every archive
+# mounted (0xE7F11..0xE7F18, kept for the run), so resources.db and 63
+# patches fill the 64 KiB and the next mount ends the game at its start (`not
+# enough memory for arena [engine]`, out_of_memory_with_crash; met 2026-11-29
+# on a local setup with 63 patch files, 64 344 bytes used). 512 KiB holds the
+# 255 patches patch 27 mounts at most (256 x 3E8h bytes with the allocator's
+# header, 250 KiB) twice over. A number, no relocation under it.
+ENGINE_ARENA_SIZE = 0x80000
+ENGINE_ARENA = (0x13A58, bytes.fromhex("c78424d800000000000100"),
+                bytes.fromhex("c78424d8000000") + struct.pack("<I", ENGINE_ARENA_SIZE))
 
 # Patch 161: the arena an upgraded item's config is rebuilt in.
 # configs::create_binary_config_buffer (0x358AA0; its one caller the item
@@ -1443,7 +1464,11 @@ DEATH_CAMERA_EXITS_EXPECTED = sorted([(0xE9, WARMUP_LOOK_VA), (0xE9, WARMUP_LOOK
 # EAX 0 with "Lock vertical sensitivity" ticked (the stock step, h / w 16:9's
 # 0.5625, 0xA2D79C), EAX 1 and XMM1 the vertical sensitivity unticked (its
 # radians a count the yaw's); without the arena the call is skipped, locked.
-DEATH_CAMERA_PITCH = 0x184
+DEATH_CAMERA_PITCH = 0x19C
+# death_look's way to the original while the main menu is shown: warmup_look's
+# .original, the original's first four instructions (WARMUP_LOOK_HOOK's ten
+# bytes' instructions) and the jump back past them.
+WARMUP_LOOK_ORIGINAL = 0x1C
 DEATH_PITCH_ENTRY = "mouse_pitch_on_death_pitch"   # the generated entry of mouse.death_pitch
 
 # The order of the archive reads (patch 33, README; client_patch.md section
@@ -1490,7 +1515,8 @@ READ_ORDER_SHA256 = "3c49ddd03438f137bbf3ec844d41ed3c4247d6d815595f1d494a515e112
 #   ctor clears it at 0x1F1BFB, nothing else writes it): set, the player is
 #   drawn for the decal editor, its skeleton in the bind pose (mt_draw
 #   0x2474A0 at 0x2476F8: the T-pose) and its held item 10 m under it
-#   (0x24778F), with another transform (insert 0x1F30E2). The six bytes are
+#   (0x24778F), with another transform (render_model 0x1F3070, at
+#   0x1F30E2). The six bytes are
 #   a call of weapon_draw_026g.asm's player_mode (WEAPON_DRAW_OFFSET of
 #   `.srp`, in the first page after the forward effect's scrolling) and a
 #   nop: 0 while a weapon is shown (the state's mode), the window's mode
@@ -1788,19 +1814,29 @@ PIERCE_DISTANCE = (0x32F174, bytes.fromhex("f30f114f74"), bytes.fromhex("0f1f440
 # section 3.96). try_pierce 0x32D960 gives a wall's k = 1 - (1 - t)^2, t =
 # clamp((P - A) / A, 0, 1): 1 once P >= 2A, so with patch 173 a strong round
 # went through brick and concrete for nothing at any range. PIERCE_WALLS makes
-# it k = 1 - (A / P)^2 in place (0x32D99E..0x32D9CE): xmm0 is 1.0, xmm1 P,
+# it k = 1 - q^3 (2 - q), q = A / P, in place (0x32D99E..0x32D9CE; 1 - q^2 until
+# the owner, 2026-12-02, found walls too punishing: above the square, never above
+# the original): xmm0 is 1.0, xmm1 P,
 # xmm2 A, xmm3 0 and AH the flags of A against 0. A = 0 still jumps to the
-# store with k = 1 (also for P = 0, which would be 0 / 0); P <= A gives k <= 0
-# and the bullet stops as before. Only the site's own branches land in it; no
+# store with k = 1 (also for P = 0, which would be 0 / 0); P <= A (q >= 1, P = 0's
+# q infinite too) gives k = 1 - q <= 0 and the bullet stops as before: the
+# formula would let q >= 2 through. Only the site's own branches land in it; no
 # base relocation under it; xmm1 and xmm2 are dead after it.
 PIERCE_WALLS = (0x32D99E,
                 bytes.fromhex("f6c4447b17f30f5ccaf30f5eca0f2fd972050f28cbeb080f2fc173030f28c8"
                               "0f28d0f30f5cd10f28caf30f59caf30f5cc1"),
-                bytes.fromhex("f6c4447b2c"              # test ah,44h / jnp 0x32D9CF (A = 0: k = 1)
-                              "f30f5ed1"                # divss xmm2,xmm1: A / P
-                              "f30f59d2"                # mulss xmm2,xmm2
-                              "f30f5cc2"                # subss xmm0,xmm2: k = 1 - (A / P)^2
-                              + "0f1f840000000000" * 4))
+                bytes.fromhex(("f6c4447b2c"             # test ah,44h / jnp 0x32D9CF (A = 0: k = 1)
+                               "f30f5ed1"               # divss xmm2,xmm1: q = A / P
+                               "0f2fd0"                 # comiss xmm2,xmm0
+                               "731d"                   # jae stop (q >= 1)
+                               "0f28c8"                 # movaps xmm1,xmm0
+                               "f30f5cca"               # subss xmm1,xmm2: 1 - q
+                               "f30f58c8")              # addss xmm1,xmm0: 2 - q
+                              + "f30f59ca" * 3          # mulss xmm1,xmm2, three times: q^3 (2 - q)
+                              + ("f30f5cc1"             # subss xmm0,xmm1: k = 1 - q^3 (2 - q)
+                                 "eb06"                 # jmp 0x32D9CF
+                                 "f30f5cc2"             # stop: subss xmm0,xmm2: k = 1 - q <= 0
+                                 "6690")))              # nop; 0x32D9CF: the store
 
 # A thrown grenade stays above the ground (patch 105, ../docs/notes/grenade_ccd.md).
 # grenade_core::load 0x303890 gives the grenade (RGD-5 and RDG-M) a capsule of
@@ -2232,8 +2268,8 @@ PREGAME_PROGRESS = (PREGAME_PROGRESS_VA, bytes.fromhex("e9f4000000"),
 # `st_fov_option` in all five languages, and names its console variable by
 # `mov eax,offset "fov"` (0x262930; "fov" at 0xA0659C, read nowhere else).
 # No console variable is called "fov", so the slider was never shown (the
-# menu has no instance of it either: fov_slider_026g.py adds one to
-# main_menu.swf). `uro_fov` (float at 0xA6FA28, 65.0, saved in user.cfg; the
+# menu has no instance of it either; main_menu's own Gameplay slider is
+# flash/main_menu/src/SrpFieldOfView.as). `uro_fov` (float at 0xA6FA28, 65.0, saved in user.cfg; the
 # console variable at 0xAA6510, its name "uro_fov" at 0xA281D0) is
 # registered with the range 0 to 100 and read by nothing. Option 7 stays the
 # original's, dead: the Gameplay tab's slider (exe patch 83, `uro_fov` in
@@ -2457,9 +2493,17 @@ WEAPON_TABLE_HOOKS = (
 # - the character's mouse key handler, 0x265C20 (`push ebp / mov ebp,esp /
 #   and esp,-8`, the entry; in the input vtable 0xA09F6C): `jmp click` and a
 #   nop: the left button places the decal on a click, not after a drag.
+# Two of them hold for armour too (the owner's crash of 2026-11-26, a "change"
+# clicked before the server's answer): start goes on only when the host
+# holds the edited decal, and the preview's textures, `call 0x264F80` at
+# 0x264F4D in the host's config callback 0x264EA0: textures, only when the
+# merged config has the decal's entry (else the edit ends, the callback's
+# bake skipped: WEAPON_DECALS_AFTER_HOST_BAKE).
 # No base relocation is under a site and no branch aims inside one.
 WEAPON_DECALS_OFFSET = 0x1200                  # 0x1000 until patch 45 read the lobby's spot (2026-10-29)
-WEAPON_DECALS_ENTRIES = (0x0, 0x5, 0xA, 0xF, 0x14, 0x19, 0x1E)  # lookup, fill, pick, decode, bake, start, click
+WEAPON_DECALS_ENTRIES = (0x0, 0x5, 0xA, 0xF, 0x14, 0x19, 0x1E, 0x23)  # lookup, fill, pick, decode, bake, start,
+#                                                                       click, textures
+WEAPON_DECALS_AFTER_HOST_BAKE = 0x264F68       # textures' way back when it ends the edit: 0x264EA0's epilogue
 WEAPON_DECALS_STATE_OFFSET = 0xFC0            # 0xFA0 until patch 45's state grew (2026-10-29)
 WEAPON_DECALS_STATE_SIZE = 12
 WEAPON_DECALS_HOOKS = (
@@ -2468,6 +2512,7 @@ WEAPON_DECALS_HOOKS = (
     (0x2641A0, bytes.fromhex("558bec83e4f8"), 0x14, 0xE9),      # the editor's bake
     (0x263938, bytes.fromhex("e8b3130000"), 0x19, 0xE8),        # the start's query
     (0x265C20, bytes.fromhex("558bec83e4f8"), 0x1E, 0xE9),      # the mouse key handler
+    (0x264F4D, bytes.fromhex("e82e000000"), 0x23, 0xE8),        # the preview's textures
 )
 WEAPON_CAMO_DECALS_CALLS = (0x0, 0x5)                           # the entries patch 44 calls
 
@@ -2554,7 +2599,7 @@ ARTEFACTS_SIZES = (
 #   look their variables up;
 # - process_incoming_text_message's `call 0x208AD0` (add_message) at
 #   0x26B916: with the option on, in a match, a player's line on a channel
-#   the hud shows (3, 5..9) is dropped (`ret 14h`, add_message's).
+#   the hud shows (3, 5..10) is dropped (`ret 14h`, add_message's).
 # No base relocation is under a site and no branch aims inside one.
 # And a slot (MATCH_KEYS_POLL_SLOT): the game world's input handler's +14h
 # (its vtable 0x9FC588; `ret 4` at 0x75AF0 in the original), which the input
@@ -2666,14 +2711,16 @@ CONTROLS_ADDED = ((0x19, "st_hide_interface_action"), (0x23, "st_hold_artifact_a
                   (0x56, "st_use_trap_action"),
                   (0x57, "st_use_oxygen_tank_action"),
                   (0x58, "st_use_next_artefact_action"),
-                  (0x59, "st_use_next_medkit_action"))
+                  (0x59, "st_use_next_medkit_action"),
+                  (0x5A, "st_srp_scope_next_action"))     # patch 206's second sight switch, default Y
 
 # A key per item type uses it (patch 149, README; client_patch.md section
 # 3.105; the rules: ../docs/notes/item-hotkeys.md). The game's action table (60
 # rows of 20 bytes at 0xA74AF0: name, id, kinds, toggle, default key's name)
 # ends where the key names' table begins (0xA74FA0), so its rows are moved:
 # `actions` (item_hotkeys_026g.asm, the arena's block item_hotkeys.data) is the
-# game's 60 and sixteen more (ids 4Ah..59h, ITEM_HOTKEYS_BINDER below). The four functions of the key binder that read the table by its
+# game's 60, sixteen more (ids 4Ah..59h, ITEM_HOTKEYS_BINDER below) and patch 206's scope_next (5Ah,
+# default Y). The four functions of the key binder that read the table by its
 # address read `actions`: (site, its bytes, where in them the address is, the
 # row's field it names); the binder's construction compares its pointer with
 # the table's end (ITEM_HOTKEYS_TABLE_END), the other three count its bytes,
@@ -2686,7 +2733,7 @@ CONTROLS_ADDED = ((0x19, "st_hide_interface_action"), (0x23, "st_hold_artifact_a
 # is under a count.
 ITEM_HOTKEYS_TABLE = 0xA74AF0
 ITEM_HOTKEYS_GAME_ROWS = 60
-ITEM_HOTKEYS_ROWS = 76
+ITEM_HOTKEYS_ROWS = 77
 ITEM_HOTKEYS_TABLE_REFS = (
     (0x20755B, bytes.fromhex("b8f04aa700"), 1, 0x0),           # the binder's construction: mov eax,table
     (0x2078AB, bytes.fromhex("8b83004ba700"), 2, 0x10),        # set_default_controls: mov eax,[ebx+table+10h]
@@ -2939,6 +2986,16 @@ INSTALLS = {
                      "0x3DDFB2", None, None),
     0x3DDFD0: (ENTRY, "shader_constant_buffer::update: constant_upload_update, its `ret` when nothing is to "
                       "upload, else the original's body at 0x3DDFDD", None, None),
+    # patch 237 (the Rust patch matrix_setup's two code hooks, matrix_setup_026g.asm)
+    0x58B70: (ENTRY, "transpose(float4x4 const&): matrix_setup_transpose, the whole function (ret)", None, None),
+    0x149D10: (ENTRY, "renderer_context::set_w: matrix_setup_set_w, the matrices, then the original's constant "
+                      "sets and epilogue at 0x149E08 (ret 4)", None, None),
+    # patch 254 (the Rust patch tank_place's code hook, tank_place_026g.asm)
+    0x2FD29F: (JUMP, "inventory::setup_from_profile's store of the containers' count: tank_place_containers "
+                     "counts one place fewer with an oxygen tank worn, stores it, back at 0x2FD2A5", None, None),
+    # patch 256 (the Rust patch quick_keys's code hook, quick_keys_026g.asm)
+    0x23B79B: (JUMP, "update_local_player_state's test of the walk's end: quick_keys_walk_end goes on to the "
+                     "cell hook at 0x23B7A0, which decides the loop's end", None, None),
     # the snapshot upload (every full build) and the default server's stub
     0x27AEA1: (JUMP, "on_match_ready: the snapshot upload (the late join's ready_hook first)", None, None),
     0x27A505: (JUMP, "the 0xF6 case: the snapshot upload", None, None),
@@ -3009,6 +3066,7 @@ INSTALLS = {
     0x2641A0: (ENTRY, "the decal editor's bake: bake", None, None),
     0x263938: (CALLEE, "the decal editor's start query: start", None, None),
     0x265C20: (ENTRY, "the lobby character's mouse keys: click", None, None),
+    0x264F4D: (CALLEE, "the decal editor's host config callback, its textures' query: textures", None, None),
     0x29A9B2: (INLINE, "relocate_upgrade_item: relocate", None, None),
     0x29AACF: (INLINE, "drop_upgrade_item: drop", None, None),
     0x270313: (CALLEE, "the 0x87 reader's last call: account", None, None),
@@ -3100,11 +3158,15 @@ MATCH_STAT_MAP_HOOKS = (
 )
 INSTALLS[0x29ABE1] = (JUMP, "fill_match_statistic's map name (lobby_menu+313Ch, NULL until a match is loaded) as \"\"; "
                             "replay mov ecx,[esi+313Ch]", None, None)
-# expand_text's {USE} with no key bound (0x207BF0 finds no entry) translated
-# NULL (0x1FF09D); the branch goes to its unknown-placeholder path instead,
-# which appends nothing: what translate_text("") gives (0.31+ translate
-# st_key_use_not_assigned, a key 0.26g's dictionary does not have).
-EXPAND_TEXT_UNBOUND = (0x1FF073, bytes.fromhex("741b"), bytes.fromhex("7436"))   # je 1FF090 -> je 1FF0AB
+# Patch 212 (README "Keys in texts"): expand_text (0x1FEF90) makes a text's
+# {USE} the key bound to Use and any other {NAME} nothing. Its jne at
+# 0x1FF037 (a name other than USE) becomes a jmp: every name goes to that
+# path, 0x1FF0AB, where the Rust lohook `text_translator.expand_name`
+# (key_prompts.rs) makes it the key bound to the action of that name, or
+# st_srp_key_unbound. The stock USE path (0x1FF039..0x1FF0A9) is no longer
+# run: its unbound {USE} translated NULL (0x1FF09D), which the build's
+# EXPAND_TEXT_UNBOUND (0x1FF073) sent to the empty path before.
+EXPAND_TEXT_NAMES = (0x1FF037, bytes.fromhex("7572"), bytes.fromhex("eb72"))   # jne 1FF0AB -> jmp 1FF0AB
 # The battery's cook asks for its clips in room for 64 requests (patch 143,
 # ../docs/notes/battery-hit.md "The cook's requests"). victory_item_core's
 # cook (0x2FA050) gathers its resource requests in a buffer_vector on its
@@ -3168,8 +3230,40 @@ INSTALLS[0x743B2] = (CALLEE, "get_axis_and_angle's atan2: animation_math (Rust `
 INSTALLS[0x298664] = (CALLEE, "correct_fingers' set_weapon_model 0x390620 (stdcall, the corrector, the instance, the "
                               "view; `ret 0Ch`) at a change of view: attachments (Rust `call` hook), the function, "
                               "then a grip's finger sets", None, None)
+INSTALLS[0x32CB10] = (ENTRY, "bullet::compute_parabolic_position: packed XYZ, ret 8, or its stock vertical branch",
+                      None, None)
+INSTALLS[0x32C950] = (ENTRY, "bullet::compute_parabolic_velocity: packed XYZ, ret 8, or its stock vertical branch",
+                      None, None)
+INSTALLS[0x3B31A0] = (JUMP, "evaluate_frame: select interval zero for a two-knot channel, then its cubic at "
+                            "0x3B31BE, otherwise the domain search at 0x3B31A6", None, None)
 INSTALLS[0x3B3340] = (ENTRY, "time_channel::domain: animation_math_domain, the same search without a division "
                              "per step", None, None)
+
+# Patch 235 (the Rust patch box_transform's code hook, box_transform_026g.asm)
+INSTALLS[0xF1FD0] = (ENTRY, "aabb::modify: box_transform_modify, the same floats without a branch per term",
+                     None, None)
+# Patch 220 (the Rust patch frustum_test's code hook, frustum_test_026g.asm)
+INSTALLS[0xF2BC0] = (ENTRY, "cuboid::test_inexact: frustum_test_inexact, four planes at a time, the same verdicts",
+                     None, None)
+# Patch 226 (the Rust patch locator_names, client_patch.md section 3.118): the IK solver's locator names
+INSTALLS[0x20B410] = (ENTRY, "fixed_string<32>::createf: locator_names_createf, \"%s\" and text without vsnprintf, "
+                             "any other format the original's", None, None)
+# Compound ray traversal (patch 264). The expanded frame is restored by the game's EBP epilogue.
+INSTALLS[0xA54A0] = (ENTRY, "btDbvt compound ray walk: reserve room for 128 pending node pointers", None, None)
+INSTALLS[0xA55EE] = (JUMP, "compound ray: initialize the local pointer array, then stock root push", None, None)
+INSTALLS[0xA5822] = (JUMP, "compound ray: release a replaced heap array after growth", None, None)
+INSTALLS[0xA58D0] = (JUMP, "compound ray: release a heap array before the original epilogue", None, None)
+INSTALLS[0xA58F0] = (ENTRY, "compound convex sweep: start with 64 pending nodes in the frame", None, None)
+INSTALLS[0xA5A9A] = (JUMP, "compound convex sweep: release a replaced heap array after growth", None, None)
+INSTALLS[0xA5AEA] = (JUMP, "compound convex sweep: release a final heap array", None, None)
+INSTALLS[0x1FDF6] = (JUMP, "Scaleform command binding: retain the queued command before publication", None, None)
+
+# Patch 262 expands the triangle mesh node's two quantized bounds.
+INSTALLS[0xC3510] = (JUMP, "btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay: expand the accepted node with SSE2, "
+                            "then the stock slab test at 0xC3676", None, None)
+# Patch 225 (the Rust patch dbvt_ray, client_patch.md section 3.117): the broadphase's ray walk
+INSTALLS[0xB5CA0] = (ENTRY, "btDbvt::rayTestInternal: dbvt_ray_test_internal, the same walk with its stack on the "
+                            "stack", None, None)
 
 # Distance detail: native bounded integer command owns Apply/Cancel/save.
 # Maximum also selects LOD0. Of textures it touches only the requests of records that are not
@@ -3414,7 +3508,7 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # What a larger arena costs is its own bytes of the game's address space, at
 # the image's end, where the engine's arenas and the video driver take theirs
 # from what is free (memory-report.md).
-ARENA_LIMIT = 0x300000                          # 0x100000 until patch 121, 0x180000 until patch 161
+ARENA_LIMIT = 0x320000                          # 0x100000 until patch 121, 0x180000 until patch 161, 0x310000 until patch 270
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (
@@ -4195,6 +4289,8 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
         sites.append((BAKED_TEXTURE_MISSING[0], BAKED_TEXTURE_MISSING[0] + len(BAKED_TEXTURE_MISSING[1])))
         patch(data, *AI_ARENA)
         sites.append((AI_ARENA_VA, AI_ARENA_VA + len(AI_ARENA[1])))
+        patch(data, *ENGINE_ARENA)
+        sites.append((ENGINE_ARENA[0], ENGINE_ARENA[0] + len(ENGINE_ARENA[1])))
         for site in MEMORY_DEFAULTS + ARENA_DEFAULTS + THREAD_STACKS + MT_ARENA:
             patch(data, *site)
             sites.append((site[0], site[0] + len(site[1])))
@@ -4342,6 +4438,15 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                      f"patch_026g.py puts them (assembled with -DCAVE={death_va:#x} -DSTATE={death_state:#x} "
                      f"-DLOOK={WARMUP_LOOK_VA:#x} -DLOOK_STATE={look_state:#x} "
                      f"-DDRAG_END={WARMUP_LIMITS_VA + WARMUP_DRAG_END_OFFSET:#x}?)")
+        look_original = warmup_look[WARMUP_LOOK_ORIGINAL:WARMUP_LOOK_ORIGINAL + 15]
+        back = WARMUP_LOOK_HOOK[0] + len(WARMUP_LOOK_HOOK[1])
+        # push ebx / push esi / mov esi,ecx (NASM's 89 CE for the hook's 8B F1) / mov ecx,[esi+4B70h]
+        if look_original[:10] != bytes.fromhex("535689ce8b8e704b0000") or look_original[10] != 0xE9 \
+                or (WARMUP_LOOK_VA + WARMUP_LOOK_ORIGINAL + 15 + struct.unpack_from("<i", look_original, 11)[0]) & 0xFFFFFFFF != back \
+                or death_camera.count(b"\x0f\x85" + struct.pack(
+                    "<i", WARMUP_LOOK_VA + WARMUP_LOOK_ORIGINAL - (death_va + death_camera.index(b"\x0f\x85") + 6))) != 1:
+            sys.exit("death_camera_026g.section.bin: its way to the original while the main menu is shown is not "
+                     f"warmup_look's .original (+{WARMUP_LOOK_ORIGINAL:#x}: the original's start, then {back:#x})")
         if FOV_LOD_STATE_OFFSET + FOV_LOD_STATE_SIZE > DEATH_CAMERA_STATE_OFFSET \
                 or DEATH_CAMERA_STATE_OFFSET + DEATH_CAMERA_STATE_SIZE > LATE_JOIN_STATE_SIZE:
             sys.exit("the death camera's state is not between the FOV LOD scale's and the page's end")
@@ -4617,8 +4722,11 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                         + KILL_FEED_HOOKS + WEIGHT_UI_HOOKS + AMBIENT_021_HOOKS + BULLET_BOUNDS_HOOKS \
                         + MATCH_STAT_MAP_HOOKS + AUDIO_DEVICE_HOOKS + WORLD_SECTIONS_HOOKS + DETAIL_HOOKS + rust_hooks(original):
                     patch(data, va, expected, hook_bytes(arena_target(linked, symbol), va, expected, 0, opcode))
-                    if neutralize_relocs(data, [(va, va + len(expected))]):
-                        sys.exit(f"{va:#x}: a base relocation under the hook to {symbol}")
+                    # Both compound walks' final heap frees displace inc [gNumAlignedFree].
+                    # Its four-byte operand is now a jump displacement / padding.
+                    expected_relocations = [va + 2] if va in (0xA58D0, 0xA5AEA) else []
+                    if neutralize_relocs(data, [(va, va + len(expected))]) != expected_relocations:
+                        sys.exit(f"{va:#x}: unexpected base relocations under the hook to {symbol}")
                 slot, old, symbol = MATCH_KEYS_POLL_SLOT
                 patch_section_value(data, slot, old, struct.pack("<I", arena_target(linked, symbol)))
                 slot, old, symbol = MODULE_WATCH_TLS_SLOT
@@ -4642,7 +4750,7 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                 if neutralize_relocs(data, [(va, va + len(old)) for va, old, _ in MAP_ID_READERS]):
                     sys.exit("a base relocation under a reader of the options' map")
                 patch(data, *EMPTY_SHOT_QUIET)
-                patch(data, *EXPAND_TEXT_UNBOUND)
+                patch(data, *EXPAND_TEXT_NAMES)
                 for change in BATTERY_COOK_REQUESTS:
                     patch(data, *change)
                 if neutralize_relocs(data, [(va, va + len(old)) for va, old, _ in BATTERY_COOK_REQUESTS]):
@@ -4695,6 +4803,7 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                      "a drag turns the warmup camera and the wheel moves it while the kits are shown, "
                      "the archive reads' order is a strict weak ordering, "
                      f"the ai arena is {AI_ARENA_SIZE >> 20} MiB, "
+                     f"the engine arena {ENGINE_ARENA_SIZE >> 10} KiB, "
                      f"the resources helper and render arenas {ARENA_HELPER_MIB} and {ARENA_RENDER_MIB} MiB by default, "
                      f"an engine thread's stack is {THREAD_STACK_MIB} MiB, "
                      f"the multithreaded arena at least {MT_ARENA_MIB} MiB, "

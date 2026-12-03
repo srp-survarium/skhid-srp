@@ -122,6 +122,7 @@ use survarium::v026g::item_params::item_params;
 use survarium::v026g::lobby::requests::KEEP_OLD_MODIFICATION;
 use survarium::v026g::lobby::{Crafted, limits};
 use survarium::v026g::modifications::{self, Bonuses, MAX_RANK, Modifications};
+use survarium::v026g::retired_rolls;
 use survarium::v026g::scopes::{SCOPE_CATEGORY, SCOPE_SLOT};
 use survarium::v026g::weapon_kit;
 use survarium::v026g::weapon_modules::{self, Fitted, Kind, Modules};
@@ -251,6 +252,54 @@ pub fn scope_records_to_own_ids(account: &mut Account) -> usize {
     rewritten
 }
 
+/// An own modification [`replace_retired_rolls`] replaced.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Replaced {
+    pub item_id: u32,
+    pub old: u32,
+    pub new: u32,
+}
+
+/// Replaces each rolled modification an owned item holds of a type its mask
+/// no longer takes by the same grade of the type
+/// [`retired_rolls::REPLACEMENTS`] names, wherever the item names it: its own
+/// modifications, the one changed last and a waiting change's offer. Its
+/// defaults and every other modification stay. Run at each load, before
+/// the repairs (`GameAccounts::with_repository`); an item it changed holds
+/// only types it rolls, so a second run changes nothing. Returns each own
+/// modification replaced; a type with no replacement is an error naming the
+/// item (its id), and srp does not start.
+pub fn replace_retired_rolls(
+    account: &mut Account,
+) -> Result<Vec<Replaced>, (u32, retired_rolls::Unreplaced)> {
+    let table = Modifications::shared();
+    let mut replaced = Vec::new();
+    for item in &mut account.inventory {
+        let takes = modifications::item_mods(item.dict_id).map_or(0, |mods| mods.modifications);
+        let item_id = item.item_id;
+        let swap = |id: &mut u32| -> Result<Option<u32>, (u32, retired_rolls::Unreplaced)> {
+            let new = retired_rolls::replacement(table, takes, *id).map_err(|why| (item_id, why))?;
+            let old = *id;
+            *id = new.unwrap_or(old);
+            Ok(new.map(|_| old))
+        };
+        for (id, _) in item.modifications.iter_mut().filter(|(_, defect)| !defect) {
+            if let Some(old) = swap(id)? {
+                replaced.push(Replaced { item_id, old, new: *id });
+            }
+        }
+        if item.reroll.modification != 0 {
+            swap(&mut item.reroll.modification)?;
+        }
+        if let Some((replaced_id, choices)) = &mut item.reroll.offer {
+            for id in std::iter::once(replaced_id).chain(choices.iter_mut()) {
+                swap(id)?;
+            }
+        }
+    }
+    Ok(replaced)
+}
+
 /// The upgrade records of `before` that `after` (the same account,
 /// repaired) no longer has, each as `(host item id, record, why)`: for the
 /// log of a load ([`super::GameAccounts::with_repository`]).
@@ -330,7 +379,11 @@ pub fn make_safe_with(item: &mut Item, modules: &Modules) {
     // A muzzle device and a grip that each go on but not together (a table
     // of another pack version): the grip comes off, then the device if the
     // weapon still refuses it.
-    for kind in [Kind::Grip, Kind::Muzzle] {
+    // A second sight whose value is no side comes off; then, as for those,
+    // the second sight first.
+    let second = weapon_modules::slot_of(Kind::SecondSight);
+    item.upgrades.retain(|upgrade| upgrade.param != second || weapon_modules::side_of(upgrade.value).is_some());
+    for kind in [Kind::SecondSight, Kind::Grip, Kind::Muzzle] {
         if modules.check(host, fitted_modules(modules, host, &item.upgrades)).is_ok() {
             break;
         }
@@ -345,7 +398,7 @@ pub fn is_weapon(dict_id: u16) -> bool {
     item_params(dict_id).is_some_and(|params| modifications::is_weapon_kind(params.kind))
 }
 
-/// The upgrades an item of `dict_id` may hold: a weapon's six logical
+/// The upgrades an item of `dict_id` may hold: a weapon's seven logical
 /// slots, which go to the client packed into three records
 /// ([`survarium::v026g::weapon_kit::pack`]); any other item's three
 /// records ([`limits::UPGRADES`], the client's).
@@ -408,20 +461,27 @@ pub fn attach_upgrade(
     )
 }
 
-/// What a weapon holds as its scope, its muzzle device and its grip, by
-/// its records: each one whose dict id the weapon takes as a module
-/// ([`Modules::kind`]), in that kind's slot.
+/// What a weapon holds as its scope, its muzzle device, its grip and its
+/// second sight, by its records: each one in a module's slot whose dict id
+/// the weapon takes as that slot's kind ([`Modules::takes`]); a second
+/// sight's side is its record's value (one that is no side: none).
 fn fitted_modules(modules: &Modules, host_dict_id: u16, upgrades: &[Upgrade]) -> Fitted {
     let mut fitted = Fitted::default();
     for held in upgrades {
         let Ok(module) = u16::try_from(held.a) else {
             continue;
         };
-        if let Some(kind) = modules.kind(host_dict_id, module)
-            && weapon_modules::slot_of(kind) == held.param
-        {
-            fitted = fitted.with(kind, Some(module));
+        let Some(kind) = weapon_modules::kind_of_slot(held.param) else { continue };
+        if !modules.takes(host_dict_id, module, kind) {
+            continue;
         }
+        fitted = match kind {
+            Kind::SecondSight => match weapon_modules::side_of(held.value) {
+                Some(side) => fitted.with(kind, Some(module)).on_side(side),
+                None => fitted,
+            },
+            _ => fitted.with(kind, Some(module)),
+        };
     }
     fitted
 }
@@ -455,10 +515,11 @@ pub fn attach_upgrade_with(
         return Err(ItemError::Upgrade("it does not go into that slot"));
     }
     // A module of the weapon (the slot is its kind's, checked above): the
-    // whole of what the weapon would hold, by the gun's rules.
-    if let Some(kind) = modules.kind(host.dict_id, upgrade_dict) {
-        let fitted = fitted_modules(modules, host.dict_id, &host.upgrades)
-            .with(kind, Some(upgrade_dict));
+    // whole of what the weapon would hold, by the gun's rules. A second
+    // sight goes on at the side it had there, else the left.
+    if let Some(kind) = weapon_modules::kind_of_slot(slot).filter(|&kind| modules.takes(host.dict_id, upgrade_dict, kind)) {
+        let others: Vec<Upgrade> = host.upgrades.iter().filter(|held| held.id != upgrade_item_id).copied().collect();
+        let fitted = fitted_modules(modules, host.dict_id, &others).with(kind, Some(upgrade_dict));
         if modules.check(host.dict_id, fitted).is_err() {
             return Err(ItemError::Unfit);
         }
@@ -596,6 +657,29 @@ pub fn place_upgrade(
     upgrade_item_id: u32,
     value: u64,
 ) -> Result<bool, ItemError> {
+    place_upgrade_with(account, Modules::shared(), host_item_id, upgrade_item_id, value)
+}
+
+/// [`place_upgrade`] with `modules`. A weapon's second sight's value is its
+/// side (0 left, 1 right): another value is refused, and so is a side the
+/// weapon cannot hold it on with what it holds ([`Modules::check`]).
+pub fn place_upgrade_with(
+    account: &mut Account,
+    modules: &Modules,
+    host_item_id: u32,
+    upgrade_item_id: u32,
+    value: u64,
+) -> Result<bool, ItemError> {
+    if let Some(host) = account.item(host_item_id)
+        && is_weapon(host.dict_id)
+        && host.upgrades.iter().any(|held| held.id == upgrade_item_id && held.param == weapon_modules::slot_of(Kind::SecondSight))
+    {
+        let side = weapon_modules::side_of(value).ok_or(ItemError::Upgrade("a second sight's side is 0 or 1"))?;
+        let fitted = fitted_modules(modules, host.dict_id, &host.upgrades).on_side(side);
+        if modules.check(host.dict_id, fitted).is_err() {
+            return Err(ItemError::Unfit);
+        }
+    }
     let held = account
         .item_mut(host_item_id)
         .and_then(|host| {
@@ -841,6 +925,36 @@ pub fn craft(
         consumed_item_id: donor_item_id,
         modification,
     })
+}
+
+// ------------------------------------------------------- forms
+
+/// `46 0B <item>`: the item switched to its other form (`srp_form`: the
+/// closed Keeper and the open one, `docs/notes/visor-switch.md`). The item
+/// keeps everything (its id, condition, modifications, upgrades, reroll,
+/// places in the kits); each kit wearing it takes off, to the inventory,
+/// what the new form covers (the closed Keeper the mask). `busy`: the
+/// account waits for or plays a match, which plays the kits as they are: a
+/// worn item is not switched then. The new form's dict id, or why it is
+/// refused, for the log.
+pub fn switch_form(
+    account: &mut Account,
+    dictionary: &Dictionary,
+    item_id: u32,
+    busy: bool,
+) -> Result<u16, &'static str> {
+    let item = account.item(item_id).ok_or("no such item")?;
+    let form = dictionary
+        .other_form(item.dict_id)
+        .ok_or("the item has no other form")?;
+    if busy && account.kits.iter().any(|kit| kit.slot_of(item_id).is_some()) {
+        return Err("an equipped item while waiting for or playing a match");
+    }
+    account.item_mut(item_id).expect("the item was found above").dict_id = form;
+    bump_kits_wearing(account, item_id);
+    account.uncover_kits();
+    account.sync_kits();
+    Ok(form)
 }
 
 // ------------------------------------------------- matches and drops

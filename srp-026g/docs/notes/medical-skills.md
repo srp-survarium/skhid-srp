@@ -1,18 +1,18 @@
 # Medical skill tree
 
 Source: `scripts/content-edit/medical-skills-1.json`, listed in `release/content.tsv`.
-The third skill tab has 37 points in a full build: fourteen skills, of which
+The third skill tab has 36 points in a full build: fourteen skills, of which
 the two tier-5 unlocks exclude each other. Thresholds count points in earlier
 tiers of this branch: 0, 3, 7, 12 and 17. In rows 2-4 the painkiller's skills
 are in column 1 and the antitoxin's in column 4. The 2026-11-19 changes below
-are implemented and checked locally; they have not been played or released.
+were released in revision 68 (#2258).
 
 | Tier | Required points | ID | Skill | Per rank / unlock | Maximum |
 |---|---:|---:|---|---|---|
 | 1 | 0 | 342 | Brothers in Arms | Incoming allied damage -50% | One rank |
 | 1 | 0 | 302 | Fast Bandaging | First-aid kit and bandage use time -5% | -10% |
 | 2 | 3 | 301 | Potent Painkiller | Pain protection +1 point; duration +1.5 s | +3 points; +4.5 s |
-| 2 | 3 | 311 | Metabolism | Regeneration starts 1 s sooner | 4 s sooner |
+| 2 | 3 | 311 | Metabolism | Regeneration starts 0.5 s sooner | 1.5 s sooner |
 | 2 | 3 | 312 | Medical Training | First-aid kit and bandage healing +8% | +24% |
 | 2 | 3 | 314 | Sharp Eye | Aim time -5/-10/-15% while an antitoxin is active | -15% |
 | 3 | 7 | 303 | Numb Legs | Sprint stamina -20% while a painkiller is active | -40% |
@@ -21,10 +21,14 @@ are implemented and checked locally; they have not been played or released.
 | 4 | 12 | 323 | Unflinching | Bullets' slow -10% while a painkiller is active | -40% |
 | 4 | 12 | 332 | Strong Bones | Arm and leg maximum health +10% | +50% |
 | 4 | 12 | 333 | Concentration | Reload speed +10/+15/+20% while an antitoxin is active | +20% |
-| 5 | 17 | 331 | Supply Pocket | Secondary weapon replaced with supply pocket | One rank |
+| 5 | 17 | 334 | Full Recovery | Health regenerates to full | One rank |
 | 5 | 17 | 322 | Additional Medicine | One extra medicine per medicine pocket | One rank |
 
-The four-column layout, from tier 1 down to tier 5 (`S` Supply Pocket and `M`
+Fast Bandaging's factor comes after the stock one (`medkit::set_active` 0x33D481, then the patch's hook) and only for an
+item that heals: the painkiller's delay is never shortened. Before revision 50 a rank took 2 % (counted on recorded
+matches: the largest delays left at rank 5 are 1,750 ms of a 2 s medkit); from 50, 5 %: no recorded delay exceeds it.
+
+The four-column layout, from tier 1 down to tier 5 (`R` Full Recovery and `M`
 Additional Medicine, one or the other):
 
 ```text
@@ -32,15 +36,52 @@ Additional Medicine, one or the other):
 | P M T E |    Potent Painkiller, Metabolism, Medical Training, Sharp Eye
 | N A - W |    Numb Legs, Adrenalin, Second Wind
 | U S - C |    Unflinching, Strong Bones, Concentration
-| - S M - |    Supply Pocket XOR Additional Medicine
+| - R M - |    Full Recovery XOR Additional Medicine
 ```
 
-Supply Pocket's pocket, like Deep Pockets', may be declined by each kit for the second weapon
-slot again, by a click on its slots in the lobby (the owner, 2026-11-22; `artefact-skills.md`,
-"The slot a pocket again, by kit").
+Points held: tier 1 = 3 (exactly row 2's), tiers 1-2 = 15, tiers 1-3 = 23, tiers 1-4 = 35; a
+full build 36.
 
-Points held: tier 1 = 3 (exactly row 2's), tiers 1-2 = 16, tiers 1-3 = 24, tiers 1-4 = 36; a
-full build 37.
+## Full Recovery and Metabolism (owner decisions, 2026-12-02)
+
+The owner: "remove supply pocket survival skill and replace it with a skill which let's you
+passively heal fully", "similar to what rations already give", "it needs a new icon also",
+"three stacked rations", "new perk should exclude additional medicine"; then "we need to nerf
+metabolism a bit", "each metabolism skill should give +0.5s up to 1.5s and other 2.5 s should
+become built in", "is 3 points", "skill stays where it is"; "speed up regen default values a
+bit", "so that if people put everything into regen it starts to feel", "regen build should start
+healing 2s and heal in like 5 seconds, no? otherwise medkits are always better"; the 2.5 s in the
+data, not in code; Rations keep their -2 s (-1 s since 2026-12-03).
+
+- **Full Recovery** (334, tier 5 column 2, one rank, in Supply Pocket's place): passive
+  regeneration goes to full health (the only source since 2026-12-03; the Rations did too before): modifier 9 (`engineer_use_time`) +1, which
+  srp sums into the kit's block and exe patch 94 reads as the regeneration limit's raise
+  (`regeneration-booster.md`). It and Additional Medicine
+  exclude each other. Icon: three Rations stacked (the booster's lobby render, cell [10, 3];
+  `make_icons.py`, `icons-069.tsv`). Texts st_srp_medical_334_* in the twelve languages.
+- **Supply Pocket** (331) leaves: saved points come back (`SkillsTree::settle`, no new rule: a
+  skill the tree no longer has), and the kits are sent again, reshaped as for any change of it.
+  Its bit 16 of modifier 43 is no longer read.
+  Additional Medicine saved beside it stays. Deep Pockets is the one weapon perk left.
+- **Metabolism**: 3 ranks of 0.5 s (was 4 of 1 s); a saved fourth rank comes back.
+- **Every player** regenerates sooner and faster, in the data (`regeneration-1.json`):
+  `regeneration_timeout` 5.5 s (was 8; a float now, which the game's reader 0x320458 takes as it
+  takes the int), body, head, arms and legs 6.25 % of their maximum a second (were 3 %; pain keeps
+  10 %).
+- **The regeneration bonuses** (`modifications.tsv` 1090-1094, the gear's three slots and the
+  Rations' built-in 1094): +10/+15/+20/+25/+30 % (the owner, 2026-12-03, "a tiny bit" less, whole
+  numbers; +12.5..+37.5 % in revision 81, +5..+15 % before). One bonus drives every pool's speed,
+  pain's too (body_part::regenerate's modifier 2, 0x32A4E2). Since 2026-12-03 only body armour and
+  trousers roll it; backpacks no longer do (they roll backpedal speed and explosion damage instead,
+  `built-in-bonuses.md`), and a backpack's built-in one stays (bm_back_8 +25 %, edge_back_6 +30 %).
+- **What it gives** (the owner, later: pain "no bonuses should be 10s, bonuses 4s", "body parts
+  from 16s to 8s", one shared bonus): no bonuses, the body back to its 50 % in 8 s (16.7 s before)
+  and pain 0 to 100 % in 10 s, 5.5 s after a hit; Metabolism 3, three +37.5 % pieces and the
+  Rations (speed x2.5) and Full Recovery: the body 0 to 100 % in 6.4 s and pain in 4 s, 2 s after a
+  hit. Since 2026-12-03 the most is a rolled +30 % vest and trousers, edge_back_6's built-in +30 %
+  and the Rations' +30 % (speed x2.2) with Full Recovery (the Rations no longer heal to full): the body 0 to 100 % in 7.3 s and pain in 4.5 s, 3 s after a
+  hit with Metabolism 3.
+- A simulation change: the `next` row of `simulation_changes.tsv`.
 
 ## Icons (owner decision, 2026-11-22)
 
@@ -110,7 +151,7 @@ own class (`MedicalSkill069<id>`) in `SkillIcon069.as`; `icons-069.tsv` names ev
   Sharp Eye ("Aim time") lines (srp's texts, st_srp_medicine_*);
   Second Wind's is a flat amount and has none.
 - It changes what a match computes: words in `simulation_changes.tsv`'s
-  `next` row.
+  row 68.
 
 ## Brothers in Arms in tier 1 (owner decision, 2026-11-14)
 
@@ -223,6 +264,8 @@ Replaced on 2026-11-19 (above): this is what it was.
 - "A painkiller is active" is native set_active's flag on a painkiller in the
   player's inventory: the whole time its pain protection is linked, from the use
   (0x33D638) to its end (0x33DA3E).
+  The Black Market Medkit's painkiller effect after its heal (since 2026-12-03,
+  medicines.md) is none: no painkiller skill acts on it (`Relief`, `Relieved`).
 - Fewer ranks, the same or a near maximum: Potent Painkiller 3 x (+8%, +1.5 s; additive +1 point since 2026-11-06);
   Fast Bandaging 2 x -5%; Medical Training 3 x +8%; Adrenalin 3 x +5% below
   30 health (was 20); Brothers in Arms 2 x -25% (one rank of -50% in tier 1

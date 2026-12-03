@@ -10,7 +10,7 @@ The owner's rule (2026-10-29; the bonus cells of content-edit `armor.tsv`, once 
   boots; premium copies too). Weapons keep their presets.
 - Each built-in bonus of a kind that rolls (a row of it has a drop weight and changes more than
   wear) is raised to that kind's second-strongest strength (the rows by drop weight, commonest
-  first): e.g. movement +4 %, energy costs -8 %, regeneration +12 %, weight limit +4 kg, armour +5.
+  first): e.g. movement +2 % (rank four of +1/+1/+2/+2/+3 %), energy costs -8 %, regeneration +12 %, weight limit +4 kg, armour +5.
   It only raises: a stronger one keeps its value (Pilgrim's regeneration +15 %, Nomad's movement
   +5 % and aiming -10 %).
 - Why: a built-in +1 % lost to any roll's +5 %, and a kind the piece comes with cannot roll, so
@@ -44,3 +44,105 @@ regeneration), the gun (accuracy, aim, reload, recoil), the rest.
 - 2026-11-23 (the owner: "oxygen tanks arti slot is now inconsistent"): Tank Container's line was
   added to the tank's card after the data's sorted list and the other tank skills' lines, so it went
   last; since then the card orders its lines itself.
+
+## Rolled kinds of srp's
+
+The owner, 2026-11-29: three new kinds on armour (and a fourth, the trousers' backpedal speed,
+below), each rolled only on its slot, five strengths at the stock kinds' drop weights (10, 8, 6.4,
+5.12, 4.096), each with its own icon (cells 22-25 of the lobby's modifiers atlas,
+`flash/lobby_menu/cells.tsv`). Content-edit `armour-bonuses-1.json` adds the rows,
+their card properties and each piece's key at 0 (the item cook skips a modifier whose key the config
+lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls them.
+
+| Slot | Kind (type) | Ids | Strengths | Player modifier | Card |
+|---|---|---|---|---|---|
+| Body armour | Slow from bullets (45) | 1360-1364 | -5, -8, -10, -12, -15 % | 42 `artefact_synergy` | 179 `st_srp_hit_slow` |
+| Boots | Movement while aiming (46) | 1370-1374 | +2, +3, +4, +5, +6 % | 20 `movement_speed_when_aiming` | 180 `st_srp_aim_movement` |
+| Trousers | Crouch-walk speed (47) | 1380-1384 | +4, +6, +8, +10, +12 % | srp's `srp_crouch_speed` (patch 229) | 181 `st_srp_crouch_speed` |
+| Trousers, backpacks | Backpedal speed (48) | 1390-1394 | +4, +6, +8, +10, +12 % | srp's `srp_backpedal_speed` (patch 229) | 182 `st_srp_backpedal_speed` |
+| Body armour, backpacks | Explosion damage (49) | 1400-1404 | -5, -8, -10, -12, -15 % | srp's `srp_blast_damage` (patch 229) | 183 `st_srp_blast_protection` |
+| Boots | Quiet steps (50) | 1410-1414 | 5, 7.5, 10, 12.5, 15 % | srp's `srp_quiet_steps` (patch 229) | 184 `st_srp_quiet_steps` |
+| Backpack | Back armour (52) | 1430-1434 | +1, +1, +2, +2, +3 (x100) | `hit_params/back/hit_types/ranged/armor` (no exe change) | 186 `st_srp_back_armor` |
+| Backpacks | Ammo crate refill time (54) | 1450-1454 | -5, -10, -15, -20, -25 % | srp's `srp_crate_refill_time` (patch 229) | 188 `st_srp_crate_refill_time` |
+
+- **Who rolls them.** Every body armour, pair of boots and pair of trousers of `armor.tsv` (61, 40, 57):
+  all of a slot rolled the same kinds before, the Duty and Freedom exoskeletons' pieces included, so
+  theirs get the new kind too. An item's mask character `type - 1` (`modifications.rs`): the vests'
+  masks end `100001` (45 and 49), the boots' `000001`, the trousers' `0000001`. Types 42 to 44 are others' (44 the
+  Artifact-master's mark, 42 and 43 #2129's).
+- **Backpacks** (the owner, 2026-12-03): the 18 backpacks that rolled regeneration (type 21) roll
+  backpedal speed and explosion damage in its place (masks ending `0000000011`, each pack's key at 0
+  in both edit lists); the five oxygen tanks and the Duty exoskeleton's back never rolled
+  regeneration and roll neither. Each sums with the trousers' or the vest's roll (srp modifiers are
+  the kit's sum): at most +24 % and -30 %.
+- **How an armour piece's modifier reaches the kit.** The cooked config's 68 `_modifier` floats become a
+  node each (armor::armor 0x33EAA0, all 0x44 indices) that armor::add_modifiers (0x33F3A0) links into
+  the kit's list of that index (kit +204h + index x 14h), where the getter (0x2D5AE0) sums them with
+  the kit's float, as a Spring's nodes are.
+- **Slow from bullets.** Patch 54's stagger (0x2DBCD0) scales the recent hits' stopping power by the
+  getter on list 42, max(0, 1 + S): -15 % is 0.85 of the slow; an active Spring's -1 still takes it
+  away. Unflinching (patch 94, `medical_skills.rs` `stopping_power`) multiplies after it.
+- **Movement while aiming.** base_player::movement_speed (0x2DBB50) took, aiming, the lower of
+  v x (1 + S4) and v x (1 + S4 + S20): a bonus on 20 never counted (Battle stance's +4 % a rank did
+  nothing). Patch 228 keeps the second (`movement.aimed` 0x2DBC42): the boots' roll and Battle stance
+  speed aiming up, a slow on 20 slows as before. #2958 temporarily disabled this after revision 76.
+  Match 0x22ae4ed7 at 25.400 s reproduced a missed shared Spring refresh with the same skill
+  and boot values on both clients. The player snapshot now carries the shared movement
+  sample used to decide when to refresh those animations. See [the replay comparison](artefact-skills.md#shared-spring-movement-at-25400-ms).
+- **Crouch-walk speed.** No modifier of the game's 68 is per state and none is free, so the
+  trousers carry it on srp's own modifier `srp_crouch_speed_modifier` (exe patch 229,
+  `srp-modifiers.md`): the kit's value is what its linked items carry, as the game's own lists are.
+  At `movement.ratios` (0x2DBB93, after both of 0x2F0980's picks) the six crouch states' desired and
+  minimal ratios (`player/movement_speed/*/crouch_*`: a crouched posture, a direction that moves,
+  not the sprint) are times 1 + that value; standing still, walking and the sprint keep theirs.
+  (The first version packed it into modifier 37's fraction beside the Artifact-master's mark; both
+  are srp modifiers now.)
+- **Backpedal speed.** The owner, 2026-11-29: a fourth kind, the trousers' second, "for retreating
+  while shooting" (edit list `backpedal-speed-1.json`, icon cell 25; no item has it built in yet:
+  armor.tsv's `backpedal` column is empty). srp's modifier `srp_backpedal_speed_modifier`; at the
+  same `movement.ratios` the four backward states' ratios (`walk_back`, `walk_aim_back`,
+  `crouch_back`, `crouch_aim_back`: 0x2F0980's back heading, directions 24, 25, 30, 31, 36, 37 of
+  its table 0x2F0A34) are times 1 + that value, a crouch back times both factors. The sprint has one
+  state, `sprint_fwd`, which 0x2F0980 takes for the mode 3 whatever the direction: no sprint goes
+  back, so none takes it. The jumps' landing states (`jump_on_site_landing_back*`) are not this
+  function's and keep theirs.
+- **Explosion damage** (the owner, 2026-11-29: "blast protection", grenade and explosion damage
+  -5..-15 %; content-edit `blast-protection-1.json`, icon cell 26). Armour cannot carry it: a blast hits
+  each bone with piercing 1 (bullet_manager::explode pushes `fld1`, 0x339853, into hit_info +38h,
+  which hit_body_part hands hit_by_type as P), so D x (1 - clamp(A - 1, 0, 1)) is D for every armour
+  of 1 or less, explosive armour (and the stock armour roll's) included. So it is srp's modifier
+  `srp_blast_damage_modifier` (patch 229): at `medical.hit` (after Blast Drill) an explosive hit's
+  damage, before armour, is times max(0, 1 + the victim's kit's sum), on every body part: grenades and
+  explosive traps alike, anyone's, the wearer's own too. Every body armour rolls it (mask character
+  48); no item has it built in (`armor.tsv`'s `blast` column).
+- **Quiet steps** (the owner, 2026-11-29: "your footsteps are heard 5/10/15 % less far away"; five
+  strengths between his 5, 10 and 15 %). Its own edit list `quiet-steps-1.json` (the row, card
+  property 184, each pair of boots' key at 0), icon cell 27 (two prints and fading waves); every pair of
+  boots rolls it (the mask's character 49), and armor.tsv's `quiet_steps` column holds a built-in one
+  (no item has it yet). Patch 259 plays the wearer's step sounds 1 / (1 - q) times as far from each
+  game's listener, so they are heard 1 - q as far (`footsteps.md`, "Quiet steps").
+- **Back armour** (the owner, 2026-12-03: backpacks lose their regeneration roll and get small kinds
+  of their own). Content-edit `back-armour-1.json`, icon cell 29 (a pack with a shield on it); the
+  stock armour roll's strengths and drop weights, on the back hit box's bullet armour only. A backpack
+  had no `hit_params`, so each of the 18 that rolled regeneration (not the oxygen tanks, not the Duty
+  exoskeleton's pack) gets `hit_params/back/hit_types/ranged/armor` 0 (armor.tsv's `back` column 0) and
+  rolls type 52 (its mask's character 51). The client sums a box's armour over every worn item
+  (`armor::on_holder_assigned`, armour-params.md), so the roll adds to the vest's back. A hit on `back`
+  is cut by its armour in `hit_by_type` (0x32A058..0x32A0AC, the damage written in place) and
+  `apply_damage` (0x33FA80) routes that cut damage, x1 to `body` and x1 to `pain`, through
+  `hit_by_type` of each pool with piercing 0; the pools have no armour (`human_hit_params` and no item),
+  so the pain needs no key of its own: a pain armour would cut the pain of every hit, wherever it lands.
+  Example: AK-74M with 7N6M (D 0.5, P 0.3) on the back of a level-15 vest of 0.85: 0.5 x (1 - 0.55) =
+  0.225 to the body and to the pain; with +3, 0.5 x (1 - 0.58) = 0.21 (still 5 back hits to empty a pool).
+- **Ammo crate refill time** (the owner, 2026-12-03: "refill time in ammo crates", deliberately
+  weak). Edit list `crate-refill-time-1.json` (the rows, card property 188, the key at 0), icon cell
+  30 (a crate with a cartridge and a stopwatch). The 18 backpacks that roll regeneration roll it
+  (mask character 53; not the oxygen tanks, not the Duty exoskeleton's); none has it built in (no
+  armor.tsv column). The crate's 3 s (`resupply_time_in_ms`) times 1 + the kit's sum
+  (`srp-modifiers.md`). The bots hold the use key 3.2 s whatever they wear (a hold past the end
+  starts nothing).
+- The lobby's gold for the strongest roll and the reroll window's range come from the built data
+  (`RollKinds`, [max-bonus.md](max-bonus.md)): these kinds have them like any other.
+- Checked: `tools/check movement-bonuses` and `srp-modifiers` (Unicorn, both exes), the content edit over rev 75's
+  configs. Not played. The backpedal speed: not checked yet (none run, the owner's word: at the
+  release), not played.

@@ -23,7 +23,8 @@ over the bytes it owns in a recorded world:
   the guns its records name that this game has no copy of);
 - in each place's state, as base_player::deserialize reaches them:
   `pickup.load` (0x2DB4CF) at offset 2, patch 85's record, and `carry.load`
-  (0x2DBAB5) at its last 32 bytes, patch 78's carry; then, as
+  (0x2DBAB5) at its tail: optional signed turns, the carry (32 bytes), optional second sights
+  (11 bytes) and optional shared Spring sample (5 bytes). Then, as
   base_player::serialize does, each place's `pickup.save` (0x2DAF70) and
   `carry.save` (0x2DB47E), with the game's byte writer (0x1F3DE0).
 
@@ -88,6 +89,7 @@ REKIT = os.path.join(HERE, "..", "..", "tools", "re-kit", "v026g")
 CARRY_SAVE, CARRY_SAVE_AFTER = 0x2DB47E, 0x2DB483
 CARRY_LOAD, CARRY_LOAD_AFTER = 0x2DBAB5, 0x2DBABC
 CARRY = 32                                  # artefact_carry::Carry::SNAPSHOT_SIZE, the state's last bytes
+SIGHTS = 11                                 # second_sight::Record::BYTES (patch 206): after the carry, when kept
 PLACES = 20
 EXTRA = wp.PICK + 0x100000                  # room for every place's kit players after the Pick's own
 # Each own gun's magazine, its stack's rounds, and its condition (weapon+270h, the wear a pick hides).
@@ -97,7 +99,7 @@ OWN_KITS = {"fresh A": (30, 90, 1.0), "fresh B": (7, 13, 0.5)}
 RUN = {
     (0x27C0D0, 9): "world_load.unpacked (patch 87's parse, patch 85's guns cooked before the load)",
     (0x2DB4CF, 6): "pickup.load (patch 85's record, state offset 2)",
-    (0x2DBAB5, 7): "carry.load (patch 78's carry, the state's last 32 bytes)",
+    (0x2DBAB5, 7): "carry.load (patch 78's carry, then optional second sights and shared Spring sample)",
     (0x2DAF70, 6): "pickup.save",
     (0x2DB47E, 5): "carry.save",
 }
@@ -118,18 +120,43 @@ OWN_CHECKS = {
                    "it never writes; check_artefact_keeper_026g.py runs it after the game's own "
                    "inventory::deserialize and asserts a mended current kit keeps its loaded +180h/+184h",
     (0x38CD22, 7): "FSM null-state guard owns no serialized bytes; check_deserialize_guards_026g.py",
+    (0x2DB753, 7): "srp.load_emptied (patch 229): before base_player::deserialize empties the current kit's "
+                   "lists, the srp modifiers' table unlinks its rows from that kit (patch state, never in the "
+                   "world); reads the player's profile and kit byte, writes no byte of the game's; "
+                   "check_srp_modifiers_026g.py runs the load's emptying and relinking",
+    (0x2D2770, 8): "sync.world_load (patch 210, the sync log): game_world_core::deserialize's entry reads its "
+                   "caller and the loaded state's time for the log's lines, writes nothing of the game's; "
+                   "check_sync_log_026g.py runs the site beside the original (registers and memory the same, "
+                   "the log off and on); check_artefact_skills_026g.py checks removal of the old movement samples",
+    (0x30DC7C, 6): "reload.listen_again (patch 205): after the animation-end-aware state read its bytes, a magazine "
+                   "reload subscribed to its clip's reload_commit channel as the game subscribes it to the clip's "
+                   "end; reads and writes no byte a save writes (the replayed mov [ebx+134h],cl stores the byte as "
+                   "read); check_reload_commit_026g.py runs a world read mid-reload and its seat",
     (0x31B0FF, 9): "anomaly state bounds own no serialized bytes; check_deserialize_guards_026g.py",
     (0x2FE65E, 5): "artefact bounds own no serialized bytes; check_deserialize_guards_026g.py",
     (0x252B48, 6): "deserialize.fire_animation_sound (patch 115): a fire state's m_weapon_animation_index stored as "
                    "read when 0 or 1, any other byte as 0; the world check refuses any other byte (srp-validate's "
                    "FireAnimation), so a world a game loads is stored as read; check_deserialize_guards_026g.py",
     (0x310224, 6): "deserialize.fire_animation: as 0x252B48, in the bare fire classes' deserialize (never called)",
+    (0x2E3513, 6): "deserialize.ammo_current (patch 115): a weapon's m_current_ammo_id stored as read when 0 or under its "
+                   "ammo slots' count (+5B0h), any other byte as 0; a world a game wrote holds its own (each game's "
+                   "list of a kit's gun, or of a pick, the same); check_deserialize_guards_026g.py",
+    (0x2E35ED, 6): "deserialize.ammo_next (patch 115): m_next_ammo_id, as 0x2E3513; check_deserialize_guards_026g.py",
+    (0x2E34F5, 6): "deserialize.magazine (patch 115): m_ammo_in_magazine stored as read when at most the magazine "
+                   "capacity (+5E4h), any more as the capacity; a world a game wrote holds at most the capacity "
+                   "(the game never loads more than it holds); check_deserialize_guards_026g.py",
+    (0x2E3504, 6): "deserialize.fire_queue (patch 115): m_fire_queue_type stored as read when under the fire-queue "
+                   "array's count (+5E7h), any more as 0; a world a game wrote holds one of its own queue's types; "
+                   "check_deserialize_guards_026g.py",
     (0x33A51B, 12): "deserialize.grenade_serialize (patch 115): the throw state's serialize writes its set's slot as "
                     "the stock when the set is a grenade set, no slot (17h) for another item or none, a throw the "
                     "server refuses (TailGrenadeSet); check_deserialize_guards_026g.py",
     (0x2AC8A6, 8): "effect_presenter.particle_read_room (patch 122): particle_game_effect_presenter::deserialize's "
                    "local list given the presenter's room (32 entries, not six), a capacity, no bytes of the world; "
                    "check_particle_room_026g.py",
+    (0x2AC92B, 6): "effect_presenter.particle_read_entry (patch 117): an entry whose link resolved to no effect its "
+                   "player plays (the original reads 0+30h) has its two floats read over and is dropped; an entry "
+                   "with its effect as the original's; check_effect_presenters_026g.py",
     (0x27C0FF, 6): "world_load.raw: the same preparation as world_load.unpacked (world_check.rs `check`), for a "
                    "world sent raw; check_world_check_026g.py",
     (0x27C059, 5): "WORLD_UNPACK (patch 98): the 0xE8 handler's stack buffer for a packed world, 0x8000 -> 0xF000 "
@@ -147,6 +174,8 @@ OWN_CHECKS = {
                    "check_weapon_stats_026g.py (the game's own serialize and deserialize: a load gives the table "
                    "back, the next world is the one loaded; a world without it is written back without it)",
     (0x2F5C83, 7): "weapon_stats.load: as weapon_stats.save",
+    (0x3136A3, 5): "artefact.wear_save: check_artefact_skills_026g.py check_wear round-trips compact and extended wear counts",
+    (0x3137A0, 6): "artefact.wear_load: as artefact.wear_save",
     (0x313735, 6): "carry.ground_save: a dropped artefact's 20 bytes in the objects section (no decoder locates "
                    "them); check_artefact_carry_026g.py (state 6's 20 bytes saved, then loaded); and patch 109's "
                    "4 bytes of an active one (state 4), the places Cascade's activation reached; "
@@ -281,6 +310,64 @@ def walk(body):
     if at != len(body):
         raise ValueError(f"the body has {len(body) - at} bytes after its sections")
     return states
+
+
+def carry_at(state):
+    """Find the carry version before either optional player snapshot extension."""
+    def sights(record):
+        tags_ok = all(record[at] < 4 and (record[at] >= 2 or record[at + 1:at + 5] == bytes(4)) for at in (0, 5))
+        return record[-1] == 1 and tags_ok
+
+    ends = [len(state)]
+    if state.endswith(b'\x53') and len(state) >= CARRY + 5:
+        ends.insert(0, len(state) - 5)
+    for end in ends:
+        at = end - CARRY - SIGHTS
+        if at >= 0 and state[at] == 2 and sights(state[end - SIGHTS:end]):
+            return at
+        at = end - CARRY
+        if at >= 0 and state[at] == 2:
+            return at
+    raise ValueError("missing carry record")
+
+
+def tail_at(state):
+    carry = carry_at(state)
+    tag = state[carry - 1]
+    if tag in (0x54, 0x55, 0x56):
+        count = state[carry - 2]
+        start = carry - (8 + 5 * count + {0x54: 0, 0x55: 18, 0x56: 34}[tag])
+        if start < 0 or state[start:start + 2] != bytes([tag, count]):
+            raise ValueError("invalid turn record before carry")
+        return start
+    return carry
+
+
+def with_extensions(body, now, sights, spring, turn):
+    """Exercise the optional records independently, including a known zero Spring sample."""
+    out, at = bytearray(body[:4]), 4
+    for place, start, end in walk(body):
+        state = bytes(body[start:end])
+        carry = carry_at(state)
+        prefix = state[:tail_at(state)]
+        if turn == "feet":
+            prefix += struct.pack("<BBIBfBfH8fBB", 0x56, 2, now, 224, 1.5, 5, -0.75,
+                                  340, 1.75, 0.8, 0.0, 0.3, -0.07, 0.2, -0.1, 0.3, 2, 0x56)
+        elif turn == "step":
+            prefix += struct.pack("<BBIHffffBB", 0x55, 0, now, 350, 1.0, 1.0, 0.1, 0.0, 0, 0x55)
+        elif turn == "settling":
+            prefix += struct.pack("<BBIH8fBB", 0x56, 0, now, 444, -1.5, -1.5, 0.0, 0.0, 0.01, 0.02, 0.03, 0.04, 0, 0x56)
+        elif turn:
+            prefix += struct.pack("<BBIBfBfBB", 0x54, 2, now, 224, 1.5, 5, -0.75, 2, 0x54)
+        state = prefix + state[carry:carry + CARRY]
+        if sights:
+            first, second = ((1, 0), (2, now - 30)) if place % 2 == 0 else ((3, now - 30), (0, 0))
+            state += struct.pack("<BIBIB", *first, *second, 1)
+        if spring:
+            state += struct.pack("<fB", 0.1 if place % 2 else 0.0, 0x53)
+        out += body[at:start - 2] + struct.pack("<H", len(state)) + state
+        at = end
+    return bytes(out + body[at:])
 
 
 def migrate(body, version, size):
@@ -442,9 +529,11 @@ class Game(wp.Pick):
             reader = self.reader(at + start, at + start + 2, end - start)
             self.lohook(wp.LOAD_SITE, wp.LOAD_AFTER, {UC_X86_REG_EBX: player, UC_X86_REG_ESI: reader})
             record = body[start + 2:start + 2 + self.read(reader + 4) - (at + start + 2)]
-            reader = self.reader(at + start, at + end - CARRY, end - start)
+            tail = start + tail_at(body[start:end])
+            reader = self.reader(at + start, at + tail, end - start)
             self.lohook(CARRY_LOAD, CARRY_LOAD_AFTER, {UC_X86_REG_EBX: player, UC_X86_REG_ESI: reader})
-            carry = body[end - CARRY:self.read(reader + 4) - at]
+            assert self.read(reader + 4) == at + end, f"unread player tail for place {place} at {now}"
+            carry = body[tail:end]
             read[place] = (player, record, carry)
         return read
 
@@ -465,13 +554,15 @@ def record_version(data):
     return record[0], len(record)
 
 
-def round_trip(game, name, now, body):
+def round_trip(game, name, now, body, saved_as):
     """Failures of `game` loading `body` and saving it at once: [(what, the bytes that differ, the world, the
-    line)]."""
+    line)]. It saves what it read, but for a turn record's foot transfer (SAVED_AS): the tails of `saved_as`."""
     game.log = []
     read = game.load(now, body)
+    tails = {place: saved_as[start + tail_at(saved_as[start:end]):end] for place, start, end in walk(saved_as)}
     failures = []
-    for place, (player, record, carry) in read.items():
+    for place, (player, record, _) in read.items():
+        carry = tails[place]
         saved = game.save(player)
         for what, loaded, written in (("record", record, saved[0]), ("carry", carry, saved[1])):
             where = f"{name} place {place} {what}"
@@ -483,6 +574,11 @@ def round_trip(game, name, now, body):
                                                  f"saved {written.hex()}"))
     failures += [("log", (), name, f"{name}: {line}") for line in game.log if NOT_MATCHING.search(line)]
     return failures
+
+
+# Revision 79 saved a foot transfer with the turn record (tags 55h and 56h). The game reads such a record,
+# keeps its samples alone and saves them as a plain record (54h), or none when it has no samples.
+SAVED_AS = {"feet": True, "step": False, "settling": False}
 
 
 def summary(failures, worlds):
@@ -573,20 +669,28 @@ def main():
     recorded = worlds(args.worlds)
     loaded = [(name, now, migrate(body, version, size)) for name, now, body in recorded]
     games = {what: (lambda kit=kit: Game(patched, kit)) for what, kit in OWN_KITS.items()}
-    resync = Game(patched, OWN_KITS["fresh A"])
-    for what in [*games, "resync"]:
-        failures = []
-        for name, now, body in loaded:
-            game = resync if what == "resync" else games[what]()
-            if args.contexts:
-                game.validation_context = contexts[name]
-            failures += round_trip(game, name, now, body)
-        for _, _, _, line in failures[:args.show]:
-            print(f"  FAIL  {what}: {line}")
-        print(f"  {'FAIL' if failures else 'ok'}  {what}: {len(loaded)} worlds loaded and saved at once "
-              f"(record version {version}, {size} bytes; carry {CARRY}): "
-              f"{summary(failures, len(loaded)) if failures else 'every hook wrote what it read'}")
-        failed += len(failures)
+    variants = [("recorded player tails", [(name, now, body, body) for name, now, body in loaded])]
+    for sights, spring, turn in itertools.product((False, True), (False, True), (False, True, "step", "feet", "settling")):
+        fixtures = [(name, now, with_extensions(body, now, sights, spring, turn),
+                     with_extensions(body, now, sights, spring, SAVED_AS.get(turn, turn)))
+                    for name, now, body in loaded]
+        if fixtures != variants[0][1]:
+            variants.append((f"carry {CARRY}, sights {sights}, shared Spring {spring}, turn {turn}", fixtures))
+    for tail, worlds_of in variants:
+        resync = Game(patched, OWN_KITS["fresh A"])
+        for what in [*games, "resync"]:
+            failures = []
+            for name, now, body, saved_as in worlds_of:
+                game = resync if what == "resync" else games[what]()
+                if args.contexts:
+                    game.validation_context = contexts[name]
+                failures += round_trip(game, name, now, body, saved_as)
+            for _, _, _, line in failures[:args.show]:
+                print(f"  FAIL  {what}: {line}")
+            print(f"  {'FAIL' if failures else 'ok'}  {what}: {len(worlds_of)} worlds loaded and saved at once "
+                  f"(record version {version}, {size} bytes; {tail}): "
+                  f"{summary(failures, len(worlds_of)) if failures else 'every hook wrote what it read'}")
+            failed += len(failures)
     print(f"{'all cases passed' if not failed else f'{failed} FAILED'} ({time.time() - started:.0f} s)")
     sys.exit(1 if failed else 0)
 

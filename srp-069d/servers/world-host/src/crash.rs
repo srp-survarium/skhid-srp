@@ -24,6 +24,29 @@ extern "C" fn handler(sig: libc::c_int, info: *mut libc::siginfo_t, ctx: *mut li
             return;
         }
         let addr = (*info).si_addr() as usize;
+        // R4b: the first touch of a given-back broadphase handle page rebuilds it (bptrim.rs) and the access runs
+        if sig == libc::SIGSEGV && crate::bptrim::on_fault(addr, &g[..]) {
+            return;
+        }
+        // HOST_RING_GUARD=1 (diagnosis): the first access to a guarded job-slot ring page is logged and let through
+        if sig == libc::SIGSEGV && crate::ringguard::on_fault(addr, &g[..]) {
+            return;
+        }
+        // HOST_POOL_GUARD=1 (diagnosis): an access to a guarded Bullet pool tail is logged and let through
+        if sig == libc::SIGSEGV && crate::pooltrim::on_fault(addr, &g[..]) {
+            return;
+        }
+        // HOST_NULL_RES_GUARD=right (diagnosis): an access to the page after a guarded empty resource names its class
+        if sig == libc::SIGSEGV
+            && let Some(n) = crate::nullcook::guard_fault_note(addr, g[libc::REG_RIP as usize] as usize)
+        {
+            crate::log::raw(format!("{n}\n").as_bytes());
+            crate::log::line(&n);
+            // with HOST_RING_GUARD=1 the access runs on (the guard page becomes accessible) instead of a fault report
+            if crate::ringguard::resume_null_guard(addr) {
+                return;
+            }
+        }
         let s = describe(&format!("FAULT: signal {sig} at rip {:#x} (fault address {addr:#x})", g[libc::REG_RIP as usize] as usize), g, 24);
         crate::log::raw(s.as_bytes());
         // best effort: also into the log file

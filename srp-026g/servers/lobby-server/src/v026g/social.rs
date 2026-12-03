@@ -68,13 +68,15 @@ use udp_transport::relay::Peer;
 use std::time::{Duration, Instant};
 
 use session::v026g::{Account, quests, wire};
-use session::{LockExt, Squad, SquadError};
+use session::client_text::Escaped;
+use session::{LockExt, Squad, SquadError, SquadEvent};
 use survarium::v026g::lobby::requests::{ClientMessage, FriendshipAction, id};
 use survarium::v026g::lobby::{
     self, Friend, KIT_READY, LobbyPick, ServerMessage, SquadMember, SquadPicks, WireError, channel, important, sender,
 };
 
 use super::core::{Core, Who};
+use super::room_chat::HistoryAsk;
 
 /// Chat lines a player may send at once, and how many more a second.
 ///
@@ -331,6 +333,32 @@ impl Core<'_> {
         let Some(player) = self.player_mut(who.addr) else {
             return;
         };
+        // The room's channel from a match is its hud's (no tab of a match's
+        // chat sends on it), and a hud's ask is never a chat line: also for
+        // a muted player, and not charged to the allowance (a retry is
+        // answered only with "done").
+        if channel == channel::ROOM {
+            match (player.in_match, HistoryAsk::parse(body)) {
+                (Some(match_id), Some(ask)) => {
+                    log::info!("{}: hud asks {ask:?} in match {match_id:#x}", who.name);
+                    self.room_history_to_match(who, match_id, ask);
+                    return;
+                }
+                (Some(match_id), None) => {
+                    log::info!(
+                        "{}: no hud ask on channel 10 in match {match_id:#x}",
+                        who.name
+                    );
+                    return;
+                }
+                // A hud's retry come after its match: nothing to answer.
+                (None, Some(ask)) => {
+                    log::info!("{}: hud asks {ask:?} after its match", who.name);
+                    return;
+                }
+                (None, None) => {}
+            }
+        }
         let earned = now.saturating_duration_since(player.chat_at).as_secs_f32() * CHAT_PER_SECOND;
         player.chat_allowance = (player.chat_allowance + earned).min(CHAT_BURST);
         player.chat_at = now;
@@ -340,11 +368,6 @@ impl Core<'_> {
         }
         player.chat_allowance -= 1.0;
         let (in_match, session_id) = (player.in_match, player.session_id);
-        // Private HUD control over the existing room channel, never a room chat line.
-        if channel == channel::ROOM && body.starts_with("#mode-intro:") {
-            self.mode_introduction(who, body);
-            return;
-        }
         // The admin's chat mute: on every channel, nobody gets the line; the
         // sender gets the mute's notice instead, said by itself.
         if let Some(ban) = self.store.chat_ban(who.account_id) {
@@ -399,7 +422,7 @@ impl Core<'_> {
                     }
                     channel::SQUAD => squad
                         .as_ref()
-                        .is_some_and(|squad| squad.members.contains(&other.account_id)),
+                        .is_some_and(|squad| squad.members().contains(&other.account_id)),
                     // The clan (3) and the clan team (9).
                     channel::CLAN | channel::CLAN_TEAM => clan_mates
                         .as_ref()
@@ -440,6 +463,13 @@ impl Core<'_> {
             "Chat from {} on channel {channel} reached {reached} player(s)",
             who.name
         );
+        // A match's all-chat is kept in the sender's room's chat too, when it
+        // is the room's match (`room_chat`).
+        if channel == channel::MATCH
+            && let Some(match_id) = in_match
+        {
+            self.room_keep_match_line(who, match_id, body);
+        }
     }
 
     /// The player of `account_id`, `name` in the match, was removed from
@@ -575,6 +605,8 @@ impl Core<'_> {
         text: &str,
         now: Instant,
     ) {
+        // The name as the client sent it, for the log.
+        let named = Escaped(target_name);
         let request = |to| Request {
             from: who.account_id,
             from_name: who.name.clone(),
@@ -589,12 +621,12 @@ impl Core<'_> {
                     return;
                 };
                 if !player.friend_requests.take(now) {
-                    log::info!("{}: too many friend requests; one to {target_name} dropped", who.name);
+                    log::info!("{}: too many friend requests; one to {named} dropped", who.name);
                     return;
                 }
                 let in_match = player.in_match.is_some();
                 let Some(target) = self.account_named(target_name, who.account_id) else {
-                    log::info!("{}: no player {target_name} to befriend", who.name);
+                    log::info!("{}: no player {named} to befriend", who.name);
                     // From a match (the Tab list's menu: a bot's place has no
                     // account) the lobby's message box would come up only
                     // back in the lobby, for a player long gone: none.
@@ -615,7 +647,7 @@ impl Core<'_> {
             important::SQUAD_INVITE | important::SQUAD_INVITE_ACCEPTED => {
                 let Some(target) = self.squad_player_named(target_name, who.account_id) else {
                     log::info!(
-                        "{}: squad message {kind} not sent: {target_name} is not a unique player in the lobby",
+                        "{}: squad message {kind} not sent: {named} is not a unique player in the lobby",
                         who.name
                     );
                     // The invite is the player's own act; the acceptance
@@ -627,7 +659,7 @@ impl Core<'_> {
                 };
                 if self.ignores(target, who.account_id) {
                     log::info!(
-                        "{}: squad message {kind} not sent: {target_name} ignores it",
+                        "{}: squad message {kind} not sent: {named} ignores it",
                         who.name
                     );
                     return;
@@ -637,7 +669,7 @@ impl Core<'_> {
                 // none then; the game has no text for it (§9.2).
                 if kind == important::SQUAD_INVITE && self.store.squads().is_full(who.account_id) {
                     log::info!(
-                        "{}: squad invite to {target_name} not sent: its squad is full",
+                        "{}: squad invite to {named} not sent: its squad is full",
                         who.name
                     );
                 } else if kind == important::SQUAD_INVITE {
@@ -659,7 +691,7 @@ impl Core<'_> {
                     invite.accepted_text = Some(text.to_owned());
                 } else {
                     log::info!(
-                        "{} said it joined {target_name}'s squad without an invite; not passed on",
+                        "{} said it joined {named}'s squad without an invite; not passed on",
                         who.name
                     );
                 }
@@ -689,9 +721,11 @@ impl Core<'_> {
         }
         if request.kind == important::SQUAD_INVITE {
             log::info!("{} accepted {}'s squad invite", who.name, request.from_name);
-            self.store
-                .squads()
-                .invite_accepted(request.from, who.account_id);
+            let invite = SquadEvent::InviteAccepted {
+                inviter: request.from,
+                invited: who.account_id,
+            };
+            let _ = self.store.squad(invite);
             // Its "membership accepted" came first, as a client sends it:
             // the inviter gets it now, and its client adds the player.
             if let Some(text) = request.accepted_text {
@@ -914,18 +948,24 @@ impl Core<'_> {
     /// refusal means the client's picture of the squad was old: it is sent
     /// the squad as it is.
     pub(super) fn squad_action(&mut self, who: &Who, message: &ClientMessage) {
-        let squads = self.store.squads();
         let me = who.account_id;
-        let result = match message {
-            ClientMessage::DisbandSquad => squads.disband(me),
-            ClientMessage::AddSquadMember { name } => match self.squad_player_named(name, me) {
-                Some(member) => squads.add(me, member).map(drop),
-                None => Err(SquadError::NotInvited),
-            },
-            ClientMessage::DropSquadMember { account_id } => squads.drop_member(me, *account_id),
-            ClientMessage::LeaveSquad => squads.leave(me),
+        let event = match message {
+            ClientMessage::DisbandSquad => Ok(SquadEvent::Disband { commander: me }),
+            ClientMessage::AddSquadMember { name } => self
+                .squad_player_named(name, me)
+                .map(|member| SquadEvent::Add {
+                    commander: me,
+                    member,
+                })
+                .ok_or(SquadError::NotInvited),
+            ClientMessage::DropSquadMember { account_id } => Ok(SquadEvent::Drop {
+                commander: me,
+                member: *account_id,
+            }),
+            ClientMessage::LeaveSquad => Ok(SquadEvent::Leave { account_id: me }),
             _ => return,
         };
+        let result = event.and_then(|event| self.store.squad(event));
         match result {
             Ok(()) => {
                 log::info!("{}: squad change {message:?}", who.name);
@@ -951,7 +991,7 @@ impl Core<'_> {
             .store
             .squads()
             .of(who.account_id)
-            .is_some_and(|squad| mate != who.account_id && squad.members.contains(&mate));
+            .is_some_and(|squad| mate != who.account_id && squad.members().contains(&mate));
         let Some(account) = self.accounts.get(mate).filter(|_| mates) else {
             return;
         };
@@ -998,9 +1038,9 @@ impl Core<'_> {
             return lobby::squad_info(0, &[], 0, false, 0, SquadPicks { own, commander: None });
         };
         let members: Vec<SquadMember> = squad
-            .members
-            .iter()
-            .map(|&member| {
+            .members()
+            .into_iter()
+            .map(|member| {
                 let shown = self.accounts.get(member).map(|account| {
                     let account = account.locked();
                     let kit = if member == me {
@@ -1039,6 +1079,20 @@ impl Core<'_> {
             squad.revision,
             SquadPicks { own, commander },
         )
+    }
+
+    /// The squads' changes (`SquadAction::Tell`): each game that shows a
+    /// squad that changed, in the lobby now, is sent it again, whatever
+    /// changed it (a member's word, a game gone, a match's end). A game
+    /// not in the lobby gets its squad when it signs in.
+    pub(super) fn squads_changed(&mut self) {
+        for account_id in self.store.squads().take_to_tell() {
+            let addr = self.by_account.get(&account_id).copied();
+            if let Some(player) = addr.and_then(|addr| self.player_mut(addr)) {
+                player.squad_sent = None;
+                self.squads_dirty = true;
+            }
+        }
     }
 
     /// Send each client its squad when it differs from what it has.
@@ -1082,71 +1136,5 @@ impl Core<'_> {
                 }
             }
         }
-    }
-}
-
-impl Core<'_> {
-    fn mode_introduction(&mut self, who: &Who, body: &str) {
-        let Some((key, nonce)) = body
-            .strip_prefix("#mode-intro:")
-            .and_then(|rest| rest.split_once(':'))
-        else {
-            return;
-        };
-        let Some(mode) = session::v026g::mode_intro::Mode::parse(key) else {
-            return;
-        };
-        if nonce.is_empty() || nonce.len() > 32 || !nonce.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return;
-        }
-        let Some(match_id) = self.player_mut(who.addr).and_then(|player| player.in_match) else {
-            return;
-        };
-        let Some(running) = self.matches.get_mut(&match_id) else {
-            return;
-        };
-        let eligible = match mode {
-            session::v026g::mode_intro::Mode::Blackout => {
-                running.map.mode() == survarium::v026g::maps::GameMode::Blackout
-            }
-        };
-        if !eligible
-            || !running
-                .seats
-                .iter()
-                .any(|(session, _)| *session == who.session_id)
-        {
-            return;
-        }
-        let show =
-            if let Some((first_nonce, show)) = running.mode_introductions.get(&who.account_id) {
-                first_nonce == nonce && *show
-            } else {
-                let Some(account) = self.accounts.get(who.account_id) else {
-                    return;
-                };
-                let show = account.locked().mode_introductions.take(mode);
-                if show {
-                    self.accounts.mark_dirty(who.account_id);
-                }
-                running
-                    .mode_introductions
-                    .insert(who.account_id, (nonce.to_owned(), show));
-                show
-            };
-        self.send(
-            who.addr,
-            lobby::chat_text(
-                sender::ACCOUNT,
-                0,
-                "System",
-                "",
-                channel::ROOM,
-                &format!(
-                    "#mode-intro:{key}:{nonce}:{}",
-                    if show { "show" } else { "done" }
-                ),
-            ),
-        );
     }
 }

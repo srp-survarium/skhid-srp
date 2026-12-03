@@ -38,7 +38,9 @@
 //! that data:
 //!
 //! - A modification's `type_mask` has one character set: its **type**
-//!   (1..=40 in the stock data; 41 srp's Artifact-master cooldown), five
+//!   (1..=40 in the stock data; 41 srp's Artifact-master cooldown, 45 to 50
+//!   srp's armour rolls, armour-bonuses-1.json, backpedal-speed-1.json,
+//!   blast-protection-1.json and quiet-steps-1.json), five
 //!   strengths of a type sharing it with `drop_weight` 10, 8, 6.4, 5.12,
 //!   4.096. An item may get the types its
 //!   `available_modifications_mask` names; the item's mask is one character
@@ -68,19 +70,21 @@
 //!   defect: items wear nothing and nothing repairs them (the owner,
 //!   2026-11-08). The defect rows are read for what the client knows of
 //!   them ([`Modifications::is_known`]).
-//! - A modifier's `type` 1 adds its value and 2 multiplies by `1 + value`
-//!   [LIKELY: armour and slot counts are type 1 with absolute steps, damage,
-//!   weight and wear type 2 with small fractions].
+//! - A modifier's `type` 0 sets the key, 1 adds its value and 2 multiplies by
+//!   `max(0, 1 + sum)` of all the item's changes to that key, once
+//!   ([`apply`]; PROVEN, 0x357F10 / 0x357F80 / 0x358010: armour and slot
+//!   counts are type 1 with absolute steps, damage, weight and wear type 2
+//!   with small fractions).
 
 use binary_config_parser::tree::{ConfigError, ConfigValue};
 
 use super::dictionary::Dictionary;
 use super::drops::Rng;
-use super::game_data::{GameData, GameDataError};
+use super::game_data::{GameDataError, GameFiles};
 use super::item_params::item_params;
 use super::prices::GOLD_IN_SILVER;
 use super::scopes::SCOPE_SLOT;
-use super::weapon_kit::{GRIP_SLOT, MUZZLE_SLOT};
+use super::weapon_kit::{GRIP_SLOT, MUZZLE_SLOT, SECOND_SIGHT_SLOT};
 use super::weapon_modules::{Kind, Modules};
 
 /// The paths of the three files in the archive.
@@ -150,15 +154,46 @@ pub struct Modifier {
     /// Where in the item's config, e.g. `parameters/bullet_damage`.
     pub path: String,
     pub value: f32,
-    /// 1 adds, 2 multiplies by `1 + value` (LIKELY).
+    /// The client's `type` ([`apply`]): 0 sets, 1 adds, 2 multiplies by
+    /// `max(0, 1 + sum)`. PROVEN, 0x357F10 / 0x357F80 / 0x358010.
     pub kind: u8,
+}
+
+/// A modifier sets the config value to the last of its values.
+pub const MODIFIER_SET: u8 = 0;
+/// A modifier adds to the config value.
+pub const MODIFIER_ADD: u8 = 1;
+/// A modifier multiplies the config value by `1 + value`.
+pub const MODIFIER_MULTIPLY: u8 = 2;
+
+/// An item config value `base` after the changes `modifiers` make to its key,
+/// the way the client applies them (PROVEN, the per-key apply 0x3585D0..0x3586B0
+/// reads the `type` of the first node and sums over all nodes of the key):
+/// type 0 ([`MODIFIER_SET`], 0x357F10) gives the last value; type 1
+/// ([`MODIFIER_ADD`], `apply_add_modifiers` 0x357F80) `base + sum`; type 2
+/// ([`MODIFIER_MULTIPLY`], `apply_multiply_modifiers` 0x358010)
+/// `base * max(0, 1 + sum)`. So several changes to one key add their values
+/// first and take effect once, and nothing but the floor of 0 caps them. Types
+/// that are mixed on one key are not handled by the client: the first one's
+/// rule is the only one. No changes leave `base`.
+pub fn apply(base: f32, modifiers: &[&Modifier]) -> f32 {
+    let Some(first) = modifiers.first() else {
+        return base;
+    };
+    let sum: f32 = modifiers.iter().map(|modifier| modifier.value).sum();
+    match first.kind {
+        MODIFIER_SET => modifiers.last().map_or(base, |modifier| modifier.value),
+        MODIFIER_ADD => base + sum,
+        MODIFIER_MULTIPLY => base * (1.0 + sum).max(0.0),
+        _ => base,
+    }
 }
 
 /// A row of `modifications`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Modification {
     pub id: u32,
-    /// The character of `type_mask` that is set, 1..=41.
+    /// The character of `type_mask` that is set, 1..=63.
     pub kind: u8,
     pub drop_weight: f32,
     /// The localization key of its name (`ui_desc.name`).
@@ -411,8 +446,8 @@ pub fn all_item_mods() -> &'static [ItemMods] {
 
 /// A row for each item of `dictionary` whose config (in `data`) lets it
 /// take anything, by `dict_id`.
-pub fn derive_item_mods(
-    data: &GameData,
+pub fn derive_item_mods<F: GameFiles + ?Sized>(
+    data: &F,
     dictionary: &Dictionary,
 ) -> Result<Vec<ItemMods>, GameDataError> {
     let mut rows = Vec::new();
@@ -498,10 +533,11 @@ pub fn upgrade_slots(host_dict_id: u16, upgrade_dict_id: u16) -> &'static [u8] {
 }
 
 /// The upgrade slots `upgrade_dict_id` may go into on `host_dict_id`: a
-/// scope, a muzzle device or a grip the weapon takes by the modules table
-/// ([`Modules::kind`]) into the kit's slot of its kind
+/// scope, a muzzle device, a grip or a second sight the weapon takes by the
+/// modules table ([`Modules::kinds`]) into the kit's slot of each kind it is
 /// ([`super::weapon_modules::slot_of`]: [`SCOPE_SLOT`], [`MUZZLE_SLOT`],
-/// [`GRIP_SLOT`]); a camouflage (category 25, the kinds
+/// [`GRIP_SLOT`], [`SECOND_SIGHT_SLOT`]; an optic may be both a scope and a
+/// second sight); a camouflage (category 25, the kinds
 /// `*_camo`) into [`CAMO_SLOT`] of an item with `camo_available`
 /// ([`WEAPON_CAMO_SLOT`] of a weapon, [`camo_slot`]), a decal (category 26,
 /// `*_decl`) into the [`DECAL_SLOTS`] of one with `decal_available`. Empty:
@@ -516,12 +552,15 @@ pub fn upgrade_slots_with(
     host_dict_id: u16,
     upgrade_dict_id: u16,
 ) -> &'static [u8] {
-    if let Some(kind) = modules.kind(host_dict_id, upgrade_dict_id) {
-        return std::slice::from_ref(match kind {
-            Kind::Scope => &SCOPE_SLOT,
-            Kind::Muzzle => &MUZZLE_SLOT,
-            Kind::Grip => &GRIP_SLOT,
-        });
+    match modules.kinds(host_dict_id, upgrade_dict_id)[..] {
+        [] => {}
+        [Kind::Scope] => return &[SCOPE_SLOT],
+        [Kind::Muzzle] => return &[MUZZLE_SLOT],
+        [Kind::Grip] => return &[GRIP_SLOT],
+        [Kind::SecondSight] => return &[SECOND_SIGHT_SLOT],
+        [Kind::Scope, Kind::SecondSight] => return &[SCOPE_SLOT, SECOND_SIGHT_SLOT],
+        // one module as a muzzle device and a scope: no table has one
+        _ => return &[],
     }
     let (Some(host), Some(upgrade)) = (item_mods(host_dict_id), item_params(upgrade_dict_id))
     else {
@@ -691,15 +730,22 @@ impl Modifications {
             return Vec::new();
         };
         let defaults = item_params(dict_id).map_or(&[][..], |params| params.default_modifications);
-        let taken = self.kinds_of(held.iter().chain(defaults).copied());
-        self.modifications
-            .iter()
-            .filter(|row| {
-                row.rolls()
-                    && item.modifications & (1 << row.kind) != 0
-                    && taken & (1 << row.kind) == 0
-            })
+        self.rolling(item, held.iter().chain(defaults).copied())
             .collect()
+    }
+
+    /// The rule of [`Self::candidates`] for the item `item` that holds `held`
+    /// (its own modifications and its defaults): every roll's, and the
+    /// lobby's ([`lobby_rolls`]).
+    fn rolling<'a>(
+        &'a self,
+        item: &ItemMods,
+        held: impl IntoIterator<Item = u32>,
+    ) -> impl Iterator<Item = &'a Modification> + 'a {
+        let (takes, taken) = (item.modifications, self.kinds_of(held));
+        self.modifications.iter().filter(move |row| {
+            row.rolls() && takes & (1 << row.kind) != 0 && taken & (1 << row.kind) == 0
+        })
     }
 
     /// One more modification for `dict_id`, which holds `held`: by drop
@@ -773,6 +819,27 @@ impl Modifications {
         Some(choices)
     }
 
+    /// `base`, a number at `path` of an item's config (`parameters/reload_time`),
+    /// after the changes of the item's `modifications` (its `{id, state}`,
+    /// defects too) to that key ([`apply`]). The item's default modifications
+    /// are not counted: [`WeaponParams::with_mods`](super::weapons::WeaponParams::with_mods)
+    /// is the caller, and no weapon's defaults touch the keys it reads.
+    pub fn modified(&self, modifications: &[(u32, bool)], path: &str, base: f32) -> f32 {
+        let changes: Vec<&Modifier> = modifications
+            .iter()
+            .filter_map(|&(id, state)| {
+                if state {
+                    self.defect(id).map(|row| &row.modifiers)
+                } else {
+                    self.modification(id).map(|row| &row.modifiers)
+                }
+            })
+            .flatten()
+            .filter(|modifier| modifier.path == path)
+            .collect();
+        apply(base, &changes)
+    }
+
     /// What the modifications of one item add to a match's pay: its own
     /// and its defaults (in the game's data the premium copies of weapons
     /// and armour carried 1230..=1280 as defaults; srp makes them their own
@@ -810,6 +877,92 @@ impl Modifications {
         }
         bonuses
     }
+}
+
+/// The lobby's tables of what each item can roll
+/// (`docs/notes/possible-bonuses.md`), derived from `files` with the
+/// server's rule ([`Modifications::candidates`] of an item that holds
+/// nothing), as the lobby's build takes them (`flash/lobby_menu/movie.json`,
+/// `derived`), each `(file name, tab-separated text)`:
+///
+/// - `ItemRolls.tsv`: a row an item that rolls anything, its `dict_id` and
+///   its kinds (`type_mask`), in the kinds' order;
+/// - `RollKinds.tsv`: a row a kind of some item's mask with modifications of
+///   a drop weight (those a roll gives, and reliability, which rolled until
+///   2026-10-23 and items still hold), the property its line shows, its icon
+///   (`ui_desc.icon`) and those modifications' values as the cards print
+///   them (`ui_desc.props_list`), the most common (the weakest) first. The
+///   lobby's possible bonuses read the kinds of `ItemRolls`; its gold for the
+///   best roll (`ModificationRolls.isBest`) and the reroll window's range read
+///   them all by property.
+///
+/// An item, a kind, a mask or a value the data changes is the lobby's at its
+/// next build: nothing of it is kept by hand.
+pub fn lobby_rolls<F: GameFiles + ?Sized>(
+    files: &F,
+) -> Result<[(&'static str, String); 2], GameDataError> {
+    let file = |path: &str| {
+        files
+            .file(path)
+            .ok_or_else(|| GameDataError(format!("no {path}")))
+    };
+    let parsed = |what: &str, cause: ConfigError| GameDataError(format!("{what}: {}", cause.0));
+    let dictionary = Dictionary::parse(file(super::dictionary::PATH)?)
+        .map_err(|cause| parsed(super::dictionary::PATH, cause))?;
+    let table = Modifications::parse(
+        file(MODIFICATIONS_PATH)?,
+        file(CRAFT_PATH)?,
+        file(REROLL_PATH)?,
+    )
+    .map_err(|cause| parsed(MODIFICATIONS_PATH, cause))?;
+    let params = super::item_params::derive(files, &dictionary)?;
+    let mut items = String::from("dict_id\tkinds\n");
+    let mut taken: u64 = 0;
+    for item in derive_item_mods(files, &dictionary)? {
+        taken |= item.modifications;
+        let defaults = params
+            .iter()
+            .find(|row| row.dict_id == item.dict_id)
+            .map_or(&[][..], |row| row.default_modifications);
+        let kinds = table
+            .rolling(&item, defaults.iter().copied())
+            .fold(0_u64, |kinds, row| kinds | 1 << row.kind);
+        if kinds == 0 {
+            continue;
+        }
+        let kinds: Vec<String> = (0..64)
+            .filter(|kind| kinds & 1 << kind != 0)
+            .map(|kind| kind.to_string())
+            .collect();
+        items.push_str(&format!("{}\t{}\n", item.dict_id, kinds.join(" ")));
+    }
+    let mut kinds = String::from("kind\tprop\ticon\tvalues\n");
+    for kind in (0..64_u8).filter(|kind| taken & 1 << kind != 0) {
+        let mut rows: Vec<&Modification> = table
+            .modifications
+            .iter()
+            .filter(|row| row.kind == kind && row.drop_weight > 0.0)
+            .collect();
+        if rows.is_empty() {
+            continue;
+        }
+        rows.sort_by(|a, b| b.drop_weight.total_cmp(&a.drop_weight).then(a.id.cmp(&b.id)));
+        let shown = rows[0].shown;
+        if let Some(other) = rows.iter().find(|row| row.shown.property != shown.property) {
+            return Err(GameDataError(format!(
+                "modifications {} and {} roll one kind ({kind}) but show the properties {} and {}",
+                rows[0].id, other.id, shown.property, other.shown.property
+            )));
+        }
+        let values: Vec<String> = rows.iter().map(|row| row.shown.value.to_string()).collect();
+        kinds.push_str(&format!(
+            "{kind}\t{}\t{}\t{}\n",
+            shown.property,
+            shown.icon,
+            values.join(" ")
+        ));
+    }
+    Ok([("ItemRolls.tsv", items), ("RollKinds.tsv", kinds)])
 }
 
 #[cfg(test)]

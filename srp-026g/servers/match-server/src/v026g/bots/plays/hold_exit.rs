@@ -17,8 +17,7 @@
 
 use super::*;
 use crate::v026g::bots::curve::{Consideration, Curve, Input, Score};
-use crate::v026g::bots::tactics::SpotQuery;
-use crate::v026g::bots::view::Mode;
+use crate::v026g::bots::tactics::{SpotQuery, Tactics};
 
 pub const NUMBERS: &[(&str, f32)] = &[
     // The spot: this far from the exit, metres.
@@ -26,6 +25,10 @@ pub const NUMBERS: &[(&str, f32)] = &[
     ("spot_max_m", 30.0),
     // Higher ground: weight per metre above the exit.
     ("prefer_high", 0.5),
+    // Spots on the storeys over the anchor are looked at up to this many metres
+    // over it (0: only the floor the grid finds, at most 2 m over it). GUESS: 8 m,
+    // a storey or two (the players' heights span 9-18 m a map); V-S2a.
+    ("up_m", 8.0),
     // At least this far from every enemy spawn point, metres.
     ("base_min_m", 30.0),
     // A new spot is at least this far from where the bot stands, metres.
@@ -54,6 +57,13 @@ pub const NUMBERS: &[(&str, f32)] = &[
     // Not at its spot after this, it gives up, seconds.
     ("give_up_s", 60.0),
     ("samples", 64.0),
+    // An exit's spots (in sight of it, out of the spawn areas, far from
+    // the enemy's spawns) are looked for once and kept this long for the
+    // whole team, seconds: the play is offered only where one is fine for
+    // the bot, as the commander polls each second. The sight rays cast once
+    // a minute an exit, and a hazard on a spot is still checked at each
+    // poll (`fine_spots`).
+    ("spots_keep_s", 60.0),
 ];
 
 pub fn tuning() -> PlayTuning {
@@ -74,22 +84,78 @@ pub fn tuning() -> PlayTuning {
     }
 }
 
+/// Slot key base for own-side `Camp | High` route vantage anchors (distinct from enemy exit indices).
+const CAMP_HIGH_SLOT_BASE: u32 = 10_000;
+/// Modest score multiplier for `Camp | High` route anchors so 1-2 defenders take elevated overwatch
+/// without starving `Roam` or `Crossfire`.
+const CAMP_HIGH_SCORE_FACTOR: f32 = 0.78;
+/// Minimum `personality.hold` required to emit new `Camp | High` overwatch candidates once the team
+/// already has a defender running `HoldExit`.
+const CAMP_HIGH_MIN_HOLD: f32 = 0.9;
+/// Maximum teammates already running `HoldExit` before non-running bots stop emitting extra
+/// `Camp | High` overwatch candidates.
+const CAMP_HIGH_MAX_OTHER_HOLDERS: usize = 2;
+
 pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     let Some(enemy) = cx.bot.side.and_then(|side| cx.enemy_side(side)) else {
         return;
     };
     // A carrier brings the battery home first.
-    if cx.me.carrying.is_some() {
+    if cx.me.carrying.is_some() || !cx.bot_can_offer(PlayKind::HoldExit) {
         return;
     }
-    for index in 0..cx.tactics.exits(enemy).len() {
+    if cx.num(PlayKind::HoldExit, cx.view.objective().weight_key()) <= 0.0 {
+        return;
+    }
+    let running = match cx.bot.current {
+        Some((PlayKind::HoldExit, target, _)) => Some(target),
+        _ => None,
+    };
+    for (index, &exit) in cx.tactics.exits(enemy).iter().enumerate() {
+        let target = TargetRef::Exit(index);
+        if cx.set_aside(PlayKind::HoldExit, target) || cx.lone_into_cued(PlayKind::HoldExit, target) {
+            continue;
+        }
+        // Offered only where a spot is fine for it now: taking it to find
+        // none ended it within the second (the audit's churn), and the
+        // set-aside that followed let it be taken again 8 s later.
+        if running != Some(target) && !super::goals::fine_any::checked(super::goals::fine_any::Play::HoldExit, has_fine_spot(cx, exit), || !fine_spots(cx, exit).is_empty()) {
+            continue;
+        }
         out.extend(
-            cx.candidate(
-                PlayKind::HoldExit,
-                TargetRef::Exit(index),
-                Some(index as u32),
-            )
-            .and_then(|c| weighed(cx, PlayKind::HoldExit, c)),
+            cx.candidate(PlayKind::HoldExit, target, Some(index as u32))
+                .and_then(|c| weighed(cx, PlayKind::HoldExit, c)),
+        );
+    }
+    let other_holders = cx
+        .team
+        .posts
+        .iter()
+        .filter(|&&(place, kind)| place != cx.me.place && kind == PlayKind::HoldExit)
+        .count();
+    let allow_new_camp_high = other_holders < CAMP_HIGH_MAX_OTHER_HOLDERS
+        && (cx.bot.personality.hold >= CAMP_HIGH_MIN_HOLD || other_holders == 0);
+    if !allow_new_camp_high && !matches!(running, Some(TargetRef::Point(_))) {
+        log::trace!(
+            "hold_exit: bot {} skipped Camp/High anchors (hold={:.2}, other_holders={other_holders})",
+            cx.me.place,
+            cx.bot.personality.hold
+        );
+        return;
+    }
+    let anchors = super::goals::camp_high_anchors(cx);
+    for (idx, &anchor) in anchors.iter().enumerate() {
+        let target = TargetRef::Point(anchor);
+        if cx.set_aside(PlayKind::HoldExit, target) || cx.lone_into_cued(PlayKind::HoldExit, target) {
+            continue;
+        }
+        if running != Some(target) && (!allow_new_camp_high || !has_fine_spot(cx, anchor)) {
+            continue;
+        }
+        out.extend(
+            cx.candidate(PlayKind::HoldExit, target, Some(CAMP_HIGH_SLOT_BASE + idx as u32))
+                .and_then(|c| weighed(cx, PlayKind::HoldExit, c))
+                .and_then(weigh_camp_high),
         );
     }
 }
@@ -112,50 +178,88 @@ pub enum State {
 /// The candidate's score times the mode's weight (`weight_tdm`,
 /// `weight_batteries`): the players' research favours the play in one mode.
 fn weighed(cx: &Ctx, kind: PlayKind, mut c: Candidate) -> Option<Candidate> {
-    let weight = match cx.view.mode {
-        Mode::TeamDeathmatch => cx.num(kind, "weight_tdm"),
-        Mode::Batteries => cx.num(kind, "weight_batteries"),
-        Mode::TimedBatteries => cx.num(kind, "weight_timed"),
-    };
+    let weight = cx.num(kind, cx.view.objective().weight_key());
     c.score = Score::new(c.score.get() * weight);
     (!c.score.is_zero()).then_some(c)
 }
 
-/// A spot to hold `exit` from.
-fn pick(cx: &Ctx, exit: Vec3, rng: &mut Rng) -> Option<Vec3> {
+/// Scales a `Camp | High` route anchor candidate by [`CAMP_HIGH_SCORE_FACTOR`].
+fn weigh_camp_high(mut c: Candidate) -> Option<Candidate> {
+    c.score = Score::new(c.score.get() * CAMP_HIGH_SCORE_FACTOR);
+    (!c.score.is_zero()).then_some(c)
+}
+
+/// The spots to hold `exit` from that stay so for a while, best first: in
+/// sight of it, outside every spawn area and `base_min_m` from the enemy's
+/// spawns; found once for the side and kept `spots_keep_s`.
+fn spots_by(cx: &Ctx, exit: Vec3) -> std::sync::Arc<Vec<Vec3>> {
     let num = |name| cx.num(PlayKind::HoldExit, name);
-    let enemy = cx.bot.side.and_then(|side| cx.enemy_side(side));
-    let spawns: Vec<Vec3> = cx
-        .tactics
-        .world
-        .map
-        .spawns
-        .iter()
-        .filter(|s| Some(s.team) == enemy)
-        .map(|s| s.position)
-        .collect();
-    let query = SpotQuery {
-        sight_to: Some(exit),
-        prefer_high: num("prefer_high"),
-        side: cx.bot.side,
-        samples: num("samples") as usize,
-        ..SpotQuery::ring(exit, num("spot_min_m"), num("spot_max_m"))
-    };
-    let fine: Vec<Vec3> = cx
-        .tactics
-        .spots(&query, cx.now, 12, rng)
-        .into_iter()
-        .map(|s| s.at)
-        .filter(|at| {
-            cx.tactics.fine_goal(*at, cx.now, cx.bot.side)
-                && !cx.tactics.in_spawn_area(*at, None)
-                && spawns
-                    .iter()
-                    .all(|s| s.distance_xz(*at) >= num("base_min_m"))
-                && at.distance_xz(cx.me.feet) >= num("moved_min_m")
-        })
-        .collect();
-    let n = fine.len().min(num("pick_of").max(1.0) as usize);
+    let key = Tactics::spot_key(PlayKind::HoldExit as u32, cx.bot.side, exit);
+    let keep = (num("spots_keep_s") * 1000.0) as u32;
+    cx.tactics.spots_kept(key, cx.now, keep, || {
+        let enemy = cx.bot.side.and_then(|side| cx.enemy_side(side));
+        let spawns: Vec<Vec3> = cx
+            .tactics
+            .world
+            .map
+            .spawns
+            .iter()
+            .filter(|s| Some(s.team) == enemy)
+            .map(|s| s.position)
+            .collect();
+        let query = SpotQuery {
+            sight_to: Some(exit),
+            prefer_high: num("prefer_high"),
+            up_m: num("up_m"),
+            side: cx.bot.side,
+            samples: num("samples") as usize,
+            exposure: Some(cx.tuning.cover.hold_exposure),
+            ..SpotQuery::ring(exit, num("spot_min_m"), num("spot_max_m"))
+        };
+        let mut rng = Rng::new(key ^ u64::from(cx.now));
+        cx.tactics
+            .spots(&query, cx.now, query.samples, &mut rng)
+            .into_iter()
+            .map(|s| s.at)
+            .filter(|at| {
+                !cx.tactics.in_spawn_area(*at, None)
+                    && spawns
+                        .iter()
+                        .all(|s| s.distance_xz(*at) >= num("base_min_m"))
+            })
+            .collect()
+    })
+}
+
+/// Of [`spots_by`], those this bot may take now, best first: fine goals it
+/// has a way to ([`Ctx::reachable`], no search lately proved none),
+/// `moved_min_m` from where it stands.
+fn fine_spots(cx: &Ctx, exit: Vec3) -> Vec<Vec3> {
+    let moved = cx.num(PlayKind::HoldExit, "moved_min_m");
+    spots_by(cx, exit).iter().copied().filter(|at| fine(cx, *at, exit, moved)).collect()
+}
+
+/// Whether a spot round `exit` is one this bot may take now, `moved` metres or more from its feet ([`fine_spots`]' test).
+fn fine(cx: &Ctx, at: Vec3, exit: Vec3, moved: f32) -> bool {
+    cx.tactics.fine_goal(at, cx.now, cx.bot.side)
+        && at.distance_xz(cx.me.feet) >= moved
+        && !cx.spot_taken(at, super::goals::APART_M)
+        && cx.can_go(at)
+        && !cx.exposed_climb(at, exit)
+}
+
+/// [fine any] Whether [`fine_spots`] has one: scans non-storey spots first (0 pierce raycasts in
+/// `exposed_climb`) before storey spots, stopping at the first that passes.
+fn has_fine_spot(cx: &Ctx, exit: Vec3) -> bool {
+    let moved = cx.num(PlayKind::HoldExit, "moved_min_m");
+    let spots = spots_by(cx, exit);
+    goals::any_fine_spot(&spots, exit, |at| fine(cx, at, exit, moved))
+}
+
+/// A spot to hold `exit` from: one of the best `pick_of` fine ones.
+fn pick(cx: &Ctx, exit: Vec3, rng: &mut Rng) -> Option<Vec3> {
+    let fine = goals::perch_first(cx, exit, rng, goals::apart_from_posts(cx, PlayKind::HoldExit, exit, fine_spots(cx, exit)));
+    let n = fine.len().min(cx.num(PlayKind::HoldExit, "pick_of").max(1.0) as usize);
     (n > 0).then(|| fine[rng.below(n)])
 }
 
@@ -174,6 +278,9 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
     match state {
         State::NoSpot => Step::Failed("no spot by the exit"),
         State::Going { spot } => {
+            // Its spot proved no way to: another of the fine ones (none:
+            // kept, and the think leaves the play, `goal_shut`).
+            goals::repick_if_shut(cx, spot, || pick(cx, exit, rng));
             let spot = *spot;
             if let Some((_, _, started)) = cx.bot.current
                 && cx.now > started + (num("give_up_s") * 1000.0) as u32
@@ -182,11 +289,11 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
             }
             let d = cx.me.feet.distance_xz(spot);
             if d <= num("reach_m") {
-                let (lo, hi) = if cx.view.mode == Mode::TeamDeathmatch {
-                    (num("hold_tdm_min_s"), num("hold_tdm_max_s"))
-                } else {
-                    (num("hold_batteries_min_s"), num("hold_batteries_max_s"))
-                };
+                let (lo, hi) = cx.view.objective().by_mode(
+                    (num("hold_tdm_min_s"), num("hold_tdm_max_s")),
+                    (num("hold_batteries_min_s"), num("hold_batteries_max_s")),
+                    (num("hold_batteries_min_s"), num("hold_batteries_max_s")),
+                );
                 let kills = rng
                     .range(num("kills_min"), num("kills_max") + 1.0)
                     .floor()
@@ -226,6 +333,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
 mod tests {
     use super::super::tests::Scenario;
     use super::*;
+    use crate::v026g::bots::view::Mode;
 
     fn holds(s: &Scenario) -> Vec<Candidate> {
         let mut out = Vec::new();
@@ -249,6 +357,26 @@ mod tests {
         let mut s = Scenario::field(Mode::Batteries);
         s.bot(0, 0, Vec3::new(20.0, 0.0, 35.0)).carrying = Some(0);
         assert!(holds(&s).is_empty(), "carrying");
+    }
+
+    /// An exit with no spot fine for the bot is not offered (taken, it
+    /// ended within the second); the one it already holds stays offered.
+    #[test]
+    fn an_exit_with_no_spot_is_not_offered_unless_held() {
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        s.bot(0, 0, Vec3::new(20.0, 0.0, 35.0));
+        // Every spot too near the enemy's spawns.
+        s.tuning
+            .plays
+            .entry(PlayKind::HoldExit)
+            .or_insert_with(|| crate::v026g::bots::plays::default_tuning(PlayKind::HoldExit))
+            .numbers
+            .insert("base_min_m".into(), 10_000.0);
+        assert!(holds(&s).is_empty());
+        s.current = Some((PlayKind::HoldExit, TargetRef::Exit(0), s.view.clock));
+        let out = holds(&s);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].target, TargetRef::Exit(0));
     }
 
     /// Steps the play by hand from its start; returns the steps and the
@@ -343,5 +471,101 @@ mod tests {
                 assert!(spot.distance_xz(here) >= 10.0);
             }
         }
+    }
+
+    /// A spot its bot proved no way to is left for another fine one.
+    #[test]
+    fn a_spot_proved_no_way_to_is_left_for_another() {
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        s.bot(0, 0, Vec3::new(20.0, 0.0, 35.0));
+        let mut rng = Rng::new(3);
+        let exit = TargetRef::Exit(0);
+        let mut state = start(exit, &s.cx(0), &mut rng);
+        let State::Going { spot: first } = state else {
+            panic!("{state:?}")
+        };
+        s.no_way_to = vec![(first, s.view.clock + 5_000)];
+        step(&mut state, exit, &s.cx(0), &mut rng);
+        let State::Going { spot } = state else {
+            panic!("{state:?}")
+        };
+        assert!(!s.cx(0).no_way_lately(spot), "{first:?} {spot:?}");
+    }
+
+    #[test]
+    fn hold_exit_offers_own_side_camp_high_route_anchors_apart_from_exits() {
+        use crate::v026g::bots::routes::{HumanRoute, RouteRole};
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        s.bot(0, 0, Vec3::new(20.0, 0.0, 35.0));
+        let base_count = holds(&s).len();
+        // Pick a vantage point >= 15 m from every enemy exit and outside spawn areas.
+        let vantage = Vec3::new(30.0, 0.0, 10.0);
+        assert!(s.tactics.exits(1).iter().all(|e| e.distance_xz(vantage) >= 15.0));
+        assert!(!s.tactics.in_spawn_area(vantage, None));
+        s.tactics.set_routes(vec![HumanRoute {
+            team: 0,
+            lives: 12,
+            reward: 2.0,
+            fight: 2.0,
+            points: vec![Vec3::new(15.0, 0.0, 10.0), vantage],
+            roles: vec![RouteRole::Camp, RouteRole::High],
+            ..Default::default()
+        }]);
+        let out = holds(&s);
+        assert_eq!(out.len(), base_count + 1, "{out:#?}");
+        assert!(
+            out.iter().any(|c| matches!(c.target, TargetRef::Point(p) if p.distance_xz(vantage) < 0.5)),
+            "expected Camp/High route vantage anchor in HoldExit candidates: {out:#?}"
+        );
+    }
+
+    #[test]
+    fn hold_exit_camp_high_anchors_respect_multiplier_personality_and_defender_cap() {
+        use crate::v026g::bots::routes::{HumanRoute, RouteRole};
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        s.bot(0, 0, Vec3::new(20.0, 0.0, 35.0));
+        let vantage = Vec3::new(30.0, 0.0, 10.0);
+        s.tactics.set_routes(vec![HumanRoute {
+            team: 0,
+            lives: 12,
+            reward: 2.0,
+            fight: 2.0,
+            points: vec![Vec3::new(15.0, 0.0, 10.0), vantage],
+            roles: vec![RouteRole::High],
+            ..Default::default()
+        }]);
+        let has_point = |s: &Scenario| {
+            holds(s)
+                .into_iter()
+                .find(|c| matches!(c.target, TargetRef::Point(p) if p.distance_xz(vantage) < 0.5))
+        };
+        // Score multiplier: TargetRef::Point candidate is scaled by CAMP_HIGH_SCORE_FACTOR (0.78).
+        let emitted = has_point(&s).expect("emitted with 0 other holders");
+        let base_raw = s
+            .cx(0)
+            .candidate(PlayKind::HoldExit, emitted.target, Some(CAMP_HIGH_SLOT_BASE))
+            .and_then(|c| weighed(&s.cx(0), PlayKind::HoldExit, c))
+            .expect("raw candidate");
+        assert!(
+            (emitted.score.get() - base_raw.score.get() * CAMP_HIGH_SCORE_FACTOR).abs() < 1e-4,
+            "got {}, expected {}",
+            emitted.score.get(),
+            base_raw.score.get() * CAMP_HIGH_SCORE_FACTOR
+        );
+        // With 1 teammate already running HoldExit: flanker (hold=0.8 < 0.9) skips Camp/High,
+        // while support (hold=0.9) and camper (hold=1.8) still emit it.
+        s.team.posts = vec![(2, PlayKind::HoldExit)];
+        s.personality = 0; // flanker: hold 0.8
+        assert!(has_point(&s).is_none(), "flanker skips Camp/High when a defender already holds");
+        s.personality = 1; // support: hold 0.9
+        assert!(has_point(&s).is_some(), "support (hold>=0.9) emits Camp/High");
+        s.personality = 3; // camper: hold 1.8
+        assert!(has_point(&s).is_some(), "camper (hold>=0.9) emits Camp/High");
+        // With 2 teammates already running HoldExit: even camper skips new Camp/High...
+        s.team.posts = vec![(2, PlayKind::HoldExit), (4, PlayKind::HoldExit)];
+        assert!(has_point(&s).is_none(), "2+ defenders already holding: skip new Camp/High");
+        // ...unless this bot is already running HoldExit on that Point anchor.
+        s.current = Some((PlayKind::HoldExit, emitted.target, s.view.clock));
+        assert!(has_point(&s).is_some(), "running Camp/High hold stays offered");
     }
 }

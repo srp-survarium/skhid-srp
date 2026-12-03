@@ -32,6 +32,9 @@ package survarium.controls
       // One kill ranking: fill the left column's ten rows, then overflow right.
       private static const COLUMN_ROWS:int = 10;
       private var _ranked:Boolean = false;
+      // Catch the Battery (docs/notes/catch-the-battery.md): a row's score is its held seconds,
+      // shown m:ss (PlayerListRenderer), and the ranking is the held time's (heldStanding).
+      private var _held:Boolean = false;
 
       public var team1:TextField;
       
@@ -87,6 +90,31 @@ package survarium.controls
             this.splitTeams();
             this.populateTeams();
          }
+      }
+
+      public function get held() : Boolean
+      {
+         return this._held;
+      }
+
+      // Set before the players (VictoryScreen.setData), with ranked.
+      public function set held(value:Boolean) : void
+      {
+         _held = value;
+      }
+
+      // Catch the Battery's ranking: the held seconds (the rows' score), highest first, then the
+      // server's order, which ranks by the held time to the step, kills, score, fewer deaths and
+      // the place (`rewards::solo_columns`).
+      public static function heldStanding(a:Object, b:Object) : int
+      {
+         var order:int = compare(Number(b.score),Number(a.score));
+         return order != 0 ? order : compare(Number(a.order),Number(b.order));
+      }
+
+      private function standing() : Function
+      {
+         return this._held ? PlayerList.heldStanding : PlayerList.byStanding;
       }
 
       // The ranking's order, the server's (docs/notes/ffa.md; the halves it sends as teams 0 and 1):
@@ -319,7 +347,7 @@ package survarium.controls
          trace("HUD_PL::sort",teamDP);
          if(this._ranked)
          {
-            teamDP.sort(PlayerList.byStanding);
+            teamDP.sort(this.standing());
          }
          else
          {
@@ -361,7 +389,7 @@ package survarium.controls
          if(this._ranked)
          {
             var ranking:Array = this._players.concat();
-            ranking.sort(PlayerList.byStanding);
+            ranking.sort(this.standing());
             _team1 = ranking.slice(0,COLUMN_ROWS);
             _team2 = ranking.slice(COLUMN_ROWS);
          }

@@ -12,7 +12,7 @@
 //! are for speed").
 #![forbid(unsafe_code)]
 use crate::vostok::consumable::{DrugId, GameTime, Observed, Shown};
-use crate::vostok::{Context, Flow, GameCell, NoExit, QuickSlotActivity};
+use crate::vostok::{ConsumableActivityOnUpdateExit, Context, Flow, GameCell, QuickSlotActivity};
 
 /// How long a stopped drug's slot shows red (the owner, 2026-10-31).
 const INTERRUPTED_MS: u32 = 1000;
@@ -32,6 +32,7 @@ static SEEN: GameCell<[Seen; 6]> = GameCell::new([Seen::Idle; 6]);
 fn step(seen: Seen, observed: Observed, now: GameTime) -> (Seen, Shown) {
     match (seen, observed) {
         (_, Observed::Idle) => (Seen::Idle, Shown::Inactive),
+        (_, Observed::Artefact { id, wear, rate }) => (Seen::Idle, Shown::Artefact { id, wear, rate }),
         (_, Observed::Boosted) => (Seen::Idle, Shown::Boosted),
         (_, Observed::InUse { drug, course }) => (Seen::InUse(drug), Shown::InUse(course)),
         (Seen::InUse(was), Observed::Stopped { drug }) if was == drug => {
@@ -47,7 +48,7 @@ fn step(seen: Seen, observed: Observed, now: GameTime) -> (Seen, Shown) {
     }
 }
 
-pub fn on_update(ctx: &mut Context<'_>) -> Flow<NoExit> {
+pub fn on_update(ctx: &mut Context<'_>) -> Flow<ConsumableActivityOnUpdateExit> {
     if let Some(slot) = QuickSlotActivity::at_update(ctx) {
         let index = slot.slot();
         if index < 6 {

@@ -674,7 +674,7 @@ function drawExplain(target, b, sim) {
   const steps = [
     [T("Bullet"), T("D, P = weapon × ammo, D falling with distance"),
       { in: `${state.dist} ${M}` + (b.pellets > 1 ? " · " + Tf("{n} pellets", { n: b.pellets }) : ""), ...DP(fired.D, fired.P) }],
-    [T("Wall"), T("P ≤ A: the bullet stays in the wall · else D, P × (1 − (A / P)²)"),
+    [T("Wall"), T("P ≤ A: the bullet stays in the wall · else D, P × (1 − q³ (2 − q)), q = A / P"),
       !b.wall ? { in: none, none: true, ...DP(b.D, b.P) } : stopped ? { in: T("stays in the wall") }
         : { in: `${wallName(wallOf()).toLowerCase()}, A ${hp(b.wall.A)}: × ${fx(b.wall.k, 2)}`, ...DP(b.D, b.P) }],
     onyx && [nm(onyx),
@@ -748,10 +748,10 @@ function fillHealPick() {
     const src = DATA.mod_icons && DATA.mod_icons[rec.gear.icon], name = loc(rec.gear, "label");
     for (const [slot, label] of SLOTS.filter(([slot]) => rec.gear.slots.includes(slot)))
       panel.append(RULES.stepsRow(src ? el("img", { class: "gico", src, alt: "" }) : el("span", { class: "gico" }), `${name}, ${label.toLowerCase()}`,
-        rec.gear.grades.map(g => [g.id, `+${Math.round(g.value * 100)}%`]), pick.gear, slot, redraw));
+        rec.gear.grades.map(g => [g.id, `+${+(g.value * 100).toFixed(1)}%`]), pick.gear, slot, redraw));
   }
   pick.skills = pick.skills || {};
-  for (const [key, sign, unit] of [["metabolism", "−", ` ${Tc("unit", "s")}`], ["strong_bones", "+"], ["medical_training", "+"], ["take_cover", "+"], ["fast_bandaging", "−"]]) {
+  for (const [key, sign, unit] of [["metabolism", "−", ` ${Tc("unit", "s")}`], ["strong_bones", "+"], ["medical_training", "+"], ["take_cover", "+"], ["fast_bandaging", "−"], ["full_recovery", "+"]]) {
     const row = RULES.skillRow(key, sign, unit, pick.skills, redraw);
     if (row) panel.append(row);
   }
@@ -916,7 +916,6 @@ function mapDistance() {
 
 // ---------- wiring ----------
 fillWeapons(); fillWalls(); fillArmour(); drawDoll(); fillMaps(); fillHealPick();
-if (DATA.revision) $("source").textContent = Tf("Skhid revision {revision}", { revision: DATA.revision });
 $("dollprev").addEventListener("click", () => { state.dollShot = (state.dollShot || 1) - 1; update(); });
 $("dollnext").addEventListener("click", () => { state.dollShot = (state.dollShot || 1) + 1; update(); });
 if (RULES.renderExtras) RULES.renderExtras(state, update);

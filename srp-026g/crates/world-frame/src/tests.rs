@@ -270,6 +270,27 @@ fn animation_validate_rejects_a_non_finite_float() {
 }
 
 #[test]
+fn float_check_reads_the_whole_value_at_each_bit_alignment() {
+    for start in 0..8 {
+        for value in [0u32, 0xff7f_ffff, 0x7f80_0000, 0xffc0_0000] {
+            let mut w = BitW::new();
+            w.put(0, start).put(value, 32);
+            let bytes = w.bytes();
+            let mut b = Bits { bytes, at: start };
+            let expected = if f32::from_bits(value).is_finite() {
+                Ok(())
+            } else {
+                Err(AnimFault::FloatNotNumber)
+            };
+            assert_eq!(finite_float(&mut b), expected);
+            assert_eq!(b.at, start + 32);
+            let mut short = Bits { bytes: &bytes[..bytes.len() - 1], at: start };
+            assert_eq!(finite_float(&mut short), Err(AnimFault::Short));
+        }
+    }
+}
+
+#[test]
 fn animation_validate_rejects_a_wrong_tree_length() {
     // The same 11-bit tree, but `T` claims 10: the structure outruns it.
     let mut w = BitW::new();

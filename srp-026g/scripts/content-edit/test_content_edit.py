@@ -205,6 +205,17 @@ class MapEditorEdits(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ce.add_value(fixture(), '', 'v', bad)
 
+    def test_a_copied_value_keeps_its_tables_and_types(self):
+        """add_value's copy_of (medkit-painkiller-1): a list of tables, an int, a float, a text."""
+        source = config({'data': {'damage_protection': [{'body_part': 'pain', 'hit_coeff': 0.9, 'threshold': 0}],
+                                  'activity_time_sec': 10}})
+        data = fixture()
+        for key in ('damage_protection', 'activity_time_sec'):
+            ce.add_value(data, '', key, ce.subtree(source, ce.find(source, 'data/' + key)))
+        was = {p[len('/data'):]: (t, v) for p, t, v in ce.walk(source) if p.startswith('/data/')}
+        now = {p: (t, v) for p, t, v in ce.walk(data) if p.startswith(('/damage_protection', '/activity_time_sec'))}
+        self.assertEqual(now, was)
+
     def test_modifier_retarget_by_its_path(self):
         """A modification's modifiers differ only in their `path`: `where` takes a path in the entry."""
         def modifier(key):
@@ -438,7 +449,7 @@ class MapEditorEdits(unittest.TestCase):
     def test_cli_puts_each_rounds_pierce_line_for_each_of_its_weapons(self):
         """Material penetration (pierce-line-1): on each round the dictionary pairs with a weapon, for
         each such weapon by dictionary id, the hardest tier its bullet gets through (P > A, as
-        try_pierce) and the damage kept there (k = 1 - (A / P)^2, exe patch 175); P = A does
+        try_pierce) and the damage kept there (k = 1 - q^3 (2 - q), q = A / P, exe patch 175); P = A does
         not get through; the weapons themselves get no line."""
         def card(params, data=None):
             out = {'parameters': params, 'ui_desc': {'props_list': [{'prop_id': 15, 'prop_value': '1'}]}}
@@ -462,15 +473,15 @@ class MapEditorEdits(unittest.TestCase):
                                         'd': {'first_item': 7, 'second_item': 8},
                                         'e': {'first_item': 9, 'second_item': 10},
                                         'f': {'first_item': 11, 'second_item': 9}}}),
-            # P = 0.25 x 1.2 = 0.3 through concrete (0.23), keeping 41 %; x 1.1 = 0.275, 30 %.
+            # P = 0.25 x 1.2 = 0.3 through concrete (0.23), keeping 44 %; x 1.1 = 0.275, 32 %.
             W + 'wpn_rifle.options': card({'bullet_pierce': 0.25}),
             # P = 0.1 x 1.1: through glass only, all of its damage.
             W + 'wpn_pistol.options': card({'bullet_pierce': 0.1}),
             W + 'wpn_lonely.options': card({'bullet_pierce': 0.5}),
             # P = 0.2 x 1.0 = brick's 0.2: stopped there (try_pierce stops at P <= A).
             W + 'wpn_even.options': card({'bullet_pierce': 0.2}),
-            # The VSSK (0.7): VPS (x 1.2 = 0.84) gets through stone keeping 31 %; PT (x 1.0) meets
-            # stone's 0.7 and stops there: concrete, keeping 89 %.
+            # The VSSK (0.7): VPS (x 1.2 = 0.84) gets through stone keeping 32 %; PT (x 1.0) meets
+            # stone's 0.7 and stops there: concrete, keeping 94 %.
             W + 'wpn_vssk.options': card({'bullet_pierce': 0.7}),
             W + 'ammo/vps.options': card({}, {'k_arp': 1.2}),
             W + 'ammo/pt.options': card({}, {'k_arp': 1.0}),
@@ -498,10 +509,10 @@ class MapEditorEdits(unittest.TestCase):
                    for p in ('ammo/ap.options', 'ammo/fmj.options', 'ammo/even.options', 'ammo/vps.options',
                              'ammo/pt.options')}
             # <weapon dict id>:<tier rank>:<text>:<percent>
-            self.assertEqual(got, {'ammo/ap.options': '1:2:st_concrete:41',
-                                   'ammo/fmj.options': '1:2:st_concrete:30 2:0:st_glass:100',
+            self.assertEqual(got, {'ammo/ap.options': '1:2:st_concrete:44',
+                                   'ammo/fmj.options': '1:2:st_concrete:32 2:0:st_glass:100',
                                    'ammo/even.options': '7:0:st_glass:100',
-                                   'ammo/vps.options': '9:3:st_stone:31', 'ammo/pt.options': '9:2:st_concrete:89'})
+                                   'ammo/vps.options': '9:3:st_stone:32', 'ammo/pt.options': '9:2:st_concrete:94'})
             # No weapon grows; a round no weapon fires gets no line.
             for p in ('wpn_rifle.options', 'wpn_pistol.options', 'wpn_lonely.options', 'wpn_even.options',
                       'ammo/spare.options'):

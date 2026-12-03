@@ -13,10 +13,10 @@
 
 use mapdata::Vec3;
 
-use super::know::{CheatKind, Percept, Source};
+use super::know::{CheatKind, Percept, Source, Theft};
 use super::rng::Rng;
 use super::tuning::CheatTuning;
-use super::view::{BatteryState, MatchView, Place, Side};
+use super::view::{BatteryState, MatchView, Place};
 
 /// When each cheat last spoke, per team.
 #[derive(Clone, Debug, Default)]
@@ -31,11 +31,14 @@ fn blur(at: Vec3, error: f32, rng: &mut Rng) -> Vec3 {
     Vec3::new(at.x + r * angle.cos(), at.y, at.z + r * angle.sin())
 }
 
-/// The cheat percepts of `team` at `view.clock`. `quiet(place)`: whether
-/// the bot at `place` senses no enemy now (the radar speaks only then).
+/// The cheat percepts of `team` at `view.clock`. `thefts` are the batteries stolen from `team`'s container
+/// (`TeamKnowledge::thefts`): only enemies carrying one of those are pinged as thieves (not neutral batteries).
+/// `quiet`: whether the bot senses no enemy now (the radar speaks only then).
+#[allow(clippy::too_many_arguments)]
 pub fn cheat_percepts(
-    team: Side,
+    team: u8,
     view: &MatchView,
+    thefts: &[Theft],
     tuning: &CheatTuning,
     clock: &mut CheatClock,
     near_to: Vec3,
@@ -48,11 +51,22 @@ pub fn cheat_percepts(
         let thieves: Vec<Place> = view
             .batteries
             .iter()
-            .filter_map(|battery| match battery {
-                BatteryState::Carried(Some(carrier)) => Some(*carrier),
+            .enumerate()
+            .filter_map(|(battery, state)| match state {
+                BatteryState::Carried(Some(carrier)) => Some((battery, *carrier)),
                 _ => None,
             })
-            .filter(|&carrier| view.place(carrier).is_some_and(|p| p.team != team))
+            .filter(|&(_, carrier)| view.place(carrier).is_some_and(|p| p.team != team))
+            .filter_map(|(battery, carrier)| {
+                if thefts.iter().any(|t| t.battery == battery) {
+                    Some(carrier)
+                } else {
+                    log::debug!(
+                        "cheat thief: skipped neutral battery {battery} carried by enemy place {carrier} for team {team} at {now} ms"
+                    );
+                    None
+                }
+            })
             .collect();
         if !thieves.is_empty() {
             clock.thief = now;
@@ -99,7 +113,7 @@ mod tests {
     fn the_thief_and_the_radar_speak_with_their_errors_and_never_as_sight() {
         let body = |place: Place, team: u8, feet: Vec3| PlaceView {
             place,
-            team: Side::team(team),
+            team,
             bot: place == 0,
             present: true,
             alive: true,
@@ -115,6 +129,12 @@ mod tests {
             streak: 0,
             carrying: None,
             seen_at: 0,
+            late_ms: 0,
+            known_at: 0,
+            quiet_steps: 0.0,
+            capsule_crouched: false,
+            fix_feet: None,
+            colliding_with_player: false,
         };
         let thief_at = Vec3::new(50.0, 0.0, 50.0);
         let view = MatchView {
@@ -132,12 +152,20 @@ mod tests {
             world_time: 9_000,
             can_respawn: [true, true],
             next_battery: None,
+            grenades: Vec::new(),
+            smoke: Default::default(),
         };
         let tuning = CheatTuning::default();
+        let thefts = [Theft { battery: 0, at: Vec3::ZERO, time: 9_000, thief: Some(1) }];
+        // Neutral battery carried by an enemy (not in `thefts`): never pinged as a thief.
+        let mut neutral_clock = CheatClock::default();
+        let neutral = cheat_percepts(0, &view, &[], &tuning, &mut neutral_clock, Vec3::ZERO, false, &mut Rng::new(2));
+        assert!(neutral.is_empty(), "neutral enemy carrier must not trigger thief cheat");
         let mut clock = CheatClock::default();
         let percepts = cheat_percepts(
-            Side::team(0),
+            0,
             &view,
+            &thefts,
             &tuning,
             &mut clock,
             Vec3::ZERO,
@@ -157,8 +185,9 @@ mod tests {
         // Not again before their periods; never for the thief's own team.
         assert!(
             cheat_percepts(
-                Side::team(0),
+                0,
                 &view,
+                &thefts,
                 &tuning,
                 &mut clock,
                 Vec3::ZERO,
@@ -169,8 +198,9 @@ mod tests {
         );
         let mut other = CheatClock::default();
         let theirs = cheat_percepts(
-            Side::team(1),
+            1,
             &view,
+            &thefts,
             &tuning,
             &mut other,
             Vec3::ZERO,

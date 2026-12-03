@@ -17,18 +17,19 @@
   }
   // The player's stance spread and its skill weights (default.player).
   const player = JSON.parse(sim.dataset.player);
-  // A weapon's models firing a round with its modifications' `kick` (their
-  // sum): its recoil, whose kick ranges are times max(0, 1 + kick) (the
-  // cook's type 2, 0x358010), and its spread, whose base is times the round's
-  // `dispersion` (get_static_dispersion 0x331220).
+  // A weapon's models firing a round with its modifications' sums on its own
+  // values (`scales`, the cook's type 2: each value times max(0, 1 + sum),
+  // 0x358010): its recoil, the kick ranges by `kick`, and its spread, the
+  // base by `spread` and then times the round's `dispersion`
+  // (get_static_dispersion 0x331220: every bullet's, fully aimed too).
   const raws = new Map(weapons.map(element => [element.id, JSON.parse(element.dataset.recoil)]));
   const RANGES = ['top', 'left', 'right'].flatMap(axis => [`min_${axis}_recoil`, `max_${axis}_recoil`]);
   const models = new Map();
   // `over`: a custom gun's own recoil values, by the config's keys.
-  function model(id, roundId, kick = 0, over = {}) {
-    const round = roundOf(id, roundId), key = `${id} ${round.id} ${kick} ${JSON.stringify(over)}`;
+  function model(id, roundId, {kick = 0, spread = 0} = {}, over = {}) {
+    const round = roundOf(id, roundId), key = `${id} ${round.id} ${kick} ${spread} ${JSON.stringify(over)}`;
     if (!models.has(key)) {
-      const raw = {...raws.get(id), ...over}, dispersion = raw.dispersion, scale = Math.max(0, 1 + kick);
+      const raw = {...raws.get(id), ...over}, dispersion = WeaponSpread.rolled(raw.dispersion, spread), scale = Math.max(0, 1 + kick);
       const base = typeof dispersion.base_dispersion === 'number' ? dispersion.base_dispersion * round.spread : undefined;
       const ranges = Object.fromEntries(RANGES.filter(k => typeof raw[k] === 'number').map(k => [k, raw[k] * scale]));
       models.set(key, {recoil: WeaponRecoil.parse({...raw, ...ranges}),
@@ -297,7 +298,7 @@
     function rebuild(time = 0) {
       stop(); simulation = {kind:'empty'};
       const firing = sides.map(({side}) => stateOf(side));
-      const valid = sides.length > 0 && sides.every(({id, round}, i) => model(id, round, firing[i].kick, firing[i].custom.recoil).recoil);
+      const valid = sides.length > 0 && sides.every(({id, round}, i) => model(id, round, firing[i].scales, firing[i].custom.recoil).recoil);
       for (const element of root.querySelectorAll('input,select,button')) element.disabled = !valid;
       find('.sim-plots').hidden = !valid;
       find('.sim-sight').hidden = !valid;
@@ -305,10 +306,10 @@
       if (!valid) { find('.sim-legend').replaceChildren(); find('.sim-parts tbody').replaceChildren(); return; }
       seedInput.value = Math.max(1, Math.min(999999, Math.floor(Number(seedInput.value) || 1)));
       // A full magazine; with two weapons, the smaller one's from each.
-      const shots = Math.min(...sides.map(({id, round}, i) => model(id, round, firing[i].kick, firing[i].custom.recoil).recoil.magazine));
+      const shots = Math.min(...sides.map(({id, round}, i) => model(id, round, firing[i].scales, firing[i].custom.recoil).recoil.magazine));
       const series = sides.map(({id, round, side}, i) => {
-        const state = firing[i], {recoil, spread: weapon} = model(id, round, state.kick, state.custom.recoil), spread = weapon && WeaponSpread.condition(weapon, state);
-        const result = WeaponRecoil.simulate(recoil, shots, Number(seedInput.value), {aim: state.aim, spread, recoil: state.kit.recoil},
+        const state = firing[i], {recoil, spread: weapon} = model(id, round, state.scales, state.custom.recoil), spread = weapon && WeaponSpread.condition(weapon, state);
+        const result = WeaponRecoil.simulate(recoil, shots, Number(seedInput.value), {aim: state.aim, stance: state.stance, spread, recoil: state.kit.recoil},
           Number(find('.sim-trigger').value));
         // An initial un-fired frame makes Reset/Next shot unambiguous in the UI.
         result.frames.forEach(frame => {frame.time += .05;});
@@ -339,8 +340,9 @@
   // Each side's setup, its own (the same weapon can be set up twice): a panel
   // of hud.js's rows, as the calculator's, from build.py's `setup` rows. Its
   // state: the aim, the stance, the broken arms, the kit's sums of the
-  // skills' and armour pieces' modifiers, and the weapon modifications' sum
-  // on its kick ranges.
+  // skills' and armour pieces' modifiers, and the weapon modifications' sums
+  // on its own values (`scales`: `kick` its kick ranges, `spread` its base
+  // spread).
   const rows = JSON.parse(sim.dataset.setup);
   const panels = [...document.querySelectorAll('.sim-setup')];
   // Fully aimed first: how most shots that matter are fired.
@@ -351,30 +353,130 @@
   const custom = panels.map(() => ({recoil: {}, camera: {}, gun: {}}));
   const isCustom = side => Object.values(custom[side]).some(values => Object.keys(values).length > 0);
   const titleOf = (side, id) => isCustom(side) ? `${name(id)} · ${T('custom')}` : name(id);
-  // Its fields, a group a motion (named as its layer): [key, label, step].
-  const up = T('Up'), sideways = T('Side');
+  // Its fields in rows of a kind, each under a heading or none (the one above
+  // goes on, a new row), `group` the motion they change (named as
+  // its layer): [key, label, unit, step, help, deg]. A help is its card's
+  // lines: what the player sees, and where the value enters the rule
+  // (recoil.js, the recoil crate; motions.js) its formula, its names the
+  // fields' own. `deg` fields show their degrees of view (UP_DEG).
+  const up = T('Up'), sideways = T('Side'), sec = Tc('unit', 's'), left = Tc('direction', 'Left'), right = Tc('direction', 'Right');
+  const rate = T('Fire rate'), taper = T('Taper'), limit = T('Climb limit'), kickTime = T('Kick time');
+  const pull = T('Pull'), buildUp = T('Build-up'), brake = T('Brake');
+  const interval = T('shot interval'), offset = T('offset');
+  // A formula: a <math> a piece, so that a narrow card breaks the line
+  // between pieces (each starts at an operator); `own`, the piece the card's
+  // field is, stands out. `pieces` makes fresh nodes for each card.
+  const MATH = 'http://www.w3.org/1998/Math/MathML';
+  const mm = (tag, ...kids) => { const element = document.createElementNS(MATH, tag); element.append(...kids); return element; };
+  const mi = name => mm('mi', name), mo = op => mm('mo', op), mn = number => mm('mn', number), mtext = text => mm('mtext', text);
+  const thin = () => { const element = mm('mspace'); element.setAttribute('width', '0.2em'); return element; };
+  const upright = name => { const element = mi(name); element.setAttribute('mathvariant', 'normal'); return element; };
+  const formula = (pieces, own = -1) => () => {
+    const line = node('span', undefined, 'gtext sim-formula');
+    pieces().forEach((piece, i) => {
+      const math = mm('math', mm('mrow', ...piece)); math.setAttribute('displaystyle', 'true');
+      if (i === own) math.classList.add('own');
+      line.append(math);
+    });
+    return line;
+  };
+  // The way back's speed at each 50 ms step Δt: speed = −(P e + I Σ e Δt + D (e − e before) / Δt).
+  const wayBack = own => formula(() => [[mi(T('speed back')), mo('=')], [mi(pull), mo('×'), mi(offset)],
+    [mo('+'), mi(buildUp), mo('×'), mo('∑'), mi(offset), mo('·'), upright('Δ'), mi('t')],
+    [mo('+'), mi(brake), mo('×'), mm('mfrac', mm('mrow', upright('Δ'), mi(offset)), mm('mrow', upright('Δ'), mi('t')))]], own);
+  const helpUp = [T('How far one shot pushes your view up. Each shot picks a random amount between min and max.')];
+  const helpSide = [T('Each shot also pushes the view left and right by random amounts, and it moves by the difference. Same ranges: it shakes without drifting; bigger right: it drifts right.'),
+    formula(() => [[mi(sideways), mo('='), mi(right)], [mo('−'), mi(left)]])];
+  const helpCameraUp = [T('How far each shot tilts the camera up, in degrees; the bullets go with it. Negative: down.')];
+  const helpCameraSide = [T('How far each shot tilts the camera to the right, in degrees; the bullets go with it. Negative: left.')];
   const FIELDS = [
     ['recoil', T('Recoil'), [
-      ['rpm', T('Rate'), 1],
-      ['min_top_recoil', `${up} min`, .01], ['max_top_recoil', `${up} max`, .01],
-      ['min_left_recoil', `${Tc('direction', 'Left')} min`, .01], ['max_left_recoil', `${Tc('direction', 'Left')} max`, .01],
-      ['min_right_recoil', `${Tc('direction', 'Right')} min`, .01], ['max_right_recoil', `${Tc('direction', 'Right')} max`, .01],
-      ['recoil_power', T('Power'), .01],
-      ['compensation_proportional_gain', 'P', .1], ['compensation_integral_gain', 'I', .1], ['compensation_derivational_gain', 'D', .1]]],
-    ['camera', T('Camera wobble'), [['up', `${up} °`, .01], ['side', `${sideways} °`, .01]]],
-    ['gun', T('Gun kick'), [['back', `${Tc('direction', 'Back')} mm`, .1], ['up', `${up} °`, .01], ['side', `${sideways} °`, .01]]],
+      ['rpm', rate, Tc('unit', 'rpm'), 1, [T('Shots the gun fires in a minute.'),
+        formula(() => [[mi(interval), mo('=')], [mm('mfrac', mm('mrow', mn('60'), thin(), mi(sec)), mi(rate))]])]],
+    ]], ['recoil', null, [
+      ['min_top_recoil', `${up} min`, '', .01, helpUp, 'deg'], ['max_top_recoil', `${up} max`, '', .01, helpUp, 'deg'],
+    ]], ['recoil', null, [
+      ['min_left_recoil', `${left} min`, '', .01, helpSide], ['max_left_recoil', `${left} max`, '', .01, helpSide],
+      ['min_right_recoil', `${right} min`, '', .01, helpSide], ['max_right_recoil', `${right} max`, '', .01, helpSide],
+    ]], ['recoil', null, [
+      // Each kick times 1 − x^recoil_power, x the climb over the limit (the top's; the side's own).
+      ['recoil_power', taper, '', .01, [T('How long shots keep their full kick as the view climbs, sideways too. Higher: the gun keeps climbing hard; lower: the kick fades early.'),
+        formula(() => [[mi(T('kick')), mo('=')], [mi(up), mo('×')], [mo('('), mn('1'), mo('−'),
+          mm('msup', mm('mrow', mo('('), mm('mfrac', mi(T('climb')), mi(limit)), mo(')')), mi(taper)), mo(')')]]),
+        T('Halfway to the climb limit: Taper 1 leaves half the kick, Taper 2 three quarters, Taper 0.5 under a third.')]],
+      ['recoil_limit', limit, '', .5, [T('Once the view has climbed this high, shots stop pushing it up, and close to it they barely kick (see Taper). Lower: the gun stops climbing sooner.')], 'deg'],
+      ['kick_time', kickTime, sec, .01, [T('How long one kick takes to reach its full height. 0: an instant snap; longer: a smoother push.'),
+        formula(() => [[mtext(T('default')), mo(':')], [mi(kickTime), mo('=')], [mi(interval)]])]],
+    ]], ['recoil', null, [
+      ['first_shot_recoil_scale', T('First shot'), '×', .05, [T('Kick of a first shot: after a pause, a reload or taking the gun out. 2 = twice the kick, 0.5 = half.')]],
+      ['first_shot_reset_time', T('First shot after'), sec, .05, [T('Stop firing this long and the next shot counts as a first shot again.')]],
+      ['aimed_recoil_scale', T('Aimed'), '×', .05, [T('Kick while aiming down the sights. 0.5 = half the kick.')]],
+      ['crouch_recoil_scale', T('Crouched'), '×', .05, [T('Kick while crouching, still or moving. 0.5 = half the kick.')]]]],
+    ['recoil', T('Way back'), [
+      ['compensation_delay', T('Delay'), sec, .01, [T('How long the view stays up after you stop firing before it starts to come back, counted from when the gun could have fired again.')]],
+      ['compensation_proportional_gain', pull, '', .1, [T('How fast the view comes back down. Higher: faster, but far too high and it shakes.'), wayBack(1)]],
+      ['compensation_integral_gain', buildUp, '', .1, [T('Extra pull that grows the longer the view stays up. Higher: it snaps back harder and can dip below where you aimed.'), wayBack(2)]],
+      ['compensation_derivational_gain', brake, '', .1, [T('Leave at 0, as every stock gun has it. Higher makes the view jerk back at once and swing.'), wayBack(3)]]]],
+    ['camera', T('Camera wobble'), [['up', up, '°', .01, helpCameraUp], ['side', sideways, '°', .01, helpCameraSide]]],
+    ['gun', T('Gun kick'), [
+      ['back', Tc('direction', 'Back'), 'mm', .1, [T('How far the gun jumps back toward you on a shot while aiming. Only what you see: the bullets do not move.')]],
+      ['up', up, '°', .01, [T('How far the sight jumps up on a shot while aiming, in degrees (negative: down). Only what you see: the bullets do not move.')]],
+      ['side', sideways, '°', .01, [T('How far the sight jumps to the right on a shot while aiming, in degrees (negative: left). Only what you see: the bullets do not move.')]]]],
   ];
+  // A field's value in degrees of view, beside it.
+  const degreesOf = value => value === '' || !Number.isFinite(Number(value)) ? '' : `≈ ${+viewUp(Number(value)).toFixed(2)}°`;
+  // A field's name with its unit (a scale's "×" as it reads: "Aimed ×").
+  const named = (text, unit) => !unit ? text : unit === '×' ? `${text} ×` : `${text}, ${unit}`;
+  // A field's help card (hud.js's, as a setup row's label has it), kept on
+  // the screen; a formula wider than the card is set smaller to fit it.
+  function helpLabel(text, unit, help) {
+    // The help mark never stands alone on a line: it keeps to the unit, or to
+    // the last word where there is none (the name's other words wrap).
+    const cut = unit ? text.length : text.lastIndexOf(' ');
+    const end = node('span', unit ? undefined : text.slice(cut + 1), 'sim-label-end');
+    if (unit) end.append(node('small', unit));
+    end.append(HUD.el('span', {class: 'sim-help-mark', 'aria-hidden': 'true'}, '?'));
+    const name = HUD.el('span', {class: 'glabel fxhint', tabindex: '0'}, unit ? `${text} ` : cut < 0 ? null : text.slice(0, cut + 1), end);
+    const lines = help.map(line => typeof line === 'function' ? line() : line);
+    const card = HUD.card(named(text, unit), ...lines.filter(line => typeof line === 'string'));
+    lines.forEach((line, i) => { if (typeof line !== 'string') card.insertBefore(line, card.children[i + 1] ?? null); });
+    name.append(card);
+    const fit = () => {
+      for (const formula of card.querySelectorAll('.sim-formula')) {
+        formula.style.fontSize = '';
+        // Smaller until its widest piece fits (a fraction does not shrink in step with its text).
+        for (let tries = 0; tries < 6; tries++) {
+          const widest = Math.max(...[...formula.children].map(math => math.getBoundingClientRect().width));
+          if (widest <= formula.clientWidth) break;
+          formula.style.fontSize = `${Math.floor(parseFloat(getComputedStyle(formula).fontSize) * Math.min(.95, formula.clientWidth / widest))}px`;
+        }
+      }
+    };
+    const place = () => {
+      const width = Math.min(260, document.documentElement.clientWidth - 32), left = name.getBoundingClientRect().left;
+      card.style.width = `${width}px`;
+      card.style.left = `${Math.max(16 - left, Math.min(0, document.documentElement.clientWidth - 16 - width - left))}px`;
+      requestAnimationFrame(fit);
+    };
+    name.addEventListener('pointerenter', place);
+    name.addEventListener('focus', place);
+    name.addEventListener('click', () => {
+      for (const open of document.querySelectorAll('.glabel.fxhint.open')) if (open !== name) open.classList.remove('open');
+      place(); name.classList.toggle('open'); fit();
+    });
+    return name;
+  }
   // A field's value on the weapon itself (a motion's: its curve's peak).
   function own(id, group, key) {
-    if (group === 'recoil') return raws.get(id)[key];
+    if (group === 'recoil') return raws.get(id)[key] ?? WeaponRecoil.stock(raws.get(id))[key];
     const motions = motionsOf.get(id);
     return +WeaponMotions.peak(group === 'gun' ? motions.gun : motions.camera.aimed, key).toFixed(3);
   }
   function stateOf(side) {
-    const pick = picks[side], chosen = rows.filter(row => pick[row.key]);
-    return {aim: pick.aim, stance: pick.stance, arms: Number(pick.arms), custom: custom[side],
-      kit: WeaponSpread.kitOf(chosen.filter(row => row.effects).map(row => row.effects[pick[row.key]])),
-      kick: chosen.filter(row => row.kick).reduce((sum, row) => sum + row.kick[pick[row.key]], 0)};
+    const pick = picks[side], chosen = rows.filter(row => pick[row.key]), scales = {kick: 0, spread: 0};
+    for (const row of chosen.filter(row => row.weapon)) for (const [name, value] of Object.entries(row.weapon[pick[row.key]])) scales[name] += value;
+    return {aim: pick.aim, stance: pick.stance, arms: Number(pick.arms), custom: custom[side], scales,
+      kit: WeaponSpread.kitOf(chosen.filter(row => row.effects).map(row => row.effects[pick[row.key]]))};
   }
   panels.forEach((panel, side) => {
     const box = HUD.el('div', {class: 'gamemods rows'});
@@ -390,9 +492,13 @@
     fields.append(node('summary', T('Custom gun')));
     for (const [group, heading, keys] of FIELDS) {
      const grid = HUD.el('div', {class: 'sim-custom-fields'});
-     fields.append(node('p', heading, 'sim-custom-group'), grid);
-     for (const [key, label, step] of keys) {
-      const input = HUD.el('input', {type: 'number', step: String(step)}), field = node('label', label);
+     // A group without a heading is the one before it, its fields on a row of their own.
+     if (heading) fields.append(node('p', heading, 'sim-custom-group'));
+     fields.append(grid);
+     for (const [key, label, unit, step, help, shown] of keys) {
+      const input = HUD.el('input', {type: 'number', step: String(step), 'aria-label': named(label, unit)});
+      const field = node('div', undefined, 'sim-custom-field');
+      field.append(helpLabel(label, unit, help), input);
       input.dataset.group = group; input.dataset.key = key;
       input.addEventListener('change', () => {
         const id = slots.sides()[side].id, value = Number(input.value);
@@ -403,17 +509,44 @@
         panel.querySelector('.sim-setup-name').textContent = `${side ? 'B' : 'A'} · ${titleOf(side, id)}`;
         simulation.refresh();
       });
-      field.append(input); grid.append(field);
+      // Its degrees as typed, and as a change or fill() leaves it.
+      if (shown === 'deg') {
+        const degrees = node('output', undefined, 'sim-custom-degrees');
+        const show = () => { degrees.textContent = degreesOf(input.value); };
+        input.addEventListener('input', show); input.addEventListener('change', show);
+        field.append(degrees);
+      }
+      // A range's min and max side by side, in one cell of the row.
+      if (key.startsWith('min_')) grid.append(node('div', undefined, 'sim-custom-pair'));
+      (/^m(in|ax)_/.test(key) ? grid.lastElementChild : grid).append(field);
      }
     }
     const reset = node('button', T('Reset')); reset.type = 'button';
     reset.addEventListener('click', () => { fill(side, slots.sides()[side].id); simulation.refresh(); });
     fields.append(reset); panel.append(fields);
+    // Each row's columns as wide as its longest name, so that no name breaks
+    // its line and a row of short ones keeps its pairs side by side (measured
+    // once open: closed, nothing has a size).
+    fields.addEventListener('toggle', () => {
+      if (!fields.open) return;
+      for (const grid of fields.querySelectorAll('.sim-custom-fields')) {
+        const widest = Math.max(84, ...[...grid.querySelectorAll('.glabel')].map(label => {
+          const range = document.createRange(); range.setStartBefore(label.firstChild); range.setEndAfter(label.querySelector('.sim-label-end'));
+          return Math.ceil(range.getBoundingClientRect().width) + 2;
+        }));
+        // A min and its max are one cell: a pair never parts.
+        const cell = grid.querySelector('.sim-custom-pair') ? 2 * widest + 10 : widest;
+        grid.style.gridTemplateColumns = `repeat(auto-fill, minmax(min(100%, ${cell}px), 1fr))`;
+      }
+    });
   });
   // A side's custom gun starts as its weapon: every field the weapon's value.
   function fill(side, id) {
     custom[side] = {recoil: {}, camera: {}, gun: {}};
-    for (const input of panels[side].querySelectorAll('.sim-custom input')) input.value = id ? own(id, input.dataset.group, input.dataset.key) ?? '' : '';
+    for (const input of panels[side].querySelectorAll('.sim-custom input')) {
+      input.value = id ? own(id, input.dataset.group, input.dataset.key) ?? '' : '';
+      input.dispatchEvent(new Event('input'));
+    }
     if (id) panels[side].querySelector('.sim-setup-name').textContent = `${side ? 'B' : 'A'} · ${name(id)}`;
   }
   const shownIds = panels.map(() => null);

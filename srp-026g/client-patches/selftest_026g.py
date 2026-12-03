@@ -1161,6 +1161,20 @@ def test_weapon_decals(original, image, before):
     check_piece(original, image, "patch 47 (weapon_decals_026g.section.bin)", decals_va, code,
                 code.index(struct.pack("<4I", 0x20080000, 0x8A30CE00, 0x20080200, 0x8A30CE00)),
                 P.WEAPON_DECALS_ENTRIES)
+    # textures' way back when it ends the edit: past the rest of 0x264EA0's body after the call it
+    # replaces (the host's bake: four pushes and a call of 0x2641A0, `ret 10h` as patch 47's bake) to
+    # its epilogue, the stack as the bake's return leaves it; the code writes that address over its own
+    # return address once
+    after = P.WEAPON_DECALS_AFTER_HOST_BAKE
+    body = bytes.fromhex("57e82e000000" "8b874cd50000" "8b8f48d50000" "6a01" "50" "51" "57" "e838f2ffff" "5f5e5b8be55d")
+    check(bytes(original[P.file_offset(0x264F4C):P.file_offset(0x264F4C) + len(body)]) == body
+          and after == 0x264F4C + len(body) - 6
+          and image.read(0x264F52, 0x264F72 - 0x264F52) == bytes(original[P.file_offset(0x264F52):
+                                                                         P.file_offset(0x264F72)])
+          and code.count(b"\xC7\x04\x24" + struct.pack("<I", after)) == 1,
+          f"patch 47's textures (0x264F4D): its way back {after:#x} is 0x264EA0's epilogue after the host's "
+          "bake (push edi; call; four pushes; call 0x2641A0, ret 10h; pop edi), unchanged in the build, "
+          "written once over its return address")
 
 
 def test_upgrade_preview(original, image, before):
@@ -1579,8 +1593,9 @@ def test_death_camera(original, image, before):
     identity = struct.pack("<16f", 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
     limits = [round(math.degrees(a), 4) for a in (yaw_max, yaw_min, pitch_up, pitch_down)] == [70, -70, 60, -40]
     pitch_slot = death_va + P.DEATH_CAMERA_PITCH
+    original = P.WARMUP_LOOK_VA + P.WARMUP_LOOK_ORIGINAL
     parts = ((0, data_at, ["call [eax+0x30]", f"call [dword {pitch_slot:#x}]", f"call {drag_end:#x}"], ["ret 0x10"],
-              {P.WARMUP_LOOK_VA}, {0xA74AEC, 0x1F1D9D3, 0xA2D79C, pitch_slot, state, state + 4}
+              {P.WARMUP_LOOK_VA, original}, {0xA74AEC, 0x1F1D9D3, 0xA2D79C, pitch_slot, state, state + 4}
               | {death_va + data_at + 4 * i for i in range(6)}),
              (P.DEATH_VIEW_OFFSET, len(code), None, ["ret 0x8"], {P.DEATH_UPDATE_VA, P.DEATH_THIRD_VA},
               {state, state + 4}))
@@ -1590,6 +1605,12 @@ def test_death_camera(original, image, before):
         and code[P.DEATH_CAMERA_PITCH:P.DEATH_CAMERA_PITCH + 4] == bytes(4) and P.ARENA_VA <= pitch_entry < P.ARENA_VA + P.ARENA_LIMIT \
         and code[identity_at:identity_at + 64] == identity \
         and set(code[data_at + 24:identity_at] + code[identity_at + 64:P.DEATH_VIEW_OFFSET]) <= {0xCC}
+    # After the kits' test, the main menu's: the game's +5838h (game_options +57F4h, its +44h) shown goes
+    # to warmup_look's .original, the one branch there.
+    look = [text for _, _, text in ndisasm(code[:data_at], death_va)]
+    good &= look[1].startswith("jz ") and look[2:7] == ["mov eax,[ecx-0x15c]", "test eax,eax", look[1],
+                                                        "cmp byte [eax+0x5838],0x0", f"jnz near {original:#x}"] \
+        and sum(branch_target(t) == original for t in look) == 1
     for begin, end, calls, rets, exits, absolute in parts:
         listing = ndisasm(code[begin:end], death_va + begin)
         starts = {address for address, _, _ in listing}
@@ -1610,7 +1631,9 @@ def test_death_camera(original, image, before):
           and P.DEATH_CAMERA_STATE_OFFSET + P.DEATH_CAMERA_STATE_SIZE <= P.LATE_JOIN_STATE_SIZE
           and abs(step_value - math.pi / 180 * 0.1) < 1e-9 and abs(aspect - 0.95492965) < 1e-7,
           f"the code at {death_va:#x} (.srpc) is death_camera_026g.section.bin ({len(code)} bytes): death_look "
-          f"begins with warmup_look's test of the kits, leaves to warmup_look ({P.WARMUP_LOOK_VA:#x}) alone, "
+          f"begins with warmup_look's test of the kits, then the main menu's (the game's +5838h: game_options "
+          f"+57F4h, +44h), shown going to warmup_look's .original ({original:#x}), and leaves to that and "
+          f"warmup_look ({P.WARMUP_LOOK_VA:#x}) alone, "
           "calls the hud's pointer (vtable+30h), patch 112's pitch entry through its dword (the build's, in .srpx) "
           "and the end of a drag (not the window's size), keeps the "
           f"drag in warmup_look's state ({look_state:#x}) and the turn at {state:#x} (the late join's page "
@@ -1679,9 +1702,9 @@ def test_artefacts(original, image, before):
              for language, *_ in LANGUAGES]
     check('text = text.split("%s").join(String(Math.ceil(time / 1000)));' in hud_source.split(
               "public function set_parameterized_message(")[1].split("public function")[0]
-          and len(hints) == len(LANGUAGES) and all(h.count("%s") == 1 and "75" in h for h in hints),
-          "the hud's set_parameterized_message writes a message's %s as its time on screen in seconds, and the "
-          "all Onyx activation hints say 75 % for %s")
+          and len(hints) == len(LANGUAGES) and all(h.count("%s") == 1 for h in hints),
+          "the hud's set_parameterized_message writes a message's %s as its time on screen in seconds, and "
+          "every language's Onyx activation hint has one %s, that time (its strength wears, #2689: no number)")
 
 
 def test_match_keys(original, image, before):
@@ -1827,18 +1850,21 @@ def test_item_hotkeys(original, image, before):
                0x1B: lambda r: (names("screenshot_no_ui_action"),) + r[1:4] + (0x9FDB60,),
                0x37: lambda r: (names("ptt_nearby_action"), 0x37, 8) + r[3:]}
     expected = [changed.get(r[1], lambda r: r)(r) for r in table]
-    added = P.CONTROLS_ADDED[5:]
+    # patch 149's sixteen; patch 206's scope_next after them, default kY (0x9FDCC8)
+    added = [row for row in P.CONTROLS_ADDED[5:] if row[0] != 0x5A]
+    scope = moved[game + len(added):]
     cstr = lambda va: image.read(va, 40).split(b"\0")[0]
     check(moved[:game] == expected and sum(a != b for a, b in zip(table, expected)) == len(changed)
           and [stock.read(va, len(key)) for va, key in ((0x9FDCA8, b"kH\0"), (0x9FDC1C, b"kF9\0"),
                                                          (0x9FDF1C, b"kF11\0"), (0x9FDB60, b"kF12\0"))]
           == [b"kH\0", b"kF9\0", b"kF11\0", b"kF12\0"]
-          and [(r[1], r[2], r[3], r[4]) for r in moved[game:]] == [(action, 5, 0, 0) for action, _ in added]
-          and all(cstr(r[0]) == key[3:-7].encode() for r, (_, key) in zip(moved[game:], added)),
+          and [(r[1], r[2], r[3], r[4]) for r in moved[game:game + len(added)]] == [(action, 5, 0, 0) for action, _ in added]
+          and all(cstr(r[0]) == key[3:-7].encode() for r, (_, key) in zip(moved[game:], added))
+          and [(cstr(r[0]), r[1], r[2], r[3], stock.read(r[4], 3)) for r in scope] == [(b"scope_next", 0x5A, 5, 0, b"kY\0")],
           "the game's 60 rows (artefact's default key kH; hide_interface kF9, screenshot kF11, screenshot_no_ui "
           "kF12; ptt_nearby kind 8), then use_onyx .. use_next_medkit, 4Ah..59h, kinds 5, "
-          "no toggle, no default key; each a row of `controls` (CONTROLS_ADDED)")
-    check(all(0x4A <= action < P.ITEM_HOTKEYS_BINDINGS for action, _ in added),
+          "no toggle, no default key, and scope_next (5Ah, kinds 5, kY); each a row of `controls` (CONTROLS_ADDED)")
+    check(all(0x4A <= action < P.ITEM_HOTKEYS_BINDINGS for action, _ in P.CONTROLS_ADDED[5:]),
           f"their ids past the game's (48h the options' none, 49h the binder's) and below the binder's "
           f"{P.ITEM_HOTKEYS_BINDINGS:#x} bindings")
     for va, old, new in P.item_hotkeys_table_writes(linked) + P.item_hotkeys_binder_writes():

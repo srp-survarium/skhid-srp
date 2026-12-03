@@ -18,17 +18,28 @@ handler = "on_filter"
 site = "carry.tick"
 handler = "on_tick"
 
+# Rollback can initialize the same kit object at the very same spawn time.
+[[hook]]
+site = "srp.spawn_emptied"
+handler = "on_spawn"
+order = 1
+
 [[hook]]
 site = "carry.construct"
 handler = "on_construct"
+order = 0
 
+# The state's end: the carry snapshot first, then patch 206's second sights
+# (order 1), then the last sampled shared Spring movement (order 2).
 [[hook]]
 site = "carry.save"
 handler = "on_save"
+order = 0
 
 [[hook]]
 site = "carry.load"
 handler = "on_load"
+order = 0
 
 # Shared sites compose explicitly in ragdoll's on_bones/on_cull; there is one
 # installed detour at each address. The input builder's end: patch 149's item
@@ -64,6 +75,7 @@ handler = "on_rattle"
 [[hook]]
 site = "carry.damage_bones"
 handler = "on_damage_bones"
+order = 0
 
 [[hook]]
 site = "carry.flower_query"
@@ -98,3 +110,10 @@ handler = "on_client_death"
 [[hook]]
 site = "carry.key"
 handler = "on_key"
+
+# initialize_match's start: the hud's root.reset empties the offer (after the
+# other patches' handlers there, orders 0 to 3).
+[[hook]]
+site = "hud.initialize_match"
+handler = "on_initialize_match"
+order = 4

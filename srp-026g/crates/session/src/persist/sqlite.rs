@@ -11,7 +11,7 @@ use survarium::v021d::account::{Account as GameAccount, Item, Profile};
 use survarium::v021d::quests::QuestInstance;
 
 use crate::nickname_key::{Named, Rename, renames};
-use crate::{Ban, IpBan, Net};
+use crate::{Ban, IpBan, Net, Password};
 
 use super::{
     AccountRecord, AccountRepository, BACKUPS_KEPT, Loaded, PersistError, StoredSession,
@@ -198,6 +198,9 @@ pub(super) const MIGRATIONS: &[&str] = &[
     // 8: one nickname per Unicode-case/Cyrillic-lookalike key. The accounts
     // that share one are renamed first ([`rename_shared_nicknames`]).
     "CREATE UNIQUE INDEX accounts_unique_nickname ON accounts(name COLLATE skhid_nickname);",
+    // 9: an account the admin made that nobody signed in to yet: the Unix
+    // second its first sign-in must come before (password_hash is NULL).
+    "ALTER TABLE accounts ADD COLUMN unclaimed_until INTEGER;",
 ];
 
 /// The child tables of an account, children of children first.
@@ -377,6 +380,23 @@ fn chat_ban(reason: Option<String>, until: Option<i64>) -> Option<Ban> {
     })
 }
 
+/// What an account's sign-in is checked against, from its row's
+/// `password_hash` (column 2) and `unclaimed_until`: one or neither.
+fn password(hash: Option<String>, until: Option<i64>) -> rusqlite::Result<Password> {
+    match (hash, until) {
+        (Some(hash), None) => Ok(Password::Hash(hash)),
+        (None, None) => Ok(Password::Unset),
+        (None, Some(until)) => Ok(Password::Unclaimed {
+            until: until.max(0) as u64,
+        }),
+        (Some(_), Some(_)) => Err(rusqlite::Error::FromSqlConversionFailure(
+            2,
+            rusqlite::types::Type::Text,
+            "a password and an unclaimed deadline both".into(),
+        )),
+    }
+}
+
 fn meta_next_account_id(connection: &Connection) -> Result<u32, PersistError> {
     let next: Option<i64> = connection
         .query_row(
@@ -398,14 +418,14 @@ impl AccountRepository for SqliteRepository {
                         premium_money, premium_until, rating, rating_before,
                         next_item_id, next_quest_instance, active_profile,
                         banned, banned_until, ban_reason, last_ip,
-                        chat_ban_reason, chat_ban_until
+                        chat_ban_reason, chat_ban_until, unclaimed_until
                  FROM accounts ORDER BY id",
             )?;
             let rows = statement.query_map([], |row| {
                 Ok(AccountRecord {
                     id: row.get(0)?,
                     login: row.get(1)?,
-                    password_hash: row.get(2)?,
+                    password: password(row.get(2)?, row.get(19)?)?,
                     name: row.get(3)?,
                     game: GameAccount {
                         name: row.get(4)?,
@@ -787,7 +807,7 @@ fn write_account(transaction: &Transaction, record: &AccountRecord) -> Result<()
     let AccountRecord {
         id,
         login,
-        password_hash,
+        password,
         name,
         game,
         friends,
@@ -821,9 +841,9 @@ fn write_account(transaction: &Transaction, record: &AccountRecord) -> Result<()
                                premium_money, premium_until, rating, rating_before,
                                next_item_id, next_quest_instance, active_profile,
                                banned, banned_until, ban_reason, last_ip,
-                               chat_ban_reason, chat_ban_until)
+                               chat_ban_reason, chat_ban_until, unclaimed_until)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13,
-                 ?14, ?15, ?16, ?17, ?18, ?19)
+                 ?14, ?15, ?16, ?17, ?18, ?19, ?20)
          ON CONFLICT (id) DO UPDATE SET
              login = excluded.login, password_hash = excluded.password_hash,
              name = excluded.name, game_name = excluded.game_name,
@@ -835,11 +855,12 @@ fn write_account(transaction: &Transaction, record: &AccountRecord) -> Result<()
              banned = excluded.banned, banned_until = excluded.banned_until,
              ban_reason = excluded.ban_reason, last_ip = excluded.last_ip,
              chat_ban_reason = excluded.chat_ban_reason,
-             chat_ban_until = excluded.chat_ban_until",
+             chat_ban_until = excluded.chat_ban_until,
+             unclaimed_until = excluded.unclaimed_until",
         params![
             id,
             login,
-            password_hash,
+            password.hash(),
             name,
             game_name,
             generic_money,
@@ -861,6 +882,10 @@ fn write_account(transaction: &Transaction, record: &AccountRecord) -> Result<()
                 .as_ref()
                 .and_then(|ban| ban.until)
                 .map(|until| until.min(i64::MAX as u64) as i64),
+            match password {
+                Password::Unclaimed { until } => Some((*until).min(i64::MAX as u64) as i64),
+                Password::Hash(_) | Password::Unset => None,
+            },
         ],
     )?;
     for table in CHILD_TABLES {

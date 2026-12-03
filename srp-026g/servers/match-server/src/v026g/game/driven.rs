@@ -25,46 +25,143 @@
 //!   play (`bots/mod.rs`). They get every player's inputs as relayed
 //!   ([`Game::observe_input`]), and the bodies, statistics and batteries of
 //!   the worlds the match trusts ([`Game::observe_driven`]); while they
-//!   play the clients are asked for a world every [`PLAYING_REFRESH`], and
+//!   play the clients are asked for a world every `timing.pvb_world` (2 s; `SRP_PVB_WORLD_MS`), and
 //!   every [`WAITING_REFRESH`] while one waits to see its body (just
-//!   entered, or dead). Until the map's walk grid is built (0.3 to 0.8 s,
-//!   on a thread of its own) they stand; if the map has no file they run
-//!   the stage 0 script instead. `SRP_BOT_TUNING` (a JSON file, read when
-//!   the match is made) changes their numbers; `SRP_BOT_TRACE_DIR` keeps
-//!   their decisions; `SRP_BOT_ROUTES` (a JSON file, private: made from
-//!   the players' saved worlds) gives them the routes humans took
-//!   (`bots/routes.rs`);
+//!   entered, or dead). Until the map's walk grid is built (18 to 47 s on a PC with today's grid rules, a read of its
+//!   pre-built files 1.4 to 2.4 s: `release/build-bot-maps`; on a thread of its own) they do not enter, so the clients'
+//!   countdown waits for them, up to [`MAP_HOLD_CAP`] ([`MapHold`]), and stand if it ends first; if the map has no file they run
+//!   the stage 0 script instead. `SRP_BOT_TUNING` (a JSON merge patch over
+//!   the defaults, read once when the server starts: a file it cannot use stops the server) changes their numbers; `SRP_BOT_TRACE_DIR` keeps
+//!   their decisions (`SRP_BOT_TRACE_MAX_MB` of them); `bot-routes.json` in
+//!   the mapdata folder, or the file `SRP_BOT_ROUTES` names (a JSON file,
+//!   private: made from the players' saved worlds; empty or `off`: none),
+//!   gives them the routes humans took (`bots/routes.rs`);
 //! - without it, the stage 0 script (`super::super::drive`).
 
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 use mapdata::{Vec3, World};
-use survarium::v026g::match_msgs::motion::Motion;
-use survarium::v026g::match_msgs::players;
 use survarium::v026g::match_msgs::snapshot::{Battery, Decoded};
 
 use super::*;
 use crate::v026g::bots::body::Fix;
+use crate::v026g::bots::legs::LegDamage;
+use crate::v026g::bots::hazards::Marking;
 use crate::v026g::bots::maps::{MapState, Maps};
+use crate::v026g::bots::motor::Hurt;
+use crate::v026g::bots::objective::Mode;
+use crate::v026g::bots::pools::Pools;
 use crate::v026g::bots::reflex::WeaponKind;
-use crate::v026g::bots::routes::RouteTable;
+use crate::v026g::bots::foliage::{self, Foliage};
+use crate::v026g::bots::grass::{self, Grass};
+use crate::v026g::bots::live_grenades::{Player, Throws};
+use crate::v026g::bots::routes::{self, RouteTable};
+use crate::v026g::bots::switch_log;
 use crate::v026g::bots::tactics::Tactics;
 use crate::v026g::bots::trace::Trace;
-use crate::v026g::bots::tuning::Tuning;
 use crate::v026g::bots::view::{BatteryState, Clock, WorldFacts};
 use crate::v026g::bots::{Bots, Note};
 use crate::v026g::drive::{self, Drive};
 
-/// While the bots play, a world this often (the clients' upload: two of
-/// them, 30 to 60 KB each [LIKELY, the worlds saved]).
-const PLAYING_REFRESH: Duration = Duration::from_secs(2);
-/// While a bot waits to see its body, sooner.
+/// While the bots play, a world as often as the settings' `timing.pvb_world` (`SRP_PVB_WORLD_MS`, 2 s unless set;
+/// the clients' upload: two of them, 30 to 60 KB each [LIKELY, the worlds saved]). While a bot waits to see its
+/// body, at least this often.
 const WAITING_REFRESH: Duration = Duration::from_secs(1);
+
+/// The period of the server's world requests with these bots in the match: `every` (the match's own, `timing.refresh` or
+/// the starved hashes'), at most `playing` (`timing.pvb_world`) while bots play, and at most [`WAITING_REFRESH`] while one
+/// waits to see its body ([`Bots::need_world`]). The bench asks its worlds on this rule too (`bots/tests/bench.rs`).
+pub(crate) fn world_period(bots: &Bots, every: Duration, playing: Duration) -> Duration {
+    if bots.need_world() {
+        every.min(WAITING_REFRESH).min(playing)
+    } else if bots.any() {
+        every.min(playing)
+    } else {
+        every
+    }
+}
+
+/// [owner-14 row 1] The bots' places wait this long at most for their map before they enter anyway, from when a client
+/// first simulates. The clients start the countdown once `floor(0.8 x N)` of the N places entered (`start.rs`), so while
+/// the bots wait the countdown waits ("Awaiting other players"); after the cap they enter and stand until the map is
+/// built, as before. The owner's 14 matches (2026-11-08): 9 built their map in the match, 18-47 s on a PC, against the 20 s
+/// countdown, and every bot stood 8-26 s after play began; the players' host is slower (one core). 60 s is the report's
+/// proposal (GUESS: one countdown and a half; the clients' own wait for missing players is 5 minutes).
+pub(super) const MAP_HOLD_CAP: Duration = Duration::from_secs(60);
+
+/// Whether the bots' entry waits for their map ([`MAP_HOLD_CAP`]): one state a match, one transition ([`MapHold::poll`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum MapHold {
+    /// No client simulates yet: nobody enters.
+    NotYet,
+    /// The bots have no map yet: their places do not enter, since then.
+    Holding { since: Instant },
+    /// They enter: their map was ready (or will never be), the countdown began without them, or the cap passed.
+    Released,
+}
+
+/// Why a hold ended, for the log ([`MapHold::poll`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum HoldEnd {
+    /// Their map is ready, or the map has none (the stage 0 script).
+    Ready,
+    /// The countdown began with the players alone (they make the clients' number), or the match is a room's, whose start
+    /// the stand-ins make (`start.rs`): the bots' entry holds nothing back there.
+    NotTheirs,
+    /// [`MAP_HOLD_CAP`] passed.
+    Cap,
+}
+
+/// What a poll of the hold did, for the log.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum HoldStep {
+    Began,
+    Ended { after: Duration, why: HoldEnd },
+}
+
+impl MapHold {
+    /// A poll at `now` with a client simulating: `ready`, the bots have their map (or will never get one); `may_hold`, the
+    /// countdown has not begun and the match is not a room's. The new state, and what to log.
+    pub(super) fn poll(self, now: Instant, ready: bool, may_hold: bool) -> (Self, Option<HoldStep>) {
+        let end = |since: Instant, why| (Self::Released, Some(HoldStep::Ended { after: now.saturating_duration_since(since), why }));
+        match self {
+            Self::Released => (self, None),
+            Self::NotYet if ready || !may_hold => (Self::Released, None),
+            Self::NotYet => (Self::Holding { since: now }, Some(HoldStep::Began)),
+            Self::Holding { since } if ready => end(since, HoldEnd::Ready),
+            Self::Holding { since } if !may_hold => end(since, HoldEnd::NotTheirs),
+            Self::Holding { since } if now.saturating_duration_since(since) >= MAP_HOLD_CAP => end(since, HoldEnd::Cap),
+            Self::Holding { .. } => (self, None),
+        }
+    }
+
+    /// Whether the bots' places may enter.
+    pub(super) fn released(self) -> bool {
+        self == Self::Released
+    }
+}
 
 /// The bots of a match and their map.
 pub(super) struct Walkers {
-    bots: Bots,
+    pub(super) bots: Bots,
+    /// The worlds name the kit each place is in (`AvoidTuning::kit_in_use`).
+    kit_in_use: bool,
+    /// [A331] The kit and the hands slot each place's speed candidates were last sent for (`bot_skills::profile_kit_speeds`), by
+    /// place; none: not sent (no profile, or the measured level).
+    speed_kits: Vec<Option<(u8, Option<u8>)>>,
+    /// The kit each place's zone armour was last worked out for (`zone_armour_of`): its first until a world names the
+    /// kit in use (`Supplies::kit`), as the client prices the live kit.
+    armour_kits: Vec<u8>,
+    /// [Gap 6] The kit and the hands slot each place's weapon kind and shot reach were last worked out for (`weapon_of`,
+    /// `shot_reach_of`): slot 7 of its first kit until a world names the weapon in hands (`combat.weapon_in_hands`); none
+    /// with the switch off.
+    held_weapons: Vec<Option<(u8, u8, Option<weapon_pickup::Recipe>)>>,
+    /// [Gap 6] Each place's gun picked into its hands slot (client patch 85: the pick's recipe, the donor's profile kit
+    /// slot), as the last trusted world's pickup record showed it; `None`: the slot's own gun.
+    picked: Vec<Option<weapon_pickup::Recipe>>,
+    /// `FireTuning::weapon_class_by_data`, as the kinds were first worked out with it.
+    weapon_by_data: bool,
     maps: Arc<Maps>,
     project: &'static str,
     /// Held once built, so the store may drop it while the match runs.
@@ -80,11 +177,31 @@ pub(super) struct Walkers {
     waiting: Option<std::time::Instant>,
     /// The roster events handed to the bots so far.
     events_seen: usize,
+    /// Whether their entry waits for their map ([`MAP_HOLD_CAP`]).
+    hold: MapHold,
+    /// TEST ONLY: how the map is handed to the bots ([`Handover`]).
+    #[cfg(test)]
+    handover: Handover,
+}
+
+/// TEST ONLY: how the bots' map is handed to them in [`Walkers::world`].
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Handover {
+    /// As in the server: once it is built.
+    Now,
+    /// Not yet: the bots stay map-less (their entry held by [`MapHold`]).
+    Held,
+    /// Once built, and the poll that hands it over takes this much longer (a slow `tactics_ready`, as a big map's on
+    /// the server's one thread).
+    Slow(Duration),
 }
 
 impl Walkers {
     /// With `SRP_MAPDATA_DIR` and a server's bot in the match; the map's
-    /// build starts now, the tuning file is read now.
+    /// build starts now, with the tuning the server was started on. The bots
+    /// run on the tuning taken now (`SRP_BOT_TUNING` read again, with the
+    /// admin page's changes: [`crate::v026g::bots::tuning::LiveTuning::for_match`]).
     pub(super) fn new(formed: &Formed, settings: &Settings) -> Option<Self> {
         let maps = settings.maps.clone()?;
         let driven: Vec<bool> = formed.places.iter().map(|place| place.driven).collect();
@@ -92,57 +209,114 @@ impl Walkers {
             return None;
         }
         let id = formed.match_id;
-        let tuning = match std::env::var_os("SRP_BOT_TUNING").filter(|path| !path.is_empty()) {
-            Some(path) => match Tuning::load(path.as_ref()) {
-                Ok(tuning) => tuning,
-                Err(why) => {
-                    log::warn!("Match {id:#x}: SRP_BOT_TUNING not used ({why}); the defaults");
-                    Tuning::default()
-                }
-            },
-            None => Tuning::default(),
+        let mode = match Mode::of_rules(formed.played.mode().rules()) {
+            Ok(mode) => mode,
+            Err(error) => {
+                log::warn!("Match {id:#x}: no bots: {error}");
+                return None;
+            }
         };
+        let loaded = settings.bot_tuning.for_match();
+        let tuning = loaded.tuning().clone();
         let hash = tuning.hash();
         let trace = match std::env::var_os("SRP_BOT_TRACE_DIR").filter(|dir| !dir.is_empty()) {
-            Some(dir) => Trace::open(dir.as_ref(), id, hash),
+            Some(dir) => {
+                let max_mb = crate::v026g::parse_number(
+                    "SRP_BOT_TRACE_MAX_MB",
+                    std::env::var("SRP_BOT_TRACE_MAX_MB").ok().as_deref(),
+                    crate::v026g::bots::trace::DEFAULT_MAX_MB,
+                );
+                Trace::open(dir.as_ref(), id, hash, u64::from(max_mb) << 20)
+            }
             None => Trace::none(hash),
         };
         log::info!("Match {id:#x}: the bots run on tuning {hash:08x}");
+        // What is on and off, and the data it runs on: one block per match (the report's lines), never per tick.
+        for line in tuning.switch_report().lines() {
+            log::info!("Match {id:#x}: {line}");
+        }
+        log::info!(
+            "Match {id:#x}: {}",
+            switch_log::data_files(
+                &loaded.data_line(),
+                std::env::var_os("SRP_BOT_ROUTES").as_deref(),
+                std::env::var_os("SRP_BOT_FOLIAGE").as_deref(),
+                std::env::var_os("SRP_BOT_GRASS").as_deref(),
+                maps.dir(),
+            )
+        );
+        log::info!("Match {id:#x}: {}", switch_log::env_switches());
         let project = formed.played.map().project;
         maps.request(project);
         let teams: Vec<u8> = formed.places.iter().map(|place| place.team).collect();
-        // A bot's role by its weapon 1's category; a player's weapon may
-        // be of one too, and is no bot's.
-        let roles: Vec<Option<&str>> = formed
+        let bots: Vec<_> = formed
             .profiles
             .iter()
-            .zip(&driven)
-            .map(|(profile, &driven)| {
-                driven
-                    .then(|| survarium::v026g::loadouts::bot_role_of(profile))
-                    .flatten()
-                    .map(|role| role.name())
-            })
+            .map(survarium::v026g::loadouts::bot_equipment_of)
             .collect();
-        log::info!("Match {id:#x}: the bots' roles by place {roles:?}");
+        let roles: Vec<Option<&str>> = bots
+            .iter()
+            .map(|bot| bot.map(|(_, role)| role.name()))
+            .collect();
+        let equipments: Vec<_> = bots
+            .iter()
+            .map(|bot| bot.map(|(equipment, _)| equipment))
+            .collect();
+        log::info!(
+            "Match {id:#x}: the bots' roles by place {roles:?}, equipment {:?}",
+            equipments
+                .iter()
+                .map(|equipment| equipment.map(|equipment| {
+                    format!("{} {}", equipment.tier.name(), equipment.rusher.name())
+                }))
+                .collect::<Vec<_>>()
+        );
         let weapons = formed
             .profiles
             .iter()
-            .zip(&driven)
-            .map(|(profile, &driven)| weapon_of(profile, driven))
+            .map(|profile| weapon_of(profile, true))
             .collect();
+        let throws = formed
+            .profiles
+            .iter()
+            .zip(&driven)
+            .map(|(profile, &driven)| Throws::of_profile(profile, Player::of(driven), true))
+            .collect();
+        let pantries = formed.profiles.iter().map(crate::v026g::bots::stock::Pantry::of_profile).collect();
+        let reach: Vec<Option<f32>> = formed.profiles.iter().map(shot_reach_of).collect();
+        let held_weapons = vec![Some((0u8, 7u8, None)); formed.profiles.len()];
+        let picked = vec![None; formed.profiles.len()];
+        let armours: Vec<_> = formed.profiles.iter().map(|profile| zone_armour_of(profile, 0)).collect();
+        let armour_kits = vec![0; armours.len()];
+        // The bodies' speed by their first kit's skills and weight, until a
+        // world shows a life's own.
+        let speed_levels: Vec<Option<f32>> = formed
+            .profiles
+            .iter()
+            .map(|profile| survarium::v026g::bot_skills::profile_movement_level(profile, 0))
+            .collect();
+        // [A331] The first kit's computed speed factor for each weapon in hands (and empty hands), until a world names the kit in use.
+        let kit_speeds: Vec<Option<survarium::v026g::bot_skills::KitSpeeds>> = formed
+            .profiles
+            .iter()
+            .map(|profile| survarium::v026g::bot_skills::profile_kit_speeds(profile, 0))
+            .collect();
+        let speed_kits = kit_speeds.iter().map(|s| s.as_ref().map(|_| (0u8, None))).collect();
         Some(Self {
-            bots: Bots::new(
+            bots: Bots::new_with(
                 id,
-                formed.played.mode().rules(),
+                mode,
                 formed.played.map().level,
                 &teams,
                 &driven,
                 &roles,
-                Arc::new(tuning),
+                crate::v026g::bots::tuning::TeamTunings::new(tuning),
                 trace,
             )
-            .with_container_teams(formed.played.map().container_teams),
+            .with_container_teams(formed.played.map().container_teams)
+            // [A241] The players' clients sway the bots' aimed automatic shots as their own.
+            .with_client_sway(crate::v026g::bots::recoil::ClientSway::Live)
+            .with_tiers(&equipments),
             maps,
             project,
             world: None,
@@ -150,23 +324,56 @@ impl Walkers {
             absent: false,
             waiting: None,
             events_seen: 0,
+            hold: MapHold::NotYet,
+            #[cfg(test)]
+            handover: Handover::Now,
+            kit_in_use: true,
+            speed_kits,
+            armour_kits,
+            held_weapons,
+            picked,
+            weapon_by_data: true,
         })
         .map(|mut walkers| {
             walkers.bots.set_weapons(weapons);
-            // Each bot's kits as its profile has them (its match's
-            // equipment level, `session::v026g::bot_kits`).
+            walkers.bots.set_throws(throws);
+            walkers.bots.set_pantries(pantries);
+            walkers.bots.set_shot_reach(reach);
+            // [Gap 13] The mode's plain respawn delay (`mode.parameters.respawn_time`, seconds).
+            walkers.bots.set_plain_respawn_ms(formed.played.map().respawn_time.saturating_mul(1000));
+            // [Gap 8] The map's spawn protection by team (`respawn_points[i].invulnerability_time`).
+            walkers.bots.set_spawn_protection_ms(formed.played.map().spawn_protection_ms);
+            for (place, armour) in armours.into_iter().enumerate() {
+                walkers.bots.set_zone_armour(place, armour);
+            }
+            // [crossing prewarm] Every kit's armour: the crossings a bot can ask all match are made at map load.
             for (place, profile) in formed.profiles.iter().enumerate() {
-                if driven.get(place).copied().unwrap_or(false) {
-                    walkers.bots.wear(place, kits_of(profile));
+                walkers.bots.set_kit_armours(place, (0..profile.kits.len()).map(|kit| zone_armour_of(profile, kit)).collect());
+                walkers.bots.set_speed_bonuses(place, kit_speed_bonuses(profile, 0));
+                walkers.bots.set_quiet_steps(place, kit_quiet_steps(profile, 0));
+            }
+            walkers.bots.set_speed_levels(&speed_levels);
+            for (place, speeds) in kit_speeds.into_iter().enumerate() {
+                if let Some(speeds) = speeds {
+                    walkers.bots.set_speed_candidates(place, speeds.candidates());
+                    walkers.bots.set_none_speed_level(place, Some(speeds.none));
                 }
             }
             // Play 17: the routes humans took (a private table; without it
             // the bots roam to the exits).
-            if let Some(path) = std::env::var_os("SRP_BOT_ROUTES").filter(|path| !path.is_empty()) {
-                match RouteTable::load(path.as_ref()) {
-                    Ok(table) => walkers.bots.set_routes(&table),
-                    Err(why) => log::warn!("Match {id:#x}: SRP_BOT_ROUTES not used ({why})"),
-                }
+            let var = std::env::var_os("SRP_BOT_ROUTES");
+            if let Some(table) = route_table(id, var.as_deref(), walkers.maps.dir()) {
+                walkers.bots.set_routes(&table);
+            }
+            // The bushes a sight line crosses (a private file; without it no bush hides anyone).
+            let var = std::env::var_os("SRP_BOT_FOLIAGE");
+            if let Some(foliage) = foliage_of(id, project, var.as_deref(), walkers.maps.dir()) {
+                walkers.bots.set_foliage(foliage);
+            }
+            // The grass a sight line crosses (the same: a private file, none without it).
+            let var = std::env::var_os("SRP_BOT_GRASS");
+            if let Some(grass) = grass_of(id, project, var.as_deref(), walkers.maps.dir()) {
+                walkers.bots.set_grass(grass);
             }
             walkers
         })
@@ -176,6 +383,10 @@ impl Walkers {
     /// on a thread, handed to the bots once); `absent` set if there is
     /// none.
     fn world(&mut self, id: u32) -> Option<Arc<World>> {
+        #[cfg(test)]
+        if self.handover == Handover::Held {
+            return self.world.clone();
+        }
         if let Some(built) = self.tactics.as_ref() {
             match built.try_recv() {
                 Ok(tactics) => {
@@ -210,8 +421,8 @@ impl Walkers {
                         );
                     }
                     let world = base.world.clone();
-                    let margin = self.bots.tuning.hazard_margin;
-                    if margin.to_bits() == base.margin().to_bits() {
+                    let marking = Marking::of(&self.bots.match_wide_tuning().hazard);
+                    if marking.same(base.marking()) {
                         // The map's own tactics, shared by every match on it.
                         let floors = world.grid.len();
                         let summary = self.bots.tactics_ready(Tactics::of(base));
@@ -220,16 +431,16 @@ impl Walkers {
                             self.project,
                         );
                     } else {
-                        // Tuned to another margin: tactics of its own.
+                        // Tuned to another marking: tactics of its own.
                         let (send, built) = std::sync::mpsc::channel();
                         let for_tactics = world.clone();
                         let spawned = std::thread::Builder::new()
                             .name(format!("bot tactics {id:#x}"))
                             .spawn(move || {
                                 let started = std::time::Instant::now();
-                                let tactics = Tactics::new(for_tactics, margin);
+                                let tactics = Tactics::new(for_tactics, marking);
                                 log::info!(
-                                    "Match {id:#x}: the bots' tactics for margin {margin} built \
+                                    "Match {id:#x}: the bots' tactics for {marking:?} built \
                                      in {:.2} s",
                                     started.elapsed().as_secs_f32()
                                 );
@@ -266,60 +477,182 @@ impl Walkers {
                     );
                     self.absent = true;
                 }
+                // [A197] Its built files not there, and nothing built at load: each match on the map says so. The lobby offers and
+                // plays a map against bots only with its files there (`lobby_server::v026g::pvb::MapFiles`), so a match that
+                // reaches one without them had them removed or refused after that check (an operator's error on a running server).
+                MapState::NotPrebuilt(why) => {
+                    log::error!(
+                        "Match {id:#x}: {}: {}",
+                        why.after_the_lobby(),
+                        crate::v026g::bots::maps::not_prebuilt_line(self.project, &why)
+                    );
+                    self.absent = true;
+                }
             }
         }
         self.world.clone()
     }
 }
 
-/// A bot's kits from its profile, as its arms: each kit's weapon 1, its
-/// rounds and its pockets' medkits and grenades (`bots::guns::Arms::of_kit`);
-/// a kit whose weapon the bots do not know is left out.
-fn kits_of(
-    profile: &survarium::v026g::match_msgs::static_info::MatchProfile,
-) -> Vec<crate::v026g::bots::guns::Arms> {
-    use survarium::v026g::loadouts::{Loadout, SlotItem};
-    profile
-        .kits
-        .iter()
-        .filter_map(|kit| {
-            let items = kit
-                .slots
-                .iter()
-                .enumerate()
-                .filter_map(|(slot, held)| {
-                    let (index, count) = (*held)?;
-                    let item = profile.items.get(usize::from(index))?;
-                    Some(SlotItem {
-                        slot: slot as u8,
-                        dict_id: item.dict_id,
-                        count: u32::from(count),
-                    })
-                })
-                .collect();
-            crate::v026g::bots::guns::Arms::of_kit(&Loadout { items })
-        })
-        .collect()
-}
-
-/// A place's weapon 1 kind from its profile: a bot's (`driven`) by its
-/// role, a player's by the item in slot 7 (its dictionary category and
-/// kind).
+/// A place's weapon 1 kind from its profile: a bot's by its role, but the
+/// rusher's, whose weapon is whatever kit it wears
+/// (`loadouts::RusherKit`: an SMG or the SPAS-12), and a player's, by the
+/// item in slot 7 (its dictionary category and kind). With `by_data`
+/// (`FireTuning::weapon_class_by_data`) every place's is the kind of the item
+/// in slot 7 of its first kit by the game data's class, a bot's too: it is
+/// the kind the other bots take it for (its own follows the weapon it holds).
 fn weapon_of(
     profile: &survarium::v026g::match_msgs::static_info::MatchProfile,
-    driven: bool,
+    by_data: bool,
 ) -> Option<WeaponKind> {
-    if let Some(role) = survarium::v026g::loadouts::bot_role_of(profile).filter(|_| driven) {
+    held_kind(profile, 0, 7, by_data)
+}
+
+/// [Gap 6] [`weapon_of`] for the weapon in kit slot `slot` of kit `kit` (the world's kit in use and hands slot): a bot of
+/// a role but the rusher's keeps its role's kind without `by_data`, as at the start.
+fn held_kind(
+    profile: &survarium::v026g::match_msgs::static_info::MatchProfile,
+    kit: usize,
+    slot: usize,
+    by_data: bool,
+) -> Option<WeaponKind> {
+    use survarium::v026g::loadouts::BotRole;
+    let role = survarium::v026g::loadouts::bot_role_of(profile);
+    if let Some(role) = role.filter(|role| *role != BotRole::Rusher && !by_data) {
         return WeaponKind::of_role(role.name());
     }
-    let kit = profile.kits.first()?;
-    let (index, _) = kit.slots[7]?;
+    weapon_in(profile, kit, slot, by_data)
+        .or_else(|| role.and_then(|role| WeaponKind::of_role(role.name())))
+}
+
+/// The kind of the item in slot `slot` of the profile's kit `kit`.
+fn weapon_in(
+    profile: &survarium::v026g::match_msgs::static_info::MatchProfile,
+    kit: usize,
+    slot: usize,
+    by_data: bool,
+) -> Option<WeaponKind> {
+    let kit = profile.kits.get(kit)?;
+    let (index, _) = (*kit.slots.get(slot)?)?;
     let item = profile.items.get(usize::from(index))?;
+    if by_data {
+        let weapon = survarium::v026g::weapons::weapon(item.dict_id)?;
+        return Some(WeaponKind::of_class(
+            crate::v026g::bots::guns::WeaponClass::of(weapon),
+        ));
+    }
     let kind = survarium::v026g::item_params::item_params(item.dict_id)?.kind;
     let category = survarium::v026g::dictionary::Dictionary::shared()
         .item(item.dict_id)?
         .category;
+    if WeaponKind::by_fallback(kind, category) {
+        log::info!(
+            "weapon type {kind} (category {category}) is none the bots know: its band is its category's"
+        );
+    }
     WeaponKind::of_item(kind, category)
+}
+
+/// How far a shot of a place's weapon 1 (the item in slot 7 of its first
+/// kit) is heard, metres: the game's sound data per weapon config
+/// ([`crate::v026g::bots::shot_reach`]); None where the item is not in the
+/// table.
+fn shot_reach_of(profile: &survarium::v026g::match_msgs::static_info::MatchProfile) -> Option<f32> {
+    shot_reach_in(profile, 0, 7)
+}
+
+/// [Gap 6] [`shot_reach_of`] for the weapon in kit slot `slot` of kit `kit`.
+fn shot_reach_in(
+    profile: &survarium::v026g::match_msgs::static_info::MatchProfile,
+    kit: usize,
+    slot: usize,
+) -> Option<f32> {
+    let kit = profile.kits.get(kit)?;
+    let (index, _) = (*kit.slots.get(slot)?)?;
+    let item = profile.items.get(usize::from(index))?;
+    let dictionary = survarium::v026g::dictionary::Dictionary::shared();
+    crate::v026g::bots::shot_reach::reach_of(&dictionary.item(item.dict_id)?.cfg_name)
+}
+
+/// What a bot wears against a zone's hits (F2, `zone_cost.rs`): the armour among the items of its kit `kit` and that
+/// kit's modifiers (`ZoneArmour::of_kit`), as `HazardTuning::zone_pools` reads it.
+fn zone_armour_of(
+    profile: &survarium::v026g::match_msgs::static_info::MatchProfile,
+    kit: usize,
+) -> crate::v026g::bots::zone_cost::ZoneArmour {
+    let ids = profile
+        .kits
+        .get(kit)
+        .into_iter()
+        .flat_map(|kit| kit.slots.iter().flatten())
+        .filter_map(|&(index, _)| profile.items.get(usize::from(index)).map(|item| item.dict_id));
+    let modifiers = profile.kits.get(kit).map_or(&[][..], |kit| &kit.modifiers[..]);
+    crate::v026g::bots::zone_cost::ZoneArmour::of_kit(ids, modifiers)
+}
+
+/// Per-place rev 76-78 movement bonuses (`aim_sum`, `crouch_speed`, `backpedal_speed`) of `profile`'s `kit`.
+fn kit_speed_bonuses(
+    profile: &survarium::v026g::match_msgs::static_info::MatchProfile,
+    kit: usize,
+) -> crate::v026g::bots::kin::SpeedBonuses {
+    let Some(entry) = profile.kits.get(kit) else {
+        return crate::v026g::bots::kin::SpeedBonuses::default();
+    };
+    let aim_skill = survarium::v026g::skills::modifier_index("movement_speed_when_aiming")
+        .map_or(0.0, |idx| entry.modifiers[idx]);
+    let mut bonuses = crate::v026g::bots::kin::SpeedBonuses {
+        aim_sum: aim_skill,
+        crouch_speed: 0.0,
+        backpedal_speed: 0.0,
+    };
+    for &(index, _) in entry.slots.iter().flatten() {
+        let Some(item) = profile.items.get(usize::from(index)) else {
+            continue;
+        };
+        if survarium::v026g::weapons::weapon(item.dict_id).is_some() {
+            continue;
+        }
+        bonuses.aim_sum += survarium::v026g::bot_skills::item_added(
+            item.dict_id,
+            &item.modifications,
+            "movement_speed_when_aiming_modifier",
+        );
+        bonuses.crouch_speed += survarium::v026g::bot_skills::item_added(
+            item.dict_id,
+            &item.modifications,
+            "srp_crouch_speed_modifier",
+        );
+        bonuses.backpedal_speed += survarium::v026g::bot_skills::item_added(
+            item.dict_id,
+            &item.modifications,
+            "srp_backpedal_speed_modifier",
+        );
+    }
+    bonuses
+}
+
+/// Active kit's `srp_quiet_steps_modifier` (`#2937`, mods `1410..1414`), clamped `0.0..=0.5`.
+fn kit_quiet_steps(
+    profile: &survarium::v026g::match_msgs::static_info::MatchProfile,
+    kit: usize,
+) -> f32 {
+    let Some(entry) = profile.kits.get(kit) else {
+        return 0.0;
+    };
+    let sum: f32 = entry
+        .slots
+        .iter()
+        .flatten()
+        .filter_map(|&(index, _)| profile.items.get(usize::from(index)))
+        .map(|item| {
+            survarium::v026g::bot_skills::item_added(
+                item.dict_id,
+                &item.modifications,
+                "srp_quiet_steps_modifier",
+            )
+        })
+        .sum();
+    if sum.is_finite() { sum.clamp(0.0, 0.5) } else { 0.0 }
 }
 
 fn log_notes(id: u32, notes: Vec<Note>) {
@@ -337,8 +670,8 @@ fn log_notes(id: u32, notes: Vec<Note>) {
     }
 }
 
-/// A world's statistics and batteries for the bots.
-fn world_facts(time: u32, decoded: &Decoded) -> WorldFacts {
+/// A world's statistics and batteries for the bots, and by place who carries a battery (`checked`: the world's typed views).
+fn world_facts(time: u32, decoded: &Decoded, checked: &world_validation::Checked) -> WorldFacts {
     use survarium::v026g::match_msgs::snapshot::event;
     let stats = decoded
         .statistics
@@ -400,9 +733,25 @@ fn world_facts(time: u32, decoded: &Decoded) -> WorldFacts {
     let container_counts = gather
         .map(|gather| gather.containers.iter().map(|c| c.items.len()).collect())
         .unwrap_or_default();
+    // [fix-team logging] Each place's kills by kind, for the death record (`bots::death_log`).
+    let kill_kinds = decoded
+        .statistics
+        .as_ref()
+        .map(|statistics| {
+            statistics
+                .players
+                .iter()
+                .map(|player| {
+                    let sum = |e: usize| player.events[e].iter().map(|&n| u32::from(n)).sum::<u32>();
+                    [sum(event::HEADSHOT_KILL), sum(event::MELEE_KILL), sum(event::GRENADE_KILL), sum(event::SILENT_KILL)]
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     WorldFacts {
         time,
         stats,
+        kill_kinds,
         points,
         batteries,
         marks,
@@ -412,6 +761,28 @@ fn world_facts(time: u32, decoded: &Decoded) -> WorldFacts {
             .and_then(|gather| gather.timed.as_ref())
             .filter(|timed| timed.started)
             .map(|timed| timed.next_spawn),
+        // [Gap 2] Each place's carried battery (`m_carried_item`), where its state was read.
+        holders: checked
+            .places
+            .iter()
+            .map(|place| match place.as_ref().filter(|world| world.motion.is_some()) {
+                None => crate::v026g::bots::view::Holding::Unread,
+                Some(world) => world
+                    .carried
+                    .as_ref()
+                    .map_or(crate::v026g::bots::view::Holding::Nothing, |c| crate::v026g::bots::view::Holding::Battery(c.id())),
+            })
+            .collect(),
+        // [Gap 9] Each place's last kill's time.
+        kill_times: decoded
+            .statistics
+            .as_ref()
+            .map(|statistics| statistics.players.iter().map(|player| player.last_killed_enemy_ms).collect())
+            .unwrap_or_default(),
+        // [Gap 13] The respawn rule's waiting places and their respawn times (`player_respawn_rule_core` 0x316F10).
+        respawns: rules
+            .and_then(|rules| rules.respawn.as_ref())
+            .map(|respawn| respawn.times.iter().map(|&(place, at)| (usize::from(place), at)).collect()),
     }
 }
 
@@ -451,48 +822,115 @@ impl Game {
             .is_some_and(|walkers| walkers.bots.has_map())
     }
 
+    /// TEST ONLY: how the bots' map is handed to them from now on ([`Handover`]).
+    #[cfg(test)]
+    pub(crate) fn set_bots_handover(&mut self, handover: Handover) {
+        if let Some(walkers) = self.walkers.as_mut() {
+            walkers.handover = handover;
+        }
+    }
+
+    /// TEST ONLY: the server's bot at `place`'s turn cap now, radians a second ([`crate::v026g::bots::Bots::turn_cap_of`]).
+    #[cfg(test)]
+    pub(crate) fn driven_turn_cap(&self, place: usize) -> Option<f32> {
+        self.walkers.as_ref()?.bots.turn_cap_of(place)
+    }
+
+    /// What the server's bot at `place` counts of its drugs, for the tests.
+    #[cfg(test)]
+    pub(crate) fn driven_pantry(&self, place: usize) -> Option<&crate::v026g::bots::stock::Pantry> {
+        self.walkers.as_ref()?.bots.pantry_of(place)
+    }
+
     /// How often to ask for a world, `every` being what the match asks:
-    /// sooner while the server's bots play.
+    /// sooner while the server's bots play ([`world_period`]).
     pub(super) fn driven_refresh(&self, every: Duration) -> Duration {
         let Some(walkers) = self.walkers.as_ref().filter(|walkers| !walkers.absent) else {
             return every;
         };
-        if walkers.bots.need_world() {
-            every.min(WAITING_REFRESH)
-        } else if walkers.bots.any() {
-            every.min(PLAYING_REFRESH)
-        } else {
-            every
+        world_period(&walkers.bots, every, self.settings.timing.pvb_world)
+    }
+
+    /// A human's input as relayed, which reached the server `late_ms` after
+    /// its tick: the bots hear it and track the body.
+    pub(super) fn observe_input(
+        &mut self,
+        index: usize,
+        time: u32,
+        late_ms: u32,
+        input: &PlayerInput,
+    ) {
+        if let Some(walkers) = self.walkers.as_mut() {
+            walkers.bots.input(index, time, late_ms, input);
         }
     }
 
-    /// A human's input as relayed: the bots hear it and track the body.
-    pub(super) fn observe_input(&mut self, index: usize, time: u32, input: &PlayerInput) {
+    /// A human's profile input as relayed for `time`: the bots see a Dead Man's Switch smoke by it.
+    pub(super) fn observe_profile(&mut self, index: usize, time: u32, value: u8) {
         if let Some(walkers) = self.walkers.as_mut() {
-            walkers.bots.input(index, time, input);
+            walkers.bots.profile_input(index, time, value);
         }
+    }
+
+    /// TEST ONLY: the server's bots.
+    #[cfg(test)]
+    pub(crate) fn driven_bots(&self) -> Option<&Bots> {
+        self.walkers.as_ref().map(|walkers| &walkers.bots)
     }
 
     /// A trusted world: every player's body, and the statistics and
-    /// batteries, for the bots.
-    pub(super) fn observe_driven(&mut self, snapshot: &Snapshot, decoded: &Decoded) {
+    /// batteries, for the bots. The bodies as the world's check read them
+    /// (`checked`: the world format's one definition, read once).
+    pub(super) fn observe_driven(&mut self, snapshot: &Snapshot, checked: &world_validation::Checked, decoded: &Decoded) {
         let id = self.id;
         let Some(walkers) = self.walkers.as_mut() else {
             return;
         };
-        let Some((blocks, _)) = players::walk(&snapshot.body) else {
-            return;
-        };
-        for block in blocks {
-            let place = usize::from(block.place);
-            let Some((_, motion)) = Motion::find(block.state, snapshot.time) else {
+        // [Gap 9] Each place's enemy hits (statistics event 23, over its three kits): a bot's hit marker.
+        if let Some(statistics) = decoded.statistics.as_ref() {
+            use survarium::v026g::match_msgs::snapshot::event;
+            let hits: Vec<u32> =
+                statistics.players.iter().map(|player| player.events[event::BULLET_HIT].iter().map(|&n| u32::from(n)).sum()).collect();
+            walkers.bots.hit_markers(&hits);
+            // The match's hit share by shooter: bullets fired (event 22) and hits (event 23) by place.
+            let sum = |kits: &[u16]| kits.iter().map(|&n| u32::from(n)).sum::<u32>();
+            let counts: Vec<(u32, u32)> = statistics
+                .players
+                .iter()
+                .map(|player| (sum(&player.events[event::BULLET_FIRE]), sum(&player.events[event::BULLET_HIT])))
+                .collect();
+            walkers.bots.shot_counts(&counts);
+        }
+        // [Gap 14] Each place's received damage from enemies (statistics `received_damage`, over its kits and inflictors).
+        if decoded.statistics.is_none() {
+            log::debug!(
+                "Match {id:#x}: a world at {} ms has no statistics: the bots take any last hit as a fight's ({} such bot worlds so far)",
+                snapshot.time,
+                walkers.bots.hit_kinds().2
+            );
+        }
+        walkers.bots.received_damage(
+            decoded
+                .statistics
+                .as_ref()
+                .map(|statistics| statistics.players.iter().map(|player| player.received_damage.iter().flatten().sum()).collect()),
+        );
+        // [Gap 3, A388 (e) gap 5] The player blocks, for the mixing trees: split at the first body seen reloading, else never.
+        let mut blocks: Option<Vec<survarium::v026g::match_msgs::players::PlayerBlock>> = None;
+        for (place, world) in checked.places.iter().enumerate() {
+            let Some(world) = world else {
+                continue;
+            };
+            let Some(motion) = world.motion.as_ref() else {
                 log::debug!(
-                    "Match {id:#x}: player {place}'s body is not read in the world at {} ms",
+                    "Match {id:#x}: player {place}'s body is not read in the world at {} ms (its kits are not known)",
                     snapshot.time
                 );
                 continue;
             };
             let fix = Fix {
+                // [A318] The controller's own vertical speed, down.
+                fall: motion.body.as_ref().map(|body| -body.fall_and_slide_velocity[1]),
                 time: snapshot.time,
                 alive: motion.alive,
                 inserted: motion.inserted_time_ms,
@@ -507,16 +945,227 @@ impl Game {
                     .damage
                     .as_ref()
                     .map(|damage| damage.linear_horizontal_speed),
+                controller: motion.body.as_ref().map(|body| mapdata::controller::tick::Saved {
+                    feet: Vec3::from_array(body.feet()),
+                    jumping: body.jumping,
+                    input_crouch: body.input_crouch,
+                    logic_crouch: body.logic_crouch,
+                    capsule_crouch: body.capsule_crouch,
+                    can_stand: body.can_stand,
+                    colliding_with_player: body.colliding_with_player,
+                    velocity: Vec3::from_array(body.fall_and_slide_velocity),
+                    support_normal: Vec3::from_array(body.supporting_surface_normal),
+                    ceiling_normal: Vec3::from_array(body.blocking_ceiling_normal),
+                    ceiling_slide: Vec3::from_array(body.blocking_ceiling_slide_velocity),
+                }),
+                // [Gap 5] Its sprint and aim gates: the controller's sprint flag and the gun with a user.
+                gates: motion.body.as_ref().map(|body| crate::v026g::bots::sprint_gates::WorldGates {
+                    sprinting: body.sprinting,
+                    hands: crate::v026g::bots::sprint_gates::WorldHands::of(&world.guns),
+                }),
+                // [Gap 10] Its jump: the selector of the object in hands (the one gun with a user, else the carried
+                // battery); not read with more than one gun with a user, or with neither.
+                jump: {
+                    let mut held = world.guns.iter().filter_map(|(_, gun)| gun.in_hand());
+                    let portable = match (held.next(), held.next()) {
+                        (Some(gun), None) => Some(gun.portable()),
+                        (None, _) => world.carried.as_ref().map(|battery| battery.portable()),
+                        (Some(_), Some(_)) => None,
+                    };
+                    portable.map(|portable| crate::v026g::bots::jump_arc::WorldJump::of(portable.selector()))
+                },
+                carrying: Some(world.carried.is_some()),
             };
             let health = motion
                 .damage
                 .as_ref()
                 .and_then(|damage| damage.part_health.first().copied());
+            if let Some(damage) = motion.damage.as_ref() {
+                let legs = [6, 7].map(|part| damage.part_health.get(part).copied());
+                // [F12] A wound the world lists is on: until its forecast end (its leg's regeneration delay past the leg's last
+                // hit), or, past that, until a world no longer lists it.
+                let delay = walkers.bots.wound_delay_ms(place);
+                let leg_ends: Vec<u32> =
+                    damage.leg_wounds.iter().map(|&w| crate::v026g::bots::legs::end_listed(w, delay, snapshot.time)).collect();
+                let hurt = Hurt::of(legs, damage.last_hit_time_ms, snapshot.time)
+                    .with_leg_damage(LegDamage::of(&leg_ends, snapshot.time));
+                walkers.bots.hurt(place, hurt);
+                walkers.bots.hit_kind(place, snapshot.time);
+                // [2e] The body's recent hits (`m_recent_hits`): its stagger in the reckoning.
+                walkers.bots.hits(place, &motion.recent_hits);
+                if let Some(pools) = Pools::of_world(&damage.part_health) {
+                    walkers.bots.pools(place, pools);
+                }
+                walkers.bots.bullet_hit(place, damage.last_hit_time_ms);
+            }
+            // [F1] The place's saved stamina record (`srp_validate`'s view of the state, the world format's one definition): a
+            // bot's own bar is the record's.
+            {
+                let saved = world.stamina;
+                walkers.bots.stamina(
+                    place,
+                    crate::v026g::bots::stamina::Saved::of(
+                        snapshot.time,
+                        saved.value().get(),
+                        saved.is_low_stamina(),
+                        saved.current_time_ms(),
+                        saved.last_spending_time_ms(),
+                        saved.spending_speed_modifier().get(),
+                    ),
+                );
+            }
+            // [A388 (e) gap 5] Any body's gun in hands reloading (index 3 for every gun, `guns::GunAt`): the client refuses its
+            // sights and sprint (`weapon_core::can_sprint` 0x2E3A10 wants idle, `can_aim` 0x2E3AA0 ends the aim in a reload)
+            // until the reload clip's end, which the place's mixing tree holds (F55, `guns::ReloadClip`). A tube's reload loop
+            // (`StateData::ShotgunReload`, the same id 4) is held from the world until a world shows it over (its round clips'
+            // time group is not read: `world_tube_reload`). Before the body is fixed, so its reckoned ticks take the gate.
+            let in_hand = (world.supplies.alive && world.supplies.inventory_read)
+                .then_some(world.supplies.hands_slot)
+                .flatten()
+                .and_then(|slot| world.guns.iter().find(|(at, _)| *at == slot))
+                .and_then(|(_, gun)| gun.in_hand());
+            let tube = in_hand.is_some_and(|in_hand| {
+                crate::v026g::bots::guns::GunAt::of_index(in_hand.state_index()) == crate::v026g::bots::guns::GunAt::Reloading
+                    && matches!(in_hand.state(), srp_validate::world::StateData::ShotgunReload { .. })
+            });
+            walkers.bots.world_tube_reload(place, snapshot.time, tube);
+            // [F42] The crouch selector's state (the gun in hands' portable object, `SelectorState`): whether a body with both legs
+            // broken is in the crouch run or on site.
+            if let Some(in_hand) = in_hand {
+                walkers.bots.creep(place, snapshot.time, crate::v026g::bots::body::Creep::of_selector(in_hand.portable().selector()));
+            }
+            if !tube
+                && in_hand.is_some_and(|in_hand| {
+                    crate::v026g::bots::guns::GunAt::of_index(in_hand.state_index()) == crate::v026g::bots::guns::GunAt::Reloading
+                })
+            {
+                let clip = blocks
+                    .get_or_insert_with(|| survarium::v026g::match_msgs::players::blocks(decoded.sections.players).unwrap_or_default())
+                    .iter()
+                    .find(|block| usize::from(block.place) == place)
+                    .and_then(|block| block.animation)
+                    .and_then(crate::v026g::bots::clip_tree::AnimEvents::read)
+                    .and_then(|events| {
+                        let clip_s = crate::v026g::bots::guns::world_reload_clip_s(&world.supplies, &world.guns);
+                        crate::v026g::bots::guns::ReloadClip::of(&events, snapshot.time, clip_s)
+                    });
+                walkers.bots.world_reload(place, snapshot.time, clip);
+            }
             let notes = walkers.bots.fixed(place, fix, health);
             log_notes(id, notes);
+            // [Gap 8] Its spawn protection (the damage model's invulnerability end and fade).
+            walkers.bots.protection(place, world.invulnerability_time_ms, world.invulnerability_fade_ms);
+            // [S6] What may lower a lethal fall's hit: the second chance armed.
+            walkers.bots.fall_save(place, world.have_second_chance);
+            // [Gap 7] Its hand wounds (parts 16 and 17's `hand_damage`), held as the client holds them.
+            {
+                use srp_validate::world::AffectKind;
+                let delay = walkers.bots.hand_delay_ms(place);
+                let ends: Vec<u32> = [16, 17]
+                    .into_iter()
+                    .filter_map(|part| {
+                        let last_hit = world.part_last_hits.get(part).copied().unwrap_or(0);
+                        world.part_affects.get(part)?.iter().find(|affect| affect.kind() == AffectKind::HandDamage).map(
+                            |affect| crate::v026g::bots::hands::end_listed(affect.end_time_ms(), last_hit, delay, snapshot.time),
+                        )
+                    })
+                    .collect();
+                walkers.bots.hands(place, crate::v026g::bots::hands::Hands::of(&ends, snapshot.time));
+            }
+            // [Gap 6] The gun picked into the hands slot, if any (client patch 85's record), for the weapon kind.
+            if let Some(picked) = walkers.picked.get_mut(place) {
+                *picked = world
+                    .supplies
+                    .hands_slot
+                    .and_then(weapon_pickup::WeaponSlot::from_slot)
+                    .and_then(|slot| world.pickup.pick(slot))
+                    .map(|pick| pick.recipe);
+            }
+            // [Gap 15] A bot's life in the world's kit in use, before its weapon is read.
+            if world.supplies.alive {
+                let notes = walkers.bots.worn_kit(place, world.supplies.kit, snapshot.time);
+                log_notes(id, notes);
+            }
+            // [Gap 3, F7] A bot's own weapon in hands: its state, magazine and ammo at the world's time. After the body, so a
+            // world that begins a life is laid against that life's ledger (it has no tick yet: not read).
+            if let Some(profile) = self.formed.profiles.get(place)
+                && let Some(gun) = crate::v026g::bots::guns::GunWorld::of(snapshot.time, &world.supplies, &world.guns, profile)
+            {
+                walkers.bots.own_gun(place, gun);
+                // [Gap 3] A reload under way: its clip's end from the bot's own block's mixing tree.
+                if gun.state == crate::v026g::bots::guns::GunAt::Reloading
+                    && let Some(clip) = blocks
+                        .get_or_insert_with(|| {
+                            survarium::v026g::match_msgs::players::blocks(decoded.sections.players).unwrap_or_default()
+                        })
+                        .iter()
+                        .find(|block| usize::from(block.place) == place)
+                        .and_then(|block| block.animation)
+                        .and_then(crate::v026g::bots::clip_tree::AnimEvents::read)
+                        .and_then(|events| {
+                            let clip_s = crate::v026g::bots::guns::world_reload_clip_s(&world.supplies, &world.guns);
+                            crate::v026g::bots::guns::ReloadClip::of(&events, snapshot.time, clip_s)
+                        })
+                {
+                    let moved = walkers.bots.reload_clip(place, snapshot.time, clip);
+                    log::debug!(
+                        "Match {id:#x}: player {place} (the server's bot): reload clip at {} ms: {clip:?}, the ledger's end {moved:?}",
+                        snapshot.time
+                    );
+                }
+            }
+            // [Gap 11] A bot's own pocket stacks of the kit in use: grenades, smokes, traps.
+            if let Some(profile) = self.formed.profiles.get(place)
+                && let Some(pockets) = crate::v026g::bots::pockets::WorldPockets::of(&world.supplies, profile)
+            {
+                walkers.bots.own_stacks(place, snapshot.time, &pockets);
+            }
+            // [Gap 11] A bot's own drug courses (the medkit items' `m_active` and times left) in the kit in use.
+            if world.supplies.alive
+                && let Some(profile) = self.formed.profiles.get(place)
+            {
+                let kit = usize::from(world.supplies.kit);
+                let shown = crate::v026g::bots::stock::world_courses(kit, &world.medkits, profile, survarium::v026g::dictionary::Dictionary::shared());
+                for change in walkers.bots.courses(place, snapshot.time, kit, &shown) {
+                    log::debug!(
+                        "Match {id:#x}: player {place} (the server's bot): {:?} pressed at {} ms, its course from the world at {} ms: {:?} (was {:?})",
+                        change.drug,
+                        change.pressed,
+                        snapshot.time,
+                        change.now,
+                        change.was
+                    );
+                }
+            }
         }
-        let notes = walkers.bots.facts(world_facts(snapshot.time, decoded));
+        // [Gap 8] Each bot's enemies that cannot be hurt now.
+        for (bot, enemy, team, until) in walkers.bots.share_protection() {
+            log::debug!(
+                "Match {id:#x}: player {bot} (the server's bot) takes player {enemy} as protected by team {team}'s base until {until} ms (world {} ms)",
+                snapshot.time
+            );
+        }
+        let notes = walkers.bots.facts(world_facts(snapshot.time, decoded, checked));
         log_notes(id, notes);
+        walkers
+            .bots
+            .traps_from_world(decoded.sections.objects, snapshot.time);
+        // [A302] Each trap that went off, with the body nearest it: the game's own log has no such event.
+        for off in walkers.bots.take_traps_went_off() {
+            let by = off.by.map_or_else(|| "no bot's team knows whose".to_string(), |(team, place)| format!("player {place}'s (team {team})"));
+            let under = off.under.map_or_else(|| "nobody seen within 3 m".to_string(), |place| format!("player {place}"));
+            log::info!(
+                "Match {id:#x}: a trap went off at {} ms at ({:.1}, {:.1}, {:.1}), placed at {} ms, {by}; under it: {under}",
+                off.time,
+                off.at.x,
+                off.at.y,
+                off.at.z,
+                off.placed_ms
+            );
+        }
+        walkers
+            .bots
+            .grenades_from_world(decoded.sections.objects, snapshot.time);
         let (read, missed) = walkers
             .bots
             .anomalies_from_world(decoded.sections.objects, snapshot.time);
@@ -525,6 +1174,86 @@ impl Game {
                 "Match {id:#x}: anomalies in the world at {} ms: {read} read, {missed} missed",
                 snapshot.time
             );
+        }
+    }
+
+    /// A trusted world's word on what the server's bots hold of drugs:
+    /// each bot's block as `players::Supplies` read it (`Observed`), the
+    /// quick-use stacks of its kits. Called once `observe` has them.
+    pub(super) fn observe_stock(&mut self, time: u32) {
+        let Some(walkers) = self.walkers.as_mut() else {
+            return;
+        };
+        let Some(state) = self.state.as_ref() else {
+            return;
+        };
+        let dictionary = survarium::v026g::dictionary::Dictionary::shared();
+        for (place, supplies) in state.supplies.iter().enumerate() {
+            // The kit a place is in, for its throw keys' pockets: a human's too.
+            if let (Some(supplies), true) = (supplies, walkers.kit_in_use) {
+                walkers.bots.kit_in_use(place, usize::from(supplies.kit));
+            }
+            // [zone price] A new kit in use: its armour and modifiers against zones (the client prices the live kit).
+            if let (Some(supplies), Some(profile)) = (supplies, self.formed.profiles.get(place))
+                && walkers.armour_kits.get(place).is_some_and(|&kit| kit != supplies.kit)
+                && usize::from(supplies.kit) < profile.kits.len()
+            {
+                let kit = usize::from(supplies.kit);
+                walkers.armour_kits[place] = supplies.kit;
+                walkers.bots.set_zone_armour(place, zone_armour_of(profile, kit));
+                walkers.bots.set_speed_bonuses(place, kit_speed_bonuses(profile, kit));
+                walkers.bots.set_quiet_steps(place, kit_quiet_steps(profile, kit));
+            }
+            // [A331] A new kit in use, or [A334] a new weapon in hands (`Supplies::hands_slot`): its speed factors. With the
+            // hands known, the one value of that weapon in hands; else every weapon's, for a reading to pick.
+            if let (Some(supplies), Some(profile)) = (supplies, self.formed.profiles.get(place))
+                && let Some(Some(sent)) = walkers.speed_kits.get(place).copied()
+                && sent != (supplies.kit, supplies.hands_slot)
+                && let Some(speeds) = survarium::v026g::bot_skills::profile_kit_speeds(profile, usize::from(supplies.kit))
+            {
+                walkers.speed_kits[place] = Some((supplies.kit, supplies.hands_slot));
+                let candidates = match supplies.hands_slot {
+                    Some(slot) => vec![speeds.in_hands(Some(slot))],
+                    None => speeds.candidates(),
+                };
+                walkers.bots.set_speed_candidates(place, candidates);
+                walkers.bots.set_none_speed_level(place, Some(speeds.none));
+            }
+            // [Gap 6] A new weapon in hands (the kit in use, the hands slot, a gun picked into it): the kind every bot takes the
+            // body for and the reach its shots are heard at. A picked gun (client patch 85) is its recipe's: the donor's
+            // profile, kit and slot it was cooked from (a player sees the gun in the hands, whoever's it was).
+            let pick = walkers.picked.get(place).copied().flatten();
+            if let (Some(supplies), Some(own)) = (supplies, self.formed.profiles.get(place))
+                && supplies.alive
+                && let Some(slot) = supplies.hands_slot
+                && let Some(Some(was)) = walkers.held_weapons.get(place).copied()
+                && was != (supplies.kit, slot, pick)
+            {
+                walkers.held_weapons[place] = Some((supplies.kit, slot, pick));
+                // A pick whose donor's profile is not in the match's list falls back to the slot's own gun (never the donor's
+                // kit and slot read in another profile).
+                let donor = pick.and_then(|recipe| {
+                    let profile = self.formed.profiles.get(usize::from(recipe.place.get()))?;
+                    Some((profile, usize::from(recipe.kit.get()), usize::from(recipe.slot.slot())))
+                });
+                if pick.is_some() && donor.is_none() {
+                    log::debug!("Match {:#x}: player {place} holds a picked gun whose donor's profile is unknown: its slot's own gun", self.id);
+                }
+                let (profile, kit, slot) = donor.unwrap_or((own, usize::from(supplies.kit), usize::from(slot)));
+                let kind = held_kind(profile, kit, slot, walkers.weapon_by_data);
+                if pick.is_some() {
+                    log::debug!("Match {:#x}: player {place} holds a picked gun: {kind:?}", self.id);
+                }
+                walkers.bots.set_weapon(place, kind);
+                walkers.bots.set_shot_reach_of(place, shot_reach_in(profile, kit, slot));
+            }
+            let driven = self.formed.places.get(place).is_some_and(|p| p.driven);
+            if let (true, Some(supplies), Some(profile)) =
+                (driven, supplies, self.formed.profiles.get(place))
+            {
+                let readings = crate::v026g::bots::stock::readings(supplies, profile, dictionary);
+                walkers.bots.stock(place, time, &readings);
+            }
         }
     }
 
@@ -546,7 +1275,49 @@ impl Game {
         }
     }
 
-    /// Enter the server's bots once somebody simulates, and relay the
+    /// [owner-14 row 1] With a client simulating: whether the server's bots may enter now, or wait for their map
+    /// ([`MapHold`]); logs the hold's start and end. A match with no walkers (the stage 0 script) never waits.
+    fn bots_may_enter(&mut self, now: Instant, clock: u32) -> bool {
+        let id = self.id;
+        let may_hold = self.rule.state == rules::state::WAITING_FOR_PLAYERS && self.formed.room_minimum.is_none();
+        let Some(walkers) = self.walkers.as_mut() else {
+            return true;
+        };
+        #[cfg(test)]
+        let had_map = walkers.bots.has_map();
+        walkers.world(id);
+        let load_notes = walkers.bots.step_load(clock);
+        log_notes(id, load_notes);
+        #[cfg(test)]
+        if let Handover::Slow(took) = walkers.handover
+            && !had_map
+            && walkers.bots.has_map()
+        {
+            std::thread::sleep(took);
+        }
+        let ready = walkers.absent || walkers.bots.has_map();
+        let (hold, step) = walkers.hold.poll(now, ready, may_hold);
+        walkers.hold = hold;
+        match step {
+            Some(HoldStep::Began) => log::info!(
+                "Match {id:#x}: the server's bots wait for their map {} before they enter (the countdown waits with them, {} s at most)",
+                walkers.project,
+                MAP_HOLD_CAP.as_secs()
+            ),
+            Some(HoldStep::Ended { after, why }) => {
+                let why = match why {
+                    HoldEnd::Ready => "their map is ready",
+                    HoldEnd::NotTheirs => "the countdown began without them",
+                    HoldEnd::Cap => "the cap passed: they stand until their map is ready",
+                };
+                log::info!("Match {id:#x}: the server's bots enter after {:.1} s of waiting for their map: {why}", after.as_secs_f32());
+            }
+            None => {}
+        }
+        hold.released()
+    }
+
+    /// Enter the server's bots once somebody simulates (and their map is ready, [`MapHold`]), and relay the
     /// inputs they have due.
     pub(super) fn poll_driven(&mut self, now: Instant) {
         if self.clock_start.is_none()
@@ -557,6 +1328,13 @@ impl Game {
             return;
         }
         let clock = self.clock(now);
+        // [entry clock] The hold's check may hand the bots their map in this poll (`tactics_ready`, about 0.8 s on
+        // level_07 on the server's one thread): that time has passed for the clients too. The entries are stamped from
+        // the clock after it, else they reach a live client behind its clock (live, 2026-11-28: 15 bots stamped 900 ms
+        // reached a client at about 1,300 ms, never acked, never shown). The bots' own clock in this poll stays the poll's.
+        let started = Instant::now();
+        let may_enter = self.live() > 0 && self.bots_may_enter(now, clock);
+        let entry_now = now + started.elapsed();
         let mut due = Vec::new();
         for index in 0..self.drives.len() {
             if self.drives[index].is_none() {
@@ -567,11 +1345,11 @@ impl Game {
                 .iter()
                 .any(|(_, who, entered)| *who == index && *entered);
             if !entered {
-                if self.live() == 0 {
+                if !may_enter {
                     continue;
                 }
-                let at = grid_up(clock + ROSTER_LEAD_MS);
-                let at = self.roster_change(None, index, true, at, now);
+                let at = grid_up(self.clock(entry_now) + ROSTER_LEAD_MS);
+                let at = self.roster_change(None, index, true, at, entry_now);
                 if let Some(drive) = self.drives[index].as_mut() {
                     drive.entered(at);
                 }
@@ -599,6 +1377,8 @@ impl Game {
         }
         let id = self.id;
         let bots_clock = self.bots_clock(clock);
+        #[cfg(feature = "client-test")]
+        let mut says: Vec<String> = Vec::new();
         if let Some(walkers) = self.walkers.as_mut() {
             // Every entry and leave since the last poll, the humans' too.
             for &(at, who, entered) in &self.events[walkers.events_seen..] {
@@ -609,6 +1389,8 @@ impl Game {
             if !walkers.absent {
                 let (made, notes) = walkers.bots.poll(bots_clock);
                 log_notes(id, notes);
+                #[cfg(feature = "client-test")]
+                says.extend(walkers.bots.client_test_says());
                 due.extend(
                     made.into_iter()
                         .map(|made| (made.place, made.time, Relayed::Input(made.input))),
@@ -629,6 +1411,13 @@ impl Game {
                 }
             }
         }
+        // TEST ONLY: the client tests' lines for the owner (the human of the match) go to his game's chat.
+        #[cfg(feature = "client-test")]
+        if let Some(owner) = self.formed.places.iter().find(|place| !place.driven && !place.bot) {
+            for line in &says {
+                crate::v026g::bots::client_tests::say(owner.account_id, line);
+            }
+        }
         for (index, time, what) in due {
             if matches!(what, Relayed::Profile { .. }) {
                 self.note_kit_choice(index, time);
@@ -636,5 +1425,487 @@ impl Game {
             self.relay_to_others(index, &what, time, now);
             self.inputs.push((time, index, what));
         }
+    }
+}
+
+/// Metadata stamp of a JSON table file used to cache parsed tables across matches
+/// without serving stale data if the file is updated or removed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct FileStamp {
+    len: u64,
+    modified: Option<std::time::SystemTime>,
+}
+
+impl FileStamp {
+    fn of(path: &std::path::Path) -> Option<Self> {
+        let meta = std::fs::metadata(path).ok()?;
+        Some(Self {
+            len: meta.len(),
+            modified: meta.modified().ok(),
+        })
+    }
+}
+
+type TableMap<K, V> = std::collections::HashMap<K, (FileStamp, Arc<V>)>;
+
+/// Process-wide cache of immutable parsed JSON bot tables keyed by path (and project when per-map)
+/// and validated against the file's `(len, mtime)` stamp so `Walkers::new` avoids synchronous disk
+/// reads and JSON parsing on repeat match starts.
+struct JsonTableCache<K, V> {
+    entries: std::sync::OnceLock<std::sync::Mutex<TableMap<K, V>>>,
+}
+
+impl<K: Eq + std::hash::Hash, V> JsonTableCache<K, V> {
+    const fn new() -> Self {
+        Self {
+            entries: std::sync::OnceLock::new(),
+        }
+    }
+
+    fn get_or_load<E>(
+        &self,
+        path: &std::path::Path,
+        key: K,
+        load: impl FnOnce() -> Result<V, E>,
+    ) -> Result<Arc<V>, E> {
+        let stamp = FileStamp::of(path);
+        let map = self.entries.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+        if let Some(stamp) = stamp
+            && let Ok(guard) = map.lock()
+            && let Some((cached_stamp, cached)) = guard.get(&key)
+            && *cached_stamp == stamp
+        {
+            return Ok(Arc::clone(cached));
+        }
+        let loaded = Arc::new(load()?);
+        log::debug!("cached bot JSON table from {}", path.display());
+        if let Some(stamp) = stamp
+            && let Ok(mut guard) = map.lock()
+        {
+            guard.insert(key, (stamp, Arc::clone(&loaded)));
+        }
+        Ok(loaded)
+    }
+}
+
+/// The route table a match's bots get (play 17): `var` is `SRP_BOT_ROUTES`,
+/// `mapdata` the mapdata folder ([`routes::Source::choose`]). A file that
+/// fails to load: a warning; no file: one info line until a restart.
+fn route_table(
+    id: u32,
+    var: Option<&std::ffi::OsStr>,
+    mapdata: Option<&std::path::Path>,
+) -> Option<Arc<RouteTable>> {
+    static CACHE: JsonTableCache<std::path::PathBuf, RouteTable> = JsonTableCache::new();
+    let (path, named) = match routes::Source::choose(var, mapdata) {
+        routes::Source::Set(path) => (path, "SRP_BOT_ROUTES"),
+        routes::Source::Default(path) => (path, "bot routes"),
+        routes::Source::Off => return None,
+        routes::Source::Missing => {
+            static SAID: std::sync::Once = std::sync::Once::new();
+            SAID.call_once(|| {
+                log::info!(
+                    "No bot routes: SRP_BOT_ROUTES unset and no {} in the mapdata folder; the bots roam to the exits",
+                    routes::DEFAULT_FILE
+                )
+            });
+            return None;
+        }
+    };
+    match CACHE.get_or_load(&path, path.clone(), || RouteTable::load(&path)) {
+        Ok(table) => Some(table),
+        Err(why) => {
+            log::warn!("Match {id:#x}: {named} not used ({why})");
+            None
+        }
+    }
+}
+
+/// The bushes of `project` a match's bots get ([`foliage::Source::choose`]): `var` is
+/// `SRP_BOT_FOLIAGE`, `mapdata` the mapdata folder. A file that fails to load: a warning.
+fn foliage_of(
+    id: u32,
+    project: &str,
+    var: Option<&std::ffi::OsStr>,
+    mapdata: Option<&std::path::Path>,
+) -> Option<Foliage> {
+    static CACHE: JsonTableCache<(std::path::PathBuf, String), Foliage> = JsonTableCache::new();
+    let path = match foliage::Source::choose(var, mapdata) {
+        foliage::Source::Set(path) | foliage::Source::Default(path) => path,
+        foliage::Source::None => return None,
+    };
+    match CACHE.get_or_load(&path, (path.clone(), project.to_string()), || Foliage::load(&path, project)) {
+        Ok(foliage) => Some((*foliage).clone()),
+        Err(why) => {
+            log::warn!("Match {id:#x}: the bot foliage not used ({why})");
+            None
+        }
+    }
+}
+
+/// The grass of `project`'s level a match's bots get ([`grass::Source::choose_file`]): `var` is
+/// `SRP_BOT_GRASS`, `mapdata` the mapdata folder. A file that fails to load: a warning.
+fn grass_of(
+    id: u32,
+    project: &str,
+    var: Option<&std::ffi::OsStr>,
+    mapdata: Option<&std::path::Path>,
+) -> Option<Grass> {
+    static CACHE: JsonTableCache<(std::path::PathBuf, String), Grass> = JsonTableCache::new();
+    let path = match grass::Source::choose_file(var, mapdata, grass::DEFAULT_FILE) {
+        grass::Source::Set(path) | grass::Source::Default(path) => path,
+        grass::Source::None => return None,
+    };
+    match CACHE.get_or_load(&path, (path.clone(), project.to_string()), || Grass::load(&path, project)) {
+        Ok(grass) => Some((*grass).clone()),
+        Err(why) => {
+            log::warn!("Match {id:#x}: the bot grass not used ({why})");
+            None
+        }
+    }
+}
+
+/// TEST ONLY (`bots/jump_test.rs`, cargo feature `jump-test`): the jump test's reach into the match.
+#[cfg(feature = "jump-test")]
+impl Game {
+    /// Whether tries remain: the match does not end.
+    pub(super) fn jump_test_holds_end(&self) -> bool {
+        self.walkers
+            .as_ref()
+            .and_then(|walkers| walkers.bots.jump_test.as_ref())
+            .is_some_and(|test| test.holds_end())
+    }
+
+    /// A world for the test's burst, asked of the best-linked patched client when the test wants one.
+    pub(super) fn jump_test_burst(&mut self, now: Instant) {
+        let clock = self.clock(now);
+        let wants = self
+            .walkers
+            .as_mut()
+            .and_then(|walkers| walkers.bots.jump_test.as_mut())
+            .is_some_and(|test| test.wants_world(clock));
+        if !wants {
+            return;
+        }
+        let Some(&index) = self.sources(usize::MAX).first() else {
+            return;
+        };
+        if let Some(peer) = self.peers[index].as_mut() {
+            // A world of the present, asked as a round's (`Game::send_requests`): main's 0xF6 says which world (patch 211).
+            send(peer, &ServerMessage::UploadRequest(UploadWanted::Horizon));
+            peer.asked = Some(Asked {
+                at: now,
+                clock,
+                wanted: Wanted::Vote(Round::at(now)),
+            });
+            peer.unanswered_since.get_or_insert(now);
+        }
+    }
+
+    /// An upload came: its rows are logged; true when it answered a burst request.
+    pub(super) fn jump_test_upload(&mut self, time: u32, clock: u32, bytes: usize, body: &[u8]) -> bool {
+        let id = self.id;
+        let Some(walkers) = self.walkers.as_mut() else {
+            return false;
+        };
+        let asked = walkers.bots.jump_test.as_mut().is_some_and(|test| test.upload(time, clock, bytes, body));
+        if asked {
+            log_notes(id, walkers.bots.fix_from_burst());
+        }
+        asked
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::v026g::bots::live_grenades::KitPockets;
+    use super::*;
+    use survarium::v026g::loadouts::{BotEquipment, BotMask, BotRole, BotTier, RusherKit, bot_profile};
+
+    /// [owner-14 row 1] The bots' entry waits while their map is built, and only then: a map ready at the first poll holds
+    /// nothing; one being built holds until it is ready, the countdown begins without them, or the cap passes; released,
+    /// it stays released.
+    #[test]
+    fn the_bots_wait_for_their_map_up_to_the_cap() {
+        let t0 = Instant::now();
+        let at = |s: u64| t0 + Duration::from_secs(s);
+        assert_eq!(MapHold::NotYet.poll(t0, true, true), (MapHold::Released, None));
+        assert_eq!(MapHold::NotYet.poll(t0, false, false), (MapHold::Released, None), "a room's, or the countdown began");
+        let (held, step) = MapHold::NotYet.poll(t0, false, true);
+        assert_eq!((held, step), (MapHold::Holding { since: t0 }, Some(HoldStep::Began)));
+        assert!(!held.released());
+        assert_eq!(held.poll(at(30), false, true), (held, None));
+        let ended = |s, why| (MapHold::Released, Some(HoldStep::Ended { after: Duration::from_secs(s), why }));
+        assert_eq!(held.poll(at(33), true, true), ended(33, HoldEnd::Ready));
+        assert_eq!(held.poll(at(20), false, false), ended(20, HoldEnd::NotTheirs));
+        assert_eq!(held.poll(at(MAP_HOLD_CAP.as_secs()), false, true), ended(MAP_HOLD_CAP.as_secs(), HoldEnd::Cap));
+        assert_eq!(MapHold::Released.poll(at(70), false, true), (MapHold::Released, None));
+    }
+
+    /// What the other bots believe of a bot's weapon: its role's, but the
+    /// rusher's follows the kit it wears (the SMG is an SMG, the SPAS-12 a
+    /// shotgun; A267's bench-only machine gun a rifle, its pistol a pistol),
+    /// and the lowest tier's rusher keeps the shotgun it has.
+    #[test]
+    fn the_rushers_weapon_kind_follows_its_kit() {
+        let kind =
+            |tier, rusher, role| weapon_of(&bot_profile(1, 0, role, BotEquipment { tier, rusher, mask: BotMask::Table }), false);
+        for kit in RusherKit::ALL {
+            let wanted = match kit.worn_in(BotTier::Mid) {
+                RusherKit::Smg | RusherKit::Alt => WeaponKind::Smg,
+                RusherKit::Mg => WeaponKind::Rifle,
+                RusherKit::Pistol => WeaponKind::Pistol,
+                RusherKit::Slug | RusherKit::Helmet | RusherKit::Control => WeaponKind::Shotgun,
+            };
+            assert_eq!(
+                kind(BotTier::Mid, kit, BotRole::Rusher),
+                Some(wanted),
+                "{}",
+                kit.name()
+            );
+            // The others by their role, whatever the rusher wears.
+            assert_eq!(
+                kind(BotTier::Mid, kit, BotRole::Flanker),
+                Some(WeaponKind::Smg)
+            );
+            assert_eq!(
+                kind(BotTier::Mid, kit, BotRole::Support),
+                Some(WeaponKind::Rifle)
+            );
+            assert_eq!(
+                kind(BotTier::Mid, kit, BotRole::Camper),
+                Some(WeaponKind::Sniper)
+            );
+        }
+        assert_eq!(
+            kind(BotTier::Low, RusherKit::Smg, BotRole::Rusher),
+            Some(WeaponKind::Shotgun)
+        );
+    }
+
+    /// The profile of a bot with the owner's kit `new` (or the old pockets) and the pocket store given, built explicitly
+    /// (`bot_profile` follows the process's `SRP_BOT_KIT` and `SRP_BOT_POCKET_STORE`).
+    fn profile_of(
+        role: BotRole,
+        tier: BotTier,
+        new: bool,
+        store: survarium::v026g::loadouts::PocketStore,
+    ) -> survarium::v026g::match_msgs::static_info::MatchProfile {
+        let equipment = BotEquipment { tier, rusher: RusherKit::Smg, mask: BotMask::Table };
+        let kits = survarium::v026g::loadouts::bot_kits_in_stored(equipment, role, new, false, store);
+        let kits = [&kits[0], &kits[1], &kits[2]];
+        survarium::v026g::match_msgs::static_info::MatchProfile::from_loadouts(
+            "bot",
+            0,
+            &kits,
+            survarium::v026g::bot_skills::bot_modifiers(&kits),
+            survarium::v026g::dictionary::Dictionary::shared(),
+            1,
+        )
+    }
+
+    /// How many grenades a life of the profile's first kit throws with the throw key, and in the next life.
+    fn grenades_in_lives(profile: &survarium::v026g::match_msgs::static_info::MatchProfile) -> (u32, u32) {
+        use crate::v026g::drive::key;
+        let Throws::Bot(mut pockets) = Throws::of_profile(profile, Player::Bot, true) else {
+            panic!("a bot's pockets");
+        };
+        let life = |pockets: &mut KitPockets| {
+            let mut thrown = 0;
+            while pockets.throw_grenade(key::GRENADE, 0).is_some() && thrown < 10 {
+                thrown += 1;
+            }
+            thrown
+        };
+        let first = life(&mut pockets);
+        pockets.refill();
+        (first, life(&mut pockets))
+    }
+
+    /// The pockets a bot's profile gives are its kit's, exactly: with the owner's kit only the support carries a grenade,
+    /// and only with four pockets open (gear 13-15), the old pockets give every role two; and a new life has the grenade
+    /// again exactly when the storage behind the slot has it (the store of 100, not the old count).
+    #[test]
+    fn a_bots_pockets_are_its_kits_and_a_new_life_follows_the_storage() {
+        use survarium::v026g::loadouts::{self, BOT_GRENADE, PocketStore};
+        let mut supports_with_one = 0;
+        for role in BotRole::ALL {
+            for tier in BotTier::ALL {
+                // What the owner's kit puts in the pockets the armour opens (`loadouts::bot_pockets`).
+                let equipment = BotEquipment { tier, rusher: RusherKit::Smg, mask: BotMask::Table };
+                let kit = &loadouts::bot_kits_in_stored(equipment, role, true, false, PocketStore::PerLife)[0];
+                let (open, _) = loadouts::pockets(kit);
+                let expect_new: u32 = loadouts::bot_pockets(role, open)
+                    .iter()
+                    .filter(|item| item.name == BOT_GRENADE.name)
+                    .map(|item| item.count)
+                    .sum();
+                assert!(expect_new == 0 || role == BotRole::Support, "{role:?} {tier:?}: only the support carries one");
+                supports_with_one += u32::from(expect_new == 1);
+                let at = format!("{role:?} {tier:?}");
+                let stocked = profile_of(role, tier, true, PocketStore::PerLife);
+                assert_eq!(grenades_in_lives(&stocked), (expect_new, expect_new), "{at}: owner's kit, store of 100");
+                let matched = profile_of(role, tier, true, PocketStore::PerMatch);
+                assert_eq!(grenades_in_lives(&matched), (expect_new, 0), "{at}: owner's kit, storage at the count");
+                let old = profile_of(role, tier, false, PocketStore::PerLife);
+                // The old pockets' frag (`loadouts::BOT_GRENADE`): one, an RGD-5 taking two units of a pocket of two.
+                assert_eq!(grenades_in_lives(&old), (1, 1), "{at}: the old pockets");
+                assert!(matches!(Throws::of_profile(&stocked, Player::Bot, false), Throws::Bot(_)), "{at}");
+            }
+        }
+        assert!(supports_with_one > 0, "some support kit carries the one grenade");
+    }
+
+    /// [Gap 6] The weapon kind and shot reach a world's kit in use and hands slot name: the first kit's AK-74U, the second
+    /// kit's Mosin, the pistol drawn; a bot of a role keeps its role's kind (without `by_data`), a rusher its kit's weapon.
+    #[test]
+    fn the_weapon_in_hands_is_the_kits_slot_the_world_names() {
+        use survarium::v026g::loadouts::Loadout;
+        let dictionary = survarium::v026g::dictionary::Dictionary::shared();
+        let first = Loadout::from_names(dictionary, [(7, "ak_74u"), (10, "tt_33")]).expect("a kit");
+        let second = Loadout::from_names(dictionary, [(7, "mosin_nagant")]).expect("a kit");
+        let profile = survarium::v026g::match_msgs::static_info::MatchProfile::from_loadouts(
+            "human",
+            0,
+            &[&first, &second],
+            [0.0; survarium::v026g::skills::MODIFIERS],
+            dictionary,
+            1,
+        );
+        // The AK-74U's kind and the Mosin's differ: the kit in use decides.
+        assert_eq!(weapon_in(&profile, 0, 7, false), Some(WeaponKind::Smg));
+        assert!(weapon_in(&profile, 1, 7, false).is_some_and(|kind| kind != WeaponKind::Smg));
+        assert_eq!(weapon_in(&profile, 0, 10, false), Some(WeaponKind::Pistol));
+        assert_eq!(weapon_in(&profile, 1, 10, false), None, "an empty slot");
+        assert_eq!(weapon_in(&profile, 3, 7, false), None, "no such kit");
+        assert_eq!(shot_reach_in(&profile, 0, 7), shot_reach_of(&profile));
+        assert!(shot_reach_in(&profile, 1, 7).is_some());
+        let equipment = BotEquipment { tier: BotTier::Mid, rusher: RusherKit::Smg, mask: BotMask::Table };
+        let bot = bot_profile(1, 0, BotRole::Camper, equipment);
+        assert_eq!(held_kind(&bot, 0, 10, false), WeaponKind::of_role(BotRole::Camper.name()));
+        assert_eq!(held_kind(&bot, 0, 7, false), weapon_of(&bot, false), "the start's");
+        // A rusher's kind is its kit's weapon, wherever the hands are.
+        let rusher = bot_profile(2, 0, BotRole::Rusher, equipment);
+        assert_eq!(held_kind(&rusher, 0, 7, false), weapon_in(&rusher, 0, 7, false));
+    }
+
+    /// A profile of a human with a kit change: the first kit has no frag, the second one; with `all_kits` off (the
+    /// switch `avoid.kit_in_use`) only the first is read and a throw key lists nothing, as at c3dc7241.
+    #[test]
+    fn a_humans_second_kit_is_read_only_with_the_switch_on() {
+        use crate::v026g::drive::key;
+        use survarium::v026g::loadouts::{Loadout, POCKET_SLOTS};
+        let dictionary = survarium::v026g::dictionary::Dictionary::shared();
+        let with = |name: &str| Loadout::from_names(dictionary, [(POCKET_SLOTS[0], name)]).expect("a kit");
+        let (first, second) = (with("medkit"), with("rgd-5"));
+        let profile = survarium::v026g::match_msgs::static_info::MatchProfile::from_loadouts(
+            "human",
+            0,
+            &[&first, &second],
+            [0.0; survarium::v026g::skills::MODIFIERS],
+            dictionary,
+            1,
+        );
+        let Throws::Human(mut first_only) = Throws::of_profile(&profile, Player::Human, false) else {
+            panic!("pockets");
+        };
+        assert!(first_only.throw_grenade(key::GRENADE, 0).is_none());
+        let Throws::Human(mut all) = Throws::of_profile(&profile, Player::Human, true) else {
+            panic!("pockets");
+        };
+        assert!(all.throw_grenade(key::GRENADE, 0).is_none(), "kit 1 in use: a medkit");
+        let kit = all.kit(1).expect("the profile has a second kit");
+        all.use_kit(kit);
+        assert!(all.throw_grenade(key::GRENADE, 0).is_some(), "kit 2 in use: the frag");
+        assert!(all.kit(2).is_none());
+    }
+
+    /// On the live game data (`SRP_GAME_DATA`): the 13-15 rusher's P90 and
+    /// Kriss are SMGs too. Run alone:
+    /// `SRP_GAME_DATA=<server-game-data.db> cargo test -p match-server --lib
+    /// -- --ignored on_the_live_data_the_rushers_smgs`
+    #[test]
+    #[ignore = "needs SRP_GAME_DATA, the server's game data"]
+    fn on_the_live_data_the_rushers_smgs_are_smgs() {
+        survarium::v026g::game_data::init().expect("SRP_GAME_DATA reads and passes srp's checks");
+        for tier in [BotTier::Mid, BotTier::High] {
+            for kit in [RusherKit::Smg, RusherKit::Alt] {
+                let profile =
+                    bot_profile(1, 0, BotRole::Rusher, BotEquipment { tier, rusher: kit, mask: BotMask::Table });
+                assert_eq!(
+                    weapon_in(&profile, 0, 7, false),
+                    Some(WeaponKind::Smg),
+                    "{tier} {}",
+                    kit.name()
+                );
+            }
+            for kit in [RusherKit::Slug, RusherKit::Helmet, RusherKit::Control] {
+                let profile =
+                    bot_profile(1, 0, BotRole::Rusher, BotEquipment { tier, rusher: kit, mask: BotMask::Table });
+                assert_eq!(
+                    weapon_in(&profile, 0, 7, false),
+                    Some(WeaponKind::Shotgun),
+                    "{tier} {}",
+                    kit.name()
+                );
+            }
+        }
+    }
+
+    /// With `SRP_BOT_ROUTES` unset a match's bots get the table in the
+    /// mapdata folder; empty or `off`, none; a path, that file.
+    #[test]
+    fn a_match_takes_the_route_table_in_the_mapdata_folder() {
+        let dir = std::env::temp_dir().join(format!("srp-driven-routes-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join(routes::DEFAULT_FILE);
+        std::fs::write(
+            &file,
+            r#"{"format": 2, "routes": [{"level": "level_03", "mode": 2, "team": 1,
+                "lives": 5, "reward": 1.0, "fight": 1.0, "battery": 0.0, "kd": 1.0,
+                "died": 0.2, "points": [[1.0, 2.0], [3.0, 4.0]]}]}"#,
+        )
+        .unwrap();
+        let table = route_table(1, None, Some(&dir)).expect("the mapdata folder's table");
+        let routes = table.for_map(3, survarium::v026g::maps::RuleMode::Batteries);
+        assert_eq!(routes.len(), 1);
+        assert_eq!(routes[0].points.len(), 2);
+        assert!(route_table(1, Some("off".as_ref()), Some(&dir)).is_none());
+        assert!(route_table(1, Some("".as_ref()), Some(&dir)).is_none());
+        assert!(route_table(1, Some(file.as_os_str()), None).is_some_and(|t| t.len() == 1));
+        assert!(route_table(1, Some(dir.join("none.json").as_os_str()), Some(&dir)).is_none());
+        std::fs::remove_file(&file).unwrap();
+        assert!(route_table(1, None, Some(&dir)).is_none());
+        std::fs::remove_dir(&dir).unwrap();
+    }
+
+    #[test]
+    fn json_table_cache_reuses_unchanged_file_and_invalidates_on_change() {
+        let dir = std::env::temp_dir().join(format!("srp-driven-cache-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join(routes::DEFAULT_FILE);
+        let one_route = r#"{"format": 2, "routes": [{"level": "level_03", "mode": 2, "team": 1,
+            "lives": 5, "reward": 1.0, "fight": 1.0, "battery": 0.0, "kd": 1.0,
+            "died": 0.2, "points": [[1.0, 2.0], [3.0, 4.0]]}]}"#;
+        let two_routes = r#"{"format": 2, "routes": [
+            {"level": "level_03", "mode": 2, "team": 1,
+             "lives": 5, "reward": 1.0, "fight": 1.0, "battery": 0.0, "kd": 1.0,
+             "died": 0.2, "points": [[1.0, 2.0], [3.0, 4.0]]},
+            {"level": "level_03", "mode": 2, "team": 0,
+             "lives": 5, "reward": 1.0, "fight": 1.0, "battery": 0.0, "kd": 1.0,
+             "died": 0.2, "points": [[5.0, 6.0], [7.0, 8.0]]}]}"#;
+        std::fs::write(&file, one_route).unwrap();
+        let first = route_table(1, None, Some(&dir)).expect("first load");
+        let second = route_table(2, None, Some(&dir)).expect("cached load");
+        assert!(Arc::ptr_eq(&first, &second), "unchanged file should hit cache");
+        assert_eq!(first.len(), 1);
+        // Modifying the file invalidates the cache stamp and parses the updated table.
+        std::fs::write(&file, two_routes).unwrap();
+        let third = route_table(3, None, Some(&dir)).expect("reloaded after edit");
+        assert!(!Arc::ptr_eq(&first, &third));
+        assert_eq!(third.len(), 2);
+        std::fs::remove_file(&file).unwrap();
+        assert!(route_table(4, None, Some(&dir)).is_none());
+        std::fs::remove_dir(&dir).unwrap();
     }
 }

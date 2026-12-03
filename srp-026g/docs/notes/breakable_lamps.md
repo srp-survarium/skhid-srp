@@ -118,6 +118,260 @@ Build this resource-porter pack into
 `$SKHID_PACKS_DIR/breakable-lamps-2`, then use `release/build-content` normally.
 No release patch is assembled by the authoring tools.
 
+## Bottles
+
+The owner (2026-11-26, `2026-11-26-03-48-25.png`: School's round table at
+17.0, 19.5, 33.7): "there are bottles in school which can be breakable". The
+three `props/kitchen/bottle_vodka` there (two lying, one standing, within
+0.3 m of one another) are fixtures of the project's lamp table, as a lit
+tube is: the intact visual alone, no broken model, no lights. Their
+collision is `glass` (the model's `coll_GLASS_s`, material 29), the
+project's `break_material`, so a break plays School's glass pair (bullet x
+glass) along the bottle (0.3 m: two bursts, its longest local axis).
+
+That spray reads as a break on a lamp up by the ceiling, not on a bottle at
+arm's length (the owner, 2026-11-26: "it looks like it disappears instead of
+shattering", "there should be proper shards and destruction of the
+bottle"). A bottle breaks into eight shards, its row's loose pieces of kind
+`shard` ("Loose pieces"): pack `bottle-shards@1`
+(`scripts/bottle-shards/make_pack.py`) cuts the bottle's surface (49
+vertices, 58 triangles, flat sides 17 cm tall) to triangles of at most 2 cm,
+each vertex's position, UV and three attribute vectors interpolated, and
+groups them into the neck and seven body pieces (the nearest of two rings
+of points, jittered a triangle so the edges are jagged), each doubled with
+its winding reversed and its vectors negated so it shows from either side,
+its origin its centre. The list places the shards after the project's last
+visual (no index an earlier list bound moves), as the bottle but at each
+one's centre.
+
+The bottles' collision objects (`collision`, `walker_collision`) are taken
+out of the projects ("after that there should be nothing on the table and
+bullet holes should disappear"): a hidden bottle's would stay, the glass
+hits playing in the air and a player bumping into nothing. A shot breaks a
+fixture its ray crosses, clipped at the first collision it hits, which is
+now the table's; no glass mark is ever drawn on a bottle.
+
+`scripts/content-edit/breakable-bottles-1.json`, made by
+`scripts/breakable-lamps/make_bottles.py`, adds the rows `bottle0..2` (in the
+order of the project's visuals) to `srp_lamps/lamps` of School's 21
+projects (day, evening and rain: modes 2 to 5, 5b, Free for All's 8 and
+Artefact Hunt's `_ah`) and School v0.21's 10 (`ported/v021d/` copies of the
+model, their own bounds); the lobby's two bottles stay (no lamp table). A
+row's box holds the model's origin too, its base 5 mm under the mesh, as
+`check_built` reads a fixture's placement inside its box. Bottles stay out
+of `make_edits.py`'s lamp rule (`PARTS`), which merges touching models into
+one fixture: one shot would break all three. `BOTTLES` lists the models for
+`check_built`. The list is the manifest's last edit row: its indices are
+those of the final `render_visuals` (authored over a quick build's patch on
+players' files), and build-content's lamp check refuses a build where a
+later list moves them.
+
+The table is named, so its fixtures' order in the history is its keys' CRC
+order: the bottles take places among the lamps, and these maps' worlds save
+three lamps more (`simulation_changes.tsv`). Their collision gone, a bullet
+through a bottle is no longer stopped or slowed by its glass.
+
+## Rows of their own
+
+A row may say its own `break_material`, `effect_material` and `leftover`
+over the table's (each left out: the table's): a skeleton's cap among
+Vostok's lamps marks as stone and leaves its body, a tin can among School's
+plays its metal hit, a wash-stand tank among Rudnya's figures says glass
+(`lamps.rs`'s `Look`, one a row). The client's marks rule is a row's: a mark
+of a row's material inside its bounds is skipped while its leftover says so.
+`check_built` reads a row's leftover against its fixture (a figure's body,
+every other glass). The later lists below add rows to tables an earlier list
+made, their new visuals at the end of `render_visuals` (`content_edit.py`'s
+`add_entry` with `"at_end": true`: Rudnya's Research projects end in two
+transmitter slots at one place, which `"after"` would match twice), by
+`scripts/breakable-lamps/fixtures.py`; entries alike across a level's
+projects are one, its files `projects/<level>/*/client_project`.
+
+## Skeleton caps on every map
+
+The owner (2026-11-27): the cap on every map, not Rudnya's alone.
+`skeleton-cap-2.json` (`scripts/skeleton-cap/make_other_edits.py`) makes
+every other sitting skeleton a row of its project's lamp table,
+`skeleton_cap<k>`, as Rudnya's (below, "Loose pieces"), its look stone and
+leftover body of its own: Vostok (1), Chemical Plant (2), the Fort (1), the
+three Londons (4 each), v0.11's Vostok and Chemical Plant (2 each), v0.21's
+Vostok, Chemical Plant and Fort; 132 projects. Pack `skeleton-cap@2` adds
+the v0.11, v0.32 and v0.42 copies of the skeleton (the same cap; v0.11's two
+LODs), version 1's models the same bytes.
+
+## Kitchen ware
+
+The owner (2026-11-27, "shoot the can"): `kitchen-ware-1.json`
+(`scripts/kitchen-ware`) makes the maps' small kitchen things rows of their
+projects' tables, their collision objects out (as the bottles'), 137
+projects:
+
+- whole things, `ware<k>`: School's tin cans (3, and v0.21's), the teapots of
+  Mamayev Kurgan (stock, v0.21) and the three Londons, Rudnya's wash-stand
+  tanks (2: stock, v0.21, v0.69), v0.11 Vostok's can, teapot and pan. The
+  intact visual is the map's; the loose piece pack `kitchen-ware@1`'s
+  `srp_<name>_loose`, the whole model (every LOD) about its LOD0 bounds'
+  centre, of kind `ware` with its capsule in the row (`half`, `radius`,
+  `axis`: along the bounds' longest side, its radius the mean of the other
+  two half sides; a can's 6 + 10 cm along y). The client turns the body so
+  its capsule (the body's X) lies along that axis (`WareAxis`) and draws the
+  visual back from it (`PieceKind::drawn`). `LoneBody::ware_shot` throws it
+  2.2 m/s up and 2.6 m/s along the shot's level direction with 10 rad/s of
+  tumble (some 1.5 m from a table), `ware_kicked` 1.9 and 2.3 after; a shot
+  within its capsule's half length knocks it on. Its break is the bullet's
+  hit of its own collision material (17, thin metal; the pan's 18).
+- ceramic, `ceramic<k>`: Rudnya's three clay jugs and its pot (stock, v0.21,
+  the v0.69 port's jug), the bottle's surface and material: eight shards
+  each (`bottle-shards`' cut: 2 cm triangles, two-sided, its seeds spread
+  over the surface by `far_seeds`), kind `shard`, its break bullet x glass.
+  Every jug is placed at scale 1.225; a loose piece's seat is rigid, so its
+  shards are cut from the mesh at that scale (`SCALE`) and placed unscaled.
+
+Rudnya's projects have 35 pieces (a cap, 32 shards, 2 tanks), v0.21 Rudnya's
+43.
+
+## Vector's capsules
+
+`lab-capsule-glass-1.json` (`scripts/lab-capsule`): Vector Laboratory's four
+glass capsules (`props/chemicalflaskcentre/lab_flask`, 3.7 m tall, the lower
+floor) are glass tubes of two halves, the capsule's front and its door, a
+model of its own beside it (`lab_flaskdoor`; the owner, 2026-11-27: "only
+one wall, even if I shoot another"). Each half is a row of its project's
+table (18), `capsule<k>` and `door<k>`. Its bounds are the glass's
+(`capsuleglass_s`, a cylinder's segment of radius 0.70 m, 0.61 to 3.07 m up
+in the capsule: a shot at the frame below is no hit); the intact visual the
+model, the broken one pack `lab-capsule-glass@1`'s `srp_<model>_broken`
+(every LOD's glass surface out of its settings) placed as it; the glass's 16
+shards its loose pieces, cut to 20 cm triangles jagged by up to 6 cm, some
+40 cm a piece, a few hundred triangles each. The table's look: bullet x
+glass along the glass's height (ten bursts), leftover glass: the glass
+collision stays, as a lamp's, unmarked.
+
+A shard is of kind `pane_shard` (`PieceKind::PaneShard`): its row gives its
+glass's level outward normal there (`out_x/y/z`, from the cylinder's axis,
+fitted to the glass: `make_pack.py`'s `axis_of`) and its long side
+(`along_x/y/z`, its points' principal axis), both in its model's frame. Its
+body (`ShardSize::Pane`: a capsule 50 cm long of radius 2 cm, 1.5 kg;
+glass's grip) lies along the shard (`pane_frame`: the body's X along it, its
+Z out) and `LoneBody::pane_shattered` drops it out of the frame: 1.3 m/s
+out, 0.4 up, 0.3 along the shot, toppling outward at 2 rad/s. The first
+build threw them as a bottle's, the body's X the model's whatever the shard
+and 1 m/s along the shot (the owner: "they fall too slowly and not all glass
+breaks"): into the tube, its glass's collision kept them up. Vector's
+projects have 128 pieces (the most) and bind 473 objects.
+
+## Vector's jars
+
+`lab-jars-1.json` (`scripts/lab-jars`; the owner, 2026-11-27, of the racks
+of jars on Vector's lower floor: "I expected those one"): Vector's racks
+(`props/lab/chemical_flask`, five a project) hold ten glass jars each, 36 cm
+across and 1.06 m tall, on rods, one surface (`windows_broken_s`) of ten
+closed parts. The list sets each rack visual's names to pack
+`lab-jars@1`'s `srp_chemical_flask_frame` (the rack without its glass; its
+collision object, the rack's, keeps the jars' glass) and makes each jar a
+row, `jar<r>_<k>` (rack r in the project's order, jar k by its centre, x
+then z): its bounds 1 cm larger, its glass line its axis, the jar alone
+(`srp_chemical_flask_jar<k>`) drawn while intact and its stump
+(`_broken`: its bottom under a jagged rim 6 to 22 cm high) while broken,
+both at the jar's centre. Its loose pieces are the glass over the rim as five
+shards (`_glass<j>`: strips around the jar, its seeds around its wall at one
+height; the owner: "jar racks don't have shards"), of kind `pane_shard`, out
+from the jar's axis. The racks' collision objects take the pack's
+`srp_chemical_flask_collision`: the rack's without its jars' ten glass
+capsules (the owner: "glass bullet holes are left", "even though glass was
+destroyed": a jar's capsule reached 18 cm over the jar, past its bounds, and
+stayed once it broke). A bullet breaks a jar on its way through, to what is
+behind. Vector has 157 rows and 378 pieces a project.
+
+A shard knocked again (a shot within its reach, a blast) plays its
+fixture's hit once at it, its look's (`Piece::look`: glass on a shard, metal
+on a can, stone on a cap): at most four a shot or a blast (the owner:
+"hitting shards doesn't make glass sound").
+
+A pane shard bursts out of its glass (`pane_shattered`: 5 cm out at once,
+clear of the glass's collision, 1.6 to 2.8 m/s out, a throw of its own from
+its place's `scatter`) and lands with its own grip (`PANE_GRIP`: held near
+the ground under 1 m/s, some 30 cm of skid); a loose body steps up to 0.1 s
+a frame (`LONE_SUBSTEPS`), real time down to 10 frames a second (the
+owner: "they drop slowly and just lie on ground").
+
+A project keeps 384 pieces (`MAX_PIECES`, `MAX_LOOSE`), each a pose of some
+100 bytes (`Perch`); only a piece in the air has a body (`Bodies`, 128 of
+some 290 bytes: `MAX_FLYING`). A piece that would take off while every body
+flies waits where it is (struck, on its seat) for one to land. The first
+build gave every piece a body, and 128 pieces were the most the registry's
+plan (built on the main thread's 1 MB stack) could hold.
+
+## Vector's windows
+
+`vector-windows-1.json` (`scripts/vector-windows`; the owner, 2026-11-27, of
+the boiler room's metal-framed glass: break it as the capsules): Vector's
+glazed partitions are no model of their own but the surface `glass_s`
+(`tiled/window/glass`) of its building `level/07/base_a`, a render visual at
+the origin of each of its 18 projects (no other map has it); their glass's
+collision is the building's collision object's (`coll_glass`). The
+building's vertical glass stands in 23 bays: the boiler room's partitions
+(z -27.5, x 68.1), the back wall's high windows (z -31.5), two more; each
+part two-sided (a quad and its twin 2 cm off), a bay the vertical parts of a
+plane meeting along it (`make_pack.py`'s `bays`). Its flat glass (tabletops,
+the floor's) stays as it is. The list sets the building visual's names to
+pack `vector-windows@1`'s `srp_base_a_frame` (the building, its `glass_s`
+the flat glass alone, every other surface as it is: 5.6 MB) and makes each
+bay a row, `pane<k>`: its bounds 3 cm off its plane and 1 cm along it, its
+glass line its height through its middle, the bay alone
+(`srp_base_a_pane<k>`) drawn while intact and what its frame keeps
+(`_broken`: each part's glass 1 to 7 cm in from its edges, jagged, a part
+and its twin alike) while broken, both at the bay's centre. No pieces
+(Vector's projects have the most); the game's glass burst is its break, the
+glass's collision stays (leftover glass). Vector has 180 rows a project.
+
+## Bells
+
+School's wall bells (`props/electric/bell_school`, four a project, School's
+21, v0.21's 10 and v0.69's 5) ring when shot (the owner, 2026-11-27: "should be
+directional and just once or every n seconds"). `school-bells-1.json`
+(`scripts/school-bells/make_edits.py`) adds rows `bell<k>` of `"reaction":
+"ring"` and `"ring_every": 4`: the bell's bounds (2 cm larger) and its middle
+(the glass line), no visual, no piece, no light. A ring row is no fixture of
+the history: `LampCount` counts the breaking rows (a table of bells alone is
+refused). Its `model::Bell` is `Silent`, `Due` (a shot or a blast reached
+its bounds since the last frame) or `Rang { at }`; a strike within
+`ring_every` of its ring is not heard (a burst's next bullets, a bullet
+resimulated after a rollback). The frame (`game_world.after_move`, on the
+game's thread, outside the registry's lock) plays each due bell's ring at its
+middle, a point sound of the world's scene (`GameWorld::play_sound_at`, as
+the corpse shot's): heard from where the bell is, by everyone near (each
+client its own bullets' and blasts', as it draws them). School's and v0.21's
+bells have no collision: the ray reaches their bounds on its way to the wall.
+
+School (v0.69)'s bells are 0.69d's: the same four places, the same stock model
+with its collision (`metall_thin`, cgroup 8, cmask 16; 0.69d has no sound,
+script or object of its own at a bell: a shot plays the metal's hit, as in
+0.26g), so the ray stops on the bell, inside its bounds. Its converter merged
+three of the four render visuals into clusters of models alike
+(`v069d_school/srp_cluster/...`) and kept every collision object, so
+`make_edits.py` takes a bell from its collision object where no render visual
+of it stands within 5 cm. Until it did, the port's projects had no ring rows
+at all: the list was made before the port and named School's and v0.21's
+projects alone, so a shot bell played only the metal's hit.
+
+The ring is one of ten takes, each the collection
+`sounds/collections/props/school_bell_srp/ring_<k>` (`RING_TAKES`, asked at
+the first frame of a project with bells; a take missing is silent and the
+log says so), pack `school-bell@1` (`scripts/school-bells`): a wrecked
+Soviet electric school bell, synthesized (`synth.py`, the owner: "give me
+many versions, this should sound post-apocalypse like"; no build of the game
+has a bell): a dying battery, a rusted dome, bad contacts, a cracked dome, a
+bent dome, far down the corridor, a cold start, a drowned one, an old one
+still working, a dent mid-ring (the owner kept all of synth.py's but its
+single clang and stuck hammer). Which take is the shot's (the owner,
+2026-11-27: "can be w/some randomness, so everyone hears the same one"):
+`model::shot_seed`, a bullet's start (a blast's centre) to the centimetre,
+mixed with the bell's row (`bell_seed`: each bell of a blast its own), the
+same in every game that simulates the shot and in a rollback's; the first
+strike of a frame is the one heard. Vorbis mono, the stock metal hit's
+options (3D, the `material_hit` preset: heard to 35 m).
+
 ## Room probes
 
 In a ported map most of a room's light is its environment probe's, whose
@@ -253,7 +507,8 @@ remove takes that id out. The particle object is the same again (insert
 transform through `scene_renderer::play_particle_system` and, when it has a
 track (+160h), registers its tick with the scene; its remove takes the
 instance out and unregisters the tick. The registry calls each kind's own
-two methods, and never the renderer directly.
+two methods, and the renderer directly only to move a loose visual's model
+(Loose pieces).
 
 The native insertion hook is `simple_game_project::insert` (0x285750): ECX
 is the project, its first stack argument the physics world. Scene +98h is
@@ -342,6 +597,72 @@ transition as a bullet's, under the same lock, into the same bullet history:
 rollback, resimulation and late joins agree, and only the first break of a
 fixture plays its shards and sound (none on a manager without a renderer).
 
+## Loose pieces
+
+A fixture can have a piece that comes off when it breaks: Rudnya's sitting
+skeleton's cap (the owner, 2026-11-26: "shooting this helmet should make it
+fly off", "similar to caps flying off dead ppl"). A row's optional `loose`
+table names its visuals, `{ "cap0": { "index": n } }`. The rest of the row is
+a fixture's: its bounds are the cap's (a shot at the skeleton's legs is no
+hit), its intact visual the skeleton, its broken one the skeleton without the
+cap, both placed alike. The piece is a model of its own whose origin is its
+centre, placed as the skeleton but at that centre: its seat. Content:
+`scripts/skeleton-cap` (pack `skeleton-cap@1`: the cap is the part of the
+skeleton's cloth textured from its atlas' top right block, in every LOD;
+edit list `skeleton-cap-1.json`: Rudnya and its v0.21 and v0.69 ports, 33
+projects, a fixture for each sitting skeleton, two on v0.69's; the skeleton's
+collision is stone, so its pair is bullet x stone). `check_built` checks a
+figure's bare model and its piece (`FIGURES`).
+
+A figure's table says `"leftover": "body"` (a lamp's leaves it out, `"glass"`):
+the collision left after the break is the figure's own, which its broken model
+still covers, not glass hanging in the air. Its break material's marks inside
+a fixture's bounds are skipped only while the fixture is intact (they would
+be on the cap, and stay in the air once it flies) and drawn once it is broken:
+the skull's collision box (17 x 16 x 22 cm) lies almost wholly inside the
+cap's bounds, so a rule without the state left the bare skull unmarked but
+for its face (the owner, 2026-11-26). This rule reads the condition; a mark a
+rollback to intact leaves stays, under the cap, and late joins carry none.
+
+The piece is drawn while its fixture is broken. Its flight is
+`lamps::model::Flight`, one machine per piece: `Seated`, `Struck` (broken by a
+push this client saw: a bullet's ray, or the direction from a blast's centre),
+`Kicked` (off its seat, struck again where it was), `Flying` and `Lying`;
+how it flies is its `kind` (`PieceKind`): `headwear` (the default, the cap),
+`shard` (a bottle's: `ragdoll::LoneBody::shattered`, a capsule 9.4 cm long
+of 50 g thrown 1 m/s up, 1.2 m/s out from the glass's middle and 1.5 m/s
+along the shot, `shard_kicked` after; a shot within 6 cm knocks it on),
+`pane_shard` (Vector's capsule glass, "Vector's capsules") or `ware` (a
+whole thing, "Kitchen ware"). A project has at most 384 pieces (Vector's
+378), 128 of them in the air at once, and 96 level rays a frame for them. A
+break strikes the fixture's pieces under the bullets' lock; a later bullet
+whose segment passes within 14 cm of a flying or lying piece's centre, or a
+blast whose splash reaches its centre, kicks it on (the owner, 2026-11-26:
+the cap is "a thing that flies around the map"): it has no collision, so the
+ray goes on to what is behind it, and the next frame launches it from where it
+is as `ragdoll::LoneBody::kicked` (2.5 m/s up and along the push, 8 rad/s of
+tumble: about 2.4 m along the ground); each frame (`game_world.after_move`, the workers joined) steps them by
+the real time (`vostok::clock::FrameClock`) against the level the ragdolls
+use (`ragdoll::GameLevel`, 32 rays a frame), and the condition the history
+holds wins: an intact fixture's piece is seated again (a rollback), a broken
+one's that no push of this client's struck (a late join, a load) drops off
+its seat. The flying body is a corpse's headwear's (`ragdoll::LoneBody::
+shot_off`): the same capsule (half 0.04 m, radius 0.10 m, 1 kg), 0.8 m/s up,
+0.5 m/s along the push's level direction, a tumble of 3 rad/s about up x
+away, the same contacts, friction and rest. Only the condition is in the
+world; the flight is each client's own drawing.
+
+The registry draws a loose visual (`ProjectPlan::loose_visual`,
+`Presentation::placement`) by writing its place into the visual's own
+transform (+4h, the 16 floats the native insert gives
+`scene_renderer::add_model`), so an add, the native one included, draws it
+there. One drawn already is moved by `scene_renderer::update_model` with the
+visual's model reference (`[+44h]+108h`) and its scene's (`game_scene+4`, the
+renderer `[[+9Ch]+5360h]+200064h`), as the visual's insert names them
+(0x285FA0). Before its first add its model is made movable (+115h, as
+`weapon::on_show` makes a gun's): the renderer treats a model without it as
+static (0x172C4B). Detach gives the visual back its own transform.
+
 ## Locking
 
 `Lock` serializes worker transitions: a fixture breaks once, and only that
@@ -397,14 +718,19 @@ The native snapshot envelope, hashing and server forwarding already preserve
 the bullet blob. This keeps lamp state through rollback, late joins, resyncs
 and replay snapshots without a new server packet or server-side map table.
 The reader's `{begin, cursor, byte_count}` is bounded before reading the suffix;
-wrong magic/count or truncated data is rejected before changing any lamp.
+a world's history that is not this map's (none, another fixture count, wrong
+magic or truncated) changes no lamp: the load goes on with the lamps as they
+were and a line in `srp_patches.log`, and this game's next world, which differs
+from the others' by them, is resynced. The world check (the server's and patch
+87's) takes any history of 1 to 256 fixtures, or none: it does not have the map's
+lamps, so the bound is the game's own load.
 Invalid project metadata is rejected before any native vtable changes.
 Metadata naming objects the map does not have (a visual index past the
 map's visuals or of another kind, a light or ambient light position none or
 two of the map have, one object bound twice) leaves that project without lamps, with the
 game's own vtables, and logs the reason to `srp_patches.log`: every client
 loads the same content, so all agree. Malformed metadata still aborts.
-History errors are reported after releasing the registry lock.
+A history that is not this map's is logged after releasing the registry lock.
 
 `simulation_changes.tsv` has a `next` row: older recordings must be refused by
 the release that ships this. Release revision and minimum-client gating remain

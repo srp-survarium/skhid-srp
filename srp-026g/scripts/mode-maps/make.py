@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """make.py: Freeze Tag and Artifact Hunt on every map a team mode is played on (the owner,
 2026-11-21: "make sure freeze tag is playable on all non FFA-only maps", "let's add artifact hunt
-to all other non FFA-only maps too"; docs/notes/freeze-tag.md and artefact_hunt.md, "Maps").
+to all other non FFA-only maps too"; docs/notes/freeze-tag.md and artefact_hunt.md, "Maps"), and
+Catch the Artifact on every Free for all map (docs/notes/catch-the-battery.md).
 
 usage: python3 -I make.py --base <folder> --mapdata <folder> [--write <content-edit folder>]
            [--pack <packs>/artefact-hunt-maps-<v>]
+       python3 -I make.py --catch-battery --base <folder> --mapdata <folder> [--write <content-edit folder>]
 
 --base   the files as a build of release/content.tsv without these lists and their pack leaves them, at their game
          paths (`srp-game-data get` of a build of the manifest): gameplay/db_static_dictionaries, the
@@ -49,6 +51,53 @@ A map that is gone keeps its row, its id given to no other.
 Both lists run after artefact-hunt-1.json and before client-dictionary-1.json, as Freeze Tag's and
 Artifact Hunt's own. Their maps_dict rows go after the dictionary's last row (artefact-hunt-1's), each
 after the one before (add_entry: no row count to keep in step when a pack adds rows).
+
+--catch-battery writes catch-the-battery-maps-1.json alone (no pack), from a --base that has every Free
+for All and Artifact Hunt list of release/content.tsv applied and not this one, and the --mapdata of each
+Free for All project (`mapdata-dump --project level_01/day_8 ...`):
+
+- Catch the Artifact (mode 19; Catch the Battery until revision 81), on every map maps_dict gives a Free
+  for All config (mode 8) whose project the data has, in its weathers, the maps played with a twist only
+  too (a mode-19 map has no twist): a copy of the Free for All config under
+  gameplay/game_modes/catch_battery/ (the same file name), playing its Free for All project unchanged:
+  mode 19, ui.icon 11 (SrvGameModeIcons frame 12), the mode's names (st_mode_19_name,
+  st_mode_19_description), the rule's CTB_PARAMETERS in place of the kill target (kills_to_win), no
+  srp_twists_only, its rule classes CTB_RULES; its maps_dict row of ids.tsv (CTB_FIRST_ID for the
+  first). Free for All's own configs and projects are not touched. Its rows go after the dictionary's
+  last row.
+- The artefact: mode.catch_battery.item {model, particle_idle, carrier_particle, carrier_particle_fp,
+  usable_radius, drop_lift}, Artifact Hunt's own (AH_TEMPLATE's mode.artefact_hunt.item: the pack
+  artefact-hunt's assets, named, never copied).
+- Where it appears: mode.catch_battery.spawners[] {position}, 1 to CTB_MAX_SPAWNERS, the artefact's
+  origin where it lies (it lies still there, upright, as Artifact Hunt's): every place the game puts
+  one, no fallback at run time.
+  - A map with Artifact Hunt (the same level and weather, else the same level's day; its project in the
+    same level folder, frame_offset none against the Free for All project): Artifact Hunt's own spawn
+    points (the pack's fitted ones, 0.46c2's on the stock levels, the stock level's on the ports).
+  - Else (the STALKER ports): places by Free for All's own points, OFFSET_M from one in eight ways, on
+    the floor it stands on (the item's drop_lift over it), at least APART_M from every Free for All
+    point, one a point at most, spread SPREAD_M apart, at most CTB_PLACES.
+  - Never the battery search spawners. Artifact Hunt took them on the ported maps once
+    (artefact-hunt-maps@1 and @2, revision 72, each spawner's spawned_item lifted by drop_lift) and some
+    could not be taken (the owner, 2026-11-23: "not where batteries are"). A battery is a rigid body: put
+    at its spawner it falls, rolls and settles, and the native use takes it by its own use shape from
+    wherever it came to rest. The artefact does none of that: it lies exactly at the point, and the take
+    needs the view ray into its 0.3 m sphere within 2 m of the eye with the level clear before it. So a
+    spawner point in the air, inside a crate, shelf or wall, under a slab or in an anomaly is a battery
+    place and no artefact place. The proof below over every battery spawner of the 13 ported maps' battery
+    search projects (their item's point lifted by drop_lift, on the same levels' Free for All floors,
+    revision 81, 2026-12-03): 50 of 538 refused, 25 EMBEDDED (in or against a shelf, crate or wall the
+    battery falls out of), 20 IN A KILLING ZONE (Vostok's antenna corridors and electric anomaly, School's
+    fruit cloud: a battery is carried out of it, the artefact must be taken in it), 5 OUT OF REACH (London:
+    no free stand whose eye's line reaches it within 2 m); 6 to 8 a map on Vostok (v0.21, v0.11, v0.69),
+    School v0.21, London (v0.32, v0.42), 5 on Chemical Plant v0.21. On the stock levels' battery search
+    projects 12 of 314.
+- Every place passes pickup.py's proof (`Map.refusal`: on the map, in no killing zone, lying on a
+  surface, not embedded, in reach of a free stand's eye at both eye heights of a pose with a clear line)
+  and lies at least APART_M from every Free for All spawn point (a body spawned there would stand on
+  it). An Artifact Hunt point that fails goes to the nearest place within NUDGE_M that passes (said),
+  else it is left out (said); a map left with no place stops the build with its map, the coordinates
+  and the reasons.
 """
 import argparse
 import copy
@@ -63,7 +112,9 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'research-mode'))
 sys.path.insert(0, str(HERE.parent / 'artefact-hunt'))
+sys.path.insert(0, str(HERE))
 import bcw  # noqa: E402
+import pickup  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location('ah_make_pack', HERE.parent / 'artefact-hunt' / 'make_pack.py')
 ah = importlib.util.module_from_spec(_spec)
@@ -71,12 +122,34 @@ _spec.loader.exec_module(ah)
 research = ah.research
 
 FT_EDITS, AH_EDITS = 'freeze-tag-maps-1.json', 'artefact-hunt-maps-1.json'
-PACK_ID, VERSION = 'artefact-hunt-maps', '3'
-FT_MODE, AH_MODE, TDM = 12, 13, 4
+CTB_EDITS = 'catch-the-battery-maps-1.json'
+PACK_ID, VERSION = 'artefact-hunt-maps', '5'
+FT_MODE, AH_MODE, TDM, FFA, CTB_MODE = 12, 13, 4, 8, 19
 FT_ICON = 4
+# Catch the Artifact's loading-screen icon (SrvGameModeIcons frame 12).
+CTB_ICON = 11
+# Its rule's parameters (docs/notes/catch-the-battery.md, "The exe"): the artefacts (the most a
+# match plays), the held seconds that win, one artefact for every this many players begun, the
+# seconds an artefact nobody carries lies before it appears elsewhere. The server's
+# reading of them is survarium::v026g::catch_battery::Params.
+CTB_PARAMETERS = {'victory_items_count': 3, 'seconds_to_win': 180, 'players_per_battery': 6, 'return_after_s': 60}
+# Its rule classes, in the world's order: the time rule, the respawn rule, the mode's rule (class
+# 482), the kd stats. The one place they are set for its configs; the server's are
+# survarium::v026g::catch_battery::RULE_CLASSES, and it refuses data whose differ.
+CTB_RULES = [93, 91, 482, 94]
+# The most places a Catch the Artifact config lists (catch_battery_rule's bound), and the most the
+# places made by Free for All's points come to.
+CTB_MAX_SPAWNERS, CTB_PLACES = 64, 16
+# The places made by Free for All's points (a map without Artifact Hunt): OFFSET_M from a point, at
+# least APART_M from every point (every place: a body spawned there would stand on it), SPREAD_M apart;
+# an Artifact Hunt point that fails the proof moves at most NUDGE_M.
+OFFSET_M, APART_M, SPREAD_M, NUDGE_M = (2.5, 3.5), 1.5, 12.0, 1.0
+# The item keys a Catch the Artifact config takes of Artifact Hunt's (patch 270 reads them).
+CTB_ITEM = ('model', 'particle_idle', 'carrier_particle', 'carrier_particle_fp', 'usable_radius', 'drop_lift')
 # The first ids of a mode ids.tsv has none of: past Artifact Hunt's 300-326, over a byte (exe patch
-# 154); Freeze Tag's apart, with room for Artifact Hunt's to grow.
-AH_FIRST_ID, FT_FIRST_ID = 327, 400
+# 154); Freeze Tag's apart, with room for Artifact Hunt's to grow; Catch the Artifact's past every id
+# taken on 2026-12-01 (552, Vostok Radar Station v0.69's Free for All).
+AH_FIRST_ID, FT_FIRST_ID, CTB_FIRST_ID = 327, 400, 600
 IDS = HERE / 'ids.tsv'
 IDS_HEADER = ('# The maps_dict id of each (level, weather, mode) these lists ever gave, never moved nor given again\n'
               '# (make.py appends a new map\'s; a map that is gone keeps its row). Tabs: level weather mode id config\n')
@@ -150,7 +223,7 @@ class Ids:
         if (*key, mode) in self.kept:
             return self.kept[(*key, mode)]
         mine = [row[3] for row in self.rows if row[2] == mode]
-        map_id = max(mine) + 1 if mine else {FT_MODE: FT_FIRST_ID, AH_MODE: AH_FIRST_ID}[mode]
+        map_id = max(mine) + 1 if mine else {FT_MODE: FT_FIRST_ID, AH_MODE: AH_FIRST_ID, CTB_MODE: CTB_FIRST_ID}[mode]
         while map_id in self.used:
             map_id += 1
         row = (*key, mode, map_id, cfg)
@@ -168,7 +241,7 @@ def listed_ids():
     """The maps_dict ids the other edit lists give."""
     ids = set()
     for path in EDITS_DIR.glob('*.json'):
-        if path.name in (FT_EDITS, AH_EDITS):
+        if path.name in (FT_EDITS, AH_EDITS, CTB_EDITS):
             continue
         for ops in json.loads(path.read_text(encoding='utf-8')).values():
             for op in ops if isinstance(ops, list) else []:
@@ -229,6 +302,211 @@ def freeze_edits(team, anchor, ids):
         f'ui.icon 4, no ticket rule), maps_dict {spans(r[0] for r in rows)}. Generated by '
         'scripts/mode-maps/make.py, after artefact-hunt-1.json (its rows after that list\'s last).')
     return edits, rows
+
+
+# ---- Catch the Artifact --------------------------------------------------------------------
+
+def free_for_alls(base, dictionary):
+    """{(level, weather): (cfg, mode)} of the maps_dict configs of Free for All (mode 8) whose project the
+    data has."""
+    maps = {}
+    for entry in dictionary:
+        path = base / (MODES_DIR + entry['cfg_mode_name'])
+        if not path.exists():
+            continue
+        mode = bcw.loads(path.read_bytes())['mode']
+        making = mode.get('match_making_params', {})
+        if mode['mode'] != FFA or not (base / project_file(making.get('map_name', ''))).exists():
+            continue
+        key = (making['map_id'], making['map_weather_id'])
+        if key in maps:
+            sys.exit(f"level {key[0]} weather {key[1]}: two Free for All configs, {maps[key][0]} and {entry['cfg_mode_name']}")
+        maps[key] = (entry['cfg_mode_name'], mode)
+    return maps
+
+
+def hunts(team):
+    """{(level, weather): (cfg, mode)} of the Artifact Hunt configs (mode 13) whose project the data has."""
+    return {key: modes[AH_MODE][1:] for key, modes in team.items() if AH_MODE in modes}
+
+
+def hunt_points(base, hunted, key, project):
+    """The Artifact Hunt spawn points of the level and weather `key` (else of the level's day) when its
+    project lies in the Free for All project's level folder and the same frame: (cfg, points), or None."""
+    for at in (key, (key[0], 1)):
+        if at not in hunted:
+            continue
+        cfg, mode = hunted[at]
+        theirs = mode['match_making_params']['map_name']
+        if theirs.split('/')[0] != project.split('/')[0]:
+            continue
+        offset = frame_offset(load(base, project_file(theirs)), load(base, project_file(project)))
+        if offset != (0.0, 0.0, 0.0):
+            sys.exit(f'{project}: its Artifact Hunt project {theirs} is not in its frame ({offset})')
+        return cfg, [tuple(spawner['position']) for spawner in mode['artefact_hunt']['spawners']]
+    return None
+
+
+def rules_edits(target, have, want):
+    """set, remove_item and append_item edits that make the rule list `have` `want`: each item both
+    have that differs set in place, `have`'s past `want`'s length out, `want`'s past `have`'s in."""
+    path = 'mode/rules'
+    sets = [{'file': target, 'path': f'{path}[{at}]', 'from': old, 'to': new}
+            for at, (old, new) in enumerate(zip(have, want)) if old != new]
+    return (sets, [{'file': target, 'path': path, 'value': value} for value in have[len(want):]],
+            [{'file': target, 'path': path, 'value': value} for value in want[len(have):]])
+
+
+def proven(place, check, radius, apart):
+    """Why `place` is no artefact place (pickup.py's proof, and at least `apart` from every Free for All
+    spawn point), or None."""
+    wrong, _ = check.refusal(place, radius)
+    if wrong is None and check.nearest_spawn(place) < apart:
+        wrong = f'ON A SPAWN: {check.nearest_spawn(place):.2f} m from a Free for All spawn point (at least {apart})'
+    return wrong
+
+
+def ground_at(world, x, z, near, within):
+    """The walker ground in the column (x, z) nearest the height `near`, within `within`, or None."""
+    heights = [h for h, ground, walker in world.column(x, z) if ground and walker and abs(h - near) <= within]
+    return min(heights, key=lambda h: abs(h - near)) if heights else None
+
+
+def nudged(check, point, radius, lift):
+    """The nearest place within NUDGE_M of an Artifact Hunt point that passes, on the floor under it with
+    the point's own lift over its floor (else the item's drop_lift), or None."""
+    world = check.world
+    floor = ground_at(world, point[0], point[2], point[1], 0.6)
+    over = point[1] - floor if floor is not None and 0 <= point[1] - floor <= 0.5 else lift
+    for ring in [0.1 * n for n in range(1, int(NUDGE_M / 0.1) + 1)]:
+        for n in range(16):
+            x, z = point[0] + ring * math.cos(n * math.pi / 8), point[2] + ring * math.sin(n * math.pi / 8)
+            h = ground_at(world, x, z, point[1] - over, 0.6)
+            if h is None:
+                continue
+            place = tuple(ah.f32(v) for v in (x, h + over, z))
+            if proven(place, check, radius, APART_M) is None:
+                return place
+    return None
+
+
+def offset_places(check, radius, lift):
+    """Places by Free for All's points (a map without Artifact Hunt): for each point in its order, the
+    first of eight ways OFFSET_M from it that passes, on the floor nearest the point's, lift over it;
+    kept SPREAD_M from the places kept before, at most CTB_PLACES."""
+    kept = []
+    for spawn in check.spawns:
+        if len(kept) >= CTB_PLACES:
+            break
+        for distance in OFFSET_M:
+            found = None
+            for n in range(8):
+                x, z = spawn[0] + distance * math.cos(n * math.pi / 4), spawn[2] + distance * math.sin(n * math.pi / 4)
+                h = ground_at(check.world, x, z, spawn[1], 0.6)
+                if h is None:
+                    continue
+                place = tuple(ah.f32(v) for v in (x, h + lift, z))
+                if all(math.dist(place, other) >= SPREAD_M for other in kept) and proven(place, check, radius, APART_M) is None:
+                    found = place
+                    break
+            if found:
+                kept.append(found)
+                break
+    return kept
+
+
+def artefact_places(base, hunted, key, project, mapdata, radius, lift, said):
+    """The places of one map, each proven (pickup.py): (source, places, refused)."""
+    path = mapdata / (project.replace('/', '_') + '.mapdata')
+    if not path.exists():
+        sys.exit(f'--mapdata: no {path.name} (mapdata-dump --project {project})')
+    floors = ah.floors.load(path)
+    hunt = hunt_points(base, hunted, key, project)
+    candidates = hunt[1] if hunt else []
+    spawns = [s[0] for s in floors['spawns'] if s[2] == 2]
+    # The world holds the models near every candidate and Free for All's points (the offset places).
+    check = pickup.Map(floors, candidates)
+    places, refused = [], 0
+    if hunt:
+        source = f'Artifact Hunt {hunt[0]}'
+        for index, point in enumerate(candidates):
+            point = tuple(ah.f32(v) for v in point)
+            wrong = proven(point, check, radius, APART_M)
+            if wrong is None:
+                places.append(point)
+                continue
+            refused += 1
+            moved = nudged(check, point, radius, lift)
+            if moved:
+                said.append(f'{project}: Artifact Hunt point {index} {ah.spot(point)}: {wrong}; at {ah.spot(moved)}, '
+                            f'{math.dist(point, moved):.2f} m away')
+                places.append(moved)
+            else:
+                said.append(f'{project}: Artifact Hunt point {index} {ah.spot(point)}: {wrong}; left out (nothing within '
+                            f'{NUDGE_M} m passes)')
+    else:
+        source = f"Free for All's points ({len(spawns)})"
+        places = offset_places(check, radius, lift)
+    if not places or len(places) > CTB_MAX_SPAWNERS:
+        sys.exit(f'{project}: {len(places)} artefact places that pass the proof (1 to {CTB_MAX_SPAWNERS}): '
+                 + '; '.join(said[-8:]))
+    return source, places, refused
+
+
+def catch_artifact_edits(base, free, hunted, item, anchor, ids, mapdata):
+    edits = {'_about': '', 'copy': [], 'set': [], 'remove_key': [], 'add_value': [], 'replace_string': [],
+             'remove_item': [], 'append_item': [], 'add_entry': []}
+    rows, placed, said = [], [], []
+    radius, lift = item['usable_radius'], item['drop_lift']
+    for key in sorted(free, key=order):
+        cfg, mode = free[key]
+        name = cfg.rsplit('/', 1)[-1]
+        target = f'{MODES_DIR}catch_battery/{name}'
+        parameters, ui = mode['parameters'], mode['ui']
+        if (ui.get('icon') != 5 or ui.get('mode_name') != 'st_mode_08_name' or 'kills_to_win' not in parameters
+                or set(parameters) & set(CTB_PARAMETERS)):
+            sys.exit(f'{cfg}: not the Free for All config this list copies (icon 5, its names, kills_to_win, '
+                     'none of the rule\'s parameters)')
+        edits['copy'].append({'files': MODES_DIR + cfg, 'from': MODES_DIR + cfg.rsplit(name, 1)[0],
+                              'to': f'{MODES_DIR}catch_battery/'})
+        edits['set'] += [{'file': target, 'path': 'mode/mode', 'from': FFA, 'to': CTB_MODE},
+                         {'file': target, 'path': 'mode/ui/icon', 'from': 5, 'to': CTB_ICON}]
+        # The kill target out, the rule's parameters in its place.
+        gone = ['mode/parameters/kills_to_win'] + (['mode/srp_twists_only'] if 'srp_twists_only' in mode else [])
+        edits['remove_key'].append({'files': target, 'keys': gone})
+        edits['add_value'] += [{'files': [target], 'table': 'mode/parameters', 'key': key, 'value': value}
+                               for key, value in CTB_PARAMETERS.items()]
+        project = mode['match_making_params']['map_name']
+        source, places, refused = artefact_places(base, hunted, key, project, mapdata, radius, lift, said)
+        edits['add_value'].append({'files': [target], 'table': 'mode', 'key': 'catch_battery',
+                                   'value': {'spawners': [{'position': list(place)} for place in places],
+                                             'item': dict(item)}, 'vectors': True})
+        placed.append((name, project, source, len(places), refused))
+        edits['replace_string'] += [{'files': target, 'from': 'st_mode_08_name', 'to': 'st_mode_19_name'},
+                                    {'files': target, 'from': 'st_mode_08_description', 'to': 'st_mode_19_description'}]
+        sets, out, into = rules_edits(target, mode['rules'], CTB_RULES)
+        edits['set'] += sets
+        edits['remove_item'] += out
+        edits['append_item'] += into
+        rows.append((ids.of(key, CTB_MODE, f'catch_battery/{name}'), f'catch_battery/{name}', project))
+    dictionary_rows(edits, anchor, rows)
+    hunted_maps = sum(1 for p in placed if p[2].startswith('Artifact Hunt'))
+    edits['_about'] = (
+        f'Catch the Artifact (mode 19, docs/notes/catch-the-battery.md; Catch the Battery until revision 81) on '
+        f'every Free for All map, {len(rows)} maps in their weathers: each a copy of the map\'s Free for All config '
+        'under gameplay/game_modes/catch_battery/, playing its Free for All project unchanged (mode 19, ui.icon '
+        f'{CTB_ICON}, st_mode_19_name and st_mode_19_description, the rule\'s parameters '
+        + ', '.join(f'{key} {value}' for key, value in CTB_PARAMETERS.items())
+        + f' in place of kills_to_win, no srp_twists_only, rules {CTB_RULES} with the rule\'s class 482), '
+        f'maps_dict {spans(r[0] for r in rows)}. mode.catch_battery.item is Artifact Hunt\'s artefact (its model, '
+        'idle particle, carrier glow, use radius and drop lift: the pack artefact-hunt\'s); '
+        'mode.catch_battery.spawners[] {position} where it lies: on the '
+        f'{hunted_maps} maps with Artifact Hunt its spawn points, on the other {len(placed) - hunted_maps} places '
+        f'by Free for All\'s points; never the battery search spawners; each proven to be taken there '
+        '(scripts/mode-maps/pickup.py). Free for All\'s own configs and projects untouched. Generated by '
+        'scripts/mode-maps/make.py --catch-battery, after every list that makes or edits a Free for All or an '
+        'Artifact Hunt config (its rows after the dictionary\'s last).')
+    return edits, rows, placed, said
 
 
 # ---- Artifact Hunt -------------------------------------------------------------------------
@@ -518,12 +796,37 @@ def main():
     parser.add_argument('--base', type=Path, required=True)
     parser.add_argument('--write', type=Path)
     parser.add_argument('--pack', type=Path)
-    parser.add_argument('--mapdata', type=Path, required=True)
+    parser.add_argument('--mapdata', type=Path)
+    parser.add_argument('--catch-battery', action='store_true')
     args = parser.parse_args()
     dictionary, team = team_maps(args.base)
     taken = {entry['id'] for entry in dictionary}
-    ids = Ids(taken | listed_ids())
     last = dictionary[-1]['id']
+    if args.catch_battery:
+        if args.mapdata is None:
+            sys.exit('--mapdata: needed for the proof of the artefact places')
+        # Its base has Freeze Tag's and Artifact Hunt's lists applied: their rows of ids.tsv are in it.
+        ids = Ids((taken | listed_ids()) - {row[3] for row in Ids(set()).rows if row[2] != CTB_MODE})
+        template = load(args.base, MODES_DIR + AH_TEMPLATE)['mode']['artefact_hunt']['item']
+        item = {key: template[key] for key in CTB_ITEM}
+        ctb, ctb_rows, placed, said = catch_artifact_edits(args.base, free_for_alls(args.base, dictionary),
+                                                           hunts(team), item, last, ids, args.mapdata)
+        new = [row[0] for row in ctb_rows]
+        if taken & set(new) or len(set(new)) != len(new):
+            sys.exit(f'maps_dict ids taken or twice: {sorted(taken & set(new))}')
+        print(f'Catch the Artifact {len(ctb_rows)} maps:')
+        print('\n'.join(f'  {map_id} {cfg} ({project})' for map_id, cfg, project in ctb_rows))
+        print('places (map, project, source, places, Artifact Hunt points refused by the proof):')
+        print('\n'.join(f'  {name}: {count} of {source} on {project}, {refused} refused'
+                        for name, project, source, count, refused in placed))
+        print('\n'.join('  ' + line for line in said))
+        if args.write:
+            ids.write()
+            dump_edits(ctb, args.write / CTB_EDITS)
+        return
+    if args.mapdata is None:
+        sys.exit('--mapdata: needed for Artifact Hunt')
+    ids = Ids(taken | listed_ids())
     ft, ft_rows = freeze_edits(team, last, ids)
     ah_edits, files, ah_rows, ah_moved, said = hunt(args.base, team, ft_rows[-1][0] if ft_rows else last, ids,
                                                        args.mapdata)

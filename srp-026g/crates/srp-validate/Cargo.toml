@@ -11,10 +11,16 @@ workspace = true
 world-frame = { workspace = true }
 weapon-pickup = { path = "../weapon-pickup" }
 technical-skills = { path = "../technical-skills" }
+# the options' quick keys entry (tag 9): each kit's order, as exe patch 256 reads it
+quick-order = { path = "../quick-order" }
 # Client patch 78's carry snapshot: its size and version byte, as written.
 artefact-carry = { path = "../artefact-carry" }
+# Client patch 206's second sights: the record after the carry snapshot.
+second-sight = { path = "../second-sight" }
 # Artifact Hunt's rule (mode 13): the one definition of its bytes (`Rule::read_back`).
 artefact-hunt-rule = { path = "../artefact-hunt-rule" }
+# Catch the Battery's rule (mode 19): the one definition of its bytes (`Rule::read_back`).
+catch-battery-rule = { path = "../catch-battery-rule" }
 
 [dev-dependencies]
 survarium = { workspace = true }

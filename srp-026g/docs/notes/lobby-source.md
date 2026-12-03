@@ -161,7 +161,7 @@ Its texts are data: `scripts/content-edit/weapon-attachments-1.json` (a manifest
 
 Ctrl+F over an item list ([item-search.md](item-search.md)), written in the classes that own it:
 
-- the box, its keys and the matching: `InventoryList` (`makeSearch`, `onSearchKey`, `closeSearch`,
+- the box, its keys and the matching: `InventoryList` (`makeSearch`, `onSearchKey`, `clearSearch`,
   `applySearch`, `searchItems`); the search narrows what `ApplyInventoryFilter` lists, after the
   list's own filters and its order (`LIST_ORDER`); the grid's height while the box shows: `onFilterShowed`;
 - Esc in the box: `LobbyMenu.close_active_window`; the exe's window keys while Ctrl is held over the
@@ -171,8 +171,8 @@ Ctrl+F over an item list ([item-search.md](item-search.md)), written in the clas
   `st_srp_inventory_search_examples` (`SrvTextInput.defaultTextMore`), its tip's cells
   `st_srp_inventory_search_tip_*` (`client-patches/localization`; the tip's rows:
   `ReasonsTip`'s `tipData.rows`, `anchor`); the item-kind words of every
-  language and the bonuses' English words are the code's own (`InventoryList.SEARCH_KINDS`,
-  `SEARCH_BONUSES`: search words, any language matches);
+  language and the bonuses' English words are the code's own (`InventoryList.SEARCH_KINDS`;
+  `BonusOrder.tsv`'s `words`: search words, any language matches);
 - the "+" words (2026-11-06): the text read once into a `SearchQuery` (a class of
   `InventoryList.as`'s own); checked in Ruffle by `scripts/item-search/check.sh`.
 

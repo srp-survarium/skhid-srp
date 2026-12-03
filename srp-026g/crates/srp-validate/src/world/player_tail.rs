@@ -36,13 +36,15 @@
 //!   hit_player_game_effect_presenter::serialize 0x3402C0)
 //! u8 m_current_active_object, u8 m_target_active_object: 0xFF none, else
 //!   an entry of the 255-entry table at [[player+0x120]+0x18B4C]
-//!   (0x2CFFF4; used after a null check 0x2DB671, so any byte is safe)
+//!   (0x2CFFF4; used after a null check 0x2DB671, so any byte is an
+//!   entry; with the kits, one of the state's own objects, below)
 //! the stamina ([`Stamina`], player_stamina::serialize 0x329310, 29 bytes)
 //! the inventory header ([`InventoryHeader`], inventory::serialize 0x2FE360)
 //!   f32  m_carried_weight, bool m_need_to_recalculate_weight
 //!   u8   m_carried_item's id: 0xFF none, else a battery of the same
-//!        255-entry table (used after a null check 0x2FE5C8), then its own
-//!        state ([`CarriedBattery`])
+//!        255-entry table (used after a null check 0x2FE5C8; with the kits,
+//!        one of the map's batteries, below), then its own state
+//!        ([`CarriedBattery`])
 //!   u8   m_artefact_slots_count A; when A: u8 slots_begin (a quick slot
 //!        13..18, A at most 19 - slots_begin: setup_from_profile
 //!        0x2FD1C3..0x2FD2A5) and A artefact ids, each 0xFF or an index of
@@ -63,6 +65,50 @@
 //!
 //! Without the kits (a tool, the game's own check) the walk stops at the
 //! inventory header.
+//!
+//! WHAT A STATE'S FIELDS SAY OF ONE ANOTHER
+//!
+//! A game writes a state from one player object, so its fields agree, and
+//! the readers after the load rely on that. With the kits the walk holds a
+//! state to those relations ([`PlayerState::items_and_rest`]); each was
+//! counted over 269,438 states of 27,034 recorded worlds (2026-11-29) and
+//! holds in every one:
+//!
+//! - what is in the hands. `m_current_active_object` and
+//!   `m_target_active_object` are ids of the registry of active objects
+//!   (`[core+18B4Ch]`, [`Registry`]): the state's own gun in a weapon slot of
+//!   the kit it uses, the battery it carries, or none. The reader makes the
+//!   named object the player's (`set_user`, 0x2DB675) whoever's it is, and
+//!   the player's step calls through it (`tick_active_object` 0x2D767F,
+//!   `tick_animations` 0x2D8F9A): a gun of another player would have two
+//!   users, and the first to put it away leaves the other with a gun of no
+//!   user. A living player has both (0x2D8F9A takes the current one with no
+//!   test); one carrying a battery has the battery in its hands.
+//! - which gun has its hands' part: the one in the hands, and no other
+//!   ([`super::inventory`], "Which shape a weapon has").
+//! - `m_carried_item` is a battery of the registry: the reader calls the
+//!   named object's `deserialize` whatever it is (0x2FE5CC..0x2FE5DC).
+//! - `m_active_slot` is a weapon slot with a gun: the draw after a battery
+//!   is put down takes that slot's item as a weapon with no test
+//!   (`inventory::drop_carried_item` 0x2FC810, 0x2D8EA4).
+//! - every item is owned by the state's own player and kit
+//!   ([`super::inventory`]).
+//! - a dead player's held object is in its selector's dead state and a
+//!   living one's is not (`m_is_alive` and the selector are set by the same
+//!   death and the same spawn).
+//! - a weapon state that waits for an animation names it: the callbacks
+//!   that end such a state compare the ended animation with
+//!   `m_index_of_animation_to_wait` (0x30DB7D, 0x310692, 0x310CF0), so a
+//!   state saved with none would never end. A game saves the handle it
+//!   plays: the first-person or third-person one of the state's one or two
+//!   animations (0, 2, 4, 6), the fire state's 8, a second barrel's 9.
+//! - no player effect and no hit effect: a state's
+//!   `serializable_effects_count` and its hit presenter's `m_effects.size()`
+//!   are 0 in every state recorded. A hit effect that exists resolves its
+//!   link among the player's effects with `m_single_effect_index` as an
+//!   index of an effect's own table, with no bound (`resolve_link`
+//!   0x2DDAB3..0x2DDAB6), and its `last_hit_time` is stepped by 0.1 up to
+//!   the effect's time (0x3405C0..0x340692).
 
 use super::AMMO_SLOTS;
 use super::effects::{Effect, EffectFault};
@@ -889,6 +935,7 @@ pub struct PlayerState<'a> {
     hit_effects: &'a [u8],
     hit_effects_at: usize,
     hit_effect_count: usize,
+    active_objects_at: usize,
     current_active_object: Option<u8>,
     target_active_object: Option<u8>,
     stamina: Stamina,
@@ -987,6 +1034,7 @@ impl<'a> PlayerState<'a> {
         }
         let hit_effects_at = hit_effects.at();
         let hit_effects = reader.since(&hit_effects);
+        let active_objects_at = reader.at();
         let current_active_object = optional_u8(&mut reader)?;
         let target_active_object = optional_u8(&mut reader)?;
         let stamina = Stamina::read(&mut reader)?;
@@ -998,6 +1046,7 @@ impl<'a> PlayerState<'a> {
             hit_effects,
             hit_effects_at,
             hit_effect_count,
+            active_objects_at,
             current_active_object,
             target_active_object,
             stamina,
@@ -1088,19 +1137,21 @@ impl<'a> PlayerState<'a> {
                 *slot = Some(Slot::Held(item));
             }
         }
-        let usable = |place: u8, kit: u8| {
-            context.profiles.is_some_and(|profiles| {
-                profiles
-                    .get(usize::from(place))
-                    .is_some_and(|profile| profile.usable(kit))
-            })
-        };
+        self.no_effects()?;
+        let kit = self.head.current_kit.get();
+        let registry = Registry::of(place, kit, inventory, &slots, &record, super::registry_batteries(context));
+        let in_hands = self.in_hands(&registry, &slots)?;
         let owner = Owner {
-            places: context.places,
-            usable: &usable,
+            place,
+            kit,
+            in_hands: match in_hands {
+                InHands::Gun(weapon) => Some(weapon.slot()),
+                InHands::Nothing | InHands::Battery => None,
+            },
         };
         let items =
             inventory::items_and_rest(&self.items, &slots, self.head.alive, inventory, &owner)?;
+        self.held_object(in_hands, &items)?;
         // The selected grenade (`m_grenade_slot`) is a grenade set: can-throw
         // 0x2E40BF calls its item's vtable +64h and the throw's initialize
         // (attach_grenade 0x33A7F5) takes it as the throw's set.
@@ -1123,6 +1174,256 @@ impl<'a> PlayerState<'a> {
             }
         }
         Ok(Some(items))
+    }
+}
+
+/// The registry of active objects (`[core+18B4Ch]`, a fixed table of 255
+/// pointers, 0xFF none), as far as a state's ids go: the ids of the objects
+/// one player's state may name. The game appends to it and never erases:
+/// each place's guns from place x 6 on (`bind_to_game_core` 0x2E30F0: its
+/// usable kits in order, each kit's weapon slots in order, the guns that
+/// are there; a late joiner's are bound at its own six), then the map's
+/// batteries (`gather_victory_items_rule::set_game_world_core` 0x313F50,
+/// from 120); client patch 85 keeps the top 60, three a place: the gun
+/// picked into its slot 7, into its slot 10, and a picked gun waiting for
+/// the switch (`weapon_pickup.md`, "The registry"). The same on every game.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Registry {
+    /// By weapon slot (7, 10): the id of the gun the state's kit has there.
+    guns: [Option<u8>; 2],
+    /// The picked gun waiting for its switch, while the record has one.
+    pending: Option<u8>,
+    /// The map's batteries.
+    batteries: core::ops::Range<u8>,
+}
+
+impl Registry {
+    /// A place's ids for its own guns start at six times the place.
+    const PLACE_GUNS: u8 = 6;
+    /// The first battery: past the twenty places' guns.
+    const BATTERIES: u8 = FIRST_BATTERY as u8;
+    /// Client patch 85's ids, three a place, below 0xFF (none).
+    const RESERVED: u8 = 195;
+
+    fn of(
+        place: u8,
+        kit: u8,
+        inventory: &inventory::Inventory,
+        slots: &[Option<Slot>],
+        record: &weapon_pickup::Record,
+        batteries: usize,
+    ) -> Self {
+        let kits = inventory.kits.get(usize::from(place));
+        let reserved = Self::RESERVED.saturating_add(place.saturating_mul(3));
+        let gun = |weapon: WeaponSlot| {
+            let held = matches!(
+                slots.get(usize::from(weapon.slot())),
+                Some(Some(Slot::Held(Item { body: Body::Weapon(_), .. })))
+            );
+            if !held {
+                return None;
+            }
+            if record.held(weapon).is_some() {
+                return Some(reserved.saturating_add(index(weapon)));
+            }
+            own_gun_id(kits?, place, kit, weapon)
+        };
+        Self {
+            guns: [gun(WeaponSlot::First), gun(WeaponSlot::Second)],
+            pending: record.pending.map(|_| reserved.saturating_add(2)),
+            batteries: Self::BATTERIES
+                ..Self::BATTERIES.saturating_add(u8::try_from(batteries).unwrap_or(0)),
+        }
+    }
+
+    /// The weapon slot of the state's gun with this id.
+    fn gun(&self, id: u8) -> Option<WeaponSlot> {
+        [WeaponSlot::First, WeaponSlot::Second]
+            .into_iter()
+            .find(|weapon| self.guns.get(usize::from(index(*weapon))).copied().flatten() == Some(id))
+    }
+
+    /// Whether the state's kit has a gun at all.
+    fn armed(&self) -> bool {
+        self.guns.iter().any(Option::is_some)
+    }
+}
+
+/// The registry id of the gun `place`'s kit `kit` has in `weapon`'s slot
+/// ([`Registry`]): the place's six, in the order its game binds its kits'
+/// guns. `kits` are the place's, as [`Inventory::kits`](inventory::Inventory)
+/// has them; `None` when the kit has no gun there.
+pub fn own_gun_id(kits: &[&[Item]; crate::KITS], place: u8, kit: u8, weapon: WeaponSlot) -> Option<u8> {
+    let is_gun = |item: &&Item| {
+        matches!(item.body, Body::Weapon(_)) && super::WEAPON_SLOTS.contains(&item.slot)
+    };
+    let own = kits.get(usize::from(kit))?;
+    own.iter().filter(is_gun).find(|item| item.slot == weapon.slot())?;
+    // The guns of the kits before this one, then this kit's before the slot.
+    let rank = kits
+        .iter()
+        .take(usize::from(kit))
+        .map(|items| items.iter().filter(is_gun).count())
+        .sum::<usize>()
+        .saturating_add(own.iter().filter(is_gun).filter(|item| item.slot < weapon.slot()).count());
+    u8::try_from(rank)
+        .ok()
+        .filter(|rank| *rank < Registry::PLACE_GUNS)
+        .map(|rank| place.saturating_mul(Registry::PLACE_GUNS).saturating_add(rank))
+}
+
+/// A weapon slot's number among the two: 0 for slot 7, 1 for slot 10.
+const fn index(weapon: WeaponSlot) -> u8 {
+    match weapon {
+        WeaponSlot::First => 0,
+        WeaponSlot::Second => 1,
+    }
+}
+
+/// The registry id of the map's first battery ([`Registry`]).
+pub(super) const FIRST_BATTERY: usize = 120;
+
+/// What a state's player has in its hands (`m_current_active_object`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum InHands {
+    Nothing,
+    /// The battery it carries.
+    Battery,
+    /// The gun of this weapon slot.
+    Gun(WeaponSlot),
+}
+
+/// The handles a weapon state waits for the animation of
+/// (`m_index_of_animation_to_wait`), by what the state is: the first-person
+/// (even) or third-person (+2) handle of its first or second animation.
+const WAITS: [u8; 4] = [0, 2, 4, 6];
+/// A melee's, a shotgun reload step's and a throw step's.
+const STEP_WAITS: [u8; 2] = [0, 2];
+/// A fire state's shot, and a second barrel's.
+const FIRE_WAIT: u8 = 8;
+const SECOND_FIRE_WAIT: u8 = 9;
+
+impl PlayerState<'_> {
+    /// No player effect and no hit effect (the module doc).
+    fn no_effects(&self) -> Result<(), Fault> {
+        if self.head.effect_count != 0 {
+            let at = self.effects_at.saturating_sub(4);
+            return Err(outside(at, "serializable_effects_count", self.head.effect_count));
+        }
+        if self.hit_effect_count != 0 {
+            let at = self.hit_effects_at.saturating_sub(4);
+            let count = u32::try_from(self.hit_effect_count).unwrap_or(u32::MAX);
+            return Err(outside(at, "the hit presenter's m_effects.size()", count));
+        }
+        Ok(())
+    }
+
+    /// What the state has in its hands and means to have next, each one of
+    /// its own objects, and its active slot a gun's (the module doc).
+    fn in_hands(&self, registry: &Registry, slots: &[Option<Slot>]) -> Result<InHands, Fault> {
+        let at = self.active_objects_at;
+        let carried = self.inventory.carried;
+        if let Some(battery) = carried
+            && !registry.batteries.contains(&battery.id)
+        {
+            let at = battery.at.saturating_sub(1);
+            return Err(outside(at, "m_carried_item", battery.id.into()));
+        }
+        let in_hands = match self.current_active_object {
+            None => InHands::Nothing,
+            Some(id) if carried.is_some_and(|battery| battery.id == id) => InHands::Battery,
+            Some(id) => match registry.gun(id) {
+                Some(weapon) => InHands::Gun(weapon),
+                None => return Err(outside(at, "m_current_active_object", id.into())),
+            },
+        };
+        if carried.is_some() && in_hands != InHands::Battery {
+            let id = self.current_active_object.map_or(0xFF, u32::from);
+            return Err(outside(at, "a battery carrier's m_current_active_object", id));
+        }
+        let target_at = at.saturating_add(1);
+        if let Some(id) = self.target_active_object {
+            let own = registry.gun(id).is_some()
+                || registry.pending == Some(id)
+                || registry.batteries.contains(&id);
+            if !own {
+                return Err(outside(target_at, "m_target_active_object", id.into()));
+            }
+        }
+        // A kit with a gun: its player, alive, has an object in its hands and
+        // one to have next, and its active slot is a gun's.
+        if registry.armed() {
+            if self.head.alive && in_hands == InHands::Nothing {
+                return Err(outside(at, "a living player's m_current_active_object", 0xFF));
+            }
+            if self.head.alive && self.target_active_object.is_none() {
+                return Err(outside(target_at, "a living player's m_target_active_object", 0xFF));
+            }
+            let active = self.inventory.active_slot.map(SlotId::get);
+            let gun = active.is_some_and(|slot| {
+                matches!(
+                    slots.get(usize::from(slot)),
+                    Some(Some(Slot::Held(Item { body: Body::Weapon(_), .. })))
+                )
+            });
+            if !gun {
+                let at = self.items.at().saturating_sub(2);
+                return Err(outside(at, "m_active_slot", active.map_or(SLOTS.into(), u32::from)));
+            }
+        }
+        Ok(in_hands)
+    }
+
+    /// The object in the hands agrees with the head: its selector is dead
+    /// exactly when the player is, and a gun's state that waits for an
+    /// animation names one it plays (the module doc).
+    fn held_object(&self, in_hands: InHands, items: &ItemsAndRest) -> Result<(), Fault> {
+        let (at, portable, state) = match in_hands {
+            InHands::Nothing => return Ok(()),
+            InHands::Battery => match self.inventory.carried() {
+                Some(battery) => (battery.at(), battery.portable(), None),
+                None => return Ok(()),
+            },
+            InHands::Gun(weapon) => {
+                let held = items.items().find_map(|item| match (item.owner(), item.body()) {
+                    (Some(owner), ItemBody::Weapon(read)) if owner.slot().get() == weapon.slot() => {
+                        read.in_hand().map(|hand| (item.at(), hand))
+                    }
+                    _ => None,
+                });
+                match held {
+                    Some((at, hand)) => (at, hand.portable(), Some(hand.state())),
+                    None => return Ok(()),
+                }
+            }
+        };
+        let dead = matches!(portable.selector(), super::weapon::SelectorState::Dead { .. });
+        if dead == self.head.alive {
+            return Err(outside(at, "the held object's selector for m_is_alive", dead.into()));
+        }
+        let waits = |wait: super::weapon::AnimationWait, set: &[u8]| {
+            wait.index_of_animation_to_wait()
+                .is_some_and(|index| set.contains(&index))
+        };
+        let named = match state {
+            None | Some(StateData::Idle { .. }) => true,
+            Some(StateData::AnimationEnd(wait)) => waits(wait, &WAITS),
+            Some(StateData::Fire(fire)) => waits(fire.wait(), &[FIRE_WAIT]),
+            Some(StateData::FireTwice { fire, weapon_animation }) => waits(
+                fire.wait(),
+                &[match weapon_animation {
+                    super::weapon::FireAnimation::First => FIRE_WAIT,
+                    super::weapon::FireAnimation::Second => SECOND_FIRE_WAIT,
+                }],
+            ),
+            Some(StateData::Melee { wait, .. }) => waits(wait, &STEP_WAITS),
+            Some(StateData::ShotgunReload { step_wait, .. })
+            | Some(StateData::ThrowGrenade { step_wait, .. }) => waits(step_wait, &STEP_WAITS),
+        };
+        if !named {
+            return Err(outside(at, "a weapon state's m_index_of_animation_to_wait", 0xFF));
+        }
+        Ok(())
     }
 }
 
@@ -1207,10 +1508,43 @@ pub fn player_tail(block: &Block, context: &Context) -> Result<(), Refusal> {
     }
 }
 
+/// [`player_tail`] keeping what it read, for a reader that has the match's
+/// profiles (the server): each place whose state reads is handed to `keep`
+/// with its state to the inventory header and, with the match's kits, its
+/// items and the rest of the state to its exact end. The same reads and the
+/// same refusals as [`player_tail`]; not for the game's check, whose stack
+/// has no room for the items (it has no kits).
+pub fn player_tail_kept<'a>(
+    block: &Block<'a>,
+    context: &Context,
+    keep: &mut dyn for<'k> FnMut(u8, &PlayerState<'a>, Option<&ItemsAndRest<'a, 'k>>),
+) -> Result<(), Refusal> {
+    let Some(profiles) = context.profiles else {
+        return player_tail(block, context);
+    };
+    // A place with no profile was refused by the head already.
+    let Some(profile) = profiles.get(usize::from(block.place)) else {
+        return Ok(());
+    };
+    let refuse = |(offset, reason): Fault| {
+        Refusal::new(
+            Part::Player(block.place),
+            block.at.saturating_add(offset),
+            reason,
+        )
+    };
+    let state = PlayerState::read(block.state, profile.items, context.artefacts).map_err(refuse)?;
+    own_battery(&state, block.place).map_err(refuse)?;
+    let items = state.items_and_rest(block.place, context).map_err(refuse)?;
+    keep(block.place, &state, items.as_ref());
+    Ok(())
+}
+
 /// The state of a place with a profile of `items` items, to its exact end
 /// when the kits are known; its carried battery is its own.
 fn strict(block: &Block, items: usize, context: &Context) -> Result<(), Fault> {
     let state = PlayerState::read(block.state, items, context.artefacts)?;
+    // [`own_battery`] repeats this rule for [`player_tail_kept`]: a change goes in both.
     if let Some(battery) = state.inventory.carried
         && battery.user.get() != block.place
     {
@@ -1221,6 +1555,18 @@ fn strict(block: &Block, items: usize, context: &Context) -> Result<(), Fault> {
     }
     if context.inventory.is_some() {
         check_items(&state, block.place, context)?;
+    }
+    Ok(())
+}
+
+/// [`strict`]'s rule that a carried battery's user is the place itself, for [`player_tail_kept`] (repeated so that
+/// the game's path stays as it is: the exe's arena links it).
+fn own_battery(state: &PlayerState, place: u8) -> Result<(), Fault> {
+    if let Some(battery) = state.inventory.carried
+        && battery.user.get() != place
+    {
+        let at = battery.at.saturating_add(4);
+        return Err((at, Reason::TailBattery { at }));
     }
     Ok(())
 }
@@ -1304,6 +1650,7 @@ mod tests {
             inventory: None,
             dict_ids: None,
             artefact_hunt: None,
+            catch_the_battery: None,
         }
     }
 
@@ -1411,9 +1758,10 @@ mod tests {
     }
 
     #[test]
-    fn active_object_bytes_are_any_value_the_table_is_null_checked() {
+    fn without_the_kits_the_active_objects_are_any_entry_of_the_table() {
         // The active-objects table has 255 entries and the reader
-        // null-checks a slot, so any u8 is safe.
+        // null-checks a slot; whose object an id names is held with the
+        // kits (`the_hands_hold_the_states_own_objects`).
         for value in [0u8, 1, 200, 254, 0xFF] {
             let mut state = valid_state();
             state[ACTIVE_AT] = value;
@@ -1737,6 +2085,7 @@ mod tests {
         let context = Context {
             inventory: Some(&inventory),
             dict_ids: None,
+            catch_the_battery: None,
             artefact_hunt: None,
             ..context(Some(&profiles))
         };
@@ -1747,19 +2096,29 @@ mod tests {
         with_inventory(state, kit0).expect_err("refused").reason
     }
 
+    /// `valid_state` with the object of registry id `id` in its hands and
+    /// as the next one (place 0's guns are 0, 1, ... in kit and slot order).
+    fn holding(id: u8) -> Vec<u8> {
+        let mut state = valid_state();
+        state[ACTIVE_AT] = id;
+        state[ACTIVE_AT + 1] = id;
+        state
+    }
+
     #[test]
     fn a_state_reads_to_its_end_through_its_items() {
-        let mut state = valid_state();
+        let mut state = holding(1);
         state.extend(header_item(0, 0, 0)); // armour
         state.extend(weapon_item(7, 0, 0, 1)); // a gun never in hand
         state.extend(weapon_in_hand(10, 0, 1, &[0x00])); // a gun idle in hand
         state.extend(rest());
         let items = [item(0, Body::None), item(7, gun(2)), item(10, gun(2))];
         assert_eq!(with_inventory(&state, &items), Ok(()));
-        // A byte more, or a byte less: no state of the game.
+        // A byte more (no second sights' record after the carry, patch 206), or a
+        // byte less: no state of the game.
         let mut long = state.clone();
         long.push(0);
-        assert!(matches!(reason(&long, &items), Reason::TailUnread { .. }));
+        assert!(matches!(reason(&long, &items), Reason::TailSights));
         let short = &state[..state.len() - 1];
         assert!(matches!(reason(short, &items), Reason::TailUnread { .. }));
     }
@@ -1799,7 +2158,7 @@ mod tests {
     #[test]
     fn the_items_and_the_rest_read_by_name() {
         use crate::world::inventory::{ItemBody, Left};
-        let mut state = valid_state();
+        let mut state = holding(1);
         state.extend(header_item(0, 0, 0));
         state.extend(weapon_item(7, 0, 0, 1));
         state.extend(weapon_in_hand(10, 0, 1, &[0x00]));
@@ -1813,6 +2172,7 @@ mod tests {
         };
         let context = Context {
             inventory: Some(&inventory),
+            catch_the_battery: None,
             dict_ids: None,
             artefact_hunt: None,
             ..context(Some(&profiles))
@@ -1849,10 +2209,136 @@ mod tests {
         assert_eq!(rest.carry()[0], 2);
     }
 
+    fn field(result: Result<(), Refusal>) -> Option<&'static str> {
+        match result.map_err(|refusal| refusal.reason) {
+            Err(Reason::TailField { field, .. }) => Some(field),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn the_hands_hold_the_states_own_objects() {
+        // Place 0's kit 0: its guns are the registry's 0 (slot 7) and 1
+        // (slot 10); the state has the second in its hands.
+        let items = [item(0, Body::None), item(7, gun(2)), item(10, gun(2))];
+        let state = |current: u8, target: u8, active_slot: u8| {
+            let mut state = valid_state();
+            state[ACTIVE_AT] = current;
+            state[ACTIVE_AT + 1] = target;
+            let len = state.len();
+            state[len - 2] = active_slot;
+            state.extend(header_item(0, 0, 0));
+            state.extend(weapon_item(7, 0, 0, 1));
+            state.extend(weapon_in_hand(10, 0, 1, &[0x00]));
+            state.extend(rest());
+            with_inventory(&state, &items)
+        };
+        assert_eq!(state(1, 1, 10), Ok(()));
+        // The other gun next, the active slot already its.
+        assert_eq!(state(1, 0, 7), Ok(()));
+        // The other gun in the hands: the game would read that one with its
+        // hands' part and this one without.
+        assert!(state(0, 0, 7).is_err());
+        // Nothing in a living player's hands, nothing next; another place's
+        // gun (place 1's are 6..11), a battery of a match with none.
+        assert_eq!(field(state(0xFF, 1, 7)), Some("a living player's m_current_active_object"));
+        assert_eq!(field(state(1, 0xFF, 7)), Some("a living player's m_target_active_object"));
+        assert_eq!(field(state(7, 1, 7)), Some("m_current_active_object"));
+        assert_eq!(field(state(1, 7, 7)), Some("m_target_active_object"));
+        assert_eq!(field(state(1, 120, 7)), Some("m_target_active_object"));
+        // The active slot: none, the armour's, an empty one.
+        for slot in [23, 0, 13] {
+            assert_eq!(field(state(1, 1, slot)), Some("m_active_slot"), "{slot}");
+        }
+    }
+
+    #[test]
+    fn the_held_object_agrees_with_the_head() {
+        let held = |patch: &dyn Fn(&mut Vec<u8>), state: u8, body: &[u8]| {
+            let mut weapon = weapon_in_hand(7, 0, state, body);
+            patch(&mut weapon);
+            let mut state = holding(0);
+            state.extend(weapon);
+            state.extend(rest());
+            with_inventory(&state, &[item(7, gun(2))])
+        };
+        assert_eq!(held(&|_| (), 1, &[0x00]), Ok(()));
+        // A living player's selector in its dead state (6, with its flag and
+        // animation).
+        let dead = |weapon: &mut Vec<u8>| {
+            let selector = weapon.len() - 96 - 1;
+            weapon.splice(selector..selector + 1, [6, 0x00, 0]);
+        };
+        assert_eq!(
+            field(held(&dead, 1, &[0x00])),
+            Some("the held object's selector for m_is_alive")
+        );
+        // The show state (0) waits for its animation: the first-person or
+        // third-person handle, never none.
+        assert_eq!(held(&|_| (), 0, &[0x00, 2]), Ok(()));
+        for index in [0xFF, 1, 8] {
+            assert_eq!(
+                field(held(&|_| (), 0, &[0x00, index])),
+                Some("a weapon state's m_index_of_animation_to_wait"),
+                "{index}"
+            );
+        }
+        // No hit effect (and no player effect) in a state.
+        let mut state = holding(0);
+        let tail: Vec<u8> = state.split_off(HIT_AT);
+        state.extend(1u32.to_le_bytes());
+        state.push(0x00);
+        state.extend([0; 8]);
+        state.extend(&tail[4..]);
+        state.extend(weapon_in_hand(7, 0, 1, &[0x00]));
+        state.extend(rest());
+        assert_eq!(
+            field(with_inventory(&state, &[item(7, gun(2))])),
+            Some("the hit presenter's m_effects.size()")
+        );
+    }
+
+    #[test]
+    fn a_carried_item_is_a_battery_in_the_hands() {
+        // Place 0 carries the match's one battery (the registry's 120), its
+        // state machine in a carry, its selector standing.
+        let carrier = |id: u8, current: u8| {
+            let mut state = valid_state();
+            state[ACTIVE_AT] = current;
+            state[ACTIVE_AT + 1] = current;
+            let tail = state.split_off(CARRIED_AT);
+            state.push(id);
+            state.extend(1u32.to_le_bytes());
+            state.extend([0, 0xFF, 1, 0x00]);
+            state.extend([0; 152 + 4 + 4]);
+            state.extend([0x00, 1]);
+            state.extend([0; 96]);
+            state.extend(&tail[1..]);
+            state.extend(weapon_item(7, 0, 0, 0));
+            state.extend(rest());
+            let items = [item(7, gun(2))];
+            let profiles = [profile()];
+            let kits: [[&[Item]; crate::KITS]; 1] = [[&items, &[], &[]]];
+            let inventory = Inventory { kits: &kits, body_parts: BODY_PARTS };
+            let context = Context {
+                inventory: Some(&inventory),
+                batteries: 1,
+                ..context(Some(&profiles))
+            };
+            player_tail(&block(&state), &context)
+        };
+        assert_eq!(carrier(120, 120), Ok(()));
+        // Its own gun as the carried item (its reader would be the gun's), a
+        // battery the map has not; the gun in the hands of a carrier.
+        assert_eq!(field(carrier(0, 0)), Some("m_carried_item"));
+        assert_eq!(field(carrier(121, 121)), Some("m_carried_item"));
+        assert!(carrier(120, 0).is_err());
+    }
+
     #[test]
     fn a_weapons_indices_are_bounded() {
         let at = |ammo, state, body: &[u8]| {
-            let mut s = valid_state();
+            let mut s = holding(0);
             s.extend(weapon_in_hand(7, ammo, state, body));
             s.extend(rest());
             with_inventory(&s, &[item(7, gun(2))])
@@ -1862,13 +2348,11 @@ mod tests {
             at(0, 2, &[0x00, 0, 0, 0, 22, 0]).map_err(|refusal| refusal.reason),
             Err(Reason::TailGrenadeSet { slot: 22 })
         ));
-        // The ammo id is read in both shapes: its refusal is the one.
         assert!(matches!(
             at(2, 1, &[0x00]).map_err(|refusal| refusal.reason),
             Err(Reason::TailWeaponAmmo { ammo: 2, count: 2 })
         ));
-        // A state past the gun's three, a throw of the grenade of slot 23:
-        // no shape reads them (the refusal is the shape that read furthest).
+        // A state past the gun's three, a throw of the grenade of slot 23.
         assert!(at(0, 3, &[0x00]).is_err());
         assert!(at(0, 2, &[0x00, 0, 0, 0, 23, 0]).is_err());
     }
@@ -1878,7 +2362,7 @@ mod tests {
         // A gun in hand throwing (state 2) the grenade of `slot`; the kit
         // has a grenade set in slot 14 (saved after the gun).
         let throw = |slot: u8| {
-            let mut s = valid_state();
+            let mut s = holding(0);
             s.extend(weapon_in_hand(7, 0, 2, &[0x00, 0, 0, 0, slot, 0]));
             s.extend(header_item(14, 0, 0));
             s.extend(rest());
@@ -1895,10 +2379,10 @@ mod tests {
         // The selected grenade (the header's last byte): none, the set, or
         // a slot of no grenade set.
         let selected = |slot: u8| {
-            let mut s = valid_state();
+            let mut s = holding(0);
             let len = s.len();
             s[len - 1] = slot;
-            s.extend(weapon_item(7, 0, 0, 0));
+            s.extend(weapon_in_hand(7, 0, 1, &[0x00]));
             s.extend(header_item(14, 0, 0));
             s.extend(rest());
             with_inventory(&s, &[item(7, gun(2)), item(14, Body::GrenadeSet)])
@@ -1914,14 +2398,21 @@ mod tests {
     }
 
     #[test]
-    fn an_item_owner_not_in_the_match_goes_to_nobody() {
-        let mut state = valid_state();
-        state.extend(weapon_item(7, 5, 0, 0)); // owner place 5, the match has 1
-        state.extend(rest());
-        assert!(matches!(
-            reason(&state, &[item(7, gun(2))]),
-            Reason::TailItemOwner { player_id: 5, .. }
-        ));
+    fn an_item_is_its_states_own_players() {
+        // The gun's owner (the bytes after its condition): another place,
+        // another kit of the place, nobody.
+        let owned_by = |owner: &[u8]| {
+            let mut weapon = weapon_in_hand(7, 0, 1, &[0x00]);
+            weapon.splice(4..6, owner.iter().copied());
+            let mut state = holding(0);
+            state.extend(weapon);
+            state.extend(rest());
+            with_inventory(&state, &[item(7, gun(2))]).map_err(|refusal| refusal.reason)
+        };
+        assert_eq!(owned_by(&[0, 0]), Ok(()));
+        assert!(matches!(owned_by(&[5, 0]), Err(Reason::TailItemOwner { player_id: 5, .. })));
+        assert!(matches!(owned_by(&[0, 1]), Err(Reason::TailItemOwner { player_id: 0, profile_id: 1 })));
+        assert!(matches!(owned_by(&[0xFF]), Err(Reason::TailItemOwner { player_id: 0xFF, .. })));
     }
 
     #[test]
@@ -1983,9 +2474,97 @@ mod tests {
         assert!(matches!(reason(&carry, &[]), Reason::TailCarry));
     }
 
+    /// Patch 206's second sights after the carry snapshot: read when there,
+    /// none in an older state; any other bytes there refused.
+    #[test]
+    fn optional_sights_and_shared_spring_follow_the_carry() {
+        use second_sight::{GameTime, Record, Sight, State};
+        let read = |state: &[u8]| {
+            let profiles = [profile()];
+            let kits: [[&[Item]; crate::KITS]; 1] = [[&[], &[], &[]]];
+            let inventory = Inventory { kits: &kits, body_parts: BODY_PARTS };
+            let context = Context {
+            catch_the_battery: None,
+                inventory: Some(&inventory),
+                dict_ids: None,
+                artefact_hunt: None,
+                ..context(Some(&profiles))
+            };
+            let head = PlayerState::read(state, 1, None).unwrap();
+            head.items_and_rest(0, &context).map(|items| {
+                let items = items.unwrap();
+                let rest = items.rest();
+                (rest.sights(), rest.shared_spring())
+            })
+        };
+        let mut state = valid_state();
+        state.extend(rest());
+        assert_eq!(read(&state), Ok((None, None)));
+        let record = Record::new(
+            State::Settled(Sight::Second),
+            State::Switching { to: Sight::Main, pressed: GameTime(104_520) },
+        );
+        let mut bytes = [0; super::super::turn::TurnRecord::MAX_BYTES];
+        let turns = super::super::turn::TurnRecord::encode(24, [(u32::MAX, 1.5), (24, -0.5)].into_iter(), &mut bytes);
+        let mut turning = state.clone();
+        let carry_at = turning.len() - artefact_carry::carry::Carry::SNAPSHOT_SIZE;
+        turning.splice(carry_at..carry_at, turns.iter().copied());
+        assert_eq!(read(&turning), Ok((None, None)));
+        let split = super::super::turn::TurnRecord::prefix(turns).unwrap();
+        assert_eq!(split.0.samples().collect::<Vec<_>>(), [(u32::MAX, 1.5), (24, -0.5)]);
+        assert_eq!(split.1, turns.len());
+        turning.extend(record.encode());
+        turning.extend(crate::world::SharedSpringMovement::from_value(0.5).unwrap().encode());
+        assert!(read(&turning).is_ok());
+        for corrupt in [1, 6, 11, turns.len() - 2, turns.len() - 1] {
+            let mut bad = turning.clone();
+            bad[carry_at + corrupt] = 255;
+            assert!(matches!(reason(&bad, &[]), Reason::TailTurn));
+        }
+        let mut with = state.clone();
+        with.extend(record.encode());
+        assert_eq!(read(&with), Ok((Some(record), None)));
+        let sample = crate::world::SharedSpringMovement::from_value(0.1).unwrap();
+        let wire = |bits: u32| {
+            let [a, b, c, d] = bits.to_le_bytes();
+            [a, b, c, d, 0x53]
+        };
+        let decode = crate::world::SharedSpringMovement::decode;
+        let zero = decode(wire(0)).unwrap();
+        let signed_zero = decode(wire(0x8000_0000)).unwrap();
+        assert_eq!(signed_zero, zero);
+        assert_eq!(signed_zero.encode(), wire(0x8000_0000));
+        assert_ne!(decode(wire(1)).unwrap(), zero);
+        assert_eq!(decode(wire(0x8000_0001)), None);
+        for (mut extended, sights) in [(state.clone(), None), (with.clone(), Some(record))] {
+            extended.extend(sample.encode());
+            assert_eq!(read(&extended), Ok((sights, Some(sample))));
+            let mut duplicate = extended.clone();
+            duplicate.extend(sample.encode());
+            assert!(read(&duplicate).is_err());
+            *extended.last_mut().unwrap() = 0;
+            assert!(matches!(reason(&extended, &[]), Reason::TailSharedSpring));
+            *extended.last_mut().unwrap() = 0x53;
+            for value in [-0.1f32, f32::INFINITY, f32::NAN] {
+                let start = extended.len() - 5;
+                extended[start..start + 4].copy_from_slice(&value.to_le_bytes());
+                assert!(matches!(reason(&extended, &[]), Reason::TailSharedSpring));
+            }
+        }
+        let mut version = with.clone();
+        *version.last_mut().unwrap() = 2;
+        assert!(matches!(reason(&version, &[]), Reason::TailSights));
+        let mut short = state.clone();
+        short.extend([0; 5]);
+        assert!(matches!(reason(&short, &[]), Reason::TailSharedSpring));
+        let mut long = with.clone();
+        long.push(0);
+        assert!(matches!(reason(&long, &[]), Reason::TailUnread { .. }));
+    }
+
     #[test]
     fn an_item_that_runs_past_the_state_goes_to_nobody() {
-        let mut state = valid_state();
+        let mut state = holding(0);
         state.extend(1.0f32.to_le_bytes()); // a weapon's condition, then nothing
         assert!(matches!(
             reason(&state, &[item(7, gun(2))]),
@@ -2051,7 +2630,7 @@ mod tests {
         let in_hand = |patch: &dyn Fn(&mut Vec<u8>)| {
             let mut weapon = weapon_in_hand(7, 0, 1, &[0x00]);
             patch(&mut weapon);
-            let mut state = valid_state();
+            let mut state = holding(0);
             state.extend(weapon);
             state.extend(rest());
             with_inventory(&state, &[item(7, gun(2))])
@@ -2063,7 +2642,7 @@ mod tests {
         let sprint = 7 + 12 + 4 + 8 + 40 + 4 + 1 + 20;
         assert!(in_hand(&|w| w[sprint] = 1).is_err());
         assert_eq!(in_hand(&|w| w[sprint] = 6), Ok(()));
-        // An active medkit has an owner: its reader takes the owner's
+        // A medkit has its owner: an active one's reader takes the owner's
         // inventory with no null check.
         let medkit = [Item {
             slot: 13,
@@ -2076,10 +2655,7 @@ mod tests {
         state.extend(rest());
         assert!(matches!(
             reason(&state, &medkit),
-            Reason::TailField {
-                field: "an unowned item's m_active",
-                ..
-            }
+            Reason::TailItemOwner { player_id: 0xFF, .. }
         ));
     }
 }

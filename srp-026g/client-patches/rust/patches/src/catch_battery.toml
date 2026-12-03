@@ -1,0 +1,126 @@
+# Patch 270: Catch the Artifact, mode 19 (Catch the Battery until revision 81;
+# docs/notes/catch-the-battery.md, "The exe"). The sites are sites_026g.tsv's; the
+# logic is catch_battery.rs over crates/catch-battery-rule. Its sides, spawns and
+# voice are patch 142's (the options' entry {10, 1, 1}); its input is patch 78's
+# carry.input (artefact_carry's on_input asks catch_battery::input after
+# Artifact Hunt's).
+name = "catch_battery"
+patch = 270
+
+# the game's constructor after its own client cooks: the cook registered
+# (after Artifact Hunt's)
+[[hook]]
+site = "game.query_base_resources"
+handler = "on_register"
+order = 1
+
+# the cook: a copy of the client gather cook's vtable, create and size ours
+[[vtable]]
+name = "cook"
+source = "gather_client_cook_methods"
+check = "check_catch_battery_026g.py"
+
+[[hook]]
+site = "ctb_cook.create"
+handler = "on_cook_create"
+proof = "driven: slot 9 through the gather cook's results 0x2F28B3"
+
+[[hook]]
+site = "ctb_cook.size"
+handler = "on_cook_size"
+proof = "driven: slot 10, the rule's size"
+
+# the gather cook's results, at the two places they read the project: ours
+# skip them (the game's gather cook goes on)
+[[hook]]
+site = "gather_cook.spawners"
+handler = "on_spawners"
+
+[[hook]]
+site = "gather_cook.containers"
+handler = "on_containers"
+
+# the rule: a copy of the client gather rule's vtable, these slots ours
+[[vtable]]
+name = "rule"
+source = "gather_client_rule_methods"
+check = "check_catch_battery_026g.py"
+
+[[hook]]
+site = "ctb_rule.set_core"
+handler = "on_set_core"
+proof = "driven: slot 11 through the world's loop 0x2D3B44"
+
+[[hook]]
+site = "ctb_rule.match_ready"
+handler = "on_match_ready"
+proof = "driven: slot 13 through the rules loop 0x2D5934"
+
+[[hook]]
+site = "ctb_rule.serialize"
+handler = "on_serialize"
+proof = "driven: slot 15 through the snapshot's rules loop 0x2D2661"
+
+[[hook]]
+site = "ctb_rule.deserialize"
+handler = "on_deserialize"
+proof = "driven: slot 16 through the snapshot's rules loop 0x2D2B42"
+
+[[hook]]
+site = "ctb_rule.select_spawners"
+handler = "on_select_spawners"
+proof = "driven: slot 20 through the gather cook's results 0x2F29FB"
+
+# the tick: a delegate of the world's second list
+[[hook]]
+site = "ctb_rule.tick"
+handler = "on_tick"
+
+# the statistics: no battery event counted without a battery rule
+[[hook]]
+site = "statistics.victory_item_event"
+handler = "on_statistics"
+
+# no "bring the battery to your base" at one's own take: there are no bases
+[[hook]]
+site = "game_world_ui.bring_to_base"
+handler = "on_bring_to_base"
+
+# a carrier on everyone's minimap
+[[hook]]
+site = "minimap.enemy_spotted"
+handler = "on_enemy"
+order = 4
+
+# the hud: the update calls and the end's message; told again at a match's
+# start; the welcome
+[[hook]]
+site = "player_icons.update_start"
+handler = "on_update_icons"
+order = 7
+
+[[hook]]
+site = "hud.initialize_match"
+handler = "on_initialize_match"
+order = 5
+
+[[hook]]
+site = "game_world_ui.welcome"
+handler = "on_welcome"
+order = 3
+
+[[hook]]
+site = "game_world.deactivate"
+handler = "on_deactivate"
+order = 7
+
+# the artefacts' models and particles and the carriers' glow (the patch's
+# queries come back here), reconciled each frame from the rule
+[[hook]]
+site = "resources.query_done"
+handler = "on_loaded"
+
+[[hook]]
+site = "game_world.after_move"
+handler = "on_after_move"
+order = 7

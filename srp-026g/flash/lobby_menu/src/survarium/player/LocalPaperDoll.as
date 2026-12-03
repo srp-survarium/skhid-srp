@@ -455,28 +455,30 @@ package survarium.player
       // the perks (both of one answer: PerkSwitch), by srp's order of the quick places
       // (`KitPockets`, loadouts.rs): the base pockets but the last, the weapon perk's added pocket, then the last
       // base pocket, which Artifact Container switches: a pocket, or the container after the
-      // pockets. Each perk's place is its own. The game opens its first pockets and the containers
-      // after them, so a declined added pocket is no slot of the game's: the first slot past them
-      // is shown in its place, locked in red, and Artifact Container's slot one place on, last.
+      // pockets and the worn oxygen tank. Each perk's place is its own. The game opens its first
+      // pockets and the containers after them, so a declined added pocket is no slot of the game's:
+      // the first slot past them is shown in its place, locked in red, and Artifact Container's slot
+      // one place on, last.
       private function placeMarks() : void
       {
          var pockets:int = _slotsN;
-         var containers:int = _slotsA;
+         var tank:int = _tankPlaces;
+         var containers:int = _containers;
          var container:int = this.containerMark.shown;
          var weapon:int = this.weaponMark.shown;
          // The game's slots (0 the first quick slot): Artifact Container's, the added pocket's, and
-         // the blocked added pocket's (the first past the pockets and containers).
+         // the blocked added pocket's (the first past the pockets, the tank and the containers).
          var switchedAt:int = -1;
          if(container == PerkSlotMark.TAKEN)
          {
-            switchedAt = containers >= 1 ? pockets : -1;
+            switchedAt = containers >= 1 ? pockets + tank : -1;
          }
          else if(container == PerkSlotMark.DECLINED)
          {
             switchedAt = pockets - 1;
          }
          var addedAt:int = weapon == PerkSlotMark.TAKEN ? pockets - (container == PerkSlotMark.DECLINED ? 2 : 1) : -1;
-         var closedAt:int = weapon == PerkSlotMark.DECLINED ? pockets + containers : -1;
+         var closedAt:int = weapon == PerkSlotMark.DECLINED ? pockets + tank + containers : -1;
          this.arrange(closedAt,switchedAt);
          var switched:IPaperDollSlot = this.quick(switchedAt);
          this.mark(this.containerMark,switched,container == PerkSlotMark.DECLINED ? switched : null);
@@ -945,7 +947,7 @@ package survarium.player
             this._weaponLock.hide();
             return;
          }
-         var text:String = LocalizationData.format("st_srp_weapon_slot_closed",LocalizationData.getName(PlayerInfo.supplyPocket ? "st_srp_medical_331_name" : "st_srp_deep_pockets_name"));
+         var text:String = LocalizationData.format("st_srp_weapon_slot_closed",LocalizationData.getName("st_srp_deep_pockets_name"));
          var switchable:Boolean = this.weaponMark.shown == PerkSlotMark.TAKEN;
          this._weaponLock.show(this,slot,switchable ? this.weaponMark.label() : text,switchable ? this.weaponMark.blockedClicked : null);
       }

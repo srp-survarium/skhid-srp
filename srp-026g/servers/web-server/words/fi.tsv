@@ -95,8 +95,6 @@ Not found.	Ei löytynyt.
 Too many wrong tokens; wait a minute.	Liian monta väärää tokenia; odota minuutti.
 Wrong token.	Väärä token.
 No such user.	Käyttäjää ei ole.
-Silver and gold are whole numbers, + or -, or empty.	Hopea ja kulta ovat kokonaislukuja, + tai -, tai tyhjiä.
-{user}: now {silver_now} silver and {gold_now} gold.	{user}: nyt {silver_now} hopeaa ja {gold_now} kultaa.
 New accounts are taken again.	Uusia tilejä otetaan taas vastaan.
 New accounts are refused; existing players sign in as before.	Uusia tilejä ei oteta vastaan; nykyiset pelaajat kirjautuvat kuten ennenkin.
 Maintenance cancelled.	Huolto peruttu.
@@ -138,9 +136,8 @@ Q:	K:
 A:	V:
 If something goes wrong	Jos jokin menee pieleen
 Download the files	Lataa tiedostot
-Download the game	Lataa peli
 The download link is coming soon.	Latauslinkki tulee pian.
-Can't download? Run {script}: it downloads the whole game into a Survarium folder beside it.	Lataus ei onnistu? Suorita {script}: se lataa koko pelin viereensä Survarium-kansioon.
+Chrome or your antivirus refuses the download? Try this script: {script}. It downloads the whole game into a Survarium folder beside it.	Chrome tai virustorjunta estää latauksen? Kokeile tätä skriptiä: {script}. Se lataa koko pelin viereensä Survarium-kansioon.
 Get the game	Hanki peli
 The link is coming soon.	Linkki tulee pian.
 Get the original Survarium 0.26g (build 2777) and unpack it.	Hanki alkuperäinen Survarium 0.26g (build 2777) ja pura se.
@@ -155,10 +152,6 @@ Run <code>Skhid.bat</code> and press <b>PLAY</b>.	Käynnistä <code>Skhid.bat</c
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh launcher</code>, see <code>LINUX.txt</code>.	Varoittaako Windows tuntemattomasta julkaisijasta? Salli suoritus.<br>Linux: <code>bash Skhid.sh launcher</code>, katso <code>LINUX.txt</code>.
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh</code>, see <code>LINUX.txt</code>.	Varoittaako Windows tuntemattomasta julkaisijasta? Salli suoritus.<br>Linux: <code>bash Skhid.sh</code>, katso <code>LINUX.txt</code>.
 Run <code>play_skhid.bat</code> in <code>game\\binaries\\x86</code>.	Suorita <code>play_skhid.bat</code> kansiossa <code>game\\binaries\\x86</code>.
-Start it with this command line:	Käynnistä se tällä komentorivillä:
-english	finnish
-server address	palvelimen osoite
-language: english, russian, ukrainian	kieli: english, finnish, russian, ukrainian
 Skhid (Ukrainian for “east”) is a community server that lets the Survarium {version} client sign in, trade, form squads and play matches again.	Skhid (ukrainaa, ”itä”) on yhteisöpalvelin, jolla Survarium {version} -asiakasohjelma voi taas kirjautua, käydä kauppaa, muodostaa ryhmiä ja pelata otteluita.
 Project Discord: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>	Projektin Discord: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>
 Early test server.	Varhainen testipalvelin.
@@ -167,7 +160,6 @@ How to play	Näin pelaat
 Download our files and unpack them into an empty folder (e.g. D:\\Survarium). <b>You do this only once.</b>	Lataa tiedostomme ja pura ne tyhjään kansioon (esim. D:\\Survarium). <b>Tämä tehdään vain kerran.</b>
 Download our files and unpack them into the game's folder, the one with the <code>game</code> folder, replacing files. <b>You do this only once.</b>	Lataa tiedostomme ja pura ne pelin kansioon, siihen, jossa on <code>game</code>-kansio, korvaten tiedostot. <b>Tämä tehdään vain kerran.</b>
 Download our files and unpack them over the game's <code>game</code> folder.	Lataa tiedostomme ja pura ne pelin <code>game</code>-kansion päälle.
-Download the patched game and unpack it.	Lataa paikattu peli ja pura se.
 Sign in with any name and password: a new name registers itself. Remember the password.	Kirjaudu millä tahansa nimellä ja salasanalla: uusi nimi rekisteröityy itsestään. Muista salasana.
 New accounts are taken.	Uusia tilejä otetaan vastaan.
 Stop new registrations	Lopeta uudet rekisteröitymiset
@@ -177,7 +169,6 @@ Shown once the token is right.	Näytetään, kun token on oikein.
 Password	Salasana
 User name	Käyttäjänimi
 Silver, + or -	Hopea, + tai -
-Gold, + or -	Kulta, + tai -
 Change	Muuta
 Admin	Ylläpito
 Token	Token
@@ -408,6 +399,7 @@ Kills	Tapot
 Deaths	Kuolemat
 K/D	K/D
 Kills/min	Tapot/min
+Experience/min	Kokemus/min
 Assists	Avustukset
 Score	Pisteet	stats
 Avg score	Keskim. pisteet
@@ -436,6 +428,7 @@ Draw	Tasapeli
 Left	Poistui
 won	voitti
 More players	Lisää pelaajia
+More matches	Lisää otteluita
 Older matches	Vanhemmat ottelut
 Hours played	Pelatut tunnit
 Replay	Uusinta
@@ -456,6 +449,7 @@ Favourite equipment	Suosikkivarusteet
 HS %	Pääosuma-%
 Avg distance	Keskim. etäisyys
 Through walls	Seinien läpi
+WALLS %	SEINÄT %
 Ricochets	Kimmokkeet
 No weapons counted yet.	Aseita ei ole vielä laskettu.
 No public matches yet.	Julkisia otteluita ei vielä ole.
@@ -470,7 +464,6 @@ Nobody yet.	Ei vielä ketään.
 Modes	Pelimuodot
 Every mode: its rules, numbers and maps.	Jokainen pelimuoto: säännöt, luvut ja kartat.
 Versions	Muunnelmat
-Public rooms only	Vain julkiset huoneet
 Private rooms only	Vain yksityiset huoneet
 Not offered now	Ei tarjolla nyt
 Respawn after {0} s.	Uudelleensyntyminen {0} s:n kuluttua.
@@ -495,6 +488,9 @@ Time limit {0}: more points wins.	Aikaraja {0}: enemmän pisteitä voittaa.
 Every player for himself.	Jokainen omillaan.
 First to {0} kills wins.	Ensimmäinen, jolla on {0} tappoa, voittaa.
 Time limit {0}: most kills wins.	Aikaraja {0}: eniten tappoja voittaa.
+Carry an artifact: your held time counts, through deaths and drops.	Kanna artefaktia: pitoaika lasketaan, ja se säilyy kuoleman ja artefaktin menettämisen jälkeenkin.
+First to hold an artifact for {0} in all wins.	Ensimmäisenä yhteensä {0} artefaktia pitänyt voittaa.
+Time limit {0}: the longest held time wins.	Aikaraja {0}: pisin pitoaika voittaa.
 Public rooms: each FFA card draws a version.	Julkiset huoneet: jokainen FFA-kortti arpoo muunnelman.
 Private rooms: plain FFA only.	Yksityiset huoneet: vain tavallinen FFA.
 A lethal hit freezes you in place.	Kuolettava osuma jäädyttää sinut paikallesi.
@@ -511,10 +507,10 @@ Bring it to your own base: 1 point, and the round ends.	Vie se omaan tukikohtaas
 The carrier is slower and seen by everyone.	Kantaja on hitaampi ja kaikkien nähtävissä.
 Respawn in waves every {0} s.	Uudelleensyntyminen aalloissa {0} s:n välein.
 Time limit {0}: the higher score wins; a tie plays {1} of sudden death without respawns.	Aikaraja {0}: suurempi tulos voittaa; tasatilanteessa {1} äkkikuolemaa ilman uudelleensyntymistä.
-Sniper rifles, silenced guns and guns without automatic fire are replaced.	Tarkkuuskiväärit, äänenvaimennetut aseet ja aseet ilman sarjatulta vaihdetaan.
-Rooms up to level {0}: {1}.	Huoneet tasolle {0} asti: {1}.
-Other rooms: {0}.	Muut huoneet: {0}.
-Sight: {0}.	Tähtäin: {0}.
+Everyone fights with an assault rifle: sniper rifles, silenced guns and guns without automatic fire are swapped for an {0} (rooms up to level {1}) or an {2} (higher rooms).	Kaikki taistelevat rynnäkkökivääreillä: tarkkuuskiväärit, äänenvaimennetut aseet ja aseet ilman sarjatulta vaihdetaan aseeseen {0} (huoneet tasolle {1} asti) tai {2} (korkeammat huoneet).
+Each comes with an {0}.	Jokaisessa on {0}.
+a revolver	revolveri
+a lever-action rifle	vipulukkokivääri
 Every kit: {0} only.	Jokainen varustus: vain {0}.
 Every kit: {0} and {1}.	Jokainen varustus: {0} ja {1}.
 Everyone plays the same {0} random kits.	Kaikki pelaavat samoilla {0} satunnaisella varustuksella.
@@ -522,9 +518,14 @@ Level bands: {0}.	Tasoalueet: {0}.
 A room draws bands up to its level.	Huone arpoo alueita tasoonsa asti.
 Each kit a gun of another class, with random bonuses and attachments.	Jokaisessa varustuksessa eri luokan ase, satunnaisilla bonuksilla ja lisäosilla.
 {0} % of deals: pistols only.	{0} % jaoista: vain pistoolit.
-Plain FFA: {0} % of FFA cards.	Tavallinen FFA: {0} % FFA-korteista.
+Everyone plays his own kits.	Jokainen pelaa omilla varustuksillaan.
+Everyone plays the same {0} random kits, each with one pistol; the third kit stays empty.	Kaikki pelaavat samoilla {0} satunnaisella varustuksella, kummassakin yksi pistooli; kolmas varustus jää tyhjäksi.
+Pistols of levels {0}: {1}.	Tasojen {0} pistoolit: {1}.
+A room draws bands up to its level; a room above level 10 plays 0–5 or 6–10.	Huone arpoo alueita tasoonsa asti; tason 10 ylittävä huone pelaa 0–5 tai 6–10.
+Two different pistols of the band, with random armour, bonuses and attachments.	Kaksi eri pistoolia alueelta, satunnaisilla suojavarusteilla, bonuksilla ja lisäosilla.
 {0} % of FFA cards.	{0} % FFA-korteista.
 FFA: Roulette	FFA: Ruletti
+FFA: Pistols	FFA: Pistoolit
 
 # The wiki's weapons and simulators (pages built at a release: scripts/site-texts)
 Search weapons	Hae aseita
@@ -565,6 +566,7 @@ No effect fully aimed.	Ei vaikutusta täydessä tähtäyksessä.
 Spread while walking {v} per rank, from the hip or aiming in. Not crouch-walking.	Kävellessä hajonta {v} kultakin asteelta, lonkalta tai tähtäykseen siirryttäessä. Ei kyykyssä kävellessä.
 Spread from broken arms {v} per rank.	Murtuneiden käsien hajonta {v} kultakin asteelta.
 This weapon's kick ranges, up and sideways. Not the camera shake.	Tämän aseen rekyylin vaihteluvälit ylös ja sivulle. Ei kameran tärinää.
+This weapon's base spread, in every shot: all of the spread fully aimed, little of it from the hip. Not the stance's spread or a shot's.	Tämän aseen perushajonta, joka laukauksessa: täydessä tähtäyksessä koko hajonta, lonkalta pieni osa siitä. Ei asennon tai laukauksen hajontaa.
 The stance's spread and each shot's. No effect sprinting, jumping or fully aimed.	Asennon ja jokaisen laukauksen hajonta. Ei vaikutusta sprintatessa, hypätessä eikä täydessä tähtäyksessä.
 Each shot's kick with any weapon: up, sideways and the camera shake.	Jokaisen laukauksen rekyyli millä tahansa aseella: ylös, sivulle ja kameran tärinä.
 Base	Perus
@@ -674,8 +676,6 @@ from the side, the bullet from the eye along the view	sivulta: luoti silmästä 
 custom	oma
 Up	Ylös
 Side	Sivulle
-Rate	Tahti
-Power	Eksponentti
 Camera wobble	Kameran heilunta
 Gun kick	Aseen potku
 Custom gun	Oma ase
@@ -861,7 +861,7 @@ Bullet	Luoti
 D, P = weapon × ammo, D falling with distance	D, P = ase × patruuna, D heikkenee etäisyyden myötä
 {n} pellets	{n} haulia
 Wall	Seinä
-P ≤ A: the bullet stays in the wall · else D, P × (1 − (A / P)²)	P ≤ A: luoti jää seinään · muuten D, P × (1 − (A / P)²)
+P ≤ A: the bullet stays in the wall · else D, P × (1 − q³ (2 − q)), q = A / P	P ≤ A: luoti jää seinään · muuten D, P × (1 − q³ (2 − q)), q = A / P
 stays in the wall	jää seinään
 each	kukin
 rank	aste
@@ -950,3 +950,147 @@ A key fires every ready copy of its kind and restarts the cooldown of the ones s
 Copies of a kind add up (Onyx's passive multiplies); at most 4 count.	Saman lajin kappaleet lasketaan yhteen (Onyksin passiivi kertautuu); enintään 4 lasketaan.
 Spring's and Larkspur's actives add to the passive; Onyx's replaces it.	Jousen ja Ritarinkannuksen aktiivi lisätään passiiviin; Onyksin korvaa sen.
 Onyx fired together: one reduction, 1 s longer per extra copy.	Yhdessä aktivoidut Onyksit: yksi vähennys, 1 s pidempään jokaista lisäkappaletta kohden.
+Power per activation	Voima aktivointien jälkeen
+Activations	Aktivoinnit
+Power	Voima	artefact
+Next activation	Seuraava aktivointi
+Regeneration limit	Palautumisraja
+Missing health restored	Palautettu puuttuva terveys
+Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%…, and 90% while its holder has the {booster} in a pocket: 100 → 90 → 81 → 73%… It never runs out, and its activations stay with that copy until you get a new one.	Jokainen aktivointi jättää artefaktille 80% sen voimasta: 100 → 80 → 64 → 51%…, ja 90%, kun sen kantajalla on taskussa {booster}: 100 → 90 → 81 → 73%… Se ei koskaan lopu, ja aktivoinnit pysyvät siinä kappaleessa, kunnes saat uuden.
+Each row: after that many activations at 80% each, the passive now and the next activation's. Only the copies a press fires wear.	Jokainen rivi: niin monen 80%:n aktivoinnin jälkeen passiivi nyt ja seuraava aktivointi. Vain näppäimellä aktivoidut kappaleet heikkenevät.
+It still cures injuries on every activation.	Se parantaa yhä vammat jokaisella aktivoinnilla.
+Its skills work at its power: {skills}.	Sen taidot toimivat sen voimalla: {skills}.
+Regeneration limit adds to each body part's own limit, never past full.	Palautumisraja lisätään kunkin ruumiinosan omaan rajaan, kuitenkin enintään täyteen.
+
+# The maps' anomalies (scripts/maps-tab/ui.js)
+Anomalies	Anomaliat
+Anomaly	Anomalia
+Artefacts come from the anomalies. Each anomaly puts one of its artefacts into one of its free containers, one per time window, until its maximum lies uncollected; a pickup starts the window again. It gives only those of its artefacts that no player is carrying. Point at an anomaly or an artefact (or tap it) for its numbers.	Artefaktit tulevat anomalioista. Kukin anomalia laittaa yhden artefakteistaan yhteen vapaista säiliöistään, yhden aikaikkunaa kohden, kunnes sen enimmäismäärä on keräämättä; poiminta aloittaa ikkunan alusta. Se antaa vain ne artefaktinsa, joita kukaan pelaaja ei kanna. Osoita anomaliaa tai artefaktia (tai napauta sitä) nähdäksesi sen luvut.
+{s} s	{s} s
+{a}–{b} s	{a}–{b} s
+Holds	Sisältää
+First one	Ensimmäinen
+Then every	Sitten joka
+Chance	Mahdollisuus
+Max uncollected	Enintään keräämättä
+Search	Etsintä	artefact
+Zones switch every	Vyöhykkeet vaihtuvat joka
+After a pickup the next one comes {next} later; that container stays empty for {cooldown}.	Poiminnan jälkeen seuraava tulee {next} kuluttua; säiliö pysyy tyhjänä {cooldown}.
+Its own zone does no damage.	Sen oma vyöhyke ei vahingoita.
+Searching a container takes {search}; after a pickup it stays empty for {cooldown}.	Säiliön etsintä kestää {search}; poiminnan jälkeen se pysyy tyhjänä {cooldown}.
+After a pickup the next one comes {next} later.	Poiminnan jälkeen seuraava tulee {next} kuluttua.
+whole body	koko keho
+{n} % a hit, at most every {t}	{n} % osumalta, enintään {t} välein
+deadly	tappava
+{n} % a second	{n} % sekunnissa
+Damage is a share of each body part's health, before armour.	Vahinko on osuus kunkin ruumiinosan terveydestä, ennen panssaria.
+It gives no artefacts.	Se ei anna artefakteja.
+
+# The stats' Maps and Modes boards.
+Last 7 days	Viimeiset 7 päivää
+Last 24 hours	Viimeiset 24 tuntia
+Avg length	Keskim. kesto
+Sides	Puolet
+No result	Ei tulosta
+Share	Osuus
+Trend	Kehitys
+by hour	tunneittain
+by day	päivittäin
+by week	viikoittain
+Most played maps and modes	Pelatuimmat kartat ja pelimuodot
+
+# The modes and weathers as the game names them (client-patches/localization: the stats' Maps and Modes boards, the match lists).
+Protective device	Suojalaite
+Protective device: chargers	Suojalaite: laturit
+Team Deathmatch	Joukkuetaistelu
+Research	Tutkimus
+Protective device: blackout	Suojalaite: sähkökatko
+Free for all	Kaikki kaikkia vastaan
+Freeze Tag	Jäädytys
+Artifact Hunt	Artefaktijahti
+FFA: Catch the Artifact	FFA: Nappaa artefakti
+FFA: Racket	FFA: Meteli
+FFA: Saloon	FFA: Saluuna
+FFA: Saloon (Winchester)	FFA: Saluuna (Winchester)
+Mode {0}	Pelimuoto {0}
+day	päivä	weather
+rain	sade	weather
+evening	ilta	weather
+night	yö	weather
+before rain	ennen sadetta	weather
+Weathers	Säät
+Variants	Muunnelmat
+History since {0}.	Historia {0} alkaen.
+History since {0}, plus {1} earlier matches made again from their recordings, from {2} on; the matches of before {0} are not all there.	Historia {0} alkaen sekä {1} aiempaa ottelua tallenteistaan palautettuina, {2} alkaen; ennen {0} pelatut ottelut eivät ole kaikki mukana.
+
+# The wiki's camouflages and decals (src/cosmetics.rs).
+Camouflages	Maastokuviot
+Decals	Merkit
+Every camouflage: how to get it.	Jokainen maastokuvio: miten sen saa.
+Every decal: how to get it.	Jokainen merkki: miten sen saa.
+Given to account {0}	Annetaan tilille {0}
+Premium	Premium
+Flags	Liput
+Coats of arms and emblems	Vaakunat ja tunnukset
+{count} items, each given to the account of the same id	{count} kpl, kukin annetaan tilille, jolla on sama tunnus
+Sold by the factions	Ryhmittymien myymät
+Badges	Kunniamerkit
+Drops	Pudotukset
+Original drops	Alkuperäiset pudotukset
+Original premium	Alkuperäiset premium
+Given	Annetut
+Each faction sells its own for silver.	Kukin ryhmittymä myy omiaan hopealla.
+Sold for silver: a faction's badge by that faction at the rank it names, the others by every trader.	Myydään hopealla: ryhmittymän merkkiä se ryhmittymä nimessä olevasta arvosta alkaen, muita jokainen kauppias.
+Sold for silver by every trader.	Jokainen kauppias myy hopealla.
+Found in drops, never one you already have.	Saadaan pudotuksista, ei koskaan jo omistettua.
+Each is given to one account.	Kukin annetaan yhdelle tilille.
+In players' kits	Pelaajien varustuksissa
+A user name: 1 to 99 bytes, no control or invisible characters.	Kirjautumisnimi: 1–99 tavua, ei ohjaus- eikä näkymättömiä merkkejä.
+Account #{account_id} made: user name {login}, shown as {name}. Its first sign-in sets the password; unused, it expires at {at} UTC.	Tili #{account_id} luotu: kirjautumisnimi {login}, näkyy nimellä {name}. Ensimmäinen kirjautuminen asettaa salasanan; käyttämättömänä se vanhenee {at} UTC.
+An account signs in with that user name already.	Tällä kirjautumisnimellä on jo tili.
+Create	Luo
+Makes the account even while sign-ups are closed. It has no password: the player's first sign-in with this user name sets it. Unused for {hours} hours, it expires and nobody can sign in to it.	Luo tilin, vaikka rekisteröityminen on suljettu. Sillä ei ole salasanaa: pelaajan ensimmäinen kirjautuminen tällä nimellä asettaa sen. Jos kukaan ei kirjaudu {hours} tunnin aikana, se vanhenee eikä siihen voi enää kirjautua.
+New account	Uusi tili
+Not signed in yet	Ei vielä kirjautunut
+Shown name (empty: from the user name)	Näkyvä nimi (tyhjä: kirjautumisnimestä)
+User name the player will sign in with	Kirjautumisnimi, jolla pelaaja kirjautuu
+expired {0} UTC	vanhentunut {0} UTC
+until {0} UTC	{0} UTC asti
+Kick time	Potkun kesto
+Climb limit	Nousun raja
+First shot	Ensimmäinen laukaus
+First shot after	Ensimmäinen laukaus tauon jälkeen
+Aimed	Tähdäten
+Crouched	Kyykyssä
+Way back	Paluu
+Taper	Hiipuminen
+Delay	Viive
+Pull	Veto
+Build-up	Kertymä
+Brake	Jarru
+shot interval	laukausväli
+offset	poikkeama
+speed back	paluunopeus
+kick	potku
+climb	nousu
+default	oletus
+Shots the gun fires in a minute.	Montako laukausta ase ampuu minuutissa.
+How far one shot pushes your view up. Each shot picks a random amount between min and max.	Kuinka paljon yksi laukaus nostaa näkymää ylös. Jokainen laukaus arpoo määrän minin ja maxin väliltä.
+Each shot also pushes the view left and right by random amounts, and it moves by the difference. Same ranges: it shakes without drifting; bigger right: it drifts right.	Jokainen laukaus työntää näkymää myös vasemmalle ja oikealle satunnaisesti, ja näkymä siirtyy niiden erotuksen verran. Samat välit: tärisee mutta ei ajaudu; isompi oikea: ajautuu oikealle.
+How far each shot tilts the camera up, in degrees; the bullets go with it. Negative: down.	Kuinka paljon jokainen laukaus kallistaa kameraa ylös, asteina; luodit menevät mukana. Negatiivinen: alas.
+How far each shot tilts the camera to the right, in degrees; the bullets go with it. Negative: left.	Kuinka paljon jokainen laukaus kallistaa kameraa oikealle, asteina; luodit menevät mukana. Negatiivinen: vasemmalle.
+How long shots keep their full kick as the view climbs, sideways too. Higher: the gun keeps climbing hard; lower: the kick fades early.	Kuinka kauan laukaukset pitävät täyden potkun, kun näkymä nousee; sivulle samoin. Suurempi: ase nousee edelleen voimakkaasti; pienempi: potku hiipuu aikaisin.
+Halfway to the climb limit: Taper 1 leaves half the kick, Taper 2 three quarters, Taper 0.5 under a third.	Puolivälissä nousun rajaa: Hiipuminen 1 jättää puolet potkusta, Hiipuminen 2 kolme neljäsosaa, Hiipuminen 0,5 alle kolmanneksen.
+Once the view has climbed this high, shots stop pushing it up, and close to it they barely kick (see Taper). Lower: the gun stops climbing sooner.	Kun näkymä on noussut näin korkealle, laukaukset eivät enää nosta sitä, ja lähellä rajaa ne tuskin potkaisevat (katso Hiipuminen). Pienempi: ase lakkaa nousemasta aiemmin.
+How long one kick takes to reach its full height. 0: an instant snap; longer: a smoother push.	Kuinka kauan yksi potku kestää täyteen korkeuteen. 0: välitön nykäys; pidempi: pehmeämpi työntö.
+Kick of a first shot: after a pause, a reload or taking the gun out. 2 = twice the kick, 0.5 = half.	Ensimmäisen laukauksen potku: tauon, latauksen tai aseen esiin ottamisen jälkeen. 2 = tuplapotku, 0,5 = puolet.
+Stop firing this long and the next shot counts as a first shot again.	Lopeta ampuminen näin pitkäksi aikaa, niin seuraava laukaus lasketaan taas ensimmäiseksi.
+Kick while aiming down the sights. 0.5 = half the kick.	Potku tähtäimien läpi tähdätessä. 0,5 = puolet.
+Kick while crouching, still or moving. 0.5 = half the kick.	Potku kyykyssä, paikallaan tai liikkuen. 0,5 = puolet.
+How long the view stays up after you stop firing before it starts to come back, counted from when the gun could have fired again.	Kuinka kauan näkymä pysyy ylhäällä, kun lopetat ampumisen, ennen kuin se alkaa palata; lasketaan siitä, kun ase voisi jo ampua uudestaan.
+How fast the view comes back down. Higher: faster, but far too high and it shakes.	Kuinka nopeasti näkymä palaa alas. Suurempi: nopeammin, mutta liian suuri ja se tärisee.
+Extra pull that grows the longer the view stays up. Higher: it snaps back harder and can dip below where you aimed.	Lisäveto, joka kasvaa mitä kauemmin näkymä on ylhäällä. Suurempi: palaa jyrkemmin ja voi painua tähtäyskohdan alle.
+Leave at 0, as every stock gun has it. Higher makes the view jerk back at once and swing.	Jätä 0:ksi, kuten jokaisessa pelin aseessa. Suurempi: näkymä nykäisee heti takaisin ja heiluu.
+How far the gun jumps back toward you on a shot while aiming. Only what you see: the bullets do not move.	Kuinka pitkälle ase hyppää laukauksessa sinua kohti tähdätessä. Vain kuva: luodit eivät liiku.
+How far the sight jumps up on a shot while aiming, in degrees (negative: down). Only what you see: the bullets do not move.	Kuinka paljon tähtäin hyppää laukauksessa ylös tähdätessä, asteina (negatiivinen: alas). Vain kuva: luodit eivät liiku.
+How far the sight jumps to the right on a shot while aiming, in degrees (negative: left). Only what you see: the bullets do not move.	Kuinka paljon tähtäin hyppää laukauksessa oikealle tähdätessä, asteina (negatiivinen: vasemmalle). Vain kuva: luodit eivät liiku.

@@ -20,6 +20,9 @@
 #[cfg(test)]
 extern crate std;
 
+pub mod carried;
+pub mod checks;
+pub mod input_report;
 pub mod memory;
 pub mod messages;
 pub mod modules;
@@ -27,6 +30,7 @@ pub mod recovery;
 pub mod reader;
 pub mod refusal;
 pub mod report;
+pub mod system_report;
 pub mod executable;
 pub mod transport;
 pub mod world;
@@ -58,8 +62,18 @@ pub mod mode {
     /// `artefact_hunt_rule` with the map's parameters
     /// (`world::Context::artefact_hunt`).
     pub const ARTEFACT_HUNT: u8 = 13;
+    /// Catch the Artifact (`catch-the-battery.md`; Catch the Battery until
+    /// revision 81): its rule read through
+    /// `catch_battery_rule` with the map's limits
+    /// (`world::Context::catch_the_battery`); its artefacts the rule's own;
+    /// the gather cook's batteries in the registry, never in the world.
+    pub const CATCH_THE_BATTERY: u8 = 19;
     /// The modes whose statistics and gather rule hold the map's batteries.
     pub const WITH_BATTERIES: [u8; 2] = [BATTERIES, TIMED_BATTERIES];
+    /// The modes whose batteries are in the registry of active objects (in
+    /// modes 2 and 3 a player may carry one; mode 19's are never in the
+    /// world).
+    pub const CARRIED_BATTERIES: [u8; 3] = [BATTERIES, TIMED_BATTERIES, CATCH_THE_BATTERY];
 }
 
 /// The timelimit rule's states (`rules::state` in the server); a world's

@@ -310,6 +310,11 @@ impl<'t> RuleWriter<'t> {
     pub(in crate::vostok) fn raw(&self) -> Option<raw::BufferWriter> {
         self.native
     }
+    /// The bytes the writer's packet holds so far.
+    pub fn written(&self) -> Option<u32> {
+        // SAFETY: the snapshot's live writer and its packet's count.
+        unsafe { Some(read(self.native?.packet_buffer()?.count())) }
+    }
     /// One field through the game's writer of its size (as tdm's serialize
     /// 0x316340 writes its own): its bytes, and its name in the hash mismatch
     /// dump; `line` stands for its place in the state.
@@ -342,6 +347,12 @@ impl<'t> RuleReader<'t> {
     }
     pub(in crate::vostok) fn raw(&self) -> Option<raw::BufferReader> {
         self.native
+    }
+    /// The bytes read so far of the reader's stream.
+    pub fn position(&self) -> Option<usize> {
+        let reader = self.native?;
+        // SAFETY: a live reader {begin, cursor, size}: two of its pointers.
+        unsafe { (reader.cursor() as usize).checked_sub(reader.begin() as usize) }
     }
     /// Gives `read` the bytes left in the reader's stream and moves the
     /// cursor past as many as it says it read (none: the cursor stays).
@@ -418,6 +429,12 @@ impl<'t> HuntWorld<'t> {
 
     pub fn key(&self) -> WorldKey {
         WorldKey::of(self.core)
+    }
+
+    /// The world of a core (another mode's rule reads its players so: patch
+    /// 270's).
+    pub(in crate::vostok) fn of_core(core: raw::CoreWorld, thread: &'t Thread) -> HuntWorld<'t> {
+        HuntWorld { core, thread }
     }
 
     /// The world of the match being played (the engine world's game's
@@ -796,14 +813,6 @@ impl HuntWorld<'_> {
         // SAFETY: the live core's time.
         unsafe { read(self.core.time()) }
     }
-}
-
-/// render_name's player at its spotted test of an enemy
-/// (`player_names.enemy_spotted`, ESI).
-pub fn name_enemy<'t>(ctx: &'t Context<'_>) -> Option<Player<'t>> {
-    // SAFETY: render_name's live player.
-    let this = unsafe { raw::site::player_names_enemy_spotted::player(ctx) }?;
-    Some(Player { this, thread: ctx.thread() })
 }
 
 /// update_minimap_players' player at its spotted test of an enemy

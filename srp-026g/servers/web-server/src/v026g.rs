@@ -9,7 +9,10 @@
 //! - The admin's tabs: money and items taken away (`crate::moderation`: a
 //!   reason, a preview and a confirm), the account (experience or level,
 //!   reputation; no premium time: there is no premium account), an item by
-//!   its `items_dict` id or name, and the operator's text (`A5` / `A6`) for everyone in the lobby.
+//!   its `items_dict` id or name, the operator's text (`A5` / `A6`) for
+//!   everyone in the lobby, and the bots' tuning (`crate::bots`: the match
+//!   server's knobs, from the next match, audited, with a reset to the
+//!   defaults).
 //!   Bans, maintenance and registration are the store's, which the 0.26g
 //!   login server and lobby read: they are the same code as for 0.21d.
 
@@ -22,7 +25,7 @@ use session::v026g::account::{self, Account, MAX_LEVEL};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::lobby::FULL_CONDITION;
 
-use super::{AdminView, Form, Lang, Request, Response, Stats, Web, apply, delta, page};
+use super::{Form, Lang, Request, Response, Stats, Web, apply, delta, page};
 
 /// What the page tells the 0.26g lobby. srp joins it to the lobby's inbox
 /// (`lobby_server::v026g::Inbox`); this crate does not know the lobby.
@@ -127,6 +130,9 @@ pub struct Game {
     /// takes (`session::v026g::replays`); `None`: every such request is
     /// "not found".
     pub replays: Option<Arc<session::v026g::replays::Replays>>,
+    /// The admin's Bots tab: the bots' tuning of the match server (`crate::bots`); `None`: the tab says it is not
+    /// on this server.
+    pub bots: Option<Arc<dyn session::v026g::bot_desk::BotDesk>>,
     /// The matches the lobby keeps the results of: what a match gives now,
     /// for the skills page's levels ([`crate::skills`]).
     pub results: Arc<session::v026g::rewards::Results>,
@@ -176,21 +182,15 @@ impl Web {
                     online: self.store.players_present(),
                     maintenance: self.store.minutes_to_maintenance(),
                     registrations_open: self.store.registrations_open(),
-                    v026g: true,
                     launcher: crate::launcher::offers_launcher(),
                     installs_game: crate::launcher::offers_game_install(),
                 }),
                 "",
             ),
             ("GET", "/exchange") => page(lang, Form::InTheGame26(launcher_code(request)), ""),
-            ("GET", path) if self.is_admin_page(path, request) => page(
-                lang,
-                Form::Admin(Box::new(AdminView {
-                    g26: true,
-                    ..AdminView::default()
-                })),
-                "",
-            ),
+            ("GET", path) if self.is_admin_page(path, request) => {
+                page(lang, Form::Admin(Box::default()), "")
+            }
             ("POST", path) if self.is_admin_page(path, request) => self.admin(request, peer),
             _ => Response {
                 status: "404 Not Found",
@@ -238,9 +238,7 @@ impl Web {
     /// applied; nothing is when one of them is wrong.
     pub(crate) fn admin_account_026g(&self, request: &Request, peer: &str) -> String {
         let lang = request.lang;
-        let Some(game) = &self.game else {
-            return String::new();
-        };
+        let game = &self.game;
         let user = request.field("acc_user");
         let (account_id, account) = match self.find_026g(game, lang, user) {
             Ok(found) => found,
@@ -313,9 +311,7 @@ impl Web {
     /// whole, into the inventory.
     pub(crate) fn admin_item_026g(&self, request: &Request, peer: &str) -> String {
         let lang = request.lang;
-        let Some(game) = &self.game else {
-            return String::new();
-        };
+        let game = &self.game;
         let user = request.field("item_user");
         let (account_id, account) = match self.find_026g(game, lang, user) {
             Ok(found) => found,
@@ -384,9 +380,7 @@ impl Web {
     /// The operator's text for everyone in the lobby: set, or cleared.
     pub(crate) fn admin_text_026g(&self, request: &Request, peer: &str) -> String {
         let lang = request.lang;
-        let Some(game) = &self.game else {
-            return String::new();
-        };
+        let game = &self.game;
         if !request.field("clear_text").is_empty() {
             game.lobby.clear_admin_text();
             log::warn!("Admin from {peer}: cleared the text for all players");

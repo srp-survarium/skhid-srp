@@ -7,10 +7,11 @@ nice to have".
 
 Code, in `flash/lobby_menu/src` ([lobby-source.md](lobby-source.md)):
 
-- `survarium/controls/InventoryList`: the box (`makeSearch`, `onSearchKey`, `closeSearch`,
+- `survarium/controls/InventoryList`: the box (`makeSearch`, `onSearchKey`, `clearSearch`,
   `applySearch`), its tip (`showSearchTip`, `SEARCH_TIP`) and the matching (`searchItems`,
   `searchQuery` into a `SearchQuery`, `searchAdmits`, `searchFactions`, `searchBonuses` with
-  `SEARCH_BONUSES`, `searchForm`, `wordScore`, `spreadSpan`, `typoCount`);
+  `bonusWords` (`survarium/data/BonusOrder`'s rows), `searchForm`, `wordScore`, `spreadSpan`,
+  `typoCount`);
 - `survarium/data/PropertiesDescriptor.descriptions`: every bonus's card name;
 - `LobbyMenu`: Esc (`close_active_window`), the window keys (`windowKeysOff`), the Ctrl keys
   (`onKeyDownStage`, `onKeyUpStage`);
@@ -70,12 +71,12 @@ Code, in `flash/lobby_menu/src` ([lobby-source.md](lobby-source.md)):
     obvious"; "many return nothing and as such should not be mentioned"): the words of what the
     items have, made from the shop's and the inventory's items when they come (not as one types):
     - a word for each bonus some item has (the lines a "+" word reads: rolled, built-in, the
-      defaults; no defect, no penalty), its `SEARCH_BONUSES` row's first word, once; by type
+      defaults; no defect, no penalty), its `BonusOrder` row's first English word, once; by type
       (owner 2026-11-06: "bonuses should be sorted by type", "no need for rows, just different
       order"): the words of the gear first, then the weapons', the ammo's, the items' (the
       shop's tab order: a word in the first group whose items have it), each group in the
-      table's order (the most searched first). No counts: an item listed twice (the shop lists
-      one once a seller) changes nothing;
+      card's order (`BonusOrder`). No counts: an item listed twice (the shop lists one once a
+      seller) changes nothing;
     - each kind some item is (its `SEARCH_KINDS` row's first word), in the table's order;
     - the factions, in the middle (owner 2026-11-06: "there should be every faction which then
       lists those factions", "faction is the least interesting one, so it should be in the
@@ -171,8 +172,9 @@ levels, kinds, factions, bonuses and the name's words (`SearchQuery`).
   with it, letters compared as in names (case, accents, Cyrillic as Latin):
   - by its name as the card shows it, in the game's language (`+патрон`: Подсумки для патронов);
   - and in every language by English words: the words players use and the bonus's English name
-    (`SEARCH_BONUSES`): `+ammo`, `+slot`, `+pocket`, `+artifact` and `+artefact`, `+weight`,
-    `+stamina`, `+aim`, `+recoil`, `+reload`, `+armor` and `+armour`, `+regen`, `+xp`, …;
+    (`BonusOrder.tsv`'s `words` and `name`; a new row is searched as it is): `+ammo`, `+slot`,
+    `+pocket`, `+artifact` and `+artefact`, `+weight`, `+stamina`, `+aim`, `+recoil`, `+reload`,
+    `+armor` and `+armour`, `+regen`, `+xp`, `+crouch`, `+wear`, …;
   - every bonus the card lists: rolled, built-in, the default modifications, the shop's items'
     (theirs are built-in only). A defect (the card's red line) is no bonus;
   - only a line that helps (owner 2026-11-06): the card shows it green (`ModificationRolls.style`,

@@ -24,7 +24,9 @@ number from the game data, the rules as the client's hit code applies them. Buil
   its four tiles are in the healing section, for the recovery it gives. Under the doll: the hit
   part's pool and pain only, after the stepper's shot, tagged when each kills or breaks.
   Armour bonuses always shown, for the item on the part being hit only, under its icon and its
-  armour on each part it covers (after the bonuses; the part being hit marked).
+  armour on each part it covers (after the bonuses; the part being hit marked). An item whose
+  bullet armour there is 0 counts as on it (a backpack's back: its Back armor bonus adds to the
+  jacket's back).
 - Armour slots pick as the weapons do: the lobby icons, by level, with search.
 - A closed helmet (or an exo suit) takes the slots its model covers: their cards are locked.
 - Map: every map the Maps tab has (its names, its order), the game's minimap or the top-down render (a toggle, the minimap first), cropped to the play area (the native minimap's), at most 75% of the
@@ -38,8 +40,8 @@ number from the game data, the rules as the client's hit code applies them. Buil
   "those should all be togglable", "I want this to be combinable"): everything that changes the
   healing section's numbers is picked there, each on or off in any mix, and both tables follow:
   - the Larkspurs carried, none to four (item tiles; each adds its own regeneration callback);
-  - a booster with a regeneration bonus (the Rations: speed +15 %, the delay −2 s, the limit
-    +100 %), an item tile; hovering it (or focusing it; on a phone, a tap) shows its card, the
+  - a booster with a regeneration bonus (the Rations: speed +30 %, the delay −1 s; the data's values),
+    an item tile; hovering it (or focusing it; on a phone, a tap) shows its card, the
     name and its built-in bonuses as the lobby lists them (the owner: "when I hover over rations,
     I want to see what they do", "helper window");
   - the Regeneration bonus of each slot that takes one (jacket, trousers, backpack), a button per
@@ -80,7 +82,7 @@ number from the game data, the rules as the client's hit code applies them. Buil
   Concrete). One wall. Each group is materials of `game_materials/game.materials` with one `armor`
   (read from the data; a group whose materials differ stops the build).
 - The wall's rule is the game's (`bullet::try_pierce` 0x32D960, `update_bullet_position`
-  0x32EE90; exe patch 175): k = 1 − (A / P)², 1 for A = 0; k ≤ 0 (P ≤ A) stops the bullet ("does
+  0x32EE90; exe patch 175): k = 1 − q³ (2 − q), q = A / P, 1 for A = 0; k ≤ 0 (P ≤ A) stops the bullet ("does
   not get through", one line). Else damage, penetration and speed × k, then damage
   no higher than the falloff gives at the slower speed. Every result (doll, tables, chart) is
   behind the wall; the formula section has it as one step.

@@ -12,7 +12,8 @@ from `russian.tsv`.
 
 1. Edit the appropriate `<language>.tsv`. For a new item, add its name and description
    keys to **every** TSV, in key order, and use those keys in the item's config.
-2. Preserve placeholders (`{USE}`, `%s`, `%d`, etc.) and markup. Review every
+2. Preserve placeholders (`{USE}`, `{SCOPE_NEXT}`, `{mode/parameters/score}`, `%s`, `%d`, etc.) and
+   markup; a number of the game data is a placeholder ("Numbers from the game data"). Review every
    translation when the English meaning changes; format checks cannot detect stale wording.
 3. From the repository root, run this single command (Python 3, no dependencies or game assets):
 
@@ -40,6 +41,25 @@ build integration run with:
 python3 -m unittest discover -s srp-026g/client-patches -p test_localization.py
 ```
 
+## Numbers from the game data
+
+A text never writes out a number the game data holds (a magazine's size, a heal, a bonus, a mode's
+goal): a retune would leave it wrong. Where the item's card shows the number, the text leaves it out
+(weapons' magazines, ammo packs, medkits' heals, equipment's built-in bonuses). Elsewhere the text
+names it and the content build writes it in (`localization_026g.VALUE`, `fill_values`):
+
+- `{mode/parameters/score}`: the number at that path of every gameplay config (`gameplay/**.options`)
+  naming the text's key (an item's `ui_desc/text_descriptions`, a mode's `mode/ui/description`, an
+  artefact's `data/pickup_hint`); `{st_mode_13_description:mode/parameters/score}`: of the configs
+  naming that key (for a text no config names, as `st_map_hint_13_3`).
+- `{a/b|c/d}`: each path holds it too. ` %` after the paths writes a fraction as a percent (0.05 and
+  -0.05: `5`), ` 1-%` a multiplier's change (0.95: `5`); the text has the `%` and says which way.
+- No config naming the key, a config without the path, or two numbers stop the build.
+- The sentence gives the number no grammar of its own ("Artifacts to win: {…}", "by {…}%"): Slavic
+  plurals change with it. Every language keeps the same placeholders (the check).
+
+A number only the code knows (Freeze Tag's 5 rounds, 2 m and 4 s) is not in a text.
+
 ## Flash menus' own texts
 
 srp's own menu texts (the rooms, the Matches window, Player vs Bots, the replay
@@ -66,9 +86,19 @@ changing a language never touches an `.as` file.
 - **Values** are `%1$s`, `%2$s`, ... in the text, in any order a language needs; every
   language keeps the same ones. Never `{name}`: the game's localizer (0x1FEF90) drops
   any `{...}` that is not an action's key from the texts it hands a movie.
+- **Keys** are never written out ("press Y", "(E)"): a text names the action, and the game's
+  localizer puts in the key the player has bound to it, in his language (exe patch 212,
+  `../README.md` "Keys in texts"): `{USE}`, `{SCOPE_NEXT}`, `{HIDE_INTERFACE}`, in capitals,
+  the actions `KEY_ACTIONS` in `localization_026g.py` lists (add one there, with its default
+  key, to name it). An action with no key becomes `st_srp_key_unbound`'s text ("unbound"), so
+  write the key where that reads well too: after the action's Settings name, in brackets
+  (`press "Switch sight" ({SCOPE_NEXT})`, `Pick up ({USE})`). Movies get the texts with the keys
+  in, again whenever the bindings change. A key the game does not let the player bind (Tab's
+  list, Alt, Shift in the lobby's cards) stays written out.
 - **The check** fails a key a movie names that the dictionaries lack, an `st_srp_` key
-  named by another movie (it is not given srp's texts), and an `st_srp_` text with
-  braces. With a compiled resource tree it also fails an `st_srp_` key that the lobby's
+  named by another movie (it is not given srp's texts), any text with braces but a key
+  of `KEY_ACTIONS`, and a text naming a key whose dictionary lacks its default key's or
+  `st_srp_key_unbound`'s text. With a compiled resource tree it also fails an `st_srp_` key that the lobby's
   or the login's mapping does not map to itself.
 - **Fit and terms.** A label, header or button text fits its place on one line wherever the
   English does; prefer a shorter natural wording to an abbreviation, and name things with the
@@ -173,6 +203,12 @@ subsets have fewer glyphs; this does not verify every game screen. Native-speake
 review and an in-game layout pass remain useful. Nickname/clan character
 restrictions and numeric chat/tutorial language codes are separate from dictionary
 selection and are unchanged.
+
+Letters: every font a text field of the hud, lobby, login, main menu, replay or player icons movie
+shows has every letter of the dictionaries (`tools/actionscript/glyphs.py` `TEXT`; the movies'
+`glyphs.tsv` give a font what it lacks, the `font-glyphs` check proves it). A translation with a
+letter TEXT has not fails that check: add the letter to TEXT (the fonts take it from their donors),
+or write it with one TEXT has (the minus sign U+2212 is `-`).
 
 Text encoding: the dictionaries are UTF-8 (the stock Russian and Ukrainian ones
 too), read by the engine as bytes and drawn by Scaleform, so Belarusian ў/Ў

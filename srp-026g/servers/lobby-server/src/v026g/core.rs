@@ -34,7 +34,7 @@ use session::v026g::replays::Replays;
 use session::v026g::rewards::Results;
 use session::v026g::wire::{self, SignInInfo};
 use session::v026g::{Account, GameAccounts, bonus, premium, quests, tutorial};
-use session::{LockExt, SessionHold, SessionStore};
+use session::{LockExt, SessionEnd, SessionHold, SessionStore};
 use survarium::v026g::drops::Rng;
 use survarium::v026g::lobby::requests::{self, ClientMessage, ParseError};
 use survarium::v026g::lobby::{self, LobbyPick, MINUTES_TO_MAINTENANCE, ServerMessage, WireError};
@@ -242,8 +242,6 @@ pub(super) struct Core<'a> {
     /// The match against bots being made, by the queue's match id: what
     /// it was chosen with (`pvb`, `play::launch`).
     pub pvb_launching: HashMap<u32, super::pvb::Choice>,
-    /// The bots' kits and when they were gathered (`play::Core::bot_kits`).
-    pub bot_kits: Option<(Instant, std::sync::Arc<session::v026g::bot_kits::BotKits>)>,
     /// "Watch replay" (`replay`): the process's replays, if srp gave them.
     pub replays: Option<&'a Replays>,
     /// The rooms (`rooms`).
@@ -257,9 +255,6 @@ pub(super) struct Core<'a> {
     /// When a member who came while its room's match is played goes into
     /// it (`RoomRules::late_join_wait` after it came, or at once on its ask).
     pub room_join_at: HashMap<u32, Instant>,
-    /// Each member's room at the last tick: who came and went is said in
-    /// the room's chat (`room_chat`).
-    pub room_seen: HashMap<u32, u32>,
     /// A member (or one queued) whose game started anew, until its new
     /// game is told the room: by then, or it loses the place (`rooms`).
     pub room_unseen: HashMap<u32, Instant>,
@@ -306,13 +301,11 @@ impl<'a> Core<'a> {
             // time.
             pvb_holds: HashMap::new(),
             pvb_launching: HashMap::new(),
-            bot_kits: None,
             replays: None,
             rooms: Default::default(),
             room_launching: HashMap::new(),
             room_codes: HashMap::new(),
             room_join_at: HashMap::new(),
-            room_seen: HashMap::new(),
             room_unseen: HashMap::new(),
         }
     }
@@ -466,7 +459,7 @@ impl<'a> Core<'a> {
                 Event::Disconnected => {
                     // The transport still owes the client its confirm: the
                     // link goes on the next pass.
-                    self.retire(from, "its client left", true);
+                    self.retire(from, "its client left", Some(SessionEnd::SignedOut));
                     break;
                 }
             }
@@ -556,7 +549,7 @@ impl<'a> Core<'a> {
                  server takes {} and later; refused, and its session ended",
                 self.settings.min_patch_revision
             );
-            self.store.end_session(session_id);
+            self.store.end_session(session_id, SessionEnd::Lapsed);
             self.refuse_sign_in(from, transport, now);
             return;
         }
@@ -586,14 +579,14 @@ impl<'a> Core<'a> {
             if same_session {
                 still_in_match = self.player(old).and_then(|player| player.in_match);
                 log::info!("{login_name} connected to the lobby again from {from}");
-                self.retire(old, "its client connected again", false);
+                self.retire(old, "its client connected again", None);
                 if let Some(link) = self.links.get_mut(&old) {
                     link.transport.kick(now);
                 }
             } else {
                 // Its game started anew (closed, crashed): a new session, but
                 // the same player, whose room keeps it.
-                self.sign_out(old, "its account signed in again", now, false);
+                self.sign_out(old, "its account signed in again", now, SessionEnd::Replaced);
             }
         }
 
@@ -781,15 +774,13 @@ impl<'a> Core<'a> {
     // ------------------------------------------------------------- the end
 
     /// The player of a link is no more: out of its clan team's wait, and
-    /// (unless its game goes on with another link) its session and its
-    /// room ended. The link itself stays for the transport to finish.
-    pub fn retire(&mut self, addr: Peer, why: &str, end_session: bool) {
-        self.retire_link(addr, why, end_session, end_session);
-    }
-
-    /// [`Self::retire`], its room ended or not apart from its session (an
-    /// account that signed in again from a game started anew keeps it).
-    fn retire_link(&mut self, addr: Peer, why: &str, end_session: bool, room_ends: bool) {
+    /// with `end` (none while its game may go on with another link) its
+    /// session ended, and its room unless a newer game of the account took
+    /// its place (it keeps it). The link itself stays for the transport to
+    /// finish.
+    pub fn retire(&mut self, addr: Peer, why: &str, end: Option<SessionEnd>) {
+        let end_session = end.is_some();
+        let room_ends = end.is_some_and(|end| end != SessionEnd::Replaced);
         let Some(link) = self.links.get_mut(&addr) else {
             return;
         };
@@ -808,10 +799,10 @@ impl<'a> Core<'a> {
         if room_ends {
             self.room_gone(player.account_id);
         }
-        if end_session {
-            // It leaves its squad with it; a seat in a match is kept by the
-            // store until the match is over.
-            self.store.end_session(player.session_id);
+        if let Some(end) = end {
+            // A seat in a match is kept by the store until the match is
+            // over; its squad, unless it signed out (`SessionEnd`).
+            self.store.end_session(player.session_id, end);
         }
         self.squads_dirty = true;
         log::info!(
@@ -823,11 +814,9 @@ impl<'a> Core<'a> {
 
     /// Sign a player out from this side: `AA` (the client goes to its login
     /// screen with `st_login_menu_status_sign_in_already_online`), then the
-    /// disconnect.
-    /// `room_ends`: its room ends with it (not for an account that signed in
-    /// again).
-    pub fn sign_out(&mut self, addr: Peer, why: &str, now: Instant, room_ends: bool) {
-        self.retire_link(addr, why, true, room_ends);
+    /// disconnect; its session ends for `end` ([`Self::retire`]).
+    pub fn sign_out(&mut self, addr: Peer, why: &str, now: Instant, end: SessionEnd) {
+        self.retire(addr, why, Some(end));
         if let Some(link) = self.links.get_mut(&addr) {
             let serial = link.push(lobby::signed_out());
             link.stage = Stage::Leaving {
@@ -843,7 +832,7 @@ impl<'a> Core<'a> {
     /// restart of srp).
     pub fn shutdown(&mut self) {
         for addr in self.players() {
-            self.retire(addr, "the lobby stopped", false);
+            self.retire(addr, "the lobby stopped", None);
         }
         self.links.clear();
     }
@@ -859,6 +848,7 @@ impl<'a> Core<'a> {
             self.next_tick = now + self.settings.tick;
             self.tick(now);
         }
+        self.squads_changed();
         if self.squads_dirty {
             self.refresh_squads();
         }
@@ -913,7 +903,7 @@ impl<'a> Core<'a> {
                     .map(|datagram| (*addr, datagram)),
             );
             if link.transport.state() == State::Closed {
-                gone.push((*addr, "its link closed", true));
+                gone.push((*addr, "its link closed", Some(SessionEnd::SignedOut)));
             } else {
                 // A player in a match that runs has longer: its client may
                 // be loading its level (`away`).
@@ -931,8 +921,8 @@ impl<'a> Core<'a> {
         for addr in silent {
             self.link_went_silent(addr, now);
         }
-        for (addr, why, end_session) in gone {
-            self.retire(addr, why, end_session);
+        for (addr, why, end) in gone {
+            self.retire(addr, why, end);
             self.links.remove(&addr);
         }
         datagrams
@@ -950,7 +940,7 @@ impl<'a> Core<'a> {
             })
             .collect();
         for addr in ended {
-            self.sign_out(addr, "its session ended", now, true);
+            self.sign_out(addr, "its session ended", now, SessionEnd::Kicked);
         }
 
         self.check_matches(now);

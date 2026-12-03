@@ -7,10 +7,10 @@ use session::v026g::rooms::Stage;
 use survarium::v026g::maps::MapId;
 use session::v026g::{matchmaking, quests};
 use survarium::v026g::lobby::rooms::{
-    ROOM_FORM, ROOM_FRIENDS, ROOM_JOIN_BASE, ROOM_JOIN_MATCH, ROOM_LEAVE, ROOM_MEMBERS_BASE,
+    CARDS, ROOM_FORM, ROOM_FRIENDS, ROOM_JOIN_BASE, ROOM_JOIN_MATCH, ROOM_LEAVE, ROOM_MEMBERS_BASE,
     ROOM_PIN_BASE, ROOM_PLAY, ROOM_POOL_BASE, ROOM_QUEUE_BASE, ROOM_START, ROOM_STATE,
-    ROOM_UNQUEUE, ROOM_VOTE_BASE, ROOMS_LIST, RoomSpec, bits_start, create_start, kick_start,
-    move_start,
+    ROOM_UNQUEUE, ROOM_VOTE_BASE, ROOMS_LIST, RoomKind, RoomSpec, bits_start, create_start,
+    kick_start, move_start,
 };
 
 use super::pvb_tests::with_gear;
@@ -65,7 +65,6 @@ pub(super) fn spec(size: u8) -> RoomSpec {
         min_side: 1,
         max_level: 0,
         wait: 15,
-        pin: false,
     }
 }
 
@@ -122,11 +121,8 @@ pub(super) fn create(world: &mut World, index: usize, spec: RoomSpec, pin: Optio
             ["S1;K;1"]
         );
     }
-    let spec = RoomSpec {
-        pin: pin.is_some(),
-        ..spec
-    };
-    let state = rows(world, index, create_start(spec), 1);
+    let kind = if pin.is_some() { RoomKind::Private } else { RoomKind::Open };
+    let state = rows(world, index, create_start(spec, kind), 1);
     let header = header(&state);
     assert_eq!(header[1], "R", "{state:?}");
     header[KEY].parse().unwrap()
@@ -162,9 +158,9 @@ fn a_room_counts_down_from_two_and_plays_the_card_voted_for() {
         )
     );
     // The vote is there from the start, alone too.
-    assert_eq!(cards(&alone).len(), 3);
+    assert_eq!(cards(&alone).len(), CARDS);
     // Equipment level 0, the owner, the asker, not in a match.
-    assert_eq!(alone[4], "P;0;0;1;1;0;0;0;Alice");
+    assert_eq!(alone[1 + CARDS], "P;0;0;1;1;0;0;0;Alice");
     assert_eq!(alone.last().unwrap(), "L;0");
     // Nothing runs alone.
     world.advance(Duration::from_secs(5));
@@ -184,7 +180,7 @@ fn a_room_counts_down_from_two_and_plays_the_card_voted_for() {
     assert_eq!(header(&counting)[PHASE], "3", "the vote");
     assert_eq!(header(&counting)[NEXT], "0");
     let voted_cards = cards(&counting);
-    assert_eq!(voted_cards.len(), 3);
+    assert_eq!(voted_cards.len(), CARDS);
     // Alice changes her mind: one vote, the last.
     rows(&mut world, alice, ROOM_VOTE_BASE + 2, 1);
     rows(&mut world, alice, ROOM_VOTE_BASE + 1, 1);
@@ -246,7 +242,7 @@ fn a_room_counts_down_from_two_and_plays_the_card_voted_for() {
     let playing = state(&mut world, alice);
     assert_eq!(header(&playing)[PHASE], "2");
     // The vote for the next match is there while this one is played.
-    assert_eq!(cards(&playing).len(), 3);
+    assert_eq!(cards(&playing).len(), CARDS);
     assert!(
         playing
             .iter()
@@ -260,7 +256,7 @@ fn a_room_counts_down_from_two_and_plays_the_card_voted_for() {
     assert_eq!(header(&after)[PHASE], "3", "the next vote: {after:?}");
     // Its map and the mode it played.
     assert!(after.last().unwrap().starts_with(&format!("L;{};", voted_cards[2])), "{after:?}");
-    assert_eq!(cards(&after).len(), 3);
+    assert_eq!(cards(&after).len(), CARDS);
 }
 
 /// Play makes a room for the first, and the second goes into it; both are
@@ -499,7 +495,7 @@ fn one_who_leaves_by_the_menu_is_out_of_the_room_and_never_taken_back() {
     // Back in the lobby first, a tick, then the match server's 0xE0.
     world.ask(bob, request::leave(1, true));
     world.advance(Duration::from_secs(1));
-    assert_eq!(world.store.matchmaking().leave_match(account), Some(id));
+    assert_eq!(world.store.leave_match(account), Some(id));
     world.advance(Duration::from_secs(20));
     assert!(sent_to_match(&world.take(bob)).is_none(), "not taken back");
     assert_eq!(world.core.rooms.key_of(account), None);
@@ -627,10 +623,7 @@ fn a_pin_closes_a_room_and_a_kick_keeps_its_member_out() {
         rows(
             &mut world,
             alice,
-            create_start(RoomSpec {
-                pin: true,
-                ..spec(8)
-            }),
+            create_start(spec(8), RoomKind::Private),
             1
         ),
         ["S1;N;8;0;0"]
@@ -708,10 +701,13 @@ fn a_max_level_keeps_higher_equipment_out() {
         rows(
             &mut world,
             carol,
-            create_start(RoomSpec {
-                max_level: 4,
-                ..spec(8)
-            }),
+            create_start(
+                RoomSpec {
+                    max_level: 4,
+                    ..spec(8)
+                },
+                RoomKind::Open,
+            ),
             1
         ),
         ["S1;N;16;0;0"]
@@ -1293,7 +1289,6 @@ fn a_room_made_by_hand_starts_its_makers_next_create_window() {
             min_side: 2,
             max_level: 3,
             wait: 45,
-            pin: false,
         },
         Some(42),
     );
@@ -1359,7 +1354,6 @@ fn the_create_window_start_is_there_from_the_sign_in() {
         min_side: 3,
         max_level: 0,
         wait: 60,
-        pin: false,
     };
     let key = create(&mut world, alice, made_spec, Some(1234));
     let made = (
@@ -1445,7 +1439,7 @@ fn one_who_leaves_the_match_by_its_own_word_is_out_of_the_room_and_may_come_agai
 
     // His game leaves the match: the match server gives his seat up, and
     // his client is back in the lobby.
-    assert_eq!(world.store.matchmaking().leave_match(bob_account), Some(id));
+    assert_eq!(world.store.leave_match(bob_account), Some(id));
     world.ask(bob, request::leave(1, true));
     world.advance(Duration::from_secs(1));
     assert_eq!(world.core.rooms.key_of(bob_account), None);
@@ -1535,7 +1529,7 @@ fn leave_and_come_back(
     present: u32,
 ) -> u8 {
     let account = world.ids[player].0;
-    assert_eq!(world.store.matchmaking().leave_match(account), Some(id));
+    assert_eq!(world.store.leave_match(account), Some(id));
     world.ask(player, request::leave(1, true));
     world.advance(Duration::from_secs(1));
     world.host.live.locked().insert(
@@ -2272,7 +2266,7 @@ fn a_private_rooms_owner_starts_its_match_with_one_three_or_five() {
         world.end_match(ticket, 0);
         world.advance(Duration::from_secs(2));
         let report = world.results.find(ticket).expect("its report");
-        assert!(report.private);
+        assert_eq!(report.paid_as, session::v026g::match_kind::PaidAs::PrivateRoom);
         for player in &report.players {
             let reward = &player.reward;
             assert_eq!((reward.experience, reward.money, reward.drop), (0, 0, None));
@@ -2417,12 +2411,14 @@ fn a_private_room_with_bots_fills_its_teams_with_them() {
     let entries = world.core.room_entries();
     let bot_maps: Vec<MapId> = entries
         .iter()
-        .filter(|entry| entry.mode == 2 && !entry.extra)
+        .filter(|entry| crate::v026g::pvb::MAPS.contains(&entry.map_id))
         .map(|entry| entry.map_id)
         .collect();
-    assert!(!bot_maps.is_empty() && bot_maps.len() < entries.len());
+    assert_eq!(bot_maps.len(), crate::v026g::pvb::MAPS.len());
+    assert!(bot_maps.len() < entries.len());
     world.core.settings.pvb.enabled = true;
-    world.core.settings.pvb.bot_maps = bot_maps.clone();
+    // Even if every entry were listed, only the 16 offered PvB maps are ready.
+    world.core.settings.pvb.bot_maps = entries.iter().map(|entry| entry.map_id).collect();
     // The pool tells which maps the bots play.
     let pool = rows(&mut world, alice, ROOM_POOL_BASE, 255);
     for row in &pool[1..] {
@@ -2463,8 +2459,11 @@ fn a_private_room_with_bots_fills_its_teams_with_them() {
         assert_eq!(on(false), 1, "team {side}: one member");
         assert_eq!(on(false) + on(true), size, "team {side}: filled with bots");
     }
-    // Paid as against bots (the owner's of 2026-11-05), not as a PIN room.
-    assert_eq!(setup.kind, session::v026g::match_kind::MatchKind::VsBots);
+    // Paid as against bots (the owner's of 2026-11-05), not as a PIN room
+    // without bots; still a PIN room's (the collision view).
+    use session::v026g::match_kind::{BotsFrom, MatchKind};
+    assert_eq!(setup.kind, MatchKind::WithBots(BotsFrom::Room));
+    assert!(setup.kind.vs_bots() && setup.kind.pin_room());
     let list = rows(&mut world, alice, ROOMS_LIST, 10);
     let row = list.iter().find(|row| row.starts_with(&format!("{key};"))).unwrap();
     assert_eq!(row.split(';').nth(8), Some("2"), "BOT in the list: {row}");
@@ -2472,7 +2471,7 @@ fn a_private_room_with_bots_fills_its_teams_with_them() {
     world.end_match(ticket, 0);
     world.advance(Duration::from_secs(2));
     let report = world.results.find(ticket).expect("its report");
-    assert!(report.vs_bots && !report.private);
+    assert_eq!(report.paid_as, session::v026g::match_kind::PaidAs::WithBots);
     let won = report.player(world.ids[alice].0).unwrap();
     assert!(won.reward.experience > 0 && won.reward.money > 0, "{:?}", won.reward);
     assert_eq!(won.reward.rating_after, won.reward.rating_before);
@@ -2885,7 +2884,7 @@ fn a_rooms_match_with_bots_is_always_8_v_8() {
         .core
         .room_entries()
         .iter()
-        .filter(|entry| entry.mode == 2 && !entry.extra)
+        .filter(|entry| crate::v026g::pvb::MAPS.contains(&entry.map_id))
         .map(|entry| entry.map_id)
         .collect();
     world.core.settings.pvb.enabled = true;
@@ -2980,7 +2979,7 @@ fn a_leave_that_ends_the_match_still_takes_the_member_out_of_the_room() {
     let (ticket, _) = sent_to_match(&world.take(alice)).expect("a match");
     assert!(sent_to_match(&world.take(bob)).is_some());
     let alice_account = world.ids[alice].0;
-    assert!(world.store.matchmaking().leave_match(alice_account).is_some());
+    assert!(world.store.leave_match(alice_account).is_some());
     // The match ends at once, before any tick reads the leave.
     world.end_match(ticket, 0);
     world.settle();
@@ -3035,10 +3034,7 @@ fn a_private_room_is_made_by_one_request_with_its_pin_and_pool() {
     assert_eq!(room.pool, picked.map(|index| entries[index].map_id));
     assert_eq!(
         room.spec.door,
-        session::v026g::rooms::Door::Pin {
-            pin: 42,
-            bots: false
-        }
+        session::v026g::rooms::Door::Private { pin: 42 }
     );
     assert_eq!(form(&mut world, alice).0[5], "0042");
     // Its PIN opens it, another does not.
@@ -3051,10 +3047,10 @@ fn a_private_room_is_made_by_one_request_with_its_pin_and_pool() {
     rows(&mut world, bob, ROOM_PIN_BASE + 42, 1);
     assert_eq!(header(&rows(&mut world, bob, ROOM_JOIN_BASE + key, 1))[1], "R");
 
-    // With bots: only the maps its bots play of those chosen.
+    // With bots: only the 16 offered PvB maps of those chosen.
     let bot_maps: Vec<MapId> = entries
         .iter()
-        .filter(|entry| entry.mode == 2 && !entry.extra)
+        .filter(|entry| crate::v026g::pvb::MAPS.contains(&entry.map_id))
         .map(|entry| entry.map_id)
         .collect();
     world.core.settings.pvb.enabled = true;
@@ -3063,7 +3059,7 @@ fn a_private_room_is_made_by_one_request_with_its_pin_and_pool() {
     let pool = (0..entries.len()).fold(PoolPick::default(), PoolPick::with);
     let with_bots = RoomCreate {
         pin: 7,
-        kind: PrivateKind::WithBots,
+        kind: PrivateKind::WithBots { size: 10 },
         pool,
     };
     let answers = create_in_one(&mut world, carol, &with_bots.text());
@@ -3071,6 +3067,155 @@ fn a_private_room_is_made_by_one_request_with_its_pin_and_pool() {
     let room = world.core.rooms.get(key).unwrap();
     assert!(room.with_bots());
     assert_eq!(room.pool, bot_maps);
+    // Its maker's size (the owner's of 2026-11-29: 10 v 10 too): bots fill each team to it.
+    assert_eq!(room.spec.size, 10);
+    sent_to_match(&press_start(&mut world, carol)).expect("a match");
+    let setup = world.host.made.locked().last().unwrap().1.clone();
+    for side in [0, 1] {
+        let on = setup.players.iter().filter(|player| player.profile.team == side).count();
+        assert_eq!(on, 10, "team {side}");
+    }
+    // A size Play vs Bots does not offer: refused (code 8), no room.
+    let dave = world.connect("Dave");
+    let seven = RoomCreate {
+        kind: PrivateKind::WithBots { size: 7 },
+        ..with_bots
+    };
+    assert_eq!(create_in_one(&mut world, dave, &seven.text()), [["S1;N;8;0;0"]]);
+}
+
+/// Private rooms with bots are strictly restricted to the 16 supported PvB maps
+/// (Batteries and Team Deathmatch, day) whose pre-built files are ready:
+/// unsupported maps/modes are rejected on creation, mixed pools retain only
+/// supported maps, and starting a match is refused if a built file goes missing.
+#[test]
+fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
+    use crate::v026g::pvb::{BuiltMaps, MAPS, MapFiles};
+    use survarium::v026g::lobby::rooms::{PoolPick, PrivateKind, RoomCreate};
+    use survarium::v026g::maps::{self, GameMode};
+
+    let dir = std::env::temp_dir().join(format!("srp-room-bots-files-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let bat_id = MapId::new(61);
+    let tdm_id = MapId::new(117);
+    let project = |id: MapId| maps::map_mode(id).unwrap().project;
+    let bat_files = ["bat.grid", "bat.sight", "bat.tactics"];
+    let tdm_files = ["tdm.grid", "tdm.sight", "tdm.tactics"];
+    for name in bat_files.into_iter().chain(tdm_files) {
+        std::fs::write(dir.join(name), b"built").unwrap();
+    }
+
+    let mut world = World::new();
+    let unoffered_bat_or_tdm = maps::playable()
+        .find(|map| {
+            !MAPS.contains(&map.id)
+                && matches!(map.mode, GameMode::Batteries | GameMode::TeamDeathmatch)
+        })
+        .expect("an unoffered Batteries/TDM map")
+        .id;
+    let blackout = maps::playable_in(GameMode::Blackout)
+        .next()
+        .expect("a Blackout map")
+        .id;
+    let ffa = maps::playable_in(GameMode::FreeForAll)
+        .next()
+        .expect("a FreeForAll map")
+        .id;
+    let timed = maps::playable_in(GameMode::TimedBatteries)
+        .next()
+        .expect("a TimedBatteries map")
+        .id;
+    world.core.settings.maps = vec![bat_id, tdm_id, unoffered_bat_or_tdm, blackout, ffa, timed];
+    let entries = world.core.room_entries();
+    world.core.settings.pvb.enabled = true;
+    world.core.settings.pvb.bot_maps = entries.iter().map(|entry| entry.map_id).collect();
+    world.core.settings.pvb.map_files = MapFiles::Checked(BuiltMaps {
+        dir: Some(dir.clone()),
+        files: vec![
+            (project(bat_id).to_owned(), Ok(bat_files.map(str::to_owned))),
+            (project(tdm_id).to_owned(), Ok(tdm_files.map(str::to_owned))),
+        ],
+    });
+    // Only supported PvB maps whose built files exist are reported as ready.
+    let ready = world.core.settings.pvb.bot_maps_ready();
+    assert_eq!(ready, [bat_id, tdm_id]);
+
+    let index_of = |id: MapId| {
+        entries
+            .iter()
+            .position(|entry| entry.map_id == id)
+            .unwrap_or_else(|| panic!("map {id} not in room_entries"))
+    };
+
+    let alice = world.connect("Alice");
+    // Only unsupported maps/modes: refused with code 8 (Bad), no room created.
+    for bad_id in [unoffered_bat_or_tdm, blackout, ffa, timed] {
+        let create = RoomCreate {
+            pin: 1111,
+            kind: PrivateKind::WithBots { size: 8 },
+            pool: PoolPick::default().with(index_of(bad_id)),
+        };
+        assert_eq!(
+            create_in_one(&mut world, alice, &create.text()),
+            [["S1;N;8;0;0"]],
+            "map {bad_id} must be rejected"
+        );
+    }
+    assert!(world.core.rooms.of(world.ids[alice].0).is_none());
+    assert_eq!(
+        world.core.rooms.len(),
+        usize::from(world.core.rooms.standing().is_some())
+    );
+
+    // Mixed pool (supported Batteries + TDM + unsupported maps): only the
+    // supported Batteries and TDM maps survive into the room's pool.
+    let mixed = RoomCreate {
+        pin: 2222,
+        kind: PrivateKind::WithBots { size: 8 },
+        pool: [bat_id, tdm_id, unoffered_bat_or_tdm, blackout, ffa, timed]
+            .into_iter()
+            .fold(PoolPick::default(), |pick, id| pick.with(index_of(id))),
+    };
+    let answers = create_in_one(&mut world, alice, &mixed.text());
+    let key: u32 = header(&answers[0])[KEY].parse().unwrap();
+    let room = world.core.rooms.get(key).unwrap();
+    assert!(room.with_bots());
+    assert!(room.pool.contains(&bat_id) && room.pool.contains(&tdm_id));
+    assert!(!room.pool.contains(&unoffered_bat_or_tdm));
+    assert!(!room.pool.contains(&blackout));
+    assert!(!room.pool.contains(&ffa));
+    assert!(!room.pool.contains(&timed));
+
+    // Delete the built files after room creation: starting the room must be refused.
+    std::fs::remove_file(dir.join("bat.grid")).unwrap();
+    std::fs::remove_file(dir.join("tdm.grid")).unwrap();
+    world.take(alice);
+    assert!(
+        sent_to_match(&press_start(&mut world, alice)).is_none(),
+        "room must not start when a built file is missing"
+    );
+    assert!(world.host.made.locked().is_empty());
+
+    // Restore the built files: now starting succeeds solo, and with a second player.
+    std::fs::write(dir.join("bat.grid"), b"built").unwrap();
+    std::fs::write(dir.join("tdm.grid"), b"built").unwrap();
+    let (ticket, _) = sent_to_match(&press_start(&mut world, alice)).expect("match starts once files exist");
+    let setup = world.host.made.locked().last().unwrap().1.clone();
+    assert!(MAPS.contains(&setup.played.map().id));
+    world.end_match(ticket, 0);
+    world.advance(Duration::from_secs(2));
+    let bob = world.connect("Bob");
+    rows(&mut world, bob, ROOM_PIN_BASE + 2222, 1);
+    rows(&mut world, bob, ROOM_JOIN_BASE + key, 1);
+    world.take(alice);
+    world.take(bob);
+    let (ticket2, _) = sent_to_match(&press_start(&mut world, alice)).expect("match starts with two players");
+    assert!(sent_to_match(&world.take(bob)).is_some());
+    let setup2 = world.host.made.locked().last().unwrap().1.clone();
+    assert!(MAPS.contains(&setup2.played.map().id));
+    world.end_match(ticket2, 0);
+    world.advance(Duration::from_secs(2));
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 /// A create in one request without a PIN, or not well formed, is refused with the state (code 8)
@@ -3132,4 +3277,40 @@ fn the_room_list_puts_the_londons_between_the_021_and_069_maps() {
         .map(|entry| entry.map_id.get())
         .collect();
     assert_eq!(order, [61, 166, 181, 279, 276, 290, 270, 200]);
+}
+
+/// The pool the movie is sent lists every map a room shows, page by page, each offered to the
+/// create window (`offered` 1, each row's index its bit): the movie names and draws the cards,
+/// rooms and matches by it, and a private room may hold every one of them, a free-for-all played
+/// with a twist only too (the test data's [`TEST_TWISTS_ONLY`], Military Warehouses in the live
+/// data; the owner, 2026-11-27: "which is fine for pub lobbies, not for private ones").
+#[test]
+fn the_pool_sent_offers_every_room_entry() {
+    use survarium::v026g::game_data::TEST_TWISTS_ONLY;
+    use survarium::v026g::lobby::rooms::POOL_PAGE_ROWS;
+
+    // Every playable map in the pool: that one too.
+    let mut settings = Settings::local("127.0.0.1:0");
+    settings.maps = maps::playable().map(|map| map.id).collect();
+    let mut world = World::with_settings(settings);
+    let alice = world.connect("Alice");
+    let every: Vec<MapId> = world
+        .core
+        .room_entries()
+        .iter()
+        .map(|entry| entry.map_id)
+        .collect();
+    assert!(every.contains(&TEST_TWISTS_ONLY));
+    let mut listed = Vec::new();
+    for page in 0..=every.len() / POOL_PAGE_ROWS {
+        let rows = rows(&mut world, alice, ROOM_POOL_BASE + page as u32, 255);
+        assert!(rows[0].starts_with(&format!("S1;M;{};{page};", every.len())), "{}", rows[0]);
+        for row in &rows[1..] {
+            let fields: Vec<&str> = row.split(';').collect();
+            assert_eq!((fields.len(), fields[0]), (8, listed.len().to_string().as_str()), "{row}");
+            assert_eq!(fields[7], "1", "offered: {row}");
+            listed.push(fields[1].parse::<MapId>().unwrap());
+        }
+    }
+    assert_eq!(listed, every);
 }

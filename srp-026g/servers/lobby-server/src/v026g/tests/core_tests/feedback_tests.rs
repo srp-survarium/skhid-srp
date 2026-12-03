@@ -276,7 +276,7 @@ fn a_refused_squad_action_is_answered_with_the_squad_and_no_text() {
     }
     // The squad stands as it was.
     let squad = world.store.squads().of(world.ids[alice].0).unwrap();
-    assert_eq!(squad.members, [world.ids[alice].0, world.ids[bob].0]);
+    assert_eq!(squad.members(), [world.ids[alice].0, world.ids[bob].0]);
     world.assert_clean();
 }
 
@@ -438,8 +438,7 @@ impl World {
             played_ms: Some(600_000),
             trusted_snapshot_ms: Some(690_000),
             trusted_by: 2,
-            vs_bots: false,
-            private: false,
+            paid_as: session::v026g::match_kind::PaidAs::Normal,
             players: vec![PlayerResult {
                 place: 0,
                 session_id,
@@ -460,6 +459,7 @@ impl World {
                 pay_statistics: None,
                 supplies: None,
                 weapons: Vec::new(),
+                held: None,
             }],
         };
         let terms = Terms::at(session::v026g::quests::now());

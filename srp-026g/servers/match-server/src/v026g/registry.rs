@@ -20,13 +20,15 @@ use session::v026g::replays::ReplayId;
 use survarium::v026g::keeper;
 use survarium::v026g::twist::{Armed, Played};
 use survarium::v026g::dictionary::Dictionary;
-use survarium::v026g::maps::{self, GameMode};
+use survarium::v026g::catch_battery::HeldMs;
+use survarium::v026g::loadouts::BotPocketKit;
+use survarium::v026g::maps::{self, GameMode, Sides};
 use survarium::v026g::match_msgs::MAX_PLAYERS;
 use survarium::v026g::match_msgs::players::Supplies;
 use survarium::v026g::match_msgs::snapshot::{PlayerStatistics, Standing, WeaponCounts};
 use survarium::v026g::match_msgs::static_info::score_weights as static_info_weights;
 use survarium::v026g::match_msgs::static_info::{
-    MatchOptions, MatchProfile, SCORE_EVENTS, StaticInfo, StaticInfoError,
+    MatchOptions, MatchProfile, Privacy, SCORE_EVENTS, StaticInfo, StaticInfoError,
 };
 
 /// Set in every [`static_id`], clear in every match id.
@@ -47,6 +49,14 @@ const STATIC_ID_BIT: u32 = 0x8000_0000;
 /// again (seen live that day).
 pub fn static_id(match_id: u32) -> u32 {
     match_id | STATIC_ID_BIT
+}
+
+/// What a match of `kind` tells its games of its room (the static info's
+/// private room entry, `collision-view.md`): a room's with a PIN, with bots
+/// or without, is private; any other match is not. Its first players and
+/// every late joiner are told the same.
+pub fn privacy(kind: MatchKind) -> Privacy {
+    if kind.pin_room() { Privacy::PrivateRoom } else { Privacy::Public }
 }
 
 /// One player of a match to be made. The roster place is the player's
@@ -97,9 +107,8 @@ pub struct MatchSetup {
     /// bots): its teams are fixed and it takes no late joiner (the lobby's
     /// rule), it ends when its only player stops uploading worlds it is
     /// asked for (`Timing::pvb_stall`), and its result says so
-    /// ([`MatchResult::vs_bots`]: the rewards pay less). A room's with a
-    /// PIN: its result says so ([`MatchResult::private`]: the rewards pay
-    /// nothing). Anti-AFK removes nobody from either.
+    /// ([`MatchResult::kind`]: the rewards pay less). A room's with a
+    /// PIN: its result says so (the rewards pay nothing). Anti-AFK removes nobody from either.
     pub kind: MatchKind,
     /// A room's match: the room's own minimum of players to start (2 for
     /// 1 v 1, 4, 6; 1 for a private room, which its owner starts with whoever
@@ -135,7 +144,8 @@ pub enum CreateError {
     /// No players, or more than 20.
     Roster(usize),
     /// Not a map and mode the client can play; with the server's bots in
-    /// the match, not one they play (modes 2 to 4).
+    /// the match, not one of the 16 supported Player vs Bots maps in
+    /// batteries or Team Deathmatch (`session::v026g::pvb::MAPS`).
     Map(maps::MapId),
     /// Two places have the same session.
     DuplicateSession(u32),
@@ -324,10 +334,9 @@ impl RadioChannel {
     /// The radio of a place of `team` in a match of `mode`: the one place
     /// the relay's radio routing is decided.
     pub fn of(mode: GameMode, team: u8) -> RadioChannel {
-        if mode == GameMode::FreeForAll {
-            RadioChannel::Match
-        } else {
-            RadioChannel::Team(team)
+        match mode.sides() {
+            Sides::Own => RadioChannel::Match,
+            Sides::Teams => RadioChannel::Team(team),
         }
     }
 }
@@ -415,6 +424,8 @@ pub struct MatchRegistry {
     host: String,
     port: u16,
     inner: Mutex<Inner>,
+    /// The pockets the server's own bots' kits are made with (`kit` of the bots' tuning: the store and the smoke).
+    bot_pockets: BotPocketKit,
 }
 
 impl MatchRegistry {
@@ -427,7 +438,26 @@ impl MatchRegistry {
                 last_id: random() | 1,
                 ..Inner::default()
             }),
+            bot_pockets: BotPocketKit::default(),
         }
+    }
+
+    /// TEST ONLY: the match ids follow from `last_id` instead of a [`random`] one, so a test whose bots' draws are seeded by
+    /// the match id plays the same each run.
+    #[cfg(test)]
+    pub(crate) fn with_last_id(self, last_id: u32) -> Self {
+        if let Ok(mut inner) = self.inner.lock() {
+            inner.last_id = last_id;
+        }
+        self
+    }
+
+    /// The pockets of the server's own bots: the lobby builds their profiles with the default
+    /// ([`BotPocketKit::default`]) and a match made here has them built again with these. The bots' tuning is not the
+    /// lobby's, so the match server is where `kit` (`pocket_store`, `smoke`) is applied.
+    pub fn with_bot_pockets(mut self, pockets: BotPocketKit) -> Self {
+        self.bot_pockets = pockets;
+        self
     }
 
     /// The registry of the configured match server (`SRP_PUBLIC_HOST`,
@@ -474,7 +504,7 @@ impl MatchRegistry {
 
     pub(crate) fn create_with_dialect(
         &self,
-        setup: MatchSetup,
+        mut setup: MatchSetup,
         now: Instant,
         growing_roster: bool,
     ) -> Result<MatchTicket, CreateError> {
@@ -483,13 +513,21 @@ impl MatchRegistry {
         }
         let played = setup.played;
         let map = played.map();
-        // The server's bots play modes 2 to 4 (`bots`): none in Research or
-        // Artifact Hunt.
-        let unplayed = matches!(map.mode.rules(), maps::RuleMode::Research | maps::RuleMode::ArtefactHunt);
-        if unplayed && setup.players.iter().any(|player| player.driven) {
+        // The server's bots play only on the 16 offered Player vs Bots maps (`session::v026g::pvb::MAPS`:
+        // the eight day levels in batteries and Team Deathmatch, verified by `Mode::of_match`): none in
+        // other modes (timed batteries, Research, Free for All, Freeze Tag, Artifact Hunt, Blackout) and
+        // none on other maps or weathers (evening, rain, London, 0.21, STALKER).
+        if setup.players.iter().any(|player| player.driven)
+            && (!session::v026g::pvb::MAPS.contains(&map.id)
+                || crate::v026g::bots::objective::Mode::of_match(map.mode.rules()).is_err())
+        {
             return Err(CreateError::Map(map.id));
         }
-        let mut setup = setup;
+        if self.bot_pockets != BotPocketKit::default() {
+            for player in setup.players.iter_mut().filter(|player| player.driven) {
+                survarium::v026g::loadouts::with_bot_pockets(&mut player.profile, self.bot_pockets);
+            }
+        }
         for (place, player) in setup.players.iter_mut().enumerate() {
             own_side(map, place, &mut player.profile);
         }
@@ -561,6 +599,7 @@ impl MatchRegistry {
             match_id: static_id(match_id),
             match_level: setup.match_level,
             score_weights,
+            privacy: privacy(setup.kind),
         };
         let info =
             StaticInfo::new(&options, Dictionary::shared()).map_err(CreateError::StaticInfo)?;
@@ -723,6 +762,7 @@ impl MatchRegistry {
                 match_id: static_id(match_id),
                 match_level: next.match_level,
                 score_weights: next.score_weights,
+                privacy: privacy(next.kind),
             },
             Dictionary::shared(),
         )
@@ -1045,11 +1085,11 @@ pub enum MatchEnd {
     NotMade,
 }
 
-/// A free-for-all's place plays on a side of its own and in no squad
-/// (`maps::free_for_all_team`); in any other mode the lobby's team and squad
-/// stand.
+/// A place of a mode of each for himself (a free-for-all, Catch the Battery) plays on a side of
+/// its own and in no squad (`maps::free_for_all_team`); in any other mode the lobby's team and
+/// squad stand.
 fn own_side(map: &maps::MapMode, place: usize, profile: &mut MatchProfile) {
-    if map.mode == GameMode::FreeForAll {
+    if map.mode.sides() == Sides::Own {
         profile.team = maps::free_for_all_team(place);
         profile.squad = 0;
     }
@@ -1112,6 +1152,9 @@ pub struct PlayerResult {
     /// a dict id, rising, `dict_id` 0 no weapon known. Empty: no snapshot
     /// was trusted, or its games count none.
     pub weapons: Vec<WeaponCounts>,
+    /// Catch the Battery: its held time in the last trusted snapshot whose rule read
+    /// (`catch_battery::read_back`). `None`: another mode, or no such snapshot.
+    pub held: Option<HeldMs>,
 }
 
 /// How a match ended, for the results screen and the rewards. Every match
@@ -1156,10 +1199,8 @@ pub struct MatchResult {
     pub trusted_by: u8,
     /// By roster place.
     pub players: Vec<PlayerResult>,
-    /// [`MatchKind::vs_bots`] of [`MatchSetup::kind`].
-    pub vs_bots: bool,
-    /// [`MatchKind::private`] of [`MatchSetup::kind`].
-    pub private: bool,
+    /// [`MatchSetup::kind`].
+    pub kind: MatchKind,
 }
 
 /// Where finished matches go: the lobby's results and rewards code.
@@ -1204,6 +1245,7 @@ impl<F: FnMut(MatchResult) + Send> ResultsSink for F {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use session::v026g::match_kind::BotsFrom;
 
     /// The draws of matches made one after another, from the registry's own random numbers:
     /// each kind near its share (Onyx 4 %: now and then, not every match).
@@ -1219,6 +1261,18 @@ mod tests {
             // The largest standard deviation over 20 000 matches (Larkspur, Spring) is 0.35 points.
             let near = (percent - f64::from(share)).abs() < 2.0;
             assert!(near, "{name}: {percent} %");
+        }
+    }
+
+    #[test]
+    fn a_pin_rooms_match_with_bots_or_without_is_private_to_its_games() {
+        for (kind, privacy) in [
+            (MatchKind::Normal, Privacy::Public),
+            (MatchKind::WithBots(BotsFrom::Play), Privacy::Public),
+            (MatchKind::PrivateRoom, Privacy::PrivateRoom),
+            (MatchKind::WithBots(BotsFrom::Room), Privacy::PrivateRoom),
+        ] {
+            assert_eq!(super::privacy(kind), privacy, "{kind:?}");
         }
     }
 }

@@ -1,0 +1,11 @@
+# The pinned Rust nightly matching srp-026g/flake.nix. rustup installs it automatically on the
+# first `cargo` command in this folder. The Nix dev shell (`nix develop ./srp-026g`) brings its own
+# matching toolchain and does not read this file.
+#
+# Nightly is required for `#![feature(core_float_math)]` (crates/ragdoll and client-patches) and
+# pinned to nightly-2026-08-15 for the LLVM enum-tag miscompile fix (rust-lang/rust#159035; guarded
+# by `cargo test --release -p mapdata --test toolchain_enum_tags`).
+[toolchain]
+channel = "nightly-2026-08-15"
+profile = "minimal"
+components = ["rustfmt", "clippy", "rust-src"]

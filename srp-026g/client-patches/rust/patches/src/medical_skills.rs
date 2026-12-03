@@ -48,11 +48,175 @@ impl Regeneration {
 }
 
 /// Whether one of the player's painkillers is active: native set_active's
-/// flag (+2B0h), the whole time its pain protection is linked.
+/// flag (+2B0h), the whole time its pain protection is linked. A medkit's
+/// relief (`Source::Medkit`) is not one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Painkiller {
     Inactive,
     Active,
+}
+
+/// A drug's pain relief, the painkiller's effect (its pain protection), from
+/// its data: a drug with a `damage_protection` record on the pain pool gives
+/// it; one whose config also has `data/srp_painkiller_sec` (the Black Market
+/// Medkit, content-edit medkit-painkiller-1) gives it only once its heal is
+/// over, for that long, without the painkiller's skills (the owner,
+/// 2026-12-03; docs/notes/medicines.md).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Relief {
+    None,
+    /// The painkiller: from the press to its end, Potent Painkiller's.
+    Painkiller,
+    /// A medkit's, after its heal.
+    AfterHeal(ReliefMs),
+}
+
+/// How long a medkit's relief lasts, ms, parsed once from its config's
+/// seconds (the painkiller's active time, copied by the content build).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReliefMs(u32);
+
+impl ReliefMs {
+    /// `srp_painkiller_sec`: a number of seconds from 0 to an hour. Anything
+    /// else gives no relief at all (the medkit heals as it did).
+    pub fn parse(seconds: Option<f32>) -> Self {
+        Self(seconds.filter(|s| (0.0..=3600.0).contains(s)).map_or(0, |s| (s * 1000.0 + 0.5) as u32))
+    }
+    pub fn ms(self) -> u32 {
+        self.0
+    }
+}
+
+/// A drug in use where its native timers have it (set_active's, both in
+/// the world: a late joiner, a resync and a replay read the same), and the
+/// whole active time medkit::tick measures them against (`Relief::active_ms`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Course {
+    pub delay_ms: u32,
+    pub remaining_ms: u32,
+    pub active_ms: u32,
+}
+
+impl Course {
+    /// Its active time has begun: the first active tick (remove_affects, the
+    /// drug_activity node linked, 0x33D860) is behind it. set_active(0) and
+    /// deserialize tell it by the same test (0x33D54F, 0x33DD99).
+    fn begun(self) -> bool {
+        self.delay_ms == 0 && self.remaining_ms != self.active_ms
+    }
+}
+
+/// Who relieves a player's pain at a moment: the painkiller (its skills
+/// apply), or a medkit after its heal (none do).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Source {
+    Painkiller,
+    Medkit,
+}
+
+/// What a bullet that took health does to a drug in use (patch 84).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cut {
+    /// Nothing: a drug that heals no body (the painkiller, the antitoxin),
+    /// or a medkit already in its relief.
+    Keep,
+    /// set_active(0): the heal ends, what it healed stays.
+    Stop,
+    /// A medkit's heal ends and its relief starts now: its course jumps to
+    /// the relief's `ms` left, its drug_activity node linked first when its
+    /// active time had not begun (`link`), as the first active tick links it.
+    Relieve { ms: u32, link: bool },
+}
+
+impl Relief {
+    /// The active time set_active, medkit::tick and deserialize take, from
+    /// the configured one (after modifier 34): the painkiller's with Potent
+    /// Painkiller, a medkit's heal with its relief after it.
+    pub fn active_ms(self, native: f32, skills: Skills) -> f32 {
+        match self {
+            Relief::None => native,
+            Relief::Painkiller => skills.pain_duration_ms(native),
+            Relief::AfterHeal(relief) => native + relief.0 as f32,
+        }
+    }
+
+    /// The relief this drug in use gives now: the painkiller's for its whole
+    /// use (its protection is linked from the press, 0x33D638), a medkit's
+    /// once its heal is over (the last `ms` of its course).
+    pub fn source(self, delay_ms: u32, remaining_ms: u32) -> Option<Source> {
+        match self {
+            Relief::None => None,
+            Relief::Painkiller => Some(Source::Painkiller),
+            Relief::AfterHeal(relief) => (delay_ms == 0 && remaining_ms <= relief.0).then_some(Source::Medkit),
+        }
+    }
+
+    /// The share of one heal tick's amount that falls in the heal: a
+    /// medkit's relief heals nothing. `remaining_ms` is the course after the
+    /// tick, `elapsed_s` the tick's active seconds (medkit::tick's ms x 0.001).
+    pub fn heal_share(self, remaining_ms: u32, elapsed_s: f32) -> f32 {
+        let Relief::AfterHeal(relief) = self else {
+            return 1.0;
+        };
+        let elapsed = (elapsed_s * 1000.0 + 0.5) as u32;
+        if elapsed == 0 {
+            return 1.0;
+        }
+        let healing = remaining_ms.saturating_add(elapsed).saturating_sub(relief.0).min(elapsed);
+        healing as f32 / elapsed as f32
+    }
+
+    /// What a bullet that took health does to this drug in use, `heals` the
+    /// body or not (`drug::Effect::Heals`).
+    pub fn cut(self, heals: bool, course: Course) -> Cut {
+        match self {
+            _ if !heals => Cut::Keep,
+            Relief::AfterHeal(relief) if relief.0 > 0 => {
+                if self.source(course.delay_ms, course.remaining_ms).is_some() {
+                    Cut::Keep
+                } else {
+                    Cut::Relieve { ms: relief.0, link: !course.begun() }
+                }
+            }
+            _ => Cut::Stop,
+        }
+    }
+}
+
+/// The pain relief running on a player, each source told apart: the
+/// painkiller's skills ask for the painkiller's alone, and both at once is a
+/// state of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Relieved {
+    None,
+    Painkiller,
+    Medkit,
+    Both,
+}
+
+impl Relieved {
+    pub fn with(self, source: Source) -> Self {
+        match (self, source) {
+            (Relieved::None, Source::Painkiller) => Relieved::Painkiller,
+            (Relieved::None, Source::Medkit) => Relieved::Medkit,
+            (Relieved::Painkiller, Source::Medkit) | (Relieved::Medkit, Source::Painkiller) => Relieved::Both,
+            (same, _) => same,
+        }
+    }
+
+    /// What Numb Legs and Unflinching ask: the painkiller's relief.
+    pub fn painkiller(self) -> Painkiller {
+        match self {
+            Relieved::Painkiller | Relieved::Both => Painkiller::Active,
+            Relieved::None | Relieved::Medkit => Painkiller::Inactive,
+        }
+    }
+}
+
+impl FromIterator<Source> for Relieved {
+    fn from_iter<I: IntoIterator<Item = Source>>(sources: I) -> Self {
+        sources.into_iter().fold(Relieved::None, Relieved::with)
+    }
 }
 
 /// Whether one of the player's antitoxins is active (the same flag; an
@@ -61,6 +225,71 @@ pub enum Painkiller {
 pub enum Antitoxin {
     Inactive,
     Active,
+}
+
+/// One source of a player's relief as its drug's course has it: how long
+/// it has relieved (a painkiller from its press, a medkit from its heal's
+/// end) and how long it still will.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Running {
+    pub elapsed_ms: u32,
+    pub left_ms: u32,
+}
+
+impl Running {
+    /// The overlap of two sources: since the later one began, until the
+    /// earlier one ends.
+    pub fn with(self, other: Running) -> Running {
+        Running { elapsed_ms: self.elapsed_ms.min(other.elapsed_ms), left_ms: self.left_ms.min(other.left_ms) }
+    }
+}
+
+/// The overdose (the owner, 2026-12-03: "just every single second both are
+/// active +20 intoxication damage", "in the same way anomalies make damage
+/// (though it cannot be reduced)", growing linearly): the painkiller's
+/// config's `data/srp_overdose`, parsed once. None of it: no overdose.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OverdoseKeys {
+    /// The infection pool's loss a second of the overlap (`toxic_per_sec`).
+    toxic_per_s: f32,
+}
+
+impl OverdoseKeys {
+    /// The rate: finite, from 0 to the whole pool (1) a second.
+    pub fn parse(toxic_per_s: f32) -> Option<Self> {
+        (0.0..=1.0).contains(&toxic_per_s).then_some(Self { toxic_per_s })
+    }
+
+    /// The player's state in `overlap` (none: one relief or none).
+    pub fn overdose(self, overlap: Option<Running>) -> Overdose {
+        match overlap.filter(|o| o.left_ms > 0) {
+            Some(overlap) => Overdose::Overlapping { elapsed_ms: overlap.elapsed_ms, keys: self },
+            None => Overdose::None,
+        }
+    }
+}
+
+/// The painkiller's relief and a medkit's at once, or not, at a moment.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Overdose {
+    None,
+    /// `elapsed_ms` since the later relief began.
+    Overlapping { elapsed_ms: u32, keys: OverdoseKeys },
+}
+
+impl Overdose {
+    /// The infection pool's loss at a simulation tick of `tick_ms`: the rate
+    /// x the overlap's time within the tick (the tick's whole length, or the
+    /// overlap's elapsed time at its first tick), from the ms the drugs'
+    /// timers count, so every game, a late joiner and a resync take the same
+    /// dose at the same tick, as a continuous damage zone's tick x its rate;
+    /// none without the overlap.
+    pub fn toxic_dose(self, tick_ms: u32) -> f32 {
+        match self {
+            Overdose::None => 0.0,
+            Overdose::Overlapping { elapsed_ms, keys } => keys.toxic_per_s * elapsed_ms.min(tick_ms) as f32 / 1000.0,
+        }
+    }
 }
 
 /// The player's effective crouch (the controller's, which stays crouched
@@ -95,11 +324,10 @@ impl Field {
 /// and Brothers in Arms its three as the one-rank unlock it is now).
 const PAINKILLER: Field = Field::new(0, 3, 3);
 const BANDAGING: Field = Field::new(3, 3, 2);
-const METABOLISM: Field = Field::new(6, 3, 4);
+const METABOLISM: Field = Field::new(6, 3, 3);
 const TRAINING: Field = Field::new(9, 3, 3);
 const ADRENALIN: Field = Field::new(12, 3, 3);
 const MEDICINE: Field = Field::new(15, 1, 1);
-const SUPPLY: Field = Field::new(16, 1, 1);
 const BONES: Field = Field::new(17, 3, 5);
 /// Medic left the tree (it returns in another one): its bit stays decoded.
 const MEDIC: Field = Field::new(20, 1, 1);
@@ -138,7 +366,6 @@ pub struct Skills {
     training: u8,
     adrenalin: u8,
     medicine: bool,
-    supply: bool,
     bones: u8,
     medic: bool,
     brothers: bool,
@@ -162,7 +389,6 @@ impl Skills {
             training: TRAINING.rank(medical)?,
             adrenalin: ADRENALIN.rank(medical)?,
             medicine: MEDICINE.unlock(medical)?,
-            supply: SUPPLY.unlock(medical)?,
             bones: BONES.rank(medical)?,
             medic: MEDIC.unlock(medical)?,
             brothers: BROTHERS.unlock(medical)?,
@@ -195,8 +421,10 @@ impl Skills {
         native + f32::from(self.painkiller) * 1500.0
     }
 
+    /// Metabolism: the delay after a hit before a pool regenerates, 0.5 s
+    /// sooner a rank (the owner, 2026-12-02).
     pub fn regeneration_delay_ms(self, native: u32) -> u32 {
-        native.saturating_sub(u32::from(self.metabolism) * 1000)
+        native.saturating_sub(u32::from(self.metabolism) * 500)
     }
 
     pub fn movement_speed(self, native: f32, health: f32) -> f32 {
@@ -273,6 +501,13 @@ impl Skills {
     pub fn second_wind(self, current: f32, maximum: f32) -> f32 {
         current.max((current + ENERGY[usize::from(self.second_wind)]).min(maximum))
     }
+}
+
+/// A player's simulation tick: the painkiller's relief and a medkit's at
+/// once, the overlap's toxic dose of this tick (`Overdose::toxic_dose`).
+pub fn on_overdose_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    medical::overdose_tick(ctx);
+    Flow::Continue
 }
 
 pub fn on_duration_start(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -410,7 +645,7 @@ mod tests {
     #[test]
     fn ranks_are_exact_and_invalid_profiles_are_refused() {
         // (shift, most) of modifier 43's ranked fields, then modifier 45's.
-        for (shift, most) in [(0, 3), (3, 2), (6, 4), (9, 3), (12, 3), (17, 5), (21, 1)] {
+        for (shift, most) in [(0, 3), (3, 2), (6, 3), (9, 3), (12, 3), (17, 5), (21, 1)] {
             for rank in 0..=most {
                 assert!(Skills::parse(medical(&[(rank, shift)]), 0.0).is_some());
             }
@@ -434,7 +669,7 @@ mod tests {
         for invalid in [-1.0, 0.5, f32::NAN, f32::INFINITY, 16384.0] {
             assert!(Skills::parse(0.0, invalid).is_none());
         }
-        let ranks = medical(&[(3, 0), (2, 3), (4, 6), (3, 9), (3, 12), (1, 15), (1, 16), (5, 17), (1, 21)]);
+        let ranks = medical(&[(3, 0), (2, 3), (3, 6), (3, 9), (3, 12), (1, 15), (5, 17), (1, 21)]);
         // The tree's full set: Numb Legs 2, Unflinching 4, Concentration 3,
         // Second Wind 3 and Sharp Eye 3, 2 + 4 x 16 + 3 x 128 + 3 x 1024 + 3 x 4096.
         let full = Skills::parse(ranks, 15810.0).unwrap();
@@ -449,7 +684,7 @@ mod tests {
         let s = Skills {
             painkiller: 3,
             bandaging: 2,
-            metabolism: 4,
+            metabolism: 3,
             adrenalin: 3,
             bones: 5,
             brothers: true,
@@ -465,8 +700,9 @@ mod tests {
         assert_eq!(Skills::default().pain_coefficient(0.9), 0.9);
         assert_eq!(s.pain_duration_ms(10_000.0), 14_500.0);
         assert!((s.use_time(1000.0) - 900.0).abs() < 0.001);
-        assert_eq!(s.regeneration_delay_ms(8_000), 4_000);
-        assert_eq!(s.regeneration_delay_ms(3_000), 0);
+        assert_eq!(s.regeneration_delay_ms(5_500), 4_000);
+        assert_eq!(s.regeneration_delay_ms(1_000), 0);
+        assert_eq!(Skills::default().regeneration_delay_ms(5_500), 5_500);
         assert_eq!(s.movement_speed(4.0, 0.3), 4.0);
         assert!((s.movement_speed(4.0, 0.299) - 4.6).abs() < 0.00001);
         assert!((s.movement_speed(4.0, 0.199) - 4.6).abs() < 0.00001);
@@ -479,7 +715,7 @@ mod tests {
     #[test]
     fn regeneration_starts_sooner_and_goes_to_full_health() {
         // The booster: -2 s, +100 % of the limit; a Metabolism is
-        // already in the pool's delay (8 s - 2.5 s).
+        // already in the pool's delay (5.5 s - 1.5 s).
         let booster = Regeneration::parse(-2.0, 1.0).unwrap();
         assert_eq!(booster.apply(0.03, 8_000, 0.5), (6_000, 1.0));
         assert_eq!(booster.apply(0.03, 5_500, 0.2), (3_500, 1.0));
@@ -572,5 +808,76 @@ mod tests {
         assert_eq!(top.second_wind(100.0, 100.0), 100.0);
         // Above a lowered maximum it is not taken away.
         assert_eq!(top.second_wind(90.0, 70.0), 90.0);
+    }
+    #[test]
+    fn a_medkits_relief_follows_its_heal() {
+        // The Black Market Medkit: 1 s of heal, then the painkiller's 10 s.
+        let relief = Relief::AfterHeal(ReliefMs::parse(Some(10.0)));
+        let skills = Skills { painkiller: 3, ..Skills::default() };
+        assert_eq!(relief.active_ms(1000.0, skills), 11_000.0, "no Potent Painkiller");
+        assert_eq!(Relief::Painkiller.active_ms(10_000.0, skills), 14_500.0);
+        // In its use time and its heal: no relief; then the medkit's, never the painkiller's.
+        assert_eq!(relief.source(500, 11_000), None);
+        assert_eq!(relief.source(0, 10_001), None);
+        assert_eq!(relief.source(0, 10_000), Some(Source::Medkit));
+        assert_eq!(Relief::Painkiller.source(500, 10_000), Some(Source::Painkiller));
+        assert_eq!(Relief::None.source(0, 1), None);
+        // A tick wholly in the heal heals all of it, one in the relief nothing, one across the
+        // boundary its part (remaining after the tick, the tick's seconds).
+        assert_eq!(relief.heal_share(10_500, 0.05), 1.0);
+        assert_eq!(relief.heal_share(9_950, 0.05), 0.0);
+        assert_eq!(relief.heal_share(9_980, 0.05), 0.6);
+        assert_eq!(Relief::None.heal_share(0, 0.05), 1.0);
+        // A config without a usable length: no relief, the heal whole.
+        assert_eq!(ReliefMs::parse(None).ms(), 0);
+        assert_eq!(ReliefMs::parse(Some(f32::NAN)).ms(), 0);
+        assert_eq!(ReliefMs::parse(Some(-1.0)).ms(), 0);
+    }
+    #[test]
+    fn a_bullet_turns_a_medkits_heal_into_its_relief() {
+        let relief = Relief::AfterHeal(ReliefMs::parse(Some(10.0)));
+        let course = |delay_ms, remaining_ms| Course { delay_ms, remaining_ms, active_ms: 11_000 };
+        // In the use time, or its delay just over before the first active tick: the node is linked then.
+        assert_eq!(relief.cut(true, course(800, 11_000)), Cut::Relieve { ms: 10_000, link: true });
+        assert_eq!(relief.cut(true, course(0, 11_000)), Cut::Relieve { ms: 10_000, link: true });
+        // In the heal: the node is linked already.
+        assert_eq!(relief.cut(true, course(0, 10_400)), Cut::Relieve { ms: 10_000, link: false });
+        // In the relief: as the painkiller, not stopped.
+        assert_eq!(relief.cut(true, course(0, 10_000)), Cut::Keep);
+        assert_eq!(Relief::Painkiller.cut(false, course(0, 5_000)), Cut::Keep);
+        assert_eq!(Relief::None.cut(true, course(0, 5_000)), Cut::Stop);
+        assert_eq!(Relief::AfterHeal(ReliefMs::parse(None)).cut(true, course(0, 500)), Cut::Stop);
+    }
+    #[test]
+    fn the_painkiller_skills_see_the_painkillers_relief_alone() {
+        use Source::{Medkit, Painkiller as Pk};
+        assert_eq!([Medkit].into_iter().collect::<Relieved>(), Relieved::Medkit);
+        assert_eq!([Medkit, Pk].into_iter().collect::<Relieved>(), Relieved::Both);
+        assert_eq!([Pk, Pk].into_iter().collect::<Relieved>(), Relieved::Painkiller);
+        assert_eq!(core::iter::empty().collect::<Relieved>(), Relieved::None);
+        assert_eq!(Relieved::Medkit.painkiller(), Painkiller::Inactive);
+        assert_eq!(Relieved::Both.painkiller(), Painkiller::Active);
+    }
+    #[test]
+    fn an_overlap_costs_its_rate_a_second() {
+        let keys = OverdoseKeys::parse(0.2).unwrap();
+        let at = |elapsed_ms, left_ms| keys.overdose(Some(Running { elapsed_ms, left_ms }));
+        // One relief alone, or the overlap over: nothing.
+        assert_eq!(keys.overdose(None), Overdose::None);
+        assert_eq!(at(3_000, 0), Overdose::None);
+        assert_eq!(Overdose::None.toxic_dose(33), 0.0);
+        // The first tick: the overlap's part of it; then each tick whole.
+        assert!((at(10, 5_000).toxic_dose(33) - 0.002).abs() < 1e-7);
+        assert!((at(1_010, 5_000).toxic_dose(50) - 0.01).abs() < 1e-7);
+        // 2.9 s of 29 ticks of 100 ms: 58 of the pool's 100.
+        let total: f32 = (1..=29).map(|tick| at(tick * 100, 2_900 - tick * 100 + 1).toxic_dose(100)).sum();
+        assert!((total - 0.58).abs() < 1e-5, "{total}");
+        // The overlap: since the later source began, until the earlier ends.
+        let painkiller = Running { elapsed_ms: 6_000, left_ms: 5_000 };
+        let medkit = Running { elapsed_ms: 1_000, left_ms: 9_000 };
+        assert_eq!(painkiller.with(medkit), Running { elapsed_ms: 1_000, left_ms: 5_000 });
+        for refused in [-0.1, 1.1, f32::NAN, f32::INFINITY] {
+            assert!(OverdoseKeys::parse(refused).is_none(), "{refused}");
+        }
     }
 }

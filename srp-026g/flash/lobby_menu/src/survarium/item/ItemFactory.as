@@ -5,6 +5,7 @@ package survarium.item
    import survarium.constants.Reward;
    import survarium.core.Icon;
    import survarium.data.IconContainer;
+   import survarium.data.ItemCopies;
    import survarium.data.ItemData;
    import survarium.data.ItemDescriptor;
    import survarium.data.LocalizationData;
@@ -16,8 +17,6 @@ package survarium.item
    import survarium.constants.ItemCategory;
    import survarium.constants.ItemDefaults;
    import survarium.constants.ItemDictId;
-   import survarium.constants.Equipment029;
-   import survarium.constants.Equipment046;
    import survarium.constants.ItemPlace;
    import survarium.constants.ItemRank;
    import survarium.constants.ModificationState;
@@ -162,32 +161,59 @@ package survarium.item
          return category == ItemCategory.SCOPES ? SuperCategory.UPGRADES : getCategory(category);
       }
       
-      // A premium armour piece a content pack declares (srp_premium): [dictId, plain, bonuses],
-      // from the packs' generated mirrors; null for any other item.
-      private static function contentPremium(dictId:int) : Array
+      // ItemCopies by list and dict id (items.tsv's like, start and form, as srp reads them from its
+      // game data: the build makes the table of it): {of: the plain or base item, start}.
+      private static var _copies:Object;
+      
+      private static function copies(list:String) : Dictionary
       {
-         var row:Array = Equipment029.premium(dictId);
-         return row != null ? row : Equipment046.premium(dictId);
+         var row:Object = null;
+         if(!_copies)
+         {
+            _copies = {"copy":new Dictionary(),"form":new Dictionary(),"base":new Dictionary()};
+            for each(row in ItemCopies.copy)
+            {
+               _copies.copy[row.dict] = row;
+            }
+            for each(row in ItemCopies.form)
+            {
+               _copies.form[row.dict] = row;
+               _copies.base[row.of] = row;
+            }
+         }
+         return _copies[list];
       }
       
-      // A golden item: a golden weapon or a premium armour piece (golden::is_golden).
+      // A golden item: a golden weapon or a premium armour piece, a copy of its plain item
+      // (golden::is_golden).
       public static function isGolden(dictId:int) : Boolean
       {
-         return ItemDictId.GOLDEN_WEAPONS.indexOf(dictId) != -1 || ItemDictId.PREMIUM_ARMOUR.indexOf(dictId) != -1 || contentPremium(dictId) != null;
+         return copies("copy")[dictId] != null;
       }
       
-      // A golden item's plain item; anything else itself.
+      // Whether the item is another form of one (the closed Keeper), and whether one is another
+      // form of it (the open Keeper).
+      public static function isOtherForm(dictId:int) : Boolean
+      {
+         return copies("form")[dictId] != null;
+      }
+      
+      public static function hasOtherForm(dictId:int) : Boolean
+      {
+         return copies("base")[dictId] != null;
+      }
+      
+      // A golden item's plain item, another form's base item (the closed Keeper's open one);
+      // anything else itself.
       public static function plainOf(dictId:int) : int
       {
-         var index:int = ItemDictId.GOLDEN_WEAPONS.indexOf(dictId);
-         if(index != -1)
+         var row:Object = copies("form")[dictId];
+         if(row != null)
          {
-            return int(ItemDictId.GOLDEN_PLAIN[index]);
+            dictId = row.of;
          }
-         index = ItemDictId.PREMIUM_ARMOUR.indexOf(dictId);
-         if(index != -1) return int(ItemDictId.PREMIUM_ARMOUR_PLAIN[index]);
-         var extra:Array = contentPremium(dictId);
-         return extra == null ? dictId : int(extra[1]);
+         row = copies("copy")[dictId];
+         return row == null ? dictId : int(row.of);
       }
       
       // The bonuses srp gives a new golden item as its own first modifications
@@ -211,8 +237,6 @@ package survarium.item
          return Number(ModificationValues.value[String(row[0])]).toFixed(2);
       }
       
-      public static const SILVER_BONUS:int = 1230;
-      
       // Modification id as the exe gives it to the movie, of BONUS_UI; null for another id.
       public static function bonusModifier(id:int) : Object
       {
@@ -235,35 +259,20 @@ package survarium.item
       }
       
       // The modifications of its own a new item of dictId has, as srp gives them
-      // (golden::starting_modifications): the silver bonus for a golden weapon, its premium bonuses
-      // for a premium armour piece, none for anything else. For entries of items not owned (the
-      // shop's, a bundle's contents); an owned item has the server's.
+      // (golden::starting_modifications: its `start`, the silver bonus for a golden weapon, its
+      // premium bonuses for a premium armour piece), none for anything else. For entries of items not
+      // owned (the shop's, a bundle's contents); an owned item has the server's.
       public static function startingModifiers(dictId:int) : Array
       {
-         var ids:Array;
-         if(ItemDictId.GOLDEN_WEAPONS.indexOf(dictId) != -1)
-         {
-            ids = [SILVER_BONUS];
-         }
-         else
-         {
-            var index:int = ItemDictId.PREMIUM_ARMOUR.indexOf(dictId);
-            if(index == -1)
-            {
-               var extra:Array = contentPremium(dictId);
-               if(extra == null) return [];
-               ids = extra[2];
-            }
-            else
-            {
-               ids = ItemDictId.PREMIUM_ARMOUR_BONUSES[index];
-            }
-         }
+         var row:Object = copies("copy")[dictId];
          var modifiers:Array = [];
-         var id:int;
-         for each(id in ids)
+         var id:String = null;
+         for each(id in row == null ? [] : String(row.start).split(" "))
          {
-            modifiers.push(bonusModifier(id));
+            if(id != "")
+            {
+               modifiers.push(bonusModifier(int(id)));
+            }
          }
          return modifiers;
       }
@@ -545,7 +554,7 @@ package survarium.item
                postfix = propDesc.modifier_type == ModifierType.ADD ? propDesc.postfix : "%";
                sign = prop.prop_value >= 0 ? "+" : "";
                color = ModificationRolls.style(propDesc,prop.prop_id,ModificationRolls.value(prop));
-               propValue = propDesc.modifier_type == ModifierType.ADD ? (prop.prop_value) : prop.prop_value * 100;
+               propValue = propDesc.modifier_type == ModifierType.ADD ? (prop.prop_value) : Util.percent(prop.prop_value);
                line = propDesc.prop_name + ": " + Util.styledChar(sign + propValue + (postfix ? postfix : ""),color);
                modifier.textValue += line + "\n";
             }
@@ -602,7 +611,7 @@ package survarium.item
                   postfix = propDesc.modifier_type == ModifierType.ADD ? propDesc.postfix : "%";
                   sign = prop.prop_value >= 0 ? "+" : "";
                   color = ModificationRolls.style(propDesc,prop.prop_id,ModificationRolls.value(prop));
-                  propValue = propDesc.modifier_type == ModifierType.ADD ? (prop.prop_value) : prop.prop_value * 100;
+                  propValue = propDesc.modifier_type == ModifierType.ADD ? (prop.prop_value) : Util.percent(prop.prop_value);
                   line = propDesc.prop_name + ": " + Util.styledChar(sign + propValue + (postfix ? postfix : ""),color);
                   modifiers[i].textValue += line + "\n";
                }
@@ -625,7 +634,7 @@ package survarium.item
                   propDesc.modifier_type = ModifierType.INVALID;
                   propDesc.modifier_type = prop.modifier_type;
                }
-               propValue = propDesc.modifier_type == ModifierType.ADD ? (prop.prop_value) : prop.prop_value * 100;
+               propValue = propDesc.modifier_type == ModifierType.ADD ? (prop.prop_value) : Util.percent(prop.prop_value);
                propValue = Math.round(propValue / 0.01) * 0.01;
                color = ModificationRolls.style(propDesc,prop.prop_id,ModificationRolls.value(prop));
                totalLine = propDesc.prop_name + ": " + Util.styledChar(sign + propValue + postfix,color);

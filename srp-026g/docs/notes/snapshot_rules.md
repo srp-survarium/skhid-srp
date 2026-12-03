@@ -563,7 +563,16 @@ M = the profile's item count (the static info's item list).
 
 ### 7.4 After the effects (walkable only with E = 0 and no battery carried)
 
-`u32` hit effects H, each `bool is_exists` and then 8 or 17 bytes (0x3402C0); `u8` current and target active object; 29 bytes of stamina (0x329310); then the **inventory** (0x2FE360): `f32 m_carried_weight`, `bool`, `u8 m_carried_item id or 0xFF` (then that battery's own state, not traced), `u8 m_artefact_slots_count` A (if A ≠ 0: `u8 slots_begin`, A × u8), `u8 m_active_slot`, `u8 m_grenade_slot`, then **the items by ascending slot 0..22** (0x2FE50A..0x2FE53B). After the inventory: jump type, speed, the damage model with each body part's `m_health` (0x32AE00, sizes not traced), the character controller if alive, spotting, recent hits, `bool m_respawn_disabled`, the last native field. Client patch 78 (`artefact_carry`, `carry.save` at the serialize epilogue 0x2DB47E, read back at 0x2DBAB5) then appends the carry's 32-byte snapshot, version byte 2 first (`artefact_carry::carry::Carry::snapshot`), so a state's last 32 bytes are the carry's and `m_respawn_disabled` is the byte before them; `Motion::read` (§7.5) drops them first and refuses a state without a valid one.
+`u32` hit effects H, each `bool is_exists` and then 8 or 17 bytes (0x3402C0); `u8` current and target active object; 29 bytes of stamina (0x329310); then the **inventory** (0x2FE360): `f32 m_carried_weight`, `bool`, `u8 m_carried_item id or 0xFF` (then that battery's own state, not traced), `u8 m_artefact_slots_count` A (if A ≠ 0: `u8 slots_begin`, A × u8), `u8 m_active_slot`, `u8 m_grenade_slot`, then **the items by ascending slot 0..22** (0x2FE50A..0x2FE53B). After the inventory: jump type, speed, the damage model with each body part's `m_health` (0x32AE00, sizes not traced), the character controller if alive, spotting, recent hits, `bool m_respawn_disabled`, the last native field. Client patch 78 (`artefact_carry`, `carry.save` at the serialize epilogue 0x2DB47E, read back at 0x2DBAB5) then appends the carry's 32-byte snapshot, version byte 2 first (`artefact_carry::carry::Carry::snapshot`). The player can then write two optional records in this order.
+
+| Field after the carry | Encoding | When present |
+|---|---|---|
+| Second sights (patch 206) | 11 bytes, version last | The player has a second-sight record. |
+| Last shared Spring movement | Little-endian finite nonnegative f32, then tag `0x53` | The current kit and life have a sample from a completed tick. A sampled zero is saved. |
+
+Both the host and client world validator read these fields in sequence. The server's
+movement reader also skips them when locating the native controller. On restoration,
+an absent Spring record gives the player an unsampled baseline.
 
 An item — `inventory_item::serialize` 0x2FFDF0:
 

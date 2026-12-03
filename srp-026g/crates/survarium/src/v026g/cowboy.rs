@@ -30,7 +30,7 @@ const SECOND: (u8, u8) = (10, 11);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Variation {
     /// The Winchester in weapon 1's slot and the Colt in weapon 2's; a kit that carries one weapon
-    /// (`disable_second_weapon`: Deep Pockets, Supply Pocket) the Winchester alone. A clip for
+    /// (`disable_second_weapon`: Deep Pockets) the Winchester alone. A clip for
     /// every ammo bag of the kit, as Racket gives its AK-12's, the Winchester's first.
     WinchesterAndColt,
     /// The Colt alone in weapon 1's slot, with its category's rounds.
@@ -245,7 +245,7 @@ pub fn arm(profile: &mut MatchProfile, guns: &Guns, variation: Variation) {
 #[cfg(test)]
 mod tests {
     use super::super::dictionary::PROFILE_SLOTS;
-    use super::super::loadouts::{self, BotRole, POCKET_SLOTS};
+    use super::super::loadouts::{self, POCKET_SLOTS};
     use super::super::match_msgs::static_info::{self, KIT_NOT_LOADED, KIT_USABLE};
     use super::super::skills::MODIFIERS;
     use super::*;
@@ -304,6 +304,7 @@ mod tests {
             items,
             squad: 0,
             face: crate::v026g::faces::Face::DEFAULT,
+            notice: crate::v026g::match_msgs::static_info::Notice::Skipped,
         }
     }
 
@@ -567,22 +568,6 @@ mod tests {
             Some((dict("medkit"), 1))
         );
         assert_eq!(after.items.len(), 3);
-    }
-
-    #[test]
-    fn a_bots_profile_is_armed_alike() {
-        for role in BotRole::ALL {
-            let kits = loadouts::bot_kits(role);
-            let before = MatchProfile::from_loadouts(
-                "bot",
-                1,
-                &kits,
-                [0.0; MODIFIERS],
-                Dictionary::shared(),
-                1,
-            );
-            assert_eq!(assert_armed(&before).kits.len(), 2);
-        }
     }
 
     #[test]

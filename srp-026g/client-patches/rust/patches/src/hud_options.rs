@@ -8,9 +8,11 @@
 //!
 //! - on_configs_loaded before user.cfg (`configs.start`, after patch 79):
 //!   the console variables `srp_hide_scores`, `srp_map_names`, `srp_hide_crosshair`
-//!   and `srp_dxvk`, saved in user.cfg, off by default, the hit marker list's
+//!   and `srp_dxvk`, the Graphics tab's `srp_borderless` (patch 275's), and the
+//!   Gameplay tab's `srp_tank_autostart` (patch 252 reads it), saved in user.cfg, off by default, the hit marker list's
 //!   `srp_hide_hit_markers` (`off`, `hits`, `on`: [`HitMarkers`]),
-//!   and the Vulkan options' `srp_dxvk_frame_limit`, `srp_dxvk_low_latency`,
+//!   the frame rate limit `srp_dxvk_frame_limit` (either renderer: [`own_frame_limit`]),
+//!   and the Vulkan options' `srp_dxvk_low_latency`,
 //!   `srp_dxvk_tear_free`, `srp_dxvk_dedicated_gpu` (on by default) and `srp_dxvk_overlay`;
 //! - the Settings' call (`options.callback`, after patch 79): a setting's
 //!   name answers the main menu with `root.srp_check_option(name, label,
@@ -32,7 +34,8 @@
 //! - the process's start (`memory.allocate_arenas`, the engine's first
 //!   memory set-up, before the VRAM check's Direct3DCreate9 0xE9C3F and the
 //!   render device; every Direct3D DLL is a delayed import, so none has run
-//!   yet): the renderer is chosen ([`step`]). With Vulkan/DXVK picked in
+//!   yet): `srp_borderless` handed to patch 275 (this run's fullscreen) and
+//!   the renderer chosen ([`step`]). With Vulkan/DXVK picked in
 //!   user.cfg, the four DLLs it loads in `dxvk\`, no marker left and a Vulkan 1.4
 //!   device, DXVK's DLLs are loaded from `dxvk\` by their full paths, after
 //!   the marker `dxvk.pending` is written and `DXVK_CONFIG` set from the
@@ -105,7 +108,7 @@ impl Setting {
         Setting { name, label, value: ConsoleBool::with(default) }
     }
 
-    fn on(&self, thread: &Thread) -> bool {
+    pub fn on(&self, thread: &Thread) -> bool {
         self.value.get(thread)
     }
 
@@ -137,11 +140,19 @@ pub static MAP_NAMES: Setting = Setting::new(c"srp_map_names", c"st_srp_map_name
 /// The crosshair list's third choice, "Hidden crosshair" (Dynamic and Static
 /// are the stock static crosshair setting's two states).
 pub static HIDE_CROSSHAIR: Setting = Setting::new(c"srp_hide_crosshair", c"st_srp_crosshair_hidden");
+/// The Gameplay tab's "Start oxygen tank on respawn": the oxygen tank switched on at each spawn (patch 252,
+/// tank_autostart.rs: the player's own game presses its key).
+pub static TANK_AUTOSTART: Setting = Setting::new(c"srp_tank_autostart", c"st_srp_tank_autostart_option");
 
 /// The Graphics tab's Renderer list, on Vulkan/DXVK: the next process start
 /// reads it from user.cfg itself (before the console exists), and turns it
 /// off after a failed DXVK start ([`step`]).
 pub static DXVK: Setting = Setting::new(c"srp_dxvk", c"st_srp_renderer_option");
+
+/// The Graphics tab's "Borderless" by Fullscreen: the next start reads it from
+/// user.cfg with the Renderer, and patch 275 makes that run's fullscreen a
+/// borderless window (docs/notes/borderless.md).
+pub static BORDERLESS: Setting = Setting::new(c"srp_borderless", c"st_srp_borderless_option");
 
 // The Vulkan options under it (docs/notes/dxvk-option.md, "Vulkan options"):
 // the next start with DXVK gives them to it ([`VulkanOptions`]).
@@ -189,7 +200,8 @@ pub trait ListChoice: Copy + Eq + 'static {
     }
 }
 
-/// The frame rate limit (`dxvk.maxFrameRate`).
+/// The frame rate limit: with DXVK its own limiter (`dxvk.maxFrameRate`, given
+/// at the start), with DirectX 11 patch 255's ([`own_frame_limit`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FrameLimit {
     Off,
@@ -220,6 +232,29 @@ impl ListChoice for FrameLimit {
             FrameLimit::Off => OFF,
             limit => ChoiceText::Plain(limit.word()),
         }
+    }
+}
+
+impl FrameLimit {
+    /// Its frames a second; None when off.
+    pub fn per_second(self) -> Option<u32> {
+        match self {
+            FrameLimit::Off => None,
+            FrameLimit::Fps60 => Some(60),
+            FrameLimit::Fps120 => Some(120),
+            FrameLimit::Fps144 => Some(144),
+            FrameLimit::Fps165 => Some(165),
+            FrameLimit::Fps240 => Some(240),
+        }
+    }
+}
+
+/// The limit patch 255 holds the presents to: the saved one, at once (the
+/// Settings' Apply), unless DXVK runs, whose own limiter has the one of the start.
+pub fn own_frame_limit(thread: &Thread) -> FrameLimit {
+    match renderer(thread) {
+        Renderer::Dxvk(_) => FrameLimit::Off,
+        _ => FrameLimit::of_word(Some(FRAME_LIMIT_SAVED.get(thread))),
     }
 }
 
@@ -363,10 +398,11 @@ impl VulkanList {
 const MAX_CHOICES: usize = 6;
 
 /// The Gameplay tab's field of view slider: the engine's `uro_fov` (patch
-/// 22), which the Settings name by it; its label the video options' own key
-/// (their option 7 names no variable: the original's dead "fov").
+/// 22), which the Settings name by it; its label "World FOV" (srp's key: the
+/// world's, beside patch 219's weapon view; the video options' own
+/// `st_fov_option` stays their dead option 7's).
 pub const FIELD_OF_VIEW: &CStr = c"uro_fov";
-const FIELD_OF_VIEW_LABEL: &CStr = c"st_fov_option";
+const FIELD_OF_VIEW_LABEL: &CStr = c"st_srp_world_fov_option";
 
 /// The nearest whole degrees to the variable's value (user.cfg may hold a
 /// fraction).
@@ -412,8 +448,8 @@ impl VulkanOptions {
     }
 
     /// What this process runs: the options DXVK was given at its start, or,
-    /// without DXVK, none but the saved ones (nothing to restart for but the
-    /// Renderer itself).
+    /// without DXVK, the saved ones (nothing to restart for but the Renderer
+    /// itself; the frame rate limit is patch 255's, at once).
     fn running(thread: &Thread) -> VulkanOptions {
         match renderer(thread) {
             Renderer::Dxvk(options) => options,
@@ -537,7 +573,7 @@ const VENDOR_INTEL: u32 = 0x8086;
 /// their file names (`VK_LOADER_DRIVERS_SELECT`'s globs): AMD's
 /// `amd-vulkan32.json` (and an older package's `amdvlk32.json`), NVIDIA's
 /// `nv-vk32.json`, Intel's `igvk32.json`. A name not matched is caught by the
-/// look that follows ([`limit_vulkan_drivers`]).
+/// look that follows ([`look_for_dxvk`]).
 pub fn drivers_of(vendor: u32) -> Option<&'static CStr> {
     match vendor {
         VENDOR_AMD => Some(c"amd*"),
@@ -966,6 +1002,11 @@ fn renderer(thread: &Thread) -> Renderer {
     RENDERER.with(thread, |state| *state)
 }
 
+/// DXVK's DLLs were loaded at this process's start.
+pub fn dxvk_loaded(thread: &Thread) -> bool {
+    matches!(renderer(thread), Renderer::Dxvk(_))
+}
+
 /// `event` through [`step`], its action done; an action that finds something
 /// (the Vulkan look) goes on with it.
 fn drive(thread: &Thread, event: Event) {
@@ -1057,8 +1098,8 @@ fn load_dxvk(thread: &Thread) -> Result<(), Stopped> {
 }
 
 /// Every setting of this patch, as the Settings call them.
-pub static SETTINGS: [&Setting; 7] =
-    [&HIDE_SCORES, &MAP_NAMES, &HIDE_CROSSHAIR, &DXVK, &LOW_LATENCY, &TEAR_FREE, &DEDICATED_GPU];
+pub static SETTINGS: [&Setting; 9] = [&HIDE_SCORES, &MAP_NAMES, &HIDE_CROSSHAIR, &DXVK, &LOW_LATENCY, &TEAR_FREE,
+                                      &DEDICATED_GPU, &TANK_AUTOSTART, &BORDERLESS];
 
 /// The Settings' "HUD:" group's own texts (dictionary keys), in the order
 /// `root.srp_hud_texts` gives them: the heading, the stock quest progress
@@ -1144,7 +1185,9 @@ pub fn on_configs(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// the renderer chosen from user.cfg, `dxvk\` and the marker.
 pub fn on_process_start(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    let choice = with_user_cfg(thread, Choice::of_user_cfg).unwrap_or(Choice::DirectX);
+    let (choice, borderless) = with_user_cfg(thread, |text| (Choice::of_user_cfg(text), BORDERLESS.of_user_cfg(text)))
+        .unwrap_or((Choice::DirectX, false));
+    crate::borderless::start(thread, borderless);
     let files = DXVK_DLLS.iter().all(|dll| exists_beside_exe(thread, dll.file));
     let marker = file_exists(thread, DXVK_MARKER);
     drive(thread, Event::Started { choice, files, marker });
@@ -1161,7 +1204,10 @@ pub fn on_options_call(ctx: &mut Context<'_>) -> Flow<HudOptionsOnOptionsCallExi
     let Some(call) = OptionsCall::at(ctx) else { return Flow::Continue };
     let thread = ctx.thread();
     let method = call.method();
-    if crate::key_bindings::on_call(&call, method) {
+    // Apply and Cancel, heard for the holds the Bindings window changed (the game then acts on them)
+    crate::hold_keys::on_settings(thread, method);
+    // the Bindings window's calls, then the hold time slider's
+    if crate::key_bindings::on_call(&call, method) || crate::hold_keys::on_time_call(&call, method) {
         return Flow::Exit(HudOptionsOnOptionsCallExit::Done);
     }
     if method == c"srp_hud_texts" {
@@ -1199,7 +1245,9 @@ pub fn on_options_call(ctx: &mut Context<'_>) -> Flow<HudOptionsOnOptionsCallExi
         let saved = DIGITS[usize::from(setting.on(thread))];
         // the renderer this process runs ("1": DXVK loaded at its start), or the option's value it runs
         let running = if core::ptr::eq(setting, &DXVK) {
-            Some(DIGITS[usize::from(matches!(renderer(thread), Renderer::Dxvk(_)))])
+            Some(DIGITS[usize::from(dxvk_loaded(thread))])
+        } else if core::ptr::eq(setting, &BORDERLESS) {
+            Some(DIGITS[usize::from(crate::borderless::runs_borderless(thread))])
         } else {
             VulkanOptions::running(thread).shown(setting.name)
         };

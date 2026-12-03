@@ -27,6 +27,7 @@ package survarium.controls
    import scaleform.clik.events.ListEvent;
    import scaleform.gfx.MouseEventEx;
    import scaleform.gfx.TextFieldEx;
+   import survarium.data.BonusOrder;
    import survarium.data.Relocation;
    import survarium.Util;
    import survarium.constants.ItemRank;
@@ -160,7 +161,7 @@ package survarium.controls
       
       // The lists' one order (the owner, 2026-11-02: "it should always be per level"; there is no sort
       // to choose): what can be bought first, then by level, the price last.
-      private static const LIST_ORDER:Array = ["buyValue","itemLevel","superCategory","category","dictId","rank","value","broken","price","factionId"];
+      private static const LIST_ORDER:Array = ["buyValue","itemLevel","superCategory","category","dictId","rank","value","price","factionId"];
 
       // The search box (docs/notes/item-search.md), always there under the grid: the grid is
       // SEARCH_ROW shorter (the fade at its foot moves up with it), and the box sits in that row,
@@ -228,33 +229,6 @@ package survarium.controls
       // SEARCH_KINDS' words as the search compares them (made once)
       private static var _kindForms:Array;
 
-      // A "+" word names a bonus by the card's text of it (the property's name, in the game's
-      // language) or by these English words, whatever the game's language (owner 2026-11-06: the
-      // words players use): [the property id (gameplay/static_game_parameters ui_properties), its
-      // words: the one players type first, then its English name and others]. Every property a
-      // modification has. The tip lists the first word of each row some item has (listSearchWords;
-      // ties in this order, the most searched first).
-      private static const SEARCH_BONUSES:Array = [
-         [20,"ammo bags pouches ammunition"],[10,"slot item slots device"],
-         [117,"pocket capacity pockets"],[9,"artifact artefact container"],[15,"weight"],
-         [104,"stamina regeneration regen energy"],[102,"aim aiming speed"],[115,"recoil weapon"],
-         [114,"reload speed"],[118,"reload speed"],[6,"armor armour protection"],
-         [103,"regen regeneration health"],[127,"xp experience received exp"],
-         [126,"silver received money"],[105,"movement speed move"],[106,"carry weight limit"],
-         [1,"damage dmg"],[3,"penetration armor armour piercing"],[4,"rpm rate fire firerate"],
-         [2,"spread dispersion accuracy"],[101,"hip dispersion spread accuracy"],
-         [24,"range distance"],[8,"isolation insulation"],[109,"anomaly damage"],
-         [11,"oxygen capacity air"],[12,"healing"],[13,"disinfect"],[17,"pain threshold"],
-         [107,"pain threshold"],[18,"duration"],[19,"activation"],[23,"explosion radius"],
-         [113,"explosion radius"],[112,"device damage"],[108,"collection time"],
-         [110,"use speed"],[111,"success probability chance"],[116,"energy costs stamina"],
-         [119,"chambering time bolt"],[123,"reliability jam"],[124,"respawn time"],
-         [125,"sway sight breath"],[128,"rep scavengers reputation"],
-         [129,"rep black market reputation"],[130,"rep renaissance army reputation"],
-         [131,"rep fringe settlers reputation"],[171,"delay regeneration regen"],
-         [172,"limit regeneration regen"],[173,"recharge artifact artefact time"],
-         [175,"knockback melee stock"]];
-      
       private static const MATCH_WORD:int = 350;
       
       private static const MATCH_PART:int = 300;
@@ -1034,7 +1008,7 @@ package survarium.controls
                propPostFix = propDescription.modifier_type == ModifierType.ADD ? propDescription.postfix : "%";
                propPrefix = modifierProp.prop_value >= 0 ? "+" : "";
                style = ModificationRolls.style(propDescription,modifierProp.prop_id,ModificationRolls.value(modifierProp));
-               propValue = propDescription.modifier_type == ModifierType.ADD ? modifierProp.prop_value : modifierProp.prop_value * 100;
+               propValue = propDescription.modifier_type == ModifierType.ADD ? modifierProp.prop_value : Util.percent(modifierProp.prop_value);
                propHintTx = propDescription.prop_name + ": " + Util.styledChar(propPrefix + propValue + ((propPostFix) ? propPostFix : ""),style);
                modifier.textValue += propHintTx + "\n";
             }
@@ -1090,7 +1064,7 @@ package survarium.controls
                   propPostFix = propDescription.modifier_type == ModifierType.ADD ? propDescription.postfix : "%";
                   propPrefix = modifierProp.prop_value >= 0 ? "+" : "";
                   style = ModificationRolls.styleOn(value,propDescription,modifierProp.prop_id,ModificationRolls.value(modifierProp));
-                  propValue = propDescription.modifier_type == ModifierType.ADD ? modifierProp.prop_value : modifierProp.prop_value * 100;
+                  propValue = propDescription.modifier_type == ModifierType.ADD ? modifierProp.prop_value : Util.percent(modifierProp.prop_value);
                   propHintTx = propDescription.prop_name + ": " + Util.styledChar(propPrefix + propValue + ((propPostFix) ? propPostFix : ""),style);
                   modifiers[i].textValue += propHintTx + "\n";
                }
@@ -1112,8 +1086,7 @@ package survarium.controls
                   propDescription.modifier_type = ModifierType.INVALID;
                   propDescription.modifier_type = modifierProp.modifier_type;
                }
-               propValue = propDescription.modifier_type == ModifierType.ADD ? modifierProp.prop_value : modifierProp.prop_value * 100;
-               propValue = Math.round(propValue / 0.01) * 0.01;
+               propValue = propDescription.modifier_type == ModifierType.ADD ? modifierProp.prop_value : Util.percent(modifierProp.prop_value);
                style = ModificationRolls.styleOn(value,propDescription,modifierProp.prop_id,ModificationRolls.value(modifierProp));
                propHint = propDescription.prop_name + ": " + Util.styledChar(propPrefix + propValue + propPostFix,style);
                if(!modifierProp.modifier.textValue)
@@ -1373,7 +1346,9 @@ package survarium.controls
          {
             itemData = this._inventoryItems[i];
             itemId = (itemData.id);
-            created = this._inventoryItemsDict[itemId] != null;
+            // An item whose form was switched (the Keeper's visor, docs/notes/visor-switch.md) keeps
+            // its id under another dict id: it is made anew, as another item would be.
+            created = this._inventoryItemsDict[itemId] != null && int(ItemData(this._inventoryItemsDict[itemId]).dictId) == int(itemData.dictId);
             if(!created)
             {
                item = this.createItemData(itemData);
@@ -1667,15 +1642,15 @@ package survarium.controls
          return this._inventoryItemsDict[itemId];
       }
       
-      // The first item of the inventory of a dictionary id, or null (the weapon kit names its
-      // attachments by dictionary id: UpgradeWindow.kitUpgrades).
-      public function getInventoryItemOf(dictId:int) : ItemData
+      // The first item of the inventory of a dictionary id whose item id is not in `except`, or null
+      // (the weapon kit names its attachments by dictionary id: UpgradeWindow.kitUpgrades).
+      public function getInventoryItemOf(dictId:int, except:Array = null) : ItemData
       {
          var item:ItemData = null;
          var found:ItemData = null;
          for each(item in this._inventoryItemsDict)
          {
-            if(Boolean(item) && int(item.dictId) == dictId && (found == null || item.itemId < found.itemId))
+            if(Boolean(item) && int(item.dictId) == dictId && !(Boolean(except) && except.indexOf(uint(item.itemId)) != -1) && (found == null || item.itemId < found.itemId))
             {
                found = item;
             }
@@ -2106,15 +2081,41 @@ package survarium.controls
          dispatchEvent(new Event(Events.CRAFFT_ITEM));
       }
       
-      protected function sellElement(event:Event = null) : void
+      // The menu entry of an item with another form (ItemCopies' forms): a base item closes, its
+      // form opens; null for any other item.
+      private static function formLabel(dictId:int) : String
       {
-         var position:Number = itemsTileList.getActualScrollPosition();
-         var item:* = itemsTileList.getRendererAt(itemsTileList.selectedIndex,position);
-         if(!item || !item.data || !item.data.enabled)
+         if(ItemFactory.isOtherForm(dictId))
+         {
+            return "st_srp_visor_open";
+         }
+         return ItemFactory.hasOtherForm(dictId) ? "st_srp_visor_close" : null;
+      }
+
+      // The menu's Close visor / Open visor: the owned item the menu was opened on, switched to its
+      // other form by the server (srp_switch_form: client patch, lobby request 46 0B).
+      protected function switchForm(event:Event = null) : void
+      {
+         var item:ItemData = this.menuItem();
+         if(item == null)
          {
             return;
          }
-         this.sellObject(item.data);
+         ExternalInterface.call("srp_switch_form",item.itemId);
+      }
+
+      // The menu's Sell: the owned item the menu was opened on (a row of the inventory, a kit's
+      // item), as the inventory has it. Not the list's selected row: in the shop the list holds
+      // only the shop's entries and a kit item has no row there, so Sell sold nothing (as Buy
+      // bought another item, buyMenuItem).
+      protected function sellMenuItem(event:Event = null) : void
+      {
+         var item:ItemData = this._menuItem;
+         if(item == null || item.descriptor > ItemPlace.INVENTORY || !this.owns(item.itemId))
+         {
+            return;
+         }
+         this.sellObject(this.ownedCopy(item));
       }
       
       override protected function configureInventoryTab() : void
@@ -2917,9 +2918,9 @@ package survarium.controls
 
       // The tip's lists from the list's own items (owner 2026-11-06: "many return nothing and as
       // such should not be mentioned"; "bonuses should be sorted by type"): a word for each bonus
-      // some shop or inventory item has (bonusLines; its SEARCH_BONUSES row's first word, once), by
+      // some shop or inventory item has (bonusLines; its BonusOrder row's first word, once), by
       // the group of the first item group (SuperCategory: the shop's tab order) whose items have
-      // it, in the table's order within a group; and each kind some item is (its SEARCH_KINDS row's
+      // it, in BonusOrder's order within a group; and each kind some item is (its SEARCH_KINDS row's
       // first word), in the table's order. Sets, not counts: an item listed twice (the shop's, once
       // a seller) changes nothing. Made when the items come (setupShopItems, setupInventoryData),
       // not as the player types. A bonus or kind no item has still matches; it is not listed.
@@ -2927,10 +2928,10 @@ package survarium.controls
       {
          var wordOf:Object = {};
          var order:Array = [];
-         for each(var row:Array in SEARCH_BONUSES)
+         for each(var row:Object in BonusOrder.lines)
          {
-            var first:String = String(row[1]).split(" ")[0];
-            wordOf[row[0]] = first;
+            var first:String = bonusWords(row)[0];
+            wordOf[row.prop] = first;
             if(order.indexOf(first) == -1)
             {
                order.push(first);
@@ -3135,8 +3136,17 @@ package survarium.controls
          return ids;
       }
 
+      // A BonusOrder row's English words, small letters: its `words` (the one players type first),
+      // then its name's. A "+" word names a bonus by these, whatever the game's language (owner
+      // 2026-11-06: the words players use), and the tip lists the first; every property a card
+      // shows has a row, so a new one is in the search with no edit here.
+      private static function bonusWords(row:Object) : Array
+      {
+         return String(row.words + " " + row.name).toLowerCase().match(/[a-z]+/g);
+      }
+
       // The bonuses a word names: the properties (by id, a set) whose card name (in the game's
-      // language) or English words (SEARCH_BONUSES) have a word starting with it.
+      // language) or English words (bonusWords) have a word starting with it.
       private static function searchBonuses(word:String) : Object
       {
          var texts:Object = {};
@@ -3145,9 +3155,9 @@ package survarium.controls
          {
             texts[description.prop_id] = description.prop_name != null ? String(description.prop_name) : "";
          }
-         for each(var row:Array in SEARCH_BONUSES)
+         for each(var row:Object in BonusOrder.lines)
          {
-            texts[row[0]] = (texts[row[0]] != null ? texts[row[0]] + " " : "") + row[1];
+            texts[row.prop] = (texts[row.prop] != null ? texts[row.prop] + " " : "") + bonusWords(row).join(" ");
          }
          var ids:Object = {};
          for(var id:String in texts)
@@ -3653,6 +3663,15 @@ package survarium.controls
                   }
                }
             }
+            // The other form of an item that has one (the Keeper's visor closed or open,
+            // docs/notes/visor-switch.md); the server answers with the account.
+            if(itemAvailable && owned && formLabel(int(itemData.dictId)) != null)
+            {
+               options.push({
+                  name:LocalizationData.getName(formLabel(int(itemData.dictId))),
+                  click_function:this.switchForm
+               });
+            }
             if(ItemFactory.isItemCraftable(itemData) && itemAvailable && owned)
             {
                options.push({
@@ -3672,11 +3691,17 @@ package survarium.controls
                   });
                }
             }
-            if((itemData.descriptor <= ItemPlace.INVENTORY && itemData.enabled || itemData.isStack) && !this.isShop)
+            // Sell: every owned item, a row of the inventory or a kit's item, in the inventory and in
+            // the shop alike (the owner, 2026-11-27: "when in shop rmb on equipment there is no sell
+            // button"; the shop shows the kits since shop-character-menu.md, and the menu left Sell
+            // out there). A shop entry or a bundle (not owned: the shop's list holds only those)
+            // offers Buy only. An item a kit wears is sold as from the inventory: the server takes
+            // it off every kit (rules::sell), and the sale's question names the loadouts using it.
+            if(owned && itemData.descriptor <= ItemPlace.INVENTORY)
             {
                options.push({
                   name:LocalizationData.getName("sell"),
-                  click_function:this.sellElement
+                  click_function:this.sellMenuItem
                });
             }
             if((options.length))
@@ -3805,7 +3830,7 @@ package survarium.controls
                filteredItems.push(itemData);
             }
          }
-         filteredItems.sortOn(["buyValue","superCategory","category","dictId","rank","value","broken","factionId"],Array.NUMERIC);
+         filteredItems.sortOn(["buyValue","superCategory","category","dictId","rank","value","factionId"],Array.NUMERIC);
          trace("fillItems::",filteredItems.length);
          itemsTileList.dataProvider = new DataProvider(filteredItems);
          itemsTileList.validateNow();

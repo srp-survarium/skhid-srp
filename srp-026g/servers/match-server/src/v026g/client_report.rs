@@ -4,8 +4,9 @@
 //! has taken it. Each kind has its own log target and so its own file
 //! (`servers/srp/src/logger.rs`): `memory` for the memory reports, read by
 //! `release/moderate memory`, `modules` for the module reports, read by
-//! `release/moderate modules`. Only logged: nothing a player sees, nothing
-//! in the db.
+//! `release/moderate modules`, `system` for the system info (which hardware
+//! and Windows builds players run, for performance work). Only logged:
+//! nothing a player sees, nothing in the db.
 
 use srp_validate::memory::{self, Entry, Usage};
 use srp_validate::modules;
@@ -15,13 +16,20 @@ use srp_validate::report::{Body, Carrier};
 pub const MEMORY: &str = "memory";
 /// The log target of the module reports (`logs/modules.log`).
 pub const MODULES: &str = "modules";
+/// The log target of the system info (`logs/system.log`).
+pub const SYSTEM: &str = "system";
 
 /// Logs one part of a report, of the player `name` (account `account`)
 /// in match `match_id`.
 pub fn log(carrier: &Carrier, name: &str, account: u32, match_id: u32) {
     match carrier.body {
+        Body::Input(summary) => log::info!(target: "input", "{name} (account {account}), match {match_id:#x}, {}, injected key-downs {} button-downs {} mouse moves {}",
+            summary.moment.wire(), summary.counts.key_down, summary.counts.button_down, summary.counts.mouse_move),
         Body::Memory(part) => log::info!(target: MEMORY, "{}", memory_line(carrier, &part, name, account, match_id)),
         Body::Modules(part) => log::info!(target: MODULES, "{}", modules_line(carrier, &part, name, account, match_id)),
+        Body::System(info) => log::info!(target: SYSTEM, "{}", system_line(&info, name, account, match_id)),
+        // Compared, not logged as they come: `resource_checks`.
+        Body::Checks(_) => {}
     }
 }
 
@@ -142,6 +150,56 @@ fn modules_line(carrier: &Carrier, part: &modules::Part, name: &str, account: u3
     )
 }
 
+/// The system info line (client patch 227, `srp_validate::system_report`):
+/// `<name> (account <id>), match <id>: install <hash> system-uuid <hash>
+/// system-serial <hash> board-serial <hash> volume <hash> own <hash>
+/// adapters <hash>,<hash> | cpu "<text>" cpus <n> ram <n> MiB display
+/// "<text>" monitors <n>: <w>x<h>,<w>x<h> | os <major>.<minor>.<build> wine
+/// yes|no ui-language <hex> locale "<text>" layouts <hex>,<hex> time-zone
+/// "<text>" bias <minutes>`, a hash 16 hex digits (hashed hardware
+/// identifiers, a per-PC id; the raw values are not sent), any value
+/// `absent` or `unread` where it was not read.
+fn system_line(info: &srp_validate::system_report::SystemInfo, name: &str, account: u32, match_id: u32) -> String {
+    use srp_validate::system_report::{Hash, Reading};
+    fn reading<T>(reading: Reading<T>, show: impl FnOnce(T) -> String) -> String {
+        match reading {
+            Reading::Read(value) => show(value),
+            Reading::Absent => "absent".to_string(),
+            Reading::Unread => "unread".to_string(),
+        }
+    }
+    let hash = |value: Reading<Hash>| reading(value, |hash| hash.to_string());
+    let joined = |items: Vec<String>| items.join(",");
+    let m = info;
+    format!(
+        "{name} (account {account}), match {match_id:#x}: install {} system-uuid {} system-serial {} board-serial {} \
+         volume {} own {} adapters {} | cpu {} cpus {} ram {} display {} monitors {} | os {} wine {} ui-language {} \
+         locale {} layouts {} time-zone {} bias {}",
+        hash(m.install),
+        hash(m.system_uuid),
+        hash(m.system_serial),
+        hash(m.board_serial),
+        hash(m.volume),
+        hash(m.own),
+        reading(m.adapters, |list| joined(list.as_slice().iter().map(Hash::to_string).collect())),
+        reading(m.cpu, |text| format!("{text:?}")),
+        reading(m.cpus, |n| n.to_string()),
+        reading(m.ram_mib, |mib| format!("{mib} MiB")),
+        reading(m.display, |text| format!("{text:?}")),
+        reading(m.monitors, |monitors| {
+            let sizes = monitors.sizes().iter().map(|size| format!("{}x{}", size.width, size.height)).collect();
+            format!("{}: {}", monitors.count(), joined(sizes))
+        }),
+        reading(m.version, |v| format!("{}.{}.{}", v.major, v.minor, v.build)),
+        reading(m.wine, |wine| if wine { "yes" } else { "no" }.to_string()),
+        reading(m.ui_language, |language| format!("{language:04x}")),
+        reading(m.locale, |text| format!("{text:?}")),
+        reading(m.layouts, |list| joined(list.as_slice().iter().map(|hkl| format!("{hkl:08x}")).collect())),
+        reading(m.time_zone, |text| format!("{text:?}")),
+        reading(m.bias, |bias| bias.to_string()),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -220,5 +278,49 @@ mod tests {
             "Ivan (account 7), match 0x80000001, minute 2, part 1/1 of 1 entries: over unknown: game window not in the order"
         );
         assert_eq!(line(&[]), "Ivan (account 7), match 0x80000001, minute 2, part 1/1 of 0 entries: ");
+    }
+
+    #[test]
+    fn system_info_is_one_line() {
+        use srp_validate::system_report::{Hash, List, SystemInfo, Monitors, Reading, Size, Text, Version};
+        fn text<const N: usize>(text: &str) -> Reading<Text<N>> {
+            Reading::of(Text::of_chars(text.chars()))
+        }
+        let info = SystemInfo {
+            install: Reading::Read(Hash::new([0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef])),
+            system_uuid: Reading::Absent,
+            system_serial: Reading::Unread,
+            adapters: Reading::of(List::of(&[Hash::new([0x11; 8]), Hash::new([0x22; 8])])),
+            cpu: text("AMD Ryzen 7 5800X 8-Core Processor"),
+            cpus: Reading::Read(16),
+            ram_mib: Reading::Read(32_691),
+            display: text("NVIDIA GeForce \"RTX\" 3070"),
+            monitors: Reading::of(Monitors::new(2, &[Size { width: 2560, height: 1440 }, Size { width: 1920, height: 1080 }])),
+            version: Reading::Read(Version { major: 10, minor: 0, build: 19045 }),
+            wine: Reading::Read(false),
+            ui_language: Reading::Read(0x419),
+            locale: text("ru-RU"),
+            layouts: Reading::of(List::of(&[0x0409_0409, 0x0419_0419])),
+            time_zone: text("Russian Standard Time"),
+            bias: Reading::Read(-180),
+            ..SystemInfo::UNREAD
+        };
+        let (bytes, len) = srp_validate::report::Report::System(info).part(0x8000_0001, 0).unwrap();
+        let carrier = Carrier::parse(&bytes[..len]).unwrap();
+        let Body::System(info) = carrier.body else { panic!("{carrier:?}") };
+        assert_eq!(
+            system_line(&info, "Ivan", 7, 0x8000_0001),
+            "Ivan (account 7), match 0x80000001: install 0123456789abcdef system-uuid absent system-serial unread \
+             board-serial unread volume unread own unread adapters 1111111111111111,2222222222222222 \
+             | cpu \"AMD Ryzen 7 5800X 8-Core Processor\" cpus 16 ram 32691 MiB display \"NVIDIA GeForce \\\"RTX\\\" 3070\" \
+             monitors 2: 2560x1440,1920x1080 | os 10.0.19045 wine no ui-language 0419 locale \"ru-RU\" \
+             layouts 04090409,04190419 time-zone \"Russian Standard Time\" bias -180"
+        );
+        assert_eq!(
+            system_line(&SystemInfo::UNREAD, "Ivan", 7, 1),
+            "Ivan (account 7), match 0x1: install unread system-uuid unread system-serial unread board-serial unread \
+             volume unread own unread adapters unread | cpu unread cpus unread ram unread display unread monitors unread \
+             | os unread wine unread ui-language unread locale unread layouts unread time-zone unread bias unread"
+        );
     }
 }

@@ -20,6 +20,7 @@ use core::num::NonZeroU32;
 use core::sync::atomic::{AtomicU32, Ordering};
 
 use super::context::{Context, Reg};
+use super::log::{self, Piece::Text};
 use super::sync::Lock;
 use crate::raw;
 
@@ -111,6 +112,73 @@ pub fn god_rays_stage(ctx: &Context<'_>) -> Option<AtmosphereStage> {
         1 => Some(AtmosphereStage::Geometry),
         _ => None,
     }
+}
+
+/// A scene view (vostok::render::scene_view) as an id: compared, never read
+/// through.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SceneViewId(NonZeroU32);
+
+impl SceneViewId {
+    #[cfg(test)]
+    pub fn test(id: u32) -> SceneViewId {
+        SceneViewId(NonZeroU32::new(id).expect("a test id is not 0"))
+    }
+}
+
+/// The god-rays pass at `atmosphere.god_rays_mask`, past its gates: the
+/// stage it draws for and the frame's scene view (None for a mode neither
+/// stage has).
+pub fn god_rays_drawing(ctx: &Context<'_>) -> Option<(AtmosphereStage, SceneViewId)> {
+    // SAFETY: the site's EBX is the stage executing (the pass's argument,
+    // alive for its call); +ACh a field its constructor wrote, +4 its
+    // renderer context, whose scene view renderer::render stored for this
+    // frame; only the view's address is kept.
+    let (mode, view) = unsafe {
+        let stage = raw::site::atmosphere_god_rays_mask::stage(ctx)?;
+        (stage.mode().read(), stage.context()?.scene_view()?)
+    };
+    let stage = match mode {
+        0 => AtmosphereStage::Sky,
+        1 => AtmosphereStage::Geometry,
+        _ => return None,
+    };
+    Some((stage, SceneViewId(NonZeroU32::new(view.address()).expect("a handle is never 0"))))
+}
+
+/// Which of the renderer's two forward stages runs (stage_forward +94h).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ForwardStage {
+    /// 0: the opaque forward models' (slot 15).
+    Opaque,
+    /// 1: the sky's (slot 13).
+    Sky,
+}
+
+/// The forward stage at `forward.copy`, before its copy of generic0 into
+/// generic1: which stage it is and whether it lists no model to draw (None
+/// for a mode neither stage has).
+pub fn forward_copy(ctx: &Context<'_>) -> Option<(ForwardStage, bool)> {
+    // SAFETY: the site's EBX is the stage executing (the renderer's, alive
+    // with it), +94h a field its constructor wrote; EBP its execute's frame,
+    // whose two list words it wrote before the site (0x1ABA0E, 0x1ABA15).
+    let (mode, begin, end) = unsafe {
+        let stage = raw::site::forward_copy::stage(ctx)?;
+        let frame = raw::site::forward_copy::frame(ctx)?;
+        (stage.mode().read(), frame.models_begin().read(), frame.models_end().read())
+    };
+    let stage = match mode {
+        0 => ForwardStage::Opaque,
+        1 => ForwardStage::Sky,
+        _ => return None,
+    };
+    Some((stage, begin == end))
+}
+
+/// What `forward.copy`'s skip leaves: ESI 0, as the skipped span does
+/// (0x1ABAC9), for the sky's draw that pushes it (0x1ABB04).
+pub fn skip_forward_copy(ctx: &mut Context<'_>) {
+    ctx.set_reg(Reg::Esi, 0);
 }
 
 /// The apply sites: `pre_rain.wet_apply` (the wet pass, technique 0) and
@@ -293,6 +361,42 @@ fn register_host(name: &core::ffi::CStr) -> Option<raw::ConstantHost> {
             raw::engine_shared_string_destroy(Some(held));
         }
         host
+    }
+}
+
+struct BakeCoordinates(raw::ConstantHost);
+
+// SAFETY: the backend owns the host for its lifetime. Only the render thread
+// writes its value, after applying the material for the current surface.
+unsafe impl Send for BakeCoordinates {}
+
+static BAKE_COORDINATES: Lock<Option<BakeCoordinates>> = Lock::new(None);
+
+/// Registers `srp_weapon_bake_channels` at `gbuffer.bake_host`. With no host,
+/// every surface draws with its material coordinates (a baked weapon's decal
+/// and camouflage in the wrong place), so the stage says so once.
+pub fn register_bake_coordinates(ctx: &Context<'_>) {
+    let host = register_host(c"srp_weapon_bake_channels").map(BakeCoordinates);
+    if host.is_none() {
+        log::line(&[Text("weapon decals: no host srp_weapon_bake_channels: baked weapons drawn in material UVs")]);
+    }
+    BAKE_COORDINATES.with(ctx.thread(), |slot| *slot = host);
+}
+
+/// At `gbuffer.bake_coordinates`: one flag a channel (diffuse, normal,
+/// fresnel, smoothness), 1 where the surface's override slot holds a bake.
+pub fn set_bake_coordinates(ctx: &Context<'_>) {
+    use raw::site::gbuffer_bake_coordinates as site;
+    let Some(host) = BAKE_COORDINATES.with(ctx.thread(), |slot| slot.as_ref().map(|h| h.0)) else { return };
+    // SAFETY: render_models has a live instance (EDX) and backend (EDI)
+    // across this draw. Its four override slots, in D/N/F/S order, are the
+    // ones it just used for t_base, t_normal, t_fresnel and t_roughness; the
+    // value is the 16 bytes a host's binding reads.
+    unsafe {
+        let (Some(surface), Some(backend)) = (site::surface(ctx), site::backend(ctx)) else { return };
+        let channels: [f32; 4] =
+            core::array::from_fn(|i| if surface.textures().at(i).texture().is_some() { 1.0 } else { 0.0 });
+        raw::engine_set_ps_constant(Some(host), Some(backend), channels.as_ptr());
     }
 }
 

@@ -13,6 +13,9 @@ frame uses them: [renderer-026g.md](../docs/notes/renderer-026g.md), sections 4,
 | `fxc.sh` | the compiler, fxc under Wine |
 | `fxc.nix` | fetches and unpacks that compiler from Microsoft's installer |
 | `lights.sh` | `check`: rebuild and compare with the shipped blobs; `build`: blobs for a resources patch |
+| `sm_4_0/ssao_contact.ps` | exe patch 240's ambient occlusion: 0.69d's contact occlusion (ssao_generate.ps) in 0.26g's SSAO pass, `/D SAMPLES=8` or `16`; written new, not rebuilt from a 0.26g blob |
+| `ao.sh` | `pack`: the content pack `ao-contact` (`ssao_contact.ps` and `ssao_contact_hq.ps`, new families) for `release/content.tsv` |
+| `sm_4_0/temporal_antialiasing.ps`, `taa_pack.py` | 2xTAA history resolve and spatial fallback. Build with `tools/dev python3 srp-026g/shaders/taa_pack.py <stock resources.db> <new pack folder>`. |
 
 ## The compiler
 
@@ -64,6 +67,5 @@ lights.sh build ... --pcss /D PCSS_LIGHT_RADIUS=0.15f       # with an option of 
 write `<out dir>/shaders/sm_4_0/<family>.ps/<permutation>`: the shipped blob's include records with
 the new DXBC. That folder is what `release/build-patch` packs into a resources patch for a local test.
 
-Nothing here is in `release/content.tsv` yet. Shipping one would be a content source kind of its
-own, like `movie`: a row naming the shader family, built by `release/build-content` with
-`lights.sh build` and compared with what players have like every other source.
+The release manifest lists the ambient occlusion and temporal AA packs. The point and spot
+light variants above are local builds.

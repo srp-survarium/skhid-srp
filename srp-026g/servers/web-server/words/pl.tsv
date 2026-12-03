@@ -95,8 +95,6 @@ Not found.	Nie znaleziono.
 Too many wrong tokens; wait a minute.	Za dużo błędnych tokenów; poczekaj minutę.
 Wrong token.	Błędny token.
 No such user.	Nie ma takiego użytkownika.
-Silver and gold are whole numbers, + or -, or empty.	Srebro i złoto to liczby całkowite, + lub -, albo puste pole.
-{user}: now {silver_now} silver and {gold_now} gold.	{user}: teraz {silver_now} srebra i {gold_now} złota.
 New accounts are taken again.	Nowe konta są znów przyjmowane.
 New accounts are refused; existing players sign in as before.	Nowe konta nie są przyjmowane; obecni gracze logują się jak dotąd.
 Maintenance cancelled.	Przerwa techniczna odwołana.
@@ -138,9 +136,8 @@ Q:	P:
 A:	O:
 If something goes wrong	Jeśli coś pójdzie nie tak
 Download the files	Pobierz pliki
-Download the game	Pobierz grę
 The download link is coming soon.	Link do pobrania pojawi się wkrótce.
-Can't download? Run {script}: it downloads the whole game into a Survarium folder beside it.	Nie możesz pobrać? Uruchom {script}: pobierze całą grę do folderu Survarium obok siebie.
+Chrome or your antivirus refuses the download? Try this script: {script}. It downloads the whole game into a Survarium folder beside it.	Chrome lub antywirus nie pozwala pobrać? Wypróbuj ten skrypt: {script}. Pobierze całą grę do folderu Survarium obok siebie.
 Get the game	Zdobądź grę
 The link is coming soon.	Link pojawi się wkrótce.
 Get the original Survarium 0.26g (build 2777) and unpack it.	Zdobądź oryginalne Survarium 0.26g (build 2777) i rozpakuj je.
@@ -155,10 +152,6 @@ Run <code>Skhid.bat</code> and press <b>PLAY</b>.	Uruchom <code>Skhid.bat</code>
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh launcher</code>, see <code>LINUX.txt</code>.	Windows ostrzega przed nieznanym wydawcą? Zezwól na uruchomienie.<br>Linux: <code>bash Skhid.sh launcher</code>, zobacz <code>LINUX.txt</code>.
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh</code>, see <code>LINUX.txt</code>.	Windows ostrzega przed nieznanym wydawcą? Zezwól na uruchomienie.<br>Linux: <code>bash Skhid.sh</code>, zobacz <code>LINUX.txt</code>.
 Run <code>play_skhid.bat</code> in <code>game\\binaries\\x86</code>.	Uruchom <code>play_skhid.bat</code> w folderze <code>game\\binaries\\x86</code>.
-Start it with this command line:	Uruchom grę takim poleceniem:
-english	english
-server address	adres serwera
-language: english, russian, ukrainian	język: english, russian, ukrainian
 Skhid (Ukrainian for “east”) is a community server that lets the Survarium {version} client sign in, trade, form squads and play matches again.	Skhid (po ukraińsku „wschód”) to serwer społeczności, na którym klient Survarium {version} znów może się logować, handlować, tworzyć brygady i grać mecze.
 Project Discord: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>	Discord projektu: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>
 Early test server.	Wczesny serwer testowy.
@@ -167,7 +160,6 @@ How to play	Jak grać
 Download our files and unpack them into an empty folder (e.g. D:\\Survarium). <b>You do this only once.</b>	Pobierz nasze pliki i rozpakuj je do pustego folderu (np. D:\\Survarium). <b>Robisz to tylko raz.</b>
 Download our files and unpack them into the game's folder, the one with the <code>game</code> folder, replacing files. <b>You do this only once.</b>	Pobierz nasze pliki i rozpakuj je do folderu gry, tego z folderem <code>game</code>, zastępując pliki. <b>Robisz to tylko raz.</b>
 Download our files and unpack them over the game's <code>game</code> folder.	Pobierz nasze pliki i rozpakuj je na folder <code>game</code> gry.
-Download the patched game and unpack it.	Pobierz spatchowaną grę i rozpakuj ją.
 Sign in with any name and password: a new name registers itself. Remember the password.	Zaloguj się dowolną nazwą i hasłem: nowa nazwa rejestruje się sama. Zapamiętaj hasło.
 New accounts are taken.	Nowe konta są przyjmowane.
 Stop new registrations	Wstrzymaj rejestrację
@@ -177,7 +169,6 @@ Shown once the token is right.	Widoczne po podaniu prawidłowego tokenu.
 Password	Hasło
 User name	Nazwa użytkownika
 Silver, + or -	Srebro, + lub -
-Gold, + or -	Złoto, + lub -
 Change	Zmień
 Admin	Administrator
 Token	Token
@@ -408,6 +399,7 @@ Kills	Zabójstwa
 Deaths	Śmierci
 K/D	K/D
 Kills/min	Zabójstwa/min
+Experience/min	Doświadczenie/min
 Assists	Asysty
 Score	Wynik	stats
 Avg score	Śr. wynik
@@ -436,6 +428,7 @@ Draw	Remis
 Left	Wyszedł
 won	wygrała
 More players	Więcej graczy
+More matches	Więcej meczów
 Older matches	Starsze mecze
 Hours played	Godziny gry
 Replay	Powtórka
@@ -456,6 +449,7 @@ Favourite equipment	Ulubione wyposażenie
 HS %	W głowę %
 Avg distance	Śr. odległość
 Through walls	Przez ściany
+WALLS %	ŚCIANY %
 Ricochets	Rykoszetem
 No weapons counted yet.	Nie policzono jeszcze żadnej broni.
 No public matches yet.	Nie ma jeszcze meczów publicznych.
@@ -470,7 +464,6 @@ Nobody yet.	Jeszcze nikogo.
 Modes	Tryby
 Every mode: its rules, numbers and maps.	Każdy tryb: zasady, liczby i mapy.
 Versions	Warianty
-Public rooms only	Tylko pokoje publiczne
 Private rooms only	Tylko pokoje prywatne
 Not offered now	Obecnie niedostępny
 Respawn after {0} s.	Odrodzenie po {0} s.
@@ -495,6 +488,9 @@ Time limit {0}: more points wins.	Limit czasu {0}: wygrywa więcej punktów.
 Every player for himself.	Każdy na każdego.
 First to {0} kills wins.	Wygrywa pierwszy, kto zdobędzie {0} zabójstw.
 Time limit {0}: most kills wins.	Limit czasu {0}: wygrywa najwięcej zabójstw.
+Carry an artifact: your held time counts, through deaths and drops.	Noś artefakt: czas jego trzymania się liczy i nie przepada po śmierci ani po utracie artefaktu.
+First to hold an artifact for {0} in all wins.	Wygrywa pierwszy, kto utrzyma artefakt łącznie przez {0}.
+Time limit {0}: the longest held time wins.	Limit czasu {0}: wygrywa najdłuższy czas z baterią.
 Public rooms: each FFA card draws a version.	Pokoje publiczne: każda karta FFA losuje wariant.
 Private rooms: plain FFA only.	Pokoje prywatne: tylko zwykłe FFA.
 A lethal hit freezes you in place.	Śmiertelne trafienie zamraża cię w miejscu.
@@ -511,10 +507,10 @@ Bring it to your own base: 1 point, and the round ends.	Zanieś go do własnej b
 The carrier is slower and seen by everyone.	Niosący jest wolniejszy i widoczny dla wszystkich.
 Respawn in waves every {0} s.	Odrodzenie falami co {0} s.
 Time limit {0}: the higher score wins; a tie plays {1} of sudden death without respawns.	Limit czasu {0}: wygrywa wyższy wynik; przy remisie {1} nagłej śmierci bez odrodzeń.
-Sniper rifles, silenced guns and guns without automatic fire are replaced.	Karabiny snajperskie, broń z tłumikiem i broń bez ognia automatycznego są zastępowane.
-Rooms up to level {0}: {1}.	Pokoje do poziomu {0}: {1}.
-Other rooms: {0}.	Pozostałe pokoje: {0}.
-Sight: {0}.	Celownik: {0}.
+Everyone fights with an assault rifle: sniper rifles, silenced guns and guns without automatic fire are swapped for an {0} (rooms up to level {1}) or an {2} (higher rooms).	Wszyscy walczą karabinkami szturmowymi: karabiny snajperskie, broń z tłumikiem i broń bez ognia automatycznego zostają zamienione na {0} (pokoje do poziomu {1}) lub {2} (wyższe pokoje).
+Each comes with an {0}.	Każdy ma {0}.
+a revolver	rewolwer
+a lever-action rifle	karabin z zamkiem dźwigniowym
 Every kit: {0} only.	Każdy zestaw: tylko {0}.
 Every kit: {0} and {1}.	Każdy zestaw: {0} i {1}.
 Everyone plays the same {0} random kits.	Wszyscy grają tymi samymi {0} losowymi zestawami.
@@ -522,9 +518,14 @@ Level bands: {0}.	Przedziały poziomów: {0}.
 A room draws bands up to its level.	Pokój losuje przedziały do swojego poziomu.
 Each kit a gun of another class, with random bonuses and attachments.	W każdym zestawie broń innej klasy, z losowymi bonusami i dodatkami.
 {0} % of deals: pistols only.	{0} % rozdań: tylko pistolety.
-Plain FFA: {0} % of FFA cards.	Zwykłe FFA: {0} % kart FFA.
+Everyone plays his own kits.	Każdy gra swoimi zestawami.
+Everyone plays the same {0} random kits, each with one pistol; the third kit stays empty.	Wszyscy grają tymi samymi {0} losowymi zestawami, w każdym jeden pistolet; trzeci zestaw zostaje pusty.
+Pistols of levels {0}: {1}.	Pistolety poziomów {0}: {1}.
+A room draws bands up to its level; a room above level 10 plays 0–5 or 6–10.	Pokój losuje przedziały do swojego poziomu; pokój powyżej poziomu 10 gra 0–5 lub 6–10.
+Two different pistols of the band, with random armour, bonuses and attachments.	Dwa różne pistolety z przedziału, z losowym pancerzem, bonusami i dodatkami.
 {0} % of FFA cards.	{0} % kart FFA.
 FFA: Roulette	FFA: Ruletka
+FFA: Pistols	FFA: Pistolety
 
 # The wiki's weapons and simulators (pages built at a release: scripts/site-texts)
 Search weapons	Szukaj broni
@@ -565,6 +566,7 @@ No effect fully aimed.	Bez efektu przy pełnym celowaniu.
 Spread while walking {v} per rank, from the hip or aiming in. Not crouch-walking.	Rozrzut podczas chodu {v} na rangę, z biodra lub w trakcie celowania. Nie w chodzie w kucki.
 Spread from broken arms {v} per rank.	Rozrzut od złamanych rąk {v} na rangę.
 This weapon's kick ranges, up and sideways. Not the camera shake.	Zakresy odrzutu tej broni, w górę i w bok. Bez drgań kamery.
+This weapon's base spread, in every shot: all of the spread fully aimed, little of it from the hip. Not the stance's spread or a shot's.	Bazowy rozrzut tej broni, w każdym strzale: cały rozrzut przy pełnym celowaniu, mała jego część z biodra. Nie rozrzut od postawy ani od strzału.
 The stance's spread and each shot's. No effect sprinting, jumping or fully aimed.	Rozrzut od postawy i od każdego strzału. Bez efektu w sprincie, w skoku i przy pełnym celowaniu.
 Each shot's kick with any weapon: up, sideways and the camera shake.	Odrzut każdego strzału z dowolnej broni: w górę, w bok i drgania kamery.
 Base	Bazowy
@@ -674,8 +676,6 @@ from the side, the bullet from the eye along the view	z boku: pocisk od oka wzd�
 custom	własna
 Up	W górę
 Side	W bok
-Rate	Tempo
-Power	Wykładnik
 Camera wobble	Chwianie kamery
 Gun kick	Szarpnięcie broni
 Custom gun	Własna broń
@@ -861,7 +861,7 @@ Bullet	Pocisk
 D, P = weapon × ammo, D falling with distance	D, P = broń × nabój, D spada z odległością
 {n} pellets	{n} śrucin
 Wall	Ściana
-P ≤ A: the bullet stays in the wall · else D, P × (1 − (A / P)²)	P ≤ A: pocisk zostaje w ścianie · inaczej D, P × (1 − (A / P)²)
+P ≤ A: the bullet stays in the wall · else D, P × (1 − q³ (2 − q)), q = A / P	P ≤ A: pocisk zostaje w ścianie · inaczej D, P × (1 − q³ (2 − q)), q = A / P
 stays in the wall	zostaje w ścianie
 each	każdy
 rank	ranga
@@ -950,3 +950,147 @@ A key fires every ready copy of its kind and restarts the cooldown of the ones s
 Copies of a kind add up (Onyx's passive multiplies); at most 4 count.	Kopie jednego rodzaju sumują się (pasyw Onyksu się mnoży); liczą się najwyżej 4.
 Spring's and Larkspur's actives add to the passive; Onyx's replaces it.	Aktywacja Sprężyny i Żywokostu dodaje się do pasywu; Onyksu — zastępuje go.
 Onyx fired together: one reduction, 1 s longer per extra copy.	Onyksy aktywowane razem: jedno zmniejszenie, o 1 s dłużej za każdą dodatkową kopię.
+Power per activation	Siła po aktywacjach
+Activations	Aktywacje
+Power	Siła	artefact
+Next activation	Następna aktywacja
+Regeneration limit	Limit regeneracji
+Missing health restored	Przywrócone brakujące zdrowie
+Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%…, and 90% while its holder has the {booster} in a pocket: 100 → 90 → 81 → 73%… It never runs out, and its activations stay with that copy until you get a new one.	Każda aktywacja zostawia artefaktowi 80% siły: 100 → 80 → 64 → 51%…, a 90%, gdy jego posiadacz ma w kieszeni {booster}: 100 → 90 → 81 → 73%… Nigdy się nie wyczerpuje, a aktywacje zostają przy tej kopii, dopóki nie zdobędziesz nowej.
+Each row: after that many activations at 80% each, the passive now and the next activation's. Only the copies a press fires wear.	Każdy wiersz: po tylu aktywacjach po 80% — pasyw teraz i następna aktywacja. Słabną tylko kopie aktywowane klawiszem.
+It still cures injuries on every activation.	Nadal leczy urazy przy każdej aktywacji.
+Its skills work at its power: {skills}.	Jego umiejętności działają z jego siłą: {skills}.
+Regeneration limit adds to each body part's own limit, never past full.	Limit regeneracji dodaje się do własnego limitu każdej części ciała, nigdy ponad pełny.
+
+# The maps' anomalies (scripts/maps-tab/ui.js)
+Anomalies	Anomalie
+Anomaly	Anomalia
+Artefacts come from the anomalies. Each anomaly puts one of its artefacts into one of its free containers, one per time window, until its maximum lies uncollected; a pickup starts the window again. It gives only those of its artefacts that no player is carrying. Point at an anomaly or an artefact (or tap it) for its numbers.	Artefakty pochodzą z anomalii. Każda anomalia wkłada jeden ze swoich artefaktów do jednego ze swoich wolnych kontenerów, po jednym na okno czasowe, aż leży jej maksimum niezebranych; podniesienie artefaktu zaczyna okno od nowa. Daje tylko te swoje artefakty, których nie niesie żaden gracz. Wskaż anomalię lub artefakt (albo go dotknij), by zobaczyć jej liczby.
+{s} s	{s} s
+{a}–{b} s	{a}–{b} s
+Holds	Zawiera
+First one	Pierwszy
+Then every	Potem co
+Chance	Szansa
+Max uncollected	Maks. niezebranych
+Search	Przeszukanie	artefact
+Zones switch every	Strefy zmieniają się co
+After a pickup the next one comes {next} later; that container stays empty for {cooldown}.	Po podniesieniu następny pojawi się za {next}; ten kontener zostaje pusty przez {cooldown}.
+Its own zone does no damage.	Jej własna strefa nie zadaje obrażeń.
+Searching a container takes {search}; after a pickup it stays empty for {cooldown}.	Przeszukanie kontenera trwa {search}; po podniesieniu zostaje on pusty przez {cooldown}.
+After a pickup the next one comes {next} later.	Po podniesieniu następny pojawi się za {next}.
+whole body	całe ciało
+{n} % a hit, at most every {t}	{n} % na trafienie, najwyżej co {t}
+deadly	śmiertelnie
+{n} % a second	{n} % na sekundę
+Damage is a share of each body part's health, before armour.	Obrażenia to część zdrowia każdej części ciała, przed pancerzem.
+It gives no artefacts.	Nie daje artefaktów.
+
+# The stats' Maps and Modes boards.
+Last 7 days	Ostatnie 7 dni
+Last 24 hours	Ostatnie 24 godziny
+Avg length	Śr. czas trwania
+Sides	Strony
+No result	Bez wyniku
+Share	Udział
+Trend	Trend
+by hour	według godzin
+by day	według dni
+by week	według tygodni
+Most played maps and modes	Najpopularniejsze mapy i tryby
+
+# The modes and weathers as the game names them (client-patches/localization: the stats' Maps and Modes boards, the match lists).
+Protective device	Urządzenie ochronne
+Protective device: chargers	Urządzenie ochronne: ładowarki
+Team Deathmatch	Walka drużynowa
+Research	Badania
+Protective device: blackout	Urządzenie ochronne: blackout
+Free for all	Każdy na każdego
+Freeze Tag	Zamrażanie
+Artifact Hunt	Poszukiwanie artefaktów
+FFA: Catch the Artifact	FFA: Złap artefakt
+FFA: Racket	FFA: Raban
+FFA: Saloon	FFA: Saloon
+FFA: Saloon (Winchester)	FFA: Saloon (Winchester)
+Mode {0}	Tryb {0}
+day	dzień	weather
+rain	deszcz	weather
+evening	wieczór	weather
+night	noc	weather
+before rain	przed deszczem	weather
+Weathers	Pogoda
+Variants	Warianty
+History since {0}.	Historia od {0}.
+History since {0}, plus {1} earlier matches made again from their recordings, from {2} on; the matches of before {0} are not all there.	Historia od {0}, a także {1} wcześniejszych meczów odtworzonych z ich nagrań, od {2}; meczów sprzed {0} nie ma wszystkich.
+
+# The wiki's camouflages and decals (src/cosmetics.rs).
+Camouflages	Kamuflaże
+Decals	Naszywki
+Every camouflage: how to get it.	Każdy kamuflaż: jak go zdobyć.
+Every decal: how to get it.	Każda naszywka: jak ją zdobyć.
+Given to account {0}	Przyznawana kontu {0}
+Premium	Premium
+Flags	Flagi
+Coats of arms and emblems	Herby i emblematy
+{count} items, each given to the account of the same id	Sztuk: {count}; każda przyznawana kontu o tym samym ID
+Sold by the factions	Sprzedawane przez frakcje
+Badges	Odznaki
+Drops	Dropy
+Original drops	Dropy: oryginalne
+Original premium	Premium: oryginalne
+Given	Przyznawane
+Each faction sells its own for silver.	Każda frakcja sprzedaje własne za srebro.
+Sold for silver: a faction's badge by that faction at the rank it names, the others by every trader.	Sprzedawane za srebro: odznakę frakcji sprzedaje ta frakcja od rangi, którą nazywa, pozostałe każdy handlarz.
+Sold for silver by every trader.	Sprzedawane za srebro u każdego handlarza.
+Found in drops, never one you already have.	Wypadają w dropach, nigdy te, które już masz.
+Each is given to one account.	Każdy przedmiot jest przyznawany jednemu kontu.
+In players' kits	W zestawach graczy
+A user name: 1 to 99 bytes, no control or invisible characters.	Login: od 1 do 99 bajtów, bez znaków sterujących i niewidocznych.
+Account #{account_id} made: user name {login}, shown as {name}. Its first sign-in sets the password; unused, it expires at {at} UTC.	Konto #{account_id} utworzone: login {login}, widoczne jako {name}. Pierwsze logowanie ustala hasło; nieużyte wygasa {at} UTC.
+An account signs in with that user name already.	Konto z tym loginem już istnieje.
+Create	Utwórz
+Makes the account even while sign-ups are closed. It has no password: the player's first sign-in with this user name sets it. Unused for {hours} hours, it expires and nobody can sign in to it.	Tworzy konto nawet przy zamkniętej rejestracji. Nie ma hasła: ustala je pierwsze logowanie gracza tym loginem. Nieużyte przez {hours} godzin wygasa i nikt się na nie nie zaloguje.
+New account	Nowe konto
+Not signed in yet	Jeszcze się nie logowali
+Shown name (empty: from the user name)	Widoczna nazwa (puste: z loginu)
+User name the player will sign in with	Login, którym gracz będzie się logował
+expired {0} UTC	wygasło {0} UTC
+until {0} UTC	do {0} UTC
+Kick time	Czas szarpnięcia
+Climb limit	Limit podrzutu
+First shot	Pierwszy strzał
+First shot after	Pierwszy strzał po
+Aimed	Przy celowaniu
+Crouched	W kucki
+Way back	Powrót
+Taper	Wygasanie
+Delay	Opóźnienie
+Pull	Przyciąganie
+Build-up	Narastanie
+Brake	Hamulec
+shot interval	odstęp między strzałami
+offset	odchylenie
+speed back	prędkość powrotu
+kick	szarpnięcie
+climb	podrzut
+default	domyślnie
+Shots the gun fires in a minute.	Ile strzałów broń oddaje na minutę.
+How far one shot pushes your view up. Each shot picks a random amount between min and max.	Jak mocno jeden strzał podrzuca widok w górę. Każdy strzał losuje wartość między min a max.
+Each shot also pushes the view left and right by random amounts, and it moves by the difference. Same ranges: it shakes without drifting; bigger right: it drifts right.	Każdy strzał pcha też widok w lewo i w prawo o losową wartość, a widok przesuwa się o różnicę. Równe zakresy: trzęsie, ale nie znosi; większe w prawo: znosi w prawo.
+How far each shot tilts the camera up, in degrees; the bullets go with it. Negative: down.	Jak mocno każdy strzał przechyla kamerę w górę, w stopniach; pociski lecą razem z nią. Ujemne: w dół.
+How far each shot tilts the camera to the right, in degrees; the bullets go with it. Negative: left.	Jak mocno każdy strzał przechyla kamerę w prawo, w stopniach; pociski lecą razem z nią. Ujemne: w lewo.
+How long shots keep their full kick as the view climbs, sideways too. Higher: the gun keeps climbing hard; lower: the kick fades early.	Jak długo strzały trzymają pełne szarpnięcie, gdy widok idzie w górę; w bok tak samo. Więcej: broń dalej mocno podbija; mniej: szarpnięcie wcześnie słabnie.
+Halfway to the climb limit: Taper 1 leaves half the kick, Taper 2 three quarters, Taper 0.5 under a third.	W połowie drogi do limitu podrzutu: Wygasanie 1 zostawia połowę szarpnięcia, Wygasanie 2 trzy czwarte, Wygasanie 0,5 mniej niż jedną trzecią.
+Once the view has climbed this high, shots stop pushing it up, and close to it they barely kick (see Taper). Lower: the gun stops climbing sooner.	Gdy widok wejdzie tak wysoko, strzały przestają go podrzucać, a blisko tej granicy ledwo szarpią (zob. Wygasanie). Mniej: broń wcześniej przestaje się wspinać.
+How long one kick takes to reach its full height. 0: an instant snap; longer: a smoother push.	Ile trwa, zanim jedno szarpnięcie osiągnie pełną wysokość. 0: natychmiastowy skok; dłużej: płynniej.
+Kick of a first shot: after a pause, a reload or taking the gun out. 2 = twice the kick, 0.5 = half.	Szarpnięcie pierwszego strzału: po przerwie, przeładowaniu lub wyjęciu broni. 2 = dwa razy mocniej, 0,5 = o połowę słabiej.
+Stop firing this long and the next shot counts as a first shot again.	Przestań strzelać na tyle czasu, a następny strzał znowu liczy się jako pierwszy.
+Kick while aiming down the sights. 0.5 = half the kick.	Szarpnięcie przy celowaniu przez przyrządy. 0,5 = o połowę słabiej.
+Kick while crouching, still or moving. 0.5 = half the kick.	Szarpnięcie w kucki, w miejscu lub w ruchu. 0,5 = o połowę słabiej.
+How long the view stays up after you stop firing before it starts to come back, counted from when the gun could have fired again.	Jak długo widok zostaje w górze po tym, jak przestaniesz strzelać, zanim zacznie wracać; liczone od chwili, gdy broń mogłaby znowu strzelić.
+How fast the view comes back down. Higher: faster, but far too high and it shakes.	Jak szybko widok wraca w dół. Więcej: szybciej, ale za dużo i zaczyna trząść.
+Extra pull that grows the longer the view stays up. Higher: it snaps back harder and can dip below where you aimed.	Dodatkowe przyciąganie, które rośnie, im dłużej widok jest w górze. Więcej: mocniej ściąga i może zejść poniżej miejsca, w które celowałeś.
+Leave at 0, as every stock gun has it. Higher makes the view jerk back at once and swing.	Zostaw 0, jak w każdej broni z gry. Więcej: widok od razu szarpie z powrotem i się buja.
+How far the gun jumps back toward you on a shot while aiming. Only what you see: the bullets do not move.	Jak daleko broń odskakuje do ciebie przy strzale, gdy celujesz. Tylko obraz: pociski się nie przesuwają.
+How far the sight jumps up on a shot while aiming, in degrees (negative: down). Only what you see: the bullets do not move.	Jak wysoko celownik broni podskakuje przy strzale, gdy celujesz, w stopniach (ujemne: w dół). Tylko obraz: pociski się nie przesuwają.
+How far the sight jumps to the right on a shot while aiming, in degrees (negative: left). Only what you see: the bullets do not move.	Jak daleko celownik broni ucieka w prawo przy strzale, gdy celujesz, w stopniach (ujemne: w lewo). Tylko obraz: pociski się nie przesuwają.

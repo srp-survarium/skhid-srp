@@ -1,16 +1,6 @@
 {
- "_about": "Instagib copies of the eligible Free for All layouts. The ordinary projects keep their world object tables. Each Instagib project has 80 Springs for 20 places and fits the 128-object native artefact table.",
+ "_about": "Instagib copies of the eligible Free for All layouts (maps_dict 700..707, each the copy of the map its srp_instagib_of names; not Station, which plays Racket only). The ordinary projects keep their world object tables. Each Instagib project has 80 Springs for 20 places and fits the 128-object native artefact table.",
  "copy": [
-  {
-   "files": "projects/v010b_soc_ug_station/day_8/client_project",
-   "from": "projects/v010b_soc_ug_station/day_8/client_project",
-   "to": "projects/v010b_soc_ug_station/day_i/client_project"
-  },
-  {
-   "files": "gameplay/game_modes/ffa/v010b_soc_ug_station_day_8.options",
-   "from": "gameplay/game_modes/ffa/v010b_soc_ug_station_day_8.options",
-   "to": "gameplay/game_modes/instagib/v010b_soc_ug_station_day_8.options"
-  },
   {
    "files": "projects/v010b_cs_mp_firestation/day_8/client_project",
    "from": "projects/v010b_cs_mp_firestation/day_8/client_project",
@@ -95,14 +85,6 @@
  "add_value": [
   {
    "files": [
-    "gameplay/game_modes/instagib/v010b_soc_ug_station_day_8.options"
-   ],
-   "table": "mode",
-   "key": "srp_instagib_of",
-   "value": 31
-  },
-  {
-   "files": [
     "gameplay/game_modes/instagib/v010b_cs_mp_firestation_day_8.options"
    ],
    "table": "mode",
@@ -167,20 +149,6 @@
   }
  ],
  "set_entry": [
-  {
-   "file": "projects/v010b_soc_ug_station/day_i/client_project",
-   "list": "client_objects",
-   "where": {
-    "full_name": "srp/artefact_keeper/pool"
-   },
-   "from": {
-    "artefacts[2]/dict_id": 74,
-    "artefacts[2]/count": 20
-   },
-   "to": {
-    "artefacts[2]/count": 80
-   }
-  },
   {
    "file": "projects/v010b_cs_mp_firestation/day_i/client_project",
    "list": "client_objects",
@@ -299,27 +267,13 @@
    "files": "gameplay/db_static_dictionaries",
    "list": "maps_dict",
    "after": {
-    "id": 31
-   },
-   "like": {
-    "id": 31
-   },
-   "values": {
-    "id": 503,
-    "cfg_mode_name": "instagib/v010b_soc_ug_station_day_8.options"
-   }
-  },
-  {
-   "files": "gameplay/db_static_dictionaries",
-   "list": "maps_dict",
-   "after": {
     "id": 39
    },
    "like": {
     "id": 39
    },
    "values": {
-    "id": 504,
+    "id": 700,
     "cfg_mode_name": "instagib/v010b_cs_mp_firestation_day_8.options"
    }
   },
@@ -333,7 +287,7 @@
     "id": 42
    },
    "values": {
-    "id": 505,
+    "id": 701,
     "cfg_mode_name": "instagib/v010b_cs_mp_bath_day_8.options"
    }
   },
@@ -347,7 +301,7 @@
     "id": 43
    },
    "values": {
-    "id": 506,
+    "id": 702,
     "cfg_mode_name": "instagib/v010b_cs_mp_military_1_day_8.options"
    }
   },
@@ -361,7 +315,7 @@
     "id": 44
    },
    "values": {
-    "id": 507,
+    "id": 703,
     "cfg_mode_name": "instagib/v010b_cs_training_camp_day_8.options"
    }
   },
@@ -375,7 +329,7 @@
     "id": 112
    },
    "values": {
-    "id": 508,
+    "id": 704,
     "cfg_mode_name": "instagib/v021d_level_05_day_8.options"
    }
   },
@@ -389,7 +343,7 @@
     "id": 160
    },
    "values": {
-    "id": 509,
+    "id": 705,
     "cfg_mode_name": "instagib/level_08_day_8.options"
    }
   },
@@ -403,7 +357,7 @@
     "id": 161
    },
    "values": {
-    "id": 510,
+    "id": 706,
     "cfg_mode_name": "instagib/level_08_evn_8.options"
    }
   },
@@ -417,17 +371,12 @@
     "id": 163
    },
    "values": {
-    "id": 511,
+    "id": 707,
     "cfg_mode_name": "instagib/level_09_day_8.options"
    }
   }
  ],
  "replace_string": [
-  {
-   "files": "gameplay/game_modes/instagib/v010b_soc_ug_station_day_8.options",
-   "from": "v010b_soc_ug_station/day_8",
-   "to": "v010b_soc_ug_station/day_i"
-  },
   {
    "files": "gameplay/game_modes/instagib/v010b_cs_mp_firestation_day_8.options",
    "from": "v010b_cs_mp_firestation/day_8",

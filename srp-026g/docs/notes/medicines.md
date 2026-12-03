@@ -64,8 +64,9 @@ correctly derived rates; medicine cards calculate total / pool maximum.
 - One table for all of them ("we can just rebuild it completely for all items").
 - Yellow heals intoxication and radiation, always completely; gradually is fine.
 - Pain (the owner, 2026-10-31): orange 40 %, blue and yellow 50 %, green 100 %, bandages 35 %.
-- A bullet hit stops a drug's use or its healing: an exe patch of its own (branch
-  `feat/drug-hit-interrupt`), for every drug.
+  Yellow 100 % since 2026-12-03 ("buff yellow medkit to give 100% pain heal too").
+- A bullet hit stops a drug's use or its healing: an exe patch of its own (patch 84,
+  `drug-interrupt.md`), for every drug.
 
 ## The table (the owner's, 2026-10-31)
 
@@ -73,7 +74,8 @@ The numbers are content-edit's `scripts/content-edit/medicines.tsv` (the one sou
 reads them too); `scripts/medicines/medicines.tsv` holds each one's ids, keys, icon and seller.
 
 - What each wins at: bandages light, cheap, a bit of everything; orange the full heal with some pain;
-  blue a big heal in 1 s; green the one full pain cure; yellow the full heal that cures
+  blue a big heal in 1 s; green the full pain cure with the painkiller's effect after it; yellow
+  the full heal that cures
   intoxication and radiation.
 
 ## How the table becomes a config
@@ -83,7 +85,7 @@ reads them too); `scripts/medicines/medicines.tsv` holds each one's ids, keys, i
   Pools: body 1.0, head 0.4, each arm and leg 0.5, pain 1.0, infection 1.0.
 - A full heal needs at least the pool's maximum as its total. Partial heals are
   that share of the maximum: bandages' 35% body = 0.35; orange's 40% pain = 0.4
-  over three seconds; yellow's 50% pain = 0.5 over three seconds.
+  over three seconds; yellow's 100% pain = 1 over three seconds (0.5 until 2026-12-03).
 - The immutable base pack supplies the medicine configs. The manifest's later
   `scripts/content-edit/medicines.tsv` edit applies the authoritative amounts
   and cards, so retuning that table does not require rebuilding the base pack.
@@ -105,8 +107,8 @@ reads them too); `scripts/medicines/medicines.tsv` holds each one's ids, keys, i
   medkits, 1 for the bandages, as before: a kit with one is matched as before.
 - Sellers: a config's `parameters/faction` (the coloured ones); srp sells a supply whose config
   names a faction from that faction, as gear (`prices.rs`); no stock supply names one. The bandages
-  and the Medikit stay the Scavengers' (`EXCEPTIONS`).
-- The match changes: the Medikit's pain heal (`simulation_changes.tsv` `next` row). The new items
+  and the Medikit stay the Scavengers' (`scripts/content-edit/shop.tsv`).
+- The match changes: the Medikit's pain heal (`simulation_changes.tsv` row 40). The new items
   change no older game (none has one).
 
 ## Intoxication and radiation (PROVEN in the data and the exe's tables)
@@ -119,14 +121,18 @@ reads them too); `scripts/medicines/medicines.tsv` holds each one's ids, keys, i
 - The affects (`hit_affects_type_enum`, its names' table in the exe's `.data`): death 0, bleeding
   1, concussion 2, hand_damage 3, leg_damage 4, critical_poisoning 5, poisoning 6,
   radiation_sickness 7, blindness 8 (the medkit's own 3 on the hands and 4 on the legs agree).
-- Yellow: `infection` 1 total (full over its 3 s active course), and `remove_affects` infection 6 and 7. That a
-  radiation sickness sits on `infection` is LIKELY (not seen in a game): an in-game test in a
-  radiation zone checks it.
+- Yellow: `infection` 1 total (full over its 3 s active course), and `remove_affects` infection 6 and 7. No pool's threshold
+  sets radiation_sickness (7): the infection pool's are poisoning below full and death at 0, and radiation
+  and toxic hits both give poisoning (0 of 698,871 saved worlds hold affect 7; 53,231 hold poisoning,
+  `drugs_zones_artefacts.md`). Yellow's removal of 7 does nothing.
 - The antitoxin keeps its own place: the light cure (0.1 kg) that also halves toxic damage for
   its active time: 15 s (the owner, 2026-11-20: "it should last 15 seconds"; 10 s before), its
   50 % of the infection pool spread over them (the total is the config's, the rate follows the
   time). The one antitoxin of the data: `gameplay/items/drugs/antitoxin.options` (item 82), 0.26g's
   own; no pack adds another. A bullet does not stop it (drug-interrupt.md).
+- A press takes the unit at once; a press while the same item is active is ignored and spends nothing
+  (`medkit::action` 0x33D70A); the heal starts at the first tick past the delay, and the wounds go then
+  (0x33D86D).
 
 ## The coloured medkits
 
@@ -158,3 +164,87 @@ reads them too); `scripts/medicines/medicines.tsv` holds each one's ids, keys, i
   languages new, each from its table's word for the medkit and the Black Market.
 - Not done: 0.46c2's Military perk (-20 % ranged damage for 2 s). A drug can protect
   (`data/damage_protection`, as the antitoxin's `toxic`), but it is not in the owner's table.
+
+## The Black Market Medkit's painkiller effect (the owner, 2026-12-03)
+
+The owner: "green medkit to give [...] painkiller effect after green medkit heals you (you can no
+longer use green medkit, if cancelled by damage, painkiller effect starts at that point)", then "just
+painkiller effect, the difference is that you don't get painkiller bonuses from skills".
+
+- When its heal ends (its 2 s of use and 1 s of heal), or when a bullet cuts it (in its use time or
+  its heal), the green medkit gives the painkiller's effect: the painkiller's pain protection (its
+  `damage_protection`, 10 % of the pain off ranged and slash hits) for the painkiller's active time
+  (10 s). None of the painkiller's skills: no Potent Painkiller (its protection or its time), no
+  Numb Legs, no Unflinching. The kit's modifier 58 (the drugs' hit coefficient) applies as to any drug.
+- The data (content-edit `medkit-painkiller-1`): its config takes the painkiller's own
+  `data/damage_protection` and its active time as `data/srp_painkiller_sec`, copied from the
+  painkiller's config by the content build (`add_value`'s `copy_of`): retuning the painkiller retunes
+  it. A medkit with `srp_painkiller_sec` is one that relieves after its heal; its protection records,
+  linked from the press as every drug's (set_active 0x33D638), act only once its heal is over (exe
+  patch 94, `medical::protect`). The card: UI property 187 `st_inv_painkiller_after`, the seconds.
+- The state is the medkit's own native course, nothing new (`medical_skills::Relief`, `Course`): its
+  active time is its heal's plus the relief's (patch 94's duration hooks at set_active 0x33D41B,
+  medkit::tick 0x33D852 and deserialize 0x33DD65, as Potent Painkiller lengthens the painkiller's),
+  its heal taken off the tick's part past the heal (`medical.medicine_heal`, 0x33D948), the last
+  10 s the relief. A bullet that took health (patch 84) sets its course to the relief's length (its
+  drug_activity node linked first when its active time had not begun, as the first active tick and
+  deserialize do); a bullet in the relief does nothing. The world holds the course as before
+  (`m_activity_time_ms`, `m_delay_ms`): the world format is unchanged, a late joiner, a resync and a
+  replay see the same relief.
+- The slot shows the medkit in use for its heal and its relief (the quick slot's countdown, patch 77).
+  The unit was taken at the press; a second green medkit cannot be pressed while the first's course
+  runs (medkit::action 0x33D70A ignores a press of an item in use), its relief included.
+- With the painkiller: each is its own drug, both protections linked: the engine applies each
+  protector in turn, so the pain's damage is x 0.9 (the medkit's) x 0.9 (the painkiller's, 0.87 with
+  Potent Painkiller 3): 19 % (21.7 %), not 20 % (23 %). Numb Legs and Unflinching follow the
+  painkiller alone (`Relieved`, each source told apart). Two painkillers cannot run at once (one
+  item, the press ignored while in use).
+- The yellow medkit's pain heal is 1 (100 %), the table's `pain` (was 0.5).
+- The bots carry neither (`bots/stock.rs`: the Medikit, the bandages, the antitoxin, the military
+  medkit): nothing of theirs changes.
+- Not played; the simulation changes (`simulation_changes.tsv` `next`).
+
+## The overdose: the painkiller and the green medkit's effect at once (the owner, 2026-12-03)
+
+The owner: "we can come up with some interesting effect if you use two", then, replacing the drunk
+look and aim of #3126: "just every single second both are active +20 intoxication damage", "if it
+can be more smooth [...] so that it grows linearly than jumps, let's", "in the same way anomalies
+make damage (though it cannot be reduced)".
+
+- While both reliefs run (the painkiller's from its press, the medkit's from its heal's end or its
+  cut, `medical_skills::Running`; the overlap from the later start to the earlier end), the player
+  loses 20 of the infection pool's 100 a second of the overlap. Both protections still apply (above).
+- How (exe patch 94, `medical_skills::Overdose`, `vostok::medical::overdose_tick`): at each player's
+  simulation tick (`battery.carrier_tick`, order 8), the rate x the overlap's time in the tick (the
+  tick's ms, EBP = now - player +324h, or the overlap's elapsed ms at its first tick) is one hit
+  through `base_player::hit` 0x2D9AE0, as a continuous damage zone's (`damage_zone_core::hit_objects`
+  0x319AF0: a zone's rate x the tick, each tick, through the same call): kind toxic (4), on the face
+  (its toxic damage goes to the `infection` pool, as Toxic Smoke's), no attacker (place 0xFF: a death
+  of it has no killer, as a zone's), no initiator, no source item.
+- It cannot be reduced: its piercing (1000) is above any armour (hit_by_type 0x32A058: x (1 -
+  clamp(armour - piercing, 0, 1)), so isolation takes nothing; no drug's protection applies to it
+  (patch 94's medkit::reduce_damage, `medical.protection`, returns at once while the dose is in
+  flight), the antitoxin's halving and threshold included; Forest Protection's modifier 41 needs an
+  attacker. Modifiers 8 (`anomaly_damage`) and 51 (`toxic_damage`) still apply (0x332890, 0x3328F0):
+  no skill or item of today's data gives them.
+- It sticks: the infection pool does not regenerate; the antitoxin and the yellow medkit cure it.
+  What the player gets is the game's own: the pool's hit effect, the toxic sounds
+  (`min/max_toxic_damage_sounds_interval`), the poisoning below full, death at 0.
+- Every game alike: the dose follows the drugs' timers, which the world holds, at the tick, so a late
+  joiner, a resync and a replay take the same doses; the pool is in the world. The world format does
+  not change.
+- How long (no skills; the painkiller's relief is its 1 s use and 10 s active from the press, the
+  medkit's 10 s from its heal's end, 3 s after its press): the medkit first, the painkiller pressed x
+  s into its relief, 10 - x s (200 - 20x); pressed together, 8 s (160); the painkiller pressed y s
+  before the medkit (y from 1 to 8), 8 - y s; Potent Painkiller lengthens the painkiller's, a skill
+  that shortens a use time moves its start. Neither relief can be ended early (a bullet does not stop
+  the painkiller, and in the medkit's relief does nothing; a used item cannot be pressed again while
+  its course runs); only the second press's moment sets the overlap. From a clean pool an overlap of
+  5 s kills (5 x 20 = 100).
+- Data: the painkiller's `data/srp_overdose/toxic_per_sec` 0.2 (content-edit `painkiller-overdose-1`).
+- Precision: each tick's dose is the rate x whole ms of the drugs' timers; the overlap's last tick may
+  count up to a tick's length more or less than the timers' end (where the medkit's tick runs in the
+  player's tick: not read), a fraction of 1 of the 100.
+- Not played; the simulation changes (`simulation_changes.tsv` `next`).
+
+- Not played.

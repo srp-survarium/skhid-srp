@@ -514,7 +514,7 @@ pub struct MatchStats {
     pub resync_refused: u32,
     pub resync_tripped: u32,
     pub e0_held: u32,
-    /// resync v2 ([`ResyncState`]): first CCs that waited for a confirming second one (rule 2);
+    /// resync v2 ([`ResyncSlot`]): first CCs that waited for a confirming second one (rule 2);
     /// WantDe / host DEs held back by the scripted-step guard (rule 3); resync DEs every part of which the client acked,
     /// or whose lifetime ended first (rule 1); CCs above the floor within 2 s of an ack (a re-trigger, should stay 0)
     pub resync_unconfirmed: u32,
@@ -599,7 +599,7 @@ struct Slot {
     resync_times: VecDeque<Instant>,
     /// resync is off for this client for the rest of the match (its `resync_match_max` DEs are used up)
     resync_off: bool,
-    /// resync v2 state ([`ResyncState`])
+    /// resync v2 state ([`ResyncSlot`])
     rs: ResyncSlot,
     /// rejoin ([`MatchConfig::rejoin`]): the slot dropped out at this time and waits for its client (no leave bit), and
     /// how (TimedOut / Disconnected: its leave reason if it never comes back); None = connected or never dropped
@@ -1735,8 +1735,15 @@ impl Match {
         true
     }
 
-    /// The lobby takes a dropped player out for good (he declined the rejoin): a leave bit, his drop as the reason.
+    /// The lobby takes a dropped player out for good (he declined the rejoin, or signed in again and his seat cannot come
+    /// back): a leave bit, his drop as the reason. Only while the match runs: once it ended or is closing (the PvP end
+    /// screen) a dropped slot stays dropped, its drop is its leave at the end, and the lobby gives the player his results
+    /// and `85 00` from the end; a leave event then would release him before that. false = nothing left.
     pub(crate) fn leave_dropped(&mut self, account: u64) -> bool {
+        if self.phase != Phase::Running || self.early_close.is_some() {
+            log::info!("match {:#x}: account {account}: no leave of a dropped slot: the match ended or is closing (the drop is its leave at the end)", self.id);
+            return false;
+        }
         let Some(i) = self.slots.iter().position(|s| !s.spec.bot && s.spec.account_id == account && s.left.is_none()) else { return false };
         let Some((_, why)) = self.slots[i].dropped else { return false };
         log::info!("match {:#x} slot {i}: rejoin declined: the slot leaves", self.id);

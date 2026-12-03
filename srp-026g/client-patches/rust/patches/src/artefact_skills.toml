@@ -92,8 +92,68 @@ site = "battery.carrier_tick"
 handler = "on_movement_tick"
 order = 2
 
-# A world loaded: the shared movement history forgotten (its ticks are not the loaded world's).
+# Before any players load, discard samples for absent places in the restored world.
 [[hook]]
-site = "world_load.loaded"
-handler = "on_world_loaded"
+site = "sync.world_load"
+handler = "on_world_load"
+order = 1
+
+# After the carry and optional sight record, save or restore this life's last sample.
+[[hook]]
+site = "carry.save"
+handler = "on_movement_save"
 order = 2
+
+[[hook]]
+site = "carry.load"
+handler = "on_movement_load"
+order = 2
+
+[[hook]]
+site = "carry.construct"
+handler = "on_player_construct"
+order = 1
+
+[[hook]]
+site = "artefact.wear_init"
+handler = "on_wear_init"
+
+[[hook]]
+site = "artefact.wear_spawn"
+handler = "on_wear_spawn"
+
+[[hook]]
+site = "artefact.wear_save"
+handler = "on_wear_save"
+
+[[hook]]
+site = "artefact.wear_load"
+handler = "on_wear_load"
+
+[[hook]]
+site = "artefact.wear_use"
+handler = "on_wear_use"
+
+[[hook]]
+site = "artefact.onyx_passive"
+handler = "on_onyx_passive"
+
+[[hook]]
+site = "artefact.onyx_active"
+handler = "on_onyx_active"
+
+[[hook]]
+site = "artefact.heal_amount"
+handler = "on_heal_amount"
+
+[[hook]]
+site = "artefact.wear_glow"
+handler = "on_wear_glow"
+
+[[hook]]
+site = "artefact.fall"
+handler = "on_fall"
+
+[[hook]]
+site = "artefact.fatal_fall"
+handler = "on_fatal_fall"

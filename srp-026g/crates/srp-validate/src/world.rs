@@ -1,4 +1,6 @@
 //! World context, player heads, rules and statistics. Runtime enforcement is separate.
+mod artefact_wear;
+pub use artefact_wear::{ArtefactWear, WearRate};
 mod bullets;
 mod effects;
 mod frame;
@@ -20,16 +22,17 @@ pub use objects::{
 };
 mod inventory;
 pub use inventory::{
-    Affect, AffectKind, AfterItems, Ammo, Body, BodyPart, Chamber, Controller, DamageModel, Gun,
+    Affect, AffectKind, AfterItems, SharedSpringMovement, Ammo, Body, BodyPart, Chamber, Controller, DamageModel, Gun,
     GunState, Inventory, Item, ItemBody, ItemOwner, ItemState, ItemsAndRest, Left, List,
     Measure, Medkit, MedkitUse, OxygenTank, PartHit, RecentHit, SlotId, Usable,
 };
+pub mod turn;
 mod player_tail;
 pub use player_tail::{
     ArtefactSlots, BatteryAnimation, BatteryMotion, BatteryState, BatteryStrike, CarriedBattery,
     Head, HitEffect,
     HitEmitter, MAX_HIT_EFFECTS, MAX_PLAYER_EFFECTS,
-    InventoryHeader, PlayerState, Stamina, player_head, player_tail,
+    InventoryHeader, PlayerState, Stamina, own_gun_id, player_head, player_tail, player_tail_kept,
 };
 mod weapon;
 pub use weapon::{
@@ -41,11 +44,12 @@ pub use weapon::{
 mod rules;
 mod statistics;
 mod weapons;
-use crate::{KITS, Part, Reason, Refusal, mode};
-pub use frame::{Block, Frame, PLAYER_STATE_CAP, Section, frame};
+use crate::{KITS, Part, Place, Places, Reason, Refusal, mode};
+pub use frame::{Block, Frame, PLAYER_STATE_CAP, Section, frame, sent_frame};
 pub use rules::{
     Battery, Container, ContainerId, FreeBattery, Gather, KillsDeaths, LastSpawns, ModeRule, Phase,
-    PlaceList, Research, ResearchUnit, Respawn, Rules, SpawnHistory, SpawnPoint, Tdm, Timed, Timelimit,
+    CatchTheBattery, PlaceList, Research, ResearchUnit, Respawn, Rules, SpawnHistory, SpawnPoint, Tdm, Timed,
+    Timelimit,
     rules,
 };
 pub use statistics::{
@@ -76,7 +80,7 @@ pub struct Context<'a> {
     /// The roster places the world's statistics and rules are for.
     pub places: usize,
     pub game_mode: u8,
-    /// Modes 2 and 3: the map's `victory_items_count`.
+    /// Modes 2, 3 and 19: the map's `victory_items_count`.
     pub batteries: usize,
     /// The map's respawn points for the mode, when known.
     pub respawn_points: Option<usize>,
@@ -94,8 +98,9 @@ pub struct Context<'a> {
     /// (which has the table) bounds it then, like the effects section's
     /// emitter index. The active-objects and carried-item bytes need no such
     /// field: their table is a fixed 255 entries and the reader null-checks
-    /// each slot, so no u8 is a crash. See
-    /// the player-tail checker.
+    /// each slot, so no u8 is outside it; whose object an id names is held
+    /// with the kits (the player-tail checker, "What a state's fields say of
+    /// one another").
     pub artefacts: Option<usize>,
     /// The objects of the world's game-objects section, in its order, when
     /// known: the places' grenades and traps, then the map's objects. Without
@@ -114,6 +119,11 @@ pub struct Context<'a> {
     /// config's, `Params::parse`). A world of mode 13 without them is
     /// refused: its rule cannot be read.
     pub artefact_hunt: Option<&'a artefact_hunt_rule::Params>,
+    /// Mode 19: the map's Catch the Artifact limits (its goal and its
+    /// artefacts), which its rule's bytes are read with, as the game's own
+    /// reader reads them (the game: its rule's own; the server: the mode
+    /// config's). A world of mode 19 without them is refused.
+    pub catch_the_battery: Option<catch_battery_rule::Limits>,
 }
 
 /// What a world's player block is checked against.
@@ -172,6 +182,16 @@ fn battery_records(context: &Context) -> usize {
     }
 }
 
+/// The batteries the registry of active objects has (a player may carry
+/// one): the map's in modes 2, 3 and 19.
+fn registry_batteries(context: &Context) -> usize {
+    if mode::CARRIED_BATTERIES.contains(&context.game_mode) {
+        context.batteries
+    } else {
+        0
+    }
+}
+
 /// The physics section is empty. The world's physics object has two
 /// virtuals for it: slot +0x40, which `game_world_core::serialize`
 /// 0x2D2570 calls with the section's writer (0x2D26C7..0x2D26D9), and slot
@@ -206,11 +226,13 @@ pub fn validate_frame(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Re
         player_head(&block, context)?;
         player_tail(&block, context)?;
     }
+    // [`validate_kept`] repeats these sections: a new one goes in both.
     bullets(frame, context)?;
     statistics(&frame.statistics(), context)?;
     objects(&frame.objects(), context)?;
     rules(&frame.rules(), context)?;
     artefact_hunt(frame, context)?;
+    relations(frame, context)?;
     physics(&frame.physics())?;
     effects(&frame.effects())
 }
@@ -233,7 +255,161 @@ pub fn artefact_hunt(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Ref
     }
 }
 
+/// What the sections say of one another, with the match's kits (each section
+/// has passed its own check): a game writes them from one world, so they
+/// agree, and the readers after the load rely on it. Counted over 27,034
+/// recorded worlds (2026-11-29), every one of which holds both:
+///
+/// - **a battery is carried by one player or by none.** The gather rule
+///   writes nothing of a battery a player has (0x313D84) and that player's
+///   state has it as `m_carried_item`, by its id of the registry of active
+///   objects (120 + its number): the rule's reader and the state's each make
+///   the one battery object theirs (0x301660), so a battery the rule has
+///   lying or in a container and a state has carried, or two states have, is
+///   one object in two places, and one the rule has carried with no carrier
+///   is in none.
+/// - **a player uses one object, and its state says so.** A usable object's
+///   users are its link nodes, one in each player (`usable_object::
+///   post_deserialize_resolve` 0x2F8510 puts the node of every place it
+///   names into its list): a trap's, a resupply zone's and an artefact
+///   container's of the game objects, a battery container's and a lying
+///   battery's of the gather rule. A place named by two has its one node in
+///   two lists; a game names a place once. The place may have no block or
+///   no usable data: a player who leaves mid-use (`player::remove` 0x1F2870
+///   clears no use link) or is put in another kit stays named until the
+///   object's own tick lets him go.
+pub fn relations(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Refusal> {
+    let (Some(profiles), Some(_)) = (context.profiles, context.inventory) else {
+        return Ok(());
+    };
+    let rules_at = frame.rules().at;
+    let relation = |part, at, what, place: Place| {
+        Err(Refusal::new(part, at, Reason::Relation { what, place: place.get() }))
+    };
+    let state_of = |place: Place| {
+        let block = frame.blocks().find(|block| block.place == place.get())?;
+        let items = profiles.get(place.index())?.items;
+        Some((block, PlayerState::read(block.state, items, context.artefacts).ok()?))
+    };
+    // The places the usable objects name, each once.
+    let mut using = Places::EMPTY;
+    let mut user = |part, at, place: Place| -> Result<(), Refusal> {
+        if using.contains(place) {
+            return relation(part, at, "a place using two objects", place);
+        }
+        using = using.with(place);
+        Ok(())
+    };
+    if let Some(list) = context.objects {
+        for object in GameObjects::read(&frame.objects(), list)?.objects() {
+            match object {
+                GameObject::BoobyTrap(BoobyTrapCore::Armed { usable, .. }) => {
+                    for each in usable.users() {
+                        user(Part::Objects, each.at(), each.place())?;
+                    }
+                }
+                GameObject::ResupplyZone(zone) => {
+                    for each in zone.usable().users() {
+                        user(Part::Objects, each.at(), each.place())?;
+                    }
+                }
+                GameObject::Anomaly(anomaly) => {
+                    for container in anomaly.artefacts().into_iter().flat_map(|artefacts| artefacts.containers()) {
+                        for each in container.usable().users() {
+                            user(Part::Objects, each.at(), each.place())?;
+                        }
+                    }
+                }
+                GameObject::Grenade(_) | GameObject::BoobyTrap(_) | GameObject::DamageZone(_) => {}
+            }
+        }
+    }
+    let read = Rules::read(&frame.rules(), context)?;
+    // Mode 19: the artefacts are the rule's own (lying, or carried by a
+    // place: checked with the rule). The gather cook's batteries are in the
+    // registry and never in the world: nobody carries one.
+    if let ModeRule::CatchTheBattery(_) = read.mode_rule() {
+        for block in frame.blocks() {
+            let Some(place) = Place::new(block.place) else {
+                continue;
+            };
+            if state_of(place).is_some_and(|(_, state)| state.inventory().carried().is_some()) {
+                return relation(Part::Player(block.place), block.at, "a battery carried in Catch the Artifact", place);
+            }
+        }
+        return Ok(());
+    }
+    let ModeRule::Gather(gather) = read.mode_rule() else {
+        return Ok(());
+    };
+    for place in gather
+        .containers()
+        .iter()
+        .flat_map(|container| container.users())
+        .chain(gather.batteries().iter().flat_map(|battery| match battery {
+            Battery::Free(free) => free.users(),
+            Battery::Carried | Battery::InContainer(_) => &[],
+        }))
+    {
+        user(Part::Rules, rules_at, *place)?;
+    }
+    // Each battery the rule has carried is in one state, and no other is in any.
+    let mut carriers = [0u8; rules::MAX_BATTERIES];
+    for block in frame.blocks() {
+        let Some(place) = Place::new(block.place) else {
+            continue;
+        };
+        let Some(battery) = state_of(place).and_then(|(_, state)| state.inventory().carried()) else {
+            continue;
+        };
+        let number = usize::from(battery.id()).checked_sub(player_tail::FIRST_BATTERY);
+        let carried = number.and_then(|number| {
+            matches!(gather.batteries().get(number), Some(Battery::Carried)).then_some(number)
+        });
+        let Some(count) = carried.and_then(|number| carriers.get_mut(number)) else {
+            return relation(Part::Player(block.place), block.at, "a carried battery the rule has not carried", place);
+        };
+        if *count != 0 {
+            return relation(Part::Player(block.place), block.at, "a battery carried twice", place);
+        }
+        *count = 1;
+    }
+    let without = gather
+        .batteries()
+        .iter()
+        .zip(carriers)
+        .any(|(battery, count)| matches!(battery, Battery::Carried) && count == 0);
+    if without {
+        return relation(Part::Rules, rules_at, "a battery the rule has carried, in no state", Place::FIRST);
+    }
+    Ok(())
+}
+
 /// Parse a body and validate its supported semantic sections.
 pub fn validate(body: &[u8], context: &Context<'_>) -> Result<(), Refusal> {
     validate_frame(&frame(body, context.places)?, context)
+}
+
+/// [`validate`] keeping the players' states it read ([`player_tail_kept`]):
+/// `keep` is handed each place's state as the walk read it, in block order.
+/// A refusal may come after some places were handed: the caller keeps them
+/// only once the whole world passed. The server's (it has the profiles and
+/// the kits); the game's check is [`validate`].
+pub fn validate_kept<'a>(
+    body: &'a [u8],
+    context: &Context<'_>,
+    keep: &mut dyn for<'k> FnMut(u8, &PlayerState<'a>, Option<&ItemsAndRest<'a, 'k>>),
+) -> Result<(), Refusal> {
+    let frame = frame(body, context.places)?;
+    for block in frame.blocks() {
+        player_head(&block, context)?;
+        player_tail_kept(&block, context, keep)?;
+    }
+    // [`validate_frame`]'s sections, repeated so that the game's path stays as it is (the exe's arena links it).
+    bullets(&frame, context)?;
+    statistics(&frame.statistics(), context)?;
+    objects(&frame.objects(), context)?;
+    rules(&frame.rules(), context)?;
+    physics(&frame.physics())?;
+    effects(&frame.effects())
 }
