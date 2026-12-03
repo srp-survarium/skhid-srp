@@ -82,12 +82,12 @@
 //! - **A match against the server's bots** ("Player vs Bots",
 //!   [`MatchResult::paid_as`]; the owner's of 2026-10-16): its rows pay
 //!   [`Terms::pvb_pay`] (`SRP_PVB_PAY`, default 0.35) of their silver
-//!   and experience, and so does the items' bonus counted from them, the
-//!   flat silver for staying to the end, and the drop's chance, each of its
-//!   parts; reputation and the pay of a
-//!   level reached are as in any match, but at most at match level 11
+//!   and experience, and so does the items' bonus counted from them and the
+//!   flat silver for staying to the end; reputation, the drop and the pay of
+//!   a level reached are as in any match, but at most at match level 11
 //!   ([`super::pvb::MAX_REWARD_LEVEL`] for the pay,
-//!   [`super::pvb::MAX_DROP_LEVEL`] for the drop). It
+//!   [`super::pvb::MAX_DROP_LEVEL`] for the drop), and a player whose score
+//!   is 0 finds no drop (the owner's of 2026-12-03). It
 //!   counts for no quest and no daily bonus, and, as every match with a bot
 //!   of the server's, moves no rating and no balance rating. **It pays only when it came to its own end** (the
 //!   mode's rule or the time limit) with its player in it (the owner's of
@@ -128,12 +128,13 @@
 //! | the player | gets |
 //! |---|---|
 //! | stayed to the end | everything above |
+//! | stayed to the end of a match against bots with a score of 0 | everything above but the drop |
 //! | of a match against bots that did not come to its own end, or that it was not in at the end | nothing paid; what it used is taken ([`Reward::forfeited`]) |
 //! | left early | what its counters earned (kills, help, other score), a loss in the rating whatever its team did, quests; nothing of the activity row's fixed part, no floor, no 30,000 for staying, no daily bonus and no drop |
 //! | never got into the match | nothing; its rating stays (0.21d) |
 //! | left by its own word and came into the match again (a new place) | its latest place's as above; the place it left counts for nothing ([`MatchResult::latest_places`]) |
 //! | any, when play never began (`played_ms` is `None`) | nothing |
-//! | any, when no snapshot was trusted (`trusted_by` 0) | no counters and no winner: the fixed part of a match not won, the 30,000 for staying, a drop; the rating stays (0.21d's unknown result) |
+//! | any, when no snapshot was trusted (`trusted_by` 0) | no counters and no winner: the fixed part of a match not won, the 30,000 for staying, a drop (none against bots: the score is 0); the rating stays (0.21d's unknown result) |
 //! | any, when one client alone vouched (`trusted_by` 1) | in full, as 0.21d paid a match one client was alone in (its numbers passed the match server's checks) |
 //!
 //! A match no client ever reached ([`MatchEnd::NoShow`]) has no report, nor
@@ -2159,6 +2160,18 @@ impl<'a> Shared<'a> {
             && !(self.result.end.is_own_end() && self.standing(player) == Standing::Finished)
     }
 
+    /// Whether a player who stayed to the end of the match with `score`
+    /// ([`Reward::score`], the results screen's) finds its drop: always, but
+    /// against the server's bots only with a score above 0 (the owner's of
+    /// 2026-12-03: "if you end up with score 0, you don't get any loot").
+    fn gives_drop(&self, score: u32) -> bool {
+        match self.result.paid_as {
+            PaidAs::Normal => true,
+            PaidAs::WithBots => score > 0,
+            PaidAs::PrivateRoom => false,
+        }
+    }
+
     fn standing(&self, player: &PlayerResult) -> Standing {
         self.judged().standing(player)
     }
@@ -2761,29 +2774,23 @@ impl<'a> Shared<'a> {
         // The drop: a drop card's roll (the owner's of 2026-11-04), every
         // time. Its table gives a weapon, an armour piece or a cosmetic,
         // whole; the screen shows its chance, 100 %, as the first part.
-        // A match against the server's bots drops at its pay share
-        // (`SRP_PVB_PAY`, as its silver and experience; the owner, 2026-11-05:
-        // "PvB drops = keep ours", the pay-scaled chance): the screen shows
-        // that chance and one roll decides it; a match of players draws no
-        // number for it (its share is 1), and a forfeited one drops nothing.
-        if standing == Standing::Finished && game > 0 && !forfeited {
+        // A match against the server's bots drops as any other (the owner,
+        // 2026-12-03: "bot match loot is always 100%"; its pay share is of
+        // the silver and experience alone), but nothing for a score of 0
+        // ([`Self::gives_drop`]), and a forfeited one drops nothing.
+        if standing == Standing::Finished && game > 0 && !forfeited && self.gives_drop(reward.score) {
             let table = &Drops::shared().drop_card;
-            reward.drop_chance = table.item_chance() * pvb_pay as f32;
+            reward.drop_chance = table.item_chance();
             full.drop_chances = [reward.drop_chance, 0.0, 0.0, 0.0];
-            let card = pvb_pay >= 1.0 || (f64::from(rng.below(1 << 24)) / f64::from(1u32 << 24)) < pvb_pay;
             let level = self.drop_level.min(u16::from(u8::MAX)) as u8;
-            let rolled = if card {
-                drops::roll(
-                    table,
-                    Dictionary::shared(),
-                    &account.owned_dict_ids(),
-                    level,
-                    0,
-                    rng,
-                )
-            } else {
-                None
-            };
+            let rolled = drops::roll(
+                table,
+                Dictionary::shared(),
+                &account.owned_dict_ids(),
+                level,
+                0,
+                rng,
+            );
             if let Some(rolled) = rolled {
                 let (dropped, shown) = give_drop(account, &rolled, rng);
                 full.dropped = Some(shown);

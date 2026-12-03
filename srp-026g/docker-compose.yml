@@ -156,7 +156,8 @@ services:
       # SRP_PVB_MAX_GEAR: the highest equipment level let in, 15 (every
       # level) when unset; the bots wear the player's tier's equipment
       # (docs/notes/pvb-tiers.md). SRP_PVB_PAY (default 0.35): the share of
-      # silver, experience and drop chance such a match gives, and only one
+      # silver and experience such a match gives (its drop comes every time,
+      # but not for a score of 0), and only one
       # played to its own end (time or score) pays at all.
       - SRP_PVB=${SRP_PVB:-on}
       - SRP_PVB_MAX_MATCHES=${SRP_PVB_MAX_MATCHES:-1}

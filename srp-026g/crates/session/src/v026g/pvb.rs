@@ -11,7 +11,8 @@
 //!   own end with its player in it pays at all
 //!   (`super::rewards::Reward::forfeited`);
 //! - PvE reward multipliers, silver rates and its end-of-match drop use at
-//!   most match level 11.
+//!   most match level 11; the drop is given every time, as in any match
+//!   (the pay share does not touch it), but not for a score of 0.
 
 use survarium::v026g::maps::MapId;
 

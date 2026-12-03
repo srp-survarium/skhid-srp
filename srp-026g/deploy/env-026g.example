@@ -152,8 +152,9 @@ RUST_LOG=info
 # SRP_PVB_MAX_MATCHES defaults to 1 in docker-compose.yml (matching the
 # default 512m SRP26_MEMORY limit); raising it (e.g. to 5) requires raising
 # SRP26_MEMORY (e.g. 1536m+) because each concurrent map holds ~180-250 MB
-# in RAM. SRP_PVB_PAY is the share of silver, experience and drop chance
-# they give (only a match played to its own end pays at all), and
+# in RAM. SRP_PVB_PAY is the share of silver and experience
+# they give (only a match played to its own end pays at all; its drop comes
+# every time, but not for a score of 0), and
 # SRP_PVB_STALL_S is the seconds after which a match whose player uploads no
 # world it is asked for is over. The highest equipment level let in and the
 # team sizes are game data (`pvb/max_gear`, `pvb/sizes` of rooms.tsv).

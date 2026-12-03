@@ -472,6 +472,8 @@ at `min(actual match level, 11)` (`pvb::MAX_DROP_LEVEL`, `Shared::drop_level`): 
 row of match level 11, up to item level 12, so players against bots can gear up for levels 11 to 15,
 which now play together (it was 7, item levels 5 to 8). The pay stays capped at 7. PvP drops roll at
 the match's own level.
+It is given every time, as in PvP, but not to a player whose score in the match is 0 (the owner,
+2026-12-03; `Shared::gives_drop`); `SRP_PVB_PAY` does not touch it.
 A drop card used on a PvE match's results screen rolls at the same level (`pvb::drop_level`, the
 report's `PaidAs::WithBots`, kept as `vs_bots`; a report kept before it has none and is read as
 PvP). A room with bots' match is the same `WithBots` as Play vs Bots'.
