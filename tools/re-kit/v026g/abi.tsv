@@ -4054,6 +4054,7 @@ va	name	source	ret_cleanup	result
 0x00402b60	ov_pcm_seek	manual	0	EAX: seek status
 0x004037c0	ov_pcm_tell	manual	0	EDX:EAX: PCM sample at +50h or OV_EINVAL if state at +58h is below OPENED
 0x003a6cb0	vostok::animation::mixing::shift_animation_node_time	cdecl	0	void; visits operands of the animation root and shifts its active event times, without ticking it (0x3916C3..0x3916D2)
+0x0027c980	survarium::network_client::receive_profile_input	manual	8	none; 0xF3 handler (dispatcher case 0x27A4A4): reads a profile input with 0x318540 against the match wrapper +191B8h clock and gives it to change_input<profile_input> 0x1FB730; with no match wrapper (+1F1C40h) it reads the reader to its end
 0x002c6640	math::half2::add [descriptive]	manual	0	EAX = ESI, the sum written there; each half added by 0x0F67B0 (integer half arithmetic, no float conversion)
 0x000f67b0	math::half::add [descriptive]	manual	0	AX = the half sum of EDX and entry ESP+4
 0x001fcb00	survarium::player_input_times::allocate_node [descriptive]	manual	0	EAX node (links zeroed; the caller writes the time at +8); a full pool first evicts the oldest node (0x2D48B0), so the duplicate test of change_input (0x1FAB66..0x1FAC4E, a time match only) forgets the oldest times

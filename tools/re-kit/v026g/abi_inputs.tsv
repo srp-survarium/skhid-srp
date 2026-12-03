@@ -7903,6 +7903,63 @@ va	name	location	role	basis
 0x001fab50	survarium::game_world_core::change_player_input	entry ESP+36	effective_time: output effective time pointer; written only for accepted placement	observed
 0x001fab50	survarium::game_world_core::change_player_input	entry ESP+4	core: game world core	observed
 0x001fab50	survarium::game_world_core::change_player_input	entry ESP+8	rotation: rotation half2 bits by value	observed
+0x0027d2d0	survarium::game_world_core::move_player_input	EAX	source time ms	observed
+0x0027d2d0	survarium::game_world_core::move_player_input	entry ESP+4	core: game world core	observed
+0x0027d2d0	survarium::game_world_core::move_player_input	entry ESP+8	place: player place	observed
+0x0027d2d0	survarium::game_world_core::move_player_input	entry ESP+12	destination time ms	observed
+0x0027d820	survarium::game_world_core::discard_player_input	EAX	time: time ms	observed
+0x0027d820	survarium::game_world_core::discard_player_input	entry ESP+4	core: game world core	observed
+0x0027d820	survarium::game_world_core::discard_player_input	entry ESP+8	place: player place	observed
+0x001fcb60	survarium::player_input_list::allocate_node	EAX	list: per-place input list	verified
+0x002d48b0	survarium::player_input_list::evict_oldest	EAX	list: nonempty per-place input list	verified
+0x002d48c7	survarium::player_input_list::evict_oldest.nonempty	EAX	generic list before unlink; head at +4, pool at +10; same routine called by input/seen/other pool allocators, so recognize registered input-list base before journal mutation	observed
+0x0027d7f5	survarium::game_world_core::move_player_input.before_placement	EAX/EBX	core / extracted source identity before inner change_input; sentinel at ESP+40h; call27D7FD always returns to completion27D802, including placement refusal	observed
+0x002d4e40	survarium::game_world_core::snap_player_inputs	entry ESP+4	core: game world core	verified
+0x002d4e40	survarium::game_world_core::snap_player_inputs	entry ESP+8	limit: latest permitted snapped time	verified
+0x002cfe90	survarium::game_world_core::game_world_core	entry ESP+4	core: uninitialized embedded game world core	observed
+0x002d02a0	survarium::game_world_core::~game_world_core	entry ESP+4	core: game world core	observed
+0x0027a300	survarium::network_client::on_match_packet_received	site 27A322	EAX unsigned message byte before subtracting E3; ESI network_client; EBX buffer_reader; IDs E3..F6 dispatch at 27A330, F7 currently unknown; common completion 27A6FC preserves recorder path	observed
+0x0027a300	survarium::network_client::on_match_packet_received	site 27A4F4	case 0xF6 (jump table 0x27A738 entry 19): ESI the network client, EBX the reader at the message's payload ({begin, cursor, size}); 0x27A5AB reads it to its end and leaves by the common exit 0x27A6FC with no stack change (patch 211's upload_request.case)	observed
+0x0027a300	survarium::network_client::on_match_packet_received	ESI+1F1C64	connection state; ordinary input dispatch requires 2 at 27A439	observed
+0x0027c280	survarium::network_client::receive_player_input	EDI	network client; caller 27A448	observed
+0x0027c280	survarium::network_client::receive_player_input	entry ESP+4	buffer_reader; passed to 318400 in EAX	observed
+0x0027c280	survarium::network_client::receive_player_input	entry ESP+8	message discriminator; EC means precise time, EB on-grid	observed
+0x00279670	survarium::match_messages::get_message_length	ECX	match table; roster-mask byte width at+8	observed
+0x00279670	survarium::match_messages::get_message_length	entry ESP+4	message ID low byte	observed
+0x00279670	survarium::match_messages::get_message_length	entry ESP+8..+16	by-value buffer_reader begin/cursor/size	observed
+0x00279670	survarium::match_messages::get_message_length	entry ESP+20	first-part bool	observed
+0x00279670	survarium::match_messages::get_message_length	entry ESP+24	output ok bool pointer	observed
+0x00279a60	survarium::match_messages::get_sending_info	EAX	7-byte message-info output	observed
+0x00279a60	survarium::match_messages::get_sending_info	ECX	unsigned outgoing message ID before subtract D8	observed
+0x00279b10	survarium::match_messages::get_received_info	EAX	7-byte message-info output	observed
+0x00279b10	survarium::match_messages::get_received_info	ECX	unsigned incoming message ID before subtract E3	observed
+0x003fa240	vostok::network_core::udp_match_connection::try_parse_single_message	EAX	message-info getter table, with incoming bounds+4/+5	observed
+0x003fa240	vostok::network_core::udp_match_connection::try_parse_single_message	ECX	buffer_reader pointer, cursor advanced	observed
+0x003fa240	vostok::network_core::udp_match_connection::try_parse_single_message	entry ESP+4	output fixed vector of1Ch message_data records	observed
+0x003fa240	vostok::network_core::udp_match_connection::try_parse_single_message	entry ESP+8	single-format bool; true requires exact remaining length, false accepts one message from multi	observed
+0x00379930	vostok::network::match_client::on_message_received	branches379983/37998C	only EB/EC use inline response storage: 40h allocation, payload copied at+30h and size at+3Ch (at most12 bytes); F7 must use generic pooled-payload path379995, not this optimization	observed
+0x00379930	vostok::network::match_client::on_message_received	generic path3799B3..3799FA	message ID copied to pooled packet+96h; raw reader bytes copied to packet buffer+2A8h; queued response vtable A21E5C (379A7F), preserving F7 payload rather than decoding native input	observed
+0x003527e0	vostok::network_core::received_message_stats::select	ECX	statistics array base	observed
+0x003527e0	vostok::network_core::received_message_stats::select	DL	message ID	observed
+0x003527e0	vostok::network_core::received_message_stats::select	entry ESP+4	output pair of pointers	observed
+0x003527e0	vostok::network_core::received_message_stats::select	entry ESP+8	minimum regular message ID, low byte	observed
+0x00352830	vostok::network_core::sending_message_stats::select	ECX	statistics array base	observed
+0x00352830	vostok::network_core::sending_message_stats::select	DL	message ID	observed
+0x00352830	vostok::network_core::sending_message_stats::select	entry ESP+4	output pair of pointers	observed
+0x00352830	vostok::network_core::sending_message_stats::select	entry ESP+8	minimum regular message ID, low byte	observed
+0x0027c1f0	survarium::network_client::register_message_in_stats	entry return27C32D	single ordinary relay completed: EDX client, ESI decoded input, EAX placement status, entry ESP+14 effective time (output Base+C from27C2F4); native stack still contains message ID	observed
+0x0027c1f0	survarium::network_client::register_message_in_stats	entry return27C5CD	batch ordinary relay completed: EDX client, ESI decoded input, EAX placement status, caller EBP-10 effective time (initialized27C5B5); one callback per input	observed
+0x0027c280	survarium::network_client::receive_player_input	at 0x27C2E7	EDI client, ESI decoded input before native placement; original six-byte world-wrapper load	observed
+0x00279fe0	survarium::match_client::new_packet	ECX	client: concrete match transport	observed
+0x00279fe0	survarium::match_client::new_packet	entry ESP+4	message: unsigned message id forwarded to37A0E0	observed
+0x0027a2a0	survarium::match_client::enqueue	ECX	client: concrete match transport	observed
+0x0027a2a0	survarium::match_client::enqueue	entry ESP+4	packet: constructed outgoing message, ownership passes to379640	observed
+0x0027e9f0	survarium::send_changed_player_inputs	entry ESP+4	context: transport slot pointer / core / event history / sent flag pointer / recipient place; stride20 byte context, recipient20 for server	observed
+0x0027eaff	survarium::send_changed_player_inputs.before_packet	ESI/ECX/EBP	input node / selected rotation / context; ESP+24 selected actions, ESP+2C picker; flag27EAF9 already marks sent; continuation27EB4D advances native mask	observed
+0x002477c8	survarium::player::mt_draw.before_held_draw	EBX/EAX	live player / exact selected world-transform pointer, after Weapon bone and player transform multiplication; may point at foreground pose EBP-E8 instead of world pose EBP-A8; six-byte mov ecx,[ebx+128] before held vtable+48 draw	observed
+0x0015a590	vostok::render::skeleton_render_model_instance::update_render_matrices	15A5AA..15A943	resource+108 authored box copied via instance+62B4 to mutable instance+62B8; special [-1,1] box replaced by [-2,2], then Y(pi) transform, then expansion by supplied bone translations; authored resource is not modified	observed
+0x001f77e0	survarium::game_world::tick	1F7C6C..1F7E0B	EBX world, world+4D4C match wrapper (core wrapper+1F8); begin1F7C6C precedes both player draw paths, complete1F7E0B follows task join10D4E0 at1F7D7F or serial mt_draw loop1F7DCE..1F7E09, including zero-player paths	observed
+0x001f77e0	survarium::game_world::tick	site1F7928	local input placement1EEDE0 returned EAX status, EBX game_world; siteESP+14 effective-time output, +20 input rotation/+24 actions/+28 original time/+2C place; wrapper call pops12 and leaves these caller locals	observed
 0x001fb256	survarium::game_world_core::change_player_input.local_candidate	ESI	candidate node; local branch derives precision only from FIRE transition at1FB2AE, ignoring precise argument; skips precise prior nodes here; fire boundary marks new/prior pending nodes precise and clears core+18FCC at1FB3A2	observed
 0x001fb6c0	survarium::game_world::process_kill_cross_events	ECX	the game_world_core (match core +1F8h)	observed
 0x001fb6c0	survarium::game_world::process_kill_cross_events	EDX	the sealed bound: events at or below it are shown; -1 = max ticked (+18FC4h) - event horizon (+18FB4h). game_world tick passes max ticked - [game_world+560h] (0 stock) at 0x1F7FE0	observed
@@ -9797,6 +9854,11 @@ va	name	location	role	basis
 0x0037a0e0	vostok::network::match_client::new_packet	entry ESP+4	the message's id, its first byte on the wire (push 46h at 0x27095C, send_apply_decal; push 4Eh at 0x26B691, find_players)	observed
 0x00379640	vostok::network::match_client::enqueue	entry ESP+4	the match client the message was begun on, the lobby client+8 for the lobby's (push ebp at 0x270A0F, send_apply_decal)	observed
 0x00379640	vostok::network::match_client::enqueue	entry ESP+8	the packet new_packet gave, its fields written (push edi at 0x270A0E, send_apply_decal; shared_upgrades_026g.asm's drop_upgrade the same)	observed
+0x0027c980	survarium::network_client::receive_profile_input	EAX	packet buffer_reader at the message payload	observed
+0x0027c980	survarium::network_client::receive_profile_input	entry ESP+4	network_client receiver (push esi at 0x27A4B2)	observed
+0x0027c980	survarium::network_client::receive_profile_input	entry ESP+8	message discriminator (push ecx at 0x27A4B1, the id 0xF3)	observed
+0x0027bff0	survarium::network_client::process_dynamic_match_info	at 0x27C0D9	the unpacked world goes to 0x2D0B70 through a reader built at 0x27C0D0..0x27C0D6 from ESI (the buffer begin) and EDX (its size); game_state_history_item::deserialize 0x324D80 reads from the cursor and never reads the reader end, so bytes after the world effects are left unread (patch 278)	observed
+0x0027b570	survarium::network_client::process_set_time_request	at 0x27B59E	EBX network_client, DL the generation; taken when (DL - [EBX+1F1C68h]) mod 256 is 1..127, or 128 when DL is below it (0x27B5A9..0x27B5CD); +1F1C68h is not written (0x27C040 in process_dynamic_match_info stores it, on a world of an equal or newer generation): so a world of the generation before a newer 0xE5 taken still loads	observed
 0x002c6640	math::half2::add [descriptive]	EAX	first half2 (4 bytes)	observed
 0x002c6640	math::half2::add [descriptive]	ECX	second half2 (4 bytes)	observed
 0x002c6640	math::half2::add [descriptive]	ESI	destination half2	observed

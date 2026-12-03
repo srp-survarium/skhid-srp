@@ -478,6 +478,9 @@ impl Server {
         // It answers an upload request for a tick (patch 211): the desync
         // capture asks it for the split's own tick.
         if survarium::v026g::match_msgs::late_join::has_exact_worlds(debug) { game.enable_exact_worlds(index); }
+        // It takes a resync's replay inside its world (patch 278): its
+        // world goes as soon as its time is answered.
+        if survarium::v026g::match_msgs::late_join::has_carried_replay(debug) { game.enable_carried_replay(index); }
         self.routes.insert(addr, (seat.match_id, index));
         // The voice relay takes the place's talk only from this IP's
         // network and by this route.

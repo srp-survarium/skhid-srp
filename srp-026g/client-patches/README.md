@@ -178,6 +178,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/step_ground.rs`, `src/step_ground.toml`, `src/vostok/step.rs`, `check_step_ground_026g.py` | Patch 153: a step whose ground ray meets nothing (a walker-only floor: a wagon's top, a loading station, a wall top) finds what the body stands on, as 0.69d does (`../docs/notes/footsteps.md`, "Silent ground"), and a step in water wades (the pack `water-steps`' surfaces, "Wading"); one lohook after `on_step`'s ray (`step.ground`); `vostok::step::play` plays a step of a material at a point through `on_step` for another patch; `SKHID_STEP_LOG=on` logs every step; its check runs `on_step` in both exes (needs Unicorn) |
 | `rust/patches/src/sync_log.rs`, `src/sync_log.toml`, `src/vostok/desync.rs`, `check_sync_log_026g.py` | Patch 210: the sync log (`../docs/notes/sync-log.md`), the owner's diagnostic, off unless the game's environment has `SKHID_SYNC_LOG=on`: a line in the run's patch log for each input applied off the 50 ms grid (`carry.input`, order -1), each animation and stamina tick an input makes off the grid or a step makes from an off-grid time (`sync.animations`, tick_animations' entry 0x2D8EE0) and each world the server sends (`sync.world_load`, game_world_core::deserialize's entry 0x2D2770, which also names the load a replay is after); in Freeze Tag, once a second while the rule shows an enemy of the viewer on the map, whether update_minimap_players tested him (`minimap.enemy_spotted`, order -1) and listed him (`sync.minimap_listed`, 0x23951B) and how far he is; at most 20 lines a second of game time; it only reads, its check runs the three sites beside the original (registers and memory the same, off and on) |
 | `rust/patches/src/exact_world.rs`, `src/exact_world.toml`, `src/vostok/exact_world.rs`, `check_exact_world_026g.py` | Patch 211: the world of a tick, for the match server's desync capture (`../docs/notes/desync_capture.md`): every world `game_state_history_item::hash` serializes (`world_hash.serialized`, 0x3251DC) kept in a ring of the last 32 ticks (640 KiB of `patches.state`); an upload request (0xF6) of 1 and a tick (`upload_request.case`, the dispatcher's case 0xF6 0x27A4F4, before the snapshot upload's request hook) uploads the ring's world of that tick with the snapshot upload's chunks, anything else goes on to the snapshot upload as before; the game says so in its 0xD8 (0x86/0x87, `late_join_026g.asm` connect_capability); its check runs both sites beside the original |
+| `rust/patches/src/world_replay.rs`, `src/world_replay.toml`, `src/vostok/world_load.rs` (`WorldLoad::feed`, `end_at_world`) | Patch 278: a resync's world carries its replay (`../crates/srp-validate/src/carried.rs`, `../docs/notes/match.md` section 30): patch 87 (order 2 at `world_load.unpacked` and `world_load.raw`) parses it with the world and hands it on, each carried 0xE9, 0xEA, 0xEB/0xEC and 0xF3 goes to its own handler before the load, and the packet's reader of a raw world ends at the world; a world older than the newest 0xE5 taken (`set_time.generation`) is skipped first (order 1); the game says so in its 0xD8 (0x8E/0x8F, `late_join_026g.asm` connect_capability). No check yet |
 | `rust/patches/src/keyboard_layout.rs`, `src/keyboard_layout.toml`, `src/vostok/keyboard_layout.rs`, `check_keyboard_layout_026g.py` | Patch 107: chat and console text follow the keyboard layout the window was last told of (under Wine the engine's logic thread never got it; the console typed key names, `c` for every key of a Cyrillic layout under Wine's Wayland driver); seven lohooks, in message_processor's two layout messages and its request's focus check, after translate_text's GetKeyboardLayout(0), in the console's show and hide, and at the console's typed character (the keyboard's translate_text, as the chat's); its check runs message_processor, translate_text, the console's show and hide and insert_char_action::execute in both exes (needs Unicorn) |
 | `rust/patches/src/key_remap.rs`, `src/key_remap.toml`, `src/vostok/keyboard.rs` (`KeyEvents`, `KeyMoves`), `src/vostok/system.rs`, `check_key_remap_026g.py` | Patch 110: the keys a desktop moves (xkb `caps:swapescape`, `ctrl:nocaps`) are moved in the game under Wine's Wayland driver, whose DirectInput codes are the physical keys'; one lohook in keyboard::execute after GetDeviceData moves each event's function key to the one the told layout names it; its check runs execute whole in both exes (needs Unicorn) |
 | `rust/patches/src/hud_cursor.rs`, `src/hud_cursor.toml`, `src/vostok/hud_input.rs` (`MenuChange`, `CursorMovie`), `check_hud_cursor_026g.py` | Patch 113: the hud's kits and cursor start over at each match (the last match's pick stayed on the kits' tab), and the main menu covers the hud's cursor (Esc over the kits left it drawn under the menu's); five lohooks, at initialize_match's start, show_cursor's show and hide and game_options' activate and deactivate; its check runs each from the game's code on a made-up game, the original beside (needs Unicorn) |
@@ -8028,3 +8029,33 @@ a match computes. Measured headless (the owner's match 605e0fba replayed, a loca
 not shipped): the match load's 320 render_model_cook::finish_model_creation calls took 1720 ms, 1190 ms of
 it the pool's copies; with the patch 490 ms, the copies 5 ms. The addresses:
 `../docs/notes/client_patch.md` 3.128.
+
+## A resync's world carries its replay (patch 278, unreleased)
+
+A game resynced while it plays got the others' inputs and the roster changes since its snapshot as
+messages, and its world only once all were acked: a relay of them that came after the load would be
+moved by the game (`../docs/notes/match.md` 5.1), and the match's messages are not ordered. That
+cost a round trip before every resync world (median 245 ms on the slow line of 2026-12-02, whose
+worlds were acked 1.5 to 1.8 s after their snapshot and so played wrong). Now the server puts them
+after the world's effects, in the same 0xE8 (`srp_validate::carried`: "SRPR", a count, each message's
+id and payload), to a game that says 0x08 in its 0xD8, and sends the world as soon as the game's
+time is answered.
+
+The game reads a world from its front and stops after the effects
+(`game_state_history_item::deserialize` 0x324D80 never reads the reader's end; re-kit abi_inputs,
+0x27BFF0 at 0x27C0D9), so the bytes after it are left alone by the native load. Patch 87 parses them
+with the world (`srp_validate::world::sent_frame`), each message with the dispatch's own check;
+none in a first world, no leave of the game's own place. Patch 87 then hands them to patch 278, which
+gives each to the handler the dispatch would
+(`receive_player_input` 0x27C280, `receive_profile_input` 0x27C980, `process_player_entered_match`
+0x27C5F0 through engine rows; `process_player_left_match` 0x27C690, which leaves by tail jumps, by hand) through a reader of ours at its
+payload, against the clock this sync's 0xE5 set, and ends the packet's reader of a raw world at the
+world (the native load then reads it to its end, as before). The input lists and events outlive the
+load (mode 1), so its catch-up plays them; a late copy of a relay is a duplicate by time. A world
+that patch 87 refuses feeds nothing; a stale generation never reaches the sites (0x27C02E).
+Patch 278 also keeps the newest 0xE5 generation the game took (`set_time.generation`, 0x27B59E) and
+skips a world older than it before patch 87 (order 1): the 0xE5 does not store its generation, so
+after a sync done again the older world could still load and the newer one's replay be moved.
+
+Nothing a match computes: the same inputs reach the game at the same ticks, by another carrier.
+Built, no check yet, not played.
