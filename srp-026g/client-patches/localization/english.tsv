@@ -2919,7 +2919,7 @@ st_mode_12_description	Freeze every opponent to win a round. Stand next to a fro
 st_mode_12_name	Freeze Tag
 st_mode_13_description	Find the "Glow of the Forest" artifact and deliver it to your base. Artifacts to win: {mode/parameters/score}.
 st_mode_13_name	Artifact Hunt
-st_mode_19_description	Every soldier fights for himself. The time you carry an artifact counts, and it stays through deaths and drops. The first to hold one long enough in all wins; when the time runs out, the longest held time wins. Seconds to hold: {mode/parameters/seconds_to_win}.
+st_mode_19_description	Every soldier fights for himself. The time you carry an artifact counts, and it stays through deaths and drops. The first to hold one long enough in all wins; when the time runs out, the longest held time wins. Seconds to hold: 180.
 st_mode_19_name	FFA: Catch the Artifact
 st_modification_screen_edit_decal_hint	To change the size and position of a decal, click on its slot
 st_modification_screen_hint	Drag camouflage or decal from your inventory into the item modification slot

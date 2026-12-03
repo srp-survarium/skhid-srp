@@ -2919,7 +2919,7 @@ st_mode_12_description	Congele todos os adversários para vencer a rodada. Fique
 st_mode_12_name	Pique-Congela
 st_mode_13_description	Encontre o artefato "Brilho da Floresta" e leve-o para a sua base. Artefatos para vencer: {mode/parameters/score}.
 st_mode_13_name	Caça ao Artefato
-st_mode_19_description	Cada um por si. O tempo em que você carrega um artefato conta e não se perde com a morte nem ao perder o artefato. Vence quem primeiro segurar um artefato por tempo suficiente no total; se o tempo acabar, vence quem o segurou por mais tempo. Segundos a segurar: {mode/parameters/seconds_to_win}.
+st_mode_19_description	Cada um por si. O tempo em que você carrega um artefato conta e não se perde com a morte nem ao perder o artefato. Vence quem primeiro segurar um artefato por tempo suficiente no total; se o tempo acabar, vence quem o segurou por mais tempo. Segundos a segurar: 180.
 st_mode_19_name	FFA: Pegue o artefato
 st_modification_screen_edit_decal_hint	Para alterar o tamanho e a posição de um decalque, clique nele
 st_modification_screen_hint	Arraste uma camuflagem ou um decalque de seu inventário para o slot de modificação do item

@@ -2919,7 +2919,7 @@ st_mode_12_description	Jäädytä kaikki vastustajat voittaaksesi erän. Seiso j
 st_mode_12_name	Jäädytys
 st_mode_13_description	Etsi Metsän Hohde -artefakti ja vie se tukikohtaasi. Artefakteja voittoon: {mode/parameters/score}.
 st_mode_13_name	Artefaktijahti
-st_mode_19_description	Jokainen taistelee itsensä puolesta. Aika, jonka kannat artefaktia, lasketaan, ja se säilyy kuoleman ja artefaktin menettämisen jälkeenkin. Ensimmäisenä yhteensä tarpeeksi kauan artefaktia pitänyt voittaa; jos aika loppuu, voittaa se, joka piti artefaktia pisimpään. Pidettäviä sekunteja: {mode/parameters/seconds_to_win}.
+st_mode_19_description	Jokainen taistelee itsensä puolesta. Aika, jonka kannat artefaktia, lasketaan, ja se säilyy kuoleman ja artefaktin menettämisen jälkeenkin. Ensimmäisenä yhteensä tarpeeksi kauan artefaktia pitänyt voittaa; jos aika loppuu, voittaa se, joka piti artefaktia pisimpään. Pidettäviä sekunteja: 180.
 st_mode_19_name	FFA: Nappaa artefakti
 st_modification_screen_edit_decal_hint	Muuta merkin kokoa ja sijaintia klikkaamalla sen paikkaa
 st_modification_screen_hint	Vedä maastokuvio tai merkki tavaroistasi esineen muokkauspaikkaan

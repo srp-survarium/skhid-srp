@@ -2919,7 +2919,7 @@ st_mode_12_description	Zmraz všechny soupeře a vyhraj kolo. Stůj u zmrazenéh
 st_mode_12_name	Zmrazování
 st_mode_13_description	Najdi artefakt "Záře Lesa" a dones ho na svou základnu. Artefaktů k vítězství: {mode/parameters/score}.
 st_mode_13_name	Lov na artefakt
-st_mode_19_description	Každý bojuje sám za sebe. Čas, kdy neseš artefakt, se počítá a zůstává i po smrti a ztrátě artefaktu. Vyhrává ten, kdo jako první udrží artefakt celkem dost dlouho; když vyprší čas, vyhrává ten, kdo ho držel nejdéle. Sekund držení: {mode/parameters/seconds_to_win}.
+st_mode_19_description	Každý bojuje sám za sebe. Čas, kdy neseš artefakt, se počítá a zůstává i po smrti a ztrátě artefaktu. Vyhrává ten, kdo jako první udrží artefakt celkem dost dlouho; když vyprší čas, vyhrává ten, kdo ho držel nejdéle. Sekund držení: 180.
 st_mode_19_name	FFA: Chyť artefakt
 st_modification_screen_edit_decal_hint	Velikost a umístění nášivky změníš kliknutím na její slot
 st_modification_screen_hint	Přetáhni kamufláž nebo nášivku z inventáře do slotu úprav předmětu
