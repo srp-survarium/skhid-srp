@@ -1414,7 +1414,7 @@ fn a_player_removed_as_idle_is_named_in_the_match_and_the_general_chat() {
 
     world
         .inbox
-        .idle_removed(match_id, world.ids[alice].0, "Alice");
+        .idle_removed(match_id, world.ids[alice].0, "Alice", false);
     world.settle();
     assert_eq!(
         lines(world.take(bob)),

@@ -3599,7 +3599,7 @@ st_scavengers_win_score_obj	Vença uma partida com baterias entregues:
 st_scavengers_win_x_games_descr	Vivemos num mundo cruel. O vencedor leva tudo, e o perdedor tem que se contentar com as sobras. Lembre-se: a equipe vencedora recebe a recompensa maior.
 st_scavengers_win_x_games_name	Gostinho de vitória
 st_scavengers_win_x_games_obj	Vença partidas:
-st_science_medkit_description	Cura totalmente braços, pernas, tronco e cabeça e elimina a dor. Cura intoxicação e envenenamento por radiação.
+st_science_medkit_description	Cura totalmente braços, pernas, tronco e cabeça. Alivia a dor. Cura intoxicação e envenenamento por radiação.
 st_science_medkit_name	Kit Médico Científico
 st_scientists_faction	Instituto
 st_screenshot_action	Captura de tela

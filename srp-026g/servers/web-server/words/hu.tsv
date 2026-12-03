@@ -725,6 +725,7 @@ Base	Bázis	hunt
 Feet	Lábfejek	parts
 m/s	m/s	unit
 HP/s	ÉP/mp	unit
+built in	beépített	regeneration
 active	aktív
 passive	passzív
 Damage ×{damage}, penetration ×{pierce}, before armour: lower penetration makes the armour stop more.	Sebzés ×{damage}, páncélátütés ×{pierce}, a páncél előtt: kisebb páncélátütésnél a páncél többet nyel el.

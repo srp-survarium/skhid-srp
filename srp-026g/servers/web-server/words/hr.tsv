@@ -725,6 +725,7 @@ Base	Baza	hunt
 Feet	Stopala	parts
 m/s	m/s	unit
 HP/s	HP/s	unit
+built in	ugrađena	regeneration
 active	aktivan
 passive	pasivan
 Damage ×{damage}, penetration ×{pierce}, before armour: lower penetration makes the armour stop more.	Šteta ×{damage}, probojnost ×{pierce}, prije oklopa: uz manju probojnost oklop zaustavlja više.

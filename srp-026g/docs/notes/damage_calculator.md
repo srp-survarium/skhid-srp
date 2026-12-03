@@ -44,8 +44,10 @@ number from the game data, the rules as the client's hit code applies them. Buil
     an item tile; hovering it (or focusing it; on a phone, a tap) shows its card, the
     name and its built-in bonuses as the lobby lists them (the owner: "when I hover over rations,
     I want to see what they do", "helper window");
-  - the Regeneration bonus of each slot that takes one (jacket, trousers, backpack), a button per
-    grade as the armour bonuses have; a piece carries one bonus of a kind;
+  - the Regeneration bonus of each slot with pieces that roll it or have it built in, a button per
+    grade a piece there can carry, as the armour bonuses have (jacket and trousers roll it, some
+    jackets and backpacks have it built in; a slot where none rolls it is marked "built in"; the row's
+    card names the items with it built in); a piece carries one bonus of a kind;
   - the medical skills, a button per rank: Metabolism (the delay), Strong Bones (a leg's or
     hand's maximum), Medical Training and Take Cover (what a medicine heals; Take Cover's ranks
     count as crouched), Fast Bandaging (the wait before a medicine works). Each has its lobby

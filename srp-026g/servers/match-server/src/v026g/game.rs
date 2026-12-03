@@ -1305,9 +1305,15 @@ impl Game {
         let players = formed.places.len();
         let rule = TimelimitRule::new(TimelimitParams::of(formed.played.map(), players as u8));
         let walkers = driven::Walkers::new(&formed, &settings);
-        // Once for the match: a private room's (a PIN) and one against bots
-        // remove nobody.
-        let afk = Watch::new(settings.anti_afk, formed.kind);
+        // Once for the match: a non-bot private room removes nobody; normal
+        // matches use `anti_afk`, and bot matches use `pvb_anti_afk` +
+        // `pvb_zero_activity`.
+        let afk = Watch::new(
+            settings.anti_afk,
+            settings.pvb_anti_afk,
+            settings.pvb_zero_activity,
+            formed.kind,
+        );
         log_unread_kits(&formed, 0);
         Self {
             id: formed.match_id,
@@ -6056,6 +6062,11 @@ impl Game {
             }
         }
         self.finished_at = Some(now);
+    }
+
+    /// Whether this match runs server-driven map-walking bots (`Walkers`).
+    pub(crate) fn has_walkers(&self) -> bool {
+        self.walkers.is_some()
     }
 
     /// Advance the match, and return the datagrams to send.

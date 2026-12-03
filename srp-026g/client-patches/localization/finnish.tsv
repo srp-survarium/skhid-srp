@@ -3599,7 +3599,7 @@ st_scavengers_win_score_obj	Voita ottelu ja tuo akkuja:
 st_scavengers_win_x_games_descr	Elämme julmassa maailmassa. Voittaja saa kaiken, häviäjä tyytyy tähteisiin. Muista, että voittajajoukkue saa suuremman palkinnon.
 st_scavengers_win_x_games_name	Voiton maku
 st_scavengers_win_x_games_obj	Voita otteluita:
-st_science_medkit_description	Parantaa kädet, jalat, vartalon ja pään täysin ja poistaa kivun. Parantaa myrkytyksen ja säteilysairauden.
+st_science_medkit_description	Parantaa kädet, jalat, vartalon ja pään täysin. Vähentää kipua. Parantaa myrkytyksen ja säteilysairauden.
 st_science_medkit_name	Tieteellinen ensiapupakkaus
 st_scientists_faction	Instituutti
 st_screenshot_action	Kuvakaappaus

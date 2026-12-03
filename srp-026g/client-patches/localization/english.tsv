@@ -3599,7 +3599,7 @@ st_scavengers_win_score_obj	Win a match with batteries brought:
 st_scavengers_win_x_games_descr	We live in a cruel world. The Winner takes everything while the loser is forced to be content with leftovers. Remember, the winning team receives the greater reward.
 st_scavengers_win_x_games_name	Taste of victory
 st_scavengers_win_x_games_obj	Win matches:
-st_science_medkit_description	Fully heals arms, legs, body, head and pain. Cures intoxication and radiation sickness.
+st_science_medkit_description	Fully heals arms, legs, body and head. Relieves pain. Cures intoxication and radiation sickness.
 st_science_medkit_name	Science Medkit
 st_scientists_faction	Institute
 st_screenshot_action	Screenshot

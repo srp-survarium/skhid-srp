@@ -431,6 +431,7 @@ pub(crate) enum Notice {
         match_id: u32,
         account_id: u32,
         name: String,
+        vs_bots: bool,
     },
 }
 
@@ -475,13 +476,15 @@ impl Inbox {
 
     /// The match server removed the player of `account_id` (`name` in the
     /// match) from its match `match_id` (the id the clients were told) for
-    /// being idle (anti-AFK): the match's chat and the general chat say so,
-    /// once.
-    pub fn idle_removed(&self, match_id: u32, account_id: u32, name: &str) {
+    /// being idle (anti-AFK or PvB zero-activity): for normal PvP, the match's
+    /// chat and general chat say so; for bot matches (`vs_bots`), a per-account
+    /// PvB re-queue cooldown is applied and the player is notified.
+    pub fn idle_removed(&self, match_id: u32, account_id: u32, name: &str, vs_bots: bool) {
         self.notices.locked().push(Notice::IdleRemoved {
             match_id,
             account_id,
             name: name.to_owned(),
+            vs_bots,
         });
     }
 

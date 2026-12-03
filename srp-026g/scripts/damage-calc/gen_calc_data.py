@@ -390,20 +390,34 @@ def regeneration_of(m):
 
 every_mod = {m["id"]: m for m in rows(mods_cfg["modifications"])}
 type_of = {i: m["type_mask"].index("1") for i, m in every_mod.items()}
-# The bonus that rolls on equipment: one kind, its grades, and the slots with
-# an item that takes it (a piece carries one bonus of a kind at most).
-rolled = sorted((m for m in every_mod.values() if m.get("drop_weight", 0) > 0 and "speed" in regeneration_of(m)),
-                key=lambda m: regeneration_of(m)["speed"])
-kinds = {m["type_mask"].index("1") for m in rolled}
+# The regeneration bonus of equipment, rolled or built in: one kind (a piece
+# carries one bonus of a kind at most). Each slot with an item that rolls it
+# or has it built in: the grades a piece there can carry (the rolled ones if
+# an item of the slot rolls it, and each built-in one) and the items that have
+# each built in.
+rolled = {m["id"] for m in every_mod.values() if m.get("drop_weight", 0) > 0 and "speed" in regeneration_of(m)}
+built_in = {}
+for key, a in armour.items():
+    for d in a["default_modifications"]:
+        if "speed" in regeneration_of(every_mod.get(d, {})):
+            built_in.setdefault(a["slot"], {}).setdefault(d, []).append(key)
+speed = {i: regeneration_of(every_mod[i])["speed"] for i in rolled.union(*built_in.values())}
+by_speed = lambda ids: [str(i) for i in sorted(ids, key=lambda i: (speed[i], i))]  # noqa: E731
+kinds = {type_of[i] for i in speed}
 if len(kinds) > 1:
-    sys.exit(f"the regeneration bonus rolls as several kinds: {sorted(kinds)}")
+    sys.exit(f"the regeneration bonus comes as several kinds: {sorted(kinds)}")
 gear = None
-if rolled:
+if speed:
     kind = kinds.pop()
-    takes = {a["slot"] for a in armour.values() if a["available_modifications_mask"][kind - 1:kind] == "1"}
-    prop = ui_props.get(rows(rolled[0]["ui_desc"]["props_list"])[0]["prop_id"], {})
-    gear = {"label": prop.get("label"), **{f"label_{c}": prop.get(f"label_{c}") for c in LANGUAGES}, "icon": rolled[0]["ui_desc"].get("icon"),
-            "slots": sorted(takes), "grades": [{"id": str(m["id"]), "value": regeneration_of(m)["speed"]} for m in rolled]}
+    rolls = {a["slot"] for a in armour.values() if rolled and a["available_modifications_mask"][kind - 1:kind] == "1"}
+    first = every_mod[int(by_speed(speed)[0])]
+    prop = ui_props.get(rows(first["ui_desc"]["props_list"])[0]["prop_id"], {})
+    gear = {"label": prop.get("label"), **{f"label_{c}": prop.get(f"label_{c}") for c in LANGUAGES}, "icon": first["ui_desc"].get("icon"),
+            "grades": [{"id": i, "value": speed[int(i)]} for i in by_speed(speed)],
+            "slots": [{"slot": slot, "rolls": slot in rolls,
+                       "grades": by_speed((rolled if slot in rolls else set()) | built_in.get(slot, {}).keys()),
+                       "built_in": {str(d): keys for d, keys in built_in.get(slot, {}).items()}}
+                      for slot in sorted(rolls | built_in.keys())]}
 # A booster's built-in bonuses, while it is in a pocket.
 boosters = {}
 for file in files("gameplay__items__boosters__"):

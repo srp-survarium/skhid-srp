@@ -1266,6 +1266,8 @@ pub struct IdleRemoved {
     pub account_id: u32,
     /// Its character's name, as the match shows it.
     pub name: String,
+    /// Whether the match was against the server's bots (solo PvB or a private room with bots).
+    pub vs_bots: bool,
 }
 
 impl ResultsSink for std::sync::mpsc::Sender<MatchResult> {

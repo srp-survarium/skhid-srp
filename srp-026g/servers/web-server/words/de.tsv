@@ -725,6 +725,7 @@ Base	Basis	hunt
 Feet	Füße	parts
 m/s	m/s	unit
 HP/s	LP/s	unit
+built in	eingebaut	regeneration
 active	aktiv
 passive	passiv
 Damage ×{damage}, penetration ×{pierce}, before armour: lower penetration makes the armour stop more.	Schaden ×{damage}, Rüstungsdurchschlag ×{pierce}, vor der Rüstung: Mit weniger Rüstungsdurchschlag hält die Rüstung mehr ab.

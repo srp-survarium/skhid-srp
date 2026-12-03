@@ -48,9 +48,9 @@ pub const ITEMS: [Item; 4] = [
             (Pool::Hands, 1.0),
             (Pool::Legs, 1.0),
         ],
-        // Since revision 40: 40 % of the pain over the 3 s (`origin/main:srp-026g/scripts/medicines/medicines.tsv`,
-        // 32c661400, PROVEN).
-        also: &[(Pool::Pain, 0.4)],
+        // All of the pain over the 3 s (`scripts/content-edit/medicines.tsv` `medkit` pain 1, the owner, 2026-12-03;
+        // 0.4 from revision 40).
+        also: &[(Pool::Pain, 1.0)],
     },
     Item {
         drug: Drug::Bandages,
@@ -515,8 +515,7 @@ mod tests {
         let rates = |drug: Drug| item(drug).restores(DrugFactors::NONE).collect::<Vec<_>>();
         let close = |a: f32, b: f32| (a - b).abs() < 1e-6;
         for (pool, rate) in rates(Drug::Medkit) {
-            let want = if pool == Pool::Pain { 0.4 / 3.0 } else { 1.0 / 3.0 };
-            assert!(close(rate, want), "medkit {pool:?} {rate}");
+            assert!(close(rate, 1.0 / 3.0), "medkit {pool:?} {rate}");
         }
         let antitoxin = rates(Drug::Antitoxin);
         assert!(antitoxin.len() == 1 && close(antitoxin[0].1, 0.5 / 15.0), "{antitoxin:?}");
@@ -666,7 +665,7 @@ mod tests {
     }
 
     #[test]
-    fn a_hurt_body_with_a_low_pain_pool_uses_the_medkit_and_the_bandages_and_is_not_answered_twice() {
+    fn a_hurt_body_with_a_low_pain_pool_uses_the_medkit_alone() {
         let mut pantry = kit_with_bandages();
         let heal = HealTuning::default();
         let asks = |pain: f32, pantry: &mut Pantry| {
@@ -683,8 +682,6 @@ mod tests {
             keys.sort_unstable();
             keys
         };
-        assert_eq!(asks(0.2, &mut pantry), [key::QUICK[0], key::QUICK[1]], "the medkit and the bandages, once each");
-        let mut pantry = kit_with_bandages();
-        assert_eq!(asks(0.4, &mut pantry), [key::QUICK[0]], "the medkit's pain is reckoned");
+        assert_eq!(asks(0.2, &mut pantry), [key::QUICK[0]], "the medkit heals all of the pain: no bandages after it");
     }
 }

@@ -328,6 +328,21 @@ fn mode_rank(mode: KeptMode) -> (usize, u8) {
     }
 }
 
+/// A free-for-all's versions in the site's order ([`crate::modes::versions_in_order`]: the plain
+/// one first, then by their share of the cards); one no card draws now after them, in
+/// [`mode_rank`]'s.
+fn in_version_order(tallies: &BTreeMap<u8, (KeptMode, Tally)>) -> Vec<(KeptMode, Tally)> {
+    let mut list: Vec<(KeptMode, Tally)> = tallies.values().copied().collect();
+    list.sort_by_key(|(mode, _)| {
+        let place = match mode {
+            KeptMode::Known(lobby) => crate::modes::version_place(*lobby),
+            KeptMode::Unknown(_) => None,
+        };
+        (place.unwrap_or(usize::MAX), mode_rank(*mode))
+    });
+    list
+}
+
 /// Adds `more`'s fields to `value` (both objects).
 fn with(mut value: Value, more: Value) -> Value {
     super::extend(&mut value, more);
@@ -390,8 +405,8 @@ fn in_mode_order(tallies: &BTreeMap<u8, (KeptMode, Tally)>) -> Vec<(KeptMode, Ta
 /// length and how its sides fared (the owner: "a map just shows general team
 /// 1 vs team 2"). Under it, for more, each mode played on it in the create
 /// window's order ([`MODE_ORDER`]; every free-for-all one, its versions
-/// under it), with its own, and under that each weather of it (each its map
-/// id).
+/// under it in [`in_version_order`]), with its own, and under that each
+/// weather of it (each its map id).
 pub(super) fn maps(plays: &Plays, span: Span, lang: Lang, atlas: &Atlas, rooms: &[MapId]) -> Value {
     let order = Order { atlas, rooms };
     let mut spots: BTreeMap<Spot, Tally> = BTreeMap::new();
@@ -448,7 +463,7 @@ pub(super) fn maps(plays: &Plays, span: Span, lang: Lang, atlas: &Atlas, rooms: 
                         tally.json(),
                     );
                     if is_free_for_all(mode) {
-                        let rows: Vec<Value> = in_mode_order(&versions[&(spot, mode.number())])
+                        let rows: Vec<Value> = in_version_order(&versions[&(spot, mode.number())])
                             .into_iter()
                             .map(|(version, tally)| {
                                 let weathers = &version_weathers[&(spot, version.number())];
@@ -473,7 +488,8 @@ pub(super) fn maps(plays: &Plays, span: Span, lang: Lang, atlas: &Atlas, rooms: 
 /// popularity's `rank` (1: the most played) and its average length, in the
 /// create window's order ([`MODE_ORDER`]), with its matches in each step of the
 /// trend (`steps`: each step's start, Unix seconds); every free-for-all one
-/// mode, its versions under it (`versions`, each with its own); then the
+/// mode, its versions under it (`versions`, each with its own, in
+/// [`in_version_order`]); then the
 /// [`PAIRS`] most played map + mode pairs (every ported version its own map,
 /// its weathers one; the free-for-alls one).
 pub(super) fn modes(plays: &Plays, span: Span, now: u64, lang: Lang, atlas: &Atlas) -> Value {
@@ -542,7 +558,7 @@ pub(super) fn modes(plays: &Plays, span: Span, now: u64, lang: Lang, atlas: &Atl
                 numbers(mode, &tally, &trend),
             );
             if is_free_for_all(kept[&mode]) {
-                let rows: Vec<Value> = in_mode_order(&versions)
+                let rows: Vec<Value> = in_version_order(&versions)
                     .into_iter()
                     .map(|(version, tally)| {
                         with(mode_fields(version, lang), numbers(version.number(), &tally, &version_trend))
@@ -933,35 +949,18 @@ mod tests {
             ],
             "every free-for-all one"
         );
-        // The free-for-all's versions in their own order under it.
-        let mut versions: Vec<KeptMode> = LobbyMode::ALL
+        // The free-for-all's versions under it in the site's order of the cards, every one a card's.
+        let versions: BTreeMap<u8, (KeptMode, Tally)> = LobbyMode::ALL
             .into_iter()
             .map(KeptMode::Known)
             .filter(|mode| is_free_for_all(*mode))
             .map(version_of)
+            .map(|mode| (mode.number(), (mode, Tally::default())))
             .collect();
-        versions.sort_by_key(|mode| mode_rank(*mode));
-        versions.dedup();
-        let names: Vec<String> = versions
-            .iter()
-            .map(|mode| match mode {
-                KeptMode::Known(mode) => launcher::lobby_mode_name(Lang::En, *mode),
-                KeptMode::Unknown(_) => unreachable!(),
-            })
-            .collect();
-        assert_eq!(
-            names,
-            [
-                "Free for all",
-                "FFA: Racket",
-                "FFA: Saloon",
-                "FFA: Saloon (Winchester)",
-                "FFA: Roulette",
-                "FFA: Pistols",
-                "FFA: Catch the Artifact",
-                "FFA: Arms Race",
-            ]
-        );
+        let listed: Vec<KeptMode> = in_version_order(&versions).into_iter().map(|(mode, _)| mode).collect();
+        let cards: Vec<KeptMode> =
+            crate::modes::versions_in_order().into_iter().map(|(mode, _)| KeptMode::Known(mode)).collect();
+        assert_eq!(listed, cards);
     }
 
     /// Every mode and weather is named in the site's own words, and those

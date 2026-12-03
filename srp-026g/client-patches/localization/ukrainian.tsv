@@ -3599,7 +3599,7 @@ st_scavengers_win_score_obj	Виграти бій із рахунком прин
 st_scavengers_win_x_games_descr	Ми живемо в жорстокому світі. Переможець отримує все, а переможений вимушений удовольнятися крихтами. Запам'ятай: переможна команда одержує більшу винагороду.
 st_scavengers_win_x_games_name	Смак перемоги
 st_scavengers_win_x_games_obj	Виграти боїв:
-st_science_medkit_description	Повністю лікує руки, ноги, тіло, голову та біль. Виліковує отруєння і променеву хворобу.
+st_science_medkit_description	Повністю лікує руки, ноги, тіло та голову. Знімає біль. Виліковує отруєння і променеву хворобу.
 st_science_medkit_name	Наукова аптечка
 st_scientists_faction	Інститут
 st_screenshot_action	Знімок екрана

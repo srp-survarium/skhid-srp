@@ -725,6 +725,7 @@ Base	Baza	hunt
 Feet	Stopy	parts
 m/s	m/s	unit
 HP/s	HP/s	unit
+built in	wbudowana	regeneration
 active	aktywny
 passive	pasywny
 Damage ×{damage}, penetration ×{pierce}, before armour: lower penetration makes the armour stop more.	Obrażenia ×{damage}, penetracja ×{pierce}, przed pancerzem: przy niższej penetracji pancerz zatrzymuje więcej.
