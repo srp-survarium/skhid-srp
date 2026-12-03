@@ -7,3 +7,4 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
+artefact-hunt-rule = { path = "../artefact-hunt-rule" }

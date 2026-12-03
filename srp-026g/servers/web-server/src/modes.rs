@@ -9,7 +9,7 @@
 //!   ([`maps::playable_in`], [`maps::MapMode`]): a span where maps differ;
 //! - Freeze Tag's are its rule's ([`freeze`]), a free-for-all's versions
 //!   their shares and arms ([`twist::SHARES`], [`racket`], [`cowboy`],
-//!   [`roulette`], [`pistols`]), Catch the Battery, a version of its own
+//!   [`roulette`], [`pistols`]), Catch the Artifact, a version of its own
 //!   maps and rules, its configs';
 //! - the rooms' offer is the running lobby's pools ([`Pools`]).
 
@@ -173,7 +173,7 @@ fn anchor(mode: LobbyMode) -> &'static str {
 const PLAIN_VERSION: &str = "plain";
 
 /// The modes in the order the lobby lists them: the protective device's
-/// kinds, then the rest. Catch the Battery is a free-for-all's version
+/// kinds, then the rest. Catch the Artifact is a free-for-all's version
 /// ([`versions`]: the owner, 2026-12-02, "it should be ffa: catch the
 /// battery").
 const MODES: [GameMode; 8] = [
@@ -306,9 +306,9 @@ fn mode_rules(lang: Lang, mode: GameMode, maps: &[&MapMode]) -> Vec<String> {
             lang.t("Private rooms: plain FFA only."),
         ],
         GameMode::CatchTheBattery => vec![
-            lang.t("Carry a battery: your held time counts, through deaths and drops."),
+            lang.t("Carry an artifact: your held time counts, through deaths and drops."),
             lang.tf(
-                "First to hold a battery for {0} in all wins.",
+                "First to hold an artifact for {0} in all wins.",
                 &[(
                     "0",
                     &span(

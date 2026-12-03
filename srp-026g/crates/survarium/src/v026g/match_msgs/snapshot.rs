@@ -1449,8 +1449,7 @@ pub struct Rules {
     /// Mode 13: the bytes before the kd stats that the rule's last byte
     /// counts.
     pub artefact_hunt: Option<ArtefactHunt>,
-    /// Mode 19: Catch the Battery's rule, as [`catch_battery::read_back`] reads it (its lying
-    /// batteries' records are the world check's).
+    /// Mode 19: Catch the Artifact's rule, as [`catch_battery::read_back`] reads it.
     pub catch_the_battery: Option<catch_battery::Rule>,
     /// One for each roster place.
     pub kills_deaths: Vec<KillsDeaths>,
@@ -1633,8 +1632,8 @@ impl Rules {
         if let Some(hunt) = &self.artefact_hunt {
             mode_rule.extend(hunt.bytes());
         }
-        // Catch the Battery's rule is not written: its lying batteries' records are the game's, which
-        // a read keeps none of ([`catch_battery::read_back`]).
+        // Catch the Artifact's rule is not written: a read keeps the rule, not its bytes
+        // ([`catch_battery::read_back`]).
         self.encode(&respawn, &mode_rule)
     }
 

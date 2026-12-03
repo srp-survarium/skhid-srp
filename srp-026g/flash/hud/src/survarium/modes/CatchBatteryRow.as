@@ -1,24 +1,22 @@
 package survarium.modes
 {
-   import flash.display.Bitmap;
-   import flash.display.DisplayObject;
    import flash.display.Shape;
    import flash.display.Sprite;
    import flash.text.TextField;
    import survarium.controls.ResearchUnits;
    import survarium.controls.TopRow;
 
-   // Catch the Battery (mode 19): the lying batteries under the match time, where Artifact Hunt has
-   // its artefact and in its look (ArtefactHuntLook.drawPip), side by side as Research's units: a
-   // grey circle, the website's battery in it, a ring as far round as the time left before the
-   // battery appears at another point, that time under it. A carried battery is not in the row (no
-   // team to colour it; the minimaps show its carrier). Drawn from the last update (draw) and the
-   // time since it came (tick, every frame).
+   // Catch the Artifact (mode 19): the lying artefacts under the match time, where Artifact Hunt has
+   // its artefact and in its look, side by side as Research's units: Artifact Hunt's circle with its
+   // artefact's orb in it (ArtefactHuntLook.drawPip, drawOrb: its row's own picture), a ring as far
+   // round as the time left before the artefact appears at another point, that time under it. A
+   // carried artefact is not in the row (no team to colour it; the minimaps show its carrier). Drawn
+   // from the last update (draw) and the time since it came (tick, every frame).
    public class CatchBatteryRow extends TopRow
    {
       protected static const GAP:Number = 2;
 
-      // A pip a battery: the circle (its first child) and the battery.
+      // A pip an artefact: the circle and the orb (its first child).
       protected var _pips:Array = [];
 
       // Its time left, under it.
@@ -43,7 +41,6 @@ package survarium.modes
          {
             var pip:Sprite = new Sprite();
             pip.addChild(new Shape());
-            pip.addChild(battery());
             addChild(pip);
             this._pips.push(pip);
             var time:TextField = ArtefactHuntLook.text(this._font,16);
@@ -79,6 +76,7 @@ package survarium.modes
             pip.x = (i - (count - 1) / 2) * ResearchUnits.SPACING;
             circle.graphics.clear();
             ArtefactHuntLook.drawPip(circle.graphics,ArtefactHuntLook.NOBODY,0.9,s.returning ? left / s.returnWhole : 0);
+            ArtefactHuntLook.drawOrb(circle.graphics,ArtefactHuntLook.RADIUS * 0.62,true);
             if(!s.returning)
             {
                continue;
@@ -92,18 +90,6 @@ package survarium.modes
             time.x = Math.round(pip.x - time.width / 2);
             time.y = Math.round(ArtefactHuntLook.RADIUS + ArtefactHuntLook.RING + GAP);
          }
-      }
-
-      // The website's battery marker (CatchBatteryIcon: drawn at twice its size, cut to what it
-      // draws), shown at its size, centred on the circle's centre: 22 x 18, every point of it within
-      // 12.2 of the centre, clear of the ring at RADIUS 14.
-      protected static function battery() : DisplayObject
-      {
-         var icon:Bitmap = new Bitmap(new CatchBatteryIcon(),"auto",true);
-         icon.scaleX = icon.scaleY = 0.5;
-         icon.x = -icon.width / 2;
-         icon.y = -icon.height / 2;
-         return icon;
       }
 
       override public function get contentBottom() : Number

@@ -1,4 +1,55 @@
-# Catch the Battery (mode 19)
+# Catch the Artifact (mode 19)
+
+Was Catch the Battery until revision 81; the sections below "Catch the Artifact" are still that
+mode's spec where they speak of batteries, to be rewritten after the owner's first match.
+
+The owner, 2026-12-03: "update catch the battery mode to catch the artifact, use artifact from
+artifact hunt, same rules as with batteries, though spawns should be either arthunt spawns or some
+other open spawns be careful, we used battery spawns for arthunt once and there were places were
+artifact couldn't be picked up from. When art is picked up, the same visual effect is seen on
+player but no slowdown is applied".
+
+## Catch the Artifact: what changed (built 2026-12-03, not played)
+
+- **The item** (the owner's): Artifact Hunt's artefact, its model, idle particle and carrier glow
+  (`mode.catch_battery.item`, the artefact-hunt pack's paths, nothing copied). It is the rule's
+  own, as in Artifact Hunt: it lies still at a place or is carried by a place
+  (`catch_battery_rule::Artefact`); the gather cook's batteries are still made and registered
+  (the registry stays as it was) and never come into the world.
+- **Taking it** (my reading of "same rules"): Artifact Hunt's take, Use with the view entering its
+  0.3 m sphere within 2.0 m and no level before it, no take time; one at a time.
+- **The carrier** (the owner: the glow, no slowdown): Artifact Hunt's glow on his body (his own
+  first-person twin for him), drawn by each game. *(picks)* He keeps his weapons and shoots, may
+  sprint, has no +5 % regeneration; the Drop key lets it go over the ground under him; a carrier
+  who is no longer alive drops it over the ground under him at the next step; a leaver's appears
+  at another place (was: at his feet).
+- **Places** (the owner's warning): `mode.catch_battery.spawners[] {position}` on every map: the
+  44 maps of Artifact Hunt take its spawn points (the same level and weather, same frame), the five
+  STALKER ports places 2.5 to 3.5 m from their Free for all points; never the battery search
+  spawners. Each is proven by `scripts/mode-maps/pickup.py` in `make.py --catch-battery`: on the
+  map (40 m of an FFA point), out of killing damage zones, lying on a surface, not embedded, a
+  free stand (standing or crouched) whose eye reaches the sphere within 2 m with a clear line, 1.5
+  m from every FFA spawn point. A failing Artifact Hunt point goes to the nearest passing place
+  within 1 m, else it is left out (School v0.21: one, 7 places left); a map with none stops the
+  build. 7 to 16 places a map.
+- **Why the battery places failed for the artefact** (the proof over the 538 battery search
+  spawners of the 14 ported maps, as artefact-hunt-maps@1/@2 placed the artefact): 50 fail, 25
+  embedded in shelves, crates or walls a battery falls out of, 20 in killing anomaly zones a battery
+  is carried out of (Vostok's, School's), 5 with no stand whose eye reaches them (London). A
+  battery is a body that falls and rolls and has its own use shape; the artefact lies exactly at
+  the point and needs the 2 m view.
+- **The hud**: `root.catch_battery_update` has 18 numbers, the 14 below and then the carried
+  count and up to three carriers' places (the carriers' dots, on both minimaps); the row's and
+  minimaps' pictures are Artifact Hunt's orb and carrier ring; the take's prompt is Artifact Hunt's
+  `show_artefact_offer("st_pickup_item")`.
+- **The world**: the rule's bytes are new (`catch_battery_rule::wire`: per artefact its kind, a
+  lying one's mm and clock, a carried one's place); srp-validate reads them, refuses a carrier past
+  the match's places and any battery carried in this mode.
+- **Names**: "FFA: Catch the Artifact" in the twelve languages; the mode icon drawn from the
+  game's artefact (`scripts/kill-feed-icons/make_artefact_icon.py`, variant 1). Kept: the crate's,
+  the patch's, `Pick::CatchTheBattery`'s and the configs' names, the site's URL id.
+
+## Catch the Battery (until revision 81)
 
 The owner, 2026-12-01: "let's implement catch the battery mode (catch the chicken in quake), who
 holds the battery for 2 minutes wins"; "battery always seen on the map"; "maybe there should be

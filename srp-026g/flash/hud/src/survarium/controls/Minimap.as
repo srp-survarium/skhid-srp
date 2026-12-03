@@ -130,12 +130,16 @@ package survarium.controls
 
       public static const HUNT_ARTEFACT_ID:int = 0x7110;
 
-      // Catch the Battery's lying batteries: CATCH_BATTERY_ID + the battery's number.
+      // Catch the Artifact's lying artefacts: CATCH_BATTERY_ID + the artefact's number.
       public static const CATCH_BATTERY_ID:int = 0x7120;
 
-      // Catch the Battery (HUD.set_game_type with mode 19): every player who carries a battery (the
-      // exe lists him for everyone, is_carrying_item) has the carrier's dot, whatever his side.
+      // Catch the Artifact (HUD.set_game_type with mode 19).
       private var _catchBattery:Boolean = false;
+
+      // Catch the Artifact: the places that carry an artefact (HUD.catch_battery_update; the exe lists
+      // them for everyone); each one's icon is marked as Artifact Hunt's carrier's
+      // (MinimapObjectPlayer.carrying), the local player's own arrow ringed (CarryRing) while he is one.
+      private var _catchCarriers:Array = [];
 
       // Artifact Hunt: the carrier's place (an icon's player_id), -1 none; his icon is marked
       // (MinimapObjectPlayer.carrying).
@@ -476,21 +480,52 @@ package survarium.controls
          }
       }
 
-      // Catch the Battery (HUD.catch_battery_update): the lying batteries ({x, y}, the exe's minimap
-      // coordinates), drawn as the battery modes' own ("artifact", update_objects'); [] takes them away.
-      public function setCatchBattery(batteries:Array) : void
+      // Catch the Artifact (HUD.catch_battery_update): the lying artefacts ({x, y}, the exe's minimap
+      // coordinates), drawn as Artifact Hunt's lying artefact ("artefact_hunt_artefact"), and the
+      // carriers' places; [] and [] take them away.
+      public function setCatchBattery(batteries:Array, carriers:Array) : void
       {
          this._modeObjects = [];
          for(var i:int = 0; i < batteries.length; i++)
          {
             this._modeObjects.push({
                "id":CATCH_BATTERY_ID + i,
-               "type":"artifact",
+               "type":"artefact_hunt_artefact",
                "pos_x":batteries[i].x,
                "pos_y":batteries[i].y
             });
          }
          this.setObjectData(this._exeObjects);
+         var changed:Boolean = carriers.join(",") != this._catchCarriers.join(",");
+         this._catchCarriers = carriers;
+         if(changed && this._data && !this._held)
+         {
+            this.setData(this._data);
+         }
+         this.ringCatchCarrier();
+      }
+
+      // The local player's arrow ringed while he carries an artefact in Catch the Artifact.
+      private function ringCatchCarrier() : void
+      {
+         var carries:Boolean = false;
+         if(this._catchBattery && this._data)
+         {
+            for(var i:int = 0; i < this._data.length; i++)
+            {
+               var player:Object = this._data[i];
+               if(Boolean(player.is_local_player) && this.catchCarrier(player.player_id))
+               {
+                  carries = true;
+               }
+            }
+         }
+         this._localRing = CarryRing.update(this.minimap.player,this._localRing,carries);
+      }
+
+      private function catchCarrier(place:*) : Boolean
+      {
+         return this._catchBattery && this._catchCarriers.indexOf(int(place)) >= 0;
       }
 
       public function setObjectData(exeObjects:Object) : void
@@ -563,6 +598,7 @@ package survarium.controls
          this._modeObjects = [];
          this._exeObjects = [];
          this._carrier = -1;
+         this._catchCarriers = [];
          var i:int = 0;
          while(i < this._renderers.length)
          {
@@ -603,7 +639,7 @@ package survarium.controls
                MinimapObjectPlayer(this._objects[_obj.player_id]).type = _obj.type;
                this.updateObjectPos(_obj.player_id,_obj.player_pos_x,_obj.player_pos_y,0,this._objects);
             }
-            MinimapObjectPlayer(this._objects[_obj.player_id]).carrying = _obj.player_id == this._carrier;
+            MinimapObjectPlayer(this._objects[_obj.player_id]).carrying = _obj.player_id == this._carrier || this.catchCarrier(_obj.player_id);
             MinimapObjectPlayer(this._objects[_obj.player_id]).frozen = this.frozenTeammate(_obj);
             MinimapObjectPlayer(this._objects[_obj.player_id]).revealed = this.revealedEnemy(_obj);
             i++;
@@ -614,6 +650,10 @@ package survarium.controls
             this.showNames();
          }
          this.update_objects();
+         if(this._catchBattery)
+         {
+            this.ringCatchCarrier();
+         }
       }
 
       // An enemy of the local player who is revealed (the exe lists him whatever his spotted time).
@@ -639,11 +679,6 @@ package survarium.controls
          if(ally && Boolean(player.is_carrying_item))
          {
             return player.is_squad_player == true ? "player_carry_squad" : "player_carry";
-         }
-         // Catch the Battery: a battery's carrier, of any side, in the battery's look.
-         if(this._catchBattery && Boolean(player.is_carrying_item))
-         {
-            return "player_carry";
          }
          if(player.is_squad_player == true)
          {

@@ -3,19 +3,12 @@
 ../../docs/notes/battery-hit.md "Kill feed").
 
 usage: python3 -I make_battery_icon.py --model <converted_model> [--out <folder>] [--svg <file>]
-                                       [--texture <electrobox.dds> --mode-icon <file>] [--hud-marker <file>]
 
 --model      0.26g's battery mesh, models/weapons/electrobox.skinned_model/render/electrobox_s/converted_model
              (`vostok-port extract`, or scripts/battery-hit/extract.sh's folder; sha256 checked)
 --out        srp-026g/flash/hud/bitmaps (flash_tree.py adds each <class>.png to the movie)
 --svg        the same battery without the burst as an SVG, the website map's battery marker (the Maps
              tab's build, scripts/maps-tab/build.py, calls `marker` itself)
---texture    the battery's texture, textures/item/quest/quest_electrobox/electrobox.dds (its material
-             item/electrobox's; sha256 checked)
---mode-icon  Catch the Battery's mode icon, srp-026g/flash/lobby_menu/bitmaps/GameModeIconCatchTheBattery.png
-             (the lobby's SrvGameModeIcons frame 12; the wiki's modes/12.webp is made from it)
---hud-marker the website's marker as a bitmap, srp-026g/flash/hud/bitmaps/CatchBatteryIcon.png (the hud's
-             Catch the Battery row draws it in each lying battery's circle, CatchBatteryRow)
 
 CombatLogBatteryIcon.png is drawn as the weapon icons are (frames of the hud's sprite 698): a white
 silhouette, its details cut out of it, a black shadow at 40 % one pixel right and two down. The
@@ -25,11 +18,6 @@ in its top's rim the openings of the two cell wells either side of the middle bl
 hud's battery rows draw it so, a box with two cells). After it, the impact burst of the gun-stock
 icon (48: flash/lobby_menu/bitmaps/KillFeedWeapon48.png, the hud's frame, sha256 checked), as the
 feed draws a melee hit.
-
-The mode icon is the same drawing (no burst) at 57 px wide in the lobby's 61 x 56 mode icon, in the
-other mode icons' look: the battery's own texture on it (each point's place on the mesh, from its
-texture coordinates), its faces lit by their turn (the top lightest, the end darkest), the drawing's
-cuts and cell wells darkened, a 1.5 px navy outline round it.
 
 Needs Pillow and numpy.
 """
@@ -47,21 +35,12 @@ HERE = Path(__file__).resolve().parent
 MODEL_SHA256 = '5e581cc9a4c589b27fa5f3977b642c4f1630c1f1f424cf38405477d1082d2cab'
 STOCK_ICON = HERE.parents[1] / 'flash' / 'lobby_menu' / 'bitmaps' / 'KillFeedWeapon48.png'
 STOCK_ICON_SHA256 = '9017a7b646896927439d620184616b9397d969a7bfc1d7a3bf035f780adb1ac3'
-TEXTURE_SHA256 = '638848b0da2aef5a47203084f98ed5657a3c2e0794bed68f590df4f160b44f36'
 
 YAW, PITCH = 135, -30            # degrees: a long side and a handle's end, the top seen from above
 HEIGHT = 22                      # the battery's rows
 SS = 8                           # the bitmap drawn at 8x, then reduced
 SVG_SS = 16                      # the marker traced at 16x
 SVG_TOLERANCE = 1.0              # its outlines kept within 1/16 px
-MODE_SIZE = (61, 56)             # the lobby's mode icons (the protective device's place)
-MODE_WIDTH = 57                  # the battery's columns in it
-MODE_SS = 16                     # the mode icon drawn at 16x the feed's rows, then reduced
-MODE_LIGHT = (0.6, 1.0, 0.8)     # a face's light by its normal (x, y, z): the end, the top, the long side
-MODE_EXPOSURE = 1.25             # the texture's brightness at light 1
-MODE_CUT = 0.45                  # the drawing's cuts: the texture at 45 %
-MODE_OUTLINE = 1.5, (4, 7, 13)   # px, colour: the other mode icons' navy outline
-HUD_MARKER_WIDTH = 44            # the hud's marker: 22 px wide in the circle, drawn at twice that
 # At `ss` times the size: the silhouette thickened (ss + 1) / 2ss px a side (the handles' tubes are
 # thin), the cut between two faces (ss - 1) / ss px wide.
 # The mesh's box (metres): its rim's top 0.235 high, open in x -0.226 to 0.228, z -0.115 to 0.122,
@@ -80,14 +59,6 @@ def mesh(data):
     kind, _, icount = struct.unpack_from('<III', data, 8 + size)
     assert kind == 4
     return vertices, np.array(struct.unpack_from(f'<{icount}H', data, 20 + size)).reshape(-1, 3)
-
-
-def texture_coordinates(data):
-    """Each vertex's texture coordinates (u, v): the last two floats of the battery's 36-byte vertex."""
-    _, size, count = struct.unpack_from('<III', data)
-    stride = (size - 4) // count
-    assert stride == 36
-    return np.array([struct.unpack_from('<2f', data, 12 + i * stride + 28) for i in range(count)])
 
 
 def raster(vertices, triangles, rows):
@@ -240,20 +211,6 @@ def battery(vertices, triangles):
     return reduce(drawing(vertices, triangles, SS)[1])
 
 
-def marker_bitmap(model):
-    """The website's marker as a bitmap, HUD_MARKER_WIDTH wide, cut to what it draws: the same drawing at
-    SVG_SS times, its silhouette in black at 85 %, its white over it, reduced."""
-    silhouette, white = drawing(*mesh(model), SVG_SS)
-    rows, cols = np.nonzero(silhouette)
-    silhouette = silhouette[rows.min():rows.max() + 1, cols.min():cols.max() + 1]
-    white = white[rows.min():rows.max() + 1, cols.min():cols.max() + 1]
-    alpha = np.where(white, 1, silhouette * 0.85)
-    rgba = np.dstack([white, white, white, alpha]) * 255
-    big = Image.fromarray(np.round(rgba).astype(np.uint8), 'RGBA')
-    small = big.resize((HUD_MARKER_WIDTH, round(big.height * HUD_MARKER_WIDTH / big.width)), Image.LANCZOS)
-    return small.crop(small.getbbox())
-
-
 def marker(model):
     """The battery as an SVG (the website's map marker): the bitmap's drawing, no burst, as vector
     outlines traced at SVG_SS times: the white over its silhouette in the black of the page's
@@ -306,70 +263,6 @@ def styled(white):
     return Image.fromarray(np.round(rgba * 255).astype(np.uint8), 'RGBA')
 
 
-def surface(vertices, triangles, coordinates, texture, ss):
-    """The battery at `ss` times HEIGHT rows as drawing() sees it, in colour: each point the texture
-    at its place on its triangle, lit by the triangle's turn (MODE_LIGHT); a point drawing()'s
-    thickening adds (off the mesh) the colour of the mesh next to it."""
-    nearest, at, look = raster(vertices, triangles, HEIGHT * ss)
-    covered = nearest >= 0
-    corners = triangles[np.where(covered, nearest, 0)]
-    a, b, c = (vertices[corners[..., i]] for i in range(3))
-    ab, ac, ap = b - a, c - a, at - a
-    d00, d01, d11 = (ab * ab).sum(-1), (ab * ac).sum(-1), (ac * ac).sum(-1)
-    d20, d21 = (ap * ab).sum(-1), (ap * ac).sum(-1)
-    det = np.where(covered, d00 * d11 - d01 * d01, 1)
-    wb, wc = (d11 * d20 - d01 * d21) / det, (d00 * d21 - d01 * d20) / det
-    uv = ((1 - wb - wc)[..., None] * coordinates[corners[..., 0]] + wb[..., None] * coordinates[corners[..., 1]]
-          + wc[..., None] * coordinates[corners[..., 2]])
-    pixels = np.asarray(texture.convert('RGB')).astype(float) / 255
-    height, width = pixels.shape[:2]
-    rgb = pixels[np.clip((uv[..., 1] % 1 * height).astype(int), 0, height - 1),
-                 np.clip((uv[..., 0] % 1 * width).astype(int), 0, width - 1)]
-    normal = np.cross(ab, ac)
-    normal *= np.where((normal * look).sum(-1) > 0, -1, 1)[..., None]
-    normal /= np.maximum(np.linalg.norm(normal, axis=-1, keepdims=True), 1e-12)
-    rgb = rgb * (MODE_EXPOSURE * np.clip(normal @ np.array(MODE_LIGHT), 0.3, 1.1))[..., None]
-    known = covered
-    for _ in range(ss):
-        if known.all():
-            break
-        total, count = np.zeros_like(rgb), np.zeros(known.shape)
-        for axis, step in ((0, 1), (0, -1), (1, 1), (1, -1)):
-            total += np.roll(rgb * known[..., None], step, axis)
-            count += np.roll(known, step, axis)
-        new = ~known & (count > 0)
-        rgb[new] = total[new] / count[new, None]
-        known = known | new
-    return np.clip(rgb, 0, 1)
-
-
-def mode_icon(model, texture):
-    """Catch the Battery's mode icon: the drawing in the battery's texture, its cuts darkened, a
-    navy outline round it, MODE_WIDTH wide in the middle of MODE_SIZE."""
-    vertices, triangles = mesh(model)
-    silhouette, white = drawing(vertices, triangles, MODE_SS)
-    rgb = surface(vertices, triangles, texture_coordinates(model), texture, MODE_SS)
-    rgb = np.where((silhouette & ~white)[..., None], rgb * MODE_CUT, rgb)
-    rows, cols = np.nonzero(silhouette)
-    silhouette = silhouette[rows.min():rows.max() + 1, cols.min():cols.max() + 1]
-    rgb = rgb[rows.min():rows.max() + 1, cols.min():cols.max() + 1]
-    scale = MODE_WIDTH / silhouette.shape[1]
-    width, colour = MODE_OUTLINE
-    reach = int(math.ceil(width / scale))
-    margin = 2 * reach
-    shape = np.pad(silhouette, margin)
-    rgb = np.pad(rgb, ((margin, margin), (margin, margin), (0, 0)))
-    ring = Image.fromarray(dilated(shape, 2 * reach + 1).astype(np.uint8) * 255).filter(
-        ImageFilter.GaussianBlur(reach / 2))
-    big = Image.new('RGBA', ring.size, colour)
-    big.putalpha(ring)
-    big.alpha_composite(Image.fromarray(np.round(np.dstack([rgb, shape]) * 255).astype(np.uint8), 'RGBA'))
-    small = big.resize((round(big.width * scale), round(big.height * scale)), Image.LANCZOS)
-    icon = Image.new('RGBA', MODE_SIZE)
-    icon.alpha_composite(small, ((MODE_SIZE[0] - small.width) // 2, (MODE_SIZE[1] - small.height) // 2))
-    return icon
-
-
 def checked(path, digest, what):
     data = path.read_bytes()
     if hashlib.sha256(data).hexdigest() != digest:
@@ -390,20 +283,10 @@ def main():
     parser.add_argument('--model', type=Path, required=True)
     parser.add_argument('--out', type=Path)
     parser.add_argument('--svg', type=Path)
-    parser.add_argument('--texture', type=Path)
-    parser.add_argument('--mode-icon', type=Path)
-    parser.add_argument('--hud-marker', type=Path)
     args = parser.parse_args()
-    if not (args.out or args.svg or args.mode_icon or args.hud_marker):
-        parser.error('--out, --svg, --mode-icon, --hud-marker or more')
-    if bool(args.texture) != bool(args.mode_icon):
-        parser.error('--mode-icon is drawn with --texture')
+    if not (args.out or args.svg):
+        parser.error('--out, --svg or both')
     model = battery_model(args.model)
-    if args.hud_marker:
-        marker_bitmap(model).save(args.hud_marker, optimize=True)
-    if args.mode_icon:
-        checked(args.texture, TEXTURE_SHA256, "the battery's texture (quest_electrobox/electrobox.dds)")
-        mode_icon(model, Image.open(args.texture)).save(args.mode_icon, optimize=True)
     if args.out:
         checked(STOCK_ICON, STOCK_ICON_SHA256, "the hud's gun-stock icon")
         args.out.mkdir(parents=True, exist_ok=True)

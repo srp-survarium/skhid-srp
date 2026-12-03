@@ -2573,8 +2573,8 @@ st_finish_match_mode_05_loser_message	Tappio. Vihollisjoukkue sai anomaliatutkim
 st_finish_match_mode_05_winner_message	Voitto! Joukkueesi sai anomaliatutkimuksen valmiiksi
 st_finish_match_mode_08_loser_message	Tappio. Sinulla ei ole eniten tappoja
 st_finish_match_mode_08_winner_message	Voitto! Sinulla on eniten tappoja
-st_finish_match_mode_19_loser_message	Tappio. Joku piti akkua pidempään kuin sinä
-st_finish_match_mode_19_winner_message	Voitto! Pidit akkua pisimpään
+st_finish_match_mode_19_loser_message	Tappio. Joku piti artefaktia pidempään kuin sinä
+st_finish_match_mode_19_winner_message	Voitto! Pidit artefaktia pisimpään
 st_first_weapon_action	Ase 1
 st_fix	Korjaa
 st_fn_fnc_description	Belgialainen rynnäkkökivääri, kaliiperi 5.56x45. FN Herstalin 1970-luvun kehitystyö, Belgian armeijan käytössä. Lisenssiversioita Ruotsissa ja Indonesiassa. Kerta- ja sarjatuli.
@@ -2927,8 +2927,8 @@ st_mode_12_description	Jäädytä kaikki vastustajat voittaaksesi erän. Seiso j
 st_mode_12_name	Jäädytys
 st_mode_13_description	Etsi Metsän Hohde -artefakti ja vie se tukikohtaasi. Artefakteja voittoon: {mode/parameters/score}.
 st_mode_13_name	Artefaktijahti
-st_mode_19_description	Jokainen taistelee itsensä puolesta. Aika, jonka kannat akkua, lasketaan, ja se säilyy kuoleman ja akun menettämisen jälkeenkin. Ensimmäisenä yhteensä 2:00 akkua pitänyt voittaa; jos aika loppuu, voittaa se, joka piti akkua pisimpään.
-st_mode_19_name	FFA: Nappaa akku
+st_mode_19_description	Jokainen taistelee itsensä puolesta. Aika, jonka kannat artefaktia, lasketaan, ja se säilyy kuoleman ja artefaktin menettämisen jälkeenkin. Ensimmäisenä yhteensä tarpeeksi kauan artefaktia pitänyt voittaa; jos aika loppuu, voittaa se, joka piti artefaktia pisimpään. Pidettäviä sekunteja: {mode/parameters/seconds_to_win}.
+st_mode_19_name	FFA: Nappaa artefakti
 st_modification_screen_edit_decal_hint	Muuta merkin kokoa ja sijaintia klikkaamalla sen paikkaa
 st_modification_screen_hint	Vedä maastokuvio tai merkki tavaroistasi esineen muokkauspaikkaan
 st_modified	Muokattu
@@ -4264,7 +4264,7 @@ st_srp_microphone	Mikrofoni
 st_srp_microphone_default	Oletus
 st_srp_mode_artefact_hunt	Artefaktijahti
 st_srp_mode_blackout	Suojalaite: sähkökatko
-st_srp_mode_catch_the_battery	FFA: Nappaa akku
+st_srp_mode_catch_the_battery	FFA: Nappaa artefakti
 st_srp_mode_chargers	Suojalaite: laturit
 st_srp_mode_cowboy	FFA: Saluuna
 st_srp_mode_cowboy_winchester	FFA: Saluuna (Winchester)
@@ -4617,7 +4617,7 @@ st_stamina_spending_speed_name	Kestävyys
 st_start_chat_action	Chat
 st_start_match_welcome_message	Etsi akkuja ja vie ne tukikohtaasi!
 st_start_match_welcome_message_13	Artefaktijahti. Vie artefakti joukkueesi tukikohtaan
-st_start_match_welcome_message_19	FFA: Nappaa akku. Pidä akkua %1$s voittaaksesi
+st_start_match_welcome_message_19	FFA: Nappaa artefakti. Pidä artefaktia %1$s voittaaksesi
 st_start_match_welcome_message_2	Etsi ja suojaa akkujen latausasemat!
 st_start_match_welcome_message_3	Eliminoi mahdollisimman monta vihollista!
 st_start_match_welcome_message_5	Etsi ja valtaa tutkimusyksiköt!

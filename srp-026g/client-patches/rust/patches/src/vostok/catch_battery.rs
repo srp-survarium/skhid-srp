@@ -1,11 +1,12 @@
-//! Patch 270, Catch the Battery (docs/notes/catch-the-battery.md, "The
-//! exe"): the game's side of `catch_battery_rule`. What the game objects are
-//! and what is safe to do with them: the rule's cook (a static of ours
-//! registered as the game's are, its vtable a copy of the client gather
-//! cook's), the rule it makes (a native gather rule object, our vtable a copy
-//! of the client gather rule's), its batteries (the game's own), the gather
+//! Patch 270, Catch the Artifact (docs/notes/catch-the-battery.md, "The
+//! exe"; Catch the Battery until revision 81): the game's side of
+//! `catch_battery_rule`. What the game objects are and what is safe to do
+//! with them: the rule's cook (a static of ours registered as the game's
+//! are, its vtable a copy of the client gather cook's), the rule it makes (a
+//! native gather rule object, our vtable a copy of the client gather rule's;
+//! its batteries the cook's, registered, never in the world), the gather
 //! cook's results at the two places it reads the project, the statistics'
-//! battery event, the world's writer and reader.
+//! battery event, the world's writer.
 //!
 //! The rule's state is the patch's (by the rule object's address); nothing
 //! here keeps any.
@@ -15,12 +16,12 @@ use core::ffi::{CStr, c_void};
 use core::marker::PhantomData;
 use core::sync::atomic::{AtomicU32, Ordering};
 
-use super::artefact_hunt::{HuntWorld, Registration, RuleCore, RuleQuery, RuleReader, RuleWriter};
+use super::artefact_hunt::{HuntWorld, Registration, RuleCore, RuleQuery, RuleWriter};
 use super::context::Context;
 use super::hook::{CallbackEntry, Handle, Thread};
 use super::match_rules::{MatchClock, clock_of};
 use super::project::NativeVtable;
-use super::world::{Player, floats, read};
+use super::world::read;
 use crate::raw;
 
 /// The resource class the cook registers (1E2h: Research's is 1E0h, Artifact
@@ -30,11 +31,6 @@ pub const CLASS: usize = 482;
 /// for (1, the gather rule's, would start the statistics' battery records,
 /// which want two containers).
 pub const RULE_TYPE: u32 = 7;
-/// The respawn rule's type.
-const RESPAWN_RULE: u32 = 0;
-/// The most respawn points read for a battery's place (Free for all's maps
-/// have up to 128 in their team-2 group, patch 142's bound).
-pub const MAX_POINTS: usize = 128;
 /// The places a world keeps (the active places' bits 0..19).
 const PLACE_BITS: usize = 20;
 /// cook_base::result_enum's success, asserted, no error (the gather cook's
@@ -110,6 +106,12 @@ impl RuleKey {
     /// The rule object's address: what the cook's create returns the game.
     pub fn address(self) -> u32 {
         self.0
+    }
+
+    /// A key of no rule, for the host tests of the patch's logic.
+    #[cfg(test)]
+    pub fn for_tests(address: u32) -> RuleKey {
+        RuleKey(address)
     }
 }
 
@@ -237,147 +239,7 @@ impl<'t> CtbRule<'t> {
         let core = unsafe { self.native.core() }?;
         Some(CatchWorld { core, thread: self.thread })
     }
-
-    /// Battery `number` of the rule's items (the cook's results made them:
-    /// `victory_items_count`).
-    pub fn battery(&self, number: u8) -> Option<Battery<'t>> {
-        // SAFETY: the rule's items vector, bounded by its end; each entry a
-        // battery the rule holds a reference to for its life.
-        unsafe {
-            let (first, end) = (self.native.items_begin()?, self.native.items_end()?);
-            if usize::from(number) >= end.index_from(first)? {
-                return None;
-            }
-            Some(Battery { native: first.at(usize::from(number)).battery()?, thread: self.thread })
-        }
-    }
-
-    /// How many batteries the cook made.
-    pub fn battery_count(&self) -> usize {
-        // SAFETY: the rule's items vector's two ends.
-        unsafe {
-            match (self.native.items_begin(), self.native.items_end()) {
-                (Some(first), Some(end)) => end.index_from(first).unwrap_or(0),
-                _ => 0,
-            }
-        }
-    }
 }
-
-/// A battery of the rule: the game's `victory_item_core` (the client's
-/// `victory_item`), driven through its own virtuals.
-#[derive(Clone, Copy)]
-pub struct Battery<'t> {
-    native: raw::VictoryItemCore,
-    thread: &'t Thread,
-}
-
-/// How far over a point a battery is put: it falls onto the floor (a pick, by
-/// look).
-const LIFT: f32 = 0.3;
-
-impl<'t> Battery<'t> {
-    /// Someone has it (taking it or carrying it: its user, +8).
-    pub fn held(&self) -> bool {
-        // SAFETY: the live battery's user pointer.
-        unsafe { self.native.user().is_some() }
-    }
-
-    /// A player is taking it: its usable object's users (+3Ch), from the use's
-    /// start to the take's end, before its user is set.
-    pub fn being_taken(&self) -> bool {
-        // SAFETY: the live battery's users count.
-        unsafe { read(self.native.users()) != 0 }
-    }
-
-    /// It is in the world (its body in the physics world, +2C8h).
-    pub fn inserted(&self) -> bool {
-        // SAFETY: the live battery's flag.
-        unsafe { read(self.native.inserted()) != 0 }
-    }
-
-    /// Where it is (its transform's translation).
-    pub fn position(&self) -> [f32; 3] {
-        // SAFETY: the live battery's 4x4 transform.
-        let matrix: [f32; 16] = unsafe { floats(self.native.transform()) };
-        [matrix[12], matrix[13], matrix[14]]
-    }
-
-    /// Into the world at `at` (upright, [`LIFT`] over it): a Free for all
-    /// point's.
-    pub fn put_at(&self, at: [f32; 3]) {
-        self.insert([1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, at[0], at[1] + LIFT, at[2], 1.0]);
-    }
-
-    /// Into the world as a Protective device spawner puts its battery
-    /// (victory_item_spawner's load 0x2F2230: its `spawned_item` rotation,
-    /// create_rotation 0x725E0, then its position, multiply_affine 0xEE700).
-    pub fn put_as_spawned(&self, spawner: &catch_battery_rule::Spawner) {
-        let mut matrix = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
-        let angles = spawner.rotation();
-        // SAFETY: create_rotation writes the 16 floats of our local matrix
-        // from the three of our local angles, nothing else (0x725E0..0x727A9).
-        unsafe { raw::engine_create_rotation(matrix.as_mut_ptr(), angles.as_ptr()) };
-        let [x, y, z] = spawner.position();
-        matrix[12..15].copy_from_slice(&[x, y, z]);
-        self.insert(matrix);
-    }
-
-    /// Into the world with `matrix`, out of it first when it is in (as mode
-    /// 3's tick 0x3148A0 moves its batteries).
-    fn insert(&self, matrix: [f32; 16]) {
-        let _ = self.thread;
-        // SAFETY: the live battery on the simulation's thread; its own
-        // virtuals (the client's insert adds its model to the scene); the
-        // matrix a local the insert copies before it returns.
-        unsafe {
-            if self.inserted() {
-                raw::engine_battery_remove(Some(self.native));
-            }
-            raw::engine_battery_insert(Some(self.native), matrix.as_ptr());
-        }
-    }
-
-    /// Out of the world (a rollback past its coming into play).
-    pub fn take_out(&self) {
-        if self.inserted() {
-            // SAFETY: the live battery's own remove.
-            unsafe { raw::engine_battery_remove(Some(self.native)) }
-        }
-    }
-
-    /// Its record through its own serialize (the gather rule's 0x313D84..
-    /// 0x313D94: the writer, 0).
-    pub fn serialize(&self, writer: &RuleWriter<'_>) {
-        // SAFETY: the snapshot's live writer, the live battery.
-        unsafe { raw::engine_battery_serialize(Some(self.native), writer.raw(), 0) }
-    }
-
-    /// Its record read back through its own deserialize (the gather rule's
-    /// 0x313E46..0x313E55: the reader, 0, the rule's dword): it is put into
-    /// the world when it is not.
-    pub fn deserialize(&self, reader: &RuleReader<'_>, dword: u32) {
-        // SAFETY: the snapshot's live reader at the record, the live battery.
-        unsafe { raw::engine_battery_deserialize(Some(self.native), reader.raw(), 0, dword) }
-    }
-}
-
-impl Player<'_> {
-    /// It has a battery in its hands (its inventory's m_carried_item, set
-    /// when the take is done: the minimap's is_carrying_item).
-    pub fn carries_battery(&self) -> bool {
-        // SAFETY: the live player's inventory and its carried pointer.
-        unsafe { self.this.inventory().is_some_and(|inventory| inventory.carried().is_some()) }
-    }
-}
-
-/// A respawn point of the map's team-2 group: what a battery may appear at.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct SoloPoint {
-    pub position: [f32; 3],
-    pub radius: f32,
-}
-
 /// The world our rule plays in.
 #[derive(Clone, Copy)]
 pub struct CatchWorld<'t> {
@@ -405,48 +267,6 @@ impl<'t> CatchWorld<'t> {
     pub fn players_in(&self) -> usize {
         // SAFETY: the live core's mask.
         (unsafe { read(self.core.active_places()) }.count_ones() as usize).min(PLACE_BITS)
-    }
-
-    /// The respawn rule's team-2 points into `out`; how many.
-    pub fn solo_points(&self, out: &mut [SoloPoint; MAX_POINTS]) -> usize {
-        // SAFETY: the live core's rules vector; each rule's base type read
-        // before its layout is taken for the respawn rule's; its team-2 group
-        // inline, bounded by its count.
-        unsafe {
-            let Some(first) = self.core.rules_begin() else { return 0 };
-            let Some(count) = self.core.rules_end().and_then(|end| end.index_from(first)) else { return 0 };
-            for index in 0..count.min(64) {
-                let Some(rule) = first.at(index).rule() else { continue };
-                if read(rule.rule_type()) != RESPAWN_RULE {
-                    continue;
-                }
-                let Some(points) = rule.team_2_points() else { return 0 };
-                let total = (read(rule.respawn2()) as usize).min(MAX_POINTS);
-                for (slot, at) in out.iter_mut().zip(0..total) {
-                    let point = points.at(at);
-                    *slot = SoloPoint { position: floats(point.position()), radius: read(point.enemy_radius()) };
-                }
-                return total;
-            }
-            0
-        }
-    }
-
-    /// Our rule among the world's rules (type [`RULE_TYPE`]).
-    pub fn rule(&self) -> Option<CtbRule<'t>> {
-        // SAFETY: the live core's rules vector; a rule of our type is ours (no
-        // other code makes one), so its layout is ours.
-        unsafe {
-            let first = self.core.rules_begin()?;
-            let count = self.core.rules_end()?.index_from(first)?;
-            for index in 0..count.min(64) {
-                let entry = first.at(index);
-                if read(entry.rule()?.rule_type()) == RULE_TYPE {
-                    return Some(CtbRule { native: entry.catch_rule()?, thread: self.thread });
-                }
-            }
-            None
-        }
     }
 
     /// The world of the match being played (a live match or a replay).

@@ -433,7 +433,7 @@ pub struct MapMode {
     /// Catch the Battery: its rule's parameters, as its cook reads them from the same config
     /// ([`super::catch_battery::params_of_mode`]). Some exactly when `mode` is
     /// [`GameMode::CatchTheBattery`].
-    pub catch_battery: Option<super::catch_battery::Params>,
+    pub catch_battery: Option<&'static super::catch_battery::Params>,
     /// How many respawn points the project has: every entry of its
     /// `server_objects.respawn_points`, whatever its team or layer, is
     /// loaded (`player_respawn_rule_cook` 0x2C6910), so this is how many
@@ -1097,7 +1097,7 @@ impl MapMode {
             _ => None,
         };
         let catch_battery = match rule_mode {
-            RuleMode::CatchTheBattery => Some(super::catch_battery::params_of_mode(mode)?),
+            RuleMode::CatchTheBattery => Some(&*Box::leak(Box::new(super::catch_battery::params_of_mode(mode)?))),
             _ => None,
         };
         let objects = project

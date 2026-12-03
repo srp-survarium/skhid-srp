@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Run patch 270 (Catch the Battery, mode 19: catch_battery.rs over
-crates/catch-battery-rule) in the default build on made-up games, worlds,
-batteries and players (docs/notes/catch-the-battery.md, "The exe"), and the
-original where the patch leaves the game's code as it was.
+"""Run patch 270 (Catch the Artifact, mode 19; Catch the Battery until
+revision 81: catch_battery.rs over crates/catch-battery-rule) in the default
+build on made-up games, worlds and players (docs/notes/catch-the-battery.md,
+"The exe"), and the original where the patch leaves the game's code as it was.
 
     python check_catch_battery_026g.py <original survarium.exe>
 
@@ -11,13 +11,14 @@ config). check_research_026g.py's harness, as check_artefact_hunt_026g.py:
 the built exe's sections loaded as they are, its code run as machine code,
 the game's own code where the patch calls it (register_cook 0x102D10, the
 gather rule's constructor 0x313970 and set_game_world_core 0x313F50, the
-config's look-ups, the field writers, create_rotation 0x725E0) and the game's
-own callers of every slot of ours: the gather cook's results 0x2F2880 (slot 9
-at 0x2F28B3, slot 20 at 0x2F29FB, the two lohooks at its reads of the
-project), its containers' callback (slot 10 at 0x2F308B), the core's loops
-over its rules (slot 11 0x2D3B44, slot 13 0x2D5934, slot 15 0x2D2661, slot 16
-0x2D2B42) and the tick list's runner (0x2D1D20). Each slot's entry keeps the
-return address it was called with, so a case proves the call site.
+config's look-ups, the field writers) and the game's own callers of every
+slot of ours: the gather cook's results 0x2F2880 (slot 9 at 0x2F28B3, slot 20
+at 0x2F29FB, the two lohooks at its reads of the project), its containers'
+callback (slot 10 at 0x2F308B), the core's loops over its rules (slot 11
+0x2D3B44, slot 13 0x2D5934, slot 15 0x2D2661, slot 16 0x2D2B42), the tick
+list's runner (0x2D1D20) and apply_new_input's entry 0x2D86E0 (patch 78's
+carry.input: the take and the Drop key). Each slot's entry keeps the return
+address it was called with, so a case proves the call site.
 
 Intercepted: the allocator (0xE4F90), GetCurrentThreadId, a buffer's resize
 (0x7AB30), the statistics' listener (0x2F5D40), the hud's message (0x2375C0),
@@ -27,11 +28,11 @@ reference, as its fast path does), set_unmanaged_resource (0xF0080) and
 finish_query_impl (0xF0D00), kept with their arguments; and where a hooked
 function goes on into the game past the site (query_base_resources 0x1EC176,
 the event manager's on_event 0x334AC0, update_minimap_players' compare
-0x23950B, on_deactivate 0x1F9525, update_player_icons 0x23AA16). The
-batteries are made-up objects whose vtable's insert (+9Ch), remove (+A0h),
-serialize (+58h) and deserialize (+5Ch) are answered here and kept (a record
-of 5 bytes each): they are the game's objects, the patch only calls them.
-What each case checks is printed.
+0x23950B, on_deactivate 0x1F9525, update_player_icons 0x23AA16,
+apply_new_input 0x2D86E6). The gather cook's batteries are made-up objects
+whose vtable's insert (+9Ch), remove (+A0h), serialize (+58h) and
+deserialize (+5Ch) are answered here: the patch must never call them (its
+artefacts are its rule's own). What each case checks is printed.
 """
 import os
 import struct
@@ -58,6 +59,7 @@ COOKS, EVENTS_AT, LISTENER = research.COOKS, research.EVENTS_AT, research.LISTEN
 TIME, TIME_STATE = 0x18FC0, 0x18FE4
 # where a hooked function goes on into the game after our site's replay
 QUERY_ON, MINIMAP_ON, MINIMAP_SHOWN, DEACTIVATE_ON, ICONS_ON = 0x1EC176, 0x23950B, 0x23951B, 0x1F9525, 0x23AA16
+INPUT_ON = 0x2D86E6
 MANAGER_EVENT = 0x334AC0                         # the battery event manager's on_event (0x2F55E1's call)
 # the gather cook: its results (slot 11 of its vtable), the containers' callback's finish, the game's own
 RESULTS, FINISH_FROM, FINISH_DONE, GATHER_COOK = 0x2F2880, 0x2F3082, 0x2F30F3, 0x2261B9C
@@ -70,23 +72,28 @@ R_RESOLVER, R_TYPE, R_ITEMS, R_SEED, R_CORE, R_GAME, R_TICK, R_SIZE = 0x108, 0x1
     0x170, 0x188
 R_REFS = 0xD0
 # a battery (survarium::victory_item_core): its resource is it + 60h
-B_CORE, B_ID, B_USER, B_USERS, B_RULE, B_ORDER, B_INSERTED, B_TRANSFORM = 0x4, 0xC, 0x8, 0x3C, 0x2AC, 0x2C0, \
-    0x2C8, 0x204
+B_CORE, B_ID, B_RULE, B_ORDER = 0x4, 0xC, 0x2AC, 0x2C0
 REGISTRY = 0x18B4C                               # the core's registry of world objects (begin, end, capacity)
 START, SECONDS_TO_WIN, RETURN_MS = 30000, 120, 60000
-SPAWNERS = [((0.0, 0.5, 0.0), (0.0, 0.0, 0.0)), ((100.0, 0.5, 0.0), (0.0, 1.5707964, 0.0)),
-            ((200.0, 0.5, 50.0), (0.0, 0.0, 0.0)), ((300.0, 0.5, -50.0), (0.0, 0.0, 0.0))]
-WELCOME = "Hold a battery for %1$s to win"
+SPAWNERS = [(0.0, 0.5, 0.0), (100.0, 0.5, 0.0), (200.0, 0.5, 50.0), (300.0, 0.5, -50.0)]
+DROP_LIFT = 0.13
+WELCOME = "Hold an artifact for %1$s to win"
+USE, DROP = 1 << 21, 1 << 22
 
 
 def config_bytes():
-    """Mode 19's config as the pack makes it: its parameters and the map's
-    battery search spawners."""
+    """Mode 19's config as the generator makes it: its parameters, Artifact
+    Hunt's artefact and the map's places."""
     return bcw.dump({"mode": {
         "parameters": {"match_time": 900, "wait_time": 5, "countdown_time": 20, "wait_player_percent": 0.6,
                        "respawn_time": 5, "seconds_to_win": SECONDS_TO_WIN, "victory_items_count": 3,
                        "players_per_battery": 6, "return_after_s": RETURN_MS // 1000},
-        "catch_battery": {"spawners": [{"position": p, "rotation": r} for p, r in SPAWNERS]},
+        "catch_battery": {
+            "item": {"model": "item/artefacts/artefact_shining_forest", "particle_idle": "fx/artifacts/wood_shain_idle",
+                     "carrier_particle": "fx/artifacts/human_wood_shine",
+                     "carrier_particle_fp": "fx/artifacts/human_wood_shine_fp",
+                     "usable_radius": 0.3, "drop_lift": DROP_LIFT},
+            "spawners": [{"position": p} for p in SPAWNERS]},
         "rules": [93, 91, CLASS, 94], "mode": 19}})
 
 
@@ -108,12 +115,12 @@ class Run(research.Run):
                                          (0x8701B4, "31c0c20c00"))):
             self.word(iat, files + 0x10 * n)
             emu.mem_write(files + 0x10 * n, bytes.fromhex(code))
-        for address in (QUERY_ON, MANAGER_EVENT, MINIMAP_ON, DEACTIVATE_ON, ICONS_ON):
+        for address in (QUERY_ON, MANAGER_EVENT, MINIMAP_ON, DEACTIVATE_ON, ICONS_ON, INPUT_ON):
             emu.hook_add(UC_HOOK_CODE, self.past, begin=address, end=address)
         for address in (PUSH_BACK, SET_RESOURCE, FINISH_QUERY, TRANSLATE):
             emu.hook_add(UC_HOOK_CODE, self.answer, begin=address, end=address)
         self.kept, self.battery_calls, self.reached, self.gfx = [], [], [], []
-        # the batteries' methods: one address each, answered by self.battery
+        # the batteries' methods: one address each, kept if ever called
         self.methods = self.allocate(0x10)
         self.emu.mem_write(self.methods, b"\xCC" * 0x10)
         emu.hook_add(UC_HOOK_CODE, self.battery, begin=self.methods, end=self.methods + 3)
@@ -171,37 +178,9 @@ class Run(research.Run):
             self.ret(0, 8)
 
     def battery(self, emu, address, size, user):
-        """A battery's own method (thiscall, ECX the battery)."""
-        sp = emu.reg_read(UC_X86_REG_ESP)
-        arg = lambda n: self.read(sp + 4 * n)
-        this = emu.reg_read(UC_X86_REG_ECX)
-        number = self.batteries.index(this) if this in self.batteries else None
-        which = address - self.methods
-        if which == 0:                                   # insert(matrix), ret 4
-            matrix = struct.unpack("<16f", emu.mem_read(arg(1), 64))
-            emu.mem_write(this + B_TRANSFORM, struct.pack("<16f", *matrix))
-            emu.mem_write(this + B_INSERTED, b"\x01")
-            self.battery_calls.append(("insert", number, matrix))
-            self.ret(0, 4)
-        elif which == 1:                                 # remove(), ret 0
-            emu.mem_write(this + B_INSERTED, b"\x00")
-            self.battery_calls.append(("remove", number))
-            self.ret(0, 0)
-        elif which == 2:                                 # serialize(writer, context), ret 8
-            buffer = self.read(arg(1) + 0x14)
-            data, used = self.read(buffer + 4), self.read(buffer + 0xC)
-            emu.mem_write(data + used, b"BATT" + bytes([number]))
-            self.word(buffer + 0xC, used + 5)
-            self.battery_calls.append(("serialize", number, arg(1), arg(2)))
-            self.ret(0, 8)
-        elif which == 3:                                 # deserialize(reader, context, dword), ret 0Ch
-            reader = arg(1)
-            cursor = self.read(reader + 4)
-            record = bytes(emu.mem_read(cursor, 5))
-            self.word(reader + 4, cursor + 5)
-            emu.mem_write(this + B_INSERTED, b"\x01")      # a lying battery read is put into the world
-            self.battery_calls.append(("deserialize", number, reader, arg(2), arg(3), record))
-            self.ret(0, 0xC)
+        """A battery's own method: never the patch's (kept, and the run stopped)."""
+        self.battery_calls.append(address - self.methods)
+        emu.emu_stop()
 
     def make_battery(self):
         """A battery: its vtable's four methods ours, the rest none."""
@@ -231,15 +210,37 @@ def regs(run):
         ("eip", UC_X86_REG_EIP))}
 
 
+def mm(metres):
+    """A position of the game's in whole mm, as the rule keeps it (towards zero)."""
+    return tuple(int(struct.unpack("<f", struct.pack("<f", v * 1000.0))[0]) for v in
+                 (struct.unpack("<f", struct.pack("<f", m))[0] for m in metres))
+
+
+
+def dropped(feet):
+    """Where an artefact let go of over `feet` lies, as the rule puts it: the
+    ground's whole mm, drop_lift's whole mm higher."""
+    x, y, z = mm(feet)
+    return (x, y + mm((0.0, DROP_LIFT, 0.0))[1], z)
+
+
 def decoded(blob):
-    """The rule's bytes (catch_battery_rule::wire): its head, the records, m_size."""
-    count = blob[0]
-    touched = list(struct.unpack_from(f"<{count}I", blob, 1))
-    held = list(struct.unpack_from("<20I", blob, 1 + 4 * count))
-    at = 1 + 4 * count + 80
-    mask = struct.unpack_from("<H", blob, at)[0]
-    return {"batteries": count, "touched": touched, "held": held, "mask": mask, "records": blob[at + 2:-2],
-            "size": struct.unpack_from("<H", blob, len(blob) - 2)[0]}
+    """The rule's bytes (catch_battery_rule::wire): each artefact in play
+    ("lying", (x, y, z) mm, since) or ("carried", place), the held times,
+    m_size."""
+    count, at, artefacts = blob[0], 1, []
+    for _ in range(count):
+        kind = blob[at]
+        if kind == 0:
+            x, y, z, since = struct.unpack_from("<iiiI", blob, at + 1)
+            artefacts.append(("lying", (x, y, z), since))
+            at += 17
+        else:
+            artefacts.append(("carried", blob[at + 1]))
+            at += 2
+    held = list(struct.unpack_from("<20I", blob, at))
+    return {"artefacts": artefacts, "held": held, "size": struct.unpack_from("<H", blob, len(blob) - 2)[0],
+            "length": at + 80 + 2}
 
 
 def main():
@@ -316,9 +317,9 @@ def main():
     rule = run.read(batteries[0] + B_RULE) or None       # the rule the results gave the batteries
     begin, end = (run.read(rule + R_ITEMS), run.read(rule + R_ITEMS + 4)) if rule else (0, 0)
     items = [run.read(begin + 4 * i) for i in range((end - begin) // 4)]
-    check("driven: slot 9 through the gather cook's results 0x2F28B3: the query passed, a rule of type 7 made "
-          "with our vtable, tdm's link resolver, the match's seed and the cook's game",
-          [c[:2] for c in created] == [(0x2F28B5, query)]
+    check("driven: slot 9 through the gather cook's results 0x2F28B3: the query passed, the config's item and "
+          "places read, a rule of type 7 made with our vtable, tdm's link resolver, the match's seed and the "
+          "cook's game", [c[:2] for c in created] == [(0x2F28B5, query)]
           and rule is not None and run.read(rule) == rule_methods and run.read(rule + R_RESOLVER) == TDM_RESOLVER
           and run.read(rule + R_TYPE) == 7 and run.read(rule + R_SEED) == 7 and run.read(rule + R_GAME) == game
           and run.read(rule + R_CORE) == 0 and run.read(rule + R_TICK + 0x14, 1) == 0,
@@ -379,6 +380,8 @@ def main():
     players, statistics = research.world(run)
     for place, player in enumerate(players):
         run.emu.mem_write(player + 0x114, bytes([place, 0]))     # its place, kit 0
+        run.word(player + 0x120, CORE)                            # its world core
+        run.word(player + 0x350, 0)                               # no physics world: no level ray
     run.word(statistics + LISTENER, 1)
     engine, client_game = run.allocate(0x400), run.allocate(0x6000)
     run.word(0x1F1D310, engine)
@@ -429,7 +432,8 @@ def main():
     tick = rule + R_TICK
     registered = [run.read(registry + 4 * i) for i in range((run.read(CORE + REGISTRY + 4) - registry) // 4)]
     check("driven: slot 11 through the world's loop 0x2D3B44: the core given (the return 0x2D3B4A), the "
-          "batteries registered by the native set_game_world_core (ids 0..2, the world's order counter 7..9)",
+          "cook's batteries registered by the native set_game_world_core (ids 0..2, the world's order counter "
+          "7..9), as the world check's registry has them",
           [c[:2] for c in run.came(("rule", 11))] == [(0x2D3B4A, CORE)] and eip == 0x2D3B51 and moved == 0
           and run.read(rule + R_CORE) == CORE and registered == batteries
           and [run.read(b + B_ID, 1) for b in batteries] == [0, 1, 2]
@@ -443,7 +447,7 @@ def main():
           and run.read(tick + 0x14, 1) == 1 and run.read(counter) == order + 4)
 
     # 6. Slot 13 through the rules loop (0x2D5917..0x2D5941): no battery in
-    # the world before the start (the native one inserts one at each spawner).
+    # the world (the native one inserts one at each spawner).
     match = run.allocate(0x191C0)
     run.word(match + 0x108, rules)
     run.word(match + 0x10C, rules + 4)
@@ -471,83 +475,117 @@ def main():
     before = len(run.came(("rule", 15)))
     eip, moved, idle = serialized()
     got = decoded(idle)
-    check("driven: slot 15 through the snapshot's rules loop 0x2D2661: before the start 85 bytes, no battery in "
-          "play, m_size the bytes before it", [c[:2] for c in run.came(("rule", 15))[before:]] == [(0x2D2681, writer)]
-          and eip == 0x2D2688 and moved == 0 and len(idle) == 85 and got["batteries"] == 0 and got["mask"] == 0
-          and got["size"] == 83 and not any(got["held"]), f"esp moved {moved}, {idle.hex()}")
+    check("driven: slot 15 through the snapshot's rules loop 0x2D2661: before the start 83 bytes, no artefact "
+          "in play, m_size the bytes before it", [c[:2] for c in run.came(("rule", 15))[before:]] == [(0x2D2681, writer)]
+          and eip == 0x2D2688 and moved == 0 and len(idle) == 83 and got["artefacts"] == []
+          and got["size"] == 81 and not any(got["held"]), f"esp moved {moved}, {idle.hex()}")
+
+    def state():
+        return decoded(serialized()[2])
+
+    def step(now, dt=50):
+        run.word(CORE + TIME, now)
+        run.call(0x2D1D20, args=(CORE + research.TICK_LIST, dt, now, 1))
 
     # 8. Ticks through the list's runner: nothing before play; at the first
-    # step in play the wanted batteries (20 places, 6 a battery: 3) each at a
-    # spawner of its own, as a spawner puts its battery.
+    # step in play the wanted artefacts (20 places, 6 an artefact: 3) each at a
+    # place of its own, the battery objects untouched.
     both()
     now = START - 1000
-    run.word(CORE + TIME, now)
-    run.call(0x2D1D20, args=(CORE + research.TICK_LIST, 50, now, 1))
-    check("a tick before play puts no battery", run.battery_calls == [], str(run.battery_calls))
+    step(now)
+    check("a tick before play puts no artefact", state()["artefacts"] == [] and run.battery_calls == [])
     run.word(time_rule + 0x148, 3)
     run.word(time_rule + 0x12C, START)
     run.word(CORE + TIME_STATE, 3)
     now = START + 50
-    run.word(CORE + TIME, now)
-    run.call(0x2D1D20, args=(CORE + research.TICK_LIST, 50, now, 1))
-    inserts = [c for c in run.battery_calls if c[0] == "insert"]
-    at = [tuple(round(v, 3) for v in c[2][12:15]) for c in inserts]
-    spots = [p for p, _ in SPAWNERS]
+    step(now)
+    spots = [mm(p) for p in SPAWNERS]
+    got = state()
+    lying = got["artefacts"]
+    check("the first tick in play puts the three artefacts, each lying still at a place of its own (the "
+          "config's position, mm), its clock the step's; no battery object called",
+          len(lying) == 3 and all(a[0] == "lying" and a[1] in spots and a[2] == now for a in lying)
+          and len({a[1] for a in lying}) == 3 and run.battery_calls == [], str(got["artefacts"]))
+    placed = {n: spots.index(a[1]) for n, a in enumerate(lying)}
 
-    def rotation_ok(matrix, angles):
-        rows = [matrix[0:3], matrix[4:7], matrix[8:11]]
-        unit = all(abs(sum(a * b for a, b in zip(rows[i], rows[j])) - (i == j)) < 1e-5
-                   for i in range(3) for j in range(3))
-        identity = all(abs(rows[i][j] - (i == j)) < 1e-6 for i in range(3) for j in range(3))
-        return unit and matrix[15] == 1.0 and identity == (angles == (0.0, 0.0, 0.0))
-    check("the first tick in play puts the three batteries, each at a spawner of its own, its position and its "
-          "rotation (create_rotation's, turned only where the spawner is)",
-          [c[1] for c in inserts] == [0, 1, 2] and len(set(at)) == 3 and all(a in spots for a in at)
-          and all(rotation_ok(c[2], SPAWNERS[spots.index(a)][1]) for c, a in zip(inserts, at)),
-          f"{[(c[1], a) for c, a in zip(inserts, at)]}")
-    placed = {c[1]: spots.index(a) for c, a in zip(inserts, at)}
-
-    # 9. Place 3 carries battery 0 (out of the world, his inventory's): 10 s
+    # 9. Place 3 takes artefact 0 with the use key through apply_new_input's
+    # entry (patch 78's carry.input), looking at it from 1.5 m; then 10 s
     # held, one score event 20 counted and told.
-    carrier, inventory = players[3], run.allocate(0x200)
-    run.word(carrier + 0x10C, inventory)
-    run.word(inventory + 0x178, batteries[0])
-    run.word(batteries[0] + B_USER, carrier)
-    run.emu.mem_write(batteries[0] + B_INSERTED, b"\x00")
+    def look(player, eye, forward):
+        matrix = [1.0, 0, 0, 0, 0, 1.0, 0, 0, *forward, 0, *eye, 1.0]
+        run.emu.mem_write(player + 0x44C, struct.pack("<16f", *matrix))
+        run.emu.mem_write(player + 0x43C, struct.pack("<3f", eye[0], eye[1] - 1.5, eye[2]))
+
+    def press(player, actions, time):
+        packet = run.allocate(8)
+        run.word(packet, 0)
+        run.word(packet + 4, actions)
+        run.stopped = None
+        run.call(0x2D86E0, args=(time, packet), regs={UC_X86_REG_ECX: player}, until=STOP)
+        return run.stopped
+
+    carrier = players[3]
+
+    def look_at(player, spot):
+        x, y, z = SPAWNERS[spot]
+        look(player, (x - 1.5, y + 1.0, z), (1.5 / 1.8028, -1.0 / 1.8028, 0.0))
+    look_at(carrier, placed[0])
+    look(players[4], (5000.0, 1.5, 5000.0), (1.0, 0.0, 0.0))
+    stopped = press(players[4], USE, now)
+    check("the use key with the view on no artefact: nothing taken, the input goes on into the game",
+          [a[0] for a in state()["artefacts"]] == ["lying"] * 3 and stopped == ("past", INPUT_ON), str(stopped))
+    stopped = press(carrier, USE, now)
+    got = state()
+    check("the use key's press on a lying artefact within 2 m along the view: place 3 carries artefact 0, the "
+          "others lie; the input goes on into the game (patch 78's site)",
+          got["artefacts"][0] == ("carried", 3) and [a[0] for a in got["artefacts"][1:]] == ["lying"] * 2
+          and stopped == ("past", INPUT_ON), f"{got['artefacts']}, {stopped}")
+    press(carrier, 0, now)
+    look_at(carrier, placed[2])
+    press(carrier, USE, now)
+    look_at(players[5], placed[1])
+    press(players[5], USE, now)
+    got = state()
+    check("one at a time: a carrier's press on another lying artefact takes nothing; artefact 1 is place 5's",
+          got["artefacts"][0] == ("carried", 3) and got["artefacts"][1] == ("carried", 5)
+          and got["artefacts"][2][0] == "lying", str(got["artefacts"]))
+    # Place 5 lets it go (the Drop key): it lies over the ground under his feet (no physics world here: his feet).
+    feet = struct.unpack("<3f", run.emu.mem_read(players[5] + 0x43C, 12))
+    press(players[5], 0, now)
+    press(players[5], DROP, now + 10)
+    got = state()
+    check("the Drop key lets the carried artefact go: it lies drop_lift over the ground under him, its clock "
+          "the input's time", got["artefacts"][1] == ("lying", dropped(feet), now + 10),
+          f"{got['artefacts'][1]} against {feet}")
     run.battery_calls, run.notified = [], []
     for _ in range(20):
         now += 500
-        run.word(CORE + TIME, now)
-        run.call(0x2D1D20, args=(CORE + research.TICK_LIST, 500, now, 1))
-    moves = list(run.battery_calls)
-    _, _, blob = serialized()
-    got = decoded(blob)
+        step(now, 500)
+    got = state()
     put = run.read(statistics + EVENTS_AT + 0x1F8 * 3 + 20 * 6, 2)
     check("driven: the tick (dt, time) through the list's runner: the carrier's 10 s held, one put (event 20) "
-          "counted for him and told the scoreboard, nothing moved", got["held"][3] == 10000
+          "counted for him and told the scoreboard", got["held"][3] == 10000
           and sum(got["held"]) == 10000 and put == 1 and run.notified == [(statistics + LISTENER, 3, 20, 1)]
-          and moves == [], f"held {got['held'][3]}, put {put}, {run.notified}, {moves}")
-    run.battery_calls = []
+          and run.battery_calls == [], f"held {got['held'][3]}, put {put}, {run.notified}")
 
-    # 10. The lying batteries return 60 s after they were put, each at another
-    # spawner; the carried one stays.
+    # 10. A lying artefact returns 60 s after its clock, at another place.
+    returned = {}
     while now < START + 50 + RETURN_MS:
         now += 500
-        run.word(CORE + TIME, now)
-        run.call(0x2D1D20, args=(CORE + research.TICK_LIST, 500, now, 1))
-    returns = list(run.battery_calls)
-    moved_to = {c[1]: spots.index(tuple(round(v, 3) for v in c[2][12:15])) for c in returns if c[0] == "insert"}
-    check("60 s after they were put the two lying batteries are taken out and put at another spawner each, "
-          "turned as it is; the carried one stays (and its carrier's held time goes on: 60 s, six puts)",
-          [c[:2] for c in returns] == [("remove", 1), ("insert", 1), ("remove", 2), ("insert", 2)]
-          and all(moved_to[n] != placed[n] for n in (1, 2)) and moved_to[1] != moved_to[2]
-          and all(rotation_ok(c[2], SPAWNERS[moved_to[c[1]]][1]) for c in returns if c[0] == "insert")
-          and decoded(serialized()[2])["held"][3] == 60000
-          and run.read(statistics + EVENTS_AT + 0x1F8 * 3 + 20 * 6, 2) == 6,
-          f"{[c[:2] for c in returns]}, {placed} -> {moved_to}")
+        step(now, 500)
+    got = state()
+    two = got["artefacts"][2]
+    check("60 s after it was put the untouched artefact 2 lies at another place, the dropped one (its clock "
+          "the drop's) still where it fell; the carried one stays (and its carrier's held time goes on: 60 s, six "
+          "puts)", two[0] == "lying" and two[1] in spots and spots.index(two[1]) != placed[2]
+          and two[2] >= START + 50 + RETURN_MS - 500
+          and got["artefacts"][1] == ("lying", dropped(feet), START + 50 + 10)
+          and got["artefacts"][0] == ("carried", 3) and got["held"][3] == 60000
+          and run.read(statistics + EVENTS_AT + 0x1F8 * 3 + 20 * 6, 2) == 6, str(got["artefacts"]))
+    returned[2] = spots.index(two[1])
 
     # 11. The hud (update_player_icons' start, place 3 viewing): the held
-    # times and the lying batteries with their returns.
+    # times, the lying artefacts with their returns, the carriers.
     ui, holder, view, movie = run.allocate(0x400), run.allocate(0x200), run.allocate(0x10), run.allocate(0x40)
     run.word(ui + 0x18, game_world)
     run.word(ui + 8, holder)
@@ -560,28 +598,35 @@ def main():
     eip, _ = run.span(0x23AA10, ICONS_ON, {}, [0, ui] + [0] * 8)
     update = next((v for n, v in run.gfx if n == "root.catch_battery_update"), None)
     held = next((v for n, v in run.gfx if n == "root.catch_battery_held"), None)
-    lying = sorted(zip(update[5:5 + 3 * int(update[3]):3], update[6:5 + 3 * int(update[3]):3])) if update else []
-    want = sorted((spots[moved_to[n]][0], -spots[moved_to[n]][2]) for n in (1, 2))
-    check("the hud's frame: root.catch_battery_update (own 60 s, top 60 s, the goal 120 s, 2 lying, a return's "
-          "60 s; each lying battery at x, -z with its return's ms left, the third none) and "
-          "root.catch_battery_held (place 3's 60 s)",
-          eip == ICONS_ON and update is not None and len(update) == 14
-          and update[:5] == [60.0, 60.0, float(SECONDS_TO_WIN), 2.0, float(RETURN_MS)] and lying == want
-          and update[7] == update[10] == float(RETURN_MS - 500) and update[11:] == [0.0] * 3
-          and held is not None and len(held) == 20 and held[3] == 60 and sum(held) == 60, f"{update}, {held}")
+    offer = next((v for n, v in run.gfx if n == "root.show_artefact_offer"), None)
+    check("the hud's frame: root.catch_battery_update's 18 numbers (own 60 s, top 60 s, the goal 120 s, 2 "
+          "lying, a return's 60 s; each lying artefact at x, -z with its return's ms left, the third none; one "
+          "carried, by place 3), root.catch_battery_held (place 3's 60 s), no take offered to the carrier",
+          eip == ICONS_ON and update is not None and len(update) == 18
+          and update[:5] == [60.0, 60.0, float(SECONDS_TO_WIN), 2.0, float(RETURN_MS)]
+          and update[11:14] == [0.0] * 3 and update[14:] == [1.0, 3.0, 0.0, 0.0]
+          and held is not None and len(held) == 20 and held[3] == 60 and sum(held) == 60 and offer == [""],
+          f"{update}, {held}, {offer}")
+
+    # 11b. The minimap: an unspotted carrier listed for everyone; another enemy
+    # the game's own compare.
+    def minimap(r, player):
+        r.stopped = None
+        eip, _ = r.span(0x239505, MINIMAP_SHOWN, {UC_X86_REG_EAX: player, UC_X86_REG_ESI: 0}, [0] * 8)
+        return eip if r.stopped is None else r.stopped
+    run.word(carrier + 0x348, 0)
+    check("update_minimap_players' spotted test of the unspotted carrier: his dot listed (its shown exit)",
+          minimap(run, carrier) == MINIMAP_SHOWN, str(run.stopped))
+    check("and another enemy's the game's own compare", minimap(run, players[4]) == ("past", MINIMAP_ON))
 
     # 12. Slot 15 in play, slot 16 back through the snapshot's rules loop.
-    run.battery_calls = []
     before = len(run.came(("rule", 15)))
     eip, moved, blob = serialized()
     got = decoded(blob)
-    check("driven: slot 15 through the snapshot's rules loop 0x2D2661 in play: three in play, the carried one "
-          "unmasked, the two lying ones' own records (writer, 0) in order, m_size the bytes before it",
-          [c[:2] for c in run.came(("rule", 15))[before:]] == [(0x2D2681, writer)] and eip == 0x2D2688 and moved == 0
-          and got["batteries"] == 3 and got["mask"] == 0b110 and got["records"] == b"BATT\x01BATT\x02"
-          and got["size"] == len(blob) - 2 and run.battery_calls == [("serialize", 1, writer, 0),
-                                                                     ("serialize", 2, writer, 0)],
-          f"{got}, {run.battery_calls}")
+    check("driven: slot 15 through the snapshot's rules loop 0x2D2661 in play: three in play (one carried, "
+          "two lying), m_size the bytes before it, nothing else", [c[:2] for c in run.came(("rule", 15))[before:]]
+          == [(0x2D2681, writer)] and eip == 0x2D2688 and moved == 0 and len(got["artefacts"]) == 3
+          and got["length"] == len(blob) == 1 + 2 + 17 + 17 + 80 + 2 and got["size"] == len(blob) - 2, str(got))
 
     def deserialize(data):
         only_ours()
@@ -597,23 +642,31 @@ def main():
     before = len(run.came(("rule", 16)))
     eip, moved, read = deserialize(blob)
     reader = STACK + 0x6000 + 0x54
-    check("driven: slot 16 through the snapshot's rules loop 0x2D2B42: the reader and the dword, the lying "
-          "batteries' records through their own deserialize (reader, 0, dword), the cursor past the rule, the "
-          "same state", [c[:3] for c in run.came(("rule", 16))[before:]] == [(0x2D2B58, reader, 0x7E57)]
-          and eip == 0x2D2B5F and moved == 0 and read == len(blob)
-          and run.battery_calls == [("deserialize", 1, reader, 0, 0x7E57, b"BATT\x01"),
-                                    ("deserialize", 2, reader, 0, 0x7E57, b"BATT\x02")]
-          and serialized()[2] == blob, f"esp moved {moved}, read {read} of {len(blob)}, {run.battery_calls}")
+    check("driven: slot 16 through the snapshot's rules loop 0x2D2B42: the reader and the dword, the cursor "
+          "past the rule, the same state, no battery called",
+          [c[:3] for c in run.came(("rule", 16))[before:]] == [(0x2D2B58, reader, 0x7E57)]
+          and eip == 0x2D2B5F and moved == 0 and read == len(blob) and run.battery_calls == []
+          and serialized()[2] == blob, f"esp moved {moved}, read {read} of {len(blob)}")
 
-    # 13. A rollback to before the start: the world's batteries out of it.
+    # 13. A rollback to before the start, and back.
     eip, moved, read = deserialize(idle)
-    check("a world from before the start read back: the batteries in the world taken out, none in play",
-          eip == 0x2D2B5F and moved == 0 and read == len(idle)
-          and sorted(c[:2] for c in run.battery_calls) == [("remove", 1), ("remove", 2)]
-          and decoded(serialized()[2])["batteries"] == 0, str(run.battery_calls))
+    check("a world from before the start read back: none in play", eip == 0x2D2B5F and moved == 0
+          and read == len(idle) and state()["artefacts"] == [])
     eip, moved, read = deserialize(blob)
-    check("and the world in play again: the lying ones put back by their records, the same state",
-          read == len(blob) and serialized()[2] == blob, str(run.battery_calls))
+    check("and the world in play again: the same state", read == len(blob) and serialized()[2] == blob)
+
+    # 13b. A fallen carrier (alive no more, in the world): his artefact lies
+    # over the ground under him at the next step.
+    run.emu.mem_write(carrier + 0x33C, b"\x00")
+    feet = struct.unpack("<3f", run.emu.mem_read(carrier + 0x43C, 12))
+    now += 50
+    step(now)
+    got = state()
+    check("a carrier no longer alive: artefact 0 lies drop_lift over the ground under his feet, its clock the "
+          "step's; his held time stays", got["artefacts"][0] == ("lying", dropped(feet),
+                                                                 now) and got["held"][3] == 60000,
+          f"{got['artefacts'][0]} against {feet}")
+    run.emu.mem_write(carrier + 0x33C, b"\x01")
 
     # 14. The statistics' battery event (0x2F5570): with no battery rule
     # (+3198h 0) it returns at once; with one it goes on to the event
@@ -640,18 +693,12 @@ def main():
     check("the original reaches the manager without a rule too (what the site keeps out of reach)",
           statistics_event(old, False, 2)[0] == ("past", MANAGER_EVENT))
 
-    # 15. The minimap: the carrier listed for everyone (shown); another enemy
-    # the game's own compare.
-    def minimap(r, player):
-        r.stopped = None
-        eip, _ = r.span(0x239505, MINIMAP_SHOWN, {UC_X86_REG_EAX: player, UC_X86_REG_ESI: 0}, [0] * 8)
-        return eip if r.stopped is None else r.stopped
-    run.word(carrier + 0x348, 0)
-    check("update_minimap_players' spotted test of the unspotted carrier: his dot listed (its shown exit)",
-          minimap(run, carrier) == MINIMAP_SHOWN, str(run.stopped))
-    check("and another enemy's the game's own compare", minimap(run, players[4]) == ("past", MINIMAP_ON))
+    # 15. No carrier now: the fallen one's dot is the game's own compare.
+    check("with nobody carrying, the unspotted fallen carrier's dot is the game's own compare",
+          minimap(run, carrier) == ("past", MINIMAP_ON))
 
-    # 16. At the viewer's own take, no "bring the battery to your base".
+    # 16. At a viewer's own battery take (none in this mode): no "bring the
+    # battery to your base".
     def bring(r):
         r.messages = []
         eip, moved = r.span(BRING_SITE, BRING_ON, {UC_X86_REG_ESI: 0x5E5E}, [0] * 8)
@@ -669,7 +716,7 @@ def main():
     eip, moved, mark, shown = welcome(run)
     check("update_ui's welcome: the start line with the goal (2:00), 6 s, and the welcome marked shown",
           eip == WELCOME_ON and moved == 0 and mark == 1
-          and shown == [("root.set_parameterized_message", ["Hold a battery for 2:00 to win", 0x21, 0x14, 6000])],
+          and shown == [("root.set_parameterized_message", ["Hold an artifact for 2:00 to win", 0x21, 0x14, 6000])],
           str(shown))
 
     # 18. The match's scene left: the rule forgotten; the sites are the
@@ -682,15 +729,14 @@ def main():
     mine, theirs = bring(run), bring(old)
     check("then the take's message is shown as in the original (st_bring_item_to_base, 3 s)",
           mine == theirs and len(mine[2]) == 1 and mine[0] == BRING_ON, f"{mine} against {theirs}")
-    old_carrier, old_inventory = old.allocate(0x400), old.allocate(0x200)
-    old.word(old_carrier + 0x10C, old_inventory)
-    old.word(old_inventory + 0x178, 1)
-    check("and the carrier's dot the game's own compare, as in the original",
-          minimap(run, carrier) == ("past", MINIMAP_ON) == minimap(old, old_carrier))
+    look_at(players[6], returned[2])
+    stopped = press(players[6], USE, now)
+    check("and the use key is the game's again (nothing taken, the input goes on)", stopped == ("past", INPUT_ON))
     run.gfx = []
     run.span(0x23AA10, ICONS_ON, {}, [0, ui] + [0] * 8)
     check("and the hud is told nothing of ours", not any(n.startswith("root.catch_battery") for n, _ in run.gfx),
           str(run.gfx))
+    check("no battery object of the cook's was ever called", run.battery_calls == [], str(run.battery_calls))
     print(f"{sum(results)}/{len(results)} checks passed")
     sys.exit(0 if all(results) else 1)
 

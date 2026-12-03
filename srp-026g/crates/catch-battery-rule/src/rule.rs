@@ -1,27 +1,39 @@
-//! The rule's state and its one transition, a step of the world.
+//! The rule's state and its one transition.
+
+use artefact_hunt_rule::{Place, Position};
 
 use crate::params::{Limits, Params};
+use crate::place::choose;
 use crate::time::{HeldMs, Time};
-use crate::{MAX_BATTERIES, PLACES};
+use crate::{MAX_ARTEFACTS, ORIGIN, PLACES};
 
 /// Each 10 s of a place's held time counts one holding score event.
 pub const MARK_MS: u32 = 10_000;
 
+/// An artefact in play.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Artefact {
+    /// Still at `at` (a place of the map's, or where it was dropped), untouched since `since`: its
+    /// return's clock.
+    Lying { at: Position, since: Time },
+    /// A place has it.
+    Carried { by: Place },
+}
+
 /// The rule's state, the world's ([`crate::wire`]).
 ///
-/// The batteries in play are the first `batteries` of the rule's items; each
-/// keeps the last step it was carried or placed (its return's clock). Each
-/// place keeps its held time, never reset (as the kd stats keep its kills
-/// across a leave). Before the match's start no battery is in play.
+/// The artefacts in play are the first `count`; the rest of the list is never read. Each place
+/// keeps its held time, never reset (as the kd stats keep its kills across a leave). Before the
+/// match's start no artefact is in play.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rule {
-    pub(crate) batteries: u8,
-    pub(crate) touched: [Time; MAX_BATTERIES],
+    pub(crate) count: u8,
+    pub(crate) artefacts: [Artefact; MAX_ARTEFACTS],
     pub(crate) held: [HeldMs; PLACES],
 }
 
-/// Where the match is, by the native time rule: before play (waiting, the
-/// countdown), in play, or past the match's time.
+/// Where the match is, by the native time rule: before play (waiting, the countdown), in play, or
+/// past the match's time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Play {
     Before,
@@ -29,34 +41,8 @@ pub enum Play {
     TimeOut,
 }
 
-/// The places that carry a battery at a step: alive, in the world, a battery
-/// in their hands (bit `place`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Carriers(u32);
-
-impl Carriers {
-    pub const NONE: Carriers = Carriers(0);
-
-    pub fn with(self, place: u8) -> Carriers {
-        if usize::from(place) < PLACES { Carriers(self.0 | 1 << place) } else { self }
-    }
-
-    pub fn carries(self, place: usize) -> bool {
-        place < PLACES && self.0 & 1 << place != 0
-    }
-}
-
-/// A battery in play as the world has it at the step.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BatteryNow {
-    /// Someone has it (taking it, carrying it).
-    Held,
-    /// It lies in the world.
-    Lying,
-}
-
-/// What the rule reads of the world at a step (the rule's tick: after the
-/// time rule's, before the players').
+/// What the rule reads of the world at a step (the rule's tick: after the time rule's, before the
+/// players').
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Tick {
     pub now: Time,
@@ -65,25 +51,41 @@ pub struct Tick {
     pub play: Play,
     /// The places in the match.
     pub players: usize,
-    pub carriers: Carriers,
-    /// The batteries in play, by number (the rest is not read).
-    pub batteries: [BatteryNow; MAX_BATTERIES],
+    /// The match's seed (its options'): the places' draw.
+    pub seed: u32,
+    /// Each place's feet while it is alive and in the world.
+    pub living: [Option<Position>; PLACES],
+    /// The ground under a place that is in the world and not alive (asked for the carriers only:
+    /// where a dead carrier's artefact falls).
+    pub fallen: [Option<Position>; PLACES],
 }
 
-/// What the game does at a step.
+/// What happens to the rule.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Event {
+    /// A step of the world.
+    Tick(Tick),
+    /// `place` pressed Use with the view taking lying artefact `artefact` ([`Params::takes`]).
+    Take { place: Place, artefact: u8 },
+    /// `place` pressed Drop over `ground` (the ground under its feet).
+    Drop { place: Place, ground: Position, now: Time },
+}
+
+/// What the game does, or shows, after an event.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
-    /// Battery `battery` comes into play: into the world at a point.
-    Place { battery: u8 },
-    /// Battery `battery` lay untouched too long: out of the world and in at
-    /// another point.
-    Return { battery: u8 },
-    /// `place` crossed `marks` more 10 s marks of held time: as many holding
-    /// score events for its kit.
+    /// `place` crossed `marks` more 10 s marks of held time: as many holding score events for its
+    /// kit.
     Score { place: u8, marks: u8 },
+    /// Artefact `artefact` appeared at a place of the map (in play, or returned).
+    Appeared { artefact: u8 },
+    /// `by` took artefact `artefact` (the use key's press is the rule's).
+    Taken { artefact: u8, by: Place },
+    /// Artefact `artefact` was let go of where its carrier stood (the Drop key, a death).
+    Dropped { artefact: u8 },
 }
 
-/// The actions of one step, in order.
+/// The actions of one event, in order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Actions {
     list: [Option<Action>; Actions::MAX],
@@ -91,7 +93,7 @@ pub struct Actions {
 }
 
 impl Actions {
-    const MAX: usize = PLACES + 2 * MAX_BATTERIES;
+    const MAX: usize = PLACES + 2 * MAX_ARTEFACTS;
 
     const fn new() -> Actions {
         Actions { list: [None; Actions::MAX], len: 0 }
@@ -111,24 +113,42 @@ impl Actions {
 
 impl Rule {
     /// A match before its start.
-    pub const NEW: Rule = Rule { batteries: 0, touched: [Time::from_ms(0); MAX_BATTERIES], held: [HeldMs::ZERO; PLACES] };
+    pub const NEW: Rule = Rule {
+        count: 0,
+        artefacts: [Artefact::Lying { at: ORIGIN, since: Time::from_ms(0) }; MAX_ARTEFACTS],
+        held: [HeldMs::ZERO; PLACES],
+    };
 
-    /// The batteries in play.
-    pub fn batteries(&self) -> u8 {
-        self.batteries
+    /// The artefacts in play, by number.
+    pub fn artefacts(&self) -> &[Artefact] {
+        &self.artefacts[..usize::from(self.count)]
     }
 
-    /// Battery `battery`'s clock while it is in play.
-    pub fn touched(&self, battery: u8) -> Option<Time> {
-        (battery < self.batteries).then(|| self.touched[usize::from(battery)])
+    /// Artefact `artefact`, when it is in play.
+    pub fn artefact(&self, artefact: u8) -> Option<Artefact> {
+        self.artefacts().get(usize::from(artefact)).copied()
     }
 
-    /// The ms at `now` until battery `battery`, lying since its clock, returns
-    /// ([`Rule::step`] returns it at 0); none for a battery not in play. Read
-    /// by the hud alone.
-    pub fn return_left(&self, params: &Params, battery: u8, now: Time) -> Option<u32> {
-        let touched = self.touched(battery)?;
-        Some(params.return_after_ms().saturating_sub(now.since(touched)))
+    /// The artefact `place` carries.
+    pub fn carried_by(&self, place: Place) -> Option<u8> {
+        self.artefacts().iter().position(|artefact| *artefact == Artefact::Carried { by: place }).map(|at| at as u8)
+    }
+
+    /// The places that carry an artefact, by the artefacts' order.
+    pub fn carriers(&self) -> impl Iterator<Item = Place> + '_ {
+        self.artefacts().iter().filter_map(|artefact| match artefact {
+            Artefact::Carried { by } => Some(*by),
+            Artefact::Lying { .. } => None,
+        })
+    }
+
+    /// The ms at `now` until artefact `artefact`, lying, returns ([`Rule::step`] returns it at 0);
+    /// none for one not lying.
+    pub fn return_left(&self, params: &Params, artefact: u8, now: Time) -> Option<u32> {
+        match self.artefact(artefact)? {
+            Artefact::Lying { since, .. } => Some(params.return_after_ms().saturating_sub(now.since(since))),
+            Artefact::Carried { .. } => None,
+        }
     }
 
     /// `place`'s held time (none past the places).
@@ -146,13 +166,13 @@ impl Rule {
         self.held.iter().copied().max().unwrap_or(HeldMs::ZERO)
     }
 
-    /// A place held a battery for the goal: the match is decided.
+    /// A place held an artefact for the goal: the match is decided.
     pub fn reached(&self, limits: Limits) -> bool {
         self.top() >= limits.target()
     }
 
-    /// The winners (bit `place`): every place with the longest held time,
-    /// when someone held at all.
+    /// The winners (bit `place`): every place with the longest held time, when someone held at
+    /// all.
     pub fn winners(&self) -> u32 {
         let top = self.top();
         if top == HeldMs::ZERO {
@@ -161,46 +181,96 @@ impl Rule {
         (0..PLACES).filter(|&place| self.held[place] == top).fold(0, |mask, place| mask | 1 << place)
     }
 
-    /// One step: the held times of the carriers, the batteries' clocks, the
-    /// returns and the batteries that come into play. Nothing before play,
-    /// past the match's time or once a place reached the goal.
-    pub fn step(&mut self, params: &Params, tick: &Tick) -> Actions {
+    /// The one transition: the rule after `event`, and what the game does. Total over the events;
+    /// an event the state does not allow (a take of an artefact that does not lie, by a place that
+    /// carries one; a drop by a place that carries none) changes nothing.
+    pub fn step(&mut self, params: &Params, event: Event) -> Actions {
         let mut actions = Actions::new();
+        match event {
+            Event::Tick(tick) => self.tick(params, &tick, &mut actions),
+            Event::Take { place, artefact } => {
+                let lies = matches!(self.artefact(artefact), Some(Artefact::Lying { .. }));
+                if lies && self.carried_by(place).is_none() {
+                    self.artefacts[usize::from(artefact)] = Artefact::Carried { by: place };
+                    actions.push(Action::Taken { artefact, by: place });
+                }
+            }
+            Event::Drop { place, ground, now } => {
+                if let Some(artefact) = self.carried_by(place) {
+                    self.artefacts[usize::from(artefact)] = Artefact::Lying { at: params.dropped_at(ground), since: now };
+                    actions.push(Action::Dropped { artefact });
+                }
+            }
+        }
+        actions
+    }
+
+    /// A step: the carriers' held time, a fallen carrier's artefact on the ground under him, the
+    /// returns and the artefacts that come into play. Nothing before play, past the match's time
+    /// or once a place reached the goal.
+    fn tick(&mut self, params: &Params, tick: &Tick, actions: &mut Actions) {
         let limits = params.limits();
         if tick.play != Play::Playing || self.reached(limits) {
-            return actions;
+            return;
         }
-        for place in 0..PLACES {
-            if !tick.carriers.carries(place) {
-                continue;
-            }
-            let before = self.held[place];
-            let after = before.plus(tick.dt, limits.target());
-            self.held[place] = after;
-            let marks = after.ms() / MARK_MS - before.ms() / MARK_MS;
-            if marks > 0 {
-                actions.push(Action::Score { place: place as u8, marks: marks.min(u32::from(u8::MAX)) as u8 });
+        // A carrier gone from the world with it (a leave): it appears at another place.
+        let mut lost = [false; MAX_ARTEFACTS];
+        for number in 0..usize::from(self.count) {
+            let Artefact::Carried { by } = self.artefacts[number] else { continue };
+            if tick.living[by.index()].is_some() {
+                let before = self.held[by.index()];
+                let after = before.plus(tick.dt, limits.target());
+                self.held[by.index()] = after;
+                let marks = after.ms() / MARK_MS - before.ms() / MARK_MS;
+                if marks > 0 {
+                    actions.push(Action::Score { place: by.get(), marks: marks.min(u32::from(u8::MAX)) as u8 });
+                }
+            } else if let Some(ground) = tick.fallen[by.index()] {
+                self.artefacts[number] = Artefact::Lying { at: params.dropped_at(ground), since: tick.now };
+                actions.push(Action::Dropped { artefact: number as u8 });
+            } else {
+                lost[number] = true;
             }
         }
         if self.reached(limits) {
-            return actions;
+            return;
         }
-        for battery in 0..usize::from(self.batteries) {
-            match tick.batteries[battery] {
-                BatteryNow::Held => self.touched[battery] = tick.now,
-                BatteryNow::Lying if tick.now.since(self.touched[battery]) >= params.return_after_ms() => {
-                    self.touched[battery] = tick.now;
-                    actions.push(Action::Return { battery: battery as u8 });
-                }
-                BatteryNow::Lying => {}
+        for number in 0..usize::from(self.count) {
+            let due = match self.artefacts[number] {
+                Artefact::Lying { since, .. } => tick.now.since(since) >= params.return_after_ms(),
+                Artefact::Carried { .. } => lost[number],
+            };
+            if due {
+                self.appear(params, tick, number);
+                actions.push(Action::Appeared { artefact: number as u8 });
             }
         }
         let wanted = params.wanted(tick.players);
-        while self.batteries < wanted {
-            self.touched[usize::from(self.batteries)] = tick.now;
-            actions.push(Action::Place { battery: self.batteries });
-            self.batteries += 1;
+        while self.count < wanted {
+            // Drawn before it is in play: the lying ones it keeps away from are the others.
+            let number = usize::from(self.count);
+            self.appear(params, tick, number);
+            self.count += 1;
+            actions.push(Action::Appeared { artefact: number as u8 });
         }
-        actions
+    }
+
+    /// Artefact `number` at a place drawn among the map's: nobody living near, no lying artefact
+    /// (a returning one not where it lay).
+    fn appear(&mut self, params: &Params, tick: &Tick, number: usize) {
+        let mut near = [ORIGIN; PLACES + MAX_ARTEFACTS];
+        let mut len = 0;
+        let lying = self.artefacts().iter().filter_map(|artefact| match artefact {
+            Artefact::Lying { at, .. } => Some(*at),
+            Artefact::Carried { .. } => None,
+        });
+        for at in tick.living.iter().flatten().copied().chain(lying) {
+            near[len] = at;
+            len += 1;
+        }
+        let spawners = params.spawners();
+        if let Some(at) = choose(spawners, &near[..len], tick.seed, tick.now, number as u8).and_then(|index| spawners.get(index)) {
+            self.artefacts[number] = Artefact::Lying { at: *at, since: tick.now };
+        }
     }
 }

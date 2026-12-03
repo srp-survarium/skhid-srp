@@ -488,8 +488,8 @@ Time limit {0}: more points wins.	Vremensko ograničenje {0}: pobjeđuje više b
 Every player for himself.	Svatko za sebe.
 First to {0} kills wins.	Pobjeđuje prvi s {0} ubojstava.
 Time limit {0}: most kills wins.	Vremensko ograničenje {0}: pobjeđuje najviše ubojstava.
-Carry a battery: your held time counts, through deaths and drops.	Nosite bateriju: vrijeme držanja se broji i ostaje nakon smrti i gubitka baterije.
-First to hold a battery for {0} in all wins.	Pobjeđuje prvi tko zadrži bateriju ukupno {0}.
+Carry an artifact: your held time counts, through deaths and drops.	Nosite artefakt: vrijeme držanja se broji i ostaje nakon smrti i gubitka artefakta.
+First to hold an artifact for {0} in all wins.	Pobjeđuje prvi tko zadrži artefakt ukupno {0}.
 Time limit {0}: the longest held time wins.	Vremensko ograničenje {0}: pobjeđuje najdulje vrijeme s baterijom.
 Public rooms: each FFA card draws a version.	Javne sobe: svaka FFA karta izvlači inačicu.
 Private rooms: plain FFA only.	Privatne sobe: samo obični FFA.
@@ -1008,7 +1008,7 @@ Protective device: blackout	Zaštitni uređaj: zamračenje
 Free for all	Svatko za sebe
 Freeze Tag	Zamrzavanje
 Artifact Hunt	Lov na artefakt
-FFA: Catch the Battery	Svatko za sebe: Uhvati bateriju
+FFA: Catch the Artifact	Svatko za sebe: Uhvati artefakt
 FFA: Racket	Svatko za sebe: Reket
 FFA: Saloon	Svatko za sebe: Saloon
 FFA: Saloon (Winchester)	Svatko za sebe: Saloon (Winchester)

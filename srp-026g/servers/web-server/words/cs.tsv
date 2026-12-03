@@ -488,8 +488,8 @@ Time limit {0}: more points wins.	Časový limit {0}: vyhrává víc bodů.
 Every player for himself.	Každý sám za sebe.
 First to {0} kills wins.	Vyhrává první, kdo dosáhne {0} zabití.
 Time limit {0}: most kills wins.	Časový limit {0}: vyhrává nejvíc zabití.
-Carry a battery: your held time counts, through deaths and drops.	Nes baterii: čas jejího držení se počítá a zůstává i po smrti a ztrátě baterie.
-First to hold a battery for {0} in all wins.	Vyhrává první, kdo udrží baterii celkem {0}.
+Carry an artifact: your held time counts, through deaths and drops.	Nes artefakt: čas jeho držení se počítá a zůstává i po smrti a ztrátě artefaktu.
+First to hold an artifact for {0} in all wins.	Vyhrává první, kdo udrží artefakt celkem {0}.
 Time limit {0}: the longest held time wins.	Časový limit {0}: vyhrává nejdelší čas s baterií.
 Public rooms: each FFA card draws a version.	Veřejné místnosti: každá karta FFA losuje variantu.
 Private rooms: plain FFA only.	Soukromé místnosti: jen obyčejné FFA.
@@ -1008,7 +1008,7 @@ Protective device: blackout	Ochranné zařízení: výpadek
 Free for all	Každý proti každému
 Freeze Tag	Zmrazování
 Artifact Hunt	Lov na artefakt
-FFA: Catch the Battery	FFA: Chyť baterii
+FFA: Catch the Artifact	FFA: Chyť artefakt
 FFA: Racket	FFA: Rambajz
 FFA: Saloon	FFA: Saloon
 FFA: Saloon (Winchester)	FFA: Saloon (Winchester)

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Patch 270: Catch the Battery's cook, rule slots, tick and sites through the game's own callers (Unicorn).
+# Patch 270: Catch the Artifact (Catch the Battery until revision 81)'s cook, rule slots, tick and sites through the game's own callers (Unicorn).
 set -euo pipefail
 main=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
 exe=${SKHID_ORIGINAL_EXE:-$main/private/function-map/inputs/026g/survarium.exe}

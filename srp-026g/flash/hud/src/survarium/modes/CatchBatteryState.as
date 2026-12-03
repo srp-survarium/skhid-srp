@@ -1,18 +1,25 @@
 package survarium.modes
 {
-   // Catch the Battery (mode 19, docs/notes/catch-the-battery.md "The hud and the messages"): one
+   // Catch the Artifact (mode 19, docs/notes/catch-the-battery.md "The hud and the messages"): one
    // root.catch_battery_update, parsed once (parse: null for a call outside the contract's domains):
-   // the viewed place's held seconds, the most of any place, the target, the lying batteries (pos_x
-   // = x, pos_y = -z, as the game's minimap objects) and the ms until each returns elsewhere.
+   // the viewed place's held seconds, the most of any place, the target, the lying artefacts (pos_x
+   // = x, pos_y = -z, as the game's minimap objects) and the ms until each returns elsewhere, then
+   // the carried artefacts' carriers (roster places).
    public class CatchBatteryState
    {
-      // own, top, target, count, a return's whole ms; then three numbers a battery: x, y, ms left
+      // own, top, target, count, a return's whole ms; then three numbers an artefact: x, y, ms left;
+      // then the carried count and a roster place a carried artefact
       public static const HEAD:int = 5;
 
-      // The most batteries a match plays (a config's victory_items_count, the rule's MAX_BATTERIES).
+      // The most artefacts a match plays (a config's victory_items_count, the rule's MAX_BATTERIES).
       public static const MOST_BATTERIES:int = 3;
 
-      public static const VALUES:int = HEAD + 3 * MOST_BATTERIES;
+      public static const CARRIED:int = HEAD + 3 * MOST_BATTERIES;
+
+      public static const VALUES:int = CARRIED + 1 + MOST_BATTERIES;
+
+      // The roster's places (0..19).
+      public static const PLACES:int = 20;
 
       // The longest goal the rule takes, s (catch_battery_rule::Limits); its longest return too.
       public static const MOST_SECONDS:int = 3600;
@@ -25,6 +32,9 @@ package survarium.modes
       public var returnWhole:Number;
       // {x, y, left: ms until it returns at `received`, 0 with returnWhole}
       public var batteries:Array;
+
+      // The roster places that carry an artefact now, each once.
+      public var carriers:Array;
 
       // getTimer() when the call came: the returns count down from it.
       public var received:int;
@@ -53,6 +63,11 @@ package survarium.modes
          {
             var at:int = HEAD + 3 * i;
             s.batteries.push({x:Number(values[at]),y:Number(values[at + 1]),left:Number(values[at + 2])});
+         }
+         s.carriers = [];
+         for(i = 0; i < int(values[CARRIED]); i++)
+         {
+            s.carriers.push(int(values[CARRIED + 1 + i]));
          }
          return s;
       }
@@ -110,6 +125,29 @@ package survarium.modes
             {
                return "battery " + i + "'s return";
             }
+         }
+         var carried:Number = Number(values[CARRIED]);
+         if(carried < 0 || carried != Math.floor(carried) || count + carried > MOST_BATTERIES)
+         {
+            return "the carried count";
+         }
+         var seen:Object = {};
+         for(i = 0; i < MOST_BATTERIES; i++)
+         {
+            var place:Number = Number(values[CARRIED + 1 + i]);
+            if(i >= carried)
+            {
+               if(place != 0)
+               {
+                  return "carrier " + i + " past the count";
+               }
+               continue;
+            }
+            if(place < 0 || place >= PLACES || place != Math.floor(place) || seen[place])
+            {
+               return "carrier " + i;
+            }
+            seen[place] = true;
          }
          return null;
       }

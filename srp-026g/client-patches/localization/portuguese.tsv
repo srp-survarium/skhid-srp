@@ -2573,8 +2573,8 @@ st_finish_match_mode_05_loser_message	Derrota. O time inimigo completou a pesqui
 st_finish_match_mode_05_winner_message	Vitória! Sua equipe concluiu a pesquisa de atividade anômala
 st_finish_match_mode_08_loser_message	Derrota. Você não tem o maior número de eliminações
 st_finish_match_mode_08_winner_message	Vitória! Você tem mais eliminações
-st_finish_match_mode_19_loser_message	Derrota. Alguém segurou a bateria por mais tempo que você
-st_finish_match_mode_19_winner_message	Vitória! Você segurou a bateria por mais tempo
+st_finish_match_mode_19_loser_message	Derrota. Alguém segurou o artefato por mais tempo que você
+st_finish_match_mode_19_winner_message	Vitória! Você segurou o artefato por mais tempo
 st_first_weapon_action	Arma 1
 st_fix	Concerto
 st_fn_fnc_description	Rifle de assalto belga, munição: 5.56x45. Desenvolvido pela FN Herstal nos anos 1970 e adotado pelo exército belga; versões licenciadas servem na Suécia e na Indonésia. Possui modo de disparo único e automático.
@@ -2927,8 +2927,8 @@ st_mode_12_description	Congele todos os adversários para vencer a rodada. Fique
 st_mode_12_name	Pique-Congela
 st_mode_13_description	Encontre o artefato "Brilho da Floresta" e leve-o para a sua base. Artefatos para vencer: {mode/parameters/score}.
 st_mode_13_name	Caça ao Artefato
-st_mode_19_description	Cada um por si. O tempo em que você carrega uma bateria conta e não se perde com a morte nem ao perder a bateria. Vence quem primeiro segurar uma bateria por 2:00 no total; se o tempo acabar, vence quem a segurou por mais tempo.
-st_mode_19_name	FFA: Pegue a bateria
+st_mode_19_description	Cada um por si. O tempo em que você carrega um artefato conta e não se perde com a morte nem ao perder o artefato. Vence quem primeiro segurar um artefato por tempo suficiente no total; se o tempo acabar, vence quem o segurou por mais tempo. Segundos a segurar: {mode/parameters/seconds_to_win}.
+st_mode_19_name	FFA: Pegue o artefato
 st_modification_screen_edit_decal_hint	Para alterar o tamanho e a posição de um decalque, clique nele
 st_modification_screen_hint	Arraste uma camuflagem ou um decalque de seu inventário para o slot de modificação do item
 st_modified	Melhorado
@@ -4264,7 +4264,7 @@ st_srp_microphone	Microfone
 st_srp_microphone_default	Padrão
 st_srp_mode_artefact_hunt	Caça ao Artefato
 st_srp_mode_blackout	Pegue a Bateria: blecaute
-st_srp_mode_catch_the_battery	FFA: Pegue a bateria
+st_srp_mode_catch_the_battery	FFA: Pegue o artefato
 st_srp_mode_chargers	Pegue a Bateria: carregadores
 st_srp_mode_cowboy	FFA: Saloon
 st_srp_mode_cowboy_winchester	FFA: Saloon (Winchester)
@@ -4617,7 +4617,7 @@ st_stamina_spending_speed_name	Resistência
 st_start_chat_action	Chat
 st_start_match_welcome_message	Encontre baterias e entregue-as à sua base!
 st_start_match_welcome_message_13	Caça ao Artefato. Leve o artefato para a base da sua equipe
-st_start_match_welcome_message_19	FFA: Pegue a bateria. Segure uma bateria por %1$s para vencer
+st_start_match_welcome_message_19	FFA: Pegue o artefato. Segure um artefato por %1$s para vencer
 st_start_match_welcome_message_2	Localize e preteja as estações com as baterias!
 st_start_match_welcome_message_3	Elimine o maior número de inimigos possível!
 st_start_match_welcome_message_5	Ache e capture as Unidades de Pesquisa!
