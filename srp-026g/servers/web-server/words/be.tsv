@@ -725,6 +725,7 @@ Base	База	hunt
 Feet	Ступні	parts
 m/s	м/с	unit
 HP/s	АЗ/с	unit
+built in	убудаваная	regeneration
 active	актыўны
 passive	пасіўны
 Damage ×{damage}, penetration ×{pierce}, before armour: lower penetration makes the armour stop more.	Шкода ×{damage}, бранябойнасць ×{pierce}, да брані: з меншай бранябойнасцю браня спыняе больш.

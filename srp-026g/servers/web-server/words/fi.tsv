@@ -725,6 +725,7 @@ Base	Tukikohta	hunt
 Feet	Jalkaterät	parts
 m/s	m/s	unit
 HP/s	HP/s	unit
+built in	sisäänrakennettu	regeneration
 active	aktiivinen
 passive	passiivinen
 Damage ×{damage}, penetration ×{pierce}, before armour: lower penetration makes the armour stop more.	Vahinko ×{damage}, panssarinläpäisy ×{pierce}, ennen panssaria: pienemmällä läpäisyllä panssari pysäyttää enemmän.

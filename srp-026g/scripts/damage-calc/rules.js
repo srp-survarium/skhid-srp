@@ -186,11 +186,16 @@ const RULES = (() => {
   return {
     card, artefactCard, hinted, stepsRow, skillRow,
     // What the picks add up to: the kit's regeneration bonuses (each slot's
-    // grade and the boosters carried: speed in one sum, seconds on the delay,
-    // a share on the limit) and each skill's ranks times its step.
+    // grade, one a piece there can carry, rolled or built in, and the boosters
+    // carried: speed in one sum, seconds on the delay, a share on the limit)
+    // and each skill's ranks times its step.
     recoveryKit(pick = {}) {
       const kit = { speed: 0, delay_s: 0, limit: 0 };
-      for (const id of Object.values(pick.gear || {})) kit.speed += (((REC.gear || {}).grades || []).find(g => g.id === id) || { value: 0 }).value;
+      const gear = REC.gear || { slots: [], grades: [] };
+      for (const s of gear.slots) {
+        const id = (pick.gear || {})[s.slot];
+        if (s.grades.includes(id)) kit.speed += gear.grades.find(g => g.id === id).value;
+      }
       for (const [key, b] of Object.entries(REC.boosters || {}))
         if ((pick.boosters || {})[key]) for (const k of ["speed", "delay_s", "limit"]) kit[k] += b[k] || 0;
       for (const key of ["metabolism", "strong_bones", "medical_training", "take_cover", "fast_bandaging"]) {
