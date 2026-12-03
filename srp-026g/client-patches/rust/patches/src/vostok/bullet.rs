@@ -66,6 +66,12 @@ impl<'t> BulletRay<'t> {
         }
     }
 
+    /// The first flight of a visible Instagib round. Quiet rollback bullets produce no beam.
+    pub fn shows_laser(&self) -> bool {
+        // SAFETY: the live bullet at this ray callback.
+        unsafe { read(self.bullet.quiet()) == 0 && self.segment() == 0 && super::instagib::laser_round(self.bullet) }
+    }
+
     /// The bullet's id.
     pub fn id(&self) -> u32 {
         // SAFETY: the bullet is alive for the hook.

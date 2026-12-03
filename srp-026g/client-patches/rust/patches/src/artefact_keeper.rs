@@ -112,6 +112,15 @@ pub fn gift(skills: Skills, place: u8, standing: Standing, containers: Container
     }
 }
 
+/// Four distinct registered Spring objects per place. The world's activation
+/// mark prevents a reload or a later life from issuing an object twice.
+fn starting_springs(place: u8, pool: impl Iterator<Item = Registered>) -> impl Iterator<Item = ArtefactId> {
+    let count = artefact_carry::keeper::SPRINGS_PER_PLACE;
+    pool.filter(|item| item.kind == Kind::Spring)
+        .skip(usize::from(place) * count).take(count)
+        .filter(|item| item.history == History::Unused).map(|item| item.id)
+}
+
 /// The register_artefacts entry (0x31B8E0): the map's Keeper pool, as the core world numbers it.
 pub fn on_register(ctx: &mut Context<'_>) -> Flow<NoExit> {
     crate::vostok::keeper::register(ctx);
@@ -122,6 +131,16 @@ pub fn on_register(ctx: &mut Context<'_>) -> Flow<NoExit> {
 pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(recipient) = Recipient::at_tick(ctx) else { return Flow::Continue };
     let skills = recipient.skills();
+    if skills.instagib() {
+        if recipient.containers() == Containers::Free && matches!(recipient.standing(), Standing::Started { .. }) {
+            for id in starting_springs(recipient.place(), recipient.pool()) {
+                if !recipient.give(id) { break; }
+                line(&[Text("instagib: place "), Dec(recipient.place().into()),
+                    Text(" takes Spring id "), Dec(id.get().into())]);
+            }
+        }
+        return Flow::Continue;
+    }
     // Only a Keeper's tick reads the match (time rule, statistics, containers, the pool).
     if !skills.keeper() {
         return Flow::Continue;
@@ -189,6 +208,19 @@ mod tests {
             at(34, Kind::Spring, History::Given),
             at(35, Kind::Spring, History::Unused),
         ]
+    }
+
+    #[test]
+    fn four_reserved_springs_for_every_place_including_late_arrivals() {
+        let pool = (0..120u8).map(|id| Registered {
+            id: ArtefactId::parse(id).unwrap(),
+            kind: if id < 40 { Kind::Onyx } else { Kind::Spring },
+            history: if id == 116 { History::Given } else { History::Unused },
+        });
+        let ids = |place| starting_springs(place, pool.clone()).map(ArtefactId::get).collect::<Vec<_>>();
+        assert_eq!(ids(0), [40, 41, 42, 43]);
+        assert_eq!(ids(1), [44, 45, 46, 47]);
+        assert_eq!(ids(19), [117, 118, 119]);
     }
 
     const KEEPER: u32 = 8;

@@ -1,0 +1,455 @@
+{
+ "_about": "Instagib copies of the eligible Free for All layouts (maps_dict 700..707, each the copy of the map its srp_instagib_of names; not Station, which plays Racket only). The ordinary projects keep their world object tables. Each Instagib project has 80 Springs for 20 places and fits the 128-object native artefact table. The rifle fires with the SVD's shot (v069d/weapons/svd, and svd_m in third person, a composite with its distance layers; queue 2), not the electric anomaly hit pack ffa-instagib@2 gives it (the owner, 2026-12-03: the firing sound is annoying); the sound is the two set_string values.",
+ "copy": [
+  {
+   "files": "projects/v010b_cs_mp_firestation/day_8/client_project",
+   "from": "projects/v010b_cs_mp_firestation/day_8/client_project",
+   "to": "projects/v010b_cs_mp_firestation/day_i/client_project"
+  },
+  {
+   "files": "gameplay/game_modes/ffa/v010b_cs_mp_firestation_day_8.options",
+   "from": "gameplay/game_modes/ffa/v010b_cs_mp_firestation_day_8.options",
+   "to": "gameplay/game_modes/instagib/v010b_cs_mp_firestation_day_8.options"
+  },
+  {
+   "files": "projects/v010b_cs_mp_bath/day_8/client_project",
+   "from": "projects/v010b_cs_mp_bath/day_8/client_project",
+   "to": "projects/v010b_cs_mp_bath/day_i/client_project"
+  },
+  {
+   "files": "gameplay/game_modes/ffa/v010b_cs_mp_bath_day_8.options",
+   "from": "gameplay/game_modes/ffa/v010b_cs_mp_bath_day_8.options",
+   "to": "gameplay/game_modes/instagib/v010b_cs_mp_bath_day_8.options"
+  },
+  {
+   "files": "projects/v010b_cs_mp_military_1/day_8/client_project",
+   "from": "projects/v010b_cs_mp_military_1/day_8/client_project",
+   "to": "projects/v010b_cs_mp_military_1/day_i/client_project"
+  },
+  {
+   "files": "gameplay/game_modes/ffa/v010b_cs_mp_military_1_day_8.options",
+   "from": "gameplay/game_modes/ffa/v010b_cs_mp_military_1_day_8.options",
+   "to": "gameplay/game_modes/instagib/v010b_cs_mp_military_1_day_8.options"
+  },
+  {
+   "files": "projects/v010b_cs_training_camp/day_8/client_project",
+   "from": "projects/v010b_cs_training_camp/day_8/client_project",
+   "to": "projects/v010b_cs_training_camp/day_i/client_project"
+  },
+  {
+   "files": "gameplay/game_modes/ffa/v010b_cs_training_camp_day_8.options",
+   "from": "gameplay/game_modes/ffa/v010b_cs_training_camp_day_8.options",
+   "to": "gameplay/game_modes/instagib/v010b_cs_training_camp_day_8.options"
+  },
+  {
+   "files": "projects/v021d_level_05/day_8/client_project",
+   "from": "projects/v021d_level_05/day_8/client_project",
+   "to": "projects/v021d_level_05/day_i/client_project"
+  },
+  {
+   "files": "gameplay/game_modes/ffa/v021d_level_05_day_8.options",
+   "from": "gameplay/game_modes/ffa/v021d_level_05_day_8.options",
+   "to": "gameplay/game_modes/instagib/v021d_level_05_day_8.options"
+  },
+  {
+   "files": "projects/level_08/day_8/client_project",
+   "from": "projects/level_08/day_8/client_project",
+   "to": "projects/level_08/day_i/client_project"
+  },
+  {
+   "files": "gameplay/game_modes/ffa/level_08_day_8.options",
+   "from": "gameplay/game_modes/ffa/level_08_day_8.options",
+   "to": "gameplay/game_modes/instagib/level_08_day_8.options"
+  },
+  {
+   "files": "projects/level_08/evening_8/client_project",
+   "from": "projects/level_08/evening_8/client_project",
+   "to": "projects/level_08/evening_i/client_project"
+  },
+  {
+   "files": "gameplay/game_modes/ffa/level_08_evn_8.options",
+   "from": "gameplay/game_modes/ffa/level_08_evn_8.options",
+   "to": "gameplay/game_modes/instagib/level_08_evn_8.options"
+  },
+  {
+   "files": "projects/v032a_level_09/day_8/client_project",
+   "from": "projects/v032a_level_09/day_8/client_project",
+   "to": "projects/v032a_level_09/day_i/client_project"
+  },
+  {
+   "files": "gameplay/game_modes/ffa/level_09_day_8.options",
+   "from": "gameplay/game_modes/ffa/level_09_day_8.options",
+   "to": "gameplay/game_modes/instagib/level_09_day_8.options"
+  }
+ ],
+ "add_value": [
+  {
+   "files": [
+    "gameplay/game_modes/instagib/v010b_cs_mp_firestation_day_8.options"
+   ],
+   "table": "mode",
+   "key": "srp_instagib_of",
+   "value": 39
+  },
+  {
+   "files": [
+    "gameplay/game_modes/instagib/v010b_cs_mp_bath_day_8.options"
+   ],
+   "table": "mode",
+   "key": "srp_instagib_of",
+   "value": 42
+  },
+  {
+   "files": [
+    "gameplay/game_modes/instagib/v010b_cs_mp_military_1_day_8.options"
+   ],
+   "table": "mode",
+   "key": "srp_instagib_of",
+   "value": 43
+  },
+  {
+   "files": [
+    "gameplay/game_modes/instagib/v010b_cs_training_camp_day_8.options"
+   ],
+   "table": "mode",
+   "key": "srp_instagib_of",
+   "value": 44
+  },
+  {
+   "files": [
+    "gameplay/game_modes/instagib/v021d_level_05_day_8.options"
+   ],
+   "table": "mode",
+   "key": "srp_instagib_of",
+   "value": 112
+  },
+  {
+   "files": [
+    "gameplay/game_modes/instagib/level_08_day_8.options"
+   ],
+   "table": "mode",
+   "key": "srp_instagib_of",
+   "value": 160
+  },
+  {
+   "files": [
+    "gameplay/game_modes/instagib/level_08_evn_8.options"
+   ],
+   "table": "mode",
+   "key": "srp_instagib_of",
+   "value": 161
+  },
+  {
+   "files": [
+    "gameplay/game_modes/instagib/level_09_day_8.options"
+   ],
+   "table": "mode",
+   "key": "srp_instagib_of",
+   "value": 163
+  }
+ ],
+ "set_entry": [
+  {
+   "file": "projects/v010b_cs_mp_firestation/day_i/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "srp/artefact_keeper/pool"
+   },
+   "from": {
+    "artefacts[2]/dict_id": 74,
+    "artefacts[2]/count": 20
+   },
+   "to": {
+    "artefacts[2]/count": 80
+   }
+  },
+  {
+   "file": "projects/v010b_cs_mp_bath/day_i/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "srp/artefact_keeper/pool"
+   },
+   "from": {
+    "artefacts[2]/dict_id": 74,
+    "artefacts[2]/count": 20
+   },
+   "to": {
+    "artefacts[2]/count": 80
+   }
+  },
+  {
+   "file": "projects/v010b_cs_mp_military_1/day_i/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "srp/artefact_keeper/pool"
+   },
+   "from": {
+    "artefacts[2]/dict_id": 74,
+    "artefacts[2]/count": 20
+   },
+   "to": {
+    "artefacts[2]/count": 80
+   }
+  },
+  {
+   "file": "projects/v010b_cs_training_camp/day_i/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "srp/artefact_keeper/pool"
+   },
+   "from": {
+    "artefacts[2]/dict_id": 74,
+    "artefacts[2]/count": 20
+   },
+   "to": {
+    "artefacts[2]/count": 80
+   }
+  },
+  {
+   "file": "projects/v021d_level_05/day_i/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "srp/artefact_keeper/pool"
+   },
+   "from": {
+    "artefacts[2]/dict_id": 74,
+    "artefacts[2]/count": 20
+   },
+   "to": {
+    "artefacts[2]/count": 80
+   }
+  },
+  {
+   "file": "projects/level_08/day_i/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "srp/artefact_keeper/pool"
+   },
+   "from": {
+    "artefacts[2]/dict_id": 74,
+    "artefacts[2]/count": 20
+   },
+   "to": {
+    "artefacts[2]/count": 80
+   }
+  },
+  {
+   "file": "projects/level_08/evening_i/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "srp/artefact_keeper/pool"
+   },
+   "from": {
+    "artefacts[2]/dict_id": 74,
+    "artefacts[2]/count": 20
+   },
+   "to": {
+    "artefacts[2]/count": 80
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/day_i/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "srp/artefact_keeper/pool"
+   },
+   "from": {
+    "artefacts[2]/dict_id": 74,
+    "artefacts[2]/count": 20
+   },
+   "to": {
+    "artefacts[2]/count": 80
+   }
+  }
+ ],
+ "add_entry": [
+  {
+   "files": "gameplay/db_static_dictionaries",
+   "list": "maps_dict",
+   "after": {
+    "id": 39
+   },
+   "like": {
+    "id": 39
+   },
+   "values": {
+    "id": 700,
+    "cfg_mode_name": "instagib/v010b_cs_mp_firestation_day_8.options"
+   }
+  },
+  {
+   "files": "gameplay/db_static_dictionaries",
+   "list": "maps_dict",
+   "after": {
+    "id": 42
+   },
+   "like": {
+    "id": 42
+   },
+   "values": {
+    "id": 701,
+    "cfg_mode_name": "instagib/v010b_cs_mp_bath_day_8.options"
+   }
+  },
+  {
+   "files": "gameplay/db_static_dictionaries",
+   "list": "maps_dict",
+   "after": {
+    "id": 43
+   },
+   "like": {
+    "id": 43
+   },
+   "values": {
+    "id": 702,
+    "cfg_mode_name": "instagib/v010b_cs_mp_military_1_day_8.options"
+   }
+  },
+  {
+   "files": "gameplay/db_static_dictionaries",
+   "list": "maps_dict",
+   "after": {
+    "id": 44
+   },
+   "like": {
+    "id": 44
+   },
+   "values": {
+    "id": 703,
+    "cfg_mode_name": "instagib/v010b_cs_training_camp_day_8.options"
+   }
+  },
+  {
+   "files": "gameplay/db_static_dictionaries",
+   "list": "maps_dict",
+   "after": {
+    "id": 112
+   },
+   "like": {
+    "id": 112
+   },
+   "values": {
+    "id": 704,
+    "cfg_mode_name": "instagib/v021d_level_05_day_8.options"
+   }
+  },
+  {
+   "files": "gameplay/db_static_dictionaries",
+   "list": "maps_dict",
+   "after": {
+    "id": 160
+   },
+   "like": {
+    "id": 160
+   },
+   "values": {
+    "id": 705,
+    "cfg_mode_name": "instagib/level_08_day_8.options"
+   }
+  },
+  {
+   "files": "gameplay/db_static_dictionaries",
+   "list": "maps_dict",
+   "after": {
+    "id": 161
+   },
+   "like": {
+    "id": 161
+   },
+   "values": {
+    "id": 706,
+    "cfg_mode_name": "instagib/level_08_evn_8.options"
+   }
+  },
+  {
+   "files": "gameplay/db_static_dictionaries",
+   "list": "maps_dict",
+   "after": {
+    "id": 163
+   },
+   "like": {
+    "id": 163
+   },
+   "values": {
+    "id": 707,
+    "cfg_mode_name": "instagib/level_09_day_8.options"
+   }
+  }
+ ],
+ "replace_string": [
+  {
+   "files": "gameplay/game_modes/instagib/v010b_cs_mp_firestation_day_8.options",
+   "from": "v010b_cs_mp_firestation/day_8",
+   "to": "v010b_cs_mp_firestation/day_i"
+  },
+  {
+   "files": "gameplay/game_modes/instagib/v010b_cs_mp_bath_day_8.options",
+   "from": "v010b_cs_mp_bath/day_8",
+   "to": "v010b_cs_mp_bath/day_i"
+  },
+  {
+   "files": "gameplay/game_modes/instagib/v010b_cs_mp_military_1_day_8.options",
+   "from": "v010b_cs_mp_military_1/day_8",
+   "to": "v010b_cs_mp_military_1/day_i"
+  },
+  {
+   "files": "gameplay/game_modes/instagib/v010b_cs_training_camp_day_8.options",
+   "from": "v010b_cs_training_camp/day_8",
+   "to": "v010b_cs_training_camp/day_i"
+  },
+  {
+   "files": "gameplay/game_modes/instagib/v021d_level_05_day_8.options",
+   "from": "v021d_level_05/day_8",
+   "to": "v021d_level_05/day_i"
+  },
+  {
+   "files": "gameplay/game_modes/instagib/level_08_day_8.options",
+   "from": "level_08/day_8",
+   "to": "level_08/day_i"
+  },
+  {
+   "files": "gameplay/game_modes/instagib/level_08_evn_8.options",
+   "from": "level_08/evening_8",
+   "to": "level_08/evening_i"
+  },
+  {
+   "files": "gameplay/game_modes/instagib/level_09_day_8.options",
+   "from": "v032a_level_09/day_8",
+   "to": "v032a_level_09/day_i"
+  }
+ ],
+ "set": [
+  {
+   "file": "gameplay/items/weapons/wpn_barrett_instagib.options",
+   "path": "states/fire/sounds/first_view[0][0]",
+   "from": 258,
+   "to": 257
+  },
+  {
+   "file": "gameplay/items/weapons/wpn_barrett_instagib.options",
+   "path": "states/fire/sounds/third_view[0][0]",
+   "from": 258,
+   "to": 257
+  },
+  {
+   "file": "gameplay/items/weapons/wpn_barrett_instagib.options",
+   "path": "states/fire/sounds/simultaneous_sounds_queue_size",
+   "from": 6,
+   "to": 2
+  }
+ ],
+ "set_string": [
+  {
+   "file": "gameplay/items/weapons/wpn_barrett_instagib.options",
+   "path": "states/fire/sounds/first_view[0][1]",
+   "from": "anomalies/electric_rand_anom_hit",
+   "to": "v069d/weapons/svd"
+  },
+  {
+   "file": "gameplay/items/weapons/wpn_barrett_instagib.options",
+   "path": "states/fire/sounds/third_view[0][1]",
+   "from": "anomalies/electric_rand_anom_hit",
+   "to": "v069d/weapons/svd_m"
+  }
+ ]
+}

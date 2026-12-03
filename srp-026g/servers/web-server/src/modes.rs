@@ -160,6 +160,7 @@ fn anchor(mode: LobbyMode) -> &'static str {
         LobbyMode::Plain(GameMode::FreezeTag) => "freeze-tag",
         LobbyMode::Plain(GameMode::ArtefactHunt) => "artifact-hunt",
         LobbyMode::Plain(GameMode::CatchTheBattery) => "catch-the-battery",
+        LobbyMode::Instagib => "instagib",
         LobbyMode::Racket => "racket",
         LobbyMode::Cowboy(Variation::Colt) => "saloon",
         LobbyMode::Cowboy(Variation::WinchesterAndColt) => "saloon-winchester",
@@ -425,6 +426,7 @@ fn named_item(lang: Lang, name: &str) -> Option<String> {
 /// A free-for-all's version's rules.
 fn version_rules(lang: Lang, mode: LobbyMode) -> Vec<String> {
     match mode {
+        LobbyMode::Instagib => vec![escape(&modifiers::text(lang, "st_srp_instagib_desc"))],
         LobbyMode::Racket => {
             let gun = |gun: Gun| escape(&item_name(lang, Arms::shared(gun).gun()));
             let up_to = (1..=u8::MAX)
@@ -520,6 +522,7 @@ fn versions(lang: Lang, out: &mut String) {
     let _ = write!(out, "<h3 class=mode-versions>{}</h3>", lang.t("Versions"));
     for (mode, pick) in [
         (LobbyMode::Plain(GameMode::FreeForAll), Pick::Plain),
+        (LobbyMode::Instagib, Pick::Instagib),
         (LobbyMode::Racket, Pick::Racket),
         (LobbyMode::Cowboy(Variation::Colt), Pick::Cowboy(Variation::Colt)),
         (

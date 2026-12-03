@@ -82,6 +82,7 @@ pub struct Death {
     /// one last (`hit_count` of them).
     pub hits: [Hit; RECENT],
     pub hit_count: usize,
+    pub pin: Option<Shot>,
     /// What the player wore and carried, kg on each part.
     pub load: [f32; PARTS],
     /// How fast the player moved just before the death.
@@ -108,6 +109,7 @@ impl Death {
                 blow: None,
             }; RECENT],
             hit_count: 0,
+            pin: None,
             load: [0.0; PARTS],
             velocity: Vec3::ZERO,
         }
@@ -647,6 +649,7 @@ impl Corpses {
                     headwear: death.headwear,
                     stood_on: death.stood_on,
                     hits: &death.hits[..death.hit_count.min(RECENT)],
+                    pin: death.pin,
                     load: death.load,
                     velocity: death.velocity,
                 };

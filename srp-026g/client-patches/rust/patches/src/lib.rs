@@ -41,6 +41,7 @@ mod raw {
 pub mod vostok;
 
 pub mod ragdoll;
+pub mod instagib;
 pub mod blackout;
 pub mod artefact_hunt;
 pub mod catch_battery;

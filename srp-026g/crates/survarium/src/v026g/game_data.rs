@@ -980,6 +980,7 @@ fn init_with(data: GameData) -> Result<&'static GameData, GameDataError> {
     super::keeper::check(data)?;
     super::racket::check(data)?;
     super::cowboy::check(data)?;
+    super::instagib::check(data)?;
     super::roulette::check(data)?;
     super::pistols::check(data)?;
     log::info!(

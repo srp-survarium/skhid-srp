@@ -8,6 +8,7 @@ pub mod bot_skills;
 pub mod catch_battery;
 pub mod damage;
 pub mod cowboy;
+pub mod instagib;
 pub mod dictionary;
 pub mod faces;
 pub mod drops;

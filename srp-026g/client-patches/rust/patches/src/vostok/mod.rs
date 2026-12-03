@@ -32,6 +32,7 @@ pub mod baker;
 pub mod aim;
 pub mod breadcrumbs;
 pub mod bullet;
+pub mod instagib;
 pub mod explosion;
 pub mod files;
 pub mod footstep;

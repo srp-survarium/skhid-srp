@@ -298,6 +298,9 @@ struct State {
     rounds: [Option<Round>; MAX_PLACES],
     /// Native killing-hit classification, scoped to each place's current life.
     deaths: [Option<(DeathKey, headwear::FatalHit)>; MAX_PLACES],
+    pins: [Option<(DeathKey, Shot)>; MAX_PLACES],
+    /// What `SKHID_INSTAGIB_LOG` has said of each place's wall pin.
+    pin_logs: [PinLog; MAX_PLACES],
     trace: TraceState,
     shots: Shots,
 }
@@ -316,6 +319,8 @@ static STATE: Lock<State> = Lock::new(State {
     moving: [Moving { at: Vec3::ZERO, velocity: Vec3::ZERO, known: false }; MAX_PLACES],
     rounds: [None; MAX_PLACES],
     deaths: [None; MAX_PLACES],
+    pins: [None; MAX_PLACES],
+    pin_logs: [PinLog::Quiet; MAX_PLACES],
     trace: TraceState::Closed,
     shots: Shots { log: ShotLog::new(), pushes: [None; PUSHES], living: [None; LIVING_HITS] },
 });
@@ -340,7 +345,17 @@ impl<'t> GameLevel<'t> {
 }
 
 impl Level for GameLevel<'_> {
+    fn wall(&mut self, shot: &Shot) -> Sweep {
+        self.trace(shot.from, shot.end(), 0.0, 0x14, 0x0a)
+    }
+
     fn sweep(&mut self, from: Vec3, to: Vec3, radius: f32) -> Sweep {
+        self.trace(from, to, radius, LEVEL_GROUP, LEVEL_MASK)
+    }
+}
+
+impl GameLevel<'_> {
+    fn trace(&mut self, from: Vec3, to: Vec3, radius: f32, group: u32, mask: u32) -> Sweep {
         let Some(world) = &self.world else { return Sweep::Deferred };
         if self.rays == 0 {
             return Sweep::Deferred;
@@ -350,7 +365,7 @@ impl Level for GameLevel<'_> {
         let Some(direction) = along.direction() else { return Sweep::Clear };
         let origin = [from.x, from.y, from.z];
         let direction = [direction.x, direction.y, direction.z];
-        match world.ray_test(origin, direction, along.length() + radius, LEVEL_GROUP, LEVEL_MASK) {
+        match world.ray_test(origin, direction, along.length() + radius, group, mask) {
             None => Sweep::Clear,
             Some(hit) => Sweep::Hit { point: vec3(hit.point), normal: vec3(hit.normal) },
         }
@@ -459,6 +474,25 @@ fn pushed(living: &Living, client: &NetworkClient<'_>) -> Hit {
 }
 
 /// Record the native death event without changing simulation state.
+pub fn on_fatal_hit(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if let Some((place, life, shot)) = crate::vostok::instagib::fatal_hit(ctx) {
+        if let Some(shot) = shot.filter(|_| crate::instagib::logging(ctx.thread())) {
+            use crate::instagib::point;
+            use crate::vostok::log::{Piece::{Dec, Text}, line_of};
+            let d = shot.direction;
+            line_of(&[&[Text("instagib: place "), Dec(u32::from(place)), Text(" killed by a laser round at")],
+                      &point([shot.from.x, shot.from.y, shot.from.z]), &[Text(", along (x100)")],
+                      &point([d.x, d.y, d.z])]);
+        }
+        STATE.with(ctx.thread(), |state| {
+            if let Some(pin) = state.pins.get_mut(usize::from(place)) {
+                *pin = shot.map(|shot| (life, shot));
+            }
+        });
+    }
+    Flow::Continue
+}
+
 pub fn on_killed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some((place, life, hit)) = headwear::killed(ctx) {
         STATE.with(ctx.thread(), |state| {
@@ -533,10 +567,12 @@ fn step(state: &mut State, client: Option<&NetworkClient<'_>>, thread: &Thread) 
         for place in 0..count {
             let Some(player) = client.player(place as u32) else {
                 state.deaths[place] = None;
+                state.pins[place] = None;
                 continue;
             };
             if !player.inserted() || player.alive() {
                 state.deaths[place] = None;
+                state.pins[place] = None;
             }
             physics = physics.or(player.physics_world());
             // this frame's bullets in this player (its hit model's body)
@@ -569,8 +605,11 @@ fn step(state: &mut State, client: Option<&NetworkClient<'_>>, thread: &Thread) 
                 m.at = at;
                 m.known = at.is_finite();
             }
-            let (s, index) = seen(&player, thread, &state.recent[place], &state.moving[place],
+            let (mut s, index) = seen(&player, thread, &state.recent[place], &state.moving[place],
                                   state.deaths[place], state.time);
+            if let Seen::Dead(ref mut death) = s {
+                death.pin = state.pins[place].filter(|(life, _)| *life == death.key).map(|(_, shot)| shot);
+            }
             seen_places[place] = s;
             players[place] = Some((player, index));
             if local_place == Some(place) {
@@ -579,9 +618,13 @@ fn step(state: &mut State, client: Option<&NetworkClient<'_>>, thread: &Thread) 
         }
     }
     state.deaths[count..].fill(None);
+    state.pins[count..].fill(None);
     let frame = Frame { dt, up: UP, places: &seen_places[..count], local: local.map(|(p, _)| p) };
     let mut level = GameLevel { world: physics, rays: RAYS_A_FRAME };
     state.corpses.step(&frame, &mut level);
+    if crate::instagib::logging(thread) {
+        log_pins(state);
+    }
     for (place, r) in state.corpses.started() {
         trace_line(&mut state.trace, thread, |w| {
             w.text("death,");
@@ -1059,5 +1102,101 @@ mod tests {
         // the STALKER maps' bushes, collision a step's ray alone meets
         // (group 30h, mask 8): a body falls through their leaves
         assert!(!meets(8, 0x20));
+    }
+}
+
+/// How far `SKHID_INSTAGIB_LOG` has followed a place's death's wall pin:
+/// nothing yet, its pin held since `at` (the step's time, s) with its 1 s
+/// line written or not, or all said.
+#[derive(Clone, Copy, PartialEq)]
+enum PinLog {
+    Quiet,
+    Pinned { death: DeathKey, at: f32, second: bool },
+    Said { death: DeathKey },
+}
+
+/// The wall pins' lines (`SKHID_INSTAGIB_LOG`): what each Instagib death's
+/// ray found, the pinned part's distance from where it is held 1 s and 5 s
+/// after, and a pin the corpse lost (started without it, or gone early).
+fn log_pins(state: &mut State) {
+    use ::ragdoll::corpse::Slot;
+    use ::ragdoll::ragdoll::{Miss, WallPin};
+    use crate::instagib::centimetres;
+    use crate::vostok::log::{Piece::{Dec, Text}, line};
+    for place in 0..MAX_PLACES {
+        let log = state.pin_logs[place];
+        let (death, pin) = match state.corpses.place(place) {
+            Corpse::Body { death, slot } => match state.corpses.slot(slot) {
+                Slot::Ragdoll { ragdoll, .. } | Slot::Settled { ragdoll, .. } => (death, Some(ragdoll.pin())),
+                Slot::Dying { .. } | Slot::Free => (death, None),
+            },
+            Corpse::Alive | Corpse::Canned { .. } => {
+                if let PinLog::Pinned { at, .. } = log {
+                    let [_, s] = centimetres(state.time - at);
+                    line(&[Text("instagib: place "), Dec(place as u32), Text("'s pinned body gone after "), s,
+                           Text(" cs (its player back, or its slot taken)")]);
+                }
+                state.pin_logs[place] = PinLog::Quiet;
+                continue;
+            }
+        };
+        let Some((pin, drift, _)) = pin else { continue };
+        let place_text = [Text("instagib: place "), Dec(place as u32)];
+        let drift_cm = drift.map_or([Text(""), Dec(0)], centimetres);
+        state.pin_logs[place] = match (log, pin) {
+            (PinLog::Said { death: d }, _) | (PinLog::Pinned { death: d, .. }, _) if d != death => PinLog::Quiet,
+            (PinLog::Said { .. }, _) => log,
+            (_, WallPin::Seeking { .. }) => log,
+            (PinLog::Quiet, WallPin::Free) => {
+                if state.pins[place].is_some_and(|(life, _)| life == death) {
+                    line(&[place_text[0], place_text[1], Text(": a fatal Instagib hit's pin, but the body started without it")]);
+                }
+                PinLog::Said { death }
+            }
+            (PinLog::Quiet, WallPin::Missed { part, miss }) => {
+                let (why, cm) = match miss {
+                    Miss::Clear => ("nothing within the shot's 4 m", [Text(""), Dec(0)]),
+                    Miss::Flat { distance, .. } => ("a floor or ceiling at (cm)", centimetres(distance)),
+                    Miss::Away { distance, .. } => ("a surface the shot does not go into, at (cm)", centimetres(distance)),
+                };
+                let up = match miss { Miss::Flat { up, .. } => centimetres(up), Miss::Away { along, .. } => centimetres(along), Miss::Clear => [Text(""), Dec(0)] };
+                line(&[place_text[0], place_text[1], Text(": no pin of its "), Text(part_name(part)), Text(", "), Text(why),
+                       Text(" "), cm[0], cm[1], Text("; normal's part along up or the shot (x100) "), up[0], up[1]]);
+                PinLog::Said { death }
+            }
+            (PinLog::Quiet, WallPin::Attached { part, wall, .. }) => {
+                let [ws, w] = centimetres(wall);
+                line(&[place_text[0], place_text[1], Text(": its "), Text(part_name(part)), Text(" pinned to a wall "), ws, w,
+                       Text(" cm along the shot; now "), drift_cm[0], drift_cm[1], Text(" cm from it")]);
+                PinLog::Pinned { death, at: state.time, second: false }
+            }
+            (PinLog::Pinned { at, second: false, .. }, WallPin::Attached { .. }) if state.time - at >= 1.0 => {
+                line(&[place_text[0], place_text[1], Text(": 1 s on, the pinned part "), drift_cm[0], drift_cm[1],
+                       Text(" cm from where it is held")]);
+                PinLog::Pinned { death, at, second: true }
+            }
+            (PinLog::Pinned { at, second: true, .. }, WallPin::Attached { .. }) if state.time - at >= 5.0 => {
+                line(&[place_text[0], place_text[1], Text(": 5 s on, the pinned part "), drift_cm[0], drift_cm[1],
+                       Text(" cm from where it is held")]);
+                PinLog::Said { death }
+            }
+            (PinLog::Pinned { .. }, WallPin::Attached { .. }) => log,
+            (PinLog::Pinned { .. }, _) => {
+                line(&[place_text[0], place_text[1], Text(": the pin was let go")]);
+                PinLog::Said { death }
+            }
+        };
+    }
+}
+
+fn part_name(part: Part) -> &'static str {
+    match part {
+        Part::Pelvis => "pelvis",
+        Part::Torso => "torso",
+        Part::Head => "head",
+        Part::LeftThigh | Part::RightThigh => "thigh",
+        Part::LeftShin | Part::RightShin => "shin",
+        Part::LeftUpperArm | Part::RightUpperArm => "upper arm",
+        Part::LeftForearm | Part::RightForearm => "forearm",
     }
 }

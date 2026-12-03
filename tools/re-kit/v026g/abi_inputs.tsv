@@ -2896,6 +2896,7 @@ va	name	location	role	basis
 0x002d9ae0	survarium::base_player::hit	stack+12	bodypart descriptor	inferred
 0x002d9b90	survarium::base_player::hit_impl	stack+4	player receiver	inferred
 0x002d9b90	survarium::base_player::hit_impl	stack+8	hit_info record	inferred
+0x002d9b90	survarium::base_player::hit_impl	EBX, EDI and [EBP-4] at 0x2D9EDC	the fatal hit after generate_hit_event: EBX the victim, EDI the hit_info (world point +24h), [EBP-4] the bullet or null	observed
 0x002d9b90	survarium::base_player::hit_impl	[EBP-4] at 0x2D9EFC	the killing bullet or 0 (+1Ch velocity LIKELY)	observed
 0x002d9b90	survarium::base_player::hit_impl	[EBP+0Ch] at 0x2D9EFC	the hit_info (+0 part-name pointer, +24h world hit point, +44h killer place); the victim is EBX; nothing of the last hit is kept on the player	observed
 0x002da4b0	survarium::base_player::computed_head_transform	EAX	the player	observed
@@ -2982,7 +2983,7 @@ va	name	location	role	basis
 0x002e3a10	survarium::weapon_core::can_sprint	ECX	whole weapon receiver	inferred
 0x002e3a70		ECX		auto
 0x002e3a70	survarium::weapon_core::can_jump	ECX	the weapon_core (its state machine's current state at +330h)	observed
-0x002e3aa0		ECX		auto
+0x002e3aa0	survarium::weapon_core::can_aim	ECX	live weapon core; +8 user, +278h state data; EAX returns 0 at 0x2E3AF3 or 1 at 0x2E3AED	verified
 0x002e3b00	survarium::weapon_core::state_ended_pred	ECX	the weapon_core (its current state at +330h)	observed
 0x002e3b10	survarium::weapon_core::switch_pending	ECX	the weapon_core (its current state at +330h)	observed
 0x002e3b40	survarium::weapon_core::hide_to_show_pred	ECX	the weapon_core (its current state at +330h)	observed
@@ -4869,7 +4870,7 @@ va	name	location	role	basis
 0x002da170	survarium::base_player::generate_killed_event	entry ESP+8	the killer's place (0FFh: none)	observed
 0x002da170	survarium::base_player::generate_killed_event	entry ESP+0Ch	the hit's bone name (brain or face: a headshot)	observed
 0x002da170	survarium::base_player::generate_killed_event	entry ESP+10h	the hit's damage source (+224h its icon)	observed
-0x002da170	survarium::base_player::generate_killed_event	entry ESP+14h	the killing bullet or 0 (hit_impl's [ebp-4]; +84h its segments, +88h its reflections, +40h its damage parameters)	observed
+0x002da170	survarium::base_player::generate_killed_event	entry ESP+14h	the killing bullet or 0 (kept in EBP at 0x2DA3DF; hit_impl's [ebp-4]; +84h its segments, +88h its reflections, +40h its damage parameters)	observed
 0x00237c70	survarium::game_world_ui::on_player_killed	entry ESP+4	the hud	observed
 0x00237c70	survarium::game_world_ui::on_player_killed	entry ESP+8	the victim's place	observed
 0x00237c70	survarium::game_world_ui::on_player_killed	entry ESP+0Ch	the killer's place (0FFh: the victim)	observed

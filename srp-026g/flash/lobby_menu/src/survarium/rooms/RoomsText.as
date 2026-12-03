@@ -35,6 +35,7 @@ package survarium.rooms
             "14": "st_srp_mode_roulette_low",
             "15": "st_srp_mode_roulette_mid",
             "16": "st_srp_mode_roulette_high",
+            "17": "st_srp_mode_instagib",
             "18": "st_srp_mode_pistols"
         };
         // maps_dict's map_weather_id: 1 day, 2 rain, 3 evening, 4 night, 5 prerain.

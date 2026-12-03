@@ -1,0 +1,61 @@
+{
+  "format_version": 1,
+  "id": "ffa-instagib",
+  "donor_build": "0.69d0",
+  "weapons": [{
+    "name": "barrett_instagib",
+    "dict_id": 4800,
+    "donor_item": "barrett",
+    "config": "gameplay/items/weapons/wpn_barrett_instagib.options",
+    "template": "gameplay/items/weapons/wpn_svd.options",
+    "base_cost": 0,
+    "ammo": [4801],
+    "set": {
+      "parameters.faction": 0,
+      "parameters.faction_affinity": 0,
+      "parameters.drop_weight": 0,
+      "parameters.match_making_level": 0,
+      "parameters.item_level": 0,
+      "parameters.bullet_damage": 100.0,
+      "parameters.bullet_pierce": 1.0,
+      "parameters.min_damage_amount": 1.0,
+      "parameters.magazine_capacity": 10,
+      "parameters.rounds_per_minute": 40,
+      "parameters.base_dispersion": 0.0,
+      "dispersion.base_dispersion": 0.0,
+      "dispersion.max_dispersion": 0,
+      "dispersion.one_shoot_dispersion_amount": 0,
+      "dispersion.reload_dispersion_amount": 0,
+      "states.fire.sounds.first_view.0.0": 258,
+      "states.fire.sounds.first_view.0.1": "anomalies/electric_rand_anom_hit",
+      "states.fire.sounds.third_view.0.0": 258,
+      "states.fire.sounds.third_view.0.1": "anomalies/electric_rand_anom_hit",
+      "ui_desc.text_descriptions.name": "st_srp_instagib_rifle",
+      "ui_desc.text_descriptions.description": "st_srp_instagib_desc"
+    },
+    "from_template": ["parameters", "user_animations", "weapon_affinities", "particles", "recoil", "recoil_animations", "dispersion", "breath_vibration"],
+    "lobby_icon": {"row": 19, "col": 7, "donor_png": "flash_movies/textures/ui_icons/items/weapons/weapon_5_7.png"},
+    "kill_feed": {"icon": 8}
+  }],
+  "ammo_items": [{
+    "name": "ammo_instagib",
+    "dict_id": 4801,
+    "config": "gameplay/items/weapons/ammo/ammo_instagib.options",
+    "template": "gameplay/items/weapons/ammo/ammo_12.7x54_vps.options",
+    "base_cost": 0,
+    "set": {
+      "parameters.clip_size": 10,
+      "parameters.drop_weight": 0,
+      "data.muzzle_speed": 30000,
+      "data.air_resistance": 0,
+      "data.ricochet_chance": 0.0,
+      "data.dispersion": 0,
+      "data.pierce_dispersion_angle": 0,
+      "data.mass": 0.002,
+      "data.tracer": false,
+      "ui_desc.ammo_indicator_name": "st_srp_instagib_rounds",
+      "ui_desc.text_descriptions.name": "st_srp_instagib_rounds",
+      "ui_desc.text_descriptions.description": "st_srp_instagib_desc"
+    }
+  }]
+}

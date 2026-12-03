@@ -769,11 +769,9 @@ A free-for-all card of the rooms' vote may be a twist of the mode (the owner, 20
 FFA variation, which replaces all sniper rifles and all silent weapons with ak-12"): the same map,
 rules, spawns, pay and results, every kit's guns changed by the server.
 
-- **No maps of their own.** The match options' map id is one byte (`static_info.md`) and the owner
-  keeps the free ids for maps ("there should be enough map slots", "we will add more maps in the
-  future"): a twist is no `maps_dict` row, no config, no content. `survarium::v026g::twist::Played`
-  is what a match plays: a map, and on a free-for-all's a twist or none (no other mode's map can
-  hold one).
+- Racket, Roulette and Saloon reuse the FFA project. Instagib needs a larger
+  Spring pool, so its cards load paired projects using extended map IDs above
+  255. Those layouts use the same geometry and respawn points as their FFA maps.
 - **Where:** in the server's rooms (Play's, the open ones) alone, each free-for-all card of a
   vote (any card; all three in a pool of free-for-alls alone) draws its twist after its map,
   by its share (`twist::SHARES`, `twist::draw`, armed for the room). Since 2026-12-02 (the owner,
@@ -783,6 +781,9 @@ rules, spawns, pay and results, every kit's guns changed by the server.
   - plain Free for all 20 % (25 from 2026-11-27, the owner, of Pistols: "take 5% from roulette and
     5% from FFA normal"; 30 from 2026-11-22, 50 and 40 before Roulette), **Racket** 20 % (30
     before 2026-12-02);
+  - **Instagib** 5 % on a map with a paired Instagib layout ("Barrett Instagib" below), taken from
+    the plain share (plain 15 % there, 20 % on every other map; the 11-24 design: 5 of the plain
+    share);
   - **Roulette** 20 % (`ffa-roulette.md`; 25 from 2026-11-27, 30 from 2026-11-22): a level band
     the room allows and one hand of three kits of it, every player's;
   - **Catch the Battery** 20 % since 2026-12-02 (`catch-the-battery.md`), "FFA: Catch the Battery":
@@ -827,6 +828,7 @@ rules, spawns, pay and results, every kit's guns changed by the server.
     comes as often as any free-for-all map, always twisted; drawing the twist first would have left
     it out of half the free-for-all cards (the plain ones), and every other map's twist shares stay
     as they are. Of all free-for-all cards, plain falls from 20 % to about 19.4 % (one map in 33).
+    Military Warehouses has a paired Instagib layout, so Instagib takes its 5 there too.
   - A private room's free-for-all is plain (below), and it holds such a map as any other and plays
     it plain (the owner, 2026-11-27: "this is because we removed FFA from them, which is fine for
     pub lobbies, not for private ones"; from 2026-11-22 to then the create window did not list it
@@ -1388,3 +1390,59 @@ validator, altering the archive, or deleting a test.
 The final combined arena also passes both registered native suites:
 `executable-report-native` (99.0 s, `b72e22547cd3`) and `ffa-native`
 (243.1 s, `6fc5c9897ae6`), including FFA, late joining and world round trips.
+
+### Barrett Instagib
+
+An Instagib vote shows lobby mode 17 and plays free-for-all scoring. Five of
+the plain card's shares go to Instagib where the game data defines a paired
+layout (eight maps: Fire Station, Bath, Military Warehouses, Training Camp,
+v021d level 05, level 08 day and evening, London level 09; not Station,
+which plays Racket only). Every kit gets the same hip-fired Barrett, three
+ten-round magazines and four native Springs, including a late joiner's kit.
+Exe patch 280 (`instagib.rs`; maps_dict 700..707 are the paired layouts). A fatal
+shot anchors the struck part of the ragdoll when its path meets a static
+wall within four metres. Open space and floors leave the ragdoll free.
+
+The owner, 2026-12-03: "ragdoll there needs fixing and sounds are annoying",
+"firing laser gun sound we added", "there are no tracers too", "ragdoll look
+from numbers, bodies don't properly get stuck on walls from shots".
+
+- **The shot** is the SVD's (`v069d/weapons/svd`, `svd_m` in third person:
+  the composite with its close and distant layers, queue 2), set by
+  `content-edit/ffa-instagib-1.json` over pack ffa-instagib's electric
+  anomaly hit (`anomalies/electric_rand_anom_hit`: nine takes of 0.73 to
+  1.38 s, volume_k 1.7, the anomaly distance preset, the same take near and
+  far, queue 6). Another sound is those two strings.
+- **The beam** was a one-pixel depth-tested debug line for 125 ms (the ammo's
+  native tracer is off: at 30,000 m/s it would not be seen). It is two
+  crossed ribbons along the shot, 0.6 cm wide at the gun and 3.5 cm from 2 m
+  on, with a bright core line, drawn for 400 ms (full for 150 ms, then
+  fading), in every game that simulates the shot (`bullet.ray_traced`,
+  drawn at `render.debug_lines`).
+- **`SKHID_INSTAGIB_LOG=on`** (read once; off, nothing): srp_patches.log
+  gets each beam made (bullet, ends, length), the render frame it is first
+  drawn in and the frames it was drawn, each fatal laser hit (place, point,
+  direction), what its wall pin's ray found (the part pinned and the wall's
+  distance, or why none: nothing within 4 m, a floor or ceiling, a surface
+  the shot does not go into) and the pinned part's distance from where it is
+  held 1 s and 5 s on, a pin the body started without, and a pinned body
+  gone early.
+
+The selectable FFA projects keep their existing object tables. An Instagib
+card loads the paired project named in the game data, with four distinct
+Spring objects reserved for each of twenty places. The native world stores
+inventory ownership and artifact activation history. The same history
+prevents a restored world from issuing the artifacts a second time.
+
+A local Fire Station replay started with two players. The native client
+reported Spring IDs 40–43 for place 0 and 44–47 for place 1. A diagnostic
+build of the same hooks observed a Barrett firing ray and a segment submitted
+to the renderer. In a controlled native replay, two players spawned in front
+of a Fire Station wall. The first shot killed its target and the ragdoll
+found the vertical wall behind the impact. With the SVD hip-fire multiplier,
+sway and recoil removed from the laser, repeat shots followed the same line.
+The ragdoll solver test covers the near wall, distant wall,
+floor, and open-space cases. A separate local room delivered the same
+Fire Station project and three roster places to its clients. Across the 215
+recordings in the local corpus, every recording retained its previous counts
+of accepted, refused and unchecked worlds.

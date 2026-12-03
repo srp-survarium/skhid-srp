@@ -417,6 +417,8 @@ pub struct MapMode {
     pub resources_count: u32,
     /// A free-for-all: the kills that win (`kills_to_win`, 30).
     pub kills_to_win: u32,
+    /// The ordinary FFA map whose Instagib card loads this separate Spring pool.
+    pub instagib_of: Option<MapId>,
     /// What an open room's card on a free-for-all plays (srp's `mode.srp_twists_only`, refused on
     /// another mode's config): the plain mode or any version, any but the plain mode (`true`, a
     /// twist or Catch the Battery; the owner,
@@ -1092,6 +1094,11 @@ impl MapMode {
                 "`srp_twists_only` is a free-for-all's, and it is mode {rule_mode}"
             )));
         }
+        let instagib_of = mode.get("srp_instagib_of").map(|value| {
+            value.as_i32().and_then(|n| u16::try_from(n).ok()).map(MapId::new)
+                .filter(|base| game_mode == GameMode::FreeForAll && *base != id)
+                .ok_or_else(|| ConfigError("srp_instagib_of must name another FFA map".into()))
+        }).transpose()?;
         let artefact_hunt = match rule_mode {
             RuleMode::ArtefactHunt => Some(&*Box::leak(Box::new(artefact_hunt_params(mode)?))),
             _ => None,
@@ -1145,6 +1152,7 @@ impl MapMode {
             tickets_count: int(p, "tickets_count")?,
             resources_count: int(p, "resources_count")?,
             kills_to_win: int(p, "kills_to_win")?,
+            instagib_of,
             open_play,
             artefact_hunt,
             catch_battery,
@@ -1264,7 +1272,7 @@ pub fn map_mode(id: MapId) -> Option<&'static MapMode> {
 
 /// Every id a match may use, by id.
 pub fn playable() -> impl Iterator<Item = &'static MapMode> {
-    all().iter().filter(|map| map.is_playable())
+    all().iter().filter(|map| map.is_playable() && map.instagib_of.is_none())
 }
 
 /// `entries` in the order the rooms' create window lists them, each told by `of` as its map's

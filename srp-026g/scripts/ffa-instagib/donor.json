@@ -1,0 +1,9 @@
+{
+  "format_version": 1,
+  "guns": {
+    "barrett": {
+      "rig": "donor",
+      "separable": ["barrettm82_i08x14_muzzlebrake"]
+    }
+  }
+}

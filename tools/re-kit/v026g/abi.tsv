@@ -1278,7 +1278,7 @@ va	name	source	ret_cleanup	result
 0x002e3a10	survarium::weapon_core::can_sprint	manual	0	
 0x002e3a70		auto	0	
 0x002e3a70	survarium::weapon_core::can_jump	manual	0	AL 1 when the current state's id ([[ECX+330h]+124h]) is 3 idle, 4 reload or 6 chamber a round; 0 while it fires (5), shows (1) or hides (2)
-0x002e3aa0		auto	0	
+0x002e3aa0	survarium::weapon_core::can_aim	manual	0	ECX weapon core; returns EAX 0 or 1, plain ret
 0x002e3b00	survarium::weapon_core::state_ended_pred	manual	0	AL the source state's animation-ended flag (state+12Dh)
 0x002e3b10	survarium::weapon_core::switch_pending	manual	0	AL 1 when the current and target active object differ (player+128h != +12Ch) and the selector (weapon+278h) has +2Bh set
 0x002e3b40	survarium::weapon_core::hide_to_show_pred	manual	0	AL 1 when the hide state has ended and no switch is pending with the selector ready

@@ -4096,6 +4096,9 @@ st_srp_hud_voice_muted	Голас заглушаны
 st_srp_hud_voice_not_muted	Галасавы чат недаступны
 st_srp_hud_voice_unmute	Уключыць голас
 st_srp_hud_voice_unmuted	Голас уключаны
+st_srp_instagib_desc	Усе пачынаюць з лазернай вінтоўкай Barrett і чатырма Спружынамі. Страляйце ад сцягна. Адно траплянне забівае і можа прыбіць цэль да сцяны.
+st_srp_instagib_rifle	Barrett M82 Instagib
+st_srp_instagib_rounds	Лазерныя зарады
 st_srp_inv_ammo_range	Далёкасць
 st_srp_inv_bullet_speed	Хуткасць кулі
 st_srp_inv_defuse_time	Час абясшкоджвання
@@ -4262,6 +4265,7 @@ st_srp_mode_cowboy	FFA: Салун
 st_srp_mode_cowboy_winchester	FFA: Салун (Вінчэстар)
 st_srp_mode_free_for_all	Усе супраць усіх
 st_srp_mode_freeze_tag	Замарозка
+st_srp_mode_instagib	FFA: Instagib
 st_srp_mode_pistols	FFA: Пісталеты
 st_srp_mode_protective_device	Ахоўная прылада
 st_srp_mode_racket	FFA: Двіж

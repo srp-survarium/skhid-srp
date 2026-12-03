@@ -4096,6 +4096,9 @@ st_srp_hud_voice_muted	Ääni mykistetty
 st_srp_hud_voice_not_muted	Puhechat ei käytettävissä
 st_srp_hud_voice_unmute	Poista äänen mykistys
 st_srp_hud_voice_unmuted	Äänen mykistys poistettu
+st_srp_instagib_desc	Jokainen aloittaa Barrett-laserkiväärillä ja neljällä Jousella. Ammu lonkalta. Yksi osuma tappaa ja voi naulita kohteen seinään.
+st_srp_instagib_rifle	Barrett M82 Instagib
+st_srp_instagib_rounds	Laserkennot
 st_srp_inv_ammo_range	Kantama
 st_srp_inv_bullet_speed	Luodin nopeus
 st_srp_inv_defuse_time	Purkuaika
@@ -4262,6 +4265,7 @@ st_srp_mode_cowboy	FFA: Saluuna
 st_srp_mode_cowboy_winchester	FFA: Saluuna (Winchester)
 st_srp_mode_free_for_all	Kaikki kaikkia vastaan
 st_srp_mode_freeze_tag	Jäädytys
+st_srp_mode_instagib	FFA: Instagib
 st_srp_mode_pistols	FFA: Pistoolit
 st_srp_mode_protective_device	Suojalaite
 st_srp_mode_racket	FFA: Meteli
