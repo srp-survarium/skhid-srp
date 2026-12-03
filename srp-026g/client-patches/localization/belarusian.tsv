@@ -501,6 +501,7 @@ st_buy_premium_with_discount	Купіце зараз са зніжкай!
 st_buy_profile_confirmation_text	Стварыць новага персанажа?
 st_buy_profile_price_text	Кошт стварэння:
 st_buy_treasure_maps	Купіць карту
+st_camo_atlas_abyssal	Бездань
 st_camo_atlas_ahegao_brushstrokes	Мазкі ахэгао
 st_camo_atlas_all_terrain	Любая мясцовасць
 st_camo_atlas_amber_circuit	Бурштынавая схема
@@ -587,6 +588,7 @@ st_camo_atlas_frost_splinter	Марозныя асколкі
 st_camo_atlas_garnet_broken_grid	Гранатавая ламаная сетка
 st_camo_atlas_garnet_rosette	Гранатавыя разеткі
 st_camo_atlas_garnet_shard	Гранатавы асколак
+st_camo_atlas_girih_star	Зорка гірых
 st_camo_atlas_glacial_stone_chip	Ледавіковая каменная крошка
 st_camo_atlas_glacial_tiger_stripe	Ледавіковая тыгравая паласа
 st_camo_atlas_glacial_watercolor	Ледавіковая акварэль
@@ -594,6 +596,8 @@ st_camo_atlas_glacier_cut	Ледавіковая аплікацыя
 st_camo_atlas_graphite_broken_grid	Графітавая ламаная сетка
 st_camo_atlas_graphite_rosette	Графітавыя разеткі
 st_camo_atlas_graphite_shard	Графітавы асколак
+st_camo_atlas_greek_key	Грэчаскі меандр
+st_camo_atlas_guilloche	Гільяш
 st_camo_atlas_harbor_tiger	Партовы тыгр
 st_camo_atlas_hazard_pixel	Піксель небяспекі
 st_camo_atlas_honey_rosette	Мядовыя разеткі
@@ -602,6 +606,9 @@ st_camo_atlas_icelandic_stone_chip	Ісландская каменная кро�
 st_camo_atlas_icelandic_watercolor	Ісландская акварэль
 st_camo_atlas_inkstone	Чарнільны камень
 st_camo_atlas_iris_mosaic	Ірысавая мазаіка
+st_camo_atlas_iznik_carnation	Сад гваздзікоў
+st_camo_atlas_iznik_medallion	Ізніцкі медальён
+st_camo_atlas_iznik_peony	Кабальтавая півонія
 st_camo_atlas_jgsdf_desert	JGSDF пустынны
 st_camo_atlas_jgsdf_type_ii	JGSDF тып II
 st_camo_atlas_jgsdf_winter	JGSDF зімовы
@@ -616,12 +623,15 @@ st_camo_atlas_kingfisher	Зімародак
 st_camo_atlas_kingfisher_cut_paper	Аплікацыя зімародка
 st_camo_atlas_kingfisher_reed_stripe	Чаротавая паласа зімародка
 st_camo_atlas_kingfisher_screenprint	Шаўкаграфія зімародка
+st_camo_atlas_koi_pond	Сажалка коі
 st_camo_atlas_lagoon_rosette	Разеткі лагуны
 st_camo_atlas_lapis_cloud	Лазурытавае воблака
 st_camo_atlas_lapis_netting	Лазурытавая сець
 st_camo_atlas_lapis_tiger_stripe	Лазурытавая тыгравая паласа
 st_camo_atlas_lapis_woodgrain	Лазурытавы драўляны ўзор
+st_camo_atlas_lava_crust	Лававая скарынка
 st_camo_atlas_leadlight	Вітраж
+st_camo_atlas_letov_collage	Калаж Летава
 st_camo_atlas_lichen_pixel	Лішайнікавы піксель
 st_camo_atlas_lime_spots	Лаймавыя плямы
 st_camo_atlas_linocut_pines	Сасновая лінагравюра
@@ -639,6 +649,7 @@ st_camo_atlas_madder_crackle	Марэнавы кракелюр
 st_camo_atlas_madder_cut_paper	Марэнавая аплікацыя
 st_camo_atlas_madder_reed_stripe	Марэнавая чаротавая паласа
 st_camo_atlas_malachite	Малахіт
+st_camo_atlas_marbled	Мармуровая папера
 st_camo_atlas_marigold_broken_grid	Аранжавая ламаная сетка
 st_camo_atlas_marigold_pebble	Аранжавая галька
 st_camo_atlas_marigold_rosette	Аранжавыя разеткі
@@ -652,6 +663,9 @@ st_camo_atlas_mauve_static	Бэзавыя перашкоды
 st_camo_atlas_mm_14	ММ-14
 st_camo_atlas_mm_25	ММ-25
 st_camo_atlas_moro	Моро
+st_camo_atlas_mosaic_cubes	Мазаічныя кубы
+st_camo_atlas_moser_astarta	Астарта
+st_camo_atlas_moser_ravens	Тысяча воранаў
 st_camo_atlas_moth_hour	Гадзіна матылькоў
 st_camo_atlas_mulberry_cloud	Тутавае воблака
 st_camo_atlas_mutagen	Мутаген
@@ -660,8 +674,10 @@ st_camo_atlas_nfp_cloth	Тканіна NFP
 st_camo_atlas_nfp_green	Зялёны NFP
 st_camo_atlas_nfp_multitone	Шматтонавы NFP
 st_camo_atlas_night_silk	Начны шоўк
+st_camo_atlas_nile_spiral	Нільская спіраль
 st_camo_atlas_obh	OBH
 st_camo_atlas_ochre_cut	Охрыстая аплікацыя
+st_camo_atlas_oil_slick	Нафтавая пляма
 st_camo_atlas_olive_tide	Аліўкавы прыліў
 st_camo_atlas_opal_fault	Апалавы разлом
 st_camo_atlas_orchid_broken_grid	Архідэйная ламаная сетка
@@ -676,6 +692,8 @@ st_camo_atlas_oxblood_tiger_stripe	Бардовая тыгравая палас�
 st_camo_atlas_oxblood_woodgrain	Бардовы драўляны ўзор
 st_camo_atlas_pantera	Пантэра
 st_camo_atlas_pantera_desert	Пантэра пустынная
+st_camo_atlas_peacock	Паўлін
+st_camo_atlas_peche_goldfish	Зорка залатых рыбак
 st_camo_atlas_persimmon_ink	Хурмавая туш
 st_camo_atlas_petal_wash	Пялёсткавая заліўка
 st_camo_atlas_pewter_cut_paper	Алавяная аплікацыя
@@ -684,6 +702,7 @@ st_camo_atlas_polar_mesh	Палярная сетка
 st_camo_atlas_polissia_stars	Зоркі Палесся
 st_camo_atlas_porcelain_tide	Фарфоравы прыліў
 st_camo_atlas_puma	Пума
+st_camo_atlas_python	Пітон
 st_camo_atlas_quarry	Кар'ер
 st_camo_atlas_reef_tiger	Рыфавы тыгр
 st_camo_atlas_riptide_broadbrush	Шырокі мазок прыбою
@@ -812,6 +831,7 @@ st_camo_atlas_woodland_watercolor	Лясная акварэль
 st_camo_atlas_woodland_wave_fan	Лясны веер хваль
 st_camo_atlas_woodland_woodgrain	Лясны драўляны ўзор
 st_camo_atlas_woven_woodland	Тканы лес
+st_camo_atlas_zuber_rosette	Медальён з букецікам
 st_camo_black_leather_01_name	Крумкач
 st_camo_black_leather_name	Чорная смерць
 st_camo_blue_leather_name	Брыз

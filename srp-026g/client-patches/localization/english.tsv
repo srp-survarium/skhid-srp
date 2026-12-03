@@ -501,6 +501,7 @@ st_buy_premium_with_discount	Buy now with discount!
 st_buy_profile_confirmation_text	Create new character? 
 st_buy_profile_price_text	Profile available for: 
 st_buy_treasure_maps	Buy map
+st_camo_atlas_abyssal	Abyssal
 st_camo_atlas_ahegao_brushstrokes	Ahegao Brushstrokes
 st_camo_atlas_all_terrain	All Terrain
 st_camo_atlas_amber_circuit	Amber Circuit
@@ -587,6 +588,7 @@ st_camo_atlas_frost_splinter	Frost Splinter
 st_camo_atlas_garnet_broken_grid	Garnet Broken Grid
 st_camo_atlas_garnet_rosette	Garnet Rosette
 st_camo_atlas_garnet_shard	Garnet Shard
+st_camo_atlas_girih_star	Girih Star
 st_camo_atlas_glacial_stone_chip	Glacial Stone Chip
 st_camo_atlas_glacial_tiger_stripe	Glacial Tiger Stripe
 st_camo_atlas_glacial_watercolor	Glacial Watercolor
@@ -594,6 +596,8 @@ st_camo_atlas_glacier_cut	Glacier Cut
 st_camo_atlas_graphite_broken_grid	Graphite Broken Grid
 st_camo_atlas_graphite_rosette	Graphite Rosette
 st_camo_atlas_graphite_shard	Graphite Shard
+st_camo_atlas_greek_key	Greek Key
+st_camo_atlas_guilloche	Guilloche
 st_camo_atlas_harbor_tiger	Harbor Tiger
 st_camo_atlas_hazard_pixel	Hazard Pixel
 st_camo_atlas_honey_rosette	Honey Rosette
@@ -602,6 +606,9 @@ st_camo_atlas_icelandic_stone_chip	Icelandic Stone Chip
 st_camo_atlas_icelandic_watercolor	Icelandic Watercolor
 st_camo_atlas_inkstone	Inkstone
 st_camo_atlas_iris_mosaic	Iris Mosaic
+st_camo_atlas_iznik_carnation	Carnation Garden
+st_camo_atlas_iznik_medallion	Iznik Ogee
+st_camo_atlas_iznik_peony	Cobalt Peony
 st_camo_atlas_jgsdf_desert	JGSDF Desert
 st_camo_atlas_jgsdf_type_ii	JGSDF Type II
 st_camo_atlas_jgsdf_winter	JGSDF Winter
@@ -616,12 +623,15 @@ st_camo_atlas_kingfisher	Kingfisher
 st_camo_atlas_kingfisher_cut_paper	Kingfisher Cut Paper
 st_camo_atlas_kingfisher_reed_stripe	Kingfisher Reed Stripe
 st_camo_atlas_kingfisher_screenprint	Kingfisher Screenprint
+st_camo_atlas_koi_pond	Koi Pond
 st_camo_atlas_lagoon_rosette	Lagoon Rosette
 st_camo_atlas_lapis_cloud	Lapis Cloud
 st_camo_atlas_lapis_netting	Lapis Netting
 st_camo_atlas_lapis_tiger_stripe	Lapis Tiger Stripe
 st_camo_atlas_lapis_woodgrain	Lapis Woodgrain
+st_camo_atlas_lava_crust	Lava Crust
 st_camo_atlas_leadlight	Leadlight
+st_camo_atlas_letov_collage	Letov Collage
 st_camo_atlas_lichen_pixel	Lichen Pixel
 st_camo_atlas_lime_spots	Lime Spots
 st_camo_atlas_linocut_pines	Linocut Pines
@@ -639,6 +649,7 @@ st_camo_atlas_madder_crackle	Madder Crackle
 st_camo_atlas_madder_cut_paper	Madder Cut Paper
 st_camo_atlas_madder_reed_stripe	Madder Reed Stripe
 st_camo_atlas_malachite	Malachite
+st_camo_atlas_marbled	Marbled
 st_camo_atlas_marigold_broken_grid	Marigold Broken Grid
 st_camo_atlas_marigold_pebble	Marigold Pebble
 st_camo_atlas_marigold_rosette	Marigold Rosette
@@ -652,6 +663,9 @@ st_camo_atlas_mauve_static	Mauve Static
 st_camo_atlas_mm_14	MM-14
 st_camo_atlas_mm_25	MM-25
 st_camo_atlas_moro	Moro
+st_camo_atlas_mosaic_cubes	Tumbling Tesserae
+st_camo_atlas_moser_astarta	Astarta
+st_camo_atlas_moser_ravens	Thousand Ravens
 st_camo_atlas_moth_hour	Moth Hour
 st_camo_atlas_mulberry_cloud	Mulberry Cloud
 st_camo_atlas_mutagen	Mutagen
@@ -660,8 +674,10 @@ st_camo_atlas_nfp_cloth	NFP Cloth
 st_camo_atlas_nfp_green	NFP Green
 st_camo_atlas_nfp_multitone	NFP Multitone
 st_camo_atlas_night_silk	Night Silk
+st_camo_atlas_nile_spiral	Nile Spiral
 st_camo_atlas_obh	OBH
 st_camo_atlas_ochre_cut	Ochre Cut
+st_camo_atlas_oil_slick	Oil Slick
 st_camo_atlas_olive_tide	Olive Tide
 st_camo_atlas_opal_fault	Opal Fault
 st_camo_atlas_orchid_broken_grid	Orchid Broken Grid
@@ -676,6 +692,8 @@ st_camo_atlas_oxblood_tiger_stripe	Oxblood Tiger Stripe
 st_camo_atlas_oxblood_woodgrain	Oxblood Woodgrain
 st_camo_atlas_pantera	Pantera
 st_camo_atlas_pantera_desert	Pantera Desert
+st_camo_atlas_peacock	Peacock
+st_camo_atlas_peche_goldfish	Goldfish Star
 st_camo_atlas_persimmon_ink	Persimmon Ink
 st_camo_atlas_petal_wash	Petal Wash
 st_camo_atlas_pewter_cut_paper	Pewter Cut Paper
@@ -684,6 +702,7 @@ st_camo_atlas_polar_mesh	Polar Mesh
 st_camo_atlas_polissia_stars	Polissia Stars
 st_camo_atlas_porcelain_tide	Porcelain Tide
 st_camo_atlas_puma	Puma
+st_camo_atlas_python	Python
 st_camo_atlas_quarry	Quarry
 st_camo_atlas_reef_tiger	Reef Tiger
 st_camo_atlas_riptide_broadbrush	Riptide Broadbrush
@@ -812,6 +831,7 @@ st_camo_atlas_woodland_watercolor	Woodland Watercolor
 st_camo_atlas_woodland_wave_fan	Woodland Wave Fan
 st_camo_atlas_woodland_woodgrain	Woodland Woodgrain
 st_camo_atlas_woven_woodland	Woven Woodland
+st_camo_atlas_zuber_rosette	Posy Medallion
 st_camo_black_leather_01_name	Raven
 st_camo_black_leather_name	Black death
 st_camo_blue_leather_name	Breeze

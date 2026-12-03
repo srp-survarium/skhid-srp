@@ -501,6 +501,7 @@ st_buy_premium_with_discount	Kupite sada uz popust!
 st_buy_profile_confirmation_text	Želite li da napravite novog lika?
 st_buy_profile_price_text	Cena profila: 
 st_buy_treasure_maps	Kupi mapu
+st_camo_atlas_abyssal	Ponor
 st_camo_atlas_ahegao_brushstrokes	Ahegao potezi četkicom
 st_camo_atlas_all_terrain	Svaki teren
 st_camo_atlas_amber_circuit	Ćilibarno kolo
@@ -587,6 +588,7 @@ st_camo_atlas_frost_splinter	Mrazne krhotine
 st_camo_atlas_garnet_broken_grid	Grimizna izlomljena rešetka
 st_camo_atlas_garnet_rosette	Grimizne rozete
 st_camo_atlas_garnet_shard	Grimizna krhotina
+st_camo_atlas_girih_star	Girih zvezda
 st_camo_atlas_glacial_stone_chip	Glečerski kameni drobir
 st_camo_atlas_glacial_tiger_stripe	Glečerska tigrasta pruga
 st_camo_atlas_glacial_watercolor	Glečerski akvarel
@@ -594,6 +596,8 @@ st_camo_atlas_glacier_cut	Glečerski isečak
 st_camo_atlas_graphite_broken_grid	Grafitna izlomljena rešetka
 st_camo_atlas_graphite_rosette	Grafitne rozete
 st_camo_atlas_graphite_shard	Grafitna krhotina
+st_camo_atlas_greek_key	Grčki meandar
+st_camo_atlas_guilloche	Giljoš
 st_camo_atlas_harbor_tiger	Lučki tigar
 st_camo_atlas_hazard_pixel	Pikseli opasnosti
 st_camo_atlas_honey_rosette	Medene rozete
@@ -602,6 +606,9 @@ st_camo_atlas_icelandic_stone_chip	Islandski kameni drobir
 st_camo_atlas_icelandic_watercolor	Islandski akvarel
 st_camo_atlas_inkstone	Kamen za tuš
 st_camo_atlas_iris_mosaic	Perunikin mozaik
+st_camo_atlas_iznik_carnation	Vrt karanfila
+st_camo_atlas_iznik_medallion	Iznički medaljon
+st_camo_atlas_iznik_peony	Kobaltni božur
 st_camo_atlas_jgsdf_desert	JGSDF pustinjski
 st_camo_atlas_jgsdf_type_ii	JGSDF tip II
 st_camo_atlas_jgsdf_winter	JGSDF zimski
@@ -616,12 +623,15 @@ st_camo_atlas_kingfisher	Vodomar
 st_camo_atlas_kingfisher_cut_paper	Isečeni papir vodomara
 st_camo_atlas_kingfisher_reed_stripe	Trščana pruga vodomara
 st_camo_atlas_kingfisher_screenprint	Sitoštampa vodomara
+st_camo_atlas_koi_pond	Ribnjak koi
 st_camo_atlas_lagoon_rosette	Lagunske rozete
 st_camo_atlas_lapis_cloud	Lazurni oblak
 st_camo_atlas_lapis_netting	Lazurna mreža
 st_camo_atlas_lapis_tiger_stripe	Lazurna tigrasta pruga
 st_camo_atlas_lapis_woodgrain	Lazurni godovi drveta
+st_camo_atlas_lava_crust	Kora lave
 st_camo_atlas_leadlight	Vitraž
+st_camo_atlas_letov_collage	Letovljev kolaž
 st_camo_atlas_lichen_pixel	Lišajni piksel
 st_camo_atlas_lime_spots	Limetine mrlje
 st_camo_atlas_linocut_pines	Borovi u linorezu
@@ -639,6 +649,7 @@ st_camo_atlas_madder_crackle	Rumeni krakelir
 st_camo_atlas_madder_cut_paper	Rumeni isečeni papir
 st_camo_atlas_madder_reed_stripe	Rumena trščana pruga
 st_camo_atlas_malachite	Malahit
+st_camo_atlas_marbled	Mermerni papir
 st_camo_atlas_marigold_broken_grid	Narandžasta izlomljena rešetka
 st_camo_atlas_marigold_pebble	Narandžasti oblutak
 st_camo_atlas_marigold_rosette	Narandžaste rozete
@@ -652,6 +663,9 @@ st_camo_atlas_mauve_static	Slezasti šum
 st_camo_atlas_mm_14	MM-14
 st_camo_atlas_mm_25	MM-25
 st_camo_atlas_moro	Moro
+st_camo_atlas_mosaic_cubes	Mozaične kocke
+st_camo_atlas_moser_astarta	Astarta
+st_camo_atlas_moser_ravens	Hiljadu gavranova
 st_camo_atlas_moth_hour	Čas moljaca
 st_camo_atlas_mulberry_cloud	Dudov oblak
 st_camo_atlas_mutagen	Mutagen
@@ -660,8 +674,10 @@ st_camo_atlas_nfp_cloth	Tkanina NFP
 st_camo_atlas_nfp_green	Zeleni NFP
 st_camo_atlas_nfp_multitone	Višetonski NFP
 st_camo_atlas_night_silk	Noćna svila
+st_camo_atlas_nile_spiral	Nilska spirala
 st_camo_atlas_obh	OBH
 st_camo_atlas_ochre_cut	Okerni isečak
+st_camo_atlas_oil_slick	Naftna mrlja
 st_camo_atlas_olive_tide	Maslinasta plima
 st_camo_atlas_opal_fault	Opalni rased
 st_camo_atlas_orchid_broken_grid	Orhidejna izlomljena rešetka
@@ -676,6 +692,8 @@ st_camo_atlas_oxblood_tiger_stripe	Bordo tigrasta pruga
 st_camo_atlas_oxblood_woodgrain	Bordo godovi drveta
 st_camo_atlas_pantera	Pantera
 st_camo_atlas_pantera_desert	Pustinjska Pantera
+st_camo_atlas_peacock	Paun
+st_camo_atlas_peche_goldfish	Zvezda zlatnih ribica
 st_camo_atlas_persimmon_ink	Kakijevo mastilo
 st_camo_atlas_petal_wash	Laticna lavura
 st_camo_atlas_pewter_cut_paper	Kalajni isečeni papir
@@ -684,6 +702,7 @@ st_camo_atlas_polar_mesh	Polarna mrežica
 st_camo_atlas_polissia_stars	Zvezde Polesja
 st_camo_atlas_porcelain_tide	Porcelanska plima
 st_camo_atlas_puma	Puma
+st_camo_atlas_python	Piton
 st_camo_atlas_quarry	Kamenolom
 st_camo_atlas_reef_tiger	Grebenski tigar
 st_camo_atlas_riptide_broadbrush	Vrtložna široka četka
@@ -812,6 +831,7 @@ st_camo_atlas_woodland_watercolor	Šumski akvarel
 st_camo_atlas_woodland_wave_fan	Šumska lepeza talasa
 st_camo_atlas_woodland_woodgrain	Šumski godovi drveta
 st_camo_atlas_woven_woodland	Tkana šuma
+st_camo_atlas_zuber_rosette	Medaljon sa buketićem
 st_camo_black_leather_01_name	Gavran
 st_camo_black_leather_name	Crna smrt
 st_camo_blue_leather_name	Povetarac

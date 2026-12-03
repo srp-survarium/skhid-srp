@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
-"""Draw the six tiles of motifs/ (768 x 768 WebP): drawn motifs and graphic prints.
+"""Draw the fourteen tiles of motifs/ (768 x 768 WebP): drawn motifs and graphic prints.
 
 python3 motifs_art.py [--out DIR] [--only SLUG...]   (default: motifs/ beside this script)
 Pillow, NumPy and SciPy. No input files: every shape and colour comes from this file and its
-seeds. Written 2026-11-29 for camo-atlas@6; with NumPy 2.4.4, Pillow 12.2.0 and SciPy 1.17.1
-it reproduces the tiles byte for byte.
+seeds. Written 2026-11-29 for camo-atlas@6 (the first six tiles) and extended 2026-12-02 for
+camo-atlas@9 (the eight from Koi Pond on); with NumPy 2.4.4, Pillow 12.2.0 and SciPy 1.17.1 it
+reproduces the tiles byte for byte.
 
 Each tile is drawn at twice its size and every shape at its eight wrapped copies too, so the
 tile repeats with no seam; it is reduced from a wrapped border. The motifs are kept large (a
 moth, a tree, a flower is a fifth to a third of the tile) so that they still read on a weapon,
 where the tile repeats four times across the texture. As in initial_art.py, the only shading
-is a faint print mottle and weave: the game lights the cloth.
+is a faint print mottle and weave: the game lights the cloth (the glows of Abyssal and Lava
+Crust and the film of Oil Slick are colours of the print, not light). Tiles computed per pixel
+(Leadlight, Mutagen and most of the later eight) wrap by construction: periodic noise, periodic
+Voronoi cells and whole waves per tile.
 """
 import argparse
 import math
@@ -18,7 +22,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw
-from scipy.ndimage import map_coordinates
+from scipy.ndimage import gaussian_filter, map_coordinates
 from scipy.spatial import cKDTree
 
 W = 768
@@ -374,6 +378,297 @@ def mutagen(rng):
     return reduce(colours[np.digitize(value, (.30, .42, .74))])
 
 
+# --- Helpers of the tiles drawn per pixel on the supersampled canvas (from camo-atlas@9) --------
+BY, BX = np.mgrid[:S, :S].astype(np.float64) / S
+
+
+def ring(x, y, r, n=48):
+    """n points of a circle, not closed."""
+    a = np.linspace(0, 2 * math.pi, n, endpoint=False)
+    return np.stack([x + r * np.cos(a), y + r * np.sin(a)], axis=1)
+
+
+def smooth(edge0, edge1, v):
+    t = np.clip((v - edge0) / (edge1 - edge0), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def relaxed(rng, n, rounds=4, aspect=1.0):
+    """n points evened out by periodic Lloyd relaxation over a 1 x aspect box (as in leadlight)."""
+    points = rng.random((n, 2)) * [1, aspect]
+    grid = np.stack([X[::4, ::4].ravel(), Y[::4, ::4].ravel() * aspect], axis=1)
+    for _ in range(rounds):
+        _, owner = cKDTree(points, boxsize=[1, aspect]).query(grid)
+        for i in range(n):
+            mine = grid[owner == i]
+            if len(mine):
+                off = (mine - points[i] + [.5, aspect / 2]) % [1, aspect] - [.5, aspect / 2]
+                points[i] = (points[i] + off.mean(axis=0)) % [1, aspect]
+    return points
+
+
+def voronoi_edges(points, aspect=1.0):
+    """Per supersampled pixel: nearest cell, distance to it, distance to the cell edge (tile units)."""
+    box = np.array([1, aspect])
+    pix = np.stack([BX.ravel(), BY.ravel() * aspect], axis=1)
+    dist, near = cKDTree(points, boxsize=box).query(pix, k=2)
+    delta = (points[near[:, 1]] - points[near[:, 0]] + box / 2) % box - box / 2
+    to_edge = (dist[:, 1] ** 2 - dist[:, 0] ** 2) / (2 * np.linalg.norm(delta, axis=1))
+    return near[:, 0].reshape(S, S), dist[:, 0].reshape(S, S), to_edge.reshape(S, S)
+
+
+def big_field(rng, nx, ny=None):
+    return field(rng, nx, ny, S)
+
+
+# --- Koi Pond -------------------------------------------------------------------------------
+def koi_body(bend, t1=0.0, t2=1.0, wl=1.0, wr=1.0, n=40):
+    """Outline of a koi of unit length from head (t=0) to tail root (t=1), or a band of it."""
+    t = np.linspace(t1, t2, n)
+    sx = t - .5
+    sy = bend * np.sin(math.pi * t) * t
+    dx = np.gradient(sx)
+    dy = np.gradient(sy)
+    norm = np.hypot(dx, dy)
+    nx, ny = -dy / norm, dx / norm
+    nose = np.sqrt(np.clip(1 - ((t - .28) / .28) ** 2, 0, 1))
+    w = .12 * np.where(t < .28, nose, 1 - .86 * np.clip((t - .28) / .72, 0, 1) ** 1.5)
+    left = np.stack([sx + nx * w * wl, sy + ny * w * wl], axis=1)
+    right = np.stack([sx - nx * w * wr, sy - ny * w * wr], axis=1)
+    return np.vstack([left, right[::-1]])
+
+
+def koi_tail(bend):
+    end = np.array([.5, 0.0])
+    a = math.atan2(-bend * math.pi, 1)  # the spine's direction at its end
+    c, s = math.cos(a), math.sin(a)
+    fan = [(-.03, -.02), (.12, -.14), (.2, -.13), (.11, 0), (.2, .13), (.12, .14), (-.03, .02)]
+    return chaikin([end + [c * x - s * y, s * x + c * y] for x, y in fan], 2)
+
+
+def koi_pond(rng):
+    water = rgb('0D3A3C 12474A 185553')
+    ripple, pad, pad_light, vein = rgb('1F6463 2D5A32 4A7A3F 23482A')
+    white, red, black, gold, fin = rgb('EEE6D4 D2401D 17171B E3A43A 9DB8AE')
+    pen = Pen(water[0])
+    pen.image.paste(Image.fromarray(np.kron(ground(rng, water), np.ones((SS, SS, 1), dtype=np.uint8))))
+    for _ in range(14):
+        x, y = rng.uniform(0, W, 2)
+        for k in range(3):
+            wobbly = ring(x, y, 24 + 22 * k + rng.uniform(-4, 4))
+            pen.line(np.vstack([wobbly, ring(x, y, 24 + 22 * k)[:1]]), 1.6, ripple)
+    kinds = ['kohaku', 'showa', 'yamabuki', 'tancho', 'kohaku', 'showa', 'kohaku', 'yamabuki', 'tancho']
+    rng.shuffle(kinds)
+    for (x, y), kind in zip(jittered(rng, 3, 3, .22), kinds):
+        size = rng.uniform(190, 235)
+        angle = rng.uniform(0, 2 * math.pi)
+        bend = rng.uniform(-.35, .35)
+        base = {'kohaku': white, 'showa': black, 'yamabuki': gold, 'tancho': white}[kind]
+        for side in (1, -1):  # pectoral fins
+            fin_pts = [(-.26, side * .07), (-.12, side * .2), (-.06, side * .17), (-.16, side * .06)]
+            pen.polygon(place(chaikin(fin_pts, 2), x, y, size, angle), fin)
+        pen.polygon(place(koi_tail(bend), x, y, size, angle), fin if kind != 'showa' else black)
+        pen.polygon(place(koi_body(bend), x, y, size, angle), base)
+        if kind == 'kohaku':
+            t = .08
+            while t < .85:
+                span = rng.uniform(.14, .26)
+                pen.polygon(place(koi_body(bend, t, min(t + span, .9), rng.uniform(.6, 1.0), rng.uniform(.6, 1.0)),
+                                  x, y, size, angle), red)
+                t += span + rng.uniform(.08, .16)
+        elif kind == 'showa':
+            for t1, t2 in ((.04, .3), (.42, .62)):
+                pen.polygon(place(koi_body(bend, t1, t2, rng.uniform(.7, 1), rng.uniform(.7, 1)), x, y, size, angle), red)
+            pen.polygon(place(koi_body(bend, .3, .42, .8, .6), x, y, size, angle), white)
+            pen.polygon(place(koi_body(bend, .7, .82, .7, .9), x, y, size, angle), white)
+        elif kind == 'tancho':
+            hx, hy = place([(-.36, bend * math.sin(math.pi * .14) * .14)], x, y, size, angle)[0]
+            pen.circle(hx, hy, size * .055, red)
+    for x, y in jittered(rng, 3, 2, .3):
+        r = rng.uniform(38, 58)
+        a0 = rng.uniform(0, 2 * math.pi)
+        a = np.linspace(a0 + .35, a0 + 2 * math.pi - .05, 40)
+        pts = np.vstack([[(x, y)], np.stack([x + r * np.cos(a), y + r * np.sin(a)], axis=1)])
+        pen.polygon(pts, pad)
+        pen.polygon(np.vstack([[(x, y)], np.stack([x + r * .62 * np.cos(a), y + r * .62 * np.sin(a)], axis=1)]),
+                    pad_light)
+        for k in range(5):
+            b = a0 + .9 + k * 1.1
+            pen.line([(x, y), (x + r * .9 * math.cos(b), y + r * .9 * math.sin(b))], 1.4, vein)
+    return pen.finish()
+
+
+# --- Marbled (ebru) ---------------------------------------------------------------------------
+def marbled(rng):
+    palette = np.asarray(rgb('1E2B58 EDE2C8 E2A52E 1E2B58 EDE2C8 D45E48 2A7677 EDE2C8 8E3B5E'), dtype=np.uint8)
+    drops = relaxed(rng, 7)
+    u, v = BX.copy(), BY.copy()
+    # Combing and a stylus swirl, read backwards: whole waves per tile keep it periodic.
+    u = u + .085 * np.sin(2 * np.pi * (v + rng.random())) + .03 * np.sin(2 * np.pi * (4 * v + rng.random()))
+    v = v + .07 * np.sin(2 * np.pi * (2 * u + rng.random()))
+    u = u + .035 * big_field(rng, 3)
+    v = v + .035 * big_field(rng, 3)
+    pts = np.stack([(u % 1).ravel(), (v % 1).ravel()], axis=1)
+    dist, near = cKDTree(drops, boxsize=1).query(pts)
+    band = np.floor(dist / .034).astype(int) + near * 2
+    return reduce(palette[(band % len(palette)).reshape(S, S)])
+
+
+# --- Oil Slick --------------------------------------------------------------------------------
+def oil_slick(rng):
+    asphalt = np.asarray(rgb('141418 1B1B20 222228'), dtype=np.float64)
+    base = asphalt[np.digitize(.6 * big_field(rng, 9) + .4 * big_field(rng, 31), (-.2, .25))]
+    base += 6 * big_field(rng, 70)[:, :, None]
+    thick = .55 * big_field(rng, 5) + .3 * big_field(rng, 9) + .15 * big_field(rng, 19)
+    d = 560 + 420 * thick  # film thickness, nm: second and third order, magenta and green
+    lam = np.array([640., 540., 460.])
+    film = .5 - .5 * np.cos(4 * np.pi * 1.4 * d[:, :, None] / lam)
+    film = film - film.mean(axis=2, keepdims=True) * .35
+    mask = smooth(-.2, -.12, .7 * big_field(rng, 3) + .3 * big_field(rng, 7))
+    sheen = np.clip(25 + 150 * film, 0, 255)
+    out = base * (1 - mask[:, :, None]) + (base * .4 + sheen * .75) * mask[:, :, None]
+    return reduce(np.clip(out, 0, 255).astype(np.uint8))
+
+
+# --- Lava Crust -------------------------------------------------------------------------------
+def lava_crust(rng):
+    rock = np.asarray(rgb('1B1716 241F1D 2E2724'), dtype=np.float64)
+    points = relaxed(rng, 34)
+    near, dist, edge = voronoi_edges(points)
+    edge_px = edge * W
+    tone = rng.integers(0, 3, len(points))
+    crust = rock[tone[near]] + 10 * big_field(rng, 40)[:, :, None]
+    crust = crust * (1 - .25 * smooth(0, .12, dist * 3 - .2)[:, :, None])
+    heat = np.clip(.55 + .6 * big_field(rng, 5) + .25 * big_field(rng, 14), 0, 1.2)
+    width = 1.6 + 2.6 * heat
+    core = 1 - smooth(width * .45, width, edge_px)
+    glow = np.exp(-edge_px / (5 + 6 * heat)) * heat
+    yellow, orange, red = (np.asarray(c, dtype=np.float64) for c in rgb('FFD95C F2741D 9E220E'))
+    out = crust + glow[:, :, None] * (red * .9) * (1 - core[:, :, None])
+    hot = np.clip(core * heat, 0, 1)[:, :, None]
+    lava = orange * (1 - smooth(.7, 1.1, heat)[:, :, None]) + yellow * smooth(.7, 1.1, heat)[:, :, None]
+    out = out * (1 - hot) + lava * hot
+    return reduce(np.clip(out, 0, 255).astype(np.uint8))
+
+
+# --- Python -----------------------------------------------------------------------------------
+def python_skin(rng):
+    aspect = 2.0
+    points = relaxed(rng, 26, aspect=aspect)
+    near, dist, edge = voronoi_edges(points, aspect)
+    edge_px = edge * W
+    gold, olive, cream, black = (np.asarray(c, dtype=np.float64) for c in rgb('C29A3C 6B5A2A DCCDA0 15120D'))
+    inner = smooth(0, .10, dist - .02)[:, :, None]
+    cell = gold * (1 - inner) + olive * inner
+    cell += 14 * big_field(rng, 24)[:, :, None]
+    fleck = (big_field(rng, 16) > .25) & (edge_px > 6) & (edge_px < 13)
+    cell[fleck] = cream
+    out = np.where((edge_px < 6 + 3 * big_field(rng, 11))[:, :, None], black, cell)
+    s1 = (BX + BY) * 60 % 1
+    s2 = (BX - BY) * 60 % 1
+    scale_edge = np.minimum(np.minimum(s1, 1 - s1), np.minimum(s2, 1 - s2))
+    out = out * (1 - .28 * (1 - smooth(.03, .14, scale_edge)))[:, :, None]
+    return reduce(np.clip(out, 0, 255).astype(np.uint8))
+
+
+# --- Peacock ----------------------------------------------------------------------------------
+EYE = chaikin([(0, -.5), (.24, -.36), (.36, -.06), (.3, .22), (.14, .4), (0, .46), (-.14, .4), (-.3, .22),
+               (-.36, -.06), (-.24, -.36)], 3)
+
+
+def peacock(rng):
+    deep = rgb('10291C 15331F 1B3D25')
+    barb_cols = rgb('3F6E35 5C7A2E 2C5A3A 6E6B2A')
+    fringe, gold, teal, cobalt, core = rgb('6F7F2A C79B2F 1E8C86 22379A 0C1234')
+    pen = Pen(deep[0])
+    pen.image.paste(Image.fromarray(np.kron(ground(rng, deep), np.ones((SS, SS, 1), dtype=np.uint8))))
+    eyes = list(jittered(rng, 4, 3, .1))
+    for x, y in eyes:
+        tilt = rng.uniform(-.25, .25)
+        for k in range(46):
+            side = 1 if k % 2 else -1
+            along = rng.uniform(-.1, 1.1) * 256
+            sx, sy = x + math.sin(tilt) * along, y + 40 + math.cos(tilt) * along
+            a = tilt + side * rng.uniform(.5, 1.1) - math.pi / 2
+            length = rng.uniform(60, 110)
+            pts = [(sx, sy), (sx + math.cos(a) * length * .5 + side * 6, sy - math.sin(a) * length * .5),
+                   (sx + math.cos(a) * length, sy - math.sin(a) * length * .8)]
+            pen.line(pts, 1.8, barb_cols[k % len(barb_cols)])
+        pen.line([(x, y + 40), (x + math.sin(tilt) * 256, y + 40 + math.cos(tilt) * 256)], 3, barb_cols[3])
+        for colour, scale, drop in ((fringe, 1.0, 0), (gold, .80, .03), (teal, .64, .05), (cobalt, .44, .07),
+                                    (core, .24, .09)):
+            pen.polygon(place(EYE, x - math.sin(tilt) * drop * 150, y + drop * 150, 150 * scale, -tilt), colour)
+    return pen.finish()
+
+
+# --- Abyssal ----------------------------------------------------------------------------------
+BELL = chaikin([(-.5, .1), (-.46, -.18), (-.3, -.42), (0, -.5), (.3, -.42), (.46, -.18), (.5, .1),
+                (.3, .02), (.1, .1), (-.1, .02), (-.3, .1)], 3)
+
+
+def abyssal(rng):
+    night = rgb('050919 08102A 0B1736')
+    base = np.kron(ground(rng, night), np.ones((SS, SS, 1), dtype=np.uint8)).astype(np.float64)
+    glow = Pen((0, 0, 0))
+    crisp = Pen((0, 0, 0))
+    lights = rgb('34DCD6 E2389A 8B5CFF 5BE07A')
+    for i, (x, y) in enumerate(jittered(rng, 3, 3, .25)):
+        size = rng.uniform(95, 135)
+        tilt = rng.uniform(-.5, .5)
+        colour = lights[i % 3]
+        dim = tuple(int(c * .55) for c in colour)
+        for k in range(7):
+            ox = (k - 3) / 3 * .38
+            pts = []
+            for j in range(14):
+                t = j / 13
+                pts.append((ox + .06 * math.sin(6 * t + k + rng.uniform(0, .3)) * (1 + t), .05 + t * rng.uniform(1.1, 1.7)))
+            tentacle = place(pts, x, y, size, tilt)
+            glow.line(tentacle, 3, colour)
+            crisp.line(tentacle, 1.4, dim)
+        bell = place(BELL, x, y, size, tilt)
+        glow.polygon(bell, colour)
+        crisp.polygon(bell, dim)
+        crisp.polygon(place(BELL * [.6, .55] + [0, -.05], x, y, size, tilt), colour)
+    for _ in range(260):
+        x, y = rng.uniform(0, W, 2)
+        c = lights[int(rng.integers(0, 4))]
+        r = rng.uniform(1, 2.6)
+        glow.circle(x, y, r * 2, c)
+        crisp.circle(x, y, r, c)
+    g = gaussian_filter(np.asarray(glow.image, dtype=np.float64), (14 * SS, 14 * SS, 0), mode='wrap')
+    out = base + g * 2.2 + np.asarray(crisp.image, dtype=np.float64)
+    return reduce(np.clip(out, 0, 255).astype(np.uint8))
+
+
+# --- Girih Star -------------------------------------------------------------------------------
+def star8(x, y, r_out, r_in, turn=0.0):
+    a = np.arange(16) * math.pi / 8 + turn
+    r = np.where(np.arange(16) % 2 == 0, r_out, r_in)
+    return np.stack([x + r * np.cos(a), y + r * np.sin(a)], axis=1)
+
+
+def girih(rng):
+    lapis, turq, cream, gold, terra, ink = rgb('1D3884 1E979C ECE3CE D3A236 B0522E 141A30')
+    pen = Pen(lapis)
+    n = 4
+    a = W / n
+    r = a * .37
+    r_out, r_in = r * math.sqrt(2), r / math.cos(math.pi / 8)
+    for i in range(n):
+        for j in range(n):
+            x, y = (i + .5) * a, (j + .5) * a
+            pen.polygon(star8(x, y, r_out + 6, r_in + 6), cream)
+            pen.polygon(star8(x, y, r_out, r_in), turq if (i + j) % 2 else cream)
+            pen.polygon(star8(x, y, r_out * .52, r_in * .52, math.pi / 8), gold)
+            pen.polygon(star8(x, y, r_out * .3, r_in * .3), ink)
+            cx, cy = i * a, j * a
+            pen.polygon(star8(cx, cy, a * .2 + 5, a * .12 + 5, math.pi / 8), cream)
+            pen.polygon(star8(cx, cy, a * .2, a * .12, math.pi / 8), terra)
+            pen.circle(cx, cy, a * .045, gold)
+    return pen.finish()
+
+
 TILES = {
     'moth-hour': (moth_hour, 610),
     'bracken': (bracken, 620),
@@ -381,6 +676,14 @@ TILES = {
     'folk-cut': (folk_cut, 640),
     'leadlight': (leadlight, 650),
     'mutagen': (mutagen, 660),
+    'koi-pond': (koi_pond, 710),
+    'marbled': (marbled, 720),
+    'oil-slick': (oil_slick, 730),
+    'lava-crust': (lava_crust, 740),
+    'python': (python_skin, 750),
+    'peacock': (peacock, 760),
+    'abyssal': (abyssal, 770),
+    'girih-star': (girih, 780),
 }
 
 

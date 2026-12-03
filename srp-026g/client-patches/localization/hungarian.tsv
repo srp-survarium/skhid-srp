@@ -501,6 +501,7 @@ st_buy_premium_with_discount	Vedd meg most kedvezménnyel!
 st_buy_profile_confirmation_text	Új karakter létrehozása? 
 st_buy_profile_price_text	A profil ára: 
 st_buy_treasure_maps	Térkép vásárlása
+st_camo_atlas_abyssal	Mélység
 st_camo_atlas_ahegao_brushstrokes	Ahegao ecsetvonások
 st_camo_atlas_all_terrain	Minden terep
 st_camo_atlas_amber_circuit	Borostyán áramkör
@@ -587,6 +588,7 @@ st_camo_atlas_frost_splinter	Fagyszilánkok
 st_camo_atlas_garnet_broken_grid	Gránátvörös tört rács
 st_camo_atlas_garnet_rosette	Gránátvörös rozetta
 st_camo_atlas_garnet_shard	Gránátvörös szilánk
+st_camo_atlas_girih_star	Girih csillag
 st_camo_atlas_glacial_stone_chip	Jeges kőzúzalék
 st_camo_atlas_glacial_tiger_stripe	Jeges tigriscsík
 st_camo_atlas_glacial_watercolor	Jeges akvarell
@@ -594,6 +596,8 @@ st_camo_atlas_glacier_cut	Gleccserkivágás
 st_camo_atlas_graphite_broken_grid	Grafitszürke tört rács
 st_camo_atlas_graphite_rosette	Grafitszürke rozetta
 st_camo_atlas_graphite_shard	Grafitszürke szilánk
+st_camo_atlas_greek_key	Görög meander
+st_camo_atlas_guilloche	Giliós
 st_camo_atlas_harbor_tiger	Kikötői tigris
 st_camo_atlas_hazard_pixel	Veszélypixel
 st_camo_atlas_honey_rosette	Mézrozetta
@@ -602,6 +606,9 @@ st_camo_atlas_icelandic_stone_chip	Izlandi kőzúzalék
 st_camo_atlas_icelandic_watercolor	Izlandi akvarell
 st_camo_atlas_inkstone	Tintakő
 st_camo_atlas_iris_mosaic	Íriszmozaik
+st_camo_atlas_iznik_carnation	Szegfűkert
+st_camo_atlas_iznik_medallion	Izniki medalion
+st_camo_atlas_iznik_peony	Kobaltbazsarózsa
 st_camo_atlas_jgsdf_desert	JGSDF sivatagi
 st_camo_atlas_jgsdf_type_ii	JGSDF II. típus
 st_camo_atlas_jgsdf_winter	JGSDF téli
@@ -616,12 +623,15 @@ st_camo_atlas_kingfisher	Jégmadár
 st_camo_atlas_kingfisher_cut_paper	Jégmadárkék papírkivágás
 st_camo_atlas_kingfisher_reed_stripe	Jégmadárkék nádcsík
 st_camo_atlas_kingfisher_screenprint	Jégmadárkék szitanyomat
+st_camo_atlas_koi_pond	Koi-tó
 st_camo_atlas_lagoon_rosette	Lagúnarozetta
 st_camo_atlas_lapis_cloud	Lazúrkék felhő
 st_camo_atlas_lapis_netting	Lazúrkék háló
 st_camo_atlas_lapis_tiger_stripe	Lazúrkék tigriscsík
 st_camo_atlas_lapis_woodgrain	Lazúrkék faerezet
+st_camo_atlas_lava_crust	Lávakéreg
 st_camo_atlas_leadlight	Ólomüveg
+st_camo_atlas_letov_collage	Letov-kollázs
 st_camo_atlas_lichen_pixel	Zuzmópixel
 st_camo_atlas_lime_spots	Limezöld pöttyök
 st_camo_atlas_linocut_pines	Fenyő linómetszet
@@ -639,6 +649,7 @@ st_camo_atlas_madder_crackle	Buzérvörös krakelé
 st_camo_atlas_madder_cut_paper	Buzérvörös papírkivágás
 st_camo_atlas_madder_reed_stripe	Buzérvörös nádcsík
 st_camo_atlas_malachite	Malachit
+st_camo_atlas_marbled	Márványpapír
 st_camo_atlas_marigold_broken_grid	Körömvirág-sárga tört rács
 st_camo_atlas_marigold_pebble	Körömvirág-sárga kavics
 st_camo_atlas_marigold_rosette	Körömvirág-sárga rozetta
@@ -652,6 +663,9 @@ st_camo_atlas_mauve_static	Mályvaszínű zaj
 st_camo_atlas_mm_14	MM-14
 st_camo_atlas_mm_25	MM-25
 st_camo_atlas_moro	Moro
+st_camo_atlas_mosaic_cubes	Mozaikkockák
+st_camo_atlas_moser_astarta	Astarta
+st_camo_atlas_moser_ravens	Ezer holló
 st_camo_atlas_moth_hour	Lepkék órája
 st_camo_atlas_mulberry_cloud	Szederfelhő
 st_camo_atlas_mutagen	Mutagén
@@ -660,8 +674,10 @@ st_camo_atlas_nfp_cloth	NFP szövet
 st_camo_atlas_nfp_green	Zöld NFP
 st_camo_atlas_nfp_multitone	Többtónusú NFP
 st_camo_atlas_night_silk	Éjselyem
+st_camo_atlas_nile_spiral	Nílusi spirál
 st_camo_atlas_obh	OBH
 st_camo_atlas_ochre_cut	Okker kivágás
+st_camo_atlas_oil_slick	Olajfolt
 st_camo_atlas_olive_tide	Olajzöld dagály
 st_camo_atlas_opal_fault	Opálvető
 st_camo_atlas_orchid_broken_grid	Orchidealila tört rács
@@ -676,6 +692,8 @@ st_camo_atlas_oxblood_tiger_stripe	Bordó tigriscsík
 st_camo_atlas_oxblood_woodgrain	Bordó faerezet
 st_camo_atlas_pantera	Pantera
 st_camo_atlas_pantera_desert	Sivatagi Pantera
+st_camo_atlas_peacock	Páva
+st_camo_atlas_peche_goldfish	Aranyhalcsillag
 st_camo_atlas_persimmon_ink	Datolyaszilva-tinta
 st_camo_atlas_petal_wash	Sziromlavírozás
 st_camo_atlas_pewter_cut_paper	Ónszürke papírkivágás
@@ -684,6 +702,7 @@ st_camo_atlas_polar_mesh	Sarki háló
 st_camo_atlas_polissia_stars	Polisszja csillagai
 st_camo_atlas_porcelain_tide	Porcelándagály
 st_camo_atlas_puma	Puma
+st_camo_atlas_python	Piton
 st_camo_atlas_quarry	Kőfejtő
 st_camo_atlas_reef_tiger	Zátonytigris
 st_camo_atlas_riptide_broadbrush	Örvénylő ecsetvonás
@@ -812,6 +831,7 @@ st_camo_atlas_woodland_watercolor	Erdei akvarell
 st_camo_atlas_woodland_wave_fan	Erdei hullámlegyező
 st_camo_atlas_woodland_woodgrain	Erdei faerezet
 st_camo_atlas_woven_woodland	Szőtt erdő
+st_camo_atlas_zuber_rosette	Csokros medalion
 st_camo_black_leather_01_name	Holló
 st_camo_black_leather_name	Fekete halál
 st_camo_blue_leather_name	Szellő
