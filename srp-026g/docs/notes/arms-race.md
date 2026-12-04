@@ -368,6 +368,21 @@ section) and the place's pickup record (the player state's head, read before the
     spawn; a load makes no weapon call (the rev75 fix kept).
   - rev57 (a joiner's pick not installed, the world misread): the ladder's guns are cooked before
     the 0xE8's load, with the longer wait above; a cook not made then is still the risk it was.
+  - rev84, match `0x648efcd0` at 190700 ms (every game that rolled back read 0 at 0x3B19B2, the
+    whole match lost; PROVEN in two full dumps, Wine and Windows): place 11, dead holding its copy
+    since 176650 ms, respawned at 190800 ms with the same copy (its removal let it go 50 ms before),
+    which then remembered only the new pick (`last`). A rollback to 190700 ms named the old pick: no
+    copy had it, so the first idle copy of the gun was taken, place 5's, undone in the same load.
+    The rollback's world restores the player's animation tree from this game's own history, which
+    names the gun by its address: the copy in hands was none of its objects, so the hands' object
+    transform that tick_animations writes each tick (0x2D902A -> set_object_transform 0x39F690)
+    found no holder (find_object_holder 0x392530 returns the end) and its 64 bytes overwrote the
+    tree's first animation state and node; get_object_transform (0x2D9089 -> 0x3B19B2) read the
+    node's zeroed state pointer. Of 246 records reinstalled in that game, this was the only one
+    with another copy than its pick had. A copy now keeps the picks it went to (`Served`: the
+    latest two), and a rollback takes back the copy that had its pick. Still open: a copy another
+    place took within the rollback's reach, if that place's player state is read after its
+    first holder's (the first holder then gets another copy).
 
 ### The battery in the hands (built 2026-12-03, not played)
 

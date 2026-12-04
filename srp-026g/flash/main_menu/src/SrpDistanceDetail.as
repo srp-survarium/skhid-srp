@@ -8,6 +8,10 @@ package
     // values, preset membership, change notifications and Apply/Cancel.
     public class SrpDistanceDetail
     {
+        // The quality rows' step: 2 under the timeline's 30, so the column holds the Performance readout's
+        // row under this one (Settings.placePerfReadout) above the window's bottom.
+        public static const ROW_STEP:Number = 28;
+
         public static function apply(settings:Settings):void
         {
             var content:MovieClip = settings.settings_content;
@@ -36,9 +40,9 @@ package
                               "_water_q", "_decorations", "_post_process", "_ao_q",
                               "_particples_q", "_motion_blur"];
             var top:Number = content["_texture_q"].y;
-            for (var i:int = 0; i < rows.length; i++) content[rows[i]].y = top + i * 30;
+            for (var i:int = 0; i < rows.length; i++) content[rows[i]].y = top + i * ROW_STEP;
             picker.x = previous.x;
-            picker.y = previous.y + 30;
+            picker.y = previous.y + ROW_STEP;
             picker.width = previous.width;
             picker.height = previous.height;
             picker.alpha = 1;

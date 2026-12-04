@@ -470,3 +470,10 @@ engine_evaluate_frame	0x3b3180	EAX:values ECX:channels ESP+4:time ESP+8:current 
 engine_mix_rotations	0x3b1c10	EAX:list ESP+4:out ESP+8:normalized	void engine_mix_rotations(const void *list, float *out, unsigned int normalized)	thunk	
 engine_mix_translations	0x3b1b60	EDX:list EAX:out	void engine_mix_translations(const void *list, float *out)	thunk	
 engine_mix_scales	0x3b1fb0	EAX:list ESI:out	void engine_mix_scales(const void *list, float *out)	thunk	
+engine_get_thread_times	-	-	unsigned int engine_get_thread_times(void *thread, void *creation, void *exit, void *kernel, void *user)	dynamic	
+engine_open_thread	-	-	void *engine_open_thread(unsigned int access, unsigned int inherit, unsigned int thread)	dynamic	
+engine_swap_chain_get_device	IDXGISwapChain+0x1c	-	unsigned int engine_swap_chain_get_device(struct swap_chain *chain, const void *iid, void **device)	com	
+engine_dxgi_device_get_adapter	IDXGIDevice+0x1c	-	unsigned int engine_dxgi_device_get_adapter(void *device, void **adapter)	com	
+engine_adapter3_query_video_memory_info	IDXGIAdapter3+0x38	-	unsigned int engine_adapter3_query_video_memory_info(void *adapter, unsigned int node, unsigned int group, void *info)	com	
+engine_dxgi_release	IUnknown+0x8	-	unsigned int engine_dxgi_release(void *object)	com	
+engine_dxgi_get_parent	IDXGIObject+0x18	-	unsigned int engine_dxgi_get_parent(struct swap_chain *object, const void *iid, void **parent)	com	

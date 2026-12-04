@@ -7549,6 +7549,12 @@ va	name	location	role	basis
 0x002a5850	survarium::lobby_menu::apply_profile_items	at 0x2A5BBD..0x2A5BF2	a list not empty: the paper doll locked (arg FFh), then 46 00 (0x2706F0) with the active kit's id (+6FCh)	observed
 0x002a6010	survarium::lobby_menu::profile_changed	at 0x2A6031..0x2A6052	only sends 49 02 with the chosen kit's id (0x26FC90): the kit is drawn at its ack (83 49 02, 0x222330)	observed
 0x00229a40	survarium::lobby_menu::build_modifier_object	entry ESP+4 / ESP+8 / ESP+0Ch	lobby menu, output GFx value, source {u32 modifier id, u8 state}; CreateObject returns at 0x229A8D with output in EBP and source in EBX	observed
+0x00392530	vostok::animation::mixing::n_ary_tree::find_object_holder	ECX	the holders' begin (tree+18h)	observed
+0x00392530	vostok::animation::mixing::n_ary_tree::find_object_holder	ESI	the holders' end (begin + 88h x tree+24h)	observed
+0x00392530	vostok::animation::mixing::n_ary_tree::find_object_holder	EDI	points to the object looked for	observed
+0x0039f690	vostok::animation::mixing::n_ary_tree::set_object_transform	EAX	the tree (animation player+E100h)	observed
+0x0039f690	vostok::animation::mixing::n_ary_tree::set_object_transform	entry ESP+4	the animated object (the player; the held item from tick_animations 0x2D904A)	observed
+0x0039f690	vostok::animation::mixing::n_ary_tree::set_object_transform	entry ESP+8	points to the 4x4 matrix (the held item's: float4x4 identity 0x33390, 0x2D903F)	observed
 0x002e0d00	survarium::weapon_core::set_sprint_animation_to_wait_for	entry ESP+4 / ESP+8	the weapon_core; the sprint clip index (0 forward, 2 right, 4 left), by the sprint state's selected_animations 0x33656C and the sprint landing 0x343CCA	observed
 0x003a1830	vostok::animation::mixing::n_ary_tree::emit_lexeme_ended_events [descriptive]	at 0x3A1882..0x3A19AA	for each node it is given, every subscriber of a channel named "\x03" (whose animated-object filter matches) gets an event of type 2 (time_event_animation_lexeme_ended): the channel on_sprint_animation_ended listens to	observed
 0x003b1b60	vostok::animation::mix_translations	EDX	the weighted list {begin, end} (16-byte entries x, y, z, weight)	observed
