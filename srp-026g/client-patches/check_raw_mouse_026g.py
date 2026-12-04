@@ -17,8 +17,9 @@ With raw input:
    HWND_MESSAGE), registers the mouse's raw input for it, once, says so and
    that the game is in front, and hands the game a still mouse;
 2. a poll takes every WM_INPUT of that window's queue (each passed to
-   DefWindowProcA) and hands the game the packets' sum and the buttons held,
-   the one after it no movement and the same buttons; the first packet is
+   DefWindowProcA, peeked only while GetQueueStatus says a raw input is
+   queued) and hands the game the packets' sum and the buttons held,
+   the one after it no movement and the same buttons, no PeekMessageW; the first packet is
    said once; the mouse's last state (+14h) is the poll before, as execute
    keeps it; a WM_INPUT of the game's own window passes as in the original;
 3. set_exclusive(1) with the game in front and no cursor of the match's
@@ -100,10 +101,12 @@ DEVICE_SLOTS = {0x1C: ("Acquire", 1), 0x20: ("Unacquire", 1), 0x24: ("GetDeviceS
                 0x34: ("SetCooperativeLevel", 3)}
 USER32_EXPORTS = {"RegisterRawInputDevices": 3, "GetRawInputData": 5, "GetForegroundWindow": 0, "GetClientRect": 2,
                   "ClientToScreen": 2, "ClipCursor": 1, "GetClipCursor": 1, "GetSystemMetrics": 1,
-                  "CreateWindowExA": 12, "PeekMessageW": 5, "DefWindowProcA": 4, "GetWindowThreadProcessId": 2}
+                  "CreateWindowExA": 12, "PeekMessageW": 5, "DefWindowProcA": 4, "GetWindowThreadProcessId": 2,
+                  "GetQueueStatus": 1}
 DEVICE_CALLS = tuple(name for name, _ in DEVICE_SLOTS.values())
 
 WM_SETFOCUS, WM_KILLFOCUS, WM_INPUT = 0x07, 0x08, 0xFF
+QS_RAWINPUT = 0x400
 DATA = 0x30000000
 MOUSE, DEVICE, DEVICE_VTABLE = DATA, DATA + 0x1000, DATA + 0x2000
 HELPER, HELPER_LINK, OUTPUT_WINDOW, OUT = DATA + 0x3000, DATA + 0x3100, DATA + 0x4000, DATA + 0x5000
@@ -180,6 +183,7 @@ class Run:
         self.fronts, self.refuse = [], False
         # the polling thread is 1; the game's window is the main thread's, the same with one core
         self.inputs, self.queue, self.thread, self.main = {}, [], 1, 5 if cores > 1 else 1
+        self.status_reads, self.peeks = 0, 0
         self.calls, self.lines, self.polls = [], [], 0
         self.notes = []                  # the cursor's lines of the log, kept apart from the others
 
@@ -229,10 +233,16 @@ class Run:
         elif name == "CreateWindowExA":
             args[1] = self.string(args[1])
             result = INBOX if self.windows else 0
+        elif name == "GetQueueStatus":
+            assert args == [QS_RAWINPUT], args
+            assert self.thread == 1, "the inbox's queue is its thread's"
+            result, record = (QS_RAWINPUT << 16 if self.queue else 0), False
+            self.status_reads += 1
         elif name == "PeekMessageW":
             assert args[1:] == [INBOX, WM_INPUT, WM_INPUT, 1], args
             assert self.thread == 1, "the inbox's queue is its thread's"
             result, record = int(bool(self.queue)), False
+            self.peeks += 1
             if self.queue:
                 emu.mem_write(args[0], struct.pack("<7I", INBOX, WM_INPUT, 0, self.queue.pop(0), 0, 0, 0))
         elif name == "RegisterRawInputDevices":
@@ -405,9 +415,11 @@ def raw_input(original, built):
     before = new.now()
     calls, lines, state, last = new.poll()
     assert (calls, lines, state, last) == (taken, said("the first packet of the mouse"), (7, -2, 120, 0x01), before), (calls, lines, state)
+    peeks, reads = new.peeks, new.status_reads
     before = new.now()
     calls, lines, state, last = new.poll()
     assert (calls, lines, state, last) == ([], [], (0, 0, 0, 0x01), before), (calls, lines, state, last)
+    assert new.status_reads > reads and new.peeks == peeks, "an empty queue's bits say so: no PeekMessageW"
     new.input(0x503, packet(buttons=0x2 | 0x100))                # left up, the fifth down
     assert new.poll()[1:3] == ([], (0, 0, 0, 0x10))
     new.input(0x504, packet(65535, 0, flags=1))                  # a pointer's place: nothing moved yet
