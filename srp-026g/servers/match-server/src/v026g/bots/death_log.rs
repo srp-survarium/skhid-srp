@@ -11,13 +11,19 @@
 //! - the kind: which of the statistics' kill events rose with it for the killer (`HEADSHOT_KILL`, `MELEE_KILL`,
 //!   `GRENADE_KILL`, `SILENT_KILL`; none of them: a plain kill);
 //! - the weapon: the kind of the weapon the worlds show in each side's hands (`MatchFeatures::weapons`);
-//! - the posture and pace: each body's keys (crouch, sprint) and speed as last reckoned, the victim's from the last world
-//!   it was alive in;
+//! - the posture: each body's keys (crouch, sprint) as its last input held them;
+//! - the pace (TR1): each body's ground speed in the last world that showed it alive, the world's own
+//!   (`m_linear_horizontal_speed`), else as the reckoning had it then (`body::AliveSpeed`). The world that shows the death
+//!   has the victim dead and the reckoning gone, so the speed is the one kept from the world before (a killer's is the death
+//!   world's, unless the killer died in it too);
+//! - the spots: the victim's from the kill feed (where it was last reckoned alive), the killer's from the view, or where it
+//!   was last reckoned alive when it died in the same world; none for a body never placed (then no range);
 //! - the senses: a bot victim's memory of its killer (last sensed, how), none for a human victim;
 //! - the hits: each side's hits taken this life (`m_recent_hits` of its worlds), from when both were alive.
 
 use mapdata::Vec3;
 
+use super::body::AliveSpeed;
 use super::know::Source;
 use super::reflex::WeaponKind;
 use super::view::{Place, PlaceView};
@@ -65,8 +71,10 @@ pub type KillCounts = [u32; 4];
 pub struct Side {
     pub place: Place,
     pub bot: bool,
-    pub at: Vec3,
-    pub speed: f32,
+    /// Where it was (alive); none when no world placed it.
+    pub at: Option<Vec3>,
+    /// Its ground speed when last alive ([`AliveSpeed`]); none when no world placed it.
+    pub speed: Option<AliveSpeed>,
     pub crouched: bool,
     pub sprint_key: bool,
     pub weapon: Option<WeaponKind>,
@@ -75,12 +83,13 @@ pub struct Side {
 }
 
 impl Side {
-    pub fn of(p: &PlaceView, weapon: Option<WeaponKind>, hits: Vec<u32>) -> Side {
+    /// The side of `p` in the view, at `at` with `speed` (the body's, not the view's: [`Side::speed`]).
+    pub fn of(p: &PlaceView, (at, speed): (Option<Vec3>, Option<AliveSpeed>), weapon: Option<WeaponKind>, hits: Vec<u32>) -> Side {
         Side {
             place: p.place,
             bot: p.bot,
-            at: p.feet,
-            speed: p.speed(),
+            at,
+            speed,
             crouched: p.keys & key::CROUCH != 0,
             sprint_key: p.keys & key::SPRINT != 0,
             weapon,
@@ -94,10 +103,14 @@ impl Side {
 
     fn pose(&self) -> String {
         format!(
-            "{}{}, {:.1} m/s, {}",
+            "{}{}, {}, {}",
             if self.crouched { "crouched" } else { "standing" },
             if self.sprint_key { ", sprint key" } else { "" },
-            self.speed,
+            match self.speed {
+                Some(AliveSpeed { speed, from_world: true }) => format!("{speed:.1} m/s"),
+                Some(AliveSpeed { speed, from_world: false }) => format!("{speed:.1} m/s reckoned"),
+                None => "speed unknown".to_string(),
+            },
             self.weapon.map_or_else(|| "weapon unknown".to_string(), |w| format!("{w:?}"))
         )
     }
@@ -106,8 +119,9 @@ impl Side {
         serde_json::json!({
             "place": self.place,
             "bot": self.bot,
-            "at": [self.at.x, self.at.y, self.at.z],
-            "speed": self.speed,
+            "at": self.at.map(|at| [at.x, at.y, at.z]),
+            "speed": self.speed.map(|s| s.speed),
+            "speed_from": self.speed.map(|s| if s.from_world { "world" } else { "reckoned" }),
             "crouched": self.crouched,
             "sprint_key": self.sprint_key,
             "weapon": self.weapon.map(|w| format!("{w:?}")),
@@ -169,8 +183,10 @@ pub struct Death {
 }
 
 impl Death {
+    /// None without a paired killer, or when either side was never placed.
     pub fn range_m(&self) -> Option<f32> {
-        self.killer.as_ref().map(|k| (k.at - self.victim.at).length())
+        let killer = self.killer.as_ref()?;
+        Some((killer.at? - self.victim.at?).length())
     }
 
     pub fn first_hit(&self) -> Option<FirstHit> {
@@ -197,10 +213,10 @@ impl Death {
         };
         match &self.killer {
             Some(k) => format!(
-                "death: {} killed by {} at {:.1} m, {} kill; victim {}, {}; killer {}, {}; first hit {:?}; {}",
+                "death: {} killed by {} at {}, {} kill; victim {}, {}; killer {}, {}; first hit {:?}; {}",
                 self.victim.who(),
                 k.who(),
-                self.range_m().unwrap_or(0.0),
+                self.range_m().map_or_else(|| "an unknown range".to_string(), |m| format!("{m:.1} m")),
                 self.kind.map_or("kind not read", KillKind::name),
                 self.victim.pose(),
                 hits(&self.victim),
@@ -252,8 +268,8 @@ mod tests {
         Side {
             place,
             bot,
-            at: Vec3::new(x, 0.0, 0.0),
-            speed: 3.5,
+            at: Some(Vec3::new(x, 0.0, 0.0)),
+            speed: Some(AliveSpeed { speed: 3.5, from_world: true }),
             crouched: false,
             sprint_key: false,
             weapon: Some(WeaponKind::Rifle),
@@ -296,7 +312,37 @@ mod tests {
         assert_eq!(json["death"]["kind"], "headshot");
         assert_eq!(json["death"]["killer"]["bot"], false);
         assert_eq!(json["death"]["first_hit"], "Killer");
+        assert_eq!(json["death"]["victim"]["speed"], 3.5);
+        assert_eq!(json["death"]["victim"]["speed_from"], "world");
         let unpaired = Death { killer: None, killers: vec![9, 11], kind: None, senses: Senses::Human, ..death };
         assert!(unpaired.line().starts_with("death: bot 3 killed, no paired killer (kills rose for [9, 11])"), "{}", unpaired.line());
+    }
+
+    /// [TR1] A speed the reckoning gave says so, and a side never placed has no speed, no spot and so no range (it used to be
+    /// measured from the map's origin).
+    #[test]
+    fn a_reckoned_speed_and_a_side_never_placed_are_told_apart() {
+        let mut killer = side(9, false, 20.0, vec![]);
+        killer.at = None;
+        killer.speed = None;
+        let mut victim = side(3, true, 0.0, vec![]);
+        victim.speed = Some(AliveSpeed { speed: 2.4, from_world: false });
+        let death = Death {
+            time: 10_000,
+            victim,
+            killer: Some(killer),
+            killers: vec![9],
+            kind: Some(KillKind::Plain),
+            senses: Senses::Unknown,
+        };
+        assert_eq!(death.range_m(), None);
+        let line = death.line();
+        assert!(line.starts_with("death: bot 3 killed by human 9 at an unknown range, plain kill; victim standing, 2.4 m/s reckoned"), "{line}");
+        assert!(line.contains("killer standing, speed unknown, Rifle"), "{line}");
+        let json = death.json();
+        assert_eq!(json["death"]["range_m"], serde_json::Value::Null);
+        assert_eq!(json["death"]["victim"]["speed_from"], "reckoned");
+        assert_eq!(json["death"]["killer"]["at"], serde_json::Value::Null);
+        assert_eq!(json["death"]["killer"]["speed"], serde_json::Value::Null);
     }
 }

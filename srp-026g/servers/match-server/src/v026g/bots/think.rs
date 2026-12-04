@@ -134,8 +134,10 @@ impl Bots {
                 "play": format!("{:?}", bot.assignment.as_ref().map(|a| a.kind)),
                 "step": step_name,
                 "aim_at": bot.reflex.target(),
+                // [TR2] Each track: who, how it was last updated, its error (m) and its age (ms since that update): "Seen" alone
+                // does not tell a sighting now from an old one.
                 "known": bot.memory.tracks().iter()
-                    .map(|t| serde_json::json!([t.who, format!("{:?}", t.source), t.error_m]))
+                    .map(|t| serde_json::json!([t.who, format!("{:?}", t.source), t.error_m, now.saturating_sub(t.time)]))
                     .collect::<Vec<_>>(),
             });
             self.trace.line(line);
