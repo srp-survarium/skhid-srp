@@ -4315,9 +4315,10 @@ st_srp_quick_key_5	{QUICK_USE_5}
 st_srp_quick_key_6	{QUICK_USE_6}
 st_srp_quick_key_pick	Pikanäppäin
 st_srp_quiet_steps	Hiljaiset askeleet
-st_srp_regeneration_health	Terveyden palautuminen
-st_srp_regeneration_label	Palautuminen
+st_srp_regeneration_delay	Palautuminen alkaa
+st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Kestävyyden palautuminen
+st_srp_regeneration_to	Palautuminen %1$s asti kestää
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_option	Renderöinti

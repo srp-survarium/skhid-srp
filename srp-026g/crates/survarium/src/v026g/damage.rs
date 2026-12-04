@@ -671,6 +671,34 @@ pub fn human() -> &'static BodyParams {
     })
 }
 
+/// The pool whose regeneration the lobby's Regeneration box shows.
+const LOBBY_REGENERATION_POOLS: [&str; 1] = ["body"];
+
+/// The lobby's `Regeneration.tsv` of the game's files (`flash/lobby_menu/movie.json`, `derived`;
+/// `srp-lobby-tables`): of the body pool, the delay after a hit (`regeneration_timeout`,
+/// s), the rate (`regeneration_speed`, of the pool's maximum a second) and the limit
+/// (`regeneration_threshold`, of the maximum) the lobby's box counts the kit's regeneration from
+/// (`docs/notes/regeneration-box.md`).
+pub fn lobby_regeneration<F: super::game_data::GameFiles + ?Sized>(
+    files: &F,
+) -> Result<(&'static str, String), GameDataError> {
+    let config = super::game_data::config(files, HUMAN_HIT_PARAMS)?
+        .ok_or_else(|| GameDataError(format!("no {HUMAN_HIT_PARAMS}")))?;
+    let body = BodyParams::from_config(&config)
+        .map_err(|cause| GameDataError(format!("{HUMAN_HIT_PARAMS}: {}", cause.0)))?;
+    let mut text = String::from("pool\tdelay\tspeed\tlimit\n");
+    for name in LOBBY_REGENERATION_POOLS {
+        let part = body
+            .part(name)
+            .ok_or_else(|| GameDataError(format!("{HUMAN_HIT_PARAMS}: no {name} pool")))?;
+        text.push_str(&format!(
+            "{name}\t{}\t{}\t{}\n",
+            part.regeneration_timeout, part.regeneration_speed, part.regeneration_threshold
+        ));
+    }
+    Ok(("Regeneration.tsv", text))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -678,6 +706,26 @@ mod tests {
 
     fn near(a: f32, b: f32) -> bool {
         (a - b).abs() < 1e-4
+    }
+
+    /// The lobby's `Regeneration.tsv` reads back as the body's and the pain's own numbers.
+    #[test]
+    fn the_lobbys_regeneration_table_is_the_bodys() {
+        let (name, text) = lobby_regeneration(crate::v026g::game_data::shared()).unwrap();
+        assert_eq!(name, "Regeneration.tsv");
+        let mut lines = text.lines();
+        assert_eq!(lines.next(), Some("pool\tdelay\tspeed\tlimit"));
+        let rows: Vec<Vec<&str>> = lines.map(|line| line.split('\t').collect()).collect();
+        assert_eq!(rows.len(), LOBBY_REGENERATION_POOLS.len());
+        for (row, pool) in rows.iter().zip(LOBBY_REGENERATION_POOLS) {
+            let part = human().part(pool).unwrap();
+            let number = |at: usize| row[at].parse::<f32>().unwrap();
+            assert_eq!(row[0], pool);
+            assert_eq!(
+                [number(1), number(2), number(3)],
+                [part.regeneration_timeout, part.regeneration_speed, part.regeneration_threshold]
+            );
+        }
     }
 
     /// The human body of 0.26g: body 1.0, head 0.4 and pain 1.0 kill; a
