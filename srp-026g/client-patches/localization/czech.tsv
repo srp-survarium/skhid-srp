@@ -3792,6 +3792,7 @@ st_srp_ban_reason_racism	Rasismus nebo nacismus.
 st_srp_ban_reason_teamkilling	Zabíjení spoluhráčů.
 st_srp_ban_reason_threats	Výhrůžky v reálném životě.
 st_srp_blast_protection	Poškození od výbuchů
+st_srp_borderless_hint	Herní okno bez rámečku vyplní celou obrazovku.\n+ Alt+Tab přepne okno bez minimalizace hry\n- Zapněte celou obrazovku a restartujte hru
 st_srp_borderless_option	Bez okrajů
 st_srp_crate_refill_time	Doba doplnění u bedny s municí
 st_srp_crosshair_dynamic	Dynamický zaměřovač
@@ -4532,6 +4533,7 @@ st_srp_unit_seconds	%1$ss
 st_srp_unit_times	%1$sx
 st_srp_visor_close	Sklopit hledí
 st_srp_visor_open	Zvednout hledí
+st_srp_vsync_hint	Nový snímek se zobrazí při obnovení obrazovky.\n+ Obraz se při otáčení netrhá\n- Zaměřovač může reagovat na myš s malým zpožděním
 st_srp_vulkan_dedicated_gpu	Preferovat dedikovanou GPU
 st_srp_vulkan_dedicated_gpu_hint	Na noteboocích vybere silnější grafickou kartu.\n+ Lepší výkon na noteboocích\n- Spotřebuje víc baterie
 st_srp_vulkan_frame_limit	Omezení FPS

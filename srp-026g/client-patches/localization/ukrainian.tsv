@@ -3792,6 +3792,7 @@ st_srp_ban_reason_racism	Расизм або нацизм.
 st_srp_ban_reason_teamkilling	Вбивство союзників.
 st_srp_ban_reason_threats	Погрози в реальному житті.
 st_srp_blast_protection	Ушкодження від вибухів
+st_srp_borderless_hint	Вікно гри без рамки займає весь екран.\n+ Alt+Tab перемикає вікна, не згортаючи гру\n- Увімкніть повноекранний режим і перезапустіть гру
 st_srp_borderless_option	Без рамки
 st_srp_crate_refill_time	Час поповнення біля ящика з боєприпасами
 st_srp_crosshair_dynamic	Динамічний приціл
@@ -4532,6 +4533,7 @@ st_srp_unit_seconds	%1$sс
 st_srp_unit_times	%1$sx
 st_srp_visor_close	Опустити забрало
 st_srp_visor_open	Підняти забрало
+st_srp_vsync_hint	Новий кадр з’являється під час оновлення екрана.\n+ Під час повороту зображення не розривається\n- Приціл може реагувати на мишу з невеликою затримкою
 st_srp_vulkan_dedicated_gpu	Пріоритет дискретної GPU
 st_srp_vulkan_dedicated_gpu_hint	Вибирає потужнішу відеокарту на ноутбуках.\n+ Краща продуктивність на ноутбуках\n- Витрачає більше батареї
 st_srp_vulkan_frame_limit	Обмеження FPS

@@ -3792,6 +3792,7 @@ st_srp_ban_reason_racism	Rasismi tai natsismi.
 st_srp_ban_reason_teamkilling	Joukkuetovereiden tappaminen.
 st_srp_ban_reason_threats	Uhkaukset tosielämässä.
 st_srp_blast_protection	Räjähdysvahinko
+st_srp_borderless_hint	Reunaton peli-ikkuna täyttää koko näytön.\n+ Alt+Tab vaihtaa sovellusta pienentämättä peli-ikkunaa\n- Ota koko näytön tila käyttöön ja käynnistä peli uudelleen
 st_srp_borderless_option	Reunaton
 st_srp_crate_refill_time	Ammuslaatikolla täydentämisen aika
 st_srp_crosshair_dynamic	Dynaaminen tähtäin
@@ -4532,6 +4533,7 @@ st_srp_unit_seconds	%1$ss
 st_srp_unit_times	%1$sx
 st_srp_visor_close	Laske visiiri
 st_srp_visor_open	Nosta visiiri
+st_srp_vsync_hint	Uusi kuva näytetään, kun näyttö päivittyy.\n+ Kuva ei repeile kääntyessä\n- Tähtäin voi seurata hiirtä pienellä viiveellä
 st_srp_vulkan_dedicated_gpu	Suosi erillistä näytönohjainta
 st_srp_vulkan_dedicated_gpu_hint	Valitsee kannettavissa tehokkaamman näytönohjaimen.\n+ Parempi suorituskyky kannettavissa\n- Kuluttaa enemmän akkua
 st_srp_vulkan_frame_limit	Kuvataajuusraja
