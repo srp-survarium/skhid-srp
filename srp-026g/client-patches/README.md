@@ -227,6 +227,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/shadow_cache_kept.rs`, `src/shadow_cache_kept.toml`, `src/vostok/shadow_cache.rs` | Patch 230: a sun cascade that did not move keeps its cache (`../docs/notes/renderer-026g.md` 4.5): with a scroll of 0 (`shadow_direct.scroll` 0x173640) its map is the cache's CopyResource instead of the copy_shadow_map draw, and without a static caster drawn into it that frame (`shadow_direct.static_draw` 0x173892) its cache is neither cleared (`shadow_direct.cache_clear` 0x173719) nor copied back (`shadow_direct.cache_copy` 0x1739FD); only with the CopyResource copy-back (feature level 10_1, r_csm_depth_stencil_copy); rendering only |
 | `rust/patches/src/god_rays_once.rs`, `src/god_rays_once.toml`, `src/vostok/render_stage.rs` | Patch 223: the god rays are worked out once a frame (`../docs/notes/renderer-026g.md` 8, "The god rays"): a lohook in the god-rays pass past its gates (`atmosphere.god_rays_mask` 0x1A5562) sends the geometry stage (stage_atmosphere +ACh 1) to the apply (0x1A56EC) when the sky stage drew the mask and the rays for the same scene view that frame; both applies stay, so the picture is the same; rendering only |
 | `rust/patches/src/forward_sky_copy.rs`, `src/forward_sky_copy.toml`, `src/vostok/render_stage.rs` | Patch 224: the sky's forward stage (slot 13) copies generic0 into generic1 only when it lists a model to draw (`../docs/notes/renderer-026g.md` 9.2): a lohook before stage_forward::execute's copy (`forward.copy` 0x1ABA55) goes past it (0x1ABADE, ESI 0) for the sky's stage (+94h 1) with no model; nothing reads generic1 before the next copy into it, so the picture is the same; rendering only |
+| `rust/patches/src/taa_input_direct.rs`, `src/taa_input_direct.toml`, `src/vostok/render_stage.rs` | Patch 291: with temporal anti-aliasing the copy_rewrite pass draws straight into the TAA's input, $user$albedo (`../docs/notes/renderer-026g.md` 10.1): lohooks at the pass's target (`postprocess.rewrite_target` 0x1B2E3E, ECX 0Dh for get_rt instead of 34h) and before the copy of $user$present into $user$albedo (`postprocess.taa_input_copy` 0x1B2E6C, past it to the TAA's apply 0x1B2EC2), in a frame whose last pass (the aberration and its copy back into $user$present) runs; rendering only |
 | `rust/patches/src/movement_bonuses.rs`, `src/movement_bonuses.toml`, `src/vostok/movement.rs`, `check_movement_bonuses_026g.py` | Patch 228: the armour rolls of movement (`../docs/notes/built-in-bonuses.md`, "Rolled kinds of srp's"): two lohooks in base_player::movement_speed 0x2DBB50, `movement.ratios` (0x2DBB93) scales a crouch state's desired and minimal speed ratios by 1 + the kit's srp crouch-walk speed and a backward state's by 1 + its srp backpedal speed (patch 229: the trousers' rolls), `movement.aimed` (0x2DBC42) keeps the aimed speed with modifier 20 (the boots' roll, Battle stance) where the native took the lower without it; every player of every game; its check runs the function in both exes (Unicorn; `tools/check movement-bonuses`) |
 | `rust/patches/src/movement_bonuses.rs`, `src/movement_bonuses.toml`, `src/vostok/movement.rs`, `check_movement_bonuses_026g.py` | Patch 228: the armour rolls of movement (`../docs/notes/built-in-bonuses.md`, "Rolled kinds of srp's"): two lohooks in base_player::movement_speed 0x2DBB50, `movement.ratios` (0x2DBB93) scales a crouch state's desired and minimal speed ratios by 1 + the fraction of the kit's modifier 37 (`use_artefact`, unread by 0.26g; its whole units the Artifact-master's mark, `kit_marks.rs`: the trousers' crouch-walk speed), `movement.aimed` (0x2DBC42) keeps the aimed speed with modifier 20 (the boots' roll, Battle stance) where the native took the lower without it; every player of every game; its check runs the function in both exes (Unicorn; `tools/check movement-bonuses`) |
 | `rust/patches/src/ao_contact.rs`, `src/ao_contact.toml`, `src/vostok/ssao.rs`, `check_ao_contact_026g.py`, `../shaders/sm_4_0/ssao_contact.ps`, `../shaders/ao.sh` | Patch 240: the ambient occlusion draws 0.69d's contact occlusion (`../shaders/sm_4_0/ssao_contact.ps`, pack `ao-contact`) instead of 0.26g's screen-space programs and their 8-pixel grid (`../docs/notes/renderer-026g.md` 5.6): three lohooks in effect_ssao_accumulation::compile 0x1CE5D0 (`ssao_accumulation.begin_pass0/1`, `.compiled`) compile its two techniques once more with `ssao_contact` and `ssao_contact_hq` (techniques 2 and 3, patch 203's way), `ssao.technique` (0x17DA44) applies 2 or 3 on a map whose ao_radius is 0 or more, `ssao.parameters` (0x17DA8B) sends the radius's magnitude (below 0: the map keeps 0.26g's programs, the per-map switch); rendering only; its check runs both pass steps in both exes (Unicorn; `tools/check ao-contact`) |
@@ -8082,6 +8083,39 @@ after a sync done again the older world could still load and the newer one's rep
 
 Nothing a match computes: the same inputs reach the game at the same ticks, by another carrier.
 Built, no check yet, not played.
+
+## The TAA's input drawn directly (patch 291, unreleased)
+
+With temporal anti-aliasing, stage_postprocess::execute draws the frame into $user$present (the
+copy_rewrite pass: copy_image.ps, the gamma encode, alpha 1), copies $user$present whole into
+$user$albedo (CopyResource at 0x1B2EAE), and the TAA reads $user$albedo and draws over
+$user$present. Both targets are 1920 x 1080 R8G8B8A8_UNORM at the screen's size, so the pass can
+draw into $user$albedo itself and the copy go: one full-screen copy a frame
+(`../docs/notes/renderer-026g.md` 10.1).
+
+Patch 291 hooks the pass's choice of target (`postprocess.rewrite_target` 0x1B2E3E: ECX 0Dh for
+get_rt, `chosen` 0x1B2E43) and the copy (`postprocess.taa_input_copy` 0x1B2E6C, `skipped` 0x1B2EC2,
+the TAA's apply). The first decides for the frame and the second follows it.
+
+The TAA writes $user$present's colour only (write mask RGB), so the alpha it leaves there is the
+one it found: 1 after the copy_rewrite pass, the frame before's after the direct pass. The patch
+draws direct only in a frame whose last pass runs (the test at 0x1B333F: the environment's byte
++208h, or +214h or +224h from post-process quality 1): that pass copies $user$albedo, whose alpha is
+the copy_rewrite pass's 1 (the aberration writes colour only), whole into $user$present before the
+frame is shown. In between nothing turns $user$present's alpha into a colour: the motion blur's
+apply blends by its own alpha (SRC_ALPHA / INV_SRC_ALPHA, alpha ONE / ZERO), the downsample's
+alpha is read by no later program, the aberration reads colour only. So every pixel shown is the
+one the game drew.
+
+Measured (match 4424 replayed at 1920 x 1080, high settings, RTX 3060 Ti under DXVK; the d3d11
+proxy's timestamps, `private/perf-gpu-1204/`): the copy costs 0.043 ms a frame (median of its own
+segment); the same commands made on alternate frames by the proxy take 0.050 +- 0.018 ms off the
+post-process (1594 frame pairs). Checked in that replay with the patched exe (the proxy's
+SKHID_GPUT_VERIFY=5, 200 s): in all 2521 frames the pass went direct; in each, the same draw into a
+scratch target like $user$present gave $user$albedo's bytes (2520 of 2520 compared), and
+$user$present's alpha before the TAA was 255 at every pixel (2521 of 2521).
+
+Rendering only: nothing a match computes.
 
 ## The performance readout (patch 285, unreleased)
 

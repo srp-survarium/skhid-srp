@@ -1177,6 +1177,18 @@ the reprojected pixel lands on one); then half of the history there while the mo
 of the screen (weight 0.5 x (1 - 100 |motion|), 0 off the screen), nothing past it. There is no
 clamp of the history to the pixel's neighbours. PROVEN (bytecode).
 
+**The targets.** With TAA on (render options +F0h = 2), the end of `stage_postprocess::execute`
+moves the frame between three 1920 x 1080 R8G8B8A8 targets: the copy_rewrite pass draws generic0
+gamma-encoded into `$user$present` (52; copy_image.ps, alpha 1), CopyResource copies it into
+`$user$albedo` (13, free after the G-buffer; 0x1B2EAE), the TAA reads 13 and the history
+(`$user$...` 54) and writes 52's RGB only, CopyResource copies 13 into 54 for the next frame
+(0x1B2F85); then the motion blur (downsample 52 into 53, two blur passes, the apply over 52), and
+the last pass, when the environment asks for it: the aberration (`aberration.ps`, RGB only) from
+52 into 13 and CopyResource of 13 back into 52 (0x1B34CF), which `present.ps` copies into the back
+buffer. PROVEN (code; a d3d11 proxy's trace of every op, match 4424, 2026-12-04). Three full-screen
+copies a frame; patch 291 (`taa_input_direct`) draws the copy_rewrite pass into 13 and leaves out
+the first when the last pass runs (`client-patches/README.md`).
+
 **The jitter.** `temporal_projection_matrix_modifier::push_jittering` (0x1BE4A0, 0.21d 0x13275F;
 `renderer::render` calls it at 0x13D3E3) adds (2 jx / width, 2 jy / height) to the third row of
 the context's projection (+4F58h) and returns it as it was: (jx, jy) is (0.25, -0.25) or
