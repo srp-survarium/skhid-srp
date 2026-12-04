@@ -18,7 +18,7 @@ use super::game_data::{GameData, GameDataError};
 use super::item_params;
 use super::loadouts::{AMMO_SLOTS, category};
 use super::match_msgs::static_info::{FULL_CONDITION, KIT_NOT_LOADED, KIT_USABLE, MatchItem, MatchKit, MatchProfile, Upgrade};
-use super::modifications::{self, MAX_RANK, Modifications, WEAPON_CAMO_SLOT};
+use super::modifications::{MAX_RANK, Modifications};
 use super::racket::free_bags;
 use super::roulette::Band;
 use super::roulette::{Dealt, POCKET_KINDS, Pool, RECORD_IDS, pick};
@@ -156,16 +156,13 @@ pub fn draw(tier: Tier, below: &mut impl FnMut(usize) -> usize) -> Option<Ladder
     Ladder::new(guns.try_into().ok()?).ok()
 }
 
-/// What a ladder gun comes with (the owner, 2026-12-03: "all weapons should roll different
-/// modifiers, camo, scopes/attachments"), drawn with the race ([`Dress::draw`]) and worn by every
+/// The ladder gun's modifications and attachments, drawn with the race and worn by every
 /// profile's copy of the gun ([`arm`]) as its modifications and records, so each game's cook of
 /// the gun (from the profile, `weapon_pickup::Recipe::Ladder`) builds it so.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Dress {
     /// Its rolled modifications, in the order rolled.
     bonuses: [Option<u32>; MAX_RANK],
-    /// Its camouflage (an item's dict id).
-    camo: Option<u16>,
     /// Its modules: a scope, a muzzle device, a grip, a second sight and its side.
     fitted: Fitted,
 }
@@ -176,7 +173,6 @@ impl Dress {
     ///   the ones drawn before it ([`Modules::check`]), each as likely, a second sight on either
     ///   side it may go on; nothing only where none fits. A sniper rifle's scope is its own (the
     ///   one its config names), as Roulette's;
-    /// - one camouflage of those that go on it ([`modifications::upgrade_slots`]), each as likely;
     /// - [`MAX_RANK`] modifications ("gold"), each of another type, by the drops' weights
     ///   ([`Modifications::roll_for_rarity`]); fewer when it takes fewer types.
     fn draw(gun: u16, below: &mut impl FnMut(usize) -> usize, rng: &mut Rng) -> Self {
@@ -207,18 +203,12 @@ impl Dress {
                 fitted = candidates[pick(candidates.len(), below)];
             }
         }
-        let camos: Vec<u16> = dictionary.items.iter()
-            .filter(|item| item.like.is_none() && item_params::item_params(item.dict_id).is_some_and(|p| p.kind.ends_with("_camo")))
-            .filter(|item| modifications::upgrade_slots(gun, item.dict_id).contains(&WEAPON_CAMO_SLOT))
-            .map(|item| item.dict_id)
-            .collect();
-        let camo = (!camos.is_empty()).then(|| camos[pick(camos.len(), below)]);
         let mut bonuses = [None; MAX_RANK];
         let rolled = Modifications::shared().roll_for_rarity(gun, MAX_RANK as u8, rng);
         for (bonus, id) in bonuses.iter_mut().zip(rolled) {
             *bonus = Some(id);
         }
-        Self { bonuses, camo, fitted }
+        Self { bonuses, fitted }
     }
 
     /// Its modifications, `(id, defect)`.
@@ -226,16 +216,12 @@ impl Dress {
         self.bonuses.iter().flatten().map(|&id| (id, false)).collect()
     }
 
-    pub const fn camo(&self) -> Option<u16> {
-        self.camo
-    }
-
     pub const fn fitted(&self) -> Fitted {
         self.fitted
     }
 
     /// Its records as the client is sent them (`weapon_kit::pack`, as an account's weapon's): the
-    /// camouflage and each module in its slot, a second sight's value its side; the records' item
+    /// modules in their slots, a second sight's value its side; the records' item
     /// ids from `ids` (no item of the profile, as Roulette's modules).
     fn records(&self, ids: &mut impl FnMut() -> u32) -> Vec<Upgrade> {
         let modules = Kind::ALL.into_iter().filter_map(|kind| {
@@ -245,8 +231,7 @@ impl Dress {
             };
             Some((self.fitted.of(kind)?, weapon_modules::slot_of(kind), value))
         });
-        let held: Vec<super::lobby::Upgrade> = self.camo.map(|camo| (camo, WEAPON_CAMO_SLOT, 0)).into_iter()
-            .chain(modules)
+        let held: Vec<super::lobby::Upgrade> = modules
             .map(|(dict_id, param, value)| super::lobby::Upgrade { id: ids(), a: u32::from(dict_id), value, param })
             .collect();
         weapon_kit::pack(&held).into_iter()
@@ -591,7 +576,7 @@ mod tests {
     }
 
     /// Every ladder gun of a profile wears its dress, the same in every profile: its modifications
-    /// (three of three types where it takes three), its camouflage and its modules as the records
+    /// (three of three types where it takes three), its modules as the records
     /// the client unpacks, a module of every kind it takes (a sniper rifle's scope its own), a fit
     /// the game allows.
     #[test]
@@ -633,7 +618,7 @@ mod tests {
                     .collect();
                 let logical = weapon_kit::unpack(&records).unwrap();
                 let held = |slot: u8| logical.iter().find(|u| u.param == slot).map(|u| u.a as u16);
-                assert_eq!(held(WEAPON_CAMO_SLOT), dress.camo());
+                assert_eq!(held(super::super::modifications::WEAPON_CAMO_SLOT), None);
                 for kind in Kind::ALL {
                     assert_eq!(held(weapon_modules::slot_of(kind)), dress.fitted().of(kind), "{kind:?}");
                 }
@@ -820,10 +805,9 @@ mod tests {
                 let fitted = dress.fitted();
                 let module = |kind: Kind| fitted.of(kind).map_or(String::from("-"), name);
                 let side = fitted.second_sight.map_or("", |(_, side)| if side == Side::Left { " (left)" } else { " (right)" });
-                println!("gun\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}{side}\t{}", gun.get() + 1, name(rung.gun),
+                println!("gun\t{}\t{}\t{}\t{}\t-\t{}\t{}\t{}\t{}{side}\t{}", gun.get() + 1, name(rung.gun),
                          item_params::item_params(rung.gun).unwrap().match_making_level,
                          dress.bonuses.iter().flatten().map(|&id| bonus(id)).collect::<Vec<_>>().join("; "),
-                         dress.camo().map_or(String::from("-"), name),
                          module(Kind::Scope), module(Kind::Muzzle), module(Kind::Grip), module(Kind::SecondSight),
                          name(rung.ammo));
             }
