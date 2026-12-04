@@ -34,6 +34,23 @@ The owner, 2026-11-01: the simplest version first.
   Small matches pause the timers; a fifth human joining resumes them. Exempt matches
   produce no AFK removal events and do not add to anyone's daily count.
 
+## Player vs Bots (since PR #3146; RL2, the owner, 2026-12-04)
+
+The two notes above that exempt bot matches were replaced: bot matches are watched on every human place.
+
+- **No input:** `SRP_PVB_ANTI_AFK`, default **130 s** of play (at least 30; `off` or `0`).
+  FIRE pressed or let go is input only with a movement key held (forward, back, left, right, jump,
+  crouch, sprint) or the view turned: a player who stands and taps the trigger is not at the keys.
+  Holding FIRE never was input (no key edge).
+- **No deed of his own:** `SRP_PVB_ZERO_ACTIVITY_S`, default **300 s** of alive play (at least 60;
+  `off` or `0`). A rolling window over the player's own deeds, never a latch: each kill, assist,
+  bullet hit dealt, battery put into the container or point of score starts it again. A death is
+  no deed (an early death no longer exempts a player who then does nothing); dead time pauses it;
+  a score that falls (a suicide's penalty) is no deed.
+- The removal line in the match log names the rule and its numbers, e.g. `player 0 did no deed of
+  its own in its last 300 s of alive play (kills 0, assists 0, hits dealt 0, batteries 0, score 0
+  in the match; deaths 2, never counted): the PvB zero-activity rule`.
+
 ## Pauses (picks, to keep slow players in)
 
 - The clock runs only while the player is alive in a match in play: loading, a late join still

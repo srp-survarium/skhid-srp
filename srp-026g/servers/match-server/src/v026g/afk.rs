@@ -12,6 +12,14 @@
 //! so AFK or passive players do not block limited bot-match slots. That is
 //! decided once, when the match is made ([`Watch`]).
 //!
+//! [RL2] (the owner, 2026-12-04) FIRE pressed or let go with no movement key
+//! held and no view turn is no input ([`acts`]): a player who only taps the
+//! trigger is not at the keys. The zero-activity watch is a rolling window
+//! over the player's own deeds ([`Deeds`]: kills, assists, hits dealt,
+//! batteries, score), never a latch: each new deed starts its time again, and
+//! a death is no deed, so an early kill or death no longer exempts a player
+//! who then does nothing for the rest of the match.
+//!
 //! Only the rule is here; the match (`game/afk_watch.rs`) says what a player is
 //! doing at each poll and removes the players this names.
 
@@ -29,8 +37,8 @@ const LEAST_LIMIT: Duration = Duration::from_secs(60);
 pub(crate) const DEFAULT_PVB_LIMIT: Duration = Duration::from_secs(130);
 /// The least limit `SRP_PVB_ANTI_AFK` takes.
 const LEAST_PVB_LIMIT: Duration = Duration::from_secs(30);
-/// `SRP_PVB_ZERO_ACTIVITY_S` when unset: 5 minutes of alive play with zero
-/// kills, deaths, assists, batteries, and score in bot matches.
+/// `SRP_PVB_ZERO_ACTIVITY_S` when unset: 5 minutes of alive play with no deed
+/// of the player's own ([`Deeds`]) in bot matches.
 pub(crate) const DEFAULT_PVB_ZERO_ACTIVITY: Duration = Duration::from_secs(300);
 /// The least limit `SRP_PVB_ZERO_ACTIVITY_S` takes.
 const LEAST_PVB_ZERO_ACTIVITY: Duration = Duration::from_secs(60);
@@ -42,6 +50,14 @@ pub(crate) const HEARD_WITHIN: Duration = Duration::from_secs(2);
 /// The input's per-input flag (bit 31), which the client splits off: no
 /// key of the player's.
 const PER_INPUT_FLAG: u32 = 1 << 31;
+/// [RL2] The FIRE key: its press or release alone is no input ([`acts`]).
+const FIRE: u32 = super::drive::key::FIRE;
+/// [RL2] The movement keys: one held makes a FIRE press or release an input
+/// ([`acts`]).
+const MOVEMENT: u32 = {
+    use super::drive::key;
+    key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::JUMP | key::CROUCH | key::SPRINT
+};
 
 /// An anti-AFK or zero-activity timer setting: `off` or `0`, or a duration
 /// in seconds.
@@ -179,14 +195,44 @@ impl Idle {
 
 /// Whether an input does something: the view turned (its rotation is the
 /// mouse's move since the last input, two half floats), or a key or action
-/// went down or up against the player's last input.
+/// went down or up against the player's last input. [RL2] FIRE going down or
+/// up counts only with a movement key held or the view turned: a trigger
+/// tapped by a player who neither moves nor looks is no input (holding it
+/// never was one).
 pub(crate) fn acts(input: &PlayerInput, last_actions: u32) -> bool {
     let turned = input
         .rotation
         .chunks_exact(2)
         // A half's sign bit alone is -0.
         .any(|half| u16::from_le_bytes([half[0], half[1]]) & 0x7FFF != 0);
-    turned || (input.actions ^ last_actions) & !PER_INPUT_FLAG != 0
+    let changed = (input.actions ^ last_actions) & !PER_INPUT_FLAG;
+    let moving = input.actions & MOVEMENT != 0;
+    turned || changed & !FIRE != 0 || (changed & FIRE != 0 && moving)
+}
+
+/// [RL2] A player's own deeds in the match so far, from the newest trusted
+/// world: what the PvB zero-activity watch counts. A death is none of them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Deeds {
+    pub kills: u32,
+    pub assists: u32,
+    /// Bullet hits dealt.
+    pub hits: u32,
+    /// Batteries put into the container.
+    pub batteries: u32,
+    pub score: u32,
+}
+
+impl Deeds {
+    /// Whether any deed rose against `before` (a score that fell, by a
+    /// suicide's penalty, is no deed).
+    fn rose_from(&self, before: &Self) -> bool {
+        self.kills > before.kills
+            || self.assists > before.assists
+            || self.hits > before.hits
+            || self.batteries > before.batteries
+            || self.score > before.score
+    }
 }
 
 /// Whether a game that last showed a running simulation at `simulating_at`
@@ -198,11 +244,11 @@ pub(crate) fn heard(simulating_at: Option<Instant>, now: Instant) -> bool {
 /// Why [`Watch`] removed a player.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum RemoveReason {
-    /// No real input for the anti-AFK limit.
-    NoInput,
-    /// Alive in play for the zero-activity limit with no kills, deaths,
-    /// assists, batteries, or score.
-    ZeroActivity,
+    /// No real input ([`acts`]) for the anti-AFK limit (`limit`).
+    NoInput { limit: Duration },
+    /// [RL2] Alive in play for the zero-activity window (`window`) with no
+    /// deed of its own ([`Deeds`]); `deeds` are its match totals.
+    ZeroActivity { window: Duration, deeds: Deeds },
 }
 
 /// What [`Watch::poll_with_activity`] tells the match to do.
@@ -216,10 +262,12 @@ pub(crate) enum WatchAction {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Player {
     idle: Idle,
-    /// Alive in-play time while no combat or objective activity has been observed.
-    /// Never reset by movement or camera input; stops once `ever_active` is true.
+    /// [RL2] Alive in-play time since its last deed ([`Deeds`]): a rolling
+    /// window, started again by each new deed. Never reset by movement,
+    /// camera input or a death.
     quiet: Idle,
-    ever_active: bool,
+    /// Its deeds at the last poll.
+    deeds: Deeds,
     actions: u32,
 }
 
@@ -227,7 +275,13 @@ impl Player {
     const FRESH: Self = Self {
         idle: Idle::FRESH,
         quiet: Idle::FRESH,
-        ever_active: false,
+        deeds: Deeds {
+            kills: 0,
+            assists: 0,
+            hits: 0,
+            batteries: 0,
+            score: 0,
+        },
         actions: 0,
     };
 }
@@ -299,23 +353,23 @@ impl Watch {
         player.actions = input.actions;
     }
 
-    /// The match looks at the player at `index` (convenience wrapper with no activity).
+    /// The match looks at the player at `index` (convenience wrapper with no deeds).
     #[cfg(test)]
     pub fn poll(&mut self, index: usize, presence: Presence, now: Instant) -> Action {
-        match self.poll_with_activity(index, presence, false, now) {
+        match self.poll_with_activity(index, presence, Deeds::default(), now) {
             WatchAction::Keep => Action::Keep,
             WatchAction::Remove(_) => Action::Remove,
         }
     }
 
-    /// The match looks at the player at `index`, together with whether any
-    /// combat/objective activity (kill, death, assist, battery, or score) is
-    /// present in the latest trusted snapshot.
+    /// The match looks at the player at `index`, with its own deeds so far in
+    /// the latest trusted snapshot ([`Deeds`]). [RL2] A deed that rose since
+    /// the last poll starts the zero-activity window again.
     pub fn poll_with_activity(
         &mut self,
         index: usize,
         presence: Presence,
-        has_activity: bool,
+        deeds: Deeds,
         now: Instant,
     ) -> WatchAction {
         let Self::Watched {
@@ -327,25 +381,25 @@ impl Watch {
             return WatchAction::Keep;
         };
         let player = player(players, index);
-        if has_activity {
-            player.ever_active = true;
-        }
+        let new_deed = deeds.rose_from(&player.deeds);
+        player.deeds = deeds;
         if let Some(limit) = *limit {
             let (idle, action) = player.idle.step(Event::Poll(presence), now, limit);
             player.idle = idle;
             if action == Action::Remove {
                 player.quiet = Idle::Removed;
-                return WatchAction::Remove(RemoveReason::NoInput);
+                return WatchAction::Remove(RemoveReason::NoInput { limit });
             }
         }
-        if let Some(zlimit) = *zero_activity
-            && !player.ever_active
-        {
-            let (quiet, action) = player.quiet.step(Event::Poll(presence), now, zlimit);
+        if let Some(window) = *zero_activity {
+            if new_deed {
+                player.quiet = player.quiet.step(Event::Input, now, window).0;
+            }
+            let (quiet, action) = player.quiet.step(Event::Poll(presence), now, window);
             player.quiet = quiet;
             if action == Action::Remove {
                 player.idle = Idle::Removed;
-                return WatchAction::Remove(RemoveReason::ZeroActivity);
+                return WatchAction::Remove(RemoveReason::ZeroActivity { window, deeds });
             }
         }
         WatchAction::Keep
@@ -510,6 +564,54 @@ mod tests {
         assert!(acts(&input([0, 0, 0x00, 0xBC], 0), 0));
     }
 
+    /// [RL2] FIRE pressed or let go is an input only with a movement key held or the view turned.
+    #[test]
+    fn fire_alone_is_no_input_without_movement_or_a_turn() {
+        let still = [0, 0, 0, 0];
+        let turn = [0x00, 0x3C, 0, 0];
+        // Pressed, let go, and with only AIM (no movement key) held: nothing.
+        assert!(!acts(&input(still, FIRE), 0));
+        assert!(!acts(&input(still, 0), FIRE));
+        assert!(!acts(&input(still, 0x80 | FIRE), 0x80));
+        // With a movement key held, or the view turned: an input.
+        for held in [0x1, 0x2, 0x4, 0x8, 0x10, 0x100, 0x200] {
+            assert!(acts(&input(still, held | FIRE), held), "{held:#x}");
+            assert!(acts(&input(still, held), held | FIRE), "{held:#x}");
+        }
+        assert!(acts(&input(turn, FIRE), 0));
+        // Any other key's edge still is one, FIRE in it or not.
+        assert!(acts(&input(still, 0x40 | FIRE), 0));
+        assert!(acts(&input(still, 0x40), FIRE));
+    }
+
+    /// [RL2] A player who only taps FIRE, standing and looking one way, is removed at the PvB input limit.
+    #[test]
+    fn a_player_who_only_taps_fire_is_removed_at_the_input_limit() {
+        let start = Instant::now();
+        let mut watch = Watch::new(
+            Setting::default(),
+            Setting::pvb_default(),
+            Setting::Off,
+            MatchKind::WithBots(BotsFrom::Play),
+        );
+        let mut keys = 0;
+        for at in 0..=129 {
+            if at % 2 == 0 {
+                keys ^= FIRE;
+                watch.input(0, &input([0; 4], keys), secs(start, at));
+            }
+            assert_eq!(
+                watch.poll_with_activity(0, Presence::Playing, Deeds::default(), secs(start, at)),
+                WatchAction::Keep,
+                "{at}"
+            );
+        }
+        assert_eq!(
+            watch.poll_with_activity(0, Presence::Playing, Deeds::default(), secs(start, 130)),
+            WatchAction::Remove(RemoveReason::NoInput { limit: DEFAULT_PVB_LIMIT })
+        );
+    }
+
     #[test]
     fn a_game_is_heard_while_it_shows_a_running_simulation() {
         let start = Instant::now();
@@ -650,15 +752,16 @@ mod tests {
                 Setting::pvb_zero_activity_default(),
                 kind,
             );
+            let none = Deeds::default();
             for at in 0..=129 {
                 assert_eq!(
-                    watch.poll_with_activity(0, Presence::Playing, false, secs(start, at)),
+                    watch.poll_with_activity(0, Presence::Playing, none, secs(start, at)),
                     WatchAction::Keep
                 );
             }
             assert_eq!(
-                watch.poll_with_activity(0, Presence::Playing, false, secs(start, 130)),
-                WatchAction::Remove(RemoveReason::NoInput)
+                watch.poll_with_activity(0, Presence::Playing, none, secs(start, 130)),
+                WatchAction::Remove(RemoveReason::NoInput { limit: DEFAULT_PVB_LIMIT })
             );
 
             // Periodic movement/camera inputs prevent NoInput, but 300 s of
@@ -676,16 +779,20 @@ mod tests {
                     watch.input(0, &input([0; 4], keys), secs(start, at));
                 }
                 assert_eq!(
-                    watch.poll_with_activity(0, Presence::Playing, false, secs(start, at)),
+                    watch.poll_with_activity(0, Presence::Playing, none, secs(start, at)),
                     WatchAction::Keep
                 );
             }
             assert_eq!(
-                watch.poll_with_activity(0, Presence::Playing, false, secs(start, 300)),
-                WatchAction::Remove(RemoveReason::ZeroActivity)
+                watch.poll_with_activity(0, Presence::Playing, none, secs(start, 300)),
+                WatchAction::Remove(RemoveReason::ZeroActivity {
+                    window: DEFAULT_PVB_ZERO_ACTIVITY,
+                    deeds: none
+                })
             );
 
-            // Once any activity is observed, zero-activity kick is disarmed for the match.
+            // [RL2] A deed starts the window again, never for good: a kill at 200 s keeps the player to 499 s, then 300 s
+            // with no new deed remove him at 500 s.
             let mut watch = Watch::new(
                 Setting::default(),
                 Setting::pvb_default(),
@@ -693,17 +800,88 @@ mod tests {
                 kind,
             );
             let mut keys = 0x1;
-            for at in 0..=600 {
+            let kill = Deeds { kills: 1, ..none };
+            for at in 0..=499 {
                 if at % 30 == 0 {
                     keys ^= 0x20;
                     watch.input(0, &input([0; 4], keys), secs(start, at));
                 }
+                let deeds = if at >= 200 { kill } else { none };
                 assert_eq!(
-                    watch.poll_with_activity(0, Presence::Playing, at >= 200, secs(start, at)),
-                    WatchAction::Keep
+                    watch.poll_with_activity(0, Presence::Playing, deeds, secs(start, at)),
+                    WatchAction::Keep,
+                    "{at}"
                 );
             }
+            assert_eq!(
+                watch.poll_with_activity(0, Presence::Playing, kill, secs(start, 500)),
+                WatchAction::Remove(RemoveReason::ZeroActivity {
+                    window: DEFAULT_PVB_ZERO_ACTIVITY,
+                    deeds: kill
+                })
+            );
         }
+    }
+
+    /// [RL2] Each own deed (kills, assists, hits dealt, batteries, score) starts the zero-activity window again; a death
+    /// does not (the caller never counts one), dead time pauses it, and a score that falls is no deed.
+    #[test]
+    fn the_zero_activity_window_rolls_on_own_deeds_only() {
+        let start = Instant::now();
+        let none = Deeds::default();
+        for deed in [
+            Deeds { kills: 1, ..none },
+            Deeds { assists: 1, ..none },
+            Deeds { hits: 1, ..none },
+            Deeds { batteries: 1, ..none },
+            Deeds { score: 10, ..none },
+        ] {
+            let mut watch = Watch::new(
+                Setting::default(),
+                Setting::Off,
+                Setting::pvb_zero_activity_default(),
+                MatchKind::WithBots(BotsFrom::Play),
+            );
+            let at = |watch: &mut Watch, s: u64, presence, deeds| {
+                watch.poll_with_activity(0, presence, deeds, secs(start, s))
+            };
+            for s in 0..250 {
+                assert_eq!(at(&mut watch, s, Presence::Playing, none), WatchAction::Keep);
+            }
+            // The deed at 250 s: 300 s of alive play from there.
+            assert_eq!(at(&mut watch, 250, Presence::Playing, deed), WatchAction::Keep);
+            // Dead from 300 to 400 s (a death, no deed): paused, not started again.
+            for s in 300..400 {
+                assert_eq!(at(&mut watch, s, Presence::Away, deed), WatchAction::Keep);
+            }
+            for s in 400..650 {
+                assert_eq!(at(&mut watch, s, Presence::Playing, deed), WatchAction::Keep, "{deed:?} {s}");
+            }
+            assert_eq!(
+                at(&mut watch, 650, Presence::Playing, deed),
+                WatchAction::Remove(RemoveReason::ZeroActivity {
+                    window: DEFAULT_PVB_ZERO_ACTIVITY,
+                    deeds: deed
+                })
+            );
+        }
+        // A score that falls (a suicide's penalty) is no deed; points earned after it are.
+        let mut watch = Watch::new(
+            Setting::default(),
+            Setting::Off,
+            Setting::pvb_zero_activity_default(),
+            MatchKind::WithBots(BotsFrom::Play),
+        );
+        let score = |score| Deeds { score, ..Deeds::default() };
+        assert_eq!(watch.poll_with_activity(0, Presence::Playing, score(10), secs(start, 0)), WatchAction::Keep);
+        assert_eq!(watch.poll_with_activity(0, Presence::Playing, score(5), secs(start, 100)), WatchAction::Keep);
+        // From 5 back to 10: the score rose, a deed (the window from 200 s).
+        assert_eq!(watch.poll_with_activity(0, Presence::Playing, score(10), secs(start, 200)), WatchAction::Keep);
+        assert_eq!(watch.poll_with_activity(0, Presence::Playing, score(10), secs(start, 499)), WatchAction::Keep);
+        assert!(matches!(
+            watch.poll_with_activity(0, Presence::Playing, score(10), secs(start, 500)),
+            WatchAction::Remove(RemoveReason::ZeroActivity { .. })
+        ));
     }
 
     #[test]

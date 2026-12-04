@@ -249,8 +249,8 @@ fn pvb_zero_activity_removes_at_300s_even_with_input_unless_active() {
     assert_eq!(told.len(), 1);
     assert!(told[0].vs_bots);
 
-    // 2. Same scenario, except player 0 gets 1 kill mid-match -> zero-activity
-    //    kick is disarmed and the player stays past 300 s.
+    // 2. Same scenario, except player 0 gets 1 kill at 100 s -> [RL2] the
+    //    zero-activity window starts again there: he stays past 300 s...
     let mut bench = Bench::vs_bots(4, MAP_BATTERIES, Settings::default(), &[1, 2, 3]);
     alive(&mut bench, [true; 4]);
     bench.join(0);
@@ -260,6 +260,40 @@ fn pvb_zero_activity_removes_at_300s_even_with_input_unless_active() {
         .events_from
         .push(((play_at + 100_000) as u32, 0, event::KILL, 1));
     play(&mut bench, 330_000, &[0]);
+    assert!(!bench.clients[0].told_to_leave);
+    assert!(bench.idle_removed.try_recv().is_err());
+    // ...but the kill is no latch: 300 s after it with no new deed, he is removed.
+    play(&mut bench, 90_000, &[0]);
+    assert!(bench.clients[0].told_to_leave);
+    assert_eq!(bench.idle_removed.try_iter().count(), 1);
+
+    // 3. [RL2] A death is no deed: dying at 100 s does not keep the player past 300 s of alive play with no deed.
+    let mut bench = Bench::vs_bots(4, MAP_BATTERIES, Settings::default(), &[1, 2, 3]);
+    alive(&mut bench, [true; 4]);
+    bench.join(0);
+    let play_at = until_play(&mut bench);
+    bench.clients[0]
+        .sim
+        .events_from
+        .push(((play_at + 100_000) as u32, 0, event::DEATH, 1));
+    play(&mut bench, 290_000, &[0]);
+    assert!(!bench.clients[0].told_to_leave);
+    play(&mut bench, 20_000, &[0]);
+    assert!(bench.clients[0].told_to_leave);
+    assert_eq!(bench.idle_removed.try_iter().count(), 1);
+
+    // 4. [RL2] Hits dealt are a deed: a hit every 100 s keeps a player who never kills.
+    let mut bench = Bench::vs_bots(4, MAP_BATTERIES, Settings::default(), &[1, 2, 3]);
+    alive(&mut bench, [true; 4]);
+    bench.join(0);
+    let play_at = until_play(&mut bench);
+    for k in 1..=5u64 {
+        bench.clients[0]
+            .sim
+            .events_from
+            .push(((play_at + k * 100_000) as u32, 0, event::BULLET_HIT, k as u16));
+    }
+    play(&mut bench, 600_000, &[0]);
     assert!(!bench.clients[0].told_to_leave);
     assert!(bench.idle_removed.try_recv().is_err());
 }
