@@ -12,7 +12,7 @@
 set -euo pipefail
 here=$(dirname "$(readlink -f "$0")")
 tree=$(readlink -f "$1")
-original=$(readlink -f "$2")
+original=$2
 . "$here/../ruffle_harness.sh"
 harness_work "${3:-}"
 
@@ -25,8 +25,12 @@ cp -r "$tree" "$copy"
 ln -s "$(readlink -f "$tree/../../scripts")" "$work/repo/srp-026g/scripts"
 cp "$here/../message-focus/HarnessExternal.as" "$copy/src/HarnessExternal.as"
 grep -rlZ "ExternalInterface" "$copy/src" | xargs -0 perl -pi -e 's/^\s*import flash\.external\.ExternalInterface;\n//; s/\bExternalInterface\./HarnessExternal./g'
-"${PYTHON:-python3}" "$here/../../../tools/actionscript/flash_tree.py" --tools "$tools" build "$copy" "$original" \
-    "$work/lobby_menu.built.swf" >"$work/lobby_menu.build.log" 2>&1 || { cat "$work/lobby_menu.build.log"; exit 1; }
+if [[ $original == --cached-original ]]; then
+    "$here/../../../tools/checks/movie.sh" lobby_menu "$work/lobby_menu.built.swf" "$copy"
+else
+    "${PYTHON:-python3}" "$here/../../../tools/actionscript/flash_tree.py" --tools "$tools" build "$copy" \
+        "$(readlink -f "$original")" "$work/lobby_menu.built.swf"
+fi
 lobby=$work/lobby_menu.built.swf
 
 harness_compile "$here/ModificationCardHarness.as" 2560,1440

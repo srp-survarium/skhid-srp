@@ -9,6 +9,7 @@ package
    import flash.events.MouseEvent;
    import flash.events.UncaughtErrorEvent;
    import flash.geom.Rectangle;
+   import flash.geom.Point;
    import flash.net.URLRequest;
    import flash.system.ApplicationDomain;
    import flash.system.LoaderContext;
@@ -50,6 +51,7 @@ package
       private var window:*;
 
       private var rowCardWidth:Number;
+      private var panelOrigin:Point;
 
       private var failures:Array = [];
 
@@ -166,6 +168,17 @@ package
       {
          var hint:* = lobby.itemHintRenderer;
          return hint.parent == cards && hint.data != null ? DisplayObject(hint).getBounds(stage) : null;
+      }
+
+      private function possibleOrigin() : Point
+      {
+         var panelType:Class = C("survarium.item.PossibleModifiers");
+         for(var i:int = 0; i < cards.numChildren; i++)
+         {
+            var panel:DisplayObject = cards.getChildAt(i);
+            if(panel is panelType && panel.visible && panel.alpha > 0) return panel.localToGlobal(new Point());
+         }
+         throw new Error("Possible modifiers panel is missing");
       }
 
       private function onScreen(r:Rectangle) : Boolean
@@ -296,13 +309,22 @@ package
                   window.y = 300;
                   break;
                case 9:
+                  new (C("survarium.data.PropertiesDescriptor"))("properties").setPropertiesDictionary(
+                     [{prop_id:1,prop_name:"Damage",modifier_type:1,direction:1}]);
+                  domain.getDefinition("survarium.data.ItemRolls").kinds[String(RIFLE)] = "1";
+                  var kinds:Object = domain.getDefinition("survarium.data.RollKinds");
+                  kinds.prop["1"] = "1";
+                  kinds.icon["1"] = "0";
+                  kinds.values["1"] = "0.03 0.04 0.05";
                   window.updateModifiers({regular_cost:200,premium_cost:0,reroll_time:0,modifiers:[
                      modifier(2002,"Damage +3%"),modifier(2042,"Reload speed +3%"),modifier(2072,"Accuracy +3%")]});
                   window.modifiersList.selectedIndex = 0;
+                  panelOrigin = possibleOrigin();
                   window.updateReroll([modifier(2003,"Damage +4%"),modifier(2004,"Damage +5%")]);
                   wait = 40;
                   break;
                case 10:
+                  expect("Change keeps Possible modifiers in place",possibleOrigin().equals(panelOrigin),possibleOrigin() + " from " + panelOrigin);
                   var offers:* = window.modifiersList2;
                   var rows:DisplayObjectContainer = offers.container;
                   expect("two offered: the list shows two",offers.visible && offers.dataProvider.length == 2 && rows.numChildren == 2,offers.dataProvider.length + " offered, " + rows.numChildren + " rows");
