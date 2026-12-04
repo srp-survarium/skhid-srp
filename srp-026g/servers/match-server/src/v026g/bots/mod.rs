@@ -1679,6 +1679,8 @@ impl Bots {
         // [bot CPU] The parts off the floors no zone opens, made here at load and not at a commander's first ask.
         let _ = tactics.never_open_parts();
         self.features.artefacts = Some(artefact_know::ArtefactKnow::of(&tactics.world.map));
+        // [NV3] The map's links dead in earlier matches: each is shut at its first failure in this match (`dead_links.rs`).
+        self.features.dead_links.attach_map(tactics.dead_links_known());
         let teams = self.container_teams;
         let mut containers: Vec<(u8, Vec3)> = Vec::new();
         for container in &tactics.world.map.containers {
