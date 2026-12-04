@@ -7,12 +7,23 @@
 # while they wait kept until their answer (`K1;1`), a refusal undone by its answer, a burst never
 # showing an older state, a stack's move not guessed, the silver, a bought item moved and sold at
 # once (held until its buy's answer, sent with the server's id; dropped when the buy is refused),
-# `K1;0` dropping every guess.
+# `K1;0` dropping every guess; no guessed id sent in any exe call (the results screen's card bought
+# from its slot used with the server's id at its buy's answer; held, renamed and dropped calls).
 # Exits 0 when it says pass; prints its lines. A work dir given is kept (the harness, Ruffle's log).
 # Java and Flex from private/actionscript/tools.json (tools/actionscript/README.md), or SRP_AS_TOOLS.
 set -euo pipefail
 here=$(dirname "$(readlink -f "$0")")
 lobby=$(readlink -f "$1")
+# Every exe call naming items (LocalPlayerProfile.ITEM_ARGS) goes through itemCall: a guessed id
+# never leaves the movie. One made another way fails here.
+src="$here/../../flash/lobby_menu/src"
+names=$(sed -n '/ITEM_ARGS:Object = {/,/};/s/^ *\([a-z_]*\):\[.*/\1/p' "$src/survarium/player/LocalPlayerProfile.as" | paste -sd'|')
+[ -n "$names" ] || { echo 'PREDICTION RESULT fail: no ITEM_ARGS in LocalPlayerProfile.as'; exit 1; }
+if bypass=$(grep -rnE "ExternalInterface\.call\(\"($names)\"" "$src" --include='*.as'); then
+   echo "PREDICTION RESULT fail: an exe call naming items not made through LocalPlayerProfile.itemCall:"
+   echo "$bypass"
+   exit 1
+fi
 . "$here/../ruffle_harness.sh"
 harness_work "${2:-}"
 harness_compile "$here/PredictionHarness.as" 1280,720

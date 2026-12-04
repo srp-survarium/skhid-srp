@@ -41,6 +41,8 @@ package
 
       private static const ROUNDS:int = 9004;
 
+      private static const CARD:int = 9005;
+
       private static const RIFLE_ID:int = 11;
 
       private static const PISTOL_ID:int = 12;
@@ -139,7 +141,7 @@ package
             }
             at = "the items";
             var descriptor:* = new (C("survarium.data.ItemDescriptor"))("lobby-prediction-check");
-            descriptor.setItemsDictionary([item(RIFLE,Category.ASSAULT_RIFLES,"Rifle",false),item(PISTOL,Category.PISTOLS,"Pistol",false),item(HELMET,Category.HELMETS,"Helmet",false),item(ROUNDS,Category.ASSAULT_RIFLE_AMMO,"Rounds",true)]);
+            descriptor.setItemsDictionary([item(RIFLE,Category.ASSAULT_RIFLES,"Rifle",false),item(PISTOL,Category.PISTOLS,"Pistol",false),item(HELMET,Category.HELMETS,"Helmet",false),item(ROUNDS,Category.ASSAULT_RIFLE_AMMO,"Rounds",true),stashMap(Category.VOUCHERS)]);
             at = "the lobby";
             var lobby:MovieClip = new MovieClip();
             addChild(lobby);
@@ -212,6 +214,14 @@ package
       private static function item(dictId:int, category:int, name:String, stack:Boolean) : Object
       {
          return {dictId:dictId,category:category,name:name,level:1,icon_row:1,icon_column:1,is_stack:stack,modifiers:[],item_properties:[],decal_available:0,camo_available:0};
+      }
+
+      // the drop card (the results screen's stash map): a voucher stack
+      private function stashMap(category:int) : Object
+      {
+         var entry:Object = item(CARD,category,"Stash map",true);
+         entry.voucher_type = domain.getDefinition("survarium.constants.VoucherType").DROP_CARD;
+         return entry;
       }
 
       private static function owned(id:int, dictId:int, count:int = 10000) : Object
@@ -291,6 +301,7 @@ package
             pure();
             panel();
             buySell();
+            guessedIdsNeverSent();
             finish(failures.length == 0 ? "pass" : "fail: " + failures.join("; "));
          }
          catch(err:Error)
@@ -535,6 +546,107 @@ package
          answer("K1;0");
          require(dictCount(HELMET) == 1 && lastMoney() == 707,"the reset: the server's (" + ids(HELMET) + ", " + lastMoney() + ")");
          trace("PREDICTION buys and sales checked");
+      }
+
+      // No id the movie guessed reaches the exe (lobby-prediction.md, "Guessed ids never sent"):
+      // - the results screen's slot clicked with no card (its buy dialog's yes, cardBought): the
+      //   card bought by guess comes at once (LobbyMenu.inventoryDrawn -> updateVoucherCount) and
+      //   the screen uses it; the use is held, then sent at the buy's answer with the server's
+      //   id (rev84 sent the guessed one, which the server refused);
+      // - another exe call naming an item bought by guess: held, sent with the server's id; one
+      //   naming it after that answer: sent at once with the server's id;
+      // - one naming an item whose buy the server refused: never sent.
+      private function guessedIdsNeverSent() : void
+      {
+         var INV:int = Place.INVENTORY;
+         var MARK_CALL:String = "request_players_range," + MARK + ",1";
+         answer("K1;0");
+         var inv:Array = [owned(RIFLE_ID,RIFLE),owned(PISTOL_ID,PISTOL),owned(HELMET_ID,HELMET)];
+         profile.fillInventory(inv);
+         profile.fillProfileItems(kit([[RIFLE_ID,Slot.WEAPON_1]]));
+         profile.fillMoney(1000);
+
+         var results:* = new (C("SrvVictoryScreenReskin"))();
+         addChild(results);
+         profile.inventoryDrawn = function():void
+         {
+            try
+            {
+               results.updateVoucherCount();
+            }
+            catch(err:Error)
+            {
+               var Info:Object = domain.getDefinition("survarium.controls.PlayerInfo");
+               var used:uint = Info.getVoucherId(domain.getDefinition("survarium.constants.VoucherType").DROP_CARD);
+               require(false,"the screen called the exe past itemCall, for card " + used + (Guesses.guessedId(used) ? " (a guessed id)" : "") + ": " + err.message.substr(0,60));
+            }
+         };
+         try
+         {
+            results.setData({match_id:201,score_components:[],statistics_rating:{},statistics_exp:{},statistics_money:{},statistics_reputation:{faction_id:1},team1_score:0,team2_score:0,allow_drop_card:false,dropped_item:null,players:[]});
+         }
+         catch(err:Error)
+         {
+            // the rest of the screen outside the game; the slot is set before
+         }
+         results.cardBought({});
+         require(results.cardPending != null && results.cardPending.step == "buying","the screen waits for the card bought");
+         calls.length = 0;
+         buy(CARD,1,50,true,1,INV);
+         var guessed:uint = guessedOf(CARD);
+         require(guessed >= Guesses.FIRST_GUESSED_ID,"the bought card has a guessed id (" + ids(CARD) + ")");
+         require(results.cardPending != null && results.cardPending.step == "asked","the card bought by guess is used at once");
+         require(callsOf("use_drop_card") == "","the card's use is held until its buy's answer (" + calls.join("|") + ")");
+         inv = inv.concat([owned(31,CARD,1)]);
+         profile.fillInventory(inv);
+         profile.fillMoney(950);
+         answer("K1;1");
+         require(callsOf("use_drop_card") == "use_drop_card,201,31","the card's use sent at the buy's answer with the server's id (" + calls.join("|") + ")");
+         require(lastCall() == "use_drop_card,201,31","a held exe call sends no mark of its own (" + lastCall() + ")");
+         require(results.cardPending != null && results.cardPending.step == "asked","the screen still waits for the card's answer");
+         removeChild(results);
+         profile.inventoryDrawn = null;
+
+         // An upgrade window opened on a helmet bought by guess: held, sent with the server's id;
+         // opened again after the answer, by the guessed id the window kept: the server's.
+         calls.length = 0;
+         buy(HELMET,1,100,false,0,INV);
+         var helmet:uint = guessedOf(HELMET);
+         Profile.itemCall("start_item_upgrade",helmet);
+         require(callsOf("start_item_upgrade") == "","a call naming an item bought by guess is held (" + calls.join("|") + ")");
+         inv = inv.concat([owned(32,HELMET,9004)]);
+         profile.fillInventory(inv);
+         profile.fillMoney(850);
+         answer("K1;1");
+         require(callsOf("start_item_upgrade") == "start_item_upgrade,32","the held call sent with the server's id (" + calls.join("|") + ")");
+         Profile.itemCall("exit_item_upgrade",helmet);
+         require(lastCall() == "exit_item_upgrade,32","a guessed id named already: the server's at once (" + lastCall() + ")");
+         Profile.itemCall("craft_item",HELMET_ID,32,0);
+         require(lastCall() == "craft_item," + HELMET_ID + ",32,0","a call of the server's ids goes at once, as given (" + lastCall() + ")");
+
+         // A buy the server refuses: the call held on its item is never sent, nor one made later.
+         calls.length = 0;
+         buy(RIFLE,1,100,false,0,INV);
+         var rifle:uint = guessedOf(RIFLE);
+         Profile.itemCall("srp_switch_form",rifle);
+         answer("K1;1");
+         Profile.itemCall("srp_switch_form",rifle);
+         require(callsOf("srp_switch_form") == "","a call on an item whose buy was refused is never sent (" + calls.join("|") + ")");
+         require(calls.join("|") == "buy_ok_clicked," + RIFLE + ",1,1,false|" + MARK_CALL,"only the buy and its mark went out (" + calls.join("|") + ")");
+         require(!syncIcon.visible,"nothing left waiting");
+         trace("PREDICTION guessed ids never sent checked");
+      }
+
+      // The calls to the exe's `name`, in order.
+      private function callsOf(name:String) : String
+      {
+         return calls.filter(function(call:Array, i:int, a:Array):Boolean
+         {
+            return call[0] == name;
+         }).map(function(call:Array, i:int, a:Array):String
+         {
+            return call.join();
+         }).join("|");
       }
 
       // MessageAsk's OK as it sends a buy: the exe's buy_ok_clicked for the inventory (into a slot

@@ -1828,7 +1828,7 @@ package
          if(host != 0)
          {
             trace("on_item_sold::drop_upgrade_item",host,value);
-            ExternalInterface.call("drop_upgrade_item",host,value);
+            LocalPlayerProfile.itemCall("drop_upgrade_item",host,value);
          }
       }
       
@@ -1953,7 +1953,7 @@ package
          if(this._upgradeShown)
          {
             trace("exit_item_upgrade",this.modifierWindow.getItemId());
-            ExternalInterface.call("exit_item_upgrade",this.modifierWindow.getItemId());
+            LocalPlayerProfile.itemCall("exit_item_upgrade",this.modifierWindow.getItemId());
             this._upgradeShown = false;
          }
          this.item_control.removeEventListener(Event.ACTIVATE,this.updateSelectedItem);
@@ -2201,7 +2201,7 @@ package
          if(this._upgradeShown)
          {
             trace("start_item_upgrade");
-            ExternalInterface.call("start_item_upgrade",itemData.itemId);
+            LocalPlayerProfile.itemCall("start_item_upgrade",itemData.itemId);
          }
          this.modifierWindow.addEventListener(Event.CLOSE,this.closeModifierWindow);
          this.inventory_list.addEventListener(Event.CLOSE,this.closeModifierWindow);

@@ -664,7 +664,7 @@ package survarium.controls
       {
          for each(var item:ItemData in this.duplicates())
          {
-            ExternalInterface.call("sell_ok_clicked",item.itemId,1);
+            LocalPlayerProfile.itemCall("sell_ok_clicked",item.itemId,1);
          }
       }
       
@@ -2104,7 +2104,7 @@ package survarium.controls
          {
             return;
          }
-         ExternalInterface.call("srp_switch_form",item.itemId);
+         LocalPlayerProfile.itemCall("srp_switch_form",item.itemId);
       }
 
       // The menu's Sell: the owned item the menu was opened on (a row of the inventory, a kit's

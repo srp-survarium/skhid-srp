@@ -47,7 +47,9 @@ The rules the code and the tests follow. Code: `crates/session/src/v026g/rewards
     (`use_drop_card(_match_id, voucher id)`). A click with none opens the shop's buy dialog
     for a card (`try_buy_map_to_use` -> `LobbyMenu.onBuyMapToUse`); on its yes the slot waits
     (`cardBought`), and as soon as the card comes (`updateVoucherCount`, the lobby's inventory
-    update) it is used on that match; on its no nothing waits. A box over the screen while waiting
+    update) it is used on that match; on its no nothing waits. The lobby shows a card bought at
+    once, under an id it guessed: its use is held until the buy's answer and sent with the
+    server's id (`lobby-prediction.md`, "Guessed ids never sent"). A box over the screen while waiting
     for the bought card (the buy refused) opens the slot again; one while a card is asked is
     the card's refusal (grey). A card bought for one screen is not used on another.
   - Before (the original's rule): the slot was clickable only with a card, never on a reopened

@@ -66,6 +66,21 @@ lobby server's `prediction_tests`, the session rules' tests.
   order they were made, each with its own mark. A buy the server refused (no new item) drops the
   requests held for its item, and their guesses with it. The ammo panel's rows name a stack the
   movie bought by guess as item 0 (the server takes a stack by its dict id then).
+- **Guessed ids never sent:** a guessed id never leaves the movie. Every exe call that names
+  the account's items goes through one place: the panel's relocate function and the sale
+  (`LocalPlayerProfile`), and every other one through `LocalPlayerProfile.itemCall`, whose table
+  `ITEM_ARGS` names the calls and which arguments are item ids (the results screen's
+  `use_drop_card`, the upgrade window's, rerolls, donor upgrades, the form switch, Sell
+  duplicates; `scripts/lobby-prediction/check.sh` fails on one made with
+  `ExternalInterface.call`). Each goes through `Guesses.guess`: a guessed id named already
+  (kept for the movie's life: a window opened on the item before the answer still has it) is
+  sent as the server's; one whose buy waits holds the request until that answer (sent then, in
+  the order made; a call is sent alone, with no mark of its own); one whose buy made no item, or
+  was waiting at a reset (`K1;0`), is never sent. Rev84 had it for moves and sales only: the
+  results screen's card bought from its slot (`cardBought`) came at once with a guessed id, and
+  the screen used it at once, so the server refused `46 03` (a card the account does not have:
+  logged as an id the lobby guessed). The buy itself was made: the player kept the card, and the
+  slot greyed for that match.
 - **The mark:** right after a guessed request the movie asks `3B` at 2 097 500 000. The server
   takes a client's requests in the order sent, so its answer, one `91` row `K1;1`, comes after the
   request's pushes or its `84` (all on the lobby's ordered channel). The mark is the movie's own

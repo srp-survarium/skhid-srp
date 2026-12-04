@@ -6,6 +6,7 @@ package survarium.controls
    import flash.events.Event;
    import flash.events.MouseEvent;
    import flash.external.ExternalInterface;
+   import survarium.player.LocalPlayerProfile;
    import flash.text.TextField;
    import scaleform.clik.controls.Button;
    import scaleform.clik.controls.ToolTip;
@@ -513,7 +514,7 @@ package survarium.controls
             match:this._match_id,
             step:CARD_ASKED
          };
-         ExternalInterface.call("use_drop_card",this._match_id,itemVoucherId);
+         LocalPlayerProfile.itemCall("use_drop_card",this._match_id,itemVoucherId);
       }
 
       // The buy dialog's yes for a card bought from the slot: it is used as

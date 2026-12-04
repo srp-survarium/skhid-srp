@@ -168,18 +168,86 @@ package survarium.player
 
       public var resetRerollWindow:Function;
 
+      // A reroll or donor upgrade sent (through itemCall, just before): shown at once, held with
+      // its call when that names an item bought by guess.
       public static function rerollSent(cost:uint,item:uint,donor:uint,modifier:Object) : void
       {
          if(me != null)
          {
             var roll:Object = {kind:Guesses.REROLL,cost:cost,rollItem:item,donor:donor,modifier:modifier};
-            me._guesses.guess(roll);
-            me.asked(roll);
+            var step:int = me._guesses.guess(roll);
+            if(step == Guesses.ASK)
+            {
+               me.asked(roll);
+            }
+            else if(step == Guesses.HOLD)
+            {
+               me.drawParts(Guesses.parts(roll),false);
+            }
+            else
+            {
+               RerollPreview.confirmed(item);
+            }
          }
       }
 
       // The exe's calls (the checks' harness gives its own: outside the game they throw).
       public static var exe:Function = ExternalInterface.call;
+
+      // The exe's calls that name the account's items, and which of their arguments are item ids.
+      // Each goes out through itemCall only (scripts/lobby-prediction/check.sh fails on one made
+      // elsewhere), so no id the movie guessed reaches the server (lobby-prediction.md). The
+      // others that name items are this class's own: relocate_item (the panel's relocate
+      // function, predictMove) and the sale (sell); the ammo panel's apply_profile_items names a
+      // stack bought by guess as item 0 (AmmoShareLite).
+      private static const ITEM_ARGS:Object = {
+         use_drop_card:[1],
+         sell_ok_clicked:[0],
+         start_item_upgrade:[0],
+         exit_item_upgrade:[0],
+         item_reroll_opened:[0],
+         reroll_item_modifier:[0],
+         modifier_choosed:[0],
+         craft_item:[0,1],
+         drop_upgrade_item:[0,1],
+         relocate_upgrade_item:[0,1],
+         srp_set_upgrade_value:[0,1],
+         srp_switch_form:[0],
+         start_decal_edit:[0,1],
+         accept_decal_edit:[0,1],
+         cancel_decal_edit:[0,1]
+      };
+
+      // The exe's call `name` (one of ITEM_ARGS) with `args`: sent now with the server's ids,
+      // held until the buy of an item it names (bought by guess) is answered and then sent with
+      // the server's id, or never sent when that buy made no item.
+      public static function itemCall(name:String, ... args) : void
+      {
+         var at:Array = ITEM_ARGS[name];
+         if(at == null)
+         {
+            throw new Error("itemCall: " + name + " is not in ITEM_ARGS");
+         }
+         if(me == null)
+         {
+            exe.apply(null,[name].concat(args));
+            return;
+         }
+         var made:Object = {kind:Guesses.CALL,name:name,args:args,at:at};
+         var step:int = me._guesses.guess(made);
+         if(step == Guesses.ASK)
+         {
+            exe.apply(null,[name].concat(made.args));
+         }
+         else if(step == Guesses.HOLD)
+         {
+            me.drawParts(0,false);
+         }
+         else
+         {
+            trace("itemCall: dropped",name,args);
+         }
+      }
 
       // The title bar (the timeline's header, 570 x 31 at 5, 5) and the
       // caret drawn after the title's text.
@@ -365,7 +433,12 @@ package survarium.player
       private function predictMove(moves:Array) : *
       {
          var made:Object = this.movesGuess(moves);
-         if(made != null && this._guesses.guess(made))
+         var step:int = made == null ? Guesses.ASK : this._guesses.guess(made);
+         if(step == Guesses.DROP)
+         {
+            return false;
+         }
+         if(step == Guesses.HOLD)
          {
             this.drawParts(Guesses.parts(made),false);
             return true;
@@ -432,11 +505,16 @@ package survarium.player
       // A guess held for its ids, sent now with the server's (Guesses.answer).
       private function sendHeld(made:Object) : void
       {
+         if(made.kind == Guesses.CALL)
+         {
+            exe.apply(null,[made.name].concat(made.args));
+            return;
+         }
          if(made.kind == Guesses.SELL)
          {
             exe("sell_ok_clicked",made.id,made.steps);
          }
-         else
+         else if(made.kind != Guesses.REROLL)
          {
             var send:Function = this._relocateFunctionRef;
             send(made.moves);
@@ -492,12 +570,16 @@ package survarium.player
             units:(isStack ? steps * Math.max(1,clip) : 0),
             pay:uint(Math.ceil(steps * price))
          };
-         if(me._guesses.guess(made))
+         var step:int = me._guesses.guess(made);
+         if(step == Guesses.HOLD)
          {
             me.drawParts(Guesses.parts(made),false);
+         }
+         if(step != Guesses.ASK)
+         {
             return;
          }
-         exe("sell_ok_clicked",id,steps);
+         exe("sell_ok_clicked",made.id,steps);
          me.asked(made);
       }
 
@@ -1129,6 +1211,10 @@ package survarium.player
          }
          var answered:Object = this._guesses.answer(answer);
          if(answered.rollItem) RerollPreview.confirmed(answered.rollItem);
+         for each(var dropped:Object in answered.dropped)
+         {
+            if(dropped.kind == Guesses.REROLL) RerollPreview.confirmed(dropped.rollItem);
+         }
          this.drawParts(answered.adopted,true);
          this.drawParts(answered.redraw & ~answered.adopted,false);
          for each(var made:Object in answered.released)
