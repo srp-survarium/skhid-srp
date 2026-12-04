@@ -9,6 +9,7 @@ gives. Everything that reads or writes those ranks takes them from it; no copy i
 | exe patches and srp (Rust) | crate `skills-table`: `include_str!` and a `const` parser | `SKILLS`, `skill(id)`, `Rank<ID>` (a rank of skill `ID`: `parse` refuses past its ranks, `value`, `percent`) |
 | the skills tree (`gameplay/skills/skills_tree.options`) | each tree's edit list's `packed_skills` (`content_edit.py`, its `branch`) | each skill's `levels_amount` and its rank's step in each modifier it travels in, over the list's 0s |
 | the lobby | `movie.json` `data`: `survarium.data.SkillsTable` | `KitModifiers` parses the packed modifiers by it; `MatchEffects` shows its values |
+| the texts | `{skills_table/<skill>/<rank>}` in `client-patches/localization` (the localization list's numbers) | a value, written in at the content build |
 
 A mismatch stops a build, never a match: the Rust parser panics at compile time (a cell it cannot
 read, ids out of order, values not ranks + 1, a skill asked for that the table lacks, a flag skill
@@ -41,6 +42,7 @@ To give a skill another rank count: its row's `ranks` and `values`, and in its e
 the lobby's. A change of ranks or values changes what a match computes: the PR adds the `next` row
 of `simulation_changes.tsv`.
 
-Hand-kept still: the description texts of each rank (`skill_descriptions`, the lobby's tooltip),
+Hand-kept still: numbers in texts that are not the table's values (Oxygen Rush's 20 s, Spring II's
+5 %/15 %, 1.5 pocket slots), the description texts of each rank (`skill_descriptions`, the lobby's tooltip),
 skill ids that name a skill in code (`loadouts.rs`, `PlayerInfo.as`, the site), and effects the
 code computes linearly from the rank.

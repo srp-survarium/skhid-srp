@@ -144,7 +144,7 @@ st_add_to_ignore	Hozzáadás a tiltólistához
 st_add_to_squad_request	Csatlakozás az osztaghoz
 st_additional_max_weight_name	Súlykorlát
 st_additive_quick_slot_size_modifier	Zsebkapacitás
-st_aek919k_description	Orosz kompakt géppisztoly, 9x18 PM lőszerrel. A kovrovi gépgyár fejlesztette az 1990-es években a belügyminisztérium és más rendvédelmi szervek számára. 20 lőszeres tárral, egyes és sorozatlövéssel.
+st_aek919k_description	Orosz kompakt géppisztoly, 9x18 PM lőszerrel. A kovrovi gépgyár fejlesztette az 1990-es években a belügyminisztérium és más rendvédelmi szervek számára. Egyes és sorozatlövéssel.
 st_aek919k_name	AEK-919K "Kashtan"
 st_aim_time_description	Célzási sebesség:
 st_aim_time_name	Gyors reakció
@@ -154,7 +154,7 @@ st_aiming_booster_name	Gyöngyajak-kivonat
 st_aiming_speed_correction_perc_name	Célzási sebesség
 st_ak12_description	A leírás még nem érhető el.
 st_ak12_name	AK-12
-st_ak12_premium_description	Új generációs orosz Kalasnyikov gépkarabély. Az Izsmas fejlesztése a 2010-es évek elejéről, szereléksínekkel, áttervezett tussal és kezelőszervekkel. 30 lőszeres tár, egyes lövés, rövid és folyamatos sorozat. Prémium változat különleges álcafestéssel.
+st_ak12_premium_description	Új generációs orosz Kalasnyikov gépkarabély. Az Izsmas fejlesztése a 2010-es évek elejéről, szereléksínekkel, áttervezett tussal és kezelőszervekkel. Egyes lövés, rövid és folyamatos sorozat. Prémium változat különleges álcafestéssel.
 st_ak12_premium_name	AK-12M1
 st_ak74m_description	A Kalasnyikov korszerű változata, 5,45x39 lőszerrel. Rendszeresítése után jó hírnévre tett szert a hadseregben. Egyes és sorozatlövésre képes.
 st_ak74m_name	AK-74M
@@ -210,7 +210,7 @@ st_ammo_545x39_7n22_description	A leírás még nem érhető el.
 st_ammo_545x39_7n22_name	5.45x39 7N22
 st_ammo_545x39_7n6m_description	Kis impulzusú szovjet köztes lőszer acélmaggal. A könnyű lövedék nagy kezdősebessége lapos röppályát biztosít. 
 st_ammo_545x39_7n6m_name	5.45x39 7N6M
-st_ammo_556x45_belt_description	100 darab 5.56x45 lőszer hevederben az FN Minimihez. Két lőszertáskát foglal.
+st_ammo_556x45_belt_description	5.56x45 lőszer hevederben az FN Minimihez. Két lőszertáskát foglal.
 st_ammo_556x45_belt_name	5.56x45 heveder
 st_ammo_556x45_description	NATO köztes lőszer, az amerikai .223 Remington alapján, 1980-ban szabványosítva. Könnyű, gyors lövedék lapos röppályával és kis visszarúgással.
 st_ammo_556x45_name	5.56x45
@@ -226,11 +226,11 @@ st_ammo_762x39_description	Az 1943-ban tervezett 7.62x39 lőszert a világ háro
 st_ammo_762x39_m_description	A leírás még nem érhető el.
 st_ammo_762x39_m_name	7.62x39 RPD
 st_ammo_762x39_name	7.62x39
-st_ammo_762x51_20_description	7,62x51 puskalőszer 30 lőszeres csomagokban a H&K G3SG/1-hez.
-st_ammo_762x51_20_name	7.62x51, 30 lőszeres tár
+st_ammo_762x51_20_description	7,62x51 puskalőszer csomagokban a H&K G3SG/1-hez.
+st_ammo_762x51_20_name	7.62x51, tár
 st_ammo_762x51_M59_description	A katonai 7.62x51 M61 puskalőszer páncéltörő változata. A lövedék köpenyezett acélmaggal rendelkezik.
 st_ammo_762x51_M59_name	7.62x51 M59
-st_ammo_762x51_belt_description	NATO puskalőszer 100 töltényes hevederben, géppuskákhoz.
+st_ammo_762x51_belt_description	NATO puskalőszer hevederben, géppuskákhoz.
 st_ammo_762x51_belt_name	7,62x51, heveder
 st_ammo_762x51_description	Elterjedt katonai lőszer teljes köpenyes lövedékkel. Mesterlövész- és civil fegyverekhez készült. 
 st_ammo_762x51_name	7.62x51
@@ -322,7 +322,7 @@ st_ban_reason_reallife_treating	Valós életbeli fenyegetés.
 st_ban_reason_teamkilling	Csapattársak megölése.
 st_bandit_026_mask_desc	Banditamaszk a törölt S.T.A.L.K.E.R. 2-ből.
 st_bandit_026_mask_name	Banditamaszk
-st_base_bandages_description	Teljesen meggyógyítja a karokat és lábakat. A törzs és a fej életerejének 35%-át visszaállítja, és ugyanennyivel csökkenti a fájdalmat.
+st_base_bandages_description	Teljesen meggyógyítja a karokat és lábakat. Részben gyógyítja a törzset és a fejet, és csökkenti a fájdalmat.
 st_base_bandages_name	Kötszercsomag
 st_base_medkit_description	Alap elsősegélycsomag. Nemcsak a súlyos sebeket kezeli, hanem a sérült általános állapotát is javítja.
 st_base_medkit_name	Elsősegélycsomag
@@ -407,7 +407,7 @@ st_bm_boots_2_desc	Alacsony bőrcsizma, jól védi a lábat. A Feketepiac bázis
 st_bm_boots_2_name	Ropercsizma
 st_bm_boots_3_desc	Masszív cowboycsizma vasbetétekkel és pántokkal. A rang jele a Feketepiac bandái között.
 st_bm_boots_3_name	Choppercsizma
-st_bm_gloves_1_desc	Ujjatlan bőrkesztyű. Jól jön verekedéshez, lövöldözéshez vagy pipatöméshez egy hosszú út előtt. 2%-kal gyorsítja az újratöltést.
+st_bm_gloves_1_desc	Ujjatlan bőrkesztyű. Jól jön verekedéshez, lövöldözéshez vagy pipatöméshez egy hosszú út előtt.
 st_bm_gloves_1_name	Motoroskesztyű
 st_bm_gloves_2_desc	Nehéz, fémtüskékkel erősített kesztyű. Jól jön, ha elfogy a lőszer, és ökölharc dönti el a csatát.
 st_bm_gloves_2_name	Tüskés kesztyű
@@ -2350,7 +2350,7 @@ st_edge_helmet_6_name	Zarándoksisak
 st_edge_kd_ratio_descr	Áldozat vagy ragadozó vagy? Vadász vagy préda? Az apokalipszis utáni világban mindenki csak magára számíthat. Csak a legerősebbek élnek túl.
 st_edge_kd_ratio_name	Természetes kiválasztódás
 st_edge_kd_ratio_obj	Nyerj meccset legalább ekkora ölés/halál aránnyal:
-st_edge_legs_1_desc	Vastag mutánsbőrből készült nadrág, amely jól véd az anomáliáktól és a kis kaliberű lövedékektől. A mozgási sebességet 3%-kal növeli.
+st_edge_legs_1_desc	Vastag mutánsbőrből készült nadrág, amely jól véd az anomáliáktól és a kis kaliberű lövedékektől.
 st_edge_legs_1_name	Vadásznadrág
 st_edge_legs_2_desc	A leírás még nem érhető el.
 st_edge_legs_2_name	Sztalkernadrág
@@ -2555,17 +2555,17 @@ st_finish_match_mode_08_loser_message	Vereség. Nem neked van a legtöbb ölése
 st_finish_match_mode_08_winner_message	Győzelem! Neked van a legtöbb ölésed
 st_first_weapon_action	1. fegyver
 st_fix	Javítás
-st_fn_fnc_description	Belga gépkarabély, 5.56x45 lőszerrel. Az FN Herstal fejlesztette az 1970-es években, a belga hadsereg rendszeresítette. Licencelt változatai Svédországban és Indonéziában szolgálnak. 30 lőszeres tár, egyes és sorozatlövés.
+st_fn_fnc_description	Belga gépkarabély, 5.56x45 lőszerrel. Az FN Herstal fejlesztette az 1970-es években, a belga hadsereg rendszeresítette. Licencelt változatai Svédországban és Indonéziában szolgálnak. Egyes és sorozatlövés.
 st_fn_fnc_name	FN FNC
-st_fn_minimi_description	Belga golyószóró, 5.56x45 lőszerrel. Az FN Herstal 1970-es évekbeli rajgéppuskája, az amerikai hadseregben M249 néven. 100 lőszeres doboz, egyes és sorozatlövés.
+st_fn_minimi_description	Belga golyószóró, 5.56x45 lőszerrel. Az FN Herstal 1970-es évekbeli rajgéppuskája, az amerikai hadseregben M249 néven. Egyes és sorozatlövés.
 st_fn_minimi_name	FN Minimi
-st_fn_p90_description	Belga önvédelmi fegyver, 5.7x28 lőszerrel. Az FN Herstal 1990 körül fejlesztette saját lőszerével együtt. Bullpup kialakítás, felül hosszirányban fekvő 50 lőszeres tár. Sok ország rendőrsége és különleges egysége használja. Egyes és sorozatlövés.
+st_fn_p90_description	Belga önvédelmi fegyver, 5.7x28 lőszerrel. Az FN Herstal 1990 körül fejlesztette saját lőszerével együtt. Bullpup kialakítás, felül hosszirányban fekvő tár. Sok ország rendőrsége és különleges egysége használja. Egyes és sorozatlövés.
 st_fn_p90_name	FN P90
 st_fort401_foregrip_desc	Visszarúgás -3.5%. Célzási idő +1.2%.
 st_fort401_foregrip_name	Fort-401 gyári előmarkolat
-st_fort_17_description	Ukrán öntöltő pisztoly, 9x18 lőszerrel. Gyártása 2004-ben indult. A belügyi csapatok és egyes különleges egységek használták. 12 lőszeres tár. 
+st_fort_17_description	Ukrán öntöltő pisztoly, 9x18 lőszerrel. Gyártása 2004-ben indult. A belügyi csapatok és egyes különleges egységek használták. 
 st_fort_17_name	Fort 17
-st_fort_401_description	Ukrán könnyű géppuska, lőszer: 7,62x51. Vinnicjában licenc alapján gyártott Negev, 100 töltényes dobozzal.
+st_fort_401_description	Ukrán könnyű géppuska, lőszer: 7,62x51. Vinnicjában licenc alapján gyártott Negev, dobozzal.
 st_fort_401_name	Fort-401
 st_fov_option	FOV
 st_freedom_026_boots_desc	Nehéz páncélozott csizma a Szabadság színeiben, nehéz páncélhoz.
@@ -2608,13 +2608,13 @@ st_hide_interface_action	Kezelőfelület elrejtése
 st_hide_quest_list	Feladatablak elrejtése
 st_hide_spam_option	Hangcsevegés kikapcsolása
 st_hide_squad_list	Osztagablak elrejtése
-st_hk416_description	Német gépkarabély, 5.56x45 lőszerrel. A Heckler & Koch AR-15-alapú fejlesztése rövid löketű gázdugattyúval, a 2000-es évek közepéről. Különleges erők és több NATO-hadsereg használja. EOTech 552 holografikus irányzékkal, 30 lőszeres tárral. Egyes és sorozatlövés.
+st_hk416_description	Német gépkarabély, 5.56x45 lőszerrel. A Heckler & Koch AR-15-alapú fejlesztése rövid löketű gázdugattyúval, a 2000-es évek közepéről. Különleges erők és több NATO-hadsereg használja. EOTech 552 holografikus irányzékkal. Egyes és sorozatlövés.
 st_hk416_name	H&K 416A5
-st_hk_mp7_description	Német önvédelmi fegyver, 4.6x30 lőszerrel. A Heckler & Koch saját páncéltörő lőszerével együtt fejlesztette. 2001-ben vezették be, a Bundeswehr és rendőrségi különleges egységek használják. 20 lőszeres tár, egyes és sorozatlövés.
+st_hk_mp7_description	Német önvédelmi fegyver, 4.6x30 lőszerrel. A Heckler & Koch saját páncéltörő lőszerével együtt fejlesztette. 2001-ben vezették be, a Bundeswehr és rendőrségi különleges egységek használják. Egyes és sorozatlövés.
 st_hk_mp7_name	H&K MP7
-st_hk_mp7_silencer_description	Német önvédelmi fegyver, 4.6x30 lőszerrel, hangtompítós MP7A1 változatban. A Heckler & Koch saját páncéltörő lőszerével együtt fejlesztette. A Bundeswehr és rendőrségi különleges egységek használják. 20 lőszeres tár, egyes és sorozatlövés.
+st_hk_mp7_silencer_description	Német önvédelmi fegyver, 4.6x30 lőszerrel, hangtompítós MP7A1 változatban. A Heckler & Koch saját páncéltörő lőszerével együtt fejlesztette. A Bundeswehr és rendőrségi különleges egységek használják. Egyes és sorozatlövés.
 st_hk_mp7_silencer_name	H&K MP7A1
-st_hk_mp7_silencer_special_description	Német önvédelmi fegyver, 4.6x30 lőszerrel, hangtompítós MP7A1 változatban. A Heckler & Koch saját páncéltörő lőszerével együtt fejlesztette. A Bundeswehr és rendőrségi különleges egységek használják. 20 lőszeres tár, egyes és sorozatlövés. Prémium változat különleges álcafestéssel.
+st_hk_mp7_silencer_special_description	Német önvédelmi fegyver, 4.6x30 lőszerrel, hangtompítós MP7A1 változatban. A Heckler & Koch saját páncéltörő lőszerével együtt fejlesztette. A Bundeswehr és rendőrségi különleges egységek használják. Egyes és sorozatlövés. Prémium változat különleges álcafestéssel.
 st_hk_mp7_silencer_special_name	H&K MP7A1 "Legend"
 st_hold_artifact_action	Artefaktum tartása
 st_hour_short	óra
@@ -2723,14 +2723,14 @@ st_izh27_description	A leírás még nem érhető el.
 st_izh27_name	MP-27M Lancaster
 st_izh27_premium_2_description	Orosz bock sörétes puska, 12-es kaliberrel. Az izsevszki gépgyár Baikal néven gyártja, az egyik legelterjedtebb vadász- és sportduplapuska. Két cső, csövenként egy lövés. Külön vagy egyszerre is elsüthetők. Prémium változat különleges álcafestéssel.
 st_izh27_premium_2_name	MP-27M "Thunderbolt"
-st_jackhammer_description	Amerikai automata sörétes puska, lőszer: 12/70. Bullpup 10 töltényes dobtárral, csak sorozatot lő.
+st_jackhammer_description	Amerikai automata sörétes puska, lőszer: 12/70. Bullpup dobtárral, csak sorozatot lő.
 st_jackhammer_name	Pancor Jackhammer
 st_jump_action	Ugrás
-st_kedr_description	Szovjet géppisztoly, 9x18 PM lőszerrel. Jevgenyij Dragunov tervezte az 1970-es évek elején. Sorozatgyártása csak az 1990-es években indult az orosz belügyminisztérium és rendőrség számára. 30 lőszeres tár, egyes és sorozatlövés.
+st_kedr_description	Szovjet géppisztoly, 9x18 PM lőszerrel. Jevgenyij Dragunov tervezte az 1970-es évek elején. Sorozatgyártása csak az 1990-es években indult az orosz belügyminisztérium és rendőrség számára. Egyes és sorozatlövés.
 st_kedr_name	PP-91 "Kedr"
 st_kg_postfix	kg
 st_kick_clan_message	Biztosan kirúgod a játékost a klánból?
-st_kiparis_description	9x18 PM lőszerű géppisztoly, amelyet már az 1970-es években megterveztek, de nem került tömeggyártásba. Az 1990-es években vették elő újra, amikor az orosz belügyi erőknek géppisztolyra volt szükségük. 30 lőszeres tárral.
+st_kiparis_description	9x18 PM lőszerű géppisztoly, amelyet már az 1970-es években megterveztek, de nem került tömeggyártásba. Az 1990-es években vették elő újra, amikor az orosz belügyi erőknek géppisztolyra volt szükségük.
 st_kiparis_name	OTs-02 Kiparis
 st_knowledge_skills_descr	Az új világ felfedezésével jobban megismered az artefaktumokat és anomáliákat.
 st_knowledge_skills_name	Világismeret
@@ -2748,7 +2748,7 @@ st_knw_protecting_desc	Anomáliában extra védelmet kapsz a lövések és robba
 st_knw_protecting_name	Anomáliapajzs
 st_knw_synergy_desc	Az artefaktumok ereje a számukkal arányosan nő.
 st_knw_synergy_name	Szinergia
-st_kriss_vector_description	Amerikai géppisztoly, .45 ACP lőszerrel. A KRISS a 2000-es években mutatta be. Visszarúgáscsökkentő rendszere lefelé mozgatja a zárat, mérsékelve a csőemelkedést. Walther Competition II irányzékkal, 30 lőszeres tárral. Egyes lövés, rövid és folyamatos sorozat.
+st_kriss_vector_description	Amerikai géppisztoly, .45 ACP lőszerrel. A KRISS a 2000-es években mutatta be. Visszarúgáscsökkentő rendszere lefelé mozgatja a zárat, mérsékelve a csőemelkedést. Walther Competition II irányzékkal. Egyes lövés, rövid és folyamatos sorozat.
 st_kriss_vector_name	KRISS Vector
 st_l85a2_description	Brit bullpup gépkarabély, lőszer: 5,56x45. A brit hadsereg alapfegyvere.
 st_l85a2_name	L85A2
@@ -2809,9 +2809,9 @@ st_login_menu_status_user_not_confirmed	A fiókod nincs megerősítve. Használd
 st_login_str	E-mail
 st_lost_modifier	Elveszett bónusz
 st_loyalty_bonus_rep	Hűségbónusz
-st_m4a1_description	Amerikai karabély, 5.56x45 lőszerrel. Az M16 rövidebb, könnyebb változata, az amerikai haderő az 1990-es években rendszeresítette. Az M4A1 sorozatlövésre képes, különleges erők használják. 30 lőszeres tár, egyes és sorozatlövés.
+st_m4a1_description	Amerikai karabély, 5.56x45 lőszerrel. Az M16 rövidebb, könnyebb változata, az amerikai haderő az 1990-es években rendszeresítette. Az M4A1 sorozatlövésre képes, különleges erők használják. Egyes és sorozatlövés.
 st_m4a1_name	M4A1
-st_magnum_description	Hatlövetű .357 Magnum revolver, 1955-ben mutatták be. Sokan kategóriája egyik legjobbjának tartják. Finom elsütésével és nagy pontosságával tűnik ki.
+st_magnum_description	.357 Magnum kaliberű revolver, 1955-ben mutatták be. Sokan kategóriája egyik legjobbjának tartják. Finom elsütésével és nagy pontosságával tűnik ki.
 st_magnum_name	Colt Python
 st_magpul_afg1_foregrip_desc	Visszarúgás -3.5%. Célzási idő +1.2%.
 st_magpul_afg1_foregrip_name	AFG-1 előmarkolat
@@ -2819,7 +2819,7 @@ st_maintenance	Szerverkarbantartás folyik. Az alkalmazás bezárul.
 st_map	Pálya
 st_map_hint_13_1	Keresd meg az "Erdő Ragyogása" artefaktumot
 st_map_hint_13_2	Vidd az "Erdő Ragyogását" a bázisodra
-st_map_hint_13_3	Gyűjts össze 5 artefaktumot a győzelemhez
+st_map_hint_13_3	Győzelemhez szükséges artefaktumok: {st_mode_13_description:mode/parameters/score}
 st_match_items_found	Megtalálva
 st_match_making_level	Meccsszint
 st_match_rewards	Harci jutalom
@@ -2875,7 +2875,7 @@ st_message_reroll_text	Visszaállítod a képességeidet?
 st_messages_censor_option	Üzenetszűrés bekapcsolása
 st_messages_only_from_friends_option	Privát üzenetek csak barátoktól
 st_microphone_sensitivity_option	Mikrofon érzékenysége
-st_military_medkit_description	Teljesen meggyógyítja a karokat és lábakat. A törzs és a fej életerejének 60%-át visszaállítja, és 50%-kal csökkenti a fájdalmat.
+st_military_medkit_description	Teljesen meggyógyítja a karokat és lábakat. Részben gyógyítja a törzset és a fejet, és csökkenti a fájdalmat.
 st_military_medkit_name	Katonai elsősegélycsomag
 st_minimap	Minitérkép
 st_minimap_bottom	Minitérkép bal lent
@@ -2900,9 +2900,9 @@ st_mode_05_description	Foglaljátok el a mobil kutatóegységeket. Minden elfogl
 st_mode_05_name	Kutatás
 st_mode_08_description	Mindenki magáért harcol. A meccs véget ér, amikor valaki eléri a szükséges ölésszámot, vagy lejár az idő. Az a harcos nyer, akinek a legtöbb ölése van.
 st_mode_08_name	Mindenki mindenki ellen
-st_mode_12_description	Fagyaszd meg az összes ellenfelet. Az első 5 kört megnyerő csapat győz. Állj 4 másodpercig egy fagyott csapattárs 2 méteres körzetében a kiolvasztásához.
+st_mode_12_description	Fagyaszd meg az összes ellenfelet a kör megnyeréséhez. Állj egy fagyott csapattárs mellé a kiolvasztásához.
 st_mode_12_name	Fagyasztó fogó
-st_mode_13_description	Keresd meg az "Erdő Ragyogása" artefaktumot, és vidd a bázisodra. Gyűjts össze 5 artefaktumot a győzelemhez.
+st_mode_13_description	Keresd meg az "Erdő Ragyogása" artefaktumot, és vidd a bázisodra. Győzelemhez szükséges artefaktumok: {mode/parameters/score}.
 st_mode_13_name	Artefaktumvadászat
 st_modification_screen_edit_decal_hint	A matrica méretéhez és helyéhez kattints a rekeszére
 st_modification_screen_hint	Húzd az álcázást vagy matricát a leltárból a tárgy módosítási rekeszébe
@@ -2917,7 +2917,7 @@ st_money_reward_premium	Prémium bónusz
 st_money_reward_quest	Feladatjutalom
 st_monitor_ajust	Monitorbeállítás
 st_monitor_count_option	Aktív monitor
-st_mosin_description	Forgó-tolózáras puska, 7.62x54 mm lőszerrel. Az orosz cári hadsereg rendszeresítette, mindkét világháborúban bevált. Rögzített, 5 lőszeres tár. 
+st_mosin_description	Forgó-tolózáras puska, 7.62x54 mm lőszerrel. Az orosz cári hadsereg rendszeresítette, mindkét világháborúban bevált. Rögzített tár. 
 st_mosin_name	Moszin karabély
 st_motion_blur_amount_options	Mozgáselmosás
 st_mouse_invertion_option	Egér megfordítása
@@ -2933,13 +2933,13 @@ st_movement_speed_description	Mozgási sebesség:
 st_movement_speed_name	Fürge
 st_movement_speed_when_aiming_description	Mozgási sebesség célzás közben:
 st_movement_speed_when_aiming_name	Harci állás
-st_mp153_description	Orosz öntöltő, simacsövű sörétes puska, 12x70 lőszerrel. Alacsony ára és megbízhatósága népszerű vadász- és sportfegyverré tette. Cső alatti, 4 lőszeres csőtár.
+st_mp153_description	Orosz öntöltő, simacsövű sörétes puska, 12x70 lőszerrel. Alacsony ára és megbízhatósága népszerű vadász- és sportfegyverré tette. Cső alatti csőtár.
 st_mp153_name	MP-153 Baikal
 st_mp443_description	Orosz katonai pisztoly, lőszer: 9x19. 2003-ban rendszeresítették a Makarov helyett.
 st_mp443_name	MP-443 Grach
 st_mp5a1_description	Német géppisztoly, lőszer: 9x19. A rendőrség és a különleges egységek klasszikusa, görgős zárral.
 st_mp5a1_name	H&K MP5
-st_msbs_carbine_description	Lengyel moduláris karabély, 5.56x45 lőszerrel. A varsói katonai műszaki egyetem és a radomi fegyvergyár fejlesztette a 2010-es években. A lengyel hadsereg Grot néven rendszeresítette. EOTech 552 irányzék, 30 lőszeres tár. Egyes lövés, rövid és folyamatos sorozat.
+st_msbs_carbine_description	Lengyel moduláris karabély, 5.56x45 lőszerrel. A varsói katonai műszaki egyetem és a radomi fegyvergyár fejlesztette a 2010-es években. A lengyel hadsereg Grot néven rendszeresítette. EOTech 552 irányzék. Egyes lövés, rövid és folyamatos sorozat.
 st_msbs_carbine_name	MSBS Radon
 st_multiplicative_breath_vibration_modifier	Irányzék kilengése
 st_multiplicative_chamber_a_round_time_modifier	Csőre töltési idő
@@ -3062,9 +3062,9 @@ st_muzzle_zenit_dtk4_m24x15_muzzlebrake_name	Zenit DTK-4 csőszájfék, M24x1.5
 st_muzzle_zenit_dtk4_m30x1_clamp_firearrestor_description	
 st_muzzle_zenit_dtk4_m30x1_clamp_firearrestor_name	Zenit DTK-4 lángrejtő, M30x1
 st_my_place	Saját helyezés
-st_neostead_description	Dél-afrikai pumpás sörétes puska, 12-es kaliberrel. Tony Neophytou tervezte az 1990-es években, bullpup elrendezéssel. Két csőtár a cső felett, az előagy előretolásával tölthető újra. 12 lőszer, csak egyes lövés.
+st_neostead_description	Dél-afrikai pumpás sörétes puska, 12-es kaliberrel. Tony Neophytou tervezte az 1990-es években, bullpup elrendezéssel. Két csőtár a cső felett, az előagy előretolásával tölthető újra. Csak egyes lövés.
 st_neostead_name	NeoStead 2000
-st_neostead_premium_description	Dél-afrikai pumpás sörétes puska, 12-es kaliberrel. Tony Neophytou tervezte az 1990-es években, bullpup elrendezéssel. Két csőtár a cső felett, az előagy előretolásával tölthető újra. 12 lőszer, csak egyes lövés. Prémium változat különleges álcafestéssel.
+st_neostead_premium_description	Dél-afrikai pumpás sörétes puska, 12-es kaliberrel. Tony Neophytou tervezte az 1990-es években, bullpup elrendezéssel. Két csőtár a cső felett, az előagy előretolásával tölthető újra. Csak egyes lövés. Prémium változat különleges álcafestéssel.
 st_neostead_premium_name	NeoStead 2000 M2
 st_new_items_unlocked	új tárgy a boltban:
 st_new_level_reached	Új szintet értél el!
@@ -3099,7 +3099,7 @@ st_on_spawn_victory_item	Az akkumulátor feltöltődött! Vidd a bázisodra.
 st_one_handed	Másodlagos
 st_online_store	Arany vásárlása
 st_onyx_activation_hint	Ónix aktiválva! A becsapódó lövedékek sebzése és páncélátütése %s másodpercig csökken.
-st_onyx_pickup_hint	Ónix artefaktum. 5%-kal csökkenti a játékost érő lövedékek sebzését és páncélátütését.
+st_onyx_pickup_hint	Ónix artefaktum. {data/passive/damage_mul|data/passive/armor_piercing_mul 1-%}%-kal csökkenti a játékost érő lövedékek sebzését és páncélátütését.
 st_open	Megnyitás
 st_options_2taa	2xTAA
 st_options_adjust_gamma	Gamma:
@@ -3134,7 +3134,7 @@ st_options_video	Grafika
 st_options_voice	Beszéd:
 st_options_volume	Hangerő:
 st_other	Egyéb
-st_ots14_description	Orosz bullpup gépkarabély, 9x39 lőszerrel. A CKIB SOO építette az 1990-es években az AKSZ-74U alapján különleges egységeknek. 20 lőszeres tár, egyes és sorozatlövés.
+st_ots14_description	Orosz bullpup gépkarabély, 9x39 lőszerrel. A CKIB SOO építette az 1990-es években az AKSZ-74U alapján különleges egységeknek. Egyes és sorozatlövés.
 st_ots14_name	OC-14 "Groza"
 st_oust_commander	Parancsnok cseréje
 st_overweight_penalty_description	Súly hatása a mozgási sebességre:
@@ -3181,7 +3181,7 @@ st_physical_skills_name	Fizikai edzés
 st_picatinny_scope_medium_name	Távcsövek / irányzékok
 st_pickup_item	Felvétel ({USE})
 st_ping_postfix	ms
-st_pkp_pecheneg_description	Orosz általános célú géppuska, 7.62x54R lőszerrel. A CNIITOCSMAS fejlesztette a PKM alapján, 2001-ben rendszeresítették. Kényszerléghűtéses nehéz csöve hosszú sorozatokat enged csőcsere nélkül. 100 lőszeres heveder, egyes és sorozatlövés.
+st_pkp_pecheneg_description	Orosz általános célú géppuska, 7.62x54R lőszerrel. A CNIITOCSMAS fejlesztette a PKM alapján, 2001-ben rendszeresítették. Kényszerléghűtéses nehéz csöve hosszú sorozatokat enged csőcsere nélkül. Egyes és sorozatlövés.
 st_pkp_pecheneg_foregrip_desc	Visszarúgás -3.5%. Célzási idő +1.2%.
 st_pkp_pecheneg_foregrip_name	PKP gyári előmarkolat
 st_pkp_pecheneg_name	PKP "Pecheneg"
@@ -3194,7 +3194,7 @@ st_player_level	SZINT
 st_player_not_found	A játékos nem található.
 st_player_skills_check_failed	Hiba a képességfejlesztés megerősítésekor.
 st_players_list_filter_text	Szűrés név szerint
-st_pm_description	Makarov pisztoly, 9x18 PM lőszerrel. 1948-ban tervezték a Tokarev leváltására. A hadsereg és rendvédelmi szervek oldalfegyvere lett. 8 lőszeres tárral.
+st_pm_description	Makarov pisztoly, 9x18 PM lőszerrel. 1948-ban tervezték a Tokarev leváltására. A hadsereg és rendvédelmi szervek oldalfegyvere lett.
 st_pm_name	PM
 st_pockets	Zsebek
 st_point	pont
@@ -3203,7 +3203,7 @@ st_points_earned	A szinted
 st_post_process_options	Utófeldolgozás minősége
 st_pp2000_description	A leírás még nem érhető el.
 st_pp2000_name	PP-2000
-st_ppsh_description	Spagin géppisztolya, a győzelem legendás fegyvere. Egyes országokban az 1980-as évek végéig használták. 35 lőszeres szekrénytárral.
+st_ppsh_description	Spagin géppisztolya, a győzelem legendás fegyvere. Egyes országokban az 1980-as évek végéig használták. Szekrénytárral.
 st_ppsh_name	PPSH-41
 st_premium	Prémium
 st_premium_3_day	3 nap
@@ -3308,11 +3308,11 @@ st_regular_money	Ezüst
 st_reload_speed_description	Újratöltési sebesség
 st_reload_speed_name	Újratöltés
 st_relocate	Áthelyezés
-st_rem700_description	Amerikai puska, 7.62x51 lőszerrel. Sport-, vadász- és mesterlövészfegyverként is elismert. 5 lőszeres tárral.
+st_rem700_description	Amerikai puska, 7.62x51 lőszerrel. Sport-, vadász- és mesterlövészfegyverként is elismert.
 st_rem700_name	Remington 700
-st_rem700_premium_description	Amerikai puska, 7.62x51 lőszerrel. Sport-, vadász- és mesterlövészfegyverként is elismert. 5 lőszeres tár. Prémium változat különleges álcafestéssel.
+st_rem700_premium_description	Amerikai puska, 7.62x51 lőszerrel. Sport-, vadász- és mesterlövészfegyverként is elismert. Prémium változat különleges álcafestéssel.
 st_rem700_premium_name	Remington 700 "Executioner"
-st_rem870_description	Amerikai pumpás sörétes puska, 12x70 lőszerrel. Rendőrségi és vadászfegyverként is elterjedt. A vadászváltozat cső alatti csőtára 4 lőszert fogad. 
+st_rem870_description	Amerikai pumpás sörétes puska, 12x70 lőszerrel. Rendőrségi és vadászfegyverként is elterjedt. A vadászváltozatnak cső alatti csőtára van. 
 st_rem870_name	Remington 870
 st_remove	Eltávolítás
 st_remove_from_friends	Eltávolítás a barátok közül
@@ -3488,7 +3488,7 @@ st_saiga_12_name	Saiga-12K
 st_saiga_12_premium_description	Orosz öntöltő sörétes puska, 12-es kaliberrel. Az Izsmas az 1990-es években készítette Kalasnyikov-alapon vadászatra és biztonsági szolgálatoknak. Az S változat behajtható tusú. Szekrénytáras, csak egyes lövés.
 st_saiga_12_premium_name	Saiga-12S
 st_save_password_str	Jelszó mentése
-st_scar_h_description	Belga harci puska, 7.62x51 lőszerrel. Az FN Herstal nehéz SCAR-ja, az amerikai különleges erők a 2000-es években rendszeresítették. 20 lőszeres tár, egyes és sorozatlövés.
+st_scar_h_description	Belga harci puska, 7.62x51 lőszerrel. Az FN Herstal nehéz SCAR-ja, az amerikai különleges erők a 2000-es években rendszeresítették. Egyes és sorozatlövés.
 st_scar_h_name	FN SCAR-H
 st_scav_back_1_desc	Házilag készített artefaktumtároló hátizsák formájában. Hasznos felszerelés artefaktumvadászathoz.
 st_scav_back_1_name	Hátizsák tárolóval
@@ -3496,9 +3496,9 @@ st_scav_boots_1_desc	Durva csizma egy szemétdombról vagy holttestről. Védi a
 st_scav_boots_1_name	Bőrcsizma
 st_scav_boots_2_desc	Hermetikusan zárt lábvédelem mérgező felületeken. Olyan helyekre is eljuthatsz benne, ahová a legtöbb túlélő nem.
 st_scav_boots_2_name	Vegyvédelmi csizma
-st_scav_boots_3_desc	Erős, vízálló bakancs acél orrmerevítővel és béléssel. Felbecsülhetetlen zsákmány egy guberálónak. Zord időben jelentősen javítja a túlélés esélyét. 2%-kal növeli a mozgási sebességet.
+st_scav_boots_3_desc	Erős, vízálló bakancs acél orrmerevítővel és béléssel. Felbecsülhetetlen zsákmány egy guberálónak. Zord időben jelentősen javítja a túlélés esélyét.
 st_scav_boots_3_name	Katonai bakancs
-st_scav_gloves_1_desc	Egyszerű ujjatlan kesztyű. Melegen tartja és védi a kezet a küldetéseken. Kényelmes: nem kell levenni, ha elővennél vagy használnál valamit. 2%-kal gyorsítja a célzást.
+st_scav_gloves_1_desc	Egyszerű ujjatlan kesztyű. Melegen tartja és védi a kezet a küldetéseken. Kényelmes: nem kell levenni, ha elővennél vagy használnál valamit.
 st_scav_gloves_1_name	Ujjatlan kesztyű
 st_scav_gloves_2_desc	Gumírozott szigetelőkesztyű szennyezett és anomális anyagok kezeléséhez. Minden artefaktumvadásznak kötelező.
 st_scav_gloves_2_name	Vegyvédelmi kesztyű
@@ -3578,7 +3578,7 @@ st_scavengers_win_score_obj	Nyerj meccset ennyi bevitt akkumulátorral:
 st_scavengers_win_x_games_descr	Kegyetlen világban élünk. A győztesé minden, a vesztesnek csak a maradék jut. Ne feledd: a győztes csapat nagyobb jutalmat kap.
 st_scavengers_win_x_games_name	A győzelem íze
 st_scavengers_win_x_games_obj	Nyerj meccseket:
-st_science_medkit_description	Teljesen meggyógyítja a karokat, a lábakat, a törzset és a fejet. 50%-kal csökkenti a fájdalmat. Meggyógyítja a mérgezést és a sugárbetegséget.
+st_science_medkit_description	Teljesen meggyógyítja a karokat, a lábakat, a törzset és a fejet. Csökkenti a fájdalmat. Meggyógyítja a mérgezést és a sugárbetegséget.
 st_science_medkit_name	Tudományos elsősegélycsomag
 st_scientists_faction	Intézet
 st_screenshot_action	Képernyőkép
@@ -3655,11 +3655,11 @@ st_show_quests_progress_option	Feladathaladás mutatása meccs közben
 st_show_shop_action	Bolt
 st_show_squad_list	Osztagablak mutatása
 st_skills_already_rerolled	A képességek már vissza vannak állítva
-st_sks_description	Öntöltő Szimonov-karabély, 7.62x39 lőszerrel. A szovjet hadsereg 1949-ben rendszeresítette, később automata puskák váltották fel. Rögzített, 10 lőszeres tárral.
+st_sks_description	Öntöltő Szimonov-karabély, 7.62x39 lőszerrel. A szovjet hadsereg 1949-ben rendszeresítette, később automata puskák váltották fel. Rögzített tárral.
 st_sks_name	SKS
-st_sks_premium_2_description	Öntöltő Szimonov-karabély, 7.62x39 lőszerrel. A szovjet hadsereg 1949-ben rendszeresítette, később automata puskák váltották fel. Rögzített, 10 lőszeres tár. Prémium változat különleges álcafestéssel.
+st_sks_premium_2_description	Öntöltő Szimonov-karabély, 7.62x39 lőszerrel. A szovjet hadsereg 1949-ben rendszeresítette, később automata puskák váltották fel. Rögzített tár. Prémium változat különleges álcafestéssel.
 st_sks_premium_2_name	SKS "Arrow Head"
-st_sks_premium_description	Öntöltő Szimonov-karabély, 7.62x39 lőszerrel. A szovjet hadsereg 1949-ben rendszeresítette, később automata puskák váltották fel. Rögzített, 10 lőszeres tár. Prémium változat különleges álcafestéssel.
+st_sks_premium_description	Öntöltő Szimonov-karabély, 7.62x39 lőszerrel. A szovjet hadsereg 1949-ben rendszeresítette, később automata puskák váltották fel. Rögzített tár. Prémium változat különleges álcafestéssel.
 st_sks_premium_name	SKS-MF
 st_slide1_button_accept_label	Következő
 st_slide1_text	Üdv, túlélő! Szerencséd volt, hogy túlélted a világ végét. Hetekig tartó bolyongás után végre olyan helyre értél, amelyet még nem nyelt el az Erdő.
@@ -3685,7 +3685,7 @@ st_snp_steady_grip_desc	Növeli a lövési pontosságot mozgás közben.
 st_snp_steady_grip_name	Biztos fogás
 st_soc_ug_depository_name	Depository
 st_soc_ug_station_name	Station
-st_soc_vepr_description	Orosz öntöltő Vepr-karabély, 7.62x39 lőszerrel. A vjatszkije poljani Molot gyár készíti vadász- és sportfegyverként, az RPK géppuska megerősített tokjára építve. 10 lőszeres tár, csak egyes lövés.
+st_soc_vepr_description	Orosz öntöltő Vepr-karabély, 7.62x39 lőszerrel. A vjatszkije poljani Molot gyár készíti vadász- és sportfegyverként, az RPK géppuska megerősített tokjára építve. Csak egyes lövés.
 st_soc_vepr_name	SOK-94
 st_socom16_description	A leírás még nem érhető el.
 st_socom16_name	SOCOM 16
@@ -3704,7 +3704,7 @@ st_speed_booster_description	Koffeines, taurinos energiaital. Élénkít és ser
 st_speed_booster_name	Tornado energiaital
 st_spot_action	Ellenség megjelölése
 st_spring_activation_hint	Rugó aktiválva! Gyorsabban mozogsz, célzol és nyered vissza az energiádat. A találatok kevésbé lassítanak.
-st_spring_pickup_hint	Rugó artefaktum. 5%-kal növeli a mozgási és célzási sebességet.
+st_spring_pickup_hint	Rugó artefaktum. {data/passive/movement_speed_mod|data/passive/aim_time_mod %}%-kal növeli a mozgási és célzási sebességet.
 st_sprint_action	Sprint (nyomva tartva)
 st_sprint_toggle_action	Sprint 
 st_squad	Osztag
@@ -3720,8 +3720,8 @@ st_srp_aim_movement	Mozgás célzás közben
 st_srp_ammo069_23mm_r_desc	23 mm-es sörétes lőszer a KS-23M-hez. Nagy sebzést okoz a páncélozatlan célpontoknak.
 st_srp_ammo069_23mm_r_name	23x75R, sörét
 st_srp_ammo_buckshot	Sörét
-st_srp_ammo_scar_ap_desc	Páncéltörő 7,62x51 lőszer az FN SCAR-H-hoz. Minden lőszerzseb 30 lőszert tartalmaz.
-st_srp_ammo_scar_ap_name	7,62x51 AP SCAR-H, 30 lőszer
+st_srp_ammo_scar_ap_desc	Páncéltörő 7,62x51 lőszer az FN SCAR-H-hoz.
+st_srp_ammo_scar_ap_name	7,62x51 AP SCAR-H
 st_srp_ammo_slug	Golyó
 st_srp_ammo_stats	A lőszer statisztikái
 st_srp_artefact_501_description	Artefaktum begyűjtésének ideje:
@@ -3746,9 +3746,9 @@ st_srp_artefact_533_description	A Szarkaláb aktiválása visszaadja az összes 
 st_srp_artefact_533_name	Szarkaláb II
 st_srp_artefact_534_description	Halál után a felszerelés artefaktumai átkerülnek abba a felszerelésbe, amellyel újraéledsz, amennyi a tárolóiba fér.
 st_srp_artefact_534_name	Futár
-st_srp_artefact_541_description	Artefaktumaid passzív hatása az élő csapattársakra is hat 9 m-en belül.
+st_srp_artefact_541_description	Artefaktumaid passzív hatása az élő csapattársakra is hat {skills_table/541/1} m-en belül.
 st_srp_artefact_541_name	Rezonancia
-st_srp_artefact_542_description	Az aktivált artefaktumok az élő csapattársakra is hatnak 6 m-en belül. "Ők ragyognak, te tündökölsz"
+st_srp_artefact_542_description	Az aktivált artefaktumok az élő csapattársakra is hatnak {skills_table/542/1} m-en belül. "Ők ragyognak, te tündökölsz"
 st_srp_artefact_542_name	Kaszkád
 st_srp_artefact_points	 pont
 st_srp_artefact_wear	Artefaktum kopása aktiválásonként
@@ -3830,7 +3830,7 @@ st_srp_equipment029_edge_helmet_7_desc	A leírás még nem érhető el.
 st_srp_equipment029_edge_helmet_7_name	Harcos sisak
 st_srp_equipment029_edge_legs_0_desc	A leírás még nem érhető el.
 st_srp_equipment029_edge_legs_0_name	Állatbőr nadrág
-st_srp_equipment029_edge_legs_1_desc	Vastag mutánsbőrből készült nadrág, amely jól véd az anomáliáktól és a kis kaliberű lövedékektől. A mozgási sebességet 3%-kal növeli.
+st_srp_equipment029_edge_legs_1_desc	Vastag mutánsbőrből készült nadrág, amely jól véd az anomáliáktól és a kis kaliberű lövedékektől.
 st_srp_equipment029_edge_legs_1_name	Vadásznadrág
 st_srp_equipment029_edge_legs_4_desc	A leírás még nem érhető el.
 st_srp_equipment029_edge_legs_4_name	Ljesij nadrág
@@ -4049,8 +4049,8 @@ st_srp_hud_blackout_intro	Blackout: vigyél akkumulátorokat a csapatod készül
 st_srp_hud_blackout_start	Blackout\nVigyél akkumulátorokat a csapatod készülékéhez.\nA HUD és a találatjelzések rejtve vannak. Tartsd nyomva a Tabot a lőszer és az életerő megtekintéséhez.
 st_srp_hud_freeze_draw	Döntetlen
 st_srp_hud_freeze_frozen	Megfagyva (%1$s)
-st_srp_hud_freeze_help	Fagyaszd meg az összes ellenfelet. Az első 5 kört megnyerő csapat győz. Állj 4 másodpercig egy fagyott csapattárs 2 méteres körzetében a kiolvasztásához.
-st_srp_hud_freeze_lose	Vereség — az ellenfél öt kört nyert.
+st_srp_hud_freeze_help	Fagyaszd meg az összes ellenfelet a kör megnyeréséhez. Állj egy fagyott csapattárs mellé a kiolvasztásához.
+st_srp_hud_freeze_lose	Vereség
 st_srp_hud_freeze_reveal_enemy	Az utolsó ellenfél %1$s mp múlva lelepleződik
 st_srp_hud_freeze_reveal_self	%1$s mp múlva lelepleződsz
 st_srp_hud_freeze_reveal_teammate	Utolsó csapattársad %1$s mp múlva lelepleződik
@@ -4061,9 +4061,9 @@ st_srp_hud_freeze_round_draw	Döntetlen. Újrakezdés: %1$s mp.
 st_srp_hud_freeze_round_lose	Elvesztett kör. Következő: %1$s mp.
 st_srp_hud_freeze_round_win	Megnyert kör. Következő: %1$s mp.
 st_srp_hud_freeze_standing	Harcban: saját csapat %1$s — ellenfelek %2$s
-st_srp_hud_freeze_start	Fagyasztó fogó\nA halálos találat megfagyaszt. Fagyaszd meg a teljes ellenfél csapatot a kör megnyeréséhez.\nÁllj egy fagyott csapattárs mellé a kiolvasztásához.\nAz a csapat nyer, amelyik elsőként nyer 5 kört.
+st_srp_hud_freeze_start	Fagyasztó fogó\nA halálos találat megfagyaszt. Fagyaszd meg a teljes ellenfél csapatot a kör megnyeréséhez.\nÁllj egy fagyott csapattárs mellé a kiolvasztásához.
 st_srp_hud_freeze_thawing	Csapattárs kiolvasztása…
-st_srp_hud_freeze_win	Győzelem — öt megnyert kör.
+st_srp_hud_freeze_win	Győzelem
 st_srp_hud_friend_not_sent	A barátkérelem nincs elküldve
 st_srp_hud_friend_sent	Barátkérelem elküldve
 st_srp_hud_mute_hide	Chat elrejtése
@@ -4469,7 +4469,7 @@ st_srp_technical_433_description	A csapdáid, amelyekre lőttek, újra kinyílna
 st_srp_technical_433_name	Újrafeszítés
 st_srp_technical_441_description	A füstöd enyhén zöld és mérgezi a benne lévő ellenségeket; az oxigénpalack véd. Egy füstgránát 1,5 zsebhelyet foglal. Mérgező sebzés:
 st_srp_technical_441_name	Mérgező füst
-st_srp_technical_442_description	Az oxigénpalack minden 20 mp folyamatos használata után és amikor kiürül: +10% sebesség 20 mp-ig és teljes energia.
+st_srp_technical_442_description	Az oxigénpalack minden 20 mp folyamatos használata után és amikor kiürül: +{skills_table/442/1 1-%}% sebesség 20 mp-ig és teljes energia.
 st_srp_technical_442_name	Oxigénroham
 st_srp_technical_443_description	Egy gránátoddal szerzett ölés visszaad egy gránátot.
 st_srp_technical_443_name	Dögevő
@@ -4519,11 +4519,11 @@ st_srp_weapon069_famas_desc	Francia bullpup gépkarabély, 5.56x45 lőszerrel. E
 st_srp_weapon069_famas_name	FAMAS
 st_srp_weapon069_g3sg1_desc	Német mesterlövész-puska, 7.62x51 lőszerrel. Egyes és hármas sorozatlövésre képes.
 st_srp_weapon069_g3sg1_name	H&K G3SG/1
-st_srp_weapon069_ks_23m_desc	Orosz pumpás karabély, 23x75R lőszerrel. 4 töltényes csőtárral.
+st_srp_weapon069_ks_23m_desc	Orosz pumpás karabély, 23x75R lőszerrel. Csőtárral.
 st_srp_weapon069_ks_23m_name	KS-23M
 st_srp_weapon069_mauser_m712_desc	Német gépipisztoly, 7.62x25 lőszerrel. Egyes és sorozatlövésre képes.
 st_srp_weapon069_mauser_m712_name	Mauser M.712
-st_srp_weapon069_ppsh_drum_desc	Spagin géppisztolya 71 lőszeres dobtárral, 7.62x25 lőszerrel. Egyes és sorozatlövésre képes.
+st_srp_weapon069_ppsh_drum_desc	Spagin géppisztolya dobtárral, 7.62x25 lőszerrel. Egyes és sorozatlövésre képes.
 st_srp_weapon069_ppsh_drum_name	PPSH-41 „Dob”
 st_srp_weapon_aim_zoom	Alap célzási nagyítás
 st_srp_weapon_chamber	Csőre töltési idő
@@ -4656,7 +4656,7 @@ st_survival_notes_complete	Befejezted
 st_survival_skills_label	Túlélési képességek
 st_sv_98_description	A leírás még nem érhető el.
 st_sv_98_name	SV-98
-st_svd_description	Öntöltő Dragunov mesterlövészpuska, 7.62x54 lőszerrel. Évekig a szovjet hadsereg fő mesterlövészpuskája volt. 5 lőszeres tárral. 
+st_svd_description	Öntöltő Dragunov mesterlövészpuska, 7.62x54 lőszerrel. Évekig a szovjet hadsereg fő mesterlövészpuskája volt. 
 st_svd_name	SVD
 st_svu_a_description	Orosz bullpup mesterlövészpuska, lőszer: 7,62x54R. Közelharcra rövidített SZVD, öntöltő.
 st_svu_a_name	SZVU
@@ -4674,7 +4674,7 @@ st_to_all	Mindenkinek
 st_top100	Top 100
 st_total	Összesen
 st_tournaments	Versenyek
-st_toz122_description	Többlövetű huzagolt karabély, 7.62x51 lőszerrel. Kifejezetten amatőr és hivatásos vadászatra tervezve. 5 lőszeres szekrénytárral.
+st_toz122_description	Többlövetű huzagolt karabély, 7.62x51 lőszerrel. Kifejezetten amatőr és hivatásos vadászatra tervezve. Szekrénytárral.
 st_toz122_name	TOZ-122
 st_toz34_description	Egymás feletti csövű vadászpuska, 12x70 lőszerrel. Az első sorozatgyártott vadászpuskák egyike. Kis súly és szűk szóráskép jellemzi. 
 st_toz34_name	TOZ-34
@@ -4684,7 +4684,7 @@ st_trap_damage	Csapdasebzés
 st_treasure_map_advert	Használd a rejtekhelytérképet további tárgyakért.
 st_troy_modular_foregrip_desc	Visszarúgás -3.5%. Célzási idő +1.2%.
 st_troy_modular_foregrip_name	Troy Modular előmarkolat
-st_tt_description	Az 1933-ban bevezetett Tulai Tokarev 7.62x25 mm lőszert használ. Az 1930-as években tervezték az első szovjet öntöltő katonai pisztolynak. 8 lőszeres tárral.
+st_tt_description	Az 1933-ban bevezetett Tulai Tokarev 7.62x25 mm lőszert használ. Az 1930-as években tervezték az első szovjet öntöltő katonai pisztolynak.
 st_tt_name	TT-33
 st_turn_down_action	
 st_turn_left_action	
@@ -4743,17 +4743,17 @@ st_uzi_premium_2_description	Géppisztoly, 9x19 lőszerrel. 1954-ben tervezték 
 st_uzi_premium_2_name	UZI "Shadow"
 st_val_description	A leírás még nem érhető el.
 st_val_name	AS "Val"
-st_valmet_description	Finn gépkarabély, 7.62x39 lőszerrel. A Valmet és Sako Kalasnyikov-alapú fejlesztése. A finn haderő 1962-ben rendszeresítette, innen a neve. Pontosságáról és sarkvidéki megbízhatóságáról ismert. 30 lőszeres tár, egyes és sorozatlövés.
+st_valmet_description	Finn gépkarabély, 7.62x39 lőszerrel. A Valmet és Sako Kalasnyikov-alapú fejlesztése. A finn haderő 1962-ben rendszeresítette, innen a neve. Pontosságáról és sarkvidéki megbízhatóságáról ismert. Egyes és sorozatlövés.
 st_valmet_name	Valmet Rk.62
-st_vepr_12_description	Orosz öntöltő sörétes puska, 12-es kaliberrel. A vjatszkije poljani Molot gyár az RPK megerősített tokjára építi. A 2000-es években vezették be sportlövészetre, vadászatra és biztonsági szolgálatoknak. 8 lőszeres szekrénytár, csak egyes lövés.
+st_vepr_12_description	Orosz öntöltő sörétes puska, 12-es kaliberrel. A vjatszkije poljani Molot gyár az RPK megerősített tokjára építi. A 2000-es években vezették be sportlövészetre, vadászatra és biztonsági szolgálatoknak. Szekrénytár, csak egyes lövés.
 st_vepr_12_name	Vepr-12
-st_vepr_12_premium_description	Orosz öntöltő sörétes puska, 12-es kaliberrel. A vjatszkije poljani Molot gyár az RPK megerősített tokjára építi. A 2000-es években vezették be sportlövészetre, vadászatra és biztonsági szolgálatoknak. 8 lőszeres tár, csak egyes lövés. Prémium változat különleges álcafestéssel.
+st_vepr_12_premium_description	Orosz öntöltő sörétes puska, 12-es kaliberrel. A vjatszkije poljani Molot gyár az RPK megerősített tokjára építi. A 2000-es években vezették be sportlövészetre, vadászatra és biztonsági szolgálatoknak. Csak egyes lövés. Prémium változat különleges álcafestéssel.
 st_vepr_12_premium_name	Vepr-12 Molot
 st_vepr_description	A leírás még nem érhető el.
 st_vepr_name	Vepr
-st_vepr_premium_description	Orosz Vepr-karabély, 5.45x39 lőszerrel. A vjatszkije poljani Molot gyár az RPK-74 megerősített tokjára építi. 30 lőszeres tár, egyes és sorozatlövés. Prémium változat különleges álcafestéssel.
+st_vepr_premium_description	Orosz Vepr-karabély, 5.45x39 lőszerrel. A vjatszkije poljani Molot gyár az RPK-74 megerősített tokjára építi. Egyes és sorozatlövés. Prémium változat különleges álcafestéssel.
 st_vepr_premium_name	Vepr Wanderer
-st_vhs_2_description	Horvát bullpup gépkarabély, 5.56x45 lőszerrel. A HS Produkt gyártja, a horvát hadsereg a 2010-es évek óta használja. 30 lőszeres tár, egyes és sorozatlövés.
+st_vhs_2_description	Horvát bullpup gépkarabély, 5.56x45 lőszerrel. A HS Produkt gyártja, a horvát hadsereg a 2010-es évek óta használja. Egyes és sorozatlövés.
 st_vhs_2_name	VHS-2
 st_victory	Győzelem
 st_victory_screen_no_dropped_item	Nem találtál semmit a csatatéren.
@@ -4764,18 +4764,18 @@ st_vityaz_name	PP-19-01 Vityaz
 st_voice_chat_volume_option	Hangchat
 st_vsk94_description	A leírás még nem érhető el.
 st_vsk94_name	VSK-94
-st_vsk94_premium_description	Orosz mesterlövészpuska, 9x39 lőszerrel. A tulai KBP az 1990-es években fejlesztette a 9A-91-ből, hangtompítóval és mesterlövésztussal, halk közeli és középtávú lövésekhez. 20 lőszeres tár, egyes és sorozatlövés. Prémium változat különleges álcafestéssel.
+st_vsk94_premium_description	Orosz mesterlövészpuska, 9x39 lőszerrel. A tulai KBP az 1990-es években fejlesztette a 9A-91-ből, hangtompítóval és mesterlövésztussal, halk közeli és középtávú lövésekhez. Egyes és sorozatlövés. Prémium változat különleges álcafestéssel.
 st_vsk94_premium_name	VSK-94 Guardian
 st_vss_bundle_descr	<white>Tartalma:\n- Továbbfejlesztett VSS "Vintorez".\n- 1000 darab 9x39 SP-5 lőszer.</white>\n
 st_vss_bundle_name	VSS "Vintorez" csomag
 st_vss_description	A leírás még nem érhető el.
 st_vss_name	VSS "Vintorez"
-st_vssk_camo_description	Orosz forgó-tolózáras mesterlövészpuska, 12.7x55 lőszerrel. A tulai CKIB SZOO fejlesztette a 2000-es években nagy hangtompítóval, különleges egységeknek fedezék mögötti vagy páncélozott célok csendes leküzdésére. 5 lőszeres tár, csak egyes lövés. Különleges álcafestéssel.
+st_vssk_camo_description	Orosz forgó-tolózáras mesterlövészpuska, 12.7x55 lőszerrel. A tulai CKIB SZOO fejlesztette a 2000-es években nagy hangtompítóval, különleges egységeknek fedezék mögötti vagy páncélozott célok csendes leküzdésére. Csak egyes lövés. Különleges álcafestéssel.
 st_vssk_camo_name	SV-1367 Dusk
 st_vssk_description	A leírás még nem érhető el.
 st_vssk_name	VSSK "Vychlop"
 st_vsync_option	Függőleges szinkronizálás
-st_vz58_description	Csehszlovák gépkarabély, 7.62x39 lőszerrel. Jiří Čermák tervezte, 1958-ban rendszeresítették. Kalasnyikovra hasonlít, de saját rövid löketű dugattyúval és reteszeléssel működik. A P változat rögzített fatusú. 30 lőszeres tár, egyes és sorozatlövés.
+st_vz58_description	Csehszlovák gépkarabély, 7.62x39 lőszerrel. Jiří Čermák tervezte, 1958-ban rendszeresítették. Kalasnyikovra hasonlít, de saját rövid löketű dugattyúval és reteszeléssel működik. A P változat rögzített fatusú. Egyes és sorozatlövés.
 st_vz58_name	vz. 58 P
 st_waiting_for_players	Várakozás a többi játékosra:
 st_walther_competition2_collimator_desc	Német Walther vöröspontos irányzék, eredetileg sportlövészetre. Cső alakú házában világító célzópont található.
@@ -4795,7 +4795,7 @@ st_weapon_switching	Várd meg a fegyverváltást
 st_wear	Alkalmazás
 st_weight_booster_description	Fehérje az izomnövekedéshez és erősödéshez szükséges tápanyagokkal. Fizikai terhelés nélkül azonban hatástalan.
 st_weight_booster_name	Anomális Erő fehérje
-st_winchester1894_description	Egy amerikai mérnök 1894-es terve, amelyet 2006-ig gyártottak. Az egyik legismertebb és legnépszerűbb vadászpuska lett. Alsókulcsos ismétlő, 6 lőszeres csőtárral.
+st_winchester1894_description	Egy amerikai mérnök 1894-es terve, amelyet 2006-ig gyártottak. Az egyik legismertebb és legnépszerűbb vadászpuska lett. Alsókulcsos ismétlő, csőtárral.
 st_winchester1894_name	Winchester Model 1894
 st_wrong_skill_points_count	Hibás képességpontszám
 st_wrong_symbol_clan_string	A szöveg nem nyomtatható karaktert tartalmaz

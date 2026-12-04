@@ -1071,6 +1071,12 @@ def matching(known, pattern):
     return fnmatch.filter(known[bisect.bisect_left(known, head):bisect.bisect_left(known, head + '\U0010ffff')], pattern)
 
 
+def text_number_configs(known):
+    """What a localization list only reads: the gameplay configs, whose numbers fill the texts' numbers
+    of the game data (localization_026g.VALUE) of the keys they name."""
+    return [p for p in known if p.startswith('gameplay/') and p.endswith('.options')]
+
+
 def edit_paths(edits, known):
     """The game paths an edit list reads: its `file`s, its `files` lists and what its `files` globs match
     (a rotate_clip's `files` are globs also as a list, each clip with its `.bones_names`)."""
@@ -1078,8 +1084,10 @@ def edit_paths(edits, known):
     paths = set()
     if 'localization' in edits:
         # The catalog compiler reads every existing dictionary, the UI mapping,
-        # and support files copied into newly registered language directories.
+        # and support files copied into newly registered language directories; and the configs of
+        # the texts' numbers.
         paths.update(p for p in known if p.startswith('localization/'))
+        paths.update(text_number_configs(known))
     if 'promote_rolled_defaults' in edits:
         # Computed from the data (content_edit.py promoted_defaults): the modifications, the item
         # dictionary and every equipment config; an item of the categories elsewhere stops the edit.
@@ -1147,6 +1155,8 @@ def apply_edits(rows, tree, base, work, world, cache):
         folder = edits.get('localization')
         # the skills table a packed_skills reads (crates/skills-table/skills.tsv); other lists' keys as they were
         tables = [sha256((edits_dir(tree) / e['table']).read_bytes()) for e in edits.get('packed_skills', [])]
+        if isinstance(folder, str):     # the texts' numbers of the skills table (localization_026g.VALUE)
+            tables.append(sha256((tree / 'srp-026g/crates/skills-table/skills.tsv').read_bytes()))
         key = Cache.key('edit', name, sha256((edits_dir(tree) / name).read_bytes()), programs, sys.version,
                         [(p, world.sha256(p) if p in world else digests[p]) for p in paths],
                         [localization, tree_digest(edits_dir(tree) / folder)] if isinstance(folder, str) else None,

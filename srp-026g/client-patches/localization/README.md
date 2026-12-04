@@ -12,7 +12,8 @@ from `russian.tsv`.
 
 1. Edit the appropriate `<language>.tsv`. For a new item, add its name and description
    keys to **every** TSV, in key order, and use those keys in the item's config.
-2. Preserve placeholders (`{USE}`, `{SCOPE_NEXT}`, `%s`, `%d`, etc.) and markup. Review every
+2. Preserve placeholders (`{USE}`, `{SCOPE_NEXT}`, `{mode/parameters/score}`, `%s`, `%d`, etc.) and
+   markup; a number of the game data is a placeholder ("Numbers from the game data"). Review every
    translation when the English meaning changes; format checks cannot detect stale wording.
 3. From the repository root, run this single command (Python 3, no dependencies or game assets):
 
@@ -39,6 +40,27 @@ build integration run with:
 ```sh
 python3 -m unittest discover -s srp-026g/client-patches -p test_localization.py
 ```
+
+## Numbers from the game data
+
+A text never writes out a number the game data holds (a magazine's size, a heal, a bonus, a mode's
+goal): a retune would leave it wrong. Where the item's card shows the number, the text leaves it out
+(weapons' magazines, ammo packs, medkits' heals, equipment's built-in bonuses). Elsewhere the text
+names it and the content build writes it in (`localization_026g.VALUE`, `fill_values`):
+
+- `{mode/parameters/score}`: the number at that path of every gameplay config (`gameplay/**.options`)
+  naming the text's key (an item's `ui_desc/text_descriptions`, a mode's `mode/ui/description`, an
+  artefact's `data/pickup_hint`); `{st_mode_13_description:mode/parameters/score}`: of the configs
+  naming that key (for a text no config names, as `st_map_hint_13_3`).
+- `{a/b|c/d}`: each path holds it too. ` %` after the paths writes a fraction as a percent (0.05 and
+  -0.05: `5`), ` 1-%` a multiplier's change (0.95: `5`); the text has the `%` and says which way.
+- `{skills_table/541/1}`: a value of the skills table (`crates/skills-table/skills.tsv`, the
+  [notes](../../docs/notes/skills-table.md)), skill 541 at rank 1; with ` %` or ` 1-%` as above.
+- No config naming the key, a config without the path, or two numbers stop the build.
+- The sentence gives the number no grammar of its own ("Artifacts to win: {…}", "by {…}%"): Slavic
+  plurals change with it. Every language keeps the same placeholders (the check).
+
+A number only the code knows (Freeze Tag's 5 rounds, 2 m and 4 s) is not in a text.
 
 ## Flash menus' own texts
 

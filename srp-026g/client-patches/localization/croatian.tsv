@@ -144,7 +144,7 @@ st_add_to_ignore	Dodaj na popis zanemarenih
 st_add_to_squad_request	Pridruži se odredu
 st_additional_max_weight_name	Ograničenje težine
 st_additive_quick_slot_size_modifier	Kapacitet džepova
-st_aek919k_description	Ruska kompaktna kratka strojnica, streljivo: 9x18 PM. Razvijena u Kovrovskoj mehaničkoj tvornici 1990-ih za Ministarstvo unutarnjih poslova i druge policijske jedinice. Ima spremnik za 20 metaka. Omogućuje pojedinačnu i automatsku paljbu.
+st_aek919k_description	Ruska kompaktna kratka strojnica, streljivo: 9x18 PM. Razvijena u Kovrovskoj mehaničkoj tvornici 1990-ih za Ministarstvo unutarnjih poslova i druge policijske jedinice. Omogućuje pojedinačnu i automatsku paljbu.
 st_aek919k_name	AEK-919K "Kashtan"
 st_aim_time_description	Brzina ciljanja:
 st_aim_time_name	Brza reakcija
@@ -154,7 +154,7 @@ st_aiming_booster_name	Ekstrakt srčenice
 st_aiming_speed_correction_perc_name	Brzina ciljanja
 st_ak12_description	Opis još nije dostupan.
 st_ak12_name	AK-12
-st_ak12_premium_description	Ruska jurišna puška nove generacije Kalašnjikova. Razvio ju je Ižmaš početkom 2010-ih, sa šinama za ciljnike i dodatke te preuređenim kundakom i kontrolama. Ima spremnik za 30 metaka. Omogućuje pojedinačnu, rafalnu i automatsku paljbu. Premium inačica s posebnim maskirnim uzorkom.
+st_ak12_premium_description	Ruska jurišna puška nove generacije Kalašnjikova. Razvio ju je Ižmaš početkom 2010-ih, sa šinama za ciljnike i dodatke te preuređenim kundakom i kontrolama. Omogućuje pojedinačnu, rafalnu i automatsku paljbu. Premium inačica s posebnim maskirnim uzorkom.
 st_ak12_premium_name	AK-12M1
 st_ak74m_description	Moderna inačica puške Kalašnjikov, streljivo: 5,45x39. Uvedena je u naoružanje i stekla dobar ugled u oružanim snagama. Omogućuje pojedinačnu i rafalnu paljbu.
 st_ak74m_name	AK-74M
@@ -210,7 +210,7 @@ st_ammo_545x39_7n22_description	Opis još nije dostupan.
 st_ammo_545x39_7n22_name	5.45x39 7N22
 st_ammo_545x39_7n6m_description	Sovjetsko streljivo srednje snage s malim trzajem i čeličnom jezgrom. Lagano zrno ima visoku početnu brzinu koja osigurava ravnu putanju. 
 st_ammo_545x39_7n6m_name	5.45x39 7N6M
-st_ammo_556x45_belt_description	Redenik sa 100 metaka 5.56x45 za FN Minimi. Zauzima dvije torbice za streljivo.
+st_ammo_556x45_belt_description	Redenik metaka 5.56x45 za FN Minimi. Zauzima dvije torbice za streljivo.
 st_ammo_556x45_belt_name	5.56x45, redenik
 st_ammo_556x45_description	NATO-ovo puščano streljivo srednje snage, razvijeno iz američkog .223 Remington i standardizirano 1980. Lagano i brzo zrno s ravnom putanjom i malim trzajem.
 st_ammo_556x45_name	5.56x45
@@ -226,11 +226,11 @@ st_ammo_762x39_description	Metak 7.62x39 razvijen 1943., koji se smatra jednim o
 st_ammo_762x39_m_description	Opis još nije dostupan.
 st_ammo_762x39_m_name	7.62x39 RPD
 st_ammo_762x39_name	7.62x39
-st_ammo_762x51_20_description	Puščano streljivo 7.62x51 u pakiranjima od 30 metaka za H&K G3SG/1.
-st_ammo_762x51_20_name	7.62x51, spremnik za 30 metaka
+st_ammo_762x51_20_description	Puščano streljivo 7.62x51 u pakiranjima za H&K G3SG/1.
+st_ammo_762x51_20_name	7.62x51, spremnik
 st_ammo_762x51_M59_description	Probojna inačica vojnog puščanog metka 7.62x51 M61. Zrno ima čeličnu jezgru s košuljicom.
 st_ammo_762x51_M59_name	7.62x51 M59
-st_ammo_762x51_belt_description	NATO-ovo puščano streljivo u redeniku sa 100 metaka za strojnice.
+st_ammo_762x51_belt_description	NATO-ovo puščano streljivo u redeniku za strojnice.
 st_ammo_762x51_belt_name	7.62x51, redenik
 st_ammo_762x51_description	Popularno vojno streljivo sa zrnom s punom košuljicom. Namijenjeno snajperskom i civilnom oružju. 
 st_ammo_762x51_name	7.62x51
@@ -322,7 +322,7 @@ st_ban_reason_reallife_treating	Prijetnja u stvarnom životu.
 st_ban_reason_teamkilling	Ubijanje saveznika.
 st_bandit_026_mask_desc	Razbojnička potkapa iz otkazanog S.T.A.L.K.E.R.-a 2.
 st_bandit_026_mask_name	Razbojnička potkapa
-st_base_bandages_description	Potpuno liječi ruke i noge. Obnavlja 35% zdravlja trupa i glave te ublažava bol za 35%.
+st_base_bandages_description	Potpuno liječi ruke i noge. Djelomično liječi trup i glavu te ublažava bol.
 st_base_bandages_name	Paket zavoja
 st_base_medkit_description	Osnovni pribor za prvu pomoć. Ne samo da sanira teške rane, nego i poboljšava stanje ozlijeđenoga.
 st_base_medkit_name	Prva pomoć
@@ -407,7 +407,7 @@ st_bm_boots_2_desc	Niske kožne čizme koje dobro štite noge. U bazi Crnog trž
 st_bm_boots_2_name	Ropers
 st_bm_boots_3_desc	Masivne kaubojske čizme sa željeznim umetcima i remenjem. Pokazatelj su statusa među svim bandama Crnog tržišta.
 st_bm_boots_3_name	Choppers
-st_bm_gloves_1_desc	Kožne rukavice bez prstiju. Praktične u tučnjavi, pri rukovanju oružjem ili punjenju lule prije dugog puta. Povećavaju brzinu punjenja oružja za 2%.
+st_bm_gloves_1_desc	Kožne rukavice bez prstiju. Praktične u tučnjavi, pri rukovanju oružjem ili punjenju lule prije dugog puta.
 st_bm_gloves_1_name	Motociklističke rukavice
 st_bm_gloves_2_desc	Teške, čvrste rukavice ojačane metalnim šiljcima. Dobro će doći kad ponestane metaka i ishod borbe odluči tučnjava.
 st_bm_gloves_2_name	Rukavice sa šiljcima
@@ -2350,7 +2350,7 @@ st_edge_helmet_6_name	Kaciga „Hodočasnik”
 st_edge_kd_ratio_descr	Jeste li žrtva ili grabežljivac? Lovac ili lovina? U postapokaliptičnom svijetu svatko se brine za sebe. Preživljavaju samo najjači.
 st_edge_kd_ratio_name	Prirodni odabir
 st_edge_kd_ratio_obj	Pobijedite u borbi s omjerom ubojstava i smrti od najmanje
-st_edge_legs_1_desc	Hlače od debele kože mutanata dobro štite od anomalija i metaka malog kalibra. Povećavaju brzinu kretanja za 3%.
+st_edge_legs_1_desc	Hlače od debele kože mutanata dobro štite od anomalija i metaka malog kalibra.
 st_edge_legs_1_name	Lovačke hlače
 st_edge_legs_2_desc	Opis još nije dostupan.
 st_edge_legs_2_name	Stalkerove hlače
@@ -2555,17 +2555,17 @@ st_finish_match_mode_08_loser_message	Poraz. Nemate najviše ubojstava
 st_finish_match_mode_08_winner_message	Pobjeda! Imate najviše ubojstava
 st_first_weapon_action	Oružje 1
 st_fix	Popravi
-st_fn_fnc_description	Belgijska jurišna puška, streljivo: 5.56x45. Razvio ju je FN Herstal 1970-ih, a usvojila belgijska vojska. Licencne inačice koriste se u Švedskoj i Indoneziji. Ima spremnik za 30 metaka. Omogućuje pojedinačnu i automatsku paljbu.
+st_fn_fnc_description	Belgijska jurišna puška, streljivo: 5.56x45. Razvio ju je FN Herstal 1970-ih, a usvojila belgijska vojska. Licencne inačice koriste se u Švedskoj i Indoneziji. Omogućuje pojedinačnu i automatsku paljbu.
 st_fn_fnc_name	FN FNC
-st_fn_minimi_description	Belgijska laka strojnica, streljivo: 5.56x45. Automatsko oružje za desetinu koje je FN Herstal razvio 1970-ih; u američkoj službi nosi oznaku M249. Kutija sa 100 metaka. Pojedinačna i automatska paljba.
+st_fn_minimi_description	Belgijska laka strojnica, streljivo: 5.56x45. Automatsko oružje za desetinu koje je FN Herstal razvio 1970-ih; u američkoj službi nosi oznaku M249. Pojedinačna i automatska paljba.
 st_fn_minimi_name	FN Minimi
-st_fn_p90_description	Belgijsko oružje za osobnu obranu, streljivo: 5.7x28. Razvio ga je FN Herstal oko 1990. zajedno s vlastitim streljivom. Ima bullpup raspored i spremnik za 50 metaka položen uz vrh oružja. Koriste ga specijalne snage i policija brojnih zemalja. Omogućuje pojedinačnu i automatsku paljbu.
+st_fn_p90_description	Belgijsko oružje za osobnu obranu, streljivo: 5.7x28. Razvio ga je FN Herstal oko 1990. zajedno s vlastitim streljivom. Ima bullpup raspored i spremnik položen uz vrh oružja. Koriste ga specijalne snage i policija brojnih zemalja. Omogućuje pojedinačnu i automatsku paljbu.
 st_fn_p90_name	FN P90
 st_fort401_foregrip_desc	Trzaj -3.5%. Vrijeme ciljanja +1.2%.
 st_fort401_foregrip_name	Standardni prednji rukohvat Fort-401
-st_fort_17_description	Ukrajinski poluautomatski pištolj, streljivo: 9x18. Proizvodnja je počela 2004. Koristile su ga unutarnje snage i neke specijalne jedinice. Kapacitet: 12 metaka. 
+st_fort_17_description	Ukrajinski poluautomatski pištolj, streljivo: 9x18. Proizvodnja je počela 2004. Koristile su ga unutarnje snage i neke specijalne jedinice. 
 st_fort_17_name	Fort 17
-st_fort_401_description	Ukrajinska laka strojnica, streljivo: 7.62x51. Negev proizveden po licenci u Vinici, s kutijom za 100 metaka.
+st_fort_401_description	Ukrajinska laka strojnica, streljivo: 7.62x51. Negev proizveden po licenci u Vinici, s kutijom.
 st_fort_401_name	Fort-401
 st_fov_option	Vidno polje
 st_freedom_026_boots_desc	Teške oklopljene čizme u bojama Slobode, nose se uz teški oklop.
@@ -2608,13 +2608,13 @@ st_hide_interface_action	Sakrij sučelje
 st_hide_quest_list	Sakrij prozor zadataka
 st_hide_spam_option	Onemogući glasovni razgovor
 st_hide_squad_list	Sakrij prozor odreda
-st_hk416_description	Njemačka jurišna puška, streljivo: 5.56x45. Heckler & Koch razvio ju je iz AR-15 s plinskim klipom kratkog hoda. Uvedena sredinom 2000-ih, koristi se u specijalnim snagama i vojskama više članica NATO-a. Ova ima holografski ciljnik EOTech 552. Spremnik za 30 metaka. Pojedinačna i automatska paljba.
+st_hk416_description	Njemačka jurišna puška, streljivo: 5.56x45. Heckler & Koch razvio ju je iz AR-15 s plinskim klipom kratkog hoda. Uvedena sredinom 2000-ih, koristi se u specijalnim snagama i vojskama više članica NATO-a. Ova ima holografski ciljnik EOTech 552. Pojedinačna i automatska paljba.
 st_hk416_name	H&K 416A5
-st_hk_mp7_description	Njemačko oružje za osobnu obranu, streljivo: 4.6x30. Heckler & Koch razvio ga je zajedno s vlastitim streljivom za probijanje pancirnih prsluka. Uvedeno 2001., koriste ga Bundeswehr i specijalne policijske jedinice. Spremnik za 20 metaka. Pojedinačna i automatska paljba.
+st_hk_mp7_description	Njemačko oružje za osobnu obranu, streljivo: 4.6x30. Heckler & Koch razvio ga je zajedno s vlastitim streljivom za probijanje pancirnih prsluka. Uvedeno 2001., koriste ga Bundeswehr i specijalne policijske jedinice. Pojedinačna i automatska paljba.
 st_hk_mp7_name	H&K MP7
-st_hk_mp7_silencer_description	Njemačko oružje za osobnu obranu, streljivo: 4.6x30, u inačici MP7A1 s prigušivačem. Heckler & Koch razvio ga je zajedno s vlastitim probojnim streljivom. Koriste ga Bundeswehr i specijalne policijske jedinice. Spremnik za 20 metaka. Pojedinačna i automatska paljba.
+st_hk_mp7_silencer_description	Njemačko oružje za osobnu obranu, streljivo: 4.6x30, u inačici MP7A1 s prigušivačem. Heckler & Koch razvio ga je zajedno s vlastitim probojnim streljivom. Koriste ga Bundeswehr i specijalne policijske jedinice. Pojedinačna i automatska paljba.
 st_hk_mp7_silencer_name	H&K MP7A1
-st_hk_mp7_silencer_special_description	Njemačko oružje za osobnu obranu, streljivo: 4.6x30, u inačici MP7A1 s prigušivačem. Heckler & Koch razvio ga je zajedno s vlastitim probojnim streljivom. Koriste ga Bundeswehr i specijalne policijske jedinice. Spremnik za 20 metaka. Pojedinačna i automatska paljba. Premium inačica s posebnim maskirnim uzorkom.
+st_hk_mp7_silencer_special_description	Njemačko oružje za osobnu obranu, streljivo: 4.6x30, u inačici MP7A1 s prigušivačem. Heckler & Koch razvio ga je zajedno s vlastitim probojnim streljivom. Koriste ga Bundeswehr i specijalne policijske jedinice. Pojedinačna i automatska paljba. Premium inačica s posebnim maskirnim uzorkom.
 st_hk_mp7_silencer_special_name	H&K MP7A1 "Legend"
 st_hold_artifact_action	Zadrži artefakt
 st_hour_short	h
@@ -2723,14 +2723,14 @@ st_izh27_description	Opis još nije dostupan.
 st_izh27_name	MP-27M Lancaster
 st_izh27_premium_2_description	Ruska dvocijevna sačmarica kalibra 12 s okomito položenim cijevima. Iževska mehanička tvornica proizvodi je pod imenom Baikal; jedna je od najraširenijih lovačkih i sportskih dvocijevki. Svaka cijev prima jedan metak. Puca iz jedne cijevi ili obje istodobno. Premium inačica s posebnim maskirnim uzorkom.
 st_izh27_premium_2_name	MP-27M "Thunderbolt"
-st_jackhammer_description	Američka automatska sačmarica, streljivo: 12/70. Bullpup s rotirajućim bubnjem za 10 metaka; samo automatska paljba.
+st_jackhammer_description	Američka automatska sačmarica, streljivo: 12/70. Bullpup s rotirajućim bubnjem; samo automatska paljba.
 st_jackhammer_name	Pancor Jackhammer
 st_jump_action	Skok
-st_kedr_description	Sovjetska kratka strojnica, streljivo: 9x18 PM. Konstruirao ju je Jevgenij Dragunov početkom 1970-ih; serijska proizvodnja počela je tek 1990-ih za rusko Ministarstvo unutarnjih poslova i policiju. Spremnik za 30 metaka. Pojedinačna i automatska paljba.
+st_kedr_description	Sovjetska kratka strojnica, streljivo: 9x18 PM. Konstruirao ju je Jevgenij Dragunov početkom 1970-ih; serijska proizvodnja počela je tek 1990-ih za rusko Ministarstvo unutarnjih poslova i policiju. Pojedinačna i automatska paljba.
 st_kedr_name	PP-91 "Kedr"
 st_kg_postfix	kg
 st_kick_clan_message	Jeste li sigurni da želite izbaciti igrača iz klana?
-st_kiparis_description	Ova kratka strojnica za streljivo 9x18 PM konstruirana je još 1970-ih, ali nije ušla u masovnu proizvodnju. Ponovno su je se sjetili 1990-ih, kad se pojavila potreba za takvim oružjem u ruskom Ministarstvu unutarnjih poslova. Ima spremnik za 30 metaka.
+st_kiparis_description	Ova kratka strojnica za streljivo 9x18 PM konstruirana je još 1970-ih, ali nije ušla u masovnu proizvodnju. Ponovno su je se sjetili 1990-ih, kad se pojavila potreba za takvim oružjem u ruskom Ministarstvu unutarnjih poslova.
 st_kiparis_name	OTs-02 Kiparis
 st_knowledge_skills_descr	Istražujući novi svijet naučit ćete bolje rukovati artefaktima i snalaziti se u anomalijama.
 st_knowledge_skills_name	Poznavanje svijeta
@@ -2748,7 +2748,7 @@ st_knw_protecting_desc	U anomaliji dobivate dodatnu zaštitu od vatrenog oružja
 st_knw_protecting_name	Anomalni štit
 st_knw_synergy_desc	Snaga artefakata raste razmjerno njihovu broju.
 st_knw_synergy_name	Sinergija
-st_kriss_vector_description	Američka kratka strojnica, streljivo: .45 ACP. KRISS ju je predstavio 2000-ih. Sustav trzaja pomiče zatvarač prema dolje i sprečava podizanje cijevi. Ova ima kolimatorski ciljnik Walther Competition II. Spremnik za 30 metaka. Pojedinačna, rafalna i automatska paljba.
+st_kriss_vector_description	Američka kratka strojnica, streljivo: .45 ACP. KRISS ju je predstavio 2000-ih. Sustav trzaja pomiče zatvarač prema dolje i sprečava podizanje cijevi. Ova ima kolimatorski ciljnik Walther Competition II. Pojedinačna, rafalna i automatska paljba.
 st_kriss_vector_name	KRISS Vector
 st_l85a2_description	Britanska jurišna puška bullpup rasporeda, streljivo: 5.56x45. Standardna puška britanske vojske.
 st_l85a2_name	L85A2
@@ -2809,9 +2809,9 @@ st_login_menu_status_user_not_confirmed	Vaš račun nije potvrđen. Potvrdite ga
 st_login_str	E-pošta
 st_lost_modifier	Izgubljeni modifikator
 st_loyalty_bonus_rep	Bonus za vjernost
-st_m4a1_description	Američki karabin, streljivo: 5.56x45. Skraćena i lakša inačica puške M16, uvedena u američke oružane snage 1990-ih. Inačica M4A1 ima automatsku paljbu i koriste je specijalne snage. Spremnik za 30 metaka. Pojedinačna i automatska paljba.
+st_m4a1_description	Američki karabin, streljivo: 5.56x45. Skraćena i lakša inačica puške M16, uvedena u američke oružane snage 1990-ih. Inačica M4A1 ima automatsku paljbu i koriste je specijalne snage. Pojedinačna i automatska paljba.
 st_m4a1_name	M4A1
-st_magnum_description	Revolver sa šest metaka kalibra .357 Magnum. Predstavljen je 1955. Neki ga smatraju jednim od najboljih u svojoj klasi. Ističe se glatkim okidanjem i visokom preciznošću.
+st_magnum_description	Revolver kalibra .357 Magnum. Predstavljen je 1955. Neki ga smatraju jednim od najboljih u svojoj klasi. Ističe se glatkim okidanjem i visokom preciznošću.
 st_magnum_name	Colt Python
 st_magpul_afg1_foregrip_desc	Trzaj -3.5%. Vrijeme ciljanja +1.2%.
 st_magpul_afg1_foregrip_name	Prednji rukohvat AFG-1
@@ -2819,7 +2819,7 @@ st_maintenance	U tijeku je tehničko održavanje poslužitelja. Aplikacija će s
 st_map	Karta
 st_map_hint_13_1	Pronađite artefakt "Sjaj Šume"
 st_map_hint_13_2	Dostavite "Sjaj Šume" u svoju bazu
-st_map_hint_13_3	Prikupite 5 artefakata za pobjedu
+st_map_hint_13_3	Artefakata za pobjedu: {st_mode_13_description:mode/parameters/score}
 st_match_items_found	Pronađeno
 st_match_making_level	Razina borbe
 st_match_rewards	Nagrada za zadatak
@@ -2875,7 +2875,7 @@ st_message_reroll_text	Poništiti vještine?
 st_messages_censor_option	Omogući cenzuru poruka
 st_messages_only_from_friends_option	Prihvati privatne poruke samo od prijatelja
 st_microphone_sensitivity_option	Osjetljivost mikrofona
-st_military_medkit_description	Potpuno liječi ruke i noge. Obnavlja 60% zdravlja trupa i glave te ublažava bol za 50%.
+st_military_medkit_description	Potpuno liječi ruke i noge. Djelomično liječi trup i glavu te ublažava bol.
 st_military_medkit_name	Vojna prva pomoć
 st_minimap	Minikarta
 st_minimap_bottom	Minikarta dolje lijevo
@@ -2900,9 +2900,9 @@ st_mode_05_description	Vaš je zadatak preuzeti kontrolu nad pokretnim istraživ
 st_mode_05_name	Istraživanje
 st_mode_08_description	Svaki se vojnik bori za sebe. Borba završava kad netko dosegne zadani broj ubojstava ili istekne vrijeme. Pobjeđuje vojnik s najviše ubojstava.
 st_mode_08_name	Svatko za sebe
-st_mode_12_description	Zamrzni sve protivnike. Pobjeđuje prvi tim koji osvoji 5 rundi. Stoj 4 sekunde najviše 2 m od zamrznutog suigrača da ga odmrzneš.
+st_mode_12_description	Zamrzni sve protivnike da osvojiš rundu. Stoj uz zamrznutog suigrača da ga odmrzneš.
 st_mode_12_name	Zamrzavanje
-st_mode_13_description	Pronađite artefakt "Sjaj Šume" i dostavite ga u svoju bazu. Prikupite 5 artefakata za pobjedu.
+st_mode_13_description	Pronađite artefakt "Sjaj Šume" i dostavite ga u svoju bazu. Artefakata za pobjedu: {mode/parameters/score}.
 st_mode_13_name	Lov na artefakt
 st_modification_screen_edit_decal_hint	Za promjenu veličine i položaja oznake kliknite na njezino mjesto
 st_modification_screen_hint	Povucite kamuflažu ili oznaku iz inventara na mjesto za modifikaciju predmeta
@@ -2917,7 +2917,7 @@ st_money_reward_premium	Premium bonus
 st_money_reward_quest	Nagrada za zadatak
 st_monitor_ajust	Podešavanje monitora
 st_monitor_count_option	Aktivni monitor
-st_mosin_description	Puška repetirka, streljivo: 7.62x54 mm. Uvela ju je ruska carska vojska. Dobro se pokazala u Prvom i Drugom svjetskom ratu. Ima fiksni spremnik za 5 metaka. 
+st_mosin_description	Puška repetirka, streljivo: 7.62x54 mm. Uvela ju je ruska carska vojska. Dobro se pokazala u Prvom i Drugom svjetskom ratu. Ima fiksni spremnik. 
 st_mosin_name	Karabin Mosin
 st_motion_blur_amount_options	Zamućenje pokreta
 st_mouse_invertion_option	Obrni miš
@@ -2933,13 +2933,13 @@ st_movement_speed_description	Brzina kretanja:
 st_movement_speed_name	Hitar
 st_movement_speed_when_aiming_description	Brzina kretanja pri ciljanju:
 st_movement_speed_when_aiming_name	Borbeni stav
-st_mp153_description	Ruska poluautomatska sačmarica glatke cijevi, streljivo: 12x70. Zbog niske cijene i dobre pouzdanosti široko je prihvaćena za lov i sport. Ima cjevasti spremnik ispod cijevi za 4 metka.
+st_mp153_description	Ruska poluautomatska sačmarica glatke cijevi, streljivo: 12x70. Zbog niske cijene i dobre pouzdanosti široko je prihvaćena za lov i sport. Ima cjevasti spremnik ispod cijevi.
 st_mp153_name	MP-153 Baikal
 st_mp443_description	Ruski vojni pištolj, streljivo: 9x19. Uveden 2003. kao zamjena za Makarov.
 st_mp443_name	MP-443 Grach
 st_mp5a1_description	Njemačka kratka strojnica, streljivo: 9x19. Klasik policije i specijalnih snaga, s odgođenim otvaranjem zatvarača pomoću valjaka.
 st_mp5a1_name	H&K MP5
-st_msbs_carbine_description	Poljski modularni karabin, streljivo: 5.56x45. Razvili su ga 2010-ih Vojno tehnološko sveučilište u Varšavi i Fabryka Broni u Radomu; poljska vojska uvela ga je kao Grot. Ovaj ima holografski ciljnik EOTech 552. Spremnik za 30 metaka. Pojedinačna, rafalna i automatska paljba.
+st_msbs_carbine_description	Poljski modularni karabin, streljivo: 5.56x45. Razvili su ga 2010-ih Vojno tehnološko sveučilište u Varšavi i Fabryka Broni u Radomu; poljska vojska uvela ga je kao Grot. Ovaj ima holografski ciljnik EOTech 552. Pojedinačna, rafalna i automatska paljba.
 st_msbs_carbine_name	MSBS Radon
 st_multiplicative_breath_vibration_modifier	Njihanje ciljnika
 st_multiplicative_chamber_a_round_time_modifier	Vrijeme repetiranja
@@ -3062,9 +3062,9 @@ st_muzzle_zenit_dtk4_m24x15_muzzlebrake_name	Plinska kočnica Zenit DTK-4, M24x1
 st_muzzle_zenit_dtk4_m30x1_clamp_firearrestor_description	
 st_muzzle_zenit_dtk4_m30x1_clamp_firearrestor_name	Skrivač plamena Zenit DTK-4, M30x1
 st_my_place	Moj čin
-st_neostead_description	Južnoafrička repetirajuća sačmarica kalibra 12. Tony Neophytou konstruirao ju je 1990-ih u bullpup rasporedu. Ima dva cjevasta spremnika iznad cijevi, a repetiranje se izvodi pomicanjem prednjeg rukohvata naprijed. Prima 12 metaka. Samo pojedinačna paljba.
+st_neostead_description	Južnoafrička repetirajuća sačmarica kalibra 12. Tony Neophytou konstruirao ju je 1990-ih u bullpup rasporedu. Ima dva cjevasta spremnika iznad cijevi, a repetiranje se izvodi pomicanjem prednjeg rukohvata naprijed. Samo pojedinačna paljba.
 st_neostead_name	NeoStead 2000
-st_neostead_premium_description	Južnoafrička repetirajuća sačmarica kalibra 12. Tony Neophytou konstruirao ju je 1990-ih u bullpup rasporedu. Ima dva cjevasta spremnika iznad cijevi, a repetiranje se izvodi pomicanjem prednjeg rukohvata naprijed. Prima 12 metaka. Samo pojedinačna paljba. Premium inačica s posebnim maskirnim uzorkom.
+st_neostead_premium_description	Južnoafrička repetirajuća sačmarica kalibra 12. Tony Neophytou konstruirao ju je 1990-ih u bullpup rasporedu. Ima dva cjevasta spremnika iznad cijevi, a repetiranje se izvodi pomicanjem prednjeg rukohvata naprijed. Samo pojedinačna paljba. Premium inačica s posebnim maskirnim uzorkom.
 st_neostead_premium_name	NeoStead 2000 M2
 st_new_items_unlocked	X novih predmeta u trgovini:
 st_new_level_reached	Dosegnuli ste novu razinu!
@@ -3099,7 +3099,7 @@ st_on_spawn_victory_item	Baterija je napunjena! Dostavite je u svoju bazu.
 st_one_handed	Sporedno
 st_online_store	Kupi zlato
 st_onyx_activation_hint	Oniks aktiviran! Tijekom %s s neprijateljski meci nanose manje štete i slabije probijaju oklop.
-st_onyx_pickup_hint	Artefakt Oniks. Smanjuje štetu i probojnost metaka koji pogode igrača za 5%.
+st_onyx_pickup_hint	Artefakt Oniks. Smanjuje štetu i probojnost metaka koji pogode igrača za {data/passive/damage_mul|data/passive/armor_piercing_mul 1-%}%.
 st_open	Otvori
 st_options_2taa	2xTAA
 st_options_adjust_gamma	Gama:
@@ -3134,7 +3134,7 @@ st_options_video	Grafika
 st_options_voice	Glas:
 st_options_volume	Glasnoća:
 st_other	Ostalo
-st_ots14_description	Ruska jurišna puška bullpup rasporeda, streljivo: 9x39. TsKIB SOO razvio ju je 1990-ih na temelju AKS-74U za specijalne jedinice. Spremnik za 20 metaka. Pojedinačna i automatska paljba.
+st_ots14_description	Ruska jurišna puška bullpup rasporeda, streljivo: 9x39. TsKIB SOO razvio ju je 1990-ih na temelju AKS-74U za specijalne jedinice. Pojedinačna i automatska paljba.
 st_ots14_name	OTs-14 „Groza”
 st_oust_commander	Promijeni zapovjednika
 st_overweight_penalty_description	Utjecaj težine na brzinu kretanja:
@@ -3181,7 +3181,7 @@ st_physical_skills_name	Tjelesna obuka
 st_picatinny_scope_medium_name	Optika / kolimatori
 st_pickup_item	Podigni ({USE})
 st_ping_postfix	ms
-st_pkp_pecheneg_description	Ruska višenamjenska strojnica, streljivo: 7.62x54R. Razvio ju je TsNIITochMash na temelju PKM-a, a uvedena je 2001. Teška cijev s plaštem za prisilno zračno hlađenje omogućuje duge rafale bez zamjene cijevi. Redenik sa 100 metaka. Pojedinačna i automatska paljba.
+st_pkp_pecheneg_description	Ruska višenamjenska strojnica, streljivo: 7.62x54R. Razvio ju je TsNIITochMash na temelju PKM-a, a uvedena je 2001. Teška cijev s plaštem za prisilno zračno hlađenje omogućuje duge rafale bez zamjene cijevi. Pojedinačna i automatska paljba.
 st_pkp_pecheneg_foregrip_desc	Trzaj -3.5%. Vrijeme ciljanja +1.2%.
 st_pkp_pecheneg_foregrip_name	Standardni prednji rukohvat PKP
 st_pkp_pecheneg_name	PKP "Pecheneg"
@@ -3194,7 +3194,7 @@ st_player_level	RAZINA
 st_player_not_found	Igrač nije pronađen.
 st_player_skills_check_failed	Pogreška pri potvrdi nadogradnje vještina.
 st_players_list_filter_text	Filtriraj po imenu
-st_pm_description	Pištolj Makarov, streljivo: 9x18 PM. Konstruiran 1948. kao zamjena za Tokarev. Vojska i policijske jedinice uvele su ga kao osobno naoružanje. Ima spremnik za 8 metaka.
+st_pm_description	Pištolj Makarov, streljivo: 9x18 PM. Konstruiran 1948. kao zamjena za Tokarev. Vojska i policijske jedinice uvele su ga kao osobno naoružanje.
 st_pm_name	PM
 st_pockets	Džepovi
 st_point	bod
@@ -3203,7 +3203,7 @@ st_points_earned	Vaša razina
 st_post_process_options	Kvaliteta naknadne obrade
 st_pp2000_description	Opis još nije dostupan.
 st_pp2000_name	PP-2000
-st_ppsh_description	Kratka strojnica Špagin, legendarno oružje pobjede. U nekim se zemljama koristila do kraja 1980-ih. Ima kutijasti spremnik za 35 metaka.
+st_ppsh_description	Kratka strojnica Špagin, legendarno oružje pobjede. U nekim se zemljama koristila do kraja 1980-ih. Ima kutijasti spremnik.
 st_ppsh_name	PPSH-41
 st_premium	Premium
 st_premium_3_day	3 dana
@@ -3308,11 +3308,11 @@ st_regular_money	Srebro
 st_reload_speed_description	Brzina punjenja
 st_reload_speed_name	Napuni oružje
 st_relocate	Premjesti
-st_rem700_description	Američka puška, streljivo: 7.62x51. Stekla je ugled kao sportska, lovačka i snajperska puška. Kapacitet spremnika: 5 metaka.
+st_rem700_description	Američka puška, streljivo: 7.62x51. Stekla je ugled kao sportska, lovačka i snajperska puška.
 st_rem700_name	Remington 700
-st_rem700_premium_description	Američka puška, streljivo: 7.62x51. Stekla je ugled kao sportska, lovačka i snajperska puška. Kapacitet spremnika: 5 metaka. Premium inačica s posebnim maskirnim uzorkom.
+st_rem700_premium_description	Američka puška, streljivo: 7.62x51. Stekla je ugled kao sportska, lovačka i snajperska puška. Premium inačica s posebnim maskirnim uzorkom.
 st_rem700_premium_name	Remington 700 "Executioner"
-st_rem870_description	Američka repetirajuća sačmarica, streljivo: 12x70. Široko se koristila kao policijsko i lovačko oružje. Lovačka inačica ima cjevasti spremnik ispod cijevi za 4 metka. 
+st_rem870_description	Američka repetirajuća sačmarica, streljivo: 12x70. Široko se koristila kao policijsko i lovačko oružje. Lovačka inačica ima cjevasti spremnik ispod cijevi. 
 st_rem870_name	Remington 870
 st_remove	Ukloni
 st_remove_from_friends	Ukloni iz prijatelja
@@ -3488,7 +3488,7 @@ st_saiga_12_name	Saiga-12K
 st_saiga_12_premium_description	Ruska poluautomatska sačmarica kalibra 12. Ižmaš ju je razvio 1990-ih na sustavu Kalašnjikov za lov i zaštitarske službe. Inačica S ima sklopivi kundak. Kutijasti spremnik. Samo pojedinačna paljba.
 st_saiga_12_premium_name	Saiga-12S
 st_save_password_str	Spremi lozinku
-st_scar_h_description	Belgijska borbena puška, streljivo: 7.62x51. Teški SCAR tvrtke FN Herstal, uveden u američke specijalne snage 2000-ih. Spremnik za 20 metaka. Pojedinačna i automatska paljba.
+st_scar_h_description	Belgijska borbena puška, streljivo: 7.62x51. Teški SCAR tvrtke FN Herstal, uveden u američke specijalne snage 2000-ih. Pojedinačna i automatska paljba.
 st_scar_h_name	FN SCAR-H
 st_scav_back_1_desc	Ručno izrađen spremnik za artefakte u obliku ruksaka. Koristan predmet za odlazak u lov na artefakte.
 st_scav_back_1_name	Ruksak sa spremnikom
@@ -3496,9 +3496,9 @@ st_scav_boots_1_desc	Grube čizme pronađene na smetlištu ili skinute s mrtvaca
 st_scav_boots_1_name	Kožne čizme
 st_scav_boots_2_desc	Nepropusna zaštita nogu pri kretanju po otrovnim površinama. U ovim čizmama možete doći do zahtjevnih područja nedostupnih većini preživjelih.
 st_scav_boots_2_name	Čizme za kemijsku zaštitu
-st_scav_boots_3_desc	Čvrste vodootporne čizme s čeličnom kapicom i izolacijom. Za skupljača su neprocjenjiv plijen. U teškim vremenskim uvjetima znatno povećavaju izglede za preživljavanje. Povećavaju brzinu kretanja za 2%.
+st_scav_boots_3_desc	Čvrste vodootporne čizme s čeličnom kapicom i izolacijom. Za skupljača su neprocjenjiv plijen. U teškim vremenskim uvjetima znatno povećavaju izglede za preživljavanje.
 st_scav_boots_3_name	Vojničke čizme
-st_scav_gloves_1_desc	Jednostavne rukavice bez prstiju. Griju i štite ruke tijekom zadataka. Praktične su: ne morate ih skidati da biste nešto izradili ili upotrijebili. Povećavaju brzinu ciljanja za 2%.
+st_scav_gloves_1_desc	Jednostavne rukavice bez prstiju. Griju i štite ruke tijekom zadataka. Praktične su: ne morate ih skidati da biste nešto izradili ili upotrijebili.
 st_scav_gloves_1_name	Rukavice bez prstiju
 st_scav_gloves_2_desc	Gumirane izolacijske rukavice za rad s onečišćenim i anomalnim materijalima. Neophodne svakom lovcu na artefakte.
 st_scav_gloves_2_name	Rukavice za kemijsku zaštitu
@@ -3578,7 +3578,7 @@ st_scavengers_win_score_obj	Pobijedite u borbi s donesenim baterijama:
 st_scavengers_win_x_games_descr	Živimo u okrutnom svijetu. Pobjednik uzima sve, a gubitnik se mora zadovoljiti ostatcima. Zapamtite, pobjednička ekipa dobiva veću nagradu.
 st_scavengers_win_x_games_name	Okus pobjede
 st_scavengers_win_x_games_obj	Pobijedite u borbama:
-st_science_medkit_description	Potpuno liječi ruke, noge, trup i glavu. Ublažava bol za 50%. Liječi trovanje i radijacijsku bolest.
+st_science_medkit_description	Potpuno liječi ruke, noge, trup i glavu. Ublažava bol. Liječi trovanje i radijacijsku bolest.
 st_science_medkit_name	Znanstvena prva pomoć
 st_scientists_faction	Institut
 st_screenshot_action	Snimka zaslona
@@ -3655,11 +3655,11 @@ st_show_quests_progress_option	Prikaži napredak zadatka u borbi
 st_show_shop_action	Trgovina
 st_show_squad_list	Prikaži prozor odreda
 st_skills_already_rerolled	Vještine su već poništene
-st_sks_description	Poluautomatski karabin Simonov za streljivo 7.62x39. Sovjetska vojska uvela ga je 1949., ali kasnije su ga zamijenile automatske puške. Ima neodvojivi spremnik za 10 metaka.
+st_sks_description	Poluautomatski karabin Simonov za streljivo 7.62x39. Sovjetska vojska uvela ga je 1949., ali kasnije su ga zamijenile automatske puške. Ima neodvojivi spremnik.
 st_sks_name	SKS
-st_sks_premium_2_description	Poluautomatski karabin Simonov za streljivo 7.62x39. Sovjetska vojska uvela ga je 1949., ali kasnije su ga zamijenile automatske puške. Ima neodvojivi spremnik za 10 metaka. Premium inačica s posebnim maskirnim uzorkom.
+st_sks_premium_2_description	Poluautomatski karabin Simonov za streljivo 7.62x39. Sovjetska vojska uvela ga je 1949., ali kasnije su ga zamijenile automatske puške. Ima neodvojivi spremnik. Premium inačica s posebnim maskirnim uzorkom.
 st_sks_premium_2_name	SKS "Arrow Head"
-st_sks_premium_description	Poluautomatski karabin Simonov za streljivo 7.62x39. Sovjetska vojska uvela ga je 1949., ali kasnije su ga zamijenile automatske puške. Ima neodvojivi spremnik za 10 metaka. Premium inačica s posebnim maskirnim uzorkom.
+st_sks_premium_description	Poluautomatski karabin Simonov za streljivo 7.62x39. Sovjetska vojska uvela ga je 1949., ali kasnije su ga zamijenile automatske puške. Ima neodvojivi spremnik. Premium inačica s posebnim maskirnim uzorkom.
 st_sks_premium_name	SKS-MF
 st_slide1_button_accept_label	Dalje
 st_slide1_text	Pozdrav, preživjeli. Imali ste sreće preživjeti kraj svijeta. Nakon tjedana lutanja napokon ste stigli do mjesta koja Šuma još nije progutala.
@@ -3685,7 +3685,7 @@ st_snp_steady_grip_desc	Povećava preciznost paljbe u pokretu.
 st_snp_steady_grip_name	Čvrst hvat
 st_soc_ug_depository_name	Spremište
 st_soc_ug_station_name	Postaja
-st_soc_vepr_description	Ruski poluautomatski karabin obitelji Vepr, streljivo: 7.62x39. Tvornica Molot u Vjatskim Poljanama izrađuje ga na ojačanom sanduku strojnice RPK kao lovačko i sportsko oružje. Spremnik za 10 metaka. Samo pojedinačna paljba.
+st_soc_vepr_description	Ruski poluautomatski karabin obitelji Vepr, streljivo: 7.62x39. Tvornica Molot u Vjatskim Poljanama izrađuje ga na ojačanom sanduku strojnice RPK kao lovačko i sportsko oružje. Samo pojedinačna paljba.
 st_soc_vepr_name	SOK-94
 st_socom16_description	Opis još nije dostupan.
 st_socom16_name	SOCOM 16
@@ -3704,7 +3704,7 @@ st_speed_booster_description	Energetsko piće s kofeinom i taurinom. Okrepljuje 
 st_speed_booster_name	Energetsko piće Tornado
 st_spot_action	Neprijatelj je uočen
 st_spring_activation_hint	Opruga aktivirana! Brže se krećeš, ciljaš i obnavljaš energiju. Meci te manje usporavaju.
-st_spring_pickup_hint	Artefakt Opruga. Povećava brzinu kretanja i ciljanja za 5%.
+st_spring_pickup_hint	Artefakt Opruga. Povećava brzinu kretanja i ciljanja za {data/passive/movement_speed_mod|data/passive/aim_time_mod %}%.
 st_sprint_action	Sprint (držanje)
 st_sprint_toggle_action	Sprint 
 st_squad	Odred
@@ -3720,8 +3720,8 @@ st_srp_aim_movement	Kretanje pri ciljanju
 st_srp_ammo069_23mm_r_desc	Metak 23 mm punjen sitnom sačmom za KS-23M. Nanosi veliku štetu neoklopljenim ciljevima.
 st_srp_ammo069_23mm_r_name	23x75R, sitna sačma
 st_srp_ammo_buckshot	Sačma
-st_srp_ammo_scar_ap_desc	Probojno streljivo 7.62x51 za FN SCAR-H. Svaka torbica za streljivo prima 30 metaka.
-st_srp_ammo_scar_ap_name	7.62x51 AP SCAR-H, pakiranje od 30 metaka
+st_srp_ammo_scar_ap_desc	Probojno streljivo 7.62x51 za FN SCAR-H.
+st_srp_ammo_scar_ap_name	7.62x51 AP SCAR-H
 st_srp_ammo_slug	Puno zrno
 st_srp_ammo_stats	Svojstva streljiva
 st_srp_artefact_501_description	Vrijeme prikupljanja artefakta:
@@ -3746,9 +3746,9 @@ st_srp_artefact_533_description	Aktivacija Kokotića obnavlja svu energiju.
 st_srp_artefact_533_name	Kokotić II
 st_srp_artefact_534_description	Nakon smrti artefakti opreme prelaze u opremu s kojom se ponovno pojavljuješ, koliko stane u njezine spremnike.
 st_srp_artefact_534_name	Kurir
-st_srp_artefact_541_description	Pasivni učinci vaših artefakata djeluju i na žive suigrače unutar 9 m.
+st_srp_artefact_541_description	Pasivni učinci vaših artefakata djeluju i na žive suigrače unutar {skills_table/541/1} m.
 st_srp_artefact_541_name	Rezonancija
-st_srp_artefact_542_description	Aktivirani artefakti djeluju i na žive suigrače unutar 6 m. „Oni svijetle, vi blistate”
+st_srp_artefact_542_description	Aktivirani artefakti djeluju i na žive suigrače unutar {skills_table/542/1} m. „Oni svijetle, vi blistate”
 st_srp_artefact_542_name	Kaskada
 st_srp_artefact_points	 bodova
 st_srp_artefact_wear	Trošenje artefakta po aktivaciji
@@ -3830,7 +3830,7 @@ st_srp_equipment029_edge_helmet_7_desc	Opis još nije dostupan.
 st_srp_equipment029_edge_helmet_7_name	Ratnička kaciga
 st_srp_equipment029_edge_legs_0_desc	Opis još nije dostupan.
 st_srp_equipment029_edge_legs_0_name	Hlače od životinjske kože
-st_srp_equipment029_edge_legs_1_desc	Hlače od debele kože mutanata dobro štite od anomalija i metaka malog kalibra. Povećavaju brzinu kretanja za 3%.
+st_srp_equipment029_edge_legs_1_desc	Hlače od debele kože mutanata dobro štite od anomalija i metaka malog kalibra.
 st_srp_equipment029_edge_legs_1_name	Lovačke hlače
 st_srp_equipment029_edge_legs_4_desc	Opis još nije dostupan.
 st_srp_equipment029_edge_legs_4_name	Hlače „Lešij”
@@ -4049,8 +4049,8 @@ st_srp_hud_blackout_intro	Zamračenje: donesite baterije do uređaja svoje ekipe
 st_srp_hud_blackout_start	Zamračenje\nDonesite baterije do uređaja svoje ekipe.\nSučelje i pokazatelji pogodaka su skriveni. Držite Tab za pregled streljiva i zdravlja.
 st_srp_hud_freeze_draw	Neriješeno
 st_srp_hud_freeze_frozen	Zamrznut (%1$s)
-st_srp_hud_freeze_help	Zamrzni sve protivnike. Pobjeđuje prvi tim koji osvoji 5 rundi. Stoj 4 sekunde najviše 2 m od zamrznutog suigrača da ga odmrzneš.
-st_srp_hud_freeze_lose	Poraz — protivnici su osvojili pet rundi.
+st_srp_hud_freeze_help	Zamrzni sve protivnike da osvojiš rundu. Stoj uz zamrznutog suigrača da ga odmrzneš.
+st_srp_hud_freeze_lose	Poraz
 st_srp_hud_freeze_reveal_enemy	Posljednji protivnik bit će otkriven za %1$s s
 st_srp_hud_freeze_reveal_self	Bit ćeš otkriven za %1$s s
 st_srp_hud_freeze_reveal_teammate	Tvoj posljednji suigrač bit će otkriven za %1$s s
@@ -4061,9 +4061,9 @@ st_srp_hud_freeze_round_draw	Runda neriješena. Nova runda za %1$s s.
 st_srp_hud_freeze_round_lose	Runda izgubljena. Sljedeća za %1$s s.
 st_srp_hud_freeze_round_win	Runda osvojena. Sljedeća za %1$s s.
 st_srp_hud_freeze_standing	U borbi: vaš tim %1$s — protivnici %2$s
-st_srp_hud_freeze_start	Zamrzavanje\nSmrtonosni pogodak zamrzava. Zamrzni cijeli protivnički tim da osvojiš rundu.\nStani uz zamrznutog suigrača da ga odmrzneš.\nPobjeđuje tim koji prvi osvoji 5 rundi.
+st_srp_hud_freeze_start	Zamrzavanje\nSmrtonosni pogodak zamrzava. Zamrzni cijeli protivnički tim da osvojiš rundu.\nStani uz zamrznutog suigrača da ga odmrzneš.
 st_srp_hud_freeze_thawing	Odmrzavanje suigrača…
-st_srp_hud_freeze_win	Pobjeda — pet osvojenih rundi.
+st_srp_hud_freeze_win	Pobjeda
 st_srp_hud_friend_not_sent	Zahtjev za prijateljstvo nije poslan
 st_srp_hud_friend_sent	Zahtjev za prijateljstvo je poslan
 st_srp_hud_mute_hide	Sakrij razgovor
@@ -4469,7 +4469,7 @@ st_srp_technical_433_description	Vaše zamke u koje je pucano ponovno se otvaraj
 st_srp_technical_433_name	Ponovno postavljanje
 st_srp_technical_441_description	Vaš dim je zelenkast i truje neprijatelje u njemu; boca s kisikom štiti. Dimna granata zauzima 1,5 mjesta u džepu. Otrovna šteta:
 st_srp_technical_441_name	Otrovni dim
-st_srp_technical_442_description	Nakon svakih 20 s neprekidnog korištenja boce s kisikom i kad se isprazni: +10% brzine na 20 s i puna energija.
+st_srp_technical_442_description	Nakon svakih 20 s neprekidnog korištenja boce s kisikom i kad se isprazni: +{skills_table/442/1 1-%}% brzine na 20 s i puna energija.
 st_srp_technical_442_name	Kisikov nalet
 st_srp_technical_443_description	Ubojstvo vašom granatom vraća jednu granatu.
 st_srp_technical_443_name	Strvinar
@@ -4519,11 +4519,11 @@ st_srp_weapon069_famas_desc	Francuska jurišna puška bullpup rasporeda, strelji
 st_srp_weapon069_famas_name	FAMAS
 st_srp_weapon069_g3sg1_desc	Njemačka precizna puška, streljivo: 7.62x51. Omogućuje pojedinačnu paljbu i rafale od tri metka.
 st_srp_weapon069_g3sg1_name	H&K G3SG/1
-st_srp_weapon069_ks_23m_desc	Ruski repetirajući karabin, streljivo: 23x75R. Ima cjevasti spremnik za 4 metka.
+st_srp_weapon069_ks_23m_desc	Ruski repetirajući karabin, streljivo: 23x75R. Ima cjevasti spremnik.
 st_srp_weapon069_ks_23m_name	KS-23M
 st_srp_weapon069_mauser_m712_desc	Njemački automatski pištolj, streljivo: 7.62x25. Omogućuje pojedinačnu i automatsku paljbu.
 st_srp_weapon069_mauser_m712_name	Mauser M.712
-st_srp_weapon069_ppsh_drum_desc	Kratka strojnica Špagin s bubnjem za 71 metak, streljivo: 7.62x25. Omogućuje pojedinačnu i automatsku paljbu.
+st_srp_weapon069_ppsh_drum_desc	Kratka strojnica Špagin s bubnjem, streljivo: 7.62x25. Omogućuje pojedinačnu i automatsku paljbu.
 st_srp_weapon069_ppsh_drum_name	PPSH-41 „Bubanj”
 st_srp_weapon_aim_zoom	Osnovno povećanje pri ciljanju
 st_srp_weapon_chamber	Vrijeme repetiranja
@@ -4656,7 +4656,7 @@ st_survival_notes_complete	Završili ste
 st_survival_skills_label	Vještine preživljavanja
 st_sv_98_description	Opis još nije dostupan.
 st_sv_98_name	SV-98
-st_svd_description	Poluautomatska snajperska puška Dragunov, streljivo: 7.62x54. Godinama je bila glavna snajperska puška sovjetske vojske. Kapacitet spremnika: 5 metaka. 
+st_svd_description	Poluautomatska snajperska puška Dragunov, streljivo: 7.62x54. Godinama je bila glavna snajperska puška sovjetske vojske. 
 st_svd_name	SVD
 st_svu_a_description	Ruska precizna puška bullpup rasporeda, streljivo: 7.62x54R. Skraćeni poluautomatski SVD za blisku borbu.
 st_svu_a_name	SVU
@@ -4674,7 +4674,7 @@ st_to_all	Svima
 st_top100	Najboljih 100
 st_total	Ukupno
 st_tournaments	Turniri
-st_toz122_description	Višemetni karabin s užlijebljenom cijevi, streljivo: 7.62x51. Namijenjen amaterskom i profesionalnom lovu. Kutijasti spremnik za 5 metaka.
+st_toz122_description	Višemetni karabin s užlijebljenom cijevi, streljivo: 7.62x51. Namijenjen amaterskom i profesionalnom lovu. Kutijasti spremnik.
 st_toz122_name	TOZ-122
 st_toz34_description	Lovačka sačmarica s okomito položenim cijevima, streljivo: 12x70. Jedna od prvih serijski proizvedenih lovačkih pušaka. Odlikuje se malom težinom i uskim grupiranjem pogodaka. 
 st_toz34_name	TOZ-34
@@ -4684,7 +4684,7 @@ st_trap_damage	Šteta zamke
 st_treasure_map_advert	Upotrijebite kartu skrovišta kako biste pronašli više predmeta.
 st_troy_modular_foregrip_desc	Trzaj -3.5%. Vrijeme ciljanja +1.2%.
 st_troy_modular_foregrip_name	Prednji rukohvat Troy Modular
-st_tt_description	Tulski Tokarev predstavljen je 1933., streljivo: 7.62x25 mm. Razvijen 1930-ih kao prvi poluautomatski vojni pištolj SSSR-a. Kapacitet spremnika: 8 metaka.
+st_tt_description	Tulski Tokarev predstavljen je 1933., streljivo: 7.62x25 mm. Razvijen 1930-ih kao prvi poluautomatski vojni pištolj SSSR-a.
 st_tt_name	TT-33
 st_turn_down_action	
 st_turn_left_action	
@@ -4743,17 +4743,17 @@ st_uzi_premium_2_description	Kratka strojnica, streljivo: 9x19. Konstruirana 195
 st_uzi_premium_2_name	UZI "Shadow"
 st_val_description	Opis još nije dostupan.
 st_val_name	AS "Val"
-st_valmet_description	Finska jurišna puška, streljivo: 7.62x39. Valmet i Sako izradili su je na temelju Kalašnjikova, a finske obrambene snage uvele 1962., po čemu je dobila ime. Poznata po preciznosti i pouzdanosti u arktičkim uvjetima. Spremnik za 30 metaka. Pojedinačna i automatska paljba.
+st_valmet_description	Finska jurišna puška, streljivo: 7.62x39. Valmet i Sako izradili su je na temelju Kalašnjikova, a finske obrambene snage uvele 1962., po čemu je dobila ime. Poznata po preciznosti i pouzdanosti u arktičkim uvjetima. Pojedinačna i automatska paljba.
 st_valmet_name	Valmet Rk.62
-st_vepr_12_description	Ruska poluautomatska sačmarica kalibra 12. Tvornica Molot u Vjatskim Poljanama izrađuje je na ojačanom sanduku strojnice RPK. Uvedena 2000-ih za sportsko streljaštvo, lov i zaštitarske službe. Kutijasti spremnik za 8 metaka. Samo pojedinačna paljba.
+st_vepr_12_description	Ruska poluautomatska sačmarica kalibra 12. Tvornica Molot u Vjatskim Poljanama izrađuje je na ojačanom sanduku strojnice RPK. Uvedena 2000-ih za sportsko streljaštvo, lov i zaštitarske službe. Kutijasti spremnik. Samo pojedinačna paljba.
 st_vepr_12_name	Vepr-12
-st_vepr_12_premium_description	Ruska poluautomatska sačmarica kalibra 12. Tvornica Molot u Vjatskim Poljanama izrađuje je na ojačanom sanduku strojnice RPK. Uvedena 2000-ih za sportsko streljaštvo, lov i zaštitarske službe. Kutijasti spremnik za 8 metaka. Samo pojedinačna paljba. Premium inačica s posebnim maskirnim uzorkom.
+st_vepr_12_premium_description	Ruska poluautomatska sačmarica kalibra 12. Tvornica Molot u Vjatskim Poljanama izrađuje je na ojačanom sanduku strojnice RPK. Uvedena 2000-ih za sportsko streljaštvo, lov i zaštitarske službe. Kutijasti spremnik. Samo pojedinačna paljba. Premium inačica s posebnim maskirnim uzorkom.
 st_vepr_12_premium_name	Vepr-12 Molot
 st_vepr_description	Opis još nije dostupan.
 st_vepr_name	Vepr
-st_vepr_premium_description	Ruski karabin obitelji Vepr, streljivo: 5.45x39. Tvornica Molot u Vjatskim Poljanama izrađuje ga na ojačanom sanduku strojnice RPK-74. Spremnik za 30 metaka. Pojedinačna i automatska paljba. Premium inačica s posebnim maskirnim uzorkom.
+st_vepr_premium_description	Ruski karabin obitelji Vepr, streljivo: 5.45x39. Tvornica Molot u Vjatskim Poljanama izrađuje ga na ojačanom sanduku strojnice RPK-74. Pojedinačna i automatska paljba. Premium inačica s posebnim maskirnim uzorkom.
 st_vepr_premium_name	Vepr Wanderer
-st_vhs_2_description	Hrvatska jurišna puška bullpup rasporeda, streljivo: 5.56x45. Proizvodi je HS Produkt, a u hrvatskoj je službi od 2010-ih. Spremnik za 30 metaka. Pojedinačna i automatska paljba.
+st_vhs_2_description	Hrvatska jurišna puška bullpup rasporeda, streljivo: 5.56x45. Proizvodi je HS Produkt, a u hrvatskoj je službi od 2010-ih. Pojedinačna i automatska paljba.
 st_vhs_2_name	VHS-2
 st_victory	Pobjeda
 st_victory_screen_no_dropped_item	Niste pronašli ništa na bojištu.
@@ -4764,18 +4764,18 @@ st_vityaz_name	PP-19-01 Vityaz
 st_voice_chat_volume_option	Glasovni razgovor
 st_vsk94_description	Opis još nije dostupan.
 st_vsk94_name	VSK-94
-st_vsk94_premium_description	Ruska snajperska puška, streljivo: 9x39. Ured KBP u Tuli razvio ju je 1990-ih na temelju 9A-91, s prigušivačem i snajperskim kundakom za tiho pucanje na kratkim i srednjim udaljenostima. Spremnik za 20 metaka. Pojedinačna i automatska paljba. Premium inačica s posebnim maskirnim uzorkom.
+st_vsk94_premium_description	Ruska snajperska puška, streljivo: 9x39. Ured KBP u Tuli razvio ju je 1990-ih na temelju 9A-91, s prigušivačem i snajperskim kundakom za tiho pucanje na kratkim i srednjim udaljenostima. Pojedinačna i automatska paljba. Premium inačica s posebnim maskirnim uzorkom.
 st_vsk94_premium_name	VSK-94 Guardian
 st_vss_bundle_descr	<white>Sadrži sljedeće predmete:\n- Poboljšani VSS „Vintorez”.\n- 1000 metaka 9x39 SP-5.</white>\n
 st_vss_bundle_name	Paket VSS „Vintorez”
 st_vss_description	Opis još nije dostupan.
 st_vss_name	VSS "Vintorez"
-st_vssk_camo_description	Ruska snajperska repetirajuća puška, streljivo: 12.7x55. TsKIB SOO u Tuli razvio ju je 2000-ih s velikim prigušivačem za specijalne jedinice kojima trebaju tihi hitci protiv ciljeva iza zaklona ili u oklopu. Spremnik za 5 metaka. Samo pojedinačna paljba. Inačica s posebnim maskirnim uzorkom.
+st_vssk_camo_description	Ruska snajperska repetirajuća puška, streljivo: 12.7x55. TsKIB SOO u Tuli razvio ju je 2000-ih s velikim prigušivačem za specijalne jedinice kojima trebaju tihi hitci protiv ciljeva iza zaklona ili u oklopu. Samo pojedinačna paljba. Inačica s posebnim maskirnim uzorkom.
 st_vssk_camo_name	SV-1367 Dusk
 st_vssk_description	Opis još nije dostupan.
 st_vssk_name	VSSK "Vychlop"
 st_vsync_option	Okomita sinkronizacija
-st_vz58_description	Čehoslovačka jurišna puška, streljivo: 7.62x39. Konstruirao ju je Jiří Čermák, a uvedena je 1958. Nalikuje Kalašnjikovu, ali ima vlastiti klip kratkog hoda i sustav bravljenja. Inačica P ima fiksni drveni kundak. Spremnik za 30 metaka. Pojedinačna i automatska paljba.
+st_vz58_description	Čehoslovačka jurišna puška, streljivo: 7.62x39. Konstruirao ju je Jiří Čermák, a uvedena je 1958. Nalikuje Kalašnjikovu, ali ima vlastiti klip kratkog hoda i sustav bravljenja. Inačica P ima fiksni drveni kundak. Pojedinačna i automatska paljba.
 st_vz58_name	vz. 58 P
 st_waiting_for_players	Čekanje ostalih igrača:
 st_walther_competition2_collimator_desc	Njemački kolimatorski ciljnik s crvenom točkom tvrtke Walther, izvorno namijenjen sportskom streljaštvu. U cjevastom kućištu nalazi se osvijetljena ciljna točka.
@@ -4795,7 +4795,7 @@ st_weapon_switching	Pričekajte zamjenu oružja
 st_wear	Primijeni
 st_weight_booster_description	Proteini s ključnim hranjivim tvarima za rast mišića i povećanje snage. Uporaba bez tjelesnog napora nije učinkovita.
 st_weight_booster_name	Proteini „Anomalna snaga”
-st_winchester1894_description	Ovu je pušku razvio američki inženjer 1894., a proizvodila se sve do 2006., što ju je učinilo jednom od najpoznatijih i najpopularnijih lovačkih pušaka. Repetira se polugom i ima cjevasti spremnik za 6 metaka.
+st_winchester1894_description	Ovu je pušku razvio američki inženjer 1894., a proizvodila se sve do 2006., što ju je učinilo jednom od najpoznatijih i najpopularnijih lovačkih pušaka. Repetira se polugom i ima cjevasti spremnik.
 st_winchester1894_name	Winchester Model 1894
 st_wrong_skill_points_count	Pogrešan broj bodova vještina
 st_wrong_symbol_clan_string	Tekst sadrži neispisiv znak

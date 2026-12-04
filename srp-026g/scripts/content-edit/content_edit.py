@@ -109,6 +109,8 @@ Edits (edits.json):
   "localization":   "relative/path/to/tsv/folder"
                     compile every registered language from its complete TSV dictionary;
                     preserve all source keys, check formats and the native text buffer limit;
+                    fill in the texts' numbers of the game data from the gameplay configs
+                    (localization_026g.VALUE);
                     map each of srp's own texts (st_srp_*) to itself in the UI mapping of the
                     movies that read them (localization_026g.FLASH_MOVIES: each movie its
                     prefix's), after their rows.
@@ -2826,6 +2828,51 @@ def require_headwear_bind(config, paths):
         raise ValueError('character bind is not extended by append_headwear_bind: ' + reference)
 
 
+# The skills table (crates/skills-table/skills.tsv), whose values a text names as
+# `{skills_table/<skill>/<rank>}` (config_numbers).
+SKILLS_TABLE = Path(__file__).resolve().parents[2] / 'crates' / 'skills-table' / 'skills.tsv'
+
+
+def config_numbers(files):
+    """numbers(key, path) for the texts' numbers of the game data (localization_026g.VALUE): {config:
+    its number at `path`} of each gameplay config of `files` holding the text `key` (the live folder
+    of a localization list has every one: build_content.py edit_paths); for `skills_table/<skill>/<rank>`,
+    the skills table's value of that skill at that rank, whatever the key."""
+    configs = sorted((p, f) for p, f in files.items() if p.startswith('gameplay/') and p.endswith('.options'))
+    naming = {}
+
+    def named(key):
+        if key not in naming:
+            raw = key.encode()
+            naming[key] = {}
+            for p, f in configs:
+                data = open(f, 'rb').read()
+                if raw + b'\0' in data:
+                    b = bytearray(data)
+                    if any(t == T_STR and v == raw for _, t, v in walk(b)):
+                        naming[key][p] = b
+        return naming[key]
+
+    def numbers(key, path):
+        if path.startswith('skills_table/'):
+            _, skill, rank = path.split('/')
+            values = skills_table(SKILLS_TABLE)[int(skill)][2]
+            if values is None or not 0 <= int(rank) < len(values):
+                raise ValueError('%s: %s: the skills table has no such value' % (key, path))
+            return {'skills.tsv': values[int(rank)]}
+        out = {}
+        for p, b in named(key).items():
+            try:
+                off = find(b, path)
+            except (KeyError, AssertionError):
+                raise ValueError('%s names %s and has no %s' % (p, key, path))
+            if rec(b, off)[3] not in (T_INT, T_FLOAT):
+                raise ValueError('%s %s: not a number' % (p, path))
+            out[p] = value_of(b, off)
+        return out
+    return numbers
+
+
 def main():
     if sys.argv[1:2] == ['--dump-stats']:
         return dump_stats(*sys.argv[2:4])
@@ -2984,7 +3031,7 @@ def main():
                         bufs[target] = bytearray(open(files[source], 'rb').read())
         sources = {language: bytes(buf(f'localization/{language}/localization'))
                    for language in languages}
-        compiled = compile_catalog(directory, sources)
+        compiled = compile_catalog(directory, sources, config_numbers(files))
         mapping = 'localization/flash_movies_localizations.options'
         if mapping in files:
             config, errors = read_config(bytes(buf(mapping)))

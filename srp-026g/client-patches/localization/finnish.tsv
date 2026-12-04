@@ -144,7 +144,7 @@ st_add_to_ignore	Lisää estolistalle
 st_add_to_squad_request	Liity ryhmään
 st_additional_max_weight_name	Painoraja
 st_additive_quick_slot_size_modifier	Taskujen tilavuus
-st_aek919k_description	Venäläinen kompakti konepistooli, kaliiperi 9x18 PM. Kehitetty Kovrovissa 1990-luvulla sisäministeriölle ja muille viranomaisille. 20 patruunan lipas. Kerta- ja sarjatuli.
+st_aek919k_description	Venäläinen kompakti konepistooli, kaliiperi 9x18 PM. Kehitetty Kovrovissa 1990-luvulla sisäministeriölle ja muille viranomaisille. Kerta- ja sarjatuli.
 st_aek919k_name	AEK-919K "Kashtan"
 st_aim_time_description	Tähtäysnopeus:
 st_aim_time_name	Nopea reaktio
@@ -154,7 +154,7 @@ st_aiming_booster_name	Rohtonukulauute
 st_aiming_speed_correction_perc_name	Tähtäysnopeus
 st_ak12_description	Kuvausta ei vielä ole.
 st_ak12_name	AK-12
-st_ak12_premium_description	Uuden sukupolven venäläinen Kalašnikov-rynnäkkökivääri. Ižmašin kehittämä 2010-luvun alussa. Varustekiskot sekä uusittu tukki ja hallintalaitteet. 30 patruunan lipas. Kerta-, purske- ja sarjatuli. Premium-versio erikoismaastokuvioinnilla.
+st_ak12_premium_description	Uuden sukupolven venäläinen Kalašnikov-rynnäkkökivääri. Ižmašin kehittämä 2010-luvun alussa. Varustekiskot sekä uusittu tukki ja hallintalaitteet. Kerta-, purske- ja sarjatuli. Premium-versio erikoismaastokuvioinnilla.
 st_ak12_premium_name	AK-12M1
 st_ak74m_description	Kalašnikovin uudistettu versio, kaliiperi 5,45x39. Käytössä asevoimissa, joissa se on saanut hyvän maineen. Kerta- ja sarjatuli.
 st_ak74m_name	AK-74M
@@ -210,7 +210,7 @@ st_ammo_545x39_7n22_description	Kuvausta ei vielä ole.
 st_ammo_545x39_7n22_name	5.45x39 7N22
 st_ammo_545x39_7n6m_description	Neuvostoliittolainen välikaliiperin patruuna, jossa on teräsydin ja pieni rekyyli. Kevyen luodin suuri lähtönopeus tuottaa laakean lentoradan. 
 st_ammo_545x39_7n6m_name	5.45x39 7N6M
-st_ammo_556x45_belt_description	100 patruunan 5.56x45-vyö FN Minimille. Vie kaksi patruunataskua.
+st_ammo_556x45_belt_description	5.56x45-patruunavyö FN Minimille. Vie kaksi patruunataskua.
 st_ammo_556x45_belt_name	5.56x45 vyö
 st_ammo_556x45_description	NATOn välikaliiperin patruuna, kehitetty amerikkalaisesta .223 Remingtonista ja standardoitu vuonna 1980. Kevyt ja nopea luoti, laakea lentorata ja pieni rekyyli.
 st_ammo_556x45_name	5.56x45
@@ -226,11 +226,11 @@ st_ammo_762x39_description	Vuonna 1943 suunniteltu 7.62x39-patruuna, jota pidet�
 st_ammo_762x39_m_description	Kuvausta ei vielä ole.
 st_ammo_762x39_m_name	7.62x39 RPD
 st_ammo_762x39_name	7.62x39
-st_ammo_762x51_20_description	7.62x51-kiväärinpatruunoita 30 patruunan pakkauksissa H&K G3SG/1:lle.
-st_ammo_762x51_20_name	7.62x51, 30 patruunan lipas
+st_ammo_762x51_20_description	7.62x51-kiväärinpatruunoita pakkauksissa H&K G3SG/1:lle.
+st_ammo_762x51_20_name	7.62x51, lipas
 st_ammo_762x51_M59_description	Sotilaskäyttöön tarkoitetun 7.62x51 M61 -patruunan panssarinläpäisevä versio. Luodissa on vaipallinen teräsydin.
 st_ammo_762x51_M59_name	7.62x51 M59
-st_ammo_762x51_belt_description	Naton kiväärinpatruuna 100 patruunan vyössä konekivääreihin.
+st_ammo_762x51_belt_description	Naton kiväärinpatruuna vyössä konekivääreihin.
 st_ammo_762x51_belt_name	7,62x51, vyö
 st_ammo_762x51_description	Yleinen sotilaspatruuna täysvaippaluodilla. Tarkoitettu tarkkuus- ja siviiliaseisiin. 
 st_ammo_762x51_name	7.62x51
@@ -322,7 +322,7 @@ st_ban_reason_reallife_treating	Tosielämän uhkaukset.
 st_ban_reason_teamkilling	Liittolaisten tappaminen.
 st_bandit_026_mask_desc	Rosvon kypärähuppu perutusta S.T.A.L.K.E.R. 2:sta.
 st_bandit_026_mask_name	Rosvon kypärähuppu
-st_base_bandages_description	Parantaa kädet ja jalat täysin. Palauttaa 35% vartalon ja pään terveydestä ja vähentää kipua 35%.
+st_base_bandages_description	Parantaa kädet ja jalat täysin. Parantaa vartaloa ja päätä osittain ja vähentää kipua.
 st_base_bandages_name	Sidepakkaus
 st_base_medkit_description	Perusensiapupakkaus. Hoitaa vakavat haavat ja kohentaa loukkaantuneen vointia.
 st_base_medkit_name	Ensiapupakkaus
@@ -407,7 +407,7 @@ st_bm_boots_2_desc	Matalat nahkasaappaat suojaavat jalkoja hyvin. Mustan pörssi
 st_bm_boots_2_name	Matalat cowboysaappaat
 st_bm_boots_3_desc	Järeät cowboysaappaat rautavahvikkeilla ja remmeillä. Aseman merkki Mustan pörssin jengeissä.
 st_bm_boots_3_name	Chopper-saappaat
-st_bm_gloves_1_desc	Sormettomat nahkakäsineet. Kätevät tappelussa, ampuessa tai piippua täyttäessä ennen pitkää matkaa. Nopeuttavat latausta 2%.
+st_bm_gloves_1_desc	Sormettomat nahkakäsineet. Kätevät tappelussa, ampuessa tai piippua täyttäessä ennen pitkää matkaa.
 st_bm_gloves_1_name	Motoristin käsineet
 st_bm_gloves_2_desc	Raskaat metallipiikein vahvistetut käsineet. Kätevät, kun ammukset loppuvat ja nyrkit ratkaisevat taistelun.
 st_bm_gloves_2_name	Piikkikäsineet
@@ -2350,7 +2350,7 @@ st_edge_helmet_6_name	Pyhiinvaeltajan kypärä
 st_edge_kd_ratio_descr	Oletko uhri vai saalistaja? Metsästäjä vai saalis? Maailmanlopun jälkeen jokainen on omillaan. Vain vahvimmat selviävät.
 st_edge_kd_ratio_name	Luonnonvalinta
 st_edge_kd_ratio_obj	Voita ottelu, jossa tappojen ja kuolemien suhde on vähintään
-st_edge_legs_1_desc	Paksusta mutantinnahasta tehdyt housut suojaavat anomaliolta ja pienikaliiperisilta luodeilta. Liikenopeus kasvaa 3%.
+st_edge_legs_1_desc	Paksusta mutantinnahasta tehdyt housut suojaavat anomaliolta ja pienikaliiperisilta luodeilta.
 st_edge_legs_1_name	Metsästäjän housut
 st_edge_legs_2_desc	Kuvausta ei vielä ole.
 st_edge_legs_2_name	Stalkerin housut
@@ -2555,17 +2555,17 @@ st_finish_match_mode_08_loser_message	Tappio. Sinulla ei ole eniten tappoja
 st_finish_match_mode_08_winner_message	Voitto! Sinulla on eniten tappoja
 st_first_weapon_action	Ase 1
 st_fix	Korjaa
-st_fn_fnc_description	Belgialainen rynnäkkökivääri, kaliiperi 5.56x45. FN Herstalin 1970-luvun kehitystyö, Belgian armeijan käytössä. Lisenssiversioita Ruotsissa ja Indonesiassa. 30 patruunan lipas. Kerta- ja sarjatuli.
+st_fn_fnc_description	Belgialainen rynnäkkökivääri, kaliiperi 5.56x45. FN Herstalin 1970-luvun kehitystyö, Belgian armeijan käytössä. Lisenssiversioita Ruotsissa ja Indonesiassa. Kerta- ja sarjatuli.
 st_fn_fnc_name	FN FNC
-st_fn_minimi_description	Belgialainen kevyt konekivääri, kaliiperi 5.56x45. FN Herstalin 1970-luvun ryhmäase, Yhdysvalloissa nimellä M249. 100 patruunan laatikko. Kerta- ja sarjatuli.
+st_fn_minimi_description	Belgialainen kevyt konekivääri, kaliiperi 5.56x45. FN Herstalin 1970-luvun ryhmäase, Yhdysvalloissa nimellä M249. Kerta- ja sarjatuli.
 st_fn_minimi_name	FN Minimi
-st_fn_p90_description	Belgialainen lähisuojeluase, kaliiperi 5.7x28. FN Herstalin noin vuonna 1990 oman patruunansa kanssa kehittämä bullpup-ase. Päällä pitkittäin sijaitseva 50 patruunan lipas. Monien maiden erikoisjoukkojen ja poliisin käytössä. Kerta- ja sarjatuli.
+st_fn_p90_description	Belgialainen lähisuojeluase, kaliiperi 5.7x28. FN Herstalin noin vuonna 1990 oman patruunansa kanssa kehittämä bullpup-ase. Päällä pitkittäin sijaitseva lipas. Monien maiden erikoisjoukkojen ja poliisin käytössä. Kerta- ja sarjatuli.
 st_fn_p90_name	FN P90
 st_fort401_foregrip_desc	Rekyyli -3.5%. Tähtäysaika +1.2%.
 st_fort401_foregrip_name	Vakioetukahva Fort-401
-st_fort_17_description	Ukrainalainen itselataava pistooli, kaliiperi 9x18. Tuotanto alkoi vuonna 2004. Sisäisten joukkojen ja eräiden erikoisyksiköiden käytössä. 12 patruunan lipas. 
+st_fort_17_description	Ukrainalainen itselataava pistooli, kaliiperi 9x18. Tuotanto alkoi vuonna 2004. Sisäisten joukkojen ja eräiden erikoisyksiköiden käytössä. 
 st_fort_17_name	Fort 17
-st_fort_401_description	Ukrainalainen kevyt konekivääri, ammus: 7,62x51. Vinnytsjassa lisenssillä valmistettu Negev, 100 patruunan laatikko.
+st_fort_401_description	Ukrainalainen kevyt konekivääri, ammus: 7,62x51. Vinnytsjassa lisenssillä valmistettu Negev, laatikkosyöttö.
 st_fort_401_name	Fort-401
 st_fov_option	FOV
 st_freedom_026_boots_desc	Raskaat panssaroidut saappaat Vapauden väreissä, raskaan panssarin kanssa käytettäväksi.
@@ -2608,13 +2608,13 @@ st_hide_interface_action	Piilota käyttöliittymä
 st_hide_quest_list	Piilota tehtäväikkuna
 st_hide_spam_option	Poista puhechat käytöstä
 st_hide_squad_list	Piilota ryhmäikkuna
-st_hk416_description	Saksalainen rynnäkkökivääri, kaliiperi 5.56x45. Heckler & Kochin AR-15-muunnelma lyhytiskuisella kaasumännällä 2000-luvun puolivälistä. Erikoisjoukkojen ja useiden NATO-maiden armeijoiden käytössä. EOTech 552 -tähtäin, 30 patruunan lipas. Kerta- ja sarjatuli.
+st_hk416_description	Saksalainen rynnäkkökivääri, kaliiperi 5.56x45. Heckler & Kochin AR-15-muunnelma lyhytiskuisella kaasumännällä 2000-luvun puolivälistä. Erikoisjoukkojen ja useiden NATO-maiden armeijoiden käytössä. EOTech 552 -tähtäin. Kerta- ja sarjatuli.
 st_hk416_name	H&K 416A5
-st_hk_mp7_description	Saksalainen lähisuojeluase, kaliiperi 4.6x30. Heckler & Koch kehitti sen oman panssarinläpäisevän patruunansa kanssa. Käyttöönotto 2001, Bundeswehrin ja poliisin erikoisyksiköiden käytössä. 20 patruunan lipas. Kerta- ja sarjatuli.
+st_hk_mp7_description	Saksalainen lähisuojeluase, kaliiperi 4.6x30. Heckler & Koch kehitti sen oman panssarinläpäisevän patruunansa kanssa. Käyttöönotto 2001, Bundeswehrin ja poliisin erikoisyksiköiden käytössä. Kerta- ja sarjatuli.
 st_hk_mp7_name	H&K MP7
-st_hk_mp7_silencer_description	Saksalainen lähisuojeluase, kaliiperi 4.6x30. MP7A1-versio äänenvaimentimella. Heckler & Kochin oman panssarinläpäisevän patruunansa kanssa kehittämä. Bundeswehrin ja poliisin erikoisyksiköiden käytössä. 20 patruunan lipas. Kerta- ja sarjatuli.
+st_hk_mp7_silencer_description	Saksalainen lähisuojeluase, kaliiperi 4.6x30. MP7A1-versio äänenvaimentimella. Heckler & Kochin oman panssarinläpäisevän patruunansa kanssa kehittämä. Bundeswehrin ja poliisin erikoisyksiköiden käytössä. Kerta- ja sarjatuli.
 st_hk_mp7_silencer_name	H&K MP7A1
-st_hk_mp7_silencer_special_description	Saksalainen lähisuojeluase, kaliiperi 4.6x30. MP7A1 äänenvaimentimella. Heckler & Kochin oman panssarinläpäisevän patruunansa kanssa kehittämä. Bundeswehrin ja poliisin erikoisyksiköiden käytössä. 20 patruunan lipas, kerta- ja sarjatuli. Premium-versio erikoismaastokuvioinnilla.
+st_hk_mp7_silencer_special_description	Saksalainen lähisuojeluase, kaliiperi 4.6x30. MP7A1 äänenvaimentimella. Heckler & Kochin oman panssarinläpäisevän patruunansa kanssa kehittämä. Bundeswehrin ja poliisin erikoisyksiköiden käytössä. Kerta- ja sarjatuli. Premium-versio erikoismaastokuvioinnilla.
 st_hk_mp7_silencer_special_name	H&K MP7A1 "Legend"
 st_hold_artifact_action	Pidä artefaktia
 st_hour_short	t
@@ -2723,14 +2723,14 @@ st_izh27_description	Kuvausta ei vielä ole.
 st_izh27_name	MP-27M Lancaster
 st_izh27_premium_2_description	Venäläinen päällekkäispiippuinen 12 kaliiperin haulikko. Iževskin tehtaan Baikal-malli, yksi yleisimmistä metsästys- ja urheilukaksipiippuisista. Kaksi piippua, yksi laukaus kummassakin. Piiput voi laukaista erikseen tai yhdessä. Premium-versio erikoismaastokuvioinnilla.
 st_izh27_premium_2_name	MP-27M "Thunderbolt"
-st_jackhammer_description	Amerikkalainen automaattihaulikko, ammus: 12/70. Bullpup 10 patruunan rullalippaalla, vain sarjatuli.
+st_jackhammer_description	Amerikkalainen automaattihaulikko, ammus: 12/70. Bullpup rullalippaalla, vain sarjatuli.
 st_jackhammer_name	Pancor Jackhammer
 st_jump_action	Hyppy
-st_kedr_description	Neuvostoliittolainen konepistooli, kaliiperi 9x18 PM. Jevgeni Dragunovin suunnittelema 1970-luvun alussa. Sarjatuotanto alkoi vasta 1990-luvulla Venäjän sisäministeriölle ja poliisille. 30 patruunan lipas. Kerta- ja sarjatuli.
+st_kedr_description	Neuvostoliittolainen konepistooli, kaliiperi 9x18 PM. Jevgeni Dragunovin suunnittelema 1970-luvun alussa. Sarjatuotanto alkoi vasta 1990-luvulla Venäjän sisäministeriölle ja poliisille. Kerta- ja sarjatuli.
 st_kedr_name	PP-91 "Kedr"
 st_kg_postfix	kg
 st_kick_clan_message	Haluatko varmasti erottaa pelaajan klaanista?
-st_kiparis_description	9x18 PM -konepistooli suunniteltiin jo 1970-luvulla, mutta massatuotanto ei alkanut. Se otettiin esiin uudelleen 1990-luvulla Venäjän sisäministeriön tarvitessa konepistooleja. 30 patruunan lipas.
+st_kiparis_description	9x18 PM -konepistooli suunniteltiin jo 1970-luvulla, mutta massatuotanto ei alkanut. Se otettiin esiin uudelleen 1990-luvulla Venäjän sisäministeriön tarvitessa konepistooleja.
 st_kiparis_name	OTs-02 Kiparis
 st_knowledge_skills_descr	Uutta maailmaa tutkimalla opit käsittelemään artefakteja ja anomalioita paremmin.
 st_knowledge_skills_name	Maailmantuntemus
@@ -2748,7 +2748,7 @@ st_knw_protecting_desc	Anomaliassa saat lisäsuojaa luodeilta ja räjähdyksilt�
 st_knw_protecting_name	Anomaliakilpi
 st_knw_synergy_desc	Artefaktien voima kasvaa niiden määrän mukana.
 st_knw_synergy_name	Synergia
-st_kriss_vector_description	Amerikkalainen konepistooli, kaliiperi .45 ACP. KRISSin 2000-luvun malli. Rekyylijärjestelmä siirtää lukkoa alaspäin ja hillitsee piipun nousua. Walther Competition II -tähtäin, 30 patruunan lipas. Kerta-, purske- ja sarjatuli.
+st_kriss_vector_description	Amerikkalainen konepistooli, kaliiperi .45 ACP. KRISSin 2000-luvun malli. Rekyylijärjestelmä siirtää lukkoa alaspäin ja hillitsee piipun nousua. Walther Competition II -tähtäin. Kerta-, purske- ja sarjatuli.
 st_kriss_vector_name	KRISS Vector
 st_l85a2_description	Brittiläinen bullpup-rynnäkkökivääri, ammus: 5,56x45. Britannian armeijan vakiokivääri.
 st_l85a2_name	L85A2
@@ -2809,9 +2809,9 @@ st_login_menu_status_user_not_confirmed	Tiliäsi ei ole vahvistettu. Vahvista se
 st_login_str	Sähköposti
 st_lost_modifier	Menetetty lisäominaisuus
 st_loyalty_bonus_rep	Uskollisuusbonus
-st_m4a1_description	Amerikkalainen karbiini, kaliiperi 5.56x45. M16:n lyhyempi ja kevyempi kehitysversio, Yhdysvaltain asevoimien käytössä 1990-luvulta. M4A1 ampuu sarjatulta ja on erikoisjoukkojen käytössä. 30 patruunan lipas. Kerta- ja sarjatuli.
+st_m4a1_description	Amerikkalainen karbiini, kaliiperi 5.56x45. M16:n lyhyempi ja kevyempi kehitysversio, Yhdysvaltain asevoimien käytössä 1990-luvulta. M4A1 ampuu sarjatulta ja on erikoisjoukkojen käytössä. Kerta- ja sarjatuli.
 st_m4a1_name	M4A1
-st_magnum_description	Kuusilaukauksinen .357 Magnum -revolveri vuodelta 1955. Joidenkin mielestä luokkansa parhaimmistoa. Erottuu pehmeällä laukaisulla ja tarkkuudella.
+st_magnum_description	Revolveri, kaliiperi .357 Magnum, vuodelta 1955. Joidenkin mielestä luokkansa parhaimmistoa. Erottuu pehmeällä laukaisulla ja tarkkuudella.
 st_magnum_name	Colt Python
 st_magpul_afg1_foregrip_desc	Rekyyli -3.5%. Tähtäysaika +1.2%.
 st_magpul_afg1_foregrip_name	Etukahva AFG-1
@@ -2819,7 +2819,7 @@ st_maintenance	Palvelimia huolletaan. Sovellus sulkeutuu.
 st_map	Kartta
 st_map_hint_13_1	Etsi Metsän Hohde -artefakti
 st_map_hint_13_2	Vie Metsän Hohde tukikohtaasi
-st_map_hint_13_3	Kerää 5 artefaktia voittaaksesi
+st_map_hint_13_3	Artefakteja voittoon: {st_mode_13_description:mode/parameters/score}
 st_match_items_found	Löytynyt
 st_match_making_level	Ottelun taso
 st_match_rewards	Tehtäväpalkinto
@@ -2875,7 +2875,7 @@ st_message_reroll_text	Kumotaanko taitomuutokset?
 st_messages_censor_option	Ota viestisuodatus käyttöön
 st_messages_only_from_friends_option	Yksityisviestit vain kavereilta
 st_microphone_sensitivity_option	Mikrofonin herkkyys
-st_military_medkit_description	Parantaa kädet ja jalat täysin. Palauttaa 60% vartalon ja pään terveydestä ja vähentää kipua 50%.
+st_military_medkit_description	Parantaa kädet ja jalat täysin. Parantaa vartaloa ja päätä osittain ja vähentää kipua.
 st_military_medkit_name	Sotilasensiapupakkaus
 st_minimap	Pienoiskartta
 st_minimap_bottom	Pienoiskartta alhaalla
@@ -2900,9 +2900,9 @@ st_mode_05_description	Tehtäväsi on vallata liikkuvat tutkimusyksiköt. Jokain
 st_mode_05_name	Tutkimus
 st_mode_08_description	Jokainen taistelee itsensä puolesta. Ottelu päättyy, kun joku saavuttaa vaaditun tappomäärän tai aika loppuu. Eniten tappoja saanut taistelija voittaa.
 st_mode_08_name	Kaikki kaikkia vastaan
-st_mode_12_description	Jäädytä kaikki vastustajat. Ensimmäinen 5 erää voittanut joukkue voittaa. Seiso 4 sekuntia enintään 2 metrin päässä jäätyneestä joukkuetoverista sulattaaksesi hänet.
+st_mode_12_description	Jäädytä kaikki vastustajat voittaaksesi erän. Seiso jäätyneen joukkuetoverin vieressä sulattaaksesi hänet.
 st_mode_12_name	Jäädytys
-st_mode_13_description	Etsi Metsän Hohde -artefakti ja vie se tukikohtaasi. Kerää 5 artefaktia voittaaksesi.
+st_mode_13_description	Etsi Metsän Hohde -artefakti ja vie se tukikohtaasi. Artefakteja voittoon: {mode/parameters/score}.
 st_mode_13_name	Artefaktijahti
 st_modification_screen_edit_decal_hint	Muuta merkin kokoa ja sijaintia klikkaamalla sen paikkaa
 st_modification_screen_hint	Vedä maastokuvio tai merkki tavaroistasi esineen muokkauspaikkaan
@@ -2917,7 +2917,7 @@ st_money_reward_premium	Premium-bonus
 st_money_reward_quest	Tehtäväpalkinto
 st_monitor_ajust	Näytön säätö
 st_monitor_count_option	Aktiivinen näyttö
-st_mosin_description	Pulttilukkokivääri, kaliiperi 7.62x54 mm. Venäjän keisarillisen armeijan käyttöön ottama, osoitti toimivuutensa molemmissa maailmansodissa. Kiinteä 5 patruunan lipas. 
+st_mosin_description	Pulttilukkokivääri, kaliiperi 7.62x54 mm. Venäjän keisarillisen armeijan käyttöön ottama, osoitti toimivuutensa molemmissa maailmansodissa. Kiinteä lipas. 
 st_mosin_name	Mosin-karbiini
 st_motion_blur_amount_options	Liike-epäterävyys
 st_mouse_invertion_option	Käänteinen hiiri
@@ -2933,13 +2933,13 @@ st_movement_speed_description	Liikenopeus:
 st_movement_speed_name	Vikkelä
 st_movement_speed_when_aiming_description	Liikenopeus tähdätessä:
 st_movement_speed_when_aiming_name	Taisteluasento
-st_mp153_description	Venäläinen itselataava sileäpiippuinen haulikko, kaliiperi 12x70. Edullisuus ja luotettavuus tekivät siitä suositun metsästys- ja urheiluaseen. Piipun alla 4 patruunan putkilipas.
+st_mp153_description	Venäläinen itselataava sileäpiippuinen haulikko, kaliiperi 12x70. Edullisuus ja luotettavuus tekivät siitä suositun metsästys- ja urheiluaseen. Piipun alla putkilipas.
 st_mp153_name	MP-153 Baikal
 st_mp443_description	Venäläinen armeijan pistooli, ammus: 9x19. Otettiin käyttöön vuonna 2003 Makarovin tilalle.
 st_mp443_name	MP-443 Grach
 st_mp5a1_description	Saksalainen konepistooli, ammus: 9x19. Poliisin ja erikoisjoukkojen klassikko rullahidasteisella lukolla.
 st_mp5a1_name	H&K MP5
-st_msbs_carbine_description	Puolalainen modulaarinen karbiini, kaliiperi 5.56x45. Varsovan sotilasteknisen yliopiston ja Radomin asetehtaan 2010-luvun kehitystyö. Puolan armeijan käytössä nimellä Grot. EOTech 552 -tähtäin ja 30 patruunan lipas. Kerta-, purske- ja sarjatuli.
+st_msbs_carbine_description	Puolalainen modulaarinen karbiini, kaliiperi 5.56x45. Varsovan sotilasteknisen yliopiston ja Radomin asetehtaan 2010-luvun kehitystyö. Puolan armeijan käytössä nimellä Grot. EOTech 552 -tähtäin. Kerta-, purske- ja sarjatuli.
 st_msbs_carbine_name	MSBS Radon
 st_multiplicative_breath_vibration_modifier	Tähtäimen heilunta
 st_multiplicative_chamber_a_round_time_modifier	Latausliikkeen kesto
@@ -3062,9 +3062,9 @@ st_muzzle_zenit_dtk4_m24x15_muzzlebrake_name	Zenit DTK-4 suujarru, M24x1.5
 st_muzzle_zenit_dtk4_m30x1_clamp_firearrestor_description	
 st_muzzle_zenit_dtk4_m30x1_clamp_firearrestor_name	Zenit DTK-4 liekinvaimennin, M30x1
 st_my_place	Oma sijoitus
-st_neostead_description	Eteläafrikkalainen 12 kaliiperin pumppuhaulikko. Tony Neophytoun 1990-luvun bullpup-malli. Kaksi putkilipasta piipun päällä, lataus työntämällä etutukkia eteenpäin. 12 patruunaa. Vain kertatuli.
+st_neostead_description	Eteläafrikkalainen 12 kaliiperin pumppuhaulikko. Tony Neophytoun 1990-luvun bullpup-malli. Kaksi putkilipasta piipun päällä, lataus työntämällä etutukkia eteenpäin. Vain kertatuli.
 st_neostead_name	NeoStead 2000
-st_neostead_premium_description	Eteläafrikkalainen 12 kaliiperin pumppuhaulikko. Tony Neophytoun 1990-luvun bullpup-malli. Kaksi putkilipasta piipun päällä, lataus työntämällä etutukkia eteenpäin. 12 patruunaa. Vain kertatuli. Premium-versio erikoismaastokuvioinnilla.
+st_neostead_premium_description	Eteläafrikkalainen 12 kaliiperin pumppuhaulikko. Tony Neophytoun 1990-luvun bullpup-malli. Kaksi putkilipasta piipun päällä, lataus työntämällä etutukkia eteenpäin. Vain kertatuli. Premium-versio erikoismaastokuvioinnilla.
 st_neostead_premium_name	NeoStead 2000 M2
 st_new_items_unlocked	X uutta esinettä kaupassa:
 st_new_level_reached	Saavutit uuden tason!
@@ -3099,7 +3099,7 @@ st_on_spawn_victory_item	Akku on ladattu! Vie se tukikohtaasi.
 st_one_handed	Toissijainen
 st_online_store	Osta kultaa
 st_onyx_activation_hint	Onyksi aktivoitu! Osuvien luotien vahinko ja panssarinläpäisy pienenevät %s sekunniksi.
-st_onyx_pickup_hint	Onyksi-artefakti. Vähentää pelaajaan osuvien luotien vahinkoa ja panssarinläpäisyä 5%.
+st_onyx_pickup_hint	Onyksi-artefakti. Vähentää pelaajaan osuvien luotien vahinkoa ja panssarinläpäisyä {data/passive/damage_mul|data/passive/armor_piercing_mul 1-%}%.
 st_open	Avaa
 st_options_2taa	2xTAA
 st_options_adjust_gamma	Gamma:
@@ -3134,7 +3134,7 @@ st_options_video	Grafiikka
 st_options_voice	Puhe:
 st_options_volume	Äänenvoimakkuus:
 st_other	Muut
-st_ots14_description	Venäläinen bullpup-rynnäkkökivääri, kaliiperi 9x39. TsKIB SOO:n 1990-luvulla AKS-74U:n pohjalta erikoisjoukoille rakentama. 20 patruunan lipas. Kerta- ja sarjatuli.
+st_ots14_description	Venäläinen bullpup-rynnäkkökivääri, kaliiperi 9x39. TsKIB SOO:n 1990-luvulla AKS-74U:n pohjalta erikoisjoukoille rakentama. Kerta- ja sarjatuli.
 st_ots14_name	OTs-14 "Groza"
 st_oust_commander	Vaihda komentaja
 st_overweight_penalty_description	Painon vaikutus liikenopeuteen:
@@ -3181,7 +3181,7 @@ st_physical_skills_name	Fyysinen harjoittelu
 st_picatinny_scope_medium_name	Kiikarit / punapistetähtäimet
 st_pickup_item	Poimi ({USE})
 st_ping_postfix	ms
-st_pkp_pecheneg_description	Venäläinen yleiskonekivääri, kaliiperi 7.62x54R. TsNIITochMashin PKM-pohjainen kehitys, käyttöön 2001. Raskas piippu pakotetulla ilmajäähdytyksellä sallii pitkät sarjat ilman piipunvaihtoa. 100 patruunan vyö. Kerta- ja sarjatuli.
+st_pkp_pecheneg_description	Venäläinen yleiskonekivääri, kaliiperi 7.62x54R. TsNIITochMashin PKM-pohjainen kehitys, käyttöön 2001. Raskas piippu pakotetulla ilmajäähdytyksellä sallii pitkät sarjat ilman piipunvaihtoa. Kerta- ja sarjatuli.
 st_pkp_pecheneg_foregrip_desc	Rekyyli -3.5%. Tähtäysaika +1.2%.
 st_pkp_pecheneg_foregrip_name	Vakioetukahva PKP
 st_pkp_pecheneg_name	PKP "Pecheneg"
@@ -3194,7 +3194,7 @@ st_player_level	TASO
 st_player_not_found	Pelaajaa ei löytynyt.
 st_player_skills_check_failed	Taitoparannuksen vahvistaminen epäonnistui.
 st_players_list_filter_text	Suodata nimellä
-st_pm_description	Makarov-pistooli, kaliiperi 9x18 PM. Suunniteltu vuonna 1948 Tokarevin korvaajaksi. Armeijan ja viranomaisten palvelusase. 8 patruunan lipas.
+st_pm_description	Makarov-pistooli, kaliiperi 9x18 PM. Suunniteltu vuonna 1948 Tokarevin korvaajaksi. Armeijan ja viranomaisten palvelusase.
 st_pm_name	PM
 st_pockets	Taskut
 st_point	piste
@@ -3203,7 +3203,7 @@ st_points_earned	Tasosi
 st_post_process_options	Jälkikäsittelyn laatu
 st_pp2000_description	Kuvausta ei vielä ole.
 st_pp2000_name	PP-2000
-st_ppsh_description	Špaginin konepistooli, legendaarinen voiton ase. Joissain maissa käytössä 1980-luvun lopulle asti. 35 patruunan laatikkolipas.
+st_ppsh_description	Špaginin konepistooli, legendaarinen voiton ase. Joissain maissa käytössä 1980-luvun lopulle asti. Laatikkolipas.
 st_ppsh_name	PPSH-41
 st_premium	Premium
 st_premium_3_day	3 päivää
@@ -3308,11 +3308,11 @@ st_regular_money	Hopea
 st_reload_speed_description	Latausnopeus
 st_reload_speed_name	Lataaminen
 st_relocate	Siirrä
-st_rem700_description	Amerikkalainen kivääri, kaliiperi 7.62x51. Arvostettu urheilu-, metsästys- ja tarkkuuskiväärinä. 5 patruunan lipas.
+st_rem700_description	Amerikkalainen kivääri, kaliiperi 7.62x51. Arvostettu urheilu-, metsästys- ja tarkkuuskiväärinä.
 st_rem700_name	Remington 700
-st_rem700_premium_description	Amerikkalainen kivääri, kaliiperi 7.62x51. Arvostettu urheilu-, metsästys- ja tarkkuuskiväärinä. 5 patruunan lipas. Premium-versio erikoismaastokuvioinnilla.
+st_rem700_premium_description	Amerikkalainen kivääri, kaliiperi 7.62x51. Arvostettu urheilu-, metsästys- ja tarkkuuskiväärinä. Premium-versio erikoismaastokuvioinnilla.
 st_rem700_premium_name	Remington 700 "Executioner"
-st_rem870_description	Amerikkalainen pumppuhaulikko, kaliiperi 12x70. Laajasti poliisin ja metsästäjien käytössä. Metsästysmallissa piipun alla 4 patruunan putkilipas. 
+st_rem870_description	Amerikkalainen pumppuhaulikko, kaliiperi 12x70. Laajasti poliisin ja metsästäjien käytössä. Metsästysmallissa piipun alla putkilipas. 
 st_rem870_name	Remington 870
 st_remove	Poista
 st_remove_from_friends	Poista kavereista
@@ -3488,7 +3488,7 @@ st_saiga_12_name	Saiga-12K
 st_saiga_12_premium_description	Venäläinen itselataava 12 kaliiperin haulikko. Ižmašin 1990-luvun Kalašnikov-pohjainen malli metsästykseen ja turvallisuuspalveluille. S-versiossa taittoperä. Laatikkolipas. Vain kertatuli.
 st_saiga_12_premium_name	Saiga-12S
 st_save_password_str	Tallenna salasana
-st_scar_h_description	Belgialainen taistelukivääri, kaliiperi 7.62x51. FN Herstalin raskas SCAR, Yhdysvaltain erikoisjoukkojen käytössä 2000-luvulta. 20 patruunan lipas. Kerta- ja sarjatuli.
+st_scar_h_description	Belgialainen taistelukivääri, kaliiperi 7.62x51. FN Herstalin raskas SCAR, Yhdysvaltain erikoisjoukkojen käytössä 2000-luvulta. Kerta- ja sarjatuli.
 st_scar_h_name	FN SCAR-H
 st_scav_back_1_desc	Repun muotoinen kotitekoinen artefaktisäiliö. Hyödyllinen artefaktimetsällä.
 st_scav_back_1_name	Reppu säiliöllä
@@ -3496,9 +3496,9 @@ st_scav_boots_1_desc	Karkeat saappaat kaatopaikalta tai ruumiilta. Suojaavat jal
 st_scav_boots_1_name	Nahkasaappaat
 st_scav_boots_2_desc	Tiivis jalkasuoja myrkyllisillä pinnoilla liikkumiseen. Pääset alueille, joille useimmat selviytyjät eivät voi mennä.
 st_scav_boots_2_name	Kemikaalisuojasaappaat
-st_scav_boots_3_desc	Vahvat vedenpitävät saappaat teräskärjellä ja eristyksellä. Haaskaajalle korvaamaton löytö. Parantavat selviytymismahdollisuuksia ankarassa säässä. Lisäävät liikenopeutta 2%.
+st_scav_boots_3_desc	Vahvat vedenpitävät saappaat teräskärjellä ja eristyksellä. Haaskaajalle korvaamaton löytö. Parantavat selviytymismahdollisuuksia ankarassa säässä.
 st_scav_boots_3_name	Sotilassaappaat
-st_scav_gloves_1_desc	Yksinkertaiset sormettomat käsineet. Lämmittävät ja suojaavat käsiä tehtävillä. Niitä ei tarvitse riisua työskennellessä. Nopeuttavat tähtäystä 2%.
+st_scav_gloves_1_desc	Yksinkertaiset sormettomat käsineet. Lämmittävät ja suojaavat käsiä tehtävillä. Niitä ei tarvitse riisua työskennellessä.
 st_scav_gloves_1_name	Sormettomat käsineet
 st_scav_gloves_2_desc	Kumitetut eristyskäsineet saastuneiden ja anomaalisten aineiden käsittelyyn. Välttämättömät artefaktimetsästäjälle.
 st_scav_gloves_2_name	Kemikaalisuojakäsineet
@@ -3578,7 +3578,7 @@ st_scavengers_win_score_obj	Voita ottelu ja tuo akkuja:
 st_scavengers_win_x_games_descr	Elämme julmassa maailmassa. Voittaja saa kaiken, häviäjä tyytyy tähteisiin. Muista, että voittajajoukkue saa suuremman palkinnon.
 st_scavengers_win_x_games_name	Voiton maku
 st_scavengers_win_x_games_obj	Voita otteluita:
-st_science_medkit_description	Parantaa kädet, jalat, vartalon ja pään täysin. Vähentää kipua 50%. Parantaa myrkytyksen ja säteilysairauden.
+st_science_medkit_description	Parantaa kädet, jalat, vartalon ja pään täysin. Vähentää kipua. Parantaa myrkytyksen ja säteilysairauden.
 st_science_medkit_name	Tieteellinen ensiapupakkaus
 st_scientists_faction	Instituutti
 st_screenshot_action	Kuvakaappaus
@@ -3655,11 +3655,11 @@ st_show_quests_progress_option	Näytä tehtävän edistyminen ottelussa
 st_show_shop_action	Kauppa
 st_show_squad_list	Näytä ryhmäikkuna
 st_skills_already_rerolled	Taidot on jo nollattu
-st_sks_description	Itselataava Simonov-karbiini, kaliiperi 7.62x39. Neuvostoarmeijan käyttöön vuonna 1949, myöhemmin automaattikiväärien korvaama. Kiinteä 10 patruunan lipas.
+st_sks_description	Itselataava Simonov-karbiini, kaliiperi 7.62x39. Neuvostoarmeijan käyttöön vuonna 1949, myöhemmin automaattikiväärien korvaama. Kiinteä lipas.
 st_sks_name	SKS
-st_sks_premium_2_description	Itselataava Simonov-karbiini, kaliiperi 7.62x39. Neuvostoarmeijan käyttöön vuonna 1949, myöhemmin automaattikiväärien korvaama. Kiinteä 10 patruunan lipas. Premium-versio erikoismaastokuvioinnilla.
+st_sks_premium_2_description	Itselataava Simonov-karbiini, kaliiperi 7.62x39. Neuvostoarmeijan käyttöön vuonna 1949, myöhemmin automaattikiväärien korvaama. Kiinteä lipas. Premium-versio erikoismaastokuvioinnilla.
 st_sks_premium_2_name	SKS "Arrow Head"
-st_sks_premium_description	Itselataava Simonov-karbiini, kaliiperi 7.62x39. Neuvostoarmeijan käyttöön vuonna 1949, myöhemmin automaattikiväärien korvaama. Kiinteä 10 patruunan lipas. Premium-versio erikoismaastokuvioinnilla.
+st_sks_premium_description	Itselataava Simonov-karbiini, kaliiperi 7.62x39. Neuvostoarmeijan käyttöön vuonna 1949, myöhemmin automaattikiväärien korvaama. Kiinteä lipas. Premium-versio erikoismaastokuvioinnilla.
 st_sks_premium_name	SKS-MF
 st_slide1_button_accept_label	Seuraava
 st_slide1_text	Terve, selviytyjä. Sinulla oli onnea, kun selvisit maailmanlopusta. Viikkojen vaelluksen jälkeen pääsit viimein alueelle, jota Metsä ei ole vielä nielaissut.
@@ -3685,7 +3685,7 @@ st_snp_steady_grip_desc	Parantaa ampumatarkkuutta liikkeessä.
 st_snp_steady_grip_name	Vakaa ote
 st_soc_ug_depository_name	Depository
 st_soc_ug_station_name	Station
-st_soc_vepr_description	Venäläinen itselataava Vepr-karbiini, kaliiperi 7.62x39. Molotin tehdas Vjatskije Poljanyssa valmistaa sitä RPK:n vahvistetulle rungolle metsästys- ja urheiluaseeksi. 10 patruunan lipas. Vain kertatuli.
+st_soc_vepr_description	Venäläinen itselataava Vepr-karbiini, kaliiperi 7.62x39. Molotin tehdas Vjatskije Poljanyssa valmistaa sitä RPK:n vahvistetulle rungolle metsästys- ja urheiluaseeksi. Vain kertatuli.
 st_soc_vepr_name	SOK-94
 st_socom16_description	Kuvausta ei vielä ole.
 st_socom16_name	SOCOM 16
@@ -3704,7 +3704,7 @@ st_speed_booster_description	Energiajuoma, jossa on kofeiinia ja tauriinia. Virk
 st_speed_booster_name	Tornado-energiajuoma
 st_spot_action	Vihollinen havaittu
 st_spring_activation_hint	Jousi aktivoitu! Liikut ja tähtäät nopeammin, energia palautuu nopeammin ja luodit hidastavat sinua vähemmän.
-st_spring_pickup_hint	Jousi-artefakti. Lisää liike- ja tähtäysnopeutta 5%.
+st_spring_pickup_hint	Jousi-artefakti. Lisää liike- ja tähtäysnopeutta {data/passive/movement_speed_mod|data/passive/aim_time_mod %}%.
 st_sprint_action	Sprinttaa (pidä)
 st_sprint_toggle_action	Sprintti 
 st_squad	Ryhmä
@@ -3720,8 +3720,8 @@ st_srp_aim_movement	Liike tähdätessä
 st_srp_ammo069_23mm_r_desc	23 mm:n haulipatruuna KS-23M:ään. Aiheuttaa suurta vahinkoa panssaroimattomiin kohteisiin.
 st_srp_ammo069_23mm_r_name	23x75R, haulit
 st_srp_ammo_buckshot	Hauli
-st_srp_ammo_scar_ap_desc	Panssarinläpäiseviä 7.62x51-patruunoita FN SCAR-H:lle. Kuhunkin ammustaskuun mahtuu 30 patruunaa.
-st_srp_ammo_scar_ap_name	7.62x51 AP SCAR-H, 30 patruunaa
+st_srp_ammo_scar_ap_desc	Panssarinläpäiseviä 7.62x51-patruunoita FN SCAR-H:lle.
+st_srp_ammo_scar_ap_name	7.62x51 AP SCAR-H
 st_srp_ammo_slug	Täyteisluoti
 st_srp_ammo_stats	Ammustilastot
 st_srp_artefact_501_description	Artefaktin keräämiseen kuluva aika:
@@ -3746,9 +3746,9 @@ st_srp_artefact_533_description	Ritarinkannuksen aktivointi palauttaa kaiken kes
 st_srp_artefact_533_name	Ritarinkannus II
 st_srp_artefact_534_description	Kuoleman jälkeen varustesarjan artefaktit siirtyvät varustesarjaan, jolla synnyt uudelleen, niin monta kuin sen säiliöihin mahtuu.
 st_srp_artefact_534_name	Kuriiri
-st_srp_artefact_541_description	Artefaktiesi passiiviset vaikutukset koskevat myös eläviä joukkuetovereita 9 m:n säteellä.
+st_srp_artefact_541_description	Artefaktiesi passiiviset vaikutukset koskevat myös eläviä joukkuetovereita {skills_table/541/1} m:n säteellä.
 st_srp_artefact_541_name	Resonanssi
-st_srp_artefact_542_description	Aktivoidut artefaktit vaikuttavat myös eläviin joukkuetovereihin 6 m:n säteellä. "He hehkuvat, sinä loistat"
+st_srp_artefact_542_description	Aktivoidut artefaktit vaikuttavat myös eläviin joukkuetovereihin {skills_table/542/1} m:n säteellä. "He hehkuvat, sinä loistat"
 st_srp_artefact_542_name	Kaskadi
 st_srp_artefact_points	 pistettä
 st_srp_artefact_wear	Artefaktin kuluminen aktivointia kohden
@@ -3830,7 +3830,7 @@ st_srp_equipment029_edge_helmet_7_desc	Kuvausta ei vielä ole.
 st_srp_equipment029_edge_helmet_7_name	Soturin kypärä
 st_srp_equipment029_edge_legs_0_desc	Kuvausta ei vielä ole.
 st_srp_equipment029_edge_legs_0_name	Eläimennahkahousut
-st_srp_equipment029_edge_legs_1_desc	Paksusta mutantinnahasta tehdyt housut suojaavat anomaliolta ja pienikaliiperisilta luodeilta. Liikenopeus kasvaa 3%.
+st_srp_equipment029_edge_legs_1_desc	Paksusta mutantinnahasta tehdyt housut suojaavat anomaliolta ja pienikaliiperisilta luodeilta.
 st_srp_equipment029_edge_legs_1_name	Metsästäjän housut
 st_srp_equipment029_edge_legs_4_desc	Kuvausta ei vielä ole.
 st_srp_equipment029_edge_legs_4_name	Leši-housut
@@ -4049,8 +4049,8 @@ st_srp_hud_blackout_intro	Blackout: tuo akkuja joukkueesi laitteelle. Käyttöli
 st_srp_hud_blackout_start	Blackout\nTuo akkuja joukkueesi laitteelle.\nKäyttöliittymä ja osumamerkit on piilotettu. Pidä Tab pohjassa nähdäksesi ammukset ja terveyden.
 st_srp_hud_freeze_draw	Tasapeli
 st_srp_hud_freeze_frozen	Jäässä (%1$s)
-st_srp_hud_freeze_help	Jäädytä kaikki vastustajat. Ensimmäinen 5 erää voittanut joukkue voittaa. Seiso 4 sekuntia enintään 2 metrin päässä jäätyneestä joukkuetoverista sulattaaksesi hänet.
-st_srp_hud_freeze_lose	Tappio — vastustajat voittivat viisi erää.
+st_srp_hud_freeze_help	Jäädytä kaikki vastustajat voittaaksesi erän. Seiso jäätyneen joukkuetoverin vieressä sulattaaksesi hänet.
+st_srp_hud_freeze_lose	Tappio
 st_srp_hud_freeze_reveal_enemy	Viimeinen vastustaja paljastuu %1$s s kuluttua
 st_srp_hud_freeze_reveal_self	Paljastut %1$s s kuluttua
 st_srp_hud_freeze_reveal_teammate	Viimeinen joukkuetoverisi paljastuu %1$s s kuluttua
@@ -4061,9 +4061,9 @@ st_srp_hud_freeze_round_draw	Tasapeli. Uusi erä %1$s s kuluttua.
 st_srp_hud_freeze_round_lose	Erä hävitty. Seuraava %1$s s kuluttua.
 st_srp_hud_freeze_round_win	Erä voitettu. Seuraava %1$s s kuluttua.
 st_srp_hud_freeze_standing	Taistelussa: oma joukkue %1$s — vastustajat %2$s
-st_srp_hud_freeze_start	Jäädytys\nTappava osuma jäädyttää. Jäädytä koko vastustajajoukkue voittaaksesi erän.\nSeiso jäätyneen joukkuetoverin vieressä sulattaaksesi hänet.\nEnsimmäinen 5 erää voittanut joukkue voittaa.
+st_srp_hud_freeze_start	Jäädytys\nTappava osuma jäädyttää. Jäädytä koko vastustajajoukkue voittaaksesi erän.\nSeiso jäätyneen joukkuetoverin vieressä sulattaaksesi hänet.
 st_srp_hud_freeze_thawing	Joukkuetoveria sulatetaan…
-st_srp_hud_freeze_win	Voitto — viisi erävoittoa.
+st_srp_hud_freeze_win	Voitto
 st_srp_hud_friend_not_sent	Kaveripyyntöä ei lähetetty
 st_srp_hud_friend_sent	Kaveripyyntö lähetetty
 st_srp_hud_mute_hide	Piilota chat
@@ -4469,7 +4469,7 @@ st_srp_technical_433_description	Ammuttujen ansojesi uudelleenavautumisaika:
 st_srp_technical_433_name	Viritys
 st_srp_technical_441_description	Savusi on hieman vihreää ja myrkyttää sen sisällä olevat viholliset; happipullo suojaa. Savukranaatti vie 1,5 taskupaikkaa. Myrkkyvahinko:
 st_srp_technical_441_name	Myrkkysavu
-st_srp_technical_442_description	Joka 20 s yhtäjaksoisen happipullon käytön jälkeen ja kun pullo tyhjenee: +10% nopeutta 20 s ajan ja täysi energia.
+st_srp_technical_442_description	Joka 20 s yhtäjaksoisen happipullon käytön jälkeen ja kun pullo tyhjenee: +{skills_table/442/1 1-%}% nopeutta 20 s ajan ja täysi energia.
 st_srp_technical_442_name	Happiryntäys
 st_srp_technical_443_description	Tappo kranaatillasi antaa yhden kranaatin takaisin.
 st_srp_technical_443_name	Haaskalintu
@@ -4519,11 +4519,11 @@ st_srp_weapon069_famas_desc	Ranskalainen bullpup-rynnäkkökivääri, kaliiperi 
 st_srp_weapon069_famas_name	FAMAS
 st_srp_weapon069_g3sg1_desc	Saksalainen tarkka-ampujakivääri, kaliiperi 7.62x51. Kertatuli ja kolmen laukauksen sarja.
 st_srp_weapon069_g3sg1_name	H&K G3SG/1
-st_srp_weapon069_ks_23m_desc	Venäläinen pumppukarbiini, kaliiperi 23x75R. 4 patruunan putkilipas.
+st_srp_weapon069_ks_23m_desc	Venäläinen pumppukarbiini, kaliiperi 23x75R. Putkilipas.
 st_srp_weapon069_ks_23m_name	KS-23M
 st_srp_weapon069_mauser_m712_desc	Saksalainen sarjatulipistooli, kaliiperi 7.62x25. Kerta- ja sarjatuli.
 st_srp_weapon069_mauser_m712_name	Mauser M.712
-st_srp_weapon069_ppsh_drum_desc	Špaginin konepistooli 71 patruunan rumpulippaalla, kaliiperi 7.62x25. Kerta- ja sarjatuli.
+st_srp_weapon069_ppsh_drum_desc	Špaginin konepistooli rumpulippaalla, kaliiperi 7.62x25. Kerta- ja sarjatuli.
 st_srp_weapon069_ppsh_drum_name	PPSH-41 ”Rumpu”
 st_srp_weapon_aim_zoom	Tähtäyksen perussuurennus
 st_srp_weapon_chamber	Latausliikkeen kesto
@@ -4656,7 +4656,7 @@ st_survival_notes_complete	Olet suorittanut
 st_survival_skills_label	Selviytymistaidot
 st_sv_98_description	Kuvausta ei vielä ole.
 st_sv_98_name	SV-98
-st_svd_description	Itselataava Dragunov-tarkkuuskivääri, kaliiperi 7.62x54. Neuvostoarmeijan päätarkkuuskivääri vuosien ajan. 5 patruunan lipas. 
+st_svd_description	Itselataava Dragunov-tarkkuuskivääri, kaliiperi 7.62x54. Neuvostoarmeijan päätarkkuuskivääri vuosien ajan. 
 st_svd_name	SVD
 st_svu_a_description	Venäläinen bullpup-tarkkuuskivääri, ammus: 7,62x54R. Lähitaisteluun lyhennetty SVD, puoliautomaattinen.
 st_svu_a_name	SVU
@@ -4674,7 +4674,7 @@ st_to_all	Kaikille
 st_top100	Top 100
 st_total	Yhteensä
 st_tournaments	Turnaukset
-st_toz122_description	Monilaukauksinen rihlattu karbiini, kaliiperi 7.62x51. Suunniteltu harrastus- ja ammattimetsästykseen. 5 patruunan laatikkolipas.
+st_toz122_description	Monilaukauksinen rihlattu karbiini, kaliiperi 7.62x51. Suunniteltu harrastus- ja ammattimetsästykseen. Laatikkolipas.
 st_toz122_name	TOZ-122
 st_toz34_description	Päällekkäispiippuinen metsästyshaulikko, kaliiperi 12x70. Yksi ensimmäisistä sarjatuotetuista metsästysaseista. Kevyt ja tiukka osumakuvio. 
 st_toz34_name	TOZ-34
@@ -4684,7 +4684,7 @@ st_trap_damage	Ansavahinko
 st_treasure_map_advert	Käytä kätkökarttaa löytääksesi lisää esineitä.
 st_troy_modular_foregrip_desc	Rekyyli -3.5%. Tähtäysaika +1.2%.
 st_troy_modular_foregrip_name	Etukahva Troy Modular
-st_tt_description	Tulan Tokarev otettiin käyttöön vuonna 1933, kaliiperi 7.62x25 mm. Suunniteltu 1930-luvulla Neuvostoliiton ensimmäiseksi itselataavaksi sotilaspistooliksi. 8 patruunan lipas.
+st_tt_description	Tulan Tokarev otettiin käyttöön vuonna 1933, kaliiperi 7.62x25 mm. Suunniteltu 1930-luvulla Neuvostoliiton ensimmäiseksi itselataavaksi sotilaspistooliksi.
 st_tt_name	TT-33
 st_turn_down_action	
 st_turn_left_action	
@@ -4743,17 +4743,17 @@ st_uzi_premium_2_description	Konepistooli, kaliiperi 9x19. Suunniteltu vuonna 19
 st_uzi_premium_2_name	UZI "Shadow"
 st_val_description	Kuvausta ei vielä ole.
 st_val_name	AS "Val"
-st_valmet_description	Suomalainen rynnäkkökivääri, kaliiperi 7.62x39. Valmetin ja Sakon Kalašnikov-pohjainen malli. Puolustusvoimien käyttöön vuonna 1962, josta se sai nimensä. Tunnettu tarkkuudesta ja luotettavuudesta arktisissa oloissa. 30 patruunan lipas. Kerta- ja sarjatuli.
+st_valmet_description	Suomalainen rynnäkkökivääri, kaliiperi 7.62x39. Valmetin ja Sakon Kalašnikov-pohjainen malli. Puolustusvoimien käyttöön vuonna 1962, josta se sai nimensä. Tunnettu tarkkuudesta ja luotettavuudesta arktisissa oloissa. Kerta- ja sarjatuli.
 st_valmet_name	Valmet Rk.62
-st_vepr_12_description	Venäläinen itselataava 12 kaliiperin haulikko. Molotin tehdas Vjatskije Poljanyssa valmistaa sitä RPK:n vahvistetulle rungolle. Esitelty 2000-luvulla urheiluun, metsästykseen ja turvallisuuspalveluille. 8 patruunan laatikkolipas. Vain kertatuli.
+st_vepr_12_description	Venäläinen itselataava 12 kaliiperin haulikko. Molotin tehdas Vjatskije Poljanyssa valmistaa sitä RPK:n vahvistetulle rungolle. Esitelty 2000-luvulla urheiluun, metsästykseen ja turvallisuuspalveluille. Laatikkolipas. Vain kertatuli.
 st_vepr_12_name	Vepr-12
-st_vepr_12_premium_description	Venäläinen itselataava 12 kaliiperin haulikko. Molotin tehdas Vjatskije Poljanyssa valmistaa sitä RPK:n vahvistetulle rungolle. Esitelty 2000-luvulla urheiluun, metsästykseen ja turvallisuuspalveluille. 8 patruunan lipas, vain kertatuli. Premium-versio erikoismaastokuvioinnilla.
+st_vepr_12_premium_description	Venäläinen itselataava 12 kaliiperin haulikko. Molotin tehdas Vjatskije Poljanyssa valmistaa sitä RPK:n vahvistetulle rungolle. Esitelty 2000-luvulla urheiluun, metsästykseen ja turvallisuuspalveluille. Vain kertatuli. Premium-versio erikoismaastokuvioinnilla.
 st_vepr_12_premium_name	Vepr-12 Molot
 st_vepr_description	Kuvausta ei vielä ole.
 st_vepr_name	Vepr
-st_vepr_premium_description	Venäläinen Vepr-karbiini, kaliiperi 5.45x39. Molotin tehdas Vjatskije Poljanyssa valmistaa sitä RPK-74:n vahvistetulle rungolle. 30 patruunan lipas. Kerta- ja sarjatuli. Premium-versio erikoismaastokuvioinnilla.
+st_vepr_premium_description	Venäläinen Vepr-karbiini, kaliiperi 5.45x39. Molotin tehdas Vjatskije Poljanyssa valmistaa sitä RPK-74:n vahvistetulle rungolle. Kerta- ja sarjatuli. Premium-versio erikoismaastokuvioinnilla.
 st_vepr_premium_name	Vepr Wanderer
-st_vhs_2_description	Kroatialainen bullpup-rynnäkkökivääri, kaliiperi 5.56x45. HS Produktin valmistama, Kroatian armeijan käytössä 2010-luvulta. 30 patruunan lipas. Kerta- ja sarjatuli.
+st_vhs_2_description	Kroatialainen bullpup-rynnäkkökivääri, kaliiperi 5.56x45. HS Produktin valmistama, Kroatian armeijan käytössä 2010-luvulta. Kerta- ja sarjatuli.
 st_vhs_2_name	VHS-2
 st_victory	Voitto
 st_victory_screen_no_dropped_item	Et löytänyt mitään taistelukentältä.
@@ -4764,18 +4764,18 @@ st_vityaz_name	PP-19-01 Vityaz
 st_voice_chat_volume_option	Puhechat
 st_vsk94_description	Kuvausta ei vielä ole.
 st_vsk94_name	VSK-94
-st_vsk94_premium_description	Venäläinen tarkkuuskivääri, kaliiperi 9x39. Tulan KBP kehitti sen 1990-luvulla 9A-91:stä, vaimentimella ja tarkkuustukilla hiljaiseen ammuntaan lähi- ja keskipitkille etäisyyksille. 20 patruunan lipas. Kerta- ja sarjatuli. Premium-versio erikoismaastokuvioinnilla.
+st_vsk94_premium_description	Venäläinen tarkkuuskivääri, kaliiperi 9x39. Tulan KBP kehitti sen 1990-luvulla 9A-91:stä, vaimentimella ja tarkkuustukilla hiljaiseen ammuntaan lähi- ja keskipitkille etäisyyksille. Kerta- ja sarjatuli. Premium-versio erikoismaastokuvioinnilla.
 st_vsk94_premium_name	VSK-94 Guardian
 st_vss_bundle_descr	<white>Sisältö:\n- Parannettu VSS Vintorez.\n- 1000 patruunaa 9x39 SP-5.</white>\n
 st_vss_bundle_name	VSS Vintorez -paketti
 st_vss_description	Kuvausta ei vielä ole.
 st_vss_name	VSS "Vintorez"
-st_vssk_camo_description	Venäläinen pulttilukkoinen tarkkuuskivääri, kaliiperi 12.7x55. Tulan TsKIB SOO:n 2000-luvun malli suurella vaimentimella. Erikoisyksiköille hiljaiseen ammuntaan suojan takana olevia tai suojaliiviä käyttäviä kohteita vastaan. 5 patruunan lipas. Vain kertatuli. Erikoismaastokuvioitu versio.
+st_vssk_camo_description	Venäläinen pulttilukkoinen tarkkuuskivääri, kaliiperi 12.7x55. Tulan TsKIB SOO:n 2000-luvun malli suurella vaimentimella. Erikoisyksiköille hiljaiseen ammuntaan suojan takana olevia tai suojaliiviä käyttäviä kohteita vastaan. Vain kertatuli. Erikoismaastokuvioitu versio.
 st_vssk_camo_name	SV-1367 Dusk
 st_vssk_description	Kuvausta ei vielä ole.
 st_vssk_name	VSSK "Vychlop"
 st_vsync_option	Pystytahdistus
-st_vz58_description	Tšekkoslovakialainen rynnäkkökivääri, kaliiperi 7.62x39. Jiří Čermákin suunnittelema, käyttöön 1958. Muistuttaa Kalašnikovia, mutta käyttää omaa lyhytiskuista mäntää ja lukitusta. P-versiossa kiinteä puutukki. 30 patruunan lipas. Kerta- ja sarjatuli.
+st_vz58_description	Tšekkoslovakialainen rynnäkkökivääri, kaliiperi 7.62x39. Jiří Čermákin suunnittelema, käyttöön 1958. Muistuttaa Kalašnikovia, mutta käyttää omaa lyhytiskuista mäntää ja lukitusta. P-versiossa kiinteä puutukki. Kerta- ja sarjatuli.
 st_vz58_name	vz. 58 P
 st_waiting_for_players	Odotetaan muita pelaajia:
 st_walther_competition2_collimator_desc	Saksalainen Walther-punapistetähtäin, alun perin urheiluammuntaan. Putkimaisessa rungossa on valaistu tähtäyspiste.
@@ -4795,7 +4795,7 @@ st_weapon_switching	Odota aseen vaihtoa
 st_wear	Käytä
 st_weight_booster_description	Proteiinia, joka sisältää lihaskasvun ja voiman tarvitsemat ravintoaineet. Ilman fyysistä rasitusta se ei kuitenkaan tehoa.
 st_weight_booster_name	Anomaalinen voima -proteiini
-st_winchester1894_description	Amerikkalaisen insinöörin vuonna 1894 suunnittelemaa kivääriä valmistettiin vuoteen 2006 asti. Yksi tunnetuimmista ja suosituimmista metsästyskivääreistä. Vipulukko ja 6 patruunan putkilipas.
+st_winchester1894_description	Amerikkalaisen insinöörin vuonna 1894 suunnittelemaa kivääriä valmistettiin vuoteen 2006 asti. Yksi tunnetuimmista ja suosituimmista metsästyskivääreistä. Vipulukko ja putkilipas.
 st_winchester1894_name	Winchester Model 1894
 st_wrong_skill_points_count	Virheellinen taitopistemäärä
 st_wrong_symbol_clan_string	Tekstissä on tulostumaton merkki
