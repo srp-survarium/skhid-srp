@@ -9,6 +9,52 @@ release that made it what it is now.
 
 ---
 
+## 4 Dec, 13:39 — TODO: the owner's words (update required)
+
+<!-- Revision 83 (026g-rev83), released 2026-12-04 13:39 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3143 fix(bots): isolate thread-local FALLS_CLOSED across concurrent maps
+- TODO: #3144 match-server: poll concurrent bot matches across worker threads
+- TODO: #3145 lobby-server: cap PvB team size via SRP_PVB_MAX_TEAM_SIZE (default 8)
+- TODO: #3146 PvB slot protection: anti-AFK, zero-activity kick, cooldown, reward floor
+- TODO: #3147 Isolate PvP from bot matches via async non-blocking bot workers
+- TODO: #3148 Site: FFA versions by their share, plain first
+- TODO: #3141 Medkits: the orange one heals all of the pain, the yellow one half again
+- TODO: #3140 Calculator: built-in regeneration in the healing section
+- TODO: #3149 Pilgrim vest, container and pants buffs
+- TODO: #3153 Three grades a rolled kind
+- TODO: #3156 Lobby: the Regeneration box shows when healing starts and how long it takes
+- TODO: #3152 Catch the Artifact: the mode notice in each account's first three matches
+- TODO: #3150 Catch the Artifact: always one artefact
+- TODO: #3159 Three grades: the leftovers of five (a test, wiki tests, comments, notes)
+- TODO: #3160 Settings: Names on minimap
+- TODO: #3161 Black Market Medkit: heals 10 % of the arms and legs
+- TODO: #3155 Sell duplicates: what it sells and keeps, in a tip on hover
+- TODO: #3157 Release: checks in parallel, the site and content builds from their caches, the image cache out of /var/tmp, a precheck
+- TODO: #3162 Stats: a public match counts with 2 players; drop the history note
+- TODO: #3158 Freeze Tag: thaw progress falls when nobody thaws, never resets
+- TODO: #3154 Wiki: supplies page (medicines, boosters, grenades and traps)
+- TODO: #3163 Wiki weapons: how many kits hold each weapon
+- TODO: #3166 Quiet steps +12 %; bot-match drop chance defaults to 1
+- TODO: #3167 Changelog: revisions 81 and 82
+- TODO: #3168 Wiki browser check: the Supplies page in the index
+- TODO: #3171 Kill feed: one line a death (patch 281)
+- TODO: #3172 Stats: record 2-5 player matches, recount past ones once
+- TODO: #3174 Reliability removed from the game
+- TODO: #3173 Reroll: offer every choice there is, up to three
+- TODO: #3175 Wiki: a value and its unit stay on one line
+- TODO: #3170 Wiki index: five tiles a row
+- TODO: #3169 Weapon balance audit: tests over the data, a check row
+- TODO: #3176 Premium copies that are their plain item retired; the shop's bundles gone
+- TODO: #3134 Overdose: the first dose loads nothing (notes, re-kit rows); no fix
+- TODO: #3139 FFA: Arms Race (mode 20)
+- TODO: #1615 Starting release.sh authorizes the release
+- TODO: #3177 Give four backpacks distinct supply and recovery bonuses
+- TODO: #3178 Restore the Black Market Medkit’s original limb healing
+- TODO: #3179 Simplify My room and show wider map previews when voting
+- TODO: #3180 bots: fix skill-1.0 aim error inversion, SMG range floor, and 40+m burst tails
+- TODO: #3181 Fix Arms Race promotion, loadouts and widescreen timer
+
 ## 3 Dec, 08:29 — Game update 82 (update required)
 
 <!-- Revision 82 (026g-rev82), released 2026-12-03 08:29 UTC. -->

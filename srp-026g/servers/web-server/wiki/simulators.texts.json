@@ -582,22 +582,6 @@
 },
 {
 "game": {
-"en": "H&K MP7A1 \"Legend\"",
-"uk": "H&K MP7A1 \"Легенда\"",
-"ru": "H&K MP7A1 \"Легенда\"",
-"de": "H&K MP7A1 \"Legende\"",
-"pl": "H&K MP7A1 \"Legenda\"",
-"sr": "H&K MP7A1 \"Legend\"",
-"cs": "H&K MP7A1 \"Legend\"",
-"hu": "H&K MP7A1 \"Legend\"",
-"fi": "H&K MP7A1 \"Legend\"",
-"be": "H&K MP7A1 \"Легенда\"",
-"hr": "H&K MP7A1 \"Legend\"",
-"pt": "H&K MP7A1 \"Lenda\""
-}
-},
-{
-"game": {
 "en": "H&K UMP45",
 "uk": "H&K UMP45",
 "ru": "H&K UMP45",
@@ -1698,38 +1682,6 @@
 },
 {
 "game": {
-"en": "−2%",
-"uk": "−2%",
-"ru": "−2%",
-"de": "−2%",
-"pl": "−2%",
-"sr": "−2%",
-"cs": "−2%",
-"hu": "−2%",
-"fi": "−2%",
-"be": "−2%",
-"hr": "−2%",
-"pt": "−2%"
-}
-},
-{
-"game": {
-"en": "−4%",
-"uk": "−4%",
-"ru": "−4%",
-"de": "−4%",
-"pl": "−4%",
-"sr": "−4%",
-"cs": "−4%",
-"hu": "−4%",
-"fi": "−4%",
-"be": "−4%",
-"hr": "−4%",
-"pt": "−4%"
-}
-},
-{
-"game": {
 "en": "−6%",
 "uk": "−6%",
 "ru": "−6%",
@@ -2630,7 +2582,7 @@
 {
 "word": "Skhid revision {revision}",
 "places": {
-"revision": "82"
+"revision": "83"
 }
 }
 ]
