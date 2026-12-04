@@ -3233,3 +3233,6 @@ va	name	source	ret_cleanup	result
 0x00300f40	survarium::victory_item_core::deactivate	manual	4	none; its state exited; with [stack+4] 1 (a drop): the carrier's inventory +178h 0, a core event, into the container its carrier's use node is on (vfn +B8h) or else into the world at his feet (vfn +B4h, 0x301096), the kit's modifiers, the statistics, +8 0 last (0x301125)
 0x00246630	survarium::victory_item::drop	manual	0	none; victory_item_core::drop 0x300E50 (insert at the user's feet), 0x2464F0, the hand model (+2E0h) out of the scene
 0x002dac00	survarium::base_player::initialize	manual	16	ECX the player, the spawn's (player::respawn 0x1F2540 from the respawn rule's spawn 0x316E70; ret 10h at 0x2DAF4F): entry ESP+4 the time (+324h, +328h), the kit set up from the profile (setup_from_profile 0x2DADBB), then slot 7's gun, else slot 10's, taken in hand (0x2DADC6..0x2DAE44); nothing returned
+0x001fb660	survarium::game_world::process_world_events	manual	4	
+0x002d0a60	survarium::game_world_core::push_world_event	manual	0	
+0x00237070	survarium::game_world_ui::reset_match_state	manual	0	

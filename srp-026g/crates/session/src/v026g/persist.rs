@@ -521,6 +521,13 @@ impl SqliteGameRepository {
     pub fn version(&self) -> Result<i64, PersistError> {
         schema_version(&self.connection)
     }
+
+    /// Counts the public matches of two to five accounts written before
+    /// two were enough, once in the database's life
+    /// ([`history::recount_few_players`]); `None` when it was done before.
+    pub fn recount_few_players_once(&mut self) -> Result<Option<history::Recount>, PersistError> {
+        history::recount_few_players(&mut self.connection)
+    }
 }
 
 /// The `g26_meta` key the one-off pay-back of the silver-only release

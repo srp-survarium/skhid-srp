@@ -4030,3 +4030,4 @@ va	status	ref_021d	name
 0x00320400	inferred-medium		survarium::create_body_part
 0x00329e00	inferred-medium		survarium::body_part::body_part
 0x00246630	inferred-high		survarium::victory_item::drop [descriptive]
+0x00237070	inferred-medium		survarium::game_world_ui::reset_match_state [descriptive]

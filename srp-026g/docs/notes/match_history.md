@@ -139,7 +139,12 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
 - A public match's eligibility, set when it is written (`history::Eligibility`): `counted`, or why
   not: `with_bots` (a bot played; it moved no rating either), `few_players` (fewer than 2 accounts
   in it, leavers and late joiners counted; the owner, 2026-12-04: "count all matches with at least 2
-  ppl, just not bot matches"; it was 6 until then, and the matches written before keep theirs),
+  ppl, just not bot matches"; it was 6 until then. The `few_players` matches of 2 to 5 accounts
+  written before are counted again once, at srp's first start with it, `g26_meta`
+  `few_players_recounted` (`history::recount_few_players`): neither the play time without the
+  warm-up nor whether a snapshot was trusted is kept, so the longer of the match's length and its
+  longest line must be 5 minutes or more, and a line must have a score, kill or death; a match
+  that falls short stays `few_players`. Counted, it is added to the totals as a new one is),
   `short` (under 5 minutes of play, the warm-up left out), `no_result` (no snapshot of it was
   trusted: it has no winner and no numbers, and the rewards paid for none). Every public match is
   served; only counted ones go into totals, favourites, days, top lists and best scores. A player
@@ -223,7 +228,7 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
 ## Matches of before the history
 
 The history began with revision 68 (2026-11-20 16:57 UTC). The matches of before it that a kept
-recording gives (`*.srprec`, `SRP_RECORD_DIR`: every match of six players or more) are made again
+recording gives (`*.srprec`, `SRP_RECORD_DIR`: every match of six players or more then; of two or more since 2026-12-04) are made again
 from it, the owner's go of 2026-11-27 ("can we collect older stats too?"), and added to srp.db once,
 marked `recording`.
 
