@@ -155,8 +155,8 @@ package survarium.controls
       protected var _revealed:RevealedPlaces = RevealedPlaces.NONE;
 
       // The players' names by place (setPlayerNames: the Tab list's rows, id the place, which is an
-      // icon's player_id) and whether they show over the icons (namesShown: the Tab map while Alt is
-      // held, the exe's patch 82). The corner minimap is never told: no names.
+      // icon's player_id) and whether they show over the icons (namesShown, HUD.showMapNames: the Tab
+      // map by Alt and "Names on map", the corner minimap by "Names on minimap").
       protected var _names:Object = {};
 
       protected var _namesShown:Boolean = false;

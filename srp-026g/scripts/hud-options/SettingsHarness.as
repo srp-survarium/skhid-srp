@@ -35,9 +35,9 @@ package
     // pass" or "SETTINGS RESULT fail: ...". No game or server.
     public class SettingsHarness extends Sprite
     {
-        private static const NAMES:Array = ["srp_hide_scores", "srp_map_names"];
+        private static const NAMES:Array = ["srp_hide_scores", "srp_map_names", "srp_minimap_names"];
         // Each name's label in a row of check.sh's texts.
-        private static const LABELS:Array = [1, 13];
+        private static const LABELS:Array = [1, 13, 50];
         // The hit marker list's three choices in a row of check.sh's texts.
         private static const HIT_CHOICES:Array = [0, 35, 36];
         // "Start oxygen tank on respawn" (patch 252): its setting and its label's row of check.sh's texts.
@@ -723,8 +723,8 @@ package
             require(near(tank.x, c._setter_invite.x)
                 && near(tank.y, menu.y + 2 * stock.step),
                 when + ": the tank's checkbox at Friends' edge under the note's row (" + tank.x + "," + tank.y + ")");
-            // Names on map (the last box) with the map's rows, over Static minimap
-            var right:Array = [heading, cross, hits, boxes[0], c._setter_static_show_quests, boxes[1], c._setter_static_minimap,
+            // Names on map and Names on minimap (the last boxes) with the map's rows, over Static minimap
+            var right:Array = [heading, cross, hits, boxes[0], c._setter_static_show_quests, boxes[1], boxes[2], c._setter_static_minimap,
                 c._setter_static_minimap_position, fov];
             // the weapon view's button under the field of view, once the exe has answered (patch 219)
             var weaponButton:* = content.getChildByName("_srp_weapon_view");
@@ -775,7 +775,7 @@ package
                 + Number(theirs.color).toString(16) + ", size " + mine.size + " / " + theirs.size + ", font " + mine.font + " / "
                 + theirs.font + ", filters " + fov.textField.filters.length + " / " + language.filters.length + ")");
             require(near(cross.y - heading.y, stock.rightFirst), when + ": the crosshair list under the heading as Crosshair's first control was");
-            var steps:Array = [cross, hits, boxes[0], c._setter_static_show_quests, boxes[1], c._setter_static_minimap];
+            var steps:Array = [cross, hits, boxes[0], c._setter_static_show_quests, boxes[1], boxes[2], c._setter_static_minimap];
             for (i = 1; i < steps.length; ++i)
             {
                 require(near(steps[i].y - steps[i - 1].y, stock.step), when + ": the HUD rows a step apart (" + steps[i].name + ")");

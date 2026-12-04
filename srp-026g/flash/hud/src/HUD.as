@@ -1555,17 +1555,19 @@ package
          this.crosshair.setDamage(size,delay,killed,debug);
       }
       
-      // The Settings' hit marker list, "Hide player scores", "Hidden crosshair" and "Names on map" (exe
-      // patch 83, told at once and again at each change, as numbers; docs/notes/hide-hit-markers-scores.md):
-      // the crosshair's hit markers (Crosshair.HIT_MARKERS_*: all, the kill's only, none); the Tab list
-      // shows the players' names only; no aiming cross; the Tab map's names shown, Alt hiding them.
-      public function srp_hud_options(hitMarkers:uint, hideScores:uint, hideCrosshair:uint, mapNames:uint) : void
+      // The Settings' hit marker list, "Hide player scores", "Hidden crosshair", "Names on map" and "Names
+      // on minimap" (exe patch 83, told at once and again at each change, as numbers;
+      // docs/notes/hide-hit-markers-scores.md): the crosshair's hit markers (Crosshair.HIT_MARKERS_*: all,
+      // the kill's only, none); the Tab list shows the players' names only; no aiming cross; the Tab
+      // map's names shown, Alt hiding them; the corner minimap's names shown.
+      public function srp_hud_options(hitMarkers:uint, hideScores:uint, hideCrosshair:uint, mapNames:uint, minimapNames:uint) : void
       {
          this.crosshair.hitMarkers = hitMarkers;
          this._scoresHidden = hideScores != 0;
          this.showScores();
          this.crosshair.crosshairHidden = hideCrosshair != 0;
          this._mapNamesAlways = mapNames != 0;
+         this._minimapNames = minimapNames != 0;
          this.showMapNames();
       }
 
@@ -1598,6 +1600,7 @@ package
       {
          this.player_list.players.addPlayersList(_players);
          this.tabMinimap.setPlayerNames(_players);
+         this.minimap.setPlayerNames(_players);
       }
 
       // The Tab map's names over the player icons, shown while Alt is held (the exe's patch 82 tells
@@ -1609,13 +1612,17 @@ package
          this.showMapNames();
       }
 
-      // Alt held (patch 82) and "Names on map" (patch 83), as last told.
+      // Alt held (patch 82), "Names on map" and "Names on minimap" (patch 83), as last told.
       private var _mapNamesAlt:Boolean = false;
       private var _mapNamesAlways:Boolean = false;
+      private var _minimapNames:Boolean = false;
 
+      // Each map's names over its player icons (Minimap.namesShown): the Tab map's by Alt and "Names on
+      // map", the corner minimap's by "Names on minimap" alone (Alt is the Tab map's).
       private function showMapNames() : void
       {
          this.player_list.minimap.namesShown = this._mapNamesAlt != this._mapNamesAlways;
+         this.minimap.namesShown = this._minimapNames;
       }
       
       public function list_update_player(_player:Object) : void

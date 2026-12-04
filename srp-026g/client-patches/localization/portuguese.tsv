@@ -4255,6 +4255,7 @@ st_srp_mic_test_playing	Reproduzindo %1$s
 st_srp_mic_test_recording	Gravando %1$s
 st_srp_microphone	Microfone
 st_srp_microphone_default	Padrão
+st_srp_minimap_names_option	Nomes no minimapa
 st_srp_mode_artefact_hunt	Caça ao Artefato
 st_srp_mode_blackout	Pegue a Bateria: blecaute
 st_srp_mode_catch_the_battery	FFA: Pegue o artefato
