@@ -179,6 +179,8 @@ for file in "${files[@]}"; do
         -w '%{stderr}%{http_code} %{size_download}\n' "$url" 2>"$work/get" || true; } | sha256sum | cut -d' ' -f1)
     [[ $(tail -n 1 "$work/get") == "200 $size" && $got == "$sha" ]] ||
         die "GET $url gave $(tail -n 1 "$work/get") (status, bytes) with sha256 $got, not 200 $size with $sha"
+    # Checked whole: build-server-db asks it for its first bytes only.
+    remember_url "$sha" "$size" "$url"
     say "$name: $url gives it (200, sha256 $sha)" >&2
     printf '%s\t%s\n' "$name" "$url"
 done
