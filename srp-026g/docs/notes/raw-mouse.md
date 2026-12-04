@@ -71,7 +71,10 @@ The rules that the code and the check follow. Code: the Rust patch `raw_mouse`
   Windows for the mouse's raw input for it (RegisterRawInputDevices: usage page 1, usage 2, no
   flags), once: SDL's recipe for Windows (`WIN_RawInputThread`). A poll takes every WM_INPUT of
   that window off its thread's queue (PeekMessageW, GetRawInputData, DefWindowProcA), so it has
-  all that came up to the poll, as the device's state had. Packets sent to the game's own window
+  all that came up to the poll, as the device's state had. It asks the queue's bits first
+  (GetQueueStatus's high word, QS_RAWINPUT) and peeks only while a WM_INPUT is in the queue: under
+  Wine an empty PeekMessageW is a server call and a pass over the driver's events, at every poll
+  of every frame, where the bits are read from memory. Packets sent to the game's own window
   would wait for the main thread's next frame: up to a frame late, and stalled with it.
 - **What the game gets** is what DirectInput gave it: the mouse's own counts (no pointer
   acceleration), the wheel at 120 a notch, the buttons in DirectInput's order (left, right,
