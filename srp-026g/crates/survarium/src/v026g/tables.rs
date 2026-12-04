@@ -216,8 +216,7 @@ pub fn check(data: &GameData) -> Result<(), GameDataError> {
 /// `name`, as [`Dictionary::item_named`] finds it).
 pub type Named = (&'static str, &'static str);
 
-/// Every item this crate's code names: the starter kit and stash, the
-/// bundles' contents. Each is
+/// Every item this crate's code names: the starter kit and stash. Each is
 /// looked up by name when used, and one the dictionary lacks would be
 /// skipped there, or panic: [`check`] refuses data that lacks any.
 pub fn named_items() -> Vec<Named> {
@@ -232,23 +231,21 @@ pub fn named_items() -> Vec<Named> {
             .iter()
             .map(|&name| ("loadouts::STARTER_STASH", name)),
     );
-    for bundle in &super::shop_offers::BUNDLES {
-        named.extend(
-            bundle
-                .items
-                .iter()
-                .map(|&(name, _)| ("shop_offers::BUNDLES", name)),
-        );
-    }
     named
 }
 
-/// Of `named`, those `dictionary` lacks, each as `<where> <name>`, once.
+/// Of `named`, those `dictionary` lacks or has retired ([`super::dictionary::Item::retired_for`]:
+/// what the code gives must be in the game), each as `<where> <name>`, once.
 pub fn lacking(dictionary: &Dictionary, named: &[Named]) -> Vec<String> {
     let mut lacking: Vec<String> = named
         .iter()
-        .filter(|(_, name)| dictionary.item_named(name).is_none())
-        .map(|(place, name)| format!("{place} {name}"))
+        .filter_map(|&(place, name)| match dictionary.item_named(name) {
+            None => Some(format!("{place} {name}")),
+            Some(item) if item.retired_for.is_some() => {
+                Some(format!("{place} {name} (retired: srp_retired)"))
+            }
+            Some(_) => None,
+        })
         .collect();
     lacking.dedup();
     lacking
@@ -355,7 +352,7 @@ mod tests {
     fn the_items_the_code_names_are_in_the_data() {
         let named = named_items();
         assert!(named.contains(&("loadouts::STARTER", "tt_33")));
-        assert!(named.contains(&("shop_offers::BUNDLES", "vss_premium")));
+        assert!(named.contains(&("loadouts::STARTER_STASH", "ppsh")));
         assert_eq!(lacking(Dictionary::shared(), &named), Vec::<String>::new());
         assert_eq!(check(super::super::game_data::shared()), Ok(()));
     }
@@ -367,24 +364,35 @@ mod tests {
         let mut dictionary = Dictionary::shared().clone();
         dictionary
             .items
-            .retain(|item| !matches!(item.name.as_str(), "tt_33" | "vss_premium"));
+            .retain(|item| !matches!(item.name.as_str(), "tt_33" | "ppsh"));
         let missing = lacking(&dictionary, &named_items());
         assert_eq!(
             missing,
             [
                 "loadouts::STARTER tt_33",
-                "shop_offers::BUNDLES vss_premium"
+                "loadouts::STARTER_STASH ppsh"
             ]
         );
         let error = lacking_error("server-game-data.db", &missing).to_string();
         assert!(
             error.contains(
                 "server-game-data.db lacks what srp's code names: loadouts::STARTER tt_33, \
-                 shop_offers::BUNDLES vss_premium."
+                 loadouts::STARTER_STASH ppsh."
             ),
             "{error}"
         );
         assert!(error.contains("srp-game-data build"), "{error}");
+    }
+
+    /// An item the code names that the data has retired refuses the start too: nothing gives
+    /// one.
+    #[test]
+    fn an_item_the_code_names_that_is_retired_is_refused() {
+        let named = [("loadouts::STARTER", "vss_premium"), ("loadouts::STARTER", "vss")];
+        assert_eq!(
+            lacking(Dictionary::shared(), &named),
+            ["loadouts::STARTER vss_premium (retired: srp_retired)"]
+        );
     }
 
     /// A shop camouflage in a folder no faction sells from refuses the

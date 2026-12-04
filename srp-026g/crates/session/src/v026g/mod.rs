@@ -218,6 +218,21 @@ impl GameAccounts {
         let mut dirty = HashSet::new();
         for (account_id, mut account) in loaded {
             let kept = account.clone();
+            // A copy no longer in the game: its plain item, before the rules
+            // below judge the item (`items_rules::retired_items_to_plain`).
+            let made_plain = items_rules::retired_items_to_plain(&mut account);
+            if !made_plain.is_empty() {
+                let list: Vec<String> = made_plain
+                    .iter()
+                    .map(|made| format!("item {} {}->{}", made.item_id, made.old, made.new))
+                    .collect();
+                log::info!(
+                    "0.26g account {account_id}: {} item(s) of a retired copy made their plain \
+                     item: {}",
+                    made_plain.len(),
+                    list.join(", ")
+                );
+            }
             // Saved up to release 68: a scope's record held a variant's dict
             // id. Each takes its scope's own, before the repairs judge it.
             let rewritten = items_rules::scope_records_to_own_ids(&mut account);
@@ -905,6 +920,93 @@ mod tests {
         assert!(store.is_dirty(5));
         assert_eq!(store.flush(), 1);
         assert_eq!(repository.get(5).unwrap().active_kit, 1);
+    }
+
+    /// The owner, 2026-12-04: a copy no longer in the game is its plain item
+    /// after the load, with its id, its modifications (the copy's bonuses and
+    /// a rolled one), its camouflage (on the jacket: the test data's guns
+    /// take none), its kit's place and a preset's slot;
+    /// one owned beside its plain item makes two of it. The account is
+    /// written again, and a second load changes nothing.
+    #[test]
+    fn a_retired_copy_is_its_plain_item_after_the_load() {
+        use survarium::v026g::dictionary::Dictionary;
+        use survarium::v026g::golden;
+        use survarium::v026g::lobby::FULL_CONDITION;
+        use survarium::v026g::modifications::{self, Modifications};
+
+        let dictionary = Dictionary::shared();
+        let dict = |name: &str| dictionary.item_named(name).unwrap().dict_id;
+        let slot_of = |dict_id: u16| {
+            (0..account::KIT_SLOTS).find(|&slot| dictionary.fits(dict_id, slot as u8)).unwrap()
+        };
+        let (vss, jacket) = (dict("vss"), dict("bm_torso_4"));
+        let takes = modifications::item_mods(vss).unwrap().modifications;
+        let rolled = Modifications::shared()
+            .modifications
+            .iter()
+            .find(|row| row.drop_weight > 0.0 && takes & (1 << row.kind) != 0)
+            .unwrap()
+            .id;
+        let mut account = Account::new("Alice");
+        let plain = account.add_item(vss, FULL_CONDITION);
+        let copy = account.add_item(dict("vss_premium"), FULL_CONDITION);
+        let camo = account.add_item(dict("camo_city"), FULL_CONDITION);
+        let camouflage = account::Upgrade {
+            id: camo,
+            a: dict("camo_city").into(),
+            value: 0,
+            param: modifications::CAMO_SLOT,
+        };
+        {
+            let item = account.item_mut(copy).unwrap();
+            assert_eq!(item.modifications, [(golden::SILVER_BONUS, false)]);
+            item.modifications.push((rolled, false));
+        }
+        let piece = account.add_item(dict("bm_torso_4_premium"), FULL_CONDITION);
+        account.item_mut(piece).unwrap().upgrades = vec![camouflage];
+        let bonuses = account.item(piece).unwrap().modifications.clone();
+        assert_eq!(bonuses.len(), 2);
+        let (gun_slot, piece_slot) = (slot_of(vss), slot_of(jacket));
+        account.kits[0].slots[gun_slot] = Some(KitSlot { item_id: copy, count: 1 });
+        account.kits[0].slots[piece_slot] = Some(KitSlot { item_id: piece, count: 1 });
+        let mut preset = presets::Preset::EMPTY;
+        preset.kits[0][gun_slot] = Some(presets::PresetSlot {
+            item_id: copy,
+            dict_id: dict("vss_premium"),
+            count: 1,
+        });
+        account.presets[1] = Some(preset);
+        let mut repository = MemoryGameRepository::default();
+        repository.save(5, &account).unwrap();
+
+        let store = GameAccounts::with_repository(Box::new(repository.clone())).unwrap();
+        let loaded = store.get(5).unwrap().locked().clone();
+        let gun = loaded.item(copy).unwrap();
+        assert_eq!(gun.dict_id, vss);
+        assert_eq!(gun.modifications, [(golden::SILVER_BONUS, false), (rolled, false)]);
+        assert_eq!(loaded.item(plain).unwrap().dict_id, vss);
+        assert_eq!(loaded.inventory.iter().filter(|item| item.dict_id == vss).count(), 2);
+        let jacket_now = loaded.item(piece).unwrap();
+        assert_eq!((jacket_now.dict_id, &jacket_now.modifications), (jacket, &bonuses));
+        assert_eq!(jacket_now.upgrades, [camouflage]);
+        assert_eq!(loaded.kits[0].slots[gun_slot], Some(KitSlot { item_id: copy, count: 1 }));
+        assert_eq!(loaded.kits[0].slots[piece_slot], Some(KitSlot { item_id: piece, count: 1 }));
+        let kept = loaded.presets[1].as_ref().unwrap().kits[0][gun_slot].unwrap();
+        assert_eq!((kept.item_id, kept.dict_id), (copy, vss));
+        assert!(
+            loaded
+                .inventory
+                .iter()
+                .all(|item| dictionary.item(item.dict_id).unwrap().retired_for.is_none())
+        );
+        assert!(store.is_dirty(5));
+        assert_eq!(store.flush(), 1);
+
+        // Loaded again: nothing to change, nothing written.
+        let again = GameAccounts::with_repository(Box::new(repository.clone())).unwrap();
+        assert_eq!(*again.get(5).unwrap().locked(), loaded);
+        assert!(!again.is_dirty(5));
     }
 
     /// An item of `cfg_name`'s config, owned by `account`, worn in `slot`

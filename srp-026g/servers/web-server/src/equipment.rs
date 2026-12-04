@@ -463,7 +463,7 @@ pub(crate) fn pieces() -> Vec<(&'static Item, &'static ItemParams, &'static Armo
     let mut rows: Vec<_> = armour::all()
         .iter()
         .filter_map(|armour| {
-            let item = dictionary.item(armour.dict_id)?;
+            let item = dictionary.item(armour.dict_id).filter(|item| item.retired_for.is_none())?;
             let group = Group::of(item.category)?;
             Some((
                 item,

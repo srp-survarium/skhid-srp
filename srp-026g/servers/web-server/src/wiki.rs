@@ -282,7 +282,7 @@ pub(crate) fn file(path: &str) -> Option<(&'static str, &'static [u8])> {
 }
 
 /// The items of a weapons page's row (its text after `id="`): its id is the weapon's config
-/// (`wpn_ak_74m`), which a golden copy has of its own (`wpn_ak_74n_premium`).
+/// (`wpn_ak_74m`), which a golden copy has of its own (`wpn_sr3m_premium`).
 fn config_items<'a>(dictionary: &'a Dictionary, row: &str) -> impl Iterator<Item = &'a Item> {
     let config = format!(
         "gameplay/items/weapons/{}.options",
@@ -400,7 +400,7 @@ mod tests {
     fn each_weapon_shows_how_many_kits_hold_it() {
         let dictionary = Dictionary::shared();
         let ak = dictionary.item_named("ak_74m").unwrap().dict_id;
-        let golden = dictionary.item_named("ak_74n_premium").unwrap().dict_id;
+        let golden = dictionary.item_named("sr3m_premium").unwrap().dict_id;
         let body = weapons(Lang::En, &[(ak, 1234), (golden, 7)].into_iter().collect());
         let rows = body.matches("<details class=\"weapon\" id=\"").count();
         assert!(rows > 100, "{rows}");
@@ -421,8 +421,8 @@ mod tests {
             badge[..badge.find('<').unwrap()].to_owned()
         };
         assert_eq!(count("wpn_ak_74m"), "1,234");
-        assert_eq!(count("wpn_ak_74n_premium"), "7");
-        assert_eq!(count("wpn_ak_74n"), "0");
+        assert_eq!(count("wpn_sr3m_premium"), "7");
+        assert_eq!(count("wpn_sr3m"), "0");
         // A row is one item's, none counted twice (the tests' archive lacks Skhid's new items).
         let unlike: Vec<(&str, usize)> = body
             .split("<details class=\"weapon\" id=\"")
