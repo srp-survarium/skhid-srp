@@ -466,6 +466,10 @@ PROFILE_SIZE, KIT_STRIDE, KIT_SLOTS, ITEMS, ITEM = 0x4634, 0x704, 0x98, 0x1568, 
 MEMORY_IAT, WRITE_IAT = 0x870164, 0x870108
 SPAWN_GUN, SPAWN_DONE = 0x2DADC0, 0x2DAE52
 SAVE_SITE, SAVE_AFTER, LOAD_SITE, LOAD_AFTER = 0x2DAF70, 0x2DAF76, 0x2DB4CF, 0x2DB4D5
+RESTORED_SITE, RESTORED_AFTER = 0x2DB7F3, 0x2DB7F9   # pickup.animation_restored (base_player::deserialize)
+FIND_HOLDER = 0x392530                               # find_object_holder: ECX begin, ESI end, EDI &object
+TREE = 0xE850
+RECOIL_DRIVER, SHAKE_DRIVER, LOOK_DRIVER = 0x2E3840, 0x2E39B0, 0x2FBF90
 REMOVE_SITE, REMOVE_AFTER, KILLED, KILLED_PAST = 0x2DA790, 0x2DA796, 0x2DA3DF, 0x2DA3E5
 CLIENT, OPTIONS_HOLDER = 0x33000000, 0x34000000
 RESERVED, CAPACITY, OWN_ROUNDS = 195, 30, 90
@@ -983,7 +987,7 @@ def gun_cases(run, players, registry, time_rule, check):
     # 190700 ms): the world it loads has that copy in those hands (its animation tree names it), so
     # the reinstall takes that copy and no other idle copy of the same gun.
     rejoined = players[11]
-    rejoined_inventory, _, _ = run.racer(rejoined, 11, game_world, registry, 71_000)
+    rejoined_inventory, rejoined_own, _ = run.racer(rejoined, 11, game_world, registry, 71_000)
     run.remove(rejoined)
     run.spawn(rejoined, 71_000)
     second = run.slot(rejoined_inventory, SLOT7) - 0x10
@@ -999,6 +1003,163 @@ def gun_cases(run, players, registry, time_rule, check):
     check("... and the rollback to before the second spawn reinstalls the copy that first spawn's pick had, "
           "not the other idle copy of the gun", run.slot(rejoined_inventory, SLOT7) == second + 0x10,
           f"{run.slot(rejoined_inventory, SLOT7) - 0x10:#x}, {second:#x} wanted, {copy:#x} the other")
+    extra = players[12]
+    extra_inventory, _, _ = run.racer(extra, 12, game_world, registry, 75_000)
+    hands_cases(run, check, killer, inventory, rejoined, rejoined_inventory, rejoined_own, copy, second,
+                (extra, extra_inventory))
+
+
+# ---- the hands' animation tree after a load from this game's own history (pickup.animation_restored) ----
+
+def animation_tree(run, player, hands):
+    """A player's mixing tree as capture_state keeps it: its holders (the player, role 0, and `hands`,
+    role 1) and its nodes: the player's pose, the hands' pose (+30h), a recoil driver (+8h the gun's),
+    a shake driver (+10h the gun's) and the look driver (+8h the player's). {tree, nodes}."""
+    tree, holders = run.allocate(0x40), run.allocate(2 * 0x88)
+    run.word(tree, 1)
+    run.word(tree + 0x18, holders)
+    run.word(tree + 0x24, 2)
+    for i, (who, role) in enumerate(((player, 0), (hands, 1))):
+        run.word(holders + 0x88 * i + 0x80, who)
+        run.emu.mem_write(holders + 0x88 * i + 0x84, bytes([role, 0, 0, 0]))
+    nodes, previous = [], tree + 4
+    for posed, role, driver, roles in ((player, 0, None, (0xFF, 0xFF)), (hands, 1, None, (0xFF, 0xFF)),
+                                       (player, 0, (8, hands, RECOIL_DRIVER), (2, 0xFF)),
+                                       (player, 0, (0x10, hands, SHAKE_DRIVER), (0xFF, 1)),
+                                       (player, 0, (8, player, LOOK_DRIVER), (1, 0xFF))):
+        node = run.allocate(0x60)
+        run.word(node, 0xA23EEC)
+        run.word(node + 0x30, posed)
+        if driver:
+            run.word(node + driver[0], driver[1])
+            run.word(node + driver[0] + 4, driver[2])
+        run.emu.mem_write(node + 0x5D, bytes([role, *roles]))
+        run.word(previous, node)
+        previous = node + 0x34
+        nodes.append(node)
+    run.word(player + TREE, tree)
+    return {"tree": tree, "nodes": nodes}
+
+
+def hands_bound(run, player):
+    """The invariant the engine's animation relies on: every object the tree animates for the hands
+    (a holder of role 1, a pose of role 1, a driver's object other than the player) is the held
+    object, and the game's own lookup (find_object_holder) finds the held object's holder."""
+    tree, held = run.read(player + TREE), run.read(player + HELD)
+    holders, count = run.read(tree + 0x18), run.read(tree + 0x24)
+    hands = {run.read(holders + 0x88 * i + 0x80) for i in range(count) if run.read(holders + 0x88 * i + 0x84, 1)}
+    node, nodes = run.read(tree + 4), []
+    while node:
+        nodes.append(node)
+        node = run.read(node + 0x34)
+    for node in nodes:
+        if run.read(node + 0x5D, 1):
+            hands.add(run.read(node + 0x30))
+        for at in (8, 0x10):
+            if run.read(node + at) not in (0, player):
+                hands.add(run.read(node + at))
+    end = holders + 0x88 * count
+    cell = run.allocate(4)
+    run.word(cell, held)
+    found = run.call(FIND_HOLDER, regs={ctb.UC_X86_REG_ECX: holders, ctb.UC_X86_REG_ESI: end,
+                                        ctb.UC_X86_REG_EDI: cell})
+    return hands == {held} and found != end
+
+
+def restored(run, player, resolves=0):
+    """base_player::deserialize past deserialize_state: pickup.animation_restored with its frame's fifth
+    argument (1: a world read from the network, which resolve_links binds)."""
+    frame = run.allocate(0x40)
+    run.word(frame + 0x18, resolves)
+    run.weapon_calls = []
+    run.lohook(RESTORED_SITE, RESTORED_AFTER, {ctb.UC_X86_REG_EBX: player, ctb.UC_X86_REG_EBP: frame})
+
+
+def read_held(run, player, inventory):
+    """The native reader's held object: slot 7's gun, set_user'd."""
+    gun = run.slot(inventory, SLOT7) - 0x10
+    run.word(player + HELD, gun)
+    run.word(player + PENDING, gun)
+    run.word(gun + 8, player)
+    return gun
+
+
+def hands_cases(run, check, killer, inventory, rejoined, rejoined_inventory, rejoined_own, copy, second, extra):
+    """After every rollback the held gun is its tree's, whichever copy the load installed."""
+    # (b) A third pick of one copy within the history's reach: the oldest is no longer remembered. The
+    # killer's copy (cooked first) is in his hands while place 11's respawns take back its own, then
+    # idle again when place 11's rollback looks for one.
+    run.load(killer, record(slot7=(70_000, 1)))
+    check("(the killer's rollback takes back the copy his pick had)", read_held(run, killer, inventory) == copy)
+    run.remove(rejoined)
+    run.spawn(rejoined, 73_000)
+    run.remove(rejoined)
+    run.spawn(rejoined, 74_000)
+    run.load(killer, record())
+    read_held(run, killer, inventory)
+    run.load(rejoined, record(slot7=(71_000, 1)))
+    gun = read_held(run, rejoined, rejoined_inventory)
+    tree = animation_tree(run, rejoined, second)
+    unbound = not hands_bound(run, rejoined)
+    restored(run, rejoined)
+    check("a copy's third pick in reach: the rollback naming its first gets another copy (the oldest pick "
+          "is not remembered), and its tree, which names the copy then in hands, is bound to it",
+          gun not in (second, -0x10) and unbound and hands_bound(run, rejoined), f"{gun:#x}, {second:#x}")
+    nodes = tree["nodes"]
+    check("... the drivers' methods and the player's halves kept",
+          run.read(nodes[2] + 0xC) == RECOIL_DRIVER and run.read(nodes[3] + 0x14) == SHAKE_DRIVER and
+          run.read(nodes[4] + 8) == rejoined and run.read(nodes[4] + 0xC) == LOOK_DRIVER and
+          run.read(nodes[0] + 0x30) == rejoined)
+    taken = gun                                   # the other copy, now in place 11's hands
+
+    # (a) A handover read in the wrong order: place 6 (read first) held `taken` at the restored time; it
+    # is in place 11's hands now (read after), so place 6's load cannot have it and installs another.
+    run.load(killer, record(slot7=(70_000, 1)))
+    gun = read_held(run, killer, inventory)
+    animation_tree(run, killer, taken)
+    unbound = not hands_bound(run, killer)
+    restored(run, killer)
+    bound_first = hands_bound(run, killer)
+    run.load(rejoined, record())
+    own = read_held(run, rejoined, rejoined_inventory)
+    animation_tree(run, rejoined, own)
+    restored(run, rejoined)
+    check("a handover read in place order: the first place's exact copy is still the later place's, it "
+          "gets another and its tree is bound to it; the later place's own gun back, its tree untouched",
+          gun not in (taken, -0x10) and unbound and bound_first and own == rejoined_own
+          and hands_bound(run, rejoined), f"{gun:#x}, {taken:#x}")
+
+    # (c) No idle copy of the gun: a fresh one is cooked in the load and bound.
+    run.remove(rejoined)
+    run.spawn(rejoined, 75_000)
+    other, other_inventory = extra
+    queries = len(run.queries)
+    run.load(other, record(slot7=(75_000, 1)))
+    fresh = read_held(run, other, other_inventory)
+    animation_tree(run, other, second)
+    restored(run, other)
+    check("no idle copy of the gun: the load cooks a fresh one, and its tree is bound to it",
+          len(run.queries) == queries + 1 and fresh not in (copy, second, -0x10) and hands_bound(run, other),
+          f"{fresh:#x}")
+
+    # A world read from the network: resolve_links binds its tree (its fifth argument 1); nothing here.
+    tree = animation_tree(run, other, second)
+    restored(run, other, resolves=1)
+    check("a world from the network: its tree left to resolve_links",
+          run.read(run.read(tree["tree"] + 0x18) + 0x88 + 0x80) == second)
+
+    # The hands' state not this game's own (no gun held while its restored tree animates one): a crash
+    # that says so, never a tree animating an object nobody holds.
+    animation_tree(run, other, second)
+    run.word(other + HELD, 0)
+    frame = run.allocate(0x40)
+    try:
+        run.span(RESTORED_SITE, RESTORED_AFTER, {ctb.UC_X86_REG_EBX: other, ctb.UC_X86_REG_EBP: frame})
+        stopped = False
+    except Exception:
+        stopped = True
+    check("a restored tree animating a gun while nothing is in hands: the game stops, the log says why",
+          stopped and any("which hold no gun" in line for line in run.lines))
 
 
 if __name__ == "__main__":

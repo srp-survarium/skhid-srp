@@ -7557,3 +7557,11 @@ va	name	location	role	basis
 0x0039f690	vostok::animation::mixing::n_ary_tree::set_object_transform	entry ESP+8	points to the 4x4 matrix (the held item's: float4x4 identity 0x33390, 0x2D903F)	observed
 0x002e0d00	survarium::weapon_core::set_sprint_animation_to_wait_for	entry ESP+4 / ESP+8	the weapon_core; the sprint clip index (0 forward, 2 right, 4 left), by the sprint state's selected_animations 0x33656C and the sprint landing 0x343CCA	observed
 0x003a1830	vostok::animation::mixing::n_ary_tree::emit_lexeme_ended_events [descriptive]	at 0x3A1882..0x3A19AA	for each node it is given, every subscriber of a channel named "\x03" (whose animated-object filter matches) gets an event of type 2 (time_event_animation_lexeme_ended): the channel on_sprint_animation_ended listens to	observed
+0x00395690	vostok::animation::animation_player::resolve_links	ECX	points to the tree pointer (animation player+E100h)	observed
+0x00395690	vostok::animation::animation_player::resolve_links	entry ESP+4	the animation player (player+750h)	observed
+0x002d7d90	survarium::base_player::resolve_animated_object	ECX	the player (bound in its animation player's +E0E8h)	observed
+0x002d7d90	survarium::base_player::resolve_animated_object	entry ESP+4	the role (u8)	observed
+0x002d7d00	survarium::base_player::resolve_weight_driver	ECX	the player	observed
+0x002d7d00	survarium::base_player::resolve_weight_driver	entry ESP+8	the role (u8)	observed
+0x002d7d40	survarium::base_player::resolve_time_driver	ECX	the player	observed
+0x002d7d40	survarium::base_player::resolve_time_driver	entry ESP+8	the role (u8)	observed

@@ -380,9 +380,9 @@ section) and the place's pickup record (the player state's head, read before the
     tree's first animation state and node; get_object_transform (0x2D9089 -> 0x3B19B2) read the
     node's zeroed state pointer. Of 246 records reinstalled in that game, this was the only one
     with another copy than its pick had. A copy now keeps the picks it went to (`Served`: the
-    latest two), and a rollback takes back the copy that had its pick. Still open: a copy another
-    place took within the rollback's reach, if that place's player state is read after its
-    first holder's (the first holder then gets another copy).
+    latest two), and a rollback takes back the copy that had its pick. That alone left other
+    ways to another copy (`weapon_pickup.md`, "The hands' animation tree"); since then the
+    restored tree is bound to whichever copy is in the hands, as the game binds a world's.
 
 ### The battery in the hands (built 2026-12-03, not played)
 

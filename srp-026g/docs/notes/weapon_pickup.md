@@ -838,6 +838,53 @@ over `vostok/pickup.rs` (`drawn_gun`, `gun_name`) and `vostok/ui.rs`
   `check_localization_026g.py`, the carry Ruffle harness
   (`scripts/artefact-carry/check.sh`) on the rebuilt hud movie.
 
+## The hands' animation tree (2026-12-05)
+
+The engine's animation needs, after every load, the object in a player's hands to be one of the
+objects its mixing tree animates. set_object_transform (0x39F690) and get_object_transform (0x39F360)
+find an object's holder with a plain search (find_object_holder 0x392530) that returns the end when
+there is none: tick_animations' write of the hands' transform each tick (0x2D902A, an identity from
+0x33390) then lands 64 bytes past the holders, over the tree's first animation state and node, and a
+read copies 64 bytes from there (the live 0x648efcd0, read of 0 at 0x3B19B2, `arms-race.md`).
+
+- **A world's tree** is bound by the game: base_player::deserialize calls resolve_links (0x395690,
+  at 0x2DB882) when its fifth argument is set, which is the history item's +C0BB9h, set by
+  game_state_history_item::deserialize (0x325134) and cleared by clear_buffers (0x324BCB): an item
+  read from a world. resolve_links binds every holder (+80h, by its role +84h), every node's posed
+  object (+30h, by +5Dh) and its weight and time drivers (+8h/+0Ch by +5Eh, +10h/+14h by +5Fh)
+  through base_player's resolvers: role 0 the player, else the held object (0x2D7D90), the drivers
+  from the held object's vtable +8Ch and +90h (0x2D7D00, 0x2D7D40). It also re-resolves the clips,
+  thresholds and clip times, which a local tree does not need.
+- **A rollback's tree** (an item of this game's own) is not bound: capture_state (0x395AF0) cloned
+  it with the objects' addresses, deserialize_state (0x395B50) restores the clone. Stock never needs
+  more: a registry id names one object for the match. Patch 85 makes the reserved ids name copies,
+  and a load installs the copy its rules give: the one its pick had ([`Served`], the latest two
+  picks), else the first idle copy of the recipe, else a fresh cook. So the held copy can differ
+  from the one the history's tree names: a respawn retaking its own copy (the live crash), a copy
+  another place took within the history's reach and whose player state is read after (places are
+  read in order), a copy's third pick, a stray copy, no idle copy. In each the tree animated a copy
+  nobody holds (no user), and the hands' transform went past its holders.
+- **The bind** (`pickup.animation_restored`, 0x2DB7F3: after deserialize_state and the held
+  object's read 0x2DB654, before its activate 0x2DB80D): for a tree of this game's own, every
+  holder of the hands' role, posed object and driver object that names another object than the
+  held one is set to the held gun, as resolve_links would; the drivers' methods are kept (the two
+  are copies of one recipe, one class: the same driver functions), no clip, threshold or time is
+  touched. Pointers only, never in a world: every game computes the same. A tree that animates an
+  object in the hands while they hold no gun is not this game's own state: the game stops with a
+  log line (`panic`), never an animation of an object nobody holds.
+- **Pick history** (`Served`) no longer keeps the engine safe; it keeps the copy every client
+  that did not roll back has (rev47's 0x5bfde2e7: another copy split the clients).
+- 83Lb41's three crashes (2026-11-01, 0x298252: a weapon sound event read a cleared user's +116h,
+  each after a rollback re-installed a replacement pickup's old gun, before any pick history): a
+  re-installed copy that was not the history tree's left the tree animating a copy with no user,
+  which fits; the route from the tree's events to that copy's sound handler is not traced and the
+  dumps had no heap: likely the same class, not proven.
+- Checked in `check_arms_race_026g.py` (Unicorn, the reconcile and the hook run whole over
+  made-up trees): after each load the held gun is the tree's (the game's own find_object_holder
+  finds it) for a copy's third pick, a handover read in place order, a fresh cook; a world's tree
+  is left to resolve_links; a tree animating a gun in empty hands stops the game. Without the hook
+  the first three fail. Not run in a game.
+
 ## The facts the install was built from (read in the exe)
 
 - **Snapshot record.** A 12-byte record (`weapon_pickup::Record`) after the

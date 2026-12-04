@@ -373,6 +373,12 @@ impl ItemId {
         ItemId(item.address())
     }
 
+    /// An object an engine field names by its address (an animation
+    /// tree's): compared, never read through.
+    pub(in crate::vostok) fn named(address: u32) -> ItemId {
+        ItemId(address)
+    }
+
     /// Its address, for the log.
     pub fn address(self) -> u32 {
         self.0
