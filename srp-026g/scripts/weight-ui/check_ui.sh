@@ -36,7 +36,7 @@ if [[ -n ${SHOTS:-} ]]; then
     done
 else
     harness_display 960x720
-    HARNESS_TIMEOUT=60 harness_run ruffle.log -p low --width 960 --height 720 "$harness_name.swf"
+    HARNESS_TIMEOUT=60 harness_run ruffle.log -p low --width 960 --height 720 "${@:5}" "$harness_name.swf"
 fi
 wait_for ruffle.log "$result_tag RESULT" 600 || true
 harness_stop

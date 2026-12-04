@@ -57,7 +57,7 @@ pub struct Rates {
     spending: f32,
     /// The weight's node on S19 (`m_spending_speed_modifier`, 0x329B20: `max_carried_weight_spending_speed_modifier` x t).
     weight: f32,
-    /// S67 (`stamina_spending_speed_skill_modifier`), a factor after S19.
+    /// S67 from the skill tree and equipped items, applied after S19 and its weight penalty.
     skill: f32,
     /// S3 (`stamina_regeneration_speed_modifier`): the kit's float and its items' nodes (1102-1104, the defect 4060); the
     /// record saves no node on index 3 (serialize 0x329310).
@@ -83,7 +83,7 @@ impl Rates {
         Self {
             spending: modifiers[index("stamina_spending_speed")] + items("stamina_spending_speed_modifier"),
             weight: survarium::v026g::item_params::player().max_carried_weight_spending_speed_modifier * t,
-            skill: modifiers[index("stamina_spending_speed_skill")],
+            skill: modifiers[index("stamina_spending_speed_skill")] + items("stamina_spending_speed_skill_modifier"),
             regeneration: modifiers[index("stamina_regeneration_speed")] + items("stamina_regeneration_speed_modifier"),
         }
     }

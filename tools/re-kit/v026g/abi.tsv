@@ -1178,7 +1178,7 @@ va	name	source	ret_cleanup	result
 0x002c6f90		auto	0	
 0x002c7250		auto	4	
 0x002c75b0		auto	8	
-0x002c83e0		auto	8	
+0x002c83e0	survarium::dictionary_item_params::load	manual	8	loads the item parameters, including all 68 modifier floats from the cooked config
 0x002c8850		auto	0	
 0x002c88d0		auto	4	
 0x002c89a0		auto	4	
