@@ -2189,7 +2189,7 @@ package survarium.controls
       }
 
       // The rules duplicates() keeps, in plain words, a line each.
-      private static const SELL_DUPLICATES_TIP:Array = ["st_srp_inventory_sell_duplicates_tip_sells","st_srp_inventory_sell_duplicates_tip_kept","st_srp_inventory_sell_duplicates_tip_loadout","st_srp_inventory_sell_duplicates_tip_fitted"];
+      private static const SELL_DUPLICATES_TIP:Array = ["st_srp_inventory_sell_duplicates_tip_kept","st_srp_inventory_sell_duplicates_tip_sells","st_srp_inventory_sell_duplicates_tip_loadout","st_srp_inventory_sell_duplicates_tip_fitted"];
 
       // Its text's width and the row's right end, the window's margin as the compare box's from its
       // left; its middle at the compare box's square's (the box without its label; the square sits in

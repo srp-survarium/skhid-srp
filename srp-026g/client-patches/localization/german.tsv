@@ -4119,9 +4119,9 @@ st_srp_inventory_search_tip_level_example	+10 +11
 st_srp_inventory_sell_duplicates	Duplikate verkaufen
 st_srp_inventory_sell_duplicates_ask	Zu verkaufende Gegenstände: %1$s
 st_srp_inventory_sell_duplicates_tip_fitted	Gegenstände mit Tarnung, Armstreifen oder Anbauteilen werden nie verkauft.
-st_srp_inventory_sell_duplicates_tip_kept	Kopien mit <gold>goldenem Namen</gold> bleiben immer.
+st_srp_inventory_sell_duplicates_tip_kept	<gold>Goldene</gold> Gegenstände bleiben immer.
 st_srp_inventory_sell_duplicates_tip_loadout	Ausgerüstete Gegenstände und solche in einem Loadout werden nie verkauft.
-st_srp_inventory_sell_duplicates_tip_sells	Hast du eine Kopie eines Gegenstands mit <gold>goldenem Namen</gold>, werden seine anderen Kopien verkauft.
+st_srp_inventory_sell_duplicates_tip_sells	Hast du einen <gold>goldenen</gold> Gegenstand, werden seine nicht-<gold>goldenen</gold> Kopien verkauft.
 st_srp_item_props_mps	m/s
 st_srp_key_bindings	Belegung
 st_srp_key_hold	%s halten

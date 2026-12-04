@@ -43,7 +43,7 @@ package
 
       private static const SCOPE_ITEM:int = 16;
 
-      private static const TIP_KEYS:Array = ["st_srp_inventory_sell_duplicates_tip_sells","st_srp_inventory_sell_duplicates_tip_kept","st_srp_inventory_sell_duplicates_tip_loadout","st_srp_inventory_sell_duplicates_tip_fitted"];
+      private static const TIP_KEYS:Array = ["st_srp_inventory_sell_duplicates_tip_kept","st_srp_inventory_sell_duplicates_tip_sells","st_srp_inventory_sell_duplicates_tip_loadout","st_srp_inventory_sell_duplicates_tip_fitted"];
 
       // frames a condition is waited for at most
       private static const PATIENCE:int = 600;
@@ -383,7 +383,7 @@ package
                at++;
             }
          }
-         require(parts.length == 5 && golden.length == 0,what + ": the gold name in gold, nothing else (" + (parts.length - 1) / 2 + " marks; wrong: " + golden.join(" ") + ")");
+         require(parts.length == 7 && golden.length == 0,what + ": the word gold in gold (three of them), nothing else (" + (parts.length - 1) / 2 + " marks; wrong: " + golden.join(" ") + ")");
          require(field.numLines == want.length,what + ": one line each (" + field.numLines + ")");
          var shape:Rectangle = renderer.getBounds(tipLayer);
          trace("SELLTIP " + what + " tip " + Math.round(shape.width) + "x" + Math.round(shape.height) + " at " + Math.round(shape.x) + "," + Math.round(shape.y));
