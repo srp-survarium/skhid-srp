@@ -23,7 +23,8 @@
 //!   - `carrier` (the default): `WalkGrid::path_where_reaching` with the carrier's reach, no sprint and no jump above the
 //!     standing jump (`Tactics::carrier_reach`: `RouteFilter::open().without_sprint(Some(STANDING_JUMP_M))`);
 //!   - `all`: the same search with the grid's own reach (`Reach::FULL`);
-//!   - `walk`: a body that only holds FORWARD, standing: the cell's Walk links a walk climbs (`WalkGait::Any`), its Drop
+//!   - `walk`: a body that only holds FORWARD, standing: the cell's Walk links a walk climbs (`WalkGait::Any`) and no walk
+//!     tick is marked not to walk (`WalkGrid::walk_marked`), its Drop
 //!     links (walked off), and every off-mesh link whose press is the standing walk-off (`Takeoff::WalkOff`: a walked bridge
 //!     is a `GapJump` link, `controlled::walked_bridge`); no jump, no sprint, no crouch, and no press that lets go of the walk
 //!     key (`Takeoff::Release`) (a search of this tool's own, by length).
@@ -756,25 +757,50 @@ fn off_link_of(grid: &WalkGrid, a: NodeId, b: NodeId, kind: LinkKind) -> Option<
     all[all.partition_point(|l| l.from < a)..].iter().take_while(|l| l.from == a).find(|l| l.to == b && l.kind == kind).copied()
 }
 
-/// Whether a body holding FORWARD alone, standing, takes a link of `kind`: `press` the off-mesh link's own when the link is one,
-/// `gait` a cell Walk link's ([`WalkGrid::link_gait`]). An off-mesh link of any kind is walked when its press is the standing
-/// walk-off ([`Takeoff::WalkOff`]: a walked bridge is a GapJump, `controlled::walked_bridge`); every other press is a key the body
-/// does not press (a jump, a sprint, a crouch) or lets go of the walk key partway ([`Takeoff::Release`]). A cell link: a Walk a
-/// walk climbs ([`WalkGait::Any`]) and a Drop (walked off); a cell Jump is pressed.
-fn forward_takes(kind: LinkKind, gait: Option<WalkGait>, press: Option<Takeoff>) -> bool {
-    match (press, kind) {
-        (Some(press), _) => matches!(press, Takeoff::WalkOff),
-        (None, LinkKind::Walk) => gait == Some(WalkGait::Any),
-        (None, LinkKind::Drop) => true,
-        (None, LinkKind::Jump | LinkKind::GapJump | LinkKind::GapDrop) => false,
+/// What a link asks of a body's keys, as the grid stores it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Keys {
+    /// An off-mesh link, by its stored press.
+    Pressed(Takeoff),
+    /// A cell's Walk link, by its gait ([`WalkGrid::link_gait`]).
+    Walk(Option<WalkGait>),
+    /// A cell's Walk link no walk tick of the client walks ([`WalkGrid::walk_marked`]: kept as a floor's only way in or back).
+    MarkedWalk,
+    /// A cell's Drop link: walked off.
+    Drop,
+    /// A cell's Jump link: pressed.
+    Jump,
+}
+
+/// Whether a body holding FORWARD alone, standing, takes a link that asks `keys`. An off-mesh link of any kind is walked when its
+/// press is the standing walk-off ([`Takeoff::WalkOff`]: a walked bridge is a GapJump, `controlled::walked_bridge`); every other
+/// press is a key the body does not press (a jump, a sprint, a crouch) or lets go of the walk key partway ([`Takeoff::Release`]).
+/// A cell link: a Walk a walk climbs ([`WalkGait::Any`]) and is not marked (the exe holds a walking body on a marked one: Fort
+/// day 4 #143636 -> #144255, `plan/nv4-queries.md`), and a Drop (walked off); a cell Jump is pressed.
+fn forward_takes(keys: Keys) -> bool {
+    match keys {
+        Keys::Pressed(press) => matches!(press, Takeoff::WalkOff),
+        Keys::Walk(gait) => gait == Some(WalkGait::Any),
+        Keys::Drop => true,
+        Keys::MarkedWalk | Keys::Jump => false,
+    }
+}
+
+/// What the grid's link `a` -> `b` of `kind` asks of the keys ([`Keys`]); a GapJump or GapDrop with no off-mesh link of its kind
+/// (none in a built grid) as a Jump.
+fn keys_of(grid: &WalkGrid, a: NodeId, b: NodeId, kind: LinkKind) -> Keys {
+    match (off_link_of(grid, a, b, kind), kind) {
+        (Some(link), _) => Keys::Pressed(link.press),
+        (None, LinkKind::Walk) if grid.walk_marked(a, b) => Keys::MarkedWalk,
+        (None, LinkKind::Walk) => Keys::Walk(grid.link_gait(a, b)),
+        (None, LinkKind::Drop) => Keys::Drop,
+        (None, LinkKind::Jump | LinkKind::GapJump | LinkKind::GapDrop) => Keys::Jump,
     }
 }
 
 /// [`forward_takes`] of the grid's link `a` -> `b` of `kind`.
 fn walks(grid: &WalkGrid, a: NodeId, b: NodeId, kind: LinkKind) -> bool {
-    let press = off_link_of(grid, a, b, kind).map(|link| link.press);
-    let gait = if press.is_none() && kind == LinkKind::Walk { grid.link_gait(a, b) } else { None };
-    forward_takes(kind, gait, press)
+    forward_takes(keys_of(grid, a, b, kind))
 }
 
 /// The `walk` search: A* over the links [`walks`] takes, by their length (heuristic: the straight distance), at most
@@ -966,28 +992,28 @@ mod tests {
     fn a_forward_walk_takes_walks_drops_and_walked_off_links_and_no_press() {
         use mapdata::PressLead;
         let lead = PressLead::from_metres(0.3);
-        // Cell links: a Walk by its gait, a Drop, never a Jump.
-        assert!(forward_takes(LinkKind::Walk, Some(WalkGait::Any), None));
-        assert!(!forward_takes(LinkKind::Walk, Some(WalkGait::SprintOrJump), None));
-        assert!(!forward_takes(LinkKind::Walk, Some(WalkGait::Crouch), None));
-        assert!(forward_takes(LinkKind::Drop, None, None));
-        assert!(!forward_takes(LinkKind::Jump, None, None));
-        // Off-mesh links by their press: a walked bridge (a GapJump walked off) and a walked-off GapDrop are taken; a pressed,
-        // sprinted, crouched or let-go one is not.
-        for kind in [LinkKind::GapJump, LinkKind::GapDrop, LinkKind::Drop, LinkKind::Jump] {
-            assert!(forward_takes(kind, None, Some(Takeoff::WalkOff)), "{kind:?} walked off");
-            for press in [
-                Takeoff::Press(lead),
-                Takeoff::Sprint(lead),
-                Takeoff::SprintHeld(lead),
-                Takeoff::Slow { lead, steps: 2 },
-                Takeoff::Climb,
-                Takeoff::WalkOffCrouched,
-                Takeoff::Release { at: lead, crouched: false },
-                Takeoff::Release { at: lead, crouched: true },
-            ] {
-                assert!(!forward_takes(kind, None, Some(press)), "{kind:?} {press:?}");
-            }
+        // Cell links: a Walk by its gait and never a marked one, a Drop, never a Jump.
+        assert!(forward_takes(Keys::Walk(Some(WalkGait::Any))));
+        assert!(!forward_takes(Keys::Walk(Some(WalkGait::SprintOrJump))));
+        assert!(!forward_takes(Keys::Walk(Some(WalkGait::Crouch))));
+        assert!(!forward_takes(Keys::Walk(None)));
+        assert!(!forward_takes(Keys::MarkedWalk));
+        assert!(forward_takes(Keys::Drop));
+        assert!(!forward_takes(Keys::Jump));
+        // Off-mesh links (of any kind) by their press: a walked bridge (a GapJump walked off) and a walked-off GapDrop are taken; a
+        // pressed, sprinted, crouched or let-go one is not.
+        assert!(forward_takes(Keys::Pressed(Takeoff::WalkOff)));
+        for press in [
+            Takeoff::Press(lead),
+            Takeoff::Sprint(lead),
+            Takeoff::SprintHeld(lead),
+            Takeoff::Slow { lead, steps: 2 },
+            Takeoff::Climb,
+            Takeoff::WalkOffCrouched,
+            Takeoff::Release { at: lead, crouched: false },
+            Takeoff::Release { at: lead, crouched: true },
+        ] {
+            assert!(!forward_takes(Keys::Pressed(press)), "{press:?}");
         }
     }
 
