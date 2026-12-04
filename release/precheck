@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# usage: release/precheck
+#
+# What stopped releases near their end, in minutes and before the long builds: run it in a worktree
+# of origin/main before a release (and any time of the day); then the release's own builds. Three
+# checks of tools/check, at once (a pass on the same inputs is not run again):
+#   build-content   the content of release/content.tsv, a quick build (--slow; with the steps' cache
+#                   a minute or two): the manifest's order (#3135 at 82: a text read a config the
+#                   manifest makes later), the value types (#3110 at 81), every check of the build
+#   selftest        the exe patches' self-test (~2 min), as release.sh runs it: the re-kit tables it
+#                   reads (#3137 at 82), every byte change declared, every hook's ABI
+#   bot-map-keys    mapdata's digests against the last release's (#3136 at 82: a Cargo.lock entry
+#                   renamed every bot map's built files)
+# Exit status: tools/check's (0 all passed, 1 one failed).
+here=$(dirname "$(readlink -f "$0")")
+exec "$here/../tools/check" build-content selftest bot-map-keys

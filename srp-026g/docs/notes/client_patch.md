@@ -3737,7 +3737,8 @@ equality.
   0x234880 (after patch 113) forgets what was told: the next frame, after initialize_match set
   the hud's game type, tells it again.
 - **The messages.** `game_world_ui.welcome` 0x23B36A (after patch 88; EDI the hud): mode 8 has no
-  welcome text (0x23B339's compares, patch 53's stub), so the hook shows the dictionary's
+  welcome text (0x23B339's compares, patch 53's stub), so the hook (`mode_welcome.rs`, every srp
+  mode's start line since 2026-12-04: Artifact Hunt's and Catch the Artifact's too) shows the dictionary's
   `st_start_match_welcome_message_8` (translate_text 0x1FF0F0), its `%1$s` the target, by the
   movie's `root.set_parameterized_message(text, 21h, 14h, 6000)`, as the game's
   show_parametrized_message 0x2375C0 invokes it for a key. The end is seen in the hud state at

@@ -53,13 +53,13 @@ pub const JUMP_MARGIN: f32 = 5.0;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rates {
     /// S19 (`stamina_spending_speed_modifier`) less the weight's node: the kit's float (its skills) and its worn items' nodes
-    /// (the modifications 1160-1164, the defect 4110, and the items' own defaults).
+    /// (the modifications 1162-1164, the defect 4110, and the items' own defaults).
     spending: f32,
     /// The weight's node on S19 (`m_spending_speed_modifier`, 0x329B20: `max_carried_weight_spending_speed_modifier` x t).
     weight: f32,
     /// S67 (`stamina_spending_speed_skill_modifier`), a factor after S19.
     skill: f32,
-    /// S3 (`stamina_regeneration_speed_modifier`): the kit's float and its items' nodes (1100-1104, the defect 4060); the
+    /// S3 (`stamina_regeneration_speed_modifier`): the kit's float and its items' nodes (1102-1104, the defect 4060); the
     /// record saves no node on index 3 (serialize 0x329310).
     regeneration: f32,
 }

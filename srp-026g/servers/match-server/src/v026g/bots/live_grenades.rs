@@ -397,7 +397,7 @@ pub struct KitPockets {
     /// Each kit's technical skills (client patch 180, modifier 47 `technical_skills::MODIFIER` of the profile's kit),
     /// in the same order; a kit past the list has none.
     skills: Vec<technical_skills::Skills>,
-    /// Each kit's glove grenade throw-time modifier (`srp_grenade_throw_time_modifier`, `#2999`, mods `1420..1424`),
+    /// Each kit's glove grenade throw-time modifier (`srp_grenade_throw_time_modifier`, `#2999`, mods `1422..1424`),
     /// in the same order; a kit past the list has `0.0`.
     throw_time: Vec<f32>,
     in_use: KitIndex,
@@ -547,7 +547,7 @@ impl KitPockets {
             .take(kits.len())
             .map(|kit| technical_skills::Skills::parse(kit.modifiers[technical_skills::MODIFIER]).unwrap_or_default())
             .collect();
-        // Glove grenade throw-time modifier (`srp_grenade_throw_time_modifier`, `#2999`, mods `1420..1424`).
+        // Glove grenade throw-time modifier (`srp_grenade_throw_time_modifier`, `#2999`, mods `1422..1424`).
         let throw_time = profile
             .kits
             .iter()

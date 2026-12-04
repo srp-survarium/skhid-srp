@@ -405,7 +405,7 @@ try {
     };
     const [a0, b0] = await ups();
     assert.equal(a0, b0, 'the same weapon and setup, the same climb');
-    assert.match(await evaluate("[...document.querySelectorAll('.sim-setup[data-side=\"1\"] .gmrow[data-key=\"mod-9-weapon\"] .gstep')].map(b=>b.textContent).join()"), /^−2%,.*,−10%$/, 'the five strengths, no defect');
+    assert.match(await evaluate("[...document.querySelectorAll('.sim-setup[data-side=\"1\"] .gmrow[data-key=\"mod-9-weapon\"] .gstep')].map(b=>b.textContent).join()"), /^(−\d+%,)+−10%$/, 'its strengths, no defect');
     await strongest(1, 'mod-9-weapon');
     const [a1, weapon] = await ups();
     assert.ok(a1 === a0 && weapon < b0, `the weapon's modification lowers B's climb only (${weapon} < ${b0})`);
@@ -421,11 +421,13 @@ try {
     await setRow(0, 'aim', 'hip');
     assert.equal(await parts(), '0.2° 5° 2° 25.2° 0.2° 0° 0° 0.2°', 'A\'s aim is A\'s');
     // The weapon's Dispersion (2020..2024, dispersion/base_dispersion x
-    // max(0, 1 + sum)): its own row, five strengths, the base spread alone.
+    // max(0, 1 + sum)): its own row, its three strengths (2022..2024 since the
+    // three grades of 2026-12-04; a calculator built from earlier data has five),
+    // the base spread alone.
     const dispersion = 'mod-3-weapon';
     assert.equal(await evaluate(`document.querySelector('${row(1, dispersion)} .glabel').firstChild.textContent`), 'Dispersion, weapons:', 'the game\'s name, the weapon\'s row');
     assert.ok((await evaluate(`document.querySelector('${row(1, dispersion)} .glabel').textContent`)).includes('all of the spread fully aimed'), 'its card says what it scales');
-    assert.equal(await evaluate(`[...document.querySelectorAll('${row(1, dispersion)} .gstep')].map(b=>b.textContent).join()`), '−2%,−4%,−6%,−8%,−10%', 'the five strengths');
+    assert.match(await evaluate(`[...document.querySelectorAll('${row(1, dispersion)} .gstep')].map(b=>b.textContent).join()`), /^(−2%,−4%,)?−6%,−8%,−10%$/, 'its strengths');
     await strongest(1, dispersion);
     assert.equal(await parts(), '0.2° 5° 2° 25.2° 0.18° 0° 0° 0.18°', 'fully aimed, B\'s whole spread −10%; A\'s as it was');
     await setRow(1, 'aim', 'hip');

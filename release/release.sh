@@ -410,11 +410,13 @@ say "working in $work"
 # cancels it). ENDED: with $ENDING, the matches the stop ended, and
 # ENDED_KINDS of which kinds (--end-bot-and-private-matches).
 phase=preflight start=0 end=0 image_tagged=0 maint_planned=0 go_given=0 ENDED='' ENDED_KINDS=''
+run_start=$(date +%s)
 
 clock() { date -u -d "@$1" +%H:%M:%S; }
 span() { local s=$1; printf '%d:%02d' $((s / 60)) $((s % 60)); }
-# The clock: to (or past) the planned time; with --no-maintenance the time
-# since the go.
+# The clock: before the go, the time since the run started (each step's
+# length in the log); then to (or past) the planned time; with
+# --no-maintenance the time since the go.
 progress() {
     local s
     if ((end == 0 && start != 0)); then
@@ -422,7 +424,7 @@ progress() {
         return
     fi
     if ((end == 0)); then
-        say "== $*"
+        say "== [$(clock "$(date +%s)") UTC, $(span $(($(date +%s) - run_start))) since the start] $*"
         return
     fi
     s=$((end - $(date +%s)))
@@ -1627,19 +1629,20 @@ if ((!test_server)) && ! ITEM_TABLES=$(item_tables_bin 2>"$work/item-tables.log"
     problem "the item tables' tool (srp-item-tables) did not build: $(tail -n 3 "$work/item-tables.log" | tr '\n' ' ')"
 fi
 
-# The site's pages rebuilt (about 2 min), last in the preflight so far, and
-# only when nothing of it failed (the self-test, when it ended, too): a
-# real run with a problem stops anyway.
+# The site's pages rebuilt (9 to 13 min; seconds when release/build-site's
+# cache has them: the same commit, list and patch), last in the preflight so
+# far, and only when nothing of it failed (the self-test, when it ended,
+# too): a real run with a problem stops anyway. The dry run builds them too
+# (here, nothing players see): a failure shows then, and the real run that
+# follows takes them from the cache.
 selftest_poll
 if ((site_stale)); then
     build_site=("$BUILD_SITE" --tree "$work/site")
     if [[ -n $resources ]]; then build_site+=(--with "$resources"); fi
-    if ((DRY_RUN)); then
-        say "  [dry run] would rebuild the Maps tab and the calculator (about 2 min; the patches from ~/.cache/skhid-release/patches/, else downloaded) in a worktree of ${main_commit:0:7}: ${build_site[*]}"
-    elif ((${#problems[@]})); then
+    if ((${#problems[@]})); then
         say "  note     the Maps tab and the calculator: not rebuilt, as the preflight has ${#problems[@]} problem(s) already"
     else
-        say "  ...      rebuilding the Maps tab and the calculator (release/build-site, about 2 min; its log: $work/build-site.log)"
+        say "  ...      rebuilding the Maps tab and the calculator (release/build-site, 9 to 13 min, seconds from its cache; its log: $work/build-site.log)"
         site_start=$(date +%s)
         if ! git -C "$REPO" worktree add --quiet --detach "$work/site" "$main_commit" 2>"$work/build-site.log"; then
             problem "the Maps tab and the calculator: no worktree to rebuild them in: $(tr '\n' ' ' <"$work/build-site.log")"
@@ -1689,14 +1692,6 @@ if [[ -n $main_commit ]]; then
                     for (p in main) if (!(p in live)) print "ADDED     " p; else if (main[p] != live[p]) print "CHANGED   " p
                     for (p in live) if (!(p in main)) print "only live " p
                 }' "$work/src-main.sha256" "$work/src-live.sha256" | LC_ALL=C sort -k2)
-            # The dry run rebuilds nothing: the pages a real run rebuilds
-            # (and its source carries), as changed all the same.
-            if ((site_stale && DRY_RUN)); then
-                for page in "${SITE_PAGES[@]}"; do
-                    code_report+="${code_report:+$'\n'}CHANGED   ${page#srp-026g/}/ (a real run rebuilds it)"
-                done
-                code_report=$(LC_ALL=C sort -k2 <<<"$code_report")
-            fi
             code_changes=$(grep -cE '^(ADDED|CHANGED)' <<<"$code_report" || true)
             if ((code_changes)); then
                 okay "server code: $code_changes file(s) of main differ from the live tree:"

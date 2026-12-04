@@ -13,8 +13,9 @@ package
    // count, a return's whole ms, x, y, ms left of each lying artefact, the carried count and each
    // carrier's place). Checks the row under the timer (a circle a lying artefact), both minimaps
    // (Artifact Hunt's artefact point a lying one, the carriers' icons marked, the local arrow ringed
-   // while he carries), the pickup offer in this mode, that calls outside the contract change
-   // nothing, and that another mode after it shows none of it. Each shown state is held while
+   // while he carries), the pickup offer in this mode, the mode notice (told shown) below the row,
+   // that calls outside the contract change nothing, and that another mode after it shows none of
+   // it. Each shown state is held while
    // check.sh takes its screenshot ("CATCH SHOT <name>"). Ends with "CATCH RESULT pass" or
    // "CATCH RESULT fail: ...".
    public class CatchHudHarness extends Sprite
@@ -30,6 +31,16 @@ package
 
       private static const HOLD:int = 2500;
       private static const SETTLE:int = 800;
+      private static const NOTICE:String =
+         "FFA: Catch the Artifact\nFind the artifact and hold it: the first to hold it for 3 minutes in total wins!";
+
+      // The hud's mode notice (survarium.modes.ModeNotice), a child of its root.
+      private function notice() : *
+      {
+         for(var i:int = 0; i < hud.numChildren; i++)
+            if(getQualifiedClassName(hud.getChildAt(i)) == "survarium.modes::ModeNotice") return hud.getChildAt(i);
+         return null;
+      }
 
       public function CatchHudHarness()
       {
@@ -76,8 +87,9 @@ package
 
       private function matchStart() : void
       {
-         hud.set_localization_data({st_pickup_item:"Pick up (E)"});
+         hud.set_localization_data({st_pickup_item:"Pick up (E)",st_srp_hud_catch_artifact_start:NOTICE});
          hud.reset();
+         hud.mode_notice(true);
          hud.set_game_type(19);
          hud.set_minimap_props({map:"level_01"});
          hud.show_game_info(true);
@@ -164,6 +176,11 @@ package
             check(m.rings == "2" && t.rings == "2" && !m.local,"the carrier (place 2) marked on both maps, the viewer not (" + describe() + ")");
             check(hud.contextInfo.visible && hud.contextInfo.contextText.text == "Pick up (E)",
                "the pickup offer shows in this mode: " + hud.contextInfo.contextText.text);
+            var mode:* = notice();
+            check(mode != null && mode.visible && mode.label.text.split("\r").join("\n") == NOTICE,
+               "the mode notice told shown: " + (mode == null ? "none" : mode.label.text));
+            check(mode != null && mode.label.getBounds(stage).top >= hud.catchRow.getBounds(stage).bottom,
+               "the mode notice below the row's circles");
          },function():void { hud.show_player_list(true); hud.show_artefact_offer("st_pickup_item"); });
          shot("you-carry",values(40,40,[[25,-5,42000]],[0,3]),function():void
          {
@@ -207,6 +224,7 @@ package
          var m:Object = minimapState(hud.minimap);
          check(!hud.catchRow.visible && m.objects == "" && m.rings == "" && !m.local,
             "Free for all after it: nothing of the mode (" + describe() + ")");
+         check(!notice().visible,"Free for all after it: no mode notice");
          trace("CATCH RESULT " + (failures.length ? "fail: " + failures.join("; ") : "pass"));
          steps = [];
       }

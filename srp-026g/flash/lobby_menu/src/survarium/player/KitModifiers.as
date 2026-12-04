@@ -20,6 +20,8 @@ package survarium.player
 
       private var _bandagingRank:int;
 
+      private var _metabolismRank:int;
+
       private var _numbLegsRank:int;
 
       private var _takeCoverRank:int;
@@ -69,6 +71,7 @@ package survarium.player
          }
          _painkillerRank = bits & 7;
          _bandagingRank = bits >> 3 & 7;
+         _metabolismRank = bits >> 6 & 7;
          _numbLegsRank = combo & 3;
          _takeCoverRank = combo >> 2 & 3;
          _unflinchingRank = combo >> 4 & 7;
@@ -134,6 +137,12 @@ package survarium.player
       public function get bandagingRank() : int
       {
          return _bandagingRank;
+      }
+
+      // Metabolism (311): 0.5 s a rank off the delay after a hit before a pool regenerates.
+      public function get metabolismRank() : int
+      {
+         return _metabolismRank;
       }
 
       public function get numbLegsRank() : int

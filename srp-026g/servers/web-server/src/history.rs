@@ -126,11 +126,6 @@ fn page_text(lang: Lang) -> Value {
         ("replayFile", lang.t("Download")),
         ("today", lang.t("Daily leaders")),
         ("allTime", lang.t("All time")),
-        ("historySince", lang.t("History since {0}.")),
-        (
-            "historySinceRecorded",
-            lang.t("History since {0}, plus {1} earlier matches made again from their recordings, from {2} on; the matches of before {0} are not all there."),
-        ),
         ("shots", lang.t("Shots fired")),
         ("accuracy", lang.t("Accuracy")),
         ("weapons", lang.t("Weapons")),
@@ -915,13 +910,6 @@ fn answer(
                 "hits": counters.hits,
                 "accuracy": accuracy(counters.shots, counters.hits),
                 "played_s": all.totals.played_ms / 1000,
-                // When the history began, and the matches of before it made
-                // again from their recordings (`srp-history-backfill`).
-                "since": all.live_since,
-                "recorded": (all.recorded > 0).then(|| json!({
-                    "matches": all.recorded,
-                    "since": all.recorded_since,
-                })),
             })
         }
         Endpoint::Clans { by, order, limit } => {
