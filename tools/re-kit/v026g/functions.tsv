@@ -1186,6 +1186,7 @@ va	status	ref_021d	name
 0x002e9d40	reviewed	0x001db4fc	survarium::generic_anomaly_core_cook::query_for_artefacts
 0x002ea0e0	reviewed	0x001db7c8	survarium::generic_anomaly_core_cook::on_artefacts_loaded
 0x002ea100	reviewed	0x001db7df	survarium::generic_anomaly_core_cook::proceed_to_create_resource
+0x002ef410	observed		survarium::animations_registry::append_entry
 0x002f0d30	reviewed	0x001dd182	survarium::character_dispersion_params::load
 0x002f1050	reviewed	0x001dd463	survarium::character_dispersion_skill_influence::load
 0x002f12a0	reviewed	0x001dd64e	survarium::player_stealth::load

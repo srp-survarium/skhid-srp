@@ -14,6 +14,9 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- Arms Race now uses the match's animation registry for precooked ladder weapons. The
+  December 4 [work log](RUST-CLIENT-WORK.md) records the crash reproduction and local tests.
+
 - Freeze Tag now resumes a frozen animation at the thaw tick across rollback
   and snapshot load. The native lifecycle regression and the recorded split
   are documented in the December 2 [work log](RUST-CLIENT-WORK.md).

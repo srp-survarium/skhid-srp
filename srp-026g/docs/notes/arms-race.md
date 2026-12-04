@@ -12,6 +12,19 @@ The rebuilt client passed all 40 native Arms Race cases. The drift harness recog
 saved snapshots as mode 20 and the host and client agreed on all 144 checks. The recorded match
 predates the single-kit and full-pocket changes. The rule tests cover the winning battery strike.
 
+## December 4 playtest
+
+Two separate client faults appeared on promotion. The kill hook took the bullet from a stack
+argument after the game reused its low byte for the headshot flag. The game keeps the original
+bullet in EBP through event dispatch. The hook now reads that register.
+
+In the next recorded match both clients counted the kill at 39600 ms, installed the SVU-A
+at 40700 ms, then crashed in the renderer at 0x1F18C8. The game had loaded the gun's resources
+but assigned animation IDs only for the starter kits. Both the gun's show clip and its
+hands-only show clip resolved to 0xFFFF. Each cooked ladder gun now registers its clips in
+rung order, preserving earlier IDs with the same numbering used for late joins. A switch,
+respawn or snapshot that needs an advanced rung waits for those IDs before using the gun.
+
 ## The owner's answers (2026-12-03)
 
 - **The kit:** "Everyone gets the same kit, also random one, no traps or grenades".
@@ -44,7 +57,7 @@ predates the single-kit and full-pocket changes. The rule tests cover the winnin
 3. The ladder's draw from one pool (his rule): the guns ranked by level, a pistol two lower, cut
    into 15 equal bands, one gun drawn from each (below).
 4. The kit: its armour of its room's levels (his rule, below); bare pieces; every pocket full of
-   medkits and bandages in turn, the medkit first (his rule; the split mine); one kit, the
+   distinct non-damaging pocket items; one kit, the
    player's first with its skills (his rule; which kit's skills mine).
 5. The battery at a respawn: the kit's gun drawn and holstered for it at once (about a second),
    the game's own switch; never a forced swap.
@@ -110,11 +123,10 @@ predates the single-kit and full-pocket changes. The rule tests cover the winnin
     built-in bonuses, no rolled modification.
   - Its pockets **(owner: "pockets should be filled in to available max in arms race")**: every
     pocket the kit's armour and skills open, each as full as it holds (the skills' pocket bonuses
-    counted, `KitLayout::kept`), the plain medkit and the bandages (the dictionary's `medkit` and
-    `bandages`) in turn, the medkit first **(pick)**; no grenade, no trap, no booster, no ration,
-    no artefact. Until 2026-12-04 only the first two pockets were filled (a medkit and the
-    bandages), the others left empty. A stack in several pockets is one item of the profile, as an
-    account's is; its store is what all its pockets hold, `STORE_LIVES` times.
+    counted, `KitLayout::kept`). Draw distinct pocket items without replacement from the match
+    seed. All equipable medical supplies, boosters and grenades with zero splash damage qualify.
+    The match kit clears Toxic Smoke so ordinary smoke stays non-damaging for every player.
+    Each item's store holds `STORE_LIVES` refills.
   - Its gun: the ladder's first, in slot 7; slot 10 empty. Its ammunition: as many clips as the
     kit's ammo bags take, from a store that lasts more lives than a match has
     (`twist::STORE_LIVES`); the ammo crate refills it as any gun.
@@ -232,8 +244,8 @@ predates the single-kit and full-pocket changes. The rule tests cover the winnin
   slot 10 empty. Nothing of the account's items: its stacks are not charged
   (`session::v026g::rewards`: no supplies used), its items pay no bonus.
 - A profile holds at most 69 items and the game does not check it (`static_info.md`): the
-  ladder takes 15 guns and at most 15 ammunitions, the kit at most 7 armour pieces and 2 pocket
-  items: 39 at most.
+  ladder takes 15 guns and at most 15 ammunitions, the kit at most 7 armour pieces and 6 pocket
+  items: 43 at most.
 - The options' srp block carries `{11, 91, [1, (gun dict id u16, ammo dict id u16, gun item u8,
   ammo item u8) x 15]}`: the ladder, which the exe and srp-validate parse once (a profile whose
   items at those indices are not those dict ids is refused by both).

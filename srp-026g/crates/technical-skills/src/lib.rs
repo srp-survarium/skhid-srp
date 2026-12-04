@@ -320,6 +320,11 @@ impl Skills {
         })
     }
 
+    /// Arms Race keeps smoke grenades non-damaging, including for a player who learned Toxic Smoke.
+    pub fn without_toxic_smoke(self) -> Self {
+        Self { toxic_smoke: Rank::default(), ..self }
+    }
+
     /// The packed value of these skills (the tree's sum for them).
     pub fn pack(self) -> f32 {
         let ranks = [
@@ -494,6 +499,7 @@ mod tests {
         assert_eq!(Skills::parse(packed(&[(413, 2)])).unwrap().tank_harness().pockets(), (2, 0));
         assert_eq!(Skills::parse(packed(&[(414, 2), (444, 1)])).unwrap().tank_harness().pockets(), (0, 2));
         assert_eq!(s.toxic_smoke().get(), 3);
+        assert_eq!(s.without_toxic_smoke().pack(), packed(&[(401, 3), (404, 2), (414, 1), (444, 1), (443, 1), (433, 2)]));
         assert!(s.scavenger() && s.bear_trap());
         assert_eq!(s.rearm_ms(), Some(20_000));
         assert_eq!(Skills::parse(packed(&[(433, 1)])).unwrap().rearm_ms(), Some(30_000));

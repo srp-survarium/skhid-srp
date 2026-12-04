@@ -255,18 +255,24 @@ impl Dress {
     }
 }
 
-/// The pocket items every Arms Race kit holds, by the dictionary's names, pocket by pocket: the
-/// plain medkit and the bandages in turn, the medkit first (no grenade, no trap, nothing else: the
-/// owner, 2026-12-03, "no traps or grenades"); every pocket the kit opens full ("pockets should be
-/// filled in to available max in arms race").
-const POCKETS: [&str; POCKET_KINDS] = ["medkit", "bandages", "medkit", "bandages", "medkit", "bandages"];
+/// Stackable items the player can equip in a pocket and use without dealing damage.
+fn pocket_items() -> Vec<u16> {
+    use item_params::ItemClass;
+    let dictionary = Dictionary::shared();
+    dictionary.items.iter()
+        .filter(|item| item.is_stack && dictionary.fits(item.dict_id, super::loadouts::POCKET_SLOTS[0]))
+        .filter(|item| match item_params::item_params(item.dict_id).map(|p| p.class) {
+            Some(ItemClass::Medkit { .. } | ItemClass::Booster) => true,
+            Some(ItemClass::GrenadeSet) => super::weapons::grenade_named(&item.name)
+                .is_some_and(|g| g.splash_max_damage == 0.0 && g.splash_min_damage == 0.0),
+            _ => false,
+        })
+        .map(|item| item.dict_id)
+        .collect()
+}
 
-/// An Arms Race match's equipment: one kit, every player's (the owner, 2026-12-03: "Everyone gets
-/// the same kit, also random one, no traps or grenades"), drawn with the ladder from the match's
-/// seed: the armour of its [`Tier`]'s levels (the room's cap's: 11 to 15, or 5 to 10),
-/// slot by slot as Roulette's ([`super::roulette::BandPool::dressed`]: under a player's carry
-/// limit), each piece whole and bare (no rolled bonus); the [`POCKETS`]; the ladder's first gun.
-/// Every gun of the ladder its [`Dress`].
+/// One seeded kit for the match, with armour of its tier, distinct non-damaging
+/// pocket items and the first ladder gun. Every ladder gun has its own dress.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Race {
     ladder: Ladder,
@@ -278,16 +284,17 @@ pub struct Race {
 impl Race {
     /// The ladder of `tier` ([`draw`]), the kit of its armour levels ([`Tier::armour`]) and the guns' dress ([`Dress::draw`], in the
     /// ladder's order, their modifications from a generator seeded by two rolls), each choice one
-    /// of `below`'s rolls. `None` when the game data has no ladder or no pocket item of [`POCKETS`] ([`check`]).
+    /// of `below`'s rolls. `None` when the game data has no ladder or too few distinct pocket items ([`check`]).
     pub fn draw(tier: Tier, below: &mut impl FnMut(usize) -> usize) -> Option<Self> {
         let ladder = draw(tier, below)?;
         let first = ladder.gun(Gun::FIRST).gun;
         let mut main = candidates(Dictionary::shared(), tier).into_iter().find(|c| c.gun.gun == first)?.gun;
         main.second = None;
-        let mut pockets = [None; POCKET_KINDS];
-        for (pocket, name) in pockets.iter_mut().zip(POCKETS) {
-            *pocket = Some(Dictionary::shared().item_named(name)?.dict_id);
+        let mut pool = pocket_items();
+        if pool.len() < POCKET_KINDS {
+            return None;
         }
+        let pockets = std::array::from_fn(|_| Some(pool.swap_remove(pick(pool.len(), below))));
         let kit = Pool::shared().with_armour(Band::High, tier.armour()).dressed(main, pockets, below);
         let mut rng = Rng::new((pick(1 << 31, below) as u64) << 32 | pick(1 << 31, below) as u64);
         let mut dress = [Dress::default(); GUNS];
@@ -340,15 +347,13 @@ fn check_tier(data: &GameData, tier: Tier) -> Result<(), GameDataError> {
         rolls += 1;
         rolls % n
     };
-    let missing = POCKETS.into_iter().find(|name| Dictionary::shared().item_named(name).is_none());
-    match (Race::draw(tier, &mut below), missing) {
-        (Some(_), None) => Ok(()),
-        (_, Some(name)) => Err(GameDataError(format!("{}: Arms Race: no item named {name}", data.origin))),
-        (None, None) => Err(GameDataError(format!(
-            "{}: Arms Race ({tier:?}): the guns it may draw are {total}, the ladder takes {GUNS}",
-            data.origin
-        ))),
+    let pockets = pocket_items().len();
+    if pockets < POCKET_KINDS {
+        return Err(GameDataError(format!("{}: Arms Race needs {POCKET_KINDS} distinct pocket items, found {pockets}", data.origin)));
     }
+    Race::draw(tier, &mut below).map(|_| ()).ok_or_else(|| GameDataError(format!(
+        "{}: Arms Race ({tier:?}): the guns it may draw are {total}, the ladder takes {GUNS}", data.origin
+    )))
 }
 
 /// The weapon slots and the slot of a weapon 1's rounds.
@@ -399,6 +404,10 @@ pub fn arm(profile: &mut MatchProfile, race: &Race) {
             *kit = MatchKit::new(KIT_NOT_LOADED, kit.id, name, [None; PROFILE_SLOTS], kit.modifiers);
             continue;
         }
+        let technical = &mut kit.modifiers[technical_skills::MODIFIER];
+        if let Some(skills) = technical_skills::Skills::parse(*technical) {
+            *technical = skills.without_toxic_smoke().pack();
+        }
         let mut slots = [None; PROFILE_SLOTS];
         let mut units_of: Vec<(usize, u32)> = Vec::new();
         for (slot, held) in race.kit.slots(&kit.modifiers).into_iter().enumerate() {
@@ -423,7 +432,6 @@ pub fn arm(profile: &mut MatchProfile, race: &Race) {
             }
             slots[slot] = Some((at as u16, u16::try_from(units).unwrap_or(u16::MAX)));
         }
-        // A stack in several pockets (the medkits, the bandages) is one item: its store is theirs.
         for (at, units) in units_of {
             if dictionary.is_stack(items[at].dict_id) {
                 let store = &mut items[at].condition_or_stack;
@@ -649,11 +657,9 @@ mod tests {
 
     /// `profile`'s one loaded kit (its first; the others not loaded and empty) fills every pocket
     /// its layout opens, each as full as the pocket holds (its skills' pocket bonuses counted), the
-    /// medkit and the bandages in turn, the medkit first; the store of each the kit's units in all
-    /// its pockets [`STORE_LIVES`] times.
+    /// items all distinct, each with a store of [`STORE_LIVES`] refills.
     fn one_kit_full_pockets(profile: &MatchProfile) {
         use super::super::loadouts::{self, KitLayout, POCKET_SLOTS};
-        let dictionary = Dictionary::shared();
         let (kit, rest) = profile.kits.split_first().unwrap();
         assert_eq!(kit.state, KIT_USABLE);
         for other in rest {
@@ -666,7 +672,8 @@ mod tests {
             .collect();
         let oxygen = (0..PROFILE_SLOTS as u8).filter_map(held).any(|(item, _)| loadouts::is_oxygen_tank(item.dict_id));
         let layout = KitLayout::new(&worn, &kit.modifiers, oxygen);
-        let named = |name: &str| dictionary.item_named(name).unwrap().dict_id;
+        let eligible = pocket_items();
+        let mut seen = std::collections::BTreeSet::new();
         let pockets: Vec<(u16, u32)> = POCKET_SLOTS.into_iter().filter_map(held).map(|(item, units)| (item.dict_id, u32::from(units))).collect();
         assert!(layout.pockets() > 0);
         let skilled = kit.modifiers[super::super::skills::slot_modifier::POCKET_SLOTS] > 0.0;
@@ -674,23 +681,33 @@ mod tests {
         assert!(!skilled || layout.pockets() > unskilled, "the skills open more: {unskilled} -> {}", layout.pockets());
         assert_eq!(pockets.len(), layout.pockets() as usize, "every pocket the kit opens: {pockets:?}");
         for (at, (&slot, &(dict_id, units))) in POCKET_SLOTS.iter().zip(&pockets).enumerate() {
-            assert_eq!(dict_id, named(["medkit", "bandages"][at % 2]), "pocket {at}");
+            assert!(eligible.contains(&dict_id) && seen.insert(dict_id), "pocket {at}: {dict_id}");
             let mut most = [None; PROFILE_SLOTS];
             most[usize::from(slot)] = Some((dict_id, u32::from(u16::MAX)));
             assert_eq!(Some(units), layout.kept(&most)[usize::from(slot)].map(|(_, units)| units), "pocket {at} full");
         }
-        for name in ["medkit", "bandages"] {
-            let all: u32 = pockets.iter().filter(|(id, _)| *id == named(name)).map(|(_, units)| units).sum();
-            if all > 0 {
-                let item = profile.items.iter().find(|item| item.dict_id == named(name)).unwrap();
-                assert_eq!(item.condition_or_stack, all * STORE_LIVES, "{name}'s store");
-            }
+        for (dict_id, units) in pockets {
+            let item = profile.items.iter().find(|item| item.dict_id == dict_id).unwrap();
+            assert_eq!(item.condition_or_stack, units * STORE_LIVES);
         }
+    }
+
+    #[test]
+    fn non_damaging_pocket_pool() {
+        let dictionary = Dictionary::shared();
+        let names: Vec<_> = pocket_items().into_iter()
+            .map(|id| dictionary.item(id).unwrap().name.as_str()).collect();
+        for required in ["medkit", "bandages", "painkiller", "antitoxin", "rdg-m", "respawn_booster",
+                         "regeneration_booster", "weight_booster", "speed_booster", "aiming_booster", "artefact_booster"] {
+            assert!(names.contains(&required), "missing {required} from {names:?}");
+        }
+        assert!(!names.contains(&"rgd-5"));
+        assert!(!names.contains(&"trap_set"));
     }
 
     /// Two profiles of their own different kits (Roulette hands, grenades and all, as accounts')
     /// armed for one race wear exactly its kit, in their one loaded kit: the ladder's items first,
-    /// the same armour of its tier's levels, every pocket full of medkits and bandages
+    /// the same armour of its tier's levels, every pocket full of distinct non-damaging items
     /// ([`one_kit_full_pockets`]), the first gun in slot 7 and its ammunition in slot 8, slot 10
     /// empty, under the game's item limit, sent as the static info sends a profile.
     #[test]
@@ -718,22 +735,16 @@ mod tests {
                         assert_eq!(kit.slots[GUN_AMMO_SLOT].map(|(at, _)| at), Some(u16::from(first.ammo_item)));
                         assert_eq!(kit.slots[10], None);
                         let dict = |slot: usize| kit.slots[slot].map(|(at, _)| profile.items[usize::from(at)].dict_id);
-                        for slot in 0..PROFILE_SLOTS {
-                            let Some(id) = dict(slot) else { continue };
-                            let class = item_params::item_params(id).map(|p| p.class);
-                            assert!(!matches!(class, Some(item_params::ItemClass::GrenadeSet | item_params::ItemClass::TrapSet)));
-                        }
                         (0..PROFILE_SLOTS).map(|slot| if slot == GUN_AMMO_SLOT { None } else { dict(slot) }).collect()
                     }).collect();
                     kits[0].clone()
                 }).collect();
                 assert_eq!(worn[0], worn[1], "every player the same kit");
-                let named = |name: &str| dictionary.item_named(name).unwrap().dict_id;
                 for piece in race.armour().into_iter().flatten() {
                     let level = item_params::item_params(piece).unwrap().match_making_level;
                     assert!(tier.armour().contains(&level), "{tier:?}: {piece} at {level}");
                 }
-                assert!(race.gives().contains(&named("medkit")) && race.gives().contains(&race.ladder().gun(Gun::FIRST).ammo));
+                assert!(race.kit.pockets.into_iter().flatten().all(|id| race.gives().contains(&id)) && race.gives().contains(&race.ladder().gun(Gun::FIRST).ammo));
             }
         }
     }
@@ -776,6 +787,13 @@ mod tests {
             println!("(the data's checks: {why:?})");
         }
         let dictionary = Dictionary::shared();
+        non_damaging_pocket_pool();
+        let pocket_names: Vec<_> = pocket_items().into_iter()
+            .map(|id| dictionary.item(id).unwrap().name.as_str()).collect();
+        for name in ["military_medkit", "blackmarket_medkit", "science_medkit"] {
+            assert!(pocket_names.contains(&name), "{name} missing from release data pockets: {pocket_names:?}");
+        }
+        println!("eligible pockets: {}", pocket_names.join(", "));
         let english = |key: &str| localization::text(Language::English, key).unwrap_or(key).trim().to_owned();
         let name = |id: u16| {
             let item = dictionary.item(id).unwrap();

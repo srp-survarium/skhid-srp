@@ -2920,8 +2920,8 @@ va	name	location	role	basis
 0x002df550	survarium::weapon_core::`scalar deleting destructor'	ECX	whole weapon receiver	inferred
 0x002df550	survarium::weapon_core::`scalar deleting destructor'	stack+4	deletion flags	inferred
 0x002df570	survarium::weapon_core::~weapon_core	stack+4	whole weapon receiver	inferred
-0x002df720	survarium::weapon_core::register_animations	ECX	whole weapon receiver	inferred
-0x002df720	survarium::weapon_core::register_animations	stack+4	animation registry argument	inferred
+0x002df720	survarium::weapon_core::register_animations	ECX	whole weapon receiver	verified
+0x002df720	survarium::weapon_core::register_animations	stack+4	animation registry argument	verified
 0x002df780	survarium::weapon_core_cook::add_weapon_state_transitions	entry ESP+4	this (the weapon_core, LIKELY: the transitions' predicates take it in ECX), then eight state handles at ESP+8.. in the order show, hide, idle, reload, fire, chamber, throw_grenade, melee	observed
 0x002e09e0		ECX		auto
 0x002e09e0		entry ESP+4		auto
@@ -3034,6 +3034,10 @@ va	name	location	role	basis
 0x002ea100	survarium::generic_anomaly_core_cook::proceed_to_create_resource	stack+8	parent query	inferred
 0x002ea100	survarium::generic_anomaly_core_cook::proceed_to_create_resource	stack+12	config value pointer	inferred
 0x002ea100	survarium::generic_anomaly_core_cook::proceed_to_create_resource	stack+16	optional artifact query results	inferred
+0x002ef060	survarium::animations_registry::less	stack+4	first animation entry to compare	observed
+0x002ef060	survarium::animations_registry::less	EDI	second animation entry to compare	observed
+0x002ef410	survarium::animations_registry::append_entry	ESI	destination fixed capacity vector	observed
+0x002ef410	survarium::animations_registry::append_entry	stack+4	address of the entry pointer to append	observed
 0x002f0d30	survarium::character_dispersion_params::load	entry ESP+8	configuration object pointer copied to EBX	observed
 0x002f0d30	survarium::character_dispersion_params::load	entry ESP+4	destination parameter object; only present keys overwrite its scalar fields	observed
 0x002f1050	survarium::character_dispersion_skill_influence::load	ESI	configuration object pointer passed to keyed lookup	observed

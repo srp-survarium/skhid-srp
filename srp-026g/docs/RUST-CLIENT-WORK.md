@@ -3,6 +3,15 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-04 — Arms Race promotion
+
+Both local clients promoted place 0 at 39600 ms in match 0x70e4afcb. Both crashed in
+the renderer after the SVU-A was installed at 40700 ms. Replaying the recording on the
+playtest executable reproduced the failure. The corrected client registered all 15 guns'
+animations (372 IDs for this ladder) and rendered the switch. The native regression separately
+covers a body kill, a headshot, the next kill with the replacement, respawn and restoration
+of an advanced gun and a pending switch. These are local results. No release has run.
+
 ## 2026-12-02 — Freeze Tag thaw after rollback
 
 The two exact 300250 ms worlds from match `0x1c3e7172` differ only in place

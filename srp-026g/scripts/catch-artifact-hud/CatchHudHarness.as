@@ -229,12 +229,29 @@ package
          hud.set_game_type(20);
          hud.set_match_time("12:10");
          hud.progress_indicator.x = 0;
+         stage.scaleMode = StageScaleMode.NO_SCALE;
+         stage.align = StageAlign.TOP_LEFT;
          stage.dispatchEvent(new Event(Event.RESIZE));
+         checkClock();
+         stage.addEventListener(Event.RESIZE,onClockResize);
+         steps = [];
+      }
+
+      private function onClockResize(event:Event) : void
+      {
+         checkClock();
+         if(stage.stageWidth == 5120 && stage.stageHeight == 1440)
+         {
+            stage.removeEventListener(Event.RESIZE,onClockResize);
+            trace("CATCH RESULT " + (failures.length ? "fail: " + failures.join("; ") : "pass"));
+         }
+      }
+
+      private function checkClock() : void
+      {
          var timer:Rectangle = hud.progress_indicator.match_time_2_tdm.getBounds(stage);
          check(Math.abs(timer.x + timer.width / 2 - stage.stageWidth / 2) <= 2,
-            "Arms Race timer centred on the viewport after resize: " + timer + ", stage " + stage.stageWidth);
-         trace("CATCH RESULT " + (failures.length ? "fail: " + failures.join("; ") : "pass"));
-         steps = [];
+            "Arms Race timer at " + (timer.x + timer.width / 2) + " on " + stage.stageWidth + "x" + stage.stageHeight);
       }
 
       private function tick(e:Event) : void
