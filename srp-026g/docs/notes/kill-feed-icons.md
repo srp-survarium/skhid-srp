@@ -152,3 +152,41 @@ the hud movie's `survarium/controls/CombatLogItem.as` and `flash/hud/bitmaps/`; 
   texture and the website's marker as a bitmap; since the mode became Catch the Artifact (2026-12-03)
   its icon is the artefact's (`make_artefact_icon.py`) and its hud row draws Artifact Hunt's orb, so
   `make_battery_icon.py` makes the kill feed icon and the website's marker alone.
+
+## One line a death (exe patch 281, 2026-12-04)
+
+- **The owner, 2026-12-04:** duplicate kill feed lines "often happen [...] when there are 1-3
+  players in a match, I think something to do with rollbacks". Seen 2026-12-03 in a one-player
+  test: an overdose death (no killer) showed four identical lines.
+- **The cause (PROVEN in the code; Unicorn shows the four lines):**
+  - a frame with no changed input: `game_world_core::move` (0x2D2E40) loads the newest world it
+    keeps (the last 50 ms tick, when the world is not at it: 0x2D357A) and steps it to the frame's
+    time (0x2D3595); it drops no world event (0x2D3367..0x2D3595). Only the rollback of a changed
+    input drops the events after the world it loads (0x2D2FFE, `drop_world_events_after` 0x2D3700);
+  - so a death in a tick's last part is made again by every frame until the tick is stepped
+    whole: generate_killed_event (one event a life and a pass: hit_impl returns once the victim is
+    dying, 0x2D9BA9) queues a kill event at each frame's time, then one at the tick's;
+  - the kill feed's walk (`process_world_events` 0x1FB660, each frame) skips only the events at or
+    before the last line's time (the hud's +2D8h) and hands each later kill to the feed once it is
+    500 ms old (sealed): each copy is later than the line before, so each is a line;
+  - with many players a late input arrives within those 500 ms and its rollback drops the copies;
+    with one to three (few inputs, none in a one-player match) they live to be sealed. Not the
+    owner's rollbacks, then: a rollback cleans the copies; the frame's re-step without a drop makes
+    them. A rollback deeper than the horizon that remakes a shown death at a later time is a second
+    line too (rare).
+- **The fix:** the kill event carries its victim's life (its +8, the player's spawn time +328h,
+  zeroed by new_world_event and read by nothing of the game's; `kill_feed.weapon_icon`), and the
+  feed's line (on_player_killed's start, `kill_feed.line`) is left out for a place whose last line
+  this match was of the same life. A new match starts empty (`hud.initialize_match`). Two lives of
+  a place, suicides, deaths with no killer and team kills are each their own line; the feed's last
+  time still moves as before, so a replay or a late joiner sees what it saw before.
+- **What else repeats the same way:** a battery's take and put lines (world events of type 1,
+  sealed as kills are: not changed); the red kill marker is drawn again for each copy (patch 191's
+  walk, at once), within the same tick, so it only starts its 200 ms again. What the hud reads from
+  the world each frame (the death camera, the respawn countdown, the scores) does not repeat.
+- **Display only:** nothing a match computes or a world holds changes; no `simulation_changes` row.
+- **Checked:** `client-patches/check_kill_feed_once_026g.py` (`tools/check kill-feed-once`,
+  Unicorn): generate_killed_event's queueing, the walk and the line, the copies at 42561, 42575,
+  42590 and 42600 (four lines in the original, one in the build), a late input's rollback before
+  they are sealed (one in both), a deeper rollback remaking a shown death (two, one), two lives,
+  a suicide, a team kill and two victims in one tick. Not run in a game.
