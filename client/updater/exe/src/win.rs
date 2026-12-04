@@ -330,6 +330,19 @@ pub fn delete(path: &str) -> Result<(), Code> {
     }
 }
 
+/// [`delete`], a read-only file too (its read-only attribute cleared first).
+pub fn delete_any(path: &str) -> Result<(), Code> {
+    use windows_sys::Win32::Storage::FileSystem::SetFileAttributesW;
+    let path_wide = wide(path);
+    let attributes = unsafe { GetFileAttributesW(path_wide.as_ptr()) };
+    if attributes != INVALID_FILE_ATTRIBUTES && attributes & 1 != 0 {
+        unsafe {
+            SetFileAttributesW(path_wide.as_ptr(), FILE_ATTRIBUTE_NORMAL);
+        }
+    }
+    delete(path)
+}
+
 /// Renames a file within its disk, over `to` when `replace`.
 pub fn rename(from: &str, to: &str, replace: bool) -> Result<(), Code> {
     let flags = if replace {
@@ -479,6 +492,52 @@ pub fn start(application: &str, command: &str, folder: &str) -> Result<(), Code>
     unsafe {
         CloseHandle(process.hThread);
         CloseHandle(process.hProcess);
+    }
+    Ok(())
+}
+
+/// Starts a program with `folder` as its working folder and waits for it to
+/// end; its exit code.
+pub fn start_wait(application: &str, command: &str, folder: &str) -> Result<u32, Code> {
+    use windows_sys::Win32::System::Threading::{GetExitCodeProcess, INFINITE, WaitForSingleObject};
+    let mut startup: STARTUPINFOW = unsafe { core::mem::zeroed() };
+    startup.cb = core::mem::size_of::<STARTUPINFOW>() as u32;
+    let mut process: PROCESS_INFORMATION = unsafe { core::mem::zeroed() };
+    let mut command = wide(command);
+    let ok = unsafe {
+        CreateProcessW(
+            wide(application).as_ptr(),
+            command.as_mut_ptr(),
+            null(),
+            null(),
+            0,
+            0,
+            null(),
+            wide(folder).as_ptr(),
+            &startup,
+            &mut process,
+        )
+    };
+    if ok == 0 {
+        return Err(last_error());
+    }
+    let process_handle = Handle(process.hProcess);
+    unsafe {
+        CloseHandle(process.hThread);
+        WaitForSingleObject(process_handle.0, INFINITE);
+    }
+    let mut code = 0;
+    if unsafe { GetExitCodeProcess(process_handle.0, &mut code) } == 0 {
+        return Err(last_error());
+    }
+    Ok(code)
+}
+
+/// `link` made a hard link to the file `existing` (the same volume).
+pub fn hard_link(link: &str, existing: &str) -> Result<(), Code> {
+    use windows_sys::Win32::Storage::FileSystem::CreateHardLinkW;
+    if unsafe { CreateHardLinkW(wide(link).as_ptr(), wide(existing).as_ptr(), null()) } == 0 {
+        return Err(last_error());
     }
     Ok(())
 }
@@ -845,6 +904,21 @@ fn open_output(path: &str) -> Result<Handle, Code> {
 
 /// The end of a file: its last `limit` bytes, or all of it when it is
 /// shorter.
+/// A file's first `limit` bytes (fewer when it is shorter).
+pub fn read_file_head(path: &str, limit: usize) -> Result<Vec<u8>, Code> {
+    let file = open_read(path)?;
+    let mut data = alloc::vec![0_u8; limit];
+    let mut filled = 0;
+    while filled < data.len() {
+        match read_some(&file, &mut data[filled..])? {
+            0 => break,
+            read => filled += read,
+        }
+    }
+    data.truncate(filled);
+    Ok(data)
+}
+
 pub fn read_tail(path: &str, limit: usize) -> Result<Vec<u8>, Code> {
     let file = open_read(path)?;
     let mut size = 0_i64;

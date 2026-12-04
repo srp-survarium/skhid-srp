@@ -19,11 +19,13 @@
 use alloc::format;
 use alloc::string::String;
 
+use updater_logic::old_replay;
 use updater_logic::replay::{self, Problem, Request};
 use updater_logic::url::Url;
 
 use crate::http::{self, HttpError};
 use crate::install::Layout;
+use crate::old_game;
 use crate::log::log;
 use crate::win;
 
@@ -160,6 +162,17 @@ fn launch(layout: &Layout, target: &str, quiet: bool, language: Option<u32>) -> 
         log!("replay: {target} cannot be given to the game (ANSI command line)");
         return tell(quiet, language, &Problem::Path);
     };
+    // Which game plays it: the replay says which revisions recorded it.
+    let head = win::read_file_head(target, old_replay::HEAD).unwrap_or_default();
+    let recorded = old_replay::Recorded::of_head(&head);
+    let installed = crate::gate::game_revision(layout).ok().and_then(|revision| revision.number());
+    let plan = installed.map_or(old_replay::Plan::Installed, |installed| old_replay::plan(recorded, installed));
+    log!("replay: recorded by {recorded:?}, this game revision {installed:?}: {plan:?}");
+    match plan {
+        old_replay::Plan::Installed => {}
+        old_replay::Plan::Refused(refusal) => return tell(quiet, language, &Problem::Old(refusal)),
+        old_replay::Plan::Older(release) => return launch_older(layout, release, &path, quiet, language),
+    }
     let Some(command) = replay::game_command(&game, &path) else {
         log!("replay: no command line for {path}");
         return tell(quiet, language, &Problem::Path);
@@ -168,6 +181,35 @@ fn launch(layout: &Layout, target: &str, quiet: bool, language: Option<u32>) -> 
     match win::start(&game, &command, &layout.exe_dir) {
         Ok(()) => {
             log!("replay: started; exit 0");
+            OK
+        }
+        Err(code) => tell(quiet, language, &Problem::Start(win::error_text(code))),
+    }
+}
+
+/// A replay of an older revision: that revision's game, its folder made of
+/// its ZIP and the installed files, started and waited for, so that what it
+/// changes of the player's own is put back (`old_game::Fence`).
+fn launch_older(layout: &Layout, release: old_replay::Release, path: &str, quiet: bool, language: Option<u32>) -> u32 {
+    old_game::Fence::recover();
+    let game = match old_game::prepare(layout, release) {
+        Ok(game) => game,
+        Err(problem) => return tell(quiet, language, &problem),
+    };
+    let Some(command) = replay::game_command(&game.exe, path) else {
+        log!("replay: no command line for {path}");
+        return tell(quiet, language, &Problem::Path);
+    };
+    let Some(fence) = old_game::Fence::put() else {
+        return tell(quiet, language, &Problem::Start("Documents\\Survarium".into()));
+    };
+    log!("replay: starting revision {}'s game: {command}", game.revision);
+    let ended = win::start_wait(&game.exe, &command, &game.exe_dir);
+    fence.lift();
+    old_game::prune(layout, game.revision);
+    match ended {
+        Ok(code) => {
+            log!("replay: revision {}'s game ended ({code}); exit 0", game.revision);
             OK
         }
         Err(code) => tell(quiet, language, &Problem::Start(win::error_text(code))),

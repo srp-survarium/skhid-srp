@@ -18,6 +18,7 @@ pub mod leftover;
 pub mod local_replay;
 pub mod manifest;
 pub mod newest;
+pub mod old_replay;
 pub mod network;
 pub mod patches;
 pub mod pipe;
