@@ -1524,6 +1524,11 @@ fn a_drop_card_is_taken_once_for_each_finisher_of_a_match_across_a_restart() {
         use_card_of(&results, &store, MATCH, 10, 999, &mut rng),
         Err(DropCardRefusal::NoCard)
     );
+    // An id the lobby guessed for a card it bought (rev84's movie sent one).
+    assert_eq!(
+        use_card_of(&results, &store, MATCH, 10, FIRST_GUESSED_ITEM_ID + 6, &mut rng),
+        Err(DropCardRefusal::GuessedId)
+    );
     assert!(marks(&store, 10).is_empty());
     // Alice's first card is a roll at the match's level; a second is not.
     assert_eq!(

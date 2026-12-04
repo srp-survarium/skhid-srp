@@ -3,7 +3,7 @@ package survarium.messages
    import flash.display.MovieClip;
    import flash.events.Event;
    import flash.events.MouseEvent;
-   import flash.external.ExternalInterface;
+   import survarium.player.LocalPlayerProfile;
    import flash.text.TextField;
    import flash.utils.getDefinitionByName;
    import scaleform.clik.events.ButtonEvent;
@@ -487,7 +487,7 @@ package survarium.messages
          trace("onMessageAccept",this.dragItemSlot1.data,this.dragItemSlot2.data);
          if(this.dragItemSlot1.data && this.dragItemSlot2.data && !this.dragItemSlot3.visible)
          {
-            ExternalInterface.call("craft_item",this.dragItemSlot1.data.itemId,this.dragItemSlot2.data.itemId,uint(MoneyType.REGULAR));
+            LocalPlayerProfile.itemCall("craft_item",this.dragItemSlot1.data.itemId,this.dragItemSlot2.data.itemId,uint(MoneyType.REGULAR));
             trace("craft_item",this.dragItemSlot1.data.itemId,this.dragItemSlot2.data.itemId);
             var main:ItemData = this.dragItemSlot1.data as ItemData;
             var offers:Array = RerollPreview.upgrade(main);
