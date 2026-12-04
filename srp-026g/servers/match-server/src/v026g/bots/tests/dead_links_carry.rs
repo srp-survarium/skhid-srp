@@ -163,6 +163,5 @@ fn dead_links_carry_to_the_next_match_on_mamayev() {
 fn base_list(base: &Arc<tactics::TacticsBase>) -> Vec<super::dead_links::KnownDead> {
     let tactics = tactics::Tactics::of(base.clone());
     let list = tactics.dead_links_known();
-    let known = list.lock().unwrap().known().to_vec();
-    known
+    list.lock().unwrap().known().to_vec()
 }
