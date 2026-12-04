@@ -631,7 +631,7 @@ fn kit_speed_bonuses(
     bonuses
 }
 
-/// Active kit's `srp_quiet_steps_modifier` (`#2937`, mods `1410..1414`), clamped `0.0..=0.5`.
+/// Active kit's `srp_quiet_steps_modifier` (`#2937`, mods `1412..1414`), clamped `0.0..=0.5`.
 fn kit_quiet_steps(
     profile: &survarium::v026g::match_msgs::static_info::MatchProfile,
     kit: usize,

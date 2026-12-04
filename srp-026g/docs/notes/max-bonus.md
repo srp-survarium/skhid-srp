@@ -53,8 +53,9 @@ hover); the values, `RollKinds`, made at the build. The check of the premium bon
 
 ## The reroll window's range
 
-- Hovering a bonus in the reroll window (the item's bonuses or the three offered) shows its five
-  values on one line, weakest first: `Damage: +1%  +2%  [+3%]  +4%  +5%`.
+- Hovering a bonus in the reroll window (the item's bonuses or the three offered) shows its three
+  values on one line, weakest first: `Damage: +3%  [+4%]  +5%` (five until 2026-12-04; a
+  reliability bonus still shows its five).
 - The others grey, the current value white and in brackets; no gold in the tip (owner
   2026-10-22: a gold max there confused). The brackets mark it without relying on colour; plain
   ASCII, as the lobby's font lacks symbols.

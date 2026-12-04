@@ -89,6 +89,7 @@ distance-detail	srp-026g/client-patches/** {exe_inputs} srp-026g/scripts/distanc
 
 replay-files	srp-026g/client-patches/** srp-026g/crates/** {exe_inputs} srp-026g/Cargo.toml srp-026g/Cargo.lock tools/checks/replay_files.sh	tools/checks/replay_files.sh	Native replay open success/failure (Unicorn)
 patches-crate	srp-026g/client-patches/** srp-026g/crates/** srp-026g/flake.nix srp-026g/flake.lock tools/checks/patches_crate.sh	tools/checks/patches_crate.sh	The exe's Rust patches crate (client-patches/rust): its tests and Clippy, i686
+patches-crate	srp-026g/scripts/content-edit/modifications.tsv	-	srp_modifiers.rs's test reads it (include_str!): every srp modifier's rows name its key
 empty-shot	srp-026g/client-patches/** {exe_inputs} tools/checks/empty_shot.sh	tools/checks/empty_shot.sh	patch 148: a spent queue's shoot event returns without the m_bullets_in_queue assert; a queued round still fires (Unicorn)
 particle-room	srp-026g/client-patches/** {exe_inputs} tools/checks/particle_room.sh	tools/checks/particle_room.sh	patches 117 and 122: a presenter ignores an effect it holds no entry of; the game world's particle lists hold 32, load and swap in place, and a play into a full list returns without the assert (Unicorn)
 console-paste	srp-026g/client-patches/** {exe_inputs} tools/checks/console_paste.sh	tools/checks/console_paste.sh	patch 157: Ctrl+V and Shift+Insert paste the clipboard's first line into the text edit's line (the console's), cut to its max length; every other key as the original's

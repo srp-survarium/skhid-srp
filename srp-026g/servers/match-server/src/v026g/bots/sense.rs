@@ -449,7 +449,7 @@ pub fn sense_looks_through(
             SoundKind::Shot => sound.reach_m.unwrap_or(tuning.shots.unknown_m),
             _ => sound_range(sound.kind, base, hearing),
         };
-        // Quiet steps (`#2937`, mods `1410..1414`): linear `(1.0 - q)` range scale on footsteps & landings only.
+        // Quiet steps (`#2937`, mods `1412..1414`): linear `(1.0 - q)` range scale on footsteps & landings only.
         if matches!(sound.kind, SoundKind::Sprint | SoundKind::Jump) {
             range *= 1.0 - enemy.quiet_steps;
         }
