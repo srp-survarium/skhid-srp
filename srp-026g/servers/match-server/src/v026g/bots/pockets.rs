@@ -7,6 +7,7 @@
 //! life starts with) and the item's storage (`stored`, the profile item's `condition_or_stack`), a spawn fills the
 //! slot with `min(units, stored)` and the storage loses it, a death gives back what is left.
 
+use super::live_grenades::Pocketed;
 use survarium::quick_order::{Index, KEYS, Order, Place};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::loadouts::POCKET_SLOTS;
@@ -65,6 +66,8 @@ pub struct ProfilePocket {
     pub slot: u8,
     /// The dictionary's name of the item.
     pub name: &'static str,
+    /// An equipped booster takes pocket space without receiving a quick key.
+    pub passive: bool,
     /// Units the slot starts a life with.
     pub units: u16,
     /// The item's storage behind the slot, for a stack (a unit item has none).
@@ -87,7 +90,7 @@ pub fn quick_use_order(present: impl Fn(usize) -> bool) -> impl Iterator<Item = 
 /// with a pocket holding units at the spawn as present).
 pub fn quick_use_of(kit: &KitSlots, slot: u8) -> Option<usize> {
     let at = POCKET_SLOTS.iter().position(|&s| s == slot)?;
-    quick_use_order(|i| kit[i].is_some_and(|pocket| pocket.units > 0)).position(|i| i == at)
+    quick_use_order(|i| kit[i].is_some_and(|pocket| pocket.units > 0 && !pocket.passive)).position(|i| i == at)
 }
 
 /// Maps each of the six quick-use keys (`key::QUICK[0..6]`) to the pocket index (`0..6` in [`POCKET_SLOTS`]) it
@@ -95,20 +98,22 @@ pub fn quick_use_of(kit: &KitSlots, slot: u8) -> Option<usize> {
 /// containers. Keys bound to the oxygen tank, an artefact container, or nothing map to `None`.
 pub fn quick_key_pockets(
     order: Order,
-    pockets_present: [bool; KEYS],
+    pockets: [Option<Pocketed>; KEYS],
     has_oxygen_tank: bool,
     artefact_containers: usize,
 ) -> [Option<usize>; KEYS] {
     let mut present = Vec::with_capacity(KEYS);
-    for (i, &filled) in pockets_present.iter().enumerate() {
-        if filled && let Some(index) = Index::parse(i as u8) {
+    for (i, item) in pockets.iter().enumerate() {
+        if item.is_some_and(|kind| kind != Pocketed::Booster) && let Some(index) = Index::parse(i as u8) {
             present.push(Some(Place::Pocket(index)));
         }
     }
-    if has_oxygen_tank {
+    let held = pockets.iter().flatten().count();
+    let containers = artefact_containers.min(KEYS - held);
+    if has_oxygen_tank && held + containers < KEYS {
         present.push(Some(Place::Tank));
     }
-    for c in 0..artefact_containers.min(KEYS) {
+    for c in 0..containers {
         if let Some(index) = Index::parse(c as u8) {
             present.push(Some(Place::Container(index)));
         }
@@ -140,6 +145,8 @@ impl ProfilePockets {
                     let item = profile.items.get(usize::from(index))?;
                     let name = dictionary.item(item.dict_id)?.name.as_str();
                     Some(ProfilePocket {
+                        passive: survarium::v026g::item_params::item_params(item.dict_id)
+                            .is_some_and(|p| p.class == survarium::v026g::item_params::ItemClass::Booster),
                         slot,
                         name,
                         units,
@@ -195,7 +202,7 @@ mod tests {
         let p = |n: u8| Some(Place::Pocket(Index::parse(n).unwrap()));
         let c = |n: u8| Some(Place::Container(Index::parse(n).unwrap()));
         let tank = Some(Place::Tank);
-        let filled = [true, true, false, false, false, false];
+        let filled = [Some(Pocketed::Other), Some(Pocketed::Other), None, None, None, None];
         // Default order: pockets 0 and 1 on keys 0 and 1, tank on key 2 (None), container 0 on key 3 (None).
         assert_eq!(
             quick_key_pockets(Order::DEFAULT, filled, true, 1),
@@ -207,6 +214,10 @@ mod tests {
             quick_key_pockets(custom, filled, true, 1),
             [None, None, Some(0), None, None, Some(1)]
         );
+        let full = [Some(Pocketed::Booster), Some(Pocketed::Other), Some(Pocketed::Other),
+                    Some(Pocketed::Other), Some(Pocketed::Other), None];
+        assert_eq!(quick_key_pockets(Order::DEFAULT, full, true, 1),
+                   [Some(1), Some(2), Some(3), Some(4), None, None]);
         // Without oxygen tank: key 0 becomes free for pocket 0, container 0 keeps key 1, pocket 1 keeps key 5.
         assert_eq!(
             quick_key_pockets(custom, filled, false, 1),

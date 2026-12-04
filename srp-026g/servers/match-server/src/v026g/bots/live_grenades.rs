@@ -153,13 +153,15 @@ pub enum Pocketed {
     Frag,
     /// Another grenade item (the game data's `rdg-m` smoke): no blast to keep out of.
     Smoke,
-    /// Anything else the quick-use keys count (a medkit, a trap, a booster).
+    /// A passive booster occupies the pocket without taking a key.
+    Booster,
+    /// Another usable pocket item, such as a medkit or a trap.
     Other,
 }
 
 impl Pocketed {
     pub fn is_grenade(self) -> bool {
-        self != Self::Other
+        matches!(self, Self::Frag | Self::Smoke)
     }
 }
 
@@ -228,14 +230,14 @@ impl Pockets {
                 counted: None,
             })
         });
-        let quick_pockets = quick_key_pockets(Order::DEFAULT, slots.map(|s| s.is_some()), false, 0);
+        let quick_pockets = quick_key_pockets(Order::DEFAULT, slots.map(|s| s.map(|p| p.item)), false, 0);
         Self { slots, quick_pockets }
     }
 
     /// The same pockets with the kit's custom quick-key order (`#2886`), worn oxygen tank (`#2884`), and
     /// artefact container count.
     pub fn with_quick_order(mut self, order: Order, has_oxygen_tank: bool, artefact_containers: usize) -> Self {
-        self.quick_pockets = quick_key_pockets(order, self.slots.map(|s| s.is_some()), has_oxygen_tank, artefact_containers);
+        self.quick_pockets = quick_key_pockets(order, self.slots.map(|s| s.map(|p| p.item)), has_oxygen_tank, artefact_containers);
         self
     }
 
@@ -503,6 +505,7 @@ impl KitPockets {
                     let held = match (Grenade::named(pocket.name), is_grenade_item(pocket.name)) {
                         (Some(_), _) => Pocketed::Frag,
                         (None, true) => Pocketed::Smoke,
+                        (None, false) if pocket.passive => Pocketed::Booster,
                         (None, false) => Pocketed::Other,
                     };
                     Some((held, pocket.units))

@@ -20,7 +20,7 @@ setting in `hud_options.rs` (patch 83's settings), the main menu's `Settings.as`
   start the player is in the warmup camera, whose mode builds no input; the first input of the
   match's first life is the start's.
 - At the **first input the player's own game builds in a life** (the first moment he controls the
-  new body), with the tick on: if one of the six quick slots holds an oxygen pack (any) that is
+  new body), with the tick on: if the back slot holds an oxygen pack that is
   **off with air left**, the game presses that slot's quick-use key for him. The key is held, input
   after input, until his game shows the tank on, then let go. Never again in that life.
 - **Already on, empty, no tank in the six quick slots, or the tick off at that moment:** nothing for
@@ -34,13 +34,13 @@ setting in `hud_options.rs` (patch 83's settings), the main menu's `Settings.as`
 
 ## One game decides, every game sees the same
 
-- **An input, nothing else.** Only the player's own input changes: the quick-use bit (14 + n) his
-  key would set. No new bit, no simulation change (no row in `simulation_changes.tsv`); the other
-  games, the server and replays get it as a key press.
+- The local client sends a numbered quick-use press if the tank appears on
+  the belt. With six other places taken it sends bit 29 with no quick bits.
+  Peers and replays use the same rising edge to press the equipped tank.
 - **The path (PROVEN, the exe):**
   - `on_before_processing` 0x241090 clears the handler's mask (+33Ch) each frame;
     `process_first_person_mode` 0x241250 builds it; the patch sets the bit at its end
-    (`input_builder.end` 0x2421B0, before patches 206, 149 and 78's chord: a press as the key's).
+    (`input_builder.end` 0x2421B0, after the item keys and carry chord).
   - `game_world::tick` 0x1F77E0 sends it when it changed (`input_changed` 0x1F64C0):
     `change_local_input` 0x1EEDE0 → `game_world_core::change_input` 0x1FAB50, the path a relayed
     input takes.

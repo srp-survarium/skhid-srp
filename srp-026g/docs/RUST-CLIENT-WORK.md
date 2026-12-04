@@ -3,6 +3,14 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-04 — Optional oxygen quick slot
+
+The native inventory walk gives occupied pockets and containers priority over
+the tank. Ruffle exercised six items, five plus a container, a free sixth
+pocket and a sparse kit. Unicorn checked all 28 pocket/container splits,
+the hidden tank's dedicated input and respawn autostart, and one native
+toggle per press. Tested in harnesses. No manual match or release.
+
 ## 2026-12-04 — Async lobby and per-item modifier draws
 
 The lobby predicts supported equipment moves, purchases, sales, paid rerolls
