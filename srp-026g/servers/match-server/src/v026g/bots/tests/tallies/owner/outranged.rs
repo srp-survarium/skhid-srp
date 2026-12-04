@@ -1,6 +1,6 @@
 //! The owner counts of the outranged rule (play 11's matchup, `Reflex::outranged_stats`) and of the sniper fights it belongs
 //! to, by team: the sightings of a sniper beyond the weapon's band, those with him facing the bot, the thinks it stood in the
-//! open in them; [FT1] the thinks outranged by a fact (`CombatTuning::outranged_by_fact`: he hit it, or kills from his spot
+//! open in them; [FT1] the thinks outranged by a fact (`OutrangedFact`: he hit it, or kills from his spot
 //! from beyond its range), by the fact and by his weapon kind, the breaks of sight begun for it, those that found no spot,
 //! the peeks back dropped and the thinks an objective actor kept its way instead. And what the snipers did: the kills by a sniper
 //! (the killer's weapon class when he killed), the deaths to one, and of those the ones within [`AFTER_MS`] of a sighting
