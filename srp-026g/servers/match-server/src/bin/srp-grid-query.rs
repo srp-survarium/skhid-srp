@@ -186,22 +186,24 @@ struct Loaded {
     tactics: Result<Tactics, String>,
 }
 
-/// A spot of the map file: its name, its place and how far across the server finds its floor.
+/// A spot of the map file: its name, its place, how far across the server finds its floor, and what the file says of it.
 #[derive(Clone, Debug, PartialEq)]
 struct Spot {
     name: String,
     at: Vec3,
     within: f32,
+    about: String,
 }
 
 /// The map file's respawn points (`spawn:<i>`) and its battery spawners' batteries (`spawner:<i>`), each found within [`FROM_M`]
 /// (`tactics.rs:1847`, the carrier's stand), and where a carrier stands to hand a battery in at each container (`container:<id>`,
 /// [`mapdata::Container::use_point`]), found within [`TO_M`] (the carrier's home), in the file's order.
 fn spots(map: &MapData) -> Vec<Spot> {
-    let spot = |name: String, at: Vec3, within: f32| Spot { name, at, within };
-    let spawns = map.spawns.iter().enumerate().map(|(i, s)| spot(format!("spawn:{i}"), s.position, FROM_M));
-    let spawners = map.battery_spawners.iter().enumerate().map(|(i, s)| spot(format!("spawner:{i}"), s.item, FROM_M));
-    let containers = map.containers.iter().map(|c| spot(format!("container:{}", c.id), c.use_point(), TO_M));
+    let spot = |name: String, at: Vec3, within: f32, about: String| Spot { name, at, within, about };
+    let spawns = map.spawns.iter().enumerate().map(|(i, s)| spot(format!("spawn:{i}"), s.position, FROM_M, format!("side {}", s.team)));
+    let spawners =
+        map.battery_spawners.iter().enumerate().map(|(i, s)| spot(format!("spawner:{i}"), s.item, FROM_M, format!("layer {}", s.layer)));
+    let containers = map.containers.iter().map(|c| spot(format!("container:{}", c.id), c.use_point(), TO_M, format!("team {}", c.team)));
     spawns.chain(spawners).chain(containers).collect()
 }
 
@@ -421,10 +423,10 @@ fn answer(map: &Loaded, words: &[String]) -> Result<String, String> {
             }
         }
         [command] if command == "spots" => {
-            for Spot { name, at, within } in &map.spots {
+            for Spot { name, at, within, about } in &map.spots {
                 text += &match grid.locate(*at, *within) {
-                    Some(floor) => format!("{name} {}: floor #{floor} {}\n", xyz(*at), xyz(grid.position(floor))),
-                    None => format!("{name} {}: no floor within {within} m\n", xyz(*at)),
+                    Some(floor) => format!("{name} {} ({about}): floor #{floor} {}\n", xyz(*at), xyz(grid.position(floor))),
+                    None => format!("{name} {} ({about}): no floor within {within} m\n", xyz(*at)),
                 };
             }
         }
@@ -797,7 +799,7 @@ mod tests {
 
     #[test]
     fn points_are_places_floor_ids_or_spots() {
-        let spots = [Spot { name: "spawner:6".into(), at: Vec3::new(-14.3, 6.0, -7.8), within: FROM_M }];
+        let spots = [Spot { name: "spawner:6".into(), at: Vec3::new(-14.3, 6.0, -7.8), within: FROM_M, about: String::new() }];
         let point = |word: &str| parse_point(word, &spots);
         assert_eq!(point("1.5,-2,30.25"), Ok(Point::At(Vec3::new(1.5, -2.0, 30.25))));
         assert_eq!(point("(23.1,14.0,111.4)"), Ok(Point::At(Vec3::new(23.1, 14.0, 111.4))));
@@ -850,7 +852,7 @@ mod tests {
 
     #[test]
     fn the_commands_answer_on_the_floors_and_spots_they_name() {
-        let spot = |name: &str, at: Vec3, within: f32| Spot { name: name.into(), at, within };
+        let spot = |name: &str, at: Vec3, within: f32| Spot { name: name.into(), at, within, about: "team 1".into() };
         let spots = vec![spot("container:1", Vec3::new(9.0, 1.5, 2.0), TO_M), spot("spawn:0", Vec3::new(50.0, 0.0, 2.0), FROM_M)];
         let map = Loaded { grid: Arc::new(ledge()), spots, tactics: Err("no sight tree file".into()) };
         let ask = |line: &str| answer(&map, &line.split(' ').map(str::to_owned).collect::<Vec<_>>());
@@ -859,7 +861,7 @@ mod tests {
         let way = ask("path container:1 1,0,2 all").expect("an answer");
         assert!(way.contains("from (9.00, 1.50, 2.00): floor #") && way.contains("way (All): "), "{way}");
         let spots = ask("spots").expect("an answer");
-        assert!(spots.contains("container:1 (9.00, 1.50, 2.00): floor #") && spots.contains("spawn:0 (50.00, 0.00, 2.00): no floor"), "{spots}");
+        assert!(spots.contains("container:1 (9.00, 1.50, 2.00) (team 1): floor #") && spots.contains("spawn:0 (50.00, 0.00, 2.00) (team 1): no floor"), "{spots}");
         assert!(ask("floors #999999999").is_err() && ask("path spawn:0 1,0,2").is_err() && ask("fly 1,2,3").is_err());
         assert_eq!(ask("carrier 1,0,2 container:1"), Err("no sight tree file".into()), "no tactics, no carrier answer");
         // A goal is found within 3 m across (the server's `LOCATE_M`), a start within 1.5 m only.
