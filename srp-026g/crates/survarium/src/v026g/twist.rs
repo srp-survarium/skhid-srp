@@ -12,6 +12,7 @@
 
 use binary_config_parser::tree::ConfigValue;
 
+use super::arms_race::Tier;
 use super::cowboy::Variation;
 use super::maps::{self, GameMode, MapMode, MatchMap};
 use super::match_msgs::static_info::MatchProfile;
@@ -125,7 +126,8 @@ impl OpenPlay {
 /// ("cowboy version should be rare with only 10% chance"). Racket's gun is its room's (`racket`,
 /// `Gun::of_room`), Roulette's band one its room allows (`roulette::Band::draw`), Pistols' 0-5 or
 /// 6-10 alone (`pistols::Band::draw`), Catch the Battery only on a map that has its own
-/// ([`catch_the_battery_map`]).
+/// ([`catch_the_battery_map`]), Arms Race only on a map that has its own in a room of a cap it has
+/// a tier for (`arms_race::Tier::of_room`).
 pub const SHARES: [(Pick, u32); 8] = [
     (Pick::Plain, 15),
     (Pick::Racket, 15),
@@ -171,7 +173,7 @@ fn choices(map: MatchMap, max_level: u8) -> impl Iterator<Item = (Pick, u32)> {
                 Pick::Roulette => Band::allowed(max_level).next().is_some(),
                 Pick::Pistols => pistols::Band::allowed(max_level).next().is_some(),
                 Pick::CatchTheBattery => battery,
-                Pick::ArmsRace => arms_race_map(map).is_some(),
+                Pick::ArmsRace => arms_race_map(map).is_some() && Tier::of_room(max_level).is_some(),
                 Pick::Plain | Pick::Racket | Pick::Cowboy(_) => true,
             }
     })
@@ -242,7 +244,7 @@ pub fn draw(
         Pick::Pistols => pistols::Band::draw(max_level, below)
             .and_then(|band| Played::twisted(map, Armed::Pistols(Pair::deal(band, below)))),
         Pick::CatchTheBattery => Played::catch_the_battery(map),
-        Pick::ArmsRace => Band::draw(max_level, below).and_then(|band| Played::arms_race(map, band)),
+        Pick::ArmsRace => Tier::of_room(max_level).and_then(|tier| Played::arms_race(map, tier)),
     };
     played.unwrap_or(Played::plain(map))
 }
@@ -454,8 +456,8 @@ impl LobbyMode {
 pub struct Played {
     map: MatchMap,
     twist: Option<Armed>,
-    /// Arms Race's kit band, drawn with the card as Roulette's: on its own map only ([`Self::arms_race`]).
-    race: Option<Band>,
+    /// Arms Race's tier, its room's cap's: on its own map only ([`Self::arms_race`]).
+    race: Option<Tier>,
 }
 
 impl Played {
@@ -480,14 +482,14 @@ impl Played {
     }
 
     /// Arms Race on free-for-all `map`'s level and weather, its own map as it is ([`arms_race_map`]);
-    /// `None` where it has none. Its kit is of `band` (one the room allows, drawn with the card);
-    /// its ladder and kit are the match server's draw at the match's creation.
-    pub fn arms_race(map: MatchMap, band: Band) -> Option<Self> {
-        arms_race_map(map).map(|map| Self { map, twist: None, race: Some(band) })
+    /// `None` where it has none. Its kit and ladder are of `tier` (its room's cap's,
+    /// `arms_race::Tier::of_room`); they are the match server's draw at the match's creation.
+    pub fn arms_race(map: MatchMap, tier: Tier) -> Option<Self> {
+        arms_race_map(map).map(|map| Self { map, twist: None, race: Some(tier) })
     }
 
-    /// Arms Race's kit band: on its own map, as the card drew it.
-    pub fn race_band(self) -> Option<Band> {
+    /// Arms Race's tier: on its own map, its room's.
+    pub fn race_tier(self) -> Option<Tier> {
         self.race
     }
 

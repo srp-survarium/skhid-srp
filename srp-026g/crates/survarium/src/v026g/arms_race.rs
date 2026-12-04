@@ -20,7 +20,7 @@ use super::loadouts::{AMMO_SLOTS, category};
 use super::match_msgs::static_info::{FULL_CONDITION, KIT_USABLE, MatchItem, MatchKit, MatchProfile, Upgrade};
 use super::modifications::{self, MAX_RANK, Modifications, WEAPON_CAMO_SLOT};
 use super::racket::free_bags;
-pub use super::roulette::Band;
+use super::roulette::Band;
 use super::roulette::{Dealt, POCKET_KINDS, Pool, RECORD_IDS, pick};
 use super::twist::STORE_LIVES;
 use super::weapon_kit;
@@ -43,6 +43,49 @@ pub const BATTERIES: u32 = srp_validate::arms_race_rule::PLACES as u32;
 /// treat all classes as the same except for pistols, which are counted two levels weaker").
 pub const PISTOL_HANDICAP: i16 = 2;
 
+/// What a room's Arms Race is dealt with, by the room's level cap (the owner, 2026-12-03:
+/// "equipment should be the same lvl11-15 set, for lvl10 lobbies equipment is lvl5-10 and weapons
+/// start from lvl10"): the highest whose equipment and guns all fit under the cap.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Tier {
+    /// A room of any level or of level 15: the kit's armour of levels 11 to 15, the ladder from the
+    /// strongest gun.
+    Full,
+    /// A room capped at level 10 to 14: the kit's armour of levels 5 to 10, the ladder from the
+    /// guns of level 10 and under.
+    Ten,
+}
+
+impl Tier {
+    /// The tier of a room that lets in equipment up to `max_level` (0: any); none under level 10
+    /// (no Arms Race is dealt there).
+    pub const fn of_room(max_level: u8) -> Option<Self> {
+        match max_level {
+            0 | 15.. => Some(Self::Full),
+            10.. => Some(Self::Ten),
+            _ => None,
+        }
+    }
+
+    /// Its kit's armour levels.
+    pub const fn armour(self) -> std::ops::RangeInclusive<u8> {
+        match self {
+            Self::Full => 11..=15,
+            Self::Ten => 5..=10,
+        }
+    }
+
+    /// The highest level of a gun its ladder may draw.
+    pub const fn top_gun(self) -> u8 {
+        match self {
+            Self::Full => 15,
+            Self::Ten => 10,
+        }
+    }
+
+    pub const ALL: [Self; 2] = [Self::Full, Self::Ten];
+}
+
 /// A gun the ladder may draw, with its ammunition and its strength on the ladder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Candidate {
@@ -52,9 +95,9 @@ struct Candidate {
 }
 
 /// Every gun Roulette deals from, each once (any band: whole items, no golden or premium copy of
-/// another, one the shop offers an ammunition for; a pistol held in one hand, the Kashtan none), in
-/// dict id order: one pool, every class alike.
-fn candidates(dictionary: &Dictionary) -> Vec<Candidate> {
+/// another, one the shop offers an ammunition for; a pistol held in one hand, the Kashtan none) of
+/// `tier`'s levels ([`Tier::top_gun`] at most), in dict id order: one pool, every class alike.
+fn candidates(dictionary: &Dictionary, tier: Tier) -> Vec<Candidate> {
     let pool = Pool::shared();
     let mut out: Vec<Candidate> = Vec::new();
     for band in Band::ALL {
@@ -64,6 +107,9 @@ fn candidates(dictionary: &Dictionary) -> Vec<Candidate> {
             }
             let Some(item) = dictionary.item(gun.gun) else { continue };
             let level = item_params::item_params(gun.gun).map_or(0, |params| params.match_making_level);
+            if level > tier.top_gun() {
+                continue;
+            }
             let handicap = if item.category == category::PISTOLS { PISTOL_HANDICAP } else { 0 };
             out.push(Candidate { gun, strength: i16::from(level) - handicap });
         }
@@ -73,14 +119,14 @@ fn candidates(dictionary: &Dictionary) -> Vec<Candidate> {
 }
 
 /// The match's ladder, each choice one of `below`'s rolls (`below(n)` is under `n`; the owner,
-/// 2026-12-03: "randomized though the same per match"): the pool ([`candidates`]) shuffled, then
+/// 2026-12-03: "randomized though the same per match"): `tier`'s pool ([`candidates`]) shuffled, then
 /// ordered by strength, strongest first (so the guns of one strength are in a random order), cut
 /// into [`GUNS`] bands as even as can be (the first ones the smaller), and one gun drawn from each;
 /// so the ladder spans the strongest to the weakest and never climbs. Gun `n` is every profile's
 /// item `n`, the ammunitions each once after the guns. `None` when the game data has fewer than
 /// [`GUNS`] guns ([`check`] refuses such data at start).
-pub fn draw(below: &mut impl FnMut(usize) -> usize) -> Option<Ladder> {
-    let mut pool = candidates(Dictionary::shared());
+pub fn draw(tier: Tier, below: &mut impl FnMut(usize) -> usize) -> Option<Ladder> {
+    let mut pool = candidates(Dictionary::shared(), tier);
     for at in (1..pool.len()).rev() {
         pool.swap(at, pick(at + 1, below));
     }
@@ -215,46 +261,46 @@ const POCKETS: [&str; 2] = ["medkit", "bandages"];
 
 /// An Arms Race match's equipment: one kit, every player's (the owner, 2026-12-03: "Everyone gets
 /// the same kit, also random one, no traps or grenades"), drawn with the ladder from the match's
-/// seed: the armour of one level band ([`Band`], drawn as Roulette's from those the room allows),
+/// seed: the armour of its [`Tier`]'s levels (the room's cap's: 11 to 15, or 5 to 10),
 /// slot by slot as Roulette's ([`super::roulette::BandPool::dressed`]: under a player's carry
 /// limit), each piece whole and bare (no rolled bonus); the [`POCKETS`]; the ladder's first gun.
 /// Every gun of the ladder its [`Dress`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Race {
     ladder: Ladder,
-    band: Band,
+    tier: Tier,
     kit: Dealt,
     dress: [Dress; GUNS],
 }
 
 impl Race {
-    /// The ladder ([`draw`]), the kit of `band` and the guns' dress ([`Dress::draw`], in the
+    /// The ladder of `tier` ([`draw`]), the kit of its armour levels ([`Tier::armour`]) and the guns' dress ([`Dress::draw`], in the
     /// ladder's order, their modifications from a generator seeded by two rolls), each choice one
     /// of `below`'s rolls. `None` when the game data has no ladder or no pocket item of [`POCKETS`] ([`check`]).
-    pub fn draw(band: Band, below: &mut impl FnMut(usize) -> usize) -> Option<Self> {
-        let ladder = draw(below)?;
+    pub fn draw(tier: Tier, below: &mut impl FnMut(usize) -> usize) -> Option<Self> {
+        let ladder = draw(tier, below)?;
         let first = ladder.gun(Gun::FIRST).gun;
-        let mut main = candidates(Dictionary::shared()).into_iter().find(|c| c.gun.gun == first)?.gun;
+        let mut main = candidates(Dictionary::shared(), tier).into_iter().find(|c| c.gun.gun == first)?.gun;
         main.second = None;
         let mut pockets = [None; POCKET_KINDS];
         for (pocket, name) in pockets.iter_mut().zip(POCKETS) {
             *pocket = Some(Dictionary::shared().item_named(name)?.dict_id);
         }
-        let kit = Pool::shared().band(band).dressed(main, pockets, below);
+        let kit = Pool::shared().with_armour(Band::High, tier.armour()).dressed(main, pockets, below);
         let mut rng = Rng::new((pick(1 << 31, below) as u64) << 32 | pick(1 << 31, below) as u64);
         let mut dress = [Dress::default(); GUNS];
         for ((_, rung), dress) in ladder.guns().zip(&mut dress) {
             *dress = Dress::draw(rung.gun, below, &mut rng);
         }
-        Some(Self { ladder, band, kit, dress })
+        Some(Self { ladder, tier, kit, dress })
     }
 
     pub const fn ladder(&self) -> &Ladder {
         &self.ladder
     }
 
-    pub const fn band(&self) -> Band {
-        self.band
+    pub const fn tier(&self) -> Tier {
+        self.tier
     }
 
     /// What ladder gun `gun` comes with.
@@ -280,20 +326,24 @@ impl Race {
     }
 }
 
-/// The game data has a ladder and a kit to draw: srp refuses to start otherwise.
+/// The game data has a ladder and a kit of every tier to draw: srp refuses to start otherwise.
 pub fn check(data: &GameData) -> Result<(), GameDataError> {
-    let total = candidates(Dictionary::shared()).len();
+    Tier::ALL.into_iter().try_for_each(|tier| check_tier(data, tier))
+}
+
+fn check_tier(data: &GameData, tier: Tier) -> Result<(), GameDataError> {
+    let total = candidates(Dictionary::shared(), tier).len();
     let mut rolls = 0usize;
     let mut below = |n: usize| {
         rolls += 1;
         rolls % n
     };
     let missing = POCKETS.into_iter().find(|name| Dictionary::shared().item_named(name).is_none());
-    match (Race::draw(Band::Low, &mut below), missing) {
+    match (Race::draw(tier, &mut below), missing) {
         (Some(_), None) => Ok(()),
         (_, Some(name)) => Err(GameDataError(format!("{}: Arms Race: no item named {name}", data.origin))),
         (None, None) => Err(GameDataError(format!(
-            "{}: Arms Race: the guns it may draw are {total}, the ladder takes {GUNS}",
+            "{}: Arms Race ({tier:?}): the guns it may draw are {total}, the ladder takes {GUNS}",
             data.origin
         ))),
     }
@@ -468,19 +518,19 @@ mod tests {
     }
 
     fn strength(dict_id: u16) -> i16 {
-        candidates(Dictionary::shared()).into_iter().find(|c| c.gun.gun == dict_id).unwrap().strength
+        candidates(Dictionary::shared(), Tier::Full).into_iter().find(|c| c.gun.gun == dict_id).unwrap().strength
     }
 
-    /// The test data's ladders: 15 different guns of every class, strongest first and never
+    /// The test data's ladders of each tier: 15 different guns of every class, none over its top, strongest first and never
     /// climbing, a pistol two levels under its level, gun `k` from the `k`-th fifteenth of the
     /// pool by strength; the ammunitions each once after the guns.
     #[test]
     fn a_ladder_is_one_pool_by_strength_strongest_first() {
         let dictionary = Dictionary::shared();
-        let mut pool: Vec<i16> = candidates(dictionary).iter().map(|c| c.strength).collect();
-        pool.sort_unstable_by_key(|&s| Reverse(s));
-        for seed in 0..50 {
-            let ladder = draw(&mut rolls(seed)).expect("the test data has a ladder");
+        for (tier, seed) in Tier::ALL.into_iter().flat_map(|tier| (0..50).map(move |seed| (tier, seed))) {
+            let mut pool: Vec<i16> = candidates(dictionary, tier).iter().map(|c| c.strength).collect();
+            pool.sort_unstable_by_key(|&s| Reverse(s));
+            let ladder = draw(tier, &mut rolls(seed)).expect("the test data has a ladder");
             let guns: Vec<LadderGun> = ladder.guns().map(|(_, rung)| rung).collect();
             for pair in guns.windows(2) {
                 assert!(strength(pair[0].gun) >= strength(pair[1].gun), "{guns:?}");
@@ -489,12 +539,13 @@ mod tests {
                 let (from, to) = (k * pool.len() / GUNS, (k + 1) * pool.len() / GUNS);
                 assert!((pool[to - 1]..=pool[from]).contains(&strength(rung.gun)), "gun {k} of {guns:?}");
                 assert_eq!(usize::from(rung.gun_item), k);
+                assert!(item_params::item_params(rung.gun).unwrap().match_making_level <= tier.top_gun());
                 assert!(usize::from(rung.ammo_item) >= GUNS);
                 assert!(dictionary.compatible(rung.gun, rung.ammo), "{rung:?}");
                 assert!(guns.iter().filter(|other| other.gun == rung.gun).count() == 1);
             }
         }
-        let pistol = candidates(dictionary).into_iter()
+        let pistol = candidates(dictionary, Tier::Full).into_iter()
             .find(|c| dictionary.item(c.gun.gun).unwrap().category == category::PISTOLS).unwrap();
         let level = item_params::item_params(pistol.gun.gun).unwrap().match_making_level;
         assert_eq!(pistol.strength, i16::from(level) - PISTOL_HANDICAP);
@@ -527,7 +578,7 @@ mod tests {
     fn dressed(seeds: std::ops::Range<u64>) {
         let modules = Modules::shared();
         for seed in seeds {
-            let race = Race::draw(Band::ALL[seed as usize % 3], &mut rolls(seed)).unwrap();
+            let race = Race::draw(Tier::ALL[seed as usize % 2], &mut rolls(seed)).unwrap();
             let mut sent = profile("racer");
             arm(&mut sent, &race);
             static_info::check_sent(0, &sent, Dictionary::shared()).unwrap();
@@ -574,7 +625,7 @@ mod tests {
 
     /// Two profiles of their own different kits (Roulette hands, grenades and all, as accounts')
     /// armed for one race wear exactly its kit: the ladder's items first, the same armour of its
-    /// band, a medkit and bandages and nothing else in the pockets, the first gun in slot 7 and its
+    /// tier's levels, a medkit and bandages and nothing else in the pockets, the first gun in slot 7 and its
     /// ammunition in slot 8, slot 10 empty, under the game's item limit, sent as the static info
     /// sends a profile.
     #[test]
@@ -582,9 +633,9 @@ mod tests {
         let dictionary = Dictionary::shared();
         check(super::super::game_data::shared()).unwrap();
         for seed in 0..20 {
-            for band in Band::ALL {
-                let race = Race::draw(band, &mut rolls(seed)).unwrap();
-                assert_eq!(Race::draw(band, &mut rolls(seed)), Some(race), "the same rolls, the same race");
+            for (tier, band) in Tier::ALL.into_iter().zip([Band::High, Band::Mid]) {
+                let race = Race::draw(tier, &mut rolls(seed)).unwrap();
+                assert_eq!(Race::draw(tier, &mut rolls(seed)), Some(race), "the same rolls, the same race");
                 let worn: Vec<Vec<Option<u16>>> = (0..2).map(|n| {
                     let mut profile = profile(&format!("racer {n}"));
                     super::super::roulette::arm(&mut profile, &Hand::deal(band, &mut rolls(seed + 100 + n)));
@@ -620,7 +671,7 @@ mod tests {
                 assert!([named("medkit"), named("bandages")].starts_with(&pockets), "{pockets:?}");
                 for piece in race.armour().into_iter().flatten() {
                     let level = item_params::item_params(piece).unwrap().match_making_level;
-                    assert!((band.levels().0..=band.levels().1).contains(&level), "{band:?}: {piece} at {level}");
+                    assert!(tier.armour().contains(&level), "{tier:?}: {piece} at {level}");
                 }
                 assert!(race.gives().contains(&named("medkit")) && race.gives().contains(&race.ladder().gun(Gun::FIRST).ammo));
             }
@@ -630,12 +681,29 @@ mod tests {
     /// The same rolls, the same ladder; others, another.
     #[test]
     fn a_ladder_is_drawn_from_the_rolls_alone() {
-        assert_eq!(draw(&mut rolls(7)), draw(&mut rolls(7)));
-        assert!((0..20).any(|seed| draw(&mut rolls(seed)) != draw(&mut rolls(7))));
+        for tier in Tier::ALL {
+            assert_eq!(draw(tier, &mut rolls(7)), draw(tier, &mut rolls(7)));
+            assert!((0..20).any(|seed| draw(tier, &mut rolls(seed)) != draw(tier, &mut rolls(7))));
+        }
+    }
+
+    /// A room's cap picks the tier: any level or 15 the full one, 10 to 14 the level-10 one (all
+    /// its kit and guns under the cap), under 10 none.
+    #[test]
+    fn a_rooms_cap_picks_the_tier() {
+        assert_eq!(Tier::of_room(0), Some(Tier::Full));
+        assert_eq!(Tier::of_room(15), Some(Tier::Full));
+        for cap in 10..=14 {
+            assert_eq!(Tier::of_room(cap), Some(Tier::Ten), "{cap}");
+            assert!(*Tier::Ten.armour().end() <= cap && Tier::Ten.top_gun() <= cap);
+        }
+        for cap in 1..=9 {
+            assert_eq!(Tier::of_room(cap), None, "{cap}");
+        }
     }
 
     /// Example races of the game data `SRP_GAME_DATA` names (a build's server-game-data.db), one a
-    /// level band, as lines of tab-separated fields (`gun`, `armour`, `pockets`), English names:
+    /// tier, as lines of tab-separated fields (`gun`, `armour`, `pockets`), English names:
     /// `SRP_GAME_DATA=... cargo test -p survarium -- --ignored example_races --nocapture`; then the
     /// dress's rules ([`every_ladder_gun_wears_its_dress`]) over 30 of the data's races.
     #[test]
@@ -666,9 +734,9 @@ mod tests {
             };
             format!("{} {value}", english(property.name.as_deref().unwrap_or("?")))
         };
-        for (band, seed) in Band::ALL.into_iter().zip([20261203, 20261204, 20261205]) {
-            let race = Race::draw(band, &mut rolls(seed)).unwrap();
-            println!("race\t{band:?}\t{seed}");
+        for (tier, seed) in Tier::ALL.into_iter().zip([20261203, 20261204]) {
+            let race = Race::draw(tier, &mut rolls(seed)).unwrap();
+            println!("race\t{tier:?}\t{seed}");
             for (gun, rung) in race.ladder().guns() {
                 let dress = race.dress(gun);
                 let fitted = dress.fitted();

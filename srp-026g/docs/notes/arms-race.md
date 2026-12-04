@@ -24,6 +24,8 @@ not played.
   Artifact's 19; "Considered and not taken" below).
 - **The guns' dress:** "all weapons should roll different modifiers, camo, scopes/attachments"
   (after the icon; "Rules", "The guns' dress" below).
+- **Levels by the room** (after the dress): "equipment should be the same lvl11-15 set, for lvl10
+  lobbies equipment is lvl5-10 and weapons start from lvl10" ("Rules", "The room's levels").
 - **The cards' shares:** plain FFA 15, Arms Race 20, Catch the Artifact 20, Racket 15, Roulette 15,
   Pistols 5 ("we can make pistols 5%"), Saloon 5 and 5. Instagib is not counted for now; when it
   lands it takes its share from plain FFA's.
@@ -35,8 +37,7 @@ not played.
    stock strike of the rung's gun counts as that gun.
 3. The ladder's draw from one pool (his rule): the guns ranked by level, a pistol two lower, cut
    into 15 equal bands, one gun drawn from each (below).
-4. The kit: its armour of one level band, a band the room allows drawn with the card as
-   Roulette's; bare pieces; the pockets a medkit and bandages; all three kits of a profile the
+4. The kit: its armour of its room's levels (his rule, below); bare pieces; the pockets a medkit and bandages; all three kits of a profile the
    same kit, each with that kit's own skills (below).
 5. The battery at a respawn: the kit's gun drawn and holstered for it at once (about a second),
    the game's own switch; never a forced swap.
@@ -49,6 +50,18 @@ not played.
 
 - **Who:** everyone for himself, as Free for all (`ffa.md`): his own side, its spawns, respawn wait
   and 0.5 s protection, voice for all, no team chat. **(owner: "for FFA")**
+- **The room's levels** **(owner: "equipment should be the same lvl11-15 set, for lvl10 lobbies
+  equipment is lvl5-10 and weapons start from lvl10")**: no level band is drawn; the room's cap
+  gives the race its tier (`arms_race::Tier::of_room`), the highest whose kit and guns all fit
+  under the cap **(pick, for the caps he did not name)**. Rooms may be capped at any level 1 to
+  15, or not at all (`content-edit/rooms.tsv`, `level_most` 15):
+  - any level, or 15: the kit's armour of levels 11 to 15; the ladder from every gun, so from the
+    strongest (level 15);
+  - 10 to 14: the kit's armour of levels 5 to 10 (his numbers, across Roulette's 0-5 and 6-10
+    bands); the ladder from the guns of level 10 and under (a pistol still counted two weaker),
+    so from level-10 guns. A cap of 11 to 14 gets this tier, since the 11-15 kit would hold
+    pieces above it;
+  - under 10: no Arms Race (its card is not dealt there, as a room under level 5 had none).
 - **The ladder:** 15 guns, the same for every player of the match **(owner)**, strongest first,
   weakest last **(owner)**, drawn at random for each match **(owner: "randomized")**.
   - The rule **(owner: "treat all classes as the same except for pistols, which are counted two
@@ -83,9 +96,8 @@ not played.
 - **The kit** **(owner: "Everyone gets the same kit, also random one, no traps or grenades")**: one
   kit, every player's, late joiners' too, drawn with the ladder; nothing of the player's own but
   his skills (`arms_race::Race`, `arms_race::arm`).
-  - Its armour **(pick)**: of one level band (Roulette's 0-5, 6-10 or 11-15), the band drawn with
-    the card from those the room allows, as Roulette's (`twist::draw`; a pool's mode-20 map in a
-    local test: any band); slot by slot as Roulette draws a kit's (helmet, mask, torso, back,
+  - Its armour **(owner)**: of its room's levels (above: 11 to 15, or 5 to 10; a pool's mode-20
+    map in a local test: 11 to 15); slot by slot as Roulette draws a kit's (helmet, mask, torso, back,
     trousers, gloves, boots; a piece covering another slot leaves it empty), drawn again while the
     kit is over a player's carry limit (`roulette::BandPool::dressed`). Each piece whole, with its
     built-in bonuses, no rolled modification.
@@ -141,11 +153,11 @@ not played.
 
 - **An FFA card's version** **(owner: "for FFA")**, "FFA: Arms Race": dealt as Catch the
   Artifact is (`twist::Pick`, `twist::SHARES`): an open room's free-for-all card draws it by its
-  share, with a kit band the room allows, and then plays this mode's map of the card's level and
+  share, in a room capped at 10 or more or not at all, and then plays this mode's map of the card's level and
   weather. Shares **(owner)**: plain 15, Arms Race 20, Catch the Artifact 20, Racket 15, Roulette
   15, Pistols 5, Saloon (Winchester) 5, Saloon 5.
   - Never twice in one vote (`twist::Version`). Military Warehouses (a twist only) may draw it,
-    Station (Racket only) not, as Catch the Artifact. A room under level 5 (no band) does not.
+    Station (Racket only) not, as Catch the Artifact. A room capped under level 10 does not.
   - No private room plays it (their free-for-all is plain), no plain Play, no clan match, no bots.
   - `SRP_MATCH_MODES` may name 20 for a local test: its maps become a pool's, as mode 19's.
 - **Mode** **(owner: "let's then have it as its own mode sure")**: mode 20, rule class 482 (shared
@@ -188,7 +200,7 @@ not played.
 
 ### The options and the profiles (server)
 
-- The lobby's card draws the kit's band (`twist::draw`, `Played::arms_race(map, band)`). The
+- The lobby's card carries its room's tier (`twist::draw`, `Played::arms_race(map, tier)`). The
   match server draws the race from the match's seed (`registry::race_of`,
   `survarium::v026g::arms_race::Race::draw`: the ladder, then the kit's armour) and arms every
   profile, a late joiner's too (`arms_race::arm`): its items are the ladder's guns (gun `n` its
@@ -445,14 +457,15 @@ a late joiner, a game resynced or rolled back and a replay reach the same hands 
   `twist`'s (the shares), session's results (the score column the ladder kills: 31 the strike's
   winner), the patches crate's (Tab's kills, 31 for the winner), `ffa-ui` and
   `catch-artifact-hud` (Ruffle: the hud and lobby movies), `arms-race-native` 40/40. Example
-  races of revision 82's data, one a band (`example_races`, seeds 20261203 to 20261205; the
-  owner's preview `private/renders/arms-race/example-races.png`), e.g. band 0-5: PKP, AK-12,
+  races of revision 82's data, one a tier (`example_races`, seeds 20261203 and 20261204; the
+  owner's preview `private/renders/arms-race/example-races.png`). The full tier: PKP, AK-12,
   VSK-94, P90, MP7 (silenced), RPK, FNC, SV-98, KS-23M, AKM, Remington 700, MP-443 (6, counted
   4), Kedr, Uzi, TT-33 (0, counted -2), each with three modifications, a camouflage and the
-  modules it takes (the PKP: rate of fire +8 %, weight -12 %, armour penetration +2 %, Urban
-  Ribbon, Competition II collimator, Krymsk-2 flash hider, its standard foregrip).
+  modules it takes; armour of levels 11-15. The level-10 tier: L85A2, Vepr (10), PP-2000,
+  SR-2M, AK-74N, SKS, AKMSU, AKS-74U, SOK-94, APS, MP-443, Uzi, MP-27M, TOZ-66, TT-33; armour
+  of levels 5-10.
 - **The guns' dress** (2026-12-03): survarium's `every_ladder_gun_wears_its_dress` (test data)
-  and the same rules over 30 races of revision 82's data (`example_races`): every profile's
+  and the same rules over 30 races of revision 82's data, both tiers (`example_races`): every profile's
   ladder alike, three modifications of three types where the gun takes three, the camouflage and
   the modules as the records the client unpacks (`weapon_kit::unpack`), a fit the game's check
   allows, no slot left empty that something fits, the profile sent as the static info sends it.

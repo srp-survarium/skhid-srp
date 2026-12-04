@@ -776,6 +776,19 @@ impl Pool {
         &self.bands[band as usize]
     }
 
+    /// `band`'s pool with every band's armour of `levels` in its place (Arms Race's kit of levels
+    /// 5 to 10, across the bands' bounds).
+    pub(super) fn with_armour(&self, band: Band, levels: std::ops::RangeInclusive<u8>) -> BandPool {
+        let mut pool = self.band(band).clone();
+        pool.armour = std::array::from_fn(|slot| {
+            self.bands.iter()
+                .flat_map(|band| band.armour[slot].iter().copied())
+                .filter(|&piece| level(piece).is_some_and(|level| levels.contains(&level)))
+                .collect()
+        });
+        pool
+    }
+
     /// The pools of the server's game data ([`check`] refused data without them at start).
     pub(super) fn shared() -> &'static Self {
         static SHARED: std::sync::OnceLock<Pool> = std::sync::OnceLock::new();
