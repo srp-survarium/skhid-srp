@@ -1221,7 +1221,7 @@ def medicine_card(buf):
         return value_of(buf, found[0][1]) if found else None
     active = number('data/activity_time_sec')
     out = {18: '%.1f' % active, 19: '%.1f' % number('data/activation_delay_sec'),
-           15: weight_text(number('parameters/weight'))}
+           15: number_text(number('parameters/weight'))}
     for prop, column in ((135, 'limbs'), (136, 'body'), (137, 'pain')):
         amount = number(STATS['medicines']['columns'][column])
         if amount is not None:

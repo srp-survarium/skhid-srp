@@ -960,10 +960,10 @@ class OtherTables(unittest.TestCase):
                                   'influences': [{'body_part': p, 'amount': a} for p, a in
                                                  (('left_hand', 0.25), ('right_leg', 0.25), ('body', 0.6),
                                                   ('head', 0.24), ('pain', 0.4))]},
-                         'parameters': {'weight': 0.2}})
+                         'parameters': {'weight': 0.15}})
         self.assertEqual([ce.cell_text(medkit, o) for _, o in
                           ce.resolve(medkit, ce.STATS['medicines']['columns']['limbs'])], ['0.25', '0.25'])
-        expected = {18: '3.0', 19: '2.0', 15: '0.2', 135: '50', 136: '60', 137: '40'}
+        expected = {18: '3.0', 19: '2.0', 15: '0.15', 135: '50', 136: '60', 137: '40'}
         self.assertEqual(ce.medicine_card(medkit), expected)
         ce.set_number(medkit, 'data/activity_time_sec', 3, 6)
         self.assertEqual(ce.medicine_card(medkit), {**expected, 18: '6.0'})
