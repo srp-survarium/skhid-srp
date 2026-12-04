@@ -109,12 +109,14 @@
 //! - **Drops.** A dropped weapon or armour of rarity `n` has `n`
 //!   modifications (the lobby's rank is their count), fewer when the item
 //!   takes fewer types.
-//! - **No reliability rolls** ([srp, the owner's rule of 2026-10-23],
-//!   `docs/notes/no-reliability-roll.md`): no drop, upgrade or reroll offer
-//!   gives a modification that only changes wear (items wear nothing since
-//!   #35); one an item has stays, and rerolls into another. Every live item
-//!   rolls three types or more (`armor.tsv`'s masks); an upgrade of
-//!   an item with nothing left to roll is still refused, nothing taken.
+//! - **No reliability** (the owner, 2026-12-04;
+//!   `docs/notes/reliability-removed.md`): the modifications that changed
+//!   only wear (items wear nothing since #35) are gone from the data and
+//!   every item's mask; an owned one becomes another kind at the load
+//!   ([`replace_retired_rolls`]).
+//!   Every live item rolls three types or more (`armor.tsv`'s masks); an
+//!   upgrade of an item with nothing left to roll is still refused, nothing
+//!   taken.
 
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::drops::Rng;
@@ -258,7 +260,9 @@ pub fn scope_records_to_own_ids(account: &mut Account) -> usize {
 pub struct Replaced {
     pub item_id: u32,
     pub old: u32,
-    pub new: u32,
+    /// What the item holds in its place; `None`: nothing, the item had no
+    /// kind left for a removed kind's bonus.
+    pub new: Option<u32>,
 }
 
 /// Replaces each own modification of an owned item the data no longer rolls
@@ -266,13 +270,15 @@ pub struct Replaced {
 /// ([`retired_rolls::REMOVED`]), then a rolled one of a type its mask no
 /// longer takes by the same grade of the type
 /// [`retired_rolls::REPLACEMENTS`] names, wherever the item names it: its own
-/// modifications, the one changed last and a waiting change's offer. Its
-/// defaults, its defects and every other modification stay. Run at each
-/// load, before the repairs (`GameAccounts::with_repository`), which drop an
-/// id the data lacks; an item it changed holds only rows of types it rolls,
-/// so a second run changes nothing. Returns each own modification replaced;
-/// an id in no row and not removed, or a type with no replacement, is an
-/// error naming the item (its id), and srp does not start.
+/// modifications, the one changed last and a waiting change's offer. Then
+/// one of a kind the data no longer has ([`retired_rolls::REMOVED_KINDS`],
+/// reliability) by [`replace_removed_kinds`]. Its defaults, its defects and
+/// every other modification stay. Run at each load, before the repairs
+/// (`GameAccounts::with_repository`), which drop an id the data lacks; an
+/// item it changed holds only rows of types it rolls, so a second run
+/// changes nothing. Returns each own modification replaced; an id in no row
+/// and not removed, or a type with no replacement, is an error naming the
+/// item (its id), and srp does not start.
 pub fn replace_retired_rolls(
     account: &mut Account,
 ) -> Result<Vec<Replaced>, (u32, retired_rolls::Unreplaced)> {
@@ -282,6 +288,9 @@ pub fn replace_retired_rolls(
         let takes = modifications::item_mods(item.dict_id).map_or(0, |mods| mods.modifications);
         let item_id = item.item_id;
         let swap = |id: &mut u32| -> Result<Option<u32>, (u32, retired_rolls::Unreplaced)> {
+            if retired_rolls::of_removed_kind(*id) {
+                return Ok(None);
+            }
             let new = retired_rolls::replacement(table, takes, *id).map_err(|why| (item_id, why))?;
             let old = *id;
             *id = new.unwrap_or(old);
@@ -289,7 +298,7 @@ pub fn replace_retired_rolls(
         };
         for (id, _) in item.modifications.iter_mut().filter(|(_, defect)| !defect) {
             if let Some(old) = swap(id)? {
-                replaced.push(Replaced { item_id, old, new: *id });
+                replaced.push(Replaced { item_id, old, new: Some(*id) });
             }
         }
         if item.reroll.modification != 0 {
@@ -308,8 +317,108 @@ pub fn replace_retired_rolls(
             }
             *choices = RerollChoices::new(&ids).expect("as many as before or fewer, none twice");
         }
+        replaced.extend(replace_removed_kinds(table, item, takes));
     }
     Ok(replaced)
+}
+
+/// The item's own modifications of a kind the data no longer has
+/// ([`retired_rolls::REMOVED_KINDS`]: reliability), each in turn: it becomes
+/// the lowest grade of a kind the item rolls and holds none of (by its other
+/// own modifications as they are then, and its defaults), the kind drawn by
+/// an [`Rng`] seeded with the item's id, so that each load draws the same
+/// ([`retired_rolls::in_place_of_removed_kind`]); with no such kind it goes,
+/// and the item has one fewer. So the item never holds two of a kind. The
+/// one changed last follows it. A waiting change of an item that held or was
+/// offered one keeps the choices that still fit in the replaced one's place
+/// (an offer of fewer); with none left, or when the one it replaces was
+/// itself of a removed kind, it is drawn again (paid for, as before) for the
+/// modification it replaces, as [`Modifications::reroll_choices`] draws one;
+/// with nothing to offer, or for a modification the item no longer holds, it
+/// ends, and the item keeps what it has. Returns each own modification
+/// replaced.
+fn replace_removed_kinds(table: &Modifications, item: &mut Item, takes: u64) -> Vec<Replaced> {
+    let named = item.modifications.iter().any(|&(id, _)| retired_rolls::of_removed_kind(id))
+        || retired_rolls::of_removed_kind(item.reroll.modification)
+        || item.reroll.offer.is_some_and(|(replaced, choices)| {
+            std::iter::once(replaced)
+                .chain(choices.ids().iter().copied())
+                .any(retired_rolls::of_removed_kind)
+        });
+    if !named {
+        return Vec::new();
+    }
+    let item_id = item.item_id;
+    let mut rng = Rng::new(u64::from(item_id).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+    let defaults = item_params(item.dict_id).map_or(&[][..], |params| params.default_modifications);
+    let kinds = |ids: &mut dyn Iterator<Item = u32>| {
+        ids.filter_map(|id| table.modification(id))
+            .fold(0_u64, |mask, row| mask | 1 << row.kind)
+    };
+    let mut replaced = Vec::new();
+    let mut at = 0;
+    while at < item.modifications.len() {
+        let (old, defect) = item.modifications[at];
+        if defect || !retired_rolls::of_removed_kind(old) {
+            at += 1;
+            continue;
+        }
+        let mut others = item
+            .modifications
+            .iter()
+            .enumerate()
+            .filter(|&(index, &(_, defect))| index != at && !defect)
+            .map(|(_, &(id, _))| id)
+            .chain(defaults.iter().copied());
+        let taken = kinds(&mut others);
+        let new = retired_rolls::in_place_of_removed_kind(table, takes, taken, &mut rng);
+        match new {
+            Some(new) => {
+                item.modifications[at].0 = new;
+                at += 1;
+            }
+            None => {
+                item.modifications.remove(at);
+            }
+        }
+        if item.reroll.modification == old {
+            item.reroll.modification = new.unwrap_or(0);
+        }
+        replaced.push(Replaced { item_id, old, new });
+    }
+    if retired_rolls::of_removed_kind(item.reroll.modification) {
+        item.reroll.modification = 0;
+    }
+    if let Some((before, choices)) = item.reroll.offer {
+        // The offer's own replaced one followed the item's above only if it
+        // was the one changed last; take it by the replacement list.
+        let modification = replaced
+            .iter()
+            .find(|change| change.old == before)
+            .map_or(Some(before), |change| change.new);
+        let held = own_modifications(item);
+        item.reroll.offer = modification
+            .filter(|modification| held.contains(modification))
+            .and_then(|modification| {
+                // The same one being changed keeps the choices that still fit
+                // in its place (none of a removed kind, none of a kind the
+                // item now holds); with none left it is drawn again.
+                let others: Vec<u32> =
+                    held.iter().copied().filter(|&id| id != modification).collect();
+                let kept: Vec<u32> = choices
+                    .ids()
+                    .iter()
+                    .copied()
+                    .filter(|&choice| {
+                        modification == before && table.fits(item.dict_id, &others, choice)
+                    })
+                    .collect();
+                RerollChoices::new(&kept)
+                    .or_else(|| table.reroll_choices(item.dict_id, &held, modification, &mut rng))
+                    .map(|choices| (modification, choices))
+            });
+    }
+    replaced
 }
 
 /// The upgrade records of `before` that `after` (the same account,
@@ -931,8 +1040,8 @@ pub fn craft(
     }
     // [the owner, 2026-11-08: "make it 100% always"] An upgrade always adds
     // a modification: the one rolled here. [srp, 2026-10-23] With nothing
-    // left that may roll (every type besides reliability held; none on live
-    // data, `armor.tsv`'s masks) no upgrade is made and nothing is taken.
+    // left that may roll (every type held; none on live data, `armor.tsv`'s
+    // masks) no upgrade is made and nothing is taken.
     let modification = table
         .roll(dict_id, &held, rng)
         .ok_or("nothing left to roll for the item")?;

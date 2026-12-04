@@ -54,11 +54,6 @@ modifications	kind	value	op	drop_weight
 1192	data/amount_time_sec	15	1	10
 1193	data/amount_time_sec	20	1	8
 1194	data/amount_time_sec	25	1	6.4
-1200	reliability	-0.05	2	10
-1201	reliability	-0.1	2	8
-1202	reliability	-0.15	2	6.4
-1203	reliability	-0.2	2	5.12
-1204	reliability	-0.25	2	4.096
 1210	parameters/breath_vibration_modifier	-0.2	1	0
 1211	parameters/breath_vibration_modifier	-0.1	1	0
 1220	parameters/respawn_time_modifier	-0.2	1	0
@@ -90,7 +85,7 @@ modifications	kind	value	op	drop_weight
 1403	parameters/srp_blast_damage_modifier	-0.12	1	8
 1404	parameters/srp_blast_damage_modifier	-0.15	1	6.4
 1412	parameters/srp_quiet_steps_modifier	0.1	1	10
-1413	parameters/srp_quiet_steps_modifier	0.125	1	8
+1413	parameters/srp_quiet_steps_modifier	0.12	1	8
 1414	parameters/srp_quiet_steps_modifier	0.15	1	6.4
 1422	parameters/srp_grenade_throw_time_modifier	-0.06	1	10
 1423	parameters/srp_grenade_throw_time_modifier	-0.08	1	8
@@ -128,11 +123,6 @@ modifications	kind	value	op	drop_weight
 2082	recoil	-0.06	2	10
 2083	recoil	-0.08	2	8
 2084	recoil	-0.1	2	6.4
-2090	reliability	-0.05	2	10
-2091	reliability	-0.1	2	8
-2092	reliability	-0.15	2	6.4
-2093	reliability	-0.2	2	5.12
-2094	reliability	-0.25	2	4.096
 2100	parameters/weight	-0.05	2	0
 2101	parameters/weight	-0.08	2	0
 2102	parameters/weight	-0.1	2	0

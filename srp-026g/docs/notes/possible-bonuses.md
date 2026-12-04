@@ -40,8 +40,8 @@ tables: `survarium::v026g::modifications::lobby_rolls` (`srp-lobby-tables`), mad
 ## What "can roll" is
 
 - The server's own rule, `Modifications::candidates` for an item holding nothing: the kinds its
-  `available_modifications_mask` takes with a modification of a drop weight, never reliability
-  ([no-reliability-roll.md](no-reliability-roll.md)), less the kinds of its built-in
+  `available_modifications_mask` takes with a modification of a drop weight (reliability is gone,
+  [reliability-removed.md](reliability-removed.md)), less the kinds of its built-in
   (default) modifications ([items.md](items.md) §1). The same as the wiki's "can roll"
   (`modifiers::rolled_kinds`).
 - The strengths are those of the kind's rows (`ui_desc.props_list`, as the cards print them),
@@ -64,9 +64,8 @@ tables: `survarium::v026g::modifications::lobby_rolls` (`srp-lobby-tables`), mad
 - An item without a row (none in the data, or it rolls nothing) shows no panel. A property's name
   is the game's (`ui_properties`, handed by the exe); its place the cards' order (`BonusOrder`),
   one the order lacks after them.
-- `RollKinds` also lists the kinds no item rolls any more but items still hold (reliability), which
-  no `ItemRolls` row names: the cards' gold for the best roll and the reroll window's range read it
-  by property ([max-bonus.md](max-bonus.md)).
+- The cards' gold for the best roll and the reroll window's range read `RollKinds` by property
+  ([max-bonus.md](max-bonus.md)).
 
 ## Release
 

@@ -50,7 +50,8 @@ try {
   await send('browsingContext.setViewport', {context, viewport: {width: 1440, height: 1000}, devicePixelRatio: 1});
   await navigate('/wiki');
   assert.deepEqual(JSON.parse(await evaluate("JSON.stringify([...document.querySelectorAll('.wiki-link')].map(a => a.pathname))")), [
-    '/wiki/skills', '/wiki/weapons', '/wiki/equipment', '/wiki/modifiers', '/wiki/camouflages', '/wiki/decals',
+    '/wiki/skills', '/wiki/weapons', '/wiki/equipment', '/wiki/modifiers', '/wiki/supplies', '/wiki/camouflages',
+    '/wiki/decals',
     '/wiki/modes', '/wiki/maps', '/wiki/artefacts', '/wiki/quests', '/wiki/calculator', '/wiki/simulators']);
   // Every tile has its picture, drawn under the real CSP (lazy ones once scrolled to), in one box size.
   assert.deepEqual(JSON.parse(await evaluate(`(async () => {

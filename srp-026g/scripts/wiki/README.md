@@ -12,8 +12,7 @@ own game data (`servers/web-server/src/modifiers.rs`), with the tables and the
 roll rule the lobby gives modifications by (`Modification::rolls`). Each kind
 lists its strengths, commonest first, and the item groups that roll it (or, for
 the kinds that never roll, the items that come with it); a group only some of
-whose items take it lists those items. Reliability is left out: items wear
-nothing.
+whose items take it lists those items.
 
 The artefacts page (`/wiki/artefacts`) has no build step either: the web server
 makes it from the server's game data (`servers/web-server/src/artefacts.rs`,
