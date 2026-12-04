@@ -20,9 +20,13 @@
 //!   shut floor only, its route never made).
 //!
 //! Collect asks it at the fetch, before the walk in, and again at the take (`collect.rs`), and leaves a refused battery (set
-//! aside like a battery no way leads to). Not in the candidates' test: there the forecast runs 30 s and more ahead (the
-//! walk there and the carry) and turned batteries a bot could take later into refusals now (Vostok's battery cells, seeds 1
-//! and 3: bots 13-89 m off, and a detour search for every battery at every commander pass). A carrier whose way home a zone shut all the same holds still for
+//! aside like a battery no way leads to). The forecast is not in the candidates' test: there it runs 30 s and more ahead
+//! (the walk there and the carry) and turned batteries a bot could take later into refusals now (Vostok's battery cells,
+//! seeds 1 and 3: bots 13-89 m off, and a detour search for every battery at every commander pass). [OB1] Its static part
+//! is: a battery whose static way the map keeps as none is no Collect candidate for that side (`Ctx::collect_block`, read
+//! only, never searched), since it does not depend on the time and the fetch would leave the battery at once. Before, the
+//! battery was set aside 20 s by each bot whose fetch left it, and on School's pit battery (58a6ff4d, 352-889 s) 59 Collect
+//! plays of 11 bots of both teams ended at the fetch. A carrier whose way home a zone shut all the same holds still for
 //! the schedule's opening (`collect::Strand::Gate`) instead of searching every 0.5 s. Not for a battery taken by a crossing
 //! into a zone or an energy core's own walk in: their rules weigh the zones themselves.
 
