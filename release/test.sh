@@ -1691,6 +1691,29 @@ expect_refused "release: an offered map's built files not in the list (owner-14 
     "the built maps: level_t/day_2: mapdata/built/grid-00000000000000aa.bin is not in the list" "$here/release.sh"
 check "release: ... in step 2, nothing planned, the lock freed" bash -c "test ! -s $T/state/admin.log && test ! -e $T/lock"
 rm "$T/built-missing"
+# --no-bot-data (revision 84, 2026-12-04: a content patch moved the fastest
+# bot and so every key, the release left the bots' data out, 0 of 16 maps
+# offered after the swap): the volume's built files by this release's keys,
+# checked in step 2; a map without them stops the release, naming it, unless
+# --pvb-off-ok; a map it cannot check counts as off.
+expect_refused "release: --pvb-off-ok goes with --no-bot-data only" "--pvb-off-ok goes with --no-bot-data only" "$here/release.sh" --pvb-off-ok
+touch "$T/built-missing"
+: >"$T/state/admin.log"
+expect_refused "release --no-bot-data: a map whose files the volume lacks by this release's keys stops it, Player vs Bots off there named" \
+    "PLAYER VS BOTS: level_t/day_2: OFF after the swap: the volume lacks mapdata/built/grid-00000000000000aa.bin mapdata/built/sight-00000000000000bb.bin mapdata/built/tactics-00000000000000cc.bin" \
+    "$here/release.sh" --no-bot-data
+check "release --no-bot-data: ... in step 2, nothing planned, the lock freed" bash -c "test ! -s $T/state/admin.log && test ! -e $T/lock"
+mv "$T/volume/mapdata/level_t_day_2.mapdata" "$T/level_t_day_2.mapdata.away"
+expect_refused "release --no-bot-data: a map the volume has no map file of counts as off" \
+    "PLAYER VS BOTS: level_t/day_2: OFF after the swap: the volume has no mapdata/level_t_day_2.mapdata" "$here/release.sh" --no-bot-data
+printf 'map two\n' >"$T/volume/mapdata/level_t_day_2.mapdata"
+expect_refused "release --no-bot-data: a map whose map file differs from the volume's is not checked and counts as off" \
+    "PLAYER VS BOTS: level_t/day_2: NOT CHECKED, count it OFF: $T/bot-data/mapdata/level_t_day_2.mapdata is not the volume's" "$here/release.sh" --no-bot-data
+mv "$T/level_t_day_2.mapdata.away" "$T/volume/mapdata/level_t_day_2.mapdata"
+rm "$T/built-missing"
+expect_refused "release --no-bot-data: without the bots' data folder Player vs Bots cannot be checked: a problem" \
+    "Player vs Bots after the swap cannot be checked: SKHID_BOT_DATA is not set" \
+    env SKHID_RELEASE_ENV="$(changed_env "/^SKHID_BOT_DATA=/d")" "$here/release.sh" --no-bot-data
 echo "crates 3" >"$src/crates/a/src/lib.rs"
 commit "server code again"
 mkdir -p "$T/p14/gameplay/items" "$T/r14"

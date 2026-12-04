@@ -71,8 +71,10 @@ fn read_game_data() -> Result<String, String> {
 /// The start log's second line: what in the game data the grid keys hold.
 fn walk_cap_line(tuning: &Tuning) -> String {
     let level = survarium::v026g::bot_skills::fastest_bot_movement_level();
+    let stepped = match_server::v026g::bots::tuning::grid_fastest_level();
     format!(
-        "fastest bot movement level {level:.4}; walk cap the grids fly {:.4} m/s (rim jumps {})",
+        "fastest bot movement level {level:.4} (the grids take it up to {stepped:.2}, steps of {}); walk cap the grids fly {:.4} m/s (rim jumps {})",
+        match_server::v026g::bots::tuning::FASTEST_LEVEL_STEP,
         tuning.grid.body().fastest_walk_cap,
         if tuning.grid.rim_jumps { "on" } else { "off: the body's cap" }
     )
