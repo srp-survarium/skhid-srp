@@ -10,9 +10,16 @@ three). No artifact rescue in this version (owner, 2026-11-17).
   zoom around that body. Thaw restores the previous first/third-person mode.
 - A living teammate within 2 metres (the owner, 2026-11-21: "closer a bit";
   it was 3), with a clear static-world ray between
-  their bodies, thaws them after 4 continuous seconds (the owner, 2026-11-22;
-  it was 3). Losing that proximity
-  resets progress. Extra teammates do not accelerate it.
+  their bodies, thaws them after 4 seconds (the owner, 2026-11-22;
+  it was 3). Extra teammates do not accelerate it. While nobody thaws him
+  (the last one out of reach or sight, frozen or gone, or his place left),
+  the progress falls at the rate it rises, down to 0, and a teammate back
+  beside him thaws him from where it is (the owner, 2026-12-04: "when you
+  get out of the unfreeze zone the progress shouldn't restart, it should
+  start going down with the same speed"; it reset to 0). The fall is the
+  record's progress, every step, so every game, a late joiner and a replay
+  compute the same. The frozen player's bar shows it falling; a rescuer
+  sees the bar only within reach, so not the fall.
 - Thaw restores health in place and clears input. It preserves equipment
   and ammunition. Frozen teammates cannot thaw each other.
 - A thaw is credited as a kill (the owner, 2026-11-21: "kill rn is fine"):
@@ -299,7 +306,7 @@ and requests animation selection. The line-of-sight test uses the existing
 physics ray (group 24h, mask 2), chest to chest.
 
 `tools/check freeze-native` exercises installed hooks and round scheduling
-under Unicorn. Shared-rule tests cover continuous thaw, wall/enemy refusal,
+under Unicorn. Shared-rule tests cover the thaw, its fall with nobody thawing, wall/enemy refusal,
 disconnects, draws, 3–0 and 3–2 finishes, codec rejection, rollback during
 intermission and the schedule of each phase. Server tests cover map rules,
 mode registration and the native rule envelope. `tools/check` also selects
@@ -506,8 +513,7 @@ first build's four strengths swapped a quarter at a time: "it just disappears a
 few times without becoming smaller"). One system plays; every frame its
 instance's matrix is the body's with its axes scaled by 1 - 0.85 x progress /
 the thaw time (`THAW_MS`, 4 s) about a point 0.9 m over the feet, so 15 % at
-the thaw, and full again if
-the progress resets. Swapping systems blinked: `remove_particle_system_instance`
+the thaw, and growing back as the progress falls. Swapping systems blinked: `remove_particle_system_instance`
 (0x229D0) drops an instance's particles at once and the next starts empty.
 What a scaled matrix does (0.10b source, `particle_emitter_instance`,
 `v_particle_sprite`/`particle_vertex_input.h`; 0.26g forwards the matrix
