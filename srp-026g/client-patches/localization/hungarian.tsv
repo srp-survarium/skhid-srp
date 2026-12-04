@@ -4121,7 +4121,7 @@ st_srp_inventory_sell_duplicates_ask	Eladandó tárgyak: %1$s
 st_srp_inventory_sell_duplicates_tip_fitted	Soha nem adja el az álcamintás, matricás vagy szerelékes tárgyakat.
 st_srp_inventory_sell_duplicates_tip_kept	Az <gold>arany</gold> tárgyak mindig megmaradnak.
 st_srp_inventory_sell_duplicates_tip_loadout	Soha nem adja el a felszerelt tárgyakat és az összeállításokban lévőket.
-st_srp_inventory_sell_duplicates_tip_sells	Ha van egy <gold>arany</gold> tárgyad, eladja a nem <gold>arany</gold> példányait.
+st_srp_inventory_sell_duplicates_tip_sells	Ha van egy <gold>arany</gold> tárgyad, eladja a nem arany példányait.
 st_srp_item_props_mps	m/s
 st_srp_key_bindings	Kiosztás
 st_srp_key_hold	%s nyomva

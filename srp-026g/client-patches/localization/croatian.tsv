@@ -4121,7 +4121,7 @@ st_srp_inventory_sell_duplicates_ask	Predmeta za prodaju: %1$s
 st_srp_inventory_sell_duplicates_tip_fitted	Nikad ne prodaje predmete s kamuflažom, oznakom ili dodatcima.
 st_srp_inventory_sell_duplicates_tip_kept	<gold>Zlatni</gold> predmeti uvijek ostaju.
 st_srp_inventory_sell_duplicates_tip_loadout	Nikad ne prodaje opremljene predmete ni one u kompletima.
-st_srp_inventory_sell_duplicates_tip_sells	Kad imaš <gold>zlatni</gold> predmet, prodaje njegove ne<gold>zlatne</gold> primjerke.
+st_srp_inventory_sell_duplicates_tip_sells	Kad imaš <gold>zlatni</gold> predmet, prodaje njegove nezlatne primjerke.
 st_srp_item_props_mps	m/s
 st_srp_key_bindings	Dodjele
 st_srp_key_hold	Drži %s

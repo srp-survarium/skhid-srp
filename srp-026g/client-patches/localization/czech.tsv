@@ -4121,7 +4121,7 @@ st_srp_inventory_sell_duplicates_ask	Předměty k prodeji: %1$s
 st_srp_inventory_sell_duplicates_tip_fitted	Nikdy neprodá předměty s kamufláží, nášivkou nebo příslušenstvím.
 st_srp_inventory_sell_duplicates_tip_kept	<gold>Zlaté</gold> předměty se vždy ponechají.
 st_srp_inventory_sell_duplicates_tip_loadout	Nikdy neprodá nasazené předměty ani předměty ve výbavách.
-st_srp_inventory_sell_duplicates_tip_sells	Jakmile máš <gold>zlatý</gold> předmět, prodá jeho ne<gold>zlaté</gold> kusy.
+st_srp_inventory_sell_duplicates_tip_sells	Jakmile máš <gold>zlatý</gold> předmět, prodá jeho nezlaté kusy.
 st_srp_item_props_mps	m/s
 st_srp_key_bindings	Přiřazení
 st_srp_key_hold	Držet %s

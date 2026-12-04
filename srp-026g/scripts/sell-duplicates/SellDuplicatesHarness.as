@@ -383,7 +383,7 @@ package
                at++;
             }
          }
-         require(parts.length == 7 && golden.length == 0,what + ": the word gold in gold (three of them), nothing else (" + (parts.length - 1) / 2 + " marks; wrong: " + golden.join(" ") + ")");
+         require(parts.length == 5 && golden.length == 0,what + ": the word gold in gold (two of them), nothing else (" + (parts.length - 1) / 2 + " marks; wrong: " + golden.join(" ") + ")");
          require(field.numLines == want.length,what + ": one line each (" + field.numLines + ")");
          var shape:Rectangle = renderer.getBounds(tipLayer);
          trace("SELLTIP " + what + " tip " + Math.round(shape.width) + "x" + Math.round(shape.height) + " at " + Math.round(shape.x) + "," + Math.round(shape.y));
