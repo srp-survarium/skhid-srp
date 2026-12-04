@@ -56,7 +56,7 @@
 //!   does not step in at him; [FT1] nor at any enemy beyond its fire range
 //!   who has shown he reaches it from there (he hit it lately, or kills from
 //!   the spot he stands on from beyond that range): from him it breaks sight
-//!   and waits, with no peek back ([`CombatTuning::outranged_by_fact`]);
+//!   and waits, with no peek back ([`OutrangedFact`]);
 //! - **play 7, break sight and re-peek:** hit while in a duel: to a spot
 //!   near by hidden from the enemy, wait 1-2 s, come back at a spot that
 //!   sees him from another angle, never the one it last fought from;
@@ -546,12 +546,6 @@ pub struct CombatTuning {
     /// waits this long there, ms (drawn).
     pub still_wait_ms: (u32, u32),
     pub outranged_aimed_deg: f32,
-    /// [FT1] The outranged rule by the fact, not by the enemy's weapon kind ([`OutrangedFact`]): an enemy beyond the
-    /// trigger's range with the weapon in hand ([`Self::fire_range_m`]) who hit the bot lately, or who stands on a kill spot
-    /// of his the team holds with a kill from beyond that range, is not stepped in at (play 11); the bot breaks his sight
-    /// with no peek back, and a hide from a hit drops its peek. A man who is only far, and has shown nothing, is stepped in
-    /// at as before. Off: only a seen sniper beyond the band outranges it, by his kind, as before.
-    pub outranged_by_fact: bool,
 }
 
 /// An enemy sensed firing lately ([`Reflex::threats`]): who, where, the place's error, seen now.
@@ -1334,7 +1328,6 @@ impl Default for CombatTuning {
             hit_told_m: 40.0,
             still_wait_ms: (2_000, 4_000),
             outranged_aimed_deg: 180.0,
-            outranged_by_fact: true,
         }
     }
 }
@@ -1420,7 +1413,11 @@ struct HitBy {
     at: u32,
 }
 
-/// [FT1 `combat.outranged_by_fact`] What an enemy beyond the bot's fire range did that shows he reaches it from there.
+/// [FT1] What an enemy beyond the bot's fire range did that shows he reaches it from there: the outranged rule by the fact,
+/// not only by the enemy's weapon kind. An enemy beyond the trigger's range with the weapon in hand
+/// ([`CombatTuning::fire_range_m`]) who hit the bot lately, or who stands on a kill spot of his the team holds with a kill from
+/// beyond that range, is not stepped in at (play 11); the bot breaks his sight with no peek back, and a hide from a hit drops
+/// its peek. A man who is only far, and has shown nothing, is stepped in at as before. Always on (no switch).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum OutrangedFact {
     /// He hit the bot this long ago, ms (the shooter sensed at its hit, within [`OUTRANGED_MEMORY_MS`]).
@@ -6467,7 +6464,8 @@ impl Reflex {
         let by_kind = short.is_some_and(|own| enemy == Some(WeaponKind::Sniper) && d > c.band(own).1 + c.band_slack_m);
         // [FT1] Outranged by what he did: beyond the trigger's range with the weapon in hand, he hit it lately or kills from
         // the spot he stands on from beyond that range. A bot with a sniper's weapon is never outranged (as by the kind).
-        let fact = (c.outranged_by_fact && short.is_some())
+        let fact = short
+            .is_some()
             .then(|| {
                 let held = sit.team.map_or(&[][..], |team| &team.threat.held[..]);
                 let range_m = c.fire_range_m(self.held_gun(), self.target_ceiling_m(aim));
@@ -14770,7 +14768,7 @@ mod tests {
         }
     }
 
-    /// [FT1] Outranged by the fact (`combat.outranged_by_fact`): beyond the trigger's range with the weapon in hand (40 m
+    /// [FT1] Outranged by the fact ([`OutrangedFact`]): beyond the trigger's range with the weapon in hand (40 m
     /// here), a man who hit the bot within [`OUTRANGED_MEMORY_MS`], or who stands on a held kill spot of his (within
     /// `threat::MERGE_M`) whose longest kill was beyond that range. Nothing else: in range, another's hit, an old hit, off his
     /// spot, a kill no longer than the range, another's spot, a spot of no kills. The hit comes first; of two spots the
@@ -14815,8 +14813,8 @@ mod tests {
     /// [FT1] Live 7dac39d8 (Rudnya, TDM): a man on a perch killed 18 bots, 14 of them 57-88 m away, 7 of those with no shot
     /// back; the bots out of their trigger's range stepped in at him in the open (play 11), since only a "Sniper" by his
     /// kind outranged them. An Uzi bot 46 m from a rifleman (past the Uzi's 40 m) who stands on a held kill spot of his with
-    /// a 60 m kill breaks his sight and does not step in; a kill within its range, a man off his spot, the rule off: it steps
-    /// in as before; a carrier keeps its way (no step, no hide).
+    /// a 60 m kill breaks his sight and does not step in (by his kind alone, a rifleman, it stepped in: that rule is gone); a
+    /// kill within its range, a man off his spot: it steps in as before; a carrier keeps its way (no step, no hide).
     #[test]
     fn outranged_by_a_long_kill_from_his_spot_a_short_weapon_hides_instead_of_stepping_in() {
         use crate::v026g::bots::threat::{HeldLine, Picture, REACH_PLUS_M};
@@ -14824,23 +14822,18 @@ mod tests {
         let start = Vec3::new(24.0, 0.0, 30.0);
         let enemy_at = Vec3::new(70.0, 0.0, 30.0);
         let uzi = Arms::of_test_role("flanker");
-        let on = AimTuning::default();
-        let off = AimTuning {
-            combat: CombatTuning { outranged_by_fact: false, ..CombatTuning::default() },
-            ..AimTuning::default()
-        };
-        let uzi_range = on.combat.fire_range_m(guns::gun("uzi").unwrap(), on.range_m);
+        let aim = &AimTuning::default();
+        let uzi_range = aim.combat.fire_range_m(guns::gun("uzi").unwrap(), aim.range_m);
         assert!(uzi_range < start.distance_xz(enemy_at), "{uzi_range}");
         let moved = Vec3::new(70.0, 0.0, 42.0);
-        // (his spot, its longest kill, the aim, carrying, the legs)
+        // (his spot, its longest kill, carrying, the legs)
         let cases = [
-            (enemy_at, 60.0, &on, false, Some(LegsWhy::BreakSight)),
-            (enemy_at, 38.0, &on, false, Some(LegsWhy::Range)),
-            (moved, 60.0, &on, false, Some(LegsWhy::Range)),
-            (enemy_at, 60.0, &off, false, Some(LegsWhy::Range)),
-            (enemy_at, 60.0, &on, true, None),
+            (enemy_at, 60.0, false, Some(LegsWhy::BreakSight)),
+            (enemy_at, 38.0, false, Some(LegsWhy::Range)),
+            (moved, 60.0, false, Some(LegsWhy::Range)),
+            (enemy_at, 60.0, true, None),
         ];
-        for (spot, kill_m, aim, carrying, want) in cases {
+        for (spot, kill_m, carrying, want) in cases {
             let mut me = body(0, 0, start, 0.0);
             me.carrying = carrying.then_some(0);
             let view = view_of(vec![me.clone(), body(1, 1, enemy_at, 0.0)]);
@@ -14866,8 +14859,7 @@ mod tests {
             }
             let o = reflex.tick(&me, &view, &memory, 1_350, true, aim, 0.5, &mut rng);
             let why = o.legs.map(|l| l.why);
-            let rule = aim.combat.outranged_by_fact;
-            assert_eq!(why, want, "spot {spot:?}, kill {kill_m} m, rule {rule}, carrying {carrying}");
+            assert_eq!(why, want, "spot {spot:?}, kill {kill_m} m, carrying {carrying}");
             let stats = reflex.outranged_stats();
             if want == Some(LegsWhy::BreakSight) {
                 let eye = |p: Vec3| still_eye(p, false);
@@ -14887,63 +14879,56 @@ mod tests {
     }
 
     /// [FT1] Hit from beyond its range by a rifleman 46 m off (an Uzi's 40 m): play 7's hide from the hit keeps its wait
-    /// and drops its peek back, and the bot neither peeks nor steps in at him while the hit is remembered; with the rule off
-    /// it peeks back or steps in, as before.
+    /// and drops its peek back, and the bot neither peeks nor steps in at him while the hit is remembered (before FT1 it
+    /// peeked back or stepped in: a rifleman did not outrange it by his kind).
     #[test]
     fn outranged_by_a_hit_from_beyond_its_range_its_hide_does_not_peek_back() {
         let tactics = Tactics::new(crate::v026g::bots::tactics::tests::field(), 1.0);
         let start = Vec3::new(24.0, 0.0, 30.0);
         let enemy_at = Vec3::new(70.0, 0.0, 30.0);
-        let on = AimTuning::default();
-        let off = AimTuning {
-            combat: CombatTuning { outranged_by_fact: false, ..CombatTuning::default() },
-            ..AimTuning::default()
-        };
-        for aim in [&on, &off] {
-            let rule = aim.combat.outranged_by_fact;
-            let mut me = body(0, 0, start, 0.0);
-            let mut view = view_of(vec![me.clone(), body(1, 1, enemy_at, 0.0)]);
-            let weapons = [Some(WeaponKind::Smg), Some(WeaponKind::Rifle)];
-            let mut memory = Memory::default();
-            let mut reflex = Reflex::armed(Arms::of_test_role("flanker"));
-            let mut rng = Rng::new(65);
-            // A think and a tick at `now`, with him seen at it (`seen`) or not.
-            let mut think = |me: &PlaceView, view: &MatchView, mem: &mut Memory, now: u32, seen: bool, r: &mut Reflex| {
-                if seen {
-                    sense(mem, &[percept(1, enemy_at, now, Source::Seen)], now);
-                }
-                let sit = Situation {
-                    tactics: Some(&tactics),
-                    side: Some(0),
-                    weapon: Some(WeaponKind::Smg),
-                    weapons: &weapons,
-                    ..Situation::of(view)
-                };
-                r.think_with(me, &sit, mem, now, aim, 0.5, &mut rng);
-                r.tick(me, view, mem, now + 50, true, aim, 0.5, &mut rng)
+        let aim = &AimTuning::default();
+        let mut me = body(0, 0, start, 0.0);
+        let mut view = view_of(vec![me.clone(), body(1, 1, enemy_at, 0.0)]);
+        let weapons = [Some(WeaponKind::Smg), Some(WeaponKind::Rifle)];
+        let mut memory = Memory::default();
+        let mut reflex = Reflex::armed(Arms::of_test_role("flanker"));
+        let mut rng = Rng::new(65);
+        // A think and a tick at `now`, with him seen at it (`seen`) or not.
+        let mut think = |me: &PlaceView, view: &MatchView, mem: &mut Memory, now: u32, seen: bool, r: &mut Reflex| {
+            if seen {
+                sense(mem, &[percept(1, enemy_at, now, Source::Seen)], now);
+            }
+            let sit = Situation {
+                tactics: Some(&tactics),
+                side: Some(0),
+                weapon: Some(WeaponKind::Smg),
+                weapons: &weapons,
+                ..Situation::of(view)
             };
-            for now in [1_000, 1_300] {
-                think(&me, &view, &mut memory, now, true, &mut reflex);
-            }
-            // Hit at 1 600: his shot heard at 1 550, its health down.
-            me.health = 0.7;
-            view.places[0] = me.clone();
-            view.sounds = vec![shot(1, enemy_at, 1_550)];
-            let o = think(&me, &view, &mut memory, 1_600, true, &mut reflex);
-            assert_eq!(o.legs.map(|l| l.why), Some(LegsWhy::BreakSight), "rule {rule}");
-            assert_eq!(reflex.outranged_stats().peeks_dropped, u32::from(rule), "rule {rule}");
-            // There, until the hit is forgotten: the legs it takes.
-            me.feet = o.legs.unwrap().at;
-            view.places[0] = me.clone();
-            let mut legs = Vec::new();
-            let mut now = 1_900;
-            while now <= 1_600 + OUTRANGED_MEMORY_MS {
-                legs.extend(think(&me, &view, &mut memory, now, false, &mut reflex).legs.map(|l| l.why));
-                now += 250;
-            }
-            let back = legs.iter().any(|why| matches!(why, LegsWhy::RePeek | LegsWhy::Range));
-            assert_eq!(back, !rule, "rule {rule}: {legs:?}");
+            r.think_with(me, &sit, mem, now, aim, 0.5, &mut rng);
+            r.tick(me, view, mem, now + 50, true, aim, 0.5, &mut rng)
+        };
+        for now in [1_000, 1_300] {
+            think(&me, &view, &mut memory, now, true, &mut reflex);
         }
+        // Hit at 1 600: his shot heard at 1 550, its health down.
+        me.health = 0.7;
+        view.places[0] = me.clone();
+        view.sounds = vec![shot(1, enemy_at, 1_550)];
+        let o = think(&me, &view, &mut memory, 1_600, true, &mut reflex);
+        assert_eq!(o.legs.map(|l| l.why), Some(LegsWhy::BreakSight));
+        assert_eq!(reflex.outranged_stats().peeks_dropped, 1);
+        // There, until the hit is forgotten: the legs it takes.
+        me.feet = o.legs.unwrap().at;
+        view.places[0] = me.clone();
+        let mut legs = Vec::new();
+        let mut now = 1_900;
+        while now <= 1_600 + OUTRANGED_MEMORY_MS {
+            legs.extend(think(&me, &view, &mut memory, now, false, &mut reflex).legs.map(|l| l.why));
+            now += 250;
+        }
+        let back = legs.iter().any(|why| matches!(why, LegsWhy::RePeek | LegsWhy::Range));
+        assert!(!back, "{legs:?}");
     }
 
     /// Match 0x15aa5b99 at 658-690 s: a Mosin bot backed off a battery
