@@ -17,6 +17,11 @@
 //! that target), `kills` (enemies the shooter killed, by the distance between the two bodies at the kill, as the death
 //! record's `range_m`; a grenade's kill counts, as in the live table) and `rounds_a_kill` (rounds over kills; null without a
 //! kill).
+//!
+//! The two sides are not counted alike: `rounds` are only the shots fired with an aimed target alive at the shot (the
+//! stand-in's `ShotFact::target`), while `kills` are every enemy kill: a grenade's, and a shot's that had no aimed target or
+//! landed on another body than the target. A band can so show kills with no rounds (`0.0 a kill`), and `rounds_a_kill` is
+//! not a per-kill cost of aimed fire. Read it as A against B: both arms of a bench count the same way.
 
 use super::*;
 use crate::v026g::bots::tests::tallies::shot_offset::ShotClass;

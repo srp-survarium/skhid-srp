@@ -2217,13 +2217,13 @@ pub(super) enum PlayEnded {
     /// The play ended itself (`Bot::end_play`) at this time in this life: the latest play of the bot's `last_ran` since its
     /// spawn.
     OwnEnd { play: plays::PlayKind, at: u32 },
-    /// A play of the running play's band beat it by the margin (`team::assign`'s [`MARGIN_REASON`]).
+    /// A play of the running play's band beat it by the margin (`team::MARGIN_REASON`).
     Margin,
     /// The running play was no longer among the bot's candidates.
     Dropped,
-    /// The running play was not kept ([`RAN_OUT_REASON`]) and the new play's band is higher than its candidate's.
+    /// The running play was not kept (`team::RAN_OUT_REASON`) and the new play's band is higher than its candidate's.
     HigherBand,
-    /// The running play was not kept ([`RAN_OUT_REASON`]) while its candidate's band is as high as the new play's: the
+    /// The running play was not kept (`team::RAN_OUT_REASON`) while its candidate's band is as high as the new play's: the
     /// candidate was not free (its slot given to another bot this pass) or its band was lowered by the plays given so far.
     NotFree,
     /// A named interrupter suspended the held play (`team::INTERRUPT_REASON`).
@@ -2238,10 +2238,6 @@ pub(super) enum PlayEnded {
     Start,
 }
 
-/// `team::assign`'s reasons for a changed play that have no constant there (`team.rs`, the choice of the running play).
-const MARGIN_REASON: &str = "a better play by the margin";
-const RAN_OUT_REASON: &str = "the play ran out or a higher band came";
-
 impl PlayEnded {
     /// From the play replaced, if any (`ranks`: its candidate's band at this pass, none when it is no candidate, and the new
     /// play's); the new play's `reason`; the bot's `last_ran` and its place `me`.
@@ -2254,10 +2250,10 @@ impl PlayEnded {
         match ranks {
             Some(_) if reason == team::INTERRUPT_REASON => PlayEnded::Interrupt,
             Some(_) if reason == team::RESUME_REASON => PlayEnded::Resumed,
-            Some(_) if reason == MARGIN_REASON => PlayEnded::Margin,
+            Some(_) if reason == team::MARGIN_REASON => PlayEnded::Margin,
             Some((None, _)) => PlayEnded::Dropped,
-            Some((Some(left), Some(taken))) if reason == RAN_OUT_REASON && taken > left => PlayEnded::HigherBand,
-            Some(_) if reason == RAN_OUT_REASON => PlayEnded::NotFree,
+            Some((Some(left), Some(taken))) if reason == team::RAN_OUT_REASON && taken > left => PlayEnded::HigherBand,
+            Some(_) if reason == team::RAN_OUT_REASON => PlayEnded::NotFree,
             Some(_) => PlayEnded::Other,
             None => match last_ran.iter().filter(|&&(_, at)| at >= me.spawned).max_by_key(|&&(_, at)| at) {
                 Some(&(play, at)) => PlayEnded::OwnEnd { play, at },
@@ -3348,11 +3344,11 @@ mod tests {
         let replaced = |left, taken, reason| PlayEnded::of(Some((left, taken)), reason, &[], &me);
         assert_eq!(replaced(Some(Rank::Objective), Some(Rank::Alarm), team::INTERRUPT_REASON), PlayEnded::Interrupt);
         assert_eq!(replaced(Some(Rank::Alarm), Some(Rank::Objective), team::RESUME_REASON), PlayEnded::Resumed);
-        assert_eq!(replaced(Some(Rank::Objective), Some(Rank::Objective), MARGIN_REASON), PlayEnded::Margin);
-        assert_eq!(replaced(None, Some(Rank::Objective), RAN_OUT_REASON), PlayEnded::Dropped);
+        assert_eq!(replaced(Some(Rank::Objective), Some(Rank::Objective), team::MARGIN_REASON), PlayEnded::Margin);
+        assert_eq!(replaced(None, Some(Rank::Objective), team::RAN_OUT_REASON), PlayEnded::Dropped);
         assert!(Rank::Alarm > Rank::Objective);
-        assert_eq!(replaced(Some(Rank::Objective), Some(Rank::Alarm), RAN_OUT_REASON), PlayEnded::HigherBand);
-        assert_eq!(replaced(Some(Rank::Objective), Some(Rank::Objective), RAN_OUT_REASON), PlayEnded::NotFree);
+        assert_eq!(replaced(Some(Rank::Objective), Some(Rank::Alarm), team::RAN_OUT_REASON), PlayEnded::HigherBand);
+        assert_eq!(replaced(Some(Rank::Objective), Some(Rank::Objective), team::RAN_OUT_REASON), PlayEnded::NotFree);
         assert_eq!(replaced(Some(Rank::Objective), Some(Rank::Objective), "the best play"), PlayEnded::Other);
         // No play replaced: the latest play that ended in this life ended itself; one of the life before does not count.
         let ran = [(PlayKind::Trade, 52_000), (PlayKind::Collect, 40_000), (PlayKind::Roam, 51_000)];

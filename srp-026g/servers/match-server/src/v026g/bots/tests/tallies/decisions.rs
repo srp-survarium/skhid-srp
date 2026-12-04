@@ -30,6 +30,10 @@ impl Decisions {
         if note.text.starts_with(crate::v026g::bots::dead_links::PREFIX) {
             return;
         }
+        // The death record's line is the log's too (`death_log`, logging only): what it prints changes no decision.
+        if note.text.starts_with(crate::v026g::bots::death_log::PREFIX) {
+            return;
+        }
         // A302's "; placed by <rule>" in a smoke plan's note is the log's too (the rule that already chose the landing).
         let text = without_placed_by(&note.text);
         self.text(&format!("{} {} {}", note.place, note.time, crate::v026g::bots::stuck::without_evidence(&text)));
@@ -87,6 +91,24 @@ mod placed_by_tests {
         let after = "decides a smoke for CrossLane: the lane of player 3; placed by best_cover; to land at (1.0, 2.0, 3.0), covering 9.0 m of the line";
         assert_eq!(super::without_placed_by(after), before);
         assert_eq!(super::without_placed_by(before), before);
+    }
+
+    /// [TR1] A death line leaves the digest and the note count as they were: its text (the speed, the range) is the log's.
+    #[test]
+    fn a_death_line_leaves_the_digest_as_it_was() {
+        use super::{Decisions, Note};
+        let mut with = Decisions::default();
+        let mut without = Decisions::default();
+        let play = Note { place: 3, time: 1_000, text: "takes Roam Battery(0) (score 0.50: x)".to_string() };
+        with.note(&play);
+        without.note(&play);
+        with.note(&Note {
+            place: usize::MAX,
+            time: 1_500,
+            text: format!("{}bot 3 killed by human 9 at 20.0 m, plain kill; victim standing, 4.2 m/s, Rifle", crate::v026g::bots::death_log::PREFIX),
+        });
+        assert_eq!(with.line(), without.line());
+        assert_eq!(with.notes, 1);
     }
 }
 

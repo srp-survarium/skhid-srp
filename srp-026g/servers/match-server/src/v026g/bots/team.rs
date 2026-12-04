@@ -453,6 +453,13 @@ pub const INTERRUPT_REASON: &str = "a named interrupter: the held play suspended
 /// [`Assignment::reason`] of a suspended play taken back once its interrupter was no longer kept.
 pub const RESUME_REASON: &str = "its interrupter over: the suspended play resumed";
 
+/// [`Assignment::reason`] of a play that beat the running play of its band by the margin (the trace's `ended`, `commander.rs`).
+pub const MARGIN_REASON: &str = "a better play by the margin";
+
+/// [`Assignment::reason`] of a play taken when the running play was not kept: no longer a free candidate, or a higher band
+/// came (the trace's `ended`, `commander.rs`).
+pub const RAN_OUT_REASON: &str = "the play ran out or a higher band came";
+
 /// [fix-team 2] A bot's held play suspended by an interrupter ([`INTERRUPT_REASON`]), and when.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Suspended {
@@ -918,8 +925,8 @@ fn assign_given_up(
             (None, Some(false), Some((current, c))) => (c, false, current.reason),
             (None, Some(true), _) => (best, true, INTERRUPT_REASON),
             (None, _, Some((current, c))) if kept(c) => (c, false, current.reason),
-            (None, _, Some((_, c))) if band(c) == cband(best) => (best, true, "a better play by the margin"),
-            _ if bot.current.is_some() => (best, true, "the play ran out or a higher band came"),
+            (None, _, Some((_, c))) if band(c) == cband(best) => (best, true, MARGIN_REASON),
+            _ if bot.current.is_some() => (best, true, RAN_OUT_REASON),
             _ => (best, true, "the best play"),
         };
         // [A320 F1 bench] A camp flank taken by another play: the winner's band and score against the walk's (its own

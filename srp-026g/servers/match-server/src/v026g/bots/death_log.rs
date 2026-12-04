@@ -29,6 +29,10 @@ use super::reflex::WeaponKind;
 use super::view::{Place, PlaceView};
 use crate::v026g::drive::key;
 
+/// The start of every death line ([`Death::line`]): the bench's decision digest leaves these lines out (they are the log's,
+/// made from what the worlds and the bots already hold; `tests/tallies/decisions.rs`).
+pub const PREFIX: &str = "death: ";
+
 /// How the statistics booked the kill (the killer's kill events that rose with the death).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KillKind {
@@ -213,7 +217,7 @@ impl Death {
         };
         match &self.killer {
             Some(k) => format!(
-                "death: {} killed by {} at {}, {} kill; victim {}, {}; killer {}, {}; first hit {:?}; {}",
+                "{PREFIX}{} killed by {} at {}, {} kill; victim {}, {}; killer {}, {}; first hit {:?}; {}",
                 self.victim.who(),
                 k.who(),
                 self.range_m().map_or_else(|| "an unknown range".to_string(), |m| format!("{m:.1} m")),
@@ -226,7 +230,7 @@ impl Death {
                 self.senses_text()
             ),
             None => format!(
-                "death: {} killed, no paired killer (kills rose for {:?}); victim {}, {}; {}",
+                "{PREFIX}{} killed, no paired killer (kills rose for {:?}); victim {}, {}; {}",
                 self.victim.who(),
                 self.killers,
                 self.victim.pose(),
