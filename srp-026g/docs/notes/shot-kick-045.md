@@ -29,3 +29,13 @@ The owner (2026-11-18): how guns behave on a shot, as build 0.45a6 shows it. Pac
 - **Checked.** `gen.py` reads each clip back (the live bytes around the tracks, the live length,
   0.45a6's controls on its knots); `vostok-port pack check` against the base; the 19 clips sampled
   against 0.45a6's with a second reader (equal to 1e-6). Not seen in a game.
+- **30 % smaller (2026-12-04).** The owner: every gun's kick times 0.7 (the simulator's "Gun
+  kick"). `gun-kick-1.json` (`scale_bone_motion`, the last edit list of `release/content.tsv`, so
+  after this pack and every ported gun's): each clip a weapon config lists at
+  `states/fire/animations`, found in the built configs, has `offset`'s translation and rotation
+  points scaled about the first one (87 clips of 103 configs at revision 84). Every such curve
+  starts clamped, so frame 0 is that first point alone, kept bit for bit: the rest pose, the
+  sights fitted at it (patch 172's idle pose) and every other bone, the length and the events
+  stay byte for byte. The hand contact bones are `offset`'s children and keep their own curves: a
+  hand on the gun (Magnum, Mosin, SV-98 in the shot) stays where it was on it. View only, as
+  above: no `simulation_changes.tsv` row.

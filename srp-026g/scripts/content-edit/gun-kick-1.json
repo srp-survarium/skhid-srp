@@ -1,0 +1,16 @@
+{
+  "_comment": "Every gun's kick 30 % smaller (the owner, 2026-12-04: \"from all kick ... 30% of kick\", the simulator's \"Gun kick\"): the body bone `offset` of each item fire clip a weapon config lists (states/fire/animations, the last-round clip too) moves 0.7 times as far from the clip's first frame, its translation and rotation; that frame, the clip's length, bones and events stay byte for byte. Drawing only (docs/notes/shot-kick-045.md): the recoil, the camera's wobble and the bullets are as they were. After every pack and list that makes these clips.",
+  "scale_bone_motion": [
+    {
+      "files": "gameplay/items/weapons/*.options",
+      "clips": "states/fire/animations",
+      "bone": "offset",
+      "by": 0.7
+    }
+  ],
+  "_inputs": [
+    {
+      "files": "animations/single/weapons/*/item/*"
+    }
+  ]
+}
