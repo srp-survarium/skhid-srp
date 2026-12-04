@@ -588,6 +588,60 @@ pub struct Decision {
     pub assignment: Assignment,
     pub changed: bool,
     pub ranked: Vec<Candidate>,
+    /// [PL2] The running play was kept only for being fresh ([`Commit::Fresh`]): a candidate of its band beat it by the
+    /// margin.
+    pub kept_fresh: bool,
+}
+
+/// [PL2] How a team's commander gave, replaced and kept its bots' plays over a match (decision-neutral; the match-end line
+/// `the bots' plays: ...`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PlayCounts {
+    /// Plays given: a new play or target.
+    pub taken: u32,
+    /// Of those, the ones that replaced a running play, and of these the ones whose play ran under 3 s.
+    pub replaced: u32,
+    pub replaced_under_3s: u32,
+    /// The replaced plays by why ([`Assignment::reason`]): beaten by the margin ([`MARGIN_REASON`]), a higher band or no
+    /// longer a candidate ([`RAN_OUT_REASON`]), a named interrupter ([`INTERRUPT_REASON`]); the rest (a suspended play
+    /// resumed) are counted in `replaced` only.
+    pub margin: u32,
+    pub ran_out: u32,
+    pub interrupted: u32,
+    /// Fresh plays kept against a candidate of their band that beat them by the margin ([`Decision::kept_fresh`]).
+    pub kept_fresh: u32,
+}
+
+impl PlayCounts {
+    /// Counts `decision` for a bot whose play before it was `old`.
+    pub fn add(&mut self, decision: &Decision, old: Option<&Assignment>, now: u32) {
+        self.kept_fresh += u32::from(decision.kept_fresh);
+        if !decision.changed {
+            return;
+        }
+        self.taken += 1;
+        let Some(old) = old else {
+            return;
+        };
+        self.replaced += 1;
+        self.replaced_under_3s += u32::from(now.saturating_sub(old.since) < 3_000);
+        match decision.assignment.reason {
+            MARGIN_REASON => self.margin += 1,
+            RAN_OUT_REASON => self.ran_out += 1,
+            INTERRUPT_REASON => self.interrupted += 1,
+            _ => {}
+        }
+    }
+}
+
+impl std::fmt::Display for PlayCounts {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "taken {}, replaced {} ({} under 3 s): by the margin {}, a higher band or no longer a candidate {}, interrupted {}; fresh plays kept {}",
+            self.taken, self.replaced, self.replaced_under_3s, self.margin, self.ran_out, self.interrupted, self.kept_fresh
+        )
+    }
 }
 
 /// The assignments for one commander tick, the score level. A bot with
@@ -883,6 +937,7 @@ fn assign_given_up(
                     assignment: Assignment { reason: FINISH_REASON, ..current.clone() },
                     changed: false,
                     ranked: bot.candidates,
+                    kept_fresh: false,
                 });
                 continue;
             }
@@ -951,10 +1006,8 @@ fn assign_given_up(
             }
             _ => None,
         };
-        if let (None, None, Some((current, c))) = (resume, hold, running)
-            && fresh(c)
-            && !by_margin(c)
-        {
+        let kept_fresh = matches!((resume, hold, running), (None, None, Some((_, c))) if fresh(c) && !by_margin(c));
+        if let (true, Some((current, c))) = (kept_fresh, running) {
             hold_counts::count(hold_counts::Count::KeptFresh);
             log::debug!(
                 "commander: bot {} keeps its fresh {:?} on {:?} at {now} ms ({:.1} s in, {:.2}) over {:?} {:?} {:.2}",
@@ -1049,6 +1102,7 @@ fn assign_given_up(
             },
             changed,
             ranked: bot.candidates,
+            kept_fresh,
         });
     }
     if let Some(g) = gang {
@@ -1596,9 +1650,15 @@ mod tests {
         // The other battery beats it by the margin: kept while fresh, taken without the commit.
         let out = ask(vec![running.clone(), other.clone()], Commit::Fresh);
         assert!(!out.changed && out.assignment.target == TargetRef::Battery(0) && out.assignment.since == current.since);
+        assert!(out.kept_fresh);
         assert_eq!(hold_counts::counted()[hold_counts::Count::KeptFresh as usize], before + 1);
         let out = ask(vec![running.clone(), other.clone()], Commit::Free);
         assert!(out.changed && out.assignment.target == TargetRef::Battery(6) && out.assignment.reason == MARGIN_REASON);
+        assert!(!out.kept_fresh);
+        // Within the margin it is kept by the margin, not for being fresh.
+        let near = c(PlayKind::Collect, Rank::Objective, 0.2, None, 6);
+        let out = ask(vec![running.clone(), near], Commit::Fresh);
+        assert!(!out.changed && !out.kept_fresh);
         // A higher band takes it.
         let out = ask(vec![running.clone(), c(PlayKind::Escort, Rank::Alarm, 0.2, None, 1)], Commit::Fresh);
         assert_eq!(out.assignment.kind, PlayKind::Escort);
@@ -1624,6 +1684,34 @@ mod tests {
         // No longer a candidate: replaced.
         let out = ask(vec![other], Commit::Fresh);
         assert!(out.changed && out.assignment.target == TargetRef::Battery(6) && out.assignment.reason == RAN_OUT_REASON);
+    }
+
+    /// [PL2] The match-end line's counts: plays given, the running ones replaced (under 3 s) by why, and fresh plays kept.
+    #[test]
+    fn the_play_counts_count_takes_replacements_by_why_and_fresh_keeps() {
+        let old = Assignment { kind: PlayKind::Collect, target: TargetRef::Battery(0), slot: None, score: 0.2, since: 10_000, reason: "the best play" };
+        let decision = |reason: &'static str, changed, kept_fresh| Decision {
+            place: 3,
+            assignment: Assignment { kind: PlayKind::Collect, target: TargetRef::Battery(6), reason, ..old },
+            changed,
+            ranked: Vec::new(),
+            kept_fresh,
+        };
+        let mut counts = PlayCounts::default();
+        counts.add(&decision("the best play", true, false), None, 12_000);
+        counts.add(&decision(MARGIN_REASON, true, false), Some(&old), 12_000);
+        counts.add(&decision(RAN_OUT_REASON, true, false), Some(&old), 14_000);
+        counts.add(&decision(INTERRUPT_REASON, true, false), Some(&old), 12_500);
+        counts.add(&decision("the best play", false, true), Some(&old), 11_000);
+        counts.add(&decision("the best play", false, false), Some(&old), 11_500);
+        assert_eq!(
+            counts,
+            PlayCounts { taken: 4, replaced: 3, replaced_under_3s: 2, margin: 1, ran_out: 1, interrupted: 1, kept_fresh: 1 }
+        );
+        assert_eq!(
+            counts.to_string(),
+            "taken 4, replaced 3 (2 under 3 s): by the margin 1, a higher band or no longer a candidate 1, interrupted 1; fresh plays kept 1"
+        );
     }
 
     #[test]

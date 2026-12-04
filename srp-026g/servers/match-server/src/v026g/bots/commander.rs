@@ -724,6 +724,16 @@ fn under_cloud(
 }
 
 impl Bots {
+    /// [PL2] The match-end line `the bots' plays: ...`: how each team's commander gave, replaced and kept its bots' plays
+    /// (`team::PlayCounts`).
+    pub fn play_report(&self) -> String {
+        format!(
+            "team 0: {}; team 1: {}",
+            self.teams[0].features.threat.play_counts,
+            self.teams[1].features.threat.play_counts
+        )
+    }
+
     /// A team's commander tick: signals, modifiers, skill, and a play for
     /// each living bot.
     /// The enemies team `team` knows by its own senses (sight, hearing, callouts), each where it last had him.
@@ -1903,7 +1913,7 @@ impl Bots {
             .threat
             .gang_rule()
             .map(|rule| team::GangUp { rule, partners: &partners, focus: &focus, tally: &tactics.gang_tally });
-        for team::Decision { place, assignment, changed, ranked } in team::assign_trapped(
+        for decision in team::assign_trapped(
             asking,
             now,
             gap,
@@ -1911,12 +1921,15 @@ impl Bots {
             &shaky,
             team::Pass { gang: gang.as_ref(), held_in_pass: true },
         ) {
-            let Some(me) = view.place(place) else {
+            let Some(me) = view.place(decision.place) else {
                 continue;
             };
-            let Some(Some(bot)) = self.bots.get_mut(place) else {
+            let Some(Some(bot)) = self.bots.get_mut(decision.place) else {
                 continue;
             };
+            // [PL2] The match-end line's counts.
+            self.teams[usize::from(team)].features.threat.play_counts.add(&decision, bot.assignment.as_ref(), now);
+            let team::Decision { place, assignment, changed, ranked, .. } = decision;
             // [fix-team 2] A held play an interrupter took is suspended; a suspension lasts while the bot's play is the
             // interrupter's, and ends with the play resumed or another taken. Check `was_held` from `commits` rather than
             // `team::held_kind` so all `Commit::Held` plays (including `tdm_strike` and `pincer`) suspend cleanly.
