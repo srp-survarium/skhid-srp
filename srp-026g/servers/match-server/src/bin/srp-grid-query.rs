@@ -32,9 +32,10 @@
 //! - `carrier`: the server's own answer for a carrier of map side `side` (both sides when none is given) taking the battery
 //!   lying at `<battery>` home to `<home>` (a container's spot): the stand it takes the battery from (`Tactics::stand_to_take`)
 //!   and its way over the floors open all match (`Tactics::carrier_static_way`: the carrier's reach, off the other sides'
-//!   spawn areas and the zones that never switch off), on the map's tactics as the server builds them (`TacticsBase::build`,
-//!   `Maps::marking`; it needs the map's sight tree in the folder). With no way, the grid's carrier way without that rule and the
-//!   runs of its floors the rule shuts, with why. The zones are the map's as the tactics are built, before a match switches any.
+//!   spawn areas and the zones that never switch off), on the map's tactics as a match has them (`TacticsBase::build` with
+//!   `Maps::marking`, the map's anomaly cores attached to its zones as `Bots::tactics_ready` attaches them; it needs the map's
+//!   sight tree in the folder). With no way, the grid's carrier way without that rule and the runs of its floors the rule
+//!   shuts, with why.
 //! - `links`: every floor within the radius across (default 1 m) and 2.5 m up or down of the point, each with its links out
 //!   and in: the kind, the other floor, the rise, and what the grid stores of the link (a Walk's gait, crouched, marked and
 //!   riser press; an off-mesh link's press, share, walking press, aim and grid way).
@@ -68,6 +69,7 @@ use mapdata::grid::gap::Takeoff;
 use std::sync::Arc;
 
 use mapdata::{LinkKind, MapData, NodeId, OffLink, RayTree, Reach, Search, Vec3, WalkGrid, World};
+use match_server::v026g::bots::anomalies::Anomalies;
 use match_server::v026g::bots::maps::Maps;
 use match_server::v026g::bots::route_filter::RouteFilter;
 use match_server::v026g::bots::tactics::{Tactics, TacticsBase};
@@ -275,7 +277,11 @@ fn load(setup: &Setup) -> Result<Loaded, String> {
     let tactics = sight(&setup.folder, &map).map(|sight| {
         let started = std::time::Instant::now();
         let world = Arc::new(World::assemble(map, grid.clone(), Arc::new(sight)));
-        let tactics = Tactics::of(Arc::new(TacticsBase::build(world, Maps::marking())));
+        let mut tactics = Tactics::of(Arc::new(TacticsBase::build(world, Maps::marking())));
+        // As a match puts the map's anomaly cores on its zones (`Bots::tactics_ready`): till then every zone is on all match
+        // (`Hazards::zones_of`), after it the zones a timer or an energy core drives switch (`Anomalies::control`, which reads the
+        // map's cores alone: the seed only times them, so any seed gives a match's zones that never switch off).
+        tactics.hazards.attach(Anomalies::new(&tactics.world.map, 0));
         eprintln!("srp-grid-query: the map's tactics built in {:.1} s", started.elapsed().as_secs_f32());
         tactics
     });
