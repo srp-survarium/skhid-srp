@@ -312,7 +312,8 @@ def main():
     # Streaming records: random and special values, both control words.
     for seed in range(12):
         memory = Memory(seed)
-        at = scene(memory, textures=40, records=160, special=0.15 if seed % 3 else 0.5)
+        # 700 records: more than one of patch 137's chunks of 256 records
+        at = scene(memory, textures=40, records=160 if seed < 8 else 700, special=0.15 if seed % 3 else 0.5)
         for control in (0x27F, 0x37F):
             states = []
             for exe in (original, patched):

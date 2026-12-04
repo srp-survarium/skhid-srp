@@ -9,6 +9,30 @@ release that made it what it is now.
 
 ---
 
+## 4 Dec, 19:00 — TODO: the owner's words (update required)
+
+<!-- Revision 84 (026g-rev84), released 2026-12-04 19:00 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3183 Fix late joins after an Arms Race weapon promotion
+- TODO: #3184 Reduce Pilgrim armor by one point and add 1 kg to the pants
+- TODO: #3185 Keep Possible modifiers in place when pressing Change
+- TODO: #3187 Give the Pilgrim vest one built-in ammo bag
+- TODO: #3186 Apply lobby actions locally and predict item rerolls
+- TODO: #3188 Restore Pilgrim armor and give the Zubr set +2 armor
+- TODO: #3189 Shorten the orange Medikit heal to 2.5 seconds
+- TODO: #3190 Show the oxygen quick slot only when the kit has room
+- TODO: #3191 Enable back armor rolls on all vests and update equipment bonuses
+- TODO: #3192 Give the Duty exoskeleton set +2 armor
+- TODO: #3195 Explain Borderless and Vertical sync in Graphics settings
+- TODO: #3198 Reduce medkit weights and show exact weights on item cards
+- TODO: #3199 Fix the Freedom exoskeleton energy costs label
+- TODO: #3205 Pilgrim pants back to 4 kg, Pilgrim vest 15 kg
+- TODO: #3206 Machine guns: 15 % less recoil
+- TODO: #3207 Veles helmet: aiming time -10 % (was -8 %)
+- TODO: #3208 Keeper helmet: 70 armor; Keeper mask: explosion damage -15 %
+- TODO: #3210 Every gun's kick 30 % smaller
+- TODO: #3209 Aiming 10 % faster on every weapon; aiming-time bonuses 6/7/8 %
+
 ## 4 Dec, 13:39 — TODO: the owner's words (update required)
 
 <!-- Revision 83 (026g-rev83), released 2026-12-04 13:39 UTC. To be worded for players; what it shipped: -->

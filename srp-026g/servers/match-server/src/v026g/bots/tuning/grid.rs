@@ -419,6 +419,28 @@ impl Default for GridTuning {
 /// How fast a body walks off a ledge, m/s: the walk (3.71, rev 76 `kin`); the bots' motor walks planned drops (`Feel::drop_walk`).
 pub const WALK_OFF_MPS: f32 = mapdata::controller::jump::WALK_CAP_MS;
 
+/// The step the grids' fastest bot movement level is taken up to ([`fastest_level_step_up`]): 1 % of the body's speed.
+/// The level is in every grid's key (and so every tactics key): before the step, revision 84's content patch moved the
+/// fastest kit from 1.1047 to 1.1060 (+0.12 %) and so every map's key, and no map had its built files until all 16 were
+/// built again. A step keeps the keys while the fastest kit stays within it.
+pub const FASTEST_LEVEL_STEP: f64 = 0.01;
+
+/// The fastest bot movement level the grids fly: `level` taken up to the next [`FASTEST_LEVEL_STEP`] (one on a step stays).
+/// Up, not down: the rim jumps' fastest-kit flight (one neighbour of a press's neighbourhood, `mapdata::grid::gap::Mask`)
+/// checks that the fastest bot still lands; flown at least as fast as any bot's kit, it never credits a landing a real kit
+/// at a speed above the flown one could overshoot. The rest of the neighbourhood flies the body's own cap, as before.
+pub fn fastest_level_step_up(level: f32) -> f32 {
+    // In steps, with a millionth of one off first, so that a level on a step (1.10 as an f32, 1.1000000238) stays there.
+    let steps = (f64::from(level) / FASTEST_LEVEL_STEP - 1e-4).ceil();
+    (steps * FASTEST_LEVEL_STEP) as f32
+}
+
+/// The game data's fastest bot movement level ([`survarium::v026g::bot_skills::fastest_bot_movement_level`]) stepped up
+/// ([`fastest_level_step_up`]): what the grids' body flies ([`GridTuning::body`]).
+pub fn grid_fastest_level() -> f32 {
+    fastest_level_step_up(survarium::v026g::bot_skills::fastest_bot_movement_level())
+}
+
 impl GridTuning {
     /// The body the maps' grids are built for.
     pub fn body(&self) -> mapdata::Body {
@@ -451,9 +473,11 @@ impl GridTuning {
             drop_check: self.drop_check,
             walk_ceiling_stalls: self.walk_ceiling_stalls,
             rim_jumps: self.rim_jumps,
-            // [A385] The rim jumps' neighbourhood flies the fastest bot's walk cap (the game data's bot profiles).
+            // [A385] The rim jumps' neighbourhood flies the fastest bot's walk cap (the game data's bot profiles), its level
+            // stepped up ([`fastest_level_step_up`]) so that a content change moving the fastest kit within a step keeps every
+            // grid and tactics key.
             fastest_walk_cap: if self.rim_jumps {
-                mapdata::controller::jump::WALK_CAP_MS * survarium::v026g::bot_skills::fastest_bot_movement_level()
+                mapdata::controller::jump::WALK_CAP_MS * grid_fastest_level()
             } else {
                 mapdata::controller::jump::WALK_CAP_MS
             },

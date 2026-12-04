@@ -302,7 +302,9 @@ pub struct Body {
     pub rim_jumps: bool,
     /// [A385] The walk cap of the bots' fastest kit, m/s (`base_player::max_speed` 0x2DC010 with the kit's movement modifiers,
     /// the game data's bot profiles): the rim jumps' neighbourhood flies it as one of its flights (A385-FORMAT §2 row 6). The
-    /// grid body's own is [`crate::controller::jump::WALK_CAP_MS`]. In the key with [`Self::rim_jumps`].
+    /// grid body's own is [`crate::controller::jump::WALK_CAP_MS`]. In the key with [`Self::rim_jumps`]. The match server
+    /// gives it with the kit's level taken up to a 1 % step (`bots::tuning::fastest_level_step_up`), so that a small content
+    /// change of the fastest kit keeps the keys.
     pub fastest_walk_cap: f32,
     /// [routes corpus] Whether a jump onto a top too narrow to walk on along the jump (`WalkGrid::lands`: two more floors) is a
     /// landing all the same where a wall stands beyond the top along the jump within [`WALL_HELD_CELLS`] cells and before any
