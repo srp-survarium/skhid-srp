@@ -1021,7 +1021,6 @@ night	noc	weather
 before rain	před deštěm	weather
 Weathers	Počasí
 Variants	Varianty
-No counted matches today yet: a match counts with {0} or more players.	Dnes zatím žádné započítané zápasy: zápas se počítá od {0} hráčů.
 
 # The wiki's camouflages and decals (src/cosmetics.rs).
 Camouflages	Kamufláže

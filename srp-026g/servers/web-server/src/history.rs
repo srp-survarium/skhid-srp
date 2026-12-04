@@ -15,9 +15,9 @@ use std::time::Instant;
 
 use session::SessionStore;
 use session::v026g::persist::history::{
-    ClanKey, ClanLine, Counters, Eligibility, Gear, ItemTotals, KitCounts, KitLine, MatchHistory,
-    MatchInfo, MatchRanking, MatchSummary, MatchesPage, Named, Order, Outcome, PlayerLine,
-    PlayerRanking, Presence, Totals, TotalsKey, WeaponRanking, WeaponTotals, Winner,
+    ClanKey, ClanLine, Counters, Gear, ItemTotals, KitCounts, KitLine, MatchHistory, MatchInfo,
+    MatchRanking, MatchSummary, MatchesPage, Named, Order, Outcome, PlayerLine, PlayerRanking,
+    Presence, Totals, TotalsKey, WeaponRanking, WeaponTotals, Winner,
 };
 use session::v026g::replays::{Replays, Status};
 use survarium::v026g::dictionary::Dictionary;
@@ -125,13 +125,6 @@ fn page_text(lang: Lang) -> Value {
         ("replayPreparing", lang.t("Preparing…")),
         ("replayFile", lang.t("Download")),
         ("today", lang.t("Daily leaders")),
-        (
-            "noLeaders",
-            lang.tf(
-                "No counted matches today yet: a match counts with {0} or more players.",
-                &[("0", &Eligibility::MIN_HUMANS.to_string())],
-            ),
-        ),
         ("allTime", lang.t("All time")),
         ("shots", lang.t("Shots fired")),
         ("accuracy", lang.t("Accuracy")),

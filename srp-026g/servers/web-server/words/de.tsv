@@ -1021,7 +1021,6 @@ night	Nacht	weather
 before rain	vor dem Regen	weather
 Weathers	Wetter
 Variants	Varianten
-No counted matches today yet: a match counts with {0} or more players.	Heute noch keine gewerteten Spiele: Ein Spiel wird ab {0} Spielern gewertet.
 
 # The wiki's camouflages and decals (src/cosmetics.rs).
 Camouflages	Tarnungen

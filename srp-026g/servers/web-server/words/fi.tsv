@@ -1021,7 +1021,6 @@ night	yö	weather
 before rain	ennen sadetta	weather
 Weathers	Säät
 Variants	Muunnelmat
-No counted matches today yet: a match counts with {0} or more players.	Tänään ei vielä laskettuja otteluita: ottelu lasketaan, kun pelaajia on vähintään {0}.
 
 # The wiki's camouflages and decals (src/cosmetics.rs).
 Camouflages	Maastokuviot

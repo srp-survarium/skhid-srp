@@ -1021,7 +1021,6 @@ night	noc	weather
 before rain	przed deszczem	weather
 Weathers	Pogoda
 Variants	Warianty
-No counted matches today yet: a match counts with {0} or more players.	Dziś jeszcze nie ma zaliczonych meczów: mecz liczy się od {0} graczy.
 
 # The wiki's camouflages and decals (src/cosmetics.rs).
 Camouflages	Kamuflaże

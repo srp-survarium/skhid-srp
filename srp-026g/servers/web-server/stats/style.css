@@ -64,7 +64,6 @@
 .stats-leaders .stats-table th:last-child { width:3.75rem }
 .stats-leaders .stats-table td.l { overflow:hidden; text-overflow:ellipsis }
 .stats-leaders .stats-over { display:inline-block; margin-left:-10rem }
-.stats-leaders .stats-empty { grid-column:1/-1; margin:0 }
 /* Everything added up: one row, each number as wide as the next. */
 .stats-all { margin-bottom:22px }
 .stats-all .stats-table { table-layout:fixed }

@@ -623,8 +623,7 @@
   // The landing's own (today, totals): the day's leaders, five short lists
   // (the day is UTC's), and everything counted added up. The lists open
   // up: five each, twenty or fifty (`?leaders=`), all as long as the
-  // longest, five rows at least; a day with no counted match says so
-  // instead. Gone when the day cannot be read.
+  // longest, five rows at least. Gone when the day cannot be read.
   const LEADERS = [['kills', 'kills'], ['assists', 'assists'], ['score', 'score'], ['wins', 'wins'], ['played_s', 'hours']];
   const LEADER_SIZES = [5, 20, 50];
   function leaders() {
@@ -637,7 +636,6 @@
     const named = player => { const name = playerLink(player); name.title = name.textContent; return name; };
     const draw = data => {
       const of = key => data && (data.leaders[key] || []).map((row, rank) => ({...row, rank}));
-      if (data && LEADERS.every(([key]) => !of(key).length)) return lists.replaceChildren(notice(TEXT.noLeaders));
       const longest = Math.max(LEADER_SIZES[0], ...LEADERS.map(([key]) => (of(key) || []).length));
       lists.replaceChildren(...LEADERS.map(([key, label]) => {
         const rows = of(key);

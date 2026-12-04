@@ -1021,7 +1021,6 @@ night	ніч	weather
 before rain	перед дощем	weather
 Weathers	Погода
 Variants	Варіанти
-No counted matches today yet: a match counts with {0} or more players.	Сьогодні ще немає зарахованих матчів: матч зараховується від {0} гравців.
 
 # The wiki's camouflages and decals (src/cosmetics.rs).
 Camouflages	Камуфляжі
