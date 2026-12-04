@@ -406,9 +406,9 @@ pub enum Eligibility {
 
 impl Eligibility {
     /// The accounts that must have been in it, late joiners and leavers
-    /// counted: the recordings' default minimum (`SRP_RECORD_MIN_PLAYERS`)
-    /// and a default room's smallest match (two sides of three).
-    pub const MIN_HUMANS: usize = 6;
+    /// counted: two (the owner, 2026-12-04: "count all matches with at least
+    /// 2 ppl, just not bot matches"; six until then).
+    pub const MIN_HUMANS: usize = 2;
     /// Its least play time (from the match clock's start, the warm-up
     /// left out): five minutes. srp has no rule of a match's length to
     /// take; a match given up at its start ends sooner.

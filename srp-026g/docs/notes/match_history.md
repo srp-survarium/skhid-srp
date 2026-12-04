@@ -137,9 +137,9 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
   `vs_bots`), the winner (`team0`, `team1`, `draw`, `unknown`, or `most_kills` for a free-for-all,
   which no team wins) and the two teams' points.
 - A public match's eligibility, set when it is written (`history::Eligibility`): `counted`, or why
-  not: `with_bots` (a bot played; it moved no rating either), `few_players` (fewer than 6 accounts
-  in it, leavers and late joiners counted: `SRP_RECORD_MIN_PLAYERS`' default and a default room's
-  smallest match; of the 35 public matches in the live reports of 2026-11-11 one had fewer),
+  not: `with_bots` (a bot played; it moved no rating either), `few_players` (fewer than 2 accounts
+  in it, leavers and late joiners counted; the owner, 2026-12-04: "count all matches with at least 2
+  ppl, just not bot matches"; it was 6 until then, and the matches written before keep theirs),
   `short` (under 5 minutes of play, the warm-up left out), `no_result` (no snapshot of it was
   trusted: it has no winner and no numbers, and the rewards paid for none). Every public match is
   served; only counted ones go into totals, favourites, days, top lists and best scores. A player
@@ -495,10 +495,9 @@ accounts left out.
           "level":12,"map":"Vostok","map_key":"level_03","mode":"Protective device","rules":2,"score":420,"kills":20,"deaths":3}]}
 ```
 
-### `GET /api/history/today?since=<unix>&limit=<n>`
+### `GET /api/history/today?limit=<n>`
 
-The day's leaders: the players' counted public matches that ended since `since` (the page sends
-the viewer's midnight; at most 26 hours ago, a 25-hour day and a late clock; without it UTC's)
+The day's leaders: the players' counted public matches that ended since midnight (UTC, `since`)
 added up, the `limit` (1..50, default 5) with the most of each (ties: the older account; nobody
 with none), banned
 accounts left out. A day's lines are read (its matches by their end, each one's players).

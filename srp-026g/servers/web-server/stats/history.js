@@ -621,10 +621,10 @@
   }
 
   // The landing's own (today, totals): the day's leaders, five short lists
-  // (the day is the viewer's, from its midnight), and everything counted added
-  // up. The lists open up: five each, twenty or fifty (`?leaders=`), all as
-  // long as the longest, five rows at least; a day with no counted match says
-  // so instead. Gone when the day cannot be read.
+  // (the day is UTC's), and everything counted added up. The lists open
+  // up: five each, twenty or fifty (`?leaders=`), all as long as the
+  // longest, five rows at least; a day with no counted match says so
+  // instead. Gone when the day cannot be read.
   const LEADERS = [['kills', 'kills'], ['assists', 'assists'], ['score', 'score'], ['wins', 'wins'], ['played_s', 'hours']];
   const LEADER_SIZES = [5, 20, 50];
   function leaders() {
@@ -651,9 +651,7 @@
     function load() {
       const mine = ++asking;
       for (const button of sizes.children) button.setAttribute('aria-pressed', String(Number(button.dataset.size) === size));
-      const midnight = new Date();
-      midnight.setHours(0, 0, 0, 0);
-      api('today', {limit: size, since: Math.floor(midnight / 1000)}).then(data => { if (mine === asking) draw(data || {leaders: {}}); }, () => { if (mine === asking) box.replaceChildren(); });
+      api('today', {limit: size}).then(data => { if (mine === asking) draw(data || {leaders: {}}); }, () => { if (mine === asking) box.replaceChildren(); });
     }
     for (const each of LEADER_SIZES) {
       const button = el('button', {type: 'button'}, n(each));
