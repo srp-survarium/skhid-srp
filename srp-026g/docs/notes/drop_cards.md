@@ -48,10 +48,12 @@ The rules the code and the tests follow. Code: `crates/session/src/v026g/rewards
     for a card (`try_buy_map_to_use` -> `LobbyMenu.onBuyMapToUse`); on its yes the slot waits
     (`cardBought`), and as soon as the card comes (`updateVoucherCount`, the lobby's inventory
     update) it is used on that match; on its no nothing waits. The lobby shows a card bought at
-    once, under an id it guessed: its use is held until the buy's answer and sent with the
-    server's id (`lobby-prediction.md`, "Guessed ids never sent"). A box over the screen while waiting
-    for the bought card (the buy refused) opens the slot again; one while a card is asked is
-    the card's refusal (grey). A card bought for one screen is not used on another.
+    once, under an id it guessed: its use is held until the buy's answer and sent then with the
+    server's id (`lobby-prediction.md`, "Guessed ids never sent"). A buy refused opens the slot
+    again: its box while the card is awaited or the use held is not the card's, and a held use
+    whose buy made no card (or that a reconnect dropped) is never sent and opens the slot
+    (`VictoryScreen.cardTold`). A box while a card is asked (its use sent) is the card's
+    refusal (grey). A card bought for one screen is not used on another.
   - Before (the original's rule): the slot was clickable only with a card, never on a reopened
     screen (`_cache`) or a match with no drop (`allow_drop_card == false`, most matches), so a
     card bought from the screen could not be used there.

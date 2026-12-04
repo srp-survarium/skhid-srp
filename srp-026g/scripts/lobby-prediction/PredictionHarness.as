@@ -553,6 +553,8 @@ package
       //   card bought by guess comes at once (LobbyMenu.inventoryDrawn -> updateVoucherCount) and
       //   the screen uses it; the use is held, then sent at the buy's answer with the server's
       //   id (rev84 sent the guessed one, which the server refused);
+      // - that held use dropped (a reset before the buy's answer, or the buy refused, its box the
+      //   buy's): never sent, and the slot opens again;
       // - another exe call naming an item bought by guess: held, sent with the server's id; one
       //   naming it after that answer: sent at once with the server's id;
       // - one naming an item whose buy the server refused: never sent.
@@ -581,21 +583,14 @@ package
                require(false,"the screen called the exe past itemCall, for card " + used + (Guesses.guessedId(used) ? " (a guessed id)" : "") + ": " + err.message.substr(0,60));
             }
          };
-         try
-         {
-            results.setData({match_id:201,score_components:[],statistics_rating:{},statistics_exp:{},statistics_money:{},statistics_reputation:{faction_id:1},team1_score:0,team2_score:0,allow_drop_card:false,dropped_item:null,players:[]});
-         }
-         catch(err:Error)
-         {
-            // the rest of the screen outside the game; the slot is set before
-         }
+         showReport(results,201);
          results.cardBought({});
          require(results.cardPending != null && results.cardPending.step == "buying","the screen waits for the card bought");
          calls.length = 0;
          buy(CARD,1,50,true,1,INV);
          var guessed:uint = guessedOf(CARD);
          require(guessed >= Guesses.FIRST_GUESSED_ID,"the bought card has a guessed id (" + ids(CARD) + ")");
-         require(results.cardPending != null && results.cardPending.step == "asked","the card bought by guess is used at once");
+         require(results.cardPending != null && results.cardPending.step == "held","the card bought by guess is used at once, its use held");
          require(callsOf("use_drop_card") == "","the card's use is held until its buy's answer (" + calls.join("|") + ")");
          inv = inv.concat([owned(31,CARD,1)]);
          profile.fillInventory(inv);
@@ -604,6 +599,39 @@ package
          require(callsOf("use_drop_card") == "use_drop_card,201,31","the card's use sent at the buy's answer with the server's id (" + calls.join("|") + ")");
          require(lastCall() == "use_drop_card,201,31","a held exe call sends no mark of its own (" + lastCall() + ")");
          require(results.cardPending != null && results.cardPending.step == "asked","the screen still waits for the card's answer");
+         // The card's answer (98, fill_victory_screen_drop_item) and the server's inventory after it.
+         try
+         {
+            results.setDropItem(new (C("survarium.data.ItemData"))());
+         }
+         catch(err:Error)
+         {
+            // the item's drawing outside the game; the slot's state is set before
+         }
+         inv = without(inv,31);
+         profile.fillInventory(inv);
+
+         // A card bought from the slot, its use held, and a reconnect (`K1;0`) before the buy's
+         // answer: the use is never sent, and the slot opens again (the card unused).
+         showReport(results,202);
+         results.cardBought({});
+         buy(CARD,1,50,true,1,INV);
+         require(results.cardPending != null && results.cardPending.step == "held","the use of a card bought by guess is held (" + (results.cardPending ? results.cardPending.step : "none") + ")");
+         answer("K1;0");
+         require(slotOpen(results),"a held use dropped by a reset opens the slot again");
+         require(callsOf("use_drop_card") == "use_drop_card,201,31","a held use dropped by a reset is never sent (" + callsOf("use_drop_card") + ")");
+
+         // A card bought from the slot that the server refuses: its box (84) is the buy's, not the
+         // card's; at the buy's answer (no card made) the use is dropped and the slot opens again.
+         showReport(results,203);
+         results.cardBought({});
+         buy(CARD,1,50,true,1,INV);
+         results.messageOver("ok");
+         require(results.cardPending != null && results.cardPending.step == "held","the buy's refusal box while the use is held leaves it held");
+         profile.fillMoney(950);
+         answer("K1;1");
+         require(slotOpen(results),"a refused buy from the slot opens it again (" + (results.cardPending ? results.cardPending.step : "none") + ", alpha " + results.treasureItem.alpha + ")");
+         require(callsOf("use_drop_card") == "use_drop_card,201,31","the use held on a refused buy is never sent (" + callsOf("use_drop_card") + ")");
          removeChild(results);
          profile.inventoryDrawn = null;
 
@@ -635,6 +663,25 @@ package
          require(calls.join("|") == "buy_ok_clicked," + RIFLE + ",1,1,false|" + MARK_CALL,"only the buy and its mark went out (" + calls.join("|") + ")");
          require(!syncIcon.visible,"nothing left waiting");
          trace("PREDICTION guessed ids never sent checked");
+      }
+
+      // A match's results as the lobby gives them (LobbyMenu.fill_victory_screen).
+      private static function showReport(results:*, matchId:uint) : void
+      {
+         try
+         {
+            results.setData({match_id:matchId,score_components:[],statistics_rating:{},statistics_exp:{},statistics_money:{},statistics_reputation:{faction_id:1},team1_score:0,team2_score:0,allow_drop_card:false,dropped_item:null,players:[]});
+         }
+         catch(err:Error)
+         {
+            // the rest of the screen outside the game; the slot is set before
+         }
+      }
+
+      // The results screen's card slot open: lit, its search icon shown, no card on its way.
+      private static function slotOpen(results:*) : Boolean
+      {
+         return results.cardPending == null && results.searchIcon.visible && results.treasureItem.alpha == 1;
       }
 
       // The calls to the exe's `name`, in order.

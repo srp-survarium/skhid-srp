@@ -220,24 +220,32 @@ package survarium.player
 
       // The exe's call `name` (one of ITEM_ARGS) with `args`: sent now with the server's ids,
       // held until the buy of an item it names (bought by guess) is answered and then sent with
-      // the server's id, or never sent when that buy made no item.
+      // the server's id, or never sent when that buy made no item or a reset dropped it.
       public static function itemCall(name:String, ... args) : void
+      {
+         sendItemCall(name,args,null);
+      }
+
+      // itemCall for a caller that waits for its call: `told(step)` says what became of it,
+      // Guesses.ASK just before it goes out (now, or at its buy's answer), Guesses.DROP when it
+      // never will (now, or at that answer or a reset). Nothing is told while it is held.
+      public static function itemCallTold(told:Function, name:String, ... args) : void
+      {
+         sendItemCall(name,args,told);
+      }
+
+      private static function sendItemCall(name:String, args:Array, told:Function) : void
       {
          var at:Array = ITEM_ARGS[name];
          if(at == null)
          {
             throw new Error("itemCall: " + name + " is not in ITEM_ARGS");
          }
-         if(me == null)
-         {
-            exe.apply(null,[name].concat(args));
-            return;
-         }
-         var made:Object = {kind:Guesses.CALL,name:name,args:args,at:at};
-         var step:int = me._guesses.guess(made);
+         var made:Object = {kind:Guesses.CALL,name:name,args:args,at:at,told:told};
+         var step:int = me == null ? Guesses.ASK : me._guesses.guess(made);
          if(step == Guesses.ASK)
          {
-            exe.apply(null,[name].concat(made.args));
+            sendCall(made);
          }
          else if(step == Guesses.HOLD)
          {
@@ -245,7 +253,25 @@ package survarium.player
          }
          else
          {
-            trace("itemCall: dropped",name,args);
+            dropCall(made);
+         }
+      }
+
+      private static function sendCall(made:Object) : void
+      {
+         if(made.told != null)
+         {
+            made.told(Guesses.ASK);
+         }
+         exe.apply(null,[made.name].concat(made.args));
+      }
+
+      private static function dropCall(made:Object) : void
+      {
+         trace("itemCall: dropped",made.name,made.args);
+         if(made.told != null)
+         {
+            made.told(Guesses.DROP);
          }
       }
 
@@ -507,7 +533,7 @@ package survarium.player
       {
          if(made.kind == Guesses.CALL)
          {
-            exe.apply(null,[made.name].concat(made.args));
+            sendCall(made);
             return;
          }
          if(made.kind == Guesses.SELL)
@@ -1214,6 +1240,7 @@ package survarium.player
          for each(var dropped:Object in answered.dropped)
          {
             if(dropped.kind == Guesses.REROLL) RerollPreview.confirmed(dropped.rollItem);
+            else if(dropped.kind == Guesses.CALL) dropCall(dropped);
          }
          this.drawParts(answered.adopted,true);
          this.drawParts(answered.redraw & ~answered.adopted,false);

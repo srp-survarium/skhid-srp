@@ -21,6 +21,7 @@ package survarium.controls
    import survarium.constants.Events;
    import survarium.constants.GameMode;
    import survarium.core.Icon;
+   import survarium.data.Guesses;
    import survarium.data.ItemData;
    import survarium.data.ItemDescriptor;
    import survarium.data.LocalizationData;
@@ -143,13 +144,16 @@ package survarium.controls
       protected static var _cardsDone:Object = {};
 
       // A card on its way, or null: {match, step}, step CARD_BUYING (one
-      // bought to be used on that match once it comes) or CARD_ASKED (used,
-      // till its answer).
+      // bought to be used on that match once it comes), CARD_HELD (its use
+      // waits for the buy that shows the card to name it: the lobby holds it,
+      // LocalPlayerProfile.itemCallTold) or CARD_ASKED (used, till its answer).
       protected var _cardPending:Object = null;
 
       protected static const CARD_BUYING:String = "buying";
 
       protected static const CARD_ASKED:String = "asked";
+
+      protected static const CARD_HELD:String = "held";
       
       protected var _lastName:String = "";
       
@@ -510,11 +514,36 @@ package survarium.controls
          var itemVoucherId:int = (PlayerInfo.getVoucherId(VoucherType.DROP_CARD));
          this.progressIndicator.gotoAndPlay(1);
          this.searchIcon.visible = false;
-         _cardPending = {
+         var pending:Object = {
             match:this._match_id,
-            step:CARD_ASKED
+            step:CARD_HELD
          };
-         LocalPlayerProfile.itemCall("use_drop_card",this._match_id,itemVoucherId);
+         _cardPending = pending;
+         LocalPlayerProfile.itemCallTold(function(step:int):void
+         {
+            cardTold(pending,step);
+         },"use_drop_card",this._match_id,itemVoucherId);
+      }
+
+      // What became of the use of `pending` (itemCallTold): sent (now, or at
+      // its buy's answer), or never: its buy made no card (refused) or a
+      // reconnect dropped it. Then the card was not used: the slot opens again.
+      private function cardTold(pending:Object, step:int) : void
+      {
+         if(this._cardPending !== pending)
+         {
+            return;
+         }
+         if(step == Guesses.ASK)
+         {
+            pending.step = CARD_ASKED;
+            return;
+         }
+         _cardPending = null;
+         if(pending.match == this._match_id)
+         {
+            this.openCard();
+         }
       }
 
       // The buy dialog's yes for a card bought from the slot: it is used as
@@ -566,11 +595,13 @@ package survarium.controls
       
       // The lobby's refusal of the card asked (`84 46`,
       // st_cannot_use_drop_card), which the exe shows as a message box; one
-      // while a card is bought is the buy's: the slot opens again.
+      // while a card is bought is the buy's: the slot opens again. One while
+      // the use is held is the buy's too, and the use's fate follows at the
+      // buy's answer (cardTold).
       protected function cardRefused() : void
       {
          var pending:Object = this._cardPending;
-         if(pending == null)
+         if(pending == null || pending.step == CARD_HELD)
          {
             return;
          }

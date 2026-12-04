@@ -74,9 +74,14 @@ lobby server's `prediction_tests`, the session rules' tests.
   duplicates; `scripts/lobby-prediction/check.sh` fails on one made with
   `ExternalInterface.call`). Each goes through `Guesses.guess`: a guessed id named already
   (kept for the movie's life: a window opened on the item before the answer still has it) is
-  sent as the server's; one whose buy waits holds the request until that answer (sent then, in
-  the order made; a call is sent alone, with no mark of its own); one whose buy made no item, or
-  was waiting at a reset (`K1;0`), is never sent. Rev84 had it for moves and sales only: the
+  sent as the server's; one whose buy waits holds the request until that answer (sent then; a
+  call alone, with no mark of its own); one whose buy made no item, or was waiting at a reset
+  (`K1;0`), is never sent. The order kept is that of the requests held for the same buy: a
+  request naming no item still unnamed goes out at once, before ones held earlier (two
+  requests on the same slot or window within one round trip, one on a just-bought item and one
+  on an owned one, may reach the server in the other order). A caller that waits for its call
+  (`itemCallTold`: the results screen's card) is told when it goes out and when it never will,
+  and leaves its waiting state then. Rev84 had it for moves and sales only: the
   results screen's card bought from its slot (`cardBought`) came at once with a guessed id, and
   the screen used it at once, so the server refused `46 03` (a card the account does not have:
   logged as an id the lobby guessed). The buy itself was made: the player kept the card, and the

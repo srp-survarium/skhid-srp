@@ -191,9 +191,9 @@ package survarium.data
       // The answer to the oldest mark (`K1;1`): its guess goes and the server's latest state is
       // the base. A buy's answer names its items: the held guesses on them are sent (`released`,
       // in the order made, already asked, a CALL no longer kept) or, for a buy refused, dropped
-      // (`dropped`). `K1;0` (any other): every guess goes (held ones too, none in `dropped`), and
-      // the guessed ids of the buys waiting are gone. {redraw: the parts to draw, adopted: those of them whose server's state is new,
-      // released: [guesses], dropped: [guesses held and dropped]}.
+      // (`dropped`). `K1;0` (any other): every guess goes (the held ones in `dropped`), and the
+      // guessed ids of the buys waiting are gone. {redraw: the parts to draw, adopted: those of
+      // them whose server's state is new, released: [guesses], dropped: [guesses held and dropped]}.
       public function answer(answer:int) : Object
       {
          var redraw:int = 0;
@@ -211,6 +211,10 @@ package survarium.data
                   {
                      this._gone[id] = true;
                   }
+               }
+               else if(this._asked.indexOf(made) == -1)
+               {
+                  dropped.push(made);
                }
             }
             this._made.length = 0;
