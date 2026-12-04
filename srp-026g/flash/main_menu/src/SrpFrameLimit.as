@@ -15,8 +15,6 @@ package
     public class SrpFrameLimit
     {
         public static const NAME:String = "srp_dxvk_frame_limit";
-        // The game's tooltip (SrvProfileTipRenderer), as the Vulkan options' hints.
-        private static const TIP:String = "SrvProfileTipRenderer";
 
         public var menu:DropdownMenuSkinnedLabel;
         // The saved and running choices' indexes; "" until the exe answers.
@@ -37,12 +35,6 @@ package
         public function listen(handler:Function):void
         {
             menu.addEventListener(ListEvent.INDEX_CHANGE, handler);
-        }
-
-        public function hint(text:String):void
-        {
-            menu.tooltipRendererName = TIP;
-            menu.tipData = {name: text};
         }
 
         // The exe's answer: the name, the label, the saved and running indexes, the choices.

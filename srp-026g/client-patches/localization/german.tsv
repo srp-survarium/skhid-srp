@@ -3792,6 +3792,7 @@ st_srp_ban_reason_racism	Rassismus oder Nazismus.
 st_srp_ban_reason_teamkilling	Töten von Teamkameraden.
 st_srp_ban_reason_threats	Drohungen im echten Leben.
 st_srp_blast_protection	Explosionsschaden
+st_srp_borderless_hint	Das Spielfenster füllt den Bildschirm ohne Rahmen.\n+ Mit Alt+Tab wechselst du das Fenster, ohne das Spiel zu minimieren\n- Aktiviere den Vollbildmodus und starte das Spiel neu
 st_srp_borderless_option	Randlos
 st_srp_crate_refill_time	Auffüllzeit an der Munitionskiste
 st_srp_crosshair_dynamic	Dynamisches Visier
@@ -4532,6 +4533,7 @@ st_srp_unit_seconds	%1$ss
 st_srp_unit_times	%1$sx
 st_srp_visor_close	Visier schließen
 st_srp_visor_open	Visier öffnen
+st_srp_vsync_hint	Jedes neue Bild erscheint, wenn der Bildschirm es anzeigen kann.\n+ Beim Drehen entstehen keine Risse im Bild\n- Das Fadenkreuz kann der Maus leicht verzögert folgen
 st_srp_vulkan_dedicated_gpu	Dedizierte GPU bevorzugen
 st_srp_vulkan_dedicated_gpu_hint	Wählt auf Laptops die stärkere Grafikkarte.\n+ Bessere Leistung auf Laptops\n- Braucht mehr Akku
 st_srp_vulkan_frame_limit	Bildratenlimit
