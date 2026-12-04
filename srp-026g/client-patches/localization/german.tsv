@@ -4315,9 +4315,10 @@ st_srp_quick_key_5	{QUICK_USE_5}
 st_srp_quick_key_6	{QUICK_USE_6}
 st_srp_quick_key_pick	Schnelltaste
 st_srp_quiet_steps	Leise Schritte
-st_srp_regeneration_health	Gesundheitsregeneration
-st_srp_regeneration_label	Regeneration
+st_srp_regeneration_delay	Heilung nach
+st_srp_regeneration_label	Heilung
 st_srp_regeneration_stamina	Energie Wiederherstellung
+st_srp_regeneration_to	Heilung auf %1$s dauert
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_option	Renderer

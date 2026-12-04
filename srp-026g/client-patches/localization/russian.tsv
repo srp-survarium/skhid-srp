@@ -4315,9 +4315,10 @@ st_srp_quick_key_5	{QUICK_USE_5}
 st_srp_quick_key_6	{QUICK_USE_6}
 st_srp_quick_key_pick	Клавиша быстрого слота
 st_srp_quiet_steps	Тихие шаги
-st_srp_regeneration_health	Регенерация здоровья
-st_srp_regeneration_label	Регенерация
+st_srp_regeneration_delay	Регенерация через
+st_srp_regeneration_label	Реген
 st_srp_regeneration_stamina	Восстановление энергии
+st_srp_regeneration_to	Регенерация до %1$s за
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_option	Рендер
