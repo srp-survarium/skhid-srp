@@ -1,0 +1,109 @@
+rounds a kill by the shooter's team, class and range band (rounds/hits/kills): team 0 rifle: 0-10 20/7/1 (20.0 a kill) 10-20 36/11/3 (12.0 a kill) 20-35 52/16/1 (52.0 a kill) 35-50 54/18/1 (54.0 a kill) 50-60 36/12/0 60-70 36/11/0 70-90 70/25/0 90+ 32/11/0 | team 1 rifle: 0-10 0/0/1 (0.0 a kill) 20-35 0/0/1 (0.0 a kill) 35-50 0/0/3 (0.0 a kill)
+{
+  "rounds_a_kill": {
+    "team0": {
+      "rifle": {
+        "0-10": {
+          "hits": 7,
+          "kills": 1,
+          "rounds": 20,
+          "rounds_a_kill": 20.0
+        },
+        "10-20": {
+          "hits": 11,
+          "kills": 3,
+          "rounds": 36,
+          "rounds_a_kill": 12.0
+        },
+        "20-35": {
+          "hits": 16,
+          "kills": 1,
+          "rounds": 52,
+          "rounds_a_kill": 52.0
+        },
+        "35-50": {
+          "hits": 18,
+          "kills": 1,
+          "rounds": 54,
+          "rounds_a_kill": 54.0
+        },
+        "50-60": {
+          "hits": 12,
+          "kills": 0,
+          "rounds": 36,
+          "rounds_a_kill": null
+        },
+        "60-70": {
+          "hits": 11,
+          "kills": 0,
+          "rounds": 36,
+          "rounds_a_kill": null
+        },
+        "70-90": {
+          "hits": 25,
+          "kills": 0,
+          "rounds": 70,
+          "rounds_a_kill": null
+        },
+        "90+": {
+          "hits": 11,
+          "kills": 0,
+          "rounds": 32,
+          "rounds_a_kill": null
+        }
+      }
+    },
+    "team1": {
+      "rifle": {
+        "0-10": {
+          "hits": 0,
+          "kills": 1,
+          "rounds": 0,
+          "rounds_a_kill": 0.0
+        },
+        "10-20": {
+          "hits": 0,
+          "kills": 0,
+          "rounds": 0,
+          "rounds_a_kill": null
+        },
+        "20-35": {
+          "hits": 0,
+          "kills": 1,
+          "rounds": 0,
+          "rounds_a_kill": 0.0
+        },
+        "35-50": {
+          "hits": 0,
+          "kills": 3,
+          "rounds": 0,
+          "rounds_a_kill": 0.0
+        },
+        "50-60": {
+          "hits": 0,
+          "kills": 0,
+          "rounds": 0,
+          "rounds_a_kill": null
+        },
+        "60-70": {
+          "hits": 0,
+          "kills": 0,
+          "rounds": 0,
+          "rounds_a_kill": null
+        },
+        "70-90": {
+          "hits": 0,
+          "kills": 0,
+          "rounds": 0,
+          "rounds_a_kill": null
+        },
+        "90+": {
+          "hits": 0,
+          "kills": 0,
+          "rounds": 0,
+          "rounds_a_kill": null
+        }
+      }
+    }
+  }
+}
