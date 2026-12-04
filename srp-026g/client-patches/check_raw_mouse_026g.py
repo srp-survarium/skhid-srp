@@ -16,11 +16,11 @@ With raw input:
 1. the first poll makes a message-only window (class "Message" under
    HWND_MESSAGE), registers the mouse's raw input for it, once, says so and
    that the game is in front, and hands the game a still mouse;
-2. a poll takes every WM_INPUT of that window's queue (each passed to
-   DefWindowProcA, peeked only while GetQueueStatus says a raw input is
-   queued) and hands the game the packets' sum and the buttons held,
-   the one after it no movement and the same buttons, no PeekMessageW; the first packet is
-   said once; the mouse's last state (+14h) is the poll before, as execute
+2. a poll takes every packet of that window's queue, while GetQueueStatus
+   says a raw input is queued: GetRawInputBuffer's blocks (WOW64's records
+   here) and hands the game the packets' sum and the buttons held, the one
+   after it no movement and the same buttons, no PeekMessageW; the first
+   packet is said once; the mouse's last state (+14h) is the poll before, as execute
    keeps it; a WM_INPUT of the game's own window passes as in the original;
 3. set_exclusive(1) with the game in front and no cursor of the match's
    keeps the cursor on the middle pixel of the window's client area, returns
@@ -72,7 +72,12 @@ With raw input:
    (passed on as in the original) and WM_KILLFOCUS let go of the buttons,
    and the buttons a poll hands the game while a match's cursor is shown
    are in the log at each change;
-12. every function returns as the original's (ESP, the lock free, EBX ESI EDI
+12. a flood (up to 1200 packets a poll, a 150 ms frame of an 8000 Hz mouse):
+   GetRawInputBuffer in WOW64's layout and a 32-bit Windows' (85 or 102
+   reports a call, no PeekMessageW) and, after the system refuses a block
+   (one line), the WM_INPUT one at a time take the same packets in the same
+   polls and hand the game the same sums and buttons;
+13. every function returns as the original's (ESP, the lock free, EBX ESI EDI
    EBP kept).
 
 Refused (no window made, RegisterRawInputDevices fails, or the game on one
@@ -80,6 +85,7 @@ core, whose polling thread pumps its window's messages and would take the
 packets with them): one line, then the poll, set_exclusive and on_activate
 make the original exe's device calls and leave its mouse state.
 """
+import random
 import struct
 import sys
 
@@ -102,7 +108,7 @@ DEVICE_SLOTS = {0x1C: ("Acquire", 1), 0x20: ("Unacquire", 1), 0x24: ("GetDeviceS
 USER32_EXPORTS = {"RegisterRawInputDevices": 3, "GetRawInputData": 5, "GetForegroundWindow": 0, "GetClientRect": 2,
                   "ClientToScreen": 2, "ClipCursor": 1, "GetClipCursor": 1, "GetSystemMetrics": 1,
                   "CreateWindowExA": 12, "PeekMessageW": 5, "DefWindowProcA": 4, "GetWindowThreadProcessId": 2,
-                  "GetQueueStatus": 1}
+                  "GetQueueStatus": 1, "GetRawInputBuffer": 3}
 DEVICE_CALLS = tuple(name for name, _ in DEVICE_SLOTS.values())
 
 WM_SETFOCUS, WM_KILLFOCUS, WM_INPUT = 0x07, 0x08, 0xFF
@@ -153,7 +159,7 @@ def packet(x=0, y=0, buttons=0, data=0, flags=0):
 
 
 class Run:
-    def __init__(self, data, registers=True, windows=True, cores=2):
+    def __init__(self, data, registers=True, windows=True, cores=2, layout="wow64"):
         self.emu = emu = Uc(UC_ARCH_X86, UC_MODE_32)
         for _, rva, vsize, raw, rsize, _ in base.Headers(data).sections(data):
             start = base.IMAGE_BASE + rva
@@ -184,6 +190,8 @@ class Run:
         # the polling thread is 1; the game's window is the main thread's, the same with one core
         self.inputs, self.queue, self.thread, self.main = {}, [], 1, 5 if cores > 1 else 1
         self.status_reads, self.peeks = 0, 0
+        # GetRawInputBuffer's records: WOW64's (48 bytes) or a 32-bit Windows' (40); "refused": -1
+        self.layout, self.buffer_calls = layout, 0
         self.calls, self.lines, self.polls = [], [], 0
         self.notes = []                  # the cursor's lines of the log, kept apart from the others
 
@@ -294,6 +302,27 @@ class Run:
             result, record = {0: 1920, 1: 1080, 4: CAPTION, 78: DESKTOP[2], 79: DESKTOP[3]}[args[0]], False
         elif name == "DefWindowProcA":
             result = 0xDEF
+            if args[:2] == [INBOX, WM_INPUT]:            # a packet taken from the queue
+                record = False
+                self.calls.append(("taken", args[3]))
+        elif name == "GetRawInputBuffer":
+            buffer, size_at, header = args
+            assert header == 16 and buffer % 8 == 0, args
+            assert self.thread == 1, "the inbox's queue is its thread's"
+            self.buffer_calls += 1
+            record = False
+            if self.layout == "refused":
+                result = 0xFFFFFFFF
+            else:
+                size = 48 if self.layout == "wow64" else 40
+                fit = min(len(self.queue), self.read(size_at) // size)
+                for i, handle in enumerate(self.queue[:fit]):
+                    raw = self.inputs[handle]
+                    rec = raw if size == 40 else raw[:4] + struct.pack("<I", 48) + b"\xAA" * 8 + b"\xBB" * 8 + raw[16:]
+                    emu.mem_write(buffer + size * i, rec)
+                    self.calls.append(("taken", handle))
+                del self.queue[:fit]
+                result = fit
         elif name == "Acquire":
             result = self.acquires.pop(0)
         elif name == "GetDeviceState":
@@ -391,11 +420,11 @@ class Run:
         return self.call(MESSAGE_PROCESSOR, WINDOW, message, wparam, lparam)
 
     def input(self, handle, raw):
-        """A packet of the mouse posted to the inbox: the DefWindowProcA
-        call that takes it."""
+        """A packet of the mouse posted to the inbox: its taking (a block of
+        GetRawInputBuffer's, or the DefWindowProcA of its WM_INPUT)."""
         self.inputs[handle] = raw
         self.queue.append(handle)
-        return ("DefWindowProcA", INBOX, WM_INPUT, 0, handle)
+        return ("taken", handle)
 
 
 def raw_input(original, built):
@@ -603,6 +632,55 @@ def cursor_lines(built):
     print("ok 11. at most 40 of the cursor's lines a run")
 
 
+def flood(built):
+    """Polling rates up to 8000 Hz: up to 1200 packets a poll (a frame of 150
+    ms at 8000 Hz; 80 in a frame of 10 ms). GetRawInputBuffer's records in
+    WOW64's layout and in a 32-bit Windows', and the WM_INPUT one at a time
+    once the system refuses a block, take the same packets in the same polls
+    and hand the game the same states: the moves' and the wheel's sums of
+    that poll's packets and the same buttons."""
+    rng = random.Random(271)
+    plan, held, handle = [], 0, 0x10000
+    for count in (0, 1, 2, 10, 40, 80, 84, 85, 86, 170, 171, 400, 1200, 133, 0, 3):
+        batch = []
+        for _ in range(count):
+            buttons, data = 0, 0
+            if rng.random() < 0.05:                      # a button goes down or up
+                b = rng.randrange(5)
+                buttons, held = (2 if held >> b & 1 else 1) << (2 * b), held ^ 1 << b
+            if rng.random() < 0.05:                      # the wheel
+                buttons, data = buttons | 0x400, rng.choice((120, -120, 240))
+            batch.append((handle, rng.randint(-40, 40), rng.randint(-40, 40), buttons, data))
+            handle += 1
+        plan.append(batch)
+    seen = {}
+    for layout, per_call in (("wow64", 4096 // 48), ("native", 4096 // 40), ("refused", None)):
+        run = Run(built, layout=layout)
+        run.poll()
+        states, switched = [], []
+        for i, batch in enumerate(plan):
+            for h, x, y, buttons, data in batch:
+                run.input(h, packet(x, y, buttons=buttons, data=data))
+            buffer_calls, peeks = run.buffer_calls, run.peeks
+            calls, lines, state, _ = run.poll()
+            assert [c[1] for c in calls if c[0] == "taken"] == [b[0] for b in batch], (layout, i)
+            wheel = sum(b[4] for b in batch if b[3] & 0x400)
+            assert state[:3] == (sum(b[1] for b in batch), sum(b[2] for b in batch), wheel), (layout, i, state)
+            if per_call:
+                assert run.peeks == peeks, "no PeekMessageW"
+                assert run.buffer_calls - buffer_calls == -(-len(batch) // per_call), (layout, i, run.buffer_calls - buffer_calls)
+            else:
+                assert run.peeks - peeks == len(batch), (layout, i)
+            switched += [line for line in lines if "a WM_INPUT at a time" in line]
+            states.append(state)
+        assert len(switched) == (0 if per_call else 1), (layout, switched)
+        seen[layout] = states
+    assert seen["wow64"] == seen["native"] == seen["refused"], "the same states in the same polls"
+    print(f"ok 12. a flood of up to 1200 packets a poll ({sum(map(len, plan))} in {len(plan)} polls): "
+          "GetRawInputBuffer in either layout (85 or 102 a call, no PeekMessageW) and the WM_INPUT one at a time "
+          "after a refused block take the same packets and hand the game the same sums and buttons")
+
+
 def refused(original, built, line, **without):
     old, new = Run(original, **without), Run(built, **without)
     lost, taken = 0x8007001E, 0
@@ -627,6 +705,7 @@ def main():
     built, _ = base.build(original, "section", code, None, open(base.late_join_bin(), "rb").read())
     raw_input(original, bytes(built))
     cursor_lines(bytes(built))
+    flood(bytes(built))
     refused(original, bytes(built), "RegisterRawInputDevices refused, error 5", registers=False)
     refused(original, bytes(built), "no window for raw input, error 5", windows=False)
     refused(original, bytes(built), "the game on one core polls on its window's thread", cores=1)

@@ -20,6 +20,7 @@
 //!   on the main thread, once a frame it draws);
 //! - [`User32`]: the system's side, raw input and the cursor's clip.
 
+use core::cell::Cell;
 use core::ffi::{CStr, c_void};
 use core::marker::PhantomData;
 use core::num::NonZeroU32;
@@ -185,6 +186,52 @@ impl Packet {
     }
 }
 
+/// A mouse's RAWINPUT in WOW64's layout: a 32-bit process on 64-bit Windows
+/// gets GetRawInputBuffer's records as 64-bit code would (hDevice and wParam
+/// 8 bytes each, the RAWMOUSE at 24, the records 8-aligned: the function's
+/// remarks), where GetRawInputData gives it PACKET_SIZE bytes.
+const WOW64_SIZE: usize = 48;
+
+/// A record in GetRawInputBuffer's block that is no mouse's of either
+/// layout: the walk cannot tell where its data is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Unknown;
+
+/// The `count` records GetRawInputBuffer wrote into `block`, oldest first,
+/// each as GetRawInputData gives a mouse's: the type, the size PACKET_SIZE,
+/// the RAWMOUSE at 16 (the device and wParam, which nothing reads, 0). A
+/// mouse's record is PACKET_SIZE bytes (a 32-bit Windows') or WOW64_SIZE
+/// (WOW64's); another device's (none: the mouse alone is registered) is
+/// stepped over by its size, a multiple of 8 in both layouts. At anything
+/// else the walk stops: `Unknown`.
+pub fn records(block: &[u8], count: u32, mut each: impl FnMut([u8; PACKET_SIZE])) -> Result<(), Unknown> {
+    const MOUSE: u32 = 0; // RIM_TYPEMOUSE
+    const RAWMOUSE: usize = 24;
+    let dword = |bytes: &[u8]| u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+    let mut at = 0usize;
+    for _ in 0..count {
+        let header = block.get(at..at.checked_add(8).ok_or(Unknown)?).ok_or(Unknown)?;
+        let (kind, size) = (dword(&header[..4]), dword(&header[4..]) as usize);
+        let record = block.get(at..at.checked_add(size).ok_or(Unknown)?).ok_or(Unknown)?;
+        if kind == MOUSE {
+            let data = match size {
+                PACKET_SIZE => 16,
+                WOW64_SIZE => 24,
+                _ => return Err(Unknown),
+            };
+            let mut bytes = [0u8; PACKET_SIZE];
+            bytes[..4].copy_from_slice(&record[..4]);
+            bytes[4..8].copy_from_slice(&(PACKET_SIZE as u32).to_le_bytes());
+            bytes[16..].copy_from_slice(&record[data..data + RAWMOUSE]);
+            each(bytes);
+        } else if size < 8 || size % 8 != 0 {
+            return Err(Unknown);
+        }
+        at += size;
+    }
+    Ok(())
+}
+
 /// What a poll hands the game: the mouse's movement and wheel since the
 /// poll before, and the buttons held now.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -201,6 +248,7 @@ pub struct Sample {
 pub struct User32 {
     register: NonNull<c_void>,
     data: NonNull<c_void>,
+    buffer: NonNull<c_void>,
     create_window: NonNull<c_void>,
     window_thread: NonNull<c_void>,
     peek: NonNull<c_void>,
@@ -232,6 +280,7 @@ impl User32 {
         Some(User32 {
             register: export(c"RegisterRawInputDevices")?,
             data: export(c"GetRawInputData")?,
+            buffer: export(c"GetRawInputBuffer")?,
             create_window: export(c"CreateWindowExA")?,
             window_thread: export(c"GetWindowThreadProcessId")?,
             peek: export(c"PeekMessageW")?,
@@ -305,7 +354,7 @@ impl User32 {
             // SAFETY: as above.
             return Err(Refused::Input(unsafe { (raw::engine_get_last_error)() }));
         }
-        Ok(ThreadBound::new(thread, Inbox { window, user: self, _thread: PhantomData }))
+        Ok(ThreadBound::new(thread, Inbox { window, user: self, drain: Cell::new(Drain::Buffer), _thread: PhantomData }))
     }
 
     /// Whether a raw input message is in the calling thread's queue
@@ -382,7 +431,13 @@ impl User32 {
         if copied != PACKET_SIZE as u32 {
             return None;
         }
-        Packet::of(&bytes, |desktop| {
+        self.parse(&bytes)
+    }
+
+    /// The mouse's packet of a RAWINPUT's bytes as GetRawInputData gives
+    /// them; None for another device's.
+    fn parse(self, bytes: &[u8; PACKET_SIZE]) -> Option<Packet> {
+        Packet::of(bytes, |desktop| {
             // SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN; SM_CXSCREEN, SM_CYSCREEN.
             let (wide, high) = if desktop { (78, 79) } else { (0, 1) };
             // SAFETY: GetSystemMetrics takes a number and answers one.
@@ -408,13 +463,68 @@ pub enum Refused {
 pub struct Inbox {
     window: Window,
     user: User32,
+    drain: Cell<Drain>,
     /// Not `Send`: its thread's queue.
     _thread: PhantomData<*mut ()>,
 }
 
+/// How an [`Inbox`] takes what came.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Drain {
+    /// GetRawInputBuffer: a block of reports a call, so a poll's work does
+    /// not grow with the mouse's rate (a 8000 Hz mouse posts 80 WM_INPUT in
+    /// a frame of 10 ms, and a slow frame leaves the next one more).
+    Buffer,
+    /// A WM_INPUT at a time (PeekMessageW, GetRawInputData, DefWindowProcA):
+    /// once the system refused a block or wrote a record of neither layout.
+    Messages,
+}
+
+/// GetRawInputBuffer's block: 85 reports of WOW64's 48 bytes, 102 of a
+/// 32-bit Windows' 40; 8-aligned, as WOW64 asks.
+#[repr(C, align(8))]
+struct Block([u8; 4096]);
+
 impl Inbox {
     /// Takes every packet of the mouse that has come, the oldest first.
-    pub fn take(&self, mut each: impl FnMut(Packet)) {
+    /// Some(the way it takes them from now on) when that changed in this
+    /// call: what came before the change is taken the old way, the rest the
+    /// new, none lost, unless a record of neither layout cut its block short.
+    pub fn take(&self, mut each: impl FnMut(Packet)) -> Option<Drain> {
+        if self.drain.get() == Drain::Messages {
+            self.take_messages(&mut each);
+            return None;
+        }
+        const HEADER: u32 = 16; // RAWINPUTHEADER, as a 32-bit caller names it
+        let mut block = Block([0; 4096]);
+        // The queue's bits first: with no raw input queued a call would find
+        // nothing (under Wine an empty call is a server request).
+        while self.user.raw_input_queued() {
+            let mut size = block.0.len() as u32;
+            // SAFETY: GetRawInputBuffer writes whole RAWINPUT records of the
+            // calling thread's queue (`Inbox` is not `Send`) into the block,
+            // at most `size` bytes, and answers their count, 0 for none, or
+            // -1; the block is 8-aligned and outlives the call.
+            let count = unsafe { raw::engine_get_raw_input_buffer(self.user.buffer, block.0.as_mut_ptr().cast(), &mut size, HEADER) };
+            if count == u32::MAX {
+                self.drain.set(Drain::Messages);
+                self.take_messages(&mut each);
+                return Some(Drain::Messages);
+            }
+            if count == 0 {
+                return None;
+            }
+            if records(&block.0, count, |bytes| if let Some(packet) = self.user.parse(&bytes) { each(packet) }).is_err() {
+                self.drain.set(Drain::Messages);
+                self.take_messages(&mut each);
+                return Some(Drain::Messages);
+            }
+        }
+        None
+    }
+
+    /// Takes the WM_INPUT of the inbox one at a time.
+    fn take_messages(&self, each: &mut impl FnMut(Packet)) {
         const REMOVE: u32 = 1; // PM_REMOVE
         // MSG: hwnd, message, wParam, lParam, time, pt.
         let mut message = [0u32; 7];
@@ -585,6 +695,8 @@ impl Focus {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::vec;
+    use std::vec::Vec;
 
     /// A RAWINPUT of a mouse: its flags, button flags and data, lLastX, lLastY.
     fn input(flags: u16, buttons: u16, data: u16, x: i32, y: i32) -> [u8; PACKET_SIZE] {
@@ -621,6 +733,54 @@ mod tests {
         assert_eq!(packet.motion, Motion::To { x: 1920, y: 539 });
         let packet = Packet::of(&input(1 | 2, 0, 0, 65535, 0), screen).unwrap();
         assert_eq!(packet.motion, Motion::To { x: 3840, y: 0 });
+    }
+
+    /// `bytes` as GetRawInputBuffer writes them in WOW64: the header's
+    /// handle and wParam 8 bytes each, the rest 8 bytes on.
+    fn wow64(bytes: [u8; PACKET_SIZE]) -> [u8; WOW64_SIZE] {
+        let mut out = [0u8; WOW64_SIZE];
+        out[..4].copy_from_slice(&bytes[..4]);
+        out[4..8].copy_from_slice(&(WOW64_SIZE as u32).to_le_bytes());
+        out[8..16].copy_from_slice(&[0xAA; 8]); // hDevice
+        out[16..24].copy_from_slice(&[0xBB; 8]); // wParam
+        out[24..].copy_from_slice(&bytes[16..]);
+        out
+    }
+
+    fn walked(block: &[u8], count: u32) -> (Vec<Packet>, Result<(), Unknown>) {
+        let mut out = Vec::new();
+        let done = records(block, count, |bytes| out.push(Packet::of(&bytes, no_screen).unwrap()));
+        (out, done)
+    }
+
+    #[test]
+    fn a_buffers_records_are_the_packets_of_either_layout() {
+        let packets = [input(0, 0x1, 0, 3, -2), input(0, 0x400, 120, -1, 9), input(0, 0x2, 0, 0, 0)];
+        let expect: Vec<Packet> = packets.iter().map(|bytes| Packet::of(bytes, no_screen).unwrap()).collect();
+        let native: Vec<u8> = packets.iter().flatten().copied().collect();
+        assert_eq!(walked(&native, 3), (expect.clone(), Ok(())));
+        let wide: Vec<u8> = packets.iter().flat_map(|bytes| wow64(*bytes)).collect();
+        assert_eq!(walked(&wide, 3), (expect.clone(), Ok(())));
+        // another device's record (a WOW64 keyboard's 40 bytes) is stepped over
+        let mut keyboard = [0u8; 40];
+        keyboard[0] = 1;
+        keyboard[4] = 40;
+        let mixed: Vec<u8> = [&wide[..48], &keyboard[..], &wide[48..]].concat();
+        assert_eq!(walked(&mixed, 4), (expect, Ok(())));
+    }
+
+    #[test]
+    fn a_record_of_neither_layout_stops_the_walk() {
+        let first = input(0, 0, 0, 1, 1);
+        let mut odd = input(0, 0, 0, 2, 2);
+        odd[4] = 44; // a mouse's record of 44 bytes
+        let block: Vec<u8> = [first, odd, first].iter().flatten().copied().collect();
+        let (taken, done) = walked(&block, 3);
+        assert_eq!((taken.len(), done), (1, Err(Unknown)));
+        // a count past the block's bytes
+        assert_eq!(walked(&block[..40], 2), (vec![Packet::of(&first, no_screen).unwrap()], Err(Unknown)));
+        // a record of no size
+        assert_eq!(walked(&[0u8; 16], 1).1, Err(Unknown));
     }
 
     #[test]
