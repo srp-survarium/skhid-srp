@@ -4427,6 +4427,12 @@ impl Reflex {
         self.last_fired = Some((victim, at));
     }
 
+    /// TEST ONLY: [TR2] the trigger pressed at `now` at `target`, 30 m off, by the seen path with a rifle (`burst_fired`).
+    #[cfg(test)]
+    pub(crate) fn pressed_at(&mut self, now: u32, place: Place, target: Place) {
+        self.burst_fired(now, place, (target, 30.0, "seen", false), WeaponClass::Rifle);
+    }
+
     /// The world's word on the last bullet that hit this bot (none: no hit in its life so far).
     pub fn bullet_hit(&mut self, last_hit_ms: Option<u32>) {
         self.bullet_hit_at = last_hit_ms;
