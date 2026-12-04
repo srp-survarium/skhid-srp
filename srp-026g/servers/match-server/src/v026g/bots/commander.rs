@@ -1728,6 +1728,9 @@ impl Bots {
             } else if bot.running.as_ref().is_some_and(plays::Running::travelling) {
                 // A hold still walking to its spot (no way lately: not).
                 commits.push((bot.place, team::Commit::Band));
+            } else if bot.assignment.as_ref().is_some_and(|a| now < a.since.saturating_add(team::FRESH_MS)) {
+                // [PL2] A play taken lately: kept against its band but a survival play and the team's roles (no way lately: not).
+                commits.push((bot.place, team::Commit::Fresh));
             }
             asked.push((bot.place, candidates, bot.assignment.clone()));
         }
