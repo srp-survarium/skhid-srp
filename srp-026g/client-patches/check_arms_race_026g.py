@@ -495,6 +495,14 @@ class Guns(Hands):
         self.word(CLIENT + 0x1F1C48, OPTIONS_HOLDER)
         self.word(OPTIONS_HOLDER + 0xC + 0x577B0, 0x5EED)  # the match's seed: its id
         self.queries, self.done, self.weapon_calls, self.written, self.lines, self.made = [], 0, [], bytearray(), [], []
+        self.clips = self.allocate(0x10054)
+        self.clip_ids = self.allocate(64)
+        self.initial_clip = self.allocate(0x20)
+        self.word(self.clip_ids, self.initial_clip)
+        self.word(self.clips + 0xE044, self.clip_ids)
+        self.word(self.clips + 0xE048, self.clip_ids + 4)
+        self.word(self.clips + 0xE04C, self.clip_ids + 64)
+        self.registered_clips = {}
         self.ready = True
         self.item_vtable, self.bare_ret = self.allocate(0x40), self.allocate(0x10)
         emu.mem_write(self.bare_ret, b"\xC3")
@@ -507,7 +515,7 @@ class Guns(Hands):
         self.word(MEMORY_IAT, self.imports)
         self.word(WRITE_IAT, self.imports + 0x10)
         for at in (FREE, QUERY, RELEASE, TYPE_ID_FN, DISPATCH, DEACTIVATE, SET_USER, INITIALIZE, ACTIVATE,
-                   CAN_HOLD, VT4, VT_UPDATE, VT_READY, WRITE_U8, SELECT_ANIMATIONS, self.imports, self.imports + 0x10):
+                   CAN_HOLD, VT4, VT_UPDATE, VT_READY, WRITE_U8, SELECT_ANIMATIONS, 0x2DF720, self.imports, self.imports + 0x10):
             emu.hook_add(ctb.UC_HOOK_CODE, self.engine, begin=at, end=at)
 
     def engine(self, emu, address, size, user):
@@ -517,6 +525,18 @@ class Guns(Hands):
         if address == FREE:                                # ECX allocator, EAX memory, [esp+4] &pointer
             self.word(arg(1), 0)
             self.ret(0, 0)
+        elif address == 0x2DF720:
+            # Stand in for the weapon's resource cook. The real append, ID assignment and
+            # preservation of the starter ID run in the patched executable.
+            assert arg(1) == self.clips
+            head, entry = self.clips + 0xE034, self.allocate(0x24)
+            node = entry + 12
+            for offset in (0, 4, 8):
+                self.word(head + offset, node)
+            self.word(node, head)
+            self.word(entry + 8, 0xFFFF)
+            self.registered_clips[ecx] = entry
+            self.ret(0, 4)
         elif address == QUERY:                             # callback, allocator, users, parent, flag
             self.queries.append({"callback": bytes(emu.mem_read(arg(1), 0x20)),
                                  "recipe": self.read(self.read(arg(3)) + 8)})
@@ -710,14 +730,16 @@ class Guns(Hands):
                            [0] * 0x21 + [0x7E57])
         assert eip == 0x2D2B5F, hex(eip)
 
-    def kill(self, killer, victim, gun, time):
+    def kill(self, killer, victim, gun, time, *, headshot=False):
         """generate_killed_event of `victim` (its site, after the enqueue) by a bullet of `gun`."""
         bullet = self.allocate(0x100)
         self.word(bullet + 0xC, gun + 0x10)
         self.word(bullet + 0x40, self.allocate(0x40))
         frame = [0] * 0x18
-        frame[0x44 // 4], frame[0x48 // 4], frame[0x54 // 4] = time, self.read(killer + 0x114, 1), bullet
-        self.lohook(KILLED, KILLED_PAST, {ctb.UC_X86_REG_ESI: victim}, frame)
+        frame[0x44 // 4], frame[0x48 // 4] = time, self.read(killer + 0x114, 1)
+        # generate_killed_event keeps the bullet in EBP and reuses its argument at 0x2DA30F.
+        frame[0x54 // 4] = (bullet & ~0xff) | int(headshot)
+        self.lohook(KILLED, KILLED_PAST, {ctb.UC_X86_REG_ESI: victim, ctb.UC_X86_REG_EBP: bullet}, frame)
 
     def tick(self, player):
         self.emu.mem_write(player + SELECT, b"\0")
@@ -774,9 +796,10 @@ def gun_cases(run, players, registry, time_rule, check):
     run.word(client_game + 0x53AC, CLIENT)
     run.word(client_game + 0x53A4, 0xD1C7)
     run.word(ctb.CORE - 0x1F8 + 0x130, 0x5BA7)
+    run.word(ctb.CORE - 0x1F8 + 0x19238, run.clips)
     killer, victim, zero, loaded, last = players[6], players[7], players[10], players[8], players[9]
     progress = [0] * 20
-    progress[6], progress[8], progress[9] = 1, 8, 29          # gun 0 one kill made; gun 4; gun 14 one kill made
+    progress[8], progress[9] = 8, 29          # gun 4; gun 14 one kill made
     run.rungs(progress)
     # The match's clock (a kill counts in play): the timelimit rule among the core's rules, after the state's read.
     rules = run.allocate(8)
@@ -787,8 +810,12 @@ def gun_cases(run, players, registry, time_rule, check):
     inventory, own, own_ammo = run.racer(killer, 6, game_world, registry, 61_000)
     run.racer(victim, 7, game_world, registry, 61_000)
 
-    # At a kill: the second with the rung's gun moves the killer to gun 1; his next tick starts the switch.
+    queries = len(run.queries)
     run.kill(killer, victim, own, 61_000)
+    run.tick(killer)
+    check("the first kill keeps the starting gun", len(run.queries) == queries and run.read(killer + HELD) == own)
+    # The second kill, a headshot this time, advances the rung; the next tick starts the switch.
+    run.kill(killer, victim, own, 62_000, headshot=True)
     queries = len(run.queries)
     run.tick(killer)
     copy = run.made[-1] if run.made else 0
@@ -797,6 +824,10 @@ def gun_cases(run, players, registry, time_rule, check):
           "that gun's item in slot 7 and its ammunition's in slot 8)", len(run.queries) == queries + 1 and
           kit[SLOT7] == (1, 1) and kit[SLOT8] == (16, OWN_ROUNDS) and
           all(word[0] == 0xFFFF for n, word in enumerate(kit) if n not in (SLOT7, SLOT8)), str(kit[SLOT7:SLOT8 + 1]))
+    entry = run.registered_clips.get(copy)
+    check("the new gun's clip has a usable ID before selection and the starter clip keeps its ID",
+          entry is not None and run.read(entry + 8) == 1 and run.read(run.clip_ids + 4) == entry
+          and run.read(run.clip_ids) == run.initial_clip)
     pending_id = reserved(6, "pending")
     check("... registered under the killer's pending id and made his pending object, the switch looked at now "
           "(+33Eh), the gun in hands still his own", run.read(killer + PENDING) == copy and
@@ -829,6 +860,10 @@ def gun_cases(run, players, registry, time_rule, check):
     run.tick(killer)
     check("the next tick: the rung's gun in slot 7, nothing started", len(run.queries) == queries and
           run.read(killer + PENDING) == copy and run.save(killer) == saved)
+    run.kill(killer, victim, copy, 63_000)
+    run.tick(killer)
+    check("the third kill, using the newly drawn gun, keeps it in hand",
+          run.read(killer + HELD) == copy and run.save(killer) == saved and len(run.queries) == queries)
 
     # At a respawn: the removal lets the pick go, the spawn takes the rung's gun in hand as the kit's own.
     run.remove(killer)
@@ -860,10 +895,12 @@ def gun_cases(run, players, registry, time_rule, check):
     loaded_inventory = run.read(loaded + 0x10C)
     queries = len(run.queries)
     run.load(loaded, record(slot7=(75_000, 3), pending=(79_000, 4, 8)))
-    gun3, gun4 = run.made[-2], run.made[-1]
+    gun3 = run.slot(loaded_inventory, SLOT7) - 0x10
+    gun4 = run.read(registry + 4 * reserved(8, "pending"))
     check("a world's record (a late joiner's: no copy) naming the ladder's gun 3 picked and gun 4 pending: both "
           "cooked in the load's wait, gun 3 installed with no weapon call, gun 4 registered under the pending id",
-          len(run.queries) == queries + 2 and run.weapon_calls == [] and
+          len(run.queries) == queries + 3 and gun3 in run.registered_clips and gun4 in run.registered_clips
+          and run.weapon_calls == [] and
           run.slot(loaded_inventory, SLOT7) == gun3 + 0x10 and run.read(registry + 4 * reserved(8, 7)) == gun3 and
           run.read(registry + 4 * reserved(8, "pending")) == gun4 and run.read(gun3 + 8) == 0, str(run.weapon_calls))
     # The reader: held and pending from the state's ids (its set_user of the held one).
@@ -886,7 +923,7 @@ def gun_cases(run, players, registry, time_rule, check):
     run.racer(last, 9, game_world, registry, 90_000)
     last_inventory = run.read(last + 0x10C)
     run.load(last, record(slot7=(85_000, 14)))
-    gun14 = run.made[-1]
+    gun14 = run.slot(last_inventory, SLOT7) - 0x10
     run.word(last + HELD, gun14)
     run.word(last + PENDING, gun14)
     run.word(gun14 + 8, last)

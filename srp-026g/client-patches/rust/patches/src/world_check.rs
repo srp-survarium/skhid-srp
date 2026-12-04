@@ -124,7 +124,9 @@ fn check(thread: &Thread, load: Option<WorldLoad<'_>>) -> bool {
     breadcrumbs::reading(load.thread(), Reading::World);
     match parsed {
         Ok((frame, replay)) => {
-            crate::weapon_pickup::before_world_load(&load, frame.native());
+            if !crate::weapon_pickup::before_world_load(&load, frame.native()) {
+                return false;
+            }
             // Patch 278: the replay the world carries, before its load.
             if let Some(replay) = replay {
                 crate::world_replay::feed(&load, 4 + frame.body().len(), replay);

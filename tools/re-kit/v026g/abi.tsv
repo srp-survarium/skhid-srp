@@ -1313,6 +1313,8 @@ va	name	source	ret_cleanup	result
 0x002e9d40	survarium::generic_anomaly_core_cook::query_for_artefacts	manual	16	
 0x002ea0e0	survarium::generic_anomaly_core_cook::on_artefacts_loaded	manual	8	
 0x002ea100	survarium::generic_anomaly_core_cook::proceed_to_create_resource	manual	16	
+0x002ef060	survarium::animations_registry::less	manual	4	AL
+0x002ef410	survarium::animations_registry::append_entry	manual	4
 0x002f0d30	survarium::character_dispersion_params::load	manual	8	
 0x002f1050	survarium::character_dispersion_skill_influence::load	manual	4	
 0x002f12a0	survarium::player_stealth::load	manual	4	

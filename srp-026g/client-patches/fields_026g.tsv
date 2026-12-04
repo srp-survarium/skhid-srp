@@ -1785,7 +1785,6 @@ survarium::medical_hit	item	0x40	ptr<survarium::item>	the item the hit came from
 survarium::killed_event_frame	time	0x44	u32	generate_killed_event's first argument by ESP at 0x2DA3DF: the hit's time (0x2DA3AD reads it there)
 survarium::killed_event_frame	killer	0x48	u8	its second: the killer's place, 0FFh none (0x2DA3B4)
 survarium::killed_event_frame	source	0x50	ptr<survarium::item>	its fourth: the item the kill came from (hit +40h; a grenade's own stack)
-survarium::killed_event_frame	bullet	0x54	ptr<survarium::bullet>	its fifth: the killing bullet, 0 none (a grenade, a trap, a fall; the caller hit_impl pushes its [ebp-4] at 0x2D9EFF; 0x2DA179 loads it as EBP from [esp+50h] past two pushes)
 survarium::image	trap_set_vtable	0xA044D4	u32	the game's booby_trap_set vtable (client class; technical-skills.md)
 survarium::image	trap_set_core_vtable	0xA14414	u32	booby_trap_set_core's vtable (ctor 0x305950); its +64h answers no grenade set
 survarium::item	trap_set	0x0	obj<survarium::booby_trap_set>	itself as a trap stack: only when its vtable is one of the two trap set vtables, which the reader checks first
@@ -2245,3 +2244,4 @@ vostok::engine::client_size_frame	size	0x4	ptr<f32>	engine_world's window client
 survarium::image	game	0xA96848	obj<survarium::game>	the game: a static object of the image, which game::game (0x1E9070) constructs in place (0x1E8B33: push 0A96848h; its vtable 0x9FAC8C at 0x1E9089); zero before that. Its game world (+18h), hud (world +1FCh) and main menu (+57F4h) are inside it: the raw mouse (patch 271) reads from it whether a match shows a cursor
 survarium::network_client	local_index	0x1F1C44	u8	the local player's place, 0xFF for none: the 0xEA handler closes the match on a leave of it (0x27C72C..0x27C738) and reads the local player for any other (0x27C776)
 survarium::image	process_player_left_match	0x27C690	u32	network_client::process_player_left_match, the 0xEA handler: ESI the client, the reader on the stack; it leaves by its ret 4 or tail jumps (0x27C6C0 to 0x27C1F0, 0x27C774 to close_current_match through vtable +58h), so patch 278 calls it by hand (vostok world_load.rs player_left_match)
+survarium::pvp_match	animations	0x19238	ptr<survarium::animations_registry>	the registry used for the match's kit players and rules, retained by the constructor and late join

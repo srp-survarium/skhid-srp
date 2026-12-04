@@ -1945,7 +1945,7 @@ package
       
       public function set_game_type(type:uint) : void
       {
-         if(this.topRow() != null && this.progress_indicator.layoutData)
+         if((this.topRow() != null || this._gameType == this.GAME_MODE_ARMS_RACE) && this.progress_indicator.layoutData)
          {
             this.progress_indicator.layoutData.alignH = "center";
          }
@@ -2003,19 +2003,16 @@ package
             this.drawCatchBattery();
             return;
          }
-         if(type == this.GAME_MODE_ARMS_RACE)
-         {
-            this.progress_indicator.gotoAndStop(this.GAME_MODE_TEAMDEATHMATCH + 1);
-            this._ffaProgress.show(this.progress_indicator);
-            this.followTopRow();
-            this.placeTopRow();
-            return;
-         }
-         if(type == this.GAME_MODE_FREE_FOR_ALL)
+         if(type == this.GAME_MODE_FREE_FOR_ALL || type == this.GAME_MODE_ARMS_RACE)
          {
             // Reuse the timer's frame, hiding every team counter.
             this.progress_indicator.gotoAndStop(this.GAME_MODE_TEAMDEATHMATCH + 1);
             this._ffaProgress.show(this.progress_indicator);
+            if(type == this.GAME_MODE_ARMS_RACE)
+            {
+               this.followTopRow();
+               this.followIndicator();
+            }
             return;
          }
          if(type == 12)
@@ -2820,6 +2817,7 @@ package
          var row:TopRow = this.topRow();
          if(row == null)
          {
+            this.followIndicator();
             return;
          }
          var space:DisplayObject = this.progress_indicator;
@@ -2852,6 +2850,11 @@ package
          if(row != null)
          {
             row.followIndicator(this.progress_indicator,this._researchX,this._researchY);
+         }
+         else if(this._gameType == this.GAME_MODE_ARMS_RACE && this.progress_indicator.stage != null)
+         {
+            var clock:Rectangle = this.progress_indicator.match_time_2_tdm.getBounds(this.progress_indicator);
+            TopRow.centreIndicator(this.progress_indicator,clock.x + clock.width / 2);
          }
       }
 

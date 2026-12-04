@@ -461,3 +461,7 @@ engine_enqueue	0x379640	ESP+4:client ESP+8:packet	void engine_enqueue(struct mat
 engine_receive_player_input	0x27c280	EDI:client ESP+4:buffer_reader ESP+8:discriminator	void engine_receive_player_input(struct network_client *client, struct buffer_reader *reader, unsigned int id)	thunk	
 engine_receive_profile_input	0x27c980	EAX:buffer_reader ESP+4:receiver ESP+8:discriminator	void engine_receive_profile_input(struct buffer_reader *reader, struct network_client *client, unsigned int id)	thunk	
 engine_player_entered_match	0x27c5f0	EDI:buffer_reader ESP+4:receiver	void engine_player_entered_match(struct buffer_reader *reader, struct network_client *client)	thunk	
+engine_weapon_register_animations	0x2df720	ECX:weapon ESP+4:registry	void engine_weapon_register_animations(struct item *weapon, struct animations_registry *registry)	thiscall
+engine_animation_vector_append	0x2ef410	ESI:vector ESP+4:entry	void engine_animation_vector_append(void *vector, void *entry)	thunk
+engine_animation_entry_less	0x2ef060	ESP+4:first EDI:second	unsigned char engine_animation_entry_less(void *first, void *second)	thunk
+arms_race_append_animations	-	-	void arms_race_append_animations(struct animations_registry *registry)	arena

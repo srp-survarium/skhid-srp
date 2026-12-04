@@ -649,7 +649,12 @@ fn gun_for(player: &Player<'_>, thread: &Thread, slot: WeaponSlot, pick: Pick) -
             (id, from)
         }
     };
-    Ok((wait_for(thread, id, pick.recipe, Dispatch::Guarded, Deadline::from_now(thread)).map_err(Why::Gun)?, from))
+    let deadline = Deadline::from_now(thread);
+    wait_for(thread, id, pick.recipe, Dispatch::Guarded, deadline).map_err(Why::Gun)?;
+    if let Recipe::Ladder(gun) = pick.recipe {
+        register_ladder_through(player, thread, gun, Some((Dispatch::Guarded, deadline)))?;
+    }
+    Ok((id, from))
 }
 
 /// A gun this client has for `player`'s `slot` that `pick` names: the one it
@@ -715,7 +720,7 @@ const NAMED: usize = 3 * PLACES as usize;
 /// A named pick is one the reader keeps (the place's player holds it, or has
 /// it pending, as the record says) or takes from the idle copies of its recipe
 /// (in a drop or let go); the rest of each recipe is cooked.
-pub fn before_world_load(load: &WorldLoad<'_>, frame: &Frame<'_>) {
+pub fn before_world_load(load: &WorldLoad<'_>, frame: &Frame<'_>) -> bool {
     let thread = load.thread();
     let client = load.network_client();
     if let Some(current) = client.match_id() {
@@ -816,15 +821,22 @@ pub fn before_world_load(load: &WorldLoad<'_>, frame: &Frame<'_>) {
             }
         }
     }
-    if n == 0 && dropped == 0 {
-        return;
+    // A late join can start with an advanced gun's animation IDs. Queue all of the named
+    // copies first; registration and the remaining cooks then share the load's one deadline.
+    let highest = named.iter().flatten().filter_map(|(recipe, holder)| match recipe {
+        Recipe::Ladder(gun) => Some((*gun, *holder)),
+        Recipe::Kit(_) => None,
+    }).max_by_key(|(gun, _)| gun.get());
+    let deadline = if highest.is_some() { Deadline::ladder_before_load(thread) } else { Deadline::from_now(thread) };
+    if let Some((gun, place)) = highest
+        && LAST_REGISTERED_GUN.get(thread) < gun.get()
+    {
+        let Some(donor) = client.player(u32::from(place.get())) else { return false };
+        if let Err(why) = register_ladder_through(&donor, thread, gun, Some((Dispatch::BeforeLoad, deadline))) {
+            log(&[Text("arms race: waiting to load the world until the ladder animations are ready: "), Text(why.text())]);
+            return false;
+        }
     }
-    // One deadline for them all: the 0xE8 handler is held at most
-    // WAIT_CAP_MS however many guns the world names (the server drops a
-    // silent peer after 10 s); BEFORE_LOAD_CAP_MS when it names Arms Race's
-    // ladder guns (a late joiner's first world names nearly every place's).
-    let ladder = asked.iter().flatten().any(|(_, recipe)| matches!(recipe, Recipe::Ladder(_)));
-    let deadline = if ladder { Deadline::ladder_before_load(thread) } else { Deadline::from_now(thread) };
     for (id, recipe) in asked.iter().flatten().chain(drops.iter().flatten()) {
         if let Err(refused) = wait_for(thread, *id, *recipe, Dispatch::BeforeLoad, deadline) {
             log_recipe("NOT made before the world's load:", *recipe, &[
@@ -832,6 +844,7 @@ pub fn before_world_load(load: &WorldLoad<'_>, frame: &Frame<'_>) {
                                                            was made since the last move)")]);
         }
     }
+    true
 }
 
 /// `pickup.remove` (base_player::remove's entry): the removal of the
@@ -1257,6 +1270,44 @@ fn ladder_held(record: &Record) -> Option<LadderGun> {
 /// differs, and the resync's world brings the pick).
 static LADDER_WAITED: GameCell<[Option<LadderGun>; PLACES as usize]> = GameCell::new([None; PLACES as usize]);
 
+/// The kit registers gun zero. Append subsequent clips in ladder order so IDs in saved
+/// animation trees are identical even when clients finish resource requests in different orders.
+static LAST_REGISTERED_GUN: GameCell<u8> = GameCell::new(0);
+
+fn register_ladder_through(player: &Player<'_>, thread: &Thread, target: LadderGun, wait: Option<(Dispatch, Deadline)>) -> Result<(), Why> {
+    let first = LAST_REGISTERED_GUN.get(thread) + 1;
+    if first > target.get() {
+        return Ok(());
+    }
+    let mut cooks = [None; LadderGun::GUNS as usize];
+    for gun in (first..=target.get()).filter_map(LadderGun::new) {
+        let recipe = Recipe::Ladder(gun);
+        let existing = CACHE.with(thread, |cache| cache.iter().flatten()
+            .find(|e| e.recipe == recipe && !native::stray(thread, e.gun.id(), WeaponSlot::First))
+            .map(|e| e.gun.id()));
+        let cook = match existing {
+            Some(id) => id,
+            None => {
+                let from = cooked_from(recipe, player).ok_or(Why::NoDonor)?;
+                ask(player, thread, recipe, At::LetGo { from }).ok_or(Why::Gun(Refused::NotAsked(Refusal::NoTicket)))?
+            }
+        };
+        cooks[usize::from(gun.get())] = Some((gun, cook));
+    }
+    for (gun, cook) in cooks.into_iter().flatten() {
+        if let Some((how, deadline)) = wait {
+            wait_for(thread, cook, Recipe::Ladder(gun), how, deadline).map_err(Why::Gun)?;
+        } else if !matches!(gun_cook::cooked(thread, cook), Cooked::Made { .. }) {
+            break;
+        }
+        let ids = native::register_ladder_clips(player, cook).map_err(Why::Install)?;
+        LAST_REGISTERED_GUN.set(thread, gun.get());
+        log(&[Text("arms race: registered animations for ladder gun "), Dec(u32::from(gun.get())),
+              Text(", registry now has "), Dec(ids), Text(" clips")]);
+    }
+    Ok(())
+}
+
 /// The ladder gun and life whose switch refusal each place last logged (a refusal is met
 /// again at each tick: said once).
 static LADDER_SAID: GameCell<[Option<(LadderGun, u32)>; PLACES as usize]> = GameCell::new([None; PLACES as usize]);
@@ -1346,7 +1397,10 @@ fn ladder_copy(player: &Player<'_>, thread: &Thread, place: Place, slot: WeaponS
         return Err(Why::Gun(Refused::Timeout));
     }
     match wait_for(thread, id, pick.recipe, Dispatch::Guarded, Deadline::from_now(thread)) {
-        Ok(id) => Ok((id, from)),
+        Ok(id) => {
+            register_ladder_through(player, thread, gun, Some((Dispatch::Guarded, Deadline::from_now(thread))))?;
+            Ok((id, from))
+        },
         Err(refused) => {
             *last = Some(gun);
             LADDER_WAITED.set(thread, waited);
@@ -1443,12 +1497,16 @@ pub fn ladder_upkeep(client: &NetworkClient<'_>, thread: &Thread, world: WorldKe
             }
         }
     }
+    if let Some(last) = LadderGun::new(LadderGun::GUNS - 1) {
+        let _ = register_ladder_through(&donor, thread, last, None);
+    }
 }
 
 /// The match's end (`game_world.deactivate`): Arms Race's copies never
 /// registered nor in hands (the copies ahead) freed; nothing of the game ever
 /// saw them. The others go with their holders (`on_destroy`).
 pub fn release_ladder_spares(thread: &Thread) {
+    LAST_REGISTERED_GUN.set(thread, 0);
     LADDER_WAITED.set(thread, [None; PLACES as usize]);
     LADDER_SAID.set(thread, [None; PLACES as usize]);
     release_where(thread, |e| matches!(e.recipe, Recipe::Ladder(_)) && e.history == History::Fresh);

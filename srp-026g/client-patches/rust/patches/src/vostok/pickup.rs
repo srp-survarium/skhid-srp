@@ -460,6 +460,26 @@ unsafe fn cooked_gun(inventory: raw::Inventory, slot: WeaponSlot) -> Option<(raw
     }
 }
 
+/// Publish a cooked ladder weapon's clip pairs in this match before an animation can use them.
+pub fn register_ladder_clips(player: &Player<'_>, cook: CookId) -> Result<u32, Refusal> {
+    let inventory = gun_cook::inventory(player.thread, cook).ok_or(Refusal::NoCookedGun)?;
+    // SAFETY: this live player's match owns the registry. The cook holds a reference to the
+    // inventory, and cooked_gun checks the slot's active interface is the native weapon.
+    let (registry, gun) = unsafe {
+        let registry = player.this.game_world().and_then(|w| w.pvp_match()).and_then(|p| p.animations())
+            .ok_or(Refusal::NoPlayerState)?;
+        let (_, gun) = cooked_gun(inventory, WeaponSlot::First).ok_or(Refusal::NoCookedGun)?;
+        (registry, gun)
+    };
+    // SAFETY: the same receiver and registry as the stock kit registration at 0x2D814D.
+    unsafe { raw::engine_weapon_register_animations(Some(gun), Some(registry)) };
+    // SAFETY: the game's thread, between uses of the registry. The late-join finalizer sorts
+    // only the new entries and retains every ID already referenced by a live or saved tree.
+    unsafe { raw::arms_race_append_animations(Some(registry)) };
+    // SAFETY: this registry's live contiguous vector of 32-bit entry pointers.
+    Ok(unsafe { (read(registry.ids_end()) - read(registry.ids_begin())) / 4 })
+}
+
 /// The client weapons in a just made cooked inventory's weapon slots 7 and
 /// 10: each the copy's own gun for as long as the copy lives (an install
 /// parks the picker's own gun in its place only until its restore).

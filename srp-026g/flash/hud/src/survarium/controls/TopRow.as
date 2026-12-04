@@ -22,11 +22,16 @@ package survarium.controls
          {
             return;
          }
-         var middle:Point = indicator.parent.globalToLocal(new Point(stage.stageWidth / 2,0));
-         indicator.x = middle.x - centre * indicator.scaleX;
+         centreIndicator(indicator,centre);
          var anchor:Point = parent.globalToLocal(indicator.localToGlobal(new Point(centre,top)));
          x = Math.round(anchor.x);
          y = Math.round(anchor.y);
+      }
+
+      public static function centreIndicator(indicator:DisplayObject, centre:Number) : void
+      {
+         var middle:Point = indicator.parent.globalToLocal(new Point(indicator.stage.stageWidth / 2,0));
+         indicator.x = middle.x - centre * indicator.scaleX;
       }
 
       // The bottom of what shows, in the row's own space (DisplayObject.getBounds counts hidden
