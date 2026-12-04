@@ -252,6 +252,49 @@ pub fn scope_records_to_own_ids(account: &mut Account) -> usize {
     rewritten
 }
 
+/// An owned item [`retired_items_to_plain`] made its plain item.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MadePlain {
+    pub item_id: u32,
+    pub old: u16,
+    pub new: u16,
+}
+
+/// Makes each owned item of a copy no longer in the game its plain item
+/// (`survarium`'s `Item::retired_for`, the data's `srp_retired`; the
+/// owner, 2026-12-04): the item keeps its id, its modifications (a copy's
+/// bonuses among them), its upgrades (camouflage, decals, modules), its
+/// reroll and its kits' slots, which hold item ids; a preset's slot, which
+/// holds the dict id too, takes the plain one. An account that owned the
+/// copy and its plain item has two of the plain item. Run at each load,
+/// before the other migrations and the repairs
+/// (`GameAccounts::with_repository`), which take off what the plain item
+/// does not fit. A plain item is never retired (the dictionary refuses a
+/// `srp_like` that names a copy), so a second run changes nothing. Returns
+/// each item it changed.
+pub fn retired_items_to_plain(account: &mut Account) -> Vec<MadePlain> {
+    let dictionary = Dictionary::shared();
+    let plain = |dict_id: u16| dictionary.item(dict_id).and_then(|item| item.retired_for);
+    let mut made = Vec::new();
+    for item in &mut account.inventory {
+        if let Some(new) = plain(item.dict_id) {
+            made.push(MadePlain { item_id: item.item_id, old: item.dict_id, new });
+            item.dict_id = new;
+        }
+    }
+    let slots = account
+        .presets
+        .iter_mut()
+        .flatten()
+        .flat_map(|preset| preset.kits.iter_mut().flatten().flatten());
+    for slot in slots {
+        if let Some(new) = plain(slot.dict_id) {
+            slot.dict_id = new;
+        }
+    }
+    made
+}
+
 /// An own modification [`replace_retired_rolls`] replaced.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Replaced {

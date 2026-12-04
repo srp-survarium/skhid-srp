@@ -179,6 +179,7 @@ fn grouped() -> &'static [Choice] {
         let mut items: Vec<Choice> = Dictionary::shared()
             .items
             .iter()
+            .filter(|item| item.retired_for.is_none())
             .filter_map(|item| {
                 Some(Choice {
                     group: Group::of(item.category)?,

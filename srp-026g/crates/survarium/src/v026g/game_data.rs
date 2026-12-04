@@ -787,7 +787,8 @@ fn with_srp_tables(files: &mut BTreeMap<String, Vec<u8>>) {
         .filter(|line| !line.trim().is_empty() && !line.starts_with('#'));
     let head: Vec<&str> = lines.next().expect("a header").split('\t').collect();
     let column = |name| head.iter().position(|c| *c == name).expect(name);
-    let (cost, like, start) = (column("base_cost"), column("like"), column("start"));
+    let (cost, like, start, retired) =
+        (column("base_cost"), column("like"), column("start"), column("retired"));
     let rows: BTreeMap<i32, Vec<&str>> = lines
         .map(|line| {
             let cells: Vec<&str> = line.split('\t').collect();
@@ -826,6 +827,9 @@ fn with_srp_tables(files: &mut BTreeMap<String, Vec<u8>>) {
             let ids = row[start].split(' ').map(|id| id.parse().expect("an id"));
             let ids = ids.map(ConfigValue::Integer).collect();
             keys.push(("srp_start".into(), ConfigValue::Indexed(ids)));
+        }
+        if row[retired] == "true" {
+            keys.push(("srp_retired".into(), ConfigValue::Boolean(true)));
         }
     }
     files.insert(path.to_owned(), dictionary.to_bytes().expect("a config"));
