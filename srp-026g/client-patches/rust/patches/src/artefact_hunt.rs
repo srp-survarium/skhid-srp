@@ -129,9 +129,16 @@ struct Hunt {
 static COOK: Cook = Cook::new();
 static HUNT: Lock<Option<Hunt>> = Lock::new(None);
 
+/// What `f` reads of the hunt playing in `world`, in its lock: none of
+/// the hunt (its texts are kilobytes) is copied for it, nor when no hunt
+/// plays there, which every apply_modifier of every other mode asks.
+fn hunt_ref<R>(thread: &Thread, world: WorldKey, f: impl FnOnce(&Hunt) -> Option<R>) -> Option<R> {
+    HUNT.with(thread, |hunt| hunt.as_ref().filter(|hunt| hunt.world == Some(world)).and_then(f))
+}
+
 /// The state of the hunt playing in `world`.
 fn hunt_in(thread: &Thread, world: WorldKey) -> Option<Hunt> {
-    HUNT.with(thread, |hunt| *hunt).filter(|hunt| hunt.world == Some(world))
+    hunt_ref(thread, world, |hunt| Some(*hunt))
 }
 
 /// The parameters of the match being played, for patch 87's check of a
@@ -717,18 +724,18 @@ fn decision(thread: &Thread, what: Decision, place: Place, key: u32, now: Time) 
 /// The carrier of the match being played and his kit's modifiers.
 fn carrier_term(term: &ModifierTerm<'_, '_>) -> Option<f32> {
     let world = HuntWorld::of_match(term.thread())?;
-    let hunt = hunt_in(term.thread(), world.key())?;
-    let carrier = hunt.state.carrier()?;
+    let (carrier, movement, regeneration) =
+        hunt_ref(term.thread(), world.key(), |hunt| Some((hunt.state.carrier()?, hunt.item.movement, hunt.item.regeneration)))?;
     if world.modifiers(carrier.get())? != term.modifiers() {
         return None;
     }
     let term = match term.index() {
-        MOVEMENT_LIST => Some(hunt.item.movement),
-        REGENERATION_LIST => Some(hunt.item.regeneration),
+        MOVEMENT_LIST => Some(movement),
+        REGENERATION_LIST => Some(regeneration),
         _ => None,
     };
     if term.is_some() {
-        carrier_line(&world, carrier, if term == Some(hunt.item.movement) { "movement term" } else { "regeneration term" });
+        carrier_line(&world, carrier, if term == Some(movement) { "movement term" } else { "regeneration term" });
     }
     term
 }
@@ -755,8 +762,7 @@ pub fn shared_modifiers(ctx: &mut Context<'_>) {
 /// Whether `player` is the carrier of the hunt in his world.
 fn carries(player: &Player<'_>) -> bool {
     let Some(world) = HuntWorld::of_player(player) else { return false };
-    hunt_in(player.thread(), world.key())
-        .and_then(|hunt| hunt.state.carrier())
+    hunt_ref(player.thread(), world.key(), |hunt| hunt.state.carrier())
         .is_some_and(|carrier| carrier.get() == player.hunt_place())
 }
 

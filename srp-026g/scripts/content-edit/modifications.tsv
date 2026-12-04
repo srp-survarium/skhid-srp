@@ -18,8 +18,8 @@ modifications	kind	value	op	drop_weight
 1073	parameters/dispersion_modifier	-0.08	1	8
 1074	parameters/dispersion_modifier	-0.1	1	6.4
 1082	parameters/aim_time_modifier	-0.06	1	10
-1083	parameters/aim_time_modifier	-0.08	1	8
-1084	parameters/aim_time_modifier	-0.1	1	6.4
+1083	parameters/aim_time_modifier	-0.07	1	8
+1084	parameters/aim_time_modifier	-0.08	1	6.4
 1092	parameters/health_regeneration_speed_modifier	0.2	1	10
 1093	parameters/health_regeneration_speed_modifier	0.25	1	8
 1094	parameters/health_regeneration_speed_modifier	0.3	1	6.4
@@ -120,8 +120,8 @@ modifications	kind	value	op	drop_weight
 2063	parameters/weight	-0.12	2	8
 2064	parameters/weight	-0.15	2	6.4
 2072	parameters/aim_time	-0.06	2	10
-2073	parameters/aim_time	-0.08	2	8
-2074	parameters/aim_time	-0.1	2	6.4
+2073	parameters/aim_time	-0.07	2	8
+2074	parameters/aim_time	-0.08	2	6.4
 2082	recoil	-0.06	2	10
 2083	recoil	-0.08	2	8
 2084	recoil	-0.1	2	6.4
