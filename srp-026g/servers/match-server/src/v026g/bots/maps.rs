@@ -1658,37 +1658,37 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    /// [incremental grids] A 20 × 20 m map of a floor and a 1.30 m top beside it, over a wall: rim jumps for the grid's memo
+    /// [incremental grids] A 12 × 8 m map of a floor and a 1.30 m top beside it, over a wall: rim jumps for the grid's memo
     /// sites to fly. Both spawns on the floor.
     fn step_map(project: &str) -> MapData {
         use mapdata::library::Face;
         let top = 1.30;
         let v = |x: f32, y: f32, z: f32| Vec3::new(x, y, z);
         let vertices = vec![
-            // The floor, x -10..2.
-            v(-10.0, 0.0, -10.0),
-            v(2.0, 0.0, -10.0),
-            v(2.0, 0.0, 10.0),
-            v(-10.0, 0.0, 10.0),
-            // The top, x 2..10.
-            v(2.0, top, -10.0),
-            v(10.0, top, -10.0),
-            v(10.0, top, 10.0),
-            v(2.0, top, 10.0),
+            // The floor, x -6..1.
+            v(-6.0, 0.0, -4.0),
+            v(1.0, 0.0, -4.0),
+            v(1.0, 0.0, 4.0),
+            v(-6.0, 0.0, 4.0),
+            // The top, x 1..6.
+            v(1.0, top, -4.0),
+            v(6.0, top, -4.0),
+            v(6.0, top, 4.0),
+            v(1.0, top, 4.0),
         ];
         let faces = vec![
             Face::unknown([0, 2, 1], WalkerBehaviour::Walk),
             Face::unknown([0, 3, 2], WalkerBehaviour::Walk),
             Face::unknown([4, 6, 5], WalkerBehaviour::Walk),
             Face::unknown([4, 7, 6], WalkerBehaviour::Walk),
-            // The wall at x 2, facing the floor.
+            // The wall at x 1, facing the floor.
             Face::unknown([1, 2, 7], WalkerBehaviour::BySlope),
             Face::unknown([1, 7, 4], WalkerBehaviour::BySlope),
         ];
         let mut map = tiny_map(project);
-        map.levelmap_max = Vec3::new(10.0, 3.0, 10.0);
+        (map.levelmap_min, map.levelmap_max) = (Vec3::new(-6.0, 0.0, -4.0), Vec3::new(6.0, 3.0, 4.0));
         map.libraries = vec![Library { name: "step".into(), vertices, faces, primitives: 0 }];
-        for (spawn, x) in map.spawns.iter_mut().zip([-6.0, -3.0]) {
+        for (spawn, x) in map.spawns.iter_mut().zip([-5.0, -3.0]) {
             spawn.position = Vec3::new(x, 0.0, 0.0);
         }
         map
