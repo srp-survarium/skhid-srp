@@ -62,8 +62,11 @@ def sections(weapon, ammo, texts):
         # Compare at displayed precision, so equal visible values stay neutral.
         values = [float(number(v)) for v in values]
         text = " – ".join(number(v) for v in values) if values else "—"
-        return {"id": key, "label": t(label), "values": values,
-                "text": text + (f" {unit}" if values and unit else ""), "direction": direction}
+        # A no-break space: the unit never goes to a line of its own (the server keeps a unit
+        # whole, built.rs).
+        if values and unit:
+            text += "\u00a0" + unit
+        return {"id": key, "label": t(label), "values": values, "text": text, "direction": direction}
 
     def damage():
         # A shot's damage: each pellet's, compared as all of them together.
