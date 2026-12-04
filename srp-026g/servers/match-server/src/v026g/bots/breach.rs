@@ -15,7 +15,7 @@ use mapdata::Vec3;
 use super::concede::{Abort, Failed};
 use super::rng::Rng;
 use super::tactics::{SpotQuery, Tactics, WayTo};
-use super::threat::{HeldLine, Holder, Job, Mate, Role};
+use super::threat::{Busy, HeldLine, Holder, Job, Mate, Role};
 use super::view::Place;
 
 /// The crossers of a Breach: two (humans' group push; with the pinner, the three bots a spot at most, §4).
@@ -646,6 +646,9 @@ impl Event {
                 if objective { ", objective work" } else { "" },
                 gather_ms as f32 / 1000.0
             ),
+            Event::NotOpened { spot, why: NotOpened::NoCrossers(refused) } => {
+                format!("breach on threat spot {spot} not opened: NoCrossers: {refused}")
+            }
             Event::NotOpened { spot, why } => format!("breach on threat spot {spot} not opened: {why:?}"),
             Event::Stepped { spot, step, life_ms, crossers, .. } => {
                 let what = match step {
@@ -667,10 +670,46 @@ impl Event {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotOpened {
     Plan(NoPlan),
-    NoCrossers,
+    /// Fewer than [`CROSSERS`] bots could cross; the team's bots near the spot, and why the others could not.
+    NoCrossers(Refused),
     Cap,
     Conceded,
     LikeTheLast,
+}
+
+/// The team's living bots within `threat::JOB_NEAR_M` of a due spot that got no Breach for want of crossers
+/// ([`NotOpened::NoCrossers`]): how many could cross, and why each of the others could not (the first reason that held, in
+/// this order: not free, holding another role, in a fight, in his lanes).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Refused {
+    /// Could cross (fewer than [`CROSSERS`]).
+    pub free: u8,
+    /// Not free, by kind ([`Busy::ALL`]'s order).
+    pub busy: [u8; Busy::ALL.len()],
+    /// Holding a role of a Flank job or of another Breach.
+    pub role: u8,
+    /// In a fight ([`IN_FIGHT_MS`]).
+    pub fight: u8,
+    /// Standing in one of the held lanes.
+    pub lane: u8,
+}
+
+impl std::fmt::Display for Refused {
+    /// `free 1 (retreat 2, strike 3, fight 1)`: the reasons with none left out.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "free {}", self.free)?;
+        let busy = Busy::ALL.iter().zip(self.busy).map(|(b, n)| (b.word(), n));
+        let others = [("role", self.role), ("fight", self.fight), ("lane", self.lane)];
+        let mut first = true;
+        for (word, n) in busy.chain(others).filter(|&(_, n)| n > 0) {
+            write!(f, "{}{word} {n}", if first { " (" } else { ", " })?;
+            first = false;
+        }
+        if !first {
+            f.write_str(")")?;
+        }
+        Ok(())
+    }
 }
 
 /// What finds a Breach's points on a held spot for crossers at their feet ([`plan`] with the map, or a test's stand-in);
@@ -706,7 +745,7 @@ pub fn tick(
         let spot = b.spot;
         let crosser = |c: &Crosser| match mate(c.holder.place) {
             None => CrosserNow::Down,
-            Some(m) if !m.free => CrosserNow::Gone,
+            Some(m) if !m.free() => CrosserNow::Gone,
             Some(m) if m.playing != Some((Role::Crosser, spot)) && now >= c.holder.since + START_MS => CrosserNow::Gone,
             // Do not report AtCover/AtGather before the bot has actually switched to PlayKind::Breach.
             Some(m) if m.playing != Some((Role::Crosser, spot)) => CrosserNow::Moving,
@@ -717,7 +756,7 @@ pub fn tick(
         let crossers = [crosser(&b.crossers[0]), crosser(&b.crossers[1])];
         let pinner = b.pinner.map(|p| match mate(p.place) {
             None => PinnerNow::Down,
-            Some(m) if !m.free => PinnerNow::Gone,
+            Some(m) if !m.free() => PinnerNow::Gone,
             Some(m) if m.playing != Some((Role::Pinner, spot)) && now >= p.since + START_MS => PinnerNow::Gone,
             Some(_) => PinnerNow::Up,
         });
@@ -807,7 +846,7 @@ pub fn tick(
         let mut free: Vec<&Mate> = team
             .mates
             .iter()
-            .filter(|m| m.free && !busy(m.place) && !team.in_fight.contains(&m.place))
+            .filter(|m| m.free() && !busy(m.place) && !team.in_fight.contains(&m.place))
             .filter(|m| m.feet.distance_xz(line.at) <= super::threat::JOB_NEAR_M)
             .filter(|m| spawn_exit || !lanes.iter().any(|l| l.covers(m.feet)))
             .collect();
@@ -816,7 +855,19 @@ pub fn tick(
         free.sort_by(|a, b| (Some(a.place) == pinning).cmp(&(Some(b.place) == pinning)).then(a.feet.distance_xz(line.at).total_cmp(&b.feet.distance_xz(line.at))));
         if free.len() < CROSSERS {
             retry.push(d.spot);
-            events.push(Event::NotOpened { spot: d.spot, why: NotOpened::NoCrossers });
+            // PL3: who was near and why each could not cross, for the note.
+            let mut refused = Refused { free: free.len() as u8, ..Refused::default() };
+            for m in team.mates.iter().filter(|m| m.feet.distance_xz(line.at) <= super::threat::JOB_NEAR_M) {
+                let count = match m.busy {
+                    Some(b) => &mut refused.busy[b as usize],
+                    None if busy(m.place) => &mut refused.role,
+                    None if team.in_fight.contains(&m.place) => &mut refused.fight,
+                    None if !spawn_exit && lanes.iter().any(|l| l.covers(m.feet)) => &mut refused.lane,
+                    None => continue,
+                };
+                *count = count.saturating_add(1);
+            }
+            events.push(Event::NotOpened { spot: d.spot, why: NotOpened::NoCrossers(refused) });
             continue;
         }
         let with_pinner = free.len() > CROSSERS;
@@ -1005,7 +1056,7 @@ pub mod tally {
                 NotOpened::Plan(NoPlan::NoPair) => "no_pair",
                 NotOpened::Plan(NoPlan::NoGather) => "no_gather",
                 NotOpened::Plan(NoPlan::TooFar) => "too_far",
-                NotOpened::NoCrossers => "no_crossers",
+                NotOpened::NoCrossers(_) => "no_crossers",
                 NotOpened::Cap => "cap",
                 NotOpened::Conceded => "conceded",
                 NotOpened::LikeTheLast => "like_the_last",
@@ -1204,7 +1255,7 @@ mod tests {
     }
 
     fn mate(place: Place, x: f32, z: f32, playing: Option<(Role, u32)>) -> Mate {
-        Mate { place, feet: Vec3::new(x, 0.0, z), free: true, playing, offer: None }
+        Mate { place, feet: Vec3::new(x, 0.0, z), busy: None, playing, offer: None }
     }
 
     /// [Breach] A due spot opens with the two nearest free crossers out of his lanes and the next as the pinner; a crosser that
@@ -1342,7 +1393,7 @@ mod tests {
             let team = Team { mates, size, objective_areas: &[], flank_jobs: &[], kills: &[], points: None, in_fight: &[], flushed_zones: Default::default() };
             tick(&mut breaches, &mut due, &held, &held, &team, may, plan, 1_000, &RULES)
         };
-        assert_eq!(run(&one, 12, &ok, &mut plan), vec![Event::NotOpened { spot: 4, why: NotOpened::NoCrossers }]);
+        assert_eq!(run(&one, 12, &ok, &mut plan), vec![Event::NotOpened { spot: 4, why: NotOpened::NoCrossers(Refused { free: 1, ..Refused::default() }) }]);
         // A team of 3 has a cap of 1 bot in jobs off the objective.
         assert_eq!(run(&two, 3, &ok, &mut plan), vec![Event::NotOpened { spot: 4, why: NotOpened::Cap }]);
         let conceded = |_: &HeldLine, _: Vec3| Err(NotOpened::Conceded);
@@ -1391,6 +1442,38 @@ mod tests {
         let fighting = Team { in_fight: &[1], ..team(&mates, &[]) };
         let events = tick(&mut breaches, &mut due, &held, &held, &fighting, &ok, &mut plan, 1_000, &RULES);
         assert_eq!(events, vec![Event::Opened { spot: 4, pinner: false, objective: false, crossers: [(2, 0.0), (3, 0.0)], gather_ms: 8_000 }]);
+    }
+
+    /// [PL3] A bot on Retreat or holding a TDM strike role is no crosser (7ddf8190, 455,258 ms: crossers 1 on Retreat and 6 on
+    /// the strike's Flank were picked and `Gone` 5 s later): with two of the four near bots busy so, the other two cross; with
+    /// three busy, the spot is not opened and the note names who was near and why each could not cross.
+    #[test]
+    fn a_bot_on_retreat_or_in_a_strike_role_is_no_crosser() {
+        let held = [line()];
+        let mut plan = |_: &HeldLine, feet: [Vec3; CROSSERS], _: bool| Ok(feet.map(|f| Plan { gather: f, cover: f, walk_m: 0.0 }));
+        let ok = |_: &HeldLine, _: Vec3| Ok(());
+        let busy = |m: Mate, busy| Mate { busy: Some(busy), ..m };
+        let mates = [
+            busy(mate(1, 20.0, 20.0, None), Busy::Retreat),
+            busy(mate(2, -20.0, 20.0, None), Busy::Strike),
+            mate(3, 25.0, 0.0, None),
+            mate(4, -25.0, 0.0, None),
+        ];
+        let mut breaches = Vec::new();
+        let mut due = vec![Due::flank(4, 20_000)];
+        let events = tick(&mut breaches, &mut due, &held, &held, &team(&mates, &[]), &ok, &mut plan, 1_000, &RULES);
+        assert_eq!(events, vec![Event::Opened { spot: 4, pinner: false, objective: false, crossers: [(3, 0.0), (4, 0.0)], gather_ms: 8_000 }]);
+
+        let fighting = [mates[0], mates[1], busy(mates[2], Busy::Strike), mates[3]];
+        let (mut breaches, mut due) = (Vec::new(), vec![Due::flank(4, 20_000)]);
+        let team = Team { in_fight: &[4], ..team(&fighting, &[]) };
+        let events = tick(&mut breaches, &mut due, &held, &held, &team, &ok, &mut plan, 1_000, &RULES);
+        let mut refused = Refused { free: 0, fight: 1, ..Refused::default() };
+        refused.busy[Busy::Retreat as usize] = 1;
+        refused.busy[Busy::Strike as usize] = 2;
+        assert_eq!(events, vec![Event::NotOpened { spot: 4, why: NotOpened::NoCrossers(refused) }]);
+        assert_eq!(events[0].note(), "breach on threat spot 4 not opened: NoCrossers: free 0 (retreat 1, strike 2, fight 1)");
+        assert!(breaches.is_empty());
     }
 
     /// [Breach] On the soak field the plan finds two cover points the rules' distance and bearings apart that see his spot,
@@ -1614,7 +1697,7 @@ mod tests {
         let ok = |_: &HeldLine, _: Vec3| Ok(());
 
         let ev = tick(&mut breaches, &mut due, &held, &held, &team(&one, &[]), &ok, &mut ok_plan, 1_000, &default_rules);
-        assert_eq!(ev, vec![Event::NotOpened { spot: 4, why: NotOpened::NoCrossers }]);
+        assert_eq!(ev, vec![Event::NotOpened { spot: 4, why: NotOpened::NoCrossers(Refused { free: 1, ..Refused::default() }) }]);
         assert_eq!(due.len(), 1);
         assert_eq!(due[0].next_try, 1_000 + DUE_RETRY_MS);
 
