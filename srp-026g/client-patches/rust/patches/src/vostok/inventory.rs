@@ -139,6 +139,28 @@ impl<'t> Inventory<'t> {
         self.passive_item(expected).map(|item| item.address())
     }
 
+    /// The equipped back slot, independent of the six numbered quick-use places.
+    fn worn_tank(&self) -> Option<raw::OxygenTank> {
+        // SAFETY: slot 3 is the back slot of this live inventory. Its vtable identifies the tank.
+        unsafe {
+            let item = self.this.slots().at(3).item()?;
+            (read(item.vtable()) == raw::image::OXYGEN_TANK_VTABLE).then(|| item.oxygen_tank())
+        }
+    }
+
+    pub fn tank_readiness(&self) -> Option<Readiness> {
+        let tank = self.worn_tank()?;
+        // SAFETY: the inventory holds this tank for the duration of the hook.
+        Some(unsafe { tank_readiness(tank) })
+    }
+
+    pub fn press_tank(&self, time: u32) {
+        if let Some(tank) = self.worn_tank() {
+            // SAFETY: the back slot owns this tank. Use its normal press at this input's game time.
+            unsafe { raw::engine_oxygen_tank_action(Some(tank), 1, time) };
+        }
+    }
+
     /// Where quick-use ordinal `quick` is, by the game's ordering
     /// (quick_slot_to_inventory_slot 0x2FE7F0, as the hud's quick slots and
     /// process_quick_slots read it: the pockets, the gear's quick items, then
@@ -235,8 +257,7 @@ impl<'t> Inventory<'t> {
                     raw::image::MEDKIT_VTABLE => ItemClass::Medicine(ready(
                         read(item.medkit().active()) == 0 && (read(dictionary.stack()) == 0 || read(item.count()) > 0))),
                     raw::image::OXYGEN_TANK_VTABLE => {
-                        let tank = item.oxygen_tank();
-                        ItemClass::OxygenTank(ready(read(tank.active()) == 0 && read(tank.amount()) > 0))
+                        ItemClass::OxygenTank(tank_readiness(item.oxygen_tank()))
                     }
                     _ => ItemClass::Other,
                 }
@@ -580,4 +601,11 @@ impl Drop for RetainedItem<'_> {
             }
         }
     }
+}
+
+/// # Safety
+/// `tank` is a live oxygen tank owned by the inventory on this thread.
+unsafe fn tank_readiness(tank: raw::OxygenTank) -> Readiness {
+    // SAFETY: the caller holds the tank while its two state fields are read.
+    if unsafe { read(tank.active()) == 0 && read(tank.amount()) > 0 } { Readiness::Ready } else { Readiness::Busy }
 }

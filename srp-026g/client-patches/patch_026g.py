@@ -2991,8 +2991,7 @@ INSTALLS = {
     0x149D10: (ENTRY, "renderer_context::set_w: matrix_setup_set_w, the matrices, then the original's constant "
                       "sets and epilogue at 0x149E08 (ret 4)", None, None),
     # patch 254 (the Rust patch tank_place's code hook, tank_place_026g.asm)
-    0x2FD29F: (JUMP, "inventory::setup_from_profile's store of the containers' count: tank_place_containers "
-                     "counts one place fewer with an oxygen tank worn, stores it, back at 0x2FD2A5", None, None),
+    0x2FE82E: (JUMP, "skip the worn tank when pockets and containers use all six quick keys", None, None),
     # patch 256 (the Rust patch quick_keys's code hook, quick_keys_026g.asm)
     0x23B79B: (JUMP, "update_local_player_state's test of the walk's end: quick_keys_walk_end goes on to the "
                      "cell hook at 0x23B7A0, which decides the loop's end", None, None),
