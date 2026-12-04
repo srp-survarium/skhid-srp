@@ -1,9 +1,9 @@
 modifications	kind	value	op	drop_weight
-1000	armor	0.02	1	10
+1000	armor	0.03	1	10
 1001	armor	0.03	1	8
 1002	armor	0.04	1	6.4
-1003	armor	0.05	1	5.12
-1004	armor	0.08	1	4.096
+1003	armor	0.04	1	5.12
+1004	armor	0.05	1	4.096
 1020	ano_armor	0.05	1	10
 1021	ano_armor	0.1	1	8
 1022	ano_armor	0.15	1	6.4

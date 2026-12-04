@@ -16,7 +16,7 @@ hover); the values, `RollKinds`, made at the build. The check of the premium bon
 
 - Each bonus type rolls five strengths, ids `xxx0`..`xxx4`, drop weights 10, 8, 6.4, 5.12, 4.096
   ([items.md](items.md) §1). **The max is the strongest, `xxx4`.** For example, damage (2000..2004)
-  +1..+5 %, so +5 % is gold; armour (1000..1004) +2, +3, +4, +5, +8, so +8 is gold.
+  +1..+5 %, so +5 % is gold; armour (1000..1004) +3, +3, +4, +4, +5 (the owner, 2026-12-04; were +2, +3, +4, +5, +8), so +5 is gold.
 - An item's mask picks the types it takes, never the strengths: any item that takes a type rolls
   all five. So the max does not depend on the item, its kind or its level.
 - Types that share a property (weight, aim time, reliability, recoil, reload, anomaly armour) roll
