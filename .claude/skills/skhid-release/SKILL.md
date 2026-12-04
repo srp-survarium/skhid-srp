@@ -27,7 +27,16 @@ host and refuse while another run holds it.
 
 ## When the owner says "make a release"
 
-Ask, in this order:
+First, in a fresh worktree of `origin/main`: **`release/precheck`** (minutes;
+any time of the day too). It runs at once the checks that stopped release
+82 near its end: `build-content` (the quick content build, from the steps'
+cache), `selftest` (the exe patches' self-test) and `bot-map-keys` (the
+bots' built maps keep their names); fix what it finds by a PR before the
+long builds. The release's full checks are `tools/check --base
+026g-rev<live>` (four at once, the longest first: about half an hour, most
+of it `world-drift`).
+
+Then ask, in this order:
 
 1. **Does it include new content?** Content is whatever `release/content.tsv`
    (the manifest: base patches, Flash movies, content packs, edit lists; its
@@ -387,7 +396,10 @@ The order, as it runs:
    listed yet. Live: the website's pages made from the game data (the
    Maps tab, the calculator): when main's `built-from.tsv` names other
    patches than the list (and the `--resources` file), it rebuilds both
-   with `release/build-site` in a worktree of the commit (about 2 min; the
+   with `release/build-site` in a worktree of the commit (9 to 13 min; the
+   same commit, list and patch again: seconds, from build-site's cache,
+   `~/.cache/skhid-release/site/`, each file's sha256 checked; the dry run
+   builds them too, so the real run after it takes them from there; the
    patches cached in `~/.cache/skhid-release/patches/`, FFDec 26.0.0
    downloaded there, dbgrab built there from the commit's `tools/re-kit` (its copy
    kept by the tree hash of `tools/re-kit/common/dbgrab`: built again only when that changes) with the
@@ -790,7 +802,8 @@ shows the command, unless release.sh, already given the go-ahead, runs it):
 | `release/upload-patch [--test] [--dry-run] <file>` | publishes one patch: `.tmp`, sha256 there, `chmod 644`, `mv -n`, GET must be 200 with the sha256, then its row in the list; never replaces one | the patches server, the list |
 | `release/add-mirror [--test] [--first \| --at <n>] [--dry-run] <file> <url>`, `--remove <file> <url>` | another URL of a listed patch or the game's archive, at once: downloaded as the updater does, not a web page, the row's size and sha256, then a row of srp's `mirrors.tsv` (above); a bootstrap file's URL goes into its row of `release/bootstrap.tsv` instead, and the script is made again | the target's `mirrors.tsv` (a bootstrap file: the checkout), the URL cache |
 | `release/build-server-db [--test] [--out <file>]` | `server-game-data.db` from the stock db and the list's patches (local cache checked by size and SHA-256; missing or invalid files downloaded; every primary URL and mirror checked whole once, then by its first bytes; `--urls-checked <file>`: not those release.sh's preflight checked), `srp-game-data build --patch "<file>=<urls>"` | a local file, the patch cache |
-| `release/build-site --tree <checkout> [--with <patch>]` | the Maps tab, the calculator and the skills from the stock db and the list's patches (cached, each sha256 checked), FFDec 26.0.0, dbgrab; each `built-from.tsv` must name exactly those; release.sh runs it in its preflight, by hand it is a local preview (`--tree .`) | the checkout's `servers/web-server/{maps,damage,skills,wiki}/`, the cache |
+| `release/build-site --tree <checkout> [--with <patch>]` | the Maps tab, the calculator and the skills from the stock db and the list's patches (cached, each sha256 checked), FFDec 26.0.0, dbgrab; each `built-from.tsv` must name exactly those; the pages of a clean checkout's commit kept by their inputs (`~/.cache/skhid-release/site/`, the last 4): the same inputs again take them from there; release.sh runs it in its preflight (the dry run too), by hand it is a local preview (`--tree .`) | the checkout's `servers/web-server/{maps,damage,skills,wiki}/`, the cache |
+| `release/precheck` | `tools/check build-content selftest bot-map-keys`, at once: what stopped releases near their end, in minutes | the checks' cache |
 | `release/build-zip [--test] [--ref <commit>] [--revision <n>] [--patches <list>] [--work <dir>]` | the players' ZIP from a fresh worktree of origin/main (never this checkout, never `git stash`): `--server`, `--site`, `--revision` (default: the site's exe's + 1; above it), `--required-patches` (every patch of the offered-patch list, or `--patches`'; release.sh passes its list with the new patch: the exe stops at its start without one, patch 49), no resources.db regions; the exe without a server too, both sha256 in `<work>/exe.sha256`; entries against the site's ZIP | a worktree, the ZIP |
 | `release/build-torrent --zip <zip> --out <file> --zip-out <zip> --revision <n> [--public-key] [--test] [--patches <list>]` | the signed torrent of the whole game folder (`srp-026g/docs/notes/torrent-downloads.md`): the original game's files (`$SKHID_GAME`, `$SKHID_STOCK_DB`, each by its pinned sha256), the ZIP's files over them, the list's patches (the patch cache); and the ZIP with it in; prints its info hashes; the same inputs, the same bytes | local files, the patch cache |
 | `release/build-bootstrap [--dry-run] <players' ZIP>` | once for an updater version: the bootstrap's three files (the updater, its `skhid_torrent.dll`, 7zr.exe) published on the patches server at `bootstrap/<sha256>/<name>`, their rows in `release/bootstrap.tsv`, `release/bootstrap.torrent` and `srp-026g/servers/web-server/bootstrap/Skhid-get.bat` (`srp-026g/docs/notes/torrent-downloads.md`, "Bootstrap"); more URLs: `release/add-mirror <name> <url>`, which makes the script again | the patches server, the checkout |
