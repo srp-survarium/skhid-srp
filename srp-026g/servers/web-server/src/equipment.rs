@@ -345,6 +345,32 @@ fn about_html(lang: Lang, params: &ItemParams, armour: &Armour, faction: &str) -
     )
 }
 
+/// An item's lobby icon with how many kits of the players' active presets hold it on its corner:
+/// a row's picture here and on the supplies page.
+pub(crate) fn picture(lang: Lang, item: &Item, wearers: &Wearers) -> String {
+    let icon = crate::icons::url(IconSet::Item, &item.name).map_or_else(String::new, |url| {
+        format!(
+            "<img class=weapon-image src=\"{}\" alt=\"\" width=128 height=62 loading=lazy>",
+            escape(&url)
+        )
+    });
+    format!(
+        "<span class=gear-picture>{icon}<span class=gear-wearers title=\"{}\">{}</span></span>",
+        escape(&lang.t("In players' kits")),
+        thousands(lang, wearers.of(item.dict_id))
+    )
+}
+
+/// One of a row's quick stats: its label, value and unit.
+fn quick(label: &str, value: &str, unit: &str) -> String {
+    format!(
+        "<div><dt title=\"{0}\">{0}</dt><dd>{1}<small>{2}</small></dd></div>",
+        escape(label),
+        escape(value),
+        escape(unit)
+    )
+}
+
 /// One piece's row and card.
 fn piece_html(
     lang: Lang,
@@ -357,27 +383,9 @@ fn piece_html(
     let name = modifiers::item_name(lang, item.dict_id);
     let slot = modifiers::text(lang, group.name_key());
     let faction = faction_name(lang, params.faction);
-    let icon = crate::icons::url(IconSet::Item, &item.name).map_or_else(String::new, |url| {
-        format!(
-            "<img class=weapon-image src=\"{}\" alt=\"\" width=128 height=62 loading=lazy>",
-            escape(&url)
-        )
-    });
-    let picture = format!(
-        "<span class=gear-picture>{icon}<span class=gear-wearers title=\"{}\">{}</span></span>",
-        escape(&lang.t("In players' kits")),
-        thousands(lang, wearers.of(item.dict_id))
-    );
+    let picture = picture(lang, item, wearers);
     let bullets = best(armour, &PHYSICAL);
     let anomalies = best(armour, &ANOMALIES);
-    let quick = |label: String, value: String, unit: &str| {
-        format!(
-            "<div><dt title=\"{0}\">{0}</dt><dd>{1}<small>{2}</small></dd></div>",
-            escape(&label),
-            escape(&value),
-            escape(unit)
-        )
-    };
     let premium = if item.is_premium {
         format!(" · {}", lang.t("premium"))
     } else {
@@ -425,11 +433,11 @@ fn piece_html(
         slot_html = escape(&slot),
         level_word = lang.t("level"),
         faction_html = escape(&faction),
-        q1 = quick(lang.t("Armour"), hundredths(bullets), ""),
-        q2 = quick(lang.t("Isolation"), hundredths(anomalies), ""),
+        q1 = quick(&lang.t("Armour"), &hundredths(bullets), ""),
+        q2 = quick(&lang.t("Isolation"), &hundredths(anomalies), ""),
         q3 = quick(
-            lang.t("Weight"),
-            format!("{}", params.weight),
+            &lang.t("Weight"),
+            &format!("{}", params.weight),
             &modifiers::text(lang, "st_item_props_kg")
         ),
         details = lang.t("Details"),

@@ -1093,3 +1093,9 @@ Leave at 0, as every stock gun has it. Higher makes the view jerk back at once a
 How far the gun jumps back toward you on a shot while aiming. Only what you see: the bullets do not move.	Kuinka pitkälle ase hyppää laukauksessa sinua kohti tähdätessä. Vain kuva: luodit eivät liiku.
 How far the sight jumps up on a shot while aiming, in degrees (negative: down). Only what you see: the bullets do not move.	Kuinka paljon tähtäin hyppää laukauksessa ylös tähdätessä, asteina (negatiivinen: alas). Vain kuva: luodit eivät liiku.
 How far the sight jumps to the right on a shot while aiming, in degrees (negative: left). Only what you see: the bullets do not move.	Kuinka paljon tähtäin hyppää laukauksessa oikealle tähdätessä, asteina (negatiivinen: vasemmalle). Vain kuva: luodit eivät liiku.
+Supplies	Tarvikkeet
+Every medicine, booster, grenade and trap: what it does and how many kits carry it.	Jokainen lääke, piriste, kranaatti ja ansa: mitä se tekee ja kuinka moni varustus sitä kantaa.
+Medicine	Lääkkeet
+Boosters	Piristeet
+Grenades and traps	Kranaatit ja ansat
+Other	Muut

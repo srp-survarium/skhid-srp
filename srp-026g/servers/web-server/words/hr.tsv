@@ -1093,3 +1093,9 @@ Leave at 0, as every stock gun has it. Higher makes the view jerk back at once a
 How far the gun jumps back toward you on a shot while aiming. Only what you see: the bullets do not move.	Koliko oružje pri hicu odskoči prema tebi dok ciljaš. Samo slika: meci se ne pomiču.
 How far the sight jumps up on a shot while aiming, in degrees (negative: down). Only what you see: the bullets do not move.	Koliko nišan oružja pri hicu poskoči gore dok ciljaš, u stupnjevima (negativno: dolje). Samo slika: meci se ne pomiču.
 How far the sight jumps to the right on a shot while aiming, in degrees (negative: left). Only what you see: the bullets do not move.	Koliko nišan oružja pri hicu skoči udesno dok ciljaš, u stupnjevima (negativno: ulijevo). Samo slika: meci se ne pomiču.
+Supplies	Zalihe
+Every medicine, booster, grenade and trap: what it does and how many kits carry it.	Svaki lijek, stimulans, granata i zamka: što radi i koliko ga kompleta nosi.
+Medicine	Lijekovi
+Boosters	Stimulansi
+Grenades and traps	Granate i zamke
+Other	Ostalo

@@ -57,6 +57,7 @@ mod quests;
 mod rename;
 mod skills;
 mod stats;
+mod supplies;
 mod torrent;
 mod v026g;
 mod wiki;
@@ -813,6 +814,7 @@ impl Web {
                 | wiki::SIMULATORS
                 | wiki::MODIFIERS
                 | wiki::EQUIPMENT
+                | supplies::PATH
                 | cosmetics::CAMOUFLAGES
                 | cosmetics::DECALS
                 | artefacts::PATH
@@ -1117,6 +1119,7 @@ impl Web {
                 | wiki::SIMULATORS
                 | wiki::MODIFIERS
                 | wiki::EQUIPMENT
+                | supplies::PATH
                 | cosmetics::CAMOUFLAGES
                 | cosmetics::DECALS
                 | artefacts::PATH
@@ -1666,6 +1669,15 @@ fn wiki_page(path: &str, target: &str, lang: Lang, game: &Game) -> Response {
             &lang.t("Skhid wiki"),
             &format!("{header}{notice}"),
             &equipment::body(lang, &game.accounts.wearers()),
+        );
+    }
+    if path == supplies::PATH {
+        return wiki::framed(
+            lang,
+            &lang.t("Supplies"),
+            &lang.t("Skhid wiki"),
+            &format!("{header}{notice}"),
+            &supplies::body(lang, &game.accounts.wearers()),
         );
     }
     let query = target.split_once('?').map_or("", |(_, query)| query);

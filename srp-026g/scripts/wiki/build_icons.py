@@ -9,8 +9,9 @@ damage-calc/build_site.py runs it after the calculator's icons, so every
 release makes them again from its own patches. Writes <out>/ anew:
 
 - items/<items_dict name>.webp: the lobby icon of every item of a category
-  the shop's equipment and weapon filters name, and of every artefact
-  (`gameplay/items/artefacts/`), as the calculator's build cut it
+  the shop's equipment and weapon filters name, of every artefact
+  (`gameplay/items/artefacts/`) and of every item a pocket takes (the
+  dictionary's `slots_restrictions` of the pocket slots), as the calculator's build cut it
   (assets/tools/build_icons.py, 171x83);
 - mods/<ui_desc.icon>.webp: every 38x38 cell of the `modifiers` atlas
   (character 3279, IconContainer("modifiers", 38, 38, vertical): column-major)
@@ -82,6 +83,9 @@ MOD_ATLAS = "3279_LobbyMenu_ModifierIcons.png"
 MOD_CELL = 38
 # The artefacts' configs (the wiki's artefacts page, src/artefacts.rs).
 ARTEFACTS = "gameplay/items/artefacts/"
+# The pockets' profile slots (survarium::v026g::loadouts::POCKET_SLOTS; the wiki's supplies page,
+# src/supplies.rs).
+POCKET_SLOTS = range(13, 19)
 # FilterItemCatRenderer's `itemIcon` (lobby_menu.swf sprite 1125): frame
 # 300 + icon draws a filter's icon. FFDec exports its frames as SVG.
 FILTER_SPRITE = 1125
@@ -322,7 +326,12 @@ def main():
         files[path] = TYPES[path.rsplit(".", 1)[1]]
 
     categories = filters(args.lobby)
-    dictionary = load(args.json, "gameplay__db_static_dictionaries.json")["items_dict"]
+    dictionaries = load(args.json, "gameplay__db_static_dictionaries.json")
+    dictionary = dictionaries["items_dict"]
+    pockets = {rule["category_id"] for rule in rows(dictionaries["slots_restrictions"])
+               if rule["profile_slot_id"] in POCKET_SLOTS}
+    if not pockets:
+        raise SystemExit("slots_restrictions: no category for the pocket slots")
     # The calculator names an icon by its config's file name, or by the
     # dictionary's name where file names clash (assets/tools/build_icons.py).
     stems = {}
@@ -330,7 +339,8 @@ def main():
         stems.setdefault(item["cfg_name"].rsplit("/", 1)[-1].removesuffix(".options"), []).append(item)
     missing = []
     for item in sorted(dictionary, key=lambda item: item["name"]):
-        if item["item_category"] not in categories and not item["cfg_name"].startswith(ARTEFACTS):
+        if (item["item_category"] not in categories and item["item_category"] not in pockets
+                and not item["cfg_name"].startswith(ARTEFACTS)):
             continue
         stem = item["cfg_name"].rsplit("/", 1)[-1].removesuffix(".options")
         source = args.item_icons / f"{item['name'] if len(stems[stem]) > 1 else stem}.webp"

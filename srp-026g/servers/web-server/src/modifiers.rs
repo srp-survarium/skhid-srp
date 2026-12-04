@@ -318,8 +318,8 @@ pub(crate) fn number(value: f32) -> String {
 pub(crate) fn strength(lang: Lang, property: &UiProperty, value: f32) -> String {
     let sign = if value > 0.0 { "+" } else { "" };
     match property.change {
-        Some(Change::Multiplies) => format!("{sign}{}%", number(value * 100.0)),
-        Some(Change::Adds) | None => match &property.postfix {
+        Change::Multiplies => format!("{sign}{}%", number(value * 100.0)),
+        Change::Adds => match &property.postfix {
             Some(unit) => format!("{sign}{} {}", number(value), text(lang, unit)),
             None => format!("{sign}{}", number(value)),
         },
@@ -732,7 +732,6 @@ mod tests {
 
     #[test]
     fn what_never_rolls_is_built_in_and_reliability_is_left_out() {
-        assert!(kinds().iter().all(|kind| kind.property.change.is_some()));
         // Pocket and artefact slots come with some items only.
         assert!(
             kinds()

@@ -6,6 +6,7 @@
 //! The calculator ([`crate::damage`]) and the maps ([`crate::maps`]) are its
 //! sections too, each a page of its own look; the skills ([`crate::skills`])
 //! are built like them, from the released game, into a page of the wiki's.
+//! The supplies ([`crate::supplies`]) come from the server's game data and the players' kits.
 //! The quests ([`crate::quests`]) come from the server's game data and pay rules;
 //! the modes ([`crate::modes`]) from its game data, its rules and the lobby's pools.
 
@@ -14,7 +15,7 @@ use crate::cosmetics::{self, Page};
 use crate::icons::{self, IconSet};
 use crate::{
     ContentType, Lang, Response, artefacts, damage, equipment, escape, maps, modes, modifiers,
-    quests, skills,
+    quests, skills, supplies,
 };
 
 pub(crate) const PATH: &str = "/wiki";
@@ -155,11 +156,11 @@ fn section(lang: Lang, path: &str, name: &str, line: &str, picture: &Picture) ->
 }
 
 /// The wiki's sections in their index's order: what you play with (skills,
-/// weapons, equipment and its modifiers, the camouflages and decals that
-/// dress them), then where and how (modes, maps,
+/// weapons, equipment and its modifiers, the supplies in the pockets, the
+/// camouflages and decals that dress them), then where and how (modes, maps,
 /// the artefacts found there, quests), then the tools. Each with its address,
 /// name, line and picture.
-fn sections(lang: Lang) -> [(&'static str, String, String, Picture); 12] {
+fn sections(lang: Lang) -> [(&'static str, String, String, Picture); 13] {
     let item = |name: &str| Picture::Image(icons::url(IconSet::Item, name));
     let tile = |name: &str| {
         Picture::Dense(
@@ -194,6 +195,12 @@ fn sections(lang: Lang) -> [(&'static str, String, String, Picture); 12] {
                     .map(|icon| icons::url(IconSet::Modifier, icon))
                     .to_vec(),
             ),
+        ),
+        (
+            supplies::PATH,
+            lang.t("Supplies"),
+            lang.t("Every medicine, booster, grenade and trap: what it does and how many kits carry it."),
+            item("medkit"),
         ),
         (
             cosmetics::CAMOUFLAGES,
