@@ -315,7 +315,7 @@ fn about_html(lang: Lang, params: &ItemParams, armour: &Armour, faction: &str) -
     }
     let seconds = modifiers::text(lang, "st_item_props_sec");
     if let Some(time) = armour.oxygen {
-        rows.push((lang.t("Oxygen"), format!("{time} {seconds}")));
+        rows.push((lang.t("Oxygen"), modifiers::with_unit(&time.to_string(), &seconds)));
     }
     for filter in &armour.gas {
         rows.push((
@@ -367,13 +367,15 @@ pub(crate) fn in_kits(lang: Lang, icon: &str, kits: u32) -> String {
     )
 }
 
-/// One of a row's quick stats: its label, value and unit.
-fn quick(label: &str, value: &str, unit: &str) -> String {
+/// One of a row's quick stats: its label, value and unit (beside the value, as the weapons').
+fn quick(label: &str, value: &str, unit: Option<&str>) -> String {
+    let unit = unit.map_or(String::new(), |unit| {
+        format!("<small>\u{a0}{}</small>", escape(unit))
+    });
     format!(
-        "<div><dt title=\"{0}\">{0}</dt><dd>{1}<small>{2}</small></dd></div>",
+        "<div><dt title=\"{0}\">{0}</dt><dd>{1}{unit}</dd></div>",
         escape(label),
-        escape(value),
-        escape(unit)
+        escape(value)
     )
 }
 
@@ -439,12 +441,12 @@ fn piece_html(
         slot_html = escape(&slot),
         level_word = lang.t("level"),
         faction_html = escape(&faction),
-        q1 = quick(&lang.t("Armour"), &hundredths(bullets), ""),
-        q2 = quick(&lang.t("Isolation"), &hundredths(anomalies), ""),
+        q1 = quick(&lang.t("Armour"), &hundredths(bullets), None),
+        q2 = quick(&lang.t("Isolation"), &hundredths(anomalies), None),
         q3 = quick(
             &lang.t("Weight"),
-            &format!("{}", params.weight),
-            &modifiers::text(lang, "st_item_props_kg")
+            &params.weight.to_string(),
+            Some(&modifiers::text(lang, "st_item_props_kg"))
         ),
         details = lang.t("Details"),
         protection = protection_html(lang, armour),
