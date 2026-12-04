@@ -74,11 +74,10 @@ hunts him. The rules below marked *(pick)* are mine and open to the owner's word
   there, after the usual end delay.
 - **The match's time** is Free for all's 15:00. *(pick)* When it runs out, whoever held the longest
   wins, with at least one step held; equal times share the win.
-- **More batteries for more players:** one battery up to 6 players in the match (the owner,
-  2026-12-02: "I'd say one battery up to 6 players"; before, my 8 and 7), two from 7, three from 13:
-  a full match of 16 plays three. *(pick: one for every six players begun, so the third at 13.)*
-  - By the players in the match now: a battery is added when the count first reaches 7 and 13.
-    None is removed when players leave.
+- **One artefact, always** (the owner, 2026-12-04: "there should always be 1 artifact in catch the
+  artifact"). Until then one battery up to 6 players, two from 7, three from 13 (the owner, 2026-12-02).
+  - The rule still counts by players (`players_per_battery` 6), capped by the configs' `victory_items_count` 1,
+    so no second artefact is ever added; none is removed when players leave.
   - A player carries one battery at a time; his held time is one clock whichever he carries.
 - **Where a battery appears:** at one of the map's battery spawns of its battery search mode
   (Protective device), as that mode puts its battery there (the owner, 2026-12-02: "if the map has
@@ -265,7 +264,7 @@ inside one step") reads the world and acts; nothing else of the patch changes th
 - **Score**: each 10 s mark a place's held time crosses counts event 20 (put in, by ones) for the
   place and its kit (+115h), through the statistics as patches 80 and 92 count; the server weighs it
   5 in mode 19's static info. 12 marks to win: 60.
-- **How many** (`players_per_battery` 6): wanted = min(the items, max(1, ceil(players / 6))), players
+- **How many**: always one artefact (the owner, 2026-12-04: "there should always be 1 artifact in catch the artifact"; `victory_items_count` 1, so wanted = min(1, max(1, ceil(players / 6))) = 1 whatever the players). The rule still reads `players_per_battery` 6: wanted = min(the items, max(1, ceil(players / 6))), players
   the core's places in the match (+18FD8h, patch 142's count). While fewer are in play, one more is
   inserted a tick, never taken out.
 - **Where**: the map's battery search spawners when its config lists them
@@ -656,7 +655,7 @@ or played:
     and its rules) and on the boards (counted as Free for all, its version under it).
 - **Maps:** `scripts/mode-maps/make.py --catch-battery` writes `catch-the-battery-maps-1.json`, the last
   row of `release/content.tsv`: the 49 Free for All configs copied under `game_modes/catch_battery/`,
-  mode 19, ui.icon 11, `st_mode_19_*`, the rule's parameters `CTB_PARAMETERS` (`victory_items_count` 3,
+  mode 19, ui.icon 11, `st_mode_19_*`, the rule's parameters `CTB_PARAMETERS` (`victory_items_count` 1,
   `seconds_to_win` 180, `players_per_battery` 6, `return_after_s` 60) in place of `kills_to_win`, rules
   `CTB_RULES` (93, 91, 482, 94), no `srp_twists_only` (Station and Military Warehouses play it too), on
   the map's Free for All project unchanged; maps_dict 600-648 (`ids.tsv`), in no default pool (above).
