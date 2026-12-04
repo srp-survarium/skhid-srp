@@ -7529,3 +7529,6 @@ va	name	location	role	basis
 0x002d0a60	survarium::game_world_core::push_world_event	EAX	the event node (its +24h the time)	observed
 0x002d0a60	survarium::game_world_core::push_world_event	EDX	the core: [+18FE0h] not 0 frees the event unqueued (0x2D0A69); else it goes before the first event of a later time (0x2D0A90, 0x2D4910 on the list at +12740h)	observed
 0x00237070	survarium::game_world_ui::reset_match_state	EAX	the hud (game_world+1FCh): its last line time (+2D8h) and +1Ch, +2DEh, +368h zeroed; its one caller game_world::unload (0x1F8C66)	observed
+0x0032a7a0	survarium::body_part_parameters::play_effect	entry ESP+4	the pool (EBX)	observed
+0x0032a7a0	survarium::body_part_parameters::play_effect	entry ESP+8	the time, ms (hit_by_type gives the hit's +3Ch, 0x32A2B8): game_effect_player::play's	observed
+0x002596a0	survarium::post_process_game_effect_emitter_cook::finish_query	[EDI] at 0x259E1E	the next child result (2E0h bytes each, the resource at +12Ch): `color_grading_texture`'s into the emitter's +138h (0x259E0C..0x259E6F), `lens_flares_mask_texture`'s into +134h (0x259E8B..0x259EEE); both come with the effect, none is asked for when it first plays	observed
