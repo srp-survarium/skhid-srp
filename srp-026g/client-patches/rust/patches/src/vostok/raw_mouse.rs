@@ -204,6 +204,7 @@ pub struct User32 {
     create_window: NonNull<c_void>,
     window_thread: NonNull<c_void>,
     peek: NonNull<c_void>,
+    queue: NonNull<c_void>,
     default: NonNull<c_void>,
     foreground: NonNull<c_void>,
     client_rect: NonNull<c_void>,
@@ -234,6 +235,7 @@ impl User32 {
             create_window: export(c"CreateWindowExA")?,
             window_thread: export(c"GetWindowThreadProcessId")?,
             peek: export(c"PeekMessageW")?,
+            queue: export(c"GetQueueStatus")?,
             default: export(c"DefWindowProcA")?,
             foreground: export(c"GetForegroundWindow")?,
             client_rect: export(c"GetClientRect")?,
@@ -304,6 +306,16 @@ impl User32 {
             return Err(Refused::Input(unsafe { (raw::engine_get_last_error)() }));
         }
         Ok(ThreadBound::new(thread, Inbox { window, user: self, _thread: PhantomData }))
+    }
+
+    /// Whether a raw input message is in the calling thread's queue
+    /// (GetQueueStatus's high word: what the queue holds now).
+    fn raw_input_queued(self) -> bool {
+        const RAW_INPUT: u32 = 0x400; // QS_RAWINPUT
+        // SAFETY: GetQueueStatus takes the kinds asked for; the calling
+        // thread's queue's bits.
+        let status = unsafe { raw::engine_get_queue_status(self.queue, RAW_INPUT) };
+        status >> 16 & RAW_INPUT != 0
     }
 
     /// The window in front, if any.
@@ -407,6 +419,12 @@ impl Inbox {
         // MSG: hwnd, message, wParam, lParam, time, pt.
         let mut message = [0u32; 7];
         loop {
+            // The queue's bits first: under Wine an empty PeekMessageW is a
+            // server call and the driver's events, every poll; with no raw
+            // input in the queue it would find nothing.
+            if !self.user.raw_input_queued() {
+                return;
+            }
             // SAFETY: PeekMessageW writes the MSG it is given; this
             // window's WM_INPUT alone is taken off its thread's queue (the
             // caller's: `Inbox` is not `Send`).
