@@ -10,15 +10,13 @@ use std::fmt::Write;
 use std::sync::OnceLock;
 
 use session::v026g::Wearers;
-use survarium::v026g::dictionary::Dictionary;
+use survarium::v026g::dictionary::{Dictionary, Item};
 use survarium::v026g::game_data;
 use survarium::v026g::item_params::{self, ItemClass};
 use survarium::v026g::loadouts::POCKET_SLOTS;
 use survarium::v026g::ui_properties::{UiProperties, UiProperty};
 
-use crate::icons::{self, IconSet};
-use crate::skills::thousands;
-use crate::{Lang, escape, modifiers};
+use crate::{Lang, equipment, escape, modifiers};
 
 /// The page's address.
 pub(crate) const PATH: &str = "/wiki/supplies";
@@ -71,9 +69,7 @@ struct CardLine {
 
 /// A pocket item.
 struct Supply {
-    dict_id: u16,
-    /// Its `items_dict` name: its icon's and its row's.
-    name: &'static str,
+    item: &'static Item,
     kind: Kind,
     level: u8,
     card: Vec<CardLine>,
@@ -128,8 +124,7 @@ fn all() -> &'static [Supply] {
             .filter_map(|item| {
                 let params = item_params::item_params(item.dict_id)?;
                 Some(Supply {
-                    dict_id: item.dict_id,
-                    name: &item.name,
+                    item,
                     kind: Kind::of(params.class),
                     level: params.item_level,
                     card: card(&item.cfg_name),
@@ -139,58 +134,59 @@ fn all() -> &'static [Supply] {
     })
 }
 
-/// A card line's value as the lobby prints it: the number, its unit.
-fn value(lang: Lang, line: &CardLine) -> String {
-    let number = modifiers::number(line.value);
-    match line
+/// A card line's value as the lobby prints it: the number and its unit.
+fn value(lang: Lang, line: &CardLine) -> (String, String) {
+    let unit = line
         .property
         .postfix
         .as_deref()
-        .map(|key| modifiers::text(lang, key))
-    {
-        Some(unit) if unit.starts_with('%') => format!("{number}{unit}"),
-        Some(unit) => format!("{number} {unit}"),
-        None => number,
-    }
+        .map_or_else(String::new, |key| modifiers::text(lang, key));
+    (modifiers::number(line.value), unit)
 }
 
+/// An item's row, in the equipment's rows' look: its picture with the kits that hold it, its name
+/// and level over its built-in bonuses, its card's stat lines as the rows' quick stats.
 fn row(lang: Lang, supply: &Supply, wearers: &Wearers) -> String {
-    let icon = icons::url(IconSet::Item, supply.name).map_or_else(String::new, |url| {
-        format!(
-            "<img class=weapon-image src=\"{}\" alt=\"\" width=128 height=62 loading=lazy>",
-            escape(&url)
-        )
-    });
-    let mut lines = String::new();
-    for line in &supply.card {
-        let _ = write!(
-            lines,
-            "<li><span>{}</span> <b>{}</b></li>",
-            escape(&modifiers::property_name(lang, line.property)),
-            escape(&value(lang, line))
-        );
-    }
-    for (glyph, name, strength) in modifiers::comes_with(lang, supply.dict_id) {
-        let _ = write!(
-            lines,
-            "<li>{glyph}<span>{}</span> <b>{}</b></li>",
-            escape(&name),
-            escape(&strength)
-        );
-    }
+    let dict_id = supply.item.dict_id;
+    let stats: String = supply
+        .card
+        .iter()
+        .map(|line| {
+            let (value, unit) = value(lang, line);
+            equipment::quick(
+                &modifiers::property_name(lang, line.property),
+                &value,
+                &unit,
+            )
+        })
+        .collect();
+    let bonuses: String = modifiers::comes_with(lang, dict_id)
+        .into_iter()
+        .map(|(glyph, name, strength)| {
+            format!(
+                "<li>{glyph}<span>{}</span> <b>{}</b></li>",
+                escape(&name),
+                escape(&strength)
+            )
+        })
+        .collect();
+    let bonuses = if bonuses.is_empty() {
+        bonuses
+    } else {
+        format!("<ul class=gear-bonuses>{bonuses}</ul>")
+    };
     let level = if supply.level > 0 {
         format!("<span>{} {}</span>", lang.t("level"), supply.level)
     } else {
         String::new()
     };
     format!(
-        "<div class=supply id=\"{}\"><span class=supply-picture>{icon}</span>\
-         <span class=weapon-title><strong>{}</strong>{level}<ul class=gear-bonuses>{lines}</ul></span>\
-         <span class=supply-use title=\"{use_label}\"><b>{}</b><small>{use_label}</small></span></div>",
-        escape(supply.name),
-        escape(&modifiers::item_name(lang, supply.dict_id)),
-        thousands(lang, wearers.of(supply.dict_id)),
-        use_label = escape(&lang.t("In players' kits")),
+        "<div class=\"weapon gear\" id=\"{}\"><div class=weapon-row>{}\
+         <span class=weapon-title><strong>{}</strong>{level}{bonuses}</span>\
+         <dl class=quick-stats>{stats}</dl></div></div>",
+        escape(&supply.item.name),
+        equipment::picture(lang, supply.item, wearers),
+        escape(&modifiers::item_name(lang, dict_id)),
     )
 }
 
@@ -200,8 +196,8 @@ pub(crate) fn body(lang: Lang, wearers: &Wearers) -> String {
     supplies.sort_by_key(|supply| {
         (
             supply.kind,
-            std::cmp::Reverse(wearers.of(supply.dict_id)),
-            supply.dict_id,
+            std::cmp::Reverse(wearers.of(supply.item.dict_id)),
+            supply.item.dict_id,
         )
     });
     let mut groups = String::new();
@@ -239,7 +235,10 @@ mod tests {
 
     #[test]
     fn every_pocket_item_is_in_its_group_with_its_card() {
-        let names: Vec<&str> = all().iter().map(|supply| supply.name).collect();
+        let names: Vec<&str> = all()
+            .iter()
+            .map(|supply| supply.item.name.as_str())
+            .collect();
         for name in [
             "medkit",
             "bandages",
@@ -264,11 +263,19 @@ mod tests {
         assert!(at("id=grenades>") < at("id=\"rgd-5\""));
         assert!(at("id=grenades>") < at("id=\"base_trap\""));
         // The card's rows as the config has them, with their units; a booster's built-in bonuses.
-        assert!(page.contains("<span>Duration</span> <b>3 s</b>"), "{page}");
-        assert!(page.contains("<span>Explosion radius</span> <b>10 m</b>"));
+        assert!(
+            page.contains("<dt title=\"Duration\">Duration</dt><dd>3<small>s</small></dd>"),
+            "{page}"
+        );
+        assert!(page.contains(
+            "<dt title=\"Explosion radius\">Explosion radius</dt><dd>10<small>m</small></dd>"
+        ));
         assert!(page.contains("<span>Regeneration</span> <b>+"));
         // A bonus whose property has no `mod_type` is a percentage, as the lobby shows it.
-        assert!(page.contains("<span>Respawn time</span> <b>-20%</b>"), "{page}");
+        assert!(
+            page.contains("<span>Respawn time</span> <b>-20%</b>"),
+            "{page}"
+        );
         assert!(page.contains("<span>Sight sway</span> <b>-20%</b>"));
         assert!(!page.contains("id=other>"));
         // Every comparable row of every pocket item reads as a number.
@@ -297,7 +304,7 @@ mod tests {
                 });
             let supply = all()
                 .iter()
-                .find(|supply| supply.dict_id == item.dict_id)
+                .find(|supply| supply.item.dict_id == item.dict_id)
                 .unwrap();
             assert_eq!(supply.card.len(), rows, "{}", item.name);
         }
@@ -310,7 +317,7 @@ mod tests {
         let page = |held: &[(u16, u32)]| body(Lang::En, &held.iter().copied().collect());
         let first = page(&[(medkit, 3), (bandages, 9)]);
         assert!(first.find("id=\"bandages\"") < first.find("id=\"medkit\""));
-        assert!(first.contains("<b>9</b><small>In players' kits</small>"));
+        assert!(first.contains("<span class=gear-wearers title=\"In players' kits\">9</span>"));
         let second = page(&[(medkit, 9), (bandages, 3)]);
         assert!(second.find("id=\"medkit\"") < second.find("id=\"bandages\""));
     }
@@ -320,6 +327,7 @@ mod tests {
         for lang in Lang::ALL {
             let page = body(lang, &Wearers::default());
             assert!(page.contains("class=\"modifiers supplies\""), "{lang:?}");
+            assert!(page.contains("<span class=gear-picture>"), "{lang:?}");
             assert!(!page.contains('⟦'));
         }
     }
