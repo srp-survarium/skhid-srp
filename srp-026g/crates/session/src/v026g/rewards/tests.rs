@@ -4349,16 +4349,18 @@ fn a_private_room_and_a_match_against_bots_are_kept_by_their_kind() {
 }
 
 #[test]
-fn a_public_match_counts_with_six_players_five_minutes_and_a_trusted_result() {
-    use history::Eligibility::{Counted, FewPlayers, NoResult, Short};
-    let names = ["A", "B", "C", "D", "E", "F"];
-    for (humans, played_ms, trusted_by, eligibility) in [
-        (6, Some(300_000), 2, Counted),
-        (6, Some(299_999), 2, Short),
-        (5, Some(600_000), 2, FewPlayers),
-        (6, Some(600_000), 0, NoResult),
+fn a_public_match_counts_with_two_players_no_bot_five_minutes_and_a_trusted_result() {
+    use history::Eligibility::{Counted, FewPlayers, NoResult, Short, WithBots};
+    let names = ["A", "B", "C", "D"];
+    for (humans, bot, played_ms, trusted_by, eligibility) in [
+        (2, false, Some(300_000), 2, Counted),
+        (1, false, Some(600_000), 1, FewPlayers),
+        (2, true, Some(600_000), 2, WithBots),
+        (3, true, Some(600_000), 2, WithBots),
+        (2, false, Some(299_999), 2, Short),
+        (2, false, Some(600_000), 0, NoResult),
     ] {
-        let players: Vec<PlayerResult> = names[..humans]
+        let mut players: Vec<PlayerResult> = names[..humans + usize::from(bot)]
             .iter()
             .enumerate()
             .map(|(place, name)| {
@@ -4370,6 +4372,9 @@ fn a_public_match_counts_with_six_players_five_minutes_and_a_trusted_result() {
                 )
             })
             .collect();
+        if bot {
+            players.last_mut().unwrap().driven = true;
+        }
         let store = accounts(&players);
         let results = Results::new();
         let mut result = result(players);
@@ -4380,7 +4385,7 @@ fn a_public_match_counts_with_six_players_five_minutes_and_a_trusted_result() {
         assert_eq!(
             record.kind,
             MatchKind::Public(eligibility),
-            "{humans} players, {played_ms:?} ms, trusted by {trusted_by}"
+            "{humans} players, a bot {bot}, {played_ms:?} ms, trusted by {trusted_by}"
         );
         if trusted_by == 0 {
             assert_eq!(record.info.winner, history::Winner::Unknown);
@@ -4642,8 +4647,8 @@ fn the_history_is_written_at_the_next_save() {
     assert_eq!(matches[0].kits.len(), 1);
     assert_eq!(
         history.player(11).unwrap().unwrap().totals.matches,
-        0,
-        "two players: named, counted in no total"
+        1,
+        "two players: counted"
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
