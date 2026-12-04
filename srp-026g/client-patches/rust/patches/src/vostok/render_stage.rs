@@ -431,3 +431,70 @@ pub fn set_composition_lighting(ctx: &Context<'_>, lighting: &CompositionLightin
         }
     }
 }
+
+/// stage_postprocess::execute's frame where it picks the TAA's input
+/// (`postprocess.rewrite_target`, `postprocess.taa_input_copy`; renderer-026g.md
+/// 10): whether temporal anti-aliasing is on, and whether the frame's last pass
+/// (an aberration effect drawn into $user$albedo, then copied whole into
+/// $user$present, 0x1B33D4..0x1B34E1) runs, by the test at 0x1B333F..0x1B3390.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Postprocess {
+    pub taa: bool,
+    pub last_pass: bool,
+}
+
+/// The last pass's test: its byte `c` alone, or `a` or `b` from post-process
+/// quality 1 (the environment copy's bytes +208h, +214h, +224h).
+fn last_pass(quality: u32, a: u8, b: u8, c: u8) -> bool {
+    c != 0 || (quality >= 1 && (a != 0 || b != 0))
+}
+
+fn post_process_quality() -> Option<u32> {
+    // SAFETY: the render options' global, a pointer the game sets at its
+    // start and keeps; the quality a u32 it reads at 0x1B3344.
+    unsafe { Some(raw::image::render_options_global().options()?.post_process_quality().read()) }
+}
+
+/// The frame at `postprocess.rewrite_target` (the function's frame 8 bytes up).
+pub fn postprocess_at_rewrite(ctx: &Context<'_>) -> Option<Postprocess> {
+    // SAFETY: the site's ESP is stage_postprocess::execute's frame under the
+    // two words pushed for get_rt; the bytes were written before the site
+    // (0x1B2304, the environment copy at 0x1B23B6).
+    let (taa, a, b, c) = unsafe {
+        let frame = raw::site::postprocess_rewrite_target::frame(ctx)?;
+        (frame.taa().read(), frame.final_a().read(), frame.final_b().read(), frame.final_c().read())
+    };
+    Some(Postprocess { taa: taa != 0, last_pass: last_pass(post_process_quality()?, a, b, c) })
+}
+
+/// The frame at `postprocess.taa_input_copy` (the function's own frame).
+pub fn postprocess_at_taa_copy(ctx: &Context<'_>) -> Option<Postprocess> {
+    // SAFETY: the site's ESP is stage_postprocess::execute's frame, its bytes
+    // written before the site as above.
+    let (taa, a, b, c) = unsafe {
+        let frame = raw::site::postprocess_taa_input_copy::frame(ctx)?;
+        (frame.taa().read(), frame.final_a().read(), frame.final_b().read(), frame.final_c().read())
+    };
+    Some(Postprocess { taa: taa != 0, last_pass: last_pass(post_process_quality()?, a, b, c) })
+}
+
+/// `postprocess.rewrite_target`'s `chosen` exit with the pass drawn into
+/// $user$albedo (render target 0Dh), the target the TAA reads its input from,
+/// instead of $user$present (34h): ECX the index get_rt takes.
+pub fn rewrite_into_taa_input(ctx: &mut Context<'_>) {
+    ctx.set_reg(Reg::Ecx, 0x0D);
+}
+
+#[cfg(test)]
+mod postprocess_tests {
+    use super::last_pass;
+
+    #[test]
+    fn the_last_pass_test_is_the_games() {
+        assert!(last_pass(0, 0, 0, 1));
+        assert!(!last_pass(0, 1, 1, 0));
+        assert!(last_pass(1, 1, 0, 0));
+        assert!(last_pass(2, 0, 1, 0));
+        assert!(!last_pass(3, 0, 0, 0));
+    }
+}
