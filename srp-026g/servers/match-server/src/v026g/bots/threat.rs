@@ -781,7 +781,7 @@ pub fn judged(asked: Asked, exposed_m: f32, left_m: f32) {
 pub fn count_job(event: JobEvent) {
     count(match event {
         JobEvent::Given { .. } => Count::JobGiven,
-        JobEvent::Passed { why: PassedWhy::NotFree, .. } => Count::JobPassedNotFree,
+        JobEvent::Passed { why: PassedWhy::NotFree(_), .. } => Count::JobPassedNotFree,
         JobEvent::Passed { why: PassedWhy::NoPlay, .. } => Count::JobPassedNoPlay,
         JobEvent::Ended { end: JobEnd::Time, .. } => Count::JobEndedTime,
         JobEvent::Ended { end: JobEnd::Nobody, .. } => Count::JobEndedNobody,
@@ -2322,19 +2322,71 @@ pub const JOBS_MAX: usize = 2;
 /// flank-and-pin pair of a fire team, the rest on the objective).
 pub const JOB_SHARE: usize = 3;
 
-/// A teammate as the job's choice reads it: its place, feet, whether it
-/// may take a role (alive, not an objective actor ([`super::objective::ObjectiveMap::is_actor`]),
-/// something to fire), and the job play it runs now (the role and the
-/// spot), if any.
+/// Why a living teammate may take no job or Breach role now ([`Mate::busy`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Busy {
+    /// An objective actor ([`super::objective::ObjectiveMap::is_actor`]): it carries a battery.
+    Carrier,
+    /// Nothing left to fire.
+    Dry,
+    /// Walking out of a damage zone, or on a take inside one.
+    ZoneWalk,
+    /// Not on a job play and on another held play (`team::held`: Collect, Raid, LateDenial, CoverHuman, a pincer under way).
+    HeldPlay,
+    /// Not on a job play and at the job health gate (0.40) or below.
+    LowHealth,
+    /// Not on a job play and on Retreat (PL3: crosser 1 of 7ddf8190's one Breach, on Retreat since 440,281 ms, was picked at
+    /// 455,258 ms and `Gone` 5 s later).
+    Retreat,
+    /// Not on a job play and holding a role of the team's TDM strike (`tdm_strike::TdmStrike::role`): the strike's
+    /// preemption takes it to the strike's play (PL3: crosser 6 of that Breach was on the strike's Flank; 12 of 21 roles let
+    /// go `outscored_by_Trade` in 7ddf8190 went to the strike's gather Trade).
+    Strike,
+}
+
+impl Busy {
+    /// Every kind, in declaration order (the order of [`super::breach::Refused::busy`]).
+    pub const ALL: [Busy; 7] = [Busy::Carrier, Busy::Dry, Busy::ZoneWalk, Busy::HeldPlay, Busy::LowHealth, Busy::Retreat, Busy::Strike];
+
+    /// Its word in the log lines.
+    pub fn word(self) -> &'static str {
+        match self {
+            Busy::Carrier => "carrying",
+            Busy::Dry => "dry",
+            Busy::ZoneWalk => "zone walk",
+            Busy::HeldPlay => "held play",
+            Busy::LowHealth => "low health",
+            Busy::Retreat => "retreat",
+            Busy::Strike => "strike",
+        }
+    }
+}
+
+impl std::fmt::Display for Busy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.word())
+    }
+}
+
+/// A teammate as the job's choice reads it: its place, feet, why it may take no role now if so ([`Busy`]), and the job play
+/// it runs now (the role and the spot), if any.
 #[derive(Clone, Copy, Debug)]
 pub struct Mate {
     pub place: Place,
     pub feet: Vec3,
-    pub free: bool,
+    /// Why it may take no role now; `None`: free.
+    pub busy: Option<Busy>,
     pub playing: Option<(Role, u32)>,
     /// [A391] The last offer of the role it holds, since it was given (`LastOffers`): a role whose play its bot was asked
     /// for and not offered (no spot, set aside, dry, low health) is let go at once ([`jobs_tick`]). `None`: not asked yet.
     pub offer: Option<(Role, Offer)>,
+}
+
+impl Mate {
+    /// Whether it may take a role now.
+    pub fn free(&self) -> bool {
+        self.busy.is_none()
+    }
 }
 
 /// The team as the jobs read it: its living bots that may take a role, its
@@ -2368,18 +2420,18 @@ pub fn any_spot(_: Place, _: Role, _: &HeldLine) -> bool {
 /// Why a role went ([`JobEvent::Passed`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PassedWhy {
-    /// Its bot carries or runs dry.
-    NotFree,
+    /// Its bot is no longer free, and why.
+    NotFree(Busy),
     /// Its bot did not take the play within [`JOB_START_MS`].
     NoPlay,
 }
 
 impl std::fmt::Display for PassedWhy {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            PassedWhy::NotFree => "not free: carrying or dry",
-            PassedWhy::NoPlay => "did not take the play",
-        })
+        match self {
+            PassedWhy::NotFree(busy) => write!(f, "not free: {busy}"),
+            PassedWhy::NoPlay => f.write_str("did not take the play"),
+        }
     }
 }
 
@@ -2555,7 +2607,7 @@ pub fn holds_merged(held: &[HeldLine], min_kills: u32, merge_m: f32) -> Vec<Held
 ///   holder goes down (missing from `mates`: no refill of a dead holder in
 ///   the same tick, no feeding one by one), or after [`JOB_MS`]; its spot
 ///   then rests [`JOB_REST_MS`]; and when no bot holds a role of it;
-/// - a role's bot that is not free (carrying or dry), or has not taken its
+/// - a role's bot that is not free ([`Busy`]), or has not taken its
 ///   play [`JOB_START_MS`] after it was given the role, lets it go (and is
 ///   not offered a role of that job again);
 /// - a free role goes to the nearest free teammate within [`JOB_NEAR_M`]
@@ -2616,8 +2668,8 @@ pub fn jobs_tick(
             let Some(m) = mate(h.place) else {
                 continue;
             };
-            let why = if !m.free {
-                Some(PassedWhy::NotFree)
+            let why = if let Some(busy) = m.busy {
+                Some(PassedWhy::NotFree(busy))
             } else if m.playing != Some((role, spot))
                 && (now >= h.since + JOB_START_MS
                     || (team.role_offer && m.offer.is_some_and(|(r, offer)| r == role && offer != Offer::Offered)))
@@ -2813,7 +2865,7 @@ impl StaffRules<'_> {
             let free: Vec<&Mate> = self
                 .mates
                 .iter()
-                .filter(|m| m.free && !busy(m.place) && !passed.contains(&m.place))
+                .filter(|m| m.free() && !busy(m.place) && !passed.contains(&m.place))
                 .filter(|m| m.feet.distance_xz(line.at) <= JOB_NEAR_M)
                 .filter(|m| !self.lanes.iter().any(|l| l.covers(m.feet)))
                 .collect();
@@ -3616,7 +3668,7 @@ mod tests {
         let mut c = line(3, Vec3::new(0.0, 0.0, -40.0), &[bearing(Vec3::new(0.0, 0.0, -40.0), Vec3::new(30.0, 0.0, -40.0))]);
         (a.shooter, b.shooter, c.shooter) = (7, 7, 9);
         let held = [a, b, c];
-        let mates: Vec<Mate> = (10..16).map(|place| Mate { place, feet: Vec3::new(-20.0, 0.0, place as f32), free: true, playing: None, offer: None }).collect();
+        let mates: Vec<Mate> = (10..16).map(|place| Mate { place, feet: Vec3::new(-20.0, 0.0, place as f32), busy: None, playing: None, offer: None }).collect();
         let (mut jobs, mut rested) = (Vec::new(), Vec::new());
         let team = |size, objective_areas| JobTeam { mates: &mates, size, objective_areas, breach_roles: 0, flank_from: None, role_offer: false, strongest_first: false, spot: &any_spot };
         // A 12-player team: 4 bots in jobs; shooter 7 has one job, shooter 9 the other.
@@ -3644,7 +3696,7 @@ mod tests {
         let spot = line(4, at(0.0), &[bearing(at(0.0), at(30.0))]);
         let held = [spot];
         let mates: Vec<Mate> =
-            (10..14).map(|place| Mate { place, feet: Vec3::new(-10.0 * (place - 9) as f32, 0.0, 0.0), free: true, playing: None, offer: None }).collect();
+            (10..14).map(|place| Mate { place, feet: Vec3::new(-10.0 * (place - 9) as f32, 0.0, 0.0), busy: None, playing: None, offer: None }).collect();
         let has = |place: Place, role: Role, _: &HeldLine| match role {
             Role::Flanker => place == 12,
             Role::Pinner => place == 11 || place == 13,
@@ -3724,9 +3776,9 @@ mod tests {
         let held = [HeldLine { shooter: 9, ..line(3, at(0.0), &lane(at(0.0))) }];
         // Out of his lanes (along +x): 10 nearest him, 11 by the route start, 12 farther still.
         let mates = [
-            Mate { place: 10, feet: Vec3::new(-15.0, 0.0, 0.0), free: true, playing: None, offer: None },
-            Mate { place: 11, feet: Vec3::new(-30.0, 0.0, 30.0), free: true, playing: None, offer: None },
-            Mate { place: 12, feet: Vec3::new(-40.0, 0.0, -30.0), free: true, playing: None, offer: None },
+            Mate { place: 10, feet: Vec3::new(-15.0, 0.0, 0.0), busy: None, playing: None, offer: None },
+            Mate { place: 11, feet: Vec3::new(-30.0, 0.0, 30.0), busy: None, playing: None, offer: None },
+            Mate { place: 12, feet: Vec3::new(-40.0, 0.0, -30.0), busy: None, playing: None, offer: None },
         ];
         let start = Vec3::new(-32.0, 0.0, 32.0);
         let starts = |_: Vec3| vec![start];
@@ -3746,7 +3798,7 @@ mod tests {
         let lane = |at: Vec3| [bearing(at, at + Vec3::new(30.0, 0.0, 0.0)), bearing(at, at + Vec3::new(30.0, 0.0, 1.0))];
         let spot = |id, at: Vec3, shooter| HeldLine { shooter, ..line(id, at, &lane(at)) };
         let far = Vec3::new(0.0, 0.0, 500.0);
-        let mates: Vec<Mate> = (10..16).map(|place| Mate { place, feet: Vec3::new(-20.0, 0.0, place as f32), free: true, playing: None, offer: None }).collect();
+        let mates: Vec<Mate> = (10..16).map(|place| Mate { place, feet: Vec3::new(-20.0, 0.0, place as f32), busy: None, playing: None, offer: None }).collect();
         let team = JobTeam { mates: &mates, size: 12, objective_areas: &[], breach_roles: 0, flank_from: None, role_offer: false, strongest_first: false, spot: &any_spot };
         let ids = |jobs: &[Job]| jobs.iter().map(|j| j.spot).collect::<Vec<_>>();
         // A far spot first in the list: both slots still go to the spots the bots can reach.
@@ -3775,7 +3827,7 @@ mod tests {
         let hold = line(4, at(0.0), &[bearing(at(0.0), at(30.0)), bearing(at(0.0), Vec3::new(30.0, 0.0, 1.0))]);
         let from = Vec3::new(-40.0, 0.0, 0.0);
         let one = line(9, from, &[bearing(from, Vec3::new(-10.0, 0.0, 0.0))]);
-        let mate = |place, x: f32, z: f32| Mate { place, feet: Vec3::new(x, 0.0, z), free: true, playing: None, offer: None };
+        let mate = |place, x: f32, z: f32| Mate { place, feet: Vec3::new(x, 0.0, z), busy: None, playing: None, offer: None };
         let mates = [mate(1, -12.0, 0.0), mate(2, -10.0, 30.0), mate(3, -10.0, -30.0)];
         let team = JobTeam { mates: &mates, size: 10, objective_areas: &[], breach_roles: 0, flank_from: None, role_offer: false, strongest_first: false, spot: &any_spot };
         let (holds, lanes) = ([hold.clone()], [hold, one]);
@@ -3791,16 +3843,16 @@ mod tests {
     #[test]
     fn a_held_spot_gets_a_flanker_and_a_pinner_out_of_its_lanes() {
         let held = vec![line(4, at(0.0), &[bearing(at(0.0), at(30.0))])];
-        let mate = |place, x: f32, z: f32, free| Mate { place, feet: Vec3::new(x, 0.0, z), free, playing: None, offer: None };
+        let mate = |place, x: f32, z: f32, busy| Mate { place, feet: Vec3::new(x, 0.0, z), busy, playing: None, offer: None };
         let mates = [
             // In his lane: not chosen.
-            mate(1, 20.0, 0.0, true),
-            mate(2, 0.0, 30.0, true),
-            mate(3, -10.0, 40.0, true),
+            mate(1, 20.0, 0.0, None),
+            mate(2, 0.0, 30.0, None),
+            mate(3, -10.0, 40.0, None),
             // Carrying: not free.
-            mate(5, 0.0, 10.0, false),
+            mate(5, 0.0, 10.0, Some(Busy::Carrier)),
             // Too far.
-            mate(6, 0.0, 95.0, true),
+            mate(6, 0.0, 95.0, None),
         ];
         let holders = |jobs: &[Job]| (jobs[0].flanker.map(|h| h.place), jobs[0].pinner.map(|h| h.place));
         let tick = |jobs: &mut Vec<Job>, rested: &mut Vec<(u32, u32)>, held: &[HeldLine], mates: &[Mate], now| {
@@ -3815,15 +3867,15 @@ mod tests {
             Mate { playing: Some((Role::Flanker, 4)), ..mates[1] },
             Mate { playing: Some((Role::Pinner, 4)), ..mates[2] },
             mates[0],
-            mate(8, 5.0, -20.0, true),
+            mate(8, 5.0, -20.0, None),
         ];
         tick(&mut jobs, &mut rested, &held, &playing, 1_000 + JOB_START_MS + 1);
         assert_eq!(holders(&jobs), (Some(2), Some(3)));
         // The pinner starts carrying: it lets the role go and another takes it.
-        let carrying = [playing[0], Mate { free: false, ..playing[1] }, playing[2], playing[3]];
+        let carrying = [playing[0], Mate { busy: Some(Busy::Carrier), ..playing[1] }, playing[2], playing[3]];
         let events = tick(&mut jobs, &mut rested, &held, &carrying, 7_000);
         assert_eq!(holders(&jobs), (Some(2), Some(8)));
-        assert!(events.contains(&JobEvent::Passed { spot: 4, role: Role::Pinner, place: 3, why: PassedWhy::NotFree }), "{events:?}");
+        assert!(events.contains(&JobEvent::Passed { spot: 4, role: Role::Pinner, place: 3, why: PassedWhy::NotFree(Busy::Carrier) }), "{events:?}");
         // The new pinner never takes the play: it lets it go after the start
         // time and is not offered it again; nobody else is free: the flanker holds on.
         let events = tick(&mut jobs, &mut rested, &held, &carrying, 7_000 + JOB_START_MS);

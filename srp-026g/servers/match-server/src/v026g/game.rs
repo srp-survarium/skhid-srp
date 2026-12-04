@@ -5989,6 +5989,11 @@ impl Game {
                 walkers.bots.breach_report()
             );
             log::info!(
+                "Match {:#x}: the bots' cover Trades: {}",
+                self.id,
+                walkers.bots.cover_trade_report()
+            );
+            log::info!(
                 "Match {:#x}: the bots' base protection: {}",
                 self.id,
                 walkers.bots.base_report()
