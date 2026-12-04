@@ -232,7 +232,7 @@ pub const BLAST_MATCH_MS: u32 = 100;
 /// of his throw keys); his grenade's blast came 0 to 1,100 ms after the press and the fuse (8 of his clouds in 3 live
 /// matches, the latest 1,100 ms: 58a6ff4d, press 247,300 ms, blast 252,400). Which key event starts the client's fuse
 /// was not read: the body's own blast is the fact, and only a later blast is taken (the press the server took is the
-/// first key-down, never later than the client's).
+/// first key-down, never later than the client's). A human's cloud only: a bot's press is the server's own input.
 pub const LATE_BLAST_MS: u32 = 1_500;
 /// A grenade seen moving that can go at most this much farther before its blast (its speed times the time left) goes
 /// off where it was seen, metres; a faster one is flown on from the sighting ([`carried_on`]). The reach is an upper
@@ -287,25 +287,32 @@ pub struct Flown {
     /// The launch (the tracker's, from the press and the release) and the thrower's release point then.
     pub launched: MatchMs,
     pub from: Vec3,
+    /// From when a world should show the body: the launch; a human's [`LATE_BLAST_MS`] later (the server takes his
+    /// press at his first key-down, and the client's launch can come that much later).
+    pub body_from: MatchMs,
     /// The cloud's predicted pour time (its blast).
     pub pours: MatchMs,
-    /// The trusted worlds read with their time from the launch to before the pour time.
+    /// The trusted worlds read with their time from `body_from` to before the pour time.
     pub worlds: u32,
+    /// The worlds that showed a body in the cloud's blast window, whichever throw it was taken for (a frag's, or one not
+    /// told from a frag): the cloud's grenade may be among them.
+    pub shown: u32,
 }
 
 impl Flown {
-    /// A world made at `world_ms` was read: one more that should show the body, if made in the flight.
+    /// A world made at `world_ms` was read: one more that should show the body, if made while it flies.
     pub fn world(&mut self, world_ms: u32) {
-        if (self.launched.0..self.pours.0).contains(&world_ms) {
+        if (self.body_from.0..self.pours.0).contains(&world_ms) {
             self.worlds += 1;
         }
     }
 
-    /// Whether the cloud's grenade is proven absent at `now`: its pour time is reached, and [`BODY_WORLDS`] or more
-    /// worlds of its flight were read (`bodies_read`: this match's worlds carry the grenades' bodies; the bench's do not)
-    /// with no body paired to it (the caller keeps this only while the cloud is [`Placed::Arc`]).
+    /// Whether the cloud's grenade is proven absent at `now`: its pour time is reached, [`BODY_WORLDS`] or more worlds of
+    /// its flight were read (`bodies_read`: this match's worlds carry the grenades' bodies; the bench's do not), none
+    /// showed a body in its blast window, and no body paired to it (the caller keeps this only while the cloud is
+    /// [`Placed::Arc`]).
     pub fn unseen(&self, now: MatchMs, bodies_read: bool) -> bool {
-        bodies_read && now >= self.pours && self.worlds >= BODY_WORLDS
+        bodies_read && now >= self.pours && self.worlds >= BODY_WORLDS && self.shown == 0
     }
 
     /// How far `body` is across the ground from the throw's path, the line from the release point to the cloud's

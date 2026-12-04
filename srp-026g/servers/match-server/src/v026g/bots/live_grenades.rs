@@ -1344,7 +1344,8 @@ mod tests {
         let world = floor_world_at(15.571 - super::super::arc::RADIUS_M);
         let mut tracker = stand(None);
         let arc_rest = Vec3::new(22.5, 17.1, 65.7);
-        tracker.add_cloud(arc_cloud(0, 0, arc_rest.to_array(), 251_300));
+        // The human (live place 0) is place 1 here.
+        tracker.add_cloud(arc_cloud(1, 1, arc_rest.to_array(), 251_300));
         let blast = 252_400;
         // At rest in the world at 251,250 (0.45 m/s), 1,150 ms before its blast: paired by the later blast.
         tracker.grenade_bodies(&[grenade_body(blast, 1152, [22.820, 15.599, 53.780], [-0.112, -0.017, -0.438])], Some(&*world), 251_250);
@@ -1363,11 +1364,11 @@ mod tests {
         assert_eq!(cloud.placed, Placed::Seen { world_ms: 252_250, id: GrenadeId(1152) });
         assert!(cloud.centre.distance_xz(Vec3::new(22.665, 0.0, 53.281)) < 1e-3, "{cloud:?}");
         let counts = tracker.smoke_counts();
-        assert_eq!((counts.late_paired, counts.bodies_seen, counts.last_seen), ([1, 0], [1, 0], [0, 0]));
+        assert_eq!((counts.late_paired, counts.bodies_seen, counts.last_seen), ([0, 1], [0, 1], [0, 0]));
         // The human at (16.2, 15.5, 52.6) when bot 10 fired: inside the cloud now, 14.5 m from the arc's centre.
         let chest = Vec3::new(16.2, 15.5 + 1.3, 52.6);
         assert!(cloud.holds(chest, MatchMs(257_550)));
-        assert!(!arc_cloud(0, 0, arc_rest.to_array(), 251_300).holds(chest, MatchMs(257_550)));
+        assert!(!arc_cloud(1, 1, arc_rest.to_array(), 251_300).holds(chest, MatchMs(257_550)));
     }
 
     /// [smoke.bodies] The late pairing leaves a frag's body to the frag: a frag going off 1,000 ms after a smoke's
@@ -1484,6 +1485,133 @@ mod tests {
         }
     }
 
+
+    /// [smoke.bodies] A human's smoke (place 1) and a bot's frag (place 0) going off 50 ms apart, thrown from one spot along
+    /// one line, both grenades seen only in flight: a body in flight is not told from the frag, so neither moves the cloud,
+    /// and the cloud is not dropped at its blast for want of a body (the worlds showed bodies in its window).
+    #[test]
+    fn a_smoke_and_a_frag_going_off_together_seen_only_in_flight_leave_the_cloud_as_predicted() {
+        use super::super::view::WorldFacts;
+        let world = floor_world();
+        let pockets = Pockets::new([Some((Pocketed::Smoke, 1)), None, None, None, None, None]);
+        let mut tracker = stand(Some(pockets));
+        press(&mut tracker, 1, 1_000, key::GRENADE);
+        press(&mut tracker, 0, 1_050, key::GRENADE);
+        press(&mut tracker, 1, 1_050, 0);
+        press(&mut tracker, 0, 1_100, 0);
+        tracker.launch_grenades(2_000, Some(&*world));
+        let cloud = tracker.clouds()[0];
+        let frag_blast = tracker.live_grenades()[0].blast_at();
+        assert_eq!(frag_blast, cloud.pours.0 + 50);
+        for time in [2_400, 3_400, 4_400] {
+            tracker.facts(WorldFacts { time, ..WorldFacts::default() });
+            let z = (time - 1_900) as f32 * 0.004;
+            let smoke = grenade_body(cloud.pours.0, 21, [0.2, 1.0, z], [0.0, 0.0, 6.0]);
+            let frag = grenade_body(frag_blast, 22, [0.2, 1.0, z + 0.5], [0.0, 0.0, 6.0]);
+            tracker.grenade_bodies(&[frag, smoke], Some(&*world), time);
+        }
+        assert_eq!(tracker.clouds()[0], cloud, "a body in flight is not told from the frag");
+        tracker.launch_grenades(cloud.pours.0, Some(&*world));
+        assert_eq!(tracker.clouds().len(), 1, "not dropped: the worlds showed bodies in its window");
+        assert_eq!(tracker.smoke_counts().no_grenade, [0, 0]);
+    }
+
+    /// [smoke.bodies] SM2 through the tracker's own launch record: a human's smoke whose grenade goes off 1,100 ms after the
+    /// predicted pour pairs late by its body at rest and is not dropped; a human's smoke whose grenade no world showed from
+    /// 1.5 s after the server's launch (his launch can come that much later) to the predicted pour is dropped.
+    #[test]
+    fn a_humans_late_smoke_pairs_through_its_launch_record_and_his_phantom_is_dropped() {
+        use super::super::view::WorldFacts;
+        use crate::v026g::bots::smoke::{MatchMs, Placed};
+        use survarium::v026g::match_msgs::grenades::GrenadeId;
+        let world = floor_world();
+        for seen in [true, false] {
+            let pockets = Pockets::new([Some((Pocketed::Smoke, 1)), None, None, None, None, None]);
+            let mut tracker = stand(Some(pockets));
+            press(&mut tracker, 1, 1_000, key::GRENADE);
+            press(&mut tracker, 1, 1_050, 0);
+            tracker.launch_grenades(1_900, Some(&*world));
+            let cloud = tracker.clouds()[0];
+            let late_blast = cloud.pours.0 + 1_100;
+            for time in [2_500, 3_500, 4_500] {
+                tracker.facts(WorldFacts { time, ..WorldFacts::default() });
+                // Another grenade, far from any window: the worlds carry the grenades.
+                let mut bodies = vec![grenade_body(cloud.pours.0 + 3_000, 77, [40.0, 0.05, 40.0], [0.0; 3])];
+                if seen && time == 4_500 {
+                    bodies.push(grenade_body(late_blast, 31, [cloud.centre.x + 5.0, 0.05, cloud.centre.z], [0.0; 3]));
+                }
+                tracker.grenade_bodies(&bodies, Some(&*world), time);
+            }
+            tracker.launch_grenades(cloud.pours.0, Some(&*world));
+            let counts = tracker.smoke_counts();
+            if seen {
+                let placed = tracker.clouds()[0];
+                assert_eq!((placed.placed, placed.pours), (Placed::Seen { world_ms: 4_500, id: GrenadeId(31) }, MatchMs(late_blast)));
+                assert_eq!((counts.late_paired, counts.no_grenade), ([0, 1], [0, 0]));
+            } else {
+                assert!(tracker.clouds().is_empty(), "{:?}", tracker.clouds());
+                assert_eq!((counts.late_paired, counts.no_grenade), ([0, 0], [0, 1]));
+            }
+        }
+    }
+
+    /// [smoke.bodies] A bot's press is the server's own input: a bot's cloud takes no body by the late window.
+    #[test]
+    fn a_bots_cloud_takes_no_late_body() {
+        use crate::v026g::bots::smoke::Placed;
+        let world = floor_world();
+        let mut tracker = bot_smoke(1_000, &world);
+        let cloud = tracker.clouds()[0];
+        let late = grenade_body(cloud.pours.0 + 1_000, 41, [cloud.centre.x + 1.0, 0.05, cloud.centre.z], [0.0; 3]);
+        tracker.grenade_bodies(&[late], Some(&*world), cloud.pours.0 + 500);
+        assert_eq!(tracker.clouds()[0].placed, Placed::Arc);
+    }
+
+    /// [smoke.bodies] A human's frag can go off as late as his smoke: after its listing is spent (300 ms past its predicted
+    /// blast), a body going off in the frag's late window and nearer its predicted rest still moves no cloud of his.
+    #[test]
+    fn a_humans_late_frag_keeps_its_body_after_its_listing_is_spent() {
+        use crate::v026g::bots::smoke::Placed;
+        let world = floor_world();
+        let pockets = Pockets::new([Some((Pocketed::Smoke, 1)), Some((Pocketed::Frag, 1)), None, None, None, None]);
+        let mut tracker = stand(Some(pockets));
+        // The frag first, the smoke 1,300 ms later (past the throw keys' merge).
+        press(&mut tracker, 1, 1_000, key::QUICK[1]);
+        press(&mut tracker, 1, 1_050, 0);
+        press(&mut tracker, 1, 2_300, key::QUICK[0]);
+        press(&mut tracker, 1, 2_350, 0);
+        tracker.launch_grenades(3_300, Some(&*world));
+        let frag = tracker.live_grenades()[0];
+        let Phase::Flying { rest, .. } = frag.phase else {
+            panic!("{frag:?}");
+        };
+        // The smoke's prediction 4 m off the frag's line: the frag's body is nearer the frag's rest.
+        let mut cloud = tracker.clouds()[0];
+        cloud.centre.x += 4.0;
+        tracker.clouds_mut_for_test()[0] = cloud;
+        tracker.launch_grenades(frag.blast_at() + SPENT_MS + 600, Some(&*world));
+        assert!(tracker.live_grenades().is_empty(), "the listing is spent");
+        // Late for both: 1,450 ms after the frag's predicted blast, 150 ms after the smoke's predicted pour.
+        let blast = frag.blast_at() + 1_450;
+        assert_eq!(blast, cloud.pours.0 + 150);
+        tracker.grenade_bodies(&[grenade_body(blast, 9, [rest.x + 0.3, 0.05, rest.z], [0.0; 3])], Some(&*world), blast - 300);
+        assert_eq!(tracker.clouds()[0].placed, Placed::Arc);
+    }
+
+    /// [smoke.bodies] Two bodies late for one human cloud: the one nearer its predicted rest takes it, whichever the world
+    /// lists first.
+    #[test]
+    fn two_late_bodies_give_a_humans_cloud_to_the_better_match() {
+        use crate::v026g::bots::smoke::Placed;
+        use survarium::v026g::match_msgs::grenades::GrenadeId;
+        let world = floor_world();
+        let mut tracker = stand(None);
+        tracker.add_cloud(arc_cloud(1, 1, [0.0, 0.0, 10.0], 5_000));
+        let far = grenade_body(5_400, 51, [6.0, 0.05, 10.0], [0.0; 3]);
+        let near = grenade_body(5_600, 52, [1.0, 0.05, 10.0], [0.0; 3]);
+        tracker.grenade_bodies(&[far, near], Some(&*world), 5_000);
+        assert_eq!(tracker.clouds()[0].placed, Placed::Seen { world_ms: 5_000, id: GrenadeId(52) });
+    }
 
     #[test]
     fn a_frag_going_off_with_the_smoke_keeps_its_own_body_from_the_smokes_cloud() {
@@ -2044,5 +2172,287 @@ mod tests {
         assert!(matches!(tracker.live_grenades()[0].phase, Phase::Pressed { .. }));
         tracker.launch_grenades(1_810, Some(&*world));
         assert!(matches!(tracker.live_grenades()[0].phase, Phase::Flying { launched: 1_810, .. }));
+    }
+
+    /// [smoke.bodies] The live matches replayed through the tracker's cloud placing: what the server made (its log's cloud
+    /// lines, dead-hand lines and frag listings), the grenade bodies of every recorded world (`match_msgs::grenades::find`
+    /// over each world file), each thrower's spot from the recording's world table, and the map's bullet mesh for the
+    /// flights. Prints, per match, the clouds and where they ended (at rest, last seen moving, on the arc, dropped,
+    /// dead-hand), the late pairings, and one line per cloud (`SRP_SMOKE_REPLAY_OUT`). Frags are listed at their press with
+    /// the arc's rest from the thrower's world view; thrown clouds take their launch at the world whose facts drained the
+    /// line (the launch lies after the world before it, and the worlds counted are the same).
+    ///
+    /// `SRP_SMOKE_REPLAY=<out dir>` (`/home/pc/live-1204/out`), `SRP_SMOKE_REPLAY_MATCHES=<hex,hex,..>`,
+    /// `SRP_MAPDATA_DIR=<the live map files>`, `SRP_SMOKE_REPLAY_OUT=<file>`.
+    #[test]
+    #[ignore = "smoke.bodies: needs the live matches' tables, logs, world files and map data (SRP_SMOKE_REPLAY*)"]
+    fn replay_of_the_live_matches_smoke_clouds() {
+        use std::collections::BTreeMap;
+        use std::fmt::Write as _;
+
+        use super::super::arc::{Flight, Grenade, Mesh, TAP_LAUNCH_MS, Thrower};
+        use super::super::view::WorldFacts;
+        use crate::v026g::bots::smoke::{Cloud, MatchMs, Placed, SmokeGrenade};
+
+        let (Ok(out), Ok(matches), Ok(maps)) = (
+            std::env::var("SRP_SMOKE_REPLAY"),
+            std::env::var("SRP_SMOKE_REPLAY_MATCHES"),
+            std::env::var("SRP_MAPDATA_DIR"),
+        ) else {
+            eprintln!("skipping: SRP_SMOKE_REPLAY, SRP_SMOKE_REPLAY_MATCHES and SRP_MAPDATA_DIR are needed");
+            return;
+        };
+        let out = std::path::Path::new(&out);
+        /// The numbers in a text, in order.
+        fn numbers(text: &str) -> Vec<f64> {
+            text.split(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-'))
+                .filter_map(|word| word.trim_matches('.').parse().ok())
+                .collect()
+        }
+        let mut per_cloud = String::new();
+        let mut totals = [0u32; 8];
+        for hex in matches.split(',').map(str::trim).filter(|h| !h.is_empty()) {
+            let tables = out.join("t").join(hex);
+            let head = std::fs::read_to_string(tables.join("rec_head.txt")).expect("rec_head.txt");
+            let map = head.split("map \"").nth(1).and_then(|r| r.split('"').next()).expect("the map").to_string();
+            let places = head.split("places ").nth(1).map_or(16, |r| numbers(r)[0] as usize);
+            let (level, day) = map.rsplit_once('_').expect("level_NN_D");
+            let project = format!("{level}/day_{day}");
+            let bytes = std::fs::read(std::path::Path::new(&maps).join(mapdata::format::file_name(&project))).expect("map");
+            let mapdata = mapdata::MapData::from_bytes(&bytes).expect("map data");
+            let sight = Arc::new(mapdata.bullet_mesh().build_tree());
+            let world = Arc::new(World {
+                map: mapdata::MapData::default(),
+                grid: Arc::new(mapdata::WalkGrid::build(&[], [0.0, 0.0, 1.0, 1.0], 0.25, mapdata::Body::default())),
+                sight: sight.clone(),
+            });
+            // The roster: teams from the levels table, bots from the log (the places that take plays).
+            let mut teams = vec![0u8; places];
+            for row in std::fs::read_to_string(tables.join("rec_levels.csv")).expect("rec_levels.csv").lines().skip(1) {
+                let f: Vec<&str> = row.split(',').collect();
+                if let (Some(place), Some(team)) = (f.get(2).and_then(|p| p.parse::<usize>().ok()), f.get(3).and_then(|t| t.parse().ok()))
+                    && place < places
+                {
+                    teams[place] = team;
+                }
+            }
+            let log = std::fs::read_to_string(out.join("logs").join(format!("{hex}.log"))).expect("the match log");
+            let mut bots = vec![false; places];
+            for line in log.lines() {
+                // A bot's play lines (`takes <Play>`): the world-gate lines carry the bot tag for every place.
+                if let Some((place, after)) = line.split(": player ").nth(1).and_then(|rest| rest.split_once(' '))
+                    && let Some(at) = after.strip_prefix("(the server's bot) at ")
+                    && at.split_once(" ms ").is_some_and(|(_, note)| note.starts_with("takes "))
+                    && let Ok(place) = place.parse::<usize>()
+                    && place < places
+                {
+                    bots[place] = true;
+                }
+            }
+            /// A place's body in a world: its time, feet and view.
+            #[derive(Clone, Copy)]
+            struct Spot {
+                time: u32,
+                feet: Vec3,
+                yaw: f32,
+                pitch: f32,
+            }
+            let mut spots: Vec<Vec<Spot>> = vec![Vec::new(); places];
+            let mut world_times = Vec::new();
+            for row in std::fs::read_to_string(tables.join("rec_worlds.csv")).expect("rec_worlds.csv").lines().skip(1) {
+                let f: Vec<&str> = row.split(',').collect();
+                if f.get(2) != Some(&"0") {
+                    continue;
+                }
+                let (Some(time), Some(place)) = (f[1].parse::<u32>().ok(), f[5].parse::<usize>().ok()) else {
+                    continue;
+                };
+                if world_times.last() != Some(&time) {
+                    world_times.push(time);
+                }
+                let num = |i: usize| f.get(i).and_then(|v| v.parse::<f32>().ok());
+                if let (Some(x), Some(y), Some(z), Some(yaw), Some(pitch)) = (num(10), num(11), num(12), num(13), num(14))
+                    && place < places
+                {
+                    spots[place].push(Spot { time, feet: Vec3::new(x, y, z), yaw, pitch });
+                }
+            }
+            world_times.sort_unstable();
+            world_times.dedup();
+            let spot_at = |place: usize, at: u32| spots.get(place).and_then(|s| s.iter().rev().find(|s| s.time <= at).copied());
+            // What the server made, by the world time whose facts drained it.
+            enum Made {
+                Thrown(Cloud),
+                Kept(Cloud),
+                Frag { by: usize, team: u8, press: u32 },
+            }
+            let mut made: BTreeMap<u32, Vec<Made>> = BTreeMap::new();
+            let shape = SmokeGrenade::of_game_data().cloud;
+            for line in log.lines() {
+                let Some(text) = line.split("the bots at ").nth(1) else {
+                    continue;
+                };
+                let Some((w, note)) = text.split_once(" ms: ") else {
+                    continue;
+                };
+                let Ok(w) = w.parse::<u32>() else {
+                    continue;
+                };
+                if let Some(cloud) = note.strip_prefix("smoke cloud by player ").filter(|c| c.contains("pours at")) {
+                    let n = numbers(cloud);
+                    if n.len() < 6 {
+                        continue;
+                    }
+                    let (by, team, centre, pours) = (n[0] as usize, n[1] as u8, Vec3::new(n[2] as f32, n[3] as f32, n[4] as f32), n[5] as u32);
+                    let mut s = shape;
+                    if let Some(&gone) = n.get(6) {
+                        let life = (gone as u32).saturating_sub(pours);
+                        s.full_ms = (s.full_ms + life).saturating_sub(s.gone_ms);
+                        s.gone_ms = life;
+                    }
+                    let mut cloud = Cloud {
+                        by,
+                        team,
+                        placed: Placed::Arc,
+                        centre,
+                        thrown: MatchMs(pours - shape.fuse_ms),
+                        pours: MatchMs(pours),
+                        shape: s,
+                    };
+                    let entry = made.entry(w).or_default();
+                    if note.contains("in his dead hand") {
+                        cloud.placed = Placed::DeadHand;
+                        entry.push(Made::Kept(cloud));
+                    } else if note.contains("cooked in hand") {
+                        entry.push(Made::Kept(cloud));
+                    } else {
+                        entry.push(Made::Thrown(cloud));
+                    }
+                } else if let Some(listed) = note.strip_prefix("grenade listed: place ") {
+                    let words: Vec<&str> = listed.split([' ', ',']).filter(|w| !w.is_empty()).collect();
+                    // `7 team 0 pressed 0x800000 at 60900 kit 0 Bot`
+                    if let (Some(by), Some(team), Some(press)) =
+                        (words.first().and_then(|v| v.parse().ok()), words.get(2).and_then(|v| v.parse().ok()), words.get(6).and_then(|v| v.parse().ok()))
+                    {
+                        made.entry(w).or_default().push(Made::Frag { by, team, press });
+                    }
+                }
+            }
+            // The world files: each world's grenade bodies.
+            let mut bodies: BTreeMap<u32, Vec<survarium::v026g::match_msgs::grenades::GrenadeBody>> = BTreeMap::new();
+            for entry in std::fs::read_dir(out.join("w").join(hex)).expect("the world files").flatten() {
+                let name = entry.file_name().to_string_lossy().to_string();
+                let Some(time) = name.split('_').nth(2).and_then(|t| t.parse::<u32>().ok()) else {
+                    continue;
+                };
+                let bytes = std::fs::read(entry.path()).expect("a world file");
+                bodies.entry(time).or_default().extend(survarium::v026g::match_msgs::grenades::find(&bytes, time));
+            }
+            let mut tracker = Tracker::new(crate::v026g::bots::objective::Mode::Batteries, &teams, &bots, vec![]);
+            let mut last: BTreeMap<(usize, u32), (Placed, u32)> = BTreeMap::new();
+            let mut dropped = Vec::new();
+            let mut notes = Vec::new();
+            let mut previous = 0;
+            for &time in &world_times {
+                // The polls between the worlds: a cloud's drop at its pour time.
+                let mut polls: Vec<u32> = tracker.clouds().iter().map(|c| c.pours.0).filter(|&p| p > previous && p < time).collect();
+                polls.push(time);
+                polls.sort_unstable();
+                for poll in polls {
+                    tracker.launch_grenades(poll, Some(&*world));
+                }
+                for item in made.remove(&time).unwrap_or_default() {
+                    match item {
+                        Made::Thrown(cloud) => {
+                            let from = spot_at(cloud.by, time).map_or(cloud.centre, |s| s.feet + Vec3::new(0.0, 1.73, 0.0));
+                            tracker.add_thrown_cloud(cloud, time, from);
+                        }
+                        Made::Kept(cloud) => tracker.add_cloud(cloud),
+                        Made::Frag { by, team, press } => {
+                            let launched = press + TAP_LAUNCH_MS;
+                            let Some(Spot { feet, yaw, pitch, .. }) = spot_at(by, launched).or_else(|| spot_at(by, time)) else {
+                                continue;
+                            };
+                            let grenade = *Grenade::bots();
+                            let flight = Flight::thrown_by(grenade, &Thrower { feet, crouched: false, launch_ms: TAP_LAUNCH_MS }, yaw, pitch);
+                            let rest = flight.landing(&Mesh(&sight)).map_or_else(|| flight.position_at(flight.max_s), |l| l.rest);
+                            tracker.add_listed_frag(LiveGrenade {
+                                by,
+                                team,
+                                press,
+                                phase: Phase::Flying { launched, lands: launched, rest },
+                                grenade,
+                                whose: if bots.get(by).copied().unwrap_or(false) { Whose::Bot } else { Whose::Human },
+                            });
+                        }
+                    }
+                }
+                tracker.facts(WorldFacts { time, ..WorldFacts::default() });
+                if let Some(found) = bodies.get(&time).filter(|b| !b.is_empty()) {
+                    tracker.grenade_bodies(found, Some(&*world), time);
+                }
+                for cloud in tracker.clouds() {
+                    let id = match cloud.placed {
+                        Placed::Seen { id, .. } | Placed::LastSeen { id, .. } => id.0,
+                        _ => 0,
+                    };
+                    last.insert((cloud.by, cloud.thrown.0), (cloud.placed, id));
+                }
+                for note in tracker.take_notes() {
+                    if note.contains("dropped at its blast") {
+                        dropped.push(note.clone());
+                    }
+                    notes.push(note);
+                }
+                previous = time;
+            }
+            let counts = tracker.smoke_counts();
+            let sum = |c: [u32; 2]| c[0] + c[1];
+            let (mut at_rest, mut moving, mut on_arc, mut dead_hand) = (0, 0, 0, 0);
+            for (&(by, thrown), &(placed, id)) in &last {
+                let kind = match placed {
+                    Placed::Seen { .. } => {
+                        at_rest += 1;
+                        "rest"
+                    }
+                    Placed::LastSeen { .. } => {
+                        moving += 1;
+                        "moving"
+                    }
+                    Placed::Arc => {
+                        on_arc += 1;
+                        "arc"
+                    }
+                    Placed::DeadHand => {
+                        dead_hand += 1;
+                        "dead-hand"
+                    }
+                    Placed::Switch => "switch",
+                };
+                let was_dropped = dropped.iter().any(|n| n.starts_with(&format!("smoke cloud by player {by} (")) && n.contains(&format!("at {} ms:", thrown + shape.fuse_ms)));
+                let _ = writeln!(per_cloud, "{hex}\t{by}\t{}\t{thrown}\t{kind}\t{id}\t{}", u8::from(!bots.get(by).copied().unwrap_or(true)), if was_dropped { "dropped" } else { "" });
+            }
+            let line = [last.len() as u32, at_rest, moving, on_arc, dropped.len() as u32, dead_hand, sum(counts.late_paired), sum(counts.last_seen)];
+            for (t, n) in totals.iter_mut().zip(line) {
+                *t += n;
+            }
+            eprintln!(
+                "{hex} {project}: clouds {}, at rest {at_rest}, last seen moving {moving}, on the arc {on_arc} (dropped {} of them), dead-hand {dead_hand}; late pairings {}, first placed moving {}",
+                last.len(),
+                dropped.len(),
+                sum(counts.late_paired),
+                sum(counts.last_seen)
+            );
+            for note in dropped {
+                eprintln!("  {note}");
+            }
+        }
+        eprintln!(
+            "all: clouds {}, at rest {}, last seen moving {}, on the arc {} (dropped {}), dead-hand {}; late pairings {}, first placed moving {}",
+            totals[0], totals[1], totals[2], totals[3], totals[4], totals[5], totals[6], totals[7]
+        );
+        if let Ok(path) = std::env::var("SRP_SMOKE_REPLAY_OUT") {
+            std::fs::write(path, per_cloud).expect("the per-cloud file");
+        }
     }
 }
