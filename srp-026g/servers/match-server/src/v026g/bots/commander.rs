@@ -3244,8 +3244,11 @@ mod tests {
         // On its job's play (a Flank of the spot it holds the Flanker role of): free, whatever the strike says.
         bot.assignment = Some(running(PlayKind::Flank, TargetRef::ThreatSpot(47)));
         assert_eq!(job_busy(&bot, false, 0.3, true, &strike, 455_258), None);
-        // The old reasons keep their order: a carrier first.
+        // The old reasons keep their order: a carrier first; a held play (the Flank on a held spot it is not the job's bot
+        // for) before low health.
         assert_eq!(job_busy(&bot, true, 1.0, true, &strike, 455_258), Some(Busy::Carrier));
+        assert_eq!(job_busy(&bot, false, 0.3, false, &idle, 455_258), Some(Busy::HeldPlay));
+        bot.assignment = None;
         assert_eq!(job_busy(&bot, false, 0.3, false, &idle, 455_258), Some(Busy::LowHealth));
     }
 
