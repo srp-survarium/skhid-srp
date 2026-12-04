@@ -13,6 +13,7 @@ roll. The same day: the items it left with two types to roll get a third. Code:
   Found by what they change, not by a list of ids; nothing else shows that property.
 - **Never rolled:** not by an upgrade's success, not among a reroll's three, not on a drop. One
   pool for all of them (`candidates`), so a new roll path leaves it out too.
+- **No rolling weight either** (2026-12-04): the ten rows' drop weights are 0 in `modifications.tsv` (were 10..4.096), as the owner said "we removed reliability completely": the lobby's roll tables (`RollKinds`) leave it out, so an owned reliability bonus shows no range and no gold in the reroll window. Owned ones still stay, untouched.
 - **Owned ones stay:** an item that has reliability keeps it, loads and saves as it was; no
   migration. Rerolling it offers three others (never reliability), as for any modification.
 - **A third type** (the owner, 2026-10-23) for the 20 live items reliability left with two:
