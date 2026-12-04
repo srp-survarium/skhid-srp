@@ -70,7 +70,12 @@ LOBBY = 'lobby_menu'
 # The regeneration delays (regeneration-1.json, 8 s -> 5.5 s): create_body_part 0x320400 reads each
 # pool's regeneration_timeout the same way (0x320452..0x32045E), and body_part::body_part 0x329E00
 # keeps floor(seconds x 1000) ms (0x329F34..0x329F66): 5.5 is 5500 ms.
+# The stock medicine durations are whole seconds. check_medicine_healing_026g.py
+# exercises the native constructor (0x33CAC0) and its ticks with a 2.5 s course.
+MEDIKIT_DURATION = {('gameplay/items/medicines/medkit.options', '/data/activity_time_sec'):
+                    'the medkit constructor accepts integer and float seconds and stores 2.5 as 2500 ms'}
 TYPE_CHANGES = {
+    **MEDIKIT_DURATION,
     **{('gameplay/players/default.player', f'/player/movement_speed/{table}/{state}'):
        'the movement speed loader 0x2F0B00 reads a float or an int (cvtsi2ss) alike'
        for table in ('default', 'desired', 'minimal')
@@ -92,6 +97,7 @@ TYPE_CHANGES = {
 # Mode 8: Rudnya's and Chemical Plant's (v021d_level_04) Free for All projects are the Team
 # Deathmatch ones copied as they are (ffa-rudnya-v021-1.json, ffa-chemical-plant-v021-1.json).
 TYPE_ALLOWLIST = {
+    **MEDIKIT_DURATION,  # medicines@2 adds the config to builds starting from stock
     **{(f'projects/v021d_level_01/day_{mode}/client_project',
         '/client_objects[environment]/properties/sky_clouds_color_multiplier'):
        "0.21d's 1.28 in its day environment (a 0.21d key 0.26g does not read; its environment loader "
