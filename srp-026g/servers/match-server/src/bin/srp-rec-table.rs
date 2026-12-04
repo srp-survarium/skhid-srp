@@ -261,11 +261,8 @@ fn run(input: &Path, out: &Path) -> Result<(), Box<dyn std::error::Error>> {
                     )
                 });
                 let recent = motion.recent_hits.iter().map(|h| format!("{}:{:.4}", h.0, h.1)).collect::<Vec<_>>().join(";");
-                // [TL2] The battery the block carries (`m_carried_item`), by its id in the active-objects table: the id the server
-                // reads for its bots (`game/driven.rs`, `Holding::Battery`); `-` for a state read with none, empty where it did not read.
-                let carried_id = player_state
-                    .as_ref()
-                    .map_or(String::new(), |p| p.inventory().carried().map_or("-".to_owned(), |battery| battery.id().to_string()));
+                // [TL2] The battery the block carries (`m_carried_item`), as the server reads it for its bots (`game/driven.rs`).
+                let carried_id = carried_id_cell(player_state.as_ref().map(|p| p.inventory().carried().map(|battery| battery.id())));
                 let stamina = player_state.map_or(",,,,".to_string(), |p| {
                         let bar = p.stamina();
                         format!(
@@ -346,6 +343,17 @@ fn run(input: &Path, out: &Path) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// [TL2] The `carried_id` cell of a block: `state` none where its state did not read, else the id of the battery it carries in
+/// the active-objects table (`m_carried_item`, the id the server's bots compare: `game/driven.rs`, `Holding::Battery`), if any.
+/// The id; `-` for a state read with no battery; empty where the state did not read.
+fn carried_id_cell(state: Option<Option<u8>>) -> String {
+    match state {
+        None => String::new(),
+        Some(None) => "-".to_owned(),
+        Some(Some(id)) => id.to_string(),
+    }
+}
+
 /// The shortest reload the weapon in `slot` of a profile's `kit` (0 on) can have, ms: a press that starts a reload keeps the
 /// weapon busy at least that long, whatever the rounds left (which the tables do not carry). The reloads are the bots' own timing
 /// (`guns::Gun::of_kit`): the weapon's `reload_time` with its own modifications, over `max(MIN_RELOAD_SPEED, 1 + S13)`, S13 the
@@ -369,4 +377,17 @@ fn reload_ms(profile: &MatchProfile, kit: usize, slot: u8) -> Option<u32> {
     let skill = survarium::v026g::skills::modifier_index("reload_speed").map_or(0.0, |at| kit.modifiers[at]);
     let gun = Gun::of_kit(weapon, &item.modifications, Factors { reload_speed: skill + worn, ..Factors::default() });
     Some(gun.reload_ms(1, 1).min(gun.reload_ms(0, 1)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::carried_id_cell;
+
+    #[test]
+    fn the_carried_id_cell_tells_a_battery_from_none_and_from_an_unread_state() {
+        assert_eq!(carried_id_cell(Some(Some(121))), "121");
+        assert_eq!(carried_id_cell(Some(Some(0))), "0");
+        assert_eq!(carried_id_cell(Some(None)), "-");
+        assert_eq!(carried_id_cell(None), "");
+    }
 }

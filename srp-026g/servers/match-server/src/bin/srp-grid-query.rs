@@ -15,13 +15,16 @@
 //! (where a carrier stands to hand a battery in: `Container::use_point`). With no command on the line, the commands are read
 //! from stdin, one a line (a line whose first word starts with `#`: a comment), so one grid read answers many queries.
 //!
-//! - `path`: each end is the nearest floor to the point within 1.5 m across, from 1 m above it to 2.5 m below
-//!   (`WalkGrid::locate`, as the carrier's stand is found: `Tactics::carrier_key`), then the way by the reach:
+//! - `path`: each end is the nearest floor to its point (`WalkGrid::locate`: from 1 m above it to 2.5 m below), within the
+//!   server's radii: the start within 1.5 m across, the goal within `LOCATE_M` 3 m (`Tactics::carrier_key`, the stand and the
+//!   home; the way searches of `tactics.rs` locate their ends so), then the way by the reach:
 //!   - `carrier` (the default): `WalkGrid::path_where_reaching` with the carrier's reach, no sprint and no jump above the
 //!     standing jump (`Tactics::carrier_reach`: `RouteFilter::open().without_sprint(Some(STANDING_JUMP_M))`);
 //!   - `all`: the same search with the grid's own reach (`Reach::FULL`);
-//!   - `walk`: a body that only holds FORWARD: the Walk links a walk climbs (`WalkGait::Any`) and the drops it walks off
-//!     standing; no jump, no sprint, no crouch (a search of this tool's own, by length).
+//!   - `walk`: a body that only holds FORWARD, standing: the cell's Walk links a walk climbs (`WalkGait::Any`), its Drop
+//!     links (walked off), and every off-mesh link whose press is the standing walk-off (`Takeoff::WalkOff`: a walked bridge
+//!     is a `GapJump` link, `controlled::walked_bridge`); no jump, no sprint, no crouch, and no press that lets go of the walk
+//!     key (`Takeoff::Release`) (a search of this tool's own, by length).
 //!
 //!   Prints the floors and the links on the way (a run of plain walks as one line), or `no way` with the floor reached
 //!   nearest the goal. No zone, spawn area, dead link or region is kept out: this is the grid's answer, not a bot's route.
@@ -29,14 +32,16 @@
 //!   and in: the kind, the other floor, the rise, and what the grid stores of the link (a Walk's gait, crouched, marked and
 //!   riser press; an off-mesh link's press, share, walking press, aim and grid way).
 //! - `floors`: the floors there (default radius 1.5 m) with their heights, headroom and flags (lip, pocket, reached ...).
-//! - `spots`: the map file's respawn points, battery spawners and battery containers, each with its name, its place and the
-//!   floor a path from it starts on.
+//! - `spots`: the map file's respawn points, battery spawners and battery containers, each with its name, its place and its
+//!   floor, located as the server locates it (a spawn and a battery's stand within 1.5 m, a container, a goal, within 3 m).
 //!
 //! Where the grid comes from (it is read, never built: a build takes up to hours):
 //! - `--built <dir>`: the server's built folder (`SRP_MAPDATA_BUILT`, `release/build-bot-maps`), the file
 //!   `grid-<key>.bin` of the key the server's map store computes for the map (`World::map_grid_key`);
 //! - `--cache <dir>`: the bench's grid cache (`SRP_BENCH_GRID_CACHE`), the file `bench-grid-<source>-<key>.bin`, else the
-//!   memo build's `bench-grid-memo-<source>-<key>.bin`, by the bench's key (`bots::tests::grid_cache::world`).
+//!   memo build's `bench-grid-memo-<source>-<key>.bin`, by the bench's key (`bots::tests::grid_cache::world`). A memo build's
+//!   grid is one whose byte proof against a full build may not have passed (`grid_cache::world`): reading one, the tool says so
+//!   in a WARNING.
 //!
 //! Either is the grid of this binary's builder source (`mapdata::source::SRC_GRID`) and of the server's tuning
 //! (`SRP_BOT_TUNING`, unset: the defaults), whose body holds the game data's fastest bot (`SRP_GAME_DATA`, read first as
@@ -53,13 +58,18 @@ use std::process::ExitCode;
 use mapdata::digest::Digest;
 use mapdata::grid::WalkGait;
 use mapdata::grid::gap::Takeoff;
-use mapdata::{LinkKind, MapData, NodeId, Reach, Search, Vec3, WalkGrid};
+use mapdata::{LinkKind, MapData, NodeId, OffLink, Reach, Search, Vec3, WalkGrid};
 use match_server::v026g::bots::route_filter::RouteFilter;
 use match_server::v026g::bots::tuning::{LoadedTuning, Tuning};
 use survarium::v026g::game_data::{self, GAME_DATA_ENV};
 
-/// How far across a path's end may lie from its point, m: the carrier's stand's (`Tactics::carrier_key`).
-const LOCATE_M: f32 = 1.5;
+/// How far across a path's start may lie from its point, m: a stand's or a body's (`Tactics::carrier_key`, `tactics.rs:2442`,
+/// `:2473`, `:2538`).
+const FROM_M: f32 = 1.5;
+
+/// How far across a path's goal may lie from its point, m: the server's `LOCATE_M` (`tactics.rs:35`), the carrier's home's
+/// (`Tactics::carrier_key`, `:2539`) and every way search's goal (`:2442`, `:2473`).
+const TO_M: f32 = 3.0;
 
 /// How far up or down of a point `links` and `floors` look, m (`WalkGrid::locate` looks 2.5 m down).
 const HEIGHT_M: f32 = 2.5;
@@ -158,16 +168,26 @@ fn read_game_data() -> Result<String, String> {
 /// A map's grid and the spots of its file a point may name.
 struct Loaded {
     grid: WalkGrid,
-    /// By name ([`spots`]).
-    spots: Vec<(String, Vec3)>,
+    /// In the file's order ([`spots`]).
+    spots: Vec<Spot>,
 }
 
-/// The map file's respawn points (`spawn:<i>`), its battery spawners' batteries (`spawner:<i>`) and where a carrier stands to hand
-/// a battery in at each container (`container:<id>`, [`mapdata::Container::use_point`]), in the file's order.
-fn spots(map: &MapData) -> Vec<(String, Vec3)> {
-    let spawns = map.spawns.iter().enumerate().map(|(i, s)| (format!("spawn:{i}"), s.position));
-    let spawners = map.battery_spawners.iter().enumerate().map(|(i, s)| (format!("spawner:{i}"), s.item));
-    let containers = map.containers.iter().map(|c| (format!("container:{}", c.id), c.use_point()));
+/// A spot of the map file: its name, its place and how far across the server finds its floor.
+#[derive(Clone, Debug, PartialEq)]
+struct Spot {
+    name: String,
+    at: Vec3,
+    within: f32,
+}
+
+/// The map file's respawn points (`spawn:<i>`) and its battery spawners' batteries (`spawner:<i>`), each found within [`FROM_M`]
+/// (`tactics.rs:1847`, the carrier's stand), and where a carrier stands to hand a battery in at each container (`container:<id>`,
+/// [`mapdata::Container::use_point`]), found within [`TO_M`] (the carrier's home), in the file's order.
+fn spots(map: &MapData) -> Vec<Spot> {
+    let spot = |name: String, at: Vec3, within: f32| Spot { name, at, within };
+    let spawns = map.spawns.iter().enumerate().map(|(i, s)| spot(format!("spawn:{i}"), s.position, FROM_M));
+    let spawners = map.battery_spawners.iter().enumerate().map(|(i, s)| spot(format!("spawner:{i}"), s.item, FROM_M));
+    let containers = map.containers.iter().map(|c| spot(format!("container:{}", c.id), c.use_point(), TO_M));
     spawns.chain(spawners).chain(containers).collect()
 }
 
@@ -209,6 +229,13 @@ fn load(setup: &Setup) -> Result<Loaded, String> {
             names.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(" or ")
         )
     })?;
+    if path.file_name().is_some_and(|name| name.to_string_lossy().starts_with("bench-grid-memo-")) {
+        eprintln!(
+            "srp-grid-query: WARNING: {} is a memo build's grid (`SRP_BENCH_GRID_MEMO`), whose byte proof against a full build may \
+             not have passed (`bots::tests::grid_cache::world`); no full build's file of this key is there",
+            path.display()
+        );
+    }
     let started = std::time::Instant::now();
     let grid = WalkGrid::read(path, key, body).map_err(|e| format!("{}: {e}", path.display()))?;
     // [A346] The tables the server's map store adds to a grid it read (`bots::maps::build`), by the same step.
@@ -262,9 +289,9 @@ enum Point {
 }
 
 /// `x,y,z`, `#<floor id>` or the name of one of `spots`.
-fn parse_point(word: &str, spots: &[(String, Vec3)]) -> Result<Point, String> {
-    if let Some((_, at)) = spots.iter().find(|(name, _)| name == word) {
-        return Ok(Point::At(*at));
+fn parse_point(word: &str, spots: &[Spot]) -> Result<Point, String> {
+    if let Some(spot) = spots.iter().find(|spot| spot.name == word) {
+        return Ok(Point::At(spot.at));
     }
     if let Some(id) = word.strip_prefix('#') {
         return id.parse().map(Point::Floor).map_err(|_| format!("{word}: not a floor id"));
@@ -320,8 +347,8 @@ fn answer(map: &Loaded, words: &[String]) -> Result<String, String> {
     match words {
         [command, from, to, rest @ ..] if command == "path" && rest.len() <= 1 => {
             let mode = Mode::parse(rest.first().map(String::as_str))?;
-            let from = end(grid, point(from)?, "from", &mut text)?;
-            let to = end(grid, point(to)?, "to", &mut text)?;
+            let from = end(grid, point(from)?, "from", FROM_M, &mut text)?;
+            let to = end(grid, point(to)?, "to", TO_M, &mut text)?;
             path(grid, from, to, mode, &mut text);
         }
         [command, at, rest @ ..] if command == "links" && rest.len() <= 1 => {
@@ -343,10 +370,10 @@ fn answer(map: &Loaded, words: &[String]) -> Result<String, String> {
             }
         }
         [command] if command == "spots" => {
-            for (name, at) in &map.spots {
-                text += &match grid.locate(*at, LOCATE_M) {
+            for Spot { name, at, within } in &map.spots {
+                text += &match grid.locate(*at, *within) {
                     Some(floor) => format!("{name} {}: floor #{floor} {}\n", xyz(*at), xyz(grid.position(floor))),
-                    None => format!("{name} {}: no floor within {LOCATE_M} m\n", xyz(*at)),
+                    None => format!("{name} {}: no floor within {within} m\n", xyz(*at)),
                 };
             }
         }
@@ -364,8 +391,8 @@ fn place(grid: &WalkGrid, point: Point) -> Result<Vec3, String> {
     }
 }
 
-/// A path's end: the floor of an id, or the floor [`WalkGrid::locate`] finds for a point (said in `text`).
-fn end(grid: &WalkGrid, point: Point, name: &str, text: &mut String) -> Result<NodeId, String> {
+/// A path's end: the floor of an id, or the floor [`WalkGrid::locate`] finds within `within` across of a point (said in `text`).
+fn end(grid: &WalkGrid, point: Point, name: &str, within: f32, text: &mut String) -> Result<NodeId, String> {
     match point {
         Point::Floor(id) => {
             place(grid, point)?;
@@ -373,7 +400,7 @@ fn end(grid: &WalkGrid, point: Point, name: &str, text: &mut String) -> Result<N
             Ok(id)
         }
         Point::At(at) => {
-            let floor = grid.locate(at, LOCATE_M).ok_or(format!("{name} {}: no floor within {LOCATE_M} m", xyz(at)))?;
+            let floor = grid.locate(at, within).ok_or(format!("{name} {}: no floor within {within} m", xyz(at)))?;
             let p = grid.position(floor);
             *text += &format!(
                 "{name} {}: floor #{floor} {}, {:.2} m across, {:+.2} m up\n",
@@ -451,7 +478,7 @@ fn link_text(grid: &WalkGrid, from: NodeId, to: NodeId, kind: LinkKind) -> Strin
         }
         LinkKind::Jump | LinkKind::GapJump | LinkKind::GapDrop => {}
     }
-    if let Some(off) = grid.off_link(from, to).filter(|l| l.kind == kind) {
+    if let Some(off) = off_link_of(grid, from, to, kind) {
         text += &format!(", off-mesh press {:?} share {:?} aim {:?}", off.press, off.share, off.aim);
         if let Some((press, share)) = off.walk {
             text += &format!(" walking press {press:?} share {share:?}");
@@ -516,17 +543,32 @@ fn searched(grid: &WalkGrid, from: NodeId, to: NodeId, reach: Reach) -> Way {
     }
 }
 
-/// Whether a body holding FORWARD alone takes the link `a` -> `b` of `kind`: a Walk a walk climbs ([`WalkGait::Any`]), a
-/// cell's Drop, and an off-mesh drop left by walking off standing ([`Takeoff::WalkOff`], a standing [`Takeoff::Release`]).
-fn walks(grid: &WalkGrid, a: NodeId, b: NodeId, kind: LinkKind) -> bool {
-    match kind {
-        LinkKind::Walk => grid.link_gait(a, b) == Some(WalkGait::Any),
-        LinkKind::Drop | LinkKind::GapDrop => match grid.off_link(a, b).filter(|l| l.kind == kind) {
-            None => kind == LinkKind::Drop,
-            Some(link) => matches!(link.press, Takeoff::WalkOff | Takeoff::Release { crouched: false, .. }),
-        },
-        LinkKind::Jump | LinkKind::GapJump => false,
+/// The off-mesh link `a` -> `b` of `kind`, if the grid has one ([`WalkGrid::off_links`] are by take-off, then landing; one pair
+/// of floors may have more than one, a plain Jump and a flown GapJump).
+fn off_link_of(grid: &WalkGrid, a: NodeId, b: NodeId, kind: LinkKind) -> Option<OffLink> {
+    let all = grid.off_links();
+    all[all.partition_point(|l| l.from < a)..].iter().take_while(|l| l.from == a).find(|l| l.to == b && l.kind == kind).copied()
+}
+
+/// Whether a body holding FORWARD alone, standing, takes a link of `kind`: `press` the off-mesh link's own when the link is one,
+/// `gait` a cell Walk link's ([`WalkGrid::link_gait`]). An off-mesh link of any kind is walked when its press is the standing
+/// walk-off ([`Takeoff::WalkOff`]: a walked bridge is a GapJump, `controlled::walked_bridge`); every other press is a key the body
+/// does not press (a jump, a sprint, a crouch) or lets go of the walk key partway ([`Takeoff::Release`]). A cell link: a Walk a
+/// walk climbs ([`WalkGait::Any`]) and a Drop (walked off); a cell Jump is pressed.
+fn forward_takes(kind: LinkKind, gait: Option<WalkGait>, press: Option<Takeoff>) -> bool {
+    match (press, kind) {
+        (Some(press), _) => matches!(press, Takeoff::WalkOff),
+        (None, LinkKind::Walk) => gait == Some(WalkGait::Any),
+        (None, LinkKind::Drop) => true,
+        (None, LinkKind::Jump | LinkKind::GapJump | LinkKind::GapDrop) => false,
     }
+}
+
+/// [`forward_takes`] of the grid's link `a` -> `b` of `kind`.
+fn walks(grid: &WalkGrid, a: NodeId, b: NodeId, kind: LinkKind) -> bool {
+    let press = off_link_of(grid, a, b, kind).map(|link| link.press);
+    let gait = if press.is_none() && kind == LinkKind::Walk { grid.link_gait(a, b) } else { None };
+    forward_takes(kind, gait, press)
 }
 
 /// The `walk` search: A* over the links [`walks`] takes, by their length (heuristic: the straight distance), at most
@@ -591,7 +633,7 @@ fn steps(grid: &WalkGrid, nodes: &[NodeId], kinds: &[LinkKind], text: &mut Strin
             && grid.link_gait(a, b) == Some(WalkGait::Any)
             && grid.riser(a, b).is_none()
             && !grid.walk_marked(a, b)
-            && grid.off_link(a, b).is_none_or(|l| l.kind != LinkKind::Walk)
+            && off_link_of(grid, a, b, LinkKind::Walk).is_none()
     };
     *text += &format!("  #{} {}\n", nodes[0], xyz(grid.position(nodes[0])));
     let mut i = 1;
@@ -638,12 +680,12 @@ mod tests {
     }
 
     fn floor(grid: &WalkGrid, x: f32, y: f32, z: f32) -> NodeId {
-        grid.locate(Vec3::new(x, y, z), LOCATE_M).expect("a floor there")
+        grid.locate(Vec3::new(x, y, z), FROM_M).expect("a floor there")
     }
 
     #[test]
     fn points_are_places_floor_ids_or_spots() {
-        let spots = [("spawner:6".to_owned(), Vec3::new(-14.3, 6.0, -7.8))];
+        let spots = [Spot { name: "spawner:6".into(), at: Vec3::new(-14.3, 6.0, -7.8), within: FROM_M }];
         let point = |word: &str| parse_point(word, &spots);
         assert_eq!(point("1.5,-2,30.25"), Ok(Point::At(Vec3::new(1.5, -2.0, 30.25))));
         assert_eq!(point("(23.1,14.0,111.4)"), Ok(Point::At(Vec3::new(23.1, 14.0, 111.4))));
@@ -696,7 +738,8 @@ mod tests {
 
     #[test]
     fn the_commands_answer_on_the_floors_and_spots_they_name() {
-        let map = Loaded { grid: ledge(), spots: vec![("container:1".into(), Vec3::new(9.0, 1.5, 2.0)), ("spawn:0".into(), Vec3::new(50.0, 0.0, 2.0))] };
+        let spot = |name: &str, at: Vec3, within: f32| Spot { name: name.into(), at, within };
+        let map = Loaded { grid: ledge(), spots: vec![spot("container:1", Vec3::new(9.0, 1.5, 2.0), TO_M), spot("spawn:0", Vec3::new(50.0, 0.0, 2.0), FROM_M)] };
         let ask = |line: &str| answer(&map, &line.split(' ').map(str::to_owned).collect::<Vec<_>>());
         let links = ask("links 5.1,1.5,2 0.3").expect("an answer");
         assert!(links.contains("out -> #") && links.contains("Drop rise -1.50") && links.contains("in  <- #"), "{links}");
@@ -705,5 +748,71 @@ mod tests {
         let spots = ask("spots").expect("an answer");
         assert!(spots.contains("container:1 (9.00, 1.50, 2.00): floor #") && spots.contains("spawn:0 (50.00, 0.00, 2.00): no floor"), "{spots}");
         assert!(ask("floors #999999999").is_err() && ask("path spawn:0 1,0,2").is_err() && ask("fly 1,2,3").is_err());
+        // A goal is found within 3 m across (the server's `LOCATE_M`), a start within 1.5 m only.
+        let goal = ask("path 1,0,2 12.4,1.5,2 all").expect("a goal 2.5 m off the shelf's edge");
+        assert!(goal.contains("to (12.40, 1.50, 2.00): floor #") && goal.contains("way (All): "), "{goal}");
+        assert!(ask("path 12.4,1.5,2 1,0,2 all").is_err(), "a start 2.5 m off the edge");
+    }
+
+    #[test]
+    fn a_forward_walk_takes_walks_drops_and_walked_off_links_and_no_press() {
+        use mapdata::PressLead;
+        let lead = PressLead::from_metres(0.3);
+        // Cell links: a Walk by its gait, a Drop, never a Jump.
+        assert!(forward_takes(LinkKind::Walk, Some(WalkGait::Any), None));
+        assert!(!forward_takes(LinkKind::Walk, Some(WalkGait::SprintOrJump), None));
+        assert!(!forward_takes(LinkKind::Walk, Some(WalkGait::Crouch), None));
+        assert!(forward_takes(LinkKind::Drop, None, None));
+        assert!(!forward_takes(LinkKind::Jump, None, None));
+        // Off-mesh links by their press: a walked bridge (a GapJump walked off) and a walked-off GapDrop are taken; a pressed,
+        // sprinted, crouched or let-go one is not.
+        for kind in [LinkKind::GapJump, LinkKind::GapDrop, LinkKind::Drop, LinkKind::Jump] {
+            assert!(forward_takes(kind, None, Some(Takeoff::WalkOff)), "{kind:?} walked off");
+            for press in [
+                Takeoff::Press(lead),
+                Takeoff::Sprint(lead),
+                Takeoff::SprintHeld(lead),
+                Takeoff::Slow { lead, steps: 2 },
+                Takeoff::Climb,
+                Takeoff::WalkOffCrouched,
+                Takeoff::Release { at: lead, crouched: false },
+                Takeoff::Release { at: lead, crouched: true },
+            ] {
+                assert!(!forward_takes(kind, None, Some(press)), "{kind:?} {press:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_carrier_takes_no_jump_over_the_standing_jump_and_every_other_body_does() {
+        // A shelf 1.02 m up: under the default body's jump (1.05 m), over the carrier's standing jump (0.998 m).
+        let mut tris = quad(0.0, 5.0, 0.0, 4.0, 0.0).to_vec();
+        tris.extend(quad(5.0, 10.0, 0.0, 4.0, 1.02));
+        let grid = WalkGrid::build(&tris, [0.0, 0.0, 10.0, 4.0], 0.25, mapdata::Body::default());
+        let (low, high) = (floor(&grid, 1.0, 0.0, 2.0), floor(&grid, 9.0, 1.02, 2.0));
+        let Way::Found(_, kinds) = searched(&grid, low, high, Mode::All.reach().expect("a reach")) else { panic!("a way up for all") };
+        assert!(kinds.contains(&LinkKind::Jump), "{kinds:?}");
+        let carrier = searched(&grid, low, high, Mode::Carrier.reach().expect("a reach"));
+        assert!(matches!(carrier, Way::NoWay { searched: Some(_), nearest: Some(_) }), "{carrier:?}");
+        let Way::Found(_, kinds) = searched(&grid, high, low, Mode::Carrier.reach().expect("a reach")) else { panic!("a carrier drops") };
+        assert!(kinds.contains(&LinkKind::Drop), "{kinds:?}");
+    }
+
+    #[test]
+    fn gap_grid_links_explored() {
+        // A floor, a 0.5 m gap, a floor, a 0.6 m gap with a 2 m drop, a floor.
+        let mut tris = quad(0.0, 4.0, 0.0, 4.0, 0.0).to_vec();
+        tris.extend(quad(4.5, 9.0, 0.0, 4.0, 0.0));
+        tris.extend(quad(9.6, 14.0, 0.0, 4.0, -2.0));
+        let grid = WalkGrid::build_with_links(&tris, [0.0, 0.0, 14.0, 4.0], 0.25, mapdata::Body::default(), mapdata::OffMeshLinks::Gaps);
+        let mut seen = std::collections::BTreeMap::new();
+        for l in grid.off_links() {
+            *seen.entry(format!("{:?} {:?}", l.kind, l.press)).or_insert(0) += 1;
+        }
+        eprintln!("off links: {seen:#?}");
+        let (a, b, c) = (floor(&grid, 1.0, 0.0, 2.0), floor(&grid, 8.0, 0.0, 2.0), floor(&grid, 13.0, -2.0, 2.0));
+        eprintln!("a->b walk {:?}", walked(&grid, a, b));
+        eprintln!("b->c walk {:?}", matches!(walked(&grid, b, c), Way::Found(..)));
+        eprintln!("a->b all {:?}", matches!(searched(&grid, a, b, Reach::FULL), Way::Found(..)));
     }
 }
