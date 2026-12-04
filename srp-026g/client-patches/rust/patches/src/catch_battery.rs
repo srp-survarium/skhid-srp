@@ -43,6 +43,7 @@ use crate::vostok::{
     OrigCtbCookSize, OrigGatherRuleDeserialize, OrigGatherRuleMatchReady, OrigGatherRuleSelectSpawners,
     OrigGatherRuleSerialize, OrigGatherRuleSetCore, Thread,
 };
+use crate::mode_welcome::{MESSAGE_MS, Welcome};
 
 /// A resource path of the config, kept as a C string (the config may go before a query is
 /// asked).
@@ -469,8 +470,6 @@ const UPDATE: usize = CARRIED + 1 + MAX_ARTEFACTS;
 /// returns down between.
 const RESEND_FRAMES: u32 = 60;
 static TOLD: GameCell<Told> = GameCell::new(Told::NEW);
-/// The hud's messages stay this long, as the game's welcome (0x23B35B).
-const MESSAGE_MS: u32 = 6000;
 
 /// The update's numbers ("HUD calls"): the viewed place's held seconds, the most, the target;
 /// the lying artefacts with the ms left to their returns (while `returns`); the carriers.
@@ -580,70 +579,10 @@ pub fn on_initialize_match(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// `seconds` as the timer shows a time, m:ss, into `out`.
-fn clock_text(seconds: u32, out: &mut [u8; 8]) -> &[u8] {
-    let (minutes, seconds) = (seconds / 60, seconds % 60);
-    let mut len = 0;
-    let mut digits = [0u8; 4];
-    let mut first = digits.len();
-    let mut rest = minutes;
-    loop {
-        first -= 1;
-        digits[first] = b'0' + (rest % 10) as u8;
-        rest /= 10;
-        if rest == 0 || first == 0 {
-            break;
-        }
-    }
-    for &digit in &digits[first..] {
-        out[len] = digit;
-        len += 1;
-    }
-    for byte in [b':', b'0' + (seconds / 10) as u8, b'0' + (seconds % 10) as u8] {
-        out[len] = byte;
-        len += 1;
-    }
-    &out[..len]
-}
-
-/// Where a text has the target.
-const NUMBER: &[u8] = b"%1$s";
-
-/// `text` with each [`NUMBER`] replaced by `with`, cut to fit `out`.
-fn with_text<'o>(text: &[u8], with: &[u8], out: &'o mut [u8; 0x200]) -> &'o CStr {
-    let room = out.len() - 1;
-    let (mut at, mut len) = (0, 0);
-    while at < text.len() && text[at] != 0 {
-        let piece: &[u8] = if text[at..].starts_with(NUMBER) {
-            at += NUMBER.len();
-            with
-        } else {
-            at += 1;
-            &text[at - 1..at]
-        };
-        if len + piece.len() > room {
-            break;
-        }
-        out[len..len + piece.len()].copy_from_slice(piece);
-        len += piece.len();
-    }
-    out[len] = 0;
-    CStr::from_bytes_until_nul(out).unwrap_or(c"")
-}
-
-/// update_ui's mark of the welcome message, once a world as its countdown ends: the mode's start
-/// line with the target.
-pub fn on_welcome(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let Some((_, catch)) = playing(ctx.thread()) else { return Flow::Continue };
-    let Some(ui) = GameWorldUi::at_welcome(ctx) else { return Flow::Continue };
-    let (mut translated, mut text, mut clock) = ([0; 0x200], [0; 0x200], [0; 8]);
-    let welcome = ui.translate(c"st_start_match_welcome_message_19", &mut translated);
-    let target = clock_text(catch.params.limits().target().seconds(), &mut clock);
-    let welcome = with_text(welcome.to_bytes(), target, &mut text);
-    if let Some(movie) = ui.hud_movie() {
-        movie.show_message(welcome, MESSAGE_MS);
-    }
-    Flow::Continue
+/// The start line of a match of this mode, with the held time that wins (`mode_welcome`).
+pub fn welcome(thread: &Thread) -> Option<Welcome> {
+    let (_, catch) = playing(thread)?;
+    Some(Welcome::CatchTheArtifact { seconds: catch.params.limits().target().seconds() })
 }
 
 // ---- the artefacts in the world, the glow --------------------------------------
@@ -844,15 +783,6 @@ pub fn on_deactivate(ctx: &mut Context<'_>) -> Flow<NoExit> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_target_reads_as_the_timer_shows_it() {
-        let mut out = [0; 8];
-        assert_eq!(clock_text(120, &mut out), b"2:00");
-        assert_eq!(clock_text(75, &mut out), b"1:15");
-        let mut text = [0; 0x200];
-        assert_eq!(with_text(b"Hold an artifact for %1$s to win", b"2:00", &mut text), c"Hold an artifact for 2:00 to win");
-    }
 
     #[test]
     fn the_update_has_18_values_in_the_contracts_order() {

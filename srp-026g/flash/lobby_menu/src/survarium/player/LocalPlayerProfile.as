@@ -555,8 +555,9 @@ package survarium.player
       }
       
       // What each of the kit's items adds (KitItems): the armour's and the pockets'
-      // movement (prop 105), carry limit (prop 106), energy costs (prop 116) and health and
-      // stamina regeneration (props 103, 104) from their modifications (built-in, rolled,
+      // movement (prop 105), carry limit (prop 106), energy costs (prop 116), health and
+      // stamina regeneration (props 103, 104) and health regeneration's delay and limit (props 171,
+      // 172) from their modifications (built-in, rolled,
       // defects), one entry an item by its displayed name, and the first weapon's own
       // movement parameter (the weapon in hand).
       private function kitItems() : KitItems
@@ -579,6 +580,8 @@ package survarium.player
                if(propOf(item,116) != 0) kit.stamina.push({name:item.name,value:propOf(item,116),category:group,slot:item.slotId});
                if(propOf(item,103) != 0) kit.regeneration.push({name:item.name,value:propOf(item,103),category:group,slot:item.slotId});
                if(propOf(item,104) != 0) kit.staminaRegeneration.push({name:item.name,value:propOf(item,104),category:group,slot:item.slotId});
+               if(propOf(item,171) != 0) kit.regenerationDelay.push({name:item.name,value:propOf(item,171),category:group,slot:item.slotId});
+               if(propOf(item,172) != 0) kit.regenerationLimit.push({name:item.name,value:propOf(item,172),category:group,slot:item.slotId});
             }
             else if(item.slotId == ProfileSlot.WEAPON_1 && propOf(item,105) != 0)
                kit.weapon = {name:item.name,value:propOf(item,105),category:item.category,killIcon:killIconOf(item)};
@@ -589,11 +592,14 @@ package survarium.player
          kit.stamina.sortOn("slot",Array.NUMERIC);
          kit.regeneration.sortOn("slot",Array.NUMERIC);
          kit.staminaRegeneration.sortOn("slot",Array.NUMERIC);
+         kit.regenerationDelay.sortOn("slot",Array.NUMERIC);
+         kit.regenerationLimit.sortOn("slot",Array.NUMERIC);
          return kit;
       }
       
       // The sum of a property over the item's modifications (built-in, rolled, defects):
-      // 105 movement speed, 106 carry limit (kg), 103 health and 104 stamina regeneration.
+      // 105 movement speed, 106 carry limit (kg), 103 health and 104 stamina regeneration, 171
+      // regeneration delay (s), 172 regeneration limit.
       // A weapon's kill feed icon (ui_desc/combat_log_icon, property 161: weapon-kill-icon-ui-1), or -1.
       private static function killIconOf(item:ItemData) : int
       {

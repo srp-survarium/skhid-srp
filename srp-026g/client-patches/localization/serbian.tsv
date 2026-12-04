@@ -4066,6 +4066,7 @@ st_srp_hud_artefact_hunt_carrying	Nosite artefakt
 st_srp_hud_artefact_hunt_sudden_death	Iznenadna smrt
 st_srp_hud_blackout_intro	Zamračenje: donesi baterije do uređaja svog tima. Interfejs i oznake pogodaka su skriveni radi uživljavanja. Drži Tab: municija, zdravlje, čet; posle smrti — izbor opreme.
 st_srp_hud_blackout_start	Zamračenje\nDonesi baterije do uređaja svog tima.\nInterfejs i oznake pogodaka su skriveni. Drži Tab da vidiš municiju i zdravlje.
+st_srp_hud_catch_artifact_start	FFA: Uhvati artefakt\nPronađi artefakt i zadrži ga: pobeđuje onaj ko ga prvi zadrži ukupno 3 minuta!
 st_srp_hud_freeze_draw	Nerešeno
 st_srp_hud_freeze_frozen	Zamrznut (%1$s)
 st_srp_hud_freeze_help	Zamrzni sve protivnike da dobiješ rundu. Stoj pored zamrznutog saigrača da ga odmrzneš.
@@ -4315,9 +4316,10 @@ st_srp_quick_key_5	{QUICK_USE_5}
 st_srp_quick_key_6	{QUICK_USE_6}
 st_srp_quick_key_pick	Taster brzog mesta
 st_srp_quiet_steps	Tihi koraci
-st_srp_regeneration_health	Regeneracija zdravlja
-st_srp_regeneration_label	Regeneracija
+st_srp_regeneration_delay	Regeneracija posle
+st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Obnova izdržljivosti
+st_srp_regeneration_to	Regeneracija do %1$s traje
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_option	Renderer

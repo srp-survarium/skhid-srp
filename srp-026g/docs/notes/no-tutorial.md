@@ -65,7 +65,7 @@ The owner's of 2026-10-19. Code: `session::v026g::tutorial`; the client's side: 
       30 kg `max_carried_weight` and the container's +5 kg;
   - modifications of their own (the reroll's storage; the owner's of 2026-11-08, "-15%
     weight and +8 armor"), after those an item comes with (items.tsv `start`), at most 3 an
-    item (`MAX_RANK`): the Keeper helmet, gloves and boots armour +8 (1004, the strongest
+    item (`MAX_RANK`): the Keeper helmet, gloves and boots armour +5 (1004, the strongest; +8 until 2026-12-04
     armour row) and weight -15 % (1064, the strongest weight row), the gloves aim time -10 %
     too (1084; the owner's, "-10% aiming speed"); the mask, which rolls no
     armour (weight, isolation and reliability only): weight -15 % alone; the container
@@ -73,7 +73,7 @@ The owner's of 2026-10-19. Code: `session::v026g::tutorial`; the client's side: 
     the AK-12 and the Saiga-12 weight -15 % (2064, the weapons' strongest weight row),
     recoil -10 % (2084) and aim time -10 % (2074; "+10% aiming speed"); the
     Keeper of the Sun pieces come with experience +20 % (1240) and reputation +50 % (1280),
-    so only armour +8 is added. Preset 1's respirator 1183 and gloves 1133;
+    so only armour +5 (1004; +8 until 2026-12-04) is added. Preset 1's respirator 1183 and gloves 1133;
   - autobuy on (`premium.md` §3).
 - **The kits' levels** (`match_making_level`, the highest item's): preset 1's 7, 5 and 4;
   preset 2's 15 (the AK-12) and 14 (the Keeper set and the container).
