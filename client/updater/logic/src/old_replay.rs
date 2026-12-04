@@ -11,6 +11,7 @@
 //! the updater is built). So a recording of `from`-`to` is played by this
 //! install when it can, else by revision `to`'s game when that one can.
 
+use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::sha256::from_hex;
@@ -65,33 +66,70 @@ fn number(digits: &[u8]) -> Option<u8> {
     u8::try_from(digits.iter().fold(0u32, |n, &d| n * 10 + u32::from(d - b'0'))).ok()
 }
 
-/// A released revision's ZIP, as the revision table records it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// A released revision: its ZIP and the three files a replay runs with
+/// ([`GAME_FILES`]), as `release/revisions.tsv` records them.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Release {
     pub revision: u8,
-    pub sha256: [u8; 32],
-    pub size: u64,
+    pub zip_sha256: [u8; 32],
+    pub zip_size: u64,
+    /// The sha256 of each of [`GAME_FILES`], in its order.
+    pub files: [[u8; 32]; 3],
+    /// Where its ZIP may be downloaded, in order.
+    pub urls: Vec<String>,
 }
 
 /// `release/revisions.tsv`, built in.
 const RELEASES: &str = include_str!("../../../../release/revisions.tsv");
 
-/// The release of revision `n`, when the table has it.
-pub fn release(n: u8) -> Option<Release> {
-    releases(RELEASES).into_iter().find(|release| release.revision == n)
+/// The oldest revision whose replays are played, and why (`floor` row).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Floor {
+    pub revision: u8,
+    pub why: String,
 }
 
-fn releases(text: &str) -> Vec<Release> {
-    text.lines()
-        .filter(|line| !line.is_empty() && !line.starts_with('#'))
-        .filter_map(|line| {
-            let mut fields = line.split('\t');
-            let revision = fields.next()?.parse().ok()?;
-            let sha256 = from_hex(fields.next()?.as_bytes())?;
-            let size = fields.next()?.parse().ok()?;
-            Some(Release { revision, sha256, size })
-        })
-        .collect()
+struct Table {
+    releases: Vec<Release>,
+    floor: Option<Floor>,
+}
+
+fn table(text: &str) -> Table {
+    let mut table = Table { releases: Vec::new(), floor: None };
+    for line in text.lines().filter(|line| !line.is_empty() && !line.starts_with('#')) {
+        let mut fields = line.split('\t');
+        let first = fields.next().unwrap_or("");
+        if first == "floor" {
+            if let Some(revision) = fields.next().and_then(|n| n.parse().ok()) {
+                table.floor = Some(Floor { revision, why: fields.next().unwrap_or("").into() });
+            }
+            continue;
+        }
+        let row = (|| {
+            let revision = first.parse().ok()?;
+            let zip_sha256 = from_hex(fields.next()?.as_bytes())?;
+            let zip_size = fields.next()?.parse().ok()?;
+            let files = [
+                from_hex(fields.next()?.as_bytes())?,
+                from_hex(fields.next()?.as_bytes())?,
+                from_hex(fields.next()?.as_bytes())?,
+            ];
+            let urls = fields.filter(|url| !url.is_empty()).map(String::from).collect();
+            Some(Release { revision, zip_sha256, zip_size, files, urls })
+        })();
+        table.releases.extend(row);
+    }
+    table
+}
+
+/// The release of revision `n`, when the table has it.
+pub fn release(n: u8) -> Option<Release> {
+    table(RELEASES).releases.into_iter().find(|release| release.revision == n)
+}
+
+/// The declared floor, when there is one.
+pub fn floor() -> Option<Floor> {
+    table(RELEASES).floor
 }
 
 /// `simulation_changes.tsv`, built in: the revisions that changed what a
@@ -132,7 +170,7 @@ impl Changes {
 }
 
 /// Which game plays a replay.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Plan {
     /// This install's game.
     Installed,
@@ -151,22 +189,32 @@ pub enum Refusal {
     /// Its games' revisions compute matches differently: no one game plays
     /// it as it was.
     Mixed { from: u8, to: u8 },
-    /// The revision table has no ZIP of the revision that would play it.
+    /// Recorded before the declared floor (`release/revisions.tsv`): a
+    /// release chose not to play replays that old any more.
+    BelowFloor { revision: u8, floor: u8 },
+    /// The revision table has no row of the revision that would play it.
     NoRelease { revision: u8 },
+    /// A patch that revision's exe requires is no longer installed (a
+    /// compaction took it, with no floor declared for it).
+    PatchGone { revision: u8, patch: u8 },
 }
 
 /// The game for a replay `recorded` by these games, this install's game
 /// being of revision `installed`.
 pub fn plan(recorded: Recorded, installed: u8) -> Plan {
-    plan_with(recorded, installed, &changes(CHANGES), &releases(RELEASES))
+    let table = table(RELEASES);
+    plan_with(recorded, installed, &changes(CHANGES), &table.releases, table.floor.as_ref())
 }
 
-fn plan_with(recorded: Recorded, installed: u8, changes: &Changes, releases: &[Release]) -> Plan {
+fn plan_with(recorded: Recorded, installed: u8, changes: &Changes, releases: &[Release], floor: Option<&Floor>) -> Plan {
     let (from, to) = match recorded {
         Recorded::NoPlayers => return Plan::Installed,
         Recorded::Unknown => return Plan::Refused(Refusal::Unmarked),
         Recorded::Revisions { from, to } => (from, to),
     };
+    if let Some(floor) = floor.filter(|floor| from < floor.revision) {
+        return Plan::Refused(Refusal::BelowFloor { revision: from, floor: floor.revision });
+    }
     if changes.plays(installed, from, to) {
         return Plan::Installed;
     }
@@ -177,7 +225,7 @@ fn plan_with(recorded: Recorded, installed: u8, changes: &Changes, releases: &[R
         return Plan::Refused(Refusal::Mixed { from, to });
     }
     match releases.iter().find(|release| release.revision == to) {
-        Some(&release) => Plan::Older(release),
+        Some(release) => Plan::Older(release.clone()),
         None => Plan::Refused(Refusal::NoRelease { revision: to }),
     }
 }
@@ -211,15 +259,20 @@ pub const GAME_FILES: [(&str, &str); 3] = [
 /// The folder of the game folders of older revisions, in the game folder.
 pub const FOLDER: &str = "revisions";
 
-/// How many revisions' folders are kept; older ones are deleted.
-pub const KEEP: usize = 3;
+/// How many revisions' folders are kept (17 MB each before the file
+/// system's compression); older ones are deleted, and a replay of one of them
+/// is played after its ZIP is downloaded again.
+pub const KEEP: usize = 30;
 
-/// Of the revisions with a folder, those to delete: `current` (the one
-/// playing) and the `KEEP - 1` newest others stay.
-pub fn to_delete(existing: &[u8], current: u8) -> Vec<u8> {
-    let mut sorted: Vec<u8> = existing.iter().copied().filter(|&n| n != current).collect();
+/// Of the revisions with a folder, those to delete: every one below the
+/// `floor`, and past the `KEEP` newest (`current`, the one playing, stays).
+pub fn to_delete(existing: &[u8], current: u8, floor: Option<u8>) -> Vec<u8> {
+    let below = |n: u8| floor.is_some_and(|floor| n < floor);
+    let mut sorted: Vec<u8> = existing.iter().copied().filter(|&n| n != current && !below(n)).collect();
     sorted.sort_unstable_by(|a, b| b.cmp(a));
-    sorted.into_iter().skip(KEEP - 1).collect()
+    let mut gone: Vec<u8> = sorted.into_iter().skip(KEEP - 1).collect();
+    gone.extend(existing.iter().copied().filter(|&n| below(n)));
+    gone
 }
 
 #[cfg(test)]
@@ -250,14 +303,14 @@ mod tests {
     }
 
     fn release(revision: u8) -> Release {
-        Release { revision, sha256: [revision; 32], size: 1 }
+        Release { revision, zip_sha256: [revision; 32], zip_size: 1, files: [[revision; 32]; 3], urls: Vec::new() }
     }
 
     #[test]
     fn the_game_that_plays_it() {
         let changes = Changes { numbered: vec![80, 81, 83, 84], next: false };
         let releases = [release(81), release(82), release(83)];
-        let plan = |from, to, installed| plan_with(Recorded::Revisions { from, to }, installed, &changes, &releases);
+        let plan = |from, to, installed| plan_with(Recorded::Revisions { from, to }, installed, &changes, &releases, None);
         assert_eq!(plan(84, 84, 84), Plan::Installed);
         // The owner's rev82 replay, the game at 84: rev82's game, which plays 81 to 82.
         assert_eq!(plan(82, 82, 84), Plan::Older(release(82)));
@@ -267,21 +320,40 @@ mod tests {
         assert_eq!(plan(82, 83, 84), Plan::Refused(Refusal::Mixed { from: 82, to: 83 }));
         assert_eq!(plan(85, 85, 84), Plan::Refused(Refusal::Newer { to: 85 }));
         assert_eq!(plan(80, 80, 84), Plan::Refused(Refusal::NoRelease { revision: 80 }));
-        assert_eq!(plan_with(Recorded::Unknown, 84, &changes, &releases), Plan::Refused(Refusal::Unmarked));
-        assert_eq!(plan_with(Recorded::NoPlayers, 84, &changes, &releases), Plan::Installed);
+        assert_eq!(plan_with(Recorded::Unknown, 84, &changes, &releases, None), Plan::Refused(Refusal::Unmarked));
+        assert_eq!(plan_with(Recorded::NoPlayers, 84, &changes, &releases, None), Plan::Installed);
         // A pending change: the release's own build (85) counts it, a test build (84) does not.
         let pending = Changes { numbered: vec![83, 84], next: true };
-        assert_eq!(plan_with(Recorded::Revisions { from: 84, to: 84 }, 85, &pending, &releases), Plan::Refused(Refusal::NoRelease { revision: 84 }));
-        assert_eq!(plan_with(Recorded::Revisions { from: 84, to: 84 }, 84, &pending, &releases), Plan::Installed);
+        let recorded = Recorded::Revisions { from: 84, to: 84 };
+        assert_eq!(plan_with(recorded, 85, &pending, &releases, None), Plan::Refused(Refusal::NoRelease { revision: 84 }));
+        assert_eq!(plan_with(recorded, 84, &pending, &releases, None), Plan::Installed);
+    }
+
+    #[test]
+    fn a_floor_refuses_what_is_below_it() {
+        let changes = Changes { numbered: vec![80, 81, 83, 84], next: false };
+        let releases = [release(81), release(82), release(83)];
+        let floor = Floor { revision: 83, why: "the patches compacted".into() };
+        let plan = |from, to| plan_with(Recorded::Revisions { from, to }, 84, &changes, &releases, Some(&floor));
+        // Just below the floor: refused, even with its release in the table.
+        assert_eq!(plan(82, 82), Plan::Refused(Refusal::BelowFloor { revision: 82, floor: 83 }));
+        assert_eq!(plan(82, 83), Plan::Refused(Refusal::BelowFloor { revision: 82, floor: 83 }));
+        // At the floor: played, by its own game.
+        assert_eq!(plan(83, 83), Plan::Older(release(83)));
+        assert_eq!(plan(84, 84), Plan::Installed);
+        let rows = table("floor\t83\tthe patches compacted\n");
+        assert_eq!(rows.floor, Some(floor.clone()));
     }
 
     #[test]
     fn the_built_in_tables_read() {
-        let all = releases(RELEASES);
-        assert!(all.len() >= 67 && all.windows(2).all(|w| w[0].revision < w[1].revision));
+        let all = table(RELEASES);
+        assert!(all.releases.len() >= 13 && all.releases.windows(2).all(|w| w[0].revision < w[1].revision));
         let rev82 = super::release(82).unwrap();
-        assert_eq!(rev82.size, 19_736_797);
-        assert_eq!(rev82.sha256[..4], [0xa6, 0x72, 0x30, 0x90]);
+        assert_eq!(rev82.zip_size, 19_736_797);
+        assert_eq!(rev82.zip_sha256[..4], [0xa6, 0x72, 0x30, 0x90]);
+        assert_eq!(rev82.files[0][..4], [0x11, 0x2f, 0x71, 0xa1]);
+        assert_eq!(super::release(71), None);
         let changes = changes(CHANGES);
         assert!(changes.numbered.windows(2).all(|w| w[0] < w[1]) && changes.numbered.contains(&83));
     }
@@ -304,9 +376,13 @@ mod tests {
     }
 
     #[test]
-    fn three_folders_are_kept() {
-        assert_eq!(to_delete(&[80, 81, 82, 83], 79), vec![81, 80]);
-        assert_eq!(to_delete(&[80, 81, 82, 83], 80), vec![81]);
-        assert_eq!(to_delete(&[82], 82), Vec::<u8>::new());
+    fn the_newest_folders_are_kept() {
+        let existing: Vec<u8> = (1..=40).collect();
+        let gone = to_delete(&existing, 5, None);
+        assert_eq!(gone.len(), 40 - KEEP);
+        assert!(!gone.contains(&5) && !gone.contains(&40) && gone.contains(&1));
+        assert_eq!(to_delete(&[82], 82, None), Vec::<u8>::new());
+        // Below a floor every folder goes, the newest too.
+        assert_eq!(to_delete(&[80, 81, 82, 83], 83, Some(82)), vec![80, 81]);
     }
 }

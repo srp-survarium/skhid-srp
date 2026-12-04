@@ -192,7 +192,7 @@ fn launch(layout: &Layout, target: &str, quiet: bool, language: Option<u32>) -> 
 /// changes of the player's own is put back (`old_game::Fence`).
 fn launch_older(layout: &Layout, release: old_replay::Release, path: &str, quiet: bool, language: Option<u32>) -> u32 {
     old_game::Fence::recover();
-    let game = match old_game::prepare(layout, release) {
+    let game = match old_game::prepare(layout, &release) {
         Ok(game) => game,
         Err(problem) => return tell(quiet, language, &problem),
     };

@@ -234,9 +234,10 @@ pub enum Problem {
     NotReady,
     /// No game can play this replay ([`crate::old_replay`]).
     Old(crate::old_replay::Refusal),
-    /// Revision n's release ZIP is not in `game\revisions` (`rev<n>.zip`).
+    /// Revision n's files are not in `game\revisions\<n>` and could not be
+    /// had (no ZIP there, none downloaded).
     OldGameMissing(u8),
-    /// Revision n's release ZIP there is not the one the table records.
+    /// Revision n's ZIP is not the one the table records.
     OldGameDamaged(u8),
     /// The older game's folder could not be made (Windows' words): its
     /// files are hard links to the installed ones, which some drives refuse.
@@ -320,16 +321,16 @@ pub fn message(language: Option<u32>, problem: &Problem) -> String {
         (4, NotReady) => "Skhid nie zakończył jeszcze aktualizacji plików gry (game\\resources.db.patch_*), więc powtórka nie została uruchomiona. Uruchom Skhid.bat (launcher): dokończy aktualizację albo powie, co przeszkadza. Potem otwórz powtórkę ponownie. Szczegóły: najnowszy game\\logs\\updater_skhid.<data>.log.".into(),
         (_, NotReady) => "Skhid has not finished updating the game's files (game\\resources.db.patch_*), so the replay is not started. Start Skhid.bat (the launcher): it finishes the update, or says what is in the way. Then open the replay again. Details: the newest game\\logs\\updater_skhid.<date>.log.".into(),
         (_, Old(refusal)) => old_message(language, refusal),
-        (1, OldGameMissing(n)) => format!("Этот повтор записан версией игры {n}. Её файлов (game\\revisions\\rev{n}.zip) нет."),
-        (2, OldGameMissing(n)) => format!("Цей повтор записано версією гри {n}. Її файлів (game\\revisions\\rev{n}.zip) немає."),
-        (3, OldGameMissing(n)) => format!("Diese Wiederholung wurde mit Spielversion {n} aufgenommen. Ihre Dateien (game\\revisions\\rev{n}.zip) fehlen."),
-        (4, OldGameMissing(n)) => format!("Ta powtórka została nagrana wersją gry {n}. Brak jej plików (game\\revisions\\rev{n}.zip)."),
-        (_, OldGameMissing(n)) => format!("This replay was recorded by game version {n}. Its files (game\\revisions\\rev{n}.zip) are not here."),
-        (1, OldGameDamaged(n)) => format!("Файлы версии игры {n} (game\\revisions\\rev{n}.zip) повреждены (неверный размер или контрольная сумма). Удалите их и попробуйте снова."),
-        (2, OldGameDamaged(n)) => format!("Файли версії гри {n} (game\\revisions\\rev{n}.zip) пошкоджені (неправильний розмір або контрольна сума). Видаліть їх і спробуйте знову."),
-        (3, OldGameDamaged(n)) => format!("Die Dateien der Spielversion {n} (game\\revisions\\rev{n}.zip) sind beschädigt (falsche Größe oder Prüfsumme). Lösche sie und versuche es erneut."),
-        (4, OldGameDamaged(n)) => format!("Pliki wersji gry {n} (game\\revisions\\rev{n}.zip) są uszkodzone (zły rozmiar lub suma kontrolna). Usuń je i spróbuj ponownie."),
-        (_, OldGameDamaged(n)) => format!("The files of game version {n} (game\\revisions\\rev{n}.zip) are damaged (wrong size or checksum). Delete them and try again."),
+        (1, OldGameMissing(n)) => format!("Этот повтор записан версией игры {n}. Её файлов нет в game\\revisions\\{n}, и скачать их не удалось."),
+        (2, OldGameMissing(n)) => format!("Цей повтор записано версією гри {n}. Її файлів немає в game\\revisions\\{n}, і завантажити їх не вдалося."),
+        (3, OldGameMissing(n)) => format!("Diese Wiederholung wurde mit Spielversion {n} aufgenommen. Ihre Dateien fehlen in game\\revisions\\{n} und konnten nicht heruntergeladen werden."),
+        (4, OldGameMissing(n)) => format!("Ta powtórka została nagrana wersją gry {n}. Brak jej plików w game\\revisions\\{n} i nie udało się ich pobrać."),
+        (_, OldGameMissing(n)) => format!("This replay was recorded by game version {n}. Its files are not in game\\revisions\\{n} and could not be downloaded."),
+        (1, OldGameDamaged(n)) => format!("Файлы версии игры {n} не совпадают с записанными (неверный размер или контрольная сумма)."),
+        (2, OldGameDamaged(n)) => format!("Файли версії гри {n} не збігаються із записаними (неправильний розмір або контрольна сума)."),
+        (3, OldGameDamaged(n)) => format!("Die Dateien der Spielversion {n} stimmen nicht mit den aufgezeichneten überein (falsche Größe oder Prüfsumme)."),
+        (4, OldGameDamaged(n)) => format!("Pliki wersji gry {n} nie zgadzają się z zapisanymi (zły rozmiar lub suma kontrolna)."),
+        (_, OldGameDamaged(n)) => format!("The files of game version {n} are not the recorded ones (wrong size or checksum)."),
         (1, OldGameFolder(detail)) => format!("Не удаётся подготовить старую версию игры в game\\revisions: {detail}. Её файлы - жёсткие ссылки на файлы игры, а этот диск их не поддерживает или не разрешает."),
         (2, OldGameFolder(detail)) => format!("Не вдається підготувати стару версію гри в game\\revisions: {detail}. Її файли - жорсткі посилання на файли гри, а цей диск їх не підтримує або не дозволяє."),
         (3, OldGameFolder(detail)) => format!("Die ältere Spielversion in game\\revisions kann nicht vorbereitet werden: {detail}. Ihre Dateien sind feste Verknüpfungen (Hardlinks) auf die des Spiels, die dieses Laufwerk nicht kann oder nicht erlaubt."),
@@ -362,6 +363,16 @@ fn old_message(language: u32, refusal: &crate::old_replay::Refusal) -> String {
         (3, NoRelease { revision }) => format!("Diese Wiederholung wurde mit Spielversion {revision} aufgenommen, deren Dateien es nicht mehr gibt; sie kann nicht abgespielt werden."),
         (4, NoRelease { revision }) => format!("Ta powtórka została nagrana wersją gry {revision}, której plików już nie ma, więc nie można jej odtworzyć."),
         (_, NoRelease { revision }) => format!("This replay was recorded by game version {revision}, whose files are no longer available, so it cannot be played."),
+        (1, BelowFloor { revision, floor }) => format!("Повторы, записанные до версии игры {floor}, больше не воспроизводятся. Этот записан версией {revision}; его воспроизводит только её собственный выпуск (026g-rev{revision})."),
+        (2, BelowFloor { revision, floor }) => format!("Повтори, записані до версії гри {floor}, більше не відтворюються. Цей записано версією {revision}; його відтворює лише її власний випуск (026g-rev{revision})."),
+        (3, BelowFloor { revision, floor }) => format!("Wiederholungen, die vor Spielversion {floor} aufgenommen wurden, werden nicht mehr abgespielt. Diese stammt von Version {revision}; nur deren eigene Ausgabe (026g-rev{revision}) spielt sie ab."),
+        (4, BelowFloor { revision, floor }) => format!("Powtórki nagrane przed wersją gry {floor} nie są już odtwarzane. Ta została nagrana wersją {revision}; odtworzy ją tylko jej własne wydanie (026g-rev{revision})."),
+        (_, BelowFloor { revision, floor }) => format!("Replays recorded before game version {floor} are no longer played. This one was recorded by version {revision}; only that version's own release (026g-rev{revision}) plays it."),
+        (1, PatchGone { revision, patch }) => format!("Этот повтор записан версией игры {revision}, а нужного ей файла (resources.db.patch_{patch}) больше нет среди файлов игры, поэтому его нельзя воспроизвести."),
+        (2, PatchGone { revision, patch }) => format!("Цей повтор записано версією гри {revision}, а потрібного їй файлу (resources.db.patch_{patch}) більше немає серед файлів гри, тому його не можна відтворити."),
+        (3, PatchGone { revision, patch }) => format!("Diese Wiederholung wurde mit Spielversion {revision} aufgenommen; eine Datei, die sie braucht (resources.db.patch_{patch}), ist nicht mehr unter den Dateien des Spiels, daher kann sie nicht abgespielt werden."),
+        (4, PatchGone { revision, patch }) => format!("Ta powtórka została nagrana wersją gry {revision}, a potrzebnego jej pliku (resources.db.patch_{patch}) nie ma już wśród plików gry, więc nie można jej odtworzyć."),
+        (_, PatchGone { revision, patch }) => format!("This replay was recorded by game version {revision}, and a file it needs (resources.db.patch_{patch}) is no longer among the game's files, so it cannot be played."),
     }
 }
 
