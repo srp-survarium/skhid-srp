@@ -490,6 +490,7 @@
       4000
     ],
     "outranged_aimed_deg": 180.0,
+    "outranged_by_fact": false,
     "sights_up": {
       "max_m": 49.3,
       "lead_ms": 1558

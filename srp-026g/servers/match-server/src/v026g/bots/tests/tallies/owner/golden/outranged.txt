@@ -1,8 +1,16 @@
-owner-test outranged: a sniper seen beyond the weapon's band 0 ticks in 0 episodes (ticks facing it 0, in the open 0), breaks of sight begun 0, a carrier kept its way 0 ticks; kills by snipers 0 (team 0 0 / team 1 0), deaths to a sniper 0 of which within 10 s of a sighting 0; sniper spots made by [seen, heard, told] [0, 0, 0], held ticks [within 15 s of a sense, past it] [0, 0], objective ways weighed 0 of which scored down 0 (0 m in his lanes); deaths to the stand-in camper 0 of which within 25 m of an objective 0; FAIR (0) moved by a sense older than 15 s 0
+owner-test outranged: a sniper seen beyond the weapon's band 0 ticks in 0 episodes (ticks facing it 0, in the open 0); outranged by a fact [hit me, killed from there] [0, 0] thinks, by his weapon [pistol 0, smg 0, shotgun 0, rifle 0, sniper 0, unknown 0], breaks of sight begun 0 (no spot or duel 0, peeks back dropped 0), an objective actor kept its way 0 thinks; deaths from 50 m or more 0 of which with no shot back in 2 s 0; kills by snipers 0 (team 0 0 / team 1 0), deaths to a sniper 0 of which within 10 s of a sighting 0; sniper spots made by [seen, heard, told] [0, 0, 0], held ticks [within 15 s of a sense, past it] [0, 0], objective ways weighed 0 of which scored down 0 (0 m in his lanes); deaths to the stand-in camper 0 of which within 25 m of an objective 0; FAIR (0) moved by a sense older than 15 s 0
 {
   "outranged": {
     "by_team": {
       "0": {
+        "by_fact_enemy_pistol": 0,
+        "by_fact_enemy_rifle": 0,
+        "by_fact_enemy_shotgun": 0,
+        "by_fact_enemy_smg": 0,
+        "by_fact_enemy_sniper": 0,
+        "by_fact_enemy_unknown": 0,
+        "by_fact_hit_me": 0,
+        "by_fact_killed_from_there": 0,
         "deaths": 7,
         "deaths_after_sighting": 0,
         "deaths_by_camper": 0,
@@ -23,6 +31,8 @@ owner-test outranged: a sniper seen beyond the weapon's band 0 ticks in 0 episod
         "deaths_by_sniper_in_covered": 0,
         "deaths_by_sniper_on_detour_walk": 0,
         "deaths_by_sniper_undetoured_in_kill_lines": 0,
+        "deaths_far": 0,
+        "deaths_far_no_shot_back": 0,
         "deaths_to_camper": 0,
         "deaths_to_camper_at_objective": 0,
         "deaths_to_sniper": 0,
@@ -53,6 +63,8 @@ owner-test outranged: a sniper seen beyond the weapon's band 0 ticks in 0 episod
         "lane_regions": 0,
         "lane_spots": 0,
         "lane_unfair": 0,
+        "no_hide": 0,
+        "peeks_dropped": 0,
         "sightings": 0,
         "sniper_kills": 0,
         "task_kept": 0,
@@ -61,6 +73,14 @@ owner-test outranged: a sniper seen beyond the weapon's band 0 ticks in 0 episod
         "ways_weighed": 0
       },
       "1": {
+        "by_fact_enemy_pistol": 0,
+        "by_fact_enemy_rifle": 0,
+        "by_fact_enemy_shotgun": 0,
+        "by_fact_enemy_smg": 0,
+        "by_fact_enemy_sniper": 0,
+        "by_fact_enemy_unknown": 0,
+        "by_fact_hit_me": 0,
+        "by_fact_killed_from_there": 0,
         "deaths": 15,
         "deaths_after_sighting": 0,
         "deaths_by_camper": 0,
@@ -81,6 +101,8 @@ owner-test outranged: a sniper seen beyond the weapon's band 0 ticks in 0 episod
         "deaths_by_sniper_in_covered": 0,
         "deaths_by_sniper_on_detour_walk": 0,
         "deaths_by_sniper_undetoured_in_kill_lines": 0,
+        "deaths_far": 0,
+        "deaths_far_no_shot_back": 0,
         "deaths_to_camper": 0,
         "deaths_to_camper_at_objective": 0,
         "deaths_to_sniper": 0,
@@ -111,6 +133,8 @@ owner-test outranged: a sniper seen beyond the weapon's band 0 ticks in 0 episod
         "lane_regions": 0,
         "lane_spots": 0,
         "lane_unfair": 0,
+        "no_hide": 0,
+        "peeks_dropped": 0,
         "sightings": 0,
         "sniper_kills": 0,
         "task_kept": 0,
