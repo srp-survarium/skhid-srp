@@ -472,3 +472,4 @@ engine_swap_chain_get_device	IDXGISwapChain+0x1c	-	unsigned int engine_swap_chai
 engine_dxgi_device_get_adapter	IDXGIDevice+0x1c	-	unsigned int engine_dxgi_device_get_adapter(void *device, void **adapter)	com	
 engine_adapter3_query_video_memory_info	IDXGIAdapter3+0x38	-	unsigned int engine_adapter3_query_video_memory_info(void *adapter, unsigned int node, unsigned int group, void *info)	com	
 engine_dxgi_release	IUnknown+0x8	-	unsigned int engine_dxgi_release(void *object)	com	
+engine_dxgi_get_parent	IDXGIObject+0x18	-	unsigned int engine_dxgi_get_parent(struct swap_chain *object, const void *iid, void **parent)	com	

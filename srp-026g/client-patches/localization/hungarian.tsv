@@ -4097,15 +4097,17 @@ st_srp_hud_mute_not_sent	Nincs elküldve
 st_srp_hud_muted	Chat némítva
 st_srp_hud_perf_cpu	CPU: renderelés %1$s%, játék %2$s%
 st_srp_hud_perf_frame	%1$s FPS, %2$s ms, legrosszabb képkocka %3$s ms
-st_srp_hud_perf_gpu	GPU-várakozás: %1$s%
-st_srp_hud_perf_gpu_memory	GPU-várakozás: %1$s%, videomemória %2$s/%3$s GB
+st_srp_hud_perf_gpu	Várakozás: GPU %1$s%, Present %2$s%
 st_srp_hud_perf_limit_cap	Korlát: képkockasebesség-korlát
 st_srp_hud_perf_limit_game	Korlát: CPU (játékszál)
 st_srp_hud_perf_limit_gpu	Korlát: GPU
 st_srp_hud_perf_limit_gpu_vsync	Korlát: GPU vagy függőleges szinkron
 st_srp_hud_perf_limit_memory	Korlát: megtelt a videomemória
 st_srp_hud_perf_limit_none	Korlát: nem található
+st_srp_hud_perf_limit_outside	Korlát: játékon kívüli képkockakorlát vagy vsync
 st_srp_hud_perf_limit_render	Korlát: CPU (renderelő szál)
+st_srp_hud_perf_limit_vsync	Korlát: függőleges szinkron
+st_srp_hud_perf_memory	Videomemória: %1$s/%2$s GB
 st_srp_hud_perf_ms	%1$s ms
 st_srp_hud_perf_worst	Legrosszabb %3$s mp alatt: %1$s FPS, képkocka %2$s ms
 st_srp_hud_unmute	Némítás feloldása

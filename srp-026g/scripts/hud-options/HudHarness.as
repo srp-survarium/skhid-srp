@@ -47,9 +47,10 @@ package
         // in their code's order).
         private static const PERF_TEXTS:int = 61;
         private static const PERF_KEYS:Array = ["st_srp_hud_perf_frame", "st_srp_hud_perf_cpu", "st_srp_hud_perf_gpu",
-            "st_srp_hud_perf_gpu_memory", "st_srp_hud_perf_limit_cap", "st_srp_hud_perf_limit_memory",
+            "st_srp_hud_perf_memory", "st_srp_hud_perf_limit_cap", "st_srp_hud_perf_limit_memory",
             "st_srp_hud_perf_limit_gpu", "st_srp_hud_perf_limit_gpu_vsync", "st_srp_hud_perf_limit_game",
-            "st_srp_hud_perf_limit_render", "st_srp_hud_perf_limit_none", "st_srp_hud_perf_ms", "st_srp_hud_perf_worst"];
+            "st_srp_hud_perf_limit_render", "st_srp_hud_perf_limit_none", "st_srp_hud_perf_limit_vsync",
+            "st_srp_hud_perf_limit_outside", "st_srp_hud_perf_ms", "st_srp_hud_perf_worst"];
 
         // Two teams, clan tags and names in mixed case. Names only, the allies: the clans by tag
         // (Axe, then wolf/Wolf as one), then those without a clan (Bob before bob: by id), then the bots
@@ -160,13 +161,13 @@ package
                 var readout:* = new kind();
                 readout.update([]);
                 require(!readout.visible, "perf: hidden with no values");
-                for (var code:int = 1; code <= 7; ++code)
+                for (var code:int = 1; code <= 9; ++code)
                 {
-                    readout.update([143, 70, 21, 48, 63, 31, code]);
+                    readout.update([143, 70, 21, 48, 63, 31, 40, code]);
                     require(readout.visible && readout.width < 1280 / 3,
                         "perf: " + rows[i][PERF_TEXTS] + ": without video memory, limit " + code + ": " + readout.width + " px");
                     require(readout.text.indexOf(rows[i][PERF_TEXTS + 3 + code]) >= 0, "perf: limit " + code + "'s text");
-                    readout.update([143, 70, 21, 48, 63, 31, code, 2970, 4096]);
+                    readout.update([143, 70, 21, 48, 63, 31, 40, code, 2970, 4096]);
                     require(readout.visible && readout.width < 1280 / 3,
                         "perf: " + rows[i][PERF_TEXTS] + ": with video memory, limit " + code + ": " + readout.width + " px");
                 }
@@ -178,10 +179,10 @@ package
                 for (var second:int = 0; second < 70; ++second)
                 {
                     var ago:int = 69 - second;
-                    if (ago == 20) readout.update([38, 263, 85, 40, 99, 2, 5, 2970, 4096]);
-                    else if (ago == 19 || ago == 18) readout.update([70, 143, 30, 45, 92, 4, 5, 2970, 4096]);
-                    else if (ago % 13 == 0) readout.update([150, 67, 12, 48, 60, 3, 7, 2970, 4096]);
-                    else readout.update([143, 70, 9 + ago % 4, 48, 63, 31, 3, 2970, 4096]);
+                    if (ago == 20) readout.update([38, 263, 85, 40, 99, 2, 1, 5, 2970, 4096]);
+                    else if (ago == 19 || ago == 18) readout.update([70, 143, 30, 45, 92, 4, 1, 5, 2970, 4096]);
+                    else if (ago % 13 == 0) readout.update([150, 67, 12, 48, 60, 3, 70, 9, 2970, 4096]);
+                    else readout.update([143, 70, 9 + ago % 4, 48, 63, 31, 2, 3, 2970, 4096]);
                 }
                 var worstLine:String = data.format("st_srp_hud_perf_worst", 38, 85, 60) + "\n" + rows[i][PERF_TEXTS + 8];
                 require(readout.text.indexOf(worstLine) >= 0, "perf: the minute's worst second named (" + readout.text + ")");

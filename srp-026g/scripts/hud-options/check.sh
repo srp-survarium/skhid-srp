@@ -68,10 +68,11 @@ keys = ('st_srp_hit_markers_all', 'st_srp_hide_scores_option', 'st_srp_options_h
         'st_srp_tank_autostart_option', 'st_srp_minimap_names_option', 'st_srp_key_bindings', 'st_srp_keys_movement',
         'st_srp_keys_combat', 'st_srp_keys_items', 'st_srp_keys_talk', 'st_srp_keys_interface',
         'st_srp_borderless_hint', 'st_srp_vsync_hint', 'st_srp_borderless_option', 'st_srp_perf_readout_option',
-        'st_srp_hud_perf_frame', 'st_srp_hud_perf_cpu', 'st_srp_hud_perf_gpu', 'st_srp_hud_perf_gpu_memory',
+        'st_srp_hud_perf_frame', 'st_srp_hud_perf_cpu', 'st_srp_hud_perf_gpu', 'st_srp_hud_perf_memory',
         'st_srp_hud_perf_limit_cap', 'st_srp_hud_perf_limit_memory', 'st_srp_hud_perf_limit_gpu',
         'st_srp_hud_perf_limit_gpu_vsync', 'st_srp_hud_perf_limit_game', 'st_srp_hud_perf_limit_render',
-        'st_srp_hud_perf_limit_none', 'st_srp_hud_perf_ms', 'st_srp_hud_perf_worst')
+        'st_srp_hud_perf_limit_none', 'st_srp_hud_perf_limit_vsync', 'st_srp_hud_perf_limit_outside',
+        'st_srp_hud_perf_ms', 'st_srp_hud_perf_worst')
 catalogs = (read_translations(CATALOG / f'{name}.tsv') for name, *_ in LANGUAGES)
 print(json.dumps([[catalog[k] for k in keys] for catalog in catalogs],
                  ensure_ascii=False, separators=(',', ':')))

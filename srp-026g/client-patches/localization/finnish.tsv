@@ -4097,15 +4097,17 @@ st_srp_hud_mute_not_sent	Ei lähetetty
 st_srp_hud_muted	Chat mykistetty
 st_srp_hud_perf_cpu	CPU: renderöinti %1$s%, peli %2$s%
 st_srp_hud_perf_frame	%1$s FPS, %2$s ms, huonoin kuva %3$s ms
-st_srp_hud_perf_gpu	GPU-odotus: %1$s%
-st_srp_hud_perf_gpu_memory	GPU-odotus: %1$s%, näyttömuisti %2$s/%3$s Gt
+st_srp_hud_perf_gpu	Odotus: GPU %1$s%, Present %2$s%
 st_srp_hud_perf_limit_cap	Rajoittaa: kuvanopeusraja
 st_srp_hud_perf_limit_game	Rajoittaa: CPU (pelin säie)
 st_srp_hud_perf_limit_gpu	Rajoittaa: GPU
 st_srp_hud_perf_limit_gpu_vsync	Rajoittaa: GPU tai pystytahdistus
 st_srp_hud_perf_limit_memory	Rajoittaa: näyttömuisti täynnä
 st_srp_hud_perf_limit_none	Rajoittaa: ei löytynyt
+st_srp_hud_perf_limit_outside	Rajoittaa: pelin ulkopuolinen kuvaraja tai vsync
 st_srp_hud_perf_limit_render	Rajoittaa: CPU (renderöintisäie)
+st_srp_hud_perf_limit_vsync	Rajoittaa: pystytahdistus
+st_srp_hud_perf_memory	Näyttömuisti: %1$s/%2$s Gt
 st_srp_hud_perf_ms	%1$s ms
 st_srp_hud_perf_worst	Huonoin %3$s s aikana: %1$s FPS, kuva %2$s ms
 st_srp_hud_unmute	Poista mykistys

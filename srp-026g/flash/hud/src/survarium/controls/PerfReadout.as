@@ -10,7 +10,7 @@ package survarium.controls
    // The performance readout (exe patch 285, Settings > Graphics "Performance readout";
    // docs/notes/perf-readout.md): under the fps and ping line, each second, the frame rate, the frame
    // time and the second's worst frame, how busy the render and the game threads were, how long the
-   // render waited for the GPU, the video memory used of Windows' budget (when Windows tells it), and
+   // render waited for the GPU and in Present, the video memory used of Windows' budget (when Windows tells it), and
    // what limits the frame rate; then the last 60 seconds: the worst of them in the same words (a picture
    // taken after a drop still names its cause) and a graph, a bar a second, its height the second's worst
    // frame on a fixed scale (lines at 16.7 and 33.3 ms, clamped at 50), its colour the second's limit
@@ -36,17 +36,22 @@ package survarium.controls
       // The exe's codes of the limit (perf_readout.rs Limit::hud), 1 up.
       protected static const LIMITS:Array = ["st_srp_hud_perf_limit_cap","st_srp_hud_perf_limit_memory",
          "st_srp_hud_perf_limit_gpu","st_srp_hud_perf_limit_gpu_vsync","st_srp_hud_perf_limit_game",
-         "st_srp_hud_perf_limit_render","st_srp_hud_perf_limit_none"];
+         "st_srp_hud_perf_limit_render","st_srp_hud_perf_limit_none","st_srp_hud_perf_limit_vsync",
+         "st_srp_hud_perf_limit_outside"];
+
+      // "none": the code of a limit this movie does not know.
+      protected static const NONE:uint = 7;
 
       // A bar's colour by the limit's code (1 up): the GPU's for video memory, GPU and GPU or vsync, the
-      // CPU's for the game and render threads, a neutral one for the frame rate limit and none.
+      // CPU's for the game and render threads, a neutral one for the frame rate limits (the Settings', vsync,
+      // one outside the game) and none.
       protected static const GPU:uint = 0x5AA9FF;
 
       protected static const CPU:uint = 0xFF7A45;
 
       protected static const NEITHER:uint = 0x9A9A9A;
 
-      protected static const COLOURS:Array = [NEITHER,GPU,GPU,GPU,CPU,CPU,NEITHER];
+      protected static const COLOURS:Array = [NEITHER,GPU,GPU,GPU,CPU,CPU,NEITHER,NEITHER,NEITHER];
 
       // The graph: SECONDS bars of BAR px, SCALE_MS at its top, a px a ms.
       public static const SECONDS:int = 60;
@@ -116,28 +121,31 @@ package survarium.controls
       }
 
       // values: fps, the frame time in tenths of a ms, the worst frame in ms, render %, game %, GPU wait %,
-      // the limit's code, then, when known, the video memory used and its budget in MiB; none: hidden and
-      // the seconds forgotten.
+      // in Present %, the limit's code, then, when known, the video memory used and its budget in MiB; none:
+      // hidden and the seconds forgotten.
       public function update(values:Array) : void
       {
-         if(values.length < 7)
+         if(values.length < 8)
          {
             visible = false;
             _count = 0;
             _next = 0;
             return;
          }
-         var code:uint = values[6] >= 1 && values[6] <= LIMITS.length ? values[6] : LIMITS.length;
+         var code:uint = values[7] >= 1 && values[7] <= LIMITS.length ? values[7] : NONE;
          this._worst[this._next] = values[2];
          this._fps[this._next] = values[0];
          this._limit[this._next] = code;
          _next = (this._next + 1) % SECONDS;
          _count = Math.min(this._count + 1,SECONDS);
-         var live:String = [LocalizationData.format("st_srp_hud_perf_frame",values[0],tenths(values[1]),values[2]),
+         var lines:Array = [LocalizationData.format("st_srp_hud_perf_frame",values[0],tenths(values[1]),values[2]),
             LocalizationData.format("st_srp_hud_perf_cpu",values[3],values[4]),
-            values.length >= 9 && values[8] > 0
-               ? LocalizationData.format("st_srp_hud_perf_gpu_memory",values[5],gigabytes(values[7]),gigabytes(values[8]))
-               : LocalizationData.format("st_srp_hud_perf_gpu",values[5])].join("\n") + "\n";
+            LocalizationData.format("st_srp_hud_perf_gpu",values[5],values[6])];
+         if(values.length >= 10 && values[9] > 0)
+         {
+            lines.push(LocalizationData.format("st_srp_hud_perf_memory",gigabytes(values[8]),gigabytes(values[9])));
+         }
+         var live:String = lines.join("\n") + "\n";
          var limit:String = limitText(code);
          var worst:int = this.worstSlot();
          var history:String = LocalizationData.format("st_srp_hud_perf_worst",this._fps[worst],this._worst[worst],SECONDS)
@@ -216,7 +224,7 @@ package survarium.controls
 
       protected static function limitText(code:uint) : String
       {
-         return LocalizationData.getName(LIMITS[code - 1]);
+         return LocalizationData.getName(LIMITS[(code >= 1 && code <= LIMITS.length ? code : NONE) - 1]);
       }
 
       // What it shows now.

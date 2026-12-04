@@ -4097,15 +4097,17 @@ st_srp_hud_mute_not_sent	Nicht gesendet
 st_srp_hud_muted	Chat stummgeschaltet
 st_srp_hud_perf_cpu	CPU: Rendern %1$s%, Spiel %2$s%
 st_srp_hud_perf_frame	%1$s FPS, %2$s ms, schlechtester Frame %3$s ms
-st_srp_hud_perf_gpu	Warten auf GPU: %1$s%
-st_srp_hud_perf_gpu_memory	Warten auf GPU: %1$s%, Videospeicher %2$s/%3$s GB
+st_srp_hud_perf_gpu	Warten: GPU %1$s%, Present %2$s%
 st_srp_hud_perf_limit_cap	Begrenzt durch: Bildratenlimit
 st_srp_hud_perf_limit_game	Begrenzt durch: CPU (Spiel-Thread)
 st_srp_hud_perf_limit_gpu	Begrenzt durch: GPU
 st_srp_hud_perf_limit_gpu_vsync	Begrenzt durch: GPU oder VSync
 st_srp_hud_perf_limit_memory	Begrenzt durch: Videospeicher voll
 st_srp_hud_perf_limit_none	Begrenzt durch: nichts gefunden
+st_srp_hud_perf_limit_outside	Begrenzt durch: Bildratenlimit oder VSync außerhalb des Spiels
 st_srp_hud_perf_limit_render	Begrenzt durch: CPU (Render-Thread)
+st_srp_hud_perf_limit_vsync	Begrenzt durch: VSync
+st_srp_hud_perf_memory	Videospeicher: %1$s/%2$s GB
 st_srp_hud_perf_ms	%1$s ms
 st_srp_hud_perf_worst	Am schlechtesten in %3$s s: %1$s FPS, Frame %2$s ms
 st_srp_hud_unmute	Chat freigeben

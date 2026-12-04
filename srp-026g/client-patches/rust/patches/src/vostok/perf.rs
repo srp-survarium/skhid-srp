@@ -10,6 +10,7 @@ use core::ptr::{NonNull, null_mut};
 use super::context::Context;
 use super::hook::Thread;
 use super::sync::ThreadId;
+use super::system::System;
 use crate::raw;
 
 /// CPU time a thread has run, kernel and user, in FILETIME's 100 ns.
@@ -95,17 +96,56 @@ const IID_DXGI_ADAPTER3: [u8; 16] =
 /// DXGI_MEMORY_SEGMENT_GROUP_LOCAL: the GPU's own memory.
 const SEGMENT_LOCAL: u32 = 0;
 
-/// The video memory the process uses and the budget Windows gives it, bytes.
+/// IID_IDXGIFactory, 7b7166ec-21c7-44ae-b21a-c9ae321ae369.
+const IID_DXGI_FACTORY: [u8; 16] = [0xEC, 0x66, 0x71, 0x7B, 0xC7, 0x21, 0xAE, 0x44, 0xB2, 0x1A, 0xC9, 0xAE, 0x32, 0x1A, 0xE3, 0x69];
+
+/// The swap chain the game presents through: DXGI's own (Windows' with
+/// Direct3D 11, a GPU-bound frame waiting in the event query after Present;
+/// or Wine's wined3d), or DXVK's (ours from `dxvk\`, or a Wine prefix's),
+/// whose Present waits for the frame before.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Presenter {
+    Dxgi,
+    Dxvk,
+}
+
+impl Presenter {
+    /// At `render_output.present`: the swap chain's factory (its parent) is
+    /// DXVK's when it answers an interface Windows' does not (display.rs,
+    /// IDXGIVkMonitorInfo).
+    pub fn at_present(ctx: &Context<'_>) -> Option<Presenter> {
+        // SAFETY: the context is this site's: ESI the render output, its swap
+        // chain the live one, on the render thread.
+        let chain = unsafe { raw::site::render_output_present::output(ctx)?.swap_chain() }?;
+        Some(if dxvk_factory(chain) { Presenter::Dxvk } else { Presenter::Dxgi })
+    }
+}
+
+/// Whose the budget is: Windows' own (its video memory manager) and DXVK's
+/// (Vulkan's memory budget) are measured; Wine's wined3d guesses one from
+/// its table of GPUs, which a verdict cannot go by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Budget {
+    Measured,
+    Guessed,
+}
+
+/// The video memory the process uses and the budget it is given, bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VideoMemoryUse {
     pub used: u64,
     pub budget: u64,
+    pub source: Budget,
 }
 
 /// The swap chain's adapter as an IDXGIAdapter3, kept (one reference) for
-/// the process's life: the adapter outlives a device made again.
+/// the process's life (the adapter outlives a device made again), and whose
+/// its budget is.
 #[derive(Clone, Copy)]
-pub struct VideoMemory(NonNull<c_void>);
+pub struct VideoMemory {
+    adapter: NonNull<c_void>,
+    source: Budget,
+}
 
 impl VideoMemory {
     /// At `render_output.present`: the adapter of the game's swap chain
@@ -116,6 +156,10 @@ impl VideoMemory {
         // SAFETY: the context is this site's: ESI the render output, its swap
         // chain the one Present is about to be called on, on the render thread.
         let chain = unsafe { raw::site::render_output_present::output(ctx)?.swap_chain() }?;
+        let source = match (System::running(), dxvk_factory(chain)) {
+            (System::Windows, _) | (System::Wine, true) => Budget::Measured,
+            (System::Wine, false) => Budget::Guessed,
+        };
         let mut device = null_mut();
         // SAFETY: IDXGISwapChain::GetDevice of the live swap chain with an IID
         // and a pointer's room; a device it answers is ours to release.
@@ -142,7 +186,7 @@ impl VideoMemory {
                 None => 1 << 31,
             };
             raw::engine_dxgi_release(adapter.as_ptr());
-            NonNull::new(third).filter(|_| asked & 1 << 31 == 0).map(VideoMemory)
+            NonNull::new(third).filter(|_| asked & 1 << 31 == 0).map(|adapter| VideoMemory { adapter, source })
         }
     }
 
@@ -154,9 +198,24 @@ impl VideoMemory {
         // SAFETY: IDXGIAdapter3::QueryVideoMemoryInfo of the kept adapter, node
         // 0, into the struct's room.
         let got = unsafe {
-            raw::engine_adapter3_query_video_memory_info(self.0.as_ptr(), 0, SEGMENT_LOCAL, info.as_mut_ptr().cast())
+            raw::engine_adapter3_query_video_memory_info(self.adapter.as_ptr(), 0, SEGMENT_LOCAL, info.as_mut_ptr().cast())
         };
         let word = |at: usize| u64::from(info[at]) | u64::from(info[at + 1]) << 32;
-        (got & 1 << 31 == 0 && word(0) > 0).then(|| VideoMemoryUse { used: word(2), budget: word(0) })
+        (got & 1 << 31 == 0 && word(0) > 0).then(|| VideoMemoryUse { used: word(2), budget: word(0), source: self.source })
     }
 }
+
+/// Whether the swap chain's factory (its parent) is DXVK's: it answers an
+/// interface Windows' does not (display.rs, IDXGIVkMonitorInfo).
+fn dxvk_factory(chain: raw::SwapChain) -> bool {
+    let mut factory = null_mut();
+    // SAFETY: IDXGIObject::GetParent of the live swap chain with an IID and a
+    // pointer's room; a factory it answers is ours to release.
+    let asked = unsafe { raw::engine_dxgi_get_parent(Some(chain), IID_DXGI_FACTORY.as_ptr().cast(), &mut factory) };
+    let Some(factory) = NonNull::new(factory).filter(|_| asked & 1 << 31 == 0) else { return false };
+    let dxvk = super::display::answers(factory, &super::display::DXVK_MONITOR_INFO);
+    // SAFETY: the reference GetParent gave, released once.
+    unsafe { raw::engine_dxgi_release(factory.as_ptr()) };
+    dxvk
+}
+

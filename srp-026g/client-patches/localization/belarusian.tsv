@@ -4097,15 +4097,17 @@ st_srp_hud_mute_not_sent	Не адпраўлена
 st_srp_hud_muted	Чат заглушаны
 st_srp_hud_perf_cpu	ЦП: рэндэр %1$s%, гульня %2$s%
 st_srp_hud_perf_frame	%1$s FPS, %2$s мс, горшы кадр %3$s мс
-st_srp_hud_perf_gpu	Чаканне ГП: %1$s%
-st_srp_hud_perf_gpu_memory	Чаканне ГП: %1$s%, відэапамяць %2$s/%3$s ГБ
+st_srp_hud_perf_gpu	Чаканне: ГП %1$s%, Present %2$s%
 st_srp_hud_perf_limit_cap	Абмяжоўвае: ліміт частаты кадраў
 st_srp_hud_perf_limit_game	Абмяжоўвае: ЦП (паток гульні)
 st_srp_hud_perf_limit_gpu	Абмяжоўвае: ГП
 st_srp_hud_perf_limit_gpu_vsync	Абмяжоўвае: ГП або вертыкальная сінхранізацыя
 st_srp_hud_perf_limit_memory	Абмяжоўвае: відэапамяць запоўнена
 st_srp_hud_perf_limit_none	Абмяжоўвае: не знойдзена
+st_srp_hud_perf_limit_outside	Абмяжоўвае: ліміт кадраў або vsync па-за гульнёй
 st_srp_hud_perf_limit_render	Абмяжоўвае: ЦП (паток рэндэру)
+st_srp_hud_perf_limit_vsync	Абмяжоўвае: вертыкальная сінхранізацыя
+st_srp_hud_perf_memory	Відэапамяць: %1$s/%2$s ГБ
 st_srp_hud_perf_ms	%1$s мс
 st_srp_hud_perf_worst	Горшае за %3$s с: %1$s FPS, кадр %2$s мс
 st_srp_hud_unmute	Уключыць чат
