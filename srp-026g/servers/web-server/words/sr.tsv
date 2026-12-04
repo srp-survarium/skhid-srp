@@ -725,6 +725,7 @@ Base	Baza	hunt
 Feet	Stopala	parts
 m/s	m/s	unit
 HP/s	HP/s	unit
+built in	ugrađena	regeneration
 active	aktivan
 passive	pasivan
 Damage ×{damage}, penetration ×{pierce}, before armour: lower penetration makes the armour stop more.	Šteta ×{damage}, probojnost ×{pierce}, pre oklopa: uz manju probojnost oklop zaustavlja više.
@@ -1020,8 +1021,6 @@ night	noć	weather
 before rain	pred kišu	weather
 Weathers	Vreme
 Variants	Varijante
-History since {0}.	Istorija od {0}.
-History since {0}, plus {1} earlier matches made again from their recordings, from {2} on; the matches of before {0} are not all there.	Istorija od {0}, i još {1} ranijih mečeva obnovljenih iz njihovih snimaka, od {2}; mečevi pre {0} nisu svi tu.
 
 # The wiki's camouflages and decals (src/cosmetics.rs).
 Camouflages	Kamuflaže
@@ -1094,3 +1093,9 @@ Leave at 0, as every stock gun has it. Higher makes the view jerk back at once a
 How far the gun jumps back toward you on a shot while aiming. Only what you see: the bullets do not move.	Koliko oružje pri hicu odskoči ka tebi dok nišaniš. Samo slika: meci se ne pomeraju.
 How far the sight jumps up on a shot while aiming, in degrees (negative: down). Only what you see: the bullets do not move.	Koliko nišan oružja pri hicu poskoči nagore dok nišaniš, u stepenima (negativno: nadole). Samo slika: meci se ne pomeraju.
 How far the sight jumps to the right on a shot while aiming, in degrees (negative: left). Only what you see: the bullets do not move.	Koliko nišan oružja pri hicu skoči udesno dok nišaniš, u stepenima (negativno: ulevo). Samo slika: meci se ne pomeraju.
+Supplies	Zalihe
+Every medicine, booster, grenade and trap: what it does and how many kits carry it.	Svaki lek, stimulans, granata i zamka: šta radi i koliko kompleta ga nosi.
+Medicine	Lekovi
+Boosters	Stimulansi
+Grenades and traps	Granate i zamke
+Other	Ostalo

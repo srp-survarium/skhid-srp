@@ -6,8 +6,9 @@ use std::time::Instant;
 
 use survarium::v026g::match_msgs::ServerMessage;
 use survarium::v026g::match_msgs::rules;
+use survarium::v026g::match_msgs::snapshot::{self, event};
 
-use super::afk::{Action, Presence};
+use super::afk::{Presence, RemoveReason, WatchAction};
 use super::{Game, IdleRemoved, Stage, afk, farewell_tick, send};
 
 /// A player's alive or dead is read from the newest trusted world while
@@ -16,14 +17,16 @@ use super::{Game, IdleRemoved, Stage, afk, farewell_tick, send};
 const ALIVE_FRESH_MS: u32 = 10_000;
 
 impl Game {
-    /// Each player's time without input goes on or pauses; a player idle
-    /// too long is removed.
+    /// Each player's idle and zero-activity timers go on or pause; a player
+    /// over a limit is removed.
     pub(super) fn check_idle(&mut self, now: Instant) {
         if self.afk.is_exempt() {
             return;
         }
+        let vs_bots = self.formed.kind.vs_bots();
         // Count connected human places, including dead/loading/resyncing
-        // players. A departed player and a bot do not keep enforcement on.
+        // players. A departed player and a bot do not keep enforcement on in
+        // normal PvP; bot matches always enforce on every human place (1..=N).
         let mut humans = self
             .peers
             .iter()
@@ -37,16 +40,46 @@ impl Game {
             if self.is_bot(index) {
                 continue;
             }
-            let presence = if humans <= 4 {
+            let presence = if !vs_bots && humans <= 4 {
                 Presence::Away
             } else {
                 self.presence(index, now)
             };
-            if self.afk.poll(index, presence, now) == Action::Remove {
-                self.remove_idle(index, now);
-                humans -= 1;
+            let active = vs_bots && self.has_activity(index);
+            if let WatchAction::Remove(reason) =
+                self.afk.poll_with_activity(index, presence, active, now)
+            {
+                self.remove_idle(index, reason, now);
+                humans = humans.saturating_sub(1);
             }
         }
+    }
+
+    /// Whether the player at `index` has any combat or objective activity in
+    /// the latest trusted world snapshot (kill, death, assist, battery, or
+    /// positive score).
+    fn has_activity(&self, index: usize) -> bool {
+        let Some(state) = self.state.as_ref() else {
+            return false;
+        };
+        if let Some(rules) = state.rules.as_ref()
+            && let Some(kd) = rules.kills_deaths.get(index)
+            && (kd.kills > 0 || kd.deaths > 0)
+        {
+            return true;
+        }
+        let Some(player) = state
+            .statistics
+            .as_ref()
+            .and_then(|statistics| statistics.players.get(index))
+        else {
+            return false;
+        };
+        player.total(event::KILL) > 0
+            || player.total(event::DEATH) > 0
+            || player.total(event::ASSIST) > 0
+            || player.total(event::PUT_VICTORY_ITEM_IN_CONTAINER) > 0
+            || snapshot::score(player, &self.formed.score_weights) > 0
     }
 
     /// Whether the player at `index` plays now: alive in a match in play
@@ -86,8 +119,9 @@ impl Game {
     /// (`take_quits`), and its game told it left (0xEA with its own index,
     /// as at the end), which closes the match on it. The chat is told once
     /// (`take_idle_removed`).
-    fn remove_idle(&mut self, index: usize, now: Instant) {
+    fn remove_idle(&mut self, index: usize, reason: RemoveReason, now: Instant) {
         let clock = self.clock(now);
+        let vs_bots = self.formed.kind.vs_bots();
         let place = self
             .formed
             .places
@@ -99,9 +133,14 @@ impl Game {
         if peer.stage == Stage::Gone {
             return;
         }
+        let why = match reason {
+            RemoveReason::NoInput => "gave no input in its play for the anti-AFK limit",
+            RemoveReason::ZeroActivity => {
+                "had zero combat/objective activity for the PvB zero-activity limit"
+            }
+        };
         log::info!(
-            "Match {:#x}: player {index} gave no input in its play for the anti-AFK limit; \
-             removed as a player who leaves",
+            "Match {:#x}: player {index} {why}; removed as a player who leaves",
             self.id
         );
         let message = ServerMessage::PlayerLeft {
@@ -115,6 +154,7 @@ impl Game {
                 match_id: self.id,
                 account_id,
                 name,
+                vs_bots,
             });
         }
         self.give_up(index);

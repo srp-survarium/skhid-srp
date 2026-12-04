@@ -3062,12 +3062,18 @@ fn a_private_room_is_made_by_one_request_with_its_pin_and_pool() {
         kind: PrivateKind::WithBots { size: 10 },
         pool,
     };
+    // Default SRP_PVB_MAX_TEAM_SIZE=8 refuses 10 v 10 bot rooms too.
+    assert_eq!(
+        create_in_one(&mut world, carol, &with_bots.text()),
+        [["S1;N;8;0;0"]]
+    );
+    // Raising max_team_size to 10 allows 10 v 10 bot rooms; bots fill each team to it.
+    world.core.settings.pvb.max_team_size = 10;
     let answers = create_in_one(&mut world, carol, &with_bots.text());
     let key: u32 = header(&answers[0])[KEY].parse().unwrap();
     let room = world.core.rooms.get(key).unwrap();
     assert!(room.with_bots());
     assert_eq!(room.pool, bot_maps);
-    // Its maker's size (the owner's of 2026-11-29: 10 v 10 too): bots fill each team to it.
     assert_eq!(room.spec.size, 10);
     sent_to_match(&press_start(&mut world, carol)).expect("a match");
     let setup = world.host.made.locked().last().unwrap().1.clone();

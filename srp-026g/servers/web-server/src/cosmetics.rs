@@ -609,6 +609,7 @@ mod tests {
             like: None,
             start: Vec::new(),
             form_of: None,
+            retired_for: None,
         };
         assert_eq!(premium(&decal("char_decal_art_77")), Shelf::NewPremium);
         assert_eq!(premium(&decal("char_decal_4_76")), Shelf::Flags);

@@ -1,5 +1,21 @@
 # Golden weapons
 
+> **Retired copies (the owner, 2026-12-04):** the MP-27M Lancaster, Kiparis, Uzi, Vityaz, AK-74N and
+> VSS golden copies (`*_premium`, the ones the lists name "(premium)") and the MP7A1 "Legend"
+> (`wpn_mp7_silencer_special`) are no longer in the game: `items.tsv` `retired` (`srp_retired`).
+> At every start srp makes an owned one its plain item (`items_rules::retired_items_to_plain`,
+> before the other load steps): the item keeps its id, modifications (the silver bonus too),
+> upgrades, reroll and kit places; a preset's slot takes the plain dict id. No shop, bundle, drop,
+> reward, Roulette or Arms Race hand gives one; the admin's give gives the plain item; the wiki and
+> the item tables list none. Their dictionary entries and configs stay, for old replays and worlds
+> (a match computes nothing new: no `next` row). Dry run:
+> `cargo run -p session --example retired-items -- <srp.db> <server-game-data.db>`.
+> What differed from the plain gun (they go anyway, the owner's word): since the 0.69d remodel each
+> of the six `*_premium` has its own camouflage texture (`*_camo` materials of weapons-069/weapon-modules);
+> Kiparis zoom 1.2 (plain 1.1) and a first-view hide clip; Uzi top recoil 0.8-1.0, power 0.5 (plain
+> 1.0-1.2, 0.6); AK-74N aim time 0.35 (plain 0.3); Lancaster's third-view shot clip is its idle one.
+> The Legend has the plain silenced MP7's model and numbers. The other golden copies stay.
+
 The owner's rules of 2026-10-21. Code: `survarium::v026g::golden`,
 `session::v026g::items_rules` (`craft`), `Account::add_item`; the
 data: `scripts/content-edit/weapon-stats.tsv` (`rarity`, the bonus columns), `items.tsv` (`like`, `start`); the lobby: `ItemCopies` (made of `items.tsv` at its build: movie.json `made`), `ItemFactory`,

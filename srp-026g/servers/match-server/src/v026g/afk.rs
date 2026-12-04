@@ -5,9 +5,12 @@
 //! The clock of a player runs only while it plays: alive, in a match that
 //! is in play, its game in the world and heard from. Anything else pauses
 //! it, and any input that does something starts it again from nothing. A
-//! private room's match (a PIN) watches nobody, nor does a match against
-//! bots, nor a match with the setting off: that is decided once, when the
-//! match is made ([`Watch`]).
+//! private room's match (a PIN without bots) watches nobody; a match against
+//! bots (`MatchKind::WithBots(_)`, solo PvB or private room with bots) uses
+//! its own shorter input limit (`SRP_PVB_ANTI_AFK`, default 130 s) and a
+//! mid-match zero-activity limit (`SRP_PVB_ZERO_ACTIVITY_S`, default 300 s)
+//! so AFK or passive players do not block limited bot-match slots. That is
+//! decided once, when the match is made ([`Watch`]).
 //!
 //! Only the rule is here; the match (`game/afk_watch.rs`) says what a player is
 //! doing at each poll and removes the players this names.
@@ -19,9 +22,18 @@ use survarium::v026g::match_msgs::PlayerInput;
 
 /// `SRP_ANTI_AFK` when unset: three minutes (the owner's).
 pub(crate) const DEFAULT_LIMIT: Duration = Duration::from_secs(180);
-/// The least limit the setting takes: a typo must not remove players who
+/// The least limit `SRP_ANTI_AFK` takes: a typo must not remove players who
 /// stop to look at the map.
 const LEAST_LIMIT: Duration = Duration::from_secs(60);
+/// `SRP_PVB_ANTI_AFK` when unset: 130 seconds without input in bot matches.
+pub(crate) const DEFAULT_PVB_LIMIT: Duration = Duration::from_secs(130);
+/// The least limit `SRP_PVB_ANTI_AFK` takes.
+const LEAST_PVB_LIMIT: Duration = Duration::from_secs(30);
+/// `SRP_PVB_ZERO_ACTIVITY_S` when unset: 5 minutes of alive play with zero
+/// kills, deaths, assists, batteries, and score in bot matches.
+pub(crate) const DEFAULT_PVB_ZERO_ACTIVITY: Duration = Duration::from_secs(300);
+/// The least limit `SRP_PVB_ZERO_ACTIVITY_S` takes.
+const LEAST_PVB_ZERO_ACTIVITY: Duration = Duration::from_secs(60);
 /// A game that has not shown a running simulation for this long (a hitch
 /// of its link, a resync, a slow PC that froze: `Peer::simulating_at`) is
 /// not heard, and its player's time does not count: a playing game shows
@@ -31,8 +43,8 @@ pub(crate) const HEARD_WITHIN: Duration = Duration::from_secs(2);
 /// key of the player's.
 const PER_INPUT_FLAG: u32 = 1 << 31;
 
-/// `SRP_ANTI_AFK`: `off` or `0`, or the seconds without input after which
-/// a player is removed (default 180, at least 60).
+/// An anti-AFK or zero-activity timer setting: `off` or `0`, or a duration
+/// in seconds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Setting {
     Off,
@@ -46,20 +58,45 @@ impl Default for Setting {
 }
 
 impl Setting {
+    pub fn pvb_default() -> Self {
+        Self::After(DEFAULT_PVB_LIMIT)
+    }
+
+    pub fn pvb_zero_activity_default() -> Self {
+        Self::After(DEFAULT_PVB_ZERO_ACTIVITY)
+    }
+
     pub fn parse(value: Option<&str>) -> Self {
+        Self::parse_with("SRP_ANTI_AFK", value, DEFAULT_LIMIT, LEAST_LIMIT)
+    }
+
+    pub fn parse_pvb_anti_afk(value: Option<&str>) -> Self {
+        Self::parse_with("SRP_PVB_ANTI_AFK", value, DEFAULT_PVB_LIMIT, LEAST_PVB_LIMIT)
+    }
+
+    pub fn parse_pvb_zero_activity(value: Option<&str>) -> Self {
+        Self::parse_with(
+            "SRP_PVB_ZERO_ACTIVITY_S",
+            value,
+            DEFAULT_PVB_ZERO_ACTIVITY,
+            LEAST_PVB_ZERO_ACTIVITY,
+        )
+    }
+
+    fn parse_with(name: &str, value: Option<&str>, default: Duration, least: Duration) -> Self {
         match value.map(str::trim) {
-            None | Some("") => Self::default(),
+            None | Some("") => Self::After(default),
             Some(off) if off.eq_ignore_ascii_case("off") => Self::Off,
             Some(seconds) => match seconds.parse::<u64>() {
                 Ok(0) => Self::Off,
-                Ok(seconds) => Self::After(Duration::from_secs(seconds).max(LEAST_LIMIT)),
+                Ok(seconds) => Self::After(Duration::from_secs(seconds).max(least)),
                 Err(_) => {
                     log::error!(
-                        "SRP_ANTI_AFK is `{seconds}`; it must be `off`, `0` or a number of seconds. \
+                        "{name} is `{seconds}`; it must be `off`, `0` or a number of seconds. \
                          Using {}",
-                        DEFAULT_LIMIT.as_secs()
+                        default.as_secs()
                     );
-                    Self::default()
+                    Self::After(default)
                 }
             },
         }
@@ -158,75 +195,170 @@ pub(crate) fn heard(simulating_at: Option<Instant>, now: Instant) -> bool {
     simulating_at.is_some_and(|at| now.saturating_duration_since(at) <= HEARD_WITHIN)
 }
 
-/// One player's watch: its time and its last actions.
+/// Why [`Watch`] removed a player.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RemoveReason {
+    /// No real input for the anti-AFK limit.
+    NoInput,
+    /// Alive in play for the zero-activity limit with no kills, deaths,
+    /// assists, batteries, or score.
+    ZeroActivity,
+}
+
+/// What [`Watch::poll_with_activity`] tells the match to do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum WatchAction {
+    Keep,
+    Remove(RemoveReason),
+}
+
+/// One player's watch: its idle time, its zero-activity time, and its last actions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Player {
     idle: Idle,
+    /// Alive in-play time while no combat or objective activity has been observed.
+    /// Never reset by movement or camera input; stops once `ever_active` is true.
+    quiet: Idle,
+    ever_active: bool,
     actions: u32,
 }
 
 impl Player {
     const FRESH: Self = Self {
         idle: Idle::FRESH,
+        quiet: Idle::FRESH,
+        ever_active: false,
         actions: 0,
     };
 }
 
-/// Whether a match removes idle players: decided once, when it is made.
+/// Whether a match removes idle or zero-activity players: decided once, when it is made.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Watch {
-    /// A private room's match, a match against bots (the owner's of
-    /// 2026-11-02: "it should also be fine to afk w/bots"), or the setting
-    /// off: nobody is removed.
+    /// A non-bot private room's match, or all applicable settings off: nobody is removed.
     Exempt,
     /// By place, its player's watch (a place not seen yet is fresh).
     Watched {
-        limit: Duration,
+        limit: Option<Duration>,
+        zero_activity: Option<Duration>,
         players: Vec<Player>,
     },
 }
 
 impl Watch {
-    /// The watch of a match of `kind` under the setting.
-    pub fn new(setting: Setting, kind: MatchKind) -> Self {
-        match (setting, kind) {
-            (Setting::Off, _) | (_, MatchKind::PrivateRoom | MatchKind::WithBots(_)) => {
-                Self::Exempt
-            }
-            (Setting::After(limit), MatchKind::Normal) => Self::Watched {
-                limit,
-                players: Vec::new(),
+    /// The watch of a match of `kind` under the settings.
+    pub fn new(
+        normal: Setting,
+        pvb: Setting,
+        pvb_zero_activity: Setting,
+        kind: MatchKind,
+    ) -> Self {
+        match kind {
+            MatchKind::PrivateRoom => Self::Exempt,
+            MatchKind::Normal => match normal {
+                Setting::Off => Self::Exempt,
+                Setting::After(limit) => Self::Watched {
+                    limit: Some(limit),
+                    zero_activity: None,
+                    players: Vec::new(),
+                },
             },
+            MatchKind::WithBots(_) => {
+                let limit = match pvb {
+                    Setting::Off => None,
+                    Setting::After(limit) => Some(limit),
+                };
+                let zero_activity = match pvb_zero_activity {
+                    Setting::Off => None,
+                    Setting::After(limit) => Some(limit),
+                };
+                if limit.is_none() && zero_activity.is_none() {
+                    Self::Exempt
+                } else {
+                    Self::Watched {
+                        limit,
+                        zero_activity,
+                        players: Vec::new(),
+                    }
+                }
+            }
         }
     }
 
     /// The player at `index` sent `input` (one the match took).
     pub fn input(&mut self, index: usize, input: &PlayerInput, now: Instant) {
-        let Self::Watched { limit, players } = self else {
+        let Self::Watched { limit, players, .. } = self else {
             return;
         };
         let player = player(players, index);
-        if acts(input, player.actions) {
-            player.idle = player.idle.step(Event::Input, now, *limit).0;
+        if let Some(limit) = *limit
+            && acts(input, player.actions)
+        {
+            player.idle = player.idle.step(Event::Input, now, limit).0;
         }
         player.actions = input.actions;
     }
 
-    /// The match looks at the player at `index`.
+    /// The match looks at the player at `index` (convenience wrapper with no activity).
+    #[cfg(test)]
     pub fn poll(&mut self, index: usize, presence: Presence, now: Instant) -> Action {
-        let Self::Watched { limit, players } = self else {
-            return Action::Keep;
-        };
-        let player = player(players, index);
-        let (idle, action) = player.idle.step(Event::Poll(presence), now, *limit);
-        player.idle = idle;
-        action
+        match self.poll_with_activity(index, presence, false, now) {
+            WatchAction::Keep => Action::Keep,
+            WatchAction::Remove(_) => Action::Remove,
+        }
     }
 
-    /// A game connected for the place at `index`: its player starts fresh.
+    /// The match looks at the player at `index`, together with whether any
+    /// combat/objective activity (kill, death, assist, battery, or score) is
+    /// present in the latest trusted snapshot.
+    pub fn poll_with_activity(
+        &mut self,
+        index: usize,
+        presence: Presence,
+        has_activity: bool,
+        now: Instant,
+    ) -> WatchAction {
+        let Self::Watched {
+            limit,
+            zero_activity,
+            players,
+        } = self
+        else {
+            return WatchAction::Keep;
+        };
+        let player = player(players, index);
+        if has_activity {
+            player.ever_active = true;
+        }
+        if let Some(limit) = *limit {
+            let (idle, action) = player.idle.step(Event::Poll(presence), now, limit);
+            player.idle = idle;
+            if action == Action::Remove {
+                player.quiet = Idle::Removed;
+                return WatchAction::Remove(RemoveReason::NoInput);
+            }
+        }
+        if let Some(zlimit) = *zero_activity
+            && !player.ever_active
+        {
+            let (quiet, action) = player.quiet.step(Event::Poll(presence), now, zlimit);
+            player.quiet = quiet;
+            if action == Action::Remove {
+                player.idle = Idle::Removed;
+                return WatchAction::Remove(RemoveReason::ZeroActivity);
+            }
+        }
+        WatchAction::Keep
+    }
+
+    /// A game connected for the place at `index`: its input-idle clock starts fresh,
+    /// while any accumulated zero-activity play time is preserved so reconnecting
+    /// cannot reset the mid-match engagement check.
     pub fn restart(&mut self, index: usize) {
         if let Self::Watched { players, .. } = self {
-            *player(players, index) = Player::FRESH;
+            let player = player(players, index);
+            player.idle = Idle::FRESH;
+            player.actions = 0;
         }
     }
 
@@ -392,7 +524,12 @@ mod tests {
     #[test]
     fn the_watch_counts_only_inputs_that_act() {
         let start = Instant::now();
-        let mut watch = Watch::new(Setting::default(), MatchKind::Normal);
+        let mut watch = Watch::new(
+            Setting::default(),
+            Setting::pvb_default(),
+            Setting::pvb_zero_activity_default(),
+            MatchKind::Normal,
+        );
         for at in 0..=170 {
             assert_eq!(
                 watch.poll(0, Presence::Playing, secs(start, at)),
@@ -406,7 +543,12 @@ mod tests {
             Action::Remove
         );
 
-        let mut watch = Watch::new(Setting::default(), MatchKind::Normal);
+        let mut watch = Watch::new(
+            Setting::default(),
+            Setting::pvb_default(),
+            Setting::pvb_zero_activity_default(),
+            MatchKind::Normal,
+        );
         for at in 0..=170 {
             watch.poll(1, Presence::Playing, secs(start, at));
         }
@@ -423,14 +565,39 @@ mod tests {
     }
 
     #[test]
-    fn a_private_room_a_match_against_bots_or_the_setting_off_removes_nobody() {
+    fn a_private_room_or_the_setting_off_removes_nobody() {
         let start = Instant::now();
         for mut watch in [
-            Watch::new(Setting::default(), MatchKind::PrivateRoom),
-            Watch::new(Setting::default(), MatchKind::WithBots(BotsFrom::Play)),
-            Watch::new(Setting::default(), MatchKind::WithBots(BotsFrom::Room)),
-            Watch::new(Setting::Off, MatchKind::Normal),
-            Watch::new(Setting::Off, MatchKind::PrivateRoom),
+            Watch::new(
+                Setting::default(),
+                Setting::pvb_default(),
+                Setting::pvb_zero_activity_default(),
+                MatchKind::PrivateRoom,
+            ),
+            Watch::new(
+                Setting::default(),
+                Setting::Off,
+                Setting::Off,
+                MatchKind::WithBots(BotsFrom::Play),
+            ),
+            Watch::new(
+                Setting::default(),
+                Setting::Off,
+                Setting::Off,
+                MatchKind::WithBots(BotsFrom::Room),
+            ),
+            Watch::new(
+                Setting::Off,
+                Setting::pvb_default(),
+                Setting::pvb_zero_activity_default(),
+                MatchKind::Normal,
+            ),
+            Watch::new(
+                Setting::Off,
+                Setting::Off,
+                Setting::Off,
+                MatchKind::PrivateRoom,
+            ),
         ] {
             assert!(watch.is_exempt());
             for at in 0..=3_600 {
@@ -440,13 +607,114 @@ mod tests {
                 );
             }
         }
-        assert!(!Watch::new(Setting::default(), MatchKind::Normal).is_exempt());
+        assert!(
+            !Watch::new(
+                Setting::default(),
+                Setting::pvb_default(),
+                Setting::pvb_zero_activity_default(),
+                MatchKind::Normal,
+            )
+            .is_exempt()
+        );
+        assert!(
+            !Watch::new(
+                Setting::default(),
+                Setting::pvb_default(),
+                Setting::pvb_zero_activity_default(),
+                MatchKind::WithBots(BotsFrom::Play),
+            )
+            .is_exempt()
+        );
+        assert!(
+            !Watch::new(
+                Setting::default(),
+                Setting::pvb_default(),
+                Setting::pvb_zero_activity_default(),
+                MatchKind::WithBots(BotsFrom::Room),
+            )
+            .is_exempt()
+        );
+    }
+
+    #[test]
+    fn pvb_enforces_shorter_input_limit_and_zero_activity_limit_for_play_and_room() {
+        let start = Instant::now();
+        for kind in [
+            MatchKind::WithBots(BotsFrom::Play),
+            MatchKind::WithBots(BotsFrom::Room),
+        ] {
+            // 130 s without input removes with NoInput.
+            let mut watch = Watch::new(
+                Setting::default(),
+                Setting::pvb_default(),
+                Setting::pvb_zero_activity_default(),
+                kind,
+            );
+            for at in 0..=129 {
+                assert_eq!(
+                    watch.poll_with_activity(0, Presence::Playing, false, secs(start, at)),
+                    WatchAction::Keep
+                );
+            }
+            assert_eq!(
+                watch.poll_with_activity(0, Presence::Playing, false, secs(start, 130)),
+                WatchAction::Remove(RemoveReason::NoInput)
+            );
+
+            // Periodic movement/camera inputs prevent NoInput, but 300 s of
+            // zero combat/objective activity removes with ZeroActivity.
+            let mut watch = Watch::new(
+                Setting::default(),
+                Setting::pvb_default(),
+                Setting::pvb_zero_activity_default(),
+                kind,
+            );
+            let mut keys = 0x1;
+            for at in 0..=299 {
+                if at % 30 == 0 {
+                    keys ^= 0x20;
+                    watch.input(0, &input([0; 4], keys), secs(start, at));
+                }
+                assert_eq!(
+                    watch.poll_with_activity(0, Presence::Playing, false, secs(start, at)),
+                    WatchAction::Keep
+                );
+            }
+            assert_eq!(
+                watch.poll_with_activity(0, Presence::Playing, false, secs(start, 300)),
+                WatchAction::Remove(RemoveReason::ZeroActivity)
+            );
+
+            // Once any activity is observed, zero-activity kick is disarmed for the match.
+            let mut watch = Watch::new(
+                Setting::default(),
+                Setting::pvb_default(),
+                Setting::pvb_zero_activity_default(),
+                kind,
+            );
+            let mut keys = 0x1;
+            for at in 0..=600 {
+                if at % 30 == 0 {
+                    keys ^= 0x20;
+                    watch.input(0, &input([0; 4], keys), secs(start, at));
+                }
+                assert_eq!(
+                    watch.poll_with_activity(0, Presence::Playing, at >= 200, secs(start, at)),
+                    WatchAction::Keep
+                );
+            }
+        }
     }
 
     #[test]
     fn a_game_connected_again_starts_fresh() {
         let start = Instant::now();
-        let mut watch = Watch::new(Setting::default(), MatchKind::Normal);
+        let mut watch = Watch::new(
+            Setting::default(),
+            Setting::pvb_default(),
+            Setting::pvb_zero_activity_default(),
+            MatchKind::Normal,
+        );
         for at in 0..=170 {
             watch.poll(0, Presence::Playing, secs(start, at));
         }
@@ -477,5 +745,24 @@ mod tests {
         );
         assert_eq!(Setting::parse(Some("5")), Setting::After(LEAST_LIMIT));
         assert_eq!(Setting::parse(Some("soon")), Setting::After(DEFAULT_LIMIT));
+
+        assert_eq!(
+            Setting::parse_pvb_anti_afk(None),
+            Setting::After(DEFAULT_PVB_LIMIT)
+        );
+        assert_eq!(Setting::parse_pvb_anti_afk(Some("off")), Setting::Off);
+        assert_eq!(
+            Setting::parse_pvb_anti_afk(Some("10")),
+            Setting::After(LEAST_PVB_LIMIT)
+        );
+        assert_eq!(
+            Setting::parse_pvb_zero_activity(None),
+            Setting::After(DEFAULT_PVB_ZERO_ACTIVITY)
+        );
+        assert_eq!(Setting::parse_pvb_zero_activity(Some("0")), Setting::Off);
+        assert_eq!(
+            Setting::parse_pvb_zero_activity(Some("15")),
+            Setting::After(LEAST_PVB_ZERO_ACTIVITY)
+        );
     }
 }

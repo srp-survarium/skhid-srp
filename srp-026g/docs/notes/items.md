@@ -22,9 +22,14 @@ The code: `crates/survarium/src/v026g/modifications.rs` (data),
 PROVEN by the data:
 
 - A modification's `type_mask` (41 characters) has one character set: its
-  **type**, 1..=40. Five strengths share a type (ids `xxx0`..`xxx4`) with
-  `drop_weight` 10, 8, 6.4, 5.12, 4.096. `type_requirements_mask` equals
-  `type_mask` in every row.
+  **type**, 1..=40. In srp's data three strengths share a rolled type
+  (the owner, 2026-12-04): its three highest distinct values, ids kept
+  (`xxx2`..`xxx4`; `xxx1`, `xxx3`, `xxx4` for Armor, movement speed, weight
+  limit and back armour), `drop_weight` 10, 8, 6.4 (`three-grades-1.json`,
+  `max-bonus.md`). The stock data has five (`xxx0`..`xxx4` at 10, 8, 6.4,
+  5.12, 4.096). Reliability (types 10 and 32) is gone from srp's data
+  (`reliability-removed.md`). `type_requirements_mask` equals `type_mask` in
+  every row.
 - **An item's mask is one character shorter: its character `j` is type
   `j + 1`.** Only so do bolt-action rifles (`1110111…`) get "chamber a
   round" (type 6) and no rate of fire (type 4), automatic ones the other
@@ -117,7 +122,7 @@ own timer; `ItemControlPanel` shows `rerollTime / 60` minutes). srp sends
 | `46 05` | u32 active kit, **u32 host item, u32 cosmetic item**, u64 value | the decal editor 0x263950; the client then finds the host and the cosmetic's record and writes the value itself (0x270A1A..0x270AC6); patch 207 sends it for a second sight's side (`srp_set_upgrade_value`, client_patch.md 3.111) |
 | `46 06` | u32 item | `item_reroll_opened` |
 | `46 07` | u32 item, u32 modification id (`item.mods[index]`), **bool gold** | `reroll_item_modifier(item, index, money type)` |
-| `46 08` | u32 item, u32 old modification id, **u32 the place of the choice (0..2)**; srp's window sends 3 to keep the old one ([reroll-keep-old.md](reroll-keep-old.md)) | `modifier_choosed(item, index, modifiersList2.selectedIndex)`: the third is an index into the three offered, not an id |
+| `46 08` | u32 item, u32 old modification id, **u32 the place of the choice (0..2, among those offered)**; srp's window sends 3 to keep the old one ([reroll-keep-old.md](reroll-keep-old.md)) | `modifier_choosed(item, index, modifiersList2.selectedIndex)`: the third is an index into those offered, not an id |
 | `46 09` | **u32 item, u32 donor item, bool gold** | `craft_item(slot1.itemId, slot2.itemId, premium)` |
 | `46 0B` | u32 item | srp's own: the lobby movie's `srp_switch_form(item)`, sent by patch 276 (client_patch.md §3.127); the item switched to its other form ([visor-switch.md](visor-switch.md)), answered with the account |
 | `47 03` | u32 item, u8 kind, u32 kit item if kind 2 | as before |
@@ -129,7 +134,7 @@ own timer; `ItemControlPanel` shows `rerollTime / 60` minutes). srp sends
 | 01 | u32 host, u32 cosmetic, u8 slot, u64 value, bool detach_first | `detach_first` takes **the cosmetic** off the first item of the inventory holding it (0x275589 → 0x275220 with the second u32), not the host's upgrades; with patch 30, off the host (§6). Both items must be in the inventory or nothing is done; with `detach_first` 0 the cosmetic stays on any other item holding it |
 | 02 | u32 cosmetic; **u32 host** with patch 30 (§6) | the stock client takes it off the first item of the inventory holding it (find_if 0x277CF0); patch 30 off the host named |
 | 06 | u32 item, **u32 regular_cost, u32 premium_cost**, bool more; if more: **u32 the modification changed before, u32 reroll_time** | 0x2757CC → 0x29F430 → `root.fill_item_reroll_data {reroll_time, regular_cost, premium_cost, modifiers[]}`; each modifier gets `was_rerolled_before = (id == that u32)` and `reroll_available = state 0 and (none changed before or this one)` (0x29FC8D..0x29FD1A). The item must be in the inventory (no check, 0x29F58B) |
-| 07 | u32 item, 3 × u32 modification, u32 reroll_time | each is looked up as a modification (0x29F680 → 0x229FD0): an unknown id crashes. `item.reroll_time` is set |
+| 07 | u32 item, 3 × u32 modification, u32 reroll_time | an id of -1 (0xFFFFFFFF) is skipped (0x29F6A9, 0x29F6C6, 0x29F6E3), so the window gets one to three; each other is looked up as a modification (0x29F680 → 0x229FD0): an unknown id crashes. `item.reroll_time` is set. srp sends -1 in the places an offer of fewer leaves |
 | 08 | u32 item, u32 old, u32 new, **u32 regular_cost, u32 premium_cost, u32 reroll_time** | the client replaces old by new in the inventory and the kit copies, then fills the window again with `new` as the one changed before (0x2759F0..0x275A16) |
 | 09 | u8 mode, u32 item; **mode 0xFE ends here**; else u32 consumed item; if mode ≠ 0: u32 modification | 0x275A31: for 0xFE nothing more is read (the earlier note had a modification id; wrong). Mode 1 adds, another non-zero mode removes. The window shows **the consumed item's dictionary entry** as the upgraded item (0x275B84 → 0x29F770 `dict_id`) and the modification from its table |
 
@@ -186,17 +191,16 @@ srp's reading of what only the server knew:
 |---|---|
 | an item gets modifications of the types its mask names, one of a type, by `drop_weight` | LIKELY |
 | a dropped weapon or armour of rarity `n` gets `n` modifications | LIKELY (the rank shown is their count) |
-| a reroll offers three that fit in the replaced one's place (its own type too, another strength): of different types while the item has them, then other strengths of those, so an item of few types (a backpack, a balaclava) is offered three too | [srp] |
+| a reroll offers three that fit in the replaced one's place (its own type too, another strength): of different types while the item has them, then other strengths of those; fewer when the item has fewer (with three grades a type, an item that holds all three of its types has two: the owner, 2026-12-04), refused with none | [srp] |
 | the payment is taken when the three are offered, whatever is chosen, the old one kept too; an offer not chosen is kept (saved) and shown again when the window opens | [srp] |
 | every change of an item costs the same: the level's price, `reroll_modificator_multiplicator` (1.1) not used (until then each change made the next 1.1 times dearer, a GUESS) | the owner's rule of 2026-10-25 ([flat-reroll.md](flat-reroll.md)) |
 | the donor must be another of the same item | LIKELY (the result window shows the donor's dictionary entry as the upgraded item); a golden weapon and its plain weapon count as the same item ([srp], the owner's rule of 2026-10-21, [golden_weapons.md](golden_weapons.md)), and so do a premium armour piece and its plain piece (2026-10-22, [premium_armour.md](premium_armour.md)) |
 | the craft's chance row is `rank(item) - rank(donor)`; success, then failure, then nothing | PROVEN for the row (the UI indexes it so); the roll is the server's |
 | a gained modification is rolled as a drop's | [srp] |
 | a failure takes no modification: it does what "nothing" does (price and donor spent, the item as it was); 0x9B sends every failure chance as 0 and the window shows no failure row | the owner's rule of 2026-10-23 ([craft-menu.md](craft-menu.md)) |
-| no roll (a drop, an upgrade, a reroll's offer) gives a modification that only changes wear ("reliability"); owned ones stay; masks may roll Armor, oxygen packs Weight limit and Energy costs, the Pilgrim container Energy costs, so every item rolls three types or more | the owner's rule of 2026-10-23 ([no-reliability-roll.md](no-reliability-roll.md), `third-mod-1.json`) |
+| reliability (it only changed wear) is gone from the data and every mask, an owned one another kind at the load; masks may roll Armor, oxygen packs Weight limit and Energy costs, the Pilgrim container Energy costs, so every item rolls three types or more | the owner's rule of 2026-10-23 ([reliability-removed.md](reliability-removed.md), `third-mod-1.json`) |
 | a defect slot opens under its first `condition`; its chance goes from the first `probability` there to the second at condition 0 | LIKELY; srp rolls no defect (no wear, no repair: the owner, 2026-11-08) |
 | a defect needs its type in `available_defects_mask` and, with `required_modifications`, such a modification on the item (a default counts) | LIKELY; not used |
-| wear is multiplied by `1 + value` of the item's "reliability" modifications | LIKELY; no wear |
 | the kit's items' `money_bonus` / `experience_bonus` / `reputation_bonus` (modifications 1230..1280, defaults of the premium items) add that share to a match's pay, shown in the screen's "premium items" column | LIKELY for the meaning; that the three bytes of the column are percents is GUESS |
 | any camouflage goes on any vest or trousers | [srp]: the data pairs none |
 | a weapon's decal in slot 0 (one, with `decal_available`: the client keeps three upgrades an item), its camouflage in 2, its scope in 3 | [srp] (`weapon-camo.md`; client patches 44, 45 and 47 bake and place them) |

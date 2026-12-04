@@ -170,4 +170,11 @@ mod tests {
         rows.sort_by(SoloRank::order);
         assert_eq!(rows.map(|row| row.place), [3, 2, 1, 0]);
     }
+
+    /// The rule crate holds Artifact Hunt's reach as a number of its own (it has no Cargo
+    /// dependency, see its `lib.rs`): the two stay one number.
+    #[test]
+    fn the_take_reaches_as_far_as_artifact_hunts() {
+        assert_eq!(catch_battery_rule::REACH.to_bits(), artefact_hunt_rule::REACH.to_bits());
+    }
 }

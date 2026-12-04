@@ -462,7 +462,8 @@ other reference to either).
 ## Quiet steps (patch 259)
 
 The owner (2026-11-29): a rolled bonus of boots, "your footsteps are heard 5/10/15 % less far away";
-five strengths, 5, 7.5, 10, 12.5 and 15 % (1410-1414, `srp_quiet_steps_modifier`, srp's own modifier:
+five strengths, 5, 7.5, 10, 12.5 and 15 % (1410-1414; three since 2026-12-04, 10, 12.5 and 15 %,
+1412-1414, `three-grades-1.json`; `srp_quiet_steps_modifier`, srp's own modifier:
 `srp-modifiers.md`; the rows: `built-in-bonuses.md`, "Rolled kinds of srp's").
 
 ### How far a step is heard (PROVEN, the original exe)

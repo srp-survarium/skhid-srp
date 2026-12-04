@@ -9,41 +9,100 @@ release that made it what it is now.
 
 ---
 
-## 3 Dec, 00:10 — TODO: the owner's words (update required)
+## 3 Dec, 08:29 — Game update 82 (update required)
 
-<!-- Revision 81 (026g-rev81), released 2026-12-03 00:10 UTC. To be worded for players; what it shipped: -->
+<!-- Revision 82 (026g-rev82), released 2026-12-03 08:29 UTC. -->
 
-- TODO: #3065 Publish revision 80 player notes in English, Ukrainian and Russian
-- TODO: #3063 Document the default live release workflow
-- TODO: #3067 Restore retail default camouflage textures for ported armour
-- TODO: #3068 2xTAA: stop weapon-edge ghosting and retain detail during pans
-- TODO: #3071 Reset oxygen tank state on replayed kit changes
-- TODO: #3070 Wiki simulators: the custom gun's fields say what they do
-- TODO: #3066 Self-test after rev80: two wrong vtables.tsv vtables, check 46 with the main menu's exit
-- TODO: #3077 Keep Freeze Tag thaw movement deterministic across rollback
-- TODO: #3078 Stabilize contact shadows beside thin rails during camera rotation
-- TODO: #1411 Room chat: match all-chat kept, last lines at match start, no joins/leaves
-- TODO: #3069 Keeper helmet (closed) and the lobby's visor switch (1820, keeper-closed@6, patch 276)
-- TODO: #3082 re-kit: base_player's vtable and apply_new_input's exact early-outs
-- TODO: #3085 Patch 167: key a bullet by its id (hit markers still shown through walls)
-- TODO: #3089 Content: the exoskeleton helmets with a knit neck under them (exo-helmet-neck@1)
-- TODO: #3087 Patch 175: a wall costs a bullet less, k = 1 - q³(2 - q), never above the original
-- TODO: #3081 re-kit 0.26g: the input merge's half adds and the relayed-times list's allocator
-- TODO: #3079 Desync capture: no limit a match; a game whose split healed cools down 15 s
-- TODO: #3091 Full Recovery replaces Supply Pocket; Metabolism 3 × 0.5 s; faster regeneration
-- TODO: #3103 Regeneration pace: body to 50 % in 8 s, pain 4 s with the full build
-- TODO: #3086 Match server: resync at once on a disagreement that stands on a relay the game missed
-- TODO: #3102 Patch 277: a buffer's bytes go into the geometry pool without a GPU wait
-- TODO: #3104 Calculator: Full Recovery, and bonuses with a half percent
-- TODO: #3105 FFA: Catch the Battery (mode 19)
-- TODO: #3106 Catch the Battery: the Unicorn check of patch 270
-- TODO: #3107 Wiki decals: Skhid's pictures on a Premium shelf of their own, not on Flags
-- TODO: #3088 Lobby: possible modifiers beside the modification and upgrade windows
-- TODO: #3092 Lobby search: the bonus words from BonusOrder.tsv
-- TODO: #3097 Derived tables made at build: lobby module/copy/second-sight tables, calculator mod icons
-- TODO: #3096 Texts: numbers of the game data from the game data
-- TODO: #3110 Content type check: regeneration_timeout may turn float
-- TODO: #3111 New account: Metabolism 3 points, as its three ranks
+### English
+
+* **FFA: Catch the battery** is now **FFA: Catch the artifact**.
+-# Holding the battery felt too restrictive. The artifact from Artifact Hunt is way less so.
+* Backpacks no longer roll regeneration; a rolled regeneration on your backpacks became **Ammo crate refill time**. New modifiers rollable on backpacks: back armor, ammo crate refill time, backpedal speed, explosion damage.
+* **Rations** start regeneration 1 s sooner (was 2 s) and no longer heal to full.
+* Slight regeneration bonuses nerf.
+* Yellow medkit heals 100% of pain.
+* Green medkit gives the painkiller effect for 10 s after its heal.
+* Fixed the wobble with 2xTAA.
+
+### Українська
+
+* **FFA: Злови батарею** тепер **FFA: Злови артефакт**.
+-# Тримати батарею було надто обмежливо. З артефактом із Полювання на артефакти значно вільніше.
+* Рюкзаки більше не отримують регенерацію; регенерація на ваших рюкзаках стала **Часом поповнення з ящика боєприпасів**. Нові модифікатори, які можуть випасти на рюкзаках: броня спини, час поповнення з ящика боєприпасів, швидкість руху назад, шкода від вибухів.
+* **Сухпайок** запускає регенерацію на 1 с раніше (було 2 с) і більше не лікує повністю.
+* Трохи послаблено бонуси регенерації.
+* Жовта аптечка знімає 100% болю.
+* Зелена аптечка дає ефект знеболювального на 10 с після лікування.
+* Виправлено тремтіння картинки з 2xTAA.
+
+### Русский
+
+* **FFA: Поймай батарею** теперь **FFA: Поймай артефакт**.
+-# Держать батарею было слишком ограничивающе. С артефактом из Охоты за артефактами гораздо свободнее.
+* Рюкзаки больше не получают регенерацию; регенерация на ваших рюкзаках стала **Временем пополнения из ящика боеприпасов**. Новые модификаторы, которые могут выпасть на рюкзаках: броня спины, время пополнения из ящика боеприпасов, скорость движения назад, урон от взрывов.
+* **Сухпаёк** запускает регенерацию на 1 с раньше (было 2 с) и больше не лечит полностью.
+* Немного ослаблены бонусы регенерации.
+* Жёлтая аптечка снимает 100% боли.
+* Зелёная аптечка даёт эффект обезболивающего на 10 с после лечения.
+* Исправлено дрожание картинки с 2xTAA.
+
+## 3 Dec, 00:10 — Game update 81 (update required)
+
+<!-- Revision 81 (026g-rev81), released 2026-12-03 00:10 UTC. -->
+
+### English
+
+* Added new **FFA: Catch the battery** mode. Wins the player who holds the battery in hands the longest.
+* **Full Recovery** skill to replace **Supply Pocket** in medical tree.
+* Fixed multiple resync issues.
+* Fixed multiple freezes.
+* UI/UX improvements to show rollable modifiers.
+* The keeper helmet can close its visor.
+* Tried again to fix the ghosting with 2xTAA.
+* Hitmarkers are not seen through the walls (third attempt)
+* Walls are a bit more easy to penetrate.
+* Faster health regeneration:
+  * it starts 5.5 s after a hit (was 8 s);
+  * the body heals to 50 % in 8 s (was 16.7 s); pain fully in 10 s;
+  * regeneration modifiers on equipment are +12.5–37.5 % (were +5–15 %);
+  * **Metabolism**: 3 points of −0.5 s each (was 4 of −1 s);
+  * a full regeneration build (Metabolism, **Rations**, three +37.5 % items, **Full Recovery**) starts healing 2 s after a hit, heals the body fully in 6.4 s and pain in 4 s.
+
+### Українська
+
+* Додано новий режим **FFA: Злови батарею**. Перемагає гравець, який найдовше тримає батарею в руках.
+* Навичка **Повне відновлення** замінює **Кишеню для припасів** у медичному дереві.
+* Виправлено низку проблем із ресинхронізацією.
+* Виправлено низку фризів.
+* Покращено інтерфейс: тепер видно, які модифікатори можуть випасти.
+* Шолом **"Хранитель"** тепер може опускати забрало.
+* Ще одна спроба виправити шлейфи з 2xTAA.
+* Хітмаркери більше не видно крізь стіни (третя спроба).
+* Стіни трохи легше пробивати.
+* Швидша регенерація здоров'я:
+  * вона починається через 5,5 с після влучання (було 8 с);
+  * тіло відновлюється до 50 % за 8 с (було 16,7 с); біль повністю за 10 с;
+  * модифікатори регенерації на спорядженні +12,5–37,5 % (було +5–15 %);
+  * **Метаболізм**: 3 очки по −0,5 с (було 4 по −1 с);
+  * повна збірка на регенерацію (Метаболізм, **Сухпайок**, три предмети по +37,5 %, **Повне відновлення**) починає лікування через 2 с після влучання, відновлює тіло повністю за 6,4 с, а біль за 4 с.
+
+### Русский
+
+* Добавлен новый режим **FFA: Поймай батарею**. Побеждает игрок, который дольше всех держит батарею в руках.
+* Навык **Полное восстановление** заменяет **Карман для припасов** в медицинском дереве.
+* Исправлен ряд проблем с ресинхронизацией.
+* Исправлен ряд фризов.
+* Улучшен интерфейс: теперь видно, какие модификаторы могут выпасть.
+* Шлем **"Хранитель"** теперь может опускать забрало.
+* Ещё одна попытка исправить шлейфы с 2xTAA.
+* Хитмаркеры больше не видны сквозь стены (третья попытка).
+* Стены стало немного легче пробивать.
+* Более быстрая регенерация здоровья:
+  * она начинается через 5,5 с после попадания (было 8 с);
+  * тело восстанавливается до 50 % за 8 с (было 16,7 с); боль полностью за 10 с;
+  * модификаторы регенерации на снаряжении +12,5–37,5 % (было +5–15 %);
+  * **Метаболизм**: 3 очка по −0,5 с (было 4 по −1 с);
+  * полная сборка на регенерацию (Метаболизм, **Сухпаёк**, три предмета по +37,5 %, **Полное восстановление**) начинает лечение через 2 с после попадания, восстанавливает тело полностью за 6,4 с, а боль за 4 с.
 
 ## 2 Dec, 09:44 — Game update 80 (update required)
 

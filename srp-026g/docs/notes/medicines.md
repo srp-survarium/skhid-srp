@@ -63,8 +63,11 @@ correctly derived rates; medicine cards calculate total / pool maximum.
 - All five stand on their own: none better than another in everything.
 - One table for all of them ("we can just rebuild it completely for all items").
 - Yellow heals intoxication and radiation, always completely; gradually is fine.
+- Arms and legs: the green Black Market Medkit heals 10 % of them since 2026-12-04 (the owner: "buff black market medkit, it should heal arms/legs by 10%"; was 0).
 - Pain (the owner, 2026-10-31): orange 40 %, blue and yellow 50 %, green 100 %, bandages 35 %.
-  Yellow 100 % since 2026-12-03 ("buff yellow medkit to give 100% pain heal too").
+  Orange 100 % since 2026-12-03 ("Orange medkit heals 100% of pain", "yellow one should be left as
+  is"): the owner's "buff yellow medkit to give 100% pain heal too" meant the orange one, so the
+  yellow's 100 % of revision 82 is 50 % again.
 - A bullet hit stops a drug's use or its healing: an exe patch of its own (patch 84,
   `drug-interrupt.md`), for every drug.
 
@@ -73,7 +76,7 @@ correctly derived rates; medicine cards calculate total / pool maximum.
 The numbers are content-edit's `scripts/content-edit/medicines.tsv` (the one source: `make_pack.py`
 reads them too); `scripts/medicines/medicines.tsv` holds each one's ids, keys, icon and seller.
 
-- What each wins at: bandages light, cheap, a bit of everything; orange the full heal with some pain;
+- What each wins at: bandages light, cheap, a bit of everything; orange the full heal with the pain;
   blue a big heal in 1 s; green the full pain cure with the painkiller's effect after it; yellow
   the full heal that cures
   intoxication and radiation.
@@ -84,8 +87,9 @@ reads them too); `scripts/medicines/medicines.tsv` holds each one's ids, keys, i
   The constructor converts it to a rate; the tick applies rate x elapsed seconds.
   Pools: body 1.0, head 0.4, each arm and leg 0.5, pain 1.0, infection 1.0.
 - A full heal needs at least the pool's maximum as its total. Partial heals are
-  that share of the maximum: bandages' 35% body = 0.35; orange's 40% pain = 0.4
-  over three seconds; yellow's 100% pain = 1 over three seconds (0.5 until 2026-12-03).
+  that share of the maximum: bandages' 35% body = 0.35; orange's 100% pain = 1
+  over three seconds (0.4 until 2026-12-03); yellow's 50% pain = 0.5 over three seconds (1 in
+  revision 82).
 - The immutable base pack supplies the medicine configs. The manifest's later
   `scripts/content-edit/medicines.tsv` edit applies the authoritative amounts
   and cards, so retuning that table does not require rebuilding the base pack.
@@ -108,8 +112,12 @@ reads them too); `scripts/medicines/medicines.tsv` holds each one's ids, keys, i
 - Sellers: a config's `parameters/faction` (the coloured ones); srp sells a supply whose config
   names a faction from that faction, as gear (`prices.rs`); no stock supply names one. The bandages
   and the Medikit stay the Scavengers' (`scripts/content-edit/shop.tsv`).
-- The match changes: the Medikit's pain heal (`simulation_changes.tsv` row 40). The new items
-  change no older game (none has one).
+- The match changes: the Medikit's pain heal (`simulation_changes.tsv` row 40; all of it, `next`).
+  The new items change no older game (none has one).
+- The bots carry the Medikit (`bots/stock.rs`) and reckon its pain heal (`bots/plays/heal.rs` `ITEMS`,
+  the bench stand-in's `MEDKIT_PAIN_TOTAL`): 1 since 2026-12-03, so a bot reckons a Medikit to leave
+  no pain: it no longer presses the bandages after one for the pain, and of the items that answer its
+  need it takes the Medikit where the others would leave pain (`choose_of` ranks by the need left).
 
 ## Intoxication and radiation (PROVEN in the data and the exe's tables)
 
@@ -199,7 +207,8 @@ painkiller effect, the difference is that you don't get painkiller bonuses from 
   Potent Painkiller 3): 19 % (21.7 %), not 20 % (23 %). Numb Legs and Unflinching follow the
   painkiller alone (`Relieved`, each source told apart). Two painkillers cannot run at once (one
   item, the press ignored while in use).
-- The yellow medkit's pain heal is 1 (100 %), the table's `pain` (was 0.5).
+- The yellow medkit's pain heal was 1 (100 %) in revision 82, the table's `pain` (was 0.5); 0.5 again
+  after it, the orange one's 1 in its place (the owner, 2026-12-03, "The pain" above).
 - The bots carry neither (`bots/stock.rs`: the Medikit, the bandages, the antitoxin, the military
   medkit): nothing of theirs changes.
 - Not played; the simulation changes (`simulation_changes.tsv` `next`).

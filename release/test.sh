@@ -22,7 +22,7 @@ root=$(dirname "$here")
 command -v python3 >/dev/null || { echo "test.sh: python3 is needed" >&2; exit 1; }
 
 if command -v shellcheck >/dev/null; then
-    (cd "$here" && shellcheck -x -s bash lib.sh build-patch build-content upload-patch dropbox-upload add-mirror build-server-db build-site build-zip build-torrent build-bootstrap publish-dht make-signing-key deploy rollback setup-patches-server release.sh bot-data world-corpus test.sh &&
+    (cd "$here" && shellcheck -x -s bash lib.sh build-patch build-content upload-patch dropbox-upload add-mirror build-server-db build-site build-zip build-torrent build-bootstrap publish-dht make-signing-key deploy rollback setup-patches-server release.sh bot-data world-corpus precheck test.sh &&
         shellcheck -s sh host-rollback.sh host-bot-data.sh)
     echo "ok   shellcheck"
 else
@@ -1902,20 +1902,20 @@ check "release --dry-run: shows the image built here and loaded" bash -c "grep -
 check "release --dry-run: ... builds none" bash -c "! grep -q '^build-image' $T/log"
 check "release --dry-run: says so" has "$out" "dry run: nothing was planned, uploaded or changed"
 check "release --dry-run: shows no world check in step 2" bash -c "! grep -qi 'world check' <<<\"\$1\"" _ "$out"
-check "release --dry-run: prints the rebuild of the site's pages with the new patch" has "$out" \
-    "^  \[dry run\] would rebuild the Maps tab and the calculator (about 2 min; .*) in a worktree of [0-9a-f]*: $T/build-site --tree $T/tmp/skhid-release\.[^ ]*/site --with $T/r14/resources.db.patch_14\$"
-check "release --dry-run: ... runs none" test ! -s "$T/build-site.args"
+check "release --dry-run: rebuilds the site's pages with the new patch, as a real run (here, nothing players see; the real run takes them from build-site's cache)" bash -c \
+    "test \"\$(grep -c . $T/build-site.args)\" = 1 && grep -q -- '^--tree $T/tmp/skhid-release\.[^ ]*/site --with $T/r14/resources.db.patch_14\$' $T/build-site.args && grep -q 'the Maps tab and the calculator: rebuilt from the patches this release offers' <<<\"\$1\"" _ "$out"
 check "release --dry-run: ... and the record it would make commits them" has "$out" "release/patches.tsv as offered, the item tables of the server data where an item changed, the rebuilt Maps tab and calculator"
 check "release --dry-run: ... and step 4 makes the item tables, before staging" has "$out" \
     '^\[dry run\]    then the checks of release/deploy on both, the item tables of the server data (srp-item-tables: a failure stops here), and the release folder:'
 check "release --dry-run: ... its server-code report has them changed, as the real run's" bash -c \
-    "grep -q '^             CHANGED   servers/web-server/maps/ (a real run rebuilds it)\$' <<<\"\$1\" && grep -q '^             CHANGED   servers/web-server/damage/ (a real run rebuilds it)\$' <<<\"\$1\" && grep -q '^  server code: its image built here and loaded on the host before the swap' <<<\"\$1\"" _ "$out"
+    "grep -q '^             CHANGED   servers/web-server/maps/built-from.tsv\$' <<<\"\$1\" && grep -q '^             CHANGED   servers/web-server/damage/built-from.tsv\$' <<<\"\$1\" && grep -q '^  server code: its image built here and loaded on the host before the swap' <<<\"\$1\"" _ "$out"
 check "release --dry-run: builds srp-build-maps for the built maps' check (no warning about GRID_ALGO: the keys are checked)" has "$out" \
     "^  ok       srp-build-maps built; the built maps: checked in step 2 against the server data it builds"
 check "release --dry-run: ... and shows step 2 checking them with the new data" has "$out" \
     "^\[dry run\]    then the built maps with it: SRP_GAME_DATA=.*server-game-data.db srp-build-maps --files $T/bot-data/mapdata <the offered maps>"
 sed -i 's/^pub const GRID_ALGO: u32 = 2;$/pub const GRID_ALGO: u32 = 3;/' "$T/live/crates/mapdata/src/lib.rs"
 before=$(tree)
+: >"$T/build-site.args"
 run quiet --dry-run --resources "$T/r14/resources.db.patch_14" --server-code no --minutes 2 && fail "release.sh --dry-run --server-code no: no problem ($out)"
 check "release --dry-run --server-code no: refused as a real run is, the pages to rebuild" bash -c \
     "grep -q 'MISSING  the Maps tab and the calculator are rebuilt by this release, and --server-code no builds no server code' <<<\"\$1\" && grep -q 'a real run would stop before the lock' <<<\"\$1\" && test ! -s $T/build-site.args" _ "$out"
@@ -2022,6 +2022,19 @@ git_t -C "$T/sb/tree" add tools && git_t -C "$T/sb/tree" commit -q -m "dbgrab ch
 sb_run --with r5/resources.db.patch_5 || fail "build-site, dbgrab changed: $out"
 check "build-site: ... its source changed: copied anew, and built from it" bash -c \
     "test ! -e $T/sb/cache/skhid-release/dbgrab/tools/re-kit/common/dbgrab/copy-kept && grep -qx \"the tree's new dbgrab\" $T/sb/tree/srp-026g/servers/web-server/maps/dbgrab.txt"
+# The pages kept by their inputs (a clean tree's commit, the list, --with, the tools): the same
+# inputs again take them from the cache, each file's sha256 checked; a changed file is built again.
+git_t -C "$T/sb/tree" add -A && git_t -C "$T/sb/tree" commit -q -m "the pages as built"
+kept_before=$(find "$T/sb/cache/skhid-release/site" -mindepth 1 -maxdepth 1 2>/dev/null | grep -c . || true)
+sb_run --with r5/resources.db.patch_5 || fail "build-site, a clean tree: $out"
+check "build-site: a clean tree's pages: built, then kept" bash -c \
+    "! grep -q '^the pages: as an earlier build' <<<\"\$1\" && test \"\$(find $T/sb/cache/skhid-release/site -mindepth 1 -maxdepth 1 | grep -c .)\" = $((kept_before + 1))" _ "$out"
+sb_run --with r5/resources.db.patch_5 || fail "build-site, the same inputs: $out"
+check "build-site: ... the same inputs again: from the cache, then checked as built ones" bash -c \
+    "grep -q '^the pages: as an earlier build of these same inputs made them' <<<\"\$1\" && grep -q '^the Maps tab, the calculator and the skills: built in' <<<\"\$1\" && test -z \"\$(git -C $T/sb/tree status --porcelain)\"" _ "$out"
+echo changed >>"$(find "$T/sb/cache/skhid-release/site" -name built-from.tsv | head -n 1)"
+sb_run --with r5/resources.db.patch_5 || fail "build-site, a kept file changed: $out"
+check "build-site: ... a kept file changed: built again" bash -c "! grep -q '^the pages: as an earlier build' <<<\"\$1\"" _ "$out"
 
 # The preflight checks every URL of every row, mirrors too: once whole,
 # then (the cache, across runs) by their first bytes.

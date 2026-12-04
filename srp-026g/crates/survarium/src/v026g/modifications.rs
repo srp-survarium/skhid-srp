@@ -42,7 +42,9 @@
 //!   srp's armour rolls, armour-bonuses-1.json, backpedal-speed-1.json,
 //!   blast-protection-1.json and quiet-steps-1.json), five
 //!   strengths of a type sharing it with `drop_weight` 10, 8, 6.4, 5.12,
-//!   4.096. An item may get the types its
+//!   4.096 in the stock data; three in srp's since 2026-12-04, its three
+//!   highest distinct values at 10, 8, 6.4 (three-grades-1.json,
+//!   [`super::retired_rolls::REMOVED`]). An item may get the types its
 //!   `available_modifications_mask` names; the item's mask is one character
 //!   shorter, its character `j` standing for type `j + 1` [PROVEN by the
 //!   data: only so do bolt-action rifles get "chamber a round" and automatic
@@ -55,8 +57,9 @@
 //!   `st_craft_message_modifers_count`).
 //! - A roll picks among the modifications of the allowed types the item
 //!   does not hold, by `drop_weight` [LIKELY: the name, and 0.21d's drops
-//!   used the same key so], and [srp, the owner's rule of 2026-10-23]
-//!   never one that only changes wear (reliability: items wear nothing).
+//!   used the same key so]. Reliability (types 10 and 32, which changed only
+//!   wear) is gone from srp's data and from every item's mask (the owner,
+//!   2026-12-04; [`super::retired_rolls::REMOVED_KINDS`]).
 //! - `type_requirements_mask` equals `type_mask` in every row; it is not
 //!   used.
 //! - A defect needs its type in the item's `available_defects_mask` and,
@@ -97,8 +100,47 @@ pub const REROLL_PATH: &str = "gameplay/items/reroll/reroll.options";
 pub const MAX_RANK: usize = 3;
 /// The item levels the craft and reroll price tables have.
 pub const PRICE_LEVELS: usize = 16;
-/// The modifications a reroll offers (`83 46 07`).
+/// The modifications a reroll offers at most (`83 46 07`).
 pub const REROLL_CHOICES: usize = 3;
+
+/// What a reroll offers in place of a modification: one to
+/// [`REROLL_CHOICES`] modifications, none twice, in the order shown (a
+/// choice is its place, `46 08`). Fewer than three when the item's rules
+/// allow no more (an item that holds every type it rolls is offered the
+/// other grades of the replaced one's type alone).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RerollChoices {
+    ids: [u32; REROLL_CHOICES],
+    len: usize,
+}
+
+impl RerollChoices {
+    /// `ids` as an offer: `None` for none, more than [`REROLL_CHOICES`] or
+    /// one twice.
+    pub fn new(ids: &[u32]) -> Option<Self> {
+        let distinct = ids.iter().enumerate().all(|(at, id)| !ids[..at].contains(id));
+        if ids.is_empty() || ids.len() > REROLL_CHOICES || !distinct {
+            return None;
+        }
+        let mut choices = Self {
+            ids: [0; REROLL_CHOICES],
+            len: ids.len(),
+        };
+        choices.ids[..ids.len()].copy_from_slice(ids);
+        Some(choices)
+    }
+
+    /// The offered ones, in their places.
+    pub fn ids(&self) -> &[u32] {
+        &self.ids[..self.len]
+    }
+
+    /// The one at place `place`.
+    pub fn get(&self, place: usize) -> Option<u32> {
+        self.ids().get(place).copied()
+    }
+}
+
 /// The upgrade slots of an item: decals in 0 and 1 (the lobby shows two
 /// for `decal_available`, 0x28779F; a weapon's, [`WEAPON_DECAL_SLOTS`]), the camouflage in 3
 /// (`DragRegion.as`: `relocate_upgrade_item(item, camo, 3)`).
@@ -215,35 +257,12 @@ pub struct Shown {
     pub icon: u32,
 }
 
-/// The item parameters of its wear: what a "reliability" modification
-/// changes, and nothing else does.
-pub const WEAR_PARAMETERS: [&str; 3] = [
-    "parameters/degrade_per_match",
-    "parameters/degrade_per_use",
-    "parameters/degrade_per_death",
-];
-
 impl Modification {
-    /// It changes nothing but the item's wear ([`WEAR_PARAMETERS`]): the
-    /// "reliability" ones ("Надежность", the lobby's property 123,
-    /// `st_multiplicative_reliability_modifier`), 1200..=1204 on gear and
-    /// 2090..=2094 on weapons in the game's data.
-    pub fn only_changes_wear(&self) -> bool {
-        !self.modifiers.is_empty()
-            && self
-                .modifiers
-                .iter()
-                .all(|modifier| WEAR_PARAMETERS.contains(&modifier.path.as_str()))
-    }
-
-    /// A roll may give it: it has a drop weight, and it is not one that
-    /// only changes wear ([srp, the owner's rule of 2026-10-23]: items wear
-    /// nothing since #35, so a reliability modification would be a roll
-    /// wasted; `docs/notes/no-reliability-roll.md`). Every roll (a drop, an
+    /// A roll may give it: it has a drop weight. Every roll (a drop, an
     /// upgrade, a reroll's offer) picks from [`Modifications::candidates`],
     /// which asks this.
     pub fn rolls(&self) -> bool {
-        self.drop_weight > 0.0 && !self.only_changes_wear()
+        self.drop_weight > 0.0
     }
 }
 
@@ -722,7 +741,7 @@ impl Modifications {
 
     /// The modifications a roll for `dict_id` picks among: of the types
     /// the item takes and holds none of (`held` and its defaults), with a
-    /// drop weight, and none that only changes wear ([`Modification::rolls`]).
+    /// drop weight ([`Modification::rolls`]).
     /// The one pool of every roll: [`Self::roll`] (drops, upgrades) and
     /// [`Self::reroll_choices`].
     pub fn candidates(&self, dict_id: u16, held: &[u32]) -> Vec<&Modification> {
@@ -776,34 +795,32 @@ impl Modifications {
         held
     }
 
-    /// The three modifications offered in place of `replaced` on an item
-    /// that holds `held` (`replaced` among them): of the types the item's
-    /// other modifications and its defaults leave free, the replaced one's
-    /// own type included but not `replaced` itself; three different types
-    /// while there are, then other strengths of the types offered (an item
-    /// that takes few types, as a backpack or a balaclava with one
-    /// modification, has only two types left). `None` when the item has not
-    /// three modifications to offer [srp: the lobby's window shows three]:
-    /// an item whose types besides reliability are all held has none for its
-    /// reliability (reliability never rolls, [`Modification::rolls`]). On
-    /// live data every item rolls three types or more (`armor.tsv`'s masks),
-    /// so a full item always has one.
+    /// The modifications offered in place of `replaced` on an item that
+    /// holds `held` (`replaced` among them): of the types the item's other
+    /// modifications and its defaults leave free, the replaced one's own
+    /// type included but not `replaced` itself; by drop weight, three
+    /// different types while there are, then other grades of the types
+    /// offered. Three when the item has them, else every one it has: an
+    /// item that holds all of the (three) types it rolls has only the other
+    /// grades of the replaced one's type, two with three grades a type (the
+    /// owner, 2026-12-04: an offer of fewer is allowed). `None` when there is
+    /// none.
     pub fn reroll_choices(
         &self,
         dict_id: u16,
         held: &[u32],
         replaced: u32,
         rng: &mut Rng,
-    ) -> Option<[u32; REROLL_CHOICES]> {
+    ) -> Option<RerollChoices> {
         let others: Vec<u32> = held.iter().copied().filter(|&id| id != replaced).collect();
         let mut pool: Vec<&Modification> = self
             .candidates(dict_id, &others)
             .into_iter()
             .filter(|row| row.id != replaced)
             .collect();
-        let mut choices = [0; REROLL_CHOICES];
+        let mut choices = Vec::with_capacity(REROLL_CHOICES);
         let mut offered: u64 = 0;
-        for choice in &mut choices {
+        while choices.len() < REROLL_CHOICES {
             let fresh: Vec<&Modification> = pool
                 .iter()
                 .copied()
@@ -811,12 +828,13 @@ impl Modifications {
                 .collect();
             let from = if fresh.is_empty() { &pool } else { &fresh };
             let weights: Vec<u32> = from.iter().map(|row| weight(row.drop_weight)).collect();
-            let picked = from[rng.pick(&weights)?];
-            *choice = picked.id;
+            let Some(at) = rng.pick(&weights) else { break };
+            let picked = from[at];
+            choices.push(picked.id);
             offered |= 1 << picked.kind;
             pool.retain(|row| row.id != picked.id);
         }
-        Some(choices)
+        RerollChoices::new(&choices)
     }
 
     /// `base`, a number at `path` of an item's config (`parameters/reload_time`),
@@ -888,8 +906,7 @@ impl Modifications {
 /// - `ItemRolls.tsv`: a row an item that rolls anything, its `dict_id` and
 ///   its kinds (`type_mask`), in the kinds' order;
 /// - `RollKinds.tsv`: a row a kind of some item's mask with modifications of
-///   a drop weight (those a roll gives, and reliability, which rolled until
-///   2026-10-23 and items still hold), the property its line shows, its icon
+///   a drop weight (those a roll gives), the property its line shows, its icon
 ///   (`ui_desc.icon`) and those modifications' values as the cards print
 ///   them (`ui_desc.props_list`), the most common (the weakest) first. The
 ///   lobby's possible bonuses read the kinds of `ItemRolls`; its gold for the

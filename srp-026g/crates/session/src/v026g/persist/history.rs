@@ -406,9 +406,9 @@ pub enum Eligibility {
 
 impl Eligibility {
     /// The accounts that must have been in it, late joiners and leavers
-    /// counted: the recordings' default minimum (`SRP_RECORD_MIN_PLAYERS`)
-    /// and a default room's smallest match (two sides of three).
-    pub const MIN_HUMANS: usize = 6;
+    /// counted: two (the owner, 2026-12-04: "count all matches with at least
+    /// 2 ppl, just not bot matches"; six until then).
+    pub const MIN_HUMANS: usize = 2;
     /// Its least play time (from the match clock's start, the warm-up
     /// left out): five minutes. srp has no rule of a match's length to
     /// take; a match given up at its start ends sooner.
@@ -1136,13 +1136,6 @@ pub struct AllTime {
     pub players: u64,
     pub matches: u64,
     pub totals: Totals,
-    /// The first public match srp wrote at its end (Unix seconds): when
-    /// the history began. `None` before one.
-    pub live_since: Option<u64>,
-    /// The public matches of before it made again from their recordings
-    /// ([`Source::Recording`]), and the first one's end.
-    pub recorded: u64,
-    pub recorded_since: Option<u64>,
 }
 
 /// The stretch of time the site's maps and modes views add up
@@ -1296,11 +1289,6 @@ pub(super) fn record(
     )?;
     let match_id = transaction.last_insert_rowid();
     let ended_at = info.ended_at.min(i64::MAX as u64) as i64;
-    // A public match that does not count still names its players (a row of
-    // zeros): the site names whoever has a public match.
-    let counted = record.kind.eligibility();
-    // Each clan's line of a counted match: one match, whoever of it played.
-    let mut clans: BTreeMap<u32, Totals> = BTreeMap::new();
     for player in &record.players {
         let line = &player.line;
         let counters = &line.counters;
@@ -1339,37 +1327,20 @@ pub(super) fn record(
             ],
         )?;
         record_kits(&transaction, match_id, player)?;
-        record_weapons(
-            &transaction,
-            match_id,
-            player,
-            counted == Some(Eligibility::Counted),
-        )?;
-        match counted {
-            None => {}
-            Some(Eligibility::Counted) => {
-                let own = Totals::of_match(line);
-                add_totals(
-                    &transaction,
-                    "g26_player_totals",
-                    "account_id",
-                    player.account_id,
-                    &own,
-                )?;
-                add_items(&transaction, player)?;
-                if let Some(clan_id) = player.clan_id {
-                    clans
-                        .entry(clan_id)
-                        .and_modify(|clan| *clan = clan.with_member(&own))
-                        .or_insert(own);
-                }
-            }
-            Some(
-                Eligibility::WithBots
-                | Eligibility::FewPlayers
-                | Eligibility::Short
-                | Eligibility::NoResult,
-            ) => {
+        record_weapons(&transaction, match_id, player)?;
+    }
+    match record.kind.eligibility() {
+        None => {}
+        Some(Eligibility::Counted) => add_counted(&transaction, &record.players)?,
+        // A public match that does not count still names its players (a row
+        // of zeros): the site names whoever has a public match.
+        Some(
+            Eligibility::WithBots
+            | Eligibility::FewPlayers
+            | Eligibility::Short
+            | Eligibility::NoResult,
+        ) => {
+            for player in &record.players {
                 add_totals(
                     &transaction,
                     "g26_player_totals",
@@ -1380,15 +1351,164 @@ pub(super) fn record(
             }
         }
     }
+    transaction.commit()?;
+    Ok(())
+}
+
+/// Adds a counted public match to the totals: each player's line, the items
+/// its kits held and its weapons; each clan once, whoever of it played
+/// (members on both sides: it neither won nor lost).
+fn add_counted(transaction: &Transaction, players: &[PlayerRecord]) -> Result<(), PersistError> {
+    let mut clans: BTreeMap<u32, Totals> = BTreeMap::new();
+    for player in players {
+        let own = Totals::of_match(&player.line);
+        add_totals(
+            transaction,
+            "g26_player_totals",
+            "account_id",
+            player.account_id,
+            &own,
+        )?;
+        add_items(transaction, player)?;
+        add_weapons(transaction, player)?;
+        if let Some(clan_id) = player.clan_id {
+            clans
+                .entry(clan_id)
+                .and_modify(|clan| *clan = clan.with_member(&own))
+                .or_insert(own);
+        }
+    }
     for (clan_id, mut totals) in clans {
-        // Its members on both sides: it neither won nor lost.
         if totals.wins > 0 && totals.losses > 0 {
             (totals.wins, totals.losses) = (0, 0);
         }
-        add_totals(&transaction, "g26_clan_totals", "clan_id", clan_id, &totals)?;
+        add_totals(transaction, "g26_clan_totals", "clan_id", clan_id, &totals)?;
     }
-    transaction.commit()?;
     Ok(())
+}
+
+/// The `g26_meta` key that says the public matches of two to five accounts
+/// written `few_players` (six were needed until 2026-12-04) were counted
+/// again ([`recount_few_players`]); its value: how many were counted.
+pub(super) const FEW_PLAYERS_RECOUNTED: &str = "few_players_recounted";
+
+/// What [`recount_few_players`] did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Recount {
+    /// Made `counted` and added to the totals.
+    pub counted: usize,
+    /// Of two accounts or more, left `few_players`: under five minutes, or
+    /// no line with a number.
+    pub left: usize,
+}
+
+/// Counts again, once in the database's life ([`FEW_PLAYERS_RECOUNTED`]),
+/// the public matches written `few_players` before two accounts were enough
+/// (the owner, 2026-12-04), as [`record`] counts a new one, by the best
+/// evidence kept: the play time without the warm-up is not kept, so the
+/// longer of the match's length and its longest line stands for it; whether
+/// a snapshot was trusted is not kept, so a line with any score, kill or
+/// death stands for that (an untrusted match has no numbers). A match whose
+/// evidence falls short stays as it was. No bot played in one: that is
+/// `with_bots`, judged first. One transaction with its mark: a recount that
+/// is cut off left nothing.
+pub(super) fn recount_few_players(
+    connection: &mut Connection,
+) -> Result<Option<Recount>, PersistError> {
+    let transaction = connection.transaction()?;
+    let done: bool = transaction.query_row(
+        "SELECT EXISTS (SELECT 1 FROM g26_meta WHERE key = ?1)",
+        [FEW_PLAYERS_RECOUNTED],
+        |row| row.get(0),
+    )?;
+    if done {
+        return Ok(None);
+    }
+    let matches: Vec<(i64, u32)> = transaction
+        .prepare(
+            "SELECT id, duration_ms FROM g26_matches
+             WHERE kind = 'public' AND eligibility = 'few_players' ORDER BY id",
+        )?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut recount = Recount {
+        counted: 0,
+        left: 0,
+    };
+    for (match_id, duration_ms) in matches {
+        let players = players_of(&transaction, match_id)?;
+        let played = players
+            .iter()
+            .map(|player| player.line.played_ms)
+            .fold(duration_ms, u32::max);
+        let numbers = players.iter().any(|player| {
+            let line = &player.line;
+            line.score > 0 || line.kills > 0 || line.deaths > 0
+        });
+        match Eligibility::of(false, players.len(), Some(played), numbers) {
+            Eligibility::Counted => {
+                transaction.execute(
+                    "UPDATE g26_matches SET eligibility = 'counted' WHERE id = ?1",
+                    [match_id],
+                )?;
+                add_counted(&transaction, &players)?;
+                recount.counted += 1;
+            }
+            Eligibility::FewPlayers => {}
+            Eligibility::WithBots | Eligibility::Short | Eligibility::NoResult => {
+                recount.left += 1;
+            }
+        }
+    }
+    transaction.execute(
+        "INSERT INTO g26_meta (key, value) VALUES (?1, ?2)",
+        params![FEW_PLAYERS_RECOUNTED, recount.counted as i64],
+    )?;
+    transaction.commit()?;
+    Ok(Some(recount))
+}
+
+/// A written match's players as [`record`] was given them: line, clan of
+/// then, kits and weapons.
+fn players_of(
+    transaction: &Transaction,
+    match_id: i64,
+) -> Result<Vec<PlayerRecord>, PersistError> {
+    let mut kits = kits_of(&mut transaction.prepare_cached(&kits_query(""))?, [match_id])?;
+    let mut weapons: BTreeMap<u32, BTreeMap<u16, WeaponCounts>> = BTreeMap::new();
+    {
+        let mut statement = transaction.prepare_cached(&format!(
+            "SELECT account_id, dict_id, {WEAPON} FROM g26_match_weapons WHERE match_id = ?1"
+        ))?;
+        let mut rows = statement.query([match_id])?;
+        while let Some(row) = rows.next()? {
+            let mut values = [0; WEAPON_COLUMNS];
+            for (index, value) in values.iter_mut().enumerate() {
+                *value = u64_at(row, 2 + index)?;
+            }
+            weapons
+                .entry(row.get(0)?)
+                .or_default()
+                .insert(row.get(1)?, WeaponCounts::of_values(values));
+        }
+    }
+    let mut statement = transaction.prepare_cached(&format!(
+        "SELECT p.account_id, p.clan_id, {LINE} FROM g26_match_players p
+         WHERE p.match_id = ?1 ORDER BY p.seat"
+    ))?;
+    let players = statement
+        .query_map([match_id], |row| {
+            let account_id: u32 = row.get(0)?;
+            Ok(PlayerRecord {
+                account_id,
+                clan_id: row.get(1)?,
+                line: line_at(row, 2)?,
+                kits: kits.remove(&account_id).unwrap_or_default(),
+                weapons: weapons.remove(&account_id).unwrap_or_default(),
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(players)
 }
 
 impl Totals {
@@ -1481,18 +1601,21 @@ const WEAPON: &str = "kills, headshots, wall_kills, ricochet_kills, deaths, shot
      kill_distance_dm, longest_kill_dm, held_ms";
 const WEAPON_COLUMNS: usize = 11;
 
-/// Writes what `player` did with each weapon in the match `match_id`, and
-/// adds it to the player's weapons when the match is `counted`.
+/// A [`WeaponCounts`]' values as SQLite keeps them.
+fn weapon_values(counts: &WeaponCounts) -> [i64; WEAPON_COLUMNS] {
+    counts
+        .values()
+        .map(|value| value.min(i64::MAX as u64) as i64)
+}
+
+/// Writes what `player` did with each weapon in the match `match_id`.
 fn record_weapons(
     transaction: &Transaction,
     match_id: i64,
     player: &PlayerRecord,
-    counted: bool,
 ) -> Result<(), PersistError> {
     for (&dict_id, counts) in &player.weapons {
-        let [a, b, c, d, e, f, g, h, i, j, k] = counts
-            .values()
-            .map(|value| value.min(i64::MAX as u64) as i64);
+        let [a, b, c, d, e, f, g, h, i, j, k] = weapon_values(counts);
         transaction.execute(
             &format!(
                 "INSERT INTO g26_match_weapons (match_id, account_id, dict_id, {WEAPON})
@@ -1515,25 +1638,31 @@ fn record_weapons(
                 k
             ],
         )?;
-        if counted {
-            transaction.execute(
-                &format!(
-                    "INSERT INTO g26_player_weapons (account_id, dict_id, matches, {WEAPON})
-                     VALUES (?1, ?2, 1, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
-                     ON CONFLICT(account_id, dict_id) DO UPDATE SET
-                         matches = matches + 1, kills = kills + excluded.kills,
-                         headshots = headshots + excluded.headshots,
-                         wall_kills = wall_kills + excluded.wall_kills,
-                         ricochet_kills = ricochet_kills + excluded.ricochet_kills,
-                         deaths = deaths + excluded.deaths, shots = shots + excluded.shots,
-                         hits = hits + excluded.hits, damage = damage + excluded.damage,
-                         kill_distance_dm = kill_distance_dm + excluded.kill_distance_dm,
-                         longest_kill_dm = max(longest_kill_dm, excluded.longest_kill_dm),
-                         held_ms = held_ms + excluded.held_ms"
-                ),
-                params![player.account_id, dict_id, a, b, c, d, e, f, g, h, i, j, k],
-            )?;
-        }
+    }
+    Ok(())
+}
+
+/// Adds a counted public match to `player`'s weapon totals.
+fn add_weapons(transaction: &Transaction, player: &PlayerRecord) -> Result<(), PersistError> {
+    for (&dict_id, counts) in &player.weapons {
+        let [a, b, c, d, e, f, g, h, i, j, k] = weapon_values(counts);
+        transaction.execute(
+            &format!(
+                "INSERT INTO g26_player_weapons (account_id, dict_id, matches, {WEAPON})
+                 VALUES (?1, ?2, 1, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+                 ON CONFLICT(account_id, dict_id) DO UPDATE SET
+                     matches = matches + 1, kills = kills + excluded.kills,
+                     headshots = headshots + excluded.headshots,
+                     wall_kills = wall_kills + excluded.wall_kills,
+                     ricochet_kills = ricochet_kills + excluded.ricochet_kills,
+                     deaths = deaths + excluded.deaths, shots = shots + excluded.shots,
+                     hits = hits + excluded.hits, damage = damage + excluded.damage,
+                     kill_distance_dm = kill_distance_dm + excluded.kill_distance_dm,
+                     longest_kill_dm = max(longest_kill_dm, excluded.longest_kill_dm),
+                     held_ms = held_ms + excluded.held_ms"
+            ),
+            params![player.account_id, dict_id, a, b, c, d, e, f, g, h, i, j, k],
+        )?;
     }
     Ok(())
 }
@@ -2300,25 +2429,10 @@ impl MatchHistory {
             [],
             |row| u64_at(row, 0),
         )?;
-        let first = |source: Source| -> rusqlite::Result<Option<u64>> {
-            connection.query_row(
-                "SELECT MIN(ended_at) FROM g26_matches WHERE kind = 'public' AND source = ?1",
-                [source.as_str()],
-                |row| Ok(row.get::<_, Option<i64>>(0)?.map(|at| at.max(0) as u64)),
-            )
-        };
-        let recorded = connection.query_row(
-            "SELECT COUNT(*) FROM g26_matches WHERE kind = 'public' AND source = 'recording'",
-            [],
-            |row| u64_at(row, 0),
-        )?;
         Ok(AllTime {
             players,
             matches,
             totals,
-            live_since: first(Source::Live)?,
-            recorded,
-            recorded_since: first(Source::Recording)?,
         })
     }
 
@@ -3025,12 +3139,6 @@ mod tests {
         // The days of a period hold the old match by its end.
         assert_eq!(history.player_days(10, 0).unwrap()[0].1.matches, 4);
         assert_eq!(history.player_days(10, 2_000).unwrap()[0].1.matches, 3);
-        // When the history began, and what it holds of before.
-        let all = history.all_time().unwrap();
-        assert_eq!(
-            (all.live_since, all.recorded, all.recorded_since),
-            (Some(5_000), 1, Some(1_000))
-        );
     }
 
     /// The backfill's step (26) on a file of the step before: the lines keep
@@ -3102,6 +3210,95 @@ mod tests {
             history.player_matches(10, MatchesPage::newest(5)).unwrap()[0].line.rating,
             None
         );
+    }
+
+    /// The recount of the matches written `few_players` while six were
+    /// needed leaves the totals as if each that had the evidence had been
+    /// written counted, and runs once.
+    #[test]
+    fn the_few_players_recount_adds_up_as_a_counted_match_once() {
+        let few = MatchKind::Public(Eligibility::FewPlayers);
+        // Each match with whether it is counted now.
+        let matches = || -> Vec<(MatchRecord, bool)> {
+            let plain = record(few, 100);
+            // Alice's clan on both sides: neither won nor lost for it.
+            let mut both_sides = record(few, 200);
+            both_sides.players[1].clan_id = Some(7);
+            let mut short = record(few, 300);
+            short.info.duration_ms = 200_000;
+            for player in &mut short.players {
+                player.line.played_ms = 200_000;
+            }
+            // Its length is short of five minutes, a line's stay is not.
+            let mut long_stay = record(few, 400);
+            long_stay.info.duration_ms = 200_000;
+            let mut no_numbers = record(few, 500);
+            for player in &mut no_numbers.players {
+                (player.line.score, player.line.kills, player.line.deaths) = (0, 0, 0);
+            }
+            let mut alone = record(few, 600);
+            alone.players.truncate(1);
+            vec![
+                (plain, true),
+                (both_sides, true),
+                (short, false),
+                (long_stay, true),
+                (no_numbers, false),
+                (alone, false),
+            ]
+        };
+        let dump = |history: &MatchHistory| -> Vec<Vec<rusqlite::types::Value>> {
+            let connection = history.reader();
+            let mut rows = Vec::new();
+            for query in [
+                "SELECT * FROM g26_player_totals ORDER BY 1",
+                "SELECT * FROM g26_clan_totals ORDER BY 1",
+                "SELECT * FROM g26_player_items ORDER BY 1, 2",
+                "SELECT * FROM g26_player_weapons ORDER BY 1, 2",
+                "SELECT id, eligibility FROM g26_matches ORDER BY id",
+            ] {
+                let mut statement = connection.prepare(query).unwrap();
+                let columns = statement.column_count();
+                let found = statement
+                    .query_map([], |row| {
+                        (0..columns).map(|at| row.get(at)).collect::<rusqlite::Result<Vec<_>>>()
+                    })
+                    .unwrap();
+                rows.extend(found.map(Result::unwrap));
+                rows.push(Vec::new());
+            }
+            rows
+        };
+        let dir = TempDir::new("recount");
+        let (mut recounting, history) = repository(&dir);
+        recounting.record_match(&record(PUBLIC, 50)).unwrap();
+        for (written, _) in matches() {
+            recounting.record_match(&written).unwrap();
+        }
+        let before = dump(&history);
+        assert_eq!(
+            recounting.recount_few_players_once().unwrap(),
+            Some(Recount {
+                counted: 3,
+                left: 2
+            })
+        );
+        let recounted = dump(&history);
+        assert_ne!(recounted, before);
+
+        let counted_dir = TempDir::new("recount-counted");
+        let (mut counted, counted_history) = repository(&counted_dir);
+        counted.record_match(&record(PUBLIC, 50)).unwrap();
+        for (mut written, counts) in matches() {
+            if counts {
+                written.kind = PUBLIC;
+            }
+            counted.record_match(&written).unwrap();
+        }
+        assert_eq!(recounted, dump(&counted_history));
+
+        assert_eq!(recounting.recount_few_players_once().unwrap(), None);
+        assert_eq!(dump(&history), recounted);
     }
 
     #[test]

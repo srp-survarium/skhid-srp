@@ -1414,7 +1414,7 @@ fn a_player_removed_as_idle_is_named_in_the_match_and_the_general_chat() {
 
     world
         .inbox
-        .idle_removed(match_id, world.ids[alice].0, "Alice");
+        .idle_removed(match_id, world.ids[alice].0, "Alice", false);
     world.settle();
     assert_eq!(
         lines(world.take(bob)),
@@ -2909,7 +2909,7 @@ fn a_sign_in_brings_the_shop_no_tutorial_and_the_daily_bonus() {
     let mut world = World::new();
     let alice = world.connect("Alice");
     let decoded = world.take(alice);
-    // The shop: its bundles.
+    // The shop: no offer.
     let records = decoded
         .iter()
         .find_map(|message| match message {
@@ -2917,7 +2917,7 @@ fn a_sign_in_brings_the_shop_no_tutorial_and_the_daily_bonus() {
             _ => None,
         })
         .expect("the shop");
-    assert_eq!(records, shop_offers::records());
+    assert!(records.is_empty(), "the shop offers no bundle");
     // The price list has the premium items too.
     let prices_sent = decoded
         .iter()
@@ -3030,14 +3030,14 @@ fn the_third_kit_is_filled_and_played() {
 }
 
 #[test]
-fn premium_time_is_sold_no_more() {
+fn neither_premium_time_nor_a_bundle_is_sold() {
     let mut world = World::new();
     let alice = world.connect("Alice");
     world.take(alice);
     world.change(alice, |account| account.generic_money = 1_000_000);
-    // A day (offer 7), a year (6), and no such offer: refused, nothing
-    // taken.
-    for offer in [7, 6, 99] {
+    // A day (offer 7), a year (6), the item bundles (8..=14) and no such
+    // offer: refused, nothing taken.
+    for offer in [7, 6, 8, 9, 14, 99] {
         world.ask(alice, request::buy_offer(offer, 0));
         assert_eq!(
             denial(&world.take(alice), 0x47).as_deref(),

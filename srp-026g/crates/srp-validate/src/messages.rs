@@ -498,8 +498,8 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
         // free-for-all's `{3, 2, kills to win}` (a u16, never 0) or Catch the
         // Battery's `{10, 1, 1}`, one of which a roster of own sides has, the faces' `{5, roster, a face a place}`
         // (not every one face 0; a face the game's data does not list is
-        // drawn as face 0), and after Blackout's or Freeze Tag's entry the
-        // notices' `{7, roster, 0 or 1 a place}`, and a private room's
+        // drawn as face 0), and after Blackout's, Freeze Tag's or Catch the
+        // Battery's entry the notices' `{7, roster, 0 or 1 a place}`, and a private room's
         // match's `{8, 1, 1}` (patch 156's collision view; any mode), and
         // the quick keys' `{9, 9 x roster, three kits' orders a place}`
         // (`quick_order::Order::of_nibbles` each, not every one the default).
@@ -528,7 +528,10 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
                     own_sides && (*low, *high) != (0, 0) && !core::mem::replace(&mut mode, true)
                 }
                 // Catch the Battery's: own sides, no kill target.
-                [10, 1, 1, ..] => own_sides && !core::mem::replace(&mut mode, true),
+                [10, 1, 1, ..] => {
+                    noticed = true;
+                    own_sides && !core::mem::replace(&mut mode, true)
+                }
                 [5, len, entry @ ..] if *len == roster => {
                     entry
                         .get(..usize::from(roster))

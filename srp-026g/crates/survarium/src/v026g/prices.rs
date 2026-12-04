@@ -406,9 +406,10 @@ pub fn sellers_of_with(
     }
 }
 
-/// Whether `item` is one no shop sells ([`ShopRule::NotSold`]).
+/// Whether `item` is one no shop sells: its rule says so ([`ShopRule::NotSold`]), or it is no
+/// longer in the game ([`Item::retired_for`]).
 pub fn is_not_sold(item: &Item) -> bool {
-    ShopRules::shared().rule(item.dict_id) == Some(&ShopRule::NotSold)
+    item.retired_for.is_some() || ShopRules::shared().rule(item.dict_id) == Some(&ShopRule::NotSold)
 }
 
 fn listed<'a>(
@@ -712,7 +713,7 @@ mod tests {
             Ok(Some(0))
         );
         assert_eq!(seller(record_for(id("tt_33"), 0, nobody)), Ok(Some(0)));
-        assert_eq!(seller(record_for(id("vss"), 0, both)), Ok(None));
+        assert_eq!(seller(record_for(id("sr3m"), 0, both)), Ok(None));
     }
 
     #[test]

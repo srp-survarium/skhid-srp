@@ -19,9 +19,8 @@ package survarium.item
       // By prop_id, the values each kind of modification that shows the property rolls, [[values]] in
       // the order of the kinds, each weakest first as the cards print them: RollKinds, made by the
       // build of the game data the movie ships with by the server's rule (srp-lobby-tables, movie.json
-      // `derived`): every kind of an item's mask that a roll gives, and reliability, which rolled
-      // until 2026-10-23. Made on first use; empty in a build given no tables (a check), where
-      // nothing but a premium bonus is gold.
+      // `derived`): every kind of an item's mask that a roll gives. Made on first use; empty in a
+      // build given no tables (a check), where nothing but a premium bonus is gold.
       private static var byProperty:Object;
 
       private static function kindsShowing(propId:uint) : Array
@@ -220,7 +219,7 @@ package survarium.item
          return kinds;
       }
 
-      // A kind's values on one line, weakest first: "+1 +2 +3 +4 +5%", each in its card colour (the
+      // A kind's values on one line, weakest first: "+3 +4 +5%", each in its card colour (the
       // best, the last, gold), `rolled` (NaN for none) white in brackets as rangeTip marks it.
       public static function steps(description:Object, values:Array, rolled:Number) : String
       {
@@ -257,7 +256,7 @@ package survarium.item
          return option;
       }
       
-      // A modification's range, one line: "Damage: +1%  +2%  [+3%]  +4%  +5%". The others grey,
+      // A modification's range, one line: "Damage: +3%  [+4%]  +5%". The others grey,
       // the rolled one white in brackets (plain ASCII: the lobby's font lacks symbols); no gold
       // here (owner 2026-10-22: it confused). "" for one that does not roll.
       public static function rangeTip(modifier:Object) : String

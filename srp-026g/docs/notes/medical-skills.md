@@ -70,7 +70,8 @@ data, not in code; Rations keep their -2 s (-1 s since 2026-12-03).
   10 %).
 - **The regeneration bonuses** (`modifications.tsv` 1090-1094, the gear's three slots and the
   Rations' built-in 1094): +10/+15/+20/+25/+30 % (the owner, 2026-12-03, "a tiny bit" less, whole
-  numbers; +12.5..+37.5 % in revision 81, +5..+15 % before). One bonus drives every pool's speed,
+  numbers; +12.5..+37.5 % in revision 81, +5..+15 % before); since 2026-12-04 three, 1092-1094
+  +20/+25/+30 % (`three-grades-1.json`). One bonus drives every pool's speed,
   pain's too (body_part::regenerate's modifier 2, 0x32A4E2). Since 2026-12-03 only body armour and
   trousers roll it; backpacks no longer do (they roll backpedal speed and explosion damage instead,
   `built-in-bonuses.md`), and a backpack's built-in one stays (bm_back_8 +25 %, edge_back_6 +30 %).

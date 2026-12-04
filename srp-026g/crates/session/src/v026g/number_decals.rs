@@ -78,6 +78,7 @@ mod tests {
             like: None,
             start: Vec::new(),
             form_of: None,
+            retired_for: None,
         }));
         dictionary
     }

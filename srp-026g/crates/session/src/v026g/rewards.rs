@@ -492,6 +492,19 @@ pub struct Terms {
     /// The flat silver a player who stays to the end of a paid match gets
     /// on top of its rows ([`pay::FINISH_SILVER`]; 0, the original's: none).
     pub finish_silver: u32,
+    /// Flat silver paid for finishing a qualifying PvB match (`SRP_PVB_FINISH_SILVER`,
+    /// default 20,000); `None` falls back to `finish_silver * pvb_pay`.
+    pub pvb_finish_silver: Option<u32>,
+    /// Minimum `kills + assists + 2 * batteries` required in PvB for finish silver,
+    /// median floor top-up, and end-of-match drops (`SRP_PVB_MIN_ACTIONS`, default 8; 0 disables).
+    pub pvb_min_actions: u32,
+    /// Probability a qualifying PvB match rolls the end-of-match drop table
+    /// (`SRP_PVB_DROP_CHANCE`, default 1).
+    pub pvb_drop_chance: f64,
+    /// Maximum reward-table level used for PvB (`SRP_PVB_MAX_REWARD_LEVEL`, default 11).
+    pub pvb_max_reward_level: u16,
+    /// Maximum drop-table level used for PvB (`SRP_PVB_MAX_DROP_LEVEL`, default 11).
+    pub pvb_max_drop_level: u16,
 }
 
 impl Terms {
@@ -499,7 +512,10 @@ impl Terms {
     /// `SRP_MONEY_RATE` (default: by the match's level),
     /// `SRP_REPUTATION_RATE` (default 180),
     /// `SRP_BALANCE_RATED_PLAYERS` (default 4), `SRP_PVB_PAY` (default
-    /// 0.25), the weights srp's matches are made with, srp's kill
+    /// 0.35), `SRP_PVB_FINISH_SILVER` (default 20,000), `SRP_PVB_MIN_ACTIONS`
+    /// (default 8), `SRP_PVB_DROP_CHANCE` (default 1),
+    /// `SRP_PVB_MAX_REWARD_LEVEL` / `SRP_PVB_MAX_DROP_LEVEL` (default 11),
+    /// the weights srp's matches are made with, srp's kill
     /// ([`pay::SRP_KILL`]) and the flat silver for staying to the end
     /// ([`pay::FINISH_SILVER`]).
     pub fn at(now: u64) -> Self {
@@ -513,6 +529,11 @@ impl Terms {
             pvb_pay: super::pvb::pay(),
             kill: pay::SRP_KILL,
             finish_silver: pay::FINISH_SILVER,
+            pvb_finish_silver: Some(super::pvb::finish_silver()),
+            pvb_min_actions: super::pvb::min_actions(),
+            pvb_drop_chance: super::pvb::drop_chance(),
+            pvb_max_reward_level: super::pvb::max_reward_level(),
+            pvb_max_drop_level: super::pvb::max_drop_level(),
         }
     }
 }
@@ -838,6 +859,40 @@ pub(crate) fn drop_stale_upgrades(report: &mut MatchReport) -> usize {
     taken
 }
 
+/// The modifications a kept report's items name that the data no longer rolls
+/// for them, as the account load replaces an owned one
+/// (`survarium::v026g::retired_rolls`): a removed grade or a retired kind
+/// becomes its replacement; one of a removed kind (reliability), which the
+/// load draws by the item, leaves the screen. Returns how many changed.
+pub(crate) fn replace_retired_rolls(report: &mut MatchReport) -> usize {
+    use survarium::v026g::modifications::{self, Modifications};
+    use survarium::v026g::retired_rolls;
+    let table = Modifications::shared();
+    let mut changed = 0;
+    let mut replace = |item: &mut lobby::ItemDescr| {
+        let takes = modifications::item_mods(item.dict_id).map_or(0, |mods| mods.modifications);
+        let before = item.modifications.len();
+        item.modifications
+            .retain(|entry| entry.state || !retired_rolls::of_removed_kind(entry.id));
+        changed += before - item.modifications.len();
+        for entry in item.modifications.iter_mut().filter(|entry| !entry.state) {
+            if let Ok(Some(new)) = retired_rolls::replacement(table, takes, entry.id) {
+                entry.id = new;
+                changed += 1;
+            }
+        }
+    };
+    for player in &mut report.players {
+        if let Some(dropped) = &mut player.full.dropped {
+            replace(dropped);
+        }
+        for item in &mut player.body.items {
+            replace(item);
+        }
+    }
+    changed
+}
+
 /// The reports of a repository's rows that read ([`Results::restored`]
 /// keeps those a state lists), for the start's check of what they name
 /// (`super::known`).
@@ -1118,6 +1173,17 @@ impl Results {
                              pair); taken off"
                         );
                         inner.changes.saved.push(match_id);
+                    }
+                    let replaced = replace_retired_rolls(&mut report);
+                    if replaced > 0 {
+                        log::info!(
+                            "The kept report of match {match_id:#x} named {replaced} \
+                             modification(s) the game data no longer rolls; replaced as the \
+                             account load replaces them (retired_rolls)"
+                        );
+                        if !inner.changes.saved.contains(&match_id) {
+                            inner.changes.saved.push(match_id);
+                        }
                     }
                     inner.reports.push_back(Arc::new(report));
                 }
@@ -1688,6 +1754,14 @@ fn total(events: &[[u16; KITS]; EVENTS], event: usize) -> u32 {
     events[event].iter().map(|&count| u32::from(count)).sum()
 }
 
+/// Mode-independent gameplay participation count for PvB finish bonuses & drops:
+/// `kills + assists + 2 * batteries`.
+fn pvb_actions(events: &[[u16; KITS]; EVENTS]) -> u32 {
+    total(events, event::KILL)
+        .saturating_add(total(events, event::ASSIST))
+        .saturating_add(total(events, event::PUT_VICTORY_ITEM_IN_CONTAINER).saturating_mul(2))
+}
+
 fn clamp_u16(value: u32) -> u16 {
     value.min(u32::from(u16::MAX)) as u16
 }
@@ -2063,10 +2137,14 @@ impl<'a> Shared<'a> {
             }
         }
         let reward_level = match result.paid_as {
-            PaidAs::WithBots => result.match_level.min(super::pvb::MAX_REWARD_LEVEL),
+            PaidAs::WithBots => result.match_level.min(terms.pvb_max_reward_level),
             PaidAs::Normal | PaidAs::PrivateRoom => result.match_level,
         };
-        let drop_level = super::pvb::drop_level(result.match_level, result.paid_as);
+        let drop_level = super::pvb::drop_level_with(
+            result.match_level,
+            result.paid_as,
+            terms.pvb_max_drop_level,
+        );
         let multipliers = Dictionary::shared()
             .match_level(usize::from(reward_level))
             .map_or((1.0, 1.0, 1.0), |level| {
@@ -2618,6 +2696,9 @@ impl<'a> Shared<'a> {
         // all, reputation neither: the screen's cells are 0.
         let vs_bots = self.result.paid_as == PaidAs::WithBots;
         let forfeited = reward.forfeited;
+        let pvb_qualified = !vs_bots
+            || (reward.score > 0
+                && pvb_actions(&self.events(player)) >= self.terms.pvb_min_actions);
         let pvb_pay = if forfeited { 0.0 } else { self.pay_share() };
         let rate = f64::from(self.terms.experience_rate) * pvb_pay;
         let reputation_share = if forfeited {
@@ -2632,20 +2713,30 @@ impl<'a> Shared<'a> {
         // The floor of the match's lowest (`pay::FLOOR_OF_MEDIAN`): what
         // its rows lack of it goes into the main kit's activity cell, so
         // the items' bonus counts it too.
-        let top_up =
-            if standing == Standing::Finished && !bot && !forfeited && reward.score >= pay::FLOOR_MIN_SCORE {
-                self.money_floor
-                    .saturating_sub(self.rows_money(player, main))
+        let top_up = if standing == Standing::Finished
+            && !bot
+            && !forfeited
+            && pvb_qualified
+            && reward.score >= pay::FLOOR_MIN_SCORE
+        {
+            self.money_floor
+                .saturating_sub(self.rows_money(player, main))
+        } else {
+            0
+        };
+        // The flat silver for staying to the end (`pay::FINISH_SILVER`, or
+        // `SRP_PVB_FINISH_SILVER` in PvB): in the same cell, no item's bonus
+        // counts it. Below `SRP_PVB_MIN_ACTIONS` (or score 0) in PvB, withheld
+        // while keeping the player's own kill/assist row earnings.
+        let finish_silver = if standing == Standing::Finished && !bot && !forfeited && pvb_qualified
+        {
+            if vs_bots {
+                self.terms
+                    .pvb_finish_silver
+                    .unwrap_or_else(|| (f64::from(self.terms.finish_silver) * pvb_pay).round() as u32)
             } else {
-                0
-            };
-        // The flat silver for staying to the end (`pay::FINISH_SILVER`):
-        // in the same cell, but no item's bonus counts it. A match against
-        // the server's bots pays its share of it (`SRP_PVB_PAY`, as its
-        // rows' silver); a forfeited one pays nothing ([`Reward::forfeited`]),
-        // this neither.
-        let finish_silver = if standing == Standing::Finished && !bot && !forfeited {
-            (f64::from(self.terms.finish_silver) * pvb_pay).round() as u32
+                self.terms.finish_silver
+            }
         } else {
             0
         };
@@ -2778,24 +2869,41 @@ impl<'a> Shared<'a> {
         // 2026-12-03: "bot match loot is always 100%"; its pay share is of
         // the silver and experience alone), but nothing for a score of 0
         // ([`Self::gives_drop`]), and a forfeited one drops nothing.
-        if standing == Standing::Finished && game > 0 && !forfeited && self.gives_drop(reward.score) {
-            let table = &Drops::shared().drop_card;
-            reward.drop_chance = table.item_chance();
-            full.drop_chances = [reward.drop_chance, 0.0, 0.0, 0.0];
-            let level = self.drop_level.min(u16::from(u8::MAX)) as u8;
-            let rolled = drops::roll(
-                table,
-                Dictionary::shared(),
-                &account.owned_dict_ids(),
-                level,
-                0,
-                rng,
-            );
-            if let Some(rolled) = rolled {
-                let (dropped, shown) = give_drop(account, &rolled, rng);
-                full.dropped = Some(shown);
-                full.drop_rarity = dropped.rarity;
-                reward.drop = Some(dropped);
+        if standing == Standing::Finished
+            && game > 0
+            && !forfeited
+            && pvb_qualified
+            && self.gives_drop(reward.score)
+        {
+            let roll_chance = if vs_bots {
+                self.terms.pvb_drop_chance.clamp(0.0, 1.0)
+            } else {
+                1.0
+            };
+            if roll_chance > 0.0 {
+                let table = &Drops::shared().drop_card;
+                let shown_chance = (f64::from(table.item_chance()) * roll_chance).clamp(0.0, 1.0) as f32;
+                reward.drop_chance = shown_chance;
+                full.drop_chances = [shown_chance, 0.0, 0.0, 0.0];
+                let rolls = roll_chance >= 1.0
+                    || f64::from(rng.below(10_000)) < roll_chance * 10_000.0;
+                if rolls {
+                    let level = self.drop_level.min(u16::from(u8::MAX)) as u8;
+                    let rolled = drops::roll(
+                        table,
+                        Dictionary::shared(),
+                        &account.owned_dict_ids(),
+                        level,
+                        0,
+                        rng,
+                    );
+                    if let Some(rolled) = rolled {
+                        let (dropped, shown) = give_drop(account, &rolled, rng);
+                        full.dropped = Some(shown);
+                        full.drop_rarity = dropped.rarity;
+                        reward.drop = Some(dropped);
+                    }
+                }
             }
         }
         // The supplies used are taken, and autobuy buys

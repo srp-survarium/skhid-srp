@@ -75,6 +75,8 @@ pub mod hold_keys;
 pub mod hit_marker_walls;
 // patch 191: a kill made in a re-simulation keeps its kill marker
 pub mod kill_cross;
+// patch 281: one kill feed line a death
+pub mod kill_feed_once;
 // patch 169: the forward effects draw as 0.44a5's
 pub mod forward_effects;
 // patch 183: the g-buffer's parallax constants as 0.44a5 sets them
@@ -217,6 +219,8 @@ pub mod quiet_log;
 
 pub mod replay_file;
 pub mod free_for_all;
+// patches 142, 171 and 270: the start line of srp's modes
+pub mod mode_welcome;
 pub mod freeze_tag;
 // patch 214: a mode's notice only in each account's first three matches of it
 pub mod mode_notice;

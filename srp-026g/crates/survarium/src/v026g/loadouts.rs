@@ -1114,7 +1114,9 @@ fn process_upgrades() -> bool {
 /// `1060 + strength`), carry capacity (type 24, `1120 + s`: the kilograms the data gives, fewer since revision 75),
 /// movement speed (type 23, `1110 + s`: +1 to +5 %) and stamina spent
 /// (type 28, `1160 + s`: -2 to -10 %), never an aim time, a range or a
-/// bolt's chamber time (a mod's strength `s` is 0 to 4). The bots of the
+/// bolt's chamber time (a mod's strength `s` is 0 to 4; since 2026-12-04 a
+/// kind rolls three, `retired_rolls::REMOVED`: the -8 % weight 1061 became
+/// 1062, -10 %, and 1112 and 1122 the rows of their value, 1113 and 1123). The bots of the
 /// match server read the speed and the carry from the profile
 /// ([`super::bot_skills::item_added`]); the clients apply every one.
 ///
@@ -1129,10 +1131,10 @@ fn process_upgrades() -> bool {
 /// weighs. The slots, not the pieces, so that a swap of a piece for
 /// another that takes them keeps the row (the test checks every one fits).
 pub const BOT_UPGRADES: [(BotTier, BotRole, u8, &[u32]); 20] = [
-    (BotTier::Low, BotRole::Flanker, 2, &[1112]),
-    (BotTier::Low, BotRole::Rusher, 2, &[1112]),
-    (BotTier::Low, BotRole::Support, 2, &[1061]),
-    (BotTier::Low, BotRole::Camper, 2, &[1061]),
+    (BotTier::Low, BotRole::Flanker, 2, &[1113]),
+    (BotTier::Low, BotRole::Rusher, 2, &[1113]),
+    (BotTier::Low, BotRole::Support, 2, &[1062]),
+    (BotTier::Low, BotRole::Camper, 2, &[1062]),
     (BotTier::Mid, BotRole::Flanker, 2, &[1113]),
     (BotTier::Mid, BotRole::Flanker, 6, &[1162]),
     (BotTier::Mid, BotRole::Rusher, 2, &[1113]),
@@ -1146,9 +1148,9 @@ pub const BOT_UPGRADES: [(BotTier, BotRole, u8, &[u32]); 20] = [
     (BotTier::High, BotRole::Rusher, 2, &[1113]),
     (BotTier::High, BotRole::Rusher, 6, &[1162]),
     (BotTier::High, BotRole::Support, 2, &[1062]),
-    (BotTier::High, BotRole::Support, 4, &[1122]),
+    (BotTier::High, BotRole::Support, 4, &[1123]),
     (BotTier::High, BotRole::Camper, 2, &[1062]),
-    (BotTier::High, BotRole::Camper, 4, &[1122]),
+    (BotTier::High, BotRole::Camper, 4, &[1123]),
 ];
 
 /// What the bots wear besides [`BOT_UPGRADES`] that the bots' own numbers follow
@@ -1156,7 +1158,8 @@ pub const BOT_UPGRADES: [(BotTier, BotRole, u8, &[u32]); 20] = [
 /// profile slot, modification ids)`, the owner's decisions of 2026-10-27.
 /// Nothing at 4-5. At 9-10 the rusher and the flanker, who lose the most time
 /// to reloads, reload 10 % faster (type 5, `2042`) and the support and the
-/// camper carry a weapon 8 % lighter (type 7, `2061`). At 13-15 the rusher and
+/// camper carry a weapon 10 % lighter (type 7, `2062`; 8 %, `2061`, until the
+/// three grades of 2026-12-04). At 13-15 the rusher and
 /// the flanker reload 12 % faster (`2043`) and wear gloves that add 10 % to
 /// the reload speed (type 26, `1142`), the support and the camper a weapon 10 %
 /// lighter (`2062`). Each is a strength that humans of the tier carry
@@ -1166,8 +1169,8 @@ pub const BOT_UPGRADES: [(BotTier, BotRole, u8, &[u32]); 20] = [
 pub const BOT_WEAPON_UPGRADES: [(BotTier, BotRole, u8, &[u32]); 10] = [
     (BotTier::Mid, BotRole::Flanker, 7, &[2042]),
     (BotTier::Mid, BotRole::Rusher, 7, &[2042]),
-    (BotTier::Mid, BotRole::Support, 7, &[2061]),
-    (BotTier::Mid, BotRole::Camper, 7, &[2061]),
+    (BotTier::Mid, BotRole::Support, 7, &[2062]),
+    (BotTier::Mid, BotRole::Camper, 7, &[2062]),
     (BotTier::High, BotRole::Flanker, 7, &[2043]),
     (BotTier::High, BotRole::Flanker, 5, &[1142]),
     (BotTier::High, BotRole::Rusher, 7, &[2043]),
@@ -4103,7 +4106,7 @@ mod tests {
                 (BotTier::Mid, 7, true) => Some((2042, 5)),
                 (BotTier::High, 7, true) => Some((2043, 5)),
                 (BotTier::High, 5, true) => Some((1142, 26)),
-                (BotTier::Mid, 7, false) => Some((2061, 7)),
+                (BotTier::Mid, 7, false) => Some((2062, 7)),
                 (BotTier::High, 7, false) => Some((2062, 7)),
                 _ => None,
             }

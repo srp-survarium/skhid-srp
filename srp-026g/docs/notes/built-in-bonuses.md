@@ -11,12 +11,15 @@ The owner's rule (2026-10-29; the bonus cells of content-edit `armor.tsv`, once 
 - Each built-in bonus of a kind that rolls (a row of it has a drop weight and changes more than
   wear) is raised to that kind's second-strongest strength (the rows by drop weight, commonest
   first): e.g. movement +2 % (rank four of +1/+1/+2/+2/+3 %), energy costs -8 %, regeneration +12 %, weight limit +4 kg, armour +5.
+  Since 2026-12-04 a kind rolls three strengths (`three-grades-1.json`, [max-bonus.md](max-bonus.md)),
+  so the second-strongest is the middle one, the same rows (`xxx3`): movement +2 % (of +1/+2/+3 %),
+  energy costs -8 %, regeneration +25 %, weight limit +2 kg, armour +4.
   It only raises: a stronger one keeps its value (Pilgrim's regeneration +15 %, Nomad's movement
   +5 % and aiming -10 %).
 - Why: a built-in +1 % lost to any roll's +5 %, and a kind the piece comes with cannot roll, so
   nobody wore those pieces.
 - Kinds that never roll (item slots, ammo bags, artefact container, pocket size and capacity,
-  boosters) and wear-only ones (reliability) stay.
+  boosters) stay.
 - Held in `scripts/content-edit/armor.tsv` (a bonus cell is the modification's id); the content-edit
   test `test_each_built_in_bonus_that_rolls_is_one_of_its_kinds_two_strongest` checks every cell
   against `modifications.tsv`, so a new item's cell must follow it.
@@ -49,21 +52,22 @@ regeneration), the gun (accuracy, aim, reload, recoil), the rest.
 
 The owner, 2026-11-29: three new kinds on armour (and a fourth, the trousers' backpedal speed,
 below), each rolled only on its slot, five strengths at the stock kinds' drop weights (10, 8, 6.4,
-5.12, 4.096), each with its own icon (cells 22-25 of the lobby's modifiers atlas,
+5.12, 4.096; three since 2026-12-04, the table's last three ids at 10, 8, 6.4, `three-grades-1.json`;
+`xxx1`, `xxx3`, `xxx4` for back armour, whose values repeat), each with its own icon (cells 22-25 of the lobby's modifiers atlas,
 `flash/lobby_menu/cells.tsv`). Content-edit `armour-bonuses-1.json` adds the rows,
 their card properties and each piece's key at 0 (the item cook skips a modifier whose key the config
 lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls them.
 
-| Slot | Kind (type) | Ids | Strengths | Player modifier | Card |
+| Slot | Kind (type) | Ids (since 2026-12-04) | Strengths | Player modifier | Card |
 |---|---|---|---|---|---|
-| Body armour | Slow from bullets (45) | 1360-1364 | -5, -8, -10, -12, -15 % | 42 `artefact_synergy` | 179 `st_srp_hit_slow` |
-| Boots | Movement while aiming (46) | 1370-1374 | +2, +3, +4, +5, +6 % | 20 `movement_speed_when_aiming` | 180 `st_srp_aim_movement` |
-| Trousers | Crouch-walk speed (47) | 1380-1384 | +4, +6, +8, +10, +12 % | srp's `srp_crouch_speed` (patch 229) | 181 `st_srp_crouch_speed` |
-| Trousers, backpacks | Backpedal speed (48) | 1390-1394 | +4, +6, +8, +10, +12 % | srp's `srp_backpedal_speed` (patch 229) | 182 `st_srp_backpedal_speed` |
-| Body armour, backpacks | Explosion damage (49) | 1400-1404 | -5, -8, -10, -12, -15 % | srp's `srp_blast_damage` (patch 229) | 183 `st_srp_blast_protection` |
-| Boots | Quiet steps (50) | 1410-1414 | 5, 7.5, 10, 12.5, 15 % | srp's `srp_quiet_steps` (patch 229) | 184 `st_srp_quiet_steps` |
-| Backpack | Back armour (52) | 1430-1434 | +1, +1, +2, +2, +3 (x100) | `hit_params/back/hit_types/ranged/armor` (no exe change) | 186 `st_srp_back_armor` |
-| Backpacks | Ammo crate refill time (54) | 1450-1454 | -5, -10, -15, -20, -25 % | srp's `srp_crate_refill_time` (patch 229) | 188 `st_srp_crate_refill_time` |
+| Body armour | Slow from bullets (45) | 1362-1364 | -10, -12, -15 % | 42 `artefact_synergy` | 179 `st_srp_hit_slow` |
+| Boots | Movement while aiming (46) | 1372-1374 | +4, +5, +6 % | 20 `movement_speed_when_aiming` | 180 `st_srp_aim_movement` |
+| Trousers | Crouch-walk speed (47) | 1382-1384 | +8, +10, +12 % | srp's `srp_crouch_speed` (patch 229) | 181 `st_srp_crouch_speed` |
+| Trousers, backpacks | Backpedal speed (48) | 1392-1394 | +8, +10, +12 % | srp's `srp_backpedal_speed` (patch 229) | 182 `st_srp_backpedal_speed` |
+| Body armour, backpacks | Explosion damage (49) | 1402-1404 | -10, -12, -15 % | srp's `srp_blast_damage` (patch 229) | 183 `st_srp_blast_protection` |
+| Boots | Quiet steps (50) | 1412-1414 | 10, 12.5, 15 % | srp's `srp_quiet_steps` (patch 229) | 184 `st_srp_quiet_steps` |
+| Backpack | Back armour (52) | 1431, 1433, 1434 | +1, +2, +3 (x100) | `hit_params/back/hit_types/ranged/armor` (no exe change) | 186 `st_srp_back_armor` |
+| Backpacks | Ammo crate refill time (54) | 1452-1454 | -15, -20, -25 % | srp's `srp_crate_refill_time` (patch 229) | 188 `st_srp_crate_refill_time` |
 
 - **Who rolls them.** Every body armour, pair of boots and pair of trousers of `armor.tsv` (61, 40, 57):
   all of a slot rolled the same kinds before, the Duty and Freedom exoskeletons' pieces included, so

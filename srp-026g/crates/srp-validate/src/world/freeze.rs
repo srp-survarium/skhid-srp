@@ -440,10 +440,13 @@ impl FreezeTag {
                 ),
                 Body::Absent => Places::EMPTY,
             };
+            // Nobody thawing: it falls at the rate it rises, from where it is (the owner,
+            // 2026-12-04: "the progress shouldn't restart, it should start going down with the
+            // same speed"). Extra teammates thaw no faster.
             let progress = if helpers.count() > 0 {
                 progress.0.saturating_add(elapsed)
             } else {
-                0
+                progress.0.saturating_sub(elapsed)
             };
             // The auto-thaw's clock runs on a body in the world: a place that
             // left stays frozen.
@@ -781,7 +784,7 @@ mod tests {
         }
     }
     #[test]
-    fn proximity_requires_the_continuous_thaw_time_and_restores_after_rollback() {
+    fn proximity_requires_the_thaw_time_and_restores_after_rollback() {
         let b = match_bodies();
         let mut g = Game::new();
         assert_eq!(thawed(g.step(&b, &VISIBLE, THAW_MS - 50)), 0);
@@ -792,8 +795,54 @@ mod tests {
         let mut far = b;
         far[1] = body(Team::First, RADIUS + 0.01, Condition::Fighting);
         assert_eq!(thawed(g.step(&far, &VISIBLE, 50)), 0);
-        assert_eq!(thawed(g.step(&b, &VISIBLE, THAW_MS - 50)), 0);
+        assert_eq!(progress(&g, 0), THAW_MS - 100);
+        assert_eq!(thawed(g.step(&b, &VISIBLE, 50)), 0);
         assert_eq!(thawed(g.step(&b, &VISIBLE, 50)), 1);
+    }
+    fn progress(g: &Game, n: u8) -> u16 {
+        match g.s.player(place(n)) {
+            Player::Frozen { progress, .. } => progress.millis(),
+            other => panic!("{other:?}"),
+        }
+    }
+    #[test]
+    fn progress_falls_at_the_thaw_rate_when_nobody_thaws_and_rises_again_from_there() {
+        let b = match_bodies();
+        let mut far = b;
+        far[1] = body(Team::First, RADIUS + 0.01, Condition::Fighting);
+        let mut g = Game::new();
+        // Rise: 2 s beside him.
+        g.run(&b, 2000);
+        assert_eq!(progress(&g, 0), 2000);
+        // Leave: it falls as fast as it rose, a step's time a step.
+        g.run(&far, 500);
+        assert_eq!(progress(&g, 0), 1500);
+        // A wall between them is leaving too.
+        g.run_blind(&b, 500);
+        assert_eq!(progress(&g, 0), 1000);
+        // Back: it rises from where it is, so 3 s more thaw him.
+        g.run(&b, 2950);
+        assert_eq!(progress(&g, 0), THAW_MS - 50);
+        // The rescuer frozen: nobody thaws, it falls to 0 and stays there.
+        let mut frozen = b;
+        frozen[1] = body(Team::First, RADIUS, Condition::Lethal);
+        frozen[3] = body(Team::First, 30.0, Condition::Fighting);
+        g.run(&frozen, THAW_MS - 100);
+        assert_eq!(progress(&g, 0), 50);
+        g.run(&frozen, 1000);
+        assert_eq!(progress(&g, 0), 0);
+        // A step longer than what is left ends at 0 too.
+        let mut back = frozen;
+        back[3] = body(Team::First, 1.0, Condition::Fighting);
+        g.run(&back, 100);
+        assert_eq!(progress(&g, 0), 100);
+        assert_eq!(thawed(g.step(&frozen, &VISIBLE, 250)), 0);
+        assert_eq!(progress(&g, 0), 0);
+        // The fall is in the world: a game that loads it goes on from the same value.
+        g.run(&back, 300);
+        g.run(&frozen, 100);
+        assert_eq!(g.read_back(), g.s);
+        assert_eq!(progress(&g, 0), 200);
     }
     #[test]
     fn enemies_frozen_helpers_and_walls_do_not_thaw() {

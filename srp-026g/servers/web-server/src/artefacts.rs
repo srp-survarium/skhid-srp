@@ -556,15 +556,15 @@ pub(crate) fn body(lang: Lang) -> String {
         let _ = write!(
             rows,
             "<tr id=\"{}\"><th>{picture}<span>{}</span></th><td>{}</td><td>{}</td>\
-             <td class=num>{} {seconds}</td><td class=num>{} {seconds}</td>\
-             <td class=num>{} {kg}</td><td class=artefact-skill>{skill}</td></tr>",
+             <td class=num>{}</td><td class=num>{}</td>\
+             <td class=num>{}</td><td class=artefact-skill>{skill}</td></tr>",
             anchor(artefact.kind),
             escape(&name(lang, artefact)),
             list(&carried),
             list(&fired),
-            number(artefact.active_s),
-            number(artefact.cooldown_s),
-            number(artefact.weight),
+            escape(&modifiers::with_unit(&number(artefact.active_s), &seconds)),
+            escape(&modifiers::with_unit(&number(artefact.cooldown_s), &seconds)),
+            escape(&modifiers::with_unit(&number(artefact.weight), &kg)),
         );
     }
     let table = format!(

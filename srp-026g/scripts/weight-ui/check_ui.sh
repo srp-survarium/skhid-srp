@@ -26,8 +26,18 @@ nix shell --impure --expr 'with import <nixpkgs> {}; python3.withPackages (p: [p
 grep -h '^ok:' "$work/kill-icons.log"
 harness_compile "$harness" 960,720 -source-path+="$work"
 "${PYTHON:-python3}" "$here/../medical-cards/ruffle_movie.py" "$lobby" "$work/lobby_menu.swf"
-harness_display 960x720
-HARNESS_TIMEOUT=60 harness_run ruffle.log -p low --width 960 --height 720 "$harness_name.swf"
+# SHOTS="<name>..." (WeightHarness): after its checks, <name>.png in the work directory at each "shot <name>".
+if [[ -n ${SHOTS:-} ]]; then
+    harness_display 960x720 imagemagick
+    HARNESS_TIMEOUT=120 harness_run ruffle.log -p low --width 960 --height 720 -P shots=1 "$harness_name.swf"
+    for shot in $SHOTS; do
+        wait_for ruffle.log "$result_tag shot $shot" 1200 || break
+        DISPLAY=$display import -window root "$work/$shot.png" 2>/dev/null || true
+    done
+else
+    harness_display 960x720
+    HARNESS_TIMEOUT=60 harness_run ruffle.log -p low --width 960 --height 720 "$harness_name.swf"
+fi
 wait_for ruffle.log "$result_tag RESULT" 600 || true
 harness_stop
 harness_report "$result_tag RESULT.*" ruffle.log

@@ -306,8 +306,8 @@ class MapEditorEdits(unittest.TestCase):
 
     def test_cli_promotes_rolled_defaults_of_equipment_only(self):
         """Built-in bonuses of a kind that rolls are raised to its second-strongest row, on equipment
-        only; a stronger one, a kind that never rolls and a wear-only one stay; the check afterwards
-        expects exactly that."""
+        only; a stronger one and a kind that never rolls stay; the check afterwards expects exactly
+        that."""
         def mask(kind):
             return '0' * kind + '1' + '0' * (40 - kind)
         def row(mid, kind, weight, path):
@@ -315,15 +315,14 @@ class MapEditorEdits(unittest.TestCase):
                     'modifiers': [{'path': path, 'value': 0.01, 'type': 2}]}
         speed = [row(1110 + i, 23, w, ['parameters', 'movement_speed_modifier'])
                  for i, w in enumerate([10.0, 8.0, 6.4, 5.12, 4.096])]
-        wear = [row(1200 + i, 32, w, ['parameters', 'degrade_per_match']) for i, w in enumerate([10.0, 8.0])]
         slot = [row(1030, 15, 0.0, ['parameters', 'pocket_slots_modifier'])]
         live = {
-            'gameplay/items/modifications/modifications.options': config({'modifications': speed + wear + slot}),
+            'gameplay/items/modifications/modifications.options': config({'modifications': speed + slot}),
             'gameplay/db_static_dictionaries': config({'items_dict': [
                 {'cfg_name': 'gameplay/items/armour/torso/suit.options', 'item_category': 3},
                 {'cfg_name': 'gameplay/items/armour/legs/fast.options', 'item_category': 5},
                 {'cfg_name': 'gameplay/items/weapons/gun.options', 'item_category': 8}]}),
-            'gameplay/items/armour/torso/suit.options': config({'default_modifications': [1030, 1110, 1200]}),
+            'gameplay/items/armour/torso/suit.options': config({'default_modifications': [1030, 1110]}),
             'gameplay/items/armour/legs/fast.options': config({'default_modifications': [1114]}),
             'gameplay/items/weapons/gun.options': config({'default_modifications': [1112]}),
         }
@@ -340,8 +339,8 @@ class MapEditorEdits(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn('0 unexpected differences', result.stdout)
             suit = bytearray((root / 'out/gameplay/items/armour/torso/suit.options').read_bytes())
-            # +1 % -> the second strongest (1113); the item slot and the wear-only bonus stay.
-            self.assertEqual(ce.items_of(suit, 'default_modifications'), [1030, 1113, 1200])
+            # +1 % -> the second strongest (1113); the item slot stays.
+            self.assertEqual(ce.items_of(suit, 'default_modifications'), [1030, 1113])
             # It only raises: the top strength (+5 %, 1114) stays.
             fast = bytearray((root / 'out/gameplay/items/armour/legs/fast.options').read_bytes())
             self.assertEqual(ce.items_of(fast, 'default_modifications'), [1114])
@@ -926,6 +925,15 @@ class OtherTables(unittest.TestCase):
             out = bytearray((root / 'out/gameplay/items/armour/torso/t.options').read_bytes())
             self.assertEqual(ce.items_of(out, 'default_modifications'), [1103, 1240])
 
+    def test_masks_one_character_apart_differ(self):
+        """A mask cell is text: a helmet's 40 characters with leading zeros fit a float, whose
+        precision would call masks one character apart the same (and the table would not write it)."""
+        old = '0000000000001111010000000001000110000000'
+        new = old[:31] + '0' + old[32:]
+        self.assertFalse(ce.same_cell(new, old))
+        self.assertTrue(ce.same_cell(old, old))
+        self.assertTrue(ce.same_cell('0.5', '0.50'))
+
     def test_each_built_in_bonus_that_rolls_is_one_of_its_kinds_two_strongest(self):
         """docs/notes/built-in-bonuses.md: a built-in bonus of a kind that rolls is that kind's second-
         strongest row or its strongest (the strength: the drop weight, rarer is stronger)."""
@@ -934,7 +942,7 @@ class OtherTables(unittest.TestCase):
         _, columns, armour = ce.read_stats(str(here / 'armor.tsv'))
         ranked = {}
         for mid, row in mods.items():
-            if float(row['drop_weight'] or 0) > 0 and row['kind'] != 'reliability':
+            if float(row['drop_weight'] or 0) > 0:
                 ranked.setdefault(row['kind'], []).append((-float(row['drop_weight']), int(mid)))
         strongest = {kind: [mid for _, mid in sorted(rows)][-2:] for kind, rows in ranked.items()}
         bonuses = [column for column, key in columns.items() if key == 'default_modifications']
@@ -960,10 +968,11 @@ class OtherTables(unittest.TestCase):
         ce.set_number(medkit, 'data/activity_time_sec', 3, 6)
         self.assertEqual(ce.medicine_card(medkit), {**expected, 18: '6.0'})
 
-    def test_an_items_row_gives_a_copy_its_plain_item_and_starting_ids(self):
+    def test_an_items_row_gives_a_copy_its_plain_item_starting_ids_and_retirement(self):
         dictionary = config({'items_dict': [{'dict_id': 1, 'name': 'jacket', 'base_cost': 900, 'is_premium': 0},
                                             {'dict_id': 2, 'name': 'jacket_premium', 'base_cost': 500, 'is_premium': 1}]})
-        text = 'items\tname\tbase_cost\tpremium\tlike\tstart\n1\tjacket\t900\t0\t\t\n2\tjacket_premium\t500\t1\tjacket\t1240 1250\n'
+        text = ('items\tname\tbase_cost\tpremium\tlike\tstart\tform\tretired\n1\tjacket\t900\t0\t\t\t\t\n'
+                '2\tjacket_premium\t500\t1\tjacket\t1240 1250\t\ttrue\n')
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             (root / 'live/gameplay').mkdir(parents=True)
@@ -977,6 +986,8 @@ class OtherTables(unittest.TestCase):
         self.assertEqual((value(out, 'items_dict[1]/srp_like'), ce.items_of(out, 'items_dict[1]/srp_start')),
                          ('jacket', [1240, 1250]))
         self.assertEqual(ce.resolve(out, 'items_dict[0]/srp_like'), [])
+        self.assertEqual(ce.rec(out, ce.find(out, 'items_dict[1]/srp_retired'))[3], ce.T_BOOL)
+        self.assertEqual(ce.resolve(out, 'items_dict[0]/srp_retired'), [])
         category = ce.STATS['items']
         columns, rows = read_table(category, text)
         files = {ce.DICTIONARY: out}

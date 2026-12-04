@@ -358,13 +358,21 @@ impl matches::ResultsSink for Settler {
         });
     }
 
-    /// A player removed as idle (anti-AFK): the lobby says so in the
-    /// match's chat and the general chat, and the account counts the kick
-    /// toward its daily bans.
+    /// A player removed as idle (anti-AFK or PvB zero-activity): for normal
+    /// PvP, the lobby says so in the match's chat and general chat and the
+    /// account counts the kick toward its daily bans; for bot matches, the
+    /// lobby applies the per-account PvB re-queue cooldown instead of a PvP
+    /// account ban.
     fn idle_removed(&mut self, removed: matches::IdleRemoved) {
-        self.store.record_afk_kick(removed.account_id);
-        self.inbox
-            .idle_removed(removed.match_id, removed.account_id, &removed.name);
+        if !removed.vs_bots {
+            self.store.record_afk_kick(removed.account_id);
+        }
+        self.inbox.idle_removed(
+            removed.match_id,
+            removed.account_id,
+            &removed.name,
+            removed.vs_bots,
+        );
     }
 }
 

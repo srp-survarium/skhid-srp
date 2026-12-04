@@ -13,7 +13,7 @@ Scaleform's Invoke 0x511600 a stub that records each call; translate_text
 
 - on_configs_loaded's start (0x1EA210 to 0x1EA216, the chain: patch 79's
   hook, then this one): the console variables
-  `srp_hide_scores`, `srp_map_names`, `srp_hide_crosshair`, `srp_dxvk` and the Vulkan options'
+  `srp_hide_scores`, `srp_map_names`, `srp_minimap_names`, `srp_hide_crosshair`, `srp_dxvk` and the Vulkan options'
   `srp_dxvk_low_latency`, `srp_dxvk_tear_free` and `srp_dxvk_dedicated_gpu`, and patch 252's
   `srp_tank_autostart`, registered once, after patch 79's `localization`, with
   the game's own cc_value<bool>::cc_value (a cc_bool, saved, kind 2: user.cfg's
@@ -83,7 +83,7 @@ Scaleform's Invoke 0x511600 a stub that records each call; translate_text
 - each frame's player icons update (update_ui's `push edi / call 0x23AA10`
   at 0x23B206 to update_player_icons' prologue's end 0x23AA16, through patch
   65's hook): the hud movie told root.srp_hud_options(hit markers 0 all, 1
-  the kill's only, 2 none, hide scores, hide crosshair, map names), after patch 65's root.force_interface_hidden, exactly at a change
+  the kill's only, 2 none, hide scores, hide crosshair, map names, minimap names), after patch 65's root.force_interface_hidden, exactly at a change
   of the hud movie or of a setting, and again at the next frame while the
   movie refuses it (Invoke answering 0), and again after a match's or a
   replay's options read (a new match's hud can be made at the last one's
@@ -105,7 +105,7 @@ import check_language_026g as language
 
 EXECUTE_BOOL, CC_BOOL_VTABLE = 0xECA30, 0x9E7C4C
 SETTINGS = {"srp_hide_scores": "Hide player scores",
-            "srp_map_names": "Names on map", "srp_hide_crosshair": "Hidden crosshair",
+            "srp_map_names": "Names on map", "srp_minimap_names": "Names on minimap", "srp_hide_crosshair": "Hidden crosshair",
             "srp_dxvk": "Renderer", "srp_dxvk_low_latency": "Reduce input lag",
             "srp_dxvk_tear_free": "Tear-free with vsync off", "srp_dxvk_dedicated_gpu": "Prefer the dedicated GPU",
             "srp_tank_autostart": "Start oxygen tank on respawn", "srp_borderless": "Borderless"}
@@ -135,7 +135,7 @@ TEXTS = {"st_srp_options_hud": "HUD:", "st_srp_hide_quests_option": "Hide quests
 language.ENGLISH.update({key: text.encode() for key, text in TEXTS.items()})
 language.ENGLISH.update({"st_srp_hit_markers_all": b"All hit markers", "st_srp_hit_markers_kill": b"Kill marker only",
                          "st_srp_hit_markers_hidden": b"Hidden hit markers", "st_srp_hide_scores_option": b"Hide player scores",
-                         "st_srp_map_names_option": b"Names on map",
+                         "st_srp_map_names_option": b"Names on map", "st_srp_minimap_names_option": b"Names on minimap",
                          "st_srp_tank_autostart_option": b"Start oxygen tank on respawn",
                          "st_srp_borderless_option": b"Borderless",
                          "st_srp_renderer_option": b"Renderer", "st_srp_vulkan_low_latency": b"Reduce input lag",
@@ -772,11 +772,11 @@ def main():
                          "srp_weapon_fov", "collision", "s_ingame_volume", "srp_microphone", "srp_voice_mutes", "g_hide_spam", "s_use_microphone", "s_chat_volume",
                          "where", "srp_mouse_vertical", "srp_mouse_vertical_locked", "s_music_volume",
                          "srp_hide_hit_markers", "srp_dxvk_overlay", "srp_dxvk_frame_limit", "srp_borderless", "srp_tank_autostart", "srp_dxvk_dedicated_gpu",
-                         "srp_dxvk_tear_free", "srp_dxvk_low_latency", "srp_dxvk", "srp_hide_crosshair", "srp_map_names",
+                         "srp_dxvk_tear_free", "srp_dxvk_low_latency", "srp_dxvk", "srp_hide_crosshair", "srp_minimap_names", "srp_map_names",
                          "srp_hide_scores", "localization"]
            and all((kind, saved) == (2, 1) and ours.read(value, 1) == (b"\x01" if name in ON_BY_DEFAULT else b"\0")
                    for name, (_, kind, saved, value) in variables.items()),
-           "configs.start: registers and stack as the original's; the nine settings, "
+           "configs.start: registers and stack as the original's; the ten settings, "
            "saved bools of kind 2, off (Prefer the dedicated GPU on), registered after patch 79's `localization`, "
            "then the Vulkan options' two lists and the hit marker list (the original registers nothing)")
     lists = {name: language.console_variable(ours, node) for name, node in zip(names, nodes) if name in LISTS}
@@ -867,7 +867,7 @@ def main():
         expect(invokes == [] and count == 0, f"{which}: another method returns, nothing invoked or saved")
 
     # each frame: the hud told the settings at a change
-    told = lambda movie, hits, scores, crosshair=0, names=0: [(movie, "root.srp_hud_options", (hits, scores, crosshair, names))]
+    told = lambda movie, hits, scores, crosshair=0, names=0, minimap=0: [(movie, "root.srp_hud_options", (hits, scores, crosshair, names, minimap))]
     frames = [
         # (what, the Settings' calls made first (None: a new match's options read, "replay" a replay's),
         # the hud movie (0 none), it refuses, the hud's Invokes wanted)
@@ -888,6 +888,8 @@ def main():
         ("Static crosshair chosen again", [("srp_hide_crosshair", "0")], OTHER_HUD, False, told(OTHER_HUD, 0, 0, 0)),
         ("Names on map checked", [("srp_map_names", "1")], OTHER_HUD, False, told(OTHER_HUD, 0, 0, 0, 1)),
         ("Names on map unchecked", [("srp_map_names", "0")], OTHER_HUD, False, told(OTHER_HUD, 0, 0, 0, 0)),
+        ("Names on minimap checked", [("srp_minimap_names", "1")], OTHER_HUD, False, told(OTHER_HUD, 0, 0, 0, 0, 1)),
+        ("Names on minimap unchecked", [("srp_minimap_names", "0")], OTHER_HUD, False, told(OTHER_HUD, 0, 0, 0, 0, 0)),
         ("the hud back, refusing (no root yet)", [], hide.HUD_MOVIE, True, told(hide.HUD_MOVIE, 0, 0)),
         ("the next frame, the movie taking it", [], hide.HUD_MOVIE, False, told(hide.HUD_MOVIE, 0, 0)),
         ("the frame after", [], hide.HUD_MOVIE, False, []),

@@ -421,7 +421,46 @@ impl Drop for SearchMemory {
                     escape_bytes as f64 / 1e6
                 );
             }
+            mapdata::trim_freed_memory();
         }
+    }
+}
+
+/// Frees the thread-local search scratch and caches held by a match-poll worker thread once no bot
+/// matches remain on the server (the main thread's own thread-locals are freed by [`SearchMemory`]).
+#[allow(dead_code)]
+pub(crate) fn free_worker_thread_memory() {
+    let rests = super::body::clear_rests();
+    let sweeps = mapdata::controller::sweep_memo::clear_table();
+    let escape_bytes = super::tactics::clear_escape_scratch();
+    let bytes = mapdata::search_memory_bytes();
+    mapdata::free_search_memory();
+    if bytes > 0 || escape_bytes > 0 || rests > 0 || sweeps > 0 {
+        log::info!(
+            "Match worker idle: search arrays given back ({:.1} MB), escape scratch ({:.1} MB), cleared {rests} client-rest and {sweeps} sweep-memo entries",
+            bytes as f64 / 1e6,
+            escape_bytes as f64 / 1e6
+        );
+    }
+    mapdata::trim_freed_memory();
+}
+
+/// [S6] Scopes `mapdata`'s thread-local `FALLS_CLOSED` list to one bot's search work on one grid:
+/// clears any stale entries on entry and drops any unconsumed entries on every exit path, so a
+/// paused slice or early return on one match's grid can never leak raw `NodeId`s into another
+/// match's grid on the same thread.
+pub(super) struct FallsClosedScope;
+
+impl FallsClosedScope {
+    pub(super) fn enter() -> Self {
+        drop(mapdata::take_falls_closed());
+        Self
+    }
+}
+
+impl Drop for FallsClosedScope {
+    fn drop(&mut self) {
+        drop(mapdata::take_falls_closed());
     }
 }
 
@@ -451,6 +490,29 @@ pub(super) struct Pending {
     pub(super) unshut: Option<RouteFilter>,
     /// Whether this search ran on the unshut filter, making a no-way answer proof for the plays.
     pub(super) was_unshut: bool,
+    /// [S6] Lethal drops closed across slices of this search (kept per-search so concurrent matches on
+    /// the same thread never share raw `NodeId`s through `mapdata`'s thread-local buffer).
+    pub(super) falls_closed: Vec<mapdata::FallClosed>,
+}
+
+impl Pending {
+    /// [S6] Moves any closed drops recorded during the slice that just ran on this search's grid
+    /// out of `mapdata`'s thread-local buffer into `self.falls_closed`, bounded and deduplicated.
+    fn absorb_falls_closed(&mut self) {
+        const KEPT: usize = 32;
+        for closed in mapdata::take_falls_closed() {
+            if self.falls_closed.len() >= KEPT {
+                break;
+            }
+            if !self
+                .falls_closed
+                .iter()
+                .any(|c| c.from == closed.from && c.to == closed.to)
+            {
+                self.falls_closed.push(closed);
+            }
+        }
+    }
 }
 
 impl Bots {
@@ -477,6 +539,9 @@ impl Bots {
     /// The search under way of slot `slot` (its bot's `team`, none when the
     /// bot left) goes on, on a search and the floors its grant lends.
     fn go_on_searching_with(&mut self, slot: u8, team: Option<u8>, pending: Pending) {
+        // [S6] Isolate `mapdata`'s thread-local closed-falls buffer to this slice on this grid so a
+        // paused slice or early return cannot leak raw `NodeId`s into another match on the same thread.
+        let _falls_scope = FallsClosedScope::enter();
         let Some(tactics) = self.tactics.as_ref() else {
             return;
         };
@@ -528,6 +593,7 @@ impl Bots {
                 floors,
             )
         };
+        pending.absorb_falls_closed();
         let Some(mut route) = ended else {
             grant.leave_under_way(pending);
             return;
@@ -576,7 +642,9 @@ impl Bots {
             // None round the spots it got stuck at: through them.
             if route.is_none() && filter.has_soft() {
                 let through = filter.without_soft();
-                match tactics.start_route(from, to, time, side, objective, &through, floors) {
+                let found = tactics.start_route(from, to, time, side, objective, &through, floors);
+                pending.absorb_falls_closed();
+                match found {
                     Ok(found) => {
                         route = found;
                         filter = through;
@@ -594,6 +662,7 @@ impl Bots {
                 && let Some(unshut) = pending.unshut.take()
             {
                 let found = tactics.start_route(from, to, time, side, objective, &unshut, floors);
+                pending.absorb_falls_closed();
                 #[cfg(test)]
                 super::stuck::drop_shuts::count(match found {
                     Ok(Some(_)) => super::stuck::drop_shuts::UNSHUT_FOUND,
@@ -641,9 +710,11 @@ impl Bots {
                 }
                 // [bot traps] The plain search's end stays the proof of a no-way: a crossing found and refused is not it.
                 let plain_ends = path::ends_kept();
-                match crossing::start(
+                let found = crossing::start(
                     tactics, from, to, time, side, objective, &body, &filter, floors,
-                ) {
+                );
+                pending.absorb_falls_closed();
+                match found {
                     Ok(crossing_route) => {
                         #[cfg(test)]
                         if past_shuts && crossing_route.is_some() {
@@ -692,10 +763,11 @@ impl Bots {
             return;
         }
         if let Some(Some(bot)) = self.bots.get_mut(pending.place) {
-            // [S6] The drops its search closed as lethal.
-            for closed in mapdata::take_falls_closed() {
-                let line = super::nav_log::fall_closed_line(&tactics.world.grid, &closed);
-                bot.nav_log.push_once(super::nav_log::Kind::Route, super::nav_log::fall_closed_key(&closed), time, line);
+            // [S6] The drops this search closed as lethal across all its slices on this grid.
+            pending.absorb_falls_closed();
+            for closed in &pending.falls_closed {
+                let line = super::nav_log::fall_closed_line(&tactics.world.grid, closed);
+                bot.nav_log.push_once(super::nav_log::Kind::Route, super::nav_log::fall_closed_key(closed), time, line);
             }
             if route.is_none() {
                 let retried = super::drive::NoWayRetries {
@@ -954,6 +1026,7 @@ mod queue_tests {
                 second: None,
                 unshut: Some(unshut),
                 was_unshut: false,
+                falls_closed: Vec::new(),
             });
         }
         bots.features.searching.new_poll(50_000, [1, 0]);
@@ -994,6 +1067,7 @@ mod queue_tests {
                 second: None,
                 unshut: Some(closed),
                 was_unshut: false,
+                falls_closed: Vec::new(),
             });
         }
         let mut found2 = None;
@@ -1008,5 +1082,201 @@ mod queue_tests {
         let found2 = found2.expect("pending unshut-none search finished");
         assert!(found2.route.is_none());
         assert!(found2.was_unshut, "was_unshut must be true even when unshut finds no way");
+    }
+
+    #[test]
+    fn pending_search_isolates_falls_closed_across_grids() {
+        let quad = |x0: f32, z0: f32, x1: f32, z1: f32, y: f32| {
+            let a = Vec3::new(x0, y, z0);
+            let b = Vec3::new(x1, y, z0);
+            let c = Vec3::new(x1, y, z1);
+            let d = Vec3::new(x0, y, z1);
+            [
+                mapdata::Triangle {
+                    v: [a, c, b],
+                    walker: mapdata::WalkerBehaviour::default(),
+                },
+                mapdata::Triangle {
+                    v: [a, d, c],
+                    walker: mapdata::WalkerBehaviour::default(),
+                },
+            ]
+        };
+        let make_world = |tris: &[mapdata::Triangle], bounds: [f32; 4], cell: f32, max_drop: f32| {
+            let body = mapdata::Body {
+                max_drop,
+                ..mapdata::Body::default()
+            };
+            let grid = mapdata::WalkGrid::build(tris, bounds, cell, body);
+            let sight = mapdata::RayTree::build(tris);
+            std::sync::Arc::new(mapdata::World::assemble(
+                mapdata::MapData::default(),
+                grid.into(),
+                sight.into(),
+            ))
+        };
+        let make_bots = |world: std::sync::Arc<mapdata::World>| {
+            let tuning = std::sync::Arc::new(super::super::tuning::Tuning::default());
+            let mut bots = Bots::new(
+                1,
+                survarium::v026g::maps::RuleMode::TeamDeathmatch,
+                1,
+                &[0],
+                &[true],
+                &[None],
+                tuning,
+                super::super::Trace::none(0),
+            );
+            bots.tactics = Some(super::super::tactics::Tactics::new(world, 1.0));
+            bots
+        };
+
+        // Small grid (~144 floors) and larger grid (~1500+ floors) with a 7 m ledge on the high-index half.
+        let small_tris = quad(0.0, 0.0, 12.0, 12.0, 0.0);
+        let small_world = make_world(&small_tris, [0.0, 0.0, 12.0, 12.0], 1.0, 5.0);
+        let mut large_tris = quad(0.0, 0.0, 24.0, 16.0, 0.0).to_vec();
+        large_tris.extend(quad(18.0, 4.0, 22.0, 12.0, 7.0));
+        let large_world = make_world(&large_tris, [0.0, 0.0, 24.0, 16.0], 0.5, 10.0);
+        assert!(large_world.grid.len() > small_world.grid.len() * 4);
+
+        let lethal_reach = mapdata::Reach {
+            fall: mapdata::FallRoom::Survives(mapdata::FallBody {
+                pain: 0.25,
+                fall_scale: 1.0,
+                jumps: mapdata::JumpEnds {
+                    short: mapdata::JumpEnd { rise: 0.0, descent: 0.0 },
+                    sprint: mapdata::JumpEnd { rise: 0.0, descent: 0.0 },
+                },
+                second: mapdata::SecondLanding::Adds,
+            }),
+            ..mapdata::Reach::FULL
+        };
+
+        // Find a real Drop link on `large_world` whose `from` NodeId is out of bounds for `small_world`.
+        let small_len = small_world.grid.len() as NodeId;
+        let (drop_from, drop_to) = (small_len..large_world.grid.len() as NodeId)
+            .find_map(|u| {
+                large_world.grid.links(u).find_map(|(v, kind)| {
+                    let h = large_world.grid.position(u).y - large_world.grid.position(v).y;
+                    (kind == mapdata::LinkKind::Drop && h >= 6.0).then_some((u, v))
+                })
+            })
+            .expect("large grid has a high-index lethal drop link");
+
+        // 1) Simulate a stale `FallClosed` left in the thread-local buffer by a larger map's search,
+        //    then finish a pending search on the smaller map on the same thread (reproduces grid.rs:5162).
+        drop(mapdata::take_falls_closed());
+        let cost = large_world
+            .grid
+            .link_cost_reaching(drop_from, drop_to, mapdata::LinkKind::Drop, lethal_reach);
+        assert!(cost.is_infinite(), "7 m drop must be closed as lethal");
+
+        let mut small_bots = make_bots(small_world.clone());
+        let s_from = small_world.grid.locate(Vec3::new(2.0, 0.0, 6.0), 1.0).unwrap();
+        let s_to = small_world.grid.locate(Vec3::new(10.0, 0.0, 6.0), 1.0).unwrap();
+        let s_goal = small_world.grid.position(s_to);
+        let mut tiny = 1usize;
+        let s_planning = small_bots
+            .tactics
+            .as_ref()
+            .unwrap()
+            .start_route(s_from, s_to, 1_000, Some(0), false, &RouteFilter::open(), &mut tiny)
+            .expect_err("1-floor budget leaves small search pending");
+        small_bots.features.searching.new_poll(10_000, [1, 0]);
+        {
+            let mut grant = small_bots.features.searching.grant(0, 0).expect("grant");
+            grant.leave_under_way(Pending {
+                place: 0,
+                goal: s_goal,
+                time: 1_000,
+                side: Some(0),
+                objective: false,
+                ends: (s_from, s_to),
+                filter: RouteFilter::open(),
+                hazards: small_bots.tactics.as_ref().unwrap().hazards.version(),
+                planning: s_planning,
+                body: crossing::CrossBody::searched(),
+                second: None,
+                unshut: None,
+                was_unshut: false,
+                falls_closed: Vec::new(),
+            });
+        }
+        small_bots.features.searching.new_poll(50_000, [1, 0]);
+        small_bots.go_on_searching();
+        assert!(
+            small_bots.bots[0]
+                .as_mut()
+                .unwrap()
+                .features
+                .crossing
+                .found
+                .take()
+                .is_some(),
+            "small grid pending search must complete without panicking on stale large-grid NodeIds"
+        );
+        assert!(
+            mapdata::take_falls_closed().is_empty(),
+            "go_on_searching must leave the thread-local FALLS_CLOSED buffer empty"
+        );
+
+        // 2) Verify a paused slice on `large_world` drains its closed drops onto `Pending` (leaving
+        //    thread-local FALLS_CLOSED empty for any interleaved smaller match) and logs them when it finishes.
+        let mut large_bots = make_bots(large_world.clone());
+        let l_to = large_world.grid.locate(Vec3::new(2.0, 0.0, 8.0), 1.0).unwrap();
+        let l_goal = large_world.grid.position(l_to);
+        let l_filter = RouteFilter::open().with_reach(lethal_reach);
+        let mut tiny_l = 1usize;
+        let l_planning = large_bots
+            .tactics
+            .as_ref()
+            .unwrap()
+            .start_route(drop_from, l_to, 2_000, Some(0), false, &l_filter, &mut tiny_l)
+            .expect_err("1-floor budget leaves large search pending");
+        let initial_closed = mapdata::take_falls_closed();
+        large_bots.features.searching.new_poll(10_000, [1, 0]);
+        {
+            let mut grant = large_bots.features.searching.grant(0, 0).expect("grant");
+            grant.leave_under_way(Pending {
+                place: 0,
+                goal: l_goal,
+                time: 2_000,
+                side: Some(0),
+                objective: false,
+                ends: (drop_from, l_to),
+                filter: l_filter,
+                hazards: large_bots.tactics.as_ref().unwrap().hazards.version(),
+                planning: l_planning,
+                body: crossing::CrossBody::searched(),
+                second: None,
+                unshut: None,
+                was_unshut: false,
+                falls_closed: initial_closed,
+            });
+        }
+        // Step one small slice so the search pauses mid-way on `large_world`.
+        large_bots.features.searching.new_poll(8, [1, 0]);
+        large_bots.go_on_searching();
+        assert!(
+            mapdata::take_falls_closed().is_empty(),
+            "paused slice on large grid must not leave NodeIds in thread-local FALLS_CLOSED"
+        );
+        // Finish `large_world`'s pending search and confirm it finishes cleanly.
+        for _ in 0..20 {
+            large_bots.features.searching.new_poll(50_000, [1, 0]);
+            large_bots.go_on_searching();
+            if large_bots.bots[0]
+                .as_mut()
+                .unwrap()
+                .features
+                .crossing
+                .found
+                .take()
+                .is_some()
+            {
+                break;
+            }
+        }
+        assert!(mapdata::take_falls_closed().is_empty());
     }
 }

@@ -725,6 +725,7 @@ Base	База	hunt
 Feet	Стопи	parts
 m/s	м/с	unit
 HP/s	ОЗ/с	unit
+built in	вбудована	regeneration
 active	активний
 passive	пасивний
 Damage ×{damage}, penetration ×{pierce}, before armour: lower penetration makes the armour stop more.	Пошкодження ×{damage}, бронебійність ×{pierce}, до броні: з меншою бронебійністю броня зупиняє більше.
@@ -1020,8 +1021,6 @@ night	ніч	weather
 before rain	перед дощем	weather
 Weathers	Погода
 Variants	Варіанти
-History since {0}.	Історія з {0}.
-History since {0}, plus {1} earlier matches made again from their recordings, from {2} on; the matches of before {0} are not all there.	Історія з {0}, а також {1} давніших матчів, відновлених із їхніх записів, від {2}; матчі до {0} є не всі.
 
 # The wiki's camouflages and decals (src/cosmetics.rs).
 Camouflages	Камуфляжі
@@ -1094,3 +1093,9 @@ Leave at 0, as every stock gun has it. Higher makes the view jerk back at once a
 How far the gun jumps back toward you on a shot while aiming. Only what you see: the bullets do not move.	Наскільки зброя відскакує до тебе під час пострілу, коли цілишся. Це лише картинка: кулі не зміщуються.
 How far the sight jumps up on a shot while aiming, in degrees (negative: down). Only what you see: the bullets do not move.	Наскільки приціл зброї підскакує вгору під час пострілу, коли цілишся, у градусах (від'ємне: вниз). Це лише картинка: кулі не зміщуються.
 How far the sight jumps to the right on a shot while aiming, in degrees (negative: left). Only what you see: the bullets do not move.	Наскільки приціл зброї зсувається праворуч під час пострілу, коли цілишся, у градусах (від'ємне: ліворуч). Це лише картинка: кулі не зміщуються.
+Supplies	Спецзасоби
+Every medicine, booster, grenade and trap: what it does and how many kits carry it.	Усі медикаменти, стимулятори, гранати й пастки: що вони дають і скільки комплектів їх носять.
+Medicine	Медикаменти
+Boosters	Стимулятори
+Grenades and traps	Гранати й пастки
+Other	Інше

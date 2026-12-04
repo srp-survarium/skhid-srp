@@ -137,9 +137,14 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
   `vs_bots`), the winner (`team0`, `team1`, `draw`, `unknown`, or `most_kills` for a free-for-all,
   which no team wins) and the two teams' points.
 - A public match's eligibility, set when it is written (`history::Eligibility`): `counted`, or why
-  not: `with_bots` (a bot played; it moved no rating either), `few_players` (fewer than 6 accounts
-  in it, leavers and late joiners counted: `SRP_RECORD_MIN_PLAYERS`' default and a default room's
-  smallest match; of the 35 public matches in the live reports of 2026-11-11 one had fewer),
+  not: `with_bots` (a bot played; it moved no rating either), `few_players` (fewer than 2 accounts
+  in it, leavers and late joiners counted; the owner, 2026-12-04: "count all matches with at least 2
+  ppl, just not bot matches"; it was 6 until then. The `few_players` matches of 2 to 5 accounts
+  written before are counted again once, at srp's first start with it, `g26_meta`
+  `few_players_recounted` (`history::recount_few_players`): neither the play time without the
+  warm-up nor whether a snapshot was trusted is kept, so the longer of the match's length and its
+  longest line must be 5 minutes or more, and a line must have a score, kill or death; a match
+  that falls short stays `few_players`. Counted, it is added to the totals as a new one is),
   `short` (under 5 minutes of play, the warm-up left out), `no_result` (no snapshot of it was
   trusted: it has no winner and no numbers, and the rewards paid for none). Every public match is
   served; only counted ones go into totals, favourites, days, top lists and best scores. A player
@@ -223,7 +228,7 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
 ## Matches of before the history
 
 The history began with revision 68 (2026-11-20 16:57 UTC). The matches of before it that a kept
-recording gives (`*.srprec`, `SRP_RECORD_DIR`: every match of six players or more) are made again
+recording gives (`*.srprec`, `SRP_RECORD_DIR`: every match of six players or more then; of two or more since 2026-12-04) are made again
 from it, the owner's go of 2026-11-27 ("can we collect older stats too?"), and added to srp.db once,
 marked `recording`.
 
@@ -511,16 +516,11 @@ accounts left out. A day's lines are read (its matches by their end, each one's 
 ### `GET /api/history/totals`
 
 Everything counted, added up: the players with a counted match, the counted matches, and those
-players' totals together. `since`: when the history began (the end of the first public match srp
-wrote, Unix seconds; `null` before one); `recorded`: the public matches of before it made again from
-their recordings and the first one's end (`null` with none). The page says both under All time
-("History since 20 Nov 2026, plus 1,007 earlier matches made again from their recordings, from 14
-Oct 2026 on; the matches of before 20 Nov 2026 are not all there").
+players' totals together.
 
 ```json
 {"players":812,"matches":5120,"kills":415000,"assists":96000,"shots":21400000,"hits":5560000,
- "accuracy":0.26,"played_s":41000000,"since":1795194723,
- "recorded":{"matches":1007,"since":1791976000}}
+ "accuracy":0.26,"played_s":41000000}
 ```
 
 ### `GET /api/history/clans?by=<key>&order=<desc|asc>&limit=<n>`

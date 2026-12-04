@@ -100,6 +100,7 @@ fn a_player_without_input_for_three_minutes_of_play_is_removed() {
             match_id: bench.match_id,
             account_id: 100,
             name: "player0".to_owned(),
+            vs_bots: false,
         }]
     );
     // The others play on, the match with them.
@@ -195,9 +196,82 @@ fn a_bot_is_never_removed() {
 }
 
 #[test]
-fn a_match_against_bots_removes_nobody() {
-    // The owner's of 2026-11-02: "it should also be fine to afk w/bots".
-    let mut bench = Bench::vs_bots(6, MAP_BATTERIES, Settings::default(), &[5]);
+fn pvb_solo_and_bot_room_remove_afk_at_130s_even_with_one_human() {
+    use session::v026g::match_kind::BotsFrom;
+
+    for kind in [
+        MatchKind::WithBots(BotsFrom::Play),
+        MatchKind::WithBots(BotsFrom::Room),
+    ] {
+        let mut s = setup(4, MAP_BATTERIES);
+        s.kind = kind;
+        let mut bench = Bench::with_setup(s, Settings::default(), &[], &[1, 2, 3], true);
+        alive(&mut bench, [true; 4]);
+        bench.join(0);
+        until_play(&mut bench);
+        // Not removed before 130 s.
+        play(&mut bench, 120_000, &[]);
+        assert!(!bench.clients[0].told_to_leave);
+        assert!(bench.idle_removed.try_recv().is_err());
+        // Removed once 130 s elapse, even with only 1 human (bypasses PvP's humans <= 4 pause).
+        play(&mut bench, 20_000, &[]);
+        assert!(bench.clients[0].told_to_leave);
+        assert!(bench.registry.seat(session_of(0)).is_none());
+        let told: Vec<IdleRemoved> = bench.idle_removed.try_iter().collect();
+        assert_eq!(
+            told,
+            [IdleRemoved {
+                match_id: bench.match_id,
+                account_id: 100,
+                name: "player0".to_owned(),
+                vs_bots: true,
+            }]
+        );
+    }
+}
+
+#[test]
+fn pvb_zero_activity_removes_at_300s_even_with_input_unless_active() {
+    use survarium::v026g::match_msgs::snapshot::event;
+
+    // 1. Sends periodic inputs so input anti-AFK (130 s) never trips,
+    //    but has zero kills/deaths/assists/batteries/score -> kicked at 300 s.
+    let mut bench = Bench::vs_bots(4, MAP_BATTERIES, Settings::default(), &[1, 2, 3]);
+    alive(&mut bench, [true; 4]);
+    bench.join(0);
+    until_play(&mut bench);
+    play(&mut bench, 290_000, &[0]);
+    assert!(!bench.clients[0].told_to_leave);
+    assert!(bench.idle_removed.try_recv().is_err());
+    play(&mut bench, 20_000, &[0]);
+    assert!(bench.clients[0].told_to_leave);
+    let told: Vec<IdleRemoved> = bench.idle_removed.try_iter().collect();
+    assert_eq!(told.len(), 1);
+    assert!(told[0].vs_bots);
+
+    // 2. Same scenario, except player 0 gets 1 kill mid-match -> zero-activity
+    //    kick is disarmed and the player stays past 300 s.
+    let mut bench = Bench::vs_bots(4, MAP_BATTERIES, Settings::default(), &[1, 2, 3]);
+    alive(&mut bench, [true; 4]);
+    bench.join(0);
+    let play_at = until_play(&mut bench);
+    bench.clients[0]
+        .sim
+        .events_from
+        .push(((play_at + 100_000) as u32, 0, event::KILL, 1));
+    play(&mut bench, 330_000, &[0]);
+    assert!(!bench.clients[0].told_to_leave);
+    assert!(bench.idle_removed.try_recv().is_err());
+}
+
+#[test]
+fn pvb_with_both_settings_off_removes_nobody() {
+    let settings = Settings {
+        pvb_anti_afk: Setting::Off,
+        pvb_zero_activity: Setting::Off,
+        ..Settings::default()
+    };
+    let mut bench = Bench::vs_bots(6, MAP_BATTERIES, settings, &[5]);
     alive(&mut bench, [true; 6]);
     for place in 0..5 {
         bench.join(place);

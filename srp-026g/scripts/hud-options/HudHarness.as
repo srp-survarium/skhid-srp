@@ -94,6 +94,8 @@ package
             loader.visible = false;
             hud.crosshair = crosshair;
             hud.player_list = board;
+            // the corner minimap, off the stage (its names: "Names on minimap")
+            hud.minimap = new (domain.getDefinition("SrvMinimap") as Class)();
             addEventListener(Event.ENTER_FRAME, tick);
         }
 
@@ -222,7 +224,7 @@ package
             // them, and the separate hit-marker choice works in either crosshair mode.
             hud.show_crosshair(true);
             require(crosshair.crosshair_mc.visible, "normal crosshair shows aiming lines");
-            hud.srp_hud_options(ALL, 0, 1, 0);
+            hud.srp_hud_options(ALL, 0, 1, 0, 0);
             hud.crosshair_enemy_hit(0.5);
             require(!crosshair.crosshair_mc.visible && crosshair.visible && crosshair.bars.visible && markerShown(),
                 "hidden crosshair keeps hit feedback visible");
@@ -232,27 +234,27 @@ package
             hud.crosshair_enemy_hit(1, 1000, true);
             require(markerShown() && crosshair.visible && !crosshair.crosshair_mc.visible,
                 "hidden crosshair keeps kill feedback visible");
-            hud.srp_hud_options(HIDDEN, 0, 1, 0);
+            hud.srp_hud_options(HIDDEN, 0, 1, 0, 0);
             require(!markerShown(), "separate hit-marker option clears feedback with a hidden crosshair");
             crosshair.setDamage(0.5, 1000, false, false);
             require(!markerShown(), "both hidden options suppress both visuals");
-            hud.srp_hud_options(ALL, 0, 1, 0);
+            hud.srp_hud_options(ALL, 0, 1, 0, 0);
             crosshair.setDamage(0.5, 1000, false, false);
             require(markerShown() && !crosshair.crosshair_mc.visible, "hit feedback can return independently");
             hud.show_crosshair(false);
-            hud.srp_hud_options(ALL, 0, 0, 0);
+            hud.srp_hud_options(ALL, 0, 0, 0, 0);
             require(!crosshair.crosshair_mc.visible, "unhiding in ADS or on death respects the game's hidden state");
             hud.show_crosshair(true);
             require(crosshair.crosshair_mc.visible && markerShown(), "leaving ADS restores normal crosshair and feedback");
             hud.show_crosshair(false);
-            hud.srp_hud_options(ALL, 0, 1, 0);
+            hud.srp_hud_options(ALL, 0, 1, 0, 0);
             hud.show_crosshair(true);
             require(!crosshair.crosshair_mc.visible, "respawn cannot override saved Hidden");
-            hud.srp_hud_options(ALL, 0, 0, 0);
+            hud.srp_hud_options(ALL, 0, 0, 0, 0);
             require(crosshair.crosshair_mc.visible, "turning Hidden off restores the latest game request");
             trace("HUD hit marker: independent of Hidden crosshair, including kills, weapon updates, aim/death and respawn");
             // check.sh's kill-marker.png: a kill with Kill marker only, its mark kept a while
-            hud.srp_hud_options(KILL_ONLY, 0, 0, 0);
+            hud.srp_hud_options(KILL_ONLY, 0, 0, 0, 0);
             hud.crosshair_enemy_hit(0.6, 3000, true);
             require(killShown(), "srp_hud_options: Kill marker only, a kill shows its mark");
             trace("HUD SHOT kill");
@@ -355,15 +357,28 @@ package
             require(map.namesShown, "map names: Alt shows them");
             hud.show_map_names(false);
             require(!map.namesShown, "map names: Alt let go hides them");
-            hud.srp_hud_options(0, 0, 0, 1);
+            hud.srp_hud_options(0, 0, 0, 1, 0);
             require(map.namesShown, "Names on map: shown without Alt");
             hud.show_map_names(true);
             require(!map.namesShown, "Names on map: Alt hides them");
             hud.show_map_names(false);
             require(map.namesShown, "Names on map: Alt let go shows them again");
-            hud.srp_hud_options(0, 0, 0, 0);
+            hud.srp_hud_options(0, 0, 0, 0, 0);
             require(!map.namesShown, "Names on map off: hidden again");
-            trace("HUD map names: Alt shows them; Names on map reverses Alt");
+            var corner:* = hud.minimap;
+            require(!corner.namesShown, "minimap names: hidden by default");
+            hud.srp_hud_options(0, 0, 0, 0, 1);
+            require(corner.namesShown && !map.namesShown, "Names on minimap: the minimap's shown, the Tab map's as they were");
+            hud.show_map_names(true);
+            require(corner.namesShown && map.namesShown, "Names on minimap: Alt shows the Tab map's, the minimap's kept");
+            hud.srp_hud_options(0, 0, 0, 1, 1);
+            require(corner.namesShown && !map.namesShown, "both: Alt hides the Tab map's only");
+            hud.show_map_names(false);
+            hud.srp_hud_options(0, 0, 0, 1, 0);
+            require(!corner.namesShown && map.namesShown, "Names on map alone: the minimap's hidden");
+            hud.srp_hud_options(0, 0, 0, 0, 0);
+            require(!corner.namesShown && !map.namesShown, "both off: hidden");
+            trace("HUD map names: Alt shows them; Names on map reverses Alt; Names on minimap the minimap's alone");
         }
 
         private function scores():void

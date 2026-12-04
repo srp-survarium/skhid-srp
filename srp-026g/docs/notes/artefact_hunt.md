@@ -1018,8 +1018,8 @@ re-simulation undoes: Research has the same exposure.
   destroyed", and the end's won, lost or draw. A round's restart has no message (0.46c2's none: the
   hud's "Round restarts in" is its only word). 0.46c2's third argument (its enemy flag, LIKELY a
   colour) has no place in 0.26g's call; the hud movie has no `show_game_message`.
-- **The welcome:** a handler in the chain `game_world_ui.welcome` 0x23B36A (orders 0 and 1 taken),
-  `st_start_match_welcome_message_13`, 6000 ms, as Free for All's.
+- **The welcome:** the one start line of srp's modes at `game_world_ui.welcome` 0x23B36A
+  (`mode_welcome.rs`, `Welcome::ArtefactHunt`): `st_start_match_welcome_message_13`, 6000 ms, as Free for All's.
 - **The announcer.** 0.26g has none (no `sound_notifications`, no `vo/` string in the exe) and no
   voice language, only the text's. The seven lines are sound collections (class 258, 0.26g's
   `sound_collection_cook`, its class 102h at 0x5F4A3) asked once with `vostok::resources::

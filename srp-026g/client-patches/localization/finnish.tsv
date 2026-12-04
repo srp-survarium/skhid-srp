@@ -2919,7 +2919,7 @@ st_mode_12_description	Jäädytä kaikki vastustajat voittaaksesi erän. Seiso j
 st_mode_12_name	Jäädytys
 st_mode_13_description	Etsi Metsän Hohde -artefakti ja vie se tukikohtaasi. Artefakteja voittoon: {mode/parameters/score}.
 st_mode_13_name	Artefaktijahti
-st_mode_19_description	Jokainen taistelee itsensä puolesta. Aika, jonka kannat artefaktia, lasketaan, ja se säilyy kuoleman ja artefaktin menettämisen jälkeenkin. Ensimmäisenä yhteensä tarpeeksi kauan artefaktia pitänyt voittaa; jos aika loppuu, voittaa se, joka piti artefaktia pisimpään. Pidettäviä sekunteja: {mode/parameters/seconds_to_win}.
+st_mode_19_description	Jokainen taistelee itsensä puolesta. Aika, jonka kannat artefaktia, lasketaan, ja se säilyy kuoleman ja artefaktin menettämisen jälkeenkin. Ensimmäisenä yhteensä tarpeeksi kauan artefaktia pitänyt voittaa; jos aika loppuu, voittaa se, joka piti artefaktia pisimpään. Pidettäviä sekunteja: 180.
 st_mode_19_name	FFA: Nappaa artefakti
 st_modification_screen_edit_decal_hint	Muuta merkin kokoa ja sijaintia klikkaamalla sen paikkaa
 st_modification_screen_hint	Vedä maastokuvio tai merkki tavaroistasi esineen muokkauspaikkaan
@@ -3595,7 +3595,7 @@ st_scavengers_win_score_obj	Voita ottelu ja tuo akkuja:
 st_scavengers_win_x_games_descr	Elämme julmassa maailmassa. Voittaja saa kaiken, häviäjä tyytyy tähteisiin. Muista, että voittajajoukkue saa suuremman palkinnon.
 st_scavengers_win_x_games_name	Voiton maku
 st_scavengers_win_x_games_obj	Voita otteluita:
-st_science_medkit_description	Parantaa kädet, jalat, vartalon ja pään täysin ja poistaa kivun. Parantaa myrkytyksen ja säteilysairauden.
+st_science_medkit_description	Parantaa kädet, jalat, vartalon ja pään täysin. Vähentää kipua. Parantaa myrkytyksen ja säteilysairauden.
 st_science_medkit_name	Tieteellinen ensiapupakkaus
 st_scientists_faction	Instituutti
 st_screenshot_action	Kuvakaappaus
@@ -4066,6 +4066,7 @@ st_srp_hud_artefact_hunt_carrying	Kannat artefaktia
 st_srp_hud_artefact_hunt_sudden_death	Äkkikuolema
 st_srp_hud_blackout_intro	Blackout: tuo akkuja joukkueesi laitteelle. Käyttöliittymä ja osumamerkit on piilotettu eläytymisen vuoksi. Pidä Tab pohjassa: ammukset, terveys, chat; kuolleena varustesarjan valinta.
 st_srp_hud_blackout_start	Blackout\nTuo akkuja joukkueesi laitteelle.\nKäyttöliittymä ja osumamerkit on piilotettu. Pidä Tab pohjassa nähdäksesi ammukset ja terveyden.
+st_srp_hud_catch_artifact_start	FFA: Nappaa artefakti\nEtsi artefakti ja pidä se: voittaa se, joka ensimmäisenä pitää sitä yhteensä 3 minuuttia!
 st_srp_hud_freeze_draw	Tasapeli
 st_srp_hud_freeze_frozen	Jäässä (%1$s)
 st_srp_hud_freeze_help	Jäädytä kaikki vastustajat voittaaksesi erän. Seiso jäätyneen joukkuetoverin vieressä sulattaaksesi hänet.
@@ -4118,6 +4119,10 @@ st_srp_inventory_search_tip_level	tason 10 tai 11 esineet
 st_srp_inventory_search_tip_level_example	+10 +11
 st_srp_inventory_sell_duplicates	Myy kaksoiskappaleet
 st_srp_inventory_sell_duplicates_ask	Myytäviä esineitä: %1$s
+st_srp_inventory_sell_duplicates_tip_fitted	Ei koskaan myy esineitä, joissa on maastokuvio, merkki tai lisävarusteita.
+st_srp_inventory_sell_duplicates_tip_kept	<gold>Kultaiset</gold> esineet jäävät aina.
+st_srp_inventory_sell_duplicates_tip_loadout	Ei koskaan myy päälläsi olevia esineitä eikä varustesettien esineitä.
+st_srp_inventory_sell_duplicates_tip_sells	Kun sinulla on <gold>kultainen</gold> esine, myy sen muut kuin kultaiset kappaleet.
 st_srp_item_props_mps	m/s
 st_srp_key_bindings	Näppäimet
 st_srp_key_hold	Pidä %s
@@ -4254,6 +4259,7 @@ st_srp_mic_test_playing	Toisto %1$s
 st_srp_mic_test_recording	Äänitys %1$s
 st_srp_microphone	Mikrofoni
 st_srp_microphone_default	Oletus
+st_srp_minimap_names_option	Nimet pienoiskartalla
 st_srp_mode_artefact_hunt	Artefaktijahti
 st_srp_mode_blackout	Suojalaite: sähkökatko
 st_srp_mode_catch_the_battery	FFA: Nappaa artefakti
@@ -4315,9 +4321,10 @@ st_srp_quick_key_5	{QUICK_USE_5}
 st_srp_quick_key_6	{QUICK_USE_6}
 st_srp_quick_key_pick	Pikanäppäin
 st_srp_quiet_steps	Hiljaiset askeleet
-st_srp_regeneration_health	Terveyden palautuminen
-st_srp_regeneration_label	Palautuminen
+st_srp_regeneration_delay	Palautuminen alkaa
+st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Kestävyyden palautuminen
+st_srp_regeneration_to	Palautuminen %1$s asti kestää
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_option	Renderöinti

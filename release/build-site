@@ -29,7 +29,8 @@
 # are of the folder it is run in.
 # Writes srp-026g/servers/web-server/{maps,damage,skills,wiki}/ of <checkout> (wiki:
 # the calculator's wiki pages and their icons) and the
-# cache, nothing else. About 2 minutes, at nice 10 (the downloads aside).
+# cache, nothing else. 9 to 13 minutes, at nice 10 (the downloads aside);
+# seconds when the same inputs were built before (3., the site cache).
 . "$(dirname "$0")/lib.sh"
 
 tree='' with=''
@@ -119,18 +120,44 @@ else
 fi
 [[ -x $dbgrab ]] || die "dbgrab: $dbgrab is not a program"
 
-# 3. The pages: the calculator (its icons), the Maps tab, the calculator again, the skills.
-args=(--stock "$SKHID_STOCK_DB" --patches "$cache/patches" --list "$PATCH_LIST" --dbgrab "$dbgrab" --ffdec "$ffdec")
-[[ -z $with ]] || args+=(--with "$with")
-build() { (cd "$tree" && PATH=$py/bin:$PATH nix shell nixpkgs#jdk21 -c python3 -I "$@"); }
-say "the calculator (its icons)"
-build srp-026g/scripts/damage-calc/build_site.py "${args[@]}" --work "$work/calc" || die "the calculator's build failed"
-say "the Maps tab"
-build srp-026g/scripts/maps-tab/build.py "${args[@]}" --icons "$work/calc/icons/icons" --work "$work/maps" || die "the Maps tab's build failed"
-say "the skills"
-build srp-026g/scripts/skills-tab/build.py "${args[@]}" --work "$work/skills" || die "the skills' build failed"
-say "the calculator (the Maps tab's maps, the skills' icons)"
-build srp-026g/scripts/damage-calc/build_site.py "${args[@]}" --work "$work/calc" || die "the calculator's build failed"
+jdk=$(nix build --no-link --print-out-paths nixpkgs#jdk21) || die "the JDK (nixpkgs#jdk21) did not build"
+
+# 3. The pages: the calculator (its icons), the Maps tab, the calculator again, the skills; or,
+# when an earlier build had exactly these inputs, the pages it made, from the cache
+# (~/.cache/skhid-release/site/<key>, each file's sha256 checked; the last 4 kept). The key:
+# <checkout>'s commit (its tree; a checkout with changes is always built), this script and lib.sh,
+# the list, the stock db, --with, python, the JDK, FFDec and dbgrab. A release run again on the
+# same commit takes them in seconds (release 82 built the same pages twice: 10:50, then 8:58).
+site=srp-026g/servers/web-server pages=(maps damage skills wiki) key=''
+if [[ -z $(git -C "$tree" status --porcelain 2>/dev/null) ]] && commit_tree=$(git -C "$tree" rev-parse --verify -q 'HEAD^{tree}'); then
+    key=$({
+        printf '%s\n' "$commit_tree" "$py" "$jdk" "$FFDEC_VERSION" "$(cached_sha256 "$SKHID_STOCK_DB")" \
+            "$(sha256_of "$0")" "$(sha256_of "$(dirname "$0")/lib.sh")" "$(sha256_of "$PATCH_LIST")" "$(sha256_of "$dbgrab")"
+        [[ -z $with ]] || cached_sha256 "$with"
+    } | sha256sum | cut -c1-64)
+fi
+kept=$cache/site/$key built_now=1
+if [[ -n $key && -f $kept/SHA256SUMS ]] && (cd "$kept" && sha256sum --quiet --strict -c SHA256SUMS >/dev/null 2>&1); then
+    for page in "${pages[@]}"; do
+        rm -rf "${tree:?}/$site/$page"
+        if [[ -d $kept/$page ]]; then cp -a "$kept/$page" "$tree/$site/$page"; fi
+    done
+    touch "$kept"
+    built_now=0
+    say "the pages: as an earlier build of these same inputs made them ($kept)"
+else
+    args=(--stock "$SKHID_STOCK_DB" --patches "$cache/patches" --list "$PATCH_LIST" --dbgrab "$dbgrab" --ffdec "$ffdec")
+    [[ -z $with ]] || args+=(--with "$with")
+    build() { (cd "$tree" && PATH=$py/bin:$PATH nix shell "$jdk" -c python3 -I "$@"); }
+    say "the calculator (its icons)"
+    build srp-026g/scripts/damage-calc/build_site.py "${args[@]}" --work "$work/calc" || die "the calculator's build failed"
+    say "the Maps tab"
+    build srp-026g/scripts/maps-tab/build.py "${args[@]}" --icons "$work/calc/icons/icons" --work "$work/maps" || die "the Maps tab's build failed"
+    say "the skills"
+    build srp-026g/scripts/skills-tab/build.py "${args[@]}" --work "$work/skills" || die "the skills' build failed"
+    say "the calculator (the Maps tab's maps, the skills' icons)"
+    build srp-026g/scripts/damage-calc/build_site.py "${args[@]}" --work "$work/calc" || die "the calculator's build failed"
+fi
 
 # 4. What they were built from.
 want=$(site_wants "$with")
@@ -139,5 +166,17 @@ for dir in maps damage skills; do
     [[ -f $built && $(built_from "$built") == "$want" ]] ||
         die "$built does not name exactly the patches of $PATCH_LIST${with:+ and ${with##*/}}"
 done
+if ((built_now)) && [[ -n $key ]]; then
+    rm -rf "$kept.part"
+    mkdir -p "$kept.part"
+    for page in "${pages[@]}"; do
+        if [[ -d $tree/$site/$page ]]; then cp -a "$tree/$site/$page" "$kept.part/$page"; fi
+    done
+    (cd "$kept.part" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum) >"$work/sums"
+    mv "$work/sums" "$kept.part/SHA256SUMS"
+    rm -rf "$kept" && mv "$kept.part" "$kept"
+    find "$cache/site" -mindepth 1 -maxdepth 1 -type d ! -name '*.part' -printf '%T@ %p\n' | sort -rn | tail -n +5 |
+        while read -r _ old; do rm -rf "$old"; done
+fi
 say "the Maps tab, the calculator and the skills: built in $tree/srp-026g/servers/web-server/ from the stock resources.db and $(grep -c . <<<"$want") patch(es):"
 while read -r name sha; do say "  $name $sha"; done <<<"$want"

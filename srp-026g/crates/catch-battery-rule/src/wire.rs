@@ -16,7 +16,8 @@
 
 use core::ffi::CStr;
 
-use artefact_hunt_rule::{Place, Position};
+use crate::geometry::Position;
+use crate::roster::Place;
 
 use crate::params::Limits;
 use crate::rule::{Artefact, Rule};

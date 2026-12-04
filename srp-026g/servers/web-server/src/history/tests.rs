@@ -902,17 +902,10 @@ fn the_days_leaders_and_the_all_time_totals() {
     let all = world.ok("/api/history/totals");
     assert_eq!(
         keys(&all),
-        [
-            "accuracy", "assists", "hits", "kills", "matches", "played_s", "players", "recorded",
-            "shots", "since"
-        ]
+        ["accuracy", "assists", "hits", "kills", "matches", "played_s", "players", "shots"]
     );
     assert_eq!((&all["players"], &all["matches"]), (&json!(2), &json!(3)));
     assert_eq!(all["kills"], 3 * (14 + 6));
-    // Every match is srp's own: the history began with the first, and has
-    // none made again from a recording.
-    assert!(all["since"].as_u64().is_some());
-    assert_eq!(all["recorded"], Value::Null);
 }
 
 /// The Maps and Modes boards add up the counted public matches of their

@@ -22,6 +22,8 @@ package
    // stage's bottom as Shift or Alt resize it: it stays on the screen. The picture left, and the
    // window closed under the pointer: no card. An item tip
    // (SrvItemHintRednerer, another player's gear) is drawn at the lobby's scale too, not twice.
+   // Then a reroll that offers two (the owner, 2026-12-04): two rows, in the window, apart, and
+   // Choose sends the one picked ("MODCARD shot two": check.sh takes two.png).
    // The root's own setup (LobbyMenu.init) stops outside the game at the stage it is not on yet,
    // after its messages' layer and the cards' listeners; its resize (onStageResize, the stage's
    // listener it never adds) is given here as it scales the layers.
@@ -282,6 +284,52 @@ package
                   expect("an item tip at the lobby's scale",Math.abs(drawn - lobbyScale) < 0.01 && Math.abs(drawn - SCALE) < 0.01,drawn.toFixed(3) + " (the cards' " + lobbyScale.toFixed(3) + ")");
                   lobby.tipContainer.removeChild(tip);
                   break;
+               case 8:
+                  // A reroll that offers two (the owner, 2026-12-04: an item that holds all three
+                  // of its types has two left with three grades a type; the exe gives the window
+                  // the ids that are not -1, 0x29F680): the window opened again, the item's three
+                  // filled in (fill_item_reroll_data), the first changed, two offered.
+                  var again:* = row().data.clone();
+                  again.itemId = row().data.itemId;
+                  window = domain.getDefinition("survarium.controls.Message").showMessage("upgrade_item",again,true);
+                  window.x = 1000;
+                  window.y = 300;
+                  break;
+               case 9:
+                  window.updateModifiers({regular_cost:200,premium_cost:0,reroll_time:0,modifiers:[
+                     modifier(2002,"Damage +3%"),modifier(2042,"Reload speed +3%"),modifier(2072,"Accuracy +3%")]});
+                  window.modifiersList.selectedIndex = 0;
+                  window.updateReroll([modifier(2003,"Damage +4%"),modifier(2004,"Damage +5%")]);
+                  wait = 40;
+                  break;
+               case 10:
+                  var offers:* = window.modifiersList2;
+                  var rows:DisplayObjectContainer = offers.container;
+                  expect("two offered: the list shows two",offers.visible && offers.dataProvider.length == 2 && rows.numChildren == 2,offers.dataProvider.length + " offered, " + rows.numChildren + " rows");
+                  var inside:Rectangle = DisplayObject(window.background).getBounds(stage);
+                  var rowSizes:Array = [];
+                  for(var k:int = 0; k < rows.numChildren; k++)
+                  {
+                     var offerRow:DisplayObject = rows.getChildAt(k);
+                     var rowBounds:Rectangle = offerRow.getBounds(stage);
+                     rowSizes.push(size(rowBounds));
+                     expect("offer " + k + " drawn in the window",offerRow.visible && Object(offerRow).data != null && inside.containsRect(rowBounds),size(rowBounds) + " | window " + size(inside));
+                  }
+                  expect("the two apart",rows.numChildren == 2 && !rows.getChildAt(0).getBounds(stage).intersects(rows.getChildAt(1).getBounds(stage)),rowSizes.join(" / "));
+                  expect("nothing chosen yet: Choose off",!window.btnAccept.enabled,String(window.btnAccept.enabled));
+                  trace("MODCARD shot two");
+                  wait = 600;
+                  break;
+               case 11:
+                  window.modifiersList2.selectedIndex = 1;
+                  expect("the second picked: Choose on",window.btnAccept.enabled,String(window.btnAccept.enabled));
+                  var External:Object = domain.getDefinition("HarnessExternal");
+                  var called:int = External.calls.length;
+                  var ButtonEventClass:Class = C("scaleform.clik.events.ButtonEvent");
+                  window.btnAccept.dispatchEvent(new ButtonEventClass(ButtonEventClass.CLICK));
+                  expect("Choose sends its place",External.calls.slice(called).indexOf("modifier_choosed") >= 0,External.calls.slice(called).join(","));
+                  window.parent.removeChild(window);
+                  break;
                default:
                   removeEventListener(Event.ENTER_FRAME,this.tick);
                   finish(failures.length == 0 ? "pass" : "fail: " + failures.join("; "));
@@ -292,6 +340,12 @@ package
             removeEventListener(Event.ENTER_FRAME,this.tick);
             finish("fail: step " + (step - 1) + ": " + err + " " + err.getStackTrace());
          }
+      }
+
+      // A modification as the exe gives the window one (0x229FD0): its id, icon and line.
+      private static function modifier(id:int, text:String) : Object
+      {
+         return {id:id,icon:0,textValue:text,props:[],state:0};
       }
 
       private function finish(result:String) : void

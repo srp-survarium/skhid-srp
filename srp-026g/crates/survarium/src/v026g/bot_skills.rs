@@ -795,12 +795,12 @@ mod tests {
     }
 
     /// The weight upgrades lighten what they are on (the path was `weight`,
-    /// which no modification has): gear 1061 and a weapon's 2061.
+    /// which no modification has): gear 1062 and a weapon's 2062.
     #[test]
     fn a_weight_upgrade_lightens_the_piece() {
         let dictionary = Dictionary::shared();
         let table = Modifications::shared();
-        for (name, id) in [("edge_torso_2", 1061), ("ak_74u", 2061)] {
+        for (name, id) in [("edge_torso_2", 1062), ("ak_74u", 2062)] {
             let dict_id = dictionary.item_named(name).unwrap().dict_id;
             let value = table.modification(id).unwrap().modifiers[0].value;
             assert!(value < 0.0, "{id}");

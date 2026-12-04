@@ -39,6 +39,10 @@ pub struct Item {
     /// closed Keeper of the open one. The named item is no form itself and
     /// has no other.
     pub form_of: Option<u16>,
+    /// What an owned one is made at an account's load, for a copy no longer
+    /// in the game (`srp_retired`): its plain item, [`Self::like`]. No shop,
+    /// bundle, drop or reward gives one, and the wiki lists none.
+    pub retired_for: Option<u16>,
 }
 
 /// A row of `shop_bundles_dict`. The bundle's config has only its name,
@@ -219,6 +223,12 @@ impl Dictionary {
             };
             let like = name_at("srp_like");
             let form = name_at("srp_form").transpose()?;
+            let retired = match item.get("srp_retired") {
+                None => false,
+                Some(value) => value
+                    .as_bool()
+                    .ok_or_else(|| ConfigError("`srp_retired` is not a boolean".into()))?,
+            };
             let start = item.get("srp_start").map_or(Ok(Vec::new()), |ids| {
                 let ConfigValue::Indexed(ids) = ids else {
                     return Err(ConfigError("`srp_start` is not a list of ids".into()));
@@ -242,8 +252,9 @@ impl Dictionary {
                 like: None,
                 start,
                 form_of: None,
+                retired_for: None,
             };
-            Ok((entry, (like.transpose()?, form)))
+            Ok((entry, (like.transpose()?, form, retired)))
         })?;
         entries.sort_by_key(|(item, _)| item.dict_id);
         let plain = |item: &Item, name: &str| {
@@ -255,7 +266,7 @@ impl Dictionary {
             };
             let mut named = entries.iter().filter(|(other, _)| other.name == name);
             match (named.next(), named.next()) {
-                (Some((plain, (None, _))), None)
+                (Some((plain, (None, _, _))), None)
                     if plain.dict_id != item.dict_id && plain.category == item.category =>
                 {
                     Ok(plain.dict_id)
@@ -267,7 +278,20 @@ impl Dictionary {
         };
         let likes = entries
             .iter()
-            .map(|(item, (like, _))| like.as_deref().map(|name| plain(item, name)).transpose())
+            .map(|(item, (like, _, _))| like.as_deref().map(|name| plain(item, name)).transpose())
+            .collect::<Result<Vec<_>, _>>()?;
+        // A retired copy is made its plain item: one with no `srp_like` has none.
+        let retired_for = entries
+            .iter()
+            .zip(&likes)
+            .map(|((item, (_, _, retired)), like)| match (retired, like) {
+                (false, _) => Ok(None),
+                (true, Some(plain)) => Ok(Some(*plain)),
+                (true, None) => Err(ConfigError(format!(
+                    "item {} `{}`: srp_retired without srp_like: nothing to make an owned one",
+                    item.dict_id, item.name
+                ))),
+            })
             .collect::<Result<Vec<_>, _>>()?;
         // A form names another item of its category that names none itself,
         // and no other form names it.
@@ -276,11 +300,11 @@ impl Dictionary {
                 ConfigError(format!("item {} `{}`: srp_form `{name}` {why}", item.dict_id, item.name))
             };
             let mut named = entries.iter().filter(|(other, _)| other.name == name);
-            let others = entries.iter().filter(|(other, (_, form))| {
+            let others = entries.iter().filter(|(other, (_, form, _))| {
                 other.dict_id != item.dict_id && form.as_deref() == Some(name)
             });
             match (named.next(), named.next()) {
-                (Some((base, (_, None))), None)
+                (Some((base, (_, None, _))), None)
                     if base.dict_id != item.dict_id && base.category == item.category =>
                 {
                     if others.count() == 0 { Ok(base.dict_id) } else { Err(refuse("has another form")) }
@@ -292,12 +316,12 @@ impl Dictionary {
         };
         let forms = entries
             .iter()
-            .map(|(item, (_, form))| form.as_deref().map(|name| base(item, name)).transpose())
+            .map(|(item, (_, form, _))| form.as_deref().map(|name| base(item, name)).transpose())
             .collect::<Result<Vec<_>, _>>()?;
         let items: Vec<Item> = entries
             .into_iter()
-            .zip(likes.into_iter().zip(forms))
-            .map(|((item, _), (like, form_of))| Item { like, form_of, ..item })
+            .zip(likes.into_iter().zip(forms).zip(retired_for))
+            .map(|((item, _), ((like, form_of), retired_for))| Item { like, form_of, retired_for, ..item })
             .collect();
 
         let pairs = rows(&root, "items_compatibility", |pair| {

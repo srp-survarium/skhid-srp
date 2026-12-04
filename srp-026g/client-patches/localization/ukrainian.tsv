@@ -2919,7 +2919,7 @@ st_mode_12_description	Заморозьте всіх суперників, що�
 st_mode_12_name	Заморожування
 st_mode_13_description	Знайдіть артефакт "Сяйво Лісу" і принесіть його на базу. Артефактів для перемоги: {mode/parameters/score}.
 st_mode_13_name	Полювання на артефакт
-st_mode_19_description	Кожен сам за себе. Час, поки ви несете артефакт, зараховується і не зникає після смерті та втрати артефакту. Перемагає перший, хто протримає артефакт достатньо довго загалом; якщо час спливе, перемагає той, хто тримав його найдовше. Секунд утримання: {mode/parameters/seconds_to_win}.
+st_mode_19_description	Кожен сам за себе. Час, поки ви несете артефакт, зараховується і не зникає після смерті та втрати артефакту. Перемагає перший, хто протримає артефакт достатньо довго загалом; якщо час спливе, перемагає той, хто тримав його найдовше. Секунд утримання: 180.
 st_mode_19_name	FFA: Злови артефакт
 st_modification_screen_edit_decal_hint	Щоб змінити розмір і положення нашивки, натисніть на її слот
 st_modification_screen_hint	Перетягніть камуфляж або нашивку з вашого інвентарю у відповідний слот модифікації предмета
@@ -3595,7 +3595,7 @@ st_scavengers_win_score_obj	Виграти бій із рахунком прин
 st_scavengers_win_x_games_descr	Ми живемо в жорстокому світі. Переможець отримує все, а переможений вимушений удовольнятися крихтами. Запам'ятай: переможна команда одержує більшу винагороду.
 st_scavengers_win_x_games_name	Смак перемоги
 st_scavengers_win_x_games_obj	Виграти боїв:
-st_science_medkit_description	Повністю лікує руки, ноги, тіло, голову та біль. Виліковує отруєння і променеву хворобу.
+st_science_medkit_description	Повністю лікує руки, ноги, тіло та голову. Знімає біль. Виліковує отруєння і променеву хворобу.
 st_science_medkit_name	Наукова аптечка
 st_scientists_faction	Інститут
 st_screenshot_action	Знімок екрана
@@ -4066,6 +4066,7 @@ st_srp_hud_artefact_hunt_carrying	Ви несете артефакт
 st_srp_hud_artefact_hunt_sudden_death	Раптова смерть
 st_srp_hud_blackout_intro	Блекаут: несіть батареї до пристрою своєї команди. Інтерфейс і маркери влучань приховані для занурення. Утримуйте Tab: боєзапас, здоров’я, чат; після смерті — вибір комплекту.
 st_srp_hud_blackout_start	Блекаут\nНесіть батареї до пристрою своєї команди.\nІнтерфейс і маркери влучань приховані. Утримуйте Tab, щоб побачити боєзапас і здоров’я.
+st_srp_hud_catch_artifact_start	FFA: Злови артефакт\nЗнайдіть артефакт і втримайте його: перемагає той, хто першим протримає його 3 хвилини загалом!
 st_srp_hud_freeze_draw	Нічия
 st_srp_hud_freeze_frozen	Заморожений (%1$s)
 st_srp_hud_freeze_help	Заморозьте всіх суперників, щоб виграти раунд. Стійте поруч із замороженим союзником, щоб розморозити його.
@@ -4118,6 +4119,10 @@ st_srp_inventory_search_tip_level	предмети 10 або 11 рівня
 st_srp_inventory_search_tip_level_example	+10 +11
 st_srp_inventory_sell_duplicates	Продати дублі
 st_srp_inventory_sell_duplicates_ask	Предметів на продаж: %1$s
+st_srp_inventory_sell_duplicates_tip_fitted	Не продає предмети з камуфляжем, нашивкою або обвісом.
+st_srp_inventory_sell_duplicates_tip_kept	<gold>Золоті</gold> предмети завжди залишаються.
+st_srp_inventory_sell_duplicates_tip_loadout	Не продає вдягнене і те, що є в комплектах.
+st_srp_inventory_sell_duplicates_tip_sells	Коли у вас є <gold>золотий</gold> предмет, продає його незолоті копії.
 st_srp_item_props_mps	м/с
 st_srp_key_bindings	Прив’язки
 st_srp_key_hold	Тримати %s
@@ -4254,6 +4259,7 @@ st_srp_mic_test_playing	Відтворення %1$s
 st_srp_mic_test_recording	Запис %1$s
 st_srp_microphone	Мікрофон
 st_srp_microphone_default	За замовчуванням
+st_srp_minimap_names_option	Імена на мінімапі
 st_srp_mode_artefact_hunt	Полювання на артефакт
 st_srp_mode_blackout	Захисний пристрій: блекаут
 st_srp_mode_catch_the_battery	FFA: Злови артефакт
@@ -4315,9 +4321,10 @@ st_srp_quick_key_5	{QUICK_USE_5}
 st_srp_quick_key_6	{QUICK_USE_6}
 st_srp_quick_key_pick	Клавіша швидкого слота
 st_srp_quiet_steps	Тихі кроки
-st_srp_regeneration_health	Регенерація здоров'я
-st_srp_regeneration_label	Регенерація
+st_srp_regeneration_delay	Регенерація через
+st_srp_regeneration_label	Реген
 st_srp_regeneration_stamina	Відновлення енергії
+st_srp_regeneration_to	Регенерація до %1$s за
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_option	Рендер

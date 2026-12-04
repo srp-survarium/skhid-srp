@@ -203,7 +203,7 @@ def main():
     rows = ce.read_stats(str(HERE.parent / 'scripts/content-edit/medicines.tsv'))[2]
     # Design expectations are independent of TSV values and card calculations.
     full = dict(MAXIMUM, infection=0.0)
-    expected = {'medkit': dict(full, pain=0.4), 'science_medkit': dict(full, pain=0.5, infection=1.0), 'military_medkit': dict(full, body=0.6, head=0.24, pain=0.5), 'blackmarket_medkit': dict.fromkeys(('body', 'pain'), 1.0) | {'head': 0.4}, 'bandages': dict(full, body=0.35, head=0.14, pain=0.35), 'antitoxin': {'infection': 0.5}, 'painkiller': {}}
+    expected = {'medkit': full, 'science_medkit': dict(full, pain=0.5, infection=1.0), 'military_medkit': dict(full, body=0.6, head=0.24, pain=0.5), 'blackmarket_medkit': dict.fromkeys(('body', 'pain'), 1.0) | {'head': 0.4}, 'bandages': dict(full, body=0.35, head=0.14, pain=0.35), 'antitoxin': {'infection': 0.5}, 'painkiller': {}}
     assert set(rows) == set(expected), 'audit every medicine'
     for name, row in rows.items():
         configs = [('table', table_config(row))]

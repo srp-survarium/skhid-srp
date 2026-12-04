@@ -725,6 +725,7 @@ Base	Baza	hunt
 Feet	Stopy	parts
 m/s	m/s	unit
 HP/s	HP/s	unit
+built in	wbudowana	regeneration
 active	aktywny
 passive	pasywny
 Damage ×{damage}, penetration ×{pierce}, before armour: lower penetration makes the armour stop more.	Obrażenia ×{damage}, penetracja ×{pierce}, przed pancerzem: przy niższej penetracji pancerz zatrzymuje więcej.
@@ -1020,8 +1021,6 @@ night	noc	weather
 before rain	przed deszczem	weather
 Weathers	Pogoda
 Variants	Warianty
-History since {0}.	Historia od {0}.
-History since {0}, plus {1} earlier matches made again from their recordings, from {2} on; the matches of before {0} are not all there.	Historia od {0}, a także {1} wcześniejszych meczów odtworzonych z ich nagrań, od {2}; meczów sprzed {0} nie ma wszystkich.
 
 # The wiki's camouflages and decals (src/cosmetics.rs).
 Camouflages	Kamuflaże
@@ -1094,3 +1093,9 @@ Leave at 0, as every stock gun has it. Higher makes the view jerk back at once a
 How far the gun jumps back toward you on a shot while aiming. Only what you see: the bullets do not move.	Jak daleko broń odskakuje do ciebie przy strzale, gdy celujesz. Tylko obraz: pociski się nie przesuwają.
 How far the sight jumps up on a shot while aiming, in degrees (negative: down). Only what you see: the bullets do not move.	Jak wysoko celownik broni podskakuje przy strzale, gdy celujesz, w stopniach (ujemne: w dół). Tylko obraz: pociski się nie przesuwają.
 How far the sight jumps to the right on a shot while aiming, in degrees (negative: left). Only what you see: the bullets do not move.	Jak daleko celownik broni ucieka w prawo przy strzale, gdy celujesz, w stopniach (ujemne: w lewo). Tylko obraz: pociski się nie przesuwają.
+Supplies	Przedmioty specjalne
+Every medicine, booster, grenade and trap: what it does and how many kits carry it.	Każde lekarstwo, stymulant, granat i pułapka: co daje i ile zestawów to nosi.
+Medicine	Lekarstwa
+Boosters	Stymulanty
+Grenades and traps	Granaty i pułapki
+Other	Inne

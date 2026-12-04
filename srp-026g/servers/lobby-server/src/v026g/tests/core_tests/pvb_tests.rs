@@ -109,7 +109,7 @@ fn gear_5_gets_an_8_v_8_with_15_bots_on_the_map_chosen() {
     let alice = world.connect("Alice");
     with_gear(&mut world, alice, 5);
     let (header, maps) = status(&mut world, alice);
-    assert_eq!(header, "B1;0;5;15;6.8.10;8;61;0;5");
+    assert_eq!(header, "B1;0;5;15;6.8;8;61;0;5");
     // The owner's maps, each free for five matches.
     let listed: Vec<MapId> = maps
         .iter()
@@ -160,21 +160,16 @@ fn gear_5_gets_an_8_v_8_with_15_bots_on_the_map_chosen() {
     assert!(world.core.rooms.of(world.ids[alice].0).is_none());
     // It is one of the five now.
     let (header, maps) = status(&mut world, alice);
-    assert_eq!(header, "B1;4;5;15;6.8.10;8;61;1;5");
+    assert_eq!(header, "B1;4;5;15;6.8;8;61;1;5");
     assert!(maps.iter().all(|row| row.ends_with(";4")), "{maps:?}");
     world.assert_clean();
 }
 
-/// Each size: N - 1 bots with the player, N against it.
+/// Each offered size: N - 1 bots with the player, N against it.
 #[test]
 fn every_size_has_its_bots_on_both_sides() {
     let mut world = world_with(5);
-    for (n, &size) in survarium::v026g::lobby::rooms::rules()
-        .pvb
-        .sizes
-        .iter()
-        .enumerate()
-    {
+    for (n, size) in world.core.settings.pvb.sizes().into_iter().enumerate() {
         let player = world.connect(&format!("P{n}"));
         let (ticket, _) = play_vs_bots(&mut world, player, size, MapId::new(117));
         let made = world.host.made.locked();
@@ -366,7 +361,7 @@ fn gear_6_is_refused_with_code_1_and_its_level_over_an_operators_most() {
     let bob = world.connect("Bob");
     with_gear(&mut world, bob, 6);
     let (header, maps) = status(&mut world, bob);
-    assert_eq!(header, "B1;1;6;5;6.8.10;8;61;0;5");
+    assert_eq!(header, "B1;1;6;5;6.8;8;61;0;5");
     assert_eq!(maps.len(), MAPS.len());
     assert_eq!(choose(&mut world, bob, 8, MapId::new(61)), "B2;no;1;6;5;0;5");
     assert!(world.core.pvb_holds.is_empty());
@@ -401,7 +396,7 @@ fn every_refusal_says_its_code() {
     world.core.settings.pvb.enabled = false;
     let dave = world.connect("Dave");
     let (header, maps) = status(&mut world, dave);
-    assert_eq!(header, "B1;6;0;15;6.8.10;8;61;0;5");
+    assert_eq!(header, "B1;6;0;15;6.8;8;61;0;5");
     assert!(maps.iter().all(|row| row.ends_with(";0")));
     assert_eq!(choose(&mut world, dave, 8, MapId::new(61)), "B2;no;6;0;15;0;5");
     // A start past the choices is no choice of these.
@@ -420,7 +415,7 @@ fn the_sixth_bot_match_is_refused_with_code_7() {
     }
     let sixth = world.connect("Sixth");
     let (header, maps) = status(&mut world, sixth);
-    assert_eq!(header, "B1;7;0;15;6.8.10;8;61;5;5");
+    assert_eq!(header, "B1;7;0;15;6.8;8;61;5;5");
     assert!(maps.iter().all(|row| row.ends_with(";0")), "{maps:?}");
     assert_eq!(choose(&mut world, sixth, 6, MapId::new(61)), "B2;no;7;0;15;5;5");
     assert_eq!(world.host.made.locked().len(), 5);
@@ -433,7 +428,7 @@ fn the_sixth_bot_match_is_refused_with_code_7() {
     assert!(
         status(&mut world, sixth)
             .0
-            .starts_with("B1;7;0;15;6.8.10;8;61;5;5")
+            .starts_with("B1;7;0;15;6.8;8;61;5;5")
     );
     // Its choice given up (a choice not granted replaces it), the sixth
     // gets in.
@@ -600,4 +595,134 @@ fn the_bots_of_a_match_are_made_with_their_drawn_faces() {
     );
     // Fifteen bots over the test data's three faces: not one face for all.
     assert!(drawn.iter().any(|&face| face != drawn[0]), "{drawn:?}");
+}
+
+#[test]
+fn max_team_size_caps_offered_sizes_and_allows_override() {
+    use crate::v026g::pvb::{DEFAULT_MAX_TEAM_SIZE, parse_max_team_size};
+
+    // Env parser: default 8, valid positive numbers kept, invalid/zero falls back to 8.
+    assert_eq!(parse_max_team_size(None), DEFAULT_MAX_TEAM_SIZE);
+    assert_eq!(parse_max_team_size(Some("")), DEFAULT_MAX_TEAM_SIZE);
+    assert_eq!(parse_max_team_size(Some("6")), 6);
+    assert_eq!(parse_max_team_size(Some("8")), 8);
+    assert_eq!(parse_max_team_size(Some("10")), 10);
+    assert_eq!(parse_max_team_size(Some("0")), DEFAULT_MAX_TEAM_SIZE);
+    assert_eq!(parse_max_team_size(Some("abc")), DEFAULT_MAX_TEAM_SIZE);
+
+    // Default cap (8): offers 6 and 8, refuses 10 with UnknownChoice (code 10).
+    let mut world = world_with(5);
+    let alice = world.connect("Alice");
+    let (header, _) = status(&mut world, alice);
+    assert_eq!(header, "B1;0;0;15;6.8;8;61;0;5");
+    assert_eq!(choose(&mut world, alice, 10, MapId::new(61)), "B2;no;10;0;15;0;5");
+    assert_eq!(choose(&mut world, alice, 8, MapId::new(61)), "B2;ok;8;61");
+
+    // Override to 10: offers 6, 8, 10 and accepts 10 v 10.
+    world.core.settings.pvb.max_team_size = 10;
+    let (header, _) = status(&mut world, alice);
+    assert_eq!(header, "B1;0;0;15;6.8.10;8;61;0;5");
+    let (ticket, _) = play_vs_bots(&mut world, alice, 10, MapId::new(117));
+    let made = world.host.made.locked();
+    let (_, setup) = made.iter().find(|(id, _)| *id == ticket).unwrap();
+    assert_eq!(setup.players.len(), 20);
+    drop(made);
+
+    // Tight cap (6): offers only 6, clamps default_size from 8 to 6, refuses 8 and 10.
+    world.core.settings.pvb.max_team_size = 6;
+    let bob = world.connect("Bob");
+    let (header, _) = status(&mut world, bob);
+    assert_eq!(header, "B1;0;0;15;6;6;61;1;5");
+    assert_eq!(choose(&mut world, bob, 8, MapId::new(61)), "B2;no;10;0;15;1;5");
+    assert_eq!(choose(&mut world, bob, 6, MapId::new(61)), "B2;ok;6;61");
+}
+
+#[test]
+fn pvb_afk_cooldown_blocks_kicked_account_for_solo_and_bot_rooms_until_expiry() {
+    use crate::v026g::pvb::{DEFAULT_AFK_COOLDOWN_S, parse_afk_cooldown};
+    use survarium::v026g::lobby::rooms::{ROOM_CREATE_BOTS, ROOM_PIN_BASE};
+
+    // Env parser: default 300s, 0/off disables, valid seconds kept, invalid falls back to default.
+    assert_eq!(
+        parse_afk_cooldown(None),
+        Duration::from_secs(DEFAULT_AFK_COOLDOWN_S)
+    );
+    assert_eq!(parse_afk_cooldown(Some("0")), Duration::ZERO);
+    assert_eq!(parse_afk_cooldown(Some("OFF")), Duration::ZERO);
+    assert_eq!(parse_afk_cooldown(Some("120")), Duration::from_secs(120));
+    assert_eq!(
+        parse_afk_cooldown(Some("bad")),
+        Duration::from_secs(DEFAULT_AFK_COOLDOWN_S)
+    );
+
+    let mut world = world_with(5);
+    world.core.settings.pvb.bot_maps = vec![MapId::new(61)];
+    let alice = world.connect("Alice");
+    let bob = world.connect("Bob");
+    let alice_id = world.ids[alice].0;
+
+    // Kick Alice from a bot match -> 300s cooldown recorded for Alice only.
+    world.inbox.idle_removed(0x42, alice_id, "Alice", true);
+    world.settle();
+    let alice_msgs = world.take(alice);
+    assert!(
+        alice_msgs.iter().any(|m| matches!(
+            m,
+            Decoded::ChatText { body, .. } if body.contains("300s")
+        )),
+        "kicked player should receive PvB cooldown notice: {alice_msgs:?}"
+    );
+    // Bob (unrelated player) does NOT get general-chat spam for Alice's solo PvB kick.
+    let bob_msgs = world.take(bob);
+    assert!(
+        !bob_msgs
+            .iter()
+            .any(|m| matches!(m, Decoded::ChatText { .. })),
+        "unrelated player should not receive PvB kick broadcast: {bob_msgs:?}"
+    );
+
+    // Solo PvB status & choose refused with AtLimit (code 7) for Alice (plus
+    // personal System chat notice); Bob is unaffected.
+    let (header, _) = status(&mut world, alice);
+    assert_eq!(header, "B1;7;0;15;6.8;8;61;0;5");
+    let start = pvb_choice_start(8, MapId::new(61)).unwrap();
+    world.take(alice);
+    world.ask(alice, request::ranking(start, 1));
+    world.settle();
+    let alice_choose_msgs = world.take(alice);
+    assert!(
+        alice_choose_msgs.iter().any(|m| matches!(
+            m,
+            Decoded::EloList(rows)
+                if rows.len() == 1 && rows[0].0 == "B2;no;7;0;15;0;5"
+        )),
+        "expected B2;no;7 refusal row: {alice_choose_msgs:?}"
+    );
+    assert!(
+        alice_choose_msgs.iter().any(|m| matches!(
+            m,
+            Decoded::ChatText { body, .. } if body.contains("cooldown")
+        )),
+        "expected cooldown notice on refused choose: {alice_choose_msgs:?}"
+    );
+    assert_eq!(choose(&mut world, bob, 8, MapId::new(61)), "B2;ok;8;61");
+
+    // Private room with bots creation is also refused for Alice while on cooldown.
+    let _ = answered(&mut world, alice, ROOM_PIN_BASE + 1234, 1);
+    world.take(alice);
+    world.ask(alice, request::ranking(ROOM_CREATE_BOTS, 1));
+    world.settle();
+    let alice_room_msgs = world.take(alice);
+    assert!(
+        alice_room_msgs.iter().any(|m| matches!(
+            m,
+            Decoded::ChatText { body, .. } if body.contains("cooldown")
+        )),
+        "bot-room create while on cooldown should emit notice: {alice_room_msgs:?}"
+    );
+    assert!(world.core.rooms.of(alice_id).is_none());
+
+    // After 301 s, cooldown expires and Alice can queue PvB again.
+    world.advance(Duration::from_secs(301));
+    assert_eq!(choose(&mut world, alice, 8, MapId::new(61)), "B2;ok;8;61");
 }
