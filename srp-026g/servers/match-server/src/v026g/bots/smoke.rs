@@ -205,6 +205,12 @@ pub enum Placed {
     Arc,
     /// The grenade's body at rest as a trusted world showed it (`match_msgs::grenades`): the world's time, the body.
     Seen { world_ms: u32, id: GrenadeId },
+    /// The grenade's body still moving (flying or rolling) in the latest trusted world that showed it, carried on to its
+    /// blast ([`carried_on`]): the world's time, the body. A world comes about every 1.2 s and the blast takes the body
+    /// out of the next, so a grenade still rolling in its last world is never seen at rest: in 13 live matches 104 of
+    /// 390 clouds were (a median 750 ms before the blast), and the arc's rest kept them 2 m or more from the grenade in
+    /// 48. A later sighting at rest wins ([`Placed::Seen`]).
+    LastSeen { world_ms: u32, id: GrenadeId },
     /// Where its thrower's body fell: he died with the pin out, before the launch. A smoke runs a frag's fuse (the exe
     /// has one grenade class, `grenade_core`, whose tick 0x303A60 its constructor binds, 0x3036F5; read 2026-11-15) and
     /// so goes off in the dead hand at the press and its fuse, as a frag does there
@@ -221,8 +227,112 @@ pub enum Placed {
 /// A world's grenade is a cloud's when its blast is the cloud's within this, ms (the world's blast time is the press
 /// plus the fuse on the 50 ms grid; the server's press is the relayed input's time).
 pub const BLAST_MATCH_MS: u32 = 100;
+/// A world's grenade that no throw's blast takes within [`BLAST_MATCH_MS`] is a cloud's whose blast came up to this much
+/// later than its predicted pour time, ms. The server takes a human's press at his first key-down (the 1,250 ms merge
+/// of his throw keys); his grenade's blast came 0 to 1,100 ms after the press and the fuse (8 of his clouds in 3 live
+/// matches, the latest 1,100 ms: 58a6ff4d, press 247,300 ms, blast 252,400). Which key event starts the client's fuse
+/// was not read: the body's own blast is the fact, and only a later blast is taken (the press the server took is the
+/// first key-down, never later than the client's). A human's cloud only: a bot's press is the server's own input.
+pub const LATE_BLAST_MS: u32 = 1_500;
+/// A grenade seen moving that can go at most this much farther before its blast (its speed times the time left) goes
+/// off where it was seen, metres; a faster one is flown on from the sighting ([`carried_on`]). The reach is an upper
+/// bound on a body that slows (a rolling one, friction): 60 of the 104 rolling-only grenades of the live matches were
+/// within it.
+pub const SIGHTING_REACH_M: f32 = 2.0;
+/// The worlds a thrown grenade's body is looked for in before a cloud with none is dropped ([`Flown::unseen`]): from
+/// the launch to the predicted pour time a thrown grenade flies 3.1 s or more (the 4 s fuse less the 0.9 s of a tap's
+/// launch), in two or three worlds at the live 1.2 s cadence; two leave room for a world the server took before the
+/// client let go.
+pub const BODY_WORLDS: u32 = 2;
 /// A later sighting that moves a cloud this far or more is noted, metres.
 pub const BODY_NOTE_M: f32 = 1.0;
+
+/// How [`carried_on`] placed a moving grenade.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Carried {
+    /// Where it was seen: within [`SIGHTING_REACH_M`] of it at its blast, or no map to fly it on.
+    AsSeen,
+    /// Flown on from the sighting to its blast by the client's rule ([`super::arc::Flight::rest_at_blast`]).
+    Flown,
+}
+
+/// [smoke.bodies] Where a smoke grenade seen at `at` moving with `velocity` (the world's body, game frame), `left_ms`
+/// before its blast, goes off: where it was seen when it can go no more than [`SIGHTING_REACH_M`] farther, else flown on
+/// over `mesh` (the map's bullet mesh) by [`super::arc::Flight::rest_at_blast`], the rule 911 recorded frag flights were
+/// counted with from a sighting in the air (3D error P50 0.54 m, P80 4.34 m against the last sighting before the blast,
+/// `arc::REST_AHEAD_M`), where the arc's rest from the thrower's view errs by a median 2 m, P80 8 m. The grenade's own
+/// numbers do not enter the flight (its start, velocity and time are the world's). No map: where it was seen.
+pub fn carried_on(at: Vec3, velocity: Vec3, left_ms: u32, mesh: Option<&mapdata::RayTree>) -> (Vec3, Carried) {
+    let left_s = left_ms as f32 / 1000.0;
+    match mesh {
+        Some(mesh) if velocity.length() * left_s > SIGHTING_REACH_M => {
+            let flight = super::arc::Flight {
+                start: at,
+                velocity,
+                grenade: SmokeGrenade::RDG_M.flight,
+                max_s: left_s,
+            };
+            (flight.rest_at_blast(&super::arc::Mesh(mesh)), Carried::Flown)
+        }
+        _ => (at, Carried::AsSeen),
+    }
+}
+
+/// [smoke.bodies] A cloud the arc placed ([`Placed::Arc`]) for a thrown grenade, from its launch until a world shows the
+/// grenade: where it left the hand, and the worlds read since that should show its body. The tracker keeps one for each
+/// such cloud; it goes with the cloud's first sighting, its drop, or its end.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Flown {
+    pub key: CloudKey,
+    /// The launch (the tracker's, from the press and the release) and the thrower's release point then.
+    pub launched: MatchMs,
+    pub from: Vec3,
+    /// From when a world should show the body: the launch; a human's [`LATE_BLAST_MS`] later (the server takes his
+    /// press at his first key-down, and the client's launch can come that much later).
+    pub body_from: MatchMs,
+    /// The cloud's predicted pour time (its blast).
+    pub pours: MatchMs,
+    /// The trusted worlds read with their time from `body_from` to before the pour time.
+    pub worlds: u32,
+    /// The worlds that showed a body in the cloud's blast window, whichever throw it was taken for (a frag's, or one not
+    /// told from a frag): the cloud's grenade may be among them.
+    pub shown: u32,
+}
+
+impl Flown {
+    /// A world made at `world_ms` was read: one more that should show the body, if made while it flies.
+    pub fn world(&mut self, world_ms: u32) {
+        if (self.body_from.0..self.pours.0).contains(&world_ms) {
+            self.worlds += 1;
+        }
+    }
+
+    /// Whether the cloud's grenade is proven absent at `now`: its pour time is reached, [`BODY_WORLDS`] or more worlds of
+    /// its flight were read (`bodies_read`: this match's worlds carry the grenades' bodies; the bench's do not), none
+    /// showed a body in its blast window, and no body paired to it (the caller keeps this only while the cloud is
+    /// [`Placed::Arc`]).
+    pub fn unseen(&self, now: MatchMs, bodies_read: bool) -> bool {
+        bodies_read && now >= self.pours && self.worlds >= BODY_WORLDS && self.shown == 0
+    }
+
+    /// How far `body` is across the ground from the throw's path, the line from the release point to the cloud's
+    /// predicted rest `rest`, metres: a grenade on its way lies near the line, one at rest near its end.
+    pub fn path_m(&self, rest: Vec3, body: Vec3) -> f32 {
+        distance_xz_to_segment(body, self.from, rest)
+    }
+}
+
+/// How far `p` is across the ground from the segment `a`-`b`, metres.
+fn distance_xz_to_segment(p: Vec3, a: Vec3, b: Vec3) -> f32 {
+    let (dx, dz) = (b.x - a.x, b.z - a.z);
+    let length2 = dx * dx + dz * dz;
+    let t = if length2 > 0.0 {
+        (((p.x - a.x) * dx + (p.z - a.z) * dz) / length2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    Vec3::new(a.x + dx * t, p.y, a.z + dz * t).distance_xz(p)
+}
 
 /// The floor under `at`: the first surface of the bullet mesh straight down from just over it, within
 /// [`FLOOR_BELOW_M`].
@@ -752,6 +862,18 @@ pub struct SmokeCounts {
     /// summed (the arc's error, measured live).
     pub bodies_seen: [u32; 2],
     pub moved_dm: [u32; 2],
+    /// [smoke.bodies] Clouds whose grenade a world first showed moving ([`Placed::LastSeen`]), and how far that moved them
+    /// from the arc's rest, decimetres summed; of those, the ones a later world showed at rest.
+    pub last_seen: [u32; 2],
+    pub last_seen_dm: [u32; 2],
+    pub last_rested: [u32; 2],
+    /// Clouds paired with a grenade whose blast came after the predicted pour time by more than [`BLAST_MATCH_MS`]
+    /// ([`LATE_BLAST_MS`]).
+    pub late_paired: [u32; 2],
+    /// Thrown clouds dropped at their pour time: no world of the flight showed their grenade ([`Flown::unseen`]).
+    pub no_grenade: [u32; 2],
+    /// Clouds poured in a dead thrower's hand ([`Placed::DeadHand`]).
+    pub dead_hand: [u32; 2],
 }
 
 /// A cloud's name: who threw it and when.
