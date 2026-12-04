@@ -423,10 +423,13 @@ pub enum Kind {
     /// [held watch] A hold of the walk: the reckoning held by the walk grid with a walk key down for `drive::HELD_NOTE_TICKS`+ ticks,
     /// where, its keys, the route's leg, and how it ended (`drive::held_watch`). Not capped.
     Held,
+    /// [PL4, NV5] A play's own steps: the TDM endgame hunt's look spots (round a known place, or the enemy's spawns with nothing
+    /// known) and its end with its length (`plays/hunt.rs`); Sneak's via, none drawn or shut (`plays/sneak.rs`).
+    Play,
 }
 
 /// How many kinds of line there are ([`Kind`]).
-const KINDS: usize = 26;
+const KINDS: usize = 27;
 
 /// [owner-5] At most this many lines of a kind per bot per match (the first ones; the rest are counted into the last): the
 /// owner-5 kinds fire on events that can repeat all match (a battery refused at every poll, a role offered and refused
