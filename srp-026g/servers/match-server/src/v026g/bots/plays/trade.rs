@@ -267,7 +267,8 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     // its step ends it. Do not churn a running coordinated TDM strike `Trade` with a competing cover offer.
     // [PL1] A new cover is offered only where a spot covers the fight ([`cover_for`], the spot its take then gets): offered with
     // none, it was taken over the bot's running play and failed in the same tick (529 times in 13 live matches, 311 of them
-    // ending a hold the bot did not come back to).
+    // ending a hold the bot did not come back to). With no cover offered, a partner's death and a running trade on a spot are
+    // offered below as for any other bot.
     if let Some(rules) = cx.tuning.threat.support.filter(|_| !running_strike) {
         let fight_rank = |mut c: Candidate| {
             c.rank = Rank::Fight;
@@ -277,14 +278,16 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
             out.extend(cx.candidate(PlayKind::Trade, target, None).map(fight_rank));
             return;
         }
-        if let Some(mate) = fight_to_answer(cx) {
-            if let Some(offer) = cx.candidate(PlayKind::Trade, TargetRef::Place(mate), None) {
-                match cover_for(cx, &rules, mate) {
-                    Ok(_) => out.push(fight_rank(offer)),
-                    Err(why) => note_no_cover(cx, mate, why),
+        if let Some(mate) = fight_to_answer(cx)
+            && let Some(offer) = cx.candidate(PlayKind::Trade, TargetRef::Place(mate), None)
+        {
+            match cover_for(cx, &rules, mate) {
+                Ok(_) => {
+                    out.push(fight_rank(offer));
+                    return;
                 }
+                Err(why) => note_no_cover(cx, mate, why),
             }
-            return;
         }
     }
     let in_committed_push = matches!(cx.team.push, crate::v026g::bots::push::Push::Commit { .. })
@@ -550,7 +553,9 @@ fn cover_seed(bot: Place, mate: Place, enemy: Place, now: u32) -> u64 {
 /// [PL1] The cover this bot would take of `mate`'s fight: the enemy it covers him from ([`answer_enemy`]) and the spot it covers
 /// him from ([`cover_spot`]), or why it has none. The spot search goes through the memo (`memo::Memo::cover`): one search per
 /// bot, mate and enemy per `memo::COVER_KEEP_MS`, so the offer ([`candidates`]) and the take ([`start_cover`]) read the same
-/// answer and the take gets the spot the offer was made on.
+/// answer and the take gets the spot the offer was made on. A kept spot is tested again against the mate's, the enemy's and the
+/// fresh deaths' places now ([`cover_ok`], the spawn areas: no sight ray); one that no longer covers the fight is searched
+/// again at once.
 fn cover_for(cx: &Ctx, rules: &GroupUp, mate: Place) -> Result<(Place, Vec3), NoCover> {
     let enemy = answer_enemy(cx, mate).ok_or(NoCover::FightOver)?;
     let Some(mate_at) = cx.known_place(mate) else {
@@ -558,12 +563,19 @@ fn cover_for(cx: &Ctx, rules: &GroupUp, mate: Place) -> Result<(Place, Vec3), No
         return Err(NoCover::MateUnknown);
     };
     let enemy_at = cx.known_place(enemy).ok_or(NoCover::EnemyUnknown)?;
-    let spot = cx.memo.cover(cx.me.place, mate, enemy, cx.now, || {
+    let search = || {
         let mut rng = Rng::new(cover_seed(cx.me.place, mate, enemy, cx.now));
         let answer = cover_spot(cx, rules, mate_at, enemy_at, &mut rng);
         cx.memo.count_cover(cx.me.team, |c| c.searched(answer));
         answer
-    })?;
+    };
+    let kept = cx.memo.cover(cx.me.place, mate, enemy, cx.now, search)?;
+    let covers = !cx.tactics.in_spawn_area(kept, None) && cover_ok(kept, mate_at, enemy_at, &cx.team.losses, cx.now, rules).is_ok();
+    if covers {
+        return Ok((enemy, kept));
+    }
+    cx.memo.forget_cover(cx.me.place, mate, enemy);
+    let spot = cx.memo.cover(cx.me.place, mate, enemy, cx.now, search)?;
     Ok((enemy, spot))
 }
 
@@ -1002,6 +1014,35 @@ mod tests {
         assert_eq!(lines, [(nav_log::Kind::Cover, "nav: no cover Trade for mate 2 on enemy 1: no spot round him sees the enemy".to_string())]);
         let no_sight = |c: [u64; group::COUNTS.len()]| c[group::Count::NoSightSpot as usize];
         assert_eq!(no_sight(group::counted()) - no_sight(before), 1);
+        // The commander's assignment (`team::assign`) over the bot's own candidates and its running hold's: the Crossfire stays,
+        // unchanged, so `Bot::give_way` starts no cooldown. The idle-hold pivot (`commander.rs`) demotes the hold only for a Trade
+        // candidate on the mate (`has_support`), which there is none of; the fight itself cannot be staged through a whole commander
+        // pass here (the fights are the reflexes' targets).
+        let running = crate::v026g::bots::team::Assignment {
+            kind: PlayKind::Crossfire,
+            target: TargetRef::Exit(0),
+            slot: None,
+            score: 0.45,
+            since: s.view.clock - 8_000,
+            reason: "running",
+        };
+        out.push(Candidate {
+            kind: PlayKind::Crossfire,
+            target: TargetRef::Exit(0),
+            rank: Rank::Fight,
+            score: Score::new(0.45),
+            why: Explain::default(),
+            slot: None,
+        });
+        let asking = crate::v026g::bots::team::Asking {
+            place: 0,
+            candidates: out,
+            current: Some(&running),
+            commit: crate::v026g::bots::team::Commit::Free,
+        };
+        let decided = crate::v026g::bots::team::assign(vec![asking], s.view.clock);
+        assert_eq!(decided.len(), 1);
+        assert_eq!((decided[0].assignment.kind, decided[0].assignment.target, decided[0].changed), (PlayKind::Crossfire, TargetRef::Exit(0), false));
         // Were it taken, its first step would fail: the instant Trade of the live matches (the same search, read from the memo).
         let mut taken = start(TargetRef::Place(2), &s.cx(0), &mut Rng::new(1));
         assert_eq!(taken, State::NoCover);
@@ -1013,6 +1054,34 @@ mod tests {
         s.enemy(1, 1, Vec3::new(55.0, 0.0, 30.0), Some(Source::Heard));
         s.view.clock += crate::v026g::bots::plays::memo::COVER_KEEP_MS;
         assert!(trades(&s).iter().any(|c| c.target == TargetRef::Place(2) && c.rank == Rank::Fight));
+    }
+
+    /// [PL1] A bot the commander names a fight's answerer with no cover for it trades as any other bot: its partner's fresh death
+    /// is offered, and a running trade on a spot stays a candidate (the commander counts a bot on such a trade as free to answer,
+    /// so it is named again at every pass while the fight lasts).
+    #[test]
+    fn pl1_an_answerer_with_no_cover_still_trades_a_partners_death() {
+        use crate::v026g::bots::know::{Answer, Fighting};
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        s.tuning.threat.support = crate::v026g::bots::tuning::Tuning::default().threat.support;
+        s.bot(0, 0, Vec3::new(20.0, 0.0, 22.0));
+        s.bot(2, 0, Vec3::new(20.0, 0.0, 10.0));
+        s.enemy(1, 1, Vec3::new(60.0, 0.0, 10.0), Some(Source::Heard));
+        s.team.fighting = vec![Fighting { mate: 2, enemy: 1, since: s.view.clock - 500 }];
+        s.team.answers = vec![Answer { mate: 2, enemy: 1, bot: 0 }];
+        // Its partner 3 died 12 m off a second ago; the killer is the enemy heard near.
+        let body = Vec3::new(30.0, 0.0, 30.0);
+        s.bot(3, 0, body).alive = false;
+        s.enemy(4, 1, Vec3::new(36.0, 0.0, 34.0), Some(Source::Heard));
+        s.partner = Some(3);
+        let time = s.view.clock - 1_000;
+        s.view.deaths.push(Death { place: 3, at: body, time });
+        let out = trades(&s);
+        assert!(!out.iter().any(|c| c.target == TargetRef::Place(2)), "no cover: {out:#?}");
+        assert!(out.iter().any(|c| c.target == TargetRef::Point(body) && c.rank == Rank::Alarm), "the partner's death: {out:#?}");
+        // Running that trade: it stays a candidate.
+        s.current = Some((PlayKind::Trade, TargetRef::Point(body), s.view.clock - 500));
+        assert!(trades(&s).iter().any(|c| c.target == TargetRef::Point(body)), "the running trade");
     }
 
     /// [PL1] The offer's spot search is made once per bot, mate and enemy per `memo::COVER_KEEP_MS`: the commander's passes
@@ -1036,9 +1105,21 @@ mod tests {
         };
         assert_eq!(spot, offered.1, "the take gets the offer's spot");
         assert_eq!((searches(&s), s.memo.cover_counts()[0].taken), (1, 1));
+        // A teammate killed on the kept spot since: the take tests it again and searches anew, off the death.
+        let rules = GroupUp::default();
+        s.team.losses.push(crate::v026g::bots::know::Loss { at: spot, time: s.view.clock, spawner: None });
+        let State::Cover { spot: fresh, .. } = start(TargetRef::Place(2), &s.cx(0), &mut Rng::new(9)) else {
+            panic!("a cover off the death");
+        };
+        assert!(fresh.distance_xz(spot) > rules.dead_m.get(), "{fresh:?} against {spot:?}");
+        assert_eq!(searches(&s), 2, "searched again for the death");
+        s.team.losses.clear();
+        s.memo.forget_cover(0, 2, 1);
+        assert_eq!(trades(&s).len(), 1);
+        assert_eq!(searches(&s), 3);
         s.view.clock += crate::v026g::bots::plays::memo::COVER_KEEP_MS;
         assert_eq!(trades(&s).len(), 1);
-        assert_eq!(searches(&s), 2, "searched again after the keep");
+        assert_eq!(searches(&s), 4, "searched again after the keep");
     }
 
     #[test]

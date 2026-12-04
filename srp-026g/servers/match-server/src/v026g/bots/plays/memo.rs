@@ -21,8 +21,8 @@ use mapdata::{UsePose, UseStand, UseStands, Vec3};
 use super::Ctx;
 use super::collect::{Crossing, CrossingAsk, crossing_to, routed_crossing_ask};
 use super::trade::{CoverCounts, NoCover};
-use crate::v026g::bots::view::Place;
 use crate::v026g::bots::hazards::HurtTest;
+use crate::v026g::bots::view::Place;
 
 /// What a crossing's question asks of the zones: a team's tuning, so a question is kept per rule.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -1210,6 +1210,11 @@ impl Memo {
         kept.retain(|k| k.key != key);
         kept.push(KeptCover { key, asked: now, answer });
         answer
+    }
+
+    /// [PL1] The kept search for `bot`, `mate` and `enemy` dropped ([`Memo::cover`]): its spot no longer covers the fight.
+    pub fn forget_cover(&self, bot: Place, mate: Place, enemy: Place) {
+        self.covers.lock().unwrap_or_else(PoisonError::into_inner).retain(|k| k.key != (bot, mate, enemy));
     }
 
     /// [PL1] The cover Trades' counts of `team` (0 or 1; a higher team counts as 1) changed by `count`.
