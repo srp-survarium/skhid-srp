@@ -232,6 +232,15 @@ pub enum Problem {
     /// `resources.db.patch_<n>` files are not what its list says), so the
     /// game is not started, as `play_skhid.bat` does not start it.
     NotReady,
+    /// No game can play this replay ([`crate::old_replay`]).
+    Old(crate::old_replay::Refusal),
+    /// Revision n's release ZIP is not in `game\revisions` (`rev<n>.zip`).
+    OldGameMissing(u8),
+    /// Revision n's release ZIP there is not the one the table records.
+    OldGameDamaged(u8),
+    /// The older game's folder could not be made (Windows' words): its
+    /// files are hard links to the installed ones, which some drives refuse.
+    OldGameFolder(String),
 }
 
 /// The message for a player in the game's language (`LANGUAGES` order);
@@ -310,6 +319,49 @@ pub fn message(language: Option<u32>, problem: &Problem) -> String {
         (3, NotReady) => "Skhid hat die Dateien des Spiels (game\\resources.db.patch_*) noch nicht fertig aktualisiert, daher wird die Wiederholung nicht gestartet. Starte Skhid.bat (den Launcher): Er schließt die Aktualisierung ab oder sagt, was im Weg ist. Öffne danach die Wiederholung erneut. Details: die neueste game\\logs\\updater_skhid.<Datum>.log.".into(),
         (4, NotReady) => "Skhid nie zakończył jeszcze aktualizacji plików gry (game\\resources.db.patch_*), więc powtórka nie została uruchomiona. Uruchom Skhid.bat (launcher): dokończy aktualizację albo powie, co przeszkadza. Potem otwórz powtórkę ponownie. Szczegóły: najnowszy game\\logs\\updater_skhid.<data>.log.".into(),
         (_, NotReady) => "Skhid has not finished updating the game's files (game\\resources.db.patch_*), so the replay is not started. Start Skhid.bat (the launcher): it finishes the update, or says what is in the way. Then open the replay again. Details: the newest game\\logs\\updater_skhid.<date>.log.".into(),
+        (_, Old(refusal)) => old_message(language, refusal),
+        (1, OldGameMissing(n)) => format!("Этот повтор записан версией игры {n}. Её файлов (game\\revisions\\rev{n}.zip) нет."),
+        (2, OldGameMissing(n)) => format!("Цей повтор записано версією гри {n}. Її файлів (game\\revisions\\rev{n}.zip) немає."),
+        (3, OldGameMissing(n)) => format!("Diese Wiederholung wurde mit Spielversion {n} aufgenommen. Ihre Dateien (game\\revisions\\rev{n}.zip) fehlen."),
+        (4, OldGameMissing(n)) => format!("Ta powtórka została nagrana wersją gry {n}. Brak jej plików (game\\revisions\\rev{n}.zip)."),
+        (_, OldGameMissing(n)) => format!("This replay was recorded by game version {n}. Its files (game\\revisions\\rev{n}.zip) are not here."),
+        (1, OldGameDamaged(n)) => format!("Файлы версии игры {n} (game\\revisions\\rev{n}.zip) повреждены (неверный размер или контрольная сумма). Удалите их и попробуйте снова."),
+        (2, OldGameDamaged(n)) => format!("Файли версії гри {n} (game\\revisions\\rev{n}.zip) пошкоджені (неправильний розмір або контрольна сума). Видаліть їх і спробуйте знову."),
+        (3, OldGameDamaged(n)) => format!("Die Dateien der Spielversion {n} (game\\revisions\\rev{n}.zip) sind beschädigt (falsche Größe oder Prüfsumme). Lösche sie und versuche es erneut."),
+        (4, OldGameDamaged(n)) => format!("Pliki wersji gry {n} (game\\revisions\\rev{n}.zip) są uszkodzone (zły rozmiar lub suma kontrolna). Usuń je i spróbuj ponownie."),
+        (_, OldGameDamaged(n)) => format!("The files of game version {n} (game\\revisions\\rev{n}.zip) are damaged (wrong size or checksum). Delete them and try again."),
+        (1, OldGameFolder(detail)) => format!("Не удаётся подготовить старую версию игры в game\\revisions: {detail}. Её файлы - жёсткие ссылки на файлы игры, а этот диск их не поддерживает или не разрешает."),
+        (2, OldGameFolder(detail)) => format!("Не вдається підготувати стару версію гри в game\\revisions: {detail}. Її файли - жорсткі посилання на файли гри, а цей диск їх не підтримує або не дозволяє."),
+        (3, OldGameFolder(detail)) => format!("Die ältere Spielversion in game\\revisions kann nicht vorbereitet werden: {detail}. Ihre Dateien sind feste Verknüpfungen (Hardlinks) auf die des Spiels, die dieses Laufwerk nicht kann oder nicht erlaubt."),
+        (4, OldGameFolder(detail)) => format!("Nie można przygotować starszej wersji gry w game\\revisions: {detail}. Jej pliki to twarde dowiązania do plików gry, których ten dysk nie obsługuje lub nie pozwala tworzyć."),
+        (_, OldGameFolder(detail)) => format!("The older game version could not be prepared in game\\revisions: {detail}. Its files are hard links to the game's, which this drive does not support or allow."),
+    }
+}
+
+/// Why no game plays a replay, for a player.
+fn old_message(language: u32, refusal: &crate::old_replay::Refusal) -> String {
+    use crate::old_replay::Refusal::*;
+    match (language, *refusal) {
+        (1, Unmarked) => "Этот файл повтора сделан до того, как повторы стали указывать версию игры, записавшую их, поэтому игра не знает, чем его воспроизвести. Скачайте повтор заново из истории матча.".into(),
+        (2, Unmarked) => "Цей файл повтору створено до того, як повтори почали вказувати версію гри, що їх записала, тому гра не знає, чим його відтворити. Завантажте повтор знову з історії матчу.".into(),
+        (3, Unmarked) => "Diese Wiederholungsdatei stammt aus der Zeit, bevor Wiederholungen ihre Spielversion angaben, daher weiß das Spiel nicht, womit es sie abspielen soll. Lade sie erneut aus dem Verlauf des Matches herunter.".into(),
+        (4, Unmarked) => "Ten plik powtórki powstał, zanim powtórki zaczęły podawać wersję gry, która je nagrała, więc gra nie wie, czym go odtworzyć. Pobierz powtórkę ponownie z historii meczu.".into(),
+        (_, Unmarked) => "This replay file was made before replays said which game version recorded them, so the game does not know what to play it with. Download it again from the match's history.".into(),
+        (1, Newer { to }) => format!("Этот повтор записан более новой версией игры ({to}). Обновите игру лаунчером, чтобы посмотреть его."),
+        (2, Newer { to }) => format!("Цей повтор записано новішою версією гри ({to}). Оновіть гру лаунчером, щоб переглянути його."),
+        (3, Newer { to }) => format!("Diese Wiederholung wurde mit einer neueren Spielversion ({to}) aufgenommen. Aktualisiere das Spiel mit dem Launcher, um sie anzusehen."),
+        (4, Newer { to }) => format!("Ta powtórka została nagrana nowszą wersją gry ({to}). Zaktualizuj grę launcherem, aby ją obejrzeć."),
+        (_, Newer { to }) => format!("This replay was recorded by a newer game version ({to}). Update the game with the launcher to watch it."),
+        (1, Mixed { from, to }) => format!("Этот повтор записан версиями игры с {from} по {to}, которые считают матч по-разному, поэтому ни одна из них не воспроизведёт его как он был."),
+        (2, Mixed { from, to }) => format!("Цей повтор записано версіями гри з {from} по {to}, які рахують матч по-різному, тому жодна з них не відтворить його таким, яким він був."),
+        (3, Mixed { from, to }) => format!("Diese Wiederholung wurde mit den Spielversionen {from} bis {to} aufgenommen, die ein Match unterschiedlich berechnen; keine von ihnen spielt sie ab, wie es war."),
+        (4, Mixed { from, to }) => format!("Ta powtórka została nagrana wersjami gry od {from} do {to}, które liczą mecz inaczej, więc żadna z nich nie odtworzy jej tak, jak było."),
+        (_, Mixed { from, to }) => format!("This replay was recorded by game versions {from} to {to}, which compute a match differently, so none of them plays it as it was."),
+        (1, NoRelease { revision }) => format!("Этот повтор записан версией игры {revision}, а её файлов больше нет, поэтому его нельзя воспроизвести."),
+        (2, NoRelease { revision }) => format!("Цей повтор записано версією гри {revision}, а її файлів більше немає, тому його не можна відтворити."),
+        (3, NoRelease { revision }) => format!("Diese Wiederholung wurde mit Spielversion {revision} aufgenommen, deren Dateien es nicht mehr gibt; sie kann nicht abgespielt werden."),
+        (4, NoRelease { revision }) => format!("Ta powtórka została nagrana wersją gry {revision}, której plików już nie ma, więc nie można jej odtworzyć."),
+        (_, NoRelease { revision }) => format!("This replay was recorded by game version {revision}, whose files are no longer available, so it cannot be played."),
     }
 }
 

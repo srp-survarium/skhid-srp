@@ -35,6 +35,7 @@ mod install;
 mod leftover;
 mod libtorrent;
 mod log;
+mod old_game;
 mod old_restore;
 mod patches;
 mod pipe;
