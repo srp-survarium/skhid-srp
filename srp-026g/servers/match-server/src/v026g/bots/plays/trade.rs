@@ -14,6 +14,7 @@
 use super::*;
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::group::{Count, NotCover, count, cover_ok};
+use crate::v026g::bots::nav_log;
 use crate::v026g::bots::tactics::SpotQuery;
 use crate::v026g::bots::tuning::GroupUp;
 
@@ -264,7 +265,10 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     // [fix-team 3 `threat.support`] A mate's fight, answered before his death: the cover goes to a spot
     // with a line on the mate's enemy and looks at him, the target the mate fights; a running cover stays a candidate until
     // its step ends it. Do not churn a running coordinated TDM strike `Trade` with a competing cover offer.
-    if !running_strike && cx.tuning.threat.support.is_some() {
+    // [PL1] A new cover is offered only where a spot covers the fight ([`cover_for`], the spot its take then gets): offered with
+    // none, it was taken over the bot's running play and failed in the same tick (529 times in 13 live matches, 311 of them
+    // ending a hold the bot did not come back to).
+    if let Some(rules) = cx.tuning.threat.support.filter(|_| !running_strike) {
         let fight_rank = |mut c: Candidate| {
             c.rank = Rank::Fight;
             c
@@ -274,7 +278,12 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
             return;
         }
         if let Some(mate) = fight_to_answer(cx) {
-            out.extend(cx.candidate(PlayKind::Trade, TargetRef::Place(mate), None).map(fight_rank));
+            if let Some(offer) = cx.candidate(PlayKind::Trade, TargetRef::Place(mate), None) {
+                match cover_for(cx, &rules, mate) {
+                    Ok(_) => out.push(fight_rank(offer)),
+                    Err(why) => note_no_cover(cx, mate, why),
+                }
+            }
             return;
         }
     }
@@ -358,7 +367,7 @@ pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
         }
     }
     if let (Some(rules), TargetRef::Place(mate)) = (cx.tuning.threat.support, target) {
-        return start_cover(cx, &rules, mate, rng);
+        return start_cover(cx, &rules, mate);
     }
     let s = rng.range(
         cx.num(PlayKind::Trade, "trade_min_s"),
@@ -404,8 +413,9 @@ fn killer_near(cx: &Ctx, spot: Vec3) -> Option<Vec3> {
 }
 
 /// [A297 `tdm.group`] A spot round `mate` (`min_m`..`max_m`) that sees `enemy`, from a second bearing, off fresh deaths and
-/// their lanes ([`cover_ok`]), outside the spawn areas: of the query's spots, the nearest to the bot.
-fn cover_spot(cx: &Ctx, rules: &GroupUp, mate: Vec3, enemy: Vec3, rng: &mut Rng) -> Option<Vec3> {
+/// their lanes ([`cover_ok`]), outside the spawn areas: of the query's spots, the nearest to the bot. None: why, by the filter
+/// that left the spots out (counted).
+fn cover_spot(cx: &Ctx, rules: &GroupUp, mate: Vec3, enemy: Vec3, rng: &mut Rng) -> Result<Vec3, NoCover> {
     let query = SpotQuery {
         sight_to: Some(enemy),
         side: cx.bot.side,
@@ -425,14 +435,149 @@ fn cover_spot(cx: &Ctx, rules: &GroupUp, mate: Vec3, enemy: Vec3, rng: &mut Rng)
             }
         })
         .min_by(|a, b| a.distance_xz(cx.me.feet).total_cmp(&b.distance_xz(cx.me.feet)));
-    if best.is_none() {
-        count(match why {
-            Some(NotCover::InFile) => Count::OnlyInFile,
-            Some(NotCover::OnDeath | NotCover::InKilledLane) => Count::OnlyDeadLanes,
-            None => Count::NoSightSpot,
-        });
+    best.ok_or_else(|| {
+        let (counted, no) = match why {
+            Some(NotCover::InFile) => (Count::OnlyInFile, NoCover::OnlyInFile),
+            Some(NotCover::OnDeath | NotCover::InKilledLane) => (Count::OnlyDeadLanes, NoCover::OnlyDeadLanes),
+            None => (Count::NoSightSpot, NoCover::NoSightSpot),
+        };
+        count(counted);
+        no
+    })
+}
+
+/// [PL1] Why a bot has no cover of a mate's fight ([`cover_for`]): the note's and the match-end line's reason.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoCover {
+    /// The fight the commander gave the bot is over (no enemy of the mate's to cover him from).
+    FightOver,
+    /// The mate is down (his place is no longer known).
+    MateUnknown,
+    /// The bot's memory has no place for the enemy.
+    EnemyUnknown,
+    /// No spot of the ring round the mate sees the enemy, out of the spawn areas.
+    NoSightSpot,
+    /// Spots saw him, but every one lay in file with the mate ([`NotCover::InFile`]).
+    OnlyInFile,
+    /// Spots saw him, but every one lay on a fresh teammate death or in its lane ([`NotCover::OnDeath`],
+    /// [`NotCover::InKilledLane`]).
+    OnlyDeadLanes,
+}
+
+impl NoCover {
+    /// The reason in the note's words.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::FightOver => "his fight is over",
+            Self::MateUnknown => "he is down",
+            Self::EnemyUnknown => "the enemy's place is not known",
+            Self::NoSightSpot => "no spot round him sees the enemy",
+            Self::OnlyInFile => "every spot that sees the enemy is in file with him",
+            Self::OnlyDeadLanes => "every spot that sees the enemy is on a fresh death or in its lane",
+        }
     }
-    best
+}
+
+/// [PL1] A team's cover Trades over the match (decision-neutral; the match-end line `the bots' cover Trades: ...`,
+/// [`Bots::cover_trade_report`](crate::v026g::bots::Bots::cover_trade_report)).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CoverCounts {
+    /// Spot searches ([`cover_for`], one per bot, mate and enemy per `memo::COVER_KEEP_MS`): a spot found, or none by the
+    /// filter that left the spots out.
+    pub found: u32,
+    pub no_sight_spot: u32,
+    pub only_in_file: u32,
+    pub only_dead_lanes: u32,
+    /// Covers taken with their spot, and takes that found none (the play fails in its first step).
+    pub taken: u32,
+    pub none_at_take: u32,
+    /// Covers ended: the mate's fight over with his enemy killed since the cover began, over otherwise, the mate down, at
+    /// `max_s`.
+    pub enemy_down: u32,
+    pub fight_over: u32,
+    pub mate_down: u32,
+    pub long_enough: u32,
+}
+
+impl CoverCounts {
+    /// A spot search's answer counted.
+    fn searched(&mut self, answer: Result<Vec3, NoCover>) {
+        match answer {
+            Ok(_) => self.found += 1,
+            Err(NoCover::NoSightSpot) => self.no_sight_spot += 1,
+            Err(NoCover::OnlyInFile) => self.only_in_file += 1,
+            Err(NoCover::OnlyDeadLanes) => self.only_dead_lanes += 1,
+            // Not a search's answer (asked before the search).
+            Err(NoCover::FightOver | NoCover::MateUnknown | NoCover::EnemyUnknown) => {}
+        }
+    }
+
+    /// The team's part of the match-end line.
+    pub fn line(&self) -> String {
+        format!(
+            "spot searches {}: found {}, none {} (no sight spot {}, only in file {}, only on dead lanes {}); taken {}, no spot at the \
+             take {}; ended: enemy down {}, fight over {}, mate down {}, long enough {}",
+            self.found + self.no_sight_spot + self.only_in_file + self.only_dead_lanes,
+            self.found,
+            self.no_sight_spot + self.only_in_file + self.only_dead_lanes,
+            self.no_sight_spot,
+            self.only_in_file,
+            self.only_dead_lanes,
+            self.taken,
+            self.none_at_take,
+            self.enemy_down,
+            self.fight_over,
+            self.mate_down,
+            self.long_enough
+        )
+    }
+}
+
+impl crate::v026g::bots::Bots {
+    /// [PL1] The bots' cover Trades over the match as the match-end log line (`the bots' cover Trades: ...`), by team
+    /// ([`CoverCounts::line`]).
+    pub fn cover_trade_report(&self) -> String {
+        let [team0, team1] = self.memo.cover_counts();
+        format!("team 0: {}; team 1: {}", team0.line(), team1.line())
+    }
+}
+
+/// [PL1] The seed of a cover's spot search: the bot, the mate, the enemy and the time, so a bench run repeats.
+fn cover_seed(bot: Place, mate: Place, enemy: Place, now: u32) -> u64 {
+    ((bot as u64) << 48) ^ ((mate as u64) << 40) ^ ((enemy as u64) << 32) ^ u64::from(now) ^ 0xc0_7e5
+}
+
+/// [PL1] The cover this bot would take of `mate`'s fight: the enemy it covers him from ([`answer_enemy`]) and the spot it covers
+/// him from ([`cover_spot`]), or why it has none. The spot search goes through the memo (`memo::Memo::cover`): one search per
+/// bot, mate and enemy per `memo::COVER_KEEP_MS`, so the offer ([`candidates`]) and the take ([`start_cover`]) read the same
+/// answer and the take gets the spot the offer was made on.
+fn cover_for(cx: &Ctx, rules: &GroupUp, mate: Place) -> Result<(Place, Vec3), NoCover> {
+    let enemy = answer_enemy(cx, mate).ok_or(NoCover::FightOver)?;
+    let Some(mate_at) = cx.known_place(mate) else {
+        count(Count::CoverMateUnknown);
+        return Err(NoCover::MateUnknown);
+    };
+    let enemy_at = cx.known_place(enemy).ok_or(NoCover::EnemyUnknown)?;
+    let spot = cx.memo.cover(cx.me.place, mate, enemy, cx.now, || {
+        let mut rng = Rng::new(cover_seed(cx.me.place, mate, enemy, cx.now));
+        let answer = cover_spot(cx, rules, mate_at, enemy_at, &mut rng);
+        cx.memo.count_cover(cx.me.team, |c| c.searched(answer));
+        answer
+    })?;
+    Ok((enemy, spot))
+}
+
+/// [PL1] The note for a cover not offered: `nav: no cover Trade for mate M on enemy E: <why>`, once per bot, fight and reason
+/// (`nav_log::Kind::Role`: the commander's answer is a role it gives the bot, `TeamKnowledge::answers`).
+fn note_no_cover(cx: &Ctx, mate: Place, why: NoCover) {
+    let enemy = answer_enemy(cx, mate);
+    let since = cx.team.fighting.iter().find(|f| f.mate == mate && Some(f.enemy) == enemy).map(|f| f.since);
+    let on = enemy.map_or(String::new(), |e| format!(" on enemy {e}"));
+    cx.lines.push(
+        nav_log::Kind::Role,
+        Some(nav_log::key(("no cover Trade", mate, enemy, since, why.word()))),
+        format!("{}no cover Trade for mate {mate}{on}: {}", nav_log::PREFIX, why.word()),
+    );
 }
 
 /// The enemy this bot covers `mate` from: the one its answer names ([fix-team `threat.support_attackers`]: one of his
@@ -445,19 +590,21 @@ fn answer_enemy(cx: &Ctx, mate: Place) -> Option<Place> {
     }
 }
 
-/// [A297 `tdm.group`] The cover of `mate`'s fight: its spot, picked once.
-fn start_cover(cx: &Ctx, rules: &GroupUp, mate: Place, rng: &mut Rng) -> State {
-    let found = answer_enemy(cx, mate).and_then(|enemy| {
-        let mate_at = cx.known_place(mate)?;
-        let enemy_at = cx.known_place(enemy)?;
-        cover_spot(cx, rules, mate_at, enemy_at, rng).map(|spot| (enemy, spot))
-    });
-    match found {
-        Some((enemy, spot)) => {
+/// [A297 `tdm.group`] The cover of `mate`'s fight: its spot, picked once. [PL1] The spot the offer was made on ([`cover_for`]);
+/// none only when the fight changed between the offer and the take (counted: `Count::NoCoverAtTake`).
+fn start_cover(cx: &Ctx, rules: &GroupUp, mate: Place) -> State {
+    match cover_for(cx, rules, mate) {
+        Ok((enemy, spot)) => {
             count(Count::CoverTaken);
+            cx.memo.count_cover(cx.me.team, |c| c.taken += 1);
             State::Cover { mate, enemy, spot, until: cx.now + (rules.max_s.get() * 1000.0) as u32, quiet_since: None }
         }
-        None => State::NoCover,
+        Err(why) => {
+            count(Count::NoCoverAtTake);
+            cx.memo.count_cover(cx.me.team, |c| c.none_at_take += 1);
+            log::debug!("player {} (the server's bot) at {} ms: no cover Trade for mate {mate} at the take: {}", cx.me.place, cx.now, why.word());
+            State::NoCover
+        }
     }
 }
 
@@ -471,9 +618,11 @@ fn step_cover(state: &mut State, cx: &Ctx) -> Step {
         return Step::Failed("not a cover");
     };
     if cx.now >= *until {
+        cx.memo.count_cover(cx.me.team, |c| c.long_enough += 1);
         return Step::Done("covered long enough");
     }
     if cx.known_place(*mate).is_none() {
+        cx.memo.count_cover(cx.me.team, |c| c.mate_down += 1);
         return Step::Done("mate down");
     }
     let fighting = cx.team.fighting.iter().any(|f| f.mate == *mate);
@@ -482,6 +631,10 @@ fn step_cover(state: &mut State, cx: &Ctx) -> Step {
     } else {
         let since = *quiet_since.get_or_insert(cx.now);
         if cx.now.saturating_sub(since) >= (rules.linger_s.get() * 1000.0) as u32 {
+            // [PL1] Its enemy killed since the cover began (the kill feed's), for the match-end line.
+            let began = until.saturating_sub((rules.max_s.get() * 1000.0) as u32);
+            let killed = cx.view.deaths.iter().any(|d| d.place == *enemy && d.time >= began);
+            cx.memo.count_cover(cx.me.team, |c| if killed { c.enemy_down += 1 } else { c.fight_over += 1 });
             return Step::Done("mate's fight over");
         }
     }
@@ -808,16 +961,84 @@ mod tests {
             let out = trades(&s);
             assert_eq!(out.len(), 1, "{mode:?}: {out:#?}");
             assert_eq!((out[0].target, out[0].rank), (TargetRef::Place(2), Rank::Fight), "{mode:?}");
-            // Its start: a cover spot with a line on the mate's enemy, the shared target.
+            // Its start: a cover spot with a line on the mate's enemy, the shared target; [PL1] the spot the offer was made on.
+            let offered = cover_for(&s.cx(0), &GroupUp::default(), 2).expect("offered with a spot");
             let mut rng = Rng::new(7);
             match start(TargetRef::Place(2), &s.cx(0), &mut rng) {
-                State::Cover { mate: 2, enemy: 1, .. } | State::NoCover => {}
+                State::Cover { mate: 2, enemy: 1, spot, .. } => assert_eq!((1, spot), offered, "{mode:?}"),
                 other => panic!("{mode:?}: {other:?}"),
             }
             // Given to another bot: none.
             s.team.answers = vec![crate::v026g::bots::know::Answer { mate: 2, enemy: 1, bot: 3 }];
             assert!(trades(&s).is_empty());
         }
+    }
+
+    /// [PL1] The live case (match 0e44747b, bot 1 at 687,714 ms; 529 such takes in 13 logged matches): the commander gave bot
+    /// 1, on a Cut, mate 14's fight; `Trade Place(14)` was offered in the fight band with no spot covering it, taken over the
+    /// Cut, and ended in its first step (`ends Trade: no spot covers the mate's fight`), the Cut on its 30 s cooldown. Here bot
+    /// 0 holds a Crossfire and answers mate 2's fight with enemy 1, heard behind the field's wall (x = 40, z 0-25): no spot of
+    /// the ring round the mate (6-15 m) sees him. No cover is offered, so nothing outranks the hold (the commander's idle-hold
+    /// pivot needs a Trade candidate on the mate, `commander.rs`); the note says why, once. Before PL1 the offer was made and
+    /// its take failed at once, as live.
+    #[test]
+    fn pl1_no_cover_trade_is_offered_where_no_spot_covers_the_mates_fight() {
+        use crate::v026g::bots::group;
+        use crate::v026g::bots::know::{Answer, Fighting};
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        s.tuning.threat.support = crate::v026g::bots::tuning::Tuning::default().threat.support;
+        s.bot(0, 0, Vec3::new(20.0, 0.0, 22.0));
+        s.bot(2, 0, Vec3::new(20.0, 0.0, 10.0));
+        s.enemy(1, 1, Vec3::new(60.0, 0.0, 10.0), Some(Source::Heard));
+        s.team.fighting = vec![Fighting { mate: 2, enemy: 1, since: s.view.clock - 500 }];
+        s.team.answers = vec![Answer { mate: 2, enemy: 1, bot: 0 }];
+        s.current = Some((PlayKind::Crossfire, TargetRef::Exit(0), s.view.clock - 8_000));
+        let before = group::counted();
+        let cx = s.cx(0);
+        let mut out = Vec::new();
+        candidates(&cx, &mut out);
+        assert!(!out.iter().any(|c| c.kind == PlayKind::Trade && c.target == TargetRef::Place(2)), "no cover offered: {out:#?}");
+        let lines: Vec<String> = cx.lines.take().into_iter().map(|(_, _, text)| text).collect();
+        assert_eq!(lines, ["nav: no cover Trade for mate 2 on enemy 1: no spot round him sees the enemy"]);
+        let no_sight = |c: [u64; group::COUNTS.len()]| c[group::Count::NoSightSpot as usize];
+        assert_eq!(no_sight(group::counted()) - no_sight(before), 1);
+        // Were it taken, its first step would fail: the instant Trade of the live matches (the same search, read from the memo).
+        let mut taken = start(TargetRef::Place(2), &s.cx(0), &mut Rng::new(1));
+        assert_eq!(taken, State::NoCover);
+        assert_eq!(step(&mut taken, TargetRef::Place(2), &s.cx(0), &mut Rng::new(1)), Step::Failed("no spot covers the mate's fight"));
+        assert_eq!(no_sight(group::counted()) - no_sight(before), 1, "one search");
+        let counts = s.memo.cover_counts();
+        assert_eq!((counts[0].no_sight_spot, counts[0].none_at_take, counts[0].found), (1, 1, 0));
+        // A wall's end moves into the ring: a spot round him now sees the enemy (bot 0's search 2 s on), and the cover is offered.
+        s.enemy(1, 1, Vec3::new(55.0, 0.0, 30.0), Some(Source::Heard));
+        s.view.clock += crate::v026g::bots::plays::memo::COVER_KEEP_MS;
+        assert!(trades(&s).iter().any(|c| c.target == TargetRef::Place(2) && c.rank == Rank::Fight));
+    }
+
+    /// [PL1] The offer's spot search is made once per bot, mate and enemy per `memo::COVER_KEEP_MS`: the commander's passes
+    /// within it and the take read the same answer; after it, a new search.
+    #[test]
+    fn pl1_the_cover_spot_is_searched_once_per_keep_and_the_take_gets_it() {
+        let mut s = covering();
+        s.tuning.threat.support = crate::v026g::bots::tuning::Tuning::default().threat.support;
+        let searches = |s: &Scenario| {
+            let c = s.memo.cover_counts()[0];
+            c.found + c.no_sight_spot + c.only_in_file + c.only_dead_lanes
+        };
+        for _ in 0..3 {
+            assert_eq!(trades(&s).len(), 1);
+            s.view.clock += 500;
+        }
+        assert_eq!(searches(&s), 1, "three passes in 1.5 s, one search");
+        let offered = cover_for(&s.cx(0), &GroupUp::default(), 2).expect("a spot");
+        let State::Cover { spot, .. } = start(TargetRef::Place(2), &s.cx(0), &mut Rng::new(9)) else {
+            panic!("a cover");
+        };
+        assert_eq!(spot, offered.1, "the take gets the offer's spot");
+        assert_eq!((searches(&s), s.memo.cover_counts()[0].taken), (1, 1));
+        s.view.clock += crate::v026g::bots::plays::memo::COVER_KEEP_MS;
+        assert_eq!(trades(&s).len(), 1);
+        assert_eq!(searches(&s), 2, "searched again after the keep");
     }
 
     #[test]

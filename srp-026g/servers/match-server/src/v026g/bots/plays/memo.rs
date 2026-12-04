@@ -20,6 +20,8 @@ use mapdata::{UsePose, UseStand, UseStands, Vec3};
 
 use super::Ctx;
 use super::collect::{Crossing, CrossingAsk, crossing_to, routed_crossing_ask};
+use super::trade::{CoverCounts, NoCover};
+use crate::v026g::bots::view::Place;
 use crate::v026g::bots::hazards::HurtTest;
 
 /// What a crossing's question asks of the zones: a team's tuning, so a question is kept per rule.
@@ -212,6 +214,23 @@ pub struct Memo {
     tick_camp_high: Mutex<TickCampHigh>,
     /// Active single-bot `take_block` cache scoped to one bot's candidate + `take_blocks` evaluation in commander.
     bot_take_blocks: Mutex<Option<BotTakeBlocks>>,
+    /// [PL1] The cover Trades' spot searches of the last [`COVER_KEEP_MS`] ([`Memo::cover`]).
+    covers: Mutex<Vec<KeptCover>>,
+    /// [PL1] The cover Trades' counts by team, for the match-end line (`trade::CoverCounts`, [`Memo::count_cover`]).
+    cover_counts: Mutex<[CoverCounts; 2]>,
+}
+
+/// [PL1] How long a cover Trade's spot search ([`Memo::cover`]) is kept, ms: the offer (`trade::candidates`) and the take
+/// (`trade::start`) of one commander pass, or of the next, read the same search, so the take gets the spot the offer was made
+/// on; a bot still answering the fight 2 s later is asked again (the mate, the enemy and the bot have moved, and a spot may
+/// have turned up). The commander asks every half second, so this is one search in four passes at most.
+pub const COVER_KEEP_MS: u32 = 2_000;
+
+/// [PL1] A cover Trade's spot search kept ([`Memo::cover`]): whose (the bot, the mate, the enemy), when it was made, its answer.
+struct KeptCover {
+    key: (Place, Place, Place),
+    asked: u32,
+    answer: Result<Vec3, NoCover>,
 }
 
 /// Maximum A* floor expansions for [`Memo::route`] (`intercept_meet_by`, `push_escape`):
@@ -1164,6 +1183,44 @@ impl Memo {
             now / POST_KEEP_MS,
         );
         self.posts.get(zones_stamp(&tactics.hazards), key, ask)
+    }
+
+    /// [PL1] The spot `bot` covers `mate`'s fight with `enemy` from (`trade::cover_spot`): the search made for the three within
+    /// [`COVER_KEEP_MS`] before `now`, else `ask`'s (run with nothing locked), kept. The spot search (48 samples with a sight
+    /// ray each) runs once per bot, mate and enemy and keep, not at every commander pass that offers the cover.
+    pub fn cover(
+        &self,
+        bot: Place,
+        mate: Place,
+        enemy: Place,
+        now: u32,
+        ask: impl FnOnce() -> Result<Vec3, NoCover>,
+    ) -> Result<Vec3, NoCover> {
+        let key = (bot, mate, enemy);
+        let fresh = |kept: &KeptCover| now.checked_sub(kept.asked).is_some_and(|age| age < COVER_KEEP_MS);
+        {
+            let mut kept = self.covers.lock().unwrap_or_else(PoisonError::into_inner);
+            kept.retain(fresh);
+            if let Some(found) = kept.iter().find(|k| k.key == key) {
+                return found.answer;
+            }
+        }
+        let answer = ask();
+        let mut kept = self.covers.lock().unwrap_or_else(PoisonError::into_inner);
+        kept.retain(|k| k.key != key);
+        kept.push(KeptCover { key, asked: now, answer });
+        answer
+    }
+
+    /// [PL1] The cover Trades' counts of `team` (0 or 1; a higher team counts as 1) changed by `count`.
+    pub fn count_cover(&self, team: u8, count: impl FnOnce(&mut CoverCounts)) {
+        let mut counts = self.cover_counts.lock().unwrap_or_else(PoisonError::into_inner);
+        count(&mut counts[usize::from(team.min(1))]);
+    }
+
+    /// [PL1] The cover Trades' counts so far, by team.
+    pub fn cover_counts(&self) -> [CoverCounts; 2] {
+        *self.cover_counts.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// [take.zone_look] Where to look at the spot `item` from when the battery there cannot be taken (a zone): the nearest floor
