@@ -603,11 +603,68 @@ pub struct SkillTuning {
     pub window_s: u32,
     /// Fewer kills and deaths than this in the window say nothing.
     pub min_events: u32,
+    /// [ally dial] The skill of the bots on a human's team (it replaces A407's fixed mates' skill of 2026-11-21): driven
+    /// by the score both ways, never by duels, never mirrored to the enemy. The enemy's dial stays on its duels against
+    /// the human. Before it, the human's bots book no duels in a one-human match, so their dial never moved (0 ally steps
+    /// in 1,502 live dial steps).
+    pub ally: AllyDial,
     /// [fix-team 5] The skill scales how often a bot uses the advanced tactics (`LOSING-TEAM-ROOT-CAUSE.md` §6, the design
     /// chosen 2026-11-18): the team play (job roles, the hold of a started play, the support, the comeback) is the same at
     /// every skill; the advanced tactics are used as today at `today` (0.6, the High tier's start), less below it down to each
     /// row's floor at skill 0, a little more above it up to its top at `top_at`. `None`: every tactic as today at every skill.
     pub tactics: Option<SkillTactics>,
+}
+
+/// [ally dial] The score dial of the human's own bots ([`SkillTuning::ally`]): each look of the dial (`every_s`), one step
+/// of the duel dial's size and damping (`step / min(steps, 10)`) inside the tier's bracket while the gap holds, by the mode's
+/// [`GapRule`]. The numbers are the comeback odds of `skill-rules-evaluation.md` (291 live one-human matches,
+/// 2026-12-01 to 12-04, before revision 83): a gap the trailing side comes back from under ~30 % of the time.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AllyDial {
+    /// Batteries (batteries home). Humans trailing by 3 in the first half came back 29 % of the time, by 2 in the second
+    /// half 16 %; bots trailing by 4 or more came back 0 %.
+    pub batteries: GapRule,
+    /// Team Deathmatch (tickets left). Humans trailing by 10+ in the second half came back 14 %; bots trailing by 10+ 1 %,
+    /// by 30+ never. The first half has no number: no step up there.
+    pub tdm: GapRule,
+}
+
+impl Default for AllyDial {
+    fn default() -> Self {
+        Self {
+            batteries: GapRule {
+                up_first_half: Some(3),
+                up_second_half: Some(2),
+                down_first_half: Some(4),
+                down_second_half: Some(4),
+            },
+            tdm: GapRule {
+                up_first_half: None,
+                up_second_half: Some(10),
+                down_first_half: Some(30),
+                down_second_half: Some(30),
+            },
+        }
+    }
+}
+
+/// [ally dial] A mode's gaps, in its points (batteries home; tickets left in Team Deathmatch), by half of the play time:
+/// the human's side behind by `up_*` or more, a step up; ahead by `down_*` or more, a step down. `None`: no step that way in
+/// that half.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GapRule {
+    pub up_first_half: Option<u32>,
+    pub up_second_half: Option<u32>,
+    pub down_first_half: Option<u32>,
+    pub down_second_half: Option<u32>,
+}
+
+impl GapRule {
+    fn gaps(&self) -> [Option<u32>; 4] {
+        [self.up_first_half, self.up_second_half, self.down_first_half, self.down_second_half]
+    }
 }
 
 /// [fix-team 5] One advanced tactic's share by skill ([`crate::v026g::bots::signals::tactic_share`]): `floor` at skill 0,
@@ -716,6 +773,7 @@ impl Default for SkillTuning {
             every_s: 30,
             window_s: 300,
             min_events: 4,
+            ally: AllyDial::default(),
             tactics: Some(SkillTactics::default()),
         }
     }
@@ -765,6 +823,10 @@ impl Check for SkillTuning {
             )?;
         }
         check(self.kd_low < self.kd_high, "skill.kd_*")?;
+        check(
+            [self.ally.batteries, self.ally.tdm].iter().flat_map(GapRule::gaps).flatten().all(|gap| gap >= 1),
+            "skill.ally gaps (1 point or more)",
+        )?;
         if let Some(t) = &self.tactics {
             check(0.0 < t.today && t.today < t.top_at && t.top_at <= 1.0, "skill.tactics.today")?;
             check(

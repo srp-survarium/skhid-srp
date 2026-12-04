@@ -958,7 +958,9 @@ impl Bots {
         if !view.can_respawn[usize::from(team & 1)] {
             state.mods.aggression = state.mods.aggression.min(0.2);
         }
-        match state.skill.balance(now, &tuning.skill) {
+        // [ally dial] A human's team (and no human on the other) steps by the score, any other team by its duels.
+        let dial = super::signals::Dial::of(view, team, &tuning.skill);
+        match state.skill.balance(now, &tuning.skill, dial) {
             Some(super::signals::Balance::Stepped { before, after, kd, new_duels }) => {
                 notes.push(Note {
                     place: usize::MAX,
@@ -977,6 +979,20 @@ impl Bots {
                 place: usize::MAX,
                 time: now,
                 text: format!("team {team}'s skill held at {skill:.2}: no duel since the last step (K/D against humans {kd:.2})"),
+            }),
+            // [ally dial] The score, the gap (ours minus theirs) and the half the step went by.
+            Some(super::signals::Balance::Score { before, after, read, way }) => notes.push(Note {
+                place: usize::MAX,
+                time: now,
+                text: format!(
+                    "team {team}'s skill {before:.2} -> {after:.2} (score {}:{}, gap {:+}, {} half: the human's side {}, a step {})",
+                    read.ours,
+                    read.theirs,
+                    read.gap(),
+                    if read.second_half { "second" } else { "first" },
+                    if read.gap() < 0 { "behind" } else { "ahead" },
+                    if way == super::signals::StepWay::Up { "up" } else { "down" },
+                ),
             }),
             None => {}
         }
