@@ -30,7 +30,7 @@
         "drop_weight": 0.0,
         "lobby_info": {"stamina_spending_speed_skill_modifier": -1.0},
         "ui_desc": {
-          "name": "st_modify_stamina_spending",
+          "name": "st_multiplicative_stamina_spending_modifier",
           "icon": 16,
           "props_list": [{"prop_id": 189, "prop_value": "-1.00"}]
         },
