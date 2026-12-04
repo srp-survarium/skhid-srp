@@ -568,13 +568,13 @@ fn cover_for(cx: &Ctx, rules: &GroupUp, mate: Place) -> Result<(Place, Vec3), No
 }
 
 /// [PL1] The note for a cover not offered: `nav: no cover Trade for mate M on enemy E: <why>`, once per bot, fight and reason
-/// (`nav_log::Kind::Role`: the commander's answer is a role it gives the bot, `TeamKnowledge::answers`).
+/// (`nav_log::Kind::Cover`, rate-limited and capped as the other kinds of its sort, apart from the job roles' lines).
 fn note_no_cover(cx: &Ctx, mate: Place, why: NoCover) {
     let enemy = answer_enemy(cx, mate);
     let since = cx.team.fighting.iter().find(|f| f.mate == mate && Some(f.enemy) == enemy).map(|f| f.since);
     let on = enemy.map_or(String::new(), |e| format!(" on enemy {e}"));
     cx.lines.push(
-        nav_log::Kind::Role,
+        nav_log::Kind::Cover,
         Some(nav_log::key(("no cover Trade", mate, enemy, since, why.word()))),
         format!("{}no cover Trade for mate {mate}{on}: {}", nav_log::PREFIX, why.word()),
     );
@@ -998,8 +998,8 @@ mod tests {
         let mut out = Vec::new();
         candidates(&cx, &mut out);
         assert!(!out.iter().any(|c| c.kind == PlayKind::Trade && c.target == TargetRef::Place(2)), "no cover offered: {out:#?}");
-        let lines: Vec<String> = cx.lines.take().into_iter().map(|(_, _, text)| text).collect();
-        assert_eq!(lines, ["nav: no cover Trade for mate 2 on enemy 1: no spot round him sees the enemy"]);
+        let lines: Vec<(nav_log::Kind, String)> = cx.lines.take().into_iter().map(|(kind, _, text)| (kind, text)).collect();
+        assert_eq!(lines, [(nav_log::Kind::Cover, "nav: no cover Trade for mate 2 on enemy 1: no spot round him sees the enemy".to_string())]);
         let no_sight = |c: [u64; group::COUNTS.len()]| c[group::Count::NoSightSpot as usize];
         assert_eq!(no_sight(group::counted()) - no_sight(before), 1);
         // Were it taken, its first step would fail: the instant Trade of the live matches (the same search, read from the memo).
