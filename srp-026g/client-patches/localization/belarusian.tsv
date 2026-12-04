@@ -4119,6 +4119,10 @@ st_srp_inventory_search_tip_level	прадметы 10 або 11 узроўню
 st_srp_inventory_search_tip_level_example	+10 +11
 st_srp_inventory_sell_duplicates	Прадаць дублі
 st_srp_inventory_sell_duplicates_ask	Прадметаў на продаж: %1$s
+st_srp_inventory_sell_duplicates_tip_fitted	Не прадае прадметы з камуфляжам, нашыўкай або абвесам.
+st_srp_inventory_sell_duplicates_tip_kept	<gold>Залатыя</gold> прадметы заўсёды застаюцца.
+st_srp_inventory_sell_duplicates_tip_loadout	Не прадае апранутае і тое, што ёсць у камплектах.
+st_srp_inventory_sell_duplicates_tip_sells	Калі ў вас ёсць <gold>залаты</gold> прадмет, прадае яго незалатыя копіі.
 st_srp_item_props_mps	м/с
 st_srp_key_bindings	Прывязкі
 st_srp_key_hold	Трымаць %s
