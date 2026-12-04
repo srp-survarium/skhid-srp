@@ -1112,15 +1112,15 @@ pub static SETTINGS: [&Setting; 10] = [&HIDE_SCORES, &MAP_NAMES, &MINIMAP_NAMES,
 /// choice's "Applies after restart."), the Vulkan options' button and its
 /// five options' hints (in the panel's order); then the Controls tab's "Key
 /// bindings" button and window (the main menu's SrpKeysWindow) and the
-/// window's five kinds of action.
-pub const TEXTS: [&CStr; 21] = [c"st_srp_options_hud", c"st_srp_hide_quests_option", c"st_srp_crosshair_dynamic",
+/// window's five kinds of action; then the Borderless and Vertical sync hints.
+pub const TEXTS: [&CStr; 23] = [c"st_srp_options_hud", c"st_srp_hide_quests_option", c"st_srp_crosshair_dynamic",
                                 c"st_srp_crosshair_static", c"st_srp_crosshair_hidden", c"st_srp_static_minimap_option",
                                 c"st_srp_renderer_dx11", c"st_srp_renderer_dxvk", c"st_srp_language_restart",
                                 c"st_srp_vulkan_options", c"st_srp_vulkan_frame_limit_hint", c"st_srp_vulkan_overlay_hint",
                                 c"st_srp_vulkan_low_latency_hint", c"st_srp_vulkan_tear_free_hint",
                                 c"st_srp_vulkan_dedicated_gpu_hint", c"st_srp_key_bindings",
                                 c"st_srp_keys_movement", c"st_srp_keys_combat", c"st_srp_keys_items",
-                                c"st_srp_keys_talk", c"st_srp_keys_interface"];
+                                c"st_srp_keys_talk", c"st_srp_keys_interface", c"st_srp_borderless_hint", c"st_srp_vsync_hint"];
 
 /// The setting the Settings' call names.
 pub fn setting(name: &CStr) -> Option<&'static Setting> {

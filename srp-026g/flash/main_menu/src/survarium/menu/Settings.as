@@ -398,7 +398,7 @@ package survarium.menu
       // The HUD group's own texts (root.srp_hud_texts): the heading, "Hide quests", the crosshair
       // list's three choices, "Static minimap"; then the Renderer list's two choices, its note, and
       // the Vulkan options' button and its five options' hints; then the Key bindings button's text
-      // and its window's five kinds of action (SrpKeysWindow).
+      // and its window's five kinds of action (SrpKeysWindow), then the two Graphics checkbox hints.
       public function setHudTexts(values:Array) : void
       {
          if(values.length >= 15)
@@ -410,6 +410,11 @@ package survarium.menu
          if(values.length >= 21)
          {
             this._keysWindow.texts(values[15],values.slice(16,21));
+         }
+         if(values.length >= 23 && this.settings_content.currentFrame == SrpVideoTab.VIDEO_FRAME)
+         {
+            SrpRendererChoice.hint(this._renderer.borderless.box,values[21]);
+            SrpRendererChoice.hint(this.settings_content._vsync,values[22]);
          }
       }
       

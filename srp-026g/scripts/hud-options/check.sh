@@ -37,7 +37,8 @@
 set -euo pipefail
 here=$(dirname "$(readlink -f "$0")")
 menu=$(readlink -f "$1")
-hud=$(readlink -f "$2")
+# With --display-hints only the two Graphics hover tips run, on the rebuilt menu alone.
+if [[ $2 != --display-hints ]]; then hud=$(readlink -f "$2"); fi
 . "$here/../ruffle_harness.sh"
 harness_work "${3:-}"
 
@@ -60,16 +61,27 @@ keys = ('st_srp_hit_markers_all', 'st_srp_hide_scores_option', 'st_srp_options_h
         'st_srp_weapon_fov_aimed_option', 'st_srp_weapon_fov_scope_option', 'st_srp_weapon_fov_world_option',
         'st_srp_sight_distance_option', 'st_srp_sight_distance_note', 'st_srp_unit_cm', 'st_srp_weapon_view_iron',
         'st_srp_weapon_view_red_dot', 'st_srp_weapon_view_scope', 'st_srp_weapon_view_hip',
-        'st_srp_tank_autostart_option', 'st_srp_minimap_names_option')
-print(json.dumps([[read_translations(CATALOG / f'{name}.tsv')[k] for k in keys] for name, *_ in LANGUAGES],
+        'st_srp_tank_autostart_option', 'st_srp_minimap_names_option', 'st_srp_key_bindings', 'st_srp_keys_movement',
+        'st_srp_keys_combat', 'st_srp_keys_items', 'st_srp_keys_talk', 'st_srp_keys_interface',
+        'st_srp_borderless_hint', 'st_srp_vsync_hint', 'st_srp_borderless_option')
+catalogs = (read_translations(CATALOG / f'{name}.tsv') for name, *_ in LANGUAGES)
+print(json.dumps([[catalog[k] for k in keys] for catalog in catalogs],
                  ensure_ascii=False, separators=(',', ':')))
 PY
 )
 
-for harness in SettingsHarness HudHarness; do
-    harness_compile "$here/$harness.as" 1280,720
-done
+harness_compile "$here/SettingsHarness.as" 1280,720
 cp "$menu" "$work/main_menu.swf"
+if [[ $2 == --display-hints ]]; then
+    harness_display 1280x720
+    harness_run SettingsHarness.log -p low --no-gui "-Ptexts=$texts" -PdisplayHints=1 SettingsHarness.swf
+    wait_for SettingsHarness.log 'DISPLAY HINTS' || true
+    harness_stop
+    harness_report 'DISPLAY HINTS .*' SettingsHarness.log
+    grep -q 'DISPLAY HINTS pass' "$work/SettingsHarness.log"
+    exit
+fi
+harness_compile "$here/HudHarness.as" 1280,720
 cp "$hud" "$work/hud.swf"
 harness_display 1280x720 ffmpeg-full
 
