@@ -3238,6 +3238,10 @@ INSTALLS[0x3B31A0] = (JUMP, "evaluate_frame: select interval zero for a two-knot
 INSTALLS[0x3B3340] = (ENTRY, "time_channel::domain: animation_math_domain, the same search without a division "
                              "per step", None, None)
 
+# Patch 296 (the Rust patch animation_layers' code hook, animation_layers_026g.asm)
+INSTALLS[0x3B23A0] = (ENTRY, "computed_local_bone_matrix: animation_layers_local_bone_matrix, each layer from the "
+                             "animations that reach the bone, found once; the game's join from 0x3B2400", None, None)
+
 # Patch 235 (the Rust patch box_transform's code hook, box_transform_026g.asm)
 INSTALLS[0xF1FD0] = (ENTRY, "aabb::modify: box_transform_modify, the same floats without a branch per term",
                      None, None)

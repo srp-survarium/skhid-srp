@@ -7551,3 +7551,15 @@ va	name	location	role	basis
 0x00229a40	survarium::lobby_menu::build_modifier_object	entry ESP+4 / ESP+8 / ESP+0Ch	lobby menu, output GFx value, source {u32 modifier id, u8 state}; CreateObject returns at 0x229A8D with output in EBP and source in EBX	observed
 0x002e0d00	survarium::weapon_core::set_sprint_animation_to_wait_for	entry ESP+4 / ESP+8	the weapon_core; the sprint clip index (0 forward, 2 right, 4 left), by the sprint state's selected_animations 0x33656C and the sprint landing 0x343CCA	observed
 0x003a1830	vostok::animation::mixing::n_ary_tree::emit_lexeme_ended_events [descriptive]	at 0x3A1882..0x3A19AA	for each node it is given, every subscriber of a channel named "\x03" (whose animated-object filter matches) gets an event of type 2 (time_event_animation_lexeme_ended): the channel on_sprint_animation_ended listens to	observed
+0x003b1b60	vostok::animation::mix_translations	EDX	the weighted list {begin, end} (16-byte entries x, y, z, weight)	observed
+0x003b1b60	vostok::animation::mix_translations	EAX	the out float3	observed
+0x003b1c10	mix_rotations	EAX	the weighted list {begin, end} (16-byte entries: Euler angles x, y, z, weight)	observed
+0x003b1c10	mix_rotations	entry ESP+4	the out quaternion	observed
+0x003b1c10	mix_rotations	entry ESP+8	nonzero: normalized (computed_local_bone_transform passes layer < 1, 0x3B232D)	observed
+0x003b1fb0	vostok::animation::mix_scales	EAX	the weighted list {begin, end} (16-byte entries x, y, z, weight)	observed
+0x003b1fb0	vostok::animation::mix_scales	ESI	the out float3	observed
+0x003b23a0	vostok::animation::bone_matrices_computer::computed_local_bone_matrix	entry ESP+4	the computer (+0 object, +8 animations, +0Ch their count, +10h the layers, +14h the overweight flag)	observed
+0x003b23a0	vostok::animation::bone_matrices_computer::computed_local_bone_matrix	entry ESP+8	the out matrix (float4x4), then the scale (float3) at +40h	observed
+0x003b23a0	vostok::animation::bone_matrices_computer::computed_local_bone_matrix	entry ESP+0Ch	the bone (1Ch; +14h its index in the animations' bone tables)	observed
+0x003b23a0	vostok::animation::bone_matrices_computer::computed_local_bone_matrix	entry ESP+10h	the bone's mask	observed
+0x003b23a0	vostok::animation::bone_matrices_computer::computed_local_bone_matrix	entry ESP+14h	the flag (low byte): the scales mixed and kept	observed
