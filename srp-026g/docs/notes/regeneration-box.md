@@ -39,7 +39,7 @@ The body pool as a match runs it (`body_part::regenerate` 0x32A4B0 and exe patch
 
 - the delay: the game data's `regeneration_timeout` in whole milliseconds (body_part's
   constructor, 0x329F34), less Metabolism's 500 ms a rank (`Skills::regeneration_delay_ms`, at the
-  spawn), less the kit's seconds (modifier 10: the Rations' -1), never below 0;
+  spawn), less the kit's seconds (modifier 10: −1 s from Rations and −0.5 s from the M-1 backpack, additive), never below 0;
 - the rate: `regeneration_speed x max(0, 1 + S)`, S the sum of modifier 2 over the kit;
 - the limit: `regeneration_threshold`, raised by `max(0, 1 + S9) - 1` up to 1 (modifier 9: Full
   Recovery's +1);
