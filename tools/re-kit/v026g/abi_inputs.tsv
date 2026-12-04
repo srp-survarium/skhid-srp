@@ -2746,6 +2746,9 @@ va	name	location	role	basis
 0x00284dc0	survarium::player_profile::copy_body	entry ESP+8	source profile	observed
 0x00284ea0	survarium::player_profile::copy_kit	EAX	destination kit (704h)	observed
 0x00284ea0	survarium::player_profile::copy_kit	entry ESP+4	source kit	observed
+0x00287cc0	survarium::lobby_menu::update_inventory_item	ESI	the inventory record (0xB4 bytes) whose item object it builds (mov eax,esi at 0x287CFF -> 0x287E30) and hands root.update_inventory_item (0x287DFA)	observed
+0x00287cc0	survarium::lobby_menu::update_inventory_item	entry ESP+4	the lobby menu (0x287CC5; its movie +690h)	observed
+0x00287cc0	survarium::lobby_menu::update_inventory_item	entry ESP+8	the item's is_attached_to, given to the object builder 0x287E30 (as fill_inventory_contents gives each record's host id, 0x288672); process_succeeded_inventory_action's event 1 passes 0 or the host (0x27570F, 0x27572D)	observed
 0x0028de20	survarium::lobby_menu::add_quest	ESI	lobby menu	inferred
 0x0028de20	survarium::lobby_menu::add_quest	stack+4	quest record	inferred
 0x0028e690	survarium::lobby_menu::create_quest_ui_message	stack+4	menu receiver	inferred

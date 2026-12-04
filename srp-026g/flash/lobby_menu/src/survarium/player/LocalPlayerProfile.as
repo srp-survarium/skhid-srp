@@ -155,6 +155,10 @@ package survarium.player
       // Relocation.signature of the kit shown.
       private var _kitShown:String = "";
 
+      // The inventory drawn last (its entries as the exe gave them, with the guesses made on them):
+      // the same again is not drawn again (lobby-prediction.md, "One item, one item's work").
+      private var _inventoryShown:Array = null;
+
       // Set by the root: a panel's lock undone (set_ui_element_lock_state(element, false)), and the
       // silver drawn (LobbyMenu.showMoney). The exe locks the panel a request comes from until the
       // server's answer; a guessed request is shown already, so its panel stays usable.
@@ -633,8 +637,9 @@ package survarium.player
          if((parts & Guesses.INVENTORY) != 0)
          {
             var items:Array = this._guesses.shown(Guesses.INVENTORY);
-            if(items != null)
+            if(items != null && !Guesses.same(items,this._inventoryShown))
             {
+               this._inventoryShown = items;
                this._playerInventory.setupInventoryData(items.concat());
                if(this.inventoryDrawn != null)
                {
@@ -1051,6 +1056,8 @@ package survarium.player
       public function fillInventoryItem(value:Object) : void
       {
          this._guesses.serverItem(value);
+         // the root draws this one item itself: the next whole inventory is drawn whatever it holds
+         this._inventoryShown = null;
       }
 
       // The kit shown again: always for the server's kit, else only when what it wears changed
