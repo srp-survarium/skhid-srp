@@ -1414,9 +1414,9 @@ struct HitBy {
 }
 
 /// [FT2] How a seen enemy has the bot in his sights ([`Reflex::in_his_sights`]): then no enemy farther than him counts
-/// nearer for what he is worth ([`Reflex::choose`]). The live matches of 2026-12-04: 127 targets taken for their hurt over a
-/// nearer enemy; the bot was dead within 6 s after 26 of the 93 whose nearer one had the bot within 45 degrees of his view
-/// (28.0 %), 7 of the 33 others (21.2 %), against 19.2 % for any second a bot fires.
+/// nearer for what he is worth ([`Reflex::choose`]). The live matches of 2026-12-04: 127 targets taken for their hurt
+/// over a nearer enemy; the bot was dead within 6 s after 26 of the 93 whose nearer one had the bot within 45 degrees
+/// of his view (28.0 %), 7 of the 33 others (21.2 %), against 19.2 % for any second a bot fires.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Sights {
     /// He hit the bot this long ago, ms (within `threat_ms`, the marked shooter's time).
@@ -5373,9 +5373,9 @@ impl Reflex {
         super::smoke::tally::wait(me.team, super::smoke::WaitsFor::Own(w.for_use), what, 1);
     }
 
-    /// [FT2] Whether the seen enemy `t` has the bot in his sights: he hit it within `threat_ms` (the marked shooter's time,
-    /// [`Self::hit_by`]), or the bot lies in his view: his yaw in the world (as a player sees which way a man looks) within
-    /// `threat_off_deg` (half the sense's view) of the line from him to the bot.
+    /// [FT2] Whether the seen enemy `t` has the bot in his sights: he hit it within `threat_ms` (the marked
+    /// shooter's time, [`Self::hit_by`]), or the bot lies in his view: his yaw in the world (as a player sees which
+    /// way a man looks) within `threat_off_deg` (half the sense's view) of the line from him to the bot.
     fn in_his_sights(
         &self,
         me: &PlaceView,
@@ -5517,7 +5517,8 @@ impl Reflex {
                     // count over him).
                     let looks = view
                         .and_then(|v| v.place(near.who()))
-                        .map(|him| format!("; he looks {:.0} deg off me", looks_off(him.yaw, near.at(), me.feet).to_degrees()))
+                        .map(|him| looks_off(him.yaw, near.at(), me.feet).to_degrees())
+                        .map(|off| format!("; he looks {off:.0} deg off me"))
                         .unwrap_or_default();
                     self.worth_notes.push(format!(
                         "targets {} ({}) over the nearer {}: worth {:.0} m, {:.0} m away against {:.0} m{looks}",
@@ -5529,12 +5530,12 @@ impl Reflex {
                         d(near),
                     ));
                 }
-                // [FT2] The worth's pick passed over for a nearer enemy who has the bot in his sights: counted and noted.
+                // [FT2] The worth's pick passed over for a nearer enemy who has the bot in his sights: counted, noted.
                 if let (Some(w), Some((by_worth, nearer, sights))) = (worth.as_ref(), held_off)
                     && let Some(why) = w.why(by_worth)
                 {
                     self.worth_stats.held_off += 1;
-                    let at = |who: Place| seen.iter().find(|t| t.who() == who).map_or(0.0, |t| d(t));
+                    let at = |who: Place| seen.iter().find(|t| t.who() == who).map_or(0.0, &d);
                     self.worth_notes.push(format!(
                         "targets {} over {} ({}): the nearer {} {sights}, {:.0} m away against {:.0} m",
                         track.who(),
@@ -15173,7 +15174,8 @@ mod tests {
             if taken == 1 {
                 let notes = reflex.take_worth_notes();
                 let said = format!(
-                    "targets 1 over 2 (hurt as the team saw it): the nearer 1 faces me ({:.0} deg off), 12 m away against 18 m",
+                    "targets 1 over 2 (hurt as the team saw it): \
+                     the nearer 1 faces me ({:.0} deg off), 12 m away against 18 m",
                     off.abs().to_degrees()
                 );
                 assert!(notes.contains(&said), "{notes:?}");
@@ -15190,7 +15192,8 @@ mod tests {
         let near = body(1, 1, Vec3::new(0.0, 0.0, 12.0), 0.0);
         let hurt = body(2, 1, Vec3::new(0.0, 0.0, 18.0), 0.0);
         let run = |threat_ms: u32| {
-            let aim = AimTuning { combat: CombatTuning { threat_ms, ..CombatTuning::default() }, ..AimTuning::default() };
+            let combat = CombatTuning { threat_ms, ..CombatTuning::default() };
+            let aim = AimTuning { combat, ..AimTuning::default() };
             // Hit at 0 ms, before the first think.
             let reflex = Reflex { hit_by: Some(HitBy { who: 1, at: 0 }), ..Reflex::default() };
             reflex_seeing(&[near.clone(), hurt.clone()], Some(&team), &aim, reflex)
@@ -15203,7 +15206,8 @@ mod tests {
             if taken == 1 {
                 let notes = reflex.take_worth_notes();
                 let said = format!(
-                    "targets 1 over 2 (hurt as the team saw it): the nearer 1 hit me {:.1} s ago, 12 m away against 18 m",
+                    "targets 1 over 2 (hurt as the team saw it): \
+                     the nearer 1 hit me {:.1} s ago, 12 m away against 18 m",
                     taken_at as f32 / 1_000.0
                 );
                 assert!(notes.contains(&said), "{notes:?}");
