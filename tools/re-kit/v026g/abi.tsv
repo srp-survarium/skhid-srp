@@ -1148,6 +1148,7 @@ va	name	source	ret_cleanup	result
 0x00284dc0	survarium::player_profile::copy_body	manual	8	EAX: destination; copies only the 45FCh body, preserving destination inline-vector storage; run under Unicorn (2026-10)
 0x00284ea0	survarium::player_profile::copy_kit	manual	4	
 0x00284f20	survarium::lobby_character::on_player_ready	manual	4	the new player at +D2B8h; +D2C4h (the player query) back to -1 (0x284F86); setup_profile again when +D2C8h was set
+0x00287cc0	survarium::lobby_menu::update_inventory_item	manual	8	void: builds the record's item object (0x287E30, as fill_inventory_contents builds each) and calls root.update_inventory_item with it (0x287DFA); ret 8 (0x287E25)
 0x0028de20	survarium::lobby_menu::add_quest	manual	4	
 0x0028e690	survarium::lobby_menu::create_quest_ui_message	manual	12	
 0x0028f350	survarium::object_environment_probe::`scalar deleting destructor'	manual	4	
