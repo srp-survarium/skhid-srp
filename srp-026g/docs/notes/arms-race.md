@@ -6,8 +6,11 @@ match), with each they have to make 2 kills and final one is 1 kill with battery
 battery that cannot be removed and which doesn't drop when you die".
 
 Every bullet below is marked **(owner)** when it is his word above, else **(pick)**: mine, open to
-his. Status (2026-12-03): built, the rung's gun too ("Patch 279 as built"), checked under Unicorn;
-not played.
+his. On 2026-12-04 two local clients entered mode 20 on map 650 in match `0x69b1465b`.
+Play began at 20,450 ms and ended when both clients left at 41,306 ms. Both recorded zero resyncs.
+The rebuilt client passed all 40 native Arms Race cases. The drift harness recognized the eight
+saved snapshots as mode 20 and the host and client agreed on all 144 checks. The recorded match
+predates the single-kit and full-pocket changes. The rule tests cover the winning battery strike.
 
 ## The owner's answers (2026-12-03)
 
@@ -567,7 +570,7 @@ a late joiner, a game resynced or rolled back and a replay reach the same hands 
   (`SKHID_MEMORY_PROFILE=on`, the cook's log lines), on the largest Free for all map with 16
   players.
 
-## A local test for the owner (not run: needs his go)
+## Local playtest steps
 
 - **Build:** `tools/test-build 83 <folder> exe server --slow content` (the exe of this branch, the
   debug server, and the content: the edit list `arms-race-maps-1.json`'s 49 configs, the texts,
