@@ -172,11 +172,16 @@ struct Entry {
     at: At,
     report: Report,
     history: History,
-    /// The pick it last went to (registered or installed): a rollback that
-    /// names that pick again takes this copy back, as every client that
-    /// did not roll back still has it (the live 0x5bfde2e7 at 855000 ms:
-    /// an older idle copy was taken instead and the clients split).
-    last: Option<Taken>,
+    /// The picks it went to (registered or installed): a rollback that names
+    /// one of them again takes this copy back. Every client that did not
+    /// roll back still has it (the live 0x5bfde2e7 at 855000 ms: an older
+    /// idle copy was taken instead and the clients split), and the world the
+    /// rollback loads has this copy in those hands: its animation tree names
+    /// the gun by its address, so another copy in the hands is none of the
+    /// tree's objects, and the hands' object transform the player's tick
+    /// writes each tick lands past them (0x2D904A; the live 0x648efcd0 at
+    /// 190700 ms, read of 0 at 0x3B19B2 in every game that rolled back).
+    served: Served,
 }
 
 /// A pick a copy went to: its picker, weapon slot and pick.
@@ -185,6 +190,28 @@ struct Taken {
     picker: PlayerId,
     slot: WeaponSlot,
     pick: Pick,
+}
+
+/// The picks a copy went to, the latest first. Within a rollback's reach
+/// (550 ms) a copy goes to a second pick when a respawn takes the copy its
+/// removal let go 50 ms before (Arms Race: its new pick at the spawn's
+/// time), or another place takes a copy let go; a rollback to before then
+/// names the first.
+#[derive(Clone, Copy)]
+struct Served([Option<Taken>; 2]);
+
+impl Served {
+    const NONE: Self = Self([None; 2]);
+
+    fn went_to(&mut self, taken: Taken) {
+        if self.0[0] != Some(taken) {
+            self.0 = [Some(taken), self.0[0]];
+        }
+    }
+
+    fn had(&self, taken: Taken) -> bool {
+        self.0.contains(&Some(taken))
+    }
 }
 
 /// What a copy has been on this client: its lifetime follows (the owner's
@@ -470,7 +497,7 @@ fn cancel(player: &Player<'_>, thread: &Thread, why: Cancel) {
 fn mark_held(thread: &Thread, id: CookId, holder: PlayerId, installed: bool, slot: WeaponSlot, pick: Pick) {
     CACHE.with(thread, |cache| {
         if let Some(e) = cache.iter_mut().flatten().find(|e| e.gun.id() == id) {
-            e.last = Some(Taken { picker: holder, slot, pick });
+            e.served.went_to(Taken { picker: holder, slot, pick });
             e.history = match (installed, e.history) {
                 (true, _) | (false, History::Used { .. }) => History::Used { holder },
                 (false, _) => History::Registered { holder },
@@ -678,7 +705,7 @@ fn let_go(thread: &Thread, world: Option<WorldKey>, player: PlayerId, slot: Weap
         // rollback undoing its switch or its pickup), on every client the
         // copy its command took.
         flat().find_map(|e| match e.at {
-            At::LetGo { from, .. } | At::Drop(from) if e.last == Some(this) => Some((e.gun.id(), from)),
+            At::LetGo { from, .. } | At::Drop(from) if e.served.had(this) => Some((e.gun.id(), from)),
             _ => None,
         }).or_else(|| flat().find_map(|e| match e.at {
             At::Drop(d) if e.recipe == pick.recipe && d.lies != Lies::Current => Some((e.gun.id(), d)),
@@ -1379,7 +1406,7 @@ fn ladder_copy(player: &Player<'_>, thread: &Thread, place: Place, slot: WeaponS
             && matches!(e.at, At::LetGo { .. } | At::Drop(DropOf { lies: Lies::Ended { .. }, .. }));
         let made = |e: &&Entry| matches!(gun_cook::cooked(thread, e.gun.id()), Cooked::Made { .. });
         let copies = || cache.iter().flatten().filter(idle);
-        copies().find(|e| e.last == Some(this)).or_else(|| copies().find(made)).or_else(|| copies().next())
+        copies().find(|e| e.served.had(this)).or_else(|| copies().find(made)).or_else(|| copies().next())
             .and_then(|e| match e.at {
                 At::LetGo { from } | At::Drop(from) => Some((e.gun.id(), from)),
                 _ => None,
@@ -1593,7 +1620,7 @@ fn ask(player: &Player<'_>, thread: &Thread, recipe: Recipe, at: At) -> Option<C
     };
     let id = gun.id();
     let entry = Entry { gun, of, recipe, donor: player.id(), at, report: Report::Asked { memory }, history: History::Fresh,
-                        last: None };
+                        served: Served::NONE };
     let leftover = CACHE.with(thread, |cache| cache.insert(entry));
     let kept = leftover.is_none();
     // No room (a ticket each, so never): given back outside the lock.
