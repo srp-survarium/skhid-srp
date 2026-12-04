@@ -637,10 +637,15 @@ package survarium.player
          if((parts & Guesses.INVENTORY) != 0)
          {
             var items:Array = this._guesses.shown(Guesses.INVENTORY);
-            if(items != null && !Guesses.same(items,this._inventoryShown))
+            if(items != null)
             {
-               this._inventoryShown = items;
-               this._playerInventory.setupInventoryData(items.concat());
+               if(!Guesses.same(items,this._inventoryShown))
+               {
+                  this._inventoryShown = items;
+                  this._playerInventory.setupInventoryData(items.concat());
+               }
+               // the root's windows take every inventory that comes, the same one too: an open
+               // upgrade window puts back what it showed before a refused attach (itemUpdated)
                if(this.inventoryDrawn != null)
                {
                   this.inventoryDrawn();
