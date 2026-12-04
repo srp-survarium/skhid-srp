@@ -294,12 +294,47 @@ def thaw_after_rollback(r):
     print("ok a frozen animation and its active event times resume identically after rollback")
 
 
+def thaw_falls(r):
+    # Nobody thawing (here a wall between them): the progress falls at the rate it rose, in the
+    # world's state, and the frozen player's bar shows it; back beside him it rises from there.
+    progress = lambda: struct.unpack_from("<H", r.state(), RECORDS + 1)[0]
+    r.start()
+    r.lethal(0)
+    for time in range(50, 1050, 50):
+        r.tick(time)
+    assert progress() == 1000
+    r.blocked = True
+    for time in range(1050, 1550, 50):
+        r.tick(time)
+    assert r.state()[RECORDS] == 3 and progress() == 500
+    assert r.freeze_hud(0, 1500)[1] == ("root.freeze_tag_update", (1, 500, 0, 0, 4000, 118500, 0))
+    # The rescuer out of reach sees no bar.
+    assert r.freeze_hud(1, 1500)[1] == ("root.freeze_tag_update", (0, 0, 0, 0, 4000, 0, 0))
+    saved = r.serialize()
+    r.blocked = False
+    for time in range(1550, 2050, 50):
+        r.tick(time)
+    assert progress() == 1000
+    # A rollback to the fall goes on from the same value.
+    assert r.deserialize(saved) == len(saved)
+    r.lethal(0)
+    r.tick(1550)
+    assert progress() == 550
+    r.blocked = True
+    for time in range(1600, 2800, 50):
+        r.tick(time)
+    assert r.state()[RECORDS:RECORDS + 3] == b"\x03\x00\x00" and not r.thaws
+    r.blocked = False
+    print("ok thaw progress falls at its rise's rate with nobody thawing, to 0, and rises again from there")
+
+
 def main():
     original = open(sys.argv[1], "rb").read()
     patched, _ = base.build(original, "section", open(base.default_bin("section"), "rb").read(), None,
                             open(base.late_join_bin(), "rb").read())
     r = Run(bytes(patched))
     thaw_after_rollback(r)
+    thaw_falls(r)
     r.start(PLAIN)
     plain = r.serialize()
     r.lethal(0)
@@ -344,11 +379,11 @@ def main():
     r.lethal(0)  # The enclosing native world's player load restores this.
     r.blocked = True
     r.tick(4000)
-    assert r.state()[RECORDS:RECORDS + 3] == b"\x03\x00\x00"
+    assert r.state()[RECORDS:RECORDS + 3] == b"\x03" + struct.pack("<H", 3900)
     r.blocked = False
     r.tick(4050)
-    assert struct.unpack_from("<H", r.state(), RECORDS + 1)[0] == 50
-    print("ok rollback restores thaw progress and a wall interrupts it")
+    assert struct.unpack_from("<H", r.state(), RECORDS + 1)[0] == 3950
+    print("ok rollback restores thaw progress and a wall lets it fall")
 
     # A round ends as Artifact Hunt's (artefact_hunt_rule::Restart): 3 s, the 1 s fade, the 5 s
     # countdown.
