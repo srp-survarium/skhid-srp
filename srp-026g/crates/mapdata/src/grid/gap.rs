@@ -446,13 +446,17 @@ enum Flight {
 
 /// Seconds from a sprint press to the jump event for a prepare of `prepare`
 /// metres: the prepare (`rem / r`, r = 0.5 (s + rem / 0.1), PROVEN,
-/// FINDINGS §3.2) and the clip's 6 frames at its rate.
+/// FINDINGS §3.2) and the clip's frames to the event at its rate (6 of the
+/// stock clip, less the [`CUT_FRAMES`] the game no longer plays).
 fn sprint_press_to_leave_s(prepare: f32) -> f32 {
     let rem = prepare / SPRINT_PREPARE_ROOT_MS;
     let r = 0.5 * (SPRINT_CLIP_RATE + rem / 0.1);
     let prep = if rem > 0.0 { rem / r } else { 0.0 };
-    prep + 6.0 / (CLIP_FPS * SPRINT_CLIP_RATE)
+    prep + (TAKEOFF_FRAME - CUT_FRAMES) / (CLIP_FPS * SPRINT_CLIP_RATE)
 }
+
+/// The frames `jump-takeoff-1.json` cuts from the start of every take-off clip (the tables here are the stock clips').
+const CUT_FRAMES: f32 = crate::controller::jump::CUT_FRAMES as f32;
 
 /// A body walked off an edge keeps its ground speed over it while it
 /// falls (PROVEN, J0 g2a, 2026-10-26: 3.5-3.6 m/s through a 1.2 m fall,
@@ -1191,7 +1195,10 @@ impl WalkGrid {
             } else {
                 SHORT_JUMP_AHEAD[SHORT_JUMP_AHEAD.len() - 1]
             };
-        let end = clip_end - lead;
+        // The game starts the clip at its frame CUT_FRAMES (`jump-takeoff-1.json`): the travel from the press is the root's
+        // way from there.
+        let cut = carry * root_at(&SHORT_JUMP_AHEAD, &SHORT_JUMP_RISE, CUT_FRAMES).0;
+        let end = clip_end - lead - cut;
         let at = |s: f32| (from.x + ux * s, from.z + uz * s);
         // What the body at `s` comes down on between `y` and `top`.
         let landing = |s: f32, y: f32, top: f32| self.come_down(solids, at(s), y, top);
@@ -1213,7 +1220,7 @@ impl WalkGrid {
                 let down = (SHORT_JUMP_RISE[n - 2] - SHORT_JUMP_RISE[n - 1]) * CLIP_FPS / 2.0;
                 return Some((Flight::Over { body, y: h, last, down }, over));
             }
-            let ahead = x + lead;
+            let ahead = x + lead + cut;
             let y = h + rise_at(ahead);
             // Coming down onto a floor at the root: landed (before the
             // faces: its own top is under the feet), only while no face
@@ -1438,7 +1445,8 @@ impl WalkGrid {
         let mut level: Option<(u32, f32)> = None;
         for prepare in SPRINT_PREPARE_M {
             let to_leave = sprint_press_to_leave_s(prepare);
-            let start = -lead + prepare;
+            // Where the stock clip's frame 0 would be: the game starts it at CUT_FRAMES, its root that far on.
+            let start = -lead + prepare - root_at(&SPRINT_JUMP_AHEAD, &SPRINT_JUMP_RISE[0], CUT_FRAMES).0;
             let pre = self.walk_until_face(a, d, -lead, (-lead + WALK_CAP_MS * to_leave).min(start + SPRINT_LEAVES_M), solids);
             let sunk = if pre > edge {
                 let air = to_leave - (edge + lead).max(0.0) / WALK_CAP_MS;

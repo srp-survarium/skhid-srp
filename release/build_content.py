@@ -1211,7 +1211,7 @@ def text_number_configs(known):
 
 def edit_paths(edits, known):
     """The game paths an edit list reads: its `file`s, its `files` lists and what its `files` globs match
-    (a rotate_clip's `files` are globs also as a list, each clip with its `.bones_names`)."""
+    (a rotate_clip's `files` are globs also as a list, each clip with its `.bones_names`, as a trim_clip_start's)."""
     known = sorted(known)
     paths = set()
     if 'localization' in edits:
@@ -1229,7 +1229,7 @@ def edit_paths(edits, known):
         if not isinstance(entries, list):
             continue
         for entry in entries:
-            if kind == 'rotate_clip':
+            if kind in ('rotate_clip', 'trim_clip_start'):
                 # Its `files` is one glob or a list of them; each clip is read with its bone names.
                 globs = [entry['files']] if isinstance(entry['files'], str) else entry['files']
                 clips = [p for g in globs for p in matching(known, g) if p.endswith('.b-spline')]

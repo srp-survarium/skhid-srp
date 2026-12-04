@@ -1,0 +1,99 @@
+{
+ "_": "The jump takes off 50 ms sooner (the owner, 2026-12-04: \"making jumping happen faster after run by 20%\"): every take-off clip of the jump (the short jump's nine on_site clips, blended by direction, and the twelve sprint-jump clips of the rifles' and the pistols' sets) without its first 1.5 frames, one 50 ms step at the clips' 30 frames a second. The body leaves the ground at the clip's `jump` event, which now comes 1.5 frames sooner: a short jump 150 ms after the press instead of 200, a sprint jump 250 instead of 300 (the simulation's 50 ms steps allow no time between). The frames cut are the crouch before the take-off (the root does not rise before frame 6); the flight and the landing are the same curves one step earlier",
+ "trim_clip_start": [
+  {
+   "files": [
+    "animations/single/weapons/ak/player/stand/3rd_view/jump/on_site.b-spline",
+    "animations/single/weapons/ak/player/stand/3rd_view/jump/on_site_fwd.b-spline",
+    "animations/single/weapons/ak/player/stand/3rd_view/jump/on_site_fwd_right.b-spline",
+    "animations/single/weapons/ak/player/stand/3rd_view/jump/on_site_right.b-spline",
+    "animations/single/weapons/ak/player/stand/3rd_view/jump/on_site_back_right.b-spline",
+    "animations/single/weapons/ak/player/stand/3rd_view/jump/on_site_back.b-spline",
+    "animations/single/weapons/ak/player/stand/3rd_view/jump/on_site_back_left.b-spline",
+    "animations/single/weapons/ak/player/stand/3rd_view/jump/on_site_left.b-spline",
+    "animations/single/weapons/ak/player/stand/3rd_view/jump/on_site_fwd_left.b-spline",
+    "animations/single/weapons/ak/player/stand/3rd_view/jump/sprint/sprint_from_left_leg.b-spline",
+    "animations/single/weapons/ak/player/stand/3rd_view/jump/sprint/sprint_from_right_leg.b-spline",
+    "animations/single/weapons/ak/player/stand/3rd_view/jump/sprint/sprint_left_from_left_leg.b-spline",
+    "animations/single/weapons/ak/player/stand/3rd_view/jump/sprint/sprint_left_from_right_leg.b-spline",
+    "animations/single/weapons/ak/player/stand/3rd_view/jump/sprint/sprint_right_from_left_leg.b-spline",
+    "animations/single/weapons/ak/player/stand/3rd_view/jump/sprint/sprint_right_from_right_leg.b-spline",
+    "animations/single/weapons/tt33/player/stand/3rd_view/jump/sprint/sprint_from_left_leg.b-spline",
+    "animations/single/weapons/tt33/player/stand/3rd_view/jump/sprint/sprint_from_right_leg.b-spline",
+    "animations/single/weapons/tt33/player/stand/3rd_view/jump/sprint/sprint_left_from_left_leg.b-spline",
+    "animations/single/weapons/tt33/player/stand/3rd_view/jump/sprint/sprint_left_from_right_leg.b-spline",
+    "animations/single/weapons/tt33/player/stand/3rd_view/jump/sprint/sprint_right_from_left_leg.b-spline",
+    "animations/single/weapons/tt33/player/stand/3rd_view/jump/sprint/sprint_right_from_right_leg.b-spline"
+   ],
+   "frames": 1.5,
+   "length": 24.0,
+   "events": {
+    "animations/single/weapons/ak/player/stand/3rd_view/jump/on_site.b-spline": {
+     "jump": [
+      6.0
+     ]
+    },
+    "animations/single/weapons/ak/player/stand/3rd_view/jump/sprint/sprint_from_left_leg.b-spline": {
+     "jump": [
+      6.0
+     ]
+    },
+    "animations/single/weapons/tt33/player/stand/3rd_view/jump/sprint/sprint_from_left_leg.b-spline": {
+     "jump": [
+      3.0
+     ]
+    },
+    "animations/single/weapons/ak/player/stand/3rd_view/jump/sprint/sprint_from_right_leg.b-spline": {
+     "jump": [
+      6.0
+     ]
+    },
+    "animations/single/weapons/tt33/player/stand/3rd_view/jump/sprint/sprint_from_right_leg.b-spline": {
+     "jump": [
+      3.0
+     ]
+    },
+    "animations/single/weapons/ak/player/stand/3rd_view/jump/sprint/sprint_left_from_left_leg.b-spline": {
+     "jump": [
+      6.0
+     ]
+    },
+    "animations/single/weapons/tt33/player/stand/3rd_view/jump/sprint/sprint_left_from_left_leg.b-spline": {
+     "jump": [
+      3.0
+     ]
+    },
+    "animations/single/weapons/ak/player/stand/3rd_view/jump/sprint/sprint_left_from_right_leg.b-spline": {
+     "jump": [
+      6.0
+     ]
+    },
+    "animations/single/weapons/tt33/player/stand/3rd_view/jump/sprint/sprint_left_from_right_leg.b-spline": {
+     "jump": [
+      3.0
+     ]
+    },
+    "animations/single/weapons/ak/player/stand/3rd_view/jump/sprint/sprint_right_from_left_leg.b-spline": {
+     "jump": [
+      6.0
+     ]
+    },
+    "animations/single/weapons/tt33/player/stand/3rd_view/jump/sprint/sprint_right_from_left_leg.b-spline": {
+     "jump": [
+      3.0
+     ]
+    },
+    "animations/single/weapons/ak/player/stand/3rd_view/jump/sprint/sprint_right_from_right_leg.b-spline": {
+     "jump": [
+      6.0
+     ]
+    },
+    "animations/single/weapons/tt33/player/stand/3rd_view/jump/sprint/sprint_right_from_right_leg.b-spline": {
+     "jump": [
+      3.0
+     ]
+    }
+   }
+  }
+ ]
+}

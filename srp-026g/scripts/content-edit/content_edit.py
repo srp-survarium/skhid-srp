@@ -163,6 +163,12 @@ Edits (edits.json):
                                                        and the frame of the clip's own it is kept at,
                                                        [file, channel, carried to, kept at], exactly as the
                                                        tool gives them (a changed base fails)
+  "trim_clip_start": [{"files", "frames", "length", "events"}]
+                                                       played-once clips (each `.b-spline` with its `.bones_names`)
+                                                       without their first `frames` frames (trim_clip_start): the
+                                                       rest the same curves that much earlier, every event knot
+                                                       too; `length` the clips' frames and `events` each clip's
+                                                       {channel: knots} before (a changed base fails)
   "make_held_flower": [{"files": ["four model resources"], "sha256": {"path": "hash"},
                         "source": "models/...model/", "output": "models/...held.model/", "minimum_y": 0.425}],
   "make_pose_clip": [{"files": ["clip.b-spline", "clip.bones_names"], "source_sha256", "names_sha256",
@@ -2546,6 +2552,65 @@ def rotate_clip(source, names, frames):
     return bytes(out), moved, worst
 
 
+def _trim_track(knots, points, s, length, root):
+    """One track without its first `s` frames (0 < s < length), the rest moved `s` earlier; `root`: a root
+    translation, its value re-based to the clip's start value (the travel from the start is kept)."""
+    if len(knots) == 5 and len(set(points[:4])) == 1:
+        return knots[:4] + [knots[4] - s], points  # a constant
+    segs = _bezier_segments(knots, points) or _general_segments(knots, points)
+    if not segs or segs[0][0] != 0 or segs[-1][1] != length:
+        raise ValueError('trim_clip_start: a track does not span the clip (0..%g)' % length)
+    kept = []
+    for a, b, P in segs:
+        if a >= s:
+            kept.append((a, b, P))
+        elif b > s:  # de Casteljau at s: its right part
+            u = (s - a) / (b - a)
+            lerp = lambda x, y: x + (y - x) * u
+            p12, p23 = lerp(P[1], P[2]), lerp(P[2], P[3])
+            p123 = lerp(p12, p23)
+            mid = lerp(lerp(lerp(P[0], P[1]), p12), p123)
+            kept.append((s, b, [mid, p123, p23, P[3]]))
+    lift = segs[0][2][0] - kept[0][2][0] if root else 0.0
+    out_k, out_p = [0.0] * 4, [kept[0][2][0] + lift]
+    for i, (a, b, P) in enumerate(kept):
+        out_p += [p + lift for p in P[1:]]
+        out_k += [b - s] * (3 if i < len(kept) - 1 else 1)
+    out_p.append(points[-1])  # the unused last point, as it was
+    return out_k, out_p
+
+
+def trim_clip_start(source, names, frames):
+    """A played-once clip without its first `frames` frames: every bone track cut there (its span split) and
+    moved that much earlier, the root (`object_movement`) translation re-based to the clip's start value, and
+    every event knot moved as much (none may lie before the cut). The clip after the cut is the same curve,
+    `frames` earlier. Returns (bytes, the clip's length before, [(channel, knot before, after)])."""
+    start, heads, tracks, channels, pads = clip_parse(source)
+    if clip_bytes(start, heads, tracks, channels, pads) != source:
+        raise ValueError('trim_clip_start: the clip does not read back byte for byte')
+    length = clip_end(tracks)
+    if not 0 < frames < length:
+        raise ValueError('trim_clip_start: %g frames of a clip of %g' % (frames, length))
+    bones = CLIP_HEAD.unpack_from(source, 0)[0]
+    if len(names) != bones:
+        raise ValueError('trim_clip_start: %d bone names for %d bones' % (len(names), bones))
+    new = []
+    for i, (k, p) in enumerate(_spline_tracks(tracks)):
+        bone, channel = divmod(i, 9)
+        new.append(_trim_track(k, p, frames, length, names[bone] == CLIP_ROOT and channel < 3))
+    moved, out_channels = [], []
+    for c in channels:
+        if any(k < frames for k in c['knots']):
+            raise ValueError('trim_clip_start: channel %s has a knot before frame %g' % (c['name'], frames))
+        moved += [(c['name'], k, k - frames) for k in c['knots']]
+        out_channels.append(dict(c, knots=[k - frames for k in c['knots']]))
+    out = clip_bytes(start, heads, _spline_bytes(new), out_channels, pads)
+    s2, h2, t2, c2, _ = clip_parse(out)  # read back
+    if s2 != start or h2 != heads or clip_end(t2) != length - frames or [c['name'] for c in c2] != [c['name'] for c in channels]:
+        raise ValueError('trim_clip_start: the trimmed clip reads back otherwise')
+    return bytes(out), length, moved
+
+
 def game_path(name):
     return name.replace('__', '/')
 
@@ -3229,6 +3294,23 @@ def main():
             print(f'rotate {path} by {entry["frames"]} frames: knots moved {knots}, loop seam {seam:.2g}')
         if moved != entry.get('moved', []):
             sys.exit('rotate_clip: %s moved %s, the list says %s' % (entry['files'], moved, entry.get('moved', [])))
+
+    for entry in edits.get('trim_clip_start', []):
+        for path in entry['files']:
+            if path in clips or path in bufs:
+                raise ValueError(f'trim_clip_start: {path} is edited otherwise in this list')
+            if path not in files:
+                sys.exit('%s: not in the live folder' % path)
+            names = Path(files[path.removesuffix('.b-spline') + '.bones_names']).read_bytes()
+            names = [name_at(names, rec(names, at)[0]).decode() for at in children(names, find(names, 'bones_names'))]
+            clips[path], length, moved = trim_clip_start(Path(files[path]).read_bytes(), names, entry['frames'])
+            events = {c: [] for c, _, _ in moved}
+            for c, k, _ in moved:
+                events[c].append(k)
+            if length != entry['length'] or events != entry['events'].get(path, {}):
+                sys.exit('trim_clip_start: %s is %g frames with events %s, the list says %g and %s'
+                         % (path, length, events, entry['length'], entry['events'].get(path, {})))
+            print(f'trim {path}: first {entry["frames"]} of {length} frames, events {moved}')
 
     vegetation = {}
     for e in edits.get('runtime_vegetation', []):

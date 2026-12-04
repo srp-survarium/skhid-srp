@@ -41,7 +41,12 @@ match (16 bodies, 220,994 steps, 116 whole jumps; `docs/notes/exactness_rig.md`)
 4. **The take-off is an animation event**, not a timer: the clip's callback named "jump" (0x3434A0) spends the
    stamina (`amount_to_jump`, tested at the press, spent here) and calls `base_player::jump` 0x2D7920, its only
    caller, which sets the controller's jump flag. Counted: the first air step ends 200 ms after the press for a
-   short jump (100 of 100) and 300 ms for a sprint jump (16 of 16); the air is 12 steps in 116 of 116.
+   short jump (100 of 100) and 300 ms for a sprint jump (16 of 16); the air is 12 steps in 116 of 116. The mark: frame 6
+   of the stock 24-frame clips (`on_site`, the rifles' six sprint clips; the pistols' sprint clips at frame 3), where the
+   root starts to rise (flat before). Since `jump-takeoff-1.json` every take-off clip plays without its first 1.5
+   frames (one 50 ms step): the mark at 4.5 (pistols 1.5), the flight and the landing the same curves a step sooner, so a
+   short jump leaves the ground 150 ms after the press and a sprint jump 250 ms. The take-off is on the 50 ms grid (the
+   step whose time holds the event): 20 % less, 160 or 240 ms, is no step.
 5. **Which leg** a sprint jump takes is the run cycle's supporting leg at the press (the selector's flag, set at each
    interval end of the run clip, 0x2FC000). Counted: left 13, right 3.
 6. **Turning in the air** turns the travel: the root motion is laid in the body's present heading each step (88 of
@@ -55,6 +60,6 @@ match (16 bodies, 220,994 steps, 116 whole jumps; `docs/notes/exactness_rig.md`)
 
 ## Not read
 
-Where the "jump" marks and the intervals sit in the clips (resource data: only the counts bound them); how the
+Where the intervals sit in the clips; how the
 animation player carries time over an interval's end; the frame order of the input, the selector, the physics step
 and the animation (measured above, not read).

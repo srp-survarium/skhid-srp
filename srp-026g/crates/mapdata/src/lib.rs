@@ -142,8 +142,8 @@ pub const GRID_ALGO: u32 = 15;
 /// The same for the gap links' pass ([`grid::gap`]), in [`grid_key_with_links`]
 /// only when a build makes them ([`OffMeshLinks::Gaps`]): a grid without
 /// them keys, builds and writes as before they were made. 5: [A385] the off-link record carries the share and a sprint link's
-/// walking press (16 bytes).
-pub const GAP_LINKS_ALGO: u32 = 5;
+/// walking press (16 bytes). 6: the jumps take off and land a step sooner (`jump-takeoff-1.json`, `controller::jump::CUT_FRAMES`).
+pub const GAP_LINKS_ALGO: u32 = 6;
 /// The same for the walk-off lips ([`Body::walk_off_lips`]: a walk-off gap drop's take-off is a lip, so its floors and
 /// those near it carry the near-lip flag the file stores), in [`grid_key_with_links`] only for a body that asks for it.
 pub const WALK_OFF_LIPS_ALGO: u32 = 1;

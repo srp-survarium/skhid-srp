@@ -11,10 +11,14 @@
 //! - Short jump: the clips start at the press; the 0.1 s transition (`short_jump_transition_time`) blends the jump in from
 //!   the gait, weight 0.5 at n = 1 and 1 from n = 2. The jump is `on_site` at w and `on_site_fwd` at 1 - w,
 //!   w = 1 - min(max(1, v) / 4.0, 0.99) (0x337280; 4.0 the forward row of `jump_on_site_landing`). The clip frame at step
-//!   n's end is 1.5 n. `jump()` before n = 4; air n = 4..15; `end_jump()` before n = 16, the first ground step.
-//! - Sprint jump: n = 1..5 on the floor at the walk cap along the clip's way; `jump()` before n = 6, whose step ends at the
-//!   clip frame `first_air_frame` (6.57-7.44 by the prepare's phase), 1.5 frames a step on; air n = 6..17; `end_jump()`
-//!   before n = 18.
+//!   n's end is 1.5 n + [`CUT_FRAMES`]. `jump()` before n = 3; air n = 3..14; `end_jump()` before n = 15, the first ground
+//!   step.
+//! - Sprint jump: n = 1..4 on the floor at the walk cap along the clip's way; `jump()` before n = 5, whose step ends at the
+//!   clip frame `first_air_frame` (6.57-7.44 by the prepare's phase), 1.5 frames a step on; air n = 5..16; `end_jump()`
+//!   before n = 17.
+//! - The frames are the stock clips' ([`jump_clips`]): the game plays them without their first [`CUT_FRAMES`]
+//!   (`jump-takeoff-1.json`), so each step reads the stock frame 1.5 frames on and the take-off and the landing come a step
+//!   sooner than with the stock clips (the short jump's air was n = 4..15, the sprint jump's 6..17).
 //! - In the air the walk is the clip's, uncapped, with its rise; on the floor the horizontal walk is cut to the cap
 //!   (0x2D9060). The air control is the keys' direction at `air_control_speed` 1.0 m/s, none for forward alone in a
 //!   sprint jump. The crouch is held as it was (the selector's jump state); the sprint flag is down from the press.
@@ -30,12 +34,16 @@ use crate::math::Vec3;
 pub const DT: f32 = 0.05;
 /// `air_control_speed` (player+304h, `default.player`: 1.0), m/s.
 pub const AIR_CONTROL_MS: f32 = 1.0;
-/// The short jump's first air step and its landing step (PROVEN, `notes-link-walk.md` §2).
-const SHORT_TAKEOFF_N: u32 = 4;
-const SHORT_LANDING_N: u32 = 16;
-/// The sprint jump's (the same).
-const SPRINT_TAKEOFF_N: u32 = 6;
-pub const SPRINT_LANDING_N: u32 = 18;
+/// The short jump's first air step and its landing step: with the stock clips 4 and 16 (PROVEN, `notes-link-walk.md` §2), one
+/// step sooner with the shipped clips' first [`CUT_FRAMES`] cut.
+const SHORT_TAKEOFF_N: u32 = 3;
+const SHORT_LANDING_N: u32 = 15;
+/// The sprint jump's (the same: 6 and 18 with the stock clips).
+const SPRINT_TAKEOFF_N: u32 = 5;
+pub const SPRINT_LANDING_N: u32 = 17;
+/// The frames `jump-takeoff-1.json` cuts from the start of every take-off clip (one step at 30 frames a second): the shipped
+/// clip's frame f is the stock clip's f + this.
+pub const CUT_FRAMES: f64 = 1.5;
 /// Clip frames a step (30 a second, 50 ms).
 const FRAMES_PER_STEP: f64 = 1.5;
 /// `jump_on_site_landing` for the forward short jump (the loader's table order, read by index: 0x337280).
@@ -188,7 +196,7 @@ impl Driver {
             _ if n == 0 => (gait, 0.0, 0.0),
             Press::Walk { .. } => {
                 let u = (f64::from(n) * 0.5).min(1.0);
-                let d = self.delta(fr * f64::from(n - 1), fr * f64::from(n));
+                let d = self.delta(fr * f64::from(n - 1) + CUT_FRAMES, fr * f64::from(n) + CUT_FRAMES);
                 ((u * d[1] + (1.0 - u) * f64::from(gait)) as f32, (u * d[2]) as f32, (u * d[0]) as f32)
             }
             Press::Sprint { first_air_frame, .. } => {
@@ -1170,7 +1178,7 @@ mod tests {
         let world = ledge(5.0);
         let steps = run_and_fly(&world, &settings(), Vec3::new(0.0, 0.0, 0.0), (1.0, 0.0), Gait::Walk, 0).expect("a run-up");
         let top = steps.iter().max_by(|a, b| a.feet.y.total_cmp(&b.feet.y)).unwrap();
-        assert_eq!(top.n, 11, "{steps:?}");
+        assert_eq!(top.n, 10, "{steps:?}"); // 11 with the stock clips: the take-off a step sooner (`CUT_FRAMES`)
         assert!((top.feet.y - 0.988).abs() < 0.01, "{top:?}");
     }
 

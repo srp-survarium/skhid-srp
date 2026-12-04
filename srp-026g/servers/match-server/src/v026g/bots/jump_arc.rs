@@ -42,7 +42,11 @@ pub(crate) const FPS: f32 = 30.0;
 /// The clips' last frame (24 frames, 0.80 s at time scale 1).
 pub const END_FRAME: f32 = 24.0;
 /// The clip's `jump` event: the body leaves the ground (rifles; pistols at frame 3, whose root does not rise before frame 6 either).
+/// The frames here are the stock clips' (the tables below); the game plays them from [`CUT_FRAMES`].
 pub const TAKEOFF_FRAME: f32 = 6.0;
+/// The frames `jump-takeoff-1.json` cuts from the start of every take-off clip: a clip starts at the stock frame 1.5, and the
+/// take-off and the landing come a step (50 ms) sooner than with the stock clips (`mapdata::controller::jump::CUT_FRAMES`).
+pub const CUT_FRAMES: f32 = mapdata::controller::jump::CUT_FRAMES as f32;
 /// [A364 P6] The game's air phase is this many steps, the first at the take-off frame (PROVEN: 20 of 20 traced jumps of the game's own
 /// bodies, `private/grid/rig/jump-census.txt`): the short jump reads its clip at frame 6 + 1.5 x (step - 1), so its twelfth and last air
 /// step is at frame 22.5, the root 0.35 m over the start (17 short jumps, the same 12 heights to four decimals). The clip's end (frame
@@ -322,6 +326,12 @@ impl Clip {
         }
     }
 
+    /// The clip's root at `frame` from where the game starts it ([`CUT_FRAMES`]): rise, ahead, to the right, m.
+    fn travel(self, frame: f32) -> [f32; 3] {
+        let (r, start) = (self.root(frame), self.root(CUT_FRAMES));
+        [r[0], r[1] - start[1], r[2] - start[2]]
+    }
+
     /// The clip's root at `frame` (clamped to the clip): rise, ahead, to the right, m.
     pub(crate) fn root(self, frame: f32) -> [f32; 3] {
         let table = self.table();
@@ -384,7 +394,7 @@ impl Clip {
     /// the take-off frame, then [`AIR_FRAMES_PER_STEP`] a step (time scale 1) in the air.
     pub fn frame_after(self, t: f32) -> f32 {
         let t = t.max(0.0);
-        let floor = t / 1000.0 * FPS * self.time_scale();
+        let floor = CUT_FRAMES + t / 1000.0 * FPS * self.time_scale();
         if floor < TAKEOFF_FRAME {
             return floor;
         }
@@ -393,7 +403,7 @@ impl Clip {
 
     /// When the clip reaches its take-off frame, ms after it starts.
     fn takeoff_ms(self) -> f32 {
-        TAKEOFF_FRAME / (FPS * self.time_scale()) * 1000.0
+        (TAKEOFF_FRAME - CUT_FRAMES) / (FPS * self.time_scale()) * 1000.0
     }
 
     /// [A364 P6] When the last air step is made, ms after the clip starts (after a sprint jump's prepare).
@@ -526,10 +536,10 @@ impl JumpArc {
         let frame = self.clip.frame_after(ms - pm);
         if let Clip::Short(_) = self.clip {
             // [A364] The direction clip's travel x the carry of the press's speed (0x337280).
-            let (r, k) = (self.clip.root(frame), self.clip.carry(self.speed));
+            let (r, k) = (self.clip.travel(frame), self.clip.carry(self.speed));
             return (frame, to_world([r[1] * k, -r[2] * k], self.yaw));
         }
-        let r = self.clip.root(frame);
+        let r = self.clip.travel(frame);
         (frame, to_world([r[1] + unit[0] * pd, -r[2] + unit[1] * pd], self.yaw))
     }
 
@@ -1208,13 +1218,13 @@ mod tests {
         let sprint = Clip::Sprint(Direction::Forward);
         assert!((sprint.root(14.0)[0] - 1.282).abs() < 1e-3);
         assert!((sprint.root(24.0)[1] - 4.42).abs() < 0.01);
-        // [A364 P6] The sprint clip at its time scale up to the take-off (220 ms), its first air step at frame 6.6, 1.5 frames a step in
-        // the air: the last air step at frame 23.1, 550 ms later (`jump-fit-jumps2.tsv`).
+        // [A364 P6] The sprint clip at its time scale from CUT_FRAMES up to the take-off (165 ms; 220 with the stock clips), its first air
+        // step at frame 6.6, 1.5 frames a step in the air: the last air step at frame 23.1, 550 ms later (`jump-fit-jumps2.tsv`).
         let arc = JumpArc::pressed(0, key::FORWARD | key::SPRINT, [0.0, 5.0], Vec3::ZERO, 0.0);
-        assert!((sprint.frame_after(sprint.takeoff_ms()) - 6.6).abs() < 0.01 && (sprint.takeoff_ms() - 220.0).abs() < 0.1 && (sprint.air_end_ms() - 770.0).abs() < 0.5, "{}", sprint.air_end_ms());
+        assert!((sprint.frame_after(sprint.takeoff_ms()) - 6.6).abs() < 0.01 && (sprint.takeoff_ms() - 165.0).abs() < 0.1 && (sprint.air_end_ms() - 715.0).abs() < 0.5, "{}", sprint.air_end_ms());
         let (frame, travel) = arc.root(sprint.air_end_ms() + PREPARE_MS);
         assert!((frame - 23.1).abs() < 0.01, "{frame}");
-        assert!((travel[1] - (sprint.root(23.1)[1] + PREPARE_M)).abs() < 0.02, "{travel:?}");
+        assert!((travel[1] - (sprint.root(23.1)[1] - sprint.root(CUT_FRAMES)[1] + PREPARE_M)).abs() < 0.02, "{travel:?}");
         assert_eq!((short.apex_frame(), sprint.apex_frame()), (16.0, 14.0));
         assert!(Clip::Short(Direction::Right).root(24.0)[2] > 1.9, "right is +x");
     }

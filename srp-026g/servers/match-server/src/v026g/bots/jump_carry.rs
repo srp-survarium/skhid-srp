@@ -159,10 +159,10 @@ mod tests {
 
     #[test]
     fn the_clips_last_as_the_client_plays_them() {
-        // The short jump's twelfth air step at frame 22.5 (750 ms after the press), held through that step.
-        assert_eq!(clip_ms(Clip::of(key::FORWARD, 3.0)), 800);
+        // The short jump's twelfth air step at frame 22.5 (700 ms after the press: the clips start at frame 1.5), held through that step.
+        assert_eq!(clip_ms(Clip::of(key::FORWARD, 3.0)), 750);
         let sprint = clip_ms(Clip::of(key::FORWARD | key::SPRINT, 4.9));
-        assert!((894..=896).contains(&sprint), "{sprint}");
+        assert!((839..=841).contains(&sprint), "{sprint}");
     }
 
     /// The reckoning's false "up" (the motor steering at the next leg: back and a side key, the view turned away) and the
@@ -171,7 +171,7 @@ mod tests {
     fn a_pressed_jump_holds_forward_and_its_way_to_the_clips_end() {
         let way = yaw_of([1.0, 0.0]);
         let carry = JumpCarry::Free.next(1_000, Some(press(key::FORWARD | key::JUMP, 3.0)));
-        assert!(carry.holds(1_000) && carry.holds(1_799) && !carry.holds(1_800));
+        assert!(carry.holds(1_000) && carry.holds(1_749) && !carry.holds(1_750));
         let broken = Decision { keys: key::BACK | key::LEFT | key::CROUCH | key::FIRE | key::AIM | key::JUMP, turn: (1.2, 0.1) };
         let held = carry.hold(1_300, way, broken);
         assert_eq!(held.keys, key::FORWARD | key::FIRE | key::AIM);
@@ -191,7 +191,7 @@ mod tests {
         let jump = Decision { keys: key::FORWARD | key::JUMP, turn: (0.0, 0.0) };
         assert_ne!(carry.hold(1_250, 0.0, jump).keys & key::JUMP, 0);
         assert_eq!(carry.hold(1_300, 0.0, jump).keys & key::JUMP, 0);
-        assert!(carry.holds(1_250 + 799) && !carry.holds(1_250 + 800));
+        assert!(carry.holds(1_250 + 749) && !carry.holds(1_250 + 750));
     }
 
     /// A sprint press keeps the sprint for its clip; a walking press gets none.
