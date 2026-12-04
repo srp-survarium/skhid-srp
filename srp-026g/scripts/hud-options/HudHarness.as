@@ -27,8 +27,11 @@ package
     //   insensitive, equal names by id, its score, kills, deaths and rank not shown,
     //   kept so through a player's update and the local player's name; off
     //   again: as before.
+    // - the performance readout (exe patch 285, docs/notes/perf-readout.md, the hud's PerfReadout): a
+    //   second's numbers in every dictionary's texts, four lines that fit the screen's left third, the
+    //   limit's line by its code, hidden with no values.
     // Shows a kill's mark with Kill marker only, then the list with scores,
-    // then names only, for check.sh's
+    // then names only, then the readout (English and Russian), for check.sh's
     // screenshots. Prints "HUD ..." lines and "HUD RESULT pass" or "HUD RESULT
     // fail: ...". No game.
     public class HudHarness extends Sprite
@@ -39,6 +42,14 @@ package
         private var hud:MovieClip;
         private var board:MovieClip;
         private var list:*;
+        private var domain:ApplicationDomain;
+        // The readout's texts' first row of check.sh's texts (its frame, cpu, gpu, gpu_memory, then the limits
+        // in their code's order).
+        private static const PERF_TEXTS:int = 61;
+        private static const PERF_KEYS:Array = ["st_srp_hud_perf_frame", "st_srp_hud_perf_cpu", "st_srp_hud_perf_gpu",
+            "st_srp_hud_perf_gpu_memory", "st_srp_hud_perf_limit_cap", "st_srp_hud_perf_limit_memory",
+            "st_srp_hud_perf_limit_gpu", "st_srp_hud_perf_limit_gpu_vsync", "st_srp_hud_perf_limit_game",
+            "st_srp_hud_perf_limit_render", "st_srp_hud_perf_limit_none"];
 
         // Two teams, clan tags and names in mixed case. Names only, the allies: the clans by tag
         // (Axe, then wolf/Wolf as one), then those without a clan (Bob before bob: by id), then the bots
@@ -71,7 +82,7 @@ package
 
         private function loaded(e:Event):void
         {
-            var domain:ApplicationDomain = loader.contentLoaderInfo.applicationDomain;
+            domain = loader.contentLoaderInfo.applicationDomain;
             // a dark scene behind the hud, as a match has
             graphics.beginFill(0x2F3431);
             graphics.drawRect(0, 0, 1280, 720);
@@ -114,9 +125,11 @@ package
                 if (frames == 41) scores();
                 if (frames == 70) trace("HUD SHOT scores");
                 if (frames == 130) namesOnly();
-                if (frames == 160)
+                if (frames == 160) trace("HUD SHOT names");
+                if (frames == 190) perfReadout();
+                if (frames == 220)
                 {
-                    trace("HUD SHOT names");
+                    trace("HUD SHOT perf");
                     trace("HUD RESULT pass");
                     removeEventListener(Event.ENTER_FRAME, tick);
                 }
@@ -129,6 +142,48 @@ package
         }
 
         // The hit marker's four bars: shown when past their first (empty) frame.
+        // The readout with every dictionary's texts: a second at 143 fps with video memory known, and one
+        // without it; each of its lines within the screen's left third; then English and Russian shown.
+        private function perfReadout():void
+        {
+            var rows:Array = JSON.parse(loaderInfo.parameters.texts) as Array;
+            var data:Object = domain.getDefinition("survarium.data.LocalizationData");
+            var kind:Class = domain.getDefinition("survarium.controls.PerfReadout") as Class;
+            board.visible = crosshair.visible = false;
+            var shown:Array = [];
+            for (var i:int = 0; i < rows.length; ++i)
+            {
+                var dictionary:Object = {};
+                for (var k:int = 0; k < PERF_KEYS.length; ++k)
+                    dictionary[PERF_KEYS[k]] = rows[i][PERF_TEXTS + k];
+                data.setData(dictionary);
+                var readout:* = new kind();
+                readout.update([]);
+                require(!readout.visible, "perf: hidden with no values");
+                for (var code:int = 1; code <= 7; ++code)
+                {
+                    readout.update([143, 70, 21, 48, 63, 31, code]);
+                    require(readout.visible && readout.width < 1280 / 3,
+                        "perf: " + rows[i][PERF_TEXTS] + ": without video memory, limit " + code + ": " + readout.width + " px");
+                    require(readout.text.indexOf(rows[i][PERF_TEXTS + 3 + code]) >= 0, "perf: limit " + code + "'s text");
+                    readout.update([143, 70, 21, 48, 63, 31, code, 2970, 4096]);
+                    require(readout.visible && readout.width < 1280 / 3,
+                        "perf: " + rows[i][PERF_TEXTS] + ": with video memory, limit " + code + ": " + readout.width + " px");
+                }
+                require(readout.text.indexOf("2.9") >= 0 && readout.text.indexOf("4.0") >= 0
+                    && readout.text.indexOf("7.0") >= 0, "perf: the numbers' format (" + readout.text + ")");
+                if (i == 0 || i == 2)
+                {
+                    readout.update([143, 70, 21, 48, 63, 31, i == 0 ? 3 : 5, 2970, 4096]);
+                    readout.x = 20;
+                    readout.y = 40 + shown.length * 160;
+                    addChild(readout);
+                    shown.push(readout);
+                }
+            }
+            trace("HUD perf readout: every dictionary's lines within " + int(1280 / 3) + " px, hidden without values");
+        }
+
         private function markerShown():Boolean
         {
             var bars:* = crosshair.bars.barsContainer;

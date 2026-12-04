@@ -1,0 +1,25 @@
+# Patch 285: the performance readout (perf_readout.rs; docs/notes/perf-readout.md).
+# The sites are sites_026g.tsv's; each hook returns at once while the setting
+# (patch 83's srp_perf_readout) is off.
+name = "perf_readout"
+patch = 285
+uses = ["hud_options"]
+
+# each Present, last (after patches 83, 125, 152 and 255: orders 1 to 4, so
+# patch 255's wait is in the frame): a frame counted, a second closed
+[[hook]]
+site = "render_output.present"
+handler = "on_present"
+order = 5
+
+# renderer::render after the Present and the wait for the GPU: the wait's time
+[[hook]]
+site = "renderer.frame_synced"
+handler = "on_frame_synced"
+
+# every match frame on the logic thread, after the other patches' (orders -1
+# to 8): the logic thread's id, the hud told the newest readout
+[[hook]]
+site = "player_icons.update_start"
+handler = "on_update_icons"
+order = 9

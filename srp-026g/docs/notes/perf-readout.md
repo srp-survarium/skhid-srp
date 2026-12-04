@@ -1,0 +1,121 @@
+# The performance readout (exe patch 285)
+
+The owner, 2026-12-04: players report FPS drops; "I want ppl to know to tell me what this causes so
+they can enable some settings to monitor GPU/CPU usage".
+
+## For players
+
+Settings → Graphics → "Performance readout" (under the quality rows) → Apply; it shows at once, no restart. In a
+match, under the FPS and ping line:
+
+```
+143 FPS, 7.0 ms, worst frame 21 ms
+CPU: render 48%, game 63%
+Waiting for GPU: 31%, video memory 2.9/4.0 GB
+Limit: GPU
+```
+
+- **FPS, ms, worst frame:** the second's frame rate, its mean frame time and its longest frame (a
+  hitch shows here even when the FPS looks fine).
+- **CPU: render, game:** how busy the game's two main threads were, of the second: the render thread
+  (draws the frame) and the game thread (the match's simulation, the hud). This game is limited by
+  one of them long before the whole CPU is busy, so these, not the CPU's total, say whether the CPU
+  is the limit.
+- **Waiting for GPU:** how long the render thread waited for the GPU to finish the frame before.
+- **Video memory:** used by the game, of what Windows gives it (Windows 10 and later, and Vulkan).
+- **Limit:** which of these limits the frame rate, in words: the frame rate limit (Settings), video
+  memory full, the GPU (with vertical sync on: "GPU or vertical sync"), the CPU's game thread, the
+  CPU's render thread, or none found (then the time goes elsewhere: another program, a disk, a
+  hitch).
+
+What to send (the owner's text for Discord):
+
+> **EN** FPS drops? Help me find why:
+> 1. Settings → Graphics → tick "Performance readout" → Apply.
+> 2. Play a match. When the FPS drops, press F11: a screenshot with the readout goes to the game's
+>    `screenshots` folder.
+> 3. Send me that screenshot.
+
+> **UK** Падає FPS? Допоможіть знайти причину:
+> 1. Налаштування → Графіка → увімкніть «Показник продуктивності» → Застосувати.
+> 2. Зіграйте матч. Коли FPS падає, натисніть F11: знімок екрана з показником з'явиться в теці
+>    `screenshots` гри.
+> 3. Надішліть мені цей знімок.
+
+> **RU** Падает FPS? Помогите найти причину:
+> 1. Настройки → Графика → включите «Показатели производительности» → Применить.
+> 2. Сыграйте матч. Когда FPS падает, нажмите F11: снимок экрана с показателями появится в папке
+>    `screenshots` игры.
+> 3. Пришлите мне этот снимок.
+
+## How it measures
+
+Every number is of one second, on the render thread, closed at the first Present a second after the
+last close.
+
+- **Frames** (`render_output.present`, chain order 5: after patch 255's wait, so a limit's wait is in
+  the frame): the count, the longest time from one Present to the next, the Present's sync interval
+  (`res_render_output.sync_interval`, +E8h, present writes it right before: 1 with r_vsync).
+- **The wait for the GPU** (`renderer.frame_synced`, 0x13DE5F): renderer::render presents (0x13DD46)
+  and then, with r_gpu_sync on (its byte 0xA71BF7, 1 by default; 0.10b `renderer.cpp`), waits for
+  the event query it issued after the frame before (event_query::wait 0x3CF4B0 at 0x13DE1F: a spin
+  on GetData, no sleep) and issues a new one. The CPU runs at most one frame ahead of the GPU; the
+  wait is how much longer the GPU took for that frame than the render thread for this one. The time
+  from the Present to 0x13DE5F (the join of the sync's on and off paths) is that wait and the
+  Present's own (vertical sync, the driver's queue). Frames presented elsewhere (the loading screen,
+  is_ready_for_render 0x13CA02/0x13CB73, flush_hw_commands 0x117EDF) add no wait.
+- **The threads' CPU time:** GetThreadTimes (kernel + user, 100 ns) of the render thread itself and
+  of the logic thread, which the render thread opens once (OpenThread,
+  THREAD_QUERY_LIMITED_INFORMATION) by the id the logic thread gives at its first match frame with
+  the setting on (`player_icons.update_start`). The render thread's spin on the GPU is CPU time: it
+  is taken out of the render thread's share and shown as the wait. The logic thread waits for the
+  render with Sleep(1) when it is a frame ahead (0.10b `engine_world_logic.cpp`): no CPU time.
+  GetThreadTimes is accurate to the scheduler's tick over a second (about ±2 %).
+- **Video memory:** the swap chain's device as an IDXGIDevice, its adapter, that as an IDXGIAdapter3
+  (found once at the first Present with the setting on, kept), QueryVideoMemoryInfo(node 0, local):
+  CurrentUsage of Budget. None before Windows 10 (no IDXGIAdapter3): the line leaves it out.
+- **The limit** (`perf_readout::Readout::of`, unit-tested): the frame rate within 5 % of the running
+  frame rate limit (patch 255's, or DXVK's of the start) → frame rate limit; else video memory used
+  at 95 % of the budget → video memory; else, of the GPU wait (threshold 30 %), the game thread (85 %)
+  and the render thread (85 %), the one most over its threshold → GPU (or "GPU or vertical sync" when
+  a Present of the second waited for the sync), game thread, render thread; else none.
+- **The setting** (`main_menu.swf`, `Settings.placePerfReadout`): a checkbox of the Graphics tab's right
+  column, a row under its last quality row (the distance detail); the quality rows' step is 28 now (the
+  timeline's 30 left no room above the window's bottom; `SrpDistanceDetail.ROW_STEP`). The Gameplay tab's
+  columns have no free row (the left one's next row would end under the window's bottom: the harness
+  measured it). Saved as patch 83's other checkboxes (`srp_perf_readout on|off` in user.cfg).
+- **The hud** (`hud.swf`, `PerfReadout`, under `gameInfo` in the stage layer, hidden with the
+  interface by F9): the logic thread's `root.srp_perf_readout(fps, frame time in tenths of a ms,
+  worst ms, render %, game %, GPU wait %, limit[, video memory MiB, budget MiB])` once for each new
+  second, nothing (it hides) when the setting goes off. Texts `st_srp_hud_perf_*`, the setting's
+  label `st_srp_perf_readout_option`, in every dictionary.
+- **The log:** one readout in ten (every 10 s) goes to `srp_patches.log` as `perf readout: ...`, so a
+  crash report or a sent log carries it too.
+
+## Cost
+
+Off: each of the three hooks reads the setting's byte and returns (the render thread's new
+`renderer.frame_synced` entry is one more machine save a frame). On: a QueryPerformanceCounter a frame
+on the render thread; once a second three GetThreadTimes, one QueryVideoMemoryInfo and one hud call.
+Nothing walks the engine's statistics (r_show_detailed_statistics and patch 137's texture sum stay off).
+
+## Limits
+
+- **Not a GPU load %.** The readout says how long the game waited for the GPU, which is what limits
+  its frame rate; a GPU busy with another program, or a laptop's GPU clocked down, shows as the same
+  wait. The real percent (Task Manager's) is the PDH counters `\GPU Engine(pid_*_engtype_3D)\Utilization
+  Percentage` or D3DKMTQueryStatistics, Windows-only, not under Wine, not built.
+- With vertical sync on, the wait for the sync and for the GPU are the same wait ("GPU or vertical
+  sync"). DXVK's own limiter given by `DXVK_FRAME_RATE` (not the Settings' limit) reads as that wait too.
+- The render thread's share counts any spin of its own outside the GPU wait (patch 255's last
+  1-2 ms before a due frame).
+
+## Into the reports the game sends
+
+Not built. The memory report (patch 126, `memory-report.md`) goes to the server at a match
+connection's first world and at the match's end. The same readout, summed over the match (the
+seconds by limit, the frame rate's median and its 1 % low, the worst frame, the video memory's peak)
+would be a report kind of its own: a kind in `srp_validate::report` and its parse on the server (a
+log line, as kind 5's system info), sent at the match's end with the memory report, and counted
+whether the setting is on or not (the counting is cheap; the hud stays the setting's). The server
+must ship with the exe (an old server refuses a kind it does not know).

@@ -4095,6 +4095,17 @@ st_srp_hud_mute_hide	Ukryj czat
 st_srp_hud_mute_mask	Pokaż czat jako <muted>
 st_srp_hud_mute_not_sent	Nie wysłano
 st_srp_hud_muted	Czat wyciszony
+st_srp_hud_perf_cpu	CPU: renderowanie %1$s%, gra %2$s%
+st_srp_hud_perf_frame	%1$s FPS, %2$s ms, najgorsza klatka %3$s ms
+st_srp_hud_perf_gpu	Oczekiwanie na GPU: %1$s%
+st_srp_hud_perf_gpu_memory	Oczekiwanie na GPU: %1$s%, pamięć wideo %2$s/%3$s GB
+st_srp_hud_perf_limit_cap	Ogranicza: limit klatek
+st_srp_hud_perf_limit_game	Ogranicza: CPU (wątek gry)
+st_srp_hud_perf_limit_gpu	Ogranicza: GPU
+st_srp_hud_perf_limit_gpu_vsync	Ogranicza: GPU lub synchronizacja pionowa
+st_srp_hud_perf_limit_memory	Ogranicza: pełna pamięć wideo
+st_srp_hud_perf_limit_none	Ogranicza: nic nie znaleziono
+st_srp_hud_perf_limit_render	Ogranicza: CPU (wątek renderowania)
 st_srp_hud_unmute	Włącz czat
 st_srp_hud_unmuted	Czat włączony
 st_srp_hud_voice_mute	Wycisz głos
@@ -4289,6 +4300,7 @@ st_srp_muzzle_slot	Nasadka lufy
 st_srp_no_muzzle_flash	Brak błysku
 st_srp_optics	Optyka
 st_srp_options_hud	HUD:
+st_srp_perf_readout_option	Wskaźnik wydajności
 st_srp_pierce_brick	Cegła, stal
 st_srp_pierce_car	Samochód
 st_srp_pierce_concrete	Beton

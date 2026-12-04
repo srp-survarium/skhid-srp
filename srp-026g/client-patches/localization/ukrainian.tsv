@@ -4095,6 +4095,17 @@ st_srp_hud_mute_hide	Приховати чат
 st_srp_hud_mute_mask	Показувати чат як <muted>
 st_srp_hud_mute_not_sent	Не надіслано
 st_srp_hud_muted	Чат приглушено
+st_srp_hud_perf_cpu	ЦП: рендер %1$s%, гра %2$s%
+st_srp_hud_perf_frame	%1$s FPS, %2$s мс, найгірший кадр %3$s мс
+st_srp_hud_perf_gpu	Очікування ГП: %1$s%
+st_srp_hud_perf_gpu_memory	Очікування ГП: %1$s%, відеопам’ять %2$s/%3$s ГБ
+st_srp_hud_perf_limit_cap	Обмежує: ліміт частоти кадрів
+st_srp_hud_perf_limit_game	Обмежує: ЦП (потік гри)
+st_srp_hud_perf_limit_gpu	Обмежує: ГП
+st_srp_hud_perf_limit_gpu_vsync	Обмежує: ГП або вертикальна синхронізація
+st_srp_hud_perf_limit_memory	Обмежує: відеопам’ять заповнена
+st_srp_hud_perf_limit_none	Обмежує: не знайдено
+st_srp_hud_perf_limit_render	Обмежує: ЦП (потік рендеру)
 st_srp_hud_unmute	Увімкнути чат
 st_srp_hud_unmuted	Чат увімкнено
 st_srp_hud_voice_mute	Заглушити голос
@@ -4289,6 +4300,7 @@ st_srp_muzzle_slot	Дульний пристрій
 st_srp_no_muzzle_flash	Без спалаху
 st_srp_optics	Оптика
 st_srp_options_hud	Інтерфейс бою:
+st_srp_perf_readout_option	Показник продуктивності
 st_srp_pierce_brick	Цегла, сталь
 st_srp_pierce_car	Автомобіль
 st_srp_pierce_concrete	Бетон
