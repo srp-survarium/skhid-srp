@@ -753,6 +753,10 @@ package
          var timer:DisplayObject = this.matchTime() as DisplayObject;
          if(timer != null)
             bottom = Math.max(bottom,timer.getBounds(this).bottom);
+         // Catch the Artifact's lying artefact under the timer: the notice goes below it.
+         var row:DisplayObject = this.topRow() as DisplayObject;
+         if(row != null && row.visible)
+            bottom = Math.max(bottom,row.getBounds(this).bottom);
          return bottom;
       }
 
@@ -1947,12 +1951,16 @@ package
             this.showFrozen(FrozenPlaces.NONE);
             this.showRevealed(RevealedPlaces.NONE);
             this.resetRevealNotice();
-            this._modeNotice.cancel("freeze_tag");
          }
-         else
+         // The game type's notice: another type's ends first (ModeNotice.begin waits for none).
+         var notice:String = ModeIntroText.ofGameType(type);
+         for each(var other:String in ModeIntroText.gameTypeNotices())
          {
-            this._modeNotice.begin("freeze_tag");
+            if(other != notice)
+               this._modeNotice.cancel(other);
          }
+         if(notice != null)
+            this._modeNotice.begin(notice);
          this.refresh_context();
          this.researchUnits.visible = type == this.GAME_MODE_RESEARCH;
          this.researchUnits.removeEventListener(Event.ENTER_FRAME,this.onResearchFrame);

@@ -245,6 +245,21 @@ fn the_notices_entry_is_a_notice_a_place_of_a_notice_mode() {
     let bad = [&plain[..], b"SRPX", entry].concat();
     assert!(messages::options(&bad, &data).is_err());
     assert!(info::parse_options(&bad, data.0).is_err());
+    // After Catch the Artifact's entry (tag 10, own sides; the test data has
+    // no map of it: a free-for-all's options with its entry), not after a
+    // free-for-all's.
+    let free_for_all = maps::playable()
+        .find(|map| map.mode == maps::GameMode::FreeForAll)
+        .and_then(|map| maps::MatchMap::of(map.id))
+        .expect("a free-for-all map");
+    let solo = info::options_bytes(&options_on(free_for_all), data.0).unwrap();
+    let kills = b"\x03\x02\x1e\x00";
+    assert!(solo.ends_with(kills));
+    let before = &solo[..solo.len() - kills.len()];
+    let catch = [before, b"\x0a\x01\x01\x07\x01\x01"].concat();
+    assert_eq!(messages::options(&catch, &data), Ok(1));
+    let bad = [before, kills, b"\x07\x01\x01"].concat();
+    assert!(messages::options(&bad, &data).is_err());
 }
 
 #[test]

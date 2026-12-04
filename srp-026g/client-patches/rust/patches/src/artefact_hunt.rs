@@ -15,7 +15,7 @@
 //! - the carrier: his two modifiers (patch 109's getter sites), no sprint;
 //!   his dot on the minimaps for both teams; the artefact's mark on his
 //!   marker (which only his teammates see);
-//! - the hud: `root.artefact_hunt_update`, the messages, the welcome.
+//! - the hud: `root.artefact_hunt_update`, the messages (the welcome: `mode_welcome`).
 //!
 //! Every game computes the same: what the simulation's hooks read is the
 //! world's (the rule's state, the places, the eye, the level) and the map's
@@ -48,6 +48,7 @@ use crate::vostok::{
     OrigTdmRuleFillHud, OrigTdmRuleLeft, OrigTdmRuleOnEvent, OrigTdmRuleSerialize, OrigTdmRuleSetCore,
     Thread,
 };
+use crate::mode_welcome::Welcome;
 
 /// A resource path or name of the config, kept as a C string (the config
 /// may go before a query is asked).
@@ -1052,15 +1053,10 @@ pub fn on_initialize_match(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// update_ui's mark of the welcome message: mode 13's text.
-pub fn on_welcome(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let thread = ctx.thread();
+/// The start line of a match of this mode (`mode_welcome`).
+pub fn welcome(thread: &Thread) -> Option<Welcome> {
     let hunting = HuntWorld::of_match(thread).is_some_and(|world| hunt_in(thread, world.key()).is_some());
-    if hunting && let Some(ui) = GameWorldUi::at_welcome(ctx) && let Some(movie) = ui.hud_movie() {
-        let mut text = [0; 0x200];
-        movie.show_message(ui.translate(c"st_start_match_welcome_message_13", &mut text), 6000);
-    }
-    Flow::Continue
+    hunting.then_some(Welcome::ArtefactHunt)
 }
 
 // ---- the artefact in the world, the glow, the announcer, the mark ------------

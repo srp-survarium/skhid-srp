@@ -4066,6 +4066,7 @@ st_srp_hud_artefact_hunt_carrying	Você está com o artefato
 st_srp_hud_artefact_hunt_sudden_death	Morte súbita
 st_srp_hud_blackout_intro	Blackout: leve baterias ao dispositivo da sua equipe. HUD e indicadores de acerto ficam ocultos para mais imersão. Segure Tab para ver munição, vida e chat e, quando morto, escolher o kit.
 st_srp_hud_blackout_start	Blackout\nLeve baterias ao dispositivo da sua equipe.\nHUD e indicadores de acerto ficam ocultos. Segure Tab para ver munição e vida.
+st_srp_hud_catch_artifact_start	FFA: Pegue o artefato\nEncontre o artefato e segure-o: vence quem segurá-lo primeiro por 3 minutos no total!
 st_srp_hud_freeze_draw	Empate
 st_srp_hud_freeze_frozen	Congelado (%1$s)
 st_srp_hud_freeze_help	Congele todos os adversários para vencer a rodada. Fique ao lado de um aliado congelado para descongelá-lo.
@@ -4610,7 +4611,7 @@ st_stamina_spending_speed_name	Resistência
 st_start_chat_action	Chat
 st_start_match_welcome_message	Encontre baterias e entregue-as à sua base!
 st_start_match_welcome_message_13	Caça ao Artefato. Leve o artefato para a base da sua equipe
-st_start_match_welcome_message_19	FFA: Pegue o artefato. Segure um artefato por %1$s para vencer
+st_start_match_welcome_message_19	FFA: Pegue o artefato. Segure o artefato por %1$s para vencer
 st_start_match_welcome_message_2	Localize e preteja as estações com as baterias!
 st_start_match_welcome_message_3	Elimine o maior número de inimigos possível!
 st_start_match_welcome_message_5	Ache e capture as Unidades de Pesquisa!

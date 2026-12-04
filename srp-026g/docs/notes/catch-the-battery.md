@@ -98,8 +98,12 @@ hunts him. The rules below marked *(pick)* are mine and open to the owner's word
   be no count on top"); under it, where Artifact Hunt has its artefact and in its look, each lying
   battery with the time left before it appears at another point (the owner, 2026-12-02: "there is no
   timer like in arthunt showing that the battery will respawn in 1 minute"); a carried battery is not
-  there. The held times are on the Tab list. At the start "Catch the Battery. Hold an artifact for 3:00 to win"; at the end victory to
-  the winner, defeat to the others. *(pick)*
+  there. The held times are on the Tab list. At the start "FFA: Catch the Artifact. Hold the artifact for 3:00 to win"
+  (the exe's welcome, every match); at the end victory to the winner, defeat to the others. *(pick)*
+  In each account's first three matches of the mode the mode notice under the timer too, 10 s
+  after play starts (from readiness for a late joiner): "FFA: Catch the Artifact / Find the
+  artifact and hold it: the first to hold it for 3 minutes in total wins!" (the owner, 2026-12-04;
+  `st_srp_hud_catch_artifact_start`, `mode_introductions.md`).
 - **Tab list and results:** one ranking, as Free for all's, by held time, then kills, score, fewer
   deaths, roster place; each row shows its held time, m:ss, in the score column's place, on the Tab
   list and on the results screen (the owner, 2026-12-02: "no need for normal score, all sorting and
@@ -372,8 +376,9 @@ inside one step") reads the world and acts; nothing else of the patch changes th
   and its rows.
 - Free for all's `set_ffa_progress` is told only in a match with a kill target (below); FfaProgress
   already hides the team bars.
-- Welcome at `game_world_ui.welcome` (0x23B36A, after patch 142's order 1):
-  `st_start_match_welcome_message_19`, its number the target as m:ss. End at
+- Welcome at `game_world_ui.welcome` (0x23B36A), by the one start line of srp's modes
+  (`mode_welcome.rs`, `Welcome::CatchTheArtifact`): `st_start_match_welcome_message_19`, its number
+  the target as m:ss. End at
   `player_icons.update_start`, once, as patch 142's `step`: `st_finish_match_mode_19_winner_message`
   to a viewed winner, `..._loser_message` to the others.
 - Mode 19 goes every "else" way of the exe's mode compares (ffa.md "The mode number 8").
@@ -479,7 +484,7 @@ Built on 2026-12-01: the arena links and an exe builds with it (`link_026g.py`, 
     until 2026-12-02, when each battery's return and the return's whole length came in), the held
     times twenty uints, a place's whole seconds;
   - the minimap's handler is order 4 at `minimap.enemy_spotted`, after Freeze Tag's 3; the hud's
-    order 7 at `player_icons.update_start`, 5 at `hud.initialize_match`, 3 at the welcome; Artifact
+    order 7 at `player_icons.update_start`, 5 at `hud.initialize_match` (the welcome is `mode_welcome`'s); Artifact
     Hunt's registration took order 0 at `game.query_base_resources`, ours 1.
   - no "Bring the battery to your base!" (2026-12-02, the owner's first match: "ther should not be
     bring the battery to your base message"): a lohook at 0x237866 (`game_world_ui.bring_to_base`,
@@ -573,7 +578,7 @@ prefix, with each language's own word for the battery as its texts have it
 
 The other texts, in all twelve: `st_mode_19_description` (the loading screen; "Every soldier fights
 for himself." first, as Free for all's), the exe's welcome `st_start_match_welcome_message_19` ("FFA:
-Catch the Battery. Hold a battery for %1$s to win", `%1$s` the target as m:ss; the name first, as
+Catch the Artifact. Hold the artifact for %1$s to win", `%1$s` the target as m:ss; the name first, as
 Free for all's "Free for all. First to %1$s kills wins"), and the game's end messages by mode,
 `st_finish_match_mode_19_winner_message` ("Victory! You held a battery the longest") and
 `_loser_message` ("Defeat. Someone held a battery longer than you").
