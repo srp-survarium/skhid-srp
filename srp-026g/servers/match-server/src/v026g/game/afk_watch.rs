@@ -151,11 +151,13 @@ impl Game {
             .get(index)
             .map(|place| (place.account_id, place.name.clone()));
         let why = match reason {
-            RemoveReason::NoInput { limit } => format!(
-                "gave no input (a key but FIRE alone, FIRE with a movement key held, or a view turn) in its last {} s of play: \
-                 the anti-AFK rule",
+            // [RL2] Against bots, the input rule and its limit; other matches keep their line.
+            RemoveReason::NoInput { limit } if vs_bots => format!(
+                "gave no input (a move key, a view turn or another key going down or up; FIRE, JUMP, CROUCH and SPRINT \
+                 alone do not count) in its last {} s of play: the PvB anti-AFK rule",
                 limit.as_secs()
             ),
+            RemoveReason::NoInput { .. } => "gave no input in its play for the anti-AFK limit".to_owned(),
             // [RL2] The rule and the window's numbers: the deeds counted (match totals), and the deaths, which never count.
             RemoveReason::ZeroActivity { window, deeds } => format!(
                 "did no deed of its own in its last {} s of alive play (kills {}, assists {}, hits dealt {}, batteries {}, \

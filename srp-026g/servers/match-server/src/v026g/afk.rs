@@ -12,9 +12,12 @@
 //! so AFK or passive players do not block limited bot-match slots. That is
 //! decided once, when the match is made ([`Watch`]).
 //!
-//! [RL2] (the owner, 2026-12-04) FIRE pressed or let go with no movement key
-//! held and no view turn is no input ([`acts`]): a player who only taps the
-//! trigger is not at the keys. The zero-activity watch is a rolling window
+//! [RL2] (the owner, 2026-12-04) In a match against bots, FIRE, JUMP, CROUCH
+//! and SPRINT going down or up are no input on their own ([`InputRule::Pvb`]):
+//! a player who taps the trigger, or holds a toggled crouch and taps it, is
+//! not at the keys; a move key (forward, back, left, right) going down or up,
+//! a view turn, or any other key's edge is input. Other matches keep any key
+//! ([`InputRule::AnyKey`]). The PvB zero-activity watch is a rolling window
 //! over the player's own deeds ([`Deeds`]: kills, assists, hits dealt,
 //! batteries, score), never a latch: each new deed starts its time again, and
 //! a death is no deed, so an early kill or death no longer exempts a player
@@ -50,14 +53,27 @@ pub(crate) const HEARD_WITHIN: Duration = Duration::from_secs(2);
 /// The input's per-input flag (bit 31), which the client splits off: no
 /// key of the player's.
 const PER_INPUT_FLAG: u32 = 1 << 31;
-/// [RL2] The FIRE key: its press or release alone is no input ([`acts`]).
-const FIRE: u32 = super::drive::key::FIRE;
-/// [RL2] The movement keys: one held makes a FIRE press or release an input
-/// ([`acts`]).
-const MOVEMENT: u32 = {
+/// [RL2] The keys whose press or release alone is no input in a match against
+/// bots ([`InputRule::Pvb`]): FIRE (a macro taps it), JUMP, and CROUCH and
+/// SPRINT (a toggle keeps their bit set while the player stands still,
+/// `docs/notes/crouch_logic.md`).
+const PVB_IDLE_KEYS: u32 = {
     use super::drive::key;
-    key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::JUMP | key::CROUCH | key::SPRINT
+    key::FIRE | key::JUMP | key::CROUCH | key::SPRINT
 };
+
+/// Which inputs count as the player at the keys ([`acts`]): decided once, with
+/// the match ([`Watch::new`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum InputRule {
+    /// Any key or action going down or up, or a view turn (the rule since
+    /// 2026-11-01; every match but those against bots).
+    AnyKey,
+    /// [RL2] A match against bots: a view turn, or a key going down or up
+    /// other than those of [`PVB_IDLE_KEYS`] alone (a move key, reload, aim,
+    /// a weapon or a quick slot...).
+    Pvb,
+}
 
 /// An anti-AFK or zero-activity timer setting: `off` or `0`, or a duration
 /// in seconds.
@@ -195,19 +211,20 @@ impl Idle {
 
 /// Whether an input does something: the view turned (its rotation is the
 /// mouse's move since the last input, two half floats), or a key or action
-/// went down or up against the player's last input. [RL2] FIRE going down or
-/// up counts only with a movement key held or the view turned: a trigger
-/// tapped by a player who neither moves nor looks is no input (holding it
-/// never was one).
-pub(crate) fn acts(input: &PlayerInput, last_actions: u32) -> bool {
+/// went down or up against the player's last input. [RL2] By `rule`'s
+/// [`InputRule::Pvb`], FIRE, JUMP, CROUCH and SPRINT going down or up are no
+/// input on their own (holding a key never was one).
+pub(crate) fn acts(input: &PlayerInput, last_actions: u32, rule: InputRule) -> bool {
     let turned = input
         .rotation
         .chunks_exact(2)
         // A half's sign bit alone is -0.
         .any(|half| u16::from_le_bytes([half[0], half[1]]) & 0x7FFF != 0);
-    let changed = (input.actions ^ last_actions) & !PER_INPUT_FLAG;
-    let moving = input.actions & MOVEMENT != 0;
-    turned || changed & !FIRE != 0 || (changed & FIRE != 0 && moving)
+    let idle_keys = match rule {
+        InputRule::AnyKey => 0,
+        InputRule::Pvb => PVB_IDLE_KEYS,
+    };
+    turned || (input.actions ^ last_actions) & !PER_INPUT_FLAG & !idle_keys != 0
 }
 
 /// [RL2] A player's own deeds in the match so far, from the newest trusted
@@ -295,6 +312,8 @@ pub(crate) enum Watch {
     Watched {
         limit: Option<Duration>,
         zero_activity: Option<Duration>,
+        /// [RL2] Which inputs count ([`acts`]).
+        rule: InputRule,
         players: Vec<Player>,
     },
 }
@@ -314,6 +333,7 @@ impl Watch {
                 Setting::After(limit) => Self::Watched {
                     limit: Some(limit),
                     zero_activity: None,
+                    rule: InputRule::AnyKey,
                     players: Vec::new(),
                 },
             },
@@ -332,6 +352,7 @@ impl Watch {
                     Self::Watched {
                         limit,
                         zero_activity,
+                        rule: InputRule::Pvb,
                         players: Vec::new(),
                     }
                 }
@@ -341,12 +362,18 @@ impl Watch {
 
     /// The player at `index` sent `input` (one the match took).
     pub fn input(&mut self, index: usize, input: &PlayerInput, now: Instant) {
-        let Self::Watched { limit, players, .. } = self else {
+        let Self::Watched {
+            limit,
+            rule,
+            players,
+            ..
+        } = self
+        else {
             return;
         };
         let player = player(players, index);
         if let Some(limit) = *limit
-            && acts(input, player.actions)
+            && acts(input, player.actions, *rule)
         {
             player.idle = player.idle.step(Event::Input, now, limit).0;
         }
@@ -376,6 +403,7 @@ impl Watch {
             limit,
             zero_activity,
             players,
+            ..
         } = self
         else {
             return WatchAction::Keep;
@@ -434,6 +462,7 @@ mod tests {
     use super::*;
     use survarium::v026g::match_msgs::WireTime;
     use session::v026g::match_kind::BotsFrom;
+    use crate::v026g::drive::key::FIRE;
 
     const LIMIT: Duration = DEFAULT_LIMIT;
 
@@ -552,64 +581,95 @@ mod tests {
     #[test]
     fn an_input_acts_when_the_view_turns_or_a_key_changes() {
         let still = [0, 0, 0, 0];
-        assert!(!acts(&input(still, 0x21), 0x21));
-        // -0 is no turn.
-        assert!(!acts(&input([0, 0x80, 0, 0x80], 0), 0));
-        // The per-input flag is no key.
-        assert!(!acts(&input(still, 0x21 | PER_INPUT_FLAG), 0x21));
-        assert!(acts(&input(still, 0x20), 0x21));
-        assert!(acts(&input(still, 0x21), 0x20));
-        // A turn of 1.0 (half 0x3C00) either way.
-        assert!(acts(&input([0x00, 0x3C, 0, 0], 0), 0));
-        assert!(acts(&input([0, 0, 0x00, 0xBC], 0), 0));
+        for rule in [InputRule::AnyKey, InputRule::Pvb] {
+            assert!(!acts(&input(still, 0x21), 0x21, rule));
+            // -0 is no turn.
+            assert!(!acts(&input([0, 0x80, 0, 0x80], 0), 0, rule));
+            // The per-input flag is no key.
+            assert!(!acts(&input(still, 0x21 | PER_INPUT_FLAG), 0x21, rule));
+            // A move key's edge.
+            assert!(acts(&input(still, 0x20), 0x21, rule));
+            assert!(acts(&input(still, 0x21), 0x20, rule));
+            // A turn of 1.0 (half 0x3C00) either way.
+            assert!(acts(&input([0x00, 0x3C, 0, 0], 0), 0, rule));
+            assert!(acts(&input([0, 0, 0x00, 0xBC], 0), 0, rule));
+        }
     }
 
-    /// [RL2] FIRE pressed or let go is an input only with a movement key held or the view turned.
+    /// [RL2] Against bots, FIRE, JUMP, CROUCH and SPRINT going down or up are no input on their own, whatever is held
+    /// (a toggled crouch keeps 0x100 set); a move key's edge, a turn or another key's edge is. Other matches: any key, as
+    /// before.
     #[test]
-    fn fire_alone_is_no_input_without_movement_or_a_turn() {
+    fn against_bots_fire_jump_crouch_and_sprint_alone_are_no_input() {
         let still = [0, 0, 0, 0];
         let turn = [0x00, 0x3C, 0, 0];
-        // Pressed, let go, and with only AIM (no movement key) held: nothing.
-        assert!(!acts(&input(still, FIRE), 0));
-        assert!(!acts(&input(still, 0), FIRE));
-        assert!(!acts(&input(still, 0x80 | FIRE), 0x80));
-        // With a movement key held, or the view turned: an input.
-        for held in [0x1, 0x2, 0x4, 0x8, 0x10, 0x100, 0x200] {
-            assert!(acts(&input(still, held | FIRE), held), "{held:#x}");
-            assert!(acts(&input(still, held), held | FIRE), "{held:#x}");
+        let (pvb, any) = (InputRule::Pvb, InputRule::AnyKey);
+        for key in [FIRE, 0x10, 0x100, 0x200] {
+            assert!(!acts(&input(still, key), 0, pvb), "{key:#x} down");
+            assert!(!acts(&input(still, 0), key, pvb), "{key:#x} up");
+            // Whatever is held with it: a move key, a toggled crouch, AIM.
+            for held in [0x1, 0x2, 0x4, 0x8, 0x80, 0x100, 0x200] {
+                assert!(!acts(&input(still, held | key), held, pvb), "{key:#x} with {held:#x} held");
+            }
+            // In any other match, an input as before.
+            assert!(acts(&input(still, key), 0, any), "{key:#x}");
+            assert!(acts(&input(still, 0), key, any), "{key:#x}");
         }
-        assert!(acts(&input(turn, FIRE), 0));
-        // Any other key's edge still is one, FIRE in it or not.
-        assert!(acts(&input(still, 0x40 | FIRE), 0));
-        assert!(acts(&input(still, 0x40), FIRE));
+        // A move key going down or up, a turn, or another key's edge (reload, aim), FIRE in it or not: an input.
+        for key in [0x1, 0x2, 0x4, 0x8, 0x40, 0x80] {
+            assert!(acts(&input(still, key | FIRE), 0, pvb), "{key:#x}");
+            assert!(acts(&input(still, FIRE), key | FIRE, pvb), "{key:#x}");
+        }
+        assert!(acts(&input(turn, FIRE), 0, pvb));
     }
 
-    /// [RL2] A player who only taps FIRE, standing and looking one way, is removed at the PvB input limit.
+    /// [RL2] Against bots, a player who only taps FIRE, standing and looking one way, is removed at the input limit, a
+    /// toggled crouch held or not, and a move key held without a change; in any other match FIRE taps keep him as before.
     #[test]
     fn a_player_who_only_taps_fire_is_removed_at_the_input_limit() {
         let start = Instant::now();
+        // Nothing held, a toggled crouch (0x100), forward held still (0x1).
+        for held in [0, 0x100, 0x1] {
+            let mut watch = Watch::new(
+                Setting::default(),
+                Setting::pvb_default(),
+                Setting::Off,
+                MatchKind::WithBots(BotsFrom::Play),
+            );
+            let mut keys = held;
+            watch.input(0, &input([0; 4], keys), start);
+            for at in 0..=129 {
+                if at % 2 == 0 {
+                    keys ^= FIRE;
+                    watch.input(0, &input([0; 4], keys), secs(start, at));
+                }
+                assert_eq!(
+                    watch.poll_with_activity(0, Presence::Playing, Deeds::default(), secs(start, at)),
+                    WatchAction::Keep,
+                    "{held:#x} {at}"
+                );
+            }
+            assert_eq!(
+                watch.poll_with_activity(0, Presence::Playing, Deeds::default(), secs(start, 130)),
+                WatchAction::Remove(RemoveReason::NoInput { limit: DEFAULT_PVB_LIMIT }),
+                "{held:#x}"
+            );
+        }
+        // A public match (PvP, 180 s): FIRE taps alone still keep the player.
         let mut watch = Watch::new(
             Setting::default(),
             Setting::pvb_default(),
-            Setting::Off,
-            MatchKind::WithBots(BotsFrom::Play),
+            Setting::pvb_zero_activity_default(),
+            MatchKind::Normal,
         );
         let mut keys = 0;
-        for at in 0..=129 {
+        for at in 0..=600 {
             if at % 2 == 0 {
                 keys ^= FIRE;
                 watch.input(0, &input([0; 4], keys), secs(start, at));
             }
-            assert_eq!(
-                watch.poll_with_activity(0, Presence::Playing, Deeds::default(), secs(start, at)),
-                WatchAction::Keep,
-                "{at}"
-            );
+            assert_eq!(watch.poll(0, Presence::Playing, secs(start, at)), Action::Keep, "{at}");
         }
-        assert_eq!(
-            watch.poll_with_activity(0, Presence::Playing, Deeds::default(), secs(start, 130)),
-            WatchAction::Remove(RemoveReason::NoInput { limit: DEFAULT_PVB_LIMIT })
-        );
     }
 
     #[test]
@@ -775,7 +835,7 @@ mod tests {
             let mut keys = 0x1;
             for at in 0..=299 {
                 if at % 30 == 0 {
-                    keys ^= 0x20;
+                    keys ^= 0x4;
                     watch.input(0, &input([0; 4], keys), secs(start, at));
                 }
                 assert_eq!(
@@ -803,7 +863,7 @@ mod tests {
             let kill = Deeds { kills: 1, ..none };
             for at in 0..=499 {
                 if at % 30 == 0 {
-                    keys ^= 0x20;
+                    keys ^= 0x4;
                     watch.input(0, &input([0; 4], keys), secs(start, at));
                 }
                 let deeds = if at >= 200 { kill } else { none };
@@ -882,6 +942,43 @@ mod tests {
             watch.poll_with_activity(0, Presence::Playing, score(10), secs(start, 500)),
             WatchAction::Remove(RemoveReason::ZeroActivity { .. })
         ));
+    }
+
+    /// [RL2] A deed that arrives while the player is dead (a kill or an assist booked after his death, a battery his team
+    /// scores...) starts the window again: from his respawn he has a full 300 s of alive play.
+    #[test]
+    fn a_deed_while_dead_gives_a_full_window_from_the_respawn() {
+        let start = Instant::now();
+        let mut watch = Watch::new(
+            Setting::default(),
+            Setting::Off,
+            Setting::pvb_zero_activity_default(),
+            MatchKind::WithBots(BotsFrom::Play),
+        );
+        let none = Deeds::default();
+        let kill = Deeds { kills: 1, ..none };
+        let at = |watch: &mut Watch, s: u64, presence, deeds| watch.poll_with_activity(0, presence, deeds, secs(start, s));
+        // 280 s alive with no deed, then dead from 280 to 320 s; the kill shows at 300 s, while he is dead.
+        for s in 0..280 {
+            assert_eq!(at(&mut watch, s, Presence::Playing, none), WatchAction::Keep);
+        }
+        for s in 280..300 {
+            assert_eq!(at(&mut watch, s, Presence::Away, none), WatchAction::Keep);
+        }
+        for s in 300..320 {
+            assert_eq!(at(&mut watch, s, Presence::Away, kill), WatchAction::Keep);
+        }
+        // Back at 320 s: 300 s of alive play from there, to 619 s; removed at 620 s.
+        for s in 320..620 {
+            assert_eq!(at(&mut watch, s, Presence::Playing, kill), WatchAction::Keep, "{s}");
+        }
+        assert_eq!(
+            at(&mut watch, 620, Presence::Playing, kill),
+            WatchAction::Remove(RemoveReason::ZeroActivity {
+                window: DEFAULT_PVB_ZERO_ACTIVITY,
+                deeds: kill
+            })
+        );
     }
 
     #[test]

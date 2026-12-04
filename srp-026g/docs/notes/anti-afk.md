@@ -39,9 +39,11 @@ The owner, 2026-11-01: the simplest version first.
 The two notes above that exempt bot matches were replaced: bot matches are watched on every human place.
 
 - **No input:** `SRP_PVB_ANTI_AFK`, default **130 s** of play (at least 30; `off` or `0`).
-  FIRE pressed or let go is input only with a movement key held (forward, back, left, right, jump,
-  crouch, sprint) or the view turned: a player who stands and taps the trigger is not at the keys.
-  Holding FIRE never was input (no key edge).
+  FIRE, JUMP, CROUCH and SPRINT going down or up are no input on their own: a player who stands
+  and taps the trigger, or holds a toggled crouch (its bit stays set, `crouch_logic.md`) and taps
+  it, is not at the keys. A move key (forward, back, left, right) going down or up, a view turn,
+  or any other key's edge (reload, aim, a weapon, a quick slot...) is input. Holding a key never
+  was input (no edge). Public PvP matches keep the rule above (any key).
 - **No deed of his own:** `SRP_PVB_ZERO_ACTIVITY_S`, default **300 s** of alive play (at least 60;
   `off` or `0`). A rolling window over the player's own deeds, never a latch: each kill, assist,
   bullet hit dealt, battery put into the container or point of score starts it again. A death is
