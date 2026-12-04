@@ -4,7 +4,6 @@ switches ON grid: client_controller client_numbers crack_bridges crouch_floors d
 switches ON mods: aggression_gap.invert aggression_time.invert urgency_time.invert
 switches ON perch: on
 switches ON sense: use_ray_m=1.8 bush_notice=0.5 grass_notice=0.1
-switches ON skill: step_needs_new_duel
 switches ON take: clear_first
 switches ON tdm: gap_full_tickets=5
 switches ON traps: enabled

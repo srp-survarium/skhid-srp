@@ -972,7 +972,7 @@ impl Bots {
                     log::debug!("team {team} at {now} ms: skill step {:?} count {count} reset by a step the other way", way);
                 }
             }
-            // [RL1 `skill.step_needs_new_duel`] Outside the band on old duels only.
+            // [RL1] Outside the band on old duels only: no step.
             Some(super::signals::Balance::Held { skill, kd }) => notes.push(Note {
                 place: usize::MAX,
                 time: now,
