@@ -4119,10 +4119,9 @@ st_srp_inventory_search_tip_level_example	+10 +11
 st_srp_inventory_sell_duplicates	Продать дубли
 st_srp_inventory_sell_duplicates_ask	Предметов на продажу: %1$s
 st_srp_inventory_sell_duplicates_tip_fitted	Не продаёт предметы с камуфляжем, нашивкой или обвесом.
-st_srp_inventory_sell_duplicates_tip_kept	Копии с золотым названием всегда остаются.
+st_srp_inventory_sell_duplicates_tip_kept	Копии с <gold>золотым названием</gold> всегда остаются.
 st_srp_inventory_sell_duplicates_tip_loadout	Не продаёт надетое и то, что есть в комплектах.
-st_srp_inventory_sell_duplicates_tip_price	Каждый продаётся за четверть цены в магазине; бонусы её не повышают.
-st_srp_inventory_sell_duplicates_tip_sells	Когда у вас есть копия предмета с золотым названием, продаёт остальные его копии.
+st_srp_inventory_sell_duplicates_tip_sells	Когда у вас есть копия предмета с <gold>золотым названием</gold>, продаёт остальные его копии.
 st_srp_item_props_mps	м/с
 st_srp_key_bindings	Привязки
 st_srp_key_hold	Держать %s

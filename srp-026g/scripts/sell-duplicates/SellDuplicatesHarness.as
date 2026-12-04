@@ -20,7 +20,8 @@ package
    //   helmet with no gold copy (kept): the button lit, one duplicate;
    // - the pointer on the lit button: the tip, its lines the dictionary's, on the screen;
    // - the gold rifle sold: the button greyed; the pointer on it: the tip still;
-   // - every language: the tip's lines, each whole on one line, on the screen.
+   // - every language: the tip's lines, each whole on one line, on the screen, the words the
+   //   dictionary marks <gold> in a gold item's name colour (Colors.RANK_3), the rest not.
    // Asks check.sh "SELLTIP DO <n> move <x> <y>" (stage pixels), "SELLTIP DO <n> shot <name>" and
    // "SELLTIP DO <n> calibrate", each once, in order; ends with "SELLTIP RESULT pass" or
    // "SELLTIP RESULT fail: ...".
@@ -42,7 +43,7 @@ package
 
       private static const SCOPE_ITEM:int = 16;
 
-      private static const TIP_KEYS:Array = ["st_srp_inventory_sell_duplicates_tip_sells","st_srp_inventory_sell_duplicates_tip_kept","st_srp_inventory_sell_duplicates_tip_loadout","st_srp_inventory_sell_duplicates_tip_fitted","st_srp_inventory_sell_duplicates_tip_price"];
+      private static const TIP_KEYS:Array = ["st_srp_inventory_sell_duplicates_tip_sells","st_srp_inventory_sell_duplicates_tip_kept","st_srp_inventory_sell_duplicates_tip_loadout","st_srp_inventory_sell_duplicates_tip_fitted"];
 
       // frames a condition is waited for at most
       private static const PATIENCE:int = 600;
@@ -287,7 +288,7 @@ package
                   var t:Object = HarnessText.DATA[HarnessText.LANGUAGES[language]];
                   texts(HarnessText.LANGUAGES[language]);
                   button().label = t.st_srp_inventory_sell_duplicates;
-                  tip().tipData = {name:TIP_KEYS.map(function(key:String, i:int, a:Array):String { return t[key]; }).join("\n")};
+                  tip().tipData = C("survarium.controls.InventoryList").sellDuplicatesTip(TIP_KEYS.map(function(key:String, i:int, a:Array):String { return t[key]; }).join("\n"));
                   pointAt(button());
                   waitFor(tipShown);
                   break;
@@ -357,9 +358,32 @@ package
          var renderer:* = tipLayer.getChildAt(0);
          var field:TextField = renderer.textField as TextField;
          var t:Object = HarnessText.DATA[HarnessText.LANGUAGES[language]];
-         var want:Array = TIP_KEYS.map(function(key:String, i:int, a:Array):String { return t[key]; });
+         var marked:String = TIP_KEYS.map(function(key:String, i:int, a:Array):String { return t[key]; }).join("\n");
+         var want:Array = marked.split(/<\/?gold>/).join("").split("\n");
          var got:Array = field.text.split("\r").join("\n").split("\n");
          require(got.join("|") == want.join("|"),what + ": the tip's lines (" + got.join(" | ") + ")");
+         // the marked words in a gold item's name colour, each mark's every letter; the rest not
+         var gold:uint = uint(domain.getDefinition("survarium.constants.Colors").RANK_3);
+         var plain:String = want.join("\n");
+         var parts:Array = marked.split(/<\/?gold>/);
+         var at:int = 0;
+         var golden:Array = [];
+         for(var p:int = 0; p < parts.length; p++)
+         {
+            for(var c:int = 0; c < String(parts[p]).length; c++)
+            {
+               if(String(parts[p]).charAt(c) != "\n" && String(parts[p]).charAt(c) != " ")
+               {
+                  var isGold:Boolean = uint(field.getTextFormat(at,at + 1).color) == gold;
+                  if(isGold != (p % 2 == 1))
+                  {
+                     golden.push(plain.charAt(at) + "@" + at);
+                  }
+               }
+               at++;
+            }
+         }
+         require(parts.length == 5 && golden.length == 0,what + ": the gold name in gold, nothing else (" + (parts.length - 1) / 2 + " marks; wrong: " + golden.join(" ") + ")");
          require(field.numLines == want.length,what + ": one line each (" + field.numLines + ")");
          var shape:Rectangle = renderer.getBounds(tipLayer);
          trace("SELLTIP " + what + " tip " + Math.round(shape.width) + "x" + Math.round(shape.height) + " at " + Math.round(shape.x) + "," + Math.round(shape.y));

@@ -31,6 +31,7 @@ package survarium.controls
    import survarium.data.Relocation;
    import survarium.Util;
    import survarium.constants.ItemRank;
+   import survarium.constants.Colors;
    import survarium.constants.Events;
    import survarium.core.Icon;
    import survarium.data.IconContainer;
@@ -2188,7 +2189,7 @@ package survarium.controls
       }
 
       // The rules duplicates() keeps, in plain words, a line each.
-      private static const SELL_DUPLICATES_TIP:Array = ["st_srp_inventory_sell_duplicates_tip_sells","st_srp_inventory_sell_duplicates_tip_kept","st_srp_inventory_sell_duplicates_tip_loadout","st_srp_inventory_sell_duplicates_tip_fitted","st_srp_inventory_sell_duplicates_tip_price"];
+      private static const SELL_DUPLICATES_TIP:Array = ["st_srp_inventory_sell_duplicates_tip_sells","st_srp_inventory_sell_duplicates_tip_kept","st_srp_inventory_sell_duplicates_tip_loadout","st_srp_inventory_sell_duplicates_tip_fitted"];
 
       // Its text's width and the row's right end, the window's margin as the compare box's from its
       // left; its middle at the compare box's square's (the box without its label; the square sits in
@@ -2213,10 +2214,28 @@ package survarium.controls
          var button:Rectangle = this._sellDuplicates.getBounds(this);
          var middle:Number = square != null ? square.y + square.height / 2 : compare.y + compare.height / 2;
          this._sellTip.y = Math.round(this._sellTip.y + middle - (button.y + button.height / 2)) - SELL_DUPLICATES_RAISE;
-         this._sellTip.tipData = {name:SELL_DUPLICATES_TIP.map(function(key:String, i:int, a:Array):String
+         this._sellTip.tipData = sellDuplicatesTip(SELL_DUPLICATES_TIP.map(function(key:String, i:int, a:Array):String
          {
             return LocalizationData.getName(key);
-         }).join("\n")};
+         }).join("\n"));
+      }
+
+      // The tip's text without its <gold>...</gold> marks, each marked part in a gold item's name
+      // colour (the owner, 2026-12-04: "make gold text have gold color").
+      public static function sellDuplicatesTip(marked:String) : Object
+      {
+         var parts:Array = marked.split(/<\/?gold>/);
+         var text:String = "";
+         var colours:Array = [];
+         for(var i:int = 0; i < parts.length; i++)
+         {
+            if(i % 2 == 1)
+            {
+               colours.push([text.length,text.length + String(parts[i]).length,Colors.RANK_3]);
+            }
+            text += parts[i];
+         }
+         return {name:text,colours:colours};
       }
 
       // The room left and right of the button's text, together.
