@@ -76,6 +76,24 @@ a lobby project must give, the lobby window and the upgrade view are the lobby s
   three birches and a poplar further out on the ground's rise (z -8.8..-14.8), their crowns over
   the wall's top, none through it.
 - @9: the 72 textures 0.46c2 kept from 0.26 drawn from 0.26g's own files ("Both packs").
+- @25 (the owner on @24, 2026-12-04: "inside is lit nicely, outside noo, too bright", "it was warm
+  and pleasant", "saturated colors inside also have their charm which got lost", the far wall
+  "strangely lit", the lamp's shades without texture). Causes found: the outside is lit by the sun
+  at 0.69d's level (52 against @18's 3) under an interior's exposure; the shades and arms are
+  white because 0.69d's two 20 lux adding spheres round the chandelier add about 10 times the
+  room's light to them; the window wall glows as a box from 0.69d's x50 fill at the back window
+  (the light it adds is 49 times the boosted window probe's under it); the colours are muddier
+  under 0.69d's curve (contrast 1.5: midtones darker, the dark warm colours toward brown) and the
+  bounce was the donor probe's near-neutral colour. @25 keeps @24's window lights, bounce level and
+  occlusion and: leaves out 0.69d's painted room light (`environment_and_lights/light/` and the
+  chandelier's spheres; the contact shadows stay), tints the bounce by the room's own albedo per
+  channel (split-flux per channel: wallpaper, ceiling and parquet textures by area), draws with
+  the classic lobby's tone (eye adaptation, curve, bloom, blue shift, as @18), compresses the
+  outside to 4 stops above the room's mean irradiance (sun, sky, outdoor probes and their
+  reflections, outdoor ambient lights x 0.21; the outdoor sky light desaturated to 0.15) and
+  gives the shades @18's warm glow. The interior's sun patches are weaker than @24's with the sun
+  compressed (10.9 against 52).
+
 - Character: (0, 0, 0), rotation 180.
 - Donor camera (`main_scene_alone`): look at (0, 1.3, 0), distance 1.5, pitch 14, yaw 0 (range 25),
   `look_at_yaw` -11.5, vertical fov 45; the character turned to 145.
@@ -95,7 +113,7 @@ a lobby project must give, the lobby window and the upgrade view are the lobby s
 - Not ported: particles birds, crows, light rays, underground smoke (0.26 has none of them; lamp
   sparks and leaflets use 0.26's own), the portal system.
 
-## lobby_scene/camp_069 (pack lobby-camp-069@24)
+## lobby_scene/camp_069 (pack lobby-camp-069@25)
 
 - Source: 0.69d, `projects/lobby_scene/day` of volume 72 (the last copy), without its New Year
   snow: the 8 instances of `level/new_year_event/` and `generic/modular/terrain/snow/` (volume
