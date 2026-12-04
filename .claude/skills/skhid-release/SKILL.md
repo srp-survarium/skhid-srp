@@ -172,8 +172,8 @@ match computes (…)` or `replays: no change … is marked`), refuses `next`
 with `--server-code no` (and `--server-code no` when the running server was
 built with `next`: made anew with this release's revision, it would take
 that for it), and notes when the exe's patches changed since the
-last tag with nothing marked: check what those patches change. If a change alters a match, have the row
-added by a PR before releasing and tell the owner which recordings it affects.
+last tag with nothing marked: check what those patches change. If a change
+alters a match, have the row added by a PR before releasing.
 
 The test environment's revision is its own exe's + 1, which can be another
 number than live's next: a patch tried there is named for the test's
@@ -189,12 +189,10 @@ release/release.sh --no-selftest --end-bot-and-private-matches [--resources <pat
 ```
 
 Use `--dry-run` for a requested rehearsal and `--test` for a test-server
-release. Report any known failures from an earlier run. Starting the real run is the owner's go for that release. Before launch, bring the
-owner a choice only if it changes what ships or what players experience. For example,
-if a merged simulation change makes older replays unwatchable, name the affected
-recordings so the owner can ship now or defer. If the requested match policy could end
-active games, explain which games it covers when there is a choice of policy.
-Keep routine revision numbers, file hashes and expected ZIP changes in the log.
+release. Report any known failures from an earlier run. Starting the real run
+is the owner's go for that release. Before launch, raise an issue only when
+the owner needs to make a decision about the release. Keep routine replay
+cutoffs, revision numbers, file hashes and expected ZIP changes in the log.
 If a check stops the run, report what failed, whether players were affected and
 what must change for a retry.
 Maintenance gives normal matches time to finish. Bot matches and private PIN rooms still running
