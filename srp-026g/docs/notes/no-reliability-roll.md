@@ -17,7 +17,7 @@ roll. The same day: the items it left with two types to roll get a third. Code:
   migration. Rerolling it offers three others (never reliability), as for any modification.
 - **A third type** (the owner, 2026-10-23) for the 20 live items reliability left with two:
   - the 15 masks and respirators (the stock nine, the Bandit balaclava 1810, the 0.69d masks
-    1812-1816, the Army balaclava 1823): type 13 Armor (1000-1004: +2, +3, +4, +5, +8; on a mask
+    1812-1816, the Army balaclava 1823): type 13 Armor (1000-1004: +3, +3, +4, +4, +5 since 2026-12-04, were +2, +3, +4, +5, +8; on a mask
     only its face values exist, as on a helmet only its head's);
   - the 4 oxygen packs (`scavenger_oxygen_1`, `edge_back_3`, `ren_back_3`, `ren_back_5`): type 24
     Weight limit (1120-1124: +1..+5 kg) and type 28 Energy costs (1160-1164: −2..−10 %);

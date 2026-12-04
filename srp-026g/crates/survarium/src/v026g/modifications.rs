@@ -42,7 +42,9 @@
 //!   srp's armour rolls, armour-bonuses-1.json, backpedal-speed-1.json,
 //!   blast-protection-1.json and quiet-steps-1.json), five
 //!   strengths of a type sharing it with `drop_weight` 10, 8, 6.4, 5.12,
-//!   4.096. An item may get the types its
+//!   4.096 in the stock data; three in srp's since 2026-12-04, its three
+//!   highest distinct values at 10, 8, 6.4 (three-grades-1.json,
+//!   [`super::retired_rolls::REMOVED`]). An item may get the types its
 //!   `available_modifications_mask` names; the item's mask is one character
 //!   shorter, its character `j` standing for type `j + 1` [PROVEN by the
 //!   data: only so do bolt-action rifles get "chamber a round" and automatic
