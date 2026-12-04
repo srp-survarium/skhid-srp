@@ -203,6 +203,10 @@ package {
    var rows:Array=e.speedExplanation.rows();
    var at:int=-1;for(var i:int=0;i<rows.length;i++)if(rows[i].heading!=undefined)at=i;
    require(at>=0 && rows[at].heading=="Sprint stamina use: 164%" && rows[at].headingValue=="164%" && rows[at].headingStyle=="red","the section and its total, (1 + 75% - 8%) x (1 - 2%): "+(at>=0?rows[at].heading:"none"));
+   var exo:Object=kit([],null);
+   exo.stamina.push({name:"Freedom exoskeleton",value:-1,index:67});
+   var loaded:Array=Effects.parse(-.1,.75,0,.03,0,30,0,0,0,-.02).withItems(exo).speedExplanation.rows();
+   require(loaded.some(function(row:*,i:int,arr:Array):Boolean {return row.heading=="Sprint stamina use: 0%";}),"Freedom exoskeleton cancels the weighted cost");
    var st:Array=rows.slice(at+1);
    require(st.length==3,"the item, the skill and the weight: "+st.length);
    for each(var want:Array in [[0,"Freedom suit <green>-8%</green>"],[1,"Marathoner <green>-2%</green>"],[2,"Weight <red>+75%</red>"]])
@@ -368,6 +372,7 @@ package {
      checkRegeneration();
      checkSpeed();
      checkLimit();
+     if(loaderInfo.parameters.calculations=="1"){finish(null);return;}
      indicators[1].update(25,30,Effects.parse(-.1,.75,0));
      indicators[2].update(30,30,Effects.parse(-.2,1.5,1));
      indicators[3].update(25,30,Effects.parse(0,.75,2));

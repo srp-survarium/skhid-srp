@@ -127,7 +127,8 @@ impl Rates {
                 let s19 = modifiers[index("stamina_spending_speed")]
                     + items("stamina_spending_speed_modifier")
                     + survarium::v026g::item_params::player().max_carried_weight_spending_speed_modifier * t;
-                let factor = (1.0 + s19).max(0.0) * (1.0 + modifiers[index("stamina_spending_speed_skill")]).max(0.0);
+                let s67 = modifiers[index("stamina_spending_speed_skill")] + items("stamina_spending_speed_skill_modifier");
+                let factor = (1.0 + s19).max(0.0) * (1.0 + s67).max(0.0);
                 let s3 = modifiers[index("stamina_regeneration_speed")] + items("stamina_regeneration_speed_modifier");
                 return Self {
                     spend: SPRINT_SPEND_PER_S * factor,

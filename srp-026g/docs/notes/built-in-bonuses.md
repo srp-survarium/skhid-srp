@@ -66,7 +66,7 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
 | Trousers, backpacks | Backpedal speed (48) | 1392-1394 | +8, +10, +12 % | srp's `srp_backpedal_speed` (patch 229) | 182 `st_srp_backpedal_speed` |
 | Body armour, backpacks | Explosion damage (49) | 1402-1404 | -10, -12, -15 % | srp's `srp_blast_damage` (patch 229) | 183 `st_srp_blast_protection` |
 | Boots | Quiet steps (50) | 1412-1414 | 10, 12.5, 15 % | srp's `srp_quiet_steps` (patch 229) | 184 `st_srp_quiet_steps` |
-| Backpack | Back armour (52) | 1431, 1433, 1434 | +1, +2, +3 (x100) | `hit_params/back/hit_types/ranged/armor` (no exe change) | 186 `st_srp_back_armor` |
+| Vest, backpack | Back armour (52) | 1431, 1433, 1434 | +1, +2, +3 (x100) | `hit_params/back/hit_types/ranged/armor` (no exe change) | 186 `st_srp_back_armor` |
 | Backpacks | Ammo crate refill time (54) | 1452-1454 | -15, -20, -25 % | srp's `srp_crate_refill_time` (patch 229) | 188 `st_srp_crate_refill_time` |
 
 - **Who rolls them.** Every body armour, pair of boots and pair of trousers of `armor.tsv` (61, 40, 57):
@@ -126,7 +126,7 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
   (no item has it yet). Patch 259 plays the wearer's step sounds 1 / (1 - q) times as far from each
   game's listener, so they are heard 1 - q as far (`footsteps.md`, "Quiet steps").
 - **Back armour** (the owner, 2026-12-03: backpacks lose their regeneration roll and get small kinds
-  of their own). Content-edit `back-armour-1.json`, icon cell 29 (a pack with a shield on it); the
+  of their own). All vests can also roll the three grades, including premium variants and both exoskeletons. Content-edit `back-armour-1.json`, icon cell 29 (a pack with a shield on it); the
   stock armour roll's strengths and drop weights, on the back hit box's bullet armour only. A backpack
   had no `hit_params`, so each of the 18 that rolled regeneration (not the oxygen tanks, not the Duty
   exoskeleton's pack) gets `hit_params/back/hit_types/ranged/armor` 0 (armor.tsv's `back` column 0) and
