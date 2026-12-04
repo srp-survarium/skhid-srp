@@ -6,6 +6,7 @@
 //!
 //!   path <from> <to> [carrier | walk | all]
 //!   carrier <battery> <home> [<side>]
+//!   approach <spot> <side>
 //!   links <point> [<radius m>]
 //!   floors <point> [<radius m>]
 //!   spots
@@ -36,6 +37,11 @@
 //!   `Maps::marking`, the map's anomaly cores attached to its zones as `Bots::tactics_ready` attaches them; it needs the map's
 //!   sight tree in the folder). With no way, the grid's carrier way without that rule and the runs of its floors the rule
 //!   shuts, with why.
+//! - `approach`: the server's own camper-job way in to a place `<spot>` a body of map side `side` holds (`traps::approach_way`):
+//!   from the spawn of that side nearest the place (`traps.rs`, the job's `nearest_home`), the regions' verdict, then
+//!   `Tactics::route_all_match` (the zones that switch counted off, those on all match shut, its search capped at 24,000
+//!   floors; the cap's own debug line is shown). With "no route", the grid's plain way between the same floors and the floors
+//!   its search expanded, beside the cap. Needs the tactics, as `carrier`.
 //! - `links`: every floor within the radius across (default 1 m) and 2.5 m up or down of the point, each with its links out
 //!   and in: the kind, the other floor, the rise, and what the grid stores of the link (a Walk's gait, crouched, marked and
 //!   riser press; an off-mesh link's press, share, walking press, aim and grid way).
@@ -72,7 +78,9 @@ use mapdata::{LinkKind, MapData, NodeId, OffLink, RayTree, Reach, Search, Vec3, 
 use match_server::v026g::bots::anomalies::Anomalies;
 use match_server::v026g::bots::maps::Maps;
 use match_server::v026g::bots::route_filter::RouteFilter;
+use match_server::v026g::bots::path;
 use match_server::v026g::bots::tactics::{Tactics, TacticsBase};
+use match_server::v026g::bots::traps::{self, NoWayIn};
 use match_server::v026g::bots::tuning::{LoadedTuning, Tuning};
 use survarium::v026g::game_data::{self, GAME_DATA_ENV};
 
@@ -90,7 +98,29 @@ const HEIGHT_M: f32 = 2.5;
 /// The floors the `walk` search takes at most: more than the largest map's grid has.
 const WALK_BUDGET: usize = 8_000_000;
 
+/// The server's log lines the answers need, to stderr: warnings and errors, and the tactics' debug lines (`route_all_match`'s cap).
+struct StderrLog;
+
+impl log::Log for StderrLog {
+    fn enabled(&self, metadata: &log::Metadata) -> bool {
+        metadata.level() <= log::Level::Warn || metadata.target().ends_with("bots::tactics")
+    }
+
+    fn log(&self, record: &log::Record) {
+        if self.enabled(record.metadata()) {
+            eprintln!("srp-grid-query: server log {} {}: {}", record.level(), record.target(), record.args());
+        }
+    }
+
+    fn flush(&self) {}
+}
+
+static LOG: StderrLog = StderrLog;
+
 fn main() -> ExitCode {
+    if log::set_logger(&LOG).is_ok() {
+        log::set_max_level(log::LevelFilter::Debug);
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(setup) = Setup::parse(&args) else {
         eprintln!(
@@ -428,6 +458,12 @@ fn answer(map: &Loaded, words: &[String]) -> Result<String, String> {
                 carrier(tactics, at, home, side, &mut text);
             }
         }
+        [command, spot, side] if command == "approach" => {
+            let tactics = map.tactics.as_ref().map_err(String::clone)?;
+            let spot = place(grid, point(spot)?)?;
+            let side = side.parse::<i32>().map_err(|_| format!("{side}: not a side"))?;
+            approach(tactics, spot, side, &mut text);
+        }
         [command] if command == "spots" => {
             for Spot { name, at, within, about } in &map.spots {
                 text += &match grid.locate(*at, *within) {
@@ -438,8 +474,8 @@ fn answer(map: &Loaded, words: &[String]) -> Result<String, String> {
         }
         _ => {
             return Err(
-                "not path <from> <to> [carrier|walk|all], carrier <battery> <home> [side], links <point> [radius], floors <point> \
-                 [radius] or spots"
+                "not path <from> <to> [carrier|walk|all], carrier <battery> <home> [side], approach <spot> <side>, links <point> \
+                 [radius], floors <point> [radius] or spots"
                     .into(),
             );
         }
@@ -504,6 +540,51 @@ fn carrier(tactics: &Tactics, at: Vec3, home: Vec3, side: i32, text: &mut String
                 );
             }
         }
+    }
+}
+
+/// The server's camper-job way in to `spot`, a place a body of map side `side` holds (`approach`), said in `text`: from the spawn
+/// of that side nearest the place across (the job's `nearest_home`, `traps.rs`), [`traps::approach_way`]; with no route, the
+/// grid's plain way between the same floors (the job's `path::goal_floor`s) and how many floors its search expanded.
+fn approach(tactics: &Tactics, spot: Vec3, side: i32, text: &mut String) {
+    let homes = tactics.world.map.spawns.iter().filter(|s| s.team == side).map(|s| s.position);
+    let Some(home) = homes.min_by(|a, b| a.distance_xz(spot).total_cmp(&b.distance_xz(spot))) else {
+        *text += &format!("side {side}: no spawn of that side\n");
+        return;
+    };
+    *text += &format!("side {side}: from its spawn nearest the place, {}: ", xyz(home));
+    let reason = match traps::approach_way(tactics, home, spot) {
+        Ok(route) => {
+            *text += &format!("a way in, {:.1} m, {} points\n", route.length(), route.points().len());
+            return;
+        }
+        Err(NoWayIn::NoFloor) => "no floor at the spawn or the place",
+        Err(NoWayIn::Never) => "no planned way even with every zone off (the regions)",
+        Err(NoWayIn::BehindFixedZone) => "a way only across zones on all match (the regions)",
+        Err(NoWayIn::NoRoute) => "no route: the regions give a way, the search with the zones that switch off found none",
+        Err(other) => {
+            *text += &format!("{other:?}\n");
+            return;
+        }
+    };
+    *text += &format!("{reason}\n");
+    let grid = &tactics.world.grid;
+    if let (Some(from), Some(to)) = (path::goal_floor(grid, home), path::goal_floor(grid, spot)) {
+        *text += &match grid.start_search_reaching(from, to, usize::MAX, Reach::FULL) {
+            Ok(mut search) => {
+                let mut iters = usize::MAX;
+                let found = search.step(grid, |_| true, |_| 1.0, &mut iters).expect("an unbounded step ends the search");
+                match found {
+                    Search::Found(path) => format!(
+                        "  the grid's plain way #{from} -> #{to}: {} floors, the search expanded {} floors\n",
+                        path.nodes.len(),
+                        search.expanded()
+                    ),
+                    Search::NoWay | Search::TooFar => format!("  the grid's plain way #{from} -> #{to}: none either\n"),
+                }
+            }
+            Err(_) => format!("  the grid's plain way #{from} -> #{to}: none (no link joins their pieces)\n"),
+        };
     }
 }
 
@@ -981,5 +1062,19 @@ mod tests {
         let mut text = String::new();
         carrier(&tactics, Vec3::new(60.0, 0.0, 2.0), Vec3::new(27.0, 0.0, 2.0), 1, &mut text);
         assert!(text.starts_with("side 1: no stand to take the battery at "), "{text}");
+    }
+
+    #[test]
+    fn the_approach_command_answers_as_the_camper_job_from_the_nearest_spawn_of_the_side() {
+        let tactics = spawned_tactics();
+        let mut text = String::new();
+        approach(&tactics, Vec3::new(20.0, 0.0, 2.0), 1, &mut text);
+        assert!(text.starts_with("side 1: from its spawn nearest the place, (29.00, 0.00, 2.00): a way in, "), "{text}");
+        let mut text = String::new();
+        approach(&tactics, Vec3::new(60.0, 0.0, 2.0), 0, &mut text);
+        assert_eq!(text, "side 0: from its spawn nearest the place, (1.00, 0.00, 2.00): no floor at the spawn or the place\n");
+        let mut text = String::new();
+        approach(&tactics, Vec3::new(20.0, 0.0, 2.0), 7, &mut text);
+        assert_eq!(text, "side 7: no spawn of that side\n");
     }
 }
