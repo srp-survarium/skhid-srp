@@ -1056,13 +1056,21 @@ package survarium.player
          this.drawParts(this._guesses.server(Guesses.MONEY,silver),true);
       }
 
-      // One item of the server's inventory again (update_inventory_item): kept for the guesses'
-      // next drawing (the root draws it at once).
-      public function fillInventoryItem(value:Object) : void
+      // One item of the server's inventory again (update_inventory_item; the exe sends it for a
+      // modification chosen, lobby-prediction.md): kept for the guesses' next drawing. True when the
+      // root is to draw it itself (the list has the item); an item the list lacks is drawn with the
+      // whole inventory here.
+      public function fillInventoryItem(value:Object) : Boolean
       {
          this._guesses.serverItem(value);
-         // the root draws this one item itself: the next whole inventory is drawn whatever it holds
+         // the next whole inventory is drawn whatever it holds
          this._inventoryShown = null;
+         if(this._playerInventory.getInventoryItem(uint(value.id)) != null)
+         {
+            return true;
+         }
+         this.drawParts(Guesses.INVENTORY,true);
+         return false;
       }
 
       // The kit shown again: always for the server's kit, else only when what it wears changed

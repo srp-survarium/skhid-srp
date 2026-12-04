@@ -743,6 +743,52 @@ package
          var back:Array = choice();
          profile.fillInventory(back);
          require(inventory.getInventoryItem(306).modifiers[0].id == chosen[6].modifiers[0].id,"after one item drawn alone, the whole inventory draws it again");
+
+         // The choice as the exe now sends it (update_inventory_item, the one item): that item
+         // alone rebuilt, the list kept (its order and filters cannot differ).
+         profile.fillInventory(back);
+         listed = inventory.itemsTileList.dataProvider;
+         var one:Object = deep(inv[8]);
+         one.modifiers = [{id:2097,state:0,props:[{prop_id:1,prop_value:0.05}]}];
+         var drawsItself:Boolean = profile.fillInventoryItem(one);
+         if(drawsItself)
+         {
+            inventory.updateInventoryItem(one);
+         }
+         require(drawsItself && rebuilt([one]) == 1,"one item sent: drawn alone");
+         require(inventory.itemsTileList.dataProvider == listed,"one item sent: the list not made again");
+         require(inventory.getInventoryItem(308).modifiers[0].id == 2097,"one item sent: shown");
+
+         // One item the list lacks: drawn with the whole inventory.
+         var stranger:Object = owned(390,RIFLE,7001);
+         stranger.modifiers = [{id:2002,state:0,props:[{prop_id:1,prop_value:0.03}]}];
+         require(!profile.fillInventoryItem(stranger),"an item the list lacks: not left to the root");
+         require(inventory.getInventoryItem(390) != null,"an item the list lacks: drawn with the whole inventory");
+
+         // A donor upgrade guessed (shown at once), and the server's inventory that confirms it (its
+         // modifier as the exe's float): the answer draws nothing again.
+         var crafted:Array = deep(inv);
+         profile.fillInventory(crafted);
+         var modifier:Object = {id:2050,icon:1,state:0,props:[{prop_id:1,prop_value:0.04}]};
+         Profile.rerollSent(10,310,311,modifier);
+         require(inventory.getInventoryItem(311) == null && inventory.getInventoryItem(310).modifiers.length >= 2,"a donor upgrade shown at once");
+         var listedCraft:* = inventory.itemsTileList.dataProvider;
+         var confirmed:Array = deep(inv).filter(function(entry:Object, i:int, a:Array):Boolean
+         {
+            return int(entry.id) != 311;
+         });
+         for each(var entry2:Object in confirmed)
+         {
+            if(int(entry2.id) == 310)
+            {
+               entry2.modifiers.push({id:2050,state:0,props:[{prop_id:1,prop_value:0.03999999910593033}]});
+               entry2.rarity_level = 2;
+            }
+         }
+         profile.fillInventory(confirmed);
+         answer("K1;1");
+         require(rebuilt(confirmed) == 0,"the upgrade's answer, as guessed: nothing drawn again (" + rebuilt(confirmed) + ")");
+         require(inventory.itemsTileList.dataProvider == listedCraft,"the upgrade's answer, as guessed: the list not made again");
          trace("PREDICTION work per press checked");
       }
 

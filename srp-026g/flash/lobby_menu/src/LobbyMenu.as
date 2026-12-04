@@ -3472,8 +3472,11 @@ package
       
       public function update_inventory_item(value:Object) : void
       {
-         this.player_profile.fillInventoryItem(value);
-         this.inventory_list.updateInventoryItem(value);
+         // an item the list lacks comes with the whole inventory, drawn by the character panel
+         if(this.player_profile.fillInventoryItem(value))
+         {
+            this.inventory_list.updateInventoryItem(value);
+         }
          this.updateModifierWindowItem();
       }
 
