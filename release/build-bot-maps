@@ -65,7 +65,7 @@
 #     body's every field but the fastest walk cap (the tuning's grid
 #     switches and values). A change of the fastest walk cap alone (the
 #     server data's fastest bot) runs only the jobs that read it (the rim
-#     jumps' fast sites, the walk gait); a rule change runs only the sites
+#     jumps' .fast sites, walk.gait); a rule change runs only the sites
 #     whose source it reaches (each site's key has its own source digest).
 #   - Each map prints "<map> memo: H of N jobs taken, M run, V run again and
 #     equal, E errors (<folder>)" and a line a site. Errors (a stored result
@@ -136,7 +136,8 @@ else
 fi
 say "the server data: sha256 $(sha256sum <"$data" | cut -d' ' -f1)"
 
-# The grids' job memo (the header): its folder, kept here; its mode.
+# The grids' job memo (the header): its folder, kept here (release.env may name it); its mode.
+load_env_if_any
 memo_dir=${SKHID_GRID_MEMO_DIR:-$HOME/.cache/skhid-release/grid-memo}
 mkdir -p "$memo_dir"
 if [[ -n ${SRP_GRID_MEMO:-} ]]; then
