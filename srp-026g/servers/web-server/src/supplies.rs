@@ -267,6 +267,9 @@ mod tests {
         assert!(page.contains("<span>Duration</span> <b>3 s</b>"), "{page}");
         assert!(page.contains("<span>Explosion radius</span> <b>10 m</b>"));
         assert!(page.contains("<span>Regeneration</span> <b>+"));
+        // A bonus whose property has no `mod_type` is a percentage, as the lobby shows it.
+        assert!(page.contains("<span>Respawn time</span> <b>-20%</b>"), "{page}");
+        assert!(page.contains("<span>Sight sway</span> <b>-20%</b>"));
         assert!(!page.contains("id=other>"));
         // Every comparable row of every pocket item reads as a number.
         let properties = UiProperties::shared();
