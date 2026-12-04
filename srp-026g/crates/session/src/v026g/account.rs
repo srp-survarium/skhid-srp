@@ -785,10 +785,9 @@ impl Account {
         let base = self.layout_of(item_ids, &tree.modifiers(&without.skills_taken(skills)));
         let chosen = |perk: SlotPerk| perk_owned(skills, perk).then(|| perks.get(perk));
         KitPockets::new(
-            base.pockets_before_tank(),
+            base.pockets(),
             chosen(SlotPerk::WeaponPocket),
             chosen(SlotPerk::ArtifactContainer),
-            base.oxygen_tank(),
         )
     }
 

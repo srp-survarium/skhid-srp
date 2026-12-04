@@ -1653,7 +1653,7 @@ impl Tracker {
                         grenade,
                     });
                 }
-                Some((Pocketed::Other, _, _)) | None => {}
+                Some((Pocketed::Other | Pocketed::Booster, _, _)) | None => {}
             }
         }
         if pressed & key::USE != 0 {

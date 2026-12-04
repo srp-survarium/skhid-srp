@@ -3792,6 +3792,7 @@ st_srp_ban_reason_racism	Racismo ou nazismo.
 st_srp_ban_reason_teamkilling	Matar aliados.
 st_srp_ban_reason_threats	Ameaças na vida real.
 st_srp_blast_protection	Dano de explosões
+st_srp_borderless_hint	A janela do jogo ocupa a tela inteira, sem bordas.\n+ Alt+Tab troca de aplicativo sem minimizar o jogo\n- Ative a tela cheia e reinicie o jogo
 st_srp_borderless_option	Sem bordas
 st_srp_crate_refill_time	Tempo de reabastecimento na caixa de munição
 st_srp_crosshair_dynamic	Mira dinâmica
@@ -4532,6 +4533,7 @@ st_srp_unit_seconds	%1$ss
 st_srp_unit_times	%1$sx
 st_srp_visor_close	Fechar viseira
 st_srp_visor_open	Abrir viseira
+st_srp_vsync_hint	Cada quadro aparece quando a tela é atualizada.\n+ A imagem não fica cortada ao virar a câmera\n- A mira pode demorar um pouco para responder ao mouse
 st_srp_vulkan_dedicated_gpu	Preferir a GPU dedicada
 st_srp_vulkan_dedicated_gpu_hint	Escolhe a placa de vídeo mais forte em notebooks.\n+ Melhor desempenho em notebooks\n- Gasta mais bateria
 st_srp_vulkan_frame_limit	Limite de FPS

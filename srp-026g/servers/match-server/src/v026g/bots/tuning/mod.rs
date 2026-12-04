@@ -129,6 +129,7 @@ pub use cover::Share;
 pub use cover::SpotCost;
 pub use grid::GridTuning;
 pub use grid::PULL_HOLD_M;
+pub use grid::{FASTEST_LEVEL_STEP, fastest_level_step_up, grid_fastest_level};
 pub use hazard::HazardTuning;
 pub use heal::HealTuning;
 pub use heal::NeedWeights;
@@ -531,6 +532,25 @@ pub(super) const NO_CHEATS: &[&str] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The grids' fastest bot movement level goes up to the next 1 % step: revision 83's and 84's fastest kits (1.1047 and
+    /// 1.1060, the game data of each) fly the same cap, so the same grid and tactics keys; a level on a step stays there; the
+    /// flown level is never below the kit's own.
+    #[test]
+    fn the_grids_fastest_level_goes_up_to_its_step() {
+        assert_eq!(fastest_level_step_up(1.1047), fastest_level_step_up(1.1060));
+        assert_eq!(fastest_level_step_up(1.1060), 1.11);
+        assert_eq!(fastest_level_step_up(1.10), 1.10);
+        assert_eq!(fastest_level_step_up(1.0), 1.0);
+        assert_eq!(fastest_level_step_up(1.1001), 1.11);
+        for i in 0..=2000 {
+            let level = 0.9 + i as f32 * 1e-4;
+            let up = fastest_level_step_up(level);
+            assert!(up >= level - 1e-6 && f64::from(up - level) < FASTEST_LEVEL_STEP + 1e-6, "{level} -> {up}");
+        }
+        let body = GridTuning::default().body();
+        assert_eq!(body.fastest_walk_cap, mapdata::controller::jump::WALK_CAP_MS * grid_fastest_level());
+    }
 
     #[test]
     fn the_defaults_are_valid_and_a_file_changes_only_what_it_names() {

@@ -163,6 +163,15 @@ Edits (edits.json):
                                                        and the frame of the clip's own it is kept at,
                                                        [file, channel, carried to, kept at], exactly as the
                                                        tool gives them (a changed base fails)
+  "scale_bone_motion": [{"files", "clips", "bone", "by"}]
+                                                       every clip that a config of the glob `files` lists
+                                                       at `clips` (`states/fire/animations`; a config
+                                                       without it is not read): `bone`'s translation and
+                                                       rotation `by` times as far from the clip's first
+                                                       frame (scale_bone_motion), that frame and all else
+                                                       byte for byte; a clip that is not in the live
+                                                       folder or has no such bone stops it with its
+                                                       name. Declare the clips in _inputs
   "make_held_flower": [{"files": ["four model resources"], "sha256": {"path": "hash"},
                         "source": "models/...model/", "output": "models/...held.model/", "minimum_y": 0.425}],
   "make_pose_clip": [{"files": ["clip.b-spline", "clip.bones_names"], "source_sha256", "names_sha256",
@@ -1221,7 +1230,7 @@ def medicine_card(buf):
         return value_of(buf, found[0][1]) if found else None
     active = number('data/activity_time_sec')
     out = {18: '%.1f' % active, 19: '%.1f' % number('data/activation_delay_sec'),
-           15: weight_text(number('parameters/weight'))}
+           15: number_text(number('parameters/weight'))}
     for prop, column in ((135, 'limbs'), (136, 'body'), (137, 'pain')):
         amount = number(STATS['medicines']['columns'][column])
         if amount is not None:
@@ -2546,6 +2555,39 @@ def rotate_clip(source, names, frames):
     return bytes(out), moved, worst
 
 
+def scale_bone_motion(source, names, bone, by):
+    """A clip whose `bone` moves `by` times as far from where the clip starts it: the six control point
+    lists of its translation and rotation each scaled about their first point (a B-spline is a weighted
+    sum of its points, the weights adding to one, so the whole curve's departure from its start is
+    scaled). Each must start clamped (its first four knots one frame), so that the start's pose is the
+    first point alone, kept bit for bit; the knots, the unused last point, the scale channels, every
+    other bone, the header and the event channels stay byte for byte."""
+    start, heads, tracks, channels, pads = clip_parse(source)
+    if clip_bytes(start, heads, tracks, channels, pads) != source:
+        raise ValueError('the clip does not read back byte for byte')
+    if len(names) != CLIP_HEAD.unpack_from(source, 0)[0] or names.count(bone) != 1:
+        raise ValueError('%d bone names for %d bones, %d named %s'
+                         % (len(names), CLIP_HEAD.unpack_from(source, 0)[0], names.count(bone), bone))
+    if not math.isfinite(by) or by < 0:
+        raise ValueError('invalid motion scale %r' % by)
+    track_list = _spline_tracks(tracks)
+    first = 9 * names.index(bone)
+    for i in range(first, first + 6):
+        knots, points = track_list[i]
+        if len(knots) < 5 or knots[:4] != [knots[0]] * 4:
+            raise ValueError('%s channel %d does not start clamped: %s' % (bone, i - first, knots[:5]))
+        p0 = points[0]
+        track_list[i] = (knots, [p0] + f32([p0 + by * (p - p0) for p in points[1:-1]]) + points[-1:])
+    out = bytes(clip_bytes(start, heads, _spline_bytes(track_list), channels, pads))
+    s2, h2, t2, c2, pads2 = clip_parse(out)  # read back: only those points differ
+    old, new = _spline_tracks(tracks), _spline_tracks(t2)
+    if (s2, h2, c2, pads2) != (start, heads, channels, pads) or len(t2) != len(tracks) or any(
+            k != k2 or (p != p2 and not (first <= i < first + 6 and p[0] == p2[0] and p[-1] == p2[-1]))
+            for i, ((k, p), (k2, p2)) in enumerate(zip(old, new))):
+        raise ValueError('the scaled clip reads back otherwise')
+    return out
+
+
 def game_path(name):
     return name.replace('__', '/')
 
@@ -3229,6 +3271,37 @@ def main():
             print(f'rotate {path} by {entry["frames"]} frames: knots moved {knots}, loop seam {seam:.2g}')
         if moved != entry.get('moved', []):
             sys.exit('rotate_clip: %s moved %s, the list says %s' % (entry['files'], moved, entry.get('moved', [])))
+
+    for entry in edits.get('scale_bone_motion', []):
+        users = {}  # clip: the configs that list it
+        for p in sorted(fnmatch.filter(files, entry['files'])):
+            config = bufs[p] if p in bufs else open(files[p], 'rb').read()
+            try:
+                listed = children(config, find(config, entry['clips']))
+            except KeyError:
+                continue
+            if not listed:
+                sys.exit('scale_bone_motion: %s has no clip at %s' % (p, entry['clips']))
+            for off in listed:
+                users.setdefault(value_of(config, off).removeprefix('resources/'), []).append(p)
+        if not users:
+            sys.exit('scale_bone_motion: no config of %s lists clips at %s' % (entry['files'], entry['clips']))
+        for stem, configs in sorted(users.items()):
+            path, names_path = stem + '.b-spline', stem + '.bones_names'
+            if path not in files or names_path not in files:
+                sys.exit('scale_bone_motion: %s (of %s) is not in the live folder: declare it in _inputs'
+                         % (path, configs[0]))
+            if path in clips or path in bufs:
+                sys.exit('scale_bone_motion: %s is edited otherwise in this list' % path)
+            names = Path(files[names_path]).read_bytes()
+            names = [name_at(names, rec(names, at)[0]).decode() for at in children(names, find(names, 'bones_names'))]
+            try:
+                clips[path] = scale_bone_motion(Path(files[path]).read_bytes(), names, entry['bone'], entry['by'])
+            except ValueError as why:
+                sys.exit('scale_bone_motion: %s (of %s): %s' % (path, configs[0], why))
+            print('scale %s of %s by %g (%s)' % (entry['bone'], path, entry['by'],
+                                                 ', '.join(os.path.basename(c) for c in configs)))
+        print('scale_bone_motion: %d clips of %d configs' % (len(users), len({c for v in users.values() for c in v})))
 
     vegetation = {}
     for e in edits.get('runtime_vegetation', []):

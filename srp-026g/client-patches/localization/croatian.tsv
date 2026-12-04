@@ -3792,6 +3792,7 @@ st_srp_ban_reason_racism	Rasizam ili nacizam.
 st_srp_ban_reason_teamkilling	Ubijanje suigrača.
 st_srp_ban_reason_threats	Prijetnje u stvarnom životu.
 st_srp_blast_protection	Šteta od eksplozija
+st_srp_borderless_hint	Prozor igre bez obruba ispunjava cijeli zaslon.\n+ Alt+Tab mijenja prozor bez minimiziranja igre\n- Uključi prikaz preko cijelog zaslona i ponovno pokreni igru
 st_srp_borderless_option	Bez okvira
 st_srp_crate_refill_time	Vrijeme nadopune kod sanduka sa streljivom
 st_srp_crosshair_dynamic	Dinamični nišan
@@ -4532,6 +4533,7 @@ st_srp_unit_seconds	%1$ss
 st_srp_unit_times	%1$sx
 st_srp_visor_close	Spusti vizir
 st_srp_visor_open	Podigni vizir
+st_srp_vsync_hint	Nova slika prikazuje se kad se zaslon osvježi.\n+ Slika se ne kida pri okretanju\n- Ciljnik može pratiti pokret miša s malim zakašnjenjem
 st_srp_vulkan_dedicated_gpu	Prednost zasebnoj grafičkoj kartici
 st_srp_vulkan_dedicated_gpu_hint	Na prijenosnicima bira snažniju grafičku karticu.\n+ Bolje performanse na prijenosnicima\n- Veća potrošnja baterije
 st_srp_vulkan_frame_limit	Ograničenje broja sličica
