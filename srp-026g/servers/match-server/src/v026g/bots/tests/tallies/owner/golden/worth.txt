@@ -1,4 +1,4 @@
-owner-test worth: carrier in a clear line of an enemy bot 349.3 bot-s, of them on another target 252.7 s (72.3 %); hurt to pain 0 lived 0 (0.0 %); dropped by a hurt carrier 0: owners carry it again 0 (mean 0.0 s), thief's side 0 (mean 0.0 s), left 0; blood first, 50 exchanges: the one hit died 20.0 %, the one who hit died 12.0 %; targets taken for their worth: objective threat 0, objective actor 0, hurt 0 (0 from another target); pushes 0 (ended: time 0, seen again 0, another target 0); flank glances 0; targets taken with an objective actor out of the weapon's reach 0; target switches for the worth 0 (0 with a hurter in the line), other 0 (0); bot-ticks with a hurter in the line who is not the target 3309 (in the bot's sight 0), switches off a hurter in its sight: for the worth 0 (by the age of his last hit: <1 s 0, 1-2 s 0, >2 s 0), other 0 (<1 s 0, 1-2 s 0, >2 s 0)
+owner-test worth: carrier in a clear line of an enemy bot 349.3 bot-s, of them on another target 252.7 s (72.3 %); hurt to pain 0 lived 0 (0.0 %); dropped by a hurt carrier 0: owners carry it again 0 (mean 0.0 s), thief's side 0 (mean 0.0 s), left 0; blood first, 50 exchanges: the one hit died 20.0 %, the one who hit died 12.0 %; targets taken for their worth: objective threat 0, objective actor 0, hurt 0 (0 from another target); passed over for a nearer enemy with the bot in his sights 0; pushes 0 (ended: time 0, seen again 0, another target 0); flank glances 0; targets taken with an objective actor out of the weapon's reach 0; target switches for the worth 0 (0 with a hurter in the line), other 0 (0); bot-ticks with a hurter in the line who is not the target 3309 (in the bot's sight 0), switches off a hurter in its sight: for the worth 0 (by the age of his last hit: <1 s 0, 1-2 s 0, >2 s 0), other 0 (<1 s 0, 1-2 s 0, >2 s 0)
 {
   "blood_first_first_died_pct": 12.0,
   "blood_first_n": 50,
@@ -50,6 +50,7 @@ owner-test worth: carrier in a clear line of an enemy bot 349.3 bot-s, of them o
   "switches_other_off_hurter": 0,
   "switches_other_off_seen_hurter": 0,
   "worth_glances": 0,
+  "worth_held_off_for_nearer_in_sights": 0,
   "worth_out_of_reach": 0,
   "worth_push_expired": 0,
   "worth_push_other_target": 0,
