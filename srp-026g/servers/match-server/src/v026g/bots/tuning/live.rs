@@ -1228,7 +1228,7 @@ mod tests {
         assert_eq!(group.source.as_deref(), Some(shipped.calibration.source.as_str()));
         let rifle = group.knobs.iter().find(|knob| knob.key == "aim.class_aim.rifle").unwrap();
         let rifles = shipped.calibration.of(WeaponClass::Rifle).unwrap();
-        let shown = format!("{:.1}", rifles.at_skill_1(1.32).unwrap());
+        let shown = format!("{:.1}", rifles.at_skill_1(shipped.aim.class_aim.rifle.2).unwrap());
         assert_eq!((rifle.value.as_str(), rifle.default.as_str()), (shown.as_str(), shown.as_str()));
         // Usable: from the rate at the widest factor that keeps the line rising (the automatics' 0.5 factor 0.77 allows up
         // to ~1.99 with the wander's skill-1 end 0.45 deg: the wander falls by 0.387 over the upper half) to the sweep's top
@@ -1237,7 +1237,7 @@ mod tests {
         assert!(rifle.limits.ends_with(&format!("–{top:.1} % (default bar 18–20 %)")), "{}", rifle.limits);
         let span_low: f64 = rifle.limits.split('–').next().unwrap().parse().unwrap();
         assert!((rifles.at_skill_1(2.0).unwrap().into()..rifles.at_skill_1(1.6).unwrap().into()).contains(&span_low), "{span_low}");
-        assert!(rifle.beside.as_deref().unwrap().starts_with("factor at skill 1: 1.32 (skill 0 / 0.5: 0.4 / 0.77)"), "{rifle:?}");
+        assert!(rifle.beside.as_deref().unwrap().starts_with("factor at skill 1: 0.75 (skill 0 / 0.5: 0.4 / 0.77)"), "{rifle:?}");
         let shotgun = group.knobs.iter().find(|knob| knob.key == "aim.class_aim.shotgun").unwrap();
         assert!(shotgun.limits.ends_with("(default bar 20 %)") && !shotgun.beside.as_deref().unwrap().contains("pool"), "{shotgun:?}");
         // A default line off its bar is kept and said plainly (A267), each type in its own words; one on it says nothing.
@@ -1326,42 +1326,46 @@ mod tests {
         }
     }
 
-    /// [A266, A267] The page's expected rates for the shipped tuning are the bench's measured lines (weighed; the two
-    /// tiers' mean where both ran) within their rounding at each step measured, straight between them: A267(a)'s
-    /// (fx-fights, 2026-11-02) at skill 0, 0.5 and 1 (skill 0 and 0.5 the control rushers', skill 1 part 1's; the MGs and
-    /// pistols on the forced kits); the type rows' skill-1 values are their lines' ends.
+    /// [A266, A267] The page's expected rates for the shipped tuning match the bench's measured A267(a) lines at skill 0
+    /// and 0.5, with the upper half shifted to each class's shipped skill-1 factor via its calibrated sweep; the type rows'
+    /// skill-1 values are their lines' ends.
     #[test]
     fn the_rates_shown_for_the_defaults_are_the_benchs_lines() {
         let halves: &[f32] = &[0.0, 0.5, 1.0];
-        /// A type's label, its steps and the rows measured at them (a tier a row).
-        type Measured<'a> = (&'a str, &'a [f32], &'a [&'a [f32]]);
+        /// A type's label, class, its steps and the rows measured at them (a tier a row).
+        type Measured<'a> = (&'a str, WeaponClass, &'a [f32], &'a [&'a [f32]]);
         let measured: [Measured; 7] = [
-            ("SMGs", halves, &[&[12.3, 15.8, 18.5]]),
-            ("Rifles (automatic)", halves, &[&[7.9, 14.0, 19.1], &[10.1, 15.0, 18.5]]),
-            ("Machine guns", halves, &[&[8.7, 15.0, 21.6]]),
-            ("Pistols", halves, &[&[18.4, 21.1, 22.5]]),
-            ("Shotguns (a pellet)", halves, &[&[11.0, 16.2, 19.3], &[10.7, 15.5, 18.3]]),
-            ("DMRs", halves, &[&[19.5, 23.8, 29.9]]),
-            ("Bolt actions", halves, &[&[31.9, 33.2, 38.9]]),
+            ("SMGs", WeaponClass::Smg, halves, &[&[12.3, 15.8, 18.5]]),
+            ("Rifles (automatic)", WeaponClass::Rifle, halves, &[&[7.9, 14.0, 19.1], &[10.1, 15.0, 18.5]]),
+            ("Machine guns", WeaponClass::MachineGun, halves, &[&[8.7, 15.0, 21.6]]),
+            ("Pistols", WeaponClass::Pistol, halves, &[&[18.4, 21.1, 22.5]]),
+            ("Shotguns (a pellet)", WeaponClass::Shotgun, halves, &[&[11.0, 16.2, 19.3], &[10.7, 15.5, 18.3]]),
+            ("DMRs", WeaponClass::Marksman, halves, &[&[19.5, 23.8, 29.9]]),
+            ("Bolt actions", WeaponClass::Bolt, halves, &[&[31.9, 33.2, 38.9]]),
         ];
+        let shipped = Tuning::default();
         let view = LiveTuning::default().view();
         let rates = &view.rates;
-        assert_eq!(rates.source, Tuning::default().calibration.source);
+        assert_eq!(rates.source, shipped.calibration.source);
         let skills: Vec<f32> = rates.points.iter().map(|point| point.skill).collect();
         assert_eq!(skills, [0.0, 0.5, 1.0, 0.0, 0.3, 0.6, 0.2, 0.5, 0.8, 0.3, 0.6, 0.9]);
         let hits = view.groups.iter().find(|group| group.key == "hits").unwrap();
         let mut on_steps = 0;
-        for (label, steps, rows) in measured {
+        for (label, class, steps, rows) in measured {
             let shown = line(rates, label);
+            let cal = shipped.calibration.of(class).unwrap();
+            let shift = cal.at_skill_1(shipped.aim.class_aim.of(class).2).unwrap() - cal.ladder.last().unwrap().1;
             let mean = |i: usize| rows.iter().map(|row| row[i]).sum::<f32>() / rows.len() as f32;
             for (point, rate) in rates.points.iter().zip(&shown) {
                 let i = steps.iter().rposition(|&step| step <= point.skill + 1e-4).unwrap();
-                let expected = if (steps[i] - point.skill).abs() < 1e-4 {
+                let ladder = if (steps[i] - point.skill).abs() < 1e-4 {
                     on_steps += 1;
                     mean(i)
                 } else {
                     mean(i) + (mean(i + 1) - mean(i)) * (point.skill - steps[i]) / (steps[i + 1] - steps[i])
                 };
+                let weight = (2.0 * point.skill - 1.0).clamp(0.0, 1.0);
+                let expected = ladder + weight * shift;
                 assert!((rate - expected).abs() <= 0.05 + 1e-4, "{label} at {}: {rate} vs {expected}", point.skill);
             }
             let knob = hits.knobs.iter().find(|knob| knob.label.en == label).unwrap();
@@ -1372,7 +1376,8 @@ mod tests {
         // Every type on its own numbers; the MGs' line ends over their bar, said so in the rates table too.
         assert!(rates.classes.iter().all(|class| matches!(class.line, ClassLine::Own(_))), "{rates:?}");
         let mg = rates.classes.iter().find(|class| class.label.en == "Machine guns").unwrap();
-        assert_eq!(mg.bar.as_deref(), Some("21.6 % at skill 1, above its bar 18–20 %"));
+        let mg_at_1 = shipped.calibration.of(WeaponClass::MachineGun).unwrap().at_skill_1(shipped.aim.class_aim.mg.2).unwrap();
+        assert_eq!(mg.bar.as_deref(), Some(format!("{mg_at_1:.1} % at skill 1, above its bar 18–20 %").as_str()));
         // On uniform class aim factors (every class 1) the bench's line is not the class's: none shown.
         let mut off = Tuning::default();
         off.aim.class_aim = super::super::ClassAim::same();
