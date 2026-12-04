@@ -472,11 +472,16 @@ fn carrier(tactics: &Tactics, at: Vec3, home: Vec3, side: i32, text: &mut String
                 return;
             };
             *text += &format!("  the grid's carrier way without that rule: {} floors; the floors the rule shuts on it:\n", nodes.len());
-            let why = |n: NodeId| match (!tactics.spawn_ok(n, Some(side), false), tactics.hazards.fixed_at(n)) {
-                (true, true) => Some("another side's spawn area and a zone that never switches off"),
-                (true, false) => Some("another side's spawn area"),
-                (false, true) => Some("a zone that never switches off"),
-                (false, false) => None,
+            // The rule's reasons on a floor: another side's spawn area, and each zone on it that never switches off, by name.
+            let why = |n: NodeId| {
+                let spawn = (!tactics.spawn_ok(n, Some(side), false)).then(|| "another side's spawn area".to_owned());
+                let zones = tactics
+                    .hazards
+                    .zones_at(n)
+                    .filter(|zone| !zone.switches())
+                    .map(|zone| format!("the zone {} ({}) that never switches off", zone.name, zone.damage_type));
+                let reasons: Vec<String> = spawn.into_iter().chain(zones).collect();
+                (!reasons.is_empty()).then(|| reasons.join(" and "))
             };
             let mut i = 0;
             while i < nodes.len() {
@@ -485,7 +490,7 @@ fn carrier(tactics: &Tactics, at: Vec3, home: Vec3, side: i32, text: &mut String
                     continue;
                 };
                 let start = i;
-                while i < nodes.len() && why(nodes[i]) == Some(reason) {
+                while i < nodes.len() && why(nodes[i]).as_ref() == Some(&reason) {
                     i += 1;
                 }
                 *text += &format!(
