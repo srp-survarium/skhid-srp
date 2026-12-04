@@ -448,7 +448,7 @@ bot_maps_built_check() {
 # checked); fails when there is one. <bin> <maps folder> <server data> <log>.
 pvb_volume_check() {
     local bin=$1 maps=$2 data=$3 log=$4 path project rest name names there file sha i
-    local projects=() files=() bad=0 checked=() missing
+    local projects=() files=() bad=0 readable=() missing=()
     [[ -f $data ]] || { say "the server data $data: no such file"; return 1; }
     for path in "${BD_PATH[@]}"; do
         [[ $path =~ ^mapdata/(level_[0-9a-z]+)_([a-z]+_[0-9]+)\.mapdata$ ]] || continue
@@ -471,11 +471,11 @@ pvb_volume_check() {
             say "${projects[i]}: NOT CHECKED, count it OFF: $file is not the volume's ${files[i]} (its keys need the map file the server reads)"
             bad=1
         else
-            checked+=("${projects[i]}")
+            readable+=("${projects[i]}")
         fi
     done
-    ((${#checked[@]})) || return 1
-    names=$(SRP_GAME_DATA=$data "$bin" --files "$maps" "${checked[@]}" 2>"$log") || {
+    ((${#readable[@]})) || return 1
+    names=$(SRP_GAME_DATA=$data "$bin" --files "$maps" "${readable[@]}" 2>"$log") || {
         say "srp-build-maps --files failed: $(tail -n 2 "$log" | tr '\n' ' ')"
         return 1
     }
