@@ -243,14 +243,17 @@ impl GameAccounts {
                 );
             }
             // A removed grade: its kept row; a rolled modification of a type
-            // its item no longer rolls: the same grade of its replacement
-            // (`retired_rolls`).
+            // its item no longer rolls: the same grade of its replacement; one
+            // of a removed kind (reliability): another kind (`retired_rolls`).
             let replaced = items_rules::replace_retired_rolls(&mut account).map_err(|(item_id, why)| {
                 PersistError::BadRow(account_id, format!("item {item_id}: {why}"))
             })?;
             if !replaced.is_empty() {
                 let list: Vec<String> =
-                    replaced.iter().map(|change| format!("item {} {}->{}", change.item_id, change.old, change.new)).collect();
+                    replaced.iter().map(|change| match change.new {
+                        Some(new) => format!("item {} {}->{new}", change.item_id, change.old),
+                        None => format!("item {} {} taken off (no kind left)", change.item_id, change.old),
+                    }).collect();
                 log::info!(
                     "0.26g account {account_id}: {} rolled modification(s) their item no longer \
                      rolls replaced: {}",
@@ -258,7 +261,9 @@ impl GameAccounts {
                     list.join(", ")
                 );
             }
-            let migrated = (!made_plain.is_empty() || rewritten > 0 || !replaced.is_empty()).then(|| {
+            // A waiting offer drawn again changes the account without an own
+            // modification replaced: any change is written.
+            let migrated = (account != kept).then(|| {
                 dirty.insert(account_id);
                 account.clone()
             });
@@ -328,7 +333,18 @@ impl GameAccounts {
     /// `SRP_DATA_DIR`, or in memory with `SRP_DB=off`.
     pub fn from_env() -> Result<Self, PersistError> {
         match SqliteGameRepository::from_env()? {
-            Some(repository) => Self::with_repository(Box::new(repository)),
+            Some(mut repository) => {
+                if let Some(recount) = repository.recount_few_players_once()? {
+                    log::info!(
+                        "Match history: the public matches of 2 to 5 accounts written before \
+                         2 were enough are counted again, once: {} counted, {} left out (under \
+                         5 minutes, or no numbers)",
+                        recount.counted,
+                        recount.left
+                    );
+                }
+                Self::with_repository(Box::new(repository))
+            }
             None => Ok(Self::new()),
         }
     }
@@ -1162,6 +1178,39 @@ mod tests {
         bob.quest_cooldowns.clear();
         repository.save(6, &bob).unwrap();
         assert!(GameAccounts::with_repository(Box::new(repository)).is_ok());
+    }
+
+    /// An own modification the data lacks because the load replaces it
+    /// (`survarium::v026g::retired_rolls`: reliability, a removed kind) is no
+    /// data missing: the load replaces it and writes the account again.
+    #[test]
+    fn a_reliability_bonus_is_replaced_at_the_load_and_written() {
+        use survarium::v026g::dictionary::Dictionary;
+        use survarium::v026g::lobby::FULL_CONDITION;
+        use survarium::v026g::retired_rolls;
+
+        let mut repository = MemoryGameRepository::default();
+        let mut alice = Account::new("Alice");
+        let rifle = alice.add_item(
+            Dictionary::shared().item_named("ak_74m").unwrap().dict_id,
+            FULL_CONDITION,
+        );
+        alice.item_mut(rifle).unwrap().modifications = vec![(2000, false), (2093, false)];
+        alice.item_mut(rifle).unwrap().reroll.modification = 2093;
+        repository.save(5, &alice).unwrap();
+        let saves = repository.saves();
+
+        let store = GameAccounts::with_repository(Box::new(repository.clone())).unwrap();
+        let loaded = store.get(5).unwrap().locked().clone();
+        let own = items_rules::own_modifications(loaded.item(rifle).unwrap());
+        assert_eq!(own.len(), 2);
+        assert_eq!(own[0], 2000);
+        assert!(!retired_rolls::of_removed_kind(own[1]));
+        assert_eq!(loaded.item(rifle).unwrap().reroll.modification, own[1]);
+        assert!(store.is_dirty(5));
+        assert_eq!(store.flush(), 1);
+        assert_eq!(repository.saves(), saves + 1);
+        assert_eq!(repository.get(5).unwrap(), loaded);
     }
 
     #[test]

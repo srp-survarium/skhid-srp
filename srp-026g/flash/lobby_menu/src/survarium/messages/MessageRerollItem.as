@@ -349,8 +349,8 @@ package survarium.messages
 
       // What the item can roll (PossibleModifiers, docs/notes/possible-bonuses.md), right of the
       // window for as long as it is open (opening it is the ask, the owner 2026-12-02), beside the
-      // item's modifiers, and while the three are offered beside them. The kind of the row hovered
-      // (the item's or an offer) is selected, else that of the modifier being changed.
+      // item's modifiers, and while the offered ones (one to three) are shown beside them. The kind
+      // of the row hovered (the item's or an offer) is selected, else that of the modifier being changed.
       private var _possible:PossibleModifiers;
 
       // The kind of the modifier being changed (the item's row selected), or none.
@@ -480,7 +480,7 @@ package survarium.messages
          }
       }
 
-      // While the three are offered the game's Cancel button (the stock label MessageAccept sets)
+      // While the offered ones are shown the game's Cancel button (the stock label MessageAccept sets)
       // takes none of them: the item keeps its modification, the change stays paid. The server's
       // answer (83 46 08, the old one into itself) fills the window again, as after a choice.
       override protected function onMessageCancel(event:ButtonEvent = null) : void

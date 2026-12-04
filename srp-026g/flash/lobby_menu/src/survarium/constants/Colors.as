@@ -35,7 +35,7 @@ package survarium.constants
       
       // A premium copy's name (ItemFactory.isGolden): its own colour, not gold, which is three
       // rolled bonuses (RANK_3; the owner, 2026-12-04: "instead we should have those have a
-      // different kind of color").
+      // different kind of color"; violet, his pick).
       public static const PREMIUM:uint = 0xB48CE0;
       
       public static const REGULAR:uint = 10137262;

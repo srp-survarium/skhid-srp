@@ -163,6 +163,7 @@ impl GameData {
             Self::from_archive(&mut archive, TEST_ORIGIN.into()).expect("the test archive reads");
         with_srp_tables(&mut data.files);
         with_pocket_units(&mut data.files);
+        with_removed_kinds(&mut data.files);
         with_blackout_maps(&mut data.files);
         with_free_for_all_maps(&mut data.files, &mut data.projects);
         with_twists_only_map(&mut data.files);
@@ -732,6 +733,69 @@ fn with_faces(files: &mut BTreeMap<String, Vec<u8>>) {
         ConfigValue::Indexed(vec![head; TEST_FACES]),
     ));
     files.insert(path.to_owned(), config.to_bytes().expect("a config"));
+}
+
+/// `files` without the kinds the live data no longer has
+/// ([`super::retired_rolls::REMOVED_KINDS`]), as the content patch makes
+/// them (`no-reliability-1.json`, the masks of `armor.tsv` and
+/// `weapon-stats.tsv`): no row of `modifications.options` of such a kind,
+/// and no item config's `available_modifications_mask` takes one (its
+/// character `kind - 1` is 0).
+fn with_removed_kinds(files: &mut BTreeMap<String, Vec<u8>>) {
+    use super::retired_rolls::REMOVED_KINDS;
+    let path = super::modifications::MODIFICATIONS_PATH;
+    let mut config = ConfigValue::parse(&files[path]).expect("the modifications parse");
+    let ConfigValue::Named(sections) = &mut config else {
+        panic!("{path} is a named table")
+    };
+    let Some((_, ConfigValue::Indexed(rows))) =
+        sections.iter_mut().find(|(name, _)| name == "modifications")
+    else {
+        panic!("{path} has modifications")
+    };
+    rows.retain(|row| {
+        let id = row.get("id").and_then(ConfigValue::as_i32).expect("an id");
+        !REMOVED_KINDS
+            .iter()
+            .any(|(_, ids)| u32::try_from(id).is_ok_and(|id| ids.contains(&id)))
+    });
+    files.insert(path.to_owned(), config.to_bytes().expect("a config"));
+
+    let items: Vec<String> = files
+        .keys()
+        .filter(|path| path.starts_with("gameplay/items/") && path.ends_with(".options"))
+        .cloned()
+        .collect();
+    for path in items {
+        let Ok(mut config) = ConfigValue::parse(&files[&path]) else {
+            continue;
+        };
+        let ConfigValue::Named(sections) = &mut config else {
+            continue;
+        };
+        let Some((_, ConfigValue::Named(parameters))) =
+            sections.iter_mut().find(|(name, _)| name == "parameters")
+        else {
+            continue;
+        };
+        let Some((_, ConfigValue::String(mask))) = parameters
+            .iter_mut()
+            .find(|(name, _)| name == "available_modifications_mask")
+        else {
+            continue;
+        };
+        let mut bytes = mask.clone().into_bytes();
+        for &(kind, _) in REMOVED_KINDS {
+            if let Some(character) = bytes.get_mut(usize::from(kind) - 1) {
+                *character = b'0';
+            }
+        }
+        let cleared = String::from_utf8(bytes).expect("a mask");
+        if cleared != *mask {
+            *mask = cleared;
+            files.insert(path, config.to_bytes().expect("a config"));
+        }
+    }
 }
 
 /// How many faces [`with_faces`] gives the test data.

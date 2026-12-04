@@ -54,8 +54,8 @@ pub const INVENTORY_SLOT: u8 = 100;
 pub const SHOP_SLOT: u8 = 200;
 
 /// The place of `46 08` that srp's reroll window sends for "keep the old
-/// one" (`MessageRerollItem`, `RerollChoice.KEEP_OLD`): none of the three
-/// offered is taken (`docs/notes/reroll-keep-old.md`). The exe sends the
+/// one" (`MessageRerollItem`, `RerollChoice.KEEP_OLD`): the place after the
+/// three a reroll offers at most, none of them taken (`docs/notes/reroll-keep-old.md`). The exe sends the
 /// place as Flash gives it (0x29FF7A).
 pub const KEEP_OLD_MODIFICATION: u32 = 3;
 
@@ -243,8 +243,8 @@ pub enum ClientMessage {
     /// `46 07`: change a modification. Its last byte, the stock window's
     /// "paid in gold", is read and not kept: srp has one payment, silver.
     RerollModifier { item_id: u32, modification_id: u32 },
-    /// `46 08`: take one of the three offered. `new_modification_id` is
-    /// its place among them (0..=2), not an id (`items.md` §3), or
+    /// `46 08`: take one of those offered. `new_modification_id` is
+    /// its place among them (0..=2, fewer places with fewer offered), not an id (`items.md` §3), or
     /// [`KEEP_OLD_MODIFICATION`]: none of them.
     ChooseModifier {
         item_id: u32,

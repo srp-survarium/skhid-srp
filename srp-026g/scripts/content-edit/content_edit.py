@@ -95,10 +95,10 @@ Edits (edits.json):
                                                        later items move down in place, the count drops by 1
   "promote_rolled_defaults": [{"categories", "from_top"}]
                     every item of those `items_dict` categories: each of its `default_modifications`
-                    of a kind that rolls (a row of the kind with a drop weight that changes more than
-                    wear, as the server's Modification::rolls) weaker than that kind's `from_top`-th
-                    strongest row (1 the rarest: the rows by drop weight, commonest first, as the
-                    server and the wiki order them) becomes it; a stronger one stays (it only raises);
+                    of a kind that rolls (a row of the kind with a drop weight, as the server's
+                    Modification::rolls) weaker than that kind's `from_top`-th strongest row (1
+                    the rarest: the rows by drop weight, commonest first, as the server and the
+                    wiki order them) becomes it; a stronger one stays (it only raises);
                     kinds that never roll stay; applied as `set` edits, before them
   "append_item":    [{"file", "path", "value"}]        `value` after the items of the indexed table of
                                                        numbers or strings `path` (an item's
@@ -752,8 +752,6 @@ def append_item(buf, path, value):
 
 DICTIONARY = 'gameplay/db_static_dictionaries'
 MODIFICATIONS = 'gameplay/items/modifications/modifications.options'
-# What a "reliability" modification changes, and nothing else (the server's WEAR_PARAMETERS).
-WEAR = {'parameters/degrade_per_match', 'parameters/degrade_per_use', 'parameters/degrade_per_death'}
 
 
 def rolled_strengths(mods):
@@ -762,10 +760,8 @@ def rolled_strengths(mods):
     rows = {}
     for i, _ in enumerate(children(mods, find(mods, 'modifications'))):
         at = 'modifications[%d]' % i
-        paths = ['/'.join(items_of(mods, '%s/modifiers[%d]/path' % (at, j)))
-                 for j in range(len(children(mods, find(mods, at + '/modifiers'))))]
         weight = value_of(mods, find(mods, at + '/drop_weight'))
-        if weight > 0 and not (paths and all(p in WEAR for p in paths)):
+        if weight > 0:
             kind = value_of(mods, find(mods, at + '/type_mask')).index('1')
             rows.setdefault(kind, []).append((-weight, value_of(mods, find(mods, at + '/id'))))
     return {kind: [i for _, i in sorted(r)] for kind, r in rows.items()}
@@ -1016,7 +1012,6 @@ BODY = ('body', 'back', 'front', 'head', 'brain', 'face', 'right_leg', 'left_leg
 MODIFIER_KINDS = {
     'damage_distance': ['parameters/min_damage_distance', 'parameters/max_damage_distance'],
     'recoil': ['recoil/%s_%s_recoil' % (m, side) for side in ('left', 'right', 'top') for m in ('max', 'min')],
-    'reliability': ['parameters/degrade_per_use', 'parameters/degrade_per_death', 'parameters/degrade_per_match'],
     'armor': ['hit_params/%s/hit_types/%s/armor' % (p, t) for p in BODY + ('pain',)
               for t in ('ranged', 'explosive', 'slash', 'blunt')],
     'ano_armor': ['hit_params/%s/hit_types/%s/armor' % (p, t) for p, types in
@@ -1293,11 +1288,11 @@ STATS = {
             'reload_bonus': default_modification(204), 'chamber_bonus': default_modification(205),
             'weight_bonus': default_modification(206), 'aim_bonus': default_modification(207),
             'recoil_bonus': default_modification(208),
-            'reliability_bonus': default_modification(209),
+            'mods': 'parameters/available_modifications_mask',
         },
         # a bonus cell of a gun with no built-in list makes its default_modifications
         'add': {'reload_empty', 'silver_bonus', 'damage_bonus', 'spread_bonus', 'rpm_bonus', 'reload_bonus',
-                'chamber_bonus', 'weight_bonus', 'aim_bonus', 'recoil_bonus', 'reliability_bonus',
+                'chamber_bonus', 'weight_bonus', 'aim_bonus', 'recoil_bonus',
                 'recoil_delay', 'kick_time', 'recoil_limit', 'first_shot', 'first_shot_after', 'aimed_recoil',
                 'crouch_recoil'},
         'match': {'damage', 'pierce', 'rpm', 'magazine', 'reload', 'reload_empty', 'reload_start', 'reload_end', 'chamber',
@@ -1308,7 +1303,7 @@ STATS = {
                   'shake_max', 'shake_time', 'recoil_delay', 'kick_time', 'recoil_limit', 'first_shot',
                   'first_shot_after', 'aimed_recoil', 'crouch_recoil', 'sway_h', 'sway_v', 'sway_period', 'melee', 'damage_bonus',
                   'spread_bonus', 'rpm_bonus', 'reload_bonus', 'chamber_bonus', 'weight_bonus', 'aim_bonus',
-                  'recoil_bonus', 'reliability_bonus'},
+                  'recoil_bonus'},
         'cards': weapon_card,
     },
     'ammo': {
@@ -1674,11 +1669,16 @@ def cell_text(buf, off):
 
 
 NUMBER = re.compile(r'-?\d+(\.\d+)?(e-?\d+)?')
+# A 0/1 mask (`available_modifications_mask`, 40 to 54 characters) is text: as a float its low
+# characters are lost, and two masks one character apart would read the same.
+MASK = re.compile(r'[01]{20,}')
 
 
 def same_cell(cell, have):
     if cell == have or not (NUMBER.fullmatch(cell) and NUMBER.fullmatch(have)):
         return cell == have
+    if MASK.fullmatch(cell) or MASK.fullmatch(have):
+        return False
     try:
         return struct.pack('<f', float(cell)) == struct.pack('<f', float(have))
     except OverflowError:  # digits past a float's range: a 0/1 mask (54 characters), text

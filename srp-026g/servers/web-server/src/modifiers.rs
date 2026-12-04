@@ -18,7 +18,7 @@ use survarium::v026g::ui_properties::{Change, UiProperties, UiProperty};
 
 use crate::icons::{self, IconSet};
 use crate::built::Script;
-use crate::{Lang, escape};
+use crate::{Lang, escape, words};
 
 /// The page's script: the weapons page's chooser and the page's own part,
 /// built by `srp-026g/scripts/wiki/build.py`. Its words are the page's
@@ -212,10 +212,6 @@ fn kinds() -> &'static [Kind] {
         by_kind
             .into_values()
             .filter_map(|mut rows| {
-                // Reliability: items wear nothing, so it neither rolls nor counts.
-                if rows.iter().all(|row| row.only_changes_wear()) {
-                    return None;
-                }
                 let rolled: Vec<&Modification> =
                     rows.iter().copied().filter(|row| row.rolls()).collect();
                 let source = if rolled.is_empty() {
@@ -314,6 +310,18 @@ pub(crate) fn number(value: f32) -> String {
     text.trim_end_matches('0').trim_end_matches('.').to_owned()
 }
 
+/// A value and its unit as one piece that never breaks across lines: a
+/// percentage close up ("10%"), any other unit after a no-break space
+/// ("0.2 kg"), with a word joiner after a slash in it ("1000 выстр./мин").
+pub(crate) fn with_unit(value: &str, unit: &str) -> String {
+    let unit = words::unit(unit);
+    if unit.starts_with('%') {
+        format!("{value}{unit}")
+    } else {
+        format!("{value}\u{a0}{unit}")
+    }
+}
+
 /// One strength as the lobby prints it: a signed percentage for a change
 /// that multiplies, a signed amount with its unit for one that adds.
 pub(crate) fn strength(lang: Lang, property: &UiProperty, value: f32) -> String {
@@ -321,7 +329,7 @@ pub(crate) fn strength(lang: Lang, property: &UiProperty, value: f32) -> String 
     match property.change {
         Change::Multiplies => format!("{sign}{}%", number(value * 100.0)),
         Change::Adds => match &property.postfix {
-            Some(unit) => format!("{sign}{} {}", number(value), text(lang, unit)),
+            Some(unit) => with_unit(&format!("{sign}{}", number(value)), &text(lang, unit)),
             None => format!("{sign}{}", number(value)),
         },
     }
@@ -537,8 +545,8 @@ pub(crate) fn can_roll(lang: Lang, dict_id: u16) -> Vec<String> {
         .collect()
 }
 
-/// What `dict_id` comes with (its `default_modifications`, but those that
-/// only change wear): each one with the property the lobby prints for it.
+/// What `dict_id` comes with (its `default_modifications`): each one with
+/// the property the lobby prints for it.
 pub(crate) fn built_in(dict_id: u16) -> Vec<(&'static Modification, &'static UiProperty)> {
     let Some(params) = item_params::item_params(dict_id) else {
         return Vec::new();
@@ -548,7 +556,6 @@ pub(crate) fn built_in(dict_id: u16) -> Vec<(&'static Modification, &'static UiP
         .default_modifications
         .iter()
         .filter_map(|&id| Modifications::shared().modification(id))
-        .filter(|modification| !modification.only_changes_wear())
         .filter_map(|modification| {
             Some((modification, properties.get(modification.shown.property)?))
         })
@@ -732,7 +739,7 @@ mod tests {
     }
 
     #[test]
-    fn what_never_rolls_is_built_in_and_reliability_is_left_out() {
+    fn what_never_rolls_is_built_in() {
         // Pocket and artefact slots come with some items only.
         assert!(
             kinds()
@@ -748,7 +755,7 @@ mod tests {
         let kg = text(Lang::En, weight_limit.property.postfix.as_deref().unwrap());
         assert_eq!(
             strength(Lang::En, weight_limit.property, 2.0),
-            format!("+2 {kg}")
+            format!("+2\u{a0}{kg}")
         );
         let damage = kind_shown_as(1);
         assert_eq!(strength(Lang::En, damage.property, -0.15), "-15%");

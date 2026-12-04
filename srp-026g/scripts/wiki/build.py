@@ -312,7 +312,7 @@ def render(data, script_url):
     out.append('<div id="weapon-list">')
 
     def stat(label, value, unit=""):
-        return f'<div><dt title="{label}">{label}</dt><dd>{number(value)}{(" <small>" + unit + "</small>") if unit else ""}</dd></div>'
+        return f'<div><dt title="{label}">{label}</dt><dd>{number(value)}{("<small>&nbsp;" + unit + "</small>") if unit else ""}</dd></div>'
 
     for key, w in sorted(data["weapons"].items(), key=lambda kv: (kv[1]["item_level"], english_title(kv[1]).casefold())):
         name = title(w)
