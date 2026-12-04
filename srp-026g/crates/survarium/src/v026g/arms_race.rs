@@ -17,7 +17,7 @@ use super::drops::Rng;
 use super::game_data::{GameData, GameDataError};
 use super::item_params;
 use super::loadouts::{AMMO_SLOTS, category};
-use super::match_msgs::static_info::{FULL_CONDITION, KIT_USABLE, MatchItem, MatchKit, MatchProfile, Upgrade};
+use super::match_msgs::static_info::{FULL_CONDITION, KIT_NOT_LOADED, KIT_USABLE, MatchItem, MatchKit, MatchProfile, Upgrade};
 use super::modifications::{self, MAX_RANK, Modifications, WEAPON_CAMO_SLOT};
 use super::racket::free_bags;
 use super::roulette::Band;
@@ -255,9 +255,11 @@ impl Dress {
     }
 }
 
-/// The pocket items every Arms Race kit holds, by the dictionary's names: the plain medkit and the
-/// bandages (no grenade, no trap, nothing else: the owner, 2026-12-03, "no traps or grenades").
-const POCKETS: [&str; 2] = ["medkit", "bandages"];
+/// The pocket items every Arms Race kit holds, by the dictionary's names, pocket by pocket: the
+/// plain medkit and the bandages in turn, the medkit first (no grenade, no trap, nothing else: the
+/// owner, 2026-12-03, "no traps or grenades"); every pocket the kit opens full ("pockets should be
+/// filled in to available max in arms race").
+const POCKETS: [&str; POCKET_KINDS] = ["medkit", "bandages", "medkit", "bandages", "medkit", "bandages"];
 
 /// An Arms Race match's equipment: one kit, every player's (the owner, 2026-12-03: "Everyone gets
 /// the same kit, also random one, no traps or grenades"), drawn with the ladder from the match's
@@ -356,10 +358,13 @@ const GUN_AMMO_SLOT: usize = 8;
 /// `profile` armed for `race`: nothing of its own but its kits' ids, names and skills. Its items
 /// are the ladder's (gun `n` item `n`, wearing its [`Dress`]: its modifications, its records with
 /// ids from [`RECORD_IDS`]; the ammunitions after them, [`Ladder`]), then the kit's
-/// armour and pocket items, each once, whole; every kit of the profile the race's kit (each with
-/// its own skills, held to the layout they give: its pockets, its ammo bags), the first gun in slot
-/// 7 and its ammunition in slot 8, as many clips as the kit's ammo bags take; each stack's store
-/// the most any kit takes of it [`STORE_LIVES`] times (an ammunition's for any gun of the ladder).
+/// armour and pocket items, each once, whole. Its first kit is the race's kit (the owner,
+/// 2026-12-04: "there should be single profile, don't see the reason to have 3"), with that kit's
+/// own skills, held to the layout they give (its pockets, each full, its ammo bags): the first gun
+/// in slot 7 and its ammunition in slot 8, as many clips as the kit's ammo bags take; its other
+/// kits are not loaded and empty (`KIT_NOT_LOADED`, as Pistols' third: no player object, a pick of
+/// one changes nothing, a late joiner is bound to the first). Each stack's store is what the kit
+/// holds of it in all its slots [`STORE_LIVES`] times (an ammunition's for any gun of the ladder).
 pub fn arm(profile: &mut MatchProfile, race: &Race) {
     let dictionary = Dictionary::shared();
     let ladder = &race.ladder;
@@ -388,8 +393,14 @@ pub fn arm(profile: &mut MatchProfile, race: &Race) {
             .filter(|params| params.clip_size > 0 && params.required_bags > 0)
             .map_or(0, |params| bags / params.required_bags * params.clip_size)
     };
-    for kit in &mut profile.kits {
+    for (n, kit) in profile.kits.iter_mut().enumerate() {
+        let name = std::mem::take(&mut kit.name);
+        if n > 0 {
+            *kit = MatchKit::new(KIT_NOT_LOADED, kit.id, name, [None; PROFILE_SLOTS], kit.modifiers);
+            continue;
+        }
         let mut slots = [None; PROFILE_SLOTS];
+        let mut units_of: Vec<(usize, u32)> = Vec::new();
         for (slot, held) in race.kit.slots(&kit.modifiers).into_iter().enumerate() {
             let Some((dict_id, units)) = held else { continue };
             if slot == GUN_SLOT || AMMO_SLOTS.contains(&(slot as u8)) {
@@ -406,20 +417,26 @@ pub fn arm(profile: &mut MatchProfile, race: &Race) {
                     });
                     items.len() - 1
                 });
-            if dictionary.is_stack(dict_id) {
-                let store = &mut items[at].condition_or_stack;
-                *store = (*store).max(units.saturating_mul(STORE_LIVES));
+            match units_of.iter_mut().find(|(item, _)| *item == at) {
+                Some((_, sum)) => *sum += units,
+                None => units_of.push((at, units)),
             }
             slots[slot] = Some((at as u16, u16::try_from(units).unwrap_or(u16::MAX)));
         }
+        // A stack in several pockets (the medkits, the bandages) is one item: its store is theirs.
+        for (at, units) in units_of {
+            if dictionary.is_stack(items[at].dict_id) {
+                let store = &mut items[at].condition_or_stack;
+                *store = (*store).max(units.saturating_mul(STORE_LIVES));
+            }
+        }
         slots[GUN_SLOT] = Some((u16::from(first.gun_item), 1));
-        let name = std::mem::take(&mut kit.name);
         *kit = MatchKit::new(KIT_USABLE, kit.id, name, slots, kit.modifiers);
         let rounds = rounds_of(kit, &items, first).max(1);
         kit.slots[GUN_AMMO_SLOT] = Some((u16::from(first.ammo_item), u16::try_from(rounds).unwrap_or(u16::MAX)));
     }
     for (_, rung) in ladder.guns() {
-        let most = profile.kits.iter().map(|kit| {
+        let most = profile.kits.iter().filter(|kit| kit.state == KIT_USABLE).map(|kit| {
             let mut bare = kit.clone();
             bare.slots[GUN_AMMO_SLOT] = None;
             rounds_of(&bare, &items, rung)
@@ -580,8 +597,15 @@ mod tests {
         for seed in seeds {
             let race = Race::draw(Tier::ALL[seed as usize % 2], &mut rolls(seed)).unwrap();
             let mut sent = profile("racer");
+            // Half of them a first kit whose skills open four more pockets, each two larger.
+            if seed % 4 >= 2 {
+                use super::super::skills::slot_modifier::{POCKET_SLOTS, POCKET_SLOT_SIZE};
+                sent.kits[0].modifiers[POCKET_SLOTS] = 4.0;
+                sent.kits[0].modifiers[POCKET_SLOT_SIZE] = 2.0;
+            }
             arm(&mut sent, &race);
             static_info::check_sent(0, &sent, Dictionary::shared()).unwrap();
+            one_kit_full_pockets(&sent);
             let armed: Vec<MatchProfile> = (0..2).map(|n| {
                 let mut profile = profile(&format!("racer {n}"));
                 arm(&mut profile, &race);
@@ -623,11 +647,52 @@ mod tests {
         }
     }
 
+    /// `profile`'s one loaded kit (its first; the others not loaded and empty) fills every pocket
+    /// its layout opens, each as full as the pocket holds (its skills' pocket bonuses counted), the
+    /// medkit and the bandages in turn, the medkit first; the store of each the kit's units in all
+    /// its pockets [`STORE_LIVES`] times.
+    fn one_kit_full_pockets(profile: &MatchProfile) {
+        use super::super::loadouts::{self, KitLayout, POCKET_SLOTS};
+        let dictionary = Dictionary::shared();
+        let (kit, rest) = profile.kits.split_first().unwrap();
+        assert_eq!(kit.state, KIT_USABLE);
+        for other in rest {
+            assert_eq!(other.state, KIT_NOT_LOADED);
+            assert!(other.slots.iter().all(Option::is_none));
+        }
+        let held = |slot: u8| kit.slots[usize::from(slot)].map(|(at, units)| (&profile.items[usize::from(at)], units));
+        let worn: Vec<(u32, bool)> = (0..PROFILE_SLOTS as u8).filter_map(held)
+            .flat_map(|(item, _)| loadouts::default_modifications(item.dict_id).into_iter().chain(item.modifications.clone()))
+            .collect();
+        let oxygen = (0..PROFILE_SLOTS as u8).filter_map(held).any(|(item, _)| loadouts::is_oxygen_tank(item.dict_id));
+        let layout = KitLayout::new(&worn, &kit.modifiers, oxygen);
+        let named = |name: &str| dictionary.item_named(name).unwrap().dict_id;
+        let pockets: Vec<(u16, u32)> = POCKET_SLOTS.into_iter().filter_map(held).map(|(item, units)| (item.dict_id, u32::from(units))).collect();
+        assert!(layout.pockets() > 0);
+        let skilled = kit.modifiers[super::super::skills::slot_modifier::POCKET_SLOTS] > 0.0;
+        let unskilled = KitLayout::new(&worn, &[0.0; super::super::skills::MODIFIERS], oxygen).pockets();
+        assert!(!skilled || layout.pockets() > unskilled, "the skills open more: {unskilled} -> {}", layout.pockets());
+        assert_eq!(pockets.len(), layout.pockets() as usize, "every pocket the kit opens: {pockets:?}");
+        for (at, (&slot, &(dict_id, units))) in POCKET_SLOTS.iter().zip(&pockets).enumerate() {
+            assert_eq!(dict_id, named(["medkit", "bandages"][at % 2]), "pocket {at}");
+            let mut most = [None; PROFILE_SLOTS];
+            most[usize::from(slot)] = Some((dict_id, u32::from(u16::MAX)));
+            assert_eq!(Some(units), layout.kept(&most)[usize::from(slot)].map(|(_, units)| units), "pocket {at} full");
+        }
+        for name in ["medkit", "bandages"] {
+            let all: u32 = pockets.iter().filter(|(id, _)| *id == named(name)).map(|(_, units)| units).sum();
+            if all > 0 {
+                let item = profile.items.iter().find(|item| item.dict_id == named(name)).unwrap();
+                assert_eq!(item.condition_or_stack, all * STORE_LIVES, "{name}'s store");
+            }
+        }
+    }
+
     /// Two profiles of their own different kits (Roulette hands, grenades and all, as accounts')
-    /// armed for one race wear exactly its kit: the ladder's items first, the same armour of its
-    /// tier's levels, a medkit and bandages and nothing else in the pockets, the first gun in slot 7 and its
-    /// ammunition in slot 8, slot 10 empty, under the game's item limit, sent as the static info
-    /// sends a profile.
+    /// armed for one race wear exactly its kit, in their one loaded kit: the ladder's items first,
+    /// the same armour of its tier's levels, every pocket full of medkits and bandages
+    /// ([`one_kit_full_pockets`]), the first gun in slot 7 and its ammunition in slot 8, slot 10
+    /// empty, under the game's item limit, sent as the static info sends a profile.
     #[test]
     fn every_profile_wears_the_races_one_kit() {
         let dictionary = Dictionary::shared();
@@ -642,13 +707,13 @@ mod tests {
                     arm(&mut profile, &race);
                     assert!(profile.items.len() <= usize::from(MAX_ITEMS));
                     static_info::check_sent(0, &profile, dictionary).unwrap();
+                    one_kit_full_pockets(&profile);
                     for (_, rung) in race.ladder().guns() {
                         assert_eq!(profile.items[usize::from(rung.gun_item)].dict_id, rung.gun);
                         assert_eq!(profile.items[usize::from(rung.ammo_item)].dict_id, rung.ammo);
                     }
                     let first = race.ladder().gun(Gun::FIRST);
-                    let kits: Vec<Vec<Option<u16>>> = profile.kits.iter().map(|kit| {
-                        assert_eq!(kit.state, KIT_USABLE);
+                    let kits: Vec<Vec<Option<u16>>> = profile.kits.iter().take(1).map(|kit| {
                         assert_eq!(kit.slots[GUN_SLOT].map(|(at, _)| at), Some(u16::from(first.gun_item)));
                         assert_eq!(kit.slots[GUN_AMMO_SLOT].map(|(at, _)| at), Some(u16::from(first.ammo_item)));
                         assert_eq!(kit.slots[10], None);
@@ -660,15 +725,10 @@ mod tests {
                         }
                         (0..PROFILE_SLOTS).map(|slot| if slot == GUN_AMMO_SLOT { None } else { dict(slot) }).collect()
                     }).collect();
-                    assert!(kits.windows(2).all(|pair| pair[0] == pair[1]), "three kits alike");
                     kits[0].clone()
                 }).collect();
                 assert_eq!(worn[0], worn[1], "every player the same kit");
-                let pockets: Vec<u16> = super::super::loadouts::POCKET_SLOTS.into_iter()
-                    .filter_map(|slot| worn[0][usize::from(slot)]).collect();
                 let named = |name: &str| dictionary.item_named(name).unwrap().dict_id;
-                // As many as the kit opens (its armour's pockets), the medkit first.
-                assert!([named("medkit"), named("bandages")].starts_with(&pockets), "{pockets:?}");
                 for piece in race.armour().into_iter().flatten() {
                     let level = item_params::item_params(piece).unwrap().match_making_level;
                     assert!(tier.armour().contains(&level), "{tier:?}: {piece} at {level}");
@@ -751,7 +811,13 @@ mod tests {
             }
             let armour: Vec<String> = race.armour().into_iter().flatten().map(name).collect();
             println!("armour\t{}", armour.join("\t"));
-            println!("pockets\t{}", race.kit.pockets.into_iter().flatten().map(name).collect::<Vec<_>>().join("\t"));
+            let mut armed = profile("racer");
+            arm(&mut armed, &race);
+            let pockets: Vec<String> = super::super::loadouts::POCKET_SLOTS.into_iter()
+                .filter_map(|slot| armed.kits[0].slots[usize::from(slot)])
+                .map(|(at, units)| format!("{} x{units}", name(armed.items[usize::from(at)].dict_id)))
+                .collect();
+            println!("pockets\t{}", pockets.join("\t"));
         }
         // And the dress's rules over this data's races.
         dressed(0..30);

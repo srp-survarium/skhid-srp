@@ -24,6 +24,9 @@ not played.
   Artifact's 19; "Considered and not taken" below).
 - **The guns' dress:** "all weapons should roll different modifiers, camo, scopes/attachments"
   (after the icon; "Rules", "The guns' dress" below).
+- **Full pockets** (playing the local test, 2026-12-04): "pockets should be filled in to available
+  max in arms race".
+- **One kit:** "also there should be single profile, don't see the reason to have 3".
 - **Levels by the room** (after the dress): "equipment should be the same lvl11-15 set, for lvl10
   lobbies equipment is lvl5-10 and weapons start from lvl10" ("Rules", "The room's levels").
 - **The cards' shares:** plain FFA 15, Arms Race 20, Catch the Artifact 20, Racket 15, Roulette 15,
@@ -37,8 +40,9 @@ not played.
    stock strike of the rung's gun counts as that gun.
 3. The ladder's draw from one pool (his rule): the guns ranked by level, a pistol two lower, cut
    into 15 equal bands, one gun drawn from each (below).
-4. The kit: its armour of its room's levels (his rule, below); bare pieces; the pockets a medkit and bandages; all three kits of a profile the
-   same kit, each with that kit's own skills (below).
+4. The kit: its armour of its room's levels (his rule, below); bare pieces; every pocket full of
+   medkits and bandages in turn, the medkit first (his rule; the split mine); one kit, the
+   player's first with its skills (his rule; which kit's skills mine).
 5. The battery at a respawn: the kit's gun drawn and holstered for it at once (about a second),
    the game's own switch; never a forced swap.
 6. The guns' dress (his rule, "Rules" below): three modifications by the drops' weights; one
@@ -101,15 +105,28 @@ not played.
     trousers, gloves, boots; a piece covering another slot leaves it empty), drawn again while the
     kit is over a player's carry limit (`roulette::BandPool::dressed`). Each piece whole, with its
     built-in bonuses, no rolled modification.
-  - Its pockets **(pick)**: the plain medkit and the bandages (the dictionary's `medkit` and
-    `bandages`), as many of the two as the kit's armour opens pockets, each full; no grenade, no
-    trap, no booster, no ration, no artefact.
+  - Its pockets **(owner: "pockets should be filled in to available max in arms race")**: every
+    pocket the kit's armour and skills open, each as full as it holds (the skills' pocket bonuses
+    counted, `KitLayout::kept`), the plain medkit and the bandages (the dictionary's `medkit` and
+    `bandages`) in turn, the medkit first **(pick)**; no grenade, no trap, no booster, no ration,
+    no artefact. Until 2026-12-04 only the first two pockets were filled (a medkit and the
+    bandages), the others left empty. A stack in several pockets is one item of the profile, as an
+    account's is; its store is what all its pockets hold, `STORE_LIVES` times.
   - Its gun: the ladder's first, in slot 7; slot 10 empty. Its ammunition: as many clips as the
     kit's ammo bags take, from a store that lasts more lives than a match has
     (`twist::STORE_LIVES`); the ammo crate refills it as any gun.
-  - All three kits of a profile are this kit **(pick)**, each with that kit's own skills (skills
-    are the player's, not the kit's: two players may still differ by their skills, as in every
-    twist; the owner may want that decided).
+  - **One kit** **(owner: "there should be single profile, don't see the reason to have 3")**: a
+    profile's first kit is this kit, with that kit's own skills **(pick: the first kit's; the
+    match does not know which one the player last chose in the lobby)**; its second and third are
+    not loaded and empty (`KIT_NOT_LOADED`), as Pistols' third already is: the game makes no player
+    object for them (0x2CC684..0x2CC7C7), the hud's kit choice of one changes nothing on any game
+    (0x3217CC), a late joiner is bound to the lowest loaded kit (0x32182D), and the world check
+    takes the usable kits from the profile (`usable_kits`). Nothing of the exe changes: the ladder,
+    the battery, the switch and the respawn's install work on the place's current kit, which is
+    always the first now, and `ProfileCopy::ladder` copies the whole profile as before. Each place
+    has one player object instead of three: two kits' worth of objects fewer a place (their
+    inventories with their guns, armour and body model instances), 32 on a map of 16 places; not
+    measured.
   - Nothing is charged or lost: no ammunition, no medkit, no wear, and the kit's items pay no
     items' bonus (as Roulette's and Pistols').
 - **Two kills a gun** **(owner)**: a kill counts for the ladder when it is made with the rung's
