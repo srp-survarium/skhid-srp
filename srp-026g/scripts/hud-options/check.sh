@@ -23,7 +23,7 @@
 # - HudHarness.as: the crosshair's hit marker: all, a kill's mark only, none (a kill through a wall,
 #   exe patch 167, as a kill's mark only); the Tab list off as today,
 #   on names only, each team by clan tag then name (clanless next, bots last; case-insensitive);
-#   the Tab map's names with Alt, and "Names on map" reversing Alt.
+#   the Tab map's names with Alt, and "Names on map" reversing Alt; "Names on minimap" the corner minimap's, Alt not changing them.
 # - SettingsHarness.as also: the controls tab's "Lock vertical sensitivity" and its slider (exe
 #   patch 112, docs/notes/mouse-pitch.md): locked it follows the main slider x 0.5625, unlocked it is its own;
 #   both sliders at their borders (0.01, 10), Apply and the exe's answers there.
@@ -60,7 +60,7 @@ keys = ('st_srp_hit_markers_all', 'st_srp_hide_scores_option', 'st_srp_options_h
         'st_srp_weapon_fov_aimed_option', 'st_srp_weapon_fov_scope_option', 'st_srp_weapon_fov_world_option',
         'st_srp_sight_distance_option', 'st_srp_sight_distance_note', 'st_srp_unit_cm', 'st_srp_weapon_view_iron',
         'st_srp_weapon_view_red_dot', 'st_srp_weapon_view_scope', 'st_srp_weapon_view_hip',
-        'st_srp_tank_autostart_option')
+        'st_srp_tank_autostart_option', 'st_srp_minimap_names_option')
 print(json.dumps([[read_translations(CATALOG / f'{name}.tsv')[k] for k in keys] for name, *_ in LANGUAGES],
                  ensure_ascii=False, separators=(',', ':')))
 PY
