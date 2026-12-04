@@ -18,6 +18,13 @@
 //! anything a restart would build again fails the run (exit 1), as does a map whose build takes longer than
 //! `SRP_BUILD_MAPS_LIMIT_S` (default 3 h). The built dir must be empty or absent, so every file in it is this build's.
 //!
+//! The grids' job memo (incremental grids, `mapdata::grid::memo`): with `SRP_GRID_MEMO` (`use`, `verify=<share 0..1>`,
+//! `write-only`; unset or `off`: none) and `SRP_GRID_MEMO_DIR` (the memo's folder, kept from build to build), each grid's
+//! build takes from the memo the jobs whose keys an earlier build stored and runs only the rest (`write-only` runs them all
+//! and stores them: a new memo's first build). The files are the full build's, byte for byte; `verify=` runs that share of
+//! the hits again and fails the map at the first that differs. Each map's line is followed by the memo's counts (jobs taken,
+//! run, run again) and its table, a line a site. The server never builds with a memo.
+//!
 //! `--files` builds nothing: for each project it prints `<project> TAB <grid file> TAB <sight file> TAB <tactics file>`,
 //! the names the server's store reads the map from in its built folder (`Maps::built_file_names`, the same keys, the
 //! same tuning). `release/release.sh` refuses a release whose offered maps lack one of them (owner-14 report row 1: a map
@@ -27,8 +34,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use match_server::v026g::bot_maps;
-use match_server::v026g::bots::maps::{self, Made, Source};
+use match_server::v026g::bots::maps::{self, GridMemo, Made, Source};
+use match_server::v026g::{bot_maps, bot_maps_with_memo};
 use match_server::v026g::bots::tuning::{LoadedTuning, Tuning};
 use survarium::v026g::game_data::{self, GAME_DATA_ENV};
 
@@ -155,6 +162,11 @@ fn run(dir: &Path, built: &Path, named: &[String]) -> Result<(), String> {
         return Err(format!("no .mapdata in {}", dir.display()));
     }
     let limit = limit()?;
+    let grid_memo = GridMemo::from_env()?;
+    match &grid_memo {
+        None => eprintln!("srp-build-maps: grid job memo off ({} unset or off): every job of every grid runs", GridMemo::MODE_ENV),
+        Some(memo) => eprintln!("srp-build-maps: grid job memo {:?} in {}", memo.mode(), memo.dir().display()),
+    }
     println!(
         "{} maps from {} into {}; {} (hash {:08x}); each map's build may take {} s ({LIMIT_ENV})",
         projects.len(),
@@ -166,7 +178,9 @@ fn run(dir: &Path, built: &Path, named: &[String]) -> Result<(), String> {
     );
     let (dir, built_dir): (PathBuf, PathBuf) = (dir.into(), built.into());
     // The pre-build builds what is not there; the restart's read-back (`prebuild`) then finds every file.
-    let store = || bot_maps(dir.clone(), maps::KEEP, maps::AT_ONCE, Some(built_dir.clone()), &tuning, maps::AtLoad::Build);
+    let store = || {
+        bot_maps_with_memo(dir.clone(), maps::KEEP, maps::AT_ONCE, Some(built_dir.clone()), &tuning, maps::AtLoad::Build, grid_memo.clone())
+    };
     // Each map's keys before its build, as the files will be named: what a server with this game data reads.
     let names = store();
     for project in &projects {
@@ -188,6 +202,21 @@ fn run(dir: &Path, built: &Path, named: &[String]) -> Result<(), String> {
             map.digests[1],
             map.digests[2]
         );
+        if let Some(memo) = &map.memo {
+            println!(
+                "{}\tmemo: {} of {} jobs taken, {} run, {} run again and equal, {} errors ({})",
+                map.project,
+                memo.hits,
+                memo.items,
+                memo.misses,
+                memo.verified,
+                memo.errors,
+                memo.folder.display()
+            );
+            for line in memo.table.lines() {
+                println!("{}\t  {line}", map.project);
+            }
+        }
     }
     let mut files: Vec<(String, u64)> = std::fs::read_dir(built)
         .map_err(|e| format!("{}: {e}", built.display()))?
