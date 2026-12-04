@@ -41,14 +41,14 @@ pub const ITEMS: [Item; 4] = [
     Item {
         drug: Drug::Medkit,
         delay_s: 2.0,
-        active_s: 3.0,
+        active_s: 2.5,
         treats: &[
             (Pool::Body, 1.0),
             (Pool::Head, 1.0),
             (Pool::Hands, 1.0),
             (Pool::Legs, 1.0),
         ],
-        // All of the pain over the 3 s (`scripts/content-edit/medicines.tsv` `medkit` pain 1, the owner, 2026-12-03;
+        // All of the pain over the course (`scripts/content-edit/medicines.tsv` `medkit` pain 1, the owner, 2026-12-03;
         // 0.4 from revision 40).
         also: &[(Pool::Pain, 1.0)],
     },
@@ -515,7 +515,7 @@ mod tests {
         let rates = |drug: Drug| item(drug).restores(DrugFactors::NONE).collect::<Vec<_>>();
         let close = |a: f32, b: f32| (a - b).abs() < 1e-6;
         for (pool, rate) in rates(Drug::Medkit) {
-            assert!(close(rate, 1.0 / 3.0), "medkit {pool:?} {rate}");
+            assert!(close(rate, 1.0 / 2.5), "medkit {pool:?} {rate}");
         }
         let antitoxin = rates(Drug::Antitoxin);
         assert!(antitoxin.len() == 1 && close(antitoxin[0].1, 0.5 / 15.0), "{antitoxin:?}");
@@ -528,14 +528,14 @@ mod tests {
     }
 
     #[test]
-    fn a_medkit_stopped_one_second_in_healed_a_third() {
+    fn a_medkit_stopped_one_second_in_healed_two_fifths() {
         let mut pantry = Pantry::medkits();
         pantry.new_life(0);
         assert!(pantry.pressed(0, 10_000));
         pantry.hit(13_000);
         let hurt = Pools::of_body(0.3);
         let total = projected_of(hurt, 12_000, &pantry).body;
-        assert!((total - (0.3 + 1.0 / 3.0)).abs() < 1e-4, "{total}");
+        assert!((total - (0.3 + 1.0 / 2.5)).abs() < 1e-4, "{total}");
     }
 
     #[test]
@@ -543,13 +543,13 @@ mod tests {
         let mut pantry = Pantry::medkits();
         pantry.new_life(0);
         assert!(pantry.pressed(0, 10_000));
-        pantry.courses(11_000, 0, &[ShownDrug { drug: Drug::Medkit, quick: 0, course: Some((500, 3_000)) }]);
+        pantry.courses(11_000, 0, &[ShownDrug { drug: Drug::Medkit, quick: 0, course: Some((500, 2_500)) }]);
         let hurt = Pools::of_body(0.3);
         let at_13 = projected_of(hurt, 13_000, &pantry).body;
-        assert!((at_13 - (0.3 + 1.5 / 3.0)).abs() < 1e-4, "1.5 s of the course left: {at_13}");
+        assert!((at_13 - (0.3 + 1.0 / 2.5)).abs() < 1e-4, "1 s of the course left: {at_13}");
         let f = pantry.factors();
         let held = pantry.at_key(0).expect("the medkit").clone();
-        assert!(busy(&held, 14_000, f) && !busy(&held, 14_500, f));
+        assert!(busy(&held, 13_999, f) && !busy(&held, 14_000, f));
         pantry.courses(12_500, 0, &[ShownDrug { drug: Drug::Medkit, quick: 0, course: None }]);
         assert_eq!(projected_of(hurt, 12_500, &pantry).body, 0.3);
         let held = pantry.at_key(0).expect("the medkit").clone();
