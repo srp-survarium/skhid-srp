@@ -124,6 +124,7 @@ pub mod technical_skills;
 pub mod technical_sharp_ears;
 pub mod technical_return_to_sender;
 pub mod technical_dead_man;
+pub mod weapon_lab;
 pub mod technical_smoke;
 
 pub mod hand_kill;

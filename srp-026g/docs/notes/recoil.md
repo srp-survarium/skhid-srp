@@ -39,8 +39,14 @@ simulator); the check `client-patches/check_recoil_026g.py`.
   the keys, and the patches' log says which key.
 - **When they are read:** once, when the weapon is made (weapon_core's constructor, after the
   game's own recoil loader), with whatever its modifications did to its config; kept by the
-  weapon's address until it is destroyed. Room for 256 weapons with keys at once; one more has
-  none of them, said once in the log.
+  weapon's address until it is destroyed. In a lab match the weapon lab (patch 270,
+  `weapon-lab.md`) sets a weapon's at a switch (`recoil::tune`, the table's one way in besides
+  the constructor) and reads what the weapon was made with (`recoil::tuning`). Room for 512
+  weapons with values of their own at once; one more has none of them, said once in the log.
+  Every game must have the room its match needs (a weapon left without its values in one game
+  and not another plays otherwise): a match binds 255 guns at most, with the copies a picked
+  gun is swapped for 320 (the lab's own room), every one of them tuned when the lab changes
+  every kind, and a game's lobby and previews add a few. 256 did not cover that.
 - **The world:** what a world saves of the recoil is what it was (the generator's seed, the last
   shot, the three kicks, their speeds, the controller's error and integral). Nothing new is
   saved: a late joiner, a rollback and a replay compute the same from the same config.

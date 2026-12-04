@@ -159,6 +159,7 @@ impl Recording {
             map: options.map,
             profiles: &options.players,
             initial_players: self.initial_players.unwrap_or(options.players.len()),
+            weapon_lab: options.weapon_lab,
         })
     }
 

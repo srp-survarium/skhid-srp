@@ -103,6 +103,13 @@ fn step_over_profile<'a>(r: &mut Reader<'a>, stack: impl Fn(u16) -> Option<bool>
     Some(name)
 }
 
+/// A weapon lab message taken at the dispatch.
+pub struct LabMessage<'t> {
+    /// Its match and what it says; none when it does not decode.
+    pub decoded: Option<(u32, weapon_lab::wire::Message)>,
+    pub connection: Option<super::packet_recovery::Connection<'t>>,
+}
+
 pub struct Message<'t> {
     id: u8,
     client: raw::NetworkClient,
@@ -160,6 +167,23 @@ impl<'t> Message<'t> {
         // SAFETY: end is the checked reader boundary from at_dispatch.
         unsafe { self.reader.set_cursor(*end); }
         true
+    }
+
+    /// Consume a weapon lab message (an 0xE4 of `weapon_lab::wire::MAGIC`) before the native
+    /// options handler, a malformed one too: what it says (none when it does not decode), the
+    /// connection to answer on.
+    pub fn weapon_lab(&self) -> Option<LabMessage<'t>> {
+        let Payload::Readable { bytes, end } = &self.payload else { return None };
+        if self.id != srp_validate::messages::id::STATIC_INFO || !bytes.starts_with(&weapon_lab::wire::MAGIC) {
+            return None;
+        }
+        let decoded = weapon_lab::wire::Message::decode(bytes);
+        // SAFETY: end is the checked reader boundary from at_dispatch.
+        unsafe { self.reader.set_cursor(*end); }
+        Some(LabMessage {
+            decoded,
+            connection: super::packet_recovery::Connection::of(self.client, self._thread),
+        })
     }
 
     pub fn id(&self) -> u8 { self.id }

@@ -2162,6 +2162,54 @@ vostok::physics::bt_collision_object	root_shape	0xD4	ptr<vostok::physics::bt_col
 vostok::free_region_frame	base	0x2C	u32	VirtualQuery's BaseAddress in the region filler at E9FE8
 vostok::free_region_frame	minimum_low	0x54	u32	minimum eligible region size, low word (E9FAA)
 vostok::free_region_frame	minimum_high	0x58	u32	minimum eligible region size, high word (E9FA2)
+survarium::weapon	sway	0x27C	f32	breath_vibration/base_horizontal_amplitude, base_vertical_amplitude, base_period at +27Ch, +280h, +284h (weapon_breath_vibration_parameters::load 0x2DEBC0 from the ctor 0x2DF12B); the calculator +288h reads them live through its +38h, the weapon (tick 0x31D7D5: [+284h] 0x31D7F6, [+27Ch] 0x31D878, [+280h] 0x31D895)
+survarium::weapon	dispersion	0x3D8	f32	dispersion/ base_dispersion, one_shoot_dispersion_amount, reload_dispersion_amount, speed_of_aiming, growth_speed, max_dispersion, from_the_hip_multiplier (1 absent), aim_multiplier (1 absent) at +3D8h..+3F4h (weapon_dispersion_parameters::load 0x330EE0 from the ctor 0x2DF1E7); the calculator +3F8h reads them live through its weapon (0x3310BD..0x331427), weapon::draw 0x2451F4, weapon_core 0x2E2173
+survarium::weapon	shot_interval	0x464	f32	60 / parameters/rounds_per_minute, s (weapon_recoil_parameters::load 0x331A38, the ctor's rpm on the stack); the recoil parameters' fourteenth float: read live by the game's recoil tick 0x331A6A and shot 0x331F8D, which patch 274 replaces with its rule (vostok/recoil.rs reads the fourteen at every shot and tick)
+survarium::weapon	damage_parameters	0x51C	f32	parameters/ bullet_damage, bullet_pierce, stopping_power, stamina_damage, max_damage_distance, min_damage_distance, min_damage_amount at +51Ch..+534h (weapon_damage_params 0x332330 from the ctor 0x2DF3B2); read live at a shot or a hit (weapon::damage 0x2E1D33, min_damage 0x2E1CD0, the bullet 0x32BB67, hit_impl 0x2D9D8F / 0x2D9DC8, 0x32C5F4, 0x32C640)
+survarium::weapon	melee_damage	0x544	f32	melee/data/k_damage: the gun-stock bullet data +53Ch's +8 (ammo_data::load 0x332494); read live by weapon::damage 0x2E1CFA and min_damage 0x2E1C8A when the bullet's data is +53Ch
+survarium::weapon	aim_time	0x5F8	f32	parameters/aim_time, 0.2 absent (load_config_parameters 0x30AC7E); read live 0x2E1B91, 0x2E1C32
+survarium::weapon	movement_node	0x610	obj<survarium::modifier_node>	its node of modifier 4 (movement_speed_modifier): the ctor 0x2DF528 (index +618h = 4, value +61Ch = the item's +118h); initialize 0x2E2C9C and deserialize 0x2E37E4 link it into the user's kit unless move_speed_weapon_penalty (62) is above 0 and the value is not
+survarium::weapon	movement	0x61C	f32	the node's value: parameters/movement_speed_modifier as cooked (the ctor 0x2DF53E from +128h); the getter 0x2D5AE0 sums the list's node values live
+survarium::weapon	states_head	0x328	ptr<survarium::weapon_state>	its states' list (+320h count, +328h first, +32Ch last; set_states 0x2DF8C6.. links each state by its +4): one each of show, hide, idle, reload, fire and the others its config has
+survarium::item	movement_modifier	0x118	f32	modifier 4 of its 68 (dictionary_item_params::load 0x2C83E0 into item+108h, the names 0x928448): parameters/movement_speed_modifier; a weapon's ctor copies it to its node (0x2DF51E)
+survarium::item	gun	-0x10	obj<survarium::weapon>	the weapon whose inventory item this is: only for bind_to_game_core's ECX (0x2E30FF lea edi,[ebx-10h])
+survarium::modifier_list	sorted	0x10	u8	1 while its nodes are in ascending value order: a link out of order clears it (0x2D5AD5), the getter sorts first when it is 0 (0x2D5AE9 -> 0x2D59C0)
+survarium::player_params_modifiers_container	movement_list	0x160	obj<survarium::modifier_list>	list 4 (movement_speed_modifier): +110h + 4 x 14h
+survarium::weapon_state	methods	0x0	u32	its vtable: which state class (RTTI)
+survarium::weapon_state	next	0x4	ptr<survarium::weapon_state>	the next of its weapon's states (set_states 0x2DF8E6)
+survarium::weapon_state	weapon	0x120	ptr<survarium::weapon>	its weapon (the base constructor 0x31EB0A)
+survarium::weapon_state	clip_scale	0x138	f32	reload, chamber and fire states: the clip's time scale, len x 1/30 / time (0x30D750: reload 0x30E052 / 0x30F362 / 0x30FCA2 from block +10h, chamber 0x30E300 from +24h) or len x 1/30 x rpm / 60 (0x30E5C0: fire 0x30E6B0 / 0x30F6B2 / 0x30FF92 from +0Ch); read when the state picks its lexeme (0x30E215, 0x30E546, 0x30E8A6, 0x30F5CE, 0x30FEC0)
+survarium::weapon_state	show_scale	0x150	f32	show and hide states: the clip's time scale, len x 1/30 / show_time (0x30D85A, block +1Ch) or hide_time (0x30DE2A, +20h); read 0x30DF4C
+survarium::weapon_state	substate_scale	0x14C	f32	a tube reload's substate: start 0x254FE0 (reload_start_time, +14h), one round 0x30EEE0 (0x30EE40: len x 1/30 x the magazine +5E4h / reload_time), finish 0x30EFB0 (reload_end_time, +18h), stored by 0x310E90 (0x310F02); read 0x311095
+survarium::weapon_state	shotgun	0x0	obj<survarium::shotgun_reload_state>	itself as a tube reload: only when its vtable is SHOTGUN_RELOAD_STATE
+survarium::shotgun_reload_state	start	0x130	ptr<survarium::weapon_state>	the start substate; one round +134h, finish +138h, each an object pointer (the ctor 0x339931..0x33995B through 0x30D3B0)
+survarium::shotgun_reload_state	one_round	0x134	ptr<survarium::weapon_state>	the one-round substate
+survarium::shotgun_reload_state	finish	0x138	ptr<survarium::weapon_state>	the finish substate
+survarium::image	show_state	0xA14BEC	u32	weapon_core_show_state (RTTI; ctor 0x30D7F0)
+survarium::image	show_state_sound	0xA04CF4	u32	weapon_sound_events_handler_state<weapon_core_show_state> (RTTI)
+survarium::image	hide_state	0xA14CC8	u32	weapon_core_hide_state (RTTI; ctor 0x30DDC0)
+survarium::image	hide_state_sound	0xA04D70	u32	its sound handler (RTTI)
+survarium::image	reload_state	0xA14D14	u32	weapon_core_reload_state (RTTI; ctor 0x30E000)
+survarium::image	reload_state_sound	0xA04DEC	u32	its sound handler (RTTI)
+survarium::image	double_reload_state	0xA15088	u32	double_barreled_weapon_core_reload_state (RTTI; ctor 0x30F310)
+survarium::image	double_reload_state_sound	0xA050D4	u32	its sound handler (RTTI)
+survarium::image	pistol_reload_state	0xA151FC	u32	pistol_weapon_core_reload_state (RTTI; ctor 0x30FC50)
+survarium::image	pistol_reload_state_sound	0xA051CC	u32	its sound handler (RTTI)
+survarium::image	chamber_state	0xA14D60	u32	weapon_core_chamber_a_round_state (RTTI; ctor 0x30E2B0)
+survarium::image	chamber_state_sound	0xA04E68	u32	its sound handler (RTTI)
+survarium::image	fire_state	0xA14DAC	u32	weapon_core_fire_state (RTTI; ctor 0x30E660)
+survarium::image	fire_state_sound	0xA04EE4	u32	its sound handler (RTTI)
+survarium::image	double_fire_state	0xA15160	u32	double_barreled_weapon_core_fire_state (RTTI; ctor 0x30F660)
+survarium::image	double_fire_state_sound	0xA05150	u32	its sound handler (RTTI)
+survarium::image	pistol_fire_state	0xA152A0	u32	pistol_weapon_core_fire_state (RTTI; ctor 0x30FF40)
+survarium::image	pistol_fire_state_sound	0xA05248	u32	its sound handler (RTTI)
+survarium::image	shotgun_reload_state	0xA1C0B8	u32	weapon_core_shotgun_reload_state (RTTI; ctor 0x339900)
+survarium::image	shotgun_start_substate_sound	0xA04F60	u32	weapon_sound_events_handler_state<weapon_core_shotgun_reload_start_substate> (RTTI; 0x254FE0; the start substate has no other class)
+survarium::image	shotgun_round_substate	0xA14F58	u32	weapon_core_shotgun_reload_one_round_substate (RTTI; 0x30EEE0)
+survarium::image	shotgun_round_substate_sound	0xA04FDC	u32	its sound handler (RTTI; 0x2550B7)
+survarium::image	shotgun_finish_substate	0xA14FEC	u32	weapon_core_shotgun_reload_finish_substate (RTTI; 0x30EFB0)
+survarium::image	shotgun_finish_substate_sound	0xA05058	u32	its sound handler (RTTI; 0x255137)
+survarium::image	double_idle_state	0xA15038	u32	double_barreled_weapon_core_idle_state (RTTI; ctor 0x30F0B0): three clips by the rounds loaded, 0..2 (+150h, 0x30F0F3; 0x30F274 indexes them by +5E5h)
 survarium::weapon_animations_frame	stand_move	0x10	u32	weapon_core::selected_animations' (0x2E10B0) copy of the logic state's movement id (0x2E10DD, [state+24h]; player_logic_state movement): 0 stand_on_site, 2 stand_run, 3 stand_sprint, 4 stand_jump; read at 0x2E113F, its stand-state test of the recoil expression
 survarium::recoil_calculator	weapon	0x0	ptr<survarium::weapon>	its weapon (weapon_core::weapon_core 0x2DF2B6 stores the weapon at its own +468h; the shot reads the kicks through it, 0x331CA9)
 survarium::recoil_calculator	random	0x4	u32	m_random: the kicks' generator, seed * 8088405h + 1 a draw (0x331CD4..0x331CED); the weapon_core constructor's third argument at first (0x2DF2BC), serialized (0x331FF3)

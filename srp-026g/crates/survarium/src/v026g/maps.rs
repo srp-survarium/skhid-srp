@@ -1980,6 +1980,7 @@ mod tests {
                 inventory: None,
                 dict_ids: None,
                 artefact_hunt: None,
+                weapon_lab: srp_validate::world::WeaponLab::Off,
             };
             let section = srp_validate::world::Section { at: 0, bytes: &bytes };
             assert_eq!(srp_validate::world::objects(&section, &context), Ok(()), "{}", map.project);

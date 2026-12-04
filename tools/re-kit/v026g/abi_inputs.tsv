@@ -7121,6 +7121,8 @@ va	name	location	role	basis
 0x00156a80	vostok::render::find_streamable_texture_info [descriptive]	entry ESP+4	texture pointer to find	observed
 0x00153730	vostok::buffer_vector<vostok::render::streaming_ready_texture>::destroy(iterator, iterator const&)	EAX	first ready-texture entry to destroy	observed
 0x00153730	vostok::buffer_vector<vostok::render::streaming_ready_texture>::destroy(iterator, iterator const&)	EDI	pointer to the past-last entry pointer	observed
+0x002d5a90	survarium::player_params_modifiers_container::link_node [descriptive]	ECX	the node {prev, next, index +8, value +0Ch}: appended to list [index] of the container, the list's sorted flag (+10h) cleared when the previous node's value is greater (0x2D5AD5)	observed
+0x002d5a90	survarium::player_params_modifiers_container::link_node [descriptive]	EDX	the container (a kit's, profile kit +0F4h)	observed
 0x00339900	survarium::weapon_core_shotgun_reload_state::weapon_core_shotgun_reload_state	entry ESP+4	the state to construct (mov ebp,[esp+2Ch] after sub esp,20h and two pushes, 0x339909)	observed
 0x00339900	survarium::weapon_core_shotgun_reload_state::weapon_core_shotgun_reload_state	entry ESP+8	the weapon (pushed to the base constructor 0x31EAB0 with id 4, 0x339911)	observed
 0x00339900	survarium::weapon_core_shotgun_reload_state::weapon_core_shotgun_reload_state	entry ESP+12..ESP+20	the start, one_round and finish substates, in the fsm in that order	observed

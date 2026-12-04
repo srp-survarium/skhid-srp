@@ -184,7 +184,7 @@ pub fn on_ammo_next(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// as the game itself holds; the pick stays in the handles while a gun with
 /// that state holds at most two, as the stock game needs too.
 pub fn on_magazine(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    deserialize::keep_magazine_in_capacity(ctx);
+    deserialize::keep_magazine_in_capacity(ctx, crate::weapon_lab::magazine_bound(ctx.thread()));
     Flow::Continue
 }
 
