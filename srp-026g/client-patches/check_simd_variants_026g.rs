@@ -280,9 +280,88 @@ fn view_frustum(r: &mut Rng) -> Case {
            compared: vec![(DATA, 0x400)], regs: &[0, 3, 4, 5, 6, 7], xmm: &[] }
 }
 
+const CB_DATA: usize = 0x58;
+const CB_SIZE: usize = 0x5C;
+const CB_CHANGED: usize = 0x64;
+
+/// A constant buffer (0x68 bytes) at DATA, its shadow block after it: the
+/// shadow (`size`), the upload's state and 12 bytes, the copy as uploaded.
+fn buffer(r: &mut Rng, size: u32, shadow_at: u32) -> (Vec<u8>, Vec<u8>) {
+    let mut cb = vec![0u8; 0x68];
+    cb[CB_DATA..CB_DATA + 4].copy_from_slice(&shadow_at.to_le_bytes());
+    cb[CB_SIZE..CB_SIZE + 4].copy_from_slice(&size.to_le_bytes());
+    cb[CB_CHANGED] = u8::from(!r.chance(8));
+    let size = size as usize;
+    let mut block: Vec<u8> = (0..2 * size + 16).map(|_| r.next() as u8).collect();
+    // the copy mostly equal to the shadow, a few bytes differing
+    let (shadow, rest) = block.split_at_mut(size);
+    let (trailer, copy) = rest.split_at_mut(16);
+    copy.copy_from_slice(shadow);
+    let state: u32 = if r.chance(6) { 0 } else { 1 };
+    trailer[..4].copy_from_slice(&state.to_le_bytes());
+    if !r.chance(3) && size > 0 {
+        for _ in 0..1 + r.below(3) {
+            let at = r.below(size as u32) as usize;
+            copy[at] ^= 1 << r.below(8);
+        }
+    }
+    (cb, block)
+}
+
+fn size(r: &mut Rng) -> u32 {
+    16 * [1, 2, 3, 4, 5, 8, 16, 63, 64, 180, 256][r.below(11) as usize]
+}
+
+/// set_memory: EAX the source, ECX the bytes, ESI the offset, [esp+4] the buffer.
+fn set_memory(r: &mut Rng) -> Case {
+    let size = size(r);
+    let shadow_at = DATA + 0x100 + r.below(16);
+    let (cb, block) = buffer(r, size, shadow_at);
+    let offset = if r.chance(10) { size + r.below(64) } else { r.below(size) & !if r.chance(2) { 3 } else { 0 } };
+    let count = match r.below(5) {
+        0 => 4,
+        1 => r.below(16),
+        _ => r.below(size + 64),
+    };
+    // the source: the shadow's bytes there, a few differing
+    let source_at = DATA + 0x20000 + r.below(16);
+    let mut source: Vec<u8> = (0..count as usize + 64).map(|_| r.next() as u8).collect();
+    for (i, b) in source.iter_mut().enumerate() {
+        let at = offset as usize + i;
+        if at < size as usize && !r.chance(200) {
+            *b = block[at];
+        }
+    }
+    if r.chance(3) {
+        let n = source.len();
+        source[r.below(n as u32) as usize] ^= 0x80;
+    }
+    let mut m = Machine { mxcsr: 0x1F80, ..Default::default() };
+    m.regs = [source_at, count, 0xABCD_EF00 | r.below(256), 0x3333, 0, 0x5555, offset, 0x7777];
+    for k in 0..8 {
+        m.xmm[k] = [r.next(), r.next(), r.next(), r.next()];
+    }
+    m.stack[0] = DATA;
+    m.pushed = 1;
+    Case { memory: vec![(DATA, cb), (shadow_at, block), (source_at, source)], machine: m,
+           compared: vec![(DATA, 0x2400)], regs: &[0, 1, 2, 3, 4, 5, 6, 7], xmm: &[0, 1, 2, 3, 4, 5, 6, 7] }
+}
+
+/// update: ESI the buffer; returns, or goes on to the game's Map at its exit.
+fn update(r: &mut Rng) -> Case {
+    let size = size(r);
+    let shadow_at = DATA + 0x100 + r.below(16);
+    let (cb, block) = buffer(r, size, shadow_at);
+    let mut m = Machine { mxcsr: 0x1F80, ..Default::default() };
+    m.regs = [0x1111, 0x2222, 0x4444, 0x3333, 0, 0x5555, DATA, 0x7777];
+    Case { memory: vec![(DATA, cb), (shadow_at, block)], machine: m,
+           compared: vec![(DATA, 0x2400)], regs: &[0, 1, 2, 3, 4, 5, 6, 7], xmm: &[] }
+}
+
 /// Every game address the kinds' functions may leave by.
-const EXITS: [u32; 1] = [
+const EXITS: [u32; 2] = [
     0xF2BC6,  // cuboid::test_inexact past its first three instructions (frustum_test_026g.asm's .game)
+    0x3DDFDD, // shader_constant_buffer::update's Map (constant_upload_026g.asm's .upload)
 ];
 
 fn start(case: &Case, target: u32) -> Machine {
@@ -319,6 +398,8 @@ fn main() {
         }
         let make: fn(&mut Rng) -> Case = match kind {
             "frustum" => frustum,
+            "set_memory" => set_memory,
+            "update" => update,
             _ => {
                 println!("{kind}: no driver");
                 exit(2);
