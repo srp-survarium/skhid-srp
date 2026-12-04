@@ -2080,12 +2080,25 @@ impl Bots {
                     })
                 });
                 let top: Vec<serde_json::Value> = ranked.iter().take(5).map(json).collect();
+                // [TR2] Why the play before ended: the commander's word on a play it replaced, else the play's own end or the
+                // bot's new life.
+                let was = asked.iter().find(|(p, _, _)| *p == place).and_then(|(_, _, was)| was.as_ref());
+                let ended = PlayEnded::of(
+                    was.map(|was| {
+                        let find = |kind, target| ranked.iter().find(|c| c.kind == kind && c.target == target).map(|c| c.rank);
+                        (find(was.kind, was.target), find(assignment.kind, assignment.target))
+                    }),
+                    assignment.reason,
+                    &bot.last_ran,
+                    me,
+                );
                 self.trace.line(serde_json::json!({
                     "t": now, "bot": place, "team": team,
                     "pos": me.feet.to_array(), "health": me.health,
                     "takes": format!("{:?}", assignment.kind),
                     "reason": assignment.reason,
                     "left": left,
+                    "ended": ended.json(was.map(|was| was.kind), now),
                     "top": top,
                     "mods": [state.mods.aggression, state.mods.risk, state.mods.objective_urgency],
                     "skill": state.skill.skill,
@@ -2194,6 +2207,87 @@ fn bot_facts<'a>(
         held_choke: bot.held_choke,
         in_take,
         shut_landings,
+    }
+}
+
+/// [TR2] Why the play a bot left ended, for the trace's `takes` record (`ended`): the record's `reason` says why the new
+/// play was taken, and `left` held only the play replaced (null after the play's own end or a death).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum PlayEnded {
+    /// The play ended itself (`Bot::end_play`) at this time in this life: the latest play of the bot's `last_ran` since its
+    /// spawn.
+    OwnEnd { play: plays::PlayKind, at: u32 },
+    /// A play of the running play's band beat it by the margin (`team::MARGIN_REASON`).
+    Margin,
+    /// The running play was no longer among the bot's candidates.
+    Dropped,
+    /// The running play was not kept (`team::RAN_OUT_REASON`) and the new play's band is higher than its candidate's.
+    HigherBand,
+    /// The running play was not kept (`team::RAN_OUT_REASON`) while its candidate's band is as high as the new play's: the
+    /// candidate was not free (its slot given to another bot this pass) or its band was lowered by the plays given so far.
+    NotFree,
+    /// A named interrupter suspended the held play (`team::INTERRUPT_REASON`).
+    Interrupt,
+    /// The interrupter is over and the suspended play is taken back (`team::RESUME_REASON`): the interrupter is left.
+    Resumed,
+    /// A play replaced for a reason not listed here (the record's `reason` has it).
+    Other,
+    /// No play since the bot's spawn: a new life after a death.
+    Death,
+    /// No play since the bot's spawn and no death yet: the match's first play.
+    Start,
+}
+
+impl PlayEnded {
+    /// From the play replaced, if any (`ranks`: its candidate's band at this pass, none when it is no candidate, and the new
+    /// play's); the new play's `reason`; the bot's `last_ran` and its place `me`.
+    pub(super) fn of(
+        ranks: Option<(Option<plays::Rank>, Option<plays::Rank>)>,
+        reason: &str,
+        last_ran: &[(plays::PlayKind, u32)],
+        me: &PlaceView,
+    ) -> PlayEnded {
+        match ranks {
+            Some(_) if reason == team::INTERRUPT_REASON => PlayEnded::Interrupt,
+            Some(_) if reason == team::RESUME_REASON => PlayEnded::Resumed,
+            Some(_) if reason == team::MARGIN_REASON => PlayEnded::Margin,
+            Some((None, _)) => PlayEnded::Dropped,
+            Some((Some(left), Some(taken))) if reason == team::RAN_OUT_REASON && taken > left => PlayEnded::HigherBand,
+            Some(_) if reason == team::RAN_OUT_REASON => PlayEnded::NotFree,
+            Some(_) => PlayEnded::Other,
+            None => match last_ran.iter().filter(|&&(_, at)| at >= me.spawned).max_by_key(|&&(_, at)| at) {
+                Some(&(play, at)) => PlayEnded::OwnEnd { play, at },
+                None if me.deaths > 0 => PlayEnded::Death,
+                None => PlayEnded::Start,
+            },
+        }
+    }
+
+    /// The record's field: `why`, the play that ended (`was`, the play replaced, or the one that ended itself) and how long
+    /// before `now` it ended (ms; 0: at this pass).
+    pub(super) fn json(self, was: Option<plays::PlayKind>, now: u32) -> serde_json::Value {
+        let why = match self {
+            PlayEnded::OwnEnd { .. } => "own_end",
+            PlayEnded::Margin => "margin",
+            PlayEnded::Dropped => "dropped",
+            PlayEnded::HigherBand => "higher_band",
+            PlayEnded::NotFree => "not_free",
+            PlayEnded::Interrupt => "interrupt",
+            PlayEnded::Resumed => "resumed",
+            PlayEnded::Other => "other",
+            PlayEnded::Death => "death",
+            PlayEnded::Start => "start",
+        };
+        let (play, at) = match self {
+            PlayEnded::OwnEnd { play, at } => (Some(play), Some(at)),
+            PlayEnded::Death | PlayEnded::Start => (None, None),
+            _ => (was, Some(now)),
+        };
+        serde_json::json!({
+            "why": why,
+            "play": play.map(|p| format!("{p:?}")),
+            "ms_ago": at.map(|at| now.saturating_sub(at)),
+        })
     }
 }
 
@@ -3238,5 +3332,34 @@ mod tests {
             ord_1.0.distance_xz(ord_2.0) >= tuning.aim.combat.grenade_claim_m,
             "two throwers must target distinct spots: {ord_1:?} vs {ord_2:?}"
         );
+    }
+
+    /// [TR2] The trace's `ended` tells each way a play is left: the commander's (an interrupter, a resume, the margin, no
+    /// longer a candidate, a higher band, a candidate not free) and the bot's own (its play's end in this life, a new life
+    /// after a death, the match's first play).
+    #[test]
+    fn the_takes_record_says_why_the_play_before_ended() {
+        let mut me = place_view(2, 0, Vec3::ZERO);
+        me.spawned = 50_000;
+        let replaced = |left, taken, reason| PlayEnded::of(Some((left, taken)), reason, &[], &me);
+        assert_eq!(replaced(Some(Rank::Objective), Some(Rank::Alarm), team::INTERRUPT_REASON), PlayEnded::Interrupt);
+        assert_eq!(replaced(Some(Rank::Alarm), Some(Rank::Objective), team::RESUME_REASON), PlayEnded::Resumed);
+        assert_eq!(replaced(Some(Rank::Objective), Some(Rank::Objective), team::MARGIN_REASON), PlayEnded::Margin);
+        assert_eq!(replaced(None, Some(Rank::Objective), team::RAN_OUT_REASON), PlayEnded::Dropped);
+        assert!(Rank::Alarm > Rank::Objective);
+        assert_eq!(replaced(Some(Rank::Objective), Some(Rank::Alarm), team::RAN_OUT_REASON), PlayEnded::HigherBand);
+        assert_eq!(replaced(Some(Rank::Objective), Some(Rank::Objective), team::RAN_OUT_REASON), PlayEnded::NotFree);
+        assert_eq!(replaced(Some(Rank::Objective), Some(Rank::Objective), "the best play"), PlayEnded::Other);
+        // No play replaced: the latest play that ended in this life ended itself; one of the life before does not count.
+        let ran = [(PlayKind::Trade, 52_000), (PlayKind::Collect, 40_000), (PlayKind::Roam, 51_000)];
+        assert_eq!(PlayEnded::of(None, "the best play", &ran, &me), PlayEnded::OwnEnd { play: PlayKind::Trade, at: 52_000 });
+        let before = [(PlayKind::Collect, 40_000)];
+        assert_eq!(PlayEnded::of(None, "the best play", &before, &me), PlayEnded::Start);
+        me.deaths = 1;
+        assert_eq!(PlayEnded::of(None, "the best play", &before, &me), PlayEnded::Death);
+        let json = PlayEnded::OwnEnd { play: PlayKind::Trade, at: 52_000 }.json(None, 52_300);
+        assert_eq!(json, serde_json::json!({"why": "own_end", "play": "Trade", "ms_ago": 300}));
+        assert_eq!(PlayEnded::Margin.json(Some(PlayKind::Cut), 9_000)["play"], "Cut");
+        assert_eq!(PlayEnded::Death.json(None, 9_000), serde_json::json!({"why": "death", "play": null, "ms_ago": null}));
     }
 }
