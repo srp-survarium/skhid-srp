@@ -55,12 +55,12 @@ class Game(hud.Run):
 
     kit, push, build = hk.Game.kit, hk.Game.push, hk.Game.build
 
-    def life(self, spawned, alive=True, tank=None, replay=False):
+    def life(self, spawned, alive=True, tank=None, replay=False, containers=0):
         """The local player in the life `spawned`; `tank` (on, air ms) the back's oxygen pack, None none."""
         fixed = {13: BANDAGES}
         if tank is not None:
             fixed[3] = (TANK_ID, hk.OXYGEN_VTABLE, {TANK: ("B", tank[0]), AMOUNT: ("I", tank[1])})
-        self.kit(fixed, [])
+        self.kit(fixed, [None] * containers)
         self.emu.mem_write(hk.PLAYER + ALIVE, bytes([alive]))
         self.word(hk.PLAYER + SPAWNED, spawned)
         if replay:
@@ -162,6 +162,14 @@ def kit_rollback(data):
     after = tank_state()
     used = struct.unpack('<H', game.emu.mem_read(tank + 0x292, 2))[0]
     assert (replayed, after, used) == (fresh, (1, 142_000, active[0][2]), 3000), (replayed, after, used)
+    game.emu.mem_write(player + ALIVE, b"\x01")
+    game.input(player, 318000, 1 << 29)
+    assert tank_state()[0] == 0, "direct press turns the active tank off"
+    game.input(player, 318050, 1 << 29)
+    assert tank_state()[0] == 0, "holding the dedicated button toggled twice"
+    game.input(player, 318100, 0)
+    game.input(player, 318150, 1 << 29)
+    assert tank_state()[0] == 1, "pressing the dedicated button again turns the tank on"
     print("ok: Firestation kit rollback, replayed spawn and next tank press match a fresh kit")
 
 
@@ -244,6 +252,16 @@ def main():
     report(ran, f"on_deactivate's chain ran to past its hook, its own first instructions done (stopped at {ours.stopped or 0:#x})")
     builds([("the next match, the same spawn time: the quick key down", (1000, {"tank": (0, 30000)}), None, [], press)])
 
+    # One held item plus five containers: the tank has no numbered key.
+    setting(0)
+    builds([("hidden, dedicated key", (51000, {"tank": (0, 30000), "containers": 5}), None,
+             [(hk.OXYGEN_KEY, hk.DOWN)], nothing | 1 << 29),
+            ("hidden, dedicated key held", None, None, [(hk.OXYGEN_KEY, hk.HOLD)], nothing | 1 << 29),
+            ("hidden, dedicated key released", None, None, [], nothing),
+            ("full, quick key one still uses the pocket", None, None, [(hk.QUICK_USE, hk.DOWN)], nothing | 1 << 14)])
+    setting(1)
+    builds([("hidden, start at spawn", (52000, {"tank": (0, 30000), "containers": 5}), None, [], nothing | 1 << 29),
+            ("hidden, on after spawn", None, (1, 29950), [], nothing)])
     kit_rollback(built)
     print("FAIL" if failed else "pass")
     sys.exit(1 if failed else 0)

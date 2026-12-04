@@ -73,6 +73,10 @@ pub fn on_input(ctx: &mut Context<'_>) -> Flow<ArtefactCarryOnInputExit> {
     let Some(player) = native::player(ctx, native::PlayerSite::Input) else { return Flow::Continue };
     let Some((now, actions)) = native::incoming(ctx) else { return Flow::Continue };
     let before = machine(&player, ctx);
+    if before.tank_pressed(actions) && player.alive() && let Some(inventory) = player.inventory() {
+        inventory.press_tank(now.0);
+    }
+
     // Artifact Hunt (patch 171) first: its take or delivery has the use key's press.
     let hunt = crate::artefact_hunt::input(&player, now.0, before.use_pressed(actions),
                                            before.pressed(actions, DROP));
