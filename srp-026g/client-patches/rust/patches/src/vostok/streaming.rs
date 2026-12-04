@@ -152,25 +152,149 @@ pub fn update_streaming_data(ctx: &Context<'_>, mut record: impl FnMut(Proxy) ->
         (None, None) => 0,
         _ => panic!("the streamable textures' vector"),
     };
+    let mut chunk = Chunk { records: [None; CHUNK], len: 0 };
     for i in 0..count {
         // SAFETY: below the vector's length; its list of records, each live while listed.
         let mut next = unsafe { first.expect("counted").at(i).instances() };
         while let Some(at) = next {
-            // SAFETY: a listed record and its proxy (the native calls it unchecked); the record
-            // is the scene's, written on the render thread only.
-            unsafe {
-                let proxy = at.proxy().expect("a streaming record's proxy");
-                let Read { proxy: answers, marked } = read_proxy(proxy);
-                let made = record(answers);
-                write_floats(at.sphere(), made.sphere);
-                at.last_render_time().write_volatile(made.last_render_time);
-                at.texel_factor().write_volatile(made.texel_factor);
-                at.owner().write_volatile(read(proxy.owner()));
-                if let Some(instance) = marked {
-                    instance.streaming_mark().write_volatile(0);
-                }
-                next = at.next();
+            // SAFETY: a listed record; its `next` (+4) is not one of the fields an update writes.
+            next = unsafe { at.next() };
+            chunk.records[chunk.len] = Some(at);
+            chunk.len += 1;
+            if chunk.len == CHUNK {
+                chunk.update(&mut record);
             }
+        }
+    }
+    chunk.update(&mut record);
+}
+
+/// Records gathered from the lists in their order, updated together so that what each one's
+/// update reads (its proxy, the proxy's object, the object's matrix and surface) is asked of
+/// memory a few records ahead: every one of them is a load that follows the one before, so
+/// one at a time each waits for memory in turn.
+const CHUNK: usize = 256;
+
+/// How many records ahead each step's memory is asked for.
+const AHEAD: usize = 4;
+
+struct Chunk {
+    records: [Option<raw::StreamingTextureInstance>; CHUNK],
+    len: usize,
+}
+
+impl Chunk {
+    /// Each gathered record rewritten in their order, as update_streaming_data's loop does;
+    /// before it, the memory of the records ahead asked for (a prefetch changes no value, and the
+    /// pointers followed for it are ones the update writes none of).
+    fn update(&mut self, record: &mut impl FnMut(Proxy) -> Record) {
+        let n = self.len;
+        let at = |k: usize| self.records[k].expect("a gathered record");
+        for k in 0..n.min(3 * AHEAD) {
+            // SAFETY: a gathered record, live (the lists change on the render thread only).
+            unsafe { ask_proxy(at(k)) };
+        }
+        for k in 0..n {
+            // SAFETY: gathered records, live; the update's own reads and writes are the native's.
+            unsafe {
+                if k + 3 * AHEAD < n {
+                    ask_proxy(at(k + 3 * AHEAD));
+                }
+                if k + 2 * AHEAD < n {
+                    ask_object(at(k + 2 * AHEAD));
+                }
+                if k + AHEAD < n {
+                    ask_fields(at(k + AHEAD));
+                }
+                update_record(at(k), record);
+            }
+        }
+        self.len = 0;
+    }
+}
+
+/// A record rewritten from its proxy: update_streaming_data's loop body.
+///
+/// # Safety
+/// `at` is a listed record, on the render thread.
+unsafe fn update_record(at: raw::StreamingTextureInstance, record: &mut impl FnMut(Proxy) -> Record) {
+    // SAFETY: a listed record and its proxy (the native calls it unchecked); the record is the
+    // scene's, written on the render thread only.
+    unsafe {
+        let proxy = at.proxy().expect("a streaming record's proxy");
+        let Read { proxy: answers, marked } = read_proxy(proxy);
+        let made = record(answers);
+        write_floats(at.sphere(), made.sphere);
+        at.last_render_time().write_volatile(made.last_render_time);
+        at.texel_factor().write_volatile(made.texel_factor);
+        at.owner().write_volatile(read(proxy.owner()));
+        if let Some(instance) = marked {
+            instance.streaming_mark().write_volatile(0);
+        }
+    }
+}
+
+/// Asks memory for the line at `address` (SSE `prefetcht0`: no load, no fault, no value).
+fn ask(address: u32) {
+    // SAFETY: a prefetch reads nothing the program sees and faults on no address.
+    unsafe { core::arch::x86::_mm_prefetch::<{ core::arch::x86::_MM_HINT_T0 }>(address as usize as *const i8) }
+}
+
+/// The record's proxy asked for.
+///
+/// # Safety
+/// `at` is a listed record.
+unsafe fn ask_proxy(at: raw::StreamingTextureInstance) {
+    // SAFETY: the caller's.
+    if let Some(proxy) = unsafe { at.proxy() } {
+        ask(proxy.address());
+    }
+}
+
+/// The proxy's object asked for: a surface's instance (its sphere to its matrix's pointer,
+/// +10h..+53h), a decal's box (+74h..+8Bh).
+///
+/// # Safety
+/// `at` is a listed record.
+unsafe fn ask_object(at: raw::StreamingTextureInstance) {
+    // SAFETY: the caller's; each class's pointer read behind its vtable, as read_proxy does.
+    unsafe {
+        let Some(proxy) = at.proxy() else { return };
+        match read(proxy.vtable()) {
+            raw::image::RENDER_SURFACE_PROXY_VTABLE => {
+                if let Some(instance) = proxy.render_surface().instance() {
+                    ask(instance.address() + 0x10);
+                    ask(instance.address() + 0x53);
+                }
+            }
+            raw::image::DECAL_PROXY_VTABLE => {
+                if let Some(decal) = proxy.decal().decal() {
+                    ask(decal.address() + 0x74);
+                    ask(decal.address() + 0x8B);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// A surface instance's matrix and render surface asked for.
+///
+/// # Safety
+/// `at` is a listed record.
+unsafe fn ask_fields(at: raw::StreamingTextureInstance) {
+    // SAFETY: the caller's; the pointers read as read_proxy reads them.
+    unsafe {
+        let Some(proxy) = at.proxy() else { return };
+        if read(proxy.vtable()) != raw::image::RENDER_SURFACE_PROXY_VTABLE {
+            return;
+        }
+        let Some(instance) = proxy.render_surface().instance() else { return };
+        let matrix = instance.transform() as usize as u32;
+        ask(matrix);
+        ask(matrix + 0x2B);
+        if let Some(surface) = instance.surface() {
+            ask(surface.address() + 0x4C);
         }
     }
 }

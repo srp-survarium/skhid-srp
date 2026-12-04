@@ -100,6 +100,7 @@ pub mod renderer;
 pub mod display;
 pub mod render_stage;
 pub mod probe_tiers;
+pub mod perf;
 pub mod ssao;
 pub mod effect_compile;
 pub mod scaleform_staging;

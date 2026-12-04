@@ -2099,6 +2099,17 @@ vostok::render::shadow_target	texture	0x1C	ptr<vostok::render::res_texture>	a ca
 vostok::render::shadow_target	view	0x18	u32	its depth-stencil view (the clear 0x1736F1, the static draw's binding 0x17389D)
 vostok::render::shadow_loop_frame	stage	0x20	ptr<vostok::render::stage_shadow_direct>	stage_shadow_direct::execute's [esp+20h] in its cascade loops (0x17351F, 0x1736AF, 0x173A6D): the stage
 vostok::render::shadow_loop_frame	scroll	0x34	f32	in the scroll's loop, the cascade's scroll this frame, 3 f32 (0x1735BA..0x1735C6: the last kept origin less this frame's, the copy's constant)
+vostok::render::postprocess_frame	taa	0x13	u8	stage_postprocess::execute's [esp+13h]: 1 while r_antialiasing_method (render options +F0h) is 2, temporal anti-aliasing (sete bl at 0x1B22F4); rewritten after the TAA, at 0x1B3357
+vostok::render::postprocess_frame	final_c	0x318	u8	its copy of the scene view's environment (+118h, copied by 0x2A0D0 at 0x1B23B6 into [esp+110h]), byte +208h: on, the last pass (an aberration effect into $user$albedo and its copy into $user$present, 0x1B33D4..0x1B34E1) runs at any post-process quality (mov al,[esp+318h], 0x1B337D)
+vostok::render::postprocess_frame	final_a	0x324	u8	the environment copy's byte +214h: on, the last pass runs from post-process quality 1 (cmp byte [esp+324h],0 at 0x1B334F)
+vostok::render::postprocess_frame	final_b	0x334	u8	the environment copy's byte +224h: on, the last pass runs from post-process quality 1, after a downsample of $user$present (cmp byte [esp+334h],0 at 0x1B3368)
+vostok::render::postprocess_target_frame	taa	0x1B	u8	postprocess_frame's taa, 8 bytes up: the frame at postprocess.rewrite_target, under the two words pushed for get_rt
+vostok::render::postprocess_target_frame	final_c	0x320	u8	postprocess_frame's final_c, 8 bytes up
+vostok::render::postprocess_target_frame	final_a	0x32C	u8	postprocess_frame's final_a, 8 bytes up
+vostok::render::postprocess_target_frame	final_b	0x33C	u8	postprocess_frame's final_b, 8 bytes up
+survarium::image	render_options_global	0x2260498	obj<vostok::render::render_options_slot>	the render options' global (mov edx,[2260498h], stage_postprocess::execute 0x1B22E5)
+vostok::render::render_options_slot	options	0x0	ptr<vostok::render::render_options>	the render options ([2260498h])
+vostok::render::render_options	post_process_quality	0xDC	u32	r_post_process_quality (renderer-026g.md 10; stage_postprocess::execute reads it at 0x1B2365 and 0x1B3344)
 survarium::movement_speed_frame	minimal	0x8	f32	base_player::movement_speed by EBP: the minimal speed ratio (0x2F0980 on the player +190h, stored at 0x2DBB89 over the player argument)
 survarium::movement_speed_frame	posture	0xC	u32	its second argument: 0 standing, else crouched (0x2F0980 picks the crouch_* states for it; ignored for the mode 3)
 survarium::movement_speed_frame	mode	0x10	u32	its third: 3 the sprint (0x2F0980 returns sprint_fwd whatever the posture); overwritten at 0x2DBB9A with the desired ratio
@@ -2246,3 +2257,4 @@ survarium::network_client	local_index	0x1F1C44	u8	the local player's place, 0xFF
 survarium::image	process_player_left_match	0x27C690	u32	network_client::process_player_left_match, the 0xEA handler: ESI the client, the reader on the stack; it leaves by its ret 4 or tail jumps (0x27C6C0 to 0x27C1F0, 0x27C774 to close_current_match through vtable +58h), so patch 278 calls it by hand (vostok world_load.rs player_left_match)
 survarium::pvp_match	animations	0x19238	ptr<survarium::animations_registry>	the registry used for the match's kit players and rules, retained by the constructor and late join
 survarium::item_modifier	id	0x0	u32	build_modifier_object reads the id before looking up the modification or defect; the state byte follows at +4
+vostok::render::res_render_output	sync_interval	0xE8	u32	the sync interval of the Present being made: present writes it (0x3CF8F9, 1 when its argument, r_vsync or the scene's flag, is set, else 0) right before render_output.present, then passes EAX, the same, to IDXGISwapChain::Present

@@ -4037,3 +4037,6 @@ va	status	ref_021d	name
 0x00288c80	inferred-high		survarium::lobby_menu::sell_ok_clicked
 0x002a6010	inferred-high		survarium::lobby_menu::profile_changed
 0x00392530	inferred-high		vostok::animation::mixing::n_ary_tree::find_object_holder [descriptive]
+0x0002a0d0	inferred-medium		vostok::render::environment::operator= [descriptive]
+0x001191a0	inferred-medium		vostok::intrusive_ptr<vostok::render::res_texture>::release [descriptive]
+0x003a1830	inferred-medium		vostok::animation::mixing::n_ary_tree::emit_lexeme_ended_events [descriptive]
