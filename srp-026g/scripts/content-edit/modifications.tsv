@@ -90,7 +90,7 @@ modifications	kind	value	op	drop_weight
 1403	parameters/srp_blast_damage_modifier	-0.12	1	8
 1404	parameters/srp_blast_damage_modifier	-0.15	1	6.4
 1412	parameters/srp_quiet_steps_modifier	0.1	1	10
-1413	parameters/srp_quiet_steps_modifier	0.125	1	8
+1413	parameters/srp_quiet_steps_modifier	0.12	1	8
 1414	parameters/srp_quiet_steps_modifier	0.15	1	6.4
 1422	parameters/srp_grenade_throw_time_modifier	-0.06	1	10
 1423	parameters/srp_grenade_throw_time_modifier	-0.08	1	8

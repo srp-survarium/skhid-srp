@@ -499,7 +499,7 @@ pub struct Terms {
     /// median floor top-up, and end-of-match drops (`SRP_PVB_MIN_ACTIONS`, default 8; 0 disables).
     pub pvb_min_actions: u32,
     /// Probability a qualifying PvB match rolls the end-of-match drop table
-    /// (`SRP_PVB_DROP_CHANCE`, default 0.75).
+    /// (`SRP_PVB_DROP_CHANCE`, default 1).
     pub pvb_drop_chance: f64,
     /// Maximum reward-table level used for PvB (`SRP_PVB_MAX_REWARD_LEVEL`, default 11).
     pub pvb_max_reward_level: u16,
@@ -513,7 +513,7 @@ impl Terms {
     /// `SRP_REPUTATION_RATE` (default 180),
     /// `SRP_BALANCE_RATED_PLAYERS` (default 4), `SRP_PVB_PAY` (default
     /// 0.35), `SRP_PVB_FINISH_SILVER` (default 20,000), `SRP_PVB_MIN_ACTIONS`
-    /// (default 8), `SRP_PVB_DROP_CHANCE` (default 0.75),
+    /// (default 8), `SRP_PVB_DROP_CHANCE` (default 1),
     /// `SRP_PVB_MAX_REWARD_LEVEL` / `SRP_PVB_MAX_DROP_LEVEL` (default 11),
     /// the weights srp's matches are made with, srp's kill
     /// ([`pay::SRP_KILL`]) and the flat silver for staying to the end
