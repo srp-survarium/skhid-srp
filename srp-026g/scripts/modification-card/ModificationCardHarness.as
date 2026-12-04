@@ -51,6 +51,7 @@ package
       private var window:*;
 
       private var rowCardWidth:Number;
+
       private var panelOrigin:Point;
 
       private var failures:Array = [];
@@ -309,6 +310,7 @@ package
                   window.y = 300;
                   break;
                case 9:
+                  domain.getDefinition("survarium.controls.PlayerInfo").genericMoney = 1000;
                   new (C("survarium.data.PropertiesDescriptor"))("properties").setPropertiesDictionary(
                      [{prop_id:1,prop_name:"Damage",modifier_type:1,direction:1}]);
                   domain.getDefinition("survarium.data.ItemRolls").kinds[String(RIFLE)] = "1";
@@ -316,11 +318,27 @@ package
                   kinds.prop["1"] = "1";
                   kinds.icon["1"] = "0";
                   kinds.values["1"] = "0.03 0.04 0.05";
+                  var callType:Class = C("scaleform.clik.events.ButtonEvent");
+                  var recorded:Object = domain.getDefinition("HarnessExternal").lastArguments;
+                  var displayOnly:Object = modifier(0,"Reload speed +3%");
+                  delete displayOnly.id;
+                  window.updateModifiers({regular_cost:200,modifiers:[modifier(2002,"Damage +3%"),displayOnly]});
+                  window.modifiersList.selectedIndex = 1;
+                  window.btnAccept.dispatchEvent(new callType(callType.CLICK));
+                  expect("a display-only row sends its native index",recorded.reroll_item_modifier[1] === uint(1),String(recorded.reroll_item_modifier[1]));
                   window.updateModifiers({regular_cost:200,premium_cost:0,reroll_time:0,modifiers:[
                      modifier(2002,"Damage +3%"),modifier(2042,"Reload speed +3%"),modifier(2072,"Accuracy +3%")]});
                   window.modifiersList.selectedIndex = 0;
+                  var preview:Object = domain.getDefinition("survarium.item.RerollPreview");
+                  var weights:Array = domain.getDefinition("survarium.data.RollRows").rows;
+                  checkUpgradeReroll(preview,weights);
+                  for(var bonus:int = 2002; bonus <= 2004; bonus++)
+                     weights.push({id:bonus,kind:1,weight:1,prop:1,icon:0,value:String((bonus-1999)/100)});
+                  preview.take([{place:preview.START,nickname:"S20000000700000000000000c80"}]);
                   panelOrigin = possibleOrigin();
-                  window.updateReroll([modifier(2003,"Damage +4%"),modifier(2004,"Damage +5%")]);
+                  var click:Class = C("scaleform.clik.events.ButtonEvent");
+                  window.btnAccept.dispatchEvent(new click(click.CLICK));
+                  expect("reroll sends the selected modifier ID",recorded.reroll_item_modifier[1] === uint(0x80000000 | 2002),String(recorded.reroll_item_modifier[1]));
                   wait = 40;
                   break;
                case 10:
@@ -337,7 +355,7 @@ package
                      rowSizes.push(size(rowBounds));
                      expect("offer " + k + " drawn in the window",offerRow.visible && Object(offerRow).data != null && inside.containsRect(rowBounds),size(rowBounds) + " | window " + size(inside));
                   }
-                  expect("the two apart",rows.numChildren == 2 && !rows.getChildAt(0).getBounds(stage).intersects(rows.getChildAt(1).getBounds(stage)),rowSizes.join(" / "));
+                  expect("the two apart",rows.numChildren == 2 && rows.getChildAt(0).getBounds(stage).bottom <= rows.getChildAt(1).getBounds(stage).top + 0.5,rowSizes.join(" / "));
                   expect("nothing chosen yet: Choose off",!window.btnAccept.enabled,String(window.btnAccept.enabled));
                   trace("MODCARD shot two");
                   wait = 600;
@@ -349,7 +367,17 @@ package
                   var called:int = External.calls.length;
                   var ButtonEventClass:Class = C("scaleform.clik.events.ButtonEvent");
                   window.btnAccept.dispatchEvent(new ButtonEventClass(ButtonEventClass.CLICK));
-                  expect("Choose sends its place",External.calls.slice(called).indexOf("modifier_choosed") >= 0,External.calls.slice(called).join(","));
+                  expect("choice sends the same modifier ID and selected offer",External.lastArguments.modifier_choosed[1] === uint(0x80000000 | 2002) && External.lastArguments.modifier_choosed[2] == 1,String(External.lastArguments.modifier_choosed));
+                  expect("choice sends immediately",External.calls.slice(called).indexOf("modifier_choosed") >= 0,External.calls.slice(called).join(","));
+                  expect("Choose keeps Possible modifiers in place",possibleOrigin().equals(panelOrigin),possibleOrigin() + " from " + panelOrigin);
+                  expect("choice returns to reroll without gears",window.rerollContainer.visible && !window.wheels.visible && window.modifiersList.dataProvider[0].id == 2004,String(window.modifiersList.dataProvider[0].id));
+                  window.updateReroll([modifier(2003,"Damage +4%"),modifier(2004,"Damage +5%")]);
+                  expect("older paid reply leaves newer choice visible",window.rerollContainer.visible,String(window.rerollContainer.visible));
+                  window.modifiersList.selectedIndex = 0;
+                  window.btnAccept.dispatchEvent(new ButtonEventClass(ButtonEventClass.CLICK));
+                  expect("second roll works before any acknowledgement",window.modifiersList2.visible && !window.wheels.visible,String(window.modifiersList2.visible));
+                  window.btnCancel.dispatchEvent(new ButtonEventClass(ButtonEventClass.CLICK));
+                  expect("Cancel keeps Possible modifiers in place",window.rerollContainer.visible && possibleOrigin().equals(panelOrigin),possibleOrigin() + " from " + panelOrigin);
                   window.parent.removeChild(window);
                   break;
                default:
@@ -362,6 +390,33 @@ package
             removeEventListener(Event.ENTER_FRAME,this.tick);
             finish("fail: step " + (step - 1) + ": " + err + " " + err.getStackTrace());
          }
+      }
+
+      // Item 91 from the reported session, immediately after its donor upgrade.
+      // These are the nine rows of its three eligible kinds in the game's RollRows.
+      private function checkUpgradeReroll(preview:Object, weights:Array) : void
+      {
+         var count:int = weights.length;
+         var masks:Object = domain.getDefinition("survarium.data.ItemRolls").kinds;
+         masks["1821"] = "13 14 18";
+         var ids:Array = [1001,1003,1004,1022,1023,1024,1062,1063,1064];
+         var values:Array = [3,4,5,15,20,25,-0.1,-0.12,-0.15];
+         for(var i:int = 0; i < ids.length; i++)
+         {
+            var group:int = int(i / 3);
+            weights.push({id:ids[i],kind:[13,14,18][group],prop:[6,8,15][group],icon:[0,2,6][group],
+               weight:[10000,8000,6400][i % 3],value:String(values[i])});
+         }
+         preview.take([{place:preview.START,nickname:"S20000005b82f2c5b2000000000"}]);
+         var item:Object = {itemId:91,dictId:1821,modifiers:[{id:1001,state:0}]};
+         expect("missing native ID cannot draw an upgrade on a reroll",
+            preview.reroll(item,0) == null && preview.state(91).seed == 0x82f2c5b2,"cursor");
+         var offers:Array = preview.reroll(item,1001);
+         expect("upgraded item rerolls into the three server choices and values",offers && offers.length == 3 &&
+            offers[0].id == 1024 && offers[0].props[0].prop_value == 25 &&
+            offers[1].id == 1062 && offers[1].props[0].prop_value == -0.1 &&
+            offers[2].id == 1003 && offers[2].props[0].prop_value == 4,String(offers));
+         weights.splice(count);
       }
 
       // A modification as the exe gives the window one (0x229FD0): its id, icon and line.

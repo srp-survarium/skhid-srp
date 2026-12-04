@@ -28,6 +28,9 @@ package survarium.messages
    import survarium.constants.MatchMakingState;
    import survarium.constants.MoneyType;
    
+   import survarium.data.IconContainer;
+   import survarium.item.ModificationRolls;
+   import survarium.item.RerollPreview;
    public class MessageCraftItem extends MessageAccept
    {
       
@@ -390,8 +393,16 @@ package survarium.messages
       // successfully after combining two items is unnecessary text", "since it is always succesful"): the
       // upgraded item and its new modification, no result text and no panel for one; the modification's
       // row moves up to where the panel began. A refused upgrade (CraftResult.FAILED) closes the window.
+      // Replies may arrive after Continue opened the next craft on this weapon.
+      public function acceptsResult(id:uint) : Boolean
+      {
+         return parent && this.dragItemSlot1.data && (!id || id == this.dragItemSlot1.data.itemId) &&
+            (this.dragItemSlot3.visible || this.wheels.visible);
+      }
+
       public function fillCraftedItem(craftedItem:Object, result:int, newModifier:Object) : void
       {
+         var alreadyShown:Boolean = this.dragItemSlot3.visible;
          this.dragItemSlot3.data = craftedItem;
          this.dragItemSlot3.visible = true;
          this.dragItemSlot1.visible = this.dragItemSlot2.visible = false;
@@ -404,9 +415,12 @@ package survarium.messages
          btnCancel.visible = false;
          btnAccept.x = (width - btnAccept.width) / 2;
          btnAccept.label = LocalizationData.getName("btn_craft_accept");
-         var up:Number = Math.max(0,Math.min(this.labelNewModifier.y,this.newModiferRenderer.y) - this.rerollContainer.y);
-         this.labelNewModifier.y -= up;
-         this.newModiferRenderer.y -= up;
+         var up:Number = alreadyShown ? 341 - this.background.height : Math.max(0,Math.min(this.labelNewModifier.y,this.newModiferRenderer.y) - this.rerollContainer.y);
+         if(!alreadyShown)
+         {
+            this.labelNewModifier.y -= up;
+            this.newModiferRenderer.y -= up;
+         }
          this.background.height = 341 - up;
          this.updateLayout();
          this.lockWindow(false);
@@ -475,11 +489,29 @@ package survarium.messages
          {
             ExternalInterface.call("craft_item",this.dragItemSlot1.data.itemId,this.dragItemSlot2.data.itemId,uint(MoneyType.REGULAR));
             trace("craft_item",this.dragItemSlot1.data.itemId,this.dragItemSlot2.data.itemId);
-            this.lockWindow(true);
+            var main:ItemData = this.dragItemSlot1.data as ItemData;
+            var offers:Array = RerollPreview.upgrade(main);
+            if(offers)
+            {
+               var result:ItemData = main.clone();
+               var mod:Object = offers[0];
+               var factory:ItemFactory = new ItemFactory();
+               factory.fillModifierDescription(mod);
+               result.modifiers = main.modifiers ? main.modifiers.concat([mod]) : [mod];
+               result.rank = main.rank + 1;
+               var display:Object = {icon:IconContainer.getInstance("modifiers").getIcon(mod.icon),label:mod.textValue};
+               ModificationRolls.withRange(display,mod);
+               RerollPreview.sent(main.itemId,_regularCost,this.dragItemSlot2.data.itemId,mod);
+               this.fillCraftedItem(result,1,display);
+            }
+            else
+            {
+               this.lockWindow(true);
+            }
             return;
          }
       }
-      
+
       // The result had one button, "Ready", which closed the window. It has
       // two: Exit (Cancel, which the lobby wires to close it, as Ready did)
       // and Continue (the Ready button: the window again, for the same item,

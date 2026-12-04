@@ -920,9 +920,8 @@ pub fn reroll(
     account: &mut Account,
     item_id: u32,
     modification: u32,
-    rng: &mut Rng,
 ) -> Result<Rerolled, ItemError> {
-    reroll_by(Modifications::shared(), account, item_id, modification, rng)
+    reroll_by(Modifications::shared(), account, item_id, modification)
 }
 
 /// [`reroll`] by the modifications `table`.
@@ -931,7 +930,6 @@ fn reroll_by(
     account: &mut Account,
     item_id: u32,
     modification: u32,
-    rng: &mut Rng,
 ) -> Result<Rerolled, ItemError> {
     let item = account
         .item(item_id)
@@ -958,12 +956,14 @@ fn reroll_by(
     if price > account.generic_money {
         return Err(ItemError::NotEnoughMoney);
     }
+    let cursor = modifications::ItemRoll(item.roll_seed);
     let choices = table
-        .reroll_choices(item.dict_id, &held, modification, rng)
+        .seeded_offers(cursor, item.dict_id, &held, Some(modification))
         .ok_or(ItemError::Reroll("nothing to offer for the item"))?;
     account.generic_money -= price;
     let item = account.item_mut(item_id).expect("the item was found above");
     item.reroll.modification = modification;
+    item.roll_seed = cursor.next().0;
     item.reroll.offer = Some((modification, choices));
     Ok(Rerolled {
         choices,
@@ -1048,7 +1048,6 @@ pub fn craft(
     item_id: u32,
     donor_item_id: u32,
     queued: bool,
-    rng: &mut Rng,
 ) -> Result<Crafted, &'static str> {
     if item_id == donor_item_id {
         return Err("an item is its own donor");
@@ -1085,8 +1084,10 @@ pub fn craft(
     // a modification: the one rolled here. [srp, 2026-10-23] With nothing
     // left that may roll (every type held; none on live data, `armor.tsv`'s
     // masks) no upgrade is made and nothing is taken.
+    let cursor = modifications::ItemRoll(item.roll_seed);
     let modification = table
-        .roll(dict_id, &held, rng)
+        .seeded_offers(cursor, dict_id, &held, None)
+        .map(|offer| offer.ids()[0])
         .ok_or("nothing left to roll for the item")?;
 
     account.generic_money -= price;
@@ -1094,6 +1095,7 @@ pub fn craft(
         .inventory
         .retain(|item| item.item_id != donor_item_id);
     let item = account.item_mut(item_id).expect("the item was found above");
+    item.roll_seed = cursor.next().0;
     item.modifications.push((modification, false));
     bump_kits_wearing(account, item_id);
     account.sync_kits();

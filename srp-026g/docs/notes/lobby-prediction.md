@@ -1,0 +1,111 @@
+# Lobby actions shown at once (prediction)
+
+The rules the movie, the server and the tests follow. Owner, 2026-11-09: waiting 100-200 ms
+for each lobby action (buy, take off equipment, ...) "feels horrible"; the client does the
+checks and shows the result at once, and goes back if the server says no. Independent of the
+Rust networking stages (`PLAN-RUST-CLIENT.md` T4-T8). Action prediction uses the existing transport.
+Code: `Guesses` (the state: the server's, the guesses, their answers), `LocalPlayerProfile` (the
+senders, the drawing, `answerTake`), `Relocation.placed`, the server's `action_answer`
+(`lobby.md` §2.16.8) and `rules::relocate`; checks: `scripts/lobby-prediction/check.sh`, the
+lobby server's `prediction_tests`, the session rules' tests.
+
+- **Before:** the movie sends a request through the exe and changes nothing until the server
+  pushes the new state (`89` inventory, `87` account and kits, `8B` money); a refusal is `84 <op>`
+  and the same pushes. Only a paperdoll drop showed its item at once (`ItemDragSlot._isTemponary`).
+  The exe also locks the panel a request comes from until the server's answer
+  (`set_ui_element_lock_state` 0x229400: the paper doll for a move, the shop for a buy, the
+  inventory for a sale), so the next action waited for the answer as well.
+- **Authority:** the server, as now. The movie only shows its guess before the answer; what the
+  server pushes is always what is finally shown.
+- **Who guesses:** the lobby movie, from the server's state, after the checks it already runs
+  before it sends (slot fits, money, ...). An action its checks refuse is not sent, as now. Its
+  prices are the ones its dialogs show.
+- **Predicted:**
+  - item moves of the shown kit's items that are no stack (put on, take off, onto a taken slot,
+    the two weapons changing places), every move of the request; a guess is the server's rule
+    (`rules::relocate`): the item leaves every slot it was in, a slot it goes into is emptied first
+    (its item back to the inventory); not covered slots (a suit): the server's kit puts them right;
+  - a buy (the buy dialog's OK, `MessageAsk`): into the inventory (any item; a stack's units added
+    to the stack owned, else a new stack), or an item that is no stack into a kit slot; its cost
+    (the dialog's price a step, times the steps) off the silver;
+  - a sale (`MessageAskSell`, the inventory's Sell all): the item out of the inventory and off the
+    kit, or a stack's units taken off it; its pay (the dialog's) on the silver.
+- **Not predicted:** stacks moved into the kit (ammo, pockets: below), a stack bought into a slot
+  (that is the ammo panel's request), bundles. Skills: the skills window already shows the points
+  set at once (its buttons off until the answer); a reset's effects (stats, pockets, carry, slots)
+  are the exe's, worked out from the server's skills, so a guess would show the tree reset with the
+  old stats. Autobuy: its box is the click; the server's answer sets the same. The active kit: the
+  movie never has the other kits' items (`setup_player_profiles` gives names and levels;
+  `profile_changed` 0x2A6010 only sends `49 02`, the kit is drawn at its ack). Never:
+  drop cards, premium offers, renames, name checks (their result is the server's draw or
+  unknown to the client). There is no repair (`47 03` is refused).
+- **Stacks, why not:** the ammo panel's request (`apply_profile_items` 0x2A5850) goes out at every
+  ammo or pocket drag and swap (`AmmoShareLite.updateElement`, `swapElements`) as well as its
+  Accept, all through `setAmmo`. The exe puts first a take-off of every ammo and pocket slot its own
+  copy of the kit holds (the server's last), so a second quick change is built on an older kit.
+  The movie cannot send the list itself through `relocate_item` (0x288D60) instead: that drops
+  every row whose item id the exe's own inventory lacks (the panel's rows of a stack not owned, id
+  0, the rounds to buy), sends `count_in_inventory` 1 (the rounds wanted in all are lost) and adds
+  take-offs from its own kit (re-kit `abi_inputs.tsv`). So a stack's change waits for its answer,
+  its panel locked by the exe, as before.
+- **The exe's lock:** the exe locks the panel inside the call that sends the request; right after
+  a guessed request the movie unlocks it again (the root's `set_ui_element_lock_state(element,
+  false)`): the paper doll after a move, the shop after a buy (and the paper doll after one into a
+  slot), the inventory after a sale. A request not guessed keeps the exe's lock.
+- **Moves built on an older kit:** the exe adds take-offs to a move from its own copy of the kit
+  (the items a suit covers, the pockets over their count; `relocate_item`), the server's last. With
+  the panel usable at once, such a take-off may name an item a move still waiting for its answer
+  took off already: the server takes a take-off of an item worn nowhere as done, nothing changed
+  (`rules::relocate`); one of an item worn in another slot is still refused.
+- **A bought item is usable at once** (the owner's, 2026-11-09: no waiting for its id): it can be
+  moved, put on, sold again before the server has named it. Its id is the movie's (from
+  0x70000000 up: above any the server gives, an int as the movie keeps ids) until the buy's
+  answer; a move or sale of it is shown at once and held, then sent with the server's id: the
+  item of the bought dict id that the server's inventory has at that answer and had not at the one
+  before, in id order (a stack: the stack of its dict id, new or not). The held requests go in the
+  order they were made, each with its own mark. A buy the server refused (no new item) drops the
+  requests held for its item, and their guesses with it. The ammo panel's rows name a stack the
+  movie bought by guess as item 0 (the server takes a stack by its dict id then).
+- **The mark:** right after a guessed request the movie asks `3B` at 2 097 500 000. The server
+  takes a client's requests in the order sent, so its answer, one `91` row `K1;1`, comes after the
+  request's pushes or its `84` (all on the lobby's ordered channel). The mark is the movie's own
+  request, so an exe that sends nothing (no move while a match is found) still gets the answer.
+- **What is shown:** the kit, the inventory and the silver, each the server's with every guess not
+  yet answered made again on it, in order. The guesses are made again on the server's state as it
+  was at the last answer (or its latest while no guess waits), never on a push that came between:
+  such a push may hold some of the waiting requests already, and a buy or a sale made again on it
+  would show twice. A push that comes while guesses wait is kept and shown at the next answer. A
+  burst of clicks never shows an older state in between.
+- **Reset:** every lobby sign-in (a first one or a reconnect) ends with `K1;0`: the movie drops
+  every guess (held ones too) and shows the server's state. Nothing is reset by time.
+- **Presets:** the presets list is asked again for the server's kit only, not for a guess.
+- **A sold upgrade:** the exe's sale ack (`on_item_sold`) is answered from the server's last
+  inventory, the item it names being off the list already.
+- **Old movies:** none (one supported client version); the server and the movie ship in the same
+  release. A `K1` row reaches no other window (`PlayerRanking.fillPlayers` takes it first).
+
+### Rerolls and pending changes
+
+Each inventory instance owns a persistent 32-bit cursor. Creating the item initializes
+it, and migration 29 initializes existing items. Sign-in sends the cursor, current
+silver price and paid-offer status of eligible items in S2 ranking rows. A W2
+row identifies the item of a following native dialog response. Opening a dialog,
+reconnecting and choosing a paid option preserve the cursor.
+
+A paid reroll or donor upgrade advances the cursor once using unsigned 32-bit
+arithmetic. Both peers compute next(s) = 1664525 × s + 1013904223 modulo 2³².
+They draw from the same modifiers, sorted by ID, excluding defaults and occupied
+kinds. The draw's working state starts at s XOR 0xa511e9b3. Each choice advances
+it and takes a ticket modulo the sum of the eligible weights. Later choices prefer
+kinds the offer has not used. Spending and the cursor advance are committed together.
+A refusal preserves the server's cursor. Ordered marks reconcile rapid clicks.
+A previously paid offer survives closing the dialog or reconnecting.
+
+The native modifier-object builder (0x229A40) adds the source record's ID to
+the movie row just after creating the object. Inventory, donor results, reroll
+windows and offered rows all use it. The movie sends that ID back for a
+predicted row. A display-only row uses its native slot index and waits for
+the authoritative offer. A reroll requests up to three distinct bonuses. A donor upgrade requests one.
+
+The clock by the balance is visible while predicted changes await their ordered marks.
+Hovering explains that unconfirmed changes can be undone.

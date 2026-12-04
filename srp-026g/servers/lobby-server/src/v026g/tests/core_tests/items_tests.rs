@@ -714,6 +714,30 @@ fn a_scope_is_refused_while_the_game_data_has_no_modules_table() {
 }
 
 #[test]
+fn reopening_keeps_the_item_cursor_and_payment_advances_it_once() {
+    use survarium::v026g::{lobby::REROLL_PREVIEW, modifications::ItemRoll};
+    let mut world = World::new();
+    let alice = world.connect("Alice");
+    world.change(alice, |account| account.generic_money = 100_000);
+    let rifle = give(&mut world, alice, "ak_74m", &[2000, 2010]);
+    let seed = ItemRoll(world.account(alice).item(rifle).unwrap().roll_seed);
+    world.ask(alice, request::ranking(REROLL_PREVIEW, 1));
+    world.take(alice);
+    for _ in 0..2 {
+        world.ask(alice, ask::open_reroll(rifle));
+        let opened = world.take(alice);
+        let Decoded::EloList(rows) = &opened[0] else { panic!("{opened:?}") };
+        assert!(rows[0].0.starts_with(&format!("W2{rifle:08x}{:08x}", seed.0)));
+    }
+    for _ in 0..2 {
+        world.ask(alice, ask::reroll(rifle, 2010, false));
+        world.take(alice);
+        assert_eq!(world.account(alice).item(rifle).unwrap().roll_seed, seed.next().0);
+    }
+
+}
+
+#[test]
 fn a_modification_is_rerolled_and_chosen() {
     let mut world = World::new();
     let alice = world.connect("Alice");

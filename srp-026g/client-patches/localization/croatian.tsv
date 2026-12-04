@@ -4160,6 +4160,7 @@ st_srp_lobby_basement	Podrum
 st_srp_lobby_bunker	Bunker
 st_srp_lobby_hangar	Hangar
 st_srp_lobby_room	Soba
+st_srp_lobby_sync_pending	Sinkronizacija s poslužiteljem. Nepotvrđene promjene mogu biti poništene.
 st_srp_lobby_title	Predvorje
 st_srp_login_account_hint	Račun se stvara pri prvoj prijavi
 st_srp_login_ban_ends	Završava %1$s (za %2$s).

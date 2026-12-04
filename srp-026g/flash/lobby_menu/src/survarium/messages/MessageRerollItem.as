@@ -27,6 +27,9 @@ package survarium.messages
    import survarium.data.IconContainer;
    import survarium.data.LocalizationData;
    import survarium.item.ModificationRolls;
+   import survarium.item.ItemFactory;
+   import survarium.item.RerollPreview;
+   import survarium.player.LocalPlayerProfile;
    import survarium.item.PossibleModifiers;
    import survarium.constants.MoneyType;
    import survarium.constants.RerollChoice;
@@ -99,7 +102,9 @@ package survarium.messages
       protected var _itemId:uint = 0;
       
       protected var _modifierSelection:*;
-      
+
+      private var _preview:Array;
+      private var _ready:Boolean;
       public function MessageRerollItem()
       {
          trace("MessageRerollItem",this.modifiersList,this.modifiersList2,this.checkBoxRegularCost,this.checkBoxPremiumCost,this.wheels,this.rerollContainer,this.buttonReroll,this.buttonCraft);
@@ -108,6 +113,7 @@ package survarium.messages
       
       override protected function cleanUp(event:Event = null) : void
       {
+         this._preview = null;
          // closed under the pointer (Enter, Esc): its card goes with it
          dispatchEvent(new Event(HIDE_CARD,true));
          if(this._possible)
@@ -166,7 +172,8 @@ package survarium.messages
          btnAccept.enabled = false;
          if(_data)
          {
-            this.lockWindow(true);
+            this.wheels.visible = this.lockBackground.visible = false;
+            this.wheels.playAnimation(false);
             TextFieldEx.setVerticalAlign(this.decriptionLabel,TextFieldEx.VALIGN_CENTER);
             trace("in:data::",this.labelText,this.labelChooseModifier,this.decriptionLabel,this.buttonCraft,this.buttonReroll,this.checkBoxRegularCost,this.checkBoxPremiumCost,this.sellerIcon);
             this.labelText.text = LocalizationData.getName("item_modification");
@@ -217,11 +224,33 @@ package survarium.messages
             this.modifiersList2.addEventListener(MouseEvent.ROLL_OUT,this.onListOut);
             this.modifiersList2.addEventListener(IndexEvent.INDEX_CHANGE,this.checkAcceptButton);
             this.setChooseReollOptionState(false);
+            var cursor:Object = RerollPreview.state(_itemId);
+            if(cursor)
+            {
+               _rerollCost = cursor.cost;
+               this._price.cost = _rerollCost;
+               this._ready = !cursor.paid;
+               if(cursor.mods) this.showModifiers({regular_cost:_rerollCost,modifiers:cursor.mods});
+               if(cursor.choices)
+               {
+                  this.modifiersList.selectedIndex = cursor.index;
+                  this._preview = cursor.choices;
+                  this.displayOffer(this._preview);
+               }
+            }
          }
          this.checkAcceptButton();
       }
       
       public function updateReroll(newModifiers:Array) : void
+      {
+         var self:MessageRerollItem = this;
+         if(RerollPreview.defer(_itemId,function():void { if(self.parent) self.updateReroll(newModifiers); })) return;
+         this._preview = newModifiers;
+         this.displayOffer(newModifiers);
+      }
+
+      private function displayOffer(newModifiers:Array) : void
       {
          this.lockWindow(false);
          var selectedModifier:uint = (this.modifiersList.selectedIndex);
@@ -240,7 +269,16 @@ package survarium.messages
       
       public function updateModifiers(rerollData:Object) : void
       {
+         var self:MessageRerollItem = this;
+         if(RerollPreview.defer(_itemId,function():void { if(self.parent) self.showModifiers(rerollData); })) return;
+         this.showModifiers(rerollData);
+      }
+
+      private function showModifiers(rerollData:Object) : void
+      {
+         this._ready = true;
          trace("modifiersToRerollUpgrade",rerollData);
+         this._preview = null;
          closable = true;
          Util.logObject(rerollData);
          if(!this.rerollContainer.visible)
@@ -311,7 +349,7 @@ package survarium.messages
                btnAccept.enabled = false;
                return;
             }
-            btnAccept.enabled = this._rerollCost <= PlayerInfo.genericMoney;
+            btnAccept.enabled = this._ready && this._rerollCost <= PlayerInfo.genericMoney;
          }
          else
          {
@@ -460,6 +498,14 @@ package survarium.messages
          }
       }
       
+      // The native menu accepts a tagged ID for predicted rows, or the stock slot
+      // index when the source has supplied display data alone.
+      private static function modifierArgument(id:uint, slot:uint) : uint
+      {
+         if(id == 0) return slot;
+         return 0x80000000 | id;
+      }
+
       override protected function onMessageAccept(event:ButtonEvent = null) : void
       {
          if(!btnAccept.enabled)
@@ -472,15 +518,58 @@ package survarium.messages
          {
             modifierIndex = selectedModifier;
             trace("reroll_item_modifier",uint(_data.itemId),uint(modifierIndex));
-            ExternalInterface.call("reroll_item_modifier",_data.itemId,modifierIndex,uint(MoneyType.REGULAR));
+            var old:uint = this.modifiersList.dataProvider[modifierIndex].id;
+            this._preview = RerollPreview.reroll(_data,old);
+            ExternalInterface.call("reroll_item_modifier",_itemId,modifierArgument(old,modifierIndex),uint(MoneyType.REGULAR));
             closable = false;
-            this.lockWindow(true);
+            if(this._preview)
+            {
+               var formatter:ItemFactory = new ItemFactory();
+               for each(var offered:Object in this._preview) formatter.fillModifierDescription(offered);
+               var cursor:Object = RerollPreview.state(_itemId);
+               cursor.choices = this._preview;
+               cursor.index = modifierIndex;
+               RerollPreview.sent(_itemId,this._rerollCost);
+               this.displayOffer(this._preview);
+            }
+            else
+            {
+               this._ready = false;
+               this.checkAcceptButton();
+            }
          }
          else
          {
-            ExternalInterface.call("modifier_choosed",uint(_data.itemId),uint(selectedModifier),uint(this.modifiersList2.selectedIndex));
-            this.lockWindow(true);
+            this.choose(this.modifiersList2.selectedIndex);
          }
+      }
+
+      private function choose(index:int) : void
+      {
+         var slot:int = this.modifiersList.selectedIndex;
+         if(slot < 0 || !this._preview) return;
+         var old:uint = this.modifiersList.dataProvider[slot].id;
+         ExternalInterface.call("modifier_choosed",_itemId,modifierArgument(old,slot),uint(index));
+         var cursor:Object = RerollPreview.state(_itemId);
+         if(!cursor || !old)
+         {
+            this._preview = null;
+            btnAccept.enabled = false;
+            return;
+         }
+         var mods:Array = [];
+         for each(var m:Object in _data.modifiers)
+         {
+            if(m.isDefault) continue;
+            mods.push(m.id == old && index != RerollChoice.KEEP_OLD ? this._preview[index] : m);
+         }
+         cursor.paid = false;
+         cursor.choices = null;
+         cursor.mods = mods;
+         RerollPreview.sent(_itemId,0);
+         this.showModifiers({regular_cost:_rerollCost,modifiers:mods});
+         this.modifiersList.selectedIndex = slot;
+         this.checkAcceptButton();
       }
 
       // While the offered ones are shown the game's Cancel button (the stock label MessageAccept sets)
@@ -497,8 +586,7 @@ package survarium.messages
          {
             return;
          }
-         ExternalInterface.call("modifier_choosed",uint(_data.itemId),uint(this.modifiersList.selectedIndex),RerollChoice.KEEP_OLD);
-         this.lockWindow(true);
+         this.choose(RerollChoice.KEEP_OLD);
       }
    }
 }

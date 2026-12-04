@@ -4032,3 +4032,7 @@ va	status	ref_021d	name
 0x00246630	inferred-high		survarium::victory_item::drop [descriptive]
 0x0029f680	inferred-high		survarium::lobby_menu::fill_item_reroll_options
 0x00237070	inferred-medium		survarium::game_world_ui::reset_match_state [descriptive]
+0x002a5850	inferred-high		survarium::lobby_menu::apply_profile_items
+0x00288bc0	inferred-high		survarium::lobby_menu::buy_ok_clicked
+0x00288c80	inferred-high		survarium::lobby_menu::sell_ok_clicked
+0x002a6010	inferred-high		survarium::lobby_menu::profile_changed

@@ -1292,6 +1292,7 @@ mod tests {
                         modifications: Vec::new(),
                         upgrades: Vec::new(),
                         reroll: Default::default(),
+                        roll_seed: 17,
                     });
                     kit.slots[slot] = Some(KitSlot { item_id, count: 1 });
                 }

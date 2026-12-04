@@ -845,7 +845,6 @@ fn a_modification_is_changed_for_one_of_three() {
     // The rifle's change costs the reroll table's price for its level.
     let rifle = give(&mut account, "ak_74m", &[2000, 2010]);
     let mut client = client_of(&account);
-    let mut rng = Rng::new(5);
 
     // The window of an item nothing was changed on.
     let window = reroll_window(&account, rifle).unwrap();
@@ -868,14 +867,14 @@ fn a_modification_is_changed_for_one_of_three() {
 
     // A modification it has not, and a defect's id.
     assert_eq!(
-        reroll(&mut account, rifle, 2020, &mut rng),
+        reroll(&mut account, rifle, 2020),
         Err(ItemError::Reroll("the item has no such modification"))
     );
     // Not without the silver.
     let mut poor = account.clone();
     poor.generic_money = ak_reroll() - 1;
     assert_eq!(
-        reroll(&mut poor, rifle, 2000, &mut rng),
+        reroll(&mut poor, rifle, 2000),
         Err(ItemError::NotEnoughMoney)
     );
     assert_eq!(poor, {
@@ -885,7 +884,7 @@ fn a_modification_is_changed_for_one_of_three() {
     });
 
     // Paid in silver: three are offered, and silver does not wait (the owner's rule of 2026-10-22).
-    let rolled = reroll(&mut account, rifle, 2000, &mut rng).unwrap();
+    let rolled = reroll(&mut account, rifle, 2000).unwrap();
     assert_eq!(rolled.paid, ak_reroll());
     assert_eq!(rolled.reroll_seconds, 0);
     assert_eq!(account.generic_money, 1_000_000 - ak_reroll());
@@ -916,7 +915,7 @@ fn a_modification_is_changed_for_one_of_three() {
 
     // Asked again before the choice (the client came back): the same
     // three, and nothing more is taken.
-    let again = reroll(&mut account, rifle, 2000, &mut rng).unwrap();
+    let again = reroll(&mut account, rifle, 2000).unwrap();
     assert_eq!(again.choices, rolled.choices);
     assert_eq!(again.paid, 0);
     assert_eq!(again.reroll_seconds, 0);
@@ -969,7 +968,7 @@ fn a_modification_is_changed_for_one_of_three() {
     // wait: the owner's rule of 2026-10-22); so may the others
     // (`every_modification_of_an_item_may_be_changed`).
     let new = chosen.new_modification;
-    let rolled = reroll(&mut account, rifle, new, &mut rng).unwrap();
+    let rolled = reroll(&mut account, rifle, new).unwrap();
     assert_eq!(rolled.paid, ak_reroll());
     assert_eq!(account.generic_money, 1_000_000 - 2 * ak_reroll());
     assert_eq!(rolled.reroll_seconds, 0);
@@ -982,16 +981,14 @@ fn a_modification_is_changed_for_one_of_three() {
     let rolled = reroll(
         &mut account,
         rifle,
-        chosen.new_modification,
-        &mut rng,
-    )
+        chosen.new_modification,)
     .unwrap();
     assert_eq!(rolled.paid, ak_reroll());
 
     // A stack can not be changed.
     let mut account = rich();
     let ammo = account.kits[0].slots[8].unwrap().item_id;
-    assert!(reroll(&mut account, ammo, 2000, &mut rng).is_err());
+    assert!(reroll(&mut account, ammo, 2000).is_err());
 }
 
 /// `docs/notes/reroll-keep-old.md`.
@@ -1000,11 +997,10 @@ fn a_change_may_be_given_up_for_the_old_one() {
     let mut account = rich();
     let rifle = give(&mut account, "ak_74m", &[2000, 2010]);
     let mut client = client_of(&account);
-    let mut rng = Rng::new(7);
 
     // Paid when the three are offered; the item keeps the old one until
     // the choice.
-    let rolled = reroll(&mut account, rifle, 2000, &mut rng).unwrap();
+    let rolled = reroll(&mut account, rifle, 2000).unwrap();
     assert_eq!(rolled.paid, ak_reroll());
     let paid = account.generic_money;
     assert_eq!(paid, 1_000_000 - ak_reroll());
@@ -1024,7 +1020,7 @@ fn a_change_may_be_given_up_for_the_old_one() {
     assert_eq!(loaded.reroll.offer, Some((2000, rolled.choices)));
     // (Whichever modification is named: the window shows the offer.)
     for modification in [2000, 2000, 2010] {
-        let again = reroll(&mut account, rifle, modification, &mut rng).unwrap();
+        let again = reroll(&mut account, rifle, modification).unwrap();
         assert_eq!(again.choices, rolled.choices);
         assert_eq!(again.paid, 0);
     }
@@ -1078,7 +1074,7 @@ fn a_change_may_be_given_up_for_the_old_one() {
 
     // The next change is paid again, and its
     // choice takes the new one in the old one's place.
-    let rolled = reroll(&mut account, rifle, 2000, &mut rng).unwrap();
+    let rolled = reroll(&mut account, rifle, 2000).unwrap();
     assert_eq!(rolled.paid, ak_reroll());
     let chosen = choose_modifier(&mut account, rifle, 2000, 2).unwrap();
     assert_eq!(chosen.new_modification, rolled.choices.ids()[2]);
@@ -1100,10 +1096,9 @@ fn every_modification_of_an_item_may_be_changed() {
     // The rifle's change costs the reroll table's price for its level.
     let rifle = give(&mut account, "ak_74m", &[2000, 2010, 2020]);
     let mut client = client_of(&account);
-    let mut rng = Rng::new(11);
     let table = Modifications::shared();
-    let mut change = |account: &mut Account, client: &mut Client, old: u32, choice| {
-        let rolled = reroll(account, rifle, old, &mut rng).unwrap();
+    let change = |account: &mut Account, client: &mut Client, old: u32, choice| {
+        let rolled = reroll(account, rifle, old).unwrap();
         let others: Vec<u32> = own_modifications(account.item(rifle).unwrap())
             .into_iter()
             .filter(|&id| id != old)
@@ -1161,9 +1156,9 @@ fn every_modification_of_an_item_may_be_changed() {
 
     // The first changed again. While it is offered, naming another one
     // shows the same three and takes nothing: one offer at a time.
-    let rolled = reroll(&mut account, rifle, first, &mut rng).unwrap();
+    let rolled = reroll(&mut account, rifle, first).unwrap();
     assert_eq!(rolled.paid, ak_reroll());
-    let again = reroll(&mut account, rifle, second, &mut rng).unwrap();
+    let again = reroll(&mut account, rifle, second).unwrap();
     assert_eq!((again.choices, again.paid), (rolled.choices, 0));
     assert_eq!((rolled.replaced, rolled.again), (first, false));
     assert_eq!((again.replaced, again.again), (first, true));
@@ -1196,14 +1191,13 @@ fn every_modification_of_an_item_may_be_changed() {
 /// taken.
 #[test]
 fn every_change_costs_the_first_ones_price() {
-    let mut rng = Rng::new(3);
     let mut account = rich();
     let rifle = give(&mut account, "ak_74m", &[2000, 2010]);
     for _ in 0..5 {
         let window = reroll_window(&account, rifle).unwrap();
         assert_eq!(window.cost, ak_reroll());
         let before = account.generic_money;
-        let rolled = reroll(&mut account, rifle, 2000, &mut rng).unwrap();
+        let rolled = reroll(&mut account, rifle, 2000).unwrap();
         let taken = before - account.generic_money;
         assert_eq!((rolled.paid, taken), (window.cost, window.cost));
         choose_modifier(&mut account, rifle, 2000, KEEP_OLD_MODIFICATION).unwrap();
@@ -1212,7 +1206,7 @@ fn every_change_costs_the_first_ones_price() {
     let mut poor = rich();
     let rifle = give(&mut poor, "ak_74m", &[2000, 2010]);
     poor.generic_money = ak_reroll() - 1;
-    assert!(reroll(&mut poor, rifle, 2000, &mut rng).is_err());
+    assert!(reroll(&mut poor, rifle, 2000).is_err());
     assert_eq!(poor.generic_money, ak_reroll() - 1);
 }
 
@@ -1226,8 +1220,8 @@ fn an_item_is_upgraded_with_a_donor() {
         let rifle = give(&mut account, "ak_74m", &[2000]);
         let donor = give(&mut account, "ak_74m", &[]);
         let mut client = client_of(&account);
-        let mut rng = Rng::new(seed * 7 + 1);
-        let crafted = craft(&mut account, rifle, donor, false, &mut rng).unwrap();
+        account.item_mut(rifle).unwrap().roll_seed = seed * 7 + 1;
+        let crafted = craft(&mut account, rifle, donor, false).unwrap();
         // The price of a level 10 item (its 50 gold), and the donor is gone.
         assert_eq!(account.generic_money, 1_000_000 - 5_000);
         assert!(account.item(donor).is_none());
@@ -1250,8 +1244,7 @@ fn an_item_is_upgraded_with_a_donor() {
     let mut account = rich();
     let rifle = give(&mut account, "ak_74m", &[2000]);
     let donor = give(&mut account, "ak_74m", &[2011]);
-    let mut rng = Rng::new(9);
-    let crafted = craft(&mut account, rifle, donor, false, &mut rng).unwrap();
+    let crafted = craft(&mut account, rifle, donor, false).unwrap();
     let Crafted::Added { modification, .. } = crafted else {
         panic!("{crafted:?}");
     };
@@ -1307,14 +1300,13 @@ fn an_upgrade_always_adds_a_modification_and_takes_none() {
                 let donor = account.add_item(donor_dict, FULL_CONDITION);
                 account.item_mut(donor).unwrap().modifications =
                     donor_held.iter().map(|&id| (id, false)).collect();
+                account.item_mut(item_id).unwrap().roll_seed = seed * 11 + 3;
                 let before = account.clone();
                 let item_before = before.item(item_id).unwrap().clone();
                 let held_before = own_modifications(&item_before);
                 let price = table.craft.price(item_level(dict_id));
                 let mut client = client_of(&account);
-                let mut rng = Rng::new(seed * 11 + 3);
-                let crafted =
-                    craft(&mut account, item_id, donor, false, &mut rng).unwrap();
+                let crafted = craft(&mut account, item_id, donor, false).unwrap();
 
                 // The price, and nothing else.
                 assert_eq!(account.generic_money, before.generic_money - price);
@@ -1340,6 +1332,7 @@ fn an_upgrade_always_adds_a_modification_and_takes_none() {
                 };
                 assert_eq!(consumed_item_id, donor);
                 assert!(!held_before.contains(&modification));
+                expected.roll_seed = modifications::ItemRoll(expected.roll_seed).next().0;
                 expected.modifications.push((modification, false));
                 assert_eq!(item, &expected);
                 let message = lobby::permitted_crafted(item_id, crafted);
@@ -1351,13 +1344,12 @@ fn an_upgrade_always_adds_a_modification_and_takes_none() {
 
 #[test]
 fn a_craft_the_lobby_would_not_offer_is_refused() {
-    let mut rng = Rng::new(3);
     let mut account = rich();
     let rifle = give(&mut account, "ak_74m", &[2000]);
     let donor = give(&mut account, "ak_74m", &[]);
     let before = account.clone();
-    let mut refused = |account: &mut Account, item, donor, queued| {
-        let result = craft(account, item, donor, queued, &mut rng);
+    let refused = |account: &mut Account, item, donor, queued| {
+        let result = craft(account, item, donor, queued);
         result.expect_err("refused")
     };
     assert_eq!(
@@ -1431,9 +1423,7 @@ fn a_craft_the_lobby_would_not_offer_is_refused() {
         &mut account,
         rifle,
         donor,
-        false,
-        &mut Rng::new(1),
-    );
+        false,);
     assert!(crafted.is_ok());
     assert_eq!(account.kits[1].slots[usize::from(slot)], None);
 
@@ -1507,8 +1497,8 @@ fn an_upgrade_of_an_item_with_nothing_left_to_roll_takes_nothing() {
         let backpack = give(&mut account, "scav_back_1", &[1062]);
         let donor = give(&mut account, "scav_back_1", &[1063]);
         let before = holdings(&account);
-        let mut rng = Rng::new(seed);
-        let crafted = craft(&mut account, backpack, donor, false, &mut rng).unwrap();
+        account.item_mut(backpack).unwrap().roll_seed = seed;
+        let crafted = craft(&mut account, backpack, donor, false).unwrap();
         let Crafted::Added { modification, .. } = crafted else {
             panic!("{crafted:?}");
         };
@@ -1520,7 +1510,7 @@ fn an_upgrade_of_an_item_with_nothing_left_to_roll_takes_nothing() {
     let donor = give(&mut account, "scav_back_1", &[1063]);
     let before = account.clone();
     assert_eq!(
-        craft(&mut account, backpack, donor, false, &mut Rng::new(1)),
+        craft(&mut account, backpack, donor, false),
         Err("nothing left to roll for the item")
     );
     assert_eq!(account, before);
@@ -1531,7 +1521,7 @@ fn an_upgrade_of_an_item_with_nothing_left_to_roll_takes_nothing() {
         &account,
     );
     // Its others are offered other strengths of their own type.
-    let rolled = reroll(&mut account, backpack, 1120, &mut Rng::new(3)).unwrap();
+    let rolled = reroll(&mut account, backpack, 1120).unwrap();
     assert!(
         rolled
             .choices
@@ -1577,8 +1567,7 @@ fn a_reroll_offers_two_when_the_item_has_two() {
     let helmet = give(&mut account, "edge_helmet_5", &held);
     let mut client = client_of(&account);
     let money = account.generic_money;
-    let mut rng = Rng::new(9);
-    let rolled = reroll_by(&table, &mut account, helmet, held[0], &mut rng).unwrap();
+    let rolled = reroll_by(&table, &mut account, helmet, held[0]).unwrap();
     assert_eq!(rolled.choices.ids().len(), 2, "{:?}", rolled.choices);
     for &choice in rolled.choices.ids() {
         assert_ne!(choice, held[0]);
@@ -1605,14 +1594,14 @@ fn a_reroll_offers_two_when_the_item_has_two() {
         [rolled.choices.ids()[1], held[1], held[2]]
     );
     // Another of its types, kept by Cancel.
-    let rolled = reroll_by(&table, &mut account, helmet, held[2], &mut rng).unwrap();
+    let rolled = reroll_by(&table, &mut account, helmet, held[2]).unwrap();
     assert_eq!(rolled.choices.ids().len(), 2);
     let kept = choose_modifier(&mut account, helmet, held[2], KEEP_OLD_MODIFICATION).unwrap();
     assert_eq!(kept.new_modification, held[2]);
     assert_eq!(account.generic_money, money - 2 * price);
 
     let rifle = give(&mut account, "ak_74m", &[2002, 2012, 2022]);
-    let rolled = reroll_by(&table, &mut account, rifle, 2012, &mut rng).unwrap();
+    let rolled = reroll_by(&table, &mut account, rifle, 2012).unwrap();
     assert_eq!(rolled.choices.ids().len(), 3);
 }
 
@@ -1853,8 +1842,8 @@ fn a_golden_weapon_is_upgraded_like_its_plain_weapon() {
         let rifle = account.add_item(golden_rifle, FULL_CONDITION);
         let donor = account.add_item(plain_rifle, FULL_CONDITION);
         let mut client = client_of(&account);
-        let mut rng = Rng::new(seed * 7 + 1);
-        let crafted = craft(&mut account, rifle, donor, false, &mut rng).unwrap();
+        account.item_mut(rifle).unwrap().roll_seed = seed * 7 + 1;
+        let crafted = craft(&mut account, rifle, donor, false).unwrap();
         assert_eq!(account.generic_money, 1_000_000 - price);
         assert!(account.item(donor).is_none());
         // It stays the golden rifle.
@@ -1870,31 +1859,30 @@ fn a_golden_weapon_is_upgraded_like_its_plain_weapon() {
         takes(&mut client, &message, &account);
     }
 
-    let mut rng = Rng::new(9);
     let mut account = rich();
     // A plain rifle takes a golden one as its donor too (the owner's rule of
     // 2026-10-22): the golden one is used up, the rifle stays plain.
     let plain = give(&mut account, "ak_74n", &[2000]);
     let golden = account.add_item(golden_rifle, FULL_CONDITION);
-    assert!(craft(&mut account, plain, golden, false, &mut rng).is_ok());
+    assert!(craft(&mut account, plain, golden, false).is_ok());
     assert!(account.item(golden).is_none());
     assert_eq!(account.item(plain).unwrap().dict_id, dict("ak_74n"));
     // Two golden rifles, as two plain ones.
     let golden = account.add_item(golden_rifle, FULL_CONDITION);
     let other = account.add_item(golden_rifle, FULL_CONDITION);
-    assert!(craft(&mut account, golden, other, false, &mut rng).is_ok());
+    assert!(craft(&mut account, golden, other, false).is_ok());
     // Another weapon's plain copy is not its kin.
     let golden = account.add_item(golden_rifle, FULL_CONDITION);
     let ak_74m = give(&mut account, "ak_74m", &[]);
     assert_eq!(
-        craft(&mut account, golden, ak_74m, false, &mut rng),
+        craft(&mut account, golden, ak_74m, false),
         Err("the donor is another item")
     );
     // The silver bonus counts as a modification: a donor with two is
     // more, and two more make three, the most.
     let better = give(&mut account, "ak_74n", &[2000, 2010]);
     assert_eq!(
-        craft(&mut account, golden, better, false, &mut rng),
+        craft(&mut account, golden, better, false),
         Err("the donor has more modifications")
     );
     let full = account.add_item(golden_rifle, FULL_CONDITION);
@@ -1904,12 +1892,12 @@ fn a_golden_weapon_is_upgraded_like_its_plain_weapon() {
         .modifications
         .extend([(2000, false), (2010, false)]);
     assert_eq!(
-        craft(&mut account, full, ak_74m, false, &mut rng),
+        craft(&mut account, full, ak_74m, false),
         Err("the donor is another item")
     );
     let donor = give(&mut account, "ak_74n", &[]);
     assert_eq!(
-        craft(&mut account, full, donor, false, &mut rng),
+        craft(&mut account, full, donor, false),
         Err("the most modifications already")
     );
 }
@@ -1917,7 +1905,6 @@ fn a_golden_weapon_is_upgraded_like_its_plain_weapon() {
 #[test]
 fn the_silver_bonus_of_a_golden_weapon_rerolls_like_any_modification() {
     let table = Modifications::shared();
-    let mut rng = Rng::new(11);
     let mut account = rich();
     let rifle = account.add_item(dict("ak_74n_premium"), FULL_CONDITION);
     // The plain weapon's prices.
@@ -1925,7 +1912,7 @@ fn the_silver_bonus_of_a_golden_weapon_rerolls_like_any_modification() {
     let window = reroll_window(&account, rifle).unwrap();
     assert_eq!(window.cost, table.reroll.price(level));
     let mut client = client_of(&account);
-    let rolled = reroll(&mut account, rifle, SILVER, &mut rng).unwrap();
+    let rolled = reroll(&mut account, rifle, SILVER).unwrap();
     // Three of the plain weapon's, none of them the silver bonus (it never
     // rolls: drop weight 0).
     for &choice in rolled.choices.ids() {
@@ -1992,14 +1979,13 @@ fn a_premium_armour_piece_is_upgraded_and_rerolled_like_its_plain_piece() {
     let (premium, plain) = (dict("bm_legs_4_premium"), dict("bm_legs_4"));
     assert_eq!(item_level(premium), item_level(plain));
     // Its plain piece as the donor: it stays the premium piece.
-    let mut rng = Rng::new(3);
     let mut seen_added = false;
     for seed in 0..40 {
         let mut account = rich();
         let legs = account.add_item(premium, FULL_CONDITION);
         let donor = account.add_item(plain, FULL_CONDITION);
-        let mut rng = Rng::new(seed * 5 + 2);
-        let crafted = craft(&mut account, legs, donor, false, &mut rng).unwrap();
+        account.item_mut(legs).unwrap().roll_seed = seed * 5 + 2;
+        let crafted = craft(&mut account, legs, donor, false).unwrap();
         assert!(account.item(donor).is_none());
         let item = account.item(legs).unwrap();
         assert_eq!(item.dict_id, premium);
@@ -2021,20 +2007,20 @@ fn a_premium_armour_piece_is_upgraded_and_rerolled_like_its_plain_piece() {
     let plain_legs = account.add_item(plain, FULL_CONDITION);
     let held = account.item(legs).unwrap().modifications.clone();
     account.item_mut(plain_legs).unwrap().modifications = held;
-    let crafted = craft(&mut account, plain_legs, legs, false, &mut rng);
+    let crafted = craft(&mut account, plain_legs, legs, false);
     assert!(crafted.is_ok(), "{crafted:?}");
     assert!(account.item(legs).is_none());
     let legs = account.add_item(premium, FULL_CONDITION);
     let other = give(&mut account, "scav_legs_4", &[]);
     assert_eq!(
-        craft(&mut account, legs, other, false, &mut rng),
+        craft(&mut account, legs, other, false),
         Err("the donor is another item")
     );
 
     // A premium bonus rerolls like any modification: three of the plain
     // piece's offered, never a premium bonus (drop weight 0).
     let mut client = client_of(&account);
-    let rolled = reroll(&mut account, legs, BM_REPUTATION, &mut rng).unwrap();
+    let rolled = reroll(&mut account, legs, BM_REPUTATION).unwrap();
     for &choice in rolled.choices.ids() {
         assert!(choice != EXPERIENCE && choice != BM_REPUTATION);
         assert!(table.fits(plain, &[], choice), "{choice}");

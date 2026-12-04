@@ -109,6 +109,7 @@ pub(super) struct Player<'a> {
     pub squad_serial: Option<u64>,
     /// The silver the client has.
     pub money_sent: u32,
+    pub item_rolls: Option<std::collections::BTreeMap<u32, (u32, u32, bool)>>,
     /// The count of ranked players the client's ranking page has.
     pub ranked_sent: u32,
     /// The ranking pages it was sent, newest last, as (the index of the
@@ -413,6 +414,7 @@ impl<'a> Core<'a> {
         match push {
             Ok(push) => {
                 self.send_all(who.addr, push);
+                self.sync_item_rolls(who, None);
                 if let Some(player) = self.player_mut(who.addr) {
                     player.money_sent = balance;
                 }
@@ -695,6 +697,7 @@ impl<'a> Core<'a> {
             squad_sent: None,
             squad_serial: None,
             money_sent: balance,
+            item_rolls: None,
             ranked_sent: ranking.len() as u32,
             ranked_shown: Vec::new(),
             online_sent: online,
@@ -740,6 +743,9 @@ impl<'a> Core<'a> {
         if let Some(flush) = lobby::ranking_flush(&top) {
             self.send_made(from, flush);
         }
+        // The movie's guesses wait on marks sent before this link: none
+        // will be answered (`lobby-prediction.md`).
+        self.send_made(from, lobby::action_answer(lobby::ActionAnswer::Reset));
         log::info!("{name} (account {account_id}) signed in to the lobby from {from}");
 
         // What needs other accounts: the friend and ignore lists, which the

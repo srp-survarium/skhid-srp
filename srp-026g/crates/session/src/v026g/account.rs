@@ -77,6 +77,7 @@ pub struct Item {
     /// At most 3.
     pub upgrades: Vec<Upgrade>,
     pub reroll: Reroll,
+    pub roll_seed: u32,
 }
 
 /// What a slot of a kit holds.
@@ -412,6 +413,7 @@ impl Account {
             modifications: golden::starting_modifications(dict_id),
             upgrades: Vec::new(),
             reroll: Reroll::default(),
+            roll_seed: survarium::v026g::drops::Rng::from_time().below(u32::MAX),
         });
         item_id
     }
@@ -1347,6 +1349,7 @@ mod tests {
             modifications: Vec::new(),
             upgrades: Vec::new(),
             reroll: Reroll::default(),
+            roll_seed: survarium::v026g::drops::Rng::from_time().below(u32::MAX),
         });
         let copy = account.inventory[0].clone();
         account.inventory.push(copy);

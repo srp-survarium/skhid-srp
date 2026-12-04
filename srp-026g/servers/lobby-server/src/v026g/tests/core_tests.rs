@@ -372,7 +372,8 @@ fn a_sign_in_is_answered_with_the_whole_account_in_the_clients_order() {
     let client = world.client(alice);
     assert!(client.model.is_signed_in());
     // 0x80 first; then the ordered pushes in the order of `lobby.md` §3,
-    // the inventory before the account. The lists and the squad (which the
+    // the inventory before the account; the two `91`s are the ranking's
+    // flush and the lobby actions' reset. The lists and the squad (which the
     // client never asks for) follow; 0x9F and 0xA1 are not ordered against
     // the rest.
     assert_eq!(client.ids[0], 0x80);
@@ -386,7 +387,7 @@ fn a_sign_in_is_answered_with_the_whole_account_in_the_clients_order() {
         ordered,
         [
             0x8F, 0x90, 0x8B, 0x96, 0x8E, 0x8D, 0x94, 0x8A, 0x8E, 0x95, 0x89, 0x87, 0x8C, 0x92,
-            0x9C, 0x9D, 0x9B, 0x85, 0x91, 0xA3, 0xA3, 0x99
+            0x9C, 0x9D, 0x9B, 0x85, 0x91, 0x91, 0xA3, 0xA3, 0x99
         ]
     );
     assert!(client.ids.contains(&0xA1));
@@ -2887,6 +2888,7 @@ mod gear_tests;
 mod items_tests;
 mod mode_notice_tests;
 mod patch_check_tests;
+mod prediction_tests;
 mod presets_tests;
 mod pvb_tests;
 mod reconnect_tests;

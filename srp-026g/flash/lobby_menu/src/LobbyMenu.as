@@ -129,6 +129,7 @@ package
    import survarium.item.InventoryItem;
    import survarium.item.ItemFactory;
    import survarium.item.ModificationRolls;
+   import survarium.item.RerollPreview;
    import survarium.item.PossibleModifiers;
    import survarium.managers.SubsystemManager;
    import survarium.messages.MessageAnnounce;
@@ -1186,6 +1187,12 @@ package
          this.inventory_list.addEventListener(DragEvent.DRAG_START,this.dragCallback,false,-1);
          this.inventory_list.addEventListener(DragEvent.DRAG_END,this.dragCallback,false,-1);
          this.player_profile.registerInventory(this.inventory_list);
+         // a guessed request's panel stays usable; the silver shown with the guesses
+         this.player_profile.unlockElement = function(element:uint):void
+         {
+            set_ui_element_lock_state(element,false);
+         };
+         this.player_profile.showMoney = this.showMoney;
          this.player_profile.paperDoll.ammoControl = this._ammoControl;
          this.player_profile.paperDoll.ammoControl.registerShop(this.shop_list);
          this.player_profile.paperDoll.ammoControl.registerInventory(this.inventory_list);
@@ -1196,6 +1203,9 @@ package
          this.questWindow.register_inventory(this.inventory_list);
          stage.addEventListener(Event.RESIZE,this.onStageResize);
          statusPanel = new SrvTopMenuContainer();
+         this.player_profile.resetRerollWindow = this.item_control.resetRerollWindow;
+         this.player_profile.inventoryDrawn = this.inventoryDrawn;
+         this.player_profile.showSync = this.statusPanel.showPending;
          this.statusPanel.addEventListener(StatusPanel.SHOW_DAILY_MESSAGE,this.show_daily_reward_window_on_event);
          this.statusPanel.addEventListener(StatusPanel.MATCH_SETTINGS,this.onMatchSettigsToggle);
          this.statusPanel.addEventListener(StatusPanel.LAID_OUT,this.onStatusPanelLaidOut);
@@ -1714,6 +1724,16 @@ package
       
       public function fill_crafted_item(value:Object) : void
       {
+         var target:MessageCraftItem = this.craftWindow;
+         var id:uint = RerollPreview.replyItem;
+         if(!target || !target.acceptsResult(id)) return;
+         var redraw:Function = function():void { showCraftedItem(target,id,value); };
+         if(!RerollPreview.defer(id,redraw)) redraw();
+      }
+
+      private function showCraftedItem(target:MessageCraftItem, id:uint, value:Object) : void
+      {
+         if(target != this.craftWindow || !target.acceptsResult(id)) return;
          // The exe names the donor's dictionary entry; the upgraded item is
          // the window's first one, which differs for a golden item upgraded
          // with its plain item (ItemFactory.isCraftDonor).
@@ -1797,14 +1817,18 @@ package
          Message.showMessage("no_faction",messageData,true);
       }
       
+      // The exe's sale ack of an upgrade (83 47 01): the item as the server last gave it (the list
+      // shows the sale already, lobby-prediction.md; the server's inventory after the sale comes
+      // after the ack). An upgrade attached to an item is taken off it.
       public function on_item_sold(value:uint) : void
       {
-         var itemData:ItemData = this.inventory_list.getInventoryItem(value) as ItemData;
-         trace("on_item_sold::",value,itemData,(itemData) ? itemData.equipped : "nl",(itemData) ? itemData.slotTarget : "nl");
-         if((itemData) && (itemData.equipped) && (itemData.slotTarget))
+         var entry:Object = this.player_profile.serverItem(value);
+         var host:uint = entry != null && (entry.equipped == undefined || entry.equipped) ? uint(entry.is_attached_to) : 0;
+         trace("on_item_sold::",value,entry,host);
+         if(host != 0)
          {
-            trace("on_item_sold::drop_upgrade_item",itemData.slotTarget,uint(itemData.itemId));
-            ExternalInterface.call("drop_upgrade_item",itemData.slotTarget,uint(itemData.itemId));
+            trace("on_item_sold::drop_upgrade_item",host,value);
+            ExternalInterface.call("drop_upgrade_item",host,value);
          }
       }
       
@@ -2196,7 +2220,7 @@ package
       private function updateSelectedItem(e:Event) : void
       {
          var otherData:ItemData = this.item_control.getItemData();
-         if((otherData) && this.modifierWindow.getItemId() == otherData.itemId)
+         if(otherData && this.modifierWindow.parent && this.modifierWindow.getItemId() == otherData.itemId)
          {
             this.modifierWindow.setData(otherData,false);
          }
@@ -2857,21 +2881,26 @@ package
          }
       }
       
+      // The server's silver: shown with the buys and sales not yet answered (lobby-prediction.md).
       public function set_account_money(value:Object) : void
       {
-         PlayerInfo.genericMoney = value.generic_money;
-         this.statusPanel.setMoneyData(value.generic_money);
-         this.inventory_list.onPlayerMoneyUpdate();
-         this.clanWindow.createClanRenderer.updateClanCreationEnabled();
+         this.player_profile.fillMoney(uint(value.generic_money));
       }
-      
+
       public function setPlayerInfo(value:Object) : void
       {
          PlayerInfo.nickname = value.nickname;
-         PlayerInfo.genericMoney = value.generic_money;
-         this.statusPanel.setMoneyData(value.generic_money);
          this.statusPanel.setPlayerName(value.nickname);
+         this.player_profile.fillMoney(uint(value.generic_money));
+      }
+
+      // The silver shown (LocalPlayerProfile.draw): the dialogs read PlayerInfo's.
+      private function showMoney(silver:uint) : void
+      {
+         PlayerInfo.genericMoney = silver;
+         this.statusPanel.setMoneyData(silver);
          this.inventory_list.onPlayerMoneyUpdate();
+         this.clanWindow.createClanRenderer.updateClanCreationEnabled();
       }
       
       public function set_ui_element_lock_state(element_id:uint, locked:Boolean, arg:uint = 0) : void
@@ -3400,7 +3429,12 @@ package
       public function setup_inventory_data(value:Array) : void
       {
          trace("setup_inventory_data::",value.length);
-         this.inventory_list.setupInventoryData(value);
+         // shown with the guesses not yet answered (lobby-prediction.md)
+         this.player_profile.fillInventory(value);
+      }
+
+      private function inventoryDrawn() : void
+      {
          this.updateModifierWindowItem();
          if(this.victory_screen.visible)
          {
@@ -3438,6 +3472,7 @@ package
       
       public function update_inventory_item(value:Object) : void
       {
+         this.player_profile.fillInventoryItem(value);
          this.inventory_list.updateInventoryItem(value);
          this.updateModifierWindowItem();
       }
