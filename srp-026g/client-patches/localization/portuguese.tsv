@@ -4610,7 +4610,7 @@ st_stamina_spending_speed_name	Resistência
 st_start_chat_action	Chat
 st_start_match_welcome_message	Encontre baterias e entregue-as à sua base!
 st_start_match_welcome_message_13	Caça ao Artefato. Leve o artefato para a base da sua equipe
-st_start_match_welcome_message_19	FFA: Pegue o artefato. Segure um artefato por %1$s para vencer
+st_start_match_welcome_message_19	FFA: Pegue o artefato. Segure o artefato por %1$s para vencer
 st_start_match_welcome_message_2	Localize e preteja as estações com as baterias!
 st_start_match_welcome_message_3	Elimine o maior número de inimigos possível!
 st_start_match_welcome_message_5	Ache e capture as Unidades de Pesquisa!

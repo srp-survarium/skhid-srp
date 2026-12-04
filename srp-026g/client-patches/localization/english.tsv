@@ -4610,7 +4610,7 @@ st_stamina_spending_speed_name	Endurance
 st_start_chat_action	Chat
 st_start_match_welcome_message	Find batteries and deliver them to your base!
 st_start_match_welcome_message_13	Artifact Hunt. Bring the artifact to your team's base
-st_start_match_welcome_message_19	FFA: Catch the Artifact. Hold an artifact for %1$s to win
+st_start_match_welcome_message_19	FFA: Catch the Artifact. Hold the artifact for %1$s to win
 st_start_match_welcome_message_2	Locate and protect battery charging stations!
 st_start_match_welcome_message_3	Eliminate as many enemies as possible!
 st_start_match_welcome_message_5	Find and capture research units!

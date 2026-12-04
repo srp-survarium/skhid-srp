@@ -109,7 +109,7 @@ handler = "on_enemy_ids"
 order = 2
 
 # the hud: the update call, the messages, the prompt; told again at a
-# match's start; the welcome
+# match's start
 [[hook]]
 site = "player_icons.update_start"
 handler = "on_update_icons"
@@ -118,11 +118,6 @@ order = 5
 [[hook]]
 site = "hud.initialize_match"
 handler = "on_initialize_match"
-order = 2
-
-[[hook]]
-site = "game_world_ui.welcome"
-handler = "on_welcome"
 order = 2
 
 # the patch's queries (the artefact's model and particles, the glow, the

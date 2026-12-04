@@ -4610,7 +4610,7 @@ st_stamina_spending_speed_name	Állóképesség
 st_start_chat_action	Chat
 st_start_match_welcome_message	Keress akkumulátorokat, és vidd őket a bázisodra!
 st_start_match_welcome_message_13	Artefaktumvadászat. Vidd az artefaktumot a csapatod bázisára
-st_start_match_welcome_message_19	FFA: Kapd el az artefaktumot. Tarts artefaktumot %1$s-ig a győzelemhez
+st_start_match_welcome_message_19	FFA: Kapd el az artefaktumot. Tartsd az artefaktumot %1$s-ig a győzelemhez
 st_start_match_welcome_message_2	Keresd meg és védd az akkumulátortöltő állomásokat!
 st_start_match_welcome_message_3	Iktass ki minél több ellenséget!
 st_start_match_welcome_message_5	Keresd meg és foglald el a kutatóegységeket!

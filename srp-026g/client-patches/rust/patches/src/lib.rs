@@ -217,6 +217,8 @@ pub mod quiet_log;
 
 pub mod replay_file;
 pub mod free_for_all;
+// patches 142, 171 and 270: the start line of srp's modes
+pub mod mode_welcome;
 pub mod freeze_tag;
 // patch 214: a mode's notice only in each account's first three matches of it
 pub mod mode_notice;

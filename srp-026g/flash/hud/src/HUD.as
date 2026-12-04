@@ -1951,21 +1951,16 @@ package
             this.showFrozen(FrozenPlaces.NONE);
             this.showRevealed(RevealedPlaces.NONE);
             this.resetRevealNotice();
-            this._modeNotice.cancel("freeze_tag");
          }
-         if(type != this.GAME_MODE_CATCH_BATTERY)
+         // The game type's notice: another type's ends first (ModeNotice.begin waits for none).
+         var notice:String = ModeIntroText.ofGameType(type);
+         for each(var other:String in ModeIntroText.gameTypeNotices())
          {
-            this._modeNotice.cancel("catch_artifact");
+            if(other != notice)
+               this._modeNotice.cancel(other);
          }
-         // The mode's notice once another's has ended (ModeNotice.begin waits for none).
-         if(type == 12)
-         {
-            this._modeNotice.begin("freeze_tag");
-         }
-         else if(type == this.GAME_MODE_CATCH_BATTERY)
-         {
-            this._modeNotice.begin("catch_artifact");
-         }
+         if(notice != null)
+            this._modeNotice.begin(notice);
          this.refresh_context();
          this.researchUnits.visible = type == this.GAME_MODE_RESEARCH;
          this.researchUnits.removeEventListener(Event.ENTER_FRAME,this.onResearchFrame);

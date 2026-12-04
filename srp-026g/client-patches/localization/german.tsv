@@ -4610,7 +4610,7 @@ st_stamina_spending_speed_name	Ausdauer
 st_start_chat_action	Chat
 st_start_match_welcome_message	Finden Sie die Batterie und bringen Sie sie zur Base!
 st_start_match_welcome_message_13	Artefaktjagd. Bring das Artefakt zur Basis deines Teams
-st_start_match_welcome_message_19	FFA: Fang das Artefakt. Halte %1$s lang ein Artefakt, um zu gewinnen
+st_start_match_welcome_message_19	FFA: Fang das Artefakt. Halte das Artefakt %1$s lang, um zu gewinnen
 st_start_match_welcome_message_2	Finden und beschützen Sie Aufladungs Platz der Batterien
 st_start_match_welcome_message_3	Zerstören Sie möglichst viel Gegner!
 st_start_match_welcome_message_5	Die Forschungsanlagen finden und ergreifen!

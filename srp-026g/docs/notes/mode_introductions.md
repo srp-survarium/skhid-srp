@@ -105,8 +105,9 @@ Freeze Tag (2026-11-26) has its notice the same way: `set_game_type(12)` begins 
 notice"), and Blackout's unforce cancels only Blackout's (`ModeNotice.cancel`).
 
 Catch the Artifact (mode 19, 2026-12-04, the owner: "we already have logic for start messages
-that are shown 3 times for new players") has its notice the same way: `set_game_type(19)` begins
-it (`ModeNotice` key `catch_artifact`, `st_srp_hud_catch_artifact_start`, all twelve
+that are shown 3 times for new players"; "make sure same code runs for both") has its notice the
+same way: `set_game_type` begins a game type's notice from one table, `ModeIntroText.ofGameType`
+(12 Freeze Tag's, 19 this one's), and ends the other types' (`ModeNotice` key `catch_artifact`, `st_srp_hud_catch_artifact_start`, all twelve
 dictionaries), 10 s after play starts, counted apart (`ModeNotice::CatchTheArtifact`, kept as
 `catch_artifact`). English: "FFA: Catch the Artifact / Find the artifact and hold it: the first to
 hold it for 3 minutes in total wins!" The 3 minutes are the configs' `seconds_to_win` (180) written

@@ -14,6 +14,27 @@ package survarium.modes
          "freeze_tag":"st_srp_hud_freeze_start",
          "catch_artifact":"st_srp_hud_catch_artifact_start"
       };
+      // The notice HUD.set_game_type begins, by game type: Freeze Tag's and Catch the Artifact's
+      // (Blackout's is begun by its unforce, force_interface_hidden).
+      private static const BY_GAME_TYPE:Object = {
+         "12":"freeze_tag",
+         "19":"catch_artifact"
+      };
+
+      public static function ofGameType(type:uint) : String
+      {
+         var key:String = String(type);
+         return BY_GAME_TYPE.hasOwnProperty(key) ? BY_GAME_TYPE[key] : null;
+      }
+
+      // Every game type's notice.
+      public static function gameTypeNotices() : Array
+      {
+         var notices:Array = [];
+         for each(var mode:String in BY_GAME_TYPE)
+            notices.push(mode);
+         return notices;
+      }
 
       public static function chat(mode:String) : String
       {

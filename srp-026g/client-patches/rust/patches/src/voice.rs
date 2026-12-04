@@ -744,7 +744,7 @@ fn show_test(menu: &Menu<'_>, test: MicTest) -> bool {
     let (mut text, mut numbered) = ([0; 0x200], [0; 0x200]);
     let text = menu.translate(key, &mut text);
     let text = match seconds {
-        Some(seconds) => crate::free_for_all::with_number(text.to_bytes(), u16::from(seconds), &mut numbered),
+        Some(seconds) => crate::mode_welcome::with_number(text.to_bytes(), u16::from(seconds), &mut numbered),
         None => text,
     };
     menu.tell(MIC_TEST_ANSWER, &[text])
@@ -919,7 +919,7 @@ mod tests {
             assert!(!texts[..n].iter().any(|(other, _)| other == key), "{key:?}");
         }
         let mut out = [0; 0x200];
-        assert_eq!(crate::free_for_all::with_number(b"Recording %1$s", 7, &mut out), c"Recording 7");
+        assert_eq!(crate::mode_welcome::with_number(b"Recording %1$s", 7, &mut out), c"Recording 7");
     }
 
     #[test]
