@@ -6417,6 +6417,101 @@ mod tests {
         assert_eq!(searched(&s), 1);
     }
 
+    /// [OB1] The live case on the real map (School, `level_02/day_2`; match 58a6ff4d): battery 0 lay in the pit at
+    /// (23.1, 14.0, 111.4) from 352.55 s to 889.15 s, and every Collect of it ended at the fetch, "no way home over the floors
+    /// open all match" (59 plays, bots of both teams). For each team, with the defaults and its bot at its spawn: the fetch
+    /// leaves the battery for that reason, as live, and from then on the battery is no Collect candidate for that side
+    /// ([`NO_WAY_HOME_KEPT`]), with no search of the candidates. Before the fix the candidates offered it again, and each bot
+    /// took it again after its 20 s aside.
+    ///
+    /// ```text
+    /// SRP_MAPDATA_DIR=<dir> SRP_GAME_DATA=<server-game-data.db> [SRP_BENCH_GRID_CACHE=<dir> SRP_BENCH_GRID_MEMO=use] \
+    ///   cargo test -p match-server --lib school_pit_battery -- --ignored --nocapture --test-threads=1
+    /// ```
+    #[test]
+    #[ignore = "needs the private map files (SRP_MAPDATA_DIR, SRP_GAME_DATA)"]
+    fn school_pit_battery_is_no_collect_candidate_once_its_way_home_is_kept_refused() {
+        let Some(dir) = crate::v026g::bots::tests::real_maps::dir() else {
+            eprintln!("skipping: SRP_MAPDATA_DIR is not set");
+            return;
+        };
+        let defaults = crate::v026g::bots::tuning::Tuning::default();
+        let bytes = std::fs::read(dir.join(mapdata::format::file_name("level_02/day_2"))).unwrap();
+        let map_file = {
+            let mut digest = mapdata::digest::Digest::new();
+            digest.bytes(&bytes);
+            digest.finish()
+        };
+        let map = mapdata::MapData::from_bytes(&bytes).unwrap();
+        let extras = mapdata::GridExtras {
+            wall_clearance: defaults.needs_wall_clearance(),
+            open_sides: defaults.needs_open_sides(),
+            pull_hold: None,
+            pull_walk: true,
+            walker_shapes: true,
+        };
+        let world = std::sync::Arc::new(crate::v026g::bots::tests::grid_cache::world(
+            map,
+            map_file,
+            mapdata::CELL,
+            defaults.grid_body(),
+            defaults.off_mesh_links(),
+            extras,
+        ));
+        let at = Vec3::new(23.1, 14.0, 111.4);
+        let target = TargetRef::Battery(0);
+        for team in [0u8, 1] {
+            let mut s = Scenario::field(Mode::Batteries);
+            s.tuning = defaults.clone();
+            s.tuning.cheats.batteries = true;
+            s.tactics = Tactics::new(world.clone(), crate::v026g::bots::hazards::Marking::of(&defaults.hazard));
+            s.view.containers = world
+                .map
+                .containers
+                .iter()
+                .enumerate()
+                .map(|(id, c)| crate::v026g::bots::view::ContainerView {
+                    id: id as u8,
+                    team: c.team as u8,
+                    at: c.position,
+                    batteries: 0,
+                })
+                .collect();
+            s.side = Some(i32::from(team));
+            let spawn = world.map.spawns.iter().find(|p| p.team == i32::from(team)).unwrap().position;
+            s.bot(0, team, spawn);
+            s.battery(BatteryState::Free(at));
+            let stand = s.cx(0).stand_to_take(at);
+            eprintln!("team {team}: spawn {spawn:?}, the battery's stand {stand:?}");
+            assert!(stand.is_some(), "team {team}: a stand to take it from");
+            assert_eq!(s.cx(0).collect_block(at), None, "team {team}: nothing kept yet");
+            // The fetch, as live: left, no way home over the floors open all match.
+            s.current = Some((PlayKind::Collect, target, s.view.clock));
+            let mut rng = Rng::new(1);
+            let cx = s.cx(0);
+            let mut state = start(target, &cx, &mut rng);
+            let stepped = step(&mut state, target, &cx, &mut rng);
+            let lines: Vec<String> = cx
+                .lines
+                .take()
+                .into_iter()
+                .filter(|(kind, _, _)| *kind == crate::v026g::bots::nav_log::Kind::CarrierHome)
+                .map(|(_, _, text)| text)
+                .collect();
+            eprintln!("team {team}: {stepped:?} {lines:?}");
+            assert_eq!(stepped, Step::Failed(NO_WAY_HOME_FROM_IT), "team {team}");
+            assert!(lines.iter().any(|l| l.contains(" left at the fetch ") && l.contains("no way home over the floors open all match")), "team {team}: {lines:?}");
+            let searched = s.tactics.carrier_way_counts().searched;
+            s.current = None;
+            // From then on: no Collect candidate for this side, by the kept answer, with no search.
+            assert_eq!(s.cx(0).collect_block(at), Some(NO_WAY_HOME_KEPT), "team {team}");
+            let mut out = Vec::new();
+            candidates(&s.cx(0), &mut out);
+            assert!(!out.iter().any(|c| c.kind == PlayKind::Collect && c.target == target), "team {team}: {out:?}");
+            assert_eq!(s.tactics.carrier_way_counts().searched, searched, "team {team}: the candidates never search");
+        }
+    }
+
     /// The field with `solids` (walls 3 m high, `body::tests::wall_x`),
     /// a battery at (25, 0, 12) (the battery cheat on) and the bot of team
     /// 0 at `feet`.
