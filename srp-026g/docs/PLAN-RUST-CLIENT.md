@@ -14,6 +14,10 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- An Arms Race client's first snapshot can name a gun held by a prepared kit
+  before the world activates its place. The native load results for the
+  December 4 live match are in the [work log](RUST-CLIENT-WORK.md).
+
 - Arms Race now uses the match's animation registry for precooked ladder weapons. The
   December 4 [work log](RUST-CLIENT-WORK.md) records the crash reproduction and local tests.
 

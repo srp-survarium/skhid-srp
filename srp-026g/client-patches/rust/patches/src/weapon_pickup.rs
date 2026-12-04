@@ -831,7 +831,8 @@ pub fn before_world_load(load: &WorldLoad<'_>, frame: &Frame<'_>) -> bool {
     if let Some((gun, place)) = highest
         && LAST_REGISTERED_GUN.get(thread) < gun.get()
     {
-        let Some(donor) = client.player(u32::from(place.get())) else { return false };
+        // The first snapshot activates the places. Until then their prepared kits supply the guns.
+        let Some(donor) = donor_in(&client, Recipe::Ladder(gun), place) else { return false };
         if let Err(why) = register_ladder_through(&donor, thread, gun, Some((Dispatch::BeforeLoad, deadline))) {
             log(&[Text("arms race: waiting to load the world until the ladder animations are ready: "), Text(why.text())]);
             return false;
