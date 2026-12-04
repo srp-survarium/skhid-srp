@@ -16,7 +16,7 @@ package survarium.item
    // What an item can roll, beside the modification (reroll) and upgrade (craft) windows
    // (docs/notes/possible-bonuses.md): the item card's frame and heading (ItemInfoRenderer's skin,
    // as the weight tooltip takes them) over the windows' own modifier rows, a row a kind the item
-   // can roll: its icon, its name and its five values (the best gold, the item's own white in
+   // can roll: its icon, its name and its three values (the best gold, the item's own white in
    // brackets). The kind of the modifier hovered or offered is selected (select). No mouse: it
    // shows, it takes nothing. Drawn in the item cards' layer, above every window (the inventory's
    // too), as the item card beside the window is.

@@ -454,12 +454,12 @@ impl Gun {
 /// items' default and upgrade modifications; getter 0x2D5AE0).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Factors {
-    /// `reload_speed_modifier` (13: skill 108, gloves 1140..1144): a reload
+    /// `reload_speed_modifier` (13: skill 108, gloves 1142..1144): a reload
     /// takes `reload_time / max(0, 1 + this)` [PROVEN: the reload clip plays at
     /// speed x `max(0, 1 + S13)`, 0x30E25A; 2,104 recorded reloads, none
     /// early].
     pub reload_speed: f32,
-    /// `aim_time_modifier` (49: skill 101, gloves 1080..1084): the sights
+    /// `aim_time_modifier` (49: skill 101, gloves 1082..1084): the sights
     /// take `aim_time * max(0, 1 + this)` [PROVEN, 0x2E1B9A / 0x2E1C3B].
     pub aim_time: f32,
     /// [A307] `recoil_modifier` (the skills' `recoil`, the worn items' default and upgrade modifications: `ren_gloves_1`
