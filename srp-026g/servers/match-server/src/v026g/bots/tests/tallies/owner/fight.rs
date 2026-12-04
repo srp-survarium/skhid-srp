@@ -187,12 +187,15 @@ pub(crate) const FIRE_FAR_M: f32 = 130.0;
 
 /// The players' range by weapon class, m: the p95 of the distance of the
 /// hit runs of the best players of the 402 live matches with 12 or more
-/// people (`player_bots_weapons.md`). The yardstick of the counts, whatever
-/// the bots' tuning is (`CombatTuning::range_floor_*_m` is that tuning);
-/// the pistols and machine guns have none.
+/// people (`player_bots_weapons.md`), but the SMG's: 40 m, the default its
+/// gate has had since #3180 (the players' 58 m let SMG bots fire 0.7 s
+/// bursts at 40-58 m on the open maps), so that the counts by the bot's
+/// own target measure that gate. The yardstick of the counts, whatever a
+/// bench variant of the bots' tuning is (`CombatTuning::range_floor_*_m`
+/// is that tuning); the pistols and machine guns have none.
 pub(crate) const CLASS_RANGE_M: [(&str, f32); 5] = [
     ("rifle", 65.0),
-    ("smg", 58.0),
+    ("smg", 40.0),
     ("shotgun", 49.0),
     ("marksman", 74.0),
     ("bolt", 105.0),
