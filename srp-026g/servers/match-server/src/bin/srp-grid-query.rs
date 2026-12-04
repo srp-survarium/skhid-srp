@@ -5,6 +5,7 @@
 //! SRP_GAME_DATA=<server game data db> srp-grid-query <map.mapdata> (--built <dir> | --cache <dir>) [<command>]
 //!
 //!   path <from> <to> [carrier | walk | all]
+//!   carrier <battery> <home> [<side>]
 //!   links <point> [<radius m>]
 //!   floors <point> [<radius m>]
 //!   spots
@@ -28,6 +29,12 @@
 //!
 //!   Prints the floors and the links on the way (a run of plain walks as one line), or `no way` with the floor reached
 //!   nearest the goal. No zone, spawn area, dead link or region is kept out: this is the grid's answer, not a bot's route.
+//! - `carrier`: the server's own answer for a carrier of map side `side` (both sides when none is given) taking the battery
+//!   lying at `<battery>` home to `<home>` (a container's spot): the stand it takes the battery from (`Tactics::stand_to_take`)
+//!   and its way over the floors open all match (`Tactics::carrier_static_way`: the carrier's reach, off the other sides'
+//!   spawn areas and the zones that never switch off), on the map's tactics as the server builds them (`TacticsBase::build`,
+//!   `Maps::marking`; it needs the map's sight tree in the folder). With no way, the grid's carrier way without that rule and the
+//!   runs of its floors the rule shuts, with why. The zones are the map's as the tactics are built, before a match switches any.
 //! - `links`: every floor within the radius across (default 1 m) and 2.5 m up or down of the point, each with its links out
 //!   and in: the kind, the other floor, the rise, and what the grid stores of the link (a Walk's gait, crouched, marked and
 //!   riser press; an off-mesh link's press, share, walking press, aim and grid way).
@@ -58,8 +65,12 @@ use std::process::ExitCode;
 use mapdata::digest::Digest;
 use mapdata::grid::WalkGait;
 use mapdata::grid::gap::Takeoff;
-use mapdata::{LinkKind, MapData, NodeId, OffLink, Reach, Search, Vec3, WalkGrid};
+use std::sync::Arc;
+
+use mapdata::{LinkKind, MapData, NodeId, OffLink, RayTree, Reach, Search, Vec3, WalkGrid, World};
+use match_server::v026g::bots::maps::Maps;
 use match_server::v026g::bots::route_filter::RouteFilter;
+use match_server::v026g::bots::tactics::{Tactics, TacticsBase};
 use match_server::v026g::bots::tuning::{LoadedTuning, Tuning};
 use survarium::v026g::game_data::{self, GAME_DATA_ENV};
 
@@ -165,11 +176,14 @@ fn read_game_data() -> Result<String, String> {
     Ok(format!("game data: {} (made of {})", data.origin, data.made_of()))
 }
 
-/// A map's grid and the spots of its file a point may name.
+/// A map's grid, the spots of its file a point may name, and the server's tactics of the map for `carrier`.
 struct Loaded {
-    grid: WalkGrid,
+    grid: Arc<WalkGrid>,
     /// In the file's order ([`spots`]).
     spots: Vec<Spot>,
+    /// The match's tactics as the server builds them on the map ([`TacticsBase::build`] with [`Maps::marking`], as
+    /// `bots::maps::build`); `Err`: why there are none (no sight tree of the map in the folder).
+    tactics: Result<Tactics, String>,
 }
 
 /// A spot of the map file: its name, its place and how far across the server finds its floor.
@@ -254,7 +268,33 @@ fn load(setup: &Setup) -> Result<Loaded, String> {
         grid.len(),
         grid.off_links().len()
     );
-    Ok(Loaded { grid, spots: spots(&map) })
+    let spots = spots(&map);
+    let grid = Arc::new(grid);
+    let tactics = sight(&setup.folder, &map).map(|sight| {
+        let started = std::time::Instant::now();
+        let world = Arc::new(World::assemble(map, grid.clone(), Arc::new(sight)));
+        let tactics = Tactics::of(Arc::new(TacticsBase::build(world, Maps::marking())));
+        eprintln!("srp-grid-query: the map's tactics built in {:.1} s", started.elapsed().as_secs_f32());
+        tactics
+    });
+    if let Err(why) = &tactics {
+        eprintln!("srp-grid-query: no tactics, so no `carrier`: {why}");
+    }
+    Ok(Loaded { grid, spots, tactics })
+}
+
+/// The map's sight tree from the folder, by its key (`mapdata::sight_key`: the bullet mesh's): the server's built file
+/// (`sight-<key>.bin`) or the bench cache's (`bench-sight-<source>-<key>.bin`, `bots::tests::grid_cache::world`).
+fn sight(folder: &Folder, map: &MapData) -> Result<RayTree, String> {
+    let key = map.bullet_mesh().key();
+    let path = match folder {
+        Folder::Built(dir) => dir.join(mapdata::built::sight_file_name(key)),
+        Folder::Cache(dir) => dir.join(format!("bench-sight-{}-{key:016x}.bin", mapdata::source::short(mapdata::source::SRC_SIGHT))),
+    };
+    if !path.is_file() {
+        return Err(format!("no sight tree file {}", path.display()));
+    }
+    RayTree::read(&path, key).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// The key the bench's grid cache files a map's grid by (`bots::tests::grid_cache::world`): the server's grid key of the walker
@@ -339,7 +379,7 @@ impl Mode {
 
 /// One command's answer, its first line the command.
 fn answer(map: &Loaded, words: &[String]) -> Result<String, String> {
-    let (grid, point) = (&map.grid, |word: &str| parse_point(word, &map.spots));
+    let (grid, point) = (&*map.grid, |word: &str| parse_point(word, &map.spots));
     let mut text = format!("> {}\n", words.join(" "));
     let radius = |word: Option<&String>, default: f32| -> Result<f32, String> {
         word.map_or(Ok(default), |w| w.parse::<f32>().ok().filter(|r| r.is_finite() && *r > 0.0).ok_or(format!("{w}: not a radius")))
@@ -369,6 +409,17 @@ fn answer(map: &Loaded, words: &[String]) -> Result<String, String> {
                 floor_line(grid, floor, &mut text);
             }
         }
+        [command, at, home, rest @ ..] if command == "carrier" && rest.len() <= 1 => {
+            let tactics = map.tactics.as_ref().map_err(String::clone)?;
+            let (at, home) = (place(grid, point(at)?)?, place(grid, point(home)?)?);
+            let sides = match rest.first() {
+                Some(side) => vec![side.parse::<i32>().map_err(|_| format!("{side}: not a side"))?],
+                None => vec![0, 1],
+            };
+            for side in sides {
+                carrier(tactics, at, home, side, &mut text);
+            }
+        }
         [command] if command == "spots" => {
             for Spot { name, at, within } in &map.spots {
                 text += &match grid.locate(*at, *within) {
@@ -377,9 +428,70 @@ fn answer(map: &Loaded, words: &[String]) -> Result<String, String> {
                 };
             }
         }
-        _ => return Err("not path <from> <to> [carrier|walk|all], links <point> [radius], floors <point> [radius] or spots".into()),
+        _ => {
+            return Err(
+                "not path <from> <to> [carrier|walk|all], carrier <battery> <home> [side], links <point> [radius], floors <point> \
+                 [radius] or spots"
+                    .into(),
+            );
+        }
     }
     Ok(text)
+}
+
+/// The server's answer for a carrier of map side `side` taking the battery lying at `at` home to `home` (`carrier`): the stand it
+/// takes the battery from ([`Tactics::stand_to_take`]), then its way home over the floors open all match
+/// ([`Tactics::carrier_static_way`]: off the other sides' spawn areas and the zones that never switch off, the carrier's reach),
+/// said in `text`. With no way, the grid's carrier way without those floors' rule (`path ... carrier`) and each run of its floors
+/// the rule shuts, with why: what keeps the carrier in.
+fn carrier(tactics: &Tactics, at: Vec3, home: Vec3, side: i32, text: &mut String) {
+    let grid = &tactics.world.grid;
+    let Some(stand) = tactics.stand_to_take(at) else {
+        *text += &format!("side {side}: no stand to take the battery at {} from\n", xyz(at));
+        return;
+    };
+    match tactics.carrier_static_way(stand, home, Some(side), true) {
+        None => *text += &format!("side {side}: stand {}: no floor at the stand or the home\n", xyz(stand)),
+        Some(Some(way)) => {
+            let length: f32 = way.windows(2).map(|w| (w[1] - w[0]).length()).sum();
+            *text += &format!("side {side}: stand {}: a way home over the floors open all match, {} floors, {length:.1} m\n", xyz(stand), way.len());
+        }
+        Some(None) => {
+            *text += &format!("side {side}: stand {}: no way home over the floors open all match\n", xyz(stand));
+            let (Some(from), Some(to)) = (grid.locate(stand, FROM_M), grid.locate(home, TO_M)) else { return };
+            let Way::Found(nodes, _) = searched(grid, from, to, Mode::Carrier.reach().expect("the carrier's reach")) else {
+                *text += "  nor any carrier way on the grid\n";
+                return;
+            };
+            *text += &format!("  the grid's carrier way without that rule: {} floors; the floors the rule shuts on it:\n", nodes.len());
+            let why = |n: NodeId| match (!tactics.spawn_ok(n, Some(side), false), tactics.hazards.fixed_at(n)) {
+                (true, true) => Some("another side's spawn area and a zone that never switches off"),
+                (true, false) => Some("another side's spawn area"),
+                (false, true) => Some("a zone that never switches off"),
+                (false, false) => None,
+            };
+            let mut i = 0;
+            while i < nodes.len() {
+                let Some(reason) = why(nodes[i]) else {
+                    i += 1;
+                    continue;
+                };
+                let start = i;
+                while i < nodes.len() && why(nodes[i]) == Some(reason) {
+                    i += 1;
+                }
+                *text += &format!(
+                    "  floors {}-{} of the way, #{} {} to #{} {}: {reason}\n",
+                    start + 1,
+                    i,
+                    nodes[start],
+                    xyz(grid.position(nodes[start])),
+                    nodes[i - 1],
+                    xyz(grid.position(nodes[i - 1]))
+                );
+            }
+        }
+    }
 }
 
 /// A point's place: a floor id's floor position.
@@ -739,7 +851,8 @@ mod tests {
     #[test]
     fn the_commands_answer_on_the_floors_and_spots_they_name() {
         let spot = |name: &str, at: Vec3, within: f32| Spot { name: name.into(), at, within };
-        let map = Loaded { grid: ledge(), spots: vec![spot("container:1", Vec3::new(9.0, 1.5, 2.0), TO_M), spot("spawn:0", Vec3::new(50.0, 0.0, 2.0), FROM_M)] };
+        let spots = vec![spot("container:1", Vec3::new(9.0, 1.5, 2.0), TO_M), spot("spawn:0", Vec3::new(50.0, 0.0, 2.0), FROM_M)];
+        let map = Loaded { grid: Arc::new(ledge()), spots, tactics: Err("no sight tree file".into()) };
         let ask = |line: &str| answer(&map, &line.split(' ').map(str::to_owned).collect::<Vec<_>>());
         let links = ask("links 5.1,1.5,2 0.3").expect("an answer");
         assert!(links.contains("out -> #") && links.contains("Drop rise -1.50") && links.contains("in  <- #"), "{links}");
@@ -748,6 +861,7 @@ mod tests {
         let spots = ask("spots").expect("an answer");
         assert!(spots.contains("container:1 (9.00, 1.50, 2.00): floor #") && spots.contains("spawn:0 (50.00, 0.00, 2.00): no floor"), "{spots}");
         assert!(ask("floors #999999999").is_err() && ask("path spawn:0 1,0,2").is_err() && ask("fly 1,2,3").is_err());
+        assert_eq!(ask("carrier 1,0,2 container:1"), Err("no sight tree file".into()), "no tactics, no carrier answer");
         // A goal is found within 3 m across (the server's `LOCATE_M`), a start within 1.5 m only.
         let goal = ask("path 1,0,2 12.4,1.5,2 all").expect("a goal 2.5 m off the shelf's edge");
         assert!(goal.contains("to (12.40, 1.50, 2.00): floor #") && goal.contains("way (All): "), "{goal}");
@@ -799,20 +913,60 @@ mod tests {
     }
 
     #[test]
-    fn gap_grid_links_explored() {
-        // A floor, a 0.5 m gap, a floor, a 0.6 m gap with a 2 m drop, a floor.
+    fn a_walk_takes_no_pressed_gap_jump_and_the_grid_reach_does() {
+        // Two floors with a 0.5 m gap between them: the gap pass makes pressed GapJump links across (the default body).
         let mut tris = quad(0.0, 4.0, 0.0, 4.0, 0.0).to_vec();
         tris.extend(quad(4.5, 9.0, 0.0, 4.0, 0.0));
-        tris.extend(quad(9.6, 14.0, 0.0, 4.0, -2.0));
-        let grid = WalkGrid::build_with_links(&tris, [0.0, 0.0, 14.0, 4.0], 0.25, mapdata::Body::default(), mapdata::OffMeshLinks::Gaps);
-        let mut seen = std::collections::BTreeMap::new();
-        for l in grid.off_links() {
-            *seen.entry(format!("{:?} {:?}", l.kind, l.press)).or_insert(0) += 1;
+        let grid = WalkGrid::build_with_links(&tris, [0.0, 0.0, 9.0, 4.0], 0.25, mapdata::Body::default(), mapdata::OffMeshLinks::Gaps);
+        let off = grid.off_links();
+        assert!(!off.is_empty() && off.iter().all(|l| l.kind == LinkKind::GapJump && matches!(l.press, Takeoff::Press(_))), "{off:?}");
+        for l in off {
+            assert_eq!(off_link_of(&grid, l.from, l.to, LinkKind::GapJump), Some(*l));
+            assert_eq!(off_link_of(&grid, l.from, l.to, LinkKind::GapDrop), None);
+            assert!(!walks(&grid, l.from, l.to, l.kind), "a pressed jump is no walk: {l:?}");
         }
-        eprintln!("off links: {seen:#?}");
-        let (a, b, c) = (floor(&grid, 1.0, 0.0, 2.0), floor(&grid, 8.0, 0.0, 2.0), floor(&grid, 13.0, -2.0, 2.0));
-        eprintln!("a->b walk {:?}", walked(&grid, a, b));
-        eprintln!("b->c walk {:?}", matches!(walked(&grid, b, c), Way::Found(..)));
-        eprintln!("a->b all {:?}", matches!(searched(&grid, a, b, Reach::FULL), Way::Found(..)));
+        let (a, b) = (floor(&grid, 1.0, 0.0, 2.0), floor(&grid, 8.0, 0.0, 2.0));
+        let Way::Found(_, kinds) = searched(&grid, a, b, Reach::FULL) else { panic!("a way across the gap") };
+        assert!(kinds.contains(&LinkKind::GapJump), "{kinds:?}");
+        let Way::NoWay { nearest: Some((nodes, _)), .. } = walked(&grid, a, b) else { panic!("no walk across a pressed gap") };
+        let last = grid.position(*nodes.last().expect("its start at least"));
+        assert!(last.x > 3.0 && last.x < 4.0, "the walk ends at the gap's lip: {last:?}");
+    }
+
+    /// A flat floor 30 m long, side 0's spawn at its west end, side 1's at its east end ([`super::super`]'s spawn areas are 20 m
+    /// round a side's spawns), and the server's tactics on it.
+    fn spawned_tactics() -> Tactics {
+        let tris = quad(0.0, 30.0, 0.0, 4.0, 0.0).to_vec();
+        let grid = WalkGrid::build(&tris, [0.0, 0.0, 30.0, 4.0], 0.25, mapdata::Body::default());
+        let spawn = |x: f32, team: i32| mapdata::Spawn {
+            position: Vec3::new(x, 0.0, 2.0),
+            rotation: Vec3::ZERO,
+            team,
+            priority: 0,
+            point_id: 0,
+            layer: String::new(),
+        };
+        let map = MapData { spawns: vec![spawn(1.0, 0), spawn(29.0, 1)], ..MapData::default() };
+        let sight = map.bullet_mesh().build_tree();
+        let world = Arc::new(World::assemble(map, Arc::new(grid), Arc::new(sight)));
+        Tactics::of(Arc::new(TacticsBase::build(world, Maps::marking())))
+    }
+
+    #[test]
+    fn the_carrier_command_answers_as_the_server_and_names_the_floors_its_rule_shuts() {
+        let tactics = spawned_tactics();
+        // Side 0 from its own end to the east end crosses side 1's spawn area: no way, and the rule's floors are named.
+        let mut text = String::new();
+        carrier(&tactics, Vec3::new(2.0, 0.0, 2.0), Vec3::new(27.0, 0.0, 2.0), 0, &mut text);
+        assert!(text.contains("side 0: stand (") && text.contains("no way home over the floors open all match"), "{text}");
+        assert!(text.contains("the grid's carrier way without that rule") && text.contains(": another side's spawn area"), "{text}");
+        // Side 1 inside its own spawn area has its way.
+        let mut text = String::new();
+        carrier(&tactics, Vec3::new(24.0, 0.0, 2.0), Vec3::new(27.0, 0.0, 2.0), 1, &mut text);
+        assert!(text.contains("side 1: stand (") && text.contains("a way home over the floors open all match, "), "{text}");
+        // A battery off the grid has no stand.
+        let mut text = String::new();
+        carrier(&tactics, Vec3::new(60.0, 0.0, 2.0), Vec3::new(27.0, 0.0, 2.0), 1, &mut text);
+        assert!(text.starts_with("side 1: no stand to take the battery at "), "{text}");
     }
 }
