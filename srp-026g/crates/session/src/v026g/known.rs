@@ -35,6 +35,7 @@ use survarium::v026g::game_data::GameDataError;
 use survarium::v026g::lobby::ItemDescr;
 use survarium::v026g::modifications::Modifications;
 use survarium::v026g::quests::Quests;
+use survarium::v026g::retired_rolls;
 use survarium::v026g::tables::{self, Named};
 
 use super::account::Account;
@@ -77,21 +78,30 @@ impl Lacking {
         }
     }
 
+    /// An account's modification: one the load replaces before anything
+    /// reads it ([`retired_rolls::is_replaced_at_load`]: a removed grade or
+    /// kind) is no data missing.
+    fn own_modification(&mut self, id: u32, place: &str) {
+        if !retired_rolls::is_replaced_at_load(id) {
+            self.modification(id, place);
+        }
+    }
+
     /// Everything of `account` that names the game's data.
     pub fn account(&mut self, account_id: u32, account: &Account) {
         let place = format!("account {account_id}");
         for item in &account.inventory {
             self.item(u32::from(item.dict_id), &place);
             for &(id, _) in &item.modifications {
-                self.modification(id, &place);
+                self.own_modification(id, &place);
             }
             let reroll = &item.reroll;
             if reroll.modification != 0 {
-                self.modification(reroll.modification, &place);
+                self.own_modification(reroll.modification, &place);
             }
             if let Some((replaced, choices)) = reroll.offer {
                 for id in std::iter::once(replaced).chain(choices) {
-                    self.modification(id, &place);
+                    self.own_modification(id, &place);
                 }
             }
         }
