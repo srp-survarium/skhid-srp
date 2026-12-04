@@ -521,6 +521,20 @@ class World:
         held = self.held.get(path)
         return held if held is not None else self.cache.blob(self.digests[path])
 
+    def write(self, path, target):
+        """Puts the file at `target` (a new path) for srp-game-data to read: a file the cache holds is
+        linked to its blob (130,000 of them read and written again took 4 min at release 82), not
+        checked against its sha256 here: a blob changed since makes the comparison that reads it
+        say the file differs, and the build stops."""
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if path not in self.held and self.cache.root:
+            try:
+                os.link(self.cache.blob_path(self.digests[path]), target)
+                return
+            except OSError:
+                pass
+        target.write_bytes(self.data(path))
+
 
 def donor_trees(tree, movie_dir):
     """{movie tree: its original's sha256} of the trees whose originals the movie's glyphs.tsv takes
@@ -2067,20 +2081,22 @@ def main():
             # for the same live files.
             with timed('the made files, written'):
                 for path in [] if args.quick else world:
-                    target = work / 'world' / path
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    target.write_bytes(world.data(path))
+                    world.write(path, work / 'world' / path)
             with timed('the comparison with players\' files'):
                 compared_key = Cache.key('players\' files', live_id)
                 earlier = (cache.get(compared_key) or ({}, {}))[1]
                 key_of = {path: f'{world.sha256(path)} {path}' for path in world}
                 todo = work / 'to-compare'
                 for path in (p for p in world if key_of[p] not in earlier):
-                    (todo / path).parent.mkdir(parents=True, exist_ok=True)
-                    (todo / path).write_bytes(world.data(path))
+                    world.write(path, todo / path)
                 found = game.compare(live, todo) if todo.is_dir() else {}
                 if todo.is_dir():
                     shutil.rmtree(todo)
+                # A file found otherwise than players have it is read whole (its sha256 checked)
+                # before its status is kept: a linked blob changed since stops the build here.
+                for path, (status, _) in found.items():
+                    if status != 'same':
+                        world.data(path)
                 compared = {p: found[p] if p in found else tuple(earlier[key_of[p]]) for p in world}
                 if found:
                     cache.put(compared_key, {}, {key_of[p]: compared[p] for p in world})
