@@ -685,9 +685,9 @@ pub struct Tracker {
     clouds: Vec<Cloud>,
     /// [smoke.bodies] The clouds the arc placed for a thrown grenade, until a world shows it ([`super::smoke::Flown`]).
     flown: Vec<Flown>,
-    /// [smoke.bodies] The frags gone from the list ([`LiveGrenade::live_at`]) within [`super::smoke::LATE_BLAST_MS`] of
-    /// their predicted blast, with their predicted rest: a human's frag can go off that late (his press), and its body
-    /// must not take a cloud.
+    /// [smoke.bodies] A human's frags gone from the list ([`LiveGrenade::live_at`]) within [`super::smoke::LATE_BLAST_MS`]
+    /// of their predicted blast, with their predicted rest: his frag can go off that late (his press), and its body must
+    /// not take a cloud.
     spent_frags: Vec<(u32, Vec3)>,
     /// [smoke.bodies] Whether a world of this match showed a grenade's body: the worlds carry the grenades (the live
     /// server's do; the bench's and most tests' do not), so a cloud whose grenade none showed has none.
@@ -1166,8 +1166,9 @@ impl Tracker {
     /// - **Which throw a body is** ([`Self::pair_body`]): the cloud already placed on it by its id; else the throw (a cloud
     ///   still on the arc, or a frag) whose blast is the body's within [`super::smoke::BLAST_MATCH_MS`]; else, for a body
     ///   no throw takes so, a human's cloud still on the arc whose grenade went off later by up to
-    ///   [`super::smoke::LATE_BLAST_MS`] (his press), the best match first. The world's blast is the press plus the fuse
-    ///   on the 50 ms grid (PROVEN, `match_msgs::grenades`), so a cloud paired takes it as its pour time.
+    ///   [`super::smoke::LATE_BLAST_MS`] (his press). In each pass the best match goes first ([`Self::assign`]). The
+    ///   world's blast is the press plus the fuse on the 50 ms grid (PROVEN, `match_msgs::grenades`), so a cloud paired
+    ///   takes it as its pour time.
     /// - **Where** ([`Self::place_cloud`]): a body at rest ([`Motion::Resting`]) where it lies ([`Placed::Seen`]); a
     ///   moving one carried on to its blast ([`super::smoke::carried_on`], [`Placed::LastSeen`]). A later sighting wins,
     ///   but a moving one never moves a cloud a sighting at rest placed.
@@ -1195,23 +1196,28 @@ impl Tracker {
         }
         // By id or in the blast's own window first, for every body: a late pairing never takes a cloud whose own body
         // this world shows too.
-        let mut late = Vec::new();
-        for body in bodies {
-            match self.pair_body(body, Window::Own) {
-                Pairing::Cloud { index, .. } => self.place_cloud(index, body, world, time, false),
+        let late = self.assign(bodies.iter().collect(), Window::Own, world, time);
+        self.assign(late, Window::Late, world, time);
+    }
+
+    /// Pairs `bodies` with the clouds `window` takes them for ([`Self::pair_body`]), the best match first, each body and
+    /// each cloud once, and places them ([`Self::place_cloud`]). Returns the bodies no throw in the window was for.
+    fn assign<'b>(
+        &mut self,
+        bodies: Vec<&'b GrenadeBody>,
+        window: Window,
+        world: Option<&World>,
+        time: u32,
+    ) -> Vec<&'b GrenadeBody> {
+        let mut offers: Vec<(f32, usize, usize)> = Vec::new();
+        let mut none = Vec::new();
+        for (b, body) in bodies.iter().enumerate() {
+            match self.pair_body(body, window) {
+                Pairing::Clouds(clouds) if clouds.is_empty() => none.push(*body),
+                Pairing::Clouds(clouds) => offers.extend(clouds.into_iter().map(|(index, match_m)| (match_m, b, index))),
                 Pairing::NotCloud => {}
-                Pairing::Nothing => late.push(body),
             }
         }
-        // The late ones: each human's cloud to the body that matches it best.
-        let mut offers: Vec<(f32, usize, usize)> = late
-            .iter()
-            .enumerate()
-            .filter_map(|(b, body)| match self.pair_body(body, Window::Late) {
-                Pairing::Cloud { index, match_m } => Some((match_m, b, index)),
-                Pairing::NotCloud | Pairing::Nothing => None,
-            })
-            .collect();
         offers.sort_by(|a, b| a.0.total_cmp(&b.0));
         let (mut bodies_taken, mut clouds_taken) = (Vec::new(), Vec::new());
         for (_, b, index) in offers {
@@ -1220,8 +1226,9 @@ impl Tracker {
             }
             bodies_taken.push(b);
             clouds_taken.push(index);
-            self.place_cloud(index, late[b], world, time, true);
+            self.place_cloud(index, bodies[b], world, time, window == Window::Late);
         }
+        none
     }
 
     /// Whether a grenade going off at `blast` may be `cloud`'s by the late window: a human's cloud only (a bot's press is
@@ -1230,13 +1237,15 @@ impl Tracker {
         self.places.get(cloud.by).is_some_and(|state| !state.bot) && Window::Late.takes(cloud.pours.0, blast)
     }
 
-    /// Which throw `body` is ([`Self::grenade_bodies`]): the cloud already placed on it by its id; else, of the clouds
-    /// still on the arc (by [`Window::Late`] a human's only) and the frags (listed, or spent within
-    /// [`super::smoke::LATE_BLAST_MS`]) whose predicted blast `window` takes:
-    /// - a body at rest: the cloud whose predicted rest is nearest, unless a frag's predicted rest is nearer still;
-    /// - a moving body: none while a frag is in the window (a body in flight is between its thrower and its rest, and a
-    ///   frag thrown back along a smoke's line is not told from it there; the drop waits, [`Flown::shown`]); else the
-    ///   cloud whose throw's path runs nearest it ([`Flown::path_m`]; a cloud with no launch record, by its rest).
+    /// Which throws `body` may be ([`Self::grenade_bodies`]): the cloud already placed on it by its id; else the clouds
+    /// still on the arc whose predicted blast `window` takes (by [`Window::Late`] a human's only), each with how well it
+    /// matches, unless a frag may be it: a listed one whose predicted blast is within [`super::smoke::BLAST_MATCH_MS`],
+    /// or a human's (listed, or spent within [`super::smoke::LATE_BLAST_MS`]) whose blast either window takes, in both
+    /// passes (his frag goes off as late as his smoke; a bot's frag, like its smoke, on time):
+    /// - a body at rest: by the clouds' predicted rests; a frag's predicted rest nearer than the nearest cloud's takes it;
+    /// - a moving body: by the throw's path ([`Flown::path_m`]; a cloud with no launch record, by its rest); any such frag
+    ///   takes it (a body in flight is between its thrower and its rest, and a frag thrown back along a smoke's line is
+    ///   not told from it there; the drop waits, [`Flown::shown`]).
     fn pair_body(&self, body: &GrenadeBody, window: Window) -> Pairing {
         use super::smoke::Placed;
         let at = Vec3::from_array(body.place.0);
@@ -1245,24 +1254,28 @@ impl Tracker {
             |c| matches!(c.placed, Placed::Seen { id, .. } | Placed::LastSeen { id, .. } if id == body.id),
         );
         if let Some(index) = by_id {
-            return Pairing::Cloud { index, match_m: 0.0 };
+            return Pairing::Clouds(vec![(index, 0.0)]);
         }
         let frag_m = self
             .grenades
             .iter()
             .filter_map(|g| match g.phase {
-                Phase::Flying { rest, .. } | Phase::InDeadHand { at: rest, .. } => Some((g.blast_at(), rest)),
+                Phase::Flying { rest, .. } | Phase::InDeadHand { at: rest, .. } => {
+                    Some((g.blast_at(), rest, g.whose == Whose::Human))
+                }
                 Phase::Pressed { .. } => None,
             })
-            .chain(self.spent_frags.iter().copied())
-            .filter(|&(predicted, _)| window.takes(predicted, blast))
-            .map(|(_, rest)| rest.distance_xz(at))
+            .chain(self.spent_frags.iter().map(|&(predicted, rest)| (predicted, rest, true)))
+            .filter(|&(predicted, _, human)| {
+                Window::Own.takes(predicted, blast) || (human && Window::Late.takes(predicted, blast))
+            })
+            .map(|(_, rest, _)| rest.distance_xz(at))
             .min_by(f32::total_cmp);
         let moving = matches!(body.motion, Motion::Moving(_));
         if moving && frag_m.is_some() {
             return Pairing::NotCloud;
         }
-        let cloud = self
+        let clouds: Vec<(usize, f32, f32)> = self
             .clouds
             .iter()
             .enumerate()
@@ -1276,12 +1289,12 @@ impl Tracker {
                 let path_m = self.flown.iter().find(|f| f.key == c.key()).map_or(rest_m, |f| f.path_m(c.centre, at));
                 (index, if moving { path_m } else { rest_m }, rest_m)
             })
-            .min_by(|a, b| a.1.total_cmp(&b.1));
-        match (cloud, frag_m) {
-            (Some((_, _, rest_m)), Some(frag_m)) if frag_m < rest_m => Pairing::NotCloud,
-            (Some((index, match_m, _)), _) => Pairing::Cloud { index, match_m },
+            .collect();
+        let nearest_rest_m = clouds.iter().map(|c| c.2).min_by(f32::total_cmp);
+        match (nearest_rest_m, frag_m) {
+            (Some(rest_m), Some(frag_m)) if frag_m < rest_m => Pairing::NotCloud,
             (None, Some(_)) => Pairing::NotCloud,
-            (None, None) => Pairing::Nothing,
+            _ => Pairing::Clouds(clouds.into_iter().map(|(index, match_m, _)| (index, match_m)).collect()),
         }
     }
 
@@ -1384,9 +1397,11 @@ impl Tracker {
 
     /// [smoke.bodies] Drops each thrown cloud whose grenade no world of its flight showed, once its pour time comes
     /// ([`Flown::unseen`]): its thrower died between the press and the launch (the world that shows the death came after
-    /// the launch's poll), or the game took no throw. In 13 live matches 13 such clouds hid for 26 s each at 7.2-25.9 m
-    /// from the dead thrower, behind 192 "lost to smoke" notes, while every real smoke grenade was seen. Keeps the
-    /// launch records of the clouds still on the arc only.
+    /// the launch's poll), or the game took no throw. In the 13 logged live matches 17 thrown clouds had no grenade in any
+    /// world, each hiding for 26 s at 7.2-25.9 m from the thrower, behind 192 "lost to smoke" notes, while every real smoke
+    /// grenade was seen; replayed through this rule, 15 of them are dropped, no real cloud is, and 2 stay as before (a
+    /// body of another grenade in the window; worlds 2 s apart around a human's throw). Keeps the launch records of the
+    /// clouds still on the arc only.
     fn drop_unseen(&mut self, now: MatchMs) {
         use super::smoke::Placed;
         let clouds = &self.clouds;
@@ -1749,6 +1764,7 @@ impl Tracker {
         for mut grenade in grenades {
             if !grenade.live_at(clock) {
                 if let Phase::Flying { rest, .. } | Phase::InDeadHand { at: rest, .. } = grenade.phase
+                    && grenade.whose == Whose::Human
                     && clock <= grenade.blast_at().saturating_add(super::smoke::LATE_BLAST_MS)
                 {
                     self.spent_frags.push((grenade.blast_at(), rest));
@@ -2790,15 +2806,14 @@ enum Launch {
     Airburst { from: Vec3, t: f32, at: Vec3 },
 }
 
-/// [smoke.bodies] Which throw a world's grenade body is ([`Tracker::pair_body`]).
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// [smoke.bodies] Which throws a world's grenade body may be ([`Tracker::pair_body`]).
+#[derive(Clone, Debug, PartialEq)]
 enum Pairing {
-    /// The cloud at this index of the tracker's, and how far the body is from what it is matched by, metres.
-    Cloud { index: usize, match_m: f32 },
+    /// The clouds of the tracker's at these indexes, each with how far the body is from what it is matched by, metres;
+    /// none: no throw's in the window asked.
+    Clouds(Vec<(usize, f32)>),
     /// A frag's, or not told from one: it moves no cloud.
     NotCloud,
-    /// No throw's in the window asked.
-    Nothing,
 }
 
 /// [smoke.bodies] Which world's blasts may be a throw's ([`Tracker::pair_body`]).

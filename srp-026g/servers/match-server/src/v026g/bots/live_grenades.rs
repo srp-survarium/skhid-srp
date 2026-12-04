@@ -1598,6 +1598,54 @@ mod tests {
         assert_eq!(tracker.clouds()[0].placed, Placed::Arc);
     }
 
+    /// [smoke.bodies] A human's frag going off 600 ms after its predicted blast, inside a bot's smoke's own 100 ms window,
+    /// listed first in the world: it moves no cloud (every frag is checked over both windows), and the smoke's own body
+    /// takes the cloud.
+    #[test]
+    fn a_humans_late_frag_in_a_bots_smoke_window_leaves_the_cloud_to_the_smoke() {
+        use crate::v026g::bots::smoke::Placed;
+        use survarium::v026g::match_msgs::grenades::GrenadeId;
+        let world = floor_world();
+        let smoke = Pockets::new([Some((Pocketed::Smoke, 1)), None, None, None, None, None]);
+        let frag = Pockets::new([Some((Pocketed::Frag, 1)), None, None, None, None, None]);
+        let mut tracker = stand_pockets(Some(smoke), Some(frag.into()));
+        press(&mut tracker, 1, 1_000, key::GRENADE);
+        press(&mut tracker, 1, 1_050, 0);
+        let quick = tracker.smoke_key(0).expect("a smoke pocket");
+        press(&mut tracker, 0, 1_600, quick);
+        press(&mut tracker, 0, 1_650, 0);
+        tracker.launch_grenades(2_500, Some(&*world));
+        let listed = tracker.live_grenades()[0];
+        let Phase::Flying { rest, .. } = listed.phase else {
+            panic!("{listed:?}");
+        };
+        // The smoke's prediction 6 m off the frag's: each body lies by its own throw's rest.
+        let mut cloud = tracker.clouds()[0];
+        cloud.centre.x += 6.0;
+        tracker.clouds_mut_for_test()[0] = cloud;
+        let blast = listed.blast_at() + 600;
+        assert_eq!(blast, cloud.pours.0);
+        let frag_body = grenade_body(blast, 61, [rest.x + 0.3, 0.05, rest.z], [0.0; 3]);
+        let smoke_body = grenade_body(blast, 62, [cloud.centre.x + 1.0, 0.05, cloud.centre.z], [0.0; 3]);
+        tracker.grenade_bodies(&[frag_body, smoke_body], Some(&*world), blast - 300);
+        assert_eq!(tracker.clouds()[0].placed, Placed::Seen { world_ms: blast - 300, id: GrenadeId(62) });
+    }
+
+    /// [smoke.bodies] Two bodies in one cloud's own window: the one nearer its predicted rest takes it, whichever the world
+    /// lists first.
+    #[test]
+    fn two_bodies_in_a_clouds_own_window_give_it_to_the_better_match() {
+        use crate::v026g::bots::smoke::Placed;
+        use survarium::v026g::match_msgs::grenades::GrenadeId;
+        let world = floor_world();
+        let mut tracker = stand(None);
+        tracker.add_cloud(arc_cloud(0, 0, [0.0, 0.0, 10.0], 5_000));
+        let far = grenade_body(5_050, 71, [6.0, 0.05, 10.0], [0.0; 3]);
+        let near = grenade_body(4_950, 72, [1.0, 0.05, 10.0], [0.0; 3]);
+        tracker.grenade_bodies(&[far, near], Some(&*world), 4_800);
+        assert_eq!(tracker.clouds()[0].placed, Placed::Seen { world_ms: 4_800, id: GrenadeId(72) });
+    }
+
     /// [smoke.bodies] Two bodies late for one human cloud: the one nearer its predicted rest takes it, whichever the world
     /// lists first.
     #[test]
@@ -2179,11 +2227,18 @@ mod tests {
     /// over each world file), each thrower's spot from the recording's world table, and the map's bullet mesh for the
     /// flights. Prints, per match, the clouds and where they ended (at rest, last seen moving, on the arc, dropped,
     /// dead-hand), the late pairings, and one line per cloud (`SRP_SMOKE_REPLAY_OUT`). Frags are listed at their press with
-    /// the arc's rest from the thrower's world view; thrown clouds take their launch at the world whose facts drained the
-    /// line (the launch lies after the world before it, and the worlds counted are the same).
+    /// the arc's rest from the thrower's world view. A thrown cloud's launch is taken at the world whose facts drained its
+    /// line: no world the live server read after the launch came before that one, and that world itself may be older than
+    /// the launch (a world arrives some 200-400 ms after it is made), so the replay counts every world the live count had
+    /// and at most one more: it drops at least as many clouds as the live server would.
+    ///
+    /// With `SRP_SMOKE_REPLAY_TABLE=<clouds_v.txt>` (the verification pass's cloud table: each cloud's grenade read from
+    /// the recordings, `scripts/V/smoke/clouds_v.py`) it asserts, cloud by cloud: every cloud is in the table; none with a
+    /// grenade in the table is dropped or put on another smoke grenade; none is put on a grenade that is no smoke (one in
+    /// the match's grenade table that the cloud table gives no cloud).
     ///
     /// `SRP_SMOKE_REPLAY=<out dir>` (`/home/pc/live-1204/out`), `SRP_SMOKE_REPLAY_MATCHES=<hex,hex,..>`,
-    /// `SRP_MAPDATA_DIR=<the live map files>`, `SRP_SMOKE_REPLAY_OUT=<file>`.
+    /// `SRP_MAPDATA_DIR=<the live map files>`, `SRP_SMOKE_REPLAY_OUT=<file>`, `SRP_SMOKE_REPLAY_TABLE=<file>`.
     #[test]
     #[ignore = "smoke.bodies: needs the live matches' tables, logs, world files and map data (SRP_SMOKE_REPLAY*)"]
     fn replay_of_the_live_matches_smoke_clouds() {
@@ -2203,6 +2258,25 @@ mod tests {
             return;
         };
         let out = std::path::Path::new(&out);
+        /// A cloud of the verification table, (match, thrower, predicted pour), and what the table says of it: its status
+        /// and its grenade's id.
+        type TableKey = (String, usize, u32);
+        type TableRow = (String, Option<u32>);
+        let table: Option<BTreeMap<TableKey, TableRow>> =
+            std::env::var("SRP_SMOKE_REPLAY_TABLE").ok().map(|path| {
+                let text = std::fs::read_to_string(path).expect("the cloud table");
+                text.lines()
+                    .filter_map(|line| {
+                        let f: Vec<&str> = line.split('\t').collect();
+                        let by = f.get(2)?.strip_prefix("by ")?.parse().ok()?;
+                        let pours = line.split("pours ").nth(1)?.split('\t').next()?.parse().ok()?;
+                        let grenade = line.split("\tg ").nth(1).and_then(|g| g.split(' ').next()?.parse().ok());
+                        Some(((f[0].to_string(), by, pours), (f.get(8)?.to_string(), grenade)))
+                    })
+                    .collect()
+            });
+        let mut outcomes: BTreeMap<(String, &'static str), u32> = BTreeMap::new();
+        let mut wrong = Vec::new();
         /// The numbers in a text, in order.
         fn numbers(text: &str) -> Vec<f64> {
             text.split(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-'))
@@ -2348,6 +2422,20 @@ mod tests {
                 let bytes = std::fs::read(entry.path()).expect("a world file");
                 bodies.entry(time).or_default().extend(survarium::v026g::match_msgs::grenades::find(&bytes, time));
             }
+            // The match's smoke grenades (the table's) and all its grenades (the recording's grenade table).
+            let smoke_ids: Vec<u32> = table
+                .iter()
+                .flatten()
+                .filter(|((h, ..), _)| h == hex)
+                .filter_map(|(_, (_, grenade))| *grenade)
+                .collect();
+            let grenade_ids: Vec<u32> = std::fs::read_to_string(out.join("worlds").join(hex).join("grenades.csv"))
+                .unwrap_or_default()
+                .lines()
+                .skip(1)
+                .filter_map(|row| row.split(',').nth(2)?.parse().ok())
+                .collect();
+            let blast_of: BTreeMap<u32, u32> = bodies.values().flatten().map(|b| (b.id.0, b.blast.0)).collect();
             let mut tracker = Tracker::new(crate::v026g::bots::objective::Mode::Batteries, &teams, &bots, vec![]);
             let mut last: BTreeMap<(usize, u32), (Placed, u32)> = BTreeMap::new();
             let mut dropped = Vec::new();
@@ -2430,6 +2518,34 @@ mod tests {
                     Placed::Switch => "switch",
                 };
                 let was_dropped = dropped.iter().any(|n| n.starts_with(&format!("smoke cloud by player {by} (")) && n.contains(&format!("at {} ms:", thrown + shape.fuse_ms)));
+                if let Some(table) = &table {
+                    let outcome = if was_dropped { "dropped" } else { kind };
+                    match table.get(&(hex.to_string(), by, thrown + shape.fuse_ms)) {
+                        None => wrong.push(format!("{hex} player {by} thrown {thrown}: not in the table")),
+                        Some((status, grenade)) => {
+                            *outcomes.entry((status.clone(), outcome)).or_default() += 1;
+                            if grenade.is_some() && was_dropped {
+                                wrong.push(format!("{hex} player {by} thrown {thrown}: a real cloud dropped ({status})"));
+                            }
+                            // The table's pairing is the live server's own where it put the cloud on a grenade: where
+                            // that grenade's blast is not the cloud's predicted pour and this one's is to the 50 ms grid
+                            // (a bot's blast is its press and the fuse), the table's is the doubtful one.
+                            let pour = thrown + shape.fuse_ms;
+                            let exact = |g: u32| blast_of.get(&g) == Some(&pour);
+                            let table_doubtful = id != 0 && exact(id) && grenade.is_some_and(|g| !exact(g));
+                            if table_doubtful {
+                                eprintln!("  {hex} player {by} thrown {thrown}: on grenade {id} (blast {pour}, the pour), the table's {grenade:?} (blast {:?})", grenade.and_then(|g| blast_of.get(&g)));
+                                *outcomes.entry((status.clone(), "on the exact blast")).or_default() += 1;
+                            }
+                            if id != 0 && grenade.is_some_and(|g| g != id) && !table_doubtful {
+                                wrong.push(format!("{hex} player {by} thrown {thrown}: on grenade {id}, the table's {grenade:?}"));
+                            }
+                            if id != 0 && !smoke_ids.contains(&id) && grenade_ids.contains(&id) && !table_doubtful {
+                                wrong.push(format!("{hex} player {by} thrown {thrown}: on grenade {id}, no smoke (a frag)"));
+                            }
+                        }
+                    }
+                }
                 let _ = writeln!(per_cloud, "{hex}\t{by}\t{}\t{thrown}\t{kind}\t{id}\t{}", u8::from(!bots.get(by).copied().unwrap_or(true)), if was_dropped { "dropped" } else { "" });
             }
             let line = [last.len() as u32, at_rest, moving, on_arc, dropped.len() as u32, dead_hand, sum(counts.late_paired), sum(counts.last_seen)];
@@ -2453,6 +2569,13 @@ mod tests {
         );
         if let Ok(path) = std::env::var("SRP_SMOKE_REPLAY_OUT") {
             std::fs::write(path, per_cloud).expect("the per-cloud file");
+        }
+        if table.is_some() {
+            eprintln!("outcome by the table's status:");
+            for ((status, outcome), n) in &outcomes {
+                eprintln!("  {status:16} -> {outcome:10} {n}");
+            }
+            assert!(wrong.is_empty(), "{} clouds against the table:\n{}", wrong.len(), wrong.join("\n"));
         }
     }
 }
