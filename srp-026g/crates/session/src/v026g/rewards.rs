@@ -322,6 +322,14 @@ pub const GENERIC_MONEY: u16 = 214;
 /// The drop card's item name (`use_drop_card`).
 pub const DROP_CARD: &str = "drop_card";
 
+/// The first id the lobby movie gives an item it bought by guess until the
+/// buy's answer names it (`Guesses.FIRST_GUESSED_ID`,
+/// `docs/notes/lobby-prediction.md`): far above any an account's counter
+/// reaches ([`Account::next_item_id`], from 1). A request naming one is the
+/// movie's mistake: it is refused as an item the account does not have, and
+/// logged as such.
+pub const FIRST_GUESSED_ITEM_ID: u32 = 0x7000_0000;
+
 /// The reports kept for players asking again (`41 00`, `3D 00`).
 const KEPT: usize = 64;
 
@@ -1713,6 +1721,10 @@ pub enum DropCardRefusal {
     Forfeited,
     /// The item is no drop card of the account.
     NoCard,
+    /// The item is none of the account's, and its id one the lobby movie
+    /// gives an item it bought by guess ([`FIRST_GUESSED_ITEM_ID`]): the
+    /// movie sent it before the buy's answer named the item.
+    GuessedId,
     /// The roll gave nothing (`drop_card_drop` always gives: a table the
     /// game data broke). The card is kept.
     NoRoll,
@@ -1730,6 +1742,9 @@ impl std::fmt::Display for DropCardRefusal {
             Self::Private => f.write_str("private match"),
             Self::Forfeited => f.write_str("a match against bots not played to its end"),
             Self::NoCard => f.write_str("no drop card of the account"),
+            Self::GuessedId => f.write_str(
+                "no drop card of the account: an id the lobby guessed for an item it bought, not the server's",
+            ),
             Self::NoRoll => f.write_str("the drop card table rolled nothing; card kept"),
         }
     }
@@ -3167,7 +3182,11 @@ fn use_card(
         .item_named(DROP_CARD)
         .ok_or(DropCardRefusal::NoCard)?
         .dict_id;
-    let owned = account.item(card_item_id).ok_or(DropCardRefusal::NoCard)?;
+    let owned = account.item(card_item_id).ok_or(if card_item_id >= FIRST_GUESSED_ITEM_ID {
+        DropCardRefusal::GuessedId
+    } else {
+        DropCardRefusal::NoCard
+    })?;
     if owned.dict_id != card || owned.condition_or_stack == 0 {
         return Err(DropCardRefusal::NoCard);
     }

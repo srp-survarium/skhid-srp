@@ -5,7 +5,7 @@ package survarium.upgrade
    import flash.events.Event;
    import flash.events.MouseEvent;
    import flash.geom.Rectangle;
-   import flash.external.ExternalInterface;
+   import survarium.player.LocalPlayerProfile;
    import flash.text.TextField;
    import flash.text.TextFormat;
    import flash.utils.Dictionary;
@@ -1037,7 +1037,7 @@ package survarium.upgrade
          this._side = button.side;
          this.showSideButtons();
          trace("srp_set_upgrade_value",this._data.itemId,uint(this.secondSightSlot.data.itemId),SightPlace.value(this._side));
-         ExternalInterface.call("srp_set_upgrade_value",this._data.itemId,uint(this.secondSightSlot.data.itemId),SightPlace.value(this._side));
+         LocalPlayerProfile.itemCall("srp_set_upgrade_value",this._data.itemId,uint(this.secondSightSlot.data.itemId),SightPlace.value(this._side));
       }
 
       protected function placeSlot(slot:UpgradeSlot, place:Array) : void
@@ -1484,7 +1484,7 @@ package survarium.upgrade
             return;
          }
          trace("cancel_decal_edit",this._data.itemId,this.editData.itemId,event);
-         ExternalInterface.call("cancel_decal_edit",this._data.itemId,this.editData.itemId);
+         LocalPlayerProfile.itemCall("cancel_decal_edit",this._data.itemId,this.editData.itemId);
          editData = null;
          this.lockControls(false);
       }
@@ -1496,7 +1496,7 @@ package survarium.upgrade
             return;
          }
          trace("accept_decal_edit",this._data.itemId,this.editData.itemId);
-         ExternalInterface.call("accept_decal_edit",this._data.itemId,this.editData.itemId);
+         LocalPlayerProfile.itemCall("accept_decal_edit",this._data.itemId,this.editData.itemId);
          editData = null;
          this.lockControls(false);
       }
@@ -1584,7 +1584,7 @@ package survarium.upgrade
                editData = slotData;
                trace("enter_decal_editor",this._data.itemId,slotData.itemId);
                this.lockControls(true,event.currentTarget);
-               ExternalInterface.call("start_decal_edit",this._data.itemId,slotData.itemId);
+               LocalPlayerProfile.itemCall("start_decal_edit",this._data.itemId,slotData.itemId);
             }
          }
       }
@@ -1655,7 +1655,7 @@ package survarium.upgrade
          if(lastData && !slot.data && !this._moving && !this.holds(slot,uint(lastData.itemId)))
          {
             trace("drop_upgrade_item::updated",this._data.itemId,lastData.itemId);
-            ExternalInterface.call("drop_upgrade_item",this._data.itemId,uint(lastData.itemId));
+            LocalPlayerProfile.itemCall("drop_upgrade_item",this._data.itemId,uint(lastData.itemId));
          }
       }
 
@@ -1724,7 +1724,7 @@ package survarium.upgrade
          slot.setData(item);
          this.showSideButtons();
          trace("relocate_upgrade_item",this._data.itemId,uint(slot.data.itemId),uint(slot.index));
-         ExternalInterface.call("relocate_upgrade_item",this._data.itemId,uint(slot.data.itemId),uint(slot.index));
+         LocalPlayerProfile.itemCall("relocate_upgrade_item",this._data.itemId,uint(slot.data.itemId),uint(slot.index));
       }
       
       private function completeRelocate(result:Object) : void
@@ -1763,21 +1763,21 @@ package survarium.upgrade
                   if(slotData.itemId != startData.itemId)
                   {
                      trace("cancel:drop_upgrade_item",this._data.itemId,uint(slotData.itemId));
-                     ExternalInterface.call("drop_upgrade_item",this._data.itemId,uint(slotData.itemId));
+                     LocalPlayerProfile.itemCall("drop_upgrade_item",this._data.itemId,uint(slotData.itemId));
                      trace("cancel:relocate_upgrade_item",this._data.itemId,uint(startData.itemId));
-                     ExternalInterface.call("relocate_upgrade_item",this._data.itemId,uint(startData.itemId),uint(slot.index));
+                     LocalPlayerProfile.itemCall("relocate_upgrade_item",this._data.itemId,uint(startData.itemId),uint(slot.index));
                   }
                }
                else
                {
                   trace("cancel:drop_upgrade_item",this._data.itemId,uint(slotData.itemId));
-                  ExternalInterface.call("drop_upgrade_item",this._data.itemId,uint(slotData.itemId));
+                  LocalPlayerProfile.itemCall("drop_upgrade_item",this._data.itemId,uint(slotData.itemId));
                }
             }
             else if(slotData)
             {
                trace("cancel:drop_upgrade_item",this._data.itemId,uint(slotData.itemId));
-               ExternalInterface.call("drop_upgrade_item",this._data.itemId,uint(slotData.itemId));
+               LocalPlayerProfile.itemCall("drop_upgrade_item",this._data.itemId,uint(slotData.itemId));
             }
             i++;
          }
