@@ -4118,6 +4118,11 @@ st_srp_inventory_search_tip_level	10-es vagy 11-es szintű tárgyak
 st_srp_inventory_search_tip_level_example	+10 +11
 st_srp_inventory_sell_duplicates	Duplikátumok eladása
 st_srp_inventory_sell_duplicates_ask	Eladandó tárgyak: %1$s
+st_srp_inventory_sell_duplicates_tip_fitted	Soha nem adja el az álcamintás, matricás vagy szerelékes tárgyakat.
+st_srp_inventory_sell_duplicates_tip_kept	Az arany nevű példányok mindig megmaradnak.
+st_srp_inventory_sell_duplicates_tip_loadout	Soha nem adja el a felszerelt tárgyakat és az összeállításokban lévőket.
+st_srp_inventory_sell_duplicates_tip_price	Mindegyik a bolti ár negyedéért kel el; a bónuszok nem emelik.
+st_srp_inventory_sell_duplicates_tip_sells	Ha egy tárgyból van arany nevű példányod, eladja a többi példányát.
 st_srp_item_props_mps	m/s
 st_srp_key_bindings	Kiosztás
 st_srp_key_hold	%s nyomva

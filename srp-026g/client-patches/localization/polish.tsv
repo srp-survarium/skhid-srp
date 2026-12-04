@@ -4118,6 +4118,11 @@ st_srp_inventory_search_tip_level	przedmioty poziomu 10 lub 11
 st_srp_inventory_search_tip_level_example	+10 +11
 st_srp_inventory_sell_duplicates	Sprzedaj duplikaty
 st_srp_inventory_sell_duplicates_ask	Przedmioty do sprzedaży: %1$s
+st_srp_inventory_sell_duplicates_tip_fitted	Nigdy nie sprzedaje przedmiotów z kamuflażem, naszywką lub dodatkami.
+st_srp_inventory_sell_duplicates_tip_kept	Egzemplarze ze złotą nazwą zawsze zostają.
+st_srp_inventory_sell_duplicates_tip_loadout	Nigdy nie sprzedaje założonych przedmiotów ani tych w zestawach.
+st_srp_inventory_sell_duplicates_tip_price	Każdy sprzedaje się za ćwierć ceny w sklepie; bonusy jej nie podnoszą.
+st_srp_inventory_sell_duplicates_tip_sells	Gdy masz egzemplarz przedmiotu ze złotą nazwą, sprzedaje jego pozostałe egzemplarze.
 st_srp_item_props_mps	m/s
 st_srp_key_bindings	Przypisania
 st_srp_key_hold	Trzymaj %s

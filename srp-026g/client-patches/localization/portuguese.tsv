@@ -4118,6 +4118,11 @@ st_srp_inventory_search_tip_level	itens de nível 10 ou 11
 st_srp_inventory_search_tip_level_example	+10 +11
 st_srp_inventory_sell_duplicates	Vender duplicados
 st_srp_inventory_sell_duplicates_ask	Itens para vender: %1$s
+st_srp_inventory_sell_duplicates_tip_fitted	Nunca vende itens com camuflagem, decalque ou acessórios.
+st_srp_inventory_sell_duplicates_tip_kept	Cópias com nome dourado sempre ficam.
+st_srp_inventory_sell_duplicates_tip_loadout	Nunca vende itens equipados nem os que estão em um kit.
+st_srp_inventory_sell_duplicates_tip_price	Cada um sai por um quarto do preço da loja; bônus não aumentam o valor.
+st_srp_inventory_sell_duplicates_tip_sells	Quando você tem uma cópia de um item com nome dourado, vende as outras cópias dele.
 st_srp_item_props_mps	m/s
 st_srp_key_bindings	Atribuições
 st_srp_key_hold	Segurar %s

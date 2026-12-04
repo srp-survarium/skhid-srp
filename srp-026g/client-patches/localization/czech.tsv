@@ -4118,6 +4118,11 @@ st_srp_inventory_search_tip_level	předměty úrovně 10 nebo 11
 st_srp_inventory_search_tip_level_example	+10 +11
 st_srp_inventory_sell_duplicates	Prodat duplikáty
 st_srp_inventory_sell_duplicates_ask	Předměty k prodeji: %1$s
+st_srp_inventory_sell_duplicates_tip_fitted	Nikdy neprodá předměty s kamufláží, nášivkou nebo příslušenstvím.
+st_srp_inventory_sell_duplicates_tip_kept	Kusy se zlatým názvem se vždy ponechají.
+st_srp_inventory_sell_duplicates_tip_loadout	Nikdy neprodá nasazené předměty ani předměty ve výbavách.
+st_srp_inventory_sell_duplicates_tip_price	Každý se prodá za čtvrtinu ceny v obchodě; bonusy ji nezvyšují.
+st_srp_inventory_sell_duplicates_tip_sells	Jakmile máš kus předmětu se zlatým názvem, prodá jeho ostatní kusy.
 st_srp_item_props_mps	m/s
 st_srp_key_bindings	Přiřazení
 st_srp_key_hold	Držet %s

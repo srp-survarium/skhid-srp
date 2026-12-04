@@ -4118,6 +4118,11 @@ st_srp_inventory_search_tip_level	Gegenstände der Stufe 10 oder 11
 st_srp_inventory_search_tip_level_example	+10 +11
 st_srp_inventory_sell_duplicates	Duplikate verkaufen
 st_srp_inventory_sell_duplicates_ask	Zu verkaufende Gegenstände: %1$s
+st_srp_inventory_sell_duplicates_tip_fitted	Gegenstände mit Tarnung, Armstreifen oder Anbauteilen werden nie verkauft.
+st_srp_inventory_sell_duplicates_tip_kept	Kopien mit goldenem Namen bleiben immer.
+st_srp_inventory_sell_duplicates_tip_loadout	Ausgerüstete Gegenstände und solche in einem Loadout werden nie verkauft.
+st_srp_inventory_sell_duplicates_tip_price	Jeder bringt ein Viertel seines Ladenpreises; Boni erhöhen ihn nicht.
+st_srp_inventory_sell_duplicates_tip_sells	Hast du eine Kopie eines Gegenstands mit goldenem Namen, werden seine anderen Kopien verkauft.
 st_srp_item_props_mps	m/s
 st_srp_key_bindings	Belegung
 st_srp_key_hold	%s halten
