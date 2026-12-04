@@ -1662,6 +1662,15 @@ fn wiki_page(path: &str, target: &str, lang: Lang, game: &Game) -> Response {
             &modes::body(lang, &game.pools),
         );
     }
+    if path == wiki::WEAPONS {
+        return wiki::framed(
+            lang,
+            &lang.t("Weapons"),
+            &lang.t("Skhid wiki"),
+            &format!("{header}{notice}"),
+            &wiki::weapons(lang, &game.accounts.wearers()),
+        );
+    }
     if path == wiki::EQUIPMENT {
         return wiki::framed(
             lang,

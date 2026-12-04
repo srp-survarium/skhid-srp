@@ -354,10 +354,16 @@ pub(crate) fn picture(lang: Lang, item: &Item, wearers: &Wearers) -> String {
             escape(&url)
         )
     });
+    in_kits(lang, &icon, wearers.of(item.dict_id))
+}
+
+/// A row's `icon` (its markup) with `kits`, how many kits of the players' active presets hold
+/// its item, on its corner: the equipment's, the supplies' and the weapons' rows.
+pub(crate) fn in_kits(lang: Lang, icon: &str, kits: u32) -> String {
     format!(
         "<span class=gear-picture>{icon}<span class=gear-wearers title=\"{}\">{}</span></span>",
         escape(&lang.t("In players' kits")),
-        thousands(lang, wearers.of(item.dict_id))
+        thousands(lang, kits)
     )
 }
 
