@@ -13,11 +13,13 @@
 //! - `rec_inputs.csv`: `match,time,place,actions,rot_a,rot_b`: every input relayed (0xEB/0xEC/0xED/0xEE) or accepted, at its
 //!   match time; `rot_a`, `rot_b` the two halves of the relayed `half2 rotation`, as floats;
 //! - `rec_worlds.csv`: `match,time,upload,uploads,same,place,alive,cx,cy,cz,fx,fy,fz,yaw,pitch,keys,speed,inserted,kit,hands,
-//!   carrying,speeds,reload_ms`: every player block of every world a client uploaded (upload `k` of `uploads` at that time, `same`
+//!   carrying,speeds,reload_ms,carried_id`: every player block of every world a client uploaded (upload `k` of `uploads` at that time, `same`
 //!   1 when all the uploads of the time are byte-equal), the body's centre (`m_last_pos`) and feet in the map's frame; [A334] the
 //!   block's `Supplies` (kit in use, `hands_slot`, `carrying`; empty where unread) and the speed factors the server hands the
 //!   reckoning for them (`speeds`, `;`-joined: `KitSpeeds::in_hands` with the hands known, else `KitSpeeds::candidates`); the
-//!   shortest reload the weapon in hands can have, ms ([`reload_ms`]; empty where none is known);
+//!   shortest reload the weapon in hands can have, ms ([`reload_ms`]; empty where none is known); [TL2] the carried battery's id
+//!   (`m_carried_item`, its entry of the active-objects table, the id the server's bots compare: `game/driven.rs`; `-` for a
+//!   state read with no battery, empty where the state did not read);
 //! - `rec_motion.csv` (A304): `match,time,upload,place,alive,sprinting,jumping,colliding,can_stand,normal_y,fall_y,last_hit,hits,
 //!   last_recent_hit,stagger,health0`: the same blocks' controller flags (`m_is_sprinting` and the others), the support normal's
 //!   y and the fall velocity's y, the damage model's last hit time, the recent hits' count and latest time, the stagger float
@@ -173,7 +175,7 @@ fn run(input: &Path, out: &Path) -> Result<(), Box<dyn std::error::Error>> {
         tables.rosters.values().flat_map(|(_, options)| options.players.iter().enumerate()).collect();
     let dictionary = survarium::v026g::dictionary::Dictionary::shared();
     let mut worlds = std::io::BufWriter::new(std::fs::File::create(out.join("rec_worlds.csv"))?);
-    writeln!(worlds, "match,time,upload,uploads,same,place,alive,cx,cy,cz,fx,fy,fz,yaw,pitch,keys,speed,inserted,kit,hands,carrying,speeds,reload_ms")?;
+    writeln!(worlds, "match,time,upload,uploads,same,place,alive,cx,cy,cz,fx,fy,fz,yaw,pitch,keys,speed,inserted,kit,hands,carrying,speeds,reload_ms,carried_id")?;
     let mut motions = std::io::BufWriter::new(std::fs::File::create(out.join("rec_motion.csv"))?);
     writeln!(
         motions,
@@ -259,6 +261,11 @@ fn run(input: &Path, out: &Path) -> Result<(), Box<dyn std::error::Error>> {
                     )
                 });
                 let recent = motion.recent_hits.iter().map(|h| format!("{}:{:.4}", h.0, h.1)).collect::<Vec<_>>().join(";");
+                // [TL2] The battery the block carries (`m_carried_item`), by its id in the active-objects table: the id the server
+                // reads for its bots (`game/driven.rs`, `Holding::Battery`); `-` for a state read with none, empty where it did not read.
+                let carried_id = player_state
+                    .as_ref()
+                    .map_or(String::new(), |p| p.inventory().carried().map_or("-".to_owned(), |battery| battery.id().to_string()));
                 let stamina = player_state.map_or(",,,,".to_string(), |p| {
                         let bar = p.stamina();
                         format!(
@@ -299,7 +306,7 @@ fn run(input: &Path, out: &Path) -> Result<(), Box<dyn std::error::Error>> {
                 });
                 writeln!(
                     worlds,
-                    "{id},{time},{k},{},{same},{},{},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.4},{:.4},{:#x},{speed:.3},{},{kit},{hands},{carrying},{speeds},{reload}",
+                    "{id},{time},{k},{},{same},{},{},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.4},{:.4},{:#x},{speed:.3},{},{kit},{hands},{carrying},{speeds},{reload},{carried_id}",
                     bodies.len(),
                     block.place,
                     u8::from(motion.alive),

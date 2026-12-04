@@ -1,0 +1,709 @@
+//! A read-only query of a map's walk grid, the grid the server's bots path on (a reader; the server never runs it): the way
+//! between two points for a body's reach, and the links and floors at a point, with what the grid stores of each.
+//!
+//! ```text
+//! SRP_GAME_DATA=<server game data db> srp-grid-query <map.mapdata> (--built <dir> | --cache <dir>) [<command>]
+//!
+//!   path <from> <to> [carrier | walk | all]
+//!   links <point> [<radius m>]
+//!   floors <point> [<radius m>]
+//!   spots
+//! ```
+//!
+//! A point is `x,y,z` (the map's frame, at the feet), `#<floor id>` (the floor ids the bots' nav lines print) or a spot of the
+//! map file by its name (`spots`): `spawn:<i>`, `spawner:<i>` (the battery a battery spawner puts out), `container:<id>`
+//! (where a carrier stands to hand a battery in: `Container::use_point`). With no command on the line, the commands are read
+//! from stdin, one a line (a line whose first word starts with `#`: a comment), so one grid read answers many queries.
+//!
+//! - `path`: each end is the nearest floor to the point within 1.5 m across, from 1 m above it to 2.5 m below
+//!   (`WalkGrid::locate`, as the carrier's stand is found: `Tactics::carrier_key`), then the way by the reach:
+//!   - `carrier` (the default): `WalkGrid::path_where_reaching` with the carrier's reach, no sprint and no jump above the
+//!     standing jump (`Tactics::carrier_reach`: `RouteFilter::open().without_sprint(Some(STANDING_JUMP_M))`);
+//!   - `all`: the same search with the grid's own reach (`Reach::FULL`);
+//!   - `walk`: a body that only holds FORWARD: the Walk links a walk climbs (`WalkGait::Any`) and the drops it walks off
+//!     standing; no jump, no sprint, no crouch (a search of this tool's own, by length).
+//!
+//!   Prints the floors and the links on the way (a run of plain walks as one line), or `no way` with the floor reached
+//!   nearest the goal. No zone, spawn area, dead link or region is kept out: this is the grid's answer, not a bot's route.
+//! - `links`: every floor within the radius across (default 1 m) and 2.5 m up or down of the point, each with its links out
+//!   and in: the kind, the other floor, the rise, and what the grid stores of the link (a Walk's gait, crouched, marked and
+//!   riser press; an off-mesh link's press, share, walking press, aim and grid way).
+//! - `floors`: the floors there (default radius 1.5 m) with their heights, headroom and flags (lip, pocket, reached ...).
+//! - `spots`: the map file's respawn points, battery spawners and battery containers, each with its name, its place and the
+//!   floor a path from it starts on.
+//!
+//! Where the grid comes from (it is read, never built: a build takes up to hours):
+//! - `--built <dir>`: the server's built folder (`SRP_MAPDATA_BUILT`, `release/build-bot-maps`), the file
+//!   `grid-<key>.bin` of the key the server's map store computes for the map (`World::map_grid_key`);
+//! - `--cache <dir>`: the bench's grid cache (`SRP_BENCH_GRID_CACHE`), the file `bench-grid-<source>-<key>.bin`, else the
+//!   memo build's `bench-grid-memo-<source>-<key>.bin`, by the bench's key (`bots::tests::grid_cache::world`).
+//!
+//! Either is the grid of this binary's builder source (`mapdata::source::SRC_GRID`) and of the server's tuning
+//! (`SRP_BOT_TUNING`, unset: the defaults), whose body holds the game data's fastest bot (`SRP_GAME_DATA`, read first as
+//! `srp` reads it; unset, the test archive's, with a WARNING: no live grid has that key). The file is checked by its key
+//! and digest as the server checks it (`WalkGrid::read`); the tables the server adds to a read grid are added the same way
+//! (`mapdata::GridExtras`, as `bots::maps` does). The log goes to stderr, the answers to stdout.
+
+use std::cmp::Reverse;
+use std::collections::{BinaryHeap, HashMap};
+use std::io::{BufRead, Write};
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use mapdata::digest::Digest;
+use mapdata::grid::WalkGait;
+use mapdata::grid::gap::Takeoff;
+use mapdata::{LinkKind, MapData, NodeId, Reach, Search, Vec3, WalkGrid};
+use match_server::v026g::bots::route_filter::RouteFilter;
+use match_server::v026g::bots::tuning::{LoadedTuning, Tuning};
+use survarium::v026g::game_data::{self, GAME_DATA_ENV};
+
+/// How far across a path's end may lie from its point, m: the carrier's stand's (`Tactics::carrier_key`).
+const LOCATE_M: f32 = 1.5;
+
+/// How far up or down of a point `links` and `floors` look, m (`WalkGrid::locate` looks 2.5 m down).
+const HEIGHT_M: f32 = 2.5;
+
+/// The floors the `walk` search takes at most: more than the largest map's grid has.
+const WALK_BUDGET: usize = 8_000_000;
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let Some(setup) = Setup::parse(&args) else {
+        eprintln!(
+            "usage: srp-grid-query <map.mapdata> (--built <dir> | --cache <dir>) [path <from> <to> [carrier|walk|all] | links <point> \
+             [radius] | floors <point> [radius] | spots]"
+        );
+        eprintln!("       a point is x,y,z, #<floor id>, spawn:<i>, spawner:<i> or container:<id>; with no command, one a line from stdin");
+        return ExitCode::from(2);
+    };
+    let grid = match load(&setup) {
+        Ok(loaded) => loaded,
+        Err(why) => {
+            eprintln!("srp-grid-query: {why}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let mut out = std::io::stdout().lock();
+    if !setup.command.is_empty() {
+        let answer = answer(&grid, &setup.command);
+        return match answer {
+            Ok(text) => {
+                let _ = out.write_all(text.as_bytes());
+                ExitCode::SUCCESS
+            }
+            Err(why) => {
+                eprintln!("srp-grid-query: {why}");
+                ExitCode::from(2)
+            }
+        };
+    }
+    for line in std::io::stdin().lock().lines() {
+        let Ok(line) = line else { break };
+        let words: Vec<String> = line.split_whitespace().map(str::to_owned).collect();
+        if words.first().is_none_or(|word| word.starts_with('#')) {
+            continue;
+        }
+        let text = answer(&grid, &words).unwrap_or_else(|why| format!("> {}\nerror: {why}\n", words.join(" ")));
+        if out.write_all(text.as_bytes()).and_then(|()| out.write_all(b"\n")).is_err() {
+            break;
+        }
+    }
+    ExitCode::SUCCESS
+}
+
+/// Where the grid is read from.
+#[derive(Clone, Debug, PartialEq)]
+enum Folder {
+    /// The server's built folder (`--built`).
+    Built(PathBuf),
+    /// The bench's grid cache (`--cache`).
+    Cache(PathBuf),
+}
+
+/// The command line: the map, its grid's folder and the command (empty: commands from stdin).
+#[derive(Clone, Debug, PartialEq)]
+struct Setup {
+    map: PathBuf,
+    folder: Folder,
+    command: Vec<String>,
+}
+
+impl Setup {
+    fn parse(args: &[String]) -> Option<Self> {
+        let [map, flag, dir, command @ ..] = args else { return None };
+        let folder = match flag.as_str() {
+            "--built" => Folder::Built(dir.into()),
+            "--cache" => Folder::Cache(dir.into()),
+            _ => return None,
+        };
+        Some(Self { map: map.into(), folder, command: command.to_vec() })
+    }
+}
+
+/// Reads the server's game data as `srp` does at start, before anything reads a table (as `srp-build-maps` does): the grid's
+/// key holds the fastest bot's walk cap, which the game data's bot profiles set. Returns the line the log names it by.
+fn read_game_data() -> Result<String, String> {
+    if std::env::var_os(GAME_DATA_ENV).is_none_or(|value| value.is_empty()) {
+        eprintln!(
+            "srp-grid-query: WARNING: {GAME_DATA_ENV} is unset: the bots' tables are the test archive's, so the grid key is one \
+             no live server computes"
+        );
+        return Ok(format!("game data: the test archive ({GAME_DATA_ENV} unset)"));
+    }
+    let data = game_data::init().map_err(|why| why.to_string())?;
+    Ok(format!("game data: {} (made of {})", data.origin, data.made_of()))
+}
+
+/// A map's grid and the spots of its file a point may name.
+struct Loaded {
+    grid: WalkGrid,
+    /// By name ([`spots`]).
+    spots: Vec<(String, Vec3)>,
+}
+
+/// The map file's respawn points (`spawn:<i>`), its battery spawners' batteries (`spawner:<i>`) and where a carrier stands to hand
+/// a battery in at each container (`container:<id>`, [`mapdata::Container::use_point`]), in the file's order.
+fn spots(map: &MapData) -> Vec<(String, Vec3)> {
+    let spawns = map.spawns.iter().enumerate().map(|(i, s)| (format!("spawn:{i}"), s.position));
+    let spawners = map.battery_spawners.iter().enumerate().map(|(i, s)| (format!("spawner:{i}"), s.item));
+    let containers = map.containers.iter().map(|c| (format!("container:{}", c.id), c.use_point()));
+    spawns.chain(spawners).chain(containers).collect()
+}
+
+/// The map's grid read from the setup's folder, with the tables the server's map store adds.
+fn load(setup: &Setup) -> Result<Loaded, String> {
+    let data = read_game_data()?;
+    let loaded = LoadedTuning::from_env()?;
+    let tuning: &Tuning = loaded.tuning();
+    let bytes = std::fs::read(&setup.map).map_err(|e| format!("{}: {e}", setup.map.display()))?;
+    // The digest of the file's bytes, as the server's map store takes it (`bots::maps::read_map`).
+    let mut map_file = Digest::new();
+    map_file.bytes(&bytes);
+    let map_file = map_file.finish();
+    let map = MapData::from_bytes(&bytes).map_err(|e| format!("{}: {e}", setup.map.display()))?;
+    drop(bytes);
+    let (body, links) = (tuning.grid.body(), tuning.off_mesh_links());
+    let walker = map.walker_triangles();
+    let source = mapdata::source::short(mapdata::source::SRC_GRID);
+    let (key, names) = match &setup.folder {
+        Folder::Built(dir) => {
+            let key = mapdata::World::map_grid_key(&map, &walker, map_file, mapdata::CELL, body, links);
+            (key, vec![dir.join(mapdata::built::grid_file_name(key))])
+        }
+        Folder::Cache(dir) => {
+            let key = bench_key(&map, &walker, map_file, body, links);
+            let names = ["bench-grid", "bench-grid-memo"].map(|named| dir.join(format!("{named}-{source}-{key:016x}.bin")));
+            (key, names.to_vec())
+        }
+    };
+    eprintln!(
+        "srp-grid-query: {}; {data}; {}; grid source {source}, key {key:016x}",
+        setup.map.display(),
+        loaded.data_line()
+    );
+    let path = names.iter().find(|path| path.is_file()).ok_or_else(|| {
+        format!(
+            "no grid file of this map's key: {} (this binary's builder source and tuning; the folder holds another source's or \
+             tuning's grids, or none of this map)",
+            names.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(" or ")
+        )
+    })?;
+    let started = std::time::Instant::now();
+    let grid = WalkGrid::read(path, key, body).map_err(|e| format!("{}: {e}", path.display()))?;
+    // [A346] The tables the server's map store adds to a grid it read (`bots::maps::build`), by the same step.
+    let grid = mapdata::GridExtras {
+        wall_clearance: tuning.needs_wall_clearance(),
+        open_sides: tuning.needs_open_sides(),
+        pull_hold: None,
+        pull_walk: true,
+        walker_shapes: true,
+    }
+    .apply(grid, &walker, &map);
+    eprintln!(
+        "srp-grid-query: read {} in {:.1} s: {} floors, {} off-mesh links",
+        path.display(),
+        started.elapsed().as_secs_f32(),
+        grid.len(),
+        grid.off_links().len()
+    );
+    Ok(Loaded { grid, spots: spots(&map) })
+}
+
+/// The key the bench's grid cache files a map's grid by (`bots::tests::grid_cache::world`): the server's grid key of the walker
+/// triangles, the play area, the cell, the body, the seeds and the links, then the spawns, and the map file's digest when the
+/// body flies the rim jumps. A file of another key is not read ([`WalkGrid::read`] checks it), so a key that differs only
+/// finds no file.
+fn bench_key(map: &MapData, walker: &[mapdata::Triangle], map_file: u64, body: mapdata::Body, links: mapdata::OffMeshLinks) -> u64 {
+    let mut digest = Digest::new();
+    digest.u64(mapdata::grid_key_with_links(
+        walker,
+        map.play_area(mapdata::AREA_MARGIN),
+        mapdata::CELL,
+        body,
+        &map.grid_seeds(),
+        links,
+    ));
+    digest.len(map.spawns.len());
+    for spawn in &map.spawns {
+        [spawn.position.x, spawn.position.y, spawn.position.z].into_iter().for_each(|v| digest.f32(v));
+    }
+    if body.rim_jumps {
+        digest.u64(map_file);
+    }
+    digest.finish()
+}
+
+/// A query's point: a place in the map, or a floor by its id.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Point {
+    At(Vec3),
+    Floor(NodeId),
+}
+
+/// `x,y,z`, `#<floor id>` or the name of one of `spots`.
+fn parse_point(word: &str, spots: &[(String, Vec3)]) -> Result<Point, String> {
+    if let Some((_, at)) = spots.iter().find(|(name, _)| name == word) {
+        return Ok(Point::At(*at));
+    }
+    if let Some(id) = word.strip_prefix('#') {
+        return id.parse().map(Point::Floor).map_err(|_| format!("{word}: not a floor id"));
+    }
+    let values: Vec<f32> = word
+        .trim_matches(|c| c == '(' || c == ')')
+        .split(',')
+        .map(|v| v.trim().parse::<f32>())
+        .collect::<Result<_, _>>()
+        .map_err(|_| format!("{word}: not x,y,z, a floor id or a spot's name"))?;
+    match values[..] {
+        [x, y, z] if [x, y, z].iter().all(|v| v.is_finite()) => Ok(Point::At(Vec3::new(x, y, z))),
+        _ => Err(format!("{word}: not x,y,z, a floor id or a spot's name")),
+    }
+}
+
+/// A body's reach for `path`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Mode {
+    Carrier,
+    Walk,
+    All,
+}
+
+impl Mode {
+    fn parse(word: Option<&str>) -> Result<Self, String> {
+        match word {
+            None | Some("carrier") => Ok(Self::Carrier),
+            Some("walk") => Ok(Self::Walk),
+            Some("all") => Ok(Self::All),
+            Some(other) => Err(format!("{other}: not carrier, walk or all")),
+        }
+    }
+
+    /// The reach of the grid's search; `None` for `walk` (this tool's own search).
+    fn reach(self) -> Option<Reach> {
+        match self {
+            // The carrier's reach, as `Tactics::carrier_reach` makes it.
+            Self::Carrier => Some(RouteFilter::open().without_sprint(Some(mapdata::grid::STANDING_JUMP_M)).reach()),
+            Self::All => Some(Reach::FULL),
+            Self::Walk => None,
+        }
+    }
+}
+
+/// One command's answer, its first line the command.
+fn answer(map: &Loaded, words: &[String]) -> Result<String, String> {
+    let (grid, point) = (&map.grid, |word: &str| parse_point(word, &map.spots));
+    let mut text = format!("> {}\n", words.join(" "));
+    let radius = |word: Option<&String>, default: f32| -> Result<f32, String> {
+        word.map_or(Ok(default), |w| w.parse::<f32>().ok().filter(|r| r.is_finite() && *r > 0.0).ok_or(format!("{w}: not a radius")))
+    };
+    match words {
+        [command, from, to, rest @ ..] if command == "path" && rest.len() <= 1 => {
+            let mode = Mode::parse(rest.first().map(String::as_str))?;
+            let from = end(grid, point(from)?, "from", &mut text)?;
+            let to = end(grid, point(to)?, "to", &mut text)?;
+            path(grid, from, to, mode, &mut text);
+        }
+        [command, at, rest @ ..] if command == "links" && rest.len() <= 1 => {
+            let at = place(grid, point(at)?)?;
+            for floor in near(grid, at, radius(rest.first(), 1.0)?) {
+                floor_line(grid, floor, &mut text);
+                for (other, kind) in grid.links(floor) {
+                    text += &format!("    out -> #{other} {} {}\n", xyz(grid.position(other)), link_text(grid, floor, other, kind));
+                }
+                for (other, kind) in grid.incoming(floor) {
+                    text += &format!("    in  <- #{other} {} {}\n", xyz(grid.position(other)), link_text(grid, other, floor, kind));
+                }
+            }
+        }
+        [command, at, rest @ ..] if command == "floors" && rest.len() <= 1 => {
+            let at = place(grid, point(at)?)?;
+            for floor in near(grid, at, radius(rest.first(), 1.5)?) {
+                floor_line(grid, floor, &mut text);
+            }
+        }
+        [command] if command == "spots" => {
+            for (name, at) in &map.spots {
+                text += &match grid.locate(*at, LOCATE_M) {
+                    Some(floor) => format!("{name} {}: floor #{floor} {}\n", xyz(*at), xyz(grid.position(floor))),
+                    None => format!("{name} {}: no floor within {LOCATE_M} m\n", xyz(*at)),
+                };
+            }
+        }
+        _ => return Err("not path <from> <to> [carrier|walk|all], links <point> [radius], floors <point> [radius] or spots".into()),
+    }
+    Ok(text)
+}
+
+/// A point's place: a floor id's floor position.
+fn place(grid: &WalkGrid, point: Point) -> Result<Vec3, String> {
+    match point {
+        Point::At(at) => Ok(at),
+        Point::Floor(id) if (id as usize) < grid.len() => Ok(grid.position(id)),
+        Point::Floor(id) => Err(format!("#{id}: the grid has {} floors", grid.len())),
+    }
+}
+
+/// A path's end: the floor of an id, or the floor [`WalkGrid::locate`] finds for a point (said in `text`).
+fn end(grid: &WalkGrid, point: Point, name: &str, text: &mut String) -> Result<NodeId, String> {
+    match point {
+        Point::Floor(id) => {
+            place(grid, point)?;
+            *text += &format!("{name} #{id} {}\n", xyz(grid.position(id)));
+            Ok(id)
+        }
+        Point::At(at) => {
+            let floor = grid.locate(at, LOCATE_M).ok_or(format!("{name} {}: no floor within {LOCATE_M} m", xyz(at)))?;
+            let p = grid.position(floor);
+            *text += &format!(
+                "{name} {}: floor #{floor} {}, {:.2} m across, {:+.2} m up\n",
+                xyz(at),
+                xyz(p),
+                p.distance_xz(at),
+                p.y - at.y
+            );
+            Ok(floor)
+        }
+    }
+}
+
+/// Every floor within `radius` across and [`HEIGHT_M`] up or down of `at`, the nearest first.
+fn near(grid: &WalkGrid, at: Vec3, radius: f32) -> Vec<NodeId> {
+    let mut floors: Vec<(f32, NodeId)> = grid
+        .floors_in([at.x - radius, at.z - radius, at.x + radius, at.z + radius])
+        .map(|n| (grid.position(n), n))
+        .filter(|(p, _)| p.distance_xz(at) <= radius && (p.y - at.y).abs() <= HEIGHT_M)
+        .map(|(p, n)| ((p - at).length(), n))
+        .collect();
+    floors.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    floors.into_iter().map(|(_, n)| n).collect()
+}
+
+fn xyz(p: Vec3) -> String {
+    format!("({:.2}, {:.2}, {:.2})", p.x, p.y, p.z)
+}
+
+/// A floor's line: id, place, headroom and flags.
+fn floor_line(grid: &WalkGrid, floor: NodeId, text: &mut String) {
+    let headroom = grid.headroom(floor);
+    let headroom = if headroom == f32::MAX { "open sky".to_owned() } else { format!("headroom {headroom:.2} m") };
+    let flags = [
+        (!grid.can_stand(floor), "crouch only"),
+        (grid.is_lip(floor), "lip"),
+        (grid.near_lip(floor), "near lip"),
+        (grid.near_fall(floor), "near fall"),
+        (grid.in_pocket(floor), "pocket"),
+        (grid.in_shut_pocket(floor), "shut pocket"),
+        (!grid.reached(floor), "not reached from a spawn"),
+        (!grid.returns(floor), "no walk back to the main area"),
+    ];
+    let flags: Vec<&str> = flags.iter().filter(|(on, _)| *on).map(|&(_, name)| name).collect();
+    *text += &format!(
+        "floor #{floor} {} {headroom}; links out {}, in {}{}{}\n",
+        xyz(grid.position(floor)),
+        grid.links(floor).count(),
+        grid.incoming(floor).count(),
+        if flags.is_empty() { "" } else { "; " },
+        flags.join(", ")
+    );
+}
+
+/// The link `from` -> `to` of `kind`: the kind, the rise, the length across and what the grid stores of it.
+fn link_text(grid: &WalkGrid, from: NodeId, to: NodeId, kind: LinkKind) -> String {
+    let (a, b) = (grid.position(from), grid.position(to));
+    let mut text = format!("{kind:?} rise {:+.2} m over {:.2} m", b.y - a.y, b.distance_xz(a));
+    match kind {
+        LinkKind::Walk => {
+            if let Some(gait) = grid.link_gait(from, to) {
+                text += &format!(", gait {gait:?}");
+            }
+            if grid.walk_marked(from, to) {
+                text += ", marked (no walk tick walks it)";
+            }
+            if let Some(riser) = grid.riser(from, to) {
+                text += &format!(", riser {riser:?}");
+            }
+        }
+        LinkKind::Drop => {
+            if let Some(landings) = grid.drop_landings(from, to) {
+                text += &format!(", landings {landings:?}");
+            }
+        }
+        LinkKind::Jump | LinkKind::GapJump | LinkKind::GapDrop => {}
+    }
+    if let Some(off) = grid.off_link(from, to).filter(|l| l.kind == kind) {
+        text += &format!(", off-mesh press {:?} share {:?} aim {:?}", off.press, off.share, off.aim);
+        if let Some((press, share)) = off.walk {
+            text += &format!(" walking press {press:?} share {share:?}");
+        }
+        if let Some(way) = off.way {
+            text += &format!(" flown along {way:?}");
+        }
+    }
+    text
+}
+
+/// The way from `from` to `to` for `mode`, said in `text`.
+fn path(grid: &WalkGrid, from: NodeId, to: NodeId, mode: Mode, text: &mut String) {
+    let found = match mode.reach() {
+        Some(reach) => searched(grid, from, to, reach),
+        None => walked(grid, from, to),
+    };
+    match found {
+        Way::Found(nodes, kinds) => {
+            let length: f32 = nodes.windows(2).map(|w| (grid.position(w[1]) - grid.position(w[0])).length()).sum();
+            *text += &format!("way ({mode:?}): {} floors, {length:.1} m\n", nodes.len());
+            steps(grid, &nodes, &kinds, text);
+        }
+        Way::NoWay { searched, nearest } => {
+            *text += &format!("no way ({mode:?}){}\n", searched.map_or(String::new(), |n| format!(": searched {n} floors")));
+            if let Some((nodes, kinds)) = nearest {
+                let last = *nodes.last().expect("a way has its start");
+                *text += &format!(
+                    "  nearest the goal reached: #{last} {}, {:.2} m across and {:+.2} m up to the goal; the way there:\n",
+                    xyz(grid.position(last)),
+                    grid.position(last).distance_xz(grid.position(to)),
+                    grid.position(to).y - grid.position(last).y
+                );
+                steps(grid, &nodes, &kinds, text);
+            }
+        }
+    }
+}
+
+/// A search's answer: the floors and the link into each (the start's a Walk), or no way with the floors searched and the way
+/// to the floor reached nearest the goal (none where the two floors are in pieces no link joins: nothing was searched).
+#[derive(Debug, PartialEq)]
+enum Way {
+    Found(Vec<NodeId>, Vec<LinkKind>),
+    NoWay { searched: Option<usize>, nearest: Option<(Vec<NodeId>, Vec<LinkKind>)> },
+}
+
+/// [`WalkGrid::path_where_reaching`]'s search with every floor allowed, kept to tell the floor it reached nearest the goal.
+fn searched(grid: &WalkGrid, from: NodeId, to: NodeId, reach: Reach) -> Way {
+    let mut search = match grid.start_search_reaching(from, to, usize::MAX, reach) {
+        Ok(search) => search,
+        Err(Search::Found(path)) => return Way::Found(path.nodes, path.kinds),
+        Err(Search::NoWay | Search::TooFar) => return Way::NoWay { searched: None, nearest: None },
+    };
+    let mut iters = usize::MAX;
+    match search.step(grid, |_| true, |_| 1.0, &mut iters).expect("an unbounded step ends the search") {
+        Search::Found(path) => Way::Found(path.nodes, path.kinds),
+        Search::NoWay | Search::TooFar => {
+            let partial = search.partial(grid);
+            Way::NoWay { searched: Some(search.expanded()), nearest: Some((partial.nodes, partial.kinds)) }
+        }
+    }
+}
+
+/// Whether a body holding FORWARD alone takes the link `a` -> `b` of `kind`: a Walk a walk climbs ([`WalkGait::Any`]), a
+/// cell's Drop, and an off-mesh drop left by walking off standing ([`Takeoff::WalkOff`], a standing [`Takeoff::Release`]).
+fn walks(grid: &WalkGrid, a: NodeId, b: NodeId, kind: LinkKind) -> bool {
+    match kind {
+        LinkKind::Walk => grid.link_gait(a, b) == Some(WalkGait::Any),
+        LinkKind::Drop | LinkKind::GapDrop => match grid.off_link(a, b).filter(|l| l.kind == kind) {
+            None => kind == LinkKind::Drop,
+            Some(link) => matches!(link.press, Takeoff::WalkOff | Takeoff::Release { crouched: false, .. }),
+        },
+        LinkKind::Jump | LinkKind::GapJump => false,
+    }
+}
+
+/// The `walk` search: A* over the links [`walks`] takes, by their length (heuristic: the straight distance), at most
+/// [`WALK_BUDGET`] floors.
+fn walked(grid: &WalkGrid, from: NodeId, to: NodeId) -> Way {
+    let goal = grid.position(to);
+    let rest = |n: NodeId| (grid.position(n) - goal).length();
+    // Floor -> (cost, the floor before, the link in).
+    let mut best: HashMap<NodeId, (f32, NodeId, LinkKind)> = HashMap::from([(from, (0.0, from, LinkKind::Walk))]);
+    // Non-negative floats order as their bits.
+    let mut open = BinaryHeap::from([Reverse((rest(from).to_bits(), from))]);
+    let (mut expanded, mut nearest) = (0usize, (rest(from), from));
+    let way = |best: &HashMap<NodeId, (f32, NodeId, LinkKind)>, end: NodeId| {
+        let (mut nodes, mut kinds, mut at) = (vec![end], vec![], end);
+        while at != from {
+            let (_, before, kind) = best[&at];
+            kinds.push(kind);
+            nodes.push(before);
+            at = before;
+        }
+        kinds.push(LinkKind::Walk);
+        nodes.reverse();
+        kinds.reverse();
+        (nodes, kinds)
+    };
+    while let Some(Reverse((f, node))) = open.pop() {
+        let cost = best[&node].0;
+        if f32::from_bits(f) > cost + rest(node) + 1e-3 {
+            continue;
+        }
+        if node == to {
+            let (nodes, kinds) = way(&best, to);
+            return Way::Found(nodes, kinds);
+        }
+        expanded += 1;
+        if rest(node) < nearest.0 {
+            nearest = (rest(node), node);
+        }
+        if expanded >= WALK_BUDGET {
+            break;
+        }
+        let at = grid.position(node);
+        for (next, kind) in grid.links(node) {
+            if !walks(grid, node, next, kind) {
+                continue;
+            }
+            let reached = cost + (grid.position(next) - at).length();
+            if best.get(&next).is_none_or(|&(c, _, _)| reached < c) {
+                best.insert(next, (reached, node, kind));
+                open.push(Reverse(((reached + rest(next)).to_bits(), next)));
+            }
+        }
+    }
+    Way::NoWay { searched: Some(expanded), nearest: Some(way(&best, nearest.1)) }
+}
+
+/// A way's floors, a run of plain walks (a Walk of gait Any, no riser, unmarked) as one line, each other link on its own.
+fn steps(grid: &WalkGrid, nodes: &[NodeId], kinds: &[LinkKind], text: &mut String) {
+    let plain = |i: usize| {
+        let (a, b) = (nodes[i - 1], nodes[i]);
+        kinds[i] == LinkKind::Walk
+            && grid.link_gait(a, b) == Some(WalkGait::Any)
+            && grid.riser(a, b).is_none()
+            && !grid.walk_marked(a, b)
+            && grid.off_link(a, b).is_none_or(|l| l.kind != LinkKind::Walk)
+    };
+    *text += &format!("  #{} {}\n", nodes[0], xyz(grid.position(nodes[0])));
+    let mut i = 1;
+    while i < nodes.len() {
+        if plain(i) {
+            let start = i;
+            let mut up = 0f32;
+            while i < nodes.len() && plain(i) {
+                up = up.max(grid.position(nodes[i]).y - grid.position(nodes[i - 1]).y);
+                i += 1;
+            }
+            *text += &format!(
+                "  walk x{} (steepest step {up:+.2} m) to #{} {}\n",
+                i - start,
+                nodes[i - 1],
+                xyz(grid.position(nodes[i - 1]))
+            );
+        } else {
+            let (a, b) = (nodes[i - 1], nodes[i]);
+            *text += &format!("  -> #{b} {} {}\n", xyz(grid.position(b)), link_text(grid, a, b, kinds[i]));
+            i += 1;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mapdata::{Triangle, WalkerBehaviour};
+
+    fn quad(x0: f32, x1: f32, z0: f32, z1: f32, y: f32) -> [Triangle; 2] {
+        let t = |v: [Vec3; 3]| Triangle { v, walker: WalkerBehaviour::BySlope };
+        [
+            t([Vec3::new(x0, y, z0), Vec3::new(x0, y, z1), Vec3::new(x1, y, z1)]),
+            t([Vec3::new(x0, y, z0), Vec3::new(x1, y, z1), Vec3::new(x1, y, z0)]),
+        ]
+    }
+
+    /// A floor 10 m by 4 m at 0 m and, beside it across x = 5, a shelf at 1.5 m: no walk gets up the 1.5 m, a walk off it drops.
+    fn ledge() -> WalkGrid {
+        let mut tris = quad(0.0, 5.0, 0.0, 4.0, 0.0).to_vec();
+        tris.extend(quad(5.0, 10.0, 0.0, 4.0, 1.5));
+        WalkGrid::build(&tris, [0.0, 0.0, 10.0, 4.0], 0.25, mapdata::Body::default())
+    }
+
+    fn floor(grid: &WalkGrid, x: f32, y: f32, z: f32) -> NodeId {
+        grid.locate(Vec3::new(x, y, z), LOCATE_M).expect("a floor there")
+    }
+
+    #[test]
+    fn points_are_places_floor_ids_or_spots() {
+        let spots = [("spawner:6".to_owned(), Vec3::new(-14.3, 6.0, -7.8))];
+        let point = |word: &str| parse_point(word, &spots);
+        assert_eq!(point("1.5,-2,30.25"), Ok(Point::At(Vec3::new(1.5, -2.0, 30.25))));
+        assert_eq!(point("(23.1,14.0,111.4)"), Ok(Point::At(Vec3::new(23.1, 14.0, 111.4))));
+        assert_eq!(point("#491403"), Ok(Point::Floor(491_403)));
+        assert_eq!(point("spawner:6"), Ok(Point::At(Vec3::new(-14.3, 6.0, -7.8))));
+        assert!(point("1,2").is_err() && point("#x").is_err() && point("1,nan,2").is_err() && point("spawner:7").is_err());
+    }
+
+    #[test]
+    fn the_command_line_names_the_map_the_folder_and_the_command() {
+        let words = |s: &str| s.split(' ').map(str::to_owned).collect::<Vec<_>>();
+        assert_eq!(
+            Setup::parse(&words("m.mapdata --cache /c path 1,2,3 #4 walk")),
+            Some(Setup { map: "m.mapdata".into(), folder: Folder::Cache("/c".into()), command: words("path 1,2,3 #4 walk") })
+        );
+        assert_eq!(Setup::parse(&words("m.mapdata --built /b")).map(|s| (s.folder, s.command)), Some((Folder::Built("/b".into()), vec![])));
+        assert_eq!(Setup::parse(&words("m.mapdata --other /b")), None);
+        assert_eq!(Mode::parse(None), Ok(Mode::Carrier));
+        assert!(Mode::parse(Some("fly")).is_err());
+    }
+
+    #[test]
+    fn a_walk_crosses_the_floor_and_drops_off_the_shelf_but_never_climbs_it() {
+        let grid = ledge();
+        let (low_a, low_b) = (floor(&grid, 0.5, 0.0, 2.0), floor(&grid, 4.5, 0.0, 2.0));
+        let (high, low_near) = (floor(&grid, 8.0, 1.5, 2.0), floor(&grid, 2.0, 0.0, 2.0));
+        let Way::Found(nodes, kinds) = walked(&grid, low_a, low_b) else { panic!("a walk across the floor") };
+        assert_eq!((nodes.first(), nodes.last(), nodes.len(), kinds.len()), (Some(&low_a), Some(&low_b), kinds.len(), nodes.len()));
+        assert!(kinds.iter().all(|&k| k == LinkKind::Walk));
+        let Way::Found(_, kinds) = walked(&grid, high, low_near) else { panic!("a walk off the shelf") };
+        assert!(kinds.contains(&LinkKind::Drop));
+        let Way::NoWay { searched: Some(searched), nearest: Some((nodes, _)) } = walked(&grid, low_near, high) else {
+            panic!("no walk up 1.5 m")
+        };
+        let last = grid.position(*nodes.last().expect("its start at least"));
+        assert!(searched > 1 && last.y.abs() < 0.01 && last.x > 4.0, "stops on the floor at the shelf's foot: {last:?}");
+    }
+
+    #[test]
+    fn a_found_way_is_said_with_its_floors_and_a_missing_one_with_the_floor_nearest_the_goal() {
+        let grid = ledge();
+        let (low, high) = (floor(&grid, 1.0, 0.0, 2.0), floor(&grid, 9.0, 1.5, 2.0));
+        let mut text = String::new();
+        path(&grid, high, low, Mode::All, &mut text);
+        assert!(text.starts_with("way (All): ") && text.contains("Drop rise -1.50"), "{text}");
+        let mut text = String::new();
+        path(&grid, low, high, Mode::Walk, &mut text);
+        assert!(text.starts_with("no way (Walk): searched ") && text.contains("nearest the goal reached: #"), "{text}");
+    }
+
+    #[test]
+    fn the_commands_answer_on_the_floors_and_spots_they_name() {
+        let map = Loaded { grid: ledge(), spots: vec![("container:1".into(), Vec3::new(9.0, 1.5, 2.0)), ("spawn:0".into(), Vec3::new(50.0, 0.0, 2.0))] };
+        let ask = |line: &str| answer(&map, &line.split(' ').map(str::to_owned).collect::<Vec<_>>());
+        let links = ask("links 5.1,1.5,2 0.3").expect("an answer");
+        assert!(links.contains("out -> #") && links.contains("Drop rise -1.50") && links.contains("in  <- #"), "{links}");
+        let way = ask("path container:1 1,0,2 all").expect("an answer");
+        assert!(way.contains("from (9.00, 1.50, 2.00): floor #") && way.contains("way (All): "), "{way}");
+        let spots = ask("spots").expect("an answer");
+        assert!(spots.contains("container:1 (9.00, 1.50, 2.00): floor #") && spots.contains("spawn:0 (50.00, 0.00, 2.00): no floor"), "{spots}");
+        assert!(ask("floors #999999999").is_err() && ask("path spawn:0 1,0,2").is_err() && ask("fly 1,2,3").is_err());
+    }
+}
