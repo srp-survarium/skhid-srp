@@ -14,7 +14,7 @@ Recovery's (skill 334) alone.
   Stock: 0.03/s and 8 s, until 2026-12-02 (`regeneration-1.json`, `medical-skills.md`).
 - Before: built-in modification 1094, regeneration speed +15 % (kit modifier 2). Kept; since
   2026-12-02 1094 is +37.5 % (the gear's regeneration 1090-1094 +12.5..+37.5 %), since 2026-12-03
-  +30 % (1090-1094 +10..+30 %).
+  +30 % (1090-1094 +10..+30 %; 1092-1094 +20/+25/+30 % since 2026-12-04, three grades).
 - Added: delay -1 s (-2 s until 2026-12-03). The limit +100 % (1300) it had until 2026-12-03 is
   out of its list (`boosters.tsv`'s `regen_limit` empty); the row 1300 stays, unused.
 - Metabolism (skill 311, -0.5 s a rank, 3 ranks) stays where it was (the pool's delay, at the

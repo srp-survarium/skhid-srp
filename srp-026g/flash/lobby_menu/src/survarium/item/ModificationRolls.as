@@ -220,7 +220,7 @@ package survarium.item
          return kinds;
       }
 
-      // A kind's values on one line, weakest first: "+1 +2 +3 +4 +5%", each in its card colour (the
+      // A kind's values on one line, weakest first: "+3 +4 +5%", each in its card colour (the
       // best, the last, gold), `rolled` (NaN for none) white in brackets as rangeTip marks it.
       public static function steps(description:Object, values:Array, rolled:Number) : String
       {
@@ -257,7 +257,7 @@ package survarium.item
          return option;
       }
       
-      // A modification's range, one line: "Damage: +1%  +2%  [+3%]  +4%  +5%". The others grey,
+      // A modification's range, one line: "Damage: +3%  [+4%]  +5%". The others grey,
       // the rolled one white in brackets (plain ASCII: the lobby's font lacks symbols); no gold
       // here (owner 2026-10-22: it confused). "" for one that does not roll.
       public static function rangeTip(modifier:Object) : String

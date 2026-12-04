@@ -122,6 +122,13 @@ impl Wearers {
     }
 }
 
+/// Counts by `dict_id`, as [`GameAccounts::wearers`] makes them (a page's tests).
+impl FromIterator<(u16, u32)> for Wearers {
+    fn from_iter<I: IntoIterator<Item = (u16, u32)>>(counts: I) -> Self {
+        Self(counts.into_iter().collect())
+    }
+}
+
 /// The 0.26g accounts of a running srp, by account id. Shared as an
 /// `Arc<GameAccounts>`; each account is handed out as `Arc<Mutex<Account>>`
 /// so a change in the lobby is seen wherever the account is held. Whoever
@@ -220,8 +227,9 @@ impl GameAccounts {
                      scope's own dict id (the scope variants are retired)"
                 );
             }
-            // A rolled modification of a type its item no longer rolls: the
-            // same grade of its replacement (`retired_rolls`).
+            // A removed grade: its kept row; a rolled modification of a type
+            // its item no longer rolls: the same grade of its replacement
+            // (`retired_rolls`).
             let replaced = items_rules::replace_retired_rolls(&mut account).map_err(|(item_id, why)| {
                 PersistError::BadRow(account_id, format!("item {item_id}: {why}"))
             })?;
@@ -229,8 +237,8 @@ impl GameAccounts {
                 let list: Vec<String> =
                     replaced.iter().map(|change| format!("item {} {}->{}", change.item_id, change.old, change.new)).collect();
                 log::info!(
-                    "0.26g account {account_id}: {} rolled modification(s) of a type their item no \
-                     longer rolls replaced: {}",
+                    "0.26g account {account_id}: {} rolled modification(s) their item no longer \
+                     rolls replaced: {}",
                     replaced.len(),
                     list.join(", ")
                 );

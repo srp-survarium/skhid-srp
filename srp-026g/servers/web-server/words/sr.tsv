@@ -1021,8 +1021,6 @@ night	noć	weather
 before rain	pred kišu	weather
 Weathers	Vreme
 Variants	Varijante
-History since {0}.	Istorija od {0}.
-History since {0}, plus {1} earlier matches made again from their recordings, from {2} on; the matches of before {0} are not all there.	Istorija od {0}, i još {1} ranijih mečeva obnovljenih iz njihovih snimaka, od {2}; mečevi pre {0} nisu svi tu.
 
 # The wiki's camouflages and decals (src/cosmetics.rs).
 Camouflages	Kamuflaže
@@ -1099,3 +1097,9 @@ FFA: Arms Race	FFA: Trka u naoružanju
 Everyone climbs the same ladder of {0} random guns, strongest first: two kills with each move you on.	Svi se penju istim lestvama od {0} nasumičnih oružja, od najjačeg: dva ubistva svakim vode dalje.
 Then the battery, which you cannot put away or drop: one kill with its strike wins.	Zatim baterija koju ne možeš da skloniš ni baciš: jedno ubistvo njenim udarcem pobeđuje.
 Time limit {0}: the highest on the ladder wins.	Vremensko ograničenje {0}: pobeđuje najviši na lestvama.
+Supplies	Zalihe
+Every medicine, booster, grenade and trap: what it does and how many kits carry it.	Svaki lek, stimulans, granata i zamka: šta radi i koliko kompleta ga nosi.
+Medicine	Lekovi
+Boosters	Stimulansi
+Grenades and traps	Granate i zamke
+Other	Ostalo

@@ -22,5 +22,10 @@ package survarium.player
       // and stamina regeneration (prop 104).
       public var regeneration:Array = [];
       public var staminaRegeneration:Array = [];
+      // {name, value, category}: the seconds they add to the delay after a hit before health
+      // regenerates (prop 171: the Rations' -1) and the share of the maximum they add to the limit
+      // it stops at (prop 172).
+      public var regenerationDelay:Array = [];
+      public var regenerationLimit:Array = [];
    }
 }

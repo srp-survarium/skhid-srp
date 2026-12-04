@@ -1021,8 +1021,6 @@ night	ніч	weather
 before rain	перед дощем	weather
 Weathers	Погода
 Variants	Варіанти
-History since {0}.	Історія з {0}.
-History since {0}, plus {1} earlier matches made again from their recordings, from {2} on; the matches of before {0} are not all there.	Історія з {0}, а також {1} давніших матчів, відновлених із їхніх записів, від {2}; матчі до {0} є не всі.
 
 # The wiki's camouflages and decals (src/cosmetics.rs).
 Camouflages	Камуфляжі
@@ -1099,3 +1097,9 @@ FFA: Arms Race	FFA: Гонка озброєнь
 Everyone climbs the same ladder of {0} random guns, strongest first: two kills with each move you on.	Усі піднімаються однією драбиною з {0} випадкових стволів, від сильного до слабкого: два вбивства кожним переводять на наступний.
 Then the battery, which you cannot put away or drop: one kill with its strike wins.	Потім батарея, яку не можна прибрати чи викинути: одне вбивство її ударом приносить перемогу.
 Time limit {0}: the highest on the ladder wins.	Ліміт часу {0}: перемагає той, хто найвище на драбині.
+Supplies	Спецзасоби
+Every medicine, booster, grenade and trap: what it does and how many kits carry it.	Усі медикаменти, стимулятори, гранати й пастки: що вони дають і скільки комплектів їх носять.
+Medicine	Медикаменти
+Boosters	Стимулятори
+Grenades and traps	Гранати й пастки
+Other	Інше

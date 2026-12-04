@@ -4070,6 +4070,7 @@ st_srp_hud_artefact_hunt_carrying	Вы несяце артэфакт
 st_srp_hud_artefact_hunt_sudden_death	Раптоўная смерць
 st_srp_hud_blackout_intro	Блэкаўт: нясіце батарэі да прылады сваёй каманды. Інтэрфейс і маркеры траплянняў схаваныя для паглыблення ў гульню. Утрымлівайце Tab: боезапас, здароўе, чат; пасля смерці — выбар камплекта.
 st_srp_hud_blackout_start	Блэкаўт\nНясіце батарэі да прылады сваёй каманды.\nІнтэрфейс і маркеры траплянняў схаваныя. Утрымлівайце Tab, каб убачыць боезапас і здароўе.
+st_srp_hud_catch_artifact_start	FFA: Злаві артэфакт\nЗнайдзіце артэфакт і ўтрымайце яго: перамагае той, хто першым пратрымае яго 3 хвіліны ў суме!
 st_srp_hud_freeze_draw	Нічыя
 st_srp_hud_freeze_frozen	Замарожаны (%1$s)
 st_srp_hud_freeze_help	Замарозьце ўсіх супернікаў, каб выйграць раунд. Стойце побач з замарожаным саюзнікам, каб размарозіць яго.
@@ -4122,6 +4123,10 @@ st_srp_inventory_search_tip_level	прадметы 10 або 11 узроўню
 st_srp_inventory_search_tip_level_example	+10 +11
 st_srp_inventory_sell_duplicates	Прадаць дублі
 st_srp_inventory_sell_duplicates_ask	Прадметаў на продаж: %1$s
+st_srp_inventory_sell_duplicates_tip_fitted	Не прадае прадметы з камуфляжам, нашыўкай або абвесам.
+st_srp_inventory_sell_duplicates_tip_kept	<gold>Залатыя</gold> прадметы заўсёды застаюцца.
+st_srp_inventory_sell_duplicates_tip_loadout	Не прадае апранутае і тое, што ёсць у камплектах.
+st_srp_inventory_sell_duplicates_tip_sells	Калі ў вас ёсць <gold>залаты</gold> прадмет, прадае яго незалатыя копіі.
 st_srp_item_props_mps	м/с
 st_srp_key_bindings	Прывязкі
 st_srp_key_hold	Трымаць %s
@@ -4258,6 +4263,7 @@ st_srp_mic_test_playing	Прайграванне %1$s
 st_srp_mic_test_recording	Запіс %1$s
 st_srp_microphone	Мікрафон
 st_srp_microphone_default	Па змаўчанні
+st_srp_minimap_names_option	Імёны на мінікарце
 st_srp_mode_arms_race	FFA: Гонка ўзбраенняў
 st_srp_mode_artefact_hunt	Паляванне на артэфакт
 st_srp_mode_blackout	Ахоўная прылада: блэкаўт
@@ -4320,9 +4326,10 @@ st_srp_quick_key_5	{QUICK_USE_5}
 st_srp_quick_key_6	{QUICK_USE_6}
 st_srp_quick_key_pick	Клавіша хуткага слота
 st_srp_quiet_steps	Ціхія крокі
-st_srp_regeneration_health	Аднаўленне здароўя
-st_srp_regeneration_label	Рэгенерацыя
+st_srp_regeneration_delay	Рэгенерацыя праз
+st_srp_regeneration_label	Рэген
 st_srp_regeneration_stamina	Аднаўленне энергіі
+st_srp_regeneration_to	Рэгенерацыя да %1$s за
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_option	Рэндар

@@ -18,9 +18,9 @@ tables: `survarium::v026g::modifications::lobby_rolls` (`srp-lobby-tables`), mad
   window's own modifier rows (`SrvModifierLabeledRendererSlectable`: font, colours, icon size,
   spacing as its lists).
 - A row: the kind's icon (the game's, the modification's `ui_desc.icon`), its property's name,
-  its five strengths weakest first, `+1 +2 +3 +4 +5%`, each in the cards' colour (the best gold,
-  [max-bonus.md](max-bonus.md)). A kind the item holds: its strength white in brackets,
-  `+1 +2 [+3] +4 +5%`. Rows in the cards' order of properties (`BonusOrder`).
+  its three strengths weakest first, `+3 +4 +5%` (five until 2026-12-04), each in the cards'
+  colour (the best gold, [max-bonus.md](max-bonus.md)). A kind the item holds: its strength white
+  in brackets, `+3 [+4] +5%`. Rows in the cards' order of properties (`BonusOrder`).
 - No drop odds: the reroll's offer is srp's own rule (three kinds while there are), so a
   strength's weight would mislead.
 - Nothing for an item that rolls nothing (stacks, boosters, cosmetics): no panel.

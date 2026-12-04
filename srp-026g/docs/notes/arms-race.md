@@ -426,7 +426,8 @@ a late joiner, a game resynced or rolled back and a replay reach the same hands 
   0x2D9EFF and the load at 0x2DA179) stepping the rule in play only; patch 142's `Goal::Ladder`
   (own sides, spawns and their history, voice; no kill target, the kd rule's kills frozen once a
   battery strike won); the hud call `root.arms_race_kills(k0..k19)` (Tab's
-  score column), the welcome (`st_start_match_welcome_message_20`) and the end
+  score column), the welcome (`st_start_match_welcome_message_20`, through `mode_welcome`, the start line
+  every srp mode shares: `Welcome::ArmsRace`) and the end
   messages (`st_finish_match_mode_20_winner_message` and `_loser_message`: the strike's winner, or
   at the time limit the leaders by progress); the world check's mode 20; the battery in the hands
   (above); no weapon drop at a death in mode 20 (`weapon_pickup::died`: no drop recorded, so no

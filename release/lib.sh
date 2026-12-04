@@ -442,26 +442,35 @@ bot_maps_built_check() {
 # matches) compiles nothing. Rootless podman and skopeo from nixpkgs, at
 # nice 10; their settings (Docker Hub for the Dockerfile's short names, any
 # image accepted, as Docker does) in a folder of their own beside <out>,
-# none of this machine's. $SKHID_BUILD_IMAGE_BIN: run as <it> <src> <out>
-# instead.
+# none of this machine's. The Dockerfile's cache mounts (cargo's registry
+# and target) are kept in ~/.cache/skhid-release/podman/buildah-cache-<uid>
+# (podman puts them under $TMPDIR, else /var/tmp, where systemd-tmpfiles
+# deletes every file unread for 30 days: on 2026-12-03 a crate's module
+# that no build had needed was gone, and cargo, which trusts an unpacked
+# crate, stopped on it); a cache still in /var/tmp is moved there once.
+# $SKHID_BUILD_IMAGE_BIN: run as <it> <src> <out> instead.
 build_image() {
-    local src=$1 out=$2 conf status=0
+    local src=$1 out=$2 conf status=0 keep old
     if [[ -n ${SKHID_BUILD_IMAGE_BIN:-} ]]; then
         "$SKHID_BUILD_IMAGE_BIN" "$src" "$out"
         return
     fi
+    keep=${XDG_CACHE_HOME:-$HOME/.cache}/skhid-release/podman
+    old=/var/tmp/buildah-cache-$(id -u)
+    mkdir -p "$keep"
+    if [[ ! -e $keep/${old##*/} && -d $old ]]; then mv "$old" "$keep/" || true; fi
     conf=$(mktemp -d "${out%/*}/image.XXXXXX")
     printf '{"default":[{"type":"insecureAcceptAnything"}]}\n' >"$conf/policy.json"
     printf 'unqualified-search-registries = ["docker.io"]\n' >"$conf/registries.conf"
     # shellcheck disable=SC2016
     nice -n 10 nix shell nixpkgs#podman nixpkgs#skopeo nixpkgs#zstd -c bash -euo pipefail -c '
-        conf=$1 src=$2 out=$3 image=$4 name=localhost/srp-026g-release:${conf##*.}
+        conf=$1 src=$2 out=$3 image=$4 keep=$5 name=localhost/srp-026g-release:${conf##*.}
         export CONTAINERS_REGISTRIES_CONF=$conf/registries.conf
-        podman build --signature-policy "$conf/policy.json" -t "$name" "$src"
+        TMPDIR=$keep podman build --signature-policy "$conf/policy.json" -t "$name" "$src"
         skopeo --policy "$conf/policy.json" copy -q "containers-storage:$name" "docker-archive:$conf/image.tar:$image"
         podman rmi "$name" >/dev/null
         zstd -T0 -q -f "$conf/image.tar" -o "$out"
-    ' _ "$conf" "$src" "$out" "$IMAGE" || status=$?
+    ' _ "$conf" "$src" "$out" "$IMAGE" "$keep" || status=$?
     rm -rf "$conf"
     return "$status"
 }

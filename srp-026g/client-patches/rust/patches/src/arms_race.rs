@@ -28,13 +28,14 @@
 //!   records name (patch 85's loaded-record path). Copies are cooked ahead, outside any tick
 //!   (`ladder_upkeep`), and kept and reused to the match's end.
 //! - **The hud**: every place's kills that counted for the ladder on Tab (`arms_race_kills`), the
-//!   start and end messages.
+//!   end's message (the start's: `mode_welcome`).
 
 #![forbid(unsafe_code)]
 
 use srp_validate::arms_race_rule::{Event, GunKills, Ladder, Outcome, PLACES, Place, Rule, Rung, Weapon};
 use weapon_pickup::LadderGun;
 
+use crate::mode_welcome::{MESSAGE_MS, Welcome};
 use crate::weapon_pickup::LadderPlace;
 
 use crate::vostok::artefact_hunt::{RuleCore, RuleQuery, RuleReader, RuleWriter};
@@ -276,8 +277,6 @@ impl Told {
 }
 
 static TOLD: GameCell<Told> = GameCell::new(Told::NEW);
-/// The hud's messages stay this long, as the game's welcome (0x23B35B).
-const MESSAGE_MS: u32 = 6000;
 
 /// Every place's kills that counted for the ladder, for Tab (`root.arms_race_kills`; the owner,
 /// 2026-12-03: "enough to just show number of kills"): 0..31 for the match's places, 0 past them.
@@ -338,18 +337,9 @@ pub fn on_initialize_match(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// update_ui's mark of the welcome message, once a world as its countdown ends: the mode's own.
-pub fn on_welcome(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if playing(ctx.thread()).is_none() {
-        return Flow::Continue;
-    }
-    let Some(ui) = GameWorldUi::at_welcome(ctx) else { return Flow::Continue };
-    let mut text = [0; 0x200];
-    let welcome = ui.translate(c"st_start_match_welcome_message_20", &mut text);
-    if let Some(movie) = ui.hud_movie() {
-        movie.show_message(welcome, MESSAGE_MS);
-    }
-    Flow::Continue
+/// The start line of a match of this mode (`mode_welcome`).
+pub fn welcome(thread: &Thread) -> Option<Welcome> {
+    running(thread).then_some(Welcome::ArmsRace)
 }
 
 /// `game_world.deactivate`: the match's scene left; its rule forgotten (a later match's world can take

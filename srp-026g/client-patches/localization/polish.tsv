@@ -4070,6 +4070,7 @@ st_srp_hud_artefact_hunt_carrying	Niesiesz artefakt
 st_srp_hud_artefact_hunt_sudden_death	Nagła śmierć
 st_srp_hud_blackout_intro	Blackout: przynoś baterie do urządzenia swojej drużyny. Interfejs i znaczniki trafień są ukryte dla większej immersji. Przytrzymaj Tab: amunicja, zdrowie, czat; po śmierci — wybór zestawu.
 st_srp_hud_blackout_start	Blackout\nPrzynoś baterie do urządzenia swojej drużyny.\nInterfejs i znaczniki trafień są ukryte. Przytrzymaj Tab, aby sprawdzić amunicję i zdrowie.
+st_srp_hud_catch_artifact_start	FFA: Złap artefakt\nZnajdź artefakt i utrzymaj go: wygrywa ten, kto pierwszy utrzyma go łącznie przez 3 minuty!
 st_srp_hud_freeze_draw	Remis
 st_srp_hud_freeze_frozen	Zamrożony (%1$s)
 st_srp_hud_freeze_help	Zamroź wszystkich przeciwników, aby wygrać rundę. Stój obok zamrożonego sojusznika, aby go odmrozić.
@@ -4122,6 +4123,10 @@ st_srp_inventory_search_tip_level	przedmioty poziomu 10 lub 11
 st_srp_inventory_search_tip_level_example	+10 +11
 st_srp_inventory_sell_duplicates	Sprzedaj duplikaty
 st_srp_inventory_sell_duplicates_ask	Przedmioty do sprzedaży: %1$s
+st_srp_inventory_sell_duplicates_tip_fitted	Nigdy nie sprzedaje przedmiotów z kamuflażem, naszywką lub dodatkami.
+st_srp_inventory_sell_duplicates_tip_kept	<gold>Złote</gold> przedmioty zawsze zostają.
+st_srp_inventory_sell_duplicates_tip_loadout	Nigdy nie sprzedaje założonych przedmiotów ani tych w zestawach.
+st_srp_inventory_sell_duplicates_tip_sells	Gdy masz <gold>złoty</gold> przedmiot, sprzedaje jego niezłote egzemplarze.
 st_srp_item_props_mps	m/s
 st_srp_key_bindings	Przypisania
 st_srp_key_hold	Trzymaj %s
@@ -4258,6 +4263,7 @@ st_srp_mic_test_playing	Odtwarzanie %1$s
 st_srp_mic_test_recording	Nagrywanie %1$s
 st_srp_microphone	Mikrofon
 st_srp_microphone_default	Domyślny
+st_srp_minimap_names_option	Nicki na minimapie
 st_srp_mode_arms_race	FFA: Wyścig zbrojeń
 st_srp_mode_artefact_hunt	Poszukiwanie artefaktów
 st_srp_mode_blackout	Urządzenie ochronne: blackout
@@ -4320,9 +4326,10 @@ st_srp_quick_key_5	{QUICK_USE_5}
 st_srp_quick_key_6	{QUICK_USE_6}
 st_srp_quick_key_pick	Klawisz szybkiego slotu
 st_srp_quiet_steps	Ciche kroki
-st_srp_regeneration_health	Regeneracja zdrowia
-st_srp_regeneration_label	Regeneracja
+st_srp_regeneration_delay	Regeneracja po
+st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Regeneracja kondycji
+st_srp_regeneration_to	Regeneracja do %1$s trwa
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_option	Renderer

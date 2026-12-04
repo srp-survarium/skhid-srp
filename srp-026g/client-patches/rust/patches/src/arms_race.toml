@@ -13,7 +13,7 @@ handler = "on_killed"
 order = 3
 
 # the hud: the rung and the rungs, the end's message; told again at a
-# match's start; the welcome
+# match's start (the welcome: mode_welcome)
 [[hook]]
 site = "player_icons.update_start"
 handler = "on_update_icons"
@@ -23,11 +23,6 @@ order = 8
 site = "hud.initialize_match"
 handler = "on_initialize_match"
 order = 6
-
-[[hook]]
-site = "game_world_ui.welcome"
-handler = "on_welcome"
-order = 4
 
 [[hook]]
 site = "game_world.deactivate"

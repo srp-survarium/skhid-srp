@@ -33,7 +33,7 @@
 //!   hud shows (the network client's player: the local one, in a replay the
 //!   one watched), the most kills of any place, and the target; at each
 //!   change, and again after the hud's game type is set.
-//! - **The messages:** the welcome text at the match's start
+//! - **The messages:** the welcome text at the match's start (`mode_welcome`)
 //!   (`st_start_match_welcome_message_8`, with the target), and at its end
 //!   (the target reached, or the exact time limit) the victory or defeat text.
 //! - **Completion:** the native KD death handler counts the winning kill
@@ -60,6 +60,7 @@ use crate::vostok::{
     respawn, Context, Due, Flow, FreeForAllOnKillEventExit, FreeForAllOnSelectExit, GameCell, GameWorldUi,
     MatchClock, NoExit, OptionsRead, Point, RespawnSelect, Side, Thread,
 };
+use crate::mode_welcome::{MESSAGE_MS, Welcome};
 
 /// The tick's vectors hold 20 players (a match's places).
 const MAX_DUE: usize = Place::COUNT;
@@ -335,10 +336,6 @@ const TAG_KILLS_TO_WIN: u8 = 3;
 /// Catch the Battery's entry, `{10, 1, 1}`: each place its own side, no
 /// kill target (docs/notes/catch-the-battery.md, "Free for all's part").
 const TAG_CATCH_THE_BATTERY: u8 = 10;
-/// The hud's messages stay this long, as the game's welcome (0x23B35B).
-const MESSAGE_MS: u32 = 6000;
-/// Where a text has the kill target.
-const NUMBER: &[u8] = b"%1$s";
 
 /// The kill target srp's block gives: its magic, then entries; an entry of
 /// another tag or length is stepped over, a cut one ends the block. None
@@ -576,55 +573,13 @@ pub fn on_initialize_match(ctx: &mut Context) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// `text` with each [`NUMBER`] replaced by `number` in decimal, cut to fit
-/// `out`.
-pub fn with_number<'o>(text: &[u8], number: u16, out: &'o mut [u8; 0x200]) -> &'o CStr {
-    let mut digits = [0u8; 5];
-    let mut first = digits.len();
-    let mut rest = number;
-    loop {
-        first -= 1;
-        digits[first] = b'0' + (rest % 10) as u8;
-        rest /= 10;
-        if rest == 0 {
-            break;
-        }
+/// The start line of a match of this mode to a kill target (`mode_welcome`;
+/// the game has no text for this mode).
+pub fn welcome(thread: &Thread) -> Option<Welcome> {
+    match MATCH.get(thread) {
+        Match::FreeForAll(FreeForAll { goal: Goal::Kills(kills), .. }) => Some(Welcome::FreeForAll { kills }),
+        Match::FreeForAll(_) | Match::Other => None,
     }
-    let digits = &digits[first..];
-    let room = out.len() - 1;
-    let (mut at, mut len) = (0, 0);
-    while at < text.len() && text[at] != 0 {
-        let piece: &[u8] = if text[at..].starts_with(NUMBER) {
-            at += NUMBER.len();
-            digits
-        } else {
-            at += 1;
-            &text[at - 1..at]
-        };
-        if len + piece.len() > room {
-            break;
-        }
-        out[len..len + piece.len()].copy_from_slice(piece);
-        len += piece.len();
-    }
-    out[len] = 0;
-    CStr::from_bytes_until_nul(out).unwrap_or(c"")
-}
-
-/// update_ui's mark of the welcome message (0x23B36A), once a world as its
-/// countdown ends: the game has no text for this mode, so ours is shown.
-pub fn on_welcome(ctx: &mut Context) -> Flow<NoExit> {
-    let Match::FreeForAll(FreeForAll { goal: Goal::Kills(target), .. }) = MATCH.get(ctx.thread()) else {
-        return Flow::Continue;
-    };
-    let Some(ui) = GameWorldUi::at_welcome(ctx) else { return Flow::Continue };
-    let (mut translated, mut text) = ([0; 0x200], [0; 0x200]);
-    let welcome = ui.translate(c"st_start_match_welcome_message_8", &mut translated);
-    let welcome = with_number(welcome.to_bytes(), target.get(), &mut text);
-    if let Some(movie) = ui.hud_movie() {
-        movie.show_message(welcome, MESSAGE_MS);
-    }
-    Flow::Continue
 }
 
 /// update_player_icons' start (0x23AA10), every frame of a match, after the
@@ -1211,21 +1166,5 @@ mod tests {
     fn the_standing_shown_without_a_place_is_zero() {
         assert_eq!(standing(None, 9).progress(), Progress { own: 0, top: 9 });
         assert_eq!(standing(Some(4), 9).progress(), Progress { own: 4, top: 9 });
-    }
-
-    #[test]
-    fn a_text_takes_the_target() {
-        let mut out = [0xAA; 0x200];
-        assert_eq!(with_number(b"First to %1$s kills wins", 30, &mut out), c"First to 30 kills wins");
-        assert_eq!(with_number(b"%1$s", 65535, &mut out), c"65535");
-        assert_eq!(with_number(b"%1$s / %1$s", 7, &mut out), c"7 / 7");
-        assert_eq!(with_number(b"no number, 100%", 0, &mut out), c"no number, 100%");
-        assert_eq!(with_number(b"", 30, &mut out), c"");
-        assert_eq!(with_number(b"cut\0here", 30, &mut out), c"cut");
-        // Cut to the room, never past it: a number that does not fit is left out whole.
-        assert_eq!(with_number(&[b'x'; 0x300], 30, &mut out).to_bytes().len(), 0x1FF);
-        let mut edge = [b'x'; 0x202];
-        edge[0x1FE..].copy_from_slice(NUMBER);
-        assert_eq!(with_number(&edge, 30, &mut out).to_bytes(), &[b'x'; 0x1FE]);
     }
 }

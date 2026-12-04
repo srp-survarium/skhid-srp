@@ -14,10 +14,10 @@ use crate::vostok::{Context, Flow, NoExit, collection::BoundedVec, srp_modifiers
 /// srp's modifiers, additive: a kit's value is the sum of its items' (0 without one).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SrpModifier {
-    /// The trousers' crouch-walk speed (1380-1384): the crouch states' speeds times 1 + it
+    /// The trousers' crouch-walk speed (1382-1384): the crouch states' speeds times 1 + it
     /// (patch 228).
     CrouchSpeed,
-    /// The trousers' backpedal speed (1390-1394): the backward states' speeds times 1 + it
+    /// The trousers' backpedal speed (1392-1394): the backward states' speeds times 1 + it
     /// (patch 228).
     BackpedalSpeed,
     /// The Artifact-master's mark (1350): above 0, its holder's artefacts keep 90 % per
@@ -26,15 +26,15 @@ pub enum SrpModifier {
     /// The Anomalous Force Protein's knockback (1330): a gun-stock kill's ragdoll is pushed
     /// 1 + it times as hard (patch 76, visual only).
     MeleeKnockback,
-    /// Body armour's blast protection (1400-1404): a blast's damage to its wearer times 1 + it
+    /// Body armour's blast protection (1402-1404): a blast's damage to its wearer times 1 + it
     /// ([`blast_damage`]).
     BlastDamage,
-    /// The boots' quiet steps (1410-1414): the wearer's steps are heard 1 - it as far, by every
+    /// The boots' quiet steps (1412-1414): the wearer's steps are heard 1 - it as far, by every
     /// listener (patch 259).
     QuietSteps,
-    /// The gloves' rolled change to the duration of a grenade throw (1420-1424).
+    /// The gloves' rolled change to the duration of a grenade throw (1422-1424).
     GrenadeThrowTime,
-    /// The backpacks' ammo crate refill time (1450-1454): a crate's time times max(0, 1 + it)
+    /// The backpacks' ammo crate refill time (1452-1454): a crate's time times max(0, 1 + it)
     /// ([`crate_refill_ms`]).
     CrateRefillTime,
 }
@@ -399,14 +399,14 @@ mod tests {
         );
         let table = include_str!("../../../../scripts/content-edit/modifications.tsv");
         for (ids, name) in [
-            (1380..=1384, names[0]),
-            (1390..=1394, names[1]),
+            (1382..=1384, names[0]),
+            (1392..=1394, names[1]),
             (1350..=1350, names[2]),
             (1330..=1330, names[3]),
-            (1400..=1404, names[4]),
-            (1410..=1414, names[5]),
-            (1420..=1424, names[6]),
-            (1450..=1454, names[7]),
+            (1402..=1404, names[4]),
+            (1412..=1414, names[5]),
+            (1422..=1424, names[6]),
+            (1452..=1454, names[7]),
         ] {
             for id in ids {
                 let row = table.lines().find(|line| line.starts_with(&format!("{id}\t"))).unwrap();

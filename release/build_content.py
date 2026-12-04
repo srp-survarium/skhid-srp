@@ -49,6 +49,7 @@ import fnmatch
 import functools
 import hashlib
 import json
+import multiprocessing
 import os
 from pathlib import Path
 import re
@@ -229,15 +230,49 @@ def files_digest(files):
     return sha256(json.dumps([(f.name, sha256(f.read_bytes()) if f.is_file() else None) for f in files]).encode())
 
 
+GAME_DATA_CRATES = ('resources-db', 'binary-config-parser')    # srp-game-data (resources-db's bin) and what it reads with
+
+
 def game_data_id(binary, source):
     """srp-game-data as the cache knows it: with `source` (the srp-026g it was built from), its
     sources: each checkout's build differs by the paths in it, the same sources read the same;
-    else the program's bytes."""
+    else the program's bytes. Of Cargo.lock, the entries of the crates its two crates reach (a
+    dependency added elsewhere in the workspace, as at release 82, leaves every comparison with
+    players' files of earlier builds valid: 443 s)."""
     if not source:
         return files_digest([binary])
-    crates = [source / 'crates' / c for c in ('resources-db', 'binary-config-parser')]
-    return sha256(json.dumps([files_digest([source / f for f in ('Cargo.toml', 'Cargo.lock', 'flake.nix', 'flake.lock')])]
+    crates = [source / 'crates' / c for c in GAME_DATA_CRATES]
+    return sha256(json.dumps([files_digest([source / f for f in ('Cargo.toml', 'flake.nix', 'flake.lock')]),
+                              lock_entries(source / 'Cargo.lock', GAME_DATA_CRATES)]
                              + [tree_digest(c / 'src') + files_digest([c / 'Cargo.toml']) for c in crates]).encode())
+
+
+def lock_entries(lock, roots):
+    """The [[package]] entries of Cargo.lock that the named packages reach through their
+    dependencies (themselves too), sorted: what a build of them takes from it."""
+    import tomllib
+    packages = tomllib.loads(lock.read_text())['package']
+    by_name = {}
+    for package in packages:
+        by_name.setdefault(package['name'], []).append(package)
+
+    def resolve(spec):
+        # `name`, `name version` or `name version (source)`: the version names one of several.
+        name, _, rest = spec.partition(' ')
+        version = rest.split(' ')[0]
+        return [p for p in by_name.get(name, []) if not version or p['version'] == version]
+    if not all(name in by_name for name in roots):
+        return files_digest([lock])         # not in the lock as named: the whole file
+    reached, todo = {}, [p for name in roots for p in by_name[name]]
+    while todo:
+        package = todo.pop()
+        key = (package['name'], package['version'], package.get('source', ''))
+        if key in reached:
+            continue
+        reached[key] = package
+        for spec in package.get('dependencies', []):
+            todo += resolve(spec)
+    return [reached[key] for key in sorted(reached)]
 
 
 SOURCE = Path(__file__).read_text(encoding='utf-8')    # as loaded: an edit during a build is not this code
@@ -520,6 +555,20 @@ class World:
     def data(self, path):
         held = self.held.get(path)
         return held if held is not None else self.cache.blob(self.digests[path])
+
+    def write(self, path, target):
+        """Puts the file at `target` (a new path) for srp-game-data to read: a file the cache holds is
+        linked to its blob (130,000 of them read and written again took 4 min at release 82), not
+        checked against its sha256 here: a blob changed since makes the comparison that reads it
+        say the file differs, and the build stops."""
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if path not in self.held and self.cache.root:
+            try:
+                os.link(self.cache.blob_path(self.digests[path]), target)
+                return
+            except OSError:
+                pass
+        target.write_bytes(self.data(path))
 
 
 def donor_trees(tree, movie_dir):
@@ -1314,6 +1363,32 @@ def compact_configs(world, cache):
     print(f'compacted: {len(compacted)} config(s), {before} -> {after} bytes, the same trees')
 
 
+TYPE_WORKERS = min(8, os.cpu_count() or 1)   # processes for the made files' value types (211 s in one at 83)
+TYPE_JOB = {}            # type_check's inputs, which its forked workers inherit (none is sent to them)
+
+
+def type_entry(path):
+    """One made file's value-type problems (type_check's, in a worker): its own parse (a config
+    path's), its previous version's (the base's bytes; none for a file no base archive has), its
+    value types against them."""
+    job = TYPE_JOB
+    ctc, walk, previous = job['ctc'], job['walk'], job['previous']
+    config = path.endswith(ctc.CONFIG_SUFFIXES)
+    data = job['world'].data(path)
+    return {'made': refused_config(ctc, walk, path, data, 'made') if config else None,
+            'previous': refused_config(ctc, walk, path, previous[path], 'previous')
+            if config and path in previous else None,
+            'types': ctc.violations(walk, previous.get(path), data, path, job['corp'], TYPE_ALLOWLIST,
+                                    job['keys'].get(path, {}), TYPE_CHANGES)}
+
+
+def refused_config(ctc, walk, path, data, label):
+    try:
+        ctc.parse(walk, data)
+    except ctc.NotAConfig as why:
+        return f'{path} ({label}): a config the reader refuses ({why})'
+
+
 def type_check(rows, tree, base, world, cache, whole):
     """Every file the manifest makes keeps the value type of each key path the
     base/live version has, and a new key uses a 0.26g type for its path or is
@@ -1324,7 +1399,7 @@ def type_check(rows, tree, base, world, cache, whole):
     (the corpus, its configs' problems) is cached by the bytes of the base's
     configs, each made file's problems by its path, its bytes, its previous
     version's bytes, its list keys and the corpus; `whole` (--full) checks
-    every made file again."""
+    every made file again. The made files are checked TYPE_WORKERS at once."""
     import importlib.util
     spec = importlib.util.spec_from_file_location(
         'content_type_check', str(Path(__file__).resolve().parent / 'content_type_check.py'))
@@ -1335,18 +1410,13 @@ def type_check(rows, tree, base, world, cache, whole):
     own = Path(__file__).resolve().parent.parent / 'srp-026g' / 'scripts' / 'content-edit'
     walk = ctc.load_walk(str(own))
     sources = [files_digest([Path(spec.origin), own / 'content_edit.py']),
-               code_digest(type_check, sorted(TYPE_ALLOWLIST.items()), sorted(TYPE_CHANGES.items())), sys.version]
+               code_digest(type_check, type_entry, refused_config, sorted(TYPE_ALLOWLIST.items()),
+                           sorted(TYPE_CHANGES.items())), sys.version]
     try:
         keys = ctc.list_keys(json.loads((edits_dir(tree) / name).read_text(encoding='utf-8'))
                              for kind, name, *_ in rows if kind == 'edit' and name.endswith('.json'))
     except ValueError as why:
         raise Problem(f'the edit lists: {why}') from None
-
-    def refused(path, data, label):
-        try:
-            ctc.parse(walk, data)
-        except ctc.NotAConfig as why:
-            return f'{path} ({label}): a config the reader refuses ({why})'
 
     # The corpus of the types 0.26g already uses at each key name: every base
     # config file (the stock db and the base patches), so a new key's type is
@@ -1361,7 +1431,8 @@ def type_check(rows, tree, base, world, cache, whole):
     else:
         corpus.update(base.game.get(base.archives, [p for p in corpus_paths if p not in corpus]))
         corp = ctc.corpus_with(walk, corpus)
-        base_problems = [p for p in (refused(path, corpus[path], 'base') for path in corpus_paths) if p]
+        base_problems = [p for p in (refused_config(ctc, walk, path, corpus[path], 'base') for path in corpus_paths)
+                         if p]
         cache.put(base_key, {}, {'corpus': {path: sorted(types) for path, types in corp.items()},
                                  'problems': base_problems})
     del corpus
@@ -1377,14 +1448,13 @@ def type_check(rows, tree, base, world, cache, whole):
     todo = [p for p in sorted(world) if key_of[p] not in earlier]
     previous = base.game.get(base.archives, [p for p in todo if p in base.of])
     found = {}
-    for path in todo:
-        config = path.endswith(ctc.CONFIG_SUFFIXES)
-        data = world.data(path)
-        found[key_of[path]] = {
-            'made': refused(path, data, 'made') if config else None,
-            'previous': refused(path, previous[path], 'previous') if config and path in previous else None,
-            'types': ctc.violations(walk, previous.get(path), data, path, corp, TYPE_ALLOWLIST,
-                                    keys.get(path, {}), TYPE_CHANGES)}
+    if todo:
+        TYPE_JOB.update(ctc=ctc, walk=walk, world=world, previous=previous, corp=corp, keys=keys)
+        try:
+            with multiprocessing.get_context('fork').Pool(TYPE_WORKERS) as pool:
+                found = dict(zip((key_of[p] for p in todo), pool.map(type_entry, todo, chunksize=64)))
+        finally:
+            TYPE_JOB.clear()
     if found:
         cache.put(files_key, {}, stored | found)     # another tree's files kept for its next build
     each = [found.get(key_of[p]) or earlier[key_of[p]] for p in sorted(world)]
@@ -2067,20 +2137,22 @@ def main():
             # for the same live files.
             with timed('the made files, written'):
                 for path in [] if args.quick else world:
-                    target = work / 'world' / path
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    target.write_bytes(world.data(path))
+                    world.write(path, work / 'world' / path)
             with timed('the comparison with players\' files'):
                 compared_key = Cache.key('players\' files', live_id)
                 earlier = (cache.get(compared_key) or ({}, {}))[1]
                 key_of = {path: f'{world.sha256(path)} {path}' for path in world}
                 todo = work / 'to-compare'
                 for path in (p for p in world if key_of[p] not in earlier):
-                    (todo / path).parent.mkdir(parents=True, exist_ok=True)
-                    (todo / path).write_bytes(world.data(path))
+                    world.write(path, todo / path)
                 found = game.compare(live, todo) if todo.is_dir() else {}
                 if todo.is_dir():
                     shutil.rmtree(todo)
+                # A file found otherwise than players have it is read whole (its sha256 checked)
+                # before its status is kept: a linked blob changed since stops the build here.
+                for path, (status, _) in found.items():
+                    if status != 'same':
+                        world.data(path)
                 compared = {p: found[p] if p in found else tuple(earlier[key_of[p]]) for p in world}
                 if found:
                     cache.put(compared_key, {}, {key_of[p]: compared[p] for p in world})

@@ -1021,8 +1021,6 @@ night	yö	weather
 before rain	ennen sadetta	weather
 Weathers	Säät
 Variants	Muunnelmat
-History since {0}.	Historia {0} alkaen.
-History since {0}, plus {1} earlier matches made again from their recordings, from {2} on; the matches of before {0} are not all there.	Historia {0} alkaen sekä {1} aiempaa ottelua tallenteistaan palautettuina, {2} alkaen; ennen {0} pelatut ottelut eivät ole kaikki mukana.
 
 # The wiki's camouflages and decals (src/cosmetics.rs).
 Camouflages	Maastokuviot
@@ -1099,3 +1097,9 @@ FFA: Arms Race	FFA: Asevarustelu
 Everyone climbs the same ladder of {0} random guns, strongest first: two kills with each move you on.	Kaikki kiipeävät samoja {0} satunnaisen aseen tikkaita, vahvimmasta alkaen: kaksi tappoa kullakin vie eteenpäin.
 Then the battery, which you cannot put away or drop: one kill with its strike wins.	Sitten akku, jota et voi laittaa pois tai pudottaa: yksi tappo sen iskulla voittaa.
 Time limit {0}: the highest on the ladder wins.	Aikaraja {0}: korkeimmalle tikkailla noussut voittaa.
+Supplies	Tarvikkeet
+Every medicine, booster, grenade and trap: what it does and how many kits carry it.	Jokainen lääke, piriste, kranaatti ja ansa: mitä se tekee ja kuinka moni varustus sitä kantaa.
+Medicine	Lääkkeet
+Boosters	Piristeet
+Grenades and traps	Kranaatit ja ansat
+Other	Muut

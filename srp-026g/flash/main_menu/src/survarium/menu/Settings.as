@@ -79,20 +79,20 @@ package survarium.menu
       protected var _language:SrpLanguage;
       
       // The gameplay tab's "HUD:" group: the checkboxes the exe keeps in user.cfg
-      // (patch 83: "Hide player scores", "Names on map"), with the stock
+      // (patch 83: "Hide player scores", "Names on map", "Names on minimap"), with the stock
       // quest progress and minimap controls under them (layoutGameplay). A
       // toggle is a change of the tab as the Language pick is, saved by Apply.
       protected var _hudGroup:SrpCheckGroup;
       
-      private static const HUD_OPTIONS:Array = ["srp_hide_scores","srp_map_names"];
+      private static const HUD_OPTIONS:Array = ["srp_hide_scores","srp_map_names","srp_minimap_names"];
 
       // The gameplay tab's "Start oxygen tank on respawn" (exe patch 252, docs/notes/tank-autostart.md), the left
       // column's last row, under Language (layoutGameplay): kept in user.cfg as the HUD group's checkboxes are
       // (patch 83), a toggle a change of the tab saved by Apply.
       protected var _tankAutostart:SrpCheckOption;
 
-      // The HUD group's option that goes with the map's controls, over Static minimap (layoutGameplay).
-      private static const MAP_OPTION:String = "srp_map_names";
+      // The HUD group's options that go with the map's controls, in order over Static minimap (layoutGameplay).
+      private static const MAP_OPTIONS:Array = ["srp_map_names","srp_minimap_names"];
       
       // The gameplay tab's spacing, read from its own groups (the timeline's) the first
       // time it is laid out (layoutGameplay); null until then.
@@ -1193,18 +1193,22 @@ package survarium.menu
          tank.y = this._language.menu.y + 2 * space.step;
          // the right column: the HUD group, each row a step under the last (a list under a checkbox
          // as the minimap's is), a list one further right as the timeline has them; the map's rows
-         // (Names on map, Static minimap, the minimap position list) last
+         // (Names on map, Names on minimap, Static minimap, the minimap position list) last
          this._hudGroup.layout(c.s_friends,space.rightHeading,space.top);
          var rows:Array = [this._crosshair.menu,this._hitMarkers.menu];
          for each(var option:SrpCheckOption in this._hudGroup.options)
          {
-            if(option.name != MAP_OPTION)
+            if(MAP_OPTIONS.indexOf(option.name) < 0)
             {
                rows.push(option.box);
             }
          }
-         rows.push(c._setter_static_show_quests,this._hudGroup.option(MAP_OPTION).box,c._setter_static_minimap,
-            c._setter_static_minimap_position);
+         rows.push(c._setter_static_show_quests);
+         for each(var mapOption:String in MAP_OPTIONS)
+         {
+            rows.push(this._hudGroup.option(mapOption).box);
+         }
+         rows.push(c._setter_static_minimap,c._setter_static_minimap_position);
          var y:Number = space.top + space.rightFirst;
          for(var i:int = 0; i < rows.length; i++)
          {
@@ -1220,10 +1224,12 @@ package survarium.menu
          // then the field of view, a group of its own: its label a heading as the others (their
          // look), at the column's headings' x the tab's gap under the minimap list, the slider under it
          this._fov.layout(c.s_friends,space.rightHeading,c._setter_static_minimap_position.y + space.gap);
-         // then the weapon view's button (the tab's standard one) under the field of view's slider, at the
-         // right controls' x; its window's labels in the headings' look, as the field of view's
+         // then the weapon view's button (the tab's standard one) centred between the field of view's slider and the
+         // window's bottom (the HUD rows above leave no room for a gap), at the right controls' x; its window's labels
+         // in the headings' look, as the field of view's
          var fovBottom:Number = this._fov.slider.getBounds(c).bottom;
-         this._weaponView.layout(c.s_friends,space.rightControl,fovBottom + space.gap / 2);
+         var windowBottom:Number = c.bottomContainer.getBounds(c).bottom;
+         this._weaponView.layout(c.s_friends,space.rightControl,(fovBottom + windowBottom - this._weaponView.button.height) / 2);
          c.s_cross.visible = c._setter_static_cross.visible = false;
          c.s_quest_propgress.visible = c._slider_quest_alpha.visible = false;
          c.bottomContainer.visible = false;

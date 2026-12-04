@@ -275,13 +275,13 @@ impl GameMode {
         match self {
             Self::Blackout => Some(ModeNotice::Blackout),
             Self::FreezeTag => Some(ModeNotice::FreezeTag),
+            Self::CatchTheBattery => Some(ModeNotice::CatchTheArtifact),
             Self::Batteries
             | Self::TimedBatteries
             | Self::TeamDeathmatch
             | Self::Research
             | Self::FreeForAll
             | Self::ArtefactHunt
-            | Self::CatchTheBattery
             | Self::ArmsRace => None,
         }
     }
@@ -294,11 +294,13 @@ impl GameMode {
 pub enum ModeNotice {
     Blackout,
     FreezeTag,
+    /// Catch the Artifact's (mode 19).
+    CatchTheArtifact,
 }
 
 impl ModeNotice {
     /// Every one.
-    pub const ALL: [Self; 2] = [Self::Blackout, Self::FreezeTag];
+    pub const ALL: [Self; 3] = [Self::Blackout, Self::FreezeTag, Self::CatchTheArtifact];
 
     /// Its name where it is kept (`g26_mode_introductions.mode`), as the
     /// hud names it (`ModeIntroText`).
@@ -306,6 +308,7 @@ impl ModeNotice {
         match self {
             Self::Blackout => "blackout",
             Self::FreezeTag => "freeze_tag",
+            Self::CatchTheArtifact => "catch_artifact",
         }
     }
 

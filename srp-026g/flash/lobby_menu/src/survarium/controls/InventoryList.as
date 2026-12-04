@@ -31,6 +31,7 @@ package survarium.controls
    import survarium.data.Relocation;
    import survarium.Util;
    import survarium.constants.ItemRank;
+   import survarium.constants.Colors;
    import survarium.constants.Events;
    import survarium.core.Icon;
    import survarium.data.IconContainer;
@@ -316,8 +317,10 @@ package survarium.controls
 
       private var _ownedAsks:Timer;
 
-      // The inventory's Sell duplicates button (makeSellDuplicates).
+      // The inventory's Sell duplicates button (makeSellDuplicates), and its tip holding it.
       private var _sellDuplicates:SrvButtonSkinned;
+
+      private var _sellTip:ReasonsTip;
 
       // The lobby's inventory list (there is one), for the shop's tiles (owned).
       private static var me:InventoryList;
@@ -373,9 +376,9 @@ package survarium.controls
          {
             this.placeOwnedToggle();
          }
-         if(this._sellDuplicates != null)
+         if(this._sellTip != null)
          {
-            this._sellDuplicates.visible = !value;
+            this._sellTip.visible = !value;
          }
       }
       
@@ -2168,15 +2171,25 @@ package survarium.controls
       // Sell duplicates (sell-duplicates.md; the owner, 2026-11-14: "on the right in Comparing items
       // band", the item row above being for the item selected): the lobby's own button
       // (SrvButtonSkinned), at the right of the compare box's row; in the inventory only; greyed while
-      // there is nothing to sell or the inventory is locked.
+      // there is nothing to sell or the inventory is locked. Its tip holds it (the owner, 2026-12-04:
+      // "when hovering sell duplicates it should tell sell rules"): the pointer over the button, lit
+      // or greyed (ButtonClick keeps the mouse), reaches the tip (MOUSE_OVER bubbles).
       private function makeSellDuplicates() : void
       {
+         _sellTip = new ReasonsTip();
+         this._sellTip.focusable = false;
+         this._sellTip.visible = !this.isShop;
          _sellDuplicates = new SrvButtonSkinned();
-         this._sellDuplicates.visible = !this.isShop;
          this._sellDuplicates.addEventListener(ButtonEvent.CLICK,this.onSellDuplicatesClick);
-         addChild(this._sellDuplicates);
+         this._sellTip.addChild(this._sellDuplicates);
+         addChild(this._sellTip);
+         this._sellTip.validateNow();
+         this._sellTip.tooltipRendererName = "SrvProfileTipRendererStyled";
          this.updateSellDuplicates();
       }
+
+      // The rules duplicates() keeps, in plain words, a line each.
+      private static const SELL_DUPLICATES_TIP:Array = ["st_srp_inventory_sell_duplicates_tip_kept","st_srp_inventory_sell_duplicates_tip_sells","st_srp_inventory_sell_duplicates_tip_loadout","st_srp_inventory_sell_duplicates_tip_fitted"];
 
       // Its text's width and the row's right end, the window's margin as the compare box's from its
       // left; its middle at the compare box's square's (the box without its label; the square sits in
@@ -2188,7 +2201,7 @@ package survarium.controls
          this._sellDuplicates.label = LocalizationData.getName("st_srp_inventory_sell_duplicates");
          this._sellDuplicates.validateNow();
          this._sellDuplicates.width = Math.ceil(this._sellDuplicates.textField.textWidth) + SELL_DUPLICATES_PADDING;
-         this._sellDuplicates.x = Math.round(background.width - compare.x - this._sellDuplicates.width);
+         this._sellTip.x = Math.round(background.width - compare.x - this._sellDuplicates.width);
          var square:Rectangle = null;
          for(var i:int = 0; i < compare.numChildren; i++)
          {
@@ -2200,7 +2213,29 @@ package survarium.controls
          }
          var button:Rectangle = this._sellDuplicates.getBounds(this);
          var middle:Number = square != null ? square.y + square.height / 2 : compare.y + compare.height / 2;
-         this._sellDuplicates.y = Math.round(this._sellDuplicates.y + middle - (button.y + button.height / 2)) - SELL_DUPLICATES_RAISE;
+         this._sellTip.y = Math.round(this._sellTip.y + middle - (button.y + button.height / 2)) - SELL_DUPLICATES_RAISE;
+         this._sellTip.tipData = sellDuplicatesTip(SELL_DUPLICATES_TIP.map(function(key:String, i:int, a:Array):String
+         {
+            return LocalizationData.getName(key);
+         }).join("\n"));
+      }
+
+      // The tip's text without its <gold>...</gold> marks, each marked part in a gold item's name
+      // colour (the owner, 2026-12-04: "make gold text have gold color").
+      public static function sellDuplicatesTip(marked:String) : Object
+      {
+         var parts:Array = marked.split(/<\/?gold>/);
+         var text:String = "";
+         var colours:Array = [];
+         for(var i:int = 0; i < parts.length; i++)
+         {
+            if(i % 2 == 1)
+            {
+               colours.push([text.length,text.length + String(parts[i]).length,Colors.RANK_3]);
+            }
+            text += parts[i];
+         }
+         return {name:text,colours:colours};
       }
 
       // The room left and right of the button's text, together.
@@ -2220,6 +2255,7 @@ package survarium.controls
 
       private function onSellDuplicatesClick(event:ButtonEvent) : void
       {
+         this._sellTip.hideNow();
          this.sellDuplicates();
       }
 

@@ -1,20 +1,25 @@
 //! The wiki: its index, and a weapons catalogue and the simulators (recoil and
 //! spread) generated from the same released dataset and images as the damage
-//! calculator. No separately maintained stats.
+//! calculator. No separately maintained stats. On each weapon's picture, how
+//! many kits hold it, as on the equipment's ([`weapons`]).
 //! The modifiers ([`crate::modifiers`]) and the equipment
 //! ([`crate::equipment`]) come from the server's game data.
 //! The calculator ([`crate::damage`]) and the maps ([`crate::maps`]) are its
 //! sections too, each a page of its own look; the skills ([`crate::skills`])
 //! are built like them, from the released game, into a page of the wiki's.
+//! The supplies ([`crate::supplies`]) come from the server's game data and the players' kits.
 //! The quests ([`crate::quests`]) come from the server's game data and pay rules;
 //! the modes ([`crate::modes`]) from its game data, its rules and the lobby's pools.
+
+use session::v026g::Wearers;
+use survarium::v026g::dictionary::{Dictionary, Item};
 
 use crate::built::{Built, Script};
 use crate::cosmetics::{self, Page};
 use crate::icons::{self, IconSet};
 use crate::{
     ContentType, Lang, Response, artefacts, damage, equipment, escape, maps, modes, modifiers,
-    quests, skills,
+    quests, skills, supplies,
 };
 
 pub(crate) const PATH: &str = "/wiki";
@@ -155,11 +160,11 @@ fn section(lang: Lang, path: &str, name: &str, line: &str, picture: &Picture) ->
 }
 
 /// The wiki's sections in their index's order: what you play with (skills,
-/// weapons, equipment and its modifiers, the camouflages and decals that
-/// dress them), then where and how (modes, maps,
+/// weapons, equipment and its modifiers, the supplies in the pockets, the
+/// camouflages and decals that dress them), then where and how (modes, maps,
 /// the artefacts found there, quests), then the tools. Each with its address,
 /// name, line and picture.
-fn sections(lang: Lang) -> [(&'static str, String, String, Picture); 12] {
+fn sections(lang: Lang) -> [(&'static str, String, String, Picture); 13] {
     let item = |name: &str| Picture::Image(icons::url(IconSet::Item, name));
     let tile = |name: &str| {
         Picture::Dense(
@@ -194,6 +199,12 @@ fn sections(lang: Lang) -> [(&'static str, String, String, Picture); 12] {
                     .map(|icon| icons::url(IconSet::Modifier, icon))
                     .to_vec(),
             ),
+        ),
+        (
+            supplies::PATH,
+            lang.t("Supplies"),
+            lang.t("Every medicine, booster, grenade and trap: what it does and how many kits carry it."),
+            item("medkit"),
         ),
         (
             cosmetics::CAMOUFLAGES,
@@ -270,6 +281,45 @@ pub(crate) fn file(path: &str) -> Option<(&'static str, &'static [u8])> {
     .or_else(|| equipment::file(path))
 }
 
+/// The items of a weapons page's row (its text after `id="`): its id is the weapon's config
+/// (`wpn_ak_74m`), which a golden copy has of its own (`wpn_ak_74n_premium`).
+fn config_items<'a>(dictionary: &'a Dictionary, row: &str) -> impl Iterator<Item = &'a Item> {
+    let config = format!(
+        "gameplay/items/weapons/{}.options",
+        &row[..row.find('"').expect("a weapon row's id")]
+    );
+    dictionary
+        .items
+        .iter()
+        .filter(move |item| item.cfg_name == config)
+}
+
+/// The weapons page's body in `lang`: each weapon's picture with how many kits of the players'
+/// active presets hold it (`wearers`, a golden copy on its own row) on its corner, as the
+/// equipment's ([`equipment::in_kits`]).
+pub(crate) fn weapons(lang: Lang, wearers: &Wearers) -> String {
+    const ROW: &str = "<details class=\"weapon\" id=\"";
+    const PICTURE: &str = "<summary>\n";
+    const TITLE: &str = "\n<span class=\"weapon-title\">";
+    let page = WEAPONS_PAGE.page(lang);
+    let dictionary = Dictionary::shared();
+    let mut rows = page.split(ROW);
+    let mut out = String::with_capacity(page.len() + page.len() / 64);
+    out.push_str(rows.next().unwrap_or_default());
+    for row in rows {
+        let kits = config_items(dictionary, row)
+            .map(|item| wearers.of(item.dict_id))
+            .sum();
+        let start = row.find(PICTURE).expect("a weapon row's summary") + PICTURE.len();
+        let end = start + row[start..].find(TITLE).expect("a weapon row's title");
+        out.push_str(ROW);
+        out.push_str(&row[..start]);
+        out.push_str(&equipment::in_kits(lang, &row[start..end], kits));
+        out.push_str(&row[end..]);
+    }
+    out
+}
+
 /// The wiki's page at `path` in `lang` under `header`; `query`: the
 /// request's text after `?` (the modifiers page's chosen item);
 /// `now`: what the skills page shows of the running server.
@@ -280,9 +330,7 @@ pub(crate) fn page(
     header: &str,
     now: &skills::Now,
 ) -> Response {
-    let (title, body) = if path == WEAPONS {
-        (lang.t("Weapons"), WEAPONS_PAGE.page(lang))
-    } else if path == SIMULATORS {
+    let (title, body) = if path == SIMULATORS {
         (lang.t("Simulators"), SIMULATORS_PAGE.page(lang))
     } else if path == skills::PATH {
         (lang.t("Skills"), skills::body(lang, now))
@@ -339,15 +387,55 @@ mod tests {
     #[test]
     fn every_language_has_weapon_stats_and_comparison() {
         for lang in Lang::ALL {
-            let page = page(WEAPONS, "", lang, "site header", &skills::Now::default());
-            assert!(page.body.contains("site header"));
-            assert!(page.body.contains("id=\"wpn_ak_74m\""));
-            assert!(page.body.contains("class=\"weapon-details\""));
-            assert!(page.body.contains(&format!("lang=\"{}\"", lang.code())));
-            assert!(page.body.contains("id=\"compare-a\""));
-            assert!(page.body.contains(&format!("href=\"/wiki/simulators?lang={}", lang.code())));
-            assert!(!page.body.contains('⟦'), "{lang:?}: a place left");
+            let body = weapons(lang, &Wearers::default());
+            assert!(body.contains("id=\"wpn_ak_74m\""));
+            assert!(body.contains("class=\"weapon-details\""));
+            assert!(body.contains("id=\"compare-a\""));
+            assert!(body.contains(&format!("href=\"/wiki/simulators?lang={}", lang.code())));
+            assert!(!body.contains('⟦'), "{lang:?}: a place left");
         }
+    }
+
+    #[test]
+    fn each_weapon_shows_how_many_kits_hold_it() {
+        let dictionary = Dictionary::shared();
+        let ak = dictionary.item_named("ak_74m").unwrap().dict_id;
+        let golden = dictionary.item_named("ak_74n_premium").unwrap().dict_id;
+        let body = weapons(Lang::En, &[(ak, 1234), (golden, 7)].into_iter().collect());
+        let rows = body.matches("<details class=\"weapon\" id=\"").count();
+        assert!(rows > 100, "{rows}");
+        assert_eq!(
+            body.matches("<span class=gear-picture><img class=\"weapon-image\"")
+                .count(),
+            rows,
+            "an icon a weapon, the count on it"
+        );
+        assert_eq!(
+            body.matches("<span class=gear-wearers title=\"In players' kits\">")
+                .count(),
+            rows
+        );
+        let count = |name: &str| {
+            let row = body.split(&format!("id=\"{name}\"")).nth(1).unwrap();
+            let badge = row.split_once("In players' kits\">").unwrap().1;
+            badge[..badge.find('<').unwrap()].to_owned()
+        };
+        assert_eq!(count("wpn_ak_74m"), "1,234");
+        assert_eq!(count("wpn_ak_74n_premium"), "7");
+        assert_eq!(count("wpn_ak_74n"), "0");
+        // A row is one item's, none counted twice (the tests' archive lacks Skhid's new items).
+        let unlike: Vec<(&str, usize)> = body
+            .split("<details class=\"weapon\" id=\"")
+            .skip(1)
+            .map(|row| {
+                (
+                    &row[..row.find('"').unwrap()],
+                    config_items(dictionary, row).count(),
+                )
+            })
+            .filter(|&(_, items)| items > 1)
+            .collect();
+        assert!(unlike.is_empty(), "{unlike:?}");
     }
 
     #[test]

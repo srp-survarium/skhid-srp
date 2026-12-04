@@ -22,9 +22,14 @@ The code: `crates/survarium/src/v026g/modifications.rs` (data),
 PROVEN by the data:
 
 - A modification's `type_mask` (41 characters) has one character set: its
-  **type**, 1..=40. Five strengths share a type (ids `xxx0`..`xxx4`) with
-  `drop_weight` 10, 8, 6.4, 5.12, 4.096. `type_requirements_mask` equals
-  `type_mask` in every row.
+  **type**, 1..=40. In srp's data three strengths share a rolled type
+  (the owner, 2026-12-04): its three highest distinct values, ids kept
+  (`xxx2`..`xxx4`; `xxx1`, `xxx3`, `xxx4` for Armor, movement speed, weight
+  limit and back armour), `drop_weight` 10, 8, 6.4 (`three-grades-1.json`,
+  `max-bonus.md`). The stock data has five (`xxx0`..`xxx4` at 10, 8, 6.4,
+  5.12, 4.096), and so do srp's reliability rows, which never roll
+  (`no-reliability-roll.md`). `type_requirements_mask` equals `type_mask` in
+  every row.
 - **An item's mask is one character shorter: its character `j` is type
   `j + 1`.** Only so do bolt-action rifles (`1110111…`) get "chamber a
   round" (type 6) and no rate of fire (type 4), automatic ones the other
