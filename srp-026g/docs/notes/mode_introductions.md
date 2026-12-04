@@ -104,6 +104,18 @@ Freeze Tag (2026-11-26) has its notice the same way: `set_game_type(12)` begins 
 (`st_srp_hud_freeze_start`, all twelve dictionaries; `freeze-tag.md`, "The mode
 notice"), and Blackout's unforce cancels only Blackout's (`ModeNotice.cancel`).
 
+Catch the Artifact (mode 19, 2026-12-04, the owner: "we already have logic for start messages
+that are shown 3 times for new players") has its notice the same way: `set_game_type(19)` begins
+it (`ModeNotice` key `catch_artifact`, `st_srp_hud_catch_artifact_start`, all twelve
+dictionaries), 10 s after play starts, counted apart (`ModeNotice::CatchTheArtifact`, kept as
+`catch_artifact`). English: "FFA: Catch the Artifact / Find the artifact and hold it: the first to
+hold it for 3 minutes in total wins!" The 3 minutes are the configs' `seconds_to_win` (180) written
+in the text, as the mode's description has them: a notice is a dictionary text with no value, and
+a number of minutes would need each language's plural forms. Its lying artefact's row under the
+timer pushes the notice below it (`HUD.underTimer`). The options' notices entry follows Catch the
+Battery's `{10, 1, 1}` as it follows Blackout's and Freeze Tag's (srp-validate's options check),
+so the exe, the server and the hud ship together.
+
 ## Original implementation (superseded HUD behavior)
 
 The owner approved Blackout onboarding on 2026-11-03: a localized chat explanation,

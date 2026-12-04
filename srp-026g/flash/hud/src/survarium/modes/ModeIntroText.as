@@ -7,11 +7,12 @@ package survarium.modes
    // The native HUD localization push supplies these keys in every supported language.
    public class ModeIntroText
    {
-      // Each mode's notice under the timer (ModeNotice): Blackout's (exe patch 65) and Freeze Tag's
-      // (mode 12).
+      // Each mode's notice under the timer (ModeNotice): Blackout's (exe patch 65), Freeze Tag's
+      // (mode 12) and Catch the Artifact's (mode 19).
       private static const START:Object = {
          "blackout":"st_srp_hud_blackout_start",
-         "freeze_tag":"st_srp_hud_freeze_start"
+         "freeze_tag":"st_srp_hud_freeze_start",
+         "catch_artifact":"st_srp_hud_catch_artifact_start"
       };
 
       public static function chat(mode:String) : String

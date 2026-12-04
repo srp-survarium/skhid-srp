@@ -98,8 +98,12 @@ hunts him. The rules below marked *(pick)* are mine and open to the owner's word
   be no count on top"); under it, where Artifact Hunt has its artefact and in its look, each lying
   battery with the time left before it appears at another point (the owner, 2026-12-02: "there is no
   timer like in arthunt showing that the battery will respawn in 1 minute"); a carried battery is not
-  there. The held times are on the Tab list. At the start "Catch the Battery. Hold an artifact for 3:00 to win"; at the end victory to
-  the winner, defeat to the others. *(pick)*
+  there. The held times are on the Tab list. At the start "FFA: Catch the Artifact. Hold an artifact for 3:00 to win"
+  (the exe's welcome, every match); at the end victory to the winner, defeat to the others. *(pick)*
+  In each account's first three matches of the mode the mode notice under the timer too, 10 s
+  after play starts (from readiness for a late joiner): "FFA: Catch the Artifact / Find the
+  artifact and hold it: the first to hold it for 3 minutes in total wins!" (the owner, 2026-12-04;
+  `st_srp_hud_catch_artifact_start`, `mode_introductions.md`).
 - **Tab list and results:** one ranking, as Free for all's, by held time, then kills, score, fewer
   deaths, roster place; each row shows its held time, m:ss, in the score column's place, on the Tab
   list and on the results screen (the owner, 2026-12-02: "no need for normal score, all sorting and

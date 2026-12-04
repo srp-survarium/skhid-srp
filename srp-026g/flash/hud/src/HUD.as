@@ -753,6 +753,10 @@ package
          var timer:DisplayObject = this.matchTime() as DisplayObject;
          if(timer != null)
             bottom = Math.max(bottom,timer.getBounds(this).bottom);
+         // Catch the Artifact's lying artefact under the timer: the notice goes below it.
+         var row:DisplayObject = this.topRow() as DisplayObject;
+         if(row != null && row.visible)
+            bottom = Math.max(bottom,row.getBounds(this).bottom);
          return bottom;
       }
 
@@ -1949,9 +1953,18 @@ package
             this.resetRevealNotice();
             this._modeNotice.cancel("freeze_tag");
          }
-         else
+         if(type != this.GAME_MODE_CATCH_BATTERY)
+         {
+            this._modeNotice.cancel("catch_artifact");
+         }
+         // The mode's notice once another's has ended (ModeNotice.begin waits for none).
+         if(type == 12)
          {
             this._modeNotice.begin("freeze_tag");
+         }
+         else if(type == this.GAME_MODE_CATCH_BATTERY)
+         {
+            this._modeNotice.begin("catch_artifact");
          }
          this.refresh_context();
          this.researchUnits.visible = type == this.GAME_MODE_RESEARCH;

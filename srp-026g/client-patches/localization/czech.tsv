@@ -4066,6 +4066,7 @@ st_srp_hud_artefact_hunt_carrying	Neseš artefakt
 st_srp_hud_artefact_hunt_sudden_death	Náhlá smrt
 st_srp_hud_blackout_intro	Blackout: noste baterie k zařízení svého týmu. Rozhraní a ukazatele zásahů jsou skryté pro větší vtažení do hry. Podržte Tab: munice, zdraví, chat; po smrti výběr výbavy.
 st_srp_hud_blackout_start	Blackout\nNoste baterie k zařízení svého týmu.\nRozhraní a ukazatele zásahů jsou skryté. Podržte Tab pro zobrazení munice a zdraví.
+st_srp_hud_catch_artifact_start	FFA: Chyť artefakt\nNajdi artefakt a udrž ho: vyhrává ten, kdo ho jako první udrží celkem 3 minuty!
 st_srp_hud_freeze_draw	Remíza
 st_srp_hud_freeze_frozen	Zmrazen (%1$s)
 st_srp_hud_freeze_help	Zmraz všechny soupeře a vyhraj kolo. Stůj u zmrazeného spoluhráče, aby rozmrzl.
