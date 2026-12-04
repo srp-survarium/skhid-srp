@@ -82,13 +82,18 @@ const BLOCK_EVERY: Duration = Duration::from_secs(20);
 const QUEUE: usize = 200_000;
 const PART: &str = "part";
 const EXTENSION: &str = "srprec";
+/// The players a PvP recording is kept for unless `SRP_RECORD_MIN_PLAYERS`
+/// says otherwise: those a public match counts in the stats with, so each
+/// counted match has its replay.
+pub const MIN_PLAYERS: usize = session::v026g::persist::history::Eligibility::MIN_HUMANS;
 
 /// `SRP_RECORD_*`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct RecordSettings {
     pub dir: PathBuf,
     /// A match is kept once this many players (test bots not counted) have
-    /// entered it, at its start or later. PvE needs only one human.
+    /// entered it, at its start or later ([`MIN_PLAYERS`] unless set). PvE
+    /// needs only one human.
     pub min_players: usize,
     /// Kept files over this many bytes together: the oldest go.
     pub max_bytes: u64,
@@ -180,7 +185,7 @@ impl RecordSettings {
             min_players: super::parse_number(
                 "SRP_RECORD_MIN_PLAYERS",
                 var("SRP_RECORD_MIN_PLAYERS").as_deref(),
-                6,
+                MIN_PLAYERS as u32,
             )
             .max(1) as usize,
             max_bytes: u64::from(super::parse_number(
