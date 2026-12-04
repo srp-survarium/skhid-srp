@@ -566,12 +566,17 @@ impl Stack {
 
         // A wrong SRP_RELAYS starts nothing (fail closed).
         let relays = options.relays.clone().map_err(io::Error::other)?;
+        // A local test's Arms Race tier (docs/notes/arms-race.md): a wrong value starts nothing.
+        let pool_race_tier =
+            matches::pool_race_tier(std::env::var("SRP_ARMS_RACE_TIER").ok().as_deref())
+                .map_err(io::Error::other)?;
         // The match server first: the registry tells the port it got.
         let match_socket = UdpSocket::bind(&options.match_bind)?;
         let match_addr = match_socket.local_addr()?;
         let registry = Arc::new(
             MatchRegistry::new(&options.match_public_host, match_addr.port())
-                .with_bot_pockets(bot_tuning.at_start().kit.pockets()),
+                .with_bot_pockets(bot_tuning.at_start().kit.pockets())
+                .with_pool_race_tier(pool_race_tier),
         );
         // Voice beside it, on the next port: the games send there.
         let voice_socket = if options.voice {

@@ -559,6 +559,10 @@ a late joiner, a game resynced or rolled back and a replay reach the same hands 
   ...` (two clients, any Free for all map; the variable reaches every client run.py starts, and
   every game of the test must have the same): every place starts on rung `n` (1 the first gun,
   2..15 the ladder's guns 1..14, 16 the battery). Unset: the first gun.
+- **The level-10 tier:** a pool's mode-20 match (`SRP_MATCH_MODES=20`, a private room's) has no
+  room card and draws the full tier; `SRP_ARMS_RACE_TIER=10` in the server's environment (read
+  once at srp's start; 15 or unset the full tier, anything else stops the start) makes it draw
+  the level-10 tier (armour 5-10, guns from level 10). An open room's card keeps its own tier.
 - **1. The ladder from the start** (unset; two clients A and B, a third for the joins below):
   - both wear the same kit (armour, the medkit and bandages, no grenade or trap) whatever their own
     kits, the ladder's first gun in hand; Tab's score column 0 for both; A's first kill of B with it 1;
