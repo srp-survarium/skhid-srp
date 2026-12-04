@@ -290,7 +290,7 @@ impl Bots {
             let keys = bot.encoder.keys();
             // [recoil] The part of the pitch turn the kick takes, and the
             // tick's shots: the base pitch moves by the rest.
-            let taken = bot.reflex.sent(time, keys, turn.1);
+            let taken = sent(bot, time, keys, turn.1);
             #[cfg(test)]
             {
                 if bot.bench_mirror.len() == 8 {
@@ -357,6 +357,14 @@ pub(super) struct Sensed {
 }
 
 /// The senses: sight (the order turns each think, so no enemy waits long for a ray), hearing.
+/// The tick's input as sent, to the reflex's mirror of the kick ([`reflex::Reflex::sent`]: the part of the pitch turn the kick
+/// takes); [TR2] the fired bursts it ended go into the bot's trace lines ([`reflex::Reflex::take_fired_notes`], with the trace on).
+fn sent(bot: &mut Bot, time: u32, keys: u32, pitch: f32) -> f32 {
+    let taken = bot.reflex.sent(time, keys, pitch);
+    bot.traced.extend(bot.reflex.take_fired_notes());
+    taken
+}
+
 pub(super) fn sense(due: &Due, bot: &mut Bot, rays: &mut RayBudget) -> Sensed {
     let Due {
         now,
@@ -2289,6 +2297,33 @@ mod phase_tests {
         let mut memory = two_sights();
         tell_looks(&mut memory, &live, &[], &view, Vec3::ZERO);
         assert_eq!(memory.live_sights().count(), 2);
+    }
+
+    /// [TR2] With the trace on, a fired burst reaches the bot's trace lines in the tick whose input ends it (the trigger up a
+    /// tick past its last press), once; with the trace off, none.
+    #[test]
+    fn a_fired_burst_reaches_the_bots_trace_lines_in_the_tick_that_ends_it() {
+        for tracing in [true, false] {
+            let (mut bot, _) = bot(Some(0), 0);
+            bot.reflex.tracing = tracing;
+            for now in [1_000, 1_050] {
+                bot.reflex.pressed_at(now, 1, 3);
+                sent(&mut bot, now, key::FIRE, 0.0);
+            }
+            sent(&mut bot, 1_100, 0, 0.0);
+            assert!(bot.traced.is_empty(), "the trigger up one tick: still open");
+            sent(&mut bot, 1_150, 0, 0.0);
+            sent(&mut bot, 1_200, 0, 0.0);
+            if !tracing {
+                assert!(bot.traced.is_empty(), "{:?}", bot.traced);
+                continue;
+            }
+            assert_eq!(bot.traced.len(), 1, "{:?}", bot.traced);
+            let line = &bot.traced[0];
+            assert_eq!((line["t"].clone(), line["bot"].clone()), (serde_json::json!(1_000), serde_json::json!(1)));
+            let fired = (line["fired"]["target"].clone(), line["fired"]["presses"].clone());
+            assert_eq!(fired, (serde_json::json!(3), serde_json::json!(2)));
+        }
     }
 
     fn bot(entered: Option<u32>, next_think: u32) -> (Bot, Tuning) {
