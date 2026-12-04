@@ -1021,8 +1021,7 @@ night	ночь	weather
 before rain	перед дождём	weather
 Weathers	Погода
 Variants	Варианты
-History since {0}.	История с {0}.
-History since {0}, plus {1} earlier matches made again from their recordings, from {2} on; the matches of before {0} are not all there.	История с {0}, а также {1} более ранних матчей, восстановленных по их записям, с {2}; матчи до {0} есть не все.
+No counted matches today yet: a match counts with {0} or more players.	Сегодня ещё нет засчитанных матчей: матч засчитывается, если в нём {0} игроков и больше.
 
 # The wiki's camouflages and decals (src/cosmetics.rs).
 Camouflages	Камуфляжи

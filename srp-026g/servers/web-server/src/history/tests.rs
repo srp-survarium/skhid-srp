@@ -888,6 +888,18 @@ fn the_days_leaders_and_the_all_time_totals() {
     assert_eq!(world.get("/api/history/today?limit=51").0, "400 Bad Request");
     // Bob won nothing today: not on that list.
     assert_eq!(today["leaders"]["wins"].as_array().unwrap().len(), 1);
+    // The viewer's own day, from its midnight: begun at most a day of 25
+    // hours and an hour late ago.
+    let mine = world.ok(&format!("/api/history/today?since={}", NOW - 2_000));
+    assert_eq!(mine["since"], NOW - 2_000);
+    assert_eq!(mine["leaders"]["kills"][0]["value"], 14, "one of the two matches");
+    let longest = NOW - 26 * 3_600;
+    let kills = &world.ok(&format!("/api/history/today?since={longest}"))["leaders"]["kills"];
+    assert_eq!(kills[0]["value"], 28);
+    assert_eq!(
+        world.get(&format!("/api/history/today?since={}", longest - 1)).0,
+        "400 Bad Request"
+    );
     world.store.ban_account(
         world.alice,
         Ban {
@@ -902,17 +914,10 @@ fn the_days_leaders_and_the_all_time_totals() {
     let all = world.ok("/api/history/totals");
     assert_eq!(
         keys(&all),
-        [
-            "accuracy", "assists", "hits", "kills", "matches", "played_s", "players", "recorded",
-            "shots", "since"
-        ]
+        ["accuracy", "assists", "hits", "kills", "matches", "played_s", "players", "shots"]
     );
     assert_eq!((&all["players"], &all["matches"]), (&json!(2), &json!(3)));
     assert_eq!(all["kills"], 3 * (14 + 6));
-    // Every match is srp's own: the history began with the first, and has
-    // none made again from a recording.
-    assert!(all["since"].as_u64().is_some());
-    assert_eq!(all["recorded"], Value::Null);
 }
 
 /// The Maps and Modes boards add up the counted public matches of their

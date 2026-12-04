@@ -621,9 +621,10 @@
   }
 
   // The landing's own (today, totals): the day's leaders, five short lists
-  // (the day is UTC's), and everything counted added up. The lists open
-  // up: five each, twenty or fifty (`?leaders=`), all as long as the
-  // longest, five rows at least. Gone when the day cannot be read.
+  // (the day is the viewer's, from its midnight), and everything counted added
+  // up. The lists open up: five each, twenty or fifty (`?leaders=`), all as
+  // long as the longest, five rows at least; a day with no counted match says
+  // so instead. Gone when the day cannot be read.
   const LEADERS = [['kills', 'kills'], ['assists', 'assists'], ['score', 'score'], ['wins', 'wins'], ['played_s', 'hours']];
   const LEADER_SIZES = [5, 20, 50];
   function leaders() {
@@ -636,6 +637,7 @@
     const named = player => { const name = playerLink(player); name.title = name.textContent; return name; };
     const draw = data => {
       const of = key => data && (data.leaders[key] || []).map((row, rank) => ({...row, rank}));
+      if (data && LEADERS.every(([key]) => !of(key).length)) return lists.replaceChildren(notice(TEXT.noLeaders));
       const longest = Math.max(LEADER_SIZES[0], ...LEADERS.map(([key]) => (of(key) || []).length));
       lists.replaceChildren(...LEADERS.map(([key, label]) => {
         const rows = of(key);
@@ -649,7 +651,9 @@
     function load() {
       const mine = ++asking;
       for (const button of sizes.children) button.setAttribute('aria-pressed', String(Number(button.dataset.size) === size));
-      api('today', {limit: size}).then(data => { if (mine === asking) draw(data || {leaders: {}}); }, () => { if (mine === asking) box.replaceChildren(); });
+      const midnight = new Date();
+      midnight.setHours(0, 0, 0, 0);
+      api('today', {limit: size, since: Math.floor(midnight / 1000)}).then(data => { if (mine === asking) draw(data || {leaders: {}}); }, () => { if (mine === asking) box.replaceChildren(); });
     }
     for (const each of LEADER_SIZES) {
       const button = el('button', {type: 'button'}, n(each));
@@ -674,18 +678,7 @@
       [TEXT.assists, row => n(row.assists)], [TEXT.shots, row => n(row.shots)], [TEXT.accuracy, aim],
       [TEXT.hours, row => hours.format(row.played_s / 3600)]], data && [data], 1);
     box.classList.add('stats-all');
-    return [el('h2', {className: 'stats-heading'}, TEXT.allTime), box, ...historyNote(data)];
-  }
-  // When the history began, and what it has of before: the matches made again from their
-  // recordings, which are not all of them.
-  function historyNote(data) {
-    if (!data || !data.since) return [];
-    const on = at => day.format(new Date(at * 1000));
-    const text = data.recorded
-      ? TEXT.historySinceRecorded.replaceAll('{0}', on(data.since)).replace('{1}', numbers.format(data.recorded.matches))
-        .replace('{2}', on(data.recorded.since))
-      : TEXT.historySince.replace('{0}', on(data.since));
-    return [el('p', {className: 'stats-note'}, text)];
+    return [el('h2', {className: 'stats-heading'}, TEXT.allTime), box];
   }
 
   // The Maps and Modes boards (maps, modes): the counted public matches of a period (`&period=`,

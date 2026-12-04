@@ -1136,13 +1136,6 @@ pub struct AllTime {
     pub players: u64,
     pub matches: u64,
     pub totals: Totals,
-    /// The first public match srp wrote at its end (Unix seconds): when
-    /// the history began. `None` before one.
-    pub live_since: Option<u64>,
-    /// The public matches of before it made again from their recordings
-    /// ([`Source::Recording`]), and the first one's end.
-    pub recorded: u64,
-    pub recorded_since: Option<u64>,
 }
 
 /// The stretch of time the site's maps and modes views add up
@@ -2300,25 +2293,10 @@ impl MatchHistory {
             [],
             |row| u64_at(row, 0),
         )?;
-        let first = |source: Source| -> rusqlite::Result<Option<u64>> {
-            connection.query_row(
-                "SELECT MIN(ended_at) FROM g26_matches WHERE kind = 'public' AND source = ?1",
-                [source.as_str()],
-                |row| Ok(row.get::<_, Option<i64>>(0)?.map(|at| at.max(0) as u64)),
-            )
-        };
-        let recorded = connection.query_row(
-            "SELECT COUNT(*) FROM g26_matches WHERE kind = 'public' AND source = 'recording'",
-            [],
-            |row| u64_at(row, 0),
-        )?;
         Ok(AllTime {
             players,
             matches,
             totals,
-            live_since: first(Source::Live)?,
-            recorded,
-            recorded_since: first(Source::Recording)?,
         })
     }
 
@@ -3025,12 +3003,6 @@ mod tests {
         // The days of a period hold the old match by its end.
         assert_eq!(history.player_days(10, 0).unwrap()[0].1.matches, 4);
         assert_eq!(history.player_days(10, 2_000).unwrap()[0].1.matches, 3);
-        // When the history began, and what it holds of before.
-        let all = history.all_time().unwrap();
-        assert_eq!(
-            (all.live_since, all.recorded, all.recorded_since),
-            (Some(5_000), 1, Some(1_000))
-        );
     }
 
     /// The backfill's step (26) on a file of the step before: the lines keep

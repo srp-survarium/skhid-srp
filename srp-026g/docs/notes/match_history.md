@@ -495,9 +495,10 @@ accounts left out.
           "level":12,"map":"Vostok","map_key":"level_03","mode":"Protective device","rules":2,"score":420,"kills":20,"deaths":3}]}
 ```
 
-### `GET /api/history/today?limit=<n>`
+### `GET /api/history/today?since=<unix>&limit=<n>`
 
-The day's leaders: the players' counted public matches that ended since midnight (UTC, `since`)
+The day's leaders: the players' counted public matches that ended since `since` (the page sends
+the viewer's midnight; at most 26 hours ago, a 25-hour day and a late clock; without it UTC's)
 added up, the `limit` (1..50, default 5) with the most of each (ties: the older account; nobody
 with none), banned
 accounts left out. A day's lines are read (its matches by their end, each one's players).
@@ -511,16 +512,11 @@ accounts left out. A day's lines are read (its matches by their end, each one's 
 ### `GET /api/history/totals`
 
 Everything counted, added up: the players with a counted match, the counted matches, and those
-players' totals together. `since`: when the history began (the end of the first public match srp
-wrote, Unix seconds; `null` before one); `recorded`: the public matches of before it made again from
-their recordings and the first one's end (`null` with none). The page says both under All time
-("History since 20 Nov 2026, plus 1,007 earlier matches made again from their recordings, from 14
-Oct 2026 on; the matches of before 20 Nov 2026 are not all there").
+players' totals together.
 
 ```json
 {"players":812,"matches":5120,"kills":415000,"assists":96000,"shots":21400000,"hits":5560000,
- "accuracy":0.26,"played_s":41000000,"since":1795194723,
- "recorded":{"matches":1007,"since":1791976000}}
+ "accuracy":0.26,"played_s":41000000}
 ```
 
 ### `GET /api/history/clans?by=<key>&order=<desc|asc>&limit=<n>`

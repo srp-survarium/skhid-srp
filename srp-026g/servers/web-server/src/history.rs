@@ -15,7 +15,7 @@ use std::time::Instant;
 
 use session::SessionStore;
 use session::v026g::persist::history::{
-    ClanKey, ClanLine, Counters, Gear, ItemTotals, KitCounts, KitLine, MatchHistory, MatchInfo,
+    ClanKey, ClanLine, Counters, Eligibility, Gear, ItemTotals, KitCounts, KitLine, MatchHistory, MatchInfo,
     MatchRanking, MatchSummary, MatchesPage, Named, Order, Outcome, PlayerLine, PlayerRanking,
     Presence, Totals, TotalsKey, WeaponRanking, WeaponTotals, Winner,
 };
@@ -125,12 +125,14 @@ fn page_text(lang: Lang) -> Value {
         ("replayPreparing", lang.t("Preparing…")),
         ("replayFile", lang.t("Download")),
         ("today", lang.t("Daily leaders")),
-        ("allTime", lang.t("All time")),
-        ("historySince", lang.t("History since {0}.")),
         (
-            "historySinceRecorded",
-            lang.t("History since {0}, plus {1} earlier matches made again from their recordings, from {2} on; the matches of before {0} are not all there."),
+            "noLeaders",
+            lang.tf(
+                "No counted matches today yet: a match counts with {0} or more players.",
+                &[("0", &Eligibility::MIN_HUMANS.to_string())],
+            ),
         ),
+        ("allTime", lang.t("All time")),
         ("shots", lang.t("Shots fired")),
         ("accuracy", lang.t("Accuracy")),
         ("weapons", lang.t("Weapons")),
@@ -253,6 +255,10 @@ const LEADERS: [(&str, Leading); 5] = [
 const LEADERS_EACH: usize = 5;
 const DAY: u64 = 86_400;
 const HOUR: u64 = 3_600;
+/// How long ago the day's leaders' own day (`since`, the viewer's midnight)
+/// may have begun: a day of 25 hours (the clocks going back) and a browser
+/// clock an hour late.
+const LONGEST_DAY: u64 = DAY + 2 * HOUR;
 
 /// A page of a list: the matches before a match number (all with `None`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -333,7 +339,10 @@ enum Endpoint {
         limit: usize,
     },
     Best(Period),
+    /// The leaders of the day that began at `since` (the viewer's
+    /// midnight), else of UTC's.
     Today {
+        since: Option<u64>,
         limit: usize,
     },
     AllTime,
@@ -622,6 +631,7 @@ impl Endpoint {
                 Some(_) => return Err(Refusal::BadRequest),
             }),
             "today" => Self::Today {
+                since: query.number("since")?,
                 limit: query.limit(LEADERS_EACH)?,
             },
             "totals" => Self::AllTime,
@@ -884,8 +894,12 @@ fn answer(
                 .collect();
             json!({ "period": period.name(), "rows": rows })
         }
-        Endpoint::Today { limit } => {
-            let today = now - now % DAY;
+        Endpoint::Today { since, limit } => {
+            let today = match *since {
+                None => now - now % DAY,
+                Some(since) if now.saturating_sub(since) <= LONGEST_DAY => since,
+                Some(_) => return Err(Refusal::BadRequest),
+            };
             let all = history.totals_since(today, &|account_id| !banned(account_id))?;
             let mut leaders = serde_json::Map::new();
             for (name, of) in LEADERS {
@@ -915,13 +929,6 @@ fn answer(
                 "hits": counters.hits,
                 "accuracy": accuracy(counters.shots, counters.hits),
                 "played_s": all.totals.played_ms / 1000,
-                // When the history began, and the matches of before it made
-                // again from their recordings (`srp-history-backfill`).
-                "since": all.live_since,
-                "recorded": (all.recorded > 0).then(|| json!({
-                    "matches": all.recorded,
-                    "since": all.recorded_since,
-                })),
             })
         }
         Endpoint::Clans { by, order, limit } => {

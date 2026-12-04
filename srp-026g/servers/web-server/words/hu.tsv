@@ -1021,8 +1021,7 @@ night	éjszaka	weather
 before rain	eső előtt	weather
 Weathers	Időjárás
 Variants	Változatok
-History since {0}.	Előzmények: {0} óta.
-History since {0}, plus {1} earlier matches made again from their recordings, from {2} on; the matches of before {0} are not all there.	Előzmények: {0} óta, valamint {1} korábbi meccs a felvételeikből visszaállítva, {2} óta; a {0} előtti meccsek nincsenek meg mind.
+No counted matches today yet: a match counts with {0} or more players.	Ma még nincs beszámított meccs: egy meccs {0} vagy több játékossal számít.
 
 # The wiki's camouflages and decals (src/cosmetics.rs).
 Camouflages	Álcaminták
