@@ -435,8 +435,11 @@ package survarium.messages
          btnCancel.y = btnAccept.y;
          btnAccept.label = LocalizationData.getName(!choosing ? "btn_reroll_change_label" : "btn_reroll_choose_label");
          btnClose.enabled = !choosing;
-         // The possible modifiers beside the list shown, the changed one's kind selected.
-         this._possible.show(this.background,choosing ? this.modifiersList2 : this.modifiersList);
+         // Position the panel in the item's layout. The offers can change the dialog height.
+         if(!choosing)
+         {
+            this._possible.show(this.background,this.modifiersList.y);
+         }
          this.selectChanged();
       }
       

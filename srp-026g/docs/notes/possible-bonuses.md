@@ -28,7 +28,7 @@ tables: `survarium::v026g::modifications::lobby_rolls` (`srp-lobby-tables`), mad
 ## When
 
 - **Modification window:** for as long as it is open (opening it is the ask, the owner
-  2026-12-02), beside the item's modifiers, and while the three offers are shown beside them.
+  2026-12-02), beside the item's modifier list. It keeps that position when Change shows the offers.
   The kind of the row hovered (the item's or an offer) is selected, else the kind being changed.
   After a choice or Cancel the brackets follow the item's modifiers.
 - **Upgrade window:** while the item being upgraded (its main slot) is hovered, and after the

@@ -118,9 +118,9 @@ package survarium.item
          }
       }
 
-      // Shown right of `window` (left of it when the screen has no room there), as high as `top`'s
-      // top but its bottom not below the window's; nothing for an item that rolls nothing.
-      public function show(window:DisplayObject, top:DisplayObject) : void
+      // Shown right of `window` (left of it when the screen has no room there), at the given
+      // y in the window frame's parent, keeping its bottom within the window; nothing for an item that rolls nothing.
+      public function show(window:DisplayObject, top:Number) : void
       {
          this._at = {
             window:window,
@@ -186,7 +186,8 @@ package survarium.item
          var right:Number = layer.globalToLocal(new Point(layer.stage.stageWidth,0)).x;
          var w:Number = this._background.width;
          this.x = bounds.right + 3 + w <= right ? bounds.right + 3 : bounds.left - 3 - w;
-         this.y = Math.max(bounds.top,Math.min(this._at.top.getBounds(layer).top,bounds.bottom - this._background.height));
+         var anchor:Point = this._at.window.parent.localToGlobal(new Point(0,this._at.top));
+         this.y = Math.max(bounds.top,Math.min(layer.globalToLocal(anchor).y,bounds.bottom - this._background.height));
          layer.addChild(this);
       }
 

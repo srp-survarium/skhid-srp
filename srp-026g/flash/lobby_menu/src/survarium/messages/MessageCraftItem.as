@@ -561,7 +561,7 @@ package survarium.messages
          var added:Object = slot == this.dragItemSlot3 && this.newModiferRenderer.visible ? this.newModiferRenderer.data : null;
          this._possible.item = slot.data;
          this._possible.select(added && added.props && added.props.length ? added.props[0].prop_id : undefined);
-         this._possible.show(this.background,slot);
+         this._possible.show(this.background,slot.getBounds(this.background.parent).top);
       }
 
       private function onPossibleOut(e:MouseEvent) : void
