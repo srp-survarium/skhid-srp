@@ -6465,6 +6465,12 @@ mod tests {
             s.tuning = defaults.clone();
             s.tuning.cheats.batteries = true;
             s.tactics = Tactics::new(world.clone(), crate::v026g::bots::hazards::Marking::of(&defaults.hazard));
+            // The anomalies that switch run on the match clock, as the server attaches them (`Bots::tactics_ready`). Without
+            // them `take_block` refused the pit's battery ("its zone hurts too much": its stand needed a crossing), which live
+            // never did (every fetch there asked the forecast, from the plain stand).
+            let mut anomalies = crate::v026g::bots::anomalies::Anomalies::new(&world.map, 0);
+            anomalies.advance(s.view.clock);
+            s.tactics.hazards.attach(anomalies);
             s.view.containers = world
                 .map
                 .containers
