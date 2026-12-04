@@ -405,6 +405,11 @@ pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// The lobby camera's frame: the same clock as a world's tick (the lobby has no world).
+pub fn on_lobby_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    on_tick(ctx)
+}
+
 /// `camera.apply`: the scene is drawn from the pose.
 pub fn on_camera(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let ctx = &*ctx;

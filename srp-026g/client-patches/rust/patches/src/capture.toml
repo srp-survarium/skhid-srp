@@ -23,3 +23,10 @@ handler = "on_camera"
 site = "render.flash_ui"
 handler = "on_scene"
 order = 2
+
+# every frame of the lobby's camera (the lobby has no world): the run's
+# clock there too, so a capture runs in the lobby after the sign-in
+[[hook]]
+site = "lobby_camera.view"
+handler = "on_lobby_tick"
+order = 4                           # after the flight, the sweep and patch 81's (orders 1, 2, 3)
