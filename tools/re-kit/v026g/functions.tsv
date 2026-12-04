@@ -2855,3 +2855,5 @@ va	status	ref_021d	name
 0x003a6cb0	observed		vostok::animation::mixing::shift_animation_node_time
 0x0027c980	verified		survarium::network_client::receive_profile_input
 0x00229a40	observed		survarium::lobby_menu::build_modifier_object
+0x002e25c0	reviewed	0x001e395c	survarium::weapon_core::on_sprint_animation_ended
+0x002e0d00	observed		survarium::weapon_core::set_sprint_animation_to_wait_for
