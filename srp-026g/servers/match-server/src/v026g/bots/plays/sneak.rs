@@ -365,7 +365,8 @@ impl Ctx<'_> {
                 nav_log::Kind::Play,
                 None,
                 format!(
-                    "sneak: no via, {no_way} of {tries} draws with no way ever: the direct way"
+                    "{}sneak: no via, {no_way} of {tries} draws with no way ever: the direct way",
+                    nav_log::PREFIX
                 ),
             );
         }
@@ -519,7 +520,8 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                     nav_log::Kind::Play,
                     None,
                     format!(
-                        "sneak: no way to its via, searched at {} (its floor)",
+                        "{}sneak: no way to its via, searched at {} (its floor)",
+                        nav_log::PREFIX,
                         nav_log::at(via)
                     ),
                 );
@@ -763,7 +765,7 @@ mod tests {
         assert!(
             lines
                 .iter()
-                .any(|(_, _, text)| text.starts_with("sneak: no way to its via, searched at")),
+                .any(|(_, _, text)| text.starts_with("nav: sneak: no way to its via, searched at")),
             "{lines:?}"
         );
     }

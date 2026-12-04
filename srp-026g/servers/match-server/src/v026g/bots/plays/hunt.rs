@@ -42,6 +42,12 @@ const SPOT_APART_M: f32 = 3.0;
 pub const SPOT_REACH_M: f32 = 2.0;
 /// A ring point's floor is looked for this far across, metres (`WalkGrid::locate`).
 const SPOT_LOCATE_M: f32 = 2.0;
+/// A search goes on to another known enemy only when his place is nearer the bot than the searched place by this, metres
+/// (or he was sensed after the searched one and is nearer): a hunter walking the search's rings passes the midpoint
+/// between two known places, and the nearer one changes there; going by the nearer alone, the search would go to the
+/// other with its first spot and back again at the same midpoint, and neither area would be walked. Over the search's widest ring (20 m), so a
+/// place on the far side of a search never takes it over. Another enemy left is hunted once the search is through.
+pub const SWITCH_MARGIN_M: f32 = 10.0;
 
 pub fn tuning() -> PlayTuning {
     PlayTuning {
@@ -199,12 +205,18 @@ fn next_spot(cx: &Ctx, spots: &[Vec3], next: &mut usize) -> Option<Vec3> {
     None
 }
 
-/// The log's line for a spot set: `hunt: <what> spot K of N at (..)`.
+/// The log's line for a spot set: `nav: hunt: <what> spot K of N at (..)` (a nav line: the bench's decision hash leaves it
+/// out, `nav_log::PREFIX`).
 fn spot_line(cx: &Ctx, what: &str, k: usize, n: usize, at: Vec3) {
     cx.lines.push(
         nav_log::Kind::Play,
         None,
-        format!("hunt: {what} spot {} of {n} at {}", k + 1, nav_log::at(at)),
+        format!(
+            "{}hunt: {what} spot {} of {n} at {}",
+            nav_log::PREFIX,
+            k + 1,
+            nav_log::at(at)
+        ),
     );
 }
 
@@ -219,6 +231,62 @@ fn walk_to(cx: &Ctx, at: Vec3) -> Step {
     Step::Continue(Intent::to(at, pace).within(SPOT_REACH_M).into_base())
 }
 
+/// What a hunt does about a known enemy ([`go_after`]).
+enum Plan {
+    /// Walk (or run) to his place, where the drive searches it.
+    Walk(Vec3),
+    /// Search the area his place stands for: the new [`State::Search`].
+    Search(State),
+    /// No floor to look from round his place: searched as far as it can be.
+    Searched(Sensed),
+}
+
+/// The hunt after `track`: far from his place, it goes there; inside the area the place stands for ([`search_radius`]),
+/// or with no way to the place itself (the radar's blur can put it over a floor no walk gets to), it walks the area's look
+/// spots ([`search_spots`]).
+fn go_after(cx: &Ctx, track: &Track) -> Plan {
+    let radius_m = search_radius(track);
+    if let Some(at) = spot_floor(cx, track.at)
+        && cx.me.feet.distance_xz(track.at) > radius_m
+    {
+        return Plan::Walk(at);
+    }
+    let sensed = (track.who, track.time);
+    let spots = search_spots(cx, track.at, radius_m);
+    if spots.is_empty() {
+        return Plan::Searched(sensed);
+    }
+    Plan::Search(State::Search {
+        centre: track.at,
+        radius_m,
+        sensed,
+        spots,
+        next: 0,
+    })
+}
+
+/// The known enemy that takes over a search round `centre` (`radius_m`) of the enemy `sensed` there, nearest first:
+/// - the same enemy sensed again outside the area, or much sharper than it (a sight, a sound: its own area is a ring
+///   step smaller);
+/// - another enemy whose place is nearer the bot than `centre` by [`SWITCH_MARGIN_M`], or sensed after `sensed` and
+///   nearer than `centre`.
+///
+/// None: the search goes on.
+fn takes_over<'a>(cx: &'a Ctx, centre: Vec3, radius_m: f32, sensed: Sensed) -> Option<&'a Track> {
+    let to_centre = cx.me.feet.distance_xz(centre);
+    cx.threats().into_iter().find(|t| {
+        if (t.who, t.time) == sensed {
+            return false;
+        }
+        if t.who == sensed.0 {
+            return t.at.distance_xz(centre) > radius_m
+                || search_radius(t) + SPOT_STEP_M < radius_m;
+        }
+        let to_him = cx.me.feet.distance_xz(t.at);
+        to_him + SWITCH_MARGIN_M < to_centre || (t.time > sensed.1 && to_him < to_centre)
+    })
+}
+
 pub fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
     if !endgame(cx) || cx.view.enemies_of(cx.me.team).next().is_none() {
         // [PL4] The hunt's length, for the endgame's read (taken: `BotFacts::current`).
@@ -227,14 +295,15 @@ pub fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> 
                 nav_log::Kind::Play,
                 None,
                 format!(
-                    "hunt: over after {:.1} s: no one left to hunt",
+                    "{}hunt: over after {:.1} s: no one left to hunt",
+                    nav_log::PREFIX,
                     f64::from(cx.now.saturating_sub(since)) / 1000.0
                 ),
             );
         }
         return Step::Done("no one left to hunt");
     }
-    // A state goes on to another at most twice in one step (Search -> Seek -> Search, Sweep -> Seek -> Sweep); `fresh`: the
+    // A state goes on to another at most twice in one step (Search -> Search, Sweep -> Seek -> Sweep); `fresh`: the
     // state it is in began this step (its first spot gets its line).
     let mut fresh = false;
     for _ in 0..3 {
@@ -255,33 +324,21 @@ pub fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> 
                     fresh = true;
                     continue;
                 };
-                let radius_m = search_radius(track);
-                // Far from the place, it goes there; inside the area it stands for, or with no way to the place itself
-                // (the radar's blur can put it over a floor no walk gets to), it walks the area's look spots.
-                let goal = spot_floor(cx, track.at);
-                if let Some(at) = goal
-                    && cx.me.feet.distance_xz(track.at) > radius_m
-                {
-                    return walk_to(cx, at);
+                match go_after(cx, track) {
+                    Plan::Walk(at) => return walk_to(cx, at),
+                    Plan::Searched(sensed) => {
+                        // No floor to look from round it: searched as far as it can be; the next step goes on.
+                        *state = State::Seek {
+                            searched: Some(sensed),
+                        };
+                        return Step::Continue(Intent::stay());
+                    }
+                    Plan::Search(search) => {
+                        *state = search;
+                        fresh = true;
+                        continue;
+                    }
                 }
-                let spots = search_spots(cx, track.at, radius_m);
-                let sensed = (track.who, track.time);
-                if spots.is_empty() {
-                    // No floor to look from round it: searched as far as it can be; the next step goes on.
-                    *state = State::Seek {
-                        searched: Some(sensed),
-                    };
-                    return Step::Continue(Intent::stay());
-                }
-                *state = State::Search {
-                    centre: track.at,
-                    radius_m,
-                    sensed,
-                    spots,
-                    next: 0,
-                };
-                fresh = true;
-                continue;
             }
             State::Search {
                 centre,
@@ -290,16 +347,25 @@ pub fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> 
                 spots,
                 next,
             } => {
-                // A newer sensing outside the area searched, or one much sharper than it (a sight, a sound), or another enemy
-                // nearer: the hunt goes to it.
-                if let Some(track) = hunted(cx, None)
-                    && (track.who, track.time) != *sensed
-                    && (track.who != sensed.0
-                        || track.at.distance_xz(*centre) > *radius_m
-                        || search_radius(track) + SPOT_STEP_M < *radius_m)
-                {
-                    *state = State::Seek { searched: None };
-                    continue;
+                // A newer sensing that takes the search over ([`takes_over`]): the hunt goes to it.
+                if let Some(track) = takes_over(cx, *centre, *radius_m, *sensed) {
+                    match go_after(cx, track) {
+                        Plan::Walk(at) => {
+                            *state = State::Seek { searched: None };
+                            return walk_to(cx, at);
+                        }
+                        Plan::Searched(sensed) => {
+                            *state = State::Seek {
+                                searched: Some(sensed),
+                            };
+                            return Step::Continue(Intent::stay());
+                        }
+                        Plan::Search(search) => {
+                            *state = search;
+                            fresh = true;
+                            continue;
+                        }
+                    }
                 }
                 let before = *next;
                 let Some(at) = next_spot(cx, spots, next) else {
@@ -532,7 +598,7 @@ mod tests {
         assert!(
             lines
                 .iter()
-                .any(|(_, _, t)| t.starts_with("hunt: over after 24.0 s")),
+                .any(|(_, _, t)| t == "nav: hunt: over after 24.0 s: no one left to hunt"),
             "{lines:?}"
         );
     }
@@ -608,6 +674,81 @@ mod tests {
         assert!(
             matches!(intent.go, Go::To { at, .. } if Some(at) == searched),
             "{intent:?} {state:?}"
+        );
+    }
+
+    /// [PL4] Two enemies known 25 m apart (two radar places): the search of the first is walked through before the hunt
+    /// goes to the second, though its rings pass the midpoint between them (where the nearer of the two changes:
+    /// [`SWITCH_MARGIN_M`]).
+    #[test]
+    fn a_search_is_walked_through_before_another_enemy_nearer_than_its_place_takes_it_over() {
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let (a, b) = (Vec3::new(60.0, 0.0, 10.0), Vec3::new(60.0, 0.0, 35.0));
+        s.bot(0, 0, a);
+        s.enemy(1, 1, a, None);
+        s.enemy(2, 1, b, None);
+        s.view.can_respawn = [true, false];
+        let now = s.view.clock;
+        let ping = |who: Place, at: Vec3| Percept {
+            who,
+            at,
+            error_m: 15.0,
+            time: now,
+            source: Source::Cheat(CheatKind::Radar),
+            busy: false,
+        };
+        s.memory
+            .update(&[ping(1, a), ping(2, b)], now, |_| 200, 3_000, 20_000);
+        let mut rng = crate::v026g::bots::rng::Rng::new(11);
+        s.current = Some((PlayKind::Hunt, TargetRef::None, now));
+        let mut state = start(TargetRef::None, &s.cx(0), &mut rng);
+        // (centre, next, spots) of each step's search.
+        let mut searches: Vec<(Vec3, usize, usize)> = Vec::new();
+        let mut nearer_b = false;
+        for _ in 0..400 {
+            let step = step(&mut state, TargetRef::None, &s.cx(0), &mut rng);
+            if let State::Search {
+                centre,
+                next,
+                ref spots,
+                ..
+            } = state
+            {
+                searches.push((centre, next, spots.len()));
+            }
+            if let Step::Continue(Intent {
+                go: Go::To { at, .. },
+                ..
+            }) = step
+            {
+                let me = s.view.places[0].feet;
+                let (dx, dz) = (at.x - me.x, at.z - me.z);
+                let d = dx.hypot(dz);
+                let t = if d <= 1.05 { 1.0 } else { 1.05 / d };
+                s.view.places[0].feet = Vec3::new(me.x + dx * t, me.y, me.z + dz * t);
+                let feet = s.view.places[0].feet;
+                nearer_b |= searches.last().is_some_and(|l| l.0 == a)
+                    && feet.distance_xz(b) < feet.distance_xz(a);
+            }
+            s.view.clock += 300;
+        }
+        assert_eq!(searches.first().map(|l| l.0), Some(a), "{searches:?}");
+        assert!(nearer_b, "the search of a passed the midpoint toward b");
+        // Every change of the searched place comes after the last spot of the search before it.
+        for w in searches.windows(2) {
+            if w[0].0 != w[1].0 {
+                assert_eq!(
+                    w[0].1 + 1,
+                    w[0].2,
+                    "left a search at spot {} of {}: {w:?}",
+                    w[0].1 + 1,
+                    w[0].2
+                );
+            }
+        }
+        assert!(
+            searches.iter().any(|l| l.0 == b),
+            "b is searched once a is through"
         );
     }
 }
