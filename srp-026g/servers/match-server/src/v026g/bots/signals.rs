@@ -211,6 +211,17 @@ pub enum StepWay {
     Up,
 }
 
+/// What a look of the self-balancing did ([`Skill::balance`]), for the commander's log.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Balance {
+    /// A step: the skill before and after it, the K/D against humans over the window, and the duels booked since the last
+    /// step (all of the match's before the first).
+    Stepped { before: f32, after: f32, kd: f32, new_duels: u32 },
+    /// [RL1 `skill.step_needs_new_duel`] The K/D is outside the band, but no duel was booked since the last step: the skill
+    /// is held where it is.
+    Held { skill: f32, kd: f32 },
+}
+
 /// A team's skill and its self-balancing (play 23).
 #[derive(Clone, Debug)]
 pub struct Skill {
@@ -218,6 +229,8 @@ pub struct Skill {
     steps_down: u32,
     steps_up: u32,
     duels: VecDeque<Duel>,
+    /// [RL1] Duels booked since the last step.
+    new_duels: u32,
     last_look: u32,
     /// [A392 `step_reset`] The other way's step count the last step set back to 0, for the commander's log line.
     reset: Option<(StepWay, u32)>,
@@ -237,6 +250,7 @@ impl Skill {
             steps_down: 0,
             steps_up: 0,
             duels: VecDeque::new(),
+            new_duels: 0,
             last_look: 0,
             reset: None,
         }
@@ -249,6 +263,7 @@ impl Skill {
 
     pub fn duel(&mut self, duel: Duel) {
         self.duels.push_back(duel);
+        self.new_duels += 1;
     }
 
     /// The bots' K/D against humans over the window, and how many duels.
@@ -261,8 +276,10 @@ impl Skill {
     }
 
     /// Every `every_s`: a step outside the dead band, kept inside the tier's
-    /// bracket. Returns the change made, if one was (for the log).
-    pub fn balance(&mut self, now: u32, tuning: &SkillTuning) -> Option<(f32, f32, f32)> {
+    /// bracket. [RL1] With `step_needs_new_duel`, only when a duel was booked
+    /// since the last step: one bad minute no longer steps on for the whole
+    /// window. Returns what it did, if anything (for the log).
+    pub fn balance(&mut self, now: u32, tuning: &SkillTuning) -> Option<Balance> {
         if now < self.last_look + tuning.every_s * 1000 {
             return None;
         }
@@ -273,26 +290,44 @@ impl Skill {
         if events < tuning.min_events {
             return None;
         }
-        let before = self.skill;
-        if kd > tuning.kd_high {
-            if self.steps_up > 0 {
-                self.reset = Some((StepWay::Up, self.steps_up));
-                self.steps_up = 0;
-            }
-            self.steps_down += 1;
-            self.skill -= tuning.step / self.steps_down.min(10) as f32;
+        let way = if kd > tuning.kd_high {
+            StepWay::Down
         } else if kd < tuning.kd_low {
-            if self.steps_down > 0 {
-                self.reset = Some((StepWay::Down, self.steps_down));
-                self.steps_down = 0;
-            }
-            self.steps_up += 1;
-            self.skill += tuning.step / self.steps_up.min(10) as f32;
+            StepWay::Up
         } else {
             return None;
+        };
+        if tuning.step_needs_new_duel && self.new_duels == 0 {
+            return Some(Balance::Held { skill: self.skill, kd });
+        }
+        let new_duels = std::mem::take(&mut self.new_duels);
+        let before = self.skill;
+        self.step(way, tuning);
+        Some(Balance::Stepped { before, after: self.skill, kd, new_duels })
+    }
+
+    /// One damped step `way` (`step / min(steps that way, 10)`), the other way's count set back to 0, kept inside the tier's
+    /// bracket.
+    fn step(&mut self, way: StepWay, tuning: &SkillTuning) {
+        match way {
+            StepWay::Down => {
+                if self.steps_up > 0 {
+                    self.reset = Some((StepWay::Up, self.steps_up));
+                    self.steps_up = 0;
+                }
+                self.steps_down += 1;
+                self.skill -= tuning.step / self.steps_down.min(10) as f32;
+            }
+            StepWay::Up => {
+                if self.steps_down > 0 {
+                    self.reset = Some((StepWay::Down, self.steps_down));
+                    self.steps_down = 0;
+                }
+                self.steps_up += 1;
+                self.skill += tuning.step / self.steps_up.min(10) as f32;
+            }
         }
         self.skill = self.skill.clamp(self.floor, self.ceiling);
-        Some((before, self.skill, kd))
     }
 }
 
@@ -527,7 +562,7 @@ mod tests {
                 bot_won: k < 8,
             });
         }
-        let (before, after, kd) = skill.balance(60_000, &tuning).unwrap();
+        let (before, after, kd) = stepped(skill.balance(60_000, &tuning));
         assert!(after < before && kd > tuning.kd_high);
         // Not again before `every_s` (30 s); in the band nothing changes.
         assert!(skill.balance(75_000, &tuning).is_none());
@@ -547,8 +582,80 @@ mod tests {
                 bot_won: true,
             });
         }
-        let (b2, a2, _) = skill.balance(120_000, &tuning).unwrap();
+        let (b2, a2, _) = stepped(skill.balance(120_000, &tuning));
         assert!(((b2 - a2) - first / 2.0).abs() < 1e-4);
+    }
+
+    /// A look's step: before, after, K/D (a panic for anything else).
+    fn stepped(look: Option<Balance>) -> (f32, f32, f32) {
+        match look {
+            Some(Balance::Stepped { before, after, kd, .. }) => (before, after, kd),
+            other => panic!("no step: {other:?}"),
+        }
+    }
+
+    /// [RL1] No second step without a duel booked since the first; a new duel allows one, and the log hears how many.
+    #[test]
+    fn skill_steps_only_after_a_new_duel() {
+        let tuning = SkillTuning::default();
+        assert!(tuning.step_needs_new_duel);
+        let mut skill = Skill::new(&tuning, BotTier::default());
+        for k in 0..5 {
+            skill.duel(Duel { time: 1_000 + k * 1_000, bot_won: true });
+        }
+        let look = skill.balance(30_000, &tuning);
+        assert!(matches!(look, Some(Balance::Stepped { new_duels: 5, .. })), "{look:?}");
+        let held_at = skill.skill;
+        // The same five duels, still in the window: held, every look.
+        for at in [60_000, 90_000, 120_000] {
+            assert_eq!(skill.balance(at, &tuning), Some(Balance::Held { skill: held_at, kd: 5.0 }));
+        }
+        assert_eq!(skill.skill, held_at);
+        // One new duel: one step, then held again.
+        skill.duel(Duel { time: 125_000, bot_won: true });
+        let look = skill.balance(150_000, &tuning);
+        assert!(matches!(look, Some(Balance::Stepped { new_duels: 1, .. })), "{look:?}");
+        assert!(skill.skill < held_at);
+        assert!(matches!(skill.balance(180_000, &tuning), Some(Balance::Held { .. })));
+        // Switched off: the old rule, a step every look while the window says so.
+        let old = SkillTuning { step_needs_new_duel: false, ..SkillTuning::default() };
+        let mut skill = Skill::new(&old, BotTier::default());
+        for k in 0..5 {
+            skill.duel(Duel { time: 1_000 + k * 1_000, bot_won: true });
+        }
+        for at in [30_000, 60_000, 90_000] {
+            assert!(matches!(skill.balance(at, &old), Some(Balance::Stepped { .. })));
+        }
+    }
+
+    /// [RL1] The replay of 0e44747b (Fort, TDM, `skill-dial-and-rules.md` RL1): the human lost duels at 57.6, 149.9, 174.0,
+    /// 229.2 and 447.9 s and won one at 173.0 s. The old rule stepped down every look from 180 s to 450 s on those six duels;
+    /// with a new duel needed it steps at 180 s, at 240 s (the duel of 229.2 s) and at 450 s (447.9 s), and none between
+    /// 241 and 426 s.
+    #[test]
+    fn the_replay_of_0e44747b_takes_no_step_without_a_new_duel() {
+        let duels = [(57_600, true), (149_900, true), (173_000, false), (174_000, true), (229_200, true), (447_900, true)];
+        let steps = |tuning: &SkillTuning| {
+            let mut skill = Skill::new(tuning, BotTier::High);
+            let mut booked = duels.iter().peekable();
+            let mut steps = Vec::new();
+            // The commander's tick, every 100 ms; each duel booked at its world.
+            for now in (0..=460_000u32).step_by(100) {
+                while let Some(&&(time, bot_won)) = booked.peek().filter(|d| d.0 <= now) {
+                    skill.duel(Duel { time, bot_won });
+                    booked.next();
+                }
+                if let Some(Balance::Stepped { .. }) = skill.balance(now, tuning) {
+                    steps.push(now / 1000);
+                }
+            }
+            steps
+        };
+        let new = steps(&SkillTuning::default());
+        assert_eq!(new, [180, 240, 450]);
+        assert!(new.iter().all(|&s| !(241..=426).contains(&s)));
+        let old = steps(&SkillTuning { step_needs_new_duel: false, ..SkillTuning::default() });
+        assert!(old.iter().filter(|&&s| (241..=426).contains(&s)).count() >= 6, "{old:?}");
     }
 
     #[test]

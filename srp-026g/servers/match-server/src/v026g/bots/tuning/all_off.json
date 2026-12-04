@@ -58,6 +58,7 @@
     "lane_draw": null
   },
   "skill": {
+    "step_needs_new_duel": false,
     "tactics": null,
     "tiers": {
       "13-15": {

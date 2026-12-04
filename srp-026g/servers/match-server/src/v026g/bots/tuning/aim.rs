@@ -603,6 +603,9 @@ pub struct SkillTuning {
     pub window_s: u32,
     /// Fewer kills and deaths than this in the window say nothing.
     pub min_events: u32,
+    /// [RL1] A step only when a duel was booked since the last step (the owner, 2026-12-04): in 0e44747b seven of ten
+    /// steps down came with no new duel (0.75 -> 0.31). Off: a step every look while the window is outside the band.
+    pub step_needs_new_duel: bool,
     /// [fix-team 5] The skill scales how often a bot uses the advanced tactics (`LOSING-TEAM-ROOT-CAUSE.md` §6, the design
     /// chosen 2026-11-18): the team play (job roles, the hold of a started play, the support, the comeback) is the same at
     /// every skill; the advanced tactics are used as today at `today` (0.6, the High tier's start), less below it down to each
@@ -716,6 +719,7 @@ impl Default for SkillTuning {
             every_s: 30,
             window_s: 300,
             min_events: 4,
+            step_needs_new_duel: true,
             tactics: Some(SkillTactics::default()),
         }
     }
