@@ -788,7 +788,7 @@ mod tests {
             let number = |v: f32| format!("{v:.2}").trim_end_matches('0').trim_end_matches('.').to_owned();
             let sign = if shown.value > 0.0 { "+" } else { "" };
             let value = match (property.change, &property.postfix) {
-                (Some(Change::Multiplies), _) => format!("{sign}{}%", number(shown.value * 100.0)),
+                (Change::Multiplies, _) => format!("{sign}{}%", number(shown.value * 100.0)),
                 (_, Some(unit)) => format!("{sign}{} {}", number(shown.value), english(unit)),
                 (_, None) => format!("{sign}{}", number(shown.value)),
             };
