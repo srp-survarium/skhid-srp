@@ -436,6 +436,62 @@ bot_maps_built_check() {
     return "$bad"
 }
 
+# [--no-bot-data] The offered maps (the bots' data list's .mapdata rows) whose
+# built files the target's volume (RUN_VOLUME_DIR, inspect_target) lacks by
+# the keys this checkout's srp-build-maps computes with the server data the
+# release ships: the maps Player vs Bots is off on after the swap, as the
+# server builds nothing at load (SRP_BOT_MAPS_BUILD_AT_LOAD unset: a map
+# without its files is not offered). The keys need each map's .mapdata as the
+# volume has it: <maps>/<name>.mapdata (the bots' data folder's) is compared
+# with the volume's by sha256 first; a map whose copy is not there or differs
+# could not be checked and counts as off. One line a map off (or not
+# checked); fails when there is one. <bin> <maps folder> <server data> <log>.
+pvb_volume_check() {
+    local bin=$1 maps=$2 data=$3 log=$4 path project rest name names there file sha i
+    local projects=() files=() bad=0 checked=() missing
+    [[ -f $data ]] || { say "the server data $data: no such file"; return 1; }
+    for path in "${BD_PATH[@]}"; do
+        [[ $path =~ ^mapdata/(level_[0-9a-z]+)_([a-z]+_[0-9]+)\.mapdata$ ]] || continue
+        projects+=("${BASH_REMATCH[1]}/${BASH_REMATCH[2]}") files+=("$path")
+    done
+    ((${#projects[@]})) || { say "no offered map in release/bot-data.tsv"; return 1; }
+    # shellcheck disable=SC2016 # the host's shell expands it
+    there=$(on_target "cd $(q "$RUN_VOLUME_DIR") && for p in $(printf '%q ' "${files[@]}"); do if test -f \"\$p\"; then echo \"sha \$p \$(nice -n 19 sha256sum < \"\$p\" | cut -d' ' -f1)\"; fi; done; ls -1 mapdata/built 2>/dev/null | sed 's/^/built /'" 2>/dev/null) || {
+        say "the $TARGET volume ($RUN_VOLUME_DIR) could not be read"
+        return 1
+    }
+    for i in "${!files[@]}"; do
+        file=$maps/${files[i]#mapdata/}
+        sha=$(grep -m1 -- "^sha ${files[i]} " <<<"$there" || true)
+        sha=${sha##* }
+        if [[ -z $sha ]]; then
+            say "${projects[i]}: OFF after the swap: the volume has no ${files[i]}"
+            bad=1
+        elif [[ ! -f $file || $(sha256_of "$file") != "$sha" ]]; then
+            say "${projects[i]}: NOT CHECKED, count it OFF: $file is not the volume's ${files[i]} (its keys need the map file the server reads)"
+            bad=1
+        else
+            checked+=("${projects[i]}")
+        fi
+    done
+    ((${#checked[@]})) || return 1
+    names=$(SRP_GAME_DATA=$data "$bin" --files "$maps" "${checked[@]}" 2>"$log") || {
+        say "srp-build-maps --files failed: $(tail -n 2 "$log" | tr '\n' ' ')"
+        return 1
+    }
+    while IFS=$'\t' read -r project rest; do
+        missing=()
+        for name in $rest; do
+            grep -qxF -- "built $name" <<<"$there" || missing+=("mapdata/built/$name")
+        done
+        if ((${#missing[@]})); then
+            say "$project: OFF after the swap: the volume lacks ${missing[*]} (this release's keys: its grid, sight and tactics rules, the map file and the server data's fastest bot)"
+            bad=1
+        fi
+    done <<<"$names"
+    return "$bad"
+}
+
 # The server's image (srp-026g/Dockerfile) built here from <src>, main's
 # srp-026g source, into <out>: a zstd docker-archive tagged $IMAGE, which
 # the host's `docker load` takes, so the live host (one core, the running

@@ -4,7 +4,7 @@
 #                           [--minutes <n> | --no-maintenance]
 #                           [--now | --end-bot-and-private-matches]
 #                           [--match-wait <minutes>] [--label <word>]
-#                           [--ref <branch>] [--no-bot-data]
+#                           [--ref <branch>] [--no-bot-data [--pvb-off-ok]]
 #                           [--no-selftest] [--dry-run]
 #
 # A whole release of origin/main in one run, and its record. Its revision
@@ -70,7 +70,8 @@
 #      has otherwise are put in at the swap (step 2 stages them, step 5
 #      puts them in place with srp26 stopped, the old ones kept in the
 #      folder for the rollback); srp-build-maps built, for the built maps'
-#      check of step 2 (--no-bot-data leaves all of it out, said loudly);
+#      check of step 2 (--no-bot-data leaves the files out, said loudly,
+#      and checks the volume's built files instead, below);
 #      which server code differs between main and the target's tree;
 #      whether main changes what a match computes: a `next` row of
 #      srp-026g/crates/session/src/v026g/simulation_changes.tsv, which a PR
@@ -98,9 +99,11 @@
 #      map file and that server data's fastest bot): each offered map's three
 #      files, as srp-build-maps --files names them with that data
 #      (SRP_GAME_DATA), must be in the list (release/build-bot-maps builds
-#      and lists them), or the release stops here, before maintenance, as a map
-#      without them is built by the first match on it, on the host's one
-#      core, while its bots stand; release/build-zip (--ref: the
+#      and lists them), or the release stops here, before maintenance, as the
+#      server builds nothing at load: a map without them is not offered, and
+#      Player vs Bots is off on it until its files are put in (with
+#      --no-bot-data: the volume's files by those keys, and the release stops
+#      on a map without them unless --pvb-off-ok); release/build-zip (--ref: the
 #      commit checked in step 1; --revision: the release's; --patches: the
 #      list, with the new patch, whose every patch the exe requires at its
 #      start: patch 49), then release/build-torrent over that ZIP's files
@@ -259,7 +262,18 @@
 #                       volume; for a release that must go without them (the
 #                       plan says so). Without it a release stops when
 #                       $SKHID_BOT_DATA is not set, or lacks a listed file, or
-#                       has one of another sha256
+#                       has one of another sha256. Player vs Bots needs each
+#                       offered map's built files by this release's keys
+#                       (its grid rules, the map file, the server data's
+#                       fastest bot), and the server builds none at load: step
+#                       2 checks the volume's by those keys (the .mapdata
+#                       from $SKHID_BOT_DATA, compared with the volume's) and
+#                       stops, before maintenance, naming each map Player vs
+#                       Bots would be off on, or when it cannot check
+#   --pvb-off-ok        with --no-bot-data: releases even so; the maps it
+#                       names have no Player vs Bots from the swap until their
+#                       files are built (release/build-bot-maps) and put in
+#                       (host-bot-data.sh); said in the summary and changed.txt
 #   --worlds <folder>   deprecated, ignored with a warning: the release runs
 #                       no world check any more (above)
 #   --no-selftest       skips the exe patches' self-test (steps 1-2): for a
@@ -287,7 +301,7 @@ STOCK_SHA=${SKHID_TEST_STOCK_SHA256:-$STOCK_DB_SHA256}
 LAUNCHER_SHA=${SKHID_TEST_LAUNCHER_SHA256:-$(sed -n 's/^EXE_SHA256 = "\([0-9a-f]*\)"$/\1/p' "$ROOT/srp-026g/client-patches/launcher/patch_launcher_026g.py")}
 
 ref=main resources='' revision_arg='' test_server=0 server_code=auto minutes='' label=''
-no_maint=0 match_wait='' now=0 normal_only=0 no_bot_data=0 no_selftest=0 worlds_ignored=''
+no_maint=0 match_wait='' now=0 normal_only=0 no_bot_data=0 pvb_off_ok=0 no_selftest=0 worlds_ignored=''
 while (($#)); do
     case $1 in
     -h | --help) usage ;;
@@ -300,6 +314,7 @@ while (($#)); do
     --now) now=1; shift ;;
     --end-bot-and-private-matches) normal_only=1; shift ;;
     --no-bot-data) no_bot_data=1; shift ;;
+    --pvb-off-ok) pvb_off_ok=1; shift ;;
     --no-selftest) no_selftest=1; shift ;;
     # Deprecated (2026-11-27): taken, and said in the preflight, not used.
     --worlds) (($# >= 2)) || usage 1; worlds_ignored=$2; shift 2 ;;
@@ -311,6 +326,7 @@ while (($#)); do
     esac
 done
 [[ $server_code =~ ^(auto|yes|no)$ ]] || die "--server-code is auto, yes or no"
+((!pvb_off_ok || no_bot_data)) || die "--pvb-off-ok goes with --no-bot-data only (without it the release puts the listed bot data in and checks every offered map's files)"
 # Absolute, for the steps that run elsewhere (build-site in a worktree).
 if [[ -n $resources && -e $resources ]]; then resources=$(realpath -s -- "$resources"); fi
 [[ -z $revision_arg ]] || is_revision "$revision_arg" || die "--revision $revision_arg: a revision is a whole number from 1 to 255"
@@ -1443,9 +1459,21 @@ fi
 if [[ -n $worlds_ignored ]]; then
     say "  WARNING  --worlds $worlds_ignored: ignored, the release runs no world check any more (the owner, 2026-11-27); worlds are checked at the PR (tools/check world-check and world-drift; a local test match for a change of what games write)"
 fi
+pvb_maps=''
 if ((no_bot_data)); then
     say "  WARNING  --no-bot-data: the bots' data files (release/bot-data.tsv) are neither checked nor put in the volume: the bots run on what the volume holds now"
     bd_line="NOT TOUCHED (--no-bot-data): the bots run on what the volume holds now"
+    # Player vs Bots after the swap: the volume's built files by this
+    # release's keys (step 2, pvb_volume_check), from the offered maps'
+    # .mapdata in $SKHID_BOT_DATA. Without them it cannot be checked.
+    read_bot_data_list
+    if [[ -z $bd_dir ]]; then
+        pvb_maps="SKHID_BOT_DATA is not set in $RELEASE_ENV (the offered maps' .mapdata)"
+    elif [[ ! -d $bd_dir/mapdata ]]; then
+        pvb_maps="$bd_dir/mapdata is not a folder (the offered maps' .mapdata)"
+    elif ((!target_ok)) || [[ -z $RUN_VOLUME_DIR ]]; then
+        pvb_maps="the $TARGET volume is not known (the target's check above)"
+    fi
 else
     read_bot_data_list
     if ((${#BD_PATH[@]} == 0)); then
@@ -1499,19 +1527,33 @@ fi
 # cache, keyed by the grid, sight and tactics rules of this checkout and the
 # map file): every offered map of the bots' data list must have its three
 # files in the list (release/build-bot-maps builds and lists them), or the
-# release stops. A map without them is built by the first match on it, on
-# the host's one core, longer than the countdown, while its bots stand
-# (the owner's 14 matches, 2026-11-08: 9 built in the match, 18-47 s on a
-# PC against the 20 s countdown; the server now holds the countdown up to
-# a minute for them, game/driven.rs MAP_HOLD_CAP).
+# release stops. The server builds nothing at load (A197, AtLoad::Refuse: a
+# build takes hours on the host's one core): a map without them is not
+# offered, and Player vs Bots is off on it until they are put in (revision
+# 84, 2026-12-04: released with --no-bot-data, a content patch had moved the
+# fastest bot and so every key: 0 of 16 maps offered). With --no-bot-data
+# the volume's own files are checked by those keys instead, and a map
+# without them stops the release unless --pvb-off-ok.
 # The keys hold the server data's fastest bot (its walk cap), so they are
 # checked in step 2, with the server data the release ships ($data, from
 # release/build-server-db), before anything players feel: here srp-build-maps
 # is built.
 built_note='' BUILD_MAPS=''
-if ((no_bot_data)); then
-    built_note="the built maps: not checked (--no-bot-data): a map whose files the volume lacks is built by the first match on it"
-    say "  WARNING  $built_note"
+if ((no_bot_data)) && [[ -n $pvb_maps ]]; then
+    if ((pvb_off_ok)); then
+        built_note="WARNING  PLAYER VS BOTS NOT CHECKED (--no-bot-data --pvb-off-ok): $pvb_maps; every offered map whose key this release moves (its grid rules, the map file, the server data's fastest bot) is off from the swap until its files are built (release/build-bot-maps) and put in"
+        say "  $built_note"
+    else
+        problem "--no-bot-data: Player vs Bots after the swap cannot be checked: $pvb_maps. The server builds no map at load: every offered map whose key this release moves (its grid rules, the map file, the server data's fastest bot) would have no Player vs Bots from the swap. Set it, or add --pvb-off-ok to release with that"
+    fi
+elif ((no_bot_data)); then
+    if ! BUILD_MAPS=$(build_maps_bin 2>"$work/build-maps-build.log"); then
+        BUILD_MAPS=''
+        problem "the built maps: srp-build-maps did not build (--no-bot-data: the volume's files are checked with it): $(tail -n 3 "$work/build-maps-build.log" | tr '\n' ' ')"
+    else
+        built_note="the built maps: --no-bot-data: the $TARGET volume's checked in step 2 by this release's keys (a map without its files stops the release$( ((pvb_off_ok)) && printf ', but --pvb-off-ok: it goes on with Player vs Bots off there'))"
+        okay "srp-build-maps built; $built_note"
+    fi
 elif ((bd_ok)); then
     if ! BUILD_MAPS=$(build_maps_bin 2>"$work/build-maps-build.log"); then
         BUILD_MAPS=''
@@ -1777,7 +1819,11 @@ image=$work/image.tar.zst
 build_zip=("$BUILD_ZIP" --ref "$main_commit" --revision "$rev" --patches "$PATCH_LIST" --work "$work/zip" "${step_flags[@]}")
 if ((DRY_RUN)); then
     say "[dry run] 2. build here: release/build-server-db${step_flags[*]:+ ${step_flags[*]}} --urls-checked $URLS_CHECKED --out $data (the URLs the preflight checked are not asked again)"
-    if [[ -n $BUILD_MAPS ]]; then say "[dry run]    then the built maps with it: SRP_GAME_DATA=$data srp-build-maps --files $bd_dir/mapdata <the offered maps> (a file the list lacks stops the release)"; fi
+    if [[ -n $BUILD_MAPS ]] && ((no_bot_data)); then
+        say "[dry run]    then the built maps with it: SRP_GAME_DATA=$data srp-build-maps --files $bd_dir/mapdata <the offered maps whose .mapdata is the volume's>, against the $TARGET volume's mapdata/built (a map without its files: Player vs Bots off there; the release stops$( ((pvb_off_ok)) && printf ' unless --pvb-off-ok, given'))"
+    elif [[ -n $BUILD_MAPS ]]; then
+        say "[dry run]    then the built maps with it: SRP_GAME_DATA=$data srp-build-maps --files $bd_dir/mapdata <the offered maps> (a file the list lacks stops the release)"
+    fi
     say "[dry run]    and: ${build_zip[*]}"
     say "[dry run]    and: $BUILD_TORRENT${step_flags[*]:+ ${step_flags[*]}} --patches $PATCH_LIST --zip $zip --out $work/skhid-rev$rev.torrent --zip-out <the ZIP with it> --revision $rev --public-key <the commit's $signing_pub>$(git -C "$REPO" cat-file -e "$main_commit:$BOOTSTRAP_TORRENT" 2>/dev/null && printf ' --bootstrap <the commit'"'"'s %s> --bootstrap-list <its %s>' "$BOOTSTRAP_TORRENT" "$BOOTSTRAP_LIST"), which replaces the ZIP"
     if ((build_code)); then say "[dry run]    and the server's image of main's source (podman): $image"; fi
@@ -1796,9 +1842,25 @@ else
     "$here/build-server-db" "${step_flags[@]}" --urls-checked "$URLS_CHECKED" --out "$data" </dev/null || die "build-server-db failed"
     selftest_poll
     # The built maps by the keys a server with this data computes (lib.sh
-    # bot_maps_built_check): a map without its files would be built in the
-    # first match on it, on the host's one core, while its bots stand.
-    if [[ -n $BUILD_MAPS ]]; then
+    # bot_maps_built_check): the server builds none at load, so a map
+    # without its files has no Player vs Bots. With --no-bot-data, the
+    # volume's (pvb_volume_check).
+    if [[ -n $BUILD_MAPS ]] && ((no_bot_data)); then
+        progress "2. Player vs Bots after the swap: the $TARGET volume's built maps, by this data's keys (srp-build-maps --files)"
+        if pvb_out=$(pvb_volume_check "$BUILD_MAPS" "$bd_dir/mapdata" "$data" "$work/build-maps-files.log"); then
+            built_note="the built maps: the $TARGET volume has every offered map's grid, sight tree and tactics by this release's keys (--no-bot-data): Player vs Bots on all of them after the swap"
+            say "$built_note; $(grep -m1 'walk cap' "$work/build-maps-files.log" || true)"
+        else
+            while IFS= read -r line; do say "  PLAYER VS BOTS: $line"; done <<<"$pvb_out"
+            pvb_off=$(grep -c . <<<"$pvb_out" || true)
+            if ((!pvb_off_ok)); then
+                die "--no-bot-data: Player vs Bots would be OFF from the swap on the map(s) above (the server builds no map at load). Build them (release/build-bot-maps), commit release/bot-data.tsv and release without --no-bot-data; or add --pvb-off-ok to release with Player vs Bots off there until their files are put in"
+            fi
+            built_note="WARNING  PLAYER VS BOTS OFF from the swap (--pvb-off-ok): $pvb_off line(s) above, until the files are built (release/build-bot-maps) and put in (host-bot-data.sh): $(tr '\n' ';' <<<"$pvb_out")"
+            say "$built_note"
+        fi
+        selftest_poll
+    elif [[ -n $BUILD_MAPS ]]; then
         progress "2. the built maps, by this data's keys (srp-build-maps --files)"
         if built_out=$(bot_maps_built_check "$BUILD_MAPS" "$bd_dir/mapdata" "$data" "$work/build-maps-files.log"); then
             built_note="the built maps: every offered map's grid, sight tree and tactics are listed (mapdata/built), by this checkout's keys and this server data"
