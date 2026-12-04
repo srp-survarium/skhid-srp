@@ -191,8 +191,11 @@ fn row(lang: Lang, supply: &Supply, wearers: &Wearers) -> String {
         let timing: String = card.timing.iter().map(pair).collect();
         let _ = write!(stats, "<div class=together>{timing}</div>");
     }
-    for line in card.effects.iter().chain(&card.weight) {
+    for line in &card.effects {
         let _ = write!(stats, "<div>{}</div>", pair(line));
+    }
+    if let Some(line) = &card.weight {
+        let _ = write!(stats, "<div class=weight>{}</div>", pair(line));
     }
     let stats = if stats.is_empty() {
         stats
@@ -307,6 +310,8 @@ mod tests {
             "{page}"
         );
         assert!(page.contains("<dt>Explosion radius</dt><dd>10 m</dd>"));
+        // The weight is the list's last line.
+        assert!(page.contains("<div class=weight><dt>Weight</dt><dd>0.2 kg</dd></div></dl>"));
         assert!(page.contains("<span>Regeneration</span> <b>+"));
         // A bonus whose property has no `mod_type` is a percentage, as the lobby shows it.
         assert!(

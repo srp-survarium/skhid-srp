@@ -325,15 +325,16 @@ main.wiki { max-width: 1160px; gap: 0; margin-top: 28px }
 .gear-bonuses li { display:inline-flex; align-items:center; gap:5px; margin:0 }
 .gear-bonuses .glyph { width:16px; height:16px; color:var(--accent) }
 .gear-bonuses b { color:var(--ink); font:700 .8rem var(--data) }
-/* A supply's card lines (src/supplies.rs): a line each, its timing together, its name left and
-   its value right; in two columns read down in the row's stats column, one under the name and
-   picture on a phone. */
+/* A supply's card lines (src/supplies.rs): a line each, its name left and its value right; the
+   timing first and the weight last across the whole list, the effects between them in two columns
+   read down in the row's stats column, one under the name and picture on a phone. */
 .weapon-row>.supply-stats { grid-column:3 / -1; margin:0; columns:2; column-gap:28px; font-size:.85rem; line-height:1.3 }
 .supply-stats>div { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:6px; padding:3px 0; border-bottom:1px solid var(--rule); break-inside:avoid }
 .supply-stats dt { color:var(--ink-2) }
 .supply-stats dd { margin:0; font:700 .85rem var(--data); color:var(--ink); white-space:nowrap }
 .supply-stats>div:not(.together) dd { margin-left:auto }
 .supply-stats .together dd { margin-right:16px }
+.supply-stats>.together,.supply-stats>.weight { column-span:all }
 @media(max-width:900px) { .weapon-row>.supply-stats { grid-column:1 / -1; grid-row:2 } }
 @media(max-width:560px) { .weapon-row>.supply-stats { columns:1 } }
 .gear-modifiers { grid-column:1 / -1 }
