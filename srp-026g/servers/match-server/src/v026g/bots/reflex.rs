@@ -893,6 +893,50 @@ pub struct OpenBurst {
     pub last: Option<u32>,
 }
 
+/// [TR2] [measure] With `tracing`: the burst being fired at one target, for one trace record when it ends
+/// ([`Reflex::take_fired_notes`]). It ends at the first decided tick with the trigger up more than a tick after its last
+/// press, at a press at another target or by another path, or after a gap of more than [`FIRED_GAP_MS`] between presses.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct FiredBurst {
+    place: Place,
+    target: Place,
+    distance: f32,
+    class: WeaponClass,
+    /// `seen`, `through` or `suppress`: the path that fired it.
+    how: &'static str,
+    /// `seen` only: the aim sprayed at his last seen point, the server's clouds hiding him.
+    smoke: bool,
+    first: u32,
+    last: u32,
+    presses: u32,
+    rounds: u32,
+}
+
+/// [TR2] Presses further apart than this, ms, are two bursts (one decided tick missed is the same burst).
+const FIRED_GAP_MS: u32 = 100;
+
+impl FiredBurst {
+    /// The trace record: `t` the first press, `fired` what it was (`hold_ms` as [`BurstStats::realise`]: first to last
+    /// press and a tick).
+    fn json(&self) -> serde_json::Value {
+        serde_json::json!({
+            "t": self.first,
+            "bot": self.place,
+            "fired": {
+                "target": self.target,
+                // In f64: an f32 tenth (31.4) reads 31.399999618530273 in the JSON.
+                "distance": (f64::from(self.distance) * 10.0).round() / 10.0,
+                "rounds": self.rounds,
+                "presses": self.presses,
+                "hold_ms": self.last.saturating_sub(self.first) + 50,
+                "class": format!("{:?}", self.class),
+                "how": self.how,
+                "smoke": self.smoke,
+            }
+        })
+    }
+}
+
 impl BurstStats {
     /// The tally's bin of `distance`: routes' bands.
     pub fn band(distance: f32) -> usize {
@@ -3440,6 +3484,10 @@ pub struct Reflex {
     /// [measure] [range-fire] The burst begun last, until the next begins: its class and band, its first tick and the tick it
     /// last pressed the trigger (`BurstStats::realised_ms`).
     burst_open: Option<OpenBurst>,
+    /// [TR2] [measure] With `tracing`: the burst being fired now ([`FiredBurst`]), and the records of those that ended,
+    /// for the trace ([`Self::take_fired_notes`]).
+    fired_burst: Option<FiredBurst>,
+    fired_notes: Vec<serde_json::Value>,
     /// [A241] Whether the client sways its aimed automatic shots, as its host says ([`Self::set_client_sway`]).
     client_sway: super::recoil::ClientSway,
     /// The aim's last fresh look found its target behind smoke; the aim sprays at the last point seen now (each
@@ -4105,11 +4153,47 @@ impl Reflex {
         stats
     }
 
-    /// [measure] [range-fire] The trigger was pressed at `now`: the open burst's last fire tick.
-    fn burst_fired(&mut self, now: u32) {
+    /// [measure] [range-fire] The trigger was pressed at `now`: the open burst's last fire tick; [TR2] with `tracing`, the
+    /// fired burst of `place` at `target` (`distance` m) by the path `how` (`smoke`: sprayed into his cloud) goes on, or a
+    /// new one begins.
+    fn burst_fired(
+        &mut self,
+        now: u32,
+        place: Place,
+        (target, distance, how, smoke): (Place, f32, &'static str, bool),
+        class: WeaponClass,
+    ) {
         if let Some(open) = &mut self.burst_open {
             open.last = Some(now);
         }
+        if !self.tracing {
+            return;
+        }
+        match &mut self.fired_burst {
+            Some(f) if f.target == target && f.how == how && now <= f.last + FIRED_GAP_MS => {
+                f.last = now;
+                f.presses += 1;
+                f.smoke |= smoke;
+            }
+            _ => {
+                self.close_fired();
+                let (first, last, presses, rounds) = (now, now, 1, 0);
+                let burst = FiredBurst { place, target, distance, class, how, smoke, first, last, presses, rounds };
+                self.fired_burst = Some(burst);
+            }
+        }
+    }
+
+    /// [TR2] The fired burst ends: its record for the trace.
+    fn close_fired(&mut self) {
+        if let Some(f) = self.fired_burst.take() {
+            self.fired_notes.push(f.json());
+        }
+    }
+
+    /// [TR2] The records of the fired bursts that ended since the last call (with `tracing`).
+    pub fn take_fired_notes(&mut self) -> Vec<serde_json::Value> {
+        std::mem::take(&mut self.fired_notes)
     }
 
     /// [measure] [range-fire] The open burst ends: its realised length into the stats.
@@ -5061,7 +5145,7 @@ impl Reflex {
         let recoil = &mut self.recoil;
         let fire = keys & key::FIRE != 0 && can_fire;
         let hold = hold_of(keys);
-        #[cfg(test)]
+        // [TR2] The shots the cadence fires this tick, for the fired burst's record (and the bench's mirror).
         let mut shots = 0u8;
         #[cfg(test)]
         {
@@ -5075,14 +5159,18 @@ impl Reflex {
                 *ready_at = at + cycle_ms;
             }
             recoil.mean_shot(at, hold);
-            #[cfg(test)]
-            {
-                shots = shots.saturating_add(1);
-            }
+            shots = shots.saturating_add(1);
         });
         #[cfg(test)]
         {
             self.seen.1 = shots;
+        }
+        // [TR2] Its rounds into the fired burst; the burst ends with the trigger up a tick past its last press.
+        if let Some(f) = self.fired_burst.as_mut() {
+            f.rounds += u32::from(shots);
+        }
+        if keys & key::FIRE == 0 && self.fired_burst.is_some_and(|f| now > f.last + 50) {
+            self.close_fired();
         }
         taken
     }
@@ -5131,7 +5219,11 @@ impl Reflex {
                 super::smoke::tally::wait(me.team, super::smoke::WaitsFor::Own(w.for_use), super::smoke::tally::Wait::CrossedNever, 1);
             }
             if self.life.is_some() {
+                // [TR2] A burst under way ends with the life: its record, and those not yet taken, go on to the trace.
+                self.close_fired();
+                let fired_notes = std::mem::take(&mut self.fired_notes);
                 *self = Self::armed_carrying(self.arms, self.left());
+                self.fired_notes = fired_notes;
             }
             self.life = Some(me.spawned);
         }
@@ -8516,7 +8608,7 @@ impl Reflex {
         }
         if fire {
             self.last_fire = Some((track.who(), now));
-            self.burst_fired(now);
+            self.burst_fired(now, me.place, (track.who(), distance, "seen", spraying), c.fire.class_of(gun));
             self.fire_aim = Some(FireAim {
                 at: now,
                 distance,
@@ -8814,7 +8906,7 @@ impl Reflex {
         }
         self.through_stats.ticks += 1;
         self.last_fire = Some((who, now));
-        self.burst_fired(now);
+        self.burst_fired(now, me.place, (who, distance, "through", false), c.fire.class_of(gun));
         Some(Override {
             look_at: Some(at),
             fire,
@@ -8926,7 +9018,7 @@ impl Reflex {
                 fire = self.trigger(true, fire_allowed, now, c, distance, rng);
                 self.pause_until = pause_before;
                 if fire {
-                    self.burst_fired(now);
+                    self.burst_fired(now, me.place, (who, distance, "suppress", false), class);
                 }
             }
         }
@@ -10618,7 +10710,7 @@ mod tests {
         let mut reflex = Reflex::default();
         assert!(reflex.shot_wanted(&gun, 1_000, 50.0, (&aim, 0.3), &mut rng));
         for now in [1_000, 1_050, 1_100, 1_200] {
-            reflex.burst_fired(now);
+            reflex.burst_fired(now, 0, (1, 50.0, "seen", false), WeaponClass::Rifle);
         }
         let open = reflex.burst_stats();
         assert_eq!((open.realised[1][3], open.realised_ms[1][3]), (1, 250), "the open burst: {open:?}");
@@ -10628,6 +10720,57 @@ mod tests {
         assert!(reflex.shot_wanted(&gun, 5_000, 50.0, (&aim, 0.3), &mut rng));
         let stats = reflex.burst_stats();
         assert_eq!((stats.realised[1][3], stats.realised_ms[1][3], stats.bursts), (1, 250, 2), "{stats:?}");
+    }
+
+    /// [TR2] With `tracing`, a burst fired at one target is one record when the trigger goes up: its presses, its hold
+    /// from the first press to the last plus a tick, the rounds the cadence fired, the path and the smoke; a press at
+    /// another target starts another; one under way at the end of a life is closed and kept through the reset; without
+    /// `tracing`, none.
+    #[test]
+    fn a_fired_burst_is_one_trace_record_when_it_ends() {
+        let json = |v: serde_json::Value| v;
+        let mut reflex = Reflex { tracing: true, ..Reflex::default() };
+        let mut rounds = 0u32;
+        for now in [1_000, 1_050, 1_100, 1_150] {
+            reflex.burst_fired(now, 7, (3, 31.44, "seen", now == 1_100), WeaponClass::Rifle);
+            reflex.sent(now, key::FIRE, 0.0);
+            rounds += u32::from(reflex.seen().1);
+        }
+        assert!(rounds > 0, "the cadence fired");
+        assert!(reflex.take_fired_notes().is_empty(), "still open");
+        reflex.sent(1_200, 0, 0.0);
+        assert!(reflex.take_fired_notes().is_empty(), "the trigger up one tick: still open");
+        reflex.sent(1_250, 0, 0.0);
+        let notes = reflex.take_fired_notes();
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        let f = &notes[0]["fired"];
+        assert_eq!((notes[0]["t"].clone(), notes[0]["bot"].clone()), (json(1_000.into()), json(7.into())));
+        assert_eq!((f["target"].clone(), f["distance"].clone()), (json(3.into()), serde_json::json!(31.4)));
+        assert_eq!((f["presses"].clone(), f["hold_ms"].clone()), (json(4.into()), json(200.into())));
+        assert_eq!(f["rounds"], rounds);
+        let path = (f["how"].clone(), f["smoke"].clone(), f["class"].clone());
+        assert_eq!(path, (json("seen".into()), json(true.into()), json("Rifle".into())));
+        // Another target: the open burst ends and another begins.
+        reflex.burst_fired(2_000, 7, (3, 20.0, "seen", false), WeaponClass::Rifle);
+        reflex.burst_fired(2_050, 7, (5, 20.0, "seen", false), WeaponClass::Rifle);
+        assert_eq!(reflex.take_fired_notes().len(), 1);
+        // A burst under way when the life ends is closed into a record that outlives the reflex's reset.
+        reflex.sent(2_200, 0, 0.0);
+        assert_eq!(reflex.take_fired_notes().len(), 1, "the burst at the other target, with the trigger up");
+        let mut me = body(0, 0, Vec3::ZERO, 0.0);
+        reflex.new_life(&me);
+        reflex.burst_fired(3_000, 0, (2, 12.0, "through", false), WeaponClass::Smg);
+        me.spawned = 9_000;
+        reflex.new_life(&me);
+        let carried = reflex.take_fired_notes();
+        assert_eq!(carried.len(), 1, "{carried:?}");
+        let first = (carried[0]["t"].clone(), carried[0]["fired"]["how"].clone());
+        assert_eq!(first, (json(3_000.into()), json("through".into())));
+        // No tracing: no record.
+        let mut quiet = Reflex::default();
+        quiet.burst_fired(1_000, 7, (3, 31.4, "seen", false), WeaponClass::Rifle);
+        quiet.sent(1_100, 0, 0.0);
+        assert!(quiet.take_fired_notes().is_empty());
     }
 
     /// [range-fire] The check refuses points out of order, a falling decile, a zero decile and an empty list; the all-off
