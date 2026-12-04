@@ -677,4 +677,4 @@ match_ready.generation_reset	0x27AE9A	lohook	-	7	-	-	network_client::on_match_re
 item_roll.pay	0x29FED6	lohook	-	9	-	menu=ESI:survarium::lobby_menu	movie reroll callback, before loading game and resolving the native modifier index
 item_roll.choose	0x29FF66	lohook	-	9	-	menu=ESI:survarium::lobby_menu	movie reroll callback, before loading game and resolving the native modifier index
 item_roll.describe	0x229A8D	lohook	-	5	-	modifier=EBX:survarium::item_modifier object=EBP:scaleform::gfx_value	build_modifier_object immediately after GFx CreateObject, before EBX is reused for the state
-inventory.quick_item_count	0x2FE82E	code	-	7	-	-	inventory::quick_slot_to_inventory_slot counts a usable slot: EDI slot, EBP inventory, EBX preceding usable slots; skip the back if pockets and containers fill all six keys
+inventory.quick_item_count	0x2FE82E	code	-	7	full@0x2FE837	-	inventory::quick_slot_to_inventory_slot counts a usable slot: EDI slot, EBP inventory, EBX preceding usable slots; skip the back if pockets and containers fill all six keys; full is the loop's next slot (0x2FE837, where the original's own skips go), taken without counting
