@@ -68,6 +68,7 @@ fn player(place: u8, team: u8, name: &str, statistics: PlayerStatistics) -> Play
         supplies: None,
         weapons: Vec::new(),
         held: None,
+        climb: None,
     }
 }
 
@@ -3904,9 +3905,9 @@ fn a_team_deathmatch_against_bots_pays_a_kill_as_before_the_kill_factor() {
 
 /// [`solo_columns`] of rows that held no battery, as a free-for-all's.
 fn ffa_columns(rows: &mut Vec<ResultRow>) {
-    let mut ranked: Vec<(ResultRow, HeldMs)> = rows.drain(..).map(|row| (row, HeldMs::ZERO)).collect();
+    let mut ranked: Vec<(ResultRow, HeldMs, Option<Climb>)> = rows.drain(..).map(|row| (row, HeldMs::ZERO, None)).collect();
     solo_columns(&mut ranked);
-    rows.extend(ranked.into_iter().map(|(row, _)| row));
+    rows.extend(ranked.into_iter().map(|(row, _, _)| row));
 }
 
 fn ffa_row(player_id: u32, score: u16, kills: u16, deaths: u16) -> ResultRow {
@@ -4677,6 +4678,49 @@ fn a_free_for_alls_history_keeps_its_winners_by_kills() {
         };
         assert_eq!(line.line.outcome, outcome, "{}", line.account_id);
     }
+}
+
+/// An Arms Race match settled (`docs/notes/arms-race.md`): the battery strike's winner alone wins,
+/// whatever the kills; the screen ranks by the climb, then Free for all's order, each row's score
+/// the kills that counted for the ladder, 0 to 31.
+#[test]
+fn an_arms_race_pays_the_win_to_the_battery_strike_and_shows_the_ladder_kills() {
+    use survarium::v026g::arms_race::Climb;
+    let mut players = ffa_players(&[("Carol", 9, 2), ("Bob", 3, 5), ("Dave", 12, 1), ("Alice", 0, 14)]);
+    for (player, climb) in players.iter_mut().zip([
+        Climb::Climbing { progress: 5 },
+        Climb::Won,
+        Climb::Climbing { progress: 30 },
+        Climb::Climbing { progress: 0 },
+    ]) {
+        player.climb = Some(climb);
+    }
+    let store = accounts(&players);
+    let result = MatchResult { mode: GameMode::ArmsRace, ..ffa_result(players.clone()) };
+    let report = Results::new().settle(&result, &store, &terms(), &mut Rng::new(1)).unwrap();
+    let won: Vec<bool> = report.players.iter().map(|player| player.reward.won).collect();
+    assert_eq!(won, [false, true, false, false]);
+    let (stats, bob_won) = ffa_screen_read(&report, players[1].account_id);
+    assert!(bob_won);
+    let mut rows: Vec<(String, u16)> = stats.rows.iter().map(|row| (row.name.clone(), row.score)).collect();
+    // The kills that counted for the ladder (the owner, 2026-12-03: "enough to just show number of
+    // kills"): the strike's winner 31, the battery's holder 30.
+    rows.sort_by_key(|(_, kills)| std::cmp::Reverse(*kills));
+    assert_eq!(rows[..2].iter().map(|(_, kills)| *kills).collect::<Vec<_>>(), [31, 30]);
+    assert_eq!(rows.iter().find(|(name, _)| name == "Carol").map(|(_, kills)| *kills), Some(5));
+    assert_eq!(rows.iter().find(|(name, _)| name == "Alice").map(|(_, kills)| *kills), Some(0));
+    let (_, carol_won) = ffa_screen_read(&report, players[0].account_id);
+    assert!(!carol_won);
+    // At the time limit, the highest climb wins, ties share; nobody who made no ladder kill.
+    let mut players = ffa_players(&[("Carol", 9, 2), ("Bob", 3, 5), ("Dave", 12, 1)]);
+    for (player, progress) in players.iter_mut().zip([7, 7, 4]) {
+        player.climb = Some(Climb::Climbing { progress });
+    }
+    let store = accounts(&players);
+    let result = MatchResult { mode: GameMode::ArmsRace, ..ffa_result(players) };
+    let report = Results::new().settle(&result, &store, &terms(), &mut Rng::new(1)).unwrap();
+    let won: Vec<bool> = report.players.iter().map(|player| player.reward.won).collect();
+    assert_eq!(won, [true, true, false]);
 }
 
 #[test]

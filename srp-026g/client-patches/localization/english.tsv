@@ -2567,6 +2567,8 @@ st_finish_match_mode_08_loser_message	Defeat. You do not have the most kills
 st_finish_match_mode_08_winner_message	Victory! You have the most kills
 st_finish_match_mode_19_loser_message	Defeat. Someone held an artifact longer than you
 st_finish_match_mode_19_winner_message	Victory! You held an artifact the longest
+st_finish_match_mode_20_loser_message	Defeat. Someone climbed higher than you
+st_finish_match_mode_20_winner_message	Victory! You finished the ladder first
 st_first_weapon_action	Weapon 1
 st_fix	Fix
 st_fn_fnc_description	Belgian assault rifle, ammo: 5.56x45. Developed by FN Herstal in the 1970s and adopted by the Belgian army; licence versions serve in Sweden and Indonesia. Supports single and automatic fire.
@@ -2921,6 +2923,8 @@ st_mode_13_description	Find the "Glow of the Forest" artifact and deliver it to 
 st_mode_13_name	Artifact Hunt
 st_mode_19_description	Every soldier fights for himself. The time you carry an artifact counts, and it stays through deaths and drops. The first to hold one long enough in all wins; when the time runs out, the longest held time wins. Seconds to hold: 180.
 st_mode_19_name	FFA: Catch the Artifact
+st_mode_20_description	Every soldier fights for himself. Everyone climbs the same ladder of 15 guns, from the strongest to the weakest: two kills with each gun give the next one. After the last gun comes the battery in your hands; one kill with its strike wins.
+st_mode_20_name	FFA: Arms Race
 st_modification_screen_edit_decal_hint	To change the size and position of a decal, click on its slot
 st_modification_screen_hint	Drag camouflage or decal from your inventory into the item modification slot
 st_modified	Modified
@@ -4260,6 +4264,7 @@ st_srp_mic_test_recording	Recording %1$s
 st_srp_microphone	Microphone
 st_srp_microphone_default	Default
 st_srp_minimap_names_option	Names on minimap
+st_srp_mode_arms_race	FFA: Arms Race
 st_srp_mode_artefact_hunt	Artifact Hunt
 st_srp_mode_blackout	Protective device: blackout
 st_srp_mode_catch_the_battery	FFA: Catch the Artifact
@@ -4618,6 +4623,7 @@ st_start_match_welcome_message	Find batteries and deliver them to your base!
 st_start_match_welcome_message_13	Artifact Hunt. Bring the artifact to your team's base
 st_start_match_welcome_message_19	FFA: Catch the Artifact. Hold the artifact for %1$s to win
 st_start_match_welcome_message_2	Locate and protect battery charging stations!
+st_start_match_welcome_message_20	FFA: Arms Race. Two kills with each of 15 guns, then one with the battery
 st_start_match_welcome_message_3	Eliminate as many enemies as possible!
 st_start_match_welcome_message_5	Find and capture research units!
 st_start_match_welcome_message_8	Free for all. First to %1$s kills wins

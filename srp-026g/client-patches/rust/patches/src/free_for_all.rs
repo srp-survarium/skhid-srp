@@ -50,6 +50,7 @@ use core::cmp::Ordering;
 use core::ffi::CStr;
 use core::num::NonZeroU16;
 
+use srp_validate::arms_race_rule::Ladder;
 use srp_validate::world::{SpawnHistory, SpawnPoint};
 
 use crate::vostok::parse::Reader;
@@ -353,6 +354,22 @@ fn kills_to_win_in(mut rest: Reader) -> Option<NonZeroU16> {
     target
 }
 
+/// Arms Race's entry `{11, 91, the ladder}` (`arms_race_rule::Ladder`): the ladder, if the block has
+/// it and it parses.
+fn ladder_in(mut rest: Reader) -> Option<Ladder> {
+    if rest.array::<4>() != Some(SRPX) {
+        return None;
+    }
+    let mut found = None;
+    while let (Some(tag), Some(len)) = (rest.u8(), rest.u8()) {
+        let Some(entry) = rest.take(usize::from(len)) else { break };
+        if tag == Ladder::TAG {
+            found = Ladder::parse(entry).ok();
+        }
+    }
+    found
+}
+
 /// Whether srp's block has Catch the Battery's entry (stepped over as the
 /// kill target's).
 fn catch_the_battery_in(mut rest: Reader) -> bool {
@@ -374,6 +391,9 @@ fn catch_the_battery_in(mut rest: Reader) -> bool {
 enum Goal {
     Kills(NonZeroU16),
     Holding,
+    /// Arms Race (patch 279, `arms_race`): the options' ladder; no kill target, the kd rule's
+    /// kills frozen once a battery strike won.
+    Ladder(Ladder),
 }
 
 /// What the hud movie shows of the standing.
@@ -459,6 +479,14 @@ fn step(phase: Phase, clock: MatchClock, standing: Standing, target: NonZeroU16)
 /// second, unsaved winner flag. The death which reaches the target still
 /// runs the complete native handler (both the death and the kill).
 pub fn on_kill_event(ctx: &mut Context) -> Flow<FreeForAllOnKillEventExit> {
+    if let Match::FreeForAll(FreeForAll { goal: Goal::Ladder(_), .. }) = MATCH.get(ctx.thread()) {
+        // Arms Race: the kill that wins is counted (its kd event comes before the rule hears it), none
+        // after.
+        return match crate::arms_race::won(ctx.thread()) {
+            true => Flow::Exit(FreeForAllOnKillEventExit::Done),
+            false => Flow::Continue,
+        };
+    }
     let Match::FreeForAll(FreeForAll { goal: Goal::Kills(target), .. }) = MATCH.get(ctx.thread()) else {
         return Flow::Continue;
     };
@@ -494,6 +522,15 @@ enum Match {
 
 static MATCH: GameCell<Match> = GameCell::new(Match::Other);
 
+/// The ladder of the match the options last read, if it is Arms Race's (patch 279 hands it
+/// the rule of class 482: `arms_race::Rule482`).
+pub fn ladder(thread: &Thread) -> Option<Ladder> {
+    match MATCH.get(thread) {
+        Match::FreeForAll(FreeForAll { goal: Goal::Ladder(ladder), .. }) => Some(ladder),
+        _ => None,
+    }
+}
+
 /// The match the options last read is one of own sides, a free-for-all or
 /// Catch the Battery (patch 66: its voice reaches every player of it).
 pub fn running(thread: &Thread) -> bool {
@@ -505,7 +542,10 @@ fn options_read(thread: &Thread, read: Option<OptionsRead>) -> Flow<NoExit> {
         let goal = match kills_to_win_in(read.rest()) {
             Some(target) => Goal::Kills(target),
             None if catch_the_battery_in(read.rest()) => Goal::Holding,
-            None => return None,
+            None => match ladder_in(read.rest()) {
+                Some(ladder) => Goal::Ladder(ladder),
+                None => return None,
+            },
         };
         Some(FreeForAll { goal, spawns: SpawnHistory::EMPTY, phase: Phase::Before, told: None })
     });

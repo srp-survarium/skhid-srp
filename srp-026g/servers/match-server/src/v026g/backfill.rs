@@ -394,6 +394,7 @@ impl MatchFacts {
                 // No game of before exe patch 165 counted by weapon.
                 weapons: Vec::new(),
                 held: None,
+                climb: None,
             })
             .collect();
         Some(MatchResult {

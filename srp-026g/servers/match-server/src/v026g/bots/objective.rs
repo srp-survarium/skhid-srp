@@ -67,7 +67,8 @@ impl Mode {
             | RuleMode::FreeForAll
             | RuleMode::FreezeTag
             | RuleMode::ArtefactHunt
-            | RuleMode::CatchTheBattery => {
+            | RuleMode::CatchTheBattery
+            | RuleMode::ArmsRace => {
                 Err(Unsupported(rules.number()))
             }
         }

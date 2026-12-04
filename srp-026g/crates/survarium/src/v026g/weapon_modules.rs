@@ -69,7 +69,7 @@ pub fn kind_of_slot(slot: u8) -> Option<Kind> {
 /// each a module's dict id (the record's own, what its item's modification
 /// sets `srp_scope`, `srp_muzzle` or `srp_grip` to), and the second sight's
 /// side.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Fitted {
     pub scope: Option<u16>,
     pub muzzle: Option<u16>,

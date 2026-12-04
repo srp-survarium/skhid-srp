@@ -288,6 +288,7 @@ pub fn of_map(map: maps::MatchMap, length_ms: u32) -> Result<Vec<u8>, String> {
         match_level: 1,
         score_weights: static_info::score_weights(map.map().mode.rules()),
         privacy: static_info::Privacy::Public,
+        ladder: None,
     };
     let info = static_info::StaticInfo::new(&options, Dictionary::shared())
         .map_err(|error| format!("the options: {error}"))?;
@@ -404,6 +405,7 @@ impl<'a> Judge<'a> {
                 map: options.map,
                 profiles: &options.players,
                 initial_players: initial_players.unwrap_or(usize::from(first)),
+                ladder: options.ladder,
             },
             places: if growing_roster {
                 srp_validate::MAX_PLAYERS
@@ -1651,6 +1653,7 @@ mod tests {
             match_level: 1,
             score_weights: [0.0; SCORE_EVENTS],
             privacy: static_info::Privacy::Public,
+            ladder: None,
         };
         let info = StaticInfo::new(&options, Dictionary::shared()).unwrap();
         let mut records = vec![
@@ -2110,6 +2113,7 @@ mod tests {
             match_level: 1,
             score_weights: [0.0; SCORE_EVENTS],
             privacy: static_info::Privacy::Public,
+            ladder: None,
         };
         let info = StaticInfo::new(&options, Dictionary::shared()).unwrap();
         for place in 0..3u8 {

@@ -274,17 +274,17 @@ pub(super) fn by_build(entries: Vec<(maps::Build, PoolEntry)>) -> Vec<PoolEntry>
 }
 
 /// The maps only an open room's card shows, which no create window lists (`offered` 0 in the
-/// pool sent, [`wire::room_pool`]): the Catch the Battery map of each free-for-all of `entries`
-/// that has one, which its card may draw as it draws a twist (`twist::Played::catch_the_battery`;
+/// pool sent, [`wire::room_pool`]): the Catch the Battery and Arms Race maps of each free-for-all of
+/// `entries` that has them, which its card may draw as it draws a twist (`twist::Played::catch_the_battery`;
 /// the owner, 2026-12-02: "it should be ffa: catch the battery"), and `entries` do not hold. The
 /// movie names and draws every card, room and match by the pool it is sent.
 fn shown_entries(entries: &[PoolEntry]) -> Vec<PoolEntry> {
     let mut shown: Vec<PoolEntry> = Vec::new();
-    for entry in entries {
-        let Some(battery) = maps::MatchMap::of(entry.map_id).and_then(twist::catch_the_battery_map) else {
-            continue;
-        };
-        let map = battery.map();
+    let versions = entries.iter().filter_map(|entry| maps::MatchMap::of(entry.map_id)).flat_map(|map| {
+        [twist::catch_the_battery_map(map), twist::arms_race_map(map)].into_iter().flatten()
+    });
+    for version in versions.collect::<Vec<_>>() {
+        let map = version.map();
         if entries.iter().chain(&shown).any(|each| each.map_id == map.id) {
             continue;
         }

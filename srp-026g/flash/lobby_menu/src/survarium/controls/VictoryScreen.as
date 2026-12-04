@@ -1289,9 +1289,13 @@ package survarium.controls
          // Catch the Battery too, ranked by the held time, which its rows carry as their score
          // (PlayerList.held; the owner, 2026-12-02: "no need for normal score, all sorting and all
          // is done like this").
+         // Arms Race too, ranked by the kills that count for the ladder, which its rows carry as their
+         // score (the owner, 2026-12-03: "enough to just show number of kills").
          var held:Boolean = value.game_mode == GameMode.CATCH_THE_BATTERY;
-         var ranked:Boolean = value.game_mode == GameMode.FREE_FOR_ALL || held;
+         var ladder:Boolean = value.game_mode == GameMode.ARMS_RACE;
+         var ranked:Boolean = value.game_mode == GameMode.FREE_FOR_ALL || held || ladder;
          this.players_list.held = held;
+         this.players_list.ladder = ladder;
          this.txAlly.visible = !ranked;
          this.txEnemy.visible = !ranked;
          this.iconsTeam1.visible = true;

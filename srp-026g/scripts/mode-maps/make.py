@@ -2,11 +2,12 @@
 """make.py: Freeze Tag and Artifact Hunt on every map a team mode is played on (the owner,
 2026-11-21: "make sure freeze tag is playable on all non FFA-only maps", "let's add artifact hunt
 to all other non FFA-only maps too"; docs/notes/freeze-tag.md and artefact_hunt.md, "Maps"), and
-Catch the Artifact on every Free for all map (docs/notes/catch-the-battery.md).
+Catch the Artifact on every Free for all map (docs/notes/catch-the-battery.md), and Arms Race on every Free for all map (docs/notes/arms-race.md).
 
 usage: python3 -I make.py --base <folder> --mapdata <folder> [--write <content-edit folder>]
            [--pack <packs>/artefact-hunt-maps-<v>]
        python3 -I make.py --catch-battery --base <folder> --mapdata <folder> [--write <content-edit folder>]
+       python3 -I make.py --arms-race --base <folder> [--write <content-edit folder>]
 
 --base   the files as a build of release/content.tsv without these lists and their pack leaves them, at their game
          paths (`srp-game-data get` of a build of the manifest): gameplay/db_static_dictionaries, the
@@ -123,8 +124,17 @@ research = ah.research
 
 FT_EDITS, AH_EDITS = 'freeze-tag-maps-1.json', 'artefact-hunt-maps-1.json'
 CTB_EDITS = 'catch-the-battery-maps-1.json'
+AR_EDITS = 'arms-race-maps-1.json'
 PACK_ID, VERSION = 'artefact-hunt-maps', '5'
 FT_MODE, AH_MODE, TDM, FFA, CTB_MODE = 12, 13, 4, 8, 19
+AR_MODE = 20
+# Arms Race (docs/notes/arms-race.md): its loading-screen icon (SrvGameModeIcons frame 13); its gather
+# cook's batteries, one a place (the rule's battery rung); its rule classes, Catch the Artifact's 482
+# (the exe hands it to Arms Race by the options' entry 11; the server's are
+# survarium::v026g::arms_race::RULE_CLASSES, and it refuses data whose differ).
+AR_ICON = 12
+AR_PARAMETERS = {'victory_items_count': 20}
+AR_RULES = [93, 91, 482, 94]
 FT_ICON = 4
 # Catch the Artifact's loading-screen icon (SrvGameModeIcons frame 12).
 CTB_ICON = 11
@@ -149,7 +159,7 @@ CTB_ITEM = ('model', 'particle_idle', 'carrier_particle', 'carrier_particle_fp',
 # The first ids of a mode ids.tsv has none of: past Artifact Hunt's 300-326, over a byte (exe patch
 # 154); Freeze Tag's apart, with room for Artifact Hunt's to grow; Catch the Artifact's past every id
 # taken on 2026-12-01 (552, Vostok Radar Station v0.69's Free for All).
-AH_FIRST_ID, FT_FIRST_ID, CTB_FIRST_ID = 327, 400, 600
+AH_FIRST_ID, FT_FIRST_ID, CTB_FIRST_ID, AR_FIRST_ID = 327, 400, 600, 650
 IDS = HERE / 'ids.tsv'
 IDS_HEADER = ('# The maps_dict id of each (level, weather, mode) these lists ever gave, never moved nor given again\n'
               '# (make.py appends a new map\'s; a map that is gone keeps its row). Tabs: level weather mode id config\n')
@@ -223,7 +233,8 @@ class Ids:
         if (*key, mode) in self.kept:
             return self.kept[(*key, mode)]
         mine = [row[3] for row in self.rows if row[2] == mode]
-        map_id = max(mine) + 1 if mine else {FT_MODE: FT_FIRST_ID, AH_MODE: AH_FIRST_ID, CTB_MODE: CTB_FIRST_ID}[mode]
+        map_id = max(mine) + 1 if mine else {FT_MODE: FT_FIRST_ID, AH_MODE: AH_FIRST_ID, CTB_MODE: CTB_FIRST_ID,
+                                            AR_MODE: AR_FIRST_ID}[mode]
         while map_id in self.used:
             map_id += 1
         row = (*key, mode, map_id, cfg)
@@ -241,7 +252,7 @@ def listed_ids():
     """The maps_dict ids the other edit lists give."""
     ids = set()
     for path in EDITS_DIR.glob('*.json'):
-        if path.name in (FT_EDITS, AH_EDITS, CTB_EDITS):
+        if path.name in (FT_EDITS, AH_EDITS, CTB_EDITS, AR_EDITS):
             continue
         for ops in json.loads(path.read_text(encoding='utf-8')).values():
             for op in ops if isinstance(ops, list) else []:
@@ -507,6 +518,52 @@ def catch_artifact_edits(base, free, hunted, item, anchor, ids, mapdata):
         'scripts/mode-maps/make.py --catch-battery, after every list that makes or edits a Free for All or an '
         'Artifact Hunt config (its rows after the dictionary\'s last).')
     return edits, rows, placed, said
+
+
+# ---- Arms Race ----------------------------------------------------------------------------
+
+def arms_race_edits(free, anchor, ids):
+    """Arms Race on every Free for All map: a copy of its config under game_modes/arms_race/, mode 20, its
+    icon and names, the gather cook's batteries in place of the kill target, the rule classes AR_RULES."""
+    edits = {'_about': '', 'copy': [], 'set': [], 'remove_key': [], 'add_value': [], 'replace_string': [],
+             'remove_item': [], 'append_item': [], 'add_entry': []}
+    rows = []
+    for key in sorted(free, key=order):
+        cfg, mode = free[key]
+        name = cfg.rsplit('/', 1)[-1]
+        target = f'{MODES_DIR}arms_race/{name}'
+        parameters, ui = mode['parameters'], mode['ui']
+        if (ui.get('icon') != 5 or ui.get('mode_name') != 'st_mode_08_name' or 'kills_to_win' not in parameters
+                or set(parameters) & set(AR_PARAMETERS)):
+            sys.exit(f'{cfg}: not the Free for All config this list copies (icon 5, its names, kills_to_win, '
+                     'no victory_items_count)')
+        edits['copy'].append({'files': MODES_DIR + cfg, 'from': MODES_DIR + cfg.rsplit(name, 1)[0],
+                              'to': f'{MODES_DIR}arms_race/'})
+        edits['set'] += [{'file': target, 'path': 'mode/mode', 'from': FFA, 'to': AR_MODE},
+                         {'file': target, 'path': 'mode/ui/icon', 'from': 5, 'to': AR_ICON}]
+        gone = ['mode/parameters/kills_to_win'] + (['mode/srp_twists_only'] if 'srp_twists_only' in mode else [])
+        edits['remove_key'].append({'files': target, 'keys': gone})
+        edits['add_value'] += [{'files': [target], 'table': 'mode/parameters', 'key': key, 'value': value}
+                               for key, value in AR_PARAMETERS.items()]
+        edits['replace_string'] += [{'files': target, 'from': 'st_mode_08_name', 'to': 'st_mode_20_name'},
+                                    {'files': target, 'from': 'st_mode_08_description', 'to': 'st_mode_20_description'}]
+        sets, out, into = rules_edits(target, mode['rules'], AR_RULES)
+        edits['set'] += sets
+        edits['remove_item'] += out
+        edits['append_item'] += into
+        rows.append((ids.of(key, AR_MODE, f'arms_race/{name}'), f'arms_race/{name}', mode['match_making_params']['map_name']))
+    dictionary_rows(edits, anchor, rows)
+    edits['_about'] = (
+        f'Arms Race (mode 20, docs/notes/arms-race.md) on every Free for All map, {len(rows)} maps in their '
+        'weathers: each a copy of the map\'s Free for All config under gameplay/game_modes/arms_race/, playing '
+        f'its Free for All project unchanged (mode 20, ui.icon {AR_ICON}, st_mode_20_name and st_mode_20_description, '
+        + ', '.join(f'{key} {value}' for key, value in AR_PARAMETERS.items())
+        + f' (one battery a place) in place of kills_to_win, no srp_twists_only, rules {AR_RULES}: Catch the '
+        f'Artifact\'s class 482, which the exe hands to Arms Race by the options\' entry 11), maps_dict '
+        f'{spans(r[0] for r in rows)}. Free for All\'s own configs and projects untouched. Generated by '
+        'scripts/mode-maps/make.py --arms-race, after every list that makes or edits a Free for All config '
+        '(its rows after the dictionary\'s last).')
+    return edits, rows
 
 
 # ---- Artifact Hunt -------------------------------------------------------------------------
@@ -798,7 +855,23 @@ def main():
     parser.add_argument('--pack', type=Path)
     parser.add_argument('--mapdata', type=Path)
     parser.add_argument('--catch-battery', action='store_true')
+    parser.add_argument('--arms-race', action='store_true')
     args = parser.parse_args()
+    if args.arms_race:
+        dictionary = load(args.base, 'gameplay/db_static_dictionaries')['maps_dict']
+        taken = {entry['id'] for entry in dictionary}
+        # Its base has the other lists of ids.tsv applied: their rows are in it.
+        ids = Ids((taken | listed_ids()) - {row[3] for row in Ids(set()).rows if row[2] != AR_MODE})
+        race, rows = arms_race_edits(free_for_alls(args.base, dictionary), dictionary[-1]['id'], ids)
+        new = [row[0] for row in rows]
+        if taken & set(new) or len(set(new)) != len(new):
+            sys.exit(f'maps_dict ids taken or twice: {sorted(taken & set(new))}')
+        print(f'Arms Race {len(rows)} maps:')
+        print('\n'.join(f'  {map_id} {cfg} ({project})' for map_id, cfg, project in rows))
+        if args.write:
+            ids.write()
+            dump_edits(race, args.write / AR_EDITS)
+        return
     dictionary, team = team_maps(args.base)
     taken = {entry['id'] for entry in dictionary}
     last = dictionary[-1]['id']

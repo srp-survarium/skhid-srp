@@ -276,6 +276,11 @@ package
 
       protected var _catch:CatchBatteryState = null;
 
+      // Arms Race (mode 20, docs/notes/arms-race.md "The player's screens"): a free-for-all's Tab list and
+      // chat, ranked by the ladder's kills (arms_race_kills, shown in the score column), and its top bar:
+      // the match timer alone (FfaProgress).
+      protected const GAME_MODE_ARMS_RACE:uint = 20;
+
       // Artifact Hunt (mode 13, docs/notes/artefact_hunt.md "HUD calls"): the teams' points in Team
       // Deathmatch's bars as Research's, the artefact under them (huntRow), the bases, the artefact and
       // the carrier on the minimaps, the round's fade (roundFade); all of it
@@ -1979,7 +1984,12 @@ package
          {
             this.endCatchBattery();
          }
-         var solo:Boolean = type == this.GAME_MODE_FREE_FOR_ALL || type == this.GAME_MODE_CATCH_BATTERY;
+         if(type != this.GAME_MODE_ARMS_RACE)
+         {
+            this.endArmsRace();
+         }
+         var solo:Boolean = type == this.GAME_MODE_FREE_FOR_ALL || type == this.GAME_MODE_CATCH_BATTERY
+            || type == this.GAME_MODE_ARMS_RACE;
          this.player_list.players.ranked = solo;
          // a free for all has no team: its chat has no team tab (GameChat.teamChannel)
          this.chat.teamChannel = !solo;
@@ -1991,6 +2001,14 @@ package
             this.minimap.catchBattery = this.tabMinimap.catchBattery = true;
             this.followTopRow();
             this.drawCatchBattery();
+            return;
+         }
+         if(type == this.GAME_MODE_ARMS_RACE)
+         {
+            this.progress_indicator.gotoAndStop(this.GAME_MODE_TEAMDEATHMATCH + 1);
+            this._ffaProgress.show(this.progress_indicator);
+            this.followTopRow();
+            this.placeTopRow();
             return;
          }
          if(type == this.GAME_MODE_FREE_FOR_ALL)
@@ -2249,7 +2267,7 @@ package
       {
          if(this._gameType == this.GAME_MODE_TEAMDEATHMATCH || this._gameType == this.GAME_MODE_RESEARCH
             || this._gameType == this.GAME_MODE_FREE_FOR_ALL || this._gameType == 12 || this._gameType == this.GAME_MODE_ARTEFACT_HUNT
-            || this._gameType == this.GAME_MODE_CATCH_BATTERY)
+            || this._gameType == this.GAME_MODE_CATCH_BATTERY || this._gameType == this.GAME_MODE_ARMS_RACE)
          {
             return this.progress_indicator.match_time_2_tdm;
          }
@@ -2459,7 +2477,8 @@ package
             this.progress_indicator.team1Progress.text = String(team1);
             this.progress_indicator.team2Progress.text = String(team2);
          }
-         else if(this._gameType == this.GAME_MODE_FREE_FOR_ALL || this._gameType == this.GAME_MODE_CATCH_BATTERY)
+         else if(this._gameType == this.GAME_MODE_FREE_FOR_ALL || this._gameType == this.GAME_MODE_CATCH_BATTERY
+            || this._gameType == this.GAME_MODE_ARMS_RACE)
          {
             // Native progress refreshes must keep the team counters hidden.
             this._ffaProgress.draw();
@@ -2583,6 +2602,42 @@ package
             held.push(int(seconds));
          }
          this.player_list.players.held = held;
+      }
+
+      // Arms Race (mode 20), told by the exe patch at a change and after hud.initialize_match: each roster
+      // place's kills that count for the ladder (k0..k19), 0 to 31 (two a gun, the battery's strike the
+      // 31st), for the Tab list's ranking and its score column (the owner, 2026-12-03: "enough to just
+      // show number of kills"). A call outside the domain is refused and changes nothing.
+      public function arms_race_kills(... values) : void
+      {
+         if(this._gameType != this.GAME_MODE_ARMS_RACE)
+         {
+            this.set_game_type(this.GAME_MODE_ARMS_RACE);
+         }
+         var kills:Array = [];
+         for(var i:int = 0; i < values.length; i++)
+         {
+            var count:Number = Number(values[i]);
+            if(!isFinite(count) || count < 0 || count > LADDER_KILLS || count != int(count))
+            {
+               trace("arms_race_kills refused: place " + i + " (" + values + ")");
+               return;
+            }
+            kills.push(int(count));
+         }
+         this.player_list.players.ladder = kills;
+      }
+
+      // The kills that win Arms Race: two with each of 15 guns, one with the battery.
+      protected const LADDER_KILLS:int = 31;
+
+      // The mode's ranking forgotten (another mode, a new match).
+      private function endArmsRace() : void
+      {
+         if(this.player_list.players.ladder != null)
+         {
+            this.player_list.players.ladder = null;
+         }
       }
 
       // The lying artefacts from _catch: their returns under the timer, their places on the minimaps;

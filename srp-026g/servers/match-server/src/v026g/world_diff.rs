@@ -734,6 +734,7 @@ mod tests {
         };
         let inventory = Inventory {
             kits: &kits,
+            ladder: &[],
             body_parts: survarium::v026g::item_params::body_parts(),
         };
         let context = Context {

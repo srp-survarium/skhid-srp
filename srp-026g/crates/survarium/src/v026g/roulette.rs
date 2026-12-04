@@ -47,7 +47,7 @@ pub const PISTOL_HANDS_PERCENT: usize = 5;
 const ARMOUR_ORDER: [u8; 7] = [2, 0, 1, 4, 5, 6, 3];
 
 /// The kinds of pocket item a kit is dealt: a medkit, a grenade, then four others.
-const POCKET_KINDS: usize = POCKET_SLOTS.len();
+pub(super) const POCKET_KINDS: usize = POCKET_SLOTS.len();
 
 /// The times a kit's armour is drawn again while the kit is over a player's carry limit.
 const WEIGHT_DRAWS: usize = 16;
@@ -57,7 +57,7 @@ const POCKET_FILL: u32 = 100;
 
 /// Where the item ids of a profile's attachment records start ([`arm`]): over every item id of a
 /// profile (its items' are 1 up), as an owned module's is no item of the profile.
-const RECORD_IDS: u32 = 1_000_000;
+pub(super) const RECORD_IDS: u32 = 1_000_000;
 
 /// A level band: every gun and armour piece of a hand is of one (the owner, 2026-11-22: "it should
 /// be either lvl1 to 5, lvl6 to 10, lvl11 to 15"; level 0 with the low one, his of the same day),
@@ -120,7 +120,7 @@ pub struct Ammo {
 
 impl Ammo {
     /// Its rounds for `bags` ammo bags: a clip for each clip's bags.
-    fn rounds(self, bags: u32) -> u32 {
+    pub(super) fn rounds(self, bags: u32) -> u32 {
         bags / self.clip_bags * self.clip
     }
 }
@@ -287,7 +287,7 @@ impl Dealt {
     /// one weapon every rule allows), a clip of its ammo for every ammo bag of the kit (a
     /// shotgun's buckshot the first and every other one, its slugs the rest), the pocket items as
     /// many as the kit's pockets open, each pocket full.
-    fn slots(&self, modifiers: &[f32; MODIFIERS]) -> [Option<(u16, u32)>; PROFILE_SLOTS] {
+    pub(super) fn slots(&self, modifiers: &[f32; MODIFIERS]) -> [Option<(u16, u32)>; PROFILE_SLOTS] {
         let mut slots = [None; PROFILE_SLOTS];
         for (slot, piece) in self.armour.iter().enumerate() {
             slots[slot] = piece.map(|piece| (piece.piece, 1));
@@ -466,6 +466,12 @@ pub(super) struct BandPool {
 }
 
 impl BandPool {
+    /// Every gun it deals, the main classes' and the pistols, as dealt (bare, their ammunition the
+    /// highest they fire): Arms Race's ladder draws from every band's (`super::arms_race`).
+    pub(super) fn guns(&self) -> impl Iterator<Item = &Gun> + '_ {
+        self.classes.iter().flatten().chain(&self.pistols)
+    }
+
     /// The band's pistols ([`Self::pistols`]), by dict id.
     pub(super) fn pistols(&self) -> impl Iterator<Item = u16> + '_ {
         self.pistols.iter().map(|gun| gun.gun)
@@ -511,6 +517,14 @@ impl BandPool {
             }
             *pocket = Some(others.remove(pick(others.len(), below)));
         }
+        self.dressed(main, pockets, below)
+    }
+
+    /// A kit of `main` and `pockets` with the band's armour drawn for it: again while it is over a
+    /// player's carry limit, [`WEIGHT_DRAWS`] times at most, then its heaviest pieces left out until
+    /// it fits. No bonuses (a hand's are rolled by [`Self::dress`]).
+    pub(super) fn dressed(&self, main: Gun, pockets: [Option<u16>; POCKET_KINDS],
+                          below: &mut impl FnMut(usize) -> usize) -> Dealt {
         let mut kit = Dealt {
             main,
             armour: [None; 7],
@@ -760,6 +774,19 @@ impl Pool {
     /// `band`'s pool.
     pub(super) fn band(&self, band: Band) -> &BandPool {
         &self.bands[band as usize]
+    }
+
+    /// `band`'s pool with every band's armour of `levels` in its place (Arms Race's kit of levels
+    /// 5 to 10, across the bands' bounds).
+    pub(super) fn with_armour(&self, band: Band, levels: std::ops::RangeInclusive<u8>) -> BandPool {
+        let mut pool = self.band(band).clone();
+        pool.armour = std::array::from_fn(|slot| {
+            self.bands.iter()
+                .flat_map(|band| band.armour[slot].iter().copied())
+                .filter(|&piece| level(piece).is_some_and(|level| levels.contains(&level)))
+                .collect()
+        });
+        pool
     }
 
     /// The pools of the server's game data ([`check`] refused data without them at start).

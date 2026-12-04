@@ -274,6 +274,15 @@ pub enum Mode<'a> {
     /// weapon_core::deserialize reads the hands' block only for a gun with a
     /// user (0x2E35B1).
     Load,
+    /// Arms Race's spawn (`arms_race.spawn_gun`: base_player::initialize after
+    /// setup_from_profile, before it takes slot 7's gun in hand, 0x2DADC6): no
+    /// weapon call of ours, nothing in hands yet. The gun gets a spawned kit
+    /// gun's state (a fresh life's fields, unworn, its magazine loaded by its
+    /// own initialize from its stack, which holds the weapon slot's bags in
+    /// its rounds); the spawn then takes it in hand (inventory::action,
+    /// set_user, initialize, activate) and seeds it (weapon_random_hook) as
+    /// the kit's own gun.
+    Spawn,
 }
 
 /// A pickup site's player.
@@ -588,6 +597,15 @@ pub fn install(player: &Player<'_>, own: WeaponSlot, cook: CookId, slot: WeaponS
     gun_cook::hide(player.thread, cook);
     let (registered, replacing) = match mode {
         Mode::Load => return place(player, own, cook, slot, id, mode).map_err(Failure::Refused),
+        Mode::Spawn => {
+            // SAFETY: the live player's held and pending objects, compared only.
+            if unsafe { player.this.held_item().is_some() || player.this.pending_item().is_some() } {
+                return Err(Failure::Refused(Refusal::NotInHands));
+            }
+            let installed = place(player, own, cook, slot, id, mode).map_err(Failure::Refused)?;
+            spawned(player, &installed);
+            return Ok(installed);
+        }
         Mode::Switch(_, r) => (r, None),
         Mode::Replace(_, old, r) => (r, Some(old)),
     };
@@ -677,7 +695,7 @@ fn place(player: &Player<'_>, own: WeaponSlot, cook: CookId, slot: WeaponSlot, i
         let held = p.held_item();
         let registered = match mode {
             Mode::Switch(_, r) | Mode::Replace(_, _, r) => Some(r),
-            Mode::Load => None,
+            Mode::Load | Mode::Spawn => None,
         };
         if let Some(r) = registered {
             let (_, gun) = cooked_gun(cooked, slot).ok_or(Refusal::NoCookedGun)?;
@@ -822,7 +840,7 @@ fn place(player: &Player<'_>, own: WeaponSlot, cook: CookId, slot: WeaponSlot, i
                 grant(w, Ammo::grant(capacity, loaded, chamber));
                 raw::engine_weapon_activate(Some(gun), 1);
             }
-            Mode::Load => {}
+            Mode::Load | Mode::Spawn => {}
         }
         Ok(Installed { cook, own, slot, own_gun: ItemId::of(own_gun), own_wear: Wear::of(read(own_item.condition())),
                        gun: ItemId::of(gun), moved, saved, cooked: cooked_binding, id })
@@ -1374,23 +1392,7 @@ unsafe fn borrowed_stacks(player: &Player<'_>, installed: &Installed) -> Crate {
         if ItemId::of(gun) != installed.gun || own_gun.map(ItemId::of) != Some(installed.own_gun) {
             return out;
         }
-        // The weapon slot's bags: its own gun's ammunition in the kit (the
-        // own stack of each bound slot: parked where a borrowed one is).
-        let words = profile.kit_slots().at(usize::from(kit)).slots();
-        let own_binding = own_gun.and_then(|g| binding(g.weapon()));
-        for (room, &slot) in out.own.iter_mut().zip(own_binding.iter().flat_map(|b| &b.indices[..usize::from(b.count)])) {
-            let Some(slot) = AMMO.into_iter().find(|&a| u32::from(a) == slot) else { continue };
-            let word = words.at(usize::from(slot));
-            let rounds = read(word.allowance());
-            if read(word.item()) == NO_ITEM || rounds == 0 {
-                continue;
-            }
-            let stack = match installed.moved.iter().flatten().find(|m| m.to == slot) {
-                Some(m) => cooked.slots().at(usize::from(m.from)).item().filter(|&i| Some(ItemId::of(i)) == m.displaced),
-                None => inventory.slots().at(usize::from(slot)).item(),
-            };
-            *room = stack.and_then(|s| ammo_kind(s)).map(|ammo| OwnAmmo { slot, rounds, ammo });
-        }
+        out.own = own_ammo(profile, kit, inventory, cooked, own_gun, installed);
         let bags = out.own.iter().flatten().filter_map(|o| o.ammo.bags.map(|b| b.bags(o.rounds))).sum();
         let w = gun.weapon();
         let retained = w.retained_ammo();
@@ -1409,6 +1411,80 @@ unsafe fn borrowed_stacks(player: &Player<'_>, installed: &Installed) -> Crate {
         }
     }
     out
+}
+
+/// The weapon slot's own ammunition in the kit (`kit` of `profile`): for
+/// each slot the own gun binds, the kit's allowance there and its stack's
+/// kind (the own stack, parked in the cooked inventory where a borrowed one
+/// is). Its bags are the weapon slot's.
+///
+/// # Safety
+/// `inventory` and `cooked` are live, `own_gun` the parked own gun of `installed`.
+unsafe fn own_ammo(profile: raw::PlayerProfile, kit: u8, inventory: raw::Inventory, cooked: raw::Inventory,
+                   own_gun: Option<raw::Item>, installed: &Installed) -> [Option<OwnAmmo>; MOVES] {
+    let mut own = [None; MOVES];
+    unsafe {
+        let words = profile.kit_slots().at(usize::from(kit)).slots();
+        let own_binding = own_gun.and_then(|g| binding(g.weapon()));
+        for (room, &slot) in own.iter_mut().zip(own_binding.iter().flat_map(|b| &b.indices[..usize::from(b.count)])) {
+            let Some(slot) = AMMO.into_iter().find(|&a| u32::from(a) == slot) else { continue };
+            let word = words.at(usize::from(slot));
+            let rounds = read(word.allowance());
+            if read(word.item()) == NO_ITEM || rounds == 0 {
+                continue;
+            }
+            let stack = match installed.moved.iter().flatten().find(|m| m.to == slot) {
+                Some(m) => cooked.slots().at(usize::from(m.from)).item().filter(|&i| Some(ItemId::of(i)) == m.displaced),
+                None => inventory.slots().at(usize::from(slot)).item(),
+            };
+            *room = stack.and_then(|s| ammo_kind(s)).map(|ammo| OwnAmmo { slot, rounds, ammo });
+        }
+    }
+    own
+}
+
+/// [`Mode::Spawn`]'s state of the gun `installed` just placed, before the
+/// spawn takes it in hand: a fresh life's fields ([`new_life`]), unworn, its
+/// magazine loaded by its own initialize (+5F4h, as setup_from_profile marks
+/// a kit's guns, 0x2FCBEC) from its loaded stack, which holds the weapon
+/// slot's bags in its rounds ([`weapon_pickup::crate_refill`] of an empty
+/// stack: what the crate fills it to, the magazine inside). The rest of its
+/// stacks hold none. Every count is synced (the kit, the configs): the same
+/// in every game.
+fn spawned(player: &Player<'_>, installed: &Installed) {
+    let Some(cooked) = gun_cook::inventory(player.thread, installed.cook) else { return };
+    // SAFETY: the live player at its spawn, its inventory and profile; the
+    // made cooked inventory; the gun and stacks compared with what the
+    // install placed before they are written.
+    unsafe {
+        let p = player.this;
+        let (Some(inventory), Some(profile)) = (p.inventory(), p.profile()) else { return };
+        let kit = read(p.kit());
+        let Some(item) = inventory.slots().at(usize::from(installed.own.slot())).item() else { return };
+        let gun = item.active_object();
+        if ItemId::of(gun) != installed.gun || kit >= 3 {
+            return;
+        }
+        let w = gun.weapon();
+        new_life(w);
+        *item.condition() = 1.0;
+        *w.load_on_initialize() = 1;
+        let own_gun = cooked.slots().at(usize::from(installed.slot.slot())).item().map(|i| i.active_object());
+        let bags: u32 = own_ammo(profile, kit, inventory, cooked, own_gun, installed).iter().flatten()
+            .filter_map(|o| o.ammo.bags.map(|b| b.bags(o.rounds))).sum();
+        // The selected stack (the install binds it first) is the one the
+        // initialize loads from (+5ACh's entry +5B1h, 0x2E2AA3).
+        for (k, m) in installed.moved.iter().enumerate() {
+            let Some(m) = m else { continue };
+            let Some(stack) = inventory.slots().at(usize::from(m.to)).item().filter(|&s| ItemId::of(s) == m.item)
+            else { continue };
+            *stack.count() = match (k, ammo_kind(stack).and_then(|a| a.bags)) {
+                (0, Some(b)) => weapon_pickup::crate_refill(bags, b, 0, (0, false)).target,
+                _ => 0,
+            };
+        }
+        *inventory.weight_dirty() = 1;
+    }
 }
 
 /// A stack of an inventory slot: its ammunition's dictionary id (none: no

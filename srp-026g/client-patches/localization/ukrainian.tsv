@@ -2567,6 +2567,8 @@ st_finish_match_mode_08_loser_message	Поразка. Найбільше вби�
 st_finish_match_mode_08_winner_message	Перемога! У вас найбільше вбивств
 st_finish_match_mode_19_loser_message	Поразка. Хтось тримав артефакт довше за вас
 st_finish_match_mode_19_winner_message	Перемога! Ви найдовше тримали артефакт
+st_finish_match_mode_20_loser_message	Поразка. Хтось піднявся вище за вас
+st_finish_match_mode_20_winner_message	Перемога! Ви першим пройшли драбину
 st_first_weapon_action	Зброя 1
 st_fix	Полагодити
 st_fn_fnc_description	Бельгійська штурмова гвинтівка під боєприпас 5.56х45. Розроблена FN Herstal у 70-х роках для бельгійської армії; ліцензійні версії служать у Швеції та Індонезії. Вогонь: одиничний і автоматичний.
@@ -2921,6 +2923,8 @@ st_mode_13_description	Знайдіть артефакт "Сяйво Лісу" �
 st_mode_13_name	Полювання на артефакт
 st_mode_19_description	Кожен сам за себе. Час, поки ви несете артефакт, зараховується і не зникає після смерті та втрати артефакту. Перемагає перший, хто протримає артефакт достатньо довго загалом; якщо час спливе, перемагає той, хто тримав його найдовше. Секунд утримання: 180.
 st_mode_19_name	FFA: Злови артефакт
+st_mode_20_description	Кожен сам за себе. Усі проходять одну драбину з 15 стволів, від найсильнішого до найслабшого: два вбивства з кожного дають наступний. Після останнього в руках батарея; одне вбивство її ударом приносить перемогу.
+st_mode_20_name	FFA: Гонка озброєнь
 st_modification_screen_edit_decal_hint	Щоб змінити розмір і положення нашивки, натисніть на її слот
 st_modification_screen_hint	Перетягніть камуфляж або нашивку з вашого інвентарю у відповідний слот модифікації предмета
 st_modified	Модифіковано
@@ -4260,6 +4264,7 @@ st_srp_mic_test_recording	Запис %1$s
 st_srp_microphone	Мікрофон
 st_srp_microphone_default	За замовчуванням
 st_srp_minimap_names_option	Імена на мінімапі
+st_srp_mode_arms_race	FFA: Гонка озброєнь
 st_srp_mode_artefact_hunt	Полювання на артефакт
 st_srp_mode_blackout	Захисний пристрій: блекаут
 st_srp_mode_catch_the_battery	FFA: Злови артефакт
@@ -4618,6 +4623,7 @@ st_start_match_welcome_message	Знайдіть батареї і доставт
 st_start_match_welcome_message_13	Полювання на артефакт. Доставте артефакт на базу своєї команди
 st_start_match_welcome_message_19	FFA: Злови артефакт. Утримай артефакт %1$s, щоб перемогти
 st_start_match_welcome_message_2	Знайдіть і захистіть місця зарядки батарей!
+st_start_match_welcome_message_20	FFA: Гонка озброєнь. По два вбивства з 15 стволів, потім одне батареєю
 st_start_match_welcome_message_3	Знищіть якомога більше супротивників!
 st_start_match_welcome_message_5	Знайдіть і захопіть дослідницькі установки!
 st_start_match_welcome_message_8	Усі проти всіх. Перемагає перший, хто набере %1$s вбивств

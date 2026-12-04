@@ -114,10 +114,11 @@ pub fn top_held(held: impl IntoIterator<Item = HeldMs>) -> Option<HeldMs> {
 }
 
 /// What a place ranks by in a match of each place for himself
-/// ([`super::maps::Sides::Own`]): its held time (Catch the Battery's; a free-for-all's is none),
-/// then kills, score, fewer deaths, the roster place.
+/// ([`super::maps::Sides::Own`]): its climb (Arms Race's, `super::arms_race::Climb::key`; 0 in the
+/// others), its held time (Catch the Battery's; a free-for-all's is none), then kills, score, fewer deaths, the roster place.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SoloRank {
+    pub climb: u8,
     pub held: HeldMs,
     pub kills: u32,
     pub score: u32,
@@ -129,7 +130,7 @@ impl SoloRank {
     /// The ranking's order: the first ahead.
     pub fn order(&self, other: &Self) -> Ordering {
         let key = |rank: &Self| {
-            (Reverse(rank.held), Reverse(rank.kills), Reverse(rank.score), rank.deaths, rank.place)
+            (Reverse(rank.climb), Reverse(rank.held), Reverse(rank.kills), Reverse(rank.score), rank.deaths, rank.place)
         };
         key(self).cmp(&key(other))
     }
@@ -155,6 +156,7 @@ mod tests {
     #[test]
     fn held_time_ranks_before_kills() {
         let rank = |seconds, kills, score, deaths, place| SoloRank {
+            climb: 0,
             held: held(seconds),
             kills,
             score,

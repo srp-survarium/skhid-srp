@@ -331,10 +331,15 @@ const BATTERIES: [u32; 2] = [raw::image::VICTORY_ITEM_VTABLE, raw::image::VICTOR
 /// # Safety
 /// `player` is alive, on this thread.
 pub(in crate::vostok) unsafe fn held_battery(player: raw::Player) -> Option<raw::VictoryItemCore> {
-    unsafe {
-        let item = player.held_item()?;
-        BATTERIES.contains(&read(item.vtable())).then(|| item.battery())
-    }
+    unsafe { battery_item(player.held_item()?) }
+}
+
+/// `item` as a battery, none when it is anything else.
+///
+/// # Safety
+/// `item` is a live item, on this thread.
+pub(in crate::vostok) unsafe fn battery_item(item: raw::Item) -> Option<raw::VictoryItemCore> {
+    unsafe { BATTERIES.contains(&read(item.vtable())).then(|| item.battery()) }
 }
 
 /// A player as a value kept between hooks: its address, compared, never

@@ -4870,6 +4870,7 @@ va	name	location	role	basis
 0x002da170	survarium::base_player::generate_killed_event	entry ESP+0Ch	the hit's bone name (brain or face: a headshot)	observed
 0x002da170	survarium::base_player::generate_killed_event	entry ESP+10h	the hit's damage source (+224h its icon)	observed
 0x002da170	survarium::base_player::generate_killed_event	entry ESP+14h	the killing bullet or 0 (hit_impl's [ebp-4]; +84h its segments, +88h its reflections, +40h its damage parameters)	observed
+0x002da170	survarium::base_player::generate_killed_event	0x2DA3DF ESP+54h	the killing bullet or 0 (the entry's ESP+14h with the 40h of locals and pushes before this site: 0x2DA179 loads it as EBP from [esp+50h] past two pushes); patch 279 reads it as the kill's weapon	observed
 0x00237c70	survarium::game_world_ui::on_player_killed	entry ESP+4	the hud	observed
 0x00237c70	survarium::game_world_ui::on_player_killed	entry ESP+8	the victim's place	observed
 0x00237c70	survarium::game_world_ui::on_player_killed	entry ESP+0Ch	the killer's place (0FFh: the victim)	observed
@@ -7509,6 +7510,15 @@ va	name	location	role	basis
 0x0034e1e0	vostok::render::load_environment_properties_impl<vostok::configs::binary_config_value const >	entry ESP+8, a game effect's key frame	a post-process key frame's properties too (post_process_game_effect_emitter_cook::finish_query 0x2597F1): channel_blur_amount (0x34EEC2..0x34EED3, +A4h) and radial_blur_intensity (0x34EF26..0x34EF37, +ACh) read as a float when the value's type is 2 and through cvtsi2ss otherwise	observed
 0x002596a0	survarium::post_process_game_effect_emitter_cook::finish_query	EBX at 0x2596C1	the effect's config: each key_frames entry's time (a float or an int, 0x2597B6..0x2597CA) and its properties through load_environment_properties_impl 0x34E1E0 (0x2597F1)	observed
 0x002daa60	survarium::base_player::tick	EBP from 0x2DAA70	the tick's ms: now (entry ESP+4, EDI) less the player's last tick time (+324h), which it then takes; still so at battery.carrier_tick 0x2DAAD3	observed
+0x00300d40	survarium::victory_item_core::can_be_activated	ECX	the battery	observed
+0x00300d40	survarium::victory_item_core::can_be_activated	entry ESP+4	the player asking (tick_active_object's ESI)	observed
+0x00300f40	survarium::victory_item_core::deactivate	ECX	the battery	observed
+0x00300f40	survarium::victory_item_core::deactivate	entry ESP+4	the drop flag (byte): 1 from the switch 0x2D76DB and the state reader 0x2DB667	observed
+0x003007e0	survarium::victory_item_core::use_initialize	ECX	the battery's usable object (battery +14h)	observed
+0x003007e0	survarium::victory_item_core::use_initialize	entry ESP+4	the user node (the player's +130h: +0 the player)	observed
+0x002e27c0	survarium::weapon_core::load_ammo	at 0x2E27CE..0x2E2858	the magazine loaded from the retained stack (+538h) unless that stack's entry +22Ah is set and its count +260h is 0; an empty magazine (+5E5h 0) through 0x2E17D0, then the chamber when the weapon has one (+5F0h)	observed
+0x002e2a30	survarium::weapon_core::initialize	at 0x2E2B71..0x2E2B81	+5F4h (setup_from_profile's mark of a kit's gun, 0x2FCBEC) loads the magazine through load_ammo 0x2E27C0 from the stack it just bound (+538h := the inventory slot +5ACh[+5B1h], 0x2E2A99..0x2E2B0A), then clears it	observed
+0x002fcaa0	survarium::inventory::action	at 0x2FCAE5..0x2FCB18	a weapon (its item +24Ch 2) whose slot is already the selected one (+170h) with nothing carried (+178h 0) returns 1 and asks nothing; else the holder (+174h, its vtable +4: set_new_active_item 0x2D8210) gets the active object (item - 10h) and the slot is selected	observed
 0x0029f680	survarium::lobby_menu::fill_item_reroll_options	entry ESP+4	the lobby menu (ESI from 0x29F6FD; its +690h is the movie the call root.fill_item_reroll_options goes to, 0x29F738)	observed
 0x0029f680	survarium::lobby_menu::fill_item_reroll_options	entry ESP+8	the three u32 modification ids of 83 46 07 (read at 0x275854..0x275874): each that is not -1 (0xFFFFFFFF, skipped at 0x29F6A9, 0x29F6C6, 0x29F6E3) goes into the list as {id, state 0} (0x276E30), so the window is given one to three; the list is looked up by 0x229FD0 (0x29F717)	observed
 0x001fb660	survarium::game_world::process_world_events	ECX	the game_world_core (match core +1F8h; 0x1F7FC7)	observed

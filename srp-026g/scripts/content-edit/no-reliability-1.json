@@ -1,5 +1,24 @@
 {
   "_about": "Reliability gone from the game (the owner, 2026-12-04: \"just remove it completely from the game\"). Its ten rows (1200-1204, type 32, on gear; 2090-2094, type 10, on weapons; st_modify_reliability) changed only an item's wear (degrade_per_*), and items wear nothing (#35); they leave modifications.options, and the lobby property they alone showed (123, st_multiplicative_reliability_modifier) leaves ui_properties. The types leave every item's mask in armor.tsv and weapon-stats.tsv (mods); an owned reliability bonus becomes the lowest grade of another kind the item rolls and does not hold at the account load (survarium retired_rolls::REMOVED_KINDS). After three-grades-1, before modifications.tsv (which has no reliability row).",
+  "remove_item": [
+    {"file": "gameplay/items/weapons/wpn_ak_12_premium.options", "path": "default_modifications", "value": 2094},
+    {"file": "gameplay/items/weapons/wpn_ak_74n_premium.options", "path": "default_modifications", "value": 2094},
+    {"file": "gameplay/items/weapons/wpn_ak_74u_premium.options", "path": "default_modifications", "value": 2094},
+    {"file": "gameplay/items/weapons/wpn_akmn_premium.options", "path": "default_modifications", "value": 2094},
+    {"file": "gameplay/items/weapons/wpn_izh_27_lancaster_premium.options", "path": "default_modifications", "value": 2094},
+    {"file": "gameplay/items/weapons/wpn_kiparis_premium.options", "path": "default_modifications", "value": 2094},
+    {"file": "gameplay/items/weapons/wpn_neostead.options", "path": "default_modifications", "value": 2094},
+    {"file": "gameplay/items/weapons/wpn_saiga_12_premium.options", "path": "default_modifications", "value": 2094},
+    {"file": "gameplay/items/weapons/wpn_sks_premium.options", "path": "default_modifications", "value": 2094},
+    {"file": "gameplay/items/weapons/wpn_sr3m_premium.options", "path": "default_modifications", "value": 2094},
+    {"file": "gameplay/items/weapons/wpn_uzi_premium.options", "path": "default_modifications", "value": 2094},
+    {"file": "gameplay/items/weapons/wpn_vepr_12_premium.options", "path": "default_modifications", "value": 2094},
+    {"file": "gameplay/items/weapons/wpn_vepr_premium.options", "path": "default_modifications", "value": 2094},
+    {"file": "gameplay/items/weapons/wpn_vityaz_premium.options", "path": "default_modifications", "value": 2094},
+    {"file": "gameplay/items/weapons/wpn_vsk_94_premium.options", "path": "default_modifications", "value": 2094},
+    {"file": "gameplay/items/weapons/wpn_vss_premium.options", "path": "default_modifications", "value": 2094},
+    {"file": "gameplay/items/weapons/wpn_vssk_camo.options", "path": "default_modifications", "value": 2094}
+  ],
   "remove_entry": [
     {"file": "gameplay/items/modifications/modifications.options", "list": "modifications", "where": {"id": 1200}},
     {"file": "gameplay/items/modifications/modifications.options", "list": "modifications", "where": {"id": 1201}},

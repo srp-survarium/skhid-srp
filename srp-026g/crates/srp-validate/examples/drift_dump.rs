@@ -74,7 +74,7 @@ fn context(time: u32, game_mode: u8, batteries: usize, respawn: usize) -> Contex
         game_mode,
         batteries,
         respawn_points: Some(respawn),
-        team_2_points: None,
+        team_2_points: (game_mode == mode::ARMS_RACE).then_some(respawn),
         profiles: None,
         artefacts: None,
         objects: None,
@@ -93,17 +93,18 @@ fn choose(body: &[u8], time: u32) -> (u8, usize, usize) {
         mode::TIMED_BATTERIES,
         mode::TEAM_DEATHMATCH,
         mode::RESEARCH,
+        mode::ARMS_RACE,
     ];
     let Ok(frame) = world::frame(body, MAX_PLAYERS) else {
         return (mode::BATTERIES, 0, 0);
     };
     for game_mode in modes {
-        let most = if mode::WITH_BATTERIES.contains(&game_mode) {
-            MAX_BATTERIES
-        } else {
-            0
+        let battery_counts = match game_mode {
+            mode::ARMS_RACE => MAX_PLAYERS..=MAX_PLAYERS,
+            mode::BATTERIES | mode::TIMED_BATTERIES => 0..=MAX_BATTERIES,
+            _ => 0..=0,
         };
-        for batteries in 0..=most {
+        for batteries in battery_counts {
             if world::statistics(&frame.statistics(), &context(time, game_mode, batteries, 0))
                 .is_err()
             {

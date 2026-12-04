@@ -12,6 +12,7 @@
 
 use binary_config_parser::tree::ConfigValue;
 
+use super::arms_race::Tier;
 use super::cowboy::Variation;
 use super::maps::{self, GameMode, MapMode, MatchMap};
 use super::match_msgs::static_info::MatchProfile;
@@ -29,6 +30,7 @@ pub enum Pick {
     Roulette,
     Pistols,
     CatchTheBattery,
+    ArmsRace,
 }
 
 impl Pick {
@@ -41,6 +43,7 @@ impl Pick {
             Self::Roulette => Version::Twist(Twist::Roulette),
             Self::Pistols => Version::Twist(Twist::Pistols),
             Self::CatchTheBattery => Version::CatchTheBattery,
+            Self::ArmsRace => Version::ArmsRace,
         }
     }
 }
@@ -55,6 +58,8 @@ pub enum Version {
     Twist(Twist),
     /// Catch the Battery on the free-for-all's level and weather ([`Played::catch_the_battery`]).
     CatchTheBattery,
+    /// Arms Race on the free-for-all's level and weather ([`Played::arms_race`]).
+    ArmsRace,
 }
 
 /// What an open room's free-for-all card on a map plays ([`MapMode::open_play`], its config's
@@ -99,17 +104,21 @@ impl OpenPlay {
         match (self, pick.version()) {
             (Self::Any, _) => true,
             (Self::Twisted, Version::Plain) => false,
-            (Self::Twisted, Version::Twist(_) | Version::CatchTheBattery) => true,
+            (Self::Twisted, Version::Twist(_) | Version::CatchTheBattery | Version::ArmsRace) => true,
             (Self::Only(only), Version::Twist(twist)) => only as u8 == twist as u8,
-            (Self::Only(_), Version::Plain | Version::CatchTheBattery) => false,
+            (Self::Only(_), Version::Plain | Version::CatchTheBattery | Version::ArmsRace) => false,
         }
     }
 }
 
+/// Since 2026-12-03 (Arms Race, `arms-race.md`; the owner's numbers): plain 15, Racket 15, Roulette 15,
+/// Catch the Battery 20, Arms Race 20, Pistols 5, the Saloons 5 and 5.
 /// The shares of a free-for-all card's draw ([`draw`]), in hundredths (the owner, 2026-12-02, of
 /// Catch the Battery: "it has more or less the same % other common ffa modes have"; the numbers
-/// mine): plain 20, Racket 20, Roulette 20, Catch the Battery 20, Pistols 10, Saloon (Winchester)
-/// 5, Saloon 5 (the Colt alone). Before: plain 25, Racket 30, Roulette 25, Pistols 10 and the two
+/// mine before 2026-12-03): the owner's of 2026-12-03, plain 15, Racket 15, Roulette 15, Catch the
+/// Battery 20, Arms Race 20, Pistols 5 ("we can make pistols 5%"), Saloon (Winchester) 5, Saloon 5
+/// (the Colt alone); Instagib, when it lands, takes its share from plain's. Before Arms Race: plain
+/// 20, Racket 20, Roulette 20, Catch the Battery 20, Pistols 10, the two Saloons 5 each. Before: plain 25, Racket 30, Roulette 25, Pistols 10 and the two
 /// Saloons 5 each (2026-11-27, of Pistols: "it should be 10% of FFA cards", "take 5% from
 /// roulette and 5% from FFA normal"); plain 30, Racket 30, Roulette 30 (2026-11-22); plain 40,
 /// Racket 40, Roulette 10 (my pick, the same day); plain 50 and Racket 40 without Roulette; the
@@ -117,13 +126,15 @@ impl OpenPlay {
 /// ("cowboy version should be rare with only 10% chance"). Racket's gun is its room's (`racket`,
 /// `Gun::of_room`), Roulette's band one its room allows (`roulette::Band::draw`), Pistols' 0-5 or
 /// 6-10 alone (`pistols::Band::draw`), Catch the Battery only on a map that has its own
-/// ([`catch_the_battery_map`]).
-pub const SHARES: [(Pick, u32); 7] = [
-    (Pick::Plain, 20),
-    (Pick::Racket, 20),
-    (Pick::Roulette, 20),
+/// ([`catch_the_battery_map`]), Arms Race only on a map that has its own in a room of a cap it has
+/// a tier for (`arms_race::Tier::of_room`).
+pub const SHARES: [(Pick, u32); 8] = [
+    (Pick::Plain, 15),
+    (Pick::Racket, 15),
+    (Pick::Roulette, 15),
     (Pick::CatchTheBattery, 20),
-    (Pick::Pistols, 10),
+    (Pick::ArmsRace, 20),
+    (Pick::Pistols, 5),
     (Pick::Cowboy(Variation::WinchesterAndColt), 5),
     (Pick::Cowboy(Variation::Colt), 5),
 ];
@@ -140,6 +151,17 @@ pub fn catch_the_battery_map(map: MatchMap) -> Option<MatchMap> {
     maps::find(of.level, of.weather, GameMode::CatchTheBattery).and_then(|battery| MatchMap::of(battery.id))
 }
 
+/// The Arms Race map a free-for-all card on `map` plays when it draws it: the game data's map of
+/// that mode on `map`'s level and weather (`scripts/mode-maps/make.py --arms-race`). `None` for a map
+/// that is no free-for-all's, or one without such a map: its card never draws it.
+pub fn arms_race_map(map: MatchMap) -> Option<MatchMap> {
+    if map.mode() != GameMode::FreeForAll {
+        return None;
+    }
+    let of = map.map();
+    maps::find(of.level, of.weather, GameMode::ArmsRace).and_then(|race| MatchMap::of(race.id))
+}
+
 /// What an open room's free-for-all card on `map` may draw in a room of `max_level`, each with its
 /// share.
 fn choices(map: MatchMap, max_level: u8) -> impl Iterator<Item = (Pick, u32)> {
@@ -151,6 +173,7 @@ fn choices(map: MatchMap, max_level: u8) -> impl Iterator<Item = (Pick, u32)> {
                 Pick::Roulette => Band::allowed(max_level).next().is_some(),
                 Pick::Pistols => pistols::Band::allowed(max_level).next().is_some(),
                 Pick::CatchTheBattery => battery,
+                Pick::ArmsRace => arms_race_map(map).is_some() && Tier::of_room(max_level).is_some(),
                 Pick::Plain | Pick::Racket | Pick::Cowboy(_) => true,
             }
     })
@@ -221,6 +244,7 @@ pub fn draw(
         Pick::Pistols => pistols::Band::draw(max_level, below)
             .and_then(|band| Played::twisted(map, Armed::Pistols(Pair::deal(band, below)))),
         Pick::CatchTheBattery => Played::catch_the_battery(map),
+        Pick::ArmsRace => Tier::of_room(max_level).and_then(|tier| Played::arms_race(map, tier)),
     };
     played.unwrap_or(Played::plain(map))
 }
@@ -328,7 +352,7 @@ pub enum LobbyMode {
 
 impl LobbyMode {
     /// Every one.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Plain(GameMode::Batteries),
         Self::Plain(GameMode::TimedBatteries),
         Self::Plain(GameMode::TeamDeathmatch),
@@ -338,6 +362,7 @@ impl LobbyMode {
         Self::Plain(GameMode::FreezeTag),
         Self::Plain(GameMode::ArtefactHunt),
         Self::Plain(GameMode::CatchTheBattery),
+        Self::Plain(GameMode::ArmsRace),
         Self::Racket,
         Self::Cowboy(Variation::Colt),
         Self::Cowboy(Variation::WinchesterAndColt),
@@ -395,7 +420,7 @@ impl LobbyMode {
     /// Whether a free-for-all card plays it ([`Version`]): the plain free-for-all, a twist, or
     /// Catch the Battery.
     pub const fn is_free_for_all_version(self) -> bool {
-        matches!(self.mode(), GameMode::FreeForAll | GameMode::CatchTheBattery)
+        matches!(self.mode(), GameMode::FreeForAll | GameMode::CatchTheBattery | GameMode::ArmsRace)
     }
 
     /// The key of its name in the game's texts: the one the rooms name it by
@@ -411,6 +436,7 @@ impl LobbyMode {
             Self::Plain(GameMode::FreezeTag) => "st_srp_mode_freeze_tag",
             Self::Plain(GameMode::ArtefactHunt) => "st_srp_mode_artefact_hunt",
             Self::Plain(GameMode::CatchTheBattery) => "st_srp_mode_catch_the_battery",
+            Self::Plain(GameMode::ArmsRace) => "st_srp_mode_arms_race",
             Self::Racket => "st_srp_mode_racket",
             Self::Cowboy(Variation::Colt) => "st_srp_mode_cowboy",
             Self::Cowboy(Variation::WinchesterAndColt) => "st_srp_mode_cowboy_winchester",
@@ -430,12 +456,14 @@ impl LobbyMode {
 pub struct Played {
     map: MatchMap,
     twist: Option<Armed>,
+    /// Arms Race's tier, its room's cap's: on its own map only ([`Self::arms_race`]).
+    race: Option<Tier>,
 }
 
 impl Played {
     /// `map` as it is.
     pub fn plain(map: MatchMap) -> Self {
-        Self { map, twist: None }
+        Self { map, twist: None, race: None }
     }
 
     /// `map` with `twist`, if it is a free-for-all's.
@@ -443,6 +471,7 @@ impl Played {
         (map.mode() == GameMode::FreeForAll).then_some(Self {
             map,
             twist: Some(twist),
+            race: None,
         })
     }
 
@@ -452,12 +481,25 @@ impl Played {
         catch_the_battery_map(map).map(Self::plain)
     }
 
+    /// Arms Race on free-for-all `map`'s level and weather, its own map as it is ([`arms_race_map`]);
+    /// `None` where it has none. Its kit and ladder are of `tier` (its room's cap's,
+    /// `arms_race::Tier::of_room`); they are the match server's draw at the match's creation.
+    pub fn arms_race(map: MatchMap, tier: Tier) -> Option<Self> {
+        arms_race_map(map).map(|map| Self { map, twist: None, race: Some(tier) })
+    }
+
+    /// Arms Race's tier: on its own map, its room's.
+    pub fn race_tier(self) -> Option<Tier> {
+        self.race
+    }
+
     /// What it plays as a free-for-all card's ([`Version`]); `None` on another mode's map.
     pub fn version(self) -> Option<Version> {
         match (self.twist, self.mode()) {
             (Some(twist), _) => Some(Version::Twist(twist.twist())),
             (None, GameMode::FreeForAll) => Some(Version::Plain),
             (None, GameMode::CatchTheBattery) => Some(Version::CatchTheBattery),
+            (None, GameMode::ArmsRace) => Some(Version::ArmsRace),
             (None, _) => None,
         }
     }
@@ -562,17 +604,19 @@ mod tests {
         let count = |map, max_level, number| rolls(map, max_level).filter(|&n| n == number).count();
         // The test data has no Catch the Battery maps: no card draws it (`catch_the_battery_map`).
         assert_eq!(catch_the_battery_map(plain), None);
-        // 20 / 20 / 20 / 10 / 5 / 5 (plain, Racket, Roulette, Pistols, the Saloons), Roulette's band
+        assert_eq!(arms_race_map(plain), None);
+        // 15 / 15 / 15 / 5 / 5 / 5 (plain, Racket, Roulette, Pistols, the Saloons; no Catch the Battery or
+        // Arms Race map in the test data), Roulette's band
         // the room's first (`below` 0), Racket by the gun.
-        assert_eq!(rolls(plain, 15).count(), 80);
-        assert_eq!((count(plain, 15, 8), count(plain, 15, 9)), (20, 20));
-        assert_eq!((count(plain, 15, 14), count(plain, 15, 18)), (20, 10));
+        assert_eq!(rolls(plain, 15).count(), 60);
+        assert_eq!((count(plain, 15, 8), count(plain, 15, 9)), (15, 15));
+        assert_eq!((count(plain, 15, 14), count(plain, 15, 18)), (15, 5));
         assert_eq!((count(plain, 15, 11), count(plain, 15, 10)), (5, 5));
         // A room that allows no band: no Roulette, no Pistols, the rest as before.
-        assert_eq!(rolls(plain, 4).count(), 50);
+        assert_eq!(rolls(plain, 4).count(), 40);
         assert_eq!((count(plain, 4, 14), count(plain, 4, 18)), (0, 0));
-        // Racket (the roll past the plain mode's 20) in a level-10 room: the AK-74N.
-        let mut first = Some(20);
+        // Racket (the roll past the plain mode's 15) in a level-10 room: the AK-74N.
+        let mut first = Some(15);
         let racket = draw(plain, 10, &[], &mut |_| first.take().unwrap_or(0)).armed();
         assert_eq!(racket, Some(Armed::Racket(Gun::Ak74n)));
         // A map played with a twist only: the twists alone, Roulette's and Pistols' too.
@@ -583,16 +627,16 @@ mod tests {
         };
         assert_eq!(twisted(OpenPlay::Twisted).count(), 1);
         for map in twisted(OpenPlay::Twisted) {
-            assert_eq!(rolls(map, 15).count(), 60);
-            assert_eq!((count(map, 15, 8), count(map, 15, 14), count(map, 15, 18)), (0, 20, 10));
+            assert_eq!(rolls(map, 15).count(), 45);
+            assert_eq!((count(map, 15, 8), count(map, 15, 14), count(map, 15, 18)), (0, 15, 5));
         }
         // A map played with Racket alone (Station): every card Racket, in a room with Roulette's and
         // Pistols' bands and in one without; Racket's gun by the room.
         assert_eq!(twisted(OpenPlay::Only(Twist::Racket)).count(), 1);
         for map in twisted(OpenPlay::Only(Twist::Racket)) {
             for max_level in [15, 4] {
-                assert_eq!(rolls(map, max_level).count(), 20);
-                assert_eq!(count(map, max_level, 9), 20);
+                assert_eq!(rolls(map, max_level).count(), 15);
+                assert_eq!(count(map, max_level, 9), 15);
                 assert_eq!(count(map, max_level, 18), 0);
             }
             assert_eq!(draw(map, 10, &[], &mut |_| 0).armed(), Some(Armed::Racket(Gun::Ak74n)));
@@ -632,7 +676,9 @@ mod tests {
                 for (card, &map) in cards.iter().zip(&maps) {
                     // Its map, or the Catch the Battery map of its level and weather.
                     assert!(
-                        card.match_map() == map || Some(card.match_map()) == catch_the_battery_map(map),
+                        card.match_map() == map
+                            || Some(card.match_map()) == catch_the_battery_map(map)
+                            || Some(card.match_map()) == arms_race_map(map),
                         "{cards:?}"
                     );
                     match map.map().open_play {
@@ -655,8 +701,8 @@ mod tests {
     /// Over many cards of a level-15 room on a plain free-for-all map, drawn as the rooms draw them
     /// (random rolls, every band and hand dealt), each version comes as often as its share of what
     /// the map draws: the test data has no Catch the Battery map, so each of the others' a quarter
-    /// more than its [`SHARES`] (Pistols' 10 % of all cards where Catch the Battery is drawn too:
-    /// the owner, 2026-11-27, "it should be 10% of FFA cards").
+    /// more than its [`SHARES`] (Pistols' 5 % of all cards where Catch the Battery and Arms Race are
+    /// drawn too: the owner, 2026-12-03, "we can make pistols 5%").
     #[test]
     fn many_cards_draw_each_version_by_its_share() {
         const CARDS: usize = 20_000;
@@ -679,13 +725,13 @@ mod tests {
         let share = |number: u8| 100.0 * *seen.get(&number).unwrap_or(&0) as f64 / CARDS as f64;
         let roulette = share(14) + share(15) + share(16);
         assert_eq!(catch_the_battery_map(map), None);
-        let of_drawn = |share: f64| share * 100.0 / 80.0;
+        let of_drawn = |share: f64| share * 100.0 / 60.0;
         // Each within 1.5 points of its share: over 4.5 standard errors at 20,000 cards.
         for (what, got, want) in [
-            ("plain", share(8), of_drawn(20.0)),
-            ("Racket", share(9), of_drawn(20.0)),
-            ("Roulette", roulette, of_drawn(20.0)),
-            ("Pistols", share(18), of_drawn(10.0)),
+            ("plain", share(8), of_drawn(15.0)),
+            ("Racket", share(9), of_drawn(15.0)),
+            ("Roulette", roulette, of_drawn(15.0)),
+            ("Pistols", share(18), of_drawn(5.0)),
             ("Saloon (Winchester)", share(11), of_drawn(5.0)),
             ("Saloon", share(10), of_drawn(5.0)),
         ] {

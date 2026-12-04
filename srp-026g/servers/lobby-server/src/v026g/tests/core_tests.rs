@@ -2324,6 +2324,7 @@ impl World {
                     supplies: None,
                     weapons: Vec::new(),
                     held: None,
+                    climb: None,
                 }
             })
             .collect();
@@ -2399,6 +2400,7 @@ impl World {
                 supplies: None,
                 weapons: Vec::new(),
                 held: None,
+                climb: None,
             })
             .collect();
         let result = MatchResult {

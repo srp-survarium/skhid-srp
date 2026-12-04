@@ -30,6 +30,10 @@ package survarium.constants
       // Catch the Artifact: everyone for themselves, the first to hold an artefact for 3:00 in all
       // wins (docs/notes/catch-the-battery.md); 14 to 18 are the free-for-all's twists' lobby modes
       public static const CATCH_THE_BATTERY:int = 19;
+
+      // Arms Race: everyone for themselves up a ladder of 15 guns, two kills each, then one kill
+      // with the battery wins (docs/notes/arms-race.md)
+      public static const ARMS_RACE:int = 20;
       
       public function GameMode()
       {

@@ -142,3 +142,4 @@ order = 3
 [[hook]]
 site = "player_icons.carrier_mark"
 handler = "on_mark"
+order = 0

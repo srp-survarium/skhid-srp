@@ -28,6 +28,7 @@ package survarium.rooms
             "12": "st_srp_mode_freeze_tag",
             "13": "st_srp_mode_artefact_hunt",
             "19": "st_srp_mode_catch_the_battery",
+            "20": "st_srp_mode_arms_race",
             // A free-for-all's twist (docs/notes/ffa.md, "Twists"): no maps of its own, a card's mode.
             "9": "st_srp_mode_racket",
             "10": "st_srp_mode_cowboy",

@@ -166,6 +166,7 @@ use survarium::v026g::lobby::{
     ServerMessage, TitleHolder, WireError, limits,
 };
 use survarium::v026g::catch_battery::{self, HeldMs, SoloRank};
+use survarium::v026g::arms_race::{self, Climb};
 use survarium::v026g::maps::{GameMode, RuleMode};
 use survarium::v026g::match_msgs::snapshot::{EVENTS, HUNDREDTHS, KITS, PlayerStatistics, event};
 use survarium::v026g::match_msgs::static_info::{self, SCORE_WEIGHTS};
@@ -237,6 +238,10 @@ enum Winners {
     /// Catch the Battery: everyone who held a battery this long, the longest
     /// ([`catch_battery::top_held`]); `None`: not known, or nobody held one.
     LongestHeld(Option<HeldMs>),
+    /// Arms Race: everyone who climbed this far, the highest ([`arms_race::top_climb`]: the
+    /// battery strike's winner alone, else the most ladder kills); `None`: not known, or nobody made
+    /// a ladder kill.
+    Ladder(Option<Climb>),
 }
 
 impl Winners {
@@ -245,7 +250,7 @@ impl Winners {
     fn team(self) -> Option<u8> {
         match self {
             Self::Team(team) => team,
-            Self::MostKills(_) | Self::LongestHeld(_) => None,
+            Self::MostKills(_) | Self::LongestHeld(_) | Self::Ladder(_) => None,
         }
     }
 
@@ -254,7 +259,7 @@ impl Winners {
     fn solo(self) -> bool {
         match self {
             Self::Team(_) => false,
-            Self::MostKills(_) | Self::LongestHeld(_) => true,
+            Self::MostKills(_) | Self::LongestHeld(_) | Self::Ladder(_) => true,
         }
     }
 
@@ -262,7 +267,7 @@ impl Winners {
     fn decided(self) -> bool {
         matches!(
             self,
-            Self::Team(Some(0 | 1)) | Self::MostKills(Some(_)) | Self::LongestHeld(Some(_))
+            Self::Team(Some(0 | 1)) | Self::MostKills(Some(_)) | Self::LongestHeld(Some(_)) | Self::Ladder(Some(_))
         )
     }
 }
@@ -272,8 +277,9 @@ impl Winners {
 /// the Battery, then kills, score, fewer deaths, the roster place; a free-for-all's held times
 /// are none, so it ranks by kills), the upper half (the extra one of an odd count) team 0, the
 /// rest team 1: the screen takes no other team. Each row with its held time.
-fn solo_columns(rows: &mut [(ResultRow, HeldMs)]) {
-    let rank = |(row, held): &(ResultRow, HeldMs)| SoloRank {
+fn solo_columns(rows: &mut [(ResultRow, HeldMs, Option<Climb>)]) {
+    let rank = |(row, held, climb): &(ResultRow, HeldMs, Option<Climb>)| SoloRank {
+        climb: climb.map_or(0, Climb::key),
         held: *held,
         kills: u32::from(row.kills),
         score: u32::from(row.score),
@@ -282,7 +288,7 @@ fn solo_columns(rows: &mut [(ResultRow, HeldMs)]) {
     };
     rows.sort_by(|a, b| rank(a).order(&rank(b)));
     let upper = rows.len().div_ceil(2);
-    for (rank, (row, _)) in rows.iter_mut().enumerate() {
+    for (rank, (row, _, _)) in rows.iter_mut().enumerate() {
         row.team = u8::from(rank >= upper);
     }
 }
@@ -390,6 +396,9 @@ pub struct PlayerResult {
     /// Catch the Battery: its held time in the last trusted snapshot (the match server's
     /// `PlayerResult::held`); `None`: another mode, or not known.
     pub held: Option<HeldMs>,
+    /// Arms Race: how far it climbed in the last trusted snapshot (the match server's
+    /// `PlayerResult::climb`); `None`: another mode, or not known.
+    pub climb: Option<Climb>,
 }
 
 /// How a match ended (the match server's `MatchResult`).
@@ -724,7 +733,7 @@ impl MatchReport {
             ));
         }
         // Catch the Battery's rows do not say who held longest: the player's own settlement does.
-        if self.stats.game_mode == RuleMode::CatchTheBattery.number() {
+        if self.stats.game_mode == RuleMode::CatchTheBattery.number() || self.stats.game_mode == RuleMode::ArmsRace.number() {
             let won = player.reward.won;
             return Some(lobby::match_stats(
                 &solo_screen(&self.stats, player.player_id, |_| won),
@@ -1809,6 +1818,15 @@ impl<'a> Judged<'a> {
                         })
                         .flatten(),
                 ),
+                GameMode::ArmsRace => Winners::Ladder(
+                    trusted
+                        .then(|| {
+                            arms_race::top_climb(
+                                result.players.iter().map(|player| player.climb.unwrap_or(Climb::Climbing { progress: 0 })),
+                            )
+                        })
+                        .flatten(),
+                ),
                 GameMode::Batteries
                 | GameMode::TimedBatteries
                 | GameMode::TeamDeathmatch
@@ -1840,6 +1858,7 @@ impl<'a> Judged<'a> {
                 Winners::Team(winner) => player.team < 2 && winner == Some(player.team),
                 Winners::MostKills(top) => top == Some(player.kills),
                 Winners::LongestHeld(top) => top.is_some() && top == player.held,
+                Winners::Ladder(top) => top.is_some_and(|top| player.climb.is_some_and(|climb| climb.key() == top.key())),
             }
     }
 
@@ -1959,11 +1978,13 @@ pub fn history_record(
     let research = result.mode == GameMode::Research;
     // Catch the Battery counts its held-time marks in event 20 (`static_info::CATCH_BATTERY_WEIGHTS`):
     // no battery is delivered.
-    let delivers = !matches!(result.mode, GameMode::Research | GameMode::CatchTheBattery);
+    let delivers = !matches!(result.mode, GameMode::Research | GameMode::CatchTheBattery | GameMode::ArmsRace);
     let decided = judged.winners.decided();
     let mut players: Vec<history::PlayerRecord> = Vec::new();
     // By line: its held time (Catch the Battery's), when the numbers can be used.
     let mut held: Vec<HeldMs> = Vec::new();
+    // And how far it climbed (Arms Race's), when the numbers can be used.
+    let mut climbs: Vec<u8> = Vec::new();
     for (((player, &bot), paid), kits) in result.players.iter().zip(bots).zip(paid).zip(kits) {
         let presence = match judged.standing(player) {
             Standing::Finished => history::Presence::Finished,
@@ -1985,6 +2006,7 @@ pub fn history_record(
         let events = judged.events(player);
         let count = |event| u64::from(total(&events, event));
         held.push(if judged.trusted { player.held.unwrap_or(HeldMs::ZERO) } else { HeldMs::ZERO });
+        climbs.push(if judged.trusted { player.climb.map_or(0, Climb::key) } else { 0 });
         players.push(history::PlayerRecord {
             account_id: player.account_id,
             clan_id: people.clan_of(player.account_id),
@@ -2039,9 +2061,9 @@ pub fn history_record(
     let rank = |index: usize| {
         let line = &players[index].line;
         if free_for_all {
-            (held[index], line.kills, line.score)
+            (climbs[index], held[index], line.kills, line.score)
         } else {
-            (HeldMs::ZERO, line.score, 0)
+            (0, HeldMs::ZERO, line.score, 0)
         }
     };
     let places: Vec<u8> = players
@@ -2079,7 +2101,7 @@ pub fn history_record(
             match_level: result.match_level,
             winner: match judged.winners {
                 Winners::Team(team) => history::Winner::of(team, DRAW),
-                Winners::MostKills(_) | Winners::LongestHeld(_) => history::Winner::Solo,
+                Winners::MostKills(_) | Winners::LongestHeld(_) | Winners::Ladder(_) => history::Winner::Solo,
             },
             team_points: result.team_points,
         },
@@ -2662,7 +2684,7 @@ impl<'a> Shared<'a> {
         // The rating.
         if matches!(
             self.winners,
-            Winners::Team(Some(_)) | Winners::MostKills(Some(_)) | Winners::LongestHeld(Some(_))
+            Winners::Team(Some(_)) | Winners::MostKills(Some(_)) | Winners::LongestHeld(Some(_)) | Winners::Ladder(Some(_))
         ) && !self.unrated
         {
             account.rating_before = account.rating;
@@ -2681,13 +2703,13 @@ impl<'a> Shared<'a> {
             let respawns = total(&events, event::DEATH)
                 .saturating_add(u32::from(player.kit_changes))
                 .saturating_add(u32::from(self.result.round_starts));
-            reward.supplies_used = super::autobuy::used(
-                account,
-                player.supplies.as_ref(),
-                &shots,
-                respawns,
-                self.result.twist,
-            );
+            // An Arms Race's kits held nothing of the account's: the race's one kit and the ladder, nobody's
+            // (`survarium::v026g::arms_race::arm`), as Roulette's and Pistols'.
+            reward.supplies_used = if self.result.mode == GameMode::ArmsRace {
+                Vec::new()
+            } else {
+                super::autobuy::used(account, player.supplies.as_ref(), &shots, respawns, self.result.twist)
+            };
         }
         // The score's lines. A match against the server's bots pays a share
         // of the silver and the experience (`SRP_PVB_PAY`): of every cell,
@@ -2798,8 +2820,9 @@ impl<'a> Shared<'a> {
             // armour, `items_rules::kit_bonuses`): the screen's "premium
             // items" column. [GUESS: the
             // three bytes are the percents.]
-            // None in Roulette and Pistols: their kits were not the account's.
+            // None in Roulette, Pistols and Arms Race: their kits were not the account's.
             let gear = match self.result.twist {
+                _ if self.result.mode == GameMode::ArmsRace => survarium::v026g::modifications::Bonuses::default(),
                 Some(twist) if !twist.keeps_own_items() => survarium::v026g::modifications::Bonuses::default(),
                 _ => items_rules::kit_bonuses(account, kit),
             };
@@ -3005,7 +3028,7 @@ impl<'a> Shared<'a> {
             explorer_artefacts: clamp_u16(explorer.map_or(0, |line| line.artefacts)),
             explorer_items: clamp_u16(explorer.map_or(0, |line| line.items)),
             rows: {
-                let mut rows: Vec<(ResultRow, HeldMs)> = lines
+                let mut rows: Vec<(ResultRow, HeldMs, Option<Climb>)> = lines
                     .iter()
                     .zip(held)
                     // A team past 1 would corrupt the client's stack: a
@@ -3024,7 +3047,7 @@ impl<'a> Shared<'a> {
                             level: held.as_ref().map_or(0, |held| u16::from(held.1)),
                         };
                         let battery = line.player.held.filter(|_| self.trusted).unwrap_or(HeldMs::ZERO);
-                        (row, battery)
+                        (row, battery, line.player.climb.filter(|_| self.trusted))
                     })
                     .collect();
                 if free_for_all {
@@ -3035,11 +3058,17 @@ impl<'a> Shared<'a> {
                 // score, all sorting and all is done like this"): the row's score is the whole
                 // seconds held, once ranked. Its real score stays in pay, rating, history and the
                 // best player's title, which read the lines, never these rows.
+                // Arms Race's shows the kills that counted for the ladder there, 0 to 31 (the owner, 2026-12-03:
+                // "enough to just show number of kills").
                 let catch_battery = result.mode == GameMode::CatchTheBattery;
+                let arms_race = result.mode == GameMode::ArmsRace;
                 rows.into_iter()
-                    .map(|(row, held)| {
+                    .map(|(row, held, climb)| {
                         if catch_battery {
                             ResultRow { score: clamp_u16(held.seconds()), ..row }
+                        } else if arms_race {
+                            let kills = climb.unwrap_or(Climb::Climbing { progress: 0 }).key();
+                            ResultRow { score: u16::from(kills), ..row }
                         } else {
                             row
                         }

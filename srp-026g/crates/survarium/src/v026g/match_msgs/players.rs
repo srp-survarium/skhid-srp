@@ -1014,11 +1014,11 @@ mod tests {
         // Holding a borrowed gun (patch 85): the kit's items found are read
         // as found (here none set aside); a stack set aside is not (below,
         // `a_borrowing_players_set_aside_ammunition_is_not_charged`).
-        let recipe = weapon_pickup::Recipe {
+        let recipe = weapon_pickup::Recipe::Kit(weapon_pickup::KitGun {
             place: weapon_pickup::Place::new(2).unwrap(),
             kit: weapon_pickup::Kit::new(1).unwrap(),
             slot: weapon_pickup::WeaponSlot::Second,
-        };
+        });
         let pick = weapon_pickup::Pick { taken: weapon_pickup::Ms(5_000), recipe };
         let held = weapon_pickup::Held { pick, own: weapon_pickup::Wear::of(0.9) };
         let pickup = weapon_pickup::Record { picks: [Some(held), None], ..weapon_pickup::Record::EMPTY };
@@ -1062,11 +1062,11 @@ mod tests {
         inventory.extend([100, 0, 2, 1, 8]);
         inventory.extend([1, 0, 4, 0, 19]);
         inventory.extend([0x33; 12]);
-        let recipe = weapon_pickup::Recipe {
+        let recipe = weapon_pickup::Recipe::Kit(weapon_pickup::KitGun {
             place: weapon_pickup::Place::new(2).unwrap(),
             kit: weapon_pickup::Kit::new(1).unwrap(),
             slot: weapon_pickup::WeaponSlot::First,
-        };
+        });
         let pick = weapon_pickup::Pick { taken: weapon_pickup::Ms(5_000), recipe };
         let pickup = weapon_pickup::Record {
             picks: [Some(weapon_pickup::Held { pick, own: weapon_pickup::Wear::of(0.9) }), None],

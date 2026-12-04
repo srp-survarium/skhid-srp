@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 use session::matchmaking_policy::Closed;
 use session::v026g::match_kind::MatchKind;
 use session::v026g::replays::ReplayId;
+use survarium::v026g::arms_race;
 use survarium::v026g::keeper;
 use survarium::v026g::twist::{Armed, Played};
 use survarium::v026g::dictionary::Dictionary;
@@ -154,6 +155,8 @@ pub enum CreateError {
     /// The clients could not hold these options (too long a name, an item
     /// their dictionary lacks, ...).
     StaticInfo(StaticInfoError),
+    /// An Arms Race map, and the game data has no ladder to draw (srp refuses such data at start).
+    NoLadder,
 }
 
 impl std::fmt::Display for CreateError {
@@ -161,6 +164,7 @@ impl std::fmt::Display for CreateError {
         match self {
             Self::Roster(players) => write!(f, "a roster of {players}"),
             Self::Map(id) => write!(f, "map id {id} cannot be played"),
+            Self::NoLadder => f.write_str("no Arms Race ladder or kit in the game data"),
             Self::DuplicateSession(session) => {
                 write!(f, "session {session:#x} has two places")
             }
@@ -227,7 +231,39 @@ pub(crate) struct Formed {
     /// Keeper of the Artifacts' kind, drawn once when the match is made and written into every
     /// kit of every profile, a late joiner's too (`survarium::v026g::keeper`).
     pub keeper: keeper::Kind,
+    /// Arms Race's ladder and kit (`arms-race.md`), drawn once when the match is made: the ladder
+    /// written into the options (entry 11), the kit and the ladder into every profile, a late
+    /// joiner's too. Some exactly on a map of mode 20 ([`race_of`]).
+    pub race: Option<arms_race::Race>,
 }
+
+/// The race of a match `played`: its ladder and its kit drawn from `seed` on an Arms Race map, of
+/// its room's tier (`arms_race::Tier::of_room`; a pool's mode-20 map, a local test's: `pool_tier`,
+/// [`pool_race_tier`]); none on any other map. `None` as an error: the game data has no race (srp refused such data at start).
+fn race_of(played: Played, seed: u32, pool_tier: arms_race::Tier) -> Result<Option<arms_race::Race>, CreateError> {
+    if played.mode() != GameMode::ArmsRace {
+        return Ok(None);
+    }
+    let mut state = u64::from(seed) | 1;
+    let mut below = |n: usize| {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        ((state >> 33) as usize) % n.max(1)
+    };
+    let tier = played.race_tier().unwrap_or(pool_tier);
+    arms_race::Race::draw(tier, &mut below).map(Some).ok_or(CreateError::NoLadder)
+}
+
+/// The tier a pool's mode-20 match draws (only a local test's `SRP_MATCH_MODES=20` plays one; a
+/// room's card carries its own tier): `SRP_ARMS_RACE_TIER`, read once at srp's start, 15 or unset
+/// the full tier, 10 the level-10 tier; anything else starts nothing.
+pub fn pool_race_tier(value: Option<&str>) -> Result<arms_race::Tier, String> {
+    match value.map(str::trim) {
+        None | Some("" | "15") => Ok(arms_race::Tier::Full),
+        Some("10") => Ok(arms_race::Tier::Ten),
+        Some(other) => Err(format!("SRP_ARMS_RACE_TIER={other}: 10 or 15")),
+    }
+}
+
 
 /// How far a match is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -426,6 +462,8 @@ pub struct MatchRegistry {
     inner: Mutex<Inner>,
     /// The pockets the server's own bots' kits are made with (`kit` of the bots' tuning: the store and the smoke).
     bot_pockets: BotPocketKit,
+    /// The tier a pool's mode-20 match draws ([`pool_race_tier`]).
+    pool_race_tier: arms_race::Tier,
 }
 
 impl MatchRegistry {
@@ -439,7 +477,14 @@ impl MatchRegistry {
                 ..Inner::default()
             }),
             bot_pockets: BotPocketKit::default(),
+            pool_race_tier: arms_race::Tier::Full,
         }
+    }
+
+    /// The tier a pool's mode-20 match draws ([`pool_race_tier`]; the full tier unless set).
+    pub fn with_pool_race_tier(mut self, tier: arms_race::Tier) -> Self {
+        self.pool_race_tier = tier;
+        self
     }
 
     /// TEST ONLY: the match ids follow from `last_id` instead of a [`random`] one, so a test whose bots' draws are seeded by
@@ -584,6 +629,8 @@ impl MatchRegistry {
             .map(|player| (!player.driven).then_some(player.session_id))
             .collect();
         let keeper = keeper::draw(random());
+        let race = race_of(played, random(), self.pool_race_tier)?;
+        let ladder = race.map(|race| *race.ladder());
         let options = MatchOptions {
             players: setup
                 .players
@@ -591,6 +638,9 @@ impl MatchRegistry {
                 .map(|player| {
                     let mut profile = player.profile;
                     played.arm(&mut profile);
+                    if let Some(race) = &race {
+                        arms_race::arm(&mut profile, race);
+                    }
                     keeper::give(&mut profile, keeper);
                     profile
                 })
@@ -600,6 +650,7 @@ impl MatchRegistry {
             match_level: setup.match_level,
             score_weights,
             privacy: privacy(setup.kind),
+            ladder,
         };
         let info =
             StaticInfo::new(&options, Dictionary::shared()).map_err(CreateError::StaticInfo)?;
@@ -633,6 +684,7 @@ impl MatchRegistry {
                 kind: setup.kind,
                 room_minimum: setup.room_minimum,
                 keeper,
+                race,
             }),
         );
         let count = |which: fn(&Place) -> bool| {
@@ -752,6 +804,9 @@ impl MatchRegistry {
         next.profiles.extend(players.iter().map(|player| {
             let mut profile = player.profile.clone();
             next.played.arm(&mut profile);
+            if let Some(race) = &next.race {
+                arms_race::arm(&mut profile, race);
+            }
             gift(&mut profile, next.keeper);
             profile
         }));
@@ -763,6 +818,7 @@ impl MatchRegistry {
                 match_level: next.match_level,
                 score_weights: next.score_weights,
                 privacy: privacy(next.kind),
+                ladder: next.race.map(|race| *race.ladder()),
             },
             Dictionary::shared(),
         )
@@ -1155,6 +1211,9 @@ pub struct PlayerResult {
     /// Catch the Battery: its held time in the last trusted snapshot whose rule read
     /// (`catch_battery::read_back`). `None`: another mode, or no such snapshot.
     pub held: Option<HeldMs>,
+    /// Arms Race: how far it climbed in the last trusted snapshot whose rule read
+    /// (`arms_race::read_back`). `None`: another mode, or no such snapshot.
+    pub climb: Option<survarium::v026g::arms_race::Climb>,
 }
 
 /// How a match ended, for the results screen and the rewards. Every match

@@ -183,6 +183,10 @@ pub fn on_register(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// The cook's create (slot 9, from the gather cook's results): our rule, its config read; a
 /// config the rule cannot play stops the game.
 pub fn on_cook_create(_: &OrigCtbCookCreate, cook: &mut CtbCook<'_>, query: &RuleQuery<'_>) -> u32 {
+    // Arms Race (patch 279) shares the class: its match is handed over, decided at the options' read.
+    if let crate::arms_race::Rule482::ArmsRace(ladder) = crate::arms_race::rule_482(cook.thread()) {
+        return crate::arms_race::on_cook_create(cook, query, ladder);
+    }
     let Some(root) = query.config() else { refused("mode (no config)") };
     let (params, item) = read_config(&root).unwrap_or_else(|key| refused(key));
     let Some(rule) = cook.make_rule(crate::vostok::catch_battery_rule_vtable_handle(), query) else { return 0 };
@@ -224,6 +228,10 @@ pub fn on_containers(ctx: &mut Context<'_>) -> Flow<CatchBatteryOnContainersExit
 pub fn on_set_core(orig: &OrigGatherRuleSetCore, rule: &mut CtbRule<'_>, core: &RuleCore<'_>) {
     orig.call(rule, core);
     rule.add_tick(crate::vostok::catch_battery_on_tick_entry());
+    if let crate::arms_race::Rule482::ArmsRace(_) = crate::arms_race::rule_482(rule.thread()) {
+        crate::arms_race::on_set_core(rule, core);
+        return;
+    }
     let world = core.catch_world(rule.thread()).map(|world| world.key());
     with_rule(rule, |catch| catch.world = world);
 }
@@ -236,6 +244,9 @@ pub fn on_select_spawners(_: &OrigGatherRuleSelectSpawners, _: &mut CtbRule<'_>,
 
 /// Slot 15: the state's fields, then its size.
 pub fn on_serialize(_: &OrigGatherRuleSerialize, rule: &mut CtbRule<'_>, writer: &RuleWriter<'_>) {
+    if let crate::arms_race::Rule482::ArmsRace(_) = crate::arms_race::rule_482(rule.thread()) {
+        return crate::arms_race::on_serialize(rule, writer);
+    }
     let Some(state) = with_rule(rule, |catch| catch.state) else { return };
     let start = writer.written();
     let mut line = 0;
@@ -253,6 +264,9 @@ pub fn on_serialize(_: &OrigGatherRuleSerialize, rule: &mut CtbRule<'_>, writer:
 /// Slot 16: the state read back, then its size, which must be the bytes read. A state the rule
 /// cannot read stops the game (patch 87 refuses such a world before).
 pub fn on_deserialize(_: &OrigGatherRuleDeserialize, rule: &mut CtbRule<'_>, reader: &RuleReader<'_>, _: u32) {
+    if let crate::arms_race::Rule482::ArmsRace(_) = crate::arms_race::rule_482(rule.thread()) {
+        return crate::arms_race::on_deserialize(rule, reader);
+    }
     let Some(limits) = with_rule(rule, |catch| catch.params.limits()) else { return };
     let start = reader.position();
     let Some(state) = reader.take(|bytes| Rule::read_head(limits, bytes).ok()) else {

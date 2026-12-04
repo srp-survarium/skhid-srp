@@ -1,4 +1,4 @@
-//! The start line of srp's modes (patches 142, 171 and 270): at update_ui's
+//! The start line of srp's modes (patches 142, 171, 270 and 279): at update_ui's
 //! mark of the welcome message (`game_world_ui.welcome`, 0x23B36A), once a
 //! world as its countdown ends, the line of a mode the game has no text for,
 //! the one way for every such mode. The game's own modes show theirs in
@@ -8,7 +8,7 @@
 //!
 //! Each mode says whether a match is its own and what its line needs
 //! ([`Welcome`]: `free_for_all::welcome`, `artefact_hunt::welcome`,
-//! `catch_battery::welcome`); this shows it: the dictionary's text, its
+//! `catch_battery::welcome`, `arms_race::welcome`); this shows it: the dictionary's text, its
 //! `%1$s` the value, for [`MESSAGE_MS`] as the game's welcome.
 
 #![forbid(unsafe_code)]
@@ -32,6 +32,8 @@ pub enum Welcome {
     ArtefactHunt,
     /// Catch the Artifact (mode 19): the held time that wins, in seconds, as m:ss.
     CatchTheArtifact { seconds: u32 },
+    /// Arms Race (mode 20).
+    ArmsRace,
 }
 
 impl Welcome {
@@ -41,6 +43,7 @@ impl Welcome {
             Self::FreeForAll { .. } => c"st_start_match_welcome_message_8",
             Self::ArtefactHunt => c"st_start_match_welcome_message_13",
             Self::CatchTheArtifact { .. } => c"st_start_match_welcome_message_19",
+            Self::ArmsRace => c"st_start_match_welcome_message_20",
         }
     }
 
@@ -49,7 +52,7 @@ impl Welcome {
         let mut value = [0; 8];
         let value: &[u8] = match self {
             Self::FreeForAll { kills } => decimal(u32::from(kills.get()), &mut value),
-            Self::ArtefactHunt => b"",
+            Self::ArtefactHunt | Self::ArmsRace => b"",
             Self::CatchTheArtifact { seconds } => clock(seconds, &mut value),
         };
         with_value(text.to_bytes(), value, out)
@@ -74,6 +77,7 @@ fn of_match(thread: &Thread) -> Option<Welcome> {
     crate::free_for_all::welcome(thread)
         .or_else(|| crate::artefact_hunt::welcome(thread))
         .or_else(|| crate::catch_battery::welcome(thread))
+        .or_else(|| crate::arms_race::welcome(thread))
 }
 
 /// `number` in decimal, into `out`.

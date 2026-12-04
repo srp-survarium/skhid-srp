@@ -114,6 +114,7 @@ package survarium.controls
             this.ui_rank.text = _data.rank;
             // Catch the Battery (PlayerList.held): the score column shows the held time, m:ss; the
             // server sends the held seconds in the row's score (the hud's Tab list does the same).
+            // Arms Race (PlayerList.ladder): the ladder's kills the row's score carries, as they are.
             if(this.ui_score)
             {
                this.ui_score.text = board != null && board.held ? clock(int(_data.score)) : _data.score;

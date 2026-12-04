@@ -65,15 +65,15 @@ use core::ffi::CStr;
 
 use world_frame::Frame;
 
-use weapon_pickup::{Drop as DropState, Handedness, Hands, Held, Lying, Ms, Pending, Pick, Picker, Place, Recipe, Record, WeaponSlot,
-                    PLACES};
+use weapon_pickup::{Drop as DropState, Handedness, Hands, Held, LadderGun, Lying, Ms, Pending, Pick, Picker, Place, Recipe,
+                    Record, WeaponSlot, PLACES};
 
 use crate::vostok::gun_cook::{self, CookId, Cooked, Gun, Refusal, TICKETS};
 use crate::vostok::log::Piece::{self, Dec, Hex, Text};
 use crate::vostok::breadcrumbs::{self, Crumb, Pickup, Reading};
 use crate::vostok::pickup::{self as native, Failure, GunBox, GunPose, Installed, Mode, NameKey, Registered,
                             RegistryId, Role, Select, Site};
-use crate::vostok::world::{GameWorld, ItemId, MatchId, Player, PlayerId, WorldKey};
+use crate::vostok::world::{GameWorld, ItemId, MatchId, NetworkClient, Player, PlayerId, WorldKey};
 use crate::vostok::{clock, ActionMask, Context, Flow, GameCell, GameWorldUi, InputHandler, Lock, NoExit, Thread, WorldLoad};
 use crate::use_scan::rule::{use_owner, UseOwner};
 use crate::vostok::{WeaponPickupOnCanUseExit, WeaponPickupOnLoadQuietExit, WeaponPickupOnLoadRecordExit,
@@ -594,7 +594,7 @@ fn reconcile(player: &Player<'_>, thread: &Thread, record: Record) {
         let outcome = (|| {
             let (id, from) = gun_for(player, thread, slot, pick)?;
             let at = RegistryId::reserved(Place::new(player.place()).ok_or(Why::NoPlace)?, Role::Picked(slot));
-            let installed = native::install(player, slot, id, pick.recipe.slot, at, Mode::Load)
+            let installed = native::install(player, slot, id, pick.recipe.slot(), at, Mode::Load)
                 .map_err(|f| Why::Install(f.refusal()))?;
             move_to(thread, id, |_| At::Held { picker: player.id(), slot, pick, installed, from });
             mark_held(thread, id, player.id(), true, slot, pick);
@@ -617,7 +617,7 @@ fn reconcile(player: &Player<'_>, thread: &Thread, record: Record) {
     let outcome = (|| {
         let (id, from) = gun_for(player, thread, pending.slot, pending.pick)?;
         let at = RegistryId::reserved(Place::new(player.place()).ok_or(Why::NoPlace)?, Role::Pending);
-        let registered = native::register_pending(player, id, pending.pick.recipe.slot, at, Select::ByReader)
+        let registered = native::register_pending(player, id, pending.pick.recipe.slot(), at, Select::ByReader)
             .map_err(Why::Install)?;
         move_to(thread, id, |_| At::Pending(Waiting { picker: player.id(), pending, registered, from }));
         mark_held(thread, id, player.id(), false, pending.slot, pending.pick);
@@ -643,7 +643,7 @@ fn gun_for(player: &Player<'_>, thread: &Thread, slot: WeaponSlot, pick: Pick) -
         Some(found) => found,
         None => {
             let cook_from = donor(player, pick.recipe).ok_or(Why::NoDonor)?;
-            let from = DropOf { place: pick.recipe.place, body: cook_from.id(), life: None, lies: Lies::Ended { at: Ms(0) } };
+            let from = cooked_from(pick.recipe, &cook_from).ok_or(Why::NoPlace)?;
             let id = ask(&cook_from, thread, pick.recipe, At::Drop(from))
                 .ok_or(Why::Gun(Refused::NotAsked(Refusal::NoTicket)))?;
             (id, from)
@@ -668,7 +668,7 @@ fn let_go(thread: &Thread, world: Option<WorldKey>, player: PlayerId, slot: Weap
     let this = Taken { picker: player, slot, pick };
     let idle_drops = CACHE.with(thread, |cache| {
         // A copy holding a gun other than its own is no gun of its recipe.
-        let flat = || cache.iter().flatten().filter(|e| !native::stray(thread, e.gun.id(), e.recipe.slot));
+        let flat = || cache.iter().flatten().filter(|e| !native::stray(thread, e.gun.id(), e.recipe.slot()));
         // The copy this very pick had (let go, or back in its drop: a
         // rollback undoing its switch or its pickup), on every client the
         // copy its command took.
@@ -738,8 +738,7 @@ pub fn before_world_load(load: &WorldLoad<'_>, frame: &Frame<'_>) {
         if let Some(recipe) = record.drop.available().map(|gun| gun.recipe)
             && body_drop(thread, place, recipe).is_none()
             && let Some(body) = client.player(u32::from(place.get()))
-            && let Some(cook_from) = client.kit_player(recipe.place, recipe.kit)
-                .or_else(|| client.player(u32::from(recipe.place.get()))) {
+            && let Some(cook_from) = donor_in(&client, recipe, place) {
             let from = DropOf { place, body: body.id(), life: None, lies: Lies::Current };
             log_recipe("a world to load has the open drop", recipe, &[Text(" (of place "), Dec(u32::from(place.get())),
                                                                       Text("), which this client has no copy of: cooked \
@@ -760,39 +759,55 @@ pub fn before_world_load(load: &WorldLoad<'_>, frame: &Frame<'_>) {
             .map(|pending| pending.pick.recipe);
         for recipe in needs.iter_mut().map(Option::take).chain([pending]).flatten() {
             if let Some(room) = named.get_mut(count) {
-                *room = Some(recipe);
+                *room = Some((recipe, place));
                 count += 1;
             }
         }
     }
     let mut asked = [None; NAMED];
     let mut n = 0;
-    for (k, recipe) in named.iter().enumerate() {
-        let Some(recipe) = *recipe else { continue };
+    for (k, named_at) in named.iter().enumerate() {
+        let Some((recipe, holder)) = *named_at else { continue };
         // Each recipe once, at its first: how many it is named, how many idle copies there are.
-        if named[..k].contains(&Some(recipe)) {
+        if named[..k].iter().flatten().any(|&(r, _)| r == recipe) {
             continue;
         }
-        let wanted = named.iter().filter(|&&r| r == Some(recipe)).count();
+        let wanted = named.iter().flatten().filter(|&&(r, _)| r == recipe).count();
         // An open drop's copy is not idle: it stays its drop's (the dead
         // holder of a picked gun names the same recipe).
-        let idle = CACHE.with(thread, |cache| cache.iter().flatten()
-            .filter(|e| e.recipe == recipe && !native::stray(thread, e.gun.id(), recipe.slot) && match e.at {
-                At::Drop(d) => !(d.lies == Lies::Current && open[usize::from(d.place.get())]),
-                At::LetGo { .. } => true,
-                _ => false,
-            }).count());
-        if wanted <= idle {
+        let mut idle = [None; NAMED];
+        CACHE.with(thread, |cache| {
+            let copies = cache.iter().flatten()
+                .filter(|e| e.recipe == recipe && !native::stray(thread, e.gun.id(), recipe.slot()) && match e.at {
+                    At::Drop(d) => !(d.lies == Lies::Current && open[usize::from(d.place.get())]),
+                    At::LetGo { .. } => true,
+                    _ => false,
+                });
+            for (room, e) in idle.iter_mut().zip(copies) {
+                *room = Some(e.gun.id());
+            }
+        });
+        let idle_count = idle.iter().flatten().count();
+        // The idle copies the reader will take that are still cooking (Arms
+        // Race's copies ahead, asked by the frames before) are waited for here
+        // too: never in the load, where a wait is refused while a player was
+        // made since the last move (a late joiner's first world).
+        for id in idle.iter().flatten().take(wanted) {
+            if matches!(gun_cook::cooked(thread, *id), Cooked::Cooking { .. }) && let Some(room) = asked.get_mut(n) {
+                *room = Some((*id, recipe));
+                n += 1;
+            }
+        }
+        if wanted <= idle_count {
             continue;
         }
-        let Some(donor) = client.kit_player(recipe.place, recipe.kit)
-            .or_else(|| client.player(u32::from(recipe.place.get()))) else {
+        let Some(donor) = donor_in(&client, recipe, holder) else {
             log_recipe("a world to load names", recipe, &[Text(": its place has no player to cook it from (the reader \
                                                                  will not install it)")]);
             continue;
         };
-        for _ in idle..wanted {
-            let from = DropOf { place: recipe.place, body: donor.id(), life: None, lies: Lies::Ended { at: Ms(0) } };
+        for _ in idle_count..wanted {
+            let Some(from) = cooked_from(recipe, &donor) else { break };
             log_recipe("a world to load names", recipe, &[Text(", which this client has no idle copy of: cooked before \
                                                                  the load")]);
             if let (Some(id), Some(room)) = (ask(&donor, thread, recipe, At::Drop(from)), asked.get_mut(n)) {
@@ -806,8 +821,10 @@ pub fn before_world_load(load: &WorldLoad<'_>, frame: &Frame<'_>) {
     }
     // One deadline for them all: the 0xE8 handler is held at most
     // WAIT_CAP_MS however many guns the world names (the server drops a
-    // silent peer after 10 s).
-    let deadline = Deadline::from_now(thread);
+    // silent peer after 10 s); BEFORE_LOAD_CAP_MS when it names Arms Race's
+    // ladder guns (a late joiner's first world names nearly every place's).
+    let ladder = asked.iter().flatten().any(|(_, recipe)| matches!(recipe, Recipe::Ladder(_)));
+    let deadline = if ladder { Deadline::ladder_before_load(thread) } else { Deadline::from_now(thread) };
     for (id, recipe) in asked.iter().flatten().chain(drops.iter().flatten()) {
         if let Err(refused) = wait_for(thread, *id, *recipe, Dispatch::BeforeLoad, deadline) {
             log_recipe("NOT made before the world's load:", *recipe, &[
@@ -908,7 +925,8 @@ pub fn died(player: &Player<'_>, thread: &Thread) {
     // Its drop replaces the one before (at most one a place).
     update_placed(thread, world, place, |r, b| {
         r.drop = match (gun_cook::held_gun(player), player.kit()) {
-            (Some(slot), Some(kit)) => r.death_drop(place, kit, slot),
+            // Arms Race (mode 20, patch 279): no drop; a picked gun would be a second firearm.
+            (Some(slot), Some(kit)) if !crate::arms_race::running(thread) => r.death_drop(place, kit, slot),
             _ => DropState::None,
         };
         *b = Some(body);
@@ -926,7 +944,7 @@ pub fn died(player: &Player<'_>, thread: &Thread) {
     }
     let from = DropOf { place, body: body.player, life: Some(body.spawned), lies: Lies::Current };
     // Its own gun: from itself; a picked gun's: from the recipe's place.
-    let own = recipe.place == place && player.kit() == Some(recipe.kit);
+    let own = matches!(recipe, Recipe::Kit(g) if g.place == place && player.kit() == Some(g.kit));
     let Some(cook_from) = (if own { Some(*player) } else { donor(player, recipe) }) else {
         log_recipe("NO player to cook from: no copy of", recipe, &[Text(" for the drop of place "),
                                                                    Dec(u32::from(place.get()))]);
@@ -964,7 +982,7 @@ fn end_drop(thread: &Thread, place: Place, now: Ms) {
 fn revive(thread: &Thread, place: Place, was: impl Fn(DropOf) -> bool, recipe: Recipe, now: Ms) -> bool {
     let current = |e: &Entry| matches!(e.at, At::Drop(d) if d.place == place && d.lies == Lies::Current);
     let ended = |e: &Entry| matches!(e.at, At::Drop(d) if d.place == place && d.lies != Lies::Current && was(d))
-        && !native::stray(thread, e.gun.id(), e.recipe.slot);
+        && !native::stray(thread, e.gun.id(), e.recipe.slot());
     CACHE.with(thread, |cache| {
         // One current copy a place, of its record's recipe.
         for e in cache.iter_mut().flatten().filter(|e| current(e) && e.recipe != recipe) {
@@ -993,11 +1011,11 @@ fn reuse(thread: &Thread, donor: PlayerId, recipe: Recipe, from: DropOf) -> Opti
     let id = CACHE.with(thread, |cache| {
         let e = cache.iter_mut().flatten().find(|e| e.donor == donor && e.recipe == recipe && e.history != History::Fresh
             && matches!(e.at, At::LetGo { .. } | At::Drop(DropOf { lies: Lies::Ended { .. }, .. }))
-            && !native::stray(thread, e.gun.id(), recipe.slot))?;
+            && !native::stray(thread, e.gun.id(), recipe.slot()))?;
         e.at = At::Drop(from);
         Some(e.gun.id())
     })?;
-    native::gun_id(thread, id, recipe.slot)
+    native::gun_id(thread, id, recipe.slot())
 }
 
 /// The cook of `place`'s drop, of the recipe its record names, if this
@@ -1005,7 +1023,7 @@ fn reuse(thread: &Thread, donor: PlayerId, recipe: Recipe, from: DropOf) -> Opti
 fn body_drop(thread: &Thread, place: Place, recipe: Recipe) -> Option<(CookId, DropOf)> {
     CACHE.with(thread, |cache| cache.iter().flatten().find_map(|e| match e.at {
         At::Drop(d) if d.place == place && d.lies == Lies::Current && e.recipe == recipe
-            && !native::stray(thread, e.gun.id(), recipe.slot) => Some((e.gun.id(), d)),
+            && !native::stray(thread, e.gun.id(), recipe.slot()) => Some((e.gun.id(), d)),
         _ => None,
     }))
 }
@@ -1083,7 +1101,7 @@ fn take(player: &Player<'_>, thread: &Thread, target: Place) -> Result<(Pending,
     // The copy's gun is in its recipe's slot of its cooked inventory; the
     // magazine is the body's gun's, in the slot it held it in, while the
     // body is in the world; a gun alone gets a full one.
-    let incoming = native::handedness(thread, cook, recipe.slot).ok_or(Why::Install(native::Refusal::NoCookedGun))?;
+    let incoming = native::handedness(thread, cook, recipe.slot()).ok_or(Why::Install(native::Refusal::NoCookedGun))?;
     let into = weapon_pickup::decide(picker, theirs.drop, |_| incoming).map_err(Why::Rule)?;
     let magazine = match gun.lying {
         Lying::OnBody => body.magazine(gun.held),
@@ -1092,8 +1110,8 @@ fn take(player: &Player<'_>, thread: &Thread, target: Place) -> Result<(Pending,
     // Everything the switch's install needs, checked now: the switch cannot be refused.
     let replaced = held(thread, player.id(), into).map(|h| h.2);
     let ids = (RegistryId::reserved(place, Role::Picked(into)), RegistryId::reserved(place, Role::Pending));
-    native::can_install(player, into, cook, recipe.slot, ids, replaced.as_ref()).map_err(Why::Install)?;
-    let registered = native::register_pending(player, cook, recipe.slot, ids.1, Select::Now).map_err(Why::Install)?;
+    native::can_install(player, into, cook, recipe.slot(), ids, replaced.as_ref()).map_err(Why::Install)?;
+    let registered = native::register_pending(player, cook, recipe.slot(), ids.1, Select::Now).map_err(Why::Install)?;
     // As a weapon key: the switch is looked at this tick (the hide starts now).
     player.select_animations_now();
     let pending = Pending { slot: into, from: target, pick: Pick { taken: Ms(player.time()), recipe }, magazine };
@@ -1181,7 +1199,7 @@ fn switch(player: &Player<'_>, thread: &Thread) -> Option<bool> {
         None => Mode::Switch(pending.magazine, &registered),
     };
     let id = RegistryId::reserved(place, Role::Picked(pending.slot));
-    let installed = match native::install(player, pending.slot, cook, pending.pick.recipe.slot, id, mode) {
+    let installed = match native::install(player, pending.slot, cook, pending.pick.recipe.slot(), id, mode) {
         Ok(installed) => installed,
         Err(Failure::Refused(refusal)) => {
             // Nothing changed: the native switch draws the gun in hands again.
@@ -1214,14 +1232,259 @@ fn switch(player: &Player<'_>, thread: &Thread) -> Option<bool> {
     });
     log_pick(Pickup::Switched, player, pending.slot, pending.pick, "");
     log_installed(player, pending.magazine, &installed);
+    // Arms Race's ladder gun: its stack holds the weapon slot's bags at once,
+    // as the crate fills it (`arms-race.md`: "as many clips as the kit's ammo
+    // bags take"), the magazine granted inside.
+    if matches!(pending.pick.recipe, Recipe::Ladder(_)) {
+        log_refill(player, &native::refill(player, &installed));
+    }
     Some(true)
+}
+
+// ---- Arms Race's ladder gun (patch 279, docs/notes/arms-race.md "A gun in the hands") ----------
+
+/// The ladder gun a place's slot 7 holds as its record says (None: the
+/// kit's own gun, the ladder's gun 0).
+fn ladder_held(record: &Record) -> Option<LadderGun> {
+    match record.pick(WeaponSlot::First)?.recipe {
+        Recipe::Ladder(gun) => Some(gun),
+        Recipe::Kit(_) => None,
+    }
+}
+
+/// The ladder gun each place's start last waited for in vain: the switch to
+/// it takes only a made copy from then on (one stall at most; that game
+/// differs, and the resync's world brings the pick).
+static LADDER_WAITED: GameCell<[Option<LadderGun>; PLACES as usize]> = GameCell::new([None; PLACES as usize]);
+
+/// The ladder gun and life whose switch refusal each place last logged (a refusal is met
+/// again at each tick: said once).
+static LADDER_SAID: GameCell<[Option<(LadderGun, u32)>; PLACES as usize]> = GameCell::new([None; PLACES as usize]);
+
+/// Arms Race's reconcile (`arms_race::on_player_tick`, base_player::tick's
+/// entry, each tick of each living player in the world): slot 7 made its
+/// rung's gun `want` (None: the kit's own, the ladder's gun 0), from the
+/// world alone (the record's pick and pending pickup, the hands), so every
+/// game, a rollback's replay and a loaded world's next tick agree. A gun
+/// other than the rung's starts the switch to it as a pickup's command does
+/// (no drop is taken): the copy registered under the place's pending id and
+/// made the pending object, the record's pending pickup set, the switch
+/// looked at now; the game's own switch holsters the gun in hands
+/// ([`on_tick_active`] keeps the copy pending, [`hold_fire`] lets the
+/// trigger go) and [`on_switch`] installs it. Nothing while a switch is under
+/// way, or while the hands are not settled on slot 7's gun (a medkit in use:
+/// a later tick, the same in every game). No demotion: a ladder gun is never
+/// given back for the kit's own.
+pub fn ladder_arm(player: &Player<'_>, thread: &Thread, want: Option<LadderGun>) {
+    let Some((world, place)) = located(player) else { return };
+    let record = record_at(thread, world, place);
+    let Some(want) = want.filter(|&want| record.pending.is_none() && ladder_held(&record) != Some(want)) else { return };
+    if player.hands() != Hands::Gun(WeaponSlot::First) {
+        return;
+    }
+    let pick = Pick { taken: Ms(player.time()), recipe: Recipe::Ladder(want) };
+    match start_ladder(player, thread, world, place, pick) {
+        Ok((pending, registered)) => log_registered("arms race: the rung's gun (the gun in hands holstering)", player,
+                                                    pending, registered),
+        Err(why) if first_line(&LADDER_SAID, thread, usize::from(place.get()), (want, player.spawned())) => log(&[
+            Text("place "), Dec(u32::from(place.get())), Text(" at "), Dec(player.time()),
+            Text(" ms: arms race: the switch to the ladder's gun "), Dec(u32::from(want.get())), Text(" NOT started, "),
+            Text(why.text())]),
+        Err(_) => {}
+    }
+}
+
+/// The switch to the ladder pick `pick` started for `player` (every check its
+/// install makes, made now, as [`take`]'s).
+fn start_ladder(player: &Player<'_>, thread: &Thread, world: WorldKey, place: Place, pick: Pick)
+                -> Result<(Pending, Registered), Why> {
+    let slot = WeaponSlot::First;
+    let (cook, from) = ladder_copy(player, thread, place, slot, pick)?;
+    let replaced = held(thread, player.id(), slot).map(|h| h.2);
+    let ids = (RegistryId::reserved(place, Role::Picked(slot)), RegistryId::reserved(place, Role::Pending));
+    native::can_install(player, slot, cook, pick.recipe.slot(), ids, replaced.as_ref()).map_err(Why::Install)?;
+    let registered = native::register_pending(player, cook, pick.recipe.slot(), ids.1, Select::Now).map_err(Why::Install)?;
+    // As a weapon key: the switch is looked at this tick (the hide starts now).
+    player.select_animations_now();
+    let pending = Pending { slot, from: place, pick, magazine: None };
+    move_to(thread, cook, |_| At::Pending(Waiting { picker: player.id(), pending, registered, from }));
+    mark_held(thread, cook, player.id(), false, slot, pick);
+    update_record(thread, world, place, |r| r.pending = Some(pending));
+    Ok((pending, registered))
+}
+
+/// A made copy of the ladder pick `pick` for `player`'s `slot`: the one this
+/// very pick had (a rollback undoing its start or its switch: on every game
+/// the copy its start took), else an idle made one, else an idle one still
+/// cooking (waited for, in a tick: the copies ahead make it the exception),
+/// else one cooked now from the player's own profile and waited for.
+fn ladder_copy(player: &Player<'_>, thread: &Thread, place: Place, slot: WeaponSlot, pick: Pick)
+               -> Result<(CookId, DropOf), Why> {
+    let Recipe::Ladder(gun) = pick.recipe else { return Err(Why::NoPlace) };
+    let this = Taken { picker: player.id(), slot, pick };
+    let found = CACHE.with(thread, |cache| {
+        let idle = |e: &&Entry| e.recipe == pick.recipe && !native::stray(thread, e.gun.id(), pick.recipe.slot())
+            && matches!(e.at, At::LetGo { .. } | At::Drop(DropOf { lies: Lies::Ended { .. }, .. }));
+        let made = |e: &&Entry| matches!(gun_cook::cooked(thread, e.gun.id()), Cooked::Made { .. });
+        let copies = || cache.iter().flatten().filter(idle);
+        copies().find(|e| e.last == Some(this)).or_else(|| copies().find(made)).or_else(|| copies().next())
+            .and_then(|e| match e.at {
+                At::LetGo { from } | At::Drop(from) => Some((e.gun.id(), from)),
+                _ => None,
+            })
+    });
+    let (id, from) = match found {
+        Some(found) => found,
+        None => {
+            let from = cooked_from(pick.recipe, player).ok_or(Why::NoPlace)?;
+            (ask(player, thread, pick.recipe, At::LetGo { from }).ok_or(Why::Gun(Refused::NotAsked(Refusal::NoTicket)))?, from)
+        }
+    };
+    let mut waited = LADDER_WAITED.get(thread);
+    let Some(last) = waited.get_mut(usize::from(place.get())) else { return Err(Why::NoPlace) };
+    if *last == Some(gun) && !matches!(gun_cook::cooked(thread, id), Cooked::Made { .. }) {
+        return Err(Why::Gun(Refused::Timeout));
+    }
+    match wait_for(thread, id, pick.recipe, Dispatch::Guarded, Deadline::from_now(thread)) {
+        Ok(id) => Ok((id, from)),
+        Err(refused) => {
+            *last = Some(gun);
+            LADDER_WAITED.set(thread, waited);
+            Err(Why::Gun(refused))
+        }
+    }
+}
+
+/// Arms Race's spawn (`arms_race::on_spawn_gun`: base_player::initialize
+/// after setup_from_profile, before it takes slot 7's gun in hand): a place
+/// on a ladder gun's rung respawns holding it ("at respawn he holds his
+/// current rung's gun"). The copy is installed in slot 7 before anything is
+/// in hands ([`Mode::Spawn`]: no weapon call of ours, a spawned gun's state),
+/// and the spawn takes it in hand as the kit's own gun (inventory::action,
+/// set_user, initialize, activate; the spawn's seed). The removal before it
+/// (base_player::remove(1)) let the place's last pick go, so the record has
+/// none: the pick now, the same in every game (the spawn is the respawn
+/// rule's, simulated in every game and again by a rollback).
+pub fn ladder_spawn(player: &Player<'_>, thread: &Thread, gun: LadderGun) {
+    let Some((world, place)) = located(player) else { return };
+    let slot = WeaponSlot::First;
+    let record = record_at(thread, world, place);
+    if record.pick(slot).is_some() || record.pending.is_some() {
+        log(&[Text("place "), Dec(u32::from(place.get())), Text(" at "), Dec(player.time()),
+              Text(" ms: arms race: a spawn whose record still has a pick (no removal before it): its gun left")]);
+        return;
+    }
+    let pick = Pick { taken: Ms(player.time()), recipe: Recipe::Ladder(gun) };
+    let outcome = (|| {
+        let (cook, from) = ladder_copy(player, thread, place, slot, pick)?;
+        let id = RegistryId::reserved(place, Role::Picked(slot));
+        let installed = native::install(player, slot, cook, pick.recipe.slot(), id, Mode::Spawn)
+            .map_err(|f| Why::Install(f.refusal()))?;
+        move_to(thread, cook, |_| At::Held { picker: player.id(), slot, pick, installed, from });
+        mark_held(thread, cook, player.id(), true, slot, pick);
+        update_record(thread, world, place, |r| r.set_pick(slot, Some(Held { pick, own: installed.own_wear() })));
+        Ok::<_, Why>(installed)
+    })();
+    match outcome {
+        Ok(installed) => {
+            log_gun(player, "arms race: installed at the spawn (taken in hand by the spawn)", installed.gun(),
+                    Some(installed.id()), slot, "");
+            log_installed(player, None, &installed);
+        }
+        Err(why) => log(&[Text("place "), Dec(u32::from(place.get())), Text(" at "), Dec(player.time()),
+                          Text(" ms: arms race: the spawn's ladder gun "), Dec(u32::from(gun.get())),
+                          Text(" NOT installed (the kit's own gun in hand), "), Text(why.text())]),
+    }
+}
+
+/// What Arms Race's copies ahead are kept for at a place: the ladder gun its
+/// rung puts in slot 7 (`rung`: None for the kit's own, or the battery), and
+/// the one it may reach soon (`next`: one kill to go on its rung).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LadderPlace {
+    pub place: Place,
+    pub rung: Option<LadderGun>,
+    pub next: Option<LadderGun>,
+}
+
+/// Arms Race's copies ahead (`arms_race::on_after_move`, once a frame,
+/// outside any tick): for each ladder gun at least one copy (its models,
+/// textures and animations loaded before anyone reaches it: from the match's
+/// first frame), and an idle copy for each place that may reach it soon and
+/// for each place on its rung without it in slot 7 (nor pending), so that a
+/// switch or a spawn takes a made copy and never cooks in a tick. Cooked in
+/// the background from the first of `places`' players (every profile holds
+/// the ladder alike). Copies are kept to the match's end (keep and reuse:
+/// one let go is the next place's), the ones never in hands freed then
+/// ([`release_ladder_spares`]).
+pub fn ladder_upkeep(client: &NetworkClient<'_>, thread: &Thread, world: WorldKey, places: &[Option<LadderPlace>]) {
+    let places = || places.iter().flatten();
+    let Some(donor) = places().find_map(|p| client.player(u32::from(p.place.get()))) else { return };
+    let holds = |place: Place, gun: LadderGun| {
+        let record = record_at(thread, world, place);
+        ladder_held(&record) == Some(gun) || record.pending.is_some_and(|p| p.pick.recipe == Recipe::Ladder(gun))
+    };
+    for gun in (1..LadderGun::GUNS).filter_map(LadderGun::new) {
+        let soon = places().filter(|p| p.next == Some(gun)).count();
+        let without = places().filter(|p| p.rung == Some(gun) && !holds(p.place, gun)).count();
+        let wanted = (soon + without).max(1);
+        let recipe = Recipe::Ladder(gun);
+        let (idle, any) = CACHE.with(thread, |cache| {
+            let copies = || cache.iter().flatten().filter(|e| e.recipe == recipe && !native::stray(thread, e.gun.id(), recipe.slot()));
+            (copies().filter(|e| matches!(e.at, At::LetGo { .. } | At::Drop(DropOf { lies: Lies::Ended { .. }, .. }))).count(),
+             copies().count())
+        });
+        // One copy of each gun ever (in hands or not), and the idle ones wanted.
+        let more = if any == 0 { wanted } else { (soon + without).saturating_sub(idle) };
+        for _ in 0..more {
+            let Some(from) = cooked_from(recipe, &donor) else { return };
+            if ask(&donor, thread, recipe, At::LetGo { from }).is_none() {
+                return;
+            }
+        }
+    }
+}
+
+/// The match's end (`game_world.deactivate`): Arms Race's copies never
+/// registered nor in hands (the copies ahead) freed; nothing of the game ever
+/// saw them. The others go with their holders (`on_destroy`).
+pub fn release_ladder_spares(thread: &Thread) {
+    LADDER_WAITED.set(thread, [None; PLACES as usize]);
+    LADDER_SAID.set(thread, [None; PLACES as usize]);
+    release_where(thread, |e| matches!(e.recipe, Recipe::Ladder(_)) && e.history == History::Fresh);
 }
 
 /// The player to cook `recipe` from: its place's player of its kit, its
 /// place in the world or not (a departed donor's: in every game the lookup
 /// by place refuses it), else the place's current one.
+/// An Arms Race ladder gun's is its holder's own profile (every profile holds
+/// the ladder's items alike).
 fn donor<'a>(player: &'a Player<'_>, recipe: Recipe) -> Option<Player<'a>> {
-    player.kit_player(recipe.place, recipe.kit).or_else(|| peer(player, recipe.place))
+    match recipe {
+        Recipe::Kit(g) => player.kit_player(g.place, g.kit).or_else(|| peer(player, g.place)),
+        Recipe::Ladder(_) => Some(*player),
+    }
+}
+
+/// [`donor`] before a world's load, in the client's match: a ladder gun's is
+/// the player of `holder` (the place whose record names it).
+fn donor_in<'a>(client: &'a NetworkClient<'_>, recipe: Recipe, holder: Place) -> Option<Player<'a>> {
+    match recipe {
+        Recipe::Kit(g) => client.kit_player(g.place, g.kit).or_else(|| client.player(u32::from(g.place.get()))),
+        Recipe::Ladder(_) => client.player(u32::from(holder.get()))
+            .or_else(|| client.kit_player(holder, weapon_pickup::Kit::new(0)?)),
+    }
+}
+
+/// The drop a copy cooked for a loaded record (or ahead, Arms Race's) is
+/// said to come from: its recipe's place (a ladder gun's: its donor's), a
+/// drop long ended, never a current one.
+fn cooked_from(recipe: Recipe, donor: &Player<'_>) -> Option<DropOf> {
+    let place = match recipe {
+        Recipe::Kit(g) => g.place,
+        Recipe::Ladder(_) => Place::new(donor.place())?,
+    };
+    Some(DropOf { place, body: donor.id(), life: None, lies: Lies::Ended { at: Ms(0) } })
 }
 
 /// The place's current player, seen from `player`'s world.
@@ -1250,7 +1513,19 @@ fn ask(player: &Player<'_>, thread: &Thread, recipe: Recipe, at: At) -> Option<C
     };
     forget_other_matches(thread, of);
     let memory = gun_cook::memory(thread).map(|(used, _)| used);
-    let gun = match gun_cook::start(player, recipe.kit, recipe.slot) {
+    let started = match recipe {
+        Recipe::Kit(g) => gun_cook::start(player, g.kit, g.slot),
+        // The match's ladder (patch 142's read of the options): the gun's and
+        // its ammunition's items in every profile.
+        Recipe::Ladder(g) => match crate::free_for_all::ladder(thread).and_then(|ladder| {
+            let rung = ladder.gun(srp_validate::arms_race_rule::Gun::new(g.get())?);
+            Some((rung.gun_item, rung.ammo_item))
+        }) {
+            Some((gun, ammo)) => gun_cook::start_ladder(player, gun, ammo),
+            None => Err(Refusal::NoContext),
+        },
+    };
+    let gun = match started {
         Ok(gun) => gun,
         Err(refusal) => {
             log_recipe("FAILED to ask for", recipe, &[Text(": "), Text(refusal.text())]);
@@ -1295,15 +1570,28 @@ enum Dispatch {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Deadline {
     since: u64,
+    cap_ms: u32,
 }
+
+/// How long the 0xE8 handler waits for the Arms Race ladder guns a world to
+/// load names ([`before_world_load`]; a drop's gun: [`WAIT_CAP_MS`]): a late
+/// joiner loads up to 14 guns it has never cooked (`arms-race.md`, "A gun
+/// in the hands"), and a gun not made then is not installed and the world
+/// misread (rev57's crash).
+/// Under the server's 10 s for a silent peer.
+const BEFORE_LOAD_CAP_MS: u32 = 6_000;
 
 impl Deadline {
     fn from_now(thread: &Thread) -> Deadline {
-        Deadline { since: clock::counter(thread) }
+        Deadline { since: clock::counter(thread), cap_ms: WAIT_CAP_MS }
+    }
+
+    fn ladder_before_load(thread: &Thread) -> Deadline {
+        Deadline { since: clock::counter(thread), cap_ms: BEFORE_LOAD_CAP_MS }
     }
 
     fn passed(self, thread: &Thread) -> bool {
-        elapsed_ms(thread, self.since, clock::counter(thread)) >= WAIT_CAP_MS
+        elapsed_ms(thread, self.since, clock::counter(thread)) >= self.cap_ms
     }
 }
 
@@ -1357,7 +1645,7 @@ fn release_where(thread: &Thread, mut gone: impl FnMut(&Entry) -> bool) {
         let taken = CACHE.with(thread, |cache| cache.take(&mut gone));
         match taken {
             Some(entry) => {
-                let address = native::gun_id(thread, entry.gun.id(), entry.recipe.slot).map_or(0, ItemId::address);
+                let address = native::gun_id(thread, entry.gun.id(), entry.recipe.slot()).map_or(0, ItemId::address);
                 log_recipe("freeing the cook of", entry.recipe, &[Text(": gun "), Hex(address),
                     Text(match entry.history {
                         History::Used { .. } => " (was in hands)",
@@ -1402,7 +1690,7 @@ fn log_finished(thread: &Thread) {
                     return None;
                 }
                 let model = matches!(cooked, Cooked::Made { .. })
-                    .then(|| native::gun_box(thread, e.gun.id(), e.recipe.slot)).flatten();
+                    .then(|| native::gun_box(thread, e.gun.id(), e.recipe.slot())).flatten();
                 e.report = Report::Logged { model };
                 Some((e.gun.id(), e.recipe, memory, cooked, model.is_some()))
             })
@@ -1414,7 +1702,7 @@ fn log_finished(thread: &Thread) {
             Cooked::Failed { since, at } => ("FAILED (empty result)", 0, elapsed_ms(thread, since, at)),
             Cooked::Cooking { .. } | Cooked::Gone => ("given back before it was made", 0, 0),
         };
-        let address = native::gun_id(thread, id, recipe.slot).map_or(0, ItemId::address);
+        let address = native::gun_id(thread, id, recipe.slot()).map_or(0, ItemId::address);
         log_recipe("cook of", recipe, &[
             Text(": "), Text(what), Text(", inventory "), Hex(inventory), Text(", gun "), Hex(address), Text(", "), Dec(ms),
             Text(" ms after it was asked for, address space "), Dec(before.unwrap_or(0)), Text(" -> "),
@@ -1709,7 +1997,7 @@ fn dropped(thread: &Thread, world: WorldKey, place: Place, gun: DroppedGun) -> O
     let pose = record.drop.available().and_then(|_| drop_box(thread, place, drop.recipe))
         .and_then(|model| GunPose::at(gun.transform, model));
     SEEN.with(thread, |seen| seen[usize::from(place.get())] = pose.map(|pose| Seen { body, pose }));
-    Some((cook, drop.recipe.slot, body))
+    Some((cook, drop.recipe.slot(), body))
 }
 
 /// The pickup Use would send now: the place whose gun the local player
@@ -1999,7 +2287,7 @@ fn offer(thread: &Thread, viewer: &Player<'_>, world: WorldKey, place: Place, ta
         DropState::None => return Err(Sight::NoDrop),
     };
     // The copy's gun, in its recipe's slot of its cooked inventory.
-    let gun = body_drop(thread, target, recipe).map(|(cook, _)| (cook, recipe.slot))
+    let gun = body_drop(thread, target, recipe).map(|(cook, _)| (cook, recipe.slot()))
         .filter(|&(cook, _)| matches!(gun_cook::cooked(thread, cook), Cooked::Made { .. }));
     let picker = picker_of(viewer, place).ok_or(Sight::NoPicker)?;
     // Not made yet: the rule as for a pistol (the pickup asks it again).
@@ -2175,21 +2463,41 @@ fn pick_text(event: Pickup) -> &'static str {
 
 /// A pick's step: its line in `srp_patches.log` and its crash-report breadcrumb.
 fn log_pick(event: Pickup, player: &Player<'_>, slot: WeaponSlot, pick: Pick, why: &str) {
-    let r = pick.recipe;
+    let (from, kit) = crumb_of(pick.recipe);
     breadcrumbs::record(player.thread(), Crumb::Pickup {
         event,
         place: player.place(),
         slot: slot.slot(),
-        from: r.place.get(),
-        kit: r.kit.get(),
+        from,
+        kit,
         time: player.time(),
     });
     let what = pick_text(event);
+    let [a, b, c, d, e, f] = recipe_pieces(pick.recipe);
     log(&[Text("place "), Dec(u32::from(player.place())), Text(" at "), Dec(player.time()), Text(" ms "), Text(what),
           Text(": slot "), Dec(u32::from(slot.slot())), Text("'s picked gun (taken at "), Dec(pick.taken.0),
-          Text(" ms, the gun of place "), Dec(u32::from(r.place.get())), Text(" kit "), Dec(u32::from(r.kit.get())),
-          Text(" slot "), Dec(u32::from(r.slot.slot())), Text(")"), Text(if why.is_empty() { "" } else { " (" }),
+          Text(" ms, "), a, b, c, d, e, f, Text(")"), Text(if why.is_empty() { "" } else { " (" }),
           Text(why), Text(if why.is_empty() { "" } else { ")" })]);
+}
+
+/// A recipe for the log: `the gun of place P kit K slot S`, or Arms Race's
+/// `the ladder's gun N (its holder's)`.
+fn recipe_pieces(recipe: Recipe) -> [Piece<'static>; 6] {
+    match recipe {
+        Recipe::Kit(g) => [Text("the gun of place "), Dec(u32::from(g.place.get())), Text(" kit "), Dec(u32::from(g.kit.get())),
+                           Text(" slot "), Dec(u32::from(g.slot.slot()))],
+        Recipe::Ladder(g) => [Text("the ladder's gun "), Dec(u32::from(g.get())), Text(" (its holder's)"), Text(""), Text(""),
+                              Text("")],
+    }
+}
+
+/// A recipe in a breadcrumb's two bytes: a kit gun's place and kit, a ladder
+/// gun's index and 3 (no kit's).
+fn crumb_of(recipe: Recipe) -> (u8, u8) {
+    match recipe {
+        Recipe::Kit(g) => (g.place.get(), g.kit.get()),
+        Recipe::Ladder(g) => (g.get(), 3),
+    }
 }
 
 /// D (the owner, 2026-11-01): every picked gun's object address at each
@@ -2204,11 +2512,10 @@ fn log_gun(player: &Player<'_>, what: &str, gun: ItemId, id: Option<RegistryId>,
 
 /// `place P at T ms <what>: slot S's pending gun (...), registry id N`.
 fn log_registered(what: &str, player: &Player<'_>, pending: Pending, registered: Registered) {
-    let r = pending.pick.recipe;
+    let [a, b, c, d, e, f] = recipe_pieces(pending.pick.recipe);
     log(&[Text("place "), Dec(u32::from(player.place())), Text(" at "), Dec(player.time()), Text(" ms "), Text(what),
           Text(": slot "), Dec(u32::from(pending.slot.slot())), Text("'s pending gun (taken at "), Dec(pending.pick.taken.0),
-          Text(" ms, the gun of place "), Dec(u32::from(r.place.get())), Text(" kit "), Dec(u32::from(r.kit.get())),
-          Text(" slot "), Dec(u32::from(r.slot.slot())), Text("), registry id "), Dec(u32::from(registered.id().get()))]);
+          Text(" ms, "), a, b, c, d, e, f, Text("), registry id "), Dec(u32::from(registered.id().get()))]);
 }
 
 /// `parts` as one line `pid P pickup: ...` of `srp_patches.log` (the first
@@ -2277,8 +2584,7 @@ fn log_refill(player: &Player<'_>, c: &native::Crate) {
 }
 
 fn log_recipe(what: &str, recipe: Recipe, rest: &[Piece<'_>]) {
-    log_joined(&[&[Text(what), Text(" the gun of place "), Dec(u32::from(recipe.place.get())), Text(" kit "),
-                   Dec(u32::from(recipe.kit.get())), Text(" slot "), Dec(u32::from(recipe.slot.slot()))], rest]);
+    log_joined(&[&[Text(what), Text(" ")], &recipe_pieces(recipe), rest]);
 }
 
 // ---- a bullet's record (vostok::pickup's "a bullet's record") --------------------------------

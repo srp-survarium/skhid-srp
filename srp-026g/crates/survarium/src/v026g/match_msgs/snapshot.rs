@@ -30,6 +30,7 @@
 use srp_validate::world::freeze::FreezeTag;
 use std::collections::HashMap;
 
+use super::super::arms_race;
 use super::super::catch_battery;
 use super::super::maps::{RuleMode, Sides};
 use srp_validate::world::SpawnHistory;
@@ -1451,6 +1452,8 @@ pub struct Rules {
     pub artefact_hunt: Option<ArtefactHunt>,
     /// Mode 19: Catch the Artifact's rule, as [`catch_battery::read_back`] reads it.
     pub catch_the_battery: Option<catch_battery::Rule>,
+    /// Mode 20: Arms Race's rule, as [`arms_race::read_back`] reads it.
+    pub arms_race: Option<arms_race::Rule>,
     /// One for each roster place.
     pub kills_deaths: Vec<KillsDeaths>,
     /// The blackboard's `team_1_respawn`, `team_2_respawn`: whether each
@@ -1547,8 +1550,15 @@ impl Rules {
                 Some((at, spawns, rule)) => (Some(at), Some(spawns), Some(rule)),
                 None => (None, None, None),
             };
+        // Arms Race's rule, read from its end, and Free for all's spawn history before it.
+        let (arms_race_at, arms_race_spawns, arms_race) =
+            match (game_mode == RuleMode::ArmsRace).then(|| arms_race::read_back(middle)).flatten() {
+                Some((at, spawns, rule)) => (Some(at), Some(spawns), Some(rule)),
+                None => (None, None, None),
+            };
         let free_for_all = match game_mode {
             RuleMode::FreeForAll => middle.len().checked_sub(SpawnHistory::LEN).map(|at| &middle[at..]),
+            RuleMode::ArmsRace => arms_race_spawns,
             _ => catch_battery_spawns,
         }
         .and_then(SpawnHistory::read);
@@ -1573,6 +1583,7 @@ impl Rules {
                 RuleMode::FreeForAll => Some(middle.len().checked_sub(SpawnHistory::LEN)),
                 RuleMode::ArtefactHunt => Some(artefact_hunt_at),
                 RuleMode::CatchTheBattery => Some(catch_the_battery_at),
+                RuleMode::ArmsRace => Some(arms_race_at),
                 RuleMode::Batteries | RuleMode::TimedBatteries => None,
             };
             if let Some(end) = fixed_at {
@@ -1604,6 +1615,7 @@ impl Rules {
             freeze_tag,
             artefact_hunt,
             catch_the_battery,
+            arms_race,
             kills_deaths,
             team_respawn,
         })
@@ -1631,6 +1643,20 @@ impl Rules {
         }
         if let Some(hunt) = &self.artefact_hunt {
             mode_rule.extend(hunt.bytes());
+        }
+        if let Some(rule) = &self.arms_race {
+            let mut size = 0u16;
+            rule.fields(&mut |field| match field.value {
+                srp_validate::arms_race_rule::Value::U8(byte) => {
+                    mode_rule.push(byte);
+                    size += 1;
+                }
+                srp_validate::arms_race_rule::Value::U16(word) => {
+                    mode_rule.extend(word.to_le_bytes());
+                    size += 2;
+                }
+            });
+            mode_rule.extend(size.to_le_bytes());
         }
         // Catch the Artifact's rule is not written: a read keeps the rule, not its bytes
         // ([`catch_battery::read_back`]).
@@ -2867,7 +2893,7 @@ mod tests {
             free_for_all: None,
             freeze_tag: None,
             artefact_hunt: None,
-            catch_the_battery: None,
+            catch_the_battery: None, arms_race: None,
             kills_deaths: vec![KillsDeaths::default(); 2],
             team_respawn: [true, true],
         };
@@ -2897,7 +2923,7 @@ mod tests {
             free_for_all: Some(history),
             freeze_tag: None,
             artefact_hunt: None,
-            catch_the_battery: None,
+            catch_the_battery: None, arms_race: None,
             kills_deaths: vec![KillsDeaths::default(); 2],
             team_respawn: [true, true],
         };
@@ -2933,7 +2959,7 @@ mod tests {
                 free_for_all: None,
                 freeze_tag: None,
                 artefact_hunt: Some(ArtefactHunt::of(&rule)),
-                catch_the_battery: None,
+                catch_the_battery: None, arms_race: None,
                 kills_deaths: vec![KillsDeaths::default(); 2],
                 team_respawn: [true, true],
             };
@@ -2988,7 +3014,7 @@ mod tests {
             timelimit: Timelimit::read(&TIMELIMIT).unwrap(),
             respawn: Some(Respawn { times: vec![], seed: 7, points: vec![[0, 0]; 22] }),
             gather: None, tdm: None, research: None, free_for_all: None,
-            freeze_tag: Some(freeze), artefact_hunt: None, catch_the_battery: None,
+            freeze_tag: Some(freeze), artefact_hunt: None, catch_the_battery: None, arms_race: None,
             kills_deaths: vec![KillsDeaths::default(); 2], team_respawn: [true, true],
         };
         let bytes = rules.to_bytes();
@@ -3213,7 +3239,7 @@ mod tests {
             free_for_all: None,
             freeze_tag: None,
             artefact_hunt: None,
-            catch_the_battery: None,
+            catch_the_battery: None, arms_race: None,
             kills_deaths: vec![KillsDeaths::default(); 2],
             team_respawn: [true, true],
         }

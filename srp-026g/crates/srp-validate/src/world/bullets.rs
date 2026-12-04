@@ -712,6 +712,7 @@ mod tests {
         let kits: [[&[Item]; KITS]; 3] = [[&[]; KITS], [&[]; KITS], [&rifle, &none, &rifle]];
         let inventory = Inventory {
             kits: &kits,
+            ladder: &[],
             body_parts: 1,
         };
         let usable = |kits| Profile {

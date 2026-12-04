@@ -1114,6 +1114,7 @@ files! {
     "modes/10.webp" => "image/webp",
     "modes/11.webp" => "image/webp",
     "modes/12.webp" => "image/webp",
+    "modes/13.webp" => "image/webp",
     "modes/2.webp" => "image/webp",
     "modes/3.webp" => "image/webp",
     "modes/4.webp" => "image/webp",

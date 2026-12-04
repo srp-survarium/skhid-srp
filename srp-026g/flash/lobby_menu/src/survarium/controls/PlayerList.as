@@ -35,6 +35,9 @@ package survarium.controls
       // Catch the Battery (docs/notes/catch-the-battery.md): a row's score is its held seconds,
       // shown m:ss (PlayerListRenderer), and the ranking is the held time's (heldStanding).
       private var _held:Boolean = false;
+      // Arms Race (docs/notes/arms-race.md): a row's score is its kills that count for the ladder, 0 to
+      // 31, shown as they are, and the ranking is theirs, as Catch the Battery's (heldStanding).
+      private var _ladder:Boolean = false;
 
       public var team1:TextField;
       
@@ -103,6 +106,17 @@ package survarium.controls
          _held = value;
       }
 
+      public function get ladder() : Boolean
+      {
+         return this._ladder;
+      }
+
+      // Set before the players (VictoryScreen.setData), with ranked.
+      public function set ladder(value:Boolean) : void
+      {
+         _ladder = value;
+      }
+
       // Catch the Battery's ranking: the held seconds (the rows' score), highest first, then the
       // server's order, which ranks by the held time to the step, kills, score, fewer deaths and
       // the place (`rewards::solo_columns`).
@@ -114,7 +128,7 @@ package survarium.controls
 
       private function standing() : Function
       {
-         return this._held ? PlayerList.heldStanding : PlayerList.byStanding;
+         return this._held || this._ladder ? PlayerList.heldStanding : PlayerList.byStanding;
       }
 
       // The ranking's order, the server's (docs/notes/ffa.md; the halves it sends as teams 0 and 1):

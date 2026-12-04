@@ -460,6 +460,7 @@ impl World {
                 supplies: None,
                 weapons: Vec::new(),
                 held: None,
+                climb: None,
             }],
         };
         let terms = Terms::at(session::v026g::quests::now());
