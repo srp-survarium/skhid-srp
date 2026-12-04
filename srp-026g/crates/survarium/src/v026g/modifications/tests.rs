@@ -14,7 +14,7 @@ fn dict(name: &str) -> u16 {
 #[test]
 fn the_three_files_parse_to_what_the_dump_shows() {
     let data = Modifications::shared();
-    assert_eq!(data.modifications.len(), 158);
+    assert_eq!(data.modifications.len(), 148);
     assert_eq!(data.defects.len(), 20);
     // Sorted by id, each once.
     assert!(
@@ -60,11 +60,12 @@ fn the_three_files_parse_to_what_the_dump_shows() {
     // The last type, 40: the Fringe Settlers' reputation.
     let edge = data.modification(1280).unwrap();
     assert_eq!((edge.kind, edge.drop_weight), (40, 0.0));
-    // 40 types, 1..=40.
+    // 40 types, 1..=40, but reliability's (10, 32), which srp's data lacks.
     let mut kinds: Vec<u8> = data.modifications.iter().map(|m| m.kind).collect();
     kinds.sort_unstable();
     kinds.dedup();
-    assert_eq!(kinds, (1..=40).collect::<Vec<u8>>());
+    let expected: Vec<u8> = (1..=40).filter(|kind| ![10, 32].contains(kind)).collect();
+    assert_eq!(kinds, expected);
 
     let defect = data.defect(3000).unwrap();
     assert_eq!(defect.name, "st_defect_barrel_deformation");
@@ -128,7 +129,7 @@ fn the_item_masks_are_the_configs() {
     // ak_74m: "1111101111110..." and "11111010...": character j is type
     // j + 1.
     let rifle = item_mods(dict("ak_74m")).unwrap();
-    assert_eq!(rifle.modifications, 0b1_1111_1011_1110);
+    assert_eq!(rifle.modifications, 0b1_1011_1011_1110);
     assert_eq!(rifle.defects, 0b1011_1110);
     assert!(!rifle.camo && !rifle.decal);
     // A bolt-action rifle chambers a round (6) and has no rate of fire
@@ -138,7 +139,7 @@ fn the_item_masks_are_the_configs() {
     assert_eq!(rifle.modifications & 0b101_0000, 0b001_0000);
     // A vest: armour and the like, and it takes a camouflage and decals.
     let vest = item_mods(dict("edge_torso_2")).unwrap();
-    assert_eq!(vest.modifications, 0x1_31E7_E000);
+    assert_eq!(vest.modifications, 0x31E7_E000);
     assert!(vest.camo && vest.decal);
     // Nothing for ammo or a camouflage itself.
     assert_eq!(item_mods(dict("ammo_7.62x25")), None);
@@ -301,7 +302,7 @@ fn a_roll_gives_what_the_item_takes() {
         seen.extend(kinds);
     }
     // Types 1..=5, 7..=9 and 12: 11 has no drop weight, 6 is a bolt
-    // action's, 10 (reliability) never rolls (2026-10-23).
+    // action's, 10 (reliability) is gone (2026-12-04).
     assert_eq!(
         seen.into_iter().collect::<Vec<u8>>(),
         [1, 2, 3, 4, 5, 7, 8, 9, 12]
@@ -366,12 +367,10 @@ fn a_reroll_offers_three_other_modifications() {
 
 #[test]
 fn a_reroll_offers_three_on_an_item_of_few_types() {
-    // A backpack takes three types that roll in the data (18, 24, 32; as
-    // Skhid's Marauder backpack and Bandit balaclava take three), and 32 is
-    // reliability, which never rolls (the owner's rule of 2026-10-23): with
-    // one of its own, the replaced one's type and the other are left, two
-    // types, so another strength fills the offer; with two, only the
-    // replaced one's type.
+    // A backpack of the stock data takes two types that roll (18, 24; 32,
+    // reliability, is gone, 2026-12-04): with one of its own, the replaced
+    // one's type and the other are left, two types, so another strength
+    // fills the offer; with two, only the replaced one's type.
     let data = Modifications::shared();
     let backpack = dict("scav_back_1");
     let mut rng = Rng::new(5);
@@ -384,7 +383,6 @@ fn a_reroll_offers_three_on_an_item_of_few_types() {
         assert!(choices[0] != choices[1] && choices[1] != choices[2] && choices[0] != choices[2]);
         for &choice in &choices {
             assert_ne!(choice, 1062);
-            assert_ne!(kind(choice), kind(1201), "reliability");
             assert!(data.fits(backpack, &[], choice));
             kinds_seen.insert(kind(choice));
         }
@@ -393,9 +391,9 @@ fn a_reroll_offers_three_on_an_item_of_few_types() {
         assert_eq!(kinds.len(), 2);
     }
     assert_eq!(kinds_seen, [kind(1062), kind(1120)].into());
-    for held in [&[1062, 1120][..], &[1062, 1120, 1201]] {
+    {
         let choices = data
-            .reroll_choices(backpack, held, 1062, &mut rng)
+            .reroll_choices(backpack, &[1062, 1120], 1062, &mut rng)
             .expect("an offer");
         assert!(
             choices
@@ -519,153 +517,15 @@ fn the_premium_bonuses_are_the_most_their_property_gives() {
     assert!(seen >= premium.len(), "{seen}");
 }
 
-/// The ids of the "reliability" modifications ("Надежность"): those that
-/// change nothing but wear.
-fn reliability_ids(data: &Modifications) -> Vec<u32> {
-    data.modifications
-        .iter()
-        .filter(|row| row.only_changes_wear())
-        .map(|row| row.id)
-        .collect()
-}
-
-/// The owner's rule of 2026-10-23 (docs/notes/no-reliability-roll.md):
-/// which modifications are reliability, by the data.
-#[test]
-fn reliability_is_the_ten_rows_that_only_change_wear() {
-    let data = Modifications::shared();
-    let ids = reliability_ids(data);
-    let expected: Vec<u32> = (1200..=1204).chain(2090..=2094).collect();
-    assert_eq!(ids, expected);
-    for &id in &ids {
-        let row = data.modification(id).unwrap();
-        assert_eq!(row.name, "st_modify_reliability");
-        assert!(row.drop_weight > 0.0 && !row.rolls(), "{id}");
-        assert_eq!(row.lobby_info.len(), 1);
-        assert_eq!(row.lobby_info[0].0, "reliability");
-    }
-    // The lobby names a modification by its property: reliability's (123,
-    // `st_multiplicative_reliability_modifier`, "Reliability" /
-    // "Надійність" / "Надежность") is shown by these ten and no other.
-    let root = ConfigValue::parse(super::super::game_data::file(MODIFICATIONS_PATH)).unwrap();
-    let mut showing = Vec::new();
-    for row in root.req("modifications").unwrap().children() {
-        let id = number(row.req("id").unwrap()).unwrap();
-        let props = row
-            .req("ui_desc")
-            .and_then(|desc| desc.req("props_list"))
-            .unwrap()
-            .children();
-        if props
-            .iter()
-            .any(|prop| prop.i32_at("prop_id").unwrap() == 123)
-        {
-            showing.push(id);
-        }
-    }
-    showing.sort_unstable();
-    assert_eq!(showing, expected);
-    // Only these change wear, and every other row with a drop weight rolls.
-    for row in &data.modifications {
-        let wear = row
-            .modifiers
-            .iter()
-            .any(|modifier| WEAR_PARAMETERS.contains(&modifier.path.as_str()));
-        assert_eq!(wear, ids.contains(&row.id), "{}", row.id);
-        if !ids.contains(&row.id) {
-            assert_eq!(row.rolls(), row.drop_weight > 0.0, "{}", row.id);
-        }
-    }
-}
-
-/// No roll of any item gives reliability: a drop's, an upgrade's (both
-/// [`Modifications::roll`]) and a reroll's offer, whatever the item holds,
-/// reliability included.
-#[test]
-fn no_roll_gives_reliability() {
-    let data = Modifications::shared();
-    let reliability = reliability_ids(data);
-    let mut rng = Rng::new(23);
-    let (mut weapons, mut gear) = (0, 0);
-    for item in all_item_mods() {
-        if item.modifications == 0 {
-            continue;
-        }
-        let dict_id = item.dict_id;
-        let kind = item_params(dict_id).map_or("", |params| params.kind);
-        if is_weapon_kind(kind) {
-            weapons += 1;
-        } else {
-            gear += 1;
-        }
-        // The reliability this item could hold, as one from before.
-        let own: Vec<u32> = reliability
-            .iter()
-            .copied()
-            .filter(|&id| data.fits(dict_id, &[], id))
-            .take(1)
-            .collect();
-        for held in [&[][..], &own] {
-            assert!(
-                data.candidates(dict_id, held)
-                    .iter()
-                    .all(|row| !reliability.contains(&row.id)),
-                "{dict_id}"
-            );
-        }
-        for _ in 0..20 {
-            let rolled = data.roll_for_rarity(dict_id, 3, &mut rng);
-            assert!(
-                rolled.iter().all(|id| !reliability.contains(id)),
-                "{dict_id}"
-            );
-            let mut held = own.clone();
-            if let Some(id) = data.roll(dict_id, &held, &mut rng) {
-                assert!(!reliability.contains(&id), "{dict_id}");
-                held.push(id);
-            }
-            for &replaced in &held {
-                if let Some(choices) = data.reroll_choices(dict_id, &held, replaced, &mut rng) {
-                    for choice in choices {
-                        assert!(!reliability.contains(&choice), "{dict_id}");
-                        assert_ne!(choice, replaced);
-                        let others: Vec<u32> =
-                            held.iter().copied().filter(|&id| id != replaced).collect();
-                        assert!(data.fits(dict_id, &others, choice), "{dict_id}");
-                    }
-                }
-            }
-        }
-    }
-    assert!(
-        weapons >= 50 && gear >= 100,
-        "{weapons} weapons, {gear} gear"
-    );
-
-    // A rifle's reliability rerolls into another, valid modification.
-    let rifle = dict("ak_74m");
-    for _ in 0..200 {
-        let choices = data
-            .reroll_choices(rifle, &[2090, 2000], 2090, &mut rng)
-            .expect("an offer");
-        for choice in choices {
-            assert!(!reliability.contains(&choice));
-            assert!(data.fits(rifle, &[2000], choice));
-        }
-    }
-}
-
-/// The stock data, before the edit lists of release/content.tsv: the items
-/// for which reliability was one of three types that roll (backpacks, masks
-/// and respirators, oxygen packs) have two left, so they reach two
-/// modifications of their own by rolls, and none is left to offer for the
-/// reliability of a full one. No item that took a roll before has none now.
-/// On live, `armor.tsv`'s masks give them a third type
+/// The stock data, before the edit lists of release/content.tsv, without
+/// reliability: the items for which it was one of three types (backpacks,
+/// masks and respirators, oxygen packs) have two left, so they reach two
+/// modifications of their own by rolls. No item that took a roll before has
+/// none now. On live, `armor.tsv`'s masks give them a third type
 /// ([`every_item_rolls_three_types_with_the_tables_masks`]).
 #[test]
 fn items_of_few_types_roll_two() {
     let data = Modifications::shared();
-    let reliability = reliability_ids(data);
     let mut rng = Rng::new(4);
     let mut two = Vec::new();
     for item in all_item_mods() {
@@ -696,31 +556,42 @@ fn items_of_few_types_roll_two() {
     );
     assert!(two.contains(&dict("bandit_026_mask")));
 
-    // A full backpack: its reliability has nothing to turn into, its
-    // others another strength of their own type.
+    // A full backpack: each of its two another strength of its own type.
     let backpack = dict("scav_back_1");
-    let full = [1062, 1120, 1201];
-    assert_eq!(data.reroll_choices(backpack, &full, 1201, &mut rng), None);
-    assert!(data.candidates(backpack, &[1062, 1120]).is_empty());
-    assert_eq!(data.roll(backpack, &[1062, 1120], &mut rng), None);
+    let full = [1062, 1120];
+    assert!(data.candidates(backpack, &full).is_empty());
+    assert_eq!(data.roll(backpack, &full, &mut rng), None);
     let choices = data
         .reroll_choices(backpack, &full, 1120, &mut rng)
         .unwrap();
     for choice in choices {
-        assert!(!reliability.contains(&choice));
         assert_eq!(data.modification(choice).unwrap().kind, 24);
     }
 }
 
-/// The types a roll may give an item with this `available_modifications_mask`
-/// (as bits) that holds nothing: those with a modification that rolls
-/// ([`Modification::rolls`]), less the types of its defaults.
-fn rollable_types(data: &Modifications, mask: u64, defaults: &[u32]) -> u32 {
-    let rolling = data
-        .modifications
+/// The types of `data`'s modifications that roll ([`Modification::rolls`]).
+fn rolling_kinds(data: &Modifications) -> u64 {
+    data.modifications
         .iter()
         .filter(|row| row.rolls())
-        .fold(0_u64, |kinds, row| kinds | 1 << row.kind);
+        .fold(0_u64, |kinds, row| kinds | 1 << row.kind)
+}
+
+/// The types that roll on live: the test archive's and those of the rows the
+/// live edit lists append with a drop weight ([`appended_modifications`]:
+/// back armour, crate refill time and srp's other kinds the stock data lacks).
+fn live_rolling_kinds(data: &Modifications) -> u64 {
+    appended_modifications()
+        .iter()
+        .filter(|(_, row)| row["drop_weight"].as_f64().is_some_and(|weight| weight > 0.0))
+        .map(|(_, row)| row["type_mask"].as_str().unwrap().find('1').unwrap())
+        .fold(rolling_kinds(data), |kinds, kind| kinds | 1 << kind)
+}
+
+/// The types a roll may give an item with this `available_modifications_mask`
+/// (as bits) that holds nothing: those of `rolling`, less the types of its
+/// defaults.
+fn rollable_types(data: &Modifications, rolling: u64, mask: u64, defaults: &[u32]) -> u32 {
     (mask & rolling & !data.kinds_of(defaults.iter().copied())).count_ones()
 }
 
@@ -743,13 +614,12 @@ fn table_masks() -> std::collections::BTreeMap<String, String> {
         .collect()
 }
 
-/// The owner's rule of 2026-10-23 (docs/notes/no-reliability-roll.md): with
+/// The owner's rule of 2026-10-23 (docs/notes/reliability-removed.md): with
 /// reliability out, every item that rolls has at least three types once
 /// `armor.tsv`'s masks are on (masks Armor, oxygen packs Weight limit and
 /// Energy costs, the Pilgrim container Energy costs), so an upgrade is never
-/// refused for nothing to roll and a full item's reliability always has
-/// another type to turn into. The stock test archive's items with the table's
-/// masks laid on.
+/// refused for nothing to roll. The stock test archive's items with the
+/// table's masks laid on.
 #[test]
 fn every_item_rolls_three_types_with_the_tables_masks() {
     let data = Modifications::shared();
@@ -764,6 +634,7 @@ fn every_item_rolls_three_types_with_the_tables_masks() {
             .and_then(|entry| item_params(entry.dict_id))
             .map_or(&[][..], |params| params.default_modifications)
     };
+    let live = live_rolling_kinds(data);
     let mut rolling = 0;
     for entry in &dictionary.items {
         let Some(item) = item_mods(entry.dict_id) else {
@@ -772,7 +643,7 @@ fn every_item_rolls_three_types_with_the_tables_masks() {
         let mask = masks
             .get(&entry.cfg_name)
             .map_or(item.modifications, |mask| bits(mask));
-        let types = rollable_types(data, mask, defaults_of(&entry.cfg_name));
+        let types = rollable_types(data, live, mask, defaults_of(&entry.cfg_name));
         assert!(
             types == 0 || types >= 3,
             "{} rolls {types} types",
@@ -794,7 +665,7 @@ fn every_item_rolls_three_types_with_the_tables_masks() {
         .iter()
         .filter(|(file, _)| !known.contains(file.as_str()) && file.as_str() != unnamed)
     {
-        let types = rollable_types(data, bits(mask), &[]);
+        let types = rollable_types(data, live, bits(mask), &[]);
         assert!(types == 0 || types >= 3, "{file} rolls {types} types");
         packs += 1;
     }
@@ -824,7 +695,7 @@ fn every_item_of_the_built_game_data_rolls_three_types() {
     for item in derive_item_mods(&data, &dictionary).unwrap() {
         let params = params.iter().find(|row| row.dict_id == item.dict_id);
         let defaults = params.map_or(&[][..], |params| params.default_modifications);
-        let types = rollable_types(&table, item.modifications, defaults);
+        let types = rollable_types(&table, rolling_kinds(&table), item.modifications, defaults);
         rolling += usize::from(types > 0);
         if types > 0 && types < 3 {
             let name = &dictionary.item(item.dict_id).unwrap().name;

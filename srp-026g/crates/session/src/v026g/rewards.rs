@@ -868,6 +868,40 @@ pub(crate) fn drop_stale_upgrades(report: &mut MatchReport) -> usize {
     taken
 }
 
+/// The modifications a kept report's items name that the data no longer rolls
+/// for them, as the account load replaces an owned one
+/// (`survarium::v026g::retired_rolls`): a removed grade or a retired kind
+/// becomes its replacement; one of a removed kind (reliability), which the
+/// load draws by the item, leaves the screen. Returns how many changed.
+pub(crate) fn replace_retired_rolls(report: &mut MatchReport) -> usize {
+    use survarium::v026g::modifications::{self, Modifications};
+    use survarium::v026g::retired_rolls;
+    let table = Modifications::shared();
+    let mut changed = 0;
+    let mut replace = |item: &mut lobby::ItemDescr| {
+        let takes = modifications::item_mods(item.dict_id).map_or(0, |mods| mods.modifications);
+        let before = item.modifications.len();
+        item.modifications
+            .retain(|entry| entry.state || !retired_rolls::of_removed_kind(entry.id));
+        changed += before - item.modifications.len();
+        for entry in item.modifications.iter_mut().filter(|entry| !entry.state) {
+            if let Ok(Some(new)) = retired_rolls::replacement(table, takes, entry.id) {
+                entry.id = new;
+                changed += 1;
+            }
+        }
+    };
+    for player in &mut report.players {
+        if let Some(dropped) = &mut player.full.dropped {
+            replace(dropped);
+        }
+        for item in &mut player.body.items {
+            replace(item);
+        }
+    }
+    changed
+}
+
 /// The reports of a repository's rows that read ([`Results::restored`]
 /// keeps those a state lists), for the start's check of what they name
 /// (`super::known`).
@@ -1148,6 +1182,17 @@ impl Results {
                              pair); taken off"
                         );
                         inner.changes.saved.push(match_id);
+                    }
+                    let replaced = replace_retired_rolls(&mut report);
+                    if replaced > 0 {
+                        log::info!(
+                            "The kept report of match {match_id:#x} named {replaced} \
+                             modification(s) the game data no longer rolls; replaced as the \
+                             account load replaces them (retired_rolls)"
+                        );
+                        if !inner.changes.saved.contains(&match_id) {
+                            inner.changes.saved.push(match_id);
+                        }
                     }
                     inner.reports.push_back(Arc::new(report));
                 }

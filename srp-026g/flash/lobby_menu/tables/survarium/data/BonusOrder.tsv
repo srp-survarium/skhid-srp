@@ -59,7 +59,6 @@ lines	2	Dispersion	spread dispersion accuracy
 lines	24	Distance	range distance
 lines	118	Weapon reload speed	reload speed
 lines	119	Chambering time	chambering time bolt
-lines	123	Reliability	reliability jam
 lines	109	Anomaly damage	anomaly damage
 lines	12	Healing	healing
 lines	13	Disinfection	disinfect

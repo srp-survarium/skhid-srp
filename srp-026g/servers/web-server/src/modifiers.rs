@@ -211,10 +211,6 @@ fn kinds() -> &'static [Kind] {
         by_kind
             .into_values()
             .filter_map(|mut rows| {
-                // Reliability: items wear nothing, so it neither rolls nor counts.
-                if rows.iter().all(|row| row.only_changes_wear()) {
-                    return None;
-                }
                 let rolled: Vec<&Modification> =
                     rows.iter().copied().filter(|row| row.rolls()).collect();
                 let source = if rolled.is_empty() {
@@ -536,8 +532,8 @@ pub(crate) fn can_roll(lang: Lang, dict_id: u16) -> Vec<String> {
         .collect()
 }
 
-/// What `dict_id` comes with (its `default_modifications`, but those that
-/// only change wear): each one with the property the lobby prints for it.
+/// What `dict_id` comes with (its `default_modifications`): each one with
+/// the property the lobby prints for it.
 pub(crate) fn built_in(dict_id: u16) -> Vec<(&'static Modification, &'static UiProperty)> {
     let Some(params) = item_params::item_params(dict_id) else {
         return Vec::new();
@@ -547,7 +543,6 @@ pub(crate) fn built_in(dict_id: u16) -> Vec<(&'static Modification, &'static UiP
         .default_modifications
         .iter()
         .filter_map(|&id| Modifications::shared().modification(id))
-        .filter(|modification| !modification.only_changes_wear())
         .filter_map(|modification| {
             Some((modification, properties.get(modification.shown.property)?))
         })
@@ -731,7 +726,7 @@ mod tests {
     }
 
     #[test]
-    fn what_never_rolls_is_built_in_and_reliability_is_left_out() {
+    fn what_never_rolls_is_built_in() {
         // Pocket and artefact slots come with some items only.
         assert!(
             kinds()

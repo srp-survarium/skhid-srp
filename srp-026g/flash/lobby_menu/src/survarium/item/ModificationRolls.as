@@ -19,9 +19,8 @@ package survarium.item
       // By prop_id, the values each kind of modification that shows the property rolls, [[values]] in
       // the order of the kinds, each weakest first as the cards print them: RollKinds, made by the
       // build of the game data the movie ships with by the server's rule (srp-lobby-tables, movie.json
-      // `derived`): every kind of an item's mask that a roll gives, and reliability, which rolled
-      // until 2026-10-23. Made on first use; empty in a build given no tables (a check), where
-      // nothing but a premium bonus is gold.
+      // `derived`): every kind of an item's mask that a roll gives. Made on first use; empty in a
+      // build given no tables (a check), where nothing but a premium bonus is gold.
       private static var byProperty:Object;
 
       private static function kindsShowing(propId:uint) : Array

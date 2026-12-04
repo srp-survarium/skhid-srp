@@ -57,8 +57,9 @@
 //!   `st_craft_message_modifers_count`).
 //! - A roll picks among the modifications of the allowed types the item
 //!   does not hold, by `drop_weight` [LIKELY: the name, and 0.21d's drops
-//!   used the same key so], and [srp, the owner's rule of 2026-10-23]
-//!   never one that only changes wear (reliability: items wear nothing).
+//!   used the same key so]. Reliability (types 10 and 32, which changed only
+//!   wear) is gone from srp's data and from every item's mask (the owner,
+//!   2026-12-04; [`super::retired_rolls::REMOVED_KINDS`]).
 //! - `type_requirements_mask` equals `type_mask` in every row; it is not
 //!   used.
 //! - A defect needs its type in the item's `available_defects_mask` and,
@@ -217,35 +218,12 @@ pub struct Shown {
     pub icon: u32,
 }
 
-/// The item parameters of its wear: what a "reliability" modification
-/// changes, and nothing else does.
-pub const WEAR_PARAMETERS: [&str; 3] = [
-    "parameters/degrade_per_match",
-    "parameters/degrade_per_use",
-    "parameters/degrade_per_death",
-];
-
 impl Modification {
-    /// It changes nothing but the item's wear ([`WEAR_PARAMETERS`]): the
-    /// "reliability" ones ("Надежность", the lobby's property 123,
-    /// `st_multiplicative_reliability_modifier`), 1200..=1204 on gear and
-    /// 2090..=2094 on weapons in the game's data.
-    pub fn only_changes_wear(&self) -> bool {
-        !self.modifiers.is_empty()
-            && self
-                .modifiers
-                .iter()
-                .all(|modifier| WEAR_PARAMETERS.contains(&modifier.path.as_str()))
-    }
-
-    /// A roll may give it: it has a drop weight, and it is not one that
-    /// only changes wear ([srp, the owner's rule of 2026-10-23]: items wear
-    /// nothing since #35, so a reliability modification would be a roll
-    /// wasted; `docs/notes/no-reliability-roll.md`). Every roll (a drop, an
+    /// A roll may give it: it has a drop weight. Every roll (a drop, an
     /// upgrade, a reroll's offer) picks from [`Modifications::candidates`],
     /// which asks this.
     pub fn rolls(&self) -> bool {
-        self.drop_weight > 0.0 && !self.only_changes_wear()
+        self.drop_weight > 0.0
     }
 }
 
@@ -724,7 +702,7 @@ impl Modifications {
 
     /// The modifications a roll for `dict_id` picks among: of the types
     /// the item takes and holds none of (`held` and its defaults), with a
-    /// drop weight, and none that only changes wear ([`Modification::rolls`]).
+    /// drop weight ([`Modification::rolls`]).
     /// The one pool of every roll: [`Self::roll`] (drops, upgrades) and
     /// [`Self::reroll_choices`].
     pub fn candidates(&self, dict_id: u16, held: &[u32]) -> Vec<&Modification> {
@@ -785,11 +763,9 @@ impl Modifications {
     /// while there are, then other strengths of the types offered (an item
     /// that takes few types, as a backpack or a balaclava with one
     /// modification, has only two types left). `None` when the item has not
-    /// three modifications to offer [srp: the lobby's window shows three]:
-    /// an item whose types besides reliability are all held has none for its
-    /// reliability (reliability never rolls, [`Modification::rolls`]). On
-    /// live data every item rolls three types or more (`armor.tsv`'s masks),
-    /// so a full item always has one.
+    /// three modifications to offer [srp: the lobby's window shows three].
+    /// On live data every item rolls three types or more (`armor.tsv`'s
+    /// masks).
     pub fn reroll_choices(
         &self,
         dict_id: u16,
@@ -890,8 +866,7 @@ impl Modifications {
 /// - `ItemRolls.tsv`: a row an item that rolls anything, its `dict_id` and
 ///   its kinds (`type_mask`), in the kinds' order;
 /// - `RollKinds.tsv`: a row a kind of some item's mask with modifications of
-///   a drop weight (those a roll gives, and reliability, which rolled until
-///   2026-10-23 and items still hold), the property its line shows, its icon
+///   a drop weight (those a roll gives), the property its line shows, its icon
 ///   (`ui_desc.icon`) and those modifications' values as the cards print
 ///   them (`ui_desc.props_list`), the most common (the weakest) first. The
 ///   lobby's possible bonuses read the kinds of `ItemRolls`; its gold for the
