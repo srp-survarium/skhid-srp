@@ -260,15 +260,18 @@ pub struct Replaced {
     pub new: u32,
 }
 
-/// Replaces each rolled modification an owned item holds of a type its mask
-/// no longer takes by the same grade of the type
+/// Replaces each own modification of an owned item the data no longer rolls
+/// for it ([`retired_rolls::replacement`]): a removed grade by its kept row
+/// ([`retired_rolls::REMOVED`]), then a rolled one of a type its mask no
+/// longer takes by the same grade of the type
 /// [`retired_rolls::REPLACEMENTS`] names, wherever the item names it: its own
 /// modifications, the one changed last and a waiting change's offer. Its
-/// defaults and every other modification stay. Run at each load, before
-/// the repairs (`GameAccounts::with_repository`); an item it changed holds
-/// only types it rolls, so a second run changes nothing. Returns each own
-/// modification replaced; a type with no replacement is an error naming the
-/// item (its id), and srp does not start.
+/// defaults, its defects and every other modification stay. Run at each
+/// load, before the repairs (`GameAccounts::with_repository`), which drop an
+/// id the data lacks; an item it changed holds only rows of types it rolls,
+/// so a second run changes nothing. Returns each own modification replaced;
+/// an id in no row and not removed, or a type with no replacement, is an
+/// error naming the item (its id), and srp does not start.
 pub fn replace_retired_rolls(
     account: &mut Account,
 ) -> Result<Vec<Replaced>, (u32, retired_rolls::Unreplaced)> {

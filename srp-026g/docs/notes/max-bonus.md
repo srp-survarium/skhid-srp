@@ -14,13 +14,15 @@ hover); the values, `RollKinds`, made at the build. The check of the premium bon
 
 ## What "max" is
 
-- Each bonus type rolls five strengths, ids `xxx0`..`xxx4`, drop weights 10, 8, 6.4, 5.12, 4.096
-  ([items.md](items.md) §1). **The max is the strongest, `xxx4`.** For example, damage (2000..2004)
-  +1..+5 %, so +5 % is gold; armour (1000..1004) +3, +3, +4, +4, +5 (the owner, 2026-12-04; were +2, +3, +4, +5, +8), so +5 is gold.
+- Each bonus type rolls three strengths (the owner, 2026-12-04; five, `xxx0`..`xxx4` at 10, 8, 6.4,
+  5.12, 4.096, until then): its three highest distinct values, ids kept, drop weights 10, 8, 6.4
+  (`scripts/content-edit/three-grades-1.json`; [items.md](items.md) §1). **The max is the strongest,
+  `xxx4`.** For example, damage (2002..2004) +3..+5 %, so +5 % is gold; armour (1001, 1003, 1004)
+  +3, +4, +5, so +5 is gold.
 - An item's mask picks the types it takes, never the strengths: any item that takes a type rolls
-  all five. So the max does not depend on the item, its kind or its level.
+  all three. So the max does not depend on the item, its kind or its level.
 - Types that share a property (weight, aim time, reliability, recoil, reload, anomaly armour) roll
-  the same five values.
+  the same values (three; reliability, which rolls nothing, five).
 - Only bonuses that roll: drop weight above 0, a type some item takes (reliability too, which no
   longer rolls but items hold). The rest stay green: pockets, slots, ammo bags.
 - **A booster's bonuses are gold** (owner 2026-11-06: "new bonuses we added to boosters should be

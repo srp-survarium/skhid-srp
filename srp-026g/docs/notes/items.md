@@ -23,7 +23,8 @@ PROVEN by the data:
 
 - A modification's `type_mask` (41 characters) has one character set: its
   **type**, 1..=40. Five strengths share a type (ids `xxx0`..`xxx4`) with
-  `drop_weight` 10, 8, 6.4, 5.12, 4.096. `type_requirements_mask` equals
+  `drop_weight` 10, 8, 6.4, 5.12, 4.096 (srp: three since 2026-12-04, the
+  three highest distinct values, ids kept, at 10, 8, 6.4; `max-bonus.md`). `type_requirements_mask` equals
   `type_mask` in every row.
 - **An item's mask is one character shorter: its character `j` is type
   `j + 1`.** Only so do bolt-action rifles (`1110111…`) get "chamber a
