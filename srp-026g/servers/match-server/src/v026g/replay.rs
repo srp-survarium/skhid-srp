@@ -66,7 +66,7 @@ pub fn replays_from_env() -> Replays {
 /// The replays of these settings (`None`: off), with the recordings'
 /// minimum of players of the environment (`SRP_RECORD_MIN_PLAYERS`).
 pub fn replays_of(settings: Option<ReplaySettings>) -> Replays {
-    let min_players = record::RecordSettings::from_env().map_or(6, |record| record.min_players);
+    let min_players = record::RecordSettings::from_env().map_or(record::MIN_PLAYERS, |record| record.min_players);
     if let Some(settings) = &settings {
         log::info!(
             "Replays: made in {} from the recordings of {}, with the modes of the game data; \

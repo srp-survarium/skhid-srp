@@ -313,7 +313,18 @@ impl GameAccounts {
     /// `SRP_DATA_DIR`, or in memory with `SRP_DB=off`.
     pub fn from_env() -> Result<Self, PersistError> {
         match SqliteGameRepository::from_env()? {
-            Some(repository) => Self::with_repository(Box::new(repository)),
+            Some(mut repository) => {
+                if let Some(recount) = repository.recount_few_players_once()? {
+                    log::info!(
+                        "Match history: the public matches of 2 to 5 accounts written before \
+                         2 were enough are counted again, once: {} counted, {} left out (under \
+                         5 minutes, or no numbers)",
+                        recount.counted,
+                        recount.left
+                    );
+                }
+                Self::with_repository(Box::new(repository))
+            }
             None => Ok(Self::new()),
         }
     }
