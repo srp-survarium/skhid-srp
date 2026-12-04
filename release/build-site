@@ -140,7 +140,7 @@ kept=$cache/site/$key built_now=1
 if [[ -n $key && -f $kept/SHA256SUMS ]] && (cd "$kept" && sha256sum --quiet --strict -c SHA256SUMS >/dev/null 2>&1); then
     for page in "${pages[@]}"; do
         rm -rf "${tree:?}/$site/$page"
-        cp -a "$kept/$page" "$tree/$site/$page"
+        if [[ -d $kept/$page ]]; then cp -a "$kept/$page" "$tree/$site/$page"; fi
     done
     touch "$kept"
     built_now=0
@@ -169,8 +169,11 @@ done
 if ((built_now)) && [[ -n $key ]]; then
     rm -rf "$kept.part"
     mkdir -p "$kept.part"
-    for page in "${pages[@]}"; do cp -a "$tree/$site/$page" "$kept.part/$page"; done
-    (cd "$kept.part" && find "${pages[@]}" -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum >SHA256SUMS)
+    for page in "${pages[@]}"; do
+        if [[ -d $tree/$site/$page ]]; then cp -a "$tree/$site/$page" "$kept.part/$page"; fi
+    done
+    (cd "$kept.part" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum) >"$work/sums"
+    mv "$work/sums" "$kept.part/SHA256SUMS"
     rm -rf "$kept" && mv "$kept.part" "$kept"
     find "$cache/site" -mindepth 1 -maxdepth 1 -type d ! -name '*.part' -printf '%T@ %p\n' | sort -rn | tail -n +5 |
         while read -r _ old; do rm -rf "$old"; done
