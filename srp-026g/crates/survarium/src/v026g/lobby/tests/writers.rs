@@ -5,6 +5,7 @@ use std::num::NonZeroU16;
 use super::super::*;
 use super::{assert_bytes, bytes, h};
 use crate::v026g::lobby::client_model::{Client, Decoded};
+use crate::v026g::modifications::RerollChoices;
 use crate::v026g::prices::PriceItem;
 use crate::v026g::skills::MODIFIERS;
 use crate::v026g::dictionary::MapId;
@@ -823,8 +824,13 @@ fn inventory_action_answers() {
         "83 46 06 01000000 02000000 03000000 01 04000000 05000000",
     );
     assert_bytes(
-        &permitted_reroll_result(1, [2, 3, 4], 5),
+        &permitted_reroll_result(1, RerollChoices::new(&[2, 3, 4]).unwrap(), 5),
         "83 46 07 01000000 02000000 03000000 04000000 05000000",
+    );
+    // Fewer than three: -1 in the places left, which the client skips.
+    assert_bytes(
+        &permitted_reroll_result(1, RerollChoices::new(&[2, 3]).unwrap(), 5),
+        "83 46 07 01000000 02000000 03000000 FFFFFFFF 05000000",
     );
     assert_bytes(
         &permitted_modifier_chosen(1, 2, 3, [4, 5, 6]),

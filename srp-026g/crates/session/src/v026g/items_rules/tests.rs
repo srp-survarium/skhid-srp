@@ -890,7 +890,7 @@ fn a_modification_is_changed_for_one_of_three() {
     assert_eq!(rolled.reroll_seconds, 0);
     assert_eq!(account.generic_money, 1_000_000 - ak_reroll());
     let table = Modifications::shared();
-    for &choice in &rolled.choices {
+    for &choice in rolled.choices.ids() {
         assert!(table.fits(dict("ak_74m"), &[2010], choice));
         assert_ne!(choice, 2000);
     }
@@ -907,7 +907,7 @@ fn a_modification_is_changed_for_one_of_three() {
     let message = lobby::permitted_reroll_result(rifle, rolled.choices, rolled.reroll_seconds);
     let mut expected = vec![0x83, 0x46, 0x07];
     expected.extend(rifle.to_le_bytes());
-    for choice in rolled.choices {
+    for &choice in rolled.choices.ids() {
         expected.extend(choice.to_le_bytes());
     }
     expected.extend([0, 0, 0, 0]);
@@ -936,20 +936,20 @@ fn a_modification_is_changed_for_one_of_three() {
     );
     let chosen = choose_modifier(&mut account, rifle, 2000, 1).unwrap();
     assert_eq!(chosen.old_modification, 2000);
-    assert_eq!(chosen.new_modification, rolled.choices[1]);
+    assert_eq!(chosen.new_modification, rolled.choices.ids()[1]);
     // The next change costs the same (the owner's rule of 2026-10-25).
     assert_eq!(
         chosen.window,
         RerollWindow {
             item_id: rifle,
             cost: ak_reroll(),
-            changed: Some((rolled.choices[1], 0)),
+            changed: Some((rolled.choices.ids()[1], 0)),
             offer: None
         }
     );
     let item = account.item(rifle).unwrap();
     // In the old one's place.
-    assert_eq!(own_modifications(item), [rolled.choices[1], 2010]);
+    assert_eq!(own_modifications(item), [rolled.choices.ids()[1], 2010]);
     assert_eq!(item.reroll.offer, None);
     let message =
         lobby::permitted_modifier_chosen(rifle, 2000, chosen.new_modification, [ak_reroll(), 0, 0]);
@@ -1081,10 +1081,10 @@ fn a_change_may_be_given_up_for_the_old_one() {
     let rolled = reroll(&mut account, rifle, 2000, &mut rng).unwrap();
     assert_eq!(rolled.paid, ak_reroll());
     let chosen = choose_modifier(&mut account, rifle, 2000, 2).unwrap();
-    assert_eq!(chosen.new_modification, rolled.choices[2]);
+    assert_eq!(chosen.new_modification, rolled.choices.ids()[2]);
     assert_eq!(
         own_modifications(account.item(rifle).unwrap()),
-        [rolled.choices[2], 2010]
+        [rolled.choices.ids()[2], 2010]
     );
     assert_eq!(account.generic_money, paid - ak_reroll());
 }
@@ -1108,7 +1108,7 @@ fn every_modification_of_an_item_may_be_changed() {
             .into_iter()
             .filter(|&id| id != old)
             .collect();
-        for &offered in &rolled.choices {
+        for &offered in rolled.choices.ids() {
             assert!(table.fits(dict("ak_74m"), &others, offered));
             assert_ne!(offered, old);
         }
@@ -1172,10 +1172,10 @@ fn every_modification_of_an_item_may_be_changed() {
         Err(ItemError::Reroll("another modification is being changed"))
     );
     let chosen = choose_modifier(&mut account, rifle, first, 2).unwrap();
-    assert_eq!(chosen.new_modification, rolled.choices[2]);
+    assert_eq!(chosen.new_modification, rolled.choices.ids()[2]);
     assert_eq!(
         own_modifications(account.item(rifle).unwrap()),
-        [rolled.choices[2], second, 2020]
+        [rolled.choices.ids()[2], second, 2020]
     );
     assert_eq!(chosen.window.cost, ak_reroll());
 
@@ -1184,7 +1184,7 @@ fn every_modification_of_an_item_may_be_changed() {
     assert_eq!(
         item.reroll,
         Reroll {
-            modification: rolled.choices[2],
+            modification: rolled.choices.ids()[2],
             offer: None
         }
     );
@@ -1592,7 +1592,7 @@ fn a_reroll_never_offers_reliability_and_changes_it() {
         let before = holdings(&account);
         let rolled = reroll(&mut account, rifle, 2093, &mut rng).unwrap();
         assert_eq!(rolled.paid, ak_reroll());
-        for &choice in &rolled.choices {
+        for &choice in rolled.choices.ids() {
             assert!(!is_reliability(choice), "{choice}");
             assert!(table.fits(dict("ak_74m"), &[2000], choice));
         }
@@ -1602,7 +1602,7 @@ fn a_reroll_never_offers_reliability_and_changes_it() {
             &account,
         );
         let chosen = choose_modifier(&mut account, rifle, 2093, (seed % 3) as u32).unwrap();
-        assert_eq!(chosen.new_modification, rolled.choices[(seed % 3) as usize]);
+        assert_eq!(chosen.new_modification, rolled.choices.ids()[(seed % 3) as usize]);
         assert_eq!(
             own_modifications(account.item(rifle).unwrap()),
             [chosen.new_modification, 2000]
@@ -1610,7 +1610,7 @@ fn a_reroll_never_offers_reliability_and_changes_it() {
         assert_eq!(holdings(&account), (before.0 - ak_reroll(), before.1));
         // Another of its modifications: never reliability either.
         let rolled = reroll(&mut account, rifle, 2000, &mut rng).unwrap();
-        assert!(rolled.choices.iter().all(|&choice| !is_reliability(choice)));
+        assert!(rolled.choices.ids().iter().all(|&choice| !is_reliability(choice)));
     }
     // A full backpack of the stock data: its reliability has nothing to turn
     // into (its two other types are held): refused, nothing paid or changed.
@@ -1624,9 +1624,84 @@ fn a_reroll_never_offers_reliability_and_changes_it() {
     assert_eq!(account, before);
     // Its others are offered other strengths of their own type.
     let rolled = reroll(&mut account, backpack, 1120, &mut Rng::new(3)).unwrap();
-    assert!(rolled.choices.iter().all(|&choice| {
+    assert!(rolled.choices.ids().iter().all(|&choice| {
         !is_reliability(choice) && table.modification(choice).unwrap().kind == 24
     }));
+}
+
+/// The owner, 2026-12-04: with three grades a type (live since
+/// `three-grades-1.json`; here the test data, each type of five less its
+/// two lowest), a helmet that holds all three of its types has two to offer
+/// in place of one. Both are offered for the usual price; the client takes
+/// the offer of two; a choice takes one of the two, a third place is none,
+/// and Cancel keeps the old one. A rifle holding three of its many types is
+/// offered three.
+#[test]
+fn a_reroll_offers_two_when_the_item_has_two() {
+    let mut table = Modifications::shared().clone();
+    let removed: Vec<u32> = (0..64)
+        .flat_map(|kind| {
+            let grades: Vec<u32> = table
+                .modifications
+                .iter()
+                .filter(|row| row.kind == kind && row.drop_weight > 0.0)
+                .map(|row| row.id)
+                .collect();
+            if grades.len() == 5 { grades[..2].to_vec() } else { Vec::new() }
+        })
+        .collect();
+    table.modifications.retain(|row| !removed.contains(&row.id));
+    let helmet_dict = dict("edge_helmet_5");
+    let mut held: Vec<u32> = Vec::new();
+    for row in table.candidates(helmet_dict, &[]) {
+        let kind = |id: u32| table.modification(id).unwrap().kind;
+        if held.iter().all(|&id| kind(id) != row.kind) {
+            held.push(row.id);
+        }
+    }
+    assert_eq!(held.len(), 3, "{held:?}");
+
+    let mut account = rich();
+    let helmet = give(&mut account, "edge_helmet_5", &held);
+    let mut client = client_of(&account);
+    let money = account.generic_money;
+    let mut rng = Rng::new(9);
+    let rolled = reroll_by(&table, &mut account, helmet, held[0], &mut rng).unwrap();
+    assert_eq!(rolled.choices.ids().len(), 2, "{:?}", rolled.choices);
+    for &choice in rolled.choices.ids() {
+        assert_ne!(choice, held[0]);
+        let kind = |id: u32| table.modification(id).unwrap().kind;
+        assert_eq!(kind(choice), kind(held[0]));
+    }
+    let price = table.reroll.price(item_level(helmet_dict));
+    assert_eq!(rolled.paid, price);
+    assert_eq!(account.generic_money, money - price);
+    takes(
+        &mut client,
+        &lobby::permitted_reroll_result(helmet, rolled.choices, rolled.reroll_seconds),
+        &account,
+    );
+    assert_eq!(reroll_window(&account, helmet).unwrap().offer, Some(rolled.choices));
+    assert_eq!(
+        choose_modifier(&mut account, helmet, held[0], 2),
+        Err(ItemError::Reroll("no such choice"))
+    );
+    let chosen = choose_modifier(&mut account, helmet, held[0], 1).unwrap();
+    assert_eq!(chosen.new_modification, rolled.choices.ids()[1]);
+    assert_eq!(
+        own_modifications(account.item(helmet).unwrap()),
+        [rolled.choices.ids()[1], held[1], held[2]]
+    );
+    // Another of its types, kept by Cancel.
+    let rolled = reroll_by(&table, &mut account, helmet, held[2], &mut rng).unwrap();
+    assert_eq!(rolled.choices.ids().len(), 2);
+    let kept = choose_modifier(&mut account, helmet, held[2], KEEP_OLD_MODIFICATION).unwrap();
+    assert_eq!(kept.new_modification, held[2]);
+    assert_eq!(account.generic_money, money - 2 * price);
+
+    let rifle = give(&mut account, "ak_74m", &[2002, 2012, 2022]);
+    let rolled = reroll_by(&table, &mut account, rifle, 2012, &mut rng).unwrap();
+    assert_eq!(rolled.choices.ids().len(), 3);
 }
 
 /// A drop's modifications are never reliability; an item of few types
@@ -1672,7 +1747,7 @@ fn a_loaded_item_is_made_safe() {
     ];
     item.reroll = Reroll {
         modification: 2000,
-        offer: Some((2000, [1, 2, 3])),
+        offer: Some((2000, RerollChoices::new(&[1, 2, 3]).unwrap())),
     };
     // A camouflage in a decal's slot, two in one slot, and a rifle.
     let camo_dict = u32::from(dict("camo_city"));
@@ -1833,16 +1908,16 @@ fn the_silver_bonus_of_a_golden_weapon_rerolls_like_any_modification() {
     let rolled = reroll(&mut account, rifle, SILVER, &mut rng).unwrap();
     // Three of the plain weapon's, none of them the silver bonus (it never
     // rolls: drop weight 0).
-    for choice in rolled.choices {
+    for &choice in rolled.choices.ids() {
         assert_ne!(choice, SILVER);
         assert!(table.fits(dict("ak_74n"), &[], choice), "{choice}");
     }
     let message = lobby::permitted_reroll_result(rifle, rolled.choices, rolled.reroll_seconds);
     takes(&mut client, &message, &account);
     let chosen = choose_modifier(&mut account, rifle, SILVER, 2).unwrap();
-    assert_eq!(chosen.new_modification, rolled.choices[2]);
+    assert_eq!(chosen.new_modification, rolled.choices.ids()[2]);
     let item = account.item(rifle).unwrap();
-    assert_eq!(own_modifications(item), [rolled.choices[2]]);
+    assert_eq!(own_modifications(item), [rolled.choices.ids()[2]]);
     // And without it, no more silver.
     assert_eq!(table.bonuses(item.dict_id, &item.modifications).money, 0.0);
 }
@@ -1940,7 +2015,7 @@ fn a_premium_armour_piece_is_upgraded_and_rerolled_like_its_plain_piece() {
     // piece's offered, never a premium bonus (drop weight 0).
     let mut client = client_of(&account);
     let rolled = reroll(&mut account, legs, BM_REPUTATION, &mut rng).unwrap();
-    for choice in rolled.choices {
+    for &choice in rolled.choices.ids() {
         assert!(choice != EXPERIENCE && choice != BM_REPUTATION);
         assert!(table.fits(plain, &[], choice), "{choice}");
     }
@@ -1948,7 +2023,7 @@ fn a_premium_armour_piece_is_upgraded_and_rerolled_like_its_plain_piece() {
     takes(&mut client, &message, &account);
     choose_modifier(&mut account, legs, BM_REPUTATION, 0).unwrap();
     let item = account.item(legs).unwrap();
-    assert_eq!(own_modifications(item), [EXPERIENCE, rolled.choices[0]]);
+    assert_eq!(own_modifications(item), [EXPERIENCE, rolled.choices.ids()[0]]);
     assert_eq!(
         table.bonuses(item.dict_id, &item.modifications).reputation[1],
         0.0

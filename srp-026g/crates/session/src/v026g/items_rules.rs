@@ -59,7 +59,8 @@
 //!   the item's own modifications may be changed, each any number of
 //!   times; the one changed last is only marked in the window
 //!   (`docs/notes/reroll-keep-old.md`). A change offers
-//!   three modifications and the player takes one
+//!   three modifications (fewer when the item has fewer to offer, the
+//!   owner 2026-12-04) and the player takes one
 //!   (`MessageRerollItem`: the window can not be closed before), or
 //!   [srp, the owner's rule of 2026-10-21] keeps the old one: the window's
 //!   Cancel button (`docs/notes/reroll-keep-old.md`). [srp, the
@@ -71,7 +72,7 @@
 //!   made (`docs/notes/flat-reroll.md`,
 //!   [`Reroll::price`](survarium::v026g::modifications::Reroll::price)).
 //!   [the owner, 2026-11-08] Silver only: the game's gold price in silver.
-//!   [srp] The payment is taken when the three are offered, whatever is
+//!   [srp] The payment is taken when they are offered, whatever is
 //!   chosen; until the choice the item keeps the old one, and an offer not
 //!   answered (the client went away, a restart: it is saved) is kept and
 //!   shown again, with nothing more to pay.
@@ -121,7 +122,7 @@ use survarium::v026g::golden;
 use survarium::v026g::item_params::item_params;
 use survarium::v026g::lobby::requests::KEEP_OLD_MODIFICATION;
 use survarium::v026g::lobby::{Crafted, limits};
-use survarium::v026g::modifications::{self, Bonuses, MAX_RANK, Modifications};
+use survarium::v026g::modifications::{self, Bonuses, MAX_RANK, Modifications, RerollChoices};
 use survarium::v026g::retired_rolls;
 use survarium::v026g::scopes::{SCOPE_CATEGORY, SCOPE_SLOT};
 use survarium::v026g::weapon_kit;
@@ -295,9 +296,17 @@ pub fn replace_retired_rolls(
             swap(&mut item.reroll.modification)?;
         }
         if let Some((replaced_id, choices)) = &mut item.reroll.offer {
-            for id in std::iter::once(replaced_id).chain(choices.iter_mut()) {
-                swap(id)?;
+            swap(replaced_id)?;
+            // Two removed grades become one kept row: offered once.
+            let mut ids = Vec::new();
+            for &choice in choices.ids() {
+                let mut id = choice;
+                swap(&mut id)?;
+                if !ids.contains(&id) {
+                    ids.push(id);
+                }
             }
+            *choices = RerollChoices::new(&ids).expect("as many as before or fewer, none twice");
         }
     }
     Ok(replaced)
@@ -360,8 +369,8 @@ pub fn make_safe_with(item: &mut Item, modules: &Modules) {
     });
     let held = own_modifications(item);
     if let Some((replaced, choices)) = item.reroll.offer {
-        let good =
-            held.contains(&replaced) && choices.iter().all(|&choice| table.is_known(choice, false));
+        let good = held.contains(&replaced)
+            && choices.ids().iter().all(|&choice| table.is_known(choice, false));
         if !good {
             item.reroll.offer = None;
         }
@@ -713,7 +722,7 @@ pub struct RerollWindow {
     /// silver pays again, always 0 now.
     pub changed: Option<(u32, u32)>,
     /// A paid change that waits for its choice (`83 46 07` again).
-    pub offer: Option<[u32; 3]>,
+    pub offer: Option<RerollChoices>,
 }
 
 fn window_of(item: &Item) -> RerollWindow {
@@ -738,12 +747,12 @@ pub fn reroll_window(account: &Account, item_id: u32) -> Result<RerollWindow, It
 /// What a reroll did (`83 46 07`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rerolled {
-    pub choices: [u32; 3],
+    pub choices: RerollChoices,
     /// The item's `reroll_time` for the client: always 0 (no wait).
     pub reroll_seconds: u32,
     /// The silver taken: 0 for an offer made before and shown again.
     pub paid: u32,
-    /// The modification the three are offered for: the one asked for, or
+    /// The modification they are offered for: the one asked for, or
     /// the pending offer's when it is shown again.
     pub replaced: u32,
     /// The pending offer shown again (nothing was rolled or taken).
@@ -752,8 +761,21 @@ pub struct Rerolled {
 
 /// `46 07 <item> <modification>`: change `modification` of the
 /// item, any of its own (the one changed before locks nothing: the
-/// owner's rule of 2026-10-22); three are offered in its place.
+/// owner's rule of 2026-10-22); up to three are offered in its place
+/// ([`Modifications::reroll_choices`]), and with none to offer it is
+/// refused and nothing is paid.
 pub fn reroll(
+    account: &mut Account,
+    item_id: u32,
+    modification: u32,
+    rng: &mut Rng,
+) -> Result<Rerolled, ItemError> {
+    reroll_by(Modifications::shared(), account, item_id, modification, rng)
+}
+
+/// [`reroll`] by the modifications `table`.
+fn reroll_by(
+    table: &Modifications,
     account: &mut Account,
     item_id: u32,
     modification: u32,
@@ -763,7 +785,7 @@ pub fn reroll(
         .item(item_id)
         .ok_or(ItemError::Reroll("no such item"))?;
     if let Some((replaced, choices)) = item.reroll.offer {
-        // Paid for and not chosen yet: the same three, whichever
+        // Paid for and not chosen yet: the same ones, whichever
         // modification is named.
         return Ok(Rerolled {
             choices,
@@ -780,7 +802,6 @@ pub fn reroll(
     if !held.contains(&modification) {
         return Err(ItemError::Reroll("the item has no such modification"));
     }
-    let table = Modifications::shared();
     let price = table.reroll.price(item_level(item.dict_id));
     if price > account.generic_money {
         return Err(ItemError::NotEnoughMoney);
@@ -811,7 +832,7 @@ pub struct Chosen {
     pub window: RerollWindow,
 }
 
-/// `46 08 <item> <old modification> <choice>`: take one of the three
+/// `46 08 <item> <old modification> <choice>`: take one of those
 /// offered; `choice` is its place among them (the client sends the index
 /// of the row clicked, `MessageRerollItem.onMessageAccept`), or
 /// [`KEEP_OLD_MODIFICATION`]: none, the item keeps the old one
@@ -844,7 +865,7 @@ pub fn choose_modifier(
             window: window_of(item),
         });
     }
-    let new_modification = *choices
+    let new_modification = choices
         .get(choice as usize)
         .ok_or(ItemError::Reroll("no such choice"))?;
     let held = item

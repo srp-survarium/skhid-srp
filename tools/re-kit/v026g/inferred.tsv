@@ -4029,3 +4029,4 @@ va	status	ref_021d	name
 0x003d4080	inferred-medium		vostok::render::hw_buffer_pool_chunk::unmap_staging [descriptive]
 0x00320400	inferred-medium		survarium::create_body_part
 0x00329e00	inferred-medium		survarium::body_part::body_part
+0x0029f680	inferred-high		survarium::lobby_menu::fill_item_reroll_options

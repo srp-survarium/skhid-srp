@@ -90,7 +90,7 @@ impl Lacking {
                 self.modification(reroll.modification, &place);
             }
             if let Some((replaced, choices)) = reroll.offer {
-                for id in std::iter::once(replaced).chain(choices) {
+                for &id in std::iter::once(&replaced).chain(choices.ids()) {
                     self.modification(id, &place);
                 }
             }
