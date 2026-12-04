@@ -24,8 +24,8 @@
   recorded on `main` with its hashes and tagged `026g-rev<n>` on the commit it shipped. A revision that
   was not released does not exist; nothing reserves a number in advance.
 - Releases go through `release/release.sh` and the `skhid-release` skill
-  (`.claude/skills/skhid-release/SKILL.md`). After staging, the owner gives one go for that release.
-  The script then runs maintenance, the swap, checks and any required rollback automatically.
+  (`.claude/skills/skhid-release/SKILL.md`). Starting a real run is the owner's go for that release.
+  The script stages and checks the candidate, then runs maintenance, the swap, verification and any required rollback automatically.
 - A PR that changes what a match computes (replays of older games would play out otherwise) adds the
   row `next<TAB><what>` to `srp-026g/crates/session/src/v026g/simulation_changes.tsv`; the release
   that ships it makes `next` its own revision, and replays recorded before it are refused.
