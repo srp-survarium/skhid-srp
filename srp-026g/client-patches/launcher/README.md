@@ -34,7 +34,7 @@ your own copy, and the patched exe is made from it.
 | `patch_launcher_026g.py` | Builds the patched launcher from the original. Python 3, nothing else |
 | `launcher_values_026g.asm` | The new code (304 bytes and three text slots): the values the launcher used to read from the installer's registry key, worked out from where the launcher is; and Enter pressing PLAY. Assembled by every build (`patch_launcher_026g.py`'s `code()`) |
 | `launcher_pages.py` | The ten small pages the launcher shows from its own folder while the server's page loads and when it cannot be loaded |
-| `check_*_026g.py` | Run the patched code under Unicorn: the registry reads (patch 4), the language (14), the install status (13), the "Allow torrent" box (15), the "Relay" row (16), the file count of a download (17) |
+| `check_*_026g.py` | Run the patched code under Unicorn: the registry reads (patch 4), the language (14), the install status (13), the "Allow torrent" box (15), the "Relay" row (16), the file count of a download (17), the settings gear's "Measure performance" (18) |
 | `selftest_launcher_026g.py` | Builds it in memory and checks it: every changed byte is one named below, the PE is well formed, the hook and its way back, the addresses, the relocations, no old address left, the `.asm` gives the `.bin` |
 | `../make_client_026g.py` | Puts all of it into the players' ZIP (the default; `--no-launcher` leaves it out) |
 | `../../../client/updater/` | The updater: Rust source, its tests |
@@ -882,6 +882,27 @@ it; the launcher adds it to its downloading line.
   count or without room; the registers as they were), under Unicorn at two
   bases. The other checks still pass. Not yet seen in a real launcher
   window.
+
+### 18. "Measure performance" in the settings gear's menu
+
+The owner (2026-12-05): a tick in the launcher with which a player collects his performance data (exe
+patch 286, `../../docs/notes/perf-readout.md`, "Collected").
+
+- **What it looks like:** the settings gear is back at its own place in the top bar (rect 0x45814,
+  819, 12: patch 8 had moved it out of sight); a click opens a menu under it, as the relay row's
+  (CreatePopupMenu, TrackPopupMenu), of one row: "Measure performance (sent to the server)" in the
+  launcher's five languages, ticked while user.cfg says `srp_perf_collect on`.
+- **A pick** writes the line the other way (`save_setting`, as the language and the torrent box write
+  theirs: the line replaced or added, user.cfg made when missing, through `user.cfg.new`); no pick writes
+  nothing. Nothing is kept in the launcher: the menu reads the line each time.
+- **Where:** the gear's click callback (0x1B810, the form its argument) jumps to `perf_click`
+  (`PERF_HOOKS`, its entry after the file count's).
+- Checked: `check_perf_menu_026g.py` runs the click under Unicorn at two bases: the gear at its place;
+  the menu's row in each language, ticked for `on` only (none, `off`, `on2`, a longer key: not); a pick
+  writing the line (`on`, or `off` when ticked; the other lines kept; added; the file made), no pick
+  writing nothing, the menu destroyed, the stack as it was. `selftest_launcher_026g.py`,
+  `check_relay_box_026g.py`, `check_torrent_box_026g.py` and `check_language_026g.py` still pass. Not run in
+  a real launcher, not run on Windows.
 
 ## The pipe, in short
 

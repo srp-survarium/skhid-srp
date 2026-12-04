@@ -12,6 +12,8 @@ rem
 rem What it takes (the PowerShell code at the end of this file):
 rem - the logs: the updater's and the client patches' of each run
 rem   (updater_skhid.<time>.log, srp_patches.<time>.log in game\logs, and
+rem   the launcher's Measure performance files, srp_perf.<match start>.log, a
+rem   match each, small rows of numbers, with the logs of the same runs, and
 rem   the updater_skhid.log and srp_patches.log of before the runs were
 rem   named), the launcher's, the game's own (game\logs and Documents\Survarium\Survarium*.log,
 rem   one a run), DXVK's, skhid-wine.log (game\logs) of Skhid.sh,
@@ -524,7 +526,7 @@ try {
     Part 'Logs taken (newest first)' {
         # A run's log: <kind>.<its start, YYYY-MM-DD_HH-MM-SS>[_<n>].log (client/bugtrap/src/run_name.rs).
         $run = '(\.\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d(_\d{1,2})?)?'
-        $name = '^(survarium(_.*)?' + $run + '\.(log|journal)|(updater_skhid|srp_patches)' + $run + '\.log|launcher(_skhid)?\.log|skhid-download\.log|skhid-wine\.log)$'
+        $name = '^(survarium(_.*)?' + $run + '\.(log|journal)|(updater_skhid|srp_patches|srp_perf)' + $run + '\.log|launcher(_skhid)?\.log|skhid-download\.log|skhid-wine\.log)$'
         $places = @(@('documents', $gameDocuments), @('game-logs', (Under $game @('logs'))), @('game-x86', $x86), @('game', $game), @('game-folder', $top), @('game-folder-temp', (Under $top @('temp'))))
         $found = @()
         foreach ($place in $places) {

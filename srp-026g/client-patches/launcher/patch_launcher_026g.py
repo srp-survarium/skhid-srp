@@ -129,7 +129,15 @@ RELAY_HOOKS = [
 COUNT_HOOKS = [
     (0x16ADF, "e8c4ccffff", "call", "refresh_status: \"... left\" says which file of how many"),
 ]
-ENTRY_HOOKS = LANGUAGE_HOOKS + TORRENT_HOOKS + RELAY_HOOKS + COUNT_HOOKS
+# 18. "Measure performance": the settings gear is back at its place in the top
+# bar, and its click opens a menu of one row, ticked while user.cfg's
+# `srp_perf_collect` is on, a pick writing it the other way (exe patch 286
+# measures every match and sends the server a summary) (launcher_values_026g.asm,
+# "Measure performance"). Its entry follows the file count's; no relocation is under it.
+PERF_HOOKS = [
+    (0x1B810, "51578b7c24", "jmp", "the settings gear's click is the Measure performance menu"),
+]
+ENTRY_HOOKS = LANGUAGE_HOOKS + TORRENT_HOOKS + RELAY_HOOKS + COUNT_HOOKS + PERF_HOOKS
 # on_updater_message's dispatch table (0x1609E, `jmp [0x1609E + (id-1)*4]`):
 # message 0A's entry (it pointed at the handlers' common end, as 0B..0D
 # still do) becomes the entry after the hooks' (`route_message`). A
@@ -279,7 +287,6 @@ URLS = [
 # never drawn and never under the mouse.
 GONE = 30000
 RECTS = [
-    (0x45814, 819, 12, GONE, 12, "settings (the gear): its Allow torrent is on the main window (15)"),
     (0x45844, 750, 47, GONE, 47, "SHOP: silver and gold are exchanged in the lobby"),
     (0x45854, 614, 47, GONE, 47, "CREATE ACCOUNT: an account is made by the first sign-in"),
     (0x45864, 478, 47, 750, 47, "PROJECT WEBSITE: moved to SHOP's place, at the right"),
@@ -456,7 +463,7 @@ def build(original, code, site=DEFAULT_SITE, game_exe=DEFAULT_GAME_EXE, argument
     # The language's sites, and the box's, call or jump to their entries.
     if len(code) < ENTRIES_AT + 8 * len(ENTRY_HOOKS):
         sys.exit(f"launcher_values_026g.bin is {len(code)} bytes: no entries")
-    for va, expected, _, what in TORRENT_HOOKS + RELAY_HOOKS + COUNT_HOOKS:
+    for va, expected, _, what in TORRENT_HOOKS + RELAY_HOOKS + COUNT_HOOKS + PERF_HOOKS:
         if any(va <= at + 3 and at < va + len(bytes.fromhex(expected)) for at in relocations):
             sys.exit(f"{va:#x} ({what}): a relocation overlaps the hook")
     for number, (va, old, what) in enumerate(MESSAGE_TABLES, ROUTE_ENTRY):
@@ -544,6 +551,7 @@ def build(original, code, site=DEFAULT_SITE, game_exe=DEFAULT_GAME_EXE, argument
                   f"Allow torrent on the main window ({len(TORRENT_HOOKS)} sites), "
                   f"Relay: auto/on/off under it ({len(RELAY_HOOKS)} sites and message 0A), "
                   f"the file count of a download ({len(COUNT_HOOKS)} site and message 0B), "
+                  f"Measure performance in the settings gear's menu ({len(PERF_HOOKS)} site), "
                   f"local pages in {PAGES_DIR}, {sum(1 for r in RECTS if r[3] == GONE)} buttons removed, "
                   "signature removed")
 
