@@ -322,9 +322,24 @@ package survarium.paperdoll
          dispatchEvent(new Event(Events.DROP_IN));
       }
       
+      // A worn tank can share the picture of an empty pocket. Drag and equip still see
+      // the pocket's real data, so the player can fill it without taking the tank off.
+      private var _quickPreview:ItemData;
+
+      public function set quickPreview(item:ItemData) : void
+      {
+         this._quickPreview = item;
+         invalidateData();
+      }
+
+      public function get quickPreview() : ItemData
+      {
+         return this._quickPreview;
+      }
+
       override protected function updateSlot() : void
       {
-         var _data:ItemData = this._data as ItemData;
+         var _data:ItemData = this._data != null ? this._data as ItemData : this._quickPreview;
          trace("ItemDragSlot::updateData",name,_data);
          if(_data)
          {

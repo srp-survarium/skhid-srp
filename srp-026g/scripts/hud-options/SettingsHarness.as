@@ -5,6 +5,7 @@ package
     import flash.display.DisplayObjectContainer;
     import flash.utils.Dictionary;
     import flash.utils.getQualifiedClassName;
+    import flash.utils.setTimeout;
     import flash.display.Loader;
     import flash.display.MovieClip;
     import flash.display.Sprite;
@@ -99,10 +100,16 @@ package
             try
             {
                 check();
+                if (loaderInfo.parameters.displayHints) return;
                 trace("SETTINGS RESULT pass");
             }
             catch (error:Error)
             {
+                if (loaderInfo.parameters.displayHints)
+                {
+                    trace("DISPLAY HINTS fail: " + error.getStackTrace());
+                    return;
+                }
                 trace("SETTINGS RESULT fail: " + error.message);
             }
             frames = 0;
@@ -888,11 +895,54 @@ package
             trace("SETTINGS tank: " + TANK + " at " + box.x + "," + box.y + ", Apply and Cancel");
         }
 
-        // root.srp_hud_texts as patch 83 answers it (its TEXTS), in the first dictionary.
-        private function hudTexts(root:*):void
+        // Hover both checkboxes in each language, including Borderless with Fullscreen off.
+        private function checkDisplayHint(index:int):void
         {
-            root.srp_hud_texts(texts[0][2], texts[0][5], texts[0][6], texts[0][7], texts[0][8], texts[0][9], texts[0][15],
-                texts[0][16], texts[0][4], texts[0][19], texts[0][30], texts[0][31], texts[0][32], texts[0][33], texts[0][34]);
+            if (index == texts.length * 2)
+            {
+                trace("DISPLAY HINTS pass: both checkboxes in " + texts.length + " languages");
+                return;
+            }
+            try
+            {
+                var root:* = loader.content;
+                var settings:* = root.settings_window;
+                var language:int = int(index / 2);
+                var borderless:Boolean = index % 2 == 0;
+                var t:Array = texts[language];
+                if (borderless)
+                {
+                    graphicsTab(settings, String(language % 2));
+                    hudTexts(root, t);
+                    settings.settings_content._fullscreen.selected = language % 2 == 0;
+                }
+                var box:* = borderless ? settings.settings_content.getChildByName("_srp_borderless") : settings.settings_content._vsync;
+                require(box.visible && box.mouseEnabled, box.name + " must receive hover");
+                if (borderless) require(box.enabled == settings.settings_content._fullscreen.selected, "Fullscreen controls Borderless");
+                require(box.tipData && box.tipData.name == t[borderless ? 57 : 58], box.name + " has its translated text");
+                box.validateNow();
+                box.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_OVER, true));
+                setTimeout(function():void {
+                    try
+                    {
+                        var tip:* = tipOf(stage);
+                        require(tip && tip.data.name == t[borderless ? 57 : 58], box.name + " shows its localized hint (pair " + index + ", shown: " + (tip ? tip.data.name : "none") + ")");
+                        box.dispatchEvent(new MouseEvent(MouseEvent.ROLL_OUT));
+                        require(!tipOf(stage), box.name + " dismisses its hint");
+                        checkDisplayHint(index + 1);
+                    }
+                    catch (error:Error) { trace("DISPLAY HINTS fail: " + error.getStackTrace()); }
+                }, 500);
+            }
+            catch (error:Error) { trace("DISPLAY HINTS fail: " + error.getStackTrace()); }
+        }
+
+        // root.srp_hud_texts as patch 83 answers it (its TEXTS), in the first dictionary.
+        private function hudTexts(root:*, row:Array = null):void
+        {
+            var t:Array = row || texts[0];
+            root.srp_hud_texts(t[2], t[5], t[6], t[7], t[8], t[9], t[15], t[16], t[4], t[19],
+                t[30], t[31], t[32], t[33], t[34], t[51], t[52], t[53], t[54], t[55], t[56], t[57], t[58]);
         }
 
         // The Vulkan options as patch 83 names them, in the panel's order, and their values without a user.cfg
@@ -945,6 +995,7 @@ package
             root.set_values(2, values);
             hudTexts(root);
             root.srp_check_option("srp_dxvk", texts[0][14], saved, running);
+            root.srp_check_option("srp_borderless", texts[0][59], "0", "0");
             for (var o:int = 0; o < VULKAN.length; ++o)
             {
                 vulkanAnswer(o, (options || VULKAN_DEFAULTS)[o], (runningOptions || options || VULKAN_DEFAULTS)[o]);
@@ -1493,7 +1544,9 @@ package
                     widest = Math.max(widest, end);
                 }
                 // the exe's texts in that dictionary: the button sized to its text (the preset buttons' width at least)
-                root.srp_hud_texts(t[2], t[5], t[6], t[7], t[8], t[9], t[15], t[16], t[4], t[19], t[30], t[31], t[32], t[33], t[34]);
+                hudTexts(root, t);
+                require(c.getChildByName("_srp_borderless").tipData.name == t[57] && c._vsync.tipData.name == t[58],
+                    "Borderless and Vertical sync use the active language");
                 row.validateNow();
                 require(row.label == t[19] && row.textField.textWidth + 4 <= row.textField.width * row.scaleX
                     && row.width >= optimal.width - 0.5 && row.width <= list.width, "Vulkan options: " + t[19]
@@ -1645,6 +1698,11 @@ package
             root.srp_language(texts[0][3], "Applies after restart.", "english", "english", "english", "English",
                 "ukrainian", "Українська");
             root.show_settings(true);
+            if (loaderInfo.parameters.displayHints)
+            {
+                checkDisplayHint(0);
+                return;
+            }
 
             var boxes:Array = [];
             for each (var name:String in NAMES)
