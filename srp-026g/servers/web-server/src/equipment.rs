@@ -362,7 +362,7 @@ pub(crate) fn picture(lang: Lang, item: &Item, wearers: &Wearers) -> String {
 }
 
 /// One of a row's quick stats: its label, value and unit.
-pub(crate) fn quick(label: &str, value: &str, unit: &str) -> String {
+fn quick(label: &str, value: &str, unit: &str) -> String {
     format!(
         "<div><dt title=\"{0}\">{0}</dt><dd>{1}<small>{2}</small></dd></div>",
         escape(label),

@@ -134,32 +134,43 @@ fn all() -> &'static [Supply] {
     })
 }
 
-/// A card line's value as the lobby prints it: the number and its unit.
-fn value(lang: Lang, line: &CardLine) -> (String, String) {
-    let unit = line
+/// A card line's value as the lobby prints it: the number and its unit, a percentage as the
+/// bonuses' ("10%").
+fn value(lang: Lang, line: &CardLine) -> String {
+    let number = modifiers::number(line.value);
+    match line
         .property
         .postfix
         .as_deref()
-        .map_or_else(String::new, |key| modifiers::text(lang, key));
-    (modifiers::number(line.value), unit)
+        .map(|key| modifiers::text(lang, key))
+    {
+        Some(unit) if unit.starts_with('%') => format!("{number}{unit}"),
+        Some(unit) => format!("{number} {unit}"),
+        None => number,
+    }
 }
 
 /// An item's row, in the equipment's rows' look: its picture with the kits that hold it, its name
-/// and level over its built-in bonuses, its card's stat lines as the rows' quick stats.
+/// and level over its built-in bonuses, beside them its card's stat lines, each "name value" as
+/// the bonuses.
 fn row(lang: Lang, supply: &Supply, wearers: &Wearers) -> String {
     let dict_id = supply.item.dict_id;
     let stats: String = supply
         .card
         .iter()
         .map(|line| {
-            let (value, unit) = value(lang, line);
-            equipment::quick(
-                &modifiers::property_name(lang, line.property),
-                &value,
-                &unit,
+            format!(
+                "<li><span>{}</span> <b>{}</b></li>",
+                escape(&modifiers::property_name(lang, line.property)),
+                escape(&value(lang, line))
             )
         })
         .collect();
+    let stats = if stats.is_empty() {
+        stats
+    } else {
+        format!("<ul class=\"gear-bonuses supply-stats\">{stats}</ul>")
+    };
     let bonuses: String = modifiers::comes_with(lang, dict_id)
         .into_iter()
         .map(|(glyph, name, strength)| {
@@ -183,7 +194,7 @@ fn row(lang: Lang, supply: &Supply, wearers: &Wearers) -> String {
     format!(
         "<div class=\"weapon gear\" id=\"{}\"><div class=weapon-row>{}\
          <span class=weapon-title><strong>{}</strong>{level}{bonuses}</span>\
-         <dl class=quick-stats>{stats}</dl></div></div>",
+         {stats}</div></div>",
         escape(&supply.item.name),
         equipment::picture(lang, supply.item, wearers),
         escape(&modifiers::item_name(lang, dict_id)),
@@ -263,13 +274,8 @@ mod tests {
         assert!(at("id=grenades>") < at("id=\"rgd-5\""));
         assert!(at("id=grenades>") < at("id=\"base_trap\""));
         // The card's rows as the config has them, with their units; a booster's built-in bonuses.
-        assert!(
-            page.contains("<dt title=\"Duration\">Duration</dt><dd>3<small>s</small></dd>"),
-            "{page}"
-        );
-        assert!(page.contains(
-            "<dt title=\"Explosion radius\">Explosion radius</dt><dd>10<small>m</small></dd>"
-        ));
+        assert!(page.contains("<span>Duration</span> <b>3 s</b>"), "{page}");
+        assert!(page.contains("<span>Explosion radius</span> <b>10 m</b>"));
         assert!(page.contains("<span>Regeneration</span> <b>+"));
         // A bonus whose property has no `mod_type` is a percentage, as the lobby shows it.
         assert!(
