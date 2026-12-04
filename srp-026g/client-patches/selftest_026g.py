@@ -1055,8 +1055,9 @@ def test_rust_code(original, image, before):
     texts = [text for _, _, text in ndisasm(code[:text_size], block.va)]
     outside = sorted({branch_target(t) for t in texts if branch_target(t) is not None
                       and not block.va <= branch_target(t) < block.va + len(code)})
-    library = {sym[f["symbol"]] if f["call"] in engine_026g.THUNKED else f["va"] for f in engine_026g.every_function()
-               if f["call"] != "import" and (f["symbol"] in sym or f["call"] not in engine_026g.THUNKED)}
+    linked_calls = (*engine_026g.THUNKED, "arena")
+    library = {sym[f["symbol"]] if f["call"] in linked_calls else f["va"] for f in engine_026g.every_function()
+               if f["call"] != "import" and (f["symbol"] in sym or f["call"] not in linked_calls)}
     # arena_rt exports weak intrinsics so multiple Rust arena crates share
     # them. The final ELF's full symbol map includes the selected weak
     # definitions; the public map intentionally contains strong globals only.
