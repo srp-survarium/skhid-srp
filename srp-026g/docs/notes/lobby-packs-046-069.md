@@ -76,6 +76,24 @@ a lobby project must give, the lobby window and the upgrade view are the lobby s
   three birches and a poplar further out on the ground's rise (z -8.8..-14.8), their crowns over
   the wall's top, none through it.
 - @9: the 72 textures 0.46c2 kept from 0.26 drawn from 0.26g's own files ("Both packs").
+- @25 (the owner on @24, 2026-12-04: "inside is lit nicely, outside noo, too bright", "it was warm
+  and pleasant", "saturated colors inside also have their charm which got lost", the far wall
+  "strangely lit", the lamp's shades without texture). Causes found: the outside is lit by the sun
+  at 0.69d's level (52 against @18's 3) under an interior's exposure; the shades and arms are
+  white because 0.69d's two 20 lux adding spheres round the chandelier add about 10 times the
+  room's light to them; the window wall glows as a box from 0.69d's x50 fill at the back window
+  (the light it adds is 49 times the boosted window probe's under it); the colours are muddier
+  under 0.69d's curve (contrast 1.5: midtones darker, the dark warm colours toward brown) and the
+  bounce was the donor probe's near-neutral colour. @25 keeps @24's window lights, bounce level and
+  occlusion and: leaves out 0.69d's painted room light (`environment_and_lights/light/` and the
+  chandelier's spheres; the contact shadows stay), tints the bounce by the room's own albedo per
+  channel (split-flux per channel: wallpaper, ceiling and parquet textures by area), draws with
+  the classic lobby's tone (eye adaptation, curve, bloom, blue shift, as @18), compresses the
+  outside to 4 stops above the room's mean irradiance (sun, sky, outdoor probes and their
+  reflections, outdoor ambient lights x 0.21; the outdoor sky light desaturated to 0.15) and
+  gives the shades @18's warm glow. The interior's sun patches are weaker than @24's with the sun
+  compressed (10.9 against 52).
+
 - Character: (0, 0, 0), rotation 180.
 - Donor camera (`main_scene_alone`): look at (0, 1.3, 0), distance 1.5, pitch 14, yaw 0 (range 25),
   `look_at_yaw` -11.5, vertical fov 45; the character turned to 145.
@@ -95,7 +113,7 @@ a lobby project must give, the lobby window and the upgrade view are the lobby s
 - Not ported: particles birds, crows, light rays, underground smoke (0.26 has none of them; lamp
   sparks and leaflets use 0.26's own), the portal system.
 
-## lobby_scene/camp_069 (pack lobby-camp-069@18)
+## lobby_scene/camp_069 (pack lobby-camp-069@25)
 
 - Source: 0.69d, `projects/lobby_scene/day` of volume 72 (the last copy), without its New Year
   snow: the 8 instances of `level/new_year_event/` and `generic/modular/terrain/snow/` (volume
@@ -261,6 +279,27 @@ a lobby project must give, the lobby window and the upgrade view are the lobby s
   `camera_boxes`. They are Bullet shapes for the camera's ray, and 0.10b's renderer never reads
   physics, so they draw, shadow and light nothing. The built project differs from @17's by the
   eight lights and that wall alone. Not yet seen in a game.
+
+- @24 (the owner, 2026-12-04: the Room "feels fake with strange baked lights/shadows", "make it
+  look beautiful and real"; resource-porter `fix/room-real-light`). What made @18 look fake, from
+  its project and 0.26g's ambient-light program (renderer-026g.md 5.4): its 44 painted contact
+  shadows had intensity -0.225, which 0.26g clamps to 0, so each is a black box faded over 0.1 m;
+  its fills (`light/ambient_light`, `floor_light_1/2`, `ambient_light(3)`, the warm `fill_colour`
+  1, 0.93, 0.84) had intensities up to 1, which 0.26g multiplies the probes' light with instead
+  of adding: an orange darkening wash (`ambient_light(3)` at 0.04 over a 16.8 m sphere darkens
+  the front of the room); its probes were re-baked flat (directionality 0.5, saturation 0.4) and
+  the sun warmed by hand. @24 is lit by rule from 0.69d's own data (the converter's donor-lit
+  path, as the 0.69d maps: probes, ambient lights with 0.69d's falloff, sun, point lights,
+  emission, exposure profile 33100) and then by its windows, which 0.69d never lit: it carried
+  the daylight in boosted probes (the window-recess probes at 4378..17910 cd/m^2 off white
+  against the room's 324: glowing boxes round the openings). Each opening (the two left windows,
+  the back window) is a shadowed spot outside it, its intensity the opening's area times the
+  luminance the outdoor probe gives facing out (7243 cd/m^2); the interior probes keep their SH
+  at the split-flux level of the windows' flux (93 500 lm, reflectance 0.4, 149 m^2: 133 cd/m^2
+  off white); 0.69d's ambient occlusion (ssao 4, 1 m) for exe patch 240; lit for EV 9. No 0.69d
+  picture of the lobby exists to compare with: the 0.69d client crashes with the lobby as its
+  login scene (an access violation seconds after its scene loads, every rig and hook variant
+  tried, 2026-11-19 and 2026-12-04).
 
 - Character: (0, 0, 0), rotation 180.
 - Donor camera (`main_scene_alone`): look at (0, 1.3, 0), distance 1.5, pitch -2, yaw 0 (range 25),
