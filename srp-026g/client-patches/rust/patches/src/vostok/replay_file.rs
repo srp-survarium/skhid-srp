@@ -1,4 +1,6 @@
 //! The replay reader's own open boundary; no process-wide file-system changes.
+use core::ffi::CStr;
+
 use super::{Context, Reg};
 use crate::raw;
 
@@ -69,23 +71,73 @@ impl FailedReplay {
     }
 
     pub fn tell_and_exit(self) -> ! {
-        let text = self.message();
-        const MB_ICONERROR: u32 = 16;
-        const MB_SETFOREGROUND: u32 = 1 << 16;
-        const MB_TOPMOST: u32 = 1 << 18;
-        // SAFETY: the generated imports have their SDK stdcall signatures.
-        // Text/title are NUL-terminated ANSI, matching the game's path encoding.
-        // ExitProcess terminates this process only and is documented not to return.
-        unsafe {
-            raw::engine_message_box_a(
-                core::ptr::null_mut(),
-                text.as_ptr().cast(),
-                c"Skhid - Couldn't open replay".as_ptr().cast(),
-                MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST,
-            );
-            raw::engine_exit_process(1);
-            core::hint::unreachable_unchecked()
+        tell_and_exit(&self.message(), c"Skhid - Couldn't open replay")
+    }
+}
+
+/// Shows `text` (ANSI; it ends at its first NUL, or a NUL is put at its
+/// last byte) in a message box titled `title`, then ends this replay's
+/// process with code 1.
+pub fn tell_and_exit<const N: usize>(text: &[u8; N], title: &CStr) -> ! {
+    let mut text = *text;
+    if let Some(last) = text.last_mut() {
+        *last = 0;
+    }
+    const MB_ICONERROR: u32 = 16;
+    const MB_SETFOREGROUND: u32 = 1 << 16;
+    const MB_TOPMOST: u32 = 1 << 18;
+    // SAFETY: the generated imports have their SDK stdcall signatures.
+    // Text/title are NUL-terminated ANSI, matching the game's path encoding.
+    // ExitProcess terminates this process only and is documented not to return.
+    unsafe {
+        raw::engine_message_box_a(
+            core::ptr::null_mut(),
+            text.as_ptr().cast(),
+            title.as_ptr().cast(),
+            MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST,
+        );
+        raw::engine_exit_process(1);
+        core::hint::unreachable_unchecked()
+    }
+}
+
+/// The first string of a replay's version chunk (chunk 0), which the game's
+/// reader skips and srp writes who recorded the match into
+/// (`match-server`'s `sur::Recorded`): at most [`VersionWords::MAX`] bytes,
+/// the rest cut.
+pub struct VersionWords {
+    bytes: [u8; VersionWords::MAX],
+    len: usize,
+}
+
+impl VersionWords {
+    pub const MAX: usize = 48;
+
+    /// At replay.version_read: copied out of the reader's chunk.
+    pub fn at(ctx: &Context<'_>) -> Self {
+        let mut words = Self { bytes: [0; Self::MAX], len: 0 };
+        // SAFETY: the site's ESI is the reader's chunk view and EAX the size
+        // 0xF1490 found for chunk 0; the view's data is that chunk's first
+        // byte in the reader's decode area, alive through the constructor.
+        let (data, size) = unsafe {
+            let size = raw::site::replay_version_read::size(ctx) as usize;
+            (raw::site::replay_version_read::view(ctx).map(|view| view.data()), size)
+        };
+        let Some(data) = data.filter(|data| !data.is_null()) else { return words };
+        while words.len < size.min(Self::MAX) {
+            // SAFETY: words.len < size: a byte of the chunk (above).
+            let byte = unsafe { *data.add(words.len) };
+            if byte == 0 {
+                break;
+            }
+            words.bytes[words.len] = byte;
+            words.len += 1;
         }
+        words
+    }
+
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.bytes[..self.len]
     }
 }
 

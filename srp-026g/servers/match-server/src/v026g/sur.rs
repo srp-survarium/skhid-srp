@@ -9,7 +9,7 @@
 //! file  = chunk*                      any order, every id 0..=4 once
 //! chunk = u32 id, u32 size (top 2 bits: flags, ignored), size bytes
 //!
-//! 0  raw      cstr (skipped), cstr "0.26g0", u32 8
+//! 0  raw      cstr who recorded it ([`Recorded`]), cstr "0.26g0", u32 8
 //! 1  LZMA2    the match options: a 0xE4 payload without its first byte
 //! 2  LZMA2    the body: records, below
 //! 3  u16 count, LZMA2 of `count` key frames: u16 len, u32 body_offset, data
@@ -41,6 +41,11 @@
 //! Limits the client does not check (past them it writes over memory):
 //! at most [`MAX_KEY_FRAMES`] key frames, and the decoded chunks together
 //! under [`MAX_DECODED`] bytes.
+//!
+//! The reader skips chunk 0's first string (0x1F0620); srp writes there which
+//! patch revisions recorded the match, and the game refuses a replay its own
+//! revision does not play (exe patch 141, `replay_file.rs`): a file kept from
+//! before an update is opened without the server's check.
 
 use survarium::v026g::lzma2;
 
@@ -60,6 +65,81 @@ pub const MAX_KEY_FRAME_DATA: usize = 0xFFFF;
 pub const TICK_MS: u32 = 50;
 /// Players a record can name.
 pub const MAX_PLAYERS: usize = 20;
+
+/// Who recorded a replay: chunk 0's first string, which the game's reader
+/// skips and exe patch 141 reads (`replay_file.rs` parses these same words).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Recorded {
+    /// Games of patch revisions `from` to `to` (`skhid revisions 82-83`).
+    Revisions { from: u8, to: u8 },
+    /// Nobody: a map alone (`srp-map-sur`), which every game plays
+    /// (`skhid no players`).
+    NoPlayers,
+    /// No game's revision is known: the empty string, as in every file made
+    /// before the string was written. The game refuses it.
+    Unknown,
+}
+
+impl Recorded {
+    /// From each place's patch revision (`replay::places`): 0 and places
+    /// that never said one are not counted, as the server's own check
+    /// (`replays::Sidecar::refusal`) does not count them.
+    pub fn of(revisions: &[Option<u8>]) -> Self {
+        let known = || revisions.iter().flatten().copied().filter(|&revision| revision != 0);
+        match (known().min(), known().max()) {
+            (Some(from), Some(to)) => Self::Revisions { from, to },
+            _ => Self::Unknown,
+        }
+    }
+
+    fn words(self) -> String {
+        match self {
+            Self::Revisions { from, to } => format!("skhid revisions {from}-{to}"),
+            Self::NoPlayers => "skhid no players".to_owned(),
+            Self::Unknown => String::new(),
+        }
+    }
+
+    /// The whole version chunk.
+    fn chunk(self) -> Vec<u8> {
+        let mut version = self.words().into_bytes();
+        version.push(0);
+        version.extend(ENGINE_VERSION.as_bytes());
+        version.push(0);
+        version.extend(FORMAT_VERSION.to_le_bytes());
+        version
+    }
+
+    /// Of a version chunk this file writes; `None` for any other bytes.
+    pub fn of_chunk(chunk: &[u8]) -> Option<Self> {
+        let words = std::str::from_utf8(&chunk[..chunk.iter().position(|&b| b == 0)?]).ok()?;
+        let recorded = match words {
+            "" => Self::Unknown,
+            "skhid no players" => Self::NoPlayers,
+            _ => {
+                let (from, to) = words.strip_prefix("skhid revisions ")?.split_once('-')?;
+                Self::Revisions {
+                    from: from.parse().ok()?,
+                    to: to.parse().ok()?,
+                }
+            }
+        };
+        (recorded.chunk() == chunk).then_some(recorded)
+    }
+
+    /// Of a file's first bytes ([`HEAD`] are enough): its first chunk, the
+    /// version chunk [`write`] puts first.
+    pub fn of_file_head(head: &[u8]) -> Option<Self> {
+        let size = u32::from_le_bytes(head.get(4..8)?.try_into().ok()?) & 0x3FFF_FFFF;
+        if head.get(..4)? != chunk::VERSION.to_le_bytes() {
+            return None;
+        }
+        Self::of_chunk(head.get(8..8 + size as usize)?)
+    }
+}
+
+/// The bytes of a file's start that hold its version chunk.
+pub const HEAD: usize = 64;
 
 /// The chunk ids.
 pub mod chunk {
@@ -394,6 +474,8 @@ pub struct Parts<'a> {
     pub key_frames: &'a [KeyFrame],
     /// The mode's `.options` file as it is in the game's resources.
     pub config: &'a [u8],
+    /// Who recorded it: chunk 0's first string.
+    pub recorded: Recorded,
 }
 
 /// The decoded size of everything the reader unpacks, checked against what
@@ -426,11 +508,7 @@ pub fn write(
     }
     let mut out = Vec::new();
 
-    let mut version = vec![0u8]; // the first string, empty
-    version.extend(ENGINE_VERSION.as_bytes());
-    version.push(0);
-    version.extend(FORMAT_VERSION.to_le_bytes());
-    push_chunk(&mut out, chunk::VERSION, &version);
+    push_chunk(&mut out, chunk::VERSION, &parts.recorded.chunk());
 
     push_chunk(&mut out, chunk::OPTIONS, parts.options_lzma2);
     push_chunk(&mut out, chunk::BODY, &coding.encode(parts.body));
@@ -473,6 +551,7 @@ pub struct Verified {
     pub end_ms: u32,
     pub key_frames: Vec<(u32, u32)>,
     pub decoded_bytes: usize,
+    pub recorded: Recorded,
 }
 
 /// Reads a file the way the client's reader does and checks what the reader
@@ -492,13 +571,7 @@ pub fn verify(file: &[u8]) -> Result<Verified, String> {
     if all.len() != 5 {
         return Err(format!("{} chunks", all.len()));
     }
-    let mut version = vec![0u8];
-    version.extend(ENGINE_VERSION.as_bytes());
-    version.push(0);
-    version.extend(FORMAT_VERSION.to_le_bytes());
-    if find(chunk::VERSION)? != version {
-        return Err("chunk 0 is not the version chunk".into());
-    }
+    let recorded = Recorded::of_chunk(find(chunk::VERSION)?).ok_or("chunk 0 is not the version chunk")?;
     let unpack = |bytes: &[u8]| lzma2::unpack(bytes, MAX_DECODED).ok_or("a chunk does not unpack");
     let options = unpack(find(chunk::OPTIONS)?)?;
     let body = unpack(find(chunk::BODY)?)?;
@@ -581,6 +654,7 @@ pub fn verify(file: &[u8]) -> Result<Verified, String> {
         end_ms: last.event.time,
         key_frames: frames,
         decoded_bytes: decoded,
+        recorded,
     })
 }
 
@@ -712,16 +786,19 @@ mod tests {
             body: &body,
             key_frames: &frames,
             config: b"config",
+            recorded: Recorded::Revisions { from: 82, to: 83 },
         };
         for coding in [Coding::Stored, Coding::Packed] {
             let file = write(&parts, 7, coding).unwrap();
             let chunks = chunks(&file).unwrap();
             let ids: Vec<u32> = chunks.iter().map(|c| c.0).collect();
             assert_eq!(ids, [0, 1, 2, 3, 4]);
-            // chunk 0: "", "0.26g0", 8
+            assert_eq!(Recorded::of_file_head(&file[..HEAD]), Some(parts.recorded));
+            assert_eq!(verify(&file).unwrap().recorded, parts.recorded);
+            // chunk 0: who recorded it, "0.26g0", 8
             assert_eq!(
                 chunks[0].1,
-                b"\0"
+                b"skhid revisions 82-83\0"
                     .iter()
                     .chain(b"0.26g0\0")
                     .chain(&8u32.to_le_bytes())
@@ -747,6 +824,25 @@ mod tests {
     }
 
     #[test]
+    fn who_recorded_a_replay_is_read_back() {
+        for recorded in [
+            Recorded::Revisions { from: 82, to: 83 },
+            Recorded::Revisions { from: 255, to: 255 },
+            Recorded::NoPlayers,
+            Recorded::Unknown,
+        ] {
+            assert_eq!(Recorded::of_chunk(&recorded.chunk()), Some(recorded));
+        }
+        assert_eq!(Recorded::of(&[None, Some(83), Some(0), Some(82), Some(83)]), Recorded::Revisions { from: 82, to: 83 });
+        assert_eq!(Recorded::of(&[None, Some(0)]), Recorded::Unknown);
+        let written = |words: &[u8]| [words, b"\x000.26g0\0\x08\0\0\0"].concat();
+        for other in [&b"skhid revisions 082-83"[..], b"skhid revisions 82", b"skhid revisions 82-256", b"x"] {
+            assert_eq!(Recorded::of_chunk(&written(other)), None, "{}", String::from_utf8_lossy(other));
+        }
+        assert_eq!(Recorded::of_chunk(b"skhid no players\x000.26g0\0\x07\0\0\0"), None);
+    }
+
+    #[test]
     fn the_clients_limits_are_kept() {
         let options = lzma2::stored(b"o");
         let frames: Vec<_> = (0..129).map(|i| KeyFrame::new(i, b"w", 0)).collect();
@@ -755,6 +851,7 @@ mod tests {
             body: &[],
             key_frames: &frames,
             config: b"c",
+            recorded: Recorded::NoPlayers,
         };
         assert_eq!(
             write(&parts, 1, Coding::Stored),

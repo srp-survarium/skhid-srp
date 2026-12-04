@@ -1,11 +1,16 @@
 # The patch revisions that changed what a match computes (the simulation),
 # oldest first. A game plays a replay only when every game of its recording
 # was of the last one's revision or later: a recording of older games plays
-# out otherwise in a newer one (session::v026g::replays, read at build time;
-# srp-026g/docs/notes/replay_watch.md section 2).
+# out otherwise in a newer one (session::v026g::replays, read at build time,
+# and the game itself, exe patch 141, read when the exe is built;
+# srp-026g/docs/notes/replay_watch.md section 2, replay_sur.md section 9).
 #
 # A PR whose change makes a match play out otherwise (an exe patch of the
-# game's rules, what a kit or a respawn is, ...) adds the row
+# game's rules, what a kit or a respawn is, ...), or takes out or renumbers
+# a row an older recording names (an item, a modification, a defect: the
+# game looks each up in its own tables, and a missing modification crashed
+# it at 0x2F1974 after three-grades-1.json took out 1112; replay_sur.md
+# section 9), adds the row
 #     next<TAB><what changed, and its PR>
 # at the end: a PR never knows its revision. The release that ships it is
 # that revision: its server takes `next` for its SRP_MIN_PATCH_REVISION

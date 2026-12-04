@@ -37,7 +37,7 @@ PROVEN (0xF1490 / 0xF1540): the reader scans from the start for the id and skips
 
 | id | content | tag |
 |---|---|---|
-| 0 | raw: a NUL-terminated string (skipped; an empty one is fine), the string `0.26g0` (`strcmp` with the exe's own, 0x9DAE98), `u32 8` right after it, unaligned (the format version, kept at reader+0x63C and handed to the world's `deserialize` for every key frame). Another string or version stops the game: `debug::terminate` (0x113580) "Replay of other engine version is used" | PROVEN (0x1F060D..0x1F068D) |
+| 0 | raw: a NUL-terminated string (skipped by the reader; an empty one is fine; srp writes who recorded the match there and patch 141 reads it, §9), the string `0.26g0` (`strcmp` with the exe's own, 0x9DAE98), `u32 8` right after it, unaligned (the format version, kept at reader+0x63C and handed to the world's `deserialize` for every key frame). Another string or version stops the game: `debug::terminate` (0x113580) "Replay of other engine version is used" | PROVEN (0x1F060D..0x1F068D) |
 | 1 | LZMA2: the match options, **a 0xE4 payload without its first byte** (the local player index): `static_info.md` | PROVEN (0x1F08E0 -> `match_options::deserialize` 0x1F0E70, the function `process_static_match_info` uses) |
 | 2 | LZMA2: the body, records, section 4 | PROVEN (0x1F069C..0x1F0735) |
 | 3 | `u16 count`, then LZMA2 of `count` entries `u16 len, u32 body_offset, len bytes`: the key frames, **in time order** (the lookup is a binary search on each entry's first u32, 0x1EEF90); the vector holds 128, the 129th hits a "buffer overflow" assertion (0x1F0DF0; whether it is fatal in this build was not traced) | PROVEN (0x1F0AC0, 0x1F0BA4..0x1F0BBA) |
@@ -145,3 +145,32 @@ The viewer binds every place of chunk 1 at its start, so its list of game object
 - **Late sounds after a seek** (reloads more than footsteps; LIKELY what was heard). The queued sounds kept their times from before the seek, and new copies waited behind them. Revision 11 empties every weapon's queue at a user seek, in the replay only.
 
 Run 2026-10-15 (revision 11 test exe, 0x3cf24270, first person, seeks back and forth): no crash, sounds on time after the seeks.
+
+## 9. Who recorded it: a kept file opened after an update (2026-12-04)
+
+The server gives a game only the replays its revision plays (`replay_watch.md` §2), but a `.sur`
+kept on a disk is opened later with no server at all. A rev82 replay downloaded from the site,
+opened by a rev83 game, crashed 1 s after "create replay network client": a read of 0x4 at
+0x2F1974 (`item_config_cook::translate_query`, the item's modifications looked up in the game's own
+tables: a modification the recording names and the data no longer has is a null row, read when
+its `modifiers` are counted at 0x2F1974). Reproduced 2026-12-04 headless with the released rev84
+exe and data and match 0x1363e385's replay (rev82, FFA: Catch the Artifact, Fire Station); its full
+dump's frame: item dict id 928, its modifications 1240, 1112, 1003, and 1112 is in none of the
+game's tables (`three-grades-1.json`, rev83, took it out). The server refuses that recording to a
+rev83 game (rev83's row), but this file was downloaded under rev82 and opened after the update.
+
+- srp writes chunk 0's first string (`match-server` `sur::Recorded`): `skhid revisions <from>-<to>`,
+  the lowest and highest revision the recording's games connected with (the server's own
+  `Sidecar::refusal` figures: 0 and places that never said one not counted), or `skhid no players`
+  for a map alone (`srp-map-sur`). A recording of no known revision writes the empty string, as
+  every file did before.
+- The game (patch 141, `replay_file.rs`, site `replay.version_read` 0x1F0612, in
+  `replay_match_reader`'s constructor once chunk 0 is found, before anything else of the file is
+  read) plays it by the server's rule: every game of the recording of the last simulation change's
+  revision or later, none newer than its own. The last change is read from
+  `simulation_changes.tsv` when the exe is built; a `next` row counts as the build's own revision
+  when that is above the last row (a release's build), not in a test build (which says the last
+  release's revision). Else a box says why (older, newer, or the file does not say) and the replay's
+  process ends with code 1. Every file made before this change says nothing, so it is refused.
+- At its start the server deletes the replays it made before (`replay::prune`): asked for again,
+  each is made anew with the string.

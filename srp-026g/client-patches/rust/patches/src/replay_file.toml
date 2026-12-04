@@ -8,3 +8,7 @@ handler = "before_open"
 [[hook]]
 site = "replay.open_result"
 handler = "open_result"
+
+[[hook]]
+site = "replay.version_read"
+handler = "version_read"
