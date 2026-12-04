@@ -6362,8 +6362,9 @@ mod tests {
     /// bots of both teams ended at the fetch, "no way home from it for its carrier", each bot again after its 20 s aside):
     /// once the map keeps no way home for its carrier from where it lies, the battery is no Collect candidate for that side,
     /// with the reason in the bot's note. Before any way is kept it is a candidate, as before, and the candidates' test
-    /// searches nothing: the first fetch makes the one search. The battery offered again once it lies on another floor; a bot
-    /// of the other team (its own home) unaffected; `take_block` (Ambush's, the spawner looks') unchanged.
+    /// searches nothing: the first fetch makes the one search. The battery offered again once it lies on another floor or the
+    /// zones that never switch off change; a bot of the other team (its own home) unaffected; `take_block` (Ambush's, the
+    /// spawner looks') unchanged.
     #[test]
     fn a_battery_the_map_keeps_no_way_home_from_is_no_collect_candidate() {
         let mut s = Scenario::field(Mode::Batteries);
@@ -6413,6 +6414,14 @@ mod tests {
         let moved = Vec3::new(31.0, 0.0, 16.0);
         s.view.batteries[0] = BatteryState::Free(moved);
         assert_eq!(s.cx(0).collect_block(moved), None);
+        assert!(offered(&s, 0));
+        assert_eq!(searched(&s), 1);
+        // Back where it lay: the kept answer again. Then the zones that never switch off change (the zone round the
+        // container comes to switch): another key, nothing kept for it, a candidate again.
+        s.view.batteries[0] = BatteryState::Free(at);
+        assert_eq!(s.cx(0).collect_block(at), Some(NO_WAY_HOME_KEPT));
+        s.tactics.hazards.zones[0].control = crate::v026g::bots::anomalies::Control::Timer;
+        assert_eq!(s.cx(0).collect_block(at), None);
         assert!(offered(&s, 0));
         assert_eq!(searched(&s), 1);
     }
