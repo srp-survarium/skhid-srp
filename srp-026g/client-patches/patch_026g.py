@@ -3559,7 +3559,8 @@ def generate_sources(original=None):
     (a span hook's bytes from `original`, the exe built from, else the one
     SRP_026G_EXE names) and patch 79's language table (localization_026g.py).
     Once a process, before its first link; a file that already holds its bytes
-    is left alone (cargo and rust-analyzer see no change)."""
+    is left alone (cargo and rust-analyzer see no change), another renamed
+    into place whole (tools/check runs builds of one tree at once)."""
     if _GENERATED:
         return
     import engine_026g
@@ -3572,7 +3573,9 @@ def generate_sources(original=None):
         sys.exit(f"the arena's generated sources: {error}")
     for path, content in files.items():
         if not path.is_file() or path.read_bytes() != content:
-            path.write_bytes(content)
+            part = path.with_name(f".{path.name}.{os.getpid()}")
+            part.write_bytes(content)
+            os.replace(part, path)
     _GENERATED.append(True)
 
 
