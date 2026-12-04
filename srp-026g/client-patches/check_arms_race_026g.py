@@ -788,6 +788,44 @@ def record(slot7=None, pending=None, wear7=1.0):
     return bytes(out)
 
 
+def first_snapshot(run, place, pick, progress, check):
+    """Run the network load hook with the kit prepared and no active places, before deserialize sets them."""
+    import check_world_check_026g as worlds
+    now = 90_000
+    sections = worlds.sections(now)
+    # Three respawn points, the FFA spawn history, Arms Race progress, then KD statistics.
+    sections[4] = (sections[4][:27] + b"\xff" * 40 + bytes(progress) + struct.pack("<BH", 0, 21)
+                   + sections[4][-102:])
+    player = bytearray(worlds.player())
+    player[2:2 + len(pick)] = pick
+    state = worlds.state(worlds.body([(place, player, None)], sections), now)
+    core = ctb.CORE
+    run.word(CLIENT + 0x1F1C40, core - 0x1F8)
+    # Add the respawn rule to the mode and time rules already in this fixture.
+    rules = run.read(core + ctb.research.RULES)
+    table, respawn = run.allocate(12), run.allocate(0x200)
+    run.word(respawn, 0xA06D1C)
+    run.word(respawn + 0x19C, 3)
+    run.emu.mem_write(table, bytes(run.emu.mem_read(rules, 8)) + struct.pack("<I", respawn))
+    run.word(core + ctb.research.RULES, table)
+    run.word(core + ctb.research.RULES + 4, table + 12)
+    active = run.read(core + ctb.research.ACTIVE_PLACES)
+    run.word(core + ctb.research.ACTIVE_PLACES, 0)
+    at, frame = run.allocate(len(state)), ctb.STACK + 0x8000
+    run.emu.mem_write(at, state)
+    for offset, value in ((-0x24, 0), (-0x20, at), (-0x1C, 0xF000), (-0x18, len(state))):
+        run.word(frame + offset, value)
+    stop = run.emu.hook_add(ctb.UC_HOOK_CODE, lambda emu, *_: emu.emu_stop(),
+                            begin=worlds.EPILOGUE, end=worlds.EPILOGUE)
+    eip, _ = run.span(worlds.UNPACKED_SITE, worlds.LOAD,
+                      {ctb.UC_X86_REG_EDI: CLIENT, ctb.UC_X86_REG_ESI: at, ctb.UC_X86_REG_EDX: len(state),
+                       ctb.UC_X86_REG_ECX: core, ctb.UC_X86_REG_EBP: frame}, [core, frame - 0x14, 1, 8])
+    run.emu.hook_del(stop)
+    check("a first snapshot with an advanced gun reaches deserialize using its holder's prepared kit",
+          eip == worlds.LOAD and len(run.registered_clips) == 14, hex(eip))
+    run.word(core + ctb.research.ACTIVE_PLACES, active)
+
+
 def gun_cases(run, players, registry, time_rule, check):
     """The rung's gun through patch 85's machinery, in the world of the battery's case."""
     engine = run.read(0x1F1D310)
@@ -922,6 +960,7 @@ def gun_cases(run, players, registry, time_rule, check):
     # Against the battery rung: the last gun's second kill puts the place on the battery.
     run.racer(last, 9, game_world, registry, 90_000)
     last_inventory = run.read(last + 0x10C)
+    first_snapshot(run, 9, record(slot7=(85_000, 14)), progress, check)
     run.load(last, record(slot7=(85_000, 14)))
     gun14 = run.slot(last_inventory, SLOT7) - 0x10
     run.word(last + HELD, gun14)

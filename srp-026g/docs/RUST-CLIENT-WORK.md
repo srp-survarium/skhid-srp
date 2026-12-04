@@ -3,6 +3,27 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-04 — Joining an ongoing Arms Race on v83
+
+In live match `0x49693e6a`, two late arrivals entered from worlds at 11400 and
+34000 ms. The next twelve reserved places timed out. All 722 recorded uploads
+passed the server's world check. The first failed join received a world at
+133400 ms with ladder gun 3 already in use.
+
+Before the first world loads, the core has prepared kit players and an empty
+active-place mask. Weapon cooking already uses the prepared kit in this state.
+Animation registration now gets the same donor. Previously it asked only for
+an active player, which made it exit before deserialize could set the mask.
+
+The native network-load harness used the snapshot bodies from this recording
+with prepared kit players, an empty active mask and stubbed weapon cooks.
+The shipped exe reached deserialize at 34000 ms and exited before it at 133400
+and 183150 ms. The corrected exe reached deserialize on all 15 late-join
+snapshot offers, including the retry and the final world at 837100 ms.
+The Arms Race native suite passed all 44 cases, including preparation with
+an empty active-place mask followed by loading the held gun. A full multiplayer join on the
+corrected client and a release are outstanding.
+
 ## 2026-12-04 — Arms Race promotion
 
 Both local clients promoted place 0 at 39600 ms in match 0x70e4afcb. Both crashed in
