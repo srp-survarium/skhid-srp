@@ -1697,6 +1697,7 @@ rm "$T/built-missing"
 # checked in step 2; a map without them stops the release, naming it, unless
 # --pvb-off-ok; a map it cannot check counts as off.
 expect_refused "release: --pvb-off-ok goes with --no-bot-data only" "--pvb-off-ok goes with --no-bot-data only" "$here/release.sh" --pvb-off-ok
+touch "$T/built-missing"
 : >"$T/state/admin.log"
 expect_refused "release --no-bot-data: a map whose files the volume lacks by this release's keys stops it, Player vs Bots off there named" \
     "PLAYER VS BOTS: level_t/day_2: OFF after the swap: the volume lacks mapdata/built/grid-00000000000000aa.bin mapdata/built/sight-00000000000000bb.bin mapdata/built/tactics-00000000000000cc.bin" \
@@ -1709,6 +1710,7 @@ printf 'map two\n' >"$T/volume/mapdata/level_t_day_2.mapdata"
 expect_refused "release --no-bot-data: a map whose map file differs from the volume's is not checked and counts as off" \
     "PLAYER VS BOTS: level_t/day_2: NOT CHECKED, count it OFF: $T/bot-data/mapdata/level_t_day_2.mapdata is not the volume's" "$here/release.sh" --no-bot-data
 mv "$T/level_t_day_2.mapdata.away" "$T/volume/mapdata/level_t_day_2.mapdata"
+rm "$T/built-missing"
 expect_refused "release --no-bot-data: without the bots' data folder Player vs Bots cannot be checked: a problem" \
     "Player vs Bots after the swap cannot be checked: SKHID_BOT_DATA is not set" \
     env SKHID_RELEASE_ENV="$(changed_env "/^SKHID_BOT_DATA=/d")" "$here/release.sh" --no-bot-data

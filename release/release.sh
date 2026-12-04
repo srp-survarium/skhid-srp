@@ -1541,8 +1541,8 @@ fi
 built_note='' BUILD_MAPS=''
 if ((no_bot_data)) && [[ -n $pvb_maps ]]; then
     if ((pvb_off_ok)); then
-        built_note="WARNING  PLAYER VS BOTS NOT CHECKED (--no-bot-data --pvb-off-ok): $pvb_maps; every offered map whose key this release moves (its grid rules, the map file, the server data's fastest bot) is off from the swap until its files are built (release/build-bot-maps) and put in"
-        say "  $built_note"
+        built_note="PLAYER VS BOTS NOT CHECKED (--no-bot-data --pvb-off-ok): $pvb_maps; every offered map whose key this release moves (its grid rules, the map file, the server data's fastest bot) is off from the swap until its files are built (release/build-bot-maps) and put in"
+        say "  WARNING  $built_note"
     else
         problem "--no-bot-data: Player vs Bots after the swap cannot be checked: $pvb_maps. The server builds no map at load: every offered map whose key this release moves (its grid rules, the map file, the server data's fastest bot) would have no Player vs Bots from the swap. Set it, or add --pvb-off-ok to release with that"
     fi
@@ -1551,7 +1551,8 @@ elif ((no_bot_data)); then
         BUILD_MAPS=''
         problem "the built maps: srp-build-maps did not build (--no-bot-data: the volume's files are checked with it): $(tail -n 3 "$work/build-maps-build.log" | tr '\n' ' ')"
     else
-        built_note="the built maps: --no-bot-data: the $TARGET volume's checked in step 2 by this release's keys (a map without its files stops the release$( ((pvb_off_ok)) && printf ', but --pvb-off-ok: it goes on with Player vs Bots off there'))"
+        built_note="the built maps: --no-bot-data: the $TARGET volume's checked in step 2 by this release's keys (a map without its files stops the release)"
+        if ((pvb_off_ok)); then built_note="the built maps: --no-bot-data --pvb-off-ok: the $TARGET volume's checked in step 2 by this release's keys (a map without its files: the release goes on, Player vs Bots off there)"; fi
         okay "srp-build-maps built; $built_note"
     fi
 elif ((bd_ok)); then
@@ -1856,8 +1857,8 @@ else
             if ((!pvb_off_ok)); then
                 die "--no-bot-data: Player vs Bots would be OFF from the swap on the map(s) above (the server builds no map at load). Build them (release/build-bot-maps), commit release/bot-data.tsv and release without --no-bot-data; or add --pvb-off-ok to release with Player vs Bots off there until their files are put in"
             fi
-            built_note="WARNING  PLAYER VS BOTS OFF from the swap (--pvb-off-ok): $pvb_off line(s) above, until the files are built (release/build-bot-maps) and put in (host-bot-data.sh): $(tr '\n' ';' <<<"$pvb_out")"
-            say "$built_note"
+            built_note="PLAYER VS BOTS OFF from the swap (--pvb-off-ok): $pvb_off line(s) above, until the files are built (release/build-bot-maps) and put in (host-bot-data.sh): $(tr '\n' ';' <<<"$pvb_out")"
+            say "WARNING  $built_note"
         fi
         selftest_poll
     elif [[ -n $BUILD_MAPS ]]; then

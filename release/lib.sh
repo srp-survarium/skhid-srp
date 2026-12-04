@@ -456,7 +456,7 @@ pvb_volume_check() {
     done
     ((${#projects[@]})) || { say "no offered map in release/bot-data.tsv"; return 1; }
     # shellcheck disable=SC2016 # the host's shell expands it
-    there=$(on_target "cd $(q "$RUN_VOLUME_DIR") && for p in $(printf '%q ' "${files[@]}"); do if test -f \"\$p\"; then echo \"sha \$p \$(nice -n 19 sha256sum < \"\$p\" | cut -d' ' -f1)\"; fi; done; ls -1 mapdata/built 2>/dev/null | sed 's/^/built /'" 2>/dev/null) || {
+    there=$(on_target "cd $(q "$RUN_VOLUME_DIR") || exit 3; for p in $(printf '%q ' "${files[@]}"); do if test -f \"\$p\"; then echo \"sha \$p \$(nice -n 19 sha256sum < \"\$p\" | cut -d' ' -f1)\"; fi; done; ls -1 mapdata/built 2>/dev/null | sed 's/^/built /'" 2>/dev/null) || {
         say "the $TARGET volume ($RUN_VOLUME_DIR) could not be read"
         return 1
     }
@@ -465,7 +465,7 @@ pvb_volume_check() {
         sha=$(grep -m1 -- "^sha ${files[i]} " <<<"$there" || true)
         sha=${sha##* }
         if [[ -z $sha ]]; then
-            say "${projects[i]}: OFF after the swap: the volume has no ${files[i]}"
+            say "${projects[i]}: OFF after the swap: the volume has no ${files[i]} (or it could not be read)"
             bad=1
         elif [[ ! -f $file || $(sha256_of "$file") != "$sha" ]]; then
             say "${projects[i]}: NOT CHECKED, count it OFF: $file is not the volume's ${files[i]} (its keys need the map file the server reads)"
