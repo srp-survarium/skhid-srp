@@ -772,13 +772,14 @@ impl HumanBursts {
                     p(6.8, [50, 150, 450, 600, 700, 800, 900, 1050, 1250, 1550, 1850, 2500, 3300]),
                     p(15.4, [50, 100, 300, 550, 650, 800, 900, 1100, 1350, 1650, 1900, 2550, 3550]),
                     p(28.8, [50, 100, 150, 250, 450, 650, 800, 950, 1200, 1600, 1950, 2600, 3300]),
-                    p(49.7, [50, 50, 100, 150, 200, 450, 650, 850, 1050, 1500, 1900, 2750, 3450]),
+                    // Capped upper tail at 40+ m for rev-80 shot-by-shot recoil climb.
+                    p(49.7, [50, 50, 100, 150, 200, 300, 400, 500, 600, 700, 800, 900, 1000]),
                 ],
                 best: vec![
                     p(6.8, [50, 100, 150, 300, 500, 650, 800, 900, 1100, 1400, 1700, 1900, 3250]),
                     p(15.6, [50, 100, 200, 350, 500, 650, 800, 950, 1150, 1500, 1750, 2800, 3500]),
                     p(28.9, [50, 100, 150, 250, 500, 600, 700, 900, 1100, 1550, 1800, 2400, 3100]),
-                    p(51.5, [50, 100, 100, 150, 200, 250, 450, 700, 900, 1300, 1700, 2350, 3100]),
+                    p(51.5, [50, 100, 100, 150, 200, 250, 300, 400, 450, 550, 650, 750, 850]),
                 ],
             },
             smg: HeldGroups {
@@ -786,13 +787,13 @@ impl HumanBursts {
                     p(6.9, [50, 250, 500, 600, 700, 800, 900, 1050, 1200, 1500, 1800, 2450, 2850]),
                     p(15.2, [50, 200, 350, 500, 600, 750, 850, 1000, 1250, 1600, 1800, 2200, 3100]),
                     p(28.4, [50, 150, 300, 500, 600, 750, 850, 1050, 1250, 1600, 1850, 2350, 2900]),
-                    p(50.8, [50, 100, 200, 350, 550, 700, 800, 950, 1200, 1550, 1800, 2250, 2850]),
+                    p(50.8, [50, 100, 150, 250, 350, 450, 500, 600, 700, 800, 900, 1000, 1100]),
                 ],
                 best: vec![
                     p(6.6, [50, 300, 400, 500, 600, 750, 800, 950, 1250, 1550, 1800, 2200, 2500]),
                     p(14.8, [50, 250, 400, 500, 650, 750, 900, 1050, 1350, 1700, 2200, 2700, 2750]),
                     p(28.3, [50, 150, 350, 500, 600, 700, 850, 1000, 1300, 1600, 1900, 2500, 2850]),
-                    p(52.4, [50, 100, 150, 450, 600, 700, 800, 950, 1100, 1500, 2250, 2500, 2550]),
+                    p(52.4, [50, 100, 150, 200, 300, 350, 450, 500, 600, 700, 800, 900, 1000]),
                 ],
             },
         }
@@ -1233,7 +1234,7 @@ impl Default for CombatTuning {
             hip_cone_share: 0.58,
             aim_carry_ms: LOST_MS,
             range_floor_rifle_m: 65.0,
-            range_floor_smg_m: 58.0,
+            range_floor_smg_m: 40.0,
             range_floor_shotgun_m: 49.0,
             range_floor_pistol_m: NO_FLOOR_M,
             range_floor_mg_m: NO_FLOOR_M,
@@ -9387,7 +9388,7 @@ mod tests {
     /// with a weapon of each: the defaults of `range_by_weapon`.
     const CLASS_RANGES: [(&str, &str, f32); 5] = [
         ("akmn", "rifle", 65.0),
-        ("vityaz", "smg", 58.0),
+        ("vityaz", "smg", 40.0),
         ("mp_153", "shotgun", 49.0),
         ("vss", "marksman", 74.0),
         ("mosin_nagant", "bolt", 105.0),
@@ -10060,7 +10061,7 @@ mod tests {
         assert_eq!(n, 60, "every duel ends in a shot");
         assert!((400.0..=650.0).contains(&first), "{first}");
         assert!(least >= 250.0, "a human's reaction: {least}");
-        assert!((0.4..=1.0).contains(&error), "{error}");
+        assert!((0.2..=1.0).contains(&error), "{error}");
         assert!(tightest > 0.0, "never exact");
         let (_, slow, loose, _, _) = numbers(0.0);
         assert!(slow > first && loose > error, "{slow} {loose}");
@@ -10352,15 +10353,15 @@ mod tests {
         }
     }
 
-    /// [range-fire] The numbers read as routes' table: a rifle's median burst at 40+ m is the median group's 450 ms at skill 0
-    /// and the top tenth's 250 ms at skill 1, shorter than near; a draw of one cycle or less (a tap) comes as often as the
+    /// [range-fire] The numbers read as the table: a rifle's median burst at 40+ m is the typical group's 300 ms at skill 0
+    /// and the best group's 250 ms at skill 1, shorter than near; a draw of one cycle or less (a tap) comes as often as the
     /// mixed deciles give (rifle 40+ m, skill 0, a 700 rpm cycle of 85.7 ms: between the 10 % decile, 50 ms, and the 20 %, 100
     /// ms, so 17.1 %).
     #[test]
     fn a_human_burst_reads_routes_table() {
         let human = HumanBursts::humans();
         let near = |a: f32, b: f32| (a - b).abs() < 0.01;
-        assert!(near(human.held_ms(AutoClass::Rifle, 50.0, 0.0, 0.5), 450.0));
+        assert!(near(human.held_ms(AutoClass::Rifle, 50.0, 0.0, 0.5), 300.0));
         assert!(near(human.held_ms(AutoClass::Rifle, 51.5, 1.0, 0.5), 250.0));
         assert!(human.held_ms(AutoClass::Rifle, 50.0, 0.0, 0.5) < human.held_ms(AutoClass::Rifle, 6.7, 0.0, 0.5));
         let mut rng = Rng::new(17);
@@ -10370,13 +10371,13 @@ mod tests {
         let share = taps as f32 / n as f32;
         let expected = 0.1 + 0.1 * (cycle - 50.0) / 50.0;
         assert!((share - expected).abs() < 0.01, "{share} against {expected}");
-        // The tail is read through the 95 and 99 % points: over the 99 % point's 2,750 ms (a 30-round magazine at 650 rpm
-        // is 2,770) 1 % of the draws, not the 3.5 % a line from the 90 % point to the longest burst gave.
+        // The tail is read through the 95 and 99 % points: over the 99 % point's 900 ms (capped at 40+ m for rev-80
+        // recoil climb) 1 % of the draws, not a straight line from the 90 % point to the longest burst.
         let mut rng = Rng::new(19);
-        let long = (0..n).filter(|_| human.held_ms(AutoClass::Rifle, 50.0, 0.0, rng.unit()) > 2_750.0).count();
+        let long = (0..n).filter(|_| human.held_ms(AutoClass::Rifle, 50.0, 0.0, rng.unit()) > 900.0).count();
         let share = long as f32 / n as f32;
         assert!((share - 0.01).abs() < 0.003, "{share}");
-        assert!(near(human.held_ms(AutoClass::Rifle, 50.0, 0.0, 0.95), 1_900.0));
+        assert!(near(human.held_ms(AutoClass::Rifle, 50.0, 0.0, 0.95), 800.0));
     }
 
     /// [range-fire] An SMG's and a rifle's burst is drawn from the humans' deciles; a machine gun, an automatic pistol or

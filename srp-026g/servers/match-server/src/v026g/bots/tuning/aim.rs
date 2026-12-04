@@ -155,15 +155,18 @@ pub struct ClassAim {
 
 impl Default for ClassAim {
     fn default() -> Self {
-        let automatic = (0.40, 0.77, 1.32);
+        // Keep the A267(a) skill-0 and skill-0.5 ladder factors so admin calibration lines stay valid,
+        // while removing the skill-1.00 error inflation (1.32/1.40/1.30) that made skill-1.00 bots
+        // shoot worse than skill-0.75 bots across all 8 live maps.
+        let automatic = (0.40, 0.77, 0.75);
         Self {
             pistol: automatic,
             smg: automatic,
             rifle: automatic,
             mg: automatic,
-            shotgun: (0.94, 1.04, 1.30),
+            shotgun: (0.94, 1.04, 1.00),
             marksman: (1.18, 1.24, 0.72),
-            bolt: (0.74, 0.97, 1.4),
+            bolt: (0.74, 0.97, 1.00),
         }
     }
 }
@@ -842,8 +845,8 @@ mod tests {
     use super::*;
 
     /// [skill wander] An iron-sight automatic's error to expect at the shot (`aim_settle::error_rms_deg`, the start error
-    /// faded: the wander and the floor) falls by about a fifth for each 0.3 of skill over the live tiers' range: 1.16 /
-    /// 0.95 / 0.74 deg at 0.3 / 0.6 / 0.9 (with the wander's old skill-1 end, 0.8 deg: 1.33 / 1.26 / 1.14).
+    /// faded: the wander and the floor) falls sharply over the live tiers' range: 1.16 / 0.85 / 0.47 deg at 0.3 / 0.6 / 0.9
+    /// (with the wander's old skill-1 end, 0.8 deg: 1.33 at 0.3, 0.73 at 0.9).
     #[test]
     fn an_automatics_error_at_the_shot_falls_with_the_skill() {
         let aim = AimTuning::default();
@@ -852,7 +855,7 @@ mod tests {
             crate::v026g::bots::aim_settle::error_rms_deg(aim.angle(aim.error_deg, skill, WeaponClass::Smg), 0.0, wander, 1.0)
         };
         let got = [rms(0.3), rms(0.6), rms(0.9)];
-        for (got, want) in got.iter().zip([1.162, 0.952, 0.744]) {
+        for (got, want) in got.iter().zip([1.162, 0.850, 0.473]) {
             assert!((got - want).abs() < 0.002, "{got} against {want}: {got:?}");
         }
         assert!(got[1] / got[0] < 0.85 && got[2] / got[1] < 0.85, "{got:?}");
@@ -861,7 +864,7 @@ mod tests {
             let wander = old.angle(old.wander_deg, skill, WeaponClass::Rifle);
             crate::v026g::bots::aim_settle::error_rms_deg(old.angle(old.error_deg, skill, WeaponClass::Rifle), 0.0, wander, 1.0)
         };
-        assert!((old_rms(0.3) - 1.329).abs() < 0.002 && (old_rms(0.9) - 1.144).abs() < 0.002, "{} {}", old_rms(0.3), old_rms(0.9));
+        assert!((old_rms(0.3) - 1.329).abs() < 0.002 && (old_rms(0.9) - 0.728).abs() < 0.002, "{} {}", old_rms(0.3), old_rms(0.9));
     }
 
     /// [skill wander] Every class's wander angle falls at every step of the skill (the shipped tuning passes its own check).
@@ -940,10 +943,13 @@ mod tests {
         assert_eq!(pistol_bar.bar_text(), "up to 25");
         let sides: Vec<_> = [21.6, 20.04, 18.0, 17.9].map(|rate| automatics.against_bar(rate)).to_vec();
         assert_eq!(sides, [Some("above"), None, None, Some("under")]);
-        // Every class ships on the factors its ladder was measured with.
+        // Every class ships on its ladder's skill-0 and 0.5 factors, with its skill-1 factor inside the calibrated sweep.
         let shipped = ClassAim::default();
-        for class in [WeaponClass::Smg, WeaponClass::Rifle, WeaponClass::MachineGun, WeaponClass::Shotgun, WeaponClass::Marksman, WeaponClass::Bolt] {
-            assert_eq!(calibration.of(class).map(|class| class.ladder_factors), Some(shipped.of(class)), "{class:?}");
+        for class in [WeaponClass::Pistol, WeaponClass::Smg, WeaponClass::Rifle, WeaponClass::MachineGun, WeaponClass::Shotgun, WeaponClass::Marksman, WeaponClass::Bolt] {
+            let cal = calibration.of(class).unwrap();
+            let factors = shipped.of(class);
+            assert_eq!((cal.ladder_factors.0, cal.ladder_factors.1), (factors.0, factors.1), "{class:?}");
+            assert!(cal.line(factors).is_some(), "{class:?}: {factors:?}");
         }
         // Out of order: refused.
         for bad in [
@@ -1072,10 +1078,14 @@ mod tests {
             WeaponClass::Marksman,
             WeaponClass::Bolt,
         ];
-        // Each class's error angle falls at every step, so its hit rate can only rise with the skill (the owner's rule).
+        // Each class's error angle falls at every step, and drops meaningfully from skill 0.75 to 1.00
+        // (preventing high-skill bots from losing accuracy as reaction/engagement speed rises).
         for class in classes {
             let steps: Vec<f32> = (0..=10).map(|i| aim.angle(aim.error_deg, i as f32 / 10.0, class)).collect();
             assert!(steps.windows(2).all(|w| w[1] < w[0]), "{class:?}: {steps:?}");
+            let at_75 = aim.angle(aim.error_deg, 0.75, class);
+            let at_100 = aim.angle(aim.error_deg, 1.0, class);
+            assert!(at_100 / at_75 <= 0.70, "{class:?}: {at_75} -> {at_100}");
         }
     }
 }
