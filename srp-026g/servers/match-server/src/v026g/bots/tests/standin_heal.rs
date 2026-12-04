@@ -13,9 +13,9 @@
 //!   active time (the constructor 0x33CAC0 stores amount / duration, the tick
 //!   0x33D790 adds rate x seconds, clamped to the pool's maximum; A305 1.1,
 //!   `origin/main:srp-026g/docs/notes/medicines.md`, PROVEN there): the
-//!   medkit 2 s then 3 s, 1.0 in all on the head (0.4), the body (1.0), the
-//!   hands and legs (0.5), a third a second, and since revision 40 the
-//!   pain over the 3 s ([`MEDKIT_PAIN_TOTAL`]); the bandages of revision 32
+//!   medkit 2 s then 2.5 s, 1.0 in all on the head (0.4), the body (1.0), the
+//!   hands and legs (0.5), 0.4 a second, and since revision 40 the
+//!   pain over the same course ([`MEDKIT_PAIN_TOTAL`]); the bandages of revision 32
 //!   (`origin/main:srp-026g/scripts/content-edit/bandages-1.json`) 1 s then
 //!   1 s, 1.0 on hands and legs, 0.35 on the body, 0.14 on the head, 0.35 on
 //!   the pain; the antitoxin 1 s then 15 s (`scripts/content-edit/medicines.tsv`;
@@ -213,7 +213,7 @@ impl Group {
     }
 }
 
-/// The Medikit's pain over its course: all of the pool over its 3 s (`scripts/content-edit/medicines.tsv` `medkit`,
+/// The Medikit's pain over its course: all of the pool over its course (`scripts/content-edit/medicines.tsv` `medkit`,
 /// the owner, 2026-12-03; 40 % from revision 40).
 pub(crate) const MEDKIT_PAIN_TOTAL: f32 = 1.0;
 
@@ -236,7 +236,7 @@ pub(crate) const MODELS: [Model; 4] = [
     Model {
         drug: Drug::Medkit,
         delay_s: 2.0,
-        active_s: 3.0,
+        active_s: 2.5,
         totals: &[
             (Group::Body, 1.0),
             (Group::Head, 1.0),
@@ -787,9 +787,9 @@ mod tests {
         heal
     }
 
-    /// [A306] Its 1.0 on each pool spread over the 3 s: a third a second.
+    /// [A306] Its 1.0 on each pool spread over 2.5 s: 0.4 a second.
     #[test]
-    fn a_medkit_heals_nothing_for_two_seconds_then_a_third_a_second_for_three_clamped() {
+    fn a_medkit_heals_nothing_for_two_seconds_then_heals_over_two_and_a_half_seconds() {
         let mut heal = spawned();
         let mut pools = hurt();
         assert_eq!(heal.press(0, 10_000), Pressed::Used(Drug::Medkit));
@@ -797,17 +797,17 @@ mod tests {
         run(&mut heal, &mut pools, 10_000, 1_950);
         assert_eq!(pools, hurt(), "the delay");
         run(&mut heal, &mut pools, 11_950, 500);
-        let third = 0.5 / 3.0;
-        assert!((pools.body - (0.4 + third)).abs() < 1e-3, "{}", pools.body);
-        assert!((pools.head - (0.1 + third)).abs() < 1e-3, "{}", pools.head);
-        assert!((pools.legs[0] - third).abs() < 1e-3 && (pools.hands[0] - (0.2 + third)).abs() < 1e-3);
-        run(&mut heal, &mut pools, 12_450, 3_000);
+        let half_second = 0.5 / 2.5;
+        assert!((pools.body - (0.4 + half_second)).abs() < 1e-3, "{}", pools.body);
+        assert!((pools.head - (0.1 + half_second)).abs() < 1e-3, "{}", pools.head);
+        assert!((pools.legs[0] - half_second).abs() < 1e-3 && (pools.hands[0] - (0.2 + half_second)).abs() < 1e-3);
+        run(&mut heal, &mut pools, 12_450, 2_050);
         assert_eq!(pools.body, 1.0);
         assert!((pools.head - 0.4).abs() < 1e-3, "head clamped at 0.4");
         // All of the pain, no infection.
         assert_eq!(pools.pain, 1.0);
         assert_eq!(pools.infection, 0.3);
-        assert!(heal.uses.is_empty(), "over after 5 s");
+        assert!(heal.uses.is_empty(), "over after 4.5 s");
     }
 
     /// [A217] Patch 84: a bullet in the medkit's delay stops it (nothing healed), one in its active time keeps what
@@ -1011,14 +1011,14 @@ mod tests {
         assert_eq!((drug.in_hand, drug.stored), (Some(0), 0));
     }
 
-    /// [A306] The game spreads a drug's amount over its active time: the medkit's body gains a third a second (a course a
-    /// hit stops 1 s in has healed a third), the antitoxin's infection 1/30 a second, the bandages' hands 1 in their 1 s.
+    /// [A306] The game spreads a drug's amount over its active time: the medkit's body gains 0.4 a second (a course a
+    /// hit stops 1 s in has healed 0.4), the antitoxin's infection 1/30 a second, the bandages' hands 1 in their 1 s.
     #[test]
     fn the_game_spreads_a_drugs_total_over_its_active_time() {
         let rate = |drug: Drug, group: Group| {
             model_of(drug).rates_now().filter(|&(g, _)| g == group).map(|(_, r)| r).sum::<f32>()
         };
-        assert!((rate(Drug::Medkit, Group::Body) - 1.0 / 3.0).abs() < 1e-6);
+        assert!((rate(Drug::Medkit, Group::Body) - 1.0 / 2.5).abs() < 1e-6);
         assert!((rate(Drug::Antitoxin, Group::Infection) - 0.5 / 15.0).abs() < 1e-6);
         assert!((rate(Drug::Bandages, Group::Hands) - 1.0).abs() < 1e-6);
         let medkit = model_of(Drug::Medkit);
@@ -1033,7 +1033,7 @@ mod tests {
         use crate::v026g::bots::plays::heal::ITEMS;
         use crate::v026g::bots::pools::Pool as Group;
         let medkit = model_of(Drug::Medkit);
-        assert_eq!((medkit.delay_s, medkit.active_s), (2.0, 3.0));
+        assert_eq!((medkit.delay_s, medkit.active_s), (2.0, 2.5));
         let bandages = model_of(Drug::Bandages);
         assert_eq!((bandages.delay_s, bandages.active_s), (1.0, 1.0));
         let antitoxin = model_of(Drug::Antitoxin);
