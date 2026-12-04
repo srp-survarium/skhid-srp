@@ -146,14 +146,12 @@
 #      down and $SKHID_SITE/api/stats says "matches":0 (waiting up to
 #      --match-wait more); sooner, once "matches":0 has held 30 s while
 #      Play is locked (polled every quarter of a minute while it waits for
-#      the planned time): shows what changes, y/N (or touch the swap file
-#      it names beside the go file; no answer in
-#      $SKHID_SWAP_ANSWER_MINUTES, default 10: no), then the swap of
+#      the planned time): automatically performs the swap of
 #      release/deploy. With --no-maintenance: once "matches":0 (waiting up
-#      to --match-wait from the go), y/N, and "matches":0 once
+#      to --match-wait from the go), and "matches":0 once
 #      more right before the stop (else it waits again, within the same
 #      limit). With --now: right after the go, no notice, no wait for
-#      "matches":0, y/N; right before the stop it says how many matches run,
+#      "matches":0; right before the stop it says how many matches run,
 #      which the stop ends without results (the log keeps the number). With
 #      --end-bot-and-private-matches: "normal_matches":0 for "matches":0
 #      everywhere above, and right before the stop it says how many matches
@@ -236,7 +234,7 @@
 #   --now               no maintenance, no notice, no wait: after the go,
 #                       swapped at once, even with matches
 #                       running (they end without results; the log says how
-#                       many); still the go, the y/N and the rollback.
+#                       many); still the go and the automatic rollback.
 #                       --no-maintenance with it is the same; not with
 #                       --minutes
 #   --end-bot-and-private-matches
@@ -273,8 +271,8 @@
 #   --dry-run           runs the read-only checks of step 1 (the self-test
 #                       too, in a worktree removed after it), prints every
 #                       other command; plans no maintenance, writes nothing
-#   --yes --i-know      answer the y/N before the swap yes (both flags or
-#                       neither); never the go
+#   --yes --i-know      use the go file instead of the terminal prompt
+#                       (legacy pair, both flags or neither)
 #
 # Settings: release.env (.claude/skills/skhid-release/release.env.example).
 . "$(dirname "$0")/lib.sh"
@@ -318,7 +316,7 @@ while (($#)); do
     *) die "unknown argument $1 (--help)" ;;
     esac
 done
-((yes == i_know)) || die "--yes goes with --i-know (both or neither): without a terminal to ask, this restarts the live server"
+((yes == i_know)) || die "--yes goes with --i-know (both or neither) to wait for the go file"
 [[ $server_code =~ ^(auto|yes|no)$ ]] || die "--server-code is auto, yes or no"
 # Absolute, for the steps that run elsewhere (build-site in a worktree).
 if [[ -n $resources && -e $resources ]]; then resources=$(realpath -s -- "$resources"); fi
@@ -379,8 +377,6 @@ else
     match_wait=${SKHID_MATCH_WAIT_MINUTES:-15}
     [[ $match_wait =~ ^[0-9]{1,5}$ ]] || die "SKHID_MATCH_WAIT_MINUTES: a whole number"
 fi
-answer_wait=${SKHID_SWAP_ANSWER_MINUTES:-10}
-[[ $answer_wait =~ ^[1-9][0-9]*$ ]] || die "SKHID_SWAP_ANSWER_MINUTES: a whole number from 1"
 # What the image is built of at <commit> (the sources of its Dockerfile's
 # COPY lines, but --from=), the Dockerfile and the compose file: one path of
 # srp-026g a line, those it has.
@@ -698,35 +694,6 @@ wait_for_go() {
     if ((tty)); then exec 3<&-; fi
 }
 
-# The y/N before the swap: y or yes at the terminal (else on stdin, as
-# `yes |` gives; anything else is no), or the swap file, touched as the go
-# file is. The file is removed as the wait starts: an earlier one is no
-# answer. No answer in <seconds> is a no.
-swap_answer() {
-    local swap="$GO_DIR/swap-$REL" answer deadline input=1
-    deadline=$(($(date +%s) + $1))
-    mkdir -p "$GO_DIR" && rm -f "$swap"
-    say "Swap: answer y here, or run: touch $swap"
-    if ! { exec 3</dev/tty; } 2>/dev/null; then exec 3<&0; fi
-    printf "Go ahead? [y/N] " >&2
-    while (($(date +%s) < deadline)); do
-        if [[ -e $swap ]]; then rm -f "$swap"; printf '\n' >&2; say "swap: $swap"; exec 3<&-; return 0; fi
-        if ((input)); then
-            if read -r -t 2 answer <&3; then
-                exec 3<&-
-                if [[ $answer == y || $answer == yes ]]; then return 0; fi
-                return 1
-            elif (($? <= 128)); then
-                input=0 # stdin ended: the file only
-            fi
-        else
-            sleep 2 & wait $!
-        fi
-    done
-    exec 3<&-
-    return 1
-}
-
 # At once after the go (everything is staged before it): the maintenance
 # planned on the admin page, seen on the launcher page; the planned time
 # into end.
@@ -764,7 +731,7 @@ wait_no_match() {
 }
 # --no-maintenance: swap_prepare runs it right before it stops srp26, so the
 # stop follows a "$WAITED":0 as closely as it can (a match may have begun
-# during the y/N).
+# between the two checks).
 match_check_before_stop() {
     if ((DRY_RUN)); then
         say "[dry run] GET $TARGET_SITE/api/stats: \"$WAITED\":0 once more right before the stop (else wait for it, within the same limit)"
@@ -2024,14 +1991,43 @@ if ((DRY_RUN)); then
 else
     say
     if ((now)); then
-        say "Next, at the go, with NO maintenance and NO notice (--now): the swap at once, after one more y/N:"
+        say "Next, at the go, with NO maintenance and NO notice (--now): the swap at once:"
         say "running matches end WITHOUT RESULTS."
     elif ((no_maint)); then
         say "Next, at the go, with no maintenance: the swap as soon as $TARGET_SITE/api/stats says \"$WAITED\":0"
-        say "(up to $match_wait min), after one more y/N."
+        say "(up to $match_wait min)."
     else
         say "Next, at the go: the maintenance planned on $TARGET_SITE at once, $(if [[ -n $minutes ]]; then printf 'in %s min (--minutes)' "$minutes"; else printf 'to start 30 s after the last running %smatch ends' "$WAITED_WORD"; fi): Play locks;"
-        say "the swap at its end, once no ${WAITED_WORD}match runs (sooner once none has run for 30 s), after one more y/N. From the plan on, a stop cancels it."
+        say "the swap at its end, once no ${WAITED_WORD}match runs (sooner once none has run for 30 s). From the plan on, a stop cancels it."
+    fi
+    # Show the staged changes before the owner gives the go.
+    say
+    say "On the $TARGET host now:"
+    on_target "cd $D && ls -l download/$ZIP_NAME download/$DATA_NAME 2>&1; sha256sum download/$ZIP_NAME download/$DATA_NAME 2>&1; true" | sed 's/^/  /'
+    say "It becomes:"
+    say "  download/$ZIP_NAME: $ZIP_SIZE bytes, sha256 $ZIP_SHA (revision $live_rev -> $rev)"
+    say "  download/$DATA_NAME: sha256 $DATA_SHA"
+    say "  the ZIP's game/torrent/skhid.torrent: skhid-rev$rev.torrent, info hash (btmh) 1220$TORRENT_SHA"
+    say "  .env: SRP_MIN_PATCH_REVISION $OLD_MIN -> $rev"
+    say "  .env: SRP_RELEASED_EXE_SHA256 -> $EXE_SHA (the ZIP's game exe: no game that reports it is asked for its file)"
+    if ((${#BD_TODO[@]})); then
+        say "  the bots' data in the volume ($RUN_VOLUME_DIR), ${#BD_TODO[@]} file(s) (the old ones kept in $TARGET_DIR/$REL/old-bot-data):"
+        printf '    %s\n' "${BD_REPORT[@]:-put in as listed}"
+    fi
+    say "  /patches: ${OLD_PATCHES:-(no list)} -> $EXPECTED"
+    if ((build_code)); then say "  the image: main's source, built (the running one, $RUN_IMAGE, is tagged $BEFORE_TAG)"; fi
+    say "  the ZIP's entries, against the live ZIP:"
+    grep -E '^  (CHANGED|ADDED|REMOVED) |^updater_skhid.exe' "$work/build-zip.log" | sed 's/^ */    /' || say "    (no entry changed)"
+    say "At the swap: srp26 stopped, the old files kept in the release folder, the server data and the ZIP in place, the revision set,"
+    say "srp26 made anew (every lobby link drops; its start copies srp.db to backups/), checked; srp.db's copy kept."
+    say "A failed check rolls it all back."
+    if ((now)); then
+        say "(--now: every match running at the stop ends WITHOUT RESULTS; how many is said right before it)"
+    elif ((no_maint)); then
+        say "(--no-maintenance: \"$WAITED\":0 once more right before the stop; a ${WAITED_WORD}match begun meanwhile is waited for, within the limit)"
+    fi
+    if ((normal_only)); then
+        say "(--end-bot-and-private-matches: every match against bots or of a private room running at the stop ends WITHOUT RESULTS; how many is said right before it)"
     fi
     wait_for_go "$after_go"
     go_given=1
@@ -2047,13 +2043,13 @@ fi
 # 5. The swap, at the planned time at the latest, once no match runs
 # (--no-maintenance: no planned time; --now: at once).
 if ((DRY_RUN && now)); then
-    say "[dry run] 5. at the go: the swap at once, NO wait for matches (--now: the running ones end without results), y/N (no answer in $answer_wait min: no) and:"
+    say "[dry run] 5. at the go: the swap at once, NO wait for matches (--now: the running ones end without results), then:"
     SWAP_BEFORE_STOP=count_ended_matches
 elif ((DRY_RUN && no_maint)); then
-    say "[dry run] 5. at the go: wait for \"$WAITED\":0 on $TARGET_SITE/api/stats (up to $match_wait min), then y/N (no answer in $answer_wait min: no) and:"
+    say "[dry run] 5. at the go: wait for \"$WAITED\":0 on $TARGET_SITE/api/stats (up to $match_wait min), then:"
     SWAP_BEFORE_STOP=match_check_before_stop
 elif ((DRY_RUN)); then
-    say "[dry run] 5. at the planned time: the launcher page saying the server is down, and \"$WAITED\":0 on $TARGET_SITE/api/stats (up to $match_wait min more); sooner, polling $TARGET_SITE/api/stats while it waits: once \"$WAITED\":0 has held $LAST_MATCH_MARGIN s while Play is locked (the countdown's last 30 min), the swap at once; then y/N (no answer in $answer_wait min: no) and:"
+    say "[dry run] 5. at the planned time: the launcher page saying the server is down, and \"$WAITED\":0 on $TARGET_SITE/api/stats (up to $match_wait min more); sooner, polling $TARGET_SITE/api/stats while it waits: once \"$WAITED\":0 has held $LAST_MATCH_MARGIN s while Play is locked (the countdown's last 30 min), the swap at once:"
     if ((normal_only)); then SWAP_BEFORE_STOP=count_ended_matches; fi
 elif ((now)); then
     progress "5. --now: the swap at once, NO wait for matches, NO notice was given"
@@ -2106,41 +2102,6 @@ if ((!DRY_RUN)); then
         progress "5. no match is running"
     fi
 
-    # What changes.
-    say
-    say "On the $TARGET host now:"
-    on_target "cd $D && ls -l download/$ZIP_NAME download/$DATA_NAME 2>&1; sha256sum download/$ZIP_NAME download/$DATA_NAME 2>&1; true" | sed 's/^/  /'
-    say "It becomes:"
-    say "  download/$ZIP_NAME: $ZIP_SIZE bytes, sha256 $ZIP_SHA (revision $live_rev -> $rev)"
-    say "  download/$DATA_NAME: sha256 $DATA_SHA"
-    say "  the ZIP's game/torrent/skhid.torrent: skhid-rev$rev.torrent, info hash (btmh) 1220$TORRENT_SHA"
-    say "  .env: SRP_MIN_PATCH_REVISION $OLD_MIN -> $rev"
-    say "  .env: SRP_RELEASED_EXE_SHA256 -> $EXE_SHA (the ZIP's game exe: no game that reports it is asked for its file)"
-    if ((${#BD_TODO[@]})); then
-        say "  the bots' data in the volume ($RUN_VOLUME_DIR), ${#BD_TODO[@]} file(s) (the old ones kept in $TARGET_DIR/$REL/old-bot-data):"
-        printf '    %s\n' "${BD_REPORT[@]:-put in as listed}"
-    fi
-    say "  /patches: ${OLD_PATCHES:-(no list)} -> $EXPECTED"
-    if ((build_code)); then say "  the image: main's source, built (the running one, $RUN_IMAGE, is tagged $BEFORE_TAG)"; fi
-    say "  the ZIP's entries, against the live ZIP:"
-    grep -E '^  (CHANGED|ADDED|REMOVED) |^updater_skhid.exe' "$work/build-zip.log" | sed 's/^ */    /' || say "    (no entry changed)"
-    say "Next: srp26 stopped, the old files kept in the release folder, the server data and the ZIP in place, the revision set,"
-    say "srp26 made anew (every lobby link drops; its start copies srp.db to backups/), checked; srp.db's copy kept."
-    say "A failed check rolls it all back."
-    if ((now)); then
-        say "(--now: every match running at the stop ends WITHOUT RESULTS; how many is said right before it)"
-    elif ((no_maint)); then
-        say "(--no-maintenance: \"$WAITED\":0 once more right before the stop; a ${WAITED_WORD}match begun meanwhile is waited for, within the limit)"
-    fi
-    if ((normal_only)); then
-        say "(--end-bot-and-private-matches: every match against bots or of a private room running at the stop ends WITHOUT RESULTS; how many is said right before it)"
-    fi
-    if ((yes)); then
-        say "(--yes --i-know: going ahead)"
-    else
-        say "(no answer in $answer_wait min is a no)"
-        swap_answer "$((answer_wait * MINUTE))" || die "stopped: not confirmed (nothing was swapped)"
-    fi
     if ((now)); then
         SWAP_BEFORE_STOP=count_ended_matches
     elif ((no_maint)); then

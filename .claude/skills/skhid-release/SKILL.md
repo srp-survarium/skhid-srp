@@ -190,8 +190,8 @@ release/release.sh --no-selftest --end-bot-and-private-matches [--resources <pat
 
 Use `--dry-run` for a requested rehearsal and `--test` for a test-server
 release. Report any known failures from an earlier run. The real run stages
-the release and waits for the owner's go for this revision. Maintenance gives
-normal matches time to finish. Bot matches and private PIN rooms still running
+the release, shows the staged changes and waits for the owner's single go for this revision.
+Maintenance gives normal matches time to finish. Bot matches and private PIN rooms still running
 at the swap end without results. The script verifies the swap and rolls back
 on a failed check.
 
@@ -492,11 +492,7 @@ The order, as it runs:
    is given. Ask the owner, and give it only when they say so
    (`SKHID_RELEASE_GO=1` gives it beforehand, for the tests). Nothing is
    planned before it; a Ctrl-C there removes the staged files and frees
-   the lock. The y/N before the swap (5.) has a file of its own, named
-   alike (`~/.cache/skhid-release/swap-<release folder>`, its exact path
-   printed with the question): `touch` it to answer y without a terminal.
-   It is removed as that question is asked, so an earlier one is no
-   answer.
+   the lock. This go authorizes the maintenance, swap, verification and any required rollback.
 4. **The maintenance, at once after the go**: a POST to the admin page
    (`tab=maint`, `minutes`) from the jump host, whose address must be in
    the target's `SRP_ADMIN_IPS` (behind Caddy with
@@ -526,11 +522,8 @@ The order, as it runs:
    counts a match's whole time limit, and matches often end sooner (by their rules, or
    their players leaving). Else, at the planned time, once the launcher page says the
    server is down and `/api/stats` says `"matches":0` (it waits up to `--match-wait`,
-   default `$SKHID_MATCH_WAIT_MINUTES`, else 15, more): it shows what changes,
-   **y/N** (or its swap file, step 3; no answer in
-   `$SKHID_SWAP_ANSWER_MINUTES`, default 10, is a
-   no), then: notes srp's newest backup of srp.db, stops srp26, keeps the
-   old files in the folder, puts the folder's rollback in, puts the server
+   default `$SKHID_MATCH_WAIT_MINUTES`, else 15, more), the script notes srp's newest backup of srp.db, stops srp26,
+   keeps the old files in the folder, puts the folder's rollback in, puts the server
    data **and the ZIP** in place (hard links renamed over the old files:
    atomic; the ZIP goes in while srp26 is stopped, never after its start:
    see below), sets
@@ -633,10 +626,9 @@ it): the next run with the same `--resources` takes it without uploading it
 again, one with other bytes replaces it (never listed, never offered). A stop in the swap before anything moved starts srp26
 again as it was.
 
-`--yes --i-know` (both or neither) answers the y/N before the swap; only
-for a run the owner watches anyway. It never gives the go.
+With the legacy pair `--yes --i-know`, give the go through the staged release's go file.
 
-Every wait (the go, the y/N, the wait for the planned time, for
+Every wait (the go, the wait for the planned time, for
 `"matches":0`) answers Ctrl-C within a second or two: its sleeps are
 `sleep & wait`, which a trap interrupts.
 
@@ -648,10 +640,9 @@ never asked (the preflight doesn't check it, nor `SRP_ADMIN_*` and
 `SRP_WEB_TRUST_PROXY`). Everything is staged before the go as in the
 default; after the go it waits for `"matches":0` on `$TARGET_SITE/api/stats`
 (`--match-wait`, default 120 min here; past it, a clean stop: nothing
-swapped, the staged files removed, state `stopped`), shows what changes and
-asks the y/N (no answer in `$SKHID_SWAP_ANSWER_MINUTES` is a no). Right
-before it stops srp26 it asks `/api/stats` once more: a match begun during
-the question is waited for (within the same limit), and the stop follows a
+swapped, the staged files removed, state `stopped`). Right
+before it stops srp26 it checks `/api/stats` once more: a match begun meanwhile
+is waited for (within the same limit), and the stop follows a
 `"matches":0` by one ssh. The swap, the checks and the rollback are the same.
 
 What players see: those in a running match lose nothing (the swap waits for
@@ -667,9 +658,8 @@ Staged before the go as in the default; after the go it swaps at once, **matches
 or not**: they end without results. Right before it stops srp26 it says
 how many matches run (`--now: <n> match(es) running: the stop ends them
 now, WITHOUT RESULTS`), and its last lines say how many it ended; both are
-in the folder's release.log. It still needs the go, still asks the y/N
-before the swap, and still rolls back by itself when the new srp doesn't
-come up. `--now --no-maintenance` is the same thing (accepted, with a
+in the folder's release.log. The staged go authorizes the immediate swap. The script
+rolls back automatically if the new srp fails its checks. `--now --no-maintenance` is the same thing (accepted, with a
 note); `--now --minutes` is refused; `--match-wait` is ignored. Use it only
 when the owner asks for it: every player in a match loses that match.
 
@@ -738,12 +728,11 @@ preflight: look at its `release.log`, finish or roll it back, then write
   launcher countdown (none with `--no-maintenance` or `--now`); then `5.
   waiting for the planned time` and the swap.
 - The ZIP's entries against the current ZIP (build-zip's list, shown again
-  at the y/N before the swap and in `changed.txt`): `survarium_skhid.exe`,
+  before the go and in `changed.txt`): `survarium_skhid.exe`,
   `updater_skhid.exe` and `bugtrap.dll` always differ (the revision: the
   exe's byte, the other two's version resource, built with
   `SKHID_REVISION=<n>`; players get the new updater at their next launcher
-  start); anything else must be explained by a merged change. Unexplained: answer no (that
-  cancels cleanly).
+  start); anything else must be explained by a merged change. Resolve unexplained entries before giving the go.
 - After the swap: the checks, the srp.db copy on both ends; then a game
   updates, downloads the patches, signs in; an old game is refused. Ask
   before starting any game window (Wine: unset `WAYLAND_DISPLAY`, run the
