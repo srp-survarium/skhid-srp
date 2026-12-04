@@ -16,7 +16,7 @@ package survarium.player
       // killIcon its ui_desc/combat_log_icon (-1 if none).
       public var weapon:Object = null;
       public var limit:Array = [];
-      // {name, value, category}: the armour's and the pockets' energy costs (prop 116).
+      // {name, value, category}: the armour's and the pockets' energy costs (prop 116 on index 19, prop 189 on index 67).
       public var stamina:Array = [];
       // {name, value, category}: the armour's and the pockets' health regeneration (prop 103)
       // and stamina regeneration (prop 104).

@@ -2805,8 +2805,8 @@ va	name	location	role	basis
 0x002c6f90		EAX		auto
 0x002c6f90		entry ESP+4		auto
 0x002c7250		ECX		auto
-0x002c83e0		entry ESP+4		auto
-0x002c83e0		entry ESP+8		auto
+0x002c83e0	survarium::dictionary_item_params::load	entry ESP+4	destination float array; the loop at 0x2C8420..0x2C8472 writes all 68 modifier indices, including index 67	observed
+0x002c83e0	survarium::dictionary_item_params::load	entry ESP+8	cooked item config root; the loader looks up each name from 0x928448 in parameters and writes zero for an absent key	observed
 0x002c88d0		ECX		auto
 0x002c89a0		ECX		auto
 0x002c89a0		entry ESP+4		auto

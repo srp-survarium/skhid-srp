@@ -25,6 +25,7 @@ and energy costs to their second-strongest rows):
   - 2026-11-14, later (the owner: "for freedom replace stamina regeneration with shooting without
     scope"): hip-fire dispersion -10 % (1074, the kind's top row) in place of stamina regeneration
     +10 % (1104).
+  - Freedom now has Energy costs −100% (1165) in the slot previously occupied by 1164. The bonus applies to sprinting and jumping after the weight penalty. Its zero drop weight keeps it exclusive to the suit. The native item loader (0x2C83E0) reads the cooked parameter into modifier 67. In Unicorn, sprint and jump each cost zero at weight penalties of 0%, 75% and 150%.
 - Duty: weight limit +5 kg (1124), regeneration +15 % (1094), the kinds' top rows, beside its item slot, ammo bag, pocket capacity and
   artefact container.
   - Buffed 2026-11-14 (the owner, after the Freedom suit's buff: "make sure duty is fine too, it

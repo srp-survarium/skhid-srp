@@ -790,7 +790,7 @@ package survarium.player
       }
       
       // What each of the kit's items adds (KitItems): the armour's and the pockets'
-      // movement (prop 105), carry limit (prop 106), energy costs (prop 116), health and
+      // movement (prop 105), carry limit (prop 106), energy costs (props 116 and 189), health and
       // stamina regeneration (props 103, 104) and health regeneration's delay and limit (props 171,
       // 172) from their modifications (built-in, rolled,
       // defects), one entry an item by its displayed name, and the first weapon's own
@@ -813,6 +813,8 @@ package survarium.player
                if(propOf(item,105) != 0) kit.speed.push({name:item.name,value:propOf(item,105),category:group,slot:item.slotId});
                if(propOf(item,106) != 0) kit.limit.push({name:item.name,value:propOf(item,106),category:group,slot:item.slotId});
                if(propOf(item,116) != 0) kit.stamina.push({name:item.name,value:propOf(item,116),category:group,slot:item.slotId});
+               var energyFactor:Number = propOf(item,189);
+               if(energyFactor != 0) kit.stamina.push({name:item.name,value:energyFactor,category:group,slot:item.slotId,index:67});
                if(propOf(item,103) != 0) kit.regeneration.push({name:item.name,value:propOf(item,103),category:group,slot:item.slotId});
                if(propOf(item,104) != 0) kit.staminaRegeneration.push({name:item.name,value:propOf(item,104),category:group,slot:item.slotId});
                if(propOf(item,171) != 0) kit.regenerationDelay.push({name:item.name,value:propOf(item,171),category:group,slot:item.slotId});
