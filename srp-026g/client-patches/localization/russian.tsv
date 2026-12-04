@@ -4106,6 +4106,8 @@ st_srp_hud_perf_limit_gpu_vsync	Ограничивает: ГП или верти
 st_srp_hud_perf_limit_memory	Ограничивает: видеопамять заполнена
 st_srp_hud_perf_limit_none	Ограничивает: не найдено
 st_srp_hud_perf_limit_render	Ограничивает: ЦП (поток рендера)
+st_srp_hud_perf_ms	%1$s мс
+st_srp_hud_perf_worst	Худшее за %3$s с: %1$s FPS, кадр %2$s мс
 st_srp_hud_unmute	Включить чат
 st_srp_hud_unmuted	Чат включён
 st_srp_hud_voice_mute	Заглушить голос

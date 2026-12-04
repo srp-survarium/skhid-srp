@@ -13,6 +13,9 @@ match, under the FPS and ping line:
 CPU: render 48%, game 63%
 Waiting for GPU: 31%, video memory 2.9/4.0 GB
 Limit: GPU
+Worst in 60 s: 38 FPS, frame 85 ms
+Limit: CPU (game thread)
+[graph: the last 60 seconds]
 ```
 
 - **FPS, ms, worst frame:** the second's frame rate, its mean frame time and its longest frame (a
@@ -27,6 +30,13 @@ Limit: GPU
   memory full, the GPU (with vertical sync on: "GPU or vertical sync"), the CPU's game thread, the
   CPU's render thread, or none found (then the time goes elsewhere: another program, a disk, a
   hitch).
+- **Worst in 60 s** and the **graph** (the owner, 2026-12-04: "it should also show history, right?"): a
+  drop lasts a second or two and the picture is taken after it, so the worst second of the last minute
+  is named in the same words, and the graph shows the minute: a bar a second, its height the second's
+  worst frame on a fixed scale (lines at 16.7 ms and 33.3 ms, i.e. 60 and 30 FPS; a bar over 50 ms is
+  clamped, a white cap on it), its colour the second's limit: blue the GPU (and video memory), orange
+  the CPU (game or render thread), grey neither (none, the frame rate limit). The history starts at
+  each match (the hud is made again) and when the setting is turned on.
 
 What to send (the owner's text for Discord):
 
@@ -87,16 +97,23 @@ last close.
 - **The hud** (`hud.swf`, `PerfReadout`, under `gameInfo` in the stage layer, hidden with the
   interface by F9): the logic thread's `root.srp_perf_readout(fps, frame time in tenths of a ms,
   worst ms, render %, game %, GPU wait %, limit[, video memory MiB, budget MiB])` once for each new
-  second, nothing (it hides) when the setting goes off. Texts `st_srp_hud_perf_*`, the setting's
+  second (each second still kept, up to 8, after a logic thread that stalled over a second: the drop's
+  own second is not skipped), nothing (it hides and forgets its seconds) when the setting goes off. The
+  movie keeps the last 60 seconds in three fixed vectors and draws the graph with the drawing API at
+  each second only. Texts `st_srp_hud_perf_*`, the setting's
   label `st_srp_perf_readout_option`, in every dictionary.
 - **The log:** one readout in ten (every 10 s) goes to `srp_patches.log` as `perf readout: ...`, so a
-  crash report or a sent log carries it too.
+  crash report or a sent log carries it too, and every drop at once as `perf drop: ...` with its
+  numbers and limit. A drop: a second whose worst frame is at least twice the median worst frame of the
+  last 60 seconds and 8 ms over it (at 300 FPS 3 ms against 7 ms is no drop), judged once 10 seconds
+  are known.
 
 ## Cost
 
 Off: each of the three hooks reads the setting's byte and returns (the render thread's new
 `renderer.frame_synced` entry is one more machine save a frame). On: a QueryPerformanceCounter a frame
-on the render thread; once a second three GetThreadTimes, one QueryVideoMemoryInfo and one hud call.
+on the render thread; once a second three GetThreadTimes, one QueryVideoMemoryInfo, a sort of 60
+numbers (the drop's median) and one hud call, which redraws the text and 60 bars.
 Nothing walks the engine's statistics (r_show_detailed_statistics and patch 137's texture sum stay off).
 
 ## Limits

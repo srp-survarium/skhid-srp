@@ -4106,6 +4106,8 @@ st_srp_hud_perf_limit_gpu_vsync	Omezuje: GPU nebo vertikální synchronizace
 st_srp_hud_perf_limit_memory	Omezuje: plná videopaměť
 st_srp_hud_perf_limit_none	Omezuje: nic nenalezeno
 st_srp_hud_perf_limit_render	Omezuje: CPU (vlákno vykreslování)
+st_srp_hud_perf_ms	%1$s ms
+st_srp_hud_perf_worst	Nejhorší za %3$s s: %1$s FPS, snímek %2$s ms
 st_srp_hud_unmute	Zapnout chat
 st_srp_hud_unmuted	Chat zapnut
 st_srp_hud_voice_mute	Ztlumit hlas

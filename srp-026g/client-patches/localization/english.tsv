@@ -4106,6 +4106,8 @@ st_srp_hud_perf_limit_gpu_vsync	Limit: GPU or vertical sync
 st_srp_hud_perf_limit_memory	Limit: video memory full
 st_srp_hud_perf_limit_none	Limit: none found
 st_srp_hud_perf_limit_render	Limit: CPU (render thread)
+st_srp_hud_perf_ms	%1$s ms
+st_srp_hud_perf_worst	Worst in %3$s s: %1$s FPS, frame %2$s ms
 st_srp_hud_unmute	Unmute chat
 st_srp_hud_unmuted	Chat unmuted
 st_srp_hud_voice_mute	Mute voice

@@ -4106,6 +4106,8 @@ st_srp_hud_perf_limit_gpu_vsync	Ogranicza: GPU lub synchronizacja pionowa
 st_srp_hud_perf_limit_memory	Ogranicza: pełna pamięć wideo
 st_srp_hud_perf_limit_none	Ogranicza: nic nie znaleziono
 st_srp_hud_perf_limit_render	Ogranicza: CPU (wątek renderowania)
+st_srp_hud_perf_ms	%1$s ms
+st_srp_hud_perf_worst	Najgorzej w %3$s s: %1$s FPS, klatka %2$s ms
 st_srp_hud_unmute	Włącz czat
 st_srp_hud_unmuted	Czat włączony
 st_srp_hud_voice_mute	Wycisz głos

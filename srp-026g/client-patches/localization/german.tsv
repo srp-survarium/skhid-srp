@@ -4106,6 +4106,8 @@ st_srp_hud_perf_limit_gpu_vsync	Begrenzt durch: GPU oder VSync
 st_srp_hud_perf_limit_memory	Begrenzt durch: Videospeicher voll
 st_srp_hud_perf_limit_none	Begrenzt durch: nichts gefunden
 st_srp_hud_perf_limit_render	Begrenzt durch: CPU (Render-Thread)
+st_srp_hud_perf_ms	%1$s ms
+st_srp_hud_perf_worst	Am schlechtesten in %3$s s: %1$s FPS, Frame %2$s ms
 st_srp_hud_unmute	Chat freigeben
 st_srp_hud_unmuted	Chat freigegeben
 st_srp_hud_voice_mute	Stimme stummschalten

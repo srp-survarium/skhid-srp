@@ -4106,6 +4106,8 @@ st_srp_hud_perf_limit_gpu_vsync	Rajoittaa: GPU tai pystytahdistus
 st_srp_hud_perf_limit_memory	Rajoittaa: näyttömuisti täynnä
 st_srp_hud_perf_limit_none	Rajoittaa: ei löytynyt
 st_srp_hud_perf_limit_render	Rajoittaa: CPU (renderöintisäie)
+st_srp_hud_perf_ms	%1$s ms
+st_srp_hud_perf_worst	Huonoin %3$s s aikana: %1$s FPS, kuva %2$s ms
 st_srp_hud_unmute	Poista mykistys
 st_srp_hud_unmuted	Mykistys poistettu
 st_srp_hud_voice_mute	Mykistä ääni

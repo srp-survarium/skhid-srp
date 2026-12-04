@@ -3,20 +3,23 @@
 //! setting), the match hud shows, each second, the frame rate, the frame time
 //! and the second's worst frame, how busy the render thread and the game's
 //! logic thread were, how long the render thread waited for the GPU, the video
-//! memory used of Windows' budget, and which of them limits the frame rate.
+//! memory used of Windows' budget, and which of them limits the frame rate;
+//! the hud keeps the last minute (its worst second, a graph).
 //!
 //! - Every Present (`render_output.present`, after patch 255's wait, on the
 //!   render thread): a frame of the second counted, and its moment kept; once a
 //!   second has passed the second closes: the two threads' CPU time read
 //!   (GetThreadTimes), the video memory asked (IDXGIAdapter3), the readout made
-//!   ([`Readout::of`]) and handed to the logic thread.
+//!   ([`Readout::of`]) and handed to the logic thread ([`Seconds`]); a drop
+//!   against the last minute ([`History`]) goes to the log at once.
 //! - The frame synced (`renderer.frame_synced`): renderer::render after the
 //!   Present and its wait for the GPU to finish the frame before (r_gpu_sync, a
 //!   spin on an event query): the time from the Present to here is the render
 //!   thread's wait for the GPU (or for the vertical sync).
 //! - Each match frame's player icons update (`player_icons.update_start`, the
 //!   logic thread): the logic thread's id given to the render thread once, and
-//!   the hud told each new readout (`root.srp_perf_readout`), or told to hide it
+//!   the hud told each new second's readout, every one it has not had
+//!   (`root.srp_perf_readout`), or told to hide it
 //!   when the setting goes off.
 //!
 //! Off, each hook reads the setting and returns: nothing is counted, asked or
@@ -296,14 +299,91 @@ static SOURCES: GameCell<Sources> = GameCell::new(Sources { clock: Found::Unaske
 /// The logic thread, as it gave itself (the render thread opens it).
 static LOGIC: Lock<Option<ThreadId>> = Lock::new(None);
 
-/// The newest readout and its number, for the logic thread to show.
+/// The seconds' readouts for the logic thread to show, by their number: the
+/// newest [`PENDING`], so a logic thread that stalls over a second (a drop)
+/// still shows each second of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Latest {
-    number: u32,
-    readout: Readout,
+struct Seconds {
+    newest: u32,
+    readouts: [Option<Readout>; PENDING],
 }
 
-static LATEST: Lock<Option<Latest>> = Lock::new(None);
+const PENDING: usize = 8;
+
+impl Seconds {
+    /// `readout` as the next second (the first: number 0); its number.
+    fn push(seconds: &mut Option<Seconds>, readout: Readout) -> u32 {
+        let next = match seconds {
+            Some(s) => {
+                s.newest = s.newest.wrapping_add(1);
+                s
+            }
+            None => seconds.insert(Seconds { newest: 0, readouts: [None; PENDING] }),
+        };
+        next.readouts[next.newest as usize % PENDING] = Some(readout);
+        next.newest
+    }
+
+    /// The readout of second `number`, while it is one of the newest.
+    fn get(&self, number: u32) -> Option<Readout> {
+        (self.newest.wrapping_sub(number) < PENDING as u32).then(|| self.readouts[number as usize % PENDING]).flatten()
+    }
+
+    /// The seconds to show after `told` (None: none shown to this movie):
+    /// the ones after it still kept, else the newest alone.
+    fn after(&self, told: Option<u32>) -> core::ops::RangeInclusive<u32> {
+        let oldest = self.newest.wrapping_sub(PENDING as u32 - 1);
+        match told {
+            Some(t) if self.newest.wrapping_sub(t) < PENDING as u32 => t.wrapping_add(1)..=self.newest,
+            Some(_) => oldest..=self.newest,
+            None => self.newest..=self.newest,
+        }
+    }
+}
+
+static SECONDS: Lock<Option<Seconds>> = Lock::new(None);
+
+/// The seconds a drop is judged against: the worst frames of the last
+/// [`WINDOW`] seconds (the hud's graph shows as many).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct History {
+    worst: [u32; WINDOW],
+    len: usize,
+    next: usize,
+}
+
+const WINDOW: usize = 60;
+/// A drop is judged once this many seconds are known.
+const JUDGED_AFTER: usize = 10;
+/// A drop: a worst frame at least twice the window's median worst frame, and
+/// this many ms over it (at 300 fps 3 ms against 7 ms is no drop).
+const DROP_OVER_MS: u32 = 8;
+
+impl History {
+    const EMPTY: History = History { worst: [0; WINDOW], len: 0, next: 0 };
+
+    /// Whether a second whose worst frame is `worst_ms` is a drop against
+    /// these seconds, then it is one of them.
+    fn judge(&mut self, worst_ms: u32) -> bool {
+        let drop = self.median().is_some_and(|m| worst_ms >= 2 * m && worst_ms >= m + DROP_OVER_MS);
+        self.worst[self.next] = worst_ms;
+        self.next = (self.next + 1) % WINDOW;
+        self.len = (self.len + 1).min(WINDOW);
+        drop
+    }
+
+    fn median(&self) -> Option<u32> {
+        if self.len < JUDGED_AFTER {
+            return None;
+        }
+        let mut sorted = self.worst;
+        let known = &mut sorted[..self.len];
+        known.sort_unstable();
+        Some(known[self.len / 2])
+    }
+}
+
+static HISTORY: GameCell<History> = GameCell::new(History::EMPTY);
 
 /// The CPU times now, of the render thread (the caller's) and the logic
 /// thread once it is open.
@@ -323,7 +403,8 @@ pub fn on_present(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if !PERF_READOUT.on(thread) {
         if !matches!(meter, Meter::Off) {
             METER.set(thread, Meter::Off);
-            LATEST.with(thread, |latest| *latest = None);
+            HISTORY.set(thread, History::EMPTY);
+            SECONDS.with(thread, |seconds| *seconds = None);
         }
         return Flow::Continue;
     }
@@ -352,14 +433,14 @@ pub fn on_present(ctx: &mut Context<'_>) -> Flow<NoExit> {
                 if let Some(second) = counting.close(now, end) {
                     let memory = sources.video.found().and_then(|video| video.now(thread)).map(Memory::of);
                     let readout = Readout::of(second, running_frame_limit(thread).per_second(), memory);
-                    let number = LATEST.with(thread, |latest| {
-                        let number = latest.map_or(0, |l| l.number.wrapping_add(1));
-                        *latest = Some(Latest { number, readout });
-                        number
-                    });
-                    if number.is_multiple_of(LOG_EVERY) {
-                        log(&readout);
+                    let number = SECONDS.with(thread, |seconds| Seconds::push(seconds, readout));
+                    let mut history = HISTORY.get(thread);
+                    if history.judge(readout.worst_ms) {
+                        log("perf drop: ", &readout);
+                    } else if number.is_multiple_of(LOG_EVERY) {
+                        log("perf readout: ", &readout);
                     }
+                    HISTORY.set(thread, history);
                 }
                 Meter::Counting(Counting::new(now, counting.frequency, end))
             } else {
@@ -372,10 +453,11 @@ pub fn on_present(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// One readout in this many goes to `srp_patches.log` too (one each 10 s).
+/// One readout in this many goes to `srp_patches.log` too (one each 10 s);
+/// a drop's at once.
 const LOG_EVERY: u32 = 10;
 
-fn log(r: &Readout) {
+fn log(what: &str, r: &Readout) {
     let limit = match r.limit {
         Limit::FrameCap => "frame rate limit",
         Limit::VideoMemory => "video memory",
@@ -386,7 +468,7 @@ fn log(r: &Readout) {
         Limit::None => "none",
     };
     let (used, budget) = r.memory.map_or((0, 0), |m| (m.used, m.budget));
-    line(&[Text("perf readout: "), Dec(r.fps), Text(" fps, frame "), Dec(r.frame_tenths), Text("/10 ms, worst "),
+    line(&[Text(what), Dec(r.fps), Text(" fps, frame "), Dec(r.frame_tenths), Text("/10 ms, worst "),
            Dec(r.worst_ms), Text(" ms, render "), Dec(r.render.0), Text("%, game "), Dec(r.game.0), Text("%, GPU wait "),
            Dec(r.gpu_wait.0), Text("%, video memory "), Dec(used), Text("/"), Dec(budget), Text(" MiB, limit: "), Text(limit)]);
 }
@@ -425,23 +507,27 @@ pub fn on_update_icons(ctx: &mut Context<'_>) -> Flow<NoExit> {
     LOGIC.with(thread, |id| {
         id.get_or_insert_with(|| ThreadId::current(thread));
     });
-    let Some(latest) = LATEST.with(thread, |latest| *latest) else { return Flow::Continue };
-    let now = Told::Shown { movie: movie.id(), number: latest.number };
-    if TOLD.get(thread) == now {
-        return Flow::Continue;
-    }
-    let numbers = latest.readout.numbers();
-    let taken = match latest.readout.memory {
-        Some(memory) => {
-            let mut all = [0; 9];
-            all[..7].copy_from_slice(&numbers);
-            all[7..].copy_from_slice(&[memory.used, memory.budget]);
-            movie.invoke_uints(c"root.srp_perf_readout", &all)
-        }
-        None => movie.invoke_uints(c"root.srp_perf_readout", &numbers),
+    let Some(seconds) = SECONDS.with(thread, |seconds| *seconds) else { return Flow::Continue };
+    let told = match TOLD.get(thread) {
+        Told::Shown { movie: shown, number } if shown == movie.id() => Some(number),
+        _ => None,
     };
-    if taken {
-        TOLD.set(thread, now);
+    for number in seconds.after(told) {
+        let Some(readout) = seconds.get(number) else { continue };
+        let numbers = readout.numbers();
+        let taken = match readout.memory {
+            Some(memory) => {
+                let mut all = [0; 9];
+                all[..7].copy_from_slice(&numbers);
+                all[7..].copy_from_slice(&[memory.used, memory.budget]);
+                movie.invoke_uints(c"root.srp_perf_readout", &all)
+            }
+            None => movie.invoke_uints(c"root.srp_perf_readout", &numbers),
+        };
+        if !taken {
+            break;
+        }
+        TOLD.set(thread, Told::Shown { movie: movie.id(), number });
     }
     Flow::Continue
 }
@@ -517,6 +603,57 @@ mod tests {
         c.synced(F);
         assert_eq!(c.gpu_wait, 50 * F / 500);
         assert_eq!(c.close(F, CpuStart { game: None, ..end }), None);
+    }
+
+    fn a_readout(worst_ms: u32) -> Readout {
+        Readout { worst_ms, ..Readout::of(second(5, 40, 50), None, None) }
+    }
+
+    #[test]
+    fn a_drop_is_twice_the_median_and_more() {
+        let mut history = History::EMPTY;
+        // nothing judged in the first seconds
+        assert!(!history.judge(100));
+        for _ in 0..20 {
+            assert!(!history.judge(10));
+        }
+        assert!(!history.judge(19));
+        assert!(history.judge(20));
+        // at a high frame rate, twice is not enough
+        let mut fast = History::EMPTY;
+        for _ in 0..20 {
+            fast.judge(3);
+        }
+        assert!(!fast.judge(7));
+        assert!(fast.judge(11));
+        // the window forgets: after 60 seconds of 40 ms, 40 is no drop
+        for _ in 0..WINDOW {
+            history.judge(40);
+        }
+        assert!(!history.judge(41));
+    }
+
+    #[test]
+    fn each_second_shown_after_a_stall() {
+        let mut seconds = None;
+        for worst in 0..3 {
+            Seconds::push(&mut seconds, a_readout(worst));
+        }
+        let s = seconds.unwrap();
+        // a new movie: the newest alone
+        assert_eq!(s.after(None), 2..=2);
+        // the seconds after the one shown, none when it is the newest
+        assert_eq!(s.after(Some(0)), 1..=2);
+        assert!(s.after(Some(2)).is_empty());
+        assert_eq!(s.get(1).map(|r| r.worst_ms), Some(1));
+        // a stall past the kept ones: the kept ones, in order
+        for worst in 3..20 {
+            Seconds::push(&mut seconds, a_readout(worst));
+        }
+        let s = seconds.unwrap();
+        assert_eq!(s.after(Some(2)), 12..=19);
+        assert_eq!(s.after(Some(2)).map(|n| s.get(n).unwrap().worst_ms).collect::<Vec<_>>(), (12..20).collect::<Vec<_>>());
+        assert_eq!(s.get(11), None);
     }
 
     #[test]

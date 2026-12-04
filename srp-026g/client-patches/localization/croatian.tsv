@@ -4106,6 +4106,8 @@ st_srp_hud_perf_limit_gpu_vsync	Ograničava: GPU ili vertikalna sinkronizacija
 st_srp_hud_perf_limit_memory	Ograničava: video memorija puna
 st_srp_hud_perf_limit_none	Ograničava: ništa nije pronađeno
 st_srp_hud_perf_limit_render	Ograničava: CPU (dretva renderiranja)
+st_srp_hud_perf_ms	%1$s ms
+st_srp_hud_perf_worst	Najgore u %3$s s: %1$s FPS, sličica %2$s ms
 st_srp_hud_unmute	Uključi razgovor
 st_srp_hud_unmuted	Razgovor je uključen
 st_srp_hud_voice_mute	Utišaj glas

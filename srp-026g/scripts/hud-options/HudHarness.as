@@ -49,7 +49,7 @@ package
         private static const PERF_KEYS:Array = ["st_srp_hud_perf_frame", "st_srp_hud_perf_cpu", "st_srp_hud_perf_gpu",
             "st_srp_hud_perf_gpu_memory", "st_srp_hud_perf_limit_cap", "st_srp_hud_perf_limit_memory",
             "st_srp_hud_perf_limit_gpu", "st_srp_hud_perf_limit_gpu_vsync", "st_srp_hud_perf_limit_game",
-            "st_srp_hud_perf_limit_render", "st_srp_hud_perf_limit_none"];
+            "st_srp_hud_perf_limit_render", "st_srp_hud_perf_limit_none", "st_srp_hud_perf_ms", "st_srp_hud_perf_worst"];
 
         // Two teams, clan tags and names in mixed case. Names only, the allies: the clans by tag
         // (Axe, then wolf/Wolf as one), then those without a clan (Bob before bob: by id), then the bots
@@ -172,16 +172,31 @@ package
                 }
                 require(readout.text.indexOf("2.9") >= 0 && readout.text.indexOf("4.0") >= 0
                     && readout.text.indexOf("7.0") >= 0, "perf: the numbers' format (" + readout.text + ")");
+                // a minute: GPU-bound seconds, a drop on the game thread 20 s ago and two slow seconds after
+                // it, then a calm second (the one a picture after the drop shows live)
+                readout.update([]);
+                for (var second:int = 0; second < 70; ++second)
+                {
+                    var ago:int = 69 - second;
+                    if (ago == 20) readout.update([38, 263, 85, 40, 99, 2, 5, 2970, 4096]);
+                    else if (ago == 19 || ago == 18) readout.update([70, 143, 30, 45, 92, 4, 5, 2970, 4096]);
+                    else if (ago % 13 == 0) readout.update([150, 67, 12, 48, 60, 3, 7, 2970, 4096]);
+                    else readout.update([143, 70, 9 + ago % 4, 48, 63, 31, 3, 2970, 4096]);
+                }
+                var worstLine:String = data.format("st_srp_hud_perf_worst", 38, 85, 60) + "\n" + rows[i][PERF_TEXTS + 8];
+                require(readout.text.indexOf(worstLine) >= 0, "perf: the minute's worst second named (" + readout.text + ")");
+                require(readout.width < 1280 / 3 && readout.height > 150, "perf: " + rows[i][PERF_TEXTS]
+                    + ": with the graph " + readout.width + "x" + readout.height + " px");
                 if (i == 0 || i == 2)
                 {
-                    readout.update([143, 70, 21, 48, 63, 31, i == 0 ? 3 : 5, 2970, 4096]);
                     readout.x = 20;
-                    readout.y = 40 + shown.length * 160;
+                    readout.y = 30 + shown.length * 220;
                     addChild(readout);
                     shown.push(readout);
                 }
             }
-            trace("HUD perf readout: every dictionary's lines within " + int(1280 / 3) + " px, hidden without values");
+            trace("HUD perf readout: every dictionary's lines and the graph within " + int(1280 / 3)
+                + " px, the minute's worst second named, hidden without values");
         }
 
         private function markerShown():Boolean

@@ -4106,6 +4106,8 @@ st_srp_hud_perf_limit_gpu_vsync	Korlát: GPU vagy függőleges szinkron
 st_srp_hud_perf_limit_memory	Korlát: megtelt a videomemória
 st_srp_hud_perf_limit_none	Korlát: nem található
 st_srp_hud_perf_limit_render	Korlát: CPU (renderelő szál)
+st_srp_hud_perf_ms	%1$s ms
+st_srp_hud_perf_worst	Legrosszabb %3$s mp alatt: %1$s FPS, képkocka %2$s ms
 st_srp_hud_unmute	Némítás feloldása
 st_srp_hud_unmuted	Némítás feloldva
 st_srp_hud_voice_mute	Hang némítása
