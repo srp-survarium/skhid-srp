@@ -164,8 +164,8 @@ package
       }
 
       // FFA: Pistols (lobby mode 18, docs/notes/ffa-pistols.md; the fourth card of tellRoom plays
-      // it): its card named by the dictionary's st_srp_mode_pistols in every language, in a colour
-      // of its own, and the loading screen's icon its own frame (SrvGameModeIcons.forTwist: frame
+      // it): its card named by the dictionary's st_srp_mode_pistols in every language, in the FFA
+      // colour, and the loading screen's icon its own frame (SrvGameModeIcons.forTwist: frame
       // 11, the bitmap GameModeIconPistols) for Free for All's, no other mode's.
       private function checkPistols() : void
       {
@@ -185,8 +185,9 @@ package
                art = getQualifiedClassName(Bitmap(icon.getChildAt(i)).bitmapData);
          if(art != "GameModeIconPistols")
             failures.push("pistols: frame 11 shows " + art);
-         if(Look.modeColour(18) == Look.modeColour(0) || Look.modeColour(18) == Look.modeColour(8))
-            failures.push("pistols: no colour of its own");
+         for each(var mode:int in [8, 9, 10, 11, 14, 15, 16, 18, 19, 20])
+            if(Look.modeColour(mode) != Look.YELLOW)
+               failures.push("FFA vote tag for mode " + mode + " should be yellow");
          var named:int = 0;
          for each(var language:String in HarnessText.LANGUAGES)
          {
@@ -1664,10 +1665,14 @@ package
          for each(var t:Object in texts)
          {
             texts1.push(t.text);
-            if(t.text.indexOf("Pool") >= 0 && t.text.indexOf("code") >= 0)
+            if(t.text.indexOf("Level ") == 0)
             {
                info = t.text;
+               if(info.indexOf("Pool ") >= 0 || info.indexOf("code ") >= 0)
+                  failures.push(what + ": room header shows pool or code");
             }
+            if(t.text.indexOf("Teams are drawn when the match starts.") >= 0)
+               failures.push(what + ": automatic team assignment hint is visible");
             if(t.text.indexOf("Alice") == 0)
             {
                aliceX = t.x;

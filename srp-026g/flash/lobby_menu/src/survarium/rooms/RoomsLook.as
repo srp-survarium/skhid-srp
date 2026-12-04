@@ -54,11 +54,12 @@ package survarium.rooms
         // font out a little wider than it measures (the rooms harness's FIT_MARGIN).
         internal static const FIT_SPARE:Number = 0.05;
         private static var _renders:Object = {};
-        // A vote card's mode tag: the protective devices blue, team
-        // deathmatch red, Research green, Blackout white, free for all amber, Artifact Hunt
-        // the artefact's forest glow, Roulette's three bands one gold, Pistols gunmetal, Catch the
-        // Artifact a forest lime.
-        private static const MODE_COLOUR:Object = {"4": 0xB23A2A, "5": 0x6E9A3C, "6": 0xE8EEF2, "8": 0xD08A2E, "9": 0xC94FD6, "10": 0xB07A3C, "11": 0xB07A3C, "13": 0x3CB4A8, "14": 0xE5C84A, "15": 0xE5C84A, "16": 0xE5C84A, "18": 0x8FA3BC, "19": 0x9BD13A, "20": 0xD9584A};
+        // Every version dealt on a free-for-all card has the same yellow tag.
+        private static const MODE_COLOUR:Object = {
+            "4": 0xB23A2A, "5": 0x6E9A3C, "6": 0xE8EEF2, "13": 0x3CB4A8,
+            "8": YELLOW, "9": YELLOW, "10": YELLOW, "11": YELLOW, "14": YELLOW,
+            "15": YELLOW, "16": YELLOW, "18": YELLOW, "19": YELLOW, "20": YELLOW
+        };
 
         public static function modeColour(mode:int):uint
         {
@@ -508,26 +509,27 @@ package survarium.rooms
             return drawn;
         }
 
-        // A map's render for its weather, made small once and kept.
-        // A map's render scaled to a tile or card, kept for the next time.
-        internal function mapRender(level:int, weather:int, w:int, h:int):Bitmap
+        // Cache the crop at its backing resolution, then display it at the requested size.
+        internal function mapRender(level:int, weather:int, w:int, h:int, pixelsPerUnit:int = 1):Bitmap
         {
-            var key:String = level + "_" + weather + "_" + w + "x" + h;
+            var pw:int = w * pixelsPerUnit;
+            var ph:int = h * pixelsPerUnit;
+            var key:String = level + "_" + weather + "_" + pw + "x" + ph;
             var small:BitmapData = _renders[key] as BitmapData;
             if (small == null)
             {
                 try
                 {
                     var cls:Class = renderClass(level, weather);
-                    small = cover(new cls() as BitmapData, w, h);
+                    small = cover(new cls() as BitmapData, pw, ph);
                 }
                 catch (e:Error)
                 {
-                    small = new BitmapData(w, h, false, 0x05080B);
+                    small = new BitmapData(pw, ph, false, 0x05080B);
                 }
                 _renders[key] = small;
             }
-            return new Bitmap(small);
+            return card(small, w, h);
         }
 
         // A card window's picture (a lobby's, a face's), made at the card's
