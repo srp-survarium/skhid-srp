@@ -72,41 +72,65 @@ struct Supply {
     item: &'static Item,
     kind: Kind,
     level: u8,
-    card: Vec<CardLine>,
+    card: Card,
 }
 
+/// An item's lobby card's stat rows by what they say: its timing (activation and duration, a
+/// grenade's fuse and throw speed, a trap's defuse time) on a line together, each effect on a line
+/// of its own, the weight last (the card's `weightLast`).
+#[derive(Default)]
+struct Card {
+    timing: Vec<CardLine>,
+    effects: Vec<CardLine>,
+    weight: Option<CardLine>,
+}
+
+impl Card {
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        self.timing.len() + self.effects.len() + usize::from(self.weight.is_some())
+    }
+}
+
+/// The card's timing properties (`ui_properties` ids): activation (19), duration (18), fuse
+/// (168), throw speed (169), defuse time (170).
+const TIMING: [u32; 5] = [19, 18, 168, 169, 170];
+/// The weight's property.
+const WEIGHT: u32 = 15;
+
 /// The stat rows of an item's lobby card: each row of its config's `ui_desc.props_list` whose
-/// property the card draws, in its order but the weight last (the card's `weightLast`), its value
-/// a number.
-fn card(cfg_name: &str) -> Vec<CardLine> {
+/// property the card draws, its value a number, in its order within each part of the [`Card`].
+fn card(cfg_name: &str) -> Card {
     let config = game_data::config(game_data::shared(), cfg_name)
         .expect("an item's config reads (item_params read every one at start)")
         .expect("an item of the dictionary has its config");
     let Some(rows) = config.get("ui_desc").and_then(|ui| ui.get("props_list")) else {
-        return Vec::new();
+        return Card::default();
     };
     let properties = UiProperties::shared();
-    let mut lines: Vec<CardLine> = rows
-        .children()
-        .into_iter()
-        .filter_map(|row| {
-            let id = u32::try_from(row.i32_at("prop_id").ok()?).ok()?;
-            let property = properties.get(id).filter(|property| property.comparable)?;
-            property.name.as_ref()?;
-            let value = row.get("prop_value")?;
-            let value = match value.as_str() {
-                Some(text) => text.trim().parse().ok()?,
-                None => value.as_f32()?,
-            };
-            Some(CardLine { property, value })
-        })
-        .collect();
-    lines.sort_by_key(|line| line.property.name.as_deref() == Some(WEIGHT));
-    lines
+    let lines = rows.children().into_iter().filter_map(|row| {
+        let id = u32::try_from(row.i32_at("prop_id").ok()?).ok()?;
+        let property = properties.get(id).filter(|property| property.comparable)?;
+        property.name.as_ref()?;
+        let value = row.get("prop_value")?;
+        let value = match value.as_str() {
+            Some(text) => text.trim().parse().ok()?,
+            None => value.as_f32()?,
+        };
+        Some(CardLine { property, value })
+    });
+    let mut card = Card::default();
+    for line in lines {
+        if line.property.id == WEIGHT {
+            card.weight = Some(line);
+        } else if TIMING.contains(&line.property.id) {
+            card.timing.push(line);
+        } else {
+            card.effects.push(line);
+        }
+    }
+    card
 }
-
-/// The weight's property name: the card draws it last.
-const WEIGHT: &str = "st_inv_item_weight";
 
 /// Every item a pocket takes, in the dictionary's order, read once.
 fn all() -> &'static [Supply] {
@@ -151,25 +175,29 @@ fn value(lang: Lang, line: &CardLine) -> String {
 }
 
 /// An item's row, in the equipment's rows' look: its picture with the kits that hold it, its name
-/// and level over its built-in bonuses, beside them its card's stat lines, each "name value" as
-/// the bonuses.
+/// and level over its built-in bonuses, beside them its card's stat lines, a line each.
 fn row(lang: Lang, supply: &Supply, wearers: &Wearers) -> String {
     let dict_id = supply.item.dict_id;
-    let stats: String = supply
-        .card
-        .iter()
-        .map(|line| {
-            format!(
-                "<li><span>{}</span> <b>{}</b></li>",
-                escape(&modifiers::property_name(lang, line.property)),
-                escape(&value(lang, line))
-            )
-        })
-        .collect();
+    let pair = |line: &CardLine| {
+        format!(
+            "<dt>{}</dt><dd>{}</dd>",
+            escape(&modifiers::property_name(lang, line.property)),
+            escape(&value(lang, line))
+        )
+    };
+    let card = &supply.card;
+    let mut stats = String::new();
+    if !card.timing.is_empty() {
+        let timing: String = card.timing.iter().map(pair).collect();
+        let _ = write!(stats, "<div class=together>{timing}</div>");
+    }
+    for line in card.effects.iter().chain(&card.weight) {
+        let _ = write!(stats, "<div>{}</div>", pair(line));
+    }
     let stats = if stats.is_empty() {
         stats
     } else {
-        format!("<ul class=\"gear-bonuses supply-stats\">{stats}</ul>")
+        format!("<dl class=supply-stats>{stats}</dl>")
     };
     let bonuses: String = modifiers::comes_with(lang, dict_id)
         .into_iter()
@@ -274,8 +302,11 @@ mod tests {
         assert!(at("id=grenades>") < at("id=\"rgd-5\""));
         assert!(at("id=grenades>") < at("id=\"base_trap\""));
         // The card's rows as the config has them, with their units; a booster's built-in bonuses.
-        assert!(page.contains("<span>Duration</span> <b>3 s</b>"), "{page}");
-        assert!(page.contains("<span>Explosion radius</span> <b>10 m</b>"));
+        assert!(
+            page.contains("<div class=together><dt>Activation</dt><dd>2 s</dd><dt>Duration</dt><dd>3 s</dd></div>"),
+            "{page}"
+        );
+        assert!(page.contains("<dt>Explosion radius</dt><dd>10 m</dd>"));
         assert!(page.contains("<span>Regeneration</span> <b>+"));
         // A bonus whose property has no `mod_type` is a percentage, as the lobby shows it.
         assert!(
