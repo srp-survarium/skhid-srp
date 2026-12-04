@@ -229,15 +229,49 @@ def files_digest(files):
     return sha256(json.dumps([(f.name, sha256(f.read_bytes()) if f.is_file() else None) for f in files]).encode())
 
 
+GAME_DATA_CRATES = ('resources-db', 'binary-config-parser')    # srp-game-data (resources-db's bin) and what it reads with
+
+
 def game_data_id(binary, source):
     """srp-game-data as the cache knows it: with `source` (the srp-026g it was built from), its
     sources: each checkout's build differs by the paths in it, the same sources read the same;
-    else the program's bytes."""
+    else the program's bytes. Of Cargo.lock, the entries of the crates its two crates reach (a
+    dependency added elsewhere in the workspace, as at release 82, leaves every comparison with
+    players' files of earlier builds valid: 443 s)."""
     if not source:
         return files_digest([binary])
-    crates = [source / 'crates' / c for c in ('resources-db', 'binary-config-parser')]
-    return sha256(json.dumps([files_digest([source / f for f in ('Cargo.toml', 'Cargo.lock', 'flake.nix', 'flake.lock')])]
+    crates = [source / 'crates' / c for c in GAME_DATA_CRATES]
+    return sha256(json.dumps([files_digest([source / f for f in ('Cargo.toml', 'flake.nix', 'flake.lock')]),
+                              lock_entries(source / 'Cargo.lock', GAME_DATA_CRATES)]
                              + [tree_digest(c / 'src') + files_digest([c / 'Cargo.toml']) for c in crates]).encode())
+
+
+def lock_entries(lock, roots):
+    """The [[package]] entries of Cargo.lock that the named packages reach through their
+    dependencies (themselves too), sorted: what a build of them takes from it."""
+    import tomllib
+    packages = tomllib.loads(lock.read_text())['package']
+    by_name = {}
+    for package in packages:
+        by_name.setdefault(package['name'], []).append(package)
+
+    def resolve(spec):
+        # `name`, `name version` or `name version (source)`: the version names one of several.
+        name, _, rest = spec.partition(' ')
+        version = rest.split(' ')[0]
+        return [p for p in by_name.get(name, []) if not version or p['version'] == version]
+    if not all(name in by_name for name in roots):
+        return files_digest([lock])         # not in the lock as named: the whole file
+    reached, todo = {}, [p for name in roots for p in by_name[name]]
+    while todo:
+        package = todo.pop()
+        key = (package['name'], package['version'], package.get('source', ''))
+        if key in reached:
+            continue
+        reached[key] = package
+        for spec in package.get('dependencies', []):
+            todo += resolve(spec)
+    return [reached[key] for key in sorted(reached)]
 
 
 SOURCE = Path(__file__).read_text(encoding='utf-8')    # as loaded: an edit during a build is not this code
