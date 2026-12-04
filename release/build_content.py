@@ -49,6 +49,7 @@ import fnmatch
 import functools
 import hashlib
 import json
+import multiprocessing
 import os
 from pathlib import Path
 import re
@@ -1362,6 +1363,32 @@ def compact_configs(world, cache):
     print(f'compacted: {len(compacted)} config(s), {before} -> {after} bytes, the same trees')
 
 
+TYPE_WORKERS = min(8, os.cpu_count() or 1)   # processes for the made files' value types (211 s in one at 83)
+TYPE_JOB = {}            # type_check's inputs, which its forked workers inherit (none is sent to them)
+
+
+def type_entry(path):
+    """One made file's value-type problems (type_check's, in a worker): its own parse (a config
+    path's), its previous version's (the base's bytes; none for a file no base archive has), its
+    value types against them."""
+    job = TYPE_JOB
+    ctc, walk, previous = job['ctc'], job['walk'], job['previous']
+    config = path.endswith(ctc.CONFIG_SUFFIXES)
+    data = job['world'].data(path)
+    return {'made': refused_config(ctc, walk, path, data, 'made') if config else None,
+            'previous': refused_config(ctc, walk, path, previous[path], 'previous')
+            if config and path in previous else None,
+            'types': ctc.violations(walk, previous.get(path), data, path, job['corp'], TYPE_ALLOWLIST,
+                                    job['keys'].get(path, {}), TYPE_CHANGES)}
+
+
+def refused_config(ctc, walk, path, data, label):
+    try:
+        ctc.parse(walk, data)
+    except ctc.NotAConfig as why:
+        return f'{path} ({label}): a config the reader refuses ({why})'
+
+
 def type_check(rows, tree, base, world, cache, whole):
     """Every file the manifest makes keeps the value type of each key path the
     base/live version has, and a new key uses a 0.26g type for its path or is
@@ -1372,7 +1399,7 @@ def type_check(rows, tree, base, world, cache, whole):
     (the corpus, its configs' problems) is cached by the bytes of the base's
     configs, each made file's problems by its path, its bytes, its previous
     version's bytes, its list keys and the corpus; `whole` (--full) checks
-    every made file again."""
+    every made file again. The made files are checked TYPE_WORKERS at once."""
     import importlib.util
     spec = importlib.util.spec_from_file_location(
         'content_type_check', str(Path(__file__).resolve().parent / 'content_type_check.py'))
@@ -1383,18 +1410,13 @@ def type_check(rows, tree, base, world, cache, whole):
     own = Path(__file__).resolve().parent.parent / 'srp-026g' / 'scripts' / 'content-edit'
     walk = ctc.load_walk(str(own))
     sources = [files_digest([Path(spec.origin), own / 'content_edit.py']),
-               code_digest(type_check, sorted(TYPE_ALLOWLIST.items()), sorted(TYPE_CHANGES.items())), sys.version]
+               code_digest(type_check, type_entry, refused_config, sorted(TYPE_ALLOWLIST.items()),
+                           sorted(TYPE_CHANGES.items())), sys.version]
     try:
         keys = ctc.list_keys(json.loads((edits_dir(tree) / name).read_text(encoding='utf-8'))
                              for kind, name, *_ in rows if kind == 'edit' and name.endswith('.json'))
     except ValueError as why:
         raise Problem(f'the edit lists: {why}') from None
-
-    def refused(path, data, label):
-        try:
-            ctc.parse(walk, data)
-        except ctc.NotAConfig as why:
-            return f'{path} ({label}): a config the reader refuses ({why})'
 
     # The corpus of the types 0.26g already uses at each key name: every base
     # config file (the stock db and the base patches), so a new key's type is
@@ -1409,7 +1431,8 @@ def type_check(rows, tree, base, world, cache, whole):
     else:
         corpus.update(base.game.get(base.archives, [p for p in corpus_paths if p not in corpus]))
         corp = ctc.corpus_with(walk, corpus)
-        base_problems = [p for p in (refused(path, corpus[path], 'base') for path in corpus_paths) if p]
+        base_problems = [p for p in (refused_config(ctc, walk, path, corpus[path], 'base') for path in corpus_paths)
+                         if p]
         cache.put(base_key, {}, {'corpus': {path: sorted(types) for path, types in corp.items()},
                                  'problems': base_problems})
     del corpus
@@ -1425,14 +1448,13 @@ def type_check(rows, tree, base, world, cache, whole):
     todo = [p for p in sorted(world) if key_of[p] not in earlier]
     previous = base.game.get(base.archives, [p for p in todo if p in base.of])
     found = {}
-    for path in todo:
-        config = path.endswith(ctc.CONFIG_SUFFIXES)
-        data = world.data(path)
-        found[key_of[path]] = {
-            'made': refused(path, data, 'made') if config else None,
-            'previous': refused(path, previous[path], 'previous') if config and path in previous else None,
-            'types': ctc.violations(walk, previous.get(path), data, path, corp, TYPE_ALLOWLIST,
-                                    keys.get(path, {}), TYPE_CHANGES)}
+    if todo:
+        TYPE_JOB.update(ctc=ctc, walk=walk, world=world, previous=previous, corp=corp, keys=keys)
+        try:
+            with multiprocessing.get_context('fork').Pool(TYPE_WORKERS) as pool:
+                found = dict(zip((key_of[p] for p in todo), pool.map(type_entry, todo, chunksize=64)))
+        finally:
+            TYPE_JOB.clear()
     if found:
         cache.put(files_key, {}, stored | found)     # another tree's files kept for its next build
     each = [found.get(key_of[p]) or earlier[key_of[p]] for p in sorted(world)]
