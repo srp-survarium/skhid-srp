@@ -608,6 +608,31 @@ fn a_replay_poll_is_answered_with_one_row_at_the_replay_start() {
     assert_eq!(rows[0].0, longest);
 }
 
+/// The lobby actions' answer (`lobby-prediction.md`): one row at the mark's
+/// start (2 097 500 000 is 0x7D054F60), `K1;0` a reset, `K1;1` a mark done;
+/// the start is no other reserved request's.
+#[test]
+fn an_action_mark_is_answered_with_one_row_at_its_start() {
+    assert_bytes(
+        &action_answer(ActionAnswer::Done).unwrap(),
+        "91 01 'K1;1' 604F057D 0000 0000",
+    );
+    let mut client = Client::signed_in();
+    assert_eq!(
+        client.receive(&action_answer(ActionAnswer::Reset).unwrap()).unwrap(),
+        Decoded::EloList(vec![("K1;0".into(), ACTION_MARK_START, 0, 0)])
+    );
+    const { assert!(ACTION_MARK_START > RESERVED_START) };
+    const {
+        assert!(ACTION_MARK_START > super::super::faces::FACES_LAST);
+        assert!(REROLL_PREVIEW + 9 < super::super::presets::QUICK_KEYS_BASE);
+    };
+    assert!(LobbyPick::of_start(ACTION_MARK_START).is_none());
+    assert!(super::super::presets::preset_request(ACTION_MARK_START).is_none());
+    assert!(super::super::rooms::room_request(ACTION_MARK_START, 1).is_none());
+    assert!(!(PVB_CHOOSE_BASE..=PVB_CHOOSE_LAST).contains(&ACTION_MARK_START));
+}
+
 /// "Player vs Bots": the status (`B1` and a row a map, from 2 050 000 000)
 /// and a choice's answer (`B2`, at the start it was asked with), as the
 /// client reads them; every name within the 63 bytes, every start above

@@ -12,6 +12,7 @@
     "survarium/data/ItemCopies": "srp-026g/scripts/content-edit/item_copies.py"
   },
   "derived": {
+    "survarium/data/RollRows": {"rows": ["id:int", "kind:int", "weight:int", "icon:int", "prop:int", "value:String"]},
     "survarium/data/ItemRolls": ["dict_id", "kinds"],
     "survarium/data/RollKinds": ["kind", "prop", "icon", "values"],
     "survarium/data/SecondSights": {"fits": ["weapon:int", "optic:int", "sides:int"]},

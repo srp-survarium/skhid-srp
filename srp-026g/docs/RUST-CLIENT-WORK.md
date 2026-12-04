@@ -3,6 +3,19 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-04 — Async lobby and per-item modifier draws
+
+The lobby predicts supported equipment moves, purchases, sales, paid rerolls
+and donor upgrades. Ordered server replies confirm the changes or restore the
+authoritative inventory. Each item persists its draw cursor. Patch 283 passes
+the actual modifier ID through the movie callbacks, including after an upgrade.
+
+Local play exposed item 91 sending modifier zero after a donor upgrade. With
+the corrected row writer, the native test carried modifier 1001 through both
+callbacks. Replaying item 91 against the local game data produced offers 1024,
+1062 and 1003, charged 200 silver and installed the selected 1062. Ruffle
+exercised two rolls before acknowledgement. No player release.
+
 ## 2026-12-04 — Joining an ongoing Arms Race on v83
 
 In live match `0x49693e6a`, two late arrivals entered from worlds at 11400 and

@@ -746,7 +746,7 @@ pub fn ranking_flush(top: &[Ranked]) -> Option<Result<ServerMessage, WireError>>
 /// `rooms::ROOMS_LAST`), the kit presets (`presets::PRESETS_FIRST` to
 /// `presets::PRESETS_LAST`), the ask of the shop's "Hide owned" box
 /// (`shop_filter::SHOP_FILTER_FIRST`), the faces (`faces::FACES_FIRST` to
-/// `faces::FACES_LAST`) and the replay poll ([`REPLAY_START`])
+/// `faces::FACES_LAST`) and the action mark ([`ACTION_MARK_START`]) and the replay poll ([`REPLAY_START`])
 /// are answered (a lobby pick, `lobby_pick::LOBBY_PICK_BASE` + id, is kept and
 /// shown back in `0xA1`, and the box's click, the next two starts, is kept,
 /// not answered); every other one gets no answer (the "matches now" list and
@@ -1003,6 +1003,59 @@ pub fn replay_answer(status: &str, match_id: u32, size: u64) -> Result<ServerMes
         rating_before: 0,
     };
     elo_rows(&[(REPLAY_START, &row)])
+}
+
+/// The `start` of a `3B` the lobby movie sends right after a request whose
+/// result it shows at once (`lobby-prediction.md`). The server takes a
+/// client's requests in the order sent, so every request before the mark is
+/// handled, and its state pushed, before the mark's answer
+/// ([`action_answer`]). **srp's own** ([`RESERVED_START`]).
+pub const ACTION_MARK_START: u32 = 2_097_500_000;
+/// The movie opts in before opening a reroll window. Rows precede the native window update.
+pub const REROLL_PREVIEW: u32 = ACTION_MARK_START + 1;
+
+/// A page of gear cursors. Fixed-width hexadecimal keeps a complete row inside the nickname limit.
+pub fn item_rolls(items: &[(u32, u32, u32, bool)], callback: bool) -> Result<ServerMessage, WireError> {
+    let tag = if callback { "W2" } else { "S2" };
+    let rows: Vec<_> = items.iter().map(|&(item, seed, cost, pending)| Ranked {
+        name: format!("{tag}{item:08x}{seed:08x}{cost:08x}{}", u8::from(pending)), rating: 0, rating_before: 0,
+    }).collect();
+    let placed: Vec<_> = rows.iter().map(|row| (REROLL_PREVIEW, row)).collect();
+    elo_rows(&placed)
+}
+
+/// The first field of [`action_answer`]'s row.
+pub const ACTION_ANSWER_VERSION: &str = "K1";
+
+/// What [`action_answer`] tells the lobby movie.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ActionAnswer {
+    /// After a lobby sign-in (a first one or a reconnect): a mark sent on an
+    /// earlier link gets no answer, so the movie drops every guess it holds.
+    Reset,
+    /// The answer to one mark: the movie drops its oldest guess.
+    Done,
+}
+
+impl ActionAnswer {
+    fn digit(self) -> u8 {
+        match self {
+            ActionAnswer::Reset => 0,
+            ActionAnswer::Done => 1,
+        }
+    }
+}
+
+/// `91`, one row at [`ACTION_MARK_START`], `name = "K1;<0 reset | 1 done>"`,
+/// rating and change 0. The movie's `PlayerRanking.fillPlayers` routes it
+/// to the character panel (`LocalPlayerProfile.answerTake`).
+pub fn action_answer(answer: ActionAnswer) -> Result<ServerMessage, WireError> {
+    let row = Ranked {
+        name: format!("{ACTION_ANSWER_VERSION};{}", answer.digit()),
+        rating: 0,
+        rating_before: 0,
+    };
+    elo_rows(&[(ACTION_MARK_START, &row)])
 }
 
 /// One 20-byte `quest_instance` of 0x92.

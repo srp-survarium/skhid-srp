@@ -4160,6 +4160,7 @@ st_srp_lobby_basement	Porão
 st_srp_lobby_bunker	Bunker
 st_srp_lobby_hangar	Hangar
 st_srp_lobby_room	Sala
+st_srp_lobby_sync_pending	Sincronizando com o servidor. Alterações não confirmadas podem ser desfeitas.
 st_srp_lobby_title	Lobby
 st_srp_login_account_hint	A conta é criada no primeiro login
 st_srp_login_ban_ends	Termina em %1$s (daqui a %2$s).

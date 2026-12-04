@@ -490,6 +490,13 @@ The movie asks at each lobby sign-in of another account (`set_account_name`), ag
 
 Starts **2 097 000 000** (the state) and **2 097 000 010 + face** (choose it, face 0 to 89; `lobby::faces`): above the shop's box, inside an `int`. Each is answered with one `91` at 2 097 000 000, its row `F1;<done>;<face>;<count>` (`done` 0 the state, 1 chosen, 2 refused: a face the game data does not list, or the asker is in a match; `face` the account's; `count` the faces of the game data, `body_parts.heads` of `gameplay/bodyparts/default`, 1 without). A face chosen that is another than the account's is sent first in the account (`87`, its srp byte; every kit's revision bumped, so the lobby draws its character again, and squad mates' `0xA1` revisions move, so they ask for its `88`).
 
+#### 2.16.8 The lobby actions' mark, on `3B` / 0x91: srp's own (contract K1, 2026-11-09)
+
+A move the Character panel shows at once (`lobby-prediction.md`): right after it, the movie asks at start **2 097 500 000** (`ACTION_MARK_START`, `LocalPlayerProfile.ACTION_MARK`), count 1. The server takes a client's requests in the order sent (the lobby's unique ids, `transport.md` §2.5), so everything sent before the mark is handled first; the answer is one `91` row at the same place, `K1;1`, after the pushes of the move (`89`, `87`, `8B`) or its `84`, all on the ordered channel. Every lobby sign-in ends with `K1;0` after the ranking's flush (a reconnect too): marks of an earlier link get no answer, and the movie drops every guess. No exe change: the movie sends and reads it as the rooms' wire (`PlayerRanking.fillPlayers` → `LocalPlayerProfile.answerTake`).
+The movie also asks at **2 097 500 001** before opening a modification window. The server
+sends the item's preview rows before the native window data. The row format, choice
+reconciliation and reconnect handling are in `lobby-prediction.md`.
+
 ### 2.17 0x94 account services (old 0x36 0F) — PROVEN 0x2714D0 (0.21d 0x19E358)
 `u8 n`, n × 10 bytes {`u8 type`, `u8 skipped`, `u32 a`, `u32 b` (skipped)}. Only type 0 is used: premium = true, hours = a → `root.set_premium_state` 0x227D80 (`st_less_then_hour`, `%d %s` hours/days). **Types 1..4 (faction loyalty bonuses → `set_faction_bonus`) are no longer read: the loyalty display is gone.** The 0.21d 8-entry stack overflow hazard is gone with it.
 

@@ -4160,6 +4160,7 @@ st_srp_lobby_basement	Pince
 st_srp_lobby_bunker	Bunker
 st_srp_lobby_hangar	Hangár
 st_srp_lobby_room	Szoba
+st_srp_lobby_sync_pending	Szinkronizálás a szerverrel. A nem megerősített módosítások visszavonhatók.
 st_srp_lobby_title	Lobbi
 st_srp_login_account_hint	A fiók az első belépéskor jön létre
 st_srp_login_ban_ends	Lejár: %1$s (%2$s múlva).

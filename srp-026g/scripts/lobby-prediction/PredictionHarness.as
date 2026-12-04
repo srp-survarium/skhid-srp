@@ -1,0 +1,649 @@
+package
+{
+   import flash.display.BitmapData;
+   import flash.display.Loader;
+   import flash.display.MovieClip;
+   import flash.display.Sprite;
+   import flash.events.Event;
+   import flash.events.UncaughtErrorEvent;
+   import flash.net.URLRequest;
+   import flash.system.ApplicationDomain;
+   import flash.system.LoaderContext;
+
+   // A move shown at once (docs/notes/lobby-prediction.md), with the lobby movie's own Character
+   // panel (SrvLocalPlayerProfile) and inventory list, fed as the exe feeds them: the inventory
+   // (setup_inventory_data), the server's kit (fill_player_profile_items -> fillProfileItems), the
+   // exe's relocate_item (the panel's _relocateFunction, here the harness's: it records what is
+   // sent), and the marks' answers as `91` rows (PlayerRanking.fillPlayers ->
+   // LocalPlayerProfile.answerTake). Checks:
+   // - Relocation.placed: put on, take off, onto a taken slot (its item to the inventory), the two
+   //   weapons changing places, the same move again changing nothing, no guess for another kit or
+   //   the shop;
+   // - a take-off and a put-on shown at once (the paper doll's items and the inventory's worn
+   //   marks), the moves sent to the exe as given;
+   // - the server's kit with the move, then the answer: shown the same throughout, no redraw at the
+   //   answer;
+   // - a refused move: the server's kit without it still shows the guess until the answer, then
+   //   the server's kit;
+   // - a burst of two guesses: the first's server kit and answer never show the first alone;
+   // - a stack's move is sent and not guessed; `K1;0` drops every guess; rows of another range are
+   //   not taken;
+   // - buys and sales (Guesses, the exe's other calls and the root's unlock and silver recorded
+   //   here): see buySell.
+   // Prints "PREDICTION ..." lines and ends with "PREDICTION RESULT pass" or "... fail: ...".
+   public class PredictionHarness extends Sprite
+   {
+      private static const RIFLE:int = 9001;
+
+      private static const PISTOL:int = 9002;
+
+      private static const HELMET:int = 9003;
+
+      private static const ROUNDS:int = 9004;
+
+      private static const RIFLE_ID:int = 11;
+
+      private static const PISTOL_ID:int = 12;
+
+      private static const HELMET_ID:int = 13;
+
+      private static const OTHER_HELMET_ID:int = 14;
+
+      private static const ROUNDS_ID:int = 15;
+
+      private static const KIT:int = 3;
+
+      private static const MARK:int = 2097500000;
+
+      private var loader:Loader = new Loader();
+
+      private var domain:ApplicationDomain;
+
+      private var profile:*;
+
+      private var inventory:*;
+
+      private var shop:*;
+
+      private var Slot:Object;
+
+      private var Place:Object;
+
+      private var Relocation:Object;
+
+      private var Profile:Object;
+
+      private var Lobby:Object;
+
+      private var Guesses:Object;
+
+      private var sent:Array = [];
+
+      private var calls:Array = [];
+
+      private var unlocked:Array = [];
+
+      private var money:Array = [];
+      private var syncIcon:*;
+
+      private var failures:Array = [];
+
+      private var frames:int = 0;
+
+      public function PredictionHarness()
+      {
+         loader.contentLoaderInfo.addEventListener(Event.INIT,this.loaded);
+         loader.contentLoaderInfo.addEventListener("ioError",function(e:Event):void
+         {
+            finish("fail: " + e);
+         });
+         // the lobby's own root fails outside the game (no exe): only its classes are used
+         loader.uncaughtErrorEvents.addEventListener(UncaughtErrorEvent.UNCAUGHT_ERROR,function(e:UncaughtErrorEvent):void
+         {
+            e.preventDefault();
+            if(frames > 0)
+            {
+               trace("PREDICTION error " + e.error + (e.error is Error ? " " + Error(e.error).getStackTrace() : ""));
+            }
+         });
+         loader.load(new URLRequest("lobby_menu.swf"),new LoaderContext(false,new ApplicationDomain()));
+      }
+
+      private function C(name:String) : Class
+      {
+         return domain.getDefinition(name) as Class;
+      }
+
+      private function loaded(e:Event) : void
+      {
+         var at:String = "the classes";
+         try
+         {
+            domain = loader.contentLoaderInfo.applicationDomain;
+            var Category:Object = domain.getDefinition("survarium.constants.ItemCategory");
+            Slot = domain.getDefinition("survarium.constants.ProfileSlot");
+            Place = domain.getDefinition("survarium.constants.ItemPlace");
+            Relocation = domain.getDefinition("survarium.data.Relocation");
+            Profile = domain.getDefinition("survarium.player.LocalPlayerProfile");
+            Lobby = domain.getDefinition("LobbyMenu");
+            Guesses = domain.getDefinition("survarium.data.Guesses");
+            var Scene:Object = domain.getDefinition("MainScene");
+            Scene.stage = this;
+            Scene.scaleFactor = 1;
+            domain.getDefinition("survarium.data.LocalizationData").setData({st_srp_lobby_sync_pending:"Unconfirmed changes"});
+            at = "the icons";
+            var Container:Class = C("survarium.data.IconContainer");
+            for each(var icons:String in ["weapons","equipment","consumables","factionItemIcons","bundles","decals","camo","camo_big","vouchers","modifiers"])
+            {
+               new Container(icons,8,8,new BitmapData(8,8,true,0xff808080),false,1,0,0,false);
+            }
+            at = "the items";
+            var descriptor:* = new (C("survarium.data.ItemDescriptor"))("lobby-prediction-check");
+            descriptor.setItemsDictionary([item(RIFLE,Category.ASSAULT_RIFLES,"Rifle",false),item(PISTOL,Category.PISTOLS,"Pistol",false),item(HELMET,Category.HELMETS,"Helmet",false),item(ROUNDS,Category.ASSAULT_RIFLE_AMMO,"Rounds",true)]);
+            at = "the lobby";
+            var lobby:MovieClip = new MovieClip();
+            addChild(lobby);
+            domain.getDefinition("survarium.controls.SrvContextMenu").registerStage(stage,lobby);
+            profile = new (C("SrvLocalPlayerProfile"))();
+            profile.setAmmoShare(domain.getDefinition("survarium.ammo.AmmoShareLite").getInstance());
+            lobby.player_profile = profile;
+            lobby.addChild(profile);
+            var card:* = new (C("SrvSelectedItemControl"))();
+            lobby.item_control = card;
+            inventory = new (C("SrvInventoryReskin"))();
+            inventory.name = "inventory_list";
+            lobby.inventory_list = inventory;
+            lobby.addChild(inventory);
+            lobby.addChild(card);
+            card.setInventory(inventory);
+            inventory.registerItemDescriptor(descriptor);
+            profile.registerInventory(inventory);
+            var shop:* = new (C("survarium.controls.GangShop"))();
+            shop.registerItemDescriptor(descriptor);
+            shop.setupShopItems([RIFLE,PISTOL,HELMET,ROUNDS].map(function(dictId:int, i:int, a:Array):Object
+            {
+               return {dictId:dictId,faction_id:0,level:0,cost:100,condition_or_stack:10000};
+            }));
+            this.shop = shop;
+            profile.paperDoll.ammoControl = new (C("survarium.ammo.AmmoShareControll"))();
+            profile.paperDoll.ammoControl.registerShop(shop);
+            profile.paperDoll.ammoControl.registerInventory(inventory);
+            inventory.item_control = card;
+            // the exe's relocate_item, as the exe sets it; its other calls (a sale, a buy, a mark),
+            // the root's unlock of a panel and its silver
+            profile._relocateFunction = function(moves:Array):void
+            {
+               sent.push(moves);
+            };
+            Profile.exe = function(... call):*
+            {
+               calls.push(call);
+               return true;
+            };
+            profile.unlockElement = function(element:uint):void
+            {
+               unlocked.push(element);
+            };
+            var status:* = new (C("SrvTopMenuContainer"))();
+            var tip:Class = C("survarium.player.ReasonsTip");
+            for(var i:int = 0; i < status.panel_player.numChildren; i++)
+            {
+               var child:* = status.panel_player.getChildAt(i);
+               if(child is tip)
+               {
+                  syncIcon = child;
+                  break;
+               }
+            }
+            require(syncIcon != null && !syncIcon.visible,"the top bar starts with its sync clock hidden");
+            profile.showSync = status.showPending;
+            profile.showMoney = function(silver:uint):void
+            {
+               money.push(silver);
+            };
+            addEventListener(Event.ENTER_FRAME,this.tick);
+         }
+         catch(err:Error)
+         {
+            finish("fail: " + at + ": " + err + " " + err.getStackTrace());
+         }
+      }
+
+      private static function item(dictId:int, category:int, name:String, stack:Boolean) : Object
+      {
+         return {dictId:dictId,category:category,name:name,level:1,icon_row:1,icon_column:1,is_stack:stack,modifiers:[],item_properties:[],decal_available:0,camo_available:0};
+      }
+
+      private static function owned(id:int, dictId:int, count:int = 10000) : Object
+      {
+         return {id:id,dictId:dictId,faction_id:0,condition_or_stack:count,modifiers:[],rarity_level:0,repair_time:0,reroll_time:0,is_attached_to:0,upgrades:[]};
+      }
+
+      // fill_player_profile_items' kit: [item id, slot] pairs
+      private static function kit(pairs:Array) : Object
+      {
+         var items:Array = [];
+         for each(var pair:Array in pairs)
+         {
+            items.push({itemId:pair[0],slotId:pair[1],condition_or_stack:pair.length > 2 ? pair[2] : 1});
+         }
+         return {profileId:KIT,items:items};
+      }
+
+      private function move(id:int, dictId:int, from:int, to:int, kitId:int = KIT) : Object
+      {
+         return Relocation.move(kitId,id,dictId,from,to,1);
+      }
+
+      private static function sig(k:Object, R:Object) : String
+      {
+         return R.signature(k);
+      }
+
+      // What the paper doll shows: item id @ slot, sorted.
+      private function worn() : String
+      {
+         var shown:Array = [];
+         var data:* = profile.profileItems.dataProvider;
+         for(var i:int = 0; data != null && i < data.length; i++)
+         {
+            shown.push(int(data[i].itemId) + "@" + int(data[i].slotId));
+         }
+         shown.sort();
+         return shown.join(",");
+      }
+
+      private function pairs(list:Array) : String
+      {
+         var shown:Array = list.map(function(p:Array, i:int, a:Array):String
+         {
+            return p[0] + "@" + p[1];
+         });
+         shown.sort();
+         return shown.join(",");
+      }
+
+      private function relocate(moves:Array) : void
+      {
+         var send:Function = profile._relocateFunction;
+         send(moves);
+      }
+
+      private function answer(name:String, place:int = MARK) : Boolean
+      {
+         return Profile.answerTake([{nickname:name,place:place,rating:0,change:0}]);
+      }
+
+      private function equipped(id:int) : Boolean
+      {
+         return Boolean(inventory.getInventoryItem(id).equipped);
+      }
+
+      private function tick(e:Event) : void
+      {
+         if(++frames < 10)
+         {
+            return;
+         }
+         removeEventListener(Event.ENTER_FRAME,this.tick);
+         try
+         {
+            pure();
+            panel();
+            buySell();
+            finish(failures.length == 0 ? "pass" : "fail: " + failures.join("; "));
+         }
+         catch(err:Error)
+         {
+            finish("fail: " + err + " " + err.getStackTrace());
+         }
+      }
+
+      private function pure() : void
+      {
+         var R:Object = Relocation;
+         var W1:int = Slot.WEAPON_1, W2:int = Slot.WEAPON_2, HEAD:int = Slot.HEAD;
+         var INV:int = Place.INVENTORY, SHOP:int = Place.SHOP;
+         var base:Object = kit([[RIFLE_ID,W1],[HELMET_ID,HEAD]]);
+         var before:String = sig(base,R);
+         var on:Object = R.placed(base,move(PISTOL_ID,PISTOL,INV,W2));
+         require(sig(on,R) == sig(kit([[RIFLE_ID,W1],[HELMET_ID,HEAD],[PISTOL_ID,W2]]),R),"placed: put on (" + sig(on,R) + ")");
+         var off:Object = R.placed(base,move(HELMET_ID,HELMET,HEAD,INV));
+         require(sig(off,R) == sig(kit([[RIFLE_ID,W1]]),R),"placed: take off (" + sig(off,R) + ")");
+         var over:Object = R.placed(base,move(OTHER_HELMET_ID,HELMET,INV,HEAD));
+         require(sig(over,R) == sig(kit([[RIFLE_ID,W1],[OTHER_HELMET_ID,HEAD]]),R),"placed: onto a taken slot (" + sig(over,R) + ")");
+         require(sig(base,R) == before,"placed: the kit given is not changed");
+         var both:Object = kit([[RIFLE_ID,W1],[PISTOL_ID,W2]]);
+         var swap:Array = [move(RIFLE_ID,RIFLE,W1,W2),move(PISTOL_ID,PISTOL,W2,W1)];
+         var swapped:Object = R.placed(R.placed(both,swap[0]),swap[1]);
+         require(sig(swapped,R) == sig(kit([[RIFLE_ID,W2],[PISTOL_ID,W1]]),R),"placed: the weapons change places (" + sig(swapped,R) + ")");
+         require(sig(R.placed(R.placed(swapped,swap[0]),swap[1]),R) == sig(swapped,R),"placed: the swap again changes nothing");
+         require(sig(R.placed(on,move(PISTOL_ID,PISTOL,INV,W2)),R) == sig(on,R),"placed: put on again changes nothing");
+         require(sig(R.placed(off,move(HELMET_ID,HELMET,HEAD,INV)),R) == sig(off,R),"placed: take off again changes nothing");
+         require(R.placed(base,move(PISTOL_ID,PISTOL,INV,W2,KIT + 1)) == null,"placed: another kit is no guess");
+         require(R.placed(base,move(PISTOL_ID,PISTOL,SHOP,W2)) == null,"placed: from the shop is no guess");
+         require(R.placed(base,move(HELMET_ID,HELMET,HEAD,SHOP)) == null,"placed: to the shop is no guess");
+         trace("PREDICTION placed and signature checked");
+      }
+
+      private function panel() : void
+      {
+         var W1:int = Slot.WEAPON_1, W2:int = Slot.WEAPON_2, HEAD:int = Slot.HEAD, AMMO:int = Slot.WEAPON_1_AMMO_1;
+         var INV:int = Place.INVENTORY;
+         // the shop and the sellers first, as the exe's sign-in pushes give them
+         inventory.fillSellers([{faction_id:1,name:"Seller"}]);
+         inventory.sellersTabPage.selectedIndex = 0;
+         inventory.toggleShopMode(false);
+         inventory.filterItems(null);
+         inventory.optionControl.checkbox_all_traders.selected = true;
+         var offers:Array = [];
+         shop.forEachItem(function(entry:*):Boolean
+         {
+            offers.push(entry);
+            return false;
+         });
+         inventory.setupShopItems(offers);
+         inventory.setupBundleData([]);
+         profile.fillInventory([owned(RIFLE_ID,RIFLE),owned(PISTOL_ID,PISTOL),owned(HELMET_ID,HELMET),owned(OTHER_HELMET_ID,HELMET,9000),owned(ROUNDS_ID,ROUNDS,90)]);
+         var server:Array = [[RIFLE_ID,W1],[HELMET_ID,HEAD]];
+         profile.fillProfileItems(kit(server));
+         require(worn() == pairs(server),"the server's kit shown (" + worn() + ")");
+         require(equipped(HELMET_ID) && !equipped(PISTOL_ID),"the inventory marks what is worn");
+
+         // A take-off: sent as given, shown at once.
+         var takeOff:Array = [move(HELMET_ID,HELMET,HEAD,INV)];
+         relocate(takeOff);
+         require(syncIcon.visible && !syncIcon.getBounds(syncIcon.parent).isEmpty() && syncIcon.tipData.name == "Unconfirmed changes","the take-off shows the sync clock");
+         require(sent.length == 1 && sent[0] == takeOff,"the take-off is sent to the exe as given");
+         require(worn() == pairs([[RIFLE_ID,W1]]),"the take-off shown at once (" + worn() + ")");
+         require(!equipped(HELMET_ID),"the helmet is no longer marked worn");
+         require(unlocked.join() == String(Lobby.PAPERDOLL_ELEMNENT_ID),"the guessed move's panel unlocked (" + unlocked.join() + ")");
+         require(lastCall() == "request_players_range," + MARK + ",1","the mark after the move (" + lastCall() + ")");
+         // The server's kit with it, while the guess waits: kept, nothing drawn; at the answer
+         // the server's kit is the base, shown the same.
+         server = [[RIFLE_ID,W1]];
+         var drawn:* = profile.profileItems.dataProvider;
+         profile.fillProfileItems(kit(server));
+         require(profile.profileItems.dataProvider == drawn,"the server's kit is not drawn while its guess waits");
+         require(worn() == pairs(server),"the server's kit after the take-off (" + worn() + ")");
+         require(answer("K1;1"),"the answer's row is taken");
+         require(!syncIcon.visible,"the last answer hides the sync clock");
+         require(worn() == pairs(server),"after the answer (" + worn() + ")");
+
+         // A put-on the server refuses: shown until the answer, then the server's kit.
+         relocate([move(PISTOL_ID,PISTOL,INV,W2)]);
+         require(worn() == pairs([[RIFLE_ID,W1],[PISTOL_ID,W2]]),"the put-on shown at once (" + worn() + ")");
+         require(equipped(PISTOL_ID),"the pistol marked worn at once");
+         profile.fillProfileItems(kit(server));
+         require(worn() == pairs([[RIFLE_ID,W1],[PISTOL_ID,W2]]),"the refused move still shown before its answer (" + worn() + ")");
+         answer("K1;1");
+         require(worn() == pairs(server),"the refusal's answer: the server's kit (" + worn() + ")");
+         require(!equipped(PISTOL_ID),"the pistol no longer marked worn");
+
+         // A burst: the helmet on, the pistol on; the first's kit and answer come first.
+         relocate([move(HELMET_ID,HELMET,INV,HEAD)]);
+         relocate([move(PISTOL_ID,PISTOL,INV,W2)]);
+         var all:String = pairs([[RIFLE_ID,W1],[HELMET_ID,HEAD],[PISTOL_ID,W2]]);
+         require(worn() == all,"two guesses shown (" + worn() + ")");
+         server = [[RIFLE_ID,W1],[HELMET_ID,HEAD]];
+         profile.fillProfileItems(kit(server));
+         require(worn() == all,"the first's server kit: the second still shown (" + worn() + ")");
+         answer("K1;1");
+         require(worn() == all,"the first's answer: the second still shown (" + worn() + ")");
+         server = [[RIFLE_ID,W1],[HELMET_ID,HEAD],[PISTOL_ID,W2]];
+         profile.fillProfileItems(kit(server));
+         answer("K1;1");
+         require(worn() == all,"the second's kit and answer: the same (" + worn() + ")");
+
+         // A stack's move: sent, not guessed, its panel left to the exe.
+         var count:int = sent.length;
+         unlocked.length = 0;
+         relocate([Relocation.move(KIT,ROUNDS_ID,ROUNDS,INV,AMMO,30)]);
+         require(sent.length == count + 1,"a stack's move is sent");
+         require(worn() == all,"a stack's move is not guessed (" + worn() + ")");
+         require(unlocked.length == 0,"a stack's move leaves the exe's lock");
+
+         // A reset drops every guess.
+         relocate([move(OTHER_HELMET_ID,HELMET,INV,HEAD)]);
+         require(worn() == pairs([[RIFLE_ID,W1],[OTHER_HELMET_ID,HEAD],[PISTOL_ID,W2]]),"a guess before the reset (" + worn() + ")");
+         require(answer("K1;0"),"the reset's row is taken");
+         require(worn() == all,"the reset: the server's kit (" + worn() + ")");
+         // An answer with nothing waiting changes nothing; another range's rows are not taken.
+         answer("K1;1");
+         require(worn() == all,"an answer with nothing waiting (" + worn() + ")");
+         require(!answer("P2;L;0;0;1;0;-1",2090000000),"the presets' rows are not taken");
+         trace("PREDICTION the panel checked");
+      }
+
+      // A buy and a sale shown at once (Guesses): the silver, the inventory, a bought item used at
+      // once (its move or sale held until the buy's answer names it), a refused buy, a stack, the
+      // server's state coming while a guess waits never showing a buy twice.
+      // (Every item has a condition of its own: Ruffle throws where two equal items reach ItemData's
+      // missing `broken` in InventoryList.sortOn; the game does not.)
+      private function buySell() : void
+      {
+         var W1:int = Slot.WEAPON_1, W2:int = Slot.WEAPON_2, HEAD:int = Slot.HEAD;
+         var INV:int = Place.INVENTORY, SHOP:int = Place.SHOP;
+         var MARK_CALL:String = "request_players_range," + MARK + ",1";
+         answer("K1;0");
+         var inv:Array = [owned(RIFLE_ID,RIFLE),owned(PISTOL_ID,PISTOL),owned(HELMET_ID,HELMET),owned(ROUNDS_ID,ROUNDS,90)];
+         profile.fillInventory(inv);
+         profile.fillProfileItems(kit([[RIFLE_ID,W1],[HELMET_ID,HEAD]]));
+         profile.fillMoney(1000);
+         require(lastMoney() == 1000,"the server's silver shown (" + lastMoney() + ")");
+
+         // A pistol bought into the inventory: shown at once, the shop's panel unlocked, its mark.
+         calls.length = 0;
+         unlocked.length = 0;
+         buy(PISTOL,1,100,false,0,INV);
+         require(dictCount(PISTOL) == 2,"the bought pistol shown at once (" + dictCount(PISTOL) + ")");
+         require(lastMoney() == 900,"its cost taken at once (" + lastMoney() + ")");
+         require(unlocked.join() == String(Lobby.SHOP_ELEMNENT_ID),"the shop unlocked (" + unlocked.join() + ")");
+         require(calls.join("|") == "buy_ok_clicked," + PISTOL + ",1,1,false|" + MARK_CALL,"the buy, then its mark (" + calls.join("|") + ")");
+         // The server's inventory with it while the guess waits: the pistol shown once.
+         inv = inv.concat([owned(21,PISTOL,9001)]);
+         profile.fillInventory(inv);
+         profile.fillMoney(900);
+         require(dictCount(PISTOL) == 2,"the server's inventory before the answer: the pistol once (" + dictCount(PISTOL) + ")");
+         answer("K1;1");
+         require(dictCount(PISTOL) == 2 && inventory.getInventoryItem(21) != null,"the answer: the server's pistol (" + ids(PISTOL) + ")");
+         require(lastMoney() == 900,"the answer: the server's silver (" + lastMoney() + ")");
+
+         // A helmet bought and put on at once: the move held, sent with the server's id.
+         buy(HELMET,1,100,false,0,INV);
+         var helmet:uint = guessedOf(HELMET);
+         require(helmet >= Guesses.FIRST_GUESSED_ID,"the bought helmet has a guessed id (" + ids(HELMET) + ")");
+         var count:int = sent.length;
+         calls.length = 0;
+         relocate([move(helmet,HELMET,INV,HEAD)]);
+         require(sent.length == count,"a move of an item bought by guess is held");
+         require(calls.length == 0,"a held move sends no mark");
+         require(worn() == pairs([[RIFLE_ID,W1],[helmet,HEAD]]),"the held move shown at once (" + worn() + ")");
+         inv = inv.concat([owned(22,HELMET,9002)]);
+         profile.fillInventory(inv);
+         profile.fillMoney(800);
+         answer("K1;1");
+         require(sent.length == count + 1 && uint(sent[sent.length - 1][0].id) == 22,"the held move sent at the buy's answer, with the server's id");
+         require(lastCall() == MARK_CALL,"its mark after it (" + lastCall() + ")");
+         require(worn() == pairs([[RIFLE_ID,W1],[22,HEAD]]),"the helmet shown by the server's id (" + worn() + ")");
+         profile.fillProfileItems(kit([[RIFLE_ID,W1],[22,HEAD]]));
+         answer("K1;1");
+         require(worn() == pairs([[RIFLE_ID,W1],[22,HEAD]]),"the move's answer: the same (" + worn() + ")");
+
+         // A rifle bought and sold again at once; the server refuses the buy: the sale is never sent.
+         calls.length = 0;
+         buy(RIFLE,1,100,false,0,INV);
+         var rifle:uint = guessedOf(RIFLE);
+         Profile.sell(rifle,1,25,false,0);
+         require(dictCount(RIFLE) == 1 && lastMoney() == 725,"bought and sold at once (" + ids(RIFLE) + ", " + lastMoney() + ")");
+         require(calls.join("|") == "buy_ok_clicked," + RIFLE + ",1,1,false|" + MARK_CALL,"the sale of an item bought by guess is held (" + calls.join("|") + ")");
+         answer("K1;1");
+         require(calls.join("|").indexOf("sell_ok_clicked") == -1,"a refused buy drops the sale held on it (" + calls.join("|") + ")");
+         require(dictCount(RIFLE) == 1 && lastMoney() == 800,"a refused buy undone (" + ids(RIFLE) + ", " + lastMoney() + ")");
+
+         // Rounds bought onto the stack owned: its count, no new item.
+         buy(ROUNDS,2,10,true,30,INV);
+         require(units(ROUNDS_ID) == 150 && dictCount(ROUNDS) == 1,"the rounds added to the stack (" + units(ROUNDS_ID) + ")");
+         require(lastMoney() == 780,"two clips paid (" + lastMoney() + ")");
+         inv = without(inv,ROUNDS_ID).concat([owned(ROUNDS_ID,ROUNDS,150)]);
+         profile.fillInventory(inv);
+         profile.fillMoney(780);
+         answer("K1;1");
+         require(units(ROUNDS_ID) == 150 && lastMoney() == 780,"the stack's answer (" + units(ROUNDS_ID) + ")");
+
+         // A pistol bought into the second weapon's slot: on the kit at once, both panels unlocked.
+         unlocked.length = 0;
+         buy(PISTOL,1,100,false,0,W2);
+         var pistol:uint = guessedOf(PISTOL);
+         require(worn() == pairs([[RIFLE_ID,W1],[22,HEAD],[pistol,W2]]),"bought into a slot: worn at once (" + worn() + ")");
+         require(unlocked.join() == [Lobby.SHOP_ELEMNENT_ID,Lobby.PAPERDOLL_ELEMNENT_ID].join(),"the shop and the paper doll unlocked (" + unlocked.join() + ")");
+         inv = inv.concat([owned(23,PISTOL,9003)]);
+         profile.fillInventory(inv);
+         profile.fillProfileItems(kit([[RIFLE_ID,W1],[22,HEAD],[23,W2]]));
+         profile.fillMoney(680);
+         answer("K1;1");
+         require(worn() == pairs([[RIFLE_ID,W1],[22,HEAD],[23,W2]]),"the slot buy's answer (" + worn() + ")");
+
+         // The worn helmet sold: off the kit and out of the inventory at once, its pay.
+         calls.length = 0;
+         unlocked.length = 0;
+         Profile.sell(22,1,25,false,0);
+         require(calls.join("|") == "sell_ok_clicked,22,1|" + MARK_CALL,"the sale, then its mark (" + calls.join("|") + ")");
+         require(unlocked.join() == String(Lobby.INVENTORY_ELEMNENT_ID),"the inventory unlocked (" + unlocked.join() + ")");
+         require(worn() == pairs([[RIFLE_ID,W1],[23,W2]]) && inventory.getInventoryItem(22) == null,"the sold helmet gone at once (" + worn() + ")");
+         require(lastMoney() == 705,"its pay at once (" + lastMoney() + ")");
+         // A burst: a clip of rounds sold before the helmet's answer; the helmet's state and answer
+         // come first and never show the rounds unsold.
+         Profile.sell(ROUNDS_ID,1,2,true,30);
+         require(units(ROUNDS_ID) == 120 && lastMoney() == 707,"a clip sold at once (" + units(ROUNDS_ID) + ", " + lastMoney() + ")");
+         inv = without(inv,22);
+         profile.fillInventory(inv);
+         profile.fillProfileItems(kit([[RIFLE_ID,W1],[23,W2]]));
+         profile.fillMoney(705);
+         require(units(ROUNDS_ID) == 120 && lastMoney() == 707,"the helmet's state before its answer: the clip still sold (" + units(ROUNDS_ID) + ", " + lastMoney() + ")");
+         answer("K1;1");
+         require(units(ROUNDS_ID) == 120 && lastMoney() == 707 && inventory.getInventoryItem(22) == null,"the helmet's answer: the clip still sold (" + units(ROUNDS_ID) + ", " + lastMoney() + ")");
+         inv = without(inv,ROUNDS_ID).concat([owned(ROUNDS_ID,ROUNDS,120)]);
+         profile.fillInventory(inv);
+         profile.fillMoney(707);
+         answer("K1;1");
+         require(units(ROUNDS_ID) == 120 && lastMoney() == 707,"the clip's answer (" + units(ROUNDS_ID) + ")");
+
+         // A reset drops a waiting buy.
+         buy(HELMET,1,100,false,0,INV);
+         require(dictCount(HELMET) == 2 && lastMoney() == 607,"a buy before the reset");
+         answer("K1;0");
+         require(dictCount(HELMET) == 1 && lastMoney() == 707,"the reset: the server's (" + ids(HELMET) + ", " + lastMoney() + ")");
+         trace("PREDICTION buys and sales checked");
+      }
+
+      // MessageAsk's OK as it sends a buy: the exe's buy_ok_clicked for the inventory (into a slot
+      // the exe's relocate_item from the shop), then LocalPlayerProfile.bought.
+      private function buy(dictId:int, steps:int, price:int, stack:Boolean, clip:int, slot:int) : void
+      {
+         if(slot == Place.INVENTORY)
+         {
+            Profile.exe("buy_ok_clicked",dictId,steps,1,false);
+         }
+         else
+         {
+            relocate([Relocation.move(KIT,0,dictId,Place.SHOP,slot,steps)]);
+         }
+         var data:Object = {uid:dictId,count:steps,price:price,seller:1,is_stack:stack,targetSlot:slot,sourceSlot:Place.SHOP};
+         if(clip > 0)
+         {
+            data.clip_size = clip;
+         }
+         Profile.bought(data);
+      }
+
+      private function lastCall() : String
+      {
+         return calls.length == 0 ? "" : (calls[calls.length - 1] as Array).join();
+      }
+
+      private function lastMoney() : int
+      {
+         return money.length == 0 ? -1 : int(money[money.length - 1]);
+      }
+
+      // The inventory shown: the list's items (setupInventoryData puts its ItemData in place of
+      // the entries it is given).
+      private function entries() : Array
+      {
+         var all:Array = [];
+         inventory.forEachItem(function(entry:Object):Boolean
+         {
+            all.push(entry);
+            return false;
+         });
+         return all;
+      }
+
+      private function dictCount(dictId:int) : int
+      {
+         return entries().filter(function(entry:Object, i:int, a:Array):Boolean
+         {
+            return int(entry.dictId) == dictId;
+         }).length;
+      }
+
+      private function ids(dictId:int) : String
+      {
+         return entries().filter(function(entry:Object, i:int, a:Array):Boolean
+         {
+            return int(entry.dictId) == dictId;
+         }).map(function(entry:Object, i:int, a:Array):String
+         {
+            return String(uint(entry.itemId));
+         }).join(",");
+      }
+
+      private function units(id:int) : int
+      {
+         for each(var entry:Object in entries())
+         {
+            if(int(entry.itemId) == id)
+            {
+               return int(entry.value);
+            }
+         }
+         return -1;
+      }
+
+      private function guessedOf(dictId:int) : uint
+      {
+         var found:uint = 0;
+         for each(var entry:Object in entries())
+         {
+            if(int(entry.dictId) == dictId && uint(entry.itemId) >= Guesses.FIRST_GUESSED_ID)
+            {
+               found = uint(entry.itemId);
+            }
+         }
+         return found;
+      }
+
+      private static function without(list:Array, id:int) : Array
+      {
+         return list.filter(function(entry:Object, i:int, a:Array):Boolean
+         {
+            return int(entry.id) != id;
+         });
+      }
+
+      private function require(ok:Boolean, why:String) : void
+      {
+         if(!ok)
+         {
+            failures.push(why);
+            trace("PREDICTION FAIL " + why);
+         }
+      }
+
+      private function finish(result:String) : void
+      {
+         trace("PREDICTION RESULT " + result);
+      }
+   }
+}

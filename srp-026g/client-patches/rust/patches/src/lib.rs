@@ -268,3 +268,4 @@ pub mod recoil;
 pub mod borderless;
 // patch 276: the lobby movie's srp_switch_form is srp's 46 0B, an item's form switched
 pub mod switch_form;
+pub mod item_roll;

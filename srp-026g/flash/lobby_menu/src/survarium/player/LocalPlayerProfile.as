@@ -30,6 +30,9 @@ package survarium.player
    import survarium.controls.PlayerProfileBase;
    import survarium.controls.PlayerInfo;
    import survarium.data.ItemData;
+   import survarium.data.Guesses;
+   import survarium.item.RerollPreview;
+   import survarium.data.Relocation;
    import survarium.data.LocalizationData;
    import survarium.interfaces.IAmmoShare;
    import survarium.interfaces.IInventoryItemFactory;
@@ -39,6 +42,7 @@ package survarium.player
    import survarium.paperdoll.QuickOrder;
    import survarium.interfaces.ILocalPlayerProfile;
    import survarium.constants.AmmoView;
+   import survarium.constants.ItemPlace;
    import survarium.constants.ProfileSlot;
    import survarium.item.ModificationRolls;
    import survarium.constants.SuperCategory;
@@ -136,7 +140,47 @@ package survarium.player
       private static const PRESET_CHOSEN:int = 1;
       
       private static const PRESET_REFUSED:int = 2;
-      
+
+      // The lobby's actions shown at once (lobby-prediction.md): a move of an item that is no
+      // stack, a buy, a sale. What is shown is the server's state with every guess not yet
+      // answered made again on it (Guesses). Right after a guessed request the panel asks at
+      // ACTION_MARK; the server takes requests in the order sent, so its answer, `K1;1`, comes
+      // after what it pushed for the request (or its refusal), and the oldest guess goes. `K1;0`,
+      // after every sign-in: marks of an earlier link are never answered, all guesses go.
+      private static const ACTION_MARK:int = 2097500000;
+
+      // The kit, the inventory and the silver: the server's and the guesses.
+      private var _guesses:Guesses = new Guesses();
+
+      // Relocation.signature of the kit shown.
+      private var _kitShown:String = "";
+
+      // Set by the root: a panel's lock undone (set_ui_element_lock_state(element, false)), and the
+      // silver drawn (LobbyMenu.showMoney). The exe locks the panel a request comes from until the
+      // server's answer; a guessed request is shown already, so its panel stays usable.
+      public var unlockElement:Function;
+
+      public var showMoney:Function;
+
+      public var showSync:Function;
+
+      public var inventoryDrawn:Function;
+
+      public var resetRerollWindow:Function;
+
+      public static function rerollSent(cost:uint,item:uint,donor:uint,modifier:Object) : void
+      {
+         if(me != null)
+         {
+            var roll:Object = {kind:Guesses.REROLL,cost:cost,rollItem:item,donor:donor,modifier:modifier};
+            me._guesses.guess(roll);
+            me.asked(roll);
+         }
+      }
+
+      // The exe's calls (the checks' harness gives its own: outside the game they throw).
+      public static var exe:Function = ExternalInterface.call;
+
       // The title bar (the timeline's header, 570 x 31 at 5, 5) and the
       // caret drawn after the title's text.
       private static const TITLE_X:Number = 5;
@@ -306,10 +350,202 @@ package survarium.player
          _relocateFunctionRef = value;
       }
       
+      // Every move of the kit (the paper doll's, the inventory's, the dialogs') goes through it.
       public function get _relocateFunction() : Function
       {
          trace("LocalPlayerProfile::get",this._relocateFunctionRef);
-         return this._relocateFunctionRef;
+         return this._relocateFunctionRef == null ? null : this.predictMove;
+      }
+
+      // The exe's relocate_item, then the guess and its mark when the moves are ones the panel
+      // shows at once. An exe that sends nothing (no move while a match is found) still has the
+      // mark answered, and the guess goes. The exe sets the relocate function once it takes the
+      // movie's calls, so a mark is not lost the way an ask made while the movie loads is. Moves
+      // of an item bought by guess are held: sent at the buy's answer, with the server's id.
+      private function predictMove(moves:Array) : *
+      {
+         var made:Object = this.movesGuess(moves);
+         if(made != null && this._guesses.guess(made))
+         {
+            this.drawParts(Guesses.parts(made),false);
+            return true;
+         }
+         var send:Function = this._relocateFunctionRef;
+         var result:* = send(moves);
+         if(made != null)
+         {
+            this.asked(made);
+         }
+         return result;
+      }
+
+      // The guess of a relocate list: MOVES when every move is of a shown kit's item that is no
+      // stack (a stack's count is the server's: it buys rounds and fits them to the slot), SEND
+      // when it names an item bought by guess otherwise, null when it is no guess.
+      private function movesGuess(moves:Array) : Object
+      {
+         if(moves == null || moves.length == 0)
+         {
+            return null;
+         }
+         var kit:Object = this._guesses.shown(Guesses.KIT);
+         var shown:Boolean = kit != null;
+         var held:Boolean = false;
+         for each(var move:Object in moves)
+         {
+            var item:ItemData = this._playerInventory.getInventoryItem(uint(move.id));
+            held = held || Guesses.guessedId(uint(move.id));
+            if(item == null || item.isStack || !shown || Relocation.placed(kit,move) == null)
+            {
+               shown = false;
+            }
+         }
+         if(shown)
+         {
+            return {kind:Guesses.MOVES,moves:moves};
+         }
+         return held ? {kind:Guesses.SEND,moves:moves} : null;
+      }
+
+      // A guessed request went out: its mark after it, its panel unlocked, the guess shown.
+      private function asked(made:Object) : void
+      {
+         this.askServer(ACTION_MARK);
+         if(this.unlockElement != null)
+         {
+            if(made.kind == Guesses.SELL)
+            {
+               this.unlockElement(LobbyMenu.INVENTORY_ELEMNENT_ID);
+            }
+            else if(made.kind == Guesses.BUY)
+            {
+               this.unlockElement(LobbyMenu.SHOP_ELEMNENT_ID);
+            }
+            if(made.kind == Guesses.MOVES || made.kind == Guesses.SEND || made.kind == Guesses.BUY && made.slot != ItemPlace.INVENTORY)
+            {
+               this.unlockElement(LobbyMenu.PAPERDOLL_ELEMNENT_ID);
+            }
+         }
+         this.drawParts(Guesses.parts(made),false);
+      }
+
+      // A guess held for its ids, sent now with the server's (Guesses.answer).
+      private function sendHeld(made:Object) : void
+      {
+         if(made.kind == Guesses.SELL)
+         {
+            exe("sell_ok_clicked",made.id,made.steps);
+         }
+         else
+         {
+            var send:Function = this._relocateFunctionRef;
+            send(made.moves);
+         }
+         this.asked(made);
+      }
+
+      // MessageAsk's OK, after it sent the buy (buy_ok_clicked; into a slot relocate_item with
+      // item id 0 from the shop): shown at once. Not a bundle, nor a stack dropped on a slot (the
+      // ammo window's request, not guessed). `data`: the dialog's (uid, count in steps, price a
+      // step, seller, clip_size, is_stack, targetSlot, sourceSlot).
+      public static function bought(data:Object) : void
+      {
+         var slot:uint = uint(data.targetSlot);
+         var steps:uint = uint(data.count);
+         if(me == null || steps == 0 || data.price == undefined || data.sell != undefined || uint(data.sourceSlot) == ItemPlace.BUNDLE || slot != ItemPlace.INVENTORY && data.is_stack)
+         {
+            return;
+         }
+         var ids:Array = [];
+         for(var i:uint = 0; i < (data.is_stack ? 1 : steps); i++)
+         {
+            ids.push(Guesses.newId());
+         }
+         var made:Object = {
+            kind:Guesses.BUY,
+            dictId:uint(data.uid),
+            steps:steps,
+            units:(data.is_stack ? steps * Math.max(1,uint(data.clip_size)) : 0),
+            cost:uint(Math.ceil(steps * Number(data.price))),
+            seller:int(data.seller),
+            slot:slot,
+            kit:me.profileId,
+            ids:ids
+         };
+         me._guesses.guess(made);
+         me.asked(made);
+      }
+
+      // A sale (MessageAskSell, the inventory's Sell all): `steps` of the item (clips of a stack),
+      // `price` a step's pay. Shown at once; an item bought by guess is sold at its buy's answer.
+      public static function sell(id:uint, steps:uint, price:Number, isStack:Boolean, clip:uint) : void
+      {
+         if(me == null)
+         {
+            exe("sell_ok_clicked",id,steps);
+            return;
+         }
+         var made:Object = {
+            kind:Guesses.SELL,
+            id:id,
+            steps:steps,
+            units:(isStack ? steps * Math.max(1,clip) : 0),
+            pay:uint(Math.ceil(steps * price))
+         };
+         if(me._guesses.guess(made))
+         {
+            me.drawParts(Guesses.parts(made),false);
+            return;
+         }
+         exe("sell_ok_clicked",id,steps);
+         me.asked(made);
+      }
+
+      // The server's last inventory entry of `id` (null: none), whatever is shown.
+      public function serverItem(id:uint) : Object
+      {
+         for each(var entry:Object in this._guesses.latest(Guesses.INVENTORY))
+         {
+            if(uint(entry.id) == id)
+            {
+               return entry;
+            }
+         }
+         return null;
+      }
+
+      // The parts drawn again: the inventory first (the kit's items are its items), the kit, the
+      // silver. `fromServer`: the server's own state is new in them.
+      private function drawParts(parts:int, fromServer:Boolean) : void
+      {
+         if(this.showSync != null)
+         {
+            this.showSync(this._guesses.made > 0);
+         }
+         if((parts & Guesses.INVENTORY) != 0)
+         {
+            var items:Array = this._guesses.shown(Guesses.INVENTORY);
+            if(items != null)
+            {
+               this._playerInventory.setupInventoryData(items.concat());
+               if(this.inventoryDrawn != null)
+               {
+                  this.inventoryDrawn();
+               }
+            }
+         }
+         if((parts & Guesses.KIT) != 0)
+         {
+            this.showKit(fromServer);
+         }
+         if((parts & Guesses.MONEY) != 0 && this.showMoney != null)
+         {
+            var silver:* = this._guesses.shown(Guesses.MONEY);
+            if(silver != null)
+            {
+               this.showMoney(uint(silver));
+            }
+         }
       }
       
       // Asks the game for `moves` (each made by Relocation.move). The way to ask: Scaleform throws
@@ -317,8 +553,7 @@ package survarium.player
       // this class, and a drop handler that throws leaves its drag on the cursor.
       public function relocate(moves:Array) : void
       {
-         var ask:Function = this._relocateFunctionRef;
-         ask(moves);
+         this.predictMove(moves);
       }
 
       public function get paperDoll() : ILocalPaperDoll
@@ -689,9 +924,41 @@ package survarium.player
          this.perkStep(PerkSwitch.FILL,data);
       }
 
-      private function drawProfileItems(data:Object) : void
+      // The server's inventory (setup_inventory_data), the same.
+      public function fillInventory(items:Array) : void
       {
-         trace("fillProfileItems",data.items.length);
+         this.drawParts(this._guesses.server(Guesses.INVENTORY,items),true);
+      }
+
+      // The server's silver (set_account_money, the account's), the same.
+      public function fillMoney(silver:uint) : void
+      {
+         this.drawParts(this._guesses.server(Guesses.MONEY,silver),true);
+      }
+
+      // One item of the server's inventory again (update_inventory_item): kept for the guesses'
+      // next drawing (the root draws it at once).
+      public function fillInventoryItem(value:Object) : void
+      {
+         this._guesses.serverItem(value);
+      }
+
+      // The kit shown again: always for the server's kit, else only when what it wears changed
+      // (a guess made or forgotten).
+      private function showKit(fromServer:Boolean) : void
+      {
+         var data:Object = this._guesses.shown(Guesses.KIT);
+         if(data == null)
+         {
+            return;
+         }
+         var shown:String = Relocation.signature(data);
+         if(!fromServer && shown == this._kitShown)
+         {
+            return;
+         }
+         this._kitShown = shown;
+         trace("fillProfileItems",data.items.length,"guesses",this._guesses.made);
          var oldData:DataProvider = profileItems.dataProvider as DataProvider;
          if(oldData)
          {
@@ -707,8 +974,11 @@ package survarium.player
          this._unresolvedItems.length = 0;
          this.tellQuickKeys(uint(data.profileId));
          super.fillProfileItems(data);
-         // The presets' levels follow the inventory: asked again.
-         this.askPresets();
+         // The presets' levels follow the inventory: asked again, for the server's.
+         if(fromServer)
+         {
+            this.askPresets();
+         }
          trace("PP:invalidateItems");
          this._playerInventory.invalidateList();
       }
@@ -827,6 +1097,44 @@ package survarium.player
          }
       }
       
+      // PlayerRanking.fillPlayers: the row at ACTION_MARK is the answer to a mark (true: taken).
+      public static function answerTake(rows:Array) : Boolean
+      {
+         if(rows == null || rows.length == 0 || rows[0] == null || Number(rows[0].place) != ACTION_MARK)
+         {
+            return false;
+         }
+         var head:Array = String(rows[0].nickname).split(";");
+         if(me != null && head[0] == "K1")
+         {
+            me.takeAnswer(int(head[1]));
+         }
+         return true;
+      }
+
+      // `K1;1`: the oldest guess is answered; `K1;0` (any other too): none will be. The guesses
+      // held for the items a buy made go out now, with the server's ids.
+      private function takeAnswer(answer:int) : void
+      {
+         if(answer == 0)
+         {
+            RerollPreview.clear();
+            this.askServer(RerollPreview.START);
+            if(this.resetRerollWindow != null)
+            {
+               this.resetRerollWindow();
+            }
+         }
+         var answered:Object = this._guesses.answer(answer);
+         if(answered.rollItem) RerollPreview.confirmed(answered.rollItem);
+         this.drawParts(answered.adopted,true);
+         this.drawParts(answered.redraw & ~answered.adopted,false);
+         for each(var made:Object in answered.released)
+         {
+            this.sendHeld(made);
+         }
+      }
+
       // PlayerRanking.fillPlayers, first: rows of the presets' range are
       // the list (true: taken).
       public static function presetsTake(rows:Array) : Boolean
@@ -1167,7 +1475,7 @@ package survarium.player
             return;
          }
          this._presetsAskedAt = getTimer();
-         this.sendPresets(PRESETS_FIRST);
+         this.askServer(PRESETS_FIRST);
       }
       
       // "Loadout 2 · Lvl. 15": the name, then the detail.
@@ -1559,7 +1867,7 @@ package survarium.player
          this._presetPending = at;
          this._presetPendingAt = getTimer();
          this.showPresetTitle();
-         this.sendPresets(PRESET_CHOOSE + at + 1);
+         this.askServer(PRESET_CHOOSE + at + 1);
       }
       
       private function lockPresets(locked:Boolean) : void
@@ -1592,7 +1900,7 @@ package survarium.player
             return;
          }
          this._presetsAskedAt = getTimer();
-         this.sendPresets(PRESETS_FIRST);
+         this.askServer(PRESETS_FIRST);
       }
       
       // A maintenance planned: the list again every minute (its minutes, and
@@ -1630,11 +1938,13 @@ package survarium.player
          this.askPresets();
       }
       
-      private function sendPresets(start:int) : void
+      // srp's own request at a reserved start of the ranking's (the presets', a mark). Outside the
+      // game (Ruffle) the call throws: nothing is sent.
+      private function askServer(start:int) : void
       {
          try
          {
-            ExternalInterface.call("request_players_range",start,1);
+            exe("request_players_range",start,1);
          }
          catch(e:Error)
          {
@@ -1658,7 +1968,7 @@ package survarium.player
          // one pass, so no frame shows the new counts with the old states or the other way round.
          for each(var fill:Object in out.fills)
          {
-            this.drawProfileItems(fill);
+            this.drawParts(this._guesses.server(Guesses.KIT,fill),true);
          }
          if(out.tell)
          {
@@ -1683,7 +1993,7 @@ package survarium.player
 
       private function sendPerk(request:int) : void
       {
-         this.sendPresets(PERK_BASE + request);
+         this.askServer(PERK_BASE + request);
       }
 
       private function takePerks(row:String, answer:int) : void
@@ -1756,7 +2066,7 @@ package survarium.player
                   held[1] = order;
                }
             }
-            self.sendPresets(QUICK_KEYS_BASE + at * QUICK_KEYS_KIT + int(code));
+            self.askServer(QUICK_KEYS_BASE + at * QUICK_KEYS_KIT + int(code));
          };
       }
 

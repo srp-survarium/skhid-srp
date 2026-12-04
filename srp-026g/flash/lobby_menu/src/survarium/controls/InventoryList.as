@@ -3793,7 +3793,7 @@ package survarium.controls
       
       protected function sellAll(e:ButtonEvent) : void
       {
-         var dataProvider:DataProvider = itemsTileList.dataProvider as DataProvider;
+         var dataProvider:Array = (itemsTileList.dataProvider as DataProvider).slice();
          var itemsCount:int = (dataProvider.length);
          for(var i:uint = 0; i < itemsCount; i++)
          {
@@ -3801,7 +3801,8 @@ package survarium.controls
             itemData = dataProvider[i] as ItemData;
             if((itemData))
             {
-               ExternalInterface.call("sell_ok_clicked",itemData.itemId,uint(1));
+               // shown at once (lobby-prediction.md): a step of each, a quarter of its cost
+               LocalPlayerProfile.sell(uint(itemData.itemId),1,uint(uint(itemData.cost) / ItemPrice.SELL_DIVISOR),itemData.isStack,uint(itemData.clipSize));
             }
          }
       }

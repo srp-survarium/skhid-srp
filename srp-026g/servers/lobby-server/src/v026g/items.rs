@@ -30,6 +30,7 @@ use session::LockExt;
 use session::v026g::items_rules::{self, Detached, ItemError, RerollWindow};
 use session::v026g::wire;
 use survarium::v026g::dictionary::Dictionary;
+use survarium::v026g::modifications::{Modifications, item_mods};
 use survarium::v026g::lobby::requests::id;
 use survarium::v026g::lobby::{self, Crafted};
 
@@ -124,8 +125,40 @@ impl Core<'_> {
 
     // ---------------------------------------------------------- reroll
 
+    pub(super) fn sync_item_rolls(&mut self, who: &Who, selected: Option<u32>) {
+        let Some(known) = self.player_mut(who.addr).and_then(|p| p.item_rolls.as_mut()) else {
+            return;
+        };
+        let account = who.account.locked();
+        let mut current = std::collections::BTreeMap::new();
+        let mut rows = Vec::new();
+        for item in &account.inventory {
+            if selected.is_some_and(|id| id != item.item_id)
+                || !item_mods(item.dict_id).is_some_and(|params| params.modifications != 0)
+            {
+                continue;
+            }
+            let cost = Modifications::shared().reroll.price(items_rules::item_level(item.dict_id));
+            let cursor = (item.roll_seed, cost, item.reroll.offer.is_some());
+            if selected.is_some() || known.get(&item.item_id) != Some(&cursor) {
+                rows.push((item.item_id, cursor.0, cursor.1, cursor.2));
+            }
+            current.insert(item.item_id, cursor);
+        }
+        if selected.is_some() {
+            known.append(&mut current);
+        } else {
+            *known = current;
+        }
+        drop(account);
+        for page in rows.chunks(24) {
+            self.send_made(who.addr, lobby::item_rolls(page, selected.is_some()));
+        }
+    }
+
     /// `83 46 06`, and `83 46 07` for a change that waits for its choice.
     fn send_reroll_window(&mut self, who: &Who, window: &RerollWindow) {
+        self.sync_item_rolls(who, Some(window.item_id));
         self.send(
             who.addr,
             lobby::permitted_reroll_window(
@@ -176,7 +209,6 @@ impl Core<'_> {
                 &mut account,
                 item_id,
                 modification,
-                &mut self.rng,
             )
             .map(|rolled| (rolled, wire::money(&account)))
         };
@@ -197,6 +229,7 @@ impl Core<'_> {
                     );
                 }
                 self.accounts.mark_dirty(who.account_id);
+                self.sync_item_rolls(who, Some(item_id));
                 self.send(
                     who.addr,
                     lobby::permitted_reroll_result(item_id, rolled.choices, rolled.reroll_seconds),
@@ -238,6 +271,7 @@ impl Core<'_> {
                     self.squads_dirty = true;
                 }
                 let window = chosen.window;
+                self.sync_item_rolls(who, Some(window.item_id));
                 let (changed, wait) = window.changed.unwrap_or((chosen.new_modification, 0));
                 debug_assert_eq!(changed, chosen.new_modification);
                 self.send(
@@ -290,16 +324,18 @@ impl Core<'_> {
             item_id,
             donor,
             queued,
-            &mut self.rng,
         );
         match crafted {
             Ok(crafted) => {
                 log::info!("{} upgraded item {item_id} with {donor}: {crafted:?}", who.name);
+                self.sync_item_rolls(who, Some(item_id));
                 self.send(who.addr, lobby::permitted_crafted(item_id, crafted));
                 self.item_changed(who);
             }
             Err(why) => {
+                self.sync_item_rolls(who, Some(item_id));
                 log::info!("{}: an upgrade of item {item_id} refused: {why}", who.name);
+                self.sync_item_rolls(who, Some(item_id));
                 self.send(who.addr, lobby::permitted_crafted(item_id, Crafted::Failed));
             }
         }

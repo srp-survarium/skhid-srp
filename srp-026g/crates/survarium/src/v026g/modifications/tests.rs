@@ -940,7 +940,7 @@ fn every_modification_line_of_the_built_game_data_has_a_place_in_the_bonus_order
 #[test]
 fn the_lobbys_tables_are_the_servers_rolls() {
     let data = Modifications::shared();
-    let [(_, items), (_, kinds)] = lobby_rolls(super::super::game_data::shared()).unwrap();
+    let [(_, items), (_, kinds), _] = lobby_rolls(super::super::game_data::shared()).unwrap();
     let listed: std::collections::BTreeMap<u16, Vec<u8>> = items
         .lines()
         .skip(1)

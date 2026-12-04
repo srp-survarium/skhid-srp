@@ -444,6 +444,40 @@ fn weight(drop_weight: f32) -> u32 {
     (drop_weight * 1000.0).round().max(0.0) as u32
 }
 
+/// Cursor owned by one gear instance, shared with the lobby movie. Wrapping arithmetic
+/// is identical to the movie's uint conversion (the product fits an exact Number).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ItemRoll(pub u32);
+
+impl ItemRoll {
+    pub fn next(self) -> Self {
+        Self(self.0.wrapping_mul(1_664_525).wrapping_add(1_013_904_223))
+    }
+
+    fn draw(self, pool: &[&Modification], count: usize) -> Vec<u32> {
+        let mut state = Self(self.0 ^ 0xa511_e9b3);
+        let mut result = Vec::new();
+        let mut kinds = 0_u64;
+        for _ in 0..count {
+            let available = |row: &&Modification| !result.contains(&row.id);
+            let fresh = pool.iter().copied().filter(available).any(|r| kinds & (1 << r.kind) == 0);
+            let candidates = || pool.iter().copied().filter(available)
+                .filter(|r| !fresh || kinds & (1 << r.kind) == 0);
+            let total: u32 = candidates().map(|r| weight(r.drop_weight)).sum();
+            if total == 0 { break; }
+            state = state.next();
+            let mut draw = state.0 % total;
+            let Some(pick) = candidates().find(|r| {
+                let w = weight(r.drop_weight);
+                if draw < w { true } else { draw -= w; false }
+            }) else { break };
+            kinds |= 1 << pick.kind;
+            result.push(pick.id);
+        }
+        result
+    }
+}
+
 /// What `dict_id` may be modified with; `None` for an item that takes
 /// nothing (stacks, cosmetics, boosters).
 pub fn item_mods(dict_id: u16) -> Option<&'static ItemMods> {
@@ -781,6 +815,13 @@ impl Modifications {
         rng.pick(&weights).map(|index| candidates[index].id)
     }
 
+    /// One paid operation advances the gear cursor once, independently of the number of choices.
+    pub fn seeded_offers(&self, seed: ItemRoll, dict: u16, held: &[u32], replaced: Option<u32>) -> Option<RerollChoices> {
+        let others: Vec<_> = held.iter().copied().filter(|id| Some(*id) != replaced).collect();
+        let pool: Vec<_> = self.candidates(dict, &others).into_iter().filter(|r| Some(r.id) != replaced).collect();
+        RerollChoices::new(&seed.draw(&pool, if replaced.is_some() { REROLL_CHOICES } else { 1 }))
+    }
+
     /// The modifications of a new item of `rarity` (a drop's rarity is how
     /// many it has: the lobby's rank, `min(3, base + count)`): that many,
     /// each of another type; fewer when the item takes fewer.
@@ -917,7 +958,7 @@ impl Modifications {
 /// next build: nothing of it is kept by hand.
 pub fn lobby_rolls<F: GameFiles + ?Sized>(
     files: &F,
-) -> Result<[(&'static str, String); 2], GameDataError> {
+) -> Result<[(&'static str, String); 3], GameDataError> {
     let file = |path: &str| {
         files
             .file(path)
@@ -979,7 +1020,11 @@ pub fn lobby_rolls<F: GameFiles + ?Sized>(
             values.join(" ")
         ));
     }
-    Ok([("ItemRolls.tsv", items), ("RollKinds.tsv", kinds)])
+    let mut draws = String::from("list\tid:int\tkind:int\tweight:int\ticon:int\tprop:int\tvalue:String\n");
+    for r in &table.modifications {
+        draws.push_str(&format!("rows\t{}\t{}\t{}\t{}\t{}\t{}\n", r.id, r.kind, weight(r.drop_weight), r.shown.icon, r.shown.property, r.shown.value));
+    }
+    Ok([("ItemRolls.tsv", items), ("RollKinds.tsv", kinds), ("RollRows.tsv", draws)])
 }
 
 #[cfg(test)]

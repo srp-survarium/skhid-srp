@@ -184,6 +184,9 @@ const MIGRATIONS: &[&str] = &[
     history::BACKFILL_MIGRATION,
     // 28: each kit's and preset kit's quick keys (`presets`).
     presets::QUICK_KEYS_MIGRATION,
+    // Existing instances receive their own starting cursor, including items with a paid offer.
+    "ALTER TABLE g26_items ADD COLUMN roll_seed INTEGER NOT NULL DEFAULT 0;
+     UPDATE g26_items SET roll_seed = random() & 4294967295;",
 ];
 
 /// The child tables of an account, children of children first.
@@ -725,7 +728,7 @@ impl GameRepository for SqliteGameRepository {
                     // repair_time and reroll_time are not read: srp has no
                     // repair, and a modification change no wait.
                     "SELECT item_id, dict_id, condition_or_stack,
-                            modifications, upgrades, reroll
+                            modifications, upgrades, reroll, roll_seed
                      FROM g26_items WHERE account_id = ?1 ORDER BY seq",
                 )?;
                 let rows = statement.query_map([account_id], |row| {
@@ -737,6 +740,7 @@ impl GameRepository for SqliteGameRepository {
                             modifications: Vec::new(),
                             upgrades: Vec::new(),
                             reroll: Default::default(),
+                            roll_seed: row.get(6)?,
                         },
                         row.get::<_, String>(3)?,
                         row.get::<_, String>(4)?,
@@ -986,8 +990,8 @@ fn write_account(
         transaction.execute(
             "INSERT INTO g26_items (
                 account_id, item_id, seq, dict_id, condition_or_stack, repair_time,
-                reroll_time, modifications, upgrades, reroll
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                reroll_time, modifications, upgrades, reroll, roll_seed
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             params![
                 account_id,
                 item.item_id,
@@ -1000,6 +1004,7 @@ fn write_account(
                 modifications_text(item),
                 upgrades_text(item),
                 items::reroll_text(item),
+                item.roll_seed,
             ],
         )?;
     }

@@ -604,10 +604,23 @@ impl Core<'_> {
     /// and its id: kept, shown back in `0xA1`), the shop's "Hide owned" box
     /// (`lobby::shop_filter::SHOP_FILTER_FIRST` and the next two: `shop`),
     /// a faces start (`lobby::faces::FACES_FIRST` to `FACES_LAST`) with the
-    /// face (`faces`);
+    /// face (`faces`), and the action mark with its acknowledgement;
     /// any other gets no answer.
     /// Nothing of the ranking is read, sent or kept for them.
     fn reserved_ranking(&mut self, who: &Who, start: u32, count: u8, now: Instant) {
+        // Every request the client sent before the mark is handled by now,
+        // its pushes or refusal queued first (`lobby-prediction.md`).
+        if start == lobby::REROLL_PREVIEW {
+            if let Some(player) = self.player_mut(who.addr) {
+                player.item_rolls.get_or_insert_with(Default::default);
+            }
+            self.sync_item_rolls(who, None);
+            return;
+        }
+        if start == lobby::ACTION_MARK_START {
+            self.send_made(who.addr, lobby::action_answer(lobby::ActionAnswer::Done));
+            return;
+        }
         if let Some(pick) = lobby::lobby_pick::LobbyPick::of_start(start) {
             self.lobby_pick(who, pick);
             return;
