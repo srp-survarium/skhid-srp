@@ -23,8 +23,10 @@ rolling on 2026-10-23; the owner, 2026-12-04: "just remove it completely from th
   (the lobby's gold: three own modifications). An item with no such kind left loses it
   (`session::v026g::items_rules::replace_retired_rolls`). The one changed last follows it; a
   waiting reroll offer of an item that held or was offered one is drawn again for the modification
-  it replaces (paid for already), or ends when nothing can be offered. The start's check of what
-  the data lacks (`known::Lacking`) passes the ids the load replaces.
+  it replaces (paid for already), or ends when nothing can be offered. A kept results screen's
+  items lose theirs when it is restored (`rewards::replace_retired_rolls`, which also gives a
+  removed grade its kept row). The start's check of what the data lacks (`known::Lacking`) passes
+  the ids the load replaces, in accounts and kept reports.
 - **Dry run:** `cargo run --release -p session --example retired-rolls -- <srp.db>
   <server-game-data.db>` (on a copy; then the start's whole load of it).
 - **Not changed:** what a match computes (wear is not simulated), so no `simulation_changes.tsv` row.

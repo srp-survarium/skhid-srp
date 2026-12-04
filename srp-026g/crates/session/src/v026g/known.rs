@@ -78,9 +78,10 @@ impl Lacking {
         }
     }
 
-    /// An account's modification: one the load replaces before anything
-    /// reads it ([`retired_rolls::is_replaced_at_load`]: a removed grade or
-    /// kind) is no data missing.
+    /// An account's modification, or a kept report's: one the load replaces
+    /// before anything reads it ([`retired_rolls::is_replaced_at_load`]: a
+    /// removed grade or kind; `items_rules::replace_retired_rolls`,
+    /// `rewards::replace_retired_rolls`) is no data missing.
     fn own_modification(&mut self, id: u32, place: &str) {
         if !retired_rolls::is_replaced_at_load(id) {
             self.modification(id, place);
@@ -117,7 +118,7 @@ impl Lacking {
     fn descr(&mut self, item: &ItemDescr, place: &str) {
         self.item(u32::from(item.dict_id), place);
         for modification in &item.modifications {
-            self.modification(modification.id, place);
+            self.own_modification(modification.id, place);
         }
     }
 
