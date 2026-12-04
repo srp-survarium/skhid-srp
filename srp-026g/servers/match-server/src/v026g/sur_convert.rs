@@ -295,7 +295,13 @@ pub fn of_map(map: maps::MatchMap, length_ms: u32) -> Result<Vec<u8>, String> {
     let payload = info.payload(0).ok_or("no place 0")?;
     let start = sur::TICK_MS;
     let body = Writer::new(start).finish(start + length_ms);
-    let parts = Parts { options_lzma2: &payload[1..], body: &body, key_frames: &[], config };
+    let parts = Parts {
+        options_lzma2: &payload[1..],
+        body: &body,
+        key_frames: &[],
+        config,
+        recorded: sur::Recorded::NoPlayers,
+    };
     let file = sur::write(&parts, info.options().len(), Coding::Packed).map_err(|e| e.to_string())?;
     sur::verify(&file)?;
     Ok(file)
@@ -628,6 +634,9 @@ struct Gather {
     /// Which uploads a key frame may be made of; the worlds the server
     /// took, as they come.
     worlds_from: WorldsFrom,
+    /// Which patch revisions recorded it (the notes' `revision`s), for the
+    /// file's chunk 0.
+    recorded: sur::Recorded,
 }
 
 impl Gather {
@@ -658,6 +667,7 @@ impl Gather {
             rosters: BTreeMap::new(),
             prepared: BTreeMap::new(),
             worlds_from: WorldsFrom::of_header(&head),
+            recorded: sur::Recorded::of(&super::replay::places(notes).1),
         })
     }
 
@@ -813,6 +823,7 @@ fn finish(
         rosters,
         prepared,
         worlds_from,
+        recorded,
     } = gathered;
     // The places' half-read uploads and options are of no use now.
     drop(places);
@@ -1140,6 +1151,7 @@ fn finish(
         body: &body,
         key_frames: &frames,
         config,
+        recorded,
     };
     report.decoded_bytes = sur::decoded_size(options_decoded, &parts);
     let file = sur::write(&parts, options_decoded, settings.coding)?;

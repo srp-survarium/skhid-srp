@@ -6522,6 +6522,16 @@ the original reader and Windows open code, with OS operations stubbed.
 See `docs/notes/client_patch.md`, "Replay file-open errors", for evidence and
 current integration limits. No release revision is changed or reserved.
 
+A replay this game does not play is refused before its first read (2026-12-04:
+a rev82 replay kept from the site crashed a rev83 game at 0x2F1974). srp writes
+which revisions recorded the match into the version chunk's first string, which
+the reader skips; the `replay.version_read` hook (0x1F0612) reads it and plays
+it by the server's rule (`simulation_changes.tsv`'s last change, read at the
+build, to the game's own revision). Else **Can't play this replay** says why
+(older, newer, or the file does not say: every file made before) and the
+process exits with code 1. `../docs/notes/replay_sur.md` §9;
+`check_replay_file_026g.py` runs the hook on each kind of file.
+
 ## The grass sort's distance (patch 146, unreleased)
 
 A rare crash in a match's first seconds (rev58: read of 0x50 at 0x162085, in the grass culling)

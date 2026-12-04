@@ -51,6 +51,7 @@ use std::time::{Instant, SystemTime};
 use session::v026g::replays::{self, Failure, ReplaySettings, Replays, Sidecar, file_stem};
 
 use super::record::{self, NOTE};
+use super::sur;
 use super::sur_convert::{self, Settings};
 
 const PART: &str = ".part";
@@ -397,9 +398,32 @@ pub fn places(notes: &[record::Record]) -> (Vec<u32>, Vec<Option<u8>>) {
     (accounts.into_iter().flatten().collect(), revisions)
 }
 
-/// Deletes what a stopped server left under `.part`, and every replay
-/// (`<8 hex>.sur` / `.json`) whose recording is gone. Nothing of another
-/// name is touched.
+/// Whether a replay's `.sur` says which revisions recorded it (or that
+/// nobody played); a missing or unreadable one says nothing.
+fn marked(sur: &Path) -> bool {
+    let mut head = [0u8; sur::HEAD];
+    let read = fs::File::open(sur).and_then(|mut file| {
+        let mut filled = 0;
+        while filled < head.len() {
+            match io::Read::read(&mut file, &mut head[filled..])? {
+                0 => break,
+                n => filled += n,
+            }
+        }
+        Ok(filled)
+    });
+    read.is_ok_and(|filled| {
+        matches!(
+            sur::Recorded::of_file_head(&head[..filled]),
+            Some(sur::Recorded::Revisions { .. } | sur::Recorded::NoPlayers)
+        )
+    })
+}
+
+/// Deletes what a stopped server left under `.part`, every replay
+/// (`<8 hex>.sur` / `.json`) whose recording is gone, and every replay made
+/// before its `.sur` said who recorded it. Nothing of another name is
+/// touched.
 pub fn prune(settings: &ReplaySettings) {
     let Ok(entries) = fs::read_dir(&settings.replay_dir) else {
         return;
@@ -422,7 +446,13 @@ pub fn prune(settings: &ReplaySettings) {
         let orphan = [".sur", ".json"].iter().any(|suffix| {
             replays::match_of_name(&name, suffix).is_some_and(|id| !recorded.contains(&id))
         });
-        if left || orphan {
+        // Made before a replay said who recorded it: the game refuses it, so
+        // it is made again when asked for (its sidecar goes with it).
+        let unmarked = [".sur", ".json"].iter().any(|suffix| {
+            replays::match_of_name(&name, suffix)
+                .is_some_and(|id| !marked(&settings.replay_dir.join(format!("{}.sur", file_stem(id)))))
+        });
+        if left || orphan || unmarked {
             let path = entry.path();
             match fs::remove_file(&path) {
                 Ok(()) => log::info!(
@@ -430,8 +460,10 @@ pub fn prune(settings: &ReplaySettings) {
                     path.display(),
                     if left {
                         "left by a stopped server"
-                    } else {
+                    } else if orphan {
                         "its recording is gone"
+                    } else {
+                        "made before a replay said who recorded it"
                     }
                 ),
                 Err(error) => log::warn!("Replays: can't delete {}: {error}", path.display()),

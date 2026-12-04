@@ -215,6 +215,10 @@ fn a_kept_recording_becomes_a_replay_and_its_sidecar() {
     assert_eq!(sidecar.account_ids, [1001, 1002, 1003]);
     let (newer, today) = revisions();
     assert_eq!(sidecar.revisions, [Some(newer), Some(today), None]);
+    assert_eq!(
+        sur::verify(&file).unwrap().recorded,
+        sur::Recorded::Revisions { from: today, to: newer }
+    );
     let json = fs::read_to_string(settings.replay_dir.join("1f07c8fb.json")).unwrap();
     assert_eq!(Sidecar::parse(&json), Some(sidecar));
     // Nothing is left under `.part`, and nothing else is made.
@@ -376,13 +380,15 @@ fn the_oldest_replays_over_the_cap_go_and_the_new_one_stays() {
 fn replays_of_gone_recordings_and_parts_are_deleted_and_nothing_else() {
     let root = temp("prune");
     let settings = settings(&root);
-    fs::write(
-        settings
-            .record_dir
-            .join("rec026g_20261015-120000_00000001.srprec"),
-        b"x",
-    )
-    .unwrap();
+    for kept in [1, 5] {
+        fs::write(
+            settings
+                .record_dir
+                .join(format!("rec026g_20261015-120000_{kept:08x}.srprec")),
+            b"x",
+        )
+        .unwrap();
+    }
     let names = [
         "00000001.sur",
         "00000001.json",
@@ -390,6 +396,8 @@ fn replays_of_gone_recordings_and_parts_are_deleted_and_nothing_else() {
         "00000002.json",
         "00000003.sur.part",
         "00000004.json.part",
+        "00000005.sur",
+        "00000005.json",
         "ABCDEF01.sur",
         "notes.txt",
         "srp.db",
@@ -397,6 +405,10 @@ fn replays_of_gone_recordings_and_parts_are_deleted_and_nothing_else() {
     for name in names {
         fs::write(settings.replay_dir.join(name), b"x").unwrap();
     }
+    // 1's says who recorded it; 5's was made before a replay said it.
+    let words = b"skhid revisions 82-83\x000.26g0\x00\x08\x00\x00\x00";
+    let marked = [&0u32.to_le_bytes()[..], &(words.len() as u32).to_le_bytes(), words].concat();
+    fs::write(settings.replay_dir.join("00000001.sur"), marked).unwrap();
     prune(&settings);
     let mut left: Vec<String> = fs::read_dir(&settings.replay_dir)
         .unwrap()
