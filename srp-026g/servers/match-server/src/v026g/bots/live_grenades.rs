@@ -983,8 +983,13 @@ mod tests {
 
     /// A floor at 0, 200 m a side: the map's bullet mesh for the launch.
     fn floor_world() -> Arc<World> {
-        let (a, b) = (Vec3::new(-100.0, 0.0, -100.0), Vec3::new(100.0, 0.0, -100.0));
-        let (c, d) = (Vec3::new(100.0, 0.0, 100.0), Vec3::new(-100.0, 0.0, 100.0));
+        floor_world_at(0.0)
+    }
+
+    /// A floor at `y`, 1000 m a side.
+    fn floor_world_at(y: f32) -> Arc<World> {
+        let (a, b) = (Vec3::new(-500.0, y, -500.0), Vec3::new(500.0, y, -500.0));
+        let (c, d) = (Vec3::new(500.0, y, 500.0), Vec3::new(-500.0, y, 500.0));
         Arc::new(World {
             map: mapdata::MapData::default(),
             grid: Arc::new(mapdata::WalkGrid::build(
@@ -1206,18 +1211,15 @@ mod tests {
             place: WorldPoint(at),
             motion,
         };
-        // Another grenade's blast (2 s later): not this cloud.
+        // Another grenade's blast (2 s later, past [`LATE_BLAST_MS`]): not this cloud.
         tracker.grenade_bodies(&[body(predicted.pours.0 + 2_000, 8, [3.0, 0.4, 20.0], Motion::Resting)], Some(&*world), 4_000);
         assert_eq!(tracker.clouds()[0], predicted);
-        // Its own, still flying at 15 m/s: the arc's rest stands (a moving body is not where it stops).
-        let flying = Motion::Moving(Velocity([15.0, 0.0, 0.0]));
-        let seen = [predicted.centre.x + 6.0, 0.4, predicted.centre.z];
-        tracker.grenade_bodies(&[body(predicted.pours.0 + 50, 7, seen, flying)], Some(&*world), 3_000);
-        assert_eq!(tracker.clouds()[0], predicted);
         // At rest, on the 50 ms grid 50 ms after the press's fuse, 0.4 m over the floor 6 m off the arc's rest.
+        let seen = [predicted.centre.x + 6.0, 0.4, predicted.centre.z];
         tracker.grenade_bodies(&[body(predicted.pours.0 + 50, 7, seen, Motion::Resting)], Some(&*world), 4_000);
         let cloud = tracker.clouds()[0];
         assert_eq!(cloud.placed, Placed::Seen { world_ms: 4_000, id: GrenadeId(7) });
+        assert_eq!(cloud.pours.0, predicted.pours.0 + 50, "the world's blast is the pour time");
         assert!((cloud.centre.x - seen[0]).abs() < 1e-4 && cloud.centre.y.abs() < 1e-3, "{cloud:?}");
         let counts = tracker.smoke_counts();
         assert_eq!((counts.bodies_seen, counts.moved_dm), ([0, 1], [0, 60]));
@@ -1227,7 +1229,261 @@ mod tests {
         tracker.grenade_bodies(&[body(predicted.pours.0 + 50, 7, rolled, Motion::Resting)], Some(&*world), 5_000);
         assert!((tracker.clouds()[0].centre.x - rolled[0]).abs() < 1e-4);
         assert_eq!(tracker.smoke_counts().moved_dm, [0, 60]);
+        // A moving sighting after one at rest does not move it (a body at rest is where it goes off).
+        let kicked = Motion::Moving(Velocity([5.0, 0.0, 0.0]));
+        tracker.grenade_bodies(&[body(predicted.pours.0 + 50, 7, [rolled[0] + 3.0, 0.4, seen[2]], kicked)], Some(&*world), 5_100);
+        assert!((tracker.clouds()[0].centre.x - rolled[0]).abs() < 1e-4);
+        assert_eq!(tracker.smoke_counts().last_seen, [0, 0]);
     }
+
+    /// [smoke.bodies] A cloud the arc placed for `by` (team `team`) at `centre`, pouring at `pours` (thrown a 4 s fuse
+    /// before), as the tracker held it live.
+    fn arc_cloud(by: Place, team: u8, centre: [f32; 3], pours: u32) -> crate::v026g::bots::smoke::Cloud {
+        use crate::v026g::bots::smoke::{Cloud, MatchMs, Placed, SmokeGrenade};
+        Cloud {
+            by,
+            team,
+            placed: Placed::Arc,
+            centre: Vec3::from_array(centre),
+            thrown: MatchMs(pours - 4_000),
+            pours: MatchMs(pours),
+            shape: SmokeGrenade::of_game_data().cloud,
+        }
+    }
+
+    /// [smoke.bodies] A world's grenade body as `match_msgs::grenades::find` parses it: at rest under
+    /// [`RESTING_MPS`](survarium::v026g::match_msgs::grenades::RESTING_MPS), else moving with `velocity`.
+    fn grenade_body(
+        blast: u32,
+        id: u32,
+        at: [f32; 3],
+        velocity: [f32; 3],
+    ) -> survarium::v026g::match_msgs::grenades::GrenadeBody {
+        use survarium::v026g::match_msgs::grenades::{BlastMs, GrenadeBody, GrenadeId, Motion, RESTING_MPS, Velocity, WorldPoint};
+        let velocity = Velocity(velocity);
+        GrenadeBody {
+            blast: BlastMs(blast),
+            id: GrenadeId(id),
+            place: WorldPoint(at),
+            motion: if velocity.speed() < RESTING_MPS { Motion::Resting } else { Motion::Moving(velocity) },
+        }
+    }
+
+    /// [smoke.bodies] Live 647e3b91: bot 5's grenade 10 was seen once, at 56,650 ms, rolling at 1.5 m/s with its blast
+    /// at 58,000; the server kept the cloud on the arc's rest at (2.2, 20.7, 124.1), 16.7 m from the grenade, and bot 6
+    /// killed bots 13, 5 and 15 through 5.3 / 3.0 / 9.4 m of the real cloud (62,650-81,700 ms). The sighting (2.0 m of
+    /// reach in the 1,350 ms left) is flown on to the blast over the floor under it, and the cloud put there.
+    #[test]
+    fn a_smoke_grenade_seen_only_rolling_puts_its_cloud_where_it_goes_off() {
+        use crate::v026g::bots::smoke::{MatchMs, Placed};
+        use survarium::v026g::match_msgs::grenades::GrenadeId;
+        let floor = 16.387 - super::super::arc::RADIUS_M;
+        let world = floor_world_at(floor);
+        let mut tracker = stand(None);
+        let arc_rest = Vec3::new(2.2, 20.7, 124.1);
+        tracker.add_cloud(arc_cloud(5, 0, arc_rest.to_array(), 58_000));
+        let seen = [2.541, 16.387, 108.001];
+        tracker.grenade_bodies(&[grenade_body(58_000, 10, seen, [-0.294, 0.404, -1.413])], Some(&*world), 56_650);
+        let cloud = tracker.clouds()[0];
+        assert_eq!(cloud.placed, Placed::LastSeen { world_ms: 56_650, id: GrenadeId(10) });
+        assert!(cloud.centre.distance_xz(Vec3::from_array(seen)) <= 2.1, "within its reach: {cloud:?}");
+        assert!((cloud.centre.y - floor).abs() < 1e-3, "on the floor: {cloud:?}");
+        assert!((cloud.centre - arc_rest).length() > 14.0, "{cloud:?}");
+        assert_eq!(cloud.pours, MatchMs(58_000));
+        let counts = tracker.smoke_counts();
+        assert_eq!((counts.last_seen, counts.bodies_seen, counts.late_paired), ([1, 0], [0, 0], [0, 0]));
+        let notes = tracker.take_notes();
+        assert!(
+            notes.iter().any(|n| n.contains("put on its grenade 10 last seen moving at 1.5 m/s")
+                && n.contains("1350 ms before its blast: flown on to")),
+            "{notes:?}"
+        );
+        // The blast takes the body out of the next world: the cloud stays where it was put.
+        tracker.launch_grenades(58_000, Some(&*world));
+        assert_eq!(tracker.clouds()[0].centre, cloud.centre);
+    }
+
+    /// [smoke.bodies] Live 5f410e1f: bot 2's grenade 5138 (blast 436,350 ms) in three worlds: flying at 16.5 m/s
+    /// (433,800), then rolling at 1.1 m/s (434,800, 435,800), never at rest; the server's cloud stayed on the arc's rest
+    /// at (4.9, 4.1, -32.9), 11.9 m from the last sighting. The flight is flown on (down to the floor ahead, within a metre
+    /// of where the next worlds saw it); a slow roller goes off where it was seen; the latest sighting wins.
+    #[test]
+    fn a_flying_sighting_is_flown_on_and_a_slow_roller_goes_off_where_it_was_seen() {
+        use crate::v026g::bots::smoke::Placed;
+        use survarium::v026g::match_msgs::grenades::GrenadeId;
+        let world = floor_world_at(1.128 - super::super::arc::RADIUS_M);
+        let mut tracker = stand(None);
+        let arc_rest = Vec3::new(4.9, 4.1, -32.9);
+        tracker.add_cloud(arc_cloud(2, 1, arc_rest.to_array(), 436_350));
+        let blast = 436_350;
+        tracker.grenade_bodies(&[grenade_body(blast, 5138, [5.160, 6.160, -29.917], [-1.922, -1.314, -16.364])], Some(&*world), 433_800);
+        let flown = tracker.clouds()[0];
+        assert!(flown.centre.distance_xz(Vec3::new(3.545, 0.0, -44.040)) < 1.0, "{flown:?}");
+        assert!(tracker.take_notes().iter().any(|n| n.contains("flown on to")));
+        // 1,550 ms left at 1.1 m/s: 1.7 m at most, so where it was seen.
+        tracker.grenade_bodies(&[grenade_body(blast, 5138, [3.545, 1.328, -44.040], [0.285, -0.058, -1.078])], Some(&*world), 434_800);
+        assert!(tracker.clouds()[0].centre.distance_xz(Vec3::new(3.545, 0.0, -44.040)) < 1e-3);
+        tracker.grenade_bodies(&[grenade_body(blast, 5138, [4.151, 1.128, -44.770], [0.699, -0.223, -0.759])], Some(&*world), 435_800);
+        let cloud = tracker.clouds()[0];
+        assert_eq!(cloud.placed, Placed::LastSeen { world_ms: 435_800, id: GrenadeId(5138) });
+        assert!(cloud.centre.distance_xz(Vec3::new(4.151, 0.0, -44.770)) < 1e-3, "{cloud:?}");
+        assert!((cloud.centre - arc_rest).length() > 11.0, "{cloud:?}");
+        let counts = tracker.smoke_counts();
+        assert_eq!((counts.last_seen, counts.last_rested), ([0, 1], [0, 0]), "one cloud, placed once from the arc");
+    }
+
+    /// [smoke.bodies] Live 58a6ff4d: the server took the human's smoke press at 247,300 ms (pour time 251,300); his
+    /// grenade 1152 went off at 252,400, 1,100 ms later, outside the 100 ms window, so the cloud stayed on the arc's rest
+    /// at (22.5, 17.1, 65.7), 12.4 m from the grenade, and bots 10 and 2 fired 61 ticks at him inside his own real cloud
+    /// (257,550-262,900 ms, 3 hits). Its body pairs by its later blast: the cloud goes where the grenade lay, the body's
+    /// blast its pour time, and holds the human where he stood.
+    #[test]
+    fn a_humans_smoke_grenade_with_a_blast_after_the_predicted_pour_pairs_by_its_body() {
+        use crate::v026g::bots::smoke::{MatchMs, Placed};
+        use survarium::v026g::match_msgs::grenades::GrenadeId;
+        let world = floor_world_at(15.571 - super::super::arc::RADIUS_M);
+        let mut tracker = stand(None);
+        let arc_rest = Vec3::new(22.5, 17.1, 65.7);
+        tracker.add_cloud(arc_cloud(0, 0, arc_rest.to_array(), 251_300));
+        let blast = 252_400;
+        // At rest in the world at 251,250 (0.45 m/s), 1,150 ms before its blast: paired by the later blast.
+        tracker.grenade_bodies(&[grenade_body(blast, 1152, [22.820, 15.599, 53.780], [-0.112, -0.017, -0.438])], Some(&*world), 251_250);
+        let cloud = tracker.clouds()[0];
+        assert_eq!(cloud.placed, Placed::Seen { world_ms: 251_250, id: GrenadeId(1152) });
+        assert_eq!(cloud.pours, MatchMs(blast));
+        let notes = tracker.take_notes();
+        assert!(
+            notes.iter().any(|n| n.contains("put on its grenade 1152 at rest at (22.8, 15.6, 53.8)")
+                && n.ends_with("; paired by the body (blast 1100 ms after the predicted pour at 251300 ms)")),
+            "{notes:?}"
+        );
+        // At rest in the next world too: it follows by its id.
+        tracker.grenade_bodies(&[grenade_body(blast, 1152, [22.665, 15.571, 53.281], [-0.203, -0.070, -0.567])], Some(&*world), 252_250);
+        let cloud = tracker.clouds()[0];
+        assert_eq!(cloud.placed, Placed::Seen { world_ms: 252_250, id: GrenadeId(1152) });
+        assert!(cloud.centre.distance_xz(Vec3::new(22.665, 0.0, 53.281)) < 1e-3, "{cloud:?}");
+        let counts = tracker.smoke_counts();
+        assert_eq!((counts.late_paired, counts.bodies_seen, counts.last_seen), ([1, 0], [1, 0], [0, 0]));
+        // The human at (16.2, 15.5, 52.6) when bot 10 fired: inside the cloud now, 14.5 m from the arc's centre.
+        let chest = Vec3::new(16.2, 15.5 + 1.3, 52.6);
+        assert!(cloud.holds(chest, MatchMs(257_550)));
+        assert!(!arc_cloud(0, 0, arc_rest.to_array(), 251_300).holds(chest, MatchMs(257_550)));
+    }
+
+    /// [smoke.bodies] The late pairing leaves a frag's body to the frag: a frag going off 1,000 ms after a smoke's
+    /// predicted pour (inside [`LATE_BLAST_MS`](crate::v026g::bots::smoke::LATE_BLAST_MS)), its body at rest by the frag's
+    /// predicted rest, moves no cloud.
+    #[test]
+    fn a_frag_going_off_after_a_smokes_predicted_pour_keeps_its_body() {
+        use crate::v026g::bots::smoke::{BLAST_MATCH_MS, LATE_BLAST_MS};
+        let world = floor_world();
+        let pockets = Pockets::new([Some((Pocketed::Smoke, 1)), None, None, None, None, None]);
+        let mut tracker = stand(Some(pockets));
+        press(&mut tracker, 1, 1_000, key::GRENADE);
+        press(&mut tracker, 1, 1_050, 0);
+        press(&mut tracker, 0, 2_000, key::GRENADE);
+        press(&mut tracker, 0, 2_050, 0);
+        tracker.launch_grenades(3_000, Some(&*world));
+        let cloud = tracker.clouds()[0];
+        let frag = tracker.live_grenades()[0];
+        let Phase::Flying { rest, .. } = frag.phase else {
+            panic!("{frag:?}");
+        };
+        let late = frag.blast_at() - cloud.pours.0;
+        assert!(late > BLAST_MATCH_MS && late <= LATE_BLAST_MS, "{late}");
+        tracker.grenade_bodies(&[grenade_body(frag.blast_at(), 9, [rest.x + 0.3, 0.05, rest.z], [0.0; 3])], Some(&*world), 5_500);
+        assert_eq!(tracker.clouds()[0], cloud);
+    }
+
+    /// [smoke.bodies] Two clouds going off together: a body seen in flight is the one whose throw's path (from the release
+    /// point to the predicted rest) it is on, though the other cloud's predicted rest is nearer it.
+    #[test]
+    fn a_body_in_flight_pairs_with_the_cloud_whose_throw_it_is_on() {
+        use crate::v026g::bots::smoke::Placed;
+        let world = floor_world();
+        let mut tracker = stand(None);
+        tracker.add_thrown_cloud(arc_cloud(0, 0, [6.0, 0.0, 16.0], 5_000), 1_900, Vec3::new(0.0, 1.7, 0.0));
+        tracker.add_thrown_cloud(arc_cloud(1, 1, [0.0, 0.0, 14.0], 5_050), 1_900, Vec3::new(20.0, 1.7, 10.0));
+        // A fifth of the way along the second throw: 11.3 m from the first's predicted rest, 16.3 m from its own.
+        tracker.grenade_bodies(&[grenade_body(5_050, 3, [16.0, 3.0, 10.8], [-15.0, 2.0, 3.0])], Some(&*world), 2_300);
+        assert_eq!(tracker.clouds()[0].placed, Placed::Arc);
+        assert!(matches!(tracker.clouds()[1].placed, Placed::LastSeen { .. }), "{:?}", tracker.clouds());
+    }
+
+    /// [smoke.bodies] Bot 0 throws a smoke with its quick-use key at `press`, let go at once; the tracker launches it.
+    fn bot_smoke(press_ms: u32, world: &World) -> Tracker {
+        let smoke = Pockets::new([Some((Pocketed::Smoke, 1)), None, None, None, None, None]);
+        let mut tracker = stand_pockets(Some(smoke), None);
+        let quick = tracker.smoke_key(0).expect("a smoke pocket");
+        press(&mut tracker, 0, press_ms, quick);
+        press(&mut tracker, 0, press_ms + 50, 0);
+        tracker.launch_grenades(press_ms + super::super::arc::TAP_LAUNCH_MS, Some(world));
+        assert_eq!(tracker.clouds().len(), 1, "launched");
+        tracker
+    }
+
+    /// [smoke.bodies] Live 70351f98: bot 15 pressed its smoke key at 37,850 ms and was dead in the next world (38,600);
+    /// no world showed its grenade, yet the cloud the server launched stayed on the arc at (32.1, 5.2, 9.8), 6.5 m from
+    /// the dead body, for 26 s, behind 111 "lost to smoke" notes (six of them hiding the human from bots 2 and 12).
+    /// The worlds of its flight show no body: the cloud is dropped at its pour time, not before.
+    #[test]
+    fn a_thrown_cloud_whose_grenade_no_world_shows_is_dropped_at_its_blast() {
+        use super::super::view::WorldFacts;
+        let world = floor_world();
+        let mut tracker = bot_smoke(37_850, &world);
+        let pours = tracker.clouds()[0].pours.0;
+        let dead = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
+            alive: false,
+            feet: None,
+            speed: None,
+            ..fix(38_600, 10)
+        };
+        tracker.fixed(0, dead, Some(0.0), &Kinematics::default(), None);
+        for time in [38_600, 39_600, 40_600, 41_600] {
+            tracker.facts(WorldFacts { time, ..WorldFacts::default() });
+        }
+        // Another grenade's body in one of them: the worlds carry the grenades.
+        tracker.grenade_bodies(&[grenade_body(44_000, 77, [30.0, 0.05, 30.0], [0.0; 3])], Some(&*world), 40_600);
+        tracker.launch_grenades(pours - 50, Some(&*world));
+        assert_eq!(tracker.clouds().len(), 1, "until its blast, as predicted");
+        tracker.take_notes();
+        tracker.launch_grenades(pours, Some(&*world));
+        assert!(tracker.clouds().is_empty(), "{:?}", tracker.clouds());
+        assert_eq!(tracker.smoke_counts().no_grenade, [1, 0]);
+        let notes = tracker.take_notes();
+        let expected = format!("dropped at its blast at {pours} ms: no grenade in any world (3 worlds since the launch at 38750 ms; thrower dead");
+        assert!(notes.iter().any(|n| n.starts_with("smoke cloud by player 0 (team 0)") && n.contains(&expected)), "{notes:?}");
+    }
+
+    /// [smoke.bodies] A cloud stays when one world of its flight showed its grenade, and when no world of the match showed
+    /// any grenade (the bench's worlds carry none), or when too few worlds of its flight were read.
+    #[test]
+    fn a_cloud_stays_when_its_grenade_was_seen_or_the_worlds_carry_no_grenades() {
+        use super::super::view::WorldFacts;
+        let world = floor_world();
+        for (case, worlds) in [("seen", 3), ("no grenades in the worlds", 3), ("one world read", 1)] {
+            let mut tracker = bot_smoke(37_850, &world);
+            let cloud = tracker.clouds()[0];
+            for time in [38_800, 39_800, 40_800].into_iter().take(worlds) {
+                tracker.facts(WorldFacts { time, ..WorldFacts::default() });
+            }
+            match case {
+                "seen" => tracker.grenade_bodies(
+                    &[grenade_body(cloud.pours.0, 50, [cloud.centre.x, 0.05, cloud.centre.z + 3.0], [0.0, 0.0, 1.0])],
+                    Some(&*world),
+                    39_800,
+                ),
+                "one world read" => {
+                    tracker.grenade_bodies(&[grenade_body(44_000, 77, [30.0, 0.05, 30.0], [0.0; 3])], Some(&*world), 38_800)
+                }
+                _ => {}
+            }
+            tracker.launch_grenades(cloud.pours.0 + 1_000, Some(&*world));
+            assert_eq!(tracker.clouds().len(), 1, "{case}");
+            assert_eq!(tracker.smoke_counts().no_grenade, [0, 0], "{case}");
+        }
+    }
+
 
     #[test]
     fn a_frag_going_off_with_the_smoke_keeps_its_own_body_from_the_smokes_cloud() {

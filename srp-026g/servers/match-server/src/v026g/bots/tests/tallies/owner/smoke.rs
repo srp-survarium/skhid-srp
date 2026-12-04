@@ -663,6 +663,17 @@ impl SmokeCounts {
                 serde_json::json!({"between": [shooters[0][0], shooters[1][0]], "on_him": [shooters[0][1], shooters[1][1]]}),
             );
             map.insert("smoke_plans_shooter_spot".to_owned(), serde_json::json!(by(ShooterSpotPlan)));
+            // [smoke.bodies] Where the clouds were placed by the worlds' grenade bodies.
+            for (key, counts) in [
+                ("smoke_last_seen", self.thrown.last_seen),
+                ("smoke_last_seen_dm", self.thrown.last_seen_dm),
+                ("smoke_last_rested", self.thrown.last_rested),
+                ("smoke_late_paired", self.thrown.late_paired),
+                ("smoke_no_grenade", self.thrown.no_grenade),
+                ("smoke_dead_hand", self.thrown.dead_hand),
+            ] {
+                map.insert(key.to_owned(), serde_json::json!(counts));
+            }
             use smoke::tally::Wait::{Begun, Cap, Close, CrossedHidden, CrossedNever, CrossedOpen, Died, Fight, HeldMs, Hidden, Hit};
             for (key, what) in [
                 ("smoke_hold_begun", Begun),
@@ -681,7 +692,7 @@ impl SmokeCounts {
             }
         }
         let text = format!(
-            "owner-test smoke (by team 0, 1): bots' smoke throws [begun, thrown, given up, died] by use {:?}, thrown by role {:?}; plans' landings [plans, on the shooter, shooter dm, crossing dm, stretch hidden, stretch, alive at 15 s, died to the shooter, died to another, ticks followed, ticks hidden from the shooter, mate-ticks own fire blocked, mate-ticks] by use {:?}; plans' shooters [between, on him] [followed, moved over 3 m in 5-10 s, his kills in 15 s] {:?}, shooter-spot plans {:?}; plans by the shooter's height [plans, on the shooter, stretch hidden, stretch, lanes with no landing covering, alive at 15 s, died to the shooter, died to another, ticks followed, ticks hidden from the shooter] {:?}; thrown {:?} clouds {:?} dropped {:?} (grenade keys with pockets unknown {}), placed by a world's grenade {:?} moved {:?} dm in all; looks lost to smoke {:?}, sights not begun for it {:?}, aim's target lost in it {:?}, spray ticks {:?}, smoke edges watched {:?} (busy {:?}), clouds learnt seen {:?} heard {:?} told {:?}, outranged by a seen sniper with a smoke: planned {:?} no plan {:?} (outranged at all {:?}); spot rules: plans refused, smoke there {:?}, a mate's claim {:?}, crossings under a cloud {:?}; plans skipped while sprinting {:?}; through smoke hits {:?} (spray {:?}) kills {:?}; time in smoke {:?} s, deaths there {:?}; FAIR (0 with smoke.sight on): seen through smoke (the bot's look replayed) {:?}, seen with no look {:?}, fire through smoke not a spray with no look within the spray's time {:?}; [diagnosis] seen with every eye clearly behind smoke from the game's bodies {:?}, fire so {:?}; anti-sniper throws by class {:?}: {:?}; sniper crossings by [not smoked, smoked] [crossings, crossed alive, died to him, died to another] {:?}; deaths [deaths, crowded, enemies near, traded, killer screened] by class {:?}: the tops' {:?}, the others' {:?}",
+            "owner-test smoke (by team 0, 1): bots' smoke throws [begun, thrown, given up, died] by use {:?}, thrown by role {:?}; plans' landings [plans, on the shooter, shooter dm, crossing dm, stretch hidden, stretch, alive at 15 s, died to the shooter, died to another, ticks followed, ticks hidden from the shooter, mate-ticks own fire blocked, mate-ticks] by use {:?}; plans' shooters [between, on him] [followed, moved over 3 m in 5-10 s, his kills in 15 s] {:?}, shooter-spot plans {:?}; plans by the shooter's height [plans, on the shooter, stretch hidden, stretch, lanes with no landing covering, alive at 15 s, died to the shooter, died to another, ticks followed, ticks hidden from the shooter] {:?}; thrown {:?} clouds {:?} dropped {:?} (grenade keys with pockets unknown {}), placed by a world's grenade {:?} moved {:?} dm in all, by its last sighting moving {:?} moved {:?} dm (at rest later {:?}), paired by a later blast {:?}, dropped with no grenade in any world {:?}, poured in a dead hand {:?}; looks lost to smoke {:?}, sights not begun for it {:?}, aim's target lost in it {:?}, spray ticks {:?}, smoke edges watched {:?} (busy {:?}), clouds learnt seen {:?} heard {:?} told {:?}, outranged by a seen sniper with a smoke: planned {:?} no plan {:?} (outranged at all {:?}); spot rules: plans refused, smoke there {:?}, a mate's claim {:?}, crossings under a cloud {:?}; plans skipped while sprinting {:?}; through smoke hits {:?} (spray {:?}) kills {:?}; time in smoke {:?} s, deaths there {:?}; FAIR (0 with smoke.sight on): seen through smoke (the bot's look replayed) {:?}, seen with no look {:?}, fire through smoke not a spray with no look within the spray's time {:?}; [diagnosis] seen with every eye clearly behind smoke from the game's bodies {:?}, fire so {:?}; anti-sniper throws by class {:?}: {:?}; sniper crossings by [not smoked, smoked] [crossings, crossed alive, died to him, died to another] {:?}; deaths [deaths, crowded, enemies near, traded, killer screened] by class {:?}: the tops' {:?}, the others' {:?}",
             uses.iter().map(|u| (format!("{u:?}"), [by_use[0][u.index()], by_use[1][u.index()]])).collect::<Vec<_>>(),
             roles.iter().enumerate().map(|(r, role)| (role.name(), [thrown_by_role[0][r], thrown_by_role[1][r]])).collect::<Vec<_>>(),
             uses.iter().map(|u| (format!("{u:?}"), [landings[0][u.index()], landings[1][u.index()]])).collect::<Vec<_>>(),
@@ -694,6 +705,12 @@ impl SmokeCounts {
             self.unknown_pockets,
             self.thrown.bodies_seen,
             self.thrown.moved_dm,
+            self.thrown.last_seen,
+            self.thrown.last_seen_dm,
+            self.thrown.last_rested,
+            self.thrown.late_paired,
+            self.thrown.no_grenade,
+            self.thrown.dead_hand,
             by(SightLost),
             by(NotSeen),
             by(AimLost),
