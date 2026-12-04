@@ -1366,14 +1366,18 @@ grep '^#' "$here/bot-data.tsv" >"$T/bot-data.tsv"
 out=$(SKHID_BOT_DATA_LIST=$T/bot-data.tsv "$here/bot-data" add "$T/bot-data" mapdata/level_t_day_2.mapdata mapdata/bot-routes.json=bot-routes/routes-t.json 2>&1) || fail "bot-data add: $out"
 # release/build-bot-maps keeps the grids' job memo in its folder: write-only
 # while the folder is empty, then verify=0.02; SRP_GRID_MEMO as given. A
-# folder and a list of their own, one map of a name the script builds.
+# folder, a list and a release.env of their own (the scripts read the list
+# release.env names), one map of a name the script builds.
 mkdir -p "$T/bm-data/mapdata"
 echo 'map nine' >"$T/bm-data/mapdata/level_09_day_2.mapdata"
 grep '^#' "$here/bot-data.tsv" >"$T/bm-list.tsv"
-out=$(SKHID_BOT_DATA_LIST=$T/bm-list.tsv "$here/bot-data" add "$T/bm-data" mapdata/level_09_day_2.mapdata 2>&1) || fail "bot-data add: $out"
+bm_env=$T/bm-release.env
+sed "s|^SKHID_BOT_DATA_LIST=.*|SKHID_BOT_DATA_LIST=$T/bm-list.tsv|" "$T/release.env" >"$bm_env"
+out=$(SKHID_RELEASE_ENV=$bm_env SKHID_BOT_DATA_LIST=$T/bm-list.tsv "$here/bot-data" add "$T/bm-data" mapdata/level_09_day_2.mapdata 2>&1) ||
+    fail "bot-data add: $out"
 echo 'server data' >"$T/bm-game.db"
 build_bot_maps() {
-    SKHID_BOT_DATA_LIST=$T/bm-list.tsv SKHID_GRID_MEMO_DIR=$T/bm-memo SRP_GAME_DATA=$T/bm-game.db \
+    SKHID_RELEASE_ENV=$bm_env SKHID_BOT_DATA_LIST=$T/bm-list.tsv SKHID_GRID_MEMO_DIR=$T/bm-memo SRP_GAME_DATA=$T/bm-game.db \
         "$here/build-bot-maps" "$T/bm-data" 2>&1
 }
 memo_line() { tail -n 1 "$T/build-maps.memo"; }
