@@ -1524,12 +1524,13 @@ STATS = {
     'new-account': {'configs': 'gameplay/srp/new_account.options', 'match': set()},
     # `like`: the plain item a golden or premium one is a copy of (its name); `start`: the modifications
     # of its own a new item comes with; `form`: the item this one is another form of (its name, the
-    # lobby's switch). srp reads them from the dictionary.
+    # lobby's switch); `retired`: a copy no longer in the game, an owned one made its `like` item.
+    # srp reads them from the dictionary.
     'items': {
         'configs': DICTIONARY + '#items_dict[dict_id]',
         'columns': {'name': 'name', 'base_cost': 'base_cost', 'premium': 'is_premium', 'like': 'srp_like',
-                    'start': id_list('srp_start'), 'form': 'srp_form'},
-        'add': {'like', 'form'},
+                    'start': id_list('srp_start'), 'form': 'srp_form', 'retired': 'srp_retired'},
+        'add': {'like', 'form', 'retired'},
         'match': set(),
     },
 }

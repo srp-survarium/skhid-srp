@@ -179,7 +179,7 @@ pub fn weapons() -> Result<String, GameDataError> {
     let mut rows: Vec<(Group, u8, String, Weapon)> = Vec::new();
     for weapon in all {
         let (Some(item), Some(params)) = (
-            dictionary.item(weapon.dict_id),
+            dictionary.item(weapon.dict_id).filter(|item| item.retired_for.is_none()),
             item_params::item_params(weapon.dict_id),
         ) else {
             continue;

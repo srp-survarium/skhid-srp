@@ -1,5 +1,13 @@
 # Premium armour
 
+> **Retired pieces (the owner, 2026-12-04):** the Bandit's and the Survivor's premium jacket and
+> trousers (`bm_torso_4_premium`, `bm_legs_4_premium`, `scav_torso_4_premium`,
+> `scav_legs_4_premium`: the plain pieces' model, texture and numbers) are no longer in the game
+> (`items.tsv` `retired`); an owned one is its plain piece from srp's start on, its bonuses kept as
+> its own modifications ([golden_weapons.md](golden_weapons.md), "Retired copies"). The premium
+> pieces with a model or texture of their own (`*_prem` models: equipment-029, equipment-046, the
+> Edge `*_special`) stay, with their bonuses.
+
 The owner's rule of 2026-10-22: give the premium armour the golden weapons' treatment
 ([golden_weapons.md](golden_weapons.md)), so that the Modification (reroll) button works on it. Code:
 `survarium::v026g::golden`, `session::v026g::items_rules`, `Account::add_item` (owned pieces got

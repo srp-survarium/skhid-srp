@@ -69,6 +69,8 @@ fn main() -> ExitCode {
     let (mut gold_before, mut gold_after) = (0, 0);
     let (mut offers, mut offers_kept, mut doubled) = (0, 0, 0);
     for (account_id, mut account) in accounts {
+        // The start makes a retired copy its plain item first: its rolls are judged on that.
+        items_rules::retired_items_to_plain(&mut account);
         let before = account.clone();
         let replaced = match items_rules::replace_retired_rolls(&mut account) {
             Ok(replaced) => replaced,

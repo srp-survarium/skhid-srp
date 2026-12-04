@@ -140,28 +140,12 @@ impl Core<'_> {
         }
     }
 
-    /// `47 02 <offer> <x>`: a bundle of the shop (`x`, the results
-    /// screen's match when the offer was premium time, means nothing now).
+    /// `47 02 <offer> <x>`: a bundle of the shop or premium time (`x`, the
+    /// results screen's match), neither of which is offered
+    /// (`shop_offers`): refused with the game's text.
     pub(super) fn buy_offer(&mut self, who: &Who, offer_id: u32) {
-        let bought = premium::buy_offer(&mut who.account.locked(), offer_id);
-        match bought {
-            Ok(purchase) => {
-                log::info!(
-                    "{} bought offer {offer_id} for {} silver: {:?}",
-                    who.name,
-                    purchase.cost,
-                    purchase.items
-                );
-                self.send(who.addr, lobby::permitted_offer_bought());
-                self.push_account(who);
-                // The squad mates see the kits.
-                self.squads_dirty = true;
-            }
-            Err(error) => {
-                log::info!("{}: offer {offer_id} refused: {error}", who.name);
-                self.deny(who.addr, id::SHOP, error.text_key());
-            }
-        }
+        log::info!("{}: offer {offer_id} refused: the shop offers none", who.name);
+        self.deny(who.addr, id::SHOP, "st_cannot_buy_item");
     }
 
     // ---------------------------------------------------------- nicknames
