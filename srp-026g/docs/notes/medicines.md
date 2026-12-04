@@ -63,7 +63,6 @@ correctly derived rates; medicine cards calculate total / pool maximum.
 - All five stand on their own: none better than another in everything.
 - One table for all of them ("we can just rebuild it completely for all items").
 - Yellow heals intoxication and radiation, always completely; gradually is fine.
-- Arms and legs: the green Black Market Medkit heals 10 % of them since 2026-12-04 (the owner: "buff black market medkit, it should heal arms/legs by 10%"; was 0).
 - Pain (the owner, 2026-10-31): orange 40 %, blue and yellow 50 %, green 100 %, bandages 35 %.
   Orange 100 % since 2026-12-03 ("Orange medkit heals 100% of pain", "yellow one should be left as
   is"): the owner's "buff yellow medkit to give 100% pain heal too" meant the orange one, so the
