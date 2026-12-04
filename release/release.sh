@@ -410,11 +410,13 @@ say "working in $work"
 # cancels it). ENDED: with $ENDING, the matches the stop ended, and
 # ENDED_KINDS of which kinds (--end-bot-and-private-matches).
 phase=preflight start=0 end=0 image_tagged=0 maint_planned=0 go_given=0 ENDED='' ENDED_KINDS=''
+run_start=$(date +%s)
 
 clock() { date -u -d "@$1" +%H:%M:%S; }
 span() { local s=$1; printf '%d:%02d' $((s / 60)) $((s % 60)); }
-# The clock: to (or past) the planned time; with --no-maintenance the time
-# since the go.
+# The clock: before the go, the time since the run started (each step's
+# length in the log); then to (or past) the planned time; with
+# --no-maintenance the time since the go.
 progress() {
     local s
     if ((end == 0 && start != 0)); then
@@ -422,7 +424,7 @@ progress() {
         return
     fi
     if ((end == 0)); then
-        say "== $*"
+        say "== [$(clock "$(date +%s)") UTC, $(span $(($(date +%s) - run_start))) since the start] $*"
         return
     fi
     s=$((end - $(date +%s)))
