@@ -1709,6 +1709,9 @@ expect_refused "release --no-bot-data: a map whose files the volume lacks by thi
     "PLAYER VS BOTS: level_t/day_2: OFF after the swap: the volume lacks mapdata/built/grid-00000000000000aa.bin mapdata/built/sight-00000000000000bb.bin mapdata/built/tactics-00000000000000cc.bin" \
     "$here/release.sh" --no-bot-data
 check "release --no-bot-data: ... in step 2, nothing planned, the lock freed" bash -c "test ! -s $T/state/admin.log && test ! -e $T/lock"
+check "release --no-bot-data: ... nothing staged, no background part left (the self-test's worktree gone, no stand-in running)" bash -c \
+    "! git -C $T/repo worktree list | grep -qE '/(selftest-src|site)\$' && ! pgrep -f '$T/bin/[s]elftest|$T/bin/[b]uild-image' >/dev/null"
+check "release --no-bot-data: ... nothing staged" nothing_staged
 mv "$T/volume/mapdata/level_t_day_2.mapdata" "$T/level_t_day_2.mapdata.away"
 expect_refused "release --no-bot-data: a map the volume has no map file of counts as off" \
     "PLAYER VS BOTS: level_t/day_2: OFF after the swap: the volume has no mapdata/level_t_day_2.mapdata" "$here/release.sh" --no-bot-data
@@ -2081,7 +2084,9 @@ check "build-site: a clean tree's pages: built, then kept" bash -c \
 sb_run --with r5/resources.db.patch_5 || fail "build-site, the same inputs: $out"
 check "build-site: ... the same inputs again: from the cache, then checked as built ones" bash -c \
     "grep -q '^the pages: as an earlier build of these same inputs made them' <<<\"\$1\" && grep -q '^the Maps tab, the calculator and the skills: built in' <<<\"\$1\" && test -z \"\$(git -C $T/sb/tree status --porcelain)\"" _ "$out"
-echo changed >>"$(find "$T/sb/cache/skhid-release/site" -name built-from.tsv | head -n 1)"
+# (the entry these inputs use: the cache keeps others, in no order find knows)
+kept_used=$(sed -n 's/^the pages: as an earlier build of these same inputs made them (\(.*\))$/\1/p' <<<"$out")
+echo changed >>"$(find "${kept_used:-$T/sb/cache/skhid-release/site}" -name built-from.tsv | head -n 1)"
 sb_run --with r5/resources.db.patch_5 || fail "build-site, a kept file changed: $out"
 check "build-site: ... a kept file changed: built again" bash -c "! grep -q '^the pages: as an earlier build' <<<\"\$1\"" _ "$out"
 
