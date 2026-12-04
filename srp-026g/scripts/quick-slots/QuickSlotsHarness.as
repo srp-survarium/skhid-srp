@@ -31,6 +31,7 @@ package {
   private var loader:Loader=new Loader();
   private var domain:ApplicationDomain;
   private var lobby:Object, profile:Object, doll:Object, Profile:Object, Mark:Object;
+  private var inspected:Object;
   private var stock:Object={};
   private var relocated:Array=[];
   private var descriptor:Object, inventory:Object;
@@ -320,6 +321,15 @@ package {
       break;
      case 16:
       expect("m p p t c","another kit: its own order","3 - - 4 5");
+      inspected=new (C("SrvBasePlayerProfile"))();
+      lobby.addChild(inspected);
+      inspected.registerInventory(inventory);
+      inspected.fillProfileItems({profileId:1,items:[],item_slots:1,artifact_slots:1});
+      break;
+     case 17:
+      var container:Object=inspected.profileItems.getSlotAt(QUICK_1+1);
+      check(container.visible && container.artifact,"inspected kit shows its artifact slot");
+      check(container.keyBadge==null || !container.keyBadge.visible,"inspected kit shows a local key binding");
       finish(failures.length==0?"pass":"fail: "+failures.join("; "));
       break;
     }

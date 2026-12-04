@@ -69,7 +69,6 @@ package survarium.rooms
             // of 2026-10-26).
             var info:String = win.say("st_srp_rooms_level") + " " + String(room.level)
                 + (RoomKind.hasPin(room.kind) ? "" : "  ·  " + win.say("st_srp_rooms_max") + " " + win.levelText(room.max) + "  ·  " + room.size + " v " + room.size)
-                + "  ·  " + win.say("st_srp_rooms_pool") + " " + room.pool + "  ·  " + win.say("st_srp_rooms_code_label") + " " + room.key
                 + (room.kind == RoomKind.WITH_BOTS ? "  ·  BOT" : room.kind == RoomKind.PRIVATE ? "  ·  PIN" : "");
             look.text(look._content, info, 16, 50, look._w - 32, 15, RoomsLook.GREY);
             // The banner: the phase and its time.
@@ -93,6 +92,7 @@ package survarium.rooms
             var cw:int = int((look._w - 32 - (RoomsWire.CARDS - 1) * CARD_GAP) / RoomsWire.CARDS);
             // A private room's teams take a line more under the cards.
             var ch:int = Math.min(190, int((look._h - y) * 0.48)) - (RoomKind.hasPin(room.kind) && room.teams != null ? TEAM_HEAD : 0);
+            var pictureH:int = ch - 58;
             for (var i:int = 0; i < room.cards.length; i++)
             {
                 var card:Object = room.cards[i];
@@ -101,13 +101,13 @@ package survarium.rooms
                 cell.x = 16 + i * (cw + CARD_GAP);
                 cell.y = y;
                 if (e != null)
-                    cell.addChild(look.mapRender(e.level, e.weather, cw, ch));
+                    cell.addChild(look.mapRender(e.level, e.weather, cw, pictureH, 2));
                 var shade:Shape = new Shape();
                 shade.graphics.beginFill(0x000000, 0.01);
                 shade.graphics.drawRect(0, 0, cw, ch);
                 shade.graphics.endFill();
                 shade.graphics.beginFill(0x000000, 0.62);
-                shade.graphics.drawRect(0, ch - 58, cw, 58);
+                shade.graphics.drawRect(0, pictureH, cw, ch - pictureH);
                 shade.graphics.endFill();
                 var share:Number = room.members.length > 0 ? card.votes / room.members.length : 0;
                 shade.graphics.beginFill(0xFFFFFF, 0.14);
@@ -173,10 +173,14 @@ package survarium.rooms
             // A private room: its owner's two teams (the owner's of
             // 2026-10-26); an open room: one list, the sides drawn at the start.
             var arranged:Boolean = RoomKind.hasPin(room.kind) && room.teams != null;
-            var hint:String = !arranged ? win.say("st_srp_rooms_teams") : !room.owner ? win.say("st_srp_rooms_teams_member")
-                : room.phase == RoomPhase.WAITING ? win.say("st_srp_rooms_teams_owner") : win.say("st_srp_rooms_teams_later");
-            look.text(look._content, room.members.length + " / " + room.size * 2 + "   ·   " + hint,
-                160, y + 11, look._w - 200, 14, RoomsLook.GREY);
+            var roster:String = room.members.length + " / " + room.size * 2;
+            if (arranged)
+            {
+                var hint:String = !room.owner ? "st_srp_rooms_teams_member"
+                    : room.phase == RoomPhase.WAITING ? "st_srp_rooms_teams_owner" : "st_srp_rooms_teams_later";
+                roster += "   ·   " + win.say(hint);
+            }
+            look.text(look._content, roster, 160, y + 11, look._w - 200, 14, RoomsLook.GREY);
             look.line(look._content, 17, y + 38, look._w - 34);
             // Every place at once (20 at most): the rows share the panel's
             // height, 34 at most, no scrolling.
