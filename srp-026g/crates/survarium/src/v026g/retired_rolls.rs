@@ -1,5 +1,5 @@
 //! What becomes of a modification an owned item holds that the game data
-//! no longer rolls for it, in two steps, at each start
+//! no longer rolls for it, in three steps, at each start
 //! (`session::v026g::items_rules::replace_retired_rolls`):
 //!
 //! 1. **A removed grade** ([`REMOVED`]): the owner, 2026-12-04, made every
@@ -12,6 +12,12 @@
 //! 2. **A retired kind** ([`REPLACEMENTS`]): the game data took the kind off
 //!    the item's `available_modifications_mask` (`scripts/content-edit/armor.tsv`),
 //!    so the roll becomes the same grade of another kind.
+//! 3. **A removed kind** ([`REMOVED_KINDS`]): the data has no row of the kind
+//!    and no item takes it. The bonus becomes the lowest grade of a kind the
+//!    item rolls and does not hold, drawn by the item
+//!    ([`in_place_of_removed_kind`]), so the item keeps its rank (the lobby's
+//!    gold) and never holds two of a kind; an item with no such kind left
+//!    loses the bonus.
 //!
 //! An item it changed holds rows of kinds it rolls, so a later start changes
 //! nothing. A modification is rolled when its row has a `drop_weight`: one
@@ -20,8 +26,11 @@
 //! id (1092..1094 are regeneration's three). The item's
 //! `default_modifications` are not its own and are never touched.
 
+use std::ops::RangeInclusive;
+
+use super::drops::Rng;
 use super::game_data::{GameData, GameDataError};
-use super::modifications::Modifications;
+use super::modifications::{ItemMods, Modifications, all_item_mods};
 
 /// `(removed id, kept id)`: the rows `three-grades-1.json` takes out of the
 /// data, each with the row of its kind an owned item holding it gets: the
@@ -75,6 +84,48 @@ pub const REPLACEMENTS: &[(u8, u8)] = &[
     // #3119); one they rolled becomes ammo crate refill time (54).
     (21, 54),
 ];
+
+/// `(type, ids)`: the kinds the game data no longer has, each with the ids
+/// its rows had. Reliability (the owner, 2026-12-04: "just remove it
+/// completely from the game"): it changed only an item's wear
+/// (`degrade_per_*`), and items wear nothing (#35). Its rows leave the data
+/// (`scripts/content-edit/no-reliability-1.json`), its type every item's
+/// mask (`armor.tsv`, `weapon-stats.tsv`); the start's [`check`] holds the
+/// data to it.
+pub const REMOVED_KINDS: &[(u8, RangeInclusive<u32>)] = &[(32, 1200..=1204), (10, 2090..=2094)];
+
+/// `id` is a row of a kind the data no longer has ([`REMOVED_KINDS`]).
+pub fn of_removed_kind(id: u32) -> bool {
+    REMOVED_KINDS.iter().any(|(_, ids)| ids.contains(&id))
+}
+
+/// `id` is no row of the data, and the load replaces it ([`REMOVED`],
+/// [`REMOVED_KINDS`]): an own modification naming it is no data missing.
+pub fn is_replaced_at_load(id: u32) -> bool {
+    of_removed_kind(id) || REMOVED.iter().any(|&(gone, _)| gone == id)
+}
+
+/// What an own modification of a removed kind ([`REMOVED_KINDS`]) becomes
+/// on an item whose mask is `takes` and that holds the kinds `taken` (as
+/// bits: those of its other modifications and its defaults): the lowest
+/// grade of a kind the item rolls and does not hold, the kind drawn with
+/// `rng` among them in the order of their numbers (seeded by the item, so
+/// that each start draws the same). `None` when there is none: the bonus
+/// goes.
+pub fn in_place_of_removed_kind(
+    table: &Modifications,
+    takes: u64,
+    taken: u64,
+    rng: &mut Rng,
+) -> Option<u32> {
+    let removed = REMOVED_KINDS.iter().fold(0_u64, |mask, &(kind, _)| mask | 1 << kind);
+    let lowest: Vec<u32> = (1..64_u8)
+        .filter(|&kind| (takes & !taken & !removed) & (1 << kind) != 0)
+        .filter_map(|kind| grades(table, kind).next())
+        .collect();
+    let drawn = rng.below(u32::try_from(lowest.len()).ok()?);
+    lowest.get(drawn as usize).copied()
+}
 
 /// Why an own modification can not be kept or replaced.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -167,14 +218,44 @@ fn replacement_in(
     Ok(Some(new))
 }
 
-/// [`REMOVED`] and [`REPLACEMENTS`] fit the data: each removed id is in no
-/// row and its kept id is a rolled one; each row of [`REPLACEMENTS`] has its
-/// two types in the data with as many grades. srp does not start on data
-/// that does not fit, and `srp-check-game-data` refuses it before a release
-/// ships it.
+/// [`REMOVED`], [`REPLACEMENTS`] and [`REMOVED_KINDS`] fit the data: each
+/// removed id is in no row and its kept id is a rolled one; each row of
+/// [`REPLACEMENTS`] has its two types in the data with as many grades; no row
+/// is of a removed kind and no item's mask takes one. srp does not start on
+/// data that does not fit, and `srp-check-game-data` refuses it before a
+/// release ships it.
 pub fn check(data: &GameData) -> Result<(), GameDataError> {
-    check_in(REMOVED, REPLACEMENTS, Modifications::shared())
+    let table = Modifications::shared();
+    check_in(REMOVED, REPLACEMENTS, table)
+        .and_then(|()| check_removed_kinds(REMOVED_KINDS, table, all_item_mods()))
         .map_err(|why| GameDataError(format!("{}: retired rolls: {why}", data.origin)))
+}
+
+fn check_removed_kinds(
+    kinds: &[(u8, RangeInclusive<u32>)],
+    table: &Modifications,
+    items: &[ItemMods],
+) -> Result<(), String> {
+    for &(kind, ref ids) in kinds {
+        if let Some(row) = table
+            .modifications
+            .iter()
+            .find(|row| row.kind == kind || ids.contains(&row.id))
+        {
+            return Err(format!(
+                "modification {} has a row, but type {kind} ({ids:?}) is removed (REMOVED_KINDS)",
+                row.id
+            ));
+        }
+        if let Some(item) = items.iter().find(|item| item.modifications & (1 << kind) != 0) {
+            return Err(format!(
+                "item {}'s available_modifications_mask takes type {kind}, which is removed \
+                 (REMOVED_KINDS)",
+                item.dict_id
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn check_in(
@@ -280,5 +361,65 @@ mod tests {
         // A removed id the data still has, or a kept id it lacks: refused at start.
         assert!(check_in(&removed, &[], shared).is_err());
         assert!(check_in(&[(9_999_998, 9_999_999)], &[], &table).is_err());
+    }
+
+    /// A removed kind's bonus becomes the lowest grade of a kind the item
+    /// rolls and holds none of, never a removed kind, the same each draw
+    /// from the same seed; with every kind held, none.
+    #[test]
+    fn a_removed_kind_becomes_the_lowest_grade_of_a_kind_not_held() {
+        let table = Modifications::shared();
+        let removed = REMOVED_KINDS.iter().fold(0_u64, |mask, &(kind, _)| mask | 1 << kind);
+        let rolled: Vec<u8> = (1..64).filter(|&kind| grades(table, kind).next().is_some()).collect();
+        let all = rolled.iter().fold(0_u64, |mask, &kind| mask | 1 << kind) | removed;
+        let kind_of = |id: u32| table.modification(id).unwrap().kind;
+        for seed in 1..200 {
+            // Takes everything (the removed kinds too) and holds one kind of two.
+            let taken = rolled
+                .iter()
+                .step_by(2)
+                .fold(0_u64, |mask, &kind| mask | 1 << kind);
+            let id = in_place_of_removed_kind(table, all, taken, &mut Rng::new(seed)).unwrap();
+            let kind = kind_of(id);
+            assert_eq!(taken & (1 << kind), 0, "{id}: a kind held");
+            assert_eq!(removed & (1 << kind), 0, "{id}: a removed kind");
+            assert_eq!(grades(table, kind).next(), Some(id), "{id}: not the lowest grade");
+            assert_eq!(in_place_of_removed_kind(table, all, taken, &mut Rng::new(seed)), Some(id));
+        }
+        // The one kind left, whatever the draw.
+        let last = rolled[0];
+        for seed in 1..20 {
+            let id = in_place_of_removed_kind(table, all, all & !(1 << last), &mut Rng::new(seed));
+            assert_eq!(id.map(kind_of), Some(last));
+        }
+        // None left: none.
+        assert_eq!(in_place_of_removed_kind(table, all, all, &mut Rng::new(1)), None);
+        assert_eq!(in_place_of_removed_kind(table, removed, 0, &mut Rng::new(1)), None);
+    }
+
+    /// The test data is laid as the content patch lays the live data
+    /// (`game_data::with_removed_kinds`): no row and no mask of a removed
+    /// kind; a row or a mask bit of one is refused at start.
+    #[test]
+    fn the_data_has_no_row_and_no_mask_of_a_removed_kind() {
+        let table = Modifications::shared();
+        let items = all_item_mods();
+        assert_eq!(check_removed_kinds(REMOVED_KINDS, table, items), Ok(()));
+        for id in REMOVED_KINDS.iter().flat_map(|(_, ids)| ids.clone()) {
+            assert!(table.modification(id).is_none(), "{id}");
+            assert!(of_removed_kind(id) && is_replaced_at_load(id));
+        }
+        assert!(!of_removed_kind(1092) && !is_replaced_at_load(1092));
+        assert!(is_replaced_at_load(REMOVED[0].0));
+        // A row of a removed kind: refused.
+        let mut with_row = table.clone();
+        let mut row = with_row.modifications[0].clone();
+        row.kind = 32;
+        with_row.modifications.push(row);
+        assert!(check_removed_kinds(REMOVED_KINDS, &with_row, items).is_err());
+        // An item that takes one: refused.
+        let mut masks = items.to_vec();
+        masks[0].modifications |= 1 << 10;
+        assert!(check_removed_kinds(REMOVED_KINDS, table, &masks).is_err());
     }
 }

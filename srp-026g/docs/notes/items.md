@@ -27,8 +27,8 @@ PROVEN by the data:
   (`xxx2`..`xxx4`; `xxx1`, `xxx3`, `xxx4` for Armor, movement speed, weight
   limit and back armour), `drop_weight` 10, 8, 6.4 (`three-grades-1.json`,
   `max-bonus.md`). The stock data has five (`xxx0`..`xxx4` at 10, 8, 6.4,
-  5.12, 4.096), and so do srp's reliability rows, which never roll
-  (`no-reliability-roll.md`). `type_requirements_mask` equals `type_mask` in
+  5.12, 4.096). Reliability (types 10 and 32) is gone from srp's data
+  (`reliability-removed.md`). `type_requirements_mask` equals `type_mask` in
   every row.
 - **An item's mask is one character shorter: its character `j` is type
   `j + 1`.** Only so do bolt-action rifles (`1110111…`) get "chamber a
@@ -198,10 +198,9 @@ srp's reading of what only the server knew:
 | the craft's chance row is `rank(item) - rank(donor)`; success, then failure, then nothing | PROVEN for the row (the UI indexes it so); the roll is the server's |
 | a gained modification is rolled as a drop's | [srp] |
 | a failure takes no modification: it does what "nothing" does (price and donor spent, the item as it was); 0x9B sends every failure chance as 0 and the window shows no failure row | the owner's rule of 2026-10-23 ([craft-menu.md](craft-menu.md)) |
-| no roll (a drop, an upgrade, a reroll's offer) gives a modification that only changes wear ("reliability"); owned ones stay; masks may roll Armor, oxygen packs Weight limit and Energy costs, the Pilgrim container Energy costs, so every item rolls three types or more | the owner's rule of 2026-10-23 ([no-reliability-roll.md](no-reliability-roll.md), `third-mod-1.json`) |
+| reliability (it only changed wear) is gone from the data and every mask, an owned one another kind at the load; masks may roll Armor, oxygen packs Weight limit and Energy costs, the Pilgrim container Energy costs, so every item rolls three types or more | the owner's rule of 2026-10-23 ([reliability-removed.md](reliability-removed.md), `third-mod-1.json`) |
 | a defect slot opens under its first `condition`; its chance goes from the first `probability` there to the second at condition 0 | LIKELY; srp rolls no defect (no wear, no repair: the owner, 2026-11-08) |
 | a defect needs its type in `available_defects_mask` and, with `required_modifications`, such a modification on the item (a default counts) | LIKELY; not used |
-| wear is multiplied by `1 + value` of the item's "reliability" modifications | LIKELY; no wear |
 | the kit's items' `money_bonus` / `experience_bonus` / `reputation_bonus` (modifications 1230..1280, defaults of the premium items) add that share to a match's pay, shown in the screen's "premium items" column | LIKELY for the meaning; that the three bytes of the column are percents is GUESS |
 | any camouflage goes on any vest or trousers | [srp]: the data pairs none |
 | a weapon's decal in slot 0 (one, with `decal_available`: the client keeps three upgrades an item), its camouflage in 2, its scope in 3 | [srp] (`weapon-camo.md`; client patches 44, 45 and 47 bake and place them) |

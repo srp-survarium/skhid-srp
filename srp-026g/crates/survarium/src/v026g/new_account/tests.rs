@@ -279,7 +279,7 @@ fn a_modification_its_item_does_not_take_is_named() {
 fn more_modifications_than_an_item_holds_are_named() {
     let mut grant = on_the_test_data();
     grant.own.push(("edge_helmet_5".into(), 1));
-    grant.modifications = [1004, 1024, 1064, 1204]
+    grant.modifications = [1004, 1024, 1064, 1003]
         .map(|id| ("edge_helmet_5".to_owned(), id))
         .to_vec();
     assert_eq!(

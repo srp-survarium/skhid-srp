@@ -1,0 +1,16 @@
+{
+  "_about": "Reliability gone from the game (the owner, 2026-12-04: \"just remove it completely from the game\"). Its ten rows (1200-1204, type 32, on gear; 2090-2094, type 10, on weapons; st_modify_reliability) changed only an item's wear (degrade_per_*), and items wear nothing (#35); they leave modifications.options, and the lobby property they alone showed (123, st_multiplicative_reliability_modifier) leaves ui_properties. The types leave every item's mask in armor.tsv and weapon-stats.tsv (mods); an owned reliability bonus becomes the lowest grade of another kind the item rolls and does not hold at the account load (survarium retired_rolls::REMOVED_KINDS). After three-grades-1, before modifications.tsv (which has no reliability row).",
+  "remove_entry": [
+    {"file": "gameplay/items/modifications/modifications.options", "list": "modifications", "where": {"id": 1200}},
+    {"file": "gameplay/items/modifications/modifications.options", "list": "modifications", "where": {"id": 1201}},
+    {"file": "gameplay/items/modifications/modifications.options", "list": "modifications", "where": {"id": 1202}},
+    {"file": "gameplay/items/modifications/modifications.options", "list": "modifications", "where": {"id": 1203}},
+    {"file": "gameplay/items/modifications/modifications.options", "list": "modifications", "where": {"id": 1204}},
+    {"file": "gameplay/items/modifications/modifications.options", "list": "modifications", "where": {"id": 2090}},
+    {"file": "gameplay/items/modifications/modifications.options", "list": "modifications", "where": {"id": 2091}},
+    {"file": "gameplay/items/modifications/modifications.options", "list": "modifications", "where": {"id": 2092}},
+    {"file": "gameplay/items/modifications/modifications.options", "list": "modifications", "where": {"id": 2093}},
+    {"file": "gameplay/items/modifications/modifications.options", "list": "modifications", "where": {"id": 2094}},
+    {"file": "gameplay/static_game_parameters.options", "list": "ui_properties", "where": {"prop_id": 123}}
+  ]
+}
