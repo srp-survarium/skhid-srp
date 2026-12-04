@@ -633,9 +633,13 @@ pub mod take_counts {
         FinishRefusedKnown,
         /// ... and a battery's candidate whose enemies weighed more by their distance than by their count.
         ScoreWeighed,
+        /// [OB1] A Collect candidates' test that read a carrier's way home the map keeps (`Ctx::collect_block`) ...
+        CarryWayRead,
+        /// ... and found none: the battery is no candidate.
+        NoWayHomeKept,
     }
 
-    pub const ALL: usize = 25;
+    pub const ALL: usize = 27;
 
     /// The names of the counts, in order, for the bench's line.
     pub const NAMES: [&str; ALL] = [
@@ -664,6 +668,8 @@ pub mod take_counts {
         "wait_known",
         "finish_refused_known",
         "score_weighed",
+        "carry_way_read",
+        "no_way_home_kept",
     ];
 
     #[cfg(test)]
@@ -795,6 +801,10 @@ fn forecast_line(cx: &Ctx, at: Vec3, stand: Vec3, forecast: &crate::v026g::bots:
 
 /// [bot traps] A battery its carrier would have no way home from (`carrier_home.rs`): left as long as a goal no way leads to.
 pub const NO_WAY_HOME_FROM_IT: &str = "no way home from it for its carrier";
+
+/// [OB1] Why a battery is no Collect candidate when the map keeps no way home for its carrier from where it lies
+/// ([`Ctx::collect_block`]): the fetch would leave it at once ([`NO_WAY_HOME_FROM_IT`]).
+pub const NO_WAY_HOME_KEPT: &str = "no way home for its carrier over the floors open all match (kept for the map)";
 
 /// The time the walk to `to` needs when it is a storey off the bot's floor
 /// ([`Ctx::storey_walk_dist`], at [`CROSS_MPS`]), ms: a stand's clock
@@ -1874,6 +1884,45 @@ impl Ctx<'_> {
         self.memo.take_block_for(self.me.place, self.now, at, || self.take_block_uncached(at))
     }
 
+    /// [OB1] Why a battery lying at `at` is no Collect candidate for this bot: [`Self::take_block`], else
+    /// [`NO_WAY_HOME_KEPT`] when the map keeps no way home for its carrier ([`Self::no_way_home_kept`]). Only Collect asks it:
+    /// an Ambush at the battery, a look at a spawner's spot and the objectives' weights go by [`Self::can_take`], since a
+    /// battery our carrier cannot bring home is still one the enemy's may.
+    pub fn collect_block(&self, at: Vec3) -> Option<&'static str> {
+        self.take_block(at).or_else(|| self.no_way_home_kept(at).then_some(NO_WAY_HOME_KEPT))
+    }
+
+    /// [OB1] Whether the map keeps no way home over the floors open all match for this bot's carrier of the battery lying at
+    /// `at` (`Tactics::carrier_static_way`, kept for the stand's floor, our container's floor, the bot's side and the zones that
+    /// never switch off): the answer the fetch's forecast would read and leave the battery by ([`NO_WAY_HOME_FROM_IT`]). Read,
+    /// never searched: a way not kept yet leaves the battery a candidate, and the first fetch searches it (or the queue ahead
+    /// made it, `carrier_ahead.rs`). Asked as the fetch asks it, from the plain stand (a crossing's edge and a zone take's walk
+    /// in weigh the zones by their own rules, and the fetch asks no forecast for them). Only the static part: the zones'
+    /// schedule looks 30 s and more ahead and stays out of the candidates (`carrier_home.rs`). The battery is offered again
+    /// once it lies on another floor or the zones that never switch off change (another key), or the map's kept ways let this
+    /// one go (`carrier_home::KEPT`).
+    fn no_way_home_kept(&self, at: Vec3) -> bool {
+        let Some(home) = self.view.container_of(self.me.team).map(|c| c.at) else {
+            return false;
+        };
+        let Some(stand) = self.stand_to_take(at) else {
+            return false;
+        };
+        let side = self.bot.side;
+        // Not kept: no read, so the ways' line's misses stay the fetches' own. A read of a kept way counts there as an ask
+        // served (`Tactics::carrier_ways_line`); `carry_way_read` counts these reads, so the fetches' asks served are the
+        // difference.
+        if !self.tactics.carrier_key(stand, home, side).is_some_and(|key| self.tactics.carrier_way_kept(key)) {
+            return false;
+        }
+        take_counts::count(take_counts::Count::CarryWayRead);
+        let refused = matches!(self.tactics.carrier_static_way(stand, home, side, false), Some(None)) && !self.needs_crossing(stand);
+        if refused {
+            take_counts::count(take_counts::Count::NoWayHomeKept);
+        }
+        refused
+    }
+
     fn take_block_uncached(&self, at: Vec3) -> Option<&'static str> {
         // [F4] The map's objective contract: a spawner's battery no proven way in and out leads to is not offered.
         if let Some(why) = contract_refusal(self, at) {
@@ -2003,7 +2052,7 @@ pub fn take_blocks(cx: &Ctx, offered: &[Candidate]) -> TakeBlocks {
                 .any(|c| c.kind == PlayKind::Collect && c.target == target);
             let why = (!offered)
                 .then(|| {
-                    cx.take_block(at).or_else(|| {
+                    cx.collect_block(at).or_else(|| {
                         let aside = cx.set_aside(PlayKind::Collect, target);
                         battery_candidate(cx, battery).is_none().then(|| {
                             if aside {
@@ -2137,7 +2186,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         return;
     }
     for battery in 0..cx.view.batteries.len() {
-        if cx.battery_lying(battery).is_some_and(|at| cx.can_take(at)) {
+        if cx.battery_lying(battery).is_some_and(|at| cx.collect_block(at).is_none()) {
             out.extend(battery_candidate(cx, battery));
         }
     }
@@ -6237,34 +6286,39 @@ mod tests {
         );
     }
 
+    /// The field with, when `shut_home`, a zone on all match round team 0's container at (12, 0, 30): its floors are shut to
+    /// a carrier's routes, so no carrier of team 0 has a way home from anywhere.
+    fn field_home_shut(shut_home: bool) -> std::sync::Arc<mapdata::World> {
+        crate::v026g::bots::tactics::tests::field_with(|map| {
+            if shut_home {
+                map.zones.push(Zone {
+                    kind: ZoneKind::Damage,
+                    name: "toxic".into(),
+                    team: -1,
+                    position: Vec3::new(12.0, 0.0, 30.0),
+                    protection: None,
+                    damage_type: "toxic".into(),
+                    damage: None,
+                    shapes: vec![Shape {
+                        kind: ShapeKind::Sphere,
+                        center: Vec3::new(12.0, 1.0, 30.0),
+                        rotation: Rotation::IDENTITY,
+                        half: Vec3::new(4.0, 4.0, 4.0),
+                    }],
+                });
+            }
+        })
+    }
+
     /// [bot traps] A battery whose carrier would have no way home from its stand (a zone on all match closes round the team's
-    /// container, shutting its floors to the side's routes) is left at the fetch, before the walk in (set aside: the
-    /// candidates' test itself asks no forecast); with the container's floors open the take begins. Each verdict leaves its
-    /// line.
+    /// container, shutting its floors to the side's routes) is left at the fetch, before the walk in (set aside; [OB1] the
+    /// candidates' test reads the way the fetch kept, `a_battery_the_map_keeps_no_way_home_from_is_no_collect_candidate`);
+    /// with the container's floors open the take begins. Each verdict leaves its line.
     #[test]
     fn a_fetch_leaves_a_battery_its_carrier_has_no_way_home_from() {
         let fetch = |shut_home: bool| {
             let mut s = Scenario::field(Mode::Batteries);
-            let world = crate::v026g::bots::tactics::tests::field_with(|map| {
-                if shut_home {
-                    map.zones.push(Zone {
-                        kind: ZoneKind::Damage,
-                        name: "toxic".into(),
-                        team: -1,
-                        position: Vec3::new(12.0, 0.0, 30.0),
-                        protection: None,
-                        damage_type: "toxic".into(),
-                        damage: None,
-                        shapes: vec![Shape {
-                            kind: ShapeKind::Sphere,
-                            center: Vec3::new(12.0, 1.0, 30.0),
-                            rotation: Rotation::IDENTITY,
-                            half: Vec3::new(4.0, 4.0, 4.0),
-                        }],
-                    });
-                }
-            });
-            s.tactics = Tactics::new(world, 1.0);
+            s.tactics = Tactics::new(field_home_shut(shut_home), 1.0);
             s.bot(0, 0, Vec3::new(24.2, 0.0, 12.0));
             let at = Vec3::new(25.0, 0.0, 12.0);
             s.battery(BatteryState::Free(at));
@@ -6302,6 +6356,175 @@ mod tests {
                 && lines.iter().all(|l| l.contains("open all the way")),
             "{lines:?}"
         );
+    }
+
+    /// [OB1] School's pit loop (58a6ff4d: battery 0 lay in the pit from 352.55 s to 889.15 s; 59 Collect plays of it by 11
+    /// bots of both teams ended at the fetch, "no way home from it for its carrier", each bot again after its 20 s aside):
+    /// once the map keeps no way home for its carrier from where it lies, the battery is no Collect candidate for that side,
+    /// with the reason in the bot's note. Before any way is kept it is a candidate, as before, and the candidates' test
+    /// searches nothing: the first fetch makes the one search. The battery offered again once it lies on another floor or the
+    /// zones that never switch off change; a bot of the other team (its own home) unaffected; `take_block` (Ambush's, the
+    /// spawner looks') unchanged.
+    #[test]
+    fn a_battery_the_map_keeps_no_way_home_from_is_no_collect_candidate() {
+        let mut s = Scenario::field(Mode::Batteries);
+        s.tactics = Tactics::new(field_home_shut(true), 1.0);
+        s.bot(0, 0, Vec3::new(24.2, 0.0, 12.0));
+        s.bot(1, 0, Vec3::new(30.0, 0.0, 12.0));
+        s.bot(2, 1, Vec3::new(26.0, 0.0, 14.0));
+        let at = Vec3::new(25.0, 0.0, 12.0);
+        s.battery(BatteryState::Free(at));
+        let target = TargetRef::Battery(0);
+        let offered = |s: &Scenario, place: Place| {
+            let mut out = Vec::new();
+            candidates(&s.cx(place), &mut out);
+            out.iter().any(|c| c.kind == PlayKind::Collect && c.target == target)
+        };
+        let searched = |s: &Scenario| s.tactics.carrier_way_counts().searched;
+        // Nothing kept yet: a candidate (as before the fix), and its test asked no way (no ask counted, no search).
+        assert!(offered(&s, 0));
+        assert_eq!(s.cx(0).collect_block(at), None);
+        let asks = s.tactics.carrier_way_counts();
+        assert_eq!((asks.kept, asks.ahead, asks.missed, asks.searched), (0, 0, 0, 0));
+        // The first fetch searches the way once and leaves the battery.
+        s.current = Some((PlayKind::Collect, target, s.view.clock));
+        let mut rng = Rng::new(1);
+        let cx = s.cx(0);
+        let mut state = start(target, &cx, &mut rng);
+        assert_eq!(step(&mut state, target, &cx, &mut rng), Step::Failed(NO_WAY_HOME_FROM_IT));
+        assert_eq!(searched(&s), 1);
+        s.current = None;
+        // Kept: no candidate for this bot nor its teammate, by the same answer (no search again); the reason in the note.
+        for place in [0, 1] {
+            assert!(!offered(&s, place), "bot {place}");
+            assert_eq!(s.cx(place).collect_block(at), Some(NO_WAY_HOME_KEPT), "bot {place}");
+            assert_eq!(s.cx(place).take_block(at), None, "bot {place}: can_take unchanged");
+        }
+        let mut team = s.team.clone();
+        let notes = note_take_blocks(&mut team, 0, &take_blocks(&s.cx(0), &[]));
+        assert_eq!(
+            notes,
+            vec!["battery 0 is no Collect candidate: no way home for its carrier over the floors open all match (kept for the map) (1 m off)".to_owned()]
+        );
+        // The other team carries it to its own container: a candidate.
+        assert_eq!(s.cx(2).collect_block(at), None);
+        assert!(offered(&s, 2));
+        assert_eq!(searched(&s), 1, "the candidates' test never searches");
+        // Moved to another floor: not kept for its new stand, a candidate again (its fetch asks anew).
+        let moved = Vec3::new(31.0, 0.0, 16.0);
+        s.view.batteries[0] = BatteryState::Free(moved);
+        assert_eq!(s.cx(0).collect_block(moved), None);
+        assert!(offered(&s, 0));
+        assert_eq!(searched(&s), 1);
+        // Back where it lay: the kept answer again. Then the zones that never switch off change (the zone round the
+        // container comes to switch): another key, nothing kept for it, a candidate again.
+        s.view.batteries[0] = BatteryState::Free(at);
+        assert_eq!(s.cx(0).collect_block(at), Some(NO_WAY_HOME_KEPT));
+        s.tactics.hazards.zones[0].control = crate::v026g::bots::anomalies::Control::Timer;
+        assert_eq!(s.cx(0).collect_block(at), None);
+        assert!(offered(&s, 0));
+        assert_eq!(searched(&s), 1);
+    }
+
+    /// [OB1] The live case on the real map (School, `level_02/day_2`; match 58a6ff4d): battery 0 lay in the pit at
+    /// (23.1, 14.0, 111.4) from 352.55 s to 889.15 s, and every Collect of it ended at the fetch, "no way home over the floors
+    /// open all match" (59 plays, bots of both teams). For each team, with the defaults and its bot at its spawn: the fetch
+    /// leaves the battery for that reason, as live, and from then on the battery is no Collect candidate for that side
+    /// ([`NO_WAY_HOME_KEPT`]), with no search of the candidates. Before the fix the candidates offered it again, and each bot
+    /// took it again after its 20 s aside.
+    ///
+    /// ```text
+    /// SRP_MAPDATA_DIR=<dir> SRP_GAME_DATA=<server-game-data.db> [SRP_BENCH_GRID_CACHE=<dir> SRP_BENCH_GRID_MEMO=use] \
+    ///   cargo test -p match-server --lib school_pit_battery -- --ignored --nocapture --test-threads=1
+    /// ```
+    #[test]
+    #[ignore = "needs the private map files (SRP_MAPDATA_DIR, SRP_GAME_DATA)"]
+    fn school_pit_battery_is_no_collect_candidate_once_its_way_home_is_kept_refused() {
+        let Some(dir) = crate::v026g::bots::tests::real_maps::dir() else {
+            eprintln!("skipping: SRP_MAPDATA_DIR is not set");
+            return;
+        };
+        let defaults = crate::v026g::bots::tuning::Tuning::default();
+        let bytes = std::fs::read(dir.join(mapdata::format::file_name("level_02/day_2"))).unwrap();
+        let map_file = {
+            let mut digest = mapdata::digest::Digest::new();
+            digest.bytes(&bytes);
+            digest.finish()
+        };
+        let map = mapdata::MapData::from_bytes(&bytes).unwrap();
+        let extras = mapdata::GridExtras {
+            wall_clearance: defaults.needs_wall_clearance(),
+            open_sides: defaults.needs_open_sides(),
+            pull_hold: None,
+            pull_walk: true,
+            walker_shapes: true,
+        };
+        let world = std::sync::Arc::new(crate::v026g::bots::tests::grid_cache::world(
+            map,
+            map_file,
+            mapdata::CELL,
+            defaults.grid_body(),
+            defaults.off_mesh_links(),
+            extras,
+        ));
+        let at = Vec3::new(23.1, 14.0, 111.4);
+        let target = TargetRef::Battery(0);
+        for team in [0u8, 1] {
+            let mut s = Scenario::field(Mode::Batteries);
+            s.tuning = defaults.clone();
+            s.tuning.cheats.batteries = true;
+            s.tactics = Tactics::new(world.clone(), crate::v026g::bots::hazards::Marking::of(&defaults.hazard));
+            // The anomalies that switch run on the match clock, as the server attaches them (`Bots::tactics_ready`). Without
+            // them `take_block` refused the pit's battery ("its zone hurts too much": its stand needed a crossing), which live
+            // never did (every fetch there asked the forecast, from the plain stand).
+            let mut anomalies = crate::v026g::bots::anomalies::Anomalies::new(&world.map, 0);
+            anomalies.advance(s.view.clock);
+            s.tactics.hazards.attach(anomalies);
+            s.view.containers = world
+                .map
+                .containers
+                .iter()
+                .enumerate()
+                .map(|(id, c)| crate::v026g::bots::view::ContainerView {
+                    id: id as u8,
+                    team: c.team as u8,
+                    at: c.position,
+                    batteries: 0,
+                })
+                .collect();
+            s.side = Some(i32::from(team));
+            let spawn = world.map.spawns.iter().find(|p| p.team == i32::from(team)).unwrap().position;
+            s.bot(0, team, spawn);
+            s.battery(BatteryState::Free(at));
+            let stand = s.cx(0).stand_to_take(at);
+            eprintln!("team {team}: spawn {spawn:?}, the battery's stand {stand:?}");
+            assert!(stand.is_some(), "team {team}: a stand to take it from");
+            assert_eq!(s.cx(0).collect_block(at), None, "team {team}: nothing kept yet");
+            // The fetch, as live: left, no way home over the floors open all match.
+            s.current = Some((PlayKind::Collect, target, s.view.clock));
+            let mut rng = Rng::new(1);
+            let cx = s.cx(0);
+            let mut state = start(target, &cx, &mut rng);
+            let stepped = step(&mut state, target, &cx, &mut rng);
+            let lines: Vec<String> = cx
+                .lines
+                .take()
+                .into_iter()
+                .filter(|(kind, _, _)| *kind == crate::v026g::bots::nav_log::Kind::CarrierHome)
+                .map(|(_, _, text)| text)
+                .collect();
+            eprintln!("team {team}: {stepped:?} {lines:?}");
+            assert_eq!(stepped, Step::Failed(NO_WAY_HOME_FROM_IT), "team {team}");
+            assert!(lines.iter().any(|l| l.contains(" left at the fetch ") && l.contains("no way home over the floors open all match")), "team {team}: {lines:?}");
+            let searched = s.tactics.carrier_way_counts().searched;
+            s.current = None;
+            // From then on: no Collect candidate for this side, by the kept answer, with no search.
+            assert_eq!(s.cx(0).collect_block(at), Some(NO_WAY_HOME_KEPT), "team {team}");
+            let mut out = Vec::new();
+            candidates(&s.cx(0), &mut out);
+            assert!(!out.iter().any(|c| c.kind == PlayKind::Collect && c.target == target), "team {team}: {out:?}");
+            assert_eq!(s.tactics.carrier_way_counts().searched, searched, "team {team}: the candidates never search");
+        }
     }
 
     /// The field with `solids` (walls 3 m high, `body::tests::wall_x`),
