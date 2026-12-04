@@ -9,8 +9,9 @@ Requires Python `unicorn`. The exe's sections are loaded as they are and the
 game's own functions run whole, from their entry to a sentinel return:
 
 - quaternion::quaternion(float3 angles) (0xED2E0; ESI the quaternion, the
-  three angles on the stack, `ret 0Ch`): its six sin/cos calls are the
-  patch's; 20000 angle triples (the animation's range, wider ones, 0, -0,
+  three angles on the stack, `ret 0Ch`): patch 297's code hook
+  (quaternion_angles_026g.asm: the six sines and cosines of patch 136's
+  `vostok::trig`, two angles at a time); 20000 angle triples (the animation's range, wider ones, 0, -0,
   multiples of pi, a NaN, huge ones), the four floats written compared bit
   for bit;
 - quaternion::quaternion(axis, angle) (0x74290; ESI out, EDI the axis, the
