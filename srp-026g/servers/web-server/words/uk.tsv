@@ -1095,3 +1095,9 @@ Leave at 0, as every stock gun has it. Higher makes the view jerk back at once a
 How far the gun jumps back toward you on a shot while aiming. Only what you see: the bullets do not move.	Наскільки зброя відскакує до тебе під час пострілу, коли цілишся. Це лише картинка: кулі не зміщуються.
 How far the sight jumps up on a shot while aiming, in degrees (negative: down). Only what you see: the bullets do not move.	Наскільки приціл зброї підскакує вгору під час пострілу, коли цілишся, у градусах (від'ємне: вниз). Це лише картинка: кулі не зміщуються.
 How far the sight jumps to the right on a shot while aiming, in degrees (negative: left). Only what you see: the bullets do not move.	Наскільки приціл зброї зсувається праворуч під час пострілу, коли цілишся, у градусах (від'ємне: ліворуч). Це лише картинка: кулі не зміщуються.
+Supplies	Спецзасоби
+Every medicine, booster, grenade and trap: what it does and how many kits carry it.	Усі медикаменти, стимулятори, гранати й пастки: що вони дають і скільки комплектів їх носять.
+Medicine	Медикаменти
+Boosters	Стимулятори
+Grenades and traps	Гранати й пастки
+Other	Інше

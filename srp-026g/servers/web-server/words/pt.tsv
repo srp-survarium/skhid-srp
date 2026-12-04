@@ -1095,3 +1095,9 @@ Leave at 0, as every stock gun has it. Higher makes the view jerk back at once a
 How far the gun jumps back toward you on a shot while aiming. Only what you see: the bullets do not move.	Quanto a arma pula para trás na sua direção a cada tiro, mirando. Só a imagem: as balas não se mexem.
 How far the sight jumps up on a shot while aiming, in degrees (negative: down). Only what you see: the bullets do not move.	Quanto a mira da arma pula para cima a cada tiro, mirando, em graus (negativo: para baixo). Só a imagem: as balas não se mexem.
 How far the sight jumps to the right on a shot while aiming, in degrees (negative: left). Only what you see: the bullets do not move.	Quanto a mira da arma pula para a direita a cada tiro, mirando, em graus (negativo: para a esquerda). Só a imagem: as balas não se mexem.
+Supplies	Suprimentos
+Every medicine, booster, grenade and trap: what it does and how many kits carry it.	Cada medicamento, estimulante, granada e armadilha: o que faz e quantos kits o levam.
+Medicine	Medicamentos
+Boosters	Estimulantes
+Grenades and traps	Granadas e armadilhas
+Other	Outros

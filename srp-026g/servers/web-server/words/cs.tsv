@@ -1095,3 +1095,9 @@ Leave at 0, as every stock gun has it. Higher makes the view jerk back at once a
 How far the gun jumps back toward you on a shot while aiming. Only what you see: the bullets do not move.	Jak daleko zbraň při výstřelu odskočí k tobě, když míříš. Jen obraz: kulky se nehnou.
 How far the sight jumps up on a shot while aiming, in degrees (negative: down). Only what you see: the bullets do not move.	Jak moc mířidlo zbraně při výstřelu poskočí nahoru, když míříš, ve stupních (záporné: dolů). Jen obraz: kulky se nehnou.
 How far the sight jumps to the right on a shot while aiming, in degrees (negative: left). Only what you see: the bullets do not move.	Jak moc mířidlo zbraně při výstřelu uskočí doprava, když míříš, ve stupních (záporné: doleva). Jen obraz: kulky se nehnou.
+Supplies	Zásoby
+Every medicine, booster, grenade and trap: what it does and how many kits carry it.	Každý lék, stimulant, granát a past: co dělá a kolik sad ho nosí.
+Medicine	Léky
+Boosters	Stimulanty
+Grenades and traps	Granáty a pasti
+Other	Ostatní

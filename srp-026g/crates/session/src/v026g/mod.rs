@@ -122,6 +122,13 @@ impl Wearers {
     }
 }
 
+/// Counts by `dict_id`, as [`GameAccounts::wearers`] makes them (a page's tests).
+impl FromIterator<(u16, u32)> for Wearers {
+    fn from_iter<I: IntoIterator<Item = (u16, u32)>>(counts: I) -> Self {
+        Self(counts.into_iter().collect())
+    }
+}
+
 /// The 0.26g accounts of a running srp, by account id. Shared as an
 /// `Arc<GameAccounts>`; each account is handed out as `Arc<Mutex<Account>>`
 /// so a change in the lobby is seen wherever the account is held. Whoever

@@ -326,6 +326,13 @@ main.wiki { max-width: 1160px; gap: 0; margin-top: 28px }
 .gear-bonuses b { color:var(--ink); font:700 .8rem var(--data) }
 .gear-modifiers { grid-column:1 / -1 }
 .gear-modifiers h3 { font-size:.85rem; margin:8px 0 6px; color:var(--ink-3); text-transform:uppercase; letter-spacing:.08em }
+/* Supplies (src/supplies.rs): a row an item, its icon, its name over its card, how many kits hold it. */
+.supply { display:grid; grid-template-columns:128px minmax(0,1fr) 96px; align-items:center; gap:18px; margin:0 0 8px; padding:13px 18px; border:1px solid var(--rule); background:var(--panel); scroll-margin-top:20px }
+.supply:target { border-color:var(--accent) }
+.supply-use { display:grid; justify-items:end; gap:3px; text-align:right }
+.supply-use b { font:700 1.3rem var(--data); color:var(--ink) }
+.supply-use small { font:.62rem var(--display); text-transform:uppercase; letter-spacing:.05em; color:var(--ink-3) }
+@media(max-width:560px) { .supply { grid-template-columns:84px minmax(0,1fr) 64px; gap:12px; padding:12px } .supply .weapon-image { width:84px; height:44px } }
 /* Quests (src/quests.rs): laid out as the modifiers, a section a faction and a row a goal;
    the match levels a wrapping grid of cells. */
 .quests>h2 { display:flex; align-items:center; gap:10px }

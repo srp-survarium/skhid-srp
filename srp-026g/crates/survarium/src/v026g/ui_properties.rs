@@ -32,6 +32,9 @@ pub struct UiProperty {
     pub change: Option<Change>,
     /// `direction`: a bigger value is better.
     pub more_is_better: bool,
+    /// `comparable`: an item card draws it as a stat row (`ItemCompare`); none: it does not (a
+    /// modification's property, the pocket units).
+    pub comparable: bool,
 }
 
 /// Every row, by id.
@@ -78,6 +81,12 @@ impl UiProperties {
                         .map(str::to_owned),
                     change,
                     more_is_better: row.get("direction").and_then(ConfigValue::as_i32) != Some(0),
+                    comparable: match row.get("comparable") {
+                        None => false,
+                        Some(flag) => flag.as_bool().ok_or_else(|| {
+                            ConfigError(format!("property {id}: `comparable` is not a boolean"))
+                        })?,
+                    },
                 })
             })
             .collect::<Result<Vec<_>, ConfigError>>()?;
@@ -127,5 +136,8 @@ mod tests {
         assert!(!properties.get(2).unwrap().more_is_better);
         // Reliability is no change the lobby computes.
         assert_eq!(properties.get(123).unwrap().change, None);
+        // A card's stat row, and a modification's line no card draws.
+        assert!(damage.comparable);
+        assert!(!weight_limit.comparable);
     }
 }
