@@ -15189,16 +15189,24 @@ mod tests {
         team.wounds.landed(2, 0, 0.9, 0, 1_000);
         let near = body(1, 1, Vec3::new(0.0, 0.0, 12.0), 0.0);
         let hurt = body(2, 1, Vec3::new(0.0, 0.0, 18.0), 0.0);
-        // Hit at 0 ms; the first think, and so the choice, is at 1 000 ms.
-        for (threat_ms, taken) in [(1_000, 1), (999, 2)] {
+        let run = |threat_ms: u32| {
             let aim = AimTuning { combat: CombatTuning { threat_ms, ..CombatTuning::default() }, ..AimTuning::default() };
+            // Hit at 0 ms, before the first think.
             let reflex = Reflex { hit_by: Some(HitBy { who: 1, at: 0 }), ..Reflex::default() };
-            let mut reflex = reflex_seeing(&[near.clone(), hurt.clone()], Some(&team), &aim, reflex);
-            assert_eq!(reflex.target(), Some(taken), "threat_ms {threat_ms}");
+            reflex_seeing(&[near.clone(), hurt.clone()], Some(&team), &aim, reflex)
+        };
+        // The think that takes the target (he is noticed some thinks after he is first seen).
+        let taken_at = run(u32::MAX).since;
+        for (threat_ms, taken) in [(taken_at, 1), (taken_at - 1, 2)] {
+            let mut reflex = run(threat_ms);
+            assert_eq!((reflex.target(), reflex.since), (Some(taken), taken_at), "threat_ms {threat_ms}");
             if taken == 1 {
                 let notes = reflex.take_worth_notes();
-                let said = "targets 1 over 2 (hurt as the team saw it): the nearer 1 hit me 1.0 s ago, 12 m away against 18 m";
-                assert!(notes.iter().any(|n| n == said), "{notes:?}");
+                let said = format!(
+                    "targets 1 over 2 (hurt as the team saw it): the nearer 1 hit me {:.1} s ago, 12 m away against 18 m",
+                    taken_at as f32 / 1_000.0
+                );
+                assert!(notes.contains(&said), "{notes:?}");
             }
         }
     }
