@@ -6,6 +6,7 @@
 //!
 //!   path <from> <to> [carrier | walk | all]
 //!   carrier <battery> <home> [<side>]
+//!   approach <spot> <side>
 //!   links <point> [<radius m>]
 //!   floors <point> [<radius m>]
 //!   spots
@@ -22,7 +23,8 @@
 //!   - `carrier` (the default): `WalkGrid::path_where_reaching` with the carrier's reach, no sprint and no jump above the
 //!     standing jump (`Tactics::carrier_reach`: `RouteFilter::open().without_sprint(Some(STANDING_JUMP_M))`);
 //!   - `all`: the same search with the grid's own reach (`Reach::FULL`);
-//!   - `walk`: a body that only holds FORWARD, standing: the cell's Walk links a walk climbs (`WalkGait::Any`), its Drop
+//!   - `walk`: a body that only holds FORWARD, standing: the cell's Walk links a walk climbs (`WalkGait::Any`) and no walk
+//!     tick is marked not to walk (`WalkGrid::walk_marked`), its Drop
 //!     links (walked off), and every off-mesh link whose press is the standing walk-off (`Takeoff::WalkOff`: a walked bridge
 //!     is a `GapJump` link, `controlled::walked_bridge`); no jump, no sprint, no crouch, and no press that lets go of the walk
 //!     key (`Takeoff::Release`) (a search of this tool's own, by length).
@@ -36,6 +38,11 @@
 //!   `Maps::marking`, the map's anomaly cores attached to its zones as `Bots::tactics_ready` attaches them; it needs the map's
 //!   sight tree in the folder). With no way, the grid's carrier way without that rule and the runs of its floors the rule
 //!   shuts, with why.
+//! - `approach`: the server's own camper-job way in to a place `<spot>` a body of map side `side` holds (`traps::approach_way`):
+//!   from the spawn of that side nearest the place (`traps.rs`, the job's `nearest_home`), the regions' verdict, then
+//!   `Tactics::route_all_match` (the zones that switch counted off, those on all match shut, its search capped at 24,000
+//!   floors; the cap's own debug line is shown). With "no route", the grid's plain way between the same floors and the floors
+//!   its search expanded, beside the cap. Needs the tactics, as `carrier`.
 //! - `links`: every floor within the radius across (default 1 m) and 2.5 m up or down of the point, each with its links out
 //!   and in: the kind, the other floor, the rise, and what the grid stores of the link (a Walk's gait, crouched, marked and
 //!   riser press; an off-mesh link's press, share, walking press, aim and grid way).
@@ -72,7 +79,9 @@ use mapdata::{LinkKind, MapData, NodeId, OffLink, RayTree, Reach, Search, Vec3, 
 use match_server::v026g::bots::anomalies::Anomalies;
 use match_server::v026g::bots::maps::Maps;
 use match_server::v026g::bots::route_filter::RouteFilter;
+use match_server::v026g::bots::path;
 use match_server::v026g::bots::tactics::{Tactics, TacticsBase};
+use match_server::v026g::bots::traps::{self, NoWayIn};
 use match_server::v026g::bots::tuning::{LoadedTuning, Tuning};
 use survarium::v026g::game_data::{self, GAME_DATA_ENV};
 
@@ -90,7 +99,29 @@ const HEIGHT_M: f32 = 2.5;
 /// The floors the `walk` search takes at most: more than the largest map's grid has.
 const WALK_BUDGET: usize = 8_000_000;
 
+/// The server's log lines the answers need, to stderr: warnings and errors, and the tactics' debug lines (`route_all_match`'s cap).
+struct StderrLog;
+
+impl log::Log for StderrLog {
+    fn enabled(&self, metadata: &log::Metadata) -> bool {
+        metadata.level() <= log::Level::Warn || metadata.target().ends_with("bots::tactics")
+    }
+
+    fn log(&self, record: &log::Record) {
+        if self.enabled(record.metadata()) {
+            eprintln!("srp-grid-query: server log {} {}: {}", record.level(), record.target(), record.args());
+        }
+    }
+
+    fn flush(&self) {}
+}
+
+static LOG: StderrLog = StderrLog;
+
 fn main() -> ExitCode {
+    if log::set_logger(&LOG).is_ok() {
+        log::set_max_level(log::LevelFilter::Debug);
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(setup) = Setup::parse(&args) else {
         eprintln!(
@@ -428,6 +459,12 @@ fn answer(map: &Loaded, words: &[String]) -> Result<String, String> {
                 carrier(tactics, at, home, side, &mut text);
             }
         }
+        [command, spot, side] if command == "approach" => {
+            let tactics = map.tactics.as_ref().map_err(String::clone)?;
+            let spot = place(grid, point(spot)?)?;
+            let side = side.parse::<i32>().map_err(|_| format!("{side}: not a side"))?;
+            approach(tactics, spot, side, &mut text);
+        }
         [command] if command == "spots" => {
             for Spot { name, at, within, about } in &map.spots {
                 text += &match grid.locate(*at, *within) {
@@ -438,8 +475,8 @@ fn answer(map: &Loaded, words: &[String]) -> Result<String, String> {
         }
         _ => {
             return Err(
-                "not path <from> <to> [carrier|walk|all], carrier <battery> <home> [side], links <point> [radius], floors <point> \
-                 [radius] or spots"
+                "not path <from> <to> [carrier|walk|all], carrier <battery> <home> [side], approach <spot> <side>, links <point> \
+                 [radius], floors <point> [radius] or spots"
                     .into(),
             );
         }
@@ -504,6 +541,51 @@ fn carrier(tactics: &Tactics, at: Vec3, home: Vec3, side: i32, text: &mut String
                 );
             }
         }
+    }
+}
+
+/// The server's camper-job way in to `spot`, a place a body of map side `side` holds (`approach`), said in `text`: from the spawn
+/// of that side nearest the place across (the job's `nearest_home`, `traps.rs`), [`traps::approach_way`]; with no route, the
+/// grid's plain way between the same floors (the job's `path::goal_floor`s) and how many floors its search expanded.
+fn approach(tactics: &Tactics, spot: Vec3, side: i32, text: &mut String) {
+    let homes = tactics.world.map.spawns.iter().filter(|s| s.team == side).map(|s| s.position);
+    let Some(home) = homes.min_by(|a, b| a.distance_xz(spot).total_cmp(&b.distance_xz(spot))) else {
+        *text += &format!("side {side}: no spawn of that side\n");
+        return;
+    };
+    *text += &format!("side {side}: from its spawn nearest the place, {}: ", xyz(home));
+    let reason = match traps::approach_way(tactics, home, spot) {
+        Ok(route) => {
+            *text += &format!("a way in, {:.1} m, {} points\n", route.length(), route.points().len());
+            return;
+        }
+        Err(NoWayIn::NoFloor) => "no floor at the spawn or the place",
+        Err(NoWayIn::Never) => "no planned way even with every zone off (the regions)",
+        Err(NoWayIn::BehindFixedZone) => "a way only across zones on all match (the regions)",
+        Err(NoWayIn::NoRoute) => "no route: the regions give a way, the search with the zones that switch off found none",
+        Err(other) => {
+            *text += &format!("{other:?}\n");
+            return;
+        }
+    };
+    *text += &format!("{reason}\n");
+    let grid = &tactics.world.grid;
+    if let (Some(from), Some(to)) = (path::goal_floor(grid, home), path::goal_floor(grid, spot)) {
+        *text += &match grid.start_search_reaching(from, to, usize::MAX, Reach::FULL) {
+            Ok(mut search) => {
+                let mut iters = usize::MAX;
+                let found = search.step(grid, |_| true, |_| 1.0, &mut iters).expect("an unbounded step ends the search");
+                match found {
+                    Search::Found(path) => format!(
+                        "  the grid's plain way #{from} -> #{to}: {} floors, the search expanded {} floors\n",
+                        path.nodes.len(),
+                        search.expanded()
+                    ),
+                    Search::NoWay | Search::TooFar => format!("  the grid's plain way #{from} -> #{to}: none either\n"),
+                }
+            }
+            Err(_) => format!("  the grid's plain way #{from} -> #{to}: none (no link joins their pieces)\n"),
+        };
     }
 }
 
@@ -675,25 +757,50 @@ fn off_link_of(grid: &WalkGrid, a: NodeId, b: NodeId, kind: LinkKind) -> Option<
     all[all.partition_point(|l| l.from < a)..].iter().take_while(|l| l.from == a).find(|l| l.to == b && l.kind == kind).copied()
 }
 
-/// Whether a body holding FORWARD alone, standing, takes a link of `kind`: `press` the off-mesh link's own when the link is one,
-/// `gait` a cell Walk link's ([`WalkGrid::link_gait`]). An off-mesh link of any kind is walked when its press is the standing
-/// walk-off ([`Takeoff::WalkOff`]: a walked bridge is a GapJump, `controlled::walked_bridge`); every other press is a key the body
-/// does not press (a jump, a sprint, a crouch) or lets go of the walk key partway ([`Takeoff::Release`]). A cell link: a Walk a
-/// walk climbs ([`WalkGait::Any`]) and a Drop (walked off); a cell Jump is pressed.
-fn forward_takes(kind: LinkKind, gait: Option<WalkGait>, press: Option<Takeoff>) -> bool {
-    match (press, kind) {
-        (Some(press), _) => matches!(press, Takeoff::WalkOff),
-        (None, LinkKind::Walk) => gait == Some(WalkGait::Any),
-        (None, LinkKind::Drop) => true,
-        (None, LinkKind::Jump | LinkKind::GapJump | LinkKind::GapDrop) => false,
+/// What a link asks of a body's keys, as the grid stores it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Keys {
+    /// An off-mesh link, by its stored press.
+    Pressed(Takeoff),
+    /// A cell's Walk link, by its gait ([`WalkGrid::link_gait`]).
+    Walk(Option<WalkGait>),
+    /// A cell's Walk link no walk tick of the client walks ([`WalkGrid::walk_marked`]: kept as a floor's only way in or back).
+    MarkedWalk,
+    /// A cell's Drop link: walked off.
+    Drop,
+    /// A cell's Jump link: pressed.
+    Jump,
+}
+
+/// Whether a body holding FORWARD alone, standing, takes a link that asks `keys`. An off-mesh link of any kind is walked when its
+/// press is the standing walk-off ([`Takeoff::WalkOff`]: a walked bridge is a GapJump, `controlled::walked_bridge`); every other
+/// press is a key the body does not press (a jump, a sprint, a crouch) or lets go of the walk key partway ([`Takeoff::Release`]).
+/// A cell link: a Walk a walk climbs ([`WalkGait::Any`]) and is not marked (the exe holds a walking body on a marked one: Fort
+/// day 4 #143636 -> #144255, `plan/nv4-queries.md`), and a Drop (walked off); a cell Jump is pressed.
+fn forward_takes(keys: Keys) -> bool {
+    match keys {
+        Keys::Pressed(press) => matches!(press, Takeoff::WalkOff),
+        Keys::Walk(gait) => gait == Some(WalkGait::Any),
+        Keys::Drop => true,
+        Keys::MarkedWalk | Keys::Jump => false,
+    }
+}
+
+/// What the grid's link `a` -> `b` of `kind` asks of the keys ([`Keys`]); a GapJump or GapDrop with no off-mesh link of its kind
+/// (none in a built grid) as a Jump.
+fn keys_of(grid: &WalkGrid, a: NodeId, b: NodeId, kind: LinkKind) -> Keys {
+    match (off_link_of(grid, a, b, kind), kind) {
+        (Some(link), _) => Keys::Pressed(link.press),
+        (None, LinkKind::Walk) if grid.walk_marked(a, b) => Keys::MarkedWalk,
+        (None, LinkKind::Walk) => Keys::Walk(grid.link_gait(a, b)),
+        (None, LinkKind::Drop) => Keys::Drop,
+        (None, LinkKind::Jump | LinkKind::GapJump | LinkKind::GapDrop) => Keys::Jump,
     }
 }
 
 /// [`forward_takes`] of the grid's link `a` -> `b` of `kind`.
 fn walks(grid: &WalkGrid, a: NodeId, b: NodeId, kind: LinkKind) -> bool {
-    let press = off_link_of(grid, a, b, kind).map(|link| link.press);
-    let gait = if press.is_none() && kind == LinkKind::Walk { grid.link_gait(a, b) } else { None };
-    forward_takes(kind, gait, press)
+    forward_takes(keys_of(grid, a, b, kind))
 }
 
 /// The `walk` search: A* over the links [`walks`] takes, by their length (heuristic: the straight distance), at most
@@ -885,28 +992,28 @@ mod tests {
     fn a_forward_walk_takes_walks_drops_and_walked_off_links_and_no_press() {
         use mapdata::PressLead;
         let lead = PressLead::from_metres(0.3);
-        // Cell links: a Walk by its gait, a Drop, never a Jump.
-        assert!(forward_takes(LinkKind::Walk, Some(WalkGait::Any), None));
-        assert!(!forward_takes(LinkKind::Walk, Some(WalkGait::SprintOrJump), None));
-        assert!(!forward_takes(LinkKind::Walk, Some(WalkGait::Crouch), None));
-        assert!(forward_takes(LinkKind::Drop, None, None));
-        assert!(!forward_takes(LinkKind::Jump, None, None));
-        // Off-mesh links by their press: a walked bridge (a GapJump walked off) and a walked-off GapDrop are taken; a pressed,
-        // sprinted, crouched or let-go one is not.
-        for kind in [LinkKind::GapJump, LinkKind::GapDrop, LinkKind::Drop, LinkKind::Jump] {
-            assert!(forward_takes(kind, None, Some(Takeoff::WalkOff)), "{kind:?} walked off");
-            for press in [
-                Takeoff::Press(lead),
-                Takeoff::Sprint(lead),
-                Takeoff::SprintHeld(lead),
-                Takeoff::Slow { lead, steps: 2 },
-                Takeoff::Climb,
-                Takeoff::WalkOffCrouched,
-                Takeoff::Release { at: lead, crouched: false },
-                Takeoff::Release { at: lead, crouched: true },
-            ] {
-                assert!(!forward_takes(kind, None, Some(press)), "{kind:?} {press:?}");
-            }
+        // Cell links: a Walk by its gait and never a marked one, a Drop, never a Jump.
+        assert!(forward_takes(Keys::Walk(Some(WalkGait::Any))));
+        assert!(!forward_takes(Keys::Walk(Some(WalkGait::SprintOrJump))));
+        assert!(!forward_takes(Keys::Walk(Some(WalkGait::Crouch))));
+        assert!(!forward_takes(Keys::Walk(None)));
+        assert!(!forward_takes(Keys::MarkedWalk));
+        assert!(forward_takes(Keys::Drop));
+        assert!(!forward_takes(Keys::Jump));
+        // Off-mesh links (of any kind) by their press: a walked bridge (a GapJump walked off) and a walked-off GapDrop are taken; a
+        // pressed, sprinted, crouched or let-go one is not.
+        assert!(forward_takes(Keys::Pressed(Takeoff::WalkOff)));
+        for press in [
+            Takeoff::Press(lead),
+            Takeoff::Sprint(lead),
+            Takeoff::SprintHeld(lead),
+            Takeoff::Slow { lead, steps: 2 },
+            Takeoff::Climb,
+            Takeoff::WalkOffCrouched,
+            Takeoff::Release { at: lead, crouched: false },
+            Takeoff::Release { at: lead, crouched: true },
+        ] {
+            assert!(!forward_takes(Keys::Pressed(press)), "{press:?}");
         }
     }
 
@@ -981,5 +1088,19 @@ mod tests {
         let mut text = String::new();
         carrier(&tactics, Vec3::new(60.0, 0.0, 2.0), Vec3::new(27.0, 0.0, 2.0), 1, &mut text);
         assert!(text.starts_with("side 1: no stand to take the battery at "), "{text}");
+    }
+
+    #[test]
+    fn the_approach_command_answers_as_the_camper_job_from_the_nearest_spawn_of_the_side() {
+        let tactics = spawned_tactics();
+        let mut text = String::new();
+        approach(&tactics, Vec3::new(20.0, 0.0, 2.0), 1, &mut text);
+        assert!(text.starts_with("side 1: from its spawn nearest the place, (29.00, 0.00, 2.00): a way in, "), "{text}");
+        let mut text = String::new();
+        approach(&tactics, Vec3::new(60.0, 0.0, 2.0), 0, &mut text);
+        assert_eq!(text, "side 0: from its spawn nearest the place, (1.00, 0.00, 2.00): no floor at the spawn or the place\n");
+        let mut text = String::new();
+        approach(&tactics, Vec3::new(20.0, 0.0, 2.0), 7, &mut text);
+        assert_eq!(text, "side 7: no spawn of that side\n");
     }
 }
