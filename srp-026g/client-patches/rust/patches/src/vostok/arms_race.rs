@@ -36,15 +36,15 @@ pub struct Kill {
 /// The kill generate_killed_event is reporting, if it has a killer.
 pub fn kill(ctx: &Context<'_>) -> Option<Kill> {
     use raw::site::player_killed_event as site;
-    // SAFETY: generate_killed_event's live victim and frame, on its thread; the frame's bullet
-    // (0 when none) alive while the function runs, its gun item and dictionary entry too.
+    // SAFETY: generate_killed_event's live victim and frame, on its thread; EBP keeps the bullet (0 when none)
+    // alive through dispatch. Its original argument slot has since been reused for a headshot flag.
     unsafe {
         let (victim, frame) = (site::victim(ctx)?, site::frame(ctx)?);
         let killer = read(frame.killer());
         if killer == NO_PLACE {
             return None;
         }
-        let killing = match frame.bullet() {
+        let killing = match site::bullet(ctx) {
             None => Killing::Other,
             Some(bullet) if super::battery::struck_by_battery(bullet) => Killing::BatteryStrike,
             Some(bullet) => bullet

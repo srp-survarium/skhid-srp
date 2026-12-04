@@ -4870,7 +4870,7 @@ va	name	location	role	basis
 0x002da170	survarium::base_player::generate_killed_event	entry ESP+0Ch	the hit's bone name (brain or face: a headshot)	observed
 0x002da170	survarium::base_player::generate_killed_event	entry ESP+10h	the hit's damage source (+224h its icon)	observed
 0x002da170	survarium::base_player::generate_killed_event	entry ESP+14h	the killing bullet or 0 (hit_impl's [ebp-4]; +84h its segments, +88h its reflections, +40h its damage parameters)	observed
-0x002da170	survarium::base_player::generate_killed_event	0x2DA3DF ESP+54h	the killing bullet or 0 (the entry's ESP+14h with the 40h of locals and pushes before this site: 0x2DA179 loads it as EBP from [esp+50h] past two pushes); patch 279 reads it as the kill's weapon	observed
+0x002da170	survarium::base_player::generate_killed_event	0x2DA3DF EBP	the killing bullet or 0, loaded at 0x2DA179 and passed to on_player_killed at 0x2DA416; 0x2DA30F overwrites the low byte of its former stack slot [esp+54h] with the headshot flag	observed
 0x00237c70	survarium::game_world_ui::on_player_killed	entry ESP+4	the hud	observed
 0x00237c70	survarium::game_world_ui::on_player_killed	entry ESP+8	the victim's place	observed
 0x00237c70	survarium::game_world_ui::on_player_killed	entry ESP+0Ch	the killer's place (0FFh: the victim)	observed

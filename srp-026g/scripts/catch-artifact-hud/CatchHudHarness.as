@@ -2,6 +2,7 @@ package
 {
    import flash.display.*;
    import flash.events.*;
+   import flash.geom.Rectangle;
    import flash.net.URLRequest;
    import flash.system.*;
    import flash.utils.getQualifiedClassName;
@@ -225,6 +226,13 @@ package
          check(!hud.catchRow.visible && m.objects == "" && m.rings == "" && !m.local,
             "Free for all after it: nothing of the mode (" + describe() + ")");
          check(!notice().visible,"Free for all after it: no mode notice");
+         hud.set_game_type(20);
+         hud.set_match_time("12:10");
+         hud.progress_indicator.x = 0;
+         stage.dispatchEvent(new Event(Event.RESIZE));
+         var timer:Rectangle = hud.progress_indicator.match_time_2_tdm.getBounds(stage);
+         check(Math.abs(timer.x + timer.width / 2 - stage.stageWidth / 2) <= 2,
+            "Arms Race timer centred on the viewport after resize: " + timer + ", stage " + stage.stageWidth);
          trace("CATCH RESULT " + (failures.length ? "fail: " + failures.join("; ") : "pass"));
          steps = [];
       }

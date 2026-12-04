@@ -710,14 +710,16 @@ class Guns(Hands):
                            [0] * 0x21 + [0x7E57])
         assert eip == 0x2D2B5F, hex(eip)
 
-    def kill(self, killer, victim, gun, time):
+    def kill(self, killer, victim, gun, time, *, headshot=False):
         """generate_killed_event of `victim` (its site, after the enqueue) by a bullet of `gun`."""
         bullet = self.allocate(0x100)
         self.word(bullet + 0xC, gun + 0x10)
         self.word(bullet + 0x40, self.allocate(0x40))
         frame = [0] * 0x18
-        frame[0x44 // 4], frame[0x48 // 4], frame[0x54 // 4] = time, self.read(killer + 0x114, 1), bullet
-        self.lohook(KILLED, KILLED_PAST, {ctb.UC_X86_REG_ESI: victim}, frame)
+        frame[0x44 // 4], frame[0x48 // 4] = time, self.read(killer + 0x114, 1)
+        # generate_killed_event keeps the bullet in EBP and reuses its argument at 0x2DA30F.
+        frame[0x54 // 4] = (bullet & ~0xff) | int(headshot)
+        self.lohook(KILLED, KILLED_PAST, {ctb.UC_X86_REG_ESI: victim, ctb.UC_X86_REG_EBP: bullet}, frame)
 
     def tick(self, player):
         self.emu.mem_write(player + SELECT, b"\0")
@@ -776,7 +778,7 @@ def gun_cases(run, players, registry, time_rule, check):
     run.word(ctb.CORE - 0x1F8 + 0x130, 0x5BA7)
     killer, victim, zero, loaded, last = players[6], players[7], players[10], players[8], players[9]
     progress = [0] * 20
-    progress[6], progress[8], progress[9] = 1, 8, 29          # gun 0 one kill made; gun 4; gun 14 one kill made
+    progress[8], progress[9] = 8, 29          # gun 4; gun 14 one kill made
     run.rungs(progress)
     # The match's clock (a kill counts in play): the timelimit rule among the core's rules, after the state's read.
     rules = run.allocate(8)
@@ -787,8 +789,12 @@ def gun_cases(run, players, registry, time_rule, check):
     inventory, own, own_ammo = run.racer(killer, 6, game_world, registry, 61_000)
     run.racer(victim, 7, game_world, registry, 61_000)
 
-    # At a kill: the second with the rung's gun moves the killer to gun 1; his next tick starts the switch.
+    queries = len(run.queries)
     run.kill(killer, victim, own, 61_000)
+    run.tick(killer)
+    check("the first kill keeps the starting gun", len(run.queries) == queries and run.read(killer + HELD) == own)
+    # The second kill, a headshot this time, advances the rung; the next tick starts the switch.
+    run.kill(killer, victim, own, 62_000, headshot=True)
     queries = len(run.queries)
     run.tick(killer)
     copy = run.made[-1] if run.made else 0
@@ -829,6 +835,10 @@ def gun_cases(run, players, registry, time_rule, check):
     run.tick(killer)
     check("the next tick: the rung's gun in slot 7, nothing started", len(run.queries) == queries and
           run.read(killer + PENDING) == copy and run.save(killer) == saved)
+    run.kill(killer, victim, copy, 63_000)
+    run.tick(killer)
+    check("the third kill, using the newly drawn gun, keeps it in hand",
+          run.read(killer + HELD) == copy and run.save(killer) == saved and len(run.queries) == queries)
 
     # At a respawn: the removal lets the pick go, the spawn takes the rung's gun in hand as the kit's own.
     run.remove(killer)

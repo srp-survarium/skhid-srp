@@ -267,7 +267,7 @@ predates the single-kit and full-pocket changes. The rule tests cover the winnin
 - **The kill:** at `player.killed_event` (0x2DA3DF, the site Ragdoll's and Scavenger's hooks use:
   simulation, once a death, in every game; a rollback re-runs it, a world load sends none). The
   hook turns the death into an `Event::Kill`: the killer (the frame's +48h), the victim (ESI's
-  place), the weapon: the bullet (the fifth argument) of a gun whose dict id is ladder gun `n`,
+  place), the weapon: the bullet (the fifth argument, kept in EBP at the hook) of a gun whose dict id is ladder gun `n`,
   shot or stock, is `Weapon::Ladder(n)`; the melee bullet of a killer holding his battery
   (`battery::struck_by_battery`) is `BatteryStrike`; anything else `Other`. On the battery rung a
   player never holds anything but the battery, so the strike's test is exact there.
@@ -506,8 +506,14 @@ a late joiner, a game resynced or rolled back and a replay reach the same hands 
   wrapper's +124h is the options (its constructor 0x2D55B0), so live pickups were not broken by it.
 - **The rung's gun** (2026-12-03, "A gun in the hands" above): the switch at a kill, the gun at a
   respawn, a world's load, the copies ahead, the record's ladder recipe and its world check. The
-  mode is playable as a gun game in Unicorn's terms; not played.
-- **Unverified:** everything in a game. The gun: the holster and draw at a kill (the gun's own
+  original check started with one kill already counted.
+- **Local two-client match, 2026-12-04** (`0x7b583ae`): the server counted two kills for one player
+  without a weapon change. Both clients crashed on the third kill at the same instruction in
+  `arms_race::on_killed`. At the hook the engine keeps the bullet in EBP and has reused its
+  argument slot for the headshot flag. The corrected native check plays the first three kills
+  through the hook, switching after the second. The HUD movie check centres the timer at x=640
+  on a 1280-pixel stage after resize.
+- **Still to verify in a game:** the holster and draw at a kill (the gun's own
   animations, the hud's ammo and icon after a switch), the respawn straight into a ladder gun
   (`Mode::Spawn` before the spawn's take: Unicorn ran base_player::initialize's take whole, not the
   rest of a spawn), the magazine and the stack after the switch and the spawn, the crate's refill
