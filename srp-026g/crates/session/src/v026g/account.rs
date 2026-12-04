@@ -20,6 +20,7 @@ pub use survarium::v026g::loadouts::{
     ARTIFACT_CONTAINER, DEEP_POCKETS, KitPerks, KitPockets, PerkSlot, PocketRole, SlotPerk,
 };
 use survarium::v026g::lobby::{FULL_CONDITION, limits};
+use survarium::v026g::modifications::RerollChoices;
 use survarium::v026g::quests::FACTIONS;
 use survarium::v026g::skills::{self, SkillsTree};
 
@@ -57,8 +58,8 @@ pub struct Reroll {
     /// owner's rule of 2026-10-25).
     pub modification: u32,
     /// A paid change that waits for its choice: the modification it
-    /// replaces and the three offered.
-    pub offer: Option<(u32, [u32; 3])>,
+    /// replaces and the ones offered.
+    pub offer: Option<(u32, RerollChoices)>,
 }
 
 /// One item instance of the inventory.

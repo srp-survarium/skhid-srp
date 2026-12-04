@@ -32,17 +32,17 @@ class StatsTests(unittest.TestCase):
     def test_missing_values_and_native_default_are_distinct(self):
         rows = self.rows({})
         self.assertEqual(rows["aim_time"]["text"], "—")
-        self.assertEqual(rows["hip_multiplier"]["text"], "1 ×")
+        self.assertEqual(rows["hip_multiplier"]["text"], "1\u00a0×")
         self.assertEqual(rows["horizontal_kick"]["values"], [])
         rows = self.rows({"movement_speed_modifier": 0, "breath_vibration": {"base_period": 5}})
-        self.assertEqual(rows["movement_speed_modifier"]["text"], "0 %")
+        self.assertEqual(rows["movement_speed_modifier"]["text"], "0\u00a0%")
         self.assertEqual(rows["breath_vibration.base_period"]["direction"], "neutral")
 
     def test_ui_units_and_visible_precision(self):
         rows = self.rows({"bullet_damage": .45, "movement_speed_modifier": -.05,
                           "reload_time": 3.1669999})
         self.assertEqual(rows["bullet_damage"]["text"], "45")
-        self.assertEqual(rows["movement_speed_modifier"]["text"], "-5 %")
+        self.assertEqual(rows["movement_speed_modifier"]["text"], "-5\u00a0%")
         self.assertEqual(rows["reload_time"]["values"], [3.167])
 
     def test_round_scales_what_it_fires(self):
@@ -52,15 +52,15 @@ class StatsTests(unittest.TestCase):
                                   "k_max_damage_distance": 1.2, "dispersion": 2})
         self.assertEqual(rows["bullet_damage"]["text"], "52")
         self.assertEqual(rows["bullet_pierce"]["text"], "26")
-        self.assertEqual(rows["min_damage_amount"]["text"], "90 %")
-        self.assertEqual(rows["max_damage_distance"]["text"], "18 m")
+        self.assertEqual(rows["min_damage_amount"]["text"], "90\u00a0%")
+        self.assertEqual(rows["max_damage_distance"]["text"], "18\u00a0m")
         self.assertEqual(rows["dispersion.base_dispersion"]["values"], [1])
-        self.assertEqual(rows["reload_time"]["text"], "2.5 s")
+        self.assertEqual(rows["reload_time"]["text"], "2.5\u00a0s")
         self.assertEqual(weapon["bullet_damage"], .4)
 
     def test_floor_above_full_damage_retains_all(self):
         rows = self.rows({"bullet_damage": 1, "min_damage_amount": .7}, {**PLAIN, "k_min_damage_amount": 1.5})
-        self.assertEqual(rows["min_damage_amount"]["text"], "100 %")
+        self.assertEqual(rows["min_damage_amount"]["text"], "100\u00a0%")
 
     def test_pellets_compare_as_one_shot(self):
         rows = self.rows({"bullet_damage": 1, "bullet_pierce": .3}, {**PLAIN, "k_damage": .2, "buck_shot": 10})

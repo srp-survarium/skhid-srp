@@ -158,18 +158,11 @@ fn all() -> &'static [Supply] {
     })
 }
 
-/// A card line's value as the lobby prints it: the number and its unit, a percentage as the
-/// bonuses' ("10%").
+/// A card line's value as the lobby prints it: the number and its unit.
 fn value(lang: Lang, line: &CardLine) -> String {
     let number = modifiers::number(line.value);
-    match line
-        .property
-        .postfix
-        .as_deref()
-        .map(|key| modifiers::text(lang, key))
-    {
-        Some(unit) if unit.starts_with('%') => format!("{number}{unit}"),
-        Some(unit) => format!("{number} {unit}"),
+    match line.property.postfix.as_deref() {
+        Some(key) => modifiers::with_unit(&number, &modifiers::text(lang, key)),
         None => number,
     }
 }
@@ -306,12 +299,12 @@ mod tests {
         assert!(at("id=grenades>") < at("id=\"base_trap\""));
         // The card's rows as the config has them, with their units; a booster's built-in bonuses.
         assert!(
-            page.contains("<div class=together><dt>Activation</dt><dd>2 s</dd><dt>Duration</dt><dd>3 s</dd></div>"),
+            page.contains("<div class=together><dt>Activation</dt><dd>2\u{a0}s</dd><dt>Duration</dt><dd>3\u{a0}s</dd></div>"),
             "{page}"
         );
-        assert!(page.contains("<dt>Explosion radius</dt><dd>10 m</dd>"));
+        assert!(page.contains("<dt>Explosion radius</dt><dd>10\u{a0}m</dd>"));
         // The weight is the list's last line.
-        assert!(page.contains("<div class=weight><dt>Weight</dt><dd>0.2 kg</dd></div></dl>"));
+        assert!(page.contains("<div class=weight><dt>Weight</dt><dd>0.2\u{a0}kg</dd></div></dl>"));
         assert!(page.contains("<span>Regeneration</span> <b>+"));
         // A bonus whose property has no `mod_type` is a percentage, as the lobby shows it.
         assert!(

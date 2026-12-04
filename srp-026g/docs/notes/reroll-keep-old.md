@@ -8,7 +8,11 @@ modification reroll of the Upgrade window; the price is paid anyway. Code:
 - **How a reroll goes (the game's, unchanged):** the player picks the modification to change and
   pays (silver or gold, `46 07`); the server takes the price and offers three in its place
   (`83 46 07`); the window shows the item's modifications (the old one marked) and the three; the
-  player takes one (`46 08`), which replaces the old one (`83 46 08`).
+  player takes one (`46 08`), which replaces the old one (`83 46 08`). [srp, the owner 2026-12-04]
+  Fewer than three when the item has fewer to offer (an item that holds all three types it rolls has
+  two, with three grades a type): `83 46 07` has -1 in the places left, which the exe skips
+  (0x29F6A9), and the window shows two; Cancel and the price are as with three. None: refused, nothing
+  paid.
 - **New:** while the three are offered, the window's Cancel button takes none of them: the item
   keeps its modification. It is the game's own Cancel, as in every other window (the owner,
   2026-10-23: "replace keep old with generic cancel, like all other options"): the stock
