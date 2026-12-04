@@ -270,6 +270,9 @@ pub struct WorthStats {
     pub hurt: u32,
     /// ... of them, taken from another target held.
     pub switched: u32,
+    /// [FT2] Targets that would have been taken for their worth, passed over for a nearer enemy who has the bot in his
+    /// sights (`Reflex::choose`).
+    pub held_off: u32,
     /// Pushes on a hurt enemy begun, and how each ended: its time ran out, the enemy was the target again,
     /// another enemy became the target.
     pub pushes: u32,
@@ -285,7 +288,7 @@ pub struct WorthStats {
 
 impl WorthStats {
     pub fn total(&self) -> u32 {
-        self.threat + self.actor + self.hurt + self.pushes + self.glances
+        self.threat + self.actor + self.hurt + self.held_off + self.pushes + self.glances
     }
 
     pub fn count(&mut self, why: Why, switched: bool) {
@@ -302,6 +305,7 @@ impl WorthStats {
         self.actor += other.actor;
         self.hurt += other.hurt;
         self.switched += other.switched;
+        self.held_off += other.held_off;
         self.pushes += other.pushes;
         self.push_expired += other.push_expired;
         self.push_seen_again += other.push_seen_again;
