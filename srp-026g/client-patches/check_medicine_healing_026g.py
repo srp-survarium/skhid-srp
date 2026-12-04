@@ -218,9 +218,10 @@ def main():
                 assert math.isclose(final.get(part, 0), expected[name].get(part, 0), abs_tol=2e-06), (name, source, part, final.get(part, 0), expected[name].get(part, 0))
             active = int(float(row['active_s']) * 1000)
             delay = int(float(row['use_s']) * 1000)
-            midpoint = timeline[(delay + active // 2) // 100 - 1]
+            sample_ms = (delay + active // 2) // 100 * 100
+            midpoint = timeline[sample_ms // 100 - 1]
             for part, rate in rates.items():
-                assert math.isclose(midpoint[part], min(MAXIMUM[part], rate * active / 2000), abs_tol=2e-06), (name, source, 'partial course', part)
+                assert math.isclose(midpoint[part], min(MAXIMUM[part], rate * (sample_ms - delay) / 1000), abs_tol=2e-06), (name, source, 'partial course', part)
             print(f'PASS {name} ({source}): native course totals {final}')
         # Duration changes the rate, not the total course dose.
         longer = dict(row, active_s=str(float(row['active_s']) * 2))
