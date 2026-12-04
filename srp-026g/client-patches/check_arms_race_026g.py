@@ -838,6 +838,7 @@ def gun_cases(run, players, registry, time_rule, check):
     killer, victim, zero, loaded, last = players[6], players[7], players[10], players[8], players[9]
     progress = [0] * 20
     progress[8], progress[9] = 8, 29          # gun 4; gun 14 one kill made
+    progress[11] = 2                          # gun 1 (the rollback across a respawn, last)
     run.rungs(progress)
     # The match's clock (a kill counts in play): the timelimit rule among the core's rules, after the state's read.
     rules = run.allocate(8)
@@ -977,6 +978,27 @@ def gun_cases(run, players, registry, time_rule, check):
     check("the log says each step", any("arms race: the rung's gun (the gun in hands holstering)" in line
                                          for line in run.lines) and
           any("arms race: installed at the spawn" in line for line in run.lines), "\n".join(run.lines[-12:]))
+
+    # A rollback across a respawn that took back the copy its removal let go (the live 0x648efcd0 at
+    # 190700 ms): the world it loads has that copy in those hands (its animation tree names it), so
+    # the reinstall takes that copy and no other idle copy of the same gun.
+    rejoined = players[11]
+    rejoined_inventory, _, _ = run.racer(rejoined, 11, game_world, registry, 71_000)
+    run.remove(rejoined)
+    run.spawn(rejoined, 71_000)
+    second = run.slot(rejoined_inventory, SLOT7) - 0x10
+    run.remove(rejoined)
+    run.spawn(rejoined, 72_000)
+    check("a second copy of the ladder's gun 1, cooked for another place's spawn while the first is in "
+          "hands, and taken back at its next spawn", second not in (copy, -0x10) and
+          run.slot(rejoined_inventory, SLOT7) == second + 0x10 and run.save(rejoined) == record(slot7=(72_000, 1)))
+    run.load(killer, record())
+    check("... a rollback to before the killer's spawn gives the first copy back to its drop (idle, cooked "
+          "first)", run.slot(inventory, SLOT7) == own + 0x10)
+    run.load(rejoined, record(slot7=(71_000, 1)))
+    check("... and the rollback to before the second spawn reinstalls the copy that first spawn's pick had, "
+          "not the other idle copy of the gun", run.slot(rejoined_inventory, SLOT7) == second + 0x10,
+          f"{run.slot(rejoined_inventory, SLOT7) - 0x10:#x}, {second:#x} wanted, {copy:#x} the other")
 
 
 if __name__ == "__main__":
