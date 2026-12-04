@@ -67,9 +67,6 @@ trap cleanup EXIT
 mkdir -p "$T/bin" "$T/patches" "$T/patches-test" "$T/site/api" "$T/live/download" "$T/work" "$T/volume" "$T/docker/tags"
 # The scripts' cache (the URLs checked, the stock db's sha256) is the test's.
 export XDG_CACHE_HOME=$T/cache
-# The owner's go (right after the preflight, before the maintenance) is
-# given beforehand; the tests of the go below wait for it.
-export SKHID_RELEASE_GO=1
 
 # The stand-ins.
 # srp-check-game-data: the test's stock db is no game data; it says yes
@@ -1369,20 +1366,23 @@ ln -sf "$T/live/download/Survarium-0.26g-srp-files.zip" "$T/site/download"
 echo '{"online":0,"registered":3,"matches":0,"queued":0}' >"$T/site/api/stats"
 touch "$T/state/admin.log"
 : >"$T/outputs"
-run() { # <how: yes | no | wait | quiet> release.sh <args...>: its output into $out (and $T/outputs)
-    local how=$1
-    shift
+run() { # release.sh <args...> with no terminal or further input
     : >"$T/log"
     : >"$T/args.run"
-    case $how in
-    yes) out=$({ yes || true; } | setsid -w "$here/release.sh" "$@" 2>&1) ;;
-    no) out=$(echo n | setsid -w "$here/release.sh" "$@" 2>&1) ;;
-    wait) out=$({ sleep 6; } | setsid -w "$here/release.sh" "$@" 2>&1) ;;
-    quiet) out=$(setsid -w "$here/release.sh" "$@" </dev/null 2>&1) ;;
-    esac
+    out=$(setsid -w "$here/release.sh" "$@" </dev/null 2>&1)
     local status=$?
     printf '%s\n' "$out" >>"$T/outputs"
     return "$status"
+}
+line_of() { grep -n -m1 -- "$2" <<<"$1" | cut -d: -f1; } # <text> <pattern>
+in_order() { # <text> <pattern>...: each found, each after the one before
+    local text=$1 at last=0
+    shift
+    for pattern; do
+        at=$(line_of "$text" "$pattern")
+        [[ -n $at ]] && ((at > last)) || return 1
+        last=$at
+    done
 }
 admin_log() { tr '\n' ' ' <"$T/state/admin.log" | sed 's/ $//'; }
 offers() { "$bin" info "$T/live/download/server-game-data.db" 2>/dev/null | grep -q "resources.db.$1 "; }
@@ -1419,7 +1419,7 @@ merge_pr 7 "A feature | with a bar"
 released=$(git -C "$T/repo" rev-parse HEAD)
 : >"$T/args"
 : >"$T/selftest.args"
-run yes --minutes 2 --label a || fail "release.sh: $out"
+run --minutes 2 --label a || fail "release.sh: $out"
 check "release: its revision is the live exe's + 1" has "$out" "the live exe is revision 11: this release is revision 12"
 check "release: ... built so, main's patch_026g.py not edited (REVISION 11 there)" bash -c \
     "tail -n 1 $T/build-zip.args | grep -q -- '--ref $released --revision 12 ' && git -C $T/repo show $released:srp-026g/client-patches/patch_026g.py | grep -qx 'REVISION = 11'"
@@ -1531,8 +1531,8 @@ check "release: ... before anything is staged" bash -c \
 check "release: runs the exe patches' self-test once, of the commit built (a worktree of its own), on SKHID_GAME's survarium.exe" bash -c \
     "test \$(wc -l <$T/selftest.args) = 1 && grep -qE '/selftest-src $T/game/(game/)?binaries/x86/survarium\\.exe\$' $T/selftest.args"
 check "release: ... no worktree of it left" bash -c "! git -C $T/repo worktree list | grep -q /selftest-src"
-check "release: ... started in the preflight once the commit is known, before the lock; its result after the staging, before the go" bash -c \
-    "c=\$(grep -n 'ok       origin/main: ' <<<\"\$1\" | head -n 1 | cut -d: -f1); b=\$(grep -n 'the exe patches. self-test of .* started in the background' <<<\"\$1\" | head -n 1 | cut -d: -f1); p=\$(grep -n '^the release: revision' <<<\"\$1\" | head -n 1 | cut -d: -f1); s=\$(grep -n '2. staging in the release folder' <<<\"\$1\" | head -n 1 | cut -d: -f1); t=\$(grep -n '^the exe patches. self-test: all checks passed' <<<\"\$1\" | head -n 1 | cut -d: -f1); g=\$(grep -n '^go: given beforehand' <<<\"\$1\" | head -n 1 | cut -d: -f1); test -n \"\$c\" -a -n \"\$b\" -a -n \"\$p\" -a -n \"\$s\" -a -n \"\$t\" -a -n \"\$g\" && ((b < c && b < p && p < s && s < t && t < g))" _ "$out"
+check "release: ... started in the preflight once the commit is known, before the lock; its result after the staging, before maintenance" bash -c \
+    "c=\$(grep -n 'ok       origin/main: ' <<<\"\$1\" | head -n 1 | cut -d: -f1); b=\$(grep -n 'the exe patches. self-test of .* started in the background' <<<\"\$1\" | head -n 1 | cut -d: -f1); p=\$(grep -n '^the release: revision' <<<\"\$1\" | head -n 1 | cut -d: -f1); s=\$(grep -n '2. staging in the release folder' <<<\"\$1\" | head -n 1 | cut -d: -f1); t=\$(grep -n '^the exe patches. self-test: all checks passed' <<<\"\$1\" | head -n 1 | cut -d: -f1); g=\$(grep -n '3. staging complete' <<<\"\$1\" | head -n 1 | cut -d: -f1); test -n \"\$c\" -a -n \"\$b\" -a -n \"\$p\" -a -n \"\$s\" -a -n \"\$t\" -a -n \"\$g\" && ((b < c && b < p && p < s && s < t && t < g))" _ "$out"
 check "release: ... build-server-db asks no URL again that the preflight checked" bash -c \
     "grep -q ': checked by this release.s preflight' <<<\"\$1\" && ! grep -qE '^  ok       resources\\.db\\.patch_(3|12) at .*: (as checked before|downloaded whole)' <<<\"\$(sed -n '/2. building the server data/,/2. building the ZIP/p' <<<\"\$1\")\"" _ "$out"
 check "release: ... says it all, and ends 0" bash -c "grep -q 'done     the PR merged (a merge commit): main has REVISION 12' <<<\"\$1\" && ! grep -q 'NOT COMPLETE' <<<\"\$1\"" _ "$out"
@@ -1557,7 +1557,7 @@ expect_refused "release: a change of what a match computes needs the server buil
 # ZIP being another; then the tests below release 13 anew, as if that
 # deploy had never reached players.
 touch "$T/build-zip-other"
-run yes --minutes 2 --label other || true
+run --minutes 2 --label other || true
 rm "$T/build-zip-other"
 check "release: a revision that went out is said in the preflight" has "$out" "note     revision 13 went out before (srp came up on its files: release-rev13-"
 check "release: ... and stops after its build, its ZIP being another" has "$out" "revision 13 went out before with another ZIP (sha256 [0-9a-f]\{64\}, release-rev13-.*--revision 14"
@@ -1584,7 +1584,7 @@ running_before=$(cat "$T/docker/running")
 mkdir -p "$T/item-tables"
 printf 'item\tweight_kg\nitem_a\t2.5\n' >"$T/item-tables/equipment.tsv"
 cd "$T"
-SKHID_TEST_ITEM_TABLES_SHOWN=2 run yes --resources r13/resources.db.patch_13 --minutes 2 --label b || fail "release.sh --resources: $out"
+SKHID_TEST_ITEM_TABLES_SHOWN=2 run --resources r13/resources.db.patch_13 --minutes 2 --label b || fail "release.sh --resources: $out"
 cd - >/dev/null
 check "release --resources (a relative path): rebuilds the site's pages with the new patch, in a worktree of the commit" bash -c \
     "test \"\$(grep -c . $T/build-site.args)\" = 1 && grep -q -- '^--tree $T/tmp/skhid-release\.[^ ]*/site --with $T/r13/resources.db.patch_13\$' $T/build-site.args"
@@ -1655,7 +1655,7 @@ expect_refused "release: needs a git user (the record's tag and commit)" "has no
     env GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null "$here/release.sh"
 # The bots' data: the folder not set, a file missing, of another size, of
 # the same size and other bytes: each a problem of the preflight (the release
-# stops before the go); --no-bot-data leaves it all out, loudly.
+# stops before maintenance); --no-bot-data leaves it all out, loudly.
 expect_refused "release: the bots' data folder not set" "SKHID_BOT_DATA is not set in $T/changed-" \
     env SKHID_RELEASE_ENV="$(changed_env "/^SKHID_BOT_DATA=/d")" "$here/release.sh"
 expect_refused "release: the bots' data folder is not a folder" "SKHID_BOT_DATA: $T/nowhere is not a folder" \
@@ -1683,7 +1683,7 @@ git -C "$T/repo" tag -a 026g-rev14 -m "left by a run" HEAD
 expect_refused "release: a tag of its revision left here" "a tag 026g-rev14 is in $T/repo, not on origin" "$here/release.sh"
 git -C "$T/repo" tag -d 026g-rev14 >/dev/null
 # The built maps: refused in step 2 (the keys need the server data it
-# builds), before the go: here, where the preflight passes (the git user
+# builds), before maintenance: here, where the preflight passes (the git user
 # is back).
 touch "$T/built-missing"
 : >"$T/state/admin.log"
@@ -1705,31 +1705,31 @@ expect_refused "release: a quick build's patch (build-content without --full, QU
     "$here/release.sh" --resources "$T/r14q/resources.db.patch_14"
 expect_refused "upload-patch: a quick build's patch too: rebuild with --full" \
     "is a quick build.*build it again with release/build-content 14 --full" "$here/upload-patch" "$T/r14q/resources.db.patch_14"
-# A stop before the go (the ZIP's build fails) after the patch was
+# A stop before maintenance (the ZIP's build fails) after the patch was
 # published: its row goes from the list (no server offered it); the file
 # stays, unlisted, and a run with the same --resources takes it as it is.
 list_before=$(cat "$T/patches.tsv")
 touch "$T/build-zip-fails"
-run yes --resources "$T/r14/resources.db.patch_14" --minutes 2 --label pub || true
-check "release --resources: a stop before the go, the patch published" bash -c \
+run --resources "$T/r14/resources.db.patch_14" --minutes 2 --label pub || true
+check "release --resources: a stop before maintenance, the patch published" bash -c \
     "grep -q '2. publishing resources.db.patch_14' <<<\"\$1\" && grep -q 'STOPPED before the swap' <<<\"\$1\"" _ "$out"
 check "release --resources: ... its row out of the list again" test "$(cat "$T/patches.tsv")" = "$list_before"
-check "release --resources: ... says so" has "$out" "resources.db.patch_14: its row is out of .* again (stopped before the go, never offered)"
+check "release --resources: ... says so" has "$out" "resources.db.patch_14: its row is out of .* again (stopped during staging, never offered)"
 check "release --resources: ... the file it uploaded stays" cmp -s "$T/r14/resources.db.patch_14" "$T/patches/resources.db.patch_14"
 check "release --resources: ... says so too" has "$out" "resources.db.patch_14: the file stays on .*, unlisted (never offered)"
 check "release --resources: ... nothing planned" test -z "$(admin_log)"
-run yes --resources "$T/r14/resources.db.patch_14" --minutes 2 --label pub2 || true
+run --resources "$T/r14/resources.db.patch_14" --minutes 2 --label pub2 || true
 check "release --resources: a run with the same bytes takes the kept file as it is" has "$out" "on .* already, these same bytes, not in .*: taken as it is"
 check "release --resources: ... its row out of the list again at its stop" \
     test "$(cat "$T/patches.tsv")" = "$list_before"
 check "release --resources: ... the file kept" cmp -s "$T/r14/resources.db.patch_14" "$T/patches/resources.db.patch_14"
 printf 'other bytes' >"$T/patches/resources.db.patch_14"
-run yes --resources "$T/r14/resources.db.patch_14" --minutes 2 --label pub3 || true
+run --resources "$T/r14/resources.db.patch_14" --minutes 2 --label pub3 || true
 rm "$T/build-zip-fails"
 check "release --resources: a kept file of other bytes, never listed or offered, is replaced" bash -c \
     "grep -q 'never listed or offered (a stopped run.s): replaced at the publish' <<<\"\$1\"" _ "$out"
 check "release --resources: ... by these bytes" cmp -s "$T/r14/resources.db.patch_14" "$T/patches/resources.db.patch_14"
-run quiet --dry-run --resources "$T/r14/resources.db.patch_14" --minutes 2 || true
+run --dry-run --resources "$T/r14/resources.db.patch_14" --minutes 2 || true
 check "release --resources: the same --resources again: taken as it is" has "$out" \
     "--resources: on .* already, these same bytes, not in .*: taken as it is"
 check "release --resources: ... no problem about it" bash -c "! grep -q 'problem.*resources.db.patch_14\|MISSING.*patch_14' <<<\"\$1\"" _ "$out"
@@ -1749,7 +1749,7 @@ list_before=$(cat "$T/patches.tsv")
 : >"$T/state/admin.log"
 args_before=$(wc -l <"$T/args")
 touch "$T/selftest-fails"
-run yes --resources "$T/r14/resources.db.patch_14" --minutes 2 --label stp && fail "release.sh, a failed self-test: ran ($out)"
+run --resources "$T/r14/resources.db.patch_14" --minutes 2 --label stp && fail "release.sh, a failed self-test: ran ($out)"
 check "release --resources: a failed check of the exe patches' self-test stops the run" has "$out" \
     "the exe patches' self-test failed: 1 check(s), the first: the default build: nothing of the original aims inside"
 check "release --resources: ... in the preflight: no lock taken, nothing published or planned" bash -c \
@@ -1758,15 +1758,15 @@ check "release --resources: ... the patch never uploaded, the list as it was" ba
     "test ! -e $T/patches/resources.db.patch_14 && test \"\$(cat $T/patches.tsv)\" = \"\$1\"" _ "$list_before"
 check "release --resources: ... no worktree of the self-test left" bash -c "! git -C $T/repo worktree list | grep -q /selftest-src"
 # The dry run runs it too (local, it writes nothing) and reports a failure.
-run quiet --dry-run --resources "$T/r14/resources.db.patch_14" --minutes 2 && fail "release.sh --dry-run, a failed self-test: no problem ($out)"
+run --dry-run --resources "$T/r14/resources.db.patch_14" --minutes 2 && fail "release.sh --dry-run, a failed self-test: no problem ($out)"
 rm "$T/selftest-fails"
 check "release --dry-run: runs the exe patches' self-test and reports its failure as a problem" bash -c \
     "grep -q \"MISSING  the exe patches' self-test failed: 1 check(s), the first: the default build\" <<<\"\$1\" && grep -q '\\[dry run\\]    the exe patches. self-test: failed' <<<\"\$1\" && grep -q 'dry run: preflight found [0-9]* problem(s) (above): a real run would stop before the lock' <<<\"\$1\"" _ "$out"
 check "release --dry-run: ... and goes on to show the rest" has "$out" "dry run: nothing was planned, uploaded or changed"
 check "release --dry-run: ... no worktree of it left" bash -c "! git -C $T/repo worktree list | grep -q /selftest-src"
-run quiet --dry-run --resources "$T/r14/resources.db.patch_14" --minutes 2 || fail "release.sh --dry-run: $out"
+run --dry-run --resources "$T/r14/resources.db.patch_14" --minutes 2 || fail "release.sh --dry-run: $out"
 check "release --dry-run: a passing self-test is said" has "$out" \
-    "^\[dry run\]    the exe patches' self-test: passed (all checks passed); a real run checks here, before the go, that its arena is the one build-zip shipped"
+    "^\[dry run\]    the exe patches' self-test: passed (all checks passed); a real run checks here, before maintenance, that its arena is the one build-zip shipped"
 
 # No world check (the owner, 2026-11-27): not in the preflight, not in step
 # 2, not even with build-content's server game data beside --resources (of
@@ -1782,14 +1782,14 @@ done <"$T/patches.tsv"
 mkdir -p "$T/worlds-given"
 cp "$T/volume/recordings/rec026g_20261107-000001_00000001.srprec" "$T/worlds-given/"
 args_before=$(wc -l <"$T/args")
-run quiet --dry-run --resources "$T/r14/resources.db.patch_14" --minutes 2 --worlds "$T/worlds-given" ||
+run --dry-run --resources "$T/r14/resources.db.patch_14" --minutes 2 --worlds "$T/worlds-given" ||
     fail "release.sh --dry-run --worlds, build-content's server data: $out"
 check "release: runs no world check (preflight, step 2), build-content's server data beside --resources and --worlds given: srp-world-check not called, no recording read off the host" bash -c \
     "! grep -v '^  WARNING  --worlds ' <<<\"\$1\" | grep -qi 'world check' && test ! -s $T/world-check.args && ! tail -n +$((args_before + 1)) $T/args | grep -q recordings" _ "$out"
 check "release --worlds: deprecated: taken, said as a warning in the preflight, and ignored" has "$out" \
     "^  WARNING  --worlds $T/worlds-given: ignored, the release runs no world check any more (the owner, 2026-11-27); worlds are checked at the PR (tools/check world-check and world-drift"
 rm "$T/r14/server-game-data.db"
-expect_refused "release: --yes needs --i-know" "goes with --i-know" "$here/release.sh" --yes
+expect_refused "release: obsolete confirmation flag is refused" "unknown argument --yes" "$here/release.sh" --yes
 touch "$T/ssh-fails-live"
 expect_refused "release: says the live host cannot be reached" "ssh to the live host (live through jump) fails" "$here/release.sh"
 rm "$T/ssh-fails-live"
@@ -1828,7 +1828,7 @@ check "release: ... and published nothing" test ! -e "$T/patches/resources.db.pa
 # its preflight, and a rebuild that fails, or names other patches, stops
 # the run there, before anything players see.
 : >"$T/build-site.args"
-run quiet --dry-run --minutes 2 || fail "release.sh --dry-run, the pages as offered: $out"
+run --dry-run --minutes 2 || fail "release.sh --dry-run, the pages as offered: $out"
 check "release: the site's pages built from the list: not rebuilt" bash -c \
     "grep -q 'the Maps tab: built from the patches this release offers' <<<\"\$1\" && grep -q 'the calculator: built from the patches this release offers' <<<\"\$1\" && test ! -s $T/build-site.args" _ "$out"
 # Skhid-get.bat committed: the preflight makes it again from the commit's
@@ -1847,11 +1847,11 @@ python3 -I "$here/build_torrent.py" bootstrap --torrent "$T/repo/release/bootstr
     --file game/binaries/x86/updater_skhid.exe "$G/updater_skhid.exe" --list "$G/rows" --body "$here/bootstrap.ps1" \
     --out "$T/repo/srp-026g/servers/web-server/bootstrap/Skhid-get.bat" >/dev/null
 commit "Skhid-get.bat"
-run quiet --dry-run --minutes 2 || true
+run --dry-run --minutes 2 || true
 check "release: the committed Skhid-get.bat is what its pins and body make" has "$out" "Skhid-get.bat: what release/bootstrap.torrent"
 echo 'rem changed by hand' >>"$T/repo/srp-026g/servers/web-server/bootstrap/Skhid-get.bat"
 commit "Skhid-get.bat by hand"
-run quiet --dry-run --minutes 2 || true
+run --dry-run --minutes 2 || true
 check "release: ... one that is not stops the preflight" has "$out" "Skhid-get.bat of the commit to build is not what its pins"
 git_t -C "$T/repo" rm -q release/bootstrap.tsv release/bootstrap.ps1 release/bootstrap.torrent srp-026g/servers/web-server/bootstrap/Skhid-get.bat
 commit "no Skhid-get.bat"
@@ -1888,7 +1888,7 @@ sed -i 's/^pub const GRID_ALGO: u32 = 3;$/pub const GRID_ALGO: u32 = 2;/' "$T/li
 before=$(tree)
 : >"$T/build-site.args"
 published_before=$(ls "$T/patches")
-run quiet --dry-run --resources "$T/r14/resources.db.patch_14" --minutes 2 || fail "release.sh --dry-run: $out"
+run --dry-run --resources "$T/r14/resources.db.patch_14" --minutes 2 || fail "release.sh --dry-run: $out"
 check "release --dry-run: no file changes on the live host" test "$(tree)" = "$before"
 check "release --dry-run: no patch is published" test "$(ls "$T/patches")" = "$published_before"
 check "release --dry-run: no row is added" test "$(rows "$T/patches.tsv")" = "resources.db.patch_3 resources.db.patch_12 resources.db.patch_13"
@@ -1916,7 +1916,7 @@ check "release --dry-run: ... and shows step 2 checking them with the new data" 
 sed -i 's/^pub const GRID_ALGO: u32 = 2;$/pub const GRID_ALGO: u32 = 3;/' "$T/live/crates/mapdata/src/lib.rs"
 before=$(tree)
 : >"$T/build-site.args"
-run quiet --dry-run --resources "$T/r14/resources.db.patch_14" --server-code no --minutes 2 && fail "release.sh --dry-run --server-code no: no problem ($out)"
+run --dry-run --resources "$T/r14/resources.db.patch_14" --server-code no --minutes 2 && fail "release.sh --dry-run --server-code no: no problem ($out)"
 check "release --dry-run --server-code no: refused as a real run is, the pages to rebuild" bash -c \
     "grep -q 'MISSING  the Maps tab and the calculator are rebuilt by this release, and --server-code no builds no server code' <<<\"\$1\" && grep -q 'a real run would stop before the lock' <<<\"\$1\" && test ! -s $T/build-site.args" _ "$out"
 git_t -C "$T/repo" rm -q -r "$src/servers/web-server"
@@ -2042,7 +2042,7 @@ rm -f "$T/cache/skhid-release/patch-urls.checked"
 : >"$T/mirror.log"
 export SKHID_RELEASE_ENV
 SKHID_RELEASE_ENV=$(changed_env "s|^SKHID_PATCH_LIST=.*|SKHID_PATCH_LIST=$T/mirrored.tsv|")
-run quiet --dry-run --minutes 2 || fail "release.sh --dry-run, mirrors: $out"
+run --dry-run --minutes 2 || fail "release.sh --dry-run, mirrors: $out"
 check "release: checks every URL of the list" has "$out" \
     "the offered-patch list: 2 patch(es), each on the patches server (patches) with its sha256, and its 4 URL(s) giving it"
 check "release: ... each mirror downloaded whole the first time" \
@@ -2051,27 +2051,27 @@ check "release: ... and kept in the cache" test "$(grep -c " $M/" "$T/cache/skhi
 check "release: shows the mirrors /patches will offer" has "$out" \
     "  patch_3 $sha3 $P/resources.db.patch_3 $M/hop/5/resources.db.patch_3 $M/files/resources.db.patch_3"
 : >"$T/mirror.log"
-run quiet --dry-run --minutes 2 || fail "release.sh --dry-run, mirrors again: $out"
+run --dry-run --minutes 2 || fail "release.sh --dry-run, mirrors again: $out"
 check "release: the next run asks the mirrors for their first bytes only" \
     bash -c "test -s $T/mirror.log && ! grep -v ' bytes=0-12\$' $T/mirror.log"
 mv "$T/mirror/resources.db.patch_3" "$T/mirror/kept_3"
-run quiet --dry-run --minutes 2 || true
+run --dry-run --minutes 2 || true
 check "release: a mirror that no longer gives the patch is a warning" has "$out" \
     "  WARNING  resources.db.patch_3: $M/files/resources.db.patch_3 answers 404 now (it gave the file before)"
 # Replaced since by a file of another size that starts as a patch does:
 # seen by the size the answer gives, a 200's Content-Length or a 206's
 # Content-Range.
 head -c $((size3 - 1)) "$T/mirror/kept_3" >"$T/mirror/resources.db.patch_3"
-run quiet --dry-run --minutes 2 || true
+run --dry-run --minutes 2 || true
 check "release: a mirror whose file is now of another size is a warning (200)" has "$out" \
     "  WARNING  resources.db.patch_3: $M/files/resources.db.patch_3 says the file is $((size3 - 1)) bytes now, not $size3 (it gave the file before)"
 touch "$T/mirror.ranges"
-run quiet --dry-run --minutes 2 || true
+run --dry-run --minutes 2 || true
 check "release: a mirror whose file is now of another size is a warning (206)" has "$out" \
     "  WARNING  resources.db.patch_3: $M/files/resources.db.patch_3 says the file is $((size3 - 1)) bytes now, not $size3 (it gave the file before)"
 mv "$T/mirror/kept_3" "$T/mirror/resources.db.patch_3"
 : >"$T/mirror.log"
-run quiet --dry-run --minutes 2 || fail "release.sh --dry-run, mirrors with ranges: $out"
+run --dry-run --minutes 2 || fail "release.sh --dry-run, mirrors with ranges: $out"
 check "release: a mirror that answers its first bytes with a 206 of the row's size is good" has "$out" \
     "the offered-patch list: 2 patch(es), each on the patches server (patches) with its sha256, and its 4 URL(s) giving it"
 check "release: ... asked for its first bytes only" \
@@ -2080,7 +2080,7 @@ rm -f "$T/mirror.ranges"
 printf 'resources.db.patch_3\t%s\t%s\t%s %s\nresources.db.patch_12\t%s\t%s\t%s\n' "$sha3" "$size3" "$P/resources.db.patch_3" \
     "$M/page/resources.db.patch_3" "$sha12" "$(stat -c %s "$T/r12/resources.db.patch_12")" "$P/resources.db.patch_12" >"$T/page.tsv"
 SKHID_RELEASE_ENV=$(changed_env "s|^SKHID_PATCH_LIST=.*|SKHID_PATCH_LIST=$T/page.tsv|")
-run quiet --dry-run --minutes 2 || true
+run --dry-run --minutes 2 || true
 check "release: a mirror that is a web page is a problem" has "$out" \
     "resources.db.patch_3: $M/page/resources.db.patch_3 answers with a web page"
 SKHID_RELEASE_ENV=$T/release.env
@@ -2088,15 +2088,15 @@ SKHID_RELEASE_ENV=$T/release.env
 # A failure before the swap: the build of the image here stops before
 # anything is written on the host; its load there, after the tag moved.
 touch "$T/build-fails"
-run yes --minutes 2 --label c || true
+run --minutes 2 --label c || true
 rm "$T/build-fails"
 check "release: a failed build here stops before the swap" has "$out" "STOPPED before the swap"
 check "release: ... with no image tagged or loaded on the host" bash -c "! grep -qE '^docker (tag|load)' $T/log"
 touch "$T/load-fails"
-run yes --minutes 2 --label c || true
+run --minutes 2 --label c || true
 rm "$T/load-fails"
 check "release: a failed load stops before the swap" has "$out" "STOPPED before the swap"
-check "release: ... before the go: plans no maintenance" test -z "$(admin_log)" -a ! -e "$T/state/maint"
+check "release: ... before maintenance: plans no maintenance" test -z "$(admin_log)" -a ! -e "$T/state/maint"
 check "release: ... removes the staged files" nothing_staged
 check "release: ... puts the image tag back" grep -q "docker tag $(cat "$T/docker/running") srp-026g:latest" "$T/log"
 check "release: ... srp-026g:latest is the running image" test "$(cat "$T/docker/latest")" = "$(cat "$T/docker/running")"
@@ -2109,11 +2109,11 @@ check "release: ... no PR" bash -c "! grep -q record-rev14 $T/gh.log"
 # after the swap (where the record would go without them).
 : >"$T/state/admin.log"
 touch "$T/item-tables-panics"
-run yes --minutes 2 --label it || true
+run --minutes 2 --label it || true
 rm "$T/item-tables-panics"
 check "release: the item tables' tool failing on the server data stops before the swap" bash -c \
     "grep -q 'the item tables (srp-item-tables) of .*server-game-data.db: thread .main. panicked' <<<\"\$1\" && grep -q 'STOPPED before the swap' <<<\"\$1\"" _ "$out"
-check "release: ... before the go: plans no maintenance" test -z "$(admin_log)"
+check "release: ... before maintenance: plans no maintenance" test -z "$(admin_log)"
 check "release: ... stages nothing" nothing_staged
 check "release: ... leaves the live files as they were" test "$(tree)" = "$before"
 check "release: ... and makes no record" no_record 14
@@ -2123,7 +2123,7 @@ check "release: ... and makes no record" no_record 14
 : >"$T/state/admin.log"
 args_before=$(wc -l <"$T/args")
 touch "$T/selftest-fails"
-run yes --minutes 2 --label st || true
+run --minutes 2 --label st || true
 rm "$T/selftest-fails"
 check "release: a failed check of the exe patches' self-test stops the run" has "$out" \
     "the exe patches' self-test failed: 1 check(s), the first: the default build: nothing of the original aims inside"
@@ -2135,94 +2135,56 @@ check "release: ... leaves the live files as they were" test "$(tree)" = "$befor
 check "release: ... and makes no record" no_record 14
 
 # A stop while the self-test runs (in the background, from the preflight to
-# the go): the item tables' tool failing in step 2; the self-test killed,
+# maintenance): the item tables' tool failing in step 2; the self-test killed,
 # its whole process group.
 : >"$T/state/admin.log"
 rm -f "$T/selftest.pids"
 touch "$T/selftest-hangs" "$T/item-tables-panics"
-run yes --minutes 2 --label sh || true
+run --minutes 2 --label sh || true
 rm "$T/selftest-hangs" "$T/item-tables-panics"
 check "release: a stop while the self-test runs stops before the swap" bash -c \
     "grep -q 'the item tables (srp-item-tables)' <<<\"\$1\" && grep -q 'STOPPED before the swap' <<<\"\$1\"" _ "$out"
 check "release: ... kills the self-test and what it started" bash -c \
     "read -r a b <$T/selftest.pids && ! kill -0 \$a 2>/dev/null && ! kill -0 \$b 2>/dev/null"
-check "release: ... before the go: plans no maintenance" test -z "$(admin_log)"
+check "release: ... before maintenance: plans no maintenance" test -z "$(admin_log)"
 check "release: ... stages nothing" nothing_staged
-
-# A no at the question before the swap.
-: >"$T/state/admin.log"
-run no --minutes 1 --label g || true
-check "release: a no at the swap cancels the maintenance" test "$(admin_log)" = "plan 1 cancel"
-check "release: ... swaps nothing" has "$out" "nothing was swapped"
-check "release: ... removes the staged files" nothing_staged
-check "release: ... leaves the live files as they were" test "$(tree)" = "$before"
-
-# No answer at the question before the swap.
-: >"$T/state/admin.log"
-SKHID_SWAP_ANSWER_MINUTES=2 run wait --minutes 1 --label h || true
-check "release: no answer at the swap is a no" has "$out" "no answer in 2 min is a no"
-check "release: ... swaps nothing" has "$out" "nothing was swapped"
-check "release: ... cancels the maintenance" test "$(admin_log)" = "plan 1 cancel"
-check "release: ... leaves the live files as they were" test "$(tree)" = "$before"
 
 # While it waits for the planned time it looks at /api/stats every quarter
 # of a minute: once "matches":0 has held 30 s (the plan's margin), the swap
 # comes at once, before the planned time; a match running to the planned
-# time is waited for as before. A minute is 4 s here (the 30 s 2 s); the no
-# at the y/N ends each run before anything is swapped.
+# time is waited for as before. A minute is 4 s here (the 30 s 2 s).
+# Nothing is asked: the swap follows; srp makes no backup at its start, so
+# each run is rolled back (as below) and the next one starts as this one.
 : >"$T/state/admin.log"
+touch "$T/no-backup"
 printf '1\n1\n0\n' >"$T/state/matches"
-SKHID_TEST_SECONDS_PER_MINUTE=4 run no --minutes 10 --label early || true
+SKHID_TEST_SECONDS_PER_MINUTE=4 run --minutes 10 --label early || true
 rm -f "$T/state/matches"
 check "release: no match for 30 s before the planned time: the swap at once" bash -c \
     "grep -qE '\\] 5. no match has run for 30 s: swapping now, [0-9]+ min before the planned time\$' <<<\"\$1\"" _ "$out"
-check "release: ... its y/N before the planned time" bash -c \
-    "grep -E '5. no match is running\$' <<<\"\$1\" | grep -q ' to the planned time\\]'" _ "$out"
+check "release: ... the swap before the planned time, nothing asked" bash -c \
+    "grep -E '5. the swap\$' <<<\"\$1\" | grep -q ' to the planned time\\]' && ! grep -q 'Go ahead' <<<\"\$1\"" _ "$out"
 check "release: ... without waiting for the launcher page to say down" bash -c \
     "! grep -q 'still says' <<<\"\$1\"" _ "$out"
-check "release: ... the no cancels the maintenance" test "$(admin_log)" = "plan 10 cancel"
-check "release: ... swaps nothing" has "$out" "nothing was swapped"
-check "release: ... leaves the live files as they were" test "$(tree)" = "$before"
+check "release: ... shows the staged changes before maintenance" in_order "$out" \
+    '^On the live host now:$' '4. planning the maintenance'
+check "release: ... (then rolled back: srp made no backup)" has "$out" "rolled back: srp26"
 : >"$T/state/admin.log"
 { for _ in $(seq 25); do echo 1; done; echo 0; } >"$T/state/matches"
-SKHID_TEST_SECONDS_PER_MINUTE=4 run no --minutes 5 --label latem || true
-rm -f "$T/state/matches"
+SKHID_TEST_SECONDS_PER_MINUTE=4 run --minutes 5 --label latem || true
+rm -f "$T/state/matches" "$T/no-backup"
 check "release: a match running to the planned time: no early swap" bash -c \
     "! grep -q 'swapping now' <<<\"\$1\" && grep -q '5. waiting for the planned time (.*): 1 match(es) running' <<<\"\$1\"" _ "$out"
-check "release: ... waited for after the planned time, then the y/N" bash -c \
-    "grep -q 'past the planned time\\] 5. 1 match(es) still running; waiting' <<<\"\$1\" && grep -E '5. no match is running\$' <<<\"\$1\" | grep -q ' past the planned time\\]'" _ "$out"
-check "release: ... the no cancels the maintenance" test "$(admin_log)" = "plan 5 cancel"
-check "release: ... leaves the live files as they were" test "$(tree)" = "$before"
-
-# The swap file answers the question before the swap without a terminal
-# (stdin at its end); one made before the question is no answer (removed as
-# it is asked). srp then makes no backup: rolled back (as below).
-: >"$T/state/admin.log"
-touch "$T/no-backup"
-setsid -w "$here/release.sh" --minutes 1 --label s >"$T/s.out" 2>&1 </dev/null &
-s_pid=$!
-for _ in $(seq 600); do [[ -n $(folder '*' s) ]] && break; sleep 0.1; done
-swap_file=$T/cache/skhid-release/swap-$(basename "$(folder '*' s)")
-touch "$swap_file"
-for _ in $(seq 600); do grep -q '^Swap: answer y here' "$T/s.out" && break; sleep 0.1; done
-check "release: the question before the swap names its swap file, beside the go file" grep -qxF "Swap: answer y here, or run: touch $swap_file" "$T/s.out"
-check "release: ... one made before the question is removed" test ! -e "$swap_file"
-sleep 3
-check "release: ... and is no answer" bash -c "! grep -q '5. the swap' $T/s.out"
-touch "$swap_file"
-wait "$s_pid" || true
-rm "$T/no-backup"
-printf '%s\n' "$(cat "$T/s.out")" >>"$T/outputs"
-check "release: ... the swap file made then answers it: swapped" bash -c "grep -qxF 'swap: $swap_file' $T/s.out && grep -q '5. the swap' $T/s.out"
-check "release: ... and is taken away" test ! -e "$swap_file"
-check "release: ... (then rolled back: srp made no backup)" grep -q "rolled back: srp26" "$T/s.out"
+check "release: ... waited for after the planned time, then the swap" bash -c \
+    "grep -q 'past the planned time\\] 5. 1 match(es) still running; waiting' <<<\"\$1\" && grep -E '5. the swap\$' <<<\"\$1\" | grep -q ' past the planned time\\]'" _ "$out"
+check "release: ... (then rolled back: srp made no backup)" has "$out" "rolled back: srp26"
 
 # srp makes no backup at its start (it never opened srp.db): the release does
 # not go on without it, and the rollback keeps srp.db as it is.
 : >"$T/state/admin.log"
 touch "$T/no-backup"
 lines_before=$(grep -c . "$T/volume/srp.db")
-run yes --minutes 1 --label k || true
+run --minutes 1 --label k || true
 rm "$T/no-backup"
 check "release: no new backup of srp.db, no release" has "$out" "srp made no backup of srp.db at its start"
 check "release: ... rolled back" has "$out" "rolled back: srp26"
@@ -2240,7 +2202,7 @@ rm -f "$T"/live/release-rev14-*/served
 : >"$T/state/admin.log"
 echo 1000 >"$T/state/busy"
 before=$(tree)
-SKHID_MATCH_WAIT_MINUTES=2 run yes --minutes 1 --label e || true
+SKHID_MATCH_WAIT_MINUTES=2 run --minutes 1 --label e || true
 check "release: a match still running stops it" has "$out" "match(es) still running 2 min after the planned time"
 check "release: ... cancels the maintenance" test "$(admin_log)" = "plan 1 cancel"
 check "release: ... removes the staged files" nothing_staged
@@ -2255,7 +2217,7 @@ echo "ERROR srp: SRP_MIN_PATCH_REVISION is 13, below resources.db.patch_14 of /s
 running_before=$(cat "$T/docker/running")
 data_before=$(sha256sum <"$T/live/download/server-game-data.db")
 starts=$(cat "$T/docker/starts")
-run yes --resources "$T/r14/resources.db.patch_14" --minutes 1 --label f || true
+run --resources "$T/r14/resources.db.patch_14" --minutes 1 --label f || true
 rm -f "$T/refuse-start"
 check "release: srp refusing to start fails the release" has "$out" "srp26 is not up: restarting"
 check "release: ... shows why, from srp's log" has "$out" "srp refused to start:"
@@ -2280,7 +2242,7 @@ check "release: ... and no record (a rolled-back release leaves none)" no_record
 : >"$T/state/admin.log"
 echo "ERROR srp: cannot load the 0.26g accounts: the kept accounts name what the server's game data (x) lacks; item 99" >"$T/refuse-start"
 starts=$(cat "$T/docker/starts")
-run yes --minutes 1 --label m || true
+run --minutes 1 --label m || true
 rm -f "$T/refuse-start"
 check "release: a refusal after srp.db was opened rolls back too" has "$out" "rolled back: srp26"
 check "release: ... with srp's backup of that start" has "$out" "srp.db: as it was before the release (srp-[0-9]*.db)"
@@ -2295,7 +2257,7 @@ echo '{"routes": 2}' >"$T/bot-data/bot-routes/routes-t.json"
 out=$("$here/bot-data" add --replace "$T/bot-data" mapdata/bot-routes.json=bot-routes/routes-t.json 2>&1) || fail "bot-data add --replace: $out"
 check "bot-data add --replace: the row is changed" has "$out" "replaced mapdata/bot-routes.json (was sha256 "
 echo "ERROR srp: cannot load the 0.26g accounts: the kept accounts name what the server's game data (x) lacks; item 99" >"$T/refuse-start"
-run yes --minutes 1 --label n || true
+run --minutes 1 --label n || true
 rm -f "$T/refuse-start"
 check "release: a changed bots' data file is the one to put in" has "$out" "1 to put in .* at the swap"
 check "release: ... named, with the volume's sha256 and the list's" has "$out" "mapdata/bot-routes.json: in the volume sha256 [0-9a-f]*…, the list says"
@@ -2308,7 +2270,7 @@ check "release: ... said by the rollback" has "$out" "bot data: the files of the
 # /api/stats is asked every quarter of a minute while it waits for it.
 : >"$T/state/admin.log"
 echo 12 >"$T/state/busy"
-run yes --minutes 1 --label d || fail "release.sh with a match: $out"
+run --minutes 1 --label d || fail "release.sh with a match: $out"
 rm -f "$T/state/busy"
 check "release: waits while a match runs" has "$out" "1 match(es) still running; waiting"
 check "release: ... then releases" cmp -s "$T/work/r14.zip" "$T/live/download/Survarium-0.26g-srp-files.zip"
@@ -2333,10 +2295,10 @@ check "rollback --keep-db: the folder says rolled-back" grep -qx rolled-back "$(
 expect_refused "release after a rollback: main's REVISION says 14 went out" "main's REVISION 14 says revision 14 went out already, and the live exe says 13 .*--revision 15" "$here/release.sh"
 expect_refused "release after a rollback: ... and it went out (its folder says served)" "revision 14 went out before (srp came up on its files: release-rev14-[0-9-]*-[a-z]* .*--revision 15)" "$here/release.sh"
 expect_refused "release after a rollback: ... and its record is on origin" "the record of revision 14 is on origin already: refs/heads/release/record-rev14 refs/tags/026g-rev14" "$here/release.sh"
-run quiet --dry-run --revision 15 --minutes 1 || fail "release.sh --revision 15 --dry-run: $out"
+run --dry-run --revision 15 --minutes 1 || fail "release.sh --revision 15 --dry-run: $out"
 check "release --revision 15 after the rollback: accepted (the dry run)" has "$out" "the release: revision 13 -> 15 to the live server"
 check "release --dry-run: prints the record it would make" has "$out" '^\[dry run\] 7. once it went out, the record: git tag -a 026g-rev15'
-run quiet --dry-run --revision 15 --minutes 1 --no-selftest || fail "release.sh --no-selftest --dry-run: $out"
+run --dry-run --revision 15 --minutes 1 --no-selftest || fail "release.sh --no-selftest --dry-run: $out"
 check "release --no-selftest --dry-run: says it, in the preflight, the plan and step 2" bash -c \
     "grep -q \"WARNING  --no-selftest: the exe patches' self-test is NOT run\" <<<\"\$1\" && grep -q \"the exe patches' self-test: NOT RUN (--no-selftest)\" <<<\"\$1\" && grep -q \"\\[dry run\\]    WARNING no exe patches' self-test\" <<<\"\$1\" && ! grep -q 'self-test.s result' <<<\"\$1\"" _ "$out"
 check "release --dry-run: ... no change of what a match computes, and no exe patch changed: no note" bash -c \
@@ -2345,12 +2307,12 @@ check "release --dry-run: ... no change of what a match computes, and no exe pat
 # a note; marked, the record it would make writes the revision for it.
 echo "the rule" >"$src/client-patches/a_rule_026g.asm"
 commit "an exe patch"
-run quiet --dry-run --revision 15 --minutes 1 || fail "release.sh --revision 15 --dry-run: $out"
+run --dry-run --revision 15 --minutes 1 || fail "release.sh --revision 15 --dry-run: $out"
 check "release --dry-run: an exe patch changed, nothing marked: the note names it" has "$out" \
     "note     the exe's patches changed since 026g-rev14 (a_rule_026g.asm), and no change of what a match computes is marked"
 printf 'next\tthe rule\n' >>"$sim"
 commit "the rule changes what a match computes"
-run quiet --dry-run --revision 15 --minutes 1 || fail "release.sh --revision 15 --dry-run: $out"
+run --dry-run --revision 15 --minutes 1 || fail "release.sh --revision 15 --dry-run: $out"
 check "release --dry-run: marked: no note, the release says so" bash -c \
     "! grep -q 'note     the exe.s patches changed' <<<\"\$1\" && grep -q '^  replays: what a match computes changes (the rule): recordings of games before revision 15 are refused from the swap on' <<<\"\$1\"" _ "$out"
 check "release --dry-run: ... and the record it would make writes 15 for \`next\`" has "$out" \
@@ -2376,7 +2338,7 @@ check "rollback: ... its way back puts the release in place again" bash -c "cmp 
 mkdir -p "$T/p15/gameplay/items" "$T/r15"
 echo "item 15" >"$T/p15/gameplay/items/f.txt"
 "$bin" pack --dir "$T/p15" --out "$T/r15/resources.db.patch_15" >/dev/null
-run quiet --test --dry-run --resources "$T/r15/resources.db.patch_15" || true
+run --test --dry-run --resources "$T/r15/resources.db.patch_15" || true
 check "release --test: its revision is the test exe's + 1" has "$out" "the test exe is revision 14: this release is revision 15"
 check "release --test: no record (the dry run says so)" has "$out" '^\[dry run\] 7. no record (--test: no commit, no tag)'
 check "release --test: compose project srptest" has "$out" "docker compose -p srptest up -d --no-deps --force-recreate srp26"
@@ -2389,11 +2351,11 @@ commit "for 15"
 : >"$T/state/admin.log"
 : >"$T/state/admin-seen.log"
 before=$(tree)
-run quiet --no-maintenance --dry-run || fail "release.sh --no-maintenance --dry-run: $out"
+run --no-maintenance --dry-run || fail "release.sh --no-maintenance --dry-run: $out"
 check "release --no-maintenance --dry-run: the preflight needs no admin page" has "$out" "the admin page: not needed (--no-maintenance)"
 check "release --no-maintenance --dry-run: plans no maintenance" has "$out" "no maintenance planned (--no-maintenance: the admin page is never asked)"
 check "release --no-maintenance --dry-run: ... shows no POST" bash -c "! grep -q 'POST ' <<<\"\$1\"" _ "$out"
-check "release --no-maintenance --dry-run: the swap once \"matches\":0, up to 120 min" has "$out" 'wait for "matches":0 on .*/api/stats (up to 120 min), then y/N'
+check "release --no-maintenance --dry-run: the swap once \"matches\":0, up to 120 min" has "$out" 'wait for "matches":0 on .*/api/stats (up to 120 min), then:'
 check "release --no-maintenance --dry-run: \"matches\":0 once more, right before the stop" bash -c \
     "grep -A3 'matches\":0 once more right before the stop' <<<\"\$1\" | grep -q 'compose stop srp26'" _ "$out"
 check "release --no-maintenance --dry-run: says the lobby reconnects" has "$out" '~30 s "server sync" and reconnect'
@@ -2405,7 +2367,7 @@ expect_refused "release: --match-wait is a number" "match-wait: a whole number" 
 
 # The limit passes with a match still running: a clean stop.
 echo 1000 >"$T/state/busy"
-run yes --no-maintenance --match-wait 2 --label nme || true
+run --no-maintenance --match-wait 2 --label nme || true
 rm -f "$T/state/busy"
 check "release --no-maintenance: a match past --match-wait stops it" has "$out" "match(es) still running after 2 min of waiting (--match-wait): nothing was swapped"
 check "release --no-maintenance: ... removes the staged files" nothing_staged
@@ -2413,15 +2375,15 @@ check "release --no-maintenance: ... its folder says stopped" grep -qx stopped "
 check "release --no-maintenance: ... leaves the live files as they were" test "$(tree)" = "$before"
 check "release --no-maintenance: ... restarts nothing" bash -c "! grep -qE ' (up|stop) ' $T/log"
 check "release --no-maintenance: ... cancels no maintenance (none was planned)" bash -c "! grep -qE '^maintenance: ' <<<\"\$1\"" _ "$out"
-check "release --no-maintenance: ... the clock counts from the go" bash -c "grep -q 'since the go\]' <<<\"\$1\" && ! grep -q 'planned time\]' <<<\"\$1\"" _ "$out"
+check "release --no-maintenance: ... the clock counts from staging" bash -c "grep -q 'since staging\]' <<<\"\$1\" && ! grep -q 'planned time\]' <<<\"\$1\"" _ "$out"
 check "release --no-maintenance: ... frees the lock" test ! -e "$T/lock"
 check "release --no-maintenance: ... asked no admin page" test ! -s "$T/state/admin-seen.log"
 
-# A match, then none, then one begun during the y/N: the check before the
+# A match, then none, then one begun between the two match checks: the check before the
 # stop waits for it, and the stop comes right after a "matches":0.
 printf '1\n1\n0\n2\n0\n' >"$T/state/matches"
 args_before=$(grep -c '' "$T/args")
-run yes --no-maintenance --label nm || fail "release.sh --no-maintenance: $out"
+run --no-maintenance --label nm || fail "release.sh --no-maintenance: $out"
 rm -f "$T/state/matches"
 check "release --no-maintenance: waits while a match runs" has "$out" "1 match(es) still running; waiting"
 check "release --no-maintenance: ... the check before the stop waits for the new one" bash -c \
@@ -2438,7 +2400,7 @@ check "release --no-maintenance: ... asked no admin page" test ! -s "$T/state/ad
 check "release --no-maintenance: ... planned nothing" test ! -s "$T/state/admin.log"
 check "release --no-maintenance: ... frees the lock" test ! -e "$T/lock"
 
-# The default: the go, then at once the maintenance, planned to start 30 s
+# The default: staging, then maintenance, planned to start 30 s
 # after the last running match ends, as /api/stats says
 # (last_match_ends_in), in whole minutes; from an srp without it, the
 # launcher page's "Time left", else a whole match. Then, during the
@@ -2449,45 +2411,36 @@ commit "for 16"
 : >"$T/state/admin-seen.log"
 : >"$T/state/admin-staged.log"
 plan_line() { grep -m1 'plan the maintenance in' <<<"$out" || true; }
-line_of() { grep -n -m1 -- "$2" <<<"$1" | cut -d: -f1; } # <text> <pattern>
-in_order() { # <text> <pattern>...: each found, each after the one before
-    local text=$1 at last=0
-    shift
-    for pattern; do
-        at=$(line_of "$text" "$pattern")
-        [[ -n $at ]] && ((at > last)) || return 1
-        last=$at
-    done
-}
+
 echo 300 >"$T/state/ends-in"
-run quiet --dry-run || fail "release.sh --dry-run, a match ending in 5 min: $out"
+run --dry-run || fail "release.sh --dry-run, a match ending in 5 min: $out"
 check "release: a match ending in 5 min: the maintenance in 6 min" bash -c "grep -q 'in 6 min (now: /api/stats: the last match ends in 5:00 at the latest (last_match_ends_in 300), then 30 s' <<<\"\$1\"" _ "$(plan_line)"
-check "release --dry-run: prints the order: the lock and the staging, the go, the plan, the swap" in_order "$out" \
-    '^\[dry run\] 2. take the release lock' '^\[dry run\] 2. build here' '^\[dry run\] 3. then wait for the go' \
-    '^\[dry run\] 4. right after the go: plan the maintenance' '^\[dry run\] 5. at the planned time' \
+check "release --dry-run: prints the order: the lock and the staging, the plan, the swap" in_order "$out" \
+    '^\[dry run\] 2. take the release lock' '^\[dry run\] 2. build here' '^\[dry run\] 3. report the staged changes' \
+    '^\[dry run\] 4. after staging: plan the maintenance' '^\[dry run\] 5. at the planned time' \
     'docker compose up -d --no-deps --force-recreate srp26'
 echo 299 >"$T/state/ends-in"
-run quiet --dry-run || true
+run --dry-run || true
 check "release: ... 4:59 to the last match's end: 6 too (rounded up)" bash -c "grep -q 'in 6 min' <<<\"\$1\"" _ "$(plan_line)"
 echo 0 >"$T/state/ends-in"
-run quiet --dry-run || true
+run --dry-run || true
 check "release: no match running: 1 min" bash -c "grep -q 'in 1 min (now: /api/stats: no match runs (last_match_ends_in 0), then 30 s' <<<\"\$1\"" _ "$(plan_line)"
 check "release --dry-run: ... shows the POST" has "$out" "tab=maint minutes=1 "
 check "release --dry-run: ... asks the admin page nothing but the preflight's GET" test "$(sort -u "$T/state/admin-seen.log")" = GET
 rm "$T/state/ends-in"
-run quiet --dry-run || true
+run --dry-run || true
 check "release: an srp without last_match_ends_in, \"matches\":0: 1 min, and it says why" bash -c "grep -q 'in 1 min (now: /api/stats has no last_match_ends_in (an srp from before it); \"matches\":0' <<<\"\$1\"" _ "$(plan_line)"
 printf '2\n2\n' >"$T/state/matches"
 printf '5\n9\n' >"$T/state/page-left"
-run quiet --dry-run || true
+run --dry-run || true
 check "release: ... matches running: the launcher page's most \"Time left\" + 1" bash -c "grep -q 'in 10 min (now: /api/stats has no last_match_ends_in .*: 2 match(es), the last ending in <= 9 min, then 30 s' <<<\"\$1\"" _ "$(plan_line)"
 printf '2\n2\n' >"$T/state/matches"
 printf '5\n-\n' >"$T/state/page-left"
-run quiet --dry-run || true
+run --dry-run || true
 check "release: ... one still loading (no time left): a whole match and 30 s, 16 min" bash -c "grep -q 'in 16 min (now: .*(a match with no time left yet (still loading)): a whole match, 15 min, then 30 s' <<<\"\$1\"" _ "$(plan_line)"
 printf '3\n3\n' >"$T/state/matches"
 printf '5\n9\n' >"$T/state/page-left"
-run quiet --dry-run || true
+run --dry-run || true
 check "release: ... the page lists fewer than run: 16 min" bash -c "grep -q 'in 16 min (now: .*(2 time(s) left for 3 match(es))' <<<\"\$1\"" _ "$(plan_line)"
 rm -f "$T/state/matches" "$T/state/page-left"
 check "release --dry-run: none of these planned anything" test ! -s "$T/state/admin.log"
@@ -2498,7 +2451,7 @@ check "release --dry-run: none of these planned anything" test ! -s "$T/state/ad
 expect_refused "release: --end-bot-and-private-matches and --now refused together" "one or the other" \
     "$here/release.sh" --now --end-bot-and-private-matches
 echo 840 >"$T/state/ends-in"
-run quiet --dry-run --end-bot-and-private-matches && fail "release.sh --end-bot-and-private-matches --dry-run, an older srp: ended 0"
+run --dry-run --end-bot-and-private-matches && fail "release.sh --end-bot-and-private-matches --dry-run, an older srp: ended 0"
 check "release --end-bot-and-private-matches: an srp without the normal matches' fields is a preflight problem" has "$out" \
     "MISSING  --end-bot-and-private-matches: .*/api/stats does not tell the normal matches apart (no normal_matches and last_normal_match_ends_in: its srp is from before them)"
 check "release --end-bot-and-private-matches: ... a real run would stop before the lock" has "$out" "a real run would stop before the lock"
@@ -2506,7 +2459,7 @@ check "release --end-bot-and-private-matches: ... a real run would stop before t
 # maintenance in 6 min, the swap once "normal_matches":0, the others ended.
 echo 300 >"$T/state/normal-ends-in"
 printf '3 1\n' >"$T/state/matches"
-run quiet --dry-run --end-bot-and-private-matches || fail "release.sh --end-bot-and-private-matches --dry-run: $out"
+run --dry-run --end-bot-and-private-matches || fail "release.sh --end-bot-and-private-matches --dry-run: $out"
 check "release --end-bot-and-private-matches --dry-run: the preflight counts the normal matches" has "$out" \
     "/api/stats: 1 of them normal (the last ends in 5:00 at the latest), 2 against bots or of private rooms"
 check "release --end-bot-and-private-matches --dry-run: the maintenance from the last normal match: 6 min" bash -c \
@@ -2516,17 +2469,16 @@ check "release --end-bot-and-private-matches --dry-run: the swap once \"normal_m
     'the stop ends without results (--end-bot-and-private-matches)' 'compose stop srp26'
 rm -f "$T/state/ends-in" "$T/state/normal-ends-in" "$T/state/matches"
 
-# A stop before the go (build-zip fails): nothing planned.
+# A stop before maintenance (build-zip fails): nothing planned.
 echo 300 >"$T/state/ends-in"
 : >"$T/state/admin-seen.log"
 before=$(tree)
 touch "$T/build-zip-fails"
-run yes --label stop || true
+run --label stop || true
 rm "$T/build-zip-fails"
-check "release: a stop before the go (build-zip failed)" has "$out" "STOPPED before the swap"
+check "release: a stop before maintenance (build-zip failed)" has "$out" "STOPPED before the swap"
 check "release: ... the admin page: the preflight's GET only" test "$(tr '\n' ' ' <"$T/state/admin-seen.log" | sed 's/ $//')" = "GET"
 check "release: ... nothing planned, nothing cancelled" test -z "$(admin_log)" -a ! -e "$T/state/maint"
-check "release: ... no go asked" bash -c "! grep -q 'waiting for the go' <<<\"\$1\"" _ "$out"
 check "release: ... leaves the live files as they were" test "$(tree)" = "$before"
 check "release: ... frees the lock" test ! -e "$T/lock"
 
@@ -2534,14 +2486,14 @@ check "release: ... frees the lock" test ! -e "$T/lock"
 # before the swap, the maintenance cancelled.
 before=$(tree)
 touch "$T/build-zip-stale-required"
-run yes --label stale || true
+run --label stale || true
 rm "$T/build-zip-stale-required"
 offered=$(rows "$T/patches.tsv" | sed 's/resources\.db\.patch_//g')
 check "release: a ZIP whose exe requires fewer patches than offered stops it" has "$out" \
     "its exe requires the patches ${offered% *}, the server data offers $offered: a ZIP is built for its list"
 check "release: ... before the swap" has "$out" "STOPPED before the swap"
 check "release: ... leaves the live files as they were" test "$(tree)" = "$before"
-check "release: ... before the go: nothing planned" test -z "$(admin_log)" -a ! -e "$T/state/maint"
+check "release: ... before maintenance: nothing planned" test -z "$(admin_log)" -a ! -e "$T/state/maint"
 : >"$T/state/admin.log"
 
 # The signals below reach release.sh as a terminal's would. A background job
@@ -2560,7 +2512,7 @@ signalable=(env '--default-signal=INT,TERM,HUP')
 # 20 s, and one that does not well under 10.
 : >"$T/state/admin.log"
 set -m
-SKHID_TEST_SECONDS_PER_MINUTE=80 "${signalable[@]}" "$here/release.sh" --yes --i-know --minutes 3 --label int >"$T/int.out" 2>&1 </dev/null &
+SKHID_TEST_SECONDS_PER_MINUTE=80 "${signalable[@]}" "$here/release.sh" --minutes 3 --label int >"$T/int.out" 2>&1 </dev/null &
 int_pid=$!
 set +m
 for _ in $(seq 300); do
@@ -2584,11 +2536,11 @@ check "release: ... leaves the live files as they were" test "$(tree)" = "$befor
 check "release: ... frees the lock" test ! -e "$T/lock"
 
 # Ctrl-C during the staging (the build of the ZIP), to the whole process
-# group as a terminal sends it: before the go, nothing planned.
+# group as a terminal sends it: before maintenance, nothing planned.
 : >"$T/state/admin.log"
 echo 30 >"$T/build-zip-sleep"
 set -m
-"${signalable[@]}" "$here/release.sh" --yes --i-know --minutes 60 --label stg >"$T/stg.out" 2>&1 </dev/null &
+"${signalable[@]}" "$here/release.sh" --minutes 60 --label stg >"$T/stg.out" 2>&1 </dev/null &
 stg_pid=$!
 set +m
 for _ in $(seq 300); do grep -q '2. building the ZIP' "$T/stg.out" && break; sleep 0.1; done
@@ -2602,7 +2554,7 @@ wait "$stg_pid" 2>/dev/null || true
 rm -f "$T/build-zip-sleep"
 out=$(cat "$T/stg.out")
 printf '%s\n' "$out" >>"$T/outputs"
-check "release: Ctrl-C during the staging, before the go, ends it in a few seconds (${stg_took} s)" test "$stg_took" -le 5
+check "release: Ctrl-C during the staging, before maintenance, ends it in a few seconds (${stg_took} s)" test "$stg_took" -le 5
 check "release: ... it was building, nothing planned" bash -c "grep -q '2. building the ZIP' <<<\"\$1\" && grep -q 'interrupted' <<<\"\$1\" && ! grep -q '4. maintenance planned' <<<\"\$1\"" _ "$out"
 check "release: ... plans and cancels nothing" test -z "$(admin_log)" -a ! -e "$T/state/maint"
 check "release: ... staged nothing (no folder yet)" test -z "$(folder 16 stg)"
@@ -2616,7 +2568,7 @@ for how in hup twice; do
     : >"$T/state/admin.log"
     echo 30 >"$T/build-zip-sleep"
     set -m
-    "${signalable[@]}" "$here/release.sh" --yes --i-know --minutes 60 --label "$how" >"$T/$how.out" 2>&1 </dev/null &
+    "${signalable[@]}" "$here/release.sh" --minutes 60 --label "$how" >"$T/$how.out" 2>&1 </dev/null &
     sig_pid=$!
     set +m
     for _ in $(seq 300); do grep -q '2. building the ZIP' "$T/$how.out" && break; sleep 0.1; done
@@ -2639,72 +2591,16 @@ for how in hup twice; do
     check "release: ... the live files as they were" test "$(tree)" = "$before"
 done
 
-# Without the go given beforehand: it builds and stages, then waits for
-# it, having asked the admin page nothing; the go file lets it plan at
-# once. Then Ctrl-C (the plan is cancelled, the staged files removed, as
-# any stop).
-: >"$T/state/admin.log"
-: >"$T/state/admin-seen.log"
-echo 300 >"$T/state/ends-in"
-set -m
-SKHID_RELEASE_GO='' SKHID_TEST_SECONDS_PER_MINUTE=20 "${signalable[@]}" "$here/release.sh" --yes --i-know --label go >"$T/go.out" 2>&1 </dev/null &
-go_pid=$!
-set +m
-for _ in $(seq 600); do grep -q "waiting for the go" "$T/go.out" && break; sleep 0.1; done
-sleep 3
-check "release: without the go given, it waits for it after the staging" in_order "$(cat "$T/go.out")" \
-    '2. building the ZIP' '2. staging in the release folder' '3. waiting for the go'
-check "release: ... having asked the admin page nothing but the preflight's GET" test "$(cat "$T/state/admin-seen.log")" = GET
-check "release: ... its folder staged, nothing in place" bash -c "grep -qx staging \"\$(find $T/live -maxdepth 1 -name 'release-rev16-*-go')/state\""
-go_file=$(sed -n "s/^Go: answer y here, or run: touch //p" "$T/go.out" | head -n 1)
-check "release: ... names its go file, in the cache" bash -c "[[ \$1 == $T/cache/skhid-release/go-* ]]" _ "$go_file"
-touch "$go_file"
-for _ in $(seq 300); do grep -q "4. planning the maintenance in 6 min" "$T/go.out" && break; sleep 0.1; done
-check "release: ... the go file lets it plan, at once" grep -q "4. planning the maintenance in 6 min" "$T/go.out"
-check "release: ... and it takes the file away" test ! -e "$go_file"
-for _ in $(seq 300); do grep -q "5. waiting for the planned time" "$T/go.out" && break; sleep 0.1; done
-check "release: ... then it waits for the planned time, nothing built during the countdown" in_order "$(cat "$T/go.out")" \
-    '2. staging in the release folder' '^go: ' '4. maintenance planned' '5. waiting for the planned time'
-kill -INT "$go_pid"
-for _ in $(seq 150); do kill -0 "$go_pid" 2>/dev/null || break; sleep 0.1; done
-if kill -0 "$go_pid" 2>/dev/null; then kill -9 "$go_pid"; fi
-wait "$go_pid" 2>/dev/null || true
-printf "%s\n" "$(cat "$T/go.out")" >>"$T/outputs"
-check "release: ... stopped after the go, the plan cancelled" test "$(admin_log)" = "plan 6 cancel" -a ! -e "$T/state/maint"
-check "release: ... the staged files removed" nothing_staged
-check "release: ... frees the lock" test ! -e "$T/lock"
-
-# Ctrl-C while it waits for the go: nothing planned, the staged files
-# removed.
-before=$(tree)
-: >"$T/state/admin.log"
-: >"$T/state/admin-seen.log"
-set -m
-SKHID_RELEASE_GO='' "${signalable[@]}" "$here/release.sh" --yes --i-know --label nogo >"$T/nogo.out" 2>&1 </dev/null &
-nogo_pid=$!
-set +m
-for _ in $(seq 600); do grep -q "waiting for the go" "$T/nogo.out" && break; sleep 0.1; done
-kill -INT "$nogo_pid"
-for _ in $(seq 150); do kill -0 "$nogo_pid" 2>/dev/null || break; sleep 0.1; done
-if kill -0 "$nogo_pid" 2>/dev/null; then kill -9 "$nogo_pid"; fi
-wait "$nogo_pid" 2>/dev/null || true
-printf "%s\n" "$(cat "$T/nogo.out")" >>"$T/outputs"
-check "release: Ctrl-C before the go: nothing planned, nothing cancelled" test ! -s "$T/state/admin.log"
-check "release: ... the staged files removed" bash -c "grep -q 'STOPPED before the swap' $T/nogo.out && grep -q 'staged files: removed' $T/nogo.out"
-check "release: ... nothing staged left" nothing_staged
-check "release: ... the live files as they were" test "$(tree)" = "$before"
-check "release: ... frees the lock" test ! -e "$T/lock"
-
 # The whole default run: a match ending in 5 min. The staging, then the
-# go, then the plan (6 min), then the swap.
+# plan (6 min), then the swap.
 : >"$T/state/admin.log"
 : >"$T/state/admin-seen.log"
 : >"$T/state/admin-staged.log"
 echo 300 >"$T/state/ends-in"
-run yes --label auto || fail "release.sh, the default: $out"
+run --label auto || fail "release.sh, the default: $out"
 check "release: the default plans the maintenance in 6 min (a match ending in 5)" test "$(admin_log)" = "plan 6"
-check "release: ... the staging, then the go, then the plan, then the swap" in_order "$out" \
-    '2. building the server data' '2. staging in the release folder' '^go: given beforehand' \
+check "release: ... the staging, then the plan, then the swap" in_order "$out" \
+    '2. building the server data' '2. staging in the release folder' '^On the live host now:$' '3. staging complete' \
     '4. planning the maintenance in 6 min' '4. maintenance planned' '5. the swap'
 check "release: ... planned once everything was staged (the admin page saw the staged folder)" test "$(cat "$T/state/admin-staged.log")" = "plan 6 staged"
 check "release: ... the admin page: the preflight's GET, then the plan" test "$(tr '\n' ' ' <"$T/state/admin-seen.log" | sed 's/ POST [^ ]*/ POST/; s/ $//')" = "GET POST"
@@ -2730,7 +2626,7 @@ done
 HOOK
 chmod +x "$T/origin.git/hooks/pre-receive"
 touch "$T/gh-merge-fails" "$T/tag-push-fails" "$T/item-tables-record-fails"
-run yes --minutes 1 --label late && fail "release.sh, staged late, the PR not merged: ended 0"
+run --minutes 1 --label late && fail "release.sh, staged late, the PR not merged: ended 0"
 rm -f "$T/build-zip-sleep" "$T/gh-merge-fails" "$T/tag-push-fails" "$T/item-tables-record-fails"
 check "release: the item tables failing in the record: said, with the step by hand; the record goes on without them" bash -c \
     "grep -q '^  - the item tables: .*Permission denied.*the record goes without them; by hand, on a branch of main: .*srp-item-tables .*server-game-data.db --dir srp-026g/docs/data, then a PR' <<<\"\$1\" && git -C $T/origin.git rev-parse -q --verify refs/heads/release/record-rev17 >/dev/null && ! git -C $T/origin.git show --name-only --format= refs/heads/release/record-rev17 | grep -q docs/data" _ "$out"
@@ -2756,18 +2652,18 @@ expect_refused "release: --now and --minutes refused together" "and --now has no
 : >"$T/state/admin.log"
 : >"$T/state/admin-seen.log"
 before=$(tree)
-run quiet --dry-run --now --no-maintenance || fail "release.sh --now --dry-run: $out"
+run --dry-run --now --no-maintenance || fail "release.sh --now --dry-run: $out"
 check "release --now: --no-maintenance with it is accepted, and said to be the same" has "$out" "note: --now plans no maintenance anyway"
 check "release --now --dry-run: says there is no notice" has "$out" "maintenance: NONE, NO NOTICE (--now)"
-check "release --now --dry-run: prints the order: the staging, the go, the swap at once" in_order "$out" \
-    '^\[dry run\] 2. take the release lock' '^\[dry run\] 2. build here' '^\[dry run\] 3. then wait for the go' \
-    '^\[dry run\] 4. no maintenance planned (--now' '^\[dry run\] 5. at the go: the swap at once, NO wait for matches' \
+check "release --now --dry-run: prints the order: the staging, the swap at once" in_order "$out" \
+    '^\[dry run\] 2. take the release lock' '^\[dry run\] 2. build here' '^\[dry run\] 3. report the staged changes' \
+    '^\[dry run\] 4. no maintenance planned (--now' '^\[dry run\] 5. after staging: the swap at once, NO wait for matches' \
     'the stop ends without results (--now)' 'compose stop srp26'
 check "release --now --dry-run: no POST, no admin page" bash -c "! grep -q 'POST ' <<<\"\$1\" && test ! -s $T/state/admin-seen.log" _ "$out"
 check "release --now --dry-run: changes nothing" test "$(tree)" = "$before"
 # A refused start with --now: rolled back by itself all the same.
 echo "ERROR srp: SRP_MIN_PATCH_REVISION is 13, below resources.db.patch_14. Set SRP_MIN_PATCH_REVISION=14 or more" >"$T/refuse-start"
-run yes --now --label nowf || true
+run --now --label nowf || true
 rm -f "$T/refuse-start"
 check "release --now: srp refusing to start: rolled back" has "$out" "rolled back: srp26 .*/patches .* as before"
 check "release --now: ... the old ZIP back in place" cmp -s "$T/work/r17.zip" "$T/live/download/Survarium-0.26g-srp-files.zip"
@@ -2775,7 +2671,7 @@ check "release --now: ... no record of 18" no_record 18
 # A match running: swapped anyway, and it says how many it ended.
 echo 1000 >"$T/state/busy"
 : >"$T/selftest.args"
-run yes --now --no-selftest --label now || fail "release.sh --now --no-selftest: $out"
+run --now --no-selftest --label now || fail "release.sh --now --no-selftest: $out"
 rm -f "$T/state/busy"
 check "release --no-selftest: runs no self-test" test ! -s "$T/selftest.args"
 check "release --no-selftest: ... says so in the preflight, the plan, step 2 and the summary" bash -c \
@@ -2800,7 +2696,7 @@ main_before=$(git -C "$T/origin.git" rev-parse main)
 : >"$T/gh.log"
 : >"$T/publish-dht.args"
 : >"$T/item-tables.args"
-SRP_ITEM_TABLES_BIN=$T/no-such-tool run yes --test --now --label t || fail "release.sh --test: $out"
+SRP_ITEM_TABLES_BIN=$T/no-such-tool run --test --now --label t || fail "release.sh --test: $out"
 check "release --test: the item tables' tool neither needed nor run (no record)" test ! -s "$T/item-tables.args"
 check "release --test: released revision 19 (the test exe's + 1)" bash -c "grep -qx SRP_MIN_PATCH_REVISION=19 $T/live/.env && cmp -s $T/work/r19.zip $T/live/download/Survarium-0.26g-srp-files.zip"
 check "release --test: no record" has "$out" "No record (--test): no commit, no tag."
@@ -2814,7 +2710,7 @@ check "release --test: nothing put on the public DHT" test ! -s "$T/publish-dht.
 : >"$T/state/admin.log"
 echo 0 >"$T/state/normal-ends-in"
 printf '3 1\n3 1\n3 1\n3 1\n2 0\n' >"$T/state/matches"
-run yes --test --end-bot-and-private-matches --label nb || fail "release.sh --test --end-bot-and-private-matches: $out"
+run --test --end-bot-and-private-matches --label nb || fail "release.sh --test --end-bot-and-private-matches: $out"
 rm -f "$T/state/normal-ends-in" "$T/state/matches"
 check "release --end-bot-and-private-matches: plans the maintenance from the normal match" bash -c \
     "test \"\$1\" = 'plan 1' && grep -q 'planning the maintenance in 1 min (/api/stats: no normal match runs (last_normal_match_ends_in 0)' <<<\"\$2\"" _ "$(admin_log)" "$out"

@@ -83,7 +83,7 @@ Then ask, in this order:
    have it. `release/bot-data check` says so before the dry run.
 4. **Does a merged PR need a one-off change of the accounts?** Such a change
    is a script, not srp's start: the PR that needs it adds the script,
-   and its header says the release it belongs to. Before the go,
+   and its header says the release it belongs to. Before launch,
    run its dry run on the newest copy of srp.db
    (`/srv/skhid-backups/srp-db` on the jump host, copied to the local machine)
    and **show the owner its numbers**. At the release, right after the swap
@@ -172,8 +172,8 @@ match computes (…)` or `replays: no change … is marked`), refuses `next`
 with `--server-code no` (and `--server-code no` when the running server was
 built with `next`: made anew with this release's revision, it would take
 that for it), and notes when the exe's patches changed since the
-last tag with nothing marked: **read that line to the owner**; if the
-change does alter a match, stop and have the row added by a PR first.
+last tag with nothing marked: check what those patches change. If a change
+alters a match, have the row added by a PR before releasing.
 
 The test environment's revision is its own exe's + 1, which can be another
 number than live's next: a patch tried there is named for the test's
@@ -189,9 +189,13 @@ release/release.sh --no-selftest --end-bot-and-private-matches [--resources <pat
 ```
 
 Use `--dry-run` for a requested rehearsal and `--test` for a test-server
-release. Report any known failures from an earlier run. The real run stages
-the release and waits for the owner's go for this revision. Maintenance gives
-normal matches time to finish. Bot matches and private PIN rooms still running
+release. Report any known failures from an earlier run. Starting the real run
+is the owner's go for that release. Before launch, raise an issue only when
+the owner needs to make a decision about the release. Keep routine replay
+cutoffs, revision numbers, file hashes and expected ZIP changes in the log.
+If a check stops the run, report what failed, whether players were affected and
+what must change for a retry.
+Maintenance gives normal matches time to finish. Bot matches and private PIN rooms still running
 at the swap end without results. The script verifies the swap and rolls back
 on a failed check.
 
@@ -289,9 +293,9 @@ with its `mapdata/` and `bot-routes/` works as it is).
 
 `release.sh` checks the folder against the list in the preflight (**a missing
 or different file, or `SKHID_BOT_DATA` unset, is a problem: the release stops
-before the go**), compares each file with the volume's own (a read), prints
-what differs in the plan, stages those in the release folder before the
-go (sha256 checked there) and, at the swap, with srp26 stopped, copies
+before maintenance**), compares each file with the volume's own (a read), prints
+what differs in the plan, stages those in the release folder before maintenance
+(sha256 checked there) and, at the swap, with srp26 stopped, copies
 them into the volume (the owner and mode of `srp.db`; an atomic rename; the old
 ones kept in the folder as `old-bot-data/`, `bot-data.log` says `replaced` or
 `created`). A failed check rolls them back with the rest (`rollback.sh`: the
@@ -334,7 +338,7 @@ release/release.sh [--resources <resources.db.patch_<rev>>] [--test]
                    [--now | --end-bot-and-private-matches]
                    [--match-wait <minutes>] [--label <word>] [--ref <branch>]
                    [--no-bot-data] [--no-selftest]
-                   [--dry-run] [--yes --i-know]
+                   [--dry-run]
 ```
 
 **No world check at the release** (the owner, 2026-11-27). The release does
@@ -358,11 +362,10 @@ summary, and written in the tag's message and the record's commit ("Shipped
 WITHOUT the exe patches' self-test"), so it stays visible which release went
 without it.
 
-After the preflight it **prepares and stages everything before the go**,
+After the preflight it **prepares and stages everything before maintenance**,
 which players don't see (a patch no list offers yet, the release folder,
 the server's image, built on this machine and loaded on the host, which
-compiles nothing: its one core keeps the running matches); then it waits for the owner's go; at
-the go it plans the maintenance at once, to start **30 seconds after the
+compiles nothing: its one core keeps the running matches); then it plans maintenance, to start **30 seconds after the
 last running match ends**, so Play locks and no new match starts, and at
 its end (or as soon as no match has run for 30 s), swaps it all in at once (the downtime is the
 restart). Players wait only for the matches that run, never for a build.
@@ -406,7 +409,7 @@ The order, as it runs:
    unpacker checked out as `tools/vostok-resources-db` in the main checkout,
    or `$SKHID_DBGRAB`). Nobody rebuilds them by hand before a release. The
    rebuild comes after the other checks and is skipped when one of them
-   failed. A failed rebuild is a problem like any other: the run stops before the go.
+   failed. A failed rebuild is a problem like any other: the run stops before maintenance.
    The server's source carries the rebuilt pages, so the server code is
    built (`--server-code no` is refused then, by the dry run too). Last, which server-code
    files differ, which settings
@@ -464,7 +467,7 @@ The order, as it runs:
    build-zip's `exe.sha256`; the record keeps that hash beside the exe's),
    else a stop.
    The local builds run at nice 10. A failure here (a stop too: it kills
-   the self-test still running) stops before the go: the staged files removed, the
+   the self-test still running) stops before maintenance: the staged files removed, the
    image tag put back, nothing planned, and the new patch's row taken out
    of the list again (no server offered it). The file stays on the patches
    server, unlisted: a run with the same `--resources` takes it as it is
@@ -474,30 +477,18 @@ The order, as it runs:
    **The first release with server code after #1395 proves the image path**
    (owner, 2026-11-06: merged untested on a server, "we will test during
    release"). Until one has, no server has ever loaded an image built here.
-   In that release, before the go, check and tell the owner: step 2 printed
+   In that release, check the staging log for
    `Loaded image: srp-026g:latest`; on the live host
    `docker image inspect -f '{{.Id}} {{.Created}}' srp-026g:latest` is a new
    ID, created minutes ago, and `srp-026g:before-rev<rev>-<stamp>` names
    the running one; after the swap, srp26 runs the new ID (the release's own
    checks) and logs its game data line. Write the outcome into the release
-   record. If the build here or the load fails, the release stops before the
-   go with nothing players feel: report it to the owner; building on the host
+   record. If the build here or the load fails, the release stops before
+   maintenance with nothing players feel: report it to the owner; building on the host
    instead (`docker compose build srp26` over the folder's `src.tar`, unpacked) only on the
    owner's word.
-3. **The go.** Once staged it stops and waits: y at its prompt (n stops),
-   or `touch` the go file it prints
-   (`~/.cache/skhid-release/go-<release folder>`); `--yes` does not give
-   it. **The go is the owner's**: it is their word that players may feel
-   the release from now on, and the maintenance is planned the moment it
-   is given. Ask the owner, and give it only when they say so
-   (`SKHID_RELEASE_GO=1` gives it beforehand, for the tests). Nothing is
-   planned before it; a Ctrl-C there removes the staged files and frees
-   the lock. The y/N before the swap (5.) has a file of its own, named
-   alike (`~/.cache/skhid-release/swap-<release folder>`, its exact path
-   printed with the question): `touch` it to answer y without a terminal.
-   It is removed as that question is asked, so an earlier one is no
-   answer.
-4. **The maintenance, at once after the go**: a POST to the admin page
+3. **Staging complete.** The log records the revision, hashes and ZIP entries. The script proceeds directly to the selected release mode.
+4. **The maintenance, after staging**: a POST to the admin page
    (`tab=maint`, `minutes`) from the jump host, whose address must be in
    the target's `SRP_ADMIN_IPS` (behind Caddy with
    `SRP_WEB_TRUST_PROXY=on`). The admin path and token are read from the
@@ -515,7 +506,7 @@ The order, as it runs:
      page's matches + 1 (30 s, rounded up), when the page gives one for
      every running match (≤ 9 min: 10); else a whole match and 30 s, 16.
      The log says which.
-   - `--minutes <n>`: `<n>`, planned at the same point (right after the go).
+   - `--minutes <n>`: `<n>`, planned at the same point (after staging).
    - `--end-bot-and-private-matches`: the same over the normal matches alone,
      `last_normal_match_ends_in` for `last_match_ends_in` (below).
    - `--no-maintenance` or `--now`: nothing is planned (below).
@@ -526,11 +517,8 @@ The order, as it runs:
    counts a match's whole time limit, and matches often end sooner (by their rules, or
    their players leaving). Else, at the planned time, once the launcher page says the
    server is down and `/api/stats` says `"matches":0` (it waits up to `--match-wait`,
-   default `$SKHID_MATCH_WAIT_MINUTES`, else 15, more): it shows what changes,
-   **y/N** (or its swap file, step 3; no answer in
-   `$SKHID_SWAP_ANSWER_MINUTES`, default 10, is a
-   no), then: notes srp's newest backup of srp.db, stops srp26, keeps the
-   old files in the folder, puts the folder's rollback in, puts the server
+   default `$SKHID_MATCH_WAIT_MINUTES`, else 15, more), the script notes srp's newest backup of srp.db, stops srp26,
+   keeps the old files in the folder, puts the folder's rollback in, puts the server
    data **and the ZIP** in place (hard links renamed over the old files:
    atomic; the ZIP goes in while srp26 is stopped, never after its start:
    see below), sets
@@ -622,21 +610,18 @@ names`, `srp: SRP_MIN_PATCH_REVISION is …`, `srp: cannot load the 0.26g
 accounts: … lacks …` — and runs the folder's rollback at once, then checks
 srp26 is up and `/patches` is as before.
 
-A **stop after the lock and before the swap** (a failure, a no, Ctrl-C,
+A **stop after the lock and before the swap** (a failure or Ctrl-C,
 during the build too) cancels the maintenance when it was planned (only
-after the go), removes the staged files (the folder stays, state
+after staging), removes the staged files (the folder stays, state
 `stopped`, with its release.log) and puts the image tag back: the server
-is as it was. A published patch: after the go it stays with its row
-(the next run goes without `--resources`); before the go its row goes
+is as it was. A published patch: after staging it stays with its row
+(the next run goes without `--resources`); during staging its row goes
 and the file stays on the patches server, unlisted (no player is offered
 it): the next run with the same `--resources` takes it without uploading it
 again, one with other bytes replaces it (never listed, never offered). A stop in the swap before anything moved starts srp26
 again as it was.
 
-`--yes --i-know` (both or neither) answers the y/N before the swap; only
-for a run the owner watches anyway. It never gives the go.
-
-Every wait (the go, the y/N, the wait for the planned time, for
+Every wait (for the planned time or for
 `"matches":0`) answers Ctrl-C within a second or two: its sleeps are
 `sleep & wait`, which a trap interrupts.
 
@@ -645,31 +630,28 @@ Every wait (the go, the y/N, the wait for the planned time, for
 When the owner doesn't want a countdown (a small fix, few players on),
 `--no-maintenance` skips it: no maintenance is planned and the admin page is
 never asked (the preflight doesn't check it, nor `SRP_ADMIN_*` and
-`SRP_WEB_TRUST_PROXY`). Everything is staged before the go as in the
-default; after the go it waits for `"matches":0` on `$TARGET_SITE/api/stats`
+`SRP_WEB_TRUST_PROXY`). After staging, it waits for `"matches":0` on `$TARGET_SITE/api/stats`
 (`--match-wait`, default 120 min here; past it, a clean stop: nothing
-swapped, the staged files removed, state `stopped`), shows what changes and
-asks the y/N (no answer in `$SKHID_SWAP_ANSWER_MINUTES` is a no). Right
-before it stops srp26 it asks `/api/stats` once more: a match begun during
-the question is waited for (within the same limit), and the stop follows a
+swapped, the staged files removed, state `stopped`). Right
+before it stops srp26 it checks `/api/stats` once more: a match begun meanwhile
+is waited for (within the same limit), and the stop follows a
 `"matches":0` by one ssh. The swap, the checks and the rollback are the same.
 
 What players see: those in a running match lose nothing (the swap waits for
 `matches:0`); those in the lobby get a ~30 s "server sync" while srp26 is
 made anew and reconnect by themselves; the launcher shows no countdown.
-The progress lines show the time since the go instead of the time to
+The progress lines show the time since staging instead of the time to
 the planned end. `--minutes` and `--no-maintenance` are refused together.
 
 ### Right now: --now
 
 `--now` means now: **no maintenance is planned and no notice given**.
-Staged before the go as in the default; after the go it swaps at once, **matches running
+After staging it swaps at once, **matches running
 or not**: they end without results. Right before it stops srp26 it says
 how many matches run (`--now: <n> match(es) running: the stop ends them
 now, WITHOUT RESULTS`), and its last lines say how many it ended; both are
-in the folder's release.log. It still needs the go, still asks the y/N
-before the swap, and still rolls back by itself when the new srp doesn't
-come up. `--now --no-maintenance` is the same thing (accepted, with a
+in the folder's release.log. The script
+rolls back automatically if the new srp fails its checks. `--now --no-maintenance` is the same thing (accepted, with a
 note); `--now --minutes` is refused; `--match-wait` is ignored. Use it only
 when the owner asks for it: every player in a match loses that match.
 
@@ -679,8 +661,8 @@ Between the default and `--now` (the owner, 2026-11-22: "only stops bot
 matches and private ones", "but normal ones are fine"): the release waits
 for the **normal matches** alone, those neither against bots (Player vs Bots,
 a PIN room made with bots) nor of a private room (a PIN). One long bot or
-private match no longer holds everyone. Everything else is the default: at
-the go the maintenance is planned 30 s after the last normal match ends
+private match no longer holds everyone. Everything else is the default: after
+staging the maintenance is planned 30 s after the last normal match ends
 (`last_normal_match_ends_in`; or `--minutes`), Play locks, and the swap comes
 once `"normal_matches":0` (sooner once that held 30 s while Play is locked;
 `--match-wait` after the planned time), whatever bot and private matches
@@ -688,7 +670,7 @@ still run. Right before it stops srp26 it says how many matches run and of
 which kinds (`--end-bot-and-private-matches: <n> match(es) running (<b>
 against bots or of private rooms, 0 normal): the stop ends them now, WITHOUT
 RESULTS`); its last lines and the folder's release.log keep the numbers.
-With `--no-maintenance` it waits for `"normal_matches":0` from the go
+With `--no-maintenance` it waits for `"normal_matches":0` from the end of staging
 instead. `--now` with it is refused.
 
 The target's srp must say the normal matches apart: `/api/stats` gives
@@ -730,20 +712,19 @@ preflight: look at its `release.log`, finish or roll it back, then write
   <commit> started in the background`); its result comes when it ends,
   whatever step runs then (`ok       the exe patches' self-test: all
   checks passed`, or the stop).
-- Before the go: the builds and the staging (`2. ...`), the self-test's
+- During staging: the builds and the staging (`2. ...`), the self-test's
   result last (`the exe patches' self-test: all checks passed`, after its
-  arena check), then `3. waiting for the go`.
-- After the go: the plan's line at once, with its minutes and where they
+  arena check), then `3. staging complete`.
+- After staging: the plan's line at once, with its minutes and where they
   come from (`/api/stats`, the launcher page, or a whole match), and the
   launcher countdown (none with `--no-maintenance` or `--now`); then `5.
   waiting for the planned time` and the swap.
 - The ZIP's entries against the current ZIP (build-zip's list, shown again
-  at the y/N before the swap and in `changed.txt`): `survarium_skhid.exe`,
+  before maintenance and in `changed.txt`): `survarium_skhid.exe`,
   `updater_skhid.exe` and `bugtrap.dll` always differ (the revision: the
   exe's byte, the other two's version resource, built with
   `SKHID_REVISION=<n>`; players get the new updater at their next launcher
-  start); anything else must be explained by a merged change. Unexplained: answer no (that
-  cancels cleanly).
+  start); anything else must be explained by a merged change. If the release scope is uncertain, review the candidate ZIP with `release/build-zip` before launching the real run. Tell the owner which file is unexplained and which change would be deferred.
 - After the swap: the checks, the srp.db copy on both ends; then a game
   updates, downloads the patches, signs in; an old game is refused. Ask
   before starting any game window (Wine: unset `WAYLAND_DISPLAY`, run the
