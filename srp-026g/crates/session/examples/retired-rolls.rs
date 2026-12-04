@@ -87,7 +87,7 @@ fn main() -> ExitCode {
                 gold_after += usize::from(items_rules::rank(after) >= MAX_RANK);
             }
             if let Some((_, choices)) = item.reroll.offer
-                && (holds || choices.iter().any(|&id| retired_rolls::of_removed_kind(id)))
+                && (holds || choices.ids().iter().any(|&id| retired_rolls::of_removed_kind(id)))
             {
                 offers += 1;
                 offers_kept += usize::from(after.reroll.offer.is_some());

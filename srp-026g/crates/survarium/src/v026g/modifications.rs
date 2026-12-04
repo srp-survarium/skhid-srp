@@ -100,8 +100,47 @@ pub const REROLL_PATH: &str = "gameplay/items/reroll/reroll.options";
 pub const MAX_RANK: usize = 3;
 /// The item levels the craft and reroll price tables have.
 pub const PRICE_LEVELS: usize = 16;
-/// The modifications a reroll offers (`83 46 07`).
+/// The modifications a reroll offers at most (`83 46 07`).
 pub const REROLL_CHOICES: usize = 3;
+
+/// What a reroll offers in place of a modification: one to
+/// [`REROLL_CHOICES`] modifications, none twice, in the order shown (a
+/// choice is its place, `46 08`). Fewer than three when the item's rules
+/// allow no more (an item that holds every type it rolls is offered the
+/// other grades of the replaced one's type alone).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RerollChoices {
+    ids: [u32; REROLL_CHOICES],
+    len: usize,
+}
+
+impl RerollChoices {
+    /// `ids` as an offer: `None` for none, more than [`REROLL_CHOICES`] or
+    /// one twice.
+    pub fn new(ids: &[u32]) -> Option<Self> {
+        let distinct = ids.iter().enumerate().all(|(at, id)| !ids[..at].contains(id));
+        if ids.is_empty() || ids.len() > REROLL_CHOICES || !distinct {
+            return None;
+        }
+        let mut choices = Self {
+            ids: [0; REROLL_CHOICES],
+            len: ids.len(),
+        };
+        choices.ids[..ids.len()].copy_from_slice(ids);
+        Some(choices)
+    }
+
+    /// The offered ones, in their places.
+    pub fn ids(&self) -> &[u32] {
+        &self.ids[..self.len]
+    }
+
+    /// The one at place `place`.
+    pub fn get(&self, place: usize) -> Option<u32> {
+        self.ids().get(place).copied()
+    }
+}
+
 /// The upgrade slots of an item: decals in 0 and 1 (the lobby shows two
 /// for `decal_available`, 0x28779F; a weapon's, [`WEAPON_DECAL_SLOTS`]), the camouflage in 3
 /// (`DragRegion.as`: `relocate_upgrade_item(item, camo, 3)`).
@@ -756,32 +795,32 @@ impl Modifications {
         held
     }
 
-    /// The three modifications offered in place of `replaced` on an item
-    /// that holds `held` (`replaced` among them): of the types the item's
-    /// other modifications and its defaults leave free, the replaced one's
-    /// own type included but not `replaced` itself; three different types
-    /// while there are, then other strengths of the types offered (an item
-    /// that takes few types, as a backpack or a balaclava with one
-    /// modification, has only two types left). `None` when the item has not
-    /// three modifications to offer [srp: the lobby's window shows three].
-    /// On live data every item rolls three types or more (`armor.tsv`'s
-    /// masks).
+    /// The modifications offered in place of `replaced` on an item that
+    /// holds `held` (`replaced` among them): of the types the item's other
+    /// modifications and its defaults leave free, the replaced one's own
+    /// type included but not `replaced` itself; by drop weight, three
+    /// different types while there are, then other grades of the types
+    /// offered. Three when the item has them, else every one it has: an
+    /// item that holds all of the (three) types it rolls has only the other
+    /// grades of the replaced one's type, two with three grades a type (the
+    /// owner, 2026-12-04: an offer of fewer is allowed). `None` when there is
+    /// none.
     pub fn reroll_choices(
         &self,
         dict_id: u16,
         held: &[u32],
         replaced: u32,
         rng: &mut Rng,
-    ) -> Option<[u32; REROLL_CHOICES]> {
+    ) -> Option<RerollChoices> {
         let others: Vec<u32> = held.iter().copied().filter(|&id| id != replaced).collect();
         let mut pool: Vec<&Modification> = self
             .candidates(dict_id, &others)
             .into_iter()
             .filter(|row| row.id != replaced)
             .collect();
-        let mut choices = [0; REROLL_CHOICES];
+        let mut choices = Vec::with_capacity(REROLL_CHOICES);
         let mut offered: u64 = 0;
-        for choice in &mut choices {
+        while choices.len() < REROLL_CHOICES {
             let fresh: Vec<&Modification> = pool
                 .iter()
                 .copied()
@@ -789,12 +828,13 @@ impl Modifications {
                 .collect();
             let from = if fresh.is_empty() { &pool } else { &fresh };
             let weights: Vec<u32> = from.iter().map(|row| weight(row.drop_weight)).collect();
-            let picked = from[rng.pick(&weights)?];
-            *choice = picked.id;
+            let Some(at) = rng.pick(&weights) else { break };
+            let picked = from[at];
+            choices.push(picked.id);
             offered |= 1 << picked.kind;
             pool.retain(|row| row.id != picked.id);
         }
-        Some(choices)
+        RerollChoices::new(&choices)
     }
 
     /// `base`, a number at `path` of an item's config (`parameters/reload_time`),

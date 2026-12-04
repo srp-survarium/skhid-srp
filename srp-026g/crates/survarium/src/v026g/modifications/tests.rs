@@ -344,12 +344,14 @@ fn a_reroll_offers_three_other_modifications() {
         let choices = data
             .reroll_choices(rifle, &[2000, 2010], 2000, &mut rng)
             .unwrap();
+        let choices = choices.ids();
+        assert_eq!(choices.len(), 3);
         let kinds: Vec<u8> = choices
             .iter()
             .map(|&id| data.modification(id).unwrap().kind)
             .collect();
         assert!(kinds[0] != kinds[1] && kinds[1] != kinds[2] && kinds[0] != kinds[2]);
-        for &choice in &choices {
+        for &choice in choices {
             // Not what it replaces, not the type the item keeps, and it
             // fits in its place.
             assert_ne!(choice, 2000);
@@ -380,8 +382,9 @@ fn a_reroll_offers_three_on_an_item_of_few_types() {
         let choices = data
             .reroll_choices(backpack, &[1062], 1062, &mut rng)
             .expect("an offer");
-        assert!(choices[0] != choices[1] && choices[1] != choices[2] && choices[0] != choices[2]);
-        for &choice in &choices {
+        let choices = choices.ids();
+        assert_eq!(choices.len(), 3);
+        for &choice in choices {
             assert_ne!(choice, 1062);
             assert!(data.fits(backpack, &[], choice));
             kinds_seen.insert(kind(choice));
@@ -397,10 +400,104 @@ fn a_reroll_offers_three_on_an_item_of_few_types() {
             .expect("an offer");
         assert!(
             choices
+                .ids()
                 .iter()
                 .all(|&id| kind(id) == kind(1062) && id != 1062)
         );
     }
+}
+
+/// The test data with three grades a rolled type, as live has since
+/// `three-grades-1.json`: each type of five loses its two lowest.
+fn three_grades(data: &Modifications) -> Modifications {
+    let mut table = data.clone();
+    let mut removed = Vec::new();
+    for kind in 0..64 {
+        let grades: Vec<u32> = data
+            .modifications
+            .iter()
+            .filter(|row| row.kind == kind && row.drop_weight > 0.0)
+            .map(|row| row.id)
+            .collect();
+        if grades.len() == 5 {
+            removed.extend_from_slice(&grades[..2]);
+        }
+    }
+    table.modifications.retain(|row| !removed.contains(&row.id));
+    table
+}
+
+/// The owner, 2026-12-04: with three grades a type, an item that holds
+/// every one of the three types it rolls has two to offer in place of one
+/// (the other grades of its type): both are offered, in either order. An
+/// item of more types is offered three; one with none to offer, none.
+#[test]
+fn a_reroll_offers_every_one_there_is_up_to_three() {
+    let data = three_grades(Modifications::shared());
+    let helmet = dict("edge_helmet_5");
+    let kinds: std::collections::BTreeSet<u8> = data
+        .candidates(helmet, &[])
+        .iter()
+        .map(|row| row.kind)
+        .collect();
+    assert_eq!(kinds.len(), 3, "{kinds:?}");
+    let mut held = Vec::new();
+    for &kind in &kinds {
+        let row = data
+            .modifications
+            .iter()
+            .find(|row| row.kind == kind && row.rolls())
+            .unwrap();
+        held.push(row.id);
+    }
+    let mut rng = Rng::new(7);
+    let mut orders = std::collections::BTreeSet::new();
+    for &replaced in &held {
+        let kind = data.modification(replaced).unwrap().kind;
+        let others: Vec<u32> = data
+            .modifications
+            .iter()
+            .filter(|row| row.kind == kind && row.rolls() && row.id != replaced)
+            .map(|row| row.id)
+            .collect();
+        assert_eq!(others.len(), 2);
+        for _ in 0..50 {
+            let choices = data
+                .reroll_choices(helmet, &held, replaced, &mut rng)
+                .expect("an offer of two");
+            let mut ids = choices.ids().to_vec();
+            orders.insert(ids.clone());
+            ids.sort_unstable();
+            assert_eq!(ids, others);
+        }
+    }
+    assert_eq!(orders.len(), 6, "each type's two in both orders: {orders:?}");
+
+    // A rifle holding three of its many types: three.
+    let rifle = dict("ak_74m");
+    let full = [2002, 2012, 2022];
+    for &replaced in &full {
+        let choices = data.reroll_choices(rifle, &full, replaced, &mut rng).unwrap();
+        assert_eq!(choices.ids().len(), 3);
+    }
+    // A backpack holding both its kinds, for a third that is no row (its
+    // reliability, gone): none.
+    let backpack = dict("scav_back_1");
+    assert_eq!(
+        data.reroll_choices(backpack, &[1062, 1122, 1201], 1201, &mut rng),
+        None
+    );
+}
+
+#[test]
+fn an_offer_is_one_to_three_different_modifications() {
+    assert_eq!(RerollChoices::new(&[]), None);
+    assert_eq!(RerollChoices::new(&[1, 2, 3, 4]), None);
+    assert_eq!(RerollChoices::new(&[1, 2, 1]), None);
+    let two = RerollChoices::new(&[5, 4]).unwrap();
+    assert_eq!(two.ids(), [5, 4]);
+    assert_eq!((two.get(1), two.get(2)), (Some(4), None));
+    assert_eq!(RerollChoices::new(&[7]).unwrap().ids(), [7]);
 }
 
 /// The modifications the live edit lists add (release/content.tsv's `edit`
@@ -564,7 +661,7 @@ fn items_of_few_types_roll_two() {
     let choices = data
         .reroll_choices(backpack, &full, 1120, &mut rng)
         .unwrap();
-    for choice in choices {
+    for &choice in choices.ids() {
         assert_eq!(data.modification(choice).unwrap().kind, 24);
     }
 }

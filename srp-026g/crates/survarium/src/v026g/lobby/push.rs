@@ -7,7 +7,7 @@ use std::num::NonZeroU16;
 use super::super::dictionary::{Dictionary, MapId};
 use super::super::faces::{Face, Faces};
 use super::super::lzma2;
-use super::super::modifications::Modifications;
+use super::super::modifications::{Modifications, REROLL_CHOICES, RerollChoices};
 use super::super::prices::PriceItem;
 use super::super::skills::{MODIFIERS, write_modifier_block};
 use super::{
@@ -1230,17 +1230,27 @@ pub fn permitted_reroll_window(
     writer.done(ServerId::Permitted)
 }
 
-/// `83 46 07`: the three modifications a reroll offers, and the item's new
-/// `reroll_time`. Each must be a modification the client has (0x29F680
-/// looks them up).
-pub fn permitted_reroll_result(item_id: u32, choices: [u32; 3], reroll_time: u32) -> ServerMessage {
+/// `83 46 07`: the modifications a reroll offers, and the item's new
+/// `reroll_time`. The message has three places: the offered ones, then
+/// [`NO_CHOICE`] in each place left, which the client skips (0x29F6A9,
+/// 0x29F6C6, 0x29F6E3: an id of -1 is not put in the list it gives the
+/// window). Each offered one must be a modification the client has
+/// (0x29F717 looks them up).
+pub fn permitted_reroll_result(
+    item_id: u32,
+    choices: RerollChoices,
+    reroll_time: u32,
+) -> ServerMessage {
     let mut writer = permitted_event(INVENTORY, 7);
     writer.u32(item_id);
-    for choice in choices {
-        writer.u32(choice);
+    for place in 0..REROLL_CHOICES {
+        writer.u32(choices.get(place).unwrap_or(NO_CHOICE));
     }
     writer.u32(reroll_time).done(ServerId::Permitted)
 }
+
+/// A place of `83 46 07` with no modification offered.
+pub const NO_CHOICE: u32 = u32::MAX;
 
 /// `83 46 08`: a modification was replaced. `rest` is what the window
 /// shows next: the cost in silver, the cost in gold and the item's

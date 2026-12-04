@@ -3228,6 +3228,7 @@ va	name	source	ret_cleanup	result
 0x003d4010	vostok::render::hw_buffer_pool_chunk::map_staging [descriptive]	manual	0	EAX: the staging buffer's mapped bytes (pData of the D3D11_MAPPED_SUBRESOURCE on its stack)
 0x003d4080	vostok::render::hw_buffer_pool_chunk::unmap_staging [descriptive]	manual	0	none
 0x0031d3b0	survarium::breath_vibration_calculator::can_hold_breath	manual	0	EAX 1 when the holder (+3Ch) is not exhausted (player +738h, player_stamina +78h, 0), its hold key is down (player +330h bits 20 and 7), the penalty (+58h) is 0.0 and the gun (+38h) aimed (+5E8h): normal -> holding; else 0 (0x31D3F4)
+0x0029f680	survarium::lobby_menu::fill_item_reroll_options	manual	8	
 0x001fb660	survarium::game_world::process_world_events	manual	4	
 0x002d0a60	survarium::game_world_core::push_world_event	manual	0	
 0x00237070	survarium::game_world_ui::reset_match_state	manual	0	
