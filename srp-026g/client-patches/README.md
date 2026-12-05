@@ -8272,3 +8272,34 @@ code a match computes.
 
 Its arena room: about 2.2 KB for the dispatch and its log line.
 
+## Forced rollbacks in a replay (patch 292, unreleased)
+
+A diagnostic, never players': off by default, its replay hooks (`replay.read_until`,
+`replay.seek_due`, `replay.move_to_cursor`) are installed on demand: written at the process's start
+(`memory.arenas_ready`, as patch 127's) only when the switch is set, else the exe keeps the game's
+bytes there. With
+`SKHID_FORCED_ROLLBACK=<ms>` (50 to 400; 0: none forced, key frames still taken, the plain run to compare with), each frame of a replay reads the replay's records only up
+to a depth below the game's own bound, drawn anew each frame in 50..=ms (`replay.read_until`
+0x1EDF11, read_replay_to's `(frame time / 50 + 1) * 50`). The later records are applied a frame
+later, in the past, through the game's own late-input path (change_input → insert_impl 0x2D1100
+lowers the valid mark, game_world_core::move loads the kept world before it at 0x2D2FF0 and plays
+the ticks again), as late inputs in a live match. A tick's world, once all its inputs are in, must be
+the plain replay's: compare the last `-dump_hashes` line of each tick with a plain run's. What
+state outside the world breaks across a rollback then shows as a difference or a crash
+(`../docs/notes/side-state.md`). With the switch on, a key frame a long frame stepped past is taken
+at the next frame (`replay.seek_due` 0x218C54: the game seeks only when the frame's
+`(clock / 50 + 1) * 50` equals the key frame's time, and gives a missed one up 10 s later), so a
+rolled-back replay keeps to the recording's match. Nothing a match computes.
+
+## The count of world loads side state reads (patch 295, unreleased)
+
+`vostok::side` (`../docs/notes/side-state.md`): a patch value a match depends on lives in one of
+its homes (`PlayerRecords`: in the world, per player; `FromWorld`: derived from the world at the
+load's end, `keeper.world_loaded`, alone; `ByTick`: by match time, sized to the history). Each records the generation it was written in
+and takes a value written before the latest load as gone when read, so no patch keeps a load hook of
+its own for that. Patch 295 is the count: the first handler of `sync.world_load` (0x2D2770's entry)
+bumps it, and a load that is not this game's own history (a frame's, a rollback's, a history load's,
+which puts the newest state back after it) starts another timeline: a server world, a replay's key
+frame, a caller not known. artefact_skills' Spring movement samples
+(patch 109) are the first `PlayerRecords`; their own world-load hook is gone. Nothing a match
+computes.
