@@ -426,10 +426,13 @@ pub enum Kind {
     /// [PL4, NV5] A play's own steps: the TDM endgame hunt's look spots (round a known place, or the enemy's spawns with nothing
     /// known) and its end with its length (`plays/hunt.rs`); Sneak's via, none drawn or shut (`plays/sneak.rs`).
     Play,
+    /// [PL1] A cover Trade not offered for a mate's fight, and why (`plays/trade.rs` `note_no_cover`): once per bot, fight and
+    /// reason.
+    Cover,
 }
 
 /// How many kinds of line there are ([`Kind`]).
-const KINDS: usize = 27;
+const KINDS: usize = 28;
 
 /// [owner-5] At most this many lines of a kind per bot per match (the first ones; the rest are counted into the last): the
 /// owner-5 kinds fire on events that can repeat all match (a battery refused at every poll, a role offered and refused
