@@ -55,7 +55,10 @@ ticks; a world over a slot cannot be: each is kept whole, and a newer one takes 
 - **Whom.** The reports of the tick, by CRC: the two largest sides, and of each the game with the
   shortest round trip that is patched, live, no test bot, not entering, and has no request of its
   own on the way or waiting (`ask_at`, `asked`). With no such game on a second side yet, the next
-  report tries again, for 500 ms (`ASK_REACH`); then the log says the split was missed.
+  report tries again, for 500 ms (`ASK_REACH`); then the log says the split was missed. The same
+  wait holds while the reports still to come could change which side is the largest (the first two
+  of three games at 1 to 1, whose order of places is no side: a game of the majority taken for the
+  minority, cooling down, kept the split from being captured).
 - **The split's own tick.** When both games are of patch 211, both are asked at once for the
   split's first tick (the first of the run of disagreeing ticks the reports show then): `01 <tick>`.
   Each gives that tick's world, or its horizon's if it no longer holds it (the summary says which).

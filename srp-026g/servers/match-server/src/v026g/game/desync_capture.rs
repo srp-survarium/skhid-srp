@@ -306,6 +306,18 @@ impl Game {
             return;
         };
         let groups = groups_of(reports);
+        // The sides are known once the reports still to come cannot change
+        // which one is the largest. The first two of three games to report
+        // a split tie 1 to 1, and their order of places is no side: taken
+        // as one, a game of the majority was held for the minority (cooled
+        // down by an earlier split, it kept the split from being captured).
+        // Until then the split waits: its next report asks again (within
+        // [`ASK_REACH`], `Episode::disagree`).
+        let to_come = self.live().saturating_sub(reports.len());
+        let lead = groups[0].places.len() - groups.get(1).map_or(0, |group| group.places.len());
+        if to_come > 0 && lead <= to_come {
+            return;
+        }
         let minority: Vec<usize> = groups
             .iter()
             .skip(1)
