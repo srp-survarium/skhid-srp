@@ -10,6 +10,7 @@ site = "constant_buffer.set_memory"
 source = "constant_upload_026g.asm"
 symbol = "constant_upload_set_memory"
 limit = 192
+variants = { avx2 = "constant_upload_set_memory_avx2" }
 
 # its constructor: the shadow's block holds the upload's state and the copy
 [[hook]]
@@ -30,3 +31,4 @@ site = "constant_buffer.update"
 source = "constant_upload_026g.asm"
 symbol = "constant_upload_update"
 limit = 128
+variants = { avx2 = "constant_upload_update_avx2" }

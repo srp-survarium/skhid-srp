@@ -196,8 +196,15 @@ package {
    check(gotKeys==wantKeys,what+": keys "+wantKeys+" wanted, "+gotKeys+" drawn");
    check(relocated.length==0,what+": nothing sent back: "+relocated);
   }
+  // The back slot keeps the tank and its icon, and the tank's quick place has its own (a display
+  // object has one parent: one icon in both would leave the back slot empty).
   private function wornTank(what:String):void {
    check(back().data!=null && int(back().data.itemId)==TANK_ID,what+": the back slot keeps the tank");
+   check(back().data!=null && back().contains(back().data.icon),what+": the back slot draws the tank's icon");
+   for(var q:int=1;q<=6;q++) {
+    var s:Object=slot(q);
+    if(s.quickPreview!=null) check(s.contains(s.quickPreview.icon),what+": the tank's quick place draws its icon");
+   }
   }
   private function label(b:BitmapData,text:String,x:Number,y:Number):void {
    var t:TextField=new TextField();t.defaultTextFormat=new TextFormat("_sans",14,0xC8D0D6);t.autoSize=TextFieldAutoSize.LEFT;t.text=text;

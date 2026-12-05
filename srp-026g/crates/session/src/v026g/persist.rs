@@ -1312,7 +1312,7 @@ mod tests {
         let store = open();
         let (account, made) = store.sign_up(5, "Alice");
         assert!(made);
-        // It spends silver and rounds, and its respirator is gone.
+        // It spends silver and rounds, and an item its first kit wears is gone.
         let played = {
             let mut account = account.locked();
             assert_eq!(account.generic_money, grant.silver);
@@ -1323,8 +1323,8 @@ mod tests {
                 .find(|item| item.condition_or_stack == grant.rounds)
                 .unwrap();
             stack.condition_or_stack = 7;
-            let respirator = account.kits[0].slots[1].unwrap().item_id;
-            account.inventory.retain(|item| item.item_id != respirator);
+            let worn = account.kits[0].slots.iter().flatten().next().unwrap().item_id;
+            account.inventory.retain(|item| item.item_id != worn);
             account.sync_kits();
             account.clone()
         };

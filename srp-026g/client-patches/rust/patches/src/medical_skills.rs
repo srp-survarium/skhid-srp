@@ -404,6 +404,10 @@ impl Skills {
     pub fn is_medic(self) -> bool {
         self.medic
     }
+    /// Additional Medicine (322): a pocket holds one more medicine.
+    pub fn additional_medicine(self) -> bool {
+        self.medicine
+    }
     pub fn has_adrenalin(self) -> bool {
         self.adrenalin != 0
     }

@@ -23,6 +23,7 @@ lines	181	Crouch-walk speed	crouch walk speed
 lines	182	Backpedal speed	backpedal backward back speed
 lines	184	Quiet steps	quiet steps silent footsteps
 lines	116	Energy costs	energy costs stamina
+lines	189	Energy costs	energy costs stamina
 lines	104	Stamina regeneration	stamina regeneration regen energy
 lines	103	Regeneration	regen regeneration health
 lines	179	Slow from bullets	slow stopping stagger bullets

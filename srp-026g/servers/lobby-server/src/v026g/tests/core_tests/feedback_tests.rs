@@ -512,3 +512,70 @@ fn a_row_of_an_open_results_screen_is_answered_however_many_matches_ended_since(
     assert_eq!(details(&mut world, 2, match_id), 1);
     world.assert_clean();
 }
+
+/// The general channel's lines among `decoded`: (sender, body).
+fn general_lines(decoded: &[Decoded]) -> Vec<(String, String)> {
+    decoded
+        .iter()
+        .filter_map(|message| match message {
+            Decoded::ChatText {
+                sender_type: 5,
+                sender_name,
+                channel: channel::GENERAL,
+                body,
+                ..
+            } => Some((sender_name.clone(), body.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A game that signs in anew is given the general chat's last 100 lines,
+/// the oldest first (but an ignored sender's); one that connects again with
+/// its session has them, and is given none. A private line is not kept.
+#[test]
+fn a_game_that_signs_in_gets_the_general_chats_last_lines() {
+    let mut world = World::new();
+    let alice = world.connect("Alice");
+    let bob = world.connect("Bob");
+    for client in [alice, bob] {
+        world.ask(client, subscribe_as(2, 0));
+        world.take(client);
+    }
+    for n in 0..100 {
+        // One line a second: within the flood allowance.
+        world.ask(alice, request::chat(2, "", channel::GENERAL, &format!("line {n}")));
+        world.advance(Duration::from_secs(1));
+    }
+    world.ask(bob, request::chat(2, "", channel::GENERAL, "from bob"));
+    world.ask(alice, request::chat(0, "Bob", channel::PRIVATE, "secret"));
+    let alices = || -> Vec<(String, String)> {
+        (1..100)
+            .map(|n| ("Alice".to_owned(), format!("line {n}")))
+            .collect()
+    };
+    let mut last = alices();
+    last.push(("Bob".to_owned(), "from bob".to_owned()));
+
+    let carol = world.connect("Carol");
+    assert_eq!(general_lines(&world.take(carol)), last);
+
+    // Carol ignores Bob; her game starts anew: Alice's lines only.
+    let bob_id = world.ids[bob].0;
+    world.ask(carol, request::ignore(bob_id));
+    let (account, _) = world.ids[carol];
+    let session = world.new_session(account);
+    let again = world.connect_session((account, session));
+    assert_eq!(general_lines(&world.take(again)), alices());
+
+    // Alice's game connects again with its session: no line.
+    let session_id = world.ids[alice].1;
+    world.clients[alice] = (
+        Peer::direct("127.0.0.1:41999".parse().unwrap()),
+        TestClient::new(),
+    );
+    world.client(alice).sign_in(session_id, false);
+    world.settle();
+    assert!(world.core.player(world.clients[alice].0).is_some());
+    assert!(general_lines(&world.take(alice)).is_empty());
+}

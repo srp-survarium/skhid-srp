@@ -1828,7 +1828,7 @@ package
          if(host != 0)
          {
             trace("on_item_sold::drop_upgrade_item",host,value);
-            ExternalInterface.call("drop_upgrade_item",host,value);
+            LocalPlayerProfile.itemCall("drop_upgrade_item",host,value);
          }
       }
       
@@ -1953,7 +1953,7 @@ package
          if(this._upgradeShown)
          {
             trace("exit_item_upgrade",this.modifierWindow.getItemId());
-            ExternalInterface.call("exit_item_upgrade",this.modifierWindow.getItemId());
+            LocalPlayerProfile.itemCall("exit_item_upgrade",this.modifierWindow.getItemId());
             this._upgradeShown = false;
          }
          this.item_control.removeEventListener(Event.ACTIVATE,this.updateSelectedItem);
@@ -2201,7 +2201,7 @@ package
          if(this._upgradeShown)
          {
             trace("start_item_upgrade");
-            ExternalInterface.call("start_item_upgrade",itemData.itemId);
+            LocalPlayerProfile.itemCall("start_item_upgrade",itemData.itemId);
          }
          this.modifierWindow.addEventListener(Event.CLOSE,this.closeModifierWindow);
          this.inventory_list.addEventListener(Event.CLOSE,this.closeModifierWindow);
@@ -2551,7 +2551,9 @@ package
       {
       }
       
-      public function try_buy_item(profile:uint, uid:uint, dict_uid:uint, sourceSlot:uint, targetSlot:uint, count:int, price:uint, origin:BuyOrigin, seller:int = -1, onComplete:Function = null) : Boolean
+      // onBought(ids): after the dialog's OK, once the buy is shown, with the guessed ids of the items
+      // it made (MessageAsk; the upgrade window puts a bought attachment in its slot so).
+      public function try_buy_item(profile:uint, uid:uint, dict_uid:uint, sourceSlot:uint, targetSlot:uint, count:int, price:uint, origin:BuyOrigin, seller:int = -1, onComplete:Function = null, onBought:Function = null) : Boolean
       {
          trace("Try_to_Buy_pr:" + profile + " uid:" + dict_uid + " src:" + sourceSlot + " tgt:" + targetSlot + " cnt:" + count + " price:" + price + " origin:" + origin + " seller:" + seller);
          var _obj:Object = new Object();
@@ -2650,6 +2652,7 @@ package
          {
             _obj.onYes = onComplete;
          }
+         _obj.onBought = onBought;
          trace("try_buy_info::",_descr.is_stack,_descr.name,this.inventory_list.hasItem(dict_uid),onComplete);
          // Every buy comes here (GangShop.buyFunction, MainScene.buyFunction), told where it was
          // started. Only a buy started in the shop asks first about an item owned already, not a
@@ -3472,8 +3475,13 @@ package
       
       public function update_inventory_item(value:Object) : void
       {
-         this.player_profile.fillInventoryItem(value);
-         this.inventory_list.updateInventoryItem(value);
+         // the item as shown (a guess on it on top); the character panel draws the whole inventory
+         // itself when more differs, or the list lacks the item
+         var alone:Object = this.player_profile.fillInventoryItem(value);
+         if(alone != null)
+         {
+            this.inventory_list.updateInventoryItem(alone);
+         }
          this.updateModifierWindowItem();
       }
 

@@ -9,6 +9,50 @@ release that made it what it is now.
 
 ---
 
+## 5 Dec, 13:44 — TODO: the owner's words (update required)
+
+<!-- Revision 85 (026g-rev85), released 2026-12-05 13:44 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3223 Bot maps: the fastest bot level in 1 % steps; release.sh --no-bot-data names the maps Player vs Bots loses
+- TODO: #3225 Lobby: no guessed item id ever sent to the server (stash map bought from the results screen)
+- TODO: #3222 Artifact Hunt: no 1.9 KB copy of the hunt per apply_modifier (sim thread -0.5 %)
+- TODO: #3220 Patch 137: the streaming records' memory asked for a few records ahead of their update
+- TODO: #3212 Declare the oxygen quick slot hook's second way out
+- TODO: #3213 Sprint to shot: what the delay is (the sprint clip's fade-out, at most 300 ms)
+- TODO: #3221 Patch 291: with TAA the copy_rewrite pass draws straight into the TAA's input (one full-screen copy a frame fewer)
+- TODO: #3215 release.sh: the slow independent parts at the same time
+- TODO: #3227 tuning/mod.rs: the grid step's re-exports one item a line (fixes sorted_use after #3223)
+- TODO: #3211 Performance readout: what limits the frame rate, on the match hud (patch 285)
+- TODO: #3232 Stats boards: a map taken out of the game data is on no board by map
+- TODO: #3230 Arms Race: a rollback takes back the copy its pick had
+- TODO: #3235 Lobby: a whole inventory again rebuilds only what changed (the freeze at Change and at upgrades)
+- TODO: #3226 Lobby card: a place for the Freedom exoskeleton's energy line
+- TODO: #3239 Pickup: a rollback's animation tree bound to the gun in hands
+- TODO: #3242 Patch 294: the lobby movie given what an inventory answer changed, and its calls timed (SKHID_LOBBY_TIMING)
+- TODO: #3252 Arms Race: level 3-5 kit, medkit first, three-part ladder, drawn ammunition; 4x scopes rarer and overloaded kits relieved (Roulette too)
+- TODO: #3263 temporal-aa@4: the same 2xTAA picture at less cost
+- TODO: #3268 Exe patches: the arena's limit 0x320000 -> 0x340000 for patches 286 to 307
+- TODO: #3236 Patch 293: newer instructions where the processor has them, chosen once at the start (frustum test in AVX2 first)
+- TODO: #3237 Patch 134 in AVX2: shader constants compared and copied 32 bytes a step
+- TODO: #3219 Patch 271: the raw mouse a block of GetRawInputBuffer's a frame, no empty peek (a poll's cost no longer grows with the mouse's polling rate)
+- TODO: #3243 Side state: the audit of what patches keep outside the world, its homes, and forced rollbacks in a replay
+- TODO: #3269 Hook tests: a cpu stub for simd_variants() (the self-test since #3236)
+- TODO: #3251 Patch 307: grass culling walks the grass tree only as far as its caller keeps patches (exact, ~0.17 ms/frame)
+- TODO: #3270 Updater: one route a run for every request to the site
+- TODO: #3246 Patch 297: the particles' turbulence update in Rust, the game's floats
+- TODO: #3247 Patch 298: the particle emitter's box grown in SSE lanes, the same floats
+- TODO: #3248 Patch 296: a bone's layers mixed from the animations that reach it, found once (same floats)
+- TODO: #3249 Patch 299: a quaternion's six sines and cosines in one pass, two angles at a time (patch 136's floats)
+- TODO: #3240 Measure performance: a launcher tick, a file a match, a summary to the server (patch 286)
+- TODO: #3271 Chat: each kept line has its place; a match shows only its own, room and general keep 100
+- TODO: #3273 Lobby: a worn oxygen tank keeps its icon in the back slot
+- TODO: #3277 Attachments window: every attachment that fits, the unowned ones as shop tiles, bought into their slot
+- TODO: #3276 New accounts: preset 1 at level 15, preset 2 at 10, preset 3 the MP7; 100k silver
+- TODO: #3278 Information window: another player's pockets drawn with that kit's size and skills (patch 308)
+- TODO: #3274 Lobby: an armour change shows on the character already there, its idle untouched (patch 300)
+- TODO: #3281 New accounts: the grant as before, with the owner's changes on top
+- TODO: #3283 Site build: a --with patch the release already lists with the same bytes is that row
+
 ## 4 Dec, 19:00 — TODO: the owner's words (update required)
 
 <!-- Revision 84 (026g-rev84), released 2026-12-04 19:00 UTC. To be worded for players; what it shipped: -->

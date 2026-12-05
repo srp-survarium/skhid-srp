@@ -4095,6 +4095,21 @@ st_srp_hud_mute_hide	Ocultar chat
 st_srp_hud_mute_mask	Mostrar chat como <muted>
 st_srp_hud_mute_not_sent	Não enviado
 st_srp_hud_muted	Chat silenciado
+st_srp_hud_perf_cpu	CPU: renderização %1$s%, jogo %2$s%
+st_srp_hud_perf_frame	%1$s FPS, %2$s ms, pior quadro %3$s ms
+st_srp_hud_perf_gpu	Espera: GPU %1$s%, Present %2$s%
+st_srp_hud_perf_limit_cap	Limite: limite de quadros
+st_srp_hud_perf_limit_game	Limite: CPU (thread do jogo)
+st_srp_hud_perf_limit_gpu	Limite: GPU
+st_srp_hud_perf_limit_gpu_vsync	Limite: GPU ou sincronização vertical
+st_srp_hud_perf_limit_memory	Limite: memória de vídeo cheia
+st_srp_hud_perf_limit_none	Limite: nenhum encontrado
+st_srp_hud_perf_limit_outside	Limite: limite de quadros ou vsync fora do jogo
+st_srp_hud_perf_limit_render	Limite: CPU (thread de renderização)
+st_srp_hud_perf_limit_vsync	Limite: sincronização vertical
+st_srp_hud_perf_memory	Memória de vídeo: %1$s/%2$s GB
+st_srp_hud_perf_ms	%1$s ms
+st_srp_hud_perf_worst	Pior em %3$s s: %1$s FPS, quadro %2$s ms
 st_srp_hud_unmute	Reativar chat
 st_srp_hud_unmuted	Chat reativado
 st_srp_hud_voice_mute	Silenciar voz
@@ -4289,6 +4304,7 @@ st_srp_muzzle_slot	Disp. de boca
 st_srp_no_muzzle_flash	Sem clarão
 st_srp_optics	Óptica
 st_srp_options_hud	HUD:
+st_srp_perf_readout_option	Indicador de desempenho
 st_srp_pierce_brick	Tijolo, aço
 st_srp_pierce_car	Carro
 st_srp_pierce_concrete	Concreto

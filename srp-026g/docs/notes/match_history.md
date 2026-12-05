@@ -66,8 +66,11 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
   - Maps: one table, its columns fixed (what opens moves none), a row a map, the maps in the order
     of the rooms' create window (the owner, 2026-11-26: "sorted in the same order they are sorted
     in room creation"; `maps::in_room_order` over the lobby's pool and experimental maps, the one
-    rule the lobby's room list uses), the maps it does not list after it by build and level, a
-    map gone from the game data last. A map is its level (`match_making_params.map_id`, as the
+    rule the lobby's room list uses), the maps it does not list after it by build and level. A map the game data no
+    longer has (taken out of the game: Training Camp's Team Deathmatch 212 and Freeze Tag 450 at
+    revision 76) is on neither board by map, nor in the Maps board's total (the owner, 2026-12-05:
+    "i'd rather it didn't display them at all"; `plays::Atlas::on_maps`); a mode's matches, share
+    and trend on the Modes board are still all of its matches. A map is its level (`match_making_params.map_id`, as the
     create window has it): every ported version its own map, "Rudnya (v0.69)" apart from Rudnya
     (the owner: "those are separate maps with separate balancing"; the rooms' vote still takes a
     map's versions as one, `maps::Place`). A map's row is its team matches, the free-for-alls
@@ -549,7 +552,8 @@ its weathers. `duration_s`: the matches' average length. `sides`: how the team m
 team 1's and team 2's, as `team_points` (`win_rates`, `draw_rate`: shares of them, three
 decimals; `unknown`: a match no trusted snapshot told the end of); `null` for a free-for-all.
 `map_key` of a mode: its first weather's. `weather`: the rooms' word, `null` without one. A mode
-srp no longer knows: `"Mode N"`, its `mode_url` and `rules` `null`.
+srp no longer knows: `"Mode N"`, its `mode_url` and `rules` `null`. A map the game data no longer
+has: left out, its matches in no row and not in `matches`.
 
 ```json
 {"period":"all","matches":120,
@@ -569,7 +573,8 @@ The counted public matches of the period by mode (every free-for-all one, its va
 window's order, each with its popularity's `rank` (1: the most played; ties: that order), its
 `share` of them all (three decimals), average length and `trend`: its matches in
 each step of `steps` (each step's start, Unix seconds; `step`: `hour` for a day, `day` for 7 or
-30 days, `week` for all time, the last 26). `pairs`: the ten most played map + mode pairs.
+30 days, `week` for all time, the last 26). `pairs`: the ten most played map + mode pairs, of maps the game data has (a mode's `matches`,
+`share` and `trend` count its matches on a map it no longer has too).
 
 ```json
 {"period":"week","matches":60,"step":"day","steps":[1793059200,…],

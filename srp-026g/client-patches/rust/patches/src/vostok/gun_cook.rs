@@ -135,12 +135,14 @@ impl Drop for Recipe {
 /// A profile of ours: constructed, a copy of the player's, its kit's slots
 /// other than the weapon's and the ammunition's emptied; destroyed and
 /// freed on drop.
-struct ProfileCopy(raw::PlayerProfile);
+pub(super) struct ProfileCopy(pub(super) raw::PlayerProfile);
 
 impl ProfileCopy {
+    /// A deep copy of `source` (operator=), ours to change.
+    ///
     /// # Safety
-    /// `source` is a live constructed profile (a player's, on its thread).
-    unsafe fn new(source: raw::PlayerProfile, kit: Kit, keep: WeaponSlot) -> Result<ProfileCopy, Refusal> {
+    /// `source` is a live constructed profile (a player's or the account's, on its thread).
+    pub(super) unsafe fn duplicate(source: raw::PlayerProfile) -> Result<ProfileCopy, Refusal> {
         let allocator = allocator().ok_or(Refusal::NoAllocator)?;
         // SAFETY: the game's allocator gives 4634h bytes; the constructor
         // fills them (it cannot fail: a null result is only a null input).
@@ -154,10 +156,17 @@ impl ProfileCopy {
         };
         let copy = ProfileCopy(profile);
         // SAFETY: operator= makes ours a deep copy of the live source (its
-        // self-relative buffers rebuilt, check_weapon_pickup_026g.py); then
-        // our kit's slot words (23 a kit) are ours to empty.
+        // self-relative buffers rebuilt, check_weapon_pickup_026g.py).
+        unsafe { raw::engine_profile_assign(Some(copy.0), Some(source)) };
+        Ok(copy)
+    }
+
+    /// # Safety
+    /// `source` is a live constructed profile (a player's, on its thread).
+    unsafe fn new(source: raw::PlayerProfile, kit: Kit, keep: WeaponSlot) -> Result<ProfileCopy, Refusal> {
+        // SAFETY: the caller's; then our kit's slot words (23 a kit) are ours to empty.
+        let copy = unsafe { ProfileCopy::duplicate(source) }?;
         unsafe {
-            raw::engine_profile_assign(Some(copy.0), Some(source));
             let slots = copy.0.kit_slots().at(usize::from(kit.get())).slots();
             for slot in 0..SLOTS {
                 if slot != keep.slot() && !AMMO.contains(&slot) {

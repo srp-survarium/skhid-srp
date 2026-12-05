@@ -134,22 +134,42 @@ impl Bonuses {
     /// A new item's of `dict_id`, as a drop's: a rarity of the after-match drop table (the item's
     /// own rarity levels), that many modifications of the types the item takes
     /// (`Modifications::roll_for_rarity`, drops' and upgrades' one pool).
-    fn roll(dict_id: u16, rng: &mut Rng) -> Self {
+    /// The places `forced` holds ([`relieved`]'s) are kept and count toward the rarity:
+    /// the roll fills the places they leave, with other types.
+    fn roll(dict_id: u16, forced: Self, rng: &mut Rng) -> Self {
         let Some(params) = item_params::item_params(dict_id) else {
-            return Self::default();
+            return forced;
         };
         let rarity = Drops::shared().generic.gear_rarity(params, rng);
-        let mut bonuses = [None; MAX_RANK];
-        let rolled = Modifications::shared().roll_for_rarity(dict_id, rarity, rng);
-        for (bonus, id) in bonuses.iter_mut().zip(rolled) {
-            *bonus = Some(id);
+        let mut held: Vec<u32> = forced.ids().collect();
+        while held.len() < usize::from(rarity).min(MAX_RANK) {
+            match Modifications::shared().roll(dict_id, &held, rng) {
+                Some(id) => held.push(id),
+                None => break,
+            }
         }
-        Self(bonuses)
+        Self(std::array::from_fn(|at| held.get(at).copied()))
+    }
+
+    fn ids(&self) -> impl Iterator<Item = u32> + '_ {
+        self.0.iter().flatten().copied()
+    }
+
+    /// With `id` in its first free place, when it has one and `dict_id` takes `id` beside the
+    /// ones it holds ([`Modifications::fits`]); else `None`.
+    fn with(self, dict_id: u16, id: u32) -> Option<Self> {
+        let held: Vec<u32> = self.ids().collect();
+        let free = self.0.iter().position(Option::is_none)?;
+        Modifications::shared().fits(dict_id, &held, id).then(|| {
+            let mut places = self.0;
+            places[free] = Some(id);
+            Self(places)
+        })
     }
 
     /// As an item's own modifications, `(id, defect)`.
     pub fn modifications(&self) -> Vec<(u32, bool)> {
-        self.0.iter().flatten().map(|&id| (id, false)).collect()
+        self.ids().map(|id| (id, false)).collect()
     }
 }
 
@@ -184,8 +204,8 @@ pub struct Attachments([Option<u16>; ROLLED.len()]);
 impl Attachments {
     /// What `gun` is fitted with: for each kind it takes ([`Modules::fits`]), none half the time,
     /// else one of the modules of that kind that fit beside those drawn before it
-    /// ([`Modules::check`]), each as likely. A sniper rifle takes no scope: its own stays (the one
-    /// its config names).
+    /// ([`Modules::check`]), by [`module_weight`] (a scope of 4x or more a third as likely as
+    /// another). A sniper rifle takes no scope: its own stays (the one its config names).
     fn roll(gun: u16, gear: &[u16], below: &mut impl FnMut(usize) -> usize) -> Self {
         let modules = Modules::shared();
         let sniper = Dictionary::shared()
@@ -207,7 +227,8 @@ impl Attachments {
             if candidates.is_empty() || pick(2, below) == 0 {
                 continue;
             }
-            let module = candidates[pick(candidates.len(), below)];
+            let weights: Vec<u32> = candidates.iter().map(|&module| module_weight(kind, module)).collect();
+            let module = candidates[pick_weighted(&weights, below)];
             fitted = fitted.with(kind, Some(module));
             attachments[at] = Some(module);
         }
@@ -270,7 +291,7 @@ impl Dealt {
     }
 
     /// The bonuses of what the kit wears in `slot`.
-    fn bonuses_at(&self, slot: usize) -> Bonuses {
+    pub(super) fn bonuses_at(&self, slot: usize) -> Bonuses {
         match slot {
             slot if slot == usize::from(MAIN.0) => self.main.bonuses,
             _ => self
@@ -327,13 +348,26 @@ impl Dealt {
         layout.kept(&slots)
     }
 
-    /// What its slots weigh for a player of no skills.
-    fn weight(&self) -> f32 {
-        self.slots(&[0.0; MODIFIERS])
-            .iter()
-            .flatten()
-            .map(|&(dict_id, units)| item_params::carried_weight(dict_id, units))
-            .sum()
+    /// Whether a player of no skills carries it without being overloaded: what its slots weigh,
+    /// their weight modifications counted, against `max_carried_weight` (30 kg) and what its
+    /// pieces add to it (their own and their modifications' `max_carried_weight_modifier`). The
+    /// players' own carry skills are not counted: the kit is everyone's.
+    pub(super) fn fits(&self) -> bool {
+        let slots = self.slots(&[0.0; MODIFIERS]);
+        let held = || slots.iter().enumerate().filter_map(|(slot, held)| Some((slot, (*held)?)));
+        let weight: f32 = held()
+            .map(|(slot, (dict_id, units))| {
+                super::bot_skills::item_weight(dict_id, units, &self.bonuses_at(slot).modifications())
+            })
+            .sum();
+        // Worn items alone: a booster in a pocket adds nothing until it is used.
+        let added: f32 = held()
+            .filter(|&(slot, _)| slot <= usize::from(MAIN.0))
+            .map(|(slot, (dict_id, _))| {
+                super::bot_skills::item_added(dict_id, &self.bonuses_at(slot).modifications(), "max_carried_weight_modifier")
+            })
+            .sum();
+        weight <= item_params::player().max_carried_weight + added
     }
 }
 
@@ -428,6 +462,28 @@ pub(super) fn pick(n: usize, below: &mut impl FnMut(usize) -> usize) -> usize {
     below(n) % n
 }
 
+/// One of `weights`' indices, each as likely as its weight (`weights` not all 0).
+pub(super) fn pick_weighted(weights: &[u32], below: &mut impl FnMut(usize) -> usize) -> usize {
+    let total: u32 = weights.iter().sum();
+    let mut roll = pick(total as usize, below) as u32;
+    for (at, &weight) in weights.iter().enumerate() {
+        if roll < weight {
+            return at;
+        }
+        roll -= weight;
+    }
+    unreachable!("a roll under the weights' sum falls on one")
+}
+
+/// How often a draw of a gun's module of `kind` deals `module` against the others that fit:
+/// a scope by its magnification ([`super::scopes::weight`]), any other module alike.
+pub(super) fn module_weight(kind: Kind, module: u16) -> u32 {
+    match kind {
+        Kind::Scope => super::scopes::weight(module),
+        _ => 1,
+    }
+}
+
 /// An item's `match_making_level`.
 fn level(dict_id: u16) -> Option<u8> {
     item_params::item_params(dict_id).map(|params| params.match_making_level)
@@ -495,9 +551,9 @@ impl BandPool {
         let seed = (pick(1 << 31, below) as u64) << 32 | pick(1 << 31, below) as u64;
         let mut rng = Rng::new(seed);
         for kit in kits.iter_mut() {
-            kit.main.bonuses = Bonuses::roll(kit.main.gun, &mut rng);
+            kit.main.bonuses = Bonuses::roll(kit.main.gun, kit.main.bonuses, &mut rng);
             for piece in kit.armour.iter_mut().flatten() {
-                piece.bonuses = Bonuses::roll(piece.piece, &mut rng);
+                piece.bonuses = Bonuses::roll(piece.piece, piece.bonuses, &mut rng);
             }
         }
     }
@@ -520,9 +576,12 @@ impl BandPool {
         self.dressed(main, pockets, below)
     }
 
-    /// A kit of `main` and `pockets` with the band's armour drawn for it: again while it is over a
-    /// player's carry limit, [`WEIGHT_DRAWS`] times at most, then its heaviest pieces left out until
-    /// it fits. No bonuses (a hand's are rolled by [`Self::dress`]).
+    /// A kit of `main` and `pockets` with the band's armour drawn for it, every slot that has a
+    /// piece filled: drawn again while a player could not carry it, [`WEIGHT_DRAWS`] times at
+    /// most, as ever; then, where the pieces were left out until it fit (the torso first, the
+    /// heaviest, and the player wore his bare sweater), relieved instead ([`relieved`]), and
+    /// drawn again relieved while even that does not fit. Its other bonuses are a hand's to roll
+    /// ([`Self::dress`]).
     pub(super) fn dressed(&self, main: Gun, pockets: [Option<u16>; POCKET_KINDS],
                           below: &mut impl FnMut(usize) -> usize) -> Dealt {
         let mut kit = Dealt {
@@ -530,24 +589,20 @@ impl BandPool {
             armour: [None; 7],
             pockets,
         };
-        let limit = item_params::player().max_carried_weight;
         for _ in 0..WEIGHT_DRAWS {
             kit.armour = self.armour(below);
-            if kit.weight() <= limit {
+            if kit.fits() {
                 return kit;
             }
         }
-        while kit.weight() > limit {
-            let weight = |slot: usize| {
-                kit.armour[slot].map_or(0.0, |piece| item_params::carried_weight(piece.piece, 1))
-            };
-            let Some(heaviest) = (0..kit.armour.len())
-                .filter(|&slot| kit.armour[slot].is_some())
-                .max_by(|&a, &b| weight(a).total_cmp(&weight(b)))
-            else {
+        for again in 0..WEIGHT_DRAWS {
+            if again > 0 {
+                kit.armour = self.armour(below);
+            }
+            kit = relieved(kit);
+            if kit.fits() {
                 break;
-            };
-            kit.armour[heaviest] = None;
+            }
         }
         kit
     }
@@ -602,6 +657,96 @@ impl PistolDraw<'_> {
     }
 }
 
+/// What an overloaded kit's pieces are given until it fits (the owner, 2026-12-05: "if this
+/// happens instead of dropping items, we can set -15% weight on all items and +3 weight on what
+/// supports them, until we fit, everything else is filled as always by random"): the
+/// modification that changes `parameters/weight` by this share, and the one that adds this many
+/// kilograms to `parameters/max_carried_weight_modifier` (1064 and 1124 in today's data).
+const RELIEF_WEIGHT: f32 = -0.15;
+const RELIEF_CARRY: f32 = 3.0;
+
+/// The game data's modification that changes `path` by `value` and nothing else, the lowest id
+/// of such ([`check`] refuses data without the two of [`relieved`]).
+fn modification_of(path: &str, value: f32) -> Option<u32> {
+    let table = Modifications::shared();
+    (0..=u32::from(u16::MAX))
+        .filter_map(|id| table.modification(id))
+        .find(|row| matches!(&row.modifiers[..], [one] if one.path == path && (one.value - value).abs() < 1e-4))
+        .map(|row| row.id)
+}
+
+/// The relief modifications: `(weight, carry)`.
+fn reliefs() -> Option<(u32, u32)> {
+    static SHARED: std::sync::OnceLock<Option<(u32, u32)>> = std::sync::OnceLock::new();
+    *SHARED.get_or_init(|| {
+        Some((modification_of("parameters/weight", RELIEF_WEIGHT)?,
+              modification_of("parameters/max_carried_weight_modifier", RELIEF_CARRY)?))
+    })
+}
+
+/// `kit` as it is when a player carries it ([`Dealt::fits`]); else its pieces, the heaviest
+/// first, each given [`RELIEF_WEIGHT`] where its type takes it, then each [`RELIEF_CARRY`] in the
+/// same order, one piece at a time until it fits: as few as it needs, in the places they take of
+/// the piece's three (its other places rolled as ever: [`Bonuses::roll`]). The gun takes neither
+/// in today's data; it is not given them (Arms Race's changes every two kills).
+pub(super) fn relieved(mut kit: Dealt) -> Dealt {
+    let Some((weight, carry)) = reliefs() else { return kit };
+    let mut order: Vec<usize> = (0..kit.armour.len()).filter(|&slot| kit.armour[slot].is_some()).collect();
+    let heft = |slot: usize, kit: &Dealt| kit.armour[slot].map_or(0.0, |piece| item_params::carried_weight(piece.piece, 1));
+    order.sort_by(|&a, &b| heft(b, &kit).total_cmp(&heft(a, &kit)));
+    for (slot, relief) in order.iter().map(|&slot| (slot, weight)).chain(order.iter().map(|&slot| (slot, carry))) {
+        if kit.fits() {
+            break;
+        }
+        if let Some(piece) = kit.armour[slot].as_mut()
+            && let Some(bonuses) = piece.bonuses.with(piece.piece, relief)
+        {
+            piece.bonuses = bonuses;
+        }
+    }
+    kit
+}
+
+/// Whether `item` is a medkit (the medical class, named one): what a kit's first pocket holds.
+pub(super) fn is_medkit(item: &Item) -> bool {
+    matches!(class(item.dict_id), Some(ItemClass::Medkit { .. })) && item.name.ends_with("medkit")
+}
+
+/// The ammunitions the shop offers (sold, or a premium item, sold for silver as any) that `gun`
+/// fires and its ammo `slot` takes, with their levels, pellets and clips.
+fn offered_ammo(dictionary: &Dictionary, gun: u16, slot: u8) -> Vec<(u8, u32, Ammo)> {
+    dictionary
+        .items
+        .iter()
+        .filter(|ammo| {
+            ammo.like.is_none()
+                && (ammo.is_premium || prices::price(ammo.dict_id).is_some())
+                && ammo.is_stack
+                && class(ammo.dict_id) == Some(ItemClass::Ammunition)
+                && dictionary.compatible(gun, ammo.dict_id)
+                && dictionary.fits(ammo.dict_id, slot)
+        })
+        .filter_map(|ammo| {
+            let params = item_params::item_params(ammo.dict_id)?;
+            (params.clip_size > 0 && params.required_bags > 0).then_some((
+                params.match_making_level,
+                params.pellets,
+                Ammo {
+                    ammo: ammo.dict_id,
+                    clip: params.clip_size,
+                    clip_bags: params.required_bags,
+                },
+            ))
+        })
+        .collect()
+}
+
+/// Every ammunition the shop offers for `gun` in weapon 1's ammo slot, in dict id order: Arms
+/// Race draws one of them for each ladder gun.
+pub(super) fn sold_ammo(gun: u16) -> Vec<Ammo> {
+    offered_ammo(Dictionary::shared(), gun, MAIN.1[0]).into_iter().map(|(_, _, ammo)| ammo).collect()
+}
+
 /// Every band's [`BandPool`].
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Pool {
@@ -630,30 +775,7 @@ impl Pool {
             .filter(|item| Modules::shared().is_module(item.dict_id))
             .map(|item| item.dict_id)
             .collect();
-        // The ammunitions the shop offers that `gun` fires and `slot` takes, with their clips.
-        let ammo_of = |gun: u16, slot: u8| -> Vec<(u8, u32, Ammo)> {
-            offered
-                .iter()
-                .filter(|ammo| {
-                    ammo.is_stack
-                        && class(ammo.dict_id) == Some(ItemClass::Ammunition)
-                        && dictionary.compatible(gun, ammo.dict_id)
-                        && dictionary.fits(ammo.dict_id, slot)
-                })
-                .filter_map(|ammo| {
-                    let params = item_params::item_params(ammo.dict_id)?;
-                    (params.clip_size > 0 && params.required_bags > 0).then_some((
-                        params.match_making_level,
-                        params.pellets,
-                        Ammo {
-                            ammo: ammo.dict_id,
-                            clip: params.clip_size,
-                            clip_bags: params.required_bags,
-                        },
-                    ))
-                })
-                .collect()
-        };
+        let ammo_of = |gun: u16, slot: u8| offered_ammo(dictionary, gun, slot);
         // The highest of `ammo` that `keep` keeps by its pellets (the lower dict id of two alike).
         let highest = |ammo: &[(u8, u32, Ammo)], keep: &dyn Fn(u32) -> bool| {
             ammo.iter()
@@ -735,10 +857,7 @@ impl Pool {
                         && level(item.dict_id).is_some_and(|level| level <= top)
                 })
                 .collect();
-            let medkit = |item: &Item| {
-                matches!(class(item.dict_id), Some(ItemClass::Medkit { .. }))
-                    && item.name.ends_with("medkit")
-            };
+            let medkit = is_medkit;
             let grenade = |item: &Item| class(item.dict_id) == Some(ItemClass::GrenadeSet);
             let ids = |keep: &dyn Fn(&Item) -> bool| -> Vec<u16> {
                 pockets
@@ -802,7 +921,11 @@ impl Pool {
 pub fn check(data: &GameData) -> Result<(), GameDataError> {
     Pool::of(Dictionary::shared())
         .map(drop)
-        .map_err(|why| GameDataError(format!("{}: Roulette: {why}", data.origin)))
+        .map_err(|why| GameDataError(format!("{}: Roulette: {why}", data.origin)))?;
+    reliefs().map(drop).ok_or_else(|| GameDataError(format!(
+        "{}: Roulette: no modification of {RELIEF_WEIGHT} weight or of {RELIEF_CARRY} kg carried for an overloaded kit",
+        data.origin
+    )))
 }
 
 /// `profile` with `hand`'s kits as its own: kit `n` the hand's `n`-th, held to the layout its skills
@@ -871,7 +994,7 @@ pub(super) fn arm_kits<'a>(profile: &mut MatchProfile, dealt: impl Fn(usize) -> 
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::super::match_msgs::static_info;
     use super::*;
 
@@ -955,5 +1078,152 @@ mod tests {
             assert_eq!((slots[10], slots[11], slots[12]), (None, None, None));
             assert!(slots[7].is_some());
         }
+    }
+
+    /// Whether `count` of `draws` is within five standard deviations of a share of `p`.
+    pub(in super::super) fn near(count: u32, draws: u32, p: f64) -> bool {
+        let expected = f64::from(draws) * p;
+        (f64::from(count) - expected).abs() <= 5.0 * (expected * (1.0 - p)).sqrt().max(1.0)
+    }
+
+    /// Whether every armour slot of `kit` holds a piece, or another of its pieces covers it, or
+    /// `pool` has none for it.
+    pub(in super::super) fn whole(kit: &Dealt, pool: &BandPool) -> bool {
+        (0..kit.armour.len()).all(|slot| {
+            kit.armour[slot].is_some()
+                || pool.armour[slot].is_empty()
+                || kit.armour.iter().flatten().any(|piece| item_params::covered_slots(piece.piece).contains(&(slot as u8)))
+        })
+    }
+
+    /// The relief modifications `kit` wears: `(slot, id)`.
+    pub(in super::super) fn reliefs_worn(kit: &Dealt) -> Vec<(usize, u32)> {
+        let (weight, carry) = reliefs().unwrap();
+        (0..kit.armour.len())
+            .flat_map(|slot| kit.armour[slot].into_iter().flat_map(move |piece| piece.bonuses.ids().filter(|&id| id == weight || id == carry).map(move |id| (slot, id)).collect::<Vec<_>>()))
+            .collect()
+    }
+
+    /// Every band's kits over 2,000 seeds, before their bonuses: every armour slot filled (or
+    /// covered by another piece), carried by a player of no skills; the relief modifications
+    /// only on a kit that would not be carried without them.
+    #[test]
+    fn every_kit_is_whole_and_carried() {
+        check(super::super::game_data::shared()).unwrap();
+        for band in Band::ALL {
+            let pool = Pool::shared().band(band);
+            for seed in 0..2_000u64 {
+                let mut below = rolls(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+                let class = &pool.classes[pick(pool.classes.len(), &mut below)];
+                let main = class[pick(class.len(), &mut below)];
+                let kit = pool.kit(main, &mut below);
+                assert!(whole(&kit, pool), "{band:?} {seed}: {:?}", kit.armour);
+                assert!(kit.fits(), "{band:?} {seed}: {:?}", kit.armour);
+                if !reliefs_worn(&kit).is_empty() {
+                    let mut bare = kit;
+                    for piece in bare.armour.iter_mut().flatten() {
+                        piece.bonuses = Bonuses::default();
+                    }
+                    assert!(!bare.fits(), "{band:?} {seed}: relieved, and carried without");
+                }
+            }
+        }
+    }
+
+    /// A kit of the high band's heaviest torso, its lightest other pieces (each covering
+    /// no other) and its heaviest gun: over the limit as drawn, so every draw of it is, and dealt
+    /// whole, relieved, carried. Until 2026-12-05 its heaviest pieces were left out, the torso first.
+    #[test]
+    fn an_overloaded_kit_keeps_every_piece() {
+        let weight = |id: u16| item_params::carried_weight(id, 1);
+        let mut pool = Pool::shared().band(Band::High).clone();
+        for (slot, pieces) in pool.armour.iter_mut().enumerate() {
+            let plain = pieces.iter().copied().filter(|&piece| item_params::covered_slots(piece).is_empty());
+            let by_weight = |a: &u16, b: &u16| weight(*a).total_cmp(&weight(*b));
+            let piece = match slot {
+                2 => plain.max_by(by_weight),
+                _ => plain.min_by(by_weight),
+            };
+            *pieces = vec![piece.unwrap()];
+        }
+        let main = pool.guns().copied()
+            .max_by(|a, b| weight(a.gun).total_cmp(&weight(b.gun)))
+            .unwrap();
+        let kit = pool.kit(main, &mut rolls(1));
+        assert!(kit.armour.iter().all(Option::is_some), "{:?}", kit.armour);
+        assert!(kit.fits());
+        assert!(!reliefs_worn(&kit).is_empty());
+        let mut bare = kit;
+        bare.armour.iter_mut().flatten().for_each(|piece| piece.bonuses = Bonuses::default());
+        assert!(!bare.fits());
+    }
+
+    /// A gun's scope over 4,000 hands: each fitting scope by its weight, a scope of 4x or more a
+    /// third as likely as another (the owner, 2026-12-05: "also for roulette should be the same
+    /// rules to reduce x4 scopes"), on six guns of the high band that take both.
+    #[test]
+    #[ignore = "needs SRP_GAME_DATA: the test data has no modules table"]
+    fn strong_scopes_are_a_third_as_likely() {
+        let _ = super::super::game_data::init();
+        use super::super::scopes;
+        let pool = Pool::shared().band(Band::High);
+        let modules = Modules::shared();
+        let mut tested = 0;
+        for gun in pool.guns().map(|gun| gun.gun) {
+            if Dictionary::shared().item(gun).unwrap().category == category::SNIPER_RIFLES {
+                continue;
+            }
+            let scopes: Vec<u16> = modules.fits(gun).into_iter()
+                .filter(|&(module, kind)| kind == Kind::Scope && pool.modules.contains(&module))
+                .map(|(module, _)| module)
+                .collect();
+            let weights: Vec<u32> = scopes.iter().map(|&scope| scopes::weight(scope)).collect();
+            if !(weights.contains(&scopes::STRONG_WEIGHT) && weights.contains(&scopes::WEIGHT)) {
+                continue;
+            }
+            // Six guns: each draw checks every fit, slow in a debug build.
+            if tested == 6 {
+                break;
+            }
+            tested += 1;
+            let mut counts = vec![0u32; scopes.len()];
+            let mut drawn = 0;
+            for seed in 0..4_000u64 {
+                let fitted = Attachments::roll(gun, &pool.modules, &mut rolls(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15)));
+                if let Some(scope) = fitted.0[0] {
+                    counts[scopes.iter().position(|&s| s == scope).unwrap()] += 1;
+                    drawn += 1;
+                }
+            }
+            let total: u32 = weights.iter().sum();
+            for ((scope, count), weight) in scopes.iter().zip(&counts).zip(&weights) {
+                assert!(near(*count, drawn, f64::from(*weight) / f64::from(total)), "gun {gun}: scope {scope} {count} of {drawn}");
+            }
+        }
+        assert!(tested > 0, "no gun of the test data takes a 4x scope and another");
+    }
+
+    /// A weighted pick over 10,000 rolls takes each index by its weight; a scope's weight is its
+    /// magnification's (the test data's three, 0.26g's own 4x scopes, are strong; a gun is no scope).
+    #[test]
+    fn a_scope_of_4x_weighs_a_third() {
+        use super::super::scopes;
+        let weights = [scopes::STRONG_WEIGHT, scopes::WEIGHT, scopes::WEIGHT, scopes::STRONG_WEIGHT];
+        let mut counts = [0u32; 4];
+        let mut below = rolls(5);
+        for _ in 0..10_000 {
+            counts[pick_weighted(&weights, &mut below)] += 1;
+        }
+        for (count, weight) in counts.iter().zip(weights) {
+            assert!(near(*count, 10_000, f64::from(weight) / 8.0), "{counts:?}");
+        }
+        let dictionary = Dictionary::shared();
+        let id = |name: &str| dictionary.items.iter().find(|item| item.name == name).unwrap().dict_id;
+        for scope in ["scope_leupold", "scope_pso1", "scope_giperon"] {
+            assert_eq!(scopes::magnification(id(scope)), Some(4.0), "{scope}");
+            assert_eq!(module_weight(Kind::Scope, id(scope)), scopes::STRONG_WEIGHT, "{scope}");
+        }
+        assert_eq!(module_weight(Kind::Scope, id("ak_12")), scopes::WEIGHT);
+        assert_eq!(module_weight(Kind::Muzzle, id("scope_pso1")), 1);
     }
 }

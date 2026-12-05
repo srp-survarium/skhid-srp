@@ -49,6 +49,7 @@ package
    import survarium.controls.PlayerRowMenu;
    import survarium.controls.ForcedView;
    import survarium.controls.HoldCharge;
+   import survarium.controls.PerfReadout;
    import survarium.modes.ArtefactHuntLook;
    import survarium.modes.ArtefactHuntRow;
    import survarium.modes.ArtefactHuntState;
@@ -513,6 +514,8 @@ package
          this._stageLayer.addChild(this.gameInfo);
          this.gameInfo.x = 20;
          this.gameInfo.y = 8;
+         _perfReadout = new PerfReadout();
+         this._stageLayer.addChild(this._perfReadout);
          addChild(this._profilePanel);
          this._profilePanel.profileSelector.tabPage.addEventListener(MouseEvent.MOUSE_OVER,this.onProfileChanged);
          this._profilePanel.profileSelector.tabPage.addEventListener(MouseEvent.MOUSE_OUT,this.onProfileChanged);
@@ -1574,6 +1577,20 @@ package
          this._mapNamesAlways = mapNames != 0;
          this._minimapNames = minimapNames != 0;
          this.showMapNames();
+      }
+
+      // The performance readout (exe patch 285, Settings "Performance readout"), under the fps and ping
+      // line (gameInfo), in the stage's units as that line is.
+      private var _perfReadout:PerfReadout;
+
+      // Each second while the setting is on: fps, frame time (tenths of a ms), worst frame (ms), render %,
+      // game %, GPU wait %, the limit's code, and when known the video memory used and its budget (MiB).
+      // With no values (the setting turned off) the readout hides.
+      public function srp_perf_readout(... values) : void
+      {
+         this._perfReadout.x = this.gameInfo.x;
+         this._perfReadout.y = this.gameInfo.getBounds(this._stageLayer).bottom + 4;
+         this._perfReadout.update(values);
       }
 
       // "Hide player scores" (patch 83), as last told.

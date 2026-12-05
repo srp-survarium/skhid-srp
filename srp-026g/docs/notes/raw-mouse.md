@@ -69,10 +69,24 @@ The rules that the code and the check follow. Code: the Rust patch `raw_mouse`
 - **Where the packets come.** The first of the mouse's three hooks makes a window of its own
   thread's that only gets messages (the system's class "Message" under HWND_MESSAGE) and asks
   Windows for the mouse's raw input for it (RegisterRawInputDevices: usage page 1, usage 2, no
-  flags), once: SDL's recipe for Windows (`WIN_RawInputThread`). A poll takes every WM_INPUT of
-  that window off its thread's queue (PeekMessageW, GetRawInputData, DefWindowProcA), so it has
-  all that came up to the poll, as the device's state had. Packets sent to the game's own window
-  would wait for the main thread's next frame: up to a frame late, and stalled with it.
+  flags), once: SDL's recipe for Windows (`WIN_RawInputThread`). A poll takes every report that
+  came for that window off its thread's queue, so it has all that came up to the poll, as the
+  device's state had. Packets sent to the game's own window would wait for the main thread's next
+  frame: up to a frame late, and stalled with it.
+- **How a poll takes them.** While the queue's bits say a raw input is queued (GetQueueStatus's
+  high word, QS_RAWINPUT; under Wine an empty PeekMessageW is a server call, the bits are read
+  from memory), GetRawInputBuffer copies a block of reports a call: 85 in WOW64's 48-byte
+  records (a 32-bit game on 64-bit Windows: the device and wParam 8 bytes each, the RAWMOUSE at
+  24, as the function's remarks say), 102 in a 32-bit Windows' 40-byte ones; each record's size
+  says which. A mouse sends a report at its polling rate, and one WM_INPUT taken at a time costs
+  a PeekMessageW, a GetRawInputData and a DefWindowProcA each, three calls into the kernel
+  (WOW64-thunked): at 8000 Hz that is 80 reports in a frame of 10 ms and 400 after a 50 ms
+  hitch, all on the logic thread. The block makes a poll's work one or two calls whatever the
+  rate. Should the system refuse a block (-1) or write a record of neither layout, the inbox
+  takes the WM_INPUT one at a time from then on (PeekMessageW, GetRawInputData, DefWindowProcA),
+  with a line in the log saying which (GetLastError's value for -1; the record's type, size and
+  offset in the block, and the block's count, for a record of neither layout); the packets and
+  their sums are the same either way (save the rest of a block a record of neither layout cut short).
 - **What the game gets** is what DirectInput gave it: the mouse's own counts (no pointer
   acceleration), the wheel at 120 a notch, the buttons in DirectInput's order (left, right,
   middle, fourth, fifth; DirectInput's sixth to eighth do not exist in raw input). A pointer that

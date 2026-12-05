@@ -49,50 +49,142 @@ respawn or snapshot that needs an advanced rung waits for those IDs before using
   Pistols 5 ("we can make pistols 5%"), Saloon 5 and 5. Instagib is not counted for now; when it
   lands it takes its share from plain FFA's.
 
+## The owner's answers (2026-12-05)
+
+- **The kit's armour:** "let's make it so that in gun race everyone gets the same set of lvl3-5"
+  (asked what the set is: the kit's armour, levels 3 to 5, instead of 11 to 15 and 5 to 10).
+- **The guns' ammunition:** "that weapon had different ammo types".
+- **The scopes:** "4x scopes should be 3 times as rare", and for Roulette too: "also for roulette
+  should be the same rules to reduce x4 scopes".
+- **The ladder** (asked how "strongest" is measured, after "also right now socom is very often
+  first weapon, why?"): "I would make it so for first 10 kills everyone gets random one from
+  lvl11-15 band, for next 10 kills from lvl5-10, for next 10 kills from lvl0-10", then "last band
+  I meant 0-5". He counts in kills: at two kills a gun, guns 1 to 5, 6 to 10 and 11 to 15.
+- **Medkits:** "make sure players always have medkits too, for some reason we were playing arms
+  race and I had 1 yellow medkit and was in sweater, while another player didn't have a medkit at
+  all"; "well, you always have two item slots in sweater, so I am surprised you can even start
+  without something"; "no, player started literally without anything, even though even with
+  sweater everyone has 2 slots".
+- **An overloaded kit:** "yes, sometimes it happens that you are overloaded, if this happens
+  instead of dropping items, we can set -15% weight on all items and +3 weight on what supports
+  them, until we fit, everything else is filled as always by random" (Roulette's too: "also for
+  some reason in roulette players some times end up in sweaters").
+
+## What the December 5 evening showed (live, revision 84)
+
+Read from the five Arms Race matches of live's match log (`Match ... made: map ... mode 20`,
+2026-12-04 22:29 to 2026-12-05 01:18 UTC) and the profiles their recordings sent (the 0xE4 static
+info, decoded with the server's own parser):
+
+| match | ladder's first two | the kit's armour | pockets (players without / with a pocket skill) |
+| --- | --- | --- | --- |
+| `0x648efcd0` (22:29, crashed) | SCAR-H, SOCOM 16 | all 7 slots | painkiller, Blackmarket medkit, aiming, weight / + Military medkit |
+| `0x31441169` (00:12) | G3SG1, PKP | all 7 | weight booster, Military medkit, Blackmarket medkit, artefact booster / + respawn booster |
+| `0x13e4de7e` (00:45) | SOCOM 16, PKP | all 7 | bandages, Science medkit, regeneration booster / + aiming booster |
+| `0x0cab3267` (01:01) | PKP, SOCOM 16 | **helmet, gloves, boots only** | **aiming booster / + Science medkit (x1)** |
+| `0x0f231c9b` (01:18) | SOCOM 16, PKP | all 7 | artefact booster, Blackmarket medkit, speed booster / + antitoxin |
+
+- **The sweater** is `0x0cab3267`: its kit had no torso, mask, back or legs. The draw held a kit
+  to 30 kg by drawing it again 16 times and then leaving its heaviest pieces out until it fit
+  (`roulette::BandPool::dressed`, Roulette's own); the heaviest is the torso (11 to 15: 7 to 20
+  kg). With no vest the kit opened the default player's one pocket (`pocket_slots_count` 1) and
+  its 30 kg left room for one item. The owner was place 0 with a pocket skill: two pockets, the
+  aiming booster and the Science medkit (the yellow one), one unit each. The players without a
+  pocket skill had one pocket: the aiming booster. The second of the "two item slots" a bare
+  kit shows is its artefact slot, which the kit never fills. So nobody was sent an empty kit; the
+  player "without anything" was sent one aiming booster (a booster, no healing). Not read: his
+  game's own log. The six pocket items were drawn from 14 kinds with no medkit guaranteed
+  (painkiller, bandages, antitoxin, RDG-M smoke, weight, speed, regeneration, respawn, aiming and
+  artefact boosters, and four medkits), and a pocket a player's skills open comes after the
+  kit's own: who has fewer pockets sees the first items only, the same items in the same pockets
+  as far as his go.
+- **SOCOM first:** the draw was fair. The ten level-15 guns (AK-12, ASh-12, G3SG1, PKP, SCAR-H,
+  SOCOM 16, SVD, SVU-A, VSSK and the VSSK's camouflaged copy, which the pool takes as a gun of
+  its own: the dictionary marks it no copy) filled the first two of the fifteen bands, so the
+  first gun was one of ten (10 % each) and the second the same. 10,000 draws by the match
+  server's own seed function (`registry::random`, a SipHash of the clock with fresh keys) and its
+  generator: every one of the ten 9.5 % to 10.4 % at rung 1, every unordered pair of the first
+  two 1.9 % to 2.6 % (2.2 % expected). Live dealt SOCOM first in two of the five (the owner
+  played four, these two among them) and second in two more, PKP in the first two in four: a few
+  matches of a band of ten. The new ladder (below) draws the first five from 32 guns.
+
 ## Picks that need the owner's yes
 
 1. A gun changes at once on the second kill, with the game's own switch (holster, draw).
 2. Only the rung's own weapon advances; other kills score as in Free for all and do not advance. A
    stock strike of the rung's gun counts as that gun.
-3. The ladder's draw from one pool (his rule): the guns ranked by level, a pistol two lower, cut
-   into 15 equal bands, one gun drawn from each (below).
-4. The kit: its armour of its room's levels (his rule, below); bare pieces; every pocket full of
-   distinct non-damaging pocket items; one kit, the
+3. The ladder's draw (his rule of 2026-12-05, "The ladder" below): one ladder a match, the same
+   for every player (his "everyone gets random one" read as a random gun a rung, everyone's; a
+   gun a player of his own is another mode); no gun twice in a ladder; the order within a part
+   random; a pistol counted two levels weaker decides its part; the last part "0-5" taken as 5
+   and under, so the pistols counted under 0 (TT-33) are in it; a level-5 gun may come in the
+   second part or the third, never both; a room capped at 10 draws its first part from 5 to 10
+   as its second.
+4. The kit: its armour of levels 3 to 5 in every room, a capped one too (his rule; the rooms
+   mine); bare pieces but the relief modifications an overloaded kit needs (his rule, "The
+   kit" below); a medkit in the first pocket, then distinct non-damaging pocket items; the
+   pockets the player's skills open counted (his "filled in to available max"); one kit, the
    player's first with its skills (his rule; which kit's skills mine).
 5. The battery at a respawn: the kit's gun drawn and holstered for it at once (about a second),
    the game's own switch; never a forced swap.
 6. The guns' dress (his rule, "Rules" below): three modifications by the drops' weights; a module in every slot something fits (a scope always where the
    gun takes one, so iron sights only where it takes none; a second sight on a drawn side); a
    sniper rifle keeps its own scope; no decals; the kit's armour stays bare.
+7. The ammunition (his rule): one type a gun for the whole match, every player's, drawn evenly
+   among those the shop sells for it; none left out (no type is a joke on its gun: the shotguns'
+   buckshot and slug, the old 7.62x54R of the Mosin, the 9x19 Para of the Glock are each the
+   gun's own).
+8. The scopes (his rule): "4x" is 4x and more, so the Leupold 3-7 (6x) is as rare as a 4x; the
+   3.5x PU and the 3x aperture are ordinary; the scope slot alone (no 4x goes in a second
+   sight's); the weights beside the rule (`scopes::STRONG`, `WEIGHT`, `STRONG_WEIGHT`), the
+   magnification the game data's.
 
 ## Rules
 
 - **Who:** everyone for himself, as Free for all (`ffa.md`): his own side, its spawns, respawn wait
   and 0.5 s protection, voice for all, no team chat. **(owner: "for FFA")**
-- **The room's levels** **(owner: "equipment should be the same lvl11-15 set, for lvl10 lobbies
-  equipment is lvl5-10 and weapons start from lvl10")**: no level band is drawn; the room's cap
-  gives the race its tier (`arms_race::Tier::of_room`), the highest whose kit and guns all fit
-  under the cap **(pick, for the caps he did not name)**. Rooms may be capped at any level 1 to
-  15, or not at all (`content-edit/rooms.tsv`, `level_most` 15):
-  - any level, or 15: the kit's armour of levels 11 to 15; the ladder from every gun, so from the
-    strongest (level 15);
-  - 10 to 14: the kit's armour of levels 5 to 10 (his numbers, across Roulette's 0-5 and 6-10
-    bands); the ladder from the guns of level 10 and under (a pistol still counted two weaker),
-    so from level-10 guns. A cap of 11 to 14 gets this tier, since the 11-15 kit would hold
-    pieces above it;
+- **The room's levels**: the kit's armour is of levels 3 to 5 in every room **(owner, 2026-12-05:
+  "everyone gets the same set of lvl3-5"; the capped rooms alike mine)** (`arms_race::ARMOUR`;
+  until then 11 to 15, and 5 to 10 under a cap of 10, his of 2026-12-03). The room's cap gives
+  the ladder its tier (`arms_race::Tier::of_room`), the highest whose guns all fit under the cap
+  **(pick, for the caps he did not name)**. Rooms may be capped at any level 1 to 15, or not at
+  all (`content-edit/rooms.tsv`, `level_most` 15):
+  - any level, or 15: the ladder's three parts below;
+  - 10 to 14: the guns of level 10 and under; the first part from 5 to 10 as the second **(pick:
+    11 to 15 is not let in)**;
   - under 10: no Arms Race (its card is not dealt there, as a room under level 5 had none).
 - **The ladder:** 15 guns, the same for every player of the match **(owner)**, strongest first,
   weakest last **(owner)**, drawn at random for each match **(owner: "randomized")**.
   - The rule **(owner: "treat all classes as the same except for pistols, which are counted two
     levels weaker")**: one pool of every gun of every class, each ranked by its
-    `match_making_level`, a pistol by its level less 2 (`arms_race::PISTOL_HANDICAP`). The draw
-    **(pick)**: the pool shuffled, then sorted strongest first (the guns of one strength in a
-    random order), cut into 15 bands as even as can be, one gun drawn from each band: the ladder
-    spans the pool's strongest to its weakest and never climbs, and two matches seldom share a
-    ladder. (15 guns drawn freely from the pool would mostly be of its crowded middle levels.)
+    `match_making_level`, a pistol by its level less 2 (`arms_race::PISTOL_HANDICAP`).
+  - The draw **(owner, 2026-12-05: "for first 10 kills everyone gets random one from lvl11-15
+    band, for next 10 kills from lvl5-10, for next 10 kills from lvl0-5")**: three parts of five
+    guns, his ten kills each at two kills a gun (`arms_race::Tier::parts`, `GUNS_A_PART`): guns 1
+    to 5 of strengths 11 to 15, guns 6 to 10 of 5 to 10, guns 11 to 15 of 5 and under. Each part's
+    five drawn from its guns without replacement, each as likely, in the order drawn **(picks,
+    "Picks" 3: random order within a part, no gun twice, a level-5 gun in either the second or
+    the third part)**. Revision 84's data: 32 guns of 11 to 15 (each 1 in 32 at each of the first
+    five rungs: the SOCOM's 3.1 %), 24 of 5 to 10, 29 of 5 and under; the level-10 tier 24, 24
+    and 29. The third part's: AK-74U, Remington 700, MP5A1, Glock 17 (7, counted 5), Remington
+    870, Vityaz, Fort-17, MP-153, APS, SOC Vepr, CZ 75, MP-443, Beretta 93R, Mauser M712, TOZ-122,
+    Uzi, Kiparis, IZh-27, Kedr, Kashtan, Neostead, PPSh (drum), TOZ-34, TOZ-66, Colt M1911, PM,
+    PPSh, Mosin, TT-33 (0, counted -2). srp refuses data where a part could run short
+    (`arms_race::check`). Until 2026-12-05 the pool was sorted strongest first and cut into 15
+    bands, one gun from each (the SOCOM question above).
   - The guns **(pick)**: those Roulette deals from (`roulette::Pool`): whole items, no golden or
-    premium copy of another, a gun the shop sells an ammunition for (its highest); a pistol is
-    held in one hand (the Kashtan is a submachine gun). Unworn; each dressed (below).
+    premium copy of another, a gun the shop sells an ammunition for; a pistol is held in one
+    hand (the Kashtan is a submachine gun). Unworn; each dressed (below).
+  - **The ammunition** **(owner, 2026-12-05: "that weapon had different ammo types")**: each gun's
+    one of the ammunitions the shop sells for it that fit its ammo slot (`roulette::sold_ammo`),
+    each as likely, drawn with the ladder, the whole match's and every player's **(pick: one a
+    gun, none left out)**. 43 of revision 84's 81 guns take two or three (5.45 7N10 or 7N22,
+    7.62x51 or its AP, 9x19 Para, 7N21 or 7N31, 9x18 or PBM, 7.62x39 or 7N23, SP-5 or SP-6 or
+    PAB-9, buckshot or slug, the VSSK's PT or VPS), the rest one. Until then a gun came with its
+    highest. The exe takes any: the ladder's entry names each gun's ammunition and its item, the
+    cook copies the profile's gun and that item (`gun_cook::start_ladder`), the refill reads the
+    stack's own clip (`native::refill`), and the world check asks only that the ammunition be
+    one the gun fires; the HUD shows what is loaded as for any gun.
   - **The guns' dress**: each of the 15 guns comes with what the match server draws for it
     from the match's seed with the ladder (`arms_race::Dress`), the same in every profile, game,
     late joiner and replay; copies the match makes, never charged, never kept:
@@ -101,7 +193,9 @@ respawn or snapshot that needs an advanced rung waits for those IDs before using
       pool); fewer only where the gun takes fewer types;
     - **modules** **(pick)**: in each slot the gun has (scope, muzzle device, grip, second sight),
       one of those that fit beside the ones drawn before it (the game's own fit check,
-      `Modules::check`), each as likely, a second sight on a side it may go on; a slot is empty
+      `Modules::check`), each as likely but a scope of 4x or more, a third as likely as each other
+      scope **(owner, 2026-12-05: "4x scopes should be 3 times as rare"; 6x too, "Picks" 8)**
+      (`roulette::module_weight`, Roulette's rule too), a second sight on a side it may go on; a slot is empty
       only where nothing fits, so iron sights only on a gun that takes no scope. A sniper rifle
       keeps the scope its config names (as Roulette's); an optic is never both its scope and its
       second sight (the kit names a module once);
@@ -112,15 +206,32 @@ respawn or snapshot that needs an advanced rung waits for those IDs before using
 - **The kit** **(owner: "Everyone gets the same kit, also random one, no traps or grenades")**: one
   kit, every player's, late joiners' too, drawn with the ladder; nothing of the player's own but
   his skills (`arms_race::Race`, `arms_race::arm`).
-  - Its armour **(owner)**: of its room's levels (above: 11 to 15, or 5 to 10; a pool's mode-20
-    map in a local test: 11 to 15); slot by slot as Roulette draws a kit's (helmet, mask, torso, back,
-    trousers, gloves, boots; a piece covering another slot leaves it empty), drawn again while the
-    kit is over a player's carry limit (`roulette::BandPool::dressed`). Each piece whole, with its
-    built-in bonuses, no rolled modification.
+  - Its armour **(owner, 2026-12-05: "everyone gets the same set of lvl3-5")**: of levels 3 to 5
+    (`arms_race::ARMOUR`); every slot has pieces there (revision 84: helmets 5, masks 5, torsos
+    13, backs 4, trousers 12, gloves 7, boots 8); slot by slot as Roulette draws a kit's (helmet,
+    mask, torso, back, trousers, gloves, boots; a piece covering another slot leaves it empty).
+    Each piece whole, with its built-in bonuses, no rolled modification. A kit a player of no
+    skills could not carry (30 kg, `max_carried_weight`, and what its pieces add to it) keeps
+    every piece and is relieved **(owner: "instead of dropping items, we can set -15% weight on
+    all items and +3 weight on what supports them, until we fit")**: Roulette's rule
+    (`roulette::BandPool::dressed`, `relieved`, `ffa-roulette.md` "Weight"): drawn again as ever
+    (16 times), then the pieces, the heaviest first, given the -15 % weight modification where
+    they take it, then the +3 kg carry one, one at a time until it fits; those are then its
+    pieces' only modifications. At levels 3 to 5 a draw is over 30 kg in 20 of 3,000 races (a
+    10 kg torso, a 6 kg back and a heavy first gun; 4 of 3,000 at the level-10 tier), so a
+    redraw almost always fits and relief is all but never seen. The check counts the first
+    gun; the later guns are not weighed.
   - Its pockets **(owner: "pockets should be filled in to available max in arms race")**: every
     pocket the kit's armour and skills open, each as full as it holds (the skills' pocket bonuses
-    counted, `KitLayout::kept`). Draw distinct pocket items without replacement from the match
-    seed. All equipable medical supplies, boosters and grenades with zero splash damage qualify.
+    counted, `KitLayout::kept`; a kit of levels 3 to 5 opens 1 to 4 without skills: 1 in 14 % of
+    3,000 races, 2 in 53 %, 3 in 29 %, 4 in 4 %). The first a medkit, one of the four (Medkit, Military, Science,
+    Blackmarket) each as likely **(owner, 2026-12-05: "make sure players always have medkits
+    too")**, then distinct pocket items without replacement from the match seed (another medkit
+    among them). All equipable medical supplies, boosters and grenades with zero splash damage
+    qualify. Every player's pockets hold the same items in the same order: one with fewer pockets
+    (no pocket skill) has the first ones, so the medkit always **(pick: the skills' pockets
+    still counted, his "available max"; the other reading, the kit's own pockets for everyone,
+    would give a skilled player fewer than his skills open)**.
     The match kit clears Toxic Smoke so ordinary smoke stays non-damaging for every player.
     Each item's store holds `STORE_LIVES` refills.
   - Its gun: the ladder's first, in slot 7; slot 10 empty. Its ammunition: as many clips as the
@@ -368,6 +479,21 @@ section) and the place's pickup record (the player state's head, read before the
     spawn; a load makes no weapon call (the rev75 fix kept).
   - rev57 (a joiner's pick not installed, the world misread): the ladder's guns are cooked before
     the 0xE8's load, with the longer wait above; a cook not made then is still the risk it was.
+  - rev84, match `0x648efcd0` at 190700 ms (every game that rolled back read 0 at 0x3B19B2, the
+    whole match lost; PROVEN in two full dumps, Wine and Windows): place 11, dead holding its copy
+    since 176650 ms, respawned at 190800 ms with the same copy (its removal let it go 50 ms before),
+    which then remembered only the new pick (`last`). A rollback to 190700 ms named the old pick: no
+    copy had it, so the first idle copy of the gun was taken, place 5's, undone in the same load.
+    The rollback's world restores the player's animation tree from this game's own history, which
+    names the gun by its address: the copy in hands was none of its objects, so the hands' object
+    transform that tick_animations writes each tick (0x2D902A -> set_object_transform 0x39F690)
+    found no holder (find_object_holder 0x392530 returns the end) and its 64 bytes overwrote the
+    tree's first animation state and node; get_object_transform (0x2D9089 -> 0x3B19B2) read the
+    node's zeroed state pointer. Of 246 records reinstalled in that game, this was the only one
+    with another copy than its pick had. A copy now keeps the picks it went to (`Served`: the
+    latest two), and a rollback takes back the copy that had its pick. That alone left other
+    ways to another copy (`weapon_pickup.md`, "The hands' animation tree"); since then the
+    restored tree is bound to whichever copy is in the hands, as the game binds a world's.
 
 ### The battery in the hands (built 2026-12-03, not played)
 
@@ -578,6 +704,15 @@ a late joiner, a game resynced or rolled back and a replay reach the same hands 
   players.
 
 ## Local playtest steps
+
+- **The kit, the ammunition, the scopes and the ladder of 2026-12-05** (server only: revision
+  84's game and data, this branch's debug server, `SRP_MATCH_MODES=20`): every player wears
+  armour of levels 3 to 5 in all seven slots (or one a piece covers), never a bare torso; his
+  first pocket a medkit (a player with a pocket skill has more pockets, the same items first);
+  guns 1 to 5 of levels 11 to 15, 6 to 10 of 5 to 10, 11 to 15 of 5 and under (pistols two
+  lower), in no order within a part; a gun's ammunition one of its types (the HUD's ammunition
+  icon and name); 4x scopes rarer than collimators. `SKHID_ARMS_RACE_RUNG=6` and `11` start on
+  the second and third parts.
 
 - **Build:** `tools/test-build 83 <folder> exe server --slow content` (the exe of this branch, the
   debug server, and the content: the edit list `arms-race-maps-1.json`'s 49 configs, the texts,

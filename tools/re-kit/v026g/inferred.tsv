@@ -1069,7 +1069,6 @@ va	status	ref_021d	name
 0x001f2010	inferred-medium	0x00156596	survarium::player::`scalar deleting destructor'
 0x001f2100	inferred-high	0x001565f2	survarium::player::~player
 0x001f2300	inferred-high	0x0015677a	survarium::player::add_models_to_scene
-0x001f24c0	inferred-high	0x001568f6	survarium::player::remove_models_from_scene
 0x001f2540	inferred-high	0x0015694b	survarium::player::initialize
 0x001f2640	inferred-high	0x00156a6b	survarium::player::first_third_person_animations_resolver
 0x001f2990	inferred-medium		survarium::player::set_respawn_disabled [descriptive]
@@ -1614,8 +1613,6 @@ va	status	ref_021d	name
 0x0026fe20	inferred-medium	0x0019d532	survarium::lobby_client::query_info_from_server
 0x0026ff00	inferred-medium	0x0019d672	survarium::lobby_client::query_player_match_stats
 0x00270260	inferred-medium		survarium::lobby_client::process_own_account
-0x00270390	inferred-high		survarium::inventory_item_descr::operator=
-0x002706f0	inferred-medium	0x0019de6d	survarium::lobby_client::move_item
 0x002707c0	inferred-medium		survarium::lobby_client::send_attach_upgrade
 0x002708c0	inferred-medium		survarium::lobby_client::send_detach_upgrade
 0x00270be0	inferred-medium	0x0019df6a	survarium::lobby_client::buy_item
@@ -3557,7 +3554,12 @@ va	status	ref_021d	name
 0x003b1c10	inferred-medium	0x0025ff46	mix_rotations
 0x003b1fb0	inferred-medium		vostok::animation::mix_scales
 0x003b2050	inferred-medium	0x0026022f	vostok::animation::bone_matrices_computer::computed_local_bone_transform
-0x003b23a0	inferred-high		vostok::animation::bone_matrices_computer::computed_bone_matrix
+0x003b23a0	inferred-high		vostok::animation::bone_matrices_computer::computed_local_bone_matrix
+0x003b2780	inferred-high		vostok::animation::bone_matrices_computer::compute_skeleton_branch
+0x003b28d0	inferred-high		vostok::animation::bone_matrices_computer::computed_bone_matrix
+0x003b2990	inferred-high		vostok::animation::bone_matrices_computer::compute_skeleton_branch_local
+0x003b2e90	inferred-high		vostok::buffer_vector<stlp_std::pair<vostok::math::float3,float>>::push_back
+0x003b2fa0	inferred-high		vostok::buffer_vector<vostok::animation::bone_transform>::push_back
 0x003b3180	inferred-medium	0x00260e7f	vostok::animation::evaluate_frame
 0x003b3200	inferred-high		vostok::animation::bone_animation::create_in_place
 0x003b3340	inferred-medium		vostok::animation::time_channel::domain
@@ -4036,3 +4038,16 @@ va	status	ref_021d	name
 0x00288bc0	inferred-high		survarium::lobby_menu::buy_ok_clicked
 0x00288c80	inferred-high		survarium::lobby_menu::sell_ok_clicked
 0x002a6010	inferred-high		survarium::lobby_menu::profile_changed
+0x00392530	inferred-high		vostok::animation::mixing::n_ary_tree::find_object_holder [descriptive]
+0x0002a0d0	inferred-medium		vostok::render::environment::operator= [descriptive]
+0x001191a0	inferred-medium		vostok::intrusive_ptr<vostok::render::res_texture>::release [descriptive]
+0x003a1830	inferred-medium		vostok::animation::mixing::n_ary_tree::emit_lexeme_ended_events [descriptive]
+0x002d7d90	inferred-high		survarium::base_player::resolve_animated_object [descriptive]
+0x002d7d00	inferred-high		survarium::base_player::resolve_weight_driver [descriptive]
+0x002d7d40	inferred-high		survarium::base_player::resolve_time_driver [descriptive]
+0x002e4300	inferred-high		survarium::weapon::weight_driver [descriptive]
+0x002e4380	inferred-high		survarium::weapon::time_driver [descriptive]
+0x00367890	inferred-high	0x0023382c	vostok::particle::initNoise
+0x003678f0	inferred-high	0x00233877	vostok::particle::noise1
+0x003679a0	inferred-high	0x002338bf	vostok::particle::fractalsum1
+0x00367a40	inferred-medium		vostok::particle::fractalsum1_undivided

@@ -403,8 +403,13 @@ package survarium.messages
          {
             _data.onYes(_data);
          }
-         // the buy is sent: shown at once (lobby-prediction.md)
-         LocalPlayerProfile.bought(_data);
+         // the buy is sent: shown at once (lobby-prediction.md), then told to its caller
+         var ids:Array = LocalPlayerProfile.bought(_data);
+         if(_data.onBought is Function)
+         {
+            _data.onBought(ids);
+         }
+         _data.onBought = null;
          _data.onYes = null;
          _data.icon = null;
       }
