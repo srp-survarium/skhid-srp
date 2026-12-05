@@ -958,18 +958,27 @@ impl Bots {
         if !view.can_respawn[usize::from(team & 1)] {
             state.mods.aggression = state.mods.aggression.min(0.2);
         }
-        if let Some((before, after, kd)) = state.skill.balance(now, &tuning.skill) {
-            notes.push(Note {
+        match state.skill.balance(now, &tuning.skill) {
+            Some(super::signals::Balance::Stepped { before, after, kd, new_duels }) => {
+                notes.push(Note {
+                    place: usize::MAX,
+                    time: now,
+                    text: format!(
+                        "team {team}'s skill {before:.2} -> {after:.2} (K/D against humans {kd:.2}) (new duels since the last step: {new_duels})"
+                    ),
+                });
+                // [A392 `skill.step_reset`] The other way's step count set back by this step.
+                if let Some((way, count)) = state.skill.take_reset() {
+                    log::debug!("team {team} at {now} ms: skill step {:?} count {count} reset by a step the other way", way);
+                }
+            }
+            // [RL1] Outside the band on old duels only: no step.
+            Some(super::signals::Balance::Held { skill, kd }) => notes.push(Note {
                 place: usize::MAX,
                 time: now,
-                text: format!(
-                    "team {team}'s skill {before:.2} -> {after:.2} (K/D against humans {kd:.2})"
-                ),
-            });
-            // [A392 `skill.step_reset`] The other way's step count set back by this step.
-            if let Some((way, count)) = state.skill.take_reset() {
-                log::debug!("team {team} at {now} ms: skill step {:?} count {count} reset by a step the other way", way);
-            }
+                text: format!("team {team}'s skill held at {skill:.2}: no duel since the last step (K/D against humans {kd:.2})"),
+            }),
+            None => {}
         }
         // Partners for play 21: the team's bots two by two (pairs, play
         // 25); an odd one out partners its nearest living teammate bot one
