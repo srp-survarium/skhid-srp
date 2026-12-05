@@ -2,21 +2,25 @@
 //! (`dir:<folder>`, `share:<folder>`, `s3:<endpoint>/<bucket>`, comma separated, read in order).
 //!
 //! ```text
-//! srp-map-cache fetch-release <bot-data.tsv> <folder>    every mapdata/built/ file the list names, into <folder>/mapdata/built/,
-//!                                                         each checked against the list's sha256 and size
+//! srp-map-cache put-release <bot-data.tsv> <folder>      the release PC: every mapdata/built/ file the list names, from
+//!                                                         <folder>/mapdata/built/, stored by its bytes (release/<sha256>.bin)
+//! srp-map-cache fetch-release <bot-data.tsv> <folder>    whoever deploys: every mapdata/built/ file the list names, into
+//!                                                         <folder>/mapdata/built/, each taken only with the list's sha256 and size
 //! srp-map-cache get <path> <file>                         one claimed file (built/<name>, bench/<name>), checked
 //! srp-map-cache put <path> <file> [<key>=<value> ...]     one file, with notes in its claim (SRP_MAP_CACHE_PUSH=on for shared tiers)
 //! srp-map-cache ls [<prefix>] [--tier <n>]                a tier's objects (default the last)
 //! srp-map-cache check [<prefix>] [--tier <n>]             fetches and checks every entry of a tier (claims, headers, segments)
 //! srp-map-cache gc [--tier <n>] [--keep-release <bot-data.tsv>]... [--max-age-days 30] [--budget-gb 40] [--delete]
 //!                                                         the eviction plan by last use; --delete carries it out
+//! srp-map-cache probe [--tier <n>]                        a new tier's first check (a write key's): stores a probe object,
+//!                                                         stores it again (must be refused: taken), reads it back, deletes it
 //! ```
 
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::ExitCode;
 
-use map_cache::{Fetched, Kind, MapCache, Stored, gc};
+use map_cache::{Fetched, Kind, MapCache, Stored, gc, release};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -35,10 +39,50 @@ fn main() -> ExitCode {
 }
 
 fn usage() -> String {
-    "usage: srp-map-cache fetch-release <bot-data.tsv> <folder> | get <path> <file> | put <path> <file> [<key>=<value> ...] | \
+    "usage: srp-map-cache fetch-release|put-release <bot-data.tsv> <folder> | get <path> <file> | put <path> <file> [<key>=<value> ...] | \
      ls [<prefix>] [--tier <n>] | check [<prefix>] [--tier <n>] | gc [--tier <n>] [--keep-release <bot-data.tsv>]... \
-     [--max-age-days <d>] [--budget-gb <g>] [--delete]"
+     [--max-age-days <d>] [--budget-gb <g>] [--delete] | probe [--tier <n>]"
         .to_owned()
+}
+
+/// A tier's first check: its keys sign, a name is stored once and refused the second time, what is stored reads back the
+/// same, and a delete removes it. The probe object is `probe/<pid>-<nanos>.txt`.
+fn probe(backend: &dyn map_cache::Backend) -> Result<(), String> {
+    use map_cache::Put;
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    let path = format!("probe/{}-{nanos:x}.txt", std::process::id());
+    let dir = std::env::temp_dir().join(format!("srp-map-cache-probe-{}-{nanos:x}", std::process::id()));
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let (first, second, back) = (dir.join("first"), dir.join("second"), dir.join("back"));
+    std::fs::write(&first, format!("probe {nanos}\n")).map_err(|e| e.to_string())?;
+    std::fs::write(&second, "another probe\n").map_err(|e| e.to_string())?;
+    let result = (|| {
+        let stored = backend.put_new(&path, &first)?;
+        println!("store {path}: {stored:?}");
+        if stored != Put::Stored {
+            return Err("a new name was not stored".to_owned());
+        }
+        let again = backend.put_new(&path, &second)?;
+        println!("store it again with other bytes: {again:?}");
+        if !backend.get(&path, &back)? {
+            return Err("stored, but not there".into());
+        }
+        let same = std::fs::read(&back).map_err(|e| e.to_string())? == std::fs::read(&first).map_err(|e| e.to_string())?;
+        println!("read back: {}", if same { "the first bytes" } else { "OTHER bytes" });
+        backend.delete(&path)?;
+        let gone = !backend.get(&path, &back)?;
+        println!("deleted: {}", if gone { "yes" } else { "NO" });
+        match (again, same, gone) {
+            (Put::Taken, true, true) => Ok(()),
+            (Put::Stored, _, _) | (_, false, _) => Err("the tier overwrote a taken name: it does not keep If-None-Match".into()),
+            _ => Err("the probe object was not deleted".into()),
+        }
+    })();
+    let _ = std::fs::remove_dir_all(&dir);
+    if result.is_ok() {
+        println!("{}: signs, stores a name once, reads back, deletes", backend.describe());
+    }
+    result
 }
 
 /// `--tier <n>` among `args` (default: the last tier), and the other arguments.
@@ -58,8 +102,8 @@ fn tier_arg(cache: &MapCache, args: &[String]) -> Result<(usize, Vec<String>), S
 
 fn run(cache: &MapCache, args: &[String]) -> Result<(), String> {
     match args.first().map(String::as_str) {
-        Some("fetch-release") => match &args[1..] {
-            [list, folder] => fetch_release(cache, Path::new(list), Path::new(folder)),
+        Some(command @ ("fetch-release" | "put-release")) => match &args[1..] {
+            [list, folder] => release_command(cache, Path::new(list), Path::new(folder), command == "put-release"),
             _ => Err(usage()),
         },
         Some("get") => match &args[1..] {
@@ -100,42 +144,35 @@ fn run(cache: &MapCache, args: &[String]) -> Result<(), String> {
             check(cache, tier, rest.first().map_or("", String::as_str))
         }
         Some("gc") => gc_command(cache, &args[1..]),
+        Some("probe") => {
+            let (tier, _) = tier_arg(cache, &args[1..])?;
+            probe(cache.tiers()[tier].backend.as_ref())
+        }
         _ => Err(usage()),
     }
 }
 
-/// Every `mapdata/built/` row of a release's list into `<folder>/<its path>`, from the cache, each checked against the
-/// list's sha256 and size; a file already there with them is kept. Fails naming every file it could not get.
-fn fetch_release(cache: &MapCache, list: &Path, folder: &Path) -> Result<(), String> {
+/// `fetch-release` / `put-release`: every `mapdata/built/` row of a release's list, by its bytes (`map_cache::release`). Fails
+/// naming every file it could not move.
+fn release_command(cache: &MapCache, list: &Path, folder: &Path, put: bool) -> Result<(), String> {
     let text = std::fs::read_to_string(list).map_err(|e| format!("{}: {e}", list.display()))?;
-    let mut missing = Vec::new();
-    let (mut fetched, mut kept, mut bytes) = (0, 0, 0u64);
-    for line in text.lines().filter(|l| !l.trim_start().starts_with('#') && !l.trim().is_empty()) {
-        let columns: Vec<&str> = line.split('\t').collect();
-        let [path, sha256, size, ..] = columns.as_slice() else { return Err(format!("{}: a row with no sha256 or size: {line}", list.display())) };
-        let Some(name) = path.strip_prefix("mapdata/built/") else { continue };
-        let size: u64 = size.parse().map_err(|_| format!("{}: a row whose size is no number: {line}", list.display()))?;
-        let dest: PathBuf = folder.join(path);
-        if dest.is_file() && map_cache::sha256_file(&dest).is_ok_and(|(s, n)| s == *sha256 && n == size) {
-            kept += 1;
-            continue;
-        }
-        match cache.fetch(&format!("built/{name}"), &dest)? {
-            Fetched::Miss => missing.push(format!("{name} (in no tier)")),
-            Fetched::Hit { tier } => {
-                let (found, n) = map_cache::sha256_file(&dest)?;
-                if found != *sha256 || n != size {
-                    let _ = std::fs::remove_file(&dest);
-                    missing.push(format!("{name} (tier {tier} has {found} ({n} bytes), the list {sha256} ({size}))"));
-                } else {
-                    fetched += 1;
-                    bytes += n;
-                }
-            }
-        }
+    let rows = release::release_files(&text).map_err(|why| format!("{}: {why}", list.display()))?;
+    let report = if put { cache.put_release(&rows, folder) } else { cache.fetch_release(&rows, folder) };
+    println!(
+        "{} of {} files {} ({} MB), {} already there; {}",
+        report.moved,
+        rows.len(),
+        if put { "stored" } else { "fetched" },
+        report.bytes >> 20,
+        report.had,
+        folder.join("mapdata/built").display()
+    );
+    cache.record_uses()?;
+    if report.missing.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("{} files missing: {}", report.missing.len(), report.missing.join(", ")))
     }
-    println!("{fetched} files fetched ({} MB), {kept} already there, into {}", bytes >> 20, folder.join("mapdata/built").display());
-    if missing.is_empty() { Ok(()) } else { Err(format!("{} files missing: {}", missing.len(), missing.join(", "))) }
 }
 
 /// Fetches every claimed file and memo segment of tier `tier` under `prefix` into a scratch folder and checks it.
@@ -194,7 +231,8 @@ fn gc_command(cache: &MapCache, args: &[String]) -> Result<(), String> {
         match arg.as_str() {
             "--keep-release" => {
                 let file = it.next().ok_or("--keep-release <bot-data.tsv>")?;
-                protected.extend(gc::release_units(&std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?));
+                let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
+                protected.extend(gc::release_units(&text).map_err(|why| format!("{file}: {why}"))?);
             }
             "--max-age-days" => max_age_days = it.next().and_then(|d| d.parse().ok()).ok_or("--max-age-days <days>")?,
             "--budget-gb" => budget_gb = it.next().and_then(|g| g.parse().ok()).ok_or("--budget-gb <GB>")?,

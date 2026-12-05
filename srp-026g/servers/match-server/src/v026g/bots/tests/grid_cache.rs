@@ -352,6 +352,8 @@ impl Cache {
                         eprintln!("  grid cache: {file_name} fetched from the shared cache's tier {tier}");
                         return (value, Made::Fetched);
                     }
+                    // Refused by its own read: not fetched from this machine's own tiers again; built and written over.
+                    shared.forget_own(&shared_path);
                 }
                 Ok(map_cache::Fetched::Miss) => {}
                 Err(why) => eprintln!("  grid cache: {file_name} not fetched: {why}"),

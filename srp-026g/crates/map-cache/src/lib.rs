@@ -18,6 +18,7 @@ use std::sync::Mutex;
 
 pub mod gc;
 pub mod local;
+pub mod release;
 pub mod s3;
 
 /// A tier's answer to a store: the name was free and now holds the file, or it was taken (and is left as it was).
@@ -436,29 +437,60 @@ impl MapCache {
     /// The claimed file `path` (`built/<name>`, `bench/<name>`) from the first tier that has it whole and checked, written to
     /// `dest` (a name of its own beside it, renamed in) and copied into the earlier tiers this machine writes.
     pub fn fetch(&self, path: &str, dest: &Path) -> Result<Fetched, String> {
+        self.fetch_with(path, dest, &[])
+    }
+
+    /// [`Self::fetch`], taking only a file whose claim has every note of `require` (`sight_src=<digest>`: made by this
+    /// binary's sight builder). A claim without them is another build's file under this name: passed over, kept.
+    pub fn fetch_with(&self, path: &str, dest: &Path, require: &[(&str, &str)]) -> Result<Fetched, String> {
+        /// Why a tier gave no file: its copy is bad (its bytes are not its claim's, or not what the name says), or the tier
+        /// or this machine failed (out of reach, a copy cut short, a store's write under way).
+        enum NoFile {
+            Bad(String),
+            Failed(String),
+        }
         let kind = Kind::of(path)?;
         let dir = dest.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         for (index, tier) in self.tiers.iter().enumerate() {
             let claim_file = own_name(dir, "claim", path);
             let part = own_name(dir, "fetch", path);
-            let found = (|| -> Result<Option<Claim>, String> {
-                if !tier.backend.get(&format!("{path}.sha256"), &claim_file)? {
+            let found = (|| -> Result<Option<Claim>, NoFile> {
+                if !tier.backend.get(&format!("{path}.sha256"), &claim_file).map_err(NoFile::Failed)? {
                     return Ok(None);
                 }
-                let text = std::fs::read_to_string(&claim_file).map_err(|e| e.to_string())?;
-                let claim = Claim::parse(&text)?;
-                if !tier.backend.get(path, &part)? {
-                    return Err("claimed, but the file is not there".into());
+                let text = std::fs::read_to_string(&claim_file).map_err(|e| NoFile::Failed(e.to_string()))?;
+                let claim = Claim::parse(&text).map_err(NoFile::Bad)?;
+                if let Some((key, value)) = require.iter().find(|(k, v)| !claim.notes.iter().any(|(ck, cv)| ck == k && cv == v)) {
+                    eprintln!(
+                        "map cache: {path} in {} passed over: made with another {key} than this build's {value}",
+                        tier.backend.describe()
+                    );
+                    return Ok(None);
                 }
-                let (sha256, size) = sha256_file(&part)?;
+                // A store writes the claim first: a claim whose file is not there yet is a write under way.
+                if !tier.backend.get(path, &part).map_err(NoFile::Failed)? {
+                    return Err(NoFile::Failed("claimed, but the file is not there (yet)".into()));
+                }
+                let (sha256, size) = sha256_file(&part).map_err(NoFile::Failed)?;
                 if sha256 != claim.sha256 || size != claim.size {
-                    return Err(format!("bytes {sha256} ({size}), claimed {} ({})", claim.sha256, claim.size));
+                    return Err(NoFile::Bad(format!("bytes {sha256} ({size}), claimed {} ({})", claim.sha256, claim.size)));
                 }
-                kind.check(&part)?;
+                kind.check(&part).map_err(NoFile::Bad)?;
                 Ok(Some(claim))
             })();
             let _ = std::fs::remove_file(&claim_file);
+            let found = match found {
+                Ok(found) => Ok(found),
+                Err(NoFile::Failed(why)) => Err(why),
+                Err(NoFile::Bad(why)) => {
+                    // This machine's own copy is only a copy: a bad one is dropped, so the next tier's fills its place.
+                    if tier.role == Role::Own {
+                        self.forget_in(tier, path);
+                    }
+                    Err(why)
+                }
+            };
             match found {
                 Ok(Some(claim)) => {
                     tier.backend.touch(path);
@@ -476,18 +508,28 @@ impl MapCache {
                     return Ok(Fetched::Hit { tier: index });
                 }
                 Ok(None) => {}
-                Err(why) => {
-                    eprintln!("map cache: {path} in {} refused: {why}", tier.backend.describe());
-                    // This machine's own copy is only a copy: dropped, so the next tier's fills its place.
-                    if tier.role == Role::Own {
-                        let _ = tier.backend.delete(path);
-                        let _ = tier.backend.delete(&format!("{path}.sha256"));
-                    }
-                }
+                Err(why) => eprintln!("map cache: {path} in {} refused: {why}", tier.backend.describe()),
             }
             let _ = std::fs::remove_file(&part);
         }
         Ok(Fetched::Miss)
+    }
+
+    /// Drops `path` (and its claim) from this machine's own tiers: a fetched file its consumer refused (its structure, its
+    /// digest), which would otherwise be fetched from there and refused again at every run. Shared tiers keep theirs.
+    pub fn forget_own(&self, path: &str) {
+        for tier in self.tiers.iter().filter(|t| t.role == Role::Own) {
+            self.forget_in(tier, path);
+        }
+    }
+
+    fn forget_in(&self, tier: &Tier, path: &str) {
+        eprintln!("map cache: {path} dropped from {}", tier.backend.describe());
+        for p in [path.to_owned(), format!("{path}.sha256")] {
+            if let Err(why) = tier.backend.delete(&p) {
+                eprintln!("map cache: {p} not dropped from {}: {why}", tier.backend.describe());
+            }
+        }
     }
 
     /// Stores the file `src` as `path` in every tier this machine writes, under a claim of its bytes with `notes` (how it was
@@ -561,7 +603,10 @@ impl MapCache {
                 }
             };
             for object in listed {
-                let name = object.path[prefix.len()..].to_owned();
+                // A segment of this world's folder, not of a folder below it or of another prefix.
+                let Some(name) = object.path.strip_prefix(&prefix).filter(|n| !n.contains('/')).map(str::to_owned) else {
+                    continue;
+                };
                 if have.contains_key(&name) || segment_name_parts(&name).is_none() {
                     continue;
                 }
@@ -581,10 +626,14 @@ impl MapCache {
                             }
                         }
                         let target = dir.join(&name);
-                        std::fs::rename(&part, &target).map_err(|e| format!("{}: {e}", target.display()))?;
-                        sync.moved += 1;
-                        sync.bytes += object.size;
-                        have.insert(name, target);
+                        match std::fs::rename(&part, &target) {
+                            Ok(()) => {
+                                sync.moved += 1;
+                                sync.bytes += object.size;
+                                have.insert(name, target);
+                            }
+                            Err(e) => eprintln!("map cache: {}: {e}", target.display()),
+                        }
                     }
                     Ok(false) => {}
                     Err(why) => eprintln!("map cache: {} in {} refused: {why}", object.path, tier.backend.describe()),
@@ -605,7 +654,7 @@ impl MapCache {
         let prefix = format!("memo/{world}/");
         for tier in self.tiers.iter().filter(|t| self.writes(t)) {
             let there: BTreeSet<String> = match tier.backend.list(&prefix) {
-                Ok(listed) => listed.into_iter().map(|l| l.path[prefix.len()..].to_owned()).collect(),
+                Ok(listed) => listed.into_iter().filter_map(|l| l.path.strip_prefix(&prefix).map(str::to_owned)).collect(),
                 Err(why) => {
                     eprintln!("map cache: {prefix} not listed in {}: {why}", tier.backend.describe());
                     continue;

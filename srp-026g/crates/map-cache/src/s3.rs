@@ -89,8 +89,11 @@ impl S3 {
             config.push_str(&format!("user = \"{}:{}\"\n", keys.id, keys.secret));
             config.push_str(&format!("aws-sigv4 = \"aws:amz:{}:s3\"\n", self.region));
         }
+        // `-q` first: no `~/.curlrc` (a `--fail` there would turn 404 and 412 into errors). A store out of reach fails in
+        // 20 s, and a transfer slower than 1 kB/s for a minute is cut: a stalled store is a miss, not a run that waits forever.
         let mut child = Command::new(&self.curl)
-            .args(["--silent", "--show-error", "--globoff", "--config", "-", "--write-out", "%{http_code}", "--output"])
+            .args(["-q", "--silent", "--show-error", "--globoff", "--connect-timeout", "20", "--speed-limit", "1024"])
+            .args(["--speed-time", "60", "--config", "-", "--write-out", "%{http_code}", "--output"])
             .arg(out)
             .args(["--header", &format!("x-amz-content-sha256: {body_sha256}")])
             .args(args)
@@ -203,8 +206,8 @@ impl Backend for S3 {
         let answer = self.curl(&url, &["--upload-file", src, "--header", "If-None-Match: *", "--header", "Expect:"], &body, &sha256);
         let result = answer.and_then(|answer| match answer.status {
             200 | 201 | 204 => Ok(Put::Stored),
-            // 412: the name is taken. 409: another conditional write of the name is under way: taken by it.
-            412 | 409 => Ok(Put::Taken),
+            // 412: the name is taken. (409, another write of the name under way, is a failure: that write may not finish.)
+            412 => Ok(Put::Taken),
             _ => Err(self.failed("PUT", &url, &answer, &body)),
         });
         let _ = std::fs::remove_file(&body);

@@ -22,22 +22,32 @@ the endpoint changes. Making the bucket and its keys needs the project's Cloudfl
 The client speaks to it through `curl` (`--aws-sigv4`), not a Rust HTTP stack: no TLS or signing crates in the workspace,
 and the keys go to curl on its standard input, never on a command line or in a log. The unit tests run the real curl (8.5.0
 on this PC) against a store in the test that checks every request's SigV4 signature, `If-None-Match` and payload sha256.
+curl runs with `-q` (no `~/.curlrc`), a 20 s connect limit and a 1 kB/s-for-60 s stall limit: a store out of reach is a
+miss, not a run that waits. `srp-map-cache probe` is a new bucket's first check: the keys sign, a name is stored once and
+refused the second time (so the store keeps `If-None-Match`), it reads back and deletes.
 
 ## 2. What is stored
 
 Paths in the store (the same under a local folder and in the bucket):
 
 ```text
-built/<grid|sight|tactics>-<key>.bin        a built file, as srp-build-maps writes it
+built/<grid|sight>-<key>.bin                 a built file, as srp-build-maps writes it
 built/<name>.sha256                          its claim: sha256, size, and who made it how (below)
 bench/<bench file name>                      the bench's files (bench-grid-<src>-<key>.bin, bench-grid-memo-..., bench-sight-...)
 bench/<name>.sha256
 memo/<world>/<site>.c<sha256 32 hex>.seg     a memo segment, named by its bytes; <world> = short(World::memo_global)
+release/<sha256>.bin + .sha256               a release's built file (tactics too) by its bytes, as bot-data.tsv lists it
 uses/<yyyy-mm-dd>/<writer>-<stamp>.tsv       what a build fetched or stored (for eviction)
 ```
 
-- A build fetches before it builds and uploads after: `srp-build-maps` fetches every file of the maps it was asked for,
-  builds only the missing ones, then uploads what it built. The bench does the same per file, and per world for the
+- A build fetches before it builds and uploads after: `srp-build-maps` fetches the grids and sight trees of the maps it
+  was asked for, builds only the missing ones, then uploads what it built.
+- What a name says of the code that made it decides what is shared. A grid's key holds the grid builder's source digest
+  (`SRC_GRID`): fetched by its name. A sight tree's key holds only `SIGHT_ALGO`, which an edit of the builder may leave as
+  it was: a sight tree is taken only from a claim made by this binary's sight builder (`sight_src` = `SRC_SIGHT`).
+  Tactics' keys hold `TACTICS_ALGO` and the grid's key but no digest of the tactics code: they are always built (seconds a
+  map) and never stored. When the keys hold what each build reads and a check guards the `*_ALGO` numbers (the
+  keys-without-code work), these two rules can go. The bench does the same per file, and per world for the
   memo segments (all of a world's segments in, the new ones out).
 - Nothing is ever overwritten. A local folder writes to a temporary name and hard-links it to the final one (the link
   fails if the name exists). The bucket is written with `If-None-Match: *` (a second writer gets 412). A writer that
@@ -86,8 +96,10 @@ inputs, not its output). So:
 | the memo of one code version | about 2 GB (the 16 maps) |
 | this PC's bench folder | 49 GB, of which memo 14 GB in 147 worlds (2026-12-05) |
 
-Keep: the files any of the last 3 releases' `bot-data.tsv` lists, and everything used in the last 30 days, within a budget
-(default 40 GB, under $1 a month at R2's price). Drop the rest by last use, oldest first. "Use" comes from the `uses/`
+Keep: the files any of the last 3 releases' `bot-data.tsv` lists (`--keep-release`, both `built/<name>` and
+`release/<sha256>.bin`), then by newest use, everything used in the last 30 days while it fits a budget (default 40 GB,
+under $1 a month at R2's price, which is $0.015/GB-month). The first unit too old or over the budget goes, and every unit
+used before it: nothing older outlives something newer. "Use" comes from the `uses/`
 lists every build writes (writers only; readers' fetches are of what writers made, so a release or bench that still
 needs a file keeps it in use). A memo world is dropped as a whole (its segments are one memo). `srp-map-cache gc` prints
 the plan; `--delete` carries it out (a maintainer's key with delete rights). A local folder is evicted the same
@@ -115,6 +127,8 @@ Tiers are read in order; a hit in a later tier is copied into the earlier ones (
   it after its build; with the memo on, it pulls the world's segments before the build and pushes the new ones after. The
   bench folder (`SRP_BENCH_GRID_CACHE`) is already the machine's own copy, so a bench's `SRP_MAP_CACHE` names only the
   shared tier.
-- **Manual deploy:** `srp-map-cache fetch-release release/bot-data.tsv <folder>` puts every `mapdata/built/` file of
-  the list in `<folder>/mapdata/built/`, each checked against the list's sha256 and size; it fails naming what is missing.
-  No game data or `.mapdata` files needed.
+- **Manual deploy:** after `release/build-bot-maps`, the release PC runs `srp-map-cache put-release release/bot-data.tsv
+  <bot-data folder>`: every `mapdata/built/` file the list names, stored by its bytes (`release/<sha256>.bin`), tactics
+  included. Whoever deploys runs `srp-map-cache fetch-release release/bot-data.tsv <folder>`: every file into
+  `<folder>/mapdata/built/`, each taken only with the list's sha256 and size; it fails naming what is missing. The
+  committed list is what is trusted; no game data or `.mapdata` files are needed.

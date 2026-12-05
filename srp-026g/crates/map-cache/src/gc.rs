@@ -68,26 +68,30 @@ pub fn plan(listed: &[Listed], uses: &[(u64, Vec<String>)], protected: &BTreeSet
     }
     let (mut keep, mut rest): (Vec<Unit>, Vec<Unit>) = units.into_values().partition(|u| u.protected);
     rest.sort_by(|a, b| b.last_use.cmp(&a.last_use).then_with(|| a.name.cmp(&b.name)));
+    // Newest use first; the first unit too old or over the budget goes, and every older one with it (dropped oldest first: no
+    // older unit outlives a newer one).
     let mut held = Plan::bytes(&keep);
     let mut drop = Vec::new();
+    let mut full = false;
     for unit in rest {
-        if now.saturating_sub(unit.last_use) <= max_age && held + unit.bytes <= budget {
+        full = full || now.saturating_sub(unit.last_use) > max_age || held + unit.bytes > budget;
+        if full {
+            drop.push(unit);
+        } else {
             held += unit.bytes;
             keep.push(unit);
-        } else {
-            drop.push(unit);
         }
     }
     Plan { keep, drop }
 }
 
-/// The `built/<name>` units a release's `bot-data.tsv` lists (`mapdata/built/<name>` rows).
-pub fn release_units(bot_data: &str) -> BTreeSet<String> {
-    bot_data
-        .lines()
-        .filter(|line| !line.trim_start().starts_with('#'))
-        .filter_map(|line| line.split('\t').next())
-        .filter_map(|path| path.strip_prefix("mapdata/built/"))
-        .map(|name| format!("built/{name}"))
-        .collect()
+/// The units a release's `bot-data.tsv` lists: each `mapdata/built/<name>` row's `built/<name>` and its bytes'
+/// `release/<sha256>.bin` ([`crate::release`]).
+pub fn release_units(bot_data: &str) -> Result<BTreeSet<String>, String> {
+    let mut units = BTreeSet::new();
+    for file in crate::release::release_files(bot_data)? {
+        units.insert(format!("built/{}", file.name()));
+        units.insert(file.cache_path());
+    }
+    Ok(units)
 }

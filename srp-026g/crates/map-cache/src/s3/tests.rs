@@ -183,12 +183,18 @@ fn serve(mut stream: TcpStream, state: &Mutex<State>) {
             None => respond(&mut stream, 404, b"<Error><Code>NoSuchKey</Code></Error>"),
         },
         ("PUT", Some(key)) => {
-            if headers.get("if-none-match").map(String::as_str) != Some("*") {
+            // As S3: a PUT without the condition overwrites; with `If-None-Match: *`, a taken name answers 412.
+            let conditional = headers.get("if-none-match").map(String::as_str) == Some("*");
+            if !conditional {
                 state.refused.push(format!("PUT {key} without If-None-Match: *"));
             }
             match state.objects.entry(key) {
-                std::collections::btree_map::Entry::Occupied(_) => {
+                std::collections::btree_map::Entry::Occupied(_) if conditional => {
                     respond(&mut stream, 412, b"<Error><Code>PreconditionFailed</Code></Error>");
+                }
+                std::collections::btree_map::Entry::Occupied(mut slot) => {
+                    slot.insert(body);
+                    respond(&mut stream, 200, b"");
                 }
                 std::collections::btree_map::Entry::Vacant(slot) => {
                     slot.insert(body);

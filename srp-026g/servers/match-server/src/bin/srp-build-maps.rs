@@ -208,6 +208,9 @@ fn run(dir: &Path, built: &Path, named: &[String]) -> Result<(), String> {
     for name in &report.not_stored {
         println!("cache\t{name}\tNOT stored (see the map cache lines above)");
     }
+    for name in &report.unwritten {
+        println!("cache\t{name}\tnot stored: no tier this machine writes (SRP_MAP_CACHE_PUSH)");
+    }
     let mut files: Vec<(String, u64)> = std::fs::read_dir(built)
         .map_err(|e| format!("{}: {e}", built.display()))?
         .filter_map(|entry| {

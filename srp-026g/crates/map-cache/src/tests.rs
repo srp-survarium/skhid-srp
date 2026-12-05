@@ -290,9 +290,15 @@ fn eviction_keeps_releases_then_the_newest_uses_within_the_budget() {
         (99 * day, vec!["built/grid-0000000000000003.bin".to_owned()]),
         (97 * day, vec!["memo/0011223344556677/".to_owned()]),
     ];
-    let protected: BTreeSet<String> =
-        gc::release_units("# a comment\nmapdata/built/grid-0000000000000001.bin\tsha\t100\nmapdata/foo.mapdata\tsha\t1\n");
-    assert_eq!(protected, BTreeSet::from(["built/grid-0000000000000001.bin".to_owned()]));
+    let sha = "ab".repeat(32);
+    let protected: BTreeSet<String> = gc::release_units(&format!(
+        "# a comment\nmapdata/built/grid-0000000000000001.bin\t{sha}\t100\nmapdata/foo.mapdata\tsha\t1\n"
+    ))
+    .unwrap();
+    assert_eq!(
+        protected,
+        BTreeSet::from(["built/grid-0000000000000001.bin".to_owned(), format!("release/{sha}.bin")])
+    );
     let plan = gc::plan(&listed, &uses, &protected, now, 30 * day, 1000);
     let names = |units: &[gc::Unit]| units.iter().map(|u| u.name.clone()).collect::<Vec<_>>();
     // Kept: the release's grid (old but protected), then by last use: grid 3 (day 99), grid 2 (day 98), the memo (day 97).
@@ -313,6 +319,75 @@ fn eviction_keeps_releases_then_the_newest_uses_within_the_budget() {
     assert_eq!(names(&plan.drop), ["memo/0011223344556677/", "uses/2026-01-01/pc-1-1.tsv"]);
     let plan = gc::plan(&listed, &uses, &protected, now, 30 * day, 0);
     assert_eq!(names(&plan.keep), ["built/grid-0000000000000001.bin"]);
+    // Oldest first: a newer unit over the budget goes, and an older small one that would fit goes with it.
+    let listed = vec![object("built/grid-0000000000000004.bin", 500, 99 * day), object("built/grid-0000000000000005.bin", 10, 98 * day)];
+    let plan = gc::plan(&listed, &[], &BTreeSet::new(), now, 30 * day, 100);
+    assert!(plan.keep.is_empty());
+    assert_eq!(names(&plan.drop), ["built/grid-0000000000000004.bin", "built/grid-0000000000000005.bin"]);
+}
+
+#[test]
+fn a_claim_without_the_required_notes_is_passed_over_and_kept() {
+    let (a, work) = (temp_dir("a"), temp_dir("work"));
+    let file = work.join("grid.bin");
+    built_file(&file, mapdata::built::GRID_MAGIC, KEY, b"g");
+    let cache = MapCache::new(vec![own(&a)], false, "pc");
+    cache.store(GRID, &file, &[("sight_src", "aaaa")]).unwrap();
+    let dest = work.join("dest.bin");
+    assert_eq!(cache.fetch_with(GRID, &dest, &[("sight_src", "bbbb")]).unwrap(), Fetched::Miss);
+    assert!(!dest.exists() && a.join(GRID).is_file());
+    assert_eq!(cache.fetch_with(GRID, &dest, &[("sight_src", "aaaa")]).unwrap(), Fetched::Hit { tier: 0 });
+    for dir in [a, work] {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+/// A claim whose file is not there (yet: a store writes the claim first) is a miss that drops nothing, in this machine's own
+/// folder too; a copy whose bytes are not its claim's is dropped there.
+#[test]
+fn only_a_bad_own_copy_is_dropped() {
+    let (a, work) = (temp_dir("a"), temp_dir("work"));
+    let file = work.join("grid.bin");
+    built_file(&file, mapdata::built::GRID_MAGIC, KEY, b"g");
+    let cache = MapCache::new(vec![own(&a)], false, "pc");
+    cache.store(GRID, &file, &[]).unwrap();
+    std::fs::remove_file(a.join(GRID)).unwrap();
+    assert_eq!(cache.fetch(GRID, &work.join("dest.bin")).unwrap(), Fetched::Miss);
+    assert!(a.join(format!("{GRID}.sha256")).is_file(), "a write under way keeps its claim");
+    // The file in place, with other bytes: dropped with its claim.
+    std::fs::write(a.join(GRID), b"other").unwrap();
+    assert_eq!(cache.fetch(GRID, &work.join("dest.bin")).unwrap(), Fetched::Miss);
+    assert!(!a.join(GRID).exists() && !a.join(format!("{GRID}.sha256")).exists());
+    // A consumer's refusal drops this machine's copy only.
+    let b = temp_dir("b");
+    let both = MapCache::new(vec![own(&a), shared(&b)], true, "pc");
+    both.store(GRID, &file, &[]).unwrap();
+    both.forget_own(GRID);
+    assert!(!a.join(GRID).exists() && b.join(GRID).is_file() && b.join(format!("{GRID}.sha256")).is_file());
+    for dir in [a, b, work] {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+#[test]
+fn a_pull_takes_only_the_world_folders_own_segments() {
+    let (shared_dir, memo) = (temp_dir("shared"), temp_dir("memo"));
+    let world = "0011223344556677";
+    let bytes = segment_bytes("rims", &[(1, b"x")]);
+    let seg = shared_dir.join("seg");
+    std::fs::write(&seg, &bytes).unwrap();
+    let name = segment_name("rims", &sha256_file(&seg).unwrap().0);
+    // A segment in a folder below the world's: not this world's.
+    let dir = local::Dir::new(shared_dir.clone());
+    dir.put_new(&format!("memo/{world}/sub/{name}"), &seg).unwrap();
+    let cache = MapCache::new(vec![shared(&shared_dir)], false, "pc");
+    assert_eq!(cache.pull_memo(world, &memo).unwrap().moved, 0);
+    dir.put_new(&format!("memo/{world}/{name}"), &seg).unwrap();
+    assert_eq!(cache.pull_memo(world, &memo).unwrap().moved, 1);
+    assert!(memo.join(&name).is_file());
+    for dir in [shared_dir, memo] {
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }
 
 #[test]
@@ -335,6 +410,52 @@ fn the_settings_name_the_tiers_and_who_writes() {
     assert!(line.contains("dir:/tmp/own (read, write)") && line.contains("dir:/mnt/team (read)"), "{line}");
     assert!(MapCache::from_vars(vars(&[(CACHE_ENV, "ftp://x")])).is_err());
     assert!(MapCache::from_vars(vars(&[(CACHE_ENV, "dir:/x"), (PUSH_ENV, "yes")])).is_err());
+}
+
+/// The release PC stores a release's files by their bytes; whoever deploys fetches them by the list into a folder laid out as
+/// the data volume, tactics too, each file taken only with the list's sha256 and size.
+#[test]
+fn a_release_goes_in_by_its_list_and_comes_out_by_it() {
+    let (shared_dir, release_pc, deploy, work) = (temp_dir("shared"), temp_dir("release-pc"), temp_dir("deploy"), temp_dir("work"));
+    let built = release_pc.join("mapdata/built");
+    std::fs::create_dir_all(&built).unwrap();
+    built_file(&built.join("grid-0123456789abcdef.bin"), mapdata::built::GRID_MAGIC, KEY, b"grid");
+    built_file(&built.join("tactics-00000000000000ff.bin"), mapdata::built::TACTICS_MAGIC, 0xff, b"tactics");
+    let row = |name: &str| {
+        let (sha256, size) = sha256_file(&built.join(name)).unwrap();
+        format!("mapdata/built/{name}\t{sha256}\t{size}\n")
+    };
+    let list = format!(
+        "# the list\nmapdata/level_01_day_4.mapdata\t{}\t1\n{}{}",
+        "0".repeat(64),
+        row("grid-0123456789abcdef.bin"),
+        row("tactics-00000000000000ff.bin")
+    );
+    let rows = release::release_files(&list).unwrap();
+    assert_eq!(rows.len(), 2);
+
+    let release = MapCache::new(vec![shared(&shared_dir)], true, "release");
+    let stored = release.put_release(&rows, &release_pc);
+    assert_eq!((stored.moved, stored.had, stored.missing.len()), (2, 0, 0), "{stored:?}");
+    assert_eq!(release.put_release(&rows, &release_pc).had, 2);
+
+    let deployer = MapCache::new(vec![shared(&shared_dir)], false, "deploy");
+    let fetched = deployer.fetch_release(&rows, &deploy);
+    assert_eq!((fetched.moved, fetched.missing.len()), (2, 0), "{fetched:?}");
+    for row in &rows {
+        assert_eq!(std::fs::read(deploy.join(&row.path)).unwrap(), std::fs::read(release_pc.join(&row.path)).unwrap());
+    }
+    assert_eq!(deployer.fetch_release(&rows, &deploy).had, 2);
+    // A list naming other bytes: nothing taken.
+    let mut other = rows.clone();
+    other[0].sha256 = "1".repeat(64);
+    let fetched = deployer.fetch_release(&other[..1], &work);
+    assert_eq!(fetched.missing.len(), 1, "{fetched:?}");
+    assert!(!work.join(&other[0].path).exists());
+    assert!(release::release_files("mapdata/built/x.bin\tnot-a-sha\t1\n").is_err());
+    for dir in [shared_dir, release_pc, deploy, work] {
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }
 
 #[test]
