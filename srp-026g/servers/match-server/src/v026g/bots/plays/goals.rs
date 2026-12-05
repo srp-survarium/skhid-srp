@@ -28,6 +28,7 @@ use mapdata::Vec3;
 
 use super::{Ctx, Go, Intent, Look, PlayKind};
 use crate::v026g::bots::view::Place;
+use crate::v026g::bots::path;
 use crate::v026g::bots::rng::Rng;
 use crate::v026g::bots::view::{PlaceView, still_eye};
 
@@ -364,6 +365,34 @@ impl Ctx<'_> {
     /// asked with the spawn rule off, as its search does.
     pub fn can_go_into_base(&self, at: Vec3) -> bool {
         self.reachable_walking(at, false, true) && !self.no_way_lately(at)
+    }
+
+    /// [PL4, NV5] [`Ctx::reachable_spot`] (a way may ever lead to `at` from the bot's floor, every zone open) for a goal the
+    /// bot walks to bound for their base when `into_base` (`Intent::into_base`: the spawn rule off for the way, as its
+    /// search does; a hunt in the endgame, a sneak's way out of their base).
+    pub fn way_ever(&self, at: Vec3, into_base: bool) -> bool {
+        if !into_base {
+            return self.reachable_spot(at);
+        }
+        let tactics = self.tactics;
+        let grid = &tactics.world.grid;
+        let Some(goal) = grid.locate(at, 3.0) else {
+            return false;
+        };
+        let from = grid.locate(self.me.feet, 1.5).or_else(|| {
+            tactics
+                .world
+                .map
+                .spawns
+                .iter()
+                .filter(|s| Some(s.team) == self.bot.side)
+                .find_map(|s| grid.locate(s.position, 1.5))
+        });
+        let Some(from) = from else {
+            return true;
+        };
+        tactics.reach(from, self.bot.side, true).way(goal)
+            != crate::v026g::bots::tactics::WayTo::Never
     }
 }
 
@@ -726,12 +755,29 @@ pub fn repick_if_shut(cx: &Ctx, spot: &mut Vec3, pick: impl FnOnce() -> Option<V
     false
 }
 
+/// [NV5] The point the drive walks to and searches for a goal drawn at `at` (a point a play makes up: a waypoint off a straight
+/// line at the bot's own height, a spot round a known place): the floor the drive plans to for it ([`path::goal_floor`]), moved
+/// inward off a lip as the drive moves every goal before its search ([`path::off_lip`], `drive.rs`). A play that hands the drive
+/// this point gets its no-way proof at the play's own goal (`Bot::no_way_to` holds the searched point), so [`goal_shut`]
+/// leaves a shut goal at once. None: no floor near it, no way to it either.
+///
+/// 18f76552, bot 15: Sneak's via was drawn at its feet's height, 37.71; the drive moved it to the floor 1.31 m under it,
+/// (85.6, 36.4, 143.9), proved no way there and marked that point; the play's goal stayed 1.31 m over the mark, more than
+/// [`NO_WAY_UP_M`], so [`goal_shut`] never matched: 46 s stood, a search every 0.5 s.
+pub fn drive_goal(grid: &mapdata::WalkGrid, at: Vec3) -> Option<Vec3> {
+    let floor = grid.position(path::goal_floor(grid, at)?);
+    Some(path::off_lip(grid, floor).unwrap_or(floor))
+}
+
 /// Whether a play's goal is one the bot's own search proved no way to
 /// lately (`Bot::no_way_to`, [`NO_WAY_KEEP_MS`] from the proof): the bench
 /// at 1dee0543 (288 matches) had a fifth of its stood-with-no-route ticks
 /// at such goals, Buddy's and Crossfire's most, each searched again every
 /// [`NO_WAY_RETRY_MS`] and kept up to the play's end. A carrier keeps
 /// its play: its way home is the play's to change (`collect::way_home`).
+///
+/// The proof is held at the point the drive searched; a goal the drive moves first (off a lip, onto the floor under it) is
+/// matched only when the play drew it where the drive takes it ([`drive_goal`]).
 pub fn goal_shut(intent: &Intent, me: &PlaceView, no_way_to: &[(Vec3, u32)], now: u32) -> bool {
     me.carrying.is_none()
         && matches!(intent.go, Go::To { at, within_m }
@@ -798,6 +844,49 @@ mod tests {
     use super::*;
     use crate::v026g::bots::drive::REPLAN_MOVED_M;
     use crate::v026g::bots::view::Mode;
+
+    /// [NV5] 18f76552, bot 15: Sneak's via drawn at the bot's feet height, 1.31 m over a floor on a lip. The drive moves the
+    /// goal to the floor off the lip (`path::off_lip`, the same 1.31 m down) and holds its no-way proof there; with the play's
+    /// goal at the drawn point the proof is 1.31 m under it, past [`NO_WAY_UP_M`], and the play was never left (46 s). The
+    /// goal [`drive_goal`] gives is the point the drive searches, so the proof there shuts it.
+    #[test]
+    fn a_no_way_mark_under_a_goal_drawn_over_a_lip_shuts_the_goal_the_drive_searched() {
+        use crate::v026g::bots::body::tests::floor;
+        // A deck at height 5 over a ground 5 m lower: a drop along x = 10 (`path`'s lip test).
+        let mut tris = floor(0.0, 0.0, 10.0, 10.0, 5.0).to_vec();
+        tris.extend(floor(10.0, 0.0, 20.0, 10.0, 0.0));
+        let grid = mapdata::WalkGrid::build(
+            &tris,
+            [0.0, 0.0, 20.0, 10.0],
+            0.25,
+            mapdata::Body::default(),
+        );
+        let drawn = Vec3::new(9.9, 5.0 + 1.31, 5.0);
+        // What the drive searches for a goal drawn there: moved off the lip, onto the floor 1.31 m under it.
+        let searched = path::off_lip(&grid, drawn).expect("on a lip");
+        assert!((drawn.y - searched.y - 1.31).abs() < 0.01, "{searched:?}");
+        assert_eq!(drive_goal(&grid, drawn), Some(searched));
+        // Handed that point, the drive leaves it as it is.
+        assert_eq!(path::off_lip(&grid, searched), None);
+        let mut s = Scenario::field(Mode::Batteries);
+        let me = s.bot(0, 0, Vec3::new(2.0, 5.0, 2.0)).clone();
+        let now = s.view.clock;
+        let proved = [(searched, now + 5_000)];
+        let goal = |at: Vec3| Intent {
+            go: Go::To { at, within_m: 2.8 },
+            ..Intent::stay()
+        };
+        assert!(
+            !goal_shut(&goal(drawn), &me, &proved, now),
+            "the drawn point: never left"
+        );
+        assert!(
+            goal_shut(&goal(searched), &me, &proved, now),
+            "the searched point: left"
+        );
+        // No floor near it: no goal.
+        assert_eq!(drive_goal(&grid, Vec3::new(5.0, 30.0, 5.0)), None);
+    }
 
     /// The way up to a spot on a storey over its anchor is out of the question
     /// when it lies in sight of an enemy known of just now, and for a spot that

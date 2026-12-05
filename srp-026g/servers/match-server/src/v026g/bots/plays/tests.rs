@@ -65,7 +65,7 @@ pub struct Scenario {
     /// `BotFacts::world_feet`.
     pub world_feet: Option<(Vec3, u32)>,
     /// `BotFacts::use_pressed`.
-    pub use_pressed: Option<(Vec3, u32)>,
+    pub use_pressed: Option<super::collect::UsePresses>,
     /// `BotFacts::crossing`.
     pub crossing: Option<Vec3>,
     pub held_choke: Option<(Place, Vec3, u32)>,

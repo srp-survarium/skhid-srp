@@ -2,8 +2,9 @@
 //! matches of 2026-11-19: "pushing alone in battery matches when they are behind is not enough"). A push is one team-level
 //! state with a target and a group, not a mood that raises scores (P5: nothing held a push to its objective):
 //!
-//! - **When:** the team is `behind_by` points behind in a battery mode, no enemy carries one of ours (Intercept's, as today),
-//!   and it has a target and enough bots: at least `min_group`, or the defenders the team knows near the target.
+//! - **When:** the team is `behind_by` points behind in a battery mode, or [OB3] level with every battery of the map in the
+//!   containers and none to come ([`Opening`]), no enemy carries one of ours (Intercept's, as today), and it has a target and
+//!   enough bots: at least `min_group`, or the defenders the team knows near the target.
 //! - **What:** the enemy's container (a Raid) or a contested lying battery (a Collect: one with a defender known within 25 m),
 //!   the one with the fewest known defenders, then the nearest. A carried one is Intercept's, as today.
 //! - **Who:** one more bot than it needs, the nearest to the target, but one bot by our own container when the team has
@@ -20,8 +21,8 @@
 //! - **Home:** a taker carries: the push brings it home (today's Escort plays on our carrier), the other taker still taking.
 //! - **End:** the batteries home, the carriers lost, the group outnumbered by the known defenders for `short_s`, no taker left,
 //!   or the target gone (the container empty). Being level again does not end a push (the owner, 2026-11-19); starting one
-//!   still needs the team behind. Then it rests `rest_s`, for the respawns: the next push does not trickle in one by one
-//!   (owner-16 §2).
+//!   needs the team behind, or level with nothing left to collect. Then it rests `rest_s`, for the respawns: the next push
+//!   does not trickle in one by one (owner-16 §2).
 //!
 //! The members' attack gates count the guard net of the push's own (`Ctx::push_net`, P1).
 
@@ -30,7 +31,7 @@ use survarium::v026g::loadouts::BotRole;
 
 use super::plays::{ENEMIES_NEAR_M, PlayKind, TargetRef};
 use super::tuning::{PushRule, SecondTaker};
-use super::view::Place;
+use super::view::{MatchView, Place};
 
 /// What a push takes.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -158,11 +159,60 @@ pub fn cuts_off(at: Vec3, way: &[(f32, Vec3)], carrier_mps: f32, hunter_mps: f32
     })
 }
 
+/// Why a team may open a push ([`opening`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Opening {
+    /// Behind by the rule ([`PushRule::behind`]).
+    Behind,
+    /// [OB3] Level, with every battery of the map in the containers and none to come ([`Stock::none_free`]): nothing is left
+    /// to collect, and the only point left is in their container (live 2026-12-04, 335cec5f: 5:5 with all 10 batteries
+    /// stored from 524.6 s to 864.0 s, no push in those 340 s, a draw).
+    LevelAllStored,
+}
+
+/// [OB3] The map's batteries as the HUD tells them: those in the containers (the score), of the match's, and whether more
+/// come on a clock (timed batteries).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stock {
+    pub stored: usize,
+    pub batteries: usize,
+    pub refills: bool,
+}
+
+impl Stock {
+    /// The stock `view` shows: the batteries in the containers (the HUD's score), the match's batteries, and whether the
+    /// mode brings more on a clock.
+    pub fn of(view: &MatchView) -> Stock {
+        Stock {
+            stored: view.containers.iter().map(|c| c.batteries).sum(),
+            batteries: view.batteries.len(),
+            refills: view.objective().refills_on_a_clock(),
+        }
+    }
+
+    /// No battery is free: none lies on the map or in a spawner, none is carried, none comes on a clock.
+    pub fn none_free(self) -> bool {
+        !self.refills && self.batteries > 0 && self.stored >= self.batteries
+    }
+}
+
+/// Whether a team `score_gap` points ahead (negative: behind) in a battery mode may open a push with `stock`, and why: behind
+/// by the rule, or [OB3] level (a tie: the points are whole) with no battery free.
+pub fn opening(rule: &PushRule, score_gap: f32, stock: Stock) -> Option<Opening> {
+    if rule.behind(score_gap) {
+        Some(Opening::Behind)
+    } else if score_gap.abs() < 0.5 && stock.none_free() {
+        Some(Opening::LevelAllStored)
+    } else {
+        None
+    }
+}
+
 /// What the commander knows at its tick, for the push.
 pub struct Picture<'a> {
     pub now: u32,
-    /// The team is behind by the rule ([`PushRule::behind`]) in a battery mode: a push starts only then.
-    pub behind: bool,
+    /// Why the team may open a push in a battery mode ([`opening`]); none: it may not (a push under way goes on).
+    pub opening: Option<Opening>,
     /// Symmetric `[0, 1]` deficit severity (`MatchSignals::behind()`), scaling rest/gather cadence.
     pub behind_share: f32,
     /// Fair match HUD time remaining, seconds (`MatchSignals::time_left_s`).
@@ -191,6 +241,12 @@ pub struct Picture<'a> {
 }
 
 impl Picture<'_> {
+    /// The team is behind by the rule ([`PushRule::behind`]): the cadence's urgency reads it; a level push keeps the rule's
+    /// own times.
+    fn behind(&self) -> bool {
+        self.opening == Some(Opening::Behind)
+    }
+
     fn bot(&self, place: Place) -> Option<&Member> {
         self.bots.iter().find(|b| b.place == place)
     }
@@ -306,7 +362,7 @@ pub struct Chance {
 /// What a tick of the push did (its log line).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
-    Started { target: Target, taker: Place, group: usize, defenders: usize },
+    Started { target: Target, taker: Place, group: usize, defenders: usize, why: Opening },
     Committed { near: usize, defenders: usize, waited: bool },
     /// [second taker] An escort takes a second battery: its chance of getting away, what it was made of, and the bar `min` it
     /// met.
@@ -337,11 +393,17 @@ impl Event {
             })
         };
         match self {
-            Event::Started { target: t, taker, group, defenders } => format!(
-                "push on {} started: taker {taker}, group {group} {:?}, {defenders} defenders known, net {}",
+            // [OB3] With why it opened, last (the readers parse the line up to the net count): behind, or level with no battery
+            // free and the time left.
+            Event::Started { target: t, taker, group, defenders, why } => format!(
+                "push on {} started: taker {taker}, group {group} {:?}, {defenders} defenders known, net {}; opened {}",
                 target_name(*t),
                 after.members(),
-                net(*defenders, *group)
+                net(*defenders, *group),
+                match why {
+                    Opening::Behind => "behind".to_string(),
+                    Opening::LevelAllStored => format!("level, no battery free, {:.0} s left", p.time_left_s),
+                }
             ),
             // [fix-team logging] With the taker and both counts at the target: ours (and of them the push's), the defenders the
             // team knows and the enemies there.
@@ -499,9 +561,9 @@ impl Push {
             Push::Idle => start(p, rule),
             Push::Resting { since, until } => {
                 let nominal_ms = until.saturating_sub(since);
-                let urgency_ms = ms(rule.effective_rest_s_for(p.behind, p.behind_share, p.time_left_s));
+                let urgency_ms = ms(rule.effective_rest_s_for(p.behind(), p.behind_share, p.time_left_s));
                 let base_ms = nominal_ms.min(urgency_ms);
-                let wipe = rule.wipe_window(p.behind, p.enemies_dead_share);
+                let wipe = rule.wipe_window(p.behind(), p.enemies_dead_share);
                 let effective_ms = if wipe {
                     ((base_ms as f32) * PushRule::WIPE_REST_FACTOR) as u32
                 } else {
@@ -529,7 +591,7 @@ impl Push {
                     let defenders = p.defenders(target).unwrap_or(0);
                     let near = near_taker(taker, escorts.iter().copied(), p, rule.gather_m);
                     let met = near >= defenders.max(1);
-                    let gather_s = rule.effective_gather_s_for(p.behind, p.behind_share, p.time_left_s);
+                    let gather_s = rule.effective_gather_s_for(p.behind(), p.behind_share, p.time_left_s);
                     let waited = p.now >= since.saturating_add(ms(gather_s));
                     let flushed_go = p.target_flushed && near >= 1;
                     if met || waited || flushed_go {
@@ -597,7 +659,7 @@ fn ms(s: f32) -> u32 {
 
 /// Enter `Push::Resting` using the urgency-compressed `rest_s` for the current clock.
 fn rest(p: &Picture, rule: &PushRule) -> Push {
-    let rest_s = rule.effective_rest_s_for(p.behind, p.behind_share, p.time_left_s);
+    let rest_s = rule.effective_rest_s_for(p.behind(), p.behind_share, p.time_left_s);
     if rest_s < rule.rest_s {
         log::debug!(
             "push: urgency-compressed rest_s {:.1} -> {:.1} s at {} ms (time_left={:.1} s)",
@@ -846,9 +908,12 @@ fn escort_rank_dist(b: &Member, target_at: Vec3) -> f32 {
     (raw + bias).max(0.0)
 }
 
-/// A push from idle: behind, no enemy carrier, a target, and the bots for it.
+/// A push from idle: an opening ([`Opening`]), no enemy carrier, a target, and the bots for it.
 fn start(p: &Picture, rule: &PushRule) -> (Push, Vec<Event>) {
-    if !p.behind || p.enemy_carrier {
+    let Some(why) = p.opening else {
+        return (Push::Idle, Vec::new());
+    };
+    if p.enemy_carrier {
         return (Push::Idle, Vec::new());
     }
     let mut free: Vec<&Member> = p.bots.iter().filter(|b| !b.carrying && b.free).collect();
@@ -871,7 +936,7 @@ fn start(p: &Picture, rule: &PushRule) -> (Push, Vec<Event>) {
     }) else {
         return (Push::Idle, Vec::new());
     };
-    let min_group = rule.effective_min_group(p.behind, p.time_left_s);
+    let min_group = rule.effective_min_group(p.behind(), p.time_left_s);
     let team_cap = if p.team_bots == 0 || p.team_bots >= 5 {
         usize::from(min_group)
     } else {
@@ -913,7 +978,7 @@ fn start(p: &Picture, rule: &PushRule) -> (Push, Vec<Event>) {
             .then(a.place.cmp(&b.place))
     });
     let escorts: Vec<Place> = escort_members.into_iter().map(|b| b.place).collect();
-    let event = Event::Started { target, taker, group: escorts.len() + 1, defenders };
+    let event = Event::Started { target, taker, group: escorts.len() + 1, defenders, why };
     (Push::Gather { target, taker, escorts, since: p.now }, vec![event])
 }
 
@@ -931,7 +996,7 @@ mod tests {
     fn picture<'a>(now: u32, bots: &'a [Member], targets: &'a [(Target, usize)]) -> Picture<'a> {
         Picture {
             now,
-            behind: true,
+            opening: Some(Opening::Behind),
             behind_share: 0.0,
             time_left_s: 600.0,
             enemies_dead_share: 0.0,
@@ -1018,7 +1083,7 @@ mod tests {
         let p = picture(0, &bots, &targets);
         let (push, events) = Push::Idle.next(&p, &rule);
         let line = events[0].line(&Push::Idle, &push, &p);
-        assert_eq!(line, "push on their container 1 started: taker 5, group 4 [5, 4, 3, 2], 2 defenders known, net 0");
+        assert_eq!(line, "push on their container 1 started: taker 5, group 4 [5, 4, 3, 2], 2 defenders known, net 0; opened behind");
         let gone = [bot(1, 5.0)];
         let p = picture(1_000, &gone, &targets);
         let (after, events) = push.clone().next(&p, &rule);
@@ -1061,12 +1126,79 @@ mod tests {
         let rule = PushRule::default();
         let bots = [bot(2, 40.0), bot(3, 50.0), bot(4, 60.0)];
         let targets = [(THEIRS, 1)];
-        let level = Picture { behind: false, ..picture(0, &bots, &targets) };
+        let level = Picture { opening: None, ..picture(0, &bots, &targets) };
         assert_eq!(Push::Idle.next(&level, &rule).0, Push::Idle);
         let thief = Picture { enemy_carrier: true, ..picture(0, &bots, &targets) };
         assert_eq!(Push::Idle.next(&thief, &rule).0, Push::Idle);
         let two = [bot(3, 50.0), bot(4, 60.0)];
         assert_eq!(Push::Idle.next(&picture(0, &two, &targets), &rule).0, Push::Idle);
+    }
+
+    /// [OB3] Level with every battery stored and none to come, a team opens a push with the rule's own group and times (no
+    /// late relaxing of `min_group`, which reads behind), and its line says why; level with a battery free, lying, carried
+    /// or to come on a clock, it does not; one point ahead, it does not.
+    #[test]
+    fn a_level_team_pushes_when_no_battery_is_free() {
+        let rule = PushRule::default();
+        let all = Stock { stored: 10, batteries: 10, refills: false };
+        assert_eq!(opening(&rule, 0.0, all), Some(Opening::LevelAllStored));
+        assert_eq!(opening(&rule, -1.0, all), Some(Opening::Behind));
+        assert_eq!(opening(&rule, 1.0, all), None, "ahead");
+        assert_eq!(opening(&rule, 0.0, Stock { stored: 9, ..all }), None, "one lying, in a spawner or carried");
+        assert_eq!(opening(&rule, 0.0, Stock { refills: true, ..all }), None, "timed batteries: one to come");
+        assert_eq!(opening(&rule, 0.0, Stock { stored: 0, batteries: 0, refills: false }), None, "no batteries");
+
+        let bots = [bot(1, 5.0), bot(2, 40.0), bot(3, 50.0), bot(4, 60.0), bot(5, 70.0)];
+        let targets = [(THEIRS, 2)];
+        let level = Picture { opening: Some(Opening::LevelAllStored), time_left_s: 400.0, ..picture(0, &bots, &targets) };
+        let (push, events) = Push::Idle.next(&level, &rule);
+        assert!(matches!(push, Push::Gather { taker: 5, .. }), "{push:?}");
+        assert!(
+            matches!(events[..], [Event::Started { group: 4, defenders: 2, why: Opening::LevelAllStored, .. }]),
+            "{events:?}"
+        );
+        let line = events[0].line(&Push::Idle, &push, &level);
+        assert!(line.ends_with("net 0; opened level, no battery free, 400 s left"), "{line}");
+        // The rule's own gather time (one escort on the taker against two defenders: not met), not the trailing team's
+        // compressed one.
+        let late = |now| Picture { opening: Some(Opening::LevelAllStored), time_left_s: 60.0, ..picture(now, &bots, &targets) };
+        let gather = push;
+        assert!(matches!(gather.clone().next(&late(19_000), &rule).0, Push::Gather { .. }));
+        assert!(matches!(gather.next(&late(20_000), &rule).0, Push::Commit { .. }));
+        // Two bots late on: a level team keeps `min_group` 3.
+        let two = [bot(3, 50.0), bot(4, 60.0)];
+        let level_late = Picture { opening: Some(Opening::LevelAllStored), time_left_s: 30.0, ..picture(0, &two, &targets) };
+        assert_eq!(Push::Idle.next(&level_late, &rule).0, Push::Idle);
+    }
+
+    /// [OB3] From the match as the commander sees it (`Stock::of` and the score gap the signals read): 5:5 with all 10
+    /// batteries in the containers opens a level push; 4:5 opens one as before (behind); 5:4 none; 5:5 with one lying,
+    /// one carried, or in timed batteries, none.
+    #[test]
+    fn a_level_match_with_all_ten_stored_opens_a_push() {
+        use super::super::plays::tests::Scenario;
+        use super::super::view::{BatteryState, Mode};
+        let rule = PushRule::default();
+        let match_at = |mode: Mode, ours: u32, theirs: u32, last: BatteryState| {
+            let mut s = Scenario::field(mode);
+            for _ in 0..9 {
+                s.battery(BatteryState::Home(0));
+            }
+            s.battery(last);
+            let stored_last = usize::from(matches!(last, BatteryState::Home(_)));
+            s.container_count(0, ours.min(5) as usize).container_count(1, 4 + stored_last);
+            s.points(ours, theirs);
+            let gap = s.view.objective().score_gap(&s.view, 0);
+            opening(&rule, gap, Stock::of(&s.view))
+        };
+        let home = BatteryState::Home(1);
+        assert_eq!(match_at(Mode::Batteries, 5, 5, home), Some(Opening::LevelAllStored));
+        assert_eq!(match_at(Mode::Batteries, 4, 5, home), Some(Opening::Behind));
+        assert_eq!(match_at(Mode::Batteries, 5, 4, home), None, "ahead");
+        assert_eq!(match_at(Mode::Batteries, 5, 4, BatteryState::Free(Vec3::new(40.0, 0.0, 30.0))), None);
+        assert_eq!(match_at(Mode::Batteries, 5, 5, BatteryState::Free(Vec3::new(40.0, 0.0, 30.0))), None, "one lying");
+        assert_eq!(match_at(Mode::Batteries, 5, 5, BatteryState::Carried(Some(1))), None, "one carried");
+        assert_eq!(match_at(Mode::TimedBatteries, 5, 5, home), None, "timed batteries: one to come");
     }
 
     /// A push under way goes on once the team is level again (no `Level` end): gathering and committed alike.
@@ -1075,7 +1207,7 @@ mod tests {
         let rule = PushRule::default();
         let bots = [bot(3, 95.0), bot(4, 96.0), bot(5, 100.0)];
         let targets = [(THEIRS, 1)];
-        let level = Picture { behind: false, ..picture(0, &bots, &targets) };
+        let level = Picture { opening: None, ..picture(0, &bots, &targets) };
         let gather = Push::Gather { target: THEIRS, taker: 5, escorts: vec![3, 4], since: 0 };
         let (push, events) = gather.next(&level, &rule);
         assert!(matches!(push, Push::Commit { .. }), "{push:?} {events:?}");
@@ -1293,7 +1425,7 @@ mod tests {
         assert!(matches!(push, Push::Gather { taker: 4, .. }), "2 bots push in final 90 s: {push:?}");
         assert!(matches!(events[..], [Event::Started { group: 2, .. }]), "{events:?}");
         // Not while level/ahead.
-        let level_late = Picture { behind: false, time_left_s: 30.0, ..picture(0, &two, &targets) };
+        let level_late = Picture { opening: None, time_left_s: 30.0, ..picture(0, &two, &targets) };
         assert_eq!(Push::Idle.next(&level_late, &rule).0, Push::Idle);
     }
 

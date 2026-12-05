@@ -953,7 +953,13 @@ mod tests {
         assert_eq!(known[0].phase, Known::Armed, "the world confirmed it");
         let at = game.traps.list[0].at;
         assert!(known[0].at.distance_xz(at) < 0.01, "the exact place: {:?} against {at:?}", known[0].at);
-        // An enemy walks onto it.
+        // An enemy walks onto it. He stood in the bot's view the whole time, so the bot may have killed him in a fight (not
+        // the habit's doing): a dead body is on no sensor. He comes back first, as the stand-in respawns him.
+        let back_by = game.tick + 15_000;
+        while !game.bodies[1].alive && game.tick < back_by {
+            game.step();
+        }
+        assert!(game.bodies[1].alive, "the enemy is back by {back_by} ms: {:?}", game.kills_all);
         game.bodies[1].feet = Vec3::new(at.x + 0.3, at.y, at.z);
         game.bodies[1].node = world.grid.locate(game.bodies[1].feet, 1.0);
         game.trap_tick(game.tick);

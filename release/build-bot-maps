@@ -22,12 +22,59 @@
 #      store with the server's tuning (SRP_BOT_TUNING as srp reads it; the
 #      compose file sets none: the defaults) and that data, then a second
 #      store (a restart) must read every part back with the same digests, or
-#      it fails;
+#      it fails. Each grid's build goes through the grids' job memo kept on
+#      this machine (below): it runs only the jobs whose inputs changed since
+#      an earlier build here, and prints each map's counts;
 #   4. puts that folder at <folder>/mapdata/built (one already there is moved
 #      to mapdata/built.<UTC stamp>, never deleted);
 #   5. lists the files in release/bot-data.tsv as mapdata/built/<name> (the
 #      rows of an earlier build dropped first), so the release stages them and
 #      puts them in the data volume at the swap like the maps (host-bot-data.sh).
+#
+# Is a rebuild needed at all? Only when a map's keys moved: a built file is
+# named by its key, and the server reads no other name (it builds nothing at
+# load: a map without its files has no Player vs Bots). The keys hold
+# mapdata's grid, sight and memo-site digests (the builder's sources and the
+# crates it reaches), the map file, and the server data's fastest bot level,
+# taken up to 1 % steps (a small content change keeps the step). To see:
+#   tools/check bot-map-keys    the digests against the live release's tag;
+#   SRP_GAME_DATA=<the data the release ships> srp-build-maps --files
+#       <bot-data>/mapdata <level/weather>...    the names this checkout's
+#       keys give, against the mapdata/built rows of release/bot-data.tsv
+#       (release.sh's step 2 does this check and stops on a missing file).
+#
+# The grids' job memo (incremental grids, srp-026g/crates/mapdata/src/grid/
+# memo.rs): every heavy pass of a grid's build keeps each job's result on
+# disk under a key of everything the job reads (the site's own source, the
+# world, the body, its context, its item), so a rebuild takes the results
+# whose keys did not move and runs the rest. The files are the full build's,
+# byte for byte. The folder is $SKHID_GRID_MEMO_DIR, else
+# ~/.cache/skhid-release/grid-memo, outside the checkout, kept from release
+# to release (nothing removes it; it grows by what each build runs).
+#   - Mode: $SRP_GRID_MEMO when set (off, use, verify=<share 0..1>,
+#     write-only); else write-only when the folder is empty (every job runs
+#     and is stored: as long as a full build), else verify=0.02 (the memo's
+#     results taken, and 2 % of them run again and compared: one that
+#     differs fails the map, "memo: VERIFY FAILED at site ...": rebuild with
+#     SRP_GRID_MEMO=off and report it, a key misses an input).
+#   - The first build on a machine is a full build: the memo is local. It
+#     can be copied from another machine, a folder per world (the bench's
+#     <grid cache>/memo/ is laid out the same; about 14 GB for 16 maps).
+#   - What moves every job of a map (a full build, memo or not): its walker
+#     triangles, the map file (the game's shapes are built from it), and the
+#     body's every field but the fastest walk cap (the tuning's grid
+#     switches and values). A change of the fastest walk cap alone (the
+#     server data's fastest bot) runs only the jobs that read it (the rim
+#     jumps' .fast sites, walk.gait); a rule change runs only the sites
+#     whose source it reaches (each site's key has its own source digest).
+#   - Each map prints "<map> memo: H of N jobs taken, M run, V run again and
+#     equal, E errors (<folder>)" and a line a site. Errors (a stored result
+#     that did not read back) are run again, never taken.
+#   - To verify a memo build: the read-back of step 3 checks the files, not
+#     the memo; SRP_GRID_MEMO=verify=1 runs every hit again and compares it
+#     (as long as a full build); the test
+#     a_prebuild_through_the_grid_memo_writes_the_full_builds_files
+#     (match-server, bots::maps) shows memo-use files equal to memo-off ones.
 #
 # <bot-data folder> defaults to $SKHID_BOT_DATA (release.env). Commit
 # release/bot-data.tsv afterwards. On the host the old built files stay beside
@@ -89,10 +136,27 @@ else
 fi
 say "the server data: sha256 $(sha256sum <"$data" | cut -d' ' -f1)"
 
+# The grids' job memo (the header): its folder, kept here (release.env may name it); its mode.
+load_env_if_any
+memo_dir=${SKHID_GRID_MEMO_DIR:-$HOME/.cache/skhid-release/grid-memo}
+mkdir -p "$memo_dir"
+if [[ -n ${SRP_GRID_MEMO:-} ]]; then
+    memo_mode=$SRP_GRID_MEMO
+    memo_why="SRP_GRID_MEMO"
+elif [[ -z $(ls -A "$memo_dir") ]]; then
+    memo_mode=write-only
+    memo_why="the folder is empty: a full build that fills it"
+else
+    memo_mode=verify=0.02
+    memo_why="the stored jobs taken, 2 % of them run again and compared"
+fi
+say "the grids' job memo: $memo_mode ($memo_why) in $memo_dir, $(du -sh "$memo_dir" | cut -f1)"
+
 new=$(mktemp -d "$maps/built.new.XXXXXX")
 chmod 755 "$new"
-say "building ${#projects[@]} maps into $new (hours: each map up to SRP_BUILD_MAPS_LIMIT_S, default 3 h) ..."
-SRP_GAME_DATA=$data "$bin" "$maps" "$new" "${projects[@]}" || die "srp-build-maps failed: nothing changed ($new is left for a look)"
+say "building ${#projects[@]} maps into $new (a full build: hours, each map up to SRP_BUILD_MAPS_LIMIT_S, default 3 h) ..."
+SRP_GRID_MEMO=$memo_mode SRP_GRID_MEMO_DIR=$memo_dir SRP_GAME_DATA=$data "$bin" "$maps" "$new" "${projects[@]}" ||
+    die "srp-build-maps failed: nothing changed ($new is left for a look)"
 
 if [[ -e $maps/built ]]; then
     aside=$maps/built.$(date -u +%Y%m%dT%H%M%SZ)

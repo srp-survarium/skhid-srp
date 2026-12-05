@@ -326,13 +326,77 @@ A new data file (the foliage) is one row; whoever lands its behaviour adds it
 with the PR that benched it. **The maps' built grids, sight trees and tactics**
 (`mapdata/built/`, srp's cache, keyed by this checkout's grid, sight and tactics
 rules and the map file) ship as rows of the list: `release/build-bot-maps` builds
-every offered map with `srp-build-maps` (minutes) and lists its files; commit the
-list. The preflight asks `srp-build-maps --files` for each offered map's three
-file names and **stops the release** when the list lacks one: a map without them
-is built by the first match on it, on the host's one core, longer than the
-countdown (the owner's 14 matches: 18-47 s on a PC against 20 s), while its bots
-stand. The server holds the countdown up to a minute for the bots' map
-(`game/driven.rs` `MAP_HOLD_CAP`) as a safety net, not as the plan.
+every offered map with `srp-build-maps` (a full build: 1-3 h a map on a 32-core
+PC; with the grids' job memo, below, only what changed) and lists its files;
+commit the list. The preflight asks `srp-build-maps --files` for each offered map's three
+file names and **stops the release** when the list lacks one: the server builds
+nothing at load (`SRP_BOT_MAPS_BUILD_AT_LOAD` unset), so a map without its files
+has no Player vs Bots from the swap (revision 84 went out with `--no-bot-data`
+and a moved key: none of the 16 maps was offered). `--no-bot-data` stops too
+when a map would lose its files, unless `--pvb-off-ok`.
+
+### Rebuilding the bots' maps (release/build-bot-maps)
+
+**Is a rebuild needed?** Only when a map's keys moved. A built file is named by
+its key; the key holds mapdata's grid, sight and memo-site source digests (the
+builder's code and every crate it reaches), the map file, the server tuning's
+grid switches, and the server data's fastest bot movement level taken up to 1 %
+steps (so a content change that moves the fastest kit within a step keeps every
+key). Two ways to see it before the long builds:
+
+- `tools/check bot-map-keys` (in `release/precheck`): this tree's digests
+  against the live release's tag; it fails when they moved while
+  `release/bot-data.tsv` still lists that release's files.
+- The names themselves, with the server data the release ships:
+  `SRP_GAME_DATA=<server-game-data.db> srp-build-maps --files
+  $SKHID_BOT_DATA/mapdata level_01/day_2 ...` prints each map's grid, sight and
+  tactics file names (and, on stderr, the fastest level and the walk cap the
+  grids fly); a name not among the list's `mapdata/built/` rows needs a build.
+  The preflight runs this check and stops on a missing name.
+
+**The grids' job memo makes a rebuild incremental.** The flying passes of a
+grid's build, its memo sites (`rim.line`, `rim.aimed`, `gap.flown`, `gap.clip`,
+each with a `.fast` twin for the fastest kit, `walk.gait`, `walk.link`;
+`srp-026g/crates/mapdata/src/grid/memo.rs`), keep each job's result on disk
+under a key of all the job reads: the site's own source digest,
+the world (walker triangles, play area, seeds, spawns, and the map file whose
+shapes the passes fly on), the body, the site's context and the item. A rebuild
+takes the results whose keys did not move and runs the rest; the files are the
+full build's, byte for byte. `release/build-bot-maps` does this by itself:
+
+- The memo's folder is `$SKHID_GRID_MEMO_DIR`, else
+  `~/.cache/skhid-release/grid-memo`, outside the checkout, kept from release
+  to release. Nothing removes it; it grows by what each build runs (the
+  bench's memo for 16 maps is about 14 GB). A folder for each world's global
+  inputs is in it.
+- Its mode: `write-only` when the folder is empty (every job runs and is
+  stored: as long as a full build), else `verify=0.02` (the stored results
+  taken, 2 % of them run again and compared). `SRP_GRID_MEMO=off|use|
+  verify=<0..1>|write-only` overrides it. The script says which, and each map
+  prints `<map> memo: H of N jobs taken, M run, V run again and equal, E
+  errors (<folder>)` and a line a site.
+- **The first build on a machine is a full build**: the memo is local. To
+  start warm, copy another machine's folder into it (the bench's
+  `<grid cache>/memo/<world>/` folders are laid out the same: same body and
+  map, same world folder name). Another developer's PC starts cold.
+- **What moves every job of a map** (the rebuild is then a full one, memo or
+  not): its walker triangles; the map file (a new `.mapdata`); the grid body,
+  every field but the fastest walk cap (a grid switch or value of the
+  server's tuning). **What moves few:** the fastest walk cap alone (the server
+  data's fastest bot crossing a 1 % step) runs again only the jobs that read
+  it (the `.fast` sites, `walk.gait`); a grid rule change runs only
+  the sites whose source it reaches. The passes outside the memo sites run in
+  every build. Measured on level_08/day_4 (4 cores, a busy PC, 2026-12-05):
+  a full build 4,314 s; after a fastest-cap-only change through the memo
+  (`verify=0.02`) 1,186 s, its files byte-identical to the full build's; with
+  nothing changed 687 s (the passes with no memo site).
+- **Verify:** the read-back of every built file by a second store stays (step
+  3 of the script); a `VERIFY FAILED at site ...` panic fails the map (a key
+  that misses an input): build again with `SRP_GRID_MEMO=off` and report it.
+  `SRP_GRID_MEMO=verify=1` runs every hit again (a full build's time) as a
+  deep check. The test `a_prebuild_through_the_grid_memo_writes_the_full_builds_files`
+  (`match-server`, `bots::maps`) shows a memo-`use` pre-build's files equal to
+  a memo-off one's, byte for byte.
 
 ## release/release.sh
 
@@ -814,6 +878,7 @@ shows the command, unless release.sh, already given the go-ahead, runs it):
 | `release/build-server-db [--test] [--out <file>]` | `server-game-data.db` from the stock db and the list's patches (local cache checked by size and SHA-256; missing or invalid files downloaded; every primary URL and mirror checked whole once, then by its first bytes; `--urls-checked <file>`: not those release.sh's preflight checked), `srp-game-data build --patch "<file>=<urls>"` | a local file, the patch cache |
 | `release/build-site --tree <checkout> [--with <patch>]` | the Maps tab, the calculator and the skills from the stock db and the list's patches (cached, each sha256 checked), FFDec 26.0.0, dbgrab; each `built-from.tsv` must name exactly those; the pages of a clean checkout's commit kept by their inputs (`~/.cache/skhid-release/site/`, the last 4): the same inputs again take them from there; release.sh runs it in the background from the start of its preflight (the dry run too), by hand it is a local preview (`--tree .`) | the checkout's `servers/web-server/{maps,damage,skills,wiki}/`, the cache |
 | `release/precheck` | `tools/check build-content selftest bot-map-keys`, at once: what stopped releases near their end, in minutes | the checks' cache |
+| `release/build-bot-maps [--test] [<bot-data folder>]` | every offered map's grid, sight tree and tactics by `srp-build-maps` with the server data the release ships, through the grids' job memo ("Rebuilding the bots' maps"), read back by a second store; then the list's `mapdata/built/` rows | `<folder>/mapdata/built` (an earlier one moved aside), `release/bot-data.tsv`, the memo's folder |
 | `release/build-zip [--test] [--ref <commit>] [--revision <n>] [--patches <list>] [--work <dir>]` | the players' ZIP from a fresh worktree of origin/main (never this checkout, never `git stash`): `--server`, `--site`, `--revision` (default: the site's exe's + 1; above it), `--required-patches` (every patch of the offered-patch list, or `--patches`'; release.sh passes its list with the new patch: the exe stops at its start without one, patch 49), no resources.db regions; the exe without a server too, both sha256 in `<work>/exe.sha256`; entries against the site's ZIP | a worktree, the ZIP |
 | `release/build-torrent --zip <zip> --out <file> --zip-out <zip> --revision <n> [--public-key] [--test] [--patches <list>]` | the signed torrent of the whole game folder (`srp-026g/docs/notes/torrent-downloads.md`): the original game's files (`$SKHID_GAME`, `$SKHID_STOCK_DB`, each by its pinned sha256), the ZIP's files over them, the list's patches (the patch cache); and the ZIP with it in; prints its info hashes; the same inputs, the same bytes | local files, the patch cache |
 | `release/build-bootstrap [--dry-run] <players' ZIP>` | once for an updater version: the bootstrap's three files (the updater, its `skhid_torrent.dll`, 7zr.exe) published on the patches server at `bootstrap/<sha256>/<name>`, their rows in `release/bootstrap.tsv`, `release/bootstrap.torrent` and `srp-026g/servers/web-server/bootstrap/Skhid-get.bat` (`srp-026g/docs/notes/torrent-downloads.md`, "Bootstrap"); more URLs: `release/add-mirror <name> <url>`, which makes the script again | the patches server, the checkout |

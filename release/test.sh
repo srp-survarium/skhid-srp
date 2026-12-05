@@ -126,10 +126,25 @@ export SRP_WORLD_CHECK_BIN=$T/bin/srp-world-check
 # SRP_GAME_DATA a line of $TEST_DIR/build-maps.args, its start log on stderr
 # (which must not be read as names); each project's line names no built
 # file (the list has none to find), unless $TEST_DIR/built-missing is there:
-# then three names the list lacks.
+# then three names the list lacks. srp-build-maps <mapdata> <built>
+# <project>... (release/build-bot-maps): its grid memo settings a line of
+# $TEST_DIR/build-maps.memo, a file a project in <built>, and with a memo
+# a segment in the memo's folder.
 cat >"$T/bin/srp-build-maps" <<'EOF'
 #!/usr/bin/env bash
 printf '%s SRP_GAME_DATA=%s\n' "$*" "${SRP_GAME_DATA:-}" >>"$TEST_DIR/build-maps.args"
+if [[ $1 != --files && $# -ge 3 ]]; then
+    printf 'SRP_GRID_MEMO=%s SRP_GRID_MEMO_DIR=%s\n' "${SRP_GRID_MEMO:-}" "${SRP_GRID_MEMO_DIR:-}" >>"$TEST_DIR/build-maps.memo"
+    built=$2
+    shift 2
+    for project in "$@"; do
+        printf 'grid of %s\n' "$project" >"$built/grid-${project//\//_}.bin"
+    done
+    if [[ ${SRP_GRID_MEMO:-off} != off ]]; then
+        mkdir -p "$SRP_GRID_MEMO_DIR/world" && : >"$SRP_GRID_MEMO_DIR/world/rim.line.$RANDOM.seg"
+    fi
+    exit 0
+fi
 [[ $1 == --files ]] || exit 2
 echo "srp-build-maps --files: game data: ${SRP_GAME_DATA:-unset}; walk cap the grids fly 4.0810 m/s (rim jumps on)" >&2
 shift 2
@@ -1351,6 +1366,33 @@ echo 'map one' >"$T/bot-data/mapdata/level_t_day_2.mapdata"
 echo '{"routes": 1}' >"$T/bot-data/bot-routes/routes-t.json"
 grep '^#' "$here/bot-data.tsv" >"$T/bot-data.tsv"
 out=$(SKHID_BOT_DATA_LIST=$T/bot-data.tsv "$here/bot-data" add "$T/bot-data" mapdata/level_t_day_2.mapdata mapdata/bot-routes.json=bot-routes/routes-t.json 2>&1) || fail "bot-data add: $out"
+# release/build-bot-maps keeps the grids' job memo in its folder: write-only
+# while the folder is empty, then verify=0.02; SRP_GRID_MEMO as given. A
+# folder, a list and a release.env of their own (the scripts read the list
+# release.env names), one map of a name the script builds.
+mkdir -p "$T/bm-data/mapdata"
+echo 'map nine' >"$T/bm-data/mapdata/level_09_day_2.mapdata"
+grep '^#' "$here/bot-data.tsv" >"$T/bm-list.tsv"
+bm_env=$T/bm-release.env
+sed "s|^SKHID_BOT_DATA_LIST=.*|SKHID_BOT_DATA_LIST=$T/bm-list.tsv|" "$T/release.env" >"$bm_env"
+out=$(SKHID_RELEASE_ENV=$bm_env SKHID_BOT_DATA_LIST=$T/bm-list.tsv "$here/bot-data" add "$T/bm-data" mapdata/level_09_day_2.mapdata 2>&1) ||
+    fail "bot-data add: $out"
+echo 'server data' >"$T/bm-game.db"
+build_bot_maps() {
+    SKHID_RELEASE_ENV=$bm_env SKHID_BOT_DATA_LIST=$T/bm-list.tsv SKHID_GRID_MEMO_DIR=$T/bm-memo SRP_GAME_DATA=$T/bm-game.db \
+        "$here/build-bot-maps" "$T/bm-data" 2>&1
+}
+memo_line() { tail -n 1 "$T/build-maps.memo"; }
+out=$(build_bot_maps) || fail "build-bot-maps: $out"
+check "build-bot-maps: an empty memo folder: write-only" test "$(memo_line)" = "SRP_GRID_MEMO=write-only SRP_GRID_MEMO_DIR=$T/bm-memo"
+check "build-bot-maps says the memo's mode" has "$out" "the grids' job memo: write-only (the folder is empty"
+check "build-bot-maps lists the built file" grep -q "^mapdata/built/grid-level_09_day_2.bin"$'\t' "$T/bm-list.tsv"
+sleep 1 # the second moves the first's mapdata/built aside, by the second
+out=$(build_bot_maps) || fail "build-bot-maps again: $out"
+check "build-bot-maps: a filled memo folder: verify=0.02" test "$(memo_line)" = "SRP_GRID_MEMO=verify=0.02 SRP_GRID_MEMO_DIR=$T/bm-memo"
+sleep 1
+out=$(SRP_GRID_MEMO=off build_bot_maps) || fail "build-bot-maps SRP_GRID_MEMO=off: $out"
+check "build-bot-maps: SRP_GRID_MEMO as given" test "$(memo_line)" = "SRP_GRID_MEMO=off SRP_GRID_MEMO_DIR=$T/bm-memo"
 export SKHID_TEST_REPO=$T/repo SKHID_TEST_BUILD_ZIP=$T/build-zip SKHID_TEST_BUILD_TORRENT=$T/build-torrent SKHID_TEST_PUBLISH_DHT=$T/publish-dht SKHID_TEST_BUILD_SITE=$T/build-site XDG_CACHE_HOME=$T/cache TMPDIR=$T/tmp
 SKHID_TEST_STOCK_SHA256=$(sha256sum <"$T/resources.db" | cut -d' ' -f1)
 export SKHID_TEST_STOCK_SHA256

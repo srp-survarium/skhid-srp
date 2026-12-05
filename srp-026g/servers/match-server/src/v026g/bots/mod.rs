@@ -304,14 +304,26 @@ pub(super) enum UnstickKind {
     LedgeDrop,
 }
 
+/// When an armed unstick's keys go out.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum UnstickPress {
+    /// From its first tick (a JUMP in them on that tick only).
+    Now,
+    /// [NV1] A hop along `yaw`: the view turns to it first with no key, at the bots' own turn limits (`Motor::turn_to`), and
+    /// the keys go out on the first tick it faces the way (`stuck::HOP_FACE_RAD`); a turn not done within `turn_ticks`
+    /// presses nothing.
+    Facing { yaw: f32, turn_ticks: u32 },
+}
+
 /// Active unstick replay: the keys to hold, remaining ticks, starting feet position for early exit
-/// once the bot clears the spot, and whether `lip_guard` governs the replay.
+/// once the bot clears the spot, whether `lip_guard` governs the replay, and when its keys go out.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Unstick {
     pub keys: u32,
     pub ticks: u32,
     pub start: Vec3,
     pub kind: UnstickKind,
+    pub press: UnstickPress,
 }
 
 /// One bot.
@@ -408,9 +420,9 @@ pub struct Bot {
     /// [take.world_stand] The feet the latest world put its body at, and that world's time (alive; `body::Fix`), set before
     /// each think: a take presses at a stand only where the world, not only the reckoning, has the body.
     world_feet: Option<(Vec3, u32)>,
-    /// [take.on_the_move] The USE the drive pressed for the play's [`Intent::use_on_meet`]: the battery's position and the
-    /// tick (`drive::press_on_meet`); cleared once the play's intent asks for no such press (`think`).
-    use_pressed: Option<(Vec3, u32)>,
+    /// [take.on_the_move, take.press_on_meet] The USE presses the drive made for the play's [`Intent::use_on_meet`]
+    /// (`drive::press_on_meet`); cleared once the play's intent asks for no such press (`think`).
+    use_pressed: Option<plays::collect::UsePresses>,
     /// The enemy and the place its Crossfire began on, and when
     /// (`commit.crossfire_point`): the choke after the memory forgot him.
     held_choke: Option<(Place, Vec3, u32)>,
@@ -1138,6 +1150,8 @@ impl Bot {
         }
         self.assignment = None;
         self.held_choke = None;
+        // [take.press_on_meet] The play's presses end with it.
+        self.use_pressed = None;
         self.end_route(RouteEnd::EndPlay, now);
         self.set_intent(Intent::stay());
     }
@@ -1157,8 +1171,30 @@ impl Bot {
             self.unstick = None;
             return false;
         }
-        self.unstick = Some(Unstick { keys, ticks, start, kind });
+        self.unstick = Some(Unstick { keys, ticks, start, kind, press: UnstickPress::Now });
         true
+    }
+
+    /// [NV1] Arm the ladder's hop along `yaw`: a turn to it within `turn_ticks`, then [`stuck::HOP_KEYS`] and the jump, held
+    /// `ticks`.
+    pub(super) fn arm_hop(&mut self, yaw: f32, turn_ticks: u32, ticks: u32, start: Vec3, kind: UnstickKind) {
+        self.unstick = Some(Unstick {
+            keys: stuck::HOP_KEYS | key::JUMP,
+            ticks,
+            start,
+            kind,
+            press: UnstickPress::Facing { yaw, turn_ticks },
+        });
+    }
+
+    /// [NV1] Arm the ladder's step: the hop along `hop`'s yaw, with its turn's ticks, where there is one; else the keys.
+    fn arm_step(&mut self, keys: u32, hop: Option<(f32, u32)>, ticks: u32, start: Vec3, kind: UnstickKind) {
+        match hop {
+            Some((yaw, turn_ticks)) => self.arm_hop(yaw, turn_ticks, ticks, start, kind),
+            None => {
+                self.arm_unstick(keys, ticks, start, kind);
+            }
+        }
     }
 
     /// A new life: a fresh start with the team's present skill (it changes
@@ -1645,6 +1681,19 @@ impl Bots {
         self.tracker.set_shot_reach_of(place, reach);
     }
 
+    /// [FT1] Every place's weapon 1 and its ammunition (`reflex::EnemyShot`), by place.
+    pub fn set_enemy_shots(&mut self, shots: Vec<Option<reflex::EnemyShot>>) {
+        self.features.shots = shots;
+    }
+
+    /// [FT1] The weapon a world shows in one place's hands and its ammunition.
+    pub fn set_enemy_shot_of(&mut self, place: Place, shot: Option<reflex::EnemyShot>) {
+        if self.features.shots.len() <= place {
+            self.features.shots.resize(place + 1, None);
+        }
+        self.features.shots[place] = shot;
+    }
+
     pub fn tracker(&self) -> &Tracker {
         &self.tracker
     }
@@ -1679,6 +1728,8 @@ impl Bots {
         // [bot CPU] The parts off the floors no zone opens, made here at load and not at a commander's first ask.
         let _ = tactics.never_open_parts();
         self.features.artefacts = Some(artefact_know::ArtefactKnow::of(&tactics.world.map));
+        // [NV3] The map's links dead in earlier matches: each is shut at its first failure in this match (`dead_links.rs`).
+        let carried = self.features.dead_links.attach_map(tactics.dead_links_known(), format!("map {} ({:?})", self.level, self.mode));
         let teams = self.container_teams;
         let mut containers: Vec<(u8, Vec3)> = Vec::new();
         for container in &tactics.world.map.containers {
@@ -1714,6 +1765,7 @@ impl Bots {
             ),
             None => summary,
         };
+        let summary = format!("{summary}; {carried} dead links carried from earlier matches on the map");
         // What the bullet mesh is made of: a file before format 5 gives every face as solid (no material), so the cover
         // tests are the old ones; a v5 file has the armor of the face.
         let census = tactics.world.sight.armor_census();
@@ -2128,8 +2180,19 @@ impl Bots {
                 let toxic_ends: u32 =
                     self.bots.iter().flatten().filter(|bot| bot.team.min(1) == team).map(|bot| bot.reflex.toxic_hold_ends()).sum();
                 format!(
-                    "team {team}: smoke keys {}, clouds {}, dropped {} (patch 180: held by Dense Smoke {}, toxic {}, Dead Man's Switch {}; cloud holds a toxic cloud ended {toxic_ends}); plans refused over our own container or batteries [{by_rule}]",
-                    counts.thrown[i], counts.clouds[i], counts.dropped[i], counts.held[i], counts.toxic[i], counts.switch[i]
+                    "team {team}: smoke keys {}, clouds {}, dropped {} (patch 180: held by Dense Smoke {}, toxic {}, Dead Man's Switch {}; cloud holds a toxic cloud ended {toxic_ends}), where placed: {} on their grenade at rest, {} on a last sighting moving ({} at rest later), {} by a blast after the predicted pour, {} with no grenade (dropped at the blast), {} dead-hand; plans refused over our own container or batteries [{by_rule}]",
+                    counts.thrown[i],
+                    counts.clouds[i],
+                    counts.dropped[i],
+                    counts.held[i],
+                    counts.toxic[i],
+                    counts.switch[i],
+                    counts.bodies_seen[i],
+                    counts.last_seen[i],
+                    counts.last_rested[i],
+                    counts.late_paired[i],
+                    counts.no_grenade[i],
+                    counts.dead_hand[i]
                 )
             })
             .collect::<Vec<_>>()
@@ -2650,6 +2713,18 @@ impl Bots {
                 }
             }
             bot.stuck.track_fall(time, feet, true);
+            // [NV2] The stuck spots the body is off; [NV1] a hop that got it off its spot.
+            if let Some(freed) = bot.stuck.seen(time, feet) {
+                bot.note(
+                    &mut notes,
+                    time,
+                    format!(
+                        "unstick: freed by its hop: {:.1} m off the spot {:.1} s after it",
+                        freed.moved_m,
+                        f64::from(freed.after_ms) / 1_000.0
+                    ),
+                );
+            }
         }
         // A world ends a blind stop (`UnstickTuning::blind_stop_ms`); its reckoning is put right by the world itself.
         if bot.blind_since.is_some() && self.tracker.body(place).and_then(|body| body.fix()).is_some_and(|last| last.time == time) {
@@ -2769,7 +2844,7 @@ impl Bots {
                 &mut notes,
                 time,
                 format!(
-                    "is stuck at {:?}: {recovery:?}{}{}{}{}{}{edge_text}",
+                    "is stuck at {:?}: {recovery:?}{}{}{}{}{}{edge_text}{}",
                     feet.to_array(),
                     if by_keys {
                         " (walk keys held, the body still)"
@@ -2779,7 +2854,8 @@ impl Bots {
                     meant_text,
                     stuck::gap_note(gap),
                     stuck::beside_note(beside),
-                    route_text
+                    route_text,
+                    bot.stuck.hopeless_note(time, feet)
                 ),
             );
             // [unstick] Held at the top of a drop its route goes down (A199): the drops off where it stands are shut to its
@@ -2825,7 +2901,8 @@ impl Bots {
             // Also a floor under the way the keys go for as long as they are held (0.5-1.3 s at a
             // walk, the sidestep's jump: `stuck::ESCAPE_REACH`), not over an edge or into a wall (A271).
             let floor = true;
-            // [ledge-drop escape] Given up at a lip (the third stop at the spot, a back-off and a sidestep gone first), a way down
+            // [ledge-drop escape] Given up at a lip (the third stop at the spot, a back-off and a sidestep gone first; [NV1] the hop's
+            // step too: the step off a ledge, where the exe shows one, goes before a hop), a way down
             // off the edge within the harmless fall onto ground the routes go on from is tried before the floor-kept ways
             // (`Tactics::drop_free_step`): the step off a human takes. The m6 ledge (48.93, 37.05, 157.10), v65 batt-m6-s5: a
             // body held there 119 s, the floor-kept escapes all west into the wall; the exe's body at those feet stays walking
@@ -2833,7 +2910,7 @@ impl Bots {
             let dropped = match (self.tactics.as_ref(), yaw) {
                 (Some(tactics), Some(yaw))
                     if floor
-                        && recovery == Recovery::GiveUp
+                        && matches!(recovery, Recovery::Hop | Recovery::GiveUp)
                         && tactics.world.grid.locate(feet, 1.0).is_some_and(|node| tactics.world.grid.near_lip(node) || tactics.world.grid.is_lip(node)) =>
                 {
                     escapes.into_iter().find_map(|keys| {
@@ -2930,7 +3007,66 @@ impl Bots {
                     }
                 }
             }
-            let keys = stuck::unstick_keys(recovery, ledge.is_some(), escape);
+            // [NV1] A hop at the hop's step, or at any step whose escape keys found no floor under their way (the live wedges of
+            // 2026-12-04: FORWARD alone through every step, no key of the ladder sent, `Bot::arm_unstick`): a jump straight
+            // forward (`stuck::HOP_KEYS`) where it lands on floor the grid knows (`stuck::hop_lands`, no hop off a lip) and steps into no zone
+            // that is on. The jump only where the client takes it (`jump`); the hold's keys pass the lip guard after the jump's
+            // tick (`drive::unstick_replay_at`).
+            // [NV1, turned] The hop's way: the first of `stuck::hop_yaws` (straight on, then turned 45, 90 and 135 deg to each
+            // side, then about) whose forward flight from that yaw lands and steps into no zone; the body turns to it and jumps
+            // forward (`Bot::arm_hop`), as a human does.
+            let hop = match (self.tactics.as_ref(), yaw) {
+                (Some(tactics), Some(yaw))
+                    if jump != 0
+                        && ledge.is_none()
+                        && dropped.is_none()
+                        && (recovery == Recovery::Hop || escape == 0) =>
+                {
+                    stuck::hop_way(&tactics.world.grid, feet, yaw, |way| {
+                        tactics.zone_free_step(feet, feet + way * stuck::HOP_REACH_M, time)
+                    })
+                }
+                _ => None,
+            };
+            let keys = stuck::unstick_keys(recovery, ledge.is_some(), escape, hop.is_some());
+            // The hop's turn's ticks: the bot's own turn for its angle (`Motor::turn_ticks`), with a margin, within a cap.
+            let hop_turn = hop.zip(yaw).map(|(along, yaw)| {
+                let turn = bot.motor.turn_ticks(kin::wrap(along - yaw), stuck::HOP_FACE_RAD, stuck::HOP_TURN_CAP_TICKS);
+                (along, stuck::hop_turn_budget(turn))
+            });
+            if let Some((along, yaw)) = hop.zip(yaw) {
+                // The hop's press is told (and `Stuck::hopped`) by the replay, once it goes out (`drive::unstick_replay_at`).
+                bot.note(
+                    &mut notes,
+                    time,
+                    format!(
+                        "unstick: hop forward (keys {keys:#x}) after a turn of {:+.0} deg: {}",
+                        kin::wrap(along - yaw).to_degrees(),
+                        if escape == 0 { "no escape had a floor under its way" } else { "the hop's step" }
+                    ),
+                );
+            } else {
+                // Which test refused the hop: the floor (no way lands) or the zones (every way that lands steps into one).
+                let lands = || match (self.tactics.as_ref(), yaw) {
+                    (Some(tactics), Some(yaw)) => stuck::hop_way(&tactics.world.grid, feet, yaw, |_| true).is_some(),
+                    _ => false,
+                };
+                let no_hop = if jump == 0 {
+                    ", and the body may not jump"
+                } else if lands() {
+                    ", and every way that lands steps into a zone"
+                } else {
+                    ", and no hop lands"
+                };
+                if keys == 0 {
+                    // [NV1] Nothing to press at this step: the trace says why (before, the arm was skipped with no word).
+                    #[cfg(test)]
+                    stuck::ladder::count(stuck::ladder::NO_KEYS);
+                    bot.note(&mut notes, time, format!("unstick: no key to press: no escape had a floor under its way{no_hop}"));
+                } else if recovery == Recovery::Hop && dropped.is_none() {
+                    bot.note(&mut notes, time, format!("unstick: no hop at the hop's step{no_hop}: the escape keys {keys:#x}"));
+                }
+            }
             let kind = if dropped.is_some() {
                 UnstickKind::LedgeDrop
             } else {
@@ -2944,14 +3080,21 @@ impl Bots {
             match recovery {
                 Recovery::BackOff => {
                     let hold = ticks(&mut bot.rng, (0.5, 0.8));
-                    bot.arm_unstick(keys, hold, start, kind);
+                    bot.arm_step(keys, hop_turn, hold, start, kind);
                     bot.end_route(RouteEnd::NoProgress, time);
                 }
                 Recovery::Sidestep => {
                     let hold = ticks(&mut bot.rng, (0.8, 1.3));
-                    bot.arm_unstick(keys, hold, start, kind);
+                    bot.arm_step(keys, hop_turn, hold, start, kind);
                     bot.end_play(time, "stuck twice there", &mut notes);
                     self.teams[team].next_commander = time;
+                }
+                // [NV1] The play was ended at the side step: the hop (or the escape) and the route planned again from where it
+                // lands, as a back-off's.
+                Recovery::Hop => {
+                    let hold = ticks(&mut bot.rng, (0.5, 0.8));
+                    bot.arm_step(keys, hop_turn, hold, start, kind);
+                    bot.end_route(RouteEnd::NoProgress, time);
                 }
                 Recovery::GiveUp => {
                     if let Some(tactics) = self.tactics.as_ref()
@@ -2983,7 +3126,7 @@ impl Bots {
                         );
                     }
                     let hold = ticks(&mut bot.rng, (0.8, 1.3));
-                    bot.arm_unstick(keys, hold, start, kind);
+                    bot.arm_step(keys, hop_turn, hold, start, kind);
                     bot.end_play(time, "stuck there again", &mut notes);
                     bot.pause_until = time + 3_000;
                 }

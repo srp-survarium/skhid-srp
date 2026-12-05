@@ -1847,6 +1847,30 @@ pub struct BodyTrack {
     /// Where the body was last reckoned alive, and which life that was:
     /// kept past its death, as a world shows a dead body without feet.
     last_alive: Option<(u32, Vec3)>,
+    /// [TR1] Its ground speed when it was last alive ([`Self::alive_speed`]): kept past its death like [`Self::last_alive`], as the
+    /// world that shows it dead drops the reckoning.
+    last_alive_speed: Option<AliveSpeed>,
+}
+
+/// [TR1] A body's ground speed for the death record (logging only): the world's own (`m_linear_horizontal_speed`, [`Fix::speed`])
+/// where the world had it, else the reckoning's velocity.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AliveSpeed {
+    /// m/s.
+    pub speed: f32,
+    /// The world said it; false: the reckoning's.
+    pub from_world: bool,
+}
+
+impl AliveSpeed {
+    /// The speed of a body reckoned at `estimate` whose last world is `fix` (its own when that world showed it alive and read
+    /// the speed).
+    fn of(fix: Option<&Fix>, estimate: &Estimate) -> AliveSpeed {
+        match fix.filter(|fix| fix.alive).and_then(|fix| fix.speed).filter(|speed| speed.is_finite()) {
+            Some(speed) => AliveSpeed { speed, from_world: true },
+            None => AliveSpeed { speed: estimate.velocity[0].hypot(estimate.velocity[1]), from_world: false },
+        }
+    }
 }
 
 impl BodyTrack {
@@ -2172,6 +2196,15 @@ impl BodyTrack {
         }
     }
 
+    /// [TR1] Its ground speed while it lives (its last world's, else the reckoning's), else the speed its last life had in the
+    /// last world that showed it alive (or as last reckoned) when a world first showed it dead. None for a body never placed.
+    pub fn alive_speed(&self) -> Option<AliveSpeed> {
+        match self.estimate.as_ref() {
+            Some(estimate) => Some(AliveSpeed::of(self.fix.as_ref(), estimate)),
+            None => self.last_alive_speed,
+        }
+    }
+
     /// Whether the last world showed the body dead.
     pub fn dead(&self) -> bool {
         self.fix.as_ref().is_some_and(|fix| !fix.alive)
@@ -2282,6 +2315,8 @@ impl BodyTrack {
                         .or_else(|| self.fix.as_ref().and_then(|last| last.feet))
                         .unwrap_or(estimate.feet);
                     self.last_alive = Some((self.lives, feet));
+                    // [TR1] Its speed then, from the world before this one (still `self.fix`): logging only.
+                    self.last_alive_speed = Some(AliveSpeed::of(self.fix.as_ref(), &estimate));
                 }
                 self.trail.clear();
                 self.level = None;
