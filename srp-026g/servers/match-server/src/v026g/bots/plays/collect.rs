@@ -7247,21 +7247,31 @@ mod tests {
         assert!(clear_from(&s, first.feet), "{first:?}");
         assert!(matches!(intent.go, Go::To { at, .. } if at == first.feet));
         assert!(matches!(intent.look, Look::Use(_)));
-        // There, the view on the battery: two uses, 1.2 s apart.
+        // There, the view on the battery: [take.press_on_meet] the drive presses while the view ray meets the box (the play
+        // presses nothing itself); two tries, each judged 1.2 s and a world after its first press.
         let aim = TAKE_AT + Vec3::new(0.0, BATTERY_AIM_M, 0.0);
         stand_at_as(&mut s, first.feet, aim, first.crouch);
         let intent = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
-        assert_ne!(intent.press & key::USE, 0, "a use at the stand");
+        assert_eq!(intent.press & key::USE, 0, "no press of the play's own");
+        assert_eq!(intent.use_on_meet, Some(TAKE_AT), "the drive presses at the stand");
+        let pressed = s.view.clock;
+        s.use_pressed = Some(UsePresses { at: TAKE_AT, first: pressed, last: pressed, count: 1 });
+        let intent = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
+        assert!(matches!(state, State::Take { tries: 1, last_use, .. } if last_use == pressed), "{state:?}");
         assert!(!intent.fire, "no fire as it uses: it may carry");
         s.view.clock += 1_200;
         stand_at_as(&mut s, first.feet, TAKE_AT, first.crouch);
-        // No world since the use: it waits, the use may have taken it.
+        // No world since the first press: it waits, the use may have taken it; the presses go on.
+        s.use_pressed = Some(UsePresses { at: TAKE_AT, first: pressed, last: s.view.clock - 50, count: 12 });
         let intent = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
-        assert_eq!(intent.press & key::USE, 0, "the first use not seen yet");
-        assert!(!intent.fire, "no fire within 2 s of the use");
+        assert_eq!(intent.use_on_meet, Some(TAKE_AT), "the presses go on");
+        assert!(!intent.fire, "no fire within 2 s of a press");
+        assert!(matches!(state, State::Take { tries: 1, .. }), "{state:?}");
+        // Judged, no carry: the next try with the next press.
         s.view.world_time = s.view.clock - 300;
-        let intent = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
-        assert_ne!(intent.press & key::USE, 0, "the second use, aimed lower");
+        s.use_pressed = Some(UsePresses { at: TAKE_AT, first: pressed, last: s.view.clock, count: 13 });
+        step(&mut state, target, &s.cx(0), &mut rng);
+        assert!(matches!(state, State::Take { tries: 2, .. }), "{state:?}");
         // Both failed: the stand is kept, and another one taken.
         s.view.clock += 1_200;
         s.view.world_time = s.view.clock - 300;
@@ -7283,15 +7293,16 @@ mod tests {
         // The next take (the commander gives the play again) does not use
         // the kept stand where it stands: it goes elsewhere at once.
         s.failed_stands = vec![FailedStand { crouch: true, ..failed }];
+        s.use_pressed = None;
         stand_at(&mut s, first.feet, aim);
         let mut state = fresh_take(&s, Some(east));
         let intent = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
-        assert_eq!(intent.press & key::USE, 0);
-        // Once it is forgotten, the stand is used again.
+        assert!(matches!(intent.go, Go::To { at, .. } if at != first.feet), "elsewhere: {intent:?}");
+        // Once it is forgotten, the stand is used again: the drive presses there.
         s.view.clock += FAILED_KEEP_MS;
         let mut state = fresh_take(&s, Some(east));
         let intent = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
-        assert_ne!(intent.press & key::USE, 0);
+        assert!(matches!(intent.go, Go::Stay) && intent.use_on_meet == Some(TAKE_AT), "{intent:?}");
     }
 
     /// [take.team_memory] [A394] A battery's takes in the team's memory: two failed plays at one place set it aside for the
@@ -9212,10 +9223,16 @@ mod tests {
         };
         let mut rng = Rng::new(1);
         let intent = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
-        assert_ne!(
-            intent.press & key::USE,
-            0,
-            "USE must fire from the 1.85 m ground fallback stand, got {intent:?}"
+        // [take.press_on_meet] The drive presses there while the view ray meets the box (the play presses nothing itself).
+        assert!(
+            matches!(intent.go, Go::Stay) && intent.use_on_meet == Some(at) && intent.press & key::USE == 0,
+            "USE must be asked of the drive at the 1.85 m ground fallback stand, got {intent:?}"
+        );
+        let me = s.cx(0).me.clone();
+        assert_eq!(
+            view_ray_meets_at(&s.cx(0).tactics.world.sight, me.feet, me.eye(), me.yaw, me.pitch, at),
+            RayMeets::Meets,
+            "its view ray meets the box from there"
         );
     }
 }

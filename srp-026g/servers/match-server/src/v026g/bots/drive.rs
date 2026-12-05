@@ -7523,7 +7523,7 @@ mod tests {
         let other = Intent::stay().looking(Look::Use(at)).pressing_use_on_meet(at + Vec3::new(0.0, 0.0, 0.05));
         let mut fresh = Bot::new(1, 0, 0, None, &tuning);
         fresh.use_pressed = bot.use_pressed;
-        assert_eq!(run(&mut fresh, &me, &other, true, 5_000)[0], true);
+        assert!(run(&mut fresh, &me, &other, true, 5_000)[0]);
         assert_eq!(fresh.use_pressed.map(|p| (p.first, p.count)), Some((5_000, 3)));
     }
 
