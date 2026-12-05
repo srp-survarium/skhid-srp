@@ -623,11 +623,12 @@ impl Source {
 
     /// [incremental grids] Each of the units `reached` that reads a field of the struct `name` (`x.field`), with those fields: what
     /// puts a field into a site's list ([`Self::fields_named`]), for `mapdata-srchash --fields`.
-    pub fn fields_report(&self, reached: &BTreeSet<usize>, name: &str) -> String {
+    pub fn fields_report(&self, reached: &BTreeSet<usize>, name: &str, dotted_only: bool) -> String {
         let Some(fields) = self.fields.get(name) else { return format!("no struct {name} (or two)\n") };
         let mut out = String::new();
         for &u in reached {
-            let read: BTreeSet<&str> = dotted(&self.units[u].text).filter(|w| fields.contains_key(*w)).collect();
+            let words: Vec<&str> = if dotted_only { dotted(&self.units[u].text).collect() } else { idents(&self.units[u].text).collect() };
+            let read: BTreeSet<&str> = words.into_iter().filter(|w| fields.contains_key(*w)).collect();
             if !read.is_empty() {
                 let _ = writeln!(out, "{}\t{}", unit_label(&self.units[u]), read.into_iter().collect::<Vec<_>>().join(" "));
             }
