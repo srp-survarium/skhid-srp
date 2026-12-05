@@ -2901,7 +2901,9 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
             {
                 forecast_line(cx, at, stand, &forecast, "fetch");
                 if forecast.refused() {
-                    return Step::Failed(NO_WAY_HOME_FROM_IT);
+                    // [School pit] Refused by this bot's pools: its own failure, as a crossing it does not bear (the team's
+                    // memory leaves it out, `personal_failure`); else no way home for the side's carriers.
+                    return Step::Failed(if forecast.personal() { ZONE_HURTS_TOO_MUCH } else { NO_WAY_HOME_FROM_IT });
                 }
             }
             let battery_stand = stand;
@@ -2925,7 +2927,9 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
             {
                 forecast_line(cx, at, stand, &forecast, "take");
                 if forecast.refused() {
-                    return Step::Failed(NO_WAY_HOME_FROM_IT);
+                    // [School pit] Refused by this bot's pools: its own failure, as a crossing it does not bear (the team's
+                    // memory leaves it out, `personal_failure`); else no way home for the side's carriers.
+                    return Step::Failed(if forecast.personal() { ZONE_HURTS_TOO_MUCH } else { NO_WAY_HOME_FROM_IT });
                 }
             }
             if pressed || (near && !over_goal(cx, stand)) {
@@ -6489,7 +6493,9 @@ mod tests {
             "{lines:?}"
         );
         let (stepped, lines) = fetch(true);
-        assert_eq!(stepped, Step::Failed(NO_WAY_HOME_FROM_IT), "{lines:?}");
+        assert_eq!(stepped, Step::Failed(ZONE_HURTS_TOO_MUCH), "{lines:?}");
+        // This bot's own: the team's memory leaves it out, and it is not set aside as a battery with no way home is.
+        assert!(personal_failure(ZONE_HURTS_TOO_MUCH) && !fails_aside(ZONE_HURTS_TOO_MUCH));
         assert!(
             lines.iter().any(|(k, l)| *k == Kind::Zone
                 && l.contains(
@@ -6756,7 +6762,7 @@ mod tests {
                 .map(|(_, _, text)| text)
                 .collect();
             eprintln!("team {team}, low pools: {stepped:?} {zone:?}");
-            assert_eq!(stepped, Step::Failed(NO_WAY_HOME_FROM_IT), "team {team}");
+            assert_eq!(stepped, Step::Failed(ZONE_HURTS_TOO_MUCH), "team {team}");
             assert!(zone.iter().any(|l| l.contains("walk out of the zones on all match round its stand")), "team {team}: {zone:?}");
             s.current = None;
         }
