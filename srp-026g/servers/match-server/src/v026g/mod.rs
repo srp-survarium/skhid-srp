@@ -38,6 +38,11 @@
 //! - `SRP_CAPTURE_MAX_MB` (default 200): the desync captures kept in
 //!   `<SRP_SNAPSHOT_DIR>/captures` together at most, the oldest deleted
 //!   first (`game/desync_capture.rs`);
+//! - `SRP_PERF_RECORD_DIR` (default `<SRP_LOG_DIR>/perf-records`, none when
+//!   the logs go nowhere; `off` or empty for
+//!   none), `SRP_PERF_RECORD_MAX_MB` (default 1000), `SRP_PERF_RECORD_DAYS`
+//!   (default 30): the matches' performance records, a file a match and
+//!   account in a folder a day, the oldest day going first ([`perf_records`]);
 //! - `SRP_PACKET_LOG=<dir>`: the transport's raw datagram log;
 //! - `SRP_LATE_INPUTS=relay|discard|move` (default `relay`): what becomes
 //!   of an input that comes after its tick is final: relayed at its own
@@ -133,6 +138,8 @@ mod battery_cap;
 mod catch_battery_cap;
 mod client_report;
 mod resource_checks;
+/// Matches' per-second performance records (client-report kind 7).
+mod perf_records;
 mod executable;
 /// The server's own bots (`MatchPlayer::driven`): their maps.
 pub mod bots;
@@ -311,6 +318,9 @@ pub(crate) struct Settings {
     /// `SRP_CAPTURE_MAX_MB`: the desync captures kept under the snapshot
     /// folder (`game/desync_capture.rs`) together at most; the oldest go.
     pub capture_max_bytes: u64,
+    /// `SRP_PERF_RECORD_DIR`, `SRP_PERF_RECORD_MAX_MB`, `SRP_PERF_RECORD_DAYS`:
+    /// where the matches' performance records go ([`perf_records`]), if anywhere.
+    pub perf_records: Option<Arc<perf_records::Store>>,
     /// `SRP_RECORD_DIR`: the match recordings, if any.
     pub record: Option<record::RecordSettings>,
     /// `SRP_RELAY_PACK_MS`: the match link's `Config::gather`.
@@ -344,6 +354,7 @@ impl Default for Settings {
             compress_state: true,
             snapshot_dir: None,
             capture_max_bytes: DEFAULT_CAPTURE_MAX_MB << 20,
+            perf_records: None,
             record: None,
             pack: Config::for_table(Table::Match).gather,
             maps: None,
@@ -389,6 +400,11 @@ impl Settings {
                 var("SRP_CAPTURE_MAX_MB").as_deref(),
                 DEFAULT_CAPTURE_MAX_MB as u32,
             )) << 20,
+            perf_records: perf_records::parse_dir(var("SRP_PERF_RECORD_DIR").as_deref(), var("SRP_LOG_DIR").as_deref()).map(|dir| {
+                let max_mb = parse_number("SRP_PERF_RECORD_MAX_MB", var("SRP_PERF_RECORD_MAX_MB").as_deref(), 1000);
+                let days = parse_number("SRP_PERF_RECORD_DAYS", var("SRP_PERF_RECORD_DAYS").as_deref(), 30);
+                Arc::new(perf_records::Store::open(dir, u64::from(max_mb) << 20, u64::from(days)))
+            }),
             record: record::RecordSettings::from_env(),
             pack: match var("SRP_RELAY_PACK_MS") {
                 Some(value) => Duration::from_millis(u64::from(

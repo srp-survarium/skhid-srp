@@ -939,6 +939,8 @@ struct Peer {
     /// The parts of its client reports logged so far (client patch 126,
     /// `Carrier::key`): each once, however often the client resends it.
     reports_heard: BTreeSet<(u8, u8, u8)>,
+    /// Its performance record's parts (client-report kind 7) until whole.
+    perf_record: super::perf_records::Assembly,
     executable: super::executable::Receiver,
     /// Its game's resource check (`resource_checks`): offered, asked, logged.
     checks: super::resource_checks::Check,
@@ -1665,6 +1667,7 @@ impl Game {
             upload_standing: UploadStanding::default(),
             world_receipts: WorldReceipts::default(),
             reports_heard: BTreeSet::new(),
+            perf_record: super::perf_records::Assembly::default(),
             executable: super::executable::Receiver::default(),
             checks: super::resource_checks::Check::default(),
             code: super::executable::Blocks::default(),
@@ -1842,6 +1845,35 @@ impl Game {
             return true;
         };
         if carrier.match_id != super::registry::static_id(self.id) || !peer.reports_heard.insert(carrier.key()) {
+            return true;
+        }
+        if let srp_validate::report::Body::PerfRecord(part) = carrier.body {
+            use super::perf_records::{SLACK_SECONDS, Step, Whose};
+            let step = peer.perf_record.take(carrier.part, carrier.parts, part);
+            let who = format!("{} (account {}), match {:#x}", place.name, place.account_id, self.id);
+            let perf = super::client_report::PERF;
+            match step {
+                Step::Waiting | Step::Ignored => {}
+                Step::Refused(why) => log::info!(target: perf, "{who}: performance record refused: {why}"),
+                Step::Whole(record) => {
+                    let match_seconds = Instant::now().saturating_duration_since(self.created).as_secs();
+                    if record.rows.len() as u64 > match_seconds + SLACK_SECONDS {
+                        log::info!(target: perf, "{who}: performance record refused: {} s, the match has run {match_seconds} s", record.rows.len());
+                    } else if let Some(store) = &self.settings.perf_records {
+                        let now = std::time::SystemTime::now();
+                        let received = now.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+                        let received = format!("{} {:02}:{:02}:{:02}Z", super::perf_records::day_name(received / 86_400),
+                                               received / 3600 % 24, received / 60 % 60, received % 60);
+                        let whose = Whose { account: place.account_id, match_id: self.id, map: self.formed.played.map().id.get() };
+                        let text = record.text(&whose, &received);
+                        match store.save(now, self.id, place.account_id, &text) {
+                            Ok(path) => log::info!(target: perf, "{who}: performance record of {} s, {} drops, stored as {} ({} bytes)",
+                                                   record.rows.len(), record.drops(), path.display(), text.len()),
+                            Err(why) => log::info!(target: perf, "{who}: performance record of {} s not stored: {why}", record.rows.len()),
+                        }
+                    }
+                }
+            }
             return true;
         }
         let srp_validate::report::Body::Checks(part) = &carrier.body else {

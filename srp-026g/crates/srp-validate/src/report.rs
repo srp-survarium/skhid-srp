@@ -14,9 +14,10 @@
 //!   kind 4 checks: crate::checks
 //!   kind 5 system: crate::system_report
 //!   kind 6 performance: crate::perf_report
+//!   kind 7 performance record: crate::perf_record
 //! ```
 
-use crate::{checks, input_report, memory, modules, perf_report, system_report};
+use crate::{checks, input_report, memory, modules, perf_record, perf_report, system_report};
 
 /// An E0 chunk can never start so (offset 0xFFFF is past any total), and
 /// the receipts' ([`crate::recovery::MAGIC`]) and the resource
@@ -30,6 +31,7 @@ const _: () = assert!(HEADER + modules::MAX_BODY <= MAX_SIZE);
 const _: () = assert!(HEADER + checks::MAX_BODY <= MAX_SIZE);
 const _: () = assert!(HEADER + system_report::SIZE <= MAX_SIZE);
 const _: () = assert!(HEADER + perf_report::SIZE <= MAX_SIZE);
+const _: () = assert!(HEADER + perf_record::MAX_BODY == MAX_SIZE);
 
 /// When in a match a report was made.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -83,6 +85,7 @@ pub fn carrier_len(bytes: &[u8]) -> Option<usize> {
         4 => checks::body_len(body)?,
         5 => system_report::SIZE,
         6 => perf_report::SIZE,
+        7 => perf_record::body_len(*header.get(MAGIC.len().checked_add(5)?)?, body)?,
         _ => return None,
     };
     let len = HEADER.checked_add(len)?;
@@ -90,16 +93,17 @@ pub fn carrier_len(bytes: &[u8]) -> Option<usize> {
 }
 
 /// A whole report, as the client gathers it.
-pub enum Report {
+pub enum Report<'a> {
     Memory(memory::Report),
     Modules(modules::Report),
     Input(input_report::Summary),
     Checks(checks::Report),
     System(system_report::SystemInfo),
     Perf(perf_report::Summary),
+    PerfRecord(perf_record::Record<'a>),
 }
 
-impl Report {
+impl Report<'_> {
     fn kind(&self) -> u8 {
         match self {
             Report::Memory(_) => 1,
@@ -108,6 +112,7 @@ impl Report {
             Report::Checks(_) => 4,
             Report::System(_) => 5,
             Report::Perf(_) => 6,
+            Report::PerfRecord(_) => 7,
         }
     }
 
@@ -120,6 +125,7 @@ impl Report {
             Report::Checks(report) => report.parts(),
             Report::System(_) => 1,
             Report::Perf(_) => 1,
+            Report::PerfRecord(record) => record.parts(),
         }
     }
 
@@ -142,6 +148,7 @@ impl Report {
             Report::System(_) => return None,
             Report::Perf(summary) if part == 0 => summary.write(body)?,
             Report::Perf(_) => return None,
+            Report::PerfRecord(record) => record.put_part(part, body)?,
         };
         Some((bytes, HEADER.checked_add(len)?))
     }
@@ -156,6 +163,7 @@ pub enum Body {
     Checks(checks::Part),
     System(system_report::SystemInfo),
     Perf(perf_report::Summary),
+    PerfRecord(perf_record::Part),
 }
 
 /// One carrier as the server reads it.
@@ -192,6 +200,7 @@ impl Carrier {
             4 if parts <= checks::MAX_PARTS => Body::Checks(checks::Part::parse(body, part)?),
             5 if parts == 1 => Body::System(system_report::SystemInfo::parse(body)?),
             6 if parts == 1 => Body::Perf(perf_report::Summary::parse(body)?),
+            7 if parts <= perf_record::MAX_PARTS => Body::PerfRecord(perf_record::Part::parse(body, part, parts)?),
             _ => return None,
         };
         Some(Carrier { match_id: u32::from_le_bytes(id.try_into().ok()?), part, parts, body })
@@ -211,6 +220,8 @@ impl Carrier {
             Body::System(_) => (5, 0, self.part),
             // Once a match: no moment.
             Body::Perf(_) => (6, 0, self.part),
+            // Once a match: no moment.
+            Body::PerfRecord(_) => (7, 0, self.part),
         }
     }
 }
@@ -220,7 +231,7 @@ mod tests {
     use super::*;
     use crate::memory::{Arena, Moment, Name, Process, Usage};
 
-    fn report(arenas: u32, moment: Moment) -> Report {
+    fn report(arenas: u32, moment: Moment) -> Report<'static> {
         let mut report = memory::Report::new(moment, Process { free: 9, largest_free: 3, video_budget: 1 << 33 });
         for n in 0..arenas {
             report.add(Arena { name: Name::of_c(b"survarium"), size: n, usage: Usage::Heap { used: n, largest_free: 1 } });

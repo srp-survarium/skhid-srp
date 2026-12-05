@@ -34,6 +34,8 @@ pub fn log(carrier: &Carrier, name: &str, account: u32, match_id: u32) {
         Body::Perf(summary) => log::info!(target: PERF, "{}", perf_line(&summary, name, account, match_id)),
         // Compared, not logged as they come: `resource_checks`.
         Body::Checks(_) => {}
+        // Assembled whole, then stored and logged: `perf_records`.
+        Body::PerfRecord(_) => {}
     }
 }
 
