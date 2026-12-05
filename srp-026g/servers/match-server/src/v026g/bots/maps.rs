@@ -47,6 +47,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::Instant;
 
+use mapdata::grid::memo::{Memo, Mode};
 use mapdata::{MapData, RayTree, WalkGrid, World};
 
 use super::tactics::TacticsBase;
@@ -162,6 +163,92 @@ impl AtLoad {
     }
 }
 
+/// [incremental grids] The grid build's job memo of a pre-build (`srp-build-maps`, [`GridMemo::from_env`]): each memo site of
+/// the build ([`mapdata::grid::memo`]) takes the results of its jobs whose keys a build before stored, and runs only the rest. The
+/// segments are under `<dir>/<world>/`, a folder for each world's global inputs ([`World::memo_global`]: the walker triangles,
+/// the map file, the body but its fastest walk cap), the bench's layout (`SRP_BENCH_GRID_MEMO`, `<cache>/memo/<world>/`), so
+/// either's folder serves the other. The server's own store never has one: it builds nothing at load, and a test's or a local
+/// server's build at load is a full build.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GridMemo {
+    /// Never [`Mode::Off`] ([`GridMemo::new`]).
+    mode: Mode,
+    dir: PathBuf,
+}
+
+impl GridMemo {
+    /// The mode's setting ([`Mode::parse`]: `off`, `use`, `verify=<share 0..1>`, `write-only`).
+    pub const MODE_ENV: &str = "SRP_GRID_MEMO";
+    /// The memo's folder, kept from build to build.
+    pub const DIR_ENV: &str = "SRP_GRID_MEMO_DIR";
+
+    /// The memo in `dir`; none for [`Mode::Off`].
+    pub fn new(mode: Mode, dir: PathBuf) -> Option<Self> {
+        (mode != Mode::Off).then_some(Self { mode, dir })
+    }
+
+    /// From [`Self::MODE_ENV`] and [`Self::DIR_ENV`]: none when the mode is unset, empty or `off`; a mode other than off needs
+    /// the folder.
+    pub fn from_env() -> Result<Option<Self>, String> {
+        let mode = Mode::parse(&std::env::var(Self::MODE_ENV).unwrap_or_default())?;
+        if mode == Mode::Off {
+            return Ok(None);
+        }
+        let dir = std::env::var_os(Self::DIR_ENV)
+            .filter(|dir| !dir.is_empty())
+            .ok_or_else(|| format!("{}={mode:?} needs {}, the memo's folder", Self::MODE_ENV, Self::DIR_ENV))?;
+        Ok(Self::new(mode, dir.into()))
+    }
+
+    pub fn mode(&self) -> Mode {
+        self.mode
+    }
+
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    /// The memo of the world whose global inputs are `global`.
+    fn memo(&self, global: u128) -> Memo {
+        Memo::new(self.mode, self.folder(global), global)
+    }
+
+    fn folder(&self, global: u128) -> PathBuf {
+        self.dir.join(mapdata::source::short(global))
+    }
+}
+
+/// [incremental grids] What a map's grid build took from its memo ([`GridMemo`], [`Maps::memo_run`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct MemoRun {
+    /// The world's folder of the memo.
+    pub folder: PathBuf,
+    /// The jobs of every memo site, those taken from the memo, those run (and stored), and the hits run again and found equal.
+    pub items: usize,
+    pub hits: usize,
+    pub misses: usize,
+    pub verified: usize,
+    /// Stored results that did not read back: run as misses (a key that misses an input?).
+    pub errors: usize,
+    /// Its table, one line a site ([`Memo::table`]).
+    pub table: String,
+}
+
+impl MemoRun {
+    fn of(memo: &Memo, folder: PathBuf) -> Self {
+        let sum = |f: fn(&mapdata::grid::memo::SiteStats) -> usize| memo.stats.iter().map(f).sum();
+        Self {
+            folder,
+            items: sum(|s| s.items),
+            hits: sum(|s| s.hits),
+            misses: sum(|s| s.misses),
+            verified: sum(|s| s.verified),
+            errors: sum(|s| s.errors),
+            table: memo.table(),
+        }
+    }
+}
+
 impl fmt::Debug for MapState {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -237,6 +324,8 @@ pub struct Maps {
     at_once: usize,
     /// What it does when a built file is not there ([`AtLoad`]).
     at_load: AtLoad,
+    /// [incremental grids] The grid build's job memo: a pre-build's ([`Maps::configured_with_memo`]); none for the server.
+    grid_memo: Option<GridMemo>,
     cache: Arc<Mutex<Cache>>,
     /// Held by the build under way: one at a time, for memory and the one
     /// core of the host.
@@ -257,6 +346,8 @@ struct Cache {
     sights: HashMap<u64, Weak<RayTree>>,
     /// By project: how the build that made its map made it (a map taken back from the dropped is that build's).
     made: HashMap<String, Made>,
+    /// By project: what its grid's build took from the job memo, when it built the grid with one ([`GridMemo`]).
+    memo: HashMap<String, MemoRun>,
 }
 
 enum Entry {
@@ -316,10 +407,28 @@ impl Maps {
         open_sides: Option<f32>,
         at_load: AtLoad,
     ) -> Arc<Self> {
+        Self::configured_with_memo(dir, keep, at_once, built, grid, wall_clearance, open_sides, at_load, None)
+    }
+
+    /// [`Maps::configured_for`] whose grid builds take their jobs from `grid_memo` where it has them ([`GridMemo`]): the
+    /// pre-build's store (`srp-build-maps`). Its grids are the full build's, byte for byte (`mapdata::grid::memo`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn configured_with_memo(
+        dir: Option<PathBuf>,
+        keep: usize,
+        at_once: usize,
+        built: Option<PathBuf>,
+        grid: GridTuning,
+        wall_clearance: bool,
+        open_sides: Option<f32>,
+        at_load: AtLoad,
+        grid_memo: Option<GridMemo>,
+    ) -> Arc<Self> {
         Arc::new(Self {
             dir,
             built,
             at_load,
+            grid_memo,
             grid,
             wall_clearance,
             open_sides,
@@ -355,6 +464,11 @@ impl Maps {
     /// How `project`'s map was made by the build that made it, once one has.
     pub fn made(&self, project: &str) -> Option<Made> {
         lock(&self.cache).made.get(project).copied()
+    }
+
+    /// What the build of `project`'s grid took from the job memo, once one built it with the memo ([`GridMemo`]).
+    pub fn memo_run(&self, project: &str) -> Option<MemoRun> {
+        lock(&self.cache).memo.get(project).cloned()
     }
 
     /// The hazard marking the shared tactics are built for: the tuning's
@@ -431,15 +545,15 @@ impl Maps {
     fn spawn_build(&self, project: &str, path: PathBuf) {
         let (cache, builds) = (self.cache.clone(), self.builds.clone());
         let (keep, name) = (self.keep, project.to_owned());
-        let (built, grid, wall_clearance, open_sides, at_load) =
-            (self.built.clone(), self.grid.clone(), self.wall_clearance, self.open_sides, self.at_load);
+        let (built, grid, wall_clearance, open_sides, at_load, grid_memo) =
+            (self.built.clone(), self.grid.clone(), self.wall_clearance, self.open_sides, self.at_load, self.grid_memo.clone());
         let spawned = std::thread::Builder::new()
             .name(format!("map {project}"))
             .spawn(move || {
                 lower_loader_priority();
                 let result = {
                     let _turn = builds.lock().unwrap_or_else(|p| p.into_inner());
-                    build(&path, built.as_deref(), at_load, &cache, &grid, wall_clearance, open_sides)
+                    build(&path, built.as_deref(), at_load, &cache, &grid, wall_clearance, open_sides, grid_memo.as_ref())
                 };
                 stage::set("putting the map in the store");
                 let mut cache = lock(&cache);
@@ -464,6 +578,9 @@ impl Maps {
                             mapdata::grid::controlled::CUT_RISE_M
                         );
                         cache.made.insert(name.clone(), built.made());
+                        if let Some(run) = built.memo {
+                            cache.memo.insert(name.clone(), run);
+                        }
                         cache.insert_ready(&name, Arc::new(base), keep);
                     }
                     Err(BuildFail::Failed(reason)) => {
@@ -608,6 +725,8 @@ struct Built {
     tactics_s: f32,
     /// The grid's key ([`grid_key`]), the name of its pre-built file.
     grid_key: u64,
+    /// What its grid's build took from the job memo, when it built the grid with one.
+    memo: Option<MemoRun>,
 }
 
 /// How a map's grid, sight tree and tactics were made by the build that made it ([`Maps::made`]).
@@ -798,6 +917,7 @@ fn log_removed_floors(name: &str, grid: &mapdata::WalkGrid) {
     log::info!("Bot map {name}: {lost} player spots lost to the grid rules");
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build(
     path: &Path,
     built: Option<&Path>,
@@ -806,6 +926,7 @@ fn build(
     grid_tuning: &GridTuning,
     wall_clearance: bool,
     open_sides: Option<f32>,
+    grid_memo: Option<&GridMemo>,
 ) -> Result<(TacticsBase, Built), BuildFail> {
     let started = Instant::now();
     let (mut map, map_file) = read_map(path)?;
@@ -817,6 +938,7 @@ fn build(
         let links = grid_tuning.off_mesh_links();
         let grid_key = grid_key(&map, &walker, map_file, grid_tuning);
         stage::set("the grid");
+        let mut memo_run = None;
         let shared = lock(cache).grids.get(&grid_key).and_then(Weak::upgrade);
         let (grid, grid_source) = match shared {
             Some(grid) => (grid, Source::Shared),
@@ -834,7 +956,18 @@ fn build(
                         let cull_before = mapdata::controller::sweep_cull();
                         let top_before = mapdata::controller::top_check_start();
                         let stands_before = mapdata::grid::give_back_stands();
-                        let (grid, stats) = World::map_grid_with_stats(&map, &walker, cell, body, links);
+                        // [incremental grids] With a pre-build's job memo, the build takes the jobs whose keys it has; the grid is
+                        // the full build's ([`GridMemo`]).
+                        let (grid, stats) = match grid_memo {
+                            None => World::map_grid_with_stats(&map, &walker, cell, body, links),
+                            Some(grid_memo) => {
+                                let global = World::memo_global(&map, &walker, map_file, cell, body, links);
+                                let mut memo = grid_memo.memo(global);
+                                let (grid, stats) = World::map_grid_memo(&map, &walker, cell, body, links, &mut memo);
+                                memo_run = Some(MemoRun::of(&memo, grid_memo.folder(global)));
+                                (grid, stats)
+                            }
+                        };
                         // A grid its own file's read would refuse (the off-mesh links' rule): an error, naming the link; written, it
                         // would be built again at every start.
                         if let Some(problem) = grid.off_links_problem() {
@@ -1099,11 +1232,11 @@ fn build(
             || TacticsBase::build(world.clone(), marking),
             |base, path| base.write(path, key),
         )?;
-        Ok::<_, Unbuilt>((base, grid_source, sight_source, tactics_source, tactics_started.elapsed().as_secs_f32(), grid_key))
+        Ok::<_, Unbuilt>((base, grid_source, sight_source, tactics_source, tactics_started.elapsed().as_secs_f32(), grid_key, memo_run))
     }))
     .map_err(|_| format!("{}: the build panicked", path.display()))?
     .map_err(BuildFail::NotPrebuilt)?;
-    let (base, grid, sight, tactics, tactics_s, grid_key) = built;
+    let (base, grid, sight, tactics, tactics_s, grid_key, memo) = built;
     Ok((
         base,
         Built {
@@ -1113,6 +1246,7 @@ fn build(
             tactics,
             tactics_s,
             grid_key,
+            memo,
         },
     ))
 }
@@ -1125,6 +1259,8 @@ pub struct Prebuilt {
     pub made: Made,
     pub seconds: f32,
     pub digests: [u64; 3],
+    /// What its grid's build took from the job memo, with a store that has one ([`GridMemo`]).
+    pub memo: Option<MemoRun>,
 }
 
 /// `project`'s map from `maps`, waiting up to `limit` for its build.
@@ -1156,7 +1292,8 @@ pub fn prebuild(store: impl Fn() -> Arc<Maps>, projects: &[String], limit: std::
         let started = Instant::now();
         let base = ready(&first, project, limit)?;
         let made = first.made(project).ok_or_else(|| format!("{project}: ready with no build"))?;
-        done.push(Prebuilt { project: project.clone(), made, seconds: started.elapsed().as_secs_f32(), digests: digests(&base) });
+        let memo = first.memo_run(project);
+        done.push(Prebuilt { project: project.clone(), made, seconds: started.elapsed().as_secs_f32(), digests: digests(&base), memo });
     }
     drop(first);
     let second = store();
@@ -1518,6 +1655,101 @@ mod tests {
         let store = || Maps::configured(Some(dir.clone()), KEEP, AT_ONCE, None, GridTuning::default());
         let why = prebuild(store, &[project.to_owned()], Duration::from_secs(10)).unwrap_err();
         assert!(why.starts_with("tiny/day_4: a restart built it again"), "{why}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// [incremental grids] A 12 × 8 m map of a floor and a 1.30 m top beside it, over a wall: rim jumps for the grid's memo
+    /// sites to fly. Both spawns on the floor.
+    fn step_map(project: &str) -> MapData {
+        use mapdata::library::Face;
+        let top = 1.30;
+        let v = |x: f32, y: f32, z: f32| Vec3::new(x, y, z);
+        let vertices = vec![
+            // The floor, x -6..1.
+            v(-6.0, 0.0, -4.0),
+            v(1.0, 0.0, -4.0),
+            v(1.0, 0.0, 4.0),
+            v(-6.0, 0.0, 4.0),
+            // The top, x 1..6.
+            v(1.0, top, -4.0),
+            v(6.0, top, -4.0),
+            v(6.0, top, 4.0),
+            v(1.0, top, 4.0),
+        ];
+        let faces = vec![
+            Face::unknown([0, 2, 1], WalkerBehaviour::Walk),
+            Face::unknown([0, 3, 2], WalkerBehaviour::Walk),
+            Face::unknown([4, 6, 5], WalkerBehaviour::Walk),
+            Face::unknown([4, 7, 6], WalkerBehaviour::Walk),
+            // The wall at x 1, facing the floor.
+            Face::unknown([1, 2, 7], WalkerBehaviour::BySlope),
+            Face::unknown([1, 7, 4], WalkerBehaviour::BySlope),
+        ];
+        let mut map = tiny_map(project);
+        (map.levelmap_min, map.levelmap_max) = (Vec3::new(-6.0, 0.0, -4.0), Vec3::new(6.0, 3.0, 4.0));
+        map.libraries = vec![Library { name: "step".into(), vertices, faces, primitives: 0 }];
+        for (spawn, x) in map.spawns.iter_mut().zip([-5.0, -3.0]) {
+            spawn.position = Vec3::new(x, 0.0, 0.0);
+        }
+        map
+    }
+
+    /// [incremental grids] A pre-build through the grid's job memo ([`GridMemo`], `srp-build-maps` with `SRP_GRID_MEMO`) writes
+    /// the full build's files, byte for byte: a memo filled by one pre-build (`write-only`: every job runs and is stored) and
+    /// taken whole by the next (`use`: every job a hit), each beside a pre-build with no memo, on the server's tuning.
+    #[test]
+    fn a_prebuild_through_the_grid_memo_writes_the_full_builds_files() {
+        let dir = temp_dir("prebuilt-memo");
+        let project = "step/day_4";
+        step_map(project).write(&dir.join(mapdata::format::file_name(project))).unwrap();
+        let tuning = crate::v026g::bots::tuning::Tuning::default();
+        let memo_dir = dir.join("memo");
+        let prebuilt = |name: &str, grid_memo: Option<GridMemo>| {
+            let built = dir.join(name);
+            let store = || {
+                crate::v026g::bot_maps_with_memo(
+                    dir.clone(),
+                    KEEP,
+                    AT_ONCE,
+                    Some(built.clone()),
+                    &tuning,
+                    AtLoad::Build,
+                    grid_memo.clone(),
+                )
+            };
+            let done = prebuild(store, &[project.to_owned()], Duration::from_secs(600)).unwrap().remove(0);
+            let mut files: Vec<(String, Vec<u8>)> = std::fs::read_dir(&built)
+                .unwrap()
+                .map(|e| {
+                    let e = e.unwrap();
+                    (e.file_name().into_string().unwrap(), std::fs::read(e.path()).unwrap())
+                })
+                .collect();
+            files.sort();
+            (done, files)
+        };
+        let (full, full_files) = prebuilt("built-off", None);
+        assert!(full.memo.is_none(), "no memo, no memo counts");
+        assert_eq!(full_files.len(), 3, "grid, sight tree, tactics");
+        let same = |files: &[(String, Vec<u8>)], what: &str| {
+            assert_eq!(files.len(), full_files.len(), "{what}");
+            for ((name, bytes), (full_name, full_bytes)) in files.iter().zip(&full_files) {
+                assert_eq!(name, full_name, "{what}: the same keys");
+                assert!(bytes == full_bytes, "{what}: {name} is not the full build's");
+            }
+        };
+        let (written, written_files) = prebuilt("built-write-only", GridMemo::new(Mode::WriteOnly, memo_dir.clone()));
+        let w = written.memo.clone().expect("the memo's counts");
+        assert!(w.items > 0 && w.hits == 0 && w.misses == w.items && w.errors == 0, "write-only: {w:?}");
+        assert!(w.table.contains("rim.line"), "the rim sites ran: {}", w.table);
+        assert_eq!(written.digests, full.digests, "write-only");
+        same(&written_files, "write-only");
+        let (used, used_files) = prebuilt("built-use", GridMemo::new(Mode::Use, memo_dir.clone()));
+        let u = used.memo.clone().expect("the memo's counts");
+        assert!(u.items == w.items && u.hits == u.items && u.misses == 0 && u.errors == 0, "use: every job a hit: {u:?}");
+        assert_eq!(u.folder, w.folder, "the world's folder");
+        assert_eq!(used.digests, full.digests, "use");
+        same(&used_files, "use");
         let _ = std::fs::remove_dir_all(dir);
     }
 

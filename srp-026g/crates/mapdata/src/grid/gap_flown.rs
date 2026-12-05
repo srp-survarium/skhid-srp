@@ -354,8 +354,7 @@ impl WalkGrid {
         let windows = on.then(|| Windows::of_floors(self));
         let items: Vec<GapFlownItem> = groups
             .iter()
-            .map(|r| GapFlownItem {
-                ends: ends_of(r)
+            .map(|r| GapFlownItem::of_ends(ends_of(r)
                     .into_iter()
                     .map(|(l, d)| GapEnd {
                         a: l.from,
@@ -367,8 +366,7 @@ impl WalkGrid {
                         linked: wide.links[l.from as usize].iter().copied().filter(|&f| f != NONE).collect(),
                         window: windows.as_ref().map_or(0, |w| w.around(self.cell_of[l.from as usize] as usize, window_cells)),
                     })
-                    .collect(),
-            })
+                    .collect(), self, windows.as_ref(), world, window_cells))
             .collect();
         let ran: Vec<GapClipOut> = self
             .gap_flow_memo(world, s, ("gap.clip", "gap.clip.fast"), &items, &leads, kits, gap_clip_key, gap_clip_job, gap_clip_flow, memo)
@@ -534,10 +532,29 @@ pub(super) struct GapEnd {
     window: u128,
 }
 
+impl GapFlownItem {
+    /// [incremental grids] A group's ends and the window of all of them (`radius` cells about each take-off), with the memo on.
+    fn of_ends(ends: Vec<GapEnd>, grid: &WalkGrid, windows: Option<&super::memo::Windows>, world: &Collision, radius: i64) -> Self {
+        let window = windows.map_or(super::memo::Window::default(), |w| {
+            w.around_all(world, ends.iter().map(|e| grid.cell_of[e.a as usize] as usize), radius)
+        });
+        GapFlownItem { ends, window }
+    }
+}
+
 /// [incremental grids PR 7] One job of the flown gaps' site: a group's ends, flown in order.
 #[derive(Clone, Debug)]
 pub(super) struct GapFlownItem {
     ends: Vec<GapEnd>,
+    /// [incremental grids] The box of all its ends' windows, with the world's parts in it ([`super::memo::Windows::around_all`]).
+    window: super::memo::Window,
+}
+
+/// [incremental grids] A job's box: its window's.
+impl super::memo::Placed for GapFlownItem {
+    fn bound(&self) -> Option<crate::controller::query_bound::WorldBox> {
+        self.window.bound
+    }
 }
 
 crate::memo_ctx! {
@@ -717,6 +734,15 @@ impl GapCalls for GapCombineCalls<'_> {
 pub(super) struct GapFastItem {
     ends: Vec<GapEnd>,
     scans: Vec<(u8, Aim, Vec<FastReq>)>,
+    /// [incremental grids] The box of all its ends' windows, with the world's parts in it ([`super::memo::Windows::around_all`]).
+    window: super::memo::Window,
+}
+
+/// [incremental grids] A job's box: its window's.
+impl super::memo::Placed for GapFastItem {
+    fn bound(&self) -> Option<crate::controller::query_bound::WorldBox> {
+        self.window.bound
+    }
 }
 
 crate::memo_ctx! {
@@ -745,6 +771,7 @@ pub(super) struct GapFastOut {
 /// and each scan's end, aim and fastest kit's flights (gait, lead, top).
 fn gap_fast_key(_: &GapFastCtx<'_>, ids: &StableIds, item: &GapFastItem) -> u128 {
     let mut d = Digest128::default();
+    d.u128(item.window.digest);
     d.u64(item.ends.len() as u64);
     for end in &item.ends {
         ids.id(end.a).feed(&mut d);
@@ -842,6 +869,9 @@ impl WalkGrid {
                     .map(|e| GapEnd { window: windows.as_ref().map_or(0, |w| w.around(self.cell_of[e.a as usize] as usize, fast_cells)), ..e.clone() })
                     .collect(),
                 scans: gap_fast_scans(o),
+                window: windows.as_ref().map_or(super::memo::Window::default(), |w| {
+                    w.around_all(world, i.ends.iter().map(|e| self.cell_of[e.a as usize] as usize), fast_cells)
+                }),
             })
             .collect();
         let fctx = GapFastCtx { kits, reach_m: fast_reach, window_cells: fast_cells, grid: self, world, s };
@@ -921,6 +951,7 @@ pub(super) struct GapFlownOut {
 /// over and the first cell, the floors it has links to, and its window.
 fn gap_flown_key(_: &GapFlownCtx<'_>, ids: &StableIds, item: &GapFlownItem) -> u128 {
     let mut d = Digest128::default();
+    d.u128(item.window.digest);
     d.u64(item.ends.len() as u64);
     for end in &item.ends {
         ids.id(end.a).feed(&mut d);
@@ -1034,8 +1065,7 @@ impl WalkGrid {
         let windows = on.then(|| Windows::of_floors(self));
         let items: Vec<GapFlownItem> = groups
             .iter()
-            .map(|r| GapFlownItem {
-                ends: ends_of(r)
+            .map(|r| GapFlownItem::of_ends(ends_of(r)
                     .into_iter()
                     .map(|g| GapEnd {
                         a: g.a,
@@ -1047,8 +1077,7 @@ impl WalkGrid {
                         linked: wide.links[g.a as usize].iter().copied().filter(|&f| f != NONE).collect(),
                         window: windows.as_ref().map_or(0, |w| w.around(self.cell_of[g.a as usize] as usize, window_cells)),
                     })
-                    .collect(),
-            })
+                    .collect(), self, windows.as_ref(), world, window_cells))
             .collect();
         self.gap_flow_memo(world, s, ("gap.flown", "gap.flown.fast"), &items, leads, kits, gap_flown_key, gap_flown_job, gap_flown_flow, memo)
             .into_iter()
@@ -1315,7 +1344,9 @@ mod tests {
     }
 
     /// [incremental grids (a)] The memo's global part is the same for two fastest kits ([`crate::World::memo_global`]): the
-    /// sites that read the fastest kit's cap hash it in their own contexts. Another body field moves it.
+    /// sites that read the fastest kit's cap hash it in their own contexts. [incremental grids] The body's fields are the sites'
+    /// keys' (`source::site_body`): a value or a switch no tick reads leaves it alone; the caster and the tick's settings
+    /// ([`Body::controller`]), the walks' start and which world the passes fly on move it.
     #[test]
     fn the_memo_global_leaves_the_fastest_kit_to_its_sites() {
         let map = crate::MapData::default();
@@ -1324,7 +1355,10 @@ mod tests {
         let cap = |level: f32| Body { fastest_walk_cap: jump::WALK_CAP_MS * level, ..body };
         assert_eq!(g(cap(1.166)), g(cap(1.164_666_7)));
         assert_eq!(g(cap(1.166)), g(body));
-        assert_ne!(g(body), g(Body { max_jump: body.max_jump - 0.1, ..body }));
+        assert_eq!(g(body), g(Body { max_jump: body.max_jump - 0.1, ..body }));
+        assert_eq!(g(body), g(Body { keep_last_resorts: !body.keep_last_resorts, ..body }));
+        assert_ne!(g(body), g(Body { exe_collision: !body.exe_collision, ..body }));
+        assert_ne!(g(body), g(Body { walk_start_clear: !body.walk_start_clear, ..body }));
     }
 
     /// [incremental grids PR 8] The clip presses' proof through the memo builds the full build's grid, over the worlds of

@@ -13,7 +13,7 @@
 //!    on 57 links the first test fails (26 at random, 31 humans walked up): the same verdict for 55, the feet within 2 cm at every
 //!    tick for 51; the two left part on the first walk tick from rest (a move the port refuses, a step down on a face of normal
 //!    y 0.75), each a link the exe walks;
-//! 3. the risers' flight ([`WalkGrid::walk_gait_press`], as [`WalkGrid::fly_risers`] flies a riser): a press that lands on the top
+//! 3. the risers' flight (as [`WalkGrid::fly_risers`] flies a riser, through the memo's press sites): a press that lands on the top
 //!    makes the link a riser (its press in the risers' table, its gait [`super::WalkGait::SprintOrJump`]: the motor's riser gait
 //!    takes it); with none it is marked ([`WalkGrid::walk_marked`]), as the walk check marks a riser it keeps.
 //!
@@ -22,7 +22,7 @@
 
 use super::controlled::walk_share;
 use super::memo::{Codec, Memo, MemoCodec, MemoInput, Mode, Site, StableIds, Windows};
-use super::rim::{gap_leads, Riser, OWN_TOP_FLAT_M};
+use super::rim::{Riser, OWN_TOP_FLAT_M};
 use super::{LinkKind, WalkGrid, Wide, DIRS, NONE};
 use crate::controller::tick::{Controller, Settings};
 use crate::motion::{self, ClientBody, Input, Kin, Pass};
@@ -153,33 +153,48 @@ impl WalkGrid {
         let reach_m = self.flight_reach_m();
         let window_cells = ((reach_m + self.body.radius + OWN_TOP_FLAT_M + self.cell) / self.cell).ceil() as i64;
         let windows = on.then(|| Windows::of_floors(self));
-        let leads = gap_leads();
-        if on {
-            let n = crate::controller::jump::neighbourhood();
-            let press_m = leads.iter().copied().fold(0.0f32, f32::max)
-                + n.iter().map(|n| n.lead.abs()).fold(0.0f32, f32::max)
-                + n.iter().map(|n| n.side.abs()).fold(0.0f32, f32::max);
-            assert!(press_m <= reach_m, "memo: ERROR site walk.gait: a press point {press_m} m from its take-off, past the window's {reach_m} m");
-        }
         let items: Vec<WalkGaitItem> = todo
             .iter()
             .map(|&(a, b, d)| WalkGaitItem {
                 a,
                 b,
                 d,
-                window: windows.as_ref().map_or(0, |w| w.around(self.cell_of[a as usize] as usize, window_cells)),
+                window: windows.as_ref().map_or(super::memo::Window::default(), |w| w.around_in(world, self.cell_of[a as usize] as usize, window_cells)),
             })
             .collect();
-        let kits = crate::controller::jump::Kits { body: crate::controller::jump::WALK_CAP_MS, fastest: self.body.fastest_walk_cap };
-        let ctx = WalkGaitCtx { leads, kits, reach_m, window_cells, grid: self, world, s, start };
+        let ctx = WalkGaitCtx { reach_m, window_cells, grid: self, world, s, start };
         let site = Site { id: "walk.gait", source: crate::source::site("walk.gait") };
         let out = memo.run(site, self, &ctx, &items, walk_gait_key, walk_gait_job);
         if on {
-            let farthest = out.iter().map(|o| o.reach_m).fold(0.0f32, f32::max);
-            eprintln!("memo: walk.gait: {} links, the farthest flight {farthest:.2} m from its take-off (window {reach_m} m, {window_cells} cells)", out.len());
-            assert!(farthest <= reach_m, "memo: ERROR site walk.gait: a flight {farthest} m from its take-off, past the window's {reach_m} m");
+            eprintln!("memo: walk.gait: {} links walked (window {reach_m} m, {window_cells} cells)", out.len());
         }
-        out.into_iter().map(|o| o.verdict).collect()
+        // [incremental grids] The links no walk gets up: the risers' press ([`WalkGrid::fly_risers`]'s) through the memo's press
+        // sites, its scans apart from the fastest kit's flights.
+        let unwalked: Vec<usize> = (0..todo.len()).filter(|&i| out[i].verdict == GaitVerdict::Unwalked).collect();
+        let ground = self.fall_ground();
+        let reqs: Vec<super::narrow::PressReq> = unwalked
+            .iter()
+            .map(|&i| {
+                let (a, b, d) = todo[i];
+                super::narrow::PressReq {
+                    a,
+                    b,
+                    way: super::rim::rim_way(d),
+                    presses: super::narrow::PressSet::GapLeads,
+                    aim: super::gap::Aim::STRAIGHT,
+                    ground,
+                    lands: super::narrow::PressLands::Riser,
+                }
+            })
+            .collect();
+        let pressed = self.best_presses_memo(world, s, &reqs, memo);
+        let mut verdicts: Vec<GaitVerdict> = out.into_iter().map(|o| o.verdict).collect();
+        for (&i, p) in unwalked.iter().zip(pressed) {
+            if let Some(m) = p.made.first() {
+                verdicts[i] = GaitVerdict::Pressed(Riser::Pressed { press: m.press, share: m.share });
+            }
+        }
+        verdicts
     }
 }
 
@@ -190,15 +205,20 @@ pub(super) struct WalkGaitItem {
     a: super::NodeId,
     b: super::NodeId,
     d: usize,
-    window: u128,
+    window: super::memo::Window,
+}
+
+/// [incremental grids] A job's box: its window's.
+impl super::memo::Placed for WalkGaitItem {
+    fn bound(&self) -> Option<crate::controller::query_bound::WorldBox> {
+        self.window.bound
+    }
 }
 
 crate::memo_ctx! {
     /// [body physics S6c] The walk gait site's context: the press leads, the walk caps, the reach and the window (hashed), and the
     /// grid, the world, the tick's settings and the start, read through the items' windows and the memo's global inputs.
     pub(super) struct WalkGaitCtx<'a> {
-        leads: Vec<f32>,
-        kits: crate::controller::jump::Kits,
         reach_m: f32,
         window_cells: i64,
     } through {
@@ -223,7 +243,7 @@ fn walk_gait_key(_: &WalkGaitCtx<'_>, ids: &StableIds, item: &WalkGaitItem) -> u
     ids.id(item.a).feed(&mut d);
     ids.id(item.b).feed(&mut d);
     d.u64(item.d as u64);
-    d.u128(item.window);
+    d.u128(item.window.digest);
     d.finish()
 }
 
@@ -239,12 +259,8 @@ fn walk_gait_job(ctx: &WalkGaitCtx<'_>, item: &WalkGaitItem) -> WalkGaitOut {
     if exe_walk(ctx.world, ctx.s, pa, pb) {
         return WalkGaitOut { verdict: GaitVerdict::ExeWalks, reach_m: 0.0 };
     }
-    let reach = std::cell::Cell::new(0.0f32);
-    let verdict = match grid.walk_gait_press(ctx.world, ctx.s, item.a, item.b, item.d, &reach) {
-        Some(riser) => GaitVerdict::Pressed(riser),
-        None => GaitVerdict::Unwalked,
-    };
-    WalkGaitOut { verdict, reach_m: reach.get() }
+    // [incremental grids] Not walked: the risers' press is flown after the site ([`WalkGrid::walk_gait_memo`]).
+    WalkGaitOut { verdict: GaitVerdict::Unwalked, reach_m: 0.0 }
 }
 
 /// [body physics S6c] The walk gait site's results as the memo stores them: every field.
@@ -363,8 +379,9 @@ mod tests {
     }
 
     /// [body physics S6c] The walk gait's whole job through the memo, its press path too: on a 1.2 m step the walk check's test
-    /// and the exe's walk do not get up, so the risers' flight is flown (exe_walk, walk_gait_press, best_press, riser_lands_on);
-    /// written, used and verified, the memo gives the job's own verdict.
+    /// and the exe's walk do not get up, so the risers' flight is flown ([incremental grids] through the press sites: the riser's
+    /// [`WalkGrid::best_press`] onto its top, [`WalkGrid::riser_lands_on`]); written, used and verified, the memo gives the job's
+    /// own verdict.
     #[test]
     fn the_walk_gait_press_path_through_the_memo_is_the_job() {
         use crate::grid::memo::{Memo, Mode};
@@ -379,6 +396,12 @@ mod tests {
         let todo = [(a, b, d)];
         let full = grid.walk_gait_memo(&world, &s, start, &todo, &mut Memo::off());
         assert!(matches!(full[0], GaitVerdict::Pressed(_) | GaitVerdict::Unwalked), "the press path ran: {full:?}");
+        // The riser's own press, flown at once ([`WalkGrid::best_press`]): what the verdict holds.
+        let kits = crate::controller::jump::Kits { body: crate::controller::jump::WALK_CAP_MS, fastest: grid.body.fastest_walk_cap };
+        let leads = crate::grid::rim::gap_leads();
+        let p = grid.best_press(&world, &s, a, b, crate::grid::rim::rim_way(d), &leads, |st| grid.riser_lands_on(st, b), kits, grid.fall_ground());
+        let own = p.made.first().map_or(GaitVerdict::Unwalked, |m| GaitVerdict::Pressed(Riser::Pressed { press: m.press, share: m.share }));
+        assert_eq!(full[0], own, "the riser's own press");
         let dir = std::env::temp_dir().join(format!("srp-memo-walk-gait-press-{}", std::process::id()));
         for (mode, what) in [(Mode::WriteOnly, "write-only"), (Mode::Use, "use"), (Mode::Verify { per_million: 1_000_000 }, "verify=1")] {
             let mut memo = Memo::new(mode, dir.clone(), 17);

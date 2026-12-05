@@ -97,6 +97,13 @@ fn a_window_is_the_sum_of_its_cells_and_sees_only_them() {
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Next(Option<NodeId>);
 
+/// [incremental grids] The tests' items are floors with no world to query.
+impl super::Placed for NodeId {
+    fn bound(&self) -> Option<crate::controller::query_bound::WorldBox> {
+        None
+    }
+}
+
 impl MemoCodec for Next {
     const TAG: u32 = 0x7e57;
     fn encode(&self, out: &mut Codec<'_>) {
@@ -252,4 +259,53 @@ fn every_body_field_is_in_a_memo_key() {
     steps.jump_air_steps = !steps.jump_air_steps;
     assert_ne!(digest(&base), digest(&steps));
     assert_eq!(digest(&base), digest(&crate::Body::default()));
+}
+
+/// [incremental grids] A floor whose job queries world 7 at `x` (its window: x 0 to 1 there) and world 8 far away (not its world).
+#[derive(Clone, Copy, Debug)]
+struct Boxed {
+    a: NodeId,
+    x: f32,
+}
+
+impl super::Placed for Boxed {
+    fn bound(&self) -> Option<crate::controller::query_bound::WorldBox> {
+        Some(crate::controller::query_bound::WorldBox { world: 7, area: [0.0, 0.0, 1.0, 1.0] })
+    }
+}
+
+fn boxed_job(ctx: &Ctx, item: &Boxed) -> Next {
+    let at = crate::math::Vec3::new(item.x, 0.0, 0.5);
+    crate::controller::query_bound::check(7, at, at);
+    let far = crate::math::Vec3::new(50.0, 0.0, 50.0);
+    crate::controller::query_bound::check(8, far, far);
+    job(ctx, &item.a)
+}
+
+fn boxed_key(_: &Ctx, ids: &StableIds, item: &Boxed) -> u128 {
+    let mut d = Digest128::default();
+    ids.id(item.a).feed(&mut d);
+    d.u32(item.x.to_bits());
+    d.finish()
+}
+
+#[test]
+fn a_job_that_queries_its_world_out_of_its_window_is_not_stored_and_runs_every_build() {
+    let grid = two_rooms();
+    let dir = scratch("escaped");
+    let ctx = Ctx { step: 3, floors: grid.len() as u32 };
+    let items: Vec<Boxed> = (0..grid.len() as NodeId).map(|a| Boxed { a, x: if a % 3 == 0 { 2.0 } else { 0.5 } }).collect();
+    let reference: Vec<Next> = items.iter().map(|i| job(&ctx, &i.a)).collect();
+    let (n, out) = (items.len(), items.iter().filter(|i| i.x > 1.0).count());
+    let mut cold = Memo::new(Mode::Use, dir.clone(), 5);
+    assert_eq!(cold.run(SITE, &grid, &ctx, &items, boxed_key, boxed_job), reference);
+    let s = &cold.stats[0];
+    assert_eq!((s.misses, s.escaped, s.written), (n, out, n), "the results and the escaped jobs' marks written: {s:?}");
+    for _ in 0..2 {
+        let mut warm = Memo::new(Mode::Use, dir.clone(), 5);
+        assert_eq!(warm.run(SITE, &grid, &ctx, &items, boxed_key, boxed_job), reference);
+        let s = &warm.stats[0];
+        assert_eq!((s.hits, s.misses, s.escaped, s.written, s.errors), (n - out, out, out, 0, 0), "{s:?}");
+    }
+    let _ = std::fs::remove_dir_all(dir);
 }

@@ -69,7 +69,13 @@ fn main() -> ExitCode {
                 }
                 Err(e) => eprintln!("error: {e}"),
             },
-            _ => eprintln!("usage: mapdata-srchash <srp-026g folder> [--why <root> <name> | --wide <root> | --diff <other srp-026g folder> | --dropped | --spans]"),
+            // [incremental grids] `--fields <root> <struct>`: each item the root reaches and the struct's fields it reads (`x.field`).
+            ("--fields", [ty]) => match source.closure(&[root]) {
+                // `Body`'s fields as the site lists find them (any identifier), another struct's as read (`x.field`).
+                Ok(reached) => print!("{}", source.fields_report(&reached, ty, ty != "Body")),
+                Err(e) => eprintln!("error: {e}"),
+            },
+            _ => eprintln!("usage: mapdata-srchash <srp-026g folder> [--why <root> <name> | --wide <root> | --fields <root> <struct> | --diff <other srp-026g folder> | --dropped | --spans]"),
         }
         return ExitCode::SUCCESS;
     }
