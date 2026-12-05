@@ -16,7 +16,7 @@
 
 use crate::vostok::log::{line, Piece::*};
 use crate::vostok::memory_profile::environment;
-use crate::vostok::replay_read::ReadUntil;
+use crate::vostok::replay_read::{KeyFrameTest, ReadUntil};
 use crate::vostok::{Context, Flow, GameCell, NoExit, Thread};
 
 const VARIABLE: &[u8] = b"SKHID_FORCED_ROLLBACK\0";
@@ -76,6 +76,18 @@ pub fn on_read_until(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let until = ReadUntil::at(ctx);
     if let Some(lower) = until.ms().checked_sub(depth(until.ms(), ticks)) {
         until.lower_to(ctx, lower);
+    }
+    Flow::Continue
+}
+
+
+/// `replay.seek_due` (the replay frame's key-frame test): with the switch on, a key frame a long
+/// frame stepped past is taken at the next frame, as the plain replay would take it. Rolled-back
+/// frames are longer, and a replay that misses a key frame runs on from its own world, another
+/// match than the recording's, until the game gives the key frame up 10 s later.
+pub fn on_seek_due(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if let Switch::On { .. } = switch(ctx.thread()) {
+        KeyFrameTest::at(ctx).take_missed(ctx);
     }
     Flow::Continue
 }

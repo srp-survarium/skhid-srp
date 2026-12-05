@@ -9,3 +9,8 @@ patch = 292
 [[hook]]
 site = "replay.read_until"
 handler = "on_read_until"
+
+# the replay frame's key-frame test: a key frame a long frame stepped past taken at the next
+[[hook]]
+site = "replay.seek_due"
+handler = "on_seek_due"

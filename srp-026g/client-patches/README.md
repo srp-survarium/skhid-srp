@@ -8163,7 +8163,10 @@ lowers the valid mark, game_world_core::move loads the kept world before it at 0
 the ticks again), as late inputs in a live match. A tick's world, once all its inputs are in, must be
 the plain replay's: compare the last `-dump_hashes` line of each tick with a plain run's. What
 state outside the world breaks across a rollback then shows as a difference or a crash
-(`../docs/notes/side-state.md`). Nothing a match computes.
+(`../docs/notes/side-state.md`). With the switch on, a key frame a long frame stepped past is taken
+at the next frame (`replay.seek_due` 0x218C54: the game seeks only when the frame's
+`(clock / 50 + 1) * 50` equals the key frame's time, and gives a missed one up 10 s later), so a
+rolled-back replay keeps to the recording's match. Nothing a match computes.
 
 ## The count of world loads side state reads (patch 295, unreleased)
 
