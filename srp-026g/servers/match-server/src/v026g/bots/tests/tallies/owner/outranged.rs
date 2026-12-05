@@ -394,6 +394,12 @@ impl OutrangedCounts {
                 for (name, n) in OutrangedStats::KINDS.iter().zip(s.by_kind) {
                     map.insert(format!("by_fact_enemy_{name}"), n.into());
                 }
+                // [FT1] The hits from beyond the trigger's range, by his weapon kind: OutrangedStats::HITS, and what the
+                // counted ones took (thousandths: the pain, the body pool).
+                for (k, name) in OutrangedStats::KINDS.iter().enumerate() {
+                    map.insert(format!("hits_{name}"), serde_json::json!(s.hits[k]));
+                    map.insert(format!("hits_took_milli_{name}"), serde_json::json!(s.hits_took_milli[k]));
+                }
                 map.insert("detour_polls".to_owned(), d.detours.into());
                 map.insert("detour_added_m".to_owned(), (d.detour_m.round() as u64).into());
                 for (k, name) in ["detour_paths", "detour_plain_m", "detour_path_m", "detour_plain_near_known_m", "detour_path_near_known_m"].iter().enumerate() {
