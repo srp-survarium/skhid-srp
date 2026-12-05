@@ -1042,12 +1042,12 @@ pub(super) fn escape_floors() -> Box<dyn RouteTopic> {
 
 /// [OB2] The takes of batteries in an energy core's zones (`plays::zone_take::counts`): begun, stalled on the way in and on
 /// the way out, out of the zones with the battery and without it.
-pub(super) fn zone_takes() -> Box<dyn RouteTopic> {
+pub(super) fn core_takes() -> Box<dyn RouteTopic> {
     Delta::of(
         || crate::v026g::bots::plays::zone_take::counts::counts().to_vec(),
         |d, line| {
             line.tail.push(format!(
-                "zone_takes_begun {} zone_takes_stalled_in {} zone_takes_stalled_out {} zone_takes_brought {} zone_takes_out_empty {}",
+                "core_takes_begun {} core_takes_stalled_in {} core_takes_stalled_out {} core_takes_brought {} core_takes_out_empty {}",
                 d[0], d[1], d[2], d[3], d[4]
             ))
         },
@@ -1058,7 +1058,7 @@ pub(super) fn zone_takes() -> Box<dyn RouteTopic> {
 /// `Tactics::stand_to_take`, `switch_take::core_of`), from the worlds once a second: the seconds they lay, the longest one lie,
 /// those still lying at the end, and the pickups that ended a lie.
 #[derive(Default)]
-pub(super) struct ZoneBatteries {
+pub(super) struct CoreBatteries {
     /// Each battery's lie in the zones: since when (the world's tick), none while it is not lying there.
     since: Vec<Option<u32>>,
     /// Whether a place (rounded to 0.25 m) lies in the zones, kept: a stand is searched once a place.
@@ -1069,7 +1069,7 @@ pub(super) struct ZoneBatteries {
     at_end: u32,
 }
 
-impl RouteTopic for ZoneBatteries {
+impl RouteTopic for CoreBatteries {
     fn world(&mut self, _run: &RouteRun, game: &Game, bots: &Bots) {
         let Some(tactics) = bots.tactics.as_ref() else {
             return;
@@ -1110,7 +1110,7 @@ impl RouteTopic for ZoneBatteries {
 
     fn line(&mut self, _run: &RouteRun, line: &mut Line) {
         line.tail.push(format!(
-            "zone_batteries_lying_s {:.0} zone_battery_longest_s {:.0} zone_batteries_picked {} zone_batteries_lying_at_end {}",
+            "core_batteries_lying_s {:.0} core_battery_longest_s {:.0} core_batteries_picked {} core_batteries_lying_at_end {}",
             self.lying_ms as f64 / 1000.0,
             f64::from(self.longest_ms) / 1000.0,
             self.picked,

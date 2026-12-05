@@ -368,8 +368,10 @@ const ENTRY_STEPS_KEPT: usize = 2;
 
 /// [core ways] Floors an energy core's way-in search may pop a poll, all the poll's searches together
 /// (`zone_search::PopBudget`): a count, not a clock, so runs repeat. On batt-m2-s14 a way in is a 23-34 ms search; this is about
-/// 4-5 ms of it a poll (the same budget as the routed entry searches').
-pub const WAY_POPS_A_POLL: u64 = ENTRY_POPS_A_POLL;
+/// 4-5 ms of it a poll (the same budget as the routed entry searches'). [OB2] Half that since its pop tests the way back and
+/// prices the step as the routes do: School day_2's ways in, a slice of 12,000 pops took 2.28 ms of thread CPU before and
+/// 4.52 ms after (`switch_take::tests::zone_way_slice_cost`), so the poll's share stays where it was.
+pub const WAY_POPS_A_POLL: u64 = ENTRY_POPS_A_POLL / 2;
 
 /// [core ways] What an energy core's way-in ask gets ([`Memo::zone_way_ask`]): a way (or none), or not yet.
 #[derive(Clone, Debug, PartialEq)]
