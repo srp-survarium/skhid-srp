@@ -1668,7 +1668,7 @@ pub(super) fn fast_req_feed(r: &FastReq, ids: &StableIds, d: &mut Digest128) {
 }
 
 /// [incremental grids (a)] A press's gait in a key.
-fn kind_feed(kind: Kind, d: &mut Digest128) {
+pub(super) fn kind_feed(kind: Kind, d: &mut Digest128) {
     match kind {
         Kind::Walk => d.u32(0),
         Kind::Slow(steps) => {

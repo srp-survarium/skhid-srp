@@ -366,14 +366,7 @@ impl WalkGrid {
         // [R83] An aimed press the file cannot hold (a slow press: [`gap::Aim::fits`]) is no press a link can be taught: the aimed
         // sweep flies the walk and the sprint only, and a slow press aimed by a link's aim read back as no link (round b's grids,
         // "off link 664: mask 0x1eef against Share(None)").
-        let keep = |p: super::rim::RimPress, landed: &mut bool, best: &mut Option<Made>| {
-            for m in p.made.iter().chain(&p.others).filter(|m| m.aim.is_straight() || m.press.takes_aim()) {
-                *landed = true;
-                if m.share.mask().is_some_and(usable) && best.is_none_or(|b| m.share.rank() > b.share.rank()) {
-                    *best = Some(*m);
-                }
-            }
-        };
+        let keep = |p: super::rim::RimPress, landed: &mut bool, best: &mut Option<Made>| keep_usable(&p, landed, best);
         for &aim in aims {
             keep(self.best_press_with(world, s, a, b, way, &presses, aim, lands, kits, ground), &mut landed, &mut best);
         }
@@ -387,11 +380,7 @@ impl WalkGrid {
                 }
             }
         }
-        match best {
-            Some(m) => Pressed::Usable(PressFound::of(&m)),
-            None if landed => Pressed::Narrow,
-            None => Pressed::NoPress,
-        }
+        pressed_of(landed, best)
     }
 
     /// (a) The pocket exit `exit` flown: a press from its take-off toward its landing that comes to rest on a floor out of the
@@ -511,6 +500,26 @@ impl WalkGrid {
     /// (b) The flown link `l`, judged: None when it is not this pass's (no GapJump, no jump press, not flown, or its press lands in
     /// no flight) or its press is usable; else the usable press found onto its own top ([`Self::own_top`]), or none.
     pub fn judge_narrow(&self, l: &OffLink, world: &Collision, s: &Settings) -> Option<Pressed> {
+        let sp = self.narrow_spec(l)?;
+        // The link's top: a floor no lower than a step under its landing, within [`RETARGET_M`] of it (the presses of a
+        // landing on a slope rest up it: Mamayev Kurgan day 2's (120.15, 30.53, 95.38) -> (119.40, 32.33, 96.38), all 12 of
+        // the exe's presses rest 0.3-0.7 m higher, 0.6-1.6 m on).
+        let top = |g: NodeId| self.narrow_top(sp.a, sp.b, g);
+        Some(self.usable_press(world, s, sp.a, sp.b, sp.way, &sp.aims, &top, false))
+    }
+
+    /// (b) Whether a narrow link's press from `from` rests on its top at `to` when it rests on `g` ([`Self::judge_narrow`]): not
+    /// back on the take-off, and on the link's own top or a floor no lower than a step under the landing within [`RETARGET_M`].
+    fn narrow_top(&self, from: NodeId, to: NodeId, g: NodeId) -> bool {
+        let b = self.position(to);
+        g != from
+            && (self.own_top(to, g)
+                || (self.height[g as usize] >= b.y - self.body.step && self.position(g).distance_xz(b) <= RETARGET_M))
+    }
+
+    /// (b) The jump links' pass's flight test of `l` before any flight ([`Self::judge_narrow`]'s gate): its take-off, landing,
+    /// press way and aims, or None when it is not this pass's.
+    fn narrow_spec(&self, l: &OffLink) -> Option<NarrowSpec> {
         let pressed = matches!(l.press, Takeoff::Press(_) | Takeoff::Slow { .. } | Takeoff::Sprint(_) | Takeoff::SprintHeld(_) | Takeoff::Climb);
         let mask = l.share.mask()?;
         if l.kind != LinkKind::GapJump || !pressed || !mask.lands(0) || usable(mask) {
@@ -521,15 +530,7 @@ impl WalkGrid {
         if l.aim != Aim::STRAIGHT {
             aims.push(l.aim);
         }
-        // The link's top: a floor no lower than a step under its landing, within [`RETARGET_M`] of it (the presses of a
-        // landing on a slope rest up it: Mamayev Kurgan day 2's (120.15, 30.53, 95.38) -> (119.40, 32.33, 96.38), all 12 of
-        // the exe's presses rest 0.3-0.7 m higher, 0.6-1.6 m on).
-        let top = |g: NodeId| {
-            g != l.from
-                && (self.own_top(l.to, g)
-                    || (self.height[g as usize] >= b.y - self.body.step && self.position(g).distance_xz(b) <= RETARGET_M))
-        };
-        Some(self.usable_press(world, s, l.from, l.to, l.press_way(a, b), &aims, &top, false))
+        Some(NarrowSpec { a: l.from, b: l.to, way: l.press_way(a, b), aims })
     }
 
     /// [drop landings] A down-gap link's own press flown ([`Body::drop_landings_flown`]): None when it is not this pass's (no
@@ -757,8 +758,15 @@ impl WalkGrid {
     /// (b) The pass over `wide`'s off links ([`Self::judge_narrow`]): a narrow link given its usable press, or cut. With `cut`
     /// false ([`super::Body::jump_window_taught`] alone) a link is only re-pressed onto its own top, and every other is left as
     /// it is (no retarget, no cut).
-    pub(super) fn cut_narrow_jumps(&self, wide: &mut Wide, world: &Collision, s: &Settings, cut: bool) -> NarrowStats {
-        let verdicts = super::controlled::parallel(&wide.off, |l| self.judge_narrow(l, world, s));
+    pub(super) fn cut_narrow_jumps(
+        &self,
+        wide: &mut Wide,
+        world: &Collision,
+        s: &Settings,
+        cut: bool,
+        memo: &mut super::memo::Memo,
+    ) -> NarrowStats {
+        let verdicts = self.judge_narrow_all(&wide.off, world, s, memo);
         let mut stats = NarrowStats::default();
         let mut kept = Vec::with_capacity(wide.off.len());
         let mut there: std::collections::HashSet<(NodeId, NodeId)> = wide.off.iter().map(|l| (l.from, l.to)).collect();
@@ -804,6 +812,427 @@ impl WalkGrid {
         wide.off = kept;
         stats.finalized = self.finalize_off_links(&mut wide.off);
         stats
+    }
+}
+
+/// (b) A narrow link's flight test ([`WalkGrid::narrow_spec`]): its take-off and landing, the press way and the aims flown.
+#[derive(Clone, Debug)]
+pub(super) struct NarrowSpec {
+    a: NodeId,
+    b: NodeId,
+    way: (f32, f32),
+    aims: Vec<Aim>,
+}
+
+/// [`WalkGrid::usable_press_by`]'s rule for one scored press group `p`: a press that lands makes the test landed; the best usable
+/// one by its share's rank is kept, the first on a tie. An aimed press the file cannot hold is none ([R83], [`Aim::fits`]).
+fn keep_usable(p: &super::rim::RimPress, landed: &mut bool, best: &mut Option<Made>) {
+    for m in p.made.iter().chain(&p.others).filter(|m| m.aim.is_straight() || m.press.takes_aim()) {
+        *landed = true;
+        if m.share.mask().is_some_and(usable) && best.is_none_or(|b| m.share.rank() > b.share.rank()) {
+            *best = Some(*m);
+        }
+    }
+}
+
+/// [`WalkGrid::usable_press_by`]'s verdict from [`keep_usable`]'s state.
+fn pressed_of(landed: bool, best: Option<Made>) -> Pressed {
+    match best {
+        Some(m) => Pressed::Usable(PressFound::of(&m)),
+        None if landed => Pressed::Narrow,
+        None => Pressed::NoPress,
+    }
+}
+
+/// [incremental grids] The presses one narrow scan flies: every press ([`all_presses`]), or one gait at one lead (the second
+/// pass of [`WalkGrid::usable_press_by`], each press scored alone).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum NarrowPresses {
+    All,
+    One(Kind, f32),
+}
+
+impl NarrowPresses {
+    fn list(self) -> Vec<(Kind, Vec<f32>)> {
+        match self {
+            NarrowPresses::All => all_presses(),
+            NarrowPresses::One(kind, lead) => vec![(kind, vec![lead])],
+        }
+    }
+
+    fn feed(self, d: &mut crate::digest::Digest128) {
+        match self {
+            NarrowPresses::All => d.u32(0),
+            NarrowPresses::One(kind, lead) => {
+                d.u32(1);
+                super::rim::kind_feed(kind, d);
+                d.u32(lead.to_bits());
+            }
+        }
+    }
+}
+
+/// [incremental grids] A flight's ground after its landing in a key.
+fn ground_feed(ground: jump::Ground, d: &mut crate::digest::Digest128) {
+    match ground {
+        jump::Ground::Steps(n) => {
+            d.u32(0);
+            d.u32(n);
+        }
+        jump::Ground::FallOn { drop } => {
+            d.u32(1);
+            d.u32(drop.to_bits());
+        }
+        jump::Ground::WalkOn { keys } => {
+            d.u32(2);
+            d.u32(keys);
+        }
+    }
+}
+
+/// [incremental grids] One [`WalkGrid::best_press_with`] of the jump links' pass: from `a` toward its top at `b` along `way`, the
+/// presses `presses` aimed by `aim`, with `ground` after the landing; landing as the pass's flights do ([`WalkGrid::narrow_top`]).
+#[derive(Clone, Copy, Debug)]
+pub(super) struct NarrowScanReq {
+    a: NodeId,
+    b: NodeId,
+    way: (f32, f32),
+    presses: NarrowPresses,
+    aim: Aim,
+    ground: jump::Ground,
+}
+
+/// [incremental grids] A request's part of a narrow site's key: its floors by their stable ids, the way, presses, aim and ground.
+fn narrow_req_feed(r: &NarrowScanReq, ids: &super::memo::StableIds, d: &mut crate::digest::Digest128) {
+    use super::memo::MemoInput;
+    ids.id(r.a).feed(d);
+    ids.id(r.b).feed(d);
+    d.u32(r.way.0.to_bits());
+    d.u32(r.way.1.to_bits());
+    r.presses.feed(d);
+    d.u32(r.aim.side_m().to_bits());
+    d.u32(r.aim.turn_rad().to_bits());
+    ground_feed(r.ground, d);
+}
+
+/// [incremental grids] One job of the narrow scan site (`narrow.scan`): a request and the digest of the floors in its window
+/// ([`WalkGrid::narrow_window`]).
+#[derive(Clone, Debug)]
+pub(super) struct NarrowScanItem {
+    req: NarrowScanReq,
+    window: u128,
+}
+
+crate::memo_ctx! {
+    /// [incremental grids] The narrow scan site's context: the grid body's walk cap (the fastest kit's flights are the narrow fast
+    /// site's), the reach and the window (hashed), and the grid, the world and the tick's settings, read through the items'
+    /// windows and the memo's global inputs.
+    pub(super) struct NarrowScanCtx<'a> {
+        body_cap: f32,
+        reach_m: f32,
+        window_cells: i64,
+    } through {
+        grid: &'a super::WalkGrid,
+        world: &'a crate::controller::Collision,
+        s: &'a crate::controller::tick::Settings,
+    }
+}
+
+/// [incremental grids] A narrow scan job's result: the scan ([`WalkGrid::scan_press_with`]: its flights at the body's cap) and how
+/// far from the take-off its flights went (the window's check).
+#[derive(Clone, Debug, Default)]
+pub(super) struct NarrowScanOut {
+    scan: super::rim::PressScan,
+    reach_m: f32,
+}
+
+impl super::memo::MemoCodec for NarrowScanOut {
+    const TAG: u32 = 0x4e53_4f01;
+    fn encode(&self, out: &mut super::memo::Codec<'_>) {
+        super::memo::MemoCodec::encode(&self.scan, out);
+        out.put_f32(self.reach_m);
+    }
+    fn decode(input: &mut super::memo::Codec<'_>) -> Option<Self> {
+        Some(NarrowScanOut { scan: <super::rim::PressScan as super::memo::MemoCodec>::decode(input)?, reach_m: input.f32()? })
+    }
+}
+
+/// [incremental grids] The narrow scan site's key of a job: its request and its window.
+fn narrow_scan_key(_: &NarrowScanCtx<'_>, ids: &super::memo::StableIds, item: &NarrowScanItem) -> u128 {
+    let mut d = crate::digest::Digest128::default();
+    narrow_req_feed(&item.req, ids, &mut d);
+    d.u128(item.window);
+    d.finish()
+}
+
+/// [incremental grids] The narrow scan site's job: [`WalkGrid::best_press_with`]'s scan of the request, its flights landing as
+/// [`WalkGrid::usable_press_by`]'s do, and the farthest any step of them went from the take-off.
+fn narrow_scan_job(ctx: &NarrowScanCtx<'_>, item: &NarrowScanItem) -> NarrowScanOut {
+    let (grid, r) = (ctx.grid, item.req);
+    let takeoff = grid.position(r.a);
+    let reach = std::cell::Cell::new(0.0f32);
+    let top = |g: NodeId| grid.narrow_top(r.a, r.b, g);
+    let lands = |st: &[FlightStep]| {
+        for f in st {
+            reach.set(reach.get().max(f.feet.distance_xz(takeoff)));
+        }
+        grid.rest_by(false, st, &top)
+    };
+    let scan = grid.scan_press_with(ctx.world, ctx.s, r.a, r.b, r.way, &r.presses.list(), r.aim, &lands, ctx.body_cap, r.ground);
+    NarrowScanOut { scan, reach_m: reach.get() }
+}
+
+/// [incremental grids] One job of the narrow fast site (`narrow.fast`): a request, the fastest kit's flights its scan left
+/// ([`super::rim::PressScan::fast`]) and the digest of the floors in its window (the fastest kit's reach).
+#[derive(Clone, Debug)]
+pub(super) struct NarrowFastItem {
+    req: NarrowScanReq,
+    reqs: Vec<super::rim::FastReq>,
+    window: u128,
+}
+
+crate::memo_ctx! {
+    /// [incremental grids] The narrow fast site's context: the walk caps (the fastest kit's with them), the reach and the window
+    /// (hashed), and the grid, the world and the tick's settings, read through the items' windows and the memo's global inputs.
+    pub(super) struct NarrowFastCtx<'a> {
+        kits: crate::controller::jump::Kits,
+        reach_m: f32,
+        window_cells: i64,
+    } through {
+        grid: &'a super::WalkGrid,
+        world: &'a crate::controller::Collision,
+        s: &'a crate::controller::tick::Settings,
+    }
+}
+
+/// [incremental grids] A narrow fast job's result: the fastest kit's flights ([`WalkGrid::fly_fast`]), in the item's order, and
+/// how far from the take-off they went.
+#[derive(Clone, Debug, Default)]
+pub(super) struct NarrowFastOut {
+    fast: Vec<super::rim::FastOut>,
+    reach_m: f32,
+}
+
+impl super::memo::MemoCodec for NarrowFastOut {
+    const TAG: u32 = 0x4e46_4f01;
+    fn encode(&self, out: &mut super::memo::Codec<'_>) {
+        super::memo::MemoCodec::encode(&self.fast, out);
+        out.put_f32(self.reach_m);
+    }
+    fn decode(input: &mut super::memo::Codec<'_>) -> Option<Self> {
+        Some(NarrowFastOut { fast: <Vec<super::rim::FastOut> as super::memo::MemoCodec>::decode(input)?, reach_m: input.f32()? })
+    }
+}
+
+/// [incremental grids] The narrow fast site's key of a job: its request, its window and its fastest kit's flights (gait, lead,
+/// top).
+fn narrow_fast_key(_: &NarrowFastCtx<'_>, ids: &super::memo::StableIds, item: &NarrowFastItem) -> u128 {
+    let mut d = crate::digest::Digest128::default();
+    narrow_req_feed(&item.req, ids, &mut d);
+    d.u128(item.window);
+    d.u64(item.reqs.len() as u64);
+    for q in &item.reqs {
+        super::rim::fast_req_feed(q, ids, &mut d);
+    }
+    d.finish()
+}
+
+/// [incremental grids] The narrow fast site's job: the fastest kit's flight of each scored press, as [`WalkGrid::best_press_with`]
+/// flies it after its scan, and the farthest any step of them went from the take-off.
+fn narrow_fast_job(ctx: &NarrowFastCtx<'_>, item: &NarrowFastItem) -> NarrowFastOut {
+    let (grid, r) = (ctx.grid, item.req);
+    let takeoff = grid.position(r.a);
+    let reach = std::cell::Cell::new(0.0f32);
+    let top = |g: NodeId| grid.narrow_top(r.a, r.b, g);
+    let lands = |st: &[FlightStep]| {
+        for f in st {
+            reach.set(reach.get().max(f.feet.distance_xz(takeoff)));
+        }
+        grid.rest_by(false, st, &top)
+    };
+    let fast = item.reqs.iter().map(|&q| grid.fly_fast(ctx.world, ctx.s, r.a, r.way, r.aim, q, &lands, ctx.kits, r.ground)).collect();
+    NarrowFastOut { fast, reach_m: reach.get() }
+}
+
+impl WalkGrid {
+    /// [incremental grids] The digest of the floors a narrow job reads: the box of `cells` about its take-off's cell (its flights,
+    /// their landings' floors and own tops: [`Self::rim_window_cells`]), grown to hold its top's cell and the cells about it.
+    fn narrow_window(&self, windows: &super::memo::Windows, a: NodeId, b: NodeId, cells: i64) -> u128 {
+        let nx = self.nx.max(1) as i64;
+        let (ca, cb) = (self.cell_of[a as usize] as i64, self.cell_of[b as usize] as i64);
+        let (ia, ka, ib, kb) = (ca % nx, ca / nx, cb % nx, cb / nx);
+        windows.of_box((ia - cells).min(ib - 1), (ka - cells).min(kb - 1), (ia + cells).max(ib + 1), (ka + cells).max(kb + 1))
+    }
+
+    /// [incremental grids] [`Self::best_press_with`] of each of `reqs` through the memo's sites `narrow.scan` (the scans at the
+    /// body's cap) and `narrow.fast` (each scored press's fastest kit's flight), in order. With the memo on, a flight past the
+    /// window's reach stops the build: the window would not hold every floor its job read.
+    fn best_presses_memo(
+        &self,
+        world: &Collision,
+        s: &Settings,
+        reqs: &[NarrowScanReq],
+        memo: &mut super::memo::Memo,
+    ) -> Vec<super::rim::RimPress> {
+        let on = memo.mode() != super::memo::Mode::Off;
+        let windows = on.then(|| super::memo::Windows::of_floors(self));
+        let window = |r: &NarrowScanReq, cells: i64| windows.as_ref().map_or(0, |w| self.narrow_window(w, r.a, r.b, cells));
+        let body_cap = jump::WALK_CAP_MS;
+        let reach_m = self.flight_reach_at(body_cap);
+        let window_cells = self.rim_window_cells(reach_m);
+        let items: Vec<NarrowScanItem> = reqs.iter().map(|&req| NarrowScanItem { req, window: window(&req, window_cells) }).collect();
+        let ctx = NarrowScanCtx { body_cap, reach_m, window_cells, grid: self, world, s };
+        let site = super::memo::Site { id: "narrow.scan", source: crate::source::site("narrow.scan") };
+        let scans = memo.run(site, self, &ctx, &items, narrow_scan_key, narrow_scan_job);
+        if on {
+            let farthest = scans.iter().map(|o| o.reach_m).fold(0.0f32, f32::max);
+            eprintln!(
+                "memo: narrow.scan: {} scans, the farthest flight {farthest:.2} m from its take-off (window {reach_m} m, {window_cells} cells)",
+                scans.len()
+            );
+            assert!(
+                farthest <= reach_m,
+                "memo: ERROR site narrow.scan: a flight went {farthest} m from its take-off, past the window's {reach_m} m \
+                 (WalkGrid::flight_reach_at)"
+            );
+        }
+        // The fastest kit's flights the scans left, in the fast site's window.
+        let kits = Kits { body: body_cap, fastest: self.body.fastest_walk_cap };
+        let fast_reach_m = self.flight_reach_m();
+        let fast_cells = self.rim_window_cells(fast_reach_m);
+        let with_fast: Vec<usize> = (0..reqs.len()).filter(|&i| !scans[i].scan.fast.is_empty()).collect();
+        let fast_items: Vec<NarrowFastItem> = with_fast
+            .iter()
+            .map(|&i| NarrowFastItem { req: reqs[i], reqs: scans[i].scan.fast.clone(), window: window(&reqs[i], fast_cells) })
+            .collect();
+        let fast_ctx = NarrowFastCtx { kits, reach_m: fast_reach_m, window_cells: fast_cells, grid: self, world, s };
+        let fast_site = super::memo::Site { id: "narrow.fast", source: crate::source::site("narrow.fast") };
+        let fast_out = memo.run(fast_site, self, &fast_ctx, &fast_items, narrow_fast_key, narrow_fast_job);
+        if on {
+            let farthest = fast_out.iter().map(|o| o.reach_m).fold(0.0f32, f32::max);
+            eprintln!(
+                "memo: narrow.fast: {} scans, {} fastest kit's flights, the farthest {farthest:.2} m from its take-off (window \
+                 {fast_reach_m} m, {fast_cells} cells)",
+                fast_items.len(),
+                fast_items.iter().map(|i| i.reqs.len()).sum::<usize>()
+            );
+            assert!(
+                farthest <= fast_reach_m,
+                "memo: ERROR site narrow.fast: a flight went {farthest} m from its take-off, past the window's {fast_reach_m} m \
+                 (WalkGrid::flight_reach_m)"
+            );
+        }
+        let mut fast_of: Vec<Vec<super::rim::FastOut>> = vec![Vec::new(); reqs.len()];
+        for (&i, out) in with_fast.iter().zip(fast_out) {
+            fast_of[i] = out.fast;
+        }
+        scans.iter().zip(&fast_of).map(|(o, fast)| super::rim::finish_press(&o.scan, fast)).collect()
+    }
+
+    /// [incremental grids] [`Self::usable_press_by`] of each spec with its ground, the narrow pass's flights, as batches through the
+    /// memo's sites: every press for each aim first, then, for a spec where a press landed and none is usable, each press alone.
+    fn usable_presses_memo(
+        &self,
+        world: &Collision,
+        s: &Settings,
+        specs: &[(&NarrowSpec, jump::Ground)],
+        memo: &mut super::memo::Memo,
+    ) -> Vec<Pressed> {
+        let req = |sp: &NarrowSpec, presses: NarrowPresses, aim: Aim, ground: jump::Ground| NarrowScanReq {
+            a: sp.a,
+            b: sp.b,
+            way: sp.way,
+            presses,
+            aim,
+            ground,
+        };
+        let first: Vec<NarrowScanReq> =
+            specs.iter().flat_map(|&(sp, ground)| sp.aims.iter().map(move |&aim| req(sp, NarrowPresses::All, aim, ground))).collect();
+        let first = self.best_presses_memo(world, s, &first, memo);
+        let mut state: Vec<(bool, Option<Made>)> = vec![(false, None); specs.len()];
+        let mut got = first.iter();
+        for (at, (sp, _)) in specs.iter().enumerate() {
+            for _ in &sp.aims {
+                let (landed, best) = &mut state[at];
+                keep_usable(got.next().expect("a press for each aim"), landed, best);
+            }
+        }
+        // Each press alone, where the best of all presses is not usable but one landed.
+        let again: Vec<usize> = (0..specs.len()).filter(|&at| state[at].0 && state[at].1.is_none()).collect();
+        let presses = all_presses();
+        let mut second = Vec::new();
+        for &at in &again {
+            let (sp, ground) = specs[at];
+            for &aim in &sp.aims {
+                for (kind, leads) in &presses {
+                    for &lead in leads {
+                        second.push(req(sp, NarrowPresses::One(*kind, lead), aim, ground));
+                    }
+                }
+            }
+        }
+        let second = self.best_presses_memo(world, s, &second, memo);
+        let mut got = second.iter();
+        for &at in &again {
+            let n = specs[at].0.aims.len() * presses.iter().map(|(_, leads)| leads.len()).sum::<usize>();
+            let (landed, best) = &mut state[at];
+            for _ in 0..n {
+                keep_usable(got.next().expect("a press for each aim and lead"), landed, best);
+            }
+        }
+        state.into_iter().map(|(landed, best)| pressed_of(landed, best)).collect()
+    }
+
+    /// (b) [`Self::judge_narrow`] of every link of `links`, through the memo's sites `narrow.scan` and `narrow.fast`: the same
+    /// verdicts, flown in batches. [`Self::usable_press`]'s order kept: the let-go presses first; then, with
+    /// [`super::Body::landing_walk_on`], for a link with none usable, the walk-on toward each way on from its landing
+    /// ([`Self::walk_on_keys`]), nearest first, one round a way, the first usable kept.
+    pub(super) fn judge_narrow_all(
+        &self,
+        links: &[OffLink],
+        world: &Collision,
+        s: &Settings,
+        memo: &mut super::memo::Memo,
+    ) -> Vec<Option<Pressed>> {
+        let specs: Vec<Option<NarrowSpec>> = links.iter().map(|l| self.narrow_spec(l)).collect();
+        let at: Vec<usize> = (0..links.len()).filter(|&i| specs[i].is_some()).collect();
+        let spec = |i: usize| specs[i].as_ref().expect("a narrow link's spec");
+        let fall = self.fall_ground();
+        let let_go = self.usable_presses_memo(world, s, &at.iter().map(|&i| (spec(i), fall)).collect::<Vec<_>>(), memo);
+        let mut out: Vec<Option<Pressed>> = vec![None; links.len()];
+        for (&i, &p) in at.iter().zip(&let_go) {
+            out[i] = Some(p);
+        }
+        if !self.body.landing_walk_on {
+            return out;
+        }
+        let open: Vec<(usize, Vec<u32>)> = at
+            .iter()
+            .zip(&let_go)
+            .filter(|(_, p)| !matches!(p, Pressed::Usable(_)))
+            .map(|(&i, _)| {
+                let sp = spec(i);
+                (i, self.walk_on_keys(sp.b, sp.way, &|g: NodeId| self.narrow_top(sp.a, sp.b, g)))
+            })
+            .collect();
+        for round in 0.. {
+            let now: Vec<(usize, u32)> = open
+                .iter()
+                .filter(|(i, keys)| keys.len() > round && !matches!(out[*i], Some(Pressed::Usable(_))))
+                .map(|(i, keys)| (*i, keys[round]))
+                .collect();
+            if now.is_empty() {
+                break;
+            }
+            let specs: Vec<(&NarrowSpec, jump::Ground)> = now.iter().map(|&(i, keys)| (spec(i), jump::Ground::WalkOn { keys })).collect();
+            let walked = self.usable_presses_memo(world, s, &specs, memo);
+            for (&(i, keys), p) in now.iter().zip(walked) {
+                if let Pressed::Usable(p) = p {
+                    out[i] = Some(Pressed::Usable(PressFound { walk_on: Some(keys), ..p }));
+                }
+            }
+        }
+        out
     }
 }
 
@@ -921,6 +1350,78 @@ mod tests {
         let made = grid.off_links().iter().find(|l| l.kind == LinkKind::GapJump).copied().expect("a rim link onto the top");
         let world = Collision::build(&tris).with_caster(caster);
         assert!(matches!(grid.judge_narrow(&made, &world, &s), Some(Pressed::Narrow)), "{made:?}");
+    }
+
+    /// [incremental grids] The jump links' pass through the memo's sites (`narrow.scan`, `narrow.fast`) judges every link as
+    /// [`WalkGrid::judge_narrow`] does, one at a time: with the memo off, written (`write-only`), taken whole (`use`: every job a
+    /// hit) and run again at every hit (`verify=1`); with the walk-on off and on (its rounds fly the 1.40 m top's knife edge
+    /// again). After a change of the fastest kit's walk cap alone the scans are taken from the memo and only the fastest kit's
+    /// flights are flown again, and the verdicts are the per-link ones at the new cap.
+    #[test]
+    fn the_jump_links_pass_through_the_memo_judges_as_one_link_at_a_time() {
+        use super::super::memo::{Memo, Mode, SiteStats};
+        let start = [Vec3::new(1.0, 0.0, 3.0)];
+        let dir = std::env::temp_dir().join(format!("srp-memo-narrow-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let of = |memo: &Memo, id: &str| memo.stats.iter().filter(|s| s.site == id).cloned().collect::<Vec<SiteStats>>();
+        let sum = |stats: &[SiteStats], f: fn(&SiteStats) -> usize| stats.iter().map(f).sum::<usize>();
+        for (walk_on, global) in [(false, 11u128), (true, 12)] {
+            let at = |level: f32| Body {
+                rim_jumps: true,
+                exe_collision: true,
+                start_witness: true,
+                max_jump: STANDING_JUMP_M,
+                landing_walk_on: walk_on,
+                fastest_walk_cap: jump::WALK_CAP_MS * level,
+                ..Body::client()
+            };
+            let build = |body: Body, top: f32| {
+                let tris = block(top);
+                let (grid, _) = WalkGrid::build_kept_with_links(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start, OffMeshLinks::Gaps);
+                let (caster, s) = body.controller();
+                (grid, Collision::build(&tris).with_caster(caster), s)
+            };
+            for top in [1.0, 1.40] {
+                let (grid, world, s) = build(at(1.13), top);
+                let made = grid.off_links().iter().find(|l| l.kind == LinkKind::GapJump).copied().expect("a rim link onto the top");
+                let knife = OffLink { share: Share::of_mask(Mask::of_bits(1).unwrap()), ..made };
+                let far = grid.locate(Vec3::new(-1.0, 0.0, 3.0), 0.3).expect("a floor on the ground behind the take-off");
+                let mut links = grid.off_links().to_vec();
+                links.extend([
+                    made,
+                    knife,
+                    OffLink { to: far, way: None, ..knife },
+                    OffLink { share: Share::FULL, ..made },
+                    OffLink { press: Takeoff::WalkOff, ..knife },
+                ]);
+                let one: Vec<Option<Pressed>> = links.iter().map(|l| grid.judge_narrow(l, &world, &s)).collect();
+                let what = format!("walk-on {walk_on}, top {top}");
+                assert!(one.iter().any(Option::is_some), "{what}: a link the pass judges");
+                assert_eq!(grid.judge_narrow_all(&links, &world, &s, &mut Memo::off()), one, "{what}: memo off");
+                let mut written = Memo::new(Mode::WriteOnly, dir.clone(), global);
+                assert_eq!(grid.judge_narrow_all(&links, &world, &s, &mut written), one, "{what}: write-only");
+                let mut used = Memo::new(Mode::Use, dir.clone(), global);
+                assert_eq!(grid.judge_narrow_all(&links, &world, &s, &mut used), one, "{what}: use");
+                for id in ["narrow.scan", "narrow.fast"] {
+                    let st = of(&used, id);
+                    assert!(st.iter().all(|s| s.hits == s.items && s.misses == 0 && s.errors == 0), "{what}: {id}: every job a hit: {st:?}");
+                }
+                assert!(sum(&of(&used, "narrow.scan"), |s| s.items) > 0, "{what}: the scan site ran");
+                let mut verified = Memo::new(Mode::Verify { per_million: 1_000_000 }, dir.clone(), global);
+                assert_eq!(grid.judge_narrow_all(&links, &world, &s, &mut verified), one, "{what}: verify=1");
+                // The fastest kit's walk cap alone moved: the scans are hits, every fastest kit's flight is flown again.
+                // The floors are the same (the cap moves links only), so the links' floors are the moved grid's too.
+                let (moved, world, s) = build(at(1.11), top);
+                assert_eq!(moved.len(), grid.len(), "{what}: the cap moved no floor");
+                let one: Vec<Option<Pressed>> = links.iter().map(|l| moved.judge_narrow(l, &world, &s)).collect();
+                let mut used = Memo::new(Mode::Use, dir.clone(), global);
+                assert_eq!(moved.judge_narrow_all(&links, &world, &s, &mut used), one, "{what}: the cap moved");
+                let (scan, fast) = (of(&used, "narrow.scan"), of(&used, "narrow.fast"));
+                assert!(sum(&scan, |s| s.hits) > 0, "{what}: the cap moved: scans taken: {scan:?}");
+                assert!(fast.iter().all(|s| s.hits == 0 && s.misses == s.items), "{what}: the cap moved: fast flights flown: {fast:?}");
+            }
+        }
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// [R83] A press taught along a link's aim is one the built file holds: no aimed slow press (the aimed sweep flies the walk
