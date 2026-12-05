@@ -749,6 +749,8 @@ pub struct SiteStats {
     pub segments_refused: usize,
     /// Off for this site: no stable floor names ([`StableIds::of`]).
     pub off: bool,
+    /// [incremental grids] Its keys hold the whole body, not only the fields its jobs name ([`crate::source::site_body`]).
+    pub whole_body: bool,
 }
 
 /// A build's memo: its mode, its folder, the inputs every site reads whole, and each site's counts.
@@ -815,12 +817,17 @@ impl Memo {
         head.u128(site.source);
         head.u128(self.global);
         // [incremental grids] The body's fields the site's jobs name ([`crate::source::site_body`]), the whole body where they read
-        // a grid table no window holds; the fastest kit's walk cap as the grid body's (a site that flies it has it in its context).
+        // a grid table no window holds, or where a table the build fills only when it packs the grid holds something (a site run on
+        // a built grid: [`WalkGrid::memo_packed_filled`]); the fastest kit's walk cap as the grid body's (a site that flies it has it
+        // in its context).
         let body = super::Body { fastest_walk_cap: crate::controller::jump::WALK_CAP_MS, ..grid.body };
         head.str(b"body");
-        match crate::source::site_body(site.id) {
+        match crate::source::site_body(site.id).filter(|_| grid.memo_packed_filled().is_none()) {
             Some(names) => names.iter().for_each(|name| body.feed_field(name, &mut head)),
-            None => body.feed(&mut head),
+            None => {
+                stats.whole_body = true;
+                body.feed(&mut head);
+            }
         }
         ctx.feed(&mut head);
         let head = head.finish();
@@ -955,7 +962,7 @@ impl Memo {
             let _ = writeln!(
                 out,
                 "memo {:?} site {:<24} items {:>9} hits {:>9} misses {:>9} verified {:>7} errors {} written {} ({} bytes) loaded {} \
-                 segments refused {}{}",
+                 segments refused {}{}{}",
                 self.mode,
                 s.site,
                 s.items,
@@ -967,7 +974,8 @@ impl Memo {
                 s.bytes,
                 s.loaded,
                 s.segments_refused,
-                if s.off { " OFF (no stable floor names)" } else { "" }
+                if s.off { " OFF (no stable floor names)" } else { "" },
+                if s.whole_body { " WHOLE BODY" } else { "" }
             );
         }
         out
