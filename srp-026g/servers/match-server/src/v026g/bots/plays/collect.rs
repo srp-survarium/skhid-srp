@@ -6530,6 +6530,30 @@ mod tests {
             line.contains("refused by the bot's pools at the fetch 1, at the take 0; taken from a pit 1;"),
             "{line}"
         );
+        // A healthy mate (place 1, full pools) is offered the same battery at once after the weak bot's refusal, and takes it:
+        // the refusal was the weak bot's own (`personal_failure`: the team's memory never hears it).
+        let mut s = scenario(at, true);
+        s.bot(1, 0, Vec3::new(28.0, 0.0, 14.0));
+        let target = TargetRef::Battery(0);
+        let mut rng = Rng::new(1);
+        s.current = Some((PlayKind::Collect, target, s.view.clock));
+        let cx = s.cx(0);
+        let mut state = start(target, &cx, &mut rng);
+        assert_eq!(step(&mut state, target, &cx, &mut rng), Step::Failed(ZONE_HURTS_TOO_MUCH));
+        s.pools = Some(crate::v026g::bots::pools::Pools::FULL);
+        s.view.places[1].health = 1.0;
+        s.current = None;
+        assert_eq!(s.cx(1).collect_block(at), None);
+        let mut out = Vec::new();
+        candidates(&s.cx(1), &mut out);
+        assert!(out.iter().any(|c| c.kind == PlayKind::Collect && c.target == target), "{out:?}");
+        s.current = Some((PlayKind::Collect, target, s.view.clock));
+        let cx = s.cx(1);
+        let mut state = start(target, &cx, &mut rng);
+        let stepped = step(&mut state, target, &cx, &mut rng);
+        let lines: Vec<String> = cx.lines.take().into_iter().map(|(_, _, text)| text).collect();
+        assert!(matches!(stepped, Step::Continue(_)), "{stepped:?} {lines:?}");
+        assert!(lines.iter().any(|l| l.contains(" taken at the fetch ")), "{lines:?}");
     }
 
     /// [bot traps] A battery whose carrier would have no way home from its stand (a zone on all match closes round the team's
