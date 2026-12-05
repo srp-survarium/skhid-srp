@@ -19,6 +19,7 @@
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
+use mapdata::grid::WalkGait;
 use mapdata::{LinkKind, NodeId, Vec3, WalkGrid};
 
 use super::anomalies::{EnergyCore, Rise};
@@ -200,8 +201,10 @@ pub fn forecast(
 /// floors in order from its entry: over walk links only (stairs and ramps; no jump or drop, which a take's straight walk
 /// does not make), on floors where only zones on all match or `core`'s zones lie (no other switching zone, no live field,
 /// not another side's spawn area), from a dry floor next to a marked one within `within_m` across that the side reaches (no
-/// zone marks it, a way leads to it past the zones on all match, in the piece of the grid of the side's spawn). The
-/// shortest such way: the least time inside.
+/// zone marks it, a way leads to it past the zones on all match, in the piece of the grid of the side's spawn). Each step
+/// one the take walks both ways ([`walked_both_ways`]: it walks out over the same floors), priced as the routes price it
+/// ([`WalkGrid::link_cost`]: a lip's and a fall edge's floors cost more, where the drive's lip guard holds a body walked by
+/// keys). The cheapest such way.
 pub fn way_in(tactics: &Tactics, core: EnergyCore, side: i32, stand: NodeId, within_m: f32) -> Option<Vec<NodeId>> {
     match WayInSearch::begin(tactics, core, side, stand, within_m).run(tactics, core, &mut PopBudget::Unbounded) {
         WayStep::Done(way) => way,
@@ -247,9 +250,21 @@ struct WayRunning {
     stand: NodeId,
     at: Vec3,
     within_m: f32,
-    length: ByFloor<f32>,
+    /// The price of the cheapest way found to each floor ([`WalkGrid::link_cost`] summed).
+    cost: ByFloor<f32>,
     prev: ByFloor<NodeId>,
     heap: BinaryHeap<(Reverse<u32>, NodeId)>,
+}
+
+/// [OB2] Whether a take's straight walk (`zone_take`: upright, by keys, no press) makes the walk link `a` -> `b` and, walking out
+/// over the same floors, `b` -> `a`: both ways a Walk link any gait walks ([`WalkGrid::link_gait`] [`WalkGait::Any`]: not a step
+/// up the walked step's height or a riser's press, and not walked crouched only), which the grid plans and the client's walk
+/// tick walks ([`WalkGrid::walk_marked`]). A walk down a step whose way back is not so walked is no step of a take's way
+/// (`the_way_in_takes_no_step_it_does_not_walk_back`, `pit_ways_keep_off_the_lip_and_walk_back`).
+pub fn walked_both_ways(grid: &WalkGrid, a: NodeId, b: NodeId) -> bool {
+    let walked =
+        |from: NodeId, to: NodeId| grid.link_gait(from, to) == Some(WalkGait::Any) && grid.plans(from, to) && !grid.walk_marked(from, to);
+    walked(a, b) && walked(b, a)
 }
 
 /// The floors [`way_in`]'s way steps onto for side `side` into `core`'s zones: not another side's spawn area, no live field's
@@ -264,7 +279,7 @@ fn way_walkable(tactics: &Tactics, core: EnergyCore, side: i32, b: NodeId) -> bo
 impl WayInSearch {
     /// [`way_in`]'s search for side `side` into `core`'s zones to `stand` within `within_m` across: no way at once where the side
     /// has no spawn floor or the stand is not walked onto, else its sources laid (the box's dry floors next to a marked one that
-    /// the side reaches, at length 0).
+    /// the side reaches, at price 0).
     pub fn begin(tactics: &Tactics, core: EnergyCore, side: i32, stand: NodeId, within_m: f32) -> Self {
         let grid = &tactics.world.grid;
         let hazards = &tactics.hazards;
@@ -280,7 +295,7 @@ impl WayInSearch {
             stand,
             at: grid.position(stand),
             within_m,
-            length: ByFloor::new(floors),
+            cost: ByFloor::new(floors),
             prev: ByFloor::new(floors),
             heap: BinaryHeap::new(),
         };
@@ -291,7 +306,7 @@ impl WayInSearch {
                 && tactics.spawn_ok(node, Some(side), false)
                 && grid.may_reach(from, node)
             {
-                running.length.set(node, 0.0);
+                running.cost.set(node, 0.0);
                 running.heap.push((Reverse(0.0f32.to_bits()), node));
             }
         }
@@ -303,7 +318,7 @@ impl WayInSearch {
         let WayState::Running(running) = &mut self.state else {
             return WayStep::Done(None);
         };
-        let WayRunning { side, stand, at, within_m, length, prev, heap } = &mut **running;
+        let WayRunning { side, stand, at, within_m, cost, prev, heap } = &mut **running;
         let (side, stand, at, within_m) = (*side, *stand, *at, *within_m);
         let grid = &tactics.world.grid;
         let inside = |p: Vec3| (p.x - at.x).abs() <= within_m && (p.z - at.z).abs() <= within_m;
@@ -318,7 +333,7 @@ impl WayInSearch {
                 return WayStep::Done(None);
             };
             let here = f32::from_bits(bits);
-            if length.get(a).is_some_and(|l| here > l) {
+            if cost.get(a).is_some_and(|l| here > l) {
                 continue;
             }
             if a == stand {
@@ -334,12 +349,17 @@ impl WayInSearch {
             let pa = grid.position(a);
             for (b, kind) in grid.links(a) {
                 let pb = grid.position(b);
-                if kind != LinkKind::Walk || !inside(pb) || !way_walkable(tactics, core, side, b) {
+                // [OB2] A step costs at least its length ([`WalkGrid::link_cost`]): one that cannot make `b` cheaper is not tested
+                // further (the walk-back and price tables are the search's most of a pop).
+                if kind != LinkKind::Walk || !inside(pb) || cost.get(b).is_some_and(|l| here + (pb - pa).length() >= l) {
                     continue;
                 }
-                let through = here + (pb - pa).length();
-                if length.get(b).is_none_or(|l| through < l) {
-                    length.set(b, through);
+                if !way_walkable(tactics, core, side, b) || !walked_both_ways(grid, a, b) {
+                    continue;
+                }
+                let through = here + grid.link_cost(a, b, kind);
+                if cost.get(b).is_none_or(|l| through < l) {
+                    cost.set(b, through);
                     prev.set(b, a);
                     heap.push((Reverse(through.to_bits()), b));
                 }
@@ -354,7 +374,7 @@ pub fn way_m(grid: &WalkGrid, way: &[NodeId]) -> f32 {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::v026g::bots::anomalies::Anomalies;
     use crate::v026g::bots::anomalies::tests::{cloud, cylinder, zone};
@@ -399,6 +419,73 @@ mod tests {
         }
         let m = way_m(grid, &way);
         assert!((7.5..10.0).contains(&m), "about the cloud's 8 m radius: {m}");
+    }
+
+    /// [OB2] The cloud's stand (20, 31.5) on an L of ground 3 m wide over a pit 3 m deep (School day_2's battery under the fruit
+    /// cloud lies in such a pit): the way in walks up the L's north arm and turns east at its inner corner (15, 30). With `bridge`,
+    /// a deck 0.58 m under the L (x 15-20, z 26-30) joins the north arm's east side to the east arm's south side across the
+    /// corner: a shorter way down a step any gait walks and back up one only a sprint or a jump makes (the default body's
+    /// walked step is 0.56 m).
+    pub(crate) fn clouded_over_a_pit(bridge: bool) -> Tactics {
+        use crate::v026g::bots::body::tests::floor;
+        use mapdata::{MapData, RayTree, Spawn, World};
+        let mut triangles = Vec::new();
+        // The ground round the pit (x 8-30, z 20-36), the pit's floor, and the L: north arm x 12-15, z 20-33 (joined to the
+        // ground at z 20), east arm x 12-26, z 30-33.
+        for (x0, z0, x1, z1, y) in [
+            (0.0, 0.0, 80.0, 20.0, 0.0),
+            (0.0, 36.0, 80.0, 40.0, 0.0),
+            (0.0, 20.0, 8.0, 36.0, 0.0),
+            (30.0, 20.0, 80.0, 36.0, 0.0),
+            (8.0, 20.0, 30.0, 36.0, -3.0),
+            (12.0, 20.0, 15.0, 30.0, 0.0),
+            (12.0, 30.0, 26.0, 33.0, 0.0),
+        ] {
+            triangles.extend(floor(x0, z0, x1, z1, y));
+        }
+        if bridge {
+            triangles.extend(floor(15.0, 26.0, 20.0, 30.0, -0.58));
+        }
+        let grid = WalkGrid::build(&triangles, [0.0, 0.0, 80.0, 40.0], 0.25, mapdata::Body::default());
+        let spawn = |team: i32, x: f32, z: f32| Spawn {
+            position: Vec3::new(x, 0.0, z),
+            rotation: Vec3::ZERO,
+            team,
+            priority: 0,
+            point_id: 0,
+            layer: "default".into(),
+        };
+        let mut map = MapData { spawns: vec![spawn(0, 5.0, 10.0), spawn(1, 75.0, 10.0)], ..MapData::default() };
+        map.zones.push(zone("low", cylinder(20.0, 31.5, 1.0), 0.07));
+        map.zones.push(zone("lvl1", cylinder(20.0, 31.5, 5.0), 0.07));
+        map.zones.push(zone("lvl3", cylinder(20.0, 31.5, 8.0), 0.1));
+        map.anomalies.push(cloud());
+        let world = std::sync::Arc::new(World::assemble(map, grid.into(), RayTree::build(&triangles).into()));
+        let mut tactics = Tactics::new(world.clone(), 1.0);
+        let mut anomalies = Anomalies::new(&world.map, 0x8000_0001);
+        anomalies.advance(1_000);
+        tactics.hazards.attach(anomalies);
+        tactics
+    }
+
+    /// [OB2] The way in is priced as the routes price it: round the L's inner corner it keeps off the floors by the pit's lip,
+    /// where the drive's lip guard holds a body walked by keys ([`pit_ways_keep_off_the_lip_and_walk_back`]), and each of
+    /// its steps is one the take walks back out.
+    #[test]
+    fn the_way_in_keeps_off_a_lip_and_walks_back() {
+        let tactics = clouded_over_a_pit(false);
+        let grid = &tactics.world.grid;
+        let stand = grid.locate(Vec3::new(20.0, 0.0, 31.5), 1.0).unwrap();
+        let core = core_of(&tactics, stand).expect("lvl3 switches at the stand");
+        let way = way_in(&tactics, core, 0, stand, WAY_WITHIN_M).expect("a way in up the L");
+        assert_eq!(*way.last().unwrap(), stand);
+        // Past its first metre (an entry by the arm's edge steps inward from there): no floor by the lip.
+        let near: Vec<[f32; 3]> = (1..way.len())
+            .filter(|&i| way_m(grid, &way[..=i]) > 1.0 && grid.near_lip(way[i]))
+            .map(|i| grid.position(way[i]).to_array())
+            .collect();
+        assert!(near.is_empty(), "floors by the lip on the way in ({} m): {near:?}", way_m(grid, &way));
+        assert!(way.windows(2).all(|w| walked_both_ways(grid, w[0], w[1])));
     }
 
     /// From energy 0 the run in, the stand and the walk out never reach lvl3's 1000: rule (a)'s plan, priced by the low
@@ -581,5 +668,261 @@ mod tests {
         let counts = memo.zone_way_counts();
         assert_eq!((counts.searches, counts.sliced, counts.waited_polls), (1, 1, polls), "{counts:?}");
         assert!(counts.runs > 1, "{counts:?}");
+    }
+
+    /// [OB2] A shorter way that goes down a step it does not walk back up is no way in: on the L with the deck across its corner,
+    /// both the old search and the routes' price alone take the deck (down 0.58 m from the north arm, up 0.58 m onto the east
+    /// arm, a step only a sprint or a jump makes), and [`way_in`] walks round the corner on the L, every step walked both ways.
+    #[test]
+    fn the_way_in_takes_no_step_it_does_not_walk_back() {
+        let tactics = clouded_over_a_pit(true);
+        let grid = &tactics.world.grid;
+        let stand = grid.locate(Vec3::new(20.0, 0.0, 31.5), 1.0).unwrap();
+        let core = core_of(&tactics, stand).expect("lvl3 switches at the stand");
+        let on_deck = |w: &[NodeId]| w.iter().filter(|&&n| grid.position(n).y < -0.3).count();
+        let by_length = way_in_by_length(&tactics, core, 0, stand).expect("a way by length");
+        let priced = way_in_with(&tactics, core, 0, stand, |_, _| true, |a, b| grid.link_cost(a, b, LinkKind::Walk)).expect("a priced way");
+        assert!(on_deck(&by_length) > 0 && on_deck(&priced) > 0, "the deck is the shorter way ({} / {} floors on it)", on_deck(&by_length), on_deck(&priced));
+        let way = way_in(&tactics, core, 0, stand, WAY_WITHIN_M).expect("a way in round the corner");
+        assert_eq!(on_deck(&way), 0, "the way in goes over the deck ({} m)", way_m(grid, &way));
+        assert!(way.windows(2).all(|w| walked_both_ways(grid, w[0], w[1])));
+    }
+
+    /// [OB2] The tactics of the real map `project` as a match has them: the bench's grid (its cache, `SRP_BENCH_GRID_CACHE`),
+    /// the default tuning's marking, the map's anomaly cores attached.
+    fn real_tactics(dir: &std::path::Path, project: &str) -> Tactics {
+        let t = crate::v026g::bots::tuning::Tuning::default();
+        let bytes = std::fs::read(dir.join(mapdata::format::file_name(project))).unwrap();
+        let map_file = {
+            let mut digest = mapdata::digest::Digest::new();
+            digest.bytes(&bytes);
+            digest.finish()
+        };
+        let map = mapdata::MapData::from_bytes(&bytes).unwrap();
+        let extras = mapdata::GridExtras {
+            wall_clearance: t.needs_wall_clearance(),
+            open_sides: t.needs_open_sides(),
+            pull_hold: None,
+            pull_walk: true,
+            walker_shapes: true,
+        };
+        let world = std::sync::Arc::new(crate::v026g::bots::tests::grid_cache::world(map, map_file, mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras));
+        let mut tactics = Tactics::new(world.clone(), crate::v026g::bots::hazards::Marking::of(&t.hazard));
+        let mut anomalies = Anomalies::new(&world.map, 0);
+        anomalies.advance(1_000);
+        tactics.hazards.attach(anomalies);
+        tactics
+    }
+
+    /// [OB2] [`way_in`]'s search (TEST ONLY) with its step test and price given: `step_ok` for each step a -> b it takes, `price`
+    /// its cost. [`way_in_by_length`] is the search as it was before.
+    fn way_in_with(
+        tactics: &Tactics,
+        core: EnergyCore,
+        side: i32,
+        stand: NodeId,
+        step_ok: impl Fn(NodeId, NodeId) -> bool,
+        price: impl Fn(NodeId, NodeId) -> f32,
+    ) -> Option<Vec<NodeId>> {
+        let grid = &tactics.world.grid;
+        let hazards = &tactics.hazards;
+        let from = tactics.world.map.spawns.iter().find(|p| p.team == side).and_then(|spawn| grid.locate(spawn.position, 3.0))?;
+        if !way_walkable(tactics, core, side, stand) {
+            return None;
+        }
+        let at = grid.position(stand);
+        let inside = |p: Vec3| (p.x - at.x).abs() <= WAY_WITHIN_M && (p.z - at.z).abs() <= WAY_WITHIN_M;
+        let mut best: std::collections::HashMap<NodeId, (f32, Option<NodeId>)> = Default::default();
+        let mut heap = BinaryHeap::new();
+        for node in grid.floors_in(way_box(grid, stand, WAY_WITHIN_M)) {
+            if hazards.hazard_free(node)
+                && grid.links(node).any(|(b, _)| !hazards.hazard_free(b))
+                && tactics.past_fixed_zones(node)
+                && tactics.spawn_ok(node, Some(side), false)
+                && grid.may_reach(from, node)
+            {
+                best.insert(node, (0.0, None));
+                heap.push((Reverse(0u32), node));
+            }
+        }
+        while let Some((Reverse(bits), a)) = heap.pop() {
+            let here = f32::from_bits(bits);
+            if best.get(&a).is_some_and(|&(l, _)| here > l) {
+                continue;
+            }
+            if a == stand {
+                let mut way = vec![stand];
+                while let Some(&(_, Some(prev))) = best.get(way.last().unwrap()) {
+                    way.push(prev);
+                }
+                way.reverse();
+                return Some(way);
+            }
+            for (b, kind) in grid.links(a) {
+                if kind != LinkKind::Walk || !inside(grid.position(b)) || !way_walkable(tactics, core, side, b) || !step_ok(a, b) {
+                    continue;
+                }
+                let through = here + price(a, b);
+                if best.get(&b).is_none_or(|&(l, _)| through < l) {
+                    best.insert(b, (through, Some(a)));
+                    heap.push((Reverse(through.to_bits()), b));
+                }
+            }
+        }
+        None
+    }
+
+    /// [OB2] [`way_in`] as it was before (TEST ONLY, for the measurement): each step priced by its length, and only its own way
+    /// tested.
+    fn way_in_by_length(tactics: &Tactics, core: EnergyCore, side: i32, stand: NodeId) -> Option<Vec<NodeId>> {
+        let grid = &tactics.world.grid;
+        way_in_with(tactics, core, side, stand, |_, _| true, |a, b| (grid.position(b) - grid.position(a)).length())
+    }
+
+    /// [OB2] The rule's effect on the 16 offered maps (each level's day_2 and day_4): every battery spawner whose stand lies in
+    /// an energy core's zones that switch, both sides, the way in before ([`way_in_by_length`]) and now ([`way_in`]): the
+    /// same, changed, refused (a way before, none now) or gained; with the floors by a lip after the entry and the steps not
+    /// walked back, before and now. Same command as [`pit_ways_keep_off_the_lip_and_walk_back`] with
+    /// `zone_ways_on_the_offered_maps`.
+    #[test]
+    #[ignore = "a measurement; needs SRP_MAPDATA_DIR, SRP_GAME_DATA and the bench's grid cache"]
+    fn zone_ways_on_the_offered_maps() {
+        let Some(dir) = crate::v026g::bots::tests::real_maps::dir() else {
+            eprintln!("skipping: SRP_MAPDATA_DIR is not set");
+            return;
+        };
+        let (mut total_changed, mut total_refused) = (0, 0);
+        for level in 1..=8 {
+            for day in [2, 4] {
+                let project = format!("level_{level:02}/day_{day}");
+                let tactics = real_tactics(&dir, &project);
+                let grid = &tactics.world.grid;
+                let by_lip = |w: &[NodeId]| (1..w.len()).filter(|&i| way_m(grid, &w[..=i]) > 1.0 && (grid.is_lip(w[i]) || grid.near_lip(w[i]))).count();
+                let one_way = |w: &[NodeId]| (1..w.len()).filter(|&i| !walked_both_ways(grid, w[i - 1], w[i])).count();
+                let text = |w: &Option<Vec<NodeId>>| match w {
+                    Some(w) => format!("{} floors {:.1} m, by a lip {}, one-way {}", w.len(), way_m(grid, w), by_lip(w), one_way(w)),
+                    None => "no way".to_owned(),
+                };
+                let (mut asked, mut same, mut changed, mut refused, mut gained, mut none) = (0, 0, 0, 0, 0, 0);
+                for spawner in &tactics.world.map.battery_spawners {
+                    let Some(stand) = tactics.stand_to_take(spawner.item).and_then(|s| grid.locate(s, 3.0)) else {
+                        continue;
+                    };
+                    let Some(core) = core_of(&tactics, stand) else {
+                        continue;
+                    };
+                    for side in [0, 1] {
+                        asked += 1;
+                        let before = way_in_by_length(&tactics, core, side, stand);
+                        let now = way_in(&tactics, core, side, stand, WAY_WITHIN_M);
+                        match (&before, &now) {
+                            (Some(b), Some(n)) if b == n => same += 1,
+                            (Some(_), Some(_)) => changed += 1,
+                            (Some(_), None) => refused += 1,
+                            (None, Some(_)) => gained += 1,
+                            (None, None) => none += 1,
+                        }
+                        if before != now {
+                            println!("  {project} spawner at {:?} side {side}: before {}; now {}", spawner.item.to_array(), text(&before), text(&now));
+                        }
+                    }
+                }
+                println!(
+                    "MAP {project}: batteries in a switching core's zones (stand x side) {asked}: same {same}, changed {changed}, refused {refused}, gained {gained}, no way either {none}"
+                );
+                total_changed += changed;
+                total_refused += refused;
+            }
+        }
+        println!("ALL MAPS: changed {total_changed}, refused {total_refused}");
+    }
+
+    /// [OB2] The way-in search's cost a poll (CPU): every battery stand in an energy core's switching zones of a real map
+    /// (`SRP_ZONE_WAY_MAP`, default level_02/day_2), both sides, searched in the polls' slices of
+    /// [`crate::v026g::bots::plays::memo::WAY_POPS_A_POLL`] pops as the memo runs it; each slice timed (thread CPU, the median
+    /// of 5 runs of the whole search). Prints the slices, the pops, and µs a slice (mean, max) and a pop. Same command as
+    /// [`pit_ways_keep_off_the_lip_and_walk_back`] with `zone_way_slice_cost`.
+    #[test]
+    #[ignore = "a measurement; needs SRP_MAPDATA_DIR, SRP_GAME_DATA and the bench's grid cache"]
+    fn zone_way_slice_cost() {
+        let Some(dir) = crate::v026g::bots::tests::real_maps::dir() else {
+            eprintln!("skipping: SRP_MAPDATA_DIR is not set");
+            return;
+        };
+        let project = std::env::var("SRP_ZONE_WAY_MAP").unwrap_or_else(|_| "level_02/day_2".to_owned());
+        let tactics = real_tactics(&dir, &project);
+        let grid = &tactics.world.grid;
+        let budget = crate::v026g::bots::plays::memo::WAY_POPS_A_POLL;
+        let (mut slices, mut pops, mut total_us, mut max_us) = (0u64, 0u64, 0f64, 0f64);
+        for spawner in &tactics.world.map.battery_spawners {
+            let Some(stand) = tactics.stand_to_take(spawner.item).and_then(|s| grid.locate(s, 3.0)) else {
+                continue;
+            };
+            let Some(core) = core_of(&tactics, stand) else {
+                continue;
+            };
+            for side in [0, 1] {
+                // Each slice's thread CPU over 5 runs of the whole search; the median run's slices are kept.
+                let mut runs: Vec<(f64, Vec<f64>, u64)> = (0..5)
+                    .map(|_| {
+                        let mut search = WayInSearch::begin(&tactics, core, side, stand, WAY_WITHIN_M);
+                        let (mut times, mut popped) = (Vec::new(), 0u64);
+                        loop {
+                            let mut left = crate::v026g::bots::zone_search::PopBudget::Left(budget);
+                            let started = crate::v026g::bots::cpu_time::thread();
+                            let step = search.run(&tactics, core, &mut left);
+                            times.push((crate::v026g::bots::cpu_time::thread() - started).as_secs_f64() * 1e6);
+                            let crate::v026g::bots::zone_search::PopBudget::Left(rest) = left else { unreachable!() };
+                            popped += budget - rest;
+                            if matches!(step, WayStep::Done(_)) {
+                                break;
+                            }
+                        }
+                        (times.iter().sum::<f64>(), times, popped)
+                    })
+                    .collect();
+                runs.sort_by(|a, b| a.0.total_cmp(&b.0));
+                let (_, times, popped) = &runs[2];
+                slices += times.len() as u64;
+                pops += popped;
+                total_us += times.iter().sum::<f64>();
+                max_us = times.iter().copied().fold(max_us, f64::max);
+            }
+        }
+        println!(
+            "WAY SLICES {project}: {slices} slices of {budget} pops, {pops} pops, {:.0} µs a slice (max {max_us:.0}), {:.3} µs a pop",
+            total_us / slices.max(1) as f64,
+            total_us / pops.max(1) as f64
+        );
+    }
+
+    /// [OB2] School day_2's batteries in the fruit cloud's pit, both sides: the way in has no floor by a lip after its entry, and
+    /// every step is walked back out. The live matches of 2026-12-04 (647e3b91, 58a6ff4d): battery 8 lay 636 s and more, 36
+    /// stall lines, 21 of them at floors 56-68 of its 102-floor way, 20 of those with a lip guard line of the same bot in the
+    /// 2.5 s before. Before: battery 8's way ran 29.2 m with 11 lip, 18 near-lip and 14 near-fall floors along the pit's rim and
+    /// three steps the walk out does not make (two the client's walk tick does not walk, a 0.78 m riser); battery 7's 15.7 m
+    /// with 1 lip, 5 near-lip and 5 near-fall floors and one such step. Prints each way.
+    /// `SRP_MAPDATA_DIR=<maps> SRP_GAME_DATA=<db> SRP_BENCH_GRID_CACHE=<cache> SRP_BENCH_GRID_MEMO=use cargo test -p match-server
+    /// --release pit_ways -- --ignored --nocapture` (the grids of the bench's cache).
+    #[test]
+    #[ignore = "a measurement; needs SRP_MAPDATA_DIR, SRP_GAME_DATA and the bench's grid cache"]
+    fn pit_ways_keep_off_the_lip_and_walk_back() {
+        let Some(dir) = crate::v026g::bots::tests::real_maps::dir() else {
+            eprintln!("skipping: SRP_MAPDATA_DIR is not set");
+            return;
+        };
+        let tactics = real_tactics(&dir, "level_02/day_2");
+        let grid = &tactics.world.grid;
+        for (what, at) in [("battery 8", Vec3::new(22.4, 10.1, 97.5)), ("battery 7", Vec3::new(19.3, 14.0, 111.5))] {
+            let stand = grid.locate(tactics.stand_to_take(at).expect("a stand"), 3.0).expect("its floor");
+            let core = core_of(&tactics, stand).expect("in the fruit cloud's zones that switch");
+            for side in [0, 1] {
+                let way = way_in(&tactics, core, side, stand, WAY_WITHIN_M).expect("a way in");
+                let by_lip: Vec<usize> = (1..way.len()).filter(|&i| grid.is_lip(way[i]) || grid.near_lip(way[i])).collect();
+                let one_way: Vec<usize> = (1..way.len()).filter(|&i| !walked_both_ways(grid, way[i - 1], way[i])).collect();
+                println!("{what} side {side}: {} floors, {:.1} m, by a lip {by_lip:?}, one way {one_way:?}", way.len(), way_m(grid, &way));
+                assert!(by_lip.is_empty() && one_way.is_empty(), "{what} side {side}");
+            }
+        }
     }
 }

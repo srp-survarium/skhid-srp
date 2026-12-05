@@ -1,7 +1,8 @@
 //! [anomaly batteries] Collect's take of a battery whose stand lies in an energy core's zones that switch (level_02's fruit
 //! cloud: `switch_take`'s forecast). No crossing reaches such a stand (`collect::crossing_to` finds no dry floor in a line, and
 //! the routed crossing walks only zones on all match), so the take walks its own way: from the cheapest dry entry over walk
-//! links to the stand ([`switch_take::way_in`]), the stand, and the same way back out, by straight steps the play vouches for
+//! links to the stand ([`switch_take::way_in`]: priced as the routes price a walk, off a lip where there is room, every step one
+//! the straight walk makes both ways), the stand, and the same way back out, by straight steps the play vouches for
 //! (`Intent::straight` + `Intent::zone_ok`; no route, no way out of the zone walked for it meanwhile).
 //!
 //! The decision ([`decide`]), one event line each time it changes:
@@ -53,8 +54,16 @@ pub const HEADING_IN_M: f32 = 5.0;
 /// A body moving at least this fast, m/s, adds its rise (the client: a speed of 0.001 or more, `notify_actions_subscribers`;
 /// the view's velocity is a world's, so a little slack).
 const MOVING_MPS: f32 = 0.3;
-/// The way's next point the straight walk heads for, m along the way ahead of the body.
+/// The way's next point the straight walk heads for, m along the way ahead of the body: at most this far, and no nearer than
+/// [`NEAR_AHEAD_M`] where the line to a farther one passes a floor by a lip ([`walk_target`]).
 const AHEAD_M: f32 = 2.5;
+/// [OB2] The nearest the straight walk's point is, m along the way: past the walk's arrival (`Intent::within` 0.3 m), so a body
+/// short of it still walks.
+const NEAR_AHEAD_M: f32 = 0.75;
+/// [OB2] How often the line from the feet to the point is looked at for floors, m: half a floor cell (0.25 m).
+const CHORD_STEP_M: f32 = 0.125;
+/// [OB2] A point of that line has its floor this near it, m across (within the cell it lies in).
+const CHORD_FLOOR_M: f32 = 0.2;
 /// A walk on the way (in or out) has stalled when it made less than this share of its pace's way over [`STALL_WINDOW_MS`],
 /// or stayed on one floor of the way over [`STALL_LEG_MS`]: a straight walk has no stuck or pocket handling of its own
 /// (`Intent::straight`), so the take watches it.
@@ -352,7 +361,7 @@ pub fn decide(cx: &Ctx, at: Vec3, every: bool) -> Result<Plan, &'static str> {
     };
     let Some(way) = way else {
         let text = format!(
-            "{PREFIX}zone take battery at {} ({}): refused: no way in over walk links from a dry floor the side reaches",
+            "{PREFIX}zone take battery at {} ({}): refused: no way in over walk links walked both ways from a dry floor the side reaches",
             nav_log::at(at),
             core.name()
         );
@@ -402,7 +411,32 @@ impl Take {
             let text = line(cx, at, core, "begun", grid.position(plan.way[0]), switch_take::way_m(grid, &plan.way), plan.gait, 0, &plan.forecast);
             cx.lines.push(Kind::ZoneTake, None, text);
         }
+        #[cfg(test)]
+        counts::count(counts::BEGUN);
         Self { plan, phase: Phase::In, along: 0, checked: cx.now, start: cx.budget().reserve, watch: Watch::from(cx.now, 0, 0.0), begun: cx.now, pressed: None }
+    }
+}
+
+/// [OB2] The bench's counts of the takes (the route tally's `core_takes_*` keys): begun; stalled on the way in, and on the way out;
+/// out of the zones with the battery; out without it.
+#[cfg(test)]
+pub mod counts {
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    pub const BEGUN: usize = 0;
+    pub const STALLED_IN: usize = 1;
+    pub const STALLED_OUT: usize = 2;
+    pub const BROUGHT: usize = 3;
+    pub const OUT_EMPTY: usize = 4;
+
+    static COUNTS: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
+
+    pub fn count(kind: usize) {
+        COUNTS[kind].fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn counts() -> [u64; 5] {
+        std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
     }
 }
 
@@ -446,21 +480,48 @@ fn track(grid: &mapdata::WalkGrid, way: &[NodeId], along: usize, feet: Vec3, out
     best
 }
 
-/// The point [`AHEAD_M`] along `way` from floor `from`, toward its end (`out`: toward its start).
-fn ahead(grid: &mapdata::WalkGrid, way: &[NodeId], from: usize, out: bool) -> (usize, Vec3) {
-    let mut i = from;
-    let mut d = 0.0;
+/// [OB2] The point of `way` the straight walk from `feet` heads for, from floor `from` toward the way's end (`out`: toward its
+/// start): the farthest floor up to [`AHEAD_M`] along whose line from the feet keeps off the floors by a lip ([`chord_clear`]),
+/// down to the first [`NEAR_AHEAD_M`] along; the way's end where it is nearer. A point a fixed way ahead cut the way's turns: the
+/// line left the way's floors for those by the lip beside it, where the drive's lip guard holds a body walked by keys with no
+/// route (the way round an inner corner of a pit, `walk_target_keeps_the_walked_line_off_the_lip`).
+fn walk_target(grid: &mapdata::WalkGrid, way: &[NodeId], from: usize, out: bool, feet: Vec3) -> (usize, Vec3) {
+    let from = from.min(way.len() - 1);
+    let mut candidates = Vec::new();
+    let (mut i, mut d) = (from, 0.0);
     loop {
         let next = if out { i.checked_sub(1) } else { (i + 1 < way.len()).then_some(i + 1) };
-        let Some(next) = next else {
-            return (i, grid.position(way[i]));
-        };
+        let Some(next) = next else { break };
         d += (grid.position(way[next]) - grid.position(way[i])).length();
         i = next;
+        if d >= NEAR_AHEAD_M {
+            candidates.push(i);
+        }
         if d >= AHEAD_M {
-            return (i, grid.position(way[i]));
+            break;
         }
     }
+    let to = candidates.iter().rev().copied().find(|&j| chord_clear(grid, way, from, j, feet)).or(candidates.first().copied()).unwrap_or(i);
+    (to, grid.position(way[to]))
+}
+
+/// [OB2] Whether the line from `feet` to floor `to` of `way` keeps on the floors the way keeps to: every [`CHORD_STEP_M`] a floor
+/// within [`CHORD_FLOOR_M`] across, and the point is on the way's own track (within [`CHORD_FLOOR_M`] of one of its floors from
+/// `from` to `to`: a diagonal's points fall on cell corners, between a way floor and its neighbours), or its floor is not by a
+/// lip ([`mapdata::WalkGrid::is_lip`], [`mapdata::WalkGrid::near_lip`]), or the way's nearest floor is by a lip too (a way that
+/// runs along a lip, as from an entry on an edge, is walked along it; a line that leaves the way's floors for the lip is not).
+fn chord_clear(grid: &mapdata::WalkGrid, way: &[NodeId], from: usize, to: usize, feet: Vec3) -> bool {
+    let by_lip = |node: NodeId| grid.is_lip(node) || grid.near_lip(node);
+    let target = grid.position(way[to]);
+    let segment = &way[from.min(to)..=from.max(to)];
+    let n = (feet.distance_xz(target) / CHORD_STEP_M).ceil().max(1.0) as u32;
+    (1..n).all(|k| {
+        let point = feet + (target - feet) * (k as f32 / n as f32);
+        let nearest = segment.iter().copied().min_by(|&a, &b| grid.position(a).distance_xz(point).total_cmp(&grid.position(b).distance_xz(point)));
+        grid.locate(point, CHORD_FLOOR_M).is_some_and(|node| {
+            !by_lip(node) || nearest.is_some_and(|near| grid.position(near).distance_xz(point) <= CHORD_FLOOR_M || by_lip(near))
+        })
+    })
 }
 
 /// One step of a take under way (`collect::State::ZoneTake`).
@@ -499,19 +560,28 @@ pub fn step(take: &mut Take, target: TargetRef, cx: &Ctx) -> Next {
     if mps > 0.0
         && let Some(stall) = take.watch.stalled(cx.now, take.along, along_m, mps)
     {
-        // The stall's trace: the feet, the floor of the way and where the next straight step went.
+        // The stall's trace: the feet, the floor of the way and its step on (the two floors, for the builder track), and where
+        // the next straight step went.
+        let from = take.along.min(way.len() - 1);
+        let to = if out { from.saturating_sub(1) } else { (from + 1).min(way.len() - 1) };
         cx.lines.push(
             Kind::ZoneTake,
             None,
             format!(
-                "{PREFIX}zone take battery at {}: {stall}: feet {}, floor {} of {} ({along_m:.1} of {way_m:.1} m), heading for {}",
+                "{PREFIX}zone take battery at {}: {stall}: feet {}, floor {} of {} ({along_m:.1} of {way_m:.1} m), step #{} {} -> #{} {}, heading for {}",
                 nav_log::at(at),
                 nav_log::at(me),
                 take.along,
                 way.len(),
-                nav_log::at(ahead(grid, &way, take.along, out).1)
+                way[from],
+                nav_log::at(grid.position(way[from])),
+                way[to],
+                nav_log::at(grid.position(way[to])),
+                nav_log::at(walk_target(grid, &way, take.along, out, me).1)
             ),
         );
+        #[cfg(test)]
+        counts::count(if out { counts::STALLED_OUT } else { counts::STALLED_IN });
         if out {
             let f = forecast_out(cx, core, &way, take.along, 0.0);
             let what = format!("{stall} on the way out: handed to the motor; {}", loss_text(cx, take.start, take.plan.forecast.cost));
@@ -594,9 +664,11 @@ pub fn step(take: &mut Take, target: TargetRef, cx: &Ctx) -> Next {
                 let f = forecast_out(cx, core, &way, 0, 0.0);
                 let what = format!("out ({why}); {}", loss_text(cx, take.start, take.plan.forecast.cost));
                 cx.lines.push(Kind::ZoneTake, None, line(cx, at, core, &what, entry, way_m, take.plan.gait, 0, &f));
+                #[cfg(test)]
+                counts::count(if carrying { counts::BROUGHT } else { counts::OUT_EMPTY });
                 return if carrying { Next::Bring } else { Next::Step(Step::Failed(why)) };
             }
-            let (_, to) = ahead(grid, &way, take.along, true);
+            let (_, to) = walk_target(grid, &way, take.along, true, me);
             let pace = if carrying { Pace::Walk } else { Pace::Run };
             Next::Step(Step::Continue(Intent::to(to, pace).within(0.3).straight().zone_ok()))
         }
@@ -606,7 +678,7 @@ pub fn step(take: &mut Take, target: TargetRef, cx: &Ctx) -> Next {
                 return step(take, target, cx);
             }
             let to_stand = (grid.position(stand_node) - me).length();
-            let (_, to) = ahead(grid, &way, take.along, false);
+            let (_, to) = walk_target(grid, &way, take.along, false, me);
             if to_stand <= LAST_M {
                 let intent = Intent::to(to, Pace::Walk).within(0.3).straight().zone_ok().looking(Look::Use(at));
                 let intent = if take.pressed.is_none() { intent.pressing_use_on_meet(at) } else { intent.hold_fire() };
@@ -673,6 +745,53 @@ mod tests {
         }
         assert_eq!(why, Some("stalled: on one floor of the way over 2 s"));
     }
+    /// [OB2] The walked line keeps off the lip: on the L of ground over a pit (`switch_take`'s test field), from every floor of the
+    /// way in, both ways, the line from the feet to the point the walk heads for has every half cell a floor of the way or one
+    /// not by a lip. A point a fixed [`AHEAD_M`] on cut the inner corner (15, 30): its line passed floors by the pit's lip.
+    #[test]
+    fn walk_target_keeps_the_walked_line_off_the_lip() {
+        let tactics = crate::v026g::bots::switch_take::tests::clouded_over_a_pit(false);
+        let grid = &tactics.world.grid;
+        let stand = grid.locate(Vec3::new(20.0, 0.0, 31.5), 1.0).unwrap();
+        let core = switch_take::core_of(&tactics, stand).unwrap();
+        let way = switch_take::way_in(&tactics, core, 0, stand, switch_take::WAY_WITHIN_M).unwrap();
+        // The floors by the lip a line from floor `i` to floor `j` passes off the way's track: more than 0.2 m from the way's
+        // floors between them, and where the nearest of those is not by the lip.
+        let lip = |node: NodeId| grid.is_lip(node) || grid.near_lip(node);
+        let by_lip = |i: usize, j: usize| -> Vec<[f32; 3]> {
+            let (a, b) = (grid.position(way[i]), grid.position(way[j]));
+            let segment = &way[i.min(j)..=i.max(j)];
+            let n = (a.distance_xz(b) / 0.125).ceil().max(1.0) as u32;
+            (1..n)
+                .filter_map(|k| {
+                    let point = a + (b - a) * (k as f32 / n as f32);
+                    let nearest = segment.iter().copied().min_by(|&x, &y| grid.position(x).distance_xz(point).total_cmp(&grid.position(y).distance_xz(point)))?;
+                    grid.locate(point, 0.2).filter(|&node| lip(node) && grid.position(nearest).distance_xz(point) > 0.2 && !lip(nearest))
+                })
+                .map(|node| grid.position(node).to_array())
+                .collect()
+        };
+        // The point a fixed AHEAD_M on, as the walk headed for it before.
+        let fixed = |i: usize, out: bool| {
+            let (mut j, mut d) = (i, 0.0);
+            while d < AHEAD_M {
+                let Some(next) = (if out { j.checked_sub(1) } else { (j + 1 < way.len()).then_some(j + 1) }) else { break };
+                d += (grid.position(way[next]) - grid.position(way[j])).length();
+                j = next;
+            }
+            j
+        };
+        let cut = (0..way.len()).filter(|&i| !by_lip(i, fixed(i, false)).is_empty() || !by_lip(i, fixed(i, true)).is_empty()).count();
+        assert!(cut > 0, "the fixed point's line cut no lip: the field has no case");
+        for i in 0..way.len() {
+            for out in [false, true] {
+                let (j, _) = walk_target(grid, &way, i, out, grid.position(way[i]));
+                assert!(by_lip(i, j).is_empty(), "floor {i} out {out} -> {j}: {:?}", by_lip(i, j));
+                assert!(j != i || if out { i == 0 } else { i + 1 == way.len() }, "floor {i} out {out}: the walk heads nowhere");
+            }
+        }
+    }
+
     use crate::v026g::bots::plays::tests::Scenario;
     use crate::v026g::bots::tactics::Tactics;
     use crate::v026g::bots::view::Mode;

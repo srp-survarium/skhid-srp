@@ -184,6 +184,8 @@ fn topics(bodies: usize) -> Vec<Box<dyn RouteTopic>> {
         Box::new(turns::Turns::new(bodies)),
         Box::new(flights::Flights::new(bodies)),
         escape_floors(),
+        core_takes(),
+        Box::new(CoreBatteries::default()),
         open_walks(),
         Box::new(overlaps::Overlaps::default()),
         Box::new(corridors::Corridors::default()),

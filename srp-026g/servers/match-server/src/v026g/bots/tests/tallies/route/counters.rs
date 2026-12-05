@@ -1040,6 +1040,85 @@ pub(super) fn escape_floors() -> Box<dyn RouteTopic> {
     )
 }
 
+/// [OB2] The takes of batteries in an energy core's zones (`plays::zone_take::counts`): begun, stalled on the way in and on
+/// the way out, out of the zones with the battery and without it.
+pub(super) fn core_takes() -> Box<dyn RouteTopic> {
+    Delta::of(
+        || crate::v026g::bots::plays::zone_take::counts::counts().to_vec(),
+        |d, line| {
+            line.tail.push(format!(
+                "core_takes_begun {} core_takes_stalled_in {} core_takes_stalled_out {} core_takes_brought {} core_takes_out_empty {}",
+                d[0], d[1], d[2], d[3], d[4]
+            ))
+        },
+    )
+}
+
+/// [OB2] The batteries lying in an energy core's zones that switch (a stand the zone take's own test puts there:
+/// `Tactics::stand_to_take`, `switch_take::core_of`), from the worlds once a second: the seconds they lay, the longest one lie,
+/// those still lying at the end, and the pickups that ended a lie.
+#[derive(Default)]
+pub(super) struct CoreBatteries {
+    /// Each battery's lie in the zones: since when (the world's tick), none while it is not lying there.
+    since: Vec<Option<u32>>,
+    /// Whether a place (rounded to 0.25 m) lies in the zones, kept: a stand is searched once a place.
+    known: std::collections::HashMap<(i32, i32, i32), bool>,
+    lying_ms: u64,
+    longest_ms: u32,
+    picked: u32,
+    at_end: u32,
+}
+
+impl RouteTopic for CoreBatteries {
+    fn world(&mut self, _run: &RouteRun, game: &Game, bots: &Bots) {
+        let Some(tactics) = bots.tactics.as_ref() else {
+            return;
+        };
+        self.since.resize(game.batteries.len(), None);
+        for (i, lying) in game.batteries.iter().enumerate() {
+            let in_core = match *lying {
+                Lying::Free(at, _) => *self.known.entry(((at.x * 4.0) as i32, (at.y * 4.0) as i32, (at.z * 4.0) as i32)).or_insert_with(|| {
+                    tactics
+                        .stand_to_take(at)
+                        .and_then(|stand| tactics.world.grid.locate(stand, 3.0))
+                        .is_some_and(|node| crate::v026g::bots::switch_take::core_of(tactics, node).is_some())
+                }),
+                Lying::Carried(_) | Lying::Home(_) => false,
+            };
+            match (in_core, self.since[i]) {
+                (true, None) => self.since[i] = Some(game.tick),
+                (false, Some(from)) => {
+                    let ms = game.tick.saturating_sub(from);
+                    self.lying_ms += u64::from(ms);
+                    self.longest_ms = self.longest_ms.max(ms);
+                    self.picked += u32::from(matches!(*lying, Lying::Carried(_)));
+                    self.since[i] = None;
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn finish(&mut self, game: &Game) {
+        for from in self.since.iter_mut().filter_map(Option::take) {
+            let ms = game.tick.saturating_sub(from);
+            self.lying_ms += u64::from(ms);
+            self.longest_ms = self.longest_ms.max(ms);
+            self.at_end += 1;
+        }
+    }
+
+    fn line(&mut self, _run: &RouteRun, line: &mut Line) {
+        line.tail.push(format!(
+            "core_batteries_lying_s {:.0} core_battery_longest_s {:.0} core_batteries_picked {} core_batteries_lying_at_end {}",
+            self.lying_ms as f64 / 1000.0,
+            f64::from(self.longest_ms) / 1000.0,
+            self.picked,
+            self.at_end
+        ));
+    }
+}
+
 /// Bodies locked by a hard fall and the worlds the stuck watch kept quiet for them (`stuck::fall_locks`).
 pub(super) fn fall_locks() -> Box<dyn RouteTopic> {
     Delta::of(
