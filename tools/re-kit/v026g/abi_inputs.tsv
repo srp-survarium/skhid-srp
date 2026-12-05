@@ -7579,3 +7579,7 @@ va	name	location	role	basis
 0x002e4380	survarium::weapon::time_driver	ECX	the item (a weapon)	observed
 0x002e4380	survarium::weapon::time_driver	entry ESP+4	the out pair (8 bytes)	observed
 0x002e4380	survarium::weapon::time_driver	entry ESP+8	the driver's index (u8: role - 1)	observed
+0x0036b5d0	vostok::particle::particle_action_turbulence::update	ECX	this: the turbulence action (magnitude +18h, min +1Ch, attenuation +20h, frequency +24h, octaves +28h, ratios +2Ch, domain +38h, noise kind +120h)	observed
+0x0036b5d0	vostok::particle::particle_action_turbulence::update	ESP+4	the emitter instance (unread)	observed
+0x0036b5d0	vostok::particle::particle_action_turbulence::update	ESP+8	the particle (position +2Ch written; lifetime +150h, duration +154h, seed +174h read)	observed
+0x0036b5d0	vostok::particle::particle_action_turbulence::update	ESP+12	the time delta (float), the push's factor	observed
