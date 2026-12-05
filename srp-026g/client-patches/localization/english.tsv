@@ -4095,6 +4095,21 @@ st_srp_hud_mute_hide	Hide chat
 st_srp_hud_mute_mask	Show chat as <muted>
 st_srp_hud_mute_not_sent	Not sent
 st_srp_hud_muted	Chat muted
+st_srp_hud_perf_cpu	CPU: render %1$s%, game %2$s%
+st_srp_hud_perf_frame	%1$s FPS, %2$s ms, worst frame %3$s ms
+st_srp_hud_perf_gpu	Waiting: GPU %1$s%, Present %2$s%
+st_srp_hud_perf_limit_cap	Limit: frame rate limit
+st_srp_hud_perf_limit_game	Limit: CPU (game thread)
+st_srp_hud_perf_limit_gpu	Limit: GPU
+st_srp_hud_perf_limit_gpu_vsync	Limit: GPU or vertical sync
+st_srp_hud_perf_limit_memory	Limit: video memory full
+st_srp_hud_perf_limit_none	Limit: none found
+st_srp_hud_perf_limit_outside	Limit: a frame limit or vsync outside the game
+st_srp_hud_perf_limit_render	Limit: CPU (render thread)
+st_srp_hud_perf_limit_vsync	Limit: vertical sync
+st_srp_hud_perf_memory	Video memory: %1$s/%2$s GB
+st_srp_hud_perf_ms	%1$s ms
+st_srp_hud_perf_worst	Worst in %3$s s: %1$s FPS, frame %2$s ms
 st_srp_hud_unmute	Unmute chat
 st_srp_hud_unmuted	Chat unmuted
 st_srp_hud_voice_mute	Mute voice
@@ -4289,6 +4304,7 @@ st_srp_muzzle_slot	Muzzle device
 st_srp_no_muzzle_flash	No muzzle flash
 st_srp_optics	Optics
 st_srp_options_hud	HUD:
+st_srp_perf_readout_option	Performance readout
 st_srp_pierce_brick	Brick, steel
 st_srp_pierce_car	Car
 st_srp_pierce_concrete	Concrete

@@ -66,6 +66,26 @@ lobby server's `prediction_tests`, the session rules' tests.
   order they were made, each with its own mark. A buy the server refused (no new item) drops the
   requests held for its item, and their guesses with it. The ammo panel's rows name a stack the
   movie bought by guess as item 0 (the server takes a stack by its dict id then).
+- **Guessed ids never sent:** a guessed id never leaves the movie. Every exe call that names
+  the account's items goes through one place: the panel's relocate function and the sale
+  (`LocalPlayerProfile`), and every other one through `LocalPlayerProfile.itemCall`, whose table
+  `ITEM_ARGS` names the calls and which arguments are item ids (the results screen's
+  `use_drop_card`, the upgrade window's, rerolls, donor upgrades, the form switch, Sell
+  duplicates; `scripts/lobby-prediction/check.sh` fails on one made with
+  `ExternalInterface.call`). Each goes through `Guesses.guess`: a guessed id named already
+  (kept for the movie's life: a window opened on the item before the answer still has it) is
+  sent as the server's; one whose buy waits holds the request until that answer (sent then; a
+  call alone, with no mark of its own); one whose buy made no item, or was waiting at a reset
+  (`K1;0`), is never sent. The order kept is that of the requests held for the same buy: a
+  request naming no item still unnamed goes out at once, before ones held earlier (two
+  requests on the same slot or window within one round trip, one on a just-bought item and one
+  on an owned one, may reach the server in the other order). A caller that waits for its call
+  (`itemCallTold`: the results screen's card) is told when it goes out and when it never will,
+  and leaves its waiting state then. Rev84 had it for moves and sales only: the
+  results screen's card bought from its slot (`cardBought`) came at once with a guessed id, and
+  the screen used it at once, so the server refused `46 03` (a card the account does not have:
+  logged as an id the lobby guessed). The buy itself was made: the player kept the card, and the
+  slot greyed for that match.
 - **The mark:** right after a guessed request the movie asks `3B` at 2 097 500 000. The server
   takes a client's requests in the order sent, so its answer, one `91` row `K1;1`, comes after the
   request's pushes or its `84` (all on the lobby's ordered channel). The mark is the movie's own
@@ -76,6 +96,50 @@ lobby server's `prediction_tests`, the session rules' tests.
   such a push may hold some of the waiting requests already, and a buy or a sale made again on it
   would show twice. A push that comes while guesses wait is kept and shown at the next answer. A
   burst of clicks never shows an older state in between.
+- **One item, one item's work** (the owner, 2026-12-05: "1-2 frame freezes" when changing a
+  modifier or upgrading). The exe hands the movie the whole inventory (`setup_inventory_data`,
+  `fill_inventory_contents` 0x288520) after a modification's offer (`83 46 07`), its choice
+  (`83 46 08`) and an upgrade (`83 46 09`) as well as at the server's `89`. Each change touched
+  one item or none (the offer changes only the item's `reroll_time`, which srp keeps at 0), but
+  the movie rebuilt every item: its texts (`InventoryList.updateItem`: the tooltip, each
+  modifier's lines), the list (filtered, sorted, a new data provider), the search words and the
+  duplicates. In Ruffle with 300 items that each have two modifiers, this took about 40 ms a time:
+  once at a Change (at its answer since rev84, at the offer before) and again at the choice. Now:
+  - an inventory equal to the one drawn last (`Guesses.same`: every field the exe gives, the
+    movie's own additions to its entries left out) is not drawn again (`LocalPlayerProfile.drawParts`),
+    whether it came from the exe, the server or a guess its answer confirms;
+  - one that differs rebuilds only the items whose entry changed (`InventoryList.setupInventoryData`
+    keeps each item's last entry); the list, the search words and the duplicates are still made
+    for the whole inventory then (in Ruffle, about 15 ms of the 40 at 300 items);
+  - an item drawn alone (`update_inventory_item`) is rebuilt at the next whole inventory.
+
+  `scripts/lobby-prediction/check.sh` counts the items rebuilt for a Change (the offer, the
+  answer, the choice): rev84's movie rebuilt all 40 each time; now none for the offer and one for
+  the choice.
+
+  Patch 294 (`client-patches/README.md`) stops the exe from building and sending the whole
+  inventory after those three answers:
+  - the offer sends nothing;
+  - the choice sends its item alone (`update_inventory_item`), or the whole inventory when that
+    item is attached to another;
+  - the upgrade sends nothing when the movie showed its result at once (`craft_item`'s fourth
+    argument), because srp's `89` follows it. When the movie could not show it, the upgrade sends
+    the whole inventory, as before.
+
+  The exe's one item goes through the guesses as a whole inventory does
+  (`LocalPlayerProfile.fillInventoryItem`): the server's state is updated (one array while no push
+  waits, so the next answer finds nothing changed), the guesses are laid over it, and the item is
+  drawn as shown when only it differs from what was drawn. A choice (its guess and mark, the exe's
+  item, the answer) therefore rebuilds the item once and never remakes the list. The movie's
+  one-item path (`InventoryList.updateInventoryItem`) remakes the list only when the
+  item's place in it can differ: what it is sorted and filtered by changed, or a search, the craft's
+  donors or a given list picks what is shown. Otherwise it redraws the item's tile. It remakes the
+  search words when the item's bonus kinds changed, and the duplicates button follows the item. An
+  item the list lacks is drawn with the whole inventory. A guessed donor upgrade and the server's
+  `89` that confirms it compare equal (the exe's floats within their precision), so the answer
+  draws nothing again. `SKHID_LOBBY_TIMING=on` logs each lobby movie call's time in
+  `srp_patches.log`: the whole inventory's build and its movie handler, one item's, and any other
+  call of 1 ms or more.
 - **Reset:** every lobby sign-in (a first one or a reconnect) ends with `K1;0`: the movie drops
   every guess (held ones too) and shows the server's state. Nothing is reset by time.
 - **Presets:** the presets list is asked again for the server's kit only, not for a guess.

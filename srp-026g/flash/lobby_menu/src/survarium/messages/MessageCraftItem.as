@@ -3,7 +3,7 @@ package survarium.messages
    import flash.display.MovieClip;
    import flash.events.Event;
    import flash.events.MouseEvent;
-   import flash.external.ExternalInterface;
+   import survarium.player.LocalPlayerProfile;
    import flash.text.TextField;
    import flash.utils.getDefinitionByName;
    import scaleform.clik.events.ButtonEvent;
@@ -487,10 +487,11 @@ package survarium.messages
          trace("onMessageAccept",this.dragItemSlot1.data,this.dragItemSlot2.data);
          if(this.dragItemSlot1.data && this.dragItemSlot2.data && !this.dragItemSlot3.visible)
          {
-            ExternalInterface.call("craft_item",this.dragItemSlot1.data.itemId,this.dragItemSlot2.data.itemId,uint(MoneyType.REGULAR));
-            trace("craft_item",this.dragItemSlot1.data.itemId,this.dragItemSlot2.data.itemId);
             var main:ItemData = this.dragItemSlot1.data as ItemData;
             var offers:Array = RerollPreview.upgrade(main);
+            // the fourth argument tells the exe whether the result is shown at once (patch 294): if not,
+            // its answer (83 46 09) gives the movie the whole inventory, as the stock game does
+            LocalPlayerProfile.itemCall("craft_item",this.dragItemSlot1.data.itemId,this.dragItemSlot2.data.itemId,uint(MoneyType.REGULAR),uint(offers ? 1 : 0));
             if(offers)
             {
                var result:ItemData = main.clone();

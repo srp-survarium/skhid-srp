@@ -37,6 +37,7 @@ engine_mouse_ray	0x26d130	ESI:menu EDI:direction ESP+4:eye	void engine_mouse_ray
 engine_accept_decal_edit	0x263950	ESI:lobby_character ESP+4:host ESP+8:decal	void engine_accept_decal_edit(void *character, unsigned int host, unsigned int decal)	thunk	
 engine_send_apply_decal	0x270950	ESP+4:lobby_client ESP+8:kit ESP+12:host ESP+16:cosmetic ESP+20:low ESP+24:high	void engine_send_apply_decal(struct lobby_client *client, unsigned int kit, unsigned int host, unsigned int cosmetic, unsigned int low, unsigned int high)	thunk	
 engine_copy_account_items	0x270320	ESI:lobby_client	void engine_copy_account_items(struct lobby_client *client)	thunk	
+engine_update_inventory_item	0x287cc0	ESI:record ESP+4:menu ESP+8:is_attached_to	void engine_update_inventory_item(struct item_record *record, struct lobby_menu *menu, unsigned int host)	thunk	
 engine_cc_bool	0x01ddb0	EAX:object ESP+4:name ESP+8:value ESP+12:saved ESP+16:kind	void engine_cc_bool(struct cc_bool *object, const char *name, unsigned char *value, unsigned int saved, unsigned int kind)	thunk	
 engine_binded_action	0x207d50	EAX:binder EDI:kinds ESI:key ESP+4:toggle	unsigned int engine_binded_action(const struct key_binder *binder, unsigned int kinds, unsigned int key, unsigned int *toggle)	thunk	
 engine_action_present	0x242460	ESP+4:receiver ESP+8:identifier ESP+12:state	unsigned char engine_action_present(struct player_input_handler *handler, unsigned int action, unsigned int *state)	stdcall	handler: InputHandler, action: Action, state: Out<u32> -> bool
@@ -468,3 +469,12 @@ engine_weapon_register_animations	0x2df720	ECX:weapon ESP+4:registry	void engine
 engine_animation_vector_append	0x2ef410	ESI:vector ESP+4:entry	void engine_animation_vector_append(void *vector, void *entry)	thunk
 engine_animation_entry_less	0x2ef060	ESP+4:first EDI:second	unsigned char engine_animation_entry_less(void *first, void *second)	thunk
 arms_race_append_animations	-	-	void arms_race_append_animations(struct animations_registry *registry)	arena
+engine_get_thread_times	-	-	unsigned int engine_get_thread_times(void *thread, void *creation, void *exit, void *kernel, void *user)	dynamic	
+engine_open_thread	-	-	void *engine_open_thread(unsigned int access, unsigned int inherit, unsigned int thread)	dynamic	
+engine_swap_chain_get_device	IDXGISwapChain+0x1c	-	unsigned int engine_swap_chain_get_device(struct swap_chain *chain, const void *iid, void **device)	com	
+engine_dxgi_device_get_adapter	IDXGIDevice+0x1c	-	unsigned int engine_dxgi_device_get_adapter(void *device, void **adapter)	com	
+engine_adapter3_query_video_memory_info	IDXGIAdapter3+0x38	-	unsigned int engine_adapter3_query_video_memory_info(void *adapter, unsigned int node, unsigned int group, void *info)	com	
+engine_dxgi_release	IUnknown+0x8	-	unsigned int engine_dxgi_release(void *object)	com	
+engine_dxgi_get_parent	IDXGIObject+0x18	-	unsigned int engine_dxgi_get_parent(struct swap_chain *object, const void *iid, void **parent)	com	
+engine_item_weight_driver	survarium::item+0x8c	ECX:item ESP+4:out ESP+8:index	unsigned int *engine_item_weight_driver(struct item *item, unsigned int *out, unsigned int index)	virtual	
+engine_item_time_driver	survarium::item+0x90	ECX:item ESP+4:out ESP+8:index	unsigned int *engine_item_time_driver(struct item *item, unsigned int *out, unsigned int index)	virtual	

@@ -249,7 +249,8 @@ PROGRAM_START=4d5a
 # shellcheck disable=SC2034 # CHECKED: the callers read it
 check_patch_url() {
     local url=$1 sha=$2 size=$3 dir=$4 full=${5:-} out head status type total got start=${URL_START:-$PATCH_START}
-    out=$dir/url-check.$$ head=$dir/url-check.$$.head
+    # (several at once: release.sh's preflight)
+    out=$dir/url-check.$BASHPID head=$dir/url-check.$BASHPID.head
     URL_PROBLEM='' CHECKED=''
     if [[ -n $GAME_ROW && $sha == "$(cut -d' ' -f2 <<<"$GAME_ROW")" ]]; then start=$SEVENZIP_START; fi
     if [[ $full == quick ]] || { [[ -z $full ]] && grep -qxF -- "$sha $size $url" "$URL_CACHE" 2>/dev/null; }; then
@@ -308,8 +309,13 @@ check_patch_url() {
     fi
     [[ -z $URL_PROBLEM ]] || return 1
     CHECKED='downloaded whole'
-    if ! grep -qxF -- "$sha $size $url" "$URL_CACHE" 2>/dev/null; then
-        { mkdir -p "${URL_CACHE%/*}" && printf '%s %s %s\n' "$sha" "$size" "$url" >>"$URL_CACHE"; } 2>/dev/null || true
+    remember_url "$sha" "$size" "$url"
+}
+# <sha256> <size> <url>: the URL gave that file whole (200, its size and
+# sha256), written into URL_CACHE: later checks ask it for its first bytes.
+remember_url() {
+    if ! grep -qxF -- "$1 $2 $3" "$URL_CACHE" 2>/dev/null; then
+        { mkdir -p "${URL_CACHE%/*}" && printf '%s %s %s\n' "$1" "$2" "$3" >>"$URL_CACHE"; } 2>/dev/null || true
     fi
 }
 
@@ -436,6 +442,62 @@ bot_maps_built_check() {
     return "$bad"
 }
 
+# [--no-bot-data] The offered maps (the bots' data list's .mapdata rows) whose
+# built files the target's volume (RUN_VOLUME_DIR, inspect_target) lacks by
+# the keys this checkout's srp-build-maps computes with the server data the
+# release ships: the maps Player vs Bots is off on after the swap, as the
+# server builds nothing at load (SRP_BOT_MAPS_BUILD_AT_LOAD unset: a map
+# without its files is not offered). The keys need each map's .mapdata as the
+# volume has it: <maps>/<name>.mapdata (the bots' data folder's) is compared
+# with the volume's by sha256 first; a map whose copy is not there or differs
+# could not be checked and counts as off. One line a map off (or not
+# checked); fails when there is one. <bin> <maps folder> <server data> <log>.
+pvb_volume_check() {
+    local bin=$1 maps=$2 data=$3 log=$4 path project rest name names there file sha i
+    local projects=() files=() bad=0 readable=() missing=()
+    [[ -f $data ]] || { say "the server data $data: no such file"; return 1; }
+    for path in "${BD_PATH[@]}"; do
+        [[ $path =~ ^mapdata/(level_[0-9a-z]+)_([a-z]+_[0-9]+)\.mapdata$ ]] || continue
+        projects+=("${BASH_REMATCH[1]}/${BASH_REMATCH[2]}") files+=("$path")
+    done
+    ((${#projects[@]})) || { say "no offered map in release/bot-data.tsv"; return 1; }
+    # shellcheck disable=SC2016 # the host's shell expands it
+    there=$(on_target "cd $(q "$RUN_VOLUME_DIR") || exit 3; for p in $(printf '%q ' "${files[@]}"); do if test -f \"\$p\"; then echo \"sha \$p \$(nice -n 19 sha256sum < \"\$p\" | cut -d' ' -f1)\"; fi; done; ls -1 mapdata/built 2>/dev/null | sed 's/^/built /'" 2>/dev/null) || {
+        say "the $TARGET volume ($RUN_VOLUME_DIR) could not be read"
+        return 1
+    }
+    for i in "${!files[@]}"; do
+        file=$maps/${files[i]#mapdata/}
+        sha=$(grep -m1 -- "^sha ${files[i]} " <<<"$there" || true)
+        sha=${sha##* }
+        if [[ -z $sha ]]; then
+            say "${projects[i]}: OFF after the swap: the volume has no ${files[i]} (or it could not be read)"
+            bad=1
+        elif [[ ! -f $file || $(sha256_of "$file") != "$sha" ]]; then
+            say "${projects[i]}: NOT CHECKED, count it OFF: $file is not the volume's ${files[i]} (its keys need the map file the server reads)"
+            bad=1
+        else
+            readable+=("${projects[i]}")
+        fi
+    done
+    ((${#readable[@]})) || return 1
+    names=$(SRP_GAME_DATA=$data "$bin" --files "$maps" "${readable[@]}" 2>"$log") || {
+        say "srp-build-maps --files failed: $(tail -n 2 "$log" | tr '\n' ' ')"
+        return 1
+    }
+    while IFS=$'\t' read -r project rest; do
+        missing=()
+        for name in $rest; do
+            grep -qxF -- "built $name" <<<"$there" || missing+=("mapdata/built/$name")
+        done
+        if ((${#missing[@]})); then
+            say "$project: OFF after the swap: the volume lacks ${missing[*]} (this release's keys: its grid, sight and tactics rules, the map file and the server data's fastest bot)"
+            bad=1
+        fi
+    done <<<"$names"
+    return "$bad"
+}
+
 # The server's image (srp-026g/Dockerfile) built here from <src>, main's
 # srp-026g source, into <out>: a zstd docker-archive tagged $IMAGE, which
 # the host's `docker load` takes, so the live host (one core, the running
@@ -502,7 +564,8 @@ client_patches_python() {
 }
 
 # The exe patches' self-test (srp-026g/client-patches/selftest_026g.py) of
-# the checkout <src> on the original exe <exe>, its output into <log>, its
+# the checkout <src> on the original exe <exe>, its output into <log> (-:
+# this output, as release.sh's background part has it), its
 # builds into <scratch>: its Linux part (imagehlp's checksum and the
 # certificate's read, test_windows, are Windows' own), in that checkout's
 # dev shell with nixpkgs' Python unicorn, at nice 10: nothing of this
@@ -510,8 +573,12 @@ client_patches_python() {
 # release/test.sh: $SKHID_SELFTEST_BIN <src> <exe> instead.
 run_selftest() {
     local src=$1 exe=$2 log=$3 scratch=$4
+    if [[ $log != - ]]; then
+        run_selftest "$src" "$exe" - "$scratch" >"$log" 2>&1
+        return
+    fi
     if [[ -n ${SKHID_SELFTEST_BIN:-} ]]; then
-        "$SKHID_SELFTEST_BIN" "$src" "$exe" >"$log" 2>&1
+        "$SKHID_SELFTEST_BIN" "$src" "$exe" 2>&1
         return
     fi
     # shellcheck disable=SC2016 # the dev shell's bash expands them
@@ -519,8 +586,7 @@ run_selftest() {
         py=$(python3 -c "import sys; print(f\"python{sys.version_info.major}.{sys.version_info.minor}\")")
         unicorn=$(nix build --no-link --print-out-paths --inputs-from "$1" nixpkgs#python3Packages.unicorn | head -n 1)
         PYTHONPATH=$unicorn/lib/$py/site-packages exec python3 -u -c \
-            "import selftest_026g as st; st.test_windows = lambda *a, **k: None; st.main()" "$2"' - "$src/srp-026g" "$exe") \
-        >"$log" 2>&1
+            "import selftest_026g as st; st.test_windows = lambda *a, **k: None; st.main()" "$2"' - "$src/srp-026g" "$exe") 2>&1
 }
 
 # `<sha256> <name>` of every file entry of a ZIP, in name order. (Python's
@@ -782,10 +848,9 @@ list_game_json() {
 # ($XDG_CACHE_HOME), each checked by its size and sha256 there (cached_sha256), else
 # downloaded there from the patches server (200, the row's size and
 # sha256), never from a mirror's quota. Sets PATCH_CACHE to that folder.
-PATCH_CACHE=''
+PATCH_CACHE=${XDG_CACHE_HOME:-$HOME/.cache}/skhid-release/patches
 cache_patches() {
-    local name sha size urls file url status
-    PATCH_CACHE=${XDG_CACHE_HOME:-$HOME/.cache}/skhid-release/patches
+    local name sha size urls file url status part
     mkdir -p "$PATCH_CACHE"
     while read -r name sha size urls; do
         [[ -n $name ]] || continue
@@ -795,12 +860,15 @@ cache_patches() {
             continue
         fi
         url=$PATCHES_URL/$name
+        # A part of its own: build-server-db and build-torrent run at once
+        # (release.sh).
+        part=$file.part.$BASHPID
         say "$name: downloading $url ($size bytes)"
-        status=$(http_get "$url" "$file.part")
-        [[ $status == 200 ]] || die "GET $url answered $status, not 200 (in $PATCH_LIST)"
-        [[ $(size_of "$file.part") == "$size" && $(sha256_of "$file.part") == "$sha" ]] ||
-            die "GET $url did not give the $size bytes of sha256 $sha that $PATCH_LIST names"
-        mv "$file.part" "$file"
+        status=$(http_get "$url" "$part")
+        [[ $status == 200 ]] || { rm -f "$part"; die "GET $url answered $status, not 200 (in $PATCH_LIST)"; }
+        [[ $(size_of "$part") == "$size" && $(sha256_of "$part") == "$sha" ]] ||
+            { rm -f "$part"; die "GET $url did not give the $size bytes of sha256 $sha that $PATCH_LIST names"; }
+        mv "$part" "$file"
     done <<<"$LIST"
 }
 
@@ -1096,11 +1164,22 @@ stage_upload() {
     if ((!DRY_RUN)); then
         there=$(on_target "sha256sum < $REL_DIR/$name.part")
         [[ ${there%% *} == "$sha" ]] || die "$REL/$name.part has sha256 ${there%% *} on the host, not $sha"
-        say "$REL/$name: sha256 $sha, as here"
     else
         say "[dry run] then: sha256sum < $REL_DIR/$name.part must be $sha"
     fi
     write_on live "cd $REL_DIR && chmod 644 $name.part && mv $name.part $name && sha256sum $name >> new.sha"
+    ((DRY_RUN)) || say "$REL/$name: sha256 $sha, as here"
+}
+
+# Uploads <file> into the release folder as it is (the server's source and
+# image: the swap reads them there), its sha256 checked there.
+stage_file() {
+    local file=$1 there
+    write_on live "cat > $REL_DIR/${file##*/}" "$file"
+    ((!DRY_RUN)) || return 0
+    there=$(on_target "sha256sum < $REL_DIR/${file##*/}")
+    [[ ${there%% *} == "$(sha256_of "$file")" ]] || die "$REL/${file##*/} has sha256 ${there%% *} on the host, not the one here"
+    say "$REL/${file##*/}: sha256 ${there%% *}, as here"
 }
 
 # A stop before the swap: the staged files go (the folder stays, with its
@@ -1343,10 +1422,10 @@ stage_bot_data() {
         fi
         write_on live "cd $REL_DIR/bot-data && chmod 644 $(q "$path").part && mv $(q "$path").part $(q "$path") && echo '$sha  bot-data/$path' >> $REL_DIR/new.sha"
     done
-    ((DRY_RUN)) || say "$REL/bot-data: ${#BD_TODO[@]} file(s), sha256 as listed"
     write_on live "cat > $REL_DIR/bot-data.list" "$list"
     rm -f "$list"
     write_on live "cat > $REL_DIR/bot-data.sh" "$(dirname "${BASH_SOURCE[0]}")/host-bot-data.sh"
+    ((DRY_RUN)) || say "$REL/bot-data: ${#BD_TODO[@]} file(s), sha256 as listed"
 }
 
 # The command that keeps the old files in the folder: their sha256sum,

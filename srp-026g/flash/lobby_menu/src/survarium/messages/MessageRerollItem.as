@@ -5,7 +5,6 @@ package survarium.messages
    import flash.geom.Rectangle;
    import flash.events.Event;
    import flash.events.MouseEvent;
-   import flash.external.ExternalInterface;
    import flash.text.TextField;
    import flash.utils.getDefinitionByName;
    import scaleform.clik.controls.Button;
@@ -520,7 +519,7 @@ package survarium.messages
             trace("reroll_item_modifier",uint(_data.itemId),uint(modifierIndex));
             var old:uint = this.modifiersList.dataProvider[modifierIndex].id;
             this._preview = RerollPreview.reroll(_data,old);
-            ExternalInterface.call("reroll_item_modifier",_itemId,modifierArgument(old,modifierIndex),uint(MoneyType.REGULAR));
+            LocalPlayerProfile.itemCall("reroll_item_modifier",_itemId,modifierArgument(old,modifierIndex),uint(MoneyType.REGULAR));
             closable = false;
             if(this._preview)
             {
@@ -549,7 +548,7 @@ package survarium.messages
          var slot:int = this.modifiersList.selectedIndex;
          if(slot < 0 || !this._preview) return;
          var old:uint = this.modifiersList.dataProvider[slot].id;
-         ExternalInterface.call("modifier_choosed",_itemId,modifierArgument(old,slot),uint(index));
+         LocalPlayerProfile.itemCall("modifier_choosed",_itemId,modifierArgument(old,slot),uint(index));
          var cursor:Object = RerollPreview.state(_itemId);
          if(!cursor || !old)
          {

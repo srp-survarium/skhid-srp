@@ -193,6 +193,8 @@ pub mod shadow_cache_kept;
 pub mod god_rays_once;
 // patch 224: the sky's forward stage copies the scene only when it draws something
 pub mod forward_sky_copy;
+// patch 291: with temporal anti-aliasing the copy_rewrite pass draws straight into the TAA's input (no copy)
+pub mod taa_input_direct;
 // patch 228: the crouch states' speeds by the kit's crouch-walk speed; movement while aiming counted
 pub mod movement_bonuses;
 // patch 229: srp's own player modifiers beside the game's 68, counted for a kit as its items' are
@@ -269,3 +271,6 @@ pub mod borderless;
 // patch 276: the lobby movie's srp_switch_form is srp's 46 0B, an item's form switched
 pub mod switch_form;
 pub mod item_roll;
+pub mod lobby_inventory;
+// patch 285: the performance readout: what limits the frame rate, on the match hud (Settings, "Performance readout")
+pub mod perf_readout;

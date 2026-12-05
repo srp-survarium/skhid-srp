@@ -67,6 +67,30 @@ One replayed match, 16 bodies, 220,994 steps:
   not down, 25 where the saved game has the sprint flag set and the replay had not). The reload, aim and grenade
   windows are assumed lengths (the longest stock times; a recording does not hold the weapon's state): upper bounds.
 
+## After the sprint: the first shot waits for the sprint clip
+
+A sprint ends at the FIRE press itself (`sprint_predicate` above), but the gun fires only once the body's sprint clip has
+ended for it:
+
+- `fire_pred` 0x2E3CB0 (and the grenade's `throw_grenade_pred` 0x2E4090, the hide 0x2E3B80) needs the weapon's
+  `m_sprint_animation_to_wait_for` (+5ECh) at 6, none. The sprint state's `selected_animations` 0x3364F0 sets it at
+  every selection to the sprint clip's index (0 forward, 2 right, 4 left: `sprint_hud` / `sprint` of the
+  `user_animations`, the body's 18-frame `3rd_view/sprint/sprint*` clips, rifles' and pistols' alike), and the sprint
+  landing 0x343CCA does the same (`set_sprint_animation_to_wait_for` 0x2E0D00).
+- It goes back to 6 only in `on_sprint_animation_ended` 0x2E25C0: an event on the animation player's channel named
+  "\x03" for that very clip. That channel is fed the lexemes' end events (type 2, `time_event_animation_lexeme_ended`,
+  0x3A1882..0x3A19AA): the sprint clip leaving the mixing tree once the next state's gait lexeme has faded it out, over
+  the stand and crouch states' linear interpolator, 0.3 s (0x921804).
+- So the time from the press to the first shot is the sprint clip's fade-out: at most 300 ms, the same for every gun
+  (no weapon value takes part). Counted on 45 saved worlds of recorded local and live matches 0 to 350 ms after a
+  sprint key went up (`m_sprint_animation_to_wait_for` read by srp-validate, the time from the recordings' accepted
+  inputs): still waiting in 19 of 28 worlds 0-250 ms after, in 1 of 13 at 300-350 ms (a sprint again), never later;
+  every world in the sprint state waits (242 of 242). Waits shorter than 300 ms happen (9 of 28): what ends them early
+  is not read (another event on "\x03", or the clip leaving the tree sooner).
+- Shorter would take exe code: a clip or config edit cannot reach it without changing the 0.3 s blend of every gait
+  change (the movement's own blend, which moves bodies), and a timer of the weapon's own is state a world would have to
+  carry (a late joiner and a resync must release at the same millisecond).
+
 ## Not read
 
 The jump state's `is_ready_for_transition` 0x337330 (when a landing lets the sprint resume); where the client

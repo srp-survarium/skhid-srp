@@ -41,6 +41,8 @@ package
 
       private static const ROUNDS:int = 9004;
 
+      private static const CARD:int = 9005;
+
       private static const RIFLE_ID:int = 11;
 
       private static const PISTOL_ID:int = 12;
@@ -139,7 +141,7 @@ package
             }
             at = "the items";
             var descriptor:* = new (C("survarium.data.ItemDescriptor"))("lobby-prediction-check");
-            descriptor.setItemsDictionary([item(RIFLE,Category.ASSAULT_RIFLES,"Rifle",false),item(PISTOL,Category.PISTOLS,"Pistol",false),item(HELMET,Category.HELMETS,"Helmet",false),item(ROUNDS,Category.ASSAULT_RIFLE_AMMO,"Rounds",true)]);
+            descriptor.setItemsDictionary([item(RIFLE,Category.ASSAULT_RIFLES,"Rifle",false),item(PISTOL,Category.PISTOLS,"Pistol",false),item(HELMET,Category.HELMETS,"Helmet",false),item(ROUNDS,Category.ASSAULT_RIFLE_AMMO,"Rounds",true),stashMap(Category.VOUCHERS)]);
             at = "the lobby";
             var lobby:MovieClip = new MovieClip();
             addChild(lobby);
@@ -212,6 +214,14 @@ package
       private static function item(dictId:int, category:int, name:String, stack:Boolean) : Object
       {
          return {dictId:dictId,category:category,name:name,level:1,icon_row:1,icon_column:1,is_stack:stack,modifiers:[],item_properties:[],decal_available:0,camo_available:0};
+      }
+
+      // the drop card (the results screen's stash map): a voucher stack
+      private function stashMap(category:int) : Object
+      {
+         var entry:Object = item(CARD,category,"Stash map",true);
+         entry.voucher_type = domain.getDefinition("survarium.constants.VoucherType").DROP_CARD;
+         return entry;
       }
 
       private static function owned(id:int, dictId:int, count:int = 10000) : Object
@@ -291,6 +301,8 @@ package
             pure();
             panel();
             buySell();
+            guessedIdsNeverSent();
+            workPerPress();
             finish(failures.length == 0 ? "pass" : "fail: " + failures.join("; "));
          }
          catch(err:Error)
@@ -535,6 +547,319 @@ package
          answer("K1;0");
          require(dictCount(HELMET) == 1 && lastMoney() == 707,"the reset: the server's (" + ids(HELMET) + ", " + lastMoney() + ")");
          trace("PREDICTION buys and sales checked");
+      }
+
+      // No id the movie guessed reaches the exe (lobby-prediction.md, "Guessed ids never sent"):
+      // - the results screen's slot clicked with no card (its buy dialog's yes, cardBought): the
+      //   card bought by guess comes at once (LobbyMenu.inventoryDrawn -> updateVoucherCount) and
+      //   the screen uses it; the use is held, then sent at the buy's answer with the server's
+      //   id (rev84 sent the guessed one, which the server refused);
+      // - that held use dropped (a reset before the buy's answer, or the buy refused, its box the
+      //   buy's): never sent, and the slot opens again;
+      // - another exe call naming an item bought by guess: held, sent with the server's id; one
+      //   naming it after that answer: sent at once with the server's id;
+      // - one naming an item whose buy the server refused: never sent.
+      private function guessedIdsNeverSent() : void
+      {
+         var INV:int = Place.INVENTORY;
+         var MARK_CALL:String = "request_players_range," + MARK + ",1";
+         answer("K1;0");
+         var inv:Array = [owned(RIFLE_ID,RIFLE),owned(PISTOL_ID,PISTOL),owned(HELMET_ID,HELMET)];
+         profile.fillInventory(inv);
+         profile.fillProfileItems(kit([[RIFLE_ID,Slot.WEAPON_1]]));
+         profile.fillMoney(1000);
+
+         var results:* = new (C("SrvVictoryScreenReskin"))();
+         addChild(results);
+         profile.inventoryDrawn = function():void
+         {
+            try
+            {
+               results.updateVoucherCount();
+            }
+            catch(err:Error)
+            {
+               var Info:Object = domain.getDefinition("survarium.controls.PlayerInfo");
+               var used:uint = Info.getVoucherId(domain.getDefinition("survarium.constants.VoucherType").DROP_CARD);
+               require(false,"the screen called the exe past itemCall, for card " + used + (Guesses.guessedId(used) ? " (a guessed id)" : "") + ": " + err.message.substr(0,60));
+            }
+         };
+         showReport(results,201);
+         results.cardBought({});
+         require(results.cardPending != null && results.cardPending.step == "buying","the screen waits for the card bought");
+         calls.length = 0;
+         buy(CARD,1,50,true,1,INV);
+         var guessed:uint = guessedOf(CARD);
+         require(guessed >= Guesses.FIRST_GUESSED_ID,"the bought card has a guessed id (" + ids(CARD) + ")");
+         require(results.cardPending != null && results.cardPending.step == "held","the card bought by guess is used at once, its use held");
+         require(callsOf("use_drop_card") == "","the card's use is held until its buy's answer (" + calls.join("|") + ")");
+         inv = inv.concat([owned(31,CARD,1)]);
+         profile.fillInventory(inv);
+         profile.fillMoney(950);
+         answer("K1;1");
+         require(callsOf("use_drop_card") == "use_drop_card,201,31","the card's use sent at the buy's answer with the server's id (" + calls.join("|") + ")");
+         require(lastCall() == "use_drop_card,201,31","a held exe call sends no mark of its own (" + lastCall() + ")");
+         require(results.cardPending != null && results.cardPending.step == "asked","the screen still waits for the card's answer");
+         // The card's answer (98, fill_victory_screen_drop_item) and the server's inventory after it.
+         try
+         {
+            results.setDropItem(new (C("survarium.data.ItemData"))());
+         }
+         catch(err:Error)
+         {
+            // the item's drawing outside the game; the slot's state is set before
+         }
+         inv = without(inv,31);
+         profile.fillInventory(inv);
+
+         // A card bought from the slot, its use held, and a reconnect (`K1;0`) before the buy's
+         // answer: the use is never sent, and the slot opens again (the card unused).
+         showReport(results,202);
+         results.cardBought({});
+         buy(CARD,1,50,true,1,INV);
+         require(results.cardPending != null && results.cardPending.step == "held","the use of a card bought by guess is held (" + (results.cardPending ? results.cardPending.step : "none") + ")");
+         answer("K1;0");
+         require(slotOpen(results),"a held use dropped by a reset opens the slot again");
+         require(callsOf("use_drop_card") == "use_drop_card,201,31","a held use dropped by a reset is never sent (" + callsOf("use_drop_card") + ")");
+
+         // A card bought from the slot that the server refuses: its box (84) is the buy's, not the
+         // card's; at the buy's answer (no card made) the use is dropped and the slot opens again.
+         showReport(results,203);
+         results.cardBought({});
+         buy(CARD,1,50,true,1,INV);
+         results.messageOver("ok");
+         require(results.cardPending != null && results.cardPending.step == "held","the buy's refusal box while the use is held leaves it held");
+         profile.fillMoney(950);
+         answer("K1;1");
+         require(slotOpen(results),"a refused buy from the slot opens it again (" + (results.cardPending ? results.cardPending.step : "none") + ", alpha " + results.treasureItem.alpha + ")");
+         require(callsOf("use_drop_card") == "use_drop_card,201,31","the use held on a refused buy is never sent (" + callsOf("use_drop_card") + ")");
+         removeChild(results);
+         profile.inventoryDrawn = null;
+
+         // An upgrade window opened on a helmet bought by guess: held, sent with the server's id;
+         // opened again after the answer, by the guessed id the window kept: the server's.
+         calls.length = 0;
+         buy(HELMET,1,100,false,0,INV);
+         var helmet:uint = guessedOf(HELMET);
+         Profile.itemCall("start_item_upgrade",helmet);
+         require(callsOf("start_item_upgrade") == "","a call naming an item bought by guess is held (" + calls.join("|") + ")");
+         inv = inv.concat([owned(32,HELMET,9004)]);
+         profile.fillInventory(inv);
+         profile.fillMoney(850);
+         answer("K1;1");
+         require(callsOf("start_item_upgrade") == "start_item_upgrade,32","the held call sent with the server's id (" + calls.join("|") + ")");
+         Profile.itemCall("exit_item_upgrade",helmet);
+         require(lastCall() == "exit_item_upgrade,32","a guessed id named already: the server's at once (" + lastCall() + ")");
+         Profile.itemCall("craft_item",HELMET_ID,32,0);
+         require(lastCall() == "craft_item," + HELMET_ID + ",32,0","a call of the server's ids goes at once, as given (" + lastCall() + ")");
+
+         // A buy the server refuses: the call held on its item is never sent, nor one made later.
+         calls.length = 0;
+         buy(RIFLE,1,100,false,0,INV);
+         var rifle:uint = guessedOf(RIFLE);
+         Profile.itemCall("srp_switch_form",rifle);
+         answer("K1;1");
+         Profile.itemCall("srp_switch_form",rifle);
+         require(callsOf("srp_switch_form") == "","a call on an item whose buy was refused is never sent (" + calls.join("|") + ")");
+         require(calls.join("|") == "buy_ok_clicked," + RIFLE + ",1,1,false|" + MARK_CALL,"only the buy and its mark went out (" + calls.join("|") + ")");
+         require(!syncIcon.visible,"nothing left waiting");
+         trace("PREDICTION guessed ids never sent checked");
+      }
+
+      // A match's results as the lobby gives them (LobbyMenu.fill_victory_screen).
+      private static function showReport(results:*, matchId:uint) : void
+      {
+         try
+         {
+            results.setData({match_id:matchId,score_components:[],statistics_rating:{},statistics_exp:{},statistics_money:{},statistics_reputation:{faction_id:1},team1_score:0,team2_score:0,allow_drop_card:false,dropped_item:null,players:[]});
+         }
+         catch(err:Error)
+         {
+            // the rest of the screen outside the game; the slot is set before
+         }
+      }
+
+      // The results screen's card slot open: lit, its search icon shown, no card on its way.
+      private static function slotOpen(results:*) : Boolean
+      {
+         return results.cardPending == null && results.searchIcon.visible && results.treasureItem.alpha == 1;
+      }
+
+      // One item, one item's work (lobby-prediction.md): the exe hands the movie the whole
+      // inventory after a modification's offer (83 46 07), its choice (83 46 08) and an upgrade
+      // (83 46 09), and the server after most actions (89), with one item changed or none. The
+      // movie draws an inventory equal to the one it drew last not at all, and in one that differs
+      // brings up to date only the items whose entry changed. An item brought up to date is seen by
+      // the texts InventoryList.updateItem writes on its entry's modifiers (textValue); the list
+      // made again by its new data provider. Rev84 rebuilt every item and the list each time.
+      private function workPerPress() : void
+      {
+         new (C("survarium.data.PropertiesDescriptor"))("properties").setPropertiesDictionary([{prop_id:1,prop_name:"Damage",modifier_type:1,direction:1}]);
+         answer("K1;0");
+         var inv:Array = [];
+         for(var i:int = 0; i < 40; i++)
+         {
+            var entry:Object = owned(300 + i,[RIFLE,PISTOL,HELMET][i % 3],8000 - i);
+            entry.modifiers = [{id:2002 + i % 3,state:0,props:[{prop_id:1,prop_value:0.03}]}];
+            entry.rarity_level = 1;
+            inv.push(entry);
+         }
+         profile.fillInventory(deep(inv));
+         profile.fillProfileItems(kit([[300,Slot.WEAPON_1]]));
+         var listed:* = inventory.itemsTileList.dataProvider;
+
+         // Change pressed: shown at once; the offer's whole inventory (nothing changed) while the
+         // guess waits, then the answer.
+         Profile.rerollSent(10,305,0,null);
+         var offer:Array = deep(inv);
+         profile.fillInventory(offer);
+         answer("K1;1");
+         require(rebuilt(offer) == 0,"a Change's offer: no item rebuilt (" + rebuilt(offer) + " of " + offer.length + ")");
+         require(inventory.itemsTileList.dataProvider == listed,"a Change's offer: the list not made again");
+
+         // The choice: the whole inventory again, one item's modifier changed.
+         var choice:Function = function():Array
+         {
+            var copy:Array = deep(inv);
+            copy[5].modifiers[0] = {id:2099,state:0,props:[{prop_id:1,prop_value:0.05}]};
+            return copy;
+         };
+         var chosen:Array = choice();
+         profile.fillInventory(chosen);
+         require(rebuilt(chosen) == 1 && rebuilt([chosen[5]]) == 1,"a choice: the changed item alone rebuilt (" + rebuilt(chosen) + " of " + chosen.length + ")");
+         require(inventory.getInventoryItem(305).modifiers[0].id == 2099,"a choice: the item shows its new modifier");
+
+         // The same whole inventory once more (the server's push after it): nothing.
+         var again:Array = choice();
+         profile.fillInventory(again);
+         require(rebuilt(again) == 0,"the same inventory again: no item rebuilt (" + rebuilt(again) + ")");
+
+         // One item drawn alone (update_inventory_item), then the whole inventory as before it:
+         // drawn, that item brought back to the whole inventory's entry.
+         var single:Object = deep(chosen[6]);
+         single.modifiers = [{id:2098,state:0,props:[{prop_id:1,prop_value:0.04}]}];
+         profile.fillInventoryItem(single);
+         inventory.updateInventoryItem(single);
+         var back:Array = choice();
+         profile.fillInventory(back);
+         require(inventory.getInventoryItem(306).modifiers[0].id == chosen[6].modifiers[0].id,"after one item drawn alone, the whole inventory draws it again");
+
+         // A modification chosen, as the game does it: the window's guess and its mark
+         // (RerollPreview.sent with no price), the exe's one item (update_inventory_item,
+         // LobbyMenu.update_inventory_item), then the mark's answer. The item rebuilt once, alone; the
+         // list (and with it the search words and the duplicates) not made again.
+         profile.fillInventory(back);
+         listed = inventory.itemsTileList.dataProvider;
+         Profile.rerollSent(0,308,0,null);
+         var one:Object = deep(inv[8]);
+         one.modifiers = [{id:2097,state:0,props:[{prop_id:1,prop_value:0.05}]}];
+         var alone:Object = sendOne(one);
+         require(alone != null && rebuilt([one]) == 1,"one item sent: drawn alone");
+         require(inventory.itemsTileList.dataProvider == listed,"one item sent: the list not made again");
+         one.modifiers[0] = {id:2097,state:0,props:[{prop_id:1,prop_value:0.05}]};
+         answer("K1;1");
+         require(rebuilt([one]) == 0,"the choice's answer: the item not rebuilt again");
+         require(inventory.itemsTileList.dataProvider == listed,"the choice's answer: the list not made again");
+         require(inventory.getInventoryItem(308).modifiers[0].id == 2097,"one item sent: shown");
+
+         // One item over a guess on it: an upgrade of item 309 guessed (a modifier more), then the
+         // exe's one item for 309 (another modifier chosen before it): the guess stays on top.
+         Profile.rerollSent(10,309,312,{id:2051,icon:1,state:0,props:[{prop_id:1,prop_value:0.04}]});
+         var under:Object = deep(inv[9]);
+         under.modifiers = [{id:2096,state:0,props:[{prop_id:1,prop_value:0.05}]}];
+         sendOne(under);
+         var shownMods:Array = inventory.getInventoryItem(309).modifiers;
+         require(shownMods[0].id == 2096 && shownMods.length >= 2 && shownMods[1].id == 2051,"one item over a guess: the server's item with the guess on top");
+         require(inventory.getInventoryItem(312) == null,"one item over a guess: the guessed donor still gone");
+         answer("K1;1");
+
+         // One item the list lacks: drawn with the whole inventory.
+         var stranger:Object = owned(390,RIFLE,7001);
+         stranger.modifiers = [{id:2002,state:0,props:[{prop_id:1,prop_value:0.03}]}];
+         require(!profile.fillInventoryItem(stranger),"an item the list lacks: not left to the root");
+         require(inventory.getInventoryItem(390) != null,"an item the list lacks: drawn with the whole inventory");
+
+         // A donor upgrade guessed (shown at once), and the server's inventory that confirms it (its
+         // modifier as the exe's float): the answer draws nothing again.
+         var crafted:Array = deep(inv);
+         profile.fillInventory(crafted);
+         var modifier:Object = {id:2050,icon:1,state:0,props:[{prop_id:1,prop_value:0.04}]};
+         Profile.rerollSent(10,310,311,modifier);
+         require(inventory.getInventoryItem(311) == null && inventory.getInventoryItem(310).modifiers.length >= 2,"a donor upgrade shown at once");
+         var listedCraft:* = inventory.itemsTileList.dataProvider;
+         var confirmed:Array = deep(inv).filter(function(entry:Object, i:int, a:Array):Boolean
+         {
+            return int(entry.id) != 311;
+         });
+         for each(var entry2:Object in confirmed)
+         {
+            if(int(entry2.id) == 310)
+            {
+               entry2.modifiers.push({id:2050,state:0,props:[{prop_id:1,prop_value:0.03999999910593033}]});
+               entry2.rarity_level = 2;
+            }
+         }
+         profile.fillInventory(confirmed);
+         answer("K1;1");
+         require(rebuilt(confirmed) == 0,"the upgrade's answer, as guessed: nothing drawn again (" + rebuilt(confirmed) + ")");
+         require(inventory.itemsTileList.dataProvider == listedCraft,"the upgrade's answer, as guessed: the list not made again");
+         trace("PREDICTION work per press checked");
+      }
+
+      // The exe's one item as LobbyMenu.update_inventory_item takes it: the entry drawn alone, or null
+      // when the character panel drew the whole inventory (rev84's and #3235's panel answered a
+      // Boolean: the item itself drawn).
+      private function sendOne(entry:Object) : Object
+      {
+         var drawn:* = profile.fillInventoryItem(entry);
+         var alone:Object = drawn === true ? entry : (drawn is Boolean ? null : drawn);
+         if(alone != null)
+         {
+            inventory.updateInventoryItem(alone);
+         }
+         return alone;
+      }
+
+      // The entries of `list` an item was brought up to date from.
+      private static function rebuilt(list:Array) : int
+      {
+         return list.filter(function(entry:Object, i:int, a:Array):Boolean
+         {
+            return entry.modifiers is Array && entry.modifiers.length > 0 && Object(entry.modifiers[0]).hasOwnProperty("textValue");
+         }).length;
+      }
+
+      private static function deep(value:*) : *
+      {
+         if(value is Array)
+         {
+            return (value as Array).map(function(v:*, i:int, a:Array):*
+            {
+               return deep(v);
+            });
+         }
+         if(value != null && typeof value == "object")
+         {
+            var copy:Object = {};
+            for(var key:String in value)
+            {
+               copy[key] = deep(value[key]);
+            }
+            return copy;
+         }
+         return value;
+      }
+
+      // The calls to the exe's `name`, in order.
+      private function callsOf(name:String) : String
+      {
+         return calls.filter(function(call:Array, i:int, a:Array):Boolean
+         {
+            return call[0] == name;
+         }).map(function(call:Array, i:int, a:Array):String
+         {
+            return call.join();
+         }).join("|");
       }
 
       // MessageAsk's OK as it sends a buy: the exe's buy_ok_clicked for the inventory (into a slot

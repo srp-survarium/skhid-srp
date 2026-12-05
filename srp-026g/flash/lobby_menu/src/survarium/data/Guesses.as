@@ -17,9 +17,15 @@ package survarium.data
    // - BUY {dictId, steps, units, cost, seller, slot, kit, ids}: `ids` the guessed ids of the
    //   items it makes (one for a stack); `slot` ItemPlace.INVENTORY or the kit slot the first goes
    //   into;
-   // - SELL {id, steps, units, pay}: `units` the stack's units it takes (0: not a stack).
-   // A guess whose request names a guessed id is held: not sent until its buy's answer names the
-   // item, then sent with the server's id.
+   // - SELL {id, steps, units, pay}: `units` the stack's units it takes (0: not a stack);
+   // - REROLL {cost, rollItem, donor, modifier};
+   // - CALL {name, args, at}: an exe call that names items (`at`: the indexes of `args` that are
+   //   item ids), shown nothing; kept here only while it is held.
+   //
+   // A guessed id never leaves the movie (lobby-prediction.md, "Guessed ids never sent"): every
+   // request goes through `guess`, which puts the server's id in place of each guessed id named
+   // already, holds a request that names one whose buy waits for its answer (sent at that answer
+   // with the server's id) and drops one that names one no buy made.
    public class Guesses
    {
       public static const MOVES:int = 1;
@@ -31,6 +37,16 @@ package survarium.data
       public static const SELL:int = 4;
 
       public static const REROLL:int = 5;
+
+      public static const CALL:int = 6;
+
+      // What `guess` does with a request: sent now (a guess is asked: its request and mark go
+      // out), held until the buy of an item it names is answered, or dropped (never sent).
+      public static const ASK:int = 0;
+
+      public static const HOLD:int = 1;
+
+      public static const DROP:int = 2;
 
       // The parts a change is drawn in (a bit set).
       public static const KIT:int = 1;
@@ -64,6 +80,14 @@ package survarium.data
       // The guesses whose request and mark went out, in the order sent: the answers come in it.
       private var _asked:Array = [];
 
+      // A guessed id is waiting while its buy is (in `_made`), then named or gone for good: named
+      // (here: the server's id of the item; a window opened on the item before its buy's answer
+      // still names it by the guessed id) or gone (its buy refused, or dropped by a reset). An id
+      // is in one of the two at most.
+      private var _named:Object = {};
+
+      private var _gone:Object = {};
+
       public function Guesses()
       {
          super();
@@ -80,6 +104,52 @@ package survarium.data
          return _nextId++;
       }
 
+      // Whether `value` (the exe's, as it hands the movie the server's state: plain objects,
+      // arrays and numbers or strings) holds what `before` held: every field of `value` the same in
+      // `before`, arrays of the same length. Fields the movie added to `before` while drawing it
+      // (a modifier's textValue) are not compared.
+      public static function same(value:*, before:*) : Boolean
+      {
+         if(value is Array)
+         {
+            var list:Array = before as Array;
+            if(list == null || list.length != (value as Array).length)
+            {
+               return false;
+            }
+            for(var i:int = 0; i < list.length; i++)
+            {
+               if(!same(value[i],list[i]))
+               {
+                  return false;
+               }
+            }
+            return true;
+         }
+         if(value != null && typeof value == "object")
+         {
+            if(before == null || typeof before != "object")
+            {
+               return false;
+            }
+            for(var key:String in value)
+            {
+               if(!same(value[key],before[key]))
+               {
+                  return false;
+               }
+            }
+            return true;
+         }
+         // the exe's numbers are its floats: a value the movie worked out (a guessed modifier's) is
+         // the same within a float's precision
+         if(typeof value == "number" && typeof before == "number")
+         {
+            return value == before || Math.abs(value - before) <= 0.000001 * Math.max(1,Math.abs(value));
+         }
+         return value === before;
+      }
+
       // The server's kit, inventory or silver (`part`): the parts to draw again.
       public function server(part:int, value:*) : int
       {
@@ -92,11 +162,15 @@ package survarium.data
          return part;
       }
 
-      // update_inventory_item: one item of the server's inventory again, its fields over the old.
+      // update_inventory_item: one item of the server's inventory again, its fields over the old (an
+      // item the inventory lacks: added).
       public function serverItem(value:Object) : void
       {
+         // one array when the base is the latest (no guess waits for an answer): the next answer
+         // finds the inventory unchanged, as the item is drawn already
+         var same:Boolean = this._base.inventory === this._latest.inventory;
          this._latest.inventory = merged(this._latest.inventory,value);
-         this._base.inventory = merged(this._base.inventory,value);
+         this._base.inventory = same ? this._latest.inventory : merged(this._base.inventory,value);
       }
 
       public function latest(part:int) : *
@@ -114,20 +188,36 @@ package survarium.data
          return this._made.length;
       }
 
-      // A guess made: held when its request names an item still unnamed, else asked (its request
-      // and mark go out now). True when it is held.
-      public function guess(made:Object) : Boolean
+      // A request made (a guess, or a CALL): the server's id put in place of every guessed id
+      // named already, then DROP when it names a gone one, HOLD (kept, sent at its buy's answer)
+      // when it names one still waiting, else ASK: a guess is asked (its request and mark go out
+      // now), a CALL goes out now and is not kept.
+      public function guess(made:Object) : int
       {
-         this._made.push(made);
-         if(names(made).some(function(id:uint, i:int, a:Array):Boolean
+         rename(made,this._named);
+         var gone:Object = this._gone;
+         var ids:Array = names(made);
+         if(ids.some(function(id:uint, i:int, a:Array):Boolean
+         {
+            return gone[id] == true;
+         }))
+         {
+            return DROP;
+         }
+         if(ids.some(function(id:uint, i:int, a:Array):Boolean
          {
             return guessedId(id);
          }))
          {
-            return true;
+            this._made.push(made);
+            return HOLD;
          }
-         this._asked.push(made);
-         return false;
+         if(made.kind != CALL)
+         {
+            this._made.push(made);
+            this._asked.push(made);
+         }
+         return ASK;
       }
 
       // The parts a guess is drawn in.
@@ -150,29 +240,42 @@ package survarium.data
 
       // The answer to the oldest mark (`K1;1`): its guess goes and the server's latest state is
       // the base. A buy's answer names its items: the held guesses on them are sent (`released`,
-      // in the order made, already asked) or, for a buy refused, dropped. `K1;0` (any other): every
-      // guess goes. {redraw: the parts to draw, adopted: those of them whose server's state is new,
-      // released: [guesses]}.
+      // in the order made, already asked, a CALL no longer kept) or, for a buy refused, dropped
+      // (`dropped`). `K1;0` (any other): every guess goes (the held ones in `dropped`), and the
+      // guessed ids of the buys waiting are gone. {redraw: the parts to draw, adopted: those of
+      // them whose server's state is new, released: [guesses], dropped: [guesses held and dropped]}.
       public function answer(answer:int) : Object
       {
          var redraw:int = 0;
          var adopted:int = 0;
          var released:Array = [];
+         var dropped:Array = [];
          if(answer != 1)
          {
-            for each(var dropped:Object in this._made)
+            for each(var made:Object in this._made)
             {
-               redraw |= parts(dropped);
+               redraw |= parts(made);
+               if(made.kind == BUY)
+               {
+                  for each(var id:uint in made.ids)
+                  {
+                     this._gone[id] = true;
+                  }
+               }
+               else if(this._asked.indexOf(made) == -1)
+               {
+                  dropped.push(made);
+               }
             }
             this._made.length = 0;
             this._asked.length = 0;
             adopted = this.adopt();
-            return {redraw:redraw | adopted,adopted:adopted,released:released};
+            return {redraw:redraw | adopted,adopted:adopted,released:released,dropped:dropped};
          }
          var answered:Object = this._asked.shift();
          if(answered == null)
          {
-            return {redraw:0,adopted:0,released:released};
+            return {redraw:0,adopted:0,released:released,dropped:dropped};
          }
          this._made.splice(this._made.indexOf(answered),1);
          var before:Array = this._base.inventory;
@@ -180,9 +283,9 @@ package survarium.data
          redraw = parts(answered) | adopted;
          if(answered.kind == BUY)
          {
-            redraw |= this.nameBought(answered,before == null ? [] : before,this._base.inventory == null ? [] : this._base.inventory,released);
+            redraw |= this.nameBought(answered,before == null ? [] : before,this._base.inventory == null ? [] : this._base.inventory,released,dropped);
          }
-         return {redraw:redraw,adopted:adopted,released:released,rollItem:answered.rollItem};
+         return {redraw:redraw,adopted:adopted,released:released,dropped:dropped,rollItem:answered.rollItem};
       }
 
       // The base is the server's latest: the parts whose state changed.
@@ -202,8 +305,9 @@ package survarium.data
 
       // The ids `bought` guessed, named from what the server's inventory has at its answer and had
       // not before (a stack: the stack of its dict id, new or not); every held guess rewritten
-      // with them, and sent once it names no unnamed item, or dropped when its buy made none.
-      private function nameBought(bought:Object, before:Array, after:Array, released:Array) : int
+      // with them, and sent once it names no unnamed item, or dropped when its buy made none. The
+      // names are kept: a later request may still name an item by its guessed id.
+      private function nameBought(bought:Object, before:Array, after:Array, released:Array, dropped:Array) : int
       {
          var known:Object = {};
          for each(var old:Object in before)
@@ -219,8 +323,8 @@ package survarium.data
             }
          }
          found.sort(Array.NUMERIC);
-         var named:Object = {};
-         var refused:Object = {};
+         var named:Object = this._named;
+         var gone:Object = this._gone;
          for(var i:int = 0; i < bought.ids.length; i++)
          {
             if(i < found.length)
@@ -229,7 +333,7 @@ package survarium.data
             }
             else
             {
-               refused[bought.ids[i]] = true;
+               gone[bought.ids[i]] = true;
             }
          }
          var redraw:int = 0;
@@ -243,22 +347,30 @@ package survarium.data
             }
             if(names(made).some(function(id:uint, n:int, a:Array):Boolean
             {
-               return refused[id] == true;
+               return gone[id] == true;
             }))
             {
                this._made.splice(at,1);
                redraw |= parts(made);
+               dropped.push(made);
                continue;
             }
             rename(made,named);
-            if(!names(made).some(function(id:uint, n:int, a:Array):Boolean
+            if(names(made).some(function(id:uint, n:int, a:Array):Boolean
             {
                return guessedId(id);
             }))
             {
-               this._asked.push(made);
-               released.push(made);
+               at++;
+               continue;
             }
+            released.push(made);
+            if(made.kind == CALL)
+            {
+               this._made.splice(at,1);
+               continue;
+            }
+            this._asked.push(made);
             at++;
          }
          return redraw;
@@ -279,6 +391,17 @@ package survarium.data
          {
             ids.push(uint(made.id));
          }
+         else if(made.kind == REROLL)
+         {
+            ids.push(uint(made.rollItem),uint(made.donor));
+         }
+         else if(made.kind == CALL)
+         {
+            for each(var at:int in made.at)
+            {
+               ids.push(uint(made.args[at]));
+            }
+         }
          return ids;
       }
 
@@ -297,6 +420,27 @@ package survarium.data
          else if(made.kind == SELL && named[uint(made.id)] != undefined)
          {
             made.id = named[uint(made.id)];
+         }
+         else if(made.kind == REROLL)
+         {
+            if(named[uint(made.rollItem)] != undefined)
+            {
+               made.rollItem = named[uint(made.rollItem)];
+            }
+            if(named[uint(made.donor)] != undefined)
+            {
+               made.donor = named[uint(made.donor)];
+            }
+         }
+         else if(made.kind == CALL)
+         {
+            for each(var at:int in made.at)
+            {
+               if(named[uint(made.args[at])] != undefined)
+               {
+                  made.args[at] = named[uint(made.args[at])];
+               }
+            }
          }
       }
 
@@ -470,7 +614,7 @@ package survarium.data
          var at:int = indexOf(items,"id",uint(value.id));
          if(at == -1)
          {
-            return items;
+            return items.concat([value]);
          }
          var copy:Object = {};
          var key:String;
