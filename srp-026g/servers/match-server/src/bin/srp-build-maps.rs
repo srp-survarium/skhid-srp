@@ -187,15 +187,22 @@ fn run(dir: &Path, built: &Path, named: &[String]) -> Result<(), String> {
     let store = || bot_maps(dir.clone(), maps::KEEP, maps::AT_ONCE, Some(built_dir.clone()), &tuning, maps::AtLoad::Build);
     // Each map's keys before its build, as the files will be named: what a server with this game data reads.
     let names = store();
-    let mut keys = std::collections::HashMap::new();
     for project in &projects {
         let [grid, sight, tactics] = names.built_file_names(project).map_err(|why| format!("{project}: {why}"))?;
         eprintln!("srp-build-maps: {project}: keys {grid} {sight} {tactics}");
-        keys.insert(project.clone(), [grid, sight, tactics]);
     }
     drop(names);
-    // The previous build's files whose names this build asks for (`SRP_BUILD_MAPS_REUSE`): read and checked by the pre-build like any file.
+    // The previous build's files whose names this build asks for (`SRP_BUILD_MAPS_REUSE`): read and checked by the pre-build
+    // like any file.
     let reuse = reuse_dir()?;
+    let keys = {
+        let names = store();
+        let mut keys = std::collections::HashMap::new();
+        for project in &projects {
+            keys.insert(project.clone(), names.built_file_names(project).map_err(|why| format!("{project}: {why}"))?);
+        }
+        keys
+    };
     let reused = match reuse.as_deref() {
         None => maps::Reused::default(),
         Some(from) => {
