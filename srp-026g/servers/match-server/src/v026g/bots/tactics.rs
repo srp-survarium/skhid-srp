@@ -68,8 +68,16 @@ pub const BATTERY_USE_REACH_M: f32 =
 const ESCAPE_FLOORS: usize = 20_000;
 /// Maximum A* floor expansions for planning a route out of a zone (`escape_way`, `out_of_ring`).
 const ESCAPE_PLAN_ITERS: usize = 16_000;
-/// Maximum A* floor expansions for `route_all_match` (camper approach way) so unreachable goals cannot flood the grid.
-const ROUTE_ALL_MATCH_ITERS: usize = 24_000;
+/// [Rudnya perch] Floors the camper job's search for one place's way in pops at most in one commander pass
+/// ([`Tactics::route_all_match_ask`], `traps::camper_tick`): the old cap of the whole search, so a pass costs a place no more than
+/// one search did (10-12 ms of a core on the test PC for 24,000 floors, revision 84's Rudnya), and a way found within it is
+/// found in the same pass as before. A pass runs every 500 ms (`think.commander_ms`): the way in of Rudnya's perch (34,305-42,069
+/// floors on the live grid) is known in the second. Before, the search was cut there for good.
+pub const ROUTE_ALL_MATCH_SLICE: usize = 24_000;
+/// [Rudnya perch] Searches [`Tactics::route_all_match_ask`] keeps under way at most, the one asked longest ago dropped first: each
+/// holds the grid's search arrays (8 bytes a floor, 5.6 MB on the largest grid, `mapdata::grid::SlicedSearch`). The camper job
+/// searches the ways in of the places held, a few at a time.
+const ROUTE_ALL_MATCH_KEPT: usize = 4;
 /// Cap on cached 12-bit sector masks in [`ExposureCache`] per match (~1.5 MB worst case).
 const SPOT_EXPOSURE_CACHE_MAX: usize = 65_536;
 /// A step out of a grenade's blast ([`Tactics::step_out`]) looks over at most
@@ -94,6 +102,28 @@ const CARRIER_PIT_WALK_M: f32 = super::plays::collect::CROSS_MAX_M;
 const CARRIER_PIT_DAMAGE_M: f32 = 1_000.0;
 /// [School pit] Stands whose pits a match keeps ([`Tactics::carrier_pit`]), at most: the batteries' stands of a map.
 const CARRIER_PITS_KEPT: usize = 32;
+
+/// [Rudnya perch] [`Tactics::route_all_match_ask`]'s answer.
+#[derive(Debug)]
+pub enum AllMatchAsk {
+    /// The search ended: the route (none: no way), the asks it took and the floors it popped in all.
+    Ended {
+        route: Option<Route>,
+        asks: u32,
+        popped: usize,
+    },
+    /// It goes on at the next ask.
+    Pending,
+}
+
+/// [Rudnya perch] A [`Tactics::route_all_match`] search under way: its ends (start, goal, side), the search, the asks so far
+/// and the floors they popped.
+struct AllMatchSearch {
+    ends: (NodeId, NodeId, Option<i32>),
+    planning: path::Planning,
+    asks: u32,
+    popped: usize,
+}
 
 /// What [`Tactics::step_out_scan`] found.
 struct StepOutScan {
@@ -358,6 +388,8 @@ pub struct Tactics {
     carrier_asks: std::sync::Mutex<super::carrier_home::Asks>,
     /// [bot traps] The carrier forecasts' searches for a way round a shut floor (`carrier_home::Rounds`).
     carrier_rounds: std::sync::Mutex<super::carrier_home::Rounds>,
+    /// [Rudnya perch] The camper job's searches for a way in under way ([`Tactics::route_all_match_ask`]).
+    all_match_searches: std::sync::Mutex<Vec<AllMatchSearch>>,
     /// [`Self::exit_of`]'s fields the base has none for (`TacticsBase::exit_fields`), each made once when first wanted: [zone exit clear] one per spawn rule (the side whose
     /// others' spawn areas a body may not enter, [`Self::spawn_ok`]; none when it is bound for their base).
     exit_field: std::sync::Mutex<std::collections::HashMap<Option<i32>, ExitField>>,
@@ -1773,6 +1805,7 @@ impl Tactics {
             reaches: Default::default(),
             carrier_asks: Default::default(),
             carrier_rounds: Default::default(),
+            all_match_searches: Default::default(),
             exit_field: Default::default(),
             carrier_pits: Default::default(),
             escapes: Default::default(),
@@ -2435,8 +2468,35 @@ impl Tactics {
 
     /// [bot traps] The route from `start` to `goal` for a body of map side `side` with the zones that switch counted off and
     /// those on all match shut (but for the floors of the band legs, `Self::band_legs`), off the other sides' spawn areas: the
-    /// way a body walks at a time not known yet (the camper trap job's way in to a held place, for his next walk there).
+    /// way a body walks at a time not known yet (the camper trap job's way in to a held place, for his next walk there). One
+    /// whole search ([`Self::route_all_match_ask`] with no bound on its floors): for the tools and the tests; the camper job
+    /// asks it in slices.
     pub fn route_all_match(&self, start: NodeId, goal: NodeId, side: Option<i32>) -> Option<Route> {
+        let mut iters = usize::MAX;
+        match self.route_all_match_ask(start, goal, side, &mut iters) {
+            AllMatchAsk::Ended { route, .. } => route,
+            // An ask with no bound on its floors ends its search.
+            AllMatchAsk::Pending => None,
+        }
+    }
+
+    /// [Rudnya perch] [`Self::route_all_match`] in slices: at most `iters` floors popped this ask (taken off it), the search
+    /// kept under way for the next ask of the same ends ([`ROUTE_ALL_MATCH_KEPT`] searches at most, the one asked longest ago
+    /// dropped first).
+    /// [`AllMatchAsk::Pending`] while it goes on, and at once with `iters` spent (no search is started then). The same floors in
+    /// the same order as one search ([`path::Planning::resume`]), so the same route.
+    ///
+    /// Before, one search was cut at 24,000 floors and the place kept as one with no way in while held: on Rudnya's perch
+    /// (-39.1, 29.3, 15.5) and (-42.4, 26.5, 11.1), where only the human ever stood, the live camper jobs found "no way to his
+    /// place" 5 times, while the search from either side's spawn ends in the regions' corridor after 34,305-42,069 floors
+    /// (15-19 ms of a core on the test PC, revision 84's grid), and a human walks up with FORWARD only.
+    pub fn route_all_match_ask(
+        &self,
+        start: NodeId,
+        goal: NodeId,
+        side: Option<i32>,
+        iters: &mut usize,
+    ) -> AllMatchAsk {
         let regions = &self.base.regions;
         let legs = self.band_legs(start, goal);
         let floor_ok = |node: NodeId| (!self.hazards.fixed_at(node) || legs.has(node)) && self.spawn_ok(node, side, false);
@@ -2444,45 +2504,110 @@ impl Tactics {
             let middle = regions.middle(region);
             (!self.hazards.fixed_at(middle) && self.spawn_ok(middle, side, false)) || legs.crosses(regions, region)
         };
-        // Fast-path: when every `Activity::Always` zone is also fixed (never switches), `never_open_no_way`
-        // proves unreachable goals with zero floor expansions.
-        if self.hazards.zones.iter().all(|z| z.activity != Activity::Always || !z.switches())
-            && self.never_open_no_way(start, goal)
-        {
-            #[cfg(test)]
-            never_open_counts::count(never_open_counts::PROVEN, 1);
-            return path::plan_start_proven_no_way(
-                &self.world.grid,
-                regions,
-                start,
-                goal,
-                floor_ok,
-                region_ok,
-                mapdata::Reach::FULL,
-            );
-        }
-        let mut iters = ROUTE_ALL_MATCH_ITERS;
-        match path::plan_start(
-            &self.world.grid,
-            regions,
-            &self.base.hot,
-            start,
-            goal,
-            floor_ok,
-            region_ok,
-            mapdata::Reach::FULL,
-            None,
-            None,
-            &mut iters,
-        ) {
-            Ok(route) => route,
-            Err(_) => {
-                log::debug!(
-                    "tactics: route_all_match capped at {ROUTE_ALL_MATCH_ITERS} iters ({start} -> {goal}, side {side:?})"
+        let ends = (start, goal, side);
+        let kept = {
+            let mut kept = self
+                .all_match_searches
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            kept.iter()
+                .position(|s| s.ends == ends)
+                .map(|at| kept.remove(at))
+        };
+        let search = match kept {
+            // Nothing to pop this ask: kept as it is.
+            Some(search) if *iters == 0 => search,
+            Some(mut search) => {
+                let before = *iters;
+                let ended = search.planning.resume(
+                    &self.world.grid,
+                    regions,
+                    &self.base.hot,
+                    floor_ok,
+                    region_ok,
+                    &|_| 1.0,
+                    iters,
                 );
-                None
+                search.popped += before - *iters;
+                search.asks += 1;
+                if let Some(route) = ended {
+                    return AllMatchAsk::Ended {
+                        route,
+                        asks: search.asks,
+                        popped: search.popped,
+                    };
+                }
+                search
             }
+            None => {
+                if *iters == 0 {
+                    return AllMatchAsk::Pending;
+                }
+                // Fast-path: when every `Activity::Always` zone is also fixed (never switches), `never_open_no_way`
+                // proves unreachable goals with zero floor expansions.
+                if self
+                    .hazards
+                    .zones
+                    .iter()
+                    .all(|z| z.activity != Activity::Always || !z.switches())
+                    && self.never_open_no_way(start, goal)
+                {
+                    #[cfg(test)]
+                    never_open_counts::count(never_open_counts::PROVEN, 1);
+                    let route = path::plan_start_proven_no_way(
+                        &self.world.grid,
+                        regions,
+                        start,
+                        goal,
+                        floor_ok,
+                        region_ok,
+                        mapdata::Reach::FULL,
+                    );
+                    return AllMatchAsk::Ended {
+                        route,
+                        asks: 1,
+                        popped: 0,
+                    };
+                }
+                let before = *iters;
+                match path::plan_start(
+                    &self.world.grid,
+                    regions,
+                    &self.base.hot,
+                    start,
+                    goal,
+                    floor_ok,
+                    region_ok,
+                    mapdata::Reach::FULL,
+                    None,
+                    None,
+                    iters,
+                ) {
+                    Ok(route) => {
+                        return AllMatchAsk::Ended {
+                            route,
+                            asks: 1,
+                            popped: before - *iters,
+                        };
+                    }
+                    Err(planning) => AllMatchSearch {
+                        ends,
+                        planning,
+                        asks: 1,
+                        popped: before - *iters,
+                    },
+                }
+            }
+        };
+        let mut kept = self
+            .all_match_searches
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if kept.len() >= ROUTE_ALL_MATCH_KEPT {
+            kept.remove(0);
         }
+        kept.push(search);
+        AllMatchAsk::Pending
     }
 
     /// The route from `from` to `to` for a body of map side `side`, off
@@ -6883,6 +7008,83 @@ pub(super) mod tests {
         assert!(route(1.0, &RouteFilter::open()).is_some(), "the walker jumps onto 1.0 m");
         assert!(route(1.0, &carrier).is_none(), "the carrier has no way onto 1.0 m");
         assert!(route(0.9, &carrier).is_some(), "the carrier jumps onto 0.9 m");
+    }
+
+    /// [Rudnya perch] The camper job's search for a way in (`route_all_match`) past the floors the old cap cut it at
+    /// ([`ROUTE_ALL_MATCH_SLICE`]: one ask of that many was the old search, and found nothing) ends with its route, and asked in
+    /// slices ([`Tactics::route_all_match_ask`]) it ends with the same route after the same floors: across the field from
+    /// x = 15 to x = 65 through a serpentine of walls. An ask with nothing left to pop starts no search.
+    #[test]
+    fn a_way_in_search_past_the_old_cap_ends_and_its_slices_give_the_whole_searchs_route() {
+        let serpentine = || {
+            let walls = [
+                (10.0, 0.0, 35.0),
+                (20.0, 5.0, 40.0),
+                (30.0, 0.0, 35.0),
+                (50.0, 5.0, 40.0),
+                (60.0, 0.0, 35.0),
+                (70.0, 5.0, 40.0),
+            ];
+            let solids: Vec<mapdata::Triangle> = walls
+                .iter()
+                .flat_map(|&(x, z0, z1)| wall_x(x, z0, z1))
+                .collect();
+            Tactics::new(field_with_solids(&solids, |_| {}), 1.0)
+        };
+        let tactics = serpentine();
+        let grid = &tactics.world.grid;
+        let (start, goal) = (
+            grid.locate(Vec3::new(15.0, 0.0, 1.0), 0.5).unwrap(),
+            grid.locate(Vec3::new(65.0, 0.0, 1.0), 0.5).unwrap(),
+        );
+        let mut old = ROUTE_ALL_MATCH_SLICE;
+        assert!(
+            matches!(
+                serpentine().route_all_match_ask(start, goal, None, &mut old),
+                AllMatchAsk::Pending
+            ),
+            "past the old cap"
+        );
+        let mut iters = usize::MAX;
+        let AllMatchAsk::Ended {
+            route: Some(whole),
+            asks: 1,
+            popped,
+        } = tactics.route_all_match_ask(start, goal, None, &mut iters)
+        else {
+            panic!("one whole search ends with a route");
+        };
+        assert!(popped > ROUTE_ALL_MATCH_SLICE, "past the old cap: {popped}");
+        assert!(
+            whole.length() > 140.0,
+            "through the serpentine: {}",
+            whole.length()
+        );
+        let points = |route: &Route| route.points().iter().map(|w| w.at).collect::<Vec<_>>();
+        let sliced = serpentine();
+        let mut none = 0;
+        assert!(matches!(
+            sliced.route_all_match_ask(start, goal, None, &mut none),
+            AllMatchAsk::Pending
+        ));
+        let mut asks = 0;
+        let route = loop {
+            let mut iters = 10_000;
+            asks += 1;
+            match sliced.route_all_match_ask(start, goal, None, &mut iters) {
+                AllMatchAsk::Ended {
+                    route,
+                    asks: counted,
+                    popped: sum,
+                } => {
+                    assert_eq!((counted, sum), (asks, popped));
+                    break route.expect("a route");
+                }
+                AllMatchAsk::Pending => assert!(asks < 100, "{asks} asks"),
+            }
+        };
+        assert!(asks as usize >= popped / 10_000, "{asks} asks");
+        assert_eq!(points(&route), points(&whole));
     }
 
     /// [bot traps] A carrier's forecast (`Tactics::carrier_forecast`): refused with no static way when a zone on all match
