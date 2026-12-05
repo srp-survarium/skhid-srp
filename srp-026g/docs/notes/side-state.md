@@ -508,18 +508,74 @@ skipped key frames and played on as another match.
 | main 0ec73b63b (#3230) | clean; the copy that had the pick is taken back |
 | #3239 (`fix/animation-tree-rebind`) | clean. Its rebinding of the tree to another copy ran 35 times, all at key-frame loads (server-type worlds), none at a rollback. |
 
-**What a rollback changes (found by these runs, cause not isolated).**
-- Two plain runs of the same exe (`SKHID_FORCED_ROLLBACK=0`) agree on every tick of every key-frame
-  window.
-- A forced run differs from them, and from another forced run, within 50 ms to 7.5 s of nearly every
-  key frame. The first window, in the match's first seconds, agrees.
-- The world a game computes therefore depends on how it was rolled back. In live play every game
-  rolls back differently, which is a source of hash splits and resyncs.
-- Whether the cause is the engine's own state outside the history (physics caches, off-grid partial
-  ticks) or a patch's has not been isolated. The next step is to dump the world bytes of the first
-  differing tick in both runs and diff them with world_diff.
+**Rollback is exact; the first finding was the harness (runs of 2026-12-05, 04:00 to 06:20).**
 
-Rig: `/mnt/hdd/side-state/rig` (`chain3.sh`, `chain4.sh`; per-window comparison `twin.py`).
+*The artefact.* With key frames, a forced run differed from a plain one within 50 ms to 7.5 s of nearly
+every key frame. The measurements behind this:
+- **Without key frames** (`--keep-key-frames 50`), a plain run and a forced run agreed until the
+  first input of the match (21,100 ms), then differed.
+- **The diff at 21,150 ms** (`SKHID_WORLD_DUMP` and srp-world-diff): place 0's `head.look_pitch` was
+  0.015472 in the plain run and 0.004921 in the forced one. That is the sum of the inputs at 21,100
+  and 21,150 against the input at 21,100 alone. So the forced run had moved the input of 21,150 into
+  the next tick.
+- **The cause is the replay's own loop.** read_replay_to moves the world to the time of the record
+  it read last (game_world_core::move 0x2D2E40 at 0x1EDF6A) before it reads the next. With the
+  records held back, that move takes the world back in time, and the inputs are applied to a
+  rewound world. No match ever does this.
+
+*The fix to the harness.* Patch 292 skips that move whenever the switch is on (`replay.move_to_cursor`
+0x1EDF57). A record is then applied at its own time, with the world wherever the frame left it, as a
+game takes a relayed input. With that fix:
+- **Exact over the whole match.** Four runs agree on every one of the match's 4,660 ticks, from
+  50 ms to 233,150 ms: two plain runs, one forced run with a fixed depth of 200 ms, and one forced
+  run with random depths of 50 to 400 ms. The plain and the forced runs were rolled back 1.0 and
+  about 2.7 times a tick respectively, with no input moved or skipped. **A rollback within the
+  history computes the same world as the same input applied on time.**
+- **The same schedule run twice.** Two runs with the same fixed 200 ms schedule also agree, except
+  where one of them hit what is described next.
+
+*What remains: whether a tick is split at a precise input, which depends on frame timing.* Five of
+eleven runs left the shared timeline once each: forced runs at 87,500, 106,950 and 140,850 ms
+(3 of 6), and plain runs at 67,600 and 163,150 ms (2 of 5). So this happens without forced rollback
+too.
+
+At both departures dumped (106,950 forced and 67,600 plain), the worlds differ in the same way.
+- **The shared timeline splits every place's tick** at a precise (off-grid) input's time:
+  `stamina.last_spending_time_ms` 106938 and 67580, the times of place 8's and place 11's precise
+  inputs.
+- **The run that leaves does not split it** (106900, 67550).
+- **The fields that differ follow from that split**, alike in both runs:
+  - the recoil's `last_shot`;
+  - the breath's `phase_time`;
+  - the controller's `last_pos`;
+  - `rest.linear_horizontal_speed`;
+  - another place's `head.look_pitch`.
+- **Over two parts of a tick these give other floats.** That holds for the x87 stamina spend (the
+  2026-11-25 desyncs, `sync-log.md`) and for patch 274's recoil tick alike.
+- **The forced departures came right after a long frame**, 0.72 to 0.83 s (`large move(0.833):
+  106.900 => 107.733`). The plain ones logged none.
+
+Two games of a match can therefore compute one tick differently when one of them takes a precise
+input on a frame timing the other does not. The cause is the engine's step and input path, not a
+patch's state.
+
+What a fix needs, still to establish:
+- Read the path in game_world_core::move 0x2D2E40 and process_events 0x2D2180 that splits the
+  world's step at an input's time, or leaves it whole.
+- Make that choice depend on the world alone.
+- A test: force a stall in the harness and check that the split no longer depends on it.
+
+*Against live.* Of the first differences tonight's live captures name with a field, 36 are
+`head.look_pitch`, 9 `head.rotation_y`, 2 `head.input_rotation` and 1 `stamina.value`; 10 more are in
+game objects and 5 in bullets.
+- **The look angles** are the signature of an input applied in a different tick in two games, as the
+  harness artefact produced. In live this fits the cause `resync-analysis-2026-12-02` gives: relays
+  past a game's horizon (downlink loss or a stall) are re-stamped to a tick of its own.
+- **The stamina** is the split-tick signature found here.
+- So the patches' side state is not what splits these matches. Late relays, and the split-tick choice that
+  stalls make more likely (`hitches-before-resyncs`), are.
+
+Rig: `/mnt/hdd/side-state/rig`: the chains `chain3.sh` to `chain12.sh`, `tmat.py` (the first differing tick between runs), `surdump.py` (a `.sur` body's records). The recording, its `.sur` with and without key frames, and the game data are in `/mnt/hdd/side-state/rec`.
 
 ## What to convert, ranked
 
