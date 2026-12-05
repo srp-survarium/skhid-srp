@@ -204,8 +204,8 @@ fn relabel(names: &Path, old: &Path, dir: &Path, built: &Path, named: &[String])
     let reader = |into: PathBuf| bot_maps(dir.into(), maps::KEEP, maps::AT_ONCE, Some(into), &tuning, maps::AtLoad::Refuse);
     let done = maps::relabel_checked(&plan, old, built, reader, limit()?)?;
     let (mut relabelled, mut same) = (0, 0);
-    for (map, (outcome, [grid, sight, tactics])) in plan.iter().zip(&done) {
-        for ((from, to), outcome) in map.old.iter().zip(&map.new).zip(outcome) {
+    for (map, maps::Relabelled { files, digests: [grid, sight, tactics] }) in plan.iter().zip(&done) {
+        for ((from, to), outcome) in map.old.iter().zip(&map.new).zip(files) {
             println!("{}\t{from} -> {to}\t{outcome:?}", map.project);
             match outcome {
                 maps::Relabel::Relabelled => relabelled += 1,

@@ -1480,6 +1480,13 @@ pub struct RelabelMap {
     pub new: [String; 3],
 }
 
+/// [map keys] What [`relabel_checked`] did with one map: each file's outcome and the map's digests as read back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Relabelled {
+    pub files: [Relabel; 3],
+    pub digests: [u64; 3],
+}
+
 /// [map keys] `maps`' files in `from` put in `into` under their new names ([`relabel_built`]), nothing written there unless
 /// every file reads back: each map is relabelled into `<into>.relabel-staging` (new, or empty), a server store over it from
 /// `store` (one that builds nothing, [`AtLoad::Refuse`]) reads every map ([`read_back`]: each part by its key and its own
@@ -1492,7 +1499,7 @@ pub fn relabel_checked(
     into: &Path,
     store: impl Fn(PathBuf) -> Arc<Maps>,
     limit: std::time::Duration,
-) -> Result<Vec<([Relabel; 3], [u64; 3])>, String> {
+) -> Result<Vec<Relabelled>, String> {
     let empty = |dir: &Path| std::fs::read_dir(dir).map_or(true, |mut entries| entries.next().is_none());
     if !empty(into) {
         return Err(format!("{} is not empty: every file there must be this run's", into.display()));
@@ -1516,7 +1523,7 @@ pub fn relabel_checked(
         std::fs::rename(entry.path(), into.join(entry.file_name())).map_err(|e| format!("{}: {e}", entry.path().display()))?;
     }
     std::fs::remove_dir(&staging).map_err(|e| format!("{}: {e}", staging.display()))?;
-    Ok(done.into_iter().zip(digests).collect())
+    Ok(done.into_iter().zip(digests).map(|(files, digests)| Relabelled { files, digests }).collect())
 }
 
 /// Bytes a built world holds: the grid, the sight tree and what is left of
@@ -2615,7 +2622,7 @@ pub(crate) mod tests {
         let back = RelabelMap { project: project.to_owned(), old: other.clone(), new: names.clone() };
         let new = dir.join("built-new");
         let checked = relabel_checked(std::slice::from_ref(&back), &old, &new, reader, Duration::from_secs(10)).unwrap();
-        assert_eq!(checked, vec![([Relabel::Relabelled; 3], done[0].digests)]);
+        assert_eq!(checked, vec![Relabelled { files: [Relabel::Relabelled; 3], digests: done[0].digests }]);
         assert!(!dir.join("built-new.relabel-staging").exists(), "the staging folder is removed");
         let server = crate::v026g::bot_maps(dir.clone(), KEEP, AT_ONCE, Some(new.clone()), &tuning, AtLoad::Refuse);
         assert_eq!(read_back(&server, &[project.to_owned()], Duration::from_secs(10)).unwrap(), vec![done[0].digests]);
