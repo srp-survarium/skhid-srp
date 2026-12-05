@@ -102,6 +102,45 @@ pub fn check_pairs(dictionary: &Dictionary, modules: &Modules) -> Result<(), Str
     Ok(())
 }
 
+/// The magnification from which a scope is a strong one, dealt [`STRONG_WEIGHT`] times where any
+/// other is dealt [`WEIGHT`] times (the owner, 2026-12-05: "4x scopes should be 3 times as rare",
+/// "also for roulette should be the same rules to reduce x4 scopes"): the 4x scopes and the one
+/// stronger, the Leupold 3-7 (6x; mine, as rare as a 4x).
+pub const STRONG: f32 = 4.0;
+pub const WEIGHT: u32 = 3;
+pub const STRONG_WEIGHT: u32 = 1;
+
+/// A scope's magnification: the inverse of its config's `data.fov_factor` (0.25 for a 4x scope,
+/// 0.8 for a collimator); `None` for an item without one.
+pub fn magnification(scope: u16) -> Option<f32> {
+    static SHARED: std::sync::OnceLock<Vec<(u16, f32)>> = std::sync::OnceLock::new();
+    let all = SHARED.get_or_init(|| {
+        let data = super::game_data::shared();
+        let dictionary = Dictionary::shared();
+        let mut all: Vec<(u16, f32)> = dictionary.items.iter()
+            .filter(|item| item.category == SCOPE_CATEGORY)
+            .filter_map(|item| {
+                let fov = super::game_data::config(data, &item.cfg_name).ok()??
+                    .get("data")?.get("fov_factor")?.as_f32()?;
+                (fov > 0.0).then(|| (item.dict_id, 1.0 / fov))
+            })
+            .collect();
+        all.sort_by_key(|&(id, _)| id);
+        all
+    });
+    all.binary_search_by_key(&scope, |&(id, _)| id).ok().map(|at| all[at].1)
+}
+
+/// How often a draw of a gun's scope deals `scope` against the others that fit
+/// (Roulette's and Arms Race's): [`STRONG_WEIGHT`] for a scope of [`STRONG`] or more, else
+/// [`WEIGHT`].
+pub fn weight(scope: u16) -> u32 {
+    match magnification(scope) {
+        Some(zoom) if zoom >= STRONG => STRONG_WEIGHT,
+        _ => WEIGHT,
+    }
+}
+
 /// The start's log line: how many pairs the players' game data has.
 pub fn log_shared() {
     let pairs = pairs(Dictionary::shared(), Modules::shared());

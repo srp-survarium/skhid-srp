@@ -1210,7 +1210,7 @@ flag, the gun's. A first-person thing that moves on the screen (the gun's bob in
 keeps half of its last frame's image in TAA, as the gun always has. The pass's depth test left
 parts of the first person without the flag; 10.2 has that and its fix.
 
-**Default resolve replacement** (`temporal-aa@3`, built by
+**Default resolve replacement** (`temporal-aa@4`, `@3`'s picture at less cost; built by
 `shaders/taa_pack.py` from `shaders/sm_4_0/temporal_antialiasing.ps`). The stock resolve above is
 the only blob the pack replaces. The pass already supplies the previous raw colour frame: for a
 pixel nothing moved in, its other jitter sample. The shader projects into that frame with the
@@ -1235,6 +1235,21 @@ luminance contour. The thresholds are constants at the top of the shader, each w
 There is no previous depth or bone pose bound to this effect. Overlapping surfaces of similar
 colour can still pass the colour test. The pass reads 30 texels a pixel, 38 where the second test
 runs (`temporal-aa@2`: 14).
+
+**Why `@4`.** Reprojecting the eight neighbours was most of `@3`'s work (a build without it took
+a third less time on both replays below). A neighbour of exactly the pixel's depth and motion
+has the pixel's own reprojection, so its distance from the pixel's history is 0 and only the
+skinned surface's unsureness is left: `@4` takes that instead of reprojecting it, and reads each
+pair of neighbours where it is used. The output is `@3`'s byte for byte: a d3d11 proxy drew both
+blobs with the same bindings in every frame of two replays and compared the targets, no byte
+differing (`replay-1363e385`, revision 82, a still view of a wall, 1920 × 1080: 761 frames;
+match 4424, outdoors among trees and grass with players moving, 1920 × 1080: 1205 frames). GPU
+time of the pass, the two blobs on alternate frames of one run (RTX 3060 Ti): the wall 11 %
+less at 1920 × 1080, 14 % at 2560 × 1440; the trees 0 % at 1920 × 1080, 2 % more at 2560 × 1440
+(a depth step at a quarter of their pixels, no two neighbours of equal depth among the leaves).
+Branches that skip the neighbours' reprojection where no neighbour is across a depth step and
+the history passes the bound (exact too) took a fifth off the wall and added 6 to 13 % among
+the trees: not taken.
 
 **Why `@3`.** `temporal-aa@2` (revision 81) left every neighbour across a depth step out
 of the bound, moved or not, and gave skinned and held meshes no history. A still silhouette's

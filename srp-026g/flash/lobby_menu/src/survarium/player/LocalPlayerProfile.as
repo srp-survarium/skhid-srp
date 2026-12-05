@@ -155,6 +155,10 @@ package survarium.player
       // Relocation.signature of the kit shown.
       private var _kitShown:String = "";
 
+      // The inventory drawn last (its entries as the exe gave them, with the guesses made on them):
+      // the same again is not drawn again (lobby-prediction.md, "One item, one item's work").
+      private var _inventoryShown:Array = null;
+
       // Set by the root: a panel's lock undone (set_ui_element_lock_state(element, false)), and the
       // silver drawn (LobbyMenu.showMoney). The exe locks the panel a request comes from until the
       // server's answer; a guessed request is shown already, so its panel stays usable.
@@ -635,7 +639,13 @@ package survarium.player
             var items:Array = this._guesses.shown(Guesses.INVENTORY);
             if(items != null)
             {
-               this._playerInventory.setupInventoryData(items.concat());
+               if(!Guesses.same(items,this._inventoryShown))
+               {
+                  this._inventoryShown = items;
+                  this._playerInventory.setupInventoryData(items.concat());
+               }
+               // the root's windows take every inventory that comes, the same one too: an open
+               // upgrade window puts back what it showed before a refused attach (itemUpdated)
                if(this.inventoryDrawn != null)
                {
                   this.inventoryDrawn();
@@ -1046,11 +1056,46 @@ package survarium.player
          this.drawParts(this._guesses.server(Guesses.MONEY,silver),true);
       }
 
-      // One item of the server's inventory again (update_inventory_item): kept for the guesses'
-      // next drawing (the root draws it at once).
-      public function fillInventoryItem(value:Object) : void
+      // One item of the server's inventory again (update_inventory_item; the exe sends it for a
+      // modification chosen, lobby-prediction.md): the server's state updated and the guesses laid
+      // over it, as for a whole inventory. The entry the root is to draw alone when what is shown
+      // differs from what was drawn in that item only (with a guess on it, the guess on top) and the
+      // list has it; else the whole inventory is drawn here and null returned.
+      public function fillInventoryItem(value:Object) : Object
       {
          this._guesses.serverItem(value);
+         var items:Array = this._guesses.shown(Guesses.INVENTORY);
+         var alone:Object = items == null ? null : onlyChanged(items,this._inventoryShown,uint(value.id));
+         if(alone != null && this._playerInventory.getInventoryItem(uint(value.id)) != null)
+         {
+            this._inventoryShown = items;
+            return alone;
+         }
+         this.drawParts(Guesses.INVENTORY,true);
+         return null;
+      }
+
+      // The entry of item `id` in `items` when `items` are `drawn` but for it (the same entries,
+      // in order, all others the same), else null.
+      private static function onlyChanged(items:Array, drawn:Array, id:uint) : Object
+      {
+         if(drawn == null || items.length != drawn.length)
+         {
+            return null;
+         }
+         var found:Object = null;
+         for(var i:int = 0; i < items.length; i++)
+         {
+            if(uint(items[i].id) == id && uint(drawn[i].id) == id)
+            {
+               found = items[i];
+            }
+            else if(items[i] !== drawn[i] && !Guesses.same(items[i],drawn[i]))
+            {
+               return null;
+            }
+         }
+         return found;
       }
 
       // The kit shown again: always for the server's kit, else only when what it wears changed

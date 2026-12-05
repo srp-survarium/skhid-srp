@@ -227,7 +227,7 @@ pub enum NotStarted {
 /// points each code hook with variants at the best one that level allows.
 /// At memory.arenas_ready alone, the first time.
 pub fn start(ctx: &Context<'_>, cap: Cap) -> Result<Started, NotStarted> {
-    if !super::memory_profile::at_process_start(ctx) || STARTED.swap(1, Ordering::AcqRel) != 0 {
+    if !super::memory_profile::at_start(ctx) || STARTED.swap(1, Ordering::AcqRel) != 0 {
         return Err(NotStarted::NotTheStart);
     }
     let read = read();

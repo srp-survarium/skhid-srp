@@ -3472,8 +3472,13 @@ package
       
       public function update_inventory_item(value:Object) : void
       {
-         this.player_profile.fillInventoryItem(value);
-         this.inventory_list.updateInventoryItem(value);
+         // the item as shown (a guess on it on top); the character panel draws the whole inventory
+         // itself when more differs, or the list lacks the item
+         var alone:Object = this.player_profile.fillInventoryItem(value);
+         if(alone != null)
+         {
+            this.inventory_list.updateInventoryItem(alone);
+         }
          this.updateModifierWindowItem();
       }
 
