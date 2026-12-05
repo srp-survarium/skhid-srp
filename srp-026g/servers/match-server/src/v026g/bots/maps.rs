@@ -1384,7 +1384,7 @@ impl PartialEq for Maps {
 impl Eq for Maps {}
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::time::Duration;
 
     use mapdata::{Library, Placement, Spawn, Vec3, WalkerBehaviour};
@@ -1393,7 +1393,7 @@ mod tests {
 
     /// A 20 × 20 m floor that walkers and bullets both meet, with a spawn
     /// for each team.
-    fn tiny_map(project: &str) -> MapData {
+    pub(crate) fn tiny_map(project: &str) -> MapData {
         let floor = Library {
             name: "floor".into(),
             vertices: vec![

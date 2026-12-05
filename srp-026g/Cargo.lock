@@ -476,6 +476,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7277c9742229dc25243236d578b6471a798c554512c6f6a04365ec2e87c2a3bb"
 
 [[package]]
+name = "map-cache"
+version = "0.1.0"
+dependencies = [
+ "mapdata",
+ "sha2",
+]
+
+[[package]]
 name = "mapdata"
 version = "0.1.0"
 dependencies = [
@@ -506,6 +514,7 @@ dependencies = [
  "crc32fast",
  "libc",
  "log",
+ "map-cache",
  "mapdata",
  "mapdata-srchash",
  "openssl",

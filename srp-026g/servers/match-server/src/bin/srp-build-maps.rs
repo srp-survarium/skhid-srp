@@ -18,6 +18,13 @@
 //! anything a restart would build again fails the run (exit 1), as does a map whose build takes longer than
 //! `SRP_BUILD_MAPS_LIMIT_S` (default 3 h). The built dir must be empty or absent, so every file in it is this build's.
 //!
+//! [shared map cache] With `SRP_MAP_CACHE` set (`docs/notes/bot_map_cache.md`; `on`: this PC's folder, then the shared
+//! folder on the 0.26g host over ssh), every grid and sight tree the maps need is fetched from the
+//! cache's tiers first, checked (its claim's sha256, its header's kind and key), and only the files no tier has are built; the
+//! restart's read-back then checks them all as before. The files built here are stored in this machine's tiers, and in the
+//! shared ones with `SRP_MAP_CACHE_PUSH=on`; their claims say how they were made (`made=full`, or the grid memo's mode).
+//! One line a file: `cache TAB <file> TAB fetched from tier <n> | stored | NOT stored`.
+//!
 //! The grids' job memo (incremental grids, `mapdata::grid::memo`): with `SRP_GRID_MEMO` (`use`, `verify=<share 0..1>`,
 //! `write-only`; unset or `off`: none) and `SRP_GRID_MEMO_DIR` (the memo's folder, kept from build to build), each grid's
 //! build takes from the memo the jobs whose keys an earlier build stored and runs only the rest (`write-only` runs them all
@@ -35,6 +42,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use match_server::v026g::bots::maps::{self, GridMemo, Made, Source};
+use match_server::v026g::bots::maps_cache;
 use match_server::v026g::{bot_maps, bot_maps_with_memo};
 use match_server::v026g::bots::tuning::{LoadedTuning, Tuning};
 use survarium::v026g::game_data::{self, GAME_DATA_ENV};
@@ -167,6 +175,12 @@ fn run(dir: &Path, built: &Path, named: &[String]) -> Result<(), String> {
         None => eprintln!("srp-build-maps: grid job memo off ({} unset or off): every job of every grid runs", GridMemo::MODE_ENV),
         Some(memo) => eprintln!("srp-build-maps: grid job memo {:?} in {}", memo.mode(), memo.dir().display()),
     }
+    let cache = map_cache::MapCache::from_env()?;
+    if let Some(cache) = &cache {
+        eprintln!("srp-build-maps: {}", cache.describe());
+    }
+    // How the files this build stores were made, for their claims.
+    let made = grid_memo.as_ref().map_or_else(|| "full".to_owned(), |memo| format!("grid memo {:?}", memo.mode()));
     println!(
         "{} maps from {} into {}; {} (hash {:08x}); each map's build may take {} s ({LIMIT_ENV})",
         projects.len(),
@@ -188,7 +202,7 @@ fn run(dir: &Path, built: &Path, named: &[String]) -> Result<(), String> {
         eprintln!("srp-build-maps: {project}: keys {grid} {sight} {tactics}");
     }
     drop(names);
-    let done = maps::prebuild(store, &projects, limit)?;
+    let (done, report) = maps_cache::prebuild_through_cache(store, &projects, limit, cache.as_ref(), &built_dir, &made)?;
     for map in &done {
         let Made { grid, sight, tactics } = map.made;
         println!(
@@ -217,6 +231,18 @@ fn run(dir: &Path, built: &Path, named: &[String]) -> Result<(), String> {
                 println!("{}\t  {line}", map.project);
             }
         }
+    }
+    for (name, tier) in &report.fetched {
+        println!("cache\t{name}\tfetched from tier {tier}");
+    }
+    for name in &report.stored {
+        println!("cache\t{name}\tstored");
+    }
+    for name in &report.not_stored {
+        println!("cache\t{name}\tNOT stored (see the map cache lines above)");
+    }
+    for name in &report.unwritten {
+        println!("cache\t{name}\tnot stored: no tier this machine writes (SRP_MAP_CACHE_PUSH)");
     }
     let mut files: Vec<(String, u64)> = std::fs::read_dir(built)
         .map_err(|e| format!("{}: {e}", built.display()))?
