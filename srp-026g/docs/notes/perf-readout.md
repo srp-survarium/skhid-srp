@@ -169,7 +169,8 @@ and that they are compacted".
 - **The file** (`game\logs\srp_perf.<the match's start>.log`, a file a match, made at the match's
   options read; the oldest of the kind deleted past 100 files or 500 MiB, as the run logs): a header
   line (`srp_perf 1`, the match id, the maps_dict id (map, weather and mode), the exe's revision, the
-  renderer, user.cfg's resolution and preset, the start), the columns' names, then a row a second of
+  renderer, the resolution, preset and graphics settings (`aa`, `ao`, `shadows`, `textures`, `geometry`,
+  `decorations`, each the options menu's word or `?`), the start), the columns' names, then a row a second of
   small numbers, tab-separated: fps, frame time in tenths of a ms, worst frame ms, render %, game %, GPU
   wait %, in Present %, video memory MiB (0 unknown), the limit's letter (C frame rate limit, M video
   memory, G GPU, D GPU or vsync (DXVK), V vsync, O a frame limit or vsync outside the game, T game thread,
@@ -183,15 +184,32 @@ and that they are compacted".
   ZIP. Linux and macOS have no collect script (Skhid.sh and Skhid.command point at the crash ZIPs); there
   the files are in `game/logs` beside the logs.
 - **The summary** (client report kind 6, `srp_validate::perf_report`, sent once at the match's close
-  while the link is up, after the other reports): 30 bytes, every field bounded and refused whole when
+  while the link is up, after the other reports): 36 bytes, every field bounded and refused whole when
   any is not: format version (1), the exe's revision, renderer (DirectX 11 or Vulkan), preset (0..10 or
   unknown), seconds (1..4 h), fps median and 1 % low (the second at the 1st percentile, low <= median <=
   2000), worst frame (<= 60 s), seconds by limit (frame limit (the Settings', vsync, outside), video
   memory, GPU (and DXVK's Present), CPU game, CPU render, none; adding up to the seconds), drops (<= the
-  seconds), resolution (320..16384 a side, or unknown). No hardware: the PC stats report has it, joined by
-  the account and match.
+  seconds), resolution (320..16384 a side, or unknown), then six graphics settings of a byte each (FFh
+  unknown, another value outside its set refused): anti-aliasing (off, FXAA, 2xTAA: 0..2), ambient
+  occlusion (off, SSAO, HBAO, SSDO: 0..3), shadows (low..ultra: 0..3), textures (low..high: 0..2),
+  geometry (medium, high: 0..1), decorations (the grass; low..high: 0..2). No hardware: the PC stats
+  report has it, joined by the account and match.
+- **Where the settings come from:** the render options (`[0x2260498]`), as the game runs with them, read
+  once at the match's options read: menu Apply, the console and user.cfg all write the same
+  render_cc_u32 (`register_console_commands` 0x3CD870). Each value is the options menu's index (the
+  list options' initialize, 0x261130, takes the cvar's low byte as the index): `r_antialiasing_method`
+  +F0h (stage_postprocess::execute 0x1B22F1: 1 FXAA, 2 TAA), `r_ambient_occlusion_quality` +ECh,
+  `r_shadow_quality` +9Ch, `r_texture_quality` +C8h, `r_geometry_quality` +D4h, `r_decorations_quality`
+  +F4h; the preset `r_graphics_quality` +F8h and the resolution `r_resolution_x` +FCh, `_y` +100h. The
+  menu's lists (0x262864..0x262BF0): their labels and counts give each set. The console takes 0..100 for
+  most of them; a value the menu does not set is reported unknown. The other menu settings that could
+  explain a limit, each a byte read the same way and not sent: lighting (+D8h, SSR from 2), shading
+  (+E8h), post-process (+DCh), particles (+E0h), motion blur (+E4h), anisotropic filtering (+CCh). 0.26g
+  has no render scale and no view distance setting (geometry and decorations are its distance details;
+  the grass's two LOD distances are floats).
 - **The server** logs one line a summary in `logs/perf.log` (target `perf`): `<name> (account <id>),
-  match <id>, revision <n>, <dx11|vulkan> <W>x<H>, preset <n>, <s> s, fps median <n> low <n>, worst <ms>
+  match <id>, revision <n>, <dx11|vulkan> <W>x<H>, preset <n>, aa <w> ao <w> shadows <w> textures <w>
+  geometry <w> decorations <w>, <s> s, fps median <n> low <n>, worst <ms>
   ms, limit cap <s> memory <s> gpu <s> game <s> render <s> none <s>, drops <n>`; a release's are its
   revision's lines. Nothing in the db, nothing a player sees. A table and an admin page row would take a
   db table (account, match, revision, the numbers), its insert where the line is written, and a page

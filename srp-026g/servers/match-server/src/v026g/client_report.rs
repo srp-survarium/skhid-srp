@@ -165,18 +165,31 @@ fn modules_line(carrier: &Carrier, part: &modules::Part, name: &str, account: u3
 /// `absent` or `unread` where it was not read.
 /// A match's performance summary: `<name> (account <id>), match <id>,
 /// revision <n>, <dx11|vulkan> <W>x<H>|resolution unknown, preset
-/// <n>|unknown, <s> s, fps median <n> low <n>, worst <ms> ms, limit cap <s>
-/// memory <s> gpu <s> game <s> render <s> none <s>, drops <n>`. Grep the
-/// revision for one release's.
+/// <n>|unknown, aa <word> ao <word> shadows <word> textures <word> geometry
+/// <word> decorations <word>, <s> s, fps median <n> low <n>, worst <ms> ms,
+/// limit cap <s> memory <s> gpu <s> game <s> render <s> none <s>, drops <n>`,
+/// a setting's word the options menu's label or `unknown`. Grep the revision
+/// for one release's.
 fn perf_line(summary: &srp_validate::perf_report::Summary, name: &str, account: u32, match_id: u32) -> String {
     let resolution = summary
         .resolution()
         .map_or_else(|| "resolution unknown".to_string(), |r| format!("{}x{}", r.width(), r.height()));
     let preset = summary.preset().map_or_else(|| "unknown".to_string(), |p| p.get().to_string());
+    let s = summary.settings();
+    let word = |w: Option<&'static str>| w.unwrap_or("unknown");
+    let settings = format!(
+        "aa {} ao {} shadows {} textures {} geometry {} decorations {}",
+        word(s.antialiasing.map(|v| v.word())),
+        word(s.ambient_occlusion.map(|v| v.word())),
+        word(s.shadows.map(|v| v.word())),
+        word(s.textures.map(|v| v.word())),
+        word(s.geometry.map(|v| v.word())),
+        word(s.decorations.map(|v| v.word())),
+    );
     let l = summary.limits();
     format!(
-        "{name} (account {account}), match {match_id:#x}, revision {}, {} {resolution}, preset {preset}, {} s, \
-         fps median {} low {}, worst {} ms, limit cap {} memory {} gpu {} game {} render {} none {}, drops {}",
+        "{name} (account {account}), match {match_id:#x}, revision {}, {} {resolution}, preset {preset}, {settings}, \
+         {} s, fps median {} low {}, worst {} ms, limit cap {} memory {} gpu {} game {} render {} none {}, drops {}",
         summary.revision(),
         summary.renderer().word(),
         summary.seconds(),
@@ -360,7 +373,10 @@ mod tests {
 
     #[test]
     fn a_performance_summary_is_one_line() {
-        use srp_validate::perf_report::{LimitSeconds, Preset, Renderer, Resolution, Summary, Values};
+        use srp_validate::perf_report::{
+            AmbientOcclusion, AntiAliasing, Geometry, LimitSeconds, Preset, Renderer, Resolution, Settings,
+            Shadows, Summary, Textures, Values,
+        };
         let values = Values {
             revision: 85,
             fps_median: 120,
@@ -371,14 +387,23 @@ mod tests {
             renderer: Renderer::DirectX11,
             resolution: Resolution::new(2560, 1440),
             preset: Preset::new(3),
+            settings: Settings {
+                antialiasing: Some(AntiAliasing::Fxaa),
+                ambient_occlusion: Some(AmbientOcclusion::Ssdo),
+                shadows: Some(Shadows::High),
+                textures: Some(Textures::Medium),
+                geometry: Some(Geometry::High),
+                decorations: None,
+            },
         };
         let summary = Summary::new(values).unwrap();
         let (bytes, len) = srp_validate::report::Report::Perf(summary).part(0x8000_0001, 0).unwrap();
         let Body::Perf(summary) = Carrier::parse(&bytes[..len]).unwrap().body else { panic!() };
         assert_eq!(
             perf_line(&summary, "Ivan", 7, 0x8000_0001),
-            "Ivan (account 7), match 0x80000001, revision 85, dx11 2560x1440, preset 3, 900 s, fps median 120 low 45, \
-             worst 85 ms, limit cap 10 memory 0 gpu 600 game 200 render 40 none 50, drops 3"
+            "Ivan (account 7), match 0x80000001, revision 85, dx11 2560x1440, preset 3, aa fxaa ao ssdo shadows high \
+             textures medium geometry high decorations unknown, 900 s, fps median 120 low 45, worst 85 ms, limit cap 10 \
+             memory 0 gpu 600 game 200 render 40 none 50, drops 3"
         );
         let bare = Summary::new(Values { resolution: None, preset: None, renderer: Renderer::Vulkan, ..values }).unwrap();
         assert!(perf_line(&bare, "Ivan", 7, 1).contains("vulkan resolution unknown, preset unknown"));

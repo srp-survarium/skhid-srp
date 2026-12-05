@@ -17,7 +17,8 @@
 //!   while the link is up) and logged, the file closed.
 //!
 //! The file: a header line (`srp_perf 1`, the match, its map, the exe's
-//! revision, the renderer, resolution and preset, the start), the columns'
+//! revision, the renderer, resolution, preset and graphics settings, the
+//! start), the columns'
 //! names, then a row a second of small numbers: fps, frame time in tenths of
 //! a ms, worst frame ms, render %, game %, GPU wait %, in Present %, video
 //! memory MiB (0 unknown), the limit's letter (`limit_letter`), and `!` after
@@ -33,10 +34,13 @@ use crate::vostok::files::File;
 use crate::vostok::log::{Piece::{Dec, Hex, Text}, line};
 use crate::vostok::packet_recovery::Connection;
 use crate::vostok::perf::Presenter;
-use crate::vostok::renderer::with_user_cfg;
+use crate::vostok::render_stage::{GraphicsOptions, graphics_options};
 use crate::vostok::run_log::{Kind, Stamp};
 use crate::vostok::{Context, Flow, Lock, NoExit, OptionsRead};
-use srp_validate::perf_report::{LimitSeconds, MAX_WORST_MS, Preset, Renderer, Resolution, Summary, Values};
+use srp_validate::perf_report::{
+    AmbientOcclusion, AntiAliasing, Decorations, Geometry, LimitSeconds, MAX_WORST_MS, Preset, Renderer, Resolution,
+    Settings, Shadows, Summary, Textures, Values,
+};
 use srp_validate::report::Report;
 
 /// A frame rate counted in the histogram, at most (one above is counted here).
@@ -110,6 +114,7 @@ impl Tally {
             renderer: self.renderer?,
             resolution: setup.resolution,
             preset: setup.preset,
+            settings: setup.settings,
         })
     }
 }
@@ -136,8 +141,10 @@ pub fn limit_letter(limit: Limit) -> u8 {
     }
 }
 
-/// What a match's header says beside its seconds: user.cfg's resolution and
-/// preset, the match, its map, its start.
+/// What a match's header says beside its seconds: the render options'
+/// resolution, preset and graphics settings at its start (what the game runs
+/// with: menu Apply, the console and user.cfg all set them), the match, its
+/// map, its start.
 #[derive(Clone, Copy)]
 struct Setup {
     revision: u8,
@@ -146,6 +153,7 @@ struct Setup {
     stamp: Stamp,
     resolution: Option<Resolution>,
     preset: Option<Preset>,
+    settings: Settings,
 }
 
 /// A match being recorded: its file (None: none could be made; the summary
@@ -167,41 +175,32 @@ enum Header {
 /// The match recorded now, if any.
 static RECORDING: Lock<Option<Recording>> = Lock::new(None);
 
-/// user.cfg's value of `name`: its line's first word.
-fn cfg_word<'t>(text: &'t [u8], name: &[u8]) -> Option<&'t [u8]> {
-    text.split(|&b| b == b'\n').find_map(|line| {
-        let rest = line.strip_prefix(name)?;
-        matches!(rest.first(), Some(b' ' | b'\t')).then_some(rest)
-    })?
-    .split(|&b| b <= b' ')
-    .find(|w| !w.is_empty())
-}
-
-fn number(text: &[u8]) -> Option<u16> {
-    (!text.is_empty() && text.len() <= 5 && text.iter().all(u8::is_ascii_digit))
-        .then(|| text.iter().fold(0u32, |n, &d| n * 10 + u32::from(d - b'0')))
-        .and_then(|n| u16::try_from(n).ok())
-}
-
-/// `r_resolution 2560x1440` and `r_graphics_quality 3` of user.cfg.
-fn setup_of(text: &[u8]) -> (Option<Resolution>, Option<Preset>) {
-    let resolution = cfg_word(text, b"r_resolution").and_then(|word| {
-        let at = word.iter().position(|&b| b == b'x')?;
-        Resolution::new(number(&word[..at])?, number(&word[at + 1..])?)
-    });
-    let preset = cfg_word(text, b"r_graphics_quality").and_then(number).and_then(|n| Preset::new(u8::try_from(n).ok()?));
-    (resolution, preset)
+/// The render options as the summary takes them: each a closed set, a value
+/// outside it unknown.
+fn setup_of(o: &GraphicsOptions) -> (Option<Resolution>, Option<Preset>, Settings) {
+    let resolution =
+        u16::try_from(o.width).ok().zip(u16::try_from(o.height).ok()).and_then(|(w, h)| Resolution::new(w, h));
+    let preset = u8::try_from(o.preset).ok().and_then(Preset::new);
+    let settings = Settings {
+        antialiasing: AntiAliasing::of(o.antialiasing),
+        ambient_occlusion: AmbientOcclusion::of(o.ambient_occlusion),
+        shadows: Shadows::of(o.shadows),
+        textures: Textures::of(o.textures),
+        geometry: Geometry::of(o.geometry),
+        decorations: Decorations::of(o.decorations),
+    };
+    (resolution, preset, settings)
 }
 
 /// A line of text built in place (a row, the header).
 struct Buffer {
-    bytes: [u8; 160],
+    bytes: [u8; 256],
     len: usize,
 }
 
 impl Buffer {
     fn new() -> Buffer {
-        Buffer { bytes: [0; 160], len: 0 }
+        Buffer { bytes: [0; 256], len: 0 }
     }
 
     fn push(&mut self, part: &[u8]) -> &mut Buffer {
@@ -270,6 +269,17 @@ fn header(setup: &Setup, renderer: Renderer) -> Buffer {
         Some(p) => t.push(b"\tpreset ").dec(u32::from(p.get())),
         None => t.push(b"\tpreset ?"),
     };
+    let s = setup.settings;
+    for (name, word) in [
+        (&b"aa"[..], s.antialiasing.map(AntiAliasing::word)),
+        (b"ao", s.ambient_occlusion.map(AmbientOcclusion::word)),
+        (b"shadows", s.shadows.map(Shadows::word)),
+        (b"textures", s.textures.map(Textures::word)),
+        (b"geometry", s.geometry.map(Geometry::word)),
+        (b"decorations", s.decorations.map(Decorations::word)),
+    ] {
+        t.push(b"\t").push(name).push(b" ").push(word.map_or(&b"?"[..], str::as_bytes));
+    }
     t.push(b"\tstart ").push(&setup.stamp.text());
     t.push(b"\r\nfps\tframe10\tworst\trender\tgame\tgpu\tpresent\tvram\tlimit\r\n");
     t
@@ -284,8 +294,8 @@ pub fn on_static_info(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(options) = OptionsRead::at_static_info(ctx) else { return Flow::Continue };
     let game = options.context(false);
     let Some(stamp) = FileTime::now(thread).local(thread).and_then(Stamp::of) else { return Flow::Continue };
-    let (resolution, preset) = with_user_cfg(thread, setup_of).unwrap_or((None, None));
-    let setup = Setup { revision: revision(), match_id: game.id, map: game.map.get(), stamp, resolution, preset };
+    let (resolution, preset, settings) = graphics_options().map_or((None, None, Settings::default()), |o| setup_of(&o));
+    let setup = Setup { revision: revision(), match_id: game.id, map: game.map.get(), stamp, resolution, preset, settings };
     let file = Kind::PERF.create_next(stamp);
     if file.is_none() {
         line(&[Text("perf collect: no file made in game\\logs; the match's summary is still counted")]);
@@ -386,11 +396,13 @@ mod tests {
             stamp: Stamp::parse(b"2026-12-05_01-02-03").unwrap(),
             resolution: Resolution::new(2560, 1440),
             preset: Preset::new(3),
+            settings: setup_of(&options()).2,
         };
         let text = header(&setup, Renderer::DirectX11);
         let text = core::str::from_utf8(text.as_bytes()).unwrap();
         assert!(text.starts_with("srp_perf 1\tmatch 0x1a2b3c4d\tmap 39\trevision 85\t"), "{text}");
-        assert!(text.contains("\tdx11\t2560x1440\tpreset 3\tstart 2026-12-05_01-02-03\r\nfps\t"), "{text}");
+        assert!(text.contains("\tdx11\t2560x1440\tpreset 3\taa 2xtaa\tao ssdo\tshadows high\ttextures high\t\
+                               geometry medium\tdecorations ?\tstart 2026-12-05_01-02-03\r\nfps\t"), "{text}");
     }
 
     #[test]
@@ -404,7 +416,7 @@ mod tests {
         }
         tally.count(&readout(20, 90, Limit::GameThread, Judged::Drop));
         let setup = Setup { revision: 85, match_id: 1, map: 1, stamp: Stamp::parse(b"2026-12-05_01-02-03").unwrap(),
-                            resolution: None, preset: None };
+                            resolution: None, preset: None, settings: Settings::default() };
         let s = tally.summary(&setup).unwrap();
         assert_eq!((s.seconds(), s.fps_median(), s.fps_low(), s.worst_ms(), s.drops()), (100, 120, 60, 90, 1));
         let l = s.limits();
@@ -420,7 +432,7 @@ mod tests {
     #[test]
     fn a_frame_of_a_minute_or_more_keeps_the_summary() {
         let setup = Setup { revision: 85, match_id: 1, map: 1, stamp: Stamp::parse(b"2026-12-05_01-02-03").unwrap(),
-                            resolution: None, preset: None };
+                            resolution: None, preset: None, settings: Settings::default() };
         let mut tally = Tally::EMPTY;
         for _ in 0..30 {
             tally.count(&readout(120, 12, Limit::Gpu, Judged::Steady));
@@ -430,11 +442,37 @@ mod tests {
         assert_eq!((s.seconds(), s.worst_ms(), s.drops()), (31, MAX_WORST_MS, 1));
     }
 
+    /// The render options of a player at 2560x1440, preset 3, with
+    /// decorations at a value the menu does not set.
+    fn options() -> GraphicsOptions {
+        GraphicsOptions {
+            antialiasing: 2,
+            ambient_occlusion: 3,
+            shadows: 2,
+            textures: 2,
+            geometry: 0,
+            decorations: 7,
+            preset: 3,
+            width: 2560,
+            height: 1440,
+        }
+    }
+
     #[test]
-    fn user_cfg_gives_the_resolution_and_preset() {
-        let text = b"r_fullscreen on\nr_resolution 2560x1440\nr_graphics_quality 3\n";
-        assert_eq!(setup_of(text), (Resolution::new(2560, 1440), Preset::new(3)));
-        assert_eq!(setup_of(b"r_resolution big\nr_graphics_quality 99\n"), (None, None));
-        assert_eq!(setup_of(b""), (None, None));
+    fn the_render_options_give_the_setup() {
+        let (resolution, preset, settings) = setup_of(&options());
+        assert_eq!((resolution, preset), (Resolution::new(2560, 1440), Preset::new(3)));
+        assert_eq!(settings, Settings {
+            antialiasing: Some(AntiAliasing::Taa),
+            ambient_occlusion: Some(AmbientOcclusion::Ssdo),
+            shadows: Some(Shadows::High),
+            textures: Some(Textures::High),
+            geometry: Some(Geometry::Medium),
+            decorations: None,
+        });
+        // values outside each set unknown, a resolution past a u16 too
+        let odd = GraphicsOptions { antialiasing: 3, ambient_occlusion: 100, shadows: 4, textures: 3, geometry: 2,
+                                    preset: 99, width: 70_000, ..options() };
+        assert_eq!(setup_of(&odd), (None, None, Settings::default()));
     }
 }

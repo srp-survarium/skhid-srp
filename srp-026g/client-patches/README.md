@@ -8455,7 +8455,8 @@ server (client report kind 6, `srp_validate::perf_report`, logged in `logs/perf.
 (`../docs/notes/perf-readout.md`, "Collected").
 
 - `static_info.options_read` (order 10, after patch 154's map id): with the setting on, the match is
-  recorded: user.cfg's `r_resolution` and `r_graphics_quality` read, its file made (`run_log::Kind::PERF`:
+  recorded: the render options' resolution, preset and six graphics settings read (`[0x2260498]`,
+  `vostok::render_stage::graphics_options`; the note's "Where the settings come from"), its file made (`run_log::Kind::PERF`:
   its folder, the oldest past 100 files or 500 MiB deleted, the stamp's next name).
 - `player_icons.update_start` (order 10, after patch 285's): every second patch 285 put on its board since
   the last written (by its run and number), the header first (the renderer known then), a row, the
