@@ -1343,8 +1343,9 @@ pub struct Reused {
 
 /// [grid-key-inputs] Puts into `into` (the pre-build's new folder) each grid file of `names` (the keys' file names of the
 /// offered maps, [`Maps::built_file_names`]) that `from` (the previous build's folder) holds: a hard link, else a copy. A grid's
-/// name is its key, which holds the builder's source digest (`mapdata::source::SRC_GRID`), the body and what the grid reads of
-/// the map, so a name both builds ask for is the file this build would make; the pre-build reads it like the server, checks it
+/// name is its key, which holds the grid rules' `*_ALGO` numbers (a builder change bumps one: the `bot-map-keys` check fails
+/// one that moves `mapdata::source::SRC_GRID` alone), the body and what the grid reads of the map, so a name both builds ask
+/// for is the file this build would make; the pre-build reads it like the server, checks it
 /// index by index and by its digest, and builds a file that fails again: written by a rename ([`mapdata::built`]), so the
 /// previous folder's file is never written over. A name no offered map asks for is not taken: it stays in `from` alone.
 /// Sight trees and tactics are never taken: their keys hold no digest of their own code, only `SIGHT_ALGO` and `TACTICS_ALGO`,
