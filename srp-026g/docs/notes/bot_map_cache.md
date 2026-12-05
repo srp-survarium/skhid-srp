@@ -12,7 +12,7 @@ every developer who deploys can already reach it, and it costs nothing more.
 
 | Option | Other developers | Cost | Verdict |
 |---|---|---|---|
-| A folder on the 0.26g host, over ssh | anyone with a key for its cache account | none | **chosen** |
+| A folder on the 0.26g host, over ssh | anyone the host lets in over ssh | none | **chosen** |
 | S3-compatible object store (Cloudflare R2) | anywhere, per-person read keys | 10 GB-month free, then $0.015/GB-month | kept in the code as an option (`s3:`), not used |
 | Shared folder (SMB, Syncthing) | same LAN only | none | a backend (`dir:`, `share:`) for a PC's own cache |
 
@@ -34,7 +34,7 @@ The client is the system's OpenSSH (`ssh`), not a Rust SSH stack:
   a run that waits.
 
 `srp-map-cache probe` is the first check of a new folder:
-- the key works;
+- ssh reaches the folder;
 - a name is stored once and refused the second time;
 - the object reads back the same;
 - a delete removes it.
@@ -93,10 +93,8 @@ tier's copy takes its place. A refused copy on the host is left for `srp-map-cac
 What those checks cannot see is a well-formed file built by a wrong builder under the right key: the key is the build's
 inputs, not its output. So:
 
-- **Who may write.** One unprivileged account on the host owns the folder (suggested: `srp-map-cache`, not in the
-  `docker` group, no sudo). Its `authorized_keys` holds the keys of trusted builders: the release PC and the bench PC.
-  A developer without a key there fills only their own local folder. `SRP_MAP_CACHE_PUSH=on` is needed to upload at all.
-  Read-only keys for other developers can be added later, with a forced command in `authorized_keys`.
+- **Who may write.** Only trusted builders (the release PC, the bench PC) upload, with `SRP_MAP_CACHE_PUSH=on`; without
+  it nothing is uploaded at all. A machine that cannot write to the host's folder fills only its own local folder.
 - **What may be written.** `srp-build-maps` stores only what it built in full and read back (its restart check). Each
   claim records `made=full`, the builder's `SRC_GRID` and `SRC_SIGHT`, the writer and the time.
 - **Detection.**
@@ -130,13 +128,11 @@ their claims), under `nice` and `ionice` like every other call. Run it after `pu
 
 ## 5. Integration
 
-On each PC, an ssh config entry for the store (the host name, its cache account and the key):
+On each PC, an ssh config entry for the store, with that PC's own login for the host:
 
 ```text
 Host srp-map-cache
     HostName <the 0.26g host>
-    User srp-map-cache
-    IdentityFile ~/.ssh/<key>
     ControlMaster auto
     ControlPath ~/.ssh/cm-%r@%h-%p
     ControlPersist 60
@@ -172,6 +168,6 @@ Tiers are read in order. A hit in a later tier is copied into the earlier ones, 
   taken only with the list's sha256 and size, and fails naming what is missing. The committed list is what is trusted; no
   game data or `.mapdata` files are needed.
 - **First setup on the host** (the host's operator, once):
-  1. Create the account and the folder, owned by it, mode 0755.
-  2. Add the writers' keys.
-  3. From a writer, run `srp-map-cache probe`.
+  1. Create the folder with `built/`, `release/lists/` and `uses/`, mode 0755, writable for the writers' login.
+  2. From a writer, run `SRP_MAP_CACHE=ssh SRP_MAP_CACHE_PUSH=on srp-map-cache probe`. Its store makes an empty
+     `probe/` folder, which stays.
