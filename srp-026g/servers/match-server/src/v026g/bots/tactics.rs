@@ -116,13 +116,20 @@ enum CarrierStart {
 }
 
 /// [School pit] The carriers' ways home this match's searches made from a stand in zones on all match, for the ways' line:
-/// found, with no way (no way out of the pit, or none home from it), the longest walk out of the pit, m.
+/// found, with no way (no way out of the pit, or none home from it), the longest walk out of the pit, m; the carries from such
+/// stands the bots' own pools refused (`carry_forecast`: at the fetch, at the take) and those taken at the take.
 #[derive(Clone, Copy, Debug, Default)]
 struct CarrierPits {
     out: u32,
     shut: u32,
     longest_m: f32,
+    refused_fetch: u32,
+    refused_take: u32,
+    taken: u32,
 }
+
+/// [School pit] The ways' line lists at most this many ways from pits (stand, side, walk out).
+const CARRIER_PIT_WAYS_LISTED: usize = 24;
 
 /// [School pit] What a stand's pit is kept by: the stand's floor, the side, the zones that never switch off
 /// (`carrier_home::fixed_key`).
@@ -134,6 +141,8 @@ type PitKey = (NodeId, Option<i32>, u64);
 struct CarrierPitsKept {
     pits: Vec<(PitKey, CarrierStart)>,
     counts: CarrierPits,
+    /// The first [`CARRIER_PIT_WAYS_LISTED`] ways searched from pits: the stand, the side, the walk out (m; none: no way).
+    ways: Vec<(Vec3, Option<i32>, Option<f32>)>,
 }
 
 /// Which floor [`Tactics::step_out_routes`] gave.
@@ -2639,6 +2648,9 @@ impl Tactics {
                 .sum();
             let mut kept = self.carrier_pits.lock().unwrap_or_else(|e| e.into_inner());
             kept.counts.longest_m = kept.counts.longest_m.max(walk_m);
+            if kept.ways.len() < CARRIER_PIT_WAYS_LISTED {
+                kept.ways.push((grid.position(key.stand), key.side, Some(walk_m)));
+            }
         }
         Arc::new(path.nodes.iter().map(|&n| grid.position(n)).collect::<Vec<_>>())
     }
@@ -2653,6 +2665,22 @@ impl Tactics {
             kept.counts.out += 1;
         } else {
             kept.counts.shut += 1;
+            if kept.ways.len() < CARRIER_PIT_WAYS_LISTED {
+                kept.ways.push((self.world.grid.position(key.stand), key.side, None));
+            }
+        }
+    }
+
+    /// [School pit] Counts a bot's carry from a stand in a pit priced by its pools (`plays::collect::carry_forecast`): at the
+    /// take or the fetch, refused or not (only the takes are counted then).
+    pub fn count_pit_carry(&self, take: bool, refused: bool) {
+        let mut kept = self.carrier_pits.lock().unwrap_or_else(|e| e.into_inner());
+        let c = &mut kept.counts;
+        match (take, refused) {
+            (false, true) => c.refused_fetch += 1,
+            (true, true) => c.refused_take += 1,
+            (true, false) => c.taken += 1,
+            (false, false) => {}
         }
     }
 
@@ -2832,13 +2860,23 @@ impl Tactics {
                 )
             })
             .collect();
-        let pits = self
-            .carrier_pits
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .counts;
+        let (pits, pit_ways) = {
+            let kept = self.carrier_pits.lock().unwrap_or_else(|e| e.into_inner());
+            let ways: Vec<String> = kept
+                .ways
+                .iter()
+                .map(|(at, side, out)| {
+                    format!(
+                        "{} side {side:?} {}",
+                        super::nav_log::at(*at),
+                        out.map_or("none".to_owned(), |m| format!("{m:.1} m"))
+                    )
+                })
+                .collect();
+            (kept.counts, ways.join(", "))
+        };
         format!(
-            "carriers' ways home: asks served by a think's way {}, by one made ahead {}, not kept {} (searched in a think {}); the map's ways {} ({} KB); [School pit] from stands in zones on all match {} (the longest walk out {:.1} m), none {}; first misses: [{}]",
+            "carriers' ways home: asks served by a think's way {}, by one made ahead {}, not kept {} (searched in a think {}); the map's ways {} ({} KB); [School pit] from stands in zones on all match {} (the longest walk out {:.1} m), none {}; refused by the bot's pools at the fetch {}, at the take {}; taken from a pit {}; ways from pits [{}]; first misses: [{}]",
             c.kept,
             c.ahead,
             c.missed,
@@ -2848,6 +2886,10 @@ impl Tactics {
             pits.out,
             pits.longest_m,
             pits.shut,
+            pits.refused_fetch,
+            pits.refused_take,
+            pits.taken,
+            pit_ways,
             misses.join("; ")
         )
     }

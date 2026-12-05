@@ -850,7 +850,9 @@ fn carry_forecast(
     }
     let cost = walk.total();
     let budget = cx.budget();
-    if budget.reserve.leaves(cost, cx.zone_give_up_left()) {
+    let bears = budget.reserve.leaves(cost, cx.zone_give_up_left());
+    tactics.count_pit_carry(!search, !bears);
+    if bears {
         return Some(forecast);
     }
     let term = format!(
@@ -6517,6 +6519,11 @@ mod tests {
         s.view.places[0].health = 1.0;
         let healed = carry_forecast(&s.cx(0), stand, false).unwrap();
         assert!(!healed.refused(), "healed: {healed:?}");
+        let line = s.tactics.carrier_ways_line();
+        assert!(
+            line.contains("refused by the bot's pools at the fetch 1, at the take 0; taken from a pit 1;"),
+            "{line}"
+        );
     }
 
     /// [bot traps] A battery whose carrier would have no way home from its stand (a zone on all match closes round the team's
