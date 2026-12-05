@@ -2667,8 +2667,7 @@ impl Bots {
                     &mut notes,
                     time,
                     format!(
-                        "unstick: freed by its hop (keys {:#x}): {:.1} m off the spot {:.1} s after it",
-                        freed.keys,
+                        "unstick: freed by its hop: {:.1} m off the spot {:.1} s after it",
                         freed.moved_m,
                         f64::from(freed.after_ms) / 1_000.0
                     ),
@@ -2969,15 +2968,14 @@ impl Bots {
                         && (recovery == Recovery::Hop || escape == 0) =>
                 {
                     let way = unstick_step(stuck::HOP_KEYS, yaw);
-                    (tactics.zone_free_step(feet, feet + way * stuck::HOP_REACH_M, time)
-                        && stuck::hop_lands(&tactics.world.grid, feet, way))
-                    .then_some(stuck::HOP_KEYS)
+                    tactics.zone_free_step(feet, feet + way * stuck::HOP_REACH_M, time)
+                        && stuck::hop_lands(&tactics.world.grid, feet, way)
                 }
-                _ => None,
+                _ => false,
             };
             let keys = stuck::unstick_keys(recovery, ledge.is_some(), escape, hop);
-            if let Some(hop) = hop {
-                bot.stuck.hopped(time, feet, hop);
+            if hop {
+                bot.stuck.hopped(time, feet);
                 bot.note(
                     &mut notes,
                     time,
