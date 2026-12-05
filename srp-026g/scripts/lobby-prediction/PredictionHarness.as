@@ -302,6 +302,7 @@ package
             panel();
             buySell();
             guessedIdsNeverSent();
+            workPerPress();
             finish(failures.length == 0 ? "pass" : "fail: " + failures.join("; "));
          }
          catch(err:Error)
@@ -682,6 +683,171 @@ package
       private static function slotOpen(results:*) : Boolean
       {
          return results.cardPending == null && results.searchIcon.visible && results.treasureItem.alpha == 1;
+      }
+
+      // One item, one item's work (lobby-prediction.md): the exe hands the movie the whole
+      // inventory after a modification's offer (83 46 07), its choice (83 46 08) and an upgrade
+      // (83 46 09), and the server after most actions (89), with one item changed or none. The
+      // movie draws an inventory equal to the one it drew last not at all, and in one that differs
+      // brings up to date only the items whose entry changed. An item brought up to date is seen by
+      // the texts InventoryList.updateItem writes on its entry's modifiers (textValue); the list
+      // made again by its new data provider. Rev84 rebuilt every item and the list each time.
+      private function workPerPress() : void
+      {
+         new (C("survarium.data.PropertiesDescriptor"))("properties").setPropertiesDictionary([{prop_id:1,prop_name:"Damage",modifier_type:1,direction:1}]);
+         answer("K1;0");
+         var inv:Array = [];
+         for(var i:int = 0; i < 40; i++)
+         {
+            var entry:Object = owned(300 + i,[RIFLE,PISTOL,HELMET][i % 3],8000 - i);
+            entry.modifiers = [{id:2002 + i % 3,state:0,props:[{prop_id:1,prop_value:0.03}]}];
+            entry.rarity_level = 1;
+            inv.push(entry);
+         }
+         profile.fillInventory(deep(inv));
+         profile.fillProfileItems(kit([[300,Slot.WEAPON_1]]));
+         var listed:* = inventory.itemsTileList.dataProvider;
+
+         // Change pressed: shown at once; the offer's whole inventory (nothing changed) while the
+         // guess waits, then the answer.
+         Profile.rerollSent(10,305,0,null);
+         var offer:Array = deep(inv);
+         profile.fillInventory(offer);
+         answer("K1;1");
+         require(rebuilt(offer) == 0,"a Change's offer: no item rebuilt (" + rebuilt(offer) + " of " + offer.length + ")");
+         require(inventory.itemsTileList.dataProvider == listed,"a Change's offer: the list not made again");
+
+         // The choice: the whole inventory again, one item's modifier changed.
+         var choice:Function = function():Array
+         {
+            var copy:Array = deep(inv);
+            copy[5].modifiers[0] = {id:2099,state:0,props:[{prop_id:1,prop_value:0.05}]};
+            return copy;
+         };
+         var chosen:Array = choice();
+         profile.fillInventory(chosen);
+         require(rebuilt(chosen) == 1 && rebuilt([chosen[5]]) == 1,"a choice: the changed item alone rebuilt (" + rebuilt(chosen) + " of " + chosen.length + ")");
+         require(inventory.getInventoryItem(305).modifiers[0].id == 2099,"a choice: the item shows its new modifier");
+
+         // The same whole inventory once more (the server's push after it): nothing.
+         var again:Array = choice();
+         profile.fillInventory(again);
+         require(rebuilt(again) == 0,"the same inventory again: no item rebuilt (" + rebuilt(again) + ")");
+
+         // One item drawn alone (update_inventory_item), then the whole inventory as before it:
+         // drawn, that item brought back to the whole inventory's entry.
+         var single:Object = deep(chosen[6]);
+         single.modifiers = [{id:2098,state:0,props:[{prop_id:1,prop_value:0.04}]}];
+         profile.fillInventoryItem(single);
+         inventory.updateInventoryItem(single);
+         var back:Array = choice();
+         profile.fillInventory(back);
+         require(inventory.getInventoryItem(306).modifiers[0].id == chosen[6].modifiers[0].id,"after one item drawn alone, the whole inventory draws it again");
+
+         // A modification chosen, as the game does it: the window's guess and its mark
+         // (RerollPreview.sent with no price), the exe's one item (update_inventory_item,
+         // LobbyMenu.update_inventory_item), then the mark's answer. The item rebuilt once, alone; the
+         // list (and with it the search words and the duplicates) not made again.
+         profile.fillInventory(back);
+         listed = inventory.itemsTileList.dataProvider;
+         Profile.rerollSent(0,308,0,null);
+         var one:Object = deep(inv[8]);
+         one.modifiers = [{id:2097,state:0,props:[{prop_id:1,prop_value:0.05}]}];
+         var alone:Object = sendOne(one);
+         require(alone != null && rebuilt([one]) == 1,"one item sent: drawn alone");
+         require(inventory.itemsTileList.dataProvider == listed,"one item sent: the list not made again");
+         one.modifiers[0] = {id:2097,state:0,props:[{prop_id:1,prop_value:0.05}]};
+         answer("K1;1");
+         require(rebuilt([one]) == 0,"the choice's answer: the item not rebuilt again");
+         require(inventory.itemsTileList.dataProvider == listed,"the choice's answer: the list not made again");
+         require(inventory.getInventoryItem(308).modifiers[0].id == 2097,"one item sent: shown");
+
+         // One item over a guess on it: an upgrade of item 309 guessed (a modifier more), then the
+         // exe's one item for 309 (another modifier chosen before it): the guess stays on top.
+         Profile.rerollSent(10,309,312,{id:2051,icon:1,state:0,props:[{prop_id:1,prop_value:0.04}]});
+         var under:Object = deep(inv[9]);
+         under.modifiers = [{id:2096,state:0,props:[{prop_id:1,prop_value:0.05}]}];
+         sendOne(under);
+         var shownMods:Array = inventory.getInventoryItem(309).modifiers;
+         require(shownMods[0].id == 2096 && shownMods.length >= 2 && shownMods[1].id == 2051,"one item over a guess: the server's item with the guess on top");
+         require(inventory.getInventoryItem(312) == null,"one item over a guess: the guessed donor still gone");
+         answer("K1;1");
+
+         // One item the list lacks: drawn with the whole inventory.
+         var stranger:Object = owned(390,RIFLE,7001);
+         stranger.modifiers = [{id:2002,state:0,props:[{prop_id:1,prop_value:0.03}]}];
+         require(!profile.fillInventoryItem(stranger),"an item the list lacks: not left to the root");
+         require(inventory.getInventoryItem(390) != null,"an item the list lacks: drawn with the whole inventory");
+
+         // A donor upgrade guessed (shown at once), and the server's inventory that confirms it (its
+         // modifier as the exe's float): the answer draws nothing again.
+         var crafted:Array = deep(inv);
+         profile.fillInventory(crafted);
+         var modifier:Object = {id:2050,icon:1,state:0,props:[{prop_id:1,prop_value:0.04}]};
+         Profile.rerollSent(10,310,311,modifier);
+         require(inventory.getInventoryItem(311) == null && inventory.getInventoryItem(310).modifiers.length >= 2,"a donor upgrade shown at once");
+         var listedCraft:* = inventory.itemsTileList.dataProvider;
+         var confirmed:Array = deep(inv).filter(function(entry:Object, i:int, a:Array):Boolean
+         {
+            return int(entry.id) != 311;
+         });
+         for each(var entry2:Object in confirmed)
+         {
+            if(int(entry2.id) == 310)
+            {
+               entry2.modifiers.push({id:2050,state:0,props:[{prop_id:1,prop_value:0.03999999910593033}]});
+               entry2.rarity_level = 2;
+            }
+         }
+         profile.fillInventory(confirmed);
+         answer("K1;1");
+         require(rebuilt(confirmed) == 0,"the upgrade's answer, as guessed: nothing drawn again (" + rebuilt(confirmed) + ")");
+         require(inventory.itemsTileList.dataProvider == listedCraft,"the upgrade's answer, as guessed: the list not made again");
+         trace("PREDICTION work per press checked");
+      }
+
+      // The exe's one item as LobbyMenu.update_inventory_item takes it: the entry drawn alone, or null
+      // when the character panel drew the whole inventory (rev84's and #3235's panel answered a
+      // Boolean: the item itself drawn).
+      private function sendOne(entry:Object) : Object
+      {
+         var drawn:* = profile.fillInventoryItem(entry);
+         var alone:Object = drawn === true ? entry : (drawn is Boolean ? null : drawn);
+         if(alone != null)
+         {
+            inventory.updateInventoryItem(alone);
+         }
+         return alone;
+      }
+
+      // The entries of `list` an item was brought up to date from.
+      private static function rebuilt(list:Array) : int
+      {
+         return list.filter(function(entry:Object, i:int, a:Array):Boolean
+         {
+            return entry.modifiers is Array && entry.modifiers.length > 0 && Object(entry.modifiers[0]).hasOwnProperty("textValue");
+         }).length;
+      }
+
+      private static function deep(value:*) : *
+      {
+         if(value is Array)
+         {
+            return (value as Array).map(function(v:*, i:int, a:Array):*
+            {
+               return deep(v);
+            });
+         }
+         if(value != null && typeof value == "object")
+         {
+            var copy:Object = {};
+            for(var key:String in value)
+            {
+               copy[key] = deep(value[key]);
+            }
+            return copy;
+         }
+         return value;
       }
 
       // The calls to the exe's `name`, in order.

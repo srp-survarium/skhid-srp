@@ -8085,6 +8085,58 @@ after a sync done again the older world could still load and the newer one's rep
 Nothing a match computes: the same inputs reach the game at the same ticks, by another carrier.
 Built, no check yet, not played.
 
+## The lobby movie given one item, and the lobby's movie calls timed (patch 294, unreleased)
+
+lobby_client::process_succeeded_inventory_action (0x275520) gives the lobby movie the whole
+inventory after `83 46 07` (a modification's offer), `83 46 08` (a modification chosen) and
+`83 46 09` (an upgrade). It calls fill_inventory_contents (0x288520), which builds an object for
+every item (0x287E30, with each item's modifications, `item_roll.describe` included) and calls
+root.setup_inventory_data. Each of these answers changes one item or none. The owner felt this as
+"1-2 frame freezes" at a Change and at an upgrade (`../docs/notes/lobby-prediction.md`, "One item,
+one item's work").
+
+- `lobby_inventory.offer_sent` (0x2758C2, `sent` 0x2758D4): nothing is given. The case only writes
+  the item's reroll_time, which srp keeps at 0 and the movie does not show.
+- `lobby_inventory.choice_sent` (0x2759CD, `sent` 0x2759DF, before update_player_items_weight): the
+  chosen item alone goes through the game's own update_inventory_item (0x287CC0, the call `83 46 01`
+  makes; ESI the record, the menu, is_attached_to; `ret 8`), with is_attached_to 0. This happens
+  only when fill_inventory_contents would give the item 0 too:
+  - the item is in the inventory;
+  - no item's upgrade records hold it (fill's pairs, 0x2885C9);
+  - no weapon kit names its dict id (patch 48's pairs, `weapon_kit.attached_pair`).
+
+  Otherwise the whole inventory goes, as before.
+- `lobby_inventory.upgrade_sent` (0x275C18, `sent` 0x275C2A, ESI kept for 0x29F770): nothing is
+  given when the movie showed the upgrade's result at once. srp follows every upgrade with the
+  account's push (`89`: the item, and the donor gone), and the exe gives that to the movie whole.
+  When the movie could not work the result out (no roll row or kinds for the item), it gets the
+  whole inventory here, as the stock game gives it. The movie says which: `craft_item`'s fourth
+  argument, 1 for shown, read at `lobby.callback` (order 3); the native handler (0x29FFA0) reads
+  only the first three. A 09 with no upgrade asked since the last one also gets the whole
+  inventory.
+
+Nothing else reads what fill_inventory_contents builds. Its lobby_menu_logic event
+`inventory_content_filled` (0x2812E0, index 63 of 0x9C56C8) has one handler, the tutorial's
+"choose weapon" state (0x2A4654), and srp has no tutorial. The game's own inventory is written
+before the call.
+
+**The timing** (`SKHID_LOBBY_TIMING=on`, read once at `memory.arenas_ready`; off, the exe keeps the
+game's bytes at its three sites). The sites are written on demand, as patch 127's are, at the start,
+where only the main thread runs (`vostok::memory_profile::at_start`):
+- `lobby_timing.fill_start` (0x288520) marks the lobby's thread and the build's start;
+- `lobby_timing.invoke_start` (0x511600) and `lobby_timing.invoke_end` (0x511668) bracket
+  Movie::Invoke, whose movie handler runs inside.
+
+Each lobby-thread call to root.setup_inventory_data or root.update_inventory_item is logged to
+`srp_patches.log` (`srp: lobby timing: <method> <ms> ms in the movie[, its objects built in <ms>
+ms before]`), and so is any other movie call of 1 ms or more.
+
+Check: `check_lobby_inventory_026g.py` (`lobby-inventory-native`). It covers the three answers, the
+choice's fallbacks (an attached item, an item a kit names, an unknown item) with the registers the
+case reads after, and 09 after a shown, an unshown or no upgrade. It also runs the timing switched
+on, through patch 127's start harness: the sites written, and a fill and its movie call timed into
+one log line.
+
 ## The TAA's input drawn directly (patch 291, unreleased)
 
 With temporal anti-aliasing, stage_postprocess::execute draws the frame into $user$present (the
