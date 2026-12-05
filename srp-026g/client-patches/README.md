@@ -8425,8 +8425,9 @@ spawns the new one, whose animation player starts its idle from nothing
   its type 0x205BF0; the query in the character's +D2C4h until its end, which puts the skin on).
   Otherwise setup_profile gets the copy.
 - `lobby_dress.compare` (0x284B44, setup_profile before its early return): the account's kit
-  whose items (id, dict id, upgrades) are those of the character's copy made from our revision
-  gives that copy its revision, so nothing is made again (setup_profile's early return, or patch
+  that draws as the character's copy of the same kit (armour 0..6 and the held weapon, slot 7
+  else 10, with its upgrades: ammunition, pockets, artefacts, grenades and a second weapon behind
+  the first are not drawn) gives that copy its revision, so nothing is made again (setup_profile's early return, or patch
   48's `again` while it is being made). A refusal makes the account's kit, as before.
 - `lobby_dress.query` (0x284CB7) and `lobby_dress.ready` (0x284F20): the kit each player of the
   lobby's own character is made with.
@@ -8444,8 +8445,8 @@ spawns the new one, whose animation player starts its idle from nothing
   a piece put in an empty slot read [0+260h] there (0x2FD6ED, 0x2FD926).
   The kept looks are let go then; `lobby_dress.unload` (0x21D106, the lobby menu's unload) lets
   them go too.
-  A weapon, a pocket, another kit, the workbench, a squad panel or a cancelled player: the game's
-  own swap.
+  Another held weapon, another kit, the workbench, a squad panel or a cancelled player: the
+  game's own swap.
 - `SKHID_LOBBY_TIMING=on` writes, at the start, the timing's sites (`lobby_timing.shown`
   0x2850CA, `lobby_timing.update` 0x2849F0, and the cook's stages `lobby_timing.player_config`
   0x202500, `skin_configs` 0x204560, `skin_query` 0x127E50, `skin_parts` 0x1284D0,

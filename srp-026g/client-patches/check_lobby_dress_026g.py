@@ -44,7 +44,7 @@ CALLS = {SPAWN: ("spawn", 0x10), INSERT: ("insert", 4), REMOVE: ("remove", 4), F
          0x21CD0: ("scene_add", 0x10), 0x24FE0: ("material", 0x10), 0x2E18E0: ("gun_unload", 0),
          0xE4F90: ("malloc", 4),
          0x111860: ("log_filter", 0), 0x111ED0: ("log", 0)}   # patch 48's "made in" line: not written
-HELMET_A, HELMET_B, GUN, GUN_2 = 1001, 1002, 2001, 2002
+HELMET_A, HELMET_B, GUN, GUN_2, GUN_3 = 1001, 1002, 2001, 2002, 2003
 MASK, TORSO, BACK, LEGS, GLOVES, BOOTS, AMMO, MEDKIT = 1101, 1201, 1301, 1401, 1501, 1601, 3001, 4001
 
 
@@ -316,10 +316,11 @@ def crash(data, built, made, dressed, then):
 SHAPES = (
     ("armour put on a player made without any, then a weapon added (the attachments window's crash)",
      {}, {2: TORSO, 4: LEGS, 6: BOOTS}, {2: TORSO, 4: LEGS, 6: BOOTS, 7: GUN}),
-    ("armour put in empty slots of a dressed player, then a medkit in a pocket (the second crash)",
+    # the second crash was a medkit's swap: a pocket now makes no new player, a weapon still swaps
+    ("armour put in empty slots of a dressed player, then another weapon (the second crash's shape)",
      {2: TORSO, 4: LEGS, 6: BOOTS, 7: GUN, 8: AMMO},
      {0: HELMET_A, 2: TORSO, 3: BACK, 4: LEGS, 5: GLOVES, 6: BOOTS, 7: GUN, 8: AMMO},
-     {0: HELMET_A, 2: TORSO, 3: BACK, 4: LEGS, 5: GLOVES, 6: BOOTS, 7: GUN, 8: AMMO, 13: MEDKIT}),
+     {0: HELMET_A, 2: TORSO, 3: BACK, 4: LEGS, 5: GLOVES, 6: BOOTS, 7: GUN_2, 8: AMMO, 13: MEDKIT}),
 )
 
 
@@ -391,6 +392,33 @@ def lifetime(data):
     return say
 
 
+def hands(data):
+    """What the shown player keeps: the weapon in its hands. An armour change with a pocket changed
+    too keeps it; a second weapon changed behind the first too; a first weapon taken away (the
+    second then in its hands) is the game's swap."""
+    say = []
+    for what, then, kept in (
+            ("an armour change with a medkit put in a pocket keeps the shown player",
+             {0: HELMET_B, 7: GUN, 10: GUN_2, 13: MEDKIT}, True),
+            ("an armour change with the second weapon changed behind the first keeps the shown player",
+             {0: HELMET_B, 7: GUN, 10: GUN_3}, True),
+            ("the first weapon taken away (the second then held) is the game's swap",
+             {0: HELMET_A, 10: GUN_2}, False)):
+        lobby = Lobby(data)
+        first = lobby.player(1, (0, 7, 10))
+        lobby.copy(1, {0: HELMET_A, 7: GUN, 10: GUN_2})
+        lobby.query()
+        lobby.ready(first)
+        lobby.idle(first)
+        lobby.copy(2, then)
+        lobby.query()
+        new = lobby.player(2, tuple(then))
+        lobby.ready(new)
+        shown = lobby.shown()[0]
+        say.append((what, shown == (first if kept else new) and lobby.unload(shown) is None))
+    return say
+
+
 def squad(data):
     """A squad panel's character: its armour change is the game's swap."""
     lobby = Lobby(data)
@@ -413,7 +441,7 @@ def main():
                             None, Path(base.late_join_bin()).read_bytes())
     results = [("original: " + what, ok) for what, ok in scenario(original, False) + crashes(original, False)]
     results += scenario(bytes(patched), True) + crashes(bytes(patched), True) + lifetime(bytes(patched))
-    results += squad(bytes(patched))
+    results += hands(bytes(patched)) + squad(bytes(patched))
     failed = 0
     for what, ok in results:
         print(("ok   " if ok else "FAIL ") + what)

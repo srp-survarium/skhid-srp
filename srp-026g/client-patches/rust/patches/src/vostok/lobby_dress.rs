@@ -19,7 +19,8 @@ use super::cell::GameCell;
 use super::context::Context;
 use super::hook::Thread;
 use super::gun_cook::ProfileCopy;
-use super::upgrades::{Records, read};
+pub use super::upgrades::Records;
+use super::upgrades::read;
 use crate::raw;
 
 /// A kit's slots (profile_slot_id 0..22).

@@ -44,12 +44,19 @@ on_player_ready.
     query meanwhile, so setup_profile waits for it as for a player.
   Otherwise setup_profile gets the copy and makes a whole player, as the game does.
 - **The answer** (`lobby_dress.compare`, setup_profile before its early return): the account's
-  kit, its items (id, dict id, upgrades) those of the character's copy made from our revision,
-  gives that copy its revision. setup_profile's early return (no player being made) or patch
-  48's `again` (one being made) then makes nothing again. A refused move comes back as the
-  account's own kit: rebuilt, as before.
+  kit that draws as the character's copy of the same kit shown or being made (its armour, slots
+  0..6, and the weapon in its hands with its upgrades: slot 7, else slot 10, as
+  base_player::initialize 0x2DADC6..0x2DAE05 takes it; mt_draw draws the held item alone) gives
+  that copy its revision. setup_profile's early return (no player being made) or patch 48's
+  `again` (one being made) then makes nothing again. That is the server confirming a click dressed
+  at once, and any change of what is not drawn: ammunition, a pocket (a medkit), an artefact, a
+  grenade, a second weapon behind the first (the game made a whole player for each, owner
+  2026-12-05: "medkit shouldn't even affect anything"). A refused move comes back as the
+  account's own kit: rebuilt, as before. The copy keeps its old pockets: the player shown is the
+  pair of it and its inventory, and the next player made copies the whole account again.
 - **A whole player made** (`lobby_dress.replacing`, on_player_ready with a player shown): when the
-  kit made differs from the one shown in armour only (the same weapons, ammunition and pockets),
+  kit made holds the same weapon in its hands as the one shown (what it draws differs in armour
+  only),
   the shown player stays: it takes the new player's model and material, and the new player, never
   inserted, goes with the query's result as a cancelled one does. The kept looks are let go then
   (such a player may show what they do not know, a face).
@@ -81,7 +88,7 @@ on_player_ready.
 - A skin not put on (none made, the player gone, no profile of ours) leaves setup_profile to make
   the player the game's way: a setup_profile that came while it was made (waiting, +D2C8h) from
   its own copy (shown+2), else the dressed copy (shown+1); nothing for a character let go.
-- Anything else (a weapon, a pocket, a kit switch, the workbench, a squad panel, a made player
+- Anything else (another held weapon, a kit switch, the workbench, a squad panel, a made player
   let go) takes on_player_ready's own way.
 
 ## Measured (headless bench, 2026-12-05)

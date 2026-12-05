@@ -33,7 +33,7 @@ use core::sync::atomic::{AtomicU64, Ordering};
 
 use crate::vostok::clock::{counter, divide, frequency};
 use crate::vostok::lobby_dress::{
-    self as engine, ARMOUR, Kit, Move, NotAsked, Pieces, Place, Replacing, SLOTS, Worn,
+    self as engine, ARMOUR, Kit, Move, NotAsked, Pieces, Place, Replacing, Worn,
 };
 use crate::vostok::log::{Piece, line};
 use crate::vostok::{Context, Flow, GameCell, LobbyDressOnReplacingExit, NoExit, Thread, lobby_inventory};
@@ -71,15 +71,44 @@ fn put(kit: &mut Worn, item: u32, slot: u8) -> Option<()> {
     Some(())
 }
 
-/// Whether a kit made from `made` can go on the player shown from `shown`: the same in every
-/// slot but the armour's (the same weapons, ammunition and pockets, so the same held item and
-/// the same idle clips).
-pub fn armour_only(shown: &Pieces, made: &Pieces) -> bool {
-    (0..SLOTS).filter(|&slot| !ARMOUR.contains(&(slot as u8))).all(|slot| shown.get(slot) == made.get(slot))
+/// The weapon a kit's player holds, the only one drawn: base_player::initialize (0x2DADC6..
+/// 0x2DAE05) takes slot 7's in hand, else slot 10's; mt_draw draws the held item (+128h) alone.
+fn held(kit: &Pieces) -> Option<engine::Piece> {
+    kit.get(PRIMARY).copied().flatten().or_else(|| kit.get(SECONDARY).copied().flatten())
 }
 
-/// The tag of a kit revision of ours (vostok's PREDICTED).
-const PREDICTED: u32 = 3 << 30;
+const PRIMARY: usize = 7;
+const SECONDARY: usize = 10;
+
+/// What the lobby's character draws of a kit: its armour and the weapon in its hands (its
+/// upgrades too). Ammunition, pockets, artefacts, grenades and a second weapon not held are not
+/// drawn.
+fn drawn(kit: &Pieces) -> (&[Option<engine::Piece>], Option<engine::Piece>) {
+    (kit.get(..ARMOUR.end as usize).unwrap_or(&[]), held(kit))
+}
+
+/// Whether a kit made from `made` can go on the player shown from `shown`: the same weapon in
+/// its hands, so the same held item and idle clips; what it draws differs in armour alone.
+pub fn armour_only(shown: &Pieces, made: &Pieces) -> bool {
+    held(shown) == held(made)
+}
+
+/// Whether a player of `asked` would look as one of `held` does: a change of what it does not
+/// draw makes no new player.
+pub fn looks_the_same(asked: &Pieces, held: &Pieces) -> bool {
+    drawn(asked) == drawn(held)
+}
+
+/// The kit the character's copy `copy` (at `lobby_dress.compare`) was made or is being made for.
+fn copy_kit(state: Character, copy: engine::Copy) -> Option<Kit> {
+    match (state, copy) {
+        (Character::Shown(kit), engine::Copy::Shown(_)) | (Character::Making { kit, .. }, engine::Copy::Making(_)) => {
+            Some(kit)
+        }
+        _ => None,
+    }
+}
+
 
 /// What the lobby's own character's players are made from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -193,14 +222,17 @@ fn dress_now(thread: &Thread, asked: Result<engine::Asked, NotAsked>) -> &'stati
     }
 }
 
-/// setup_profile: the kit asked has the items of the copy made from our revision.
+/// setup_profile: the kit asked draws as the copy shown or being made of the same kit does (the
+/// server's account confirming a click dressed at once, or a change of what is not drawn: a
+/// pocket, ammunition, an artefact): that copy takes its revision and nothing is made again.
 pub fn on_compare(ctx: &mut Context<'_>) -> Flow<NoExit> {
     settle(ctx.thread());
+    let state = CHARACTER.get(ctx.thread());
     if let Some(compared) = engine::compare(ctx)
         && compared.same_id
-        && compared.held_revision & PREDICTED == PREDICTED
         && compared.held_revision != compared.asked_revision
-        && compared.asked == compared.held
+        && copy_kit(state, compared.copy) == Some(compared.kit)
+        && looks_the_same(&compared.asked, &compared.held)
     {
         engine::adopt(ctx, &compared);
         let thread = ctx.thread();
@@ -394,7 +426,7 @@ impl Timing {
     }
 
     fn adopted(&mut self, _: &Thread, _: u64) {
-        line(&[Piece::Text("lobby timing: the server's kit is the one dressed: nothing made again")]);
+        line(&[Piece::Text("lobby timing: the server's kit draws as the one shown: nothing made again")]);
     }
 
     fn queried(&mut self, thread: &Thread, now: u64) {
@@ -483,6 +515,7 @@ impl Timing {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::vostok::lobby_dress::SLOTS;
 
     fn worn(pairs: &[(usize, u32)]) -> Worn {
         let mut w = [None; SLOTS];
@@ -543,12 +576,58 @@ mod tests {
     }
 
     #[test]
-    fn only_an_armour_difference_goes_on_the_shown_player() {
+    fn the_shown_player_keeps_its_hands_and_takes_any_armour() {
         let shown = pieces(&[(0, 10), (2, 20), (7, 70), (8, 80)]);
         assert!(armour_only(&shown, &pieces(&[(0, 11), (2, 20), (7, 70), (8, 80)])));
         assert!(armour_only(&shown, &pieces(&[(7, 70), (8, 80)])));
+        // ammunition or a pocket is not drawn
+        assert!(armour_only(&shown, &pieces(&[(0, 10), (2, 20), (7, 70)])));
+        assert!(armour_only(&shown, &pieces(&[(0, 11), (2, 20), (7, 70), (8, 80), (13, 130)])));
         assert!(!armour_only(&shown, &pieces(&[(0, 10), (2, 20), (7, 71), (8, 80)])));
-        assert!(!armour_only(&shown, &pieces(&[(0, 10), (2, 20), (7, 70)])));
+        // no first weapon: the second is in its hands
+        assert!(!armour_only(&shown, &pieces(&[(0, 10), (2, 20), (10, 100)])));
+    }
+
+    /// `kit` with one upgrade record on its slot `slot`'s piece.
+    fn upgraded(mut kit: Pieces, slot: usize) -> Pieces {
+        if let Some(piece) = kit[slot].as_mut() {
+            piece.upgrades = engine::Records::of(&[Default::default()]).unwrap();
+        }
+        kit
+    }
+
+    #[test]
+    fn what_is_not_drawn_makes_no_new_player() {
+        let shown = pieces(&[(0, 10), (2, 20), (7, 70), (8, 80), (10, 100), (13, 130), (19, 190)]);
+        // ammunition, a pocket, an artefact, a grenade, the second weapon behind the first
+        for asked in [
+            pieces(&[(0, 10), (2, 20), (7, 70), (10, 100), (13, 130), (19, 190)]),
+            pieces(&[(0, 10), (2, 20), (7, 70), (8, 80), (10, 100), (13, 131), (14, 140), (19, 190)]),
+            pieces(&[(0, 10), (2, 20), (7, 70), (8, 80), (10, 100), (13, 130)]),
+            pieces(&[(0, 10), (2, 20), (7, 70), (8, 80), (10, 100), (11, 110), (13, 130), (19, 190)]),
+            pieces(&[(0, 10), (2, 20), (7, 70), (8, 80), (10, 101), (13, 130), (19, 190)]),
+        ] {
+            assert!(looks_the_same(&asked, &shown));
+        }
+        // a piece of armour, the weapon in its hands, its upgrades; the second weapon held when no first
+        assert!(!looks_the_same(&pieces(&[(0, 11), (2, 20), (7, 70), (8, 80), (10, 100), (13, 130), (19, 190)]), &shown));
+        assert!(!looks_the_same(&pieces(&[(0, 10), (7, 70), (8, 80), (10, 100), (13, 130), (19, 190)]), &shown));
+        assert!(!looks_the_same(&pieces(&[(0, 10), (2, 20), (7, 71), (8, 80), (10, 100), (13, 130), (19, 190)]), &shown));
+        assert!(!looks_the_same(&upgraded(shown, 7), &shown));
+        let second = pieces(&[(0, 10), (10, 100)]);
+        assert!(!looks_the_same(&pieces(&[(0, 10), (10, 101)]), &second));
+        assert!(looks_the_same(&pieces(&[(0, 10), (10, 100), (8, 80)]), &second));
+    }
+
+    #[test]
+    fn a_copy_is_compared_for_the_kit_it_was_made_for() {
+        let (k, j) = (Kit::of(0).unwrap(), Kit::of(1).unwrap());
+        assert_eq!(copy_kit(Character::Shown(k), engine::Copy::Shown(1)), Some(k));
+        assert_eq!(copy_kit(Character::Making { shown: Some(j), kit: k }, engine::Copy::Making(2)), Some(k));
+        // a player being made is compared with what it is made of, never the shown one's kit
+        assert_eq!(copy_kit(Character::Making { shown: Some(j), kit: k }, engine::Copy::Shown(1)), None);
+        assert_eq!(copy_kit(Character::Unknown, engine::Copy::Shown(1)), None);
+        assert_eq!(copy_kit(Character::Ready { shown: Some(k), kit: k }, engine::Copy::Shown(1)), None);
     }
 
     #[test]
