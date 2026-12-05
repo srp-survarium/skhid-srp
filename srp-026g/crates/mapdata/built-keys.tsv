@@ -1,7 +1,7 @@
 # The bot maps' builders as the built files' keys last recorded them: mapdata-srchash's SRC_GRID and
 # SRC_SIGHT beside every *_ALGO number of src/lib.rs. tools/check bot-map-keys fails when a digest moved
 # and no *_ALGO of its builder did. Written by: tools/checks/bot_map_keys.sh --record
-SRC_GRID	71abc97064071e8e31dff4c7b7686e4e
+SRC_GRID	cfe4587510c8a8545da153a020391667
 SRC_SIGHT	c55adfa0011e8d96c27df84fd7dbf3a4
 ALGO	GRID_ALGO	15
 ALGO	GAP_LINKS_ALGO	5
