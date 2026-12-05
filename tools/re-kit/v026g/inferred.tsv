@@ -4050,3 +4050,7 @@ va	status	ref_021d	name
 0x002d7d40	inferred-high		survarium::base_player::resolve_time_driver [descriptive]
 0x002e4300	inferred-high		survarium::weapon::weight_driver [descriptive]
 0x002e4380	inferred-high		survarium::weapon::time_driver [descriptive]
+0x00367890	inferred-high	0x0023382c	vostok::particle::initNoise
+0x003678f0	inferred-high	0x00233877	vostok::particle::noise1
+0x003679a0	inferred-high	0x002338bf	vostok::particle::fractalsum1
+0x00367a40	inferred-medium		vostok::particle::fractalsum1_undivided

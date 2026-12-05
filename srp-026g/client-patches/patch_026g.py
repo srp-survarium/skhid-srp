@@ -3245,6 +3245,9 @@ INSTALLS[0x3B23A0] = (ENTRY, "computed_local_bone_matrix: animation_layers_local
 # Patch 235 (the Rust patch box_transform's code hook, box_transform_026g.asm)
 INSTALLS[0xF1FD0] = (ENTRY, "aabb::modify: box_transform_modify, the same floats without a branch per term",
                      None, None)
+# Patch 298 (the Rust patch particle_bounds's code hook, particle_bounds_026g.asm)
+INSTALLS[0x36015A] = (JUMP, "particle_emitter_instance::tick's box growth: particle_bounds, the same min and max in "
+                            "SSE lanes, then the tick at 0x3606C5", None, None)
 # Patch 220 (the Rust patch frustum_test's code hook, frustum_test_026g.asm)
 INSTALLS[0xF2BC0] = (ENTRY, "cuboid::test_inexact: frustum_test_inexact, four planes at a time, the same verdicts",
                      None, None)
@@ -3548,7 +3551,7 @@ ARENA = (
     # patch 125: the TLS callback and the DLL notification Windows calls, and the TLS directory's callback list
     ArenaBlock("module_watch.code", "code", 0x10, ("module_watch_026g.asm",)),
     ArenaBlock("module_watch.data", "data", 0x10, ("module_watch_026g.asm",)),
-    ArenaBlock("detail.code", "code", 0x1000, ("detail_026g.asm",)),
+    ArenaBlock("detail.code", "code", 0x1000, ("detail_026g.asm", "detail_026g.c")),
     ArenaBlock("detail.data", "data", 0x10, ("detail_026g.asm",)),
     ArenaBlock("ambient_021.code", "code", 0x10, ("ambient_021_026g.asm", "ambient_021_026g.c")),
 )

@@ -53,6 +53,7 @@ use updater_logic::pipe::{FileOf, ToLauncher, state, step};
 use updater_logic::problem::{self, Fault};
 use updater_logic::progress::{Bar, Step};
 use updater_logic::sha256::to_hex;
+use updater_logic::route::SiteRoute;
 use updater_logic::url::Url;
 use windows_sys::Win32::Foundation::{
     ERROR_ACCESS_DENIED, ERROR_DISK_FULL, ERROR_HANDLE_DISK_FULL, ERROR_LOCK_VIOLATION,
@@ -460,6 +461,8 @@ fn file_fail(path: &str, code: Code, what: &str) -> Fail {
 struct Run<'a> {
     session: &'a mut Session,
     layout: &'a Layout,
+    /// The run's route to the update server, which a request to it goes by.
+    site: &'a SiteRoute,
     /// Where the list comes from: the server, or the list built into this
     /// updater ([`built_in`]) when the server could not be reached.
     source: Source<'a>,
@@ -482,7 +485,7 @@ impl Run<'_> {
         let mut last = String::new();
         for attempt in 1..=LIST_TRIES {
             let session = &mut *self.session;
-            let result = http::get(server, "/patches", MAX_LIST, &mut |_, _| session.pump());
+            let result = http::get(self.site, server, "/patches", MAX_LIST, &mut |_, _| session.pump());
             self.session.reached(server, result.as_ref().map(|_| ()));
             let error = match result {
                 Ok(body) => {
@@ -728,6 +731,7 @@ impl Run<'_> {
         let session = &mut *self.session;
         let saved = http::get_file_into(
             &output,
+            self.site,
             &address.url,
             from,
             MAX_PATCH,
@@ -1040,7 +1044,7 @@ impl Run<'_> {
     /// trouble.
     fn sizes(&mut self, server: &Url) -> Option<Sizes> {
         let session = &mut *self.session;
-        let error = match http::get_briefly(server, "/patch-sizes", MAX_SIZES, &mut |_, _| session.pump()) {
+        let error = match http::get_briefly(self.site, server, "/patch-sizes", MAX_SIZES, &mut |_, _| session.pump()) {
             Ok(body) => match parse_sizes(&body) {
                 Ok(sizes) => return Some(sizes),
                 Err(error) => format!("not an answer ({error:?})"),
@@ -1323,6 +1327,7 @@ fn save(path: &str, data: &[u8]) -> Result<(), Code> {
 fn offline(
     session: &mut Session,
     layout: &Layout,
+    site: &SiteRoute,
     overlay: &[&str],
     record: &mut Record,
     look: Look,
@@ -1340,7 +1345,7 @@ fn offline(
         Err(Some(why)) => match torrent_list(session, layout) {
             Ok(Some(list)) => {
                 log!("patches: the server could not be asked and {why}: the torrent's patches");
-                step(session, layout, Source::Torrent(list), overlay, look, record)
+                step(session, layout, site, Source::Torrent(list), overlay, look, record)
             }
             Err(None) => {
                 log!("patches: stopped");
@@ -1350,42 +1355,22 @@ fn offline(
                 log!("patches: BLOCKED: {fail}. The player is told: {message}");
                 Outcome::Blocked(message.into())
             }
-            // No torrent, or it gave nothing.
-            Ok(None) => offline_built_in(session, layout, overlay, record, look, message, &why),
+            // No torrent, or it gave nothing: the list built into this
+            // updater, when nothing else can be checked against.
+            Ok(None) => match built_in() {
+                Some(list) => {
+                    log!(
+                        "patches: the server could not be asked and {why}: the list built into this \
+                         updater is used"
+                    );
+                    step(session, layout, site, Source::BuiltIn(list), overlay, look, record)
+                }
+                None => {
+                    log!("patches: BLOCKED: {why}. The player is told: {message}");
+                    Outcome::Blocked(message.into())
+                }
+            },
         },
-    }
-}
-
-/// The list built into this updater, when the server could not be asked
-/// and nothing else can be checked against.
-fn offline_built_in(
-    session: &mut Session,
-    layout: &Layout,
-    overlay: &[&str],
-    record: &mut Record,
-    look: Look,
-    message: &str,
-    why: &str,
-) -> Outcome {
-    match built_in() {
-            Some(list) => {
-                log!(
-                    "patches: the server could not be asked and {why}: the list built into this \
-                     updater is used"
-                );
-                step(
-                    session,
-                    layout,
-                    Source::BuiltIn(list),
-                    overlay,
-                    look,
-                    record,
-                )
-            }
-            None => {
-                log!("patches: BLOCKED: {why}. The player is told: {message}");
-                Outcome::Blocked(message.into())
-            }
     }
 }
 
@@ -1480,10 +1465,12 @@ fn torrent_list(session: &mut Session, layout: &Layout) -> Result<Option<List>, 
 /// this run: the folder is then checked against the list kept from the last
 /// run. `overlay`: the files the overlay installed (the ZIP's names).
 /// `look`: [`Look::Full`] hashes every file.
+/// `site`: the run's route to the update server.
 pub fn run(
     session: &mut Session,
     layout: &Layout,
     server: Result<&Url, &str>,
+    site: &SiteRoute,
     overlay: &[&str],
     look: Look,
 ) -> Outcome {
@@ -1496,6 +1483,7 @@ pub fn run(
         Ok(server) => step(
             session,
             layout,
+            site,
             Source::Server(server),
             overlay,
             look,
@@ -1504,6 +1492,7 @@ pub fn run(
         Err(reason) => offline(
             session,
             layout,
+            site,
             overlay,
             &mut record,
             look,
@@ -1519,6 +1508,7 @@ pub fn run(
 fn step(
     session: &mut Session,
     layout: &Layout,
+    site: &SiteRoute,
     source: Source,
     overlay: &[&str],
     look: Look,
@@ -1528,6 +1518,7 @@ fn step(
     let mut run = Run {
         session,
         layout,
+        site,
         source,
         look,
         record,
@@ -1557,7 +1548,7 @@ fn step(
         }
         Err(Fail::Offline(message, why)) => {
             log!("patches: {why}: the folder is checked against the list kept");
-            offline(session, layout, overlay, record, look, &message)
+            offline(session, layout, site, overlay, record, look, &message)
         }
         Err(Fail::Stopped) => {
             log!("patches: stopped; the rest next time");

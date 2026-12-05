@@ -7560,6 +7560,11 @@ va	name	location	role	basis
 0x0039f690	vostok::animation::mixing::n_ary_tree::set_object_transform	entry ESP+8	points to the 4x4 matrix (the held item's: float4x4 identity 0x33390, 0x2D903F)	observed
 0x002e0d00	survarium::weapon_core::set_sprint_animation_to_wait_for	entry ESP+4 / ESP+8	the weapon_core; the sprint clip index (0 forward, 2 right, 4 left), by the sprint state's selected_animations 0x33656C and the sprint landing 0x343CCA	observed
 0x003a1830	vostok::animation::mixing::n_ary_tree::emit_lexeme_ended_events [descriptive]	at 0x3A1882..0x3A19AA	for each node it is given, every subscriber of a channel named "\x03" (whose animated-object filter matches) gets an event of type 2 (time_event_animation_lexeme_ended): the channel on_sprint_animation_ended listens to	observed
+0x0003ab50	vostok::collision::collision_object::cuboid_test	ECX	the object; its geometry instance at +30h	observed
+0x0003ab50	vostok::collision::collision_object::cuboid_test	entry ESP+4	the cuboid	observed
+0x0003c5e0	vostok::collision::colliders::cuboid_object::intersects_aabb	EAX	the extents, 3 f32	observed
+0x0003c5e0	vostok::collision::colliders::cuboid_object::intersects_aabb	ECX	the center, 3 f32	observed
+0x0003c5e0	vostok::collision::colliders::cuboid_object::intersects_aabb	entry ESP+4	the cuboid_object (its cuboid at +4)	observed
 0x00395690	vostok::animation::animation_player::resolve_links	ECX	points to the tree pointer (animation player+E100h)	observed
 0x00395690	vostok::animation::animation_player::resolve_links	entry ESP+4	the animation player (player+750h)	observed
 0x002d7d90	survarium::base_player::resolve_animated_object	ECX	the player (bound in its animation player's +E0E8h)	observed
@@ -7574,6 +7579,14 @@ va	name	location	role	basis
 0x002e4380	survarium::weapon::time_driver	ECX	the item (a weapon)	observed
 0x002e4380	survarium::weapon::time_driver	entry ESP+4	the out pair (8 bytes)	observed
 0x002e4380	survarium::weapon::time_driver	entry ESP+8	the driver's index (u8: role - 1)	observed
+0x0036b5d0	vostok::particle::particle_action_turbulence::update	ECX	this: the turbulence action (magnitude +18h, min +1Ch, attenuation +20h, frequency +24h, octaves +28h, ratios +2Ch, domain +38h, noise kind +120h)	observed
+0x0036b5d0	vostok::particle::particle_action_turbulence::update	ESP+4	the emitter instance (unread)	observed
+0x0036b5d0	vostok::particle::particle_action_turbulence::update	ESP+8	the particle (position +2Ch written; lifetime +150h, duration +154h, seed +174h read)	observed
+0x0036b5d0	vostok::particle::particle_action_turbulence::update	ESP+12	the time delta (float), the push's factor	observed
+0x0035eeb0	vostok::particle::particle_emitter_instance::tick	ECX	this: the emitter instance (box +14Ch/+158h, render instance +1D4h, emitter +1E8h, live count +1F0h)	observed
+0x0035eeb0	vostok::particle::particle_emitter_instance::tick	ESP+4	the time delta (float, [ebp+8])	observed
+0x0035eeb0	vostok::particle::particle_emitter_instance::tick	ESP+8	create new particles (byte, [ebp+0Ch]: append_particles 0x35EBC0 only when set)	observed
+0x0035eeb0	vostok::particle::particle_emitter_instance::tick	ESP+12	alpha (float, [ebp+10h]: the instance colour's w, +170h)	observed
 0x003b1b60	vostok::animation::mix_translations	EDX	the weighted list {begin, end} (16-byte entries x, y, z, weight)	observed
 0x003b1b60	vostok::animation::mix_translations	EAX	the out float3	observed
 0x003b1c10	mix_rotations	EAX	the weighted list {begin, end} (16-byte entries: Euler angles x, y, z, weight)	observed
