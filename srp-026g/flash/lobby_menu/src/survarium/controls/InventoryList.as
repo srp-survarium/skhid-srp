@@ -3583,7 +3583,8 @@ package survarium.controls
                }
             }
          }
-         else
+         // the upgrade window open: an attachment's shop entry is bought into its slot there
+         else if(!UpgradeWindow.buyAttachment(item))
          {
             this.buyElement();
          }
@@ -3932,16 +3933,15 @@ package survarium.controls
       {
          function sortItems(inventory:Array, shop:Array):void
          {
-            if(shopFilter)
+            // the shop's entries; while the upgrade window is open for a weapon, in the inventory
+            // too, those of the attachments that fit it (UpgradeWindow.offersToBuy)
+            shopCount = shop.length;
+            for(i = 0; i < shopCount; ++i)
             {
-               shopCount = shop.length;
-               for(i = 0; i < shopCount; ++i)
+               itemData = shop[i];
+               if((shopFilter || UpgradeWindow.offersToBuy(itemData)) && !inventoryDict[itemData.dictId])
                {
-                  itemData = shop[i];
-                  if(!inventoryDict[itemData.dictId])
-                  {
-                     filteredItems.push(itemData);
-                  }
+                  filteredItems.push(itemData);
                }
             }
             shop.length = 0;
@@ -4288,12 +4288,20 @@ package survarium.controls
          return null;
       }
       
+      // The upgrade window's buy of an attachment's shop entry (UpgradeWindow.buyInto): as the window
+      // menu's Buy; `bought(ids)` after the dialog's OK with the guessed ids of the items it made
+      // (LocalPlayerProfile.bought; null when it guessed none).
+      public function buyForWindow(item:Object, bought:Function) : void
+      {
+         this.buyFromCraftMenu(item,bought);
+      }
+
       // As the item card's Buy: by the dictionary id, at the shop's price,
       // no seller (the exe fills in the first price record's; Faction.ANY
       // had GangShop.getItemSeller read ItemData.seller, which is no field:
       // 0 in the game too). Started in the window: an item owned already is
-      // not asked about (LobbyMenu.try_buy_item).
-      private function buyFromCraftMenu(item:Object) : void
+      // not asked about (LobbyMenu.try_buy_item). `bought`: try_buy_item's onBought.
+      private function buyFromCraftMenu(item:Object, bought:Function = null) : void
       {
          var profile:* = parent != null ? parent["player_profile"] : null;
          if(profile == null)
@@ -4301,7 +4309,7 @@ package survarium.controls
             return;
          }
          var price:int = item.category == ItemCategory.BUNDLE ? int(item.cost) : int(GangShop.getInstance().getItemPrice(item.dictId));
-         GangShop.buyFunction(profile.profileId,item.itemId,item.dictId,item.descriptor,ItemPlace.INVENTORY,1,price,BuyOrigin.UPGRADE,Faction.NONE);
+         GangShop.buyFunction(profile.profileId,item.itemId,item.dictId,item.descriptor,ItemPlace.INVENTORY,1,price,BuyOrigin.UPGRADE,Faction.NONE,null,bought);
       }
    }
 }

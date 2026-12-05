@@ -555,14 +555,15 @@ package survarium.player
       // MessageAsk's OK, after it sent the buy (buy_ok_clicked; into a slot relocate_item with
       // item id 0 from the shop): shown at once. Not a bundle, nor a stack dropped on a slot (the
       // ammo window's request, not guessed). `data`: the dialog's (uid, count in steps, price a
-      // step, seller, clip_size, is_stack, targetSlot, sourceSlot).
-      public static function bought(data:Object) : void
+      // step, seller, clip_size, is_stack, targetSlot, sourceSlot). The guessed ids of the items it
+      // made (one for a stack), null when it guessed none.
+      public static function bought(data:Object) : Array
       {
          var slot:uint = uint(data.targetSlot);
          var steps:uint = uint(data.count);
          if(me == null || steps == 0 || data.price == undefined || data.sell != undefined || uint(data.sourceSlot) == ItemPlace.BUNDLE || slot != ItemPlace.INVENTORY && data.is_stack)
          {
-            return;
+            return null;
          }
          var ids:Array = [];
          for(var i:uint = 0; i < (data.is_stack ? 1 : steps); i++)
@@ -582,6 +583,7 @@ package survarium.player
          };
          me._guesses.guess(made);
          me.asked(made);
+         return ids;
       }
 
       // A sale (MessageAskSell, the inventory's Sell all): `steps` of the item (clips of a stack),
