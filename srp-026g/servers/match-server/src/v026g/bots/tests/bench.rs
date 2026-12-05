@@ -2917,6 +2917,17 @@ pub(crate) fn real_bot_cost() {
                 "{project} {per_team}v{per_team}: spot looks: teammates facing away {}",
                 crate::v026g::bots::threat::look_tally::away()
             );
+            // [PL1] The cover Trades' spot searches and ends (the server's match-end line), and the two PL1 bench rows.
+            {
+                use crate::v026g::bots::group::{Count, counted};
+                let c = counted();
+                eprintln!(
+                    "{project} {per_team}v{per_team}: cover Trades: {}; mate unknown {}, no cover at the take {}",
+                    bots.cover_trade_report(),
+                    c[Count::CoverMateUnknown as usize],
+                    c[Count::NoCoverAtTake as usize],
+                );
+            }
             eprintln!(
                 "{project} {per_team}v{per_team}: pull walk ticks a poll: max {}",
                 mapdata::grid::controlled::pull_walk_ticks_max_take()
