@@ -3,9 +3,11 @@
 //! the ones the server's log shut in match 1 (`dead link on map 6 (Batteries): ...`, its 17), at the ends the log printed, each
 //! matched to the grid's own link (the bench's grid, which is live's: `plan/nv4-queries.md`, How).
 //!
-//! Two matches of the map share one `TacticsBase`, as the map store gives a map's matches theirs; each takes the map's list at
-//! its start through `Bots::tactics_ready`. The failures are told to the match as the commander tells them (`DeadLinks::learn`,
-//! by the players the log names).
+//! Live made the map's base again for match 2 (a new "ready" line before it: the store keeps one map, `maps::KEEP`), so here
+//! each match gets a base of its own, built anew, with the list the store keeps for the map handed to it
+//! (`TacticsBase::keep_dead_links`, as `maps::build` does); each takes the list at its start through `Bots::tactics_ready`. The
+//! failures are told to the match as the commander tells them (`DeadLinks::learn`, by the players the log names). Only jump
+//! links are carried (`MapDeadLinks::died`): of match 1's 17, its 11 jumps; its 6 walks need two failures again.
 //!
 //! `SRP_MAPDATA_DIR=<maps> SRP_GAME_DATA=<db> SRP_BENCH_GRID_CACHE=<cache> SRP_BENCH_GRID_MEMO=use cargo test -p match-server
 //! --release dead_links_carry -- --ignored --nocapture` (with the bench's `offered.env`, so the grid is the bench's).
@@ -64,7 +66,7 @@ fn grid_link(grid: &mapdata::WalkGrid, (kind, from, to, _): &Logged) -> Option<F
         })
 }
 
-/// One match's bots on the map's shared base, the map given as the server gives it ([`Bots::tactics_ready`]).
+/// One match's bots on `base`, the map given as the server gives it ([`Bots::tactics_ready`]).
 fn a_match(id: u32, base: &Arc<tactics::TacticsBase>, tuning: &tuning::Tuning) -> Bots {
     let teams: Vec<u8> = (0..16).map(|place| (place % 2) as u8).collect();
     let mut bots = Bots::new(
@@ -81,11 +83,11 @@ fn a_match(id: u32, base: &Arc<tactics::TacticsBase>, tuning: &tuning::Tuning) -
     bots
 }
 
-/// The live hunt's two Mamayev matches on one map base: every link match 1 shut starts match 2 one failure from shut (nothing
-/// shut, no cost to a search before it) and its first failure in match 2 shuts it, written with its earlier match; a link
-/// match 1 never shut needs its two failures in match 2, as it did live. Before NV3 match 2 learned each again (live: 2 of the
-/// 17, `(49.9, 37.4, 165.4) -> (52.1, 36.5, 167.6)` and the walk `(-8.6, 28.4, 80.4) -> (-8.4, 27.9, 80.1)`, shut again by two
-/// failures there).
+/// The live hunt's two Mamayev matches, each on a base made anew with the store's list for the map: every jump match 1 shut
+/// starts match 2 one failure from shut (nothing shut, no cost to a search before it) and its first failure in match 2 shuts
+/// it, written with its earlier match; a walk, or a link match 1 never shut, needs its two failures in match 2, as it did live.
+/// Before NV3 match 2 learned each again (live: 2 of the 17 were failed twice again, the jump `(49.9, 37.4, 165.4) -> (52.1,
+/// 36.5, 167.6)` and the walk `(-8.6, 28.4, 80.4) -> (-8.4, 27.9, 80.1)`; with NV3 the jump is shut at its first failure).
 #[test]
 #[ignore = "needs SRP_MAPDATA_DIR, SRP_GAME_DATA and the bench's grid cache"]
 fn dead_links_carry_to_the_next_match_on_mamayev() {
@@ -110,7 +112,14 @@ fn dead_links_carry_to_the_next_match_on_mamayev() {
     };
     let world = Arc::new(super::grid_cache::world(map, map_file, mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras));
     let grid = &world.grid;
-    let base = Arc::new(tactics::TacticsBase::build(world.clone(), hazards::Marking::of(&t.hazard)));
+    // The map's list as the store keeps it, and the base of match 1 made with it.
+    let store: super::dead_links::MapList = Default::default();
+    let made = || {
+        let mut base = tactics::TacticsBase::build(world.clone(), hazards::Marking::of(&t.hazard));
+        base.keep_dead_links(store.clone());
+        Arc::new(base)
+    };
+    let base = made();
     let after = t.unstick.dead_links.unwrap_or_default();
     assert_eq!(after.after, 2, "the live rule: two failures shut a link");
 
@@ -132,11 +141,17 @@ fn dead_links_carry_to_the_next_match_on_mamayev() {
         assert!(dead_1.learn(at, by[0], &[*link], &after).is_empty(), "match 1, first failure: {link:?}");
         assert_eq!(dead_1.learn(at + 5_000, by[1], &[*link], &after).len(), 1, "match 1, second failure: {link:?}");
     }
+    let jumps = first.iter().filter(|(link, _)| link.kind == FailedKind::Jump).count();
+    assert_eq!(jumps, 11);
     let known = base_list(&base);
-    assert_eq!(known.len(), first.len(), "every link match 1 shut is on the map's list");
-    assert!(known.iter().all(|k| k.matches == 1));
+    assert_eq!(known.len(), jumps, "every jump match 1 shut is on the map's list, no walk");
+    assert!(known.iter().all(|k| k.matches == 1 && k.link.kind == FailedKind::Jump));
 
-    // Match 2 (0dd29c5c) on the same base: nothing shut before a failure, no once-failed cost.
+    // Match 1 over: its base is dropped, and match 2 (0dd29c5c) gets one made again, with the store's list.
+    let gone = Arc::downgrade(&base);
+    drop((match_1, base));
+    assert!(gone.upgrade().is_none(), "match 1's base is dropped");
+    let base = made();
     let mut match_2 = a_match(0x0dd2_9c5c, &base, &t);
     let dead_2: &mut DeadLinks = &mut match_2.features.dead_links;
     assert!(dead_2.shut().is_empty() && dead_2.shut_walks(grid).is_empty() && dead_2.failing_landings().is_empty());
@@ -144,19 +159,26 @@ fn dead_links_carry_to_the_next_match_on_mamayev() {
     for (i, (link, by)) in first.iter().enumerate() {
         let at = 60_000 + i as u32 * 10_000;
         let dead = dead_2.learn(at, by[0], &[*link], &after);
-        assert_eq!(dead.len(), 1, "match 2: its first failure shuts {link:?}");
-        assert_eq!(dead[0].by, vec![by[0]]);
-        println!("  shut at its first failure in match 2: {}", super::dead_links::ends(link));
+        if link.kind == FailedKind::Jump {
+            assert_eq!(dead.len(), 1, "match 2: its first failure shuts {link:?}");
+            assert_eq!(dead[0].by, vec![by[0]]);
+            println!("  shut at its first failure in match 2: {}", super::dead_links::ends(link));
+        } else {
+            assert!(dead.is_empty(), "a walk is not carried: {link:?}");
+            assert_eq!(dead_2.learn(at + 5_000, by[1], &[*link], &after).len(), 1, "two failures, as live");
+            println!("  a walk, not carried: shut at its second failure: {}", super::dead_links::ends(link));
+        }
     }
     let list = dead_2.list();
-    assert_eq!(list.matches("(known from 1 earlier matches on this map)").count(), first.len(), "{list}");
+    assert_eq!(list.matches("(known from 1 earlier matches on this map)").count(), jumps, "{list}");
     for (link, by) in &second_only {
         assert!(dead_2.learn(300_000, by[0], &[*link], &after).is_empty(), "never shut in match 1: one failure is not enough");
         assert_eq!(dead_2.learn(305_000, by[1], &[*link], &after).len(), 1, "two failures, as live");
         println!("  not on the list, shut at its second failure: {}", super::dead_links::ends(link));
     }
-    assert!(base_list(&base).iter().filter(|k| k.matches == 2).count() == first.len());
-    assert_eq!(base_list(&base).len(), first.len() + second_only.len());
+    assert_eq!(base_list(&base).iter().filter(|k| k.matches == 2).count(), jumps);
+    let second_jumps = second_only.iter().filter(|(link, _)| link.kind == FailedKind::Jump).count();
+    assert_eq!(base_list(&base).len(), jumps + second_jumps);
 }
 
 /// The map base's dead-link list now.

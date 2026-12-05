@@ -344,8 +344,10 @@ pub struct TacticsBase {
     /// [carrier ahead] The carriers' static ways home ([`Tactics::carrier_static_way`], `carrier_home::Ways`), kept for the map:
     /// shared by its matches, the key holding all the search reads. At most `carrier_home::KEPT` ways (about 1 MB).
     carrier_ways: std::sync::Mutex<super::carrier_home::Ways>,
-    /// [NV3] The links dead in earlier matches on the map (`dead_links::MapDeadLinks`), kept for the map: each match takes them at
-    /// its start ([`Tactics::dead_links_known`]) and writes its own as they die or are made.
+    /// [NV3] The links dead in earlier matches on the map (`dead_links::MapDeadLinks`): each match takes them at its start
+    /// ([`Tactics::dead_links_known`]) and writes its own as they die or are made. The server's store hands every base it makes
+    /// for a map the store's own list ([`Self::keep_dead_links`]), so the list outlives the base; a base made apart from the
+    /// store (a match's own marking, a test, the bench) has a list of its own.
     dead_links: super::dead_links::MapList,
     /// [map tables] [`Tactics::walk_estimate`]'s distances by goal region, kept for the map: they depend on its regions alone,
     /// so every match on it reads the same table for a goal. The most recent [`WALKS_MOST`].
@@ -1512,6 +1514,12 @@ impl TacticsBase {
     /// The marking it was built for ([`Marking`]).
     pub fn marking(&self) -> Marking {
         self.hazards.marking
+    }
+
+    /// [NV3] The map's list of links dead in earlier matches, as the server's store keeps it for the map (`maps::Cache::dead_links`,
+    /// by [`Self::key`]): this base's matches take it and write to it in place of a list of the base's own.
+    pub fn keep_dead_links(&mut self, list: super::dead_links::MapList) {
+        self.dead_links = list;
     }
 
     /// The key of the base built for `margin` from the map file whose

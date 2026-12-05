@@ -257,6 +257,11 @@ struct Cache {
     sights: HashMap<u64, Weak<RayTree>>,
     /// By project: how the build that made its map made it (a map taken back from the dropped is that build's).
     made: HashMap<String, Made>,
+    /// [NV3] The links dead in earlier matches on each map, by the key of its tactics (`TacticsBase::key`: its map file, grid
+    /// and marking), kept for the server's life however often the map's base is dropped and made again: every base made for
+    /// the key gets the same list (`TacticsBase::keep_dead_links`). At most one a map, of `dead_links::MAP_DEAD_LINKS_MAX`
+    /// entries.
+    dead_links: HashMap<u64, super::dead_links::MapList>,
 }
 
 enum Entry {
@@ -1091,7 +1096,7 @@ fn build(
         let marking = Maps::marking();
         let key = TacticsBase::key(map_file, grid_key, marking);
         let tactics_started = Instant::now();
-        let (base, tactics_source) = read_or_build(
+        let (mut base, tactics_source) = read_or_build(
             built,
             at_load,
             mapdata::built::tactics_file_name(key),
@@ -1099,6 +1104,8 @@ fn build(
             || TacticsBase::build(world.clone(), marking),
             |base, path| base.write(path, key),
         )?;
+        // [NV3] The map's list of dead links outlives its base: the store's own for this key.
+        base.keep_dead_links(lock(cache).dead_links.entry(key).or_default().clone());
         Ok::<_, Unbuilt>((base, grid_source, sight_source, tactics_source, tactics_started.elapsed().as_secs_f32(), grid_key))
     }))
     .map_err(|_| format!("{}: the build panicked", path.display()))?
@@ -1787,6 +1794,41 @@ mod tests {
         assert!(matches!(cache.entries["b/day_4"], Entry::Dropped(..)));
         assert!(matches!(cache.entries["c/day_4"], Entry::Ready { .. }));
         drop(cache);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// [NV3] The map's list of dead links outlives its base, as live runs it (one map in memory): a match on map a learns a jump
+    /// dead, map b's match drops a's base, and the next match on a, on a base made again, takes the jump from the store's list
+    /// and shuts it at its first failure. Map b's list is its own.
+    #[test]
+    fn the_dead_links_outlive_the_maps_base() {
+        use super::super::dead_links::{DeadLinks, FailedKind, FailedLink};
+        use super::super::tactics::Tactics;
+        use super::super::tuning::DeadLinksTuning;
+        let dir = temp_dir("dead-links");
+        for project in ["a/day_4", "b/day_4"] {
+            tiny_map(project).write(&dir.join(mapdata::format::file_name(project))).unwrap();
+        }
+        let maps = Maps::configured(Some(dir.clone()), 1, 1, None, GridTuning::default());
+        let wait = Duration::from_secs(10);
+        let tuning = DeadLinksTuning::default();
+        let jump = FailedLink { kind: FailedKind::Jump, take_off: Vec3::new(1.0, 0.0, 1.0), landing: Vec3::new(2.0, 1.0, 1.0) };
+        let first_base = wait_ready(&maps, "a/day_4", wait);
+        let gone = Arc::downgrade(&first_base);
+        let mut first = DeadLinks::default();
+        assert_eq!(first.attach_map(Tactics::of(first_base).dead_links_known(), "map a".into()), 0);
+        first.learn(1_000, 1, &[jump], &tuning);
+        assert_eq!(first.learn(2_000, 2, &[jump], &tuning).len(), 1);
+        drop(first);
+        let b = wait_ready(&maps, "b/day_4", wait);
+        assert!(gone.upgrade().is_none(), "a's base is dropped for b");
+        let mut on_b = DeadLinks::default();
+        assert_eq!(on_b.attach_map(Tactics::of(b.clone()).dead_links_known(), "map b".into()), 0, "b's list is its own");
+        drop((on_b, b));
+        let again = wait_ready(&maps, "a/day_4", wait);
+        let mut second = DeadLinks::default();
+        assert_eq!(second.attach_map(Tactics::of(again).dead_links_known(), "map a".into()), 1, "a base made again has a's list");
+        assert_eq!(second.learn(3_000, 3, &[jump], &tuning).len(), 1, "its first failure here shuts it");
         let _ = std::fs::remove_dir_all(dir);
     }
 

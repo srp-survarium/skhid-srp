@@ -27,14 +27,15 @@
 //! links, shut one by one in two matches (28 tries, 12 failures). A link a world shows a body up opens its ledge again
 //! ([`DeadLinks::made`]).
 //!
-//! [NV3, a stop-gap] The map's dead links across matches ([`MapDeadLinks`], kept for the map by `TacticsBase` and shared by its
-//! matches): a link shut by its own failures in a match goes on the map's list; at a later match's start
-//! ([`DeadLinks::attach_map`]) each listed link counts [`CARRIED_FAILURES`] failure already, so its first failure in that match
-//! shuts it instead of its second. Nothing is shut before a failure in the match itself, and a listed link adds no cost to a
-//! search before then. A link a world shows a body up leaves the map's list ([`DeadLinks::made`]). The list lives in memory
-//! only: a server restart or a new map file clears it. The live hunt of 2026-12-04 (`level_06_day_2`: 15 links failed in both
-//! matches, 2-4 times in each; `level_03_day_4`: the spawn-exit walk learned dead in all four matches) is what it saves. It
-//! covers for the root causes, which are the builder's links and the motor's presses (NV4), and it never removes a link.
+//! [NV3, a stop-gap] The map's dead jumps across matches ([`MapDeadLinks`], kept for the map by the server's store,
+//! `maps::Cache::dead_links`, and handed to every base it makes for the map, so it outlives a base the store drops): a jump
+//! link shut by its own failures in a match goes on the map's list; at a later match's start ([`DeadLinks::attach_map`]) each
+//! listed link counts [`CARRIED_FAILURES`] failure already, so its first failure in that match shuts it instead of its second.
+//! Nothing is shut before a failure in the match itself, and a listed link adds no cost to a search before then. A link a world
+//! shows a body up leaves the map's list ([`DeadLinks::made`]); drops and walks are not listed, as nothing tells a match one was
+//! made. The list lives in memory only: a server restart, a new map file or grid clears it. The live hunt of 2026-12-04
+//! (`level_06_day_2`: 15 links failed in both matches, 2-4 times in each) is what it saves. It covers for the root causes,
+//! which are the builder's links and the motor's presses (NV4), and it never removes a link.
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -131,8 +132,13 @@ pub const FAILING_STALE_MS: u32 = 60_000;
 /// Never more than `after - 1`.
 pub const CARRIED_FAILURES: u8 = 1;
 
-/// [NV3] The links the map's list keeps at most; past it the one dead longest ago leaves (the list is in memory, one per map).
+/// [NV3] The links the map's list keeps at most, the match's own cap ([`DEAD_LINKS_MAX`]) again; past it the one dead longest
+/// ago leaves. The lists are in memory: one for each map the server's store has made (`maps::Cache::dead_links`, at most 72
+/// maps of 128 entries).
 pub const MAP_DEAD_LINKS_MAX: usize = DEAD_LINKS_MAX;
+
+/// [NV3] The carried links a match-start line names at most ([`DeadLinks::attach_map`]); the rest are counted.
+const CARRIED_NAMED: usize = 8;
 
 /// [NV3] A link the map's list holds: shut by its own failures in `matches` matches on the map since the list began, and made
 /// in none since.
@@ -150,12 +156,20 @@ pub struct MapDeadLinks {
     evictions: u32,
 }
 
-/// [NV3] The map's list as the map base keeps it (`TacticsBase::dead_links`) and its matches share it.
+/// [NV3] The map's list as the server's store keeps it for the map (`maps::Cache::dead_links`, by the tactics' key: a new map
+/// file, grid or marking starts an empty one), handed to each base made for it (`TacticsBase::dead_links`) and shared by its
+/// matches, however often the store drops and makes the base again.
 pub type MapList = Arc<Mutex<MapDeadLinks>>;
 
 impl MapDeadLinks {
-    /// `link` was shut by its own failures in a match: it counts one match more, and moves to the newest end.
+    /// `link` was shut by its own failures in a match: it counts one match more, and moves to the newest end. Only jump links
+    /// (`FailedKind::Jump`: every pressed link) go on the list: a jump leaves it when a world shows a body up it
+    /// ([`Self::made`], `Stuck::link_made`), and nothing tells a match a drop or a walk made, so one on the list would stay
+    /// there for the server's life.
     fn died(&mut self, link: FailedLink) {
+        if link.kind != FailedKind::Jump {
+            return;
+        }
         let matches = match self.links.iter().position(|known| known.link.same(&link)) {
             Some(i) => self.links.remove(i).matches + 1,
             None => 1,
@@ -191,6 +205,8 @@ impl MapDeadLinks {
 struct Carry {
     map: MapList,
     known: Vec<KnownDead>,
+    /// The map and mode, for the log's lines (`map 6 (Batteries)`, as the commander's dead-link lines name it).
+    label: String,
 }
 
 /// A link failed in this match, and by whom.
@@ -260,12 +276,21 @@ pub struct NewlyMade {
 impl DeadLinks {
     /// [NV3] The match has its map: it takes the map's list of links dead in earlier matches (each counts
     /// [`CARRIED_FAILURES`] at its first failure here) and writes its own deaths and made links to it from now on. Gives how
-    /// many links the list held, for the match-start line.
-    pub fn attach_map(&mut self, map: MapList) -> usize {
+    /// many links the list held, for the match-start line. `label` names the map for the log (`map 6 (Batteries)`).
+    pub fn attach_map(&mut self, map: MapList, label: String) -> usize {
         let known = map.lock().unwrap_or_else(PoisonError::into_inner).links.clone();
         let count = known.len();
-        log::info!("dead links known for this map: {count}");
-        self.carry = Some(Carry { map, known });
+        if count > 0 {
+            let named: Vec<String> =
+                known.iter().take(CARRIED_NAMED).map(|known| format!("{} (dead in {})", ends(&known.link), known.matches)).collect();
+            let more = count.saturating_sub(CARRIED_NAMED);
+            log::info!(
+                "{label}: dead links carried from earlier matches on the map: {count}: {}{}",
+                named.join("; "),
+                if more > 0 { format!("; and {more} more") } else { String::new() }
+            );
+        }
+        self.carry = Some(Carry { map, known, label });
         count
     }
 
@@ -415,7 +440,7 @@ impl DeadLinks {
         if let Some(carry) = &mut self.carry {
             carry.known.retain(|known| !known.link.same(link));
             if carry.map.lock().unwrap_or_else(PoisonError::into_inner).made(link) {
-                log::debug!("dead link made: {} leaves the map's list", ends(link));
+                log::info!("{}: dead link made at {time} ms by player {place}: {} leaves the map's list", carry.label, ends(link));
             }
         }
         let Some(pos) = self.links.iter().position(|known| known.link.same(link)) else {
@@ -737,40 +762,43 @@ mod tests {
         use crate::v026g::bots::tactics::{Tactics, TacticsBase, tests::field_with};
         let tuning = DeadLinksTuning::default();
         let base = Arc::new(TacticsBase::build(field_with(|_| {}), 1.0));
-        let link = drop(Vec3::new(81.8, 25.2, -30.8), Vec3::new(80.8, 20.8, -30.8));
-        let once = drop(Vec3::new(10.0, 5.0, 0.0), Vec3::new(10.0, 2.0, 1.0));
+        let jump = |take_off: Vec3, landing: Vec3| FailedLink { kind: FailedKind::Jump, take_off, landing };
+        let link = jump(Vec3::new(80.8, 20.8, -30.8), Vec3::new(81.8, 22.0, -30.8));
+        let once = jump(Vec3::new(10.0, 2.0, 1.0), Vec3::new(10.0, 3.0, 0.0));
+        let down = drop(Vec3::new(30.0, 5.0, 0.0), Vec3::new(30.0, 2.0, 1.0));
         let mut first = DeadLinks::default();
-        assert_eq!(first.attach_map(Tactics::of(base.clone()).dead_links_known()), 0);
-        first.learn(1_000, 3, &[link, once], &tuning);
-        assert_eq!(first.learn(2_000, 4, &[link], &tuning).len(), 1);
-        assert_eq!(base_known(&Tactics::of(base.clone())), vec![KnownDead { link, matches: 1 }]);
+        assert_eq!(first.attach_map(Tactics::of(base.clone()).dead_links_known(), "map 1 (Test)".into()), 0);
+        first.learn(1_000, 3, &[link, once, down], &tuning);
+        assert_eq!(first.learn(2_000, 4, &[link, down], &tuning).len(), 2);
+        assert_eq!(base_known(&Tactics::of(base.clone())), vec![KnownDead { link, matches: 1 }], "only jumps go on the list");
 
         let mut second = DeadLinks::default();
-        assert_eq!(second.attach_map(Tactics::of(base.clone()).dead_links_known()), 1);
+        assert_eq!(second.attach_map(Tactics::of(base.clone()).dead_links_known(), "map 1 (Test)".into()), 1);
         assert!(second.shut().is_empty() && second.failing_landings().is_empty(), "nothing before a failure here");
         let dead = second.learn(5_000, 7, &[link], &tuning);
         assert_eq!(dead, vec![NewlyDead { link, by: vec![7] }], "its first failure here shuts it");
-        assert_eq!(second.shut(), vec![Shut::for_match(ShutKind::Drop, link.landing)]);
+        assert_eq!(second.shut(), vec![Shut::for_match(ShutKind::Jump, link.landing)]);
         assert!(
-            second.list().starts_with("1 [Drop (81.8, 25.2, -30.8) -> (80.8, 20.8, -30.8) shut at 5000 ms, failed 1 times (known from 1 earlier matches on this map)"),
+            second.list().starts_with("1 [Jump (80.8, 20.8, -30.8) -> (81.8, 22.0, -30.8) shut at 5000 ms, failed 1 times (known from 1 earlier matches on this map)"),
             "{}",
             second.list()
         );
         assert!(second.learn(6_000, 7, &[once], &tuning).is_empty(), "failed once before, never dead: two failures here");
+        assert!(second.learn(6_500, 7, &[down], &tuning).is_empty(), "a drop is not carried: two failures here");
         assert_eq!(base_known(&Tactics::of(base.clone())), vec![KnownDead { link, matches: 2 }]);
 
         // With `after` 3 the carried failure is one: two failures here; with `after` 1 the first failure shut it anyway.
         let mut third = DeadLinks::default();
-        third.attach_map(Tactics::of(base.clone()).dead_links_known());
+        third.attach_map(Tactics::of(base.clone()).dead_links_known(), String::new());
         let three = DeadLinksTuning { after: 3 };
         assert!(third.learn(7_000, 2, &[link], &three).is_empty());
         assert_eq!(third.learn(8_000, 5, &[link], &three).len(), 1);
         let mut fourth = DeadLinks::default();
-        fourth.attach_map(Tactics::of(base.clone()).dead_links_known());
+        fourth.attach_map(Tactics::of(base.clone()).dead_links_known(), String::new());
         assert_eq!(fourth.learn(9_000, 2, &[once], &DeadLinksTuning { after: 1 }).len(), 1);
 
         let fresh = Arc::new(TacticsBase::build(field_with(|_| {}), 1.0));
-        assert_eq!(DeadLinks::default().attach_map(Tactics::of(fresh).dead_links_known()), 0, "another base: none");
+        assert_eq!(DeadLinks::default().attach_map(Tactics::of(fresh).dead_links_known(), String::new()), 0, "another base: none");
     }
 
     /// The map's list as a match on `tactics` would take it.
@@ -788,19 +816,19 @@ mod tests {
         let jump = |take_off: Vec3, landing: Vec3| FailedLink { kind: FailedKind::Jump, take_off, landing };
         let (a, b) = (jump(Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 1.2, 0.0)), jump(Vec3::new(20.0, 0.0, 0.0), Vec3::new(21.0, 1.2, 0.0)));
         let mut first = DeadLinks::default();
-        first.attach_map(map.clone());
+        first.attach_map(map.clone(), String::new());
         assert_eq!(first.learn(1_000, 1, &[a, b, a, b], &tuning).len(), 2);
         assert!(first.made(2_000, 2, &a).is_some(), "shut, then made in the same match");
         assert_eq!(map.lock().unwrap().known(), &[KnownDead { link: b, matches: 1 }]);
 
         let mut second = DeadLinks::default();
-        assert_eq!(second.attach_map(map.clone()), 1);
+        assert_eq!(second.attach_map(map.clone(), String::new()), 1);
         assert!(second.made(3_000, 4, &b).is_none(), "made before any failure here");
         assert!(map.lock().unwrap().known().is_empty());
         assert!(second.learn(4_000, 4, &[b], &tuning).is_empty());
 
         let mut third = DeadLinks::default();
-        assert_eq!(third.attach_map(map), 0);
+        assert_eq!(third.attach_map(map, String::new()), 0);
         assert!(third.learn(5_000, 1, &[a], &tuning).is_empty(), "made: off the list, two failures again");
         let mut alone = DeadLinks::default();
         assert!(alone.learn(6_000, 1, &[a], &tuning).is_empty());
@@ -817,14 +845,14 @@ mod tests {
         let map = MapList::default();
         let link = jump_near(&grid, Vec3::new(9.9, 0.0, 5.0));
         let mut ledge = DeadLinks::default();
-        ledge.attach_map(map.clone());
+        ledge.attach_map(map.clone(), String::new());
         ledge.learn(1_000, 3, &[link, link], &tuning);
         assert!(!ledge.shut_siblings(1_000, &link, &grid).is_empty());
         assert_eq!(map.lock().unwrap().known(), &[KnownDead { link, matches: 1 }], "siblings are not the map's");
 
-        let at = |i: usize| drop(Vec3::new(i as f32 * 3.0, 50.0, 0.0), Vec3::new(i as f32 * 3.0, 47.0, 1.0));
+        let at = |i: usize| FailedLink { kind: FailedKind::Jump, take_off: Vec3::new(i as f32 * 3.0, 50.0, 0.0), landing: Vec3::new(i as f32 * 3.0, 51.0, 1.0) };
         let mut many = DeadLinks::default();
-        many.attach_map(map.clone());
+        many.attach_map(map.clone(), String::new());
         for i in 0..MAP_DEAD_LINKS_MAX {
             many.learn(2_000 + i as u32, 1, &[at(i), at(i)], &tuning);
         }

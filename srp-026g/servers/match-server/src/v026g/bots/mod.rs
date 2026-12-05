@@ -1727,7 +1727,7 @@ impl Bots {
         let _ = tactics.never_open_parts();
         self.features.artefacts = Some(artefact_know::ArtefactKnow::of(&tactics.world.map));
         // [NV3] The map's links dead in earlier matches: each is shut at its first failure in this match (`dead_links.rs`).
-        self.features.dead_links.attach_map(tactics.dead_links_known());
+        let carried = self.features.dead_links.attach_map(tactics.dead_links_known(), format!("map {} ({:?})", self.level, self.mode));
         let teams = self.container_teams;
         let mut containers: Vec<(u8, Vec3)> = Vec::new();
         for container in &tactics.world.map.containers {
@@ -1763,6 +1763,7 @@ impl Bots {
             ),
             None => summary,
         };
+        let summary = format!("{summary}; {carried} dead links carried from earlier matches on the map");
         // What the bullet mesh is made of: a file before format 5 gives every face as solid (no material), so the cover
         // tests are the old ones; a v5 file has the armor of the face.
         let census = tactics.world.sight.armor_census();
