@@ -263,6 +263,8 @@ fn threat_tick(
         None => super::concede::Offers::default(),
     };
     {
+        // [PL3] The team's TDM strike: its members are not free for the jobs and the Breaches.
+        let strike = &state.knowledge.tdm_strike;
         let mates: Vec<threat::Mate> = bots
             .iter()
             .flatten()
@@ -285,25 +287,11 @@ fn threat_tick(
                 });
                 // [A391] The last offer of the role it holds (none held: none).
                 let offer = threat.jobs.iter().find_map(|j| j.role_of(b.place)).and_then(|role| b.offers.last(role).map(|offer| (role, offer)));
-                // Exclude bots that cannot switch into a job role: those walking out of a damage zone,
-                // those below the job health gate (0.40) when not already playing a role, and those locked
-                // into a non-job Commit::Held play (Collect, Raid, LateDenial, CoverHuman, active pincer).
-                let held_other = playing.is_none()
-                    && (b.assignment.as_ref().is_some_and(|a| super::team::held(a.kind, a.target, a.since, now))
-                        || (b.assignment.is_some()
-                            && b.features.lane.pincer().is_some_and(|pc| pc.phase != super::pincer::Phase::In)));
-                let low_health = playing.is_none() && p.health <= 0.4;
-                let free = !objective.is_actor(p) && !b.reflex.dry() && b.zone_walk.is_none() && !held_other && !low_health;
-                if !free && !objective.is_actor(p) && !b.reflex.dry() {
-                    log::trace!(
-                        "commander: team {team} bot {} not free for jobs at {now} ms (zone_walk={} held_other={} low_health={})",
-                        b.place,
-                        b.zone_walk.is_some(),
-                        held_other,
-                        low_health
-                    );
+                let busy = job_busy(b, objective.is_actor(p), p.health, playing.is_some(), strike, now);
+                if let Some(why) = busy.filter(|why| !matches!(why, threat::Busy::Carrier | threat::Busy::Dry)) {
+                    log::trace!("commander: team {team} bot {} not free for jobs at {now} ms ({why})", b.place);
                 }
-                Some(threat::Mate { place: b.place, feet: p.feet, free, playing, offer })
+                Some(threat::Mate { place: b.place, feet: p.feet, busy, playing, offer })
             })
             .collect();
         let mut holds = match tuning.threat.cue_merge_m {
@@ -510,7 +498,7 @@ fn threat_tick(
             // [take.clear_first] A man held off from at a loose battery is due a Breach at once (no Flank first: no lanes to
             // flank), his line among the holds and the held lines its job reads; a line refused lately is not made due
             // again until what it was refused for changes (more bots free, his spot moved) or DUE_MS passes.
-            let free = mates.iter().filter(|m| m.free && !in_fight.contains(&m.place)).count();
+            let free = mates.iter().filter(|m| m.free() && !in_fight.contains(&m.place)).count();
             // The held spots' own "on the spot" (`rules` here is the Breach's).
             let on_m = threat::SpotRules::of(&tuning.threat).on_m();
             threat.battery_refused.retain(|r| now < threat::wipe_effective_until(r.until, breach::DUE_MS, enemies_dead));
@@ -1463,19 +1451,13 @@ impl Bots {
                     .filter(|b| b.team == team && b.entered.is_some())
                     .filter_map(|b| {
                         let p = view.place(b.place).filter(|p| p.alive)?;
-                        let in_fight = b.reflex.target().is_some()
-                            || b.fight_hit_ms.is_some_and(|at| now < at.saturating_add(breach::IN_FIGHT_MS));
-                        let zone_walk = b.zone_walk.is_some()
-                            || b.running.as_ref().is_some_and(plays::Running::in_zone_take);
-                        let in_breach = b.assignment.as_ref().is_some_and(|a| a.kind == plays::PlayKind::Breach)
-                            || breach::role_in(&team_state.knowledge.breaches, b.place).is_some();
                         let in_enemy_sight = b.reflex.target().is_some()
                             || !b.memory.all_seen(now, view.clock).is_empty();
                         Some(super::tdm_strike::Member {
                             place: p.place,
                             at: p.feet,
                             health: p.health,
-                            free: !in_fight && !zone_walk && !in_breach,
+                            free: strike_free(b, &team_state.knowledge.breaches, &team_state.features.threat.jobs, now),
                             in_enemy_sight,
                             role: bot_archetype(b, &tuning),
                             has_frag: b.reflex.frags_left().is_some_and(|n| n > 0),
@@ -2509,6 +2491,52 @@ fn collect_idle_strike_targets(
         .collect()
 }
 
+/// Whether the team's bot `b` may be recruited by its TDM strike (`tdm_strike::Member::free`): not in a fight, a zone walk or
+/// take, a Breach (`breaches`) or a Flank job's role (`jobs`).
+fn strike_free(b: &Bot, breaches: &[breach::Breach], jobs: &[threat::Job], now: u32) -> bool {
+    let in_fight = b.reflex.target().is_some() || b.fight_hit_ms.is_some_and(|at| now < at.saturating_add(breach::IN_FIGHT_MS));
+    let zone_walk = b.zone_walk.is_some() || b.running.as_ref().is_some_and(plays::Running::in_zone_take);
+    let in_breach = b.assignment.as_ref().is_some_and(|a| a.kind == plays::PlayKind::Breach) || breach::role_in(breaches, b.place).is_some();
+    // [PL3] A bot holding a Flank job's role is not the strike's: the strike's preemption would take it off its job's play
+    // (7ddf8190: the Flanker of spot 47, given the role at 421,156 ms, was gathered by a strike at 425,717 ms and let it go).
+    let in_job = jobs.iter().any(|j| j.role_of(b.place).is_some());
+    !in_fight && !zone_walk && !in_breach && !in_job
+}
+
+/// Why the team's bot `b` may take no Flank job or Breach role now (`threat::Mate::busy`); `None`: free. `actor`: it carries
+/// a battery ([`objective::ObjectiveMap::is_actor`]); `health`: its body's; `playing`: it runs the job play of a role it
+/// holds; `strike`: the team's TDM strike. Carrying, dry or on a zone walk, no bot is free; a bot on its job's play is free
+/// otherwise; one not on it is not while on Retreat, in a strike role, on another held play or at low health.
+fn job_busy(b: &Bot, actor: bool, health: f32, playing: bool, strike: &super::tdm_strike::TdmStrike, now: u32) -> Option<threat::Busy> {
+    use super::threat::Busy;
+    let running = b.assignment.as_ref().filter(|_| !playing);
+    if actor {
+        Some(Busy::Carrier)
+    } else if b.reflex.dry() {
+        Some(Busy::Dry)
+    } else if b.zone_walk.is_some() {
+        Some(Busy::ZoneWalk)
+    } else if playing {
+        None
+    } else if running.is_some_and(|a| a.kind == plays::PlayKind::Retreat) {
+        // [PL3] A Retreat is a survival play: no job play outranks it, so its bot does not come (7ddf8190, crosser 1).
+        Some(Busy::Retreat)
+    } else if strike.role(b.place).is_some() {
+        // [PL3] The strike holds its members on its own play (`apply_tdm_strike_preemption`).
+        Some(Busy::Strike)
+    } else if running.is_some_and(|a| super::team::held(a.kind, a.target, a.since, now))
+        || (running.is_some() && b.features.lane.pincer().is_some_and(|pc| pc.phase != super::pincer::Phase::In))
+    {
+        // Locked into a non-job `Commit::Held` play (Collect, Raid, LateDenial, CoverHuman, a pincer under way).
+        Some(Busy::HeldPlay)
+    } else if health <= 0.4 {
+        // Below the job health gate.
+        Some(Busy::LowHealth)
+    } else {
+        None
+    }
+}
+
 /// For a bot recruited into an active `TdmStrike` (`Gather` or `Commit`), let its strike play
 /// preempt passive/non-alarm holds while keeping `Survival` (`Heal`/`Retreat`), `Rank::Alarm`,
 /// `Commit::ZoneWalk`, `Commit::Finish`, actors, and active `Breach` untouched.
@@ -3205,6 +3233,50 @@ mod tests {
         // Escorting someone other than the push taker returns None.
         let other = assign_of(PlayKind::CoverHuman, TargetRef::Place(9));
         assert_eq!(push_commit(true, role, &other), None);
+    }
+
+    fn running(kind: PlayKind, target: TargetRef) -> Assignment {
+        Assignment { kind, target, slot: None, score: 0.5, since: 100, reason: "test" }
+    }
+
+    /// [PL3] A bot on Retreat or in a TDM strike role is not free for the jobs and the Breaches (7ddf8190, 455,258 ms:
+    /// crossers 1 on Retreat and 6 on the strike's Flank); one on its job's play keeps its role; a free bot stays free.
+    #[test]
+    fn a_bot_on_retreat_or_in_a_strike_role_takes_no_job_role() {
+        use crate::v026g::bots::tdm_strike::{StrikeTarget, TdmStrike};
+        use crate::v026g::bots::threat::Busy;
+        let tuning = Tuning::default();
+        let mut bot = Bot::new(1, 6, 1, None, &tuning);
+        let idle = TdmStrike::Idle;
+        let target = StrikeTarget::HeldLine { id: 47, shooter: 0, at: Vec3::new(27.3, 1.5, 117.7) };
+        let strike = TdmStrike::Gather { target, members: vec![6, 8], gather_at: Vec3::new(41.4, 1.8, 92.1), since: 448_331 };
+        assert_eq!(job_busy(&bot, false, 1.0, false, &idle, 455_258), None);
+        assert_eq!(job_busy(&bot, false, 1.0, false, &strike, 455_258), Some(Busy::Strike));
+        bot.assignment = Some(running(PlayKind::Retreat, TargetRef::None));
+        assert_eq!(job_busy(&bot, false, 1.0, false, &idle, 455_258), Some(Busy::Retreat));
+        // On its job's play (a Flank of the spot it holds the Flanker role of): free, whatever the strike says.
+        bot.assignment = Some(running(PlayKind::Flank, TargetRef::ThreatSpot(47)));
+        assert_eq!(job_busy(&bot, false, 0.3, true, &strike, 455_258), None);
+        // The old reasons keep their order: a carrier first; a held play (the Flank on a held spot it is not the job's bot
+        // for) before low health.
+        assert_eq!(job_busy(&bot, true, 1.0, true, &strike, 455_258), Some(Busy::Carrier));
+        assert_eq!(job_busy(&bot, false, 0.3, false, &idle, 455_258), Some(Busy::HeldPlay));
+        bot.assignment = None;
+        assert_eq!(job_busy(&bot, false, 0.3, false, &idle, 455_258), Some(Busy::LowHealth));
+    }
+
+    /// [PL3] The TDM strike recruits no bot holding a Flank job's role (7ddf8190: the Flanker of spot 47, given the role at
+    /// 421,156 ms, was gathered by the strike at 425,717 ms and let the role go `outscored_by_Trade`).
+    #[test]
+    fn the_strike_recruits_no_job_role_holder() {
+        let tuning = Tuning::default();
+        let bot = Bot::new(1, 10, 1, None, &tuning);
+        let flanker = threat::Holder { place: 10, since: 421_156 };
+        let other = threat::Holder { place: 12, since: 421_156 };
+        assert!(strike_free(&bot, &[], &[], 425_717));
+        assert!(strike_free(&bot, &[], &[threat::Job::for_test(47, 0, 421_156, Some(other), None)], 425_717));
+        assert!(!strike_free(&bot, &[], &[threat::Job::for_test(47, 0, 421_156, Some(flanker), None)], 425_717));
+        assert!(!strike_free(&bot, &[], &[threat::Job::for_test(47, 0, 421_156, None, Some(flanker))], 425_717));
     }
 
     #[test]
