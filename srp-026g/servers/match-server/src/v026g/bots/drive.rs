@@ -5327,9 +5327,13 @@ fn unstick_replay_at(
         return None;
     }
     // [NV1] A hop along a turned way: the view turns to it first, with no key, at the bots' own turn limits; its keys go out on
-    // the first tick it faces the way, its hold counted from there. A turn not done within its ticks presses nothing.
+    // the first tick it faces the way with the body on the ground (as the lip guard tells it), its hold counted from there. A
+    // body off the ground (the catch's world showed it on the spot; it has walked off since: the bench's two hops that "fell"
+    // of 2026-12-05 were pressed 6 ticks into such a fall) waits. A turn or a wait not done within its ticks presses nothing.
     if let super::UnstickPress::Facing { yaw, turn_ticks } = unstick.press
-        && kin::wrap(yaw - me.yaw).abs() > super::stuck::HOP_FACE_RAD
+        && (kin::wrap(yaw - me.yaw).abs() > super::stuck::HOP_FACE_RAD
+            || bot.footing != motor::Footing::Ground
+            || bot.reckoned_kept.is_some_and(|kept| kept.airborne()))
     {
         if turn_ticks == 0 {
             bot.unstick = None;
@@ -7062,7 +7066,8 @@ mod tests {
     }
 
     /// [NV1] The ladder's hop along a way behind the body turns the view to it with no key, tick by tick at the bots' turn limits,
-    /// and presses FORWARD and the jump on the first tick it faces it; with too few ticks for the turn it presses nothing.
+    /// and presses FORWARD and the jump on the first tick it faces it; facing it off the ground it waits; with too few ticks for
+    /// the turn it presses nothing.
     #[test]
     fn a_hop_turns_to_its_way_and_then_jumps_forward() {
         let world = slab();
@@ -7090,6 +7095,16 @@ mod tests {
         // Its hold goes on with FORWARD and no jump.
         let next = unstick_replay(&mut bot, &me, &tactics, &tuning, 2_000).expect("the hold");
         assert_eq!(next.keys & (key::FORWARD | key::JUMP), key::FORWARD, "{:#x}", next.keys);
+        // Facing its way but off the ground (walked off the spot since the catch): it waits with no key; on the ground, it hops.
+        let me = PlaceView { velocity: [0.0, 0.0], keys: 0, ..on_the_slab(53.0, toward, 0.0) };
+        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        bot.arm_hop(toward, 4, me.feet, super::UnstickKind::Floor);
+        bot.footing = motor::Footing::Air;
+        let d = unstick_replay(&mut bot, &me, &tactics, &tuning, 2_500).expect("waiting");
+        assert_eq!(d.keys, 0, "no press in the air: {:#x}", d.keys);
+        bot.footing = motor::Footing::Ground;
+        let d = unstick_replay(&mut bot, &me, &tactics, &tuning, 2_550).expect("the hop");
+        assert_eq!(d.keys & (key::FORWARD | key::JUMP), key::FORWARD | key::JUMP, "{:#x}", d.keys);
         // Two ticks for the same turn: it turns, then gives up with no key pressed.
         let mut me = PlaceView { velocity: [0.0, 0.0], keys: 0, ..on_the_slab(53.0, toward, 0.0) };
         let mut bot = Bot::new(1, 0, 0, None, &tuning);
