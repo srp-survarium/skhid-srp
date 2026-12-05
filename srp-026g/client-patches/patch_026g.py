@@ -3544,7 +3544,7 @@ ARENA = (
     # patch 125: the TLS callback and the DLL notification Windows calls, and the TLS directory's callback list
     ArenaBlock("module_watch.code", "code", 0x10, ("module_watch_026g.asm",)),
     ArenaBlock("module_watch.data", "data", 0x10, ("module_watch_026g.asm",)),
-    ArenaBlock("detail.code", "code", 0x1000, ("detail_026g.asm",)),
+    ArenaBlock("detail.code", "code", 0x1000, ("detail_026g.asm", "detail_026g.c")),
     ArenaBlock("detail.data", "data", 0x10, ("detail_026g.asm",)),
     ArenaBlock("ambient_021.code", "code", 0x10, ("ambient_021_026g.asm", "ambient_021_026g.c")),
 )

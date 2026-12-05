@@ -235,6 +235,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/tank_autostart.rs`, `src/tank_autostart.toml`, `check_tank_autostart_026g.py` | Patch 252: the oxygen tank on at respawn (`../docs/notes/tank-autostart.md`): with Settings, Gameplay, "Start oxygen tank on respawn" ticked (`srp_tank_autostart`, patch 83's settings), the player's own game presses the quick key of the oxygen tank's quick slot for him at the first input of each life (`input_builder.end`, before patches 206, 149 and 78) while the tank is off with air, held until his game shows it on; once a life (its spawn time), never on a rollback or a loaded world; only the input a key makes, no simulation change; its check runs the builder in both exes (needs Unicorn; `tools/check tank-autostart`) |
 | `rust/patches/src/srp_modifiers.rs`, `src/srp_modifiers.toml`, `src/vostok/srp_modifiers.rs`, `check_srp_modifiers_026g.py` | Patch 229: srp's own player modifiers beside the game's 68 (`../docs/notes/srp-modifiers.md`): eleven lohooks keep one table (a twelfth, at `medical.hit`, cuts a blast's damage by body armour's blast protection), an armour piece's or a booster's srp modifiers read from its cooked config at its constructor's entry (0x33EAA0, 0x33F690) and dropped at its destructor's (0x33EFE0, 0x33F850), counted for the kit armor/booster::add_modifiers links it into (0x33F3B4, 0x33F9A4) until the game empties that kit's lists (initialize 0x2DACD7, deserialize 0x2DB753, reset_kit 0x2DBEEE, the kit record's constructor 0x2F7BE1, copy_kit 0x284EF4); `vostok::srp_modifiers::of` the one getter (patches 228, 109, 76); its check runs a kit's life in both exes (Unicorn; `tools/check srp-modifiers`) |
 | `rust/patches/src/model_culling.rs`, `src/model_culling.toml`, `src/vostok/models_tree.rs`, `check_model_culling_026g.py` | Patch 234: render::scene's model tree (+9B7664h) answers its frusta from a mirror of its objects' boxes, four objects to a block of flat arrays and 32 to a group's box, tested four at a time in SSE; a copy of loose_oct_tree's vtable on the tree from its birth (insert, erase, move keep the mirror; the two object queries, unmove_all and the destructor are the mirror's). The same objects found (each by the game's own box test, lane for lane), in the mirror's order; rendering only. The check runs the scene's add, update, remove, select_models, unmove_all and destructor in both exes (needs Unicorn) |
+| `rust/patches/src/grass_culling.rs`, `src/grass_culling.toml`, `src/vostok/grass_tree.rs`, `detail_026g.c`, `check_grass_culling_026g.py` | Patch 307: grass_world's patches tree (+1C0h) walked only as far as its caller keeps patches: process_culling's camera query to the culling distance (100 m, the detail setting's; Maximum walks it all), the shadow pass's cascade queries to their draw distance (25 m), each with 2 m more. The walk is cuboid_object::query's (the same tests in the same order) with nodes and objects beyond that left out; a copy of loose_oct_tree's vtable on the tree from its birth, armed by the site before each query. What the callers keep is the same, in the same order (the shadow pass's query is the game's when two of its patches share a sort key); rendering only. The check runs process_culling and the shadow pass whole in the build with and without the patch's methods and in the original exe (needs Unicorn) |
 | `rust/patches/src/draw_no_tree.rs`, `src/draw_no_tree.toml`, `src/vostok/draw.rs` (`DeadTick`), `check_draw_no_tree_026g.py` | Patch 261: mt_draw does not tick a not alive player's animation player when it has no tree (a place's player never spawned: the crash of 2026-11-22 at 0x3A19F9; `../docs/notes/client_patch.md` 3.104): one lohook at the tick's time read (`player_draw.dead_tick`, 0x24752B) exits to the tick's join; one line a player in srp_patches.log; the draw alone; its check runs mt_draw's tick in both exes on made-up players (needs Unicorn) |
 | `rust/patches/src/zone_guards.rs`, `src/zone_guards.toml`, `src/vostok/zone_guard.rs` | Patch 192: a damage zone and the players it holds out of step no longer move memory (`../docs/notes/client_patch.md` 3.102): two lohooks at the stock game's two unchecked finds, `zones.unsubscribe_find` 0x2DBEAA (base_player::unsubscribe_from_actions: a subscriber not there memmoved -4 bytes) and `zones.left_find` 0x319811 (damage_zone_core::on_objects_left: an object not in the inside list popped its last entry); each skips the erase of what is not there and logs a line; `check_zone_guards_026g.py` |
 | `rust/patches/src/use_prompt.rs`, `src/use_prompt.toml`, `src/vostok/use_prompt.rs`, `check_use_prompt_026g.py` | Patch 195: a use's progress bar ends with the use (`../docs/notes/client_patch.md` 3.101): one lohook at set_using_progress_message's start (`use_prompt.progress`, 0x23A430) writes 0 to the ui's last prompt key (+334h), so set_using_info_message gives the next prompt again; the hud alone; its check runs both functions in both exes on a made-up hud (needs Unicorn) |
@@ -8115,3 +8116,62 @@ scratch target like $user$present gave $user$albedo's bytes (2520 of 2520 compar
 $user$present's alpha before the TAA was 255 at every pixel (2521 of 2521).
 
 Rendering only: nothing a match computes.
+
+## Grass culling to its callers' distance (patch 307, unreleased)
+
+The grass costs the render thread about 0.7 ms a frame (15 % of it in a replay of a 14-place Fire
+Station match, `private/perf-render-1204/`), half of it walks of grass_world's patches tree
+(+1C0h, a loose_oct_tree of the patches' collision objects, 16 m cells):
+
+- **process_culling** (0x160470, every frame) asks the tree for the camera's frustum, out to its
+  far plane, then touches every patch it got (each 40BCh bytes, its box at +60h) to drop those
+  whose box center is past 100 m (High 150 m, Maximum none: the detail patch's
+  `detail_grass_distance`), sets the LODs of the rest and sorts them (patch 146's comparator).
+- **grass_world::render's shadow pass** (0x16078E, from stage_shadow_direct::render_grass
+  0x175742, for cascades 0 and 1 each frame) asks the tree for the cascade's frustum (the context's
+  view-projection, set to the cascade's by set_v/set_p 0x14A240/0x14A6F0), drops what is outside the
+  camera's frustum (its argument; the predicate 0x1606A0), sorts the rest by the squared distance
+  of each patch's origin (+4084h) to the viewer (std::sort of pairs, 0x1611E0, not stable) and calls
+  grass_patch::render (0x1CC980) on every one, which draws only a patch whose box center is within
+  the draw distance render_grass gives (25 m; High 37.5 m, Maximum 10^6 m: `detail_grass_shadow_distance`)
+  and before that selects its LOD with two reference-count atomics.
+
+Both walks visit the nodes and test the objects to the frusta's ends; the callers then drop all but
+the near patches. Patch 307 has the tree's frustum query (its vtable's +18h, a copy on the tree from
+grass_world::grass_world's store, `grass_world.tree_made` 0x15F95F) walk as cuboid_object::query
+(0x3C7E0) and add_objects (0x3C690) do, the same box tests through the game's own test_inexact and
+the objects' own cuboid_test, but not into a node or to an object whose box is farther from the
+caller's point than its distance and 2 m: the site right before each query (`grass_culling.query`
+0x16051A: the context's eye and `detail_grass_kept_squared`, `detail_026g.c`; `grass_shadow.query`
+0x1607F2: the viewer and draw distance) arms it, and the query's frustum must be the one the site saw.
+
+Why the callers keep the same patches in the same order:
+
+- the walk is a depth-first walk in a fixed order (a node's children 0..7, then its objects), so the
+  objects of a smaller walk come in the full walk's order;
+- an object's box is inside its node's (loose_oct_tree::insert 0x39A50 sends an object down only
+  when it does not cross the node's center planes; the root grows to hold every object), and a
+  patch's collision box is around its origin, the patch's box center moved by -0.25 to -0.15 m on
+  each axis (grass_patch::init_collision 0x1CC150..0x1CC229): a node or object left out holds only
+  patches whose box center is past the distance, which the caller drops;
+- process_culling drops before it sorts: its list is the same list;
+- the shadow pass sorts fewer patches; a sort orders patches of distinct keys one way only, so the
+  near ones come in the full sort's order. When any two patches the walk gave share a key (or one has
+  no patch, or there are over 256) the query is the game's own. The far patches it no longer gets
+  were given to grass_patch::render, which returned before drawing, the LOD's reference counts back
+  where they were.
+
+Two things differ, neither drawn: the query's result byte (true when it found any; neither caller
+reads it) and the engine statistics' count of patches the shadow pass dropped outside the camera's
+frustum (+4330h, counted of what the walk gave).
+
+`SKHID_GRASS_CHECK=1` answers every armed query with the game's walk and compares the walk's answer
+with it, by what the caller keeps (the patch's box center within the distance, as the caller tests
+it), a line per 2000 queries (and at once for a difference) in the patches' log.
+
+Rendering only: nothing a match computes. Checked with `check_grass_culling_026g.py` (Unicorn:
+process_culling and the shadow pass run whole on made-up grass fields in the build with the
+patch's methods on the tree and without, at Normal, High and Maximum, and against the original exe:
+the visible lists and their LODs byte for byte, the drawing grass_patch::render calls with every
+argument in order, ours a subsequence of the game's; a tie of shadow keys gives every call the
+game's).

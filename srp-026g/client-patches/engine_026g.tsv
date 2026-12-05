@@ -466,3 +466,6 @@ engine_weapon_register_animations	0x2df720	ECX:weapon ESP+4:registry	void engine
 engine_animation_vector_append	0x2ef410	ESI:vector ESP+4:entry	void engine_animation_vector_append(void *vector, void *entry)	thunk
 engine_animation_entry_less	0x2ef060	ESP+4:first EDI:second	unsigned char engine_animation_entry_less(void *first, void *second)	thunk
 arms_race_append_animations	-	-	void arms_race_append_animations(struct animations_registry *registry)	arena
+engine_cuboid_test_inexact	0x0f2bc0	EAX:cuboid ESP+4:box	unsigned int engine_cuboid_test_inexact(const struct cuboid *cuboid, const float *box)	thunk	
+engine_tree_object_cuboid_test	vostok::collision::object+0x10	ECX:object ESP+4:cuboid	unsigned char engine_tree_object_cuboid_test(struct tree_object *object, const struct cuboid *cuboid)	virtual	
+detail_grass_kept_squared	-	-	unsigned int detail_grass_kept_squared(void)	arena	
