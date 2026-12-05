@@ -2080,7 +2080,7 @@ va	name	source	ret_cleanup	result
 0x002e58b0		manual	0	EAX: the pool whose name (+80h) is the text, or 0
 0x00313350	survarium::artefact_base::effect	manual	8
 0x00420789		manual	0	EAX: ECX + 8
-0x000e5b60	vostok::resources::query_resources	manual	0	
+0x000e5b60	vostok::resources::query_resources	manual	0	EAX: the query's id (lobby_character::setup_profile keeps it at +D2C4h, 0x284CB7)
 0x00233810	survarium::game_world_ui::game_world_ui	manual	4	
 0x0001ddb0	vostok::console_commands::cc_value<bool>::cc_value	manual	16	
 0x0025cd00	survarium::game_world::on_keyboard_action	manual	12	AL: 1 the key taken (no later handler gets it)
@@ -3256,3 +3256,4 @@ va	name	source	ret_cleanup	result
 0x002e4380	survarium::weapon::time_driver	manual	8	EAX the out pair (entry ESP+4) holding {object, method}
 0x001f24c0	survarium::player::remove_models_from_scene	manual	0	none; scene_renderer::remove_model (0x21F40) of the model's render reference (+F290h, +108h) from the player's world's scene ([+F474h]+4); the material (+F294h) and the material parameters stay (the destructor takes the material off, 0x1F2179). Callers: player remove (0x1F3680, vtable +24h with 1)
 0x002706f0	survarium::lobby_client::move_item	manual	8	none; 46 00 enqueued (0x379640, a tail jump) unless the client is in a match ([EAX+1E57A4h] not FFFFFFFFh: nothing sent): the kit id (u32), the moves' count (u8), each move by 0x26E3A0 (id u32, dict id u16, source u8, target u8, count u32, count in the inventory u32)
+0x00205bf0	vostok::type_to_int<survarium::profile_skin_cook_data> [descriptive]	manual	0	EAX: process-local variant type id of the combined skin request's user data (player_cook::on_config_loaded 0x2026D3, its vtable 0x9FD7F4)

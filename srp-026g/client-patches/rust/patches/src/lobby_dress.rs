@@ -103,6 +103,9 @@ enum Event {
     /// model put on the shown player, or the players swapped as the game does); false when the
     /// made player was let go.
     Replaced(bool),
+    /// A skin query of ours ended: put on the shown player (true), or not (its fallback, if any,
+    /// is a setup_profile whose own events follow).
+    Skinned(bool),
 }
 
 /// The one transition of [`Character`]'s machine.
@@ -122,10 +125,22 @@ fn step(state: Character, event: Event) -> Character {
         (_, Event::Ready { .. }) => Character::Unknown,
         (Character::Ready { kit, .. }, Event::Replaced(true)) => Character::Shown(kit),
         (_, Event::Replaced(_)) => Character::Unknown,
+        (Character::Making { kit, .. }, Event::Skinned(true)) => Character::Shown(kit),
+        (_, Event::Skinned(true)) => Character::Unknown,
+        (state, Event::Skinned(false)) => state,
     }
 }
 
 static CHARACTER: GameCell<Character> = GameCell::new(Character::Unknown);
+
+/// A skin query's end (it runs in the game's dispatch of query callbacks, not in a hook of ours),
+/// taken into the character's state before any other event; its timing's line.
+fn settle(thread: &Thread) {
+    if let Some(done) = engine::take_skinned(thread) {
+        CHARACTER.set(thread, step(CHARACTER.get(thread), Event::Skinned(done.put_on)));
+        timing(thread, |t| t.skinned(thread, done.at, done.put_on));
+    }
+}
 
 /// Our kit revisions, counted (vostok tags them).
 static SERIAL: GameCell<u32> = GameCell::new(0);
@@ -133,9 +148,11 @@ static SERIAL: GameCell<u32> = GameCell::new(0);
 /// relocate_item before `46 00` leaves: an armour change of the shown kit dressed now.
 pub fn on_asked(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
+    settle(thread);
     let now = now(thread);
+    timing(thread, |t| t.asked(now));
     let said = dress_now(thread, engine::asked(ctx));
-    timing(thread, |t| t.asked(thread, now, said));
+    timing(thread, |t| t.said(said));
     Flow::Continue
 }
 
@@ -145,8 +162,24 @@ fn dress_now(thread: &Thread, asked: Result<engine::Asked, NotAsked>) -> &'stati
             Some(worn) => {
                 let serial = SERIAL.get(thread).wrapping_add(1);
                 SERIAL.set(thread, serial);
-                match engine::dress(asked, &worn, serial) {
-                    Ok(()) => "dressed at the click",
+                match engine::dress(thread, asked, &worn, serial, armour_only) {
+                    Ok(engine::Dressed::Skin) => {
+                        CHARACTER.set(thread, step(CHARACTER.get(thread), Event::Queried(asked.kit)));
+                        let now = now(thread);
+                        timing(thread, |t| t.queried(thread, now));
+                        "dressed at the click: its skin alone asked for"
+                    }
+                    Ok(engine::Dressed::Kept) => {
+                        let shown = step(step(CHARACTER.get(thread), Event::Queried(asked.kit)), Event::Skinned(true));
+                        CHARACTER.set(thread, shown);
+                        let now = now(thread);
+                        timing(thread, |t| {
+                            t.queried(thread, now);
+                            t.skinned(thread, now, true);
+                        });
+                        "dressed at the click: a look worn lately put on at once"
+                    }
+                    Ok(engine::Dressed::Player) => "dressed at the click: a player asked for",
                     Err(_) => "not dressed (no copy made)",
                 }
             }
@@ -160,6 +193,7 @@ fn dress_now(thread: &Thread, asked: Result<engine::Asked, NotAsked>) -> &'stati
 
 /// setup_profile: the kit asked has the items of the copy made from our revision.
 pub fn on_compare(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    settle(ctx.thread());
     if let Some(compared) = engine::compare(ctx)
         && compared.same_id
         && compared.held_revision & PREDICTED == PREDICTED
@@ -176,6 +210,7 @@ pub fn on_compare(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// setup_profile asked for a player.
 pub fn on_query(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    settle(ctx.thread());
     if let Some(kit) = engine::own_kit(engine::query_character(ctx)) {
         let thread = ctx.thread();
         CHARACTER.set(thread, step(CHARACTER.get(thread), Event::Queried(kit)));
@@ -187,6 +222,7 @@ pub fn on_query(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// on_player_ready's start.
 pub fn on_ready(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    settle(ctx.thread());
     let character = engine::ready_character(ctx);
     if engine::own_kit(character).is_some() {
         let thread = ctx.thread();
@@ -200,6 +236,7 @@ pub fn on_ready(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// on_player_ready with a player shown: an armour change put on it.
 pub fn on_replacing(ctx: &mut Context<'_>) -> Flow<LobbyDressOnReplacingExit> {
+    settle(ctx.thread());
     let character = engine::replacing_character(ctx);
     if engine::own_kit(character).is_none() {
         return Flow::Continue;
@@ -217,6 +254,12 @@ pub fn on_replacing(ctx: &mut Context<'_>) -> Flow<LobbyDressOnReplacingExit> {
     CHARACTER.set(thread, step(state, Event::Replaced(made)));
     timing(thread, |t| t.kept = kept);
     if kept { Flow::Exit(LobbyDressOnReplacingExit::Kept) } else { Flow::Continue }
+}
+
+/// The lobby menu's unload: the kept looks let go.
+pub fn on_unload(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    engine::unload(ctx);
+    Flow::Continue
 }
 
 /// memory.arenas_ready: the timing's hooks written when `SKHID_LOBBY_TIMING` is on.
@@ -242,6 +285,7 @@ pub fn on_shown(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// lobby_character::update, the lobby's own character's: a frame.
 pub fn on_update(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    settle(ctx.thread());
     if engine::own_kit(engine::updated_character(ctx)).is_some() {
         let thread = ctx.thread();
         let now = now(thread);
@@ -261,7 +305,7 @@ fn cook_stage(ctx: &Context<'_>, what: &str) {
     }
     let thread = ctx.thread();
     let t = tenths(thread, counter(thread).wrapping_sub(start));
-    if t > 100_000 {
+    if t > 10 * 10_000 {
         return; // ten seconds on: not this query's (a match's players)
     }
     line(&[
@@ -292,6 +336,11 @@ pub fn on_skin_parts(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 pub fn on_skin_materials(ctx: &mut Context<'_>) -> Flow<NoExit> {
     cook_stage(ctx, "the skin's materials and textures loaded");
+    Flow::Continue
+}
+
+pub fn on_skin_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    cook_stage(ctx, "the skin made (meshes and buffers)");
     Flow::Continue
 }
 
@@ -333,9 +382,12 @@ fn tenths(thread: &Thread, ticks: u64) -> u32 {
 impl Timing {
     const NEW: Timing = Timing { change: Change::Quiet, last_frame: None, kept: false };
 
-    fn asked(&mut self, _: &Thread, now: u64, said: &str) {
+    fn asked(&mut self, now: u64) {
         self.change = Change::Open { asked: Some(now), query: None, ready: None, shown: None, longest: 0 };
         self.kept = false;
+    }
+
+    fn said(&mut self, said: &str) {
         line(&[Piece::Text("lobby timing: kit move asked: "), Piece::Text(said)]);
     }
 
@@ -384,6 +436,21 @@ impl Timing {
             Piece::Text(" ms after the click (made in "), Piece::Dec(made / 10), Piece::Text("."), Piece::Dec(made % 10),
             Piece::Text(" ms, on_player_ready "), Piece::Dec(own / 10), Piece::Text("."), Piece::Dec(own % 10),
             Piece::Text(if self.kept { " ms, the model put on the player shown)" } else { " ms, the players swapped)" }),
+        ]);
+    }
+
+    fn skinned(&mut self, thread: &Thread, at: u64, put_on: bool) {
+        let Change::Open { asked, query, shown, .. } = &mut self.change else { return };
+        if shown.is_some() {
+            return;
+        }
+        *shown = Some(at);
+        let since = |t: Option<u64>| tenths(thread, t.map_or(0, |t| at.wrapping_sub(t)));
+        let (click, made) = (since(*asked), since(*query));
+        line(&[
+            Piece::Text("lobby timing: character shown "), Piece::Dec(click / 10), Piece::Text("."), Piece::Dec(click % 10),
+            Piece::Text(" ms after the click (made in "), Piece::Dec(made / 10), Piece::Text("."), Piece::Dec(made % 10),
+            Piece::Text(if put_on { " ms, its skin alone put on the player shown)" } else { " ms, the skin not put on)" }),
         ]);
     }
 
@@ -501,5 +568,9 @@ mod tests {
         assert_eq!(step(Character::Making { shown: Some(k), kit: k }, Event::Ready { shown: true, cancelled: true }),
                    Character::Unknown);
         assert_eq!(step(Character::Shown(k), Event::Ready { shown: true, cancelled: false }), Character::Unknown);
+        // a skin of ours: made, put on; or not (a fallback setup_profile's events follow)
+        let making = step(Character::Shown(k), Event::Queried(k));
+        assert_eq!(step(making, Event::Skinned(true)), Character::Shown(k));
+        assert_eq!(step(making, Event::Skinned(false)), making);
     }
 }

@@ -8314,8 +8314,13 @@ spawns the new one, whose animation player starts its idle from nothing
 (`../docs/notes/lobby-dress.md`).
 
 - `lobby_dress.asked` (0x28A248, relocate_item before move_item): moves that only put on or take
-  off armour (slots 0..6) of the shown kit go on a copy of the account's profile, which
-  setup_profile gets at once under a revision of ours (`3 << 30 | n`).
+  off armour (slots 0..6) of the shown kit go on a copy of the account's profile under a revision
+  of ours (`3 << 30 | n`). When the character shows a player, makes none, and the two kits differ
+  in armour only: a look worn lately (the last four the character took off, their combined skins
+  kept) goes on the shown player at once; any other is the character's next copy, of which only
+  the combined skin is asked for (class 55h `combined_skin` 0x9FD4D8, user data vtable 0x9FD7F4,
+  its type 0x205BF0; the query in the character's +D2C4h until its end, which puts the skin on).
+  Otherwise setup_profile gets the copy.
 - `lobby_dress.compare` (0x284B44, setup_profile before its early return): the account's kit
   whose items (id, dict id, upgrades) are those of the character's copy made from our revision
   gives that copy its revision, so nothing is made again (setup_profile's early return, or patch
@@ -8328,11 +8333,17 @@ spawns the new one, whose animation player starts its idle from nothing
   0x21CD0, append_model_material 0x24FE0 for both passes, as player::add_model does), the shown
   copy becomes the made one and no query is left; the new player, never inserted, goes with the
   query's result as a cancelled one does. The shown player's animation player is not touched.
+  The kept looks are let go then; `lobby_dress.unload` (0x21D106, the lobby menu's unload) lets
+  them go too.
   A weapon, a pocket, another kit, the workbench, a squad panel or a cancelled player: the game's
   own swap.
 - `SKHID_LOBBY_TIMING=on` writes, at the start, the timing's sites (`lobby_timing.shown`
   0x2850CA, `lobby_timing.update` 0x2849F0, and the cook's stages `lobby_timing.player_config`
   0x202500, `skin_configs` 0x204560, `skin_query` 0x127E50, `skin_parts` 0x1284D0,
-  `skin_materials` 0x128C00); off, the game's bytes stay there.
+  `skin_materials` 0x128C00, `skin_done` 0x129067); off, the game's bytes stay there.
+
+Measured (`../docs/notes/lobby-dress.md`, a headless bench): an armour change shows 1454 ms after
+the click on main (median), 950 ms with its skin alone made at the click, at once (the click's
+frame) for a look worn lately.
 
 Nothing a match computes. Check: `check_lobby_dress_026g.py` (`lobby-dress`).

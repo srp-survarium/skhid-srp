@@ -70,3 +70,13 @@ install = "on_demand"
 site = "lobby_timing.skin_materials"
 handler = "on_skin_materials"
 install = "on_demand"
+
+[[hook]]
+site = "lobby_timing.skin_done"
+handler = "on_skin_done"
+install = "on_demand"
+
+# the lobby menu's unload: the skins kept for a change back let go
+[[hook]]
+site = "lobby_dress.unload"
+handler = "on_unload"

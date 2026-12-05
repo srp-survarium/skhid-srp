@@ -13,7 +13,9 @@
 
 use core::sync::atomic::{AtomicBool, Ordering};
 
+use super::cell::GameCell;
 use super::context::Context;
+use super::hook::Thread;
 use super::gun_cook::ProfileCopy;
 use super::upgrades::{Records, read};
 use crate::raw;
@@ -183,10 +185,25 @@ pub enum NotDressed {
     NoMemory,
 }
 
+/// What the click's kit was given to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Dressed {
+    /// setup_profile: a whole player is made (on_player_ready puts it on, or swaps the players).
+    Player,
+    /// Its combined skin alone is made, for the player shown ([`skinned_shim`] puts it on).
+    Skin,
+    /// A look the character wore lately, its skin kept: put on the player shown at once.
+    Kept,
+}
+
 /// Gives the lobby's own character (at `lobby_dress.asked`) the account's profile with kit
-/// `kit` wearing `worn`, under a revision of ours: setup_profile copies it into the character
-/// and makes its player now, before the request leaves. The account is not written.
-pub fn dress(asked: &Asked, worn: &Worn, serial: u32) -> Result<(), NotDressed> {
+/// `kit` wearing `worn`, under a revision of ours, before the request leaves. When the character
+/// shows a player and makes none, and `skin_fits` says the shown kit and this one differ so that
+/// the shown player can wear the new look, only the combined skin is asked for (class 55h, the
+/// player cook's own first request) from the character's next copy; otherwise setup_profile
+/// copies the profile into the character and makes its player. The account is not written.
+pub fn dress(thread: &Thread, asked: &Asked, worn: &Worn, serial: u32, skin_fits: fn(&Pieces, &Pieces) -> bool)
+             -> Result<Dressed, NotDressed> {
     let (menu, kit) = (asked.lobby.0, asked.kit);
     // SAFETY: the menu of a hook on its thread (`asked`); the copy is ours (constructed, a deep
     // copy of the account's), destroyed when it goes out of scope, after setup_profile copied it.
@@ -229,9 +246,188 @@ pub fn dress(asked: &Asked, worn: &Worn, serial: u32) -> Result<(), NotDressed> 
             }
         }
         *profile.kit_revisions().at(kit.index()).value() = PREDICTED | (serial & !PREDICTED);
+        let shown = *character.shown() % 3;
+        let free = character.player().is_some() && *character.query() == u32::MAX && *character.waiting() == 0
+            && *character.kit() == kit.0;
+        let fits = free && match (pieces_of(character.copies().at(usize::from(shown)), kit), pieces_of(profile, kit)) {
+            (Some(held), Some(asked)) => skin_fits(&held, &asked),
+            _ => false,
+        };
+        if fits {
+            // as setup_profile: the profile in the copy after the shown one, the kit's id kept
+            let next = character.copies().at(usize::from((shown + 1) % 3));
+            raw::engine_profile_assign(Some(next), Some(profile));
+            *character.last_kit_id() = kit_id(profile, kit);
+            *character.cancelled() = 0;
+            if let Some(look) = look_of(next, kit)
+                && let Some(model) = take_kept(thread, &look)
+            {
+                if wear(thread, character, model, kit) {
+                    return Ok(Dressed::Kept);
+                }
+            }
+            if let Some(query) = query_skin(next, kit) {
+                *character.query() = query;
+                SKIN.set(thread, Some(Skinning { character, query, kit }));
+                return Ok(Dressed::Skin);
+            }
+        }
         raw::engine_lobby_character_setup_profile(Some(profile), Some(character), u32::from(kit.0));
     }
-    Ok(())
+    Ok(Dressed::Player)
+}
+
+/// The lobby's own character's skin being made: the query setup_profile's field holds.
+#[derive(Clone, Copy)]
+struct Skinning {
+    character: raw::LobbyCharacter,
+    query: u32,
+    kit: Kit,
+}
+
+static SKIN: GameCell<Option<Skinning>> = GameCell::new(None);
+
+/// A skin query's end, for the patch: its kit, whether the skin was put on, the counter then.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Skinned {
+    pub kit: Kit,
+    pub put_on: bool,
+    pub at: u64,
+}
+
+static SKINNED: GameCell<Option<Skinned>> = GameCell::new(None);
+
+/// The last skin query's end, once.
+pub fn take_skinned(thread: &Thread) -> Option<Skinned> {
+    let done = SKINNED.get(thread);
+    SKINNED.set(thread, None);
+    done
+}
+
+/// The class of the player cook's combined skin request (profile_skin_visual_cook).
+const SKIN_CLASS: u32 = 0x55;
+
+/// Asks for `profile`'s kit `kit` drawn as the player cook asks for it (0x2026BF..0x20271A): the
+/// combined skin request with its user data; the completion is [`skinned_entry`]. The query's id.
+///
+/// # Safety
+/// `profile` is the character's copy, alive until the query ends (setup_profile writes only the
+/// copy after it while a query is held).
+unsafe fn query_skin(profile: raw::PlayerProfile, kit: Kit) -> Option<u32> {
+    let allocator = super::gun_cook::allocator()?;
+    let mut callback = raw::QueryCallbackStorage::zeroed();
+    let mut variant = raw::SkinVariantStorage::zeroed();
+    let mut request = raw::ResourceRequestStorage::zeroed();
+    // SAFETY: our rooms, on this stack for the call; the query copies the request, the user data
+    // (by the variant's +28h) and the callback before it returns; the profile is the caller's.
+    unsafe {
+        let v = variant.handle();
+        *v.vtable() = raw::image::SKIN_VARIANT_VTABLE;
+        v.set_profile(Some(profile));
+        *v.kit() = kit.0;
+        *v.part_records() = 1;
+        v.set_this(Some(v));
+        *v.type_id() = raw::engine_skin_variant_type();
+        let q = request.handle();
+        q.set_path(raw::image::COMBINED_SKIN_REQUEST as usize as *mut u8);
+        *q.class() = SKIN_CLASS;
+        let member = skinned_entry as unsafe extern "thiscall" fn(u32, u32) as *const core::ffi::c_void;
+        let callback = raw::engine_bind_member_callback(Some(callback.handle()), member, 0, 1, 0);
+        let mut user = v.address() as usize as *mut core::ffi::c_void;
+        let callback = callback.map_or(core::ptr::null_mut(), |c| c.address() as usize as *mut core::ffi::c_void);
+        let query = raw::engine_query_resources(q.address() as usize as *const core::ffi::c_void, 1, callback, allocator,
+            (&mut user as *mut *mut core::ffi::c_void).cast(), core::ptr::null_mut(), 1);
+        (query != u32::MAX).then_some(query)
+    }
+}
+
+/// The member the boost callback calls (thiscall: ECX the object, the queries_result on the
+/// stack, `ret 4`), as gun_cook's: the stack aligned for Rust, then [`skinned_shim`].
+#[unsafe(naked)]
+unsafe extern "thiscall" fn skinned_entry(_object: u32, _result: u32) {
+    core::arch::naked_asm!(
+        "push ebp",
+        "mov ebp, esp",
+        "and esp, -16",
+        "sub esp, 8",
+        "push dword ptr [ebp + 8]",
+        "push ecx",
+        "call {shim}",
+        "leave",
+        "ret 4",
+        shim = sym skinned_shim,
+    )
+}
+
+/// A skin query's end, run by dispatch_callbacks on the game's thread that asked (the lobby's):
+/// the skin put on the shown player as [`transplant`] puts a made player's model on it, the copy
+/// it was made from shown, a waiting setup_profile called as on_player_ready calls it. A skin not
+/// made, or a character whose player went: the copy given to setup_profile (a player made as the
+/// game makes it), or nothing for a player let go.
+extern "C" fn skinned_shim(_object: u32, result: Option<raw::QueriesResult>) {
+    // SAFETY: only skinned_entry calls this, from the boost invoker run by dispatch_callbacks on
+    // the game's thread that queried.
+    let thread = unsafe { Thread::new() };
+    let Some(pending) = SKIN.get(&thread) else { return };
+    SKIN.set(&thread, None);
+    // SAFETY: the pending character is the lobby menu's own, alive with the menu; the result is
+    // alive through the callback.
+    let (put_on, then) = unsafe { put_on(&thread, pending, result) };
+    SKINNED.set(&thread, Some(Skinned { kit: pending.kit, put_on, at: super::clock::counter(&thread) }));
+    // setup_profile after the end is known: its hooks see the character as the end left it
+    if let Some(Then { profile, character, kit }) = then {
+        // SAFETY: the character's own copy and the character, on its thread, as on_player_ready
+        // calls it (0x2850C5).
+        unsafe { raw::engine_lobby_character_setup_profile(Some(profile), Some(character), kit) };
+    }
+}
+
+/// The setup_profile call a skin query's end leaves to make.
+struct Then {
+    profile: raw::PlayerProfile,
+    character: raw::LobbyCharacter,
+    kit: u32,
+}
+
+/// # Safety
+/// As [`skinned_shim`].
+unsafe fn put_on(thread: &Thread, pending: Skinning, result: Option<raw::QueriesResult>) -> (bool, Option<Then>) {
+    let c = pending.character;
+    // SAFETY: the caller's character and result; the shown player (the character's reference)
+    // is inserted in the menu's scene; the skin is the result's, one reference taken for the
+    // player; the old model's reference is the player's, let go once.
+    unsafe {
+        if *c.query() != pending.query {
+            return (false, None);
+        }
+        *c.query() = u32::MAX;
+        let next = (*c.shown() + 1) % 3;
+        let made = result
+            .filter(|r| *r.count() == 1)
+            .and_then(|r| r.results().at(0).player_model());
+        let old = c.player();
+        let scene = old.and_then(|p| p.game_world()).and_then(|w| {
+            Some((w, w.game()?.renderer()?.scene_renderer()?))
+        });
+        let (Some(model), Some(old), Some((world, renderer)), false) = (made, old, scene, *c.cancelled() != 0) else {
+            let then = (*c.cancelled() == 0 && old.is_some())
+                .then(|| Then { profile: c.copies().at(usize::from(next)), character: c, kit: u32::from(pending.kit.0) });
+            return (false, then);
+        };
+        let Some(old_model) = old.model() else { return (false, None) };
+        core::sync::atomic::AtomicU32::from_ptr(model.references()).fetch_add(1, Ordering::AcqRel);
+        swap_model(old, old_model, model, world, renderer);
+        // the old look's reference moves to the kept skins, for a change back
+        keep(thread, old_model, look_of(c.copies().at(usize::from(*c.shown() % 3)), pending.kit));
+        old.set_profile(Some(c.copies().at(usize::from(next))));
+        *c.shown() = next;
+        let then = (*c.waiting() != 0).then(|| Then {
+            profile: c.copies().at(usize::from((next + 1) % 3)),
+            character: c,
+            kit: u32::from(*c.kit()),
+        });
+        (true, then)
+    }
 }
 
 /// One slot's item as a kit shows it: what makes it look as it does.
@@ -405,6 +601,8 @@ pub fn transplant(ctx: &Context<'_>) -> bool {
             return false;
         };
         raw::engine_player_remove_models(Some(old));
+        // a player made the game's way may show what the kept looks do not know (a face): none kept
+        forget_kept(ctx.thread());
         let (old_material, new_material) = (old.material(), new.material());
         old.set_model(Some(new_model));
         new.set_model(Some(old_model));
@@ -490,4 +688,159 @@ pub fn start_timing(ctx: &Context<'_>) -> Result<(), super::lobby_inventory::Tim
     let unlocked = unsafe { super::hook::unlock_on_demand(ctx.thread(), &sites) }.map_err(TimingRefused::Site)?;
     unlocked.write();
     Ok(())
+}
+
+/// How many looks the lobby's own character wore last are kept (their combined skins referenced),
+/// so that changing back finds the skin by its name at once instead of making it again.
+const KEEP: usize = 4;
+
+/// A kept look: the skin, and the armour it shows (slots 0..6 of the copy it was made from).
+#[derive(Clone, Copy)]
+struct Kept {
+    model: raw::PlayerModel,
+    look: Look,
+}
+
+/// The armour a skin shows.
+type Look = [Option<Piece>; 7];
+
+static KEPT: GameCell<[Option<Kept>; KEEP]> = GameCell::new([None; KEEP]);
+
+/// # Safety
+/// `profile` is a live constructed profile.
+unsafe fn look_of(profile: raw::PlayerProfile, kit: Kit) -> Option<Look> {
+    // SAFETY: the caller's.
+    let pieces = unsafe { pieces_of(profile, kit) }?;
+    let mut look = [None; 7];
+    look.copy_from_slice(pieces.get(..7)?);
+    Some(look)
+}
+
+/// Keeps `model` (its reference moves to us), the skin of `look`, as the newest; the oldest kept
+/// one is let go.
+///
+/// # Safety
+/// The caller gives us one reference of `model`, on the lobby's thread.
+unsafe fn keep(thread: &Thread, model: raw::PlayerModel, look: Option<Look>) {
+    let Some(look) = look else {
+        // SAFETY: the caller's reference, not kept.
+        unsafe { release(model) };
+        return;
+    };
+    let mut kept = KEPT.get(thread);
+    let oldest = kept[KEEP - 1];
+    kept.copy_within(0..KEEP - 1, 1);
+    kept[0] = Some(Kept { model, look });
+    KEPT.set(thread, kept);
+    if let Some(oldest) = oldest {
+        // SAFETY: the reference we held on it, let go once.
+        unsafe { release(oldest.model) };
+    }
+}
+
+/// The kept skin of `look`, its reference given to the caller.
+fn take_kept(thread: &Thread, look: &Look) -> Option<raw::PlayerModel> {
+    let mut kept = KEPT.get(thread);
+    let at = kept.iter().position(|k| k.is_some_and(|k| k.look == *look))?;
+    let model = kept[at]?.model;
+    kept[at] = None;
+    kept[at..].rotate_left(1);
+    KEPT.set(thread, kept);
+    Some(model)
+}
+
+/// Every kept look let go.
+fn forget_kept(thread: &Thread) {
+    let kept = KEPT.get(thread);
+    KEPT.set(thread, [None; KEEP]);
+    for k in kept.into_iter().flatten() {
+        // SAFETY: each a reference we held.
+        unsafe { release(k.model) };
+    }
+}
+
+/// Puts `model` (one reference given) on `character`'s shown player now, from its next copy (the
+/// kit `kit`, written by the caller), as [`put_on`] puts a made skin on. False: no player or
+/// scene, the reference let go.
+///
+/// # Safety
+/// `character` is the menu's own, on the lobby's thread, making nothing.
+unsafe fn wear(thread: &Thread, character: raw::LobbyCharacter, model: raw::PlayerModel, kit: Kit) -> bool {
+    let c = character;
+    // SAFETY: as put_on: the shown player inserted in the menu's scene, the models' references
+    // moved between it and the kept looks.
+    unsafe {
+        let shown = *c.shown() % 3;
+        let next = (shown + 1) % 3;
+        let old = c.player();
+        let scene = old.and_then(|p| p.game_world()).and_then(|w| Some((w, w.game()?.renderer()?.scene_renderer()?)));
+        let (Some(old), Some((world, renderer))) = (old, scene) else {
+            release(model);
+            return false;
+        };
+        let Some(old_model) = old.model() else {
+            release(model);
+            return false;
+        };
+        swap_model(old, old_model, model, world, renderer);
+        keep(thread, old_model, look_of(c.copies().at(usize::from(shown)), kit));
+        old.set_profile(Some(c.copies().at(usize::from(next))));
+        *c.shown() = next;
+    }
+    true
+}
+
+/// The shown player `old`'s model `old_model` out of the scene and `model` (whose reference the
+/// player takes) in, its material moved over as add_model appends it.
+///
+/// # Safety
+/// `old` is inserted in `world`'s scene, `old_model` its model; `renderer` the world's.
+unsafe fn swap_model(old: raw::Player, old_model: raw::PlayerModel, model: raw::PlayerModel, world: raw::GameWorld,
+                     renderer: raw::SceneRenderer) {
+    // SAFETY: the caller's.
+    unsafe {
+        raw::engine_player_remove_models(Some(old));
+        if old.material().is_some() {
+            for pass in 0..2 {
+                raw::engine_remove_model_material(Some(renderer), Some(old_model.scene_ref()), Some(old.material_slot()), pass);
+            }
+        }
+        old.set_model(Some(model));
+        let transform = old.transform().cast_const();
+        raw::engine_add_model(Some(renderer), Some(model.scene_ref()), Some(world.scene()), transform, transform);
+        if old.material().is_some() {
+            for pass in 0..2 {
+                raw::engine_append_model_material(Some(renderer), Some(model.scene_ref()), Some(old.material_slot()), pass);
+            }
+        }
+    }
+}
+
+/// # Safety
+/// One reference of `model` is ours.
+unsafe fn release(model: raw::PlayerModel) {
+    // SAFETY: the caller's reference; the game's own release at 0 (0x0E0210).
+    unsafe {
+        let refs = model.references();
+        if core::sync::atomic::AtomicU32::from_ptr(refs).fetch_sub(1, Ordering::AcqRel) == 1 {
+            raw::engine_release_player_model(Some(model), refs);
+        }
+    }
+}
+
+/// The lobby menu's unload (`lobby_dress.unload`): every kept look let go (the match needs the
+/// memory), and a skin of ours being made forgotten (its end shows nothing).
+pub fn unload(ctx: &Context<'_>) {
+    let thread = ctx.thread();
+    // SAFETY: the site's ESI, the menu's own character.
+    if unsafe { raw::site::lobby_dress_unload::character(ctx) }.is_none() {
+        return;
+    }
+    forget_kept(thread);
+    if let Some(pending) = SKIN.get(thread) {
+        // SAFETY: the menu's own character, alive with it; its query field ours while the skin
+        // is made: no player is being made after the unload, the late end does nothing
+        unsafe { *pending.character.query() = u32::MAX };
+        SKIN.set(thread, None);
+    }
 }
