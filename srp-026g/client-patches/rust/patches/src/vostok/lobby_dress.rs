@@ -412,15 +412,12 @@ unsafe fn put_on(thread: &Thread, pending: Skinning, result: Option<raw::Queries
             Some((w, w.game()?.renderer()?.scene_renderer()?))
         });
         let (Some(model), Some(old), Some((world, renderer)), false) = (made, old, scene, *c.cancelled() != 0) else {
-            let then = (*c.cancelled() == 0 && old.is_some())
-                .then(|| Then { profile: c.copies().at(usize::from(next)), character: c, kit: u32::from(pending.kit.0) });
-            return (false, then);
+            return (false, not_put_on(c, pending.kit));
         };
-        let Some(old_model) = old.model() else { return (false, None) };
+        // no model to swap, or no profile to keep the player on: the player made as the game makes it
+        let Some(old_model) = old.model() else { return (false, not_put_on(c, pending.kit)) };
         if pin(thread, old).is_none() {
-            // no profile to keep it on: the player made as the game makes it
-            let then = Then { profile: c.copies().at(usize::from(next)), character: c, kit: u32::from(pending.kit.0) };
-            return (false, Some(then));
+            return (false, not_put_on(c, pending.kit));
         }
         core::sync::atomic::AtomicU32::from_ptr(model.references()).fetch_add(1, Ordering::AcqRel);
         swap_model(old, old_model, model, world, renderer);
@@ -433,6 +430,46 @@ unsafe fn put_on(thread: &Thread, pending: Skinning, result: Option<raw::Queries
             kit: u32::from(*c.kit()),
         });
         (true, then)
+    }
+}
+
+/// The setup_profile a skin not put on leaves to make (its query cleared, the shown copy where it
+/// was), as on_player_ready leaves one: none for a character let go (the lobby menu's unload; its
+/// next setup_profile starts again, as the game's own 0x284F90 leaves a waiting one); a waiting
+/// setup_profile's kit, which it wrote to copy shown+2 while our query was held; else, with a
+/// player shown, the dressed copy (shown+1) the skin was made from.
+///
+/// # Safety
+/// `c` is the lobby menu's own character, on its thread, its query just cleared.
+unsafe fn not_put_on(c: raw::LobbyCharacter, kit: Kit) -> Option<Then> {
+    // SAFETY: the caller's character; its own bytes and copies.
+    unsafe {
+        let shown = usize::from(*c.shown() % 3);
+        let (copy, kit) = match fallback(*c.cancelled() != 0, *c.waiting() != 0, c.player().is_some()) {
+            Fallback::Nothing => return None,
+            Fallback::Waiting => ((shown + 2) % 3, u32::from(*c.kit())),
+            Fallback::Dressed => ((shown + 1) % 3, u32::from(kit.0)),
+        };
+        Some(Then { profile: c.copies().at(copy), character: c, kit })
+    }
+}
+
+/// What a skin not put on leaves setup_profile to make.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Fallback {
+    Nothing,
+    /// The kit of the setup_profile waiting (copy shown+2, the character's kit).
+    Waiting,
+    /// The dressed copy the skin was made from (shown+1, the skin's kit).
+    Dressed,
+}
+
+fn fallback(cancelled: bool, waiting: bool, shows_player: bool) -> Fallback {
+    match (cancelled, waiting, shows_player) {
+        (true, _, _) => Fallback::Nothing,
+        (false, true, _) => Fallback::Waiting,
+        (false, false, true) => Fallback::Dressed,
+        (false, false, false) => Fallback::Nothing,
     }
 }
 
@@ -878,18 +915,30 @@ unsafe fn release(model: raw::PlayerModel) {
 }
 
 /// The lobby menu's unload (`lobby_dress.unload`): every kept look let go (the match needs the
-/// memory), and a skin of ours being made forgotten (its end shows nothing).
+/// memory). A skin of ours being made keeps the character's query: its cook reads copy shown+1,
+/// which a setup_profile with no query held would write; its end clears the query and, the
+/// character let go (the unload's +D2C9h), puts nothing on ([`put_on`]), as the game's own player
+/// query ends (on_player_ready 0x284F7F).
 pub fn unload(ctx: &Context<'_>) {
-    let thread = ctx.thread();
     // SAFETY: the site's ESI, the menu's own character.
-    if unsafe { raw::site::lobby_dress_unload::character(ctx) }.is_none() {
-        return;
+    if unsafe { raw::site::lobby_dress_unload::character(ctx) }.is_some() {
+        forget_kept(ctx.thread());
     }
-    forget_kept(thread);
-    if let Some(pending) = SKIN.get(thread) {
-        // SAFETY: the menu's own character, alive with it; its query field ours while the skin
-        // is made: no player is being made after the unload, the late end does nothing
-        unsafe { *pending.character.query() = u32::MAX };
-        SKIN.set(thread, None);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_skin_not_put_on_makes_what_waits_else_the_dressed_copy() {
+        // the lobby's unload let the character go: nothing, a waiting call too (as the game's 0x284F90)
+        assert_eq!(fallback(true, true, true), Fallback::Nothing);
+        assert_eq!(fallback(true, false, false), Fallback::Nothing);
+        // a setup_profile came while the skin was made: its kit (copy shown+2), newer than ours
+        assert_eq!(fallback(false, true, true), Fallback::Waiting);
+        assert_eq!(fallback(false, true, false), Fallback::Waiting);
+        assert_eq!(fallback(false, false, true), Fallback::Dressed);
+        assert_eq!(fallback(false, false, false), Fallback::Nothing);
     }
 }

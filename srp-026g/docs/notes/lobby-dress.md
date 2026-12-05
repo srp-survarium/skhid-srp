@@ -69,9 +69,18 @@ on_player_ready.
   on the new copy: an armour piece put in an empty slot, then any change the game swaps for (a
   weapon, a medkit, the attachments window) or a match, read [0+260h] (0x2FD926, 0x2FD6ED; two
   crashes on 2026-12-05). The copy costs one operator= (about 6000 instructions) at a player's
-  first keep; nothing waits for it.
+  first keep; nothing waits for it. The profile is never let go (0x4634 bytes for the game's
+  life): a player taken out may still be read until its last reference goes, at a time the game
+  decides, so a fixed lifetime is the one no reader can outlive. It is written again only for
+  the next player kept, when the one before it has been taken out (the game's swap, the lobby
+  menu's unload); sign-out and a lost link leave the lobby through that unload too.
 - The lobby menu's unload (`lobby_dress.unload` 0x21D106) lets the kept looks go (the match needs
-  the memory) and forgets a skin being made.
+  the memory). A skin being made keeps the character's query (+D2C4h): its cook reads copy
+  shown+1, which a setup_profile with no query held would write. Its end clears the query; the
+  character let go (+D2C9h), it puts nothing on, as the game's own player query ends.
+- A skin not put on (none made, the player gone, no profile of ours) leaves setup_profile to make
+  the player the game's way: a setup_profile that came while it was made (waiting, +D2C8h) from
+  its own copy (shown+2), else the dressed copy (shown+1); nothing for a character let go.
 - Anything else (a weapon, a pocket, a kit switch, the workbench, a squad panel, a made player
   let go) takes on_player_ready's own way.
 

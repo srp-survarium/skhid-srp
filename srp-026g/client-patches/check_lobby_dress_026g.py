@@ -77,6 +77,7 @@ class Lobby:
         word(cpu, 0x1F1D60C, 1)                                   # the log filtered: patch 48 asks LOG_FILTER
         word(cpu, 0x1F1D9C4, STUBS + 0x900)                       # the game's allocator (its malloc a stub)
         self.heap = HEAP
+        self.mallocs = 0
         self.calls = []
         cpu.hook_add(UC_HOOK_CODE, self.stub, begin=STUBS, end=STUBS + 0x7FF)
         for at in CALLS:
@@ -96,6 +97,7 @@ class Lobby:
         if name == "malloc":
             size = cpu.reg_read(x.UC_X86_REG_EAX)
             cpu.reg_write(x.UC_X86_REG_EAX, self.heap)
+            self.mallocs += 1
             self.heap += (size + 0xFFF) & ~0xFFF
         ret = u32(cpu, sp)
         cpu.reg_write(x.UC_X86_REG_ESP, sp + 4 + pops)
@@ -333,6 +335,62 @@ def crashes(data, built):
     return out
 
 
+def lifetime(data):
+    """Patch 300's profile through kept players and lobbies: made once and never let go (no player
+    can read it after it is freed), each kept player put on it with the kit it was made from, and
+    each one the game takes out (its swap, the lobby menu's unload) walking the pair it was made of."""
+    lobby = Lobby(data)
+    cpu = lobby.cpu
+    say = []
+    a = lobby.player(1, (0, 7))
+    lobby.copy(1, {0: HELMET_A, 7: GUN})
+    lobby.query()
+    lobby.ready(a)
+    lobby.idle(a)
+    lobby.copy(2, {0: HELMET_B, 7: GUN})
+    lobby.query()
+    lobby.ready(lobby.player(2, (0, 7)))
+    pinned = u32(cpu, a + 0x6B8)
+    # kept a second time: the same profile, unchanged (its inventory still that kit's)
+    lobby.copy(0, {0: HELMET_A, 7: GUN})
+    lobby.query()
+    lobby.ready(lobby.player(3, (0, 7)))
+    say.append(("a player kept twice stays on the profile it was first put on, its kit the one it was made with",
+                lobby.shown()[0] == a and u32(cpu, a + 0x6B8) == pinned and lobby.worn(pinned) == {0: HELMET_A, 7: GUN}))
+    # a weapon change: the game's swap takes it out; the next player shown is made from copy 1
+    lobby.copy(1, {0: HELMET_A, 7: GUN_2})
+    lobby.query()
+    b = lobby.player(4, (0, 7))
+    word(cpu, b + 0x6B8, CHAR + 0x18 + PROFILE)
+    calls = lobby.ready(b)
+    say.append(("the game's swap takes the kept player out, walking its pair",
+                [c[1] for c in calls if c[0] == "remove"] == [a] and lobby.unload(a) is None))
+    lobby.idle(b)
+    lobby.copy(2, {0: HELMET_B, 7: GUN_2})
+    lobby.query()
+    lobby.ready(lobby.player(5, (0, 7)))
+    say.append(("the next player kept goes on the same profile, now holding its own kit",
+                lobby.shown()[0] == b and u32(cpu, b + 0x6B8) == pinned
+                and lobby.worn(pinned) == {0: HELMET_A, 7: GUN_2}))
+    # the lobby menu's unload takes it out (remove(1)); a new lobby makes a player, dressed again
+    say.append(("the lobby menu's unload takes the kept player out, walking its pair", lobby.unload(b) is None))
+    word(cpu, CHAR + 0xD2B8, 0)
+    c = lobby.player(6, (2,))
+    lobby.copy(0, {2: TORSO})
+    lobby.query()
+    word(cpu, c + 0x6B8, CHAR + 0x18)
+    lobby.ready(c)
+    lobby.idle(c)
+    lobby.copy(1, {0: HELMET_A, 2: TORSO})
+    lobby.query()
+    lobby.ready(lobby.player(7, (0, 2)))
+    say.append(("after a lobby's unload the next kept player goes on it too, and its removal walks its pair",
+                lobby.shown()[0] == c and u32(cpu, c + 0x6B8) == pinned and lobby.worn(pinned) == {2: TORSO}
+                and lobby.unload(c) is None))
+    say.append(("the profile was made once (one allocation through every keep and lobby)", lobby.mallocs == 1))
+    return say
+
+
 def squad(data):
     """A squad panel's character: its armour change is the game's swap."""
     lobby = Lobby(data)
@@ -354,7 +412,8 @@ def main():
     patched, _ = base.build(original, "section", Path(base.default_bin("section")).read_bytes(),
                             None, Path(base.late_join_bin()).read_bytes())
     results = [("original: " + what, ok) for what, ok in scenario(original, False) + crashes(original, False)]
-    results += scenario(bytes(patched), True) + crashes(bytes(patched), True) + squad(bytes(patched))
+    results += scenario(bytes(patched), True) + crashes(bytes(patched), True) + lifetime(bytes(patched))
+    results += squad(bytes(patched))
     failed = 0
     for what, ok in results:
         print(("ok   " if ok else "FAIL ") + what)
