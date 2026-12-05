@@ -199,6 +199,29 @@ fn an_unanswered_capture_request_does_not_take_the_next_upload() {
     );
 }
 
+/// A live game that reports no hashes (its window not active, or a stock
+/// client on the other hash phase) leaves a split of the other two at 1 to
+/// 1 for good: the capture waits for its report a moment only
+/// (`SIDES_DECIDE_WAIT`), then asks as the reports in name the sides.
+#[test]
+fn a_split_beside_a_live_game_that_does_not_report_is_still_captured() {
+    let (mut bench, dir) = bench(3, "silent");
+    bench.clients[2].no_hashes = true;
+    bench.run(2_000);
+    assert_eq!(bench.game().captures_taken(), 0);
+    let from = bench.clients[1].clock();
+    bench.clients[1].sim.salt_from = Some((from, 7));
+    assert!(bench.until(1_500, |bench| bench.game().captures_taken() == 1));
+    assert!(bench.until(5_000, |bench| !bench.game().capture_pending()));
+    let found = captures(&dir);
+    let _ = std::fs::remove_dir_all(&dir);
+    let [(_, files)] = &found[..] else {
+        panic!("{found:?}");
+    };
+    assert!(files.iter().any(|file| file.contains("_p0_capture_")), "{files:?}");
+    assert!(files.iter().any(|file| file.contains("_p1_capture_")), "{files:?}");
+}
+
 /// Patch 211: games that answer a request for a tick are asked for the
 /// split's first tick itself, at once, and both give it.
 #[test]

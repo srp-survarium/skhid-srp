@@ -37,23 +37,25 @@ fn shared(name: &str) -> bool {
     name.starts_with("grid-") || name.starts_with("sight-")
 }
 
-/// The claim notes of a file this pre-build made: a full build (`srp-build-maps` has no job memo), by which sources.
-fn notes() -> [(&'static str, String); 3] {
+/// The claim notes of a file this pre-build made: how (`made`: `full`, or the grid job memo's mode), by which sources.
+fn notes(made: &str) -> [(&'static str, String); 3] {
     [
-        ("made", "full".to_owned()),
+        ("made", made.to_owned()),
         ("grid_src", mapdata::source::short(mapdata::source::SRC_GRID)),
         ("sight_src", mapdata::source::short(mapdata::source::SRC_SIGHT)),
     ]
 }
 
 /// [`maps::prebuild`] of `projects` into the built folder `built` (empty or absent, as `srp-build-maps` needs it), with `cache`
-/// read first and written after when there is one. `store` makes the server's store on `built` (its keys name the files).
+/// read first and written after when there is one. `store` makes the server's store on `built` (its keys name the files);
+/// `made` says how it builds, for the claims (`full`, or the grid job memo's mode).
 pub fn prebuild_through_cache(
     store: impl Fn() -> Arc<Maps>,
     projects: &[String],
     limit: std::time::Duration,
     cache: Option<&MapCache>,
     built: &Path,
+    made: &str,
 ) -> Result<(Vec<Prebuilt>, CacheReport), String> {
     let mut report = CacheReport::default();
     let Some(cache) = cache else {
@@ -68,7 +70,7 @@ pub fn prebuild_through_cache(
         }
         names
     };
-    let notes = notes();
+    let notes = notes(made);
     // Where the cache keeps a file of the built folder.
     let cache_path = |name: &str| map_cache::built_path(name, &notes[2].1);
     // Each fetched file's bytes, to see whether the store kept it.
@@ -161,7 +163,7 @@ mod tests {
     /// The pre-build of the tiny map from `dir` into `built`, through `cache`.
     fn run(dir: &Path, built: &Path, cache: Option<&MapCache>) -> (Vec<Prebuilt>, CacheReport) {
         let store = || Maps::configured(Some(dir.into()), KEEP, AT_ONCE, Some(built.into()), GridTuning::default());
-        prebuild_through_cache(store, &[PROJECT.to_owned()], Duration::from_secs(30), cache, built).unwrap()
+        prebuild_through_cache(store, &[PROJECT.to_owned()], Duration::from_secs(30), cache, built, "full").unwrap()
     }
 
     /// The names of the tiny map's grid, sight tree and tactics.
@@ -171,7 +173,7 @@ mod tests {
 
     /// Where the cache keeps a built file of this binary's builders.
     fn cache_path(name: &str) -> String {
-        map_cache::built_path(name, &notes()[2].1).unwrap()
+        map_cache::built_path(name, &notes("full")[2].1).unwrap()
     }
 
     /// [shared map cache] The end to end of a local-folder cache: a first machine builds the map and stores its grid and sight
@@ -204,7 +206,7 @@ mod tests {
             assert_eq!(std::fs::read(built_b.join(name)).unwrap(), std::fs::read(dir.join("built-a").join(name)).unwrap());
             assert!(own_b.join(cache_path(name)).is_file());
         }
-        assert_eq!(cache_path(&sight), format!("built/{}-{}.bin", sight.trim_end_matches(".bin"), notes()[2].1));
+        assert_eq!(cache_path(&sight), format!("built/{}-{}.bin", sight.trim_end_matches(".bin"), notes("full")[2].1));
         // Nothing else in B's built folder: the server's folder holds only the map's three files.
         assert_eq!(std::fs::read_dir(&built_b).unwrap().count(), 3);
 

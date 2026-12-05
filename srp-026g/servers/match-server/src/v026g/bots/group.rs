@@ -283,7 +283,8 @@ pub enum Count {
     CoverFar,
     /// Not offered: the bot did not know where the partner's enemy is.
     CoverUnknown,
-    /// No spot round the mate sees the enemy (or all lie in a spawn area).
+    /// No spot round the mate sees the enemy (or all lie in a spawn area). [PL1] This and the next two count spot searches
+    /// (`trade::cover_for`, one per bot, mate and enemy per `memo::COVER_KEEP_MS`), made at the offer.
     NoSightSpot,
     /// Spots saw him, but every one lay in file with the mate.
     OnlyInFile,
@@ -299,10 +300,15 @@ pub enum Count {
     ApproachAnswered,
     /// [A310 `tdm.squad`] A moving member's step walked back to its leader (one per bot and step).
     SquadReturn,
+    /// [PL1] Not offered: the mate the bot answers is down (one per bot and commander pass).
+    CoverMateUnknown,
+    /// [PL1] A cover taken that found no spot at its take (the play fails in its first step): the fight changed between the
+    /// offer and the take. The offer is made only with a spot (`trade::cover_for`), so this was every cover taken with none.
+    NoCoverAtTake,
 }
 
 /// The counts' order.
-pub const COUNTS: [Count; 12] = [
+pub const COUNTS: [Count; 14] = [
     Count::CoverTaken,
     Count::CoverHeld,
     Count::CoverFar,
@@ -315,6 +321,8 @@ pub const COUNTS: [Count; 12] = [
     Count::ApproachBegan,
     Count::ApproachAnswered,
     Count::SquadReturn,
+    Count::CoverMateUnknown,
+    Count::NoCoverAtTake,
 ];
 
 #[cfg(test)]

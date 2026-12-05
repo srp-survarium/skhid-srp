@@ -263,6 +263,8 @@ fn threat_tick(
         None => super::concede::Offers::default(),
     };
     {
+        // [PL3] The team's TDM strike: its members are not free for the jobs and the Breaches.
+        let strike = &state.knowledge.tdm_strike;
         let mates: Vec<threat::Mate> = bots
             .iter()
             .flatten()
@@ -285,25 +287,11 @@ fn threat_tick(
                 });
                 // [A391] The last offer of the role it holds (none held: none).
                 let offer = threat.jobs.iter().find_map(|j| j.role_of(b.place)).and_then(|role| b.offers.last(role).map(|offer| (role, offer)));
-                // Exclude bots that cannot switch into a job role: those walking out of a damage zone,
-                // those below the job health gate (0.40) when not already playing a role, and those locked
-                // into a non-job Commit::Held play (Collect, Raid, LateDenial, CoverHuman, active pincer).
-                let held_other = playing.is_none()
-                    && (b.assignment.as_ref().is_some_and(|a| super::team::held(a.kind, a.target, a.since, now))
-                        || (b.assignment.is_some()
-                            && b.features.lane.pincer().is_some_and(|pc| pc.phase != super::pincer::Phase::In)));
-                let low_health = playing.is_none() && p.health <= 0.4;
-                let free = !objective.is_actor(p) && !b.reflex.dry() && b.zone_walk.is_none() && !held_other && !low_health;
-                if !free && !objective.is_actor(p) && !b.reflex.dry() {
-                    log::trace!(
-                        "commander: team {team} bot {} not free for jobs at {now} ms (zone_walk={} held_other={} low_health={})",
-                        b.place,
-                        b.zone_walk.is_some(),
-                        held_other,
-                        low_health
-                    );
+                let busy = job_busy(b, objective.is_actor(p), p.health, playing.is_some(), strike, now);
+                if let Some(why) = busy.filter(|why| !matches!(why, threat::Busy::Carrier | threat::Busy::Dry)) {
+                    log::trace!("commander: team {team} bot {} not free for jobs at {now} ms ({why})", b.place);
                 }
-                Some(threat::Mate { place: b.place, feet: p.feet, free, playing, offer })
+                Some(threat::Mate { place: b.place, feet: p.feet, busy, playing, offer })
             })
             .collect();
         let mut holds = match tuning.threat.cue_merge_m {
@@ -475,7 +463,18 @@ fn threat_tick(
         if tuning.traps.camper_job.is_some() || !state.knowledge.camper_traps.is_empty() {
             let sources: Vec<threat::HeldLine> =
                 held.iter().filter(|l| threat.jobs.iter().any(|j| j.spot == l.id)).chain(&battery_lines).cloned().collect();
-            traps::camper_tick(bots, &mut state.knowledge, view, tactics, &tuning.traps, team, &sources, now, notes);
+            traps::camper_tick(
+                bots,
+                &mut state.knowledge,
+                view,
+                tactics,
+                &tuning.traps,
+                team,
+                &sources,
+                now,
+                tuning.think.commander_ms,
+                notes,
+            );
         }
         if let Some(rules) = breach_rules {
             let side = bots.iter().flatten().find(|b| b.team == team).and_then(|b| b.side);
@@ -510,7 +509,7 @@ fn threat_tick(
             // [take.clear_first] A man held off from at a loose battery is due a Breach at once (no Flank first: no lanes to
             // flank), his line among the holds and the held lines its job reads; a line refused lately is not made due
             // again until what it was refused for changes (more bots free, his spot moved) or DUE_MS passes.
-            let free = mates.iter().filter(|m| m.free && !in_fight.contains(&m.place)).count();
+            let free = mates.iter().filter(|m| m.free() && !in_fight.contains(&m.place)).count();
             // The held spots' own "on the spot" (`rules` here is the Breach's).
             let on_m = threat::SpotRules::of(&tuning.threat).on_m();
             threat.battery_refused.retain(|r| now < threat::wipe_effective_until(r.until, breach::DUE_MS, enemies_dead));
@@ -724,6 +723,16 @@ fn under_cloud(
 }
 
 impl Bots {
+    /// [PL2] The match-end line `the bots' plays: ...`: how each team's commander gave, replaced and kept its bots' plays
+    /// (`team::PlayCounts`).
+    pub fn play_report(&self) -> String {
+        format!(
+            "team 0: {}; team 1: {}",
+            self.teams[0].features.threat.play_counts,
+            self.teams[1].features.threat.play_counts
+        )
+    }
+
     /// A team's commander tick: signals, modifiers, skill, and a play for
     /// each living bot.
     /// The enemies team `team` knows by its own senses (sight, hearing, callouts), each where it last had him.
@@ -958,18 +967,27 @@ impl Bots {
         if !view.can_respawn[usize::from(team & 1)] {
             state.mods.aggression = state.mods.aggression.min(0.2);
         }
-        if let Some((before, after, kd)) = state.skill.balance(now, &tuning.skill) {
-            notes.push(Note {
+        match state.skill.balance(now, &tuning.skill) {
+            Some(super::signals::Balance::Stepped { before, after, kd, new_duels }) => {
+                notes.push(Note {
+                    place: usize::MAX,
+                    time: now,
+                    text: format!(
+                        "team {team}'s skill {before:.2} -> {after:.2} (K/D against humans {kd:.2}) (new duels since the last step: {new_duels})"
+                    ),
+                });
+                // [A392 `skill.step_reset`] The other way's step count set back by this step.
+                if let Some((way, count)) = state.skill.take_reset() {
+                    log::debug!("team {team} at {now} ms: skill step {:?} count {count} reset by a step the other way", way);
+                }
+            }
+            // [RL1] Outside the band on old duels only: no step.
+            Some(super::signals::Balance::Held { skill, kd }) => notes.push(Note {
                 place: usize::MAX,
                 time: now,
-                text: format!(
-                    "team {team}'s skill {before:.2} -> {after:.2} (K/D against humans {kd:.2})"
-                ),
-            });
-            // [A392 `skill.step_reset`] The other way's step count set back by this step.
-            if let Some((way, count)) = state.skill.take_reset() {
-                log::debug!("team {team} at {now} ms: skill step {:?} count {count} reset by a step the other way", way);
-            }
+                text: format!("team {team}'s skill held at {skill:.2}: no duel since the last step (K/D against humans {kd:.2})"),
+            }),
+            None => {}
         }
         // Partners for play 21: the team's bots two by two (pairs, play
         // 25); an odd one out partners its nearest living teammate bot one
@@ -1399,10 +1417,14 @@ impl Bots {
                 .push
                 .target()
                 .is_some_and(|t| target_flushed_for(&state.knowledge, t.at(), PUSH_FRAG_TARGET_M, now));
-            let behind = view.objective().has_homes() && home.is_some() && rule.behind(state.signals.score_gap);
+            // [OB3] Why the team may open a push: behind, or level with every battery stored and none to come.
+            let opening = (view.objective().has_homes() && home.is_some())
+                .then(|| super::push::opening(&rule, state.signals.score_gap, super::push::Stock::of(view)))
+                .flatten();
+            let behind = opening == Some(super::push::Opening::Behind);
             let picture = super::push::Picture {
                 now,
-                behind,
+                opening,
                 behind_share: if behind { state.signals.behind() } else { 0.0 },
                 time_left_s: state.signals.time_left_s,
                 enemies_dead_share: state.signals.enemies_dead,
@@ -1450,19 +1472,13 @@ impl Bots {
                     .filter(|b| b.team == team && b.entered.is_some())
                     .filter_map(|b| {
                         let p = view.place(b.place).filter(|p| p.alive)?;
-                        let in_fight = b.reflex.target().is_some()
-                            || b.fight_hit_ms.is_some_and(|at| now < at.saturating_add(breach::IN_FIGHT_MS));
-                        let zone_walk = b.zone_walk.is_some()
-                            || b.running.as_ref().is_some_and(plays::Running::in_zone_take);
-                        let in_breach = b.assignment.as_ref().is_some_and(|a| a.kind == plays::PlayKind::Breach)
-                            || breach::role_in(&team_state.knowledge.breaches, b.place).is_some();
                         let in_enemy_sight = b.reflex.target().is_some()
                             || !b.memory.all_seen(now, view.clock).is_empty();
                         Some(super::tdm_strike::Member {
                             place: p.place,
                             at: p.feet,
                             health: p.health,
-                            free: !in_fight && !zone_walk && !in_breach,
+                            free: strike_free(b, &team_state.knowledge.breaches, &team_state.features.threat.jobs, now),
                             in_enemy_sight,
                             role: bot_archetype(b, &tuning),
                             has_frag: b.reflex.frags_left().is_some_and(|n| n > 0),
@@ -1728,6 +1744,9 @@ impl Bots {
             } else if bot.running.as_ref().is_some_and(plays::Running::travelling) {
                 // A hold still walking to its spot (no way lately: not).
                 commits.push((bot.place, team::Commit::Band));
+            } else if bot.assignment.as_ref().is_some_and(|a| now < a.since.saturating_add(team::FRESH_MS)) {
+                // [PL2] A play taken lately: kept against its band but a survival play and the team's roles (no way lately: not).
+                commits.push((bot.place, team::Commit::Fresh));
             }
             asked.push((bot.place, candidates, bot.assignment.clone()));
         }
@@ -1900,7 +1919,7 @@ impl Bots {
             .threat
             .gang_rule()
             .map(|rule| team::GangUp { rule, partners: &partners, focus: &focus, tally: &tactics.gang_tally });
-        for team::Decision { place, assignment, changed, ranked } in team::assign_trapped(
+        for decision in team::assign_trapped(
             asking,
             now,
             gap,
@@ -1908,12 +1927,15 @@ impl Bots {
             &shaky,
             team::Pass { gang: gang.as_ref(), held_in_pass: true },
         ) {
-            let Some(me) = view.place(place) else {
+            let Some(me) = view.place(decision.place) else {
                 continue;
             };
-            let Some(Some(bot)) = self.bots.get_mut(place) else {
+            let Some(Some(bot)) = self.bots.get_mut(decision.place) else {
                 continue;
             };
+            // [PL2] The match-end line's counts.
+            self.teams[usize::from(team)].features.threat.play_counts.add(&decision, bot.assignment.as_ref(), now);
+            let team::Decision { place, assignment, changed, ranked, .. } = decision;
             // [fix-team 2] A held play an interrupter took is suspended; a suspension lasts while the bot's play is the
             // interrupter's, and ends with the play resumed or another taken. Check `was_held` from `commits` rather than
             // `team::held_kind` so all `Commit::Held` plays (including `tdm_strike` and `pincer`) suspend cleanly.
@@ -2080,12 +2102,25 @@ impl Bots {
                     })
                 });
                 let top: Vec<serde_json::Value> = ranked.iter().take(5).map(json).collect();
+                // [TR2] Why the play before ended: the commander's word on a play it replaced, else the play's own end or the
+                // bot's new life.
+                let was = asked.iter().find(|(p, _, _)| *p == place).and_then(|(_, _, was)| was.as_ref());
+                let ended = PlayEnded::of(
+                    was.map(|was| {
+                        let find = |kind, target| ranked.iter().find(|c| c.kind == kind && c.target == target).map(|c| c.rank);
+                        (find(was.kind, was.target), find(assignment.kind, assignment.target))
+                    }),
+                    assignment.reason,
+                    &bot.last_ran,
+                    me,
+                );
                 self.trace.line(serde_json::json!({
                     "t": now, "bot": place, "team": team,
                     "pos": me.feet.to_array(), "health": me.health,
                     "takes": format!("{:?}", assignment.kind),
                     "reason": assignment.reason,
                     "left": left,
+                    "ended": ended.json(was.map(|was| was.kind), now),
                     "top": top,
                     "mods": [state.mods.aggression, state.mods.risk, state.mods.objective_urgency],
                     "skill": state.skill.skill,
@@ -2194,6 +2229,87 @@ fn bot_facts<'a>(
         held_choke: bot.held_choke,
         in_take,
         shut_landings,
+    }
+}
+
+/// [TR2] Why the play a bot left ended, for the trace's `takes` record (`ended`): the record's `reason` says why the new
+/// play was taken, and `left` held only the play replaced (null after the play's own end or a death).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum PlayEnded {
+    /// The play ended itself (`Bot::end_play`) at this time in this life: the latest play of the bot's `last_ran` since its
+    /// spawn.
+    OwnEnd { play: plays::PlayKind, at: u32 },
+    /// A play of the running play's band beat it by the margin (`team::MARGIN_REASON`).
+    Margin,
+    /// The running play was no longer among the bot's candidates.
+    Dropped,
+    /// The running play was not kept (`team::RAN_OUT_REASON`) and the new play's band is higher than its candidate's.
+    HigherBand,
+    /// The running play was not kept (`team::RAN_OUT_REASON`) while its candidate's band is as high as the new play's: the
+    /// candidate was not free (its slot given to another bot this pass) or its band was lowered by the plays given so far.
+    NotFree,
+    /// A named interrupter suspended the held play (`team::INTERRUPT_REASON`).
+    Interrupt,
+    /// The interrupter is over and the suspended play is taken back (`team::RESUME_REASON`): the interrupter is left.
+    Resumed,
+    /// A play replaced for a reason not listed here (the record's `reason` has it).
+    Other,
+    /// No play since the bot's spawn: a new life after a death.
+    Death,
+    /// No play since the bot's spawn and no death yet: the match's first play.
+    Start,
+}
+
+impl PlayEnded {
+    /// From the play replaced, if any (`ranks`: its candidate's band at this pass, none when it is no candidate, and the new
+    /// play's); the new play's `reason`; the bot's `last_ran` and its place `me`.
+    pub(super) fn of(
+        ranks: Option<(Option<plays::Rank>, Option<plays::Rank>)>,
+        reason: &str,
+        last_ran: &[(plays::PlayKind, u32)],
+        me: &PlaceView,
+    ) -> PlayEnded {
+        match ranks {
+            Some(_) if reason == team::INTERRUPT_REASON => PlayEnded::Interrupt,
+            Some(_) if reason == team::RESUME_REASON => PlayEnded::Resumed,
+            Some(_) if reason == team::MARGIN_REASON => PlayEnded::Margin,
+            Some((None, _)) => PlayEnded::Dropped,
+            Some((Some(left), Some(taken))) if reason == team::RAN_OUT_REASON && taken > left => PlayEnded::HigherBand,
+            Some(_) if reason == team::RAN_OUT_REASON => PlayEnded::NotFree,
+            Some(_) => PlayEnded::Other,
+            None => match last_ran.iter().filter(|&&(_, at)| at >= me.spawned).max_by_key(|&&(_, at)| at) {
+                Some(&(play, at)) => PlayEnded::OwnEnd { play, at },
+                None if me.deaths > 0 => PlayEnded::Death,
+                None => PlayEnded::Start,
+            },
+        }
+    }
+
+    /// The record's field: `why`, the play that ended (`was`, the play replaced, or the one that ended itself) and how long
+    /// before `now` it ended (ms; 0: at this pass).
+    pub(super) fn json(self, was: Option<plays::PlayKind>, now: u32) -> serde_json::Value {
+        let why = match self {
+            PlayEnded::OwnEnd { .. } => "own_end",
+            PlayEnded::Margin => "margin",
+            PlayEnded::Dropped => "dropped",
+            PlayEnded::HigherBand => "higher_band",
+            PlayEnded::NotFree => "not_free",
+            PlayEnded::Interrupt => "interrupt",
+            PlayEnded::Resumed => "resumed",
+            PlayEnded::Other => "other",
+            PlayEnded::Death => "death",
+            PlayEnded::Start => "start",
+        };
+        let (play, at) = match self {
+            PlayEnded::OwnEnd { play, at } => (Some(play), Some(at)),
+            PlayEnded::Death | PlayEnded::Start => (None, None),
+            _ => (was, Some(now)),
+        };
+        serde_json::json!({
+            "why": why,
+            "play": play.map(|p| format!("{p:?}")),
+            "ms_ago": at.map(|at| now.saturating_sub(at)),
+        })
     }
 }
 
@@ -2400,6 +2516,52 @@ fn collect_idle_strike_targets(
         })
         .take(2)
         .collect()
+}
+
+/// Whether the team's bot `b` may be recruited by its TDM strike (`tdm_strike::Member::free`): not in a fight, a zone walk or
+/// take, a Breach (`breaches`) or a Flank job's role (`jobs`).
+fn strike_free(b: &Bot, breaches: &[breach::Breach], jobs: &[threat::Job], now: u32) -> bool {
+    let in_fight = b.reflex.target().is_some() || b.fight_hit_ms.is_some_and(|at| now < at.saturating_add(breach::IN_FIGHT_MS));
+    let zone_walk = b.zone_walk.is_some() || b.running.as_ref().is_some_and(plays::Running::in_zone_take);
+    let in_breach = b.assignment.as_ref().is_some_and(|a| a.kind == plays::PlayKind::Breach) || breach::role_in(breaches, b.place).is_some();
+    // [PL3] A bot holding a Flank job's role is not the strike's: the strike's preemption would take it off its job's play
+    // (7ddf8190: the Flanker of spot 47, given the role at 421,156 ms, was gathered by a strike at 425,717 ms and let it go).
+    let in_job = jobs.iter().any(|j| j.role_of(b.place).is_some());
+    !in_fight && !zone_walk && !in_breach && !in_job
+}
+
+/// Why the team's bot `b` may take no Flank job or Breach role now (`threat::Mate::busy`); `None`: free. `actor`: it carries
+/// a battery ([`objective::ObjectiveMap::is_actor`]); `health`: its body's; `playing`: it runs the job play of a role it
+/// holds; `strike`: the team's TDM strike. Carrying, dry or on a zone walk, no bot is free; a bot on its job's play is free
+/// otherwise; one not on it is not while on Retreat, in a strike role, on another held play or at low health.
+fn job_busy(b: &Bot, actor: bool, health: f32, playing: bool, strike: &super::tdm_strike::TdmStrike, now: u32) -> Option<threat::Busy> {
+    use super::threat::Busy;
+    let running = b.assignment.as_ref().filter(|_| !playing);
+    if actor {
+        Some(Busy::Carrier)
+    } else if b.reflex.dry() {
+        Some(Busy::Dry)
+    } else if b.zone_walk.is_some() {
+        Some(Busy::ZoneWalk)
+    } else if playing {
+        None
+    } else if running.is_some_and(|a| a.kind == plays::PlayKind::Retreat) {
+        // [PL3] A Retreat is a survival play: no job play outranks it, so its bot does not come (7ddf8190, crosser 1).
+        Some(Busy::Retreat)
+    } else if strike.role(b.place).is_some() {
+        // [PL3] The strike holds its members on its own play (`apply_tdm_strike_preemption`).
+        Some(Busy::Strike)
+    } else if running.is_some_and(|a| super::team::held(a.kind, a.target, a.since, now))
+        || (running.is_some() && b.features.lane.pincer().is_some_and(|pc| pc.phase != super::pincer::Phase::In))
+    {
+        // Locked into a non-job `Commit::Held` play (Collect, Raid, LateDenial, CoverHuman, a pincer under way).
+        Some(Busy::HeldPlay)
+    } else if health <= 0.4 {
+        // Below the job health gate.
+        Some(Busy::LowHealth)
+    } else {
+        None
+    }
 }
 
 /// For a bot recruited into an active `TdmStrike` (`Gather` or `Commit`), let its strike play
@@ -3100,6 +3262,50 @@ mod tests {
         assert_eq!(push_commit(true, role, &other), None);
     }
 
+    fn running(kind: PlayKind, target: TargetRef) -> Assignment {
+        Assignment { kind, target, slot: None, score: 0.5, since: 100, reason: "test" }
+    }
+
+    /// [PL3] A bot on Retreat or in a TDM strike role is not free for the jobs and the Breaches (7ddf8190, 455,258 ms:
+    /// crossers 1 on Retreat and 6 on the strike's Flank); one on its job's play keeps its role; a free bot stays free.
+    #[test]
+    fn a_bot_on_retreat_or_in_a_strike_role_takes_no_job_role() {
+        use crate::v026g::bots::tdm_strike::{StrikeTarget, TdmStrike};
+        use crate::v026g::bots::threat::Busy;
+        let tuning = Tuning::default();
+        let mut bot = Bot::new(1, 6, 1, None, &tuning);
+        let idle = TdmStrike::Idle;
+        let target = StrikeTarget::HeldLine { id: 47, shooter: 0, at: Vec3::new(27.3, 1.5, 117.7) };
+        let strike = TdmStrike::Gather { target, members: vec![6, 8], gather_at: Vec3::new(41.4, 1.8, 92.1), since: 448_331 };
+        assert_eq!(job_busy(&bot, false, 1.0, false, &idle, 455_258), None);
+        assert_eq!(job_busy(&bot, false, 1.0, false, &strike, 455_258), Some(Busy::Strike));
+        bot.assignment = Some(running(PlayKind::Retreat, TargetRef::None));
+        assert_eq!(job_busy(&bot, false, 1.0, false, &idle, 455_258), Some(Busy::Retreat));
+        // On its job's play (a Flank of the spot it holds the Flanker role of): free, whatever the strike says.
+        bot.assignment = Some(running(PlayKind::Flank, TargetRef::ThreatSpot(47)));
+        assert_eq!(job_busy(&bot, false, 0.3, true, &strike, 455_258), None);
+        // The old reasons keep their order: a carrier first; a held play (the Flank on a held spot it is not the job's bot
+        // for) before low health.
+        assert_eq!(job_busy(&bot, true, 1.0, true, &strike, 455_258), Some(Busy::Carrier));
+        assert_eq!(job_busy(&bot, false, 0.3, false, &idle, 455_258), Some(Busy::HeldPlay));
+        bot.assignment = None;
+        assert_eq!(job_busy(&bot, false, 0.3, false, &idle, 455_258), Some(Busy::LowHealth));
+    }
+
+    /// [PL3] The TDM strike recruits no bot holding a Flank job's role (7ddf8190: the Flanker of spot 47, given the role at
+    /// 421,156 ms, was gathered by the strike at 425,717 ms and let the role go `outscored_by_Trade`).
+    #[test]
+    fn the_strike_recruits_no_job_role_holder() {
+        let tuning = Tuning::default();
+        let bot = Bot::new(1, 10, 1, None, &tuning);
+        let flanker = threat::Holder { place: 10, since: 421_156 };
+        let other = threat::Holder { place: 12, since: 421_156 };
+        assert!(strike_free(&bot, &[], &[], 425_717));
+        assert!(strike_free(&bot, &[], &[threat::Job::for_test(47, 0, 421_156, Some(other), None)], 425_717));
+        assert!(!strike_free(&bot, &[], &[threat::Job::for_test(47, 0, 421_156, Some(flanker), None)], 425_717));
+        assert!(!strike_free(&bot, &[], &[threat::Job::for_test(47, 0, 421_156, None, Some(flanker))], 425_717));
+    }
+
     #[test]
     fn tdm_strike_held_play_records_suspension_when_interrupted_by_retreat() {
         // `Trade(TargetRef::Point(_))` is not in `team::held_kind`, yet `tdm.strike` grants it `Commit::Held`.
@@ -3238,5 +3444,34 @@ mod tests {
             ord_1.0.distance_xz(ord_2.0) >= tuning.aim.combat.grenade_claim_m,
             "two throwers must target distinct spots: {ord_1:?} vs {ord_2:?}"
         );
+    }
+
+    /// [TR2] The trace's `ended` tells each way a play is left: the commander's (an interrupter, a resume, the margin, no
+    /// longer a candidate, a higher band, a candidate not free) and the bot's own (its play's end in this life, a new life
+    /// after a death, the match's first play).
+    #[test]
+    fn the_takes_record_says_why_the_play_before_ended() {
+        let mut me = place_view(2, 0, Vec3::ZERO);
+        me.spawned = 50_000;
+        let replaced = |left, taken, reason| PlayEnded::of(Some((left, taken)), reason, &[], &me);
+        assert_eq!(replaced(Some(Rank::Objective), Some(Rank::Alarm), team::INTERRUPT_REASON), PlayEnded::Interrupt);
+        assert_eq!(replaced(Some(Rank::Alarm), Some(Rank::Objective), team::RESUME_REASON), PlayEnded::Resumed);
+        assert_eq!(replaced(Some(Rank::Objective), Some(Rank::Objective), team::MARGIN_REASON), PlayEnded::Margin);
+        assert_eq!(replaced(None, Some(Rank::Objective), team::RAN_OUT_REASON), PlayEnded::Dropped);
+        assert!(Rank::Alarm > Rank::Objective);
+        assert_eq!(replaced(Some(Rank::Objective), Some(Rank::Alarm), team::RAN_OUT_REASON), PlayEnded::HigherBand);
+        assert_eq!(replaced(Some(Rank::Objective), Some(Rank::Objective), team::RAN_OUT_REASON), PlayEnded::NotFree);
+        assert_eq!(replaced(Some(Rank::Objective), Some(Rank::Objective), "the best play"), PlayEnded::Other);
+        // No play replaced: the latest play that ended in this life ended itself; one of the life before does not count.
+        let ran = [(PlayKind::Trade, 52_000), (PlayKind::Collect, 40_000), (PlayKind::Roam, 51_000)];
+        assert_eq!(PlayEnded::of(None, "the best play", &ran, &me), PlayEnded::OwnEnd { play: PlayKind::Trade, at: 52_000 });
+        let before = [(PlayKind::Collect, 40_000)];
+        assert_eq!(PlayEnded::of(None, "the best play", &before, &me), PlayEnded::Start);
+        me.deaths = 1;
+        assert_eq!(PlayEnded::of(None, "the best play", &before, &me), PlayEnded::Death);
+        let json = PlayEnded::OwnEnd { play: PlayKind::Trade, at: 52_000 }.json(None, 52_300);
+        assert_eq!(json, serde_json::json!({"why": "own_end", "play": "Trade", "ms_ago": 300}));
+        assert_eq!(PlayEnded::Margin.json(Some(PlayKind::Cut), 9_000)["play"], "Cut");
+        assert_eq!(PlayEnded::Death.json(None, 9_000), serde_json::json!({"why": "death", "play": null, "ms_ago": null}));
     }
 }

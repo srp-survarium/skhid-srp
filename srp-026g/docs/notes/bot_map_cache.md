@@ -106,8 +106,10 @@ inputs, not its output. So:
   When more than one login writes the folder, they share its group: the folder is group-owned with mode 2775 (new
   folders inherit the group), and a store makes its folders group-writable (`umask 002`). Stored files are read-only to
   all; any writer can delete them (gc), no one can change them.
-- **What may be written.** `srp-build-maps` stores only what it built in full and read back (its restart check). Each
-  claim records `made=full`, the builder's `SRC_GRID` and `SRC_SIGHT`, the writer and the time.
+- **What may be written.** `srp-build-maps` stores only what it built and read back (its restart check). Each claim
+  records how it was made (`made=full`, or `made=grid memo <mode>` when the grids' job memo, `SRP_GRID_MEMO`, was on:
+  its files are the full build's byte for byte, and `verify=` runs a share of its hits again), the builder's `SRC_GRID`
+  and `SRC_SIGHT`, the writer and the time.
 - **Detection.**
   - A conflict (section 2) is a `CONFLICT` line in the build's log, naming both claims.
   - `srp-map-cache check` fetches and checks every entry of a tier (claims, headers, bytes).

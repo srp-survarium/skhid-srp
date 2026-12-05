@@ -50,6 +50,12 @@ impl Bots {
             self.life_hits.get(place).map_or_else(Vec::new, |(_, times)| times.iter().copied().filter(|&t| t >= from && t <= time).collect())
         };
         let life = |place: Place| self.tracker.body(place).and_then(|body| body.fix()).map_or(0, |fix| fix.inserted);
+        // [TR1] Each side's speed from its body, not the view: the world showing the death has the victim dead and its
+        // reckoning gone, so the view's velocity is zero; the body keeps the speed of its last alive world.
+        let speed = |place: Place| self.tracker.body(place).and_then(|body| body.alive_speed());
+        // A side's spot: the view's feet while it lives, else where it was last reckoned alive (a killer that died in the
+        // same world has no feet in the view; its range was measured from the map's origin).
+        let at = |p: &view::PlaceView| if p.alive { Some(p.feet) } else { self.tracker.body(p.place).and_then(|body| body.last_alive()).map(|(_, at)| at) };
         let victim_view = before.place(victim).or_else(|| after.place(victim));
         let killer = match killers[..] {
             [killer] => before.place(killer).or_else(|| after.place(killer)).map(|k| (killer, k)),
@@ -57,22 +63,21 @@ impl Bots {
         };
         // Both alive from the later of their lives' starts: the hits each took since.
         let both = life(victim).max(killer.map_or(0, |(k, _)| life(k)));
-        let mut victim_side = victim_view.map_or_else(
+        // The victim's spot is the kill feed's (where it was last reckoned alive) when the feed has the death.
+        let victim_at = death.map(|d| d.at).or_else(|| victim_view.and_then(at));
+        let victim_side = victim_view.map_or_else(
             || death_log::Side {
                 place: victim,
                 bot: false,
-                at: death.map_or(Vec3::ZERO, |d| d.at),
-                speed: 0.0,
+                at: victim_at,
+                speed: speed(victim),
                 crouched: false,
                 sprint_key: false,
                 weapon: weapon(victim),
                 hits: hits(victim, both),
             },
-            |p| death_log::Side::of(p, weapon(victim), hits(victim, both)),
+            |p| death_log::Side::of(p, (victim_at, speed(victim)), weapon(victim), hits(victim, both)),
         );
-        if let Some(d) = death {
-            victim_side.at = d.at;
-        }
         // No kinds in the world (no statistics, the bench's stand-in): the kind is not read.
         let kind = killer.filter(|_| !kinds.is_empty()).map(|(k, _)| {
             let now = kinds.get(k).copied().unwrap_or_default();
@@ -89,7 +94,7 @@ impl Bots {
         death_log::Death {
             time,
             victim: victim_side,
-            killer: killer.map(|(k, p)| death_log::Side::of(p, weapon(k), hits(k, both))),
+            killer: killer.map(|(k, p)| death_log::Side::of(p, (at(p), speed(k)), weapon(k), hits(k, both))),
             killers,
             kind,
             senses,
@@ -560,5 +565,87 @@ impl Bots {
                 }
             ),
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two bots of either team, entered, and their bodies' worlds: alive at `x` with the world's speed, or dead.
+    fn two_bots() -> Bots {
+        let mut bots = Bots::new(
+            0x7A1,
+            survarium::v026g::maps::RuleMode::Batteries,
+            0,
+            &[0, 1],
+            &[true, true],
+            &[None; 2],
+            Arc::new(Tuning::default()),
+            Trace::none(0),
+        );
+        for place in 0..2 {
+            bots.entered(place, true, 100);
+        }
+        bots
+    }
+
+    fn body(time: u32, x: f32, speed: f32, alive: bool) -> Fix {
+        Fix {
+            fall: None,
+            controller: None,
+            gates: None,
+            jump: None,
+            carrying: None,
+            time,
+            alive,
+            inserted: 100,
+            feet: alive.then(|| Vec3::new(x, 0.0, 0.0)),
+            yaw: 0.0,
+            pitch: 0.0,
+            keys: 0,
+            speed: Some(speed),
+        }
+    }
+
+    fn stats(time: u32, stats: Vec<(u32, u32, u32)>) -> WorldFacts {
+        WorldFacts { time, stats, ..WorldFacts::default() }
+    }
+
+    fn death_line(notes: &[Note], victim: Place) -> String {
+        let head = format!("death: bot {victim} killed");
+        notes.iter().find(|n| n.text.starts_with(&head)).map(|n| n.text.clone()).unwrap_or_else(|| panic!("no death of {victim}: {notes:?}"))
+    }
+
+    /// [TR1] A bot shot while running (4.2 m/s in its last alive world): the record says 4.2 m/s, not the 0.0 of the world that
+    /// shows it dead (live, 1,230 of 1,274 bot deaths read 0.0 while a move key was down in 88 %), and the range is from where
+    /// it was last reckoned alive.
+    #[test]
+    fn a_running_victims_record_carries_its_last_alive_worlds_speed() {
+        let mut bots = two_bots();
+        bots.fixed(0, body(1_000, 5.0, 4.2, true), Some(1.0));
+        bots.fixed(1, body(1_000, 25.0, 1.5, true), Some(1.0));
+        bots.facts(stats(1_000, vec![(0, 0, 0), (0, 0, 0)]));
+        bots.fixed(0, body(1_500, 5.0, 0.0, false), Some(0.0));
+        bots.fixed(1, body(1_500, 25.0, 0.5, true), Some(1.0));
+        let line = death_line(&bots.facts(stats(1_500, vec![(0, 1, 0), (1, 0, 1)])), 0);
+        assert!(line.starts_with("death: bot 0 killed by bot 1 at 20.0 m, "), "{line}");
+        assert!(line.contains("victim standing, 4.2 m/s, "), "{line}");
+        assert!(line.contains("killer standing, 0.5 m/s, "), "{line}");
+    }
+
+    /// [TR1] A killer that died in the world that shows its kill (live, 74 records in nine matches): its spot and speed are
+    /// those of its last alive world, so the range is the real 20 m, not the 5 m from the victim to the map's origin.
+    #[test]
+    fn a_killer_dead_in_the_same_world_keeps_its_spot_and_speed() {
+        let mut bots = two_bots();
+        bots.fixed(0, body(1_000, 5.0, 4.2, true), Some(1.0));
+        bots.fixed(1, body(1_000, 25.0, 1.5, true), Some(1.0));
+        bots.facts(stats(1_000, vec![(0, 0, 0), (0, 0, 0)]));
+        bots.fixed(0, body(1_500, 5.0, 0.0, false), Some(0.0));
+        bots.fixed(1, body(1_500, 25.0, 0.0, false), Some(0.0));
+        let line = death_line(&bots.facts(stats(1_500, vec![(0, 1, 0), (1, 1, 0)])), 0);
+        assert!(line.starts_with("death: bot 0 killed by bot 1 at 20.0 m, "), "{line}");
+        assert!(line.contains("killer standing, 1.5 m/s, "), "{line}");
     }
 }

@@ -22,7 +22,15 @@
 //! folder on the 0.26g host over ssh), every grid and sight tree the maps need is fetched from the
 //! cache's tiers first, checked (its claim's sha256, its header's kind and key), and only the files no tier has are built; the
 //! restart's read-back then checks them all as before. The files built here are stored in this machine's tiers, and in the
-//! shared ones with `SRP_MAP_CACHE_PUSH=on`. One line a file: `cache TAB <file> TAB fetched from tier <n> | stored | NOT stored`.
+//! shared ones with `SRP_MAP_CACHE_PUSH=on`; their claims say how they were made (`made=full`, or the grid memo's mode).
+//! One line a file: `cache TAB <file> TAB fetched from tier <n> | stored | NOT stored`.
+//!
+//! The grids' job memo (incremental grids, `mapdata::grid::memo`): with `SRP_GRID_MEMO` (`use`, `verify=<share 0..1>`,
+//! `write-only`; unset or `off`: none) and `SRP_GRID_MEMO_DIR` (the memo's folder, kept from build to build), each grid's
+//! build takes from the memo the jobs whose keys an earlier build stored and runs only the rest (`write-only` runs them all
+//! and stores them: a new memo's first build). The files are the full build's, byte for byte; `verify=` runs that share of
+//! the hits again and fails the map at the first that differs. Each map's line is followed by the memo's counts (jobs taken,
+//! run, run again) and its table, a line a site. The server never builds with a memo.
 //!
 //! `--files` builds nothing: for each project it prints `<project> TAB <grid file> TAB <sight file> TAB <tactics file>`,
 //! the names the server's store reads the map from in its built folder (`Maps::built_file_names`, the same keys, the
@@ -33,9 +41,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use match_server::v026g::bot_maps;
-use match_server::v026g::bots::maps::{self, Made, Source};
+use match_server::v026g::bots::maps::{self, GridMemo, Made, Source};
 use match_server::v026g::bots::maps_cache;
+use match_server::v026g::{bot_maps, bot_maps_with_memo};
 use match_server::v026g::bots::tuning::{LoadedTuning, Tuning};
 use survarium::v026g::game_data::{self, GAME_DATA_ENV};
 
@@ -162,10 +170,17 @@ fn run(dir: &Path, built: &Path, named: &[String]) -> Result<(), String> {
         return Err(format!("no .mapdata in {}", dir.display()));
     }
     let limit = limit()?;
+    let grid_memo = GridMemo::from_env()?;
+    match &grid_memo {
+        None => eprintln!("srp-build-maps: grid job memo off ({} unset or off): every job of every grid runs", GridMemo::MODE_ENV),
+        Some(memo) => eprintln!("srp-build-maps: grid job memo {:?} in {}", memo.mode(), memo.dir().display()),
+    }
     let cache = map_cache::MapCache::from_env()?;
     if let Some(cache) = &cache {
         eprintln!("srp-build-maps: {}", cache.describe());
     }
+    // How the files this build stores were made, for their claims.
+    let made = grid_memo.as_ref().map_or_else(|| "full".to_owned(), |memo| format!("grid memo {:?}", memo.mode()));
     println!(
         "{} maps from {} into {}; {} (hash {:08x}); each map's build may take {} s ({LIMIT_ENV})",
         projects.len(),
@@ -177,7 +192,9 @@ fn run(dir: &Path, built: &Path, named: &[String]) -> Result<(), String> {
     );
     let (dir, built_dir): (PathBuf, PathBuf) = (dir.into(), built.into());
     // The pre-build builds what is not there; the restart's read-back (`prebuild`) then finds every file.
-    let store = || bot_maps(dir.clone(), maps::KEEP, maps::AT_ONCE, Some(built_dir.clone()), &tuning, maps::AtLoad::Build);
+    let store = || {
+        bot_maps_with_memo(dir.clone(), maps::KEEP, maps::AT_ONCE, Some(built_dir.clone()), &tuning, maps::AtLoad::Build, grid_memo.clone())
+    };
     // Each map's keys before its build, as the files will be named: what a server with this game data reads.
     let names = store();
     for project in &projects {
@@ -185,7 +202,7 @@ fn run(dir: &Path, built: &Path, named: &[String]) -> Result<(), String> {
         eprintln!("srp-build-maps: {project}: keys {grid} {sight} {tactics}");
     }
     drop(names);
-    let (done, report) = maps_cache::prebuild_through_cache(store, &projects, limit, cache.as_ref(), &built_dir)?;
+    let (done, report) = maps_cache::prebuild_through_cache(store, &projects, limit, cache.as_ref(), &built_dir, &made)?;
     for map in &done {
         let Made { grid, sight, tactics } = map.made;
         println!(
@@ -199,6 +216,21 @@ fn run(dir: &Path, built: &Path, named: &[String]) -> Result<(), String> {
             map.digests[1],
             map.digests[2]
         );
+        if let Some(memo) = &map.memo {
+            println!(
+                "{}\tmemo: {} of {} jobs taken, {} run, {} run again and equal, {} errors ({})",
+                map.project,
+                memo.hits,
+                memo.items,
+                memo.misses,
+                memo.verified,
+                memo.errors,
+                memo.folder.display()
+            );
+            for line in memo.table.lines() {
+                println!("{}\t  {line}", map.project);
+            }
+        }
     }
     for (name, tier) in &report.fetched {
         println!("cache\t{name}\tfetched from tier {tier}");

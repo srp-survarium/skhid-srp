@@ -1696,7 +1696,7 @@ fn drive_tick_inner(
     // [take.on_the_move, F7] The use's ray starts from the frame before (`press_on_meet`): the eye before this tick's move,
     // not `aiming_me`'s, led to where the move puts it (`lead_own`): at a walk's 3.5 m/s that is 0.175 m nearer, and a press
     // there at the reach's edge left the client's ray 1.83 m from the box.
-    press_on_meet(bot, me, me.eye(), &intent, using, tactics, time);
+    let pressed_on_meet = press_on_meet(bot, me, me.eye(), &intent, using, tactics, time);
     bot.motor.track = over.track.filter(|_| !glance_yields && !using);
     let aim = over
         .look_at
@@ -1955,8 +1955,11 @@ fn drive_tick_inner(
         log::debug!("bot {} keeping pinned throw aim during EscapeWhy::Grenade", bot.place);
     }
     let aim = resolved.aim;
-    // A rest point on a lip is moved inward: the walk ends with the centre on the floor.
+    // A rest point on a lip is moved inward: the walk ends with the centre on the floor. [OB2 pit entry] Not an exact spot a
+    // play walks on to (`Intent::exact_arrive_m`: collect's fetch of a zone take's entry, whose take starts there): moved, the
+    // walk would end where the play's test of its spot never holds.
     if reacts
+        && intent.exact_arrive_m.is_none()
         && let Go::To { at, within_m } = intent.go
         && let Some(shifted) = path::off_lip(&tactics.world.grid, at)
     {
@@ -3896,6 +3899,7 @@ fn drive_tick_inner(
         decision.keys &= !key::SPRINT;
     }
     decision.keys |= intent.hold | std::mem::take(&mut bot.press);
+    keep_use_press(bot, me, me.eye(), pressed_on_meet, decision.keys, time);
     bot.key_tick.after(super::key_sources::Stage::Reflex, decision.keys);
     let lift_overridden = decision.keys & lift_wants == lift_wants;
     // Lining up for a jump of its route, and in it: standing (a crouched
@@ -4128,50 +4132,77 @@ impl Bot {
     }
 }
 
-/// [take.on_the_move, phase 2 #11] USE pressed on the first tick the view ray meets the box of the battery the play names
-/// ([`Intent::use_on_meet`]): the client starts a use on the key's down edge when its one view ray meets the object
-/// (`apply_new_input` 0x2D86E0, `detect_usable_object` 0x2D84C0, PROVEN), whatever the movement, so a take walked in at the
-/// route's pace presses as it passes through the use's reach, not only at a play step (250-325 ms apart: a body coasting
-/// past its stop crossed the reach between two). The view is this tick's (`me`: the base pitch and the kick, as an
-/// elevation): the client's ray starts at the pose's "Item" bone transform (player+44Ch: the bone times the player's +40Ch,
-/// written only by 0x2DA4B0; +47Ch along +46Ch), which the frame before computed with the look's pitch and the weapon's kick
-/// (`look_pitch` 0x2E0F60), and `apply_new_input` tests the use's down edge (0x2D88B1) having only stored this input's rotation
-/// (+32Ch; 0x2D8BB0 between is `process_quick_slots`; the rotation is applied after, 0x2D8AD0), so this tick's turn is not in
-/// it and the kick is. Only while the play asks; once per
-/// battery until the play reads the press (`Bot::use_pressed`). Each press is logged with its tick and the ray's distance; a
+/// [take.on_the_move, phase 2 #11, take.press_on_meet] USE pressed on every tick the view ray meets the box of the battery the
+/// play names ([`Intent::use_on_meet`]), the key let go on the tick after each press: the client starts a use only on the key's
+/// down edge with the ray on the object and no use running (`apply_new_input` 0x2D86E0, the edge 0x2D88B1..0x2D88DF;
+/// `detect_usable_object` 0x2D84C0, PROVEN), whatever the movement, so a take walked in at the route's pace presses as it
+/// passes through the use's reach, not only at a play step (250-325 ms apart: a body coasting past its stop crossed the reach
+/// between two). A press while a take is running starts nothing and ends nothing: a battery's use goes on with no key, no look
+/// and no stance test while the start's eye stays within 1.80 m of its point, and letting the key go does not end it
+/// (`update_use` 0x2D86A0 asking `victory_item_core` 0x300830, PROVEN; `docs/notes/using_the_world.md`). So the presses go on
+/// while the ray meets, and a press the client's own view missed (the bots' view runs ahead of the client's at a press) is
+/// followed by another two ticks later instead of a take's 1.2 s wait. The view is this tick's (`me`: the base pitch and the
+/// kick, as an elevation): the client's ray starts at the pose's "Item" bone transform (player+44Ch: the bone times the
+/// player's +40Ch, written only by 0x2DA4B0; +47Ch along +46Ch), which the frame before computed with the look's pitch and
+/// the weapon's kick (`look_pitch` 0x2E0F60), and `apply_new_input` tests the use's down edge (0x2D88B1) having only stored
+/// this input's rotation (+32Ch; 0x2D8BB0 between is `process_quick_slots`; the rotation is applied after, 0x2D8AD0), so this
+/// tick's turn is not in it and the kick is. Only while the play asks, and never for a carrier; a tick with the key down
+/// from the tick before lets it go and casts no ray. The press is kept for the play once it is in the tick's keys
+/// ([`keep_use_press`]). Each press is logged with its tick and the ray's distance; the ticks the ray met, the let-go ticks, a
 /// tick whose eye had the box within the use ray and whose view passed it by, and a meeting ray while the view is held for a
-/// throw ([`Gates::using`]: no press), are counted (`take_counts::OnTheMoveRayMissed`, `OnTheMoveRefused`).
-fn press_on_meet(bot: &mut Bot, me: &PlaceView, eye: Vec3, intent: &Intent, using: bool, tactics: &Tactics, time: u32) {
+/// throw ([`Gates::using`]: no press) are counted (`take_counts`).
+fn press_on_meet(bot: &mut Bot, me: &PlaceView, eye: Vec3, intent: &Intent, using: bool, tactics: &Tactics, time: u32) -> Option<Vec3> {
     use plays::collect::{RayMeets, take_counts};
-    let Some(at) = intent.use_on_meet else {
-        return;
-    };
-    if bot.use_pressed.is_some_and(|(pressed_at, _)| (pressed_at - at).length() < 0.01) {
-        return;
+    let at = intent.use_on_meet?;
+    // A carrier takes no battery (`can_use` 0x300710 refuses it): no test.
+    if me.carrying.is_some() {
+        return None;
+    }
+    // Down on the tick before: let go now, so the next press is a down edge; no ray test on such a tick.
+    if bot.sent_keys & key::USE != 0 {
+        take_counts::count(take_counts::Count::MeetLetGo);
+        return None;
     }
     match plays::collect::view_ray_meets_at(&tactics.world.sight, me.feet, eye, me.yaw, me.pitch, at) {
         // The view held for a grenade between its press and its launch: no use then (`Gates::using`).
         RayMeets::Meets if !using => {
+            take_counts::count(take_counts::Count::MeetTick);
             take_counts::count(take_counts::Count::OnTheMoveRefused);
             log::debug!("player {} (the server's bot) at {} ms: take's press refused: the view is held for a throw", me.place, time);
+            None
         }
         RayMeets::Meets => {
+            take_counts::count(take_counts::Count::MeetTick);
             bot.press |= key::USE;
-            bot.use_pressed = Some((at, time));
-            take_counts::count(take_counts::Count::PressOnTheMove);
-            log::debug!(
-                "player {} (the server's bot) at {} ms: take pressed on the tick its view ray met the battery at ({:.1}, {:.1}, {:.1}), {:.2} m from the eye",
-                me.place,
-                time,
-                at.x,
-                at.y,
-                at.z,
-                (at - eye).length()
-            );
+            Some(at)
         }
-        RayMeets::Missed => take_counts::count(take_counts::Count::OnTheMoveRayMissed),
-        RayMeets::Out => {}
+        RayMeets::Missed => {
+            take_counts::count(take_counts::Count::OnTheMoveRayMissed);
+            None
+        }
+        RayMeets::Out => None,
     }
+}
+
+/// [take.press_on_meet] [`press_on_meet`]'s press at the battery lying at `at`, kept for the play (`Bot::use_pressed`) only
+/// once it is in the tick's keys (`keys`): one the escape's strip took back (`resolve_escape_and_traps`) was never sent.
+fn keep_use_press(bot: &mut Bot, me: &PlaceView, eye: Vec3, at: Option<Vec3>, keys: u32, time: u32) {
+    use plays::collect::{UsePresses, take_counts};
+    let Some(at) = at.filter(|_| keys & key::USE != 0) else {
+        return;
+    };
+    bot.use_pressed = Some(UsePresses::pressed(bot.use_pressed, at, time));
+    take_counts::count(take_counts::Count::PressOnTheMove);
+    log::debug!(
+        "player {} (the server's bot) at {} ms: take pressed on the tick its view ray met the battery at ({:.1}, {:.1}, {:.1}), {:.2} m from the eye (press {} of this take)",
+        me.place,
+        time,
+        at.x,
+        at.y,
+        at.z,
+        (at - eye).length(),
+        bot.use_pressed.map_or(0, |p| p.count)
+    );
 }
 
 /// A tick's keys with its jump. A jump pressed now (`by`: the route's, a
@@ -5323,14 +5354,85 @@ fn unstick_replay_at(
             moved,
             unstick.ticks
         );
+        // [NV1] A hop not yet pressed (still turning or waiting for the ground) and the body off its start: no hop, and its
+        // turn stopped.
+        if let super::UnstickPress::Facing { yaw, .. } = unstick.press {
+            bot.motor.stop_turn();
+            bot.nav_log.push(
+                super::nav_log::Kind::Jump,
+                time,
+                format!(
+                    "{}unstick: hop along {:.0} deg dropped with no key: the body {moved:.2} m off its start at ({:.2}, {:.2}, {:.2})",
+                    super::nav_log::PREFIX,
+                    yaw.to_degrees(),
+                    me.feet.x,
+                    me.feet.y,
+                    me.feet.z
+                ),
+            );
+        }
         bot.unstick = None;
         return None;
+    }
+    // [NV1] A hop along a turned way: the view turns to it first, with no key, at the bots' own turn limits; its keys go out on
+    // the first tick it faces the way with the body on the ground (as the lip guard tells it), its hold counted from there. A
+    // body off the ground (the catch's world showed it on the spot; it has walked off since: the bench's two hops that "fell"
+    // of 2026-12-05 were pressed 6 ticks into such a fall) waits. A turn or a wait not done within its ticks presses nothing.
+    if let super::UnstickPress::Facing { yaw, turn_ticks } = unstick.press
+        && (kin::wrap(yaw - me.yaw).abs() > super::stuck::HOP_FACE_RAD
+            || bot.footing != motor::Footing::Ground
+            || bot.reckoned_kept.is_some_and(|kept| kept.airborne()))
+    {
+        if turn_ticks == 0 {
+            bot.motor.stop_turn();
+            bot.nav_log.push(
+                super::nav_log::Kind::Jump,
+                time,
+                format!(
+                    "{}unstick: hop along {:.0} deg given up with no key: {} at ({:.2}, {:.2}, {:.2})",
+                    super::nav_log::PREFIX,
+                    yaw.to_degrees(),
+                    if kin::wrap(yaw - me.yaw).abs() > super::stuck::HOP_FACE_RAD { "not faced in its ticks" } else { "off the ground" },
+                    me.feet.x,
+                    me.feet.y,
+                    me.feet.z
+                ),
+            );
+            bot.unstick = None;
+            return None;
+        }
+        bot.unstick = Some(super::Unstick { press: super::UnstickPress::Facing { yaw, turn_ticks: turn_ticks - 1 }, ..unstick });
+        let pose = motor::Pose { feet: me.feet, yaw: me.yaw, pitch: me.pitch, ..Default::default() };
+        bot.motor.turn_time = None;
+        bot.motor.track = None;
+        let turn = bot.motor.turn_to(&pose, yaw);
+        bot.reflex.skipped_tick(time);
+        let keys = jumping(bot, 0, None, me.feet, time);
+        return Some(Decision { keys, turn });
+    }
+    // [NV1] The hop goes out this tick: the spot's hop is made (a world off the spot after it tells it freed the body).
+    if let super::UnstickPress::Facing { yaw, turn_ticks } = unstick.press {
+        bot.stuck.hopped(time, unstick.start);
+        bot.nav_log.push(
+            super::nav_log::Kind::Jump,
+            time,
+            format!(
+                "{}unstick: hop pressed along {:.0} deg ({} turn ticks left) at ({:.2}, {:.2}, {:.2})",
+                super::nav_log::PREFIX,
+                yaw.to_degrees(),
+                turn_ticks,
+                me.feet.x,
+                me.feet.y,
+                me.feet.z
+            ),
+        );
     }
     bot.unstick = (unstick.ticks > 1).then_some(super::Unstick {
         keys: unstick.keys & !key::JUMP,
         ticks: unstick.ticks - 1,
         start: unstick.start,
         kind: unstick.kind,
+        press: super::UnstickPress::Now,
     });
     // [S5] Along a thin top (last tick's mode) only the escape keys that step along its line, by their way in the world (the
     // keys are the view's); on or onto one with no line to judge by, no move key at all: a step off the line is off the top.
@@ -7045,6 +7147,68 @@ mod tests {
         assert_ne!(d.keys & key::FORWARD, 0, "{:#x}", d.keys);
     }
 
+    /// [NV1] The ladder's hop along a way behind the body turns the view to it with no key, tick by tick at the bots' turn limits,
+    /// and presses FORWARD and the jump on the first tick it faces it; facing it off the ground it waits; with too few ticks for
+    /// the turn it presses nothing.
+    #[test]
+    fn a_hop_turns_to_its_way_and_then_jumps_forward() {
+        let world = slab();
+        let tactics = crate::v026g::bots::tactics::Tactics::new(world, 1.0);
+        let tuning = crate::v026g::bots::tuning::Tuning::default();
+        let toward = -std::f32::consts::FRAC_PI_2; // facing +x
+        let behind = kin::wrap(toward + std::f32::consts::PI * 0.75);
+        let mut me = PlaceView { velocity: [0.0, 0.0], keys: 0, ..on_the_slab(53.0, toward, 0.0) };
+        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        // The turn's budget, as the ladder gives it: the bot's own turn for the angle, half again and two ticks.
+        let budget = super::super::stuck::hop_turn_budget(bot.motor.turn_ticks(kin::wrap(behind - toward), super::super::stuck::HOP_FACE_RAD, super::super::stuck::HOP_TURN_CAP_TICKS));
+        assert!(budget < super::super::stuck::HOP_TURN_CAP_TICKS, "a 135 deg turn within the cap: {budget}");
+        bot.arm_hop(behind, budget, 16, me.feet, super::UnstickKind::Floor);
+        let mut turned = 0;
+        let jumped = loop {
+            let d = unstick_replay(&mut bot, &me, &tactics, &tuning, 1_000 + turned * 50).expect("a hop tick");
+            if d.keys != 0 {
+                break d;
+            }
+            assert!(d.turn.0.abs() > 0.0, "a tick of the turn turns");
+            me.yaw = kin::wrap(me.yaw + d.turn.0);
+            turned += 1;
+            assert!(turned <= budget, "turned within its ticks");
+        };
+        assert!(turned > 1, "a 135 deg turn takes more than a tick: {turned}");
+        assert_eq!(jumped.keys & (key::FORWARD | key::JUMP | key::BACK | key::LEFT | key::RIGHT), key::FORWARD | key::JUMP, "{:#x}", jumped.keys);
+        assert!(kin::wrap(me.yaw - behind).abs() <= crate::v026g::bots::stuck::HOP_FACE_RAD);
+        // Its hold goes on with FORWARD and no jump.
+        let next = unstick_replay(&mut bot, &me, &tactics, &tuning, 2_000).expect("the hold");
+        assert_eq!(next.keys & (key::FORWARD | key::JUMP), key::FORWARD, "{:#x}", next.keys);
+        // Facing its way but off the ground (walked off the spot since the catch): it waits with no key; on the ground, it hops.
+        let me = PlaceView { velocity: [0.0, 0.0], keys: 0, ..on_the_slab(53.0, toward, 0.0) };
+        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        bot.arm_hop(toward, 4, 16, me.feet, super::UnstickKind::Floor);
+        bot.footing = motor::Footing::Air;
+        let d = unstick_replay(&mut bot, &me, &tactics, &tuning, 2_500).expect("waiting");
+        assert_eq!(d.keys, 0, "no press in the air: {:#x}", d.keys);
+        bot.footing = motor::Footing::Ground;
+        let d = unstick_replay(&mut bot, &me, &tactics, &tuning, 2_550).expect("the hop");
+        assert_eq!(d.keys & (key::FORWARD | key::JUMP), key::FORWARD | key::JUMP, "{:#x}", d.keys);
+        // Two ticks for the same turn: it turns, then gives up with no key pressed.
+        let mut me = PlaceView { velocity: [0.0, 0.0], keys: 0, ..on_the_slab(53.0, toward, 0.0) };
+        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        bot.arm_hop(behind, 2, 16, me.feet, super::UnstickKind::Floor);
+        for k in 0..3 {
+            match unstick_replay(&mut bot, &me, &tactics, &tuning, 3_000 + k * 50) {
+                Some(d) => {
+                    assert_eq!(d.keys, 0, "turning only: {:#x}", d.keys);
+                    me.yaw = kin::wrap(me.yaw + d.turn.0);
+                }
+                None => {
+                    assert!(bot.unstick.is_none());
+                    return;
+                }
+            }
+        }
+        panic!("a turn not done in its ticks presses nothing");
+    }
+
     #[test]
     fn unstick_never_arms_zero_keys_exits_early_on_progress_and_respects_lip_guard() {
         let world = slab();
@@ -7333,6 +7497,68 @@ mod tests {
             tripped |= !may;
         }
         assert!(!tripped);
+    }
+
+    /// [take.press_on_meet] While the play asks ([`Intent::use_on_meet`]) and the view ray meets the battery's box, USE goes
+    /// down on every other tick, let go on the tick between (the client starts a use only on the key's down edge, 0x2D88B1), the
+    /// presses counted for the play; none with the view held for a throw, none with the view off the box (no timed press),
+    /// none when the play asks for none, none for a carrier, none kept when the tick's keys lost it; a press at another battery
+    /// begins anew.
+    #[test]
+    fn a_take_presses_use_on_every_other_tick_its_view_ray_meets_the_box() {
+        use crate::v026g::bots::kin::yaw_of;
+        use crate::v026g::bots::plays::collect::UsePresses;
+        let tuning = crate::v026g::bots::tuning::Tuning::default();
+        let mut s = crate::v026g::bots::plays::tests::Scenario::field(crate::v026g::bots::view::Mode::Batteries);
+        let at = Vec3::new(25.0, 0.0, 12.0);
+        let me = s.bot(0, 0, Vec3::new(26.0, 0.0, 12.0));
+        me.keys = 0;
+        for _ in 0..4 {
+            let eye = me.eye();
+            me.yaw = yaw_of([at.x - eye.x, at.z - eye.z]);
+            me.pitch = (at.y - eye.y).atan2(eye.distance_xz(at));
+        }
+        let me = s.view.places[0].clone();
+        let asks = Intent::stay().looking(Look::Use(at)).pressing_use_on_meet(at);
+        // Six ticks of 50 ms, each tick's keys sent as the next tick's `sent_keys`.
+        let run = |bot: &mut Bot, me: &PlaceView, intent: &Intent, using: bool, from: u32| -> Vec<bool> {
+            (0..6)
+                .map(|tick| {
+                    let time = from + tick * 50;
+                    let at = press_on_meet(bot, me, me.eye(), intent, using, &s.tactics, time);
+                    let keys = std::mem::take(&mut bot.press);
+                    keep_use_press(bot, me, me.eye(), at, keys, time);
+                    bot.sent_keys = keys;
+                    bot.sent_keys & key::USE != 0
+                })
+                .collect()
+        };
+        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        assert_eq!(run(&mut bot, &me, &asks, true, 1_000), [true, false, true, false, true, false]);
+        assert_eq!(bot.use_pressed, Some(UsePresses { at, first: 1_000, last: 1_200, count: 3 }));
+        // The view held for a throw: no press.
+        assert_eq!(run(&mut bot, &me, &asks, false, 2_000), [false; 6]);
+        // The view off the box: no press, however long.
+        let away = PlaceView { yaw: me.yaw + std::f32::consts::PI, ..me.clone() };
+        assert_eq!(run(&mut bot, &away, &asks, true, 3_000), [false; 6]);
+        // The play asks for none: no press.
+        assert_eq!(run(&mut bot, &me, &Intent::stay().looking(Look::Use(at)), true, 4_000), [false; 6]);
+        assert_eq!(bot.use_pressed.map(|p| p.count), Some(3));
+        // Another battery: its presses begin anew.
+        let other = Intent::stay().looking(Look::Use(at)).pressing_use_on_meet(at + Vec3::new(0.0, 0.0, 0.05));
+        let mut fresh = Bot::new(1, 0, 0, None, &tuning);
+        fresh.use_pressed = bot.use_pressed;
+        assert!(run(&mut fresh, &me, &other, true, 5_000)[0]);
+        assert_eq!(fresh.use_pressed.map(|p| (p.first, p.count)), Some((5_000, 3)));
+        // A carrier: no press (and no ray).
+        let carrier = PlaceView { carrying: Some(0), ..me.clone() };
+        assert_eq!(run(&mut fresh, &carrier, &asks, true, 6_000), [false; 6]);
+        // A press the tick's keys lost (the escape's strip) is not kept as one.
+        let mut stripped = Bot::new(1, 0, 0, None, &tuning);
+        let pressed = press_on_meet(&mut stripped, &me, me.eye(), &asks, true, &s.tactics, 7_000);
+        assert_eq!(pressed, Some(at));
+        keep_use_press(&mut stripped, &me, me.eye(), pressed, 0, 7_000);
+        assert_eq!(stripped.use_pressed, None);
     }
 
     #[test]

@@ -134,6 +134,21 @@ impl Pools {
         .clamp(0.0, 1.0)
     }
 
+    /// [FT1] Each pool with its index in the body table (the world's `part_health`, the body data's
+    /// `human_hit_params` order): the names the data's hit boxes feed are those parts' names.
+    pub fn by_part(&self) -> [(usize, f32); 8] {
+        [
+            (BODY, self.body),
+            (HEAD, self.head),
+            (LEGS[0], self.legs[0]),
+            (LEGS[1], self.legs[1]),
+            (HANDS[0], self.hands[0]),
+            (HANDS[1], self.hands[1]),
+            (PAIN, self.pain),
+            (INFECTION, self.infection),
+        ]
+    }
+
     /// A limb of the pair is broken (its pool at 0).
     pub fn limb_broken(&self) -> bool {
         self.legs
