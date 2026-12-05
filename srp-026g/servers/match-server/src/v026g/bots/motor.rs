@@ -694,6 +694,28 @@ enum EndArrival {
     /// Arrived at.
     Arrived,
 }
+/// [`Motor::end_arrival`]'s rule, for a route end `end` with `left_m` metres of the route left to it and the feet at `feet`:
+/// short when neither the route left nor the feet across are within `radius`, or the end is more than `below` over the feet;
+/// over when the feet are more than `over_max` over the end; arrived otherwise.
+fn end_arrival_at(left_m: f32, feet: Vec3, end: Vec3, radius: f32, below: f32, over_max: f32) -> EndArrival {
+    let over = feet.y - end.y;
+    if !(left_m <= radius || feet.distance_xz(end) <= radius) || end.y - feet.y > below {
+        EndArrival::Short
+    } else if over > over_max {
+        EndArrival::Over(over)
+    } else {
+        EndArrival::Arrived
+    }
+}
+
+/// [OB2 pit entry] Whether the motor ends a walk to the exact spot `end` with its exact end `radius`
+/// ([`Motor::exact_end`]) where the feet are at `feet`, `left_m` metres of the route left: [`Motor::end_arrival`]'s own rule
+/// ([`end_arrival_at`]) for a route whose last leg is no jump ([`ARRIVE_BELOW_M`], [`ARRIVE_ABOVE_M`]). A play that asks for
+/// the spot (collect's fetch of a zone take's entry) asks this, so it and the motor agree on where the walk ends.
+pub fn exact_end_arrived(left_m: f32, feet: Vec3, end: Vec3, radius: f32) -> bool {
+    end_arrival_at(left_m, feet, end, radius, ARRIVE_BELOW_M, ARRIVE_ABOVE_M) == EndArrival::Arrived
+}
+
 /// A route whose last leg is a jump is arrived at only on its landing:
 /// the end at most this higher than the feet, metres. GUESS: above a
 /// floor's unevenness under the feet, well below the lowest jump (a
@@ -3415,14 +3437,7 @@ impl Motor {
             ARRIVE_BELOW_M
         };
         let radius = self.exact_end.unwrap_or(self.feel.arrive_m);
-        let over = feet.y - end.y;
-        if !(route.length() - s <= radius || feet.distance_xz(end) <= radius) || end.y - feet.y > below {
-            EndArrival::Short
-        } else if over > self.exact_end.map_or(ARRIVE_OVER_M, |_| ARRIVE_ABOVE_M) {
-            EndArrival::Over(over)
-        } else {
-            EndArrival::Arrived
-        }
+        end_arrival_at(route.length() - s, feet, end, radius, below, self.exact_end.map_or(ARRIVE_OVER_M, |_| ARRIVE_ABOVE_M))
     }
 
     /// [T3] The route end the feet stood over this walk, not arrived at ([`EndArrival::Over`]): for the driver's nav line, once.

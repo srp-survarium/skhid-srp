@@ -388,52 +388,99 @@ pub fn decide(cx: &Ctx, at: Vec3, every: bool) -> Result<Plan, &'static str> {
     }
 }
 
-/// [OB2 pit entry] How near the entry, m across, collect's walk to a take's entry goes on to once the body is beside it and not
+/// [OB2 pit entry] How near the entry, m across, collect's walk to a take's entry goes on to once the body is near it and not
 /// begun ([`fetch_intent`]): within it the feet are on the entry's own floor (the next floor's centre is a cell, 0.25 m, off),
 /// so the walk ends on the floor the take starts from. A walk ended where every walk ends ([`crate::v026g::bots::motor::ARRIVE_M`],
 /// 0.6 m) could stop one floor short of the entry across a link the take's straight walk does not make (a crouch-only or a
-/// walk-marked link, a riser under 0.5 m), where [`begins_from`] refuses and the motor walks no further.
+/// walk-marked link, a riser under 0.5 m), where [`fetch_begins`] refuses and the motor walks no further.
 pub const ENTRY_ARRIVE_M: f32 = 0.1;
 
-/// [OB2 pit entry] Whether feet at `feet` are beside a take's entry at `entry` for collect's fetch: within its `reach_m` across
-/// and 1.5 m up or down (the fetch's begin test is asked there, [`fetch_begins`]).
-pub fn beside_entry(feet: Vec3, entry: Vec3, reach_m: f32) -> bool {
-    feet.distance_xz(entry) <= reach_m && (feet.y - entry.y).abs() < 1.5
+/// [OB2 pit entry] Whether feet at `feet` are beside a spot `at`: within `reach_m` across and 1.5 m up or down.
+pub fn beside_entry(feet: Vec3, at: Vec3, reach_m: f32) -> bool {
+    feet.distance_xz(at) <= reach_m && (feet.y - at.y).abs() < 1.5
+}
+
+/// [OB2 pit entry] Whether feet at `feet` are near a take's entry at `entry` for collect's fetch: beside it ([`beside_entry`],
+/// the fetch's `reach_m`), or beside the point the drive moves a plain walk's goal to off a lip (`path::off_lip`, up to
+/// `path::REST_SHIFT_M` in): a plain walk to an entry on or near a lip ends within 0.6 m of that point, which may lie farther
+/// from the entry than the reach. Near it, the fetch asks its begin test and walks on to the entry itself.
+pub fn fetch_near(grid: &mapdata::WalkGrid, feet: Vec3, entry: Vec3, reach_m: f32) -> bool {
+    beside_entry(feet, entry, reach_m) || crate::v026g::bots::path::off_lip(grid, entry).is_some_and(|moved| beside_entry(feet, moved, reach_m))
 }
 
 /// [OB2 pit entry] Collect's walk to a take's entry at `entry` at `pace`, the feet at `feet`: from farther off than
-/// [`beside_entry`], a route to the spot ended where every walk ends (within 0.6 m across, so beside it); beside it and not
-/// begun, the same route walked on to within [`ENTRY_ARRIVE_M`] (the motor's exact end, `drive::exact_end_radius`): onto the
-/// entry's floor, by the route's own crouch, sprint or jump.
-pub fn fetch_intent(feet: Vec3, entry: Vec3, pace: Pace, reach_m: f32) -> Intent {
+/// [`fetch_near`], a route to the spot ended where every walk ends (within 0.6 m across, so near it); near it and not begun,
+/// the same route walked on to within [`ENTRY_ARRIVE_M`] (the motor's exact end, `drive::exact_end_radius`), the spot kept
+/// where it is (the drive moves no exact spot off a lip): onto the entry's floor, by the route's own crouch, sprint or jump.
+pub fn fetch_intent(grid: &mapdata::WalkGrid, feet: Vec3, entry: Vec3, pace: Pace, reach_m: f32) -> Intent {
+    // A plain walk ends within the motor's arrive radius; the fetch's reach must hold that end, or it would never be near.
+    debug_assert!(reach_m > crate::v026g::bots::motor::ARRIVE_M, "reach {reach_m} m within the motor's end");
     let walk = Intent::to(entry, pace).within(0.0);
-    if beside_entry(feet, entry, reach_m) { Intent { exact_arrive_m: Some(ENTRY_ARRIVE_M), ..walk } } else { walk }
+    if fetch_near(grid, feet, entry, reach_m) { Intent { exact_arrive_m: Some(ENTRY_ARRIVE_M), ..walk } } else { walk }
 }
 
-/// [OB2 pit entry] Whether collect's fetch begins the take now, the feet at `feet`, the way's entry `entry` and the fetch's
-/// reach `reach_m`: from a floor [`begins_from`] holds, or where the motor ends [`fetch_intent`]'s walk beside the entry
-/// (`Motor::end_arrival` with the exact end [`ENTRY_ARRIVE_M`]: within it across, the entry at most
-/// [`crate::v026g::bots::motor::ARRIVE_BELOW_M`] over the feet and at most [`crate::v026g::bots::motor::ARRIVE_ABOVE_M`] under
-/// them). So the fetch never stands where its walk has ended and its begin test still refuses: the two agree.
-pub fn fetch_begins(grid: &mapdata::WalkGrid, feet: Vec3, entry: NodeId, reach_m: f32) -> bool {
-    use crate::v026g::bots::motor::{ARRIVE_ABOVE_M, ARRIVE_BELOW_M};
+/// [OB2 pit entry] How collect's fetch began a take ([`fetch_begins`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Begun {
+    /// The feet's floor is the entry's.
+    OnEntry,
+    /// Where the motor ends the fetch's exact walk to the entry.
+    Arrived,
+    /// From a floor beside the entry whose straight lines to it and to the take's first step are walked ([`walked_line`]).
+    Line,
+}
+
+/// [OB2 pit entry] What a straight line was walked to ([`NotBegun::LineBroken`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum LineTo {
+    /// The way's entry.
+    Entry,
+    /// The way's floor the take's first step heads for (the point [`AHEAD_M`] along the way from the way's floor nearest the
+    /// feet, as the take's own step finds it).
+    FirstStep(NodeId),
+}
+
+/// [OB2 pit entry] Why collect's fetch did not begin a take ([`fetch_begins`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum NotBegun {
+    /// No floor under the feet ([`mapdata::WalkGrid::locate`] within 1.5 m).
+    NoFloor,
+    /// The feet's floor is not beside the entry (the fetch's reach).
+    NotBeside,
+    /// The straight line from the feet's floor to `to` is not walked: it breaks after floor `at`.
+    LineBroken { to: LineTo, at: NodeId },
+}
+
+/// [OB2 pit entry] Whether collect's fetch begins a take of `way` now, the feet at `feet` and the fetch's reach `reach_m`:
+/// - the feet's floor (the nearest, [`mapdata::WalkGrid::locate`]) is the entry's ([`Begun::OnEntry`]);
+/// - the feet are where the motor ends [`fetch_intent`]'s exact walk to the entry (`motor::exact_end_arrived`, the motor's own
+///   rule, the route left taken as the feet's distance across: a play has no route; a walk the motor ended farther along a
+///   route than across is planned again from the body, a route of that distance) ([`Begun::Arrived`]): so the fetch never
+///   stands where its walk has ended while its begin test refuses;
+/// - the feet's floor is beside the entry and the straight lines from it to the entry and to the take's first step are each
+///   walked floor by floor ([`walked_line`]): the take walks by keys with no route, and a body beside the entry over a rail or
+///   a ledge (floors joined only by jumps or drops, a crouch-only, walk-marked or side-line link, or walks that bend round the
+///   rail's end) walked its keys into the rail and stalled there (School's pit stair, #3250's bench) ([`Begun::Line`]).
+///
+/// Otherwise the fetch walks on to the entry ([`fetch_intent`]) and says why ([`not_begun`]).
+pub fn fetch_begins(grid: &mapdata::WalkGrid, feet: Vec3, way: &[NodeId], reach_m: f32) -> Result<Begun, NotBegun> {
+    let entry = way[0];
     let at = grid.position(entry);
-    let arrived = feet.distance_xz(at) <= ENTRY_ARRIVE_M && at.y - feet.y <= ARRIVE_BELOW_M && feet.y - at.y <= ARRIVE_ABOVE_M;
-    arrived || begins_from(grid, feet, entry, reach_m)
-}
-
-/// [OB2 pit entry] Whether a body with its feet at `feet` begins a take whose way starts at `entry`: its floor (the nearest,
-/// [`mapdata::WalkGrid::locate`]) is the entry, or lies beside it (within `reach_m` across and 1.5 m up or down: the fetch's
-/// own reach, [`beside_entry`]) with the straight line from it to the entry walked floor by floor over Walk links walked both
-/// ways ([`walked_line`]): the take's first step is that line, by keys with no route. Beside the entry is not enough: a body
-/// beside it over a rail or a ledge (floors joined only by jumps or drops, a crouch-only or walk-marked link, or walks that
-/// bend round the rail's end) walked its keys into the rail and stalled there (School's pit stair, #3250's bench). Such a
-/// body walks on by a route to the entry first (collect's `State::Fetch`, [`fetch_intent`]).
-pub fn begins_from(grid: &mapdata::WalkGrid, feet: Vec3, entry: NodeId, reach_m: f32) -> bool {
-    let Some(here) = grid.locate(feet, 1.5) else {
-        return false;
-    };
-    here == entry || (beside_entry(grid.position(here), grid.position(entry), reach_m) && walked_line(grid, here, entry))
+    let here = grid.locate(feet, 1.5);
+    if here == Some(entry) {
+        return Ok(Begun::OnEntry);
+    }
+    if crate::v026g::bots::motor::exact_end_arrived(feet.distance_xz(at), feet, at, ENTRY_ARRIVE_M) {
+        return Ok(Begun::Arrived);
+    }
+    let here = here.ok_or(NotBegun::NoFloor)?;
+    if !beside_entry(grid.position(here), at, reach_m) {
+        return Err(NotBegun::NotBeside);
+    }
+    walked_line(grid, here, entry).map_err(|at| NotBegun::LineBroken { to: LineTo::Entry, at })?;
+    let first = way[ahead(grid, way, track(grid, way, 0, feet, false), false).0];
+    walked_line(grid, here, first).map_err(|at| NotBegun::LineBroken { to: LineTo::FirstStep(first), at })?;
+    Ok(Begun::Line)
 }
 
 /// How near a point of the line a floor's centre is to stand for it, m: inside its cell (half a 0.25 m cell's diagonal).
@@ -443,8 +490,9 @@ const LINE_STEP_M: f32 = 0.1;
 
 /// [OB2 pit entry] Whether the straight line from floor `from` to floor `to` is walked floor by floor: at each point of the
 /// line, every [`LINE_STEP_M`], the floor under it is the one before or reached from it by a Walk link walked both ways
-/// ([`walked_both_ways`]) to the linked floor nearest the point (and nearer it than the one before); the last is `to`.
-pub fn walked_line(grid: &mapdata::WalkGrid, from: NodeId, to: NodeId) -> bool {
+/// ([`walked_both_ways`]) to the linked floor nearest the point (and nearer it than the one before); the last is `to`. Else
+/// the last floor reached.
+pub fn walked_line(grid: &mapdata::WalkGrid, from: NodeId, to: NodeId) -> Result<(), NodeId> {
     let (a, b) = (grid.position(from), grid.position(to));
     let n = ((a.distance_xz(b) / LINE_STEP_M).ceil() as usize).max(1);
     let mut here = from;
@@ -462,40 +510,80 @@ pub fn walked_line(grid: &mapdata::WalkGrid, from: NodeId, to: NodeId) -> bool {
                 .min_by(|&c, &e| grid.position(c).distance_xz(p).total_cmp(&grid.position(e).distance_xz(p)));
             match next {
                 Some(c) if grid.position(c).distance_xz(p) < d => here = c,
-                _ => return false,
+                _ => return Err(here),
             }
         }
     }
-    here == to
+    if here == to { Ok(()) } else { Err(here) }
 }
 
 /// Whether the straight walk makes the Walk link `a` -> `b` and back: both ways a Walk link any gait walks
 /// ([`mapdata::WalkGrid::link_gait`] `WalkGait::Any`: no step up the walked step's height, no riser's press, not crouched
-/// only), which the grid plans and the client's walk tick walks (not [`mapdata::WalkGrid::walk_marked`]).
+/// only), which the grid plans and the client's walk tick walks on its centre line (not [`mapdata::WalkGrid::walk_marked`],
+/// and not [`mapdata::WalkGrid::walk_lane`]: a link the walk check passed only on a side line, which a body on the centre line
+/// does not walk).
 pub fn walked_both_ways(grid: &mapdata::WalkGrid, a: NodeId, b: NodeId) -> bool {
     let walked = |from: NodeId, to: NodeId| {
-        grid.link_gait(from, to) == Some(mapdata::grid::WalkGait::Any) && grid.plans(from, to) && !grid.walk_marked(from, to)
+        grid.link_gait(from, to) == Some(mapdata::grid::WalkGait::Any)
+            && grid.plans(from, to)
+            && !grid.walk_marked(from, to)
+            && grid.walk_lane(from, to).is_none()
     };
     walked(a, b) && walked(b, a)
 }
 
-/// [OB2 pit entry] The event line of a fetch at its entry `entry` (across) whose body is not on the entry's floor nor one joined
-/// to it by walks ([`begins_from`]): the take is not begun, the fetch routes on to the entry. Once a bot, entry and floor
-/// (`Lines` keyed), not once a tick.
-pub fn not_begun(cx: &Ctx, at: Vec3, entry: NodeId) {
+/// [OB2 pit entry] The event line of a fetch near its take's entry `entry` whose begin test refused (`why`): the take is not
+/// begun, the fetch walks on to the entry. Once a bot, entry and floor (`Lines` keyed), not once a tick.
+pub fn not_begun(cx: &Ctx, at: Vec3, entry: NodeId, why: NotBegun) {
     let grid = &cx.tactics.world.grid;
     let here = grid.locate(cx.me.feet, 1.5);
     let key = (u64::from(entry) << 32) | u64::from(here.unwrap_or(u32::MAX));
+    let e = grid.position(entry);
     let floor = here.map_or("none".to_string(), |h| nav_log::at(grid.position(h)));
+    let why = match why {
+        NotBegun::NoFloor => "no floor under the feet".to_owned(),
+        NotBegun::NotBeside => format!("the floor is {:.2} m across from the entry, past the reach", here.map_or(f32::NAN, |h| grid.position(h).distance_xz(e))),
+        NotBegun::LineBroken { to: LineTo::Entry, at } => {
+            format!("the straight line to the entry is not walked: it breaks after floor {}", nav_log::at(grid.position(at)))
+        }
+        NotBegun::LineBroken { to: LineTo::FirstStep(first), at } => format!(
+            "the straight line to the take's first step {} is not walked: it breaks after floor {}",
+            nav_log::at(grid.position(first)),
+            nav_log::at(grid.position(at))
+        ),
+    };
+    let moved = crate::v026g::bots::path::off_lip(grid, e).map_or(String::new(), |m| format!(" (on a lip: a plain walk's goal is moved to {})", nav_log::at(m)));
     cx.lines.push(
         Kind::ZoneTake,
         Some(key),
         format!(
-            "{PREFIX}zone take battery at {}: not begun: feet {}, floor {floor}, entry {} {:.2} m across: not the entry's floor nor one joined to it by walks, routing to the entry",
+            "{PREFIX}zone take battery at {}: not begun: feet {}, floor {floor}, entry {}{moved} {:.2} m across: {why}; walking on to the entry",
             nav_log::at(at),
             nav_log::at(cx.me.feet),
-            nav_log::at(grid.position(entry)),
-            cx.me.feet.distance_xz(grid.position(entry))
+            nav_log::at(e),
+            cx.me.feet.distance_xz(e)
+        ),
+    );
+}
+
+/// [OB2 pit entry] The event line of a take collect's fetch begins: the feet, the entry and which of [`fetch_begins`]'s tests
+/// began it.
+pub fn begun_by(cx: &Ctx, at: Vec3, entry: NodeId, how: Begun) {
+    let e = cx.tactics.world.grid.position(entry);
+    let how = match how {
+        Begun::OnEntry => "on the entry's floor",
+        Begun::Arrived => "where the walk to the entry ends",
+        Begun::Line => "beside the entry, the straight lines to it and to the first step walked",
+    };
+    cx.lines.push(
+        Kind::ZoneTake,
+        None,
+        format!(
+            "{PREFIX}zone take battery at {}: begun from feet {}, entry {} {:.2} m across: {how}",
+            nav_log::at(at),
+            nav_log::at(cx.me.feet),
+            nav_log::at(e),
+            cx.me.feet.distance_xz(e)
         ),
     );
 }
@@ -857,15 +945,44 @@ mod tests {
         // Across the wall, under 1.5 m off: no Walk link to the entry, not begun (old rule: within 1.5 m across, begun).
         assert!(grid.position(across).distance_xz(grid.position(entry)) < 1.5, "{:?} {:?}", grid.position(across), grid.position(entry));
         assert!(!grid.links(across).any(|(b, _)| b == entry), "no link across the wall");
-        assert!(!begins_from(&grid, grid.position(across), entry, REACH_M), "across the wall");
+        assert!(fetch_begins(&grid, grid.position(across), &[entry], REACH_M).is_err(), "across the wall");
         // On the entry, and on the next floor east of it (a plain Walk both ways): begun.
-        assert!(begins_from(&grid, grid.position(entry), entry, REACH_M), "on the entry");
+        assert!(fetch_begins(&grid, grid.position(entry), &[entry], REACH_M).is_ok(), "on the entry");
         let next = at(x(entry) + grid.cell_size());
         assert!(walked_both_ways(&grid, next, entry));
-        assert!(begins_from(&grid, grid.position(next), entry, REACH_M), "a floor walked to it");
+        assert!(fetch_begins(&grid, grid.position(next), &[entry], REACH_M).is_ok(), "a floor walked to it");
         // Farther on the same side: begun within the fetch's reach, not past it (where the fetch does not ask).
-        assert!(begins_from(&grid, grid.position(at(x(entry) + 5.0 * grid.cell_size())), entry, REACH_M), "five floors off");
-        assert!(!begins_from(&grid, grid.position(at(x(entry) + 7.0 * grid.cell_size())), entry, REACH_M), "seven floors off: past the reach");
+        assert!(fetch_begins(&grid, grid.position(at(x(entry) + 5.0 * grid.cell_size())), &[entry], REACH_M).is_ok(), "five floors off");
+        assert!(fetch_begins(&grid, grid.position(at(x(entry) + 7.0 * grid.cell_size())), &[entry], REACH_M).is_err(), "seven floors off: past the reach");
+    }
+
+    /// [OB2 pit entry] The take's first step heads for the way's floor [`AHEAD_M`] along it, not for the entry: at a way that
+    /// turns round a wall's end (the walled field, `body::tests::walled`: the wall along x = 20 ends at z = 30; the way from the
+    /// entry east of the end goes west round it, then south), a body beside the entry on the wall's east side has a walked line
+    /// to the entry but not to the first step (through the wall): not begun, and the line that broke is the first step's.
+    #[test]
+    fn a_take_does_not_begin_where_its_first_step_goes_through_a_wall() {
+        let grid = crate::v026g::bots::body::tests::walled();
+        let floor = |x: f32, z: f32| grid.locate(Vec3::new(x, 0.0, z), 0.2).unwrap_or_else(|| panic!("a floor at ({x}, {z})"));
+        let (east, west) = (20.625, 19.375);
+        let mut way = vec![floor(east, 30.625)];
+        let mut x = east - 0.25;
+        while x > west - 0.01 {
+            way.push(floor(x, 30.625));
+            x -= 0.25;
+        }
+        let mut z = 30.375;
+        while z > 26.0 {
+            way.push(floor(west, z));
+            z -= 0.25;
+        }
+        let feet = grid.position(floor(east, 29.375));
+        let entry = way[0];
+        assert!(walked_line(&grid, floor(east, 29.375), entry).is_ok(), "the line to the entry is walked");
+        let got = fetch_begins(&grid, feet, &way, REACH_M);
+        assert!(matches!(got, Err(NotBegun::LineBroken { to: LineTo::FirstStep(_), .. })), "{got:?}");
+        // On the entry: begun (the take starts on its way).
+        assert_eq!(fetch_begins(&grid, grid.position(entry), &way, REACH_M), Ok(Begun::OnEntry));
     }
 
     /// [OB2] The tactics of the real map `project` as a match has them: the bench's grid (its cache, `SRP_BENCH_GRID_CACHE`),
@@ -978,7 +1095,7 @@ mod tests {
                 checked += 1;
                 let feet = grid.position(cut);
                 eprintln!("team {team} battery {battery:?}: entry {entry:?}, cut-off floor {feet:?} {:.2} m across", feet.distance_xz(entry));
-                assert!(!begins_from(grid, feet, entry_node, REACH_M), "team {team}: the cut-off floor is not joined to the entry");
+                assert!(fetch_begins(grid, feet, &[entry_node], REACH_M).is_err(), "team {team}: the cut-off floor is not joined to the entry");
                 // From the cut-off floor: still fetching, by a route to the entry (not the take's straight walk).
                 s.bot(0, team, feet);
                 let mut rng = Rng::new(1);
@@ -1047,19 +1164,26 @@ mod tests {
                     }
                 }
                 let (mut cut_entries, mut old_n, mut new_n, mut routed_n, mut cut_n) = (0, 0, 0, 0, 0);
+                let (mut lip_n, mut moved_max) = (0, 0.0f32);
                 for &entry in &entries {
                     let e = grid.position(entry);
+                    // [OB2 pit entry] An entry on or near a lip: a plain walk's goal there is moved inward (`path::off_lip`).
+                    if let Some(m) = crate::v026g::bots::path::off_lip(grid, e) {
+                        lip_n += 1;
+                        moved_max = moved_max.max(m.distance_xz(e));
+                        println!("  {project} entry {} on or near a lip: a plain walk's goal moved {:.2} m to {}", nav_log::at(e), m.distance_xz(e), nav_log::at(m));
+                    }
                     let (disc, walked) = old_disc(grid, entry);
                     let cut: Vec<NodeId> = disc.iter().copied().filter(|f| !walked.contains(f)).collect();
-                    let begins = disc.iter().filter(|&&f| begins_from(grid, grid.position(f), entry, REACH_M)).count();
+                    let begins = disc.iter().filter(|&&f| fetch_begins(grid, grid.position(f), &[entry], REACH_M).is_ok()).count();
                     old_n += disc.len();
                     new_n += begins;
-                    routed_n += disc.iter().filter(|&&f| walked.contains(&f) && !begins_from(grid, grid.position(f), entry, REACH_M)).count();
+                    routed_n += disc.iter().filter(|&&f| walked.contains(&f) && fetch_begins(grid, grid.position(f), &[entry], REACH_M).is_err()).count();
                     cut_n += cut.len();
                     if !cut.is_empty() {
                         cut_entries += 1;
                         let nearest = cut.iter().map(|&f| grid.position(f).distance_xz(e)).fold(f32::INFINITY, f32::min);
-                        let cut_begun = cut.iter().filter(|&&f| begins_from(grid, grid.position(f), entry, REACH_M)).count();
+                        let cut_begun = cut.iter().filter(|&&f| fetch_begins(grid, grid.position(f), &[entry], REACH_M).is_ok()).count();
                         println!(
                             "  {project} entry {}: {} floors in the old rule's disc, {} cut off (nearest {nearest:.2} m across), of them begun by the new rule {cut_begun}",
                             nav_log::at(e),
@@ -1069,7 +1193,7 @@ mod tests {
                     }
                 }
                 println!(
-                    "MAP {project}: entries {}, reached across a rail (a cut-off floor in the old disc) {cut_entries}; floors in the old disc {old_n}: begun now {new_n}, routed on {routed_n}, cut off {cut_n}",
+                    "MAP {project}: entries {}, reached across a rail (a cut-off floor in the old disc) {cut_entries}; floors in the old disc {old_n}: begun now {new_n}, routed on {routed_n}, cut off {cut_n}; on or near a lip {lip_n} (goal moved up to {moved_max:.2} m)",
                     entries.len()
                 );
                 all_entries += entries.len();
