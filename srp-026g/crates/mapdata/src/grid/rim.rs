@@ -1489,25 +1489,6 @@ impl WalkGrid {
         (before.on_ground && last.on_ground && !steps.iter().any(|f| f.in_jump)).then(|| self.floor_under(last.feet)).flatten()
     }
 
-    /// [bot traps, ledge line-up] The press up the low riser `a` -> `b` (way `d`) that [`Self::fly_risers`] would fly for a riser
-    /// ([`Self::best_press`] over the gap leads, landing on the top: [`Self::riser_lands_on`]), for [`super::walk_gait`]; None when no
-    /// press lands.
-    /// [body physics S6c] `reach`: the farthest any step of its flights went from the take-off (the memo window's check).
-    pub(super) fn walk_gait_press(&self, world: &Collision, s: &Settings, a: NodeId, b: NodeId, d: usize, reach: &std::cell::Cell<f32>) -> Option<Riser> {
-        let (di, dk) = DIRS[d];
-        let l = ((di * di + dk * dk) as f32).sqrt();
-        let kits = Kits { body: jump::WALK_CAP_MS, fastest: self.body.fastest_walk_cap };
-        let takeoff = self.position(a);
-        let lands = |st: &[FlightStep]| {
-            for f in st {
-                reach.set(reach.get().max(f.feet.distance_xz(takeoff)));
-            }
-            self.riser_lands_on(st, b)
-        };
-        let p = self.best_press(world, s, a, b, (di as f32 / l, dk as f32 / l), &gap_leads(), lands, kits, self.fall_ground());
-        p.made.first().map(|m| Riser::Pressed { press: m.press, share: m.share })
-    }
-
     /// [A385 rule (d)] The risers' presses ([`Riser`]): every Walk link rising [`super::Body::walked_step`] or more, flown over the rim jumps' presses ([`Self::best_press`], landing on the
     /// riser's top, [`Self::riser_lands_on`]) into `wide.riser`, sorted; `stats` counts them.
     pub(super) fn fly_risers(&self, wide: &mut Wide, world: &Collision, s: &Settings, stats: &mut RimStats, memo: &mut Memo) {
@@ -1777,7 +1758,7 @@ fn rim_line_job(ctx: &RimLineCtx<'_>, item: &RimLineItem) -> RimLineOut {
 }
 
 /// The unit vector of direction `d` ([`DIRS`]) on the ground, as `fly_rim_todo`'s `way`.
-fn rim_way(d: usize) -> (f32, f32) {
+pub(super) fn rim_way(d: usize) -> (f32, f32) {
     let (di, dk) = DIRS[d];
     let l = ((di * di + dk * dk) as f32).sqrt();
     (di as f32 / l, dk as f32 / l)
