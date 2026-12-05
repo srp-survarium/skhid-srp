@@ -60,13 +60,17 @@
 #   - The first build on a machine is a full build: the memo is local. It
 #     can be copied from another machine, a folder per world (the bench's
 #     <grid cache>/memo/ is laid out the same; about 14 GB for 16 maps).
-#   - What moves every job of a map (a full build, memo or not): its walker
-#     triangles, the map file (the game's shapes are built from it), and the
-#     body's every field but the fastest walk cap (the tuning's grid
-#     switches and values). A change of the fastest walk cap alone (the
-#     server data's fastest bot) runs only the jobs that read it (the rim
-#     jumps' .fast sites, walk.gait); a rule change runs only the sites
-#     whose source it reaches (each site's key has its own source digest).
+#   - What moves every job of a map (a full build, memo or not): its play
+#     area, seeds or spawns, the controller's settings, and a body field
+#     every site reads (radius, step, heights). Each job's key holds the
+#     floors and the world's faces and parts in its own box, and the body
+#     fields its site's code names: a change of the fastest walk cap alone
+#     (the server data's fastest bot) runs only the jobs that read it (the
+#     .fast sites, walk.gait); a grid switch only the sites that name it; a
+#     rule change only the sites whose source it reaches; a prop changed in
+#     place only the jobs whose box holds it (one added, removed or moved can
+#     reorder the faces of some far boxes too). A job whose world queries
+#     leave its box is never stored: it runs in every build ("escaped").
 #   - Each map prints "<map> memo: H of N jobs taken, M run, V run again and
 #     equal, E errors (<folder>)" and a line a site. Errors (a stored result
 #     that did not read back) are run again, never taken.
