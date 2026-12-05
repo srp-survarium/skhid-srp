@@ -483,15 +483,12 @@ fn live_wedges_ladder_keys() {
                     tactics.drop_free_step(feet, reach)
                 );
             }
-            for keys in [key::FORWARD, key::FORWARD | key::LEFT, key::FORWARD | key::RIGHT] {
-                let way = super::unstick_step(keys, yaw);
-                println!(
-                    "    hop {} {keys:#x}: zone free {}, lands {}",
-                    stuck::hop_word(keys),
-                    tactics.zone_free_step(feet, feet + way * stuck::HOP_REACH_M, 0),
-                    stuck::hop_lands(grid, feet, way)
-                );
-            }
+            let way = super::unstick_step(stuck::HOP_KEYS, yaw);
+            println!(
+                "    hop forward: zone free {}, lands {}",
+                tactics.zone_free_step(feet, feet + way * stuck::HOP_REACH_M, 0),
+                stuck::hop_lands(grid, feet, way)
+            );
         }
     }
 }

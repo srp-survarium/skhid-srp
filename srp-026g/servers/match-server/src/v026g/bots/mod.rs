@@ -2957,8 +2957,8 @@ impl Bots {
                 }
             }
             // [NV1] A hop at the hop's step, or at any step whose escape keys found no floor under their way (the live wedges of
-            // 2026-12-04: FORWARD alone through every step, no key of the ladder sent, `Bot::arm_unstick`): the first way of
-            // `Stuck::hops` whose jump lands on floor the grid knows (`stuck::hop_lands`, no hop off a lip) and steps into no zone
+            // 2026-12-04: FORWARD alone through every step, no key of the ladder sent, `Bot::arm_unstick`): a jump straight
+            // forward (`stuck::HOP_KEYS`) where it lands on floor the grid knows (`stuck::hop_lands`, no hop off a lip) and steps into no zone
             // that is on. The jump only where the client takes it (`jump`); the hold's keys pass the lip guard after the jump's
             // tick (`drive::unstick_replay_at`).
             let hop = match (self.tactics.as_ref(), yaw) {
@@ -2968,11 +2968,10 @@ impl Bots {
                         && dropped.is_none()
                         && (recovery == Recovery::Hop || escape == 0) =>
                 {
-                    bot.stuck.hops(side, other).into_iter().find(|&keys| {
-                        let way = unstick_step(keys, yaw);
-                        tactics.zone_free_step(feet, feet + way * stuck::HOP_REACH_M, time)
-                            && stuck::hop_lands(&tactics.world.grid, feet, way)
-                    })
+                    let way = unstick_step(stuck::HOP_KEYS, yaw);
+                    (tactics.zone_free_step(feet, feet + way * stuck::HOP_REACH_M, time)
+                        && stuck::hop_lands(&tactics.world.grid, feet, way))
+                    .then_some(stuck::HOP_KEYS)
                 }
                 _ => None,
             };
@@ -2983,8 +2982,7 @@ impl Bots {
                     &mut notes,
                     time,
                     format!(
-                        "unstick: hop {} (keys {keys:#x}): {}",
-                        stuck::hop_word(hop),
+                        "unstick: hop forward (keys {keys:#x}): {}",
                         if escape == 0 { "no escape had a floor under its way" } else { "the hop's step" }
                     ),
                 );
