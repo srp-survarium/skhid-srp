@@ -2087,10 +2087,13 @@ pub(super) fn decide(
                 bot.features.memory.failed_stands.retain(|f| f.until > now);
                 bot.features.memory.failed_stands.push(failed);
                 bot.note(notes, now, failed.note());
-                // [take.team_memory] The team knows the stand too.
-                let rule = tuning.take.team_memory;
-                plays::collect::take_counts::count(plays::collect::take_counts::Count::TeamStandShared);
-                state.knowledge.takes.stand_failed(failed, now, (rule.keep_s.get() * 1000.0) as u32);
+                // [take.team_memory] The team knows the stand too, unless it was left for this bot's own view
+                // ([take.press_on_meet] `StandFail::shared`).
+                if failed.why.shared() {
+                    let rule = tuning.take.team_memory;
+                    plays::collect::take_counts::count(plays::collect::take_counts::Count::TeamStandShared);
+                    state.knowledge.takes.stand_failed(failed, now, (rule.keep_s.get() * 1000.0) as u32);
+                }
             }
             #[cfg(test)]
             if !bot.intent_is_current() {

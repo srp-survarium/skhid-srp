@@ -1150,6 +1150,8 @@ impl Bot {
         }
         self.assignment = None;
         self.held_choke = None;
+        // [take.press_on_meet] The play's presses end with it.
+        self.use_pressed = None;
         self.end_route(RouteEnd::EndPlay, now);
         self.set_intent(Intent::stay());
     }

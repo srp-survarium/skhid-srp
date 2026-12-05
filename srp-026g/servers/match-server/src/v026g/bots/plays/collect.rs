@@ -211,6 +211,17 @@ pub enum StandFail {
     /// [take.world_stand] The latest world put the body this far off the stand across and up (+) or down (-), metres: the
     /// body cannot hold the stand (A281: lifted onto a root beside a one-cell slot).
     WorldOff { across_m: f32, up_m: f32 },
+    /// [take.press_on_meet] No press there in `SETTLE_MS`: its view ray never met the box and its view never settled on it (as
+    /// [`Self::NoTake`], the view at the end). This bot's own view (a body forced to crouch by broken legs never settles): kept
+    /// for it alone, never the team's ([`Self::shared`]).
+    NoPress { ray_m: f32, down: f32, off: f32 },
+}
+
+impl StandFail {
+    /// Whether the team keeps the stand too (`TeamTakes::stand_failed`): not for a stand left only for this bot's own view.
+    pub fn shared(&self) -> bool {
+        !matches!(self, Self::NoPress { .. })
+    }
 }
 
 /// How a take of a battery failed, for the team's memory ([`TeamTakes`]): each is one failed play (A394).
@@ -355,6 +366,16 @@ impl FailedStand {
                 stance,
                 across_m,
                 up_m,
+            ),
+            StandFail::NoPress { ray_m, down, off } => format!(
+                "left a stand {:.1} m off battery {} ({}) with no press: its view ray met no box and its view did not settle in {} ms, the view {:.1} deg off it, its use's ray {:.2} m to it, {:.0} deg down (its own)",
+                self.feet.distance_xz(self.at),
+                self.battery,
+                stance,
+                SETTLE_MS,
+                off.to_degrees(),
+                ray_m,
+                down.to_degrees(),
             ),
         }
     }
@@ -647,11 +668,14 @@ pub mod take_counts {
         TakenPresses,
         /// ... and its time from the play's start to the carry seen, ms (summed) ...
         TakenMs,
-        /// ... and a stand given up with no press from it in `SETTLE_MS`: the view ray met no box there.
+        /// ... and a stand given up with no press from it in `SETTLE_MS`: the view ray met no box there ...
         StandNoMeet,
+        /// ... and a try at a stand begun by the drive's press on the view ray, or by the take's own press with the view settled.
+        TryByRay,
+        TryByAim,
     }
 
-    pub const ALL: usize = 33;
+    pub const ALL: usize = 35;
 
     /// The names of the counts, in order, for the bench's line.
     pub const NAMES: [&str; ALL] = [
@@ -688,6 +712,8 @@ pub mod take_counts {
         "taken_presses",
         "taken_ms",
         "stand_no_meet",
+        "try_by_ray",
+        "try_by_aim",
     ];
 
     #[cfg(test)]
@@ -4129,6 +4155,8 @@ fn take(state: &mut State, target: TargetRef, cx: &Ctx) -> Step {
         FirstPress::Stands { .. } => {}
     }
     let mut failed = None;
+    // [take.press_on_meet] The stand is left with no press there ([`StandFail::NoPress`]).
+    let mut no_press = false;
     let target_stand = cx.stand_to_take(at);
     // The first stand: where it stopped, if a use reaches from there.
     if stand.is_none() && tried.is_empty() {
@@ -4263,11 +4291,24 @@ fn take(state: &mut State, target: TargetRef, cx: &Ctx) -> Step {
                 if let Some(presses) = presses_at(cx, at).filter(|p| p.last >= waits_from) {
                     *tries += 1;
                     *last_use = presses.last;
+                    take_counts::count(take_counts::Count::TryByRay);
+                    log::debug!(
+                        "take: battery {battery}: try {tries} at the stand {:?} begun by the drive's press on its view ray at {} ms ({} presses so far)",
+                        s.feet,
+                        presses.last,
+                        presses.count
+                    );
                     return Step::Continue(intent);
                 }
                 if settled(cx, s, aim_now) {
                     *tries += 1;
                     *last_use = cx.now;
+                    take_counts::count(take_counts::Count::TryByAim);
+                    log::debug!(
+                        "take: battery {battery}: try {tries} at the stand {:?} begun by its own press, the view settled on the aim at {} ms",
+                        s.feet,
+                        cx.now
+                    );
                     return Step::Continue(intent.pressing(key::USE));
                 }
                 if cx.now < waits_from + SETTLE_MS {
@@ -4275,6 +4316,7 @@ fn take(state: &mut State, target: TargetRef, cx: &Ctx) -> Step {
                 }
                 take_counts::count(take_counts::Count::StandNoMeet);
                 log::debug!("take: battery {battery}: no press from the stand at {:?} in {SETTLE_MS} ms: the view ray does not meet it", s.feet);
+                no_press = true;
                 *tries = per_stand;
             }
             // Its uses spent there: kept, and another stand.
@@ -4283,19 +4325,15 @@ fn take(state: &mut State, target: TargetRef, cx: &Ctx) -> Step {
             let [fx, fz] = crate::v026g::bots::kin::forward(cx.me.yaw);
             let (sin, cos) = cx.me.pitch.sin_cos();
             let looking = Vec3::new(fx * cos, sin, fz * cos);
+            let (ray_m, down, off) =
+                (to.length(), (-to.y).atan2(to.x.hypot(to.z)), (looking.dot(to) / to.length().max(1e-3)).clamp(-1.0, 1.0).acos());
             failed = Some(FailedStand {
                 battery,
                 at,
                 feet: s.feet,
                 crouch: s.crouch,
                 until: cx.now + FAILED_KEEP_MS,
-                why: StandFail::NoTake {
-                    ray_m: to.length(),
-                    down: (-to.y).atan2(to.x.hypot(to.z)),
-                    off: (looking.dot(to) / to.length().max(1e-3))
-                        .clamp(-1.0, 1.0)
-                        .acos(),
-                },
+                why: if no_press { StandFail::NoPress { ray_m, down, off } } else { StandFail::NoTake { ray_m, down, off } },
             });
             tried.push(s);
             *stand = None;
@@ -7435,6 +7473,7 @@ mod tests {
             (failed.battery, failed.feet, failed.crouch),
             (0, first.feet, first.crouch)
         );
+        assert!(matches!(failed.why, StandFail::NoTake { .. }) && failed.why.shared(), "presses that took nothing: the team's too");
         let State::Take {
             stand: Some(second),
             ..
@@ -7482,6 +7521,9 @@ mod tests {
         assert_eq!(intent.press & key::USE, 0, "no timed press");
         let failed = intent.failed_stand.expect("the stand is given up and kept");
         assert_eq!((failed.battery, failed.feet), (0, feet));
+        // Its own view's failure: kept for this bot, not the team's (`think` shares only `StandFail::shared`).
+        assert!(matches!(failed.why, StandFail::NoPress { .. }) && !failed.why.shared(), "{failed:?}");
+        assert!(failed.note().contains("with no press"), "{}", failed.note());
     }
 
     /// [take.team_memory] [A394] A battery's takes in the team's memory: two failed plays at one place set it aside for the
