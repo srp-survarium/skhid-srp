@@ -7517,7 +7517,7 @@ pub(super) mod tests {
             panic!("a search")
         };
         // With less than a poll's floors left, a pit not worked out yet waits for the next poll: none worked out now.
-        let mut few = super::carrier_ahead::POPS_A_POLL - 1;
+        let mut few = crate::v026g::bots::carrier_ahead::POPS_A_POLL - 1;
         assert!(ahead.carrier_search_step(key, &mut search, &mut few).is_none());
         assert_eq!(few, 0);
         assert!(ahead.carrier_start_known(key).is_none(), "no pit worked out");
