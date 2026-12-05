@@ -451,7 +451,7 @@ bot_maps_built_check() {
 fastest_band_warning() {
     local line
     line=$(grep -m1 -o 'WARNING: fastest bot movement level.*OUTSIDE the band[^;]*' "$1" 2>/dev/null) || return 0
-    say "${line/WARNING: /WARNING  the server data's }"
+    say "WARNING  the server data's ${line#WARNING: }"
 }
 
 # [--no-bot-data] The offered maps (the bots' data list's .mapdata rows) whose

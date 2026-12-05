@@ -1564,11 +1564,11 @@ check "build-bot-maps: reuses the previous mapdata/built" test "$(tail -n 1 "$T/
 check "build-bot-maps: ... says so" has "$out" "reusing the files of $T/rb-data/mapdata/built whose names this build asks for"
 check "build-bot-maps: ... map a's 3 taken, map b's 3 built (its key moved)" has "$out" "reuse: 3 file(s) taken and read back, 3 built"
 check "build-bot-maps: ... the new folder holds the 6 asked names, not the old key's file" \
-    test "$(ls "$T/rb-data/mapdata/built" | sort | sed 's|^|mapdata/built/|')" = "$(rb_built_rows)"
+    test "$(find "$T/rb-data/mapdata/built" -mindepth 1 -printf 'mapdata/built/%f\n' | sort)" = "$(rb_built_rows)"
 check "build-bot-maps: ... the list keeps map a's rows, drops map b's old ones" \
     test "$(comm -12 <(printf '%s\n' "$first") <(rb_built_rows) | wc -l)" = 3
 aside=$(find "$T/rb-data/mapdata" -maxdepth 1 -name 'built.2*' | head -n 1)
-check "build-bot-maps: ... the previous folder moved aside whole (nothing deleted)" test "$(ls "$aside" | wc -l)" = 7
+check "build-bot-maps: ... the previous folder moved aside whole (nothing deleted)" test "$(find "$aside" -mindepth 1 | wc -l)" = 7
 sleep 1
 out=$(SRP_BUILD_MAPS_REUSE='' rb_build) || fail "build-bot-maps SRP_BUILD_MAPS_REUSE='': $out"
 check "build-bot-maps: SRP_BUILD_MAPS_REUSE empty: every file built" has "$out" "reuse: 0 file(s) taken and read back, 6 built"
