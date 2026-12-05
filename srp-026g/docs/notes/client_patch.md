@@ -5867,3 +5867,9 @@ halves other floats each time), each value given against this CPU's x87 (`fld dw
 the default build and the original exe on 20000 angle triples, 0 differ (2.52 M instructions
 original, 8.44 M patched; 8.44 M is 422 a quaternion where patch 136's six entries took 669), and
 patch 136's other sites as before.
+
+**Measured** (the replay of match 4424, three runs of main and two with the patch, interleaved, a loaded
+host): the Euler trig under the poses (trig::wave and the crate's code, the six entries, quaternion's own
+code; with the patch its code) 6.4/6.4/6.2 % of the simulation thread's CPU samples against 4.8/4.4 %
+(the axis-angle sine, cosine and atan2 in both). The world hashes of a `-dump_hashes` replay (hdiff.py)
+against main: 3330 ticks from the same keyframe, all nonzero, 0 differ.
