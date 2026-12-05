@@ -30,6 +30,9 @@ const DEEPEST_MS: u32 = 400;
 enum Switch {
     Unread,
     Off,
+    /// No rollback forced, but a missed key frame taken (`SKHID_FORCED_ROLLBACK=0`): the plain run
+    /// a forced one is compared with, on the same key frames.
+    KeyFrames,
     /// Each frame's depth in 1..=ticks ticks.
     On { ticks: u32 },
 }
@@ -39,6 +42,7 @@ static SWITCH: GameCell<Switch> = GameCell::new(Switch::Unread);
 fn parse(value: Option<&[u8]>) -> Switch {
     let ms = value.and_then(|v| core::str::from_utf8(v).ok()).and_then(|v| v.trim().parse::<u32>().ok());
     match ms {
+        Some(0) => Switch::KeyFrames,
         Some(ms) if ms >= TICK_MS => Switch::On { ticks: ms.min(DEEPEST_MS) / TICK_MS },
         _ => Switch::Off,
     }
@@ -50,6 +54,9 @@ fn switch(thread: &Thread) -> Switch {
             let mut value = [0u8; 8];
             let read = parse(environment(thread, VARIABLE, &mut value));
             SWITCH.set(thread, read);
+            if read == Switch::KeyFrames {
+                line(&[Text("forced rollback: none, key frames taken (SKHID_FORCED_ROLLBACK=0)")]);
+            }
             if let Switch::On { ticks } = read {
                 line(&[Text("forced rollback: on (SKHID_FORCED_ROLLBACK), depth 50 to "), Dec(ticks * TICK_MS),
                        Text(" ms each frame")]);
@@ -86,7 +93,7 @@ pub fn on_read_until(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// frames are longer, and a replay that misses a key frame runs on from its own world, another
 /// match than the recording's, until the game gives the key frame up 10 s later.
 pub fn on_seek_due(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Switch::On { .. } = switch(ctx.thread()) {
+    if let Switch::On { .. } | Switch::KeyFrames = switch(ctx.thread()) {
         KeyFrameTest::at(ctx).take_missed(ctx);
     }
     Flow::Continue
@@ -101,6 +108,7 @@ mod tests {
         assert_eq!(parse(None), Switch::Off);
         assert_eq!(parse(Some(b"off")), Switch::Off);
         assert_eq!(parse(Some(b"20")), Switch::Off);
+        assert_eq!(parse(Some(b"0")), Switch::KeyFrames);
         assert_eq!(parse(Some(b"50")), Switch::On { ticks: 1 });
         assert_eq!(parse(Some(b"275")), Switch::On { ticks: 5 });
         assert_eq!(parse(Some(b"9000")), Switch::On { ticks: 8 });

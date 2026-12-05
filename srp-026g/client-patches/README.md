@@ -8155,7 +8155,7 @@ Nothing a match computes. Not run on Windows, not played.
 ## Forced rollbacks in a replay (patch 292, unreleased)
 
 A diagnostic, never players': off by default, its one hook tests a cell. With
-`SKHID_FORCED_ROLLBACK=<ms>` (50 to 400), each frame of a replay reads the replay's records only up
+`SKHID_FORCED_ROLLBACK=<ms>` (50 to 400; 0: none forced, key frames still taken, the plain run to compare with), each frame of a replay reads the replay's records only up
 to a depth below the game's own bound, drawn anew each frame in 50..=ms (`replay.read_until`
 0x1EDF11, read_replay_to's `(frame time / 50 + 1) * 50`). The later records are applied a frame
 later, in the past, through the game's own late-input path (change_input → insert_impl 0x2D1100
