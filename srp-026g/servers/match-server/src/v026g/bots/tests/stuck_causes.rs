@@ -483,7 +483,7 @@ fn live_wedges_ladder_keys() {
                     tactics.drop_free_step(feet, reach)
                 );
             }
-            for keys in [key::FORWARD, key::LEFT, key::RIGHT, key::BACK | key::LEFT, key::BACK | key::RIGHT] {
+            for keys in [key::FORWARD, key::FORWARD | key::LEFT, key::FORWARD | key::RIGHT] {
                 let way = super::unstick_step(keys, yaw);
                 println!(
                     "    hop {} {keys:#x}: zone free {}, lands {}",

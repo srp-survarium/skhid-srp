@@ -30,8 +30,8 @@
 //!    the same route planned again from there;
 //! 2. [`Recovery::Sidestep`]: a jump and a longer step to a side, and
 //!    another goal;
-//! 3. [`Recovery::Hop`]: a jump forward, else to a side,
-//!    else back and to a side ([`Stuck::hops`], [`hop_lands`]), and the
+//! 3. [`Recovery::Hop`]: a jump forward, else forward and to a side
+//!    ([`Stuck::hops`], [`hop_lands`]), and the
 //!    route planned again;
 //! 4. [`Recovery::GiveUp`]: a step back and to a side (each time again
 //!    there the other way round: [`Stuck::escape`]), it stands and looks
@@ -788,10 +788,11 @@ impl Stuck {
     }
 
     /// [NV1] The move keys of a hop at the spot it was just caught at ([`Self::walking_in`]), in the order they are tried: forward,
-    /// to `side`, to `other`, then back and to each side, a human's jump out of a wedge; each hop made there
-    /// ([`Self::hopped`]) starts the next one a way on, so a hop that did not free the body is not the first tried again.
-    pub fn hops(&self, side: u32, other: u32) -> [u32; 5] {
-        let order = [key::FORWARD, side, other, key::BACK | side, key::BACK | other];
+    /// forward and to `side`, forward and to `other`, a human's jump out of a wedge (a jump keeps its forward key: none goes
+    /// back or only to a side); each hop made there ([`Self::hopped`]) starts the next one a way on, so a hop that did not free
+    /// the body is not the first tried again.
+    pub fn hops(&self, side: u32, other: u32) -> [u32; 3] {
+        let order = [key::FORWARD, key::FORWARD | side, key::FORWARD | other];
         std::array::from_fn(|k| order[(self.last_hops as usize + k) % order.len()])
     }
 
@@ -1486,12 +1487,10 @@ pub fn unstick_keys(recovery: Recovery, ledge: bool, escape: u32, hop: Option<u3
 
 /// [NV1] A hop's move keys as the trace names them ([`Stuck::hops`]).
 pub fn hop_word(keys: u32) -> &'static str {
-    match (keys & key::BACK != 0, keys & key::LEFT != 0, keys & key::RIGHT != 0) {
-        (false, false, false) => "forward",
-        (false, true, _) => "left",
-        (false, false, true) => "right",
-        (true, true, _) => "back-left",
-        (true, false, _) => "back-right",
+    match (keys & key::LEFT != 0, keys & key::RIGHT != 0) {
+        (false, false) => "forward",
+        (true, _) => "forward-left",
+        (false, true) => "forward-right",
     }
 }
 
@@ -2627,8 +2626,8 @@ mod tests {
     #[test]
     fn the_hops_step_jumps_and_a_step_with_no_escape_hops_rather_than_press_nothing() {
         let escape = key::BACK | key::LEFT;
-        let hop = Some(key::RIGHT);
-        assert_eq!(unstick_keys(Recovery::Hop, false, escape, hop), key::RIGHT | key::JUMP);
+        let hop = Some(key::FORWARD | key::RIGHT);
+        assert_eq!(unstick_keys(Recovery::Hop, false, escape, hop), key::FORWARD | key::RIGHT | key::JUMP);
         assert_eq!(unstick_keys(Recovery::Hop, false, escape, None), escape);
         for recovery in [Recovery::BackOff, Recovery::Sidestep, Recovery::GiveUp] {
             assert_eq!(unstick_keys(recovery, false, escape, hop), escape, "{recovery:?}: its escape keys first");
@@ -2639,8 +2638,8 @@ mod tests {
         assert_eq!(unstick_keys(Recovery::BackOff, true, 0, hop), key::FORWARD | key::JUMP);
     }
 
-    /// [NV1] Each hop at a spot starts the next one a way on: forward, to the side, to the other side, back and to each side;
-    /// another spot starts at forward again.
+    /// [NV1] Each hop at a spot starts the next one a way on: forward, forward and to the side, forward and to the other side;
+    /// another spot starts at forward again. No hop goes back or only to a side.
     #[test]
     fn each_hop_at_a_spot_tries_the_next_way_first() {
         let rule = UnstickTuning::default();
@@ -2648,7 +2647,7 @@ mod tests {
         let mut stuck = Stuck::default();
         let mut firsts = Vec::new();
         let mut time = 0;
-        for _ in 0..6 {
+        for _ in 0..4 {
             assert_eq!(walk_in(&mut stuck, time, spot, &rule), None);
             time += STUCK_AFTER_MS;
             assert!(walk_in(&mut stuck, time, spot, &rule).is_some());
@@ -2659,14 +2658,15 @@ mod tests {
         }
         assert_eq!(
             firsts,
-            [key::FORWARD, key::LEFT, key::RIGHT, key::BACK | key::LEFT, key::BACK | key::RIGHT, key::FORWARD]
+            [key::FORWARD, key::FORWARD | key::LEFT, key::FORWARD | key::RIGHT, key::FORWARD]
         );
         let elsewhere = Vec3::new(30.0, 0.0, 10.0);
         assert_eq!(walk_in(&mut stuck, time, elsewhere, &rule), None);
         assert!(walk_in(&mut stuck, time + STUCK_AFTER_MS, elsewhere, &rule).is_some());
-        assert_eq!(stuck.hops(key::LEFT, key::RIGHT), [key::FORWARD, key::LEFT, key::RIGHT, key::BACK | key::LEFT, key::BACK | key::RIGHT]);
+        assert_eq!(stuck.hops(key::LEFT, key::RIGHT), [key::FORWARD, key::FORWARD | key::LEFT, key::FORWARD | key::RIGHT]);
+        assert!(stuck.hops(key::RIGHT, key::LEFT).iter().all(|&keys| keys & key::FORWARD != 0 && keys & key::BACK == 0));
         assert_eq!(hop_word(key::FORWARD), "forward");
-        assert_eq!(hop_word(key::BACK | key::RIGHT), "back-right");
+        assert_eq!(hop_word(key::FORWARD | key::RIGHT), "forward-right");
     }
 
     /// [NV1] The third catch at a spot is the hop's step and the road to hopeless is as long as before (five catches: BackOff,
