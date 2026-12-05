@@ -1561,10 +1561,14 @@ impl PoolsHit {
         self.pool(pool).map_or(0.0, |(_, lost)| lost)
     }
 
-    /// Whether a hit on a box that feeds `pool` shows there: the pool lost, or it was empty already (a broken limb, which a
-    /// hit takes nothing more from).
-    fn shows(&self, pool: &str) -> bool {
-        self.pool(pool).is_some_and(|(before, lost)| lost > 0.0 || before <= super::pools::LIMB_BROKEN)
+    /// Whether `pool` lost.
+    fn took_from(&self, pool: &str) -> bool {
+        self.lost(pool) > 0.0
+    }
+
+    /// Whether `pool` was empty already (a broken limb, which a hit takes nothing more from).
+    fn was_empty(&self, pool: &str) -> bool {
+        self.pool(pool).is_some_and(|(before, _)| before <= super::pools::LIMB_BROKEN)
     }
 }
 
@@ -1620,7 +1624,7 @@ impl EnemyShot {
 
     /// The share of his whole shot, `d` m off, that a hit took from the bot's pools (`hit`), its `ranged` armour on a box
     /// being `armour(box)`. Each hit box of the body data the hit shows on (its own pool, one that not every box feeds,
-    /// lost or was empty: the torso's body pool, the head's, a leg's, a hand's) weighs it: the most any pool it feeds lost
+    /// lost, or, when none of them lost, was empty: the torso's body pool, the head's, a leg's, a hand's) weighs it: the most any pool it feeds lost
     /// over that pool's part of his whole shot on the box (the coefficient times [`Self::full_on`] through the box's
     /// armour). The pain, which every box feeds, holds what an own pool emptied before the shot ended (a leg's 0.5) and
     /// sums a blast's pellets on other boxes; its coefficient is the largest of the boxes that share the box's own pool
@@ -1649,8 +1653,14 @@ impl EnemyShot {
         };
         // The boxes that share an own pool with `part` (itself among them): which of them was hit is not told apart.
         let group = |part: &BodyPart| boxes().filter(|other| fed(part).any(|(p, _)| own(other, p))).collect::<Vec<_>>();
+        // A box shows the hit when its own pool lost; only when no box's own pool lost (the hit took the pain alone), a box
+        // whose own pool was empty already (a broken limb) may have been the one hit. Taken alongside a pool that lost, a
+        // broken limb's box would weigh the pain through its smaller coefficient (a leg's 0.9 against the torso's 1) and lift
+        // the share by up to a ninth.
+        let any_lost = boxes().any(|part| fed(part).any(|(pool, _)| !shared(pool) && hit.took_from(pool)));
+        let shows = |pool: &str| if any_lost { hit.took_from(pool) } else { hit.was_empty(pool) };
         boxes()
-            .filter(|part| fed(part).any(|(pool, _)| !shared(pool) && hit.shows(pool)))
+            .filter(|part| fed(part).any(|(pool, _)| !shared(pool) && shows(pool)))
             .filter_map(|part| {
                 let full = group(part).iter().map(|other| self.full_on(d, armour(&other.name))).fold(0.0, f32::max);
                 (full > 0.0).then(|| {
@@ -3778,6 +3788,9 @@ pub struct Reflex {
     hit_by: Option<HitBy>,
     /// [FT1] No break of sight for the outranged rule before this think, ms ([`OUTRANGED_AGAIN_MS`]).
     next_outranged: u32,
+    /// [FT1] When it last noted keeping its way on the objective though outranged (the note's own pace, nothing decides by
+    /// it).
+    task_kept_noted: Option<u32>,
     /// The life it counts for (`PlaceView::spawned`).
     life: Option<u32>,
     /// Its health at the last think.
@@ -4844,9 +4857,22 @@ impl Reflex {
             let beyond = self.weigh_hit(sit, &felt, (since, (range_m, reach_m), c.outranged_hit_share), now);
             let new = self.hit_by;
             self.hit_by = HitBy::kept(hit_before, new, now, c.outranged_hit_share);
-            if let Some(new) = new.filter(|_| beyond && self.hit_by != new) {
-                let kind = sit.weapons.get(new.who).copied().flatten();
-                self.outranged_stats.hits[OutrangedStats::kind_index(kind)][4] += 1;
+            if let Some(new) = new.filter(|_| self.hit_by != new) {
+                if beyond {
+                    let kind = sit.weapons.get(new.who).copied().flatten();
+                    self.outranged_stats.hits[OutrangedStats::kind_index(kind)][4] += 1;
+                }
+                // [FT1] The graze kept under his hit before ([`HitBy::kept`]).
+                if let Some(kept) = self.hit_by {
+                    let of = |share: Option<f32>| share.map_or_else(|| "his weapon not known".to_owned(), |s| format!("{s:.2} of his shot"));
+                    self.worth_notes.push(format!(
+                        "hit by player {} ({}): a graze, his hit of {:.1} s ago kept ({})",
+                        new.who,
+                        of(new.share),
+                        now.saturating_sub(kept.at) as f32 / 1_000.0,
+                        of(kept.share)
+                    ));
+                }
             }
         }
         self.choose(me, Some(sit.view), sit.tactics, sit.team, memory, now, aim, skill, rng);
@@ -5856,19 +5882,30 @@ impl Reflex {
         (since, (range_m, reach_m), min_share): (Option<u32>, (f32, f32), f32),
         now: u32,
     ) -> bool {
-        let Some(hit) = self.hit_by.as_mut().filter(|hit| hit.at == now) else {
+        let Some(hit) = self.hit_by.filter(|hit| hit.at == now) else {
             return false;
         };
-        let Some(shot) = sit.shots.get(hit.who).copied().flatten() else {
+        let (who, d, from) = (hit.who, hit.at_m, hit.from);
+        let kind = sit.weapons.get(who).copied().flatten();
+        let kind_name = kind.map_or_else(|| "weapon not known".to_owned(), |kind| format!("{kind:?}"));
+        let whence = format!(
+            "hit by player {who} ({kind_name}, {d:.0} m off at ({:.1}, {:.1}, {:.1}), its range {range_m:.0} m, its reach {reach_m:.0} m)",
+            from.x, from.y, from.z
+        );
+        let Some(shot) = sit.shots.get(who).copied().flatten() else {
+            // His weapon and ammunition not known: the hit counts as a whole shot ([`outranged_fact`]).
+            if d > range_m {
+                self.worth_notes.push(format!("{whence}: his weapon's shot not known, counted as a whole shot"));
+            }
             return false;
         };
-        let d = hit.at_m;
         let share = shot.share_of(d, felt, sit.armour);
-        hit.share = Some(share);
+        if let Some(hit) = self.hit_by.as_mut() {
+            hit.share = Some(share);
+        }
         if d <= range_m {
             return false;
         }
-        let who = hit.who;
         let (before, after) = (felt.before, felt.after);
         let by_body = shot.share_of(d, &PoolsHit { before, after: super::pools::Pools { body: after.body, ..before } }, sit.armour);
         let shots = sit
@@ -5877,7 +5914,6 @@ impl Reflex {
             .iter()
             .filter(|s| s.kind == SoundKind::Shot && s.from == who && s.time <= now && since.is_none_or(|t| s.time > t))
             .count();
-        let kind = sit.weapons.get(who).copied().flatten();
         let lost = |b: f32, a: f32| (b - a).max(0.0);
         let took = [
             lost(before.body, after.body),
@@ -5898,9 +5934,8 @@ impl Reflex {
             sum[0] += milli(took[4]);
             sum[1] += milli(took[0]);
         }
-        let kind = kind.map_or_else(|| "weapon not known".to_owned(), |kind| format!("{kind:?}"));
         self.worth_notes.push(format!(
-            "hit by player {who} ({kind}, {d:.0} m, its range {range_m:.0} m, its reach {reach_m:.0} m): {share:.2} of his shot ({by_body:.2} by the body \
+            "{whence}: {share:.2} of his shot ({by_body:.2} by the body \
              pool alone), his shots heard since its last think {shots}; lost body {:.2} head {:.2} legs {:.2} hands {:.2} pain {:.2}",
             took[0], took[1], took[2], took[3], took[4]
         ));
@@ -6878,6 +6913,11 @@ impl Reflex {
         }
         if sit.view.objective().is_actor(me) {
             self.outranged_stats.task_kept += 1;
+            // Noted once while it keeps its way, again after [`OUTRANGED_AGAIN_MS`].
+            if self.task_kept_noted.is_none_or(|at| now >= at + OUTRANGED_AGAIN_MS) {
+                self.task_kept_noted = Some(now);
+                self.worth_notes.push(said("keeps its way, it acts on the objective"));
+            }
             return;
         }
         self.next_outranged = now + OUTRANGED_AGAIN_MS;
@@ -15277,6 +15317,10 @@ mod tests {
             }
             if carrying {
                 assert!(stats.hides == 0 && stats.task_kept > 0, "{stats:?}");
+                // Noted once, not at each of its thinks.
+                let notes = reflex.take_worth_notes();
+                let kept: Vec<_> = notes.iter().filter(|n| n.ends_with("): keeps its way, it acts on the objective")).collect();
+                assert_eq!(kept.len(), 1, "{notes:?}");
             }
         }
     }
@@ -15299,14 +15343,14 @@ mod tests {
     /// [FT1] An SMG bot (an Uzi, 40 m) at `start` with `armour(box)` on its boxes, hit from `enemy_at` by player 1, known as
     /// `kind`, whose weapon is `his` (`None`: not known): each of `hits`, 500 ms apart from 1 600, leaves its pools as given.
     /// The share of his shot it records after each, its thinks outranged by his hit (`OutrangedStats::by_fact[0]`), the
-    /// peeks it dropped, and the legs it took from the first hit until it is forgotten. The world tells it an enemy's hit
+    /// peeks it dropped, the legs it took from the first hit until it is forgotten, its hits' counts and its notes. The world tells it an enemy's hit
     /// (`HitSource::EnemyOnly`), so a pellet's small drop is a hit too.
     fn hit_from_afar(
         (start, enemy_at): (Vec3, Vec3),
         (kind, his): (WeaponKind, Option<EnemyShot>),
         armour: &dyn Fn(&str) -> f32,
         hits: &[Pools],
-    ) -> (Vec<Option<f32>>, u32, u32, Vec<LegsWhy>, [u32; 5]) {
+    ) -> (Vec<Option<f32>>, u32, u32, Vec<LegsWhy>, [u32; 5], Vec<String>) {
         let tactics = Tactics::new(crate::v026g::bots::tactics::tests::field(), 1.0);
         let aim = &AimTuning::default();
         let mut me = body(0, 0, start, 0.0);
@@ -15374,7 +15418,7 @@ mod tests {
             now += 250;
         }
         let stats = reflex.outranged_stats();
-        (shares, stats.by_fact[0], stats.peeks_dropped, legs, stats.hits[OutrangedStats::kind_index(Some(kind))])
+        (shares, stats.by_fact[0], stats.peeks_dropped, legs, stats.hits[OutrangedStats::kind_index(Some(kind))], reflex.take_worth_notes())
     }
 
     /// It comes back at him after its hide: a peek back or a step in.
@@ -15451,14 +15495,33 @@ mod tests {
         assert!(buck.full_on(BEYOND_REACH_M, 0.35) < buck.full_on(BEYOND_REACH_M, 0.0), "the hips' armour cuts his shot");
     }
 
+    /// [FT1] A broken limb's boxes weigh a hit only when no box's own pool lost: three pellets of ten on the torso of a bot
+    /// with a broken right leg are 0.3 of the blast (a leg's box beside it would weigh the pain through its 0.9 and read
+    /// 0.333); a hit on that broken leg, which takes the pain alone, is weighed on the leg's boxes (the pain at their 0.9).
+    #[test]
+    fn a_broken_limb_weighs_a_hit_only_when_no_other_pool_lost() {
+        let buck = EnemyShot::named("spas_12", "ammo_12mm_buck").expect("the SPAS-12 and its buckshot in the data");
+        let full = buck.full_on(BEYOND_REACH_M, 0.0);
+        let broken = Pools { legs: [0.0, super::super::pools::LIMB_MAX], ..Pools::FULL };
+        let torso = PoolsHit { before: broken, after: hit_on(broken, "front", full * 3.0 / 10.0) };
+        let share = buck.share_of(BEYOND_REACH_M, &torso, &bare);
+        assert!((share - 0.3).abs() < 0.001, "{share}");
+        let leg = PoolsHit { before: broken, after: hit_on(broken, "right_hip", full * 3.0 / 10.0) };
+        assert_eq!(leg.after.legs, broken.legs, "a broken leg loses nothing more");
+        let share = buck.share_of(BEYOND_REACH_M, &leg, &bare);
+        assert!((share - 0.3).abs() < 0.001, "{share}");
+    }
+
     /// [FT1] Hit from beyond its reach by a rifleman 59 m off (an Uzi's trigger 40 m, an SMG's players' 58 m), his weapon
     /// not known: the bot neither peeks nor steps in at him while the hit is remembered (before FT1 it peeked back or
     /// stepped in: a rifleman did not outrange it by his kind).
     #[test]
     fn outranged_by_a_hit_from_beyond_its_reach_it_does_not_come_back() {
         let (_, places) = rifle_beyond_reach();
-        let (shares, hit_me, _, legs, hits) =
+        let (shares, hit_me, _, legs, hits, notes) =
             hit_from_afar(places, (WeaponKind::Rifle, None), &bare, &[hit_on(Pools::FULL, "front", 0.3)]);
+        let whole = "m off at (79.0, 0.0, 39.0), its range 40 m, its reach 58 m): his weapon's shot not known, counted as a whole shot";
+        assert!(notes.iter().any(|n| n.starts_with("hit by player 1 (Rifle, 59 ") && n.ends_with(whole)), "{notes:?}");
         assert_eq!(hits, [0; 5], "his weapon not known: not weighed");
         assert!(shares == [None] && hit_me > 0, "{shares:?} {hit_me}");
         assert!(!comes_back(&legs), "{legs:?}");
@@ -15481,7 +15544,7 @@ mod tests {
             let full = buck.full_on(d, 0.0);
             let after = hit_on(Pools::FULL, "front", full * pellets as f32 / 10.0);
             assert!(after.lethal_share() > 0.0, "{pellets} pellets: {after:?}, the bot lives");
-            let (shares, hit_me, _, legs, hits) = hit_from_afar(places, (WeaponKind::Shotgun, Some(buck)), &bare, &[after]);
+            let (shares, hit_me, _, legs, hits, _) = hit_from_afar(places, (WeaponKind::Shotgun, Some(buck)), &bare, &[after]);
             // Weighed and counted by its share (by the body pool alone too: the front's), one shot of his heard, nothing kept.
             let n = u32::from(pellets >= 4);
             assert_eq!(hits, [1, n, n, 0, 0], "{d} m, {pellets} pellets");
@@ -15506,7 +15569,7 @@ mod tests {
         assert!(heavy > 0.0, "an armoured torso in the data");
         let full = bolt.full_on(62.0, heavy);
         let felt = full.min(0.9);
-        let (shares, hit_me, _, legs, _) = hit_from_afar(
+        let (shares, hit_me, _, legs, _, _) = hit_from_afar(
             (Vec3::new(8.0, 0.0, 30.0), Vec3::new(70.0, 0.0, 30.0)),
             (WeaponKind::Sniper, Some(bolt)),
             &|_| heavy,
@@ -15526,7 +15589,7 @@ mod tests {
             let felt = rifle.full_on(BEYOND_REACH_M, armour);
             let after = hit_on(Pools::FULL, "front", felt);
             assert!(after.lethal_share() > 0.0, "armour {armour}: {felt}");
-            let (shares, hit_me, _, legs, _) = hit_from_afar(places, (WeaponKind::Rifle, Some(rifle)), &|_| armour, &[after]);
+            let (shares, hit_me, _, legs, _, _) = hit_from_afar(places, (WeaponKind::Rifle, Some(rifle)), &|_| armour, &[after]);
             assert!(hit_me > 0 && !comes_back(&legs), "armour {armour}: {hit_me} thinks, {legs:?}");
             weighed.push(shares[0].expect("weighed"));
         }
@@ -15544,7 +15607,7 @@ mod tests {
         for hit_box in ["right_hip", "right_foot", "brain", "right_forearm"] {
             let after = hit_on(Pools::FULL, hit_box, felt);
             assert!(after.body == 1.0 && after.lethal_share() > 0.0, "{hit_box}: {after:?}");
-            let (shares, hit_me, _, legs, hits) = hit_from_afar(places, (WeaponKind::Rifle, Some(rifle)), &bare, &[after]);
+            let (shares, hit_me, _, legs, hits, _) = hit_from_afar(places, (WeaponKind::Rifle, Some(rifle)), &bare, &[after]);
             assert_eq!(hits, [1, 1, 0, 0, 0], "{hit_box}: counted, not by the body pool");
             assert!(shares[0].is_some_and(|s| (s - 1.0).abs() < 0.01), "{hit_box}: {shares:?}");
             assert!(hit_me > 0 && !comes_back(&legs), "{hit_box}: {hit_me} thinks, {legs:?}");
@@ -15560,7 +15623,9 @@ mod tests {
         let felt = rifle.full_on(BEYOND_REACH_M, 0.0);
         let torso = hit_on(Pools::FULL, "front", felt);
         let leg = hit_on(torso, "right_hip", felt / 10.0);
-        let (shares, hit_me, _, legs, hits) = hit_from_afar(places, (WeaponKind::Rifle, Some(rifle)), &bare, &[torso, leg]);
+        let (shares, hit_me, _, legs, hits, notes) = hit_from_afar(places, (WeaponKind::Rifle, Some(rifle)), &bare, &[torso, leg]);
+        let kept = "hit by player 1 (0.10 of his shot): a graze, his hit of 0.5 s ago kept (";
+        assert!(notes.iter().any(|n| n.starts_with(kept)), "{notes:?}");
         assert_eq!(hits, [2, 1, 1, 0, 1], "the torso hit counted, the graze weighed and kept under it");
         assert!(shares.len() == 2 && shares[0].is_some_and(|s| (s - 1.0).abs() < 0.01) && shares[1] == shares[0], "{shares:?}");
         assert!(hit_me > 0 && !comes_back(&legs), "{hit_me} thinks, {legs:?}");
