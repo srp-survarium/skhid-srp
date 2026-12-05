@@ -2135,12 +2135,30 @@ vostok::math::aabb_plane	d	0xC	f32	the distance term: a point p is outside when 
 vostok::math::aabb_plane	bits	0x10	u32	the corner bits: bits & 7 the far corner's index triple (aabb_plane::test 0x1073C8), bits >> 3 the near one's
 vostok::math::aabb_plane	size	0x14	size	a plane: 14h bytes, the next one after it (test_inexact 0xF2BF3)
 vostok::collision::tree_results	end	0x4	u32	a buffer_vector<object const*>'s end (begin +0, capacity end +8; push_back 0x3C4E0)
+vostok::collision::tree_results	begin	0x0	ptr<vostok::collision::tree_result>	its first element (its room the caller's: process_culling and the shadow pass make room for every patch, 0x1604F7, 0x1607CF)
+vostok::collision::tree_result	object	0x0	ptr<vostok::collision::tree_object>	an object a query gave
+vostok::collision::tree_result	size	0x4	size	an element: 4 bytes
 vostok::collision::tree_callback	manager	0x0	u32	a boost::function<void (object const&)>'s manager word (0: empty); called by 0x10E2A0
 vostok::collision::image	corner_indices	0x9CC880	obj<vostok::math::corner_indices>	aabb_plane's 8 index triples of the far corner by a plane's bits & 7 (aabb_plane::test 0x1073C8)
 vostok::math::corner_indices	x	0x0	u32	the far corner's x: the index of a box's float (min xyz 0..2, max xyz 3..5) the normal's x multiplies
 vostok::math::corner_indices	y	0x4	u32	its y's index
 vostok::math::corner_indices	z	0x8	u32	its z's index
 vostok::math::corner_indices	size	0xC	size	a triple: 0Ch bytes
+vostok::collision::loose_oct_tree	root	0x4	ptr<vostok::collision::oct_node>	its root node, where cuboid_object::process starts the walk (0x3C58A)
+vostok::collision::loose_oct_tree	center	0x10	f32	its root's box center, 3 f32 (the walk's first, 0x3C58E); update_bounds and the collapse of a lone child move it with its half size
+vostok::collision::loose_oct_tree	extent	0x1C	f32	its root's box half size (0x3C587); a child's is half its node's, its center the node's +- that on each axis (cuboid_object::query 0x3C82F..0x3C8C9)
+vostok::collision::loose_oct_tree	initialized	0x30	u8	nonzero once it holds an object: cuboid_query answers nothing before (0x3A365)
+vostok::collision::oct_node	octants	0x0	obj<vostok::collision::oct_child>	its eight children by octant: index bit 0 x, bit 1 y, bit 2 z, + where set (cuboid_object::query 0x3C867..0x3C88D)
+vostok::collision::oct_node	objects	0x24	ptr<vostok::collision::tree_object>	its first object, the others by their next (0x3C912); insert keeps here an object that crosses a center plane of the node's box (0x39E30, loose_oct_tree::insert)
+vostok::collision::oct_child	node	0x0	ptr<vostok::collision::oct_node>	a child node of an oct_node, 0 for none
+vostok::collision::oct_child	size	0x4	size	a child's pointer: 4 bytes
+vostok::collision::tree_object	next	0x1C	ptr<vostok::collision::tree_object>	the next object of its node (0x3CA4C)
+vostok::collision::tree_object	grass_patch	0x24	ptr<vostok::render::grass_patch>	its user data: in grass_world's patches tree its grass patch (grass_patch::init_collision 0x1CC43D; process_culling reads it at 0x160552)
+vostok::render::grass_patch	aabb	0x60	f32	its box: min x, y, z, then max x, y, z (6 f32); process_culling's and grass_patch::render's distances are to its center, (min + max) * 0.5 (0x160558, 0x1CCBBC)
+vostok::render::grass_patch	origin	0x4084	f32	its origin, 3 f32 (its box's center jittered, init_collision 0x1CC149): the shadow pass sorts its patches by the squared distance from it to the viewer (0x1608A5)
+vostok::render::grass_culling_frame	context	0x8	ptr<vostok::render::renderer_context>	grass_world::process_culling's argument by EBP: the frame's context, its eye the culling's (0x160504, 0x160571)
+vostok::render::grass_render_frame	viewer	0x14	ptr<f32>	grass_world::render's viewer position by EBP, 3 f32: the shadow pass sorts by the distance to it (0x1608A2) and grass_patch::render measures from it (0x1CC9EF)
+vostok::render::grass_render_frame	draw_distance	0x20	f32	grass_world::render's draw distance by EBP: grass_patch::render draws a patch whose box center is within it (0x1CCC00)
 survarium::game_world_ui	quick_cells	0x1B5C	obj<survarium::hud_quick_cell>	the hud's six quick cells' caches, cell n at +1B5Ch + n x 8 (update_quick_slot 0x23A280..0x23A316 compares and writes [esi+edi*8+1B5Ch]; the hud's reset zeroes all six, 30h bytes, 0x23B5D7)
 survarium::hud_quick_cell	shown	0x0	u32	a quick cell's cache, its first four bytes: what the item's vtable+48h gave (two u16) when the cell was drawn; 0 for a cell drawn empty (an empty container's, update_quick_slot with no item) or reset
 survarium::hud_quick_cell	shown_rest	0x4	u32	the cache's last four bytes (a u16 and a byte, then a pad byte update_quick_slot never writes: 0 since the reset)
