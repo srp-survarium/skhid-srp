@@ -147,16 +147,20 @@ says the fix to make.
 - This breaks the world rule in AGENTS.md. **Fix:** srp-validate parses the snapshot with
   `Carry::restore`, and the load refuses instead of defaulting. The details are in the private note.
 
-**4. Artefact Sight's glows are played into the effect lists of some games only (class a, by design;
-the effect mode is unverified).**
+**4. Artefact Sight's glows are played into the effect lists of some games only (class a, by
+design): checked, harmless.**
 - forest_glow.rs:250-299 plays the leg-quarter glows only in games whose local player has Artifact
   Sight, or that have no local player. So the effect lists differ between games.
 - That is harmless only if those effects are serialization mode 2, which is rollback-only and not
-  hashed. `outside_a_world.md` says the artefacts' own effects are mode 2. The glow configs are
-  built from `effect_artefact_<kind>`, so mode 2 is LIKELY but not proven.
-- If they were mode 1, every Artifact-Sight game would hash differently every tick: a resync loop.
-- **Fix:** read the mode from the configs or from a recorded world's effects section, and state it
-  in the patch.
+  hashed. They are (PROVEN in the exe):
+  - `OwnedEffect::play` (vostok/effect.rs:198) calls `game_effect_player` add 0x2DE090 with its
+    fourth argument 2;
+  - 0x2DE100 hands that argument to the node's constructor 0x2DD780, which stores it at node+2Ch
+    (0x2DD7C0);
+  - `game_effect_player::serialize` writes a node of +2Ch == 2 to the second writer only
+    (0x2DDB83..0x2DDB99), which is never sent and never hashed.
+- **Fix:** none needed. Say so at `OwnedEffect::play`: the 2 there is what keeps a per-game effect
+  out of the world.
 
 **5. Keeper's repair of other kits' slots does not touch their modifier links (class a, partial).**
 - `keeper::reconcile` (vostok/keeper.rs:197-254) refills the other kits' artefact slots from the
