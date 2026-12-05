@@ -26,7 +26,7 @@ use crate::vostok::display::CursorSet;
 use crate::vostok::log::{Piece, Piece::*, line};
 use crate::vostok::mouse_device::Level;
 use crate::vostok::raw_mouse::{
-    Asked, Buttons, FOCUS_GAINED, FOCUS_LOST, Focus, Inbox, MatchCursor, MatchView, Motion, Packet, Polled, Rect, Refused, Sample, User32,
+    Asked, Buttons, FOCUS_GAINED, FOCUS_LOST, Fallback, Focus, Inbox, MatchCursor, MatchView, Motion, Packet, Polled, Rect, Refused, Sample, Unknown, User32,
     Window,
 };
 use crate::vostok::{Context, Flow, Lock, NoExit, RawMouseOnActivateExit, RawMouseOnLevelExit, RawMouseOnPollExit, Thread, ThreadBound};
@@ -270,10 +270,34 @@ impl Raw {
     fn take(&mut self, thread: &Thread) -> bool {
         let Some(inbox) = self.inbox.get(thread) else { return false };
         let (mut pending, mut packets) = (self.pending, 0u32);
-        inbox.take(|packet| {
+        let fallback = inbox.take(|packet| {
             pending = pending.with(packet);
             packets = packets.saturating_add(1);
         });
+        const AFTER: Piece = Text(": a WM_INPUT at a time from now on");
+        match fallback {
+            None => {}
+            Some(Fallback::Refused { error }) => line(&[Text("raw_mouse: GetRawInputBuffer refused, error "), Dec(error), AFTER]),
+            Some(Fallback::Unknown { unknown: Unknown::PastBlock { at }, count }) => line(&[
+                Text("raw_mouse: GetRawInputBuffer's count of "),
+                Dec(count),
+                Text(" records goes past its block at offset "),
+                Dec(at as u32),
+                AFTER,
+            ]),
+            Some(Fallback::Unknown { unknown: Unknown::Record { at, kind, size }, count }) => line(&[
+                Text("raw_mouse: GetRawInputBuffer wrote a record of neither layout, type "),
+                Dec(kind),
+                Text(" size "),
+                Dec(size),
+                Text(" at offset "),
+                Dec(at as u32),
+                Text(" of a block of "),
+                Dec(count),
+                Text(" records"),
+                AFTER,
+            ]),
+        }
         if self.packets == 0 && packets != 0 {
             line(&[Text("raw_mouse: the first packet of the mouse")]);
         }
