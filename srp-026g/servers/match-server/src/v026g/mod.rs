@@ -627,7 +627,21 @@ pub fn bot_maps(
     tuning: &bots::tuning::Tuning,
     at_load: bots::maps::AtLoad,
 ) -> Arc<bots::maps::Maps> {
-    bots::maps::Maps::configured_for(
+    bot_maps_with_memo(dir, keep, at_once, built, tuning, at_load, None)
+}
+
+/// [`bot_maps`] whose grid builds take their jobs from the job memo `grid_memo` where it has them
+/// ([`bots::maps::GridMemo`]): the pre-build's store (`srp-build-maps`). The keys and the files are [`bot_maps`]'s.
+pub fn bot_maps_with_memo(
+    dir: std::path::PathBuf,
+    keep: usize,
+    at_once: usize,
+    built: Option<std::path::PathBuf>,
+    tuning: &bots::tuning::Tuning,
+    at_load: bots::maps::AtLoad,
+    grid_memo: Option<bots::maps::GridMemo>,
+) -> Arc<bots::maps::Maps> {
+    bots::maps::Maps::configured_with_memo(
         Some(dir),
         keep,
         at_once,
@@ -636,5 +650,6 @@ pub fn bot_maps(
         tuning.needs_wall_clearance(),
         tuning.needs_open_sides(),
         at_load,
+        grid_memo,
     )
 }
