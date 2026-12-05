@@ -29,7 +29,7 @@ The owner (2026-11-18): how guns behave on a shot, as build 0.45a6 shows it. Pac
 - **Checked.** `gen.py` reads each clip back (the live bytes around the tracks, the live length,
   0.45a6's controls on its knots); `vostok-port pack check` against the base; the 19 clips sampled
   against 0.45a6's with a second reader (equal to 1e-6). Not seen in a game.
-- **30 % smaller (2026-12-04).** The owner: every gun's kick times 0.7 (the simulator's "Gun
+- **None since 2026-12-05 (30 % smaller on 2026-12-04).** The owner: every gun's kick times 0, after 0.7 the day before (the simulator's "Gun
   kick"). `gun-kick-1.json` (`scale_bone_motion`, the last edit list of `release/content.tsv`, so
   after this pack and every ported gun's): each clip a weapon config lists at
   `states/fire/animations`, found in the built configs, has `offset`'s translation and rotation
