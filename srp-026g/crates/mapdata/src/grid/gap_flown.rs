@@ -20,7 +20,7 @@
 
 use super::gap::{GapStats, GridWay, OffLink, SPRINT_REACH_M};
 use super::memo::{Codec, Memo, MemoCodec, MemoInput, Mode, Site, StableIds, Windows};
-use super::rim::{aimed_aims, aimed_of, aimed_presses, finish_press, gap_leads, presses, AimedSweep, FastOut, FastReq, Made, PressScan, RimPress, AIMED_LEADS, AIMS};
+use super::rim::{aimed_aims, aimed_of, aimed_presses, finish_press, gap_leads, presses, AimedSweep, FastOut, FastReq, Made, PressScan, RimPress, SweepBar, AIMED_LEADS, AIMS};
 use super::gap::Aim;
 use crate::digest::Digest128;
 use super::*;
@@ -604,7 +604,7 @@ struct GapScanCalls<'a> {
 }
 
 impl GapScanCalls<'_> {
-    fn scan(&self, end: usize, presses: &[(jump::Kind, Vec<f32>)], aim: Aim) -> PressScan {
+    fn scan(&self, end: usize, presses: &[(jump::Kind, Vec<f32>)], aim: Aim, bar: Option<&SweepBar>) -> PressScan {
         let (grid, e) = (self.ctx.grid, &self.item.ends[end]);
         let takeoff = grid.position(e.a);
         let lands = |st: &[FlightStep]| {
@@ -613,7 +613,7 @@ impl GapScanCalls<'_> {
             }
             grid.gap_lands_on(st, e.a, DIRS[e.d], &e.linked, e.over, e.past)
         };
-        grid.scan_press_with(self.ctx.world, self.ctx.s, e.a, e.b, gap_way(e), presses, aim, &lands, self.ctx.body_cap, grid.fall_ground())
+        grid.scan_press_with(self.ctx.world, self.ctx.s, e.a, e.b, gap_way(e), presses, aim, &lands, self.ctx.body_cap, grid.fall_ground(), bar)
     }
 
     fn assumed(&self, s: &PressScan) -> RimPress {
@@ -624,7 +624,7 @@ impl GapScanCalls<'_> {
 impl GapCalls for GapScanCalls<'_> {
     fn line(&mut self, end: usize) -> RimPress {
         if self.out.line[end].is_none() {
-            self.out.line[end] = Some(self.scan(end, &presses(&self.ctx.leads), Aim::STRAIGHT));
+            self.out.line[end] = Some(self.scan(end, &presses(&self.ctx.leads), Aim::STRAIGHT, None));
         }
         self.assumed(self.out.line[end].as_ref().expect("scanned"))
     }
@@ -632,7 +632,9 @@ impl GapCalls for GapScanCalls<'_> {
     fn aimed(&mut self, end: usize) -> AimedSweep {
         if self.out.aimed[end].is_none() {
             let p = aimed_presses();
-            self.out.aimed[end] = Some(aimed_aims().into_iter().map(|aim| self.scan(end, &p, aim)).collect());
+            // [builder cuts 3] The sweep's scans share its bar ([`SweepBar`]).
+            let bar = SweepBar::default();
+            self.out.aimed[end] = Some(aimed_aims().into_iter().map(|aim| self.scan(end, &p, aim, Some(&bar))).collect());
         }
         aimed_of(self.out.aimed[end].as_ref().expect("scanned").iter().map(|s| self.assumed(s)).collect())
     }
@@ -1522,12 +1524,12 @@ mod tests {
         // The jumps alone (no sprint climb: on flat ground it runs on and stops near, a second step-2 floor of its own).
         let near_leads: Vec<f32> = (0..=4).map(|i| 0.1 * i as f32).collect();
         let presses = [(jump::Kind::Walk, gap_leads()), (jump::Kind::Sprint, gap_leads()), (jump::Kind::Slow(0), near_leads)];
-        let p = g.best_press_with(&world, &s, a, far, (1.0, 0.0), &presses, Aim::STRAIGHT, split, kits, g.fall_ground());
+        let p = g.best_press_with(&world, &s, a, far, (1.0, 0.0), &presses, Aim::STRAIGHT, split, kits, g.fall_ground(), None);
         assert_eq!(p.made.first().map(|m| m.to), Some(far), "step 2 links b, which some press reaches");
         let other = p.others.iter().find(|m| m.to == near).unwrap_or_else(|| panic!("the near top gets its own link: near {near} far {far} {p:?}"));
         assert!(lands_whole(other), "its press's own flights all land and stay there: {other:?}");
         let all_far = |_: &[FlightStep]| Some(far);
-        let q = g.best_press_with(&world, &s, a, far, (1.0, 0.0), &presses, Aim::STRAIGHT, all_far, kits, g.fall_ground());
+        let q = g.best_press_with(&world, &s, a, far, (1.0, 0.0), &presses, Aim::STRAIGHT, all_far, kits, g.fall_ground(), None);
         assert!(q.others.is_empty(), "one top: no other link");
         assert_eq!(q.made.len(), 1);
     }
