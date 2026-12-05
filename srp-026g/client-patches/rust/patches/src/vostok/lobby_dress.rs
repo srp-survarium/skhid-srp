@@ -10,6 +10,8 @@
 //! - [`replacing`] / [`transplant`]: on_player_ready with a player shown, when the new player's
 //!   kit differs from the shown one's in armour only: the shown player keeps living (its
 //!   animation player, its idle, its weapon) and takes the new player's model and material.
+//! - [`pin`]: a kept player stays on the profile it was made from (ours, out of the character's
+//!   copies), the pair its inventory is: the game's remove(1) walks the two together.
 
 use core::sync::atomic::{AtomicBool, Ordering};
 
@@ -415,11 +417,15 @@ unsafe fn put_on(thread: &Thread, pending: Skinning, result: Option<raw::Queries
             return (false, then);
         };
         let Some(old_model) = old.model() else { return (false, None) };
+        if pin(thread, old).is_none() {
+            // no profile to keep it on: the player made as the game makes it
+            let then = Then { profile: c.copies().at(usize::from(next)), character: c, kit: u32::from(pending.kit.0) };
+            return (false, Some(then));
+        }
         core::sync::atomic::AtomicU32::from_ptr(model.references()).fetch_add(1, Ordering::AcqRel);
         swap_model(old, old_model, model, world, renderer);
         // the old look's reference moves to the kept skins, for a change back
         keep(thread, old_model, look_of(c.copies().at(usize::from(*c.shown() % 3)), pending.kit));
-        old.set_profile(Some(c.copies().at(usize::from(next))));
         *c.shown() = next;
         let then = (*c.waiting() != 0).then(|| Then {
             profile: c.copies().at(usize::from((next + 1) % 3)),
@@ -581,7 +587,8 @@ pub fn replacing(ctx: &Context<'_>, kit: Kit) -> Option<Replacing> {
 /// on_player_ready's swap of the players: the shown player's model leaves the scene, the two
 /// players exchange their models and materials, and the new model enters the scene with the
 /// shown player's material appended as add_model does; the shown copy becomes the one made, and
-/// no query is left. The shown player goes on as it was (its animation player is not touched);
+/// no query is left. The shown player goes on as it was (its animation player is not touched;
+/// its profile the one it was made from, [`pin`]);
 /// the new one, never inserted, keeps the old model and goes with the query's result, as a
 /// cancelled player does. False when a part is missing: nothing was changed.
 pub fn transplant(ctx: &Context<'_>) -> bool {
@@ -600,6 +607,9 @@ pub fn transplant(ctx: &Context<'_>) -> bool {
         let Some(renderer) = world.game().and_then(|g| g.renderer()).and_then(|r| r.scene_renderer()) else {
             return false;
         };
+        if pin(ctx.thread(), old).is_none() {
+            return false;
+        }
         raw::engine_player_remove_models(Some(old));
         // a player made the game's way may show what the kept looks do not know (a face): none kept
         forget_kept(ctx.thread());
@@ -615,7 +625,6 @@ pub fn transplant(ctx: &Context<'_>) -> bool {
                 raw::engine_append_model_material(Some(renderer), Some(new_model.scene_ref()), Some(old.material_slot()), pass);
             }
         }
-        old.set_profile(new.profile());
         *old.run_material_first() = *new.run_material_first();
         *old.run_material_third() = *new.run_material_third();
         *character.query() = u32::MAX;
@@ -782,12 +791,52 @@ unsafe fn wear(thread: &Thread, character: raw::LobbyCharacter, model: raw::Play
             release(model);
             return false;
         };
+        if pin(thread, old).is_none() {
+            release(model);
+            return false;
+        }
         swap_model(old, old_model, model, world, renderer);
         keep(thread, old_model, look_of(c.copies().at(usize::from(shown)), kit));
-        old.set_profile(Some(c.copies().at(usize::from(next))));
         *c.shown() = next;
     }
     true
+}
+
+/// The profile a kept player wears: ours, made once from the game's allocator and held for the
+/// game's life, out of the character's three copies that setup_profile writes.
+static PINNED: GameCell<Option<raw::PlayerProfile>> = GameCell::new(None);
+
+/// Puts `player`, the shown one about to take a new look, on [`PINNED`], holding the profile it
+/// was made from (its own, copied in when it is not on it yet). The game's base_player::remove(1)
+/// (on_player_ready's swap 0x284F46, the lobby menu's unload 0x21D120) walks that profile's kit
+/// against the player's inventory in unload_to_profile (0x2FD2D0), which reads the inventory's item
+/// of every armour piece the kit wears without a null check: the two must stay the pair the player
+/// was made of. Only the look changes; the shown copy moves on with the character. A player
+/// already on it keeps it unchanged: its inventory is still that of the profile copied in, and
+/// the only other player that was on it (an earlier shown one) went with the game's swap. None:
+/// no memory, nothing changed.
+///
+/// # Safety
+/// `player` is the lobby's own character's shown player, on the lobby's thread.
+unsafe fn pin(thread: &Thread, player: raw::Player) -> Option<()> {
+    // SAFETY: the caller's player and its profile, live; the pinned profile is ours, constructed.
+    unsafe {
+        let own = player.profile()?;
+        let pinned = match PINNED.get(thread) {
+            Some(pinned) if pinned == own => return Some(()),
+            Some(pinned) => {
+                raw::engine_profile_assign(Some(pinned), Some(own));
+                pinned
+            }
+            None => {
+                let pinned = core::mem::ManuallyDrop::new(ProfileCopy::duplicate(own).ok()?).0;
+                PINNED.set(thread, Some(pinned));
+                pinned
+            }
+        };
+        player.set_profile(Some(pinned));
+    }
+    Some(())
 }
 
 /// The shown player `old`'s model `old_model` out of the scene and `model` (whose reference the

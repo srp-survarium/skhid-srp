@@ -59,6 +59,17 @@ on_player_ready.
   material is appended for both passes (0x24FE0), as player::add_model does. The player's
   animation player, the idle's clip, time and blend, the held weapon and the place are never
   touched.
+- **Its profile stays the one it was made from**: the player's inventory (+10Ch) was made with
+  it, and base_player::remove(1), on the game's next swap (0x284F46) or the lobby menu's unload
+  (0x21D119, going into a match), runs inventory::unload_to_profile (0x2FD2D0) over the two: it
+  reads the inventory's item of every armour piece the profile's kit wears (slots 0..6, no null
+  check). So the kept player is put on a profile of ours (made once from the game's allocator,
+  out of the character's three copies that setup_profile writes), a copy of the one it was made
+  from, and stays on it while it is kept again; only the shown copy moves on. Revision 85 put it
+  on the new copy: an armour piece put in an empty slot, then any change the game swaps for (a
+  weapon, a medkit, the attachments window) or a match, read [0+260h] (0x2FD926, 0x2FD6ED; two
+  crashes on 2026-12-05). The copy costs one operator= (about 6000 instructions) at a player's
+  first keep; nothing waits for it.
 - The lobby menu's unload (`lobby_dress.unload` 0x21D106) lets the kept looks go (the match needs
   the memory) and forgets a skin being made.
 - Anything else (a weapon, a pocket, a kit switch, the workbench, a squad panel, a made player
@@ -115,6 +126,9 @@ lobby frame of 50 ms or more.
 and the original; an armour change in the middle of an idle clip keeps the shown player byte for
 byte but its model, material, profile and boots' materials (the clip, interval, time and weight
 the same), the scene calls (remove, add, material twice); a weapon change, a cancelled player and
-a squad panel the game's swap; the original's swap. The skin path and the kept looks are measured
+a squad panel the game's swap; the original's swap. The kept player's profile is its own, the kit it was made with, and
+the game's unload_to_profile, run for real, walks it with the inventory at the next swap and at
+the lobby's unload, in the two crashes' shapes (revision 85's code faults at 0x2FD926 and
+0x2FD6ED there). The skin path and the kept looks are measured
 in the game (above), not emulated. The pure rules (`planned`, `armour_only`, the
 character's states) are the crate's unit tests.
