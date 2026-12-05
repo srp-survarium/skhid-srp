@@ -94,8 +94,8 @@ pub fn way_in_share(asking: usize) -> (usize, usize) {
 }
 /// [sliced way-in] Searches [`Tactics::route_all_match_ask`] keeps under way at most (both teams): each holds the grid's search
 /// arrays (8 bytes a floor, 5.6 MB on the largest grid, `mapdata::grid::SlicedSearch`). A search under way is never dropped for
-/// a new one: a new one waits for a free slot ([`AllMatchAsk::Waiting`]); a team's searches for places it no longer asks are
-/// freed ([`Tactics::route_all_match_keep`]).
+/// a new one: a new one that does not end in its ask is not kept and starts again later ([`AllMatchAsk::Waiting`]); a team's
+/// searches for places it no longer asks are freed ([`Tactics::route_all_match_keep`]).
 const ROUTE_ALL_MATCH_KEPT: usize = 4;
 /// Cap on cached 12-bit sector masks in [`ExposureCache`] per match (~1.5 MB worst case).
 const SPOT_EXPOSURE_CACHE_MAX: usize = 65_536;
@@ -120,7 +120,8 @@ pub enum AllMatchAsk {
     },
     /// It goes on at the next ask.
     Pending,
-    /// Not started: the team's slots are taken by its searches under way ([`ROUTE_ALL_MATCH_KEPT_TEAM`]); asked again later.
+    /// Not kept: the team's slots are taken by its searches under way ([`ROUTE_ALL_MATCH_KEPT_TEAM`]), and its ask's floors did
+    /// not end it; it starts again at a later ask.
     Waiting,
 }
 
@@ -2463,8 +2464,17 @@ impl Tactics {
         before - kept.len()
     }
 
-    /// [sliced way-in] The passes in a row `owner`'s search between `ends` has waited without a floor popped (a slot, or the
-    /// pass's floors): one more when `waited`, else back to none. For the camper job's trace.
+    /// [sliced way-in] Whether `owner`'s search between `ends` is kept under way.
+    pub fn route_all_match_under_way(&self, owner: u8, ends: (NodeId, NodeId)) -> bool {
+        self.all_match_searches
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .any(|s| s.owner == owner && (s.ends.0, s.ends.1) == ends)
+    }
+
+    /// [sliced way-in] The passes in a row `owner`'s search between `ends` has waited (not kept for want of a slot, or out of its
+    /// turn for the pass's floors): one more when `waited`, else back to none. For the camper job's trace.
     pub fn route_all_match_waits(&self, owner: u8, ends: (NodeId, NodeId), waited: bool) -> u32 {
         let mut waits = self.all_match_waits.lock().unwrap_or_else(|e| e.into_inner());
         let at = waits.iter().position(|&(o, start, goal, _)| (o, start, goal) == (owner, ends.0, ends.1));
@@ -2487,8 +2497,8 @@ impl Tactics {
 
     /// [sliced way-in] [`Self::route_all_match`] in slices: at most `iters` floors popped this ask (taken off it), the search
     /// kept under way for the next ask of the same ends by `owner` (a team). [`AllMatchAsk::Pending`] while it goes on, and at
-    /// once with `iters` spent (no search is started then). [`AllMatchAsk::Waiting`] when a new search would need a slot and
-    /// all [`ROUTE_ALL_MATCH_KEPT`] hold searches under way: none is dropped for it, so each of them ends in its own asks. The
+    /// once with `iters` spent (no search is started then). [`AllMatchAsk::Waiting`] when a new search did not end in its
+    /// ask's floors and its team's slots hold searches under way: none is dropped for it, so each of them ends in its own asks. The
     /// same floors in the same order as one search ([`path::Planning::resume`]), so the same route. An ask with no bound on
     /// its floors ends its search and needs no slot.
     ///
@@ -2515,13 +2525,11 @@ impl Tactics {
                 .all_match_searches
                 .lock()
                 .unwrap_or_else(|e| e.into_inner());
-            let at = kept.iter().position(|s| s.ends == ends && s.owner == owner);
-            // A new search needs a slot of its team's: none is free while its kept ones are under way.
-            let team_full = kept.iter().filter(|s| s.owner == owner).count() >= ROUTE_ALL_MATCH_KEPT_TEAM;
-            if at.is_none() && *iters != usize::MAX && (team_full || kept.len() >= ROUTE_ALL_MATCH_KEPT) {
-                return AllMatchAsk::Waiting;
-            }
-            at.map(|at| kept.remove(at))
+            // A new search with no slot of its team's free still runs this ask's floors: a short way ends in them. Kept only
+            // when a slot is free (below), so none under way is ever dropped for it.
+            kept.iter()
+                .position(|s| s.ends == ends && s.owner == owner)
+                .map(|at| kept.remove(at))
         };
         let search = match kept {
             // Nothing to pop this ask: kept as it is.
@@ -2613,7 +2621,7 @@ impl Tactics {
             .all_match_searches
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        // Another ask took the last slot meanwhile: this one's floors are lost, and it waits as one not started.
+        // No slot of its team's free (or another ask took the last one meanwhile): not kept, it starts again at a later ask.
         if kept.len() >= ROUTE_ALL_MATCH_KEPT || kept.iter().filter(|s| s.owner == owner).count() >= ROUTE_ALL_MATCH_KEPT_TEAM {
             return AllMatchAsk::Waiting;
         }
@@ -6890,8 +6898,8 @@ pub(super) mod tests {
     }
 
     /// [sliced way-in] More long searches of one team at once than its slots ([`ROUTE_ALL_MATCH_KEPT_TEAM`]), asked in turn in
-    /// slices as the camper passes ask them: none under way is dropped (a new one waits for a free slot,
-    /// [`AllMatchAsk::Waiting`]), so each ends with the route and the floors of one whole search, and those that waited start
+    /// slices as the camper passes ask them: none under way is dropped (a new one with no free slot is not kept,
+    /// [`AllMatchAsk::Waiting`]), so each kept one ends with the route and the floors of one whole search, and those that waited start
     /// once a slot is free. The other team still starts its own meanwhile. A team's searches it no longer asks are freed
     /// ([`Tactics::route_all_match_keep`]); the other team's are kept.
     #[test]

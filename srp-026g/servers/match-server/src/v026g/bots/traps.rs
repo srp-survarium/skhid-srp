@@ -1176,9 +1176,9 @@ pub(super) fn camper_tick(
                     && let Some(ends) = way_in_ends(tactics, home, line.at)
                 {
                     wanted.push(ends);
-                    // [sliced way-in] A pass with no floor popped (no free slot of the team's, or out of its turn): the
-                    // passes it has waited, at 1, 2, 4, 8, .. of them.
-                    let waited = slice == given;
+                    // [sliced way-in] A pass that left its search not under way (no free slot of the team's: not kept) or
+                    // out of its turn: the passes it has waited, at 1, 2, 4, 8, .. of them.
+                    let waited = given == 0 || !tactics.route_all_match_under_way(team, ends);
                     let passes = tactics.route_all_match_waits(team, ends, waited);
                     if waited && passes.is_power_of_two() {
                         let why = if given == 0 { "its turn for the pass's floors" } else { "a free search slot of the team's" };
