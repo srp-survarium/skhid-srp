@@ -615,6 +615,20 @@ impl Source {
         Ok(self.walk(roots)?.into_keys().collect())
     }
 
+    /// [incremental grids] Each of the units `reached` that reads a field of the struct `name` (`x.field`), with those fields: what
+    /// puts a field into a site's list ([`Self::fields_named`]), for `mapdata-srchash --fields`.
+    pub fn fields_report(&self, reached: &BTreeSet<usize>, name: &str) -> String {
+        let Some(fields) = self.fields.get(name) else { return format!("no struct {name} (or two)\n") };
+        let mut out = String::new();
+        for &u in reached {
+            let read: BTreeSet<&str> = dotted(&self.units[u].text).filter(|w| fields.contains_key(*w)).collect();
+            if !read.is_empty() {
+                let _ = writeln!(out, "{}\t{}", unit_label(&self.units[u]), read.into_iter().collect::<Vec<_>>().join(" "));
+            }
+        }
+        out
+    }
+
     /// [incremental grids] The named fields of the struct `name` that the units `reached` name: any identifier of theirs with
     /// `dotted` false, only a name read off a value (`x.field`) with it true. None when the source does not know the struct's
     /// fields, or two structs have its name.
