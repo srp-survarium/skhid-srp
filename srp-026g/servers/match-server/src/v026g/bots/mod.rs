@@ -1645,6 +1645,19 @@ impl Bots {
         self.tracker.set_shot_reach_of(place, reach);
     }
 
+    /// [FT1] Every place's weapon 1 and its ammunition (`reflex::EnemyShot`), by place.
+    pub fn set_enemy_shots(&mut self, shots: Vec<Option<reflex::EnemyShot>>) {
+        self.features.shots = shots;
+    }
+
+    /// [FT1] The weapon a world shows in one place's hands and its ammunition.
+    pub fn set_enemy_shot_of(&mut self, place: Place, shot: Option<reflex::EnemyShot>) {
+        if self.features.shots.len() <= place {
+            self.features.shots.resize(place + 1, None);
+        }
+        self.features.shots[place] = shot;
+    }
+
     pub fn tracker(&self) -> &Tracker {
         &self.tracker
     }

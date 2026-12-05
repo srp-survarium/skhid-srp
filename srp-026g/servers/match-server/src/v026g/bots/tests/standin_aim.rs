@@ -25,6 +25,11 @@
 //! start (0.30), the bots' value, not a measured human one. His bolt moves off A193's match above (by the calibrated line about
 //! 33-34 % against the humans' 30.8 %). The hunter keeps the four old keys (`standin_hunter::hunter_tuning_with`).
 //!
+//! [FT1] The bots' rule of breaking the sight of a man who outranges them by what he did (`reflex::OutrangedFact`, always
+//! on, no key) does not reach the stand-in while his long gun is in hand: a bolt or a marksman rifle is a sniper's weapon
+//! (`WeaponKind::of_class`), which is never outranged, so he holds his spot and fires as before. With his pistol out (his
+//! long gun dry) he is a short weapon, outranged by the fact as the bots are, as he was by a sniper's kind before.
+//!
 //! [A318] His movement model is pinned the same way (`camper_human_kin.json`, a whole `kin` section, with its own key test): his
 //! brain reckons his own body like a bot's, so with the build's `kin` defaults a bot switch put to an A/B moved the human as well
 //! (#1450's default `client_step = client` made him reckon by the client's walk tick, and two harm runs met two different

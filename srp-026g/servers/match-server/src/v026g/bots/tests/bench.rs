@@ -1226,6 +1226,8 @@ pub(crate) fn real_bot_cost() {
                 })
                 .collect();
             bots.set_shot_reach(reach);
+            // [FT1] Every bot's weapon 1 and its ammunition, from its profile as the live server reads it (`game/driven.rs`).
+            bots.set_enemy_shots(roster.profiles.iter().map(|p| super::reflex::EnemyShot::of_profile(p, 0, 7)).collect());
             // [Gap 8, patch 179] `SRP_BENCH_PROTECTION` (on unless `off`): the map's spawn protection by team, as the live
             // server gives it (`game/driven.rs`), each bot's protected enemies after every world (`Bots::share_protection`),
             // and the stand-in's damage model's protection (`standin_protection.rs`: the spawn, the bases, a shot's end).
