@@ -17,7 +17,8 @@ game's own functions run whole, from their entry to a sentinel return:
   both noise kinds, 0 to 6 octaves, ratios of 0, under 1e-7, NaN; lifetimes
   inside and past a duration, none, negative, NaN; any seed), the noise's
   gradients made-up, made by the game (guards set) or not yet (the first
-  call makes them), the x87 at precision 53 and in a twentieth of the cases 64
+  call makes them), the x87 at precision 24 (the render thread's) and in a
+  twentieth of the cases 53, the MXCSR with and without FTZ and DAZ
   (the patch then hands the particle to the game's update): the particle's
   bytes, the action's, the gradients, the guards, initNoise's seed, ESP and
   the kept registers compared;
@@ -29,7 +30,7 @@ game's own functions run whole, from their entry to a sentinel return:
 The x87's fsin here is Unicorn's (QEMU's), not a CPU's: what this shows is
 that the patched update gives what the original gives, both ways (ours or
 the game's own). That the sine times its ratio is a real x87's is
-vostok::trig's tests; that the normalize at precision 53 and the floor are,
+vostok::trig's tests; that the normalize at precision 24 and the floor are,
 particle_turbulence's tests (on the CPU they run on).
 """
 import math
@@ -109,7 +110,7 @@ class Run:
         emu.reg_write(UC_X86_REG_ESP, sp + 4 + pops)
         emu.reg_write(UC_X86_REG_EIP, self.dword(sp))
 
-    def call(self, start, stop, regs, args, control=0x27F):
+    def call(self, start, stop, regs, args, control=0x07F, mxcsr=0x9FC0):
         """`start` with `regs` and the dwords `args` on the stack, to `stop`: (how far ESP moved,
         the kept registers), or the error's text."""
         emu = self.emu
@@ -119,7 +120,7 @@ class Run:
             emu.reg_write(reg, regs.get(reg, 0x11111111 * (i + 1)))
         emu.reg_write(UC_X86_REG_ESP, sp)
         emu.reg_write(UC_X86_REG_FPCW, control)
-        emu.reg_write(UC_X86_REG_MXCSR, 0x1F80)
+        emu.reg_write(UC_X86_REG_MXCSR, mxcsr)
         try:
             emu.emu_start(start, stop, count=LIMIT)
         except UcError as error:
@@ -139,7 +140,7 @@ def odd(rng):
     if r < 0.02:
         return math.nan
     if r < 0.04:
-        return rng.choice((0.0, -0.0, 1e-8, -1e-8, 1e30, math.inf))
+        return rng.choice((0.0, -0.0, 1e-8, -1e-8, 1e30, math.inf, 1e-40, -3e-39))
     return None
 
 
@@ -178,12 +179,13 @@ def make_case(rng):
     guards = bytes(16) if rng.random() < 0.125 else b"\x01\0\0\0" * 4
     seed = rng.getrandbits(32)
     delta = rng.choice((rng.uniform(0, 0.1), 0.016, 0.0))
-    control = 0x37F if rng.random() < 0.05 else 0x27F
-    return bytes(action), bytes(particle), instance, lattice, guards, seed, delta, control
+    control = 0x27F if rng.random() < 0.05 else 0x07F
+    mxcsr = 0x1F80 if rng.random() < 0.3 else 0x9FC0
+    return bytes(action), bytes(particle), instance, lattice, guards, seed, delta, control, mxcsr
 
 
 def update_case(run, entry, methods, case):
-    action, particle, instance, lattice, guards, seed, delta, control = case
+    action, particle, instance, lattice, guards, seed, delta, control, mxcsr = case
     emu = run.emu
     emu.mem_write(ACTION, action)
     run.word(ACTION, methods)
@@ -193,7 +195,7 @@ def update_case(run, entry, methods, case):
     emu.mem_write(GUARDS[0], guards)
     run.word(SEED, seed)
     result = run.call(entry, SENTINEL, {UC_X86_REG_ECX: ACTION},
-                      (INSTANCE, PARTICLE, struct.unpack("<I", F.pack(delta))[0]), control)
+                      (INSTANCE, PARTICLE, struct.unpack("<I", F.pack(delta))[0]), control, mxcsr)
     return (result, run.read(PARTICLE, 0x180), run.read(ACTION + 4, 0x124), run.read(INSTANCE, 0x40),
             run.read(LATTICE, LATTICE_SIZE), run.read(GUARDS[0], GUARDS[1]), run.dword(SEED))
 

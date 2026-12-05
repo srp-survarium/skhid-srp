@@ -12,8 +12,9 @@
 //! Here: the same steps in the same order, as SSE floats where the game's
 //! are SSE (its floor's bit trick as integers), the sine times its ratio
 //! from vostok::trig (the x87's float, or refused), the normalize's x87
-//! inverse root (precision 53) in SSE2 doubles, which round as it does,
-//! under the game's float modes only. Anything else is the game's own
+//! inverse root as SSE floats, which round as the x87 does at the render
+//! thread's precision 24 (its control word is 007Fh, its MXCSR has FTZ and
+//! DAZ: SSE here as in the game) while every value is a normal float. Anything else is the game's own
 //! update: a domain the particle can be outside of (the game's box or
 //! sphere test and transform), a refused sine, other float modes, a noise
 //! whose gradients the game has not made yet, over 65535 octaves, a NaN
@@ -129,14 +130,25 @@ fn linear_lifetime(p: &ParticleState) -> f32 {
     }
 }
 
-/// normalize 0x38830 with the x87 at precision 53: the inverse root
-/// (fsqrt, fld1 / fdivrp) rounded to doubles as SSE2's are; x times it
-/// stored as a float (fst, mulss), y and z times it in the x87 (fmul,
-/// fstp).
-fn normalize(v: [f32; 3]) -> [f32; 3] {
+/// A float in a normal float's range or zero (none of SSE's DAZ / FTZ
+/// flushes, none of the x87's stores of a subnormal).
+fn normal_or_zero(x: f32) -> bool {
+    x.to_bits() << 1 == 0 || x.to_bits() << 1 >= 2 << 24
+}
+
+/// normalize 0x38830 with the x87 at precision 24 (the render thread's
+/// control word, 007Fh): its fsqrt, fld1 / fdivrp and fmul each round to a
+/// float as sqrtss, divss and mulss do, and the x87's wider exponent does
+/// not matter while every value is a normal float (each input, the length,
+/// each output: None otherwise, the game's then).
+fn normalize(v: [f32; 3]) -> Option<[f32; 3]> {
     let length = (v[0] * v[0] + v[1] * v[1]) + v[2] * v[2];
-    let inverse = 1.0 / core::f64::math::sqrt(f64::from(length));
-    [v[0] * inverse as f32, (inverse * f64::from(v[1])) as f32, (inverse * f64::from(v[2])) as f32]
+    if length.is_nan() || length < f32::MIN_POSITIVE || !v.iter().all(|&c| normal_or_zero(c)) {
+        return None;
+    }
+    let inverse = 1.0 / core::f32::math::sqrt(length);
+    let n = [v[0] * inverse, inverse * v[1], inverse * v[2]];
+    (0..3).all(|i| v[i].to_bits() << 1 == 0 || n[i].to_bits() << 1 >= 2 << 24).then_some(n)
 }
 
 /// The update of one particle (`noise` the gradients of the settings' kind).
@@ -167,7 +179,7 @@ fn push(s: &TurbulenceSettings, p: &ParticleState, time_delta: f32, noise: &Nois
     let length = (wave[2] * wave[2] + wave[1] * wave[1]) + wave[0] * wave[0];
     let force = if length > 0.0 {
         let size = ((s.magnitude - s.min_magnitude) * share + s.min_magnitude) * fade;
-        let n = normalize(wave);
+        let Some(n) = normalize(wave) else { return Push::Native };
         [size * n[0], n[1] * size, n[2] * size]
     } else {
         [0.0; 3]
@@ -337,9 +349,9 @@ mod tests {
         }
     }
 
-    /// normalize against the x87's instructions at precision 53 (the game's).
+    /// normalize against the x87's instructions at precision 24 (the render thread's).
     #[test]
-    fn normalize_is_the_x87s_at_precision_53() {
+    fn normalize_is_the_x87s_at_precision_24() {
         let mut rng = Rng(0x1234_5678_9ABC_DEF1);
         for i in 0..2_000_000u32 {
             let v = match i % 3 {
@@ -351,7 +363,9 @@ mod tests {
             if length.is_nan() || length <= 0.0 {
                 continue;
             }
-            assert_eq!(normalize(v).map(f32::to_bits), native::normalize(v, 0x27F).map(f32::to_bits), "{v:?}");
+            if let Some(n) = normalize(v) {
+                assert_eq!(n.map(f32::to_bits), native::normalize(v, 0x07F).map(f32::to_bits), "{v:?}");
+            }
         }
     }
 }

@@ -15,10 +15,11 @@ use super::project::NativeVtable;
 use super::world::{floats, read, write_floats};
 use crate::raw;
 
-/// The x87 and SSE modes the game runs with (the MSVC runtime's, Direct3D
-/// 11's): x87 precision 53 bits, both rounding to nearest, every exception
-/// masked, no flush of subnormals. The turbulence's x87 steps are worked out
-/// in SSE2 doubles only under these.
+/// The x87 and SSE modes the game's render thread runs with (measured in a
+/// replay: control word 007Fh, MXCSR 9FC0h plus flags): x87 precision 24
+/// bits, both rounding to nearest, every exception masked; SSE's FTZ and DAZ
+/// either way (the patch's SSE runs under the same MXCSR as the game's). The
+/// turbulence's x87 steps are worked out as SSE floats only under these.
 pub fn float_modes_default() -> bool {
     let (mut control, mut csr) = (0u16, 0u32);
     // SAFETY: stores the x87 control word and MXCSR into two locals; changes no mode and no flag.
@@ -26,7 +27,7 @@ pub fn float_modes_default() -> bool {
         core::arch::asm!("fnstcw word ptr [{c}]", "stmxcsr dword ptr [{m}]", c = in(reg) &mut control,
                          m = in(reg) &mut csr, options(nostack, preserves_flags));
     }
-    control & 0x0F3F == 0x023F && csr & 0xFFC0 == 0x1F80
+    control & 0x0F3F == 0x003F && csr & 0x7F80 == 0x1F80
 }
 
 /// A turbulence action (its vtable slot is the hook's).
