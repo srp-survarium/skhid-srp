@@ -5,12 +5,24 @@
 //! the Windows user's, as the language) and PLAY and the updater's HTTPS
 //! follow it.
 //!
+//! One route a run, decided once ([`Shown::route`]): "on", the relay for
+//! everything that talks to this installation's servers; "off", direct for
+//! all of it; "auto", what the run's check found, then as if the player had
+//! picked it. Every HTTPS request of the updater to the site goes by that
+//! route ([`SiteRoute`]): none is made before it is decided, none tries the
+//! other way. Hosts that are not the site (Google Drive, Dropbox,
+//! archive.org, the patches server) are asked directly, in their lists'
+//! order.
+//!
 //! PLAY's check of the routes ([`Check`]) takes the relay only when the
 //! direct route really fails: several rounds of its probes over a few
 //! seconds, more once a part of it has answered (loss, not a block), one more
 //! when the last game played direct ([`PLAYED_FILE`]).
 
+use alloc::string::String;
+
 use crate::diagnosis::Via;
+use crate::url::Url;
 
 /// Beside user.cfg: the player's [`Choice`], one word.
 pub const CHOICE_FILE: &str = "launcher_skhid.route";
@@ -95,6 +107,16 @@ impl Choice {
         }
     }
 
+    /// The route this choice is without a check; `None`: Automatic, whose
+    /// check decides it.
+    pub fn route(self) -> Option<Via> {
+        match self {
+            Self::Automatic => None,
+            Self::Relay => Some(Via::Relay),
+            Self::Direct => Some(Via::Direct),
+        }
+    }
+
     /// The launcher's message of the menu's row picked (`22`, `23`, `24`:
     /// auto, on, off; launcher patch 16).
     pub fn of_message(id: u8) -> Option<Self> {
@@ -113,6 +135,18 @@ pub enum Probed {
     Direct,
     Relay,
     Neither,
+}
+
+impl Probed {
+    /// The route the check's outcome makes. Neither answered: direct, the
+    /// server itself (the relay did not answer, so it carries nothing), and
+    /// what fails then is told as without a relay.
+    pub fn route(self) -> Via {
+        match self {
+            Self::Direct | Self::Neither => Via::Direct,
+            Self::Relay => Via::Relay,
+        }
+    }
 }
 
 /// What one round of a route's three probes (login TCP, lobby UDP, match
@@ -249,6 +283,17 @@ impl Shown {
         }
     }
 
+    /// The run's route, by what the row shows: the pick, or in Automatic
+    /// the check's outcome. `None` while that check runs: it is waited for
+    /// (a few seconds), never guessed.
+    pub fn route(self) -> Option<Via> {
+        match self {
+            Self::Automatic(probed) => probed.map(Probed::route),
+            Self::Relay => Some(Via::Relay),
+            Self::Direct => Some(Via::Direct),
+        }
+    }
+
     /// The one transition. A probe that ends after the player picked
     /// another row than Automatic is dropped; one that ends after they came
     /// back is taken (it is a few seconds old at most). A block moves the
@@ -286,9 +331,98 @@ impl Shown {
     }
 }
 
+/// The relay's service that carries HTTPS to the site: CONNECT, on this
+/// port of the relay's host, to the site's own address alone (TLS still
+/// authenticates the site's name end to end).
+pub const RELAY_HTTPS_PORT: u16 = 8080;
+
+/// How the run's requests to this installation's site go: the run's route
+/// ([`Shown::route`]) as the HTTP layer takes it, with every request.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SiteRoute {
+    /// Every request straight to its host.
+    Direct,
+    /// Every request to the site (`site`, HTTPS on 443) through the relay's
+    /// CONNECT service (`proxy`, `host:port`); to any other host straight.
+    Relay { site: String, proxy: String },
+}
+
+impl SiteRoute {
+    /// `via` to the site named `site` (the game server's host in
+    /// `updater_skhid.relay`), the relay at `relay_host`.
+    pub fn new(via: Via, site: &str, relay_host: &str) -> Self {
+        match via {
+            Via::Direct => Self::Direct,
+            Via::Relay => Self::Relay {
+                site: site.into(),
+                proxy: alloc::format!("{relay_host}:{RELAY_HTTPS_PORT}"),
+            },
+        }
+    }
+
+    /// The proxy a request to `url` goes through: the relay's for every
+    /// request to the site when the route is the relay, none otherwise.
+    pub fn proxy(&self, url: &Url) -> Option<&str> {
+        match self {
+            Self::Direct => None,
+            Self::Relay { site, proxy } => (url.secure
+                && url.port == 443
+                && url.host.eq_ignore_ascii_case(site))
+            .then_some(proxy.as_str()),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_runs_route_is_the_pick_or_the_checks_outcome_waited_for() {
+        assert_eq!(Shown::Relay.route(), Some(Via::Relay));
+        assert_eq!(Shown::Direct.route(), Some(Via::Direct));
+        // Auto: nothing until the check has ended, then its outcome.
+        assert_eq!(Shown::Automatic(None).route(), None);
+        assert_eq!(Shown::Automatic(Some(Probed::Relay)).route(), Some(Via::Relay));
+        assert_eq!(Shown::Automatic(Some(Probed::Direct)).route(), Some(Via::Direct));
+        assert_eq!(Shown::Automatic(Some(Probed::Neither)).route(), Some(Via::Direct));
+        for choice in [Choice::Automatic, Choice::Relay, Choice::Direct] {
+            assert_eq!(choice.route(), Shown::start(choice).shown.route());
+        }
+        // A blocked player in auto (2026-12-05): direct silent, the relay
+        // answered: the relay for the whole run.
+        let blocked = Shown::start(Choice::Automatic).shown.on(Event::Probed(Probed::Relay)).shown;
+        assert_eq!(blocked.route(), Some(Via::Relay));
+    }
+
+    #[test]
+    fn the_relay_route_carries_every_request_to_the_site_and_nothing_else() {
+        let url = |text: &str| crate::url::parse(text).or_else(|| crate::url::patch(text)).unwrap();
+        let site = [
+            "https://skhid.link",
+            "https://SKHID.link/download",
+            "https://skhid.link/api/client-files",
+        ];
+        let elsewhere = [
+            "https://dl.dropboxusercontent.com/scl/fi/x/resources.db.patch_12?dl=1",
+            "http://2.28.121.133:8090/resources.db.patch_12",
+            "https://playskhid.link/download",
+            "https://skhid.link:8443/download",
+            "http://localhost/download",
+        ];
+        let relay = SiteRoute::new(Via::Relay, "skhid.link", "115.186.2.73");
+        for text in site {
+            assert_eq!(relay.proxy(&url(text)), Some("115.186.2.73:8080"), "{text}");
+        }
+        for text in elsewhere {
+            assert_eq!(relay.proxy(&url(text)), None, "{text}");
+        }
+        let direct = SiteRoute::new(Via::Direct, "skhid.link", "115.186.2.73");
+        assert_eq!(direct, SiteRoute::Direct);
+        for text in site.iter().chain(&elsewhere) {
+            assert_eq!(direct.proxy(&url(text)), None, "{text}");
+        }
+    }
 
     #[test]
     fn the_first_choice_is_the_regions_and_the_file_is_one_word() {
