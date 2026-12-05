@@ -149,6 +149,9 @@ pub static TANK_AUTOSTART: Setting = Setting::new(c"srp_tank_autostart", c"st_sr
 /// The Graphics tab's "Performance readout": the match hud shows patch 285's readout of what limits the frame
 /// rate (perf_readout.rs), at once.
 pub static PERF_READOUT: Setting = Setting::new(c"srp_perf_readout", c"st_srp_perf_readout_option");
+/// The launcher's "Measure performance" (its settings gear's menu writes the line): every match's seconds
+/// to a file in `game\logs` and its summary to the server (patch 286, perf_collect.rs). No Settings row.
+pub static PERF_COLLECT: Setting = Setting::new(c"srp_perf_collect", c"st_srp_perf_collect_option");
 
 /// The Graphics tab's Renderer list, on Vulkan/DXVK: the next process start
 /// reads it from user.cfg itself (before the console exists), and turns it
@@ -1110,8 +1113,9 @@ fn load_dxvk(thread: &Thread) -> Result<(), Stopped> {
 }
 
 /// Every setting of this patch, as the Settings call them.
-pub static SETTINGS: [&Setting; 11] = [&HIDE_SCORES, &MAP_NAMES, &MINIMAP_NAMES, &HIDE_CROSSHAIR, &DXVK, &LOW_LATENCY,
-                                       &TEAR_FREE, &DEDICATED_GPU, &TANK_AUTOSTART, &BORDERLESS, &PERF_READOUT];
+pub static SETTINGS: [&Setting; 12] = [&HIDE_SCORES, &MAP_NAMES, &MINIMAP_NAMES, &HIDE_CROSSHAIR, &DXVK, &LOW_LATENCY,
+                                       &TEAR_FREE, &DEDICATED_GPU, &TANK_AUTOSTART, &BORDERLESS, &PERF_READOUT,
+                                       &PERF_COLLECT];
 
 /// The Settings' "HUD:" group's own texts (dictionary keys), in the order
 /// `root.srp_hud_texts` gives them: the heading, the stock quest progress

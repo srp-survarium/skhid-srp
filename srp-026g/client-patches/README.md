@@ -229,6 +229,8 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/forward_sky_copy.rs`, `src/forward_sky_copy.toml`, `src/vostok/render_stage.rs` | Patch 224: the sky's forward stage (slot 13) copies generic0 into generic1 only when it lists a model to draw (`../docs/notes/renderer-026g.md` 9.2): a lohook before stage_forward::execute's copy (`forward.copy` 0x1ABA55) goes past it (0x1ABADE, ESI 0) for the sky's stage (+94h 1) with no model; nothing reads generic1 before the next copy into it, so the picture is the same; rendering only |
 | `rust/patches/src/simd_dispatch.rs`, `src/simd_dispatch.toml`, `src/vostok/cpu.rs`, `hooks_026g.py` (`variants`), `check_simd_variants_026g.py`, `check_simd_variants_026g.rs` | Patch 293: the processor's instruction sets read once at the start (`memory.arenas_ready`, order 0: CPUID, XGETBV for the OS's YMM state); a code hook's `variants` (SSE4.1, AVX2) installed there by pointing the build's jump at the best one the processor runs, nothing checked per call; `SKHID_SIMD=sse2` keeps every baseline; the CRC's carry-less fold takes the same read; the check runs every variant against its baseline natively |
 | `rust/patches/src/taa_input_direct.rs`, `src/taa_input_direct.toml`, `src/vostok/render_stage.rs` | Patch 291: with temporal anti-aliasing the copy_rewrite pass draws straight into the TAA's input, $user$albedo (`../docs/notes/renderer-026g.md` 10.1): lohooks at the pass's target (`postprocess.rewrite_target` 0x1B2E3E, ECX 0Dh for get_rt instead of 34h) and before the copy of $user$present into $user$albedo (`postprocess.taa_input_copy` 0x1B2E6C, past it to the TAA's apply 0x1B2EC2), in a frame whose last pass (the aberration and its copy back into $user$present) runs; rendering only |
+| `rust/patches/src/particle_turbulence.rs`, `src/particle_turbulence.toml`, `src/vostok/particle.rs`, `src/vostok/trig.rs`, `check_particle_turbulence_026g.py` | Patch 297: particle_action_turbulence::update 0x36B5D0 in Rust, the game's floats ("The particles' turbulence in Rust" below): a copy of the action's vtable (`particle.turbulence_update`, slot 4) that each turbulence takes as it is made (`particle.turbulence_made_config` 0x365776, `particle.turbulence_made_binary` 0x3728D8); the noise, its floor and the fractal sums as SSE floats in the game's order, the sine times its ratio from vostok::trig (`sin_times`) and the normalize's x87 inverse root as SSE floats (the render thread's x87 runs at precision 24); the game's own update for a real domain, a refused sine, other float modes or noise not made yet; rendering only; its check runs the update in both exes (Unicorn; `tools/check particle-turbulence`) |
+| `particle_bounds_026g.asm`, `rust/patches/src/particle_bounds.toml`, `check_particle_bounds_026g.py` | Patch 298: particle_emitter_instance::tick's growth of the instance's box by each live particle (`particle.tick_bounds` 0x36015A..0x3606C5: the render position and it plus and minus half the size's x, twice) as minps / maxps in SSE lanes instead of 30 compares and branches and ten unforwardable stack reads ("The particle emitter's box in SSE lanes" below); the same floats; rendering only; its check runs the block in both exes (Unicorn; `tools/check particle-bounds`) |
 | `rust/patches/src/movement_bonuses.rs`, `src/movement_bonuses.toml`, `src/vostok/movement.rs`, `check_movement_bonuses_026g.py` | Patch 228: the armour rolls of movement (`../docs/notes/built-in-bonuses.md`, "Rolled kinds of srp's"): two lohooks in base_player::movement_speed 0x2DBB50, `movement.ratios` (0x2DBB93) scales a crouch state's desired and minimal speed ratios by 1 + the kit's srp crouch-walk speed and a backward state's by 1 + its srp backpedal speed (patch 229: the trousers' rolls), `movement.aimed` (0x2DBC42) keeps the aimed speed with modifier 20 (the boots' roll, Battle stance) where the native took the lower without it; every player of every game; its check runs the function in both exes (Unicorn; `tools/check movement-bonuses`) |
 | `rust/patches/src/movement_bonuses.rs`, `src/movement_bonuses.toml`, `src/vostok/movement.rs`, `check_movement_bonuses_026g.py` | Patch 228: the armour rolls of movement (`../docs/notes/built-in-bonuses.md`, "Rolled kinds of srp's"): two lohooks in base_player::movement_speed 0x2DBB50, `movement.ratios` (0x2DBB93) scales a crouch state's desired and minimal speed ratios by 1 + the fraction of the kit's modifier 37 (`use_artefact`, unread by 0.26g; its whole units the Artifact-master's mark, `kit_marks.rs`: the trousers' crouch-walk speed), `movement.aimed` (0x2DBC42) keeps the aimed speed with modifier 20 (the boots' roll, Battle stance) where the native took the lower without it; every player of every game; its check runs the function in both exes (Unicorn; `tools/check movement-bonuses`) |
 | `rust/patches/src/ao_contact.rs`, `src/ao_contact.toml`, `src/vostok/ssao.rs`, `check_ao_contact_026g.py`, `../shaders/sm_4_0/ssao_contact.ps`, `../shaders/ao.sh` | Patch 240: the ambient occlusion draws 0.69d's contact occlusion (`../shaders/sm_4_0/ssao_contact.ps`, pack `ao-contact`) instead of 0.26g's screen-space programs and their 8-pixel grid (`../docs/notes/renderer-026g.md` 5.6): three lohooks in effect_ssao_accumulation::compile 0x1CE5D0 (`ssao_accumulation.begin_pass0/1`, `.compiled`) compile its two techniques once more with `ssao_contact` and `ssao_contact_hq` (techniques 2 and 3, patch 203's way), `ssao.technique` (0x17DA44) applies 2 or 3 on a map whose ao_radius is 0 or more, `ssao.parameters` (0x17DA8B) sends the radius's magnitude (below 0: the map keeps 0.26g's programs, the per-map switch); rendering only; its check runs both pass steps in both exes (Unicorn; `tools/check ao-contact`) |
@@ -236,10 +238,12 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/tank_autostart.rs`, `src/tank_autostart.toml`, `check_tank_autostart_026g.py` | Patch 252: the oxygen tank on at respawn (`../docs/notes/tank-autostart.md`): with Settings, Gameplay, "Start oxygen tank on respawn" ticked (`srp_tank_autostart`, patch 83's settings), the player's own game presses the quick key of the oxygen tank's quick slot for him at the first input of each life (`input_builder.end`, before patches 206, 149 and 78) while the tank is off with air, held until his game shows it on; once a life (its spawn time), never on a rollback or a loaded world; only the input a key makes, no simulation change; its check runs the builder in both exes (needs Unicorn; `tools/check tank-autostart`) |
 | `rust/patches/src/srp_modifiers.rs`, `src/srp_modifiers.toml`, `src/vostok/srp_modifiers.rs`, `check_srp_modifiers_026g.py` | Patch 229: srp's own player modifiers beside the game's 68 (`../docs/notes/srp-modifiers.md`): eleven lohooks keep one table (a twelfth, at `medical.hit`, cuts a blast's damage by body armour's blast protection), an armour piece's or a booster's srp modifiers read from its cooked config at its constructor's entry (0x33EAA0, 0x33F690) and dropped at its destructor's (0x33EFE0, 0x33F850), counted for the kit armor/booster::add_modifiers links it into (0x33F3B4, 0x33F9A4) until the game empties that kit's lists (initialize 0x2DACD7, deserialize 0x2DB753, reset_kit 0x2DBEEE, the kit record's constructor 0x2F7BE1, copy_kit 0x284EF4); `vostok::srp_modifiers::of` the one getter (patches 228, 109, 76); its check runs a kit's life in both exes (Unicorn; `tools/check srp-modifiers`) |
 | `rust/patches/src/model_culling.rs`, `src/model_culling.toml`, `src/vostok/models_tree.rs`, `check_model_culling_026g.py` | Patch 234: render::scene's model tree (+9B7664h) answers its frusta from a mirror of its objects' boxes, four objects to a block of flat arrays and 32 to a group's box, tested four at a time in SSE; a copy of loose_oct_tree's vtable on the tree from its birth (insert, erase, move keep the mirror; the two object queries, unmove_all and the destructor are the mirror's). The same objects found (each by the game's own box test, lane for lane), in the mirror's order; rendering only. The check runs the scene's add, update, remove, select_models, unmove_all and destructor in both exes (needs Unicorn) |
+| `rust/patches/src/grass_culling.rs`, `src/grass_culling.toml`, `src/vostok/grass_tree.rs`, `detail_026g.c`, `check_grass_culling_026g.py` | Patch 307: grass_world's patches tree (+1C0h) walked only as far as its caller keeps patches: process_culling's camera query to the culling distance (100 m, the detail setting's; Maximum walks it all), the shadow pass's cascade queries to their draw distance (25 m), each with 2 m more. The walk is cuboid_object::query's (the same tests in the same order) with nodes and objects beyond that left out; a copy of loose_oct_tree's vtable on the tree from its birth, armed by the site before each query. What the callers keep is the same, in the same order (the shadow pass's query is the game's when two of its patches share a sort key); rendering only. The check runs process_culling and the shadow pass whole in the build with and without the patch's methods and in the original exe (needs Unicorn) |
 | `rust/patches/src/draw_no_tree.rs`, `src/draw_no_tree.toml`, `src/vostok/draw.rs` (`DeadTick`), `check_draw_no_tree_026g.py` | Patch 261: mt_draw does not tick a not alive player's animation player when it has no tree (a place's player never spawned: the crash of 2026-11-22 at 0x3A19F9; `../docs/notes/client_patch.md` 3.104): one lohook at the tick's time read (`player_draw.dead_tick`, 0x24752B) exits to the tick's join; one line a player in srp_patches.log; the draw alone; its check runs mt_draw's tick in both exes on made-up players (needs Unicorn) |
 | `rust/patches/src/zone_guards.rs`, `src/zone_guards.toml`, `src/vostok/zone_guard.rs` | Patch 192: a damage zone and the players it holds out of step no longer move memory (`../docs/notes/client_patch.md` 3.102): two lohooks at the stock game's two unchecked finds, `zones.unsubscribe_find` 0x2DBEAA (base_player::unsubscribe_from_actions: a subscriber not there memmoved -4 bytes) and `zones.left_find` 0x319811 (damage_zone_core::on_objects_left: an object not in the inside list popped its last entry); each skips the erase of what is not there and logs a line; `check_zone_guards_026g.py` |
 | `rust/patches/src/use_prompt.rs`, `src/use_prompt.toml`, `src/vostok/use_prompt.rs`, `check_use_prompt_026g.py` | Patch 195: a use's progress bar ends with the use (`../docs/notes/client_patch.md` 3.101): one lohook at set_using_progress_message's start (`use_prompt.progress`, 0x23A430) writes 0 to the ui's last prompt key (+334h), so set_using_info_message gives the next prompt again; the hud alone; its check runs both functions in both exes on a made-up hud (needs Unicorn) |
 | `rust/patches/src/profile_kit.rs`, `src/profile_kit.toml`, `src/vostok/profile_kit.rs`, `check_profile_kit_026g.py` | Patch 199: the lobby is given the kit it shows whole, in one call (`../docs/notes/client_patch.md` 3.104): lobby_menu::on_profile_changed's root.fill_player_profile_items (`lobby_menu.profile_items`, 0x222A07) is not made, and at its root.update_profile_slots_count (`lobby_menu.profile_counts`, 0x222CA1) the items value gets `item_slots` and `artifact_slots` and is given in its place; the lobby alone; its check runs both sites in both exes (needs Unicorn) |
+| `rust/patches/src/player_kit.rs`, `src/player_kit.toml`, `src/vostok/player_kit.rs`, `check_player_kit_026g.py` | Patch 308: another player's kit in the information window carries its pockets' size and pocket skills (`../docs/notes/client_patch.md` 3.132): lobby_menu::fill_victory_screen_player after each kit's artifact_slots (`lobby_menu.player_kit`, 0x29E685) gives the kit's object `pocket_size` (apply_kit_parameter of modifier 11h of that kit, as the own kit's root.set_quick_slot_size) and `additional_medicine`, `heavy_grenades`, `heavy_traps` from its modifiers 43 and 47; the lobby alone; its check runs the site in both exes (needs Unicorn) |
 | `rust/patches/src/mouse_acquire.rs`, `src/mouse_acquire.toml`, `src/vostok/mouse_device.rs`, `check_mouse_acquire_026g.py` | Patch 202: a line in `srp_patches.<run>.log` when the game cannot take the mouse, with the reason, and one when it has it again (`../docs/notes/client_patch.md` 3.106): three lohooks in mouse::execute (`mouse.read` 0x3B96DE, `mouse.read_failed` 0x3B9704, `mouse.acquire_join` 0x3B97E8) keep the poll's last outcome and log a change only: the failed Acquire's or read's code (dinput.h's name, hex), the device's level (exclusive or not) and the window in front (GetForegroundWindow against the device's); a log line only; its check runs execute whole in both exes, the device stubbed (needs Unicorn) |
 | `rust/patches/src/raw_mouse.rs`, `src/raw_mouse.toml`, `src/vostok/raw_mouse.rs`, `check_raw_mouse_026g.py` | Patch 271: the mouse read from Windows' raw input, its DirectInput device never acquired (`../docs/notes/raw-mouse.md`): `mouse.poll` 0x3B96CC hands mouse::execute the raw input packets that came since the last poll (taken off a message-only window of the polling thread's, a block of GetRawInputBuffer's a call while GetQueueStatus says some are queued, so a poll's work does not grow with the mouse's polling rate) in place of GetDeviceState's state, `mouse.level` 0x3B9821 and `mouse.activate` 0x3B95C6 skip set_exclusive's and on_activate's asks for the device, `window.unhandled` 0x18444 takes the game's window's WM_KILLFOCUS; where the engine wanted the exclusive level, while the game is in front, the cursor is pinned to the middle pixel of the window's client area (ClipCursor), or confined to that area while a match draws its own cursor where the system's is (the static game 0xA96848: the world active +D4h and the hud's cursor +2DCh or the main menu +44h shown; the kits, the Tab list, the Esc menu); when Windows refuses raw input the engine's DirectInput code runs as before; its check runs the four functions whole, the device and user32 stubbed (needs Unicorn) |
 | `rust/patches/src/reload_commit.rs`, `src/reload_commit.toml`, `src/vostok/reload.rs`, `check_reload_commit_026g.py` | Patch 205: a magazine reload (states 303, 311, 314) loads its magazine at its item clip's `reload_commit` event, the seat (edit list `reload-commit-1.json`), not only at the clip's end, so a reload left after the seat keeps the new magazine (`../docs/notes/reload-commit.md`, `../docs/notes/client_patch.md` 3.107): `reload.listen` 0x30DB0F and `reload.listen_again` 0x30DC7C subscribe a reload state (slot 9 0x310E40) to the channel, `reload.stop_listening` 0x30E476 unsubscribes it, the runtime callback `reload.commit_event` runs the game's own on_animation_end_impl without ending the state, and `reload.load_at_end` 0x310E41 makes its load the same twice as once (a chamber-on-reload gun's round back first); `reload.pick_empty` 0x30FEC9, `reload.pick_empty_hands` 0x30FE24, `reload.pick_two_shells` 0x30F5D7 and `reload.pick_two_shells_hands` 0x30F571 keep a two-clip reload's (314, 311) first pick of its clips (m_index_of_animation_to_wait +134h) after the seat changed the rounds, so an empty reload stays empty; changes the simulation; its check runs the four reload state kinds whole in both exes and slot 8's picks of the two-clip ones before and after the seat (needs Unicorn) |
@@ -247,6 +251,8 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/upgrade_value.rs`, `src/upgrade_value.toml`, `src/vostok/lobby_call.rs`, `check_upgrade_value_026g.py` | Patch 207: the lobby movie's `srp_set_upgrade_value(host, upgrade, value)` (the Attachments window's Left/Right toggle of a second sight) becomes the decal editor's lobby request `46 05 <kit> <host> <upgrade> <u64>` (`../docs/notes/client_patch.md` 3.111): one lohook at lobby_menu::scaleform_callback's start (`lobby.callback`, 0x28C2C0) takes that method (every other call to the game), sends through the game's send_apply_decal (0x270950) for a value 0 or 1 and a host of the inventory whose weapon kit holds that second sight, and gives the client's copy of the host the kit with the new side; another value: nothing sent, one log line |
 | `rust/patches/src/material_bounds.rs`, `src/material_bounds.toml`, `src/vostok/material.rs` | Patch 193: game_material_manager::material_pair (0x306D50) takes an id past its 128 material slots as the default material's, the answer it gives an empty slot, instead of reading past its tables (`../docs/notes/footsteps.md`, "Material ids past the table"): one lohook at its start (`material_pair.entry`), every caller's pair through it; the patch log says so at the 1st, 10th, 100th, .. of a run |
 | `rust/patches/src/constant_upload.toml`, `constant_upload_026g.asm`, `check_constant_upload_026g.py` | Patch 134: shader constants cost the render thread less, the same bytes on the GPU: shader_constant_buffer::set_memory (0x11B5A0) copies 16 bytes at a time, not one, and update (0x3DDFD0) maps a buffer only when its bytes differ from the ones it last uploaded (four `code` hooks); its check runs set_memory on 4000 made-up cases in both exes (every register, XMM0..7 and the memory alike), the constructor, and 150 draws over four buffers with a model of the device context (the GPU's bytes after every update alike) (needs Unicorn) |
+| `rust/patches/src/animation_layers.toml`, `animation_layers_026g.asm`, `check_animation_layers_026g.py` | Patch 296: computed_local_bone_matrix (0x3B23A0), a bone of a pose, walks the pose's animations once for the bone and makes each layer from the ones that reach it, not one walk a layer, three allocations a walk and the three mixes for an empty layer; the same floats (a `code` hook, the game's own join of the layers); its check runs the function with and without the hook in the same build on made-up poses (needs Unicorn) |
+| `rust/patches/src/quaternion_angles.toml`, `quaternion_angles_026g.asm`, `test_quaternion_angles_026g.c` | Patch 299: quaternion::quaternion(float3 angles) (0xED2E0), every animation of every bone, makes its six sines and cosines in one pass, the x and y halves in the lanes of SSE2 doubles, one reduction a half for both kernels: patch 136's floats (its six `call` hooks dropped), the game's halving and combination (a `code` hook); its native test checks every float against the x87, `check_animation_math_026g.py` the function in both exes (needs Unicorn) |
 | `rust/patches/src/box_transform.toml`, `box_transform_026g.asm`, `check_box_transform_026g.py` | Patch 235: aabb::modify (0xF1FD0), a box moved by a transform, without a branch per term, the same floats (a `code` hook); its check runs the function in both exes on rotations and on boxes and transforms of every float kind, with and without FTZ and DAZ (needs Unicorn) |
 | `rust/patches/src/frustum_test.toml`, `frustum_test_026g.asm`, `check_frustum_test_026g.py` | Patch 220: the render's frustum test of a box (cuboid::test_inexact 0xF2BC0) four planes at a time in SSE registers, the same verdicts (a `code` hook); its check runs the function in both exes on the game's frusta and on made-up planes and boxes of every float kind (needs Unicorn) |
 | `rust/patches/src/matrix_setup.toml`, `matrix_setup_026g.asm`, `check_matrix_setup_026g.py` | Patch 237: a draw's matrices without stalls, the same bytes: transpose (0x58B70, 70 callers) moves a row at a time through four registers instead of through the stack (eight stalled store forwards a call), and renderer_context::set_w (0x149D10, before every draw) makes m_wv, m_wvp and m_wv_inverted_transposed in the context's own fields with the game's multiply_affine, mul4x4 and try_invert, without its six 64-byte `rep movs` copies, and transposes the four matrices with SSE shuffles, then runs its own constant sets (two `code` hooks); its check runs both on made-up matrices of every kind of float in both exes (memory and registers alike) (needs Unicorn) |
@@ -259,6 +265,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/borderless.rs`, `src/borderless.toml`, `src/vostok/display.rs`, `src/hud_options.rs` (`BORDERLESS`), `../flash/main_menu/src/SrpBorderless.as`, `check_borderless_026g.py` | Patch 275: borderless fullscreen (`../docs/notes/borderless.md`, `../docs/notes/client_patch.md` 3.126): with the Graphics tab's "Borderless" (`srp_borderless`, read with the Renderer at the start) the fullscreen is a popup over the fullscreen output's monitor, not topmost, with no SetFullscreenState: show (0x3CF600) and set_size's fullscreen branch place it, apply_fullscreen_state, minimize and present's fullscreen check ask DXGI nothing. A start in fullscreen with Windows' DXGI makes a flip-model swap chain (two buffers, FLIP_DISCARD, ALLOW_TEARING where the factory has it; refused: the engine's own), its ResizeBuffers given the flag, its Present DXGI_PRESENT_ALLOW_TEARING at sync interval 0 and the backend's targets bound again after. The back buffer keeps r_resolution: the cursor (0x25E4B0, 0x29A680) and the window's client size (0x18D60) are the back buffer's while the window covers its monitor. Off: the engine's own. No simulation change. Checked with `check_borderless_026g.py` (Unicorn); not run on Windows, not played |
 | `rust/patches/src/switch_form.rs`, `src/switch_form.toml`, `src/vostok/lobby_call.rs` (`LobbyInventory::switch_form`), `src/vostok/lobby.rs` (`sending`), `engine_026g.tsv` (`engine_new_packet`, `engine_enqueue`) | Patch 276: the lobby movie's `srp_switch_form(item)` (the Keeper helmet's Close visor / Open visor, `../docs/notes/visor-switch.md`) becomes srp's lobby request `46 0B <u32 item>` (`../docs/notes/client_patch.md` 3.127): a second lohook on `lobby.callback` (0x28C2C0, after patch 207's, orders 1 and 2) takes that method and, for one whole-number argument that is an item of the inventory while the lobby connection is up, begins the request on the lobby client's match client (lc+8, match_client::new_packet 0x37A0E0 with 46h), writes `0B` and the item by the game's field writers (0x1F3DE0, 0x1F48A0) and queues it (match_client::enqueue 0x379640). The server swaps the item's form and sends the account; the client's inventory is not touched. Nothing a match computes. Built, no check yet, not played |
 | `rust/patches/src/perf_readout.rs`, `src/perf_readout.toml`, `src/vostok/perf.rs`, `src/hud_options.rs` (`PERF_READOUT`, `running_frame_limit`), `../flash/hud/src/survarium/controls/PerfReadout.as`, `engine_026g.tsv` (`engine_get_thread_times`, `engine_open_thread`, `engine_swap_chain_get_device`, `engine_dxgi_device_get_adapter`, `engine_adapter3_query_video_memory_info`, `engine_dxgi_release`), `engine_dxgi_get_parent`, `sites_026g.tsv` (`renderer.presented`, `renderer.frame_synced`), `fields_026g.tsv` (`res_render_output.sync_interval`), `src/screenshot.rs` (`saves`), `src/frame_limit.rs` (`waited`) | Patch 285: the performance readout (`../docs/notes/perf-readout.md`): with Settings, Graphics, "Performance readout" ticked (a row under the quality rows, `../flash/main_menu/src/survarium/menu/Settings.as`) (`srp_perf_readout`, patch 83's settings, at once), each second the match hud shows under the fps and ping line the frame rate, the mean and worst frame time, the time in Present (`render_output.present`, order 5, to `renderer.presented` 0x13DD4B) and the wait for the GPU (to `renderer.frame_synced` 0x13DE5F, past r_gpu_sync's event_query::wait), the render thread's share (the second less those and patch 255's waits) and the logic thread's (GetThreadTimes), a frame patch 152 saved a screenshot in left out, the video memory used of its budget (IDXGIAdapter3::QueryVideoMemoryInfo of the swap chain's adapter, Windows 10 and DXVK; wined3d's guessed budget names no verdict) and the limit in words (frame rate limit, video memory, GPU, vertical sync, a frame limit or vsync outside the game, GPU or vertical sync under DXVK, CPU game thread, CPU render thread, none), then the worst of the last 60 seconds in the same words and a graph of them (a bar a second: its worst frame, coloured by its limit); one readout in ten to `srp_patches.log`, and every drop (a worst frame twice the minute's median and 8 ms over it) at once. Off: each hook reads the setting and returns. Nothing a match computes. Unit tests of the readout (`cargo test -p patches perf_readout`); not run on Windows, not played |
+| `rust/patches/src/perf_collect.rs`, `src/perf_collect.toml`, `src/hud_options.rs` (`PERF_COLLECT`), `src/vostok/run_log.rs` (`Kind::PERF`, `create_next`), `../crates/srp-validate/src/perf_report.rs`, `../servers/match-server/src/v026g/client_report.rs` (`perf_line`), `launcher/` (patch 18), `Skhid-collect-logs.cmd` | Patch 286: the launcher's "Measure performance" (`srp_perf_collect`, written by the launcher's settings gear's menu, launcher patch 18; `../docs/notes/perf-readout.md`, "Collected"): with it on, patch 285 measures and every match's seconds go to `game\logs\srp_perf.<start>.log` (a header, then a row a second of small numbers and the limit's letter; the oldest past 100 files or 500 MiB deleted), a match's options read (`static_info.options_read`, order 10) starting one, each match frame (`player_icons.update_start`, order 10) writing the seconds measured since, and the match's close (`match_recovery.close`, order 8) sending the summary (client report kind 6: fps median and 1 % low, worst frame, seconds by limit, drops, renderer, resolution, preset, revision; bounded, refused whole by the parse) which the server logs in `logs/perf.log`; Skhid-collect-logs.cmd takes the files. Nothing a match computes. Unit tests (`cargo test -p patches perf_collect`, `cargo test -p srp-validate perf_report`); not played, not run on Windows |
 | `rust/patches/src/pool_upload.rs`, `src/pool_upload.toml`, `src/vostok/memory.rs` (`upload_range`), `engine_026g.tsv` (`engine_context_update_subresource`) | Patch 277: a static vertex or index buffer's bytes go into its range of the geometry pool with one UpdateSubresource of the chunk's D3D11 buffer (`../docs/notes/client_patch.md` 3.128): the game copied the whole chunk (4 or 1 MiB) into the pool's staging buffer, mapped it for writing, which waits for the GPU, and copied it all back, for every buffer. One lohook at hw_buffer_pool_chunk::allocate_range's commit (`pool_upload.commit` 0x3D3E5A, exit past the copy 0x3D3E8B), under the pool's lock as the game's copy; the chunk marked changed as the game marks it. A model's load, a joining player's kit included, no longer waits for the GPU; the same bytes drawn; nothing a match computes |
 | `patch_026g.py` (`ENGINE_ARENA`) | Patch 260: the "engine" arena is 512 KiB, not 64 (`../docs/notes/client_patch.md` 3.123). vostok::resources::query_mount_archive (0xE7EF0) takes 3E0h bytes from it for every archive mounted, so resources.db and 63 `resources.db.patch_<n>` files filled it and the next mount ended the game at its start (`not enough memory for arena [engine]`; met 2026-11-29 on a local setup with 63 patch files). The size `mov dword [esp+0D8h],10000h` at 0x13A58 in engine_world's constructor becomes 80000h: room for the 255 patches patch 27 mounts at most, twice over. Built; no check run and not played |
 | `rust/patches/src/replay_map.rs`, `src/replay_map.toml`, `src/vostok/ui.rs` (`GameWorldUi::at_enemy_ids`), `check_replay_map_026g.py` | Patch 135: a replay shows every enemy, spotted or not (`../docs/notes/replay-map.md`): its dot (update_minimap_players' spotted test, 0x239505), its marker and red name with Alt (render_name's, 0x1F2B50), the icons movie told `root.srp_show_enemies` before initialize_match's enemy list (0x235709); a replay known by the game's network client's class (`vostok::world::Playback`), no state of its own; its check runs the three sites in both exes (needs Unicorn) |
@@ -7227,6 +7234,28 @@ before it sets the items.
 The lobby alone: nothing a match computes. Checked with `check_profile_kit_026g.py` (Unicorn;
 `tools/check profile-kit`); not run in a game.
 
+## Another player's pockets (patch 308, unreleased)
+
+The lobby's "Information about the player" window (the results screen's double-click, the
+Rankings' and the rooms' right-click) gets each kit from lobby_menu::fill_victory_screen_player
+(0x29E2C0): its items, its pockets (`item_slots`) and containers (`artifact_slots`), and nothing of
+a pocket's units, which on_profile_changed gives the player's own kit (`root.set_quick_slot_size`).
+The movie drew another player's pockets at five units and with the viewer's skills: an RGD-5 in a
+pocket of two showed one cell, an empty one and three red ones, where the player's own lobby shows
+one cell, one red and three empty (the owner's report, 2026-12-05); every pocket item of another
+player's kit was drawn so (medicines, grenades, traps).
+
+Patch 308, after each kit's `artifact_slots` (`lobby_menu.player_kit`, 0x29E685), gives the kit's
+object `pocket_size` (apply_kit_parameter of modifier 11h of that kit on the player's
+pocket_slot_size, as on_profile_changed works out the own kit's, its low byte) and
+`additional_medicine`, `heavy_grenades` and `heavy_traps` from the kit's own modifiers 43 and 47
+(Additional Medicine, Toxic Smoke, Bear Trap). The window's paper doll draws its pockets with them
+(`PocketRules.ofKit`); the player's own lobby draws with its own (`PlayerInfo.pockets`), the one
+drawing code for both (`ItemRendererQSlot`).
+
+The lobby alone: nothing a match computes. Checked with `check_player_kit_026g.py` (Unicorn;
+`tools/check player-kit`); not run in a game. The addresses: `../docs/notes/client_patch.md` 3.132.
+
 ## A key per item type (patch 149, unreleased)
 
 Sixteen new game actions, unbound, one Options > Controls row each (game group): Onyx, Spring,
@@ -8186,6 +8215,79 @@ $user$present's alpha before the TAA was 255 at every pixel (2521 of 2521).
 
 Rendering only: nothing a match computes.
 
+## Grass culling to its callers' distance (patch 307, unreleased)
+
+The grass costs the render thread about 0.7 ms a frame (15 % of it in a replay of a 14-place Fire
+Station match, `private/perf-render-1204/`), half of it walks of grass_world's patches tree
+(+1C0h, a loose_oct_tree of the patches' collision objects, 16 m cells):
+
+- **process_culling** (0x160470, every frame) asks the tree for the camera's frustum, out to its
+  far plane, then touches every patch it got (each 40BCh bytes, its box at +60h) to drop those
+  whose box center is past 100 m (High 150 m, Maximum none: the detail patch's
+  `detail_grass_distance`), sets the LODs of the rest and sorts them (patch 146's comparator).
+- **grass_world::render's shadow pass** (0x16078E, from stage_shadow_direct::render_grass
+  0x175742, for cascades 0 and 1 each frame) asks the tree for the cascade's frustum (the context's
+  view-projection, set to the cascade's by set_v/set_p 0x14A240/0x14A6F0), drops what is outside the
+  camera's frustum (its argument; the predicate 0x1606A0), sorts the rest by the squared distance
+  of each patch's origin (+4084h) to the viewer (std::sort of pairs, 0x1611E0, not stable) and calls
+  grass_patch::render (0x1CC980) on every one, which draws only a patch whose box center is within
+  the draw distance render_grass gives (25 m; High 37.5 m, Maximum 10^6 m: `detail_grass_shadow_distance`)
+  and before that selects its LOD with two reference-count atomics.
+
+Both walks visit the nodes and test the objects to the frusta's ends; the callers then drop all but
+the near patches. Patch 307 has the tree's frustum query (its vtable's +18h, a copy on the tree from
+grass_world::grass_world's store, `grass_world.tree_made` 0x15F95F) walk as cuboid_object::query
+(0x3C7E0) and add_objects (0x3C690) do, the same box tests through the game's own test_inexact and
+the objects' own cuboid_test, but not into a node or to an object whose box is farther from the
+caller's point than its distance and 2 m: the site right before each query (`grass_culling.query`
+0x16051A: the context's eye and `detail_grass_kept_squared`, `detail_026g.c`; `grass_shadow.query`
+0x1607F2: the viewer and draw distance) arms it, and the query's frustum must be the one the site saw.
+A query whose reach covers the tree's whole root box (Maximum: process_culling's +inf and the shadow
+pass's 10^6 m; or a small tree) is the game's own walk, decided before walking: such a walk would
+leave nothing out.
+
+Why the callers keep the same patches in the same order:
+
+- the walk is a depth-first walk in a fixed order (a node's children 0..7, then its objects), so the
+  objects of a smaller walk come in the full walk's order;
+- an object's box is inside its node's (loose_oct_tree::insert 0x39A50 sends an object down only
+  when it does not cross the node's center planes; the root grows to hold every object), and a
+  patch's collision box is around its origin, the patch's box center moved by -0.25 to -0.15 m on
+  each axis (grass_patch::init_collision 0x1CC150..0x1CC229): a node or object left out holds only
+  patches whose box center is past the distance, which the caller drops;
+- process_culling drops before it sorts: its list is the same list;
+- the shadow pass sorts fewer patches; a sort orders patches of distinct keys one way only, so the
+  near ones come in the full sort's order. When any two patches the walk gave share a key (or one has
+  no patch, or there are over 1024) the query is the game's own, walked a second time; ties are rare
+  (none in the replay below) and Normal's 25 m and High's 37.5 m give far fewer than 1024 patches.
+  The far patches it no longer gets
+  were given to grass_patch::render, which returned before drawing, the LOD's reference counts back
+  where they were.
+
+Two things differ, neither drawn: the query's result byte (true when it found any; neither caller
+reads it) and the engine statistics' count of patches the shadow pass dropped outside the camera's
+frustum (+4330h, counted of what the walk gave).
+
+`SKHID_GRASS_CHECK=1` answers every armed query with the game's walk and compares the walk's answer
+with it, by what the caller keeps (the patch's box center within the distance, as the caller tests
+it), a line per 2000 queries (and at once for a difference) in the patches' log.
+
+Rendering only: nothing a match computes. Checked with `check_grass_culling_026g.py` (Unicorn:
+process_culling and the shadow pass run whole on made-up grass fields in the build with the
+patch's methods on the tree and without, at Normal, High and Maximum, and against the original exe:
+the visible lists and their LODs byte for byte, the drawing grass_patch::render calls with every
+argument in order, ours a subsequence of the game's; a tie of shadow keys, and Maximum's 10^6 m shadow
+distance (the game's walk once: 1161551 instructions against its 1157871), give every call the
+game's). In a replay of a live 14-place Fire Station match (rev82, `replay-1363e385`) with the
+check on: 26000 queries over about 8700 frames (a third process_culling's, two thirds the shadow
+pass's), the game's walk gave 8396536 objects, ours 3578757, the callers kept 2902832 of each, none
+differing; no two patches the walk gave shared a shadow key; an object's box center was at most
+249 mm from its patch's. Timed in that replay, frames taking turns between the game's walk and ours (a
+local bench, the TSC from each query's site to its caller's end, 4000 frames each, median of the
+calls): process_culling 1155 to 663 thousand cycles (0.31 to 0.18 ms at 3.69 GHz), the shadow pass
+434 to 368 thousand a cascade (0.118 to 0.100 ms, two a frame): about 0.17 ms a frame of the render
+thread's 4.7.
+
 ## The performance readout (patch 285, unreleased)
 
 Players report frame-rate drops; the owner wants them able to tell what causes them
@@ -8347,3 +8449,119 @@ the click on main (median), 950 ms with its skin alone made at the click, at onc
 frame) for a look worn lately.
 
 Nothing a match computes. Check: `check_lobby_dress_026g.py` (`lobby-dress`).
+## The particles' turbulence in Rust (patch 297, unreleased)
+
+particle_emitter_instance::tick 0x35EEB0 calls every visible action's update (vtable slot 4) for each
+live particle, every frame, on the render thread. A turbulence's (0x36B5D0) is the most expensive: in
+the rev82 Fire Station replay (`private/perf-render-1204`) about 29 % of particle_world::tick's
+samples were in it and its callees: three fractal noise sums of the particle's lifetime (0x3679A0
+"Perlin", 0x367A40 "Smooth Perlin"), each octave a noise1 call (0x3678F0) through an x87 floor call
+(vostok::math::floor 0x1E800, arguments passed by fld/fstp), then three x87 fsin, a normalize
+(0x38830, an x87 1 / sqrt) and fabs, sqrt and get_linear_lifetime calls.
+
+Patch 297 gives each turbulence action a copy of its vtable whose update is Rust
+(`particle_turbulence.rs`): the two places that make one (construct_action 0x364F10 at 0x365776,
+create_action_by_index 0x372430 at 0x3728D8) put the copy in its vtable word. The update works the
+same steps in the same order: SSE floats where the game's are SSE, the floor's bit trick as integers,
+the sine times its ratio as vostok::trig's `sin_times` (the double within 2^-49 of the true product,
+the x87's float when it is not within 2^-35 of a float midpoint, refused otherwise), the normalize's
+x87 inverse root and its y and z products as SSE floats. The render thread's x87 control word is
+007Fh (precision 24) and its MXCSR has FTZ and DAZ (measured in the replay with the patch's check):
+at precision 24 fsqrt, fdiv and fmul round to a float as sqrtss, divss and mulss do while every
+value is a normal float, and the patch's SSE runs under the game's MXCSR.
+It hands the particle to the game's own update for a box or sphere domain with a size (the particle
+can be outside it: the game's test and transform), a refused sine (about 0.3 % of the axes), x87 or
+SSE modes other than the render thread's (precision 24, round to nearest, masked), a subnormal in
+the normalize, a noise kind
+whose gradients the game has not made yet (its first call makes them), over 65535 octaves, and a NaN
+position (its payload would depend on the operands' order).
+
+Exactness: `particle_turbulence`'s tests check the floor on every float and the normalize on 2
+million vectors against the game's instructions on the CPU at precision 24; vostok::trig's check `sin_times`
+against `fld / fsin / fmul / fstp` at precision 24, 53 and 64 on 400 million products. The check
+`check_particle_turbulence_026g.py` runs the original's update and the copy's on 60000 made-up
+actions and particles and compares every byte they leave. SKHID_TURBULENCE_CHECK=1 in the game runs
+both on every particle and logs how many matched and the cycles each took.
+
+Rendering only: nothing a match computes reads a particle.
+
+## The particle emitter's box in SSE lanes (patch 298, unreleased)
+
+particle_emitter_instance::tick 0x35EEB0 grows the instance's box (+14Ch min, +158h max) by every
+live particle each frame, on the render thread (0x36015A..0x3606C5): its render position P (+14h), P
++ s and P - s with s half its size's x (+74h times 0.5), and P + s and P - s once more. Each point,
+axis by axis, is a compare and a branch for the min and one for the max, each result stored to the
+stack and the three read back as a qword and a dword to be written to the box: 30 branches and ten
+qword reads of two separate dword stores, which the CPU cannot forward from its store buffer.
+
+Patch 298's code hook (`particle_bounds_026g.asm`) jumps from the block's first instruction to the
+same growth in SSE lanes: minps min, point (min < point ? min : point: the point when they are
+equal or either is NaN, as the game's `comiss point, min / jbe` takes it) and maxps max, point (the
+same for `comiss max, point / jbe`), P + s and P - s as addps / subps, the five points in the game's
+order, then back to the tick at 0x3606C5. The stack's temporaries are read by nothing after the
+block, and every register it leaves changed is written before it is read after it; XMM5 (the time
+delta) is kept.
+
+Exactness: `check_particle_bounds_026g.py` runs the block in both exes on 200000 made-up particles
+and boxes (NaN, infinities, subnormals, -0 and +0, equal coordinates, the MXCSR's FTZ and DAZ) and
+compares the box bit for bit, XMM5 and the kept registers. One exception it cannot see (Unicorn
+does not model DAZ in MINPS/MAXPS): under DAZ (the engine's MXCSR 9FC0h) a real processor takes a
+subnormal input of MINPS/MAXPS as zero and returns a selected subnormal as +0 or -0, where the game's
+MOVSS keeps the subnormal's bits (on a Ryzen 9 5900X, `maxps(-1.0, 0x00000400)` gives 0 under 9FC0h
+and 0x00000400 under 1F80h). So a box coordinate can differ by under 1.2e-38 from the game's when a
+particle's coordinate is subnormal: nothing visible. On this machine (Ryzen 9 5900X, both
+sequences on 2000 particles with the instance's box, `private/perf-particles-cpu` bench) the game's
+block takes 224 cycles a particle, the patch's 23.
+
+Rendering only: nothing a match computes reads the box (the renderer's culling of the emitter).
+
+## A bone's layers from the animations that reach it (patch 296, unreleased)
+
+computed_local_bone_matrix (0x3B23A0) makes each bone of every pose (the drawn bodies in mt_draw,
+the hit models, the held weapons, the head after each world restore): a transform per layer
+(computed_local_bone_transform 0x3B2050), joined into the matrix. Each layer's call walked all the
+pose's animations for the few of its object, weighted, of that layer and of the bone's mask, made
+three lists on the stack and ran the three mixes even when nothing reached the layer: L walks of N
+a bone. The patch (`animation_layers_026g.asm`, a `code` hook of the Rust patch animation_layers)
+walks them once a bone, keeps those of the object, weighted and of the mask in their order, and
+makes each layer from its own as the game does (the same evaluate_frame calls, the weights copied
+through the x87, layer 0's normalization instruction for instruction, the same mixes); a layer none
+reaches is what the mixes give an empty list. Then the game's join from 0x3B2400.
+
+The same floats and the same overweight flag: no `simulation_changes.tsv` row. Checked with
+`check_animation_layers_026g.py` (Unicorn; `tools/check animation-layers`) and in a replay
+(`../docs/notes/client_patch.md` section 3.130). Not played.
+
+## A quaternion's six sines and cosines in one pass (patch 299, unreleased)
+
+quaternion::quaternion(float3 angles) (0xED2E0) turns the Euler angles of every animation of every
+bone into a quaternion: a sine and a cosine of each half angle. Patch 136 gave each of the six the
+float the x87's would round to through a Rust `call` hook, one reduction and one kernel each. The
+patch (`quaternion_angles_026g.asm`, a `code` hook of the Rust patch quaternion_angles) keeps the
+game's halving and its combination and makes the six in one pass: the x and y halves two lanes of SSE2
+doubles, then z, one reduction a half for both fdlibm kernels, patch 136's constants, operations,
+order and refusals; a refused one is the game's own function. Patch 136's six hooks are gone; its
+axis-angle sine, cosine and atan2 and its knot search stay.
+
+The same floats: no `simulation_changes.tsv` row. Checked natively on every float against the x87
+(`test_quaternion_angles_026g.c`, `tools/check quaternion-angles` on a sample) and with
+`check_animation_math_026g.py` (`../docs/notes/client_patch.md` section 3.131). Not played.
+
+## Measure performance (patch 286, unreleased)
+
+The launcher's settings gear (launcher patch 18) writes `srp_perf_collect on|off`; with it on, every
+match's seconds of patch 285 go to `game\logs\srp_perf.<start>.log` and the match's summary to the
+server (client report kind 6, `srp_validate::perf_report`, logged in `logs/perf.log`)
+(`../docs/notes/perf-readout.md`, "Collected").
+
+- `static_info.options_read` (order 10, after patch 154's map id): with the setting on, the match is
+  recorded: the render options' resolution, preset and six graphics settings read (`[0x2260498]`,
+  `vostok::render_stage::graphics_options`; the note's "Where the settings come from"), its file made (`run_log::Kind::PERF`:
+  its folder, the oldest past 100 files or 500 MiB deleted, the stamp's next name).
+- `player_icons.update_start` (order 10, after patch 285's): every second patch 285 put on its board since
+  the last written (by its run and number), the header first (the renderer known then), a row, the
+  summary's counts.
+- `match_recovery.close` (order 8, after the other reports): the summary told through the match's link
+  (`Connection::tell`, once) and logged; the file closed.
+
+Nothing a match computes. The server must ship with it (kind 6). Not played.

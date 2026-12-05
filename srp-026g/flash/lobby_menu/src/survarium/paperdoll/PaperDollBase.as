@@ -13,6 +13,8 @@ package survarium.paperdoll
    import scaleform.clik.events.ListEvent;
    import scaleform.clik.interfaces.IDataProvider;
    import scaleform.clik.interfaces.IListItemRenderer;
+   import survarium.controls.ItemRendererQSlot;
+   import survarium.controls.PocketRules;
    import survarium.data.ItemData;
    import survarium.data.LocalizationData;
    import survarium.interfaces.IPaperDoll;
@@ -66,6 +68,10 @@ package survarium.paperdoll
       protected var _presentSlots:Array = [];
 
       protected var _picker:QuickKeyPicker;
+
+      // The pockets of the kit shown when it is another player's (the information window,
+      // showKitPockets); null for the player's own, whose quick slots read PlayerInfo.pockets as they draw.
+      protected var _kitPockets:PocketRules;
       
       public function PaperDollBase()
       {
@@ -130,6 +136,13 @@ package survarium.paperdoll
          invalidateData();
       }
       
+      // The pockets of another player's kit, before its items (the information window).
+      public function showKitPockets(rules:PocketRules) : void
+      {
+         this._kitPockets = rules;
+         invalidateData();
+      }
+
       // The kit's quick keys `order` (srp's, QuickOrder), and how to ask for others (none: shown only).
       public function quickKeys(order:Array, ask:Function) : void
       {
@@ -327,6 +340,10 @@ package survarium.paperdoll
                   if(!slot)
                   {
                      continue;
+                  }
+                  if(ProfileSlot.isPocket(i) && slot is ItemDragSlot && ItemDragSlot(slot).itemRenderer is ItemRendererQSlot)
+                  {
+                     ItemRendererQSlot(ItemDragSlot(slot).itemRenderer).pockets = this._kitPockets;
                   }
                   slotData = newslots[i];
                   isAmmoSlot = slotData && slotData.superCategory == SuperCategory.AMMO;

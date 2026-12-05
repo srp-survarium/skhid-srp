@@ -449,6 +449,43 @@ fn last_pass(quality: u32, a: u8, b: u8, c: u8) -> bool {
     c != 0 || (quality >= 1 && (a != 0 || b != 0))
 }
 
+/// The render options the options menu sets, as the game runs with them
+/// (each a render_cc_u32's value: menu Apply, the console and user.cfg all
+/// write it; fields_026g.tsv names each's registration).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GraphicsOptions {
+    pub antialiasing: u32,
+    pub ambient_occlusion: u32,
+    pub shadows: u32,
+    pub textures: u32,
+    pub geometry: u32,
+    pub decorations: u32,
+    pub preset: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// The render options now; None before the game made them.
+pub fn graphics_options() -> Option<GraphicsOptions> {
+    // SAFETY: the render options' global, a pointer the game sets at its
+    // start and keeps; each field a u32 the game reads (fields_026g.tsv), a
+    // whole word written at once by the console's execute.
+    unsafe {
+        let options = raw::image::render_options_global().options()?;
+        Some(GraphicsOptions {
+            antialiasing: options.antialiasing_method().read(),
+            ambient_occlusion: options.ambient_occlusion_quality().read(),
+            shadows: options.shadow_quality().read(),
+            textures: options.texture_quality().read(),
+            geometry: options.geometry_quality().read(),
+            decorations: options.decorations_quality().read(),
+            preset: options.graphics_quality().read(),
+            width: options.resolution_x().read(),
+            height: options.resolution_y().read(),
+        })
+    }
+}
+
 fn post_process_quality() -> Option<u32> {
     // SAFETY: the render options' global, a pointer the game sets at its
     // start and keeps; the quality a u32 it reads at 0x1B3344.

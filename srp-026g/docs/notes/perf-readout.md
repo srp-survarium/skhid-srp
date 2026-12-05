@@ -151,12 +151,69 @@ Nothing walks the engine's statistics (r_show_detailed_statistics and patch 137'
 - The quality rows at a step of 28: the Settings window is one movie scaled as a whole, so the rows
   keep their places against each other at every interface scale; the harness ran it at 1280x720.
 
-## Into the reports the game sends
+## Collected (exe patch 286, launcher patch 18)
 
-Not built. The memory report (patch 126, `memory-report.md`) goes to the server at a match
-connection's first world and at the match's end. The same readout, summed over the match (the
-seconds by limit, the frame rate's median and its 1 % low, the worst frame, the video memory's peak)
-would be a report kind of its own: a kind in `srp_validate::report` and its parse on the server (a
-log line, as kind 5's system info), sent at the match's end with the memory report, and counted
-whether the setting is on or not (the counting is cheap; the hud stays the setting's). The server
-must ship with the exe (an old server refuses a kind it does not know).
+The owner, 2026-12-05: "would be cool if the launcher had measure performance tick or setting which
+users could tick to collect their perf data"; "be sure collect logs scripts take those measurements too
+and that they are compacted".
+
+- **The switch:** the launcher's settings gear, back at its own place in the top bar (right of the
+  window's title, left of minimize), opens a menu of one row, "Measure performance (sent to the
+  server)" (the launcher's five languages), ticked while user.cfg says `srp_perf_collect on`; a pick
+  writes the line the other way. Off by default. Ticking it is the player's consent to send the summary:
+  the row says so. The game reads the line as patch 83's other settings (it is one of them; no row in the
+  game's Settings). Separate from the readout: ticked with the readout off, nothing is drawn.
+  The gear and not a third box: the bottom panel holds two rows (Allow torrent, Relay); a third would end
+  under the panel. The launcher is the original one, patched; its Rust rewrite is not done.
+- **Measured:** patch 285's seconds (measured while either switch is on), whole matches.
+- **The file** (`game\logs\srp_perf.<the match's start>.log`, a file a match, made at the match's
+  options read; the oldest of the kind deleted past 100 files or 500 MiB, as the run logs): a header
+  line (`srp_perf 1`, the match id, the maps_dict id (map, weather and mode), the exe's revision, the
+  renderer, the resolution, preset and graphics settings (`aa`, `ao`, `shadows`, `textures`, `geometry`,
+  `decorations`, each the options menu's word or `?`), the start), the columns' names, then a row a second of
+  small numbers, tab-separated: fps, frame time in tenths of a ms, worst frame ms, render %, game %, GPU
+  wait %, in Present %, video memory MiB (0 unknown), the limit's letter (C frame rate limit, M video
+  memory, G GPU, D GPU or vsync (DXVK), V vsync, O a frame limit or vsync outside the game, T game thread,
+  R render thread, N none) and `!` after it for a drop. Plain text, so the collect script's filter
+  passes it and a player can read it; about 29 bytes a second (a 15-minute match about 26 KB, about 9 KB in
+  the ZIP, measured on a made-up match of varied rows); its times line up with `srp_patches.log`'s by the start in its
+  header and its row number.
+- **Kept:** 100 matches at most (2.5-3 MB on disk at 15 minutes each). Skhid-collect-logs.cmd takes them
+  as it takes the run logs (`srp_perf<run>.log` in its pattern), into the ZIP it makes (.NET's ZipFile,
+  Optimal, else Windows' tar), newest first under its 40 MB cap: the 100 kept are about 0.9 MB of the
+  ZIP. Linux and macOS have no collect script (Skhid.sh and Skhid.command point at the crash ZIPs); there
+  the files are in `game/logs` beside the logs.
+- **The summary** (client report kind 6, `srp_validate::perf_report`, sent once at the match's close
+  while the link is up, after the other reports): 36 bytes, every field bounded and refused whole when
+  any is not: format version (1), the exe's revision, renderer (DirectX 11 or Vulkan), preset (0..10 or
+  unknown), seconds (1..4 h), fps median and 1 % low (the second at the 1st percentile, low <= median <=
+  2000), worst frame (<= 60 s), seconds by limit (frame limit (the Settings', vsync, outside), video
+  memory, GPU (and DXVK's Present), CPU game, CPU render, none; adding up to the seconds), drops (<= the
+  seconds), resolution (320..16384 a side, or unknown), then six graphics settings of a byte each (FFh
+  unknown, another value outside its set refused): anti-aliasing (off, FXAA, 2xTAA: 0..2), ambient
+  occlusion (off, SSAO, HBAO, SSDO: 0..3), shadows (low..ultra: 0..3), textures (low..high: 0..2),
+  geometry (medium, high: 0..1), decorations (the grass; low..high: 0..2). No hardware: the PC stats
+  report has it, joined by the account and match.
+- **Where the settings come from:** the render options (`[0x2260498]`), as the game runs with them, read
+  once at the match's options read: menu Apply, the console and user.cfg all write the same
+  render_cc_u32 (`register_console_commands` 0x3CD870). Each value is the options menu's index (the
+  list options' initialize, 0x261130, takes the cvar's low byte as the index): `r_antialiasing_method`
+  +F0h (stage_postprocess::execute 0x1B22F1: 1 FXAA, 2 TAA), `r_ambient_occlusion_quality` +ECh,
+  `r_shadow_quality` +9Ch, `r_texture_quality` +C8h, `r_geometry_quality` +D4h, `r_decorations_quality`
+  +F4h; the preset `r_graphics_quality` +F8h and the resolution `r_resolution_x` +FCh, `_y` +100h. The
+  menu's lists (0x262864..0x262BF0): their labels and counts give each set. The console takes 0..100 for
+  most of them; a value the menu does not set is reported unknown. The other menu settings that could
+  explain a limit, each a byte read the same way and not sent: lighting (+D8h, SSR from 2), shading
+  (+E8h), post-process (+DCh), particles (+E0h), motion blur (+E4h), anisotropic filtering (+CCh). 0.26g
+  has no render scale and no view distance setting (geometry and decorations are its distance details;
+  the grass's two LOD distances are floats).
+- **The server** logs one line a summary in `logs/perf.log` (target `perf`): `<name> (account <id>),
+  match <id>, revision <n>, <dx11|vulkan> <W>x<H>, preset <n>, aa <w> ao <w> shadows <w> textures <w>
+  geometry <w> decorations <w>, <s> s, fps median <n> low <n>, worst <ms>
+  ms, limit cap <s> memory <s> gpu <s> game <s> render <s> none <s>, drops <n>`; a release's are its
+  revision's lines. Nothing in the db, nothing a player sees. A table and an admin page row would take a
+  db table (account, match, revision, the numbers), its insert where the line is written, and a page
+  that groups by revision: not built.
+- **The game's log:** the summary's line too (`perf collect: match ...`), told or not.
+- The exe and the server ship together (an old server refuses kind 6's carrier as unknown); the launcher
+  in the same ZIP.

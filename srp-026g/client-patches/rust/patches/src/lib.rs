@@ -176,6 +176,7 @@ pub mod ban_time;
 pub mod sign_in_cipher;
 pub mod controller_position;
 pub mod tick_parts;
+pub mod player_kit;
 pub mod profile_kit;
 pub mod use_prompt;
 pub mod use_scan;
@@ -201,6 +202,8 @@ pub mod forward_sky_copy;
 pub mod taa_input_direct;
 // patch 293: hot functions in newer instructions where the processor has them, chosen once at the start
 pub mod simd_dispatch;
+// patch 297: the particles' turbulence update in Rust (the game's floats, no x87 floor calls or fsin)
+pub mod particle_turbulence;
 // patch 228: the crouch states' speeds by the kit's crouch-walk speed; movement while aiming counted
 pub mod movement_bonuses;
 // patch 229: srp's own player modifiers beside the game's 68, counted for a kit as its items' are
@@ -255,6 +258,7 @@ pub mod geometry_share;
 // patch 161: a weapon's scope, eye, left hand and shells where its fitted modules put them
 pub mod attachments;
 pub mod model_culling;
+pub mod grass_culling;
 // patch 252: the oxygen tank's key pressed for the player at a spawn (Settings, "Start oxygen tank on respawn")
 pub mod tank_autostart;
 // patch 255: the Graphics tab's frame rate limit with DirectX 11 (DXVK limits its own)
@@ -282,3 +286,5 @@ pub mod lobby_inventory;
 pub mod lobby_dress;
 // patch 285: the performance readout: what limits the frame rate, on the match hud (Settings, "Performance readout")
 pub mod perf_readout;
+// patch 286: the launcher's "Measure performance": every match's seconds to a file, its summary to the server
+pub mod perf_collect;

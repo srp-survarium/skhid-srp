@@ -2861,3 +2861,13 @@ va	status	ref_021d	name
 0x00270390	observed		survarium::inventory_item_descr::operator=
 0x002706f0	observed	0x0019de6d	survarium::lobby_client::move_item
 0x00205bf0	observed		vostok::type_to_int<survarium::profile_skin_cook_data> [descriptive]
+0x0003ab50	reviewed		vostok::collision::collision_object::cuboid_test
+0x0003c5e0	reviewed		vostok::collision::colliders::cuboid_object::intersects_aabb
+0x00039a50	reviewed		vostok::collision::loose_oct_tree::insert(node, object, center, extent)
+0x00039d50	reviewed		vostok::collision::loose_oct_tree::insert_impl
+0x00039c90	reviewed		vostok::collision::loose_oct_tree::out_of_bounds
+0x001606a0	reviewed		vostok::render::grass_world::render's shadow pass: a patch outside the culling frustum
+0x00161160	reviewed		vostok::buffer_vector<stlp_std::pair<float, vostok::render::grass_patch *>>::push_back
+0x001611e0	reviewed		stlp_std::sort<stlp_std::pair<float, vostok::render::grass_patch *> *>
+0x00161460	reviewed		stlp_std::priv::__introsort_loop<stlp_std::pair<float, vostok::render::grass_patch *> *>
+0x0029e2c0	observed		survarium::lobby_menu::fill_victory_screen_player
