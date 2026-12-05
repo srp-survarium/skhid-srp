@@ -169,6 +169,44 @@ SRP_GAME_DATA="$BOT_DATA/server-game-data.db" \
   ./target/release/srp-build-maps --files "$BOT_DATA/mapdata"
 ```
 
+### Shared cache of built maps (optional)
+
+`srp-build-maps` can fetch grids and sight trees that another machine already built, and upload the ones it builds,
+instead of building every map from scratch. It is off by default: with `SRP_MAP_CACHE` unset, a build reads and writes
+no cache and never contacts a server.
+
+| Variable | Meaning |
+|---|---|
+| `SRP_MAP_CACHE=on` | this PC's folder `~/.cache/srp-map-cache`, then the shared store: the folder `/srv/srp-map-cache` on the host the ssh alias `srp-map-cache` names |
+| `SRP_MAP_CACHE=dir:<folder>,ssh:<host>:<folder>` | the same, spelled out (tiers are read in order; also `share:<folder>`, `s3:<endpoint>/<bucket>`) |
+| `SRP_MAP_CACHE_PUSH=on` | also upload what this build made to the shared store (trusted builders only); without it the shared store is only read |
+| `SRP_MAP_CACHE_WRITER=<name>` | the name written into claims and use lists (default: this machine's host name) |
+| `SRP_MAP_CACHE_SSH=<program>` | the ssh program to run (default: `ssh`) |
+
+The ssh store needs a `Host srp-map-cache` entry in `~/.ssh/config` that reaches the host without a prompt
+(`docs/notes/bot_map_cache.md` §5 has a template). This PC's own folder is always written: fetched files are copied
+into it, so the next build here reads them locally.
+
+A build that only fetches:
+
+```bash
+SRP_MAP_CACHE=on \
+SRP_GAME_DATA="$BOT_DATA/server-game-data.db" \
+  ./target/release/srp-build-maps "$BOT_DATA/mapdata" "$BOT_DATA/mapdata/built"
+```
+
+A build that also uploads what it built:
+
+```bash
+SRP_MAP_CACHE=on SRP_MAP_CACHE_PUSH=on \
+SRP_GAME_DATA="$BOT_DATA/server-game-data.db" \
+  ./target/release/srp-build-maps "$BOT_DATA/mapdata" "$BOT_DATA/mapdata/built"
+```
+
+Either way the build prints one `cache` line per file (fetched from which tier, or stored). The design, the checks on
+every fetched file, eviction (`srp-map-cache gc`) and the release commands (`put-release`, `fetch-release`) are in
+`docs/notes/bot_map_cache.md`.
+
 For a release checkout with `release.env` configured, `release/build-bot-maps` automates building
 all 16 offered maps and updating `release/bot-data.tsv`.
 

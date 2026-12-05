@@ -39,6 +39,9 @@ The client is the system's OpenSSH (`ssh`), not a Rust SSH stack:
 - the object reads back the same;
 - a delete removes it.
 
+First run against the 0.26g host's folder (2026-12-05 23:10Z): stored, refused the same name with other bytes (`Taken`),
+read back the first bytes, deleted; no files left afterwards.
+
 The unit tests run the same scripts against a stand-in ssh that runs them in a test folder with a local `sh`. Stand-in
 `nice` and `ionice` refuse any class but the idle ones.
 
