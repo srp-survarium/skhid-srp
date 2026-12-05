@@ -249,6 +249,14 @@ const HOP_FLOOR_NEAR_M: f32 = 0.3;
 /// [NV1] The hop faces its way within this, radians, before it jumps: the landing band's half-width ([`HOP_FLOOR_NEAR_M`]) at
 /// the hop's reach ([`HOP_REACH_M`]), about 8.6 deg.
 pub const HOP_FACE_RAD: f32 = HOP_FLOOR_NEAR_M / HOP_REACH_M;
+/// [NV1] The hop's turn is given at most this many ticks (2 s), whatever its angle and the bot's turn limits.
+pub const HOP_TURN_CAP_TICKS: u32 = 40;
+
+/// [NV1] The ticks a hop's turn is given: the bot's own turn for its angle from rest (`Motor::turn_ticks`) and half as much again
+/// and two ticks (the view may be turning another way at the arm, or the body still in the air), at most [`HOP_TURN_CAP_TICKS`].
+pub fn hop_turn_budget(turn_ticks: u32) -> u32 {
+    (turn_ticks + turn_ticks / 2 + 2).min(HOP_TURN_CAP_TICKS)
+}
 /// A fall of this much or more, metres (a landing at 10.8 m/s: the first that hurts a leg), leaves the body unable to
 /// move for [`FALL_LOCK_MS`]: in the J0 worlds the bodies that landed from 6.2-6.9 m stood 6.5-8.0 s at speed 0 with
 /// the walk keys held and the stuck unsticking keys too (match 2a2e5b76 bots 5 and 11 at the foot of the g2 ledge,
@@ -2645,6 +2653,14 @@ mod tests {
         }
         // The ledge's jump stays the back-off's and the side step's.
         assert_eq!(unstick_keys(Recovery::BackOff, true, 0, true), key::FORWARD | key::JUMP);
+    }
+
+    /// [NV1] A hop's turn budget: the bot's own turn and half again and two ticks, at most the cap.
+    #[test]
+    fn a_hops_turn_budget_is_its_turn_and_half_again_within_the_cap() {
+        assert_eq!(hop_turn_budget(0), 2);
+        assert_eq!(hop_turn_budget(12), 20);
+        assert_eq!(hop_turn_budget(30), HOP_TURN_CAP_TICKS);
     }
 
     /// [NV1] The hop goes straight forward: no back key and no side key; it is tried straight on first, then turned 45, 90 and

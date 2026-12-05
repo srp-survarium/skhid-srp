@@ -5323,8 +5323,10 @@ fn unstick_replay_at(
             moved,
             unstick.ticks
         );
-        // [NV1] A hop not yet pressed (still turning or waiting for the ground) and the body off its start: no hop.
+        // [NV1] A hop not yet pressed (still turning or waiting for the ground) and the body off its start: no hop, and its
+        // turn stopped.
         if let super::UnstickPress::Facing { yaw, .. } = unstick.press {
+            bot.motor.stop_turn();
             bot.nav_log.push(
                 super::nav_log::Kind::Jump,
                 time,
@@ -5351,6 +5353,7 @@ fn unstick_replay_at(
             || bot.reckoned_kept.is_some_and(|kept| kept.airborne()))
     {
         if turn_ticks == 0 {
+            bot.motor.stop_turn();
             bot.nav_log.push(
                 super::nav_log::Kind::Jump,
                 time,
@@ -5369,9 +5372,12 @@ fn unstick_replay_at(
         }
         bot.unstick = Some(super::Unstick { press: super::UnstickPress::Facing { yaw, turn_ticks: turn_ticks - 1 }, ..unstick });
         let pose = motor::Pose { feet: me.feet, yaw: me.yaw, pitch: me.pitch, ..Default::default() };
+        bot.motor.turn_time = None;
+        bot.motor.track = None;
         let turn = bot.motor.turn_to(&pose, yaw);
         bot.reflex.skipped_tick(time);
-        return Some(Decision { keys: 0, turn });
+        let keys = jumping(bot, 0, None, me.feet, time);
+        return Some(Decision { keys, turn });
     }
     // [NV1] The hop goes out this tick: the spot's hop is made (a world off the spot after it tells it freed the body).
     if let super::UnstickPress::Facing { yaw, turn_ticks } = unstick.press {
@@ -7122,7 +7128,10 @@ mod tests {
         let behind = kin::wrap(toward + std::f32::consts::PI * 0.75);
         let mut me = PlaceView { velocity: [0.0, 0.0], keys: 0, ..on_the_slab(53.0, toward, 0.0) };
         let mut bot = Bot::new(1, 0, 0, None, &tuning);
-        bot.arm_hop(behind, 16, me.feet, super::UnstickKind::Floor);
+        // The turn's budget, as the ladder gives it: the bot's own turn for the angle, half again and two ticks.
+        let budget = super::super::stuck::hop_turn_budget(bot.motor.turn_ticks(kin::wrap(behind - toward), super::super::stuck::HOP_FACE_RAD, super::super::stuck::HOP_TURN_CAP_TICKS));
+        assert!(budget < super::super::stuck::HOP_TURN_CAP_TICKS, "a 135 deg turn within the cap: {budget}");
+        bot.arm_hop(behind, budget, 16, me.feet, super::UnstickKind::Floor);
         let mut turned = 0;
         let jumped = loop {
             let d = unstick_replay(&mut bot, &me, &tactics, &tuning, 1_000 + turned * 50).expect("a hop tick");
@@ -7132,7 +7141,7 @@ mod tests {
             assert!(d.turn.0.abs() > 0.0, "a tick of the turn turns");
             me.yaw = kin::wrap(me.yaw + d.turn.0);
             turned += 1;
-            assert!(turned <= 16, "turned within its ticks");
+            assert!(turned <= budget, "turned within its ticks");
         };
         assert!(turned > 1, "a 135 deg turn takes more than a tick: {turned}");
         assert_eq!(jumped.keys & (key::FORWARD | key::JUMP | key::BACK | key::LEFT | key::RIGHT), key::FORWARD | key::JUMP, "{:#x}", jumped.keys);
@@ -7143,7 +7152,7 @@ mod tests {
         // Facing its way but off the ground (walked off the spot since the catch): it waits with no key; on the ground, it hops.
         let me = PlaceView { velocity: [0.0, 0.0], keys: 0, ..on_the_slab(53.0, toward, 0.0) };
         let mut bot = Bot::new(1, 0, 0, None, &tuning);
-        bot.arm_hop(toward, 4, me.feet, super::UnstickKind::Floor);
+        bot.arm_hop(toward, 4, 16, me.feet, super::UnstickKind::Floor);
         bot.footing = motor::Footing::Air;
         let d = unstick_replay(&mut bot, &me, &tactics, &tuning, 2_500).expect("waiting");
         assert_eq!(d.keys, 0, "no press in the air: {:#x}", d.keys);
@@ -7153,7 +7162,7 @@ mod tests {
         // Two ticks for the same turn: it turns, then gives up with no key pressed.
         let mut me = PlaceView { velocity: [0.0, 0.0], keys: 0, ..on_the_slab(53.0, toward, 0.0) };
         let mut bot = Bot::new(1, 0, 0, None, &tuning);
-        bot.arm_hop(behind, 2, me.feet, super::UnstickKind::Floor);
+        bot.arm_hop(behind, 2, 16, me.feet, super::UnstickKind::Floor);
         for k in 0..3 {
             match unstick_replay(&mut bot, &me, &tactics, &tuning, 3_000 + k * 50) {
                 Some(d) => {

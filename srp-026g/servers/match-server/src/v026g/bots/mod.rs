@@ -1173,21 +1173,22 @@ impl Bot {
         true
     }
 
-    /// [NV1] Arm the ladder's hop along `yaw`: a turn to it within `ticks`, then [`stuck::HOP_KEYS`] and the jump, held `ticks`.
-    pub(super) fn arm_hop(&mut self, yaw: f32, ticks: u32, start: Vec3, kind: UnstickKind) {
+    /// [NV1] Arm the ladder's hop along `yaw`: a turn to it within `turn_ticks`, then [`stuck::HOP_KEYS`] and the jump, held
+    /// `ticks`.
+    pub(super) fn arm_hop(&mut self, yaw: f32, turn_ticks: u32, ticks: u32, start: Vec3, kind: UnstickKind) {
         self.unstick = Some(Unstick {
             keys: stuck::HOP_KEYS | key::JUMP,
             ticks,
             start,
             kind,
-            press: UnstickPress::Facing { yaw, turn_ticks: ticks },
+            press: UnstickPress::Facing { yaw, turn_ticks },
         });
     }
 
-    /// [NV1] Arm the ladder's step: the hop along `hop` where there is one, else the keys.
-    fn arm_step(&mut self, keys: u32, hop: Option<f32>, ticks: u32, start: Vec3, kind: UnstickKind) {
+    /// [NV1] Arm the ladder's step: the hop along `hop`'s yaw, with its turn's ticks, where there is one; else the keys.
+    fn arm_step(&mut self, keys: u32, hop: Option<(f32, u32)>, ticks: u32, start: Vec3, kind: UnstickKind) {
         match hop {
-            Some(yaw) => self.arm_hop(yaw, ticks, start, kind),
+            Some((yaw, turn_ticks)) => self.arm_hop(yaw, turn_ticks, ticks, start, kind),
             None => {
                 self.arm_unstick(keys, ticks, start, kind);
             }
@@ -3010,6 +3011,11 @@ impl Bots {
                 _ => None,
             };
             let keys = stuck::unstick_keys(recovery, ledge.is_some(), escape, hop.is_some());
+            // The hop's turn's ticks: the bot's own turn for its angle (`Motor::turn_ticks`), with a margin, within a cap.
+            let hop_turn = hop.zip(yaw).map(|(along, yaw)| {
+                let turn = bot.motor.turn_ticks(kin::wrap(along - yaw), stuck::HOP_FACE_RAD, stuck::HOP_TURN_CAP_TICKS);
+                (along, stuck::hop_turn_budget(turn))
+            });
             if let Some((along, yaw)) = hop.zip(yaw) {
                 // The hop's press is told (and `Stuck::hopped`) by the replay, once it goes out (`drive::unstick_replay_at`).
                 bot.note(
@@ -3056,12 +3062,12 @@ impl Bots {
             match recovery {
                 Recovery::BackOff => {
                     let hold = ticks(&mut bot.rng, (0.5, 0.8));
-                    bot.arm_step(keys, hop, hold, start, kind);
+                    bot.arm_step(keys, hop_turn, hold, start, kind);
                     bot.end_route(RouteEnd::NoProgress, time);
                 }
                 Recovery::Sidestep => {
                     let hold = ticks(&mut bot.rng, (0.8, 1.3));
-                    bot.arm_step(keys, hop, hold, start, kind);
+                    bot.arm_step(keys, hop_turn, hold, start, kind);
                     bot.end_play(time, "stuck twice there", &mut notes);
                     self.teams[team].next_commander = time;
                 }
@@ -3069,7 +3075,7 @@ impl Bots {
                 // lands, as a back-off's.
                 Recovery::Hop => {
                     let hold = ticks(&mut bot.rng, (0.5, 0.8));
-                    bot.arm_step(keys, hop, hold, start, kind);
+                    bot.arm_step(keys, hop_turn, hold, start, kind);
                     bot.end_route(RouteEnd::NoProgress, time);
                 }
                 Recovery::GiveUp => {
@@ -3102,7 +3108,7 @@ impl Bots {
                         );
                     }
                     let hold = ticks(&mut bot.rng, (0.8, 1.3));
-                    bot.arm_step(keys, hop, hold, start, kind);
+                    bot.arm_step(keys, hop_turn, hold, start, kind);
                     bot.end_play(time, "stuck there again", &mut notes);
                     bot.pause_until = time + 3_000;
                 }
