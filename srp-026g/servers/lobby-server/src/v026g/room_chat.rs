@@ -17,16 +17,20 @@
 //!   (its game's match chat is its own). Its movie asks again after the
 //!   match (`SrpRooms.afterMatch`), and its tab shows the room's last lines
 //!   then, those said during the match among them.
-//! - **At the match's start** (the owner's of 2026-11-06: "when the match
-//!   starts last messages can be shown too from room chat"): the hud asks
-//!   ([`HistoryAsk`], `RoomHistory.as`) once its match chat is
-//!   up, and a player of its room's match is given the room's last
-//!   [`MATCH_HISTORY`] lines on [`channel::ROOM`] (but this match's own
-//!   all-chat, which its chat has), then "done"; it shows them in every
-//!   match tab. Once a hud (its token): a retry is answered "done" only, a
-//!   new hud after a reconnect is given them again. Whatever else a match's
-//!   hud sends on [`channel::ROOM`] (it has no tab that does), or a retry
-//!   come after its match, is no line.
+//! - **A match's chat holds that match's lines only** (the owner's of
+//!   2026-12-05: "they should only be shown if they are from the current
+//!   match", "otherwise they are misdirected, since they might be very
+//!   old"): no line of the room's own chat nor of an earlier match is ever
+//!   sent into it; the room keeps them for its tab. The hud asks
+//!   ([`HistoryAsk`], `RoomHistory.as`) once its match chat is up (empty: a
+//!   new match clears it) and is given, on [`channel::ROOM`], the last
+//!   [`MATCH_HISTORY`] lines of this match's all-chat said before its game
+//!   was sent in ([`MatchChat`]), which never reached it: a late joiner's,
+//!   or a rejoiner's whose game started anew. A game there from the start
+//!   is given none (it heard them as said). Then "done"; it shows them in
+//!   every match tab. Once a hud (its token): a retry is answered "done"
+//!   only. Whatever else a match's hud sends on [`channel::ROOM`] (it has no
+//!   tab that does), or a retry come after its match, is no line.
 //! - **The match's all-chat** (the owner's of 2026-11-06: "show history
 //!   across the previous match of messages to all"): a line a player of
 //!   its room's match says on [`channel::MATCH`] is kept in the room's chat
@@ -41,16 +45,84 @@
 //! - **Kept** with the room only ([`session::v026g::rooms::Room::chat`]): a
 //!   room gone, its chat is gone.
 
+use std::collections::{HashMap, VecDeque};
+
 use udp_transport::relay::Peer;
 
-use session::v026g::rooms::{CHAT_KEPT, ChatLine, Said, Stage};
+use session::v026g::rooms::{ChatLine, Said, Stage};
 use survarium::v026g::lobby::{self, ServerMessage, channel, sender};
 
 use super::core::{Core, Who};
 
-/// How many of the room's last lines a match's chat is given: as many as
-/// the hud's log shows.
+/// How many of its match's last lines a hud is given: as many as its log
+/// shows.
 const MATCH_HISTORY: usize = 10;
+
+/// How many of its last all-chat lines a match keeps: a hud's
+/// [`MATCH_HISTORY`] said before its game was sent in, with room for those
+/// said while it loads.
+const MATCH_KEPT: usize = 3 * MATCH_HISTORY;
+
+/// A match's all-chat, for the huds whose game came after some of it.
+#[derive(Default)]
+pub(super) struct MatchChat {
+    /// Its last [`MATCH_KEPT`] lines, each with its number in the match.
+    lines: VecDeque<(u64, ChatLine)>,
+    /// How many lines were said in it.
+    said: u64,
+    /// By account: the game the lobby sent in last.
+    games: HashMap<u32, MatchGame>,
+}
+
+/// A player's game in a match.
+struct MatchGame {
+    /// The number of the first line it was sent as said: those before it
+    /// never reached it.
+    came_at: u64,
+    /// Its hud's last ask, by its token: a retry is given nothing.
+    asked: Option<String>,
+}
+
+impl MatchChat {
+    /// The lobby sent `account_id`'s game into the match (at its start,
+    /// late, or again after its game started anew): it hears the all-chat
+    /// from now on.
+    pub(super) fn came(&mut self, account_id: u32) {
+        self.games.insert(
+            account_id,
+            MatchGame {
+                came_at: self.said,
+                asked: None,
+            },
+        );
+    }
+
+    fn say(&mut self, line: ChatLine) {
+        self.lines.push_back((self.said, line));
+        self.said += 1;
+        if self.lines.len() > MATCH_KEPT {
+            self.lines.pop_front();
+        }
+    }
+
+    /// The lines `account_id`'s hud is given on its ask by `token`: those
+    /// said before its game came, the oldest first; none on a retry.
+    fn ask(&mut self, account_id: u32, token: &str) -> Vec<ChatLine> {
+        let Some(game) = self.games.get_mut(&account_id) else {
+            return Vec::new();
+        };
+        if game.asked.as_deref() == Some(token) {
+            return Vec::new();
+        }
+        game.asked = Some(token.to_owned());
+        let came_at = game.came_at;
+        self.lines
+            .iter()
+            .take_while(|(number, _)| *number < came_at)
+            .map(|(_, line)| line.clone())
+            .collect()
+    }
+}
 
 /// A match hud's ask for its room's last lines, `#room-chat:<token>` on
 /// [`channel::ROOM`] (`RoomHistory.as`); the token, 1 to 32 hex digits, is
@@ -130,16 +202,15 @@ impl Core<'_> {
         log::debug!("Room {key}: a chat line reached {reached} member(s)");
     }
 
-    /// A line of `who` in room `key`'s chat, said where `said` is.
-    fn say_in_room(&mut self, key: u32, said: Said, who: &Who, body: &str) {
-        let line = ChatLine {
+    /// A line of `who`, said where `said` is.
+    fn chat_line(&self, said: Said, who: &Who, body: &str) -> ChatLine {
+        ChatLine {
             said,
             from: who.account_id,
             name: who.name.clone(),
             tag: self.clan_tag_of(who.account_id),
             body: body.to_owned(),
-        };
-        self.room_line(key, line, who.account_id);
+        }
     }
 
     /// `4C` on [`channel::ROOM`]: a member's line, to its room. One in no
@@ -149,15 +220,20 @@ impl Core<'_> {
             log::info!("{}: a room chat line, but in no room", who.name);
             return;
         };
-        self.say_in_room(key, Said::InRoom, who, body);
+        let line = self.chat_line(Said::InRoom, who, body);
+        self.room_line(key, line, who.account_id);
     }
 
     /// `4C` on [`channel::MATCH`] from a player in match `match_id`: its
-    /// all-chat line, kept in its room's chat too when it is the room's
-    /// match.
-    pub(super) fn room_keep_match_line(&mut self, who: &Who, match_id: u32, body: &str) {
+    /// all-chat line, kept in the match's chat, and in its room's chat too
+    /// when it is the room's match.
+    pub(super) fn keep_match_line(&mut self, who: &Who, match_id: u32, body: &str) {
+        let line = self.chat_line(Said::InMatch(match_id), who, body);
+        if let Some(running) = self.matches.get_mut(&match_id) {
+            running.chat.say(line.clone());
+        }
         if let Some(key) = self.room_of_match(who.account_id, match_id) {
-            self.say_in_room(key, Said::InMatch(match_id), who, body);
+            self.room_line(key, line, who.account_id);
         }
     }
 
@@ -176,43 +252,33 @@ impl Core<'_> {
         if player.in_match.is_some() {
             return;
         }
-        let lines = key.map_or_else(Vec::new, |key| {
-            self.room_history(key, who.account_id, CHAT_KEPT, |_| true)
-        });
+        let lines = key.map_or_else(Vec::new, |key| self.room_history(key, who.account_id));
         for line in lines {
             self.send(who.addr, line);
         }
     }
 
-    /// The hud's [`HistoryAsk`] from a player in match `match_id`: a player
-    /// of its room's match is given the room's last [`MATCH_HISTORY`] lines
-    /// (but an ignored sender's, and this match's own all-chat, which its
-    /// chat has), once a hud (its token: a retry gets none, a new hud after
-    /// a reconnect does); every ask is answered "done" after them, from
-    /// "System", so the hud stops asking.
-    pub(super) fn room_history_to_match(&mut self, who: &Who, match_id: u32, ask: HistoryAsk<'_>) {
+    /// The hud's [`HistoryAsk`] from a player in match `match_id`: the last
+    /// [`MATCH_HISTORY`] lines of the match's all-chat its game never heard
+    /// ([`MatchChat::ask`]; an ignored sender's left out), once a hud; every
+    /// ask is answered "done" after them, from "System", so the hud stops
+    /// asking.
+    pub(super) fn match_history(&mut self, who: &Who, match_id: u32, ask: HistoryAsk<'_>) {
         let token = ask.token();
-        let new_hud = self.matches.get_mut(&match_id).is_some_and(|running| {
-            let new_hud = running.room_histories.get(&who.account_id).map(String::as_str) != Some(token);
-            if new_hud {
-                running.room_histories.insert(who.account_id, token.to_owned());
-            }
-            new_hud
-        });
-        let mut given = 0;
-        if new_hud && let Some(key) = self.room_of_match(who.account_id, match_id) {
-            let lines = self.room_history(key, who.account_id, MATCH_HISTORY, |said| {
-                said != Said::InMatch(match_id)
-            });
-            given = lines.len();
-            for line in lines {
-                self.send(who.addr, line);
-            }
-        }
+        let unheard = self
+            .matches
+            .get_mut(&match_id)
+            .map_or_else(Vec::new, |running| running.chat.ask(who.account_id, token));
+        let mut lines = self.as_sent(who.account_id, unheard.iter().rev());
+        lines.truncate(MATCH_HISTORY);
         log::info!(
-            "{}: its hud asked for its room's last lines in match {match_id:#x}: {given} given",
-            who.name
+            "{}: its hud asked for its match's last lines in match {match_id:#x}: {} given",
+            who.name,
+            lines.len()
         );
+        for line in lines.into_iter().rev() {
+            self.send(who.addr, line);
+        }
         let done = format!("#room-chat:{token}:done");
         self.send(
             who.addr,
@@ -220,32 +286,26 @@ impl Core<'_> {
         );
     }
 
-    /// Room `key`'s last `at_most` lines said where `kept` keeps, as
-    /// `account_id` is sent them (an ignored sender's left out), the oldest
-    /// first; none for a room that is gone.
-    fn room_history(
+    /// Room `key`'s lines as `account_id` is sent them, the oldest first;
+    /// none for a room that is gone.
+    fn room_history(&self, key: u32, account_id: u32) -> Vec<ServerMessage> {
+        self.rooms
+            .get(key)
+            .map_or_else(Vec::new, |room| self.as_sent(account_id, room.chat.iter()))
+    }
+
+    /// `lines` as `account_id` is sent them: an ignored sender's left out.
+    fn as_sent<'l>(
         &self,
-        key: u32,
         account_id: u32,
-        at_most: usize,
-        kept: impl Fn(Said) -> bool,
+        lines: impl Iterator<Item = &'l ChatLine>,
     ) -> Vec<ServerMessage> {
-        let Some(room) = self.rooms.get(key) else {
-            return Vec::new();
-        };
-        let mut lines: Vec<ServerMessage> = room
-            .chat
-            .iter()
-            .rev()
-            .filter(|line| kept(line.said))
+        lines
             .filter_map(|line| {
                 self.chat_body(account_id, line.from, &line.body)
                     .map(|body| message(line, body))
             })
-            .take(at_most)
-            .collect();
-        lines.reverse();
-        lines
+            .collect()
     }
 
     /// Each tick: a member that left its room hears it no more.

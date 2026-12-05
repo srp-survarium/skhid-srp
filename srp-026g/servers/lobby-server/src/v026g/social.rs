@@ -385,7 +385,7 @@ impl Core<'_> {
             match (player.in_match, HistoryAsk::parse(body)) {
                 (Some(match_id), Some(ask)) => {
                     log::info!("{}: hud asks {ask:?} in match {match_id:#x}", who.name);
-                    self.room_history_to_match(who, match_id, ask);
+                    self.match_history(who, match_id, ask);
                     return;
                 }
                 (Some(match_id), None) => {
@@ -507,12 +507,12 @@ impl Core<'_> {
             "Chat from {} on channel {channel} reached {reached} player(s)",
             who.name
         );
-        // A match's all-chat is kept in the sender's room's chat too, when it
-        // is the room's match (`room_chat`).
+        // A match's all-chat is kept in the match's chat, and in the sender's
+        // room's chat too when it is the room's match (`room_chat`).
         if channel == channel::MATCH
             && let Some(match_id) = in_match
         {
-            self.room_keep_match_line(who, match_id, body);
+            self.keep_match_line(who, match_id, body);
         }
     }
 

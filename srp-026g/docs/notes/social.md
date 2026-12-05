@@ -697,13 +697,19 @@ one", "there should be to the right of [General Chat] [Room Chat]" (the rules:
   mute. From a player in a match, an ask is answered and
   anything else dropped (a match's chat has no tab that sends on 10); from
   the lobby, an ask (a retry come after its match) is dropped and anything
-  else is a room line. The lobby answers a player of its room's match, once a
-  token (a retry: none; a new hud after a reconnect: again,
-  `Running::room_histories`), with the room's last 10 lines as kept but an
-  ignored sender's and this match's own all-chat (`Said::InMatch` carries the
-  match), `A2` channel 10 as above, then every ask with `A2` channel 10 from
-  "System" (sender id 0) `#room-chat:<token>:done`. Each ask is logged at
-  INFO (`hud asks`, `asked for its room's last lines`). In a match the exe
+  else is a room line. A match's chat holds that match's lines only (the
+  owner's of 2026-12-05: older ones "are misdirected, since they might be very
+  old"): the room's own lines and an earlier match's are never sent to a hud.
+  Each match keeps its last 30 all-chat lines, numbered, and for each account
+  the number its game came in at (`room_chat::MatchChat`, `Running::chat`;
+  set when the lobby sends the game into the match: at its start, late, or
+  back to its place after the game started anew). The lobby answers once a
+  token (a retry: none) with the last 10 of those said before its game came
+  in, which never reached it (none for a game there from the start), but an
+  ignored sender's, `A2` channel 10 as above, then every ask with `A2` channel
+  10 from "System" (sender id 0) `#room-chat:<token>:done`. Every match's hud
+  is answered so, a room's or not. Each ask is logged at INFO (`hud asks`,
+  `asked for its match's last lines`). In a match the exe
   gives channel 10 to the hud's movie (`add_message` gives the lobby's only 1
   and 4 then, `client_patch.md` §3.53); the hud consumes the ask's local echo
   and "System" lines starting with `#`, and puts any other line in every match
