@@ -84,7 +84,10 @@ pub const RUN_UP_OFF_ACROSS: usize = 20;
 pub const RUN_UP_OFF_HEIGHT: usize = 21;
 /// … at it, but in a jump or off the ground.
 pub const RUN_UP_OFF_GROUND: usize = 22;
-pub const N: usize = 23;
+/// [builder cuts 2] Flight steps before a take-off given again from this thread's kept prefixes (`motion::flights::prefix_cuts`;
+/// n = steps).
+pub const PREFIX_KEPT: usize = 23;
+pub const N: usize = 24;
 
 /// The counters' names in the table, in index order.
 pub const NAMES: [&str; N] = [
@@ -111,6 +114,7 @@ pub const NAMES: [&str; N] = [
     "run_up_off_across",
     "run_up_off_height",
     "run_up_off_ground",
+    "prefix_kept",
 ];
 
 /// Counts and nanoseconds by counter.

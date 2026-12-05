@@ -66,7 +66,7 @@ impl Flight {
 }
 
 /// The run cycle's leg a sprint jump starts from (the selector's +50h): its clip.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Leg {
     Left,
     Right,
@@ -271,7 +271,7 @@ impl Keys {
 /// to nothing over 6 steps. Each step's feet, the press's step first. The body is left where the flight left it.
 #[cfg(test)]
 fn fly(world: &Collision, s: &Settings, c: &mut Controller, heading: (f32, f32), press: Press, keys: Keys, ground_steps: u32) -> Vec<FlightStep> {
-    fly_as(world, s, c, heading, press, keys, ground_steps, Flight::CLIENT)
+    fly_as(world, s, c, heading, press, keys, ground_steps, Flight::CLIENT, None)
 }
 
 /// [`fly`] for the body and world `flight` ([`Flight`]).
@@ -285,15 +285,13 @@ fn fly_as(
     keys: Keys,
     ground_steps: u32,
     flight: Flight,
+    start: Option<Start>,
 ) -> Vec<FlightStep> {
     let cap = flight.cap;
-    let mut flying = Flying::new(press, flight);
     let landing = press.landing_n();
     let mut steps = Vec::with_capacity((landing + ground_steps) as usize + 1);
     let air = Flying::air_of(press, i8::from(keys.air_forward), 0);
-    while !flying.landed() {
-        steps.push(flying.step(world, s, c, heading, air));
-    }
+    let flying = jump_steps(world, s, c, heading, press, flight, air, start, &mut steps);
     // [body physics S5a] The ground steps are the client's body's ([`landed_steps`]): one step at the flight's last travel whatever
     // the keys, then the keys' blend from it (let go: none; held: forward; the sprint state is down through a sprint jump's landing,
     // owner-5 `owner-5-sprint-after-landing-20261115.md` §1, so a held sprint walks at the walk cap), the flight's cap its walk cap.
@@ -328,30 +326,25 @@ pub fn fall_on_steps(drop: f32, gravity: f32) -> u32 {
 
 /// [landing walk-on] [`fly_as`] with the ground steps of [`Ground::WalkOn`]: the forward key in the air ([`STAY_KEYS`]), then
 /// `keys` held for [`STAY_STEPS`] steps from the landing step, as the motor's forecast holds its walk-on.
-fn fly_walking_on(world: &Collision, s: &Settings, c: &mut Controller, heading: (f32, f32), press: Press, keys: u32, flight: Flight) -> Vec<FlightStep> {
+#[allow(clippy::too_many_arguments)]
+fn fly_walking_on(world: &Collision, s: &Settings, c: &mut Controller, heading: (f32, f32), press: Press, keys: u32, flight: Flight, start: Option<Start>) -> Vec<FlightStep> {
     let cap = flight.cap;
-    let mut flying = Flying::new(press, flight);
     let landing = press.landing_n();
     let mut steps = Vec::with_capacity((landing + STAY_STEPS) as usize + 1);
     let air = Flying::air_of(press, i8::from(STAY_KEYS.air_forward), 0);
-    while !flying.landed() {
-        steps.push(flying.step(world, s, c, heading, air));
-    }
+    let flying = jump_steps(world, s, c, heading, press, flight, air, start, &mut steps);
     landed_steps(world, s, c, heading, cap, flying.last_travel(), &[(keys, STAY_STEPS)], landing, &mut steps);
     steps
 }
 
 /// [body physics S5a fix] [`fly_as`] with the ground steps of [`Ground::FallOn`], to `max` ([`landed_until`]).
 #[allow(clippy::too_many_arguments)]
-fn fly_falling(world: &Collision, s: &Settings, c: &mut Controller, heading: (f32, f32), press: Press, keys: Keys, flight: Flight, max: u32) -> Vec<FlightStep> {
+fn fly_falling(world: &Collision, s: &Settings, c: &mut Controller, heading: (f32, f32), press: Press, keys: Keys, flight: Flight, max: u32, start: Option<Start>) -> Vec<FlightStep> {
     let cap = flight.cap;
-    let mut flying = Flying::new(press, flight);
     let landing = press.landing_n();
     let mut steps = Vec::with_capacity((landing + STAY_STEPS) as usize + 1);
     let air = Flying::air_of(press, i8::from(keys.air_forward), 0);
-    while !flying.landed() {
-        steps.push(flying.step(world, s, c, heading, air));
-    }
+    let flying = jump_steps(world, s, c, heading, press, flight, air, start, &mut steps);
     let held = if keys.held_after { crate::motion::keys::FORWARD } else { 0 };
     landed_until(world, s, c, heading, cap, flying.last_travel(), held, landing, max, &mut steps);
     steps
@@ -497,6 +490,172 @@ impl Flying {
         self.n += 1;
         FlightStep { n, feet: c.feet(), in_jump: c.jumping, on_ground: c.on_ground(s) }
     }
+}
+
+/// [builder cuts 2] The run-up a flight's body came from ([`played_run_up`]'s inputs besides the world, the settings, the heading
+/// and the cap, which the flight has): where it ends, whether it sprints (the keys and the cap it is played at) and its moving
+/// steps. With the flight's cap these name the body at the press, bit for bit.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Start {
+    at: Vec3,
+    sprinting: bool,
+    moving: u32,
+}
+
+/// [builder cuts 2] Whether a flight's steps before its take-off are kept and given again (`SRP_GRID_PREFIX_CUTS`, on unless
+/// `off`; off with [`exact_cuts`] off): [`jump_steps`].
+pub fn prefix_cuts() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| exact_cuts() && std::env::var("SRP_GRID_PREFIX_CUTS").map_or(true, |v| v != "off"))
+}
+
+#[cfg(test)]
+thread_local! {
+    /// A test's switch: this thread's flights keep no prefix (the play to compare a kept one with).
+    static PREFIX_OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether a test has this thread's prefixes off.
+fn prefix_off() -> bool {
+    #[cfg(test)]
+    {
+        PREFIX_OFF.get()
+    }
+    #[cfg(not(test))]
+    {
+        false
+    }
+}
+
+/// [builder cuts 2] Where a kept prefix ends ([`PrefixKey`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Stage {
+    /// A short jump's steps before its take-off.
+    Short,
+    /// A sprint jump's press step (step 0 reads neither the leg nor the first air frame, [`Driver::motion`]).
+    SprintPress,
+    /// A sprint jump's steps before its take-off off this leg (they read the leg's clip, not the first air frame).
+    Sprint(Leg),
+}
+
+/// [builder cuts 2] What a flight's steps before its take-off are flown from: the world's number, the settings' bits, the
+/// run-up the body came from ([`Start`], with the heading and the flight's cap: the body at the press is a function of them,
+/// [`played_run_up`]), the press's speed and the stage. Not the world's height offset ([`Flight::dy`] enters the take-off
+/// step's input alone, [`Driver::input`]), the first air frame (read from the take-off step on) or the air control (taken in
+/// the air only).
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct PrefixKey {
+    world: u64,
+    settings: [u32; 24],
+    at: [u32; 3],
+    heading: [u32; 2],
+    cap: u32,
+    sprinting: bool,
+    moving: u32,
+    speed: u32,
+    stage: Stage,
+}
+
+/// [builder cuts 2] A flight at the end of a kept prefix: the body, the last step's travel and the steps flown.
+#[derive(Clone, Copy)]
+struct Prefix {
+    body: Controller,
+    last_travel: f32,
+    steps: [FlightStep; SPRINT_TAKEOFF_N as usize],
+    n: u32,
+}
+
+/// [builder cuts 2] The most prefixes [`PREFIXES`] keeps on a thread before it starts again.
+const PREFIXES_MAX: usize = 1 << 12;
+
+thread_local! {
+    /// [builder cuts 2] The prefixes flown on this thread ([`jump_steps`]).
+    static PREFIXES: std::cell::RefCell<std::collections::HashMap<PrefixKey, Prefix>> = std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// A jump's steps from the press's to its landing step, pushed onto `steps`: [`Flying::step`] in a loop, the body `c` left at
+/// the landing step's end.
+///
+/// [builder cuts 2] With [`prefix_cuts`] and the run-up `start` the body came from, the steps before the take-off are kept on
+/// this thread and given again, bit for bit: they are a function of the body at the press, the press's speed, the leg (a
+/// sprint's steps 1-5; its press step reads no leg), the heading, the cap, the settings and the world ([`PrefixKey`]). A
+/// sprint's variants share them (three first air frames a leg; both legs the press step), and a world-height neighbour of a
+/// press ([`NEIGHBOUR_DY_M`]) shares its press's.
+#[allow(clippy::too_many_arguments)]
+fn jump_steps(
+    world: &Collision,
+    s: &Settings,
+    c: &mut Controller,
+    heading: (f32, f32),
+    press: Press,
+    flight: Flight,
+    air: (f32, f32),
+    start: Option<Start>,
+    steps: &mut Vec<FlightStep>,
+) -> Flying {
+    let mut flying = Flying::new(press, flight);
+    if let Some(start) = start.filter(|_| prefix_cuts() && !prefix_off()) {
+        let key = |stage: Stage| PrefixKey {
+            world: world.id(),
+            settings: s.bits(),
+            at: [start.at.x.to_bits(), start.at.y.to_bits(), start.at.z.to_bits()],
+            heading: [heading.0.to_bits(), heading.1.to_bits()],
+            cap: flight.cap.to_bits(),
+            sprinting: start.sprinting,
+            moving: start.moving,
+            speed: press.speed().to_bits(),
+            stage,
+        };
+        let kept = |key: &PrefixKey| PREFIXES.with(|p| p.borrow().get(key).copied());
+        let keep = |key: PrefixKey, c: &Controller, flying: &Flying, steps: &[FlightStep]| {
+            let mut prefix = Prefix { body: *c, last_travel: flying.last_travel, steps: [steps[0]; SPRINT_TAKEOFF_N as usize], n: flying.n };
+            prefix.steps[..steps.len()].copy_from_slice(steps);
+            PREFIXES.with(|p| {
+                let mut p = p.borrow_mut();
+                if p.len() >= PREFIXES_MAX {
+                    p.clear();
+                }
+                p.insert(key, prefix);
+            });
+        };
+        let take = |prefix: Prefix, c: &mut Controller, flying: &mut Flying, steps: &mut Vec<FlightStep>| {
+            *c = prefix.body;
+            flying.n = prefix.n;
+            flying.last_travel = prefix.last_travel;
+            steps.clear();
+            steps.extend_from_slice(&prefix.steps[..prefix.n as usize]);
+            if crate::grid::profile::on() {
+                crate::grid::profile::add(crate::grid::profile::PREFIX_KEPT, u64::from(prefix.n), 0);
+            }
+        };
+        let base = steps.len();
+        debug_assert_eq!(base, 0, "a flight's steps start at its press");
+        let to_takeoff = key(match press {
+            Press::Walk { .. } => Stage::Short,
+            Press::Sprint { leg, .. } => Stage::Sprint(leg),
+        });
+        if let Some(prefix) = kept(&to_takeoff) {
+            take(prefix, c, &mut flying, steps);
+        } else {
+            if matches!(press, Press::Sprint { .. }) {
+                let pressed = key(Stage::SprintPress);
+                if let Some(prefix) = kept(&pressed) {
+                    take(prefix, c, &mut flying, steps);
+                } else {
+                    steps.push(flying.step(world, s, c, heading, air));
+                    keep(pressed, c, &flying, &steps[base..]);
+                }
+            }
+            while flying.n < press.takeoff_n() {
+                steps.push(flying.step(world, s, c, heading, air));
+            }
+            keep(to_takeoff, c, &flying, &steps[base..]);
+        }
+    }
+    while !flying.landed() {
+        steps.push(flying.step(world, s, c, heading, air));
+    }
+    flying
 }
 
 /// [A385] The floor a run-up's walk-up to `speed` takes ([`run_up`]: 6 steps ramping to the speed, k / 6 of it at step k), m.
@@ -658,6 +817,7 @@ fn forget_kept() {
     RUN_UPS.with(|k| k.borrow_mut().clear());
     WALK_UPS.with(|k| k.borrow_mut().clear());
     CLIMBS.with(|k| k.borrow_mut().clear());
+    PREFIXES.with(|k| k.borrow_mut().clear());
 }
 
 /// [builder cuts] What a run-up is played from ([`played_run_up`]): the world's number in the process, the settings' bits and
@@ -892,15 +1052,12 @@ pub const HELD_STEPS: u32 = 3;
 /// being down through its landing, owner-5 `owner-5-sprint-after-landing-20261115.md` §1; a short jump's walk going back up to
 /// the cap over 6 steps); then the key let go, the last held step's speed run down over 6 steps and one step at rest
 /// ([`STAY_STEPS`], as a let-go flight's from its landing).
-fn held_flight(world: &Collision, s: &Settings, b: &mut Controller, heading: (f32, f32), press: Press, flight: Flight) -> Vec<FlightStep> {
+fn held_flight(world: &Collision, s: &Settings, b: &mut Controller, heading: (f32, f32), press: Press, flight: Flight, start: Option<Start>) -> Vec<FlightStep> {
     let cap = flight.cap;
-    let mut flying = Flying::new(press, flight);
     let landing = press.landing_n();
     let mut steps = Vec::with_capacity((landing + HELD_STEPS + STAY_STEPS) as usize + 1);
     let air = Flying::air_of(press, 1, 0);
-    while !flying.landed() {
-        steps.push(flying.step(world, s, b, heading, air));
-    }
+    let flying = jump_steps(world, s, b, heading, press, flight, air, start, &mut steps);
     // [body physics S5a] The client's body's ground steps ([`landed_steps`]): forward held, then let go.
     let script = [(crate::motion::keys::FORWARD, HELD_STEPS), (0, STAY_STEPS)];
     landed_steps(world, s, b, heading, cap, flying.last_travel(), &script, landing, &mut steps);
@@ -1160,12 +1317,13 @@ fn neighbour_flights_each(
 ) -> Option<()> {
     use crate::grid::profile;
     let profiled = profile::on();
-    let fly = |b: &mut Controller, heading: (f32, f32), press: Press, flight: Flight| {
+    let fly = |b: &mut Controller, heading: (f32, f32), press: Press, flight: Flight, start: Start| {
         let began = profiled.then(std::time::Instant::now);
+        let start = Some(start);
         let steps = match ground {
-            Ground::Steps(n) => fly_as(world, s, b, heading, press, STAY_KEYS, n, flight),
-            Ground::FallOn { drop } => fly_falling(world, s, b, heading, press, STAY_KEYS, flight, fall_on_steps(drop, b.gravity)),
-            Ground::WalkOn { keys } => fly_walking_on(world, s, b, heading, press, keys, flight),
+            Ground::Steps(n) => fly_as(world, s, b, heading, press, STAY_KEYS, n, flight, start),
+            Ground::FallOn { drop } => fly_falling(world, s, b, heading, press, STAY_KEYS, flight, fall_on_steps(drop, b.gravity), start),
+            Ground::WalkOn { keys } => fly_walking_on(world, s, b, heading, press, keys, flight, start),
         };
         if let Some(began) = began {
             let ns = profile::nanos(began);
@@ -1192,15 +1350,15 @@ fn neighbour_flights_each(
     let at = press_point(takeoff, way, lead, n);
     match kind {
         Kind::Walk => {
-            let RunUp { body: mut b, speed, .. } = run_timed(&|| run_up(world, s, at, heading, flight.cap, false))?;
-            each(fly(&mut b, heading, Press::Walk { speed }, flight));
+            let RunUp { body: mut b, speed, moving, .. } = run_timed(&|| run_up(world, s, at, heading, flight.cap, false))?;
+            each(fly(&mut b, heading, Press::Walk { speed }, flight, Start { at, sprinting: false, moving }));
         }
         Kind::Climb => {
             each(climb_flight(world, s, takeoff, way, lead, n, kits)?);
         }
         Kind::Slow(steps) => {
-            let RunUp { body: mut b, speed, .. } = run_timed(&|| run_up_slow(world, s, at, heading, flight.cap, steps))?;
-            each(fly(&mut b, heading, Press::Walk { speed }, flight));
+            let RunUp { body: mut b, speed, moving, .. } = run_timed(&|| run_up_slow(world, s, at, heading, flight.cap, steps))?;
+            each(fly(&mut b, heading, Press::Walk { speed }, flight, Start { at, sprinting: false, moving }));
         }
         Kind::Sprint | Kind::SprintHeld => {
             let run = run_timed(&|| run_up(world, s, at, heading, flight.sprint_ms(), true))?;
@@ -1211,10 +1369,11 @@ fn neighbour_flights_each(
                     Press::Walk { speed: run.speed }
                 };
                 let mut b = run.body;
+                let start = Start { at, sprinting: true, moving: run.moving };
                 let steps = if kind == Kind::SprintHeld {
-                    profile::time(profile::FLY, || held_flight(world, s, &mut b, heading, press, flight))
+                    profile::time(profile::FLY, || held_flight(world, s, &mut b, heading, press, flight, Some(start)))
                 } else {
-                    fly(&mut b, heading, press, flight)
+                    fly(&mut b, heading, press, flight, start)
                 };
                 if !each(steps) {
                     break;
@@ -1563,6 +1722,45 @@ mod tests {
         // And a box that holds the run-up too marks nothing.
         let behind = Some(WorldBox { world: world.id(), area: [run_up_box[0] - 0.05, -100.0, 100.0, 100.0] });
         assert_eq!(within(behind, || climb_flight(&world, &s, takeoff, (1.0, 0.0), 1.0, own, kits)).1, None);
+    }
+
+    /// [builder cuts 2] A flight from a kept prefix is the flight played whole, bit for bit: every gait, lead, neighbour and
+    /// kind of ground steps, the first time (the prefix flown and kept) and again (every prefix given); and prefixes are given
+    /// (a sprint's variants, a press's world-height neighbours).
+    #[test]
+    fn a_kept_prefix_gives_what_the_play_gives() {
+        let s = crate::Body { exe_collision: true, start_witness: true, ..crate::Body::client() }.controller().1;
+        let kits = Kits { body: WALK_CAP_MS, fastest: WALK_CAP_MS * 1.11 };
+        let grounds = [Ground::Steps(STAY_STEPS), Ground::FallOn { drop: 7.0 }, Ground::WalkOn { keys: crate::motion::keys::FORWARD }];
+        let mut given = 0;
+        for top in [0.6, 1.0] {
+            let world = ledge(top);
+            let takeoff = Vec3::new(4.5, 0.0, 0.0);
+            for kind in [Kind::Walk, Kind::Sprint, Kind::SprintHeld, Kind::Slow(0), Kind::Slow(3)] {
+                for lead in [0.6, 1.0, 1.6] {
+                    for ground in grounds {
+                        let fly = |n: Neighbour| neighbour_flights_for(&world, &s, takeoff, (1.0, 0.0), kind, lead, n, kits, ground);
+                        forget_kept();
+                        PREFIX_OFF.set(true);
+                        let played: Vec<_> = neighbourhood().into_iter().map(fly).collect();
+                        assert_eq!(PREFIXES.with(|p| p.borrow().len()), 0, "the play keeps no prefix");
+                        PREFIX_OFF.set(false);
+                        for pass in ["first", "again"] {
+                            for (n, played) in neighbourhood().into_iter().zip(&played) {
+                                let before = PREFIXES.with(|p| p.borrow().len());
+                                let kept = fly(n);
+                                assert_eq!(&kept, played, "{pass}: {kind:?} lead {lead} {n:?} top {top} {ground:?}");
+                                if kept.is_some() && PREFIXES.with(|p| p.borrow().len()) == before {
+                                    given += 1;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(given > 0, "prefixes are given again");
+        assert!(prefix_cuts(), "the cut is on by default");
     }
 
     /// [body physics S5a fix] A body on the ground at the [`STAY_STEPS`] cut but sliding (a steep ramp under the fall off a 6 m
