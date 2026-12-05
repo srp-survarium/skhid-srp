@@ -11,12 +11,13 @@
 //!    against humans over `window_s`; outside the dead band, one damped
 //!    step (Unreal Tournament's `AdjustSkill`). A bot takes the new skill
 //!    at its next respawn; it changes only the aim and the noticing delay,
-//!    never what bots know.
+//!    never what bots know. [ally dial] The bots on a human's team (and
+//!    no human on the other) step by the score instead ([`Dial`]).
 
 use std::collections::VecDeque;
 
 use super::curve::Input;
-use super::tuning::{BotTier, ModTuning, SkillTuning};
+use super::tuning::{BotTier, GapRule, ModTuning, SkillTuning};
 use super::view::{MatchView, Mode, PlaceView};
 
 /// What the commander of `team` reads of the match.
@@ -219,6 +220,86 @@ pub enum Balance {
     Stepped { before: f32, after: f32, kd: f32, new_duels: u32 },
     /// [RL1] The K/D is outside the band, but no duel was booked since the last step: the skill is held where it is.
     Held { skill: f32, kd: f32 },
+    /// [ally dial] A step of the human's side by the score ([`Dial::Score`]): the skill before and after it, the score read,
+    /// and which way.
+    Score { before: f32, after: f32, read: ScoreRead, way: StepWay },
+}
+
+/// [ally dial] What drives a team's skill dial at a look of it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Dial<'a> {
+    /// Its bots' duels against the humans of the other team (play 23, the enemy dial): a team with no human, or both teams
+    /// with humans (each side's bots then duel the other side's humans), or Timed Batteries.
+    Duels,
+    /// The score, by the mode's rule: the team has a human and the other team none (several humans on one team are one
+    /// side), in Batteries or Team Deathmatch.
+    Score { rule: &'a GapRule, read: ScoreRead },
+}
+
+impl<'a> Dial<'a> {
+    /// The dial of `team` in the match `view` shows (the bench's stand-in human counts as a human, as the commander's view
+    /// has him).
+    pub fn of(view: &MatchView, team: u8, tuning: &'a SkillTuning) -> Self {
+        let humans = |ours: bool| view.places.iter().any(|p| p.present && !p.bot && (p.team == team) == ours);
+        Self::by(tuning, view.mode, [humans(true), humans(false)], ScoreRead::of(view, team))
+    }
+
+    /// The dial of a team in `mode` with `humans` (on its own team, on the other) at the score `read`.
+    pub fn by(tuning: &'a SkillTuning, mode: Mode, humans: [bool; 2], read: ScoreRead) -> Self {
+        let ally = &tuning.ally;
+        if humans != [true, false] {
+            return Self::Duels;
+        }
+        // Timed Batteries has no live data for a rule: its dial stays on duels, which a one-human team never books.
+        let rule = match mode {
+            Mode::Batteries => &ally.batteries,
+            Mode::TeamDeathmatch => &ally.tdm,
+            Mode::TimedBatteries => return Self::Duels,
+        };
+        Self::Score { rule, read }
+    }
+}
+
+/// [ally dial] The score as the ally dial reads it: the team's points and the other's (batteries home; tickets left in Team
+/// Deathmatch), and whether half the play time is gone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ScoreRead {
+    pub ours: u32,
+    pub theirs: u32,
+    pub second_half: bool,
+}
+
+impl ScoreRead {
+    pub fn of(view: &MatchView, team: u8) -> Self {
+        Self {
+            ours: view.points[usize::from(team & 1)],
+            theirs: view.points[usize::from(!team & 1)],
+            second_half: view.total_s > 0.0 && view.time_left_s <= view.total_s / 2.0,
+        }
+    }
+
+    /// Ours minus theirs: below 0 behind.
+    pub fn gap(&self) -> i64 {
+        i64::from(self.ours) - i64::from(self.theirs)
+    }
+
+    /// Which way `rule` steps at this score, if it does: up behind by its half's `up_*` or more, down ahead by `down_*` or
+    /// more.
+    pub fn way(&self, rule: &GapRule) -> Option<StepWay> {
+        let (up, down) = if self.second_half {
+            (rule.up_second_half, rule.down_second_half)
+        } else {
+            (rule.up_first_half, rule.down_first_half)
+        };
+        let gap = self.gap();
+        if up.is_some_and(|up| -gap >= i64::from(up)) {
+            Some(StepWay::Up)
+        } else if down.is_some_and(|down| gap >= i64::from(down)) {
+            Some(StepWay::Down)
+        } else {
+            None
+        }
+    }
 }
 
 /// A team's skill and its self-balancing (play 23).
@@ -276,15 +357,22 @@ impl Skill {
 
     /// Every `every_s`: a step outside the dead band, kept inside the tier's
     /// bracket. [RL1] Only when a duel was booked since the last step: one
-    /// bad minute no longer steps on for the whole window. Returns what it
-    /// did, if anything (for the log).
-    pub fn balance(&mut self, now: u32, tuning: &SkillTuning) -> Option<Balance> {
+    /// bad minute no longer steps on for the whole window. [ally dial] With
+    /// [`Dial::Score`], a step while the score's gap holds instead, the duels
+    /// not read. Returns what it did, if anything (for the log).
+    pub fn balance(&mut self, now: u32, tuning: &SkillTuning, dial: Dial) -> Option<Balance> {
         if now < self.last_look + tuning.every_s * 1000 {
             return None;
         }
         self.last_look = now;
         let window = tuning.window_s * 1000;
         self.duels.retain(|d| d.time + window >= now);
+        if let Dial::Score { rule, read } = dial {
+            let way = read.way(rule)?;
+            let before = self.skill;
+            self.step(way, tuning);
+            return Some(Balance::Score { before, after: self.skill, read, way });
+        }
         let (kd, events) = self.kd(now, window);
         if events < tuning.min_events {
             return None;
@@ -388,6 +476,7 @@ pub fn tactic_share(skill: f32, today: f32, top_at: f32, row: crate::v026g::bots
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::v026g::bots::tuning::AllyDial;
 
     /// [fix-team 5] The share at its anchors: the floor at 0, exactly 1 at today, the top at top_at and over; rising.
     #[test]
@@ -561,10 +650,10 @@ mod tests {
                 bot_won: k < 8,
             });
         }
-        let (before, after, kd) = stepped(skill.balance(60_000, &tuning));
+        let (before, after, kd) = stepped(skill.balance(60_000, &tuning, Dial::Duels));
         assert!(after < before && kd > tuning.kd_high);
         // Not again before `every_s` (30 s); in the band nothing changes.
-        assert!(skill.balance(75_000, &tuning).is_none());
+        assert!(skill.balance(75_000, &tuning, Dial::Duels).is_none());
         let mut even = Skill::new(&tuning, BotTier::default());
         for k in 0..10 {
             even.duel(Duel {
@@ -572,7 +661,7 @@ mod tests {
                 bot_won: k % 2 == 0,
             });
         }
-        assert!(even.balance(60_000, &tuning).is_none());
+        assert!(even.balance(60_000, &tuning, Dial::Duels).is_none());
         // Steps shrink: the second is half the first.
         let first = before - after;
         for k in 0..10 {
@@ -581,7 +670,7 @@ mod tests {
                 bot_won: true,
             });
         }
-        let (b2, a2, _) = stepped(skill.balance(120_000, &tuning));
+        let (b2, a2, _) = stepped(skill.balance(120_000, &tuning, Dial::Duels));
         assert!(((b2 - a2) - first / 2.0).abs() < 1e-4);
     }
 
@@ -601,20 +690,123 @@ mod tests {
         for k in 0..5 {
             skill.duel(Duel { time: 1_000 + k * 1_000, bot_won: true });
         }
-        let look = skill.balance(30_000, &tuning);
+        let look = skill.balance(30_000, &tuning, Dial::Duels);
         assert!(matches!(look, Some(Balance::Stepped { new_duels: 5, .. })), "{look:?}");
         let held_at = skill.skill;
         // The same five duels, still in the window: held, every look.
         for at in [60_000, 90_000, 120_000] {
-            assert_eq!(skill.balance(at, &tuning), Some(Balance::Held { skill: held_at, kd: 5.0 }));
+            assert_eq!(skill.balance(at, &tuning, Dial::Duels), Some(Balance::Held { skill: held_at, kd: 5.0 }));
         }
         assert_eq!(skill.skill, held_at);
         // One new duel: one step, then held again.
         skill.duel(Duel { time: 125_000, bot_won: true });
-        let look = skill.balance(150_000, &tuning);
+        let look = skill.balance(150_000, &tuning, Dial::Duels);
         assert!(matches!(look, Some(Balance::Stepped { new_duels: 1, .. })), "{look:?}");
         assert!(skill.skill < held_at);
-        assert!(matches!(skill.balance(180_000, &tuning), Some(Balance::Held { .. })));
+        assert!(matches!(skill.balance(180_000, &tuning, Dial::Duels), Some(Balance::Held { .. })));
+    }
+
+    /// [ally dial] Which dial a team runs: the score only for a team with a human facing a team with none, in Batteries or
+    /// Team Deathmatch; the duels otherwise (both teams with humans: each side's duels).
+    #[test]
+    fn a_team_with_the_only_humans_runs_the_score_dial() {
+        let tuning = SkillTuning::default();
+        let read = ScoreRead { ours: 1, theirs: 2, second_half: false };
+        let score = |d: Dial| matches!(d, Dial::Score { .. });
+        let ally = &tuning.ally;
+        assert_eq!(Dial::by(&tuning, Mode::Batteries, [true, false], read), Dial::Score { rule: &ally.batteries, read });
+        assert_eq!(Dial::by(&tuning, Mode::TeamDeathmatch, [true, false], read), Dial::Score { rule: &ally.tdm, read });
+        // The enemy of the human, no human at all, humans on both sides: duels.
+        for humans in [[false, true], [false, false], [true, true]] {
+            assert!(!score(Dial::by(&tuning, Mode::Batteries, humans, read)), "{humans:?}");
+        }
+        // Timed Batteries (no live data): duels.
+        assert!(!score(Dial::by(&tuning, Mode::TimedBatteries, [true, false], read)));
+    }
+
+    /// [ally dial] The default gaps (`skill-rules-evaluation.md`): Batteries up 3+ behind in the first half, 2+ in the
+    /// second, down 4+ ahead; Team Deathmatch up 10+ tickets behind in the second half only, down 30+ ahead.
+    #[test]
+    fn the_ally_gaps_step_up_behind_and_down_ahead_by_half() {
+        let ally = AllyDial::default();
+        let way = |rule: &GapRule, ours: u32, theirs: u32, second_half: bool| ScoreRead { ours, theirs, second_half }.way(rule);
+        let b = &ally.batteries;
+        assert_eq!(way(b, 0, 2, false), None);
+        assert_eq!(way(b, 0, 3, false), Some(StepWay::Up));
+        assert_eq!(way(b, 1, 3, true), Some(StepWay::Up));
+        assert_eq!(way(b, 2, 3, true), None);
+        assert_eq!(way(b, 4, 1, false), None);
+        assert_eq!(way(b, 5, 1, false), Some(StepWay::Down));
+        assert_eq!(way(b, 6, 2, true), Some(StepWay::Down));
+        let t = &ally.tdm;
+        assert_eq!(way(t, 50, 90, false), None, "no step up in Team Deathmatch's first half");
+        assert_eq!(way(t, 50, 59, true), None);
+        assert_eq!(way(t, 50, 60, true), Some(StepWay::Up));
+        assert_eq!(way(t, 89, 60, false), None);
+        assert_eq!(way(t, 90, 60, false), Some(StepWay::Down));
+        assert_eq!(way(t, 90, 60, true), Some(StepWay::Down));
+        // The half: half the play time gone.
+        let mut view = MatchView {
+            clock: 0,
+            world_time: 0,
+            mode: Mode::Batteries,
+            time_left_s: 451.0,
+            total_s: 900.0,
+            points: [1, 4],
+            places: Vec::new(),
+            batteries: Vec::new(),
+            marks: Vec::new(),
+            containers: Vec::new(),
+            sounds: Vec::new(),
+            deaths: Vec::new(),
+            can_respawn: [true, true],
+            next_battery: None,
+            grenades: Vec::new(),
+            smoke: Default::default(),
+        };
+        assert_eq!(ScoreRead::of(&view, 0), ScoreRead { ours: 1, theirs: 4, second_half: false });
+        assert_eq!(ScoreRead::of(&view, 1), ScoreRead { ours: 4, theirs: 1, second_half: false });
+        view.time_left_s = 450.0;
+        assert!(ScoreRead::of(&view, 0).second_half);
+        // No human anywhere in the view: duels.
+        assert_eq!(Dial::of(&view, 0, &SkillTuning::default()), Dial::Duels);
+    }
+
+    /// [ally dial] The score dial: one step a look while the gap holds, of the duel dial's damped size, inside the tier's
+    /// bracket; the duels are not read; no gap, no step.
+    #[test]
+    fn the_score_dial_steps_once_a_look_while_the_gap_holds() {
+        let tuning = SkillTuning::default();
+        let rule = &tuning.ally.batteries;
+        let behind = Dial::Score { rule, read: ScoreRead { ours: 0, theirs: 3, second_half: false } };
+        let ahead = Dial::Score { rule, read: ScoreRead { ours: 5, theirs: 1, second_half: true } };
+        let level = Dial::Score { rule, read: ScoreRead { ours: 2, theirs: 2, second_half: true } };
+        let mut skill = Skill::new(&tuning, BotTier::Mid);
+        // Duels the human won by far: the duel dial would step up on them; the score dial only reads the score.
+        for k in 0..10 {
+            skill.duel(Duel { time: k * 1_000, bot_won: true });
+        }
+        assert_eq!(skill.balance(30_000, &tuning, level), None);
+        let Some(Balance::Score { before, after, read, way }) = skill.balance(60_000, &tuning, behind) else { panic!() };
+        assert_eq!((before, read, way), (0.5, ScoreRead { ours: 0, theirs: 3, second_half: false }, StepWay::Up));
+        assert!((after - 0.65).abs() < 1e-6, "{after}");
+        // Not again before `every_s`.
+        assert_eq!(skill.balance(75_000, &tuning, behind), None);
+        // Damped: the second step up is half the first.
+        let Some(Balance::Score { before, after, .. }) = skill.balance(90_000, &tuning, behind) else { panic!() };
+        assert!((after - before - 0.075).abs() < 1e-5, "{before} -> {after}");
+        // Up to the tier's ceiling (Mid 0.8), never over it.
+        for look in 4..40u32 {
+            skill.balance(look * 30_000, &tuning, behind);
+        }
+        assert!((skill.skill - 0.8).abs() < 1e-6, "{}", skill.skill);
+        // Ahead: down, the up count set back (a full step), to the floor (Mid 0.2).
+        let Some(Balance::Score { before, after, way: StepWay::Down, .. }) = skill.balance(40 * 30_000, &tuning, ahead) else { panic!() };
+        assert!((before - after - 0.15).abs() < 1e-5, "{before} -> {after}");
+        for look in 41..120u32 {
+            skill.balance(look * 30_000, &tuning, ahead);
+        }
+        assert!((skill.skill - 0.2).abs() < 1e-6, "{}", skill.skill);
     }
 
     /// [RL1] The replay of 0e44747b (Fort, TDM, `skill-dial-and-rules.md` RL1): the human lost duels at 57.6, 149.9, 174.0,
@@ -634,7 +826,7 @@ mod tests {
                     skill.duel(Duel { time, bot_won });
                     booked.next();
                 }
-                if let Some(Balance::Stepped { .. }) = skill.balance(now, tuning) {
+                if let Some(Balance::Stepped { .. }) = skill.balance(now, tuning, Dial::Duels) {
                     steps.push(now / 1000);
                 }
             }
@@ -665,7 +857,7 @@ mod tests {
                         bot_won: true,
                     });
                 }
-                skill.balance(minute * 60_000 + 30_000, &tuning);
+                skill.balance(minute * 60_000 + 30_000, &tuning, Dial::Duels);
             }
             assert!(
                 skill.skill >= floor - 1e-6 && skill.skill < start,
@@ -680,7 +872,7 @@ mod tests {
                         bot_won: false,
                     });
                 }
-                skill.balance(minute * 60_000 + 30_000, &tuning);
+                skill.balance(minute * 60_000 + 30_000, &tuning, Dial::Duels);
             }
             assert!(
                 (skill.skill - ceiling).abs() < 1e-6,

@@ -110,9 +110,11 @@ mod unstick;
 
 pub use aim::AimCalibration;
 pub use aim::AimTuning;
+pub use aim::AllyDial;
 pub use aim::Calibration;
 pub use aim::ClassAim;
 pub use aim::ClassCalibration;
+pub use aim::GapRule;
 pub use aim::SkillTactics;
 pub use aim::SkillTuning;
 pub use aim::Tactic;

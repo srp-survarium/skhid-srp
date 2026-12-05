@@ -11,6 +11,7 @@ switches ON unstick: blind_stop_ms=4500 home_gate_max_ms=90000 home_no_way_ms=20
 switches OFF cheats: batteries
 switches OFF grid: capsule_steps give_back_in_cell jump_window_cut keep_last_resorts landing_walk_on
 switches OFF mods: raid_replan risk_alive.invert
+switches OFF skill: ally.tdm.up_first_half
 switches OFF threat: cue_merge_m lane_goal_weight no_lone_m replan_on_cue spot_follows_m
 switch values calibration: source=PR #1089 (A243's skill-1 sweep and per-class ladders, weighed to the live shots, 2026-11-02; tiers pooled, the sweep made non-increasing) and A267(a) (fx-fights, 2026-11-02: per-type skill-1 points down to factor 0.40 and lines at skill 0 / 0.5 / 1, the same settings and estimator; MGs and pistols on forced kits)
 switch values kit: frags=support_and_camper medkit=military smoke=radio_place
