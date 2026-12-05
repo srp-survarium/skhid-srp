@@ -473,11 +473,17 @@ impl OutsideFiles {
             };
             format!("[[package]]\nname = \"{name}\"\nversion = \"{version}\"\n{deps}\n")
         };
+        let registry = |name: &str, version: &str| {
+            format!(
+                "[[package]]\nname = \"{name}\"\nversion = \"{version}\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"{:064x}\"\n\n",
+                version.len()
+            )
+        };
         let lock = [
             "version = 4\n\n".to_owned(),
-            block("clap", "4.5.0", &[]),
+            registry("clap", "4.5.0"),
             block("mapdata", "0.1.0", &["clap", "survarium"]),
-            block("serde", "1.0.200", &[]),
+            registry("serde", "1.0.200"),
             block("survarium", "0.1.0", &["serde"]),
         ]
         .concat();
@@ -528,12 +534,17 @@ const PLAIN: &str = "pub fn build() -> u32 { step(1) } fn step(x: u32) -> u32 { 
 fn a_lock_or_dev_shell_change_moves_no_grid_but_a_toolchain_change_does() {
     let base = OutsideFiles::new();
     let grid = base.grid(PLAIN);
-    // A new dependency of `survarium` (as #3129's `artefact-hunt-rule` of a game-mode crate): the grid names none of them.
+    // A new workspace dependency of `survarium` (as #3129's `artefact-hunt-rule` of a game-mode crate).
     let mut lock_only = OutsideFiles::new();
     lock_only.lock = lock_only.lock.replace(" \"serde\",\n", " \"serde\",\n \"artefact-hunt-rule\",\n")
         + "[[package]]\nname = \"artefact-hunt-rule\"\nversion = \"0.1.0\"\n";
     assert_ne!(lock_only.lock, base.lock);
     assert_eq!(lock_only.grid(PLAIN), grid, "a lock-only change");
+    // A new registry dependency of `survarium`.
+    let mut registry_new = OutsideFiles::new();
+    registry_new.lock = registry_new.lock.replace(" \"serde\",\n", " \"serde\",\n \"crc32fast\",\n")
+        + "[[package]]\nname = \"crc32fast\"\nversion = \"1.4.2\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n";
+    assert_eq!(registry_new.grid(PLAIN), grid, "a new registry crate below a crate the grid does not name");
     let mut bumped = OutsideFiles::new();
     bumped.lock = bumped.lock.replace("1.0.200", "1.0.201");
     assert_eq!(bumped.grid(PLAIN), grid, "a version of a crate the grid does not name");
@@ -552,8 +563,9 @@ fn a_lock_or_dev_shell_change_moves_no_grid_but_a_toolchain_change_does() {
     let mut profile = OutsideFiles::new();
     profile.manifest = profile.manifest.replace("opt-level = 3", "opt-level = 2");
     assert_ne!(profile.grid(PLAIN), grid, "a profile key");
-    // A build that names `survarium` (a path, an imported name, a derive of one, a trait imported `as _`, a glob) has its
-    // lock entries, at all depths; a file's import its reached items do not use does not count.
+    // A build that names `survarium` (a path, an imported name, a derive of one, a trait imported `as _`, a glob) has the
+    // lock entries that pin code below it, at all depths: a registry crate's version, a new registry crate; a new workspace
+    // dependency (no code in any entry) still moves nothing. A file's import its reached items do not use does not count.
     for named in [
         "pub fn build() -> u32 { survarium::rows() }",
         "use survarium::rows; pub fn build() -> u32 { rows() }",
@@ -561,8 +573,9 @@ fn a_lock_or_dev_shell_change_moves_no_grid_but_a_toolchain_change_does() {
         "use survarium::Table as _; pub fn build() -> u32 { 1u32.rows() }",
         "use survarium::prelude::*; pub fn build() -> u32 { 1u32.rows() }",
     ] {
-        assert_ne!(lock_only.grid(named), base.grid(named), "{named}: a new dependency of a crate it names");
-        assert_ne!(bumped.grid(named), base.grid(named), "{named}: a deeper dependency's version");
+        assert_eq!(lock_only.grid(named), base.grid(named), "{named}: a new workspace dependency of a crate it names");
+        assert_ne!(registry_new.grid(named), base.grid(named), "{named}: a new registry crate below a crate it names");
+        assert_ne!(bumped.grid(named), base.grid(named), "{named}: a deeper registry dependency's version");
     }
     let unused = "use survarium::Table; pub fn build() -> u32 { step(1) } fn step(x: u32) -> u32 { x + 1 } pub fn t() -> Table { todo!() }";
     assert_eq!(lock_only.grid(unused), base.grid(unused), "an import only an unreached item uses");
