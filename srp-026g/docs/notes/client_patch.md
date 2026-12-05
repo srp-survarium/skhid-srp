@@ -5879,3 +5879,9 @@ negative, large, summing to 1 or near it; times in and out of the knots; 1 to 5 
 0 or 1; the overweight flag set before; FTZ and DAZ; the CRT's pow for the scales as the game's CRT
 runs it): 0 differ, all 6000 writing the matrix; the first 300 took 3.04 M instructions in the
 game's code, 2.82 M with the patch.
+
+**Measured** (the same replay, three runs of main and two with the patch, interleaved, a loaded host): the
+poses 26.2/24.1/23.7 % of the simulation thread's CPU samples against 25.6/22.1 %; the per-bone bookkeeping
+(computed_local_bone_transform's own code, the push_backs, the allocations; with the patch its function)
+5.7/4.4/4.5 % against 4.0/4.3 %: about 0.5 to 1 % of the thread. The world hashes of a `-dump_hashes` replay
+(hdiff.py): 2252 ticks from the same keyframe, all nonzero, 0 differ.
