@@ -7305,6 +7305,31 @@ mod tests {
         assert!(matches!(intent.go, Go::Stay) && intent.use_on_meet == Some(TAKE_AT), "{intent:?}");
     }
 
+    /// [take.press_on_meet] At a stand from which the view ray never meets the box (no press of the drive), no timed press:
+    /// after [`SETTLE_MS`] there the stand is given up and kept, for another. Before, the take pressed USE there at the
+    /// timeout whatever the view.
+    #[test]
+    fn a_stand_the_view_ray_never_meets_from_presses_nothing_and_is_given_up() {
+        let feet = Vec3::new(26.0, 0.0, 12.0);
+        let mut s = take_field(&[], feet);
+        let target = TargetRef::Battery(0);
+        let mut rng = Rng::new(1);
+        let mut state = fresh_take(&s, None);
+        stand_at(&mut s, feet, TAKE_AT + Vec3::new(0.0, 0.0, 3.0));
+        let intent = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
+        assert!(matches!(state, State::Take { stand: Some(_), .. }), "{state:?}");
+        assert_eq!(intent.press & key::USE, 0, "no press of the play's own");
+        assert_eq!(intent.use_on_meet, Some(TAKE_AT), "the drive presses if the ray meets");
+        s.view.clock += SETTLE_MS - 100;
+        let intent = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
+        assert!(intent.failed_stand.is_none() && intent.press & key::USE == 0, "{intent:?}");
+        s.view.clock += 100;
+        let intent = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
+        assert_eq!(intent.press & key::USE, 0, "no timed press");
+        let failed = intent.failed_stand.expect("the stand is given up and kept");
+        assert_eq!((failed.battery, failed.feet), (0, feet));
+    }
+
     /// [take.team_memory] [A394] A battery's takes in the team's memory: two failed plays at one place set it aside for the
     /// team, whatever the failures (no stand left, stands left, no way, another); one is not enough; a battery found elsewhere
     /// is a new take; the aside ends after `aside_s`.
