@@ -6692,8 +6692,8 @@ mod tests {
             s.tactics = Tactics::new(
                 field_with(|map| {
                     map.zones.push(box_zone("a", Vec3::new(21.0, 0.0, 12.0), Vec3::new(3.0, 3.0, 3.0), 0.02));
-                    map.zones.push(box_zone("b", Vec3::new(26.0, 0.0, 12.0), Vec3::new(1.0, 3.0, 6.0), 0.02));
-                    map.zones.push(box_zone("strip", Vec3::new(24.5, 0.0, 9.0), Vec3::new(0.7, 3.0, 0.6), 0.02));
+                    map.zones.push(box_zone("b", Vec3::new(28.0, 0.0, 12.0), Vec3::new(1.0, 3.0, 6.0), 0.02));
+                    map.zones.push(box_zone("strip", Vec3::new(25.5, 0.0, 8.5), Vec3::new(1.7, 3.0, 0.6), 0.02));
                     map.zones.push(box_zone("other", Vec3::new(30.0, 0.0, 30.0), Vec3::new(1.5, 3.0, 1.5), 0.02));
                 }),
                 1.0,
@@ -6712,16 +6712,17 @@ mod tests {
         };
         let stand = Vec3::new(22.0, 0.0, 12.0);
         let (dry, in_b, gap, other) = (
-            Vec3::new(30.0, 0.0, 12.0),
-            Vec3::new(26.0, 0.0, 13.0),
-            Vec3::new(24.5, 0.0, 13.0),
+            Vec3::new(33.0, 0.0, 12.0),
+            Vec3::new(28.0, 0.0, 13.0),
+            Vec3::new(25.5, 0.0, 13.0),
             Vec3::new(30.0, 0.0, 30.0),
         );
         {
             let s = s_at(dry, 1.0);
             let (grid, hazards) = (&s.tactics.world.grid, &s.tactics.hazards);
             let fixed = |p: Vec3| hazards.fixed_at(grid.locate(p, 1.0).unwrap());
-            assert!(fixed(stand) && fixed(in_b) && !fixed(gap) && !fixed(dry) && fixed(other), "the field");
+            let got = [fixed(stand), fixed(in_b), fixed(gap), fixed(dry), fixed(other)];
+            assert_eq!(got, [true, true, false, false, true], "the field: stand, B, gap, dry, other");
         }
         let ask = |feet: Vec3, level: f32, walk_in: &mut WalkIn| {
             let s = s_at(feet, level);
