@@ -236,7 +236,7 @@ pub enum Forecast {
 pub enum RefuseWhy {
     /// No way home in the carry's window, for any carrier of the side: the floors and the zones' schedule.
     Way,
-    /// [School pit] The walk out of the zones that never switch off round its stand costs this bot's pools more than they
+    /// [pit carry] The walk out of the zones that never switch off round its stand costs this bot's pools more than they
     /// bear, by the crossings' rule (`plays::collect::carry_forecast`): this bot's own refusal. A bot with more health or
     /// other armour takes it.
     Pools,

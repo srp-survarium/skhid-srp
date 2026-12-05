@@ -777,13 +777,17 @@ pub fn fails_aside(why: &str) -> bool {
 /// carrier's gate wait (`home_gate_max_ms`; none, no wait); the way searched when `search`. None with no container of ours, or
 /// no way searched and `search` false.
 ///
-/// [School pit] From a stand inside zones that never switch off (its way walks out of them, `Tactics::carrier_pit`), the walk
-/// out is priced for this bot as a crossing's walk back out is ([`Ctx::crossing_bears_now`] in the take): the take's time at
-/// the stand ([`CROSS_TAKE_S`]) and the way's floors in those zones at the crossing's walk ([`CROSS_MPS`]), under its armour by
-/// the client's hit rule ([`crate::v026g::bots::zone_cost::WalkPrice`]), the zones that never switch off only, must leave
-/// [`Ctx::zone_give_up_left`] in every pool they take from. A walk out it does not bear refuses the carry at the stand for this
-/// bot alone (`RefuseWhy::Pools`, [`Forecast::personal`](crate::v026g::bots::carrier_home::Forecast::personal)), with the
-/// zone line saying why.
+/// [pit carry] From a stand inside zones that never switch off (its way walks out of them, `Tactics::carrier_pit`), the carry
+/// is priced for this bot as a crossing is, under its armour by the client's hit rule
+/// ([`crate::v026g::bots::zone_cost::WalkPrice`], the zones' hits from the game data), the zones that never switch off only:
+/// the take's time at the stand ([`CROSS_TAKE_S`]) and every floor of those zones along the whole way the forecast went over
+/// (at the crossing's walk, [`CROSS_MPS`], in [`CROSS_STEP_M`] steps), wherever the way crosses them. At the fetch
+/// (`search`), before the walk in, the walk in is priced too (the same floors at the zone take's sprint, `ZoneTake::in_mps`,
+/// as a crossing's leg in) and the walk is begun only with each pool it takes from at [`START_HEALTH`] or more (the
+/// crossings' start gate); at the take only what is left, the take and the walk out. Either must leave
+/// [`Ctx::zone_give_up_left`] in every pool it takes from. A carry it does not bear is refused at the stand for this bot
+/// alone (`RefuseWhy::Pools`, [`Forecast::personal`](crate::v026g::bots::carrier_home::Forecast::personal)), with the zone line
+/// saying why.
 fn carry_forecast(
     cx: &Ctx,
     stand: Vec3,
@@ -793,7 +797,7 @@ fn carry_forecast(
     let home = cx.view.container_of(cx.me.team)?.at;
     let taken = crate::v026g::bots::hazards::arrival(cx.now, (stand - cx.me.feet).length());
     let max_hold_ms = cx.tuning.unstick.home_gate_max_ms.unwrap_or(0);
-    let forecast = cx.tactics.carrier_forecast(
+    let (forecast, way) = cx.tactics.carrier_forecast_way(
         stand,
         home,
         taken,
@@ -807,11 +811,11 @@ fn carry_forecast(
     }
     let tactics = cx.tactics;
     let (grid, hazards) = (&tactics.world.grid, &tactics.hazards);
-    let walk_out = tactics
+    let pit = tactics
         .carrier_key(stand, home, cx.bot.side)
         .filter(|key| hazards.fixed_at(key.stand))
-        .and_then(|key| Some((key.stand, tactics.carrier_way_read(key)??)));
-    let Some((stand_floor, way)) = walk_out else {
+        .zip(way);
+    let Some((key, way)) = pit else {
         return Some(forecast);
     };
     let (armour, hurt) = (cx.zone_armour(), cx.rules().hurt);
@@ -825,41 +829,50 @@ fn carry_forecast(
             (false, false) => 1.0,
         }
     };
-    let mut walk = crate::v026g::bots::zone_cost::WalkPrice::default();
-    hazards.walk_step(
-        &mut walk,
-        stand_floor,
-        armour,
-        CROSS_TAKE_S,
-        fixed(stand_floor),
-    );
-    let out = way
-        .iter()
-        .position(|p| grid.locate(*p, 1.0).is_none_or(|n| !hazards.fixed_at(n)))
-        .unwrap_or(way.len() - 1);
-    for leg in way[..=out].windows(2) {
+    let mut at_stand = crate::v026g::bots::zone_cost::WalkPrice::default();
+    hazards.walk_step(&mut at_stand, key.stand, armour, CROSS_TAKE_S, fixed(key.stand));
+    // The whole way: a way that leaves those zones and enters them again (a dry gap between two of their floors) pays both.
+    let mut along = crate::v026g::bots::zone_cost::WalkPrice::default();
+    for leg in way.windows(2) {
         let (a, b) = (leg[0], leg[1]);
         let steps = ((b - a).length() / CROSS_STEP_M).ceil().max(1.0) as usize;
         let seconds = (b - a).length() / steps as f32 / CROSS_MPS;
         for i in 0..steps {
             let p = a + (b - a) * ((i as f32 + 0.5) / steps as f32);
             if let Some(node) = grid.locate(p, 1.5) {
-                hazards.walk_step(&mut walk, node, armour, seconds, fixed(node));
+                hazards.walk_step(&mut along, node, armour, seconds, fixed(node));
             }
         }
     }
-    let cost = walk.total();
+    let (take_out, walk) = (at_stand.total() + along.total(), along.total());
     let budget = cx.budget();
-    let bears = budget.reserve.leaves(cost, cx.zone_give_up_left());
-    tactics.count_pit_carry(!search, !bears);
-    if bears {
+    let give_up = cx.zone_give_up_left();
+    let refusal = if search {
+        let cost = walk * (CROSS_MPS / cx.tuning.take.zone_take.in_mps) + take_out;
+        budget
+            .reserve
+            .start_refusal(cost, START_HEALTH)
+            .map(|gate| format!("its carrier's walk in and out of the zones on all match round its stand: {gate}"))
+            .or_else(|| {
+                (!budget.reserve.leaves(cost, give_up)).then(|| {
+                    format!(
+                        "its carrier's walk in and out of the zones on all match round its stand costs {}, leaving under {give_up:.2}",
+                        budget.reserve.taken(cost)
+                    )
+                })
+            })
+    } else {
+        (!budget.reserve.leaves(take_out, give_up)).then(|| {
+            format!(
+                "its carrier's take and walk out of the zones on all match round its stand costs {}, leaving under {give_up:.2}",
+                budget.reserve.taken(take_out)
+            )
+        })
+    };
+    tactics.count_pit_carry(cx.me.place, key.stand, cx.now, !search, refusal.is_some());
+    let Some(term) = refusal else {
         return Some(forecast);
-    }
-    let term = format!(
-        "its carrier's walk out of the zones on all match round its stand costs {}, leaving under {:.2}",
-        budget.reserve.taken(cost),
-        cx.zone_give_up_left()
-    );
+    };
     let key = crate::v026g::bots::nav_log::key((
         "zone pit",
         (stand.x * 4.0) as i32,
@@ -2901,7 +2914,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
             {
                 forecast_line(cx, at, stand, &forecast, "fetch");
                 if forecast.refused() {
-                    // [School pit] Refused by this bot's pools: its own failure, as a crossing it does not bear (the team's
+                    // [pit carry] Refused by this bot's pools: its own failure, as a crossing it does not bear (the team's
                     // memory leaves it out, `personal_failure`); else no way home for the side's carriers.
                     return Step::Failed(if forecast.personal() { ZONE_HURTS_TOO_MUCH } else { NO_WAY_HOME_FROM_IT });
                 }
@@ -2927,7 +2940,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
             {
                 forecast_line(cx, at, stand, &forecast, "take");
                 if forecast.refused() {
-                    // [School pit] Refused by this bot's pools: its own failure, as a crossing it does not bear (the team's
+                    // [pit carry] Refused by this bot's pools: its own failure, as a crossing it does not bear (the team's
                     // memory leaves it out, `personal_failure`); else no way home for the side's carriers.
                     return Step::Failed(if forecast.personal() { ZONE_HURTS_TOO_MUCH } else { NO_WAY_HOME_FROM_IT });
                 }
@@ -6498,9 +6511,7 @@ mod tests {
         assert!(personal_failure(ZONE_HURTS_TOO_MUCH) && !fails_aside(ZONE_HURTS_TOO_MUCH));
         assert!(
             lines.iter().any(|(k, l)| *k == Kind::Zone
-                && l.contains(
-                    "its carrier's walk out of the zones on all match round its stand costs"
-                )),
+                && l.contains("of the zones on all match round its stand")),
             "{lines:?}"
         );
         assert!(
@@ -6552,6 +6563,71 @@ mod tests {
         let mut state = start(target, &cx, &mut rng);
         let stepped = step(&mut state, target, &cx, &mut rng);
         let lines: Vec<String> = cx.lines.take().into_iter().map(|(_, _, text)| text).collect();
+        assert!(matches!(stepped, Step::Continue(_)), "{stepped:?} {lines:?}");
+        assert!(lines.iter().any(|l| l.contains(" taken at the fetch ")), "{lines:?}");
+    }
+
+    /// [pit carry] A way out of a stand's zone that crosses a dry gap and then another zone on all match joined to the first (one
+    /// pit): the price counts every zone floor along the whole way, not only the walk out of the first. A cheap zone round the
+    /// stand (2 m to its edge), a 3 m dry gap, then a band across the whole field that hurts 1.0 a second (3 m, the way home must
+    /// cross it), the two joined by a strip: a bot at full health is refused at the fetch. Without the band it takes it.
+    #[test]
+    fn a_pit_carrys_price_counts_every_zone_floor_on_the_whole_way() {
+        use crate::v026g::bots::tactics::tests::{box_zone, field_with};
+        let scenario = |at: Vec3, band: bool| {
+            let mut s = Scenario::field(Mode::Batteries);
+            s.tactics = Tactics::new(
+                field_with(|map| {
+                    map.zones.push(box_zone("pit", Vec3::new(30.0, 0.0, 15.0), Vec3::new(2.0, 3.0, 2.0), 0.02));
+                    if band {
+                        map.zones.push(box_zone("band", Vec3::new(40.0, 0.0, 21.5), Vec3::new(40.0, 3.0, 1.5), 1.0));
+                        map.zones.push(box_zone("strip", Vec3::new(32.5, 0.0, 18.5), Vec3::new(0.6, 3.0, 1.6), 0.02));
+                    }
+                }),
+                1.0,
+            );
+            s.bot(0, 0, Vec3::new(36.0, 0.0, 15.0));
+            s.battery(BatteryState::Free(at));
+            s
+        };
+        // A stand in the cheap zone at its +x edge, entered from a dry floor (a plain fetch).
+        let at = (0..12)
+            .map(|k| Vec3::new(31.0 + 0.25 * k as f32, 0.0, 15.0))
+            .find(|&at| {
+                let s = scenario(at, true);
+                let cx = s.cx(0);
+                cx.stand_to_take(at).is_some_and(|stand| {
+                    let grid = &s.tactics.world.grid;
+                    grid.locate(stand, 1.5).is_some_and(|n| s.tactics.hazards.fixed_at(n)) && !cx.needs_crossing(stand)
+                })
+            })
+            .expect("a stand in the zone at its edge, no crossing");
+        let fetch = |band: bool| {
+            let mut s = scenario(at, band);
+            let target = TargetRef::Battery(0);
+            s.current = Some((PlayKind::Collect, target, s.view.clock));
+            let mut rng = Rng::new(1);
+            let cx = s.cx(0);
+            let mut state = start(target, &cx, &mut rng);
+            let stepped = step(&mut state, target, &cx, &mut rng);
+            let lines: Vec<String> = cx.lines.take().into_iter().map(|(_, _, text)| text).collect();
+            let stand = cx.stand_to_take(at).unwrap();
+            let home = s.view.container_of(0).unwrap().at;
+            let way = s.tactics.carrier_static_way(stand, home, cx.bot.side, false).flatten();
+            (stepped, lines, way, s)
+        };
+        let (stepped, lines, way, s) = fetch(true);
+        let way = way.expect("a way home over the pit's floors");
+        let grid = &s.tactics.world.grid;
+        let fixed: Vec<bool> = way
+            .iter()
+            .map(|p| grid.locate(*p, 1.0).is_some_and(|n| s.tactics.hazards.fixed_at(n)))
+            .collect();
+        let first_dry = fixed.iter().position(|f| !f).expect("out of the first zone");
+        assert!(fixed[first_dry..].iter().any(|&f| f), "the way crosses the band after the gap");
+        assert_eq!(stepped, Step::Failed(ZONE_HURTS_TOO_MUCH), "{lines:?}");
+        assert!(lines.iter().any(|l| l.contains("of the zones on all match round its stand")), "{lines:?}");
+        let (stepped, lines, _, _) = fetch(false);
         assert!(matches!(stepped, Step::Continue(_)), "{stepped:?} {lines:?}");
         assert!(lines.iter().any(|l| l.contains(" taken at the fetch ")), "{lines:?}");
     }
@@ -6787,7 +6863,7 @@ mod tests {
                 .collect();
             eprintln!("team {team}, low pools: {stepped:?} {zone:?}");
             assert_eq!(stepped, Step::Failed(ZONE_HURTS_TOO_MUCH), "team {team}");
-            assert!(zone.iter().any(|l| l.contains("walk out of the zones on all match round its stand")), "team {team}: {zone:?}");
+            assert!(zone.iter().any(|l| l.contains("of the zones on all match round its stand")), "team {team}: {zone:?}");
             s.current = None;
         }
         // Batteries 7 and 8 lie deeper in the clouds: their stands need a crossing, whose own rules price the walk in and the

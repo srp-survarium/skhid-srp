@@ -81,18 +81,18 @@ const STEP_OUT_FLOORS: usize = 12_000;
 const STEP_OUT_GAIN_M: f32 = 0.5;
 /// How many floors outside a blast [`Tactics::step_out_routes`] plans a route to, at most.
 const STEP_OUT_CANDIDATES: usize = 6;
-/// [School pit] Floors of the zones on all match round a carrier's stand its way home may cross ([`Tactics::carrier_pit`]), at
+/// [pit carry] Floors of the zones on all match round a carrier's stand its way home may cross ([`Tactics::carrier_pit`]), at
 /// most: the carriers' queue's slice a poll (`carrier_ahead::POPS_A_POLL`, about 3 ms to find them), a disc of some 12 m round
-/// the stand where all are such floors. School's pit stands' walks out are 1-11 m (revision 84's grid).
+/// the stand where all are such floors.
 const CARRIER_PIT_FLOORS: usize = super::carrier_ahead::POPS_A_POLL;
-/// [School pit] A pit's floors lie within this walk of its stand, metres: the crossings' bound on a walk through zones on all
+/// [pit carry] A pit's floors lie within this walk of its stand, metres: the crossings' bound on a walk through zones on all
 /// match (`plays::collect::CROSS_MAX_M`), one value for every map.
 const CARRIER_PIT_WALK_M: f32 = super::plays::collect::CROSS_MAX_M;
-/// [School pit] What a pool's whole loss counts on a carrier's way home over its pit's floors ([`Tactics::carrier_pit`]), metres:
+/// [pit carry] What a pool's whole loss counts on a carrier's way home over its pit's floors ([`Tactics::carrier_pit`]), metres:
 /// as the cheapest entry's ([`zone_search`](super::zone_search)), so the way leaves the zones where they hurt least, then is the
 /// shortest.
 const CARRIER_PIT_DAMAGE_M: f32 = 1_000.0;
-/// [School pit] Stands whose pits a match keeps ([`Tactics::carrier_pit`]), at most: the batteries' stands of a map.
+/// [pit carry] Stands whose pits a match keeps ([`Tactics::carrier_pit`]), at most: the batteries' stands of a map.
 const CARRIER_PITS_KEPT: usize = 32;
 
 /// What [`Tactics::step_out_scan`] found.
@@ -105,7 +105,7 @@ struct StepOutScan {
     start_far: f32,
 }
 
-/// [School pit] Where a carrier's static way starts ([`Tactics::carrier_static_way`]).
+/// [pit carry] Where a carrier's static way starts ([`Tactics::carrier_static_way`]).
 #[derive(Clone)]
 enum CarrierStart {
     /// On a floor the way may cross.
@@ -115,7 +115,7 @@ enum CarrierStart {
     Pit(Arc<[NodeId]>),
 }
 
-/// [School pit] The carriers' ways home this match's searches made from a stand in zones on all match, for the ways' line:
+/// [pit carry] The carriers' ways home this match's searches made from a stand in zones on all match, for the ways' line:
 /// found, with no way (no way out of the pit, or none home from it), the longest walk out of the pit, m; the carries from such
 /// stands the bots' own pools refused (`carry_forecast`: at the fetch, at the take) and those taken at the take.
 #[derive(Clone, Copy, Debug, Default)]
@@ -128,14 +128,17 @@ struct CarrierPits {
     taken: u32,
 }
 
-/// [School pit] The ways' line lists at most this many ways from pits (stand, side, walk out).
+/// [pit carry] The ways' line lists at most this many ways from pits (stand, side, walk out).
 const CARRIER_PIT_WAYS_LISTED: usize = 24;
+/// [pit carry] A place's pit carry verdict asked again within this many ms of its last ask is the same fetch or take
+/// ([`Tactics::count_pit_carry`]).
+const PIT_VERDICT_GAP_MS: u32 = 10_000;
 
-/// [School pit] What a stand's pit is kept by: the stand's floor, the side, the zones that never switch off
+/// [pit carry] What a stand's pit is kept by: the stand's floor, the side, the zones that never switch off
 /// (`carrier_home::fixed_key`).
 type PitKey = (NodeId, Option<i32>, u64);
 
-/// [School pit] A match's pits ([`Tactics::carrier_pit`]) by [`PitKey`] ([`CARRIER_PITS_KEPT`], the oldest out first), and what
+/// [pit carry] A match's pits ([`Tactics::carrier_pit`]) by [`PitKey`] ([`CARRIER_PITS_KEPT`], the oldest out first), and what
 /// the ways from pits found.
 #[derive(Default)]
 struct CarrierPitsKept {
@@ -143,6 +146,9 @@ struct CarrierPitsKept {
     counts: CarrierPits,
     /// The first [`CARRIER_PIT_WAYS_LISTED`] ways searched from pits: the stand, the side, the walk out (m; none: no way).
     ways: Vec<(Vec3, Option<i32>, Option<f32>)>,
+    /// [pit carry] Each place's last pit carry verdict counted ([`Tactics::count_pit_carry`]): the stand's floor, at the take,
+    /// refused, and when it was last asked.
+    verdicts: Vec<(super::view::Place, NodeId, bool, bool, u32)>,
 }
 
 /// Which floor [`Tactics::step_out_routes`] gave.
@@ -361,7 +367,7 @@ pub struct Tactics {
     /// [`Self::exit_of`]'s fields the base has none for (`TacticsBase::exit_fields`), each made once when first wanted: [zone exit clear] one per spawn rule (the side whose
     /// others' spawn areas a body may not enter, [`Self::spawn_ok`]; none when it is bound for their base).
     exit_field: std::sync::Mutex<std::collections::HashMap<Option<i32>, ExitField>>,
-    /// [School pit] The stands' pits this match made and what the ways from them found ([`CarrierPitsKept`]).
+    /// [pit carry] The stands' pits this match made and what the ways from them found ([`CarrierPitsKept`]).
     carrier_pits: std::sync::Mutex<CarrierPitsKept>,
     /// The teams' escapes from pockets that worked, and their trapped bots
     /// (`escape.rs`), for the match.
@@ -2559,7 +2565,7 @@ impl Tactics {
 
     /// [bot traps] A carrier's way home from `stand` to `home` for side `side` over the floors open all match: off the other
     /// sides' spawn areas and the zones that never switch off, without sprint and no jump above the standing jump; its floors'
-    /// points, the stand first (`carrier_home.rs`). [School pit] From a stand inside zones that never switch off, the way also
+    /// points, the stand first (`carrier_home.rs`). [pit carry] From a stand inside zones that never switch off, the way also
     /// crosses those zones' floors round the stand ([`Self::carrier_pit`]), each priced by its hit, and no other floor of such
     /// a zone: the carrier walks out of the zones it took the battery in where they hurt least, and never into one. The search's
     /// path itself, never pulled straight (a pull spends walk ticks the poll's other routes share). Kept per stand, home, side
@@ -2628,7 +2634,7 @@ impl Tactics {
         RouteFilter::open().without_sprint(Some(mapdata::grid::STANDING_JUMP_M)).reach()
     }
 
-    /// A static way's points: its floors' positions, the stand first. [School pit] From a stand in a pit, the longest walk out of
+    /// A static way's points: its floors' positions, the stand first. [pit carry] From a stand in a pit, the longest walk out of
     /// it is counted for the ways' line.
     fn carrier_points(
         &self,
@@ -2637,13 +2643,11 @@ impl Tactics {
     ) -> Arc<Vec<Vec3>> {
         let grid = &self.world.grid;
         if let CarrierStart::Pit(pit) = self.carrier_start(key) {
-            let inside = path
+            // The walk in the pit's floors along the whole way, wherever the way crosses them (it may leave them and come back).
+            let walk_m: f32 = path
                 .nodes
-                .iter()
-                .take_while(|n| pit.binary_search(n).is_ok())
-                .count();
-            let walk_m: f32 = path.nodes[..(inside + 1).min(path.nodes.len())]
                 .windows(2)
+                .filter(|w| pit.binary_search(&w[0]).is_ok() || pit.binary_search(&w[1]).is_ok())
                 .map(|w| (grid.position(w[1]) - grid.position(w[0])).length())
                 .sum();
             let mut kept = self.carrier_pits.lock().unwrap_or_else(|e| e.into_inner());
@@ -2655,7 +2659,7 @@ impl Tactics {
         Arc::new(path.nodes.iter().map(|&n| grid.position(n)).collect::<Vec<_>>())
     }
 
-    /// [School pit] Counts a way searched from a stand in a pit for the ways' line: found or not.
+    /// [pit carry] Counts a way searched from a stand in a pit for the ways' line: found or not.
     fn count_carrier_pit(&self, key: super::carrier_home::Key, found: bool) {
         if self.carrier_floor_ok(key.stand, key.side) {
             return;
@@ -2671,10 +2675,27 @@ impl Tactics {
         }
     }
 
-    /// [School pit] Counts a bot's carry from a stand in a pit priced by its pools (`plays::collect::carry_forecast`): at the
+    /// [pit carry] Counts a bot's carry from a stand in a pit priced by its pools (`plays::collect::carry_forecast`): at the
     /// take or the fetch, refused or not (only the takes are counted then).
-    pub fn count_pit_carry(&self, take: bool, refused: bool) {
+    pub fn count_pit_carry(&self, place: super::view::Place, stand: NodeId, now: u32, take: bool, refused: bool) {
         let mut kept = self.carrier_pits.lock().unwrap_or_else(|e| e.into_inner());
+        // Once a fetch or take: the same verdict asked again tick after tick (a take asks it every think in reach) is the same
+        // one until the place asks another or none for `PIT_VERDICT_GAP_MS`.
+        let same = kept.verdicts.iter_mut().find(|v| v.0 == place);
+        let new = match same {
+            Some(v) => {
+                let new = (v.1, v.2, v.3) != (stand, take, refused) || now.saturating_sub(v.4) > PIT_VERDICT_GAP_MS;
+                *v = (place, stand, take, refused, now);
+                new
+            }
+            None => {
+                kept.verdicts.push((place, stand, take, refused, now));
+                true
+            }
+        };
+        if !new {
+            return;
+        }
         let c = &mut kept.counts;
         match (take, refused) {
             (false, true) => c.refused_fetch += 1,
@@ -2684,7 +2705,7 @@ impl Tactics {
         }
     }
 
-    /// [School pit] Where a carrier's static way for `key` starts ([`CarrierStart`]), its pit kept for the match.
+    /// [pit carry] Where a carrier's static way for `key` starts ([`CarrierStart`]), its pit kept for the match.
     fn carrier_start(&self, key: super::carrier_home::Key) -> CarrierStart {
         if self.carrier_floor_ok(key.stand, key.side) {
             return CarrierStart::Dry;
@@ -2711,17 +2732,15 @@ impl Tactics {
         start
     }
 
-    /// [School pit] The pit of a carrier's stand `stand` for side `side`: the floors of the zones that never switch off a walk
+    /// [pit carry] The pit of a carrier's stand `stand` for side `side`: the floors of the zones that never switch off a walk
     /// with the carrier's reach gets to from the stand without leaving them (none a floor its static way may cross,
     /// [`Self::carrier_floor_ok`]), off the other sides' spawn areas, the stand among them: those within a walk of
     /// [`CARRIER_PIT_WALK_M`] (the crossings' bound), nearest first, at most [`CARRIER_PIT_FLOORS`], so a stand deep in a wide
     /// zone has no floor out next to its pit and no way, as before. Sorted.
     /// None when the stand is a floor the static way crosses.
     ///
-    /// A human carrier walks out of them: in 58a6ff4d the human took School's pit battery at (23.5, 13.9, 111.4), inside the
-    /// fruit's toxic clouds that never switch off (`fruit_toxic_cloud_lvl1`, `_lvl2`, `_fruits`), walked out of them with
-    /// FORWARD only to (27.1, 15.3, 111.6) by 891.1 s, and carried it home. Before, a carrier's way had to start on a floor out
-    /// of such zones, so the map kept no way home from any stand in them, and no bot of either team took the pit's batteries.
+    /// A human carrier takes a battery standing in such zones and walks out of them. Before, a carrier's way had to start on a
+    /// floor out of them, so the map kept no way home from any stand in them, and no bot of either team took such a battery.
     pub fn carrier_pit(&self, stand: NodeId, side: Option<i32>) -> Option<Arc<[NodeId]>> {
         if self.carrier_floor_ok(stand, side) {
             return None;
@@ -2765,20 +2784,6 @@ impl Tactics {
     /// [carrier ahead] Whether a way is kept for `key` (a think's or the queue's).
     pub fn carrier_way_kept(&self, key: super::carrier_home::Key) -> bool {
         self.base.carrier_ways.lock().unwrap_or_else(|e| e.into_inner()).has(key)
-    }
-
-    /// [School pit] The way kept for `key`, read without counting an ask ([`Self::carrier_ways_line`] counts the forecasts'
-    /// asks only): the price of a carrier's walk out of its pit reads the way its forecast just read. None when none is kept.
-    pub fn carrier_way_read(
-        &self,
-        key: super::carrier_home::Key,
-    ) -> Option<super::carrier_home::Way> {
-        self.base
-            .carrier_ways
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(key)
-            .map(|(way, _)| way)
     }
 
     /// [carrier ahead] [`Self::carrier_static_way`]'s search for `key` set up in slices ([`mapdata::grid::SlicedSearch`], as
@@ -2876,7 +2881,7 @@ impl Tactics {
             (kept.counts, ways.join(", "))
         };
         format!(
-            "carriers' ways home: asks served by a think's way {}, by one made ahead {}, not kept {} (searched in a think {}); the map's ways {} ({} KB); [School pit] from stands in zones on all match {} (the longest walk out {:.1} m), none {}; refused by the bot's pools at the fetch {}, at the take {}; taken from a pit {}; ways from pits [{}]; first misses: [{}]",
+            "carriers' ways home: asks served by a think's way {}, by one made ahead {}, not kept {} (searched in a think {}); the map's ways {} ({} KB); [pit carry] from stands in zones on all match {} (the longest walk out {:.1} m), none {}; refused by the bot's pools at the fetch {}, at the take {}; taken from a pit {}; ways from pits [{}]; first misses: [{}]",
             c.kept,
             c.ahead,
             c.missed,
@@ -2898,7 +2903,7 @@ impl Tactics {
     /// `speed` m/s, holds of at most `max_hold_ms` (`carrier_home::forecast`): over [`Self::carrier_static_way`] (searched
     /// when `search`), the zones' schedule (`Hazards`) as the carrier gets to each floor, and for a shut one the drive's
     /// search for a way round it then ([`path::way_exists`] with [`Self::start_route`]'s tests for the carrier: one search, at
-    /// a shut floor only). [School pit] On a way from a stand in zones that never switch off, those zones shut none of its
+    /// a shut floor only). [pit carry] On a way from a stand in zones that never switch off, those zones shut none of its
     /// floors (the carrier stands in them already and its way crosses no others); the zones that switch and the live fields do.
     /// None when the static way is not kept and not searched, or with no floor at either end.
     #[allow(clippy::too_many_arguments)]
@@ -2912,16 +2917,36 @@ impl Tactics {
         max_hold_ms: u32,
         search: bool,
     ) -> Option<super::carrier_home::Forecast> {
+        self.carrier_forecast_way(stand, home, taken, side, speed, max_hold_ms, search)
+            .map(|(forecast, _)| forecast)
+    }
+
+    /// [pit carry] [`Self::carrier_forecast`] with the static way it went over (none when there is none): a price of the walk
+    /// out reads the very way the forecast read, never a second read of the store.
+    #[allow(clippy::too_many_arguments)]
+    pub fn carrier_forecast_way(
+        &self,
+        stand: Vec3,
+        home: Vec3,
+        taken: u32,
+        side: Option<i32>,
+        speed: f32,
+        max_hold_ms: u32,
+        search: bool,
+    ) -> Option<(super::carrier_home::Forecast, Option<Arc<Vec<Vec3>>>)> {
         use super::carrier_home::{forecast, Floors, Forecast};
         let Some(way) = self.carrier_static_way(stand, home, side, search)? else {
-            return Some(Forecast::Refuse { at: None, reached: taken, opens: None, why: super::carrier_home::RefuseWhy::Way });
+            return Some((
+                Forecast::Refuse { at: None, reached: taken, opens: None, why: super::carrier_home::RefuseWhy::Way },
+                None,
+            ));
         };
         struct Carry<'a> {
             tactics: &'a Tactics,
             home: NodeId,
             side: Option<i32>,
             filter: RouteFilter,
-            /// [School pit] The way starts in zones that never switch off: those shut none of its floors.
+            /// [pit carry] The way starts in zones that never switch off: those shut none of its floors.
             from_pit: bool,
         }
         impl Carry<'_> {
@@ -2986,7 +3011,8 @@ impl Tactics {
             filter: RouteFilter::open().without_sprint(Some(mapdata::grid::STANDING_JUMP_M)),
             from_pit: self.carrier_key(stand, home, side).is_some_and(|key| !self.carrier_floor_ok(key.stand, side)),
         };
-        Some(forecast(&way, taken, speed, max_hold_ms, &carry))
+        let verdict = forecast(&way, taken, speed, max_hold_ms, &carry);
+        Some((verdict, Some(way)))
     }
 
     /// [`Self::route_for`] between floors, keeping off what `filter` keeps
