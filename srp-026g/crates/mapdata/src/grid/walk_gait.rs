@@ -210,7 +210,7 @@ pub(super) struct WalkGaitItem {
 
 /// [incremental grids] A job's box: its window's.
 impl super::memo::Placed for WalkGaitItem {
-    fn bound(&self) -> Option<[f32; 4]> {
+    fn bound(&self) -> Option<crate::controller::query_bound::WorldBox> {
         self.window.bound
     }
 }

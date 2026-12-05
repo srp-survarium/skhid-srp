@@ -1559,7 +1559,7 @@ pub(super) struct RimLineItem {
 
 /// [incremental grids] A job's box: its window's.
 impl super::memo::Placed for RimLineItem {
-    fn bound(&self) -> Option<[f32; 4]> {
+    fn bound(&self) -> Option<crate::controller::query_bound::WorldBox> {
         self.window.bound
     }
 }
@@ -1611,7 +1611,7 @@ pub(super) struct RimFastItem {
 
 /// [incremental grids] A job's box: its window's.
 impl super::memo::Placed for RimFastItem {
-    fn bound(&self) -> Option<[f32; 4]> {
+    fn bound(&self) -> Option<crate::controller::query_bound::WorldBox> {
         self.window.bound
     }
 }
@@ -1893,7 +1893,7 @@ pub(super) struct RimAimedItem {
 
 /// [incremental grids] A job's box: its window's.
 impl super::memo::Placed for RimAimedItem {
-    fn bound(&self) -> Option<[f32; 4]> {
+    fn bound(&self) -> Option<crate::controller::query_bound::WorldBox> {
         self.window.bound
     }
 }

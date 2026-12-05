@@ -648,7 +648,7 @@ impl<T: MemoCodec> MemoCodec for Vec<T> {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Window {
     pub digest: u128,
-    pub bound: Option<[f32; 4]>,
+    pub bound: Option<crate::controller::query_bound::WorldBox>,
 }
 
 /// [incremental grids] How far past its box of cells a job's window holds the world, m: the body's capsule (0.38 m) about its
@@ -658,7 +658,7 @@ pub const WORLD_MARGIN_M: f32 = 1.0;
 /// [incremental grids] A memo job's item: the box its queries of the world stay in ([`Window::bound`]), checked as it runs
 /// ([`Memo::run`]).
 pub trait Placed {
-    fn bound(&self) -> Option<[f32; 4]>;
+    fn bound(&self) -> Option<crate::controller::query_bound::WorldBox>;
 }
 
 /// The grid state around each cell, summed over boxes in O(1): each cell's state digest ([`Windows::new`]'s `state`, with the
@@ -753,7 +753,7 @@ impl Windows {
         let mut d = Digest128::default();
         d.u128(self.of_box(i0, k0, i1, k1));
         d.u128(world.window_digest(bound));
-        Window { digest: d.finish(), bound: Some(bound) }
+        Window { digest: d.finish(), bound: Some(crate::controller::query_bound::WorldBox { world: world.id(), area: bound }) }
     }
 
     /// [incremental grids] [`Self::window`] of the box of `radius` cells around a cell index.

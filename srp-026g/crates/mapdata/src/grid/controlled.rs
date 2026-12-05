@@ -276,7 +276,7 @@ pub(super) struct WalkLinkItem {
 
 /// [incremental grids] A job's box: its window's.
 impl super::memo::Placed for WalkLinkItem {
-    fn bound(&self) -> Option<[f32; 4]> {
+    fn bound(&self) -> Option<crate::controller::query_bound::WorldBox> {
         self.window.bound
     }
 }

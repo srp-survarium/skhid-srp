@@ -552,7 +552,7 @@ pub(super) struct GapFlownItem {
 
 /// [incremental grids] A job's box: its window's.
 impl super::memo::Placed for GapFlownItem {
-    fn bound(&self) -> Option<[f32; 4]> {
+    fn bound(&self) -> Option<crate::controller::query_bound::WorldBox> {
         self.window.bound
     }
 }
@@ -740,7 +740,7 @@ pub(super) struct GapFastItem {
 
 /// [incremental grids] A job's box: its window's.
 impl super::memo::Placed for GapFastItem {
-    fn bound(&self) -> Option<[f32; 4]> {
+    fn bound(&self) -> Option<crate::controller::query_bound::WorldBox> {
         self.window.bound
     }
 }

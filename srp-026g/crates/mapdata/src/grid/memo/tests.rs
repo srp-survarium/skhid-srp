@@ -99,7 +99,7 @@ struct Next(Option<NodeId>);
 
 /// [incremental grids] The tests' items are floors with no world to query.
 impl super::Placed for NodeId {
-    fn bound(&self) -> Option<[f32; 4]> {
+    fn bound(&self) -> Option<crate::controller::query_bound::WorldBox> {
         None
     }
 }
