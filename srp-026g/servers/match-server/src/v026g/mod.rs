@@ -102,6 +102,12 @@
 //!   server's bots whose only player has been asked for its world this
 //!   long and uploaded none is over (as deserted): its bots see the world
 //!   only through that player's uploads;
+//! - `SRP_PVB_REJOIN_S` (default 30, 0 to 300; 0 is off): a match against
+//!   the server's bots whose last player times out (its link went silent:
+//!   not its own Leave, 0xE0, nor a removal as idle) goes on this long with
+//!   that player's place held, so that its game, started anew, comes back
+//!   to it (the lobby sends a player with a place back to it on Play);
+//!   nobody back by then, it is over as before (deserted);
 //! - `SRP_PVB_WORLD_MS` (default 2000, 250 to 2000): while the server's
 //!   bots play, a world is asked for this often (a client-test play sets
 //!   it lower so its recording carries denser worlds for the drift lab).
@@ -188,8 +194,8 @@ use udp_transport::{Config, Table};
 
 pub use registry::{
     CreateError, DRAW, IdleRemoved, JoinError, LiveMatch, LivePhase, LiveStanding, MatchEnd,
-    MatchPlayer, MatchRegistry, MatchResult, MatchSetup, MatchTicket, PlayerResult, ResultsSink,
-    Seat, VoiceSeat, pool_race_tier, static_id,
+    MatchPlayer, MatchRegistry, MatchResult, MatchSetup, MatchTicket, PlayerResult, RejoinHold,
+    ResultsSink, Seat, VoiceSeat, pool_race_tier, static_id,
 };
 pub use replay::{replays_from_env, replays_of};
 pub use bots::tuning::LiveTuning;
@@ -266,6 +272,10 @@ pub(crate) struct Timing {
     /// is over (`SRP_PVB_STALL_S`): its bots see the world through that
     /// player's uploads alone.
     pub pvb_stall: Duration,
+    /// A match against the server's bots whose last player timed out goes
+    /// on this long with that place held for it (`SRP_PVB_REJOIN_S`;
+    /// zero: over at once, as before). `game/rejoin_window.rs`.
+    pub pvb_rejoin: Duration,
     /// While the server's bots play, a world is asked for this often (`SRP_PVB_WORLD_MS`, 250 to 2000 ms;
     /// `game/driven.rs`). A client-test play sets it lower so its recording carries denser worlds for the drift lab.
     pub pvb_world: Duration,
@@ -288,6 +298,7 @@ impl Default for Timing {
             final_wait: Duration::from_secs(7),
             entry_state: Duration::from_secs(4),
             pvb_stall: Duration::from_secs(DEFAULT_PVB_STALL_S),
+            pvb_rejoin: Duration::from_secs(DEFAULT_PVB_REJOIN_S),
             pvb_world: Duration::from_millis(u64::from(DEFAULT_PVB_WORLD_MS)),
         }
     }
@@ -295,6 +306,8 @@ impl Default for Timing {
 
 /// `SRP_PVB_STALL_S` when unset.
 pub(crate) const DEFAULT_PVB_STALL_S: u64 = 60;
+/// `SRP_PVB_REJOIN_S` when unset: 30 s, as decided on 2026-12-05.
+pub(crate) const DEFAULT_PVB_REJOIN_S: u64 = 30;
 /// `SRP_PVB_WORLD_MS` when unset: the bots' world every 2 s, as before the setting.
 pub(crate) const DEFAULT_PVB_WORLD_MS: u32 = 2_000;
 
@@ -477,6 +490,15 @@ impl Settings {
                             DEFAULT_PVB_STALL_S as u32,
                         )
                         .clamp(10, 3600),
+                    )),
+                    // 0 turns it off; never past 5 minutes.
+                    pvb_rejoin: Duration::from_secs(u64::from(
+                        parse_number(
+                            "SRP_PVB_REJOIN_S",
+                            var("SRP_PVB_REJOIN_S").as_deref(),
+                            DEFAULT_PVB_REJOIN_S as u32,
+                        )
+                        .min(300),
                     )),
                     // Never under 250 ms (a world is 30 to 60 KB from the client) nor over the 2 s it was.
                     pvb_world: Duration::from_millis(u64::from(

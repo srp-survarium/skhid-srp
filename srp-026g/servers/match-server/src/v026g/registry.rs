@@ -352,6 +352,21 @@ struct Inner {
     /// 0xD8): what the voice relay checks a talker's datagrams against
     /// (`super::voice`).
     connections: HashMap<(u32, u8), Connection>,
+    /// By match: the place held for its player who timed out, a match
+    /// against bots that goes on for it to come back
+    /// (`game/rejoin_window.rs`).
+    rejoin_holds: HashMap<u32, RejoinHold>,
+}
+
+/// The place of a match against bots held for its last player, who timed
+/// out (`Timing::pvb_rejoin`, `SRP_PVB_REJOIN_S`): the match goes on until
+/// `until` for its game to come back to it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RejoinHold {
+    pub place: u8,
+    /// When the server saw it time out.
+    pub since: Instant,
+    pub until: Instant,
 }
 
 /// Whose radio a seat talks and listens on: two seats of a match hear each
@@ -1002,6 +1017,26 @@ impl MatchRegistry {
         inner.seats.retain(|_, seat| seat.match_id != match_id);
     }
 
+    /// The match holds a place for its player who timed out (`Some`), or
+    /// no longer does (`None`: it came back, or the hold ran out).
+    pub(crate) fn set_rejoin_hold(&self, match_id: u32, hold: Option<RejoinHold>) {
+        let mut inner = self.inner();
+        match hold {
+            Some(hold) if inner.matches.contains_key(&match_id) => {
+                inner.rejoin_holds.insert(match_id, hold);
+            }
+            _ => {
+                inner.rejoin_holds.remove(&match_id);
+            }
+        }
+    }
+
+    /// The place the match holds for its player who timed out, while it
+    /// does ([`RejoinHold`]).
+    pub fn rejoin_hold(&self, match_id: u32) -> Option<RejoinHold> {
+        self.inner().rejoin_holds.get(&match_id).copied()
+    }
+
     /// Whether the match is made and not over.
     pub fn is_open(&self, match_id: u32) -> bool {
         self.inner().matches.contains_key(&match_id)
@@ -1097,6 +1132,7 @@ impl MatchRegistry {
         inner.live.remove(&match_id);
         inner.seats.retain(|_, seat| seat.match_id != match_id);
         inner.connections.retain(|(id, _), _| *id != match_id);
+        inner.rejoin_holds.remove(&match_id);
         inner.matches.remove(&match_id)
     }
 }
