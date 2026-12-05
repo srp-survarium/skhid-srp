@@ -101,6 +101,69 @@ impl Settings {
     };
 }
 
+impl Settings {
+    /// [builder cuts] Every field's bits, for a cache of answers played under these settings (`motion::flights`' run-ups): two
+    /// settings with the same bits play the same. Each field is named (no `..`), so a new field does not build until it is here.
+    pub fn bits(&self) -> [u32; 24] {
+        let Settings {
+            step_height,
+            max_slope_cos,
+            idle_max_slope_cos,
+            on_ground_max_vertical_speed,
+            additional_down_speed,
+            min_walk_speed,
+            wall_slide,
+            wall_slide_bouncing_factor,
+            wall_full_slide_dot,
+            move_step_margin,
+            stand_move_complex_test,
+            crouch_move_complex_test,
+            prevent_slope_acceleration,
+            impassable_slope_side_slide,
+            impassable_slope_down_slide,
+            impassable_slope_down_slide_offset,
+            slope_slide_bouncing_factor,
+            slide_coefficient,
+            already_sliding_on_slope_dp,
+            ground_normal_via_ray_offset,
+            max_vertical_speed_to_can_jump,
+            low_ceiling_slide,
+            low_ceiling_slide_bouncing_factor,
+            wall_normal,
+        } = *self;
+        let b = u32::from;
+        [
+            step_height.to_bits(),
+            max_slope_cos.to_bits(),
+            idle_max_slope_cos.to_bits(),
+            on_ground_max_vertical_speed.to_bits(),
+            additional_down_speed.to_bits(),
+            min_walk_speed.to_bits(),
+            b(wall_slide),
+            wall_slide_bouncing_factor.to_bits(),
+            wall_full_slide_dot.to_bits(),
+            move_step_margin.to_bits(),
+            b(stand_move_complex_test),
+            b(crouch_move_complex_test),
+            b(prevent_slope_acceleration),
+            b(impassable_slope_side_slide),
+            b(impassable_slope_down_slide),
+            impassable_slope_down_slide_offset.to_bits(),
+            slope_slide_bouncing_factor.to_bits(),
+            slide_coefficient.to_bits(),
+            already_sliding_on_slope_dp.to_bits(),
+            ground_normal_via_ray_offset.to_bits(),
+            max_vertical_speed_to_can_jump.to_bits(),
+            b(low_ceiling_slide),
+            low_ceiling_slide_bouncing_factor.to_bits(),
+            match wall_normal {
+                WallNormal::FaceMadeHorizontal => 0,
+                WallNormal::Rays => 1,
+            },
+        ]
+    }
+}
+
 /// The controller's gravity, m/s² (+0x2C708, the value [`Controller`]'s constructor sets).
 pub const GRAVITY_MS2: f32 = 9.8;
 

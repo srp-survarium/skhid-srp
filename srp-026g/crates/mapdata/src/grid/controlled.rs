@@ -831,6 +831,9 @@ pub(super) fn parallel<T: Sync, R: Send + Default + Clone>(items: &[T], job: imp
     let site = std::panic::Location::caller();
     let timed = super::timing::running();
     let started = std::time::Instant::now();
+    // [builder profile] The call's number and its jobs' counts, rows and nanoseconds (`SRP_GRID_PROFILE`; reads clocks only).
+    let profiled = super::profile::on();
+    let call = if profiled { super::profile::next_call() } else { u64::MAX };
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).min(16);
     let block = items.len().div_ceil(threads * PARALLEL_BLOCKS).max(1);
     let next = std::sync::atomic::AtomicUsize::new(0);
@@ -841,13 +844,37 @@ pub(super) fn parallel<T: Sync, R: Send + Default + Clone>(items: &[T], job: imp
                 scope.spawn(|| {
                     let mut taken = Vec::new();
                     let mut times = super::timing::JobTimes::default();
+                    if profiled {
+                        let _ = super::profile::take();
+                    }
                     loop {
                         let first = next.fetch_add(block, std::sync::atomic::Ordering::Relaxed);
                         if first >= items.len() {
-                            break (taken, times);
+                            let counts = if profiled {
+                                super::profile::flush();
+                                super::profile::take()
+                            } else {
+                                super::profile::Counts::default()
+                            };
+                            break (taken, times, counts);
                         }
                         let end = (first + block).min(items.len());
-                        let results = if timed {
+                        let results = if profiled {
+                            items[first..end]
+                                .iter()
+                                .enumerate()
+                                .map(|(k, item)| {
+                                    let before = super::profile::set_job((call, (first + k) as u64));
+                                    let began = std::time::Instant::now();
+                                    let result = job(item);
+                                    let took = began.elapsed();
+                                    times.add(took);
+                                    super::profile::row("jobs", format!("{call}\t{}\t{}", first + k, took.as_nanos()));
+                                    super::profile::set_job(before);
+                                    result
+                                })
+                                .collect()
+                        } else if timed {
                             items[first..end]
                                 .iter()
                                 .map(|item| {
@@ -868,10 +895,12 @@ pub(super) fn parallel<T: Sync, R: Send + Default + Clone>(items: &[T], job: imp
         workers.into_iter().map(|worker| worker.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))).collect()
     });
     let mut times = super::timing::JobTimes::default();
+    let mut counts = super::profile::Counts::default();
     let done: Vec<Vec<(usize, Vec<R>)>> = done
         .into_iter()
-        .map(|(taken, worker)| {
+        .map(|(taken, worker, c)| {
             times.merge(worker);
+            counts.merge(&c);
             taken
         })
         .collect();
@@ -881,14 +910,26 @@ pub(super) fn parallel<T: Sync, R: Send + Default + Clone>(items: &[T], job: imp
             out[first + at] = result;
         }
     }
+    if profiled {
+        let place = format!("{}:{}", site.file().replace('\\', "/"), site.line());
+        super::profile::row(
+            "calls",
+            format!("{call}\t{place}\t{}\t{}\t{workers_used}\t{}", super::profile::memo_site(), items.len(), started.elapsed().as_nanos()),
+        );
+        super::profile::flush();
+        super::profile::set_last_call(call);
+    }
     if timed {
-        super::timing::record_site(site, items.len(), workers_used, started.elapsed(), times);
+        super::timing::record_site(site, items.len(), workers_used, started.elapsed(), times, counts);
+    } else if profiled {
+        // A job's own call: its counts are the job's.
+        super::profile::give(&counts);
     }
     out
 }
 
 /// A [`parallel`] worker's results (each block's first item and its results) and its jobs' times.
-type WorkerDone<R> = (Vec<(usize, Vec<R>)>, super::timing::JobTimes);
+type WorkerDone<R> = (Vec<(usize, Vec<R>)>, super::timing::JobTimes, super::profile::Counts);
 
 /// How many blocks a thread's even share of [`parallel`]'s items is cut into: fine enough that the last blocks even the threads
 /// out (a block of the rim jumps' flights is about 15 items, ~3 s on Rudnya), coarse enough that the counter is not contended.

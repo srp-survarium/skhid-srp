@@ -871,7 +871,38 @@ impl Memo {
         R: MemoCodec + Send + Sync + Default + Clone,
         T: Placed,
     {
-        let mut stats = SiteStats { site: site.id, items: items.len(), ..SiteStats::default() };
+        let stats = SiteStats { site: site.id, items: items.len(), ..SiteStats::default() };
+        // [builder profile] The site's name on its `parallel` calls' rows (`SRP_GRID_PROFILE`).
+        let profiled = super::profile::on();
+        if profiled {
+            super::profile::set_memo_site(site.id);
+        }
+        let out = self.run_site(site, grid, ctx, items, key, job, stats);
+        if profiled {
+            super::profile::set_memo_site("");
+        }
+        out
+    }
+
+    /// [`Self::run`], the site's name set.
+    #[track_caller]
+    #[allow(clippy::too_many_arguments)]
+    fn run_site<C, T, R>(
+        &mut self,
+        site: Site,
+        grid: &WalkGrid,
+        ctx: &C,
+        items: &[T],
+        key: fn(&C, &StableIds, &T) -> u128,
+        job: fn(&C, &T) -> R,
+        mut stats: SiteStats,
+    ) -> Vec<R>
+    where
+        C: MemoCtx,
+        T: Sync,
+        R: MemoCodec + Send + Sync + Default + Clone,
+        T: Placed,
+    {
         let ids = match (self.mode, grid.memo_packed_filled(), StableIds::of(grid)) {
             (Mode::Off, _, _) => None,
             (_, Some(filled_table), _) => {
@@ -955,6 +986,8 @@ impl Memo {
                 items[at].bound()
             );
         }
+        // [builder profile] The `parallel` call that ran the jobs, for `memo.tsv`.
+        let ran_call = super::profile::last_call();
         let mut out: Vec<R> = Vec::with_capacity(items.len());
         let mut fresh: Vec<(u128, Vec<u8>)> = Vec::new();
         let mut ran = todo.iter().copied().zip(ran).peekable();
@@ -1004,6 +1037,9 @@ impl Memo {
                 (None, None) => unreachable!("a miss is run"),
             }
         }
+        if super::profile::on() {
+            Self::profile_rows(site, ctx, &ids, items, key, &out, &todo, ran_call);
+        }
         if !fresh.is_empty() {
             match self.write(site.id, R::TAG, &fresh) {
                 Ok(bytes) => {
@@ -1024,6 +1060,45 @@ impl Memo {
         }
         self.stats.push(stats);
         out
+    }
+
+    /// [builder profile] Each item's `memo.tsv` row: the `parallel` call that ran it (none: a hit) and its index there, its key
+    /// without the memo's global part (the site, its source, the context, the item), and its result's digest and size.
+    #[allow(clippy::too_many_arguments)]
+    fn profile_rows<C: MemoCtx, T: Sync, R: MemoCodec + Sync>(
+        site: Site,
+        ctx: &C,
+        ids: &StableIds,
+        items: &[T],
+        key: fn(&C, &StableIds, &T) -> u128,
+        out: &[R],
+        todo: &[usize],
+        ran_call: u64,
+    ) {
+        let mut head = Digest128::default();
+        head.str(site.id.as_bytes());
+        head.u128(site.source);
+        ctx.feed(&mut head);
+        let head = head.finish();
+        let mut ran = vec![u64::MAX; items.len()];
+        for (k, &at) in todo.iter().enumerate() {
+            ran[at] = k as u64;
+        }
+        for (at, (item, r)) in items.iter().zip(out).enumerate() {
+            let mut d = Digest128::default();
+            d.u128(head);
+            d.u128(key(ctx, ids, item));
+            let mut w = Codec::writer(ids);
+            r.encode(&mut w);
+            let mut o = Digest128::default();
+            o.bytes(&w.bytes);
+            let (call, job) = if ran[at] == u64::MAX { (u64::MAX, u64::MAX) } else { (ran_call, ran[at]) };
+            super::profile::row(
+                "memo",
+                format!("{}\t{}\t{}\t{:032x}\t{:032x}\t{}", call as i64, site.id, job as i64, d.finish(), o.finish(), w.bytes.len()),
+            );
+        }
+        super::profile::flush();
     }
 
     /// The entries of the site's segments in the folder (a segment that does not check is left out whole).
