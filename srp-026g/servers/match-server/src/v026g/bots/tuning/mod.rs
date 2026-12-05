@@ -127,11 +127,11 @@ pub use cover::ExposureWeight;
 pub use cover::PierceCover;
 pub use cover::Share;
 pub use cover::SpotCost;
-pub use grid::FASTEST_LEVEL_STEP;
+pub use grid::FASTEST_LEVEL_BAND;
+pub use grid::GRID_FASTEST_LEVEL;
 pub use grid::GridTuning;
 pub use grid::PULL_HOLD_M;
-pub use grid::fastest_level_step_up;
-pub use grid::grid_fastest_level;
+pub use grid::fastest_level_warning;
 pub use hazard::HazardTuning;
 pub use heal::HealTuning;
 pub use heal::NeedWeights;
@@ -535,23 +535,23 @@ pub(super) const NO_CHEATS: &[&str] = &[
 mod tests {
     use super::*;
 
-    /// The grids' fastest bot movement level goes up to the next 1 % step: revision 83's and 84's fastest kits (1.1047 and
-    /// 1.1060, the game data of each) fly the same cap, so the same grid and tactics keys; a level on a step stays there; the
-    /// flown level is never below the kit's own.
+    /// The grids fly a fixed fastest bot level, the 1 % step revision 84's data gave (its fastest kit 1.1060, revision 83's
+    /// 1.1047): the game data is in no key. A level outside the band is a WARNING, one inside is not.
     #[test]
-    fn the_grids_fastest_level_goes_up_to_its_step() {
-        assert_eq!(fastest_level_step_up(1.1047), fastest_level_step_up(1.1060));
-        assert_eq!(fastest_level_step_up(1.1060), 1.11);
-        assert_eq!(fastest_level_step_up(1.10), 1.10);
-        assert_eq!(fastest_level_step_up(1.0), 1.0);
-        assert_eq!(fastest_level_step_up(1.1001), 1.11);
-        for i in 0..=2000 {
-            let level = 0.9 + i as f32 * 1e-4;
-            let up = fastest_level_step_up(level);
-            assert!(up >= level - 1e-6 && f64::from(up - level) < FASTEST_LEVEL_STEP + 1e-6, "{level} -> {up}");
-        }
+    fn the_grids_fastest_level_is_a_constant_and_a_level_outside_its_band_warns() {
         let body = GridTuning::default().body();
-        assert_eq!(body.fastest_walk_cap, mapdata::controller::jump::WALK_CAP_MS * grid_fastest_level());
+        assert_eq!(body.fastest_walk_cap, mapdata::controller::jump::WALK_CAP_MS * 1.11);
+        assert_eq!(GRID_FASTEST_LEVEL, 1.11);
+        // The step's value as #3223 computed it from revision 84's level: the same f32.
+        assert_eq!(((f64::from(1.106_f32) / 0.01 - 1e-4).ceil() * 0.01) as f32, GRID_FASTEST_LEVEL);
+        for inside in [1.00, 1.1047, 1.1060, 1.11, 1.20] {
+            let line = fastest_level_warning(inside).unwrap();
+            assert!(line.starts_with(&format!("fastest bot movement level {inside:.4} ")) && !line.contains("WARNING"), "{line}");
+        }
+        for outside in [0.99, 1.21, 0.0] {
+            let line = fastest_level_warning(outside).unwrap_err();
+            assert!(line.starts_with("WARNING: ") && line.contains("OUTSIDE the band"), "{line}");
+        }
     }
 
     #[test]
