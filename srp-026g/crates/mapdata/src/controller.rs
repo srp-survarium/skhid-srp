@@ -201,17 +201,14 @@ fn next_world_id() -> u64 {
 /// [incremental grids] The box a memo job may query the world in (`grid::memo::Memo::run`), on its thread: the job's window holds
 /// the world's faces and parts in that box ([`Collision::window_digest`]), so a query out of it reads what its key does not hold.
 /// A query of the world checks its box here ([`check`]); the job's runner asks whether one went out ([`within`]). With no job
-/// bounded anywhere, a query reads one atomic and nothing else.
+/// bounded on the thread, a query reads one thread-local and nothing else.
 pub mod query_bound {
     // The calls are written by their full paths: a bare method name (`load`, `get`, `set`) reaches every item of that name in
-    // mapdata's source digests (`mapdata-srchash`), and this module is in every memo site's.
+    // mapdata's source digests (`mapdata-srchash`), and this module is in every memo site's. No atomic either: its type is
+    // imported, so `AtomicUsize::load` reads as this source's and reaches every `load` (`MapData::load`, the whole body).
     use std::cell::Cell;
-    use std::sync::atomic::{AtomicUsize, Ordering};
 
     use crate::math::Vec3;
-
-    /// The bounded jobs running, on every thread.
-    static HELD: AtomicUsize = AtomicUsize::new(0);
 
     thread_local! {
         /// This thread's job's box: x0, z0, x1, z1 of the map frame.
@@ -226,14 +223,12 @@ pub mod query_bound {
     impl Drop for Held {
         fn drop(&mut self) {
             std::thread::LocalKey::<Cell<Option<[f32; 4]>>>::set(&BOUND, self.0);
-            std::sync::atomic::AtomicUsize::fetch_sub(&HELD, 1, Ordering::Relaxed);
         }
     }
 
     /// `job` with the world's queries on this thread bounded by `bound` (none: unbounded), and whether one went out of it.
     pub fn within<R>(bound: Option<[f32; 4]>, job: impl FnOnce() -> R) -> (R, bool) {
         let Some(bound) = bound else { return (job(), false) };
-        std::sync::atomic::AtomicUsize::fetch_add(&HELD, 1, Ordering::Relaxed);
         let _held = Held(std::thread::LocalKey::<Cell<Option<[f32; 4]>>>::replace(&BOUND, Some(bound)));
         std::thread::LocalKey::<Cell<bool>>::set(&OUT, false);
         let out = job();
@@ -243,9 +238,6 @@ pub mod query_bound {
     /// A query of the world over the box `lo..hi` (the map frame): out of the thread's job's box, the job is marked.
     #[inline]
     pub(crate) fn check(lo: Vec3, hi: Vec3) {
-        if std::sync::atomic::AtomicUsize::load(&HELD, Ordering::Relaxed) == 0 {
-            return;
-        }
         if let Some(b) = std::thread::LocalKey::<Cell<Option<[f32; 4]>>>::get(&BOUND)
             && (lo.x < b[0] || lo.z < b[1] || hi.x > b[2] || hi.z > b[3])
         {
