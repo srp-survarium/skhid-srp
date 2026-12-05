@@ -63,6 +63,17 @@ pub(super) fn crouch_press_holds(share: super::gap::Share) -> bool {
 }
 
 /// Whether a crouch-only link rising `rise` m is a riser the pass walks again (over the low risers' bound).
+/// The risers' table with the presses this pass taught: each replaces the link's entry already there. The risers' flight
+/// ([`super::WalkGrid::fly_risers`]) puts one in for every Walk link rising [`super::Body::walked_step`] or more, crouch-only
+/// ones too (the grid drops those while they stay crouch-only); kept, it would ship that flight's press (its 0.2 m landing band
+/// takes an edge hold as landed) in place of the taught one. Sorted by link, one entry a link.
+pub(super) fn teach_risers(riser: &mut Vec<(u32, u32, super::rim::Riser)>, mut taught: Vec<(u32, u32, super::rim::Riser)>) {
+    taught.sort_by_key(|&(a, b, _)| (a, b));
+    riser.retain(|&(a, b, _)| taught.binary_search_by_key(&(a, b), |&(f, t, _)| (f, t)).is_err());
+    riser.extend(taught);
+    riser.sort_by_key(|&(a, b, _)| (a, b));
+}
+
 pub(super) fn crouch_riser(rise: f32) -> bool {
     rise > super::walk_gait::RISE_M
 }
@@ -115,13 +126,14 @@ impl super::WalkGrid {
             low: wide.crouch.len() - risers.len(),
             ..CrouchArriveStats::default()
         };
+        let mut taught = Vec::new();
         for (&(a, b), press) in held.iter().zip(presses) {
             match press {
                 Some(riser) => {
                     if let Ok(i) = wide.crouch.binary_search(&(a, b)) {
                         wide.crouch.remove(i);
                     }
-                    wide.riser.push((a, b, riser));
+                    taught.push((a, b, riser));
                     stats.pressed += 1;
                 }
                 None => {
@@ -130,7 +142,7 @@ impl super::WalkGrid {
                 }
             }
         }
-        wide.riser.sort_by_key(|&(f, t, _)| (f, t));
+        teach_risers(&mut wide.riser, taught);
         wide.marked.sort_unstable();
         wide.marked.dedup();
         stats
@@ -186,6 +198,19 @@ mod tests {
         assert!(!crouch_press_holds(share(0b1_1110)), "the press itself does not land");
         assert!(!crouch_press_holds(share(0b1_1111)), "a knife edge: no side or turn lands");
         assert!(!crouch_press_holds(Share::UNFLOWN));
+    }
+
+    /// A taught press replaces the entry the risers' flight already put in for a riser of a walked step or more: the table
+    /// keeps one entry a link, the taught one, and every other entry as it was.
+    #[test]
+    fn a_taught_press_replaces_the_risers_flight_entry() {
+        use super::super::gap::{PressLead, Share, Takeoff};
+        use super::super::rim::Riser;
+        let flown = Riser::Pressed { press: Takeoff::Press(PressLead::from_metres(0.4)), share: Share::landed(1) };
+        let taught = Riser::Pressed { press: Takeoff::Climb, share: Share::landed(0) };
+        let mut riser = vec![(1, 2, Riser::NoPress), (3, 4, flown), (5, 6, Riser::NoPress)];
+        teach_risers(&mut riser, vec![(3, 4, taught), (0, 9, taught)]);
+        assert_eq!(riser, vec![(0, 9, taught), (1, 2, Riser::NoPress), (3, 4, taught), (5, 6, Riser::NoPress)]);
     }
 
     /// Only a crouch-only link rising over the low risers' bound is walked again: a riser, of any height up to a climb.
