@@ -229,6 +229,10 @@ impl Bots {
         if let Some(known) = self.features.weapons.get_mut(place) {
             *known = Some(super::reflex::WeaponKind::of_class(arms.primary.0.class_for(true)));
         }
+        // [FT1] And the ammunition his kits give it: what share of his shot a hit took.
+        let gun = arms.primary.0.item;
+        let shot = super::standin_damage::kit_ammo(tier, gun).and_then(|ammo| super::reflex::EnemyShot::named(gun, ammo));
+        self.set_enemy_shot_of(place, shot);
     }
 }
 
