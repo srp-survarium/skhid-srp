@@ -552,15 +552,20 @@ fn a_lock_or_dev_shell_change_moves_no_grid_but_a_toolchain_change_does() {
     let mut profile = OutsideFiles::new();
     profile.manifest = profile.manifest.replace("opt-level = 3", "opt-level = 2");
     assert_ne!(profile.grid(PLAIN), grid, "a profile key");
-    // A build that names `survarium` (a path, or a file's `use`, or a glob) has its lock entries, at all depths.
+    // A build that names `survarium` (a path, an imported name, a derive of one, a trait imported `as _`, a glob) has its
+    // lock entries, at all depths; a file's import its reached items do not use does not count.
     for named in [
         "pub fn build() -> u32 { survarium::rows() }",
         "use survarium::rows; pub fn build() -> u32 { rows() }",
+        "use survarium::Table; #[derive(Table)] pub struct S; pub fn build() -> S { S }",
         "use survarium::Table as _; pub fn build() -> u32 { 1u32.rows() }",
+        "use survarium::prelude::*; pub fn build() -> u32 { 1u32.rows() }",
     ] {
         assert_ne!(lock_only.grid(named), base.grid(named), "{named}: a new dependency of a crate it names");
         assert_ne!(bumped.grid(named), base.grid(named), "{named}: a deeper dependency's version");
     }
+    let unused = "use survarium::Table; pub fn build() -> u32 { step(1) } fn step(x: u32) -> u32 { x + 1 } pub fn t() -> Table { todo!() }";
+    assert_eq!(lock_only.grid(unused), base.grid(unused), "an import only an unreached item uses");
     // A flake with no `rust-bin` line is digested whole, as before.
     let mut unpinned = OutsideFiles::new();
     unpinned.flake = unpinned.flake.replace("pkgs.rust-bin.nightly.\"2026-08-15\".default", "pkgs.rustc");
