@@ -17,11 +17,12 @@
 //! grids fly.
 //!
 //! `SRP_BUILD_MAPS_REUSE=<dir>` (`release/build-bot-maps`: the previous build's `mapdata/built`; unset or empty: none)
-//! first puts in the built dir each file of that dir whose name a map of this build asks for (a hard link, else a copy;
-//! `bots::maps::reuse_built`): its key did not move, so it is this build's file. The pre-build reads it as the server does
-//! (index by index, its digest) and builds only the names that are missing, and a file that does not read back (stale:
-//! refused, a WARNING) again, never writing over the previous dir's. The log says how many were taken, read back, built and
-//! refused. A name no map asks for is left out.
+//! first puts in the built dir each grid file of that dir whose name a map of this build asks for (a hard link, else a copy;
+//! `bots::maps::reuse_built`): its key (the builder's source digest, the body, what the grid reads of the map) did not move,
+//! so it is this build's file. The pre-build reads it as the server does (index by index, its digest) and builds the grids
+//! that are missing, and one that does not read back (stale: refused, a WARNING) again, never writing over the previous dir's.
+//! Sight trees and tactics are built every time (seconds a map; their keys hold no digest of their code). The log says how
+//! many were taken, read back, built and refused. A name no map asks for is left out.
 //! Each map is built and written, then a second store (a restart) must read every part back with the same digests;
 //! anything a restart would build again fails the run (exit 1), as does a map whose build takes longer than
 //! `SRP_BUILD_MAPS_LIMIT_S` (default 3 h). The built dir must be empty or absent, so every file in it is this build's.
@@ -210,7 +211,7 @@ fn run(dir: &Path, built: &Path, named: &[String]) -> Result<(), String> {
             let wanted: Vec<String> = projects.iter().flat_map(|p| keys[p].clone()).collect();
             let reused = maps::reuse_built(from, built, &wanted)?;
             println!(
-                "reuse: {} of {} file(s) taken from {} ({REUSE_ENV}: their keys did not move), {} to build: {}",
+                "reuse: {} of {} grid file(s) taken from {} ({REUSE_ENV}: their keys did not move), {} to build: {}; sight trees and tactics built every time",
                 reused.taken.len(),
                 reused.taken.len() + reused.missing.len(),
                 from.display(),
@@ -250,7 +251,7 @@ fn run(dir: &Path, built: &Path, named: &[String]) -> Result<(), String> {
     if let Some(from) = reuse.as_deref() {
         let count = maps::ReuseCount::of(&done, &keys, &reused);
         println!(
-            "reuse: {} file(s) taken and read back, {} built (missing from {}), {} refused and built again",
+            "reuse: {} grid file(s) taken and read back, {} built (grids missing from {}, every sight tree and tactics), {} refused and built again",
             count.read,
             count.built,
             from.display(),

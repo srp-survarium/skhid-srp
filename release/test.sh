@@ -1509,10 +1509,10 @@ rm "$T/fastest-outside"
 # release/build-bot-maps starts from the previous build's files
 # (SRP_BUILD_MAPS_REUSE, "What is reused" in its header). A stand-in
 # srp-build-maps names each map's three files by its map file's bytes (a
-# key), takes those SRP_BUILD_MAPS_REUSE holds as srp-build-maps does (its
-# own test: bots::maps a_prebuild_reuses_present_files_builds_missing_ones_
-# and_refuses_a_stale_one) and "builds" the rest; its environment a line of
-# $TEST_DIR/reuse.args. A folder, a list and a release.env of their own.
+# key), takes the grids SRP_BUILD_MAPS_REUSE holds as srp-build-maps does
+# (its own test: bots::maps a_prebuild_reuses_present_files_builds_missing_
+# ones_and_refuses_a_stale_one) and "builds" the rest; its environment a line
+# of $TEST_DIR/reuse.args. A folder, a list and a release.env of their own.
 cat >"$T/bin/srp-build-maps-reuse" <<'EOF'
 #!/usr/bin/env bash
 printf 'SRP_BUILD_MAPS_REUSE=%s\n' "${SRP_BUILD_MAPS_REUSE-unset}" >>"$TEST_DIR/reuse.args"
@@ -1522,7 +1522,7 @@ taken=0 made=0
 for project in "$@"; do
     key=$(sha256sum <"$maps/${project/\//_}.mapdata" | cut -c1-16)
     for name in "grid-$key.bin" "sight-$key.bin" "tactics-$key.bin"; do
-        if [[ -n ${SRP_BUILD_MAPS_REUSE:-} && -f $SRP_BUILD_MAPS_REUSE/$name ]]; then
+        if [[ $name == grid-* && -n ${SRP_BUILD_MAPS_REUSE:-} && -f $SRP_BUILD_MAPS_REUSE/$name ]]; then
             ln "$SRP_BUILD_MAPS_REUSE/$name" "$built/$name"
             taken=$((taken + 1))
         else
@@ -1531,7 +1531,7 @@ for project in "$@"; do
         fi
     done
 done
-echo "reuse: $taken file(s) taken and read back, $made built (missing from ${SRP_BUILD_MAPS_REUSE:-none}), 0 refused and built again"
+echo "reuse: $taken grid file(s) taken and read back, $made built (grids missing from ${SRP_BUILD_MAPS_REUSE:-none}, every sight tree and tactics), 0 refused and built again"
 EOF
 chmod +x "$T/bin/srp-build-maps-reuse"
 mkdir -p "$T/rb-data/mapdata"
@@ -1551,7 +1551,7 @@ rb_built_rows() { awk -F '\t' '$1 ~ /^mapdata\/built\// {print $1}' "$T/rb-list.
 rb_out=$(rb_build) || fail "build-bot-maps (no previous build): $rb_out"
 check "build-bot-maps: no mapdata/built: nothing to reuse" test "$(tail -n 1 "$T/reuse.args")" = "SRP_BUILD_MAPS_REUSE=unset"
 check "build-bot-maps: ... says so" has "$rb_out" "no previous build to reuse"
-check "build-bot-maps: ... every file built" has "$rb_out" "reuse: 0 file(s) taken and read back, 6 built"
+check "build-bot-maps: ... every file built" has "$rb_out" "reuse: 0 grid file(s) taken and read back, 6 built"
 check "build-bot-maps: ... the 6 listed" test "$(rb_built_rows | wc -l)" = 6
 first=$(rb_built_rows)
 # An old key's file beside them (not asked for), and map b's file changed.
@@ -1562,7 +1562,7 @@ sleep 1 # the second moves the first's mapdata/built aside, by the second
 rb_out=$(rb_build) || fail "build-bot-maps (reuse): $rb_out"
 check "build-bot-maps: reuses the previous mapdata/built" test "$(tail -n 1 "$T/reuse.args")" = "SRP_BUILD_MAPS_REUSE=$T/rb-data/mapdata/built"
 check "build-bot-maps: ... says so" has "$rb_out" "reusing the files of $T/rb-data/mapdata/built whose names this build asks for"
-check "build-bot-maps: ... map a's 3 taken, map b's 3 built (its key moved)" has "$rb_out" "reuse: 3 file(s) taken and read back, 3 built"
+check "build-bot-maps: ... map a's grid taken, map b's and the sight trees and tactics built" has "$rb_out" "reuse: 1 grid file(s) taken and read back, 5 built"
 check "build-bot-maps: ... the new folder holds the 6 asked names, not the old key's file" \
     test "$(find "$T/rb-data/mapdata/built" -mindepth 1 -printf 'mapdata/built/%f\n' | sort)" = "$(rb_built_rows)"
 check "build-bot-maps: ... the list keeps map a's rows, drops map b's old ones" \
@@ -1571,7 +1571,7 @@ aside=$(find "$T/rb-data/mapdata" -maxdepth 1 -name 'built.2*' | head -n 1)
 check "build-bot-maps: ... the previous folder moved aside whole (nothing deleted)" test "$(find "$aside" -mindepth 1 | wc -l)" = 7
 sleep 1
 rb_out=$(SRP_BUILD_MAPS_REUSE='' rb_build) || fail "build-bot-maps SRP_BUILD_MAPS_REUSE='': $rb_out"
-check "build-bot-maps: SRP_BUILD_MAPS_REUSE empty: every file built" has "$rb_out" "reuse: 0 file(s) taken and read back, 6 built"
+check "build-bot-maps: SRP_BUILD_MAPS_REUSE empty: every file built" has "$rb_out" "reuse: 0 grid file(s) taken and read back, 6 built"
 check "build-bot-maps: ... passed on empty" test "$(tail -n 1 "$T/reuse.args")" = "SRP_BUILD_MAPS_REUSE="
 check "release: the maintenance ended with the restart" test ! -e "$T/state/maint"
 check "release: took the lock on the jump host" grep -q "^ssh jump mkdir $T/lock" "$T/args"

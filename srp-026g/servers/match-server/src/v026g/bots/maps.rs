@@ -740,13 +740,14 @@ fn read_map(path: &Path) -> Result<(MapData, u64), String> {
     Ok((map, map_file))
 }
 
-/// The key of `map`'s walk grid as `grid_tuning` builds it (`walker`: the map's walker triangles; `map_file`: the digest of
-/// the map file's bytes, [`read_map`]): [`World::map_grid_key`], the key of the build's own call ([`World::map_grid`]). The one
-/// definition the build ([`build`]) and the pre-built files' names ([`Maps::built_file_names`]) share. Before, it held the
-/// walker triangles but not the game's shapes the rim jumps fly on, nor the spawns: a grid built for other objects or spawns
-/// on the same walker triangles was read back (a pre-built file) or shared (another project).
-fn grid_key(map: &MapData, walker: &[mapdata::Triangle], map_file: u64, grid_tuning: &GridTuning) -> u64 {
-    World::map_grid_key(map, walker, map_file, mapdata::CELL, grid_tuning.body(), grid_tuning.off_mesh_links())
+/// The key of `map`'s walk grid as `grid_tuning` builds it (`walker`: the map's walker triangles): [`World::map_grid_key`], the
+/// key of the build's own call ([`World::map_grid`]). The one definition the build ([`build`]) and the pre-built files' names
+/// ([`Maps::built_file_names`]) share. Before, it held the walker triangles but not the game's shapes the rim jumps fly on, nor
+/// the spawns: a grid built for other objects or spawns on the same walker triangles was read back (a pre-built file) or shared
+/// (another project). [grid-key-inputs] `_map_file`, the digest of the whole file's bytes ([`read_map`]), is the tactics' key's
+/// only: the grid's holds what the grid reads of the file (`MapData::grid_inputs_digest`).
+fn grid_key(map: &MapData, walker: &[mapdata::Triangle], _map_file: u64, grid_tuning: &GridTuning) -> u64 {
+    World::map_grid_key(map, walker, mapdata::CELL, grid_tuning.body(), grid_tuning.off_mesh_links())
 }
 
 /// Reads one map, takes or builds its grid and tree, and builds its
@@ -1173,23 +1174,26 @@ pub fn prebuild(store: impl Fn() -> Arc<Maps>, projects: &[String], limit: std::
     Ok(done)
 }
 
-/// [grid-key-inputs] The files a pre-build takes from the previous build's folder ([`reuse_built`]): the names it put in the
-/// new folder, and the names asked for that the previous folder lacks (the ones the pre-build builds).
+/// [grid-key-inputs] The files a pre-build takes from the previous build's folder ([`reuse_built`]): the grid names it put in
+/// the new folder, and the grid names asked for that the previous folder lacks (the ones the pre-build builds).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reused {
     pub taken: std::collections::BTreeSet<String>,
     pub missing: Vec<String>,
 }
 
-/// [grid-key-inputs] Puts into `into` (the pre-build's new folder) each of `names` (the keys' file names of the offered maps,
-/// [`Maps::built_file_names`]) that `from` (the previous build's folder) holds: a hard link, else a copy. A built file's name is
-/// its key, so a name both builds ask for is the file this build would make; the pre-build reads it like the server, checks it
+/// [grid-key-inputs] Puts into `into` (the pre-build's new folder) each grid file of `names` (the keys' file names of the
+/// offered maps, [`Maps::built_file_names`]) that `from` (the previous build's folder) holds: a hard link, else a copy. A grid's
+/// name is its key, which holds the builder's source digest (`mapdata::source::SRC_GRID`), the body and what the grid reads of
+/// the map, so a name both builds ask for is the file this build would make; the pre-build reads it like the server, checks it
 /// index by index and by its digest, and builds a file that fails again: written by a rename ([`mapdata::built`]), so the
 /// previous folder's file is never written over. A name no offered map asks for is not taken: it stays in `from` alone.
+/// Sight trees and tactics are never taken: their keys hold no digest of their own code, only `SIGHT_ALGO` and `TACTICS_ALGO`,
+/// so a file under an unmoved name could be an older code's; they build in seconds a map.
 pub fn reuse_built(from: &Path, into: &Path, names: &[String]) -> Result<Reused, String> {
     let mut reused = Reused::default();
     for name in names {
-        if reused.taken.contains(name) || reused.missing.contains(name) {
+        if !name.starts_with("grid-") || reused.taken.contains(name) || reused.missing.contains(name) {
             continue;
         }
         let (source, target) = (from.join(name), into.join(name));
@@ -1206,8 +1210,9 @@ pub fn reuse_built(from: &Path, into: &Path, names: &[String]) -> Result<Reused,
 }
 
 /// [grid-key-inputs] What a pre-build ([`prebuild`]) did with each file name of its maps (`names`: each project's
-/// [`Maps::built_file_names`]), given what [`reuse_built`] took: read back as the previous build left it, built because it was
-/// missing, or taken but refused by the read (stale: another build's bytes under the name) and so built again.
+/// [`Maps::built_file_names`]), given what [`reuse_built`] took: read back as the previous build left it, built (missing, or a
+/// sight tree or tactics, never taken), or taken but refused by the read (stale: another build's bytes under the name) and so
+/// built again.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ReuseCount {
     pub read: usize,
@@ -2086,9 +2091,10 @@ mod tests {
         }
     }
 
-    /// [grid-key-inputs] A pre-build from the previous build's folder ([`reuse_built`]) reads the files whose names it asks
-    /// for, builds the missing ones, builds a refused (stale) one again without touching the previous folder's copy, and takes
-    /// no file no map asks for; every file reads back with the first build's digests.
+    /// [grid-key-inputs] A pre-build from the previous build's folder ([`reuse_built`]) reads the grid whose name it asks for,
+    /// builds a missing one, builds a refused (stale) one again without touching the previous folder's copy, builds the sight
+    /// tree and the tactics every time, and takes no file no map asks for; every file reads back with the first build's
+    /// digests.
     #[test]
     fn a_prebuild_reuses_present_files_builds_missing_ones_and_refuses_a_stale_one() {
         let dir = temp_dir("prebuilt-reuse");
@@ -2122,22 +2128,24 @@ mod tests {
             (reused, again[0].made, ReuseCount::of(&again, &names, &reused))
         };
 
-        // Every file there: all read, none built.
+        // Every file there: the grid read; the sight tree and the tactics built (never taken).
         let (reused, made, count) = reuse(&first, "built-2");
-        assert_eq!((reused.taken.len(), reused.missing.len()), (3, 0));
-        assert_eq!(made, Made { grid: Source::Read, sight: Source::Read, tactics: Source::Read });
-        assert_eq!(count, ReuseCount { read: 3, built: 0, refused: vec![] });
+        assert_eq!(reused.taken.iter().collect::<Vec<_>>(), vec![&grid]);
+        assert!(reused.missing.is_empty());
+        assert_eq!(made, Made { grid: Source::Read, sight: Source::Built, tactics: Source::Built });
+        assert_eq!(count, ReuseCount { read: 1, built: 2, refused: vec![] });
 
-        // The tactics missing: built, the rest read.
+        // The grid missing (the sight tree and the tactics there): all built.
         let partial = dir.join("built-partial");
         std::fs::create_dir_all(&partial).unwrap();
-        for name in [&grid, &sight] {
+        for name in [&sight, &tactics] {
             std::fs::copy(first.join(name), partial.join(name)).unwrap();
         }
         let (reused, made, count) = reuse(&partial, "built-3");
-        assert_eq!(reused.missing, vec![tactics.clone()]);
-        assert_eq!(made, Made { grid: Source::Read, sight: Source::Read, tactics: Source::Built });
-        assert_eq!(count, ReuseCount { read: 2, built: 1, refused: vec![] });
+        assert_eq!(reused.missing, vec![grid.clone()]);
+        assert!(reused.taken.is_empty());
+        assert_eq!(made, Made { grid: Source::Built, sight: Source::Built, tactics: Source::Built });
+        assert_eq!(count, ReuseCount { read: 0, built: 3, refused: vec![] });
 
         // A stale grid (a byte of its body changed): refused, built again; the previous folder's copy stays as it was.
         let stale = dir.join("built-stale");
@@ -2150,9 +2158,9 @@ mod tests {
         bytes[at] ^= 0x5a;
         std::fs::write(stale.join(&grid), &bytes).unwrap();
         let (reused, made, count) = reuse(&stale, "built-4");
-        assert_eq!(reused.taken.len(), 3);
+        assert_eq!(reused.taken.len(), 1);
         assert_eq!(made.grid, Source::Built, "the stale grid is refused and built again");
-        assert_eq!(count, ReuseCount { read: 2, built: 0, refused: vec![grid.clone()] });
+        assert_eq!(count, ReuseCount { read: 0, built: 2, refused: vec![grid.clone()] });
         assert_eq!(std::fs::read(stale.join(&grid)).unwrap(), bytes, "the previous folder's file is not written over");
         let _ = std::fs::remove_dir_all(dir);
     }
