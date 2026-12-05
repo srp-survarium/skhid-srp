@@ -3510,7 +3510,7 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # What a larger arena costs is its own bytes of the game's address space, at
 # the image's end, where the engine's arenas and the video driver take theirs
 # from what is free (memory-report.md).
-ARENA_LIMIT = 0x320000                          # 0x100000 until patch 121, 0x180000 until patch 161, 0x310000 until patch 270
+ARENA_LIMIT = 0x340000                          # 0x100000 until patch 121, 0x180000 until patch 161, 0x310000 until patch 270, 0x320000 until patches 286 to 307
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (
@@ -3547,7 +3547,7 @@ ARENA = (
     # patch 125: the TLS callback and the DLL notification Windows calls, and the TLS directory's callback list
     ArenaBlock("module_watch.code", "code", 0x10, ("module_watch_026g.asm",)),
     ArenaBlock("module_watch.data", "data", 0x10, ("module_watch_026g.asm",)),
-    ArenaBlock("detail.code", "code", 0x1000, ("detail_026g.asm",)),
+    ArenaBlock("detail.code", "code", 0x1000, ("detail_026g.asm", "detail_026g.c")),
     ArenaBlock("detail.data", "data", 0x10, ("detail_026g.asm",)),
     ArenaBlock("ambient_021.code", "code", 0x10, ("ambient_021_026g.asm", "ambient_021_026g.c")),
 )

@@ -116,6 +116,41 @@ float reach(float3 from, float3 to, float3 low, float3 high)
     return min(allowed.x, min(allowed.y, allowed.z));
 }
 
+// How far a neighbour's surface and this pixel's have moved apart, 0 to 1. A
+// neighbour of this pixel's depth and motion has this pixel's past: it moved
+// with it, and only the unsureness of a skinned surface is left. Most
+// neighbours of a wall or of the ground are such (one more depth target
+// value apart and the full reprojection runs), and reprojecting the eight
+// neighbours is most of this program's work.
+float apart_of(Ray ray, Past here, float2 previousUV, float depth, float3 object, float sideDepth, float3 sideObject, float2 size)
+{
+    float apart;
+    [branch] if (sideDepth == depth && all(sideObject == object))
+        apart = here.unsure;
+    else
+    {
+        Past there = past(ray, sideDepth, sideObject, size);
+        apart = max(moved(there.uv, previousUV, there.known, size), max(here.unsure, there.unsure));
+    }
+    return apart;
+}
+
+// Where history is unavailable, sample along the edge. A horizontal or
+// vertical step stays sharp; a staircase on a diagonal receives coverage.
+float3 spatial_of(float2 tangent, float2 uv, float2 texel)
+{
+    float2 offset = 0.5 * texel * tangent / max(max(abs(tangent.x), abs(tangent.y)), 1.0 / 255.0);
+    float2 loUV = 0.5 * texel, hiUV = 1.0 - loUV;
+    return 0.5 * (
+        t_current_frame_color.SampleLevel(s_linear, clamp(uv - offset, loUV, hiUV), 0).rgb +
+        t_current_frame_color.SampleLevel(s_linear, clamp(uv + offset, loUV, hiUV), 0).rgb);
+}
+
+int3 at_of(int2 pixel, int i, int2 last)
+{
+    return int3(clamp(pixel + NEIGHBOURS[i], 0, last), 0);
+}
+
 float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
 {
     uint width, height;
@@ -125,25 +160,7 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     float2 texel = 1.0 / size;
     int2 pixel = int2(position.xy);
     float3 centre = t_current_frame_color.Load(int3(pixel, 0)).rgb;
-    float3 colour[8];
-    float sideDepth[8];
-    float3 sideObject[8];
-    for (int i = 0; i < 8; i++)
-    {
-        int3 at = int3(clamp(pixel + NEIGHBOURS[i], 0, last), 0);
-        colour[i] = t_current_frame_color.Load(at).rgb;
-        sideDepth[i] = t_position.Load(at).x;
-        sideObject[i] = t_object_motion_vectors.Load(at).xyz;
-    }
-
-    // Where history is unavailable, sample along the edge. A horizontal or
-    // vertical step stays sharp; a staircase on a diagonal receives coverage.
-    float2 tangent = float2(luma(colour[2] - colour[3]), luma(colour[1] - colour[0]));
-    float2 offset = 0.5 * texel * tangent / max(max(abs(tangent.x), abs(tangent.y)), 1.0 / 255.0);
     float2 loUV = 0.5 * texel, hiUV = 1.0 - loUV;
-    float3 spatial = 0.5 * (
-        t_current_frame_color.SampleLevel(s_linear, clamp(uv - offset, loUV, hiUV), 0).rgb +
-        t_current_frame_color.SampleLevel(s_linear, clamp(uv + offset, loUV, hiUV), 0).rgb);
 
     float3 direction = float3((1 - 2 * uv) * s_eye_ray_corner.xy / s_eye_ray_corner.z, 1);
     Ray ray;
@@ -162,34 +179,52 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     // Test the footprint of the sample actually used, including object motion.
     // The slack is for the outermost pixels, whose own uv rounds past the bound.
     float2 slack = texel / 64;
-    if (!here.known || !all(previousUV >= loUV - slack && previousUV <= hiUV + slack))
-        return float4(spatial, 0);
+    [branch] if (!here.known || !all(previousUV >= loUV - slack && previousUV <= hiUV + slack))
+    {
+        float3 w = t_current_frame_color.Load(at_of(pixel, 0, last)).rgb;
+        float3 e = t_current_frame_color.Load(at_of(pixel, 1, last)).rgb;
+        float3 n = t_current_frame_color.Load(at_of(pixel, 2, last)).rgb;
+        float3 s = t_current_frame_color.Load(at_of(pixel, 3, last)).rgb;
+        return float4(spatial_of(float2(luma(n - s), luma(e - w)), uv, texel), 0);
+    }
+
+    // Bound the history by the colours around the pixel. A neighbour across a
+    // depth step stays in the bound only while the two surfaces have not moved
+    // apart: the step is then where it was, and the history shows one of its
+    // sides, as the other jitter sample of a still edge does. Once they have,
+    // or may have, what the nearer one uncovered or covered is stale. Each pair
+    // of neighbours is read and used in turn.
+    float3 low = centre, high = centre;
+    float stillSides = 1;
+    float2 tangent;
+    [unroll] for (int pair = 0; pair < 8; pair += 2)
+    {
+        int3 a0 = at_of(pixel, pair, last), a1 = at_of(pixel, pair + 1, last);
+        float3 c0 = t_current_frame_color.Load(a0).rgb, c1 = t_current_frame_color.Load(a1).rgb;
+        float2 sides = float2(t_position.Load(a0).x, t_position.Load(a1).x);
+        float3 o0 = t_object_motion_vectors.Load(a0).xyz, o1 = t_object_motion_vectors.Load(a1).xyz;
+        if (pair == 0) tangent.y = luma(c1 - c0);
+        if (pair == 2) tangent.x = luma(c0 - c1);
+        float2 steps = depth_steps(depth, sides);
+        float apart = apart_of(ray, here, previousUV, depth, object, sides.x, o0, size);
+        stillSides = min(stillSides, 1 - apart);
+        float3 bound = lerp(c0, centre, steps.x * apart);
+        low = min(low, bound);
+        high = max(high, bound);
+        apart = apart_of(ray, here, previousUV, depth, object, sides.y, o1, size);
+        stillSides = min(stillSides, 1 - apart);
+        bound = lerp(c1, centre, steps.y * apart);
+        low = min(low, bound);
+        high = max(high, bound);
+    }
+    float3 spatial = spatial_of(tangent, uv, texel);
 
     // The view is still here when neither this surface, nor the world at its
     // depth and nearer, nor a neighbour moved.
     Past nearest = past(ray, NEAR_DEPTH, float3(0, 0, 0), size);
     float still = 1 - max(moved(previousUV, uv, true, size),
         max(moved(here.worldUV, uv, here.worldKnown, size), moved(nearest.uv, uv, nearest.known, size)));
-
-    // Bound the history by the colours around the pixel. A neighbour across a
-    // depth step stays in the bound only while the two surfaces have not moved
-    // apart: the step is then where it was, and the history shows one of its
-    // sides, as the other jitter sample of a still edge does. Once they have,
-    // or may have, what the nearer one uncovered or covered is stale.
-    float3 low = centre, high = centre;
-    for (int pair = 0; pair < 8; pair += 2)
-    {
-        float2 steps = depth_steps(depth, float2(sideDepth[pair], sideDepth[pair + 1]));
-        for (int side = 0; side < 2; side++)
-        {
-            Past there = past(ray, sideDepth[pair + side], sideObject[pair + side], size);
-            float apart = max(moved(there.uv, previousUV, there.known, size), max(here.unsure, there.unsure));
-            still = min(still, 1 - apart);
-            float3 bound = lerp(colour[pair + side], centre, steps[side] * apart);
-            low = min(low, bound);
-            high = max(high, bound);
-        }
-    }
+    still = min(still, stillSides);
 
     // Clip towards the current pixel along the RGB line. This rejects stale
     // colour in a newly revealed region without changing the hue of an edge.
@@ -203,7 +238,7 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     [branch] if (trust < 1 && still > 0)
     {
         float around = 0;
-        for (int axis = 0; axis < 8; axis += 2)
+        [unroll] for (int axis = 0; axis < 8; axis += 2)
         {
             float3 a = t_previous_frame_color.SampleLevel(s_linear, previousUV + NEIGHBOURS[axis] * texel, 0).rgb;
             float3 b = t_previous_frame_color.SampleLevel(s_linear, previousUV + NEIGHBOURS[axis + 1] * texel, 0).rgb;

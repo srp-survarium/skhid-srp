@@ -361,6 +361,7 @@ survarium::lobby_menu_logic	menu	0x2A24	ptr<survarium::lobby_menu>	its lobby men
 survarium::lobby_callback_frame	method	0x8	ptr<u8>	the lobby movie's ExternalInterface call at lobby_menu::scaleform_callback's start (0x28C2C0, by the site's ESP): the method's name, a C string (the event's +4, lobby_menu_logic::call 0x2812FD compares it with its 70h names at 0x9C56C8)
 survarium::lobby_callback_frame	arguments	0xC	ptr<scaleform::gfx_value>	its GFx arguments (24 bytes each; start_decal_edit's handler reads the first's and second's +8, 0x29A837)
 survarium::lobby_callback_frame	count	0x10	u32	their count
+scaleform::invoke_frame	method	0x4	ptr<u8>	Scaleform::GFx::Movie::Invoke's first argument (by the site's ESP at its start, the return address at +0): the method's path, a C string (root.setup_inventory_data, 0xA0A458)
 survarium::player_profile	chosen_kit	0x4632	u8	the kit chosen in the lobby (weapon_preview_026g.asm CHOSEN_KIT)
 survarium::explosion_params	splash_radius	0x28	f32	the blast's splash_radius, after its thrower's modifier 0Ch (grenade_set_core +2A0h read at 0x309BDD, the copy's +28h at 0x30A3DC): bullet_manager::explode's objects within it (0x33963D) take damage
 survarium::explosion_params	splash_pierce	0x34	f32	its splash_pierce (grenade_set_core +2ACh, 0x309C49): the strength the splash keeps through the materials between (0x3393F0 at 0x3397CB)
@@ -1834,6 +1835,33 @@ survarium::grenade_query_frame	flag	0x10	u32	its fifth (1)
 vostok::resources::queries_result	toxic_particle	0x9CC	ptr<vostok::particle::particle_system_instance>	the fourth result's resource (12Ch + 3 x 2E0h): patch 180's green smoke instance in the grenade cook's extended query
 vostok::particle::particle_system_instance	references	0xD0	u32	its reference count (the unmanaged resource's; lock xadd at 0x24891C, released by 0x0E0210 at 0)
 vostok::particle::particle_system_instance	paused	0x302	u8	particle_system_instance_impl's m_paused: tick 0x35DAF5 returns at once while set (no time, no emitter tick, not finished), calc_num_max_particles 0x35D250 counts none; particle_world::set_paused 0x35BA10 writes it, the game never sets it (the facade 0x22B30 binds false, 0x27980)
+vostok::particle::particle_action_turbulence	magnitude	0x18	f32	Magnitude (load_impl 0x36F870): the push's size at a particle the domain gives all of (update 0x36B5D0, 0x36BA90)
+vostok::particle::particle_action_turbulence	min_magnitude	0x1C	f32	MinMagnitude: the push's size where the domain gives none (update: (magnitude - min) x the domain's share + min)
+vostok::particle::particle_action_turbulence	attenuation	0x20	f32	Attenuation: the push falls by 1 - this x the particle's linear lifetime (0x36BA32), when its duration is not about 0
+vostok::particle::particle_action_turbulence	frequency	0x24	f32	Frequency: the noise's first octave's frequency (the fractal sums 0x3679A0 / 0x367A40 multiply it by 2.375 an octave)
+vostok::particle::particle_action_turbulence	octaves	0x28	u32	Octaves: the fractal sums' count of noise1 0x3678F0 calls (a 16-bit counter, 0x367A00)
+vostok::particle::particle_action_turbulence	ratio	0x2C	f32	RatioX, RatioY, RatioZ (3 f32): an axis's push is sin(its noise sum x 6.28) x its ratio (0x36B91C), 0 for a ratio under 1e-7
+vostok::particle::particle_action_turbulence	domain	0x38	obj<vostok::particle::particle_domain_complex>	the domain whose share scales the push (inside 0x371920, get_transform 0x3707B0)
+vostok::particle::particle_action_turbulence	noise	0x120	u32	Noise (0.26g's, after 0.21d's 120h bytes): 0 "Perlin", the fractal sum 0x3679A0 (each octave divided by its frequency); 1 "Smooth Perlin", 0x367A40 (undivided); any other the same as 1
+vostok::particle::particle_action_turbulence	vtable	0x0	u32	its vtable: particle_action_turbulence's (0xA20B5C, written at 0x36576A and 0x3728D2), or patch 297's copy
+vostok::particle::particle_action_turbulence_methods	rtti	-4	u32	native complete object locator (0xA55DF0)
+vostok::particle::particle_action_turbulence_methods	size	0x3C	size	15 methods (the next locator at 0xA20B98); update at +10h (0x36B5D0; thiscall, ret 0Ch)
+vostok::particle::image	turbulence_methods	0xA20B5C	obj<vostok::particle::particle_action_turbulence_methods>	particle_action_turbulence's vtable including RTTI at -4 (RTTI .?AVparticle_action_turbulence@particle@vostok@@)
+vostok::particle::particle_domain_complex	box_width	0xCC	f32	m_box_width (0.21d PDB); a box turbulence (type 4) with a box size under 1e-7 pushes everywhere at full magnitude
+vostok::particle::particle_domain_complex	box_height	0xD0	f32	m_box_height
+vostok::particle::particle_domain_complex	box_depth	0xD4	f32	m_box_depth
+vostok::particle::particle_domain_complex	outer_radius	0xDC	f32	m_outer_radius (m_cone_radius); a sphere turbulence (type 5) with a radius under 1e-7 pushes everywhere at full magnitude
+vostok::particle::particle_domain_complex	domain_type	0xE6	u8	m_domain_type (set_defaults 0x370970: 0); the turbulence acts only for 4 (a box) and 5 (a sphere)
+vostok::particle::base_particle	position	0x2C	f32	its position, 3 f32 (the emitter's space, or the world's for a world-space emitter; the turbulence adds its push x the time delta, 0x36BB7B)
+vostok::particle::base_particle	lifetime_cycle	0xCC	f32	0.21d's lifetime_cycle: with no duration, get_linear_lifetime 0x1640C0 gives the fraction of lifetime / this when it is over 0.001
+vostok::particle::base_particle	lifetime	0x150	f32	its age in seconds (0.21d +0F8h; 0.26g's particle is 58h bytes larger before it): the turbulence's noise is of it
+vostok::particle::base_particle	duration	0x154	f32	its life's length (0.21d +0FCh): get_linear_lifetime is lifetime / duration over 0.001
+vostok::particle::base_particle	seed	0x174	u32	m_seed (0.21d +11Ch): its address plus the QPC at its birth; the turbulence's three axes take noise of seed, seed + 3 and seed + 5
+vostok::particle::particle_emitter_instance	emitter	0x1E8	u32	its particle_emitter (0.21d PDB +1E8h m_emitter); the turbulence's update passes the instance on untouched
+vostok::particle::noise_lattice	gradients	0x3FC	f32	the 256 gradients initNoise 0x367890 fills (0x1F1BF38, each a value of the global seed 0xAA48F8's LCG in [-1, 1)); noise1 0x3678F0 reads [gradients + 4 h] with h the signed remainder of its hash by 256, so from 255 floats before them on
+vostok::particle::image	noise_lattice	0x1F1BB3C	obj<vostok::particle::noise_lattice>	255 floats before noise1's gradients (0x1F1BF38): every float noise1 can read
+vostok::particle::image	perlin_noise_made	0x2261A3C	u32	bit 0: the fractal sum 0x3679A0 has called initNoise (its static's guard; each of the two sums calls it once, the second refilling the gradients)
+vostok::particle::image	smooth_noise_made	0x2261A34	u32	bit 0: the fractal sum 0x367A40 has called initNoise
 survarium::player	owner	0x110	obj<survarium::bullet_owner>	its hit initiator / bullet owner (+4 its place; a grenade's +8 at a throw, 0x30A21A; weapon_core::set_user 0x2E299D)
 survarium::player	hit_receiver	0x118	obj<survarium::hit_receiver>	its hit receiver subobject: base_player::hit 0x2D9AE0's ECX (damage_zone_core 0x319C9A calls its vtable +20h)
 survarium::hit_part	name	0x4C	ptr<u8>	a hit's part descriptor as base_player::hit reads it: only its +4Ch, the part's name (0x2D9B0C, buffer_string 0x12780)
@@ -2134,12 +2162,30 @@ vostok::math::aabb_plane	d	0xC	f32	the distance term: a point p is outside when 
 vostok::math::aabb_plane	bits	0x10	u32	the corner bits: bits & 7 the far corner's index triple (aabb_plane::test 0x1073C8), bits >> 3 the near one's
 vostok::math::aabb_plane	size	0x14	size	a plane: 14h bytes, the next one after it (test_inexact 0xF2BF3)
 vostok::collision::tree_results	end	0x4	u32	a buffer_vector<object const*>'s end (begin +0, capacity end +8; push_back 0x3C4E0)
+vostok::collision::tree_results	begin	0x0	ptr<vostok::collision::tree_result>	its first element (its room the caller's: process_culling and the shadow pass make room for every patch, 0x1604F7, 0x1607CF)
+vostok::collision::tree_result	object	0x0	ptr<vostok::collision::tree_object>	an object a query gave
+vostok::collision::tree_result	size	0x4	size	an element: 4 bytes
 vostok::collision::tree_callback	manager	0x0	u32	a boost::function<void (object const&)>'s manager word (0: empty); called by 0x10E2A0
 vostok::collision::image	corner_indices	0x9CC880	obj<vostok::math::corner_indices>	aabb_plane's 8 index triples of the far corner by a plane's bits & 7 (aabb_plane::test 0x1073C8)
 vostok::math::corner_indices	x	0x0	u32	the far corner's x: the index of a box's float (min xyz 0..2, max xyz 3..5) the normal's x multiplies
 vostok::math::corner_indices	y	0x4	u32	its y's index
 vostok::math::corner_indices	z	0x8	u32	its z's index
 vostok::math::corner_indices	size	0xC	size	a triple: 0Ch bytes
+vostok::collision::loose_oct_tree	root	0x4	ptr<vostok::collision::oct_node>	its root node, where cuboid_object::process starts the walk (0x3C58A)
+vostok::collision::loose_oct_tree	center	0x10	f32	its root's box center, 3 f32 (the walk's first, 0x3C58E); update_bounds and the collapse of a lone child move it with its half size
+vostok::collision::loose_oct_tree	extent	0x1C	f32	its root's box half size (0x3C587); a child's is half its node's, its center the node's +- that on each axis (cuboid_object::query 0x3C82F..0x3C8C9)
+vostok::collision::loose_oct_tree	initialized	0x30	u8	nonzero once it holds an object: cuboid_query answers nothing before (0x3A365)
+vostok::collision::oct_node	octants	0x0	obj<vostok::collision::oct_child>	its eight children by octant: index bit 0 x, bit 1 y, bit 2 z, + where set (cuboid_object::query 0x3C867..0x3C88D)
+vostok::collision::oct_node	objects	0x24	ptr<vostok::collision::tree_object>	its first object, the others by their next (0x3C912); insert keeps here an object that crosses a center plane of the node's box (0x39E30, loose_oct_tree::insert)
+vostok::collision::oct_child	node	0x0	ptr<vostok::collision::oct_node>	a child node of an oct_node, 0 for none
+vostok::collision::oct_child	size	0x4	size	a child's pointer: 4 bytes
+vostok::collision::tree_object	next	0x1C	ptr<vostok::collision::tree_object>	the next object of its node (0x3CA4C)
+vostok::collision::tree_object	grass_patch	0x24	ptr<vostok::render::grass_patch>	its user data: in grass_world's patches tree its grass patch (grass_patch::init_collision 0x1CC43D; process_culling reads it at 0x160552)
+vostok::render::grass_patch	aabb	0x60	f32	its box: min x, y, z, then max x, y, z (6 f32); process_culling's and grass_patch::render's distances are to its center, (min + max) * 0.5 (0x160558, 0x1CCBBC)
+vostok::render::grass_patch	origin	0x4084	f32	its origin, 3 f32 (its box's center jittered, init_collision 0x1CC149): the shadow pass sorts its patches by the squared distance from it to the viewer (0x1608A5)
+vostok::render::grass_culling_frame	context	0x8	ptr<vostok::render::renderer_context>	grass_world::process_culling's argument by EBP: the frame's context, its eye the culling's (0x160504, 0x160571)
+vostok::render::grass_render_frame	viewer	0x14	ptr<f32>	grass_world::render's viewer position by EBP, 3 f32: the shadow pass sorts by the distance to it (0x1608A2) and grass_patch::render measures from it (0x1CC9EF)
+vostok::render::grass_render_frame	draw_distance	0x20	f32	grass_world::render's draw distance by EBP: grass_patch::render draws a patch whose box center is within it (0x1CCC00)
 survarium::game_world_ui	quick_cells	0x1B5C	obj<survarium::hud_quick_cell>	the hud's six quick cells' caches, cell n at +1B5Ch + n x 8 (update_quick_slot 0x23A280..0x23A316 compares and writes [esi+edi*8+1B5Ch]; the hud's reset zeroes all six, 30h bytes, 0x23B5D7)
 survarium::hud_quick_cell	shown	0x0	u32	a quick cell's cache, its first four bytes: what the item's vtable+48h gave (two u16) when the cell was drawn; 0 for a cell drawn empty (an empty container's, update_quick_slot with no item) or reset
 survarium::hud_quick_cell	shown_rest	0x4	u32	the cache's last four bytes (a u16 and a byte, then a pad byte update_quick_slot never writes: 0 since the reset)
@@ -2258,3 +2304,17 @@ survarium::image	process_player_left_match	0x27C690	u32	network_client::process_
 survarium::pvp_match	animations	0x19238	ptr<survarium::animations_registry>	the registry used for the match's kit players and rules, retained by the constructor and late join
 survarium::item_modifier	id	0x0	u32	build_modifier_object reads the id before looking up the modification or defect; the state byte follows at +4
 vostok::render::res_render_output	sync_interval	0xE8	u32	the sync interval of the Present being made: present writes it (0x3CF8F9, 1 when its argument, r_vsync or the scene's flag, is set, else 0) right before render_output.present, then passes EAX, the same, to IDXGISwapChain::Present
+vostok::animation::n_ary_tree	objects	0x18	ptr<vostok::animation::animated_object_holder>	the animated objects, one holder each (resolve_links 0x3956C9; set_object_transform 0x39F6BC and get_object_transform 0x39F370 search them by object, find_object_holder 0x392530, the end when none)
+vostok::animation::n_ary_tree	object_count	0x24	u32	their count (0x3956C6, 0x39F6B9)
+vostok::animation::animated_object_holder	object	0x80	u32	the object's address: a local tree's raw from the history (capture_state 0x395AF0, deserialize_state 0x395B50), a world's set by resolve_links (0x39572E: the player for role 0, else its held object +128h, base_player's resolver 0x2D7D90)
+vostok::animation::animated_object_holder	role	0x84	u8	whose: 0 the player, else the object in its hands (the resolver's argument, 0x3956EE)
+vostok::animation::animated_object_holder	size	0x88	size	a holder: two 4x4 matrices, the object, the role (imul 88h, 0x3956CC)
+vostok::animation::animation_node	weight_driver_object	0x8	u32	the object half of the functor driving its weight (+0Ch its method; resolve_links 0x395856 from the held object's vtable +8Ch, base_player's 0x2D7D00): the gun's own for its recoil drivers (0x2E3840, 0x2E3900), its user for the look (0x2FBF90)
+vostok::animation::animation_node	time_driver_object	0x10	u32	the object half of the functor driving its time (+14h its method; resolve_links 0x3958B1 from the held object's vtable +90h, base_player's 0x2D7D40): the gun's own (0x2E39B0)
+vostok::animation::animation_node	object_role	0x5D	u8	whose bones it poses: 0 the player, else the object in its hands (resolve_links 0x395767 -> +30h)
+vostok::animation::animation_node	weight_driver_role	0x5E	u8	its weight driver's: FFh none, 0 none bound, else the held object's driver n - 1 (resolve_links 0x3957FB)
+vostok::animation::animation_node	time_driver_role	0x5F	u8	its time driver's: FFh none, 0 none bound, else the held object's driver n - 1 (resolve_links 0x395859)
+survarium::player_deserialize_frame	resolves	0x18	u8	base_player::deserialize's fifth argument ([ebp+18h]), the history item's +C0BB9h (game_world_core 0x2D29CF): 1 for an item read from a world (game_state_history_item::deserialize 0x324D80 sets it at 0x325134), whose trees resolve_links then binds to the player and its held object (0x2DB866 -> 0x2DB882); 0 for this game's own (clear_buffers 0x324BCB), whose trees keep the addresses capture_state cloned
+vostok::animation::animation_node	weight_driver_method	0xC	u32	the method half of its weight driver (+8h its object): what the held object's vtable +8Ch gives for its role (the weapon's 0x2E4300: role 1 its core's user +278h->+4Ch and 0x2FBF90, 2 the gun and 0x2E3840, 3 the gun and 0x2E3900, 4 and up a part of its core, +278h + 18h x role, and 0x340BC0; index = role - 1)
+vostok::animation::animation_node	time_driver_method	0x14	u32	the method half of its time driver (+10h its object): what the held object's vtable +90h gives (the weapon's 0x2E4380: the gun and 0x2E39B0)
+survarium::item	animated	0xD	u8	not 0 while tick_animations sets its object transform in its user's tree each tick (cmp byte [edi+0Dh],0 at 0x2D9034, the write 0x2D904A)

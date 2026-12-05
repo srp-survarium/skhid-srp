@@ -16,6 +16,13 @@ pub fn counter(_: &Thread) -> u64 {
     u64::from(out[0]) | u64::from(out[1]) << 32
 }
 
+/// The processor's time-stamp counter (rdtsc): cycles, for timing a
+/// step inside one run (patch 297's check).
+pub fn cycles(_: &Thread) -> u64 {
+    // SAFETY: rdtsc reads the time-stamp counter; no memory, no mode.
+    unsafe { core::arch::x86::_rdtsc() }
+}
+
 /// The counter's ticks a second.
 pub fn frequency(_: &Thread) -> u64 {
     let mut out = [0u32; 2];
