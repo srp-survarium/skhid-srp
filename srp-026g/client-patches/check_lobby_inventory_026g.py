@@ -14,9 +14,11 @@ update_inventory_item (0x287CC0, one item; ESI the record, then the menu and is_
 
 The timing's hooks are on demand: the patched exe keeps the game's bytes at their sites, and so
 does a game started without SKHID_LOBBY_TIMING. Started with it on (patch 127's harness: the
-start at memory.arenas_ready, kernel32 stubbed), the three sites are written; a whole inventory's
+start at memory.arenas_ready, kernel32 stubbed), the six sites are written; a whole inventory's
 fill, its root.setup_inventory_data call and that call's end, timed by a stubbed performance
-counter, give one line in srp_patches.log.
+counter, give one line in srp_patches.log; a frame with the movie's advance and its mark in it
+(request_players_range at ACTION_MARK, at lobby.callback, back at GFx's handler) gives the call's
+line and the frame's, a click.
 """
 import os
 from pathlib import Path
@@ -34,8 +36,9 @@ GAME, MENU, RECORDS, CALL = 0x30400000, 0x30500000, 0x30600000, 0x30700000
 OFFER, CHOICE, UPGRADE = (0x2758C2, 0x2758D4), (0x2759CD, 0x2759DF), (0x275C18, 0x275C2A)
 LOBBY_CALLBACK = (0x28C2C0, 0x28C2C7)
 FILL, UPDATE = 0x288520, 0x287CC0
-TIMING_SITES = (0x288520, 0x511600, 0x511668)
+TIMING_SITES = (0x288520, 0x511600, 0x511668, 0x220AF4, 0x21D665, 0x2AF96B)
 GFX_UINT = 4
+ACTION_MARK = 2_097_500_000    # LocalPlayerProfile.ACTION_MARK
 KIT = (5000, 900, 7, 0xA7030000, 3)   # a kit record (a scope's): camouflage dict 7 named (bits 0..15)
 
 
@@ -193,9 +196,9 @@ def timing(original, patched):
     assert all(bytes(off.emu.mem_read(va, 7)) == stock[va] for va in TIMING_SITES), \
         "SKHID_LOBBY_TIMING unset: the timing's sites keep the game's bytes"
 
-    on = Timed(patched, "on", [0, 51_000, 285_000])
+    on = Timed(patched, "on", [0, 51_000, 285_000, 300_000, 310_000, 500_000, 530_000, 720_000])
     on.start()
-    assert all(on.emu.mem_read(va, 1)[0] == 0xE9 for va in TIMING_SITES), "SKHID_LOBBY_TIMING=on: the three sites written"
+    assert all(on.emu.mem_read(va, 1)[0] == 0xE9 for va in TIMING_SITES), "SKHID_LOBBY_TIMING=on: the six sites written"
     emu, sp = on.emu, profile.STACK + 0x8000
     method = profile.STRINGS + 0x400
     emu.mem_write(method, b"root.setup_inventory_data\0")
@@ -206,9 +209,31 @@ def timing(original, patched):
         emu.reg_write(x.UC_X86_REG_ESP, sp)
         emu.emu_start(site, end, count=5_000_000)
         assert emu.reg_read(x.UC_X86_REG_EIP) == end, hex(emu.reg_read(x.UC_X86_REG_EIP))
+    # A frame: its end (the first: nothing to say), the movie's Advance, in it the movie's mark (its
+    # call at lobby.callback, back at GFx's handler: pop esi / ret 10h), the frame's end.
+    name, values, menu = profile.STRINGS + 0x500, profile.STRINGS + 0x600, profile.STRINGS + 0x800
+    emu.mem_write(name, b"request_players_range\0")
+    emu.mem_write(values, struct.pack("<IIII", 0, GFX_UINT, ACTION_MARK, 0) + bytes(8)
+                  + struct.pack("<IIII", 0, GFX_UINT, 1, 0) + bytes(8))
+    for site, end, frame, ecx in ((0x21D665, 0x21D66B, [profile.RETURN], 0),
+                                  (0x220AF4, 0x220AFA, [profile.RETURN], 0),
+                                  (LOBBY_CALLBACK[0], LOBBY_CALLBACK[1], [profile.RETURN, 0, name, values, 2],
+                                   profile.STRINGS + 0x700),
+                                  (0x2AF96B, profile.RETURN, [0x77, profile.RETURN, 0, 0, 0, 0], 0),
+                                  (0x21D665, 0x21D66B, [profile.RETURN], 0)):
+        emu.mem_write(sp, struct.pack(f"<{len(frame)}I", *frame))
+        emu.reg_write(x.UC_X86_REG_ESP, sp)
+        emu.reg_write(x.UC_X86_REG_ECX, ecx)
+        emu.reg_write(x.UC_X86_REG_EBX, menu)       # the sites' own bytes read the menu (+9Ch, +690h)
+        emu.reg_write(x.UC_X86_REG_ESI, menu)
+        emu.emu_start(site, end, count=5_000_000)
+        assert emu.reg_read(x.UC_X86_REG_EIP) == end, f"{site:#x}: at {emu.reg_read(x.UC_X86_REG_EIP):#x}"
     log = bytes(on.written[on.files["srp_patches.log"]]).decode() if "srp_patches.log" in on.files else ""
-    expected = "lobby timing: root.setup_inventory_data 23.4 ms in the movie, its objects built in 5.1 ms before"
-    assert expected in log, log
+    for expected in ("lobby timing: root.setup_inventory_data 23.4 ms in the movie, its objects built in 5.1 ms before",
+                     "lobby timing: request_players_range 3.0 ms in the exe (the movie's call)",
+                     "lobby timing: movie frame 42.0 ms: its advance 38.0 ms, calls into it 0.0 ms, the exe at its "
+                     "calls 3.0 ms, a click: 1 so far, 1 frames of 20 ms or more within 1 s of one"):
+        assert expected in log, (expected, log)
 
 
 def file_offset(data, va):
@@ -227,4 +252,5 @@ if __name__ == "__main__":
     print("83 46 07 gives the movie nothing, 08 its item alone (the whole inventory for an attached, kit-named or "
           "unknown item; ESI and EBX kept), 09 nothing after an upgrade shown at once and the whole inventory "
           "otherwise; the original gives the whole inventory each time; the timing's sites are the game's, "
-          "written with SKHID_LOBBY_TIMING=on, and a fill and its movie call give one timed line")
+          "written with SKHID_LOBBY_TIMING=on, a fill and its movie call give one timed line, and a frame "
+          "with the movie's advance and its mark the call's line and the frame's")
