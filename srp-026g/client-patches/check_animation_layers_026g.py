@@ -19,7 +19,10 @@ entry to a sentinel return, on made-up computers:
   denormal, negative, large, or weights that sum to about 1, to exactly 1,
   to 0 or below), its time (+6Ch: inside, outside and on the knots) and its
   animation (+54h: a bone table and nine channels a track, 2 to 9 knots
-  each, as evaluate_frame reads them);
+  each, as evaluate_frame reads them; the scales' channels about 1, and with
+  the flag no weight whose power the CRT's pow could not take; the CRT's
+  _errno and RaiseException, which its math errors reach, stubs: they need
+  the thread's data and an import);
 - 1 to 5 layers, the bone's mask, the flag 0 or 1 (6 or 9 channels, the
   scales mixed or not), the overweight flag (+14h) set or clear before;
 - each also with the MXCSR's FTZ and DAZ set.
@@ -36,18 +39,21 @@ import sys
 
 from unicorn import Uc, UcError, UC_ARCH_X86, UC_MODE_32, UC_PROT_ALL, UC_HOOK_CODE
 from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_EBX, \
-    UC_X86_REG_ESP, UC_X86_REG_EBP, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EIP, UC_X86_REG_MXCSR
+    UC_X86_REG_ESP, UC_X86_REG_EBP, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EIP, UC_X86_REG_MXCSR, UC_X86_REG_FPCW
 
 if len(sys.argv) > 1:
     os.environ.setdefault("SRP_026G_EXE", sys.argv[1])
 import patch_026g as base
 
 LOCAL_MATRIX = 0x3B23A0
+SSE2_MATH = 0xA2B40B8           # the CRT's __use_sse2_mathfcns: set at its start on an SSE2 CPU (pow 0x8260F0 reads it)
+RAISE_EXCEPTION = 0x870144      # the import RaiseException (the CRT's math error, _raise_exc_ex 0x434106)
+ERRNO = 0x423C61                # the CRT's _errno: its thread data through TlsGetValue, an import
 PROLOGUE = bytes.fromhex("558bec81ec08010000")      # push ebp / mov ebp,esp / sub esp,108h
 DATA, STACK, SENTINEL = 0x20000000, 0x21000000, 0x23000000
 COMPUTER, OUT, BONE, STATES, NODES, ANIMS = (DATA, DATA + 0x100, DATA + 0x200, DATA + 0x1000, DATA + 0x8000,
                                             DATA + 0x10000)
-ANIM_SIZE = 0x2000
+ANIM_SIZE = 0x3000
 OBJECT, OTHER = 0x0BAD0B1E, 0x0DD0B1E5
 GAME = {UC_X86_REG_EBX: 0x11111111, UC_X86_REG_EBP: 0x22222222, UC_X86_REG_ESI: 0x33333333,
         UC_X86_REG_EDI: 0x44444444}
@@ -76,6 +82,10 @@ class Run:
         emu.mem_map(DATA, 0x200000, UC_PROT_ALL)
         emu.mem_map(STACK, 0x100000, UC_PROT_ALL)
         emu.mem_map(SENTINEL, 0x1000, UC_PROT_ALL)
+        emu.mem_write(SSE2_MATH, struct.pack("<I", 1))
+        emu.mem_write(SENTINEL + 0x800, bytes.fromhex("c21000"))   # RaiseException: a continuable return (ret 10h)
+        emu.mem_write(RAISE_EXCEPTION, struct.pack("<I", SENTINEL + 0x800))
+        emu.mem_write(ERRNO, b"\xb8" + struct.pack("<I", SENTINEL + 0x900) + b"\xc3")  # mov eax, a dword / ret
         self.steps = 0
         self.counting = None
 
@@ -103,6 +113,7 @@ class Run:
             emu.reg_write(reg, value)
         emu.reg_write(UC_X86_REG_ESP, sp)
         emu.reg_write(UC_X86_REG_MXCSR, mxcsr)
+        emu.reg_write(UC_X86_REG_FPCW, 0x27F)  # the x87 as the CRT sets it: double precision, exceptions masked
         self.steps = 0
         try:
             emu.emu_start(LOCAL_MATRIX, SENTINEL, count=LIMIT)
@@ -114,14 +125,21 @@ class Run:
                 bytes(emu.mem_read(OUT, 0x4C)), bytes(emu.mem_read(COMPUTER, 0x18)))
 
 
-def channel(rng, at, offset):
+def channel(rng, at, offset, scale=False):
     """A time_channel<float4> at `at`: {n, offset}; at `at` + offset n domains
-    {c0, c1, c2, c3}, then n knots."""
+    {c0, c1, c2, c3}, then n knots. A scale's stays between 0.5 and 1.5 or so:
+    mix_scales takes it to the weight's power (the CRT's pow, 0x8260F0), and a
+    negative or zero base raises the CRT's math error, whose RaiseException is
+    an import no harness binds."""
     n = rng.choice([2, 2, 3, 4, 9])     # one knot: no domain to find, a search that never ends
     knots = sorted(f32(rng.uniform(0, 3)) for _ in range(n))
     if rng.random() < 0.1:
         knots = [knots[0]] * n
-    domains = b"".join(struct.pack("<4f", *(f32(rng.uniform(-2, 2)) for _ in range(4))) for _ in range(n))
+    if scale:
+        domains = b"".join(struct.pack("<4f", f32(rng.uniform(0.6, 1.4)), *(f32(rng.uniform(-0.02, 0.02))
+                                                                             for _ in range(3))) for _ in range(n))
+    else:
+        domains = b"".join(struct.pack("<4f", *(f32(rng.uniform(-2, 2)) for _ in range(4))) for _ in range(n))
     return [(at, struct.pack("<II", n, offset)), (at + offset, domains + b"".join(F.pack(k) for k in knots))]
 
 
@@ -137,12 +155,16 @@ def animation(rng, at, bones):
     for track in range(count):
         for c in range(9):
             place = at + tracks + 0x48 * track + 8 * c
-            memory += channel(rng, place, 0x800 + 0x100 * (9 * track + c) - (tracks + 0x48 * track + 8 * c))
+            memory += channel(rng, place, 0x800 + 0x100 * (9 * track + c) - (tracks + 0x48 * track + 8 * c), c >= 6)
     return memory
 
 
-def weight(rng):
+def weight(rng, scaled):
+    """A weight; with the scales mixed (pow(scale, weight)) none whose power would
+    overflow or be undefined (the CRT's math error: see channel)."""
     pick = rng.random()
+    if scaled and pick < 0.2:
+        return bits(rng.choice([0.0, -0.0, f32(rng.uniform(-1, 0)), 1e-30, 1.0]))
     if pick < 0.08:
         return bits(rng.choice([0.0, -0.0]))
     if pick < 0.11:
@@ -165,7 +187,8 @@ def pose(rng):
     for at in anims:
         memory += animation(rng, at, bones)
     states, nodes = bytearray(0xB0 * n), bytearray(0x60 * n)
-    weights = [weight(rng) for _ in range(n)]
+    flag = rng.choice([0, 1, 0x100, 0xFFFFFF01])  # the flag: its low byte counts
+    weights = [weight(rng, flag & 0xFF) for _ in range(n)]
     if n and rng.random() < 0.3:               # weights of the layers that sum to about 1, or exactly
         parts = [rng.random() for _ in range(n)]
         total = sum(parts) * rng.choice([1.0, 1.0, 1.000001, 0.99999, 1.5, 0.3])
@@ -183,8 +206,7 @@ def pose(rng):
     computer = struct.pack("<IIIIIB3x", OBJECT, 0x5E1E7011, STATES, n, layers, rng.choice([0, 0, 0, 1]))
     bone = struct.pack("<20xI", rng.randrange(bones))
     memory += [(COMPUTER, computer), (BONE, bone), (STATES, bytes(states)), (NODES, bytes(nodes))]
-    args = [COMPUTER, OUT, BONE, rng.choice([1, 2, 4, 7, 0xFFFFFFFF, 3]),
-            rng.choice([0, 1, 0x100, 0xFFFFFF01])]  # the flag: its low byte counts
+    args = [COMPUTER, OUT, BONE, rng.choice([1, 2, 4, 7, 0xFFFFFFFF, 3]), flag]
     return memory, args
 
 
