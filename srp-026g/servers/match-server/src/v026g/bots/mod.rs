@@ -304,14 +304,26 @@ pub(super) enum UnstickKind {
     LedgeDrop,
 }
 
+/// When an armed unstick's keys go out.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum UnstickPress {
+    /// From its first tick (a JUMP in them on that tick only).
+    Now,
+    /// [NV1] A hop along `yaw`: the view turns to it first with no key, at the bots' own turn limits (`Motor::turn_to`), and
+    /// the keys go out on the first tick it faces the way (`stuck::HOP_FACE_RAD`); a turn not done within `turn_ticks`
+    /// presses nothing.
+    Facing { yaw: f32, turn_ticks: u32 },
+}
+
 /// Active unstick replay: the keys to hold, remaining ticks, starting feet position for early exit
-/// once the bot clears the spot, and whether `lip_guard` governs the replay.
+/// once the bot clears the spot, whether `lip_guard` governs the replay, and when its keys go out.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Unstick {
     pub keys: u32,
     pub ticks: u32,
     pub start: Vec3,
     pub kind: UnstickKind,
+    pub press: UnstickPress,
 }
 
 /// One bot.
@@ -1157,8 +1169,29 @@ impl Bot {
             self.unstick = None;
             return false;
         }
-        self.unstick = Some(Unstick { keys, ticks, start, kind });
+        self.unstick = Some(Unstick { keys, ticks, start, kind, press: UnstickPress::Now });
         true
+    }
+
+    /// [NV1] Arm the ladder's hop along `yaw`: a turn to it within `ticks`, then [`stuck::HOP_KEYS`] and the jump, held `ticks`.
+    pub(super) fn arm_hop(&mut self, yaw: f32, ticks: u32, start: Vec3, kind: UnstickKind) {
+        self.unstick = Some(Unstick {
+            keys: stuck::HOP_KEYS | key::JUMP,
+            ticks,
+            start,
+            kind,
+            press: UnstickPress::Facing { yaw, turn_ticks: ticks },
+        });
+    }
+
+    /// [NV1] Arm the ladder's step: the hop along `hop` where there is one, else the keys.
+    fn arm_step(&mut self, keys: u32, hop: Option<f32>, ticks: u32, start: Vec3, kind: UnstickKind) {
+        match hop {
+            Some(yaw) => self.arm_hop(yaw, ticks, start, kind),
+            None => {
+                self.arm_unstick(keys, ticks, start, kind);
+            }
+        }
     }
 
     /// A new life: a fresh start with the team's present skill (it changes
@@ -2960,6 +2993,9 @@ impl Bots {
             // forward (`stuck::HOP_KEYS`) where it lands on floor the grid knows (`stuck::hop_lands`, no hop off a lip) and steps into no zone
             // that is on. The jump only where the client takes it (`jump`); the hold's keys pass the lip guard after the jump's
             // tick (`drive::unstick_replay_at`).
+            // [NV1, turned] The hop's way: the first of `stuck::hop_yaws` (straight on, then turned 45, 90 and 135 deg to each
+            // side, then about) whose forward flight from that yaw lands and steps into no zone; the body turns to it and jumps
+            // forward (`Bot::arm_hop`), as a human does.
             let hop = match (self.tactics.as_ref(), yaw) {
                 (Some(tactics), Some(yaw))
                     if jump != 0
@@ -2967,20 +3003,21 @@ impl Bots {
                         && dropped.is_none()
                         && (recovery == Recovery::Hop || escape == 0) =>
                 {
-                    let way = unstick_step(stuck::HOP_KEYS, yaw);
-                    tactics.zone_free_step(feet, feet + way * stuck::HOP_REACH_M, time)
-                        && stuck::hop_lands(&tactics.world.grid, feet, way)
+                    stuck::hop_way(&tactics.world.grid, feet, yaw, |way| {
+                        tactics.zone_free_step(feet, feet + way * stuck::HOP_REACH_M, time)
+                    })
                 }
-                _ => false,
+                _ => None,
             };
-            let keys = stuck::unstick_keys(recovery, ledge.is_some(), escape, hop);
-            if hop {
+            let keys = stuck::unstick_keys(recovery, ledge.is_some(), escape, hop.is_some());
+            if let Some((along, yaw)) = hop.zip(yaw) {
                 bot.stuck.hopped(time, feet);
                 bot.note(
                     &mut notes,
                     time,
                     format!(
-                        "unstick: hop forward (keys {keys:#x}): {}",
+                        "unstick: hop forward (keys {keys:#x}) after a turn of {:+.0} deg: {}",
+                        kin::wrap(along - yaw).to_degrees(),
                         if escape == 0 { "no escape had a floor under its way" } else { "the hop's step" }
                     ),
                 );
@@ -3008,12 +3045,12 @@ impl Bots {
             match recovery {
                 Recovery::BackOff => {
                     let hold = ticks(&mut bot.rng, (0.5, 0.8));
-                    bot.arm_unstick(keys, hold, start, kind);
+                    bot.arm_step(keys, hop, hold, start, kind);
                     bot.end_route(RouteEnd::NoProgress, time);
                 }
                 Recovery::Sidestep => {
                     let hold = ticks(&mut bot.rng, (0.8, 1.3));
-                    bot.arm_unstick(keys, hold, start, kind);
+                    bot.arm_step(keys, hop, hold, start, kind);
                     bot.end_play(time, "stuck twice there", &mut notes);
                     self.teams[team].next_commander = time;
                 }
@@ -3021,7 +3058,7 @@ impl Bots {
                 // lands, as a back-off's.
                 Recovery::Hop => {
                     let hold = ticks(&mut bot.rng, (0.5, 0.8));
-                    bot.arm_unstick(keys, hold, start, kind);
+                    bot.arm_step(keys, hop, hold, start, kind);
                     bot.end_route(RouteEnd::NoProgress, time);
                 }
                 Recovery::GiveUp => {
@@ -3054,7 +3091,7 @@ impl Bots {
                         );
                     }
                     let hold = ticks(&mut bot.rng, (0.8, 1.3));
-                    bot.arm_unstick(keys, hold, start, kind);
+                    bot.arm_step(keys, hop, hold, start, kind);
                     bot.end_play(time, "stuck there again", &mut notes);
                     bot.pause_until = time + 3_000;
                 }

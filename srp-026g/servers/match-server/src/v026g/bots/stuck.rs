@@ -246,6 +246,9 @@ pub const HOPELESS_TIMES: u32 = 5;
 pub const HOP_REACH_M: f32 = ESCAPE_REACH;
 /// [NV1] A floor this near a point of a hop's way, across, metres, stands under it: `Tactics::floor_free_step`'s.
 const HOP_FLOOR_NEAR_M: f32 = 0.3;
+/// [NV1] The hop faces its way within this, radians, before it jumps: the landing band's half-width ([`HOP_FLOOR_NEAR_M`]) at
+/// the hop's reach ([`HOP_REACH_M`]), about 8.6 deg.
+pub const HOP_FACE_RAD: f32 = HOP_FLOOR_NEAR_M / HOP_REACH_M;
 /// A fall of this much or more, metres (a landing at 10.8 m/s: the first that hurts a leg), leaves the body unable to
 /// move for [`FALL_LOCK_MS`]: in the J0 worlds the bodies that landed from 6.2-6.9 m stood 6.5-8.0 s at speed 0 with
 /// the walk keys held and the stuck unsticking keys too (match 2a2e5b76 bots 5 and 11 at the foot of the g2 ledge,
@@ -1472,6 +1475,22 @@ pub fn unstick_keys(recovery: Recovery, ledge: bool, escape: u32, hop_lands: boo
     }
 }
 
+/// [NV1] The yaws a hop is tried along from a body facing `yaw`, by the turn each takes: straight on, then 45, 90 and 135 deg
+/// to each side, then about. The body turns to the one it takes and jumps forward along it ([`HOP_KEYS`]).
+pub fn hop_yaws(yaw: f32) -> [f32; 8] {
+    [0.0, 1.0, -1.0, 2.0, -2.0, 3.0, -3.0, 4.0].map(|k| super::kin::wrap(yaw + k * std::f32::consts::FRAC_PI_4))
+}
+
+/// [NV1] The hop's way from `feet` for a body facing `yaw`: the first of [`hop_yaws`] whose forward flight [`hop_lands`] and
+/// whose way (flat, unit) `clear` passes (no zone on it).
+pub fn hop_way(grid: &mapdata::WalkGrid, feet: Vec3, yaw: f32, clear: impl Fn(Vec3) -> bool) -> Option<f32> {
+    hop_yaws(yaw).into_iter().find(|&along| {
+        let [x, z] = super::kin::forward(along);
+        let way = Vec3::new(x, 0.0, z);
+        hop_lands(grid, feet, way) && clear(way)
+    })
+}
+
 /// [NV1] The move keys of the ladder's hop ([`Recovery::Hop`], and a step whose escape keys found no floor): straight forward,
 /// a human's jump out of a wedge. A hop with a side key fell: on the nav bench of 2026-12-05 (rev84, 96 matches), the hops
 /// forward and to a side came down 1 m+ under the feet 5 times of 22 (fall damage twice), only to a side 5 of 24 (twice),
@@ -1479,13 +1498,13 @@ pub fn unstick_keys(recovery: Recovery, ledge: bool, escape: u32, hop_lands: boo
 /// freed as often (84 %, against 82 % and 83 %).
 pub const HOP_KEYS: u32 = key::FORWARD;
 
-/// [NV1] Whether a hop from `feet` along the flat direction `way` (a unit vector, `drive::unstick_step`) lands on floor the grid
+/// [NV1] Whether a hop from `feet` along the flat direction `way` (a unit vector, [`hop_way`]) lands on floor the grid
 /// knows, as [`Tactics::floor_free_step`](super::tactics::Tactics::floor_free_step) tests a walk's way, with the standing jump's
 /// reach: every half metre up to [`HOP_REACH_M`] a floor a body stands on within [`HOP_FLOOR_NEAR_M`] across, no more than a lip's
 /// drop ([`mapdata::grid::LIP_DROP_M`]) under the feet and no more than the standing jump's top
-/// ([`mapdata::grid::STANDING_JUMP_M`]) over them; a point after the first with floor only higher than that is a face the hop
-/// stops at, so the way is not looked at past it. A point with no such floor, or only lower ones, is an edge: no hop (a hop
-/// off a lip is a fall the ladder never takes).
+/// ([`mapdata::grid::STANDING_JUMP_M`]) over them; a point after the first with a floor over that but under a standing body's
+/// height over the feet is a face the hop stops at, so the way is not looked at past it. A point with no such floor (only
+/// lower ones, or a deck a body stands under) is an edge: no hop (a hop off a lip is a fall the ladder never takes).
 pub fn hop_lands(grid: &mapdata::WalkGrid, feet: Vec3, way: Vec3) -> bool {
     let (low, high) = (feet.y - mapdata::grid::LIP_DROP_M, feet.y + mapdata::grid::STANDING_JUMP_M);
     let steps = (HOP_REACH_M / 0.5).ceil() as u32;
@@ -1496,17 +1515,17 @@ pub fn hop_lands(grid: &mapdata::WalkGrid, feet: Vec3, way: Vec3) -> bool {
             .floors_in([point.x - near, point.z - near, point.x + near, point.z + near])
             .filter(|&node| grid.position(node).distance_xz(point) <= near && grid.can_stand(node))
             .map(|node| grid.position(node).y);
-        let (mut reached, mut over, mut under) = (false, false, false);
+        let (mut reached, mut face) = (false, false);
         for y in floors {
             reached |= (low..=high).contains(&y);
-            over |= y > high;
-            under |= y < low;
+            // Over the jump's top and under a standing body's height over the feet: a face the hop stops at. A floor higher
+            // still is a deck (or a bridge) the body passes under, no face: with no floor in reach, that point is an edge.
+            face |= y > high && y < feet.y + grid.body().stand_height;
         }
-        match (reached, over, under) {
-            (true, _, _) => {}
-            // Only higher floor: a face. A lower one too: an edge under a deck (or a bridge), no face.
-            (false, true, false) if k > 1 => return true,
-            (false, _, _) => return false,
+        match (reached, face) {
+            (true, _) => {}
+            (false, true) if k > 1 => return true,
+            (false, _) => return false,
         }
     }
     true
@@ -2624,11 +2643,33 @@ mod tests {
         assert_eq!(unstick_keys(Recovery::BackOff, true, 0, true), key::FORWARD | key::JUMP);
     }
 
-    /// [NV1] The hop goes straight forward: no back key and no side key.
+    /// [NV1] The hop goes straight forward: no back key and no side key; it is tried straight on first, then turned 45, 90 and
+    /// 135 deg to each side, then about.
     #[test]
     fn the_hop_goes_straight_forward() {
         assert_eq!(HOP_KEYS, key::FORWARD);
         assert_eq!(HOP_KEYS & (key::BACK | key::LEFT | key::RIGHT), 0);
+        let turns = hop_yaws(0.3).map(|y| super::super::kin::wrap(y - 0.3).to_degrees().round() as i32);
+        assert_eq!(turns, [0, 45, -45, 90, -90, 135, -135, 180]);
+    }
+
+    /// [NV1] batt-m1-s1's spot shape: a body on a strip's end facing 135 deg off the only way that lands (along the strip,
+    /// its back-left) turns to that way; on a pillar's top no way lands and there is no hop.
+    #[test]
+    fn a_hop_turns_to_the_one_way_that_lands_and_none_on_a_pillar() {
+        use crate::v026g::bots::body::tests::floor;
+        use crate::v026g::bots::tactics::tests::field_with_solids;
+        let strip = floor(29.7, 26.0, 30.3, 31.2, 3.0);
+        let world = field_with_solids(&strip, |_| {});
+        let feet = Vec3::new(30.0, 3.0, 30.9);
+        let yaw = std::f32::consts::FRAC_PI_4; // forward (-x, +z): off the strip's end and side
+        let along = hop_way(&world.grid, feet, yaw, |_| true).expect("the way along the strip");
+        assert!((super::super::kin::wrap(along - std::f32::consts::PI)).abs() < 1e-4, "along the strip (-z): {along}");
+        assert!((super::super::kin::wrap(along - yaw).to_degrees().abs() - 135.0).abs() < 1e-3, "its back-left");
+        assert_eq!(hop_way(&world.grid, feet, yaw, |_| false), None, "a zone on every way");
+        let pillar = floor(30.0, 30.0, 30.6, 30.6, 3.0);
+        let world = field_with_solids(&pillar, |_| {});
+        assert_eq!(hop_way(&world.grid, Vec3::new(30.3, 3.0, 30.3), yaw, |_| true), None, "a pillar's top");
     }
 
     /// [NV1] The third catch at a spot is the hop's step and the road to hopeless is as long as before (five catches: BackOff,

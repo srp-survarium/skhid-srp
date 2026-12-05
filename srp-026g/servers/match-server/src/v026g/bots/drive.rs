@@ -5326,11 +5326,27 @@ fn unstick_replay_at(
         bot.unstick = None;
         return None;
     }
+    // [NV1] A hop along a turned way: the view turns to it first, with no key, at the bots' own turn limits; its keys go out on
+    // the first tick it faces the way, its hold counted from there. A turn not done within its ticks presses nothing.
+    if let super::UnstickPress::Facing { yaw, turn_ticks } = unstick.press
+        && kin::wrap(yaw - me.yaw).abs() > super::stuck::HOP_FACE_RAD
+    {
+        if turn_ticks == 0 {
+            bot.unstick = None;
+            return None;
+        }
+        bot.unstick = Some(super::Unstick { press: super::UnstickPress::Facing { yaw, turn_ticks: turn_ticks - 1 }, ..unstick });
+        let pose = motor::Pose { feet: me.feet, yaw: me.yaw, pitch: me.pitch, ..Default::default() };
+        let turn = bot.motor.turn_to(&pose, yaw);
+        bot.reflex.skipped_tick(time);
+        return Some(Decision { keys: 0, turn });
+    }
     bot.unstick = (unstick.ticks > 1).then_some(super::Unstick {
         keys: unstick.keys & !key::JUMP,
         ticks: unstick.ticks - 1,
         start: unstick.start,
         kind: unstick.kind,
+        press: super::UnstickPress::Now,
     });
     // [S5] Along a thin top (last tick's mode) only the escape keys that step along its line, by their way in the world (the
     // keys are the view's); on or onto one with no line to judge by, no move key at all: a step off the line is off the top.
@@ -7043,6 +7059,54 @@ mod tests {
         assert!(bot.arm_unstick(key::FORWARD, 10, me.feet, super::UnstickKind::Floor));
         let d = unstick_replay(&mut bot, &me, &tactics, &tuning, 1_100).expect("a replay tick");
         assert_ne!(d.keys & key::FORWARD, 0, "{:#x}", d.keys);
+    }
+
+    /// [NV1] The ladder's hop along a way behind the body turns the view to it with no key, tick by tick at the bots' turn limits,
+    /// and presses FORWARD and the jump on the first tick it faces it; with too few ticks for the turn it presses nothing.
+    #[test]
+    fn a_hop_turns_to_its_way_and_then_jumps_forward() {
+        let world = slab();
+        let tactics = crate::v026g::bots::tactics::Tactics::new(world, 1.0);
+        let tuning = crate::v026g::bots::tuning::Tuning::default();
+        let toward = -std::f32::consts::FRAC_PI_2; // facing +x
+        let behind = kin::wrap(toward + std::f32::consts::PI * 0.75);
+        let mut me = PlaceView { velocity: [0.0, 0.0], keys: 0, ..on_the_slab(53.0, toward, 0.0) };
+        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        bot.arm_hop(behind, 16, me.feet, super::UnstickKind::Floor);
+        let mut turned = 0;
+        let jumped = loop {
+            let d = unstick_replay(&mut bot, &me, &tactics, &tuning, 1_000 + turned * 50).expect("a hop tick");
+            if d.keys != 0 {
+                break d;
+            }
+            assert!(d.turn.0.abs() > 0.0, "a tick of the turn turns");
+            me.yaw = kin::wrap(me.yaw + d.turn.0);
+            turned += 1;
+            assert!(turned <= 16, "turned within its ticks");
+        };
+        assert!(turned > 1, "a 135 deg turn takes more than a tick: {turned}");
+        assert_eq!(jumped.keys & (key::FORWARD | key::JUMP | key::BACK | key::LEFT | key::RIGHT), key::FORWARD | key::JUMP, "{:#x}", jumped.keys);
+        assert!(kin::wrap(me.yaw - behind).abs() <= crate::v026g::bots::stuck::HOP_FACE_RAD);
+        // Its hold goes on with FORWARD and no jump.
+        let next = unstick_replay(&mut bot, &me, &tactics, &tuning, 2_000).expect("the hold");
+        assert_eq!(next.keys & (key::FORWARD | key::JUMP), key::FORWARD, "{:#x}", next.keys);
+        // Two ticks for the same turn: it turns, then gives up with no key pressed.
+        let mut me = PlaceView { velocity: [0.0, 0.0], keys: 0, ..on_the_slab(53.0, toward, 0.0) };
+        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        bot.arm_hop(behind, 2, me.feet, super::UnstickKind::Floor);
+        for k in 0..3 {
+            match unstick_replay(&mut bot, &me, &tactics, &tuning, 3_000 + k * 50) {
+                Some(d) => {
+                    assert_eq!(d.keys, 0, "turning only: {:#x}", d.keys);
+                    me.yaw = kin::wrap(me.yaw + d.turn.0);
+                }
+                None => {
+                    assert!(bot.unstick.is_none());
+                    return;
+                }
+            }
+        }
+        panic!("a turn not done in its ticks presses nothing");
     }
 
     #[test]

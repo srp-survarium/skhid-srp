@@ -2568,6 +2568,12 @@ impl Motor {
         self.turn_fed(pose, yaw, pitch, (0.0, 0.0))
     }
 
+    /// [NV1] A tick of the view's turn toward `yaw`, the pitch kept, at the bots' own turn limits ([`Self::turn_toward`]): the
+    /// ladder's hop turning to its way before its jump.
+    pub(super) fn turn_to(&mut self, pose: &Pose, yaw: f32) -> (f32, f32) {
+        self.turn_toward(pose, yaw, pose.pitch)
+    }
+
     /// [`Self::turn_toward`] onto the aim, following its turn rate
     /// ([`Self::track`]).
     fn aim_toward(&mut self, pose: &Pose, yaw: f32, pitch: f32) -> (f32, f32) {

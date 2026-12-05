@@ -408,7 +408,7 @@ fn a_body_wedged_on_a_top_with_no_escape_hops_along_it() {
     for keys in &armed {
         assert_eq!(*keys, Some(key::FORWARD | key::JUMP), "a forward hop at each step: {notes:#?}");
     }
-    assert!(notes.iter().any(|n| n.starts_with("unstick: hop forward (keys 0x11): no escape had a floor under its way")), "{notes:#?}");
+    assert!(notes.iter().any(|n| n.starts_with("unstick: hop forward (keys 0x11) after a turn of +0 deg: no escape had a floor under its way")), "{notes:#?}");
     assert!(notes.iter().any(|n| n.contains(": Hop")), "the third catch is the hop's step: {notes:#?}");
 }
 
@@ -483,11 +483,10 @@ fn live_wedges_ladder_keys() {
                     tactics.drop_free_step(feet, reach)
                 );
             }
-            let way = super::unstick_step(stuck::HOP_KEYS, yaw);
             println!(
-                "    hop forward: zone free {}, lands {}",
-                tactics.zone_free_step(feet, feet + way * stuck::HOP_REACH_M, 0),
-                stuck::hop_lands(grid, feet, way)
+                "    hop: turned {:?} deg",
+                stuck::hop_way(grid, feet, yaw, |way| tactics.zone_free_step(feet, feet + way * stuck::HOP_REACH_M, 0))
+                    .map(|along| crate::v026g::bots::kin::wrap(along - yaw).to_degrees())
             );
         }
     }
