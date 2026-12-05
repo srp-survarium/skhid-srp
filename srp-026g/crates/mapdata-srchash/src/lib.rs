@@ -68,10 +68,10 @@ pub const MEMO_SITES: &[(&str, &[&str])] = &[
     ("walk.gait", &["walk_gait_job", "walk_gait_key", "WalkGaitOut", "GaitVerdict", "WalkGaitItem", "WalkGaitCtx", "Windows::of_floors", "Memo::run"]),
     // [incremental grids] The press sites (`narrow.rs`) of the jump links' pass and the risers: the scans at the body's cap, and
     // their fastest kit's flights.
-    ("press.scan", &["press_scan_job", "press_scan_key", "PressScanOut", "PressScanItem", "PressScanCtx", "WalkGrid::press_window", "Windows::of_floors", "Memo::run"]),
-    ("press.fast", &["press_fast_job", "press_fast_key", "PressFastOut", "PressFastItem", "PressFastCtx", "WalkGrid::press_window", "Windows::of_floors", "Memo::run"]),
+    ("press.scan", &["press_scan_job", "press_scan_key", "PressScanOut", "PressScanItem", "PressScanCtx", "WalkGrid::press_site_window", "Windows::of_floors", "Memo::run"]),
+    ("press.fast", &["press_fast_job", "press_fast_key", "PressFastOut", "PressFastItem", "PressFastCtx", "WalkGrid::press_site_window", "Windows::of_floors", "Memo::run"]),
     // [incremental grids] The window leads' pass (`narrow.rs`): each flown press's lead window flown between its neighbours.
-    ("window.leads", &["window_leads_job", "window_leads_key", "WindowLeadsOut", "WindowLeadsItem", "WindowLeadsCtx", "WalkGrid::press_window", "Windows::of_floors", "Memo::run"]),
+    ("window.leads", &["window_leads_job", "window_leads_key", "WindowLeadsOut", "WindowLeadsItem", "WindowLeadsCtx", "WalkGrid::press_site_window", "Windows::of_floors", "Memo::run"]),
 ];
 
 /// [incremental grids] The `WalkGrid` fields a memo site's job may read and still key only the `Body` fields its items name: what

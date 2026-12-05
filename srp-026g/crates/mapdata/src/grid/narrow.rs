@@ -963,7 +963,7 @@ fn press_req_feed(r: &PressReq, ids: &super::memo::StableIds, d: &mut crate::dig
 }
 
 /// [incremental grids] One job of the press scan site (`press.scan`): a request and the digest of the floors in its window
-/// ([`WalkGrid::press_window`]).
+/// ([`WalkGrid::press_site_window`]).
 #[derive(Clone, Debug)]
 pub(super) struct PressScanItem {
     req: PressReq,
@@ -1102,7 +1102,7 @@ fn press_fast_job(ctx: &PressFastCtx<'_>, item: &PressFastItem) -> PressFastOut 
 impl WalkGrid {
     /// [incremental grids] The digest of the floors a narrow job reads: the box of `cells` about its take-off's cell (its flights,
     /// their landings' floors and own tops: [`Self::rim_window_cells`]), grown to hold its top's cell and the cells about it.
-    fn press_window(&self, windows: &super::memo::Windows, a: NodeId, b: NodeId, cells: i64) -> u128 {
+    fn press_site_window(&self, windows: &super::memo::Windows, a: NodeId, b: NodeId, cells: i64) -> u128 {
         let nx = self.nx.max(1) as i64;
         let (ca, cb) = (self.cell_of[a as usize] as i64, self.cell_of[b as usize] as i64);
         let (ia, ka, ib, kb) = (ca % nx, ca / nx, cb % nx, cb / nx);
@@ -1121,7 +1121,7 @@ impl WalkGrid {
     ) -> Vec<super::rim::RimPress> {
         let on = memo.mode() != super::memo::Mode::Off;
         let windows = on.then(|| super::memo::Windows::of_floors(self));
-        let window = |r: &PressReq, cells: i64| windows.as_ref().map_or(0, |w| self.press_window(w, r.a, r.b, cells));
+        let window = |r: &PressReq, cells: i64| windows.as_ref().map_or(0, |w| self.press_site_window(w, r.a, r.b, cells));
         let body_cap = jump::WALK_CAP_MS;
         let reach_m = self.flight_reach_at(body_cap);
         let window_cells = self.rim_window_cells(reach_m);
@@ -1307,7 +1307,7 @@ impl WindowLeadsLink {
 const WINDOW_LEAD_BITS: u16 = 0b1_1111;
 
 /// [incremental grids] One job of the window leads site (`window.leads`): the link's parts, its mask's lead bits
-/// ([`WINDOW_LEAD_BITS`]) and the digest of the floors in its window ([`WalkGrid::press_window`]).
+/// ([`WINDOW_LEAD_BITS`]) and the digest of the floors in its window ([`WalkGrid::press_site_window`]).
 #[derive(Clone, Debug)]
 pub(super) struct WindowLeadsItem {
     link: WindowLeadsLink,
@@ -1396,7 +1396,7 @@ impl WalkGrid {
             .filter_map(|(i, l)| {
                 let (kind, lead) = Self::press_kind(l.press)?;
                 let mask = l.share.mask().filter(|m| m.lands(0))?;
-                let window = windows.as_ref().map_or(0, |w| self.press_window(w, l.from, l.to, window_cells));
+                let window = windows.as_ref().map_or(0, |w| self.press_site_window(w, l.from, l.to, window_cells));
                 Some((i, WindowLeadsItem { link: WindowLeadsLink::of(self, l, kind, lead), bits: mask.bits() & WINDOW_LEAD_BITS, window }))
             })
             .unzip();
