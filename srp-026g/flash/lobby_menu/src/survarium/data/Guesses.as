@@ -166,8 +166,11 @@ package survarium.data
       // item the inventory lacks: added).
       public function serverItem(value:Object) : void
       {
+         // one array when the base is the latest (no guess waits for an answer): the next answer
+         // finds the inventory unchanged, as the item is drawn already
+         var same:Boolean = this._base.inventory === this._latest.inventory;
          this._latest.inventory = merged(this._latest.inventory,value);
-         this._base.inventory = merged(this._base.inventory,value);
+         this._base.inventory = same ? this._latest.inventory : merged(this._base.inventory,value);
       }
 
       public function latest(part:int) : *

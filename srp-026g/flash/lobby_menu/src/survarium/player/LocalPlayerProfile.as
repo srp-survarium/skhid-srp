@@ -1057,20 +1057,45 @@ package survarium.player
       }
 
       // One item of the server's inventory again (update_inventory_item; the exe sends it for a
-      // modification chosen, lobby-prediction.md): kept for the guesses' next drawing. True when the
-      // root is to draw it itself (the list has the item); an item the list lacks is drawn with the
-      // whole inventory here.
-      public function fillInventoryItem(value:Object) : Boolean
+      // modification chosen, lobby-prediction.md): the server's state updated and the guesses laid
+      // over it, as for a whole inventory. The entry the root is to draw alone when what is shown
+      // differs from what was drawn in that item only (with a guess on it, the guess on top) and the
+      // list has it; else the whole inventory is drawn here and null returned.
+      public function fillInventoryItem(value:Object) : Object
       {
          this._guesses.serverItem(value);
-         // the next whole inventory is drawn whatever it holds
-         this._inventoryShown = null;
-         if(this._playerInventory.getInventoryItem(uint(value.id)) != null)
+         var items:Array = this._guesses.shown(Guesses.INVENTORY);
+         var alone:Object = items == null ? null : onlyChanged(items,this._inventoryShown,uint(value.id));
+         if(alone != null && this._playerInventory.getInventoryItem(uint(value.id)) != null)
          {
-            return true;
+            this._inventoryShown = items;
+            return alone;
          }
          this.drawParts(Guesses.INVENTORY,true);
-         return false;
+         return null;
+      }
+
+      // The entry of item `id` in `items` when `items` are `drawn` but for it (the same entries,
+      // in order, all others the same), else null.
+      private static function onlyChanged(items:Array, drawn:Array, id:uint) : Object
+      {
+         if(drawn == null || items.length != drawn.length)
+         {
+            return null;
+         }
+         var found:Object = null;
+         for(var i:int = 0; i < items.length; i++)
+         {
+            if(uint(items[i].id) == id && uint(drawn[i].id) == id)
+            {
+               found = items[i];
+            }
+            else if(items[i] !== drawn[i] && !Guesses.same(items[i],drawn[i]))
+            {
+               return null;
+            }
+         }
+         return found;
       }
 
       // The kit shown again: always for the server's kit, else only when what it wears changed
