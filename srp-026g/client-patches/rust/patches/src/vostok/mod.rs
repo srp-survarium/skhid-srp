@@ -111,6 +111,7 @@ pub mod material_effects;
 pub mod names;
 pub mod gun_cook;
 pub mod pickup;
+pub mod player_kit;
 pub mod profile_kit;
 pub mod use_prompt;
 pub mod use_scan;

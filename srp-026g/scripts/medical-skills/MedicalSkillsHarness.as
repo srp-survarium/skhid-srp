@@ -96,7 +96,7 @@ package {
    check(Info.pocketUnits(11,size.HALF)==3,"nonmedicine unchanged");
    // Bear Trap's trap and Toxic Smoke's grenade take 1.5 units (technical-skills.md, "Pocket units"):
    // a pocket of 1..5 holds 1,1,2,2,3 of either; without the skills its size.
-   var held:Function=function(category:int):String {var n:Array=[];for(var s:int=1;s<=5;s++) n.push(Info.pocketUnits(category,size.HALF,s));return n.join(",");};
+   var held:Function=function(category:int):String {var n:Array=[];for(var s:int=1;s<=5;s++){Info.pocketSize=s;n.push(Info.pocketUnits(category,size.HALF));}Info.pocketSize=3;return n.join(",");};
    Info.committedSkills([]);
    check(held(11)=="1,2,3,4,5" && held(24)=="1,2,3,4,5","traps and grenades without the skills");
    Info.committedSkills([{id:444,value:1},{id:441,value:1}]);

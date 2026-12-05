@@ -2866,3 +2866,4 @@ va	status	ref_021d	name
 0x00161160	reviewed		vostok::buffer_vector<stlp_std::pair<float, vostok::render::grass_patch *>>::push_back
 0x001611e0	reviewed		stlp_std::sort<stlp_std::pair<float, vostok::render::grass_patch *> *>
 0x00161460	reviewed		stlp_std::priv::__introsort_loop<stlp_std::pair<float, vostok::render::grass_patch *> *>
+0x0029e2c0	observed		survarium::lobby_menu::fill_victory_screen_player
