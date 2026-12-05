@@ -2163,7 +2163,7 @@ impl WalkGrid {
             (stats.rim.jumps_cut, stats.rim.jumps_kept) =
                 grid.cut_keeping_reach(&mut wide, cut, seeds, spawns, body.keep_last_resorts, false, !body.exits_flown);
             clock.lap("rim jumps' cut (reach)");
-            grid.fly_risers(&mut wide, world, &s, &mut stats.rim);
+            grid.fly_risers(&mut wide, world, &s, &mut stats.rim, memo);
             rim_unmade = unmade.into_iter().map(|(a, b)| (grid.position(a), grid.position(b))).collect();
         }
         clock.lap("risers");
@@ -2287,7 +2287,7 @@ impl WalkGrid {
         clock.lap("drop landings");
         // [window leads] Each flown jump press's window kept to the leads that land, before the narrow links are judged by it.
         if let Some(world) = world.filter(|_| gaps && body.window_leads_flown && !wide.off.is_empty()) {
-            stats.windows = grid.trim_windows(&mut wide, world, &s);
+            stats.windows = grid.trim_windows(&mut wide, world, &s, memo);
         }
         clock.lap("window leads");
         // [nav-pocket (b)] The jump links whose press lands at its exact point only, flown again: taught a usable press, or cut.

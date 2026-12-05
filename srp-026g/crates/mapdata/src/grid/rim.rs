@@ -364,7 +364,7 @@ impl WalkGrid {
     /// [A385 rule (d)] The floor a flight's `steps` up the riser to `b` lands on and stays on: `b` when its landing (as
     /// [`Self::rim_lands_on`]'s, the first step out of the jump on the ground) is over a floor of `b`'s level (within
     /// [`LAND_HEIGHT_M`]) in the feet's own cell, the body on the ground from there to its rest, and at rest on that level.
-    fn riser_lands_on(&self, steps: &[FlightStep], b: NodeId) -> Option<NodeId> {
+    pub(super) fn riser_lands_on(&self, steps: &[FlightStep], b: NodeId) -> Option<NodeId> {
         let level = self.height[b as usize];
         let onto = |feet: Vec3| self.floor_under(feet).filter(|&g| (self.height[g as usize] - level).abs() <= LAND_HEIGHT_M);
         if !steps.iter().any(|f| f.in_jump) {
@@ -1510,7 +1510,7 @@ impl WalkGrid {
 
     /// [A385 rule (d)] The risers' presses ([`Riser`]): every Walk link rising [`super::Body::walked_step`] or more, flown over the rim jumps' presses ([`Self::best_press`], landing on the
     /// riser's top, [`Self::riser_lands_on`]) into `wide.riser`, sorted; `stats` counts them.
-    pub(super) fn fly_risers(&self, wide: &mut Wide, world: &Collision, s: &Settings, stats: &mut RimStats) {
+    pub(super) fn fly_risers(&self, wide: &mut Wide, world: &Collision, s: &Settings, stats: &mut RimStats, memo: &mut Memo) {
         let walked = self.body.walked_step();
         let mut todo: Vec<(u32, u32, usize)> = Vec::new();
         for a in 0..self.height.len() {
@@ -1521,13 +1521,21 @@ impl WalkGrid {
                 }
             }
         }
-        let leads = gap_leads();
-        let kits = Kits { body: jump::WALK_CAP_MS, fastest: self.body.fastest_walk_cap };
-        let flown = super::controlled::parallel(&todo, |&(a, b, d)| {
-            let (di, dk) = DIRS[d];
-            let l = ((di * di + dk * dk) as f32).sqrt();
-            self.best_press(world, s, a, b, (di as f32 / l, dk as f32 / l), &leads, |st| self.riser_lands_on(st, b), kits, self.fall_ground())
-        });
+        // [incremental grids] [`Self::best_press`] at the gap leads of each riser, through the memo's press sites.
+        let ground = self.fall_ground();
+        let reqs: Vec<super::narrow::PressReq> = todo
+            .iter()
+            .map(|&(a, b, d)| super::narrow::PressReq {
+                a,
+                b,
+                way: rim_way(d),
+                presses: super::narrow::PressSet::GapLeads,
+                aim: Aim::STRAIGHT,
+                ground,
+                lands: super::narrow::PressLands::Riser,
+            })
+            .collect();
+        let flown = self.best_presses_memo(world, s, &reqs, memo);
         stats.risers += todo.len();
         for (&(a, b, _), p) in todo.iter().zip(&flown) {
             stats.flights += p.flights;
