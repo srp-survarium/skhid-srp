@@ -2926,7 +2926,7 @@ mod tests {
         // faces' tree splits at the median of its faces' centres, so the windows' faces keep their order: a face added or taken
         // away moves the faces across the splits, the order a window offers them in, and that is in its key (ties keep the
         // earlier face).
-        let mut far = tris.clone();
+        let mut far = tris[..tris.len() - 2].to_vec();
         quad(&mut far, Vec3::new(60.0, 0.0, 0.0), Vec3::new(60.0, 3.0, 0.0), Vec3::new(60.0, 3.0, 6.0), Vec3::new(60.0, 0.0, 6.0));
         let st = same(&far, b, "a post far away grown taller");
         assert_eq!(misses(&st), 0, "a post far away grown taller: every job taken: {st:?}");
