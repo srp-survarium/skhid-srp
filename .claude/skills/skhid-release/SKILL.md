@@ -381,7 +381,10 @@ full build's, byte for byte. `release/build-bot-maps` does this by itself:
   data's fastest bot crossing a 1 % step) runs again only the jobs that read
   it (the `.fast` sites, `walk.gait`); a grid rule change runs only
   the sites whose source it reaches. The passes outside the memo sites run in
-  every build.
+  every build. Measured on level_08/day_4 (4 cores, a busy PC, 2026-12-05):
+  a full build 4,314 s; after a fastest-cap-only change through the memo
+  (`verify=0.02`) 1,186 s, its files byte-identical to the full build's; with
+  nothing changed 687 s (the passes with no memo site).
 - **Verify:** the read-back of every built file by a second store stays (step
   3 of the script); a `VERIFY FAILED at site ...` panic fails the map (a key
   that misses an input): build again with `SRP_GRID_MEMO=off` and report it.
