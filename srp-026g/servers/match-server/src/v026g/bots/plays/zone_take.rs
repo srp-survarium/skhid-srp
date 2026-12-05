@@ -388,6 +388,77 @@ pub fn decide(cx: &Ctx, at: Vec3, every: bool) -> Result<Plan, &'static str> {
     }
 }
 
+/// [OB2 pit entry] How far across from a take's entry a floor joined to it by walks ([`begins_from`]) begins the take, m: a
+/// route to the entry ends within the motor's arrive radius ([`crate::v026g::bots::motor::ARRIVE_M`], 0.6 m) of it, and a
+/// floor's centre lies up to two cells off the feet on it.
+pub const BEGIN_WALKED_M: f32 = crate::v026g::bots::motor::ARRIVE_M + 2.0 * mapdata::CELL;
+
+/// [OB2 pit entry] Whether a body with its feet at `feet` begins a take whose way starts at `entry`: its floor (the nearest,
+/// [`mapdata::WalkGrid::locate`]) is the entry, or joined to it by Walk links walked both ways ([`walked_both_ways`]) over
+/// floors within [`BEGIN_WALKED_M`] across of it. Near the entry across is not enough: the take walks by keys with no route,
+/// and a body beside the entry over a rail or a ledge (a floor joined to the entry's only by jumps or drops) walks the keys
+/// into the rail and stalls there. Such a body walks on by a route to the entry first (collect's `State::Fetch`), which ends
+/// on floors joined to it.
+pub fn begins_from(grid: &mapdata::WalkGrid, feet: Vec3, entry: NodeId) -> bool {
+    let Some(here) = grid.locate(feet, 1.5) else {
+        return false;
+    };
+    if here == entry {
+        return true;
+    }
+    let at = grid.position(entry);
+    if grid.position(here).distance_xz(at) > BEGIN_WALKED_M {
+        return false;
+    }
+    // The floors joined to the entry by walks within the radius (a few dozen at most).
+    let mut seen = vec![entry];
+    let mut open = vec![entry];
+    while let Some(a) = open.pop() {
+        for (b, _) in grid.links(a) {
+            if seen.contains(&b) || grid.position(b).distance_xz(at) > BEGIN_WALKED_M || !walked_both_ways(grid, a, b) {
+                continue;
+            }
+            if b == here {
+                return true;
+            }
+            seen.push(b);
+            open.push(b);
+        }
+    }
+    false
+}
+
+/// Whether the straight walk makes the Walk link `a` -> `b` and back: both ways a Walk link any gait walks
+/// ([`mapdata::WalkGrid::link_gait`] `WalkGait::Any`: no step up the walked step's height, no riser's press, not crouched
+/// only), which the grid plans and the client's walk tick walks (not [`mapdata::WalkGrid::walk_marked`]).
+pub fn walked_both_ways(grid: &mapdata::WalkGrid, a: NodeId, b: NodeId) -> bool {
+    let walked = |from: NodeId, to: NodeId| {
+        grid.link_gait(from, to) == Some(mapdata::grid::WalkGait::Any) && grid.plans(from, to) && !grid.walk_marked(from, to)
+    };
+    walked(a, b) && walked(b, a)
+}
+
+/// [OB2 pit entry] The event line of a fetch at its entry `entry` (across) whose body is not on the entry's floor nor one joined
+/// to it by walks ([`begins_from`]): the take is not begun, the fetch routes on to the entry. Once a bot, entry and floor
+/// (`Lines` keyed), not once a tick.
+pub fn not_begun(cx: &Ctx, at: Vec3, entry: NodeId) {
+    let grid = &cx.tactics.world.grid;
+    let here = grid.locate(cx.me.feet, 1.5);
+    let key = (u64::from(entry) << 32) | u64::from(here.unwrap_or(u32::MAX));
+    let floor = here.map_or("none".to_string(), |h| nav_log::at(grid.position(h)));
+    cx.lines.push(
+        Kind::ZoneTake,
+        Some(key),
+        format!(
+            "{PREFIX}zone take battery at {}: not begun: feet {}, floor {floor}, entry {} {:.2} m across: not the entry's floor nor one joined to it by walks, routing to the entry",
+            nav_log::at(at),
+            nav_log::at(cx.me.feet),
+            nav_log::at(grid.position(entry)),
+            cx.me.feet.distance_xz(grid.position(entry))
+        ),
+    );
+}
+
 /// The event line of a walk to a take's entry given up (`collect::State::Fetch`): the verdict now, `why` (the decision's own line
 /// says what it forecast, unless the same one was written before).
 pub fn fetch_ended(cx: &Ctx, at: Vec3, why: &str) {
@@ -724,5 +795,244 @@ mod tests {
         }
         eprintln!("fruit batteries asked {in_cloud}, taken {taken}");
         assert!(in_cloud > 0, "batteries under the fruit cloud");
+    }
+
+    /// [OB2 pit entry] A take begins from its entry's floor or a floor joined to it by walks within [`BEGIN_WALKED_M`], not from
+    /// a floor beside it across a wall (no Walk link): the 40 x 40 m field walled along x = 20 (`body::tests::walled`), the entry
+    /// just east of the wall.
+    #[test]
+    fn a_take_begins_from_the_entry_floor_not_across_a_wall() {
+        let grid = crate::v026g::bots::body::tests::walled();
+        // The floors of the row at z 10.1 (the wall's clearance keeps them off it): the nearest east of it is the entry, the
+        // nearest west of it the floor across.
+        let row: Vec<NodeId> = grid.floors_in([0.0, 10.0, 40.0, 10.2]).collect();
+        let x = |n: NodeId| grid.position(n).x;
+        let entry = row.iter().copied().filter(|&n| x(n) > 20.0).min_by(|&a, &b| x(a).total_cmp(&x(b))).expect("the entry's floor");
+        let across = row.iter().copied().filter(|&n| x(n) < 20.0).max_by(|&a, &b| x(a).total_cmp(&x(b))).expect("a floor across");
+        let at = |x: f32| grid.locate(Vec3::new(x, 0.0, grid.position(entry).z), 0.2).expect("a floor");
+        // Across the wall, under 1.5 m off: no Walk link to the entry, not begun (old rule: within 1.5 m across, begun).
+        assert!(grid.position(across).distance_xz(grid.position(entry)) < 1.5, "{:?} {:?}", grid.position(across), grid.position(entry));
+        assert!(!grid.links(across).any(|(b, _)| b == entry), "no link across the wall");
+        assert!(!begins_from(&grid, grid.position(across), entry), "across the wall");
+        // On the entry, and on the next floor east of it (a plain Walk both ways): begun.
+        assert!(begins_from(&grid, grid.position(entry), entry), "on the entry");
+        let next = at(x(entry) + grid.cell_size());
+        assert!(walked_both_ways(&grid, next, entry));
+        assert!(begins_from(&grid, grid.position(next), entry), "a floor walked to it");
+        // A few floors on, within the route's arrival: begun; past it (still within the fetch's 1.5 m): routed on to the entry.
+        assert!(begins_from(&grid, grid.position(at(x(entry) + 3.0 * grid.cell_size())), entry), "three floors off");
+        assert!(!begins_from(&grid, grid.position(at(x(entry) + 5.0 * grid.cell_size())), entry), "five floors off");
+    }
+
+    /// [OB2] The tactics of the real map `project` as a match has them: the bench's grid (its cache, `SRP_BENCH_GRID_CACHE`),
+    /// the default tuning's marking, the map's anomaly cores attached at `energy`.
+    fn real_tactics(dir: &std::path::Path, project: &str, energy: f32) -> Tactics {
+        let t = crate::v026g::bots::tuning::Tuning::default();
+        let bytes = std::fs::read(dir.join(mapdata::format::file_name(project))).unwrap();
+        let map_file = {
+            let mut digest = mapdata::digest::Digest::new();
+            digest.bytes(&bytes);
+            digest.finish()
+        };
+        let map = mapdata::MapData::from_bytes(&bytes).unwrap();
+        let extras = mapdata::GridExtras {
+            wall_clearance: t.needs_wall_clearance(),
+            open_sides: t.needs_open_sides(),
+            pull_hold: None,
+            pull_walk: true,
+            walker_shapes: true,
+        };
+        let world = Arc::new(crate::v026g::bots::tests::grid_cache::world(map, map_file, mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras));
+        let mut tactics = Tactics::new(world.clone(), crate::v026g::bots::hazards::Marking::of(&t.hazard));
+        let mut anomalies = crate::v026g::bots::anomalies::Anomalies::new(&world.map, 0);
+        anomalies.advance(1_000);
+        for core in 0..world.map.anomalies.len() {
+            anomalies.set_energy(core, energy);
+        }
+        tactics.hazards.attach(anomalies);
+        tactics
+    }
+
+    /// [OB2 pit entry] The floors within the old begin rule's reach of `entry` (1.5 m across, 1.5 m up or down) and, of them,
+    /// the ones joined to it by walks within that reach ([`walked_both_ways`]); the others are cut off (a rail, a ledge, a wall).
+    fn old_disc(grid: &mapdata::WalkGrid, entry: NodeId) -> (Vec<NodeId>, std::collections::HashSet<NodeId>) {
+        const REACH_M: f32 = 1.5;
+        let e = grid.position(entry);
+        let old = |f: NodeId| {
+            let p = grid.position(f);
+            p.distance_xz(e) <= REACH_M && (p.y - e.y).abs() < 1.5
+        };
+        let disc: Vec<NodeId> = grid.floors_in([e.x - REACH_M, e.z - REACH_M, e.x + REACH_M, e.z + REACH_M]).filter(|&f| old(f)).collect();
+        let mut walked = std::collections::HashSet::from([entry]);
+        let mut open = vec![entry];
+        while let Some(a) = open.pop() {
+            for (b, _) in grid.links(a) {
+                if old(b) && !walked.contains(&b) && walked_both_ways(grid, a, b) {
+                    walked.insert(b);
+                    open.push(b);
+                }
+            }
+        }
+        (disc, walked)
+    }
+
+    /// [OB2 pit entry] level_02's batteries in the fruit cloud's zones that switch (the only offered map with them), each side:
+    /// where the planned way's entry ([`decide`]) has a floor within the old rule's reach cut off from it (a rail between), a
+    /// body on the nearest such floor is not begun and fetches on by a route to the entry (not the take's straight walk); on
+    /// the entry's floor it begins at once. (School's pit stair beside the corridor, (0.45, 16.3, 140.7) by (1.6, 16.7, 140.0),
+    /// is such an entry under #3250's way rule; on this base the entries by (4.0, 16.5, 105.7) are.) Prints each case.
+    /// `SRP_MAPDATA_DIR=<maps> SRP_GAME_DATA=<db> SRP_BENCH_GRID_CACHE=<cache> SRP_BENCH_GRID_MEMO=use cargo test -p match-server
+    /// --release rail_side -- --ignored --nocapture` (the grids of the bench's cache).
+    #[test]
+    #[ignore = "needs SRP_MAPDATA_DIR, SRP_GAME_DATA and the bench's grid cache"]
+    fn a_rail_side_body_routes_to_the_entry_before_the_take_begins() {
+        use crate::v026g::bots::plays::collect::{State, step as collect_step};
+        use crate::v026g::bots::plays::{Go, PlayKind};
+        use crate::v026g::bots::rng::Rng;
+        use crate::v026g::bots::view::BatteryState;
+        let Some(dir) = crate::v026g::bots::tests::real_maps::dir() else {
+            eprintln!("skipping: SRP_MAPDATA_DIR is not set");
+            return;
+        };
+        let (mut asked, mut checked) = (0, 0);
+        for team in [0u8, 1] {
+            let mut s = Scenario::field(Mode::Batteries);
+            s.tuning = crate::v026g::bots::tuning::Tuning::default();
+            // The view's battery is where the bot knows it to be (no team knowledge kept here).
+            s.tuning.cheats.batteries = true;
+            s.tactics = real_tactics(&dir, "level_02/day_2", 0.0);
+            s.side = Some(i32::from(team));
+            let spawn = s.tactics.world.map.spawns.iter().find(|p| p.team == i32::from(team)).unwrap().position;
+            let spawners: Vec<Vec3> = s.tactics.world.map.battery_spawners.iter().map(|b| b.item).collect();
+            for &battery in &spawners {
+                // The battery alone in the view (the field's own are not this map's): `TargetRef::Battery(0)`.
+                s.view.batteries.clear();
+                s.battery(BatteryState::Free(battery));
+                s.bot(0, team, spawn);
+                if !in_core(&s.cx(0), battery) {
+                    continue;
+                }
+                asked += 1;
+                let target = TargetRef::Battery(0);
+                s.current = Some((PlayKind::Collect, target, s.view.clock));
+                let plan = match decide(&s.cx(0), battery, true) {
+                    Ok(plan) => plan,
+                    Err(why) => {
+                        eprintln!("team {team} battery {battery:?}: refused: {why}");
+                        continue;
+                    }
+                };
+                let grid = &s.tactics.world.grid;
+                let entry_node = plan.way[0];
+                let entry = grid.position(entry_node);
+                let (disc, walked) = old_disc(grid, entry_node);
+                let Some(cut) = disc.iter().copied().filter(|f| !walked.contains(f)).min_by(|&a, &b| {
+                    grid.position(a).distance_xz(entry).total_cmp(&grid.position(b).distance_xz(entry))
+                }) else {
+                    eprintln!("team {team} battery {battery:?}: entry {entry:?}: no floor cut off within reach");
+                    continue;
+                };
+                checked += 1;
+                let feet = grid.position(cut);
+                eprintln!("team {team} battery {battery:?}: entry {entry:?}, cut-off floor {feet:?} {:.2} m across", feet.distance_xz(entry));
+                assert!(!begins_from(grid, feet, entry_node), "team {team}: the cut-off floor is not joined to the entry");
+                // From the cut-off floor: still fetching, by a route to the entry (not the take's straight walk).
+                s.bot(0, team, feet);
+                let mut rng = Rng::new(1);
+                let mut state = State::Fetch;
+                {
+                    let cx = s.cx(0);
+                    let got = collect_step(&mut state, target, &cx, &mut rng);
+                    let lines: Vec<String> = cx.lines.take().into_iter().map(|(_, _, t)| t).collect();
+                    for text in &lines {
+                        eprintln!("    {text}");
+                    }
+                    assert!(matches!(state, State::Fetch), "team {team}: {state:?}");
+                    let Step::Continue(intent) = got else { panic!("team {team}: {got:?}") };
+                    assert!(!intent.straight, "team {team}: {intent:?}");
+                    assert!(matches!(intent.go, Go::To { at, .. } if at.distance_xz(entry) < 0.01), "team {team}: {intent:?}");
+                    assert!(lines.iter().any(|t| t.contains("not begun")), "team {team}: {lines:?}");
+                    assert!(cx.can_go(entry), "team {team}: a route to the entry");
+                }
+                // On the entry's floor: begun at once.
+                s.bot(0, team, entry);
+                let mut state = State::Fetch;
+                let cx = s.cx(0);
+                let got = collect_step(&mut state, target, &cx, &mut rng);
+                for (_, _, text) in cx.lines.take() {
+                    eprintln!("    {text}");
+                }
+                assert!(matches!(state, State::ZoneTake(_)), "team {team}: {state:?} {got:?}");
+            }
+        }
+        eprintln!("batteries x sides in a switching core's zones {asked}, with a cut-off floor by the entry {checked}");
+        assert!(checked > 0, "an entry with a floor cut off within reach");
+    }
+
+    /// [OB2 pit entry] The census on the 16 offered maps (each level's day_2 and day_4): every battery spawner whose stand lies
+    /// in an energy core's zones that switch, both sides, the way in's entry ([`switch_take::way_in`]); round it the floors the
+    /// old begin rule took a take from (within the fetch's 1.5 m across and 1.5 m up or down), of them the ones the new rule
+    /// begins from ([`begins_from`]), the ones it routes on from that walk to the entry inside that disc (walked both ways), and
+    /// the cut-off ones: no such walk to the entry inside the disc (a rail, a ledge, a wall between). An entry with a cut-off
+    /// floor is one reached only across a rail from there. Same command as
+    /// [`a_rail_side_body_routes_to_the_entry_before_the_take_begins`] with `entries_across_a_rail`.
+    #[test]
+    #[ignore = "a measurement; needs SRP_MAPDATA_DIR, SRP_GAME_DATA and the bench's grid cache"]
+    fn entries_across_a_rail_on_the_offered_maps() {
+        let Some(dir) = crate::v026g::bots::tests::real_maps::dir() else {
+            eprintln!("skipping: SRP_MAPDATA_DIR is not set");
+            return;
+        };
+        let (mut all_entries, mut all_cut) = (0, 0);
+        for level in 1..=8 {
+            for day in [2, 4] {
+                let project = format!("level_{level:02}/day_{day}");
+                let tactics = real_tactics(&dir, &project, 0.0);
+                let grid = &tactics.world.grid;
+                let mut entries = std::collections::BTreeSet::new();
+                for spawner in &tactics.world.map.battery_spawners {
+                    let Some(stand) = tactics.stand_to_take(spawner.item).and_then(|s| grid.locate(s, 3.0)) else {
+                        continue;
+                    };
+                    let Some(core) = switch_take::core_of(&tactics, stand) else {
+                        continue;
+                    };
+                    for side in [0, 1] {
+                        if let Some(way) = switch_take::way_in(&tactics, core, side, stand, switch_take::WAY_WITHIN_M) {
+                            entries.insert(way[0]);
+                        }
+                    }
+                }
+                let (mut cut_entries, mut old_n, mut new_n, mut routed_n, mut cut_n) = (0, 0, 0, 0, 0);
+                for &entry in &entries {
+                    let e = grid.position(entry);
+                    let (disc, walked) = old_disc(grid, entry);
+                    let cut: Vec<NodeId> = disc.iter().copied().filter(|f| !walked.contains(f)).collect();
+                    let begins = disc.iter().filter(|&&f| begins_from(grid, grid.position(f), entry)).count();
+                    old_n += disc.len();
+                    new_n += begins;
+                    routed_n += disc.iter().filter(|&&f| walked.contains(&f) && !begins_from(grid, grid.position(f), entry)).count();
+                    cut_n += cut.len();
+                    if !cut.is_empty() {
+                        cut_entries += 1;
+                        let nearest = cut.iter().map(|&f| grid.position(f).distance_xz(e)).fold(f32::INFINITY, f32::min);
+                        let cut_begun = cut.iter().filter(|&&f| begins_from(grid, grid.position(f), entry)).count();
+                        println!(
+                            "  {project} entry {}: {} floors in the old rule's disc, {} cut off (nearest {nearest:.2} m across), of them begun by the new rule {cut_begun}",
+                            nav_log::at(e),
+                            disc.len(),
+                            cut.len()
+                        );
+                    }
+                }
+                println!(
+                    "MAP {project}: entries {}, reached across a rail (a cut-off floor in the old disc) {cut_entries}; floors in the old disc {old_n}: begun now {new_n}, routed on {routed_n}, cut off {cut_n}",
+                    entries.len()
+                );
+                all_entries += entries.len();
+                all_cut += cut_entries;
+            }
+        }
+        println!("ALL MAPS: entries {all_entries}, reached across a rail {all_cut}");
     }
 }

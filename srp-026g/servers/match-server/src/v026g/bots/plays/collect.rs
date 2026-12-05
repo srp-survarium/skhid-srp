@@ -2905,10 +2905,15 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                                 return Step::Failed("no way to it");
                             }
                         };
-                        let entry = cx.tactics.world.grid.position(plan.way[0]);
+                        let grid = &cx.tactics.world.grid;
+                        let entry = grid.position(plan.way[0]);
                         if cx.me.feet.distance_xz(entry) <= num("reach_m") && (cx.me.feet.y - entry.y).abs() < 1.5 {
-                            *state = State::ZoneTake(super::zone_take::Take::begin(cx, at, plan));
-                            return step(state, target, cx, rng);
+                            // [OB2 pit entry] Begun only from the entry's floor or one joined to it by walks (`zone_take::begins_from`); else routed on.
+                            if super::zone_take::begins_from(grid, cx.me.feet, plan.way[0]) {
+                                *state = State::ZoneTake(super::zone_take::Take::begin(cx, at, plan));
+                                return step(state, target, cx, rng);
+                            }
+                            super::zone_take::not_begun(cx, at, plan.way[0]);
                         }
                         if !cx.can_go(entry) {
                             super::zone_take::fetch_ended(cx, at, "no way to the entry (Ctx::can_go)");
