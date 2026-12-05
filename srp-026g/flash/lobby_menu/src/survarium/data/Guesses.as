@@ -104,6 +104,46 @@ package survarium.data
          return _nextId++;
       }
 
+      // Whether `value` (the exe's, as it hands the movie the server's state: plain objects,
+      // arrays and numbers or strings) holds what `before` held: every field of `value` the same in
+      // `before`, arrays of the same length. Fields the movie added to `before` while drawing it
+      // (a modifier's textValue) are not compared.
+      public static function same(value:*, before:*) : Boolean
+      {
+         if(value is Array)
+         {
+            var list:Array = before as Array;
+            if(list == null || list.length != (value as Array).length)
+            {
+               return false;
+            }
+            for(var i:int = 0; i < list.length; i++)
+            {
+               if(!same(value[i],list[i]))
+               {
+                  return false;
+               }
+            }
+            return true;
+         }
+         if(value != null && typeof value == "object")
+         {
+            if(before == null || typeof before != "object")
+            {
+               return false;
+            }
+            for(var key:String in value)
+            {
+               if(!same(value[key],before[key]))
+               {
+                  return false;
+               }
+            }
+            return true;
+         }
+         return value === before;
+      }
+
       // The server's kit, inventory or silver (`part`): the parts to draw again.
       public function server(part:int, value:*) : int
       {

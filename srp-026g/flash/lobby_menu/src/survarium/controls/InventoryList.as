@@ -28,6 +28,7 @@ package survarium.controls
    import scaleform.gfx.MouseEventEx;
    import scaleform.gfx.TextFieldEx;
    import survarium.data.BonusOrder;
+   import survarium.data.Guesses;
    import survarium.data.Relocation;
    import survarium.Util;
    import survarium.constants.ItemRank;
@@ -84,6 +85,9 @@ package survarium.controls
       private var _shopItems:Array;
       
       private var _inventoryItemsDict:Dictionary;
+
+      // The entry each item was last brought up to date from (setupInventoryData), by item id.
+      private var _entries:Object = {};
       
       private var _dragListener:Function;
       
@@ -1144,6 +1148,8 @@ package survarium.controls
       public function updateInventoryItem(itemData:Object) : void
       {
          var item:ItemData = this.getInventoryItem(itemData.id);
+         // changed by this entry alone: the next whole inventory brings it up to date again
+         delete this._entries[itemData.id];
          trace("updateInventoryItem::",item,this._ignoreNextAttach,(item) ? item.name : "no_item",itemData.id,itemData.upgrades,"cond::",itemData.condition_or_stack,"modifiers::",itemData.modifiers,"attached::",itemData.is_attached_to,itemData.equipped);
          if(!itemData)
          {
@@ -1343,6 +1349,7 @@ package survarium.controls
          }
          _ammoItems = new Array();
          var tempDictionary:Dictionary = new Dictionary(true);
+         var entries:Object = {};
          var foundSold:Boolean = false;
          var l:uint = this._inventoryItems.length;
          for(var i:uint = 0; i < l; i++)
@@ -1361,8 +1368,14 @@ package survarium.controls
             else
             {
                item = this.getInventoryItem(itemId);
-               this.updateItem(item,itemData);
+               // An item whose entry is the one it was drawn from keeps its texts: a whole
+               // inventory comes after an action that changed one item (or none).
+               if(!Guesses.same(itemData,this._entries[itemId]))
+               {
+                  this.updateItem(item,itemData);
+               }
             }
+            entries[itemId] = itemData;
             item.descriptor = ItemPlace.INVENTORY;
             item.modifierUpgraded = itemData.rerolled_modifier;
             item.value = itemData.condition_or_stack;
@@ -1413,6 +1426,7 @@ package survarium.controls
          }
          _cardItem = null;
          _inventoryItemsDict = tempDictionary;
+         _entries = entries;
          var pp:ILocalPlayerProfile = parent["player_profile"];
          pp.handleUnresolvedItems();
          pp.fillEquippedItems();
