@@ -44,13 +44,13 @@ const MATCH_2_ONLY: [Logged; 3] = [
     (FailedKind::Walk, [43.9, 30.5, 118.4], [43.6, 30.9, 118.1], [14, 6]),
 ];
 
-/// The grid's own link that the log's line names: of its kind (a jump: Jump or GapJump; a walk: Walk), [`FailedLink::same`] as
-/// the printed ends, the nearest; its ends are the floors' places, as the drive tells a failure.
+/// The grid's own link that the log's line names: of its kind, [`FailedLink::same`] as the printed ends, the nearest; its ends
+/// are the floors' places, as the drive tells a failure. A failed jump is any route link the motor presses or leaves a floor by
+/// (a Jump, a GapJump, a GapDrop: the 49.9 / 165.4 link is a GapDrop, `plan/nv4-queries.md`); a failed walk is a Walk.
 fn grid_link(grid: &mapdata::WalkGrid, (kind, from, to, _): &Logged) -> Option<FailedLink> {
     let printed = FailedLink { kind: *kind, take_off: Vec3::from_array(*from), landing: Vec3::from_array(*to) };
     let wanted = |k: mapdata::LinkKind| match kind {
-        FailedKind::Jump => matches!(k, mapdata::LinkKind::Jump | mapdata::LinkKind::GapJump),
-        FailedKind::Drop => matches!(k, mapdata::LinkKind::Drop | mapdata::LinkKind::GapDrop),
+        FailedKind::Jump | FailedKind::Drop => k != mapdata::LinkKind::Walk,
         FailedKind::Walk => k == mapdata::LinkKind::Walk,
     };
     let t = printed.take_off;
