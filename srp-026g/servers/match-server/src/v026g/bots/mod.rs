@@ -3011,7 +3011,7 @@ impl Bots {
             };
             let keys = stuck::unstick_keys(recovery, ledge.is_some(), escape, hop.is_some());
             if let Some((along, yaw)) = hop.zip(yaw) {
-                bot.stuck.hopped(time, feet);
+                // The hop's press is told (and `Stuck::hopped`) by the replay, once it goes out (`drive::unstick_replay_at`).
                 bot.note(
                     &mut notes,
                     time,

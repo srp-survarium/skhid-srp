@@ -5336,6 +5336,19 @@ fn unstick_replay_at(
             || bot.reckoned_kept.is_some_and(|kept| kept.airborne()))
     {
         if turn_ticks == 0 {
+            bot.nav_log.push(
+                super::nav_log::Kind::Jump,
+                time,
+                format!(
+                    "{}unstick: hop along {:.0} deg given up with no key: {} at ({:.2}, {:.2}, {:.2})",
+                    super::nav_log::PREFIX,
+                    yaw.to_degrees(),
+                    if kin::wrap(yaw - me.yaw).abs() > super::stuck::HOP_FACE_RAD { "not faced in its ticks" } else { "off the ground" },
+                    me.feet.x,
+                    me.feet.y,
+                    me.feet.z
+                ),
+            );
             bot.unstick = None;
             return None;
         }
@@ -5344,6 +5357,23 @@ fn unstick_replay_at(
         let turn = bot.motor.turn_to(&pose, yaw);
         bot.reflex.skipped_tick(time);
         return Some(Decision { keys: 0, turn });
+    }
+    // [NV1] The hop goes out this tick: the spot's hop is made (a world off the spot after it tells it freed the body).
+    if let super::UnstickPress::Facing { yaw, turn_ticks } = unstick.press {
+        bot.stuck.hopped(time, unstick.start);
+        bot.nav_log.push(
+            super::nav_log::Kind::Jump,
+            time,
+            format!(
+                "{}unstick: hop pressed along {:.0} deg ({} turn ticks left) at ({:.2}, {:.2}, {:.2})",
+                super::nav_log::PREFIX,
+                yaw.to_degrees(),
+                turn_ticks,
+                me.feet.x,
+                me.feet.y,
+                me.feet.z
+            ),
+        );
     }
     bot.unstick = (unstick.ticks > 1).then_some(super::Unstick {
         keys: unstick.keys & !key::JUMP,
