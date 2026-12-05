@@ -1,4 +1,4 @@
-//! Patch 293: the one count of world loads that the homes of side state read
+//! Patch 295: the one count of world loads that the homes of side state read
 //! (`vostok::side`, docs/notes/side-state.md). Its hook is the first of
 //! game_world_core::deserialize's entry chain, so every handler after it, and every load hook
 //! the load reaches, sees the new load's generation.

@@ -351,7 +351,7 @@ because it only grows. Patches that rebind ids give up that property without say
 
 ### The proposal: one home per class, and one owner of the loads
 
-**One owner of the loads, and no load hooks in patches (built: patch 293, `vostok::side`).**
+**One owner of the loads, and no load hooks in patches (built: patch 295, `vostok::side`).**
 - One count of loads is bumped at 0x2D2770's entry, as the first handler of `sync.world_load`'s
   chain (`side::world_load_began`). It keeps two numbers:
   - every load;
