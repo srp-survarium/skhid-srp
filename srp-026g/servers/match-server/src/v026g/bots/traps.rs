@@ -1130,7 +1130,18 @@ pub(super) fn camper_tick(
         let asked = match nearest_home(line.at) {
             Some(home) => {
                 let mut slice = super::tactics::ROUTE_ALL_MATCH_SLICE;
-                way_in_ask(tactics, home, line.at, &j, &mut slice)
+                #[cfg(test)]
+                let cpu = super::cpu_time::thread();
+                let asked = way_in_ask(tactics, home, line.at, &j, &mut slice);
+                // [Rudnya perch] A pass of a search (floors popped): its cost, for the bench's camper line.
+                #[cfg(test)]
+                if slice < super::tactics::ROUTE_ALL_MATCH_SLICE {
+                    let us = u64::try_from(super::cpu_time::thread().saturating_sub(cpu).as_micros()).unwrap_or(u64::MAX);
+                    camper::count(team, camper::WAY_IN_ASKS);
+                    camper::add(team, camper::WAY_IN_ASK_US, us);
+                    camper::max(team, camper::WAY_IN_ASK_MAX_US, us);
+                }
+                asked
             }
             None => Some((Err(NoWayIn::NoFloor), None)),
         };
@@ -1139,6 +1150,8 @@ pub(super) fn camper_tick(
         };
         // [Rudnya perch] A search that took more than one pass: how many, and its floors.
         if let Some((asks, popped)) = searched.filter(|&(asks, _)| asks > 1) {
+            camper::count(team, camper::WAY_IN_SLICED);
+            camper::add(team, camper::WAY_IN_SLICES, u64::from(asks));
             said.push(format!("team {team}: {kind:?} {}'s way in searched over {asks} passes, {popped} floors", line.id));
         }
         match way_in {
@@ -1304,13 +1317,22 @@ pub mod camper {
     pub const KEPT: usize = 30;
     pub const PASS_WISHED: usize = 31;
     pub const PASS_PLANNED: usize = 32;
-    pub const N: usize = 33;
+    /// [Rudnya perch] The places' way-in searches (`way_in_ask`): the passes that popped floors, their thread CPU in all and the
+    /// most in one pass (µs, the bench's clock; 0 in the server); the searches that ended after more than one pass, and their
+    /// passes.
+    pub const WAY_IN_ASKS: usize = 33;
+    pub const WAY_IN_ASK_US: usize = 34;
+    pub const WAY_IN_ASK_MAX_US: usize = 35;
+    pub const WAY_IN_SLICED: usize = 36;
+    pub const WAY_IN_SLICES: usize = 37;
+    pub const N: usize = 38;
     pub const NAMES: [&str; N] = [
         "noted_job", "noted_battery", "dropped", "no_way", "no_placer_ticks", "sent", "gave_up", "placed",
         "gave_up_dead", "gave_up_not_playing", "gave_up_far", "gave_up_at", "think_walking", "think_gate", "think_no_look",
         "think_no_spot", "think_waited", "think_planned", "think_planned_else", "think_job_over", "seen_camper_crouched",
         "seen_camper_standing", "seen_other_crouched", "seen_other_standing", "trap_gone", "no_way_no_floor", "no_way_no_route",
-        "no_way_too_short", "no_way_in_spawn", "no_way_all_seen", "kept", "pass_wished", "pass_planned",
+        "no_way_too_short", "no_way_in_spawn", "no_way_all_seen", "kept", "pass_wished", "pass_planned", "way_in_asks",
+        "way_in_ask_us", "way_in_ask_max_us", "way_in_sliced", "way_in_slices",
     ];
     static TEAM: [[AtomicU64; N]; 2] = [const { [const { AtomicU64::new(0) }; N] }; 2];
     /// The gate's refusals of a sent bot at its point, in `gates::of` order from Play on.
@@ -1333,6 +1355,16 @@ pub mod camper {
             all[usize::from(team & 1)][kind] += 1;
             cell.set(all);
         });
+    }
+
+    /// Adds `v` to the team's counter `kind`.
+    pub fn add(team: u8, kind: usize, v: u64) {
+        TEAM[usize::from(team & 1)][kind].fetch_add(v, Ordering::Relaxed);
+    }
+
+    /// The team's counter `kind` at least `v`.
+    pub fn max(team: u8, kind: usize, v: u64) {
+        TEAM[usize::from(team & 1)][kind].fetch_max(v, Ordering::Relaxed);
     }
 
     pub fn gate(team: u8, k: usize) {
