@@ -74,6 +74,31 @@ pub const MEMO_SITES: &[(&str, &[&str])] = &[
     ("window.leads", &["window_leads_job", "window_leads_key", "WindowLeadsOut", "WindowLeadsItem", "WindowLeadsCtx", "WalkGrid::press_window", "Windows::of_floors", "Memo::run"]),
 ];
 
+/// [incremental grids] The `WalkGrid` fields a memo site's job may read and still key only the `Body` fields its items name: what
+/// a site's window holds of the floors (`Windows::of_floors`: each cell's floors, `start`, and their `height`, `walk_low` and
+/// `ceiling`), what places a floor (`cell_of`, `x0`, `z0`, `cell`, the grid's size `nx` and `nz`: the memo's global inputs, the
+/// play area and the cell) and the body itself (`body`: its fields by name). A site whose items read another grid field (a table an
+/// earlier pass made, which a switch may change outside every window) keys the whole body ([`Digests::site_body`]).
+pub const MEMO_GRID_COVERED: &[&str] = &["height", "walk_low", "ceiling", "start", "cell_of", "x0", "z0", "cell", "nx", "nz", "body"];
+
+/// [incremental grids] The unit that puts one field of the body into a memo key (`mapdata::grid::memo`): it names every field to
+/// digest the one asked for, and no job reads a field through it, so the field scan of a site leaves it out.
+pub const MEMO_BODY_FEEDERS: &[&str] = &["Body::feed_field"];
+
+/// The identifiers of a unit's text (its tokens as text): every name its tokens hold.
+fn idents(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| !(c.is_alphanumeric() || c == '_')).filter(|w| !w.is_empty())
+}
+
+/// The names a unit's text reads off a value (`x . name`): a field, or a method's name.
+fn dotted(text: &str) -> impl Iterator<Item = &str> {
+    text.split('.').skip(1).filter_map(|rest| {
+        let rest = rest.trim_start();
+        let end = rest.find(|c: char| !(c.is_alphanumeric() || c == '_')).unwrap_or(rest.len());
+        (end > 0 && !rest.starts_with(|c: char| c.is_ascii_digit())).then(|| &rest[..end])
+    })
+}
+
 /// A 128-bit digest of bytes, eight a word whatever the writes' sizes, the count last. Two lanes of the word mixer
 /// `mapdata::digest::Digest` uses (xor, an odd multiply, the high bits folded down), from other starts.
 #[derive(Clone)]
@@ -588,6 +613,28 @@ impl Source {
     /// The units `roots` reach (each root a unit's name; one that names none is an error).
     pub fn closure(&self, roots: &[&str]) -> Result<BTreeSet<usize>, String> {
         Ok(self.walk(roots)?.into_keys().collect())
+    }
+
+    /// [incremental grids] The named fields of the struct `name` that the units `reached` name: any identifier of theirs with
+    /// `dotted` false, only a name read off a value (`x.field`) with it true. None when the source does not know the struct's
+    /// fields, or two structs have its name.
+    pub fn fields_named(&self, reached: &BTreeSet<usize>, name: &str, dotted_only: bool) -> Option<BTreeSet<String>> {
+        if self.ambiguous.contains(name) {
+            return None;
+        }
+        let fields = self.fields.get(name)?;
+        let mut out = BTreeSet::new();
+        for &u in reached {
+            // The struct's own definition and its trait impls (`Default`, the memo's whole-body feed), reached by the type's plain
+            // name, name every field with no job reading one through them; so does the memo's field feed.
+            if self.units[u].names.iter().any(|n| n == name || MEMO_BODY_FEEDERS.contains(&n.as_str())) {
+                continue;
+            }
+            let text = &self.units[u].text;
+            let words: Vec<&str> = if dotted_only { dotted(text).collect() } else { idents(text).collect() };
+            out.extend(words.into_iter().filter(|w| fields.contains_key(*w)).map(str::to_owned));
+        }
+        Some(out)
     }
 
     /// The units a reference reaches, the name it reached them by, and whether by an exact path: `q::name` where the source has
@@ -1457,6 +1504,11 @@ pub struct Digests {
     pub sight: u128,
     /// [incremental grids PR 5] Each memo site's digest ([`MEMO_SITES`]), in its order.
     pub sites: Vec<(String, u128)>,
+    /// [incremental grids] Each memo site's `Body` fields, in [`MEMO_SITES`]'s order: the fields its items name (any identifier),
+    /// when every `WalkGrid` field they read is one of [`MEMO_GRID_COVERED`]; None (the whole body) else, or when the source's
+    /// fields are not known (the fallback). A site's key holds these fields' values, not the whole body: a switch no job of the
+    /// site names leaves its results alone.
+    pub site_body: Vec<(String, Option<Vec<String>>)>,
     /// Each root's reach and the fallback's reason, for a log.
     pub report: String,
     /// The files and folders read (a build script's rerun list).
@@ -1481,7 +1533,8 @@ impl Digests {
         inputs.extend(files);
         let all = hash.finish();
         let sites = MEMO_SITES.iter().map(|(id, _)| ((*id).to_owned(), all)).collect();
-        Ok(Digests { all, grid: all, sight: all, sites, report: format!("FALLBACK (every byte): {why}\n"), inputs })
+        let site_body = MEMO_SITES.iter().map(|(id, _)| ((*id).to_owned(), None)).collect();
+        Ok(Digests { all, grid: all, sight: all, sites, site_body, report: format!("FALLBACK (every byte): {why}\n"), inputs })
     }
 }
 
@@ -1519,6 +1572,30 @@ pub fn mapdata_digests(workspace: &Path, cfgs: &[String]) -> Result<Digests, Str
     for (id, roots) in MEMO_SITES {
         sites.push(((*id).to_owned(), digest_of(id, roots)?));
     }
+    // [incremental grids] Each site's body fields: those its items name, when every grid field they read is a window's.
+    let mut site_body = Vec::new();
+    for (id, roots) in MEMO_SITES {
+        let reached = source.closure(roots)?;
+        let body = source.fields_named(&reached, "Body", false);
+        let grid = source.fields_named(&reached, "WalkGrid", true);
+        let outside: Option<Vec<String>> = grid.map(|g| g.into_iter().filter(|f| !MEMO_GRID_COVERED.contains(&f.as_str())).collect());
+        let fields = match (body, &outside) {
+            (Some(body), Some(outside)) if outside.is_empty() => Some(body.into_iter().collect::<Vec<_>>()),
+            _ => None,
+        };
+        match (&fields, &outside) {
+            (Some(f), _) => {
+                let _ = writeln!(report, "{id}: body fields {} named: {}", f.len(), f.join(" "));
+            }
+            (None, Some(o)) if !o.is_empty() => {
+                let _ = writeln!(report, "{id}: the whole body: grid fields read outside the window: {}", o.join(" "));
+            }
+            (None, _) => {
+                let _ = writeln!(report, "{id}: the whole body: the Body or WalkGrid fields are not known");
+            }
+        }
+        site_body.push(((*id).to_owned(), fields));
+    }
     let unplaced = source.unplaced.borrow();
     let _ = writeln!(report, "unplaced plain names (resolved crate-wide): {}", unplaced.len());
     for name in unplaced.iter() {
@@ -1528,7 +1605,7 @@ pub fn mapdata_digests(workspace: &Path, cfgs: &[String]) -> Result<Digests, Str
     let all = source.digest(&source.everything(), outside_digest);
     let mut inputs: Vec<String> = dirs.iter().flat_map(|d| [format!("{d}/src"), format!("{d}/Cargo.toml")]).collect();
     inputs.extend(files);
-    Ok(Digests { all, grid, sight, sites, report, inputs })
+    Ok(Digests { all, grid, sight, sites, site_body, report, inputs })
 }
 
 #[cfg(test)]

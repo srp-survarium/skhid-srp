@@ -1315,7 +1315,9 @@ mod tests {
     }
 
     /// [incremental grids (a)] The memo's global part is the same for two fastest kits ([`crate::World::memo_global`]): the
-    /// sites that read the fastest kit's cap hash it in their own contexts. Another body field moves it.
+    /// sites that read the fastest kit's cap hash it in their own contexts. [incremental grids] The body's fields are the sites'
+    /// keys' (`source::site_body`): a value or a switch no tick reads leaves it alone; the caster and the tick's settings
+    /// ([`Body::controller`]), the walks' start and which world the passes fly on move it.
     #[test]
     fn the_memo_global_leaves_the_fastest_kit_to_its_sites() {
         let map = crate::MapData::default();
@@ -1324,7 +1326,10 @@ mod tests {
         let cap = |level: f32| Body { fastest_walk_cap: jump::WALK_CAP_MS * level, ..body };
         assert_eq!(g(cap(1.166)), g(cap(1.164_666_7)));
         assert_eq!(g(cap(1.166)), g(body));
-        assert_ne!(g(body), g(Body { max_jump: body.max_jump - 0.1, ..body }));
+        assert_eq!(g(body), g(Body { max_jump: body.max_jump - 0.1, ..body }));
+        assert_eq!(g(body), g(Body { keep_last_resorts: !body.keep_last_resorts, ..body }));
+        assert_ne!(g(body), g(Body { exe_collision: !body.exe_collision, ..body }));
+        assert_ne!(g(body), g(Body { walk_start_clear: !body.walk_start_clear, ..body }));
     }
 
     /// [incremental grids PR 8] The clip presses' proof through the memo builds the full build's grid, over the worlds of

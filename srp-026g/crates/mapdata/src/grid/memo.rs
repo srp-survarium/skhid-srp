@@ -238,13 +238,12 @@ impl MemoInput for super::Body {
             rim_walk_on,
             walk_gait,
             press_rest_centre,
-            // [nav-pocket] Read by no memoized job: both passes fly after the memo's sites, on the built grid's links and pockets.
-            exits_flown: _,
-            jump_window_cut: _,
-            jump_window_taught: _,
-            window_leads_flown: _,
-            drop_landings_flown: _,
-            landing_walk_on: _,
+            exits_flown,
+            jump_window_cut,
+            jump_window_taught,
+            window_leads_flown,
+            drop_landings_flown,
+            landing_walk_on,
         } = *self;
         digest.str(b"step");
         step.feed(digest);
@@ -344,6 +343,142 @@ impl MemoInput for super::Body {
         walk_gait.feed(digest);
         digest.str(b"press_rest_centre");
         press_rest_centre.feed(digest);
+        digest.str(b"exits_flown");
+        exits_flown.feed(digest);
+        digest.str(b"jump_window_cut");
+        jump_window_cut.feed(digest);
+        digest.str(b"jump_window_taught");
+        jump_window_taught.feed(digest);
+        digest.str(b"window_leads_flown");
+        window_leads_flown.feed(digest);
+        digest.str(b"drop_landings_flown");
+        drop_landings_flown.feed(digest);
+        digest.str(b"landing_walk_on");
+        landing_walk_on.feed(digest);
+    }
+}
+
+impl super::Body {
+    /// [incremental grids] The field `name` of the body into a memo key, as the whole-body feed puts it ([`MemoInput`]): its name,
+    /// then its value. The fields a site's key holds are its own (`mapdata-srchash`'s `site_body`: the fields its jobs name).
+    /// Panics on a name the body has no field of.
+    pub(crate) fn feed_field(&self, name: &str, digest: &mut Digest128) {
+        let super::Body {
+            step,
+            stand_height,
+            crouch_height,
+            radius,
+            min_ground_normal_y,
+            max_drop,
+            max_jump,
+            drop_flight_mps,
+            erosion,
+            walk_off_lips,
+            landing_carry,
+            keep_last_resorts,
+            crouch_only_floors,
+            capsule_steps,
+            drop_room,
+            slip_landings,
+            run_ups_after_erosion,
+            steep_walk_base,
+            pocket_exits_walled,
+            press_window,
+            exits_in_reach,
+            gap_no_vaults,
+            ramp_faces,
+            client_controller,
+            drop_room_walk_faces,
+            narrow_doors,
+            drop_check,
+            walk_ceiling_stalls,
+            rim_jumps,
+            fastest_walk_cap,
+            wall_held_tops,
+            drop_lands,
+            gap_flights,
+            rest_floors,
+            held_floors,
+            walk_face_stands,
+            wall_give_back,
+            exe_collision,
+            walk_start_clear,
+            crack_bridges,
+            start_witness,
+            give_back_in_cell,
+            fall_stops_on_solids,
+            walk_every_link,
+            jump_air_steps,
+            share0_drop,
+            rim_walk_on,
+            walk_gait,
+            press_rest_centre,
+            exits_flown,
+            jump_window_cut,
+            jump_window_taught,
+            window_leads_flown,
+            drop_landings_flown,
+            landing_walk_on,
+        } = *self;
+        digest.str(name.as_bytes());
+        match name {
+            "step" => step.feed(digest),
+            "stand_height" => stand_height.feed(digest),
+            "crouch_height" => crouch_height.feed(digest),
+            "radius" => radius.feed(digest),
+            "min_ground_normal_y" => min_ground_normal_y.feed(digest),
+            "max_drop" => max_drop.feed(digest),
+            "max_jump" => max_jump.feed(digest),
+            "drop_flight_mps" => drop_flight_mps.feed(digest),
+            "erosion" => digest.str(format!("{erosion:?}").as_bytes()),
+            "walk_off_lips" => walk_off_lips.feed(digest),
+            "landing_carry" => landing_carry.feed(digest),
+            "keep_last_resorts" => keep_last_resorts.feed(digest),
+            "crouch_only_floors" => crouch_only_floors.feed(digest),
+            "capsule_steps" => capsule_steps.feed(digest),
+            "drop_room" => drop_room.feed(digest),
+            "slip_landings" => slip_landings.feed(digest),
+            "run_ups_after_erosion" => run_ups_after_erosion.feed(digest),
+            "steep_walk_base" => steep_walk_base.feed(digest),
+            "pocket_exits_walled" => pocket_exits_walled.feed(digest),
+            "press_window" => press_window.feed(digest),
+            "exits_in_reach" => exits_in_reach.feed(digest),
+            "gap_no_vaults" => gap_no_vaults.feed(digest),
+            "ramp_faces" => ramp_faces.feed(digest),
+            "client_controller" => client_controller.feed(digest),
+            "drop_room_walk_faces" => drop_room_walk_faces.feed(digest),
+            "narrow_doors" => narrow_doors.feed(digest),
+            "drop_check" => drop_check.feed(digest),
+            "walk_ceiling_stalls" => walk_ceiling_stalls.feed(digest),
+            "rim_jumps" => rim_jumps.feed(digest),
+            "fastest_walk_cap" => fastest_walk_cap.feed(digest),
+            "wall_held_tops" => wall_held_tops.feed(digest),
+            "drop_lands" => drop_lands.feed(digest),
+            "gap_flights" => gap_flights.feed(digest),
+            "rest_floors" => rest_floors.feed(digest),
+            "held_floors" => held_floors.feed(digest),
+            "walk_face_stands" => walk_face_stands.feed(digest),
+            "wall_give_back" => wall_give_back.feed(digest),
+            "exe_collision" => exe_collision.feed(digest),
+            "walk_start_clear" => walk_start_clear.feed(digest),
+            "crack_bridges" => crack_bridges.feed(digest),
+            "start_witness" => start_witness.feed(digest),
+            "give_back_in_cell" => give_back_in_cell.feed(digest),
+            "fall_stops_on_solids" => fall_stops_on_solids.feed(digest),
+            "walk_every_link" => walk_every_link.feed(digest),
+            "jump_air_steps" => jump_air_steps.feed(digest),
+            "share0_drop" => share0_drop.feed(digest),
+            "rim_walk_on" => rim_walk_on.feed(digest),
+            "walk_gait" => walk_gait.feed(digest),
+            "press_rest_centre" => press_rest_centre.feed(digest),
+            "exits_flown" => exits_flown.feed(digest),
+            "jump_window_cut" => jump_window_cut.feed(digest),
+            "jump_window_taught" => jump_window_taught.feed(digest),
+            "window_leads_flown" => window_leads_flown.feed(digest),
+            "drop_landings_flown" => drop_landings_flown.feed(digest),
+            "landing_walk_on" => landing_walk_on.feed(digest),
+            other => panic!("the body has no field `{other}` (mapdata-srchash's site_body)"),
+        }
     }
 }
 
@@ -679,6 +814,14 @@ impl Memo {
         head.str(site.id.as_bytes());
         head.u128(site.source);
         head.u128(self.global);
+        // [incremental grids] The body's fields the site's jobs name ([`crate::source::site_body`]), the whole body where they read
+        // a grid table no window holds; the fastest kit's walk cap as the grid body's (a site that flies it has it in its context).
+        let body = super::Body { fastest_walk_cap: crate::controller::jump::WALK_CAP_MS, ..grid.body };
+        head.str(b"body");
+        match crate::source::site_body(site.id) {
+            Some(names) => names.iter().for_each(|name| body.feed_field(name, &mut head)),
+            None => body.feed(&mut head),
+        }
         ctx.feed(&mut head);
         let head = head.finish();
         let keys: Vec<u128> = super::controlled::parallel(items, |item| {
