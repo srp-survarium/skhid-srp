@@ -50,24 +50,6 @@ pub enum StartRefused {
     NoRoom,
 }
 
-/// Whether `ctx` is memory.arenas_ready's inside allocate_region called by
-/// engine_world's constructor: the process's start, where only the main
-/// thread runs the game's code (see [`start`]).
-pub(in crate::vostok) fn at_process_start(ctx: &Context<'_>) -> bool {
-    // SAFETY: the context's EBP as a frame of allocate_region's kind; its
-    // return word is read only after its own check (a stack word of this
-    // thread when the context is the start's: EBP points into the stack).
-    unsafe {
-        raw::site::memory_arenas_ready::frame(ctx).is_some_and(|frame| {
-            let ebp = frame.address() as usize;
-            let esp = ctx.reg(super::Reg::Esp) as usize;
-            // EBP a frame of this stack just above ESP (allocate_region's, its _alloca of the
-            // arenas' list included), before its word is read
-            ebp > esp && ebp - esp < 0x4000 && read(frame.return_address()) == raw::image::ALLOCATE_REGION_RETURN
-        })
-    }
-}
-
 /// Switches the profile on, at memory.arenas_ready alone: writes the gates
 /// into the allocator's code (`memory_profile.toml`'s hooks installed on
 /// demand: dlmalloc's mspace_malloc, mspace_realloc and mspace_free,
@@ -88,7 +70,7 @@ pub(in crate::vostok) fn at_process_start(ctx: &Context<'_>) -> bool {
 /// own threads never run the game's allocator. So no thread runs the sites'
 /// code while they are written.
 pub fn start<T>(ctx: &Context<'_>, tables: impl FnOnce(&Thread) -> Option<T>) -> Result<T, StartRefused> {
-    if !at_process_start(ctx) || STARTED.swap(true, Ordering::AcqRel) {
+    if !at_start(ctx) || STARTED.swap(true, Ordering::AcqRel) {
         return Err(StartRefused::NotTheStart);
     }
     let thread = ctx.thread();
@@ -132,6 +114,24 @@ impl ScrollLock {
         const VK_SCROLL: u32 = 0x91;
         // SAFETY: GetAsyncKeyState (resolve), one virtual-key code, no state of ours.
         unsafe { raw::engine_get_async_key_state(self.0, VK_SCROLL) & 0x8000 != 0 }
+    }
+}
+
+/// Whether `ctx` is memory.arenas_ready's inside allocate_region called by engine_world's
+/// constructor (its EBP's return word 0x13BF5): the start, where only the main thread runs the
+/// game's code ([`start`]'s reasoning). Patch 294's timing hooks are written there too.
+pub(in crate::vostok) fn at_start(ctx: &Context<'_>) -> bool {
+    // SAFETY: the context's EBP as a frame of allocate_region's kind; its
+    // return word is read only after its own check (a stack word of this
+    // thread when the context is the start's: EBP points into the stack).
+    unsafe {
+        raw::site::memory_arenas_ready::frame(ctx).is_some_and(|frame| {
+            let ebp = frame.address() as usize;
+            let esp = ctx.reg(super::Reg::Esp) as usize;
+            // EBP a frame of this stack just above ESP (allocate_region's, its _alloca of the
+            // arenas' list included), before its word is read
+            ebp > esp && ebp - esp < 0x4000 && read(frame.return_address()) == raw::image::ALLOCATE_REGION_RETURN
+        })
     }
 }
 
