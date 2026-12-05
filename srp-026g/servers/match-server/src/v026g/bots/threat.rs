@@ -3123,6 +3123,9 @@ pub struct TeamThreat {
     /// [A391] The team's Breaches over the match: spawn-exit spots made due, Breaches opened, gone, and crossers asked to
     /// throw first at the go ([`BreachCounts`]).
     pub breach_counts: BreachCounts,
+    /// [PL2] How the commander gave, replaced and kept the team's plays over the match (`team::PlayCounts`), kept beside
+    /// the Breach counts for the match-end lines.
+    pub play_counts: super::team::PlayCounts,
     /// [threat.breach] The enemies the team killed of the last [`DEATH_KEPT_MS`] and its killers (the kill feed's).
     pub kills: Vec<super::breach::Kill>,
     /// [A342c `threat.replan_on_cue`] The cued spots its bots were told to look at their routes for.
