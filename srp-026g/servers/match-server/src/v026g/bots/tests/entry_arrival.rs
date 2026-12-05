@@ -1,0 +1,198 @@
+//! [OB2 pit entry] Collect's walk to a zone take's entry on the stand-in: the bot is given the fetch's own intent
+//! ([`zone_take::fetch_intent`], of its feet) every tick, the motor walks it and ends it by its own arrival, and the fetch's own begin test
+//! ([`zone_take::fetch_begins`]) is asked of the feet after every step. A walk whose end and begin test disagree stands short of
+//! the entry for good: the fetch sends the same intent again and the motor has already arrived. The walk as it was before
+//! (`Intent::to(entry).within(0.0)`, ended where every walk ends, 0.6 m, with [`zone_take::begins_from`] alone) is run beside
+//! it.
+//!
+//! ```text
+//! cargo test -p match-server --release entry_arrival
+//! SRP_MAPDATA_DIR=<dir> SRP_GAME_DATA=<server-game-data.db> SRP_BENCH_GRID_CACHE=<dir> SRP_BENCH_GRID_MEMO=use \
+//!   cargo test -p match-server --release entry_arrival -- --ignored --nocapture
+//! ```
+
+use super::*;
+
+use crate::v026g::bots::plays::zone_take::{self, ENTRY_ARRIVE_M};
+use crate::v026g::bots::plays::{Intent, Pace};
+
+/// Collect's `reach_m` (its default): the fetch's reach of a take's entry.
+const REACH_M: f32 = 1.5;
+
+/// What one walk to the entry came to.
+#[derive(Debug)]
+struct Walk {
+    /// The clock and feet when the begin test first held.
+    begun: Option<(u32, Vec3)>,
+    /// The longest stretch, ms, the body stood (under 0.3 m/s) within 1 m across of the entry with the begin test refusing.
+    stood_short_ms: u32,
+}
+
+/// A bot on the stand-in walks to the entry floor `entry` from `start` with `intent` (of the entry's position) for at most
+/// `until` ms, `begins` asked of its feet after every game step; ended at the first begin.
+fn walk(
+    world: &Arc<World>,
+    start: Vec3,
+    entry: NodeId,
+    intent: impl Fn(Vec3, Vec3) -> Intent,
+    begins: impl Fn(&mapdata::WalkGrid, Vec3, NodeId) -> bool,
+    until: u32,
+) -> Walk {
+    let teams = [0u8, 1];
+    let mut bots = Bots::new(0x0B2E, survarium::v026g::maps::RuleMode::TeamDeathmatch, 0, &teams, &[true, false], &[None, None], Arc::new(Tuning::default()), Trace::none(0));
+    bots.map_ready(world.clone());
+    let mut game = Game::new(world.clone(), &teams, 3, None, None);
+    game.bodies[0].node = world.grid.locate(start, 1.0);
+    game.bodies[0].feet = start;
+    game.bodies[1].alive = false;
+    bots.entered(0, true, 0);
+    let at = world.grid.position(entry);
+    let (mut clock, mut next_world) = (0, 1_000);
+    let (mut last, mut standing, mut stood_short_ms) = (start, 0u32, 0u32);
+    while clock < until {
+        clock += 25;
+        while game.tick + TICK_MS <= clock {
+            game.step();
+            let feet = game.bodies[0].feet;
+            if begins(&world.grid, feet, entry) {
+                return Walk { begun: Some((game.tick, feet)), stood_short_ms };
+            }
+            let speed = feet.distance_xz(last) / (TICK_MS as f32 / 1000.0);
+            last = feet;
+            standing = if speed < 0.3 && feet.distance_xz(at) <= 1.0 { standing + TICK_MS } else { 0 };
+            stood_short_ms = stood_short_ms.max(standing);
+        }
+        if clock >= next_world {
+            next_world += 1_000;
+            if let Some((_, fixes, health, facts)) = game.world_at(clock / TICK_MS * TICK_MS - 300) {
+                for (place, (fix, health)) in fixes.into_iter().zip(health).enumerate() {
+                    bots.fixed(place, fix, Some(health));
+                }
+                bots.facts(facts);
+            }
+        }
+        let clock_now = Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true };
+        let view = bots.tracker.view(&clock_now, &bots.match_wide_tuning().kin, Some(world));
+        bots.features.searching.new_poll(
+            bots.match_wide_tuning().think.search_floors_per_poll as usize,
+            crate::v026g::bots::search::living(&bots.bots, &view),
+        );
+        bots.go_on_searching();
+        if let Some(bot) = bots.bots[0].as_mut() {
+            bot.intent = intent(at, game.bodies[0].feet);
+        }
+        let mut made = Vec::new();
+        bots.ticks(0, &clock_now, &view, &mut made);
+        for made in made {
+            let r = made.input.rotation;
+            let turn = (half_value(u16::from_le_bytes([r[0], r[1]])), half_value(u16::from_le_bytes([r[2], r[3]])));
+            let gun = Arms::fallback().primary.0;
+            game.inputs[made.place].push_back((made.time, made.input.actions, turn, None, gun));
+        }
+    }
+    Walk { begun: None, stood_short_ms }
+}
+
+/// The fetch's walk as it was before this fix: to the exact spot, ended where every walk ends.
+fn old_intent(at: Vec3, _feet: Vec3) -> Intent {
+    Intent::to(at, Pace::Run).within(0.0)
+}
+
+/// The fetch's walk now.
+fn new_intent(at: Vec3, feet: Vec3) -> Intent {
+    zone_take::fetch_intent(feet, at, Pace::Run, REACH_M)
+}
+
+/// A 0.58 m riser (the field's walk grid: over [`mapdata::Body::walked_step`], 0.56 m, under its step, 0.6 m: a Walk link only a
+/// sprint or a jump climbs, `WalkGait::SprintOrJump`) with the take's entry on its top at the rim, walked to from 4 m off on the
+/// field below: begun on the top. (The walk as it was got there too: the motor walks on to an end more than 0.5 m over the
+/// feet, `motor::ARRIVE_BELOW_M`; printed.)
+#[test]
+fn a_walk_to_an_entry_up_a_riser_ends_on_the_entry_and_begins() {
+    let solids = crate::v026g::bots::body::tests::floor(30.0, 10.0, 34.0, 14.0, 0.58);
+    let world = crate::v026g::bots::tactics::tests::field_with_solids(&solids, |_| {});
+    let grid = &world.grid;
+    let entry = grid.locate(Vec3::new(30.125, 0.58, 12.125), 0.2).expect("the entry on the riser's top");
+    let under = grid.locate(Vec3::new(29.875, 0.0, 12.125), 0.2).expect("the floor under the rim");
+    assert!((grid.position(entry).y - 0.58).abs() < 0.05, "{:?}", grid.position(entry));
+    assert_eq!(grid.link_gait(under, entry), Some(mapdata::grid::WalkGait::SprintOrJump), "a riser");
+    assert!(!zone_take::begins_from(grid, grid.position(under), entry, REACH_M), "the floor under the rim does not begin");
+    let start = Vec3::new(26.0, 0.0, 12.125);
+    let before = walk(&world, start, entry, old_intent, |g, f, e| zone_take::begins_from(g, f, e, REACH_M), 8_000);
+    eprintln!("before: {before:?}");
+    let now = walk(&world, start, entry, new_intent, |g, f, e| zone_take::fetch_begins(g, f, e, REACH_M), 8_000);
+    eprintln!("now: {now:?}");
+    let (_, feet) = now.begun.expect("begun");
+    assert!(feet.distance_xz(grid.position(entry)) <= 1.2 && feet.y > 0.4, "begun on the riser's top: {now:?}");
+    assert!(now.stood_short_ms < 1_000, "{now:?}");
+}
+
+/// The intent the fetch sends is the exact spot walked on to [`ENTRY_ARRIVE_M`], and its begin test holds wherever the motor
+/// ends that walk (within it across, the entry no more than 0.5 m over the feet and 0.6 m under them).
+#[test]
+fn the_fetch_begins_wherever_its_walk_ends() {
+    let solids = crate::v026g::bots::body::tests::floor(30.0, 10.0, 34.0, 14.0, 0.58);
+    let world = crate::v026g::bots::tactics::tests::field_with_solids(&solids, |_| {});
+    let grid = &world.grid;
+    let entry = grid.locate(Vec3::new(30.125, 0.58, 12.125), 0.2).unwrap();
+    let at = grid.position(entry);
+    // Beside the entry: walked on to it; farther off: ended where every walk ends (within 0.6 m, so beside it).
+    let beside = zone_take::fetch_intent(Vec3::new(at.x - 1.0, 0.0, at.z), at, Pace::Run, REACH_M);
+    assert_eq!(beside.exact_arrive_m, Some(ENTRY_ARRIVE_M));
+    assert!(matches!(beside.go, crate::v026g::bots::plays::Go::To { at: to, within_m } if to == at && within_m == 0.0));
+    let far = zone_take::fetch_intent(Vec3::new(at.x - 4.0, 0.0, at.z), at, Pace::Run, REACH_M);
+    assert_eq!(far.exact_arrive_m, None);
+    assert!(matches!(far.go, crate::v026g::bots::plays::Go::To { at: to, within_m } if to == at && within_m == 0.0));
+    for (dx, dy) in [(0.0, 0.0), (0.09, 0.0), (-0.09, -0.45), (0.05, 0.55)] {
+        assert!(zone_take::fetch_begins(grid, Vec3::new(at.x + dx, at.y + dy, at.z), entry, REACH_M), "({dx}, {dy})");
+    }
+    // Under the rim, 0.375 m across and 0.58 m down: the motor walks on (not within 0.1 m), and the test refuses.
+    assert!(!zone_take::fetch_begins(grid, grid.position(grid.locate(Vec3::new(29.75, 0.0, 12.125), 0.2).unwrap()), entry, REACH_M));
+}
+
+/// School's pit stair (`level_02_day_2`, the bench's grid): the stair's top floor at (0.45, 16.3, 140.7), the entry of the pit
+/// battery's way under #3250's way rule, walked to from the corridor beside it (1.6, 16.7, 140.0), over the rail, and from 4 m
+/// along the corridor. Now: begun on the stair; before: printed.
+#[test]
+#[ignore = "needs SRP_MAPDATA_DIR, SRP_GAME_DATA and the bench's grid cache"]
+fn school_pit_stair_entry_is_walked_onto_and_begun() {
+    let Some(dir) = super::real_maps::dir() else {
+        eprintln!("skipping: SRP_MAPDATA_DIR is not set");
+        return;
+    };
+    let t = Tuning::default();
+    let bytes = std::fs::read(dir.join(mapdata::format::file_name("level_02/day_2"))).unwrap();
+    let map_file = {
+        let mut digest = mapdata::digest::Digest::new();
+        digest.bytes(&bytes);
+        digest.finish()
+    };
+    let map = mapdata::MapData::from_bytes(&bytes).unwrap();
+    let extras = mapdata::GridExtras {
+        wall_clearance: t.needs_wall_clearance(),
+        open_sides: t.needs_open_sides(),
+        pull_hold: None,
+        pull_walk: true,
+        walker_shapes: true,
+    };
+    let world = Arc::new(super::grid_cache::world(map, map_file, mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras));
+    let grid = &world.grid;
+    let entry = grid.locate(Vec3::new(0.45, 16.32, 140.72), 0.3).expect("the stair's top floor");
+    eprintln!("entry {:?}", grid.position(entry));
+    for start in [Vec3::new(1.6, 16.7, 140.0), Vec3::new(1.8, 16.7, 136.0)] {
+        let Some(node) = grid.locate(start, 0.5) else {
+            eprintln!("start {start:?}: no floor");
+            continue;
+        };
+        let start = grid.position(node);
+        // The corridor beside the stair is across the rail: its line to the entry is not walked, it does not begin.
+        assert!(!zone_take::begins_from(grid, start, entry, REACH_M), "{start:?}: across the rail");
+        let before = walk(&world, start, entry, old_intent, |g, f, e| zone_take::begins_from(g, f, e, REACH_M), 15_000);
+        let now = walk(&world, start, entry, new_intent, |g, f, e| zone_take::fetch_begins(g, f, e, REACH_M), 15_000);
+        eprintln!("start {start:?}:\n  before {before:?}\n  now {now:?}");
+        let (_, feet) = now.begun.unwrap_or_else(|| panic!("begun from {start:?}: {now:?}"));
+        assert!(zone_take::begins_from(grid, feet, entry, REACH_M) || feet.distance_xz(grid.position(entry)) <= ENTRY_ARRIVE_M, "{now:?}");
+        assert!(now.stood_short_ms < 2_000, "{now:?}");
+        assert!(feet.x < 1.4, "begun on the stair's side of the rail (x 0.45-0.95), not on the corridor (x 1.70-1.95): {now:?}");
+    }
+}

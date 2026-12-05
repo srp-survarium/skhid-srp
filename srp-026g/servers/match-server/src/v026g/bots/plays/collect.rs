@@ -2907,9 +2907,10 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                         };
                         let grid = &cx.tactics.world.grid;
                         let entry = grid.position(plan.way[0]);
-                        if cx.me.feet.distance_xz(entry) <= num("reach_m") && (cx.me.feet.y - entry.y).abs() < 1.5 {
-                            // [OB2 pit entry] Begun only from the entry's floor or one joined to it by walks (`zone_take::begins_from`); else routed on.
-                            if super::zone_take::begins_from(grid, cx.me.feet, plan.way[0]) {
+                        if super::zone_take::beside_entry(cx.me.feet, entry, num("reach_m")) {
+                            // [OB2 pit entry] Begun only from the entry's floor or one joined to it by walks, or where the walk to it ends
+                            // (`zone_take::fetch_begins`); else walked on to the entry.
+                            if super::zone_take::fetch_begins(grid, cx.me.feet, plan.way[0], num("reach_m")) {
                                 *state = State::ZoneTake(super::zone_take::Take::begin(cx, at, plan));
                                 return step(state, target, cx, rng);
                             }
@@ -2919,7 +2920,8 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                             super::zone_take::fetch_ended(cx, at, "no way to the entry (Ctx::can_go)");
                             return Step::Failed("no way to it");
                         }
-                        return Step::Continue(Intent::to(entry, cx.pace_toward(entry)).within(0.0));
+                        // [OB2 pit entry] Beside the entry and not begun: walked on to its own floor (`zone_take::fetch_intent`).
+                        return Step::Continue(super::zone_take::fetch_intent(cx.me.feet, entry, cx.pace_toward(entry), num("reach_m")));
                     }
                     None => return Step::Failed("no way to it"),
                 }
