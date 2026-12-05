@@ -24,14 +24,24 @@
 //! body, `player_bots_stuck.md` §8).
 //!
 //! What it does then, more each time at the same spot (within
-//! [`SPOT_M`] in [`AGAIN_MS`]), as a player would:
+//! [`SPOT_M`] in [`AGAIN_MS`], or any time later while the body has not
+//! left it: [`Stuck::seen`]), as a player would:
 //! 1. [`Recovery::BackOff`]: a jump, a short step back and to a side, and
 //!    the same route planned again from there;
 //! 2. [`Recovery::Sidestep`]: a jump and a longer step to a side, and
 //!    another goal;
-//! 3. [`Recovery::GiveUp`]: a step back and to a side (each time again
+//! 3. [`Recovery::Hop`]: a turn to the first way that lands ([`hop_way`])
+//!    and a jump straight forward along it ([`HOP_KEYS`]), and the
+//!    route planned again;
+//! 4. [`Recovery::GiveUp`]: a step back and to a side (each time again
 //!    there the other way round: [`Stuck::escape`]), it stands and looks
 //!    about, then goes anywhere else.
+//!
+//! [NV1] A step whose escape keys found no floor under their way (every
+//! one of them over an edge or into a wall the grid knows) hops instead of
+//! pressing nothing (`Bots::fixed`): the live wedges of 2026-12-04 (Fort
+//! 70351f98, Cologne 523b7c79) held FORWARD alone through every step of
+//! the ladder for 33-137 s.
 //!
 //! A spot it got stuck at twice is kept for [`SPOT_KEPT_MS`]: a new route
 //! that passes near it is not taken ([`Stuck::clear`]), so it does not
@@ -227,11 +237,26 @@ pub const ZONE_CHECK_MS: u32 = 500;
 /// before it is looked for again. GUESS: a few metres at a walk.
 pub const ZONE_OUT_KEPT_MS: u32 = 2_000;
 
-/// The ladder's last step ([`Recovery::GiveUp`]) taken this many times at one
-/// spot is nothing left to try ([`Stuck::hopeless`]): BackOff and Sidestep,
-/// then three GiveUps.
-pub const HOPELESS_GIVE_UPS: u32 = 3;
-const HOPELESS_TIMES: u32 = 2 + HOPELESS_GIVE_UPS;
+/// The ladder's catches at one spot that are nothing left to try ([`Stuck::hopeless`]): BackOff and Sidestep, then three
+/// GiveUps; [NV1] since the hop, BackOff, Sidestep, Hop and two GiveUps (the hop takes the first GiveUp's place, so the
+/// road to hopeless is no longer).
+pub const HOPELESS_TIMES: u32 = 5;
+/// [NV1] How far along a hop's way [`hop_lands`] looks for floors, metres: the escapes' reach ([`ESCAPE_REACH`]), the
+/// way a back-diagonal unstick jump carried a body (A265).
+pub const HOP_REACH_M: f32 = ESCAPE_REACH;
+/// [NV1] A floor this near a point of a hop's way, across, metres, stands under it: `Tactics::floor_free_step`'s.
+const HOP_FLOOR_NEAR_M: f32 = 0.3;
+/// [NV1] The hop faces its way within this, radians, before it jumps: the landing band's half-width ([`HOP_FLOOR_NEAR_M`]) at
+/// the hop's reach ([`HOP_REACH_M`]), about 8.6 deg.
+pub const HOP_FACE_RAD: f32 = HOP_FLOOR_NEAR_M / HOP_REACH_M;
+/// [NV1] The hop's turn is given at most this many ticks (2 s), whatever its angle and the bot's turn limits.
+pub const HOP_TURN_CAP_TICKS: u32 = 40;
+
+/// [NV1] The ticks a hop's turn is given: the bot's own turn for its angle from rest (`Motor::turn_ticks`) and half as much again
+/// and two ticks (the view may be turning another way at the arm, or the body still in the air), at most [`HOP_TURN_CAP_TICKS`].
+pub fn hop_turn_budget(turn_ticks: u32) -> u32 {
+    (turn_ticks + turn_ticks / 2 + 2).min(HOP_TURN_CAP_TICKS)
+}
 /// A fall of this much or more, metres (a landing at 10.8 m/s: the first that hurts a leg), leaves the body unable to
 /// move for [`FALL_LOCK_MS`]: in the J0 worlds the bodies that landed from 6.2-6.9 m stood 6.5-8.0 s at speed 0 with
 /// the walk keys held and the stuck unsticking keys too (match 2a2e5b76 bots 5 and 11 at the foot of the g2 ledge,
@@ -243,6 +268,14 @@ pub const FALL_LOCK_MS: u32 = 8_500;
 /// the window (a world a second apart leaves one height, one every 2 s at the live cadence none: the fall is between
 /// two worlds, not inside a window).
 const FALL_WINDOW_MS: u32 = 2_000;
+
+/// [NV1] A hop that got the body off the spot it was caught at ([`Stuck::seen`]): how long after the hop the world came, and how
+/// far off the spot that world showed the body, metres.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HopFreed {
+    pub after_ms: u32,
+    pub moved_m: f32,
+}
 
 /// A bot with nothing left to try (`Stuck::hopeless`): since when, and why.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -266,6 +299,9 @@ pub enum HopelessWhy {
 pub enum Recovery {
     BackOff,
     Sidestep,
+    /// [NV1] The third catch at a spot: a turn to the first way that lands ([`hop_way`]) and a jump straight forward along it
+    /// ([`HOP_KEYS`]), and the route planned again; with none, the escape keys as at [`Self::GiveUp`].
+    Hop,
     GiveUp,
 }
 
@@ -399,11 +435,48 @@ struct Spot {
     times: u32,
     /// Whether a body fell off its route from here, or gave a jump or a drop up here ([`Stuck::fell`]), and its catches since.
     mark: Mark,
+    /// [NV2] Whether a world showed the body off the spot since its last catch ([`Stuck::seen`]).
+    stay: Stay,
+    /// [NV2] Whether this run went on past a gap of [`AGAIN_MS`] between two catches because the body never left (the trace's
+    /// word, [`Stuck::hopeless_note`]): the longest such gap, ms.
+    kept_gap_ms: Option<u32>,
+    /// [NV1] When the last hop was made here, while no world has judged it yet ([`Stuck::seen`]) and no catch here came
+    /// after it.
+    hop: Option<u32>,
+}
+
+/// [NV2] Where the body is against a stuck spot since the spot's last catch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stay {
+    /// Every world since showed it at the spot ([`near`]).
+    Still,
+    /// A world showed it off the spot.
+    Left,
 }
 
 impl Spot {
+    /// A spot caught at `time` for the first time, `times` catches counted, marked by `mark`.
+    fn new(at: Vec3, time: u32, times: u32, mark: Mark) -> Self {
+        Self { at, first: time, last: time, times, mark, stay: Stay::Still, kept_gap_ms: None, hop: None }
+    }
+
     fn fell(&self) -> bool {
         matches!(self.mark, Mark::Marked(_))
+    }
+
+    /// [NV2] Whether a catch at `time` at this spot goes on its run: the last catch within [`AGAIN_MS`], or the body never left
+    /// the spot since it.
+    fn runs_on(&self, time: u32) -> bool {
+        self.last + AGAIN_MS > time || self.stay == Stay::Still
+    }
+
+    /// The catches its ladder counts ([`Stuck::hopeless`]): the first one's time and how many. [ladder after a fall] A spot a fall
+    /// or a failed jump or drop marked counts the stucks after its last mark only; none when none came since.
+    fn counted(&self) -> Option<(u32, u32)> {
+        match self.mark {
+            Mark::Unmarked => Some((self.first, self.times)),
+            Mark::Marked(caught) => caught.map(|c| (c.first, c.times)),
+        }
     }
 }
 
@@ -508,7 +581,8 @@ impl Stuck {
                 spot.last = time;
                 spot.times = spot.times.max(AVOID_AFTER);
             }
-            None => self.spots.push(Spot { at: leg, first: time, last: time, times: AVOID_AFTER, mark: Mark::Unmarked }),
+            // [NV2] The leg ahead, where the body was never caught: no run goes on there for a body that never left it.
+            None => self.spots.push(Spot { stay: Stay::Left, ..Spot::new(leg, time, AVOID_AFTER, Mark::Unmarked) }),
         }
         self.told.push((leg, false));
         true
@@ -565,14 +639,22 @@ impl Stuck {
         self.spots.retain(|spot| spot.last + SPOT_KEPT_MS > time);
         self.walked_from = None;
         self.held_from = None;
-        let times = match self
-            .spots
-            .iter_mut()
-            .find(|spot| spot.last + AGAIN_MS > time && near(spot.at, feet))
-        {
+        // [NV2] The run goes on while the body has not left the spot, whatever the gap between its catches: Cologne 523b7c79 bot
+        // 12 stood within 0.6 m from 135.85 s, its run lapsed on a gap of 21.05 s and began again, and it was hopeless only at
+        // 182 s.
+        let times = match self.spots.iter_mut().find(|spot| spot.runs_on(time) && near(spot.at, feet)) {
             Some(spot) => {
+                if spot.last + AGAIN_MS <= time {
+                    let gap = time - spot.last;
+                    spot.kept_gap_ms = Some(spot.kept_gap_ms.map_or(gap, |kept| kept.max(gap)));
+                    #[cfg(test)]
+                    ladder::count(ladder::KEPT_STILL);
+                }
                 spot.last = time;
                 spot.times += 1;
+                spot.stay = Stay::Still;
+                // [NV1] Caught here again: a hop made here did not free the body (a later world off the spot is not its work).
+                spot.hop = None;
                 // [ladder after a fall] A catch after the spot's last mark counts toward its ladder from there.
                 if let Mark::Marked(caught) = spot.mark {
                     spot.mark = Mark::Marked(Some(caught.map_or(Caught { first: time, times: 1 }, |c| Caught { times: c.times + 1, ..c })));
@@ -580,13 +662,7 @@ impl Stuck {
                 spot.times
             }
             None => {
-                self.spots.push(Spot {
-                    at: feet,
-                    first: time,
-                    last: time,
-                    times: 1,
-                    mark: Mark::Unmarked,
-                });
+                self.spots.push(Spot::new(feet, time, 1, Mark::Unmarked));
                 1
             }
         };
@@ -595,6 +671,7 @@ impl Stuck {
         let recovery = match times {
             1 => Recovery::BackOff,
             2 => Recovery::Sidestep,
+            3 => Recovery::Hop,
             _ => Recovery::GiveUp,
         };
         if recovery == Recovery::GiveUp {
@@ -717,6 +794,53 @@ impl Stuck {
     pub fn escapes(&self, side: u32, other: u32) -> [u32; 4] {
         let order = [side, key::BACK | side, key::BACK | other, other];
         std::array::from_fn(|k| order[(self.last_times as usize + k) % 4])
+    }
+
+    /// [NV1] A hop made at `time` from the spot at `feet` it was just caught at: the next world that shows the body off the spot
+    /// says the hop freed it ([`Self::seen`]), unless a catch there comes first.
+    pub fn hopped(&mut self, time: u32, feet: Vec3) {
+        if let Some(spot) = self.spots.iter_mut().filter(|spot| near(spot.at, feet)).max_by_key(|spot| spot.last) {
+            spot.hop = Some(time);
+        }
+        #[cfg(test)]
+        ladder::count(ladder::HOPS);
+    }
+
+    /// [NV2] A world showed the body at `feet` at `time` (every world of the life, a route or none): each spot it is off since
+    /// that spot's last catch is left ([`Spot::runs_on`]). [NV1] A spot left with a hop of its own not yet judged is the hop's
+    /// work: how long after it, and how far off, once.
+    pub fn seen(&mut self, time: u32, feet: Vec3) -> Option<HopFreed> {
+        let mut freed = None;
+        for spot in self.spots.iter_mut().filter(|spot| spot.stay == Stay::Still && !near(spot.at, feet)) {
+            spot.stay = Stay::Left;
+            if let Some(at) = spot.hop.take() {
+                freed = Some(HopFreed { after_ms: time.saturating_sub(at), moved_m: spot.at.distance_xz(feet) });
+            }
+        }
+        #[cfg(test)]
+        if freed.is_some() {
+            ladder::count(ladder::FREED);
+        }
+        freed
+    }
+
+    /// [NV2] For the stuck note of the catch at `feet` at `time` that makes the bot hopeless by its ladder ([`Self::hopeless`]):
+    /// the run's catches and span, and the longest gap a body that never left the spot kept it over; empty at any other catch.
+    pub fn hopeless_note(&self, time: u32, feet: Vec3) -> String {
+        let Some(spot) = self.spots.iter().find(|spot| spot.last == time && near(spot.at, feet)) else {
+            return String::new();
+        };
+        match spot.counted() {
+            Some((first, times)) if times == HOPELESS_TIMES => format!(
+                "; hopeless (Ladder): {times} catches over {:.1} s at one spot{}",
+                f64::from(time.saturating_sub(first)) / 1_000.0,
+                spot.kept_gap_ms.map_or(String::new(), |gap| format!(
+                    ", kept over a gap of {:.1} s by a body that never left it",
+                    f64::from(gap) / 1_000.0
+                ))
+            ),
+            _ => String::new(),
+        }
     }
 
     /// A way out of the zones of set `set` (`Hazards::set_of`) toward
@@ -945,14 +1069,11 @@ impl Stuck {
                 spot.times += 1;
                 // [ladder after a fall] Each genuine route fall starts its catches again: only the stucks after the last fall count.
                 spot.mark = Mark::Marked(None);
+                // [NV2] The body fell off it.
+                spot.stay = Stay::Left;
             }
-            None => self.spots.push(Spot {
-                at,
-                first: time,
-                last: time,
-                times: 1,
-                mark: Mark::Marked(None),
-            }),
+            // The body fell off it: it is off the spot from the fall ([NV2] no run goes on there for a body that never left).
+            None => self.spots.push(Spot { stay: Stay::Left, ..Spot::new(at, time, 1, Mark::Marked(None)) }),
         }
     }
 
@@ -987,23 +1108,18 @@ impl Stuck {
                     Mark::Marked(None) => {}
                 }
             }
-            None => self.spots.push(Spot {
-                at,
-                first: time,
-                last: time,
-                times: 0,
-                mark: Mark::Marked(None),
-            }),
+            None => self.spots.push(Spot::new(at, time, 0, Mark::Marked(None))),
         }
     }
 
     /// Whether it has nothing left to try, and since when: in a pocket
     /// whose every exit it tried ([`super::escape::Trapped::gave_up`]), or
-    /// caught at one spot [`HOPELESS_GIVE_UPS`] times in a row (the ladder
-    /// at its last step each time, each within [`AGAIN_MS`] of the one
-    /// before). `since` is the first stuck of the run, or when it found itself
-    /// in the pocket; a pocket of an earlier life (before `life_from`) is not
-    /// this one's.
+    /// caught at one spot [`HOPELESS_TIMES`] times in a run (every step of
+    /// the ladder tried, then its last step again; each catch within
+    /// [`AGAIN_MS`] of the one before, or [NV2] the body never off the spot
+    /// between them, and the run still on: [`Spot::runs_on`]). `since` is
+    /// the first stuck of the run, or when it found itself in the pocket; a
+    /// pocket of an earlier life (before `life_from`) is not this one's.
     pub fn hopeless(&self, now: u32, life_from: u32) -> Option<Hopeless> {
         let pocket = self
             .escape
@@ -1021,11 +1137,9 @@ impl Stuck {
                 // [ladder after a fall] A spot a fall or a failed jump or drop marked counts the stucks after its last mark only:
                 // the fall in is no try of the way out (batt-m1's pit, (-9.5, 14.6, 35.5): fallen in, three jumps out failed, then
                 // a GiveUp every 7 s for 80 s, never hopeless).
-                let (first, times) = match spot.mark {
-                    Mark::Unmarked => (spot.first, spot.times),
-                    Mark::Marked(caught) => caught.map(|c| (c.first, c.times))?,
-                };
-                (first >= life_from && times >= HOPELESS_TIMES && spot.last + AGAIN_MS > now)
+                // [NV2] The run lasts while the body has not left the spot, as its catches do (`Spot::runs_on`).
+                let (first, times) = spot.counted()?;
+                (first >= life_from && times >= HOPELESS_TIMES && spot.runs_on(now))
                     .then_some(Hopeless { since: first, why: HopelessWhy::Ladder(spot.at) })
             })
             .min_by_key(|hopeless| hopeless.since);
@@ -1352,17 +1466,81 @@ pub const ESCAPE_REACH: f32 = 2.0;
 
 /// The keys of one stuck recovery: a forward jump up the ledge the body is
 /// held by (`Tactics::ledge_ahead`, asked only of a body that may jump), else
-/// the escape keys, with no jump.
+/// the escape keys, with no jump. [NV1] At [`Recovery::Hop`], the hop ([`HOP_KEYS`] and the jump) where `hop_lands` (its way
+/// [`hop_lands`] and steps into no zone, and the body may jump) before the escape keys; at any step whose escape keys are none
+/// (no way of them had a floor under it), the hop rather than no key at all.
 ///
 /// [fix-move, owner-16 row 30] The second stop at a spot kept a back-diagonal jump with no ledge ahead: in 16 local matches at
 /// 9694ea576, 399 of the 468 unstick jumps left the body at the same level 1.2-2.7 s later (owner-16 report 10, "an unstick
 /// jump"). A jump with nothing to jump up is no way out; the escape keys and the replan (`Recovery::BackOff` drops the route,
 /// `Sidestep` ends the play) are.
-pub fn unstick_keys(recovery: Recovery, ledge: bool, escape: u32) -> u32 {
-    match (recovery, ledge) {
-        (Recovery::BackOff | Recovery::Sidestep, true) => key::FORWARD | key::JUMP,
-        (Recovery::BackOff | Recovery::GiveUp | Recovery::Sidestep, _) => escape,
+pub fn unstick_keys(recovery: Recovery, ledge: bool, escape: u32, hop_lands: bool) -> u32 {
+    match (recovery, ledge, hop_lands) {
+        (Recovery::BackOff | Recovery::Sidestep, true, _) => key::FORWARD | key::JUMP,
+        (Recovery::Hop, _, true) => HOP_KEYS | key::JUMP,
+        (_, _, true) if escape == 0 => HOP_KEYS | key::JUMP,
+        (Recovery::BackOff | Recovery::Sidestep | Recovery::Hop | Recovery::GiveUp, _, _) => escape,
     }
+}
+
+/// [NV1] The yaws a hop is tried along from a body facing `yaw`, by the turn each takes: straight on, then 45, 90 and 135 deg
+/// to each side, then about. The body turns to the one it takes and jumps forward along it ([`HOP_KEYS`]).
+pub fn hop_yaws(yaw: f32) -> [f32; 8] {
+    [0.0, 1.0, -1.0, 2.0, -2.0, 3.0, -3.0, 4.0].map(|k| super::kin::wrap(yaw + k * std::f32::consts::FRAC_PI_4))
+}
+
+/// [NV1] The hop's way from `feet` for a body facing `yaw`: the first of [`hop_yaws`] whose forward flight [`hop_lands`] and
+/// whose way (flat, unit) `clear` passes (no zone on it).
+pub fn hop_way(grid: &mapdata::WalkGrid, feet: Vec3, yaw: f32, clear: impl Fn(Vec3) -> bool) -> Option<f32> {
+    hop_yaws(yaw).into_iter().find(|&along| {
+        let [x, z] = super::kin::forward(along);
+        let way = Vec3::new(x, 0.0, z);
+        hop_lands(grid, feet, way) && clear(way)
+    })
+}
+
+/// [NV1] The move keys of the ladder's hop ([`Recovery::Hop`], and a step whose escape keys found no floor): straight forward,
+/// a human's jump out of a wedge. A hop with a side key fell: on the nav bench of 2026-12-05 (rev84, 96 matches), the hops
+/// forward and to a side came down 1 m+ under the feet 5 times of 22 (fall damage twice), only to a side 5 of 24 (twice),
+/// back 1 of 6; the unstick jumps straight forward (the hops and the ladder's ledge jumps) none of 68 (and none of 59), and
+/// freed as often (84 %, against 82 % and 83 %).
+pub const HOP_KEYS: u32 = key::FORWARD;
+
+/// [NV1] Whether a hop from `feet` along the flat direction `way` (a unit vector, [`hop_way`]) lands on floor the grid
+/// knows, as [`Tactics::floor_free_step`](super::tactics::Tactics::floor_free_step) tests a walk's way, with the standing jump's
+/// reach: every half metre up to [`HOP_REACH_M`] a floor a body stands on within [`HOP_FLOOR_NEAR_M`] across, no more than a lip's
+/// drop ([`mapdata::grid::LIP_DROP_M`]) under the feet and no more than the standing jump's top
+/// ([`mapdata::grid::STANDING_JUMP_M`]) over them (at the first, half a metre out, no more than the walk's step: the take-off);
+/// a point after the first with a floor over that but under a standing body's
+/// height over the feet is a face the hop stops at, so the way is not looked at past it. A point with no such floor (only
+/// lower ones, or a deck a body stands under) is an edge: no hop (a hop off a lip is a fall the ladder never takes).
+pub fn hop_lands(grid: &mapdata::WalkGrid, feet: Vec3, way: Vec3) -> bool {
+    let (low, high) = (feet.y - mapdata::grid::LIP_DROP_M, feet.y + mapdata::grid::STANDING_JUMP_M);
+    let steps = (HOP_REACH_M / 0.5).ceil() as u32;
+    for k in 1..=steps {
+        let point = feet + way * (HOP_REACH_M * k as f32 / steps as f32);
+        let near = HOP_FLOOR_NEAR_M;
+        let floors = grid
+            .floors_in([point.x - near, point.z - near, point.x + near, point.z + near])
+            .filter(|&node| grid.position(node).distance_xz(point) <= near && grid.can_stand(node))
+            .map(|node| grid.position(node).y);
+        // The first half metre is the take-off: a floor within the walk's step of the feet (or down to a lip's drop). A ledge up
+        // there with no such floor (batt-m6-s3 of 2026-12-05: 0.81 m up beside the feet over a 3.9 m gap) is not got up from rest.
+        let top = if k == 1 { feet.y + grid.body().step } else { high };
+        let (mut reached, mut face) = (false, false);
+        for y in floors {
+            reached |= (low..=top).contains(&y);
+            // Over the jump's top and under a standing body's height over the feet: a face the hop stops at. A floor higher
+            // still is a deck (or a bridge) the body passes under, no face: with no floor in reach, that point is an edge.
+            face |= y > high && y < feet.y + grid.body().stand_height;
+        }
+        match (reached, face) {
+            (true, _) => {}
+            (false, true) if k > 1 => return true,
+            (false, _) => return false,
+        }
+    }
+    true
 }
 
 /// What a landing was shut for.
@@ -1849,6 +2027,29 @@ pub mod fix_gaps {
 #[cfg(test)]
 pub mod escape_floors {
     use std::sync::atomic::{AtomicU64, Ordering};
+
+    static COUNTS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+
+    pub fn count(kind: usize) {
+        COUNTS[kind].fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn counts() -> [u64; 4] {
+        std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
+    }
+}
+
+/// [NV1, NV2] The bench's counts of the ladder's new steps: hops made ([`Stuck::hopped`]), hops a world showed got the body off
+/// its spot ([`Stuck::seen`]), steps that had no key to press (no escape had a floor under its way and no hop landed:
+/// `Bots::fixed`), and runs kept on over a gap of [`AGAIN_MS`] by a body that never left the spot ([`Stuck::walking_in`]).
+#[cfg(test)]
+pub mod ladder {
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    pub const HOPS: usize = 0;
+    pub const FREED: usize = 1;
+    pub const NO_KEYS: usize = 2;
+    pub const KEPT_STILL: usize = 3;
 
     static COUNTS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
 
@@ -2429,12 +2630,215 @@ mod tests {
         let escape = key::BACK | key::LEFT;
         let forward_jump = key::FORWARD | key::JUMP;
         for recovery in [Recovery::BackOff, Recovery::Sidestep] {
-            assert_eq!(unstick_keys(recovery, true, escape), forward_jump);
+            assert_eq!(unstick_keys(recovery, true, escape, false), forward_jump);
         }
-        assert_eq!(unstick_keys(Recovery::GiveUp, true, escape), escape);
+        assert_eq!(unstick_keys(Recovery::GiveUp, true, escape, false), escape);
         for recovery in [Recovery::BackOff, Recovery::Sidestep, Recovery::GiveUp] {
-            assert_eq!(unstick_keys(recovery, false, escape), escape, "{recovery:?}: no jump with nothing to jump up");
+            assert_eq!(unstick_keys(recovery, false, escape, false), escape, "{recovery:?}: no jump with nothing to jump up");
         }
+    }
+
+    /// [NV1] The hop's step jumps the hop's way before its escape keys; any other step keeps its escape keys while it has any,
+    /// and hops only where it has none (before, it pressed nothing: the live wedges held FORWARD alone through the ladder). With
+    /// no hop that lands, the keys are the escape's, none included.
+    #[test]
+    fn the_hops_step_jumps_and_a_step_with_no_escape_hops_rather_than_press_nothing() {
+        let escape = key::BACK | key::LEFT;
+        assert_eq!(unstick_keys(Recovery::Hop, false, escape, true), key::FORWARD | key::JUMP);
+        assert_eq!(unstick_keys(Recovery::Hop, false, escape, false), escape);
+        for recovery in [Recovery::BackOff, Recovery::Sidestep, Recovery::GiveUp] {
+            assert_eq!(unstick_keys(recovery, false, escape, true), escape, "{recovery:?}: its escape keys first");
+            assert_eq!(unstick_keys(recovery, false, 0, true), key::FORWARD | key::JUMP, "{recovery:?}");
+            assert_eq!(unstick_keys(recovery, false, 0, false), 0, "{recovery:?}: nothing lands, nothing to press");
+        }
+        // The ledge's jump stays the back-off's and the side step's.
+        assert_eq!(unstick_keys(Recovery::BackOff, true, 0, true), key::FORWARD | key::JUMP);
+    }
+
+    /// [NV1] A hop's turn budget: the bot's own turn and half again and two ticks, at most the cap.
+    #[test]
+    fn a_hops_turn_budget_is_its_turn_and_half_again_within_the_cap() {
+        assert_eq!(hop_turn_budget(0), 2);
+        assert_eq!(hop_turn_budget(12), 20);
+        assert_eq!(hop_turn_budget(30), HOP_TURN_CAP_TICKS);
+    }
+
+    /// [NV1] The hop goes straight forward: no back key and no side key; it is tried straight on first, then turned 45, 90 and
+    /// 135 deg to each side, then about.
+    #[test]
+    fn the_hop_goes_straight_forward() {
+        assert_eq!(HOP_KEYS, key::FORWARD);
+        assert_eq!(HOP_KEYS & (key::BACK | key::LEFT | key::RIGHT), 0);
+        let turns = hop_yaws(0.3).map(|y| super::super::kin::wrap(y - 0.3).to_degrees().round() as i32);
+        assert_eq!(turns, [0, 45, -45, 90, -90, 135, -135, 180]);
+    }
+
+    /// [NV1] batt-m1-s1's spot shape: a body on a strip's end facing 135 deg off the only way that lands (along the strip,
+    /// its back-left) turns to that way; on a pillar's top no way lands and there is no hop.
+    #[test]
+    fn a_hop_turns_to_the_one_way_that_lands_and_none_on_a_pillar() {
+        use crate::v026g::bots::body::tests::floor;
+        use crate::v026g::bots::tactics::tests::field_with_solids;
+        let strip = floor(29.7, 26.0, 30.3, 31.2, 3.0);
+        let world = field_with_solids(&strip, |_| {});
+        let feet = Vec3::new(30.0, 3.0, 30.9);
+        let yaw = std::f32::consts::FRAC_PI_4; // forward (-x, +z): off the strip's end and side
+        let along = hop_way(&world.grid, feet, yaw, |_| true).expect("the way along the strip");
+        assert!((super::super::kin::wrap(along - std::f32::consts::PI)).abs() < 1e-4, "along the strip (-z): {along}");
+        assert!((super::super::kin::wrap(along - yaw).to_degrees().abs() - 135.0).abs() < 1e-3, "its back-left");
+        assert_eq!(hop_way(&world.grid, feet, yaw, |_| false), None, "a zone on every way");
+        let pillar = floor(30.0, 30.0, 30.6, 30.6, 3.0);
+        let world = field_with_solids(&pillar, |_| {});
+        assert_eq!(hop_way(&world.grid, Vec3::new(30.3, 3.0, 30.3), yaw, |_| true), None, "a pillar's top");
+    }
+
+    /// [NV1] The third catch at a spot is the hop's step and the road to hopeless is as long as before (five catches: BackOff,
+    /// Sidestep, Hop, GiveUp, GiveUp; before, BackOff, Sidestep and three GiveUps). A body the back-off freed is not caught
+    /// there again, and never reaches the hop.
+    #[test]
+    fn the_third_catch_hops_and_hopeless_comes_at_the_fifth_as_before() {
+        let spot = Vec3::new(10.0, 0.0, 10.0);
+        let rule = UnstickTuning::default();
+        let mut stuck = Stuck::default();
+        let mut steps = Vec::new();
+        for k in 0..HOPELESS_TIMES {
+            let at = 10_000 + k * 3_000;
+            assert_eq!(walk_in(&mut stuck, at, spot, &rule), None);
+            steps.push(walk_in(&mut stuck, at + 1_600, spot, &rule).expect("caught"));
+            let hopeless = stuck.hopeless(at + 1_600, 0);
+            assert_eq!(hopeless.is_some(), k + 1 == HOPELESS_TIMES, "catch {}", k + 1);
+        }
+        use Recovery::{BackOff, GiveUp, Hop, Sidestep};
+        assert_eq!(steps, [BackOff, Sidestep, Hop, GiveUp, GiveUp]);
+        // Freed by the back-off: the next world shows it off the spot, and a catch there 25 s on begins a new run.
+        let mut stuck = Stuck::default();
+        assert_eq!(walk_in(&mut stuck, 10_000, spot, &rule), None);
+        assert_eq!(walk_in(&mut stuck, 11_600, spot, &rule), Some(BackOff));
+        assert_eq!(stuck.seen(12_600, Vec3::new(14.0, 0.0, 10.0)), None, "no hop made");
+        stuck.reset();
+        assert_eq!(walk_in(&mut stuck, 35_000, spot, &rule), None);
+        assert_eq!(walk_in(&mut stuck, 36_600, spot, &rule), Some(BackOff));
+    }
+
+    /// [NV2] Cologne 523b7c79 bot 12: a body that stands within the spot through the gaps between its catches keeps its run
+    /// whatever the gaps (there 21.05 s lapsed it, and hopeless came 46 s later), and stays hopeless while it stands there; a
+    /// body that left the spot and came back after the gap begins a new run, as before. The note of the catch that makes it
+    /// hopeless says so.
+    #[test]
+    fn a_body_that_never_left_its_spot_keeps_its_run_over_long_gaps() {
+        let rule = UnstickTuning::default();
+        let spot = Vec3::new(40.0, 33.67, 27.5);
+        let catch = |stuck: &mut Stuck, at: u32| {
+            assert_eq!(walk_in(stuck, at, spot, &rule), None);
+            let caught = walk_in(stuck, at + 1_600, spot, &rule);
+            assert!(caught.is_some(), "caught at {at}");
+            stuck.reset();
+            caught
+        };
+        let mut still = Stuck::default();
+        let mut left = Stuck::default();
+        let mut time = 100_000;
+        for k in 0..HOPELESS_TIMES {
+            for stuck in [&mut still, &mut left] {
+                catch(stuck, time);
+            }
+            // Worlds between the catches: one body stands within 0.6 m, the other walks 5 m off and back.
+            for w in 1..=20 {
+                still.seen(time + 1_600 + w * 1_000, spot + Vec3::new(0.3, 0.0, 0.3));
+                left.seen(time + 1_600 + w * 1_000, if w == 5 { spot + Vec3::new(5.0, 0.0, 0.0) } else { spot });
+            }
+            let caught = time + 1_600;
+            let note = still.hopeless_note(caught, spot);
+            if k + 1 < HOPELESS_TIMES {
+                assert_eq!(still.hopeless(caught, 0), None, "catch {}", k + 1);
+                assert_eq!(note, "");
+            } else {
+                assert_eq!(still.hopeless(caught, 0), Some(Hopeless { since: 101_600, why: HopelessWhy::Ladder(spot) }));
+                assert_eq!(note, "; hopeless (Ladder): 5 catches over 84.0 s at one spot, kept over a gap of 21.0 s by a body that never left it");
+            }
+            assert_eq!(left.spot_at(spot).map(|s| s.times), Some(1), "a new run at each catch 21 s apart");
+            assert_eq!(left.hopeless(caught, 0), None);
+            time += 21_000;
+        }
+        // Still there 60 s on: still hopeless; off the spot, the run ends AGAIN_MS after its last catch, as before.
+        let last = time - 21_000 + 1_600;
+        assert!(still.hopeless(last + 60_000, 0).is_some());
+        still.seen(last + 60_000, spot + Vec3::new(0.0, 0.0, 3.0));
+        assert_eq!(still.hopeless(last + 60_000, 0), None);
+    }
+
+    /// [NV1] A hop at a spot that a later world shows the body off is told once, how long after it; a hop that left the body at the
+    /// spot is told by no world.
+    #[test]
+    fn a_hop_that_got_the_body_off_its_spot_is_told_once() {
+        let rule = UnstickTuning::default();
+        let spot = Vec3::new(6.23, 5.44, 11.79);
+        let mut stuck = Stuck::default();
+        assert_eq!(walk_in(&mut stuck, 10_000, spot, &rule), None);
+        assert!(walk_in(&mut stuck, 11_600, spot, &rule).is_some());
+        stuck.hopped(11_600, spot);
+        assert_eq!(stuck.seen(12_800, spot + Vec3::new(0.2, 0.0, 0.0)), None, "still at the spot");
+        let freed = stuck.seen(14_000, spot + Vec3::new(-2.5, 0.0, 0.0)).expect("off the spot");
+        assert_eq!(freed.after_ms, 2_400);
+        assert!((freed.moved_m - 2.5).abs() < 1e-3);
+        assert_eq!(stuck.seen(15_000, spot + Vec3::new(-4.0, 0.0, 0.0)), None, "told once");
+        // A hop the body stayed at the spot after, caught there again, then off it: the catch's escape freed it, not the hop.
+        let mut again = Stuck::default();
+        assert_eq!(walk_in(&mut again, 10_000, spot, &rule), None);
+        assert!(walk_in(&mut again, 11_600, spot, &rule).is_some());
+        again.hopped(11_600, spot);
+        again.reset();
+        assert_eq!(walk_in(&mut again, 13_000, spot, &rule), None);
+        assert!(walk_in(&mut again, 14_600, spot, &rule).is_some());
+        assert_eq!(again.seen(16_000, spot + Vec3::new(-2.5, 0.0, 0.0)), None, "a catch after the hop");
+    }
+
+    /// [NV1] A hop lands on floor the grid knows: along a top and up onto a ledge a standing jump gets up; not off the top's
+    /// edge (a 3 m drop, with a deck over it or not) nor off a 0.5 m rail's side; a ledge over the jump's top past its first half
+    /// metre is a face that ends the hop's way there.
+    #[test]
+    fn a_hop_lands_on_floor_and_never_off_an_edge() {
+        use crate::v026g::bots::body::tests::floor;
+        use crate::v026g::bots::tactics::tests::field_with_solids;
+        let (east, west, north) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(-1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        let top = floor(30.0, 0.0, 40.0, 40.0, 3.0);
+        let world = field_with_solids(&top, |_| {});
+        let feet = Vec3::new(31.0, 3.0, 10.0);
+        assert!(hop_lands(&world.grid, feet, east), "along the top");
+        assert!(hop_lands(&world.grid, feet, north), "across it");
+        assert!(!hop_lands(&world.grid, feet, west), "over its edge");
+        // Off the same edge with a deck 3 m over the feet past it and the ground 3 m under them: an edge, not a face.
+        let mut solids = top.to_vec();
+        solids.extend(floor(20.0, 0.0, 30.0, 40.0, 0.0));
+        solids.extend(floor(26.0, 0.0, 29.8, 40.0, 6.0));
+        let world = field_with_solids(&solids, |_| {});
+        assert!(!hop_lands(&world.grid, feet, west), "off the edge under a deck");
+        // A ledge 0.8 m up right beside the feet over a 3 m gap (batt-m6-s3): not got up from rest.
+        let mut solids = floor(30.0, 0.0, 31.2, 40.0, 3.0).to_vec();
+        solids.extend(floor(31.35, 0.0, 40.0, 40.0, 3.8));
+        solids.extend(floor(20.0, 0.0, 40.0, 40.0, 0.0));
+        let world = field_with_solids(&solids, |_| {});
+        assert!(!hop_lands(&world.grid, feet, east), "a ledge up over a gap beside the feet");
+        // A ledge 1.1 m ahead, 0.9 m up: the hop lands on it; 1.14 m up (the Fort take-off): its face ends the way short of it.
+        for rise in [0.9, 1.14] {
+            let mut solids = top.to_vec();
+            solids.extend(floor(32.1, 0.0, 40.0, 40.0, 3.0 + rise));
+            let world = field_with_solids(&solids, |_| {});
+            assert!(hop_lands(&world.grid, feet, east), "a ledge of {rise} m");
+            assert!(!hop_lands(&world.grid, feet, west), "the top's edge behind it");
+        }
+        // A 0.5 m rail 3 m up: along it, not off its side.
+        let rail = floor(50.0, 9.75, 60.0, 10.25, 3.0);
+        let world = field_with_solids(&rail, |_| {});
+        let feet = Vec3::new(52.0, 3.0, 10.0);
+        assert!(hop_lands(&world.grid, feet, east), "along the rail");
+        assert!(!hop_lands(&world.grid, feet, north), "off its side");
+        assert!(!hop_lands(&world.grid, feet, Vec3::new(-std::f32::consts::FRAC_1_SQRT_2, 0.0, std::f32::consts::FRAC_1_SQRT_2)), "back-diagonal off it");
+    }
+
+    /// [`Stuck::walking_in`] under `rule`, the way [`walk`] asks [`Stuck::walking`].
+    fn walk_in(stuck: &mut Stuck, time: u32, feet: Vec3, rule: &UnstickTuning) -> Option<Recovery> {
+        stuck.walking_in(time, feet, None, None, key::FORWARD, rule).map(|(recovery, _)| recovery)
     }
 
     /// [`Stuck::walking`]: with `meant == None`, passes a walk key so `unknown_meant_needs_keys` fires.
@@ -2596,7 +3000,8 @@ mod tests {
             Some(Recovery::Sidestep)
         );
         assert_eq!(walk(&mut stuck, 17_000, spot, None), None);
-        assert_eq!(walk(&mut stuck, 18_500, spot, None), Some(Recovery::GiveUp));
+        // [NV1] The third time there, the hop's step.
+        assert_eq!(walk(&mut stuck, 18_500, spot, None), Some(Recovery::Hop));
         // Elsewhere, or long after: a first time again.
         assert_eq!(walk(&mut stuck, 19_000, Vec3::ZERO, None), None);
         assert_eq!(
@@ -2828,12 +3233,13 @@ mod tests {
         assert!(may_be_long(41.0, from, to));
     }
 
-    /// Nothing left to try on the ladder: the last step ([`Recovery::GiveUp`])
-    /// taken [`HOPELESS_GIVE_UPS`] times at one spot, each within
-    /// [`AGAIN_MS`] of the one before; since the first stuck there. Not at
+    /// Nothing left to try on the ladder: [`HOPELESS_TIMES`] catches at one
+    /// spot (BackOff, Sidestep, the hop's step and [`Recovery::GiveUp`] twice;
+    /// the old rules' ladder), each within [`AGAIN_MS`] of the one before; since the first
+    /// stuck there. Not at
     /// another spot, not after a break in the run, not before the life.
     #[test]
-    fn three_give_ups_at_one_spot_are_nothing_left_to_try() {
+    fn five_catches_at_one_spot_are_nothing_left_to_try() {
         let mut stuck = Stuck::default();
         let spot = Vec3::new(10.0, 0.0, 10.0);
         let t0 = 10_000;
@@ -2844,7 +3250,7 @@ mod tests {
             assert!(walk(&mut stuck, at + 1_600, spot, None).is_some());
             let hopeless = stuck.hopeless(at + 1_600, 0);
             if k < 4 {
-                assert_eq!(hopeless, None, "stuck {} times: BackOff, Sidestep, GiveUp, GiveUp", k + 1);
+                assert_eq!(hopeless, None, "stuck {} times: BackOff, Sidestep, Hop, GiveUp", k + 1);
             } else {
                 assert_eq!(
                     hopeless,
@@ -2853,7 +3259,10 @@ mod tests {
             }
         }
         let last = t0 + 4 * 3_000 + 1_600;
-        // The run ends when it is not caught again within AGAIN_MS.
+        // [NV2] A body still at the spot stays hopeless; one a world showed off it, the run ends when it is not caught again
+        // within AGAIN_MS.
+        assert!(stuck.hopeless(last + AGAIN_MS, 0).is_some());
+        assert_eq!(stuck.seen(last + 1_000, Vec3::new(14.0, 0.0, 10.0)), None);
         assert!(stuck.hopeless(last + AGAIN_MS - 1, 0).is_some());
         assert_eq!(stuck.hopeless(last + AGAIN_MS, 0), None);
         // A run of an earlier life is not this one's.
@@ -3088,21 +3497,22 @@ mod tests {
     }
 
     /// [self-kill facts] Each GiveUp is told once, with the spot the ladder reads there: its first catch, its count, and the
-    /// mark a fall or a failed jump or drop leaves (a marked spot's ladder counts its catches after the last mark only).
+    /// mark a fall or a failed jump or drop leaves (a marked spot's ladder counts its catches after the last mark only). [NV1]
+    /// The first GiveUp is the fourth catch (BackOff, Sidestep, Hop before it).
     #[test]
     fn each_give_up_is_told_once_with_its_spot() {
         let mut stuck = Stuck::default();
         let spot = Vec3::new(10.0, 0.0, 10.0);
         let t0 = 10_000;
-        for k in 0..3 {
+        for k in 0..4 {
             let at = t0 + k * 3_000;
             assert_eq!(walk(&mut stuck, at, spot, None), None);
             assert!(walk(&mut stuck, at + 1_600, spot, None).is_some());
-            assert_eq!(stuck.take_give_up(), (k == 2).then_some((at + 1_600, spot)), "stuck {} times", k + 1);
+            assert_eq!(stuck.take_give_up(), (k == 3).then_some((at + 1_600, spot)), "stuck {} times", k + 1);
             assert_eq!(stuck.take_give_up(), None, "told once");
         }
-        assert_eq!(stuck.spot_at(spot), Some(SpotWord { first: t0 + 1_600, times: 3, mark: Mark::Unmarked }));
-        stuck.fell(t0 + 9_000, spot);
+        assert_eq!(stuck.spot_at(spot), Some(SpotWord { first: t0 + 1_600, times: 4, mark: Mark::Unmarked }));
+        stuck.fell(t0 + 12_000, spot);
         assert_eq!(stuck.spot_at(spot).map(|s| s.mark), Some(Mark::Marked(None)));
         assert_eq!(stuck.spot_at(Vec3::new(30.0, 0.0, 10.0)), None);
     }
@@ -3274,7 +3684,8 @@ mod tests {
         assert_eq!(catch(&mut stuck, 913_050), Recovery::Sidestep);
         for k in 2..HOPELESS_TIMES {
             let at = 913_050 + (k - 1) * 3_000;
-            assert_eq!(catch(&mut stuck, at), Recovery::GiveUp);
+            // [NV1] The third catch is the hop's step, the rest GiveUps.
+            assert_eq!(catch(&mut stuck, at), if k == 2 { Recovery::Hop } else { Recovery::GiveUp });
             if k + 1 < HOPELESS_TIMES {
                 assert_eq!(stuck.hopeless(at + 1_600, 0), None);
             } else {

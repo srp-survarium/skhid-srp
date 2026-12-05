@@ -1,4 +1,4 @@
-owner-test jumps: presses 88 by [presses, wrong] {"hop":[33,32],"route":[22,22],"unstick":[33,32]}; wrong 86 failed 83; flags BACK_SIDE 7, DROPPED 62, FWD_RELEASED_085 3, IN_PLACE 18, LINK_AGAIN 1, NOT_FREED 23, NOT_UP 46, NO_SPRINT 5, REPEAT 26, SHORT_RUNUP 23, TOO_LOW 16; missed jumps 0 stalls at a step 0 (stalls 4); route landings up 0 down 0; sprint jumps 11; the 5 s before a missed jump: 0 (fired 0, target past the band 0, standing 0); before a press that freed nothing: 23 (fired 9, target past the band 0, standing 2)
+owner-test jumps: presses 88 by [presses, wrong] {"hop":[33,32],"route":[22,22],"unstick":[33,32]}; wrong 86 failed 83; flags BACK_SIDE 7, DROPPED 62, FWD_RELEASED_085 3, IN_PLACE 18, LINK_AGAIN 1, NOT_FREED 23, NOT_UP 46, NO_SPRINT 5, REPEAT 26, SHORT_RUNUP 23, TOO_LOW 16; missed jumps 0 stalls at a step 0 (stalls 4); route landings up 0 down 0; sprint jumps 11; the 5 s before a missed jump: 0 (fired 0, target past the band 0, standing 0); before a press that freed nothing: 23 (fired 9, target past the band 0, standing 2); failed by kind {"hop":32,"route":20,"unstick":31}; unstick ways [presses, freed, fell, hurt, died] {"back":[2,1,0,0,1],"forward":[21,10,0,0,1],"forward_side":[4,1,0,0,0],"in_place":[4,4,0,0,0],"side":[2,2,0,0,0]}
 {
   "band_jumps": [
     21,
@@ -7,6 +7,11 @@ owner-test jumps: presses 88 by [presses, wrong] {"hop":[33,32],"route":[22,22],
     0,
     21
   ],
+  "failed_by": {
+    "hop": 32,
+    "route": 20,
+    "unstick": 31
+  },
   "falls_free_hurt_lethal": [
     0,
     0,
@@ -76,5 +81,42 @@ owner-test jumps: presses 88 by [presses, wrong] {"hop":[33,32],"route":[22,22],
   "route_landed_up": 0,
   "sprint_jumps": 11,
   "stall_at_step": 0,
-  "stalls": 4
+  "stalls": 4,
+  "unstick_ways": {
+    "back": [
+      2,
+      1,
+      0,
+      0,
+      1
+    ],
+    "forward": [
+      21,
+      10,
+      0,
+      0,
+      1
+    ],
+    "forward_side": [
+      4,
+      1,
+      0,
+      0,
+      0
+    ],
+    "in_place": [
+      4,
+      4,
+      0,
+      0,
+      0
+    ],
+    "side": [
+      2,
+      2,
+      0,
+      0,
+      0
+    ]
+  }
 }

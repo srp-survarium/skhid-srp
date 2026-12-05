@@ -152,6 +152,23 @@ pub(crate) const STOOD_MPS: f32 = 0.6;
 
 pub(crate) const STOOD_TICKS: (usize, usize) = (20, 64);
 
+/// [NV1] An unstick press came down this far under its feet, m (`unstick_ways`' fell): more than a lip the hop may drop
+/// (`stuck::hop_lands` allows `mapdata::grid::LIP_DROP_M`).
+pub(crate) const UNSTICK_FELL_M: f32 = 1.0;
+
+/// [NV1] The way an unstick press's move keys went (`unstick_ways`): forward, forward and to a side, back (with or
+/// without a side), only to a side, or no move key.
+pub(crate) fn unstick_way(keys: u32) -> &'static str {
+    let side = keys & (key::LEFT | key::RIGHT) != 0;
+    match (keys & key::FORWARD != 0, keys & key::BACK != 0, side) {
+        (true, _, false) => "forward",
+        (true, _, true) => "forward_side",
+        (false, true, _) => "back",
+        (false, false, true) => "side",
+        (false, false, false) => "in_place",
+    }
+}
+
 /// Stalls (§9.4): walking forward under this, m/s, moving under this
 /// between seconds, m, for this long, s; a ledge ahead this high (missed
 /// jump; step), this far ahead and at most this to the side, m; missed
@@ -738,6 +755,17 @@ pub(crate) fn a_route_link_pressed_again_and_a_hop_that_frees_nothing_are_flagge
     assert_eq!(flags_of(&json, "NOT_FREED"), 1);
 }
 
+/// [NV1] An unstick press is told by the way its move keys went: a forward key first, then a back key, then a side key.
+#[test]
+pub(crate) fn an_unstick_press_is_told_by_its_way() {
+    assert_eq!(unstick_way(key::FORWARD | key::JUMP), "forward");
+    assert_eq!(unstick_way(key::FORWARD | key::LEFT | key::JUMP), "forward_side");
+    assert_eq!(unstick_way(key::BACK | key::RIGHT | key::JUMP), "back");
+    assert_eq!(unstick_way(key::BACK | key::JUMP), "back");
+    assert_eq!(unstick_way(key::LEFT | key::JUMP), "side");
+    assert_eq!(unstick_way(key::JUMP), "in_place");
+}
+
 #[test]
 pub(crate) fn a_stall_at_a_ledge_with_no_press_is_a_missed_jump() {
     let grid = |rise: f32| {
@@ -789,6 +817,10 @@ impl JumpCounts {
         let mut released_by: BTreeMap<String, u32> = BTreeMap::new();
         let (mut wrong, mut failed) = (0u32, 0u32);
         let mut by_kind: BTreeMap<&str, [u32; 2]> = BTreeMap::new();
+        // [NV1] The failed presses by kind (route jumps apart from the unstick ladder's), and the unstick presses by their
+        // way: [presses, freed (no NOT_FREED), came down UNSTICK_FELL_M+ under the feet, fall damage, dead within FREED_MS].
+        let mut failed_by: BTreeMap<&str, u32> = BTreeMap::new();
+        let mut unstick_ways: BTreeMap<&str, [u32; 5]> = BTreeMap::new();
         let mut route_landed = [0u32; 2];
         // The route jumps of a rise over the walk jump's top ([`crate::v026g::bots::motor::WALK_JUMP_TOP_M`]), by the honest
         // stand-in's own landing: presses, landed up, landed down, of those that were sprint jumps, and with no landing.
@@ -854,10 +886,24 @@ impl JumpCounts {
             }
             let is_wrong = flags.iter().any(|f| !SECOND_NUMBERS.contains(f));
             wrong += u32::from(is_wrong);
-            failed += u32::from(flags.iter().any(|f| OUTCOMES.contains(f) && !SECOND_NUMBERS.contains(f)));
+            let is_failed = flags.iter().any(|f| OUTCOMES.contains(f) && !SECOND_NUMBERS.contains(f));
+            failed += u32::from(is_failed);
+            *failed_by.entry(p.by).or_default() += u32::from(is_failed);
             let entry = by_kind.entry(p.by).or_default();
             entry[0] += 1;
             entry[1] += u32::from(is_wrong);
+            if p.by == "unstick" {
+                let recs = &run.recs[p.place];
+                let ri = run.index(p.t).min(recs.len().saturating_sub(1));
+                let end = run.index(p.t + FREED_MS).min(recs.len().saturating_sub(1));
+                let landing = self.landings.iter().find(|l| l.place == p.place && l.at == p.t);
+                let way = unstick_ways.entry(unstick_way(recs.get(ri).map_or(0, |r| r.keys))).or_default();
+                way[0] += 1;
+                way[1] += u32::from(!flags.contains(&"NOT_FREED"));
+                way[2] += u32::from(landing.is_some_and(|l| l.to.y < p.feet.y - UNSTICK_FELL_M));
+                way[3] += u32::from(landing.and_then(|l| l.fall_v).is_some_and(|v| fall_damage(v) > 0.0));
+                way[4] += u32::from(recs.get(ri..=end).is_some_and(|r| r.iter().any(|r| !r.alive)));
+            }
             // The honest stand-in's own landing of a route jump: up or not.
             if let Some((_, to)) = p.route
                 && let Some(l) = self.landings.iter().find(|l| l.place == p.place && l.at == p.t)
@@ -1086,6 +1132,8 @@ impl JumpCounts {
             "jump_flags": flag_n,
             "jumps_wrong": wrong,
             "jumps_failed": failed,
+            "failed_by": failed_by,
+            "unstick_ways": unstick_ways,
             "missed_jump": stalls[0],
             "missed_jump_pre_5s": missed_pre.by_json(),
             "missed_jump_play": missed_pre.plays,
@@ -1130,6 +1178,10 @@ impl JumpCounts {
             not_freed_pre.text(),
         );
         text.push_str(&released_text);
+        text.push_str(&format!(
+            "; failed by kind {}; unstick ways [presses, freed, fell, hurt, died] {}",
+            json["failed_by"], json["unstick_ways"]
+        ));
         if let Some(g) = &gaps {
             text.push_str(&g.text());
         }
