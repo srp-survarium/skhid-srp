@@ -90,27 +90,36 @@ fn pockets_the_gear_does_not_give_are_named() {
     );
 }
 
-/// A modification of the grant opens a pocket as the item's own do: preset
-/// 2's container given a pocket of its own (1030; the released data has it
-/// built in, the test data does not) opens the third. Without it the
-/// antitoxins' pocket is shut.
+/// A modification of the grant opens a pocket as the item's own do: a
+/// preset 2 kit's "Wanderer" container given a pocket of its own (1030;
+/// the released data has it built in, the test data does not) opens the
+/// third, beside the Keeper vest's (1030). Without it the antitoxins'
+/// pocket is shut.
 #[test]
 fn a_pocket_a_modification_of_the_grant_opens_is_open() {
     let table = Modifications::shared();
     let mut grant = on_the_test_data();
-    grant.saved = shared().saved.clone();
-    grant.modifications = shared().modifications.clone();
-    // Kit 2: the test data has the container, not the Keeper of the Sun nor
-    // the Saiga-12: the Keeper vest (its pocket, 1030) in the Sun's place.
-    let lacks = |name: &str| Dictionary::shared().item_named(name).is_none();
-    grant
-        .modifications
-        .retain(|(name, _)| !lacks(name) && name != "ak_12");
+    grant.own.push(("speed_booster".into(), 10));
+    grant.saved = vec![Preset {
+        all_kits: Vec::new(),
+        kits: [
+            Vec::new(),
+            worn(&[
+                (0, "edge_helmet_5"),
+                (1, "edge_mask_5"),
+                (2, "edge_torso_5"),
+                (3, "edge_back_5"),
+                (5, "edge_gloves_5"),
+                (6, "edge_boots_5"),
+                (13, "medkit"),
+                (14, "speed_booster"),
+                (15, "antitoxin"),
+            ]),
+            Vec::new(),
+        ],
+        pocket_units: 2,
+    }];
     grant.modifications.push(("edge_back_5".into(), 1030));
-    let preset = &mut grant.saved[0];
-    preset.kits[0].clear();
-    preset.kits[1].retain(|(_, name)| !lacks(name));
-    preset.kits[1].push((2, "edge_torso_5".into()));
     assert_eq!(
         grant.check(Dictionary::shared(), table, SkillsTree::shared()),
         Vec::<String>::new()
@@ -184,33 +193,51 @@ fn an_items_modifications_are_a_list() {
     );
 }
 
-/// The grant with what the test data has ([`without_medical_skills`]):
-/// no AKMSU; preset 1 with no knit cap, the oxygen tank on the back, two
-/// pockets of two; no preset 2, whose Keeper of the Sun, Saiga-12 and
-/// Glock 17 it predates. What it checks of what it owns and of its
-/// modifications.
+/// `(slot, item)` pairs as a kit's worn items.
+fn worn(items: &[(u8, &str)]) -> Vec<Worn> {
+    items.iter().map(|&(slot, name)| (slot, name.to_owned())).collect()
+}
+
+/// A grant of items the test data has, its own (not the released table's,
+/// which names items of later patches): preset 1 the Scavengers' chemical
+/// gear with the oxygen tank on the back, two pockets of two, three kits
+/// of one weapon; skills of the test data's tree alone (it predates the
+/// medical tree). What it checks of what it owns and of its modifications.
 fn on_the_test_data() -> NewAccount {
-    let mut grant = without_medical_skills();
-    grant
-        .own
-        .retain(|(name, _)| name != "akmsu" && name != "glock_17");
-    let preset = &mut grant.active;
-    preset
-        .all_kits
-        .retain(|(slot, _)| *slot != 0 && *slot != 15);
-    preset
-        .all_kits
-        .iter_mut()
-        .find(|(slot, _)| *slot == 3)
-        .unwrap()
-        .1 = "scav_oxygen_1".into();
-    preset.pocket_units = 2;
-    grant.saved.clear();
-    let given = ["scav_resp_1", "scav_gloves_2"];
-    grant
-        .modifications
-        .retain(|(name, _)| given.contains(&name.as_str()));
-    grant
+    NewAccount {
+        level: 15,
+        skills: vec![(101, 5), (102, 2)],
+        silver: 1000,
+        rounds: 1000,
+        faction: QuestFaction::try_from(1).unwrap(),
+        reputation_level: 5,
+        own: [("tt_33", 1), ("medkit", 50), ("antitoxin", 50), ("bandages", 20)]
+            .map(|(name, units)| (name.to_owned(), units))
+            .to_vec(),
+        active: Preset {
+            all_kits: worn(&[
+                (1, "scav_resp_1"),
+                (2, "scav_torso_4"),
+                (3, "scav_oxygen_1"),
+                (4, "scav_legs_2"),
+                (5, "scav_gloves_2"),
+                (6, "scav_boots_2"),
+                (13, "medkit"),
+                (14, "bandages"),
+            ]),
+            kits: [
+                worn(&[(7, "ak_74n"), (8, "ammo_5.45x39_7n6m")]),
+                worn(&[(7, "rem_700"), (8, "ammo_7.62x51")]),
+                worn(&[(7, "mp_153"), (8, "ammo_12mm_buck")]),
+            ],
+            pocket_units: 2,
+        },
+        saved: Vec::new(),
+        modifications: vec![
+            ("scav_resp_1".into(), 1183),
+            ("scav_gloves_2".into(), 1133),
+        ],
+    }
 }
 
 /// A pocket's item must be owned with at least a pocket's units: the
@@ -299,16 +326,6 @@ fn more_modifications_than_an_item_holds_are_named() {
         ),
         Vec::<String>::new()
     );
-}
-
-/// The grant with only the skills of the test data's tree, which predates
-/// the medical tree (`medical-skills-1.json`).
-fn without_medical_skills() -> NewAccount {
-    let mut grant = shared().clone();
-    grant
-        .skills
-        .retain(|&(id, _)| SkillsTree::shared().skill(id).is_some());
-    grant
 }
 
 /// Skills the tree does not allow at the level are named.
