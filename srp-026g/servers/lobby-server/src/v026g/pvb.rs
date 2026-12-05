@@ -608,8 +608,23 @@ impl Core<'_> {
             }
             _ => true,
         });
+        // Its place in a match against bots held for it since it timed out
+        // (the match server's `SRP_PVB_REJOIN_S`): the movie's Play with
+        // bots chosen asks for a choice first, so the choice is granted, and
+        // its Play takes it back to that place (`play::play`), not into a
+        // new match.
+        let back = self.held_for_rejoin(who.account_id, now);
+        if let Some(ago) = back {
+            log::info!(
+                "{}: vs bots, start {start}: its place in a match against bots is held for it \
+                 since it timed out {:.1} s ago: ok, and its Play takes it back there",
+                who.name,
+                ago.as_secs_f32()
+            );
+        }
         let fit = match choice {
             None => Err(PvbCode::UnknownChoice),
+            Some(choice) if back.is_some() => Ok(choice),
             Some(choice) => self.pvb_fit(who, now).map(|()| choice),
         };
         match fit {

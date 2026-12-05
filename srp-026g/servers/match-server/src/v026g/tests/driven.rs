@@ -267,6 +267,68 @@ fn a_match_against_bots_whose_player_timed_out_and_is_not_back_is_over_after_the
     assert!(bench.until(10_000, |bench| bench.registry.match_count() == 0));
 }
 
+/// A room with bots and two players: the first times out while the second
+/// plays (it leaves, as before, and keeps its seat), then the second times
+/// out, the last one in, and its place is held. The first comes back to its
+/// seat within the window: the hold ends there, and the place held leaves
+/// at the current tick, not at its timeout's, which the game coming in
+/// would read as another tick (a tick byte reaches only 6.35 s, match.md
+/// section 1.3) and so keep that player's body to the end of the match.
+#[test]
+fn a_match_against_bots_ends_its_hold_when_another_player_comes_back() {
+    let mut bench = Bench::vs_bots(4, MAP_TDM, Settings::default(), &[2, 3]);
+    bench.join(0);
+    bench.join(1);
+    assert!(bench.until(3_000, |bench| bench.clients[1].entered().len() == 4));
+    bench.run_long(10_000);
+
+    // The first times out with the second in: it leaves, no place held.
+    bench.clients[0].silent = true;
+    assert!(
+        bench.until(12_000, |bench| matches!(bench.stages().as_bytes().first(), Some(b'g' | b'-'))),
+        "{}",
+        bench.stages()
+    );
+    assert!(!bench.game().holds_place_for_rejoin());
+    assert!(bench.registry.seat(session_of(0)).is_some(), "its seat stays");
+    bench.run_long(5_000);
+
+    // The second, the last one in, times out: its place is held.
+    bench.clients[1].silent = true;
+    assert!(
+        bench.until(12_000, |bench| bench.game().holds_place_for_rejoin()),
+        "{}",
+        bench.stages()
+    );
+    bench.run_long(15_000);
+    assert!(bench.results.try_recv().is_err());
+
+    // The first is back to its seat: the hold ends, and the place held
+    // leaves its world at the current tick.
+    bench.restart(0);
+    bench.join(0);
+    assert!(!bench.game().holds_place_for_rejoin());
+    assert_eq!(bench.registry.rejoin_hold(bench.match_id), None);
+    let left = |bench: &Bench| {
+        bench.clients[0].got(|message| match message {
+            ServerMessage::PlayerLeft { tick, player: 1 } => Some(*tick),
+            _ => None,
+        })
+    };
+    assert!(bench.until(3_000, |bench| !left(bench).is_empty()));
+    let clock = bench.clock();
+    let at = survarium::v026g::match_msgs::tick_time(left(&bench)[0], clock).expect("a time");
+    assert!(
+        at + 3_000 >= clock && at <= clock + 3_000,
+        "the leave at {at} ms, the clock at {clock} ms"
+    );
+
+    // The match plays on with its player.
+    bench.run_long(10_000);
+    assert!(bench.results.try_recv().is_err());
+    assert_eq!(bench.game().rule_state(), state::IN_PROCESS);
+}
+
 /// A player who leaves by its own word (0xE0) gives its place up: the match
 /// against bots is over at once, with no place held, as before.
 #[test]

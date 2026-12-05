@@ -31,7 +31,11 @@
 //!
 //! Never for a player who left by its own word (0xE0), nor for one removed
 //! as idle (`afk_watch`): those leave at once, as before. Nor while
-//! another human is in the match, nor for a match that is ending.
+//! another human is in the match, nor for a match that is ending; and a
+//! hold ends, the place leaving at the current tick, as soon as another
+//! human's game comes in ([`Game::rejoin_returns`]). So while a place is
+//! held no human's game is in the match, and its leave, dated at the
+//! timeout, reaches only the bots.
 
 use std::time::Instant;
 
@@ -133,8 +137,31 @@ impl Game {
     /// A client connects (0xD8) for the place at `index`: if it is the one
     /// held, it is back, and its game starts as a player back in, whose
     /// player is in the world since its entry (`Peer::entered_early`).
+    ///
+    /// Another human's game coming in (a player of the match back to its
+    /// own seat, in a room with bots) ends the hold at once: the place held
+    /// leaves now, at the current tick, as any player who times out with
+    /// another one in the match. Its leave dated at the timeout would be up
+    /// to the window behind that game's clock, and a game reads a tick only
+    /// within 6.35 s of its own (match.md section 1.3): it would keep the
+    /// body of the place held to the end of the match.
     pub(super) fn rejoin_returns(&mut self, index: usize, session_id: u32, now: Instant) -> Option<u32> {
-        let held = self.rejoin.held.filter(|held| held.index == index)?;
+        let held = self.rejoin.held?;
+        if held.index != index {
+            if !self.is_bot(index) {
+                self.rejoin.set(None);
+                let at = self.leave_tick(held.index, now);
+                log::info!(
+                    "Match {:#x} (vs bots): player {index} comes in, so the place held for player \
+                     {} ends after {:.1} s; it leaves now, at {at} ms",
+                    self.id,
+                    held.index,
+                    now.saturating_duration_since(held.since).as_secs_f32()
+                );
+                self.roster_change(Some(held.index), held.index, false, at, now);
+            }
+            return None;
+        }
         self.rejoin.set(None);
         let entered_at = self
             .events
