@@ -1399,10 +1399,14 @@ impl Bots {
                 .push
                 .target()
                 .is_some_and(|t| target_flushed_for(&state.knowledge, t.at(), PUSH_FRAG_TARGET_M, now));
-            let behind = view.objective().has_homes() && home.is_some() && rule.behind(state.signals.score_gap);
+            // [OB3] Why the team may open a push: behind, or level with every battery stored and none to come.
+            let opening = (view.objective().has_homes() && home.is_some())
+                .then(|| super::push::opening(&rule, state.signals.score_gap, super::push::Stock::of(view)))
+                .flatten();
+            let behind = opening == Some(super::push::Opening::Behind);
             let picture = super::push::Picture {
                 now,
-                behind,
+                opening,
                 behind_share: if behind { state.signals.behind() } else { 0.0 },
                 time_left_s: state.signals.time_left_s,
                 enemies_dead_share: state.signals.enemies_dead,
