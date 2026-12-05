@@ -693,17 +693,51 @@ impl WalkGrid {
     /// flight (every sprint variant) comes to rest on `l`'s own top ([`Self::narrow_rest`], [`Self::own_top`]). False where the
     /// press point is over a floor only a crouched body fits or the run-up does not fit (no flight: no press there).
     fn lead_lands(&self, l: &OffLink, kind: Kind, lead: f32, extra: f32, world: &Collision, s: &Settings) -> bool {
+        self.lead_lands_on(&WindowLeadsLink::of(self, l, kind, lead), extra, world, s, &|_| ())
+    }
+
+    /// [window leads] [`Self::lead_lands`] of the link's parts `w`, each step of its flights shown to `seen` (the memo's window
+    /// check). Its flights fly the grid body's walk cap: no neighbour of them is the fastest kit's.
+    fn lead_lands_on(&self, w: &WindowLeadsLink, extra: f32, world: &Collision, s: &Settings, seen: &dyn Fn(&FlightStep)) -> bool {
         let kits = Kits { body: jump::WALK_CAP_MS, fastest: self.body.fastest_walk_cap };
-        let (a, b) = (self.position(l.from), self.position(l.to));
-        let way = l.press_way(a, b);
-        let n = jump::Neighbour { lead: extra, side: l.aim.side_m(), turn: l.aim.turn_rad(), dy: 0.0, fastest: false };
-        let at = jump::press_point(a, way, lead, n);
+        let a = self.position(w.from);
+        let n = jump::Neighbour { lead: extra, side: w.aim.side_m(), turn: w.aim.turn_rad(), dy: 0.0, fastest: false };
+        let at = jump::press_point(a, w.way, w.lead, n);
         if self.floor_under(at).is_some_and(|f| !self.can_stand(f)) {
             return false;
         }
-        let onto = |g: NodeId| self.own_top(l.to, g);
-        crate::motion::flights::press_flights(world, s, a, way, kind, lead, n, kits, self.fall_ground())
-            .is_some_and(|fl| !fl.is_empty() && fl.iter().all(|st| self.rest_by(l.kind == LinkKind::GapDrop, st, &onto).is_some()))
+        let onto = |g: NodeId| self.own_top(w.to, g);
+        crate::motion::flights::press_flights(world, s, a, w.way, w.kind, w.lead, n, kits, self.fall_ground()).is_some_and(|fl| {
+            fl.iter().flatten().for_each(seen);
+            !fl.is_empty() && fl.iter().all(|st| self.rest_by(w.drop, st, &onto).is_some())
+        })
+    }
+
+    /// [window leads] `bits` (a press's landing mask's) with each side's run of landing lead neighbours cut at the first lead
+    /// between that does not land ([`Self::trim_window`]): `lands` tells whether the press `extra` m earlier lands. Only the lead
+    /// neighbours' bits (1-4) are read or cleared.
+    fn trim_lead_bits(bits: u16, lands: impl Fn(f32) -> bool) -> u16 {
+        let leads = jump::NEIGHBOUR_LEADS_M;
+        let mut bits = bits;
+        // Each side: the neighbours 0.1 then 0.2 m out (bit indices), scanned from the press outward.
+        for side in [[3usize, 4], [2, 1]] {
+            let mut reach = 0.0f32;
+            for (k, &i) in side.iter().enumerate() {
+                if bits & (1 << i) == 0 {
+                    // A neighbour that does not land ends the run: the ones past it are no part of the window.
+                    side[k..].iter().for_each(|&j| bits &= !(1 << j));
+                    break;
+                }
+                let target = leads[i - 1];
+                let ok = scan_leads(reach, target).all(&lands);
+                if !ok {
+                    side[k..].iter().for_each(|&j| bits &= !(1 << j));
+                    break;
+                }
+                reach = target;
+            }
+        }
+        bits
     }
 
     /// [window leads] The link `l`'s share with its lead window trimmed to the leads that land ([`Body::window_leads_flown`]):
@@ -716,33 +750,14 @@ impl WalkGrid {
     pub fn trim_window(&self, l: &OffLink, world: &Collision, s: &Settings) -> Option<gap::Share> {
         let (kind, lead) = Self::press_kind(l.press)?;
         let mask = l.share.mask().filter(|m| m.lands(0))?;
-        let leads = jump::NEIGHBOUR_LEADS_M;
-        let mut bits = mask.bits();
-        // Each side: the neighbours 0.1 then 0.2 m out (bit indices), scanned from the press outward.
-        for side in [[3usize, 4], [2, 1]] {
-            let mut reach = 0.0f32;
-            for (k, &i) in side.iter().enumerate() {
-                if bits & (1 << i) == 0 {
-                    // A neighbour that does not land ends the run: the ones past it are no part of the window.
-                    side[k..].iter().for_each(|&j| bits &= !(1 << j));
-                    break;
-                }
-                let target = leads[i - 1];
-                let ok = scan_leads(reach, target).all(|extra| self.lead_lands(l, kind, lead, extra, world, s));
-                if !ok {
-                    side[k..].iter().for_each(|&j| bits &= !(1 << j));
-                    break;
-                }
-                reach = target;
-            }
-        }
+        let bits = Self::trim_lead_bits(mask.bits(), |extra| self.lead_lands(l, kind, lead, extra, world, s));
         (bits != mask.bits()).then(|| gap::Share::of_mask(Mask::of_bits(bits).expect("bits of the neighbourhood")))
     }
 
     /// [window leads] The pass over `wide`'s off links ([`Self::trim_window`]): each flown jump press's window kept to the leads
     /// that land.
-    pub(super) fn trim_windows(&self, wide: &mut Wide, world: &Collision, s: &Settings) -> WindowStats {
-        let trimmed = super::controlled::parallel(&wide.off, |l| self.trim_window(l, world, s));
+    pub(super) fn trim_windows(&self, wide: &mut Wide, world: &Collision, s: &Settings, memo: &mut super::memo::Memo) -> WindowStats {
+        let trimmed = self.trim_windows_memo(&wide.off, world, s, memo);
         let mut stats = WindowStats::default();
         for (l, share) in wide.off.iter_mut().zip(trimmed) {
             stats.judged += usize::from(Self::press_kind(l.press).is_some() && l.share.mask().is_some_and(|m| m.lands(0)));
@@ -847,28 +862,58 @@ fn pressed_of(landed: bool, best: Option<Made>) -> Pressed {
 /// [incremental grids] The presses one narrow scan flies: every press ([`all_presses`]), or one gait at one lead (the second
 /// pass of [`WalkGrid::usable_press_by`], each press scored alone).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum NarrowPresses {
+pub(super) enum PressSet {
     All,
     One(Kind, f32),
+    /// [`super::rim::presses`] at [`gap_leads`]: the risers' ([`WalkGrid::fly_risers`]).
+    GapLeads,
 }
 
-impl NarrowPresses {
+impl PressSet {
     fn list(self) -> Vec<(Kind, Vec<f32>)> {
         match self {
-            NarrowPresses::All => all_presses(),
-            NarrowPresses::One(kind, lead) => vec![(kind, vec![lead])],
+            PressSet::All => all_presses(),
+            PressSet::One(kind, lead) => vec![(kind, vec![lead])],
+            PressSet::GapLeads => super::rim::presses(&gap_leads()),
         }
     }
 
     fn feed(self, d: &mut crate::digest::Digest128) {
         match self {
-            NarrowPresses::All => d.u32(0),
-            NarrowPresses::One(kind, lead) => {
+            PressSet::All => d.u32(0),
+            PressSet::One(kind, lead) => {
                 d.u32(1);
                 super::rim::kind_feed(kind, d);
                 d.u32(lead.to_bits());
             }
+            PressSet::GapLeads => d.u32(2),
         }
+    }
+}
+
+/// [incremental grids] Where a press site's flights land: the jump links' pass's rule ([`WalkGrid::narrow_top`] with
+/// [`WalkGrid::rest_by`]: from the request's take-off onto its top), or a riser's ([`WalkGrid::riser_lands_on`]: onto the
+/// request's top's level).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum PressLands {
+    NarrowTop,
+    Riser,
+}
+
+impl PressLands {
+    /// The floor a flight of the request from `a` to `b` comes to rest on, by this rule.
+    fn rest(self, grid: &WalkGrid, a: NodeId, b: NodeId, steps: &[FlightStep]) -> Option<NodeId> {
+        match self {
+            PressLands::NarrowTop => grid.rest_by(false, steps, &|g: NodeId| grid.narrow_top(a, b, g)),
+            PressLands::Riser => grid.riser_lands_on(steps, b),
+        }
+    }
+
+    fn feed(self, d: &mut crate::digest::Digest128) {
+        d.u32(match self {
+            PressLands::NarrowTop => 0,
+            PressLands::Riser => 1,
+        });
     }
 }
 
@@ -893,17 +938,18 @@ fn ground_feed(ground: jump::Ground, d: &mut crate::digest::Digest128) {
 /// [incremental grids] One [`WalkGrid::best_press_with`] of the jump links' pass: from `a` toward its top at `b` along `way`, the
 /// presses `presses` aimed by `aim`, with `ground` after the landing; landing as the pass's flights do ([`WalkGrid::narrow_top`]).
 #[derive(Clone, Copy, Debug)]
-pub(super) struct NarrowScanReq {
-    a: NodeId,
-    b: NodeId,
-    way: (f32, f32),
-    presses: NarrowPresses,
-    aim: Aim,
-    ground: jump::Ground,
+pub(super) struct PressReq {
+    pub(super) a: NodeId,
+    pub(super) b: NodeId,
+    pub(super) way: (f32, f32),
+    pub(super) presses: PressSet,
+    pub(super) aim: Aim,
+    pub(super) ground: jump::Ground,
+    pub(super) lands: PressLands,
 }
 
 /// [incremental grids] A request's part of a narrow site's key: its floors by their stable ids, the way, presses, aim and ground.
-fn narrow_req_feed(r: &NarrowScanReq, ids: &super::memo::StableIds, d: &mut crate::digest::Digest128) {
+fn press_req_feed(r: &PressReq, ids: &super::memo::StableIds, d: &mut crate::digest::Digest128) {
     use super::memo::MemoInput;
     ids.id(r.a).feed(d);
     ids.id(r.b).feed(d);
@@ -913,13 +959,14 @@ fn narrow_req_feed(r: &NarrowScanReq, ids: &super::memo::StableIds, d: &mut crat
     d.u32(r.aim.side_m().to_bits());
     d.u32(r.aim.turn_rad().to_bits());
     ground_feed(r.ground, d);
+    r.lands.feed(d);
 }
 
-/// [incremental grids] One job of the narrow scan site (`narrow.scan`): a request and the digest of the floors in its window
-/// ([`WalkGrid::narrow_window`]).
+/// [incremental grids] One job of the press scan site (`press.scan`): a request and the digest of the floors in its window
+/// ([`WalkGrid::press_window`]).
 #[derive(Clone, Debug)]
-pub(super) struct NarrowScanItem {
-    req: NarrowScanReq,
+pub(super) struct PressScanItem {
+    req: PressReq,
     window: u128,
 }
 
@@ -927,7 +974,7 @@ crate::memo_ctx! {
     /// [incremental grids] The narrow scan site's context: the grid body's walk cap (the fastest kit's flights are the narrow fast
     /// site's), the reach and the window (hashed), and the grid, the world and the tick's settings, read through the items'
     /// windows and the memo's global inputs.
-    pub(super) struct NarrowScanCtx<'a> {
+    pub(super) struct PressScanCtx<'a> {
         body_cap: f32,
         reach_m: f32,
         window_cells: i64,
@@ -941,52 +988,51 @@ crate::memo_ctx! {
 /// [incremental grids] A narrow scan job's result: the scan ([`WalkGrid::scan_press_with`]: its flights at the body's cap) and how
 /// far from the take-off its flights went (the window's check).
 #[derive(Clone, Debug, Default)]
-pub(super) struct NarrowScanOut {
+pub(super) struct PressScanOut {
     scan: super::rim::PressScan,
     reach_m: f32,
 }
 
-impl super::memo::MemoCodec for NarrowScanOut {
+impl super::memo::MemoCodec for PressScanOut {
     const TAG: u32 = 0x4e53_4f01;
     fn encode(&self, out: &mut super::memo::Codec<'_>) {
         super::memo::MemoCodec::encode(&self.scan, out);
         out.put_f32(self.reach_m);
     }
     fn decode(input: &mut super::memo::Codec<'_>) -> Option<Self> {
-        Some(NarrowScanOut { scan: <super::rim::PressScan as super::memo::MemoCodec>::decode(input)?, reach_m: input.f32()? })
+        Some(PressScanOut { scan: <super::rim::PressScan as super::memo::MemoCodec>::decode(input)?, reach_m: input.f32()? })
     }
 }
 
 /// [incremental grids] The narrow scan site's key of a job: its request and its window.
-fn narrow_scan_key(_: &NarrowScanCtx<'_>, ids: &super::memo::StableIds, item: &NarrowScanItem) -> u128 {
+fn press_scan_key(_: &PressScanCtx<'_>, ids: &super::memo::StableIds, item: &PressScanItem) -> u128 {
     let mut d = crate::digest::Digest128::default();
-    narrow_req_feed(&item.req, ids, &mut d);
+    press_req_feed(&item.req, ids, &mut d);
     d.u128(item.window);
     d.finish()
 }
 
 /// [incremental grids] The narrow scan site's job: [`WalkGrid::best_press_with`]'s scan of the request, its flights landing as
 /// [`WalkGrid::usable_press_by`]'s do, and the farthest any step of them went from the take-off.
-fn narrow_scan_job(ctx: &NarrowScanCtx<'_>, item: &NarrowScanItem) -> NarrowScanOut {
+fn press_scan_job(ctx: &PressScanCtx<'_>, item: &PressScanItem) -> PressScanOut {
     let (grid, r) = (ctx.grid, item.req);
     let takeoff = grid.position(r.a);
     let reach = std::cell::Cell::new(0.0f32);
-    let top = |g: NodeId| grid.narrow_top(r.a, r.b, g);
     let lands = |st: &[FlightStep]| {
         for f in st {
             reach.set(reach.get().max(f.feet.distance_xz(takeoff)));
         }
-        grid.rest_by(false, st, &top)
+        r.lands.rest(grid, r.a, r.b, st)
     };
     let scan = grid.scan_press_with(ctx.world, ctx.s, r.a, r.b, r.way, &r.presses.list(), r.aim, &lands, ctx.body_cap, r.ground);
-    NarrowScanOut { scan, reach_m: reach.get() }
+    PressScanOut { scan, reach_m: reach.get() }
 }
 
-/// [incremental grids] One job of the narrow fast site (`narrow.fast`): a request, the fastest kit's flights its scan left
+/// [incremental grids] One job of the press fast site (`press.fast`): a request, the fastest kit's flights its scan left
 /// ([`super::rim::PressScan::fast`]) and the digest of the floors in its window (the fastest kit's reach).
 #[derive(Clone, Debug)]
-pub(super) struct NarrowFastItem {
-    req: NarrowScanReq,
+pub(super) struct PressFastItem {
+    req: PressReq,
     reqs: Vec<super::rim::FastReq>,
     window: u128,
 }
@@ -994,7 +1040,7 @@ pub(super) struct NarrowFastItem {
 crate::memo_ctx! {
     /// [incremental grids] The narrow fast site's context: the walk caps (the fastest kit's with them), the reach and the window
     /// (hashed), and the grid, the world and the tick's settings, read through the items' windows and the memo's global inputs.
-    pub(super) struct NarrowFastCtx<'a> {
+    pub(super) struct PressFastCtx<'a> {
         kits: crate::controller::jump::Kits,
         reach_m: f32,
         window_cells: i64,
@@ -1008,27 +1054,27 @@ crate::memo_ctx! {
 /// [incremental grids] A narrow fast job's result: the fastest kit's flights ([`WalkGrid::fly_fast`]), in the item's order, and
 /// how far from the take-off they went.
 #[derive(Clone, Debug, Default)]
-pub(super) struct NarrowFastOut {
+pub(super) struct PressFastOut {
     fast: Vec<super::rim::FastOut>,
     reach_m: f32,
 }
 
-impl super::memo::MemoCodec for NarrowFastOut {
+impl super::memo::MemoCodec for PressFastOut {
     const TAG: u32 = 0x4e46_4f01;
     fn encode(&self, out: &mut super::memo::Codec<'_>) {
         super::memo::MemoCodec::encode(&self.fast, out);
         out.put_f32(self.reach_m);
     }
     fn decode(input: &mut super::memo::Codec<'_>) -> Option<Self> {
-        Some(NarrowFastOut { fast: <Vec<super::rim::FastOut> as super::memo::MemoCodec>::decode(input)?, reach_m: input.f32()? })
+        Some(PressFastOut { fast: <Vec<super::rim::FastOut> as super::memo::MemoCodec>::decode(input)?, reach_m: input.f32()? })
     }
 }
 
 /// [incremental grids] The narrow fast site's key of a job: its request, its window and its fastest kit's flights (gait, lead,
 /// top).
-fn narrow_fast_key(_: &NarrowFastCtx<'_>, ids: &super::memo::StableIds, item: &NarrowFastItem) -> u128 {
+fn press_fast_key(_: &PressFastCtx<'_>, ids: &super::memo::StableIds, item: &PressFastItem) -> u128 {
     let mut d = crate::digest::Digest128::default();
-    narrow_req_feed(&item.req, ids, &mut d);
+    press_req_feed(&item.req, ids, &mut d);
     d.u128(item.window);
     d.u64(item.reqs.len() as u64);
     for q in &item.reqs {
@@ -1039,60 +1085,59 @@ fn narrow_fast_key(_: &NarrowFastCtx<'_>, ids: &super::memo::StableIds, item: &N
 
 /// [incremental grids] The narrow fast site's job: the fastest kit's flight of each scored press, as [`WalkGrid::best_press_with`]
 /// flies it after its scan, and the farthest any step of them went from the take-off.
-fn narrow_fast_job(ctx: &NarrowFastCtx<'_>, item: &NarrowFastItem) -> NarrowFastOut {
+fn press_fast_job(ctx: &PressFastCtx<'_>, item: &PressFastItem) -> PressFastOut {
     let (grid, r) = (ctx.grid, item.req);
     let takeoff = grid.position(r.a);
     let reach = std::cell::Cell::new(0.0f32);
-    let top = |g: NodeId| grid.narrow_top(r.a, r.b, g);
     let lands = |st: &[FlightStep]| {
         for f in st {
             reach.set(reach.get().max(f.feet.distance_xz(takeoff)));
         }
-        grid.rest_by(false, st, &top)
+        r.lands.rest(grid, r.a, r.b, st)
     };
     let fast = item.reqs.iter().map(|&q| grid.fly_fast(ctx.world, ctx.s, r.a, r.way, r.aim, q, &lands, ctx.kits, r.ground)).collect();
-    NarrowFastOut { fast, reach_m: reach.get() }
+    PressFastOut { fast, reach_m: reach.get() }
 }
 
 impl WalkGrid {
     /// [incremental grids] The digest of the floors a narrow job reads: the box of `cells` about its take-off's cell (its flights,
     /// their landings' floors and own tops: [`Self::rim_window_cells`]), grown to hold its top's cell and the cells about it.
-    fn narrow_window(&self, windows: &super::memo::Windows, a: NodeId, b: NodeId, cells: i64) -> u128 {
+    fn press_window(&self, windows: &super::memo::Windows, a: NodeId, b: NodeId, cells: i64) -> u128 {
         let nx = self.nx.max(1) as i64;
         let (ca, cb) = (self.cell_of[a as usize] as i64, self.cell_of[b as usize] as i64);
         let (ia, ka, ib, kb) = (ca % nx, ca / nx, cb % nx, cb / nx);
         windows.of_box((ia - cells).min(ib - 1), (ka - cells).min(kb - 1), (ia + cells).max(ib + 1), (ka + cells).max(kb + 1))
     }
 
-    /// [incremental grids] [`Self::best_press_with`] of each of `reqs` through the memo's sites `narrow.scan` (the scans at the
-    /// body's cap) and `narrow.fast` (each scored press's fastest kit's flight), in order. With the memo on, a flight past the
+    /// [incremental grids] [`Self::best_press_with`] of each of `reqs` through the memo's sites `press.scan` (the scans at the
+    /// body's cap) and `press.fast` (each scored press's fastest kit's flight), in order. With the memo on, a flight past the
     /// window's reach stops the build: the window would not hold every floor its job read.
-    fn best_presses_memo(
+    pub(super) fn best_presses_memo(
         &self,
         world: &Collision,
         s: &Settings,
-        reqs: &[NarrowScanReq],
+        reqs: &[PressReq],
         memo: &mut super::memo::Memo,
     ) -> Vec<super::rim::RimPress> {
         let on = memo.mode() != super::memo::Mode::Off;
         let windows = on.then(|| super::memo::Windows::of_floors(self));
-        let window = |r: &NarrowScanReq, cells: i64| windows.as_ref().map_or(0, |w| self.narrow_window(w, r.a, r.b, cells));
+        let window = |r: &PressReq, cells: i64| windows.as_ref().map_or(0, |w| self.press_window(w, r.a, r.b, cells));
         let body_cap = jump::WALK_CAP_MS;
         let reach_m = self.flight_reach_at(body_cap);
         let window_cells = self.rim_window_cells(reach_m);
-        let items: Vec<NarrowScanItem> = reqs.iter().map(|&req| NarrowScanItem { req, window: window(&req, window_cells) }).collect();
-        let ctx = NarrowScanCtx { body_cap, reach_m, window_cells, grid: self, world, s };
-        let site = super::memo::Site { id: "narrow.scan", source: crate::source::site("narrow.scan") };
-        let scans = memo.run(site, self, &ctx, &items, narrow_scan_key, narrow_scan_job);
+        let items: Vec<PressScanItem> = reqs.iter().map(|&req| PressScanItem { req, window: window(&req, window_cells) }).collect();
+        let ctx = PressScanCtx { body_cap, reach_m, window_cells, grid: self, world, s };
+        let site = super::memo::Site { id: "press.scan", source: crate::source::site("press.scan") };
+        let scans = memo.run(site, self, &ctx, &items, press_scan_key, press_scan_job);
         if on {
             let farthest = scans.iter().map(|o| o.reach_m).fold(0.0f32, f32::max);
             eprintln!(
-                "memo: narrow.scan: {} scans, the farthest flight {farthest:.2} m from its take-off (window {reach_m} m, {window_cells} cells)",
+                "memo: press.scan: {} scans, the farthest flight {farthest:.2} m from its take-off (window {reach_m} m, {window_cells} cells)",
                 scans.len()
             );
             assert!(
                 farthest <= reach_m,
-                "memo: ERROR site narrow.scan: a flight went {farthest} m from its take-off, past the window's {reach_m} m \
+                "memo: ERROR site press.scan: a flight went {farthest} m from its take-off, past the window's {reach_m} m \
                  (WalkGrid::flight_reach_at)"
             );
         }
@@ -1101,24 +1146,24 @@ impl WalkGrid {
         let fast_reach_m = self.flight_reach_m();
         let fast_cells = self.rim_window_cells(fast_reach_m);
         let with_fast: Vec<usize> = (0..reqs.len()).filter(|&i| !scans[i].scan.fast.is_empty()).collect();
-        let fast_items: Vec<NarrowFastItem> = with_fast
+        let fast_items: Vec<PressFastItem> = with_fast
             .iter()
-            .map(|&i| NarrowFastItem { req: reqs[i], reqs: scans[i].scan.fast.clone(), window: window(&reqs[i], fast_cells) })
+            .map(|&i| PressFastItem { req: reqs[i], reqs: scans[i].scan.fast.clone(), window: window(&reqs[i], fast_cells) })
             .collect();
-        let fast_ctx = NarrowFastCtx { kits, reach_m: fast_reach_m, window_cells: fast_cells, grid: self, world, s };
-        let fast_site = super::memo::Site { id: "narrow.fast", source: crate::source::site("narrow.fast") };
-        let fast_out = memo.run(fast_site, self, &fast_ctx, &fast_items, narrow_fast_key, narrow_fast_job);
+        let fast_ctx = PressFastCtx { kits, reach_m: fast_reach_m, window_cells: fast_cells, grid: self, world, s };
+        let fast_site = super::memo::Site { id: "press.fast", source: crate::source::site("press.fast") };
+        let fast_out = memo.run(fast_site, self, &fast_ctx, &fast_items, press_fast_key, press_fast_job);
         if on {
             let farthest = fast_out.iter().map(|o| o.reach_m).fold(0.0f32, f32::max);
             eprintln!(
-                "memo: narrow.fast: {} scans, {} fastest kit's flights, the farthest {farthest:.2} m from its take-off (window \
+                "memo: press.fast: {} scans, {} fastest kit's flights, the farthest {farthest:.2} m from its take-off (window \
                  {fast_reach_m} m, {fast_cells} cells)",
                 fast_items.len(),
                 fast_items.iter().map(|i| i.reqs.len()).sum::<usize>()
             );
             assert!(
                 farthest <= fast_reach_m,
-                "memo: ERROR site narrow.fast: a flight went {farthest} m from its take-off, past the window's {fast_reach_m} m \
+                "memo: ERROR site press.fast: a flight went {farthest} m from its take-off, past the window's {fast_reach_m} m \
                  (WalkGrid::flight_reach_m)"
             );
         }
@@ -1138,16 +1183,17 @@ impl WalkGrid {
         specs: &[(&NarrowSpec, jump::Ground)],
         memo: &mut super::memo::Memo,
     ) -> Vec<Pressed> {
-        let req = |sp: &NarrowSpec, presses: NarrowPresses, aim: Aim, ground: jump::Ground| NarrowScanReq {
+        let req = |sp: &NarrowSpec, presses: PressSet, aim: Aim, ground: jump::Ground| PressReq {
             a: sp.a,
             b: sp.b,
             way: sp.way,
             presses,
             aim,
             ground,
+            lands: PressLands::NarrowTop,
         };
-        let first: Vec<NarrowScanReq> =
-            specs.iter().flat_map(|&(sp, ground)| sp.aims.iter().map(move |&aim| req(sp, NarrowPresses::All, aim, ground))).collect();
+        let first: Vec<PressReq> =
+            specs.iter().flat_map(|&(sp, ground)| sp.aims.iter().map(move |&aim| req(sp, PressSet::All, aim, ground))).collect();
         let first = self.best_presses_memo(world, s, &first, memo);
         let mut state: Vec<(bool, Option<Made>)> = vec![(false, None); specs.len()];
         let mut got = first.iter();
@@ -1166,7 +1212,7 @@ impl WalkGrid {
             for &aim in &sp.aims {
                 for (kind, leads) in &presses {
                     for &lead in leads {
-                        second.push(req(sp, NarrowPresses::One(*kind, lead), aim, ground));
+                        second.push(req(sp, PressSet::One(*kind, lead), aim, ground));
                     }
                 }
             }
@@ -1183,7 +1229,7 @@ impl WalkGrid {
         state.into_iter().map(|(landed, best)| pressed_of(landed, best)).collect()
     }
 
-    /// (b) [`Self::judge_narrow`] of every link of `links`, through the memo's sites `narrow.scan` and `narrow.fast`: the same
+    /// (b) [`Self::judge_narrow`] of every link of `links`, through the memo's sites `press.scan` and `press.fast`: the same
     /// verdicts, flown in batches. [`Self::usable_press`]'s order kept: the let-go presses first; then, with
     /// [`super::Body::landing_walk_on`], for a link with none usable, the walk-on toward each way on from its landing
     /// ([`Self::walk_on_keys`]), nearest first, one round a way, the first usable kept.
@@ -1230,6 +1276,150 @@ impl WalkGrid {
                 if let Pressed::Usable(p) = p {
                     out[i] = Some(Pressed::Usable(PressFound { walk_on: Some(keys), ..p }));
                 }
+            }
+        }
+        out
+    }
+}
+
+/// [window leads] The parts of a flown link its lead window's flights read ([`WalkGrid::lead_lands_on`]): its floors, whether it
+/// goes down a gap (its rest rule), the press way, its aim and its stored press.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct WindowLeadsLink {
+    from: NodeId,
+    to: NodeId,
+    drop: bool,
+    way: (f32, f32),
+    aim: Aim,
+    kind: Kind,
+    lead: f32,
+}
+
+impl WindowLeadsLink {
+    fn of(grid: &WalkGrid, l: &OffLink, kind: Kind, lead: f32) -> Self {
+        let (a, b) = (grid.position(l.from), grid.position(l.to));
+        Self { from: l.from, to: l.to, drop: l.kind == LinkKind::GapDrop, way: l.press_way(a, b), aim: l.aim, kind, lead }
+    }
+}
+
+/// [incremental grids] The bits of a landing mask the window leads' pass reads: the press's own (0) and its lead neighbours'
+/// (1-4, [`jump::neighbourhood`]). The fastest kit's bit is not one: a change of its cap leaves the pass's jobs alone.
+const WINDOW_LEAD_BITS: u16 = 0b1_1111;
+
+/// [incremental grids] One job of the window leads site (`window.leads`): the link's parts, its mask's lead bits
+/// ([`WINDOW_LEAD_BITS`]) and the digest of the floors in its window ([`WalkGrid::press_window`]).
+#[derive(Clone, Debug)]
+pub(super) struct WindowLeadsItem {
+    link: WindowLeadsLink,
+    bits: u16,
+    window: u128,
+}
+
+crate::memo_ctx! {
+    /// [incremental grids] The window leads site's context: the grid body's walk cap (the only one its flights fly), the reach and
+    /// the window (hashed), and the grid, the world and the tick's settings, read through the items' windows and the memo's
+    /// global inputs.
+    pub(super) struct WindowLeadsCtx<'a> {
+        body_cap: f32,
+        reach_m: f32,
+        window_cells: i64,
+    } through {
+        grid: &'a super::WalkGrid,
+        world: &'a crate::controller::Collision,
+        s: &'a crate::controller::tick::Settings,
+    }
+}
+
+/// [incremental grids] A window leads job's result: the lead bits its window lost ([`WalkGrid::trim_lead_bits`]), and how far
+/// from the take-off its flights went (the window's check).
+#[derive(Clone, Debug, Default)]
+pub(super) struct WindowLeadsOut {
+    cleared: u16,
+    reach_m: f32,
+}
+
+impl super::memo::MemoCodec for WindowLeadsOut {
+    const TAG: u32 = 0x574c_4f01;
+    fn encode(&self, out: &mut super::memo::Codec<'_>) {
+        out.put_u32(u32::from(self.cleared));
+        out.put_f32(self.reach_m);
+    }
+    fn decode(input: &mut super::memo::Codec<'_>) -> Option<Self> {
+        let cleared = u16::try_from(input.u32()?).ok().filter(|c| c & !WINDOW_LEAD_BITS == 0)?;
+        Some(WindowLeadsOut { cleared, reach_m: input.f32()? })
+    }
+}
+
+/// [incremental grids] The window leads site's key of a job: its floors by their stable ids, its rest rule, way, aim, press, lead
+/// bits and window.
+fn window_leads_key(_: &WindowLeadsCtx<'_>, ids: &super::memo::StableIds, item: &WindowLeadsItem) -> u128 {
+    use super::memo::MemoInput;
+    let w = &item.link;
+    let mut d = crate::digest::Digest128::default();
+    ids.id(w.from).feed(&mut d);
+    ids.id(w.to).feed(&mut d);
+    w.drop.feed(&mut d);
+    d.u32(w.way.0.to_bits());
+    d.u32(w.way.1.to_bits());
+    d.u32(w.aim.side_m().to_bits());
+    d.u32(w.aim.turn_rad().to_bits());
+    super::rim::kind_feed(w.kind, &mut d);
+    d.u32(w.lead.to_bits());
+    d.u32(u32::from(item.bits));
+    d.u128(item.window);
+    d.finish()
+}
+
+/// [incremental grids] The window leads site's job: [`WalkGrid::trim_window`]'s scan of the item's lead bits, the bits it
+/// cleared, and the farthest any step of its flights went from the take-off.
+fn window_leads_job(ctx: &WindowLeadsCtx<'_>, item: &WindowLeadsItem) -> WindowLeadsOut {
+    let grid = ctx.grid;
+    let takeoff = grid.position(item.link.from);
+    let reach = std::cell::Cell::new(0.0f32);
+    let seen = |f: &FlightStep| reach.set(reach.get().max(f.feet.distance_xz(takeoff)));
+    let kept = WalkGrid::trim_lead_bits(item.bits, |extra| grid.lead_lands_on(&item.link, extra, ctx.world, ctx.s, &seen));
+    WindowLeadsOut { cleared: item.bits & !kept, reach_m: reach.get() }
+}
+
+impl WalkGrid {
+    /// [window leads] [`Self::trim_window`] of each of `off` through the memo's site `window.leads` ([`window_leads_job`]): the
+    /// same shares. With the memo on, a flight past the window's reach stops the build.
+    fn trim_windows_memo(&self, off: &[OffLink], world: &Collision, s: &Settings, memo: &mut super::memo::Memo) -> Vec<Option<gap::Share>> {
+        let on = memo.mode() != super::memo::Mode::Off;
+        let windows = on.then(|| super::memo::Windows::of_floors(self));
+        let body_cap = jump::WALK_CAP_MS;
+        let reach_m = self.flight_reach_at(body_cap);
+        let window_cells = self.rim_window_cells(reach_m);
+        let (at, items): (Vec<usize>, Vec<WindowLeadsItem>) = off
+            .iter()
+            .enumerate()
+            .filter_map(|(i, l)| {
+                let (kind, lead) = Self::press_kind(l.press)?;
+                let mask = l.share.mask().filter(|m| m.lands(0))?;
+                let window = windows.as_ref().map_or(0, |w| self.press_window(w, l.from, l.to, window_cells));
+                Some((i, WindowLeadsItem { link: WindowLeadsLink::of(self, l, kind, lead), bits: mask.bits() & WINDOW_LEAD_BITS, window }))
+            })
+            .unzip();
+        let ctx = WindowLeadsCtx { body_cap, reach_m, window_cells, grid: self, world, s };
+        let site = super::memo::Site { id: "window.leads", source: crate::source::site("window.leads") };
+        let got = memo.run(site, self, &ctx, &items, window_leads_key, window_leads_job);
+        if on {
+            let farthest = got.iter().map(|o| o.reach_m).fold(0.0f32, f32::max);
+            eprintln!(
+                "memo: window.leads: {} windows, the farthest flight {farthest:.2} m from its take-off (window {reach_m} m, {window_cells} cells)",
+                got.len()
+            );
+            assert!(
+                farthest <= reach_m,
+                "memo: ERROR site window.leads: a flight went {farthest} m from its take-off, past the window's {reach_m} m \
+                 (WalkGrid::flight_reach_at)"
+            );
+        }
+        let mut out = vec![None; off.len()];
+        for (&i, o) in at.iter().zip(got) {
+            if o.cleared != 0 {
+                let mask = off[i].share.mask().expect("a judged link's mask");
+                out[i] = Some(gap::Share::of_mask(Mask::of_bits(mask.bits() & !o.cleared).expect("bits of the neighbourhood")));
             }
         }
         out
@@ -1352,7 +1542,7 @@ mod tests {
         assert!(matches!(grid.judge_narrow(&made, &world, &s), Some(Pressed::Narrow)), "{made:?}");
     }
 
-    /// [incremental grids] The jump links' pass through the memo's sites (`narrow.scan`, `narrow.fast`) judges every link as
+    /// [incremental grids] The jump links' pass through the memo's sites (`press.scan`, `press.fast`) judges every link as
     /// [`WalkGrid::judge_narrow`] does, one at a time: with the memo off, written (`write-only`), taken whole (`use`: every job a
     /// hit) and run again at every hit (`verify=1`); with the walk-on off and on (its rounds fly the 1.40 m top's knife edge
     /// again). After a change of the fastest kit's walk cap alone the scans are taken from the memo and only the fastest kit's
@@ -1402,11 +1592,11 @@ mod tests {
                 assert_eq!(grid.judge_narrow_all(&links, &world, &s, &mut written), one, "{what}: write-only");
                 let mut used = Memo::new(Mode::Use, dir.clone(), global);
                 assert_eq!(grid.judge_narrow_all(&links, &world, &s, &mut used), one, "{what}: use");
-                for id in ["narrow.scan", "narrow.fast"] {
+                for id in ["press.scan", "press.fast"] {
                     let st = of(&used, id);
                     assert!(st.iter().all(|s| s.hits == s.items && s.misses == 0 && s.errors == 0), "{what}: {id}: every job a hit: {st:?}");
                 }
-                assert!(sum(&of(&used, "narrow.scan"), |s| s.items) > 0, "{what}: the scan site ran");
+                assert!(sum(&of(&used, "press.scan"), |s| s.items) > 0, "{what}: the scan site ran");
                 let mut verified = Memo::new(Mode::Verify { per_million: 1_000_000 }, dir.clone(), global);
                 assert_eq!(grid.judge_narrow_all(&links, &world, &s, &mut verified), one, "{what}: verify=1");
                 // The fastest kit's walk cap alone moved: the scans are hits, every fastest kit's flight is flown again.
@@ -1416,7 +1606,7 @@ mod tests {
                 let one: Vec<Option<Pressed>> = links.iter().map(|l| moved.judge_narrow(l, &world, &s)).collect();
                 let mut used = Memo::new(Mode::Use, dir.clone(), global);
                 assert_eq!(moved.judge_narrow_all(&links, &world, &s, &mut used), one, "{what}: the cap moved");
-                let (scan, fast) = (of(&used, "narrow.scan"), of(&used, "narrow.fast"));
+                let (scan, fast) = (of(&used, "press.scan"), of(&used, "press.fast"));
                 assert!(sum(&scan, |s| s.hits) > 0, "{what}: the cap moved: scans taken: {scan:?}");
                 assert!(fast.iter().all(|s| s.hits == 0 && s.misses == s.items), "{what}: the cap moved: fast flights flown: {fast:?}");
             }
