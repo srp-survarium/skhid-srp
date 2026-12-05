@@ -9,18 +9,21 @@
 //! one, drop it (bit 22) at once, the next one; the last is carried away
 //! ([OB4]); given up after a few uses that take nothing.
 //!
-//! [OB4] The container's last battery is carried away (the play ends: the
-//! carrier's home plays take it), not dropped by the container for its team
-//! to put back: live 2026-12-04 (335cec5f) a denial took two of the
-//! container's five batteries 65-69 s before the end, dropped both there,
-//! and they were back in it 45 s before the end. On the rev-84 bench (24 Batteries matches of
-//! 900 s, 1b6e897ae) 16 of the 22 batteries the denials took out and dropped
-//! were back 16-122 s later; 4 were out at the end (3 of them taken in the
-//! last 15 s), and 2 were carried home later by the thief's team (Collect):
-//! a battery off their container counts only if it stays off until the end. The time the play is offered stays (its considerations),
-//! but not once even a sprint the whole way there and one use cannot reach
-//! the container before the end ([`timing`]): such a take never steals, and
-//! a running denial that falls too late ends.
+//! [OB4] A battery taken out with more than `drop_within_s` left, or the
+//! container's last, is carried away: the play ends and the carrier's
+//! Collect brings it home (`collect::State::Bring`, the carrier's way home
+//! and its stranded and trapped clocks), as after a Raid's steal. Live
+//! 2026-12-04 (335cec5f) a denial took two of the container's five
+//! batteries 65-69 s before the end, dropped both there, and they were back
+//! in it 45 s before the end. On the rev-84 bench (24 Batteries matches of
+//! 900 s, 1b6e897ae) every battery a denial dropped with 94 s or more left
+//! was back 16-122 s later (16 of 16), and every one dropped with 15 s or
+//! less left was still out at the end (3 of 3). Within `drop_within_s`, with
+//! another left, it is dropped by the container and the next taken, as
+//! before. The time the play is offered stays (its considerations), but not
+//! once even a sprint the whole way there and one use cannot reach the
+//! container before the end ([`timing`]): such a take never steals, and a
+//! running denial that falls too late ends.
 
 use super::*;
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
@@ -33,6 +36,12 @@ pub const NUMBERS: &[(&str, f32)] = &[
     ("use_every_s", 1.2),
     ("use_near_m", 1.6),
     ("tries", 4.0),
+    // [OB4] A battery taken out with at most this many seconds left is dropped by the container and the next taken; with
+    // more it is carried away. Rev-84 bench (24 Batteries matches of 900 s, 1b6e897ae, A arm of
+    // `private/live-1204-analysis/scripts/OBJ/objective-steals-v3.py`): of the 22 batteries denials dropped by the
+    // container, the 3 dropped with 10-15 s left were out at the end; every one dropped with 94 s or more left was put
+    // back, 16-122 s after it was taken (14 of them after the thief died within 20 s).
+    ("drop_within_s", 15.0),
 ];
 
 pub fn tuning() -> PlayTuning {
@@ -74,8 +83,9 @@ pub fn tuning() -> PlayTuning {
 /// Retry interval for `State::Drop` if the initial `key::DROP` press was missed, ms (matches `collect::LET_GO_AGAIN_MS`).
 const DROP_AGAIN_MS: u32 = 2_500;
 
-/// [OB4] The end of a denial that took the container's last battery out: it carries it away ([`step`]).
-pub const CARRIED_AWAY: &str = "took the last out: carries it away";
+/// [OB4] The end of a denial that took a battery out to carry away (more than `drop_within_s` left, or the container's
+/// last): its Collect brings it home ([`step`]).
+pub const CARRIED_AWAY: &str = "took one out: carries it away";
 
 /// [OB4] The end of a denial that cannot reach the container before the end ([`Timing::beats_the_end`]).
 pub const TOO_LATE: &str = "too late: the end comes before the container";
@@ -230,20 +240,23 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
             )
         }
         State::Steal { .. } if cx.me.carrying.is_some() => {
-            // [OB4] Dropped by the container while another is left to take; the last is carried away.
-            let drop = count > 0;
+            // [OB4] Dropped by the container only within `drop_within_s` of the end with another left to take; otherwise
+            // carried away.
+            let left = cx.sig.time_left_s;
+            let drop = left <= num("drop_within_s") && count > 0;
             cx.lines.push(
                 nav_log::Kind::Play,
                 None,
                 format!(
-                    "{}LateDenial: battery {} taken out {:.1} s before the end: {}",
+                    "{}LateDenial: battery {} taken out {left:.1} s before the end: {}",
                     nav_log::PREFIX,
                     cx.me.carrying.map_or_else(|| "?".to_string(), |b| b.to_string()),
-                    cx.sig.time_left_s,
                     if drop {
                         format!("dropped by the container ({count} left in it)")
-                    } else {
+                    } else if count == 0 {
                         "carried away (the container's last)".to_string()
+                    } else {
+                        format!("carried away (more than {:.0} s left)", num("drop_within_s"))
                     }
                 ),
             );
@@ -359,10 +372,11 @@ mod tests {
         assert_eq!(approach(&s), Step::Failed(TOO_LATE));
     }
 
-    /// [OB4] A battery taken out is dropped by the container while another is left in it, whatever the time left, and the
-    /// next taken; the container's last is carried away (the play ends; the carrier's plays take it).
+    /// [OB4] The live shape (335cec5f): a take from a container of five 65 s before the end is carried away, not dropped,
+    /// and the carrier's Collect brings it home (`collect::State::Bring`); within `drop_within_s` (15 s) with another left
+    /// it is dropped and the next taken; the container's last is carried away whatever the time.
     #[test]
-    fn the_containers_last_battery_is_carried_away() {
+    fn an_early_take_is_carried_home_and_a_late_one_dropped() {
         let mut s = Scenario::field(Mode::Batteries);
         s.bot(0, 0, Vec3::new(67.0, 0.0, 30.0));
         s.view.places[0].carrying = Some(2);
@@ -371,16 +385,27 @@ mod tests {
             let step = step(&mut state, TargetRef::Container(1), &s.cx(0), &mut Rng::new(1));
             (step, state)
         };
-        for left in [200.0, 5.0] {
-            s.container_count(1, 1).time_left(left);
-            let (dropped, state) = take(&s);
-            assert!(matches!(dropped, Step::Continue(i) if i.press & key::DROP != 0), "{left} s: {dropped:?}");
-            assert!(matches!(state, State::Drop { .. }), "{state:?}");
-            s.container_count(1, 0);
-            assert_eq!(take(&s).0, Step::Done(CARRIED_AWAY), "{left} s: the container's last");
-        }
-        // Ended, a carrier is offered no denial: its own plays carry it.
+        s.container_count(1, 4).time_left(65.0);
+        assert_eq!(take(&s).0, Step::Done(CARRIED_AWAY), "65 s left, four left: carried away");
+        // Ended, its own Collect takes the carrier home at the top of the objective band.
         assert!(denials(&s).is_empty());
+        let mut home = Vec::new();
+        super::super::collect::candidates(&s.cx(0), &mut home);
+        assert!(
+            matches!(home.first(), Some(c) if c.kind == PlayKind::Collect && c.target == TargetRef::Battery(2)
+                && c.rank == Rank::Alarm),
+            "{home:?}"
+        );
+        let bring = super::super::collect::start(TargetRef::Battery(2), &s.cx(0), &mut Rng::new(1));
+        assert!(matches!(bring, super::super::collect::State::Bring { .. }), "{bring:?}");
+        s.time_left(15.1);
+        assert_eq!(take(&s).0, Step::Done(CARRIED_AWAY));
+        s.time_left(15.0);
+        let (dropped, state) = take(&s);
+        assert!(matches!(dropped, Step::Continue(i) if i.press & key::DROP != 0), "{dropped:?}");
+        assert!(matches!(state, State::Drop { .. }), "{state:?}");
+        s.container_count(1, 0).time_left(5.0);
+        assert_eq!(take(&s).0, Step::Done(CARRIED_AWAY), "the container's last");
     }
 
     #[test]
