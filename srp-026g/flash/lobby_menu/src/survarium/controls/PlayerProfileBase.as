@@ -132,6 +132,12 @@ package survarium.controls
          return itemData;
       }
       
+      // The pockets of the kit shown, another player's (the information window), before its items.
+      public function showKitPockets(rules:PocketRules) : void
+      {
+         this.profileItems.showKitPockets(rules);
+      }
+
       protected function init(event:Event) : void
       {
          removeEventListener(Event.RENDER,this.init);

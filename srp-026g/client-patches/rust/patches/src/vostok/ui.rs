@@ -333,17 +333,35 @@ pub(super) unsafe fn string_argument<'a>(values: Option<raw::GfxValue>, count: u
 /// # Safety
 /// `object` is a live GFx value of a movie on the hook's thread.
 pub(super) unsafe fn set_uint_member(object: raw::GfxValue, name: &CStr, value: u32) -> bool {
+    // SAFETY: the caller's.
+    unsafe { set_member(object, name, GFX_UINT, value) }
+}
+
+/// `object`'s member `name` is the bool `value`, as [`set_uint_member`].
+///
+/// # Safety
+/// As [`set_uint_member`].
+pub(super) unsafe fn set_bool_member(object: raw::GfxValue, name: &CStr, value: bool) -> bool {
+    // SAFETY: the caller's.
+    unsafe { set_member(object, name, GFX_BOOL, u32::from(value)) }
+}
+
+/// `object`'s member `name` is the value of GFx type `kind` (a uint or a bool) whose data is `value`.
+///
+/// # Safety
+/// As [`set_uint_member`].
+unsafe fn set_member(object: raw::GfxValue, name: &CStr, kind: u32, value: u32) -> bool {
     let mut room = raw::GfxValueStorage::zeroed();
     let given = room.handle();
     // SAFETY: the caller's live value; its interface is called only when its vtable is the AS3
     // interface's, whose SetMember 0x7C6A20 is that slot; the name a C string; the value ours, a
-    // uint.
+    // uint or a bool.
     unsafe {
         let Some(interface) = object.interface() else { return false };
         if *interface.vtable() != raw::image::AS3_OBJECT_INTERFACE {
             return false;
         }
-        *given.kind() = GFX_UINT;
+        *given.kind() = kind;
         *given.value() = value;
         let display = u32::from(*object.kind() & 0x8F == 0x0A);
         raw::engine_gfx_set_member(Some(interface), object.object(), name.as_ptr().cast(), Some(given), display) != 0

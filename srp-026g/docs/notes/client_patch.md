@@ -5939,3 +5939,34 @@ host): the Euler trig under the poses (trig::wave and the crate's code, the six 
 code; with the patch its code) 6.4/6.4/6.2 % of the simulation thread's CPU samples against 4.8/4.4 %
 (the axis-angle sine, cosine and atan2 in both). The world hashes of a `-dump_hashes` replay (hdiff.py)
 against main: 3330 ticks from the same keyframe, all nonzero, 0 differ.
+
+### 3.132 Another player's pockets (written 2026-12-05, README patch 308) — PROVEN in the code and under Unicorn; built, not played
+
+`lobby_menu::fill_victory_screen_player` (0x29E2C0, stdcall 8: the lobby menu, the profile the 93
+answer's account body was read into; its one caller 0x271A96) gives the movie a player's kits in one
+`root.fill_victory_screen_player` (0x29ED16). Its loop takes each kit (the byte [esp+13h], up to the
+profile's +57h) into an object at [esp+3Ch]: name, level, state, then `item_slots`, apply_kit_parameter
+(0x2F7660) of modifier 0Fh on the player's pocket_slots_count (lobby_menu+311Eh, 0x29E530; SetMember
+0x29E5C1) and `artifact_slots`, modifier 0Eh on 0 (0x29E5ED; SetMember 0x29E67D), then its items from
+0x29E685. It never asks modifier 11h. on_profile_changed does for the player's own kit
+(0x222A93: apply_kit_parameter of 11h on pocket_slot_size, lobby_menu+311Dh, read from the player's
+config at 0x22114D; its low byte kept at +3120h and given `root.set_quick_slot_size` at 0x222BF0).
+
+The movie's quick slot (`ItemRendererQSlot`) took an item that is not the player's own (its
+`descriptor` NONE: another player's items are made from the dictionary, `InventoryList.createItemData`)
+as in a pocket of its default five units, and the skills that change a pocket (Additional Medicine,
+Toxic Smoke, Bear Trap) from the viewer's account. An RGD-5 (a pair) in a pocket of two: five cells,
+two of them its (one filled), three red (the pair's units) where the player's own lobby draws two
+cells, one filled and one red, and three closed.
+
+Patch 308 hooks 0x29E685 (`mov edx,[ebx+690h]`, 6 bytes; no branch into 0x29E686..0x29E68A), after
+the kit's `artifact_slots`: EBX the lobby menu, ESP the frame. It calls apply_kit_parameter (the
+engine library's `engine_apply_kit_parameter`: AL the kit, ECX 11h, the base, the profile and the
+dictionary [[menu+9Ch]+53A4h] by the stack, as 0x29E50D..0x29E530 pass them; its epilogue's patches,
+the medical tree's clamp and the tank skills, run as for every caller) and sets the kit's object's
+`pocket_size` (its low byte), and `additional_medicine`, `heavy_grenades`, `heavy_traps` from the
+kit's modifiers 43 (bit 15) and 47 (`technical-skills`' stack units). The movie's `PocketRules.ofKit`
+reads them; the window's paper doll gives them to its quick slots before their items.
+
+`check_player_kit_026g.py` runs the site to its next instruction in both exes with apply_kit_parameter
+and SetMember stood in. Only the lobby: nothing a match computes.

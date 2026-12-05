@@ -17,6 +17,7 @@ engine_find_pool	0x2e58b0	EAX:pools ECX:name	struct medical_pool *engine_find_po
 engine_increase_health	0x32a420	ESI:pool ESP+4:time ESP+8:amount	void engine_increase_health(struct medical_pool *pool, unsigned int time, float amount)	thunk
 engine_artefact_effect	0x313350	ESP+4:artefact ESP+8:time	void engine_artefact_effect(void *artefact, unsigned int time)	thunk	
 engine_apply_modifier	0x2d5ae0	EAX:modifiers ESI:index ESP+4:value ESP+8:weight	float engine_apply_modifier(const struct player_params_modifiers_container *modifiers, unsigned int index, float value, float weight)	thunk	
+engine_apply_kit_parameter	0x2f7660	EAX:kit ECX:parameter ESP+4:base ESP+8:profile ESP+12:dictionary	float engine_apply_kit_parameter(unsigned int kit, unsigned int parameter, float base, const struct player_profile *profile, const struct items_dictionary *dictionary)	thunk
 engine_setup_profile	0x284b10	EAX:profile ESP+4:lobby_character ESP+8:kit	void engine_setup_profile(const void *profile, void *character, unsigned int kit)	thunk	
 engine_find_item_by_id	0x277aa0	ECX:begin EDI:end ESP+4:id	void *engine_find_item_by_id(void *begin, void *end, const unsigned int *id)	thunk	
 engine_item_by_id	0x1f0090	EAX:dictionary ESP+4:id	struct item_entry *engine_item_by_id(struct items_dictionary *dictionary, unsigned int id)	thunk	

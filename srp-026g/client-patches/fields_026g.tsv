@@ -2327,3 +2327,7 @@ survarium::player_deserialize_frame	resolves	0x18	u8	base_player::deserialize's 
 vostok::animation::animation_node	weight_driver_method	0xC	u32	the method half of its weight driver (+8h its object): what the held object's vtable +8Ch gives for its role (the weapon's 0x2E4300: role 1 its core's user +278h->+4Ch and 0x2FBF90, 2 the gun and 0x2E3840, 3 the gun and 0x2E3900, 4 and up a part of its core, +278h + 18h x role, and 0x340BC0; index = role - 1)
 vostok::animation::animation_node	time_driver_method	0x14	u32	the method half of its time driver (+10h its object): what the held object's vtable +90h gives (the weapon's 0x2E4380: the gun and 0x2E39B0)
 survarium::item	animated	0xD	u8	not 0 while tick_animations sets its object transform in its user's tree each tick (cmp byte [edi+0Dh],0 at 0x2D9034, the write 0x2D904A)
+survarium::victory_player_frame	kit_index	0x13	u8	lobby_menu::fill_victory_screen_player's kit of the profile (0x29E308, the loop's byte; apply_kit_parameter's AL at 0x29E521)
+survarium::victory_player_frame	kit	0x3C	obj<scaleform::gfx_value>	the kit's object root.fill_victory_screen_player gets in its array (made at 0x29E332; item_slots set at 0x29E5C1, artifact_slots at 0x29E67D)
+survarium::victory_player_frame	profile	0x39C	ptr<survarium::player_profile>	the player's profile, its second argument (deserialize_static 0x1F1070's, the 93 answer's account)
+survarium::lobby_menu	pocket_slot_size	0x311D	u8	the player's config's pocket_slot_size (0x22114D), apply_kit_parameter's base for modifier 11h (on_profile_changed 0x222A72)

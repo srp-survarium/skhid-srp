@@ -199,6 +199,9 @@ The owner: "people are confused why they have 3 slots but only 1 grenade".
   technical-skills.md).
 - **Additional Medicine's unit** is the pocket's last cell for a medicine, pale green
   (`Colors.GREEN`), dimmer while empty.
+- **Another player's kit** (the information window) is drawn the same, with its own pocket size and
+  pocket skills (`PocketRules.ofKit`, exe patch 308; client_patch.md 3.132), not the viewer's: before,
+  its pockets were drawn at five units with the viewer's skills.
 - **The card line "Pocket slots"** (`ItemCompare.pocketDepth`, the text of property 166,
   `st_srp_inv_pocket_units`): 1, the RGD-5's 2, a Bear Trap trap's 1.5, a booster's whole pocket
   (`st_srp_inv_pocket_units_whole`, "All" in each language: the lobby font has no infinity sign). The card's first row; compared as the

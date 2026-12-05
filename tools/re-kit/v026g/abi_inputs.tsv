@@ -7599,3 +7599,5 @@ va	name	location	role	basis
 0x003b23a0	vostok::animation::bone_matrices_computer::computed_local_bone_matrix	entry ESP+0Ch	the bone (1Ch; +14h its index in the animations' bone tables)	observed
 0x003b23a0	vostok::animation::bone_matrices_computer::computed_local_bone_matrix	entry ESP+10h	the bone's mask	observed
 0x003b23a0	vostok::animation::bone_matrices_computer::computed_local_bone_matrix	entry ESP+14h	the flag (low byte): the scales mixed and kept	observed
+0x0029e2c0	survarium::lobby_menu::fill_victory_screen_player	entry ESP+4	the lobby menu (EBX in the body: +690h its movie, +311Dh/+311Eh the player's pocket_slot_size/pocket_slots_count)	observed
+0x0029e2c0	survarium::lobby_menu::fill_victory_screen_player	entry ESP+8	the player's profile ([esp+39Ch] in the body; deserialize_static 0x1F1070's, kit n at +58h + n x 704h)	observed
