@@ -110,15 +110,11 @@ const DRAFT_CHUNKS: usize = survarium::v026g::lobby::rooms::CHUNKS as usize;
 const SHORT_KEYS: std::ops::RangeInclusive<u32> = 1000..=9999;
 /// The largest key.
 const KEY_MAX: u32 = 99_999;
-/// The lines a room's chat keeps, at most: what a member's "Room Chat" tab
-/// is given when it comes, and again after its match, the match's all-chat
-/// among them (`social.md` §9.8); each [`Said`] its own last lines, so a
-/// busy match does not push out what was said in the room meanwhile.
-pub const CHAT_KEPT: usize = ROOM_LINES_KEPT + MATCH_LINES_KEPT;
-/// The lines said in a room's chat it keeps ([`Said::InRoom`]).
-const ROOM_LINES_KEPT: usize = 20;
-/// The lines of its matches' all-chat a room keeps ([`Said::InMatch`]).
-const MATCH_LINES_KEPT: usize = 20;
+/// The lines a room's chat keeps, at most, said in the room and in its
+/// matches together (the owner's of 2026-12-05: "100 msgs in room (room +
+/// matches)"): what a member's "Room Chat" tab is given when it comes, and
+/// again after its match (`social.md` §9.8).
+pub const CHAT_KEPT: usize = 100;
 
 /// What a room is made with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -262,8 +258,8 @@ pub struct Room {
     pub serial: u32,
     /// Who its owner took out: they may not come back.
     pub kicked: HashSet<u32>,
-    /// Its chat's last lines, the oldest first, each [`Said`]'s
-    /// [`Said::kept`] at most ([`Rooms::say`]): gone with the room.
+    /// Its chat's last lines, the oldest first, [`CHAT_KEPT`] at most
+    /// ([`Rooms::say`]): gone with the room.
     pub chat: VecDeque<ChatLine>,
     /// A private room's teams as its owner arranged them: each member's
     /// side, 0 or 1 (the owner's of 2026-10-26: "the owner should be able
@@ -285,26 +281,6 @@ pub enum Said {
     InRoom,
     /// In the all-chat of its match, the one of this id.
     InMatch(u32),
-}
-
-impl Said {
-    /// How many of the last lines said so (in the room, or in any of its
-    /// matches) a room keeps.
-    pub const fn kept(self) -> usize {
-        match self {
-            Self::InRoom => ROOM_LINES_KEPT,
-            Self::InMatch(_) => MATCH_LINES_KEPT,
-        }
-    }
-
-    /// Both in the room, or both in a match (any): kept among the same
-    /// [`Said::kept`].
-    fn kept_with(self, other: Self) -> bool {
-        matches!(
-            (self, other),
-            (Self::InRoom, Self::InRoom) | (Self::InMatch(_), Self::InMatch(_))
-        )
-    }
 }
 
 /// A line of a room's chat: a member's, said in the room or in its match's
@@ -676,20 +652,16 @@ impl Rooms {
         self.of_account.get(&account_id).copied()
     }
 
-    /// A line in room `key`'s chat, kept with the last [`Said::kept`] said
-    /// where it was (the oldest of those goes); none for a room that is gone
-    /// or has nobody in it.
+    /// A line in room `key`'s chat, kept with its last [`CHAT_KEPT`] (the
+    /// oldest goes); none for a room that is gone or has nobody in it.
     pub fn say(&mut self, key: u32, line: ChatLine) {
         if let Some(room) = self.rooms.get_mut(&key)
             && !room.members.is_empty()
         {
-            let with = |kept: &ChatLine| kept.said.kept_with(line.said);
-            if room.chat.iter().filter(|kept| with(kept)).count() >= line.said.kept()
-                && let Some(oldest) = room.chat.iter().position(with)
-            {
-                room.chat.remove(oldest);
-            }
             room.chat.push_back(line);
+            if room.chat.len() > CHAT_KEPT {
+                room.chat.pop_front();
+            }
         }
     }
 
@@ -3448,9 +3420,9 @@ mod tests {
         }
     }
 
-    /// A room's chat keeps the last lines said in it and in its match, each
-    /// their own, and goes with it: a room made later under the same key
-    /// starts with none.
+    /// A room's chat keeps the last lines said in it and in its matches,
+    /// together and in order, and goes with it: a room made later under the
+    /// same key starts with none.
     #[test]
     fn a_rooms_chat_keeps_its_last_lines_and_goes_with_the_room() {
         let now = Instant::now();
@@ -3464,29 +3436,21 @@ mod tests {
             body: format!("line {i}"),
         };
         rooms.say(key, line(Said::InRoom, 0));
-        for i in 0..MATCH_LINES_KEPT + 4 {
-            rooms.say(key, line(Said::InMatch(7), i));
-        }
-        // The next match's line: among the same last lines.
-        rooms.say(key, line(Said::InMatch(8), 0));
-        // A busy match: its oldest lines went, not the room's.
+        rooms.say(key, line(Said::InMatch(7), 0));
+        rooms.say(key, line(Said::InRoom, 1));
         let chat = &rooms.get(key).unwrap().chat;
-        assert_eq!(chat.len(), 1 + MATCH_LINES_KEPT);
-        assert_eq!(chat.front(), Some(&line(Said::InRoom, 0)));
-        assert_eq!(chat.get(1), Some(&line(Said::InMatch(7), 5)));
-        assert_eq!(chat.back(), Some(&line(Said::InMatch(8), 0)));
-        for i in 1..ROOM_LINES_KEPT + 5 {
-            rooms.say(key, line(Said::InRoom, i));
+        assert_eq!(
+            chat.iter().cloned().collect::<Vec<_>>(),
+            [line(Said::InRoom, 0), line(Said::InMatch(7), 0), line(Said::InRoom, 1)]
+        );
+        // A busy match: the oldest lines go, whoever said them where.
+        for i in 0..CHAT_KEPT {
+            rooms.say(key, line(Said::InMatch(8), i));
         }
         let chat = &rooms.get(key).unwrap().chat;
         assert_eq!(chat.len(), CHAT_KEPT);
-        assert_eq!(chat.front(), Some(&line(Said::InMatch(7), 5)));
-        let mut room = chat.iter().filter(|kept| kept.said == Said::InRoom);
-        assert_eq!(room.next(), Some(&line(Said::InRoom, 5)));
-        assert_eq!(
-            room.next_back(),
-            Some(&line(Said::InRoom, ROOM_LINES_KEPT + 4))
-        );
+        assert_eq!(chat.front(), Some(&line(Said::InMatch(8), 0)));
+        assert_eq!(chat.back(), Some(&line(Said::InMatch(8), CHAT_KEPT - 1)));
         // Nobody left: the room and its chat are gone; a line for it is
         // dropped.
         rooms.leave(1);
