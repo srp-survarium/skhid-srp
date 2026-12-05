@@ -302,6 +302,7 @@ package
             panel();
             buySell();
             guessedIdsNeverSent();
+            workPerPress();
             finish(failures.length == 0 ? "pass" : "fail: " + failures.join("; "));
          }
          catch(err:Error)
@@ -682,6 +683,97 @@ package
       private static function slotOpen(results:*) : Boolean
       {
          return results.cardPending == null && results.searchIcon.visible && results.treasureItem.alpha == 1;
+      }
+
+      // One item, one item's work (lobby-prediction.md): the exe hands the movie the whole
+      // inventory after a modification's offer (83 46 07), its choice (83 46 08) and an upgrade
+      // (83 46 09), and the server after most actions (89), with one item changed or none. The
+      // movie draws an inventory equal to the one it drew last not at all, and in one that differs
+      // brings up to date only the items whose entry changed. An item brought up to date is seen by
+      // the texts InventoryList.updateItem writes on its entry's modifiers (textValue); the list
+      // made again by its new data provider. Rev84 rebuilt every item and the list each time.
+      private function workPerPress() : void
+      {
+         new (C("survarium.data.PropertiesDescriptor"))("properties").setPropertiesDictionary([{prop_id:1,prop_name:"Damage",modifier_type:1,direction:1}]);
+         answer("K1;0");
+         var inv:Array = [];
+         for(var i:int = 0; i < 40; i++)
+         {
+            var entry:Object = owned(300 + i,[RIFLE,PISTOL,HELMET][i % 3],8000 - i);
+            entry.modifiers = [{id:2002 + i % 3,state:0,props:[{prop_id:1,prop_value:0.03}]}];
+            entry.rarity_level = 1;
+            inv.push(entry);
+         }
+         profile.fillInventory(deep(inv));
+         profile.fillProfileItems(kit([[300,Slot.WEAPON_1]]));
+         var listed:* = inventory.itemsTileList.dataProvider;
+
+         // Change pressed: shown at once; the offer's whole inventory (nothing changed) while the
+         // guess waits, then the answer.
+         Profile.rerollSent(10,305,0,null);
+         var offer:Array = deep(inv);
+         profile.fillInventory(offer);
+         answer("K1;1");
+         require(rebuilt(offer) == 0,"a Change's offer: no item rebuilt (" + rebuilt(offer) + " of " + offer.length + ")");
+         require(inventory.itemsTileList.dataProvider == listed,"a Change's offer: the list not made again");
+
+         // The choice: the whole inventory again, one item's modifier changed.
+         var choice:Function = function():Array
+         {
+            var copy:Array = deep(inv);
+            copy[5].modifiers[0] = {id:2099,state:0,props:[{prop_id:1,prop_value:0.05}]};
+            return copy;
+         };
+         var chosen:Array = choice();
+         profile.fillInventory(chosen);
+         require(rebuilt(chosen) == 1 && rebuilt([chosen[5]]) == 1,"a choice: the changed item alone rebuilt (" + rebuilt(chosen) + " of " + chosen.length + ")");
+         require(inventory.getInventoryItem(305).modifiers[0].id == 2099,"a choice: the item shows its new modifier");
+
+         // The same whole inventory once more (the server's push after it): nothing.
+         var again:Array = choice();
+         profile.fillInventory(again);
+         require(rebuilt(again) == 0,"the same inventory again: no item rebuilt (" + rebuilt(again) + ")");
+
+         // One item drawn alone (update_inventory_item), then the whole inventory as before it:
+         // drawn, that item brought back to the whole inventory's entry.
+         var single:Object = deep(chosen[6]);
+         single.modifiers = [{id:2098,state:0,props:[{prop_id:1,prop_value:0.04}]}];
+         profile.fillInventoryItem(single);
+         inventory.updateInventoryItem(single);
+         var back:Array = choice();
+         profile.fillInventory(back);
+         require(inventory.getInventoryItem(306).modifiers[0].id == chosen[6].modifiers[0].id,"after one item drawn alone, the whole inventory draws it again");
+         trace("PREDICTION work per press checked");
+      }
+
+      // The entries of `list` an item was brought up to date from.
+      private static function rebuilt(list:Array) : int
+      {
+         return list.filter(function(entry:Object, i:int, a:Array):Boolean
+         {
+            return entry.modifiers is Array && entry.modifiers.length > 0 && Object(entry.modifiers[0]).hasOwnProperty("textValue");
+         }).length;
+      }
+
+      private static function deep(value:*) : *
+      {
+         if(value is Array)
+         {
+            return (value as Array).map(function(v:*, i:int, a:Array):*
+            {
+               return deep(v);
+            });
+         }
+         if(value != null && typeof value == "object")
+         {
+            var copy:Object = {};
+            for(var key:String in value)
+            {
+               copy[key] = deep(value[key]);
+            }
+            return copy;
+         }
+         return value;
       }
 
       // The calls to the exe's `name`, in order.
