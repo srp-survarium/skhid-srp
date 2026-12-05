@@ -82,7 +82,15 @@ The rules that the code and the check follow. Code: the Rust patch `raw_mouse`
   a PeekMessageW, a GetRawInputData and a DefWindowProcA each, three calls into the kernel
   (WOW64-thunked): at 8000 Hz that is 80 reports in a frame of 10 ms and 400 after a 50 ms
   hitch, all on the logic thread. The block makes a poll's work one or two calls whatever the
-  rate. Should the system refuse a block (-1) or write a record of neither layout, the inbox
+  rate. A poll's read ends at a call that answers 0, or at clear bits after a block that came
+  back with room for one more record (Windows wants a byte more than the record's size: Wine's
+  `test_GetRawInputBuffer`). After a full block the next call is made whatever the bits say:
+  Microsoft's page promises them clear only "if all raw input messages have been successfully
+  read", and a rest left behind a clear bit would wait for the next packet, each poll after it
+  taking one block of stale movement and the clicks behind it (a line says so if the bits were
+  clear and the call found more: `the queue's bits said no raw input was queued after a full
+  block, and the next call took <n> more records`). SDL calls until the function answers 0.
+  Should the system refuse a block (-1) or write a record of neither layout, the inbox
   takes the WM_INPUT one at a time from then on (PeekMessageW, GetRawInputData, DefWindowProcA),
   with a line in the log saying which (GetLastError's value for -1; the record's type, size and
   offset in the block, and the block's count, for a record of neither layout); the packets and
@@ -158,12 +166,34 @@ The rules that the code and the check follow. Code: the Rust patch `raw_mouse`
   stays DirectInput's there, with a line saying so.
 - **The log** (`srp_patches.<date>.log`), for a report of a mouse that does nothing:
   - `raw_mouse: the mouse is read from raw input`, once a run, at the mouse's first hook;
-  - `raw_mouse: the game in front` and `raw_mouse: another window in front: no mouse input, <n>
-    packets so far`, each time which it is changes (a start has the launcher in front first);
+  - `raw_mouse: the game in front` and `raw_mouse: another window in front (class <its class>,
+    another program's | the game's own): no mouse input, <n> packets so far` (or `no window in
+    front: ...`), each time which it is changes (a start has the launcher in front first). The
+    class tells an Alt-Tab from a window that took a click or the foreground by itself;
   - `raw_mouse: the first packet of the mouse`, once a run. The game in front with no such line:
     raw input does not come (another module of the process registered the mouse for itself).
-  - the cursor's lines, at most 40 a run (then `raw_mouse: no more lines of the cursor this
-    run`), so that a flicker cannot flood the log:
+  - `raw_mouse: the system holds the mouse's buttons 0x000000<bits> and raw input has reported
+    0x000000<bits>: <n> packets so far, the last <m> polls ago; the mouse's raw input is
+    registered for this patch's window | another window (class ...) | the window with the
+    keyboard focus | no window: none comes`: with the game in front, the buttons the system holds
+    (GetAsyncKeyState, the physical ones) were the ones raw input has reported, and then were
+    not for three polls in a row. One line a stretch, at most 20 a run with the two below.
+    DirectInput read the buttons' state; raw input tells each press and release once, so this
+    line is a press or a release that did not come: with packets still coming, one lost report;
+    with none for many polls, the mouse's raw input stopped, and the line's end says whether
+    another module of the process took the registration (a process has one window a device
+    kind, the last RegisterRawInputDevices'). Nothing is said until the two were the same once
+    since the game came in front, a focus message or a level change (a click that brought the
+    game in front was the other window's; the buttons are let go on purpose at the other two);
+  - `raw_mouse: the system took the cursor's clip and holds another rectangle: <l>,<t> to
+    <r>,<b>`: ClipCursor succeeded and GetClipCursor right after is not what it could make of
+    the rectangle (said once a rectangle; the clip is asked again every poll and never held as
+    ours, so it is not freed by the patch either);
+  - the lines of where the cursor is wanted and of a clip told again, at most 40 a run (then
+    `raw_mouse: no more lines of the cursor this run`), and the lines of the buttons with a
+    match's cursor shown and of the game putting the cursor, at most 40 a run of their own (a
+    line a click: they used up the first kind's in a minute of menus while the two shared 40), so
+    that a flicker cannot flood the log:
     - `raw_mouse: the cursor free (the non-exclusive level)`, `... pinned at the middle (world
       active <0|1>, hud cursor <0|1>, menu <0|1>)` and `... confined to the window (...)`, each
       time where it is wanted with the game in front changes, with the three bytes of the game
@@ -180,6 +210,34 @@ The rules that the code and the check follow. Code: the Rust patch `raw_mouse`
       death camera (patches 31 and 46, `drag_end`: back where the drag began), the lobby
       camera's. With the pinned and confined lines it tells a pointer flung by the patch's pin
       from one put back by the game.
+- **The other ways, for a player whose mouse stops** (the environment variable `SKHID_MOUSE`,
+  read at the mouse's first hook; a line says which): `messages` takes a WM_INPUT at a time
+  from the start (revisions 80 to 84's read), `directinput` leaves the mouse to the engine's
+  DirectInput device (the game's before revision 80, with its refusals). Anything else: blocks.
+- **The report of 2026-12-05** (the mouse stops at times, clicks too, for some players; said
+  to be older than revision 85 and worse since it). What is known:
+  - no log of a player it happens to; the logs at hand (revisions 84 and 85, five reports) all
+    have the first packet and no fallback line, and two revision 85 runs on Windows 10 took
+    14,943 and 11,137 packets through GetRawInputBuffer, the gate and WOW64's records;
+  - the read is SDL 3's (`SDL_windowsrawinput.c`: the same window, registration and
+    `HIWORD(GetQueueStatus(QS_RAWINPUT))` before `WIN_PollRawInput`'s GetRawInputBuffer), and
+    Wine's tests, which pass on Windows, have this very set-up delivered (`rawinput_tests`'
+    "same-process foreground": a target window on another thread than the foreground window's
+    gets RIM_INPUT);
+  - where this patch is not SDL's or the stock game's: it stopped reading at a clear bit after a
+    full block (changed here); its buttons are built from presses and releases where
+    DirectInput read their state (a lost report is a dead or a stuck button until its next
+    press and release: at set_exclusive and on_activate with a button held, at a focus
+    message, past the queue's 10,000 messages while the logic thread loads); an exclusive
+    DirectInput mouse lets no click reach a window (Wine's dinput, written after the native
+    one, registers it with RIDEV_NOLEGACY | RIDEV_CAPTUREMOUSE:
+    `input_thread_update_device_list`) where this patch's clicks, like SDL's by default, land
+    on whatever window is at the pinned pixel, and a window that takes one takes the
+    foreground; the log named neither that window nor a game in front that raw input does not
+    reach.
+  - So the cause is not known, and the lines above are there to tell: the class of the
+    window in front, the system's buttons against raw input's with who holds the registration,
+    a clip the system made something else of, the bits after a full block.
 - **Not changed:** the keyboard (DirectInput, non-exclusive, never refused this way), the
   gamepad, the sensitivity and pitch options (patch 112), the cursor's hiding.
 - **Proven** in the code and under Unicorn (`check_raw_mouse_026g.py`: the poll, set_exclusive,
