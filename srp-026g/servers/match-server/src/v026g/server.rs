@@ -84,7 +84,14 @@ struct Stray {
 /// room; joining it again while the match is played puts it in as a new
 /// place (the owner's of 2026-10-19), and the result counts its latest
 /// place only.
+///
+/// The place a match against bots holds for its player who timed out
+/// (`game/rejoin_window.rs`) is told to the registry here too, when it
+/// changed: the lobby's log says so when it sends that player back.
 fn release_quits(game: &mut Game, registry: &MatchRegistry, store: &SessionStore) {
+    if let Some(hold) = game.take_rejoin_hold_change() {
+        registry.set_rejoin_hold(game.id, hold);
+    }
     for (session_id, account_id) in game.take_quits() {
         registry.release(session_id);
         store.leave_match(account_id);

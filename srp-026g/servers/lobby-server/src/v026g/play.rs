@@ -97,6 +97,14 @@ pub trait MatchHost: Send + Sync {
     /// connection with the session, 0xD8). `false` when the match is over
     /// or the account has no place in it.
     fn reseat(&self, match_id: u32, account_id: u32, session_id: u32) -> bool;
+    /// A match against bots holds roster place `place` for its player, who
+    /// timed out (the match server's `SRP_PVB_REJOIN_S`): how long ago it
+    /// timed out. `None`: no place of the match is held, or the host does
+    /// not say. For the log only: a player with a seat goes back to it
+    /// either way.
+    fn rejoin_hold(&self, _match_id: u32, _place: usize, _now: Instant) -> Option<Duration> {
+        None
+    }
 }
 
 /// A match as the match server has it now ([`MatchHost::live`]).
@@ -951,6 +959,17 @@ impl Core<'_> {
                         player.name,
                         ticket.match_id,
                         ticket.port
+                    );
+                }
+                if let Some(ago) = self.host.rejoin_hold(ticket.match_id, index, now)
+                    && let Some(player) = self.player(addr)
+                {
+                    log::info!(
+                        "{} goes back to its place {index} in match {:#x} against bots, held for \
+                         it since it timed out {:.1} s ago",
+                        player.name,
+                        ticket.match_id,
+                        ago.as_secs_f32()
                     );
                 }
             }

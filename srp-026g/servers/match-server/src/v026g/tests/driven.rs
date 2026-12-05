@@ -6,7 +6,7 @@ use survarium::v026g::match_msgs::rules::state;
 use survarium::v026g::match_msgs::snapshot::Tdm;
 use survarium::v026g::match_msgs::{PlayerInput, ServerMessage, TICK_MS};
 
-use super::{Bench, MAP_TDM, setup};
+use super::{Bench, MAP_TDM, session_of, setup};
 use crate::v026g::drive::key;
 use crate::v026g::{MatchEnd, MatchRegistry, Settings};
 
@@ -180,6 +180,106 @@ fn a_match_against_bots_its_player_leaves_is_over_at_once() {
     let player = &result.players[0];
     assert!(player.entered && player.left && !player.present_at_end);
     assert!(result.players[1..].iter().all(|bot| bot.driven));
+}
+
+/// A match against bots whose player is in and whose game is silent from
+/// now on, run until the server sees it time out (`Timing::client_timeout`).
+fn vs_bots_timed_out(settings: Settings) -> Bench {
+    let mut bench = Bench::vs_bots(4, MAP_TDM, settings, &[1, 2, 3]);
+    bench.join(0);
+    assert!(bench.until(3_000, |bench| bench.clients[0].entered().len() == 4));
+    bench.run_long(10_000);
+    assert!(bench.results.try_recv().is_err());
+    bench.clients[0].silent = true;
+    assert!(
+        bench.until(12_000, |bench| bench.game().holds_place_for_rejoin()),
+        "{}",
+        bench.stages()
+    );
+    bench
+}
+
+/// Live, 2026-12-05: a player on a relay timed out three times, and each
+/// match against bots was over on the spot. Now the match goes on 30 s
+/// (`SRP_PVB_REJOIN_S`) with his place held: no leave goes out for it, its
+/// seat stays, and his game, started anew within the window, comes back to
+/// that place, from the newest world (which has his player: no entry of its
+/// own is sent to it), and plays on.
+#[test]
+fn a_match_against_bots_holds_the_place_of_its_player_who_timed_out_until_it_is_back() {
+    let mut bench = vs_bots_timed_out(Settings::default());
+    assert!(bench.game().holds_place_for_rejoin());
+    let hold = bench.registry.rejoin_hold(bench.match_id).expect("the registry has the hold");
+    assert_eq!(hold.place, 0);
+    assert!(bench.registry.seat(session_of(0)).is_some(), "its seat stays");
+
+    // 20 s on, past the old "everyone left" and `BOTS_ALONE`: still going.
+    bench.run_long(20_000);
+    assert!(bench.results.try_recv().is_err());
+    assert!(bench.game().holds_place_for_rejoin());
+    assert_eq!(bench.game().rule_state(), state::IN_PROCESS);
+
+    // Its game started anew comes back with its session: into its place.
+    bench.restart(0);
+    bench.join(0);
+    assert!(!bench.game().holds_place_for_rejoin());
+    assert_eq!(bench.registry.rejoin_hold(bench.match_id), None);
+    // Its player is in the world it started from: no entry of its own.
+    assert!(bench.clients[0].entered().iter().all(|&place| place != 0));
+    // It plays on: the bots' inputs reach it, and the match runs.
+    let relays = bench.clients[0].relays_of(1).len();
+    bench.run_long(15_000);
+    assert!(bench.clients[0].relays_of(1).len() > relays);
+    assert!(bench.results.try_recv().is_err());
+    assert_eq!(bench.game().rule_state(), state::IN_PROCESS);
+    assert!(!bench.game().holds_place_for_rejoin());
+    bench.assert_no_faults();
+}
+
+/// Nobody back within the window: the place leaves at the tick it would
+/// have left at when it timed out, and the match is over as before, as one
+/// everyone left (`MatchEnd::Deserted`: the rewards pay nothing for it).
+#[test]
+fn a_match_against_bots_whose_player_timed_out_and_is_not_back_is_over_after_the_window() {
+    let mut bench = vs_bots_timed_out(Settings::default());
+    assert!(bench.game().holds_place_for_rejoin());
+    let held_at = bench.ms;
+    let clock_at_timeout = bench.clock();
+    // Over within the window and a little, and not before it.
+    let mut result = None;
+    while bench.ms < held_at + 35_000 {
+        bench.run_long(250);
+        if let Ok(over) = bench.results.try_recv() {
+            result = Some(over);
+            break;
+        }
+    }
+    let result = result.expect("the match is over");
+    let after = bench.ms - held_at;
+    assert!((29_000..=31_000).contains(&after), "over {after} ms after the timeout");
+    assert_eq!(result.end, MatchEnd::Deserted);
+    assert!(result.kind.vs_bots());
+    let player = &result.players[0];
+    assert!(player.entered && player.left && !player.present_at_end);
+    // It left at the timeout's tick (a roster lead on): its time in the
+    // match ends there, not at the end of the window.
+    assert!(player.time_in_match_ms <= clock_at_timeout + 1_000, "{player:?}");
+    assert!(bench.until(10_000, |bench| bench.registry.match_count() == 0));
+}
+
+/// A player who leaves by its own word (0xE0) gives its place up: the match
+/// against bots is over at once, with no place held, as before.
+#[test]
+fn a_match_against_bots_its_player_leaves_by_its_own_word_holds_no_place() {
+    let mut bench = Bench::vs_bots(4, MAP_TDM, Settings::default(), &[1, 2, 3]);
+    bench.join(0);
+    assert!(bench.until(3_000, |bench| bench.clients[0].entered().len() == 4));
+    bench.run_long(10_000);
+    bench.clients[0].leave();
+    assert!(bench.until(2_000, |bench| bench.results.try_recv().is_ok()));
+    assert_eq!(bench.registry.rejoin_hold(bench.match_id), None);
+    assert_eq!(bench.registry.seat(session_of(0)), None);
+    assert!(bench.until(10_000, |bench| bench.registry.match_count() == 0));
 }
 
 /// While the server's bots play on their map, its player is asked for a world

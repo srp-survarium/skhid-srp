@@ -141,6 +141,7 @@ pub(crate) use driven::world_period;
 pub(crate) use driven::Handover;
 mod late_join;
 mod live;
+mod rejoin_window;
 mod start;
 use desync_capture::{Captures, ReportLags};
 use late_join::{Admission, LoadingProfile};
@@ -1297,6 +1298,9 @@ pub(crate) struct Game {
     /// Anti-AFK: whether this match removes idle players, decided when it
     /// is made, and each player's time without input ([`afk_watch`]).
     afk: Watch,
+    /// The place held for the last player of a match against bots, who
+    /// timed out ([`rejoin_window`]).
+    rejoin: rejoin_window::Window,
 }
 
 impl Game {
@@ -1361,6 +1365,7 @@ impl Game {
             quits: Vec::new(),
             idle_removed: Vec::new(),
             given_up: vec![false; players],
+            rejoin: rejoin_window::Window::default(),
             stand_ins: Vec::new(),
             recording: None,
             afk,
@@ -1526,6 +1531,7 @@ impl Game {
     pub fn close(&mut self, now: Instant) -> Option<MatchResult> {
         // A desync capture on its way is written with what came.
         self.finish_capture();
+        self.end_rejoin_window("the match was dropped", now);
         if let Some(walkers) = self.walkers.take() {
             // Drain server-wide match-end bot counters so a deserted/closed match does not
             // leak telemetry into the next match, and release Maps::at_once immediately.
@@ -1623,6 +1629,8 @@ impl Game {
             transport.disconnect(now);
             return;
         }
+        // Its place held since it timed out (`rejoin_window`): back in.
+        let back_in = self.rejoin_returns(index, session_id, now);
         if self.peers[index].is_some() {
             self.leave(index, now);
         }
@@ -1762,6 +1770,7 @@ impl Game {
             relays_lost: 0,
             farewell: None,
         };
+        peer.entered_early = back_in;
         // One port: the client probes it once and sends everything there.
         send(
             &mut peer,
@@ -5444,12 +5453,20 @@ impl Game {
     /// The player left: 0xE0, a disconnect, a timeout, or a new connection
     /// for its place. The others see it go.
     fn leave(&mut self, index: usize, now: Instant) {
+        if self.part(index) {
+            self.leave_roster(index, now);
+        }
+    }
+
+    /// The client at `index` is gone (`leave`): whether its player was in
+    /// the others' worlds, and so leaves them by a roster change.
+    fn part(&mut self, index: usize) -> bool {
         let waiting_entry = self.waiting_entry(index);
         let Some(peer) = self.peers[index].as_mut() else {
-            return;
+            return false;
         };
         if peer.stage == Stage::Gone {
-            return;
+            return false;
         }
         // Entered early, or being resynced, it is in the others' world.
         let was_in = !waiting_entry
@@ -5478,16 +5495,24 @@ impl Game {
             self.id,
             input_summary(peer)
         );
-        if !was_in {
-            return;
-        }
+        was_in
+    }
+
+    /// The tick at which the player at `index`, gone, leaves the others'
+    /// worlds now: after its own entry, a roster lead ahead.
+    fn leave_tick(&self, index: usize, now: Instant) -> u32 {
         let entered_at = self
             .events
             .iter()
             .rev()
             .find(|(_, who, _)| *who == index)
             .map_or(0, |(at, _, _)| *at);
-        let at = grid_up(self.clock(now).max(entered_at + 1) + ROSTER_LEAD_MS);
+        grid_up(self.clock(now).max(entered_at + 1) + ROSTER_LEAD_MS)
+    }
+
+    /// The player at `index`, gone (`part`), leaves the others' worlds.
+    fn leave_roster(&mut self, index: usize, now: Instant) {
+        let at = self.leave_tick(index, now);
         self.roster_change(Some(index), index, false, at, now);
     }
 
@@ -5950,6 +5975,13 @@ impl Game {
         if self.finished_at.is_some() {
             return;
         }
+        // Over with a place held (the time limit came while it was): its
+        // player did not come back, and it is as one everyone left.
+        let end = if self.end_rejoin_window("the match ended", now) {
+            MatchEnd::Deserted
+        } else {
+            end
+        };
         let end = self.called_off(end);
         let clock = self.clock(now);
         let present = self.present();
@@ -6135,7 +6167,9 @@ impl Game {
             };
             if peer.stage != Stage::Gone && peer.transport.is_gone_after(now, timeout) {
                 log::info!("Match {:#x}: player {index} timed out", self.id);
-                self.leave(index, now);
+                // The last player of a match against bots: its place may be
+                // held for it (`rejoin_window`).
+                self.time_out(index, now);
                 continue;
             }
             let early = peer.entered_early;
@@ -6437,6 +6471,7 @@ impl Game {
         }
 
         self.poll_start(now);
+        self.check_rejoin_window(now);
         self.check_end(clock, now);
         self.check_world_lost(now);
         self.check_bots_alone(now);
@@ -6639,6 +6674,12 @@ impl Game {
         if self.finished_at.is_some() || !(0..self.players()).any(|index| self.is_bot(index)) {
             return;
         }
+        // A place held for its player who timed out has its own end
+        // (`check_rejoin_window`).
+        if self.rejoin.holds() {
+            self.bots_alone_since = None;
+            return;
+        }
         let real = self.peers.iter().enumerate().any(|(index, peer)| {
             !self.is_bot(index) && peer.as_ref().is_some_and(|peer| peer.stage != Stage::Gone)
         });
@@ -6715,7 +6756,9 @@ impl Game {
 
     /// Whether the players were in the match and all left it.
     fn everyone_left(&self, now: Instant) -> bool {
+        // A place held for its player who timed out: not left yet.
         self.empty_since.is_some()
+            && !self.rejoin.holds()
             && self.first_entered.is_some_and(|first| {
                 let all_came = (0..self.players()).all(|index| {
                     self.players_events()
@@ -6731,9 +6774,10 @@ impl Game {
         self.finished_at
             .is_some_and(|at| now.saturating_duration_since(at) >= self.settings.timing.linger)
             || (self.finished_at.is_none() && self.everyone_left(now))
-            || self
-                .empty_since
-                .is_some_and(|since| now.saturating_duration_since(since) >= ABANDONED)
+            || (!self.rejoin.holds()
+                && self
+                    .empty_since
+                    .is_some_and(|since| now.saturating_duration_since(since) >= ABANDONED))
     }
 }
 
