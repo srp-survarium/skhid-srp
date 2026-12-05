@@ -87,7 +87,9 @@ pub const RUN_UP_OFF_GROUND: usize = 22;
 /// [builder cuts 2] Flight steps before a take-off given again from this thread's kept prefixes (`motion::flights::prefix_cuts`;
 /// n = steps).
 pub const PREFIX_KEPT: usize = 23;
-pub const N: usize = 24;
+/// [builder cuts 3] Step-3 neighbours of a beaten press not flown (`grid::rim::score_bound`; n only).
+pub const SCORE_BOUND_SKIPPED: usize = 24;
+pub const N: usize = 25;
 
 /// The counters' names in the table, in index order.
 pub const NAMES: [&str; N] = [
@@ -115,6 +117,7 @@ pub const NAMES: [&str; N] = [
     "run_up_off_height",
     "run_up_off_ground",
     "prefix_kept",
+    "score_bound_skipped",
 ];
 
 /// Counts and nanoseconds by counter.
