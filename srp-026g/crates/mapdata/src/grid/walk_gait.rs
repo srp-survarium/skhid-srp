@@ -22,7 +22,7 @@
 
 use super::controlled::walk_share;
 use super::memo::{Codec, Memo, MemoCodec, MemoInput, Mode, Site, StableIds, Windows};
-use super::rim::{gap_leads, Riser, OWN_TOP_FLAT_M};
+use super::rim::{Riser, OWN_TOP_FLAT_M};
 use super::{LinkKind, WalkGrid, Wide, DIRS, NONE};
 use crate::controller::tick::{Controller, Settings};
 use crate::motion::{self, ClientBody, Input, Kin, Pass};
@@ -153,14 +153,6 @@ impl WalkGrid {
         let reach_m = self.flight_reach_m();
         let window_cells = ((reach_m + self.body.radius + OWN_TOP_FLAT_M + self.cell) / self.cell).ceil() as i64;
         let windows = on.then(|| Windows::of_floors(self));
-        let leads = gap_leads();
-        if on {
-            let n = crate::controller::jump::neighbourhood();
-            let press_m = leads.iter().copied().fold(0.0f32, f32::max)
-                + n.iter().map(|n| n.lead.abs()).fold(0.0f32, f32::max)
-                + n.iter().map(|n| n.side.abs()).fold(0.0f32, f32::max);
-            assert!(press_m <= reach_m, "memo: ERROR site walk.gait: a press point {press_m} m from its take-off, past the window's {reach_m} m");
-        }
         let items: Vec<WalkGaitItem> = todo
             .iter()
             .map(|&(a, b, d)| WalkGaitItem {
@@ -170,16 +162,39 @@ impl WalkGrid {
                 window: windows.as_ref().map_or(0, |w| w.around(self.cell_of[a as usize] as usize, window_cells)),
             })
             .collect();
-        let kits = crate::controller::jump::Kits { body: crate::controller::jump::WALK_CAP_MS, fastest: self.body.fastest_walk_cap };
-        let ctx = WalkGaitCtx { leads, kits, reach_m, window_cells, grid: self, world, s, start };
+        let ctx = WalkGaitCtx { reach_m, window_cells, grid: self, world, s, start };
         let site = Site { id: "walk.gait", source: crate::source::site("walk.gait") };
         let out = memo.run(site, self, &ctx, &items, walk_gait_key, walk_gait_job);
         if on {
-            let farthest = out.iter().map(|o| o.reach_m).fold(0.0f32, f32::max);
-            eprintln!("memo: walk.gait: {} links, the farthest flight {farthest:.2} m from its take-off (window {reach_m} m, {window_cells} cells)", out.len());
-            assert!(farthest <= reach_m, "memo: ERROR site walk.gait: a flight {farthest} m from its take-off, past the window's {reach_m} m");
+            eprintln!("memo: walk.gait: {} links walked (window {reach_m} m, {window_cells} cells)", out.len());
         }
-        out.into_iter().map(|o| o.verdict).collect()
+        // [incremental grids] The links no walk gets up: the risers' press ([`WalkGrid::walk_gait_press`]) through the memo's press
+        // sites, its scans apart from the fastest kit's flights.
+        let unwalked: Vec<usize> = (0..todo.len()).filter(|&i| out[i].verdict == GaitVerdict::Unwalked).collect();
+        let ground = self.fall_ground();
+        let reqs: Vec<super::narrow::PressReq> = unwalked
+            .iter()
+            .map(|&i| {
+                let (a, b, d) = todo[i];
+                super::narrow::PressReq {
+                    a,
+                    b,
+                    way: super::rim::rim_way(d),
+                    presses: super::narrow::PressSet::GapLeads,
+                    aim: super::gap::Aim::STRAIGHT,
+                    ground,
+                    lands: super::narrow::PressLands::Riser,
+                }
+            })
+            .collect();
+        let pressed = self.best_presses_memo(world, s, &reqs, memo);
+        let mut verdicts: Vec<GaitVerdict> = out.into_iter().map(|o| o.verdict).collect();
+        for (&i, p) in unwalked.iter().zip(pressed) {
+            if let Some(m) = p.made.first() {
+                verdicts[i] = GaitVerdict::Pressed(Riser::Pressed { press: m.press, share: m.share });
+            }
+        }
+        verdicts
     }
 }
 
@@ -197,8 +212,6 @@ crate::memo_ctx! {
     /// [body physics S6c] The walk gait site's context: the press leads, the walk caps, the reach and the window (hashed), and the
     /// grid, the world, the tick's settings and the start, read through the items' windows and the memo's global inputs.
     pub(super) struct WalkGaitCtx<'a> {
-        leads: Vec<f32>,
-        kits: crate::controller::jump::Kits,
         reach_m: f32,
         window_cells: i64,
     } through {
@@ -239,12 +252,8 @@ fn walk_gait_job(ctx: &WalkGaitCtx<'_>, item: &WalkGaitItem) -> WalkGaitOut {
     if exe_walk(ctx.world, ctx.s, pa, pb) {
         return WalkGaitOut { verdict: GaitVerdict::ExeWalks, reach_m: 0.0 };
     }
-    let reach = std::cell::Cell::new(0.0f32);
-    let verdict = match grid.walk_gait_press(ctx.world, ctx.s, item.a, item.b, item.d, &reach) {
-        Some(riser) => GaitVerdict::Pressed(riser),
-        None => GaitVerdict::Unwalked,
-    };
-    WalkGaitOut { verdict, reach_m: reach.get() }
+    // [incremental grids] Not walked: the risers' press is flown after the site ([`WalkGrid::walk_gait_memo`]).
+    WalkGaitOut { verdict: GaitVerdict::Unwalked, reach_m: 0.0 }
 }
 
 /// [body physics S6c] The walk gait site's results as the memo stores them: every field.
