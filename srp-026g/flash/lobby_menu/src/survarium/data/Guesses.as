@@ -104,6 +104,52 @@ package survarium.data
          return _nextId++;
       }
 
+      // Whether `value` (the exe's, as it hands the movie the server's state: plain objects,
+      // arrays and numbers or strings) holds what `before` held: every field of `value` the same in
+      // `before`, arrays of the same length. Fields the movie added to `before` while drawing it
+      // (a modifier's textValue) are not compared.
+      public static function same(value:*, before:*) : Boolean
+      {
+         if(value is Array)
+         {
+            var list:Array = before as Array;
+            if(list == null || list.length != (value as Array).length)
+            {
+               return false;
+            }
+            for(var i:int = 0; i < list.length; i++)
+            {
+               if(!same(value[i],list[i]))
+               {
+                  return false;
+               }
+            }
+            return true;
+         }
+         if(value != null && typeof value == "object")
+         {
+            if(before == null || typeof before != "object")
+            {
+               return false;
+            }
+            for(var key:String in value)
+            {
+               if(!same(value[key],before[key]))
+               {
+                  return false;
+               }
+            }
+            return true;
+         }
+         // the exe's numbers are its floats: a value the movie worked out (a guessed modifier's) is
+         // the same within a float's precision
+         if(typeof value == "number" && typeof before == "number")
+         {
+            return value == before || Math.abs(value - before) <= 0.000001 * Math.max(1,Math.abs(value));
+         }
+         return value === before;
+      }
+
       // The server's kit, inventory or silver (`part`): the parts to draw again.
       public function server(part:int, value:*) : int
       {
@@ -116,11 +162,15 @@ package survarium.data
          return part;
       }
 
-      // update_inventory_item: one item of the server's inventory again, its fields over the old.
+      // update_inventory_item: one item of the server's inventory again, its fields over the old (an
+      // item the inventory lacks: added).
       public function serverItem(value:Object) : void
       {
+         // one array when the base is the latest (no guess waits for an answer): the next answer
+         // finds the inventory unchanged, as the item is drawn already
+         var same:Boolean = this._base.inventory === this._latest.inventory;
          this._latest.inventory = merged(this._latest.inventory,value);
-         this._base.inventory = merged(this._base.inventory,value);
+         this._base.inventory = same ? this._latest.inventory : merged(this._base.inventory,value);
       }
 
       public function latest(part:int) : *
@@ -564,7 +614,7 @@ package survarium.data
          var at:int = indexOf(items,"id",uint(value.id));
          if(at == -1)
          {
-            return items;
+            return items.concat([value]);
          }
          var copy:Object = {};
          var key:String;
