@@ -1321,7 +1321,7 @@ pub mod camper {
     pub const PASS_WISHED: usize = 31;
     pub const PASS_PLANNED: usize = 32;
     /// [Rudnya perch] The places' way-in searches (`way_in_ask`): the passes that popped floors, their thread CPU in all and the
-    /// most in one pass (µs, the bench's clock; 0 in the server); the searches that ended after more than one pass, and their
+    /// most in one pass (µs, the thread CPU clock of test builds); the searches that ended after more than one pass, and their
     /// passes.
     pub const WAY_IN_ASKS: usize = 33;
     pub const WAY_IN_ASK_US: usize = 34;
