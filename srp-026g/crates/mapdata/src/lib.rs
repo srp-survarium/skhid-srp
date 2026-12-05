@@ -62,6 +62,15 @@ pub mod source {
             .map(|&(_, digest)| digest)
             .unwrap_or_else(|| panic!("the memo site `{id}` has no source digest (mapdata-srchash MEMO_SITES)"))
     }
+
+    /// [incremental grids] The body fields the memo site `id`'s key holds ([`SITE_BODY`]); None: the whole body.
+    pub fn site_body(id: &str) -> Option<&'static [&'static str]> {
+        SITE_BODY
+            .iter()
+            .find(|(site, _)| *site == id)
+            .map(|&(_, fields)| fields)
+            .unwrap_or_else(|| panic!("the memo site `{id}` has no body fields (mapdata-srchash MEMO_SITES)"))
+    }
 }
 pub mod format;
 pub mod grid;
@@ -573,9 +582,10 @@ impl World {
     /// [incremental grids PR 5] The job memo's global inputs of [`Self::map_grid_memo`]'s build: what every site's jobs read
     /// whole. The world (the walker triangles, the play area, the cell, the seeds, the spawns, the links' kind; for a build on
     /// the game's shapes, `map_file`, the digest of the map file's bytes, with [`SHAPES_TIE_ORDER_ALGO`] and the source of
-    /// [`controller::Collision::build_exe`] that makes them), and the body, every field ([`grid::memo::MemoInput`]). Not the
-    /// algorithm numbers or the builder's source: each site's key carries its own job's source ([`source::site`]), so a rule
-    /// change misses only the sites that reach it.
+    /// [`controller::Collision::build_exe`] that makes them), and of the body what every job reads (the tick's settings, the
+    /// caster, the walks' start: [`Body::controller`]); each site's key holds the body fields its jobs name ([`source::site_body`]).
+    /// Not the algorithm numbers or the builder's source: each site's key carries its own job's source ([`source::site`]), so a
+    /// rule change misses only the sites that reach it.
     pub fn memo_global(map: &MapData, walker: &[Triangle], map_file: u64, cell: f32, body: Body, links: OffMeshLinks) -> u128 {
         use grid::memo::MemoInput;
         let mut walkers = digest::Digest::new();
@@ -609,10 +619,14 @@ impl World {
             d.u32(SHAPES_TIE_ORDER_ALGO);
             d.u128(source::site("world"));
         }
-        // [incremental grids (a)] The body but its fastest kit's walk cap (the game data's fastest bot): the sites that read it
-        // hash it in their own contexts (the fast sites' `Kits`, walk.gait's), so a change of it misses those alone.
-        d.str(b"body");
-        Body { fastest_walk_cap: controller::jump::WALK_CAP_MS, ..body }.feed(&mut d);
+        // [incremental grids] Not the body: each site's key holds the body fields its jobs name (`grid::memo::Memo::run`), so a
+        // switch no job of a site names leaves its results alone. What every job reads that the body makes: the tick's settings and
+        // the caster ([`Body::controller`]), the walks' start ([`Body::walk_start`]), and which world the passes fly on.
+        let (caster, settings) = body.controller();
+        d.str(b"controller");
+        d.str(format!("{caster:?} {settings:?} {:?}", body.walk_start()).as_bytes());
+        d.str(b"world");
+        d.u32(u32::from(Self::takes_shapes(body) && map.bullet.is_some()));
         d.finish()
     }
 

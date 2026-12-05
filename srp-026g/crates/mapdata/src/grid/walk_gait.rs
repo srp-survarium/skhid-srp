@@ -13,7 +13,7 @@
 //!    on 57 links the first test fails (26 at random, 31 humans walked up): the same verdict for 55, the feet within 2 cm at every
 //!    tick for 51; the two left part on the first walk tick from rest (a move the port refuses, a step down on a face of normal
 //!    y 0.75), each a link the exe walks;
-//! 3. the risers' flight ([`WalkGrid::walk_gait_press`], as [`WalkGrid::fly_risers`] flies a riser): a press that lands on the top
+//! 3. the risers' flight (as [`WalkGrid::fly_risers`] flies a riser, through the memo's press sites): a press that lands on the top
 //!    makes the link a riser (its press in the risers' table, its gait [`super::WalkGait::SprintOrJump`]: the motor's riser gait
 //!    takes it); with none it is marked ([`WalkGrid::walk_marked`]), as the walk check marks a riser it keeps.
 //!
@@ -168,7 +168,7 @@ impl WalkGrid {
         if on {
             eprintln!("memo: walk.gait: {} links walked (window {reach_m} m, {window_cells} cells)", out.len());
         }
-        // [incremental grids] The links no walk gets up: the risers' press ([`WalkGrid::walk_gait_press`]) through the memo's press
+        // [incremental grids] The links no walk gets up: the risers' press ([`WalkGrid::fly_risers`]'s) through the memo's press
         // sites, its scans apart from the fastest kit's flights.
         let unwalked: Vec<usize> = (0..todo.len()).filter(|&i| out[i].verdict == GaitVerdict::Unwalked).collect();
         let ground = self.fall_ground();
@@ -372,8 +372,9 @@ mod tests {
     }
 
     /// [body physics S6c] The walk gait's whole job through the memo, its press path too: on a 1.2 m step the walk check's test
-    /// and the exe's walk do not get up, so the risers' flight is flown (exe_walk, walk_gait_press, best_press, riser_lands_on);
-    /// written, used and verified, the memo gives the job's own verdict.
+    /// and the exe's walk do not get up, so the risers' flight is flown ([incremental grids] through the press sites: the riser's
+    /// [`WalkGrid::best_press`] onto its top, [`WalkGrid::riser_lands_on`]); written, used and verified, the memo gives the job's
+    /// own verdict.
     #[test]
     fn the_walk_gait_press_path_through_the_memo_is_the_job() {
         use crate::grid::memo::{Memo, Mode};
@@ -388,6 +389,12 @@ mod tests {
         let todo = [(a, b, d)];
         let full = grid.walk_gait_memo(&world, &s, start, &todo, &mut Memo::off());
         assert!(matches!(full[0], GaitVerdict::Pressed(_) | GaitVerdict::Unwalked), "the press path ran: {full:?}");
+        // The riser's own press, flown at once ([`WalkGrid::best_press`]): what the verdict holds.
+        let kits = crate::controller::jump::Kits { body: crate::controller::jump::WALK_CAP_MS, fastest: grid.body.fastest_walk_cap };
+        let leads = crate::grid::rim::gap_leads();
+        let p = grid.best_press(&world, &s, a, b, crate::grid::rim::rim_way(d), &leads, |st| grid.riser_lands_on(st, b), kits, grid.fall_ground());
+        let own = p.made.first().map_or(GaitVerdict::Unwalked, |m| GaitVerdict::Pressed(Riser::Pressed { press: m.press, share: m.share }));
+        assert_eq!(full[0], own, "the riser's own press");
         let dir = std::env::temp_dir().join(format!("srp-memo-walk-gait-press-{}", std::process::id()));
         for (mode, what) in [(Mode::WriteOnly, "write-only"), (Mode::Use, "use"), (Mode::Verify { per_million: 1_000_000 }, "verify=1")] {
             let mut memo = Memo::new(mode, dir.clone(), 17);

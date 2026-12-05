@@ -29,12 +29,23 @@ fn main() {
          pub const SRC_SIGHT: u128 = 0x{:032x};\n\
          /// [incremental grids PR 5] Each memo site's digest (`mapdata-srchash`'s `MEMO_SITES`).\n\
          pub const SITES: &[(&str, u128)] = &[{}];\n\
+         /// [incremental grids] Each memo site's body fields in its key (`mapdata-srchash`'s `Digests::site_body`): None, the whole body.\n\
+         pub const SITE_BODY: &[(&str, Option<&[&str]>)] = &[{}];\n\
          /// Each root's items by file (`mapdata-srchash`'s report).\n\
          pub const REPORT: &str = {:?};\n",
         digests.all,
         digests.grid,
         digests.sight,
         digests.sites.iter().map(|(id, d)| format!("({id:?}, 0x{d:032x})")).collect::<Vec<_>>().join(", "),
+        digests
+            .site_body
+            .iter()
+            .map(|(id, fields)| match fields {
+                Some(f) => format!("({id:?}, Some(&[{}]))", f.iter().map(|n| format!("{n:?}")).collect::<Vec<_>>().join(", ")),
+                None => format!("({id:?}, None)"),
+            })
+            .collect::<Vec<_>>()
+            .join(", "),
         digests.report
     );
     std::fs::write(&out, text).unwrap_or_else(|why| panic!("{}: {why}", out.display()));
