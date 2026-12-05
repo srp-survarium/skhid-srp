@@ -31,6 +31,8 @@ fn main() {
          pub const SITES: &[(&str, u128)] = &[{}];\n\
          /// [incremental grids] Each memo site's body fields in its key (`mapdata-srchash`'s `Digests::site_body`): None, the whole body.\n\
          pub const SITE_BODY: &[(&str, Option<&[&str]>)] = &[{}];\n\
+         /// [incremental grids] The grid tables empty at every memo site (`mapdata-srchash`'s `MEMO_GRID_UNPACKED`).\n\
+         pub const GRID_UNPACKED: &[&str] = &[{}];\n\
          /// Each root's items by file (`mapdata-srchash`'s report).\n\
          pub const REPORT: &str = {:?};\n",
         digests.all,
@@ -46,6 +48,7 @@ fn main() {
             })
             .collect::<Vec<_>>()
             .join(", "),
+        mapdata_srchash::MEMO_GRID_UNPACKED.iter().map(|n| format!("{n:?}")).collect::<Vec<_>>().join(", "),
         digests.report
     );
     std::fs::write(&out, text).unwrap_or_else(|why| panic!("{}: {why}", out.display()));

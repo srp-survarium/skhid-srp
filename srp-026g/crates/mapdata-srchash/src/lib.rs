@@ -81,6 +81,12 @@ pub const MEMO_SITES: &[(&str, &[&str])] = &[
 /// earlier pass made, which a switch may change outside every window) keys the whole body ([`Digests::site_body`]).
 pub const MEMO_GRID_COVERED: &[&str] = &["height", "walk_low", "ceiling", "start", "cell_of", "x0", "z0", "cell", "nx", "nz", "body"];
 
+/// [incremental grids] The `WalkGrid` tables the build fills only when it packs the grid, after every memo site (the links, the
+/// pockets, the tables of the passes after them, the extras): during a site they hold nothing, whatever the switches, so a site
+/// that names them reads nothing a switch changes. `mapdata::grid::memo::Memo::run` stops the build at a site where one of them
+/// holds something (`WalkGrid::memo_packed_filled`).
+pub const MEMO_GRID_UNPACKED: &[&str] = &["to", "how", "piece", "flags", "pockets", "off", "off_in", "ik", "lip", "ramp", "walled_exits", "walk_marked", "walk_crouched", "walk_lanes", "riser", "rim_unmade", "drop_lips", "drop_speed", "line_tops", "run_ins", "clearance", "open", "walker", "pull_hold", "pull_walk"];
+
 /// [incremental grids] The unit that puts one field of the body into a memo key (`mapdata::grid::memo`): it names every field to
 /// digest the one asked for, and no job reads a field through it, so the field scan of a site leaves it out.
 pub const MEMO_BODY_FEEDERS: &[&str] = &["Body::feed_field"];
@@ -1592,7 +1598,8 @@ pub fn mapdata_digests(workspace: &Path, cfgs: &[String]) -> Result<Digests, Str
         let reached = source.closure(roots)?;
         let body = source.fields_named(&reached, "Body", false);
         let grid = source.fields_named(&reached, "WalkGrid", true);
-        let outside: Option<Vec<String>> = grid.map(|g| g.into_iter().filter(|f| !MEMO_GRID_COVERED.contains(&f.as_str())).collect());
+        let covered = |f: &str| MEMO_GRID_COVERED.contains(&f) || MEMO_GRID_UNPACKED.contains(&f);
+        let outside: Option<Vec<String>> = grid.map(|g| g.into_iter().filter(|f| !covered(f)).collect());
         let fields = match (body, &outside) {
             (Some(body), Some(outside)) if outside.is_empty() => Some(body.into_iter().collect::<Vec<_>>()),
             _ => None,

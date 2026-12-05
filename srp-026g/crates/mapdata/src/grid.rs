@@ -499,6 +499,41 @@ pub enum Erosion {
     Exact,
 }
 
+impl WalkGrid {
+    /// [incremental grids] The first of the tables the build fills only when it packs the grid ([`crate::source::GRID_UNPACKED`])
+    /// that holds something: none at a memo site, which may name them and still key only the body fields its jobs name.
+    pub(crate) fn memo_packed_filled(&self) -> Option<&'static str> {
+        crate::source::GRID_UNPACKED.iter().copied().find(|&name| match name {
+                "to" => !self.to.is_empty(),
+                "how" => !self.how.is_empty(),
+                "piece" => !self.piece.is_empty(),
+                "flags" => !self.flags.is_empty(),
+                "pockets" => !self.pockets.is_empty(),
+                "off" => !self.off.is_empty(),
+                "off_in" => !self.off_in.is_empty(),
+                "ik" => !self.ik.is_empty(),
+                "lip" => !self.lip.is_empty(),
+                "ramp" => !self.ramp.is_empty(),
+                "walled_exits" => !self.walled_exits.is_empty(),
+                "walk_marked" => !self.walk_marked.is_empty(),
+                "walk_crouched" => !self.walk_crouched.is_empty(),
+                "walk_lanes" => !self.walk_lanes.is_empty(),
+                "riser" => !self.riser.is_empty(),
+                "rim_unmade" => !self.rim_unmade.is_empty(),
+                "drop_lips" => !self.drop_lips.is_empty(),
+                "drop_speed" => !self.drop_speed.is_empty(),
+                "line_tops" => !self.line_tops.is_empty(),
+                "run_ins" => !self.run_ins.is_empty(),
+                "clearance" => !self.clearance.is_empty(),
+                "open" => !self.open.is_empty(),
+                "walker" => self.walker.is_some(),
+                "pull_hold" => self.pull_hold.is_some(),
+                "pull_walk" => self.pull_walk.is_some(),
+            other => panic!("the grid has no table `{other}` (mapdata-srchash MEMO_GRID_UNPACKED)"),
+        })
+    }
+}
+
 impl Body {
     /// The caster and the walk-tick settings the grid's controller passes use ([`Self::exe_collision`]).
     pub fn controller(&self) -> (crate::controller::Caster, crate::controller::tick::Settings) {
