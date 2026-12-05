@@ -66,6 +66,9 @@ pub const MEMO_SITES: &[(&str, &[&str])] = &[
     ("gap.clip.fast", &["gap_fast_job", "gap_fast_key", "GapFastOut", "GapFastItem", "GapEnd", "GapFastCtx", "Windows::of_floors", "Memo::run"]),
     ("walk.link", &["walk_link_job", "walk_link_key", "LinkWalk", "WalkLinkItem", "WalkLinkCtx", "Windows::of_floors", "Memo::run"]),
     ("walk.gait", &["walk_gait_job", "walk_gait_key", "WalkGaitOut", "GaitVerdict", "WalkGaitItem", "WalkGaitCtx", "Windows::of_floors", "Memo::run"]),
+    // [incremental grids] The jump links' pass (`narrow.rs`): its scans at the body's cap, and their fastest kit's flights.
+    ("narrow.scan", &["narrow_scan_job", "narrow_scan_key", "NarrowScanOut", "NarrowScanItem", "NarrowScanCtx", "WalkGrid::narrow_window", "Windows::of_floors", "Memo::run"]),
+    ("narrow.fast", &["narrow_fast_job", "narrow_fast_key", "NarrowFastOut", "NarrowFastItem", "NarrowFastCtx", "WalkGrid::narrow_window", "Windows::of_floors", "Memo::run"]),
 ];
 
 /// A 128-bit digest of bytes, eight a word whatever the writes' sizes, the count last. Two lanes of the word mixer

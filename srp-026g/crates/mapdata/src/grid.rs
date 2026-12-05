@@ -2292,7 +2292,7 @@ impl WalkGrid {
         clock.lap("window leads");
         // [nav-pocket (b)] The jump links whose press lands at its exact point only, flown again: taught a usable press, or cut.
         if let Some(world) = world.filter(|_| gaps && (body.jump_window_cut || body.jump_window_taught) && !wide.off.is_empty()) {
-            stats.narrow = grid.cut_narrow_jumps(&mut wide, world, &s, body.jump_window_cut);
+            stats.narrow = grid.cut_narrow_jumps(&mut wide, world, &s, body.jump_window_cut, memo);
             stats.off_finalized.accumulate_off_finalize(stats.narrow.finalized);
         }
         stats.press_choice = rim::press_choice::take();
