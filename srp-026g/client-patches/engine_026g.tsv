@@ -472,6 +472,10 @@ arms_race_append_animations	-	-	void arms_race_append_animations(struct animatio
 engine_cuboid_test_inexact	0x0f2bc0	EAX:cuboid ESP+4:box	unsigned int engine_cuboid_test_inexact(const struct cuboid *cuboid, const float *box)	thunk	
 engine_tree_object_cuboid_test	vostok::collision::object+0x10	ECX:object ESP+4:cuboid	unsigned char engine_tree_object_cuboid_test(struct tree_object *object, const struct cuboid *cuboid)	virtual	
 detail_grass_kept_squared	-	-	unsigned int detail_grass_kept_squared(void)	arena	
+engine_evaluate_frame	0x3b3180	EAX:values ECX:channels ESP+4:time ESP+8:current ESP+12:count	void engine_evaluate_frame(float *values, const void *channels, float time, unsigned int *current, unsigned int count)	thunk	
+engine_mix_rotations	0x3b1c10	EAX:list ESP+4:out ESP+8:normalized	void engine_mix_rotations(const void *list, float *out, unsigned int normalized)	thunk	
+engine_mix_translations	0x3b1b60	EDX:list EAX:out	void engine_mix_translations(const void *list, float *out)	thunk	
+engine_mix_scales	0x3b1fb0	EAX:list ESI:out	void engine_mix_scales(const void *list, float *out)	thunk	
 engine_get_thread_times	-	-	unsigned int engine_get_thread_times(void *thread, void *creation, void *exit, void *kernel, void *user)	dynamic	
 engine_open_thread	-	-	void *engine_open_thread(unsigned int access, unsigned int inherit, unsigned int thread)	dynamic	
 engine_swap_chain_get_device	IDXGISwapChain+0x1c	-	unsigned int engine_swap_chain_get_device(struct swap_chain *chain, const void *iid, void **device)	com	

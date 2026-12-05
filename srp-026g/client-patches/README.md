@@ -250,6 +250,8 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/upgrade_value.rs`, `src/upgrade_value.toml`, `src/vostok/lobby_call.rs`, `check_upgrade_value_026g.py` | Patch 207: the lobby movie's `srp_set_upgrade_value(host, upgrade, value)` (the Attachments window's Left/Right toggle of a second sight) becomes the decal editor's lobby request `46 05 <kit> <host> <upgrade> <u64>` (`../docs/notes/client_patch.md` 3.111): one lohook at lobby_menu::scaleform_callback's start (`lobby.callback`, 0x28C2C0) takes that method (every other call to the game), sends through the game's send_apply_decal (0x270950) for a value 0 or 1 and a host of the inventory whose weapon kit holds that second sight, and gives the client's copy of the host the kit with the new side; another value: nothing sent, one log line |
 | `rust/patches/src/material_bounds.rs`, `src/material_bounds.toml`, `src/vostok/material.rs` | Patch 193: game_material_manager::material_pair (0x306D50) takes an id past its 128 material slots as the default material's, the answer it gives an empty slot, instead of reading past its tables (`../docs/notes/footsteps.md`, "Material ids past the table"): one lohook at its start (`material_pair.entry`), every caller's pair through it; the patch log says so at the 1st, 10th, 100th, .. of a run |
 | `rust/patches/src/constant_upload.toml`, `constant_upload_026g.asm`, `check_constant_upload_026g.py` | Patch 134: shader constants cost the render thread less, the same bytes on the GPU: shader_constant_buffer::set_memory (0x11B5A0) copies 16 bytes at a time, not one, and update (0x3DDFD0) maps a buffer only when its bytes differ from the ones it last uploaded (four `code` hooks); its check runs set_memory on 4000 made-up cases in both exes (every register, XMM0..7 and the memory alike), the constructor, and 150 draws over four buffers with a model of the device context (the GPU's bytes after every update alike) (needs Unicorn) |
+| `rust/patches/src/animation_layers.toml`, `animation_layers_026g.asm`, `check_animation_layers_026g.py` | Patch 296: computed_local_bone_matrix (0x3B23A0), a bone of a pose, walks the pose's animations once for the bone and makes each layer from the ones that reach it, not one walk a layer, three allocations a walk and the three mixes for an empty layer; the same floats (a `code` hook, the game's own join of the layers); its check runs the function with and without the hook in the same build on made-up poses (needs Unicorn) |
+| `rust/patches/src/quaternion_angles.toml`, `quaternion_angles_026g.asm`, `test_quaternion_angles_026g.c` | Patch 299: quaternion::quaternion(float3 angles) (0xED2E0), every animation of every bone, makes its six sines and cosines in one pass, the x and y halves in the lanes of SSE2 doubles, one reduction a half for both kernels: patch 136's floats (its six `call` hooks dropped), the game's halving and combination (a `code` hook); its native test checks every float against the x87, `check_animation_math_026g.py` the function in both exes (needs Unicorn) |
 | `rust/patches/src/box_transform.toml`, `box_transform_026g.asm`, `check_box_transform_026g.py` | Patch 235: aabb::modify (0xF1FD0), a box moved by a transform, without a branch per term, the same floats (a `code` hook); its check runs the function in both exes on rotations and on boxes and transforms of every float kind, with and without FTZ and DAZ (needs Unicorn) |
 | `rust/patches/src/frustum_test.toml`, `frustum_test_026g.asm`, `check_frustum_test_026g.py` | Patch 220: the render's frustum test of a box (cuboid::test_inexact 0xF2BC0) four planes at a time in SSE registers, the same verdicts (a `code` hook); its check runs the function in both exes on the game's frusta and on made-up planes and boxes of every float kind (needs Unicorn) |
 | `rust/patches/src/matrix_setup.toml`, `matrix_setup_026g.asm`, `check_matrix_setup_026g.py` | Patch 237: a draw's matrices without stalls, the same bytes: transpose (0x58B70, 70 callers) moves a row at a time through four registers instead of through the stack (eight stalled store forwards a call), and renderer_context::set_w (0x149D10, before every draw) makes m_wv, m_wvp and m_wv_inverted_transposed in the context's own fields with the game's multiply_affine, mul4x4 and try_invert, without its six 64-byte `rep movs` copies, and transposes the four matrices with SSE shuffles, then runs its own constant sets (two `code` hooks); its check runs both on made-up matrices of every kind of float in both exes (memory and registers alike) (needs Unicorn) |
@@ -8446,6 +8448,38 @@ sequences on 2000 particles with the instance's box, `private/perf-particles-cpu
 block takes 224 cycles a particle, the patch's 23.
 
 Rendering only: nothing a match computes reads the box (the renderer's culling of the emitter).
+
+## A bone's layers from the animations that reach it (patch 296, unreleased)
+
+computed_local_bone_matrix (0x3B23A0) makes each bone of every pose (the drawn bodies in mt_draw,
+the hit models, the held weapons, the head after each world restore): a transform per layer
+(computed_local_bone_transform 0x3B2050), joined into the matrix. Each layer's call walked all the
+pose's animations for the few of its object, weighted, of that layer and of the bone's mask, made
+three lists on the stack and ran the three mixes even when nothing reached the layer: L walks of N
+a bone. The patch (`animation_layers_026g.asm`, a `code` hook of the Rust patch animation_layers)
+walks them once a bone, keeps those of the object, weighted and of the mask in their order, and
+makes each layer from its own as the game does (the same evaluate_frame calls, the weights copied
+through the x87, layer 0's normalization instruction for instruction, the same mixes); a layer none
+reaches is what the mixes give an empty list. Then the game's join from 0x3B2400.
+
+The same floats and the same overweight flag: no `simulation_changes.tsv` row. Checked with
+`check_animation_layers_026g.py` (Unicorn; `tools/check animation-layers`) and in a replay
+(`../docs/notes/client_patch.md` section 3.130). Not played.
+
+## A quaternion's six sines and cosines in one pass (patch 299, unreleased)
+
+quaternion::quaternion(float3 angles) (0xED2E0) turns the Euler angles of every animation of every
+bone into a quaternion: a sine and a cosine of each half angle. Patch 136 gave each of the six the
+float the x87's would round to through a Rust `call` hook, one reduction and one kernel each. The
+patch (`quaternion_angles_026g.asm`, a `code` hook of the Rust patch quaternion_angles) keeps the
+game's halving and its combination and makes the six in one pass: the x and y halves two lanes of SSE2
+doubles, then z, one reduction a half for both fdlibm kernels, patch 136's constants, operations,
+order and refusals; a refused one is the game's own function. Patch 136's six hooks are gone; its
+axis-angle sine, cosine and atan2 and its knot search stay.
+
+The same floats: no `simulation_changes.tsv` row. Checked natively on every float against the x87
+(`test_quaternion_angles_026g.c`, `tools/check quaternion-angles` on a sample) and with
+`check_animation_math_026g.py` (`../docs/notes/client_patch.md` section 3.131). Not played.
 
 ## Measure performance (patch 286, unreleased)
 
