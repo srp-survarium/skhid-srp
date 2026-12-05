@@ -914,11 +914,12 @@ impl Memo {
         let todo: Vec<usize> = (0..items.len()).filter(|&at| found[at].is_none() || verify(keys[at])).collect();
         // [incremental grids] Each job in its window's box: a query of the world out of it stops the build (the window would not
         // hold what it read).
-        let ran: Vec<(R, bool)> =
+        let ran: Vec<(R, Option<[f32; 4]>)> =
             super::controlled::parallel(&todo, |&at| crate::controller::query_bound::within(items[at].bound(), || job(ctx, &items[at])));
-        if let Some((&at, _)) = todo.iter().zip(&ran).find(|(_, (_, out))| *out) {
+        if let Some((&at, (_, Some(out)))) = todo.iter().zip(&ran).find(|(_, (_, out))| out.is_some()) {
             panic!(
-                "memo: ERROR site {}: item {at}: a job queried the world out of its window's box {:?} (WORLD_MARGIN_M)",
+                "memo: ERROR site {}: item {at}: a job queried the world over {out:?} (x0, z0, x1, z1), out of its window's box {:?} \
+                 (WORLD_MARGIN_M; SRP_MEMO_BOUND_TRACE=1 prints the query's stack)",
                 site.id,
                 items[at].bound()
             );
