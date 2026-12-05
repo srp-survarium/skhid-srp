@@ -101,6 +101,8 @@ features! {
         press: body::PressMatch,
         /// This poll's route searches (`search`).
         searching: search::Searching,
+        /// [FT1] Every place's weapon in hands and its ammunition, where known (`reflex::EnemyShot`).
+        shots: Vec<Option<reflex::EnemyShot>>,
         /// The armed traps the last world showed and the snaps given to the ears (`trap_know`).
         snaps: trap_know::Snaps,
         /// [A302] The traps that went off, for the match log (`trap_know`).
