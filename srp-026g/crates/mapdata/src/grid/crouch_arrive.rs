@@ -62,12 +62,13 @@ pub(super) fn crouch_press_holds(share: super::gap::Share) -> bool {
     share.mask().is_some_and(|m| m.lands(0) && !m.knife_edge())
 }
 
-/// Whether a flight's end stands on the top: the feet `over_floor` m from standing on the floor under them
-/// ([`super::WalkGrid::stand_gap`]) no more than [`ON_TOP_M`], that floor `floor_dy` m from the top's height within the risers'
-/// band ([`super::rim::LAND_HEIGHT_M`], one top), and the feet no more than [`ON_TOP_M`] under the top (`feet_dy`). A body held
-/// on a lip the grid has no floor for (its feet 0.14-0.24 m over the floor under them) is on no top: the press chooser took 9 such
-/// perches as landings on round 3 of this pass, and the feed tool's flight of one stored press slides back off it, 0.198 m under
-/// the top in the exe (level_02 day 4, 463521 -> 462143).
+/// Whether a flight's end stands on the top: the feet `over_floor` m over the height of the floor under them no more than
+/// [`ON_TOP_M`], that floor `floor_dy` m from the top's height within the risers' band ([`super::rim::LAND_HEIGHT_M`], one top),
+/// and the feet no more than [`ON_TOP_M`] under the top (`feet_dy`). A body held on a lip the grid has no floor for (its feet
+/// 0.14-0.24 m over the floor under them) is on no top: the press chooser took 9 such perches as landings on round 3 of this
+/// pass, and the feed tool's flight of one stored press slides back off it, 0.198 m under the top in the exe (level_02 day 4,
+/// 463521 -> 462143). The test is one-sided: on a sloped top the feet stand under the floor's height (its cell's height is
+/// the slope's higher side), up to 0.1 m on level_02 day 2's riser 747597 -> 746617, whose stored press lands in the exe.
 pub(super) fn stands_on_top(feet_dy: f32, over_floor: f32, floor_dy: f32) -> bool {
     feet_dy >= -ON_TOP_M && over_floor <= ON_TOP_M && floor_dy.abs() <= super::rim::LAND_HEIGHT_M
 }
@@ -178,7 +179,7 @@ impl super::WalkGrid {
         p.made.first().filter(|m| m.to == b && crouch_press_holds(m.share)).map(|m| super::rim::Riser::Pressed { press: m.press, share: m.share })
     }
 
-    /// Whether a flight's `steps` end on the top `b`: on the ground for its last two steps, standing on the floor under the feet
+    /// Whether a flight's `steps` end on the top `b`: on the ground for its last two steps, not over the floor under the feet
     /// ([`Self::floor_under`]) and that floor of `b`'s level ([`stands_on_top`]).
     fn crouch_on_top(&self, steps: &[crate::controller::jump::FlightStep], b: u32) -> Option<u32> {
         let [.., before, last] = steps else { return None };
@@ -187,7 +188,7 @@ impl super::WalkGrid {
         }
         let level = self.height[b as usize];
         self.floor_under(last.feet)
-            .filter(|&g| stands_on_top(last.feet.y - level, self.stand_gap(g, last.feet.y), self.height[g as usize] - level))
+            .filter(|&g| stands_on_top(last.feet.y - level, last.feet.y - self.height[g as usize], self.height[g as usize] - level))
             .map(|_| b)
     }
 }
@@ -222,6 +223,10 @@ mod tests {
         assert!(!stands_on_top(0.171, 0.171, 0.0), "a perch over the top's floor");
         assert!(!stands_on_top(-0.15, 0.0, -0.15), "held under the edge");
         assert!(!stands_on_top(0.56, 0.0, 0.56), "on the floor of another level");
+        // level_02 day 2, 747597 -> 746617: the exe lands its stored press; the flights end on the sloped top, the feet up to
+        // 0.095 m under its floor's height.
+        assert!(stands_on_top(0.002, -0.095, 0.097), "on a sloped top, under its floor's height");
+        assert!(!stands_on_top(-0.06, -0.1, 0.04), "under a sloped top's floor and the top");
     }
 
     /// A taught press replaces the entry the risers' flight already put in for a riser of a walked step or more: the table
