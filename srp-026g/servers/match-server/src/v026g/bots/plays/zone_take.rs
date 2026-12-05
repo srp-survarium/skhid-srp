@@ -733,12 +733,14 @@ pub fn step(take: &mut Take, target: TargetRef, cx: &Ctx) -> Next {
     }
     let out = matches!(take.phase, Phase::Out { .. });
     // The take's USE, pressed by the drive on the tick the view ray met the box (kept: the drive's note lasts while asked).
+    // [take.press_on_meet] The drive's presses go on while the ray meets, until this step stops asking: the judge waits from
+    // the last of them (one of them may be the press that started the use, and a use runs a holster from its press).
     if take.pressed.is_none()
-        && let Some((pressed_at, time)) = cx.bot.use_pressed
-        && (pressed_at - at).length() < 0.01
-        && time >= take.begun
+        && let Some(presses) = cx.bot.use_pressed
+        && presses.at_battery(at)
+        && presses.last >= take.begun
     {
-        take.pressed = Some(time);
+        take.pressed = Some(presses.last);
     }
     if !out {
         if carrying {
