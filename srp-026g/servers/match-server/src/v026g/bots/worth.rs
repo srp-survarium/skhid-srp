@@ -271,7 +271,7 @@ pub struct WorthStats {
     /// ... of them, taken from another target held.
     pub switched: u32,
     /// [FT2] Targets that would have been taken for their worth, passed over for a nearer enemy who has the bot in his
-    /// sights (`Reflex::choose`).
+    /// sights, when the one taken has the bot in his sights (`Reflex::choose`; a third enemy taken is only noted).
     pub held_off: u32,
     /// Pushes on a hurt enemy begun, and how each ended: its time ran out, the enemy was the target again,
     /// another enemy became the target.

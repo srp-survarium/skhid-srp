@@ -1490,6 +1490,16 @@ struct LatestHit {
     at: u32,
 }
 
+/// [FT2] A target choice the rule changed ([`Reflex::choose`]): the worth's pick it passed over, the nearer enemy with
+/// the bot in his sights it passed him over for and how, and how the one taken has the bot in his sights (`None`: he
+/// does not; a third enemy nearer than the worth's pick).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct HeldOff {
+    by_worth: Place,
+    nearer: (Place, Sights),
+    taken_sights: Option<Sights>,
+}
+
 /// [FT2] How far, radians in `[0, π]`, a man at `him` whose view is `yaw` looks off the line from him to `me`.
 fn looks_off(yaw: f32, him: Vec3, me: Vec3) -> f32 {
     wrap(yaw - bearing(him, me)).abs()
@@ -5673,10 +5683,15 @@ impl Reflex {
         now: u32,
         c: &CombatTuning,
     ) -> Option<Sights> {
+        // A dead man has nobody in his sights, whatever his last hit.
+        let him = view.and_then(|v| v.place(t.who()));
+        if him.is_some_and(|him| !him.alive) {
+            return None;
+        }
         if let Some(hit) = self.latest_hit.filter(|h| h.who == t.who() && now.saturating_sub(h.at) <= c.threat_ms) {
             return Some(Sights::HitMe { ago_ms: now.saturating_sub(hit.at) });
         }
-        let him = view?.place(t.who()).filter(|him| him.alive)?;
+        let him = him?;
         let off = looks_off(him.yaw, t.at(), me.feet);
         (off <= c.threat_off_deg.to_radians()).then_some(Sights::Faces { off })
     }
@@ -5754,39 +5769,49 @@ impl Reflex {
         if shooter.is_some() {
             self.threat = None;
         }
-        // Nearer counts, and so does what he is worth (a hurt enemy: [`Worth::of`]), except over a nearer enemy who has
-        // the bot in his sights ([FT2], [`Self::in_his_sights`]): no worth counts for an enemy farther than him.
+        // Nearer counts, and so does what he is worth (a hurt enemy: [`Worth::of`]), except over a nearer enemy who
+        // has the bot in his sights ([FT2], [`Self::in_his_sights`]): no worth counts for an enemy farther than him who
+        // does not have the bot in his own sights.
         let worth_of = |t: &SeenTrack| worth.as_ref().map_or(0.0, |w| w.of(t.who()));
-        // [FT2] The worth's pick that a nearer enemy with the bot in his sights took instead, and that enemy and why.
-        let mut held_off: Option<(Place, Place, Sights)> = None;
+        // [FT2] The worth's pick that a nearer enemy with the bot in his sights took instead, that enemy and why, and
+        // whether the one taken has the bot in his sights.
+        let mut held_off: Option<HeldOff> = None;
         let choice = shooter.or(keep).or_else(|| {
-            let sights: Vec<(&SeenTrack, Sights)> = seen
-                .iter()
-                .filter(in_range)
-                .filter_map(|t| self.in_his_sights(me, view, t, now, c).map(|why| (t, why)))
-                .collect();
-            let nearer_sights = |t: &SeenTrack| {
-                sights
-                    .iter()
-                    .filter(|(s, _)| s.who() != t.who() && d(s) < d(t))
-                    .min_by(|a, b| d(a.0).total_cmp(&d(b.0)))
-            };
-            let pick = |withheld: bool| {
-                let score = |t: &SeenTrack| {
-                    d(t) - if withheld && nearer_sights(t).is_some() { 0.0 } else { worth_of(t) }
-                };
+            let pick = |withheld: &dyn Fn(&SeenTrack) -> bool| {
+                let score = |t: &SeenTrack| d(t) - if withheld(t) { 0.0 } else { worth_of(t) };
                 seen.iter().filter(in_range).min_by(|a, b| {
                     let a_out = d(a) > shoot_range_m;
                     let b_out = d(b) > shoot_range_m;
                     a_out.cmp(&b_out).then_with(|| score(a).total_cmp(&score(b)))
                 })
             };
-            let taken = pick(true);
-            if let (Some(taken), Some(by_worth)) = (taken, pick(false))
+            let sights: Vec<(&SeenTrack, Sights)> = seen
+                .iter()
+                .filter(in_range)
+                .filter_map(|t| self.in_his_sights(me, view, t, now, c).map(|why| (t, why)))
+                .collect();
+            if sights.is_empty() {
+                return pick(&|_| false);
+            }
+            let sights_of = |t: &SeenTrack| sights.iter().find(|(s, _)| s.who() == t.who()).map(|&(_, why)| why);
+            // A nearer enemy with the bot in his sights, for `t` who does not have it in his own.
+            let nearer_sights = |t: &SeenTrack| {
+                sights_of(t).is_none().then_some(())?;
+                sights
+                    .iter()
+                    .filter(|(s, _)| d(s) < d(t))
+                    .min_by(|a, b| d(a.0).total_cmp(&d(b.0)))
+            };
+            let taken = pick(&|t| nearer_sights(t).is_some());
+            if let (Some(taken), Some(by_worth)) = (taken, pick(&|_| false))
                 && taken.who() != by_worth.who()
                 && let Some(&(nearer, why)) = nearer_sights(by_worth)
             {
-                held_off = Some((by_worth.who(), nearer.who(), why));
+                held_off = Some(HeldOff {
+                    by_worth: by_worth.who(),
+                    nearer: (nearer.who(), why),
+                    taken_sights: sights_of(taken),
+                });
             }
             taken
         });
@@ -5819,18 +5844,26 @@ impl Reflex {
                         d(near),
                     ));
                 }
-                // [FT2] The worth's pick passed over for a nearer enemy who has the bot in his sights: counted, noted.
-                if let (Some(w), Some((by_worth, nearer, sights))) = (worth.as_ref(), held_off)
+                // [FT2] The worth's pick passed over for a nearer enemy who has the bot in his sights: noted; counted
+                // when the one taken has the bot in his sights (it answered the man aiming at it or shooting it).
+                if let (Some(w), Some(HeldOff { by_worth, nearer: (nearer, sights), taken_sights })) =
+                    (worth.as_ref(), held_off)
                     && let Some(why) = w.why(by_worth)
                 {
-                    self.worth_stats.held_off += 1;
+                    if taken_sights.is_some() {
+                        self.worth_stats.held_off += 1;
+                    }
                     let at = |who: Place| seen.iter().find(|t| t.who() == who).map_or(0.0, &d);
+                    let taken_is = taken_sights.map_or_else(|| "not in my sights".to_owned(), |s| s.to_string());
                     self.worth_notes.push(format!(
-                        "targets {} over {} ({}): the nearer {} {sights}, {:.0} m away against {:.0} m",
+                        "targets {} over {} ({}): the nearer {} {sights}, {:.0} m away; {} {taken_is}, {:.0} m away \
+                         against {:.0} m",
                         track.who(),
                         by_worth,
                         why.name(),
                         nearer,
+                        at(nearer),
+                        track.who(),
                         at(track.who()),
                         at(by_worth),
                     ));
@@ -15834,7 +15867,8 @@ mod tests {
                 let notes = reflex.take_worth_notes();
                 let said = format!(
                     "targets 1 over 2 (hurt as the team saw it): \
-                     the nearer 1 faces me ({:.0} deg off), 12 m away against 18 m",
+                     the nearer 1 faces me ({0:.0} deg off), 12 m away; \
+                     1 faces me ({0:.0} deg off), 12 m away against 18 m",
                     off.abs().to_degrees()
                 );
                 assert!(notes.contains(&said), "{notes:?}");
@@ -15866,7 +15900,7 @@ mod tests {
                 let notes = reflex.take_worth_notes();
                 let said = format!(
                     "targets 1 over 2 (hurt as the team saw it): \
-                     the nearer 1 hit me {:.1} s ago, 12 m away against 18 m",
+                     the nearer 1 hit me {0:.1} s ago, 12 m away; 1 hit me {0:.1} s ago, 12 m away against 18 m",
                     taken_at as f32 / 1_000.0
                 );
                 assert!(notes.contains(&said), "{notes:?}");
@@ -15903,10 +15937,66 @@ mod tests {
         assert_eq!((taken.target(), taken.since), (Some(1), 1_300));
         let notes = taken.take_worth_notes();
         let said = "targets 1 over 2 (hurt as the team saw it): \
-                    the nearer 1 hit me 0.4 s ago, 12 m away against 18 m";
+                    the nearer 1 hit me 0.4 s ago, 12 m away; 1 hit me 0.4 s ago, 12 m away against 18 m";
         assert!(notes.iter().any(|n| n == said), "{notes:?}");
         // By the kept hit alone (no latest hit), the blast is 1.3 s old at that think: the hurt one is taken.
         assert_eq!(seeing(Reflex { latest_hit: None, ..reflex }).target(), Some(2));
+    }
+
+    /// [FT2] The hurt enemy keeps his worth when he has the bot in his own sights: he hit it 0.5 s before the think
+    /// that takes the target, and the nearer one only faces it (40 degrees off): the hurt one is taken, as before FT2,
+    /// and nothing is held off. Without his hit the nearer one is taken. A dead man has nobody in his sights, a hit or
+    /// not.
+    #[test]
+    fn a_hurt_enemy_who_hit_the_bot_keeps_his_worth_over_a_nearer_one_who_faces_it() {
+        let mut team = TeamKnowledge::default();
+        team.wounds.landed(2, 0, 0.9, 0, 1_000);
+        let aim = AimTuning::default();
+        let near_at = Vec3::new(0.0, 0.0, 12.0);
+        let near = body(1, 1, near_at, wrap(bearing(near_at, Vec3::ZERO) + 40f32.to_radians()));
+        let hurt = body(2, 1, Vec3::new(0.0, 0.0, 18.0), 0.0);
+        let seeing = |reflex: Reflex| reflex_seeing(&[near.clone(), hurt.clone()], Some(&team), &aim, reflex);
+        let hit = Reflex { latest_hit: Some(LatestHit { who: 2, at: 800 }), ..Reflex::default() };
+        let mut reflex = seeing(hit.clone());
+        assert_eq!((reflex.target(), reflex.since), (Some(2), 1_300));
+        assert_eq!((reflex.worth_stats().held_off, reflex.worth_stats().hurt), (0, 1));
+        let notes = reflex.take_worth_notes();
+        assert!(!notes.iter().any(|n| n.contains("the nearer 1 faces me")), "{notes:?}");
+        assert_eq!(seeing(Reflex::default()).target(), Some(1), "no hit of his: the nearer one who faces the bot");
+        // Dead: no sights, whatever his last hit.
+        let dead = PlaceView { alive: false, ..hurt.clone() };
+        let view = view_of(vec![body(0, 0, Vec3::ZERO, 0.0), near.clone(), dead]);
+        let mut memory = Memory::default();
+        // Sensed at the same thinks as above: noticed by 1,300 ms.
+        for now in [1_000, 1_300] {
+            sense(&mut memory, &[percept(2, Vec3::new(0.0, 0.0, 18.0), now, Source::Seen)], now);
+        }
+        let seen = memory.all_seen(1_300, view.clock);
+        let me = body(0, 0, Vec3::ZERO, 0.0);
+        let track = seen.iter().find(|t| t.who() == 2).expect("seen");
+        let alive = view_of(vec![me.clone(), near.clone(), hurt.clone()]);
+        assert!(hit.in_his_sights(&me, Some(&alive), track, 1_300, &aim.combat).is_some(), "alive: his hit counts");
+        assert_eq!(hit.in_his_sights(&me, Some(&view), track, 1_300, &aim.combat), None);
+    }
+
+    /// [FT2] The worth's pick passed over for a nearer enemy who faces the bot, but the one taken is a third, nearer
+    /// still, who does not: noted as not in its sights, and not counted as held off for a man in its sights.
+    #[test]
+    fn a_third_enemy_taken_after_a_hold_off_is_noted_and_not_counted() {
+        let mut team = TeamKnowledge::default();
+        team.wounds.landed(2, 0, 0.9, 0, 1_000);
+        let aim = AimTuning::default();
+        let facing_at = Vec3::new(0.0, 0.0, 14.0);
+        let facing = body(1, 1, facing_at, bearing(facing_at, Vec3::ZERO));
+        let hurt = body(2, 1, Vec3::new(0.0, 0.0, 18.0), 0.0);
+        let third = body(3, 1, Vec3::new(0.0, 0.0, 12.0), 0.0);
+        let mut reflex = reflex_seeing(&[facing, hurt, third], Some(&team), &aim, Reflex::default());
+        assert_eq!(reflex.target(), Some(3));
+        assert_eq!((reflex.worth_stats().held_off, reflex.worth_stats().hurt), (0, 0));
+        let notes = reflex.take_worth_notes();
+        let said = "targets 3 over 2 (hurt as the team saw it): \
+                    the nearer 1 faces me (0 deg off), 14 m away; 3 not in my sights, 12 m away against 18 m";
+        assert!(notes.iter().any(|n| n == said), "{notes:?}");
     }
 
     /// Audit issue 4's numbers, explicit (the tests hold whatever the
