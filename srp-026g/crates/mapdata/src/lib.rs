@@ -585,11 +585,11 @@ impl World {
     /// rule change misses only the sites that reach it.
     pub fn memo_global(map: &MapData, walker: &[Triangle], map_file: u64, cell: f32, body: Body, links: OffMeshLinks) -> u128 {
         use grid::memo::MemoInput;
-        let mut walkers = digest::Digest::new();
-        triangles_into(&mut walkers, walker, true);
+        // [incremental grids] Not the walker triangles nor the map file whole: each job's window holds the world's faces and
+        // parts in its box ([`controller::Collision::window_digest`]), the floors there too, so a change elsewhere in the map
+        // leaves its results alone.
+        let _ = (walker, map_file);
         let mut d = digest::Digest128::default();
-        d.str(b"walker");
-        d.u64(walkers.finish());
         d.str(b"area");
         map.play_area(AREA_MARGIN).iter().for_each(|v| v.feed(&mut d));
         d.str(b"cell");
@@ -612,7 +612,6 @@ impl World {
         });
         if Self::takes_shapes(body) && map.bullet.is_some() {
             d.str(b"shapes");
-            d.u64(map_file);
             d.u32(SHAPES_TIE_ORDER_ALGO);
             d.u128(source::site("world"));
         }

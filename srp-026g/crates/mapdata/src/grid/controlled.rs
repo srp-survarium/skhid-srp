@@ -271,7 +271,14 @@ pub(super) struct WalkLinkItem {
     a: NodeId,
     b: NodeId,
     before: Option<NodeId>,
-    window: u128,
+    window: super::memo::Window,
+}
+
+/// [incremental grids] A job's box: its window's.
+impl super::memo::Placed for WalkLinkItem {
+    fn bound(&self) -> Option<[f32; 4]> {
+        self.window.bound
+    }
 }
 
 /// [body physics S6c] The cells about the take-off's cell a walk check's window holds: the link's floors are its own and its
@@ -297,7 +304,7 @@ fn walk_link_key(_: &WalkLinkCtx<'_>, ids: &StableIds, item: &WalkLinkItem) -> u
     ids.id(item.a).feed(&mut d);
     ids.id(item.b).feed(&mut d);
     item.before.map(|q| ids.id(q)).feed(&mut d);
-    d.u128(item.window);
+    d.u128(item.window.digest);
     d.finish()
 }
 
@@ -1319,7 +1326,7 @@ impl WalkGrid {
                          {WALK_LINK_WINDOW_CELLS} cells"
                     );
                 }
-                let window = windows.as_ref().map_or(0, |w| w.around(self.cell_of[a] as usize, WALK_LINK_WINDOW_CELLS));
+                let window = windows.as_ref().map_or(super::memo::Window::default(), |w| w.around_in(world, self.cell_of[a] as usize, WALK_LINK_WINDOW_CELLS));
                 WalkLinkItem { a: a as NodeId, b: b as NodeId, before: before.map(|q| q as NodeId), window }
             })
             .collect();

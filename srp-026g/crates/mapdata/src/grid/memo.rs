@@ -642,11 +642,34 @@ impl<T: MemoCodec> MemoCodec for Vec<T> {
     }
 }
 
+/// [incremental grids] A memo job's window: the digest of the floors in its box of cells and of the world's faces and parts there
+/// ([`Windows::window`]), and that box grown by [`WORLD_MARGIN_M`] (x0, z0, x1, z1 of the map frame), which its queries of the
+/// world must stay in ([`crate::controller::query_bound`]). The default: the memo off (no window, no box).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Window {
+    pub digest: u128,
+    pub bound: Option<[f32; 4]>,
+}
+
+/// [incremental grids] How far past its box of cells a job's window holds the world, m: the body's capsule (0.38 m) about its
+/// feet, which the windows' reach bounds, the sweeps' pads and the casts' margins, with room.
+pub const WORLD_MARGIN_M: f32 = 1.0;
+
+/// [incremental grids] A memo job's item: the box its queries of the world stay in ([`Window::bound`]), checked as it runs
+/// ([`Memo::run`]).
+pub trait Placed {
+    fn bound(&self) -> Option<[f32; 4]>;
+}
+
 /// The grid state around each cell, summed over boxes in O(1): each cell's state digest ([`Windows::new`]'s `state`, with the
 /// cell's index in it, so a state moved to another cell digests otherwise), added with wrapping into 2-D prefix sums.
 pub struct Windows {
     nx: usize,
     nz: usize,
+    /// [incremental grids] The grid's corner and cell, m: where a box of cells is in the map ([`Self::window`]).
+    x0: f32,
+    z0: f32,
+    cell: f32,
     /// `(nx + 1) * (nz + 1)` sums: `sums[(k + 1) * (nx + 1) + i + 1]` is the sum over cells `0..=i`, `0..=k`.
     sums: Vec<u128>,
 }
@@ -674,7 +697,7 @@ impl Windows {
                 sums[(k + 1) * w + i + 1] = sums[k * w + i + 1].wrapping_add(row);
             }
         }
-        Self { nx, nz, sums }
+        Self { nx, nz, x0: 0.0, z0: 0.0, cell: 1.0, sums }
     }
 
     /// The digest of the cells `i0..=i1`, `k0..=k1`, clamped to the grid (empty: 0), with the box itself in it.
@@ -700,7 +723,7 @@ impl Windows {
     /// [`WalkGrid::can_stand`], [`WalkGrid::own_top`] and [`WalkGrid::position`] read. Links and side tables are not in it: a
     /// site whose job reads them puts them in its item or in windows of its own.
     pub fn of_floors(grid: &WalkGrid) -> Self {
-        Self::new(grid.nx, grid.nz, |cell| {
+        let windows = Self::new(grid.nx, grid.nz, |cell| {
             let floors = grid.start[cell] as usize..grid.start[cell + 1] as usize;
             if floors.is_empty() {
                 return 0;
@@ -713,7 +736,44 @@ impl Windows {
                 d.u32(grid.ceiling[f].to_bits());
             }
             d.finish()
-        })
+        });
+        Self { x0: grid.x0, z0: grid.z0, cell: grid.cell, ..windows }
+    }
+
+    /// [incremental grids] The window of the cells `i0..=i1`, `k0..=k1` ([`Self::of_box`]) with the world's faces and parts in
+    /// them and [`WORLD_MARGIN_M`] about ([`crate::controller::Collision::window_digest`]), and that box.
+    pub fn window(&self, world: &crate::controller::Collision, i0: i64, k0: i64, i1: i64, k1: i64) -> Window {
+        let m = WORLD_MARGIN_M;
+        let bound = [
+            self.x0 + i0 as f32 * self.cell - m,
+            self.z0 + k0 as f32 * self.cell - m,
+            self.x0 + (i1 + 1) as f32 * self.cell + m,
+            self.z0 + (k1 + 1) as f32 * self.cell + m,
+        ];
+        let mut d = Digest128::default();
+        d.u128(self.of_box(i0, k0, i1, k1));
+        d.u128(world.window_digest(bound));
+        Window { digest: d.finish(), bound: Some(bound) }
+    }
+
+    /// [incremental grids] [`Self::window`] of the box of `radius` cells around a cell index.
+    pub fn around_in(&self, world: &crate::controller::Collision, cell: usize, radius: i64) -> Window {
+        let (i, k) = ((cell % self.nx.max(1)) as i64, (cell / self.nx.max(1)) as i64);
+        self.window(world, i - radius, k - radius, i + radius, k + radius)
+    }
+
+    /// [incremental grids] [`Self::window`] of the smallest box holding the boxes of `radius` cells around each of `cells`.
+    pub fn around_all(&self, world: &crate::controller::Collision, cells: impl IntoIterator<Item = usize>, radius: i64) -> Window {
+        let w = self.nx.max(1);
+        let (mut i0, mut k0, mut i1, mut k1) = (i64::MAX, i64::MAX, i64::MIN, i64::MIN);
+        for cell in cells {
+            let (i, k) = ((cell % w) as i64, (cell / w) as i64);
+            (i0, k0, i1, k1) = (i0.min(i - radius), k0.min(k - radius), i1.max(i + radius), k1.max(k + radius));
+        }
+        if i0 > i1 {
+            return Window::default();
+        }
+        self.window(world, i0, k0, i1, k1)
     }
 
     /// The box of `radius` cells around a cell index.
@@ -795,6 +855,7 @@ impl Memo {
         C: MemoCtx,
         T: Sync,
         R: MemoCodec + Send + Sync + Default + Clone,
+        T: Placed,
     {
         let mut stats = SiteStats { site: site.id, items: items.len(), ..SiteStats::default() };
         let ids = match (self.mode, StableIds::of(grid)) {
@@ -851,7 +912,18 @@ impl Memo {
             _ => false,
         };
         let todo: Vec<usize> = (0..items.len()).filter(|&at| found[at].is_none() || verify(keys[at])).collect();
-        let ran: Vec<R> = super::controlled::parallel(&todo, |&at| job(ctx, &items[at]));
+        // [incremental grids] Each job in its window's box: a query of the world out of it stops the build (the window would not
+        // hold what it read).
+        let ran: Vec<(R, bool)> =
+            super::controlled::parallel(&todo, |&at| crate::controller::query_bound::within(items[at].bound(), || job(ctx, &items[at])));
+        if let Some((&at, _)) = todo.iter().zip(&ran).find(|(_, (_, out))| *out) {
+            panic!(
+                "memo: ERROR site {}: item {at}: a job queried the world out of its window's box {:?} (WORLD_MARGIN_M)",
+                site.id,
+                items[at].bound()
+            );
+        }
+        let ran: Vec<R> = ran.into_iter().map(|(r, _)| r).collect();
         let mut out: Vec<R> = Vec::with_capacity(items.len());
         let mut fresh: Vec<(u128, Vec<u8>)> = Vec::new();
         let mut ran = todo.iter().copied().zip(ran).peekable();

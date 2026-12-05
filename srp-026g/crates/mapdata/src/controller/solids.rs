@@ -258,6 +258,9 @@ pub(super) struct Solids {
     objects: Vec<std::ops::Range<u32>>,
     /// [L36] Each object's world transform (Bullet's frame): the ray's ends go into a compound's frame through it.
     object_transforms: Vec<Transform>,
+    /// [incremental grids] Each leaf's digest and each mesh's ([`Self::window_digest`]), made at the first window's.
+    leaf_digests: std::sync::OnceLock<Vec<u128>>,
+    mesh_digests: std::sync::OnceLock<Vec<u128>>,
 }
 
 /// The box of a box of half sides `half` about `centre` (in a part's frame) under `transform`.
@@ -781,6 +784,8 @@ impl Solids {
         let (lo1, hi1) = shape.moved(by).aabb();
         let pad = Vec3::new(BULLET_TOLERANCE_M, BULLET_TOLERANCE_M, BULLET_TOLERANCE_M);
         let (lo, hi) = (lo0.min(lo1) - pad, hi0.max(hi1) + pad);
+        // [incremental grids] A memo job's queries stay in its window's box.
+        super::query_bound::check(lo, hi);
         let swept: Box3 = ([lo.x, lo.y, -hi.z], [hi.x, hi.y, -lo.z]);
         let near = grown(&swept, CLEAR_M);
         // [lip tris] The swept volume itself, for the triangles inside the grown box.
@@ -891,6 +896,59 @@ impl Solids {
     /// A compound's children and a mesh's triangles are offered where their boxes meet the ray's box: a hit needs the ray
     /// through the box, so the hits are the exe's. [L36] A mesh's triangles in its tree's leaf order (0xC39B0) and a
     /// compound's children in its child tree's order (0xA54A0), so of two at exactly one distance the exe's first is kept.
+    /// [incremental grids] The digest of the parts whose box meets the box `b` (x0, z0, x1, z1 of the map frame, every height), in
+    /// the order this world's tree offers them ([`Tree::each_in`]: a sweep's parts are a subset, in that order): each part's
+    /// transforms, its place in its compound, its shape (a mesh's triangles, ranks and tree, a primitive), its object's transform,
+    /// and its object by the order the objects first come in the box (the keep rules read only whether two parts are of one
+    /// object, never its index).
+    pub(super) fn window_digest(&self, b: [f32; 4]) -> u128 {
+        use crate::digest::Digest128;
+        let meshes = self.mesh_digests.get_or_init(|| {
+            self.meshes
+                .iter()
+                .map(|m| {
+                    let mut d = Digest128::default();
+                    d.str(format!("{m:?}").as_bytes());
+                    d.finish()
+                })
+                .collect()
+        });
+        let leaves = self.leaf_digests.get_or_init(|| {
+            self.leaves
+                .iter()
+                .map(|l| {
+                    let mut d = Digest128::default();
+                    d.str(format!("{:?} {:?} {:?} {:?}", l.transform, l.ray_transform, l.child, l.tree_box).as_bytes());
+                    match l.part {
+                        Part::Mesh(m) => {
+                            d.u32(0);
+                            d.u128(meshes[m as usize]);
+                        }
+                        Part::Primitive { shape, on } => {
+                            d.u32(1);
+                            d.str(format!("{:?} {on:?}", self.primitives[shape as usize]).as_bytes());
+                        }
+                    }
+                    d.str(format!("{:?}", self.object_transforms[l.object as usize]).as_bytes());
+                    d.finish()
+                })
+                .collect()
+        });
+        let query: Box3 = ([b[0], f32::MIN, -b[3]], [b[2], f32::MAX, -b[1]]);
+        let mut objects: Vec<u32> = Vec::new();
+        let mut d = Digest128::default();
+        self.tree.each_in(&query, |i| {
+            let object = self.leaves[i].object;
+            let local = objects.iter().position(|&o| o == object).unwrap_or_else(|| {
+                objects.push(object);
+                objects.len() - 1
+            });
+            d.u128(leaves[i]);
+            d.u64(local as u64);
+        });
+        d.finish()
+    }
+
     pub(super) fn look_ray(&self, object: u32, a: Vec3, b: Vec3) -> Option<Vec3> {
         let end = |p: Vec3| Transform { basis: exe_cast::IDENTITY.basis, origin: flip(p.to_array()) };
         let (from, to) = (end(a), end(b));

@@ -967,7 +967,14 @@ fn press_req_feed(r: &PressReq, ids: &super::memo::StableIds, d: &mut crate::dig
 #[derive(Clone, Debug)]
 pub(super) struct PressScanItem {
     req: PressReq,
-    window: u128,
+    window: super::memo::Window,
+}
+
+/// [incremental grids] A job's box: its window's.
+impl super::memo::Placed for PressScanItem {
+    fn bound(&self) -> Option<[f32; 4]> {
+        self.window.bound
+    }
 }
 
 crate::memo_ctx! {
@@ -1008,7 +1015,7 @@ impl super::memo::MemoCodec for PressScanOut {
 fn press_scan_key(_: &PressScanCtx<'_>, ids: &super::memo::StableIds, item: &PressScanItem) -> u128 {
     let mut d = crate::digest::Digest128::default();
     press_req_feed(&item.req, ids, &mut d);
-    d.u128(item.window);
+    d.u128(item.window.digest);
     d.finish()
 }
 
@@ -1034,7 +1041,14 @@ fn press_scan_job(ctx: &PressScanCtx<'_>, item: &PressScanItem) -> PressScanOut 
 pub(super) struct PressFastItem {
     req: PressReq,
     reqs: Vec<super::rim::FastReq>,
-    window: u128,
+    window: super::memo::Window,
+}
+
+/// [incremental grids] A job's box: its window's.
+impl super::memo::Placed for PressFastItem {
+    fn bound(&self) -> Option<[f32; 4]> {
+        self.window.bound
+    }
 }
 
 crate::memo_ctx! {
@@ -1075,7 +1089,7 @@ impl super::memo::MemoCodec for PressFastOut {
 fn press_fast_key(_: &PressFastCtx<'_>, ids: &super::memo::StableIds, item: &PressFastItem) -> u128 {
     let mut d = crate::digest::Digest128::default();
     press_req_feed(&item.req, ids, &mut d);
-    d.u128(item.window);
+    d.u128(item.window.digest);
     d.u64(item.reqs.len() as u64);
     for q in &item.reqs {
         super::rim::fast_req_feed(q, ids, &mut d);
@@ -1102,11 +1116,11 @@ fn press_fast_job(ctx: &PressFastCtx<'_>, item: &PressFastItem) -> PressFastOut 
 impl WalkGrid {
     /// [incremental grids] The digest of the floors a narrow job reads: the box of `cells` about its take-off's cell (its flights,
     /// their landings' floors and own tops: [`Self::rim_window_cells`]), grown to hold its top's cell and the cells about it.
-    fn press_site_window(&self, windows: &super::memo::Windows, a: NodeId, b: NodeId, cells: i64) -> u128 {
+    fn press_site_window(&self, windows: &super::memo::Windows, world: &Collision, a: NodeId, b: NodeId, cells: i64) -> super::memo::Window {
         let nx = self.nx.max(1) as i64;
         let (ca, cb) = (self.cell_of[a as usize] as i64, self.cell_of[b as usize] as i64);
         let (ia, ka, ib, kb) = (ca % nx, ca / nx, cb % nx, cb / nx);
-        windows.of_box((ia - cells).min(ib - 1), (ka - cells).min(kb - 1), (ia + cells).max(ib + 1), (ka + cells).max(kb + 1))
+        windows.window(world, (ia - cells).min(ib - 1), (ka - cells).min(kb - 1), (ia + cells).max(ib + 1), (ka + cells).max(kb + 1))
     }
 
     /// [incremental grids] [`Self::best_press_with`] of each of `reqs` through the memo's sites `press.scan` (the scans at the
@@ -1121,7 +1135,7 @@ impl WalkGrid {
     ) -> Vec<super::rim::RimPress> {
         let on = memo.mode() != super::memo::Mode::Off;
         let windows = on.then(|| super::memo::Windows::of_floors(self));
-        let window = |r: &PressReq, cells: i64| windows.as_ref().map_or(0, |w| self.press_site_window(w, r.a, r.b, cells));
+        let window = |r: &PressReq, cells: i64| windows.as_ref().map_or(super::memo::Window::default(), |w| self.press_site_window(w, world, r.a, r.b, cells));
         let body_cap = jump::WALK_CAP_MS;
         let reach_m = self.flight_reach_at(body_cap);
         let window_cells = self.rim_window_cells(reach_m);
@@ -1312,7 +1326,14 @@ const WINDOW_LEAD_BITS: u16 = 0b1_1111;
 pub(super) struct WindowLeadsItem {
     link: WindowLeadsLink,
     bits: u16,
-    window: u128,
+    window: super::memo::Window,
+}
+
+/// [incremental grids] A job's box: its window's.
+impl super::memo::Placed for WindowLeadsItem {
+    fn bound(&self) -> Option<[f32; 4]> {
+        self.window.bound
+    }
 }
 
 crate::memo_ctx! {
@@ -1366,7 +1387,7 @@ fn window_leads_key(_: &WindowLeadsCtx<'_>, ids: &super::memo::StableIds, item: 
     super::rim::kind_feed(w.kind, &mut d);
     d.u32(w.lead.to_bits());
     d.u32(u32::from(item.bits));
-    d.u128(item.window);
+    d.u128(item.window.digest);
     d.finish()
 }
 
@@ -1396,7 +1417,7 @@ impl WalkGrid {
             .filter_map(|(i, l)| {
                 let (kind, lead) = Self::press_kind(l.press)?;
                 let mask = l.share.mask().filter(|m| m.lands(0))?;
-                let window = windows.as_ref().map_or(0, |w| self.press_site_window(w, l.from, l.to, window_cells));
+                let window = windows.as_ref().map_or(super::memo::Window::default(), |w| self.press_site_window(w, world, l.from, l.to, window_cells));
                 Some((i, WindowLeadsItem { link: WindowLeadsLink::of(self, l, kind, lead), bits: mask.bits() & WINDOW_LEAD_BITS, window }))
             })
             .unzip();

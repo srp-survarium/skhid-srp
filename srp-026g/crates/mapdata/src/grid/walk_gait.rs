@@ -159,7 +159,7 @@ impl WalkGrid {
                 a,
                 b,
                 d,
-                window: windows.as_ref().map_or(0, |w| w.around(self.cell_of[a as usize] as usize, window_cells)),
+                window: windows.as_ref().map_or(super::memo::Window::default(), |w| w.around_in(world, self.cell_of[a as usize] as usize, window_cells)),
             })
             .collect();
         let ctx = WalkGaitCtx { reach_m, window_cells, grid: self, world, s, start };
@@ -205,7 +205,14 @@ pub(super) struct WalkGaitItem {
     a: super::NodeId,
     b: super::NodeId,
     d: usize,
-    window: u128,
+    window: super::memo::Window,
+}
+
+/// [incremental grids] A job's box: its window's.
+impl super::memo::Placed for WalkGaitItem {
+    fn bound(&self) -> Option<[f32; 4]> {
+        self.window.bound
+    }
 }
 
 crate::memo_ctx! {
@@ -236,7 +243,7 @@ fn walk_gait_key(_: &WalkGaitCtx<'_>, ids: &StableIds, item: &WalkGaitItem) -> u
     ids.id(item.a).feed(&mut d);
     ids.id(item.b).feed(&mut d);
     d.u64(item.d as u64);
-    d.u128(item.window);
+    d.u128(item.window.digest);
     d.finish()
 }
 

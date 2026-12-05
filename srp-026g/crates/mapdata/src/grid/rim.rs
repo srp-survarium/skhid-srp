@@ -1554,7 +1554,14 @@ pub(super) struct RimLineItem {
     /// [rule A] The height its presses land up from ([`WalkGrid::rim_base`]).
     base: f32,
     linked: Vec<NodeId>,
-    window: u128,
+    window: super::memo::Window,
+}
+
+/// [incremental grids] A job's box: its window's.
+impl super::memo::Placed for RimLineItem {
+    fn bound(&self) -> Option<[f32; 4]> {
+        self.window.bound
+    }
 }
 
 crate::memo_ctx! {
@@ -1598,8 +1605,15 @@ pub(super) struct RimFastItem {
     d: usize,
     base: f32,
     linked: Vec<NodeId>,
-    window: u128,
+    window: super::memo::Window,
     scans: Vec<(Aim, Vec<FastReq>)>,
+}
+
+/// [incremental grids] A job's box: its window's.
+impl super::memo::Placed for RimFastItem {
+    fn bound(&self) -> Option<[f32; 4]> {
+        self.window.bound
+    }
 }
 
 crate::memo_ctx! {
@@ -1636,7 +1650,7 @@ fn rim_fast_key(_: &RimFastCtx<'_>, ids: &StableIds, item: &RimFastItem) -> u128
     for &n in &item.linked {
         ids.id(n).feed(&mut d);
     }
-    d.u128(item.window);
+    d.u128(item.window.digest);
     d.u64(item.scans.len() as u64);
     for (aim, reqs) in &item.scans {
         d.u32(aim.side_m().to_bits());
@@ -1737,7 +1751,7 @@ fn rim_line_key(_: &RimLineCtx<'_>, ids: &StableIds, item: &RimLineItem) -> u128
     for &n in &item.linked {
         ids.id(n).feed(&mut d);
     }
-    d.u128(item.window);
+    d.u128(item.window.digest);
     d.finish()
 }
 
@@ -1801,7 +1815,7 @@ impl WalkGrid {
                 if base < self.height[a as usize] {
                     linked.push(a);
                 }
-                let window = windows.as_ref().map_or(0, |w| w.around(self.cell_of[a as usize] as usize, window_cells));
+                let window = windows.as_ref().map_or(super::memo::Window::default(), |w| w.around_in(world, self.cell_of[a as usize] as usize, window_cells));
                 RimLineItem { a, b, d, plain, base, linked, window }
             })
             .collect();
@@ -1843,7 +1857,7 @@ impl WalkGrid {
                 d: i.d,
                 base: i.base,
                 linked: i.linked.clone(),
-                window: windows.as_ref().map_or(0, |w| w.around(self.cell_of[i.a as usize] as usize, fast_cells)),
+                window: windows.as_ref().map_or(super::memo::Window::default(), |w| w.around_in(world, self.cell_of[i.a as usize] as usize, fast_cells)),
                 scans: vec![(o.scan.aim, o.scan.fast.clone())],
             })
             .collect();
@@ -1874,7 +1888,14 @@ pub(super) struct RimAimedItem {
     /// [rule A] The height its presses land up from ([`WalkGrid::rim_base`]).
     base: f32,
     linked: Vec<NodeId>,
-    window: u128,
+    window: super::memo::Window,
+}
+
+/// [incremental grids] A job's box: its window's.
+impl super::memo::Placed for RimAimedItem {
+    fn bound(&self) -> Option<[f32; 4]> {
+        self.window.bound
+    }
 }
 
 crate::memo_ctx! {
@@ -1923,7 +1944,7 @@ fn rim_aimed_key(_: &RimAimedCtx<'_>, ids: &StableIds, item: &RimAimedItem) -> u
     for &n in &item.linked {
         ids.id(n).feed(&mut d);
     }
-    d.u128(item.window);
+    d.u128(item.window.digest);
     d.finish()
 }
 
@@ -1987,7 +2008,7 @@ impl WalkGrid {
                 if base < self.height[a as usize] {
                     linked.push(a);
                 }
-                let window = windows.as_ref().map_or(0, |w| w.around(self.cell_of[a as usize] as usize, window_cells));
+                let window = windows.as_ref().map_or(super::memo::Window::default(), |w| w.around_in(world, self.cell_of[a as usize] as usize, window_cells));
                 RimAimedItem { a, b, d, plain, line_under, base, linked, window }
             })
             .collect();
@@ -2034,7 +2055,7 @@ impl WalkGrid {
                 d: i.d,
                 base: i.base,
                 linked: i.linked.clone(),
-                window: windows.as_ref().map_or(0, |w| w.around(self.cell_of[i.a as usize] as usize, fast_cells)),
+                window: windows.as_ref().map_or(super::memo::Window::default(), |w| w.around_in(world, self.cell_of[i.a as usize] as usize, fast_cells)),
                 scans: o.aimed.iter().chain(o.held.iter().flatten()).map(|s| (s.aim, s.fast.clone())).collect(),
             })
             .collect();
