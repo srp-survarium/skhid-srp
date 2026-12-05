@@ -2629,6 +2629,14 @@ impl Tactics {
         self.spawn_ok(node, side, false) && !self.hazards.fixed_at(node)
     }
 
+    /// [pit carry] Whether a carrier's stand `stand` lies in a pit: on a floor of zones that never switch off, off the other
+    /// sides' spawn areas. The one test of the static way's search ([`Self::carrier_pit`]), the ways' counts, the forecast and
+    /// the per-bot price (`plays::collect::carry_forecast`). A stand in another side's spawn area is no pit (no carrier walks
+    /// out of there either way).
+    pub fn pit_stand(&self, stand: NodeId, side: Option<i32>) -> bool {
+        self.hazards.fixed_at(stand) && self.spawn_ok(stand, side, false)
+    }
+
     /// A carrier's reach: no sprint, no jump above the standing jump.
     fn carrier_reach() -> mapdata::grid::Reach {
         RouteFilter::open().without_sprint(Some(mapdata::grid::STANDING_JUMP_M)).reach()
@@ -2661,7 +2669,7 @@ impl Tactics {
 
     /// [pit carry] Counts a way searched from a stand in a pit for the ways' line: found or not.
     fn count_carrier_pit(&self, key: super::carrier_home::Key, found: bool) {
-        if self.carrier_floor_ok(key.stand, key.side) {
+        if !self.pit_stand(key.stand, key.side) {
             return;
         }
         let mut kept = self.carrier_pits.lock().unwrap_or_else(|e| e.into_inner());
@@ -2707,7 +2715,7 @@ impl Tactics {
 
     /// [pit carry] Where a carrier's static way for `key` starts ([`CarrierStart`]), its pit kept for the match.
     fn carrier_start(&self, key: super::carrier_home::Key) -> CarrierStart {
-        if self.carrier_floor_ok(key.stand, key.side) {
+        if !self.pit_stand(key.stand, key.side) {
             return CarrierStart::Dry;
         }
         let id: PitKey = (key.stand, key.side, key.fixed);
@@ -2737,12 +2745,12 @@ impl Tactics {
     /// [`Self::carrier_floor_ok`]), off the other sides' spawn areas, the stand among them: those within a walk of
     /// [`CARRIER_PIT_WALK_M`] (the crossings' bound), nearest first, at most [`CARRIER_PIT_FLOORS`], so a stand deep in a wide
     /// zone has no floor out next to its pit and no way, as before. Sorted.
-    /// None when the stand is a floor the static way crosses.
+    /// None when the stand is no pit stand ([`Self::pit_stand`]).
     ///
     /// A human carrier takes a battery standing in such zones and walks out of them. Before, a carrier's way had to start on a
     /// floor out of them, so the map kept no way home from any stand in them, and no bot of either team took such a battery.
     pub fn carrier_pit(&self, stand: NodeId, side: Option<i32>) -> Option<Arc<[NodeId]>> {
-        if self.carrier_floor_ok(stand, side) {
+        if !self.pit_stand(stand, side) {
             return None;
         }
         let grid = &self.world.grid;
@@ -3009,7 +3017,7 @@ impl Tactics {
             home: self.world.grid.locate(home, LOCATE_M)?,
             side,
             filter: RouteFilter::open().without_sprint(Some(mapdata::grid::STANDING_JUMP_M)),
-            from_pit: self.carrier_key(stand, home, side).is_some_and(|key| !self.carrier_floor_ok(key.stand, side)),
+            from_pit: self.carrier_key(stand, home, side).is_some_and(|key| self.pit_stand(key.stand, side)),
         };
         let verdict = forecast(&way, taken, speed, max_hold_ms, &carry);
         Some((verdict, Some(way)))
