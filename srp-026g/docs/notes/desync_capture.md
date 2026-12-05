@@ -58,7 +58,9 @@ ticks; a world over a slot cannot be: each is kept whole, and a newer one takes 
   report tries again, for 500 ms (`ASK_REACH`); then the log says the split was missed. The same
   wait holds while the reports still to come could change which side is the largest (the first two
   of three games at 1 to 1, whose order of places is no side: a game of the majority taken for the
-  minority, cooling down, kept the split from being captured).
+  minority, cooling down, kept the split from being captured), for 250 ms from the first
+  disagreeing report (`SIDES_DECIDE_WAIT`): a live game may never report the tick (its window not
+  active, or a stock client on the other hash phase), and then the reports in name the sides.
 - **The split's own tick.** When both games are of patch 211, both are asked at once for the
   split's first tick (the first of the run of disagreeing ticks the reports show then): `01 <tick>`.
   Each gives that tick's world, or its horizon's if it no longer holds it (the summary says which).
