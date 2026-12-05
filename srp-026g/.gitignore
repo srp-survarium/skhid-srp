@@ -33,3 +33,5 @@ __pycache__/
 /client-patches/hooks_026g.rs
 /client-patches/hook_entries_026g.asm
 /client-patches/languages_026g.rs
+# rustc's dumps of a long type in a diagnostic (the arena's rustc, link_026g.py)
+/client-patches/patches.long-type-*.txt

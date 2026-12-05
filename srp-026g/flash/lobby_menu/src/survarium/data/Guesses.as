@@ -141,6 +141,12 @@ package survarium.data
             }
             return true;
          }
+         // the exe's numbers are its floats: a value the movie worked out (a guessed modifier's) is
+         // the same within a float's precision
+         if(typeof value == "number" && typeof before == "number")
+         {
+            return value == before || Math.abs(value - before) <= 0.000001 * Math.max(1,Math.abs(value));
+         }
          return value === before;
       }
 
@@ -156,11 +162,15 @@ package survarium.data
          return part;
       }
 
-      // update_inventory_item: one item of the server's inventory again, its fields over the old.
+      // update_inventory_item: one item of the server's inventory again, its fields over the old (an
+      // item the inventory lacks: added).
       public function serverItem(value:Object) : void
       {
+         // one array when the base is the latest (no guess waits for an answer): the next answer
+         // finds the inventory unchanged, as the item is drawn already
+         var same:Boolean = this._base.inventory === this._latest.inventory;
          this._latest.inventory = merged(this._latest.inventory,value);
-         this._base.inventory = merged(this._base.inventory,value);
+         this._base.inventory = same ? this._latest.inventory : merged(this._base.inventory,value);
       }
 
       public function latest(part:int) : *
@@ -604,7 +614,7 @@ package survarium.data
          var at:int = indexOf(items,"id",uint(value.id));
          if(at == -1)
          {
-            return items;
+            return items.concat([value]);
          }
          var copy:Object = {};
          var key:String;

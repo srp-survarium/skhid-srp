@@ -2857,3 +2857,12 @@ va	status	ref_021d	name
 0x00229a40	observed		survarium::lobby_menu::build_modifier_object
 0x002e25c0	reviewed	0x001e395c	survarium::weapon_core::on_sprint_animation_ended
 0x002e0d00	observed		survarium::weapon_core::set_sprint_animation_to_wait_for
+0x0003ab50	reviewed		vostok::collision::collision_object::cuboid_test
+0x0003c5e0	reviewed		vostok::collision::colliders::cuboid_object::intersects_aabb
+0x00039a50	reviewed		vostok::collision::loose_oct_tree::insert(node, object, center, extent)
+0x00039d50	reviewed		vostok::collision::loose_oct_tree::insert_impl
+0x00039c90	reviewed		vostok::collision::loose_oct_tree::out_of_bounds
+0x001606a0	reviewed		vostok::render::grass_world::render's shadow pass: a patch outside the culling frustum
+0x00161160	reviewed		vostok::buffer_vector<stlp_std::pair<float, vostok::render::grass_patch *>>::push_back
+0x001611e0	reviewed		stlp_std::sort<stlp_std::pair<float, vostok::render::grass_patch *> *>
+0x00161460	reviewed		stlp_std::priv::__introsort_loop<stlp_std::pair<float, vostok::render::grass_patch *> *>

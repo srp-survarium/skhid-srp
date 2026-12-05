@@ -166,6 +166,32 @@ def exe_pops(original, va, cache={}):
     return cache[va]
 
 
+def forward_pops(original, va):
+    """What the rets of a forwarding body pop, followed to its targets: `va`'s
+    forwards.tsv row (member, slot, base) says it passes its call on to the
+    object at this+member's virtual at slot (`mov ecx,[ecx+member]` / `mov
+    eax,[ecx]` / `mov eax,[eax+slot]` / `jmp eax`, the bytes checked here),
+    so what its rets pop is each vtables.tsv implementation's of base's slot.
+    (pops, text): pops None when it has no row, its bytes are another's, it
+    reaches no implementation or they differ."""
+    rows = [row for row in engine.read_tsv(engine.REKIT / "forwards.tsv") if engine.number(row["va"]) == va]
+    if not rows:
+        return None, ""
+    row, = rows
+    member, slot, base = engine.number(row["member"]), engine.number(row["slot"]), row["base"].strip()
+    import selftest_026g as selftest
+    image = selftest.Image(original)
+    want = bytes([0x8B, 0x49, member, 0x8B, 0x01, 0x8B, 0x40, slot, 0xFF, 0xE0])
+    if not (member < 0x80 and slot < 0x80) or image.read(va, len(want)) != want:
+        return None, f"; forwards.tsv: not the forward to +{member:#x}'s slot {slot:#x} at {va:#x}"
+    targets = [engine.number(r["va"]) for r in engine.read_tsv(engine.REKIT / "vtables.tsv")
+               if r["base"].strip() == base and engine.number(r["slot"]) == slot]
+    pops = {exe_pops(original, target) for target in targets}
+    text = (f"; forwards to {base}+{slot:#x} of this+{member:#x}, whose implementations "
+            f"({', '.join(hex(t) for t in targets) or 'none in vtables.tsv'}) pop {sorted(pops, key=str)}")
+    return (pops.pop() if len(pops) == 1 and None not in pops else None), text
+
+
 def at_entry(run, f, entry, pops, target=None, this=None):
     """The thunk at `entry` called with markers, stopped at f's VA (or
     `target`: a virtual function's, `this` its object, the first
@@ -219,10 +245,12 @@ def virtual(run, original, f, entry):
     out = []
     for vtable, va, cls in found:
         held = run.read(vtable + slot)
-        pops = exe_pops(original, va)
+        pops, forward = exe_pops(original, va), ""
+        if pops is None:
+            pops, forward = forward_pops(original, va)
         out.append((held == va and pops == f["cleanup"],
                     f"{f['symbol']}: {cls}'s vtable {vtable:#x}+{slot:#x} holds {held:#x} in the original exe "
-                    f"(vtables.tsv: {va:#x}), whose rets pop {pops} (abi.tsv: {f['cleanup']})"))
+                    f"(vtables.tsv: {va:#x}), whose rets pop {pops} (abi.tsv: {f['cleanup']}){forward}"))
     table, this = run.allocate(0x400), run.allocate(0x10)
     stub = STUBS + 0x200
     run.word(this, table)

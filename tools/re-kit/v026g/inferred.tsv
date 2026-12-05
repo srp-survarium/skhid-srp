@@ -3557,7 +3557,12 @@ va	status	ref_021d	name
 0x003b1c10	inferred-medium	0x0025ff46	mix_rotations
 0x003b1fb0	inferred-medium		vostok::animation::mix_scales
 0x003b2050	inferred-medium	0x0026022f	vostok::animation::bone_matrices_computer::computed_local_bone_transform
-0x003b23a0	inferred-high		vostok::animation::bone_matrices_computer::computed_bone_matrix
+0x003b23a0	inferred-high		vostok::animation::bone_matrices_computer::computed_local_bone_matrix
+0x003b2780	inferred-high		vostok::animation::bone_matrices_computer::compute_skeleton_branch
+0x003b28d0	inferred-high		vostok::animation::bone_matrices_computer::computed_bone_matrix
+0x003b2990	inferred-high		vostok::animation::bone_matrices_computer::compute_skeleton_branch_local
+0x003b2e90	inferred-high		vostok::buffer_vector<stlp_std::pair<vostok::math::float3,float>>::push_back
+0x003b2fa0	inferred-high		vostok::buffer_vector<vostok::animation::bone_transform>::push_back
 0x003b3180	inferred-medium	0x00260e7f	vostok::animation::evaluate_frame
 0x003b3200	inferred-high		vostok::animation::bone_animation::create_in_place
 0x003b3340	inferred-medium		vostok::animation::time_channel::domain
@@ -4040,3 +4045,12 @@ va	status	ref_021d	name
 0x0002a0d0	inferred-medium		vostok::render::environment::operator= [descriptive]
 0x001191a0	inferred-medium		vostok::intrusive_ptr<vostok::render::res_texture>::release [descriptive]
 0x003a1830	inferred-medium		vostok::animation::mixing::n_ary_tree::emit_lexeme_ended_events [descriptive]
+0x002d7d90	inferred-high		survarium::base_player::resolve_animated_object [descriptive]
+0x002d7d00	inferred-high		survarium::base_player::resolve_weight_driver [descriptive]
+0x002d7d40	inferred-high		survarium::base_player::resolve_time_driver [descriptive]
+0x002e4300	inferred-high		survarium::weapon::weight_driver [descriptive]
+0x002e4380	inferred-high		survarium::weapon::time_driver [descriptive]
+0x00367890	inferred-high	0x0023382c	vostok::particle::initNoise
+0x003678f0	inferred-high	0x00233877	vostok::particle::noise1
+0x003679a0	inferred-high	0x002338bf	vostok::particle::fractalsum1
+0x00367a40	inferred-medium		vostok::particle::fractalsum1_undivided

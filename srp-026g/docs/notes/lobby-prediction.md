@@ -115,9 +115,31 @@ lobby server's `prediction_tests`, the session rules' tests.
 
   `scripts/lobby-prediction/check.sh` counts the items rebuilt for a Change (the offer, the
   answer, the choice): rev84's movie rebuilt all 40 each time; now none for the offer and one for
-  the choice. The exe still builds every item's object for the whole inventory before calling the
-  movie. That native part is not measured yet, and the movie no longer does more than its compare
-  for it.
+  the choice.
+
+  Patch 294 (`client-patches/README.md`) stops the exe from building and sending the whole
+  inventory after those three answers:
+  - the offer sends nothing;
+  - the choice sends its item alone (`update_inventory_item`), or the whole inventory when that
+    item is attached to another;
+  - the upgrade sends nothing when the movie showed its result at once (`craft_item`'s fourth
+    argument), because srp's `89` follows it. When the movie could not show it, the upgrade sends
+    the whole inventory, as before.
+
+  The exe's one item goes through the guesses as a whole inventory does
+  (`LocalPlayerProfile.fillInventoryItem`): the server's state is updated (one array while no push
+  waits, so the next answer finds nothing changed), the guesses are laid over it, and the item is
+  drawn as shown when only it differs from what was drawn. A choice (its guess and mark, the exe's
+  item, the answer) therefore rebuilds the item once and never remakes the list. The movie's
+  one-item path (`InventoryList.updateInventoryItem`) remakes the list only when the
+  item's place in it can differ: what it is sorted and filtered by changed, or a search, the craft's
+  donors or a given list picks what is shown. Otherwise it redraws the item's tile. It remakes the
+  search words when the item's bonus kinds changed, and the duplicates button follows the item. An
+  item the list lacks is drawn with the whole inventory. A guessed donor upgrade and the server's
+  `89` that confirms it compare equal (the exe's floats within their precision), so the answer
+  draws nothing again. `SKHID_LOBBY_TIMING=on` logs each lobby movie call's time in
+  `srp_patches.log`: the whole inventory's build and its movie handler, one item's, and any other
+  call of 1 ms or more.
 - **Reset:** every lobby sign-in (a first one or a reconnect) ends with `K1;0`: the movie drops
   every guess (held ones too) and shows the server's state. Nothing is reset by time.
 - **Presets:** the presets list is asked again for the server's kit only, not for a guess.
