@@ -136,6 +136,8 @@ pub(super) struct BotNow {
     pub(super) dry: bool,
     pub(super) reload: Option<(u32, u32)>,
     pub(super) jump: Option<(&'static str, Option<(Vec3, Vec3)>)>,
+    /// [crossings] The landing of the watched route jump's next drop, walk-off or gap leg (`Doing::next_leg`).
+    pub(super) next_leg: Option<Vec3>,
     pub(super) play: String,
     pub(super) step: Option<String>,
     pub(super) goal_m: Option<f32>,
@@ -182,6 +184,7 @@ impl BotNow {
             jump: self.jump,
             cover: "",
             after_landing: None,
+            next_leg: self.next_leg,
             walk: 0,
             why: 0,
             has_route: false,
