@@ -78,6 +78,7 @@ use crate::resources::Error;
 use crate::sight::RayTree;
 
 mod clearance;
+mod crouch_arrive;
 pub use clearance::{CLEARANCE_MAX_M, CLEARANCE_STEP_M};
 mod doors;
 pub mod drop_check;
@@ -1740,6 +1741,8 @@ pub struct BuildStats {
     pub share0: share0::Share0Stats,
     /// [bot traps, ledge line-up] The low risers judged ([`Body::walk_gait`]).
     pub walk_gait: walk_gait::WalkGaitStats,
+    /// [crouch arrival] The crouch-only Walk links walked again ([`Body::walk_ceiling_stalls`], `grid::crouch_arrive`).
+    pub crouch_arrive: crouch_arrive::CrouchArriveStats,
     /// [drop landings] The pressed down-gap links flown ([`Body::drop_landings_flown`]).
     pub drops: narrow::DropStats,
     /// [window leads] The flown jump presses' windows trimmed to the leads that land ([`Body::window_leads_flown`]).
@@ -2206,6 +2209,12 @@ impl WalkGrid {
         clock.lap("walk check's cut (reach)");
         // [later bridges] The links as the walk check left them, for the bridges after the passes that cut.
         let side_links = body.client_controller.then(|| controlled::SideLinks::of(&wide));
+        // [crouch arrival] A crouch-only riser no crouched walk climbs in the walk's own ticks is marked (priced as a link no press
+        // makes): the walk check's walk on passes a body held on a riser's edge.
+        if let Some(world) = world.filter(|_| body.client_controller && body.walk_every_link && body.walk_ceiling_stalls) {
+            stats.crouch_arrive = grid.crouch_arrive_links(&mut wide, world, &s);
+        }
+        clock.lap("crouch arrival");
         // [bot traps, ledge line-up] The low risers no walk gets up: a riser where a press lands, else marked. After the walk
         // check (its cut and its marks, which it sets whole) and the risers' flight (with the rim jumps' presses).
         if let Some(world) = world.filter(|_| body.walk_gait && body.rim_jumps && gaps) {

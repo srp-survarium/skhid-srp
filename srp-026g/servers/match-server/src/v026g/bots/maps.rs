@@ -990,6 +990,18 @@ fn build(
                             walked.checks_crouched,
                             walked.checks_no_way_round
                         );
+                        // [crouch arrival] The crouch-only risers walked again: kept as they were (a crouched body climbs them in the
+                        // walk's own ticks), jumped (a press lands on the top) or marked; the low crouched walks untouched.
+                        let crouch = stats.crouch_arrive;
+                        log::info!(
+                            "Bot map {} crouched risers walked again: {} of {} climbed, {} jumped, {} marked; {} low crouched walks left as they are",
+                            path.display(),
+                            crouch.kept,
+                            crouch.walked,
+                            crouch.pressed,
+                            crouch.marked,
+                            crouch.low
+                        );
                         // [bridge spare ticks] The walked bridges: tried, kept (added new), too narrow, the later bridges' tried and
                         // added, and of every kept one those a line of which arrived only in the spare ticks.
                         log::info!(
