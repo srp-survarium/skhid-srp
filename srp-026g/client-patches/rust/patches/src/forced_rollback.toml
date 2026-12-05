@@ -1,0 +1,11 @@
+# Patch 292: forced rollbacks in a replay, SKHID_FORCED_ROLLBACK=<ms> (docs/notes/side-state.md).
+# A diagnostic: each frame of a replay reads its records up to a depth below the game's bound,
+# so the later ones are applied in the past, as late inputs, and the game rolls back. Off, the
+# hook tests a cell and returns.
+name = "forced_rollback"
+patch = 292
+
+# read_replay_to (0x1EDEF0) storing the time it reads records up to
+[[hook]]
+site = "replay.read_until"
+handler = "on_read_until"

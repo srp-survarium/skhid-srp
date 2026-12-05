@@ -119,6 +119,10 @@ pub mod step_ground;
 // patch 210: the sync log (SKHID_SYNC_LOG)
 pub mod sync_log;
 pub mod exact_world;
+// patch 292: forced rollbacks in a replay (SKHID_FORCED_ROLLBACK)
+pub mod forced_rollback;
+// patch 293: the count of world loads the homes of side state read (vostok::side)
+pub mod side_state;
 
 pub mod weapon_pickup;
 
