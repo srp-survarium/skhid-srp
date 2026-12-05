@@ -880,9 +880,14 @@ read copies 64 bytes from there (the live 0x648efcd0, read of 0 at 0x3B19B2, `ar
     decode), whose reserved registry entry the restore emptied. Left as restored and logged: the
     per-tick write of the hands' transform skips an empty hand (0x2D9030), the game is out of step as
     the log of the refusal says, and a resync's world (bound by resolve_links) repairs it;
-  - a held object and no holder of the hands' role at all: its transform would be written past the
-    holders. A load of this game's own never makes it (the held id it reads was saved with that tree:
-    no hands in the tree, no held object), so the game stops with a log line rather than write there.
+  - a held object of a class without a gun's drivers: left as restored and logged. Only the client
+    weapon (0xA04174) and the weapon core (0xA11094) have the getters 0x2E4300 / 0x2E4380 at +8Ch /
+    +90h (the exe's only two vtables holding them); another class's slots are other functions (the
+    battery's +90h is an int3), and only guns' copies change under a registry id;
+  - a held gun and no holder of the hands' role at all: while it is animated (+0Dh, tested at
+    0x2D9034) its transform would be written past the holders. A load of this game's own never makes
+    it (the held id it reads was saved with that tree: no hands in the tree, no held object), so the
+    game stops with a log line rather than write there; not animated, nothing is written: logged.
 - **Pick history** (`Served`) no longer keeps the engine safe; it keeps the copy every client
   that did not roll back has (rev47's 0x5bfde2e7: another copy split the clients).
 - 83Lb41's three crashes (2026-11-01, 0x298252: a weapon sound event read a cleared user's +116h,
@@ -894,8 +899,8 @@ read copies 64 bytes from there (the live 0x648efcd0, read of 0 at 0x3B19B2, `ar
   made-up trees): after each load the held gun is the tree's (the game's own find_object_holder
   finds it, every driver is what the held gun's own vtable gives) for a copy's third pick, a handover
   read in place order, a hands holder of 0, a fresh cook; a refused reinstall (empty hands) goes on
-  with the tree untouched; a world's tree is left to resolve_links; a held gun with no hands holder
-  stops the game. The held object is read through the registry as the reader does. Without the hook
+  with the tree untouched; a world's tree is left to resolve_links; a held battery is left alone (no
+  driver called); a held gun with no hands holder stops the game when animated and goes on when not. The held object is read through the registry as the reader does. Without the hook
   the binding cases fail. Not run in a game.
 
 ## The facts the install was built from (read in the exe)

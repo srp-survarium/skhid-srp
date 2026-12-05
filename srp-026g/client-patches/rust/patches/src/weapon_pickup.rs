@@ -623,11 +623,19 @@ pub fn on_animation_restored(ctx: &mut Context<'_>) -> Flow<NoExit> {
                                 Hex(names.map_or(0, ItemId::address)), Text(" to the held "),
                                 Hex(held.id().address()), Text(" ("), Dec(written), Text(" fields)")]]);
         }
-        // No holder of the hands for the held object: its transform would
-        // be written past the holders. A load from this game's history
+        // Only guns' copies change under a registry id: another class's held
+        // object has no drivers of a gun's to bind to (never called).
+        TreeHands::HeldNotWeapon { held, names } => log_joined(&[&at, &[
+            Text("the restored animation tree animates "), Hex(names.map_or(0, ItemId::address)),
+            Text(" in the hands, which hold "), Hex(held.address()), Text(", no gun: left as restored")]]),
+        TreeHands::NoHandsHolder { held, animated: false } => log_joined(&[&at, &[
+            Text("the restored animation tree has no holder for the hands, which hold "), Hex(held.id().address()),
+            Text(" (not animated: no transform written)")]]),
+        // No holder of the hands for an animated held object: its transform
+        // would be written past the holders. A load from this game's history
         // reads the held id it saved with that tree, which names no object
         // when the tree has none.
-        TreeHands::NoHandsHolder { held } => {
+        TreeHands::NoHandsHolder { held, animated: true } => {
             log_joined(&[&at, &[Text("the restored animation tree has no holder for the hands, which hold "),
                                 Hex(held.id().address()), Text(": stopped before its transform is written past the holders")]]);
             panic!("a restored animation tree with no holder for the held object");

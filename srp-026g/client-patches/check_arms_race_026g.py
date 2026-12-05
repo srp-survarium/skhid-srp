@@ -1121,6 +1121,7 @@ def read_held(run, player, registry, held_id):
     run.word(player + PENDING, gun)
     if gun:
         run.word(gun + 8, player)
+        run.emu.mem_write(gun + 0xD, b"\1")       # animated (activate's; 0x2D9034 tests it)
         core_of(run, gun, player)
     return gun
 
@@ -1206,13 +1207,38 @@ def hands_cases(run, check, registry, killer, inventory, rejoined, rejoined_inve
     check("a world from the network: its tree left to resolve_links",
           restored(run, other, resolves=1) and tree_bytes(run, other) == before)
 
-    # No holder of the hands for a held gun: its transform would be written past the holders. A state a
-    # load of this game's own never makes (its held id names nothing when its tree has no hands): the
-    # game stops and says why.
-    animation_tree(run, other, second, holders=((None, 0),))
+    # The drivers' getters (vtable +8Ch, +90h) are only the weapon's and the weapon core's in the exe.
+    getters = [at for at in range(0x9E0000, 0xA80000, 4) if run.read(at) in (WEIGHT_DRIVERS, TIME_DRIVERS)]
+    check("the exe's vtables with the drivers' getters are the client weapon's and the weapon core's only",
+          getters == [0xA04174 + 0x8C, 0xA04174 + 0x90, 0xA11094 + 0x8C, 0xA11094 + 0x90],
+          " ".join(f"{at:#x}" for at in getters))
+
+    # A held object of another class (a battery) and an unbound tree: no driver of its called, no stop.
+    battery = run.allocate(0x200)
+    run.word(battery, 0xA042AC)
+    run.emu.mem_write(battery + 0xD, b"\1")
+    run.word(other + HELD, battery)
+    animation_tree(run, other, second)
+    before = tree_bytes(run, other)
     lines = len(run.lines)
-    check("a restored tree with no holder for the held gun: the game stops, the log says why",
-          not restored(run, other) and any("no holder for the hands" in line for line in run.lines[lines:]))
+    check("a held battery and a tree naming a gun: left as restored (no driver called), the game goes on",
+          restored(run, other) and tree_bytes(run, other) == before
+          and any("no gun: left as restored" in line for line in run.lines[lines:]))
+
+    # No holder of the hands for a held gun: while it is animated, its transform would be written past
+    # the holders. A state a load of this game's own never makes (its held id names nothing when its
+    # tree has no hands): the game stops and says why; not animated, nothing is written: it goes on.
+    read_held(run, other, registry, reserved(12, 7))
+    animation_tree(run, other, second, holders=((None, 0),))
+    gun = run.read(other + HELD)
+    run.emu.mem_write(gun + 0xD, b"\0")
+    lines = len(run.lines)
+    check("a restored tree with no holder for a held gun not animated: the game goes on, the log says so",
+          restored(run, other) and any("not animated" in line for line in run.lines[lines:]))
+    run.emu.mem_write(gun + 0xD, b"\1")
+    lines = len(run.lines)
+    check("... animated: the game stops before the write, the log says why",
+          not restored(run, other) and any("stopped before its transform" in line for line in run.lines[lines:]))
 
 if __name__ == "__main__":
     main()

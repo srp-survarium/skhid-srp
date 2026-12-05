@@ -2053,8 +2053,9 @@ pub struct RestoredTree<'t> {
     player: Player<'t>,
 }
 
-/// The object in a restored player's hands, the only object
-/// [`RestoredTree::rebind`] binds the tree to.
+/// The object in a restored player's hands, a client weapon or weapon core
+/// (its vtable one of [`DRIVEN`]): the only object [`RestoredTree::rebind`]
+/// binds the tree to.
 #[derive(Clone, Copy)]
 pub struct HeldObject(raw::Item);
 
@@ -2076,10 +2077,23 @@ pub enum TreeHands {
     /// `held` is none of its holders and it has holders of the hands'
     /// role, naming `names` (None: 0): [`RestoredTree::rebind`] binds them.
     Unbound { held: HeldObject, names: Option<ItemId> },
-    /// `held` is none of its holders and it has no holder of the hands'
-    /// role to bind: the hands' transform would be written past its holders.
-    NoHandsHolder { held: HeldObject },
+    /// `held` (a client weapon or weapon core) is none of its holders and
+    /// it has no holder of the hands' role to bind. `animated`: the held
+    /// object's +0Dh, while set the hands' transform is written past the
+    /// holders each tick (0x2D9034).
+    NoHandsHolder { held: HeldObject, animated: bool },
+    /// `held` is none of its holders and of no class whose drivers the tree
+    /// can be bound to (only guns' copies change under a registry id): left
+    /// as restored.
+    HeldNotWeapon { held: ItemId, names: Option<ItemId> },
 }
+
+/// The held objects whose classes have the drivers a restored hands tree
+/// binds (vtable +8Ch weight_driver 0x2E4300, +90h time_driver 0x2E4380):
+/// the exe's only vtables holding the two (its .rdata at 0xA04200 and
+/// 0xA11120), the client weapon and the weapon core. Another class's +8Ch
+/// and +90h are not those getters (the battery's +90h is an int3).
+const DRIVEN: [u32; 2] = [raw::image::WEAPON_VTABLE, raw::image::WEAPON_CORE_VTABLE];
 
 /// The game's role of a tree's own player (a holder's +84h, a node's
 /// +5Dh); every other role is the held object's (base_player's resolver
@@ -2124,12 +2138,21 @@ impl<'t> RestoredTree<'t> {
     /// The tree's hands against the held object.
     pub fn hands(&self) -> TreeHands {
         let names = self.hands_holders().find(|&o| o != 0).map(ItemId::named);
-        match self.held {
-            None => names.map_or(TreeHands::Bound, |names| TreeHands::EmptyHands { names }),
-            Some(held) if self.hands_holders().any(|o| o == held.address()) => TreeHands::Bound,
-            Some(held) if self.hands_holders().next().is_none() => TreeHands::NoHandsHolder { held: HeldObject(held) },
-            Some(held) => TreeHands::Unbound { held: HeldObject(held), names },
+        let Some(held) = self.held else {
+            return names.map_or(TreeHands::Bound, |names| TreeHands::EmptyHands { names });
+        };
+        if self.hands_holders().any(|o| o == held.address()) {
+            return TreeHands::Bound;
         }
+        // SAFETY: the live held object's vtable and its +0Dh byte.
+        let (vtable, animated) = unsafe { (read(held.vtable()), read(held.animated()) != 0) };
+        if !DRIVEN.contains(&vtable) {
+            return TreeHands::HeldNotWeapon { held: ItemId::of(held), names };
+        }
+        if self.hands_holders().next().is_none() {
+            return TreeHands::NoHandsHolder { held: HeldObject(held), animated };
+        }
+        TreeHands::Unbound { held: HeldObject(held), names }
     }
 
     /// Binds the tree's hands to `held` as resolve_links binds a world's
