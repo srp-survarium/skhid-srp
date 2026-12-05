@@ -166,6 +166,16 @@ def exe_pops(original, va, cache={}):
     return cache[va]
 
 
+def tail_jump(original, va):
+    """Whether the function at `va` ends only in a jump through a register
+    (a forwarding body: `jmp eax` to another object's virtual function), so
+    what its rets pop is its target's and cannot be read from its own code."""
+    import re
+    import selftest_026g as selftest
+    found, lost = selftest.function_pops(selftest.Image(original), va)
+    return not found and bool(lost) and all(re.fullmatch(r"0x[0-9a-f]+: jmp e[a-ds][xpi]", text) for text in lost)
+
+
 def at_entry(run, f, entry, pops, target=None, this=None):
     """The thunk at `entry` called with markers, stopped at f's VA (or
     `target`: a virtual function's, `this` its object, the first
@@ -220,9 +230,11 @@ def virtual(run, original, f, entry):
     for vtable, va, cls in found:
         held = run.read(vtable + slot)
         pops = exe_pops(original, va)
-        out.append((held == va and pops == f["cleanup"],
+        tail = pops is None and tail_jump(original, va)
+        out.append((held == va and (pops == f["cleanup"] or tail),
                     f"{f['symbol']}: {cls}'s vtable {vtable:#x}+{slot:#x} holds {held:#x} in the original exe "
-                    f"(vtables.tsv: {va:#x}), whose rets pop {pops} (abi.tsv: {f['cleanup']})"))
+                    f"(vtables.tsv: {va:#x}), whose rets pop {pops} (abi.tsv: {f['cleanup']})"
+                    + ("; a tail jump through a register: its target pops" if tail else "")))
     table, this = run.allocate(0x400), run.allocate(0x10)
     stub = STUBS + 0x200
     run.word(this, table)

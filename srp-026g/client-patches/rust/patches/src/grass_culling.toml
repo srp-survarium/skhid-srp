@@ -18,7 +18,7 @@ check = "check_grass_culling_026g.py"
 [[hook]]
 site = "grass_tree.cuboid_objects"
 handler = "on_cuboid_objects"
-proof = "objects query through process_culling and the shadow pass"
+proof = "objects query through process_culling"
 
 # right before each of the two queries: what it is for
 [[hook]]
