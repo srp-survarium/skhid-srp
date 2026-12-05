@@ -213,8 +213,8 @@ pub mod query_bound {
     thread_local! {
         /// This thread's job's box: x0, z0, x1, z1 of the map frame.
         static BOUND: Cell<Option<[f32; 4]>> = const { Cell::new(None) };
-        /// Whether a query of this thread's job went out of its box.
-        static OUT: Cell<bool> = const { Cell::new(false) };
+        /// The first query of this thread's job that went out of its box: x0, z0, x1, z1.
+        static OUT: Cell<Option<[f32; 4]>> = const { Cell::new(None) };
     }
 
     /// Puts the thread's box back however `within`'s job ends.
@@ -226,22 +226,33 @@ pub mod query_bound {
         }
     }
 
-    /// `job` with the world's queries on this thread bounded by `bound` (none: unbounded), and whether one went out of it.
-    pub fn within<R>(bound: Option<[f32; 4]>, job: impl FnOnce() -> R) -> (R, bool) {
-        let Some(bound) = bound else { return (job(), false) };
+    /// `job` with the world's queries on this thread bounded by `bound` (none: unbounded), and the box of its first query out of
+    /// it (none: every query stayed in).
+    pub fn within<R>(bound: Option<[f32; 4]>, job: impl FnOnce() -> R) -> (R, Option<[f32; 4]>) {
+        let Some(bound) = bound else { return (job(), None) };
         let _held = Held(std::thread::LocalKey::<Cell<Option<[f32; 4]>>>::replace(&BOUND, Some(bound)));
-        std::thread::LocalKey::<Cell<bool>>::set(&OUT, false);
+        std::thread::LocalKey::<Cell<Option<[f32; 4]>>>::set(&OUT, None);
         let out = job();
-        (out, std::thread::LocalKey::<Cell<bool>>::replace(&OUT, false))
+        (out, std::thread::LocalKey::<Cell<Option<[f32; 4]>>>::replace(&OUT, None))
     }
 
-    /// A query of the world over the box `lo..hi` (the map frame): out of the thread's job's box, the job is marked.
+    /// A query of the world over the box `lo..hi` (the map frame): out of the thread's job's box, the job is marked with it (the
+    /// first; with `SRP_MEMO_BOUND_TRACE` set, its stack is printed).
     #[inline]
     pub(crate) fn check(lo: Vec3, hi: Vec3) {
         if let Some(b) = std::thread::LocalKey::<Cell<Option<[f32; 4]>>>::get(&BOUND)
             && (lo.x < b[0] || lo.z < b[1] || hi.x > b[2] || hi.z > b[3])
+            && std::thread::LocalKey::<Cell<Option<[f32; 4]>>>::get(&OUT).is_none()
         {
-            std::thread::LocalKey::<Cell<bool>>::set(&OUT, true);
+            std::thread::LocalKey::<Cell<Option<[f32; 4]>>>::set(&OUT, Some([lo.x, lo.z, hi.x, hi.z]));
+            if std::env::var_os("SRP_MEMO_BOUND_TRACE").is_some() {
+                eprintln!(
+                    "memo: a query over {:?}..{:?} out of the job's box {b:?}:\n{}",
+                    lo,
+                    hi,
+                    std::backtrace::Backtrace::force_capture()
+                );
+            }
         }
     }
 }
