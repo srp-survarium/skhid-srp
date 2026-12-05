@@ -4043,3 +4043,5 @@ va	status	ref_021d	name
 0x002d7d90	inferred-high		survarium::base_player::resolve_animated_object [descriptive]
 0x002d7d00	inferred-high		survarium::base_player::resolve_weight_driver [descriptive]
 0x002d7d40	inferred-high		survarium::base_player::resolve_time_driver [descriptive]
+0x002e4300	inferred-high		survarium::weapon::weight_driver [descriptive]
+0x002e4380	inferred-high		survarium::weapon::time_driver [descriptive]

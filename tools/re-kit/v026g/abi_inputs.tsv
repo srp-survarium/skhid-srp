@@ -7565,3 +7565,9 @@ va	name	location	role	basis
 0x002d7d00	survarium::base_player::resolve_weight_driver	entry ESP+8	the role (u8)	observed
 0x002d7d40	survarium::base_player::resolve_time_driver	ECX	the player	observed
 0x002d7d40	survarium::base_player::resolve_time_driver	entry ESP+8	the role (u8)	observed
+0x002e4300	survarium::weapon::weight_driver	ECX	the item (a weapon)	observed
+0x002e4300	survarium::weapon::weight_driver	entry ESP+4	the out pair (8 bytes)	observed
+0x002e4300	survarium::weapon::weight_driver	entry ESP+8	the driver's index (u8: role - 1)	observed
+0x002e4380	survarium::weapon::time_driver	ECX	the item (a weapon)	observed
+0x002e4380	survarium::weapon::time_driver	entry ESP+4	the out pair (8 bytes)	observed
+0x002e4380	survarium::weapon::time_driver	entry ESP+8	the driver's index (u8: role - 1)	observed

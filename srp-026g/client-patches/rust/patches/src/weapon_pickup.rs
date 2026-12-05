@@ -71,7 +71,7 @@ use weapon_pickup::{Drop as DropState, Handedness, Hands, Held, LadderGun, Lying
 use crate::vostok::gun_cook::{self, CookId, Cooked, Gun, Refusal, TICKETS};
 use crate::vostok::log::Piece::{self, Dec, Hex, Text};
 use crate::vostok::breadcrumbs::{self, Crumb, Pickup, Reading};
-use crate::vostok::pickup::{self as native, Failure, GunBox, GunPose, Installed, Mode, NameKey, Registered,
+use crate::vostok::pickup::{self as native, Failure, GunBox, GunPose, Installed, Mode, NameKey, Registered, TreeHands,
                             RegistryId, Role, Select, Site};
 use crate::vostok::world::{GameWorld, ItemId, MatchId, NetworkClient, Player, PlayerId, WorldKey};
 use crate::vostok::{clock, ActionMask, Context, Flow, GameCell, GameWorldUi, InputHandler, Lock, NoExit, Thread, WorldLoad};
@@ -601,22 +601,37 @@ pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// for a world from the network (resolve_links), and its per-tick
 /// set_object_transform of the hands (0x2D904A) writes past the tree's
 /// holders when the held object is not among them (the live 0x648efcd0).
-/// So the tree is bound to the held gun here, as resolve_links binds a
-/// world's: after every load, the held object is the tree's.
+/// So the tree's hands are bound to the held object here, as resolve_links
+/// binds a world's: after every load that has an object in hands, it is the
+/// tree's.
 pub fn on_animation_restored(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(tree) = native::restored_tree(ctx) else { return Flow::Continue };
-    while let Some(stale) = tree.stale() {
-        let player = tree.player();
-        let Some(held) = tree.held_gun() else {
-            log(&[Text("place "), Dec(u32::from(player.place())), Text(" at "), Dec(player.time()),
-                  Text(" ms: a restored animation tree animates "), Hex(stale.address()),
-                  Text(" in the hands, which hold no gun: the hands' state this game restored is not its own")]);
-            panic!("a restored animation tree's hands are not the held object's");
-        };
-        let written = tree.rebind(stale, held);
-        log(&[Text("place "), Dec(u32::from(player.place())), Text(" at "), Dec(player.time()),
-              Text(" ms: the restored animation tree's hands bound from "), Hex(stale.address()), Text(" to the held "),
-              Hex(held.id().address()), Text(" ("), Dec(written), Text(" fields)")]);
+    let player = tree.player();
+    let at = [Text("place "), Dec(u32::from(player.place())), Text(" at "), Dec(player.time()), Text(" ms: ")];
+    match tree.hands() {
+        TreeHands::Bound => {}
+        // A refused reinstall (LoadedNotInstalled: the record's gun not had
+        // or not installed): the game is out of step until a resync's world
+        // (bound by resolve_links); the hands' transform is not written for
+        // an empty hand, and the tree is left as restored.
+        TreeHands::EmptyHands { names } => log_joined(&[&at, &[
+            Text("the restored animation tree animates "), Hex(names.address()),
+            Text(" in the hands, which hold nothing (a reinstall refused): left as restored")]]),
+        TreeHands::Unbound { held, names } => {
+            let written = tree.rebind(held);
+            log_joined(&[&at, &[Text("the restored animation tree's hands bound from "),
+                                Hex(names.map_or(0, ItemId::address)), Text(" to the held "),
+                                Hex(held.id().address()), Text(" ("), Dec(written), Text(" fields)")]]);
+        }
+        // No holder of the hands for the held object: its transform would
+        // be written past the holders. A load from this game's history
+        // reads the held id it saved with that tree, which names no object
+        // when the tree has none.
+        TreeHands::NoHandsHolder { held } => {
+            log_joined(&[&at, &[Text("the restored animation tree has no holder for the hands, which hold "),
+                                Hex(held.id().address()), Text(": stopped before its transform is written past the holders")]]);
+            panic!("a restored animation tree with no holder for the held object");
+        }
     }
     Flow::Continue
 }

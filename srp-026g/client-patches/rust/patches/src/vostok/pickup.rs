@@ -2053,21 +2053,40 @@ pub struct RestoredTree<'t> {
     player: Player<'t>,
 }
 
-/// The gun in a restored player's hands: a client weapon (its vtable read),
-/// the only object [`RestoredTree::rebind`] binds the tree to.
+/// The object in a restored player's hands, the only object
+/// [`RestoredTree::rebind`] binds the tree to.
 #[derive(Clone, Copy)]
-pub struct HeldGun(raw::Item);
+pub struct HeldObject(raw::Item);
 
-impl HeldGun {
+impl HeldObject {
     pub fn id(self) -> ItemId {
         ItemId::of(self.0)
     }
+}
+
+/// What a restored tree has of the hands, against the held object.
+pub enum TreeHands {
+    /// The held object is one of its holders, or nothing is held and it
+    /// names nothing for the hands.
+    Bound,
+    /// Nothing is held (the reader's id resolved to none: a refused
+    /// reinstall) while the tree names `names` for the hands. The per-tick
+    /// write of the hands' transform skips a null held object (0x2D9030).
+    EmptyHands { names: ItemId },
+    /// `held` is none of its holders and it has holders of the hands'
+    /// role, naming `names` (None: 0): [`RestoredTree::rebind`] binds them.
+    Unbound { held: HeldObject, names: Option<ItemId> },
+    /// `held` is none of its holders and it has no holder of the hands'
+    /// role to bind: the hands' transform would be written past its holders.
+    NoHandsHolder { held: HeldObject },
 }
 
 /// The game's role of a tree's own player (a holder's +84h, a node's
 /// +5Dh); every other role is the held object's (base_player's resolver
 /// 0x2D7D90).
 const PLAYER_ROLE: u8 = 0;
+/// A node's driver role for none (resolve_links skips it, 0x395801).
+const NO_DRIVER: u8 = 0xFF;
 
 /// The tree of a player loaded from this game's own history (None: a world
 /// read from the network, which resolve_links binds; or no tree).
@@ -2090,63 +2109,79 @@ impl<'t> RestoredTree<'t> {
         &self.player
     }
 
-    /// An object the tree animates for the hands that is not the held one
-    /// (its holders of the held object's role; none when it has none).
-    pub fn stale(&self) -> Option<ItemId> {
-        let held = self.held.map_or(0, |h| h.address());
-        // SAFETY: the live tree's holders, its count of them.
-        unsafe {
-            let holders = self.tree.objects()?;
-            (0..read(self.tree.object_count()) as usize).map(|i| holders.at(i))
-                .filter(|h| read(h.role()) != PLAYER_ROLE)
-                .map(|h| read(h.object()))
-                .find(|&object| object != 0 && object != held)
-                .map(ItemId::named)
+    /// The objects of its holders of the hands' role, in order.
+    fn hands_holders(&self) -> impl Iterator<Item = u32> + '_ {
+        // SAFETY: the live tree's holders and their count.
+        let (holders, count) = unsafe { (self.tree.objects(), read(self.tree.object_count()) as usize) };
+        (0..count).filter_map(move |i| {
+            // SAFETY: holder i of the live tree's `count`.
+            let holder = unsafe { holders?.at(i) };
+            // SAFETY: its role and object fields.
+            unsafe { (read(holder.role()) != PLAYER_ROLE).then(|| read(holder.object())) }
+        })
+    }
+
+    /// The tree's hands against the held object.
+    pub fn hands(&self) -> TreeHands {
+        let names = self.hands_holders().find(|&o| o != 0).map(ItemId::named);
+        match self.held {
+            None => names.map_or(TreeHands::Bound, |names| TreeHands::EmptyHands { names }),
+            Some(held) if self.hands_holders().any(|o| o == held.address()) => TreeHands::Bound,
+            Some(held) if self.hands_holders().next().is_none() => TreeHands::NoHandsHolder { held: HeldObject(held) },
+            Some(held) => TreeHands::Unbound { held: HeldObject(held), names },
         }
     }
 
-    /// The held object, if it is a client weapon.
-    pub fn held_gun(&self) -> Option<HeldGun> {
-        // SAFETY: the live held object's vtable.
-        self.held.filter(|h| unsafe { read(h.vtable()) } == raw::image::WEAPON_VTABLE).map(HeldGun)
-    }
-
-    /// Binds what the tree has of `stale` to `held`, as resolve_links binds a
-    /// world's tree: the holders (+80h), the nodes posing it (+30h) and the
-    /// object halves of the nodes' weight and time drivers (+8h, +10h). The
-    /// drivers' methods are kept: `stale` and `held` are client weapons of
-    /// one recipe (a copy in those hands then and now), one class, whose
-    /// drivers (vtable +8Ch, +90h: 0x2E3840, 0x2E3900, 0x2E39B0, the user's
-    /// 0x2FBF90) are the same functions. Pointers only, no saved field: every
-    /// game's simulation is the same. The fields written.
-    pub fn rebind(&self, stale: ItemId, held: HeldGun) -> u32 {
-        let (from, to) = (stale.address(), held.0.address());
+    /// Binds the tree's hands to `held` as resolve_links binds a world's
+    /// (0x3956E0..0x3958B4), its clips, thresholds and times untouched: each
+    /// holder of the hands' role (+80h) and each node posing the hands
+    /// (+30h) to `held`, each node's weight and time driver (+8h/+0Ch,
+    /// +10h/+14h) to what the held object's vtable +8Ch and +90h give for
+    /// its role (none for role 0, untouched for FFh), as base_player's
+    /// resolvers 0x2D7D00 and 0x2D7D40 call them. Pointers only, no saved
+    /// field: every game's simulation is the same. The fields written.
+    pub fn rebind(&self, held: HeldObject) -> u32 {
+        let to = held.0.address();
         let mut written = 0;
-        let mut rebind = |field: *mut u32| {
-            // SAFETY: a field of the live tree, a u32 the caller read from it.
-            unsafe {
-                if read(field) == from {
-                    field.write(to);
-                    written += 1;
-                }
-            }
-        };
-        // SAFETY: the live tree's holders and its null-terminated node list,
-        // which this changes no link of.
+        // SAFETY: the live tree's holders and its null-terminated node list
+        // (no link changed); the held object live, its two virtuals filling
+        // a pair each (thiscall, ret 8).
         unsafe {
             if let Some(holders) = self.tree.objects() {
                 for i in 0..read(self.tree.object_count()) as usize {
                     let holder = holders.at(i);
                     if read(holder.role()) != PLAYER_ROLE {
-                        rebind(holder.object());
+                        holder.object().write(to);
+                        written += 1;
                     }
                 }
             }
             let mut next = self.tree.first_animation();
             while let Some(node) = next {
-                rebind(node.animated_object());
-                rebind(node.weight_driver_object());
-                rebind(node.time_driver_object());
+                if read(node.object_role()) != PLAYER_ROLE {
+                    node.animated_object().write(to);
+                    written += 1;
+                }
+                let weight = read(node.weight_driver_role());
+                if weight != NO_DRIVER {
+                    let mut pair = [0u32; 2];
+                    if weight != PLAYER_ROLE {
+                        raw::engine_item_weight_driver(Some(held.0), pair.as_mut_ptr(), u32::from(weight - 1));
+                    }
+                    node.weight_driver_object().write(pair[0]);
+                    node.weight_driver_method().write(pair[1]);
+                    written += 1;
+                }
+                let time = read(node.time_driver_role());
+                if time != NO_DRIVER {
+                    let mut pair = [0u32; 2];
+                    if time != PLAYER_ROLE {
+                        raw::engine_item_time_driver(Some(held.0), pair.as_mut_ptr(), u32::from(time - 1));
+                    }
+                    node.time_driver_object().write(pair[0]);
+                    node.time_driver_method().write(pair[1]);
+                    written += 1;
+                }
                 next = node.next_animation();
             }
         }

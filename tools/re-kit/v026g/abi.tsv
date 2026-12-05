@@ -3251,3 +3251,5 @@ va	name	source	ret_cleanup	result
 0x002d7d90	survarium::base_player::resolve_animated_object	manual	4	EAX the player (ECX) for role 0, else its held object (+128h)
 0x002d7d00	survarium::base_player::resolve_weight_driver	manual	8	the functor at entry ESP+4: {0, 0} for role 0, else the held object's vtable +8Ch (role - 1)
 0x002d7d40	survarium::base_player::resolve_time_driver	manual	8	the functor at entry ESP+4: {0, 0} for role 0, else the held object's vtable +90h (role - 1)
+0x002e4300	survarium::weapon::weight_driver	manual	8	EAX the out pair (entry ESP+4) holding {object, method}
+0x002e4380	survarium::weapon::time_driver	manual	8	EAX the out pair (entry ESP+4) holding {object, method}
