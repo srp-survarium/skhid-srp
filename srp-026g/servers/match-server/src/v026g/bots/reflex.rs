@@ -5852,7 +5852,8 @@ impl Reflex {
         }
         let kind = kind.map_or_else(|| "weapon not known".to_owned(), |kind| format!("{kind:?}"));
         self.worth_notes.push(format!(
-            "hit by player {who} ({kind}, {d:.0} m, its range {range_m:.0} m): {share:.2} of his shot ({by_body:.2} by the body              pool alone), his shots heard since its last think {shots}; lost body {:.2} head {:.2} legs {:.2} hands {:.2} pain {:.2}",
+            "hit by player {who} ({kind}, {d:.0} m, its range {range_m:.0} m): {share:.2} of his shot ({by_body:.2} by the body \
+             pool alone), his shots heard since its last think {shots}; lost body {:.2} head {:.2} legs {:.2} hands {:.2} pain {:.2}",
             took[0], took[1], took[2], took[3], took[4]
         ));
     }

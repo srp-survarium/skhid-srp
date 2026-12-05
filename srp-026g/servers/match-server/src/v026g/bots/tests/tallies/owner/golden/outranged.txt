@@ -48,6 +48,72 @@ owner-test outranged: a sniper seen beyond the weapon's band 0 ticks in 0 episod
         "exposed": 0,
         "facing": 0,
         "hides": 0,
+        "hits_pistol": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "hits_rifle": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "hits_shotgun": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "hits_smg": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "hits_sniper": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "hits_took_milli_pistol": [
+          0,
+          0
+        ],
+        "hits_took_milli_rifle": [
+          0,
+          0
+        ],
+        "hits_took_milli_shotgun": [
+          0,
+          0
+        ],
+        "hits_took_milli_smg": [
+          0,
+          0
+        ],
+        "hits_took_milli_sniper": [
+          0,
+          0
+        ],
+        "hits_took_milli_unknown": [
+          0,
+          0
+        ],
+        "hits_unknown": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
         "lane_casts": 0,
         "lane_held_ticks": 0,
         "lane_held_ticks_within_past_15s": [
@@ -118,6 +184,72 @@ owner-test outranged: a sniper seen beyond the weapon's band 0 ticks in 0 episod
         "exposed": 0,
         "facing": 0,
         "hides": 0,
+        "hits_pistol": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "hits_rifle": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "hits_shotgun": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "hits_smg": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "hits_sniper": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "hits_took_milli_pistol": [
+          0,
+          0
+        ],
+        "hits_took_milli_rifle": [
+          0,
+          0
+        ],
+        "hits_took_milli_shotgun": [
+          0,
+          0
+        ],
+        "hits_took_milli_smg": [
+          0,
+          0
+        ],
+        "hits_took_milli_sniper": [
+          0,
+          0
+        ],
+        "hits_took_milli_unknown": [
+          0,
+          0
+        ],
+        "hits_unknown": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
         "lane_casts": 0,
         "lane_held_ticks": 0,
         "lane_held_ticks_within_past_15s": [
