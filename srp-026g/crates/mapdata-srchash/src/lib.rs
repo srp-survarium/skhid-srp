@@ -33,10 +33,11 @@
 //! - [grid-key-inputs] the inputs outside the source ([`outside`], [`Outside`]): the toolchain ([`toolchain_pin`]: the
 //!   `rust-bin` line of `flake.nix`, the pinned rustc, and `flake.lock`'s `nixpkgs` pin, whose glibc is the libm that `sin`,
 //!   `cos` and `exp` call), the workspace manifest's `[workspace.package]` and `[profile*]` sections (save `lto` and
-//!   `codegen-units`, [`LAYOUT_ONLY_PROFILE_KEYS`]), the `--cfg` flags of the rustflags, and the `Cargo.lock` entries (at all
-//!   depths) of only the dependencies the digest's items name ([`Source::named_crates`]): a lock line of a crate the
-//!   builder never calls, or a dev-shell line of the flake, changes no digest (#3129 renamed every grid at release 82 through
-//!   a game-mode crate's new dependency). A flake with no `rust-bin` line is digested whole, as before.
+//!   `codegen-units`, [`LAYOUT_ONLY_PROFILE_KEYS`]), the `--cfg` flags of the rustflags, and the `Cargo.lock` entries that pin
+//!   code (a registry's or git's, [`Outside::digest`]) of the dependencies the digest's items name ([`Source::named_crates`])
+//!   and theirs at all depths: a lock line of a crate the builder never names, a dependency between workspace crates, or a
+//!   dev-shell line of the flake changes no digest (#3129 renamed every grid at release 82 through a game-mode crate's new
+//!   workspace dependency). A flake with no `rust-bin` line is digested whole, as before.
 //!
 //! A source the parser refuses gives the fallback ([`Digests::fallback`]): every digest is the digest of every file's bytes, as
 //! the cache's names were before (never fewer rebuilds, only more), and the report says so.
@@ -1463,7 +1464,11 @@ pub struct Outside {
 
 impl Outside {
     /// The outside digest of a digest whose items name `named` (lock names, [`Source::named_crates`]): the common part and
-    /// the lock entries of those crates and of their dependencies at all depths.
+    /// the lock entries of those crates and of their dependencies at all depths that pin code: a registry's or a git
+    /// repository's (a `source` line: the version and its checksum or commit). A workspace crate's entry is its name, its
+    /// version and its dependencies' names: none of its code, which no digest holds (only `mapdata`'s own source is read), so
+    /// it is walked through, not hashed. A new dependency between workspace crates (#3129: `catch-battery-rule` on
+    /// `artefact-hunt-rule`) moves no digest; a registry crate it brings in does.
     pub fn digest(&self, named: &BTreeSet<String>) -> u128 {
         let mut hash = Hash128::default();
         hash.u128(self.common);
@@ -1479,7 +1484,9 @@ impl Outside {
         }
         for name in &seen {
             for (text, _) in self.blocks.get(name).into_iter().flatten() {
-                hash.str(text);
+                if text.lines().any(|line| line.trim_start().starts_with("source = ")) {
+                    hash.str(text);
+                }
             }
         }
         hash.finish()
