@@ -1358,6 +1358,13 @@ impl CombatTuning {
         self.range_floor_m(self.fire.class_of(gun).name()).min(ceiling_m)
     }
 
+    /// [FT1] The distance an enemy's hit must come from to outrange a bot with `gun` in hand ([`OutrangedFact::HitMe`]):
+    /// the reach players of its weapon class land hits at ([`players_hit_reach_m`]), or `range_m` (its trigger's range now)
+    /// where that is longer or the class has no measured reach.
+    pub fn hit_reach_m(&self, gun: &Gun, range_m: f32) -> f32 {
+        players_hit_reach_m(self.fire.class_of(gun)).map_or(range_m, |reach_m| reach_m.max(range_m))
+    }
+
     pub fn band(&self, kind: WeaponKind) -> (f32, f32) {
         match kind {
             WeaponKind::Pistol => self.band_pistol,
@@ -1459,6 +1466,9 @@ pub enum OutrangedFact {
         ago_ms: u32,
         /// The share of his full shot the hit took ([`HitBy::share`]); `None`: his weapon not known.
         share: Option<f32>,
+        /// The distance a hit had to come from, metres: the reach players of the bot's weapon class land hits at, or its
+        /// trigger's range where that is longer ([`outranged_fact`]).
+        reach_m: f32,
     },
     /// He stands on a kill spot of his the team holds ([`super::threat::HeldLine`], within [`super::threat::MERGE_M`] of
     /// it), whose longest kill was this far, metres.
@@ -1478,12 +1488,35 @@ impl OutrangedFact {
 impl std::fmt::Display for OutrangedFact {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match *self {
-            Self::HitMe { ago_ms, share: Some(share) } => {
-                write!(f, "hit me {:.1} s ago, {share:.2} of his shot", ago_ms as f32 / 1_000.0)
+            Self::HitMe { ago_ms, share, reach_m } => {
+                write!(f, "hit me {:.1} s ago, ", ago_ms as f32 / 1_000.0)?;
+                match share {
+                    Some(share) => write!(f, "{share:.2} of his shot")?,
+                    None => write!(f, "his weapon not known")?,
+                }
+                write!(f, ", past its reach of {reach_m:.0} m")
             }
-            Self::HitMe { ago_ms, share: None } => write!(f, "hit me {:.1} s ago, his weapon not known", ago_ms as f32 / 1_000.0),
             Self::KilledFromThere { kill_m } => write!(f, "killed from there at {kill_m:.0} m"),
         }
+    }
+}
+
+/// [FT1] The reach players of a weapon class land hits at, metres: the class's p95 of the players' hit runs (trigger runs
+/// that hit one enemy, at his distance), MEASURED over the top players' live matches. Source:
+/// `srp-026g/docs/notes/player_bots_weapons.md`, the table under "p95, m. Hit runs in brackets", column "hit runs, p95
+/// (n)" (a test reads that table and holds these to it): rifles 65 m, SMGs 58, shotguns 49, the automatic marksman rifles
+/// 74, the bolt actions 105. The machine guns and the pistols had too few runs for a number: none. The bots' trigger
+/// ranges (`CombatTuning::range_floor_*_m`) were set from the same column; #3180 cut the SMGs' to 40 m for the bots' own
+/// fire, which leaves what players of the class reach as it was.
+pub fn players_hit_reach_m(class: super::guns::WeaponClass) -> Option<f32> {
+    use super::guns::WeaponClass;
+    match class {
+        WeaponClass::Rifle => Some(65.0),
+        WeaponClass::Smg => Some(58.0),
+        WeaponClass::Shotgun => Some(49.0),
+        WeaponClass::Marksman => Some(74.0),
+        WeaponClass::Bolt => Some(105.0),
+        WeaponClass::MachineGun | WeaponClass::Pistol => None,
     }
 }
 
@@ -1621,12 +1654,14 @@ impl EnemyShot {
 /// [FT1] Whether the enemy `who`, sensed at `him` `d` m off, outranges the bot by a fact: he is beyond `fire_range_m` (the
 /// trigger's range with the weapon in hand, not the after-hit ceiling, which lasts `hit_shot_ms` only), and either he hit
 /// it within [`OUTRANGED_MEMORY_MS`] (`hit_by`, at `now`) with at least `min_share` of his full shot (his weapon not
-/// known: the hit counts), or he stands on a kill spot of his the team holds (`held`) whose longest kill was beyond that
-/// range too. The hit comes first: it is the bot's own sense. A man who is only far is not one: he has shown nothing; nor
-/// is one whose hit from there took a small share of his shot (a pellet or two of a blast).
+/// known: the hit counts) from beyond `hit_reach_m` too (the reach players of the bot's weapon class land hits at,
+/// [`players_hit_reach_m`], or the trigger's range where that is longer: a player of its class answers a hit from within
+/// it, he is not outranged), or he stands on a kill spot of his the team holds (`held`) whose longest kill was beyond the
+/// trigger's range too. The hit comes first: it is the bot's own sense. A man who is only far is not one: he has shown
+/// nothing; nor is one whose hit from there took a small share of his shot (a pellet or two of a blast).
 fn outranged_fact(
     (who, him, d): (Place, Vec3, f32),
-    fire_range_m: f32,
+    (fire_range_m, hit_reach_m): (f32, f32),
     (hit_by, min_share): (Option<HitBy>, f32),
     held: &[super::threat::HeldLine],
     now: u32,
@@ -1635,9 +1670,12 @@ fn outranged_fact(
         return None;
     }
     if let Some(hit) = hit_by.filter(|h| {
-        h.who == who && now.saturating_sub(h.at) <= OUTRANGED_MEMORY_MS && h.share.is_none_or(|share| share >= min_share)
+        d > hit_reach_m
+            && h.who == who
+            && now.saturating_sub(h.at) <= OUTRANGED_MEMORY_MS
+            && h.share.is_none_or(|share| share >= min_share)
     }) {
-        return Some(OutrangedFact::HitMe { ago_ms: now.saturating_sub(hit.at), share: hit.share });
+        return Some(OutrangedFact::HitMe { ago_ms: now.saturating_sub(hit.at), share: hit.share, reach_m: hit_reach_m });
     }
     held.iter()
         .filter(|line| line.shooter == who && line.kills > 0 && line.at.distance_xz(him) <= super::threat::MERGE_M)
@@ -4792,7 +4830,8 @@ impl Reflex {
         self.threats(me, sit.view, memory, now, hit, c);
         if hit {
             let range_m = c.fire_range_m(self.held_gun(), self.target_ceiling_m(aim));
-            self.weigh_hit(me, sit, &felt, (since, range_m, c.outranged_hit_share), now);
+            let reach_m = c.hit_reach_m(self.held_gun(), range_m);
+            self.weigh_hit(me, sit, &felt, (since, (range_m, reach_m), c.outranged_hit_share), now);
             let new = self.hit_by;
             self.hit_by = HitBy::kept(hit_before, new, now);
             if let Some(new) = new.filter(|_| self.hit_by != new) {
@@ -5805,7 +5844,7 @@ impl Reflex {
         me: &PlaceView,
         sit: &Situation,
         felt: &PoolsHit,
-        (since, range_m, min_share): (Option<u32>, f32, f32),
+        (since, (range_m, reach_m), min_share): (Option<u32>, (f32, f32), f32),
         now: u32,
     ) {
         let Some(hit) = self.hit_by.as_mut().filter(|hit| hit.at == now) else {
@@ -5852,7 +5891,7 @@ impl Reflex {
         }
         let kind = kind.map_or_else(|| "weapon not known".to_owned(), |kind| format!("{kind:?}"));
         self.worth_notes.push(format!(
-            "hit by player {who} ({kind}, {d:.0} m, its range {range_m:.0} m): {share:.2} of his shot ({by_body:.2} by the body \
+            "hit by player {who} ({kind}, {d:.0} m, its range {range_m:.0} m, its reach {reach_m:.0} m): {share:.2} of his shot ({by_body:.2} by the body \
              pool alone), his shots heard since its last think {shots}; lost body {:.2} head {:.2} legs {:.2} hands {:.2} pain {:.2}",
             took[0], took[1], took[2], took[3], took[4]
         ));
@@ -6752,7 +6791,8 @@ impl Reflex {
             .then(|| {
                 let held = sit.team.map_or(&[][..], |team| &team.threat.held[..]);
                 let range_m = c.fire_range_m(self.held_gun(), self.target_ceiling_m(aim));
-                outranged_fact((track.who(), track.at(), d), range_m, (self.hit_by, c.outranged_hit_share), held, now)
+                let reach_m = c.hit_reach_m(self.held_gun(), range_m);
+                outranged_fact((track.who(), track.at(), d), (range_m, reach_m), (self.hit_by, c.outranged_hit_share), held, now)
             })
             .flatten();
         if by_kind || fact.is_some() {
@@ -15093,17 +15133,17 @@ mod tests {
         };
         let hit = |who: Place, at: u32| Some(HitBy { who, at, from: Vec3::ZERO, share: None });
         let fact = |at: Vec3, d: f32, hit_by: Option<HitBy>, held: &[HeldLine], now: u32| {
-            outranged_fact((1, at, d), 40.0, (hit_by, 1.0 / 3.0), held, now)
+            outranged_fact((1, at, d), (40.0, 40.0), (hit_by, 1.0 / 3.0), held, now)
         };
         let off_spot = |m: f32| Vec3::new(70.0, 0.0, 30.0 + m);
-        assert_eq!(fact(spot, 46.0, hit(1, 1_000), &[], 1_400), Some(OutrangedFact::HitMe { ago_ms: 400, share: None }));
+        assert_eq!(fact(spot, 46.0, hit(1, 1_000), &[], 1_400), Some(OutrangedFact::HitMe { ago_ms: 400, share: None, reach_m: 40.0 }));
         assert_eq!(fact(spot, 39.0, hit(1, 1_000), &[line(1, 60.0)], 1_400), None, "within its range");
         assert_eq!(fact(spot, 46.0, hit(2, 1_000), &[], 1_400), None, "another's hit");
         let weighed = |share: f32| Some(HitBy { share: Some(share), ..hit(1, 1_000).unwrap() });
         assert_eq!(fact(spot, 46.0, weighed(0.1), &[], 1_400), None, "a small share of his shot");
-        assert_eq!(fact(spot, 46.0, weighed(0.4), &[], 1_400), Some(OutrangedFact::HitMe { ago_ms: 400, share: Some(0.4) }));
+        assert_eq!(fact(spot, 46.0, weighed(0.4), &[], 1_400), Some(OutrangedFact::HitMe { ago_ms: 400, share: Some(0.4), reach_m: 40.0 }));
         let last = 1_000 + OUTRANGED_MEMORY_MS;
-        let oldest = OutrangedFact::HitMe { ago_ms: OUTRANGED_MEMORY_MS, share: None };
+        let oldest = OutrangedFact::HitMe { ago_ms: OUTRANGED_MEMORY_MS, share: None, reach_m: 40.0 };
         assert_eq!(fact(spot, 46.0, hit(1, 1_000), &[], last), Some(oldest));
         assert_eq!(fact(spot, 46.0, hit(1, 1_000), &[], last + 1), None, "past the memory");
         let long = OutrangedFact::KilledFromThere { kill_m: 60.0 };
@@ -15116,9 +15156,47 @@ mod tests {
         no_kills.kills = 0;
         assert_eq!(fact(spot, 46.0, None, &[no_kills], 1_400), None, "a spot of no kills");
         let first = fact(spot, 46.0, hit(1, 1_000), &[line(1, 60.0)], 1_400);
-        assert_eq!(first, Some(OutrangedFact::HitMe { ago_ms: 400, share: None }), "the hit first");
+        assert_eq!(first, Some(OutrangedFact::HitMe { ago_ms: 400, share: None, reach_m: 40.0 }), "the hit first");
         let longer = OutrangedFact::KilledFromThere { kill_m: 70.0 };
         assert_eq!(fact(spot, 46.0, None, &[line(1, 50.0), line(1, 70.0)], 1_400), Some(longer));
+        // A class whose players land hits to 58 m (an SMG's; its trigger 40 m): a hit from 46 m does not outrange it, one
+        // from 60 m does; the held kill spot goes by the trigger's range as before.
+        let smg = |d: f32, hit_by: Option<HitBy>, held: &[HeldLine]| outranged_fact((1, spot, d), (40.0, 58.0), (hit_by, 1.0 / 3.0), held, 1_400);
+        assert_eq!(smg(46.0, hit(1, 1_000), &[]), None, "within its class's reach");
+        assert_eq!(smg(58.0, hit(1, 1_000), &[]), None, "at its class's reach");
+        assert_eq!(smg(60.0, hit(1, 1_000), &[]), Some(OutrangedFact::HitMe { ago_ms: 400, share: None, reach_m: 58.0 }));
+        assert_eq!(smg(46.0, hit(1, 1_000), &[line(1, 60.0)]), Some(long), "the held spot by the trigger's range");
+    }
+
+    /// [FT1] The players' hit reach by weapon class ([`players_hit_reach_m`]) is the measured table's: the column "hit
+    /// runs, p95 (n)" of `player_bots_weapons.md`, read here from the file; the classes with too few runs have none.
+    #[test]
+    fn the_players_hit_reach_is_the_measured_tables() {
+        use super::super::guns::WeaponClass;
+        let doc = include_str!("../../../../../docs/notes/player_bots_weapons.md");
+        let table = doc.split("p95, m. Hit runs in brackets").nth(1).expect("the measured table");
+        let row = |name: &str| -> Vec<String> {
+            let line = table.lines().find(|l| l.starts_with(&format!("| {name}"))).unwrap_or_else(|| panic!("the row {name}"));
+            line.trim().trim_matches('|').split('|').map(|cell| cell.trim().to_owned()).collect()
+        };
+        let p95 = |name: &str| -> f32 {
+            let cells = row(name);
+            let cell = cells.last().expect("the hit runs' column");
+            cell.split_whitespace().next().and_then(|n| n.parse().ok()).unwrap_or_else(|| panic!("{name}: {cell}"))
+        };
+        for (name, class) in [
+            ("rifles", WeaponClass::Rifle),
+            ("SMGs", WeaponClass::Smg),
+            ("shotguns", WeaponClass::Shotgun),
+            ("automatic marksman", WeaponClass::Marksman),
+            ("bolt actions", WeaponClass::Bolt),
+        ] {
+            assert_eq!(players_hit_reach_m(class), Some(p95(name)), "{name}");
+        }
+        for (name, class) in [("machine guns", WeaponClass::MachineGun), ("pistols", WeaponClass::Pistol)] {
+            assert!(row(name).iter().any(|cell| cell == "too few"), "{name}: {:?}", row(name));
+            assert_eq!(players_hit_reach_m(class), None, "{name}");
+        }
     }
 
     /// [FT1] Live 7dac39d8 (Rudnya, TDM): a man on a perch killed 18 bots, 14 of them 57-88 m away, 7 of those with no shot
@@ -15252,7 +15330,9 @@ mod tests {
         let mut hit_ms = None;
         let mut now = 1_600;
         let last = 1_600 + 500 * hits.len().saturating_sub(1) as u32;
-        while now <= last + OUTRANGED_MEMORY_MS {
+        assert!(last < 1_600 + OUTRANGED_MEMORY_MS, "the hits within the first one's memory");
+        // Until the first hit is forgotten (a later smaller share keeps it, [`HitBy::kept`]).
+        while now <= 1_600 + OUTRANGED_MEMORY_MS {
             // A hit at `now`: his shot heard 50 ms before, its pools as given.
             let hit = (now >= 1_600 && (now - 1_600) % 500 == 0)
                 .then(|| hits.get(((now - 1_600) / 500) as usize))
@@ -15298,10 +15378,15 @@ mod tests {
         0.0
     }
 
-    /// The AK-74U with its 7N6M (tier 4-5), from 46 m (an Uzi's 40 m), the bot 24 m along the field from it.
-    fn rifle_at_46_m() -> (EnemyShot, (Vec3, Vec3)) {
+    /// A bot and a shooter [`BEYOND_REACH_M`] apart: past an Uzi's trigger (40 m) and the 58 m players of an SMG land hits at
+    /// ([`players_hit_reach_m`]), the bot near the field's wall end, as at 46 m before.
+    const BEYOND_REACH: (Vec3, Vec3) = (Vec3::new(20.0, 0.0, 32.0), Vec3::new(79.0, 0.0, 39.0));
+    const BEYOND_REACH_M: f32 = 59.4;
+
+    /// The AK-74U with its 7N6M (tier 4-5), [`BEYOND_REACH`].
+    fn rifle_beyond_reach() -> (EnemyShot, (Vec3, Vec3)) {
         let rifle = EnemyShot::named("ak_74u", "ammo_5.45x39_7n6m").expect("the AK-74U and its rounds in the data");
-        (rifle, (Vec3::new(24.0, 0.0, 30.0), Vec3::new(70.0, 0.0, 30.0)))
+        (rifle, BEYOND_REACH)
     }
 
     /// [FT1] Every pool a hit box of the data feeds is one the bot keeps ([`Pools::by_part`]'s indexes name them): a hit
@@ -15335,41 +15420,47 @@ mod tests {
         assert_eq!(HitBy::kept(None, hit(1, now, Some(0.1)), now), hit(1, now, Some(0.1)));
     }
 
-    /// [FT1] Hit from beyond its range by a rifleman 46 m off (an Uzi's 40 m), his weapon not known: play 7's hide from the
-    /// hit keeps its wait and drops its peek back, and the bot neither peeks nor steps in at him while the hit is
-    /// remembered (before FT1 it peeked back or stepped in: a rifleman did not outrange it by his kind).
+    /// [FT1] Hit from beyond its reach by a rifleman 59 m off (an Uzi's trigger 40 m, an SMG's players' 58 m), his weapon
+    /// not known: the bot neither peeks nor steps in at him while the hit is remembered (before FT1 it peeked back or
+    /// stepped in: a rifleman did not outrange it by his kind).
     #[test]
-    fn outranged_by_a_hit_from_beyond_its_range_its_hide_does_not_peek_back() {
-        let (_, places) = rifle_at_46_m();
-        let (shares, hit_me, dropped, legs, hits) =
+    fn outranged_by_a_hit_from_beyond_its_reach_it_does_not_come_back() {
+        let (_, places) = rifle_beyond_reach();
+        let (shares, hit_me, _, legs, hits) =
             hit_from_afar(places, (WeaponKind::Rifle, None), &bare, &[hit_on(Pools::FULL, "front", 0.3)]);
         assert_eq!(hits, [0; 5], "his weapon not known: not weighed");
-        assert!(shares == [None] && hit_me > 0 && dropped == 1, "{shares:?} {hit_me} {dropped}");
+        assert!(shares == [None] && hit_me > 0, "{shares:?} {hit_me}");
         assert!(!comes_back(&legs), "{legs:?}");
     }
 
     /// [FT1] Bench trace, TDM map 1 seed 1, bot 12: an SPAS-12 rusher with buckshot hit an SMG bot from 45.3 m, past its
-    /// 40 m. By the game data a pellet keeps 70 % of its damage there, as a rifle's bullet does: the fall does not tell
-    /// them apart, the pellets do. One pellet is a tenth of his shot ([`CombatTuning::outranged_hit_share`] is a third):
-    /// a graze, and the bot comes back at him (it peeks back or steps in, as before FT1); so do three pellets (0.3). Four
-    /// of his ten pellets landed at the same 45.3 m (0.4 of his shot) are a blast that reaches: it outranges the bot, no
-    /// peek back, no step in. (His whole blast there takes more than the body's pool: a kill, nothing to hide.)
+    /// 40 m trigger. Players of an SMG land hits to 58 m ([`players_hit_reach_m`]): from 45.3 m his blast does not outrange
+    /// it, whatever share of it landed (four of ten pellets here, counted as a hit that reached), and it comes back at him
+    /// (it peeks back or steps in). From 59 m the share decides: by the game data a pellet keeps 70 % of its damage there,
+    /// as a rifle's bullet does, so the pellets tell a graze from a blast. One pellet is a tenth of his shot
+    /// ([`CombatTuning::outranged_hit_share`] is a third), and so are three (0.3) too few: it comes back at him. Four (0.4)
+    /// outrange it: no peek back, no step in. (His whole blast takes more than the body's pool: a kill, nothing to hide.)
     #[test]
-    fn outranged_by_a_shotgun_only_when_his_blast_lands_not_a_pellet() {
+    fn outranged_by_a_shotgun_only_past_its_reach_and_when_his_blast_lands() {
         let buck = EnemyShot::named("spas_12", "ammo_12mm_buck").expect("the SPAS-12 and its buckshot in the data");
         assert_eq!(buck.ammo.buck_shot, 10);
-        let (start, at) = (Vec3::new(24.0, 0.0, 30.0), Vec3::new(69.3, 0.0, 30.0));
-        let full = buck.full_on(45.3, 0.0);
-        for (pellets, outranged) in [(1, false), (3, false), (4, true)] {
+        let near = (Vec3::new(24.0, 0.0, 30.0), Vec3::new(69.3, 0.0, 30.0));
+        let far = BEYOND_REACH_M;
+        for (places, d, pellets, outranged) in [(near, 45.3, 4, false), (BEYOND_REACH, far, 1, false), (BEYOND_REACH, far, 3, false), (BEYOND_REACH, far, 4, true)] {
+            let full = buck.full_on(d, 0.0);
             let after = hit_on(Pools::FULL, "front", full * pellets as f32 / 10.0);
             assert!(after.lethal_share() > 0.0, "{pellets} pellets: {after:?}, the bot lives");
-            let (shares, hit_me, _, legs, hits) = hit_from_afar((start, at), (WeaponKind::Shotgun, Some(buck)), &bare, &[after]);
-            // Weighed, counted, by the body pool alone too (the front's), one shot of his heard, nothing kept.
-            let n = u32::from(outranged);
-            assert_eq!(hits, [1, n, n, 0, 0], "{pellets} pellets");
+            let (shares, hit_me, _, legs, hits) = hit_from_afar(places, (WeaponKind::Shotgun, Some(buck)), &bare, &[after]);
+            // Weighed and counted by its share (by the body pool alone too: the front's), one shot of his heard, nothing kept.
+            let n = u32::from(pellets >= 4);
+            assert_eq!(hits, [1, n, n, 0, 0], "{d} m, {pellets} pellets");
             let want = pellets as f32 / 10.0;
-            assert!(shares[0].is_some_and(|s| (s - want).abs() < 0.01), "{pellets} pellets: {shares:?}");
-            assert_eq!((hit_me > 0, !comes_back(&legs)), (outranged, outranged), "{pellets} pellets: {hit_me} thinks, {legs:?}");
+            assert!(shares[0].is_some_and(|s| (s - want).abs() < 0.01), "{d} m, {pellets} pellets: {shares:?}");
+            assert_eq!(
+                (hit_me > 0, !comes_back(&legs)),
+                (outranged, outranged),
+                "{d} m, {pellets} pellets: {hit_me} thinks, {legs:?}"
+            );
         }
     }
 
@@ -15394,14 +15485,14 @@ mod tests {
         assert!(hit_me > 0 && !comes_back(&legs), "a bolt from 62 m: {hit_me} thinks, {legs:?}");
     }
 
-    /// [FT1] A rifle's bullet from 46 m on a heavy and on an unarmoured bot: each lost what the bullet takes through its
+    /// [FT1] A rifle's bullet from past an SMG's reach on a heavy and on an unarmoured bot: each lost what the bullet takes through its
     /// own armour, and the share is the same, a whole shot, on both.
     #[test]
     fn a_rifle_hit_weighs_the_same_share_on_heavy_and_light_armour() {
-        let (rifle, places) = rifle_at_46_m();
+        let (rifle, places) = rifle_beyond_reach();
         let mut weighed = Vec::new();
         for armour in [0.0, heaviest_front()] {
-            let felt = rifle.full_on(46.0, armour);
+            let felt = rifle.full_on(BEYOND_REACH_M, armour);
             let after = hit_on(Pools::FULL, "front", felt);
             assert!(after.lethal_share() > 0.0, "armour {armour}: {felt}");
             let (shares, hit_me, _, legs, _) = hit_from_afar(places, (WeaponKind::Rifle, Some(rifle)), &|_| armour, &[after]);
@@ -15417,8 +15508,8 @@ mod tests {
     /// came back at him).
     #[test]
     fn a_rifle_hit_in_a_leg_or_the_head_weighs_a_whole_shot() {
-        let (rifle, places) = rifle_at_46_m();
-        let felt = rifle.full_on(46.0, 0.0);
+        let (rifle, places) = rifle_beyond_reach();
+        let felt = rifle.full_on(BEYOND_REACH_M, 0.0);
         for hit_box in ["right_hip", "right_foot", "brain", "right_forearm"] {
             let after = hit_on(Pools::FULL, hit_box, felt);
             assert!(after.body == 1.0 && after.lethal_share() > 0.0, "{hit_box}: {after:?}");
@@ -15434,8 +15525,8 @@ mod tests {
     /// first hit, with no peek back.
     #[test]
     fn a_torso_hit_then_a_leg_graze_keeps_the_torso_hits_share() {
-        let (rifle, places) = rifle_at_46_m();
-        let felt = rifle.full_on(46.0, 0.0);
+        let (rifle, places) = rifle_beyond_reach();
+        let felt = rifle.full_on(BEYOND_REACH_M, 0.0);
         let torso = hit_on(Pools::FULL, "front", felt);
         let leg = hit_on(torso, "right_hip", felt / 10.0);
         let (shares, hit_me, _, legs, hits) = hit_from_afar(places, (WeaponKind::Rifle, Some(rifle)), &bare, &[torso, leg]);
