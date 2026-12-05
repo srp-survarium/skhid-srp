@@ -79,6 +79,7 @@ pub mod link_time;
 pub mod live_grenades;
 pub mod live_zones;
 pub mod maps;
+pub mod maps_cache;
 pub mod motor;
 pub mod nav_drift;
 pub mod nav_log;

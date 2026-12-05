@@ -18,6 +18,11 @@
 //! anything a restart would build again fails the run (exit 1), as does a map whose build takes longer than
 //! `SRP_BUILD_MAPS_LIMIT_S` (default 3 h). The built dir must be empty or absent, so every file in it is this build's.
 //!
+//! [shared map cache] With `SRP_MAP_CACHE` set (`docs/notes/bot_map_cache.md`), every file the maps need is fetched from the
+//! cache's tiers first, checked (its claim's sha256, its header's kind and key), and only the files no tier has are built; the
+//! restart's read-back then checks them all as before. The files built here are stored in this machine's tiers, and in the
+//! shared ones with `SRP_MAP_CACHE_PUSH=on`. One line a file: `cache TAB <file> TAB fetched from tier <n> | stored | NOT stored`.
+//!
 //! `--files` builds nothing: for each project it prints `<project> TAB <grid file> TAB <sight file> TAB <tactics file>`,
 //! the names the server's store reads the map from in its built folder (`Maps::built_file_names`, the same keys, the
 //! same tuning). `release/release.sh` refuses a release whose offered maps lack one of them (owner-14 report row 1: a map
@@ -29,6 +34,7 @@ use std::time::Duration;
 
 use match_server::v026g::bot_maps;
 use match_server::v026g::bots::maps::{self, Made, Source};
+use match_server::v026g::bots::maps_cache;
 use match_server::v026g::bots::tuning::{LoadedTuning, Tuning};
 use survarium::v026g::game_data::{self, GAME_DATA_ENV};
 
@@ -155,6 +161,10 @@ fn run(dir: &Path, built: &Path, named: &[String]) -> Result<(), String> {
         return Err(format!("no .mapdata in {}", dir.display()));
     }
     let limit = limit()?;
+    let cache = map_cache::MapCache::from_env()?;
+    if let Some(cache) = &cache {
+        eprintln!("srp-build-maps: {}", cache.describe());
+    }
     println!(
         "{} maps from {} into {}; {} (hash {:08x}); each map's build may take {} s ({LIMIT_ENV})",
         projects.len(),
@@ -174,7 +184,7 @@ fn run(dir: &Path, built: &Path, named: &[String]) -> Result<(), String> {
         eprintln!("srp-build-maps: {project}: keys {grid} {sight} {tactics}");
     }
     drop(names);
-    let done = maps::prebuild(store, &projects, limit)?;
+    let (done, report) = maps_cache::prebuild_through_cache(store, &projects, limit, cache.as_ref(), &built_dir)?;
     for map in &done {
         let Made { grid, sight, tactics } = map.made;
         println!(
@@ -188,6 +198,15 @@ fn run(dir: &Path, built: &Path, named: &[String]) -> Result<(), String> {
             map.digests[1],
             map.digests[2]
         );
+    }
+    for (name, tier) in &report.fetched {
+        println!("cache\t{name}\tfetched from tier {tier}");
+    }
+    for name in &report.stored {
+        println!("cache\t{name}\tstored");
+    }
+    for name in &report.not_stored {
+        println!("cache\t{name}\tNOT stored (see the map cache lines above)");
     }
     let mut files: Vec<(String, u64)> = std::fs::read_dir(built)
         .map_err(|e| format!("{}: {e}", built.display()))?

@@ -33,6 +33,10 @@ use super::settings::bench_settings;
 /// The cache of this run (`SRP_BENCH_GRID_CACHE`), or none.
 struct Cache {
     dir: PathBuf,
+    /// [shared map cache] The shared cache of built maps (`SRP_MAP_CACHE`, `docs/notes/bot_map_cache.md`), or none: a file this
+    /// folder lacks is fetched from it (under `bench/<file name>`) before it is built, and a file built here is stored there;
+    /// a memo build pulls its world's segments first and pushes its new ones after.
+    shared: Option<map_cache::MapCache>,
 }
 
 fn cache() -> Option<&'static Cache> {
@@ -47,7 +51,12 @@ fn cache() -> Option<&'static Cache> {
                 mapdata::source::short(mapdata::source::SRC_GRID),
                 mapdata::source::short(mapdata::source::SRC_SIGHT)
             );
-            Some(Cache { dir })
+            let shared = map_cache::MapCache::from_vars(|name| bench_settings().var(name).ok())
+                .unwrap_or_else(|why| panic!("{why}"));
+            if let Some(shared) = &shared {
+                eprintln!("  grid cache: {}", shared.describe());
+            }
+            Some(Cache { dir, shared })
         })
         .as_ref()
 }
@@ -80,6 +89,8 @@ fn memo_mode() -> Mode {
 #[derive(Clone, Copy, Debug)]
 enum Made {
     Read,
+    /// [shared map cache] From the shared cache, then read here.
+    Fetched,
     Built,
 }
 
@@ -128,14 +139,45 @@ pub(crate) fn world(
         Mode::Off | Mode::WriteOnly => "bench-grid",
         Mode::Use | Mode::Verify { .. } => "bench-grid-memo",
     };
+    // [shared map cache] How the grid is made, in its claim when stored in the shared cache.
+    let grid_made_as = match memo_mode {
+        Mode::Off => "full".to_owned(),
+        Mode::WriteOnly => "full (memo write-only)".to_owned(),
+        Mode::Use => "memo-use".to_owned(),
+        Mode::Verify { per_million } => format!("memo-verify={per_million}/1000000"),
+    };
     let (grid, grid_made) = cache.read_or_build(
         format!("{named}-{}-{grid_key:016x}.bin", mapdata::source::short(mapdata::source::SRC_GRID)),
+        &grid_made_as,
         |path| WalkGrid::read(path, grid_key, body),
         || {
             let global = World::memo_global(&map, &walker, map_file, cell, body, links);
-            let memo_dir = cache.dir.join("memo").join(mapdata::source::short(global));
-            let mut memo = Memo::new(memo_mode, memo_dir, global);
+            let world = mapdata::source::short(global);
+            let memo_dir = cache.dir.join("memo").join(&world);
+            // [shared map cache] A build that reads the memo first takes the segments other machines stored for this world.
+            if let (Some(shared), Mode::Use | Mode::Verify { .. }) = (&cache.shared, memo_mode) {
+                match shared.pull_memo(&world, &memo_dir) {
+                    Ok(sync) => eprintln!(
+                        "  grid cache: memo world {world}: {} segments here, {} fetched ({} MB)",
+                        sync.local,
+                        sync.moved,
+                        sync.bytes >> 20
+                    ),
+                    Err(why) => eprintln!("  grid cache: memo world {world} not pulled: {why}"),
+                }
+            }
+            let mut memo = Memo::new(memo_mode, memo_dir.clone(), global);
             let (grid, stats) = World::map_grid_memo(&map, &walker, cell, body, links, &mut memo);
+            if let (Some(shared), true) = (&cache.shared, memo_mode != Mode::Off) {
+                match shared.push_memo(&world, &memo_dir) {
+                    Ok(sync) => eprintln!(
+                        "  grid cache: memo world {world}: {} segments stored in the shared cache ({} MB)",
+                        sync.moved,
+                        sync.bytes >> 20
+                    ),
+                    Err(why) => eprintln!("  grid cache: memo world {world} not pushed: {why}"),
+                }
+            }
             if memo_mode != Mode::Off {
                 eprintln!("  grid cache: memo {memo_mode:?} in {}", cache.dir.join("memo").join(mapdata::source::short(global)).display());
                 for line in memo.table().lines() {
@@ -238,6 +280,7 @@ pub(crate) fn world(
     let sight_key = bullet.key();
     let (sight, sight_made) = cache.read_or_build(
         format!("bench-sight-{}-{sight_key:016x}.bin", mapdata::source::short(mapdata::source::SRC_SIGHT)),
+        "full",
         |path| RayTree::read(path, sight_key),
         || bullet.build_tree(),
         |sight, path| sight.write(path, sight_key),
@@ -247,6 +290,11 @@ pub(crate) fn world(
     eprintln!(
         "  grid cache: grid {grid_made:?} {grid_s:.2} s (key {grid_key:016x}), its tables {extras_s:.2} s, sight tree {sight_made:?} {sight_s:.2} s (key {sight_key:016x})"
     );
+    if let Some(shared) = &cache.shared
+        && let Err(why) = shared.record_uses()
+    {
+        eprintln!("  grid cache: the shared cache's use list not stored: {why}");
+    }
     World::assemble(map, grid.into(), sight.into())
 }
 
@@ -254,9 +302,12 @@ impl Cache {
     /// The part in `file_name` if it reads back, else built by `build` and written there (to a name of its own, renamed in). On a
     /// miss the run holds the key's lock file (`<file_name>.lock`, the system's lock, let go when the run ends however it ends)
     /// and looks again: the jobs of one map started together build it once, the others read what it wrote.
+    /// [shared map cache] Under the lock, a miss is fetched from the shared cache first (`bench/<file_name>`); a part built here
+    /// is stored there, its claim saying `made_as`.
     fn read_or_build<T>(
         &self,
         file_name: String,
+        made_as: &str,
         read: impl Fn(&Path) -> Result<T, mapdata::Error>,
         build: impl FnOnce() -> T,
         write: impl FnOnce(&T, &Path) -> Result<(), mapdata::Error>,
@@ -293,6 +344,19 @@ impl Cache {
                 lock_path.display()
             ),
         }
+        let shared_path = format!("bench/{file_name}");
+        if let Some(shared) = &self.shared {
+            match shared.fetch(&shared_path, &path) {
+                Ok(map_cache::Fetched::Hit { tier }) => {
+                    if let Some(value) = read_back() {
+                        eprintln!("  grid cache: {file_name} fetched from the shared cache's tier {tier}");
+                        return (value, Made::Fetched);
+                    }
+                }
+                Ok(map_cache::Fetched::Miss) => {}
+                Err(why) => eprintln!("  grid cache: {file_name} not fetched: {why}"),
+            }
+        }
         let value = build();
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -310,9 +374,21 @@ impl Cache {
             .and_then(|()| {
                 std::fs::rename(&own, &path).map_err(|e| format!("{}: {e}", path.display()))
             });
-        if let Err(why) = written {
-            let _ = std::fs::remove_file(&own);
-            eprintln!("  grid cache: ERROR: {file_name} not written: {why}; this run built it");
+        match written {
+            Err(why) => {
+                let _ = std::fs::remove_file(&own);
+                eprintln!("  grid cache: ERROR: {file_name} not written: {why}; this run built it");
+            }
+            Ok(()) => {
+                if let Some(shared) = &self.shared {
+                    let grid_src = mapdata::source::short(mapdata::source::SRC_GRID);
+                    let sight_src = mapdata::source::short(mapdata::source::SRC_SIGHT);
+                    let notes = [("made", made_as), ("grid_src", &grid_src), ("sight_src", &sight_src), ("tool", "bench")];
+                    if let Err(why) = shared.store(&shared_path, &path, &notes) {
+                        eprintln!("  grid cache: {file_name} not stored in the shared cache: {why}");
+                    }
+                }
+            }
         }
         (value, Made::Built)
     }
@@ -334,9 +410,10 @@ mod tests {
     #[test]
     fn read_or_build_does_not_rename_when_read_back_refuses() {
         let dir = temp_dir("refuse");
-        let cache = Cache { dir: dir.clone() };
+        let cache = Cache { dir: dir.clone(), shared: None };
         let (val, made) = cache.read_or_build(
             "bad.bin".to_owned(),
+            "full",
             |_| Err(mapdata::Error("bad off-mesh links".to_owned())),
             || 42u32,
             |_, p| std::fs::write(p, b"corrupt").map_err(|e| mapdata::Error(e.to_string())),
@@ -356,9 +433,10 @@ mod tests {
     #[test]
     fn read_or_build_renames_after_clean_read_back() {
         let dir = temp_dir("ok");
-        let cache = Cache { dir: dir.clone() };
+        let cache = Cache { dir: dir.clone(), shared: None };
         let (val, made) = cache.read_or_build(
             "good.bin".to_owned(),
+            "full",
             |p| {
                 let s = std::fs::read_to_string(p).map_err(|e| mapdata::Error(e.to_string()))?;
                 s.parse::<u32>().map_err(|e| mapdata::Error(e.to_string()))
@@ -371,6 +449,7 @@ mod tests {
         assert!(dir.join("good.bin").is_file());
         let (val2, made2) = cache.read_or_build(
             "good.bin".to_owned(),
+            "full",
             |p| {
                 let s = std::fs::read_to_string(p).map_err(|e| mapdata::Error(e.to_string()))?;
                 s.parse::<u32>().map_err(|e| mapdata::Error(e.to_string()))
@@ -381,5 +460,41 @@ mod tests {
         assert_eq!(val2, 7);
         assert!(matches!(made2, Made::Read));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// [shared map cache] Two benches' folders sharing one cache: what the first builds, the second fetches and reads, building
+    /// nothing; its claim says how the first made it.
+    #[test]
+    fn a_second_bench_fetches_what_the_first_built_from_the_shared_cache() {
+        let (dir_a, dir_b, shared) = (temp_dir("bench-a"), temp_dir("bench-b"), temp_dir("bench-shared"));
+        let tier = |push: bool| {
+            map_cache::MapCache::new(
+                vec![map_cache::Tier {
+                    backend: Box::new(map_cache::local::Dir::new(shared.clone())),
+                    role: map_cache::Role::Shared,
+                }],
+                push,
+                "bench",
+            )
+        };
+        let key = 0x0123_4567_89ab_cdef_u64;
+        let name = format!("bench-grid-memo-0000000000000001-{key:016x}.bin");
+        let read = |p: &Path| mapdata::built::read(p, mapdata::built::GRID_MAGIC, key, |input| input.u64(), |v| *v);
+        let write = |v: &u64, p: &Path| mapdata::built::write(p, mapdata::built::GRID_MAGIC, key, *v, |out| out.u64(*v));
+        let a = Cache { dir: dir_a.clone(), shared: Some(tier(true)) };
+        let (value, made) = a.read_or_build(name.clone(), "memo-use", read, || 99u64, write);
+        assert_eq!(value, 99);
+        assert!(matches!(made, Made::Built));
+        let claim = std::fs::read_to_string(shared.join(format!("bench/{name}.sha256"))).unwrap();
+        assert!(claim.contains("made=memo-use") && claim.contains("tool=bench"), "{claim}");
+
+        let b = Cache { dir: dir_b.clone(), shared: Some(tier(false)) };
+        let (value, made) = b.read_or_build(name.clone(), "memo-use", read, || panic!("fetched, not built"), |_, _| panic!("not written"));
+        assert_eq!(value, 99);
+        assert!(matches!(made, Made::Fetched));
+        assert_eq!(std::fs::read(dir_b.join(&name)).unwrap(), std::fs::read(dir_a.join(&name)).unwrap());
+        for dir in [dir_a, dir_b, shared] {
+            let _ = std::fs::remove_dir_all(dir);
+        }
     }
 }
