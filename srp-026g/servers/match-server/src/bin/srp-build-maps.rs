@@ -56,8 +56,9 @@
 //! every other byte as it was (`bots::maps::relabel_built`); one whose name did not is linked. All of it goes to
 //! `<built dir>.relabel-staging` first, where a server store that builds nothing (`AtLoad::Refuse`) reads every map back,
 //! each part checked by its key and its own digest; only then are the files moved to the built dir
-//! (`bots::maps::relabel_checked`). A damaged or stale file stops the run with the built dir empty. A run that ends well
-//! leaves a folder the server reads as the earlier one. The built dir must be empty or absent.
+//! (`bots::maps::relabel_checked`). A damaged file (its bytes do not give its stored digest) or one whose header key is not
+//! its old name's stops the run with the built dir empty. A run that ends well leaves a folder the server reads as the
+//! earlier one. The built dir must be empty or absent.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;

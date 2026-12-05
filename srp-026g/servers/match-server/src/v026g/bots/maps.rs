@@ -1492,7 +1492,7 @@ pub struct Relabelled {
 /// every file reads back: each map is relabelled into `<into>.relabel-staging` (new, or empty), a server store over it from
 /// `store` (one that builds nothing, [`AtLoad::Refuse`]) reads every map ([`read_back`]: each part by its key and its own
 /// digest, index by index), and only then are the files moved to `into` (new, or empty) and the staging folder removed. A
-/// file whose header holds another key than its old name says, or whose digest check fails (a damaged or stale file), stops
+/// file whose header holds another key than its old name says, or whose bytes do not give its own stored digest (a damaged file), stops
 /// the run with `into` as it was and the staging folder left for a look. Each map's outcome and digests.
 pub fn relabel_checked(
     maps: &[RelabelMap],
