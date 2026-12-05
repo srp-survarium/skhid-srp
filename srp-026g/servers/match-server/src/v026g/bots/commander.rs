@@ -463,7 +463,18 @@ fn threat_tick(
         if tuning.traps.camper_job.is_some() || !state.knowledge.camper_traps.is_empty() {
             let sources: Vec<threat::HeldLine> =
                 held.iter().filter(|l| threat.jobs.iter().any(|j| j.spot == l.id)).chain(&battery_lines).cloned().collect();
-            traps::camper_tick(bots, &mut state.knowledge, view, tactics, &tuning.traps, team, &sources, now, notes);
+            traps::camper_tick(
+                bots,
+                &mut state.knowledge,
+                view,
+                tactics,
+                &tuning.traps,
+                team,
+                &sources,
+                now,
+                tuning.think.commander_ms,
+                notes,
+            );
         }
         if let Some(rules) = breach_rules {
             let side = bots.iter().flatten().find(|b| b.team == team).and_then(|b| b.side);

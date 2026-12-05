@@ -967,6 +967,7 @@ pub(super) fn camper_tick(
     team: u8,
     sources: &[super::threat::HeldLine],
     now: u32,
+    commander_ms: u32,
     notes: &mut Vec<super::Note>,
 ) {
     use super::know::{CamperHold, CamperTrap, CamperTrapKind, CamperTrapState, SeenRefusals};
@@ -1145,7 +1146,7 @@ pub(super) fn camper_tick(
     let asking = sources.iter().filter(|line| asks(line)).count();
     let (share, turns) = super::tactics::way_in_share(asking);
     // Whose turn: the asking places in order from one that moves on a place each pass.
-    let first = usize::try_from(now / 500).unwrap_or(0) % asking.max(1);
+    let first = usize::try_from(now / commander_ms.max(1)).unwrap_or(0) % asking.max(1);
     let mut rank = 0;
     let mut wanted = Vec::new();
     for line in sources {
@@ -6893,7 +6894,7 @@ mod tests {
         let mut k = TeamKnowledge::default();
         let mut notes = Vec::new();
         let tick = |k: &mut TeamKnowledge, t: &TrapTuning, view: &crate::v026g::bots::view::MatchView, sources: &[HeldLine], now: u32, notes: &mut Vec<super::super::Note>| {
-            camper_tick(&[], k, view, &tactics, t, 0, sources, now, notes)
+            camper_tick(&[], k, view, &tactics, t, 0, sources, now, 500, notes)
         };
         tick(&mut k, &t, &s.view, &[line.clone(), battery.clone()], 1_000, &mut notes);
         let point = *k.camper_traps.iter().find(|c| c.spot == 7).expect("the job's way in");
@@ -6967,19 +6968,19 @@ mod tests {
             seen: SeenRefusals::default(),
         });
         let mut notes = Vec::new();
-        camper_tick(&bots, &mut k, &s.view, &s.tactics, &t, 0, std::slice::from_ref(&line), 1_000 + LEFT_PLAY_GRACE_MS, &mut notes);
+        camper_tick(&bots, &mut k, &s.view, &s.tactics, &t, 0, std::slice::from_ref(&line), 1_000 + LEFT_PLAY_GRACE_MS, 500, &mut notes);
         assert!(matches!(k.camper_traps[0].state, CamperTrapState::Sent { .. }), "within its first thinks");
-        camper_tick(&bots, &mut k, &s.view, &s.tactics, &t, 0, std::slice::from_ref(&line), 1_001 + LEFT_PLAY_GRACE_MS, &mut notes);
+        camper_tick(&bots, &mut k, &s.view, &s.tactics, &t, 0, std::slice::from_ref(&line), 1_001 + LEFT_PLAY_GRACE_MS, 500, &mut notes);
         assert_eq!(k.camper_traps[0].state, CamperTrapState::Open);
         assert!(notes.iter().any(|n| n.text.contains("it left the job's play")), "{notes:?}");
         // [bot traps T1] Sent again; its place no longer held: let go (no point sent to it, its play ends), the point kept open
         // and sent to nobody.
         k.camper_traps[0].state = CamperTrapState::Sent { placer: 0, since: 2_000, placed_before: 0 };
-        camper_tick(&bots, &mut k, &s.view, &s.tactics, &t, 0, &[], 2_100, &mut notes);
+        camper_tick(&bots, &mut k, &s.view, &s.tactics, &t, 0, &[], 2_100, 500, &mut notes);
         assert_eq!(k.camper_traps[0].state, CamperTrapState::Open, "let go at the hold's end");
         assert!(camper_point(&k, 0).is_none());
         assert!(notes.iter().any(|n| n.text.contains("bot 0 is let go")), "{notes:?}");
-        camper_tick(&bots, &mut k, &s.view, &s.tactics, &t, 0, &[], 2_200, &mut notes);
+        camper_tick(&bots, &mut k, &s.view, &s.tactics, &t, 0, &[], 2_200, 500, &mut notes);
         assert_eq!(k.camper_traps[0].state, CamperTrapState::Open, "no bot is sent to a kept point");
     }
 
