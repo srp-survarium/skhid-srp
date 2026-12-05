@@ -2905,16 +2905,26 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                                 return Step::Failed("no way to it");
                             }
                         };
-                        let entry = cx.tactics.world.grid.position(plan.way[0]);
-                        if cx.me.feet.distance_xz(entry) <= num("reach_m") && (cx.me.feet.y - entry.y).abs() < 1.5 {
-                            *state = State::ZoneTake(super::zone_take::Take::begin(cx, at, plan));
-                            return step(state, target, cx, rng);
+                        let grid = &cx.tactics.world.grid;
+                        let entry = grid.position(plan.way[0]);
+                        // [OB2 pit entry] Near the entry: begun only where the take's straight first step is walked, or where the
+                        // walk to the entry ends (`zone_take::fetch_begins`); else walked on to the entry, and why written.
+                        if super::zone_take::fetch_near(grid, cx.me.feet, entry, num("reach_m")) {
+                            match super::zone_take::fetch_begins(grid, cx.me.feet, &plan.way, num("reach_m")) {
+                                Ok(how) => {
+                                    super::zone_take::begun_by(cx, at, plan.way[0], how);
+                                    *state = State::ZoneTake(super::zone_take::Take::begin(cx, at, plan));
+                                    return step(state, target, cx, rng);
+                                }
+                                Err(why) => super::zone_take::not_begun(cx, at, plan.way[0], why),
+                            }
                         }
                         if !cx.can_go(entry) {
                             super::zone_take::fetch_ended(cx, at, "no way to the entry (Ctx::can_go)");
                             return Step::Failed("no way to it");
                         }
-                        return Step::Continue(Intent::to(entry, cx.pace_toward(entry)).within(0.0));
+                        // [OB2 pit entry] Beside the entry and not begun: walked on to its own floor (`zone_take::fetch_intent`).
+                        return Step::Continue(super::zone_take::fetch_intent(grid, cx.me.feet, entry, cx.pace_toward(entry), num("reach_m")));
                     }
                     None => return Step::Failed("no way to it"),
                 }

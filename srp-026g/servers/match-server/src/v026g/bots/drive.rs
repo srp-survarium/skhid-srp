@@ -1955,8 +1955,11 @@ fn drive_tick_inner(
         log::debug!("bot {} keeping pinned throw aim during EscapeWhy::Grenade", bot.place);
     }
     let aim = resolved.aim;
-    // A rest point on a lip is moved inward: the walk ends with the centre on the floor.
+    // A rest point on a lip is moved inward: the walk ends with the centre on the floor. [OB2 pit entry] Not an exact spot a
+    // play walks on to (`Intent::exact_arrive_m`: collect's fetch of a zone take's entry, whose take starts there): moved, the
+    // walk would end where the play's test of its spot never holds.
     if reacts
+        && intent.exact_arrive_m.is_none()
         && let Go::To { at, within_m } = intent.go
         && let Some(shifted) = path::off_lip(&tactics.world.grid, at)
     {
