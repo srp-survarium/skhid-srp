@@ -315,6 +315,40 @@ release/bot-data add --replace <folder> <path>...  # a newly benched file with o
 release/bot-data list
 ```
 
+**The built maps: when a rebuild is needed, what is kept.** A built file is
+named by its key, and the server reads no other name:
+
+- the grid's: mapdata's `SRC_GRID` (the builder's source digest), the map file,
+  the server tuning's grid body, and a **fixed** fastest bot
+  (`GRID_FASTEST_LEVEL` 1.11, `bots/tuning/grid.rs`);
+- the sight tree's: `SIGHT_ALGO`, the map's bullet triangles and armor;
+- the tactics': `TACTICS_ALGO`, the map file, the grid key, the hazard defaults.
+
+**No key reads the server data**, so a content patch moves none (revision 84's
+did, when the grids flew the data's fastest kit). `srp-build-maps` still checks
+that kit (`bot_skills::fastest_bot_movement_level`) against the band 1.00-1.20:
+outside it, its start line and release.sh's step 2 say `WARNING ... fastest bot
+movement level ... OUTSIDE the band`. The files stay right; the grids' fastest
+flight then stands for a speed no bot has, and a new constant is a full rebuild,
+a decision of its own. `SRC_GRID`'s outside part is the pinned toolchain (the
+`rust-bin` line of `srp-026g/flake.nix`), the workspace's `[workspace.package]`
+and `[profile*]` sections, the `--cfg` flags, and the `Cargo.lock` entries of the
+crates a reached item names (for the grid: none): a lock-file or dev-shell
+change moves no file.
+
+`release/build-bot-maps` starts from the previous build: each name this build
+asks for that `$SKHID_BOT_DATA/mapdata/built` holds is taken (a hard link, as
+`SRP_BUILD_MAPS_REUSE`; set it empty to build every file), read back and
+checked by its digest like any built file; only the missing names are built,
+and a file that does not read back is built again with a WARNING. So a
+tactics-only change builds the 16 tactics (minutes), a sight-only one the 16
+trees (seconds each), one new map file that map's three, and a grid rule, the
+grid body or `SRC_GRID` the 16 grids and tactics (hours). Names no offered map
+asks for are not taken and leave the list; the old folder is moved aside
+(`mapdata/built.<UTC stamp>`), never deleted. Its log ends with `reuse: <n>
+file(s) taken and read back, <n> built (missing ...), <n> refused and built
+again`.
+
 **Routes caveat:** on `main`, srp reads a routes table only when `SRP_BOT_ROUTES`
 names one (`driven.rs`); there is no default file and it takes format 1 only,
 while `routes-3d.json` is format 2. So `mapdata/bot-routes.json` is put in the

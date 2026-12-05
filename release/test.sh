@@ -140,6 +140,11 @@ for project in "$@"; do
         printf '%s\n' "$project"
     fi
 done
+# With $TEST_DIR/fastest-outside: the server data's fastest bot is outside the
+# grids' band, a WARNING in the start log (bots/tuning/grid.rs).
+if [[ -e $TEST_DIR/fastest-outside ]]; then
+    echo "srp-build-maps --files: WARNING: fastest bot movement level 0.9000 (the game data's; the grids fly a fixed 1.11, band 1.00-1.20, in no key): OUTSIDE the band: the grids' fastest-kit flight no longer stands for the fastest bot's speed; a new GRID_FASTEST_LEVEL renames every file" >&2
+fi
 EOF
 chmod +x "$T/bin/srp-build-maps"
 export SRP_BUILD_MAPS_BIN=$T/bin/srp-build-maps
@@ -956,6 +961,19 @@ EOF
 # Each requires the patches of the list (patch_3, patch_12), as a release's
 # exe does (release 13's stand-in build makes its own require 13 too).
 for revision in $(seq 2 20); do python3 "$T/requiring.py" "$T/work/r$revision.zip" 3 12; done
+# lib.sh's fastest_band_warning: the WARNING of srp-build-maps' start line
+# repeated, nothing when the fastest bot is inside the band.
+cat >"$T/band-in.log" <<'EOF'
+srp-build-maps --files: game data: x; fastest bot movement level 1.1060 (the game data's; the grids fly a fixed 1.11, band 1.00-1.20, in no key); walk cap the grids fly 4.1181 m/s (rim jumps on)
+EOF
+cat >"$T/band-out.log" <<'EOF'
+srp-build-maps --files: game data: x; WARNING: fastest bot movement level 1.2500 (the game data's; the grids fly a fixed 1.11, band 1.00-1.20, in no key): OUTSIDE the band: the grids' fastest-kit flight no longer stands for the fastest bot's speed; a new GRID_FASTEST_LEVEL renames every file; walk cap the grids fly 4.1181 m/s (rim jumps on)
+EOF
+band_of() { bash -c ". $(printf '%q' "$here/lib.sh") && fastest_band_warning $(printf '%q' "$1")" 2>&1; }
+check "lib: fastest_band_warning: inside the band, nothing" test -z "$(band_of "$T/band-in.log")"
+check "lib: fastest_band_warning: outside, the WARNING" has "$(band_of "$T/band-out.log")" \
+    "WARNING  the server data's fastest bot movement level 1.2500 .*OUTSIDE the band: the grids' fastest-kit flight no longer stands for the fastest bot's speed\$"
+
 # The required patches: lib.sh's exe_required_patches and list_numbers.
 lib_eval() { bash -c ". $(printf '%q' "$here/lib.sh") && $1" 2>&1; }
 # What the exe of the ZIP <zip> requires, or `fails: <what it said>`.
@@ -1368,6 +1386,7 @@ ln -sf "$T/live/download/Survarium-0.26g-srp-files.zip" "$T/site/download"
 echo '{"online":0,"registered":3,"matches":0,"queued":0}' >"$T/site/api/stats"
 touch "$T/state/admin.log"
 : >"$T/outputs"
+touch "$T/fastest-outside" # this release's step 2 repeats the WARNING (below)
 run() { # release.sh <args...> with no terminal or further input
     : >"$T/log"
     : >"$T/args.run"
@@ -1481,9 +1500,79 @@ expect_refused "release: bot-data.sh run again on a folder with its log refuses,
 check "release: ... the log still says what the first run did" test "$(wc -l <"$(folder 12 a)/bot-data.log")" = 2
 check "release: checks the offered maps' built files (srp-build-maps --files)" has "$out" "the built maps: every offered map's grid, sight tree and tactics are listed"
 check "release: ... for the list's map" grep -q -- "--files $T/bot-data/mapdata level_t/day_2" "$T/build-maps.args"
-check "release: ... with the server data step 2 built (SRP_GAME_DATA: the keys hold its fastest bot)" \
+check "release: ... with the server data step 2 built (SRP_GAME_DATA: its fastest bot's band check; no key reads it)" \
     grep -q -- "--files $T/bot-data/mapdata level_t/day_2 SRP_GAME_DATA=.*/server-game-data.db\$" "$T/build-maps.args"
 check "release: ... its walk cap in the log" has "$out" "the built maps: every offered map's .*; srp-build-maps --files: game data: .*server-game-data.db; walk cap the grids fly"
+check "release: ... the server data's fastest bot outside the grids' band: a WARNING in step 2" has "$out" \
+    "WARNING  the server data's fastest bot movement level 0.9000 .*OUTSIDE the band: the grids' fastest-kit flight"
+rm "$T/fastest-outside"
+# release/build-bot-maps starts from the previous build's files
+# (SRP_BUILD_MAPS_REUSE, "What is reused" in its header). A stand-in
+# srp-build-maps names each map's three files by its map file's bytes (a
+# key), takes those SRP_BUILD_MAPS_REUSE holds as srp-build-maps does (its
+# own test: bots::maps a_prebuild_reuses_present_files_builds_missing_ones_
+# and_refuses_a_stale_one) and "builds" the rest; its environment a line of
+# $TEST_DIR/reuse.args. A folder, a list and a release.env of their own.
+cat >"$T/bin/srp-build-maps-reuse" <<'EOF'
+#!/usr/bin/env bash
+printf 'SRP_BUILD_MAPS_REUSE=%s\n' "${SRP_BUILD_MAPS_REUSE-unset}" >>"$TEST_DIR/reuse.args"
+maps=$1 built=$2
+shift 2
+taken=0 made=0
+for project in "$@"; do
+    key=$(sha256sum <"$maps/${project/\//_}.mapdata" | cut -c1-16)
+    for name in "grid-$key.bin" "sight-$key.bin" "tactics-$key.bin"; do
+        if [[ -n ${SRP_BUILD_MAPS_REUSE:-} && -f $SRP_BUILD_MAPS_REUSE/$name ]]; then
+            ln "$SRP_BUILD_MAPS_REUSE/$name" "$built/$name"
+            taken=$((taken + 1))
+        else
+            printf '%s built\n' "$name" >"$built/$name"
+            made=$((made + 1))
+        fi
+    done
+done
+echo "reuse: $taken file(s) taken and read back, $made built (missing from ${SRP_BUILD_MAPS_REUSE:-none}), 0 refused and built again"
+EOF
+chmod +x "$T/bin/srp-build-maps-reuse"
+mkdir -p "$T/rb-data/mapdata"
+echo 'map a' >"$T/rb-data/mapdata/level_08_day_2.mapdata"
+echo 'map b' >"$T/rb-data/mapdata/level_08_day_4.mapdata"
+grep '^#' "$here/bot-data.tsv" >"$T/rb-list.tsv"
+rb_env=$T/rb-release.env
+sed "s|^SKHID_BOT_DATA_LIST=.*|SKHID_BOT_DATA_LIST=$T/rb-list.tsv|" "$T/release.env" >"$rb_env"
+rb_list() { SKHID_RELEASE_ENV=$rb_env SKHID_BOT_DATA_LIST=$T/rb-list.tsv "$here/bot-data" "$@" 2>&1; }
+out=$(rb_list add "$T/rb-data" mapdata/level_08_day_2.mapdata mapdata/level_08_day_4.mapdata) || fail "bot-data add: $out"
+echo 'server data' >"$T/rb-game.db"
+rb_build() {
+    SKHID_RELEASE_ENV=$rb_env SKHID_BOT_DATA_LIST=$T/rb-list.tsv SRP_GAME_DATA=$T/rb-game.db SRP_BUILD_MAPS_BIN=$T/bin/srp-build-maps-reuse \
+        "$here/build-bot-maps" "$T/rb-data" 2>&1
+}
+rb_built_rows() { awk -F '\t' '$1 ~ /^mapdata\/built\// {print $1}' "$T/rb-list.tsv" | sort; }
+out=$(rb_build) || fail "build-bot-maps (no previous build): $out"
+check "build-bot-maps: no mapdata/built: nothing to reuse" test "$(tail -n 1 "$T/reuse.args")" = "SRP_BUILD_MAPS_REUSE=unset"
+check "build-bot-maps: ... says so" has "$out" "no previous build to reuse"
+check "build-bot-maps: ... every file built" has "$out" "reuse: 0 file(s) taken and read back, 6 built"
+check "build-bot-maps: ... the 6 listed" test "$(rb_built_rows | wc -l)" = 6
+first=$(rb_built_rows)
+# An old key's file beside them (not asked for), and map b's file changed.
+echo 'an old key' >"$T/rb-data/mapdata/built/grid-0000000000000000.bin"
+echo 'map b, rev 2' >"$T/rb-data/mapdata/level_08_day_4.mapdata"
+out=$(rb_list add --replace "$T/rb-data" mapdata/level_08_day_4.mapdata) || fail "bot-data add --replace: $out"
+sleep 1 # the second moves the first's mapdata/built aside, by the second
+out=$(rb_build) || fail "build-bot-maps (reuse): $out"
+check "build-bot-maps: reuses the previous mapdata/built" test "$(tail -n 1 "$T/reuse.args")" = "SRP_BUILD_MAPS_REUSE=$T/rb-data/mapdata/built"
+check "build-bot-maps: ... says so" has "$out" "reusing the files of $T/rb-data/mapdata/built whose names this build asks for"
+check "build-bot-maps: ... map a's 3 taken, map b's 3 built (its key moved)" has "$out" "reuse: 3 file(s) taken and read back, 3 built"
+check "build-bot-maps: ... the new folder holds the 6 asked names, not the old key's file" \
+    test "$(ls "$T/rb-data/mapdata/built" | sort | sed 's|^|mapdata/built/|')" = "$(rb_built_rows)"
+check "build-bot-maps: ... the list keeps map a's rows, drops map b's old ones" \
+    test "$(comm -12 <(printf '%s\n' "$first") <(rb_built_rows) | wc -l)" = 3
+aside=$(find "$T/rb-data/mapdata" -maxdepth 1 -name 'built.2*' | head -n 1)
+check "build-bot-maps: ... the previous folder moved aside whole (nothing deleted)" test "$(ls "$aside" | wc -l)" = 7
+sleep 1
+out=$(SRP_BUILD_MAPS_REUSE='' rb_build) || fail "build-bot-maps SRP_BUILD_MAPS_REUSE='': $out"
+check "build-bot-maps: SRP_BUILD_MAPS_REUSE empty: every file built" has "$out" "reuse: 0 file(s) taken and read back, 6 built"
+check "build-bot-maps: ... passed on empty" test "$(tail -n 1 "$T/reuse.args")" = "SRP_BUILD_MAPS_REUSE="
 check "release: the maintenance ended with the restart" test ! -e "$T/state/maint"
 check "release: took the lock on the jump host" grep -q "^ssh jump mkdir $T/lock" "$T/args"
 check "release: ... and freed it" test ! -e "$T/lock"

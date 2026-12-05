@@ -1173,6 +1173,68 @@ pub fn prebuild(store: impl Fn() -> Arc<Maps>, projects: &[String], limit: std::
     Ok(done)
 }
 
+/// [grid-key-inputs] The files a pre-build takes from the previous build's folder ([`reuse_built`]): the names it put in the
+/// new folder, and the names asked for that the previous folder lacks (the ones the pre-build builds).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Reused {
+    pub taken: std::collections::BTreeSet<String>,
+    pub missing: Vec<String>,
+}
+
+/// [grid-key-inputs] Puts into `into` (the pre-build's new folder) each of `names` (the keys' file names of the offered maps,
+/// [`Maps::built_file_names`]) that `from` (the previous build's folder) holds: a hard link, else a copy. A built file's name is
+/// its key, so a name both builds ask for is the file this build would make; the pre-build reads it like the server, checks it
+/// index by index and by its digest, and builds a file that fails again: written by a rename ([`mapdata::built`]), so the
+/// previous folder's file is never written over. A name no offered map asks for is not taken: it stays in `from` alone.
+pub fn reuse_built(from: &Path, into: &Path, names: &[String]) -> Result<Reused, String> {
+    let mut reused = Reused::default();
+    for name in names {
+        if reused.taken.contains(name) || reused.missing.contains(name) {
+            continue;
+        }
+        let (source, target) = (from.join(name), into.join(name));
+        if !source.is_file() {
+            reused.missing.push(name.clone());
+            continue;
+        }
+        if std::fs::hard_link(&source, &target).is_err() {
+            std::fs::copy(&source, &target).map_err(|e| format!("{} -> {}: {e}", source.display(), target.display()))?;
+        }
+        reused.taken.insert(name.clone());
+    }
+    Ok(reused)
+}
+
+/// [grid-key-inputs] What a pre-build ([`prebuild`]) did with each file name of its maps (`names`: each project's
+/// [`Maps::built_file_names`]), given what [`reuse_built`] took: read back as the previous build left it, built because it was
+/// missing, or taken but refused by the read (stale: another build's bytes under the name) and so built again.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ReuseCount {
+    pub read: usize,
+    pub built: usize,
+    pub refused: Vec<String>,
+}
+
+impl ReuseCount {
+    pub fn of(done: &[Prebuilt], names: &HashMap<String, [String; 3]>, reused: &Reused) -> Self {
+        // A name's part, by the project that made it first; a part another project of the geometry shares counts once.
+        let mut built_names = std::collections::BTreeSet::new();
+        let mut read_names = std::collections::BTreeSet::new();
+        for map in done {
+            let Some(files) = names.get(&map.project) else { continue };
+            for (source, name) in [map.made.grid, map.made.sight, map.made.tactics].into_iter().zip(files) {
+                match source {
+                    Source::Built => built_names.insert(name.clone()),
+                    Source::Read => read_names.insert(name.clone()),
+                    Source::Shared => false,
+                };
+            }
+        }
+        let refused: Vec<String> = built_names.iter().filter(|n| reused.taken.contains(*n)).cloned().collect();
+        Self { read: read_names.difference(&built_names).count(), built: built_names.len() - refused.len(), refused }
+    }
+}
+
 /// Bytes a built world holds: the grid, the sight tree and what is left of
 /// the map's meshes (the objectives are a few kB).
 pub fn world_bytes(world: &World) -> usize {
@@ -2022,5 +2084,76 @@ mod tests {
             );
             assert_eq!(located, spawns);
         }
+    }
+
+    /// [grid-key-inputs] A pre-build from the previous build's folder ([`reuse_built`]) reads the files whose names it asks
+    /// for, builds the missing ones, builds a refused (stale) one again without touching the previous folder's copy, and takes
+    /// no file no map asks for; every file reads back with the first build's digests.
+    #[test]
+    fn a_prebuild_reuses_present_files_builds_missing_ones_and_refuses_a_stale_one() {
+        let dir = temp_dir("prebuilt-reuse");
+        let project = "tiny/day_4";
+        tiny_map(project).write(&dir.join(mapdata::format::file_name(project))).unwrap();
+        let tuning = crate::v026g::bots::tuning::Tuning::default();
+        let prebuild_into = |built: &Path| {
+            let built = built.to_path_buf();
+            let store = || crate::v026g::bot_maps(dir.clone(), KEEP, AT_ONCE, Some(built.clone()), &tuning, AtLoad::Build);
+            prebuild(store, &[project.to_owned()], Duration::from_secs(10)).unwrap()
+        };
+        let first = dir.join("built-1");
+        let done = prebuild_into(&first);
+        let store = crate::v026g::bot_maps(dir.clone(), KEEP, AT_ONCE, None, &tuning, AtLoad::Refuse);
+        let files = store.built_file_names(project).unwrap();
+        let names: HashMap<String, [String; 3]> = [(project.to_owned(), files.clone())].into();
+        let [grid, sight, tactics] = files.clone();
+        std::fs::write(first.join("grid-0000000000000000.bin"), b"an old key's file").unwrap();
+        let reuse = |from: &Path, name: &str| {
+            let into = dir.join(name);
+            std::fs::create_dir_all(&into).unwrap();
+            let reused = reuse_built(from, &into, &files).unwrap();
+            let again = prebuild_into(&into);
+            assert_eq!(again[0].digests, done[0].digests, "{name}: read back as the first build");
+            let mut there: Vec<String> =
+                std::fs::read_dir(&into).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+            there.sort();
+            let mut wanted = files.to_vec();
+            wanted.sort();
+            assert_eq!(there, wanted, "{name}: the asked names only");
+            (reused, again[0].made, ReuseCount::of(&again, &names, &reused))
+        };
+
+        // Every file there: all read, none built.
+        let (reused, made, count) = reuse(&first, "built-2");
+        assert_eq!((reused.taken.len(), reused.missing.len()), (3, 0));
+        assert_eq!(made, Made { grid: Source::Read, sight: Source::Read, tactics: Source::Read });
+        assert_eq!(count, ReuseCount { read: 3, built: 0, refused: vec![] });
+
+        // The tactics missing: built, the rest read.
+        let partial = dir.join("built-partial");
+        std::fs::create_dir_all(&partial).unwrap();
+        for name in [&grid, &sight] {
+            std::fs::copy(first.join(name), partial.join(name)).unwrap();
+        }
+        let (reused, made, count) = reuse(&partial, "built-3");
+        assert_eq!(reused.missing, vec![tactics.clone()]);
+        assert_eq!(made, Made { grid: Source::Read, sight: Source::Read, tactics: Source::Built });
+        assert_eq!(count, ReuseCount { read: 2, built: 1, refused: vec![] });
+
+        // A stale grid (a byte of its body changed): refused, built again; the previous folder's copy stays as it was.
+        let stale = dir.join("built-stale");
+        std::fs::create_dir_all(&stale).unwrap();
+        for name in &files {
+            std::fs::copy(first.join(name), stale.join(name)).unwrap();
+        }
+        let mut bytes = std::fs::read(stale.join(&grid)).unwrap();
+        let at = bytes.len() / 2;
+        bytes[at] ^= 0x5a;
+        std::fs::write(stale.join(&grid), &bytes).unwrap();
+        let (reused, made, count) = reuse(&stale, "built-4");
+        assert_eq!(reused.taken.len(), 3);
+        assert_eq!(made.grid, Source::Built, "the stale grid is refused and built again");
+        assert_eq!(count, ReuseCount { read: 2, built: 0, refused: vec![grid.clone()] });
+        assert_eq!(std::fs::read(stale.join(&grid)).unwrap(), bytes, "the previous folder's file is not written over");
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

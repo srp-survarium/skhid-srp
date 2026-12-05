@@ -9,11 +9,19 @@
 //! The projects are every `<dir>/*.mapdata` when none is named (`level_01/day_4` names `level_01_day_4.mapdata`). The
 //! tuning is the server's: `SRP_BOT_TUNING` as the server reads it (unset: the code's defaults, as the compose file
 //! ships). The store is the server's own (`match_server::v026g::bot_maps`): the files get the keys the server looks
-//! for. The game data is the server's too: `SRP_GAME_DATA`, read first as `srp` reads it at start
-//! (`survarium::v026g::game_data::init`), since a grid's key holds the fastest bot's walk cap, which the game data's bot
-//! profiles set. Unset, the tables are the test archive's and the run says so in a WARNING: those keys are ones no live
-//! server computes, so a release always passes the data it ships (`release/build-bot-maps`, `release/lib.sh`).
-//! Both forms log to stderr at start the game data, the fastest bot's movement level and the walk cap the grids fly.
+//! for. No key reads the game data: the grids fly a fixed fastest bot (`bots::tuning::GRID_FASTEST_LEVEL`). The game
+//! data (`SRP_GAME_DATA`, read first as `srp` reads it at start, `survarium::v026g::game_data::init`; unset: the test
+//! archive's) gives only the check of its fastest bot against that level's band: outside it the start line says
+//! `WARNING: ... OUTSIDE the band`, and `release/release.sh` repeats it (`release/build-bot-maps` and `release/lib.sh`
+//! pass the data the release ships). Both forms log to stderr at start the game data, that check and the walk cap the
+//! grids fly.
+//!
+//! `SRP_BUILD_MAPS_REUSE=<dir>` (`release/build-bot-maps`: the previous build's `mapdata/built`; unset or empty: none)
+//! first puts in the built dir each file of that dir whose name a map of this build asks for (a hard link, else a copy;
+//! `bots::maps::reuse_built`): its key did not move, so it is this build's file. The pre-build reads it as the server does
+//! (index by index, its digest) and builds only the names that are missing, and a file that does not read back (stale:
+//! refused, a WARNING) again, never writing over the previous dir's. The log says how many were taken, read back, built and
+//! refused. A name no map asks for is left out.
 //! Each map is built and written, then a second store (a restart) must read every part back with the same digests;
 //! anything a restart would build again fails the run (exit 1), as does a map whose build takes longer than
 //! `SRP_BUILD_MAPS_LIMIT_S` (default 3 h). The built dir must be empty or absent, so every file in it is this build's.
@@ -53,28 +61,23 @@ fn limit() -> Result<Duration, String> {
 }
 
 /// Reads the server's game data as `srp` does at start, before anything reads a table (a table read first makes the
-/// test archive the process's for good): with [`GAME_DATA_ENV`] unset, says in a WARNING that the keys will be the test
-/// archive's. Returns the line the start log names it by.
+/// test archive the process's for good). No key reads it: only the fastest bot's band check ([`walk_cap_line`]) does, so
+/// with [`GAME_DATA_ENV`] unset that check is the test archive's. Returns the line the start log names it by.
 fn read_game_data() -> Result<String, String> {
     if std::env::var_os(GAME_DATA_ENV).is_none_or(|value| value.is_empty()) {
-        eprintln!(
-            "srp-build-maps: WARNING: {GAME_DATA_ENV} is unset: the bots' tables are the test archive's, so the grid and \
-             tactics keys are ones no live server computes (its walk cap is the game data's fastest bot's); a release \
-             passes the server-game-data.db it ships"
-        );
-        return Ok(format!("game data: the test archive ({GAME_DATA_ENV} unset)"));
+        return Ok(format!("game data: the test archive ({GAME_DATA_ENV} unset; no key reads it, only the fastest bot's band check)"));
     }
     let data = game_data::init().map_err(|why| why.to_string())?;
     Ok(format!("game data: {} (made of {})", data.origin, data.made_of()))
 }
 
-/// The start log's second line: what in the game data the grid keys hold.
+/// The start log's fastest bot part: the game data's fastest bot against the grids' fixed level, a WARNING outside its band
+/// (`bots::tuning::fastest_level_warning`; `release/release.sh` repeats it), and the walk cap the grids fly (in the keys).
 fn walk_cap_line(tuning: &Tuning) -> String {
     let level = survarium::v026g::bot_skills::fastest_bot_movement_level();
-    let stepped = match_server::v026g::bots::tuning::grid_fastest_level();
+    let band = match_server::v026g::bots::tuning::fastest_level_warning(level).unwrap_or_else(|warning| warning);
     format!(
-        "fastest bot movement level {level:.4} (the grids take it up to {stepped:.2}, steps of {}); walk cap the grids fly {:.4} m/s (rim jumps {})",
-        match_server::v026g::bots::tuning::FASTEST_LEVEL_STEP,
+        "{band}; walk cap the grids fly {:.4} m/s (rim jumps {})",
         tuning.grid.body().fastest_walk_cap,
         if tuning.grid.rim_jumps { "on" } else { "off: the body's cap" }
     )
@@ -142,6 +145,21 @@ fn word(source: Source) -> &'static str {
     }
 }
 
+/// The previous build's folder to take unmoved files from: [`REUSE_ENV`], unset or empty: none.
+const REUSE_ENV: &str = "SRP_BUILD_MAPS_REUSE";
+
+/// [`REUSE_ENV`]'s folder, which must be one when named.
+fn reuse_dir() -> Result<Option<PathBuf>, String> {
+    match std::env::var_os(REUSE_ENV) {
+        None => Ok(None),
+        Some(dir) if dir.is_empty() => Ok(None),
+        Some(dir) => {
+            let dir = PathBuf::from(dir);
+            if dir.is_dir() { Ok(Some(dir)) } else { Err(format!("{REUSE_ENV}={}: not a folder", dir.display())) }
+        }
+    }
+}
+
 fn run(dir: &Path, built: &Path, named: &[String]) -> Result<(), String> {
     if std::fs::read_dir(built).is_ok_and(|mut entries| entries.next().is_some()) {
         return Err(format!("{} is not empty: every file there must be this build's", built.display()));
@@ -169,11 +187,32 @@ fn run(dir: &Path, built: &Path, named: &[String]) -> Result<(), String> {
     let store = || bot_maps(dir.clone(), maps::KEEP, maps::AT_ONCE, Some(built_dir.clone()), &tuning, maps::AtLoad::Build);
     // Each map's keys before its build, as the files will be named: what a server with this game data reads.
     let names = store();
+    let mut keys = std::collections::HashMap::new();
     for project in &projects {
         let [grid, sight, tactics] = names.built_file_names(project).map_err(|why| format!("{project}: {why}"))?;
         eprintln!("srp-build-maps: {project}: keys {grid} {sight} {tactics}");
+        keys.insert(project.clone(), [grid, sight, tactics]);
     }
     drop(names);
+    // The previous build's files whose names this build asks for (`SRP_BUILD_MAPS_REUSE`): read and checked by the pre-build like any file.
+    let reuse = reuse_dir()?;
+    let reused = match reuse.as_deref() {
+        None => maps::Reused::default(),
+        Some(from) => {
+            std::fs::create_dir_all(built).map_err(|e| format!("{}: {e}", built.display()))?;
+            let wanted: Vec<String> = projects.iter().flat_map(|p| keys[p].clone()).collect();
+            let reused = maps::reuse_built(from, built, &wanted)?;
+            println!(
+                "reuse: {} of {} file(s) taken from {} ({REUSE_ENV}: their keys did not move), {} to build: {}",
+                reused.taken.len(),
+                reused.taken.len() + reused.missing.len(),
+                from.display(),
+                reused.missing.len(),
+                if reused.missing.is_empty() { "none".to_owned() } else { reused.missing.join(" ") }
+            );
+            reused
+        }
+    };
     let done = maps::prebuild(store, &projects, limit)?;
     for map in &done {
         let Made { grid, sight, tactics } = map.made;
@@ -201,5 +240,18 @@ fn run(dir: &Path, built: &Path, named: &[String]) -> Result<(), String> {
         println!("file\t{name}\t{size}");
     }
     println!("{} files, {} MB", files.len(), files.iter().map(|(_, size)| size).sum::<u64>() >> 20);
+    if let Some(from) = reuse.as_deref() {
+        let count = maps::ReuseCount::of(&done, &keys, &reused);
+        println!(
+            "reuse: {} file(s) taken and read back, {} built (missing from {}), {} refused and built again",
+            count.read,
+            count.built,
+            from.display(),
+            count.refused.len()
+        );
+        for name in &count.refused {
+            println!("reuse: WARNING: {name} from {} did not read back (stale: another build under its key): built again", from.display());
+        }
+    }
     Ok(())
 }

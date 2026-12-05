@@ -4,14 +4,31 @@
 # Builds the bots' maps of a release ahead of the swap (A197): the walk grids,
 # sight trees and tactics srp would otherwise build in the first match on each
 # map after the swap, on the host's one core while players play (a new
-# GRID_ALGO, SIGHT_ALGO, grid rule or bot body changes every key: release.sh
-# refuses a release whose offered maps lack their files in the list).
+# GRID_ALGO, SIGHT_ALGO, TACTICS_ALGO, grid rule, bot body or map file moves
+# a key: release.sh refuses a release whose offered maps lack their files in
+# the list). No key reads the server data: the grids fly a fixed fastest bot
+# (GRID_FASTEST_LEVEL, srp-026g bots/tuning/grid.rs), so a content patch
+# moves none.
+#
+# What is reused: the build starts from the previous build's files
+# (<folder>/mapdata/built, as SRP_BUILD_MAPS_REUSE; set it empty for a build
+# of every file). A file is named by its key, so each name this build asks
+# for that is there is this build's file: it is linked into the new folder,
+# read back and checked by its digest like any built file, and only the
+# missing names are built (a tactics-only or sight-only change: seconds a
+# map; one map file: that map; a grid rule: every grid and tactics). A file
+# that does not read back (stale) is built again, a WARNING. Names no
+# offered map asks for are not taken: they stay in the moved-aside folder
+# (step 4) and leave the list. srp-build-maps' log ends with the counts:
+# "reuse: <n> file(s) taken and read back, <n> built (missing ...), <n>
+# refused and built again".
 #
 #   1. builds srp-build-maps from this checkout (the commit the release ships,
 #      nix develop, nice 10; $SRP_BUILD_MAPS_BIN names one built already);
 #   2. the server data the release ships, which srp-build-maps reads as srp
-#      does at start (a grid's key holds the fastest bot's walk cap, which
-#      its bot profiles set): $SRP_GAME_DATA when set, else built here into a
+#      does at start, only to check its fastest bot against the grids' fixed
+#      level (a WARNING outside the band, which release.sh repeats in its
+#      step 2): $SRP_GAME_DATA when set, else built here into a
 #      temporary folder by release/build-server-db (--test with --test), the
 #      script and offered-patch list release.sh's step 2 builds it with. A
 #      content release's new patch is not in the list yet: build the data
@@ -55,6 +72,17 @@ if [[ -n ${SRP_BOT_TUNING:-} ]]; then
 fi
 lower_priority
 read_bot_data_list
+
+# The previous build's files (the header, "What is reused"): SRP_BUILD_MAPS_REUSE
+# as given (empty: none), else mapdata/built when there.
+if [[ -z ${SRP_BUILD_MAPS_REUSE+set} && -d $maps/built ]]; then
+    export SRP_BUILD_MAPS_REUSE=$maps/built
+fi
+if [[ -n ${SRP_BUILD_MAPS_REUSE:-} ]]; then
+    say "reusing the files of $SRP_BUILD_MAPS_REUSE whose names this build asks for (SRP_BUILD_MAPS_REUSE; empty: build every file)"
+else
+    say "no previous build to reuse (SRP_BUILD_MAPS_REUSE empty or no $maps/built): every file is built"
+fi
 
 # The offered maps: the list's mapdata/<level>_<weather>.mapdata rows, as srp's projects.
 projects=()
