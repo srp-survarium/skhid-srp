@@ -2857,3 +2857,6 @@ va	status	ref_021d	name
 0x00229a40	observed		survarium::lobby_menu::build_modifier_object
 0x002e25c0	reviewed	0x001e395c	survarium::weapon_core::on_sprint_animation_ended
 0x002e0d00	observed		survarium::weapon_core::set_sprint_animation_to_wait_for
+0x001f24c0	observed	0x001568f6	survarium::player::remove_models_from_scene
+0x00270390	observed		survarium::inventory_item_descr::operator=
+0x002706f0	observed	0x0019de6d	survarium::lobby_client::move_item

@@ -2273,3 +2273,35 @@ survarium::player_deserialize_frame	resolves	0x18	u8	base_player::deserialize's 
 vostok::animation::animation_node	weight_driver_method	0xC	u32	the method half of its weight driver (+8h its object): what the held object's vtable +8Ch gives for its role (the weapon's 0x2E4300: role 1 its core's user +278h->+4Ch and 0x2FBF90, 2 the gun and 0x2E3840, 3 the gun and 0x2E3900, 4 and up a part of its core, +278h + 18h x role, and 0x340BC0; index = role - 1)
 vostok::animation::animation_node	time_driver_method	0x14	u32	the method half of its time driver (+10h its object): what the held object's vtable +90h gives (the weapon's 0x2E4380: the gun and 0x2E39B0)
 survarium::item	animated	0xD	u8	not 0 while tick_animations sets its object transform in its user's tree each tick (cmp byte [edi+0Dh],0 at 0x2D9034, the write 0x2D904A)
+survarium::equip_moves_frame	account	0x18	ptr<survarium::player_profile>	relocate_item's copy of the lobby menu's account profile (+6A0h, 0x288DC1), at lobby_dress.asked
+survarium::equip_moves_frame	first	0x40	ptr<survarium::equip_move>	relocate_item's moves (16 bytes each), what move_item sends (0x28A25F, 0x28A26B)
+survarium::equip_moves_frame	end	0x44	ptr<survarium::equip_move>	past its last move (0x28A221)
+survarium::equip_move	item	0x0	u32	the item id (lobby_client 0x26E3A0 writes the move: id, dict id, source, target, count)
+survarium::equip_move	dict	0x4	u16	its dict id
+survarium::equip_move	source	0x6	u8	the slot it comes from: a kit slot 0..22, 64h the inventory, C8h the shop
+survarium::equip_move	target	0x7	u8	the slot it goes to (64h the inventory)
+survarium::equip_move	size	0x10	size	16 bytes (relocate_item 0x28A22B: sar eax,4)
+survarium::lobby_character	copies	0x18	obj<survarium::player_profile>	its three profile copies, 4634h apart (setup_profile 0x284BD6: the copy after the shown one is what its player is made from)
+survarium::lobby_character	last_kit_id	0x4	u32	the kit id setup_profile was last asked for (0x284B90), compared by its early return (0x284B77)
+survarium::lobby_character	shown	0xD2B4	u8	the shown copy's index, 0..2 (on_player_ready advances it, 0x284FAC)
+survarium::lobby_character	kit	0xD2B5	u8	the kit setup_profile was last asked for (0x284B2E)
+survarium::lobby_character	player	0xD2B8	ptr<survarium::player>	the player shown (on_player_ready 0x285007; 0 none)
+survarium::lobby_character	menu	0xD2BC	ptr<survarium::lobby_menu>	its lobby menu (on_player_ready 0x28506A)
+survarium::lobby_character	query	0xD2C4	u32	the player's query, FFFFFFFFh none (setup_profile 0x284CB7, on_player_ready 0x284F86)
+survarium::lobby_character	waiting	0xD2C8	u8	a setup_profile waits for the query, its profile in the copy after the one being made (0x284BB2; on_player_ready calls it again at 0x2850C5)
+survarium::lobby_character	cancelled	0xD2C9	u8	the player let go while one was being made: on_player_ready shows nothing (0x284F7F; release_player 0x284AFC)
+survarium::lobby_character	workbench	0xD515	u8	an upgrade window is open on this character (patch 32's UPGRADE_MODE)
+survarium::player_ready_frame	result	0x8	ptr<vostok::resources::queries_result>	on_player_ready's argument, the query's result ([ebp+8], 0x284FB2)
+survarium::character_update_frame	character	0x4	ptr<survarium::lobby_character>	lobby_character::update's first argument (0x2849F4)
+vostok::resources::queries_result	player	0x12C	ptr<survarium::player>	the first query's resource, a class 54h player (lobby_character::on_player_ready 0x284FB5)
+survarium::player_profile	item_count	0x1564	u8	the profile's items in use (69 at most: their records at +1568h)
+survarium::player_profile	inventory	0x4634	obj<survarium::item_records>	the lobby account's inventory, after its profile (lobby_client+1EA978h is the account profile's +4634h; relocate_item 0x288DA1); no other profile has it
+survarium::player_profile	kit_ids	0x754	obj<survarium::kit_id>	the first kit's id; kit n's at +754h + n x 704h (setup_profile 0x284B4D, move_item's 0x28A264)
+survarium::kit_id	id	0x0	u32	a kit's id
+survarium::kit_id	size	0x704	size	a kit's stride in the profile
+survarium::player_profile	kit_revisions	0x45FC	obj<survarium::kit_revision>	the three kits' revisions (setup_profile 0x284B6E compares the asked kit's with the shown copy's)
+survarium::kit_revision	value	0x0	u32	a kit's revision
+survarium::kit_revision	size	0x4	size	one u32 a kit
+survarium::player	material	0xF294	ptr<vostok::render::model_material>	the player's model material (creation data +25Ch, 0x1F1B01): add_model appends it to its model (scene_renderer::append_model_material 0x24FE0, passes 0 and 1, 0x1F23AC), the destructor takes it off (0x1F2179)
+survarium::player	material_slot	0xF294	obj<vostok::render::model_material_slot>	the same field as append_model_material takes it (its address)
+survarium::player_model	scene_ref	0x108	obj<vostok::render::scene_model_ref>	its render reference as add_model takes it (player::add_model 0x1F2358)

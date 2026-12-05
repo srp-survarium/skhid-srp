@@ -7574,3 +7574,7 @@ va	name	location	role	basis
 0x002e4380	survarium::weapon::time_driver	ECX	the item (a weapon)	observed
 0x002e4380	survarium::weapon::time_driver	entry ESP+4	the out pair (8 bytes)	observed
 0x002e4380	survarium::weapon::time_driver	entry ESP+8	the driver's index (u8: role - 1)	observed
+0x001f24c0	survarium::player::remove_models_from_scene	ECX	the player (this)	observed
+0x002706f0	survarium::lobby_client::move_item	EAX	the lobby client	observed
+0x002706f0	survarium::lobby_client::move_item	entry ESP+4	the kit id (relocate_item passes its kit record's +754h, 0x28A264)	observed
+0x002706f0	survarium::lobby_client::move_item	entry ESP+8	the moves vector {begin, end} of 16-byte moves (relocate_item's [esp+40h])	observed

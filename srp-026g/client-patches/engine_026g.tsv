@@ -478,3 +478,6 @@ engine_dxgi_release	IUnknown+0x8	-	unsigned int engine_dxgi_release(void *object
 engine_dxgi_get_parent	IDXGIObject+0x18	-	unsigned int engine_dxgi_get_parent(struct swap_chain *object, const void *iid, void **parent)	com	
 engine_item_weight_driver	survarium::item+0x8c	ECX:item ESP+4:out ESP+8:index	unsigned int *engine_item_weight_driver(struct item *item, unsigned int *out, unsigned int index)	virtual	
 engine_item_time_driver	survarium::item+0x90	ECX:item ESP+4:out ESP+8:index	unsigned int *engine_item_time_driver(struct item *item, unsigned int *out, unsigned int index)	virtual	
+engine_player_remove_models	0x1f24c0	ECX:player	void engine_player_remove_models(struct player *player)	thiscall	
+engine_append_model_material	0x24fe0	ESP+4:receiver ESP+8:model ESP+12:material ESP+16:index	void engine_append_model_material(struct scene_renderer *renderer, struct scene_model_ref *model, struct model_material_slot *material, unsigned int pass)	thunk	
+engine_assign_item_record	0x270390	EDI:destination EAX:source	struct item_record *engine_assign_item_record(struct item_record *destination, const struct item_record *source)	thunk	
