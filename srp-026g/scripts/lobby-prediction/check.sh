@@ -9,6 +9,8 @@
 # once (held until its buy's answer, sent with the server's id; dropped when the buy is refused),
 # `K1;0` dropping every guess; no guessed id sent in any exe call (the results screen's card bought
 # from its slot used with the server's id at its buy's answer; held, renamed and dropped calls).
+# One item, one item's work: the items rebuilt when the exe hands the whole inventory again after a
+# modification's offer and choice (none for an unchanged one, the changed item alone otherwise).
 # Exits 0 when it says pass; prints its lines. A work dir given is kept (the harness, Ruffle's log).
 # Java and Flex from private/actionscript/tools.json (tools/actionscript/README.md), or SRP_AS_TOOLS.
 set -euo pipefail
