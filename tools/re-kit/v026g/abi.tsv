@@ -2080,7 +2080,7 @@ va	name	source	ret_cleanup	result
 0x002e58b0		manual	0	EAX: the pool whose name (+80h) is the text, or 0
 0x00313350	survarium::artefact_base::effect	manual	8
 0x00420789		manual	0	EAX: ECX + 8
-0x000e5b60	vostok::resources::query_resources	manual	0	
+0x000e5b60	vostok::resources::query_resources	manual	0	EAX: the query's id (lobby_character::setup_profile keeps it at +D2C4h, 0x284CB7)
 0x00233810	survarium::game_world_ui::game_world_ui	manual	4	
 0x0001ddb0	vostok::console_commands::cc_value<bool>::cc_value	manual	16	
 0x0025cd00	survarium::game_world::on_keyboard_action	manual	12	AL: 1 the key taken (no later handler gets it)
@@ -3256,6 +3256,9 @@ va	name	source	ret_cleanup	result
 0x002d7d40	survarium::base_player::resolve_time_driver	manual	8	the functor at entry ESP+4: {0, 0} for role 0, else the held object's vtable +90h (role - 1)
 0x002e4300	survarium::weapon::weight_driver	manual	8	EAX the out pair (entry ESP+4) holding {object, method}
 0x002e4380	survarium::weapon::time_driver	manual	8	EAX the out pair (entry ESP+4) holding {object, method}
+0x001f24c0	survarium::player::remove_models_from_scene	manual	0	none; scene_renderer::remove_model (0x21F40) of the model's render reference (+F290h, +108h) from the player's world's scene ([+F474h]+4); the material (+F294h) and the material parameters stay (the destructor takes the material off, 0x1F2179). Callers: player remove (0x1F3680, vtable +24h with 1)
+0x002706f0	survarium::lobby_client::move_item	manual	8	none; 46 00 enqueued (0x379640, a tail jump) unless the client is in a match ([EAX+1E57A4h] not FFFFFFFFh: nothing sent): the kit id (u32), the moves' count (u8), each move by 0x26E3A0 (id u32, dict id u16, source u8, target u8, count u32, count in the inventory u32)
+0x00205bf0	vostok::type_to_int<survarium::profile_skin_cook_data> [descriptive]	manual	0	EAX: process-local variant type id of the combined skin request's user data (player_cook::on_config_loaded 0x2026D3, its vtable 0x9FD7F4)
 0x0036b5d0	vostok::particle::particle_action_turbulence::update	manual	12	none; for domain type 4 (a box, its +104h..+10Ch sizes) or 5 (a sphere, +114h radius) only: a share k = 1 when a size is under 1e-7 (0x91A764), else 1 - the particle's distance from the domain's centre / its size, the particle left alone outside it (inside 0x371920) or for k under 1e-7; then three noise sums of the particle's lifetime (+150h) by the action's frequency and octaves, seeds +174h, +174h+3, +174h+5 (0x3679A0 with Noise 0, else 0x367A40), each axis sin(sum x 6.28) x its ratio (x87 fsin, fmul, fstp; 0 for a ratio under 1e-7); the particle's position (+2Ch) += normalize(those) x ((magnitude - min) x k + min) x (1 - linear lifetime x attenuation) x the time delta (normalize 0x38830: x87 1 / sqrt), unchanged direction for a zero sum
 0x003678f0	vostok::particle::noise1	manual	0	XMM0: 1-D gradient noise of x (cdecl, ESP+4 x, ESP+8 seed): i = floor 0x1E800 of x, each lattice point's gradient g = [1F1BF38h + 4 ((c >> 8 ^ c) % 256)] (signed remainder: from 255 floats before the table) with c = i x 907h + seed x 751h; (g1 (x - i - 1) 2.12 - g0 (x - i) 2.12) (x - i) + g0 (x - i) 2.12, all SSE
 0x003679a0	vostok::particle::fractalsum1	manual	0	XMM0 (cdecl, ESP+4 x, ESP+8 frequency, ESP+0Ch seed, EDI the octaves): calls initNoise 0x367890 once (guard 2261A3Ch); sum over octaves i (a 16-bit counter) of noise1(x_i, seed + i) / f_i, f_0 the frequency, f_{i+1} = f_i x 2.375, x_0 = x f_0, x_{i+1} = x_i f_{i+1}

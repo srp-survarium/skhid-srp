@@ -266,3 +266,4 @@ pub use respawn::{Due, Point, PointIndex, RespawnSelect, Side, TwoTeams};
 pub(crate) mod startup_arenas;
 pub mod item_roll;
 pub mod lobby_inventory;
+pub mod lobby_dress;

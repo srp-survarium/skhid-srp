@@ -1069,7 +1069,6 @@ va	status	ref_021d	name
 0x001f2010	inferred-medium	0x00156596	survarium::player::`scalar deleting destructor'
 0x001f2100	inferred-high	0x001565f2	survarium::player::~player
 0x001f2300	inferred-high	0x0015677a	survarium::player::add_models_to_scene
-0x001f24c0	inferred-high	0x001568f6	survarium::player::remove_models_from_scene
 0x001f2540	inferred-high	0x0015694b	survarium::player::initialize
 0x001f2640	inferred-high	0x00156a6b	survarium::player::first_third_person_animations_resolver
 0x001f2990	inferred-medium		survarium::player::set_respawn_disabled [descriptive]
@@ -1614,8 +1613,6 @@ va	status	ref_021d	name
 0x0026fe20	inferred-medium	0x0019d532	survarium::lobby_client::query_info_from_server
 0x0026ff00	inferred-medium	0x0019d672	survarium::lobby_client::query_player_match_stats
 0x00270260	inferred-medium		survarium::lobby_client::process_own_account
-0x00270390	inferred-high		survarium::inventory_item_descr::operator=
-0x002706f0	inferred-medium	0x0019de6d	survarium::lobby_client::move_item
 0x002707c0	inferred-medium		survarium::lobby_client::send_attach_upgrade
 0x002708c0	inferred-medium		survarium::lobby_client::send_detach_upgrade
 0x00270be0	inferred-medium	0x0019df6a	survarium::lobby_client::buy_item

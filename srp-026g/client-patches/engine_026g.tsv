@@ -29,7 +29,7 @@ engine_string_assign	0x0127c0	EAX:destination ECX:text	void engine_string_assign
 engine_free	0x1539d0	ECX:allocator EAX:memory ESP+4:pointer	void engine_free(void *allocator, void *memory, void **pointer)	thunk	
 engine_camouflage_parameters	0x119760	ESP+4:P	void *engine_camouflage_parameters(void *parameters)	thunk	
 engine_get_all_surfaces	0x159700	ESP+4:instance ESP+8:surface	void engine_get_all_surfaces(void *instance, void *surfaces)	thunk	
-engine_query_resources	0x0e5b60	EAX:requests ECX:count ESP+4:callback ESP+8:allocator ESP+12:user ESP+16:parent ESP+20:flag	void engine_query_resources(const void *requests, unsigned int count, void *callback, void *allocator, void *user_data, void *parent, unsigned int flag)	thunk	
+engine_query_resources	0x0e5b60	EAX:requests ECX:count ESP+4:callback ESP+8:allocator ESP+12:user ESP+16:parent ESP+20:flag	unsigned int engine_query_resources(const void *requests, unsigned int count, void *callback, void *allocator, void *user_data, void *parent, unsigned int flag)	thunk	
 engine_model_instance_release	0x011540	ECX:pointer	void engine_model_instance_release(void *pointer)	thunk	
 engine_camouflage_parameters_type	0x119590	-	unsigned int engine_camouflage_parameters_type(void)	thunk	
 engine_unpack_decal_value	0x263d00	ESP+4:out ESP+8:low ESP+12:high	void *engine_unpack_decal_value(float *out, unsigned int low, unsigned int high)	thunk	
@@ -486,4 +486,10 @@ engine_dxgi_release	IUnknown+0x8	-	unsigned int engine_dxgi_release(void *object
 engine_dxgi_get_parent	IDXGIObject+0x18	-	unsigned int engine_dxgi_get_parent(struct swap_chain *object, const void *iid, void **parent)	com	
 engine_item_weight_driver	survarium::item+0x8c	ECX:item ESP+4:out ESP+8:index	unsigned int *engine_item_weight_driver(struct item *item, unsigned int *out, unsigned int index)	virtual	
 engine_item_time_driver	survarium::item+0x90	ECX:item ESP+4:out ESP+8:index	unsigned int *engine_item_time_driver(struct item *item, unsigned int *out, unsigned int index)	virtual	
+engine_player_remove_models	0x1f24c0	ECX:player	void engine_player_remove_models(struct player *player)	thiscall	
+engine_append_model_material	0x24fe0	ESP+4:receiver ESP+8:model ESP+12:material ESP+16:index	void engine_append_model_material(struct scene_renderer *renderer, struct scene_model_ref *model, struct model_material_slot *material, unsigned int pass)	thunk	
+engine_assign_item_record	0x270390	EDI:destination EAX:source	struct item_record *engine_assign_item_record(struct item_record *destination, const struct item_record *source)	thunk	
+engine_skin_variant_type	0x205bf0	-	unsigned int engine_skin_variant_type(void)	thunk	
+engine_remove_model_material	0x25140	ESP+4:receiver ESP+8:model ESP+12:material ESP+16:index	void engine_remove_model_material(struct scene_renderer *renderer, struct scene_model_ref *model, struct model_material_slot *material, unsigned int pass)	thunk	
+engine_release_player_model	0x0e0210	ECX:instance EAX:count	void engine_release_player_model(struct player_model *model, unsigned int *count)	thunk	
 engine_turbulence_update	0x36b5d0	ECX:action ESP+4:instance ESP+8:particle ESP+12:delta	void engine_turbulence_update(struct particle_action_turbulence *action, struct particle_emitter_instance *instance, struct base_particle *particle, float time_delta)	thiscall	action: Turbulence, instance: EmitterInstance, particle: Particle, time_delta: f32 ->

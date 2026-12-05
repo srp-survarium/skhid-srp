@@ -1,0 +1,82 @@
+# Patch 300: an armour piece put on in the lobby shows at once on the character already there
+# (lobby_dress.rs; docs/notes/lobby-dress.md). The sites are sites_026g.tsv's.
+name = "lobby_dress"
+patch = 300
+
+# relocate_item before 46 00 leaves: the kit the moves make, given to setup_profile now
+[[hook]]
+site = "lobby_dress.asked"
+handler = "on_asked"
+
+# setup_profile: the server's kit equal to the one shown or made takes its revision
+[[hook]]
+site = "lobby_dress.compare"
+handler = "on_compare"
+
+# setup_profile's query: the kit its player is made with
+[[hook]]
+site = "lobby_dress.query"
+handler = "on_query"
+
+# on_player_ready's start: that kit is the one made
+[[hook]]
+site = "lobby_dress.ready"
+handler = "on_ready"
+
+# on_player_ready with a player shown: an armour change goes on that player
+[[hook]]
+site = "lobby_dress.replacing"
+handler = "on_replacing"
+
+# the start: SKHID_LOBBY_TIMING read, the timing's hooks written when it is on (after patch 294's)
+[[hook]]
+site = "memory.arenas_ready"
+handler = "on_start"
+order = 4
+
+# the timing, written only when on
+[[hook]]
+site = "lobby_timing.shown"
+handler = "on_shown"
+install = "on_demand"
+
+[[hook]]
+site = "lobby_timing.update"
+handler = "on_update"
+install = "on_demand"
+
+# the player's cook, timed on the resource threads (only while a lobby query is timed)
+[[hook]]
+site = "lobby_timing.player_config"
+handler = "on_player_config"
+install = "on_demand"
+
+[[hook]]
+site = "lobby_timing.skin_configs"
+handler = "on_skin_configs"
+install = "on_demand"
+
+[[hook]]
+site = "lobby_timing.skin_query"
+handler = "on_skin_query"
+install = "on_demand"
+
+[[hook]]
+site = "lobby_timing.skin_parts"
+handler = "on_skin_parts"
+install = "on_demand"
+
+[[hook]]
+site = "lobby_timing.skin_materials"
+handler = "on_skin_materials"
+install = "on_demand"
+
+[[hook]]
+site = "lobby_timing.skin_done"
+handler = "on_skin_done"
+install = "on_demand"
+
+# the lobby menu's unload: the skins kept for a change back let go
+[[hook]]
+site = "lobby_dress.unload"
+handler = "on_unload"
