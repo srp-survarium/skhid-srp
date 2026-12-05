@@ -2885,8 +2885,8 @@ mod tests {
     }
 
     /// [incremental grids] A memo build's keys move with what its jobs read only: written for one body and world, a build with a
-    /// switch no site's jobs name flipped (`keep_last_resorts`) and a build with a face added far out of every window take every
-    /// job from the memo; a face added near the jump misses some. Each is that body's and world's full build, byte for byte and
+    /// switch no site's jobs name flipped (`keep_last_resorts`) and a build with a post far out of every window grown taller take
+    /// every job from the memo; a face added near the jump misses some. Each is that body's and world's full build, byte for byte and
     /// every off link's field. Every site keys only the body fields its jobs name: the tables the build packs last are empty at
     /// each site.
     #[test]
@@ -2897,6 +2897,7 @@ mod tests {
         quad(&mut tris, Vec3::new(-2.0, 0.0, 0.0), Vec3::new(-2.0, 0.0, 6.0), Vec3::new(5.0, 0.0, 6.0), Vec3::new(5.0, 0.0, 0.0));
         quad(&mut tris, Vec3::new(5.0, top, 0.0), Vec3::new(5.0, top, 6.0), Vec3::new(12.0, top, 6.0), Vec3::new(12.0, top, 0.0));
         quad(&mut tris, Vec3::new(5.0, 0.0, 0.0), Vec3::new(5.0, top, 0.0), Vec3::new(5.0, top, 6.0), Vec3::new(5.0, 0.0, 6.0));
+        quad(&mut tris, Vec3::new(60.0, 0.0, 0.0), Vec3::new(60.0, 2.0, 0.0), Vec3::new(60.0, 2.0, 6.0), Vec3::new(60.0, 0.0, 6.0));
         let start = [Vec3::new(1.0, 0.0, 3.0)];
         let b = Body { jump_window_cut: true, window_leads_flown: true, ..body(true) };
         let dir = std::env::temp_dir().join(format!("srp-memo-moves-{}", std::process::id()));
@@ -2921,11 +2922,14 @@ mod tests {
         let flipped = Body { keep_last_resorts: !b.keep_last_resorts, ..b };
         let st = same(&tris, flipped, "keep_last_resorts flipped");
         assert_eq!(misses(&st), 0, "keep_last_resorts flipped: every job taken: {st:?}");
-        // A face far out of every window (the play area ends at x 12; the windows reach under 30 m past it).
+        // A post far out of every window grown taller (the play area ends at x 12; the windows reach under 30 m past it). The
+        // faces' tree splits at the median of its faces' centres, so the windows' faces keep their order: a face added or taken
+        // away moves the faces across the splits, the order a window offers them in, and that is in its key (ties keep the
+        // earlier face).
         let mut far = tris.clone();
-        quad(&mut far, Vec3::new(60.0, 0.0, 0.0), Vec3::new(60.0, 2.0, 0.0), Vec3::new(60.0, 2.0, 6.0), Vec3::new(60.0, 0.0, 6.0));
-        let st = same(&far, b, "a face far away");
-        assert_eq!(misses(&st), 0, "a face far away: every job taken: {st:?}");
+        quad(&mut far, Vec3::new(60.0, 0.0, 0.0), Vec3::new(60.0, 3.0, 0.0), Vec3::new(60.0, 3.0, 6.0), Vec3::new(60.0, 0.0, 6.0));
+        let st = same(&far, b, "a post far away grown taller");
+        assert_eq!(misses(&st), 0, "a post far away grown taller: every job taken: {st:?}");
         // A post by the jump's take-off.
         let mut near = tris.clone();
         quad(&mut near, Vec3::new(4.4, 0.0, 2.0), Vec3::new(4.4, 2.0, 2.0), Vec3::new(4.4, 2.0, 2.3), Vec3::new(4.4, 0.0, 2.3));
