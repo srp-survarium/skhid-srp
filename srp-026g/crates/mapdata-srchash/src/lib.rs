@@ -30,10 +30,13 @@
 //!   every grid through `survarium`'s content tables (its `include_str!`s), and a content edit would rebuild every grid
 //!   ([`mapdata_source_wide`] reads them too, for a report). An `include_str!`/`include_bytes!` file's bytes are in the item
 //!   that includes it;
-//! - the inputs outside the source ([`outside`]): the `Cargo.lock` entries of `mapdata`'s dependencies, the workspace
-//!   manifest's `[workspace.package]` and `[profile*]` sections (save `lto` and `codegen-units`,
-//!   [`LAYOUT_ONLY_PROFILE_KEYS`]), `flake.nix` (its comment lines left out) and `flake.lock`, and the `--cfg` flags of the
-//!   rustflags.
+//! - [grid-key-inputs] the inputs outside the source ([`outside`], [`Outside`]): the toolchain ([`toolchain_pin`]: the
+//!   `rust-bin` line of `flake.nix`, the pinned rustc, and `flake.lock`'s `nixpkgs` pin, whose glibc is the libm that `sin`,
+//!   `cos` and `exp` call), the workspace manifest's `[workspace.package]` and `[profile*]` sections (save `lto` and
+//!   `codegen-units`, [`LAYOUT_ONLY_PROFILE_KEYS`]), the `--cfg` flags of the rustflags, and the `Cargo.lock` entries (at all
+//!   depths) of only the dependencies the digest's items name ([`Source::named_crates`]): a lock line of a crate the
+//!   builder never calls, or a dev-shell line of the flake, changes no digest (#3129 renamed every grid at release 82 through
+//!   a game-mode crate's new dependency). A flake with no `rust-bin` line is digested whole, as before.
 //!
 //! A source the parser refuses gives the fallback ([`Digests::fallback`]): every digest is the digest of every file's bytes, as
 //! the cache's names were before (never fewer rebuilds, only more), and the report says so.
@@ -210,6 +213,9 @@ pub struct Source {
     fields: HashMap<String, HashMap<String, String>>,
     /// Struct names defined more than once: their fields are no receiver's type.
     ambiguous: BTreeSet<String>,
+    /// [grid-key-inputs] Each file's `use` trees' first segments (`use survarium::x`, `use rayon::prelude::*`,
+    /// `use t::Trait as _` too): a crate a reached item's file imports from counts as named ([`Self::named_crates`]).
+    use_roots: HashMap<String, BTreeSet<String>>,
 }
 
 impl Source {
@@ -429,6 +435,9 @@ impl Source {
                     }
                 }
                 syn::Item::Use(u) => {
+                    let mut roots = Vec::new();
+                    use_roots(&u.tree, &mut roots);
+                    self.use_roots.entry(file.to_owned()).or_default().extend(roots);
                     // One unit a name it brings, reaching what its path names: a long `pub use` list is no hub that reaches
                     // every name in it from any one.
                     let mut leaves = Vec::new();
@@ -733,6 +742,36 @@ impl Source {
         hash.finish()
     }
 
+    /// [grid-key-inputs] The crates of `deps` (lock names, `binary-config-parser`) that the units `reached` name: a unit's
+    /// tokens hold the crate's identifier (`binary_config_parser`; a path, a macro, a derive), a file of a reached unit imports
+    /// from it (`use`, a glob, `as _`: a trait's methods), or the source glob-imports from it anywhere. Wider than what rustc
+    /// resolves (a local of the crate's name counts), never narrower.
+    pub fn named_crates(&self, reached: &BTreeSet<usize>, deps: &[String]) -> BTreeSet<String> {
+        let mut words: BTreeSet<&str> = BTreeSet::new();
+        let mut files: BTreeSet<&str> = BTreeSet::new();
+        for &at in reached {
+            let unit = &self.units[at];
+            words.extend(unit.text.split(|c: char| !(c.is_alphanumeric() || c == '_')).filter(|w| !w.is_empty()));
+            files.insert(unit.file.as_str());
+        }
+        for file in files {
+            words.extend(self.use_roots.get(file).into_iter().flatten().map(String::as_str));
+        }
+        deps.iter()
+            .filter(|dep| {
+                words.contains(dep.replace('-', "_").as_str()) || self.globs.iter().any(|(_, from)| from == *dep || from.replace('_', "-") == **dep)
+            })
+            .cloned()
+            .collect()
+    }
+
+    /// [grid-key-inputs] The digest of the units `reached` (a root's [`Self::closure`]), with the outside inputs of the crates
+    /// they name ([`Self::named_crates`], [`Outside::digest`]); the crates named, for the report.
+    pub fn digest_with(&self, reached: &BTreeSet<usize>, outside: &Outside) -> (u128, BTreeSet<String>) {
+        let named = self.named_crates(reached, &outside.deps);
+        (self.digest(reached, outside.digest(&named)), named)
+    }
+
     /// Every unit.
     pub fn everything(&self) -> BTreeSet<usize> {
         (0..self.units.len()).collect()
@@ -880,6 +919,17 @@ fn use_leaves(tree: &syn::UseTree, path: &mut Vec<String>, out: &mut Vec<(String
         }
         syn::UseTree::Group(g) => g.items.iter().for_each(|t| use_leaves(t, path, out)),
         syn::UseTree::Glob(_) => {}
+    }
+}
+
+/// [grid-key-inputs] A `use` tree's first segments: the crate or module each of its paths starts from.
+fn use_roots(tree: &syn::UseTree, out: &mut Vec<String>) {
+    match tree {
+        syn::UseTree::Path(p) => out.push(p.ident.to_string()),
+        syn::UseTree::Name(n) => out.push(n.ident.to_string()),
+        syn::UseTree::Rename(r) => out.push(r.ident.to_string()),
+        syn::UseTree::Glob(_) => {}
+        syn::UseTree::Group(g) => g.items.iter().for_each(|t| use_roots(t, out)),
     }
 }
 
@@ -1369,10 +1419,69 @@ fn hash_manifest_sections(hash: &mut Hash128, manifest: &str) {
     }
 }
 
-/// The digest of the inputs outside the source (module documentation), and the files it read.
-pub fn outside(workspace: &Path, package: &str, cfgs: &[String]) -> Result<(u128, Vec<String>), String> {
-    let mut hash = Hash128::default();
-    // The lock's entries of the package's dependencies, all depths.
+/// [grid-key-inputs] The pinned toolchain from `flake.nix` and `flake.lock` (module documentation): the trimmed lines of
+/// `flake.nix` that pick the Rust toolchain (`rust-bin.<channel>."<date>"`, the pinned rustc and its LLVM) and the
+/// `nixpkgs` node's `rev` and `narHash` (the glibc whose libm computes `sin`, `cos`, `exp` for the builder, and the linker).
+/// None without a `rust-bin` line or a `nixpkgs` pin: the caller digests both files whole then.
+pub fn toolchain_pin(flake: &str, lock: &str) -> Option<String> {
+    let rust: Vec<&str> = flake.lines().map(str::trim).filter(|l| !l.starts_with('#') && l.contains("rust-bin.")).collect();
+    if rust.is_empty() {
+        return None;
+    }
+    let node = lock.find("\"nixpkgs\": {")?;
+    let block = &lock[node..];
+    let block = &block[..block.find("\"original\"").unwrap_or(block.len())];
+    let value = |key: &str| -> Option<&str> {
+        let at = block.find(&format!("\"{key}\": \""))? + key.len() + 5;
+        Some(&block[at..at + block[at..].find('"')?])
+    };
+    Some(format!("{}\nnixpkgs {} {}", rust.join("\n"), value("rev")?, value("narHash")?))
+}
+
+/// The inputs outside the source (module documentation): the toolchain, the manifest's code sections and the `--cfg` flags
+/// in every digest; the lock's entries per digest, of the crates its items name ([`Self::digest`]).
+pub struct Outside {
+    /// The digest of the toolchain, the manifest's code sections and the `--cfg` flags.
+    common: u128,
+    /// The lock's `[[package]]` blocks by name: (the block's text, its dependencies' names).
+    blocks: BTreeMap<String, Vec<(String, Vec<String>)>>,
+    /// The package's own dependencies (lock names): what its items may name.
+    pub deps: Vec<String>,
+}
+
+impl Outside {
+    /// The outside digest of a digest whose items name `named` (lock names, [`Source::named_crates`]): the common part and
+    /// the lock entries of those crates and of their dependencies at all depths.
+    pub fn digest(&self, named: &BTreeSet<String>) -> u128 {
+        let mut hash = Hash128::default();
+        hash.u128(self.common);
+        let mut todo: Vec<String> = named.iter().cloned().collect();
+        let mut seen = BTreeSet::new();
+        while let Some(name) = todo.pop() {
+            if !seen.insert(name.clone()) {
+                continue;
+            }
+            for (_, deps) in self.blocks.get(&name).into_iter().flatten() {
+                todo.extend(deps.iter().cloned());
+            }
+        }
+        for name in &seen {
+            for (text, _) in self.blocks.get(name).into_iter().flatten() {
+                hash.str(text);
+            }
+        }
+        hash.finish()
+    }
+
+    /// The outside digest with every dependency of the package named: the fallback's ([`Digests::fallback`]).
+    pub fn digest_all(&self) -> u128 {
+        self.digest(&self.deps.iter().cloned().collect())
+    }
+}
+
+/// The inputs outside the source of `package` (module documentation), and the files it read.
+pub fn outside(workspace: &Path, package: &str, cfgs: &[String]) -> Result<(Outside, Vec<String>), String> {
+    // The lock's blocks, by package name.
     let lock = read(workspace, "Cargo.lock")?;
     let mut blocks: BTreeMap<String, Vec<(String, Vec<String>)>> = BTreeMap::new();
     for block in lock.split("[[package]]").skip(1) {
@@ -1394,33 +1503,32 @@ pub fn outside(workspace: &Path, package: &str, cfgs: &[String]) -> Result<(u128
         }
         blocks.entry(name).or_default().push((block.trim().to_owned(), deps));
     }
-    let mut todo = vec![package.to_owned()];
-    let mut seen = BTreeSet::new();
-    while let Some(name) = todo.pop() {
-        if !seen.insert(name.clone()) {
-            continue;
-        }
-        for (_, deps) in blocks.get(&name).into_iter().flatten() {
-            todo.extend(deps.iter().cloned());
-        }
-    }
-    for name in &seen {
-        for (text, _) in blocks.get(name).into_iter().flatten() {
-            hash.str(text);
-        }
-    }
+    let mut deps: Vec<String> = blocks.get(package).into_iter().flatten().flat_map(|(_, deps)| deps.iter().cloned()).collect();
+    deps.sort();
+    deps.dedup();
+    let mut hash = Hash128::default();
     // The workspace manifest's sections that change code: the edition, the profiles.
     hash_manifest_sections(&mut hash, &read(workspace, "Cargo.toml")?);
-    // The toolchain.
+    // The toolchain: its pin, else both flake files whole (comment lines of flake.nix left out).
     let flake = read(workspace, "flake.nix")?;
-    for line in flake.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
-        hash.str(line);
+    let flake_lock = read(workspace, "flake.lock")?;
+    match toolchain_pin(&flake, &flake_lock) {
+        Some(pin) => {
+            hash.str("toolchain");
+            hash.str(&pin);
+        }
+        None => {
+            for line in flake.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+                hash.str(line);
+            }
+            hash.str(&flake_lock);
+        }
     }
-    hash.str(&read(workspace, "flake.lock")?);
     for cfg in cfgs {
         hash.str(cfg);
     }
-    Ok((hash.finish(), ["Cargo.lock", "Cargo.toml", "flake.nix", "flake.lock"].map(str::to_owned).to_vec()))
+    let files = ["Cargo.lock", "Cargo.toml", "flake.nix", "flake.lock"].map(str::to_owned).to_vec();
+    Ok((Outside { common: hash.finish(), blocks, deps }, files))
 }
 
 /// The `--cfg` values of the rustflags cargo gives a build (`CARGO_ENCODED_RUSTFLAGS`, else `RUSTFLAGS`), sorted.
@@ -1471,7 +1579,7 @@ impl Digests {
             inputs.push(format!("{dir}/Cargo.toml"));
         }
         let (outside, files) = outside(workspace, "mapdata", &[])?;
-        hash.u128(outside);
+        hash.u128(outside.digest_all());
         inputs.extend(files);
         let all = hash.finish();
         let sites = MEMO_SITES.iter().map(|(id, _)| ((*id).to_owned(), all)).collect();
@@ -1493,7 +1601,7 @@ pub fn mapdata_digests(workspace: &Path, cfgs: &[String]) -> Result<Digests, Str
         Ok(source) => source,
         Err(why) => return Digests::fallback(workspace, &dirs, &why),
     };
-    let (outside_digest, files) = outside(workspace, "mapdata", cfgs)?;
+    let (outside, files) = outside(workspace, "mapdata", cfgs)?;
     let mut report = String::new();
     let mut digest_of = |what: &str, roots: &[&str]| -> Result<u128, String> {
         let reached = source.closure(roots)?;
@@ -1505,7 +1613,10 @@ pub fn mapdata_digests(workspace: &Path, cfgs: &[String]) -> Result<Digests, Str
         for (file, n) in by_file {
             let _ = writeln!(report, "  {file}: {n}");
         }
-        Ok(source.digest(&reached, outside_digest))
+        let (digest, named) = source.digest_with(&reached, &outside);
+        let named: Vec<&str> = named.iter().map(String::as_str).collect();
+        let _ = writeln!(report, "  lock entries of: {}", if named.is_empty() { "none".to_owned() } else { named.join(" ") });
+        Ok(digest)
     };
     let grid = digest_of("grid", GRID_ROOTS)?;
     let sight = digest_of("sight", SIGHT_ROOTS)?;
@@ -1519,7 +1630,7 @@ pub fn mapdata_digests(workspace: &Path, cfgs: &[String]) -> Result<Digests, Str
         let _ = writeln!(report, "  unplaced {name}");
     }
     drop(unplaced);
-    let all = source.digest(&source.everything(), outside_digest);
+    let (all, _) = source.digest_with(&source.everything(), &outside);
     let mut inputs: Vec<String> = dirs.iter().flat_map(|d| [format!("{d}/src"), format!("{d}/Cargo.toml")]).collect();
     inputs.extend(files);
     Ok(Digests { all, grid, sight, sites, report, inputs })
