@@ -3219,7 +3219,7 @@ INSTALLS[0x3246C0] = (JUMP, "game_state_history_item::construct's last store: th
 # Patch 136 (the Rust patch animation_math, client_patch.md section 3.80): the
 # animation's sines, cosines and atan2 (calls of vostok::math's x87 functions
 # whose results are stored as floats at once) and its knot search.
-# Patch 297 (quaternion_angles' code hook, quaternion_angles_026g.asm): quaternion(float3 angles)'s
+# Patch 299 (quaternion_angles' code hook, quaternion_angles_026g.asm): quaternion(float3 angles)'s
 # six sines and cosines, patch 136's floats two angles at a time.
 INSTALLS[0xED2E0] = (ENTRY, "quaternion::quaternion(float3 angles): quaternion_half_angles, the game's halves, "
                             "the six sines and cosines in one pass, the game's combination from 0xED364", None, None)

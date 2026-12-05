@@ -1,4 +1,4 @@
-/* Patch 297's sines and cosines (quaternion_angles_026g.asm's
+/* Patch 299's sines and cosines (quaternion_angles_026g.asm's
  * quaternion_angles_values) against this CPU's x87, natively, every float.
  *
  *   nasm -f elf32 quaternion_angles_026g.asm -o q.o

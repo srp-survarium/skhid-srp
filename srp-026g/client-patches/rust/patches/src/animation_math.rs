@@ -3,7 +3,7 @@
 //!
 //! Every frame each bone of each animation turns its Euler angles into a
 //! quaternion (quaternion::quaternion 0xED2E0: a sine and a cosine of each
-//! half angle; patch 297, quaternion_angles_026g.asm, gives this module's
+//! half angle; patch 299, quaternion_angles_026g.asm, gives this module's
 //! floats there two angles at a time) and a weighted one goes through an axis and an angle
 //! (get_axis_and_angle 0x74300: an atan2; quaternion(axis, angle) 0x74290: a
 //! sine and a cosine). The engine's sin, cos and atan2 are the x87's fsin,

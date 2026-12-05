@@ -1,4 +1,4 @@
-; Patch 297: a quaternion from Euler angles with its six sines and cosines in
+; Patch 299: a quaternion from Euler angles with its six sines and cosines in
 ; one pass, the same floats (rust/patches/src/animation_math.toml's `code`
 ; hook; patch 136's sines and cosines, done here two angles at a time).
 ;

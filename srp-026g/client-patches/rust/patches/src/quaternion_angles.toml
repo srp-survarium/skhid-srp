@@ -1,8 +1,8 @@
-# Patch 297: a quaternion from Euler angles with its six sines and cosines in
+# Patch 299: a quaternion from Euler angles with its six sines and cosines in
 # one pass, two angles at a time, patch 136's floats (quaternion_angles_026g.asm).
 # Only the decisions: the site and the code.
 name = "quaternion_angles"
-patch = 297
+patch = 299
 
 # quaternion::quaternion(float3 angles) 0xED2E0, up to its combination: every animation of every bone
 [[hook]]
