@@ -32,6 +32,13 @@ handler = "on_save"
 site = "pickup.load"
 handler = "on_load"
 
+# a rollback's restored animation tree bound to the object now in hands (a
+# copy may name another gun than the history's tree; a world's is bound by
+# the game's own resolve_links)
+[[hook]]
+site = "pickup.animation_restored"
+handler = "on_animation_restored"
+
 # the death/respawn removal: the own gun back before remove unloads
 [[hook]]
 site = "pickup.remove"
