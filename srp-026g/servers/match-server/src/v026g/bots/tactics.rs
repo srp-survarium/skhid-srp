@@ -74,9 +74,24 @@ const ESCAPE_PLAN_ITERS: usize = 16_000;
 /// pass runs every 500 ms (`think.commander_ms`): a search of twice as many floors ends in the second pass. Before, the search
 /// was cut there for good and the place kept as one with no way in.
 pub const ROUTE_ALL_MATCH_SLICE: usize = 24_000;
-/// [sliced way-in] Floors one team's commander pass pops at most over all its places' way-in searches: the places after it wait
-/// for the next pass, so a pass never costs more than two slices whatever the places held.
+/// [sliced way-in] Floors one team's commander pass pops at most over all its places' way-in searches, shared fairly
+/// ([`way_in_share`]): a pass never costs more than two slices whatever the places held.
 pub const ROUTE_ALL_MATCH_PASS: usize = 2 * ROUTE_ALL_MATCH_SLICE;
+/// [sliced way-in] The smallest share of a pass a place asks with ([`way_in_share`]): with more places than the pass gives this
+/// many floors each, they take turns.
+pub const ROUTE_ALL_MATCH_MIN_SHARE: usize = 4_000;
+/// [sliced way-in] Of the [`ROUTE_ALL_MATCH_KEPT`] slots, the most one team's searches hold: one team's backlog never starves
+/// the other's.
+const ROUTE_ALL_MATCH_KEPT_TEAM: usize = 2;
+
+/// [sliced way-in] A pass's share for each of `asking` places: `(floors each, how many places ask this pass)`. Every asking place
+/// gets the same share of [`ROUTE_ALL_MATCH_PASS`], at most [`ROUTE_ALL_MATCH_SLICE`] and at least
+/// [`ROUTE_ALL_MATCH_MIN_SHARE`]; past `ROUTE_ALL_MATCH_PASS / ROUTE_ALL_MATCH_MIN_SHARE` places, that many ask a pass in
+/// turn. A place behind long searches is not held at none: a short way is found in the first pass.
+pub fn way_in_share(asking: usize) -> (usize, usize) {
+    let share = (ROUTE_ALL_MATCH_PASS / asking.max(1)).clamp(ROUTE_ALL_MATCH_MIN_SHARE, ROUTE_ALL_MATCH_SLICE);
+    (share, ROUTE_ALL_MATCH_PASS / share)
+}
 /// [sliced way-in] Searches [`Tactics::route_all_match_ask`] keeps under way at most (both teams): each holds the grid's search
 /// arrays (8 bytes a floor, 5.6 MB on the largest grid, `mapdata::grid::SlicedSearch`). A search under way is never dropped for
 /// a new one: a new one waits for a free slot ([`AllMatchAsk::Waiting`]); a team's searches for places it no longer asks are
@@ -105,7 +120,7 @@ pub enum AllMatchAsk {
     },
     /// It goes on at the next ask.
     Pending,
-    /// Not started: every slot is taken by a search under way ([`ROUTE_ALL_MATCH_KEPT`]); asked again later.
+    /// Not started: the team's slots are taken by its searches under way ([`ROUTE_ALL_MATCH_KEPT_TEAM`]); asked again later.
     Waiting,
 }
 
@@ -344,6 +359,9 @@ pub struct Tactics {
     carrier_rounds: std::sync::Mutex<super::carrier_home::Rounds>,
     /// [sliced way-in] The camper job's searches for a way in under way ([`Tactics::route_all_match_ask`]).
     all_match_searches: std::sync::Mutex<Vec<AllMatchSearch>>,
+    /// [sliced way-in] The passes in a row each team's way-in search has waited ([`Tactics::route_all_match_waits`]): the team,
+    /// the ends, the passes.
+    all_match_waits: std::sync::Mutex<Vec<(u8, NodeId, NodeId, u32)>>,
     /// [`Self::exit_of`]'s fields the base has none for (`TacticsBase::exit_fields`), each made once when first wanted: [zone exit clear] one per spawn rule (the side whose
     /// others' spawn areas a body may not enter, [`Self::spawn_ok`]; none when it is bound for their base).
     exit_field: std::sync::Mutex<std::collections::HashMap<Option<i32>, ExitField>>,
@@ -1758,6 +1776,7 @@ impl Tactics {
             carrier_asks: Default::default(),
             carrier_rounds: Default::default(),
             all_match_searches: Default::default(),
+            all_match_waits: Default::default(),
             exit_field: Default::default(),
             escapes: Default::default(),
             foliage: Default::default(),
@@ -2434,10 +2453,36 @@ impl Tactics {
     /// [sliced way-in] Frees `owner`'s searches under way whose ends (start, goal) are not in `wanted`: the places it no longer
     /// asks (no longer held, or answered). The other team's are kept.
     pub fn route_all_match_keep(&self, owner: u8, wanted: &[(NodeId, NodeId)]) -> usize {
+        self.all_match_waits
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .retain(|&(o, start, goal, _)| o != owner || wanted.contains(&(start, goal)));
         let mut kept = self.all_match_searches.lock().unwrap_or_else(|e| e.into_inner());
         let before = kept.len();
         kept.retain(|s| s.owner != owner || wanted.contains(&(s.ends.0, s.ends.1)));
         before - kept.len()
+    }
+
+    /// [sliced way-in] The passes in a row `owner`'s search between `ends` has waited without a floor popped (a slot, or the
+    /// pass's floors): one more when `waited`, else back to none. For the camper job's trace.
+    pub fn route_all_match_waits(&self, owner: u8, ends: (NodeId, NodeId), waited: bool) -> u32 {
+        let mut waits = self.all_match_waits.lock().unwrap_or_else(|e| e.into_inner());
+        let at = waits.iter().position(|&(o, start, goal, _)| (o, start, goal) == (owner, ends.0, ends.1));
+        match (at, waited) {
+            (Some(at), true) => {
+                waits[at].3 += 1;
+                waits[at].3
+            }
+            (None, true) => {
+                waits.push((owner, ends.0, ends.1, 1));
+                1
+            }
+            (Some(at), false) => {
+                waits.swap_remove(at);
+                0
+            }
+            (None, false) => 0,
+        }
     }
 
     /// [sliced way-in] [`Self::route_all_match`] in slices: at most `iters` floors popped this ask (taken off it), the search
@@ -2470,9 +2515,10 @@ impl Tactics {
                 .all_match_searches
                 .lock()
                 .unwrap_or_else(|e| e.into_inner());
-            let at = kept.iter().position(|s| s.ends == ends);
-            // A new search needs a slot: none is free while the kept ones are under way.
-            if at.is_none() && *iters != usize::MAX && kept.len() >= ROUTE_ALL_MATCH_KEPT {
+            let at = kept.iter().position(|s| s.ends == ends && s.owner == owner);
+            // A new search needs a slot of its team's: none is free while its kept ones are under way.
+            let team_full = kept.iter().filter(|s| s.owner == owner).count() >= ROUTE_ALL_MATCH_KEPT_TEAM;
+            if at.is_none() && *iters != usize::MAX && (team_full || kept.len() >= ROUTE_ALL_MATCH_KEPT) {
                 return AllMatchAsk::Waiting;
             }
             at.map(|at| kept.remove(at))
@@ -2568,7 +2614,7 @@ impl Tactics {
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         // Another ask took the last slot meanwhile: this one's floors are lost, and it waits as one not started.
-        if kept.len() >= ROUTE_ALL_MATCH_KEPT {
+        if kept.len() >= ROUTE_ALL_MATCH_KEPT || kept.iter().filter(|s| s.owner == owner).count() >= ROUTE_ALL_MATCH_KEPT_TEAM {
             return AllMatchAsk::Waiting;
         }
         kept.push(search);
@@ -6843,13 +6889,14 @@ pub(super) mod tests {
         Tactics::new(field_with_solids(&solids, |_| {}), 1.0)
     }
 
-    /// [sliced way-in] More long searches at once than the store keeps ([`ROUTE_ALL_MATCH_KEPT`]), asked in turn in slices as the
-    /// camper passes ask them: none under way is dropped (a new one waits for a free slot, [`AllMatchAsk::Waiting`]), so each
-    /// ends with the route and the floors of one whole search, and the one that waited starts once a slot is free. A team's
-    /// searches it no longer asks are freed ([`Tactics::route_all_match_keep`]); the other team's are kept.
+    /// [sliced way-in] More long searches of one team at once than its slots ([`ROUTE_ALL_MATCH_KEPT_TEAM`]), asked in turn in
+    /// slices as the camper passes ask them: none under way is dropped (a new one waits for a free slot,
+    /// [`AllMatchAsk::Waiting`]), so each ends with the route and the floors of one whole search, and those that waited start
+    /// once a slot is free. The other team still starts its own meanwhile. A team's searches it no longer asks are freed
+    /// ([`Tactics::route_all_match_keep`]); the other team's are kept.
     #[test]
     fn more_way_in_searches_than_the_store_keeps_all_end_and_none_starts_over() {
-        let n = ROUTE_ALL_MATCH_KEPT + 1;
+        let n = ROUTE_ALL_MATCH_KEPT_TEAM + 3;
         let whole = serpentine_field();
         let grid = &whole.world.grid;
         let goal = grid.locate(Vec3::new(65.0, 0.0, 1.0), 0.5).unwrap();
@@ -6884,16 +6931,23 @@ pub(super) mod tests {
                     }
                     AllMatchAsk::Pending => {}
                     AllMatchAsk::Waiting => {
-                        assert_eq!(k, n - 1, "only the one with no slot waits (round {round})");
+                        assert!(k >= ROUTE_ALL_MATCH_KEPT_TEAM, "only those with no slot wait (search {k}, round {round})");
                         waited += 1;
                     }
                 }
+            }
+            if round == 0 {
+                // The team's slots are full: the other team's search still starts.
+                let mut iters = 5_000;
+                let other = grid.locate(Vec3::new(15.0, 0.0, 30.0), 0.5).unwrap();
+                assert!(matches!(sliced.route_all_match_ask(other, goal, None, 1, &mut iters), AllMatchAsk::Pending));
+                assert_eq!(sliced.route_all_match_keep(1, &[]), 1);
             }
             if ended.iter().all(Option::is_some) {
                 break;
             }
         }
-        assert!(waited > 0, "the last one waited for a slot");
+        assert!(waited > 0, "those with no slot waited");
         for (k, got) in ended.iter().enumerate() {
             let (length, popped) = got.expect("every search ends");
             assert_eq!(popped, alone[k].1, "search {k}: the floors of one whole search, none popped twice");
@@ -6908,6 +6962,45 @@ pub(super) mod tests {
         assert_eq!(teams.route_all_match_keep(0, &[(starts[0], goal)]), 1, "team 0's second search is freed");
         assert_eq!(teams.route_all_match_keep(0, &[]), 1);
         assert_eq!(teams.route_all_match_keep(1, &[(starts[2], goal)]), 0, "team 1's is kept");
+    }
+
+    /// [sliced way-in] A pass shares its floors fairly ([`way_in_share`]): two long searches asked ahead of a short one in the
+    /// same pass leave it its share, so the short way is found in the first pass. Before, the first two took a whole slice
+    /// each and the third got none.
+    #[test]
+    fn a_short_way_in_behind_two_long_ones_is_found_in_the_first_pass() {
+        assert_eq!(way_in_share(1), (ROUTE_ALL_MATCH_SLICE, 2));
+        assert_eq!(way_in_share(3), (16_000, 3));
+        assert_eq!(way_in_share(40), (ROUTE_ALL_MATCH_MIN_SHARE, 12));
+        let tactics = serpentine_field();
+        let grid = &tactics.world.grid;
+        let far = grid.locate(Vec3::new(65.0, 0.0, 1.0), 0.5).unwrap();
+        let near = grid.locate(Vec3::new(15.0, 0.0, 30.0), 0.5).unwrap();
+        let long = |z: f32| grid.locate(Vec3::new(15.0, 0.0, z), 0.5).unwrap();
+        let asks = [(long(1.0), far), (long(2.0), far), (long(3.0), near)];
+        let (share, turns) = way_in_share(asks.len());
+        assert!(turns >= asks.len());
+        let mut ended = Vec::new();
+        for &(start, goal) in &asks {
+            let mut iters = share;
+            ended.push(matches!(
+                tactics.route_all_match_ask(start, goal, None, 0, &mut iters),
+                AllMatchAsk::Ended { route: Some(_), .. }
+            ));
+        }
+        assert_eq!(ended, [false, false, true], "the short one ends in the first pass");
+        // The old pass: a whole slice each in order, out of two slices for the pass.
+        let old = serpentine_field();
+        let mut left = ROUTE_ALL_MATCH_PASS;
+        let mut answered = Vec::new();
+        for &(start, goal) in &asks {
+            let given = ROUTE_ALL_MATCH_SLICE.min(left);
+            let mut iters = given;
+            let ask = old.route_all_match_ask(start, goal, None, 0, &mut iters);
+            left -= given - iters;
+            answered.push(matches!(ask, AllMatchAsk::Ended { .. }));
+        }
+        assert_eq!(answered, [false, false, false], "the old order held the short one at none");
     }
 
     /// [bot traps] A carrier's forecast (`Tactics::carrier_forecast`): refused with no static way when a zone on all match

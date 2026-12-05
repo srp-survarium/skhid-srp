@@ -1133,28 +1133,37 @@ pub(super) fn camper_tick(
         over.is_none()
     });
     knowledge.camper_no_way.retain(|spot| sources.iter().any(|l| l.id == *spot));
-    // The way in of each held place without a point, searched once while it is held: [sliced way-in] at most
-    // `ROUTE_ALL_MATCH_SLICE` floors a pass for each place and `ROUTE_ALL_MATCH_PASS` for all; a place whose search goes on, or
-    // waits for a slot or for the pass's floors, is asked again next pass.
+    // The way in of each held place without a point, searched once while it is held: [sliced way-in] each asking place gets an
+    // equal share of `ROUTE_ALL_MATCH_PASS` floors a pass (`way_in_share`: at most `ROUTE_ALL_MATCH_SLICE`); past as many places
+    // as the pass has shares, they take turns pass by pass. A place whose search goes on, or waits for a slot or its turn, is
+    // asked again next pass.
     let homes: Vec<Vec3> = tactics.world.map.spawns.iter().filter(|s| Some(s.team) != side).map(|s| s.position).collect();
     let nearest_home = |at: Vec3| homes.iter().copied().min_by(|a, b| a.distance_xz(at).total_cmp(&b.distance_xz(at)));
-    let mut pass_left = super::tactics::ROUTE_ALL_MATCH_PASS;
+    let asks = |line: &super::threat::HeldLine| {
+        !knowledge.camper_traps.iter().any(|c| c.spot == line.id) && !knowledge.camper_no_way.contains(&line.id)
+    };
+    let asking = sources.iter().filter(|line| asks(line)).count();
+    let (share, turns) = super::tactics::way_in_share(asking);
+    // Whose turn: the asking places in order from one that moves on a place each pass.
+    let first = usize::try_from(now / 500).unwrap_or(0) % asking.max(1);
+    let mut rank = 0;
     let mut wanted = Vec::new();
     for line in sources {
         if knowledge.camper_traps.iter().any(|c| c.spot == line.id) || knowledge.camper_no_way.contains(&line.id) {
             continue;
         }
+        let in_turn = (rank + asking - first) % asking < turns;
+        rank += 1;
         let kind = if line.battery.is_some() { CamperTrapKind::Battery } else { CamperTrapKind::Job };
         let asked = match nearest_home(line.at) {
             Some(home) => {
-                // [sliced way-in] A slice for this place, out of what the pass has left ([`ROUTE_ALL_MATCH_PASS`]): with none
-                // left it asks with nothing to pop, so its search waits for the next pass as it is.
-                let given = super::tactics::ROUTE_ALL_MATCH_SLICE.min(pass_left);
+                // [sliced way-in] This place's share of the pass; out of its turn it asks with nothing to pop, so its search
+                // waits for the next pass as it is.
+                let given = if in_turn { share } else { 0 };
                 let mut slice = given;
                 #[cfg(test)]
                 let cpu = super::cpu_time::thread();
                 let asked = way_in_ask(tactics, home, line.at, &j, team, &mut slice);
-                pass_left -= given - slice;
                 // A pass of a search (floors popped): its cost, for the bench's camper line.
                 #[cfg(test)]
                 if slice < given {
@@ -1167,6 +1176,14 @@ pub(super) fn camper_tick(
                     && let Some(ends) = way_in_ends(tactics, home, line.at)
                 {
                     wanted.push(ends);
+                    // [sliced way-in] A pass with no floor popped (no free slot of the team's, or out of its turn): the
+                    // passes it has waited, at 1, 2, 4, 8, .. of them.
+                    let waited = slice == given;
+                    let passes = tactics.route_all_match_waits(team, ends, waited);
+                    if waited && passes.is_power_of_two() {
+                        let why = if given == 0 { "its turn for the pass's floors" } else { "a free search slot of the team's" };
+                        said.push(format!("team {team}: {kind:?} {}'s way in waits for {why}: {passes} passes", line.id));
+                    }
                 }
                 asked
             }
