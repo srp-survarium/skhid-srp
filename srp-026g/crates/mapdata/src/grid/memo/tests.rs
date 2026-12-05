@@ -97,6 +97,13 @@ fn a_window_is_the_sum_of_its_cells_and_sees_only_them() {
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Next(Option<NodeId>);
 
+/// [incremental grids] The tests' items are floors with no world to query.
+impl super::Placed for NodeId {
+    fn bound(&self) -> Option<[f32; 4]> {
+        None
+    }
+}
+
 impl MemoCodec for Next {
     const TAG: u32 = 0x7e57;
     fn encode(&self, out: &mut Codec<'_>) {

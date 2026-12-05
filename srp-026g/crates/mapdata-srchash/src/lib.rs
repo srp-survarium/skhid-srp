@@ -54,24 +54,24 @@ pub const SIGHT_ROOTS: &[&str] = &["BulletMesh::build_tree", "RayTree::write", "
 /// game's shapes' build, whose output the flights fly on (a memo key's global part, `World::memo_global`).
 pub const MEMO_SITES: &[(&str, &[&str])] = &[
     ("world", &["Collision::build_exe"]),
-    ("rim.line", &["rim_line_job", "rim_line_key", "RimLineOut", "RimLineItem", "RimLineCtx", "Windows::of_floors", "Memo::run"]),
+    ("rim.line", &["rim_line_job", "rim_line_key", "RimLineOut", "RimLineItem", "RimLineCtx", "Windows::of_floors", "Windows::window", "Collision::window_digest", "Memo::run"]),
     // [incremental grids (a)] The rim scans' fastest kit's flights (both rim sites' fast sites fly the same job).
-    ("rim.line.fast", &["rim_fast_job", "rim_fast_key", "RimFastOut", "RimFastItem", "RimFastCtx", "Windows::of_floors", "Memo::run"]),
-    ("rim.aimed.fast", &["rim_fast_job", "rim_fast_key", "RimFastOut", "RimFastItem", "RimFastCtx", "Windows::of_floors", "Memo::run"]),
-    ("rim.aimed", &["rim_aimed_job", "rim_aimed_key", "RimAimedOut", "RimAimedItem", "RimAimedCtx", "Windows::of_floors", "Memo::run"]),
-    ("gap.flown", &["gap_flown_job", "gap_flown_key", "GapScanOut", "GapFlownItem", "GapEnd", "GapFlownCtx", "Windows::of_floors", "Memo::run"]),
-    ("gap.clip", &["gap_clip_job", "gap_clip_key", "GapScanOut", "GapFlownItem", "GapEnd", "GapFlownCtx", "Windows::of_floors", "Memo::run"]),
+    ("rim.line.fast", &["rim_fast_job", "rim_fast_key", "RimFastOut", "RimFastItem", "RimFastCtx", "Windows::of_floors", "Windows::window", "Collision::window_digest", "Memo::run"]),
+    ("rim.aimed.fast", &["rim_fast_job", "rim_fast_key", "RimFastOut", "RimFastItem", "RimFastCtx", "Windows::of_floors", "Windows::window", "Collision::window_digest", "Memo::run"]),
+    ("rim.aimed", &["rim_aimed_job", "rim_aimed_key", "RimAimedOut", "RimAimedItem", "RimAimedCtx", "Windows::of_floors", "Windows::window", "Collision::window_digest", "Memo::run"]),
+    ("gap.flown", &["gap_flown_job", "gap_flown_key", "GapScanOut", "GapFlownItem", "GapEnd", "GapFlownCtx", "Windows::of_floors", "Windows::window", "Collision::window_digest", "Memo::run"]),
+    ("gap.clip", &["gap_clip_job", "gap_clip_key", "GapScanOut", "GapFlownItem", "GapEnd", "GapFlownCtx", "Windows::of_floors", "Windows::window", "Collision::window_digest", "Memo::run"]),
     // [incremental grids (a)] The gap scans' fastest kit's flights (both gap sites' fast sites fly the same job).
-    ("gap.flown.fast", &["gap_fast_job", "gap_fast_key", "GapFastOut", "GapFastItem", "GapEnd", "GapFastCtx", "Windows::of_floors", "Memo::run"]),
-    ("gap.clip.fast", &["gap_fast_job", "gap_fast_key", "GapFastOut", "GapFastItem", "GapEnd", "GapFastCtx", "Windows::of_floors", "Memo::run"]),
-    ("walk.link", &["walk_link_job", "walk_link_key", "LinkWalk", "WalkLinkItem", "WalkLinkCtx", "Windows::of_floors", "Memo::run"]),
-    ("walk.gait", &["walk_gait_job", "walk_gait_key", "WalkGaitOut", "GaitVerdict", "WalkGaitItem", "WalkGaitCtx", "Windows::of_floors", "Memo::run"]),
+    ("gap.flown.fast", &["gap_fast_job", "gap_fast_key", "GapFastOut", "GapFastItem", "GapEnd", "GapFastCtx", "Windows::of_floors", "Windows::window", "Collision::window_digest", "Memo::run"]),
+    ("gap.clip.fast", &["gap_fast_job", "gap_fast_key", "GapFastOut", "GapFastItem", "GapEnd", "GapFastCtx", "Windows::of_floors", "Windows::window", "Collision::window_digest", "Memo::run"]),
+    ("walk.link", &["walk_link_job", "walk_link_key", "LinkWalk", "WalkLinkItem", "WalkLinkCtx", "Windows::of_floors", "Windows::window", "Collision::window_digest", "Memo::run"]),
+    ("walk.gait", &["walk_gait_job", "walk_gait_key", "WalkGaitOut", "GaitVerdict", "WalkGaitItem", "WalkGaitCtx", "Windows::of_floors", "Windows::window", "Collision::window_digest", "Memo::run"]),
     // [incremental grids] The press sites (`narrow.rs`) of the jump links' pass and the risers: the scans at the body's cap, and
     // their fastest kit's flights.
-    ("press.scan", &["press_scan_job", "press_scan_key", "PressScanOut", "PressScanItem", "PressScanCtx", "WalkGrid::press_site_window", "Windows::of_floors", "Memo::run"]),
-    ("press.fast", &["press_fast_job", "press_fast_key", "PressFastOut", "PressFastItem", "PressFastCtx", "WalkGrid::press_site_window", "Windows::of_floors", "Memo::run"]),
+    ("press.scan", &["press_scan_job", "press_scan_key", "PressScanOut", "PressScanItem", "PressScanCtx", "WalkGrid::press_site_window", "Windows::of_floors", "Windows::window", "Collision::window_digest", "Memo::run"]),
+    ("press.fast", &["press_fast_job", "press_fast_key", "PressFastOut", "PressFastItem", "PressFastCtx", "WalkGrid::press_site_window", "Windows::of_floors", "Windows::window", "Collision::window_digest", "Memo::run"]),
     // [incremental grids] The window leads' pass (`narrow.rs`): each flown press's lead window flown between its neighbours.
-    ("window.leads", &["window_leads_job", "window_leads_key", "WindowLeadsOut", "WindowLeadsItem", "WindowLeadsCtx", "WalkGrid::press_site_window", "Windows::of_floors", "Memo::run"]),
+    ("window.leads", &["window_leads_job", "window_leads_key", "WindowLeadsOut", "WindowLeadsItem", "WindowLeadsCtx", "WalkGrid::press_site_window", "Windows::of_floors", "Windows::window", "Collision::window_digest", "Memo::run"]),
 ];
 
 /// [incremental grids] The `WalkGrid` fields a memo site's job may read and still key only the `Body` fields its items name: what
