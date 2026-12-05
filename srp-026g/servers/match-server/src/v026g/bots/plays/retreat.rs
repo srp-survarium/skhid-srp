@@ -15,6 +15,9 @@
 //! - **There:** `stay_min_s` to `stay_max_s`; in a resupply zone the use
 //!   key is held while in it (resupply is use held in the zone); then
 //!   done. It runs, and holds fire only if it carries a battery.
+//! - **Safe again:** it ends before the zone, medkits or not, once its own
+//!   health is back at `safe_at` with no enemy seen within `safe_seen_s`
+//!   and none seen or heard within `under_fire_s` ([`safe_again`]).
 
 use super::*;
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
@@ -34,6 +37,18 @@ pub const NUMBERS: &[(&str, f32)] = &[
     ("stay_min_s", 5.0),
     ("stay_max_s", 8.0),
     ("give_up_s", 45.0),
+    // [Safe again] Own health at or over which a running Retreat ends with no enemy near, medkits or not (`safe_again`).
+    // The body and head pools mend 0.03 a second up to half and the pain pool 0.10 a second to full, all 8 s after their
+    // last hit (the client's `regeneration_*`, survarium `damage.rs`): a bot with no medkit never mends to the 0.75 of
+    // `HEALED_EXIT_HEALTH`, and before this ended only at its resupply (live 2026-12-04: 88 such Retreats, P50 27.3 s,
+    // no hit taken in the last P50 25.6 s). Humans at own health 0.35-0.50 with the body at or under half (where it
+    // mends to) fire by the next world as often as at 0.50-0.75 and more than at full (15.7 % / 11.9-14.7 % / 8.9 %), and
+    // go 10 m+ toward their spawn in 15 s no more than at any low health (11.4 % / 11.5-14.1 % under 0.35); HvH
+    // extracts, `human_fire_by_health_v1.py`. Over `below` (entry 0.35), so an end here is no new entry.
+    ("safe_at", 0.45),
+    // [Safe again] No enemy seen within this, s, for that end: a bot mended to `safe_at` in sight of an enemy keeps
+    // falling back.
+    ("safe_seen_s", 5.0),
     // USE held this long on the box, ms: the client's 3000 plus a margin.
     ("hold_ms", 3200.0),
 ];
@@ -74,6 +89,20 @@ pub fn under_fire(cx: &Ctx) -> bool {
             .tracks()
             .iter()
             .any(|t| matches!(t.source, Source::Seen | Source::Heard) && t.time + within >= cx.now)
+}
+
+/// [Safe again] A running Retreat may end with its bot not yet at the resupply: own health at or over `safe_at`,
+/// not [`under_fire`], and no enemy seen within `safe_seen_s` (a track's `last_seen`, which a later heard or told report
+/// does not move). `step` asks it on the way and at a spawn edge, not while staying in a resupply zone.
+pub fn safe_again(cx: &Ctx) -> bool {
+    let seen_within = (num(cx, "safe_seen_s") * 1000.0) as u32;
+    cx.health() >= num(cx, "safe_at")
+        && !under_fire(cx)
+        && !cx
+            .memory
+            .tracks()
+            .iter()
+            .any(|t| t.last_seen.is_some_and(|seen| seen + seen_within >= cx.now))
 }
 
 /// Health threshold at which an in-progress Retreat exits early if the bot
@@ -318,6 +347,21 @@ pub fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rng) -> S
             super::heal::medkits_left(cx),
         );
         return Step::Done("healed before resupply");
+    }
+    // Not once at its resupply zone: the stay is the resupply (the use held on the box), let it end.
+    if !matches!(state, State::Staying { zone: Some(_), .. }) && safe_again(cx) {
+        let since_s = cx
+            .bot
+            .current
+            .map_or(0.0, |(_, _, started)| cx.now.saturating_sub(started) as f32 / 1000.0);
+        log::info!(
+            "retreat: bot {} safe again (health {:.2}, medkits {}, {:.1} s since the take)",
+            cx.me.place,
+            cx.health(),
+            super::heal::medkits_left(cx),
+            since_s,
+        );
+        return Step::Done("safe again");
     }
     let carrying = cx.me.carrying.is_some();
     let going = |at: Vec3| {
@@ -643,12 +687,162 @@ mod tests {
             step(&mut state, TargetRef::None, &s.cx(0), &mut rng),
             Step::Done("healed before resupply")
         );
-        // Healed to >= 0.75 but with 0 medkits left: keeps retreating to resupply.
+        // Healed to >= 0.75 but with 0 medkits left and the enemy in sight: keeps retreating to resupply (not safe
+        // again).
         s.pantry.pressed(0, 0);
         assert!(matches!(
             step(&mut state, TargetRef::None, &s.cx(0), &mut rng),
             Step::Continue(_)
         ));
+    }
+
+    /// A bot with no medkit, hurt and under fire, that falls back.
+    fn no_medkit_retreat(health: f32) -> (Scenario, State, Rng) {
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        with_zones(&mut s);
+        s.bot(0, 0, Vec3::new(45.0, 0.0, 32.0)).health = health;
+        s.enemy(1, 1, Vec3::new(65.0, 0.0, 33.0), Some(Source::Seen));
+        s.pantry.pressed(0, 0);
+        s.pantry.pressed(0, 0);
+        assert_eq!(super::super::heal::medkits_left(&s.cx(0)), 0);
+        assert!(s.candidates(0).iter().any(|c| c.kind == PlayKind::Retreat));
+        s.current = Some((PlayKind::Retreat, TargetRef::None, s.view.clock));
+        let mut rng = Rng::new(7);
+        let state = start(TargetRef::None, &s.cx(0), &mut rng);
+        assert!(matches!(state, State::Going { .. } | State::Via { .. }));
+        (s, state, rng)
+    }
+
+    #[test]
+    fn with_no_medkit_it_ends_safe_again_at_safe_at_with_no_enemy_near() {
+        let (mut s, mut state, mut rng) = no_medkit_retreat(0.15);
+        assert!(matches!(step(&mut state, TargetRef::None, &s.cx(0), &mut rng), Step::Continue(_)));
+        // 10 s on, nobody sensed since: under `safe_at` it goes on.
+        s.view.clock += 10_000;
+        s.view.places[0].health = 0.40;
+        assert!(!safe_again(&s.cx(0)));
+        assert!(matches!(step(&mut state, TargetRef::None, &s.cx(0), &mut rng), Step::Continue(_)));
+        // Mended to `safe_at`: it ends before its resupply, with no medkit.
+        s.view.places[0].health = 0.45;
+        assert_eq!(step(&mut state, TargetRef::None, &s.cx(0), &mut rng), Step::Done("safe again"));
+        // Not a new entry: over `below`.
+        s.current = None;
+        assert!(s.candidates(0).iter().all(|c| c.kind != PlayKind::Retreat));
+    }
+
+    #[test]
+    fn at_safe_at_in_sight_or_hearing_of_an_enemy_it_keeps_falling_back() {
+        let (mut s, mut state, mut rng) = no_medkit_retreat(0.30);
+        s.view.places[0].health = 0.45;
+        // The enemy in sight now.
+        assert!(!safe_again(&s.cx(0)));
+        assert!(matches!(step(&mut state, TargetRef::None, &s.cx(0), &mut rng), Step::Continue(_)));
+        // Seen 3 s ago: no longer under fire (2 s), but seen within `safe_seen_s` (5 s).
+        s.view.clock += 3_000;
+        assert!(!under_fire(&s.cx(0)));
+        assert!(matches!(step(&mut state, TargetRef::None, &s.cx(0), &mut rng), Step::Continue(_)));
+        // 6 s on, another enemy heard now: under fire.
+        s.view.clock += 3_000;
+        s.enemy(2, 1, Vec3::new(70.0, 0.0, 20.0), Some(Source::Heard));
+        assert!(under_fire(&s.cx(0)));
+        assert!(matches!(step(&mut state, TargetRef::None, &s.cx(0), &mut rng), Step::Continue(_)));
+        // 3 s more and nobody sensed: safe again.
+        s.view.clock += 3_000;
+        assert_eq!(step(&mut state, TargetRef::None, &s.cx(0), &mut rng), Step::Done("safe again"));
+    }
+
+    #[test]
+    fn at_its_resupply_zone_it_stays_for_the_resupply_even_when_safe_again() {
+        let (mut s, _, mut rng) = no_medkit_retreat(0.30);
+        s.view.clock += 10_000;
+        s.view.places[0].health = 0.45;
+        assert!(safe_again(&s.cx(0)));
+        let mut state = State::Staying {
+            until: s.view.clock + 5_000,
+            zone: Some(0),
+            press: Press::Idle,
+            since: s.view.clock,
+        };
+        assert!(matches!(step(&mut state, TargetRef::None, &s.cx(0), &mut rng), Step::Continue(_)));
+    }
+
+    /// The review's case: a sight at 0 s, a mate's callout of the same enemy at 0.6 s (a told report replaces a sight
+    /// 0.5 s old, `source` and `time` with it). The bot keeps falling back until `safe_seen_s` after the sight, not the
+    /// callout's 0.6 s.
+    #[test]
+    fn a_callout_after_the_sight_does_not_shorten_the_seen_window() {
+        use crate::v026g::bots::know::Percept;
+        let (mut s, mut state, mut rng) = no_medkit_retreat(0.30);
+        s.view.places[0].health = 0.45;
+        let sight = s.view.clock;
+        let told = sight + 600;
+        let at = Vec3::new(65.0, 0.0, 33.0);
+        s.memory.update(
+            &[Percept { who: 1, at, error_m: 3.0, time: told, source: Source::Told { by: 3 }, busy: false }],
+            told,
+            |_| 200,
+            3_000,
+            20_000,
+        );
+        let track = *s.memory.tracks().iter().find(|t| t.who == 1).unwrap();
+        assert_eq!((track.source, track.time, track.last_seen), (Source::Told { by: 3 }, told, Some(sight)));
+        for (after_ms, safe) in [(2_100, false), (4_900, false), (5_100, true)] {
+            s.view.clock = sight + after_ms;
+            assert_eq!(safe_again(&s.cx(0)), safe, "{after_ms} ms after the sight");
+        }
+        s.view.clock = sight + 4_900;
+        assert!(matches!(step(&mut state, TargetRef::None, &s.cx(0), &mut rng), Step::Continue(_)));
+        s.view.clock = sight + 5_100;
+        assert_eq!(step(&mut state, TargetRef::None, &s.cx(0), &mut rng), Step::Done("safe again"));
+    }
+
+    /// No tuning can end a Retreat at `safe_at` into a new entry: `safe_at` at or under `below` is refused.
+    #[test]
+    fn a_tuning_with_safe_at_not_over_below_is_refused() {
+        let mut tuning = crate::v026g::bots::tuning::Tuning::default();
+        assert!(tuning.validate().is_ok());
+        let retreat = tuning.plays.get_mut(&PlayKind::Retreat).unwrap();
+        retreat.numbers.insert("safe_at".into(), 0.35);
+        let err = tuning.validate().unwrap_err();
+        assert!(err.contains("safe_at"), "{err}");
+        let retreat = tuning.plays.get_mut(&PlayKind::Retreat).unwrap();
+        retreat.numbers.insert("below".into(), 0.30);
+        assert!(tuning.validate().is_ok());
+    }
+
+    /// Live 7ddf8190 bot 10's shape: taken under fire with own health 0.15 (the pain pool; body 0.33) and no medkit.
+    /// Before, it walked on to its resupply (22 s). With the client's mending (body 0.03 a second up to half, pain 0.10 a
+    /// second, both 8 s after the last hit), it ends 8-16 s after its last hit, the enemy out of sight.
+    #[test]
+    fn the_live_long_retreat_ends_8_to_16_s_after_its_last_hit() {
+        use crate::v026g::bots::pools::Pools;
+        let (mut s, mut state, mut rng) = no_medkit_retreat(0.33);
+        let hit = s.view.clock;
+        let mut ended = None;
+        for tick in 0..60u32 {
+            let t = tick as f32 * 0.5;
+            let mend = (t - 8.0).max(0.0);
+            s.pools = Some(Pools {
+                body: (0.326 + 0.03 * mend).min(0.5),
+                pain: (0.152 + 0.10 * mend).min(1.0),
+                ..Pools::FULL
+            });
+            s.view.clock = hit + tick * 500;
+            if tick == 0 {
+                assert!((s.cx(0).health() - 0.152).abs() < 1e-3);
+            }
+            match step(&mut state, TargetRef::None, &s.cx(0), &mut rng) {
+                Step::Continue(_) => {}
+                Step::Done(why) => {
+                    ended = Some((t, why));
+                    break;
+                }
+                other => panic!("{other:?} at {t} s"),
+            }
+        }
+        let (t, why) = ended.expect("ends");
+        assert_eq!(why, "safe again");
+        assert!((8.0..=16.0).contains(&t), "{t}");
     }
 
     #[test]

@@ -21,7 +21,7 @@ fn bot() -> Bots {
 }
 
 fn track(who: usize, x: f32, z: f32, source: Source) -> Track {
-    Track { who, at: Vec3::new(x, 0.0, z), error_m: 0.5, time: 1_000, source, sight_since: None, notice_ms: 0, own: None, missed: None, held_until: 0 }
+    Track { who, at: Vec3::new(x, 0.0, z), error_m: 0.5, time: 1_000, source, sight_since: None, last_seen: None, notice_ms: 0, own: None, missed: None, held_until: 0 }
 }
 
 fn leg(points: &[(f32, f32)]) -> (Route, Vec3) {
