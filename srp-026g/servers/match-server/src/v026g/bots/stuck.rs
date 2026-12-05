@@ -1502,7 +1502,8 @@ pub const HOP_KEYS: u32 = key::FORWARD;
 /// knows, as [`Tactics::floor_free_step`](super::tactics::Tactics::floor_free_step) tests a walk's way, with the standing jump's
 /// reach: every half metre up to [`HOP_REACH_M`] a floor a body stands on within [`HOP_FLOOR_NEAR_M`] across, no more than a lip's
 /// drop ([`mapdata::grid::LIP_DROP_M`]) under the feet and no more than the standing jump's top
-/// ([`mapdata::grid::STANDING_JUMP_M`]) over them; a point after the first with a floor over that but under a standing body's
+/// ([`mapdata::grid::STANDING_JUMP_M`]) over them (at the first, half a metre out, no more than the walk's step: the take-off);
+/// a point after the first with a floor over that but under a standing body's
 /// height over the feet is a face the hop stops at, so the way is not looked at past it. A point with no such floor (only
 /// lower ones, or a deck a body stands under) is an edge: no hop (a hop off a lip is a fall the ladder never takes).
 pub fn hop_lands(grid: &mapdata::WalkGrid, feet: Vec3, way: Vec3) -> bool {
@@ -1515,9 +1516,12 @@ pub fn hop_lands(grid: &mapdata::WalkGrid, feet: Vec3, way: Vec3) -> bool {
             .floors_in([point.x - near, point.z - near, point.x + near, point.z + near])
             .filter(|&node| grid.position(node).distance_xz(point) <= near && grid.can_stand(node))
             .map(|node| grid.position(node).y);
+        // The first half metre is the take-off: a floor within the walk's step of the feet (or down to a lip's drop). A ledge up
+        // there with no such floor (batt-m6-s3 of 2026-12-05: 0.81 m up beside the feet over a 3.9 m gap) is not got up from rest.
+        let top = if k == 1 { feet.y + grid.body().step } else { high };
         let (mut reached, mut face) = (false, false);
         for y in floors {
-            reached |= (low..=high).contains(&y);
+            reached |= (low..=top).contains(&y);
             // Over the jump's top and under a standing body's height over the feet: a face the hop stops at. A floor higher
             // still is a deck (or a bridge) the body passes under, no face: with no floor in reach, that point is an edge.
             face |= y > high && y < feet.y + grid.body().stand_height;
@@ -2793,6 +2797,12 @@ mod tests {
         solids.extend(floor(26.0, 0.0, 29.8, 40.0, 6.0));
         let world = field_with_solids(&solids, |_| {});
         assert!(!hop_lands(&world.grid, feet, west), "off the edge under a deck");
+        // A ledge 0.8 m up right beside the feet over a 3 m gap (batt-m6-s3): not got up from rest.
+        let mut solids = floor(30.0, 0.0, 31.2, 40.0, 3.0);
+        solids.extend(floor(31.35, 0.0, 40.0, 40.0, 3.8));
+        solids.extend(floor(20.0, 0.0, 40.0, 40.0, 0.0));
+        let world = field_with_solids(&solids, |_| {});
+        assert!(!hop_lands(&world.grid, feet, east), "a ledge up over a gap beside the feet");
         // A ledge 1.1 m ahead, 0.9 m up: the hop lands on it; 1.14 m up (the Fort take-off): its face ends the way short of it.
         for rise in [0.9, 1.14] {
             let mut solids = top.to_vec();
