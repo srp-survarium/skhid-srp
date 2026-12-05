@@ -811,6 +811,9 @@ pub struct SiteStats {
     pub off: bool,
     /// [incremental grids] Its keys hold the whole body, not only the fields its jobs name ([`crate::source::site_body`]).
     pub whole_body: bool,
+    /// [incremental grids] Jobs run that queried their world out of their window's box ([`crate::controller::query_bound`]): not
+    /// stored, their keys marked, run again by every build.
+    pub escaped: usize,
 }
 
 /// A build's memo: its mode, its folder, the inputs every site reads whole, and each site's counts.
@@ -899,8 +902,21 @@ impl Memo {
             d.finish()
         });
         let stored = if self.mode == Mode::WriteOnly { HashMap::new() } else { self.load(site.id, R::TAG, &mut stats) };
+        // [incremental grids] A job that queried its world out of its window's box read what its key does not hold (the exe's
+        // ground relook casts its ray from a hit point that may lie far from the body, against the whole object hit): its result
+        // is not stored but its key's mark is (an empty entry under `escaped(key)`), and a build that finds the mark runs the job.
+        let escaped = |key: u128| {
+            let mut d = Digest128::default();
+            d.str(b"escaped");
+            d.u128(key);
+            d.finish()
+        };
+        let marked: Vec<bool> = (0..items.len()).map(|at| stored.contains_key(&escaped(keys[at]))).collect();
         // Each item: its stored result, or none (a miss).
         let found: Vec<Option<R>> = super::controlled::parallel(&(0..items.len()).collect::<Vec<_>>(), |&at| {
+            if marked[at] {
+                return None;
+            }
             let bytes = stored.get(&keys[at])?;
             let mut input = Codec::reader(&ids, bytes);
             R::decode(&mut input).filter(|_| input.done())
@@ -912,24 +928,28 @@ impl Memo {
             _ => false,
         };
         let todo: Vec<usize> = (0..items.len()).filter(|&at| found[at].is_none() || verify(keys[at])).collect();
-        // [incremental grids] Each job in its window's box: a query of the world out of it stops the build (the window would not
-        // hold what it read).
+        // [incremental grids] Each job in its window's box: whether a query of its world went out of it.
         let ran: Vec<(R, Option<[f32; 4]>)> =
             super::controlled::parallel(&todo, |&at| crate::controller::query_bound::within(items[at].bound(), || job(ctx, &items[at])));
         if let Some((&at, (_, Some(out)))) = todo.iter().zip(&ran).find(|(_, (_, out))| out.is_some()) {
-            panic!(
-                "memo: ERROR site {}: item {at}: a job queried the world over {out:?} (x0, z0, x1, z1), out of its window's box {:?} \
-                 (WORLD_MARGIN_M; SRP_MEMO_BOUND_TRACE=1 prints the query's stack)",
+            let n = ran.iter().filter(|(_, out)| out.is_some()).count();
+            eprintln!(
+                "memo: site {}: {n} of {} jobs run queried their world out of their window's box, the first item {at} over {out:?} \
+                 (x0, z0, x1, z1) out of {:?}: not stored, run again by every build (SRP_MEMO_BOUND_TRACE=1 prints each query's stack)",
                 site.id,
+                todo.len(),
                 items[at].bound()
             );
         }
-        let ran: Vec<R> = ran.into_iter().map(|(r, _)| r).collect();
         let mut out: Vec<R> = Vec::with_capacity(items.len());
         let mut fresh: Vec<(u128, Vec<u8>)> = Vec::new();
         let mut ran = todo.iter().copied().zip(ran).peekable();
         for (at, hit) in found.into_iter().enumerate() {
-            let run = ran.next_if(|(r, _)| *r == at).map(|(_, r)| r);
+            let (run, out_of_box) = match ran.next_if(|(r, _)| *r == at) {
+                Some((_, (run, out))) => (Some(run), out.is_some()),
+                None => (None, false),
+            };
+            stats.escaped += usize::from(out_of_box);
             let encode = |r: &R| {
                 let mut w = Codec::writer(&ids);
                 r.encode(&mut w);
@@ -957,10 +977,14 @@ impl Memo {
                 }
                 (None, Some(run)) => {
                     stats.misses += 1;
-                    if stored_count[at] {
+                    if stored_count[at] && !marked[at] {
                         stats.errors += 1;
                     }
-                    fresh.push((keys[at], encode(&run)));
+                    if !out_of_box {
+                        fresh.push((keys[at], encode(&run)));
+                    } else if !marked[at] {
+                        fresh.push((escaped(keys[at]), Vec::new()));
+                    }
                     out.push(run);
                 }
                 (None, None) => unreachable!("a miss is run"),
@@ -1035,7 +1059,7 @@ impl Memo {
             let _ = writeln!(
                 out,
                 "memo {:?} site {:<24} items {:>9} hits {:>9} misses {:>9} verified {:>7} errors {} written {} ({} bytes) loaded {} \
-                 segments refused {}{}{}",
+                 segments refused {} escaped {}{}{}",
                 self.mode,
                 s.site,
                 s.items,
@@ -1047,6 +1071,7 @@ impl Memo {
                 s.bytes,
                 s.loaded,
                 s.segments_refused,
+                s.escaped,
                 if s.off { " OFF (no stable floor names)" } else { "" },
                 if s.whole_body { " WHOLE BODY" } else { "" }
             );
