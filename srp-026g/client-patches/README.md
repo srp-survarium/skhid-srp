@@ -8172,7 +8172,12 @@ delta) is kept.
 
 Exactness: `check_particle_bounds_026g.py` runs the block in both exes on 200000 made-up particles
 and boxes (NaN, infinities, subnormals, -0 and +0, equal coordinates, the MXCSR's FTZ and DAZ) and
-compares the box bit for bit, XMM5 and the kept registers. On this machine (Ryzen 9 5900X, both
+compares the box bit for bit, XMM5 and the kept registers. One exception it cannot see (Unicorn
+does not model DAZ in MINPS/MAXPS): under DAZ (the engine's MXCSR 9FC0h) a real processor takes a
+subnormal input of MINPS/MAXPS as zero and returns a selected subnormal as +0 or -0, where the game's
+MOVSS keeps the subnormal's bits (on a Ryzen 9 5900X, `maxps(-1.0, 0x00000400)` gives 0 under 9FC0h
+and 0x00000400 under 1F80h). So a box coordinate can differ by under 1.2e-38 from the game's when a
+particle's coordinate is subnormal: nothing visible. On this machine (Ryzen 9 5900X, both
 sequences on 2000 particles with the instance's box, `private/perf-particles-cpu` bench) the game's
 block takes 224 cycles a particle, the patch's 23.
 
