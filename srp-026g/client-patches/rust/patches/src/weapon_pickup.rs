@@ -71,7 +71,7 @@ use weapon_pickup::{Drop as DropState, Handedness, Hands, Held, LadderGun, Lying
 use crate::vostok::gun_cook::{self, CookId, Cooked, Gun, Refusal, TICKETS};
 use crate::vostok::log::Piece::{self, Dec, Hex, Text};
 use crate::vostok::breadcrumbs::{self, Crumb, Pickup, Reading};
-use crate::vostok::pickup::{self as native, Failure, GunBox, GunPose, Installed, Mode, NameKey, Registered,
+use crate::vostok::pickup::{self as native, Failure, GunBox, GunPose, Installed, Mode, NameKey, Registered, TreeHands,
                             RegistryId, Role, Select, Site};
 use crate::vostok::world::{GameWorld, ItemId, MatchId, NetworkClient, Player, PlayerId, WorldKey};
 use crate::vostok::{clock, ActionMask, Context, Flow, GameCell, GameWorldUi, InputHandler, Lock, NoExit, Thread, WorldLoad};
@@ -173,14 +173,12 @@ struct Entry {
     report: Report,
     history: History,
     /// The picks it went to (registered or installed): a rollback that names
-    /// one of them again takes this copy back. Every client that did not
+    /// one of them again takes this copy back, as every client that did not
     /// roll back still has it (the live 0x5bfde2e7 at 855000 ms: an older
-    /// idle copy was taken instead and the clients split), and the world the
-    /// rollback loads has this copy in those hands: its animation tree names
-    /// the gun by its address, so another copy in the hands is none of the
-    /// tree's objects, and the hands' object transform the player's tick
-    /// writes each tick lands past them (0x2D904A; the live 0x648efcd0 at
-    /// 190700 ms, read of 0 at 0x3B19B2 in every game that rolled back).
+    /// idle copy was taken instead and the clients split). The engine's own
+    /// state does not rest on it: whichever copy a load installs, its
+    /// animation tree is bound to it (`on_animation_restored`; the live
+    /// 0x648efcd0 at 190700 ms, before that bind).
     served: Served,
 }
 
@@ -594,6 +592,58 @@ pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// `pickup.animation_restored` (base_player::deserialize after its tree is
+/// restored from this game's history and its held object read, before the
+/// held object's activate): the tree animates the object that was in those
+/// hands then, the held object is the copy [`reconcile`] installed, which
+/// another copy may be (its pick's taken by another place, a third pick, a
+/// stray copy, a fresh cook). The game keeps the two the same by itself only
+/// for a world from the network (resolve_links), and its per-tick
+/// set_object_transform of the hands (0x2D904A) writes past the tree's
+/// holders when the held object is not among them (the live 0x648efcd0).
+/// So the tree's hands are bound to the held object here, as resolve_links
+/// binds a world's: after every load that has an object in hands, it is the
+/// tree's.
+pub fn on_animation_restored(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let Some(tree) = native::restored_tree(ctx) else { return Flow::Continue };
+    let player = tree.player();
+    let at = [Text("place "), Dec(u32::from(player.place())), Text(" at "), Dec(player.time()), Text(" ms: ")];
+    match tree.hands() {
+        TreeHands::Bound => {}
+        // A refused reinstall (LoadedNotInstalled: the record's gun not had
+        // or not installed): the game is out of step until a resync's world
+        // (bound by resolve_links); the hands' transform is not written for
+        // an empty hand, and the tree is left as restored.
+        TreeHands::EmptyHands { names } => log_joined(&[&at, &[
+            Text("the restored animation tree animates "), Hex(names.address()),
+            Text(" in the hands, which hold nothing (a reinstall refused): left as restored")]]),
+        TreeHands::Unbound { held, names } => {
+            let written = tree.rebind(held);
+            log_joined(&[&at, &[Text("the restored animation tree's hands bound from "),
+                                Hex(names.map_or(0, ItemId::address)), Text(" to the held "),
+                                Hex(held.id().address()), Text(" ("), Dec(written), Text(" fields)")]]);
+        }
+        // Only guns' copies change under a registry id: another class's held
+        // object has no drivers of a gun's to bind to (never called).
+        TreeHands::HeldNotWeapon { held, names } => log_joined(&[&at, &[
+            Text("the restored animation tree animates "), Hex(names.map_or(0, ItemId::address)),
+            Text(" in the hands, which hold "), Hex(held.address()), Text(", no gun: left as restored")]]),
+        TreeHands::NoHandsHolder { held, animated: false } => log_joined(&[&at, &[
+            Text("the restored animation tree has no holder for the hands, which hold "), Hex(held.id().address()),
+            Text(" (not animated: no transform written)")]]),
+        // No holder of the hands for an animated held object: its transform
+        // would be written past the holders. A load from this game's history
+        // reads the held id it saved with that tree, which names no object
+        // when the tree has none.
+        TreeHands::NoHandsHolder { held, animated: true } => {
+            log_joined(&[&at, &[Text("the restored animation tree has no holder for the hands, which hold "),
+                                Hex(held.id().address()), Text(": stopped before its transform is written past the holders")]]);
+            panic!("a restored animation tree with no holder for the held object");
+        }
+    }
+    Flow::Continue
+}
+
 /// Each weapon slot, and the pickup waiting for its switch, made what
 /// `record` says: a picked or pending gun the record does not name goes back
 /// to its drop (a rollback undoing its pickup), one it names is installed
@@ -623,10 +673,19 @@ fn reconcile(player: &Player<'_>, thread: &Thread, record: Record) {
             let at = RegistryId::reserved(Place::new(player.place()).ok_or(Why::NoPlace)?, Role::Picked(slot));
             let installed = native::install(player, slot, id, pick.recipe.slot(), at, Mode::Load)
                 .map_err(|f| Why::Install(f.refusal()))?;
+            // Not the copy its pick had (that one in later-read hands, its pick
+            // no longer remembered, a stray, a fresh cook): the copy the
+            // history's tree names is not this one, which on_animation_restored
+            // binds the tree to.
+            let this = Taken { picker: player.id(), slot, pick };
+            let exact = CACHE.with(thread, |cache| cache.iter().flatten().any(|e| e.gun.id() == id && e.served.had(this)));
             move_to(thread, id, |_| At::Held { picker: player.id(), slot, pick, installed, from });
             mark_held(thread, id, player.id(), true, slot, pick);
-            log_gun(player, "a loaded record re-installed", installed.gun(), Some(installed.id()), slot,
-                    "no weapon call (the reader set_users it if held)");
+            log_gun(player, "a loaded record re-installed", installed.gun(), Some(installed.id()), slot, if exact {
+                "no weapon call (the reader set_users it if held)"
+            } else {
+                "another copy than its pick had: no weapon call, its restored animation tree bound to it"
+            });
             Ok::<_, Why>(())
         })();
         match outcome {
