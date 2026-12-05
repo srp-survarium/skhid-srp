@@ -54,6 +54,7 @@ pub mod shape;
 pub mod contact;
 pub mod console_view;
 pub mod controller;
+pub mod cpu;
 pub mod crc32;
 mod context;
 pub mod draw;

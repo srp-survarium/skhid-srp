@@ -300,6 +300,51 @@ impl Drop for Unlocked<'_> {
     }
 }
 
+/// A `jmp rel32` at `site` to `to`.
+fn jump(site: u32, to: u32) -> [u8; 5] {
+    let relative = to.wrapping_sub(site.wrapping_add(5)).to_le_bytes();
+    [0xE9, relative[0], relative[1], relative[2], relative[3]]
+}
+
+/// Points the build's jump at `site` from `from` to `to` (vostok::cpu's
+/// variants): only when the site's five bytes are that jump (else
+/// [`InstallRefused::Changed`], nothing written), its page writable for the
+/// write alone and the instruction cache flushed.
+///
+/// # Safety
+/// No other thread runs the site's code until this returns, and `to` is an
+/// entry that takes what `from` takes and leaves what it leaves, in
+/// instructions the processor runs.
+pub(in crate::vostok) unsafe fn retarget(_: &Thread, site: u32, from: u32, to: u32) -> Result<(), InstallRefused> {
+    const PAGE_EXECUTE_READWRITE: u32 = 0x40;
+    let at = site as usize as *mut u8;
+    // SAFETY: the build wrote a jump of five bytes there: mapped and readable.
+    let now = unsafe { core::slice::from_raw_parts(at.cast_const(), 5) };
+    if now != jump(site, from) {
+        return Err(InstallRefused::Changed { site });
+    }
+    let mut old = 0u32;
+    // SAFETY: the exe's import on the game's own code page.
+    if unsafe { (crate::raw::engine_virtual_protect)(at.cast::<c_void>(), 5, PAGE_EXECUTE_READWRITE, &mut old) } == 0 {
+        return Err(InstallRefused::Protect { site });
+    }
+    // SAFETY: writable now; the caller's: no thread runs it.
+    unsafe { core::ptr::copy_nonoverlapping(jump(site, to).as_ptr(), at, 5) };
+    let mut was = 0u32;
+    // SAFETY: the protection it had back, then FlushInstructionCache of this
+    // process (the pseudo-handle -1) over the five bytes, when kernel32 has it.
+    unsafe {
+        (crate::raw::engine_virtual_protect)(at.cast::<c_void>(), 5, old, &mut was);
+        let kernel32 = (crate::raw::engine_get_module_handle_a)(c"kernel32.dll".as_ptr().cast());
+        if !kernel32.is_null()
+            && let Some(flush) = core::ptr::NonNull::new((crate::raw::engine_get_proc_address)(kernel32, c"FlushInstructionCache".as_ptr().cast()))
+        {
+            crate::raw::engine_flush_instruction_cache(flush, usize::MAX as *mut c_void, at.cast_const().cast::<c_void>(), 5);
+        }
+    }
+    Ok(())
+}
+
 /// Every site's bytes checked to be the game's, then every page made
 /// writable: all of them, or none (each page made writable before a
 /// refusal gets its protection back). Nothing is written yet.
