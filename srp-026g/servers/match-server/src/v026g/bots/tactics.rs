@@ -2713,22 +2713,28 @@ impl Tactics {
         }
     }
 
-    /// [pit carry] Where a carrier's static way for `key` starts ([`CarrierStart`]), its pit kept for the match.
-    fn carrier_start(&self, key: super::carrier_home::Key) -> CarrierStart {
+    /// [pit carry] Where a carrier's static way for `key` starts, if known without working out its pit: dry, or its pit kept
+    /// for the match. None: a pit stand whose pit is not worked out yet ([`Self::carrier_start`] works it out).
+    fn carrier_start_known(&self, key: super::carrier_home::Key) -> Option<CarrierStart> {
         if !self.pit_stand(key.stand, key.side) {
-            return CarrierStart::Dry;
+            return Some(CarrierStart::Dry);
         }
         let id: PitKey = (key.stand, key.side, key.fixed);
-        if let Some((_, start)) = self
-            .carrier_pits
+        self.carrier_pits
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .pits
             .iter()
             .find(|(k, _)| *k == id)
-        {
-            return start.clone();
+            .map(|(_, start)| start.clone())
+    }
+
+    /// [pit carry] Where a carrier's static way for `key` starts ([`CarrierStart`]), its pit kept for the match.
+    fn carrier_start(&self, key: super::carrier_home::Key) -> CarrierStart {
+        if let Some(start) = self.carrier_start_known(key) {
+            return start;
         }
+        let id: PitKey = (key.stand, key.side, key.fixed);
         let start = self
             .carrier_pit(key.stand, key.side)
             .map_or(CarrierStart::Dry, CarrierStart::Pit);
@@ -2808,7 +2814,24 @@ impl Tactics {
         search: &mut mapdata::grid::SlicedSearch,
         iters: &mut usize,
     ) -> Option<mapdata::grid::Search> {
-        match self.carrier_start(key) {
+        // [pit carry] A pit not worked out yet is worked out only with a whole poll's floors left ([`CARRIER_PIT_FLOORS`], the
+        // queue's slice), and its floors are charged to them: a poll works out one pit at most, never one per search it
+        // begins after cheap ones ended.
+        let start = match self.carrier_start_known(key) {
+            Some(start) => start,
+            None if *iters < CARRIER_PIT_FLOORS => {
+                *iters = 0;
+                return None;
+            }
+            None => {
+                let start = self.carrier_start(key);
+                if let CarrierStart::Pit(pit) = &start {
+                    *iters = iters.saturating_sub(pit.len());
+                }
+                start
+            }
+        };
+        match start {
             CarrierStart::Pit(pit) => {
                 let in_pit = |node: NodeId| pit.binary_search(&node).is_ok();
                 search.step(
@@ -7017,6 +7040,11 @@ pub(super) mod tests {
         let Ok(mut search) = ahead.carrier_search_begin(key) else {
             panic!("a search")
         };
+        // With less than a poll's floors left, a pit not worked out yet waits for the next poll: none worked out now.
+        let mut few = CARRIER_PIT_FLOORS - 1;
+        assert!(ahead.carrier_search_step(key, &mut search, &mut few).is_none());
+        assert_eq!(few, 0);
+        assert!(ahead.carrier_start_known(key).is_none(), "no pit worked out");
         let mut iters = usize::MAX;
         let found = ahead
             .carrier_search_step(key, &mut search, &mut iters)
