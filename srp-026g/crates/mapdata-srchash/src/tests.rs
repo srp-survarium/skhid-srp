@@ -453,3 +453,133 @@ fn another_crate_s_methods_wait_for_their_type() {
     let reached: BTreeSet<String> = s.closure(&["h"]).unwrap().iter().flat_map(|&u| s.units[u].names.clone()).collect();
     assert!(!reached.contains("Vec::t"), "{reached:?}");
 }
+
+/// [grid-key-inputs] A workspace's outside files: the manifest, a lock in which `mapdata` depends on `survarium` (itself on
+/// `serde`) and `clap`, and a flake whose toolchain is `nightly`, dated `date`, on nixpkgs `rev`.
+struct OutsideFiles {
+    manifest: String,
+    lock: String,
+    flake: String,
+    flake_lock: String,
+}
+
+impl OutsideFiles {
+    fn new() -> Self {
+        let block = |name: &str, version: &str, deps: &[&str]| {
+            let deps = if deps.is_empty() {
+                String::new()
+            } else {
+                format!("dependencies = [\n{}]\n", deps.iter().map(|d| format!(" \"{d}\",\n")).collect::<String>())
+            };
+            format!("[[package]]\nname = \"{name}\"\nversion = \"{version}\"\n{deps}\n")
+        };
+        let lock = [
+            "version = 4\n\n".to_owned(),
+            block("clap", "4.5.0", &[]),
+            block("mapdata", "0.1.0", &["clap", "survarium"]),
+            block("serde", "1.0.200", &[]),
+            block("survarium", "0.1.0", &["serde"]),
+        ]
+        .concat();
+        let flake = "{\n  # The dev shell.\n  outputs = { self, nixpkgs, rust-overlay }:\n    let\n      \
+                     rust = pkgs.rust-bin.nightly.\"2026-08-15\".default.override {\n        extensions = [ \"rust-src\" ];\n      };\n    \
+                     in { devShells.default = pkgs.mkShell { packages = [ rust pkgs.sccache ]; }; };\n}\n";
+        let flake_lock = "{\n  \"nodes\": {\n    \"nixpkgs\": {\n      \"locked\": {\n        \"narHash\": \"sha256-AAAA\",\n        \
+                          \"rev\": \"64c08a7ca051951c8eae34e3e3cb1e202fe36786\"\n      },\n      \"original\": { \"ref\": \"nixos-unstable\" }\n    },\n    \
+                          \"rust-overlay\": {\n      \"locked\": {\n        \"narHash\": \"sha256-BBBB\",\n        \"rev\": \"ad8ebb59d84bcf3780c46f107e1d99eb4ca2fe7f\"\n      }\n    }\n  }\n}\n";
+        OutsideFiles {
+            manifest: "[workspace.package]\nedition = \"2024\"\n\n[profile.release]\nopt-level = 3\n".to_owned(),
+            lock,
+            flake: flake.to_owned(),
+            flake_lock: flake_lock.to_owned(),
+        }
+    }
+
+    /// The grid's digest (root `build`) of `lib` with these files as the workspace's outside inputs.
+    fn grid(&self, lib: &str) -> u128 {
+        let root = std::env::temp_dir().join(format!("srchash-outside-{}-{:x}", std::process::id(), {
+            let mut h = Hash128::default();
+            h.str(lib);
+            h.str(&self.lock);
+            h.str(&self.flake);
+            h.str(&self.flake_lock);
+            h.str(&self.manifest);
+            h.finish()
+        }));
+        std::fs::create_dir_all(&root).unwrap();
+        for (name, text) in
+            [("Cargo.toml", &self.manifest), ("Cargo.lock", &self.lock), ("flake.nix", &self.flake), ("flake.lock", &self.flake_lock)]
+        {
+            std::fs::write(root.join(name), text).unwrap();
+        }
+        let (outside, _) = outside(&root, "mapdata", &[]).unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+        let s = source(&[("crates/mapdata/src/lib.rs", lib)]);
+        s.digest_with(&s.closure(&["build"]).unwrap(), &outside).0
+    }
+}
+
+/// A grid build that names no other crate.
+const PLAIN: &str = "pub fn build() -> u32 { step(1) } fn step(x: u32) -> u32 { x + 1 } pub fn table() -> u32 { survarium::rows() }";
+
+/// [grid-key-inputs] A lock line of a crate no reached item names, or a dev-shell line of the flake, moves no digest; the
+/// lock entries of a crate the build names (at all depths), the pinned rustc, nixpkgs' pin and a profile still do.
+#[test]
+fn a_lock_or_dev_shell_change_moves_no_grid_but_a_toolchain_change_does() {
+    let base = OutsideFiles::new();
+    let grid = base.grid(PLAIN);
+    // A new dependency of `survarium` (as #3129's `artefact-hunt-rule` of a game-mode crate): the grid names none of them.
+    let mut lock_only = OutsideFiles::new();
+    lock_only.lock = lock_only.lock.replace(" \"serde\",\n", " \"serde\",\n \"artefact-hunt-rule\",\n")
+        + "[[package]]\nname = \"artefact-hunt-rule\"\nversion = \"0.1.0\"\n";
+    assert_ne!(lock_only.lock, base.lock);
+    assert_eq!(lock_only.grid(PLAIN), grid, "a lock-only change");
+    let mut bumped = OutsideFiles::new();
+    bumped.lock = bumped.lock.replace("1.0.200", "1.0.201");
+    assert_eq!(bumped.grid(PLAIN), grid, "a version of a crate the grid does not name");
+    // Dev-shell lines: another package in the shell, rust-overlay's pin.
+    let mut shell = OutsideFiles::new();
+    shell.flake = shell.flake.replace("pkgs.sccache", "pkgs.sccache pkgs.jq");
+    shell.flake_lock = shell.flake_lock.replace("ad8ebb59d84bcf3780c46f107e1d99eb4ca2fe7f", "0000000000000000000000000000000000000000");
+    assert_eq!(shell.grid(PLAIN), grid, "a dev-shell-only change");
+    // Still moves: the toolchain's date, nixpkgs' pin (glibc's libm), a profile key.
+    let mut toolchain = OutsideFiles::new();
+    toolchain.flake = toolchain.flake.replace("2026-08-15", "2026-09-01");
+    assert_ne!(toolchain.grid(PLAIN), grid, "the pinned rustc");
+    let mut nixpkgs = OutsideFiles::new();
+    nixpkgs.flake_lock = nixpkgs.flake_lock.replace("64c08a7ca051951c8eae34e3e3cb1e202fe36786", "1111111111111111111111111111111111111111");
+    assert_ne!(nixpkgs.grid(PLAIN), grid, "nixpkgs' pin");
+    let mut profile = OutsideFiles::new();
+    profile.manifest = profile.manifest.replace("opt-level = 3", "opt-level = 2");
+    assert_ne!(profile.grid(PLAIN), grid, "a profile key");
+    // A build that names `survarium` (a path, or a file's `use`, or a glob) has its lock entries, at all depths.
+    for named in [
+        "pub fn build() -> u32 { survarium::rows() }",
+        "use survarium::rows; pub fn build() -> u32 { rows() }",
+        "use survarium::Table as _; pub fn build() -> u32 { 1u32.rows() }",
+    ] {
+        assert_ne!(lock_only.grid(named), base.grid(named), "{named}: a new dependency of a crate it names");
+        assert_ne!(bumped.grid(named), base.grid(named), "{named}: a deeper dependency's version");
+    }
+    // A flake with no `rust-bin` line is digested whole, as before.
+    let mut unpinned = OutsideFiles::new();
+    unpinned.flake = unpinned.flake.replace("pkgs.rust-bin.nightly.\"2026-08-15\".default", "pkgs.rustc");
+    let unpinned_grid = unpinned.grid(PLAIN);
+    unpinned.flake = unpinned.flake.replace("pkgs.sccache", "pkgs.sccache pkgs.jq");
+    assert_ne!(unpinned.grid(PLAIN), unpinned_grid, "without the pin every flake line counts");
+}
+
+#[test]
+fn the_toolchain_pin_is_rust_bins_line_and_nixpkgs_rev() {
+    let files = OutsideFiles::new();
+    let pin = toolchain_pin(&files.flake, &files.flake_lock).unwrap();
+    assert_eq!(
+        pin,
+        "rust = pkgs.rust-bin.nightly.\"2026-08-15\".default.override {\nnixpkgs 64c08a7ca051951c8eae34e3e3cb1e202fe36786 sha256-AAAA"
+    );
+    // This workspace's own flake has one.
+    let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let flake = std::fs::read_to_string(workspace.join("flake.nix")).unwrap();
+    let lock = std::fs::read_to_string(workspace.join("flake.lock")).unwrap();
+    assert!(toolchain_pin(&flake, &lock).is_some_and(|pin| pin.contains("rust-bin.nightly.") && pin.contains("\nnixpkgs ")));
+}
