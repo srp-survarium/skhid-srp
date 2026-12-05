@@ -1370,7 +1370,7 @@ pub fn reuse_built(from: &Path, into: &Path, names: &[String]) -> Result<Reused,
 
 /// [grid-key-inputs] What a pre-build ([`prebuild`]) did with each file name of its maps (`names`: each project's
 /// [`Maps::built_file_names`]), given what [`reuse_built`] took: read back as the previous build left it, built (missing, or a
-/// sight tree or tactics, never taken), or taken but refused by the read (stale: another build's bytes under the name) and so
+/// sight tree or tactics, never taken), or taken but refused by the read (damaged: its bytes do not give its stored digest) and so
 /// built again.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ReuseCount {
@@ -2385,7 +2385,7 @@ pub(crate) mod tests {
     }
 
     /// [grid-key-inputs] A pre-build from the previous build's folder ([`reuse_built`]) reads the grid whose name it asks for,
-    /// builds a missing one, builds a refused (stale) one again without touching the previous folder's copy, builds the sight
+    /// builds a missing one, builds a refused (damaged) one again without touching the previous folder's copy, builds the sight
     /// tree and the tactics every time, and takes no file no map asks for; every file reads back with the first build's
     /// digests.
     #[test]

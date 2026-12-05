@@ -17,7 +17,7 @@
 # build asks for that is there is this build's file: it is linked into the
 # new folder, read back and checked by its digest like any built file, and
 # only the missing grids are built (hours each); a grid that does not read
-# back (stale) is built again, a WARNING. The sight trees and tactics are
+# back (damaged) is built again, a WARNING. The sight trees and tactics are
 # built every time (seconds a map: their keys hold no digest of their own
 # code). So a tactics-only, sight-only or content change builds no grid; one
 # map's shapes, that map's grid; a grid rule, every grid. Names no offered

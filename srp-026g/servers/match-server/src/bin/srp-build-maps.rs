@@ -20,7 +20,7 @@
 //! first puts in the built dir each grid file of that dir whose name a map of this build asks for (a hard link, else a copy;
 //! `bots::maps::reuse_built`): its key (the builder's source digest, the body, what the grid reads of the map) did not move,
 //! so it is this build's file. The pre-build reads it as the server does (index by index, its digest) and builds the grids
-//! that are missing, and one that does not read back (stale: refused, a WARNING) again, never writing over the previous dir's.
+//! that are missing, and one that does not read back (damaged: refused, a WARNING) again, never writing over the previous dir's.
 //! Sight trees and tactics are built every time (seconds a map; their keys hold no digest of their code). The log says how
 //! many were taken, read back, built and refused. A name no map asks for is left out.
 //! Each map is built and written, then a second store (a restart) must read every part back with the same digests;
@@ -318,7 +318,7 @@ fn run(dir: &Path, built: &Path, named: &[String]) -> Result<(), String> {
             count.refused.len()
         );
         for name in &count.refused {
-            println!("reuse: WARNING: {name} from {} did not read back (stale: another build under its key): built again", from.display());
+            println!("reuse: WARNING: {name} from {} did not read back (damaged: its bytes do not give its stored digest): built again", from.display());
         }
     }
     Ok(())
