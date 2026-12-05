@@ -18,7 +18,7 @@ entry to a sentinel return, on made-up computers:
   them, +58h a mask), its weight (+68h: 0, -0, NaN of several payloads, a
   denormal, negative, large, or weights that sum to about 1, to exactly 1,
   to 0 or below), its time (+6Ch: inside, outside and on the knots) and its
-  animation (+54h: a bone table and nine channels a track, 1 to 9 knots
+  animation (+54h: a bone table and nine channels a track, 2 to 9 knots
   each, as evaluate_frame reads them);
 - 1 to 5 layers, the bone's mask, the flag 0 or 1 (6 or 9 channels, the
   scales mixed or not), the overweight flag (+14h) set or clear before;
@@ -26,7 +26,7 @@ entry to a sentinel return, on made-up computers:
 
 The out matrix and scale (4Ch bytes), the computer's 18h bytes (the
 overweight flag), EAX, EBX, ESI, EDI, EBP and how far ESP moved compared.
-The instructions each run took are printed.
+The instructions of the first 300 poses are printed.
 """
 import math
 import os
@@ -77,10 +77,18 @@ class Run:
         emu.mem_map(STACK, 0x100000, UC_PROT_ALL)
         emu.mem_map(SENTINEL, 0x1000, UC_PROT_ALL)
         self.steps = 0
-        emu.hook_add(UC_HOOK_CODE, self._step)
+        self.counting = None
 
     def _step(self, *_):
         self.steps += 1
+
+    def count(self, on):
+        """Count the instructions of the next cases (slow under Unicorn) or not."""
+        if on and self.counting is None:
+            self.counting = self.emu.hook_add(UC_HOOK_CODE, self._step)
+        elif not on and self.counting is not None:
+            self.emu.hook_del(self.counting)
+            self.counting = None
 
     def case(self, memory, args, mxcsr):
         emu = self.emu
@@ -109,7 +117,7 @@ class Run:
 def channel(rng, at, offset):
     """A time_channel<float4> at `at`: {n, offset}; at `at` + offset n domains
     {c0, c1, c2, c3}, then n knots."""
-    n = rng.choice([1, 2, 2, 3, 4, 9])
+    n = rng.choice([2, 2, 3, 4, 9])     # one knot: no domain to find, a search that never ends
     knots = sorted(f32(rng.uniform(0, 3)) for _ in range(n))
     if rng.random() < 0.1:
         knots = [knots[0]] * n
@@ -194,8 +202,10 @@ def main():
     assert bytes(Run(original).emu.mem_read(LOCAL_MATRIX, 9)) == PROLOGUE
     rng = random.Random(296)
     bad, steps, reached = [], [0, 0], 0
-    count = 6000
+    count, counted = 6000, 300
     for i in range(count):
+        stock.count(i < counted)
+        patched.count(i < counted)
         memory, args = pose(rng)
         mxcsr = FLUSH if i % 4 == 3 else PLAIN
         a = stock.case(memory, args, mxcsr)
@@ -207,7 +217,8 @@ def main():
         elif a[1] != b"\xAB" * 0x4C:
             reached += 1
     print(f"  {'ok' if not bad else 'FAIL'}  computed_local_bone_matrix 0x3B23A0: {count} poses, "
-          f"{len(bad)} differ; instructions {steps[0]} original, {steps[1]} patched")
+          f"{len(bad)} differ ({reached} wrote the matrix); instructions of the first {counted}: {steps[0]} "
+          f"original, {steps[1]} patched")
     for args in bad[:5]:
         print(f"        {args}")
     if bad:
