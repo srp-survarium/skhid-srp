@@ -2209,8 +2209,8 @@ impl WalkGrid {
         clock.lap("walk check's cut (reach)");
         // [later bridges] The links as the walk check left them, for the bridges after the passes that cut.
         let side_links = body.client_controller.then(|| controlled::SideLinks::of(&wide));
-        // [crouch arrival] A crouch-only riser no crouched walk climbs in the walk's own ticks is marked (priced as a link no press
-        // makes): the walk check's walk on passes a body held on a riser's edge.
+        // [crouch arrival] A crouch-only riser no crouched walk climbs in the walk's own ticks is jumped where a press lands on its
+        // top, else marked (priced as a link no press makes): the walk check's walk on passes a body held on a riser's edge.
         if let Some(world) = world.filter(|_| body.client_controller && body.walk_every_link && body.walk_ceiling_stalls) {
             stats.crouch_arrive = grid.crouch_arrive_links(&mut wide, world, &s);
         }
