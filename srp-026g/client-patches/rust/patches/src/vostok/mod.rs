@@ -54,6 +54,7 @@ pub mod shape;
 pub mod contact;
 pub mod console_view;
 pub mod controller;
+pub mod cpu;
 pub mod crc32;
 mod context;
 pub mod draw;
@@ -254,6 +255,8 @@ pub mod seeding;
 mod world_context;
 
 pub mod replay_file;
+pub mod replay_read;
+pub mod side;
 pub mod respawn;
 pub use respawn::{Due, Point, PointIndex, RespawnSelect, Side, TwoTeams};
 pub(crate) mod startup_arenas;

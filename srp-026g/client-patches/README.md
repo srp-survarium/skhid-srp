@@ -227,6 +227,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/shadow_cache_kept.rs`, `src/shadow_cache_kept.toml`, `src/vostok/shadow_cache.rs` | Patch 230: a sun cascade that did not move keeps its cache (`../docs/notes/renderer-026g.md` 4.5): with a scroll of 0 (`shadow_direct.scroll` 0x173640) its map is the cache's CopyResource instead of the copy_shadow_map draw, and without a static caster drawn into it that frame (`shadow_direct.static_draw` 0x173892) its cache is neither cleared (`shadow_direct.cache_clear` 0x173719) nor copied back (`shadow_direct.cache_copy` 0x1739FD); only with the CopyResource copy-back (feature level 10_1, r_csm_depth_stencil_copy); rendering only |
 | `rust/patches/src/god_rays_once.rs`, `src/god_rays_once.toml`, `src/vostok/render_stage.rs` | Patch 223: the god rays are worked out once a frame (`../docs/notes/renderer-026g.md` 8, "The god rays"): a lohook in the god-rays pass past its gates (`atmosphere.god_rays_mask` 0x1A5562) sends the geometry stage (stage_atmosphere +ACh 1) to the apply (0x1A56EC) when the sky stage drew the mask and the rays for the same scene view that frame; both applies stay, so the picture is the same; rendering only |
 | `rust/patches/src/forward_sky_copy.rs`, `src/forward_sky_copy.toml`, `src/vostok/render_stage.rs` | Patch 224: the sky's forward stage (slot 13) copies generic0 into generic1 only when it lists a model to draw (`../docs/notes/renderer-026g.md` 9.2): a lohook before stage_forward::execute's copy (`forward.copy` 0x1ABA55) goes past it (0x1ABADE, ESI 0) for the sky's stage (+94h 1) with no model; nothing reads generic1 before the next copy into it, so the picture is the same; rendering only |
+| `rust/patches/src/simd_dispatch.rs`, `src/simd_dispatch.toml`, `src/vostok/cpu.rs`, `hooks_026g.py` (`variants`), `check_simd_variants_026g.py`, `check_simd_variants_026g.rs` | Patch 293: the processor's instruction sets read once at the start (`memory.arenas_ready`, order 0: CPUID, XGETBV for the OS's YMM state); a code hook's `variants` (SSE4.1, AVX2) installed there by pointing the build's jump at the best one the processor runs, nothing checked per call; `SKHID_SIMD=sse2` keeps every baseline; the CRC's carry-less fold takes the same read; the check runs every variant against its baseline natively |
 | `rust/patches/src/taa_input_direct.rs`, `src/taa_input_direct.toml`, `src/vostok/render_stage.rs` | Patch 291: with temporal anti-aliasing the copy_rewrite pass draws straight into the TAA's input, $user$albedo (`../docs/notes/renderer-026g.md` 10.1): lohooks at the pass's target (`postprocess.rewrite_target` 0x1B2E3E, ECX 0Dh for get_rt instead of 34h) and before the copy of $user$present into $user$albedo (`postprocess.taa_input_copy` 0x1B2E6C, past it to the TAA's apply 0x1B2EC2), in a frame whose last pass (the aberration and its copy back into $user$present) runs; rendering only |
 | `rust/patches/src/movement_bonuses.rs`, `src/movement_bonuses.toml`, `src/vostok/movement.rs`, `check_movement_bonuses_026g.py` | Patch 228: the armour rolls of movement (`../docs/notes/built-in-bonuses.md`, "Rolled kinds of srp's"): two lohooks in base_player::movement_speed 0x2DBB50, `movement.ratios` (0x2DBB93) scales a crouch state's desired and minimal speed ratios by 1 + the kit's srp crouch-walk speed and a backward state's by 1 + its srp backpedal speed (patch 229: the trousers' rolls), `movement.aimed` (0x2DBC42) keeps the aimed speed with modifier 20 (the boots' roll, Battle stance) where the native took the lower without it; every player of every game; its check runs the function in both exes (Unicorn; `tools/check movement-bonuses`) |
 | `rust/patches/src/movement_bonuses.rs`, `src/movement_bonuses.toml`, `src/vostok/movement.rs`, `check_movement_bonuses_026g.py` | Patch 228: the armour rolls of movement (`../docs/notes/built-in-bonuses.md`, "Rolled kinds of srp's"): two lohooks in base_player::movement_speed 0x2DBB50, `movement.ratios` (0x2DBB93) scales a crouch state's desired and minimal speed ratios by 1 + the fraction of the kit's modifier 37 (`use_artefact`, unread by 0.26g; its whole units the Artifact-master's mark, `kit_marks.rs`: the trousers' crouch-walk speed), `movement.aimed` (0x2DBC42) keeps the aimed speed with modifier 20 (the boots' roll, Battle stance) where the native took the lower without it; every player of every game; its check runs the function in both exes (Unicorn; `tools/check movement-bonuses`) |
@@ -241,7 +242,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/use_prompt.rs`, `src/use_prompt.toml`, `src/vostok/use_prompt.rs`, `check_use_prompt_026g.py` | Patch 195: a use's progress bar ends with the use (`../docs/notes/client_patch.md` 3.101): one lohook at set_using_progress_message's start (`use_prompt.progress`, 0x23A430) writes 0 to the ui's last prompt key (+334h), so set_using_info_message gives the next prompt again; the hud alone; its check runs both functions in both exes on a made-up hud (needs Unicorn) |
 | `rust/patches/src/profile_kit.rs`, `src/profile_kit.toml`, `src/vostok/profile_kit.rs`, `check_profile_kit_026g.py` | Patch 199: the lobby is given the kit it shows whole, in one call (`../docs/notes/client_patch.md` 3.104): lobby_menu::on_profile_changed's root.fill_player_profile_items (`lobby_menu.profile_items`, 0x222A07) is not made, and at its root.update_profile_slots_count (`lobby_menu.profile_counts`, 0x222CA1) the items value gets `item_slots` and `artifact_slots` and is given in its place; the lobby alone; its check runs both sites in both exes (needs Unicorn) |
 | `rust/patches/src/mouse_acquire.rs`, `src/mouse_acquire.toml`, `src/vostok/mouse_device.rs`, `check_mouse_acquire_026g.py` | Patch 202: a line in `srp_patches.<run>.log` when the game cannot take the mouse, with the reason, and one when it has it again (`../docs/notes/client_patch.md` 3.106): three lohooks in mouse::execute (`mouse.read` 0x3B96DE, `mouse.read_failed` 0x3B9704, `mouse.acquire_join` 0x3B97E8) keep the poll's last outcome and log a change only: the failed Acquire's or read's code (dinput.h's name, hex), the device's level (exclusive or not) and the window in front (GetForegroundWindow against the device's); a log line only; its check runs execute whole in both exes, the device stubbed (needs Unicorn) |
-| `rust/patches/src/raw_mouse.rs`, `src/raw_mouse.toml`, `src/vostok/raw_mouse.rs`, `check_raw_mouse_026g.py` | Patch 271: the mouse read from Windows' raw input, its DirectInput device never acquired (`../docs/notes/raw-mouse.md`): `mouse.poll` 0x3B96CC hands mouse::execute the raw input packets that came since the last poll (taken off a message-only window of the polling thread's) in place of GetDeviceState's state, `mouse.level` 0x3B9821 and `mouse.activate` 0x3B95C6 skip set_exclusive's and on_activate's asks for the device, `window.unhandled` 0x18444 takes the game's window's WM_KILLFOCUS; where the engine wanted the exclusive level, while the game is in front, the cursor is pinned to the middle pixel of the window's client area (ClipCursor), or confined to that area while a match draws its own cursor where the system's is (the static game 0xA96848: the world active +D4h and the hud's cursor +2DCh or the main menu +44h shown; the kits, the Tab list, the Esc menu); when Windows refuses raw input the engine's DirectInput code runs as before; its check runs the four functions whole, the device and user32 stubbed (needs Unicorn) |
+| `rust/patches/src/raw_mouse.rs`, `src/raw_mouse.toml`, `src/vostok/raw_mouse.rs`, `check_raw_mouse_026g.py` | Patch 271: the mouse read from Windows' raw input, its DirectInput device never acquired (`../docs/notes/raw-mouse.md`): `mouse.poll` 0x3B96CC hands mouse::execute the raw input packets that came since the last poll (taken off a message-only window of the polling thread's, a block of GetRawInputBuffer's a call while GetQueueStatus says some are queued, so a poll's work does not grow with the mouse's polling rate) in place of GetDeviceState's state, `mouse.level` 0x3B9821 and `mouse.activate` 0x3B95C6 skip set_exclusive's and on_activate's asks for the device, `window.unhandled` 0x18444 takes the game's window's WM_KILLFOCUS; where the engine wanted the exclusive level, while the game is in front, the cursor is pinned to the middle pixel of the window's client area (ClipCursor), or confined to that area while a match draws its own cursor where the system's is (the static game 0xA96848: the world active +D4h and the hud's cursor +2DCh or the main menu +44h shown; the kits, the Tab list, the Esc menu); when Windows refuses raw input the engine's DirectInput code runs as before; its check runs the four functions whole, the device and user32 stubbed (needs Unicorn) |
 | `rust/patches/src/reload_commit.rs`, `src/reload_commit.toml`, `src/vostok/reload.rs`, `check_reload_commit_026g.py` | Patch 205: a magazine reload (states 303, 311, 314) loads its magazine at its item clip's `reload_commit` event, the seat (edit list `reload-commit-1.json`), not only at the clip's end, so a reload left after the seat keeps the new magazine (`../docs/notes/reload-commit.md`, `../docs/notes/client_patch.md` 3.107): `reload.listen` 0x30DB0F and `reload.listen_again` 0x30DC7C subscribe a reload state (slot 9 0x310E40) to the channel, `reload.stop_listening` 0x30E476 unsubscribes it, the runtime callback `reload.commit_event` runs the game's own on_animation_end_impl without ending the state, and `reload.load_at_end` 0x310E41 makes its load the same twice as once (a chamber-on-reload gun's round back first); `reload.pick_empty` 0x30FEC9, `reload.pick_empty_hands` 0x30FE24, `reload.pick_two_shells` 0x30F5D7 and `reload.pick_two_shells_hands` 0x30F571 keep a two-clip reload's (314, 311) first pick of its clips (m_index_of_animation_to_wait +134h) after the seat changed the rounds, so an empty reload stays empty; changes the simulation; its check runs the four reload state kinds whole in both exes and slot 8's picks of the two-clip ones before and after the seat (needs Unicorn) |
 | `rust/patches/src/key_prompts.rs`, `src/key_prompts.toml`, `src/vostok/key_text.rs`, `check_key_prompts_026g.py` | Patch 212: a text names a key by its action: `{USE}`, `{SCOPE_NEXT}`, `{HIDE_INTERFACE}` are the keys bound to them in the player's language, "unbound" (`st_srp_key_unbound`) for an action without one, and the hud and the lobby are handed their texts again when the bindings change ("Keys in texts" below); expand_text's jne (`EXPAND_TEXT_NAMES`), five lohooks; its check runs translate_text and expand_text whole in both exes (needs Unicorn) |
 | `rust/patches/src/upgrade_value.rs`, `src/upgrade_value.toml`, `src/vostok/lobby_call.rs`, `check_upgrade_value_026g.py` | Patch 207: the lobby movie's `srp_set_upgrade_value(host, upgrade, value)` (the Attachments window's Left/Right toggle of a second sight) becomes the decal editor's lobby request `46 05 <kit> <host> <upgrade> <u64>` (`../docs/notes/client_patch.md` 3.111): one lohook at lobby_menu::scaleform_callback's start (`lobby.callback`, 0x28C2C0) takes that method (every other call to the game), sends through the game's send_apply_decal (0x270950) for a value 0 or 1 and a host of the inventory whose weapon kit holds that second sight, and gives the client's copy of the host the kit with the new side; another value: nothing sent, one log line |
@@ -6286,6 +6287,15 @@ for each, on the main thread and its CS thread) depend on the scene and are not 
 Nothing a match computes (rendering only). Checked: `check_constant_upload_026g.py`, the self-test's
 test_writes, test_call_shapes, test_rust_hooks and test_rust_code on the default build. **Not run in
 a game.**
+
+AVX2 variants (patch 293's dispatch): `constant_upload_set_memory_avx2` and
+`constant_upload_update_avx2` compare and copy 32 bytes a step, then one 16-byte step, then the
+baselines' own byte tails (the same bytes written, the same DL, EDX, EAX, ECX left, VZEROUPPER before
+the game's code; a source overlapping the shadow less than 32 bytes ahead would differ, and none
+does). `check_simd_variants_026g.py` (native, Ryzen 9 5900X): 200000 cases each, 0 differ; about
+105 -> 77 cycles a set_memory and 445 -> 395 an update (random buffers of 16 B to 4 KiB, its copy
+still `rep movsb`).
+
 ## A draw's matrices without stalls (patch 237, unreleased)
 
 Before every draw renderer_context::set_w (0x149D10) takes the object's world matrix and makes
@@ -7752,6 +7762,13 @@ Rendering only, the same verdicts: no `simulation_changes.tsv` row. `check_frust
 machine, the exe's code mapped at its addresses: 0 of 4 million cases differ; about 85 -> 45
 cycles a call on frusta and boxes around the eye.
 
+Its AVX2 variant (`frustum_test_inexact_avx2`, patch 293's dispatch): all six planes in one pass in
+the lanes of YMM registers, the same products and compares in every lane, VZEROUPPER before the
+return. `check_simd_variants_026g.py` (native, Ryzen 9 5900X): 200000 cases, 0 differ in the verdict,
+the memory and the registers the callers keep (MXCSR's sticky exception flags may differ, as the
+baseline's already do against the game's loop: every exception is masked); about 73 -> 43 cycles a
+call on frusta around the eye.
+
 ## The oxygen tank on at respawn (patch 252, unreleased)
 
 The owner's ask of 2026-11-29: a tick in Settings that starts the oxygen tank at a respawn
@@ -8277,3 +8294,86 @@ and a graph of the minute (a bar a second, the hud's drawing).
   outside the game"), the game thread (85 %) and the render thread (85 %); else none.
 
 Nothing a match computes. Not run on Windows, not played.
+
+## Newer instructions where the processor has them (patch 293, unreleased)
+
+The arena is built for SSE2 (`target-cpu=pentium4`, `link_026g.py`), which every processor that runs
+the game has. The players' processors have more (the brand strings of the per-PC report, patch 227,
+for the 250 accounts seen from its release to 2026-12-05; an account counts by its oldest processor):
+
+| Instruction set | Accounts that have it |
+|---|---|
+| SSE3 | 100 % |
+| SSSE3, SSE4.1 | 99.6 % (an AMD Phenom II lacks both) |
+| SSE4.2, AVX | 98.4 % |
+| POPCNT | 98.8 % |
+| FMA, BMI1 | 96.8 % |
+| AVX2, BMI2 | 96.0 % (Intel from Haswell, AMD from Zen; also missing: Core 2 and Xeon 54xx, Sandy and Ivy Bridge, FX-8350) |
+
+Two engineering-sample processors with no model name are left out of the shares.
+
+**How a variant is chosen.** A `code` hook's TOML may name `variants = { avx2 = "<symbol>" }` (or
+`sse41`), symbols of the same source that take what the baseline takes and leave what it leaves.
+The build writes the jump to the baseline as before; `hooks_026g.py` lists each variant with its
+site, baseline and level (`simd_variants()`), and `vostok::cpu::start`, at the process's start
+(`memory.arenas_ready`, where only the main thread runs the game's code: the same proof as patch
+127's), points each site at the best variant the level allows, once. Nothing is tested per call,
+and a variant is reached only through that jump:
+
+- CPUID's leaf 7 is read only when leaf 0 says it exists;
+- AVX2 needs AVX, AVX2, BMI1, BMI2, SSE4.2, POPCNT and the OS saving the YMM registers: XGETBV
+  (run only when CPUID's OSXSAVE says the OS enabled it) must show the SSE and AVX states in XCR0.
+  A hypervisor or an OS that does not save them leaves the game at SSE4.1. Wine runs CPUID and
+  XGETBV natively (the Linux kernel's answer);
+- a site whose jump is not the build's is left as it is (a log line).
+
+The level and what was found are one line of `srp_patches.log`. `SKHID_SIMD=sse2` keeps every
+baseline (and the CRC's sliced way), `SKHID_SIMD=sse4.1` caps there, for tests.
+
+**AVX in a 32-bit game.** Eight YMM registers only; Windows saves their upper halves at a thread
+switch for a 32-bit process too (XCR0's AVX state, which the check reads). The game's own code is
+x87 and SSE: a variant ends with VZEROUPPER, else the game's next SSE instructions pay a transition
+(older Intel) or a false dependency on the upper halves (Skylake on). The generated hook entries save
+the SSE state with FXSAVE, which does not save the upper halves: nothing of the game's lives there.
+
+**Exactness.** Integer, bitwise and IEEE add, subtract, multiply, divide, square root and compares
+give the same bits at any width, so a variant made of them gives the baseline's answer;
+`check_simd_variants_026g.py` (the `simd-variants` check) proves it natively on the build machine's
+processor, every variant it can run against its baseline on the same inputs at the same addresses
+(the arena mapped at its own address, the game addresses it may leave by stubbed), and fails for a
+variant that processor cannot run. FMA and the reciprocal approximations round otherwise: never in
+code a match computes.
+
+Its arena room: about 2.2 KB for the dispatch and its log line.
+
+## Forced rollbacks in a replay (patch 292, unreleased)
+
+A diagnostic, never players': off by default, its replay hooks (`replay.read_until`,
+`replay.seek_due`, `replay.move_to_cursor`) are installed on demand: written at the process's start
+(`memory.arenas_ready`, as patch 127's) only when the switch is set, else the exe keeps the game's
+bytes there. With
+`SKHID_FORCED_ROLLBACK=<ms>` (50 to 400; 0: none forced, key frames still taken, the plain run to compare with), each frame of a replay reads the replay's records only up
+to a depth below the game's own bound, drawn anew each frame in 50..=ms (`replay.read_until`
+0x1EDF11, read_replay_to's `(frame time / 50 + 1) * 50`). The later records are applied a frame
+later, in the past, through the game's own late-input path (change_input → insert_impl 0x2D1100
+lowers the valid mark, game_world_core::move loads the kept world before it at 0x2D2FF0 and plays
+the ticks again), as late inputs in a live match. A tick's world, once all its inputs are in, must be
+the plain replay's: compare the last `-dump_hashes` line of each tick with a plain run's. What
+state outside the world breaks across a rollback then shows as a difference or a crash
+(`../docs/notes/side-state.md`). With the switch on, a key frame a long frame stepped past is taken
+at the next frame (`replay.seek_due` 0x218C54: the game seeks only when the frame's
+`(clock / 50 + 1) * 50` equals the key frame's time, and gives a missed one up 10 s later), so a
+rolled-back replay keeps to the recording's match. Nothing a match computes.
+
+## The count of world loads side state reads (patch 295, unreleased)
+
+`vostok::side` (`../docs/notes/side-state.md`): a patch value a match depends on lives in one of
+its homes (`PlayerRecords`: in the world, per player; `FromWorld`: derived from the world at the
+load's end, `keeper.world_loaded`, alone; `ByTick`: by match time, sized to the history). Each records the generation it was written in
+and takes a value written before the latest load as gone when read, so no patch keeps a load hook of
+its own for that. Patch 295 is the count: the first handler of `sync.world_load` (0x2D2770's entry)
+bumps it, and a load that is not this game's own history (a frame's, a rollback's, a history load's,
+which puts the newest state back after it) starts another timeline: a server world, a replay's key
+frame, a caller not known. artefact_skills' Spring movement samples
+(patch 109) are the first `PlayerRecords`; their own world-load hook is gone. Nothing a match
+computes.

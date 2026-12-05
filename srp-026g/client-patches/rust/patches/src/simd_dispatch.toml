@@ -1,0 +1,12 @@
+# Patch 293: the processor's instruction sets read once at the start; each
+# code hook with `variants` jumps to the best one it runs (vostok::cpu).
+# Only the decisions: the site and the handler.
+name = "simd_dispatch"
+patch = 293
+
+# allocate_region after every allocator's heap is made: one thread runs the
+# game's code (before patch 127's switch, order 1)
+[[hook]]
+site = "memory.arenas_ready"
+handler = "on_start"
+order = 0

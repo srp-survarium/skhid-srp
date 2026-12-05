@@ -1,0 +1,11 @@
+# Patch 295: the count of world loads that vostok::side's homes of side state read
+# (docs/notes/side-state.md). A value a patch keeps in one of them and no load confirmed is
+# never seen after the next load: no patch keeps a load hook of its own for that.
+name = "side_state"
+patch = 295
+
+# game_world_core::deserialize's entry (0x2D2770), first of the chain (sync_log 0, artefact_skills 1)
+[[hook]]
+site = "sync.world_load"
+handler = "on_world_load"
+order = -100
