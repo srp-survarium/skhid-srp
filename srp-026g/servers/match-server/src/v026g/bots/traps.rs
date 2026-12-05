@@ -1150,8 +1150,11 @@ pub(super) fn camper_tick(
         };
         // [Rudnya perch] A search that took more than one pass: how many, and its floors.
         if let Some((asks, popped)) = searched.filter(|&(asks, _)| asks > 1) {
-            camper::count(team, camper::WAY_IN_SLICED);
-            camper::add(team, camper::WAY_IN_SLICES, u64::from(asks));
+            #[cfg(test)]
+            {
+                camper::count(team, camper::WAY_IN_SLICED);
+                camper::add(team, camper::WAY_IN_SLICES, u64::from(asks));
+            }
             said.push(format!("team {team}: {kind:?} {}'s way in searched over {asks} passes, {popped} floors", line.id));
         }
         match way_in {
