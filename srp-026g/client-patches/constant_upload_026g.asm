@@ -62,6 +62,7 @@ constant_upload_set_memory:
     add eax, esi                ; the first byte written
     lea ebx, [eax + ecx]        ; the end
     xor dl, dl                  ; no byte has differed
+.check_scalar:                  ; (the AVX2 variant comes here under 16 bytes)
     cmp ecx, 4
     jne .check_size
     mov dl, [edi]               ; a differing first byte starts the native forward copy
@@ -218,3 +219,138 @@ constant_upload_update:
 .upload:
     sub esp, 14h
     jmp UPDATE_UPLOAD
+
+; ---- AVX2 variants (vostok::cpu, patch 293: the sites jump here when the
+; processor has AVX2 and the OS saves the YMM registers) ----
+; The same compares and copies 32 bytes a step, then one 16-byte step, then
+; the baselines' own byte tails: the same bytes written, the same registers
+; left (DL, EDX's upper bytes, EAX, ECX), VZEROUPPER before the game's code.
+
+global constant_upload_set_memory_avx2
+constant_upload_set_memory_avx2:
+    push ebp
+    mov ebp, [esp + 8]
+    push edi
+    push ebx
+    mov edi, eax                ; the source
+    mov eax, [ebp + CB_SIZE]
+    sub eax, esi
+    cmp ecx, eax
+    jbe .counted
+    mov ecx, eax
+.counted:
+    mov eax, [ebp + CB_DATA]
+    add eax, esi                ; the first byte written
+    lea ebx, [eax + ecx]        ; the end
+    xor dl, dl
+    cmp ecx, 16                 ; a scalar of 4 and anything under 16: the baseline's way
+    jb constant_upload_set_memory.check_scalar
+    sub esp, 32
+    movdqu [esp], xmm0
+    movdqu [esp + 16], xmm1
+.compare32:
+    lea ecx, [eax + 32]
+    cmp ecx, ebx
+    ja .compare16
+    vmovdqu ymm0, [edi]
+    vpcmpeqb ymm1, ymm0, [eax]
+    vpmovmskb ecx, ymm1
+    not ecx
+    test ecx, ecx
+    jnz .differs
+    add eax, 32
+    add edi, 32
+    jmp .compare32
+.compare16:
+    lea ecx, [eax + 16]
+    cmp ecx, ebx
+    ja .end_chunks
+    vmovdqu xmm0, [edi]
+    vpcmpeqb xmm1, xmm0, [eax]
+    vpmovmskb ecx, xmm1
+    xor ecx, 0FFFFh
+    jnz .differs
+    add eax, 16
+    add edi, 16
+    jmp .end_chunks
+.differs:                       ; the first that differs, as the original's DL
+    bsf ecx, ecx
+    mov dl, [eax + ecx]
+    xor dl, [edi + ecx]
+.copy32:
+    lea ecx, [eax + 32]
+    cmp ecx, ebx
+    ja .copy16
+    vmovdqu ymm0, [edi]
+    vmovdqu [eax], ymm0
+    add eax, 32
+    add edi, 32
+    jmp .copy32
+.copy16:
+    lea ecx, [eax + 16]
+    cmp ecx, ebx
+    ja .end_chunks
+    vmovdqu xmm0, [edi]
+    vmovdqu [eax], xmm0
+    add eax, 16
+    add edi, 16
+.end_chunks:
+    vzeroupper
+    movdqu xmm0, [esp]
+    movdqu xmm1, [esp + 16]
+    add esp, 32
+    jmp constant_upload_set_memory.scalar
+
+global constant_upload_update_avx2
+constant_upload_update_avx2:
+    cmp byte [esi + CB_CHANGED], 0
+    je constant_upload_update.clean
+    push edi
+    push ebx
+    mov eax, [esi + CB_DATA]
+    mov ecx, [esi + CB_SIZE]
+    lea edi, [eax + ecx]
+    cmp dword [edi], UPLOADED
+    jne constant_upload_update.first
+    add edi, TRAILER
+    mov ebx, ecx
+    shr ebx, 4                  ; the chunks left
+    cmp ebx, 2
+    jb .scan16
+.scan32:
+    vmovdqu ymm0, [eax]
+    vpcmpeqb ymm0, ymm0, [edi]
+    vpmovmskb edx, ymm0
+    cmp edx, -1
+    jne .different32
+    add eax, 32
+    add edi, 32
+    sub ebx, 2
+    cmp ebx, 2
+    jae .scan32
+    vzeroupper
+    movzx edx, dx               ; as the baseline's last equal chunk left it
+.scan16:
+    test ebx, ebx
+    jz constant_upload_update.tail
+    vmovdqu xmm0, [eax]         ; the one chunk left (VEX.128: the upper halves zeroed)
+    vpcmpeqb xmm0, xmm0, [edi]
+    vpmovmskb edx, xmm0
+    cmp edx, 0FFFFh
+    jne constant_upload_update.different
+    add eax, 16
+    add edi, 16
+    dec ebx
+    jmp constant_upload_update.tail
+.different32:
+    vzeroupper
+    cmp dx, -1
+    jne .first_differs
+    shr edx, 16                 ; the second chunk differs: the baseline's mask of it
+    add eax, 16
+    add edi, 16
+    dec ebx
+    jmp constant_upload_update.different
+.first_differs:
+    movzx edx, dx
+    jmp constant_upload_update.different

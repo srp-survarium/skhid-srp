@@ -227,6 +227,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/shadow_cache_kept.rs`, `src/shadow_cache_kept.toml`, `src/vostok/shadow_cache.rs` | Patch 230: a sun cascade that did not move keeps its cache (`../docs/notes/renderer-026g.md` 4.5): with a scroll of 0 (`shadow_direct.scroll` 0x173640) its map is the cache's CopyResource instead of the copy_shadow_map draw, and without a static caster drawn into it that frame (`shadow_direct.static_draw` 0x173892) its cache is neither cleared (`shadow_direct.cache_clear` 0x173719) nor copied back (`shadow_direct.cache_copy` 0x1739FD); only with the CopyResource copy-back (feature level 10_1, r_csm_depth_stencil_copy); rendering only |
 | `rust/patches/src/god_rays_once.rs`, `src/god_rays_once.toml`, `src/vostok/render_stage.rs` | Patch 223: the god rays are worked out once a frame (`../docs/notes/renderer-026g.md` 8, "The god rays"): a lohook in the god-rays pass past its gates (`atmosphere.god_rays_mask` 0x1A5562) sends the geometry stage (stage_atmosphere +ACh 1) to the apply (0x1A56EC) when the sky stage drew the mask and the rays for the same scene view that frame; both applies stay, so the picture is the same; rendering only |
 | `rust/patches/src/forward_sky_copy.rs`, `src/forward_sky_copy.toml`, `src/vostok/render_stage.rs` | Patch 224: the sky's forward stage (slot 13) copies generic0 into generic1 only when it lists a model to draw (`../docs/notes/renderer-026g.md` 9.2): a lohook before stage_forward::execute's copy (`forward.copy` 0x1ABA55) goes past it (0x1ABADE, ESI 0) for the sky's stage (+94h 1) with no model; nothing reads generic1 before the next copy into it, so the picture is the same; rendering only |
+| `rust/patches/src/simd_dispatch.rs`, `src/simd_dispatch.toml`, `src/vostok/cpu.rs`, `hooks_026g.py` (`variants`), `check_simd_variants_026g.py`, `check_simd_variants_026g.rs` | Patch 293: the processor's instruction sets read once at the start (`memory.arenas_ready`, order 0: CPUID, XGETBV for the OS's YMM state); a code hook's `variants` (SSE4.1, AVX2) installed there by pointing the build's jump at the best one the processor runs, nothing checked per call; `SKHID_SIMD=sse2` keeps every baseline; the CRC's carry-less fold takes the same read; the check runs every variant against its baseline natively |
 | `rust/patches/src/taa_input_direct.rs`, `src/taa_input_direct.toml`, `src/vostok/render_stage.rs` | Patch 291: with temporal anti-aliasing the copy_rewrite pass draws straight into the TAA's input, $user$albedo (`../docs/notes/renderer-026g.md` 10.1): lohooks at the pass's target (`postprocess.rewrite_target` 0x1B2E3E, ECX 0Dh for get_rt instead of 34h) and before the copy of $user$present into $user$albedo (`postprocess.taa_input_copy` 0x1B2E6C, past it to the TAA's apply 0x1B2EC2), in a frame whose last pass (the aberration and its copy back into $user$present) runs; rendering only |
 | `rust/patches/src/particle_turbulence.rs`, `src/particle_turbulence.toml`, `src/vostok/particle.rs`, `src/vostok/trig.rs`, `check_particle_turbulence_026g.py` | Patch 297: particle_action_turbulence::update 0x36B5D0 in Rust, the game's floats ("The particles' turbulence in Rust" below): a copy of the action's vtable (`particle.turbulence_update`, slot 4) that each turbulence takes as it is made (`particle.turbulence_made_config` 0x365776, `particle.turbulence_made_binary` 0x3728D8); the noise, its floor and the fractal sums as SSE floats in the game's order, the sine times its ratio from vostok::trig (`sin_times`) and the normalize's x87 inverse root as SSE floats (the render thread's x87 runs at precision 24); the game's own update for a real domain, a refused sine, other float modes or noise not made yet; rendering only; its check runs the update in both exes (Unicorn; `tools/check particle-turbulence`) |
 | `rust/patches/src/movement_bonuses.rs`, `src/movement_bonuses.toml`, `src/vostok/movement.rs`, `check_movement_bonuses_026g.py` | Patch 228: the armour rolls of movement (`../docs/notes/built-in-bonuses.md`, "Rolled kinds of srp's"): two lohooks in base_player::movement_speed 0x2DBB50, `movement.ratios` (0x2DBB93) scales a crouch state's desired and minimal speed ratios by 1 + the kit's srp crouch-walk speed and a backward state's by 1 + its srp backpedal speed (patch 229: the trousers' rolls), `movement.aimed` (0x2DBC42) keeps the aimed speed with modifier 20 (the boots' roll, Battle stance) where the native took the lower without it; every player of every game; its check runs the function in both exes (Unicorn; `tools/check movement-bonuses`) |
@@ -258,6 +259,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/shell_reload_aim.rs`, `src/shell_reload_aim.toml`, `src/vostok/reload.rs` (`Player::reloading_round_by_round`), `check_shell_reload_aim_026g.py` | Patch 272: an aim held since a round-by-round reload began does not end it (`../docs/notes/client_patch.md` 3.125): the pump and bolt guns' reload (weapon_core_shotgun_reload_state, vtable 0xA1C0B8) ends once a round is in when the input aims (0x339DE0, 0x339EE0), and an aim held or toggled on when the magazine ran dry still aims, so it loaded one round. At `input_builder.end` (order 2) the player's own game takes bit 80h out of its input while his gun is in that reload and the aim has been on since the reload's first input; let go and pressed again, it ends the reload as before. No simulation change. Checked with `check_shell_reload_aim_026g.py` (Unicorn); not played |
 | `rust/patches/src/borderless.rs`, `src/borderless.toml`, `src/vostok/display.rs`, `src/hud_options.rs` (`BORDERLESS`), `../flash/main_menu/src/SrpBorderless.as`, `check_borderless_026g.py` | Patch 275: borderless fullscreen (`../docs/notes/borderless.md`, `../docs/notes/client_patch.md` 3.126): with the Graphics tab's "Borderless" (`srp_borderless`, read with the Renderer at the start) the fullscreen is a popup over the fullscreen output's monitor, not topmost, with no SetFullscreenState: show (0x3CF600) and set_size's fullscreen branch place it, apply_fullscreen_state, minimize and present's fullscreen check ask DXGI nothing. A start in fullscreen with Windows' DXGI makes a flip-model swap chain (two buffers, FLIP_DISCARD, ALLOW_TEARING where the factory has it; refused: the engine's own), its ResizeBuffers given the flag, its Present DXGI_PRESENT_ALLOW_TEARING at sync interval 0 and the backend's targets bound again after. The back buffer keeps r_resolution: the cursor (0x25E4B0, 0x29A680) and the window's client size (0x18D60) are the back buffer's while the window covers its monitor. Off: the engine's own. No simulation change. Checked with `check_borderless_026g.py` (Unicorn); not run on Windows, not played |
 | `rust/patches/src/switch_form.rs`, `src/switch_form.toml`, `src/vostok/lobby_call.rs` (`LobbyInventory::switch_form`), `src/vostok/lobby.rs` (`sending`), `engine_026g.tsv` (`engine_new_packet`, `engine_enqueue`) | Patch 276: the lobby movie's `srp_switch_form(item)` (the Keeper helmet's Close visor / Open visor, `../docs/notes/visor-switch.md`) becomes srp's lobby request `46 0B <u32 item>` (`../docs/notes/client_patch.md` 3.127): a second lohook on `lobby.callback` (0x28C2C0, after patch 207's, orders 1 and 2) takes that method and, for one whole-number argument that is an item of the inventory while the lobby connection is up, begins the request on the lobby client's match client (lc+8, match_client::new_packet 0x37A0E0 with 46h), writes `0B` and the item by the game's field writers (0x1F3DE0, 0x1F48A0) and queues it (match_client::enqueue 0x379640). The server swaps the item's form and sends the account; the client's inventory is not touched. Nothing a match computes. Built, no check yet, not played |
+| `rust/patches/src/perf_readout.rs`, `src/perf_readout.toml`, `src/vostok/perf.rs`, `src/hud_options.rs` (`PERF_READOUT`, `running_frame_limit`), `../flash/hud/src/survarium/controls/PerfReadout.as`, `engine_026g.tsv` (`engine_get_thread_times`, `engine_open_thread`, `engine_swap_chain_get_device`, `engine_dxgi_device_get_adapter`, `engine_adapter3_query_video_memory_info`, `engine_dxgi_release`), `engine_dxgi_get_parent`, `sites_026g.tsv` (`renderer.presented`, `renderer.frame_synced`), `fields_026g.tsv` (`res_render_output.sync_interval`), `src/screenshot.rs` (`saves`), `src/frame_limit.rs` (`waited`) | Patch 285: the performance readout (`../docs/notes/perf-readout.md`): with Settings, Graphics, "Performance readout" ticked (a row under the quality rows, `../flash/main_menu/src/survarium/menu/Settings.as`) (`srp_perf_readout`, patch 83's settings, at once), each second the match hud shows under the fps and ping line the frame rate, the mean and worst frame time, the time in Present (`render_output.present`, order 5, to `renderer.presented` 0x13DD4B) and the wait for the GPU (to `renderer.frame_synced` 0x13DE5F, past r_gpu_sync's event_query::wait), the render thread's share (the second less those and patch 255's waits) and the logic thread's (GetThreadTimes), a frame patch 152 saved a screenshot in left out, the video memory used of its budget (IDXGIAdapter3::QueryVideoMemoryInfo of the swap chain's adapter, Windows 10 and DXVK; wined3d's guessed budget names no verdict) and the limit in words (frame rate limit, video memory, GPU, vertical sync, a frame limit or vsync outside the game, GPU or vertical sync under DXVK, CPU game thread, CPU render thread, none), then the worst of the last 60 seconds in the same words and a graph of them (a bar a second: its worst frame, coloured by its limit); one readout in ten to `srp_patches.log`, and every drop (a worst frame twice the minute's median and 8 ms over it) at once. Off: each hook reads the setting and returns. Nothing a match computes. Unit tests of the readout (`cargo test -p patches perf_readout`); not run on Windows, not played |
 | `rust/patches/src/pool_upload.rs`, `src/pool_upload.toml`, `src/vostok/memory.rs` (`upload_range`), `engine_026g.tsv` (`engine_context_update_subresource`) | Patch 277: a static vertex or index buffer's bytes go into its range of the geometry pool with one UpdateSubresource of the chunk's D3D11 buffer (`../docs/notes/client_patch.md` 3.128): the game copied the whole chunk (4 or 1 MiB) into the pool's staging buffer, mapped it for writing, which waits for the GPU, and copied it all back, for every buffer. One lohook at hw_buffer_pool_chunk::allocate_range's commit (`pool_upload.commit` 0x3D3E5A, exit past the copy 0x3D3E8B), under the pool's lock as the game's copy; the chunk marked changed as the game marks it. A model's load, a joining player's kit included, no longer waits for the GPU; the same bytes drawn; nothing a match computes |
 | `patch_026g.py` (`ENGINE_ARENA`) | Patch 260: the "engine" arena is 512 KiB, not 64 (`../docs/notes/client_patch.md` 3.123). vostok::resources::query_mount_archive (0xE7EF0) takes 3E0h bytes from it for every archive mounted, so resources.db and 63 `resources.db.patch_<n>` files filled it and the next mount ended the game at its start (`not enough memory for arena [engine]`; met 2026-11-29 on a local setup with 63 patch files). The size `mov dword [esp+0D8h],10000h` at 0x13A58 in engine_world's constructor becomes 80000h: room for the 255 patches patch 27 mounts at most, twice over. Built; no check run and not played |
 | `rust/patches/src/replay_map.rs`, `src/replay_map.toml`, `src/vostok/ui.rs` (`GameWorldUi::at_enemy_ids`), `check_replay_map_026g.py` | Patch 135: a replay shows every enemy, spotted or not (`../docs/notes/replay-map.md`): its dot (update_minimap_players' spotted test, 0x239505), its marker and red name with Alt (render_name's, 0x1F2B50), the icons movie told `root.srp_show_enemies` before initialize_match's enemy list (0x235709); a replay known by the game's network client's class (`vostok::world::Playback`), no state of its own; its check runs the three sites in both exes (needs Unicorn) |
@@ -6285,6 +6287,15 @@ for each, on the main thread and its CS thread) depend on the scene and are not 
 Nothing a match computes (rendering only). Checked: `check_constant_upload_026g.py`, the self-test's
 test_writes, test_call_shapes, test_rust_hooks and test_rust_code on the default build. **Not run in
 a game.**
+
+AVX2 variants (patch 293's dispatch): `constant_upload_set_memory_avx2` and
+`constant_upload_update_avx2` compare and copy 32 bytes a step, then one 16-byte step, then the
+baselines' own byte tails (the same bytes written, the same DL, EDX, EAX, ECX left, VZEROUPPER before
+the game's code; a source overlapping the shadow less than 32 bytes ahead would differ, and none
+does). `check_simd_variants_026g.py` (native, Ryzen 9 5900X): 200000 cases each, 0 differ; about
+105 -> 77 cycles a set_memory and 445 -> 395 an update (random buffers of 16 B to 4 KiB, its copy
+still `rep movsb`).
+
 ## A draw's matrices without stalls (patch 237, unreleased)
 
 Before every draw renderer_context::set_w (0x149D10) takes the object's world matrix and makes
@@ -7751,6 +7762,13 @@ Rendering only, the same verdicts: no `simulation_changes.tsv` row. `check_frust
 machine, the exe's code mapped at its addresses: 0 of 4 million cases differ; about 85 -> 45
 cycles a call on frusta and boxes around the eye.
 
+Its AVX2 variant (`frustum_test_inexact_avx2`, patch 293's dispatch): all six planes in one pass in
+the lanes of YMM registers, the same products and compares in every lane, VZEROUPPER before the
+return. `check_simd_variants_026g.py` (native, Ryzen 9 5900X): 200000 cases, 0 differ in the verdict,
+the memory and the registers the callers keep (MXCSR's sticky exception flags may differ, as the
+baseline's already do against the game's loop: every exception is masked); about 73 -> 43 cycles a
+call on frusta around the eye.
+
 ## The oxygen tank on at respawn (patch 252, unreleased)
 
 The owner's ask of 2026-11-29: a tick in Settings that starts the oxygen tank at a respawn
@@ -8084,6 +8102,58 @@ after a sync done again the older world could still load and the newer one's rep
 Nothing a match computes: the same inputs reach the game at the same ticks, by another carrier.
 Built, no check yet, not played.
 
+## The lobby movie given one item, and the lobby's movie calls timed (patch 294, unreleased)
+
+lobby_client::process_succeeded_inventory_action (0x275520) gives the lobby movie the whole
+inventory after `83 46 07` (a modification's offer), `83 46 08` (a modification chosen) and
+`83 46 09` (an upgrade). It calls fill_inventory_contents (0x288520), which builds an object for
+every item (0x287E30, with each item's modifications, `item_roll.describe` included) and calls
+root.setup_inventory_data. Each of these answers changes one item or none. The owner felt this as
+"1-2 frame freezes" at a Change and at an upgrade (`../docs/notes/lobby-prediction.md`, "One item,
+one item's work").
+
+- `lobby_inventory.offer_sent` (0x2758C2, `sent` 0x2758D4): nothing is given. The case only writes
+  the item's reroll_time, which srp keeps at 0 and the movie does not show.
+- `lobby_inventory.choice_sent` (0x2759CD, `sent` 0x2759DF, before update_player_items_weight): the
+  chosen item alone goes through the game's own update_inventory_item (0x287CC0, the call `83 46 01`
+  makes; ESI the record, the menu, is_attached_to; `ret 8`), with is_attached_to 0. This happens
+  only when fill_inventory_contents would give the item 0 too:
+  - the item is in the inventory;
+  - no item's upgrade records hold it (fill's pairs, 0x2885C9);
+  - no weapon kit names its dict id (patch 48's pairs, `weapon_kit.attached_pair`).
+
+  Otherwise the whole inventory goes, as before.
+- `lobby_inventory.upgrade_sent` (0x275C18, `sent` 0x275C2A, ESI kept for 0x29F770): nothing is
+  given when the movie showed the upgrade's result at once. srp follows every upgrade with the
+  account's push (`89`: the item, and the donor gone), and the exe gives that to the movie whole.
+  When the movie could not work the result out (no roll row or kinds for the item), it gets the
+  whole inventory here, as the stock game gives it. The movie says which: `craft_item`'s fourth
+  argument, 1 for shown, read at `lobby.callback` (order 3); the native handler (0x29FFA0) reads
+  only the first three. A 09 with no upgrade asked since the last one also gets the whole
+  inventory.
+
+Nothing else reads what fill_inventory_contents builds. Its lobby_menu_logic event
+`inventory_content_filled` (0x2812E0, index 63 of 0x9C56C8) has one handler, the tutorial's
+"choose weapon" state (0x2A4654), and srp has no tutorial. The game's own inventory is written
+before the call.
+
+**The timing** (`SKHID_LOBBY_TIMING=on`, read once at `memory.arenas_ready`; off, the exe keeps the
+game's bytes at its three sites). The sites are written on demand, as patch 127's are, at the start,
+where only the main thread runs (`vostok::memory_profile::at_start`):
+- `lobby_timing.fill_start` (0x288520) marks the lobby's thread and the build's start;
+- `lobby_timing.invoke_start` (0x511600) and `lobby_timing.invoke_end` (0x511668) bracket
+  Movie::Invoke, whose movie handler runs inside.
+
+Each lobby-thread call to root.setup_inventory_data or root.update_inventory_item is logged to
+`srp_patches.log` (`srp: lobby timing: <method> <ms> ms in the movie[, its objects built in <ms>
+ms before]`), and so is any other movie call of 1 ms or more.
+
+Check: `check_lobby_inventory_026g.py` (`lobby-inventory-native`). It covers the three answers, the
+choice's fallbacks (an attached item, an item a kit names, an unknown item) with the registers the
+case reads after, and 09 after a shown, an unshown or no upgrade. It also runs the timing switched
+on, through patch 127's start harness: the sites written, and a fill and its movie call timed into
+one log line.
+
 ## The TAA's input drawn directly (patch 291, unreleased)
 
 With temporal anti-aliasing, stage_postprocess::execute draws the frame into $user$present (the
@@ -8116,6 +8186,92 @@ scratch target like $user$present gave $user$albedo's bytes (2520 of 2520 compar
 $user$present's alpha before the TAA was 255 at every pixel (2521 of 2521).
 
 Rendering only: nothing a match computes.
+
+## The performance readout (patch 285, unreleased)
+
+Players report frame-rate drops; the owner wants them able to tell what causes them
+(`../docs/notes/perf-readout.md`). Settings, Graphics, "Performance readout" (a row of the right column under the quality rows, whose step is 28 now) (`srp_perf_readout`,
+off by default): each second the match hud shows the frame rate, the frame time, the worst frame,
+the render and game threads' busy shares, the render thread's wait for the GPU, the video memory used
+of Windows' budget and the limit in words; then the worst second of the last minute in the same words
+and a graph of the minute (a bar a second, the hud's drawing).
+
+- **Render thread** (`render_output.present`, chain order 5, after patch 255's wait and patch 152's
+  screenshot): a frame counted (not one patch 152 saved a picture in: left out with its time), its
+  Present's moment kept, the sync interval read (`res_render_output.sync_interval`, +E8h); at the first
+  Present a second after the last close, the second closes: GetThreadTimes of the logic thread
+  (OpenThread by the id it gives), IDXGIAdapter3 of the swap chain's adapter and whether its factory is
+  DXVK's (found once, kept), the readout made and handed over (`vostok::Lock`).
+- **In Present** (`renderer.presented`, 0x13DD4B, `cmp eax,887A0005h` after the call 0x13DD46): the time
+  from the Present's moment: the vertical sync, a frame limit outside the game, under DXVK the GPU too.
+- **The wait for the GPU** (`renderer.frame_synced`, 0x13DE5F, `fld dword [ebx+2E8h]`, the join of
+  r_gpu_sync's on and off paths): the time from Present's return: the engine's wait for the last
+  frame's event query (event_query::wait 0x3CF4B0 at 0x13DE1F: GetData, then SwitchToThread and, when
+  that ran nothing, Sleep(0), in get_query_data 0x3BB400; r_gpu_sync's byte 0xA71BF7, 1 by default).
+- **The render thread's share** is the second less the two waits and patch 255's (`frame_limit::waited`),
+  by the clock: its CPU time cannot say it, the waits spin, yield and block by turns.
+- **Logic thread** (`player_icons.update_start`, order 9, every match frame): its id given once, the
+  hud told each new readout (`root.srp_perf_readout(fps, frame tenths of a ms, worst ms, render %,
+  game %, GPU wait %, limit[, video memory MiB, budget MiB])`; every second still kept, up to 8, after a
+  stall), or nothing (hide) when the setting goes off. A drop (a worst frame at least twice the last 60
+  seconds' median and 8 ms over it) goes to `srp_patches.log` at once.
+- The limit: the frame rate within 5 % of the running frame rate limit; else video memory at 95 % of a
+  measured budget; else the most over its threshold of the GPU wait (30 %), the time in Present (30 %:
+  under DXVK "GPU or vertical sync", with the game's vsync "vertical sync", else "a frame limit or vsync
+  outside the game"), the game thread (85 %) and the render thread (85 %); else none.
+
+Nothing a match computes. Not run on Windows, not played.
+
+## Newer instructions where the processor has them (patch 293, unreleased)
+
+The arena is built for SSE2 (`target-cpu=pentium4`, `link_026g.py`), which every processor that runs
+the game has. The players' processors have more (the brand strings of the per-PC report, patch 227,
+for the 250 accounts seen from its release to 2026-12-05; an account counts by its oldest processor):
+
+| Instruction set | Accounts that have it |
+|---|---|
+| SSE3 | 100 % |
+| SSSE3, SSE4.1 | 99.6 % (an AMD Phenom II lacks both) |
+| SSE4.2, AVX | 98.4 % |
+| POPCNT | 98.8 % |
+| FMA, BMI1 | 96.8 % |
+| AVX2, BMI2 | 96.0 % (Intel from Haswell, AMD from Zen; also missing: Core 2 and Xeon 54xx, Sandy and Ivy Bridge, FX-8350) |
+
+Two engineering-sample processors with no model name are left out of the shares.
+
+**How a variant is chosen.** A `code` hook's TOML may name `variants = { avx2 = "<symbol>" }` (or
+`sse41`), symbols of the same source that take what the baseline takes and leave what it leaves.
+The build writes the jump to the baseline as before; `hooks_026g.py` lists each variant with its
+site, baseline and level (`simd_variants()`), and `vostok::cpu::start`, at the process's start
+(`memory.arenas_ready`, where only the main thread runs the game's code: the same proof as patch
+127's), points each site at the best variant the level allows, once. Nothing is tested per call,
+and a variant is reached only through that jump:
+
+- CPUID's leaf 7 is read only when leaf 0 says it exists;
+- AVX2 needs AVX, AVX2, BMI1, BMI2, SSE4.2, POPCNT and the OS saving the YMM registers: XGETBV
+  (run only when CPUID's OSXSAVE says the OS enabled it) must show the SSE and AVX states in XCR0.
+  A hypervisor or an OS that does not save them leaves the game at SSE4.1. Wine runs CPUID and
+  XGETBV natively (the Linux kernel's answer);
+- a site whose jump is not the build's is left as it is (a log line).
+
+The level and what was found are one line of `srp_patches.log`. `SKHID_SIMD=sse2` keeps every
+baseline (and the CRC's sliced way), `SKHID_SIMD=sse4.1` caps there, for tests.
+
+**AVX in a 32-bit game.** Eight YMM registers only; Windows saves their upper halves at a thread
+switch for a 32-bit process too (XCR0's AVX state, which the check reads). The game's own code is
+x87 and SSE: a variant ends with VZEROUPPER, else the game's next SSE instructions pay a transition
+(older Intel) or a false dependency on the upper halves (Skylake on). The generated hook entries save
+the SSE state with FXSAVE, which does not save the upper halves: nothing of the game's lives there.
+
+**Exactness.** Integer, bitwise and IEEE add, subtract, multiply, divide, square root and compares
+give the same bits at any width, so a variant made of them gives the baseline's answer;
+`check_simd_variants_026g.py` (the `simd-variants` check) proves it natively on the build machine's
+processor, every variant it can run against its baseline on the same inputs at the same addresses
+(the arena mapped at its own address, the game addresses it may leave by stubbed), and fails for a
+variant that processor cannot run. FMA and the reciprocal approximations round otherwise: never in
+code a match computes.
+
+Its arena room: about 2.2 KB for the dispatch and its log line.
 
 ## The particles' turbulence in Rust (patch 297, unreleased)
 
