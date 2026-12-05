@@ -360,6 +360,11 @@ fn gear_with<'a>(tier: &'a TierGear, rusher: RusherKit, weapon: &str) -> Option<
         .find(|gear| gear.weapon == weapon)
 }
 
+/// [FT1] The ammunition the bench's kits give `weapon` (the tier's kit that has it, else any tier's).
+pub(crate) fn kit_ammo(tier: BotTier, weapon: &str) -> Option<&'static str> {
+    kit_of(tier, RusherKit::default(), weapon).map(|kit| kit.ammo)
+}
+
 fn kit_of(tier: BotTier, rusher: RusherKit, weapon: &str) -> Option<&'static RoleGear> {
     gear_with(tier.gear(), rusher, weapon).or_else(|| {
         BotTier::ALL

@@ -99,7 +99,7 @@ impl Bots {
             _ => None,
         };
         bot.reflex.set_sights_up(pick);
-        react(&due, bot, state, &self.features.weapons, notes);
+        react(&due, bot, state, (&self.features.weapons, &self.features.shots), notes);
         self_kill(&due, bot, state, notes);
         if now < bot.pause_until {
             bot.set_intent(Intent::stay());
@@ -1603,7 +1603,7 @@ pub(super) fn react(
     due: &Due,
     bot: &mut Bot,
     state: &mut TeamState,
-    weapons: &[Option<reflex::WeaponKind>],
+    (weapons, shots): (&[Option<reflex::WeaponKind>], &[Option<reflex::EnemyShot>]),
     notes: &mut Vec<Note>,
 ) {
     let Due {
@@ -1707,6 +1707,9 @@ pub(super) fn react(
         partner: bot.partner,
         weapon: bot.weapon(weapons, tuning),
         weapons,
+        shots,
+        // [FT1] Its own armour against a hit, its kit in use's (the zones' armour holds the worn items).
+        hit_armour: bot.features.crossing.armour.against(reflex::HIT_SHARE_BOX, "ranged"),
         retreat: Some(reflex::Retreat {
             margin_m: tuning.avoid.margin_m,
             told_ms: tuning.avoid.told_ms.1,
@@ -3044,11 +3047,11 @@ mod phase_tests {
         let mut k2_state = mk_state();
         k2_state.knowledge.threat = Arc::new(threat::Picture { held: vec![line], jobs: vec![job], ..Default::default() });
         let due_r = Due { now: 5_500, view: &r_view, me: &me, tactics: &tactics, tuning: &tuning };
-        react(&due_r, &mut bot, &mut k2_state, &weapons, &mut notes);
+        react(&due_r, &mut bot, &mut k2_state, (&weapons, &[]), &mut notes);
         assert_eq!(bot.reflex.tempo().pinning_target, Some(1));
         r_view.places[2].alive = false;
         let due_dead = Due { now: 5_550, view: &r_view, me: &me, tactics: &tactics, tuning: &tuning };
-        react(&due_dead, &mut bot, &mut k2_state, &weapons, &mut notes);
+        react(&due_dead, &mut bot, &mut k2_state, (&weapons, &[]), &mut notes);
         assert_eq!(bot.reflex.tempo().pinning_target, None, "dead flanker clears K2 pinning_target");
         r_view.places[2].alive = true;
         let due_r = Due { now: 5_500, view: &r_view, me: &me, tactics: &tactics, tuning: &tuning };
@@ -3069,7 +3072,7 @@ mod phase_tests {
             points_at_open: None,
             phase: Phase::Go { at: 5_200 },
         }]);
-        react(&due_r, &mut bot, &mut b_state, &weapons, &mut notes);
+        react(&due_r, &mut bot, &mut b_state, (&weapons, &[]), &mut notes);
         assert_eq!(bot.reflex.tempo().pinning_target, Some(1));
 
         // C. TdmStrike::Commit slot 0 with alive teammate -> Some(1).
@@ -3081,7 +3084,7 @@ mod phase_tests {
             since: 5_000,
             short_since: None,
         };
-        react(&due_r, &mut bot, &mut s_state, &weapons, &mut notes);
+        react(&due_r, &mut bot, &mut s_state, (&weapons, &[]), &mut notes);
         assert_eq!(bot.reflex.tempo().pinning_target, Some(1));
 
         // D. Push::Commit escort near target matching HeldLine shooter -> Some(1).
@@ -3098,7 +3101,7 @@ mod phase_tests {
             short_since: None,
             second: None,
         };
-        react(&due_r, &mut bot, &mut p_state, &weapons, &mut notes);
+        react(&due_r, &mut bot, &mut p_state, (&weapons, &[]), &mut notes);
         assert_eq!(bot.reflex.tempo().pinning_target, Some(1));
     }
 
