@@ -1,7 +1,8 @@
 //! [anomaly batteries] Collect's take of a battery whose stand lies in an energy core's zones that switch (level_02's fruit
 //! cloud: `switch_take`'s forecast). No crossing reaches such a stand (`collect::crossing_to` finds no dry floor in a line, and
 //! the routed crossing walks only zones on all match), so the take walks its own way: from the cheapest dry entry over walk
-//! links to the stand ([`switch_take::way_in`]), the stand, and the same way back out, by straight steps the play vouches for
+//! links to the stand ([`switch_take::way_in`]: priced as the routes price a walk, off a lip where there is room, every step one
+//! the straight walk makes both ways), the stand, and the same way back out, by straight steps the play vouches for
 //! (`Intent::straight` + `Intent::zone_ok`; no route, no way out of the zone walked for it meanwhile).
 //!
 //! The decision ([`decide`]), one event line each time it changes:
@@ -352,7 +353,7 @@ pub fn decide(cx: &Ctx, at: Vec3, every: bool) -> Result<Plan, &'static str> {
     };
     let Some(way) = way else {
         let text = format!(
-            "{PREFIX}zone take battery at {} ({}): refused: no way in over walk links from a dry floor the side reaches",
+            "{PREFIX}zone take battery at {} ({}): refused: no way in over walk links walked both ways from a dry floor the side reaches",
             nav_log::at(at),
             core.name()
         );
@@ -402,7 +403,32 @@ impl Take {
             let text = line(cx, at, core, "begun", grid.position(plan.way[0]), switch_take::way_m(grid, &plan.way), plan.gait, 0, &plan.forecast);
             cx.lines.push(Kind::ZoneTake, None, text);
         }
+        #[cfg(test)]
+        counts::count(counts::BEGUN);
         Self { plan, phase: Phase::In, along: 0, checked: cx.now, start: cx.budget().reserve, watch: Watch::from(cx.now, 0, 0.0), begun: cx.now, pressed: None }
+    }
+}
+
+/// [OB2] The bench's counts of the takes (the route tally's `zone_takes` row): begun; stalled on the way in, and on the way out;
+/// out of the zones with the battery; out without it.
+#[cfg(test)]
+pub mod counts {
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    pub const BEGUN: usize = 0;
+    pub const STALLED_IN: usize = 1;
+    pub const STALLED_OUT: usize = 2;
+    pub const BROUGHT: usize = 3;
+    pub const OUT_EMPTY: usize = 4;
+
+    static COUNTS: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
+
+    pub fn count(kind: usize) {
+        COUNTS[kind].fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn counts() -> [u64; 5] {
+        std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
     }
 }
 
@@ -499,19 +525,28 @@ pub fn step(take: &mut Take, target: TargetRef, cx: &Ctx) -> Next {
     if mps > 0.0
         && let Some(stall) = take.watch.stalled(cx.now, take.along, along_m, mps)
     {
-        // The stall's trace: the feet, the floor of the way and where the next straight step went.
+        // The stall's trace: the feet, the floor of the way and its step on (the two floors, for the builder track), and where
+        // the next straight step went.
+        let from = take.along.min(way.len() - 1);
+        let to = if out { from.saturating_sub(1) } else { (from + 1).min(way.len() - 1) };
         cx.lines.push(
             Kind::ZoneTake,
             None,
             format!(
-                "{PREFIX}zone take battery at {}: {stall}: feet {}, floor {} of {} ({along_m:.1} of {way_m:.1} m), heading for {}",
+                "{PREFIX}zone take battery at {}: {stall}: feet {}, floor {} of {} ({along_m:.1} of {way_m:.1} m), step #{} {} -> #{} {}, heading for {}",
                 nav_log::at(at),
                 nav_log::at(me),
                 take.along,
                 way.len(),
+                way[from],
+                nav_log::at(grid.position(way[from])),
+                way[to],
+                nav_log::at(grid.position(way[to])),
                 nav_log::at(ahead(grid, &way, take.along, out).1)
             ),
         );
+        #[cfg(test)]
+        counts::count(if out { counts::STALLED_OUT } else { counts::STALLED_IN });
         if out {
             let f = forecast_out(cx, core, &way, take.along, 0.0);
             let what = format!("{stall} on the way out: handed to the motor; {}", loss_text(cx, take.start, take.plan.forecast.cost));
@@ -594,6 +629,8 @@ pub fn step(take: &mut Take, target: TargetRef, cx: &Ctx) -> Next {
                 let f = forecast_out(cx, core, &way, 0, 0.0);
                 let what = format!("out ({why}); {}", loss_text(cx, take.start, take.plan.forecast.cost));
                 cx.lines.push(Kind::ZoneTake, None, line(cx, at, core, &what, entry, way_m, take.plan.gait, 0, &f));
+                #[cfg(test)]
+                counts::count(if carrying { counts::BROUGHT } else { counts::OUT_EMPTY });
                 return if carrying { Next::Bring } else { Next::Step(Step::Failed(why)) };
             }
             let (_, to) = ahead(grid, &way, take.along, true);
