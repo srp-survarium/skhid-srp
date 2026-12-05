@@ -488,22 +488,38 @@ Limits:
 re-takes its own copy is then rolled across many times a second, and #3230's case was 1 in 246 of
 the owner's real reinstalls.
 
-**First runs: not run yet.** The owner's game was up from 00:40 to past 02:30 on 2026-12-05, and no
-headless client runs beside it.
+**First runs (2026-12-05, headless, silent, no input).** The recording is live Arms Race match
+`0x648efcd0`, the one that crashed (rev84, 13 places), fetched read-only. It was converted with
+rev84's converter and game data built from the install's patches up to 84.
 
-The rig is ready, outside the repository:
-- `/mnt/hdd/side-state/rig`: the game folder, a copy of the prefix, the exe of this branch as
-  `survarium_skhid.forced.exe`, and the live recording of 2026-12-02 (`rec026g_20261202-172114_41290b0b.sur`).
-  Its game folder mounts content up to patch_82.
-- `chain.sh` runs a plain and a forced run of 300 s each. Start it as
-  `~/.cache/skhid-heavy/run --gpu taskset -c 0-3 bash /mnt/hdd/side-state/rig/chain.sh`.
-- Compare the two with `tools/dev python3 /mnt/hdd/side-state/rig/hdiff.py plain1 forced1`.
+**The runs.** Every run used the same replay with `SKHID_FORCED_ROLLBACK=400`, on the exes listed
+below; each also takes the key frames a long frame missed, `replay.seek_due`. Without that, the replay
+skipped key frames and played on as another match.
+- The worlds were rolled back about 2.7 times a tick: 11,600 tick hashes over 4,485 ticks, against
+  1.0 a tick plain.
+- No `input is moved` line: no input was pushed past the horizon.
+- The 12-04 sequence was reproduced exactly, over and over: place 11's pick at 176650, its removal at
+  190750, its spawn at 190800 taking the same copy back, then rollbacks to 190500, 190550, 190700 and
+  190750 that name the old pick.
 
-The first questions for those runs:
-1. Does every tick still agree?
-2. Are there more `hash :` lines a tick in the forced run? That shows the rollbacks happened.
-3. Is there any `input is moved` line? There should be none if the depth stays inside the horizon.
-4. Once an Arms Race recording is at hand, does the pre-#3230 exe crash at 0x3B19B2?
+| exe | result |
+|---|---|
+| tag 026g-rev84 (before #3230) | no crash. Its `let_go` reached the fallback, since the copy's `last` named the new pick, and the first idle copy of the gun happened to be the right one in this game's order of copies. In the owner's game, place 5's copy came first. The crash depends on the order the copies were cooked in, which differs from game to game. |
+| main 0ec73b63b (#3230) | clean; the copy that had the pick is taken back |
+| #3239 (`fix/animation-tree-rebind`) | clean. Its rebinding of the tree to another copy ran 35 times, all at key-frame loads (server-type worlds), none at a rollback. |
+
+**What a rollback changes (found by these runs, cause not isolated).**
+- Two plain runs of the same exe (`SKHID_FORCED_ROLLBACK=0`) agree on every tick of every key-frame
+  window.
+- A forced run differs from them, and from another forced run, within 50 ms to 7.5 s of nearly every
+  key frame. The first window, in the match's first seconds, agrees.
+- The world a game computes therefore depends on how it was rolled back. In live play every game
+  rolls back differently, which is a source of hash splits and resyncs.
+- Whether the cause is the engine's own state outside the history (physics caches, off-grid partial
+  ticks) or a patch's has not been isolated. The next step is to dump the world bytes of the first
+  differing tick in both runs and diff them with world_diff.
+
+Rig: `/mnt/hdd/side-state/rig` (`chain3.sh`, `chain4.sh`; per-window comparison `twin.py`).
 
 ## What to convert, ranked
 
