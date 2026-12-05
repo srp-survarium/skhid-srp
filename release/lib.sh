@@ -408,11 +408,11 @@ build_maps_bin() {
 # The built files (mapdata/built/<name>) the server reads each offered map
 # of the bots' data list from (its mapdata/<level>_<weather>.mapdata rows),
 # by the keys this checkout's srp-build-maps computes (--files: nothing is
-# built) with the server data the release ships (SRP_GAME_DATA=<data>: a
-# grid's key holds the fastest bot's walk cap, which that data's bot
-# profiles set; srp reads it at start), checked against the list: one line a
-# file the list lacks; fails when there is one. Its log (stderr: the game
-# data, the walk cap) goes to <log>, stdout is the names alone.
+# built; no key reads the server data, which SRP_GAME_DATA=<data> gives for
+# the fastest bot's band check alone: fastest_band_warning), checked against
+# the list: one line a file the list lacks; fails when there is one. Its log
+# (stderr: the game data, the band check, the walk cap) goes to <log>, stdout
+# is the names alone.
 # <bin> <mapdata folder> <server data> <log>.
 bot_maps_built_check() {
     local bin=$1 maps=$2 data=$3 log=$4 path project rest names name i listed bad=0
@@ -440,6 +440,18 @@ bot_maps_built_check() {
         done
     done <<<"$names"
     return "$bad"
+}
+
+# The server data's fastest bot against the grids' fixed level, from the log
+# of srp-build-maps --files (bot_maps_built_check, pvb_volume_check): a
+# WARNING line when it is outside the band (bots/tuning/grid.rs
+# FASTEST_LEVEL_BAND). No key moves with it: the built files stay right; the
+# grids' fastest-kit flight no longer stands for the fastest bot's speed, and
+# a new GRID_FASTEST_LEVEL is a full rebuild. <log>.
+fastest_band_warning() {
+    local line
+    line=$(grep -m1 -o 'WARNING: fastest bot movement level.*OUTSIDE the band[^;]*' "$1" 2>/dev/null) || return 0
+    say "${line/WARNING: /WARNING  the server data's }"
 }
 
 # [--no-bot-data] The offered maps (the bots' data list's .mapdata rows) whose
@@ -491,7 +503,7 @@ pvb_volume_check() {
             grep -qxF -- "built $name" <<<"$there" || missing+=("mapdata/built/$name")
         done
         if ((${#missing[@]})); then
-            say "$project: OFF after the swap: the volume lacks ${missing[*]} (this release's keys: its grid, sight and tactics rules, the map file and the server data's fastest bot)"
+            say "$project: OFF after the swap: the volume lacks ${missing[*]} (this release's keys: its grid, sight and tactics rules and the map file)"
             bad=1
         fi
     done <<<"$names"
