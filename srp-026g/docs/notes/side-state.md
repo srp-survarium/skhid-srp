@@ -488,7 +488,22 @@ Limits:
 re-takes its own copy is then rolled across many times a second, and #3230's case was 1 in 246 of
 the owner's real reinstalls.
 
-Result of the first runs: below.
+**First runs: not run yet.** The owner's game was up from 00:40 to past 02:30 on 2026-12-05, and no
+headless client runs beside it.
+
+The rig is ready, outside the repository:
+- `/mnt/hdd/side-state/rig`: the game folder, a copy of the prefix, the exe of this branch as
+  `survarium_skhid.forced.exe`, and the live recording of 2026-12-02 (`rec026g_20261202-172114_41290b0b.sur`).
+  Its game folder mounts content up to patch_82.
+- `chain.sh` runs a plain and a forced run of 300 s each. Start it as
+  `~/.cache/skhid-heavy/run --gpu taskset -c 0-3 bash /mnt/hdd/side-state/rig/chain.sh`.
+- Compare the two with `tools/dev python3 /mnt/hdd/side-state/rig/hdiff.py plain1 forced1`.
+
+The first questions for those runs:
+1. Does every tick still agree?
+2. Are there more `hash :` lines a tick in the forced run? That shows the rollbacks happened.
+3. Is there any `input is moved` line? There should be none if the depth stays inside the horizon.
+4. Once an Arms Race recording is at hand, does the pre-#3230 exe crash at 0x3B19B2?
 
 ## What to convert, ranked
 
