@@ -2551,7 +2551,9 @@ package
       {
       }
       
-      public function try_buy_item(profile:uint, uid:uint, dict_uid:uint, sourceSlot:uint, targetSlot:uint, count:int, price:uint, origin:BuyOrigin, seller:int = -1, onComplete:Function = null) : Boolean
+      // onBought(ids): after the dialog's OK, once the buy is shown, with the guessed ids of the items
+      // it made (MessageAsk; the upgrade window puts a bought attachment in its slot so).
+      public function try_buy_item(profile:uint, uid:uint, dict_uid:uint, sourceSlot:uint, targetSlot:uint, count:int, price:uint, origin:BuyOrigin, seller:int = -1, onComplete:Function = null, onBought:Function = null) : Boolean
       {
          trace("Try_to_Buy_pr:" + profile + " uid:" + dict_uid + " src:" + sourceSlot + " tgt:" + targetSlot + " cnt:" + count + " price:" + price + " origin:" + origin + " seller:" + seller);
          var _obj:Object = new Object();
@@ -2650,6 +2652,7 @@ package
          {
             _obj.onYes = onComplete;
          }
+         _obj.onBought = onBought;
          trace("try_buy_info::",_descr.is_stack,_descr.name,this.inventory_list.hasItem(dict_uid),onComplete);
          // Every buy comes here (GangShop.buyFunction, MainScene.buyFunction), told where it was
          // started. Only a buy started in the shop asks first about an item owned already, not a

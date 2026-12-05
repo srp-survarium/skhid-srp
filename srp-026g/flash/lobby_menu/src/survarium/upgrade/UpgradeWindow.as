@@ -23,6 +23,8 @@ package survarium.upgrade
    import survarium.data.AttachmentStats;
    import survarium.data.ModuleKinds;
    import survarium.data.SecondSights;
+   import survarium.data.Guesses;
+   import survarium.constants.ItemPlace;
    import survarium.constants.CosmeticSlot;
    import survarium.constants.ItemCategory;
    import survarium.constants.ItemDictId;
@@ -174,6 +176,11 @@ package survarium.upgrade
       // the attachment slot last clicked (its kind listed: onItemMouseClicked), null none: what the
       // inventory shows dim (greyed) and where a double click puts an optic first (slotFor)
       protected var _chosenSlot:UpgradeSlot = null;
+
+      // The slots showing an attachment bought from the list (buyInto) whose attach waits for its buy's
+      // answer: the item's guessed id by slot. The account's updates before that answer leave such a
+      // slot as it is; the attach going out hands it to them, the buy refused empties it (boughtTold).
+      protected var _buying:Dictionary = new Dictionary();
 
       // the side the second sight's slot shows its optic on (SightPlace): the kit's (kit_side), a
       // toggle's press at once, the left for an optic put in the empty slot (the server's default)
@@ -362,6 +369,15 @@ package survarium.upgrade
          return !(Boolean(instance) && instance.visible && hostDictId >= 0 && int(item.category) == ItemCategory.SCOPES) || fits(hostDictId,int(item.dictId));
       }
 
+      // Whether the inventory lists a shop entry beside the owned items: while the window is open for a
+      // weapon, an attachment the shop sells that fits it (the owner, 2026-12-05: "it should show all
+      // attachments, even the ones that are not bought but can be placed on the weapon"), as the
+      // shop's own tile with its price; a double click or a drop buys it into a slot (buyInto).
+      public static function offersToBuy(item:Object) : Boolean
+      {
+         return Boolean(instance) && instance.visible && hostDictId >= 0 && Boolean(item) && int(item.descriptor) == ItemPlace.SHOP && int(item.category) == ItemCategory.SCOPES && fits(hostDictId,int(item.dictId));
+      }
+
       // Whether an attachment goes on the weapon in any of its slots: the items_compatibility pairs
       // (scopes, muzzle devices, grips) or as its second sight (SecondSights).
       public static function fits(weaponDictId:int, attachmentDictId:int) : Boolean
@@ -432,6 +448,25 @@ package survarium.upgrade
             return false;
          }
          instance.put(slot,uint(item.itemId));
+         return true;
+      }
+
+      // A double click on a shop entry of the list while the window is open (offersToBuy): bought into
+      // the slot a double click on an owned one would take (slotFor), as buyInto. False, and nothing
+      // done, when the entry is no such attachment or no slot shown takes it.
+      public static function buyAttachment(item:Object) : Boolean
+      {
+         var slot:UpgradeSlot = null;
+         if(!offersToBuy(item) || !instance._data || instance.decalControl.visible)
+         {
+            return false;
+         }
+         slot = instance.slotFor(item);
+         if(slot == null)
+         {
+            return false;
+         }
+         instance.buyInto(slot,item);
          return true;
       }
 
@@ -754,6 +789,7 @@ package survarium.upgrade
             if(resetSlots)
             {
                this._chosenSlot = null;
+               this._buying = new Dictionary();
             }
             if(hostDictId >= 0)
             {
@@ -883,6 +919,10 @@ package survarium.upgrade
          var upgrades:Array = kitUpgrades(this._data.upgrades);
          for each(slot in this.weaponAttachmentSlots())
          {
+            if(slot in this._buying)
+            {
+               continue;
+            }
             held = 0;
             for each(upgrade in upgrades)
             {
@@ -1679,10 +1719,56 @@ package survarium.upgrade
       private function onItemDropped(event:DragEvent) : void
       {
          trace("onItemDropped::",event.dragData);
-         if(event.dragData)
+         if(!event.dragData)
          {
-            this.put(event.target as UpgradeSlot,uint(event.dragData.itemId));
+            return;
          }
+         if(int(event.dragData.descriptor) == ItemPlace.SHOP)
+         {
+            this.buyInto(event.target as UpgradeSlot,event.dragData);
+            return;
+         }
+         this.put(event.target as UpgradeSlot,uint(event.dragData.itemId));
+      }
+
+      // A shop entry of the list (offersToBuy) into a slot, by a drop or a double click: the shop's buy
+      // dialog (its price, its OK greyed when the silver is short), and on its OK the item, owned at
+      // once by guess (lobby-prediction.md), goes into the slot as an owned one's drop puts it, while
+      // the window is still on that weapon. Its attach goes out at the buy's answer with the server's
+      // id (LocalPlayerProfile.itemCall); until then the slot keeps it (_buying).
+      protected function buyInto(slot:UpgradeSlot, item:Object) : void
+      {
+         var weapon:uint = uint(this._data.itemId);
+         var window:UpgradeWindow = this;
+         this._inventory.buyForWindow(item,function(ids:Array):void
+         {
+            if(ids == null || ids.length == 0 || !window.visible || !window._data || uint(window._data.itemId) != weapon || !window.takes(slot,int(item.category),int(item.dictId)))
+            {
+               return;
+            }
+            window.put(slot,uint(ids[0]));
+         });
+      }
+
+      // What became of the attach of an item bought into a slot (buyInto): sent (its buy answered, the
+      // item the server's), the account's updates show the slot from then on; dropped (the buy made no
+      // item), the slot empties.
+      protected function boughtTold(slot:UpgradeSlot, itemId:uint) : Function
+      {
+         var window:UpgradeWindow = this;
+         return function(step:int):void
+         {
+            if(window._buying[slot] !== itemId)
+            {
+               return;
+            }
+            delete window._buying[slot];
+            if(step == Guesses.DROP && Boolean(slot.data) && uint(slot.data.itemId) == itemId)
+            {
+               slot.data = null;
+               window.showSideButtons();
+            }
+         };
       }
 
       // An owned item into a slot, as a drop (onItemDropped) or a double click (attach) puts it:
@@ -1724,6 +1810,13 @@ package survarium.upgrade
          slot.setData(item);
          this.showSideButtons();
          trace("relocate_upgrade_item",this._data.itemId,uint(slot.data.itemId),uint(slot.index));
+         delete this._buying[slot];
+         if(Guesses.guessedId(itemId))
+         {
+            this._buying[slot] = itemId;
+            LocalPlayerProfile.itemCallTold(this.boughtTold(slot,itemId),"relocate_upgrade_item",this._data.itemId,itemId,uint(slot.index));
+            return;
+         }
          LocalPlayerProfile.itemCall("relocate_upgrade_item",this._data.itemId,uint(slot.data.itemId),uint(slot.index));
       }
       
