@@ -8303,3 +8303,36 @@ which puts the newest state back after it) starts another timeline: a server wor
 frame, a caller not known. artefact_skills' Spring movement samples
 (patch 109) are the first `PlayerRecords`; their own world-load hook is gone. Nothing a match
 computes.
+
+## An armour change on the lobby's character already there (patch 300, unreleased)
+
+The stock lobby makes its character's player again for every kit change: relocate_item's `46 00`
+waits for the lobby link's 500 ms tick (0x27B3B9), the server's account calls setup_profile
+(0x284B10), which asks for a whole new player (query class 54h: config, inventory, the combined
+skin of every piece and the head), and on_player_ready (0x284F20) takes the shown player out and
+spawns the new one, whose animation player starts its idle from nothing
+(`../docs/notes/lobby-dress.md`).
+
+- `lobby_dress.asked` (0x28A248, relocate_item before move_item): moves that only put on or take
+  off armour (slots 0..6) of the shown kit go on a copy of the account's profile, which
+  setup_profile gets at once under a revision of ours (`3 << 30 | n`).
+- `lobby_dress.compare` (0x284B44, setup_profile before its early return): the account's kit
+  whose items (id, dict id, upgrades) are those of the character's copy made from our revision
+  gives that copy its revision, so nothing is made again (setup_profile's early return, or patch
+  48's `again` while it is being made). A refusal makes the account's kit, as before.
+- `lobby_dress.query` (0x284CB7) and `lobby_dress.ready` (0x284F20): the kit each player of the
+  lobby's own character is made with.
+- `lobby_dress.replacing` (0x284F3F, on_player_ready with a player shown; `kept` 0x285099): when
+  the kit made differs from the shown one in armour only, the shown player stays and takes the
+  new player's model and material (remove_models_from_scene 0x1F24C0, scene_renderer::add_model
+  0x21CD0, append_model_material 0x24FE0 for both passes, as player::add_model does), the shown
+  copy becomes the made one and no query is left; the new player, never inserted, goes with the
+  query's result as a cancelled one does. The shown player's animation player is not touched.
+  A weapon, a pocket, another kit, the workbench, a squad panel or a cancelled player: the game's
+  own swap.
+- `SKHID_LOBBY_TIMING=on` writes, at the start, the timing's sites (`lobby_timing.shown`
+  0x2850CA, `lobby_timing.update` 0x2849F0, and the cook's stages `lobby_timing.player_config`
+  0x202500, `skin_configs` 0x204560, `skin_query` 0x127E50, `skin_parts` 0x1284D0,
+  `skin_materials` 0x128C00); off, the game's bytes stay there.
+
+Nothing a match computes. Check: `check_lobby_dress_026g.py` (`lobby-dress`).
