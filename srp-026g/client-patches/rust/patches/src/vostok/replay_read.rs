@@ -4,8 +4,35 @@
 //! frame, whose world is then past them: each is applied in the past, as a late input in a match
 //! (change_input -> insert_impl 0x2D1100 lowers the valid mark; game_world_core::move 0x2D2E40
 //! loads the kept world before it at 0x2D2FF0 and plays the ticks again).
-use super::{Context, Reg};
+use core::sync::atomic::{AtomicBool, Ordering};
+
+use super::{Context, InstallRefused, Reg};
 use crate::raw;
+
+static STARTED: AtomicBool = AtomicBool::new(false);
+
+/// Why [`start_forced_rollback`] wrote nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StartRefused {
+    NotTheStart,
+    Site(InstallRefused),
+}
+
+/// Writes patch 292's replay hooks (`forced_rollback.toml`'s on-demand sites: replay.read_until,
+/// replay.seek_due, replay.move_to_cursor), at memory.arenas_ready alone, once: there only the main
+/// thread runs the game's code (vostok::memory_profile's start, whose check this is), so no thread
+/// runs the sites while they are written. Not called, the exe keeps the game's bytes there.
+pub fn start_forced_rollback(ctx: &Context<'_>) -> Result<(), StartRefused> {
+    if !super::memory_profile::at_start(ctx) || STARTED.swap(true, Ordering::AcqRel) {
+        return Err(StartRefused::NotTheStart);
+    }
+    let sites = super::forced_rollback_on_demand();
+    // SAFETY: checked above: inside allocate_region at the start, the main thread alone runs the
+    // game's code until the jumps are written.
+    let unlocked = unsafe { super::hook::unlock_on_demand(ctx.thread(), &sites) }.map_err(StartRefused::Site)?;
+    unlocked.write();
+    Ok(())
+}
 
 /// The match time (ms) the replay reads its records up to, this frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

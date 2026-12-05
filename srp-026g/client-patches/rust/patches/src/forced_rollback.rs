@@ -1,5 +1,6 @@
 //! Patch 292: forced rollbacks in a replay (`SKHID_FORCED_ROLLBACK`, docs/notes/side-state.md).
-//! A diagnostic, never players': off, its one hook tests a cell and returns.
+//! A diagnostic, never players': off, its replay hooks are never written (installed on demand at
+//! the process's start when the switch is set), so the replay code is the game's byte for byte.
 //!
 //! A replay applies each record at once, in time (replay_sur.md), so its worlds are rolled back
 //! far less than a live match's, where nearly every input arrives late and the game loads a kept
@@ -18,7 +19,7 @@ use crate::vostok::log::{line, Piece::*};
 use crate::vostok::memory_profile::environment;
 use crate::vostok::exact_world::Hashed;
 use crate::vostok::files::{self, File, Path};
-use crate::vostok::replay_read::{KeyFrameTest, ReadUntil};
+use crate::vostok::replay_read::{self, KeyFrameTest, ReadUntil};
 use crate::vostok::{Context, Flow, ForcedRollbackOnMoveToCursorExit, GameCell, NoExit, Thread};
 
 const VARIABLE: &[u8] = b"SKHID_FORCED_ROLLBACK\0";
@@ -78,6 +79,23 @@ fn switch(thread: &Thread) -> Switch {
     }
 }
 
+/// `memory.arenas_ready` (the process's start): the replay hooks written when the switch is set,
+/// and `SKHID_WORLD_DUMP` read.
+pub fn on_start(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    read_dump(ctx.thread());
+    let mut value = [0u8; 8];
+    if parse(environment(ctx.thread(), VARIABLE, &mut value)) != Switch::Off
+        && let Err(refused) = replay_read::start_forced_rollback(ctx)
+    {
+        let why = match refused {
+            replay_read::StartRefused::NotTheStart => "not the start",
+            replay_read::StartRefused::Site(_) => "a site is not the game's",
+        };
+        line(&[Text("forced rollback: SKHID_FORCED_ROLLBACK set, the replay hooks not written: "), Text(why)]);
+    }
+    Flow::Continue
+}
+
 /// A frame's depth (ms), drawn from the bound itself: the same frames give the same depths.
 fn depth(until: u32, ticks: u32) -> u32 {
     // A 16-bit golden-ratio multiplier, mixed twice (patches hold no literal of 2^16 or more).
@@ -127,14 +145,14 @@ pub fn on_seek_due(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// `SKHID_WORLD_DUMP=<from>-<to>` (ms): each world of a whole tick in that window that the game
 /// hashes is written to `world_dump\<time>.bin` beside the exe (its body, from the mask on, as
 /// srp-world-diff reads it), again at each run of the tick, so the file holds the tick's last run.
+/// Read once at the process's start ([`on_start`]): the hash's own path reads no environment.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Dump {
-    Unread,
     Off,
     Window { from: u32, to: u32 },
 }
 
-static DUMP: GameCell<Dump> = GameCell::new(Dump::Unread);
+static DUMP: GameCell<Dump> = GameCell::new(Dump::Off);
 const DUMP_VARIABLE: &[u8] = b"SKHID_WORLD_DUMP\0";
 
 fn parse_window(value: Option<&[u8]>) -> Dump {
@@ -146,20 +164,15 @@ fn parse_window(value: Option<&[u8]>) -> Dump {
     }
 }
 
-fn dump(thread: &Thread) -> Dump {
-    match DUMP.get(thread) {
-        Dump::Unread => {
-            let mut value = [0u8; 24];
-            let read = parse_window(environment(thread, DUMP_VARIABLE, &mut value));
-            if let Dump::Window { from, to } = read {
-                files::create_folder(Path::new(b"world_dump\0").unwrap_or(Path::EMPTY));
-                line(&[Text("world dump: on (SKHID_WORLD_DUMP), "), Dec(from), Text(" to "), Dec(to), Text(" ms")]);
-            }
-            DUMP.set(thread, read);
-            read
-        }
-        known => known,
+/// `SKHID_WORLD_DUMP` read, at the start.
+fn read_dump(thread: &Thread) {
+    let mut value = [0u8; 24];
+    let read = parse_window(environment(thread, DUMP_VARIABLE, &mut value));
+    if let Dump::Window { from, to } = read {
+        files::create_folder(Path::new(b"world_dump\0").unwrap_or(Path::EMPTY));
+        line(&[Text("world dump: on (SKHID_WORLD_DUMP), "), Dec(from), Text(" to "), Dec(to), Text(" ms")]);
     }
+    DUMP.set(thread, read);
 }
 
 /// The file name of a tick's world: `world_dump\<time>.bin`, NUL-ended.
@@ -188,7 +201,7 @@ fn dump_name(time: u32, into: &mut [u8; 32]) -> Option<Path<'_>> {
 
 /// `world_hash.serialized` (after patch 211's copy): a tick of the window written out.
 pub fn on_hashed(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let Dump::Window { from, to } = dump(ctx.thread()) else { return Flow::Continue };
+    let Dump::Window { from, to } = DUMP.get(ctx.thread()) else { return Flow::Continue };
     let Some(hashed) = Hashed::at(ctx) else { return Flow::Continue };
     if !hashed.time.is_multiple_of(TICK_MS) || hashed.time < from || hashed.time > to {
         return Flow::Continue;

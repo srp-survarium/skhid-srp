@@ -4,7 +4,7 @@
 //! world's, a replay's key frame) puts the engine's own state back, never a patch's. A patch value
 //! that a match depends on is therefore one of:
 //! - in the world, restored by the patch's own load hook: per player, [`PlayerRecords`];
-//! - derived from the world after each load: [`FromWorld`];
+//! - derived from the world at the end of each load: [`FromWorld`];
 //! - kept by match time, so a load of time T reads T's value: [`ByTick`].
 //!
 //! None of them needs the patch to remember a load. This module owns the one count of loads
@@ -20,8 +20,8 @@ use super::types::Tick;
 use super::{Context, GameCell, Thread};
 
 /// Which world loads have begun: every load's count, and the count of loads that started a new
-/// timeline (a server world, a replay's key frame, anything but this game's own history), so a
-/// history kept by tick knows its ticks are another world's.
+/// timeline (a server world, a replay's key frame, a caller not known: anything but this game's
+/// own history), so a history kept by tick knows its ticks are another world's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Generation {
     load: u32,
@@ -32,9 +32,13 @@ impl Generation {
     const FIRST: Generation = Generation { load: 0, timeline: 0 };
 
     /// The generation once a load of `kind` begins (none: a caller the sync log does not know,
-    /// taken as another timeline).
+    /// taken as another timeline). This game's own history continues the timeline: a frame's
+    /// load of the newest state, a rollback's of a kept one, and load_history_state's (0x325270,
+    /// on_hash_mismatch's debug compare and dump_game_state), which loads a kept state of this
+    /// timeline (0x325291) and then puts the newest back (0x325300): every tick it passes is one
+    /// this timeline already ran, so a [`ByTick`] value of it stays that tick's.
     fn next(self, kind: Option<LoadKind>) -> Generation {
-        let continues = matches!(kind, Some(LoadKind::Frame | LoadKind::Rollback));
+        let continues = matches!(kind, Some(LoadKind::Frame | LoadKind::Rollback | LoadKind::History));
         Generation {
             load: self.load.wrapping_add(1),
             timeline: if continues { self.timeline } else { self.timeline.wrapping_add(1) },
@@ -66,9 +70,27 @@ pub fn last_load(thread: &Thread) -> Option<Load> {
     LOADS.get(thread).last
 }
 
-/// A value derived from the world after each load, by the patch's own reading of it (at a site the
-/// load passes, or at the first tick after it). Read before that reading, it is none: never the
-/// last load's value.
+/// The end of a world's load (`keeper.world_loaded`, game_world_core::deserialize 0x2D2D5D: every
+/// place's current kit and every object loaded), which every load passes, a frame's, a rollback's,
+/// a server world's, a replay's key frame and a history load: the one point a [`FromWorld`] is
+/// derived at.
+pub struct WorldLoaded<'c> {
+    thread: &'c Thread,
+}
+
+impl<'c> WorldLoaded<'c> {
+    /// At `keeper.world_loaded` alone: a patch's own lohook on that site (its chain, with an order).
+    pub fn at(ctx: &'c Context<'_>) -> WorldLoaded<'c> {
+        WorldLoaded { thread: ctx.thread() }
+    }
+}
+
+/// A value derived from the world at the end of each load ([`WorldLoaded`], the only way to fill
+/// it), by the patch's own reading of it. Every load drops it, a frame's too (game_world_core::move
+/// loads the newest state again before each frame's step, 0x2D357A), so a value derived anywhere
+/// else (the first tick after a load) would be none during a frame's partial step and in drawing
+/// code; derived at the load's end it is there from then until the next load begins. Read before
+/// the load's end (the load's own handlers before it), it is none: never the last load's value.
 pub struct FromWorld<T: Copy> {
     cell: GameCell<Option<(Generation, T)>>,
 }
@@ -78,9 +100,9 @@ impl<T: Copy> FromWorld<T> {
         FromWorld { cell: GameCell::new(None) }
     }
 
-    /// The value the world gives now.
-    pub fn derived(&self, thread: &Thread, value: T) {
-        self.cell.set(thread, Some((now(thread), value)));
+    /// The value the world just loaded gives.
+    pub fn derived(&self, loaded: &WorldLoaded<'_>, value: T) {
+        self.cell.set(loaded.thread, Some((now(loaded.thread), value)));
     }
 
     /// The value derived since the latest load began, if it was.
@@ -182,7 +204,8 @@ pub struct Missing {
 /// wrote. `N` must cover the game's history: (max_ping_time_in_ms + 250) / 50 + 1 items
 /// (0x2CBFDC), 11 by default and 26 at most; a tick older than the oldest held is [`Missing`], an
 /// error with its facts, never another tick's value. A load that starts another timeline (a server
-/// world, a replay's key frame) leaves nothing of this one.
+/// world, a replay's key frame) leaves nothing of this one; this game's own history (a frame, a
+/// rollback, a history load) keeps it ([`Generation::next`]).
 pub struct ByTick<T: Copy, const N: usize> {
     ring: GameCell<Ring<T, N>>,
 }
@@ -259,12 +282,12 @@ mod tests {
     }
 
     #[test]
-    fn frames_and_rollbacks_continue_the_timeline_and_other_loads_start_one() {
+    fn this_games_history_continues_the_timeline_and_other_loads_start_one() {
         let g = Generation::FIRST;
         assert_eq!(g.next(Some(LoadKind::Frame)), Generation { load: 1, timeline: 0 });
         assert_eq!(g.next(Some(LoadKind::Rollback)), Generation { load: 1, timeline: 0 });
         assert_eq!(g.next(Some(LoadKind::Server)), Generation { load: 1, timeline: 1 });
-        assert_eq!(g.next(Some(LoadKind::History)), Generation { load: 1, timeline: 1 });
+        assert_eq!(g.next(Some(LoadKind::History)), Generation { load: 1, timeline: 0 });
         assert_eq!(g.next(None), Generation { load: 1, timeline: 1 });
     }
 

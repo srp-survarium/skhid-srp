@@ -1,19 +1,27 @@
 # Patch 292: forced rollbacks in a replay, SKHID_FORCED_ROLLBACK=<ms> (docs/notes/side-state.md).
 # A diagnostic: each frame of a replay reads its records up to a depth below the game's bound,
 # so the later ones are applied in the past, as late inputs, and the game rolls back. Off, the
-# hook tests a cell and returns.
+# replay sites keep the game's bytes: written at the start only when the switch is set.
 name = "forced_rollback"
 patch = 292
+
+# the process's start: the replay hooks written there when SKHID_FORCED_ROLLBACK is set, SKHID_WORLD_DUMP read
+[[hook]]
+site = "memory.arenas_ready"
+handler = "on_start"
+order = 3
 
 # read_replay_to (0x1EDEF0) storing the time it reads records up to
 [[hook]]
 site = "replay.read_until"
 handler = "on_read_until"
+install = "on_demand"
 
 # the replay frame's key-frame test: a key frame a long frame stepped past taken at the next
 [[hook]]
 site = "replay.seek_due"
 handler = "on_seek_due"
+install = "on_demand"
 
 # game_state_history_item::hash after its serialize, after patch 211's copy (0): SKHID_WORLD_DUMP
 [[hook]]
@@ -25,3 +33,4 @@ order = 1
 [[hook]]
 site = "replay.move_to_cursor"
 handler = "on_move_to_cursor"
+install = "on_demand"

@@ -355,8 +355,12 @@ because it only grows. Patches that rebind ids give up that property without say
 - One count of loads is bumped at 0x2D2770's entry, as the first handler of `sync.world_load`'s
   chain (`side::world_load_began`). It keeps two numbers:
   - every load;
-  - every load that starts another timeline: anything but `LoadKind::Frame` and
-    `LoadKind::Rollback`, that is a server world, a replay's key frame, or a history load.
+  - every load that starts another timeline: anything but this game's own history
+    (`LoadKind::Frame`, `LoadKind::Rollback` and `LoadKind::History`), that is a server world, a
+    replay's key frame, or a caller not known. A history load (load_history_state 0x325270, from
+    on_hash_mismatch's debug compare and dump_game_state) loads a kept state of this timeline
+    (0x325291) and then puts the newest back (0x325300): every tick it passes is one this timeline
+    already ran, so it continues the timeline.
 - Each home stores the generation a value was written in, and **takes a value written before the
   latest load as gone when it is read.**
 - So a patch has nothing to clear at a load, and no registration to forget: it cannot write the
@@ -383,6 +387,12 @@ because it only grows. Patches that rebind ids give up that property without say
    be written.
 2. **`side::FromWorld<T>` (class a; built).** The value the patch derived from the world since the
    latest load, or none: never the last load's.
+   - It is derived at the end of the load, `keeper.world_loaded` (game_world_core::deserialize
+     0x2D2D5D), which every load passes: `derived` takes a `side::WorldLoaded`, made only at that
+     site (a patch's own lohook on it), so it cannot be filled elsewhere.
+   - Every load drops it, a frame's too (move loads the newest state again before each frame's
+     step, 0x2D357A). Derived at the first tick after a load instead, it would be none during each
+     frame's partial step and in drawing code.
 3. **`side::ByTick<T, N>` (class c; built).** A ring keyed by `Tick`.
    - `record(tick, value)` is called at a tick's save. Running a tick again replaces it and every
      later one, which the replay writes anew.

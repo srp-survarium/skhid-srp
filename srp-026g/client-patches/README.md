@@ -8206,7 +8206,10 @@ Nothing a match computes. Not run on Windows, not played.
 
 ## Forced rollbacks in a replay (patch 292, unreleased)
 
-A diagnostic, never players': off by default, its one hook tests a cell. With
+A diagnostic, never players': off by default, its replay hooks (`replay.read_until`,
+`replay.seek_due`, `replay.move_to_cursor`) are installed on demand: written at the process's start
+(`memory.arenas_ready`, as patch 127's) only when the switch is set, else the exe keeps the game's
+bytes there. With
 `SKHID_FORCED_ROLLBACK=<ms>` (50 to 400; 0: none forced, key frames still taken, the plain run to compare with), each frame of a replay reads the replay's records only up
 to a depth below the game's own bound, drawn anew each frame in 50..=ms (`replay.read_until`
 0x1EDF11, read_replay_to's `(frame time / 50 + 1) * 50`). The later records are applied a frame
@@ -8223,11 +8226,12 @@ rolled-back replay keeps to the recording's match. Nothing a match computes.
 ## The count of world loads side state reads (patch 295, unreleased)
 
 `vostok::side` (`../docs/notes/side-state.md`): a patch value a match depends on lives in one of
-its homes (`PlayerRecords`: in the world, per player; `FromWorld`: derived from the world after a
-load; `ByTick`: by match time, sized to the history). Each records the generation it was written in
+its homes (`PlayerRecords`: in the world, per player; `FromWorld`: derived from the world at the
+load's end, `keeper.world_loaded`, alone; `ByTick`: by match time, sized to the history). Each records the generation it was written in
 and takes a value written before the latest load as gone when read, so no patch keeps a load hook of
 its own for that. Patch 295 is the count: the first handler of `sync.world_load` (0x2D2770's entry)
-bumps it, and a load that is not this game's own frame or rollback (a server world, a replay's key
-frame, a history load) starts another timeline. artefact_skills' Spring movement samples
+bumps it, and a load that is not this game's own history (a frame's, a rollback's, a history load's,
+which puts the newest state back after it) starts another timeline: a server world, a replay's key
+frame, a caller not known. artefact_skills' Spring movement samples
 (patch 109) are the first `PlayerRecords`; their own world-load hook is gone. Nothing a match
 computes.
