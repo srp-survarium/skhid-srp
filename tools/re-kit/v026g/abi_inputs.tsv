@@ -7583,3 +7583,7 @@ va	name	location	role	basis
 0x0036b5d0	vostok::particle::particle_action_turbulence::update	ESP+4	the emitter instance (unread)	observed
 0x0036b5d0	vostok::particle::particle_action_turbulence::update	ESP+8	the particle (position +2Ch written; lifetime +150h, duration +154h, seed +174h read)	observed
 0x0036b5d0	vostok::particle::particle_action_turbulence::update	ESP+12	the time delta (float), the push's factor	observed
+0x0035eeb0	vostok::particle::particle_emitter_instance::tick	ECX	this: the emitter instance (box +14Ch/+158h, render instance +1D4h, emitter +1E8h, live count +1F0h)	observed
+0x0035eeb0	vostok::particle::particle_emitter_instance::tick	ESP+4	the time delta (float, [ebp+8])	observed
+0x0035eeb0	vostok::particle::particle_emitter_instance::tick	ESP+8	create new particles (byte, [ebp+0Ch]: append_particles 0x35EBC0 only when set)	observed
+0x0035eeb0	vostok::particle::particle_emitter_instance::tick	ESP+12	alpha (float, [ebp+10h]: the instance colour's w, +170h)	observed
