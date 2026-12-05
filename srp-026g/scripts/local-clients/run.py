@@ -387,7 +387,8 @@ def start(config: Config, state: dict, count: int, clients_only: bool) -> None:
                 env[f"SRP_{service}_PUBLIC_HOST"] = "127.0.0.1"
             state["server"] = launch([str(server["binary"])], server["working_dir"], env, config.runtime / "server.log")
             write_json(state_path(config), state)
-            deadline = time.monotonic() + 10
+            # the debug server reads its game data for 20 to 30 s before it opens the login port
+            deadline = time.monotonic() + 90
             while True:
                 if not alive(state["server"]):
                     raise RuntimeError(server_exit(config, config.runtime / "server.log"))
