@@ -21,6 +21,9 @@
 //!
 //! `SRP_MAPDATA_DIR=<maps> SRP_STUCK_NOTES=<tsv> cargo test -p match-server --release stuck_causes -- --ignored --nocapture`, the tsv of
 //! `arm<TAB>project<TAB>x<TAB>y<TAB>z<TAB>nx<TAB>ny<TAB>nz<TAB>beside<TAB>heading_off` per note (`nan` for no waypoint).
+//!
+//! [NV1] And what the stuck ladder presses at a spot that holds a body: a stand-in of the live Fort wedge through `Bots::fixed`
+//! (a test), and the ladder's tests at the live wedges on the bench's grids (a measurement).
 
 use std::collections::{HashMap, VecDeque};
 
@@ -352,5 +355,192 @@ fn capsule_spot_report() {
             }
             println!("  live samples within 1.5 m: {n} ({moving} over 1 m/s), the least wall clearance among them {least:.2} m");
         }
+    }
+}
+
+/// [NV1] The live wedge of Tarakanovsky Fort (70351f98, bots 12 and 13, 33 s and 69 s) as a stand-in: a body held at one spot of a
+/// top 0.5 m wide and 8 m over the floor below (no step back or aside has a floor under it, and no drop off it is harmless), a
+/// ledge 1.14 m up 2 m ahead (the take-off it never reached). The worlds show it still with FORWARD held, and its route is laid
+/// again after each step, as the planner did there. Every step of the ladder hops forward along the top (before, no step had
+/// a key to press: no unstick was armed and FORWARD went on, as live).
+#[test]
+fn a_body_wedged_on_a_top_with_no_escape_arms_a_hop_along_it() {
+    use crate::v026g::bots::tactics::tests::field_with_solids;
+    use crate::v026g::bots::body::tests::floor;
+    let mut solids = floor(50.0, 9.75, 60.0, 10.25, 8.0).to_vec();
+    solids.extend(floor(54.0, 9.75, 60.0, 10.25, 9.14));
+    let world = field_with_solids(&solids, |_| {});
+    let feet = Vec3::new(52.0, 8.0, 10.0);
+    let yaw = super::kin::yaw_of([1.0, 0.0]);
+    let route = || {
+        let point = |x: f32, y: f32| super::path::Waypoint { at: Vec3::new(x, y, 10.0), node: world.grid.locate(Vec3::new(x, y, 10.0), 1.0).unwrap(), jump: None, low: false };
+        (super::path::Route::new(vec![point(52.0, 8.0), point(53.5, 8.0)]), Vec3::new(53.5, 8.0, 10.0))
+    };
+    let run = || {
+        let tuning = Tuning::default();
+        let teams = [0u8, 1];
+        let mut bots = Bots::new(0x4E51, survarium::v026g::maps::RuleMode::TeamDeathmatch, 0, &teams, &[true, false], &[None, None], Arc::new(tuning), Trace::none(0));
+        bots.map_ready(world.clone());
+        bots.entered(0, true, 0);
+        let mut armed = Vec::new();
+        let mut notes = Vec::new();
+        for k in 0..40u32 {
+            let time = 1_000 + k * 1_000;
+            if let Some(bot) = bots.bots[0].as_mut()
+                && bot.route.is_none()
+                && k > 0
+            {
+                bot.route = Some(route());
+            }
+            let fix = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None, time, alive: true, inserted: 1, feet: Some(feet), yaw, pitch: 0.0, keys: key::FORWARD, speed: Some(0.0) };
+            for note in bots.fixed(0, fix, Some(1.0)) {
+                if note.text.starts_with("is stuck at") {
+                    let bot = bots.bots[0].as_ref().unwrap();
+                    armed.push(bot.unstick.map(|u| u.keys));
+                }
+                notes.push(note.text);
+            }
+        }
+        (armed, notes)
+    };
+    let (armed, notes) = run();
+    assert!(armed.len() >= 3, "the ladder's steps: {notes:#?}");
+    for keys in &armed {
+        assert_eq!(*keys, Some(key::FORWARD | key::JUMP), "a forward hop at each step: {notes:#?}");
+    }
+    assert!(notes.iter().any(|n| n.starts_with("unstick: hop forward (keys 0x11) after a turn of +0 deg: no escape had a floor under its way")), "{notes:#?}");
+    assert!(notes.iter().any(|n| n.contains(": Hop")), "the third catch is the hop's step: {notes:#?}");
+}
+
+/// [NV1] What the stuck ladder presses at the live wedges of 2026-12-04, on the live map files and the bench's grids: for each
+/// spot (feet from the stuck notes) and each catch of its ladder (the body's yaw in the recording then), each escape's way (zone and
+/// floor tests, `Bots::fixed`), the ledge jump's test, and each hop's (`stuck::hop_lands`). A measurement:
+/// `SRP_MAPDATA_DIR=<maps> SRP_GAME_DATA=<db> SRP_BENCH_GRID_CACHE=<cache> SRP_BENCH_GRID_MEMO=use cargo test -p match-server --release
+/// live_wedges_ladder_keys -- --ignored --nocapture` (with the bench's `offered.env`, so the grids are the bench's).
+#[test]
+#[ignore = "a measurement; needs SRP_MAPDATA_DIR, SRP_GAME_DATA and the bench's grid cache"]
+fn live_wedges_ladder_keys() {
+    let Some(dir) = super::real_maps::dir() else {
+        eprintln!("skipping: SRP_MAPDATA_DIR is not set");
+        return;
+    };
+    // Feet from the stuck notes; at each catch of the ladder (ms), the body's yaw in the recording's world of that time
+    // (`rec_worlds.csv`, upload 0), which is the yaw `Bots::fixed` turns the escape and hop keys by.
+    /// A map, the feet, the catches (ms, yaw) and what it is.
+    type Wedge = (&'static str, [f32; 3], &'static [(u32, f32)], &'static str);
+    let spots: [Wedge; 2] = [
+        (
+            "level_05/day_4",
+            [6.234909, 5.439295, 11.791391],
+            &[(606_150, -4.4246), (613_200, -4.4350), (617_200, -4.4215)],
+            "Tarakanovsky Fort 70351f98 bot 12, 598-624 s",
+        ),
+        (
+            "level_08/day_4",
+            [40.00246, 33.670227, 27.504675],
+            &[(138_850, 1.5525), (142_900, 1.4879), (160_950, 1.5111), (182_000, 1.5175), (192_050, 1.5393)],
+            "Cologne 523b7c79 bot 12, 136-272 s",
+        ),
+    ];
+    for (project, feet, catches, what) in spots {
+        let (world, tactics) = bench_world(&dir, project);
+        let grid = &world.grid;
+        let feet = Vec3::from_array(feet);
+        let node = grid.locate(feet, 1.5);
+        println!(
+            "WEDGE {what} ({project}) feet {:?}: floor {:?} at {:?} can_stand {:?} lip {:?}",
+            feet.to_array(),
+            node,
+            node.map(|n| grid.position(n).to_array()),
+            node.map(|n| grid.can_stand(n)),
+            node.map(|n| grid.is_lip(n) || grid.near_lip(n))
+        );
+        for &(at, yaw) in catches {
+            println!("  catch at {at} ms, yaw {yaw}: ledge ahead (the ledge jump) {:?}", tactics.ledge_ahead(feet, yaw));
+            for keys in [key::LEFT, key::BACK | key::LEFT, key::BACK | key::RIGHT, key::RIGHT] {
+                let way = super::unstick_step(keys, yaw);
+                let reach = feet + way * stuck::ESCAPE_REACH;
+                println!(
+                    "    escape {keys:#x}: zone free {}, floor free {}, drop {:?}",
+                    tactics.zone_free_step(feet, reach, 0),
+                    tactics.floor_free_step(feet, reach),
+                    tactics.drop_free_step(feet, reach)
+                );
+            }
+            println!(
+                "    hop: turned {:?} deg",
+                stuck::hop_way(grid, feet, yaw, |way| tactics.zone_free_step(feet, feet + way * stuck::HOP_REACH_M, 0))
+                    .map(|along| crate::v026g::bots::kin::wrap(along - yaw).to_degrees())
+            );
+        }
+    }
+}
+
+/// [NV1] A bench map's world, as the bench builds its grid (read from the bench's grid cache with its env), and its tactics.
+fn bench_world(dir: &std::path::Path, project: &str) -> (Arc<mapdata::World>, super::tactics::Tactics) {
+    let t = super::bench::bench_tuning();
+    let bytes = std::fs::read(dir.join(mapdata::format::file_name(project))).unwrap();
+    let map_file = {
+        let mut digest = mapdata::digest::Digest::new();
+        digest.bytes(&bytes);
+        digest.finish()
+    };
+    let map = mapdata::MapData::from_bytes(&bytes).unwrap();
+    let extras = mapdata::GridExtras {
+        wall_clearance: t.needs_wall_clearance(),
+        open_sides: t.needs_open_sides(),
+        pull_hold: None,
+        pull_walk: true,
+        walker_shapes: true,
+    };
+    let world = Arc::new(super::grid_cache::world(map, map_file, mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras));
+    let tactics = super::tactics::Tactics::new(world.clone(), super::hazards::Marking::of(&t.hazard));
+    (world, tactics)
+}
+
+/// [NV1] The side hops that fell on the nav bench of 2026-12-05 (rev84, all-ways hops 1ffd7f97f, rerun with each falling hop's
+/// records): the body at rest pressed LEFT or RIGHT and the jump and came down 0.3-1.1 m out, 2.1-4.8 m lower. For each: the
+/// floors under the flight's way every 0.1 m out to 1.5 m, the old check (`hop_lands` given `drive::unstick_step`'s 1.5 m way,
+/// samples 0.75 m apart from 0.75 m out), the new one (a unit way, samples 0.5 m apart from 0.5 m out), and the turned hop's
+/// way there (`stuck::hop_way`). A measurement: the bench's env as `live_wedges_ladder_keys`, then `bench_side_hops_that_fell`.
+#[test]
+#[ignore = "a measurement; needs SRP_MAPDATA_DIR, SRP_GAME_DATA and the bench's grid cache"]
+fn bench_side_hops_that_fell() {
+    let Some(dir) = super::real_maps::dir() else {
+        eprintln!("skipping: SRP_MAPDATA_DIR is not set");
+        return;
+    };
+    /// A map, the cell, the feet, the hop's keys, the body's yaw, where it came down.
+    type Fell = (&'static str, &'static str, [f32; 3], u32, f32, [f32; 3]);
+    let fell: [Fell; 4] = [
+        ("level_01/day_2", "batt-m1-s1 bot 12 53.1 s", [-53.32, 24.98, -84.16], key::LEFT, -2.290, [-53.60, 22.86, -84.07]),
+        ("level_02/day_2", "batt-m2-s2 bot 12 43.1 s", [5.63, 20.69, 84.04], key::LEFT, 5.579, [5.26, 16.37, 84.41]),
+        ("level_06/day_2", "batt-m6-s3 bot 3 84.1 s", [0.02, 31.49, 107.80], key::RIGHT, 4.034, [-0.15, 27.62, 107.36]),
+        ("level_04/day_4", "tdm-m4-s2 bot 9 89.1 s", [109.36, 11.36, 76.90], key::RIGHT, -8.634, [110.39, 6.59, 76.51]),
+    ];
+    for (project, what, feet, keys, yaw, down) in fell {
+        let (world, tactics) = bench_world(&dir, project);
+        let grid = &world.grid;
+        let feet = Vec3::from_array(feet);
+        let long = super::unstick_step(keys, yaw);
+        let unit = long * (1.0 / long.length());
+        let down = Vec3::from_array(down);
+        println!("FELL {what} ({project}) feet {:?} keys {keys:#x}: came down {:.2} m out, {:.2} m lower", feet.to_array(), down.distance_xz(feet), feet.y - down.y);
+        for k in 1..=15 {
+            let point = feet + unit * (k as f32 * 0.1);
+            let floors: Vec<String> = grid
+                .floors_in([point.x - 0.3, point.z - 0.3, point.x + 0.3, point.z + 0.3])
+                .filter(|&node| grid.position(node).distance_xz(point) <= 0.3 && grid.can_stand(node))
+                .map(|node| format!("{:+.2}", grid.position(node).y - feet.y))
+                .collect();
+            println!("    {:.1} m: floors within 0.3 m {:?}", k as f32 * 0.1, floors);
+        }
+        println!(
+            "    old check (1.5 m way) {}, new check (unit way) {}, turned hop {:?} deg",
+            stuck::hop_lands(grid, feet, long),
+            stuck::hop_lands(grid, feet, unit),
+            stuck::hop_way(grid, feet, yaw, |way| tactics.zone_free_step(feet, feet + way * stuck::HOP_REACH_M, 0))
+                .map(|along| crate::v026g::bots::kin::wrap(along - yaw).to_degrees())
+        );
     }
 }
