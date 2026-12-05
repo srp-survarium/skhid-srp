@@ -522,12 +522,13 @@ pub fn step(take: &mut Take, target: TargetRef, cx: &Ctx) -> Next {
     }
     let out = matches!(take.phase, Phase::Out { .. });
     // The take's USE, pressed by the drive on the tick the view ray met the box (kept: the drive's note lasts while asked).
+    // [take.press_on_meet] The drive's presses go on while the ray meets: the take's is the first since it began.
     if take.pressed.is_none()
-        && let Some((pressed_at, time)) = cx.bot.use_pressed
-        && (pressed_at - at).length() < 0.01
-        && time >= take.begun
+        && let Some(presses) = cx.bot.use_pressed
+        && presses.at_battery(at)
+        && presses.last >= take.begun
     {
-        take.pressed = Some(time);
+        take.pressed = Some(if presses.first >= take.begun { presses.first } else { presses.last });
     }
     if !out {
         if carrying {
