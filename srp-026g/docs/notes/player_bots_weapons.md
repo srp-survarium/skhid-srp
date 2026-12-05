@@ -727,6 +727,9 @@ p95, m. Hit runs in brackets: runs that hit one enemy, at his distance.
   (`range_floor_*_m`, MEASURED, the "hit runs, p95" column above): rifles 65 m,
   SMGs 58, shotguns 49, the automatic marksman rifles 74, the bolt actions
   105; never past today's ceiling (80 m, or 120 m for a bolt action).
+  Since #3180 the SMGs' default is 40 m, under their hit runs' 58 m: at 40-58 m
+  on the open maps (Rudnya, Vostok Radar Station) SMG bots fired 718-762 ms
+  bursts (p90 1,689 ms). The bench's yardstick (`CLASS_RANGE_M`) follows it.
 - The first version of the flag took the all-runs p95 (84-105 m, the column
   before), which is past the 80 m ceiling in every class but the bolt: the
   flag then changed only the bolt (120 → 105 m) and was left off. The hit
