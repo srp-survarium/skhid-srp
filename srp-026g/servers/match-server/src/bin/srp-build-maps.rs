@@ -53,9 +53,11 @@
 //! change that renamed them without changing what a build makes (the keys' own makeup: `MAP_GRID_KEY_ALGO` 3 took the
 //! builder's source digest out). `<old names>` is the earlier binary's `--files` listing of the same maps and tuning,
 //! `<old built dir>` the folder holding those files. Each file whose name moved is written with the new key in its header,
-//! every other byte as it was (`bots::maps::relabel_built`); one whose name did not is linked. Then a server store that
-//! builds nothing (`AtLoad::Refuse`) reads every map back, each part checked by its key and its digest: a run that ends
-//! well leaves a folder the server reads as the earlier one. The built dir must be empty or absent.
+//! every other byte as it was (`bots::maps::relabel_built`); one whose name did not is linked. All of it goes to
+//! `<built dir>.relabel-staging` first, where a server store that builds nothing (`AtLoad::Refuse`) reads every map back,
+//! each part checked by its key and its own digest; only then are the files moved to the built dir
+//! (`bots::maps::relabel_checked`). A damaged or stale file stops the run with the built dir empty. A run that ends well
+//! leaves a folder the server reads as the earlier one. The built dir must be empty or absent.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -191,27 +193,27 @@ fn relabel(names: &Path, old: &Path, dir: &Path, built: &Path, named: &[String])
     if projects.is_empty() {
         return Err(format!("no .mapdata in {}", dir.display()));
     }
-    std::fs::create_dir_all(built).map_err(|e| format!("{}: {e}", built.display()))?;
     let store = bot_maps(dir.into(), maps::KEEP, maps::AT_ONCE, None, &tuning, maps::AtLoad::Refuse);
-    let (mut relabelled, mut same) = (0, 0);
+    let mut plan = Vec::with_capacity(projects.len());
     for project in &projects {
         let new = store.built_file_names(project).map_err(|why| format!("{project}: {why}"))?;
         let old_names = olds.get(project).ok_or_else(|| format!("{project}: not in {}", names.display()))?;
-        let done = maps::relabel_built(old, old_names, built, &new).map_err(|why| format!("{project}: {why}"))?;
-        for ((from, to), done) in old_names.iter().zip(&new).zip(done) {
-            println!("{project}\t{from} -> {to}\t{done:?}");
-            match done {
+        plan.push(maps::RelabelMap { project: project.clone(), old: old_names.clone(), new });
+    }
+    drop(store);
+    let reader = |into: PathBuf| bot_maps(dir.into(), maps::KEEP, maps::AT_ONCE, Some(into), &tuning, maps::AtLoad::Refuse);
+    let done = maps::relabel_checked(&plan, old, built, reader, limit()?)?;
+    let (mut relabelled, mut same) = (0, 0);
+    for (map, (outcome, [grid, sight, tactics])) in plan.iter().zip(&done) {
+        for ((from, to), outcome) in map.old.iter().zip(&map.new).zip(outcome) {
+            println!("{}\t{from} -> {to}\t{outcome:?}", map.project);
+            match outcome {
                 maps::Relabel::Relabelled => relabelled += 1,
                 maps::Relabel::Same => same += 1,
                 maps::Relabel::Done => {}
             }
         }
-    }
-    drop(store);
-    let server = bot_maps(dir.into(), maps::KEEP, maps::AT_ONCE, Some(built.into()), &tuning, maps::AtLoad::Refuse);
-    let digests = maps::read_back(&server, &projects, limit()?)?;
-    for (project, [grid, sight, tactics]) in projects.iter().zip(&digests) {
-        println!("{project}\tread back\tdigests {grid:016x} {sight:016x} {tactics:016x}");
+        println!("{}\tread back\tdigests {grid:016x} {sight:016x} {tactics:016x}", map.project);
     }
     println!(
         "relabel: {relabelled} file(s) relabelled, {same} under the same name, {} map(s) read back by a store that builds nothing",

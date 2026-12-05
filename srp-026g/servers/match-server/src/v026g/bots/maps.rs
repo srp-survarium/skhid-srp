@@ -1472,6 +1472,53 @@ pub fn read_back(maps: &Maps, projects: &[String], limit: std::time::Duration) -
         .collect()
 }
 
+/// [map keys] One map of a relabel ([`relabel_checked`]): its old names (an earlier binary's `--files`) and its new ones.
+#[derive(Clone, Debug)]
+pub struct RelabelMap {
+    pub project: String,
+    pub old: [String; 3],
+    pub new: [String; 3],
+}
+
+/// [map keys] `maps`' files in `from` put in `into` under their new names ([`relabel_built`]), nothing written there unless
+/// every file reads back: each map is relabelled into `<into>.relabel-staging` (new, or empty), a server store over it from
+/// `store` (one that builds nothing, [`AtLoad::Refuse`]) reads every map ([`read_back`]: each part by its key and its own
+/// digest, index by index), and only then are the files moved to `into` (new, or empty) and the staging folder removed. A
+/// file whose header holds another key than its old name says, or whose digest check fails (a damaged or stale file), stops
+/// the run with `into` as it was and the staging folder left for a look. Each map's outcome and digests.
+pub fn relabel_checked(
+    maps: &[RelabelMap],
+    from: &Path,
+    into: &Path,
+    store: impl Fn(PathBuf) -> Arc<Maps>,
+    limit: std::time::Duration,
+) -> Result<Vec<([Relabel; 3], [u64; 3])>, String> {
+    let empty = |dir: &Path| std::fs::read_dir(dir).map_or(true, |mut entries| entries.next().is_none());
+    if !empty(into) {
+        return Err(format!("{} is not empty: every file there must be this run's", into.display()));
+    }
+    let staging = PathBuf::from(format!("{}.relabel-staging", into.display()));
+    if !empty(&staging) {
+        return Err(format!("{} is not empty: a relabel stopped there before (a look, then remove it)", staging.display()));
+    }
+    std::fs::create_dir_all(&staging).map_err(|e| format!("{}: {e}", staging.display()))?;
+    let mut done = Vec::with_capacity(maps.len());
+    for map in maps {
+        done.push(relabel_built(from, &map.old, &staging, &map.new).map_err(|why| format!("{}: {why}", map.project))?);
+    }
+    let projects: Vec<String> = maps.iter().map(|map| map.project.clone()).collect();
+    let digests = read_back(&store(staging.clone()), &projects, limit).map_err(|why| {
+        format!("{why}: nothing put in {}; the relabelled files are in {} for a look", into.display(), staging.display())
+    })?;
+    std::fs::create_dir_all(into).map_err(|e| format!("{}: {e}", into.display()))?;
+    for entry in std::fs::read_dir(&staging).map_err(|e| format!("{}: {e}", staging.display()))? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        std::fs::rename(entry.path(), into.join(entry.file_name())).map_err(|e| format!("{}: {e}", entry.path().display()))?;
+    }
+    std::fs::remove_dir(&staging).map_err(|e| format!("{}: {e}", staging.display()))?;
+    Ok(done.into_iter().zip(digests).collect())
+}
+
 /// Bytes a built world holds: the grid, the sight tree and what is left of
 /// the map's meshes (the objectives are a few kB).
 pub fn world_bytes(world: &World) -> usize {
@@ -2562,10 +2609,14 @@ pub(crate) mod tests {
             assert!(!differ.is_empty() && differ.iter().all(|i| key.contains(i)), "{name}: bytes {differ:?} differ");
             assert_eq!(b[key].to_vec(), key_of_name(moved).unwrap().0.to_le_bytes().to_vec());
         }
-        // Back to this build's names: the server's store reads them, the first build's digests.
+        // Back to this build's names, checked (`relabel_checked`): read back by a store that builds nothing, the first build's
+        // digests; then a server's store over the folder reads the same.
+        let reader = |built: PathBuf| crate::v026g::bot_maps(dir.clone(), KEEP, AT_ONCE, Some(built), &tuning, AtLoad::Refuse);
+        let back = RelabelMap { project: project.to_owned(), old: other.clone(), new: names.clone() };
         let new = dir.join("built-new");
-        std::fs::create_dir_all(&new).unwrap();
-        assert_eq!(relabel_built(&old, &other, &new, &names).unwrap(), [Relabel::Relabelled; 3]);
+        let checked = relabel_checked(std::slice::from_ref(&back), &old, &new, reader, Duration::from_secs(10)).unwrap();
+        assert_eq!(checked, vec![([Relabel::Relabelled; 3], done[0].digests)]);
+        assert!(!dir.join("built-new.relabel-staging").exists(), "the staging folder is removed");
         let server = crate::v026g::bot_maps(dir.clone(), KEEP, AT_ONCE, Some(new.clone()), &tuning, AtLoad::Refuse);
         assert_eq!(read_back(&server, &[project.to_owned()], Duration::from_secs(10)).unwrap(), vec![done[0].digests]);
         for name in &names {
@@ -2582,6 +2633,21 @@ pub(crate) mod tests {
         let why = relabel_built(&first, &liar, &wrong, &names).unwrap_err();
         assert!(why.contains("built for key"), "{why}");
         assert!(!wrong.join(&names[0]).exists());
+        // A file whose header is right but whose body is damaged (a byte of its body changed: its digest check fails): the
+        // checked relabel puts nothing in the folder.
+        let damaged = dir.join("built-damaged-old");
+        std::fs::create_dir_all(&damaged).unwrap();
+        for moved in &other {
+            std::fs::copy(old.join(moved), damaged.join(moved)).unwrap();
+        }
+        let mut bytes = std::fs::read(damaged.join(&other[0])).unwrap();
+        let at = bytes.len() / 2;
+        bytes[at] ^= 0x5a;
+        std::fs::write(damaged.join(&other[0]), &bytes).unwrap();
+        let out = dir.join("built-damaged-new");
+        let why = relabel_checked(std::slice::from_ref(&back), &damaged, &out, reader, Duration::from_secs(10)).unwrap_err();
+        assert!(why.contains("nothing put in"), "{why}");
+        assert!(std::fs::read_dir(&out).map_or(true, |mut entries| entries.next().is_none()), "nothing in {}", out.display());
         let _ = std::fs::remove_dir_all(dir);
     }
 }

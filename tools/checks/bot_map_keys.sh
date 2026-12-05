@@ -86,15 +86,20 @@ stale=1
 if moved '^SRC_GRID'; then
     if [[ $(grid_algos "$work/recorded.tsv") == "$(grid_algos "$work/now.tsv")" ]]; then
         echo "bot-map-keys: FAIL: SRC_GRID moved and no grid *_ALGO did: a grid built by this code would keep the old name."
-        echo "  Bump the *_ALGO of the rule that changed (mapdata/src/lib.rs); or, if the change cannot change a built"
-        echo "  grid, re-record: tools/checks/bot_map_keys.sh --record. Which items moved: mapdata-srchash srp-026g --diff <base's srp-026g>"
+        echo "  A real builder change (a pass keeps, makes or prices other links: a new rule in grid/gap.rs, a jump's press"
+        echo "  window, a flight's tick): bump the *_ALGO of that rule (mapdata/src/lib.rs, e.g. GAP_LINKS_ALGO)."
+        echo "  A change that cannot change a built grid (a log line or a counter in a pass, a rename, code the server runs"
+        echo "  on a built grid that the digest also reaches, such as the route search): re-record,"
+        echo "  tools/checks/bot_map_keys.sh --record, and say why in the PR."
+        echo "  Which items moved: mapdata-srchash srp-026g --diff <base's srp-026g>"
         stale=0
     fi
 fi
 if moved '^SRC_SIGHT' && ! moved '^ALGO	SIGHT_ALGO	'; then
     echo "bot-map-keys: FAIL: SRC_SIGHT moved and SIGHT_ALGO did not: a sight tree built by this code would keep the old name."
-    echo "  Bump SIGHT_ALGO (mapdata/src/lib.rs); or, if the change cannot change a built tree, re-record:"
-    echo "  tools/checks/bot_map_keys.sh --record"
+    echo "  A real change of the tree (its splits, its boxes, what a node or a triangle stores): bump SIGHT_ALGO."
+    echo "  A change that cannot change a built tree (a log line, a rename, a query the server runs on a built tree that"
+    echo "  the digest also reaches): re-record, tools/checks/bot_map_keys.sh --record, and say why in the PR."
     stale=0
 fi
 if ((stale)); then
