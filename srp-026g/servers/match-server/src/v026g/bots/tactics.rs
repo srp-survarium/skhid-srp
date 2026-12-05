@@ -6997,7 +6997,7 @@ pub(super) mod tests {
             .expect("20 m in: a way out");
         assert!(way.iter().any(|p| p.z > 34.0), "out by the mouth: {way:?}");
         let far = corridor();
-        assert!(CARRIER_PIT_WALK_M < 32.0);
+        const { assert!(CARRIER_PIT_WALK_M < 32.0) };
         assert_eq!(
             far.carrier_static_way(Vec3::new(11.0, 0.0, 2.0), home, Some(0), true),
             Some(None),

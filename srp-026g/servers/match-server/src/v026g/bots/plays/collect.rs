@@ -6758,7 +6758,11 @@ mod tests {
         // walks out of the clouds for both teams (before: none from any stand in them).
         for (battery, at) in [(7, Vec3::new(19.3, 14.0, 111.5)), (8, Vec3::new(22.4, 10.1, 97.5))] {
             for team in [0u8, 1] {
-                let tactics = Tactics::new(world.clone(), crate::v026g::bots::hazards::Marking::of(&defaults.hazard));
+                let mut tactics = Tactics::new(world.clone(), crate::v026g::bots::hazards::Marking::of(&defaults.hazard));
+                // The switching levels on the match clock, as for battery 0 (`Bots::tactics_ready`).
+                let mut anomalies = crate::v026g::bots::anomalies::Anomalies::new(&world.map, 0);
+                anomalies.advance(Scenario::field(Mode::Batteries).view.clock);
+                tactics.hazards.attach(anomalies);
                 let stand = tactics.stand_to_take(at).expect("a stand");
                 let home = world.map.containers.iter().find(|c| c.team as u8 == team).unwrap().position;
                 let way = tactics.carrier_static_way(stand, home, Some(i32::from(team)), true);
