@@ -11,9 +11,9 @@
 //!
 //! [OB4] The container's last battery is carried away (the play ends: the
 //! carrier's home plays take it), not dropped by the container for its team
-//! to put back: live 2026-12-04 (335cec5f) a denial took the container's two
-//! batteries 65-69 s before the end, dropped both there, and they were back
-//! in it 45 s before the end. On the rev-84 bench (24 Batteries matches of
+//! to put back: live 2026-12-04 (335cec5f) a denial took two of the
+//! container's five batteries 65-69 s before the end, dropped both there,
+//! and they were back in it 45 s before the end. On the rev-84 bench (24 Batteries matches of
 //! 900 s, 1b6e897ae) 16 of the 22 batteries the denials took out and dropped
 //! were back 16-122 s later; 4 were out at the end (3 of them taken in the
 //! last 15 s), and 2 were carried home later by the thief's team (Collect):
