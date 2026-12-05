@@ -39,9 +39,13 @@ def offered(list_path=LIST, with_patch=None):
         rows.append((name, sha, int(size), None))
     if with_patch:
         extra = Path(with_patch)
-        if any(name == extra.name for name, *_ in rows):
-            die(f"--with {extra.name}: in {list_path} already")
-        rows.append((extra.name, sha256_file(extra), extra.stat().st_size, extra))
+        sha, size = sha256_file(extra), extra.stat().st_size
+        listed = [row for row in rows if row[0] == extra.name]
+        if listed and listed[0][1:3] != (sha, size):
+            die(f"--with {extra.name}: {list_path} lists other bytes under that name")
+        # A release lists its patch while staging, as this runs beside it: the same bytes are that row.
+        rows = [row for row in rows if row[0] != extra.name]
+        rows.append((extra.name, sha, size, extra))
     return rows
 
 
