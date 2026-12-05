@@ -104,15 +104,21 @@ pub fn timing_on() -> bool {
     TIMING.load(Ordering::Acquire)
 }
 
-/// Movie::Invoke's method at `lobby_timing.invoke_start`: its path (a C string the caller keeps
-/// for the call, a literal of the exe's).
-pub fn invoked_method(ctx: &Context<'_>) -> Option<&'static CStr> {
+/// Movie::Invoke's method at `lobby_timing.invoke_start`, its path copied into `room` (cut at its
+/// end): how many bytes. The path is the caller's, valid for the call only.
+pub fn invoked_method(ctx: &Context<'_>, room: &mut [u8]) -> usize {
     // SAFETY: the site is Invoke's start: ESP+4 its first argument, the method's path, a C string
-    // of the exe's own data (every caller passes a literal: root.setup_inventory_data 0xA0A458).
-    unsafe {
-        let frame = raw::site::lobby_timing_invoke_start::frame(ctx)?;
-        c_string(frame.method(), TEXT_LIMIT)
+    // the caller keeps for the call (root.setup_inventory_data, a literal at 0xA0A458); copied here
+    // before the call goes on.
+    let method: Option<&CStr> = unsafe {
+        raw::site::lobby_timing_invoke_start::frame(ctx).and_then(|frame| c_string(frame.method(), TEXT_LIMIT))
+    };
+    let bytes = method.map_or(&[][..], CStr::to_bytes);
+    let len = bytes.len().min(room.len());
+    if let (Some(to), Some(from)) = (room.get_mut(..len), bytes.get(..len)) {
+        to.copy_from_slice(from);
     }
+    len
 }
 
 /// Reads `SKHID_LOBBY_TIMING` (on or 1).

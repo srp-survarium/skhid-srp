@@ -8106,8 +8106,13 @@ one item's work").
 
   Otherwise the whole inventory goes, as before.
 - `lobby_inventory.upgrade_sent` (0x275C18, `sent` 0x275C2A, ESI kept for 0x29F770): nothing is
-  given. srp follows every upgrade with the account's push (`89`: the item, and the donor gone),
-  and the exe gives that to the movie whole.
+  given when the movie showed the upgrade's result at once. srp follows every upgrade with the
+  account's push (`89`: the item, and the donor gone), and the exe gives that to the movie whole.
+  When the movie could not work the result out (no roll row or kinds for the item), it gets the
+  whole inventory here, as the stock game gives it. The movie says which: `craft_item`'s fourth
+  argument, 1 for shown, read at `lobby.callback` (order 3); the native handler (0x29FFA0) reads
+  only the first three. A 09 with no upgrade asked since the last one also gets the whole
+  inventory.
 
 Nothing else reads what fill_inventory_contents builds. Its lobby_menu_logic event
 `inventory_content_filled` (0x2812E0, index 63 of 0x9C56C8) has one handler, the tutorial's
@@ -8125,7 +8130,11 @@ Each lobby-thread call to root.setup_inventory_data or root.update_inventory_ite
 `srp_patches.log` (`srp: lobby timing: <method> <ms> ms in the movie[, its objects built in <ms>
 ms before]`), and so is any other movie call of 1 ms or more.
 
-Check: `check_lobby_inventory_026g.py` (`lobby-inventory-native`).
+Check: `check_lobby_inventory_026g.py` (`lobby-inventory-native`). It covers the three answers, the
+choice's fallbacks (an attached item, an item a kit names, an unknown item) with the registers the
+case reads after, and 09 after a shown, an unshown or no upgrade. It also runs the timing switched
+on, through patch 127's start harness: the sites written, and a fill and its movie call timed into
+one log line.
 
 ## The TAA's input drawn directly (patch 291, unreleased)
 

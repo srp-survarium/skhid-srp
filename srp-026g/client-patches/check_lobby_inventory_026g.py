@@ -1,11 +1,22 @@
-"""Patch 294 in Unicorn: what the movie is given after 83 46 07, 08 and 09.
+"""Patch 294 in Unicorn: what the movie is given after 83 46 07, 08 and 09, and the timing.
 
 The three cases of process_succeeded_inventory_action (0x275520) run from their hooked sites to
 the instruction after their fill_inventory_contents call, in the patched exe; the movie's two
 ways in are caught where they start: fill_inventory_contents (0x288520, the whole inventory) and
-update_inventory_item (0x287CC0, one item; ESI the record, then the menu and is_attached_to). The
-original exe calls the whole inventory's fill in each case. The timing's hooks are on demand: the
-patched exe keeps the game's bytes at their sites.
+update_inventory_item (0x287CC0, one item; ESI the record, then the menu and is_attached_to):
+
+- 07 gives nothing; 08 the chosen item alone, the whole inventory for an item that is not in the
+  inventory, that another item's upgrade records hold or whose dict id a weapon kit names, with
+  ESI and EBX as the case reads them after (0x2759F0, 0x275A15);
+- 09 gives nothing after the movie's craft_item said its result is shown (its fourth argument 1,
+  at lobby.callback), the whole inventory after one that said not, or with none asked;
+- the original exe calls the whole inventory's fill in each case.
+
+The timing's hooks are on demand: the patched exe keeps the game's bytes at their sites, and so
+does a game started without SKHID_LOBBY_TIMING. Started with it on (patch 127's harness: the
+start at memory.arenas_ready, kernel32 stubbed), the three sites are written; a whole inventory's
+fill, its root.setup_inventory_data call and that call's end, timed by a stubbed performance
+counter, give one line in srp_patches.log.
 """
 import os
 from pathlib import Path
@@ -16,12 +27,16 @@ from unicorn import UC_HOOK_CODE, UC_PROT_ALL, x86_const as x
 
 os.environ.setdefault("SRP_026G_EXE", sys.argv[1])
 from check_fov_026g import STACK, base, image
+import check_memory_profile_026g as profile
 
 CLIENT = 0x30000000            # a lobby client: its inventory vector at +1EA978h, its game at +1E56C0h
-GAME, MENU, RECORDS = 0x30400000, 0x30500000, 0x30600000
+GAME, MENU, RECORDS, CALL = 0x30400000, 0x30500000, 0x30600000, 0x30700000
 OFFER, CHOICE, UPGRADE = (0x2758C2, 0x2758D4), (0x2759CD, 0x2759DF), (0x275C18, 0x275C2A)
+LOBBY_CALLBACK = (0x28C2C0, 0x28C2C7)
 FILL, UPDATE = 0x288520, 0x287CC0
 TIMING_SITES = (0x288520, 0x511600, 0x511668)
+GFX_UINT = 4
+KIT = (5000, 900, 7, 0xA7030000, 3)   # a kit record (a scope's): camouflage dict 7 named (bits 0..15)
 
 
 def word(cpu, address, value):
@@ -30,14 +45,15 @@ def word(cpu, address, value):
 
 def setup(cpu):
     cpu.mem_map(CLIENT, 0x200000, UC_PROT_ALL)
-    for block in (GAME, MENU, RECORDS):
+    for block in (GAME, MENU, RECORDS, CALL):
         cpu.mem_map(block, 0x10000, UC_PROT_ALL)
     word(cpu, CLIENT + 0x1E56C0, GAME)
     word(cpu, GAME + 0x5390, MENU)
 
 
 def inventory(cpu, items):
-    """Item records of (id, dict, upgrade ids), 0xB4 bytes each, their upgrades inline at +6Ch."""
+    """Item records of (id, dict, upgrade records), 0xB4 bytes each, their upgrades inline at +6Ch;
+    an upgrade record an id (a plain one) or (id, dict, value low, value high, slot)."""
     cpu.mem_write(RECORDS, bytes(0xB4 * 8))
     for n, (item, dict_id, upgrades) in enumerate(items):
         record = RECORDS + n * 0xB4
@@ -45,7 +61,8 @@ def inventory(cpu, items):
         cpu.mem_write(record + 4, struct.pack("<H", dict_id))
         inline = record + 0x6C
         for k, upgrade in enumerate(upgrades):
-            cpu.mem_write(inline + k * 0x18, struct.pack("<IIIIB", upgrade, 900 + k, 0, 0, 1))
+            fields = upgrade if isinstance(upgrade, tuple) else (upgrade, 900 + k, 0, 0, 1)
+            cpu.mem_write(inline + k * 0x18, struct.pack("<IIIIB", *fields))
         begin = inline if upgrades else 0
         end = inline + 0x18 * len(upgrades) if upgrades else 0
         cpu.mem_write(record + 0x60, struct.pack("<III", begin, end, inline + 0x48 if upgrades else 0))
@@ -82,6 +99,20 @@ def run(cpu, site, **registers):
     return calls
 
 
+def craft_call(cpu, arguments):
+    """The lobby movie's craft_item(arguments) at lobby.callback, to its span's end."""
+    name, values = CALL, CALL + 0x100
+    cpu.mem_write(name, b"craft_item\0")
+    for i, value in enumerate(arguments):
+        cpu.mem_write(values + 24 * i, struct.pack("<IIII", 0, GFX_UINT, value, 0) + bytes(8))
+    sp = STACK + 0x8000
+    cpu.mem_write(sp, struct.pack("<5I", 0x11111111, 0, name, values, len(arguments)))
+    cpu.reg_write(x.UC_X86_REG_ESP, sp)
+    cpu.reg_write(x.UC_X86_REG_ECX, CALL + 0x800)
+    cpu.emu_start(LOBBY_CALLBACK[0], LOBBY_CALLBACK[1], count=200000)
+    assert cpu.reg_read(x.UC_X86_REG_EIP) == LOBBY_CALLBACK[1], hex(cpu.reg_read(x.UC_X86_REG_EIP))
+
+
 def check(original, patched):
     cpu = image(patched)
     setup(cpu)
@@ -89,15 +120,31 @@ def check(original, patched):
     whole = [("fill", MENU)]
 
     assert run(cpu, OFFER) == [], "83 46 07: nothing given"
-    assert run(cpu, UPGRADE, esi=0x55) == [] and cpu.reg_read(x.UC_X86_REG_ESI) == 0x55, \
-        "83 46 09: nothing given, ESI kept"
-    got = run(cpu, CHOICE, ebx=1002)
+    got = run(cpu, CHOICE, ebx=1002, esi=0x77)
     assert got == [("update", RECORDS + 0xB4, MENU, 0)], f"83 46 08: the item alone ({got})"
+    assert (cpu.reg_read(x.UC_X86_REG_ESI), cpu.reg_read(x.UC_X86_REG_EBX)) == (0x77, 1002), \
+        "83 46 08: ESI and EBX as the case reads them after"
     assert run(cpu, CHOICE, ebx=4444) == whole, "83 46 08, an item not in the inventory: the whole inventory"
 
-    # The chosen item is another's upgrade: fill_inventory_contents would give it its host.
+    # The chosen item is another's upgrade, or of a dict id a weapon kit names: fill_inventory_contents
+    # would give it its host.
     inventory(cpu, [(1001, 3, [1002]), (1002, 7, []), (1003, 20, [])])
     assert run(cpu, CHOICE, ebx=1002) == whole, "83 46 08, an attached item: the whole inventory"
+    inventory(cpu, [(1001, 3, [KIT]), (1002, 7, []), (1003, 20, [])])
+    assert run(cpu, CHOICE, ebx=1002) == whole, "83 46 08, an item of a dict id a kit names: the whole inventory"
+    assert run(cpu, CHOICE, ebx=1003) == [("update", RECORDS + 2 * 0xB4, MENU, 0)], \
+        "83 46 08, an item a kit does not name: the item alone"
+
+    # 09 after the movie's craft_item: shown at once (its fourth argument 1) or not; none asked.
+    assert run(cpu, UPGRADE, esi=0x55) == whole, "83 46 09 with no upgrade asked: the whole inventory"
+    craft_call(cpu, [1001, 1003, 0, 1])
+    assert run(cpu, UPGRADE, esi=0x55) == [] and cpu.reg_read(x.UC_X86_REG_ESI) == 0x55, \
+        "83 46 09 after an upgrade shown at once: nothing given, ESI kept"
+    assert run(cpu, UPGRADE) == whole, "83 46 09 again, nothing asked since: the whole inventory"
+    craft_call(cpu, [1001, 1003, 0, 0])
+    assert run(cpu, UPGRADE) == whole, "83 46 09 after an upgrade not shown: the whole inventory"
+    craft_call(cpu, [1001, 1003, 0])
+    assert run(cpu, UPGRADE) == whole, "83 46 09 after a craft_item of three arguments: the whole inventory"
 
     stock = image(original)
     setup(stock)
@@ -108,6 +155,60 @@ def check(original, patched):
     for at in TIMING_SITES:
         offset = file_offset(original, at)
         assert patched[offset:offset + 7] == original[offset:offset + 7], f"the timing site {at:#x} is written"
+    timing(original, patched)
+
+
+class Timed(profile.Run):
+    """Patch 127's harness with the performance counter stubbed: each read the next of `ticks`."""
+
+    def __init__(self, data, timing, ticks):
+        self.ticks, self.reads = list(ticks), 0
+        others = {"SKHID_LOBBY_TIMING": timing} if timing else {}
+        super().__init__(data, others=others)
+
+    def stub(self, emu, address, size, _):
+        name, count = self.stubs[address]
+        if name not in ("QueryPerformanceCounter", "QueryPerformanceFrequency"):
+            return super().stub(emu, address, size, _)
+        sp = emu.reg_read(x.UC_X86_REG_ESP)
+        out = self.read(sp + 4)
+        if name == "QueryPerformanceFrequency":
+            value = 10_000_000
+        else:
+            value = self.ticks[min(self.reads, len(self.ticks) - 1)]
+            self.reads += 1
+        emu.mem_write(out, struct.pack("<Q", value))
+        emu.reg_write(x.UC_X86_REG_EAX, 1)
+        emu.reg_write(x.UC_X86_REG_ESP, sp + 8)
+        emu.reg_write(x.UC_X86_REG_EIP, self.read(sp))
+
+
+def timing(original, patched):
+    profile.IMPORTS.setdefault(0x870158, ("QueryPerformanceCounter", 1))
+    profile.IMPORTS.setdefault(0x870150, ("QueryPerformanceFrequency", 1))
+    stock = {va: original[file_offset(original, va):file_offset(original, va) + 7] for va in TIMING_SITES}
+
+    off = Timed(patched, None, [0])
+    off.start()
+    assert all(bytes(off.emu.mem_read(va, 7)) == stock[va] for va in TIMING_SITES), \
+        "SKHID_LOBBY_TIMING unset: the timing's sites keep the game's bytes"
+
+    on = Timed(patched, "on", [0, 51_000, 285_000])
+    on.start()
+    assert all(on.emu.mem_read(va, 1)[0] == 0xE9 for va in TIMING_SITES), "SKHID_LOBBY_TIMING=on: the three sites written"
+    emu, sp = on.emu, profile.STACK + 0x8000
+    method = profile.STRINGS + 0x400
+    emu.mem_write(method, b"root.setup_inventory_data\0")
+    for site, end, frame in ((0x288520, 0x288526, [profile.RETURN, MENU]),
+                             (0x511600, 0x511607, [profile.RETURN, method, 0, 0, 0]),
+                             (0x511668, 0x51166F, [0, 0, 0, 0, 0, 0, profile.RETURN])):
+        emu.mem_write(sp, struct.pack(f"<{len(frame)}I", *frame))
+        emu.reg_write(x.UC_X86_REG_ESP, sp)
+        emu.emu_start(site, end, count=5_000_000)
+        assert emu.reg_read(x.UC_X86_REG_EIP) == end, hex(emu.reg_read(x.UC_X86_REG_EIP))
+    log = bytes(on.written[on.files["srp_patches.log"]]).decode() if "srp_patches.log" in on.files else ""
+    expected = "lobby timing: root.setup_inventory_data 23.4 ms in the movie, its objects built in 5.1 ms before"
+    assert expected in log, log
 
 
 def file_offset(data, va):
@@ -122,6 +223,8 @@ if __name__ == "__main__":
     original = Path(sys.argv[1]).read_bytes()
     patched, _ = base.build(original, "section", Path(base.default_bin("section")).read_bytes(),
                             None, Path(base.late_join_bin()).read_bytes())
-    check(original, patched)
-    print("83 46 07 and 09 give the movie nothing, 08 its item alone (the whole inventory for an attached "
-          "or unknown item); the original gives the whole inventory each time; the timing's sites are the game's")
+    check(original, bytes(patched))
+    print("83 46 07 gives the movie nothing, 08 its item alone (the whole inventory for an attached, kit-named or "
+          "unknown item; ESI and EBX kept), 09 nothing after an upgrade shown at once and the whole inventory "
+          "otherwise; the original gives the whole inventory each time; the timing's sites are the game's, "
+          "written with SKHID_LOBBY_TIMING=on, and a fill and its movie call give one timed line")

@@ -122,9 +122,16 @@ lobby server's `prediction_tests`, the session rules' tests.
   - the offer sends nothing;
   - the choice sends its item alone (`update_inventory_item`), or the whole inventory when that
     item is attached to another;
-  - the upgrade sends nothing, because srp's `89` follows it.
+  - the upgrade sends nothing when the movie showed its result at once (`craft_item`'s fourth
+    argument), because srp's `89` follows it. When the movie could not show it, the upgrade sends
+    the whole inventory, as before.
 
-  The movie's one-item path (`InventoryList.updateInventoryItem`) remakes the list only when the
+  The exe's one item goes through the guesses as a whole inventory does
+  (`LocalPlayerProfile.fillInventoryItem`): the server's state is updated (one array while no push
+  waits, so the next answer finds nothing changed), the guesses are laid over it, and the item is
+  drawn as shown when only it differs from what was drawn. A choice (its guess and mark, the exe's
+  item, the answer) therefore rebuilds the item once and never remakes the list. The movie's
+  one-item path (`InventoryList.updateInventoryItem`) remakes the list only when the
   item's place in it can differ: what it is sorted and filtered by changed, or a search, the craft's
   donors or a given list picks what is shown. Otherwise it redraws the item's tile. It remakes the
   search words when the item's bonus kinds changed, and the duplicates button follows the item. An

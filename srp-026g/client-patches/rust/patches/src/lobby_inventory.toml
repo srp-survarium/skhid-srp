@@ -41,3 +41,10 @@ install = "on_demand"
 site = "lobby_timing.invoke_end"
 handler = "on_invoked"
 install = "on_demand"
+
+# the lobby movie's calls: whether an upgrade's result was shown at once (craft_item's fourth
+# argument), which 83 46 09 decides by (after upgrade_value's and switch_form's)
+[[hook]]
+site = "lobby.callback"
+handler = "on_lobby_call"
+order = 3
