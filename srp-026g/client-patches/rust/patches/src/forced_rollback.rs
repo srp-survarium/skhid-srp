@@ -16,8 +16,10 @@
 
 use crate::vostok::log::{line, Piece::*};
 use crate::vostok::memory_profile::environment;
+use crate::vostok::exact_world::Hashed;
+use crate::vostok::files::{self, File, Path};
 use crate::vostok::replay_read::{KeyFrameTest, ReadUntil};
-use crate::vostok::{Context, Flow, GameCell, NoExit, Thread};
+use crate::vostok::{Context, Flow, ForcedRollbackOnMoveToCursorExit, GameCell, NoExit, Thread};
 
 const VARIABLE: &[u8] = b"SKHID_FORCED_ROLLBACK\0";
 const TICK_MS: u32 = 50;
@@ -35,13 +37,19 @@ enum Switch {
     KeyFrames,
     /// Each frame's depth in 1..=ticks ticks.
     On { ticks: u32 },
+    /// Every frame the same depth, `ticks` ticks (`SKHID_FORCED_ROLLBACK=<ms>f`): from 100 ms on, every
+    /// record is applied after the world passed its time, so two runs roll back alike.
+    Fixed { ticks: u32 },
 }
 
 static SWITCH: GameCell<Switch> = GameCell::new(Switch::Unread);
 
 fn parse(value: Option<&[u8]>) -> Switch {
-    let ms = value.and_then(|v| core::str::from_utf8(v).ok()).and_then(|v| v.trim().parse::<u32>().ok());
-    match ms {
+    let text = value.and_then(|v| core::str::from_utf8(v).ok()).map(str::trim);
+    if let Some(ms) = text.and_then(|t| t.strip_suffix('f')).and_then(|t| t.parse::<u32>().ok()) {
+        return if ms >= TICK_MS { Switch::Fixed { ticks: ms.min(DEEPEST_MS) / TICK_MS } } else { Switch::Off };
+    }
+    match text.and_then(|t| t.parse::<u32>().ok()) {
         Some(0) => Switch::KeyFrames,
         Some(ms) if ms >= TICK_MS => Switch::On { ticks: ms.min(DEEPEST_MS) / TICK_MS },
         _ => Switch::Off,
@@ -56,6 +64,9 @@ fn switch(thread: &Thread) -> Switch {
             SWITCH.set(thread, read);
             if read == Switch::KeyFrames {
                 line(&[Text("forced rollback: none, key frames taken (SKHID_FORCED_ROLLBACK=0)")]);
+            }
+            if let Switch::Fixed { ticks } = read {
+                line(&[Text("forced rollback: on (SKHID_FORCED_ROLLBACK), depth "), Dec(ticks * TICK_MS), Text(" ms every frame")]);
             }
             if let Switch::On { ticks } = read {
                 line(&[Text("forced rollback: on (SKHID_FORCED_ROLLBACK), depth 50 to "), Dec(ticks * TICK_MS),
@@ -77,11 +88,24 @@ fn depth(until: u32, ticks: u32) -> u32 {
     (1 + x % ticks) * TICK_MS
 }
 
+/// The bound `ticks` ticks below the game's, every frame.
+fn fixed(ctx: &mut Context<'_>, ticks: u32) -> Flow<NoExit> {
+    let until = ReadUntil::at(ctx);
+    if let Some(lower) = until.ms().checked_sub(ticks * TICK_MS) {
+        until.lower_to(ctx, lower);
+    }
+    Flow::Continue
+}
+
 /// `replay.read_until` (read_replay_to's bound, each frame of a replay).
 pub fn on_read_until(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let Switch::On { ticks } = switch(ctx.thread()) else { return Flow::Continue };
+    let deep = match switch(ctx.thread()) {
+        Switch::On { ticks } => move |until| depth(until, ticks),
+        Switch::Fixed { ticks } => return fixed(ctx, ticks),
+        _ => return Flow::Continue,
+    };
     let until = ReadUntil::at(ctx);
-    if let Some(lower) = until.ms().checked_sub(depth(until.ms(), ticks)) {
+    if let Some(lower) = until.ms().checked_sub(deep(until.ms())) {
         until.lower_to(ctx, lower);
     }
     Flow::Continue
@@ -93,10 +117,101 @@ pub fn on_read_until(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// frames are longer, and a replay that misses a key frame runs on from its own world, another
 /// match than the recording's, until the game gives the key frame up 10 s later.
 pub fn on_seek_due(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Switch::On { .. } | Switch::KeyFrames = switch(ctx.thread()) {
+    if let Switch::On { .. } | Switch::Fixed { .. } | Switch::KeyFrames = switch(ctx.thread()) {
         KeyFrameTest::at(ctx).take_missed(ctx);
     }
     Flow::Continue
+}
+
+
+/// `SKHID_WORLD_DUMP=<from>-<to>` (ms): each world of a whole tick in that window that the game
+/// hashes is written to `world_dump\<time>.bin` beside the exe (its body, from the mask on, as
+/// srp-world-diff reads it), again at each run of the tick, so the file holds the tick's last run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Dump {
+    Unread,
+    Off,
+    Window { from: u32, to: u32 },
+}
+
+static DUMP: GameCell<Dump> = GameCell::new(Dump::Unread);
+const DUMP_VARIABLE: &[u8] = b"SKHID_WORLD_DUMP\0";
+
+fn parse_window(value: Option<&[u8]>) -> Dump {
+    let text = value.and_then(|v| core::str::from_utf8(v).ok()).map(str::trim);
+    let window = text.and_then(|t| t.split_once('-')).and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?)));
+    match window {
+        Some((from, to)) if from <= to => Dump::Window { from, to },
+        _ => Dump::Off,
+    }
+}
+
+fn dump(thread: &Thread) -> Dump {
+    match DUMP.get(thread) {
+        Dump::Unread => {
+            let mut value = [0u8; 24];
+            let read = parse_window(environment(thread, DUMP_VARIABLE, &mut value));
+            if let Dump::Window { from, to } = read {
+                files::create_folder(Path::new(b"world_dump\0").unwrap_or(Path::EMPTY));
+                line(&[Text("world dump: on (SKHID_WORLD_DUMP), "), Dec(from), Text(" to "), Dec(to), Text(" ms")]);
+            }
+            DUMP.set(thread, read);
+            read
+        }
+        known => known,
+    }
+}
+
+/// The file name of a tick's world: `world_dump\<time>.bin`, NUL-ended.
+fn dump_name(time: u32, into: &mut [u8; 32]) -> Option<Path<'_>> {
+    let prefix = b"world_dump\\";
+    into[..prefix.len()].copy_from_slice(prefix);
+    let mut digits = [0u8; 10];
+    let mut n = time;
+    let mut len = 0;
+    loop {
+        digits[len] = b'0' + (n % 10) as u8;
+        len += 1;
+        n /= 10;
+        if n == 0 {
+            break;
+        }
+    }
+    let mut at = prefix.len();
+    for &d in digits[..len].iter().rev() {
+        into[at] = d;
+        at += 1;
+    }
+    into[at..at + 5].copy_from_slice(b".bin\0");
+    Path::new(&into[..at + 5])
+}
+
+/// `world_hash.serialized` (after patch 211's copy): a tick of the window written out.
+pub fn on_hashed(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let Dump::Window { from, to } = dump(ctx.thread()) else { return Flow::Continue };
+    let Some(hashed) = Hashed::at(ctx) else { return Flow::Continue };
+    if !hashed.time.is_multiple_of(TICK_MS) || hashed.time < from || hashed.time > to {
+        return Flow::Continue;
+    }
+    let mut name = [0u8; 32];
+    if let Some(mut file) = dump_name(hashed.time, &mut name).and_then(File::create_always) {
+        file.write(hashed.body);
+    }
+    Flow::Continue
+}
+
+
+/// `replay.move_to_cursor` (read_replay_to moving the world to the time of the record it read last,
+/// before it reads the next): with the switch on, skipped. A record is then applied at its own time
+/// with the world where the frame left it: after its time (a late input: the game's insert marks the
+/// rollback, the frame's move plays it), or before it (it waits in the history for its time), as a
+/// match's game takes an input. Played, the move takes the world back to a record's time behind it
+/// (a frame's load of an older world, which no match does) and applies inputs at a rewound world.
+pub fn on_move_to_cursor(ctx: &mut Context<'_>) -> Flow<ForcedRollbackOnMoveToCursorExit> {
+    match switch(ctx.thread()) {
+        Switch::On { .. } | Switch::Fixed { .. } | Switch::KeyFrames => Flow::Exit(ForcedRollbackOnMoveToCursorExit::Skipped),
+        _ => Flow::Continue,
+    }
 }
 
 #[cfg(test)]
@@ -109,6 +224,8 @@ mod tests {
         assert_eq!(parse(Some(b"off")), Switch::Off);
         assert_eq!(parse(Some(b"20")), Switch::Off);
         assert_eq!(parse(Some(b"0")), Switch::KeyFrames);
+        assert_eq!(parse(Some(b"200f")), Switch::Fixed { ticks: 4 });
+        assert_eq!(parse(Some(b"20f")), Switch::Off);
         assert_eq!(parse(Some(b"50")), Switch::On { ticks: 1 });
         assert_eq!(parse(Some(b"275")), Switch::On { ticks: 5 });
         assert_eq!(parse(Some(b"9000")), Switch::On { ticks: 8 });

@@ -14,3 +14,14 @@ handler = "on_read_until"
 [[hook]]
 site = "replay.seek_due"
 handler = "on_seek_due"
+
+# game_state_history_item::hash after its serialize, after patch 211's copy (0): SKHID_WORLD_DUMP
+[[hook]]
+site = "world_hash.serialized"
+handler = "on_hashed"
+order = 1
+
+# read_replay_to moving the world to the last record's time before the next: skipped with the switch on
+[[hook]]
+site = "replay.move_to_cursor"
+handler = "on_move_to_cursor"
