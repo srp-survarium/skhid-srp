@@ -411,13 +411,24 @@ pub fn fetch_near(grid: &mapdata::WalkGrid, feet: Vec3, entry: Vec3, reach_m: f3
 /// [OB2 pit entry] Collect's walk to a take's entry at `entry` at `pace`, the feet at `feet`: from farther off than
 /// [`fetch_near`], a route to the spot ended where every walk ends (within 0.6 m across, so near it); near it and not begun,
 /// the same route walked on to within [`ENTRY_ARRIVE_M`] (the motor's exact end, `drive::exact_end_radius`), the spot kept
-/// where it is (the drive moves no exact spot off a lip): onto the entry's floor, by the route's own crouch, sprint or jump.
+/// where it is (the drive moves no exact spot off a lip): onto the entry's floor, by the route's own crouch, sprint or jump,
+/// its last [`ENTRY_WALK_M`] at a walk.
 pub fn fetch_intent(grid: &mapdata::WalkGrid, feet: Vec3, entry: Vec3, pace: Pace, reach_m: f32) -> Intent {
     // A plain walk ends within the motor's arrive radius; the fetch's reach must hold that end, or it would never be near.
     debug_assert!(reach_m > crate::v026g::bots::motor::ARRIVE_M, "reach {reach_m} m within the motor's end");
-    let walk = Intent::to(entry, pace).within(0.0);
-    if fetch_near(grid, feet, entry, reach_m) { Intent { exact_arrive_m: Some(ENTRY_ARRIVE_M), ..walk } } else { walk }
+    if !fetch_near(grid, feet, entry, reach_m) {
+        return Intent::to(entry, pace).within(0.0);
+    }
+    // The last [`ENTRY_WALK_M`] at a walk: the exact end has no let-go lead, and at a run the body slid ~0.6 m past the entry,
+    // was planned back and rocked across it until a think landed inside its cell.
+    let pace = if feet.distance_xz(entry) <= ENTRY_WALK_M { Pace::Walk } else { pace };
+    Intent { exact_arrive_m: Some(ENTRY_ARRIVE_M), ..Intent::to(entry, pace).within(0.0) }
 }
+
+/// [OB2 pit entry] How near the entry, m across, [`fetch_intent`]'s exact walk goes at a walk ([`Pace::Walk`]): a running
+/// body's stop carried it past the entry's floor (the motor's exact end lets go of no key early), and the fetch asks its begin
+/// test only on the play's thinks; at a walk the body stops on the entry.
+pub const ENTRY_WALK_M: f32 = 1.0;
 
 /// [OB2 pit entry] How collect's fetch began a take ([`fetch_begins`]).
 #[derive(Clone, Copy, Debug, PartialEq)]

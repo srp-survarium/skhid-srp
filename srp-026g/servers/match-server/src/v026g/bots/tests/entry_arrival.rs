@@ -24,6 +24,8 @@ const REACH_M: f32 = 1.5;
 struct Walk {
     /// The clock and feet when the begin test first held.
     begun: Option<(u32, Vec3)>,
+    /// The first game tick the begin test held at the feet (asked after every game step, whatever the thinks).
+    first_hold: Option<u32>,
     /// The feet every 500 ms (printed by the tests).
     trail: Vec<(u32, Vec3)>,
     /// The longest stretch, ms, the body stood (under 0.3 m/s) within 1 m across of the entry with the begin test refusing.
@@ -40,6 +42,21 @@ fn walk(
     begins: impl Fn(&mapdata::WalkGrid, Vec3, NodeId) -> bool,
     until: u32,
 ) -> Walk {
+    walk_thinking(world, start, entry, intent, begins, until, None)
+}
+
+/// [`walk`] on a play's thinks: with `think_ms`, the intent is made and the begin test asked only every `think_ms` (a match's
+/// plays think every 200-400 ms; the drive walks the last intent between), and the walk ends at the first think the test
+/// holds. [`Walk::first_hold`] is still the first game tick it would have held.
+fn walk_thinking(
+    world: &Arc<World>,
+    start: Vec3,
+    entry: NodeId,
+    intent: impl Fn(&mapdata::WalkGrid, Vec3, Vec3) -> Intent,
+    begins: impl Fn(&mapdata::WalkGrid, Vec3, NodeId) -> bool,
+    until: u32,
+    think_ms: Option<u32>,
+) -> Walk {
     let teams = [0u8, 1];
     let mut bots = Bots::new(0x0B2E, survarium::v026g::maps::RuleMode::TeamDeathmatch, 0, &teams, &[true, false], &[None, None], Arc::new(Tuning::default()), Trace::none(0));
     bots.map_ready(world.clone());
@@ -52,13 +69,18 @@ fn walk(
     let (mut clock, mut next_world) = (0, 1_000);
     let (mut last, mut standing, mut stood_short_ms) = (start, 0u32, 0u32);
     let mut trail = Vec::new();
+    let mut first_hold = None;
+    let (mut next_think, mut thought) = (0, None);
     while clock < until {
         clock += 25;
         while game.tick + TICK_MS <= clock {
             game.step();
             let feet = game.bodies[0].feet;
             if begins(&world.grid, feet, entry) {
-                return Walk { begun: Some((game.tick, feet)), trail, stood_short_ms };
+                first_hold = first_hold.or(Some(game.tick));
+                if think_ms.is_none() {
+                    return Walk { begun: Some((game.tick, feet)), first_hold, trail, stood_short_ms };
+                }
             }
             if game.tick % 500 == 0 {
                 trail.push((game.tick, feet));
@@ -84,8 +106,20 @@ fn walk(
             crate::v026g::bots::search::living(&bots.bots, &view),
         );
         bots.go_on_searching();
+        let feet = game.bodies[0].feet;
+        let now = match think_ms {
+            None => intent(&world.grid, at, feet),
+            Some(every) if clock >= next_think => {
+                next_think = clock + every;
+                if begins(&world.grid, feet, entry) {
+                    return Walk { begun: Some((clock, feet)), first_hold, trail, stood_short_ms };
+                }
+                *thought.insert(intent(&world.grid, at, feet))
+            }
+            Some(_) => thought.unwrap_or_else(|| intent(&world.grid, at, feet)),
+        };
         if let Some(bot) = bots.bots[0].as_mut() {
-            bot.intent = intent(&world.grid, at, game.bodies[0].feet);
+            bot.intent = now;
         }
         let mut made = Vec::new();
         bots.ticks(0, &clock_now, &view, &mut made);
@@ -96,7 +130,7 @@ fn walk(
             game.inputs[made.place].push_back((made.time, made.input.actions, turn, None, gun));
         }
     }
-    Walk { begun: None, trail, stood_short_ms }
+    Walk { begun: None, first_hold, trail, stood_short_ms }
 }
 
 /// The fetch's walk as it was before this fix: to the exact spot, ended where every walk ends.
@@ -167,6 +201,30 @@ fn a_walk_to_an_entry_on_a_lip_ends_on_the_entry_and_begins() {
         assert!(feet.y > 1.0, "on the slab: {now:?}");
         assert!(now.stood_short_ms < 1_000, "{now:?}");
     }
+}
+
+/// [S1] The riser entry (as `a_walk_to_an_entry_up_a_riser_ends_on_the_entry_and_begins`: the floor under the rim does not
+/// begin, so the begin waits for the exact walk's end) on a play's thinks every 300 ms: the take begins within two thinks of
+/// the first tick the begin test held. The exact walk at a run all the way, printed beside it: its stop slid past the entry.
+#[test]
+fn on_the_thinks_the_take_begins_within_two_thinks_of_the_walk_s_end() {
+    let solids = crate::v026g::bots::body::tests::floor(30.0, 10.0, 34.0, 14.0, 0.58);
+    let world = crate::v026g::bots::tactics::tests::field_with_solids(&solids, |_| {});
+    let grid = &world.grid;
+    let entry = grid.locate(Vec3::new(30.125, 0.58, 12.125), 0.2).expect("the entry on the riser's top");
+    let start = Vec3::new(26.0, 0.0, 12.125);
+    let begins = |g: &mapdata::WalkGrid, f: Vec3, e: NodeId| zone_take::fetch_begins(g, f, &[e], REACH_M).is_ok();
+    let run_all_the_way = |g: &mapdata::WalkGrid, at: Vec3, feet: Vec3| {
+        let walk = Intent::to(at, Pace::Run).within(0.0);
+        if zone_take::fetch_near(g, feet, at, REACH_M) { Intent { exact_arrive_m: Some(ENTRY_ARRIVE_M), ..walk } } else { walk }
+    };
+    let ran = walk_thinking(&world, start, entry, run_all_the_way, begins, 10_000, Some(300));
+    eprintln!("run all the way: begun {:?}, first held {:?}, trail {:?}", ran.begun, ran.first_hold, ran.trail);
+    let now = walk_thinking(&world, start, entry, new_intent, begins, 10_000, Some(300));
+    eprintln!("now: begun {:?}, first held {:?}, trail {:?}", now.begun, now.first_hold, now.trail);
+    let (begun, _) = now.begun.expect("begun");
+    let held = now.first_hold.expect("held");
+    assert!(begun <= held + 600, "begun at {begun} ms, the test first held at {held} ms");
 }
 
 /// The intent the fetch sends is the exact spot walked on to [`ENTRY_ARRIVE_M`], and its begin test holds wherever the motor
