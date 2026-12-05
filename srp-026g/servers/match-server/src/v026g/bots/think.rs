@@ -3175,7 +3175,7 @@ mod phase_tests {
                 since: now,
                 reason: "",
             });
-            bot.running = Some(plays::Running::Collect(plays::collect::State::Fetch));
+            bot.running = Some(plays::Running::Collect(plays::collect::State::fetch()));
             let due = Due { now, view: &view, me: &me, tactics: &tactics, tuning: &tuning };
             decide(&due, &mut bot, &mut state, &memo, &weapons, &mut notes);
             assert!(
