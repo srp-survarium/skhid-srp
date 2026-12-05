@@ -356,7 +356,6 @@ pub(super) struct Sensed {
     pub(super) quiet: bool,
 }
 
-/// The senses: sight (the order turns each think, so no enemy waits long for a ray), hearing.
 /// The tick's input as sent, to the reflex's mirror of the kick ([`reflex::Reflex::sent`]: the part of the pitch turn the kick
 /// takes); [TR2] the fired bursts it ended go into the bot's trace lines ([`reflex::Reflex::take_fired_notes`], with the trace on).
 fn sent(bot: &mut Bot, time: u32, keys: u32, pitch: f32) -> f32 {
@@ -365,6 +364,7 @@ fn sent(bot: &mut Bot, time: u32, keys: u32, pitch: f32) -> f32 {
     taken
 }
 
+/// The senses: sight (the order turns each think, so no enemy waits long for a ray), hearing.
 pub(super) fn sense(due: &Due, bot: &mut Bot, rays: &mut RayBudget) -> Sensed {
     let Due {
         now,
