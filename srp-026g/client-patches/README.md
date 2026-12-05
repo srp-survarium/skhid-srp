@@ -228,6 +228,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/god_rays_once.rs`, `src/god_rays_once.toml`, `src/vostok/render_stage.rs` | Patch 223: the god rays are worked out once a frame (`../docs/notes/renderer-026g.md` 8, "The god rays"): a lohook in the god-rays pass past its gates (`atmosphere.god_rays_mask` 0x1A5562) sends the geometry stage (stage_atmosphere +ACh 1) to the apply (0x1A56EC) when the sky stage drew the mask and the rays for the same scene view that frame; both applies stay, so the picture is the same; rendering only |
 | `rust/patches/src/forward_sky_copy.rs`, `src/forward_sky_copy.toml`, `src/vostok/render_stage.rs` | Patch 224: the sky's forward stage (slot 13) copies generic0 into generic1 only when it lists a model to draw (`../docs/notes/renderer-026g.md` 9.2): a lohook before stage_forward::execute's copy (`forward.copy` 0x1ABA55) goes past it (0x1ABADE, ESI 0) for the sky's stage (+94h 1) with no model; nothing reads generic1 before the next copy into it, so the picture is the same; rendering only |
 | `rust/patches/src/taa_input_direct.rs`, `src/taa_input_direct.toml`, `src/vostok/render_stage.rs` | Patch 291: with temporal anti-aliasing the copy_rewrite pass draws straight into the TAA's input, $user$albedo (`../docs/notes/renderer-026g.md` 10.1): lohooks at the pass's target (`postprocess.rewrite_target` 0x1B2E3E, ECX 0Dh for get_rt instead of 34h) and before the copy of $user$present into $user$albedo (`postprocess.taa_input_copy` 0x1B2E6C, past it to the TAA's apply 0x1B2EC2), in a frame whose last pass (the aberration and its copy back into $user$present) runs; rendering only |
+| `particle_bounds_026g.asm`, `rust/patches/src/particle_bounds.toml`, `check_particle_bounds_026g.py` | Patch 298: particle_emitter_instance::tick's growth of the instance's box by each live particle (`particle.tick_bounds` 0x36015A..0x3606C5: the render position and it plus and minus half the size's x, twice) as minps / maxps in SSE lanes instead of 30 compares and branches and ten unforwardable stack reads ("The particle emitter's box in SSE lanes" below); the same floats; rendering only; its check runs the block in both exes (Unicorn; `tools/check particle-bounds`) |
 | `rust/patches/src/movement_bonuses.rs`, `src/movement_bonuses.toml`, `src/vostok/movement.rs`, `check_movement_bonuses_026g.py` | Patch 228: the armour rolls of movement (`../docs/notes/built-in-bonuses.md`, "Rolled kinds of srp's"): two lohooks in base_player::movement_speed 0x2DBB50, `movement.ratios` (0x2DBB93) scales a crouch state's desired and minimal speed ratios by 1 + the kit's srp crouch-walk speed and a backward state's by 1 + its srp backpedal speed (patch 229: the trousers' rolls), `movement.aimed` (0x2DBC42) keeps the aimed speed with modifier 20 (the boots' roll, Battle stance) where the native took the lower without it; every player of every game; its check runs the function in both exes (Unicorn; `tools/check movement-bonuses`) |
 | `rust/patches/src/movement_bonuses.rs`, `src/movement_bonuses.toml`, `src/vostok/movement.rs`, `check_movement_bonuses_026g.py` | Patch 228: the armour rolls of movement (`../docs/notes/built-in-bonuses.md`, "Rolled kinds of srp's"): two lohooks in base_player::movement_speed 0x2DBB50, `movement.ratios` (0x2DBB93) scales a crouch state's desired and minimal speed ratios by 1 + the fraction of the kit's modifier 37 (`use_artefact`, unread by 0.26g; its whole units the Artifact-master's mark, `kit_marks.rs`: the trousers' crouch-walk speed), `movement.aimed` (0x2DBC42) keeps the aimed speed with modifier 20 (the boots' roll, Battle stance) where the native took the lower without it; every player of every game; its check runs the function in both exes (Unicorn; `tools/check movement-bonuses`) |
 | `rust/patches/src/ao_contact.rs`, `src/ao_contact.toml`, `src/vostok/ssao.rs`, `check_ao_contact_026g.py`, `../shaders/sm_4_0/ssao_contact.ps`, `../shaders/ao.sh` | Patch 240: the ambient occlusion draws 0.69d's contact occlusion (`../shaders/sm_4_0/ssao_contact.ps`, pack `ao-contact`) instead of 0.26g's screen-space programs and their 8-pixel grid (`../docs/notes/renderer-026g.md` 5.6): three lohooks in effect_ssao_accumulation::compile 0x1CE5D0 (`ssao_accumulation.begin_pass0/1`, `.compiled`) compile its two techniques once more with `ssao_contact` and `ssao_contact_hq` (techniques 2 and 3, patch 203's way), `ssao.technique` (0x17DA44) applies 2 or 3 on a map whose ao_radius is 0 or more, `ssao.parameters` (0x17DA8B) sends the radius's magnitude (below 0: the map keeps 0.26g's programs, the per-map switch); rendering only; its check runs both pass steps in both exes (Unicorn; `tools/check ao-contact`) |
@@ -8151,3 +8152,29 @@ and a graph of the minute (a bar a second, the hud's drawing).
   outside the game"), the game thread (85 %) and the render thread (85 %); else none.
 
 Nothing a match computes. Not run on Windows, not played.
+
+## The particle emitter's box in SSE lanes (patch 298, unreleased)
+
+particle_emitter_instance::tick 0x35EEB0 grows the instance's box (+14Ch min, +158h max) by every
+live particle each frame, on the render thread (0x36015A..0x3606C5): its render position P (+14h), P
++ s and P - s with s half its size's x (+74h times 0.5), and P + s and P - s once more. Each point,
+axis by axis, is a compare and a branch for the min and one for the max, each result stored to the
+stack and the three read back as a qword and a dword to be written to the box: 30 branches and ten
+qword reads of two separate dword stores, which the CPU cannot forward from its store buffer.
+
+Patch 298's code hook (`particle_bounds_026g.asm`) jumps from the block's first instruction to the
+same growth in SSE lanes: minps min, point (min < point ? min : point: the point when they are
+equal or either is NaN, as the game's `comiss point, min / jbe` takes it) and maxps max, point (the
+same for `comiss max, point / jbe`), P + s and P - s as addps / subps, the five points in the game's
+order, then back to the tick at 0x3606C5. The stack's temporaries are read by nothing after the
+block, and every register it leaves changed is written before it is read after it; XMM5 (the time
+delta) is kept.
+
+Exactness: `check_particle_bounds_026g.py` runs the block in both exes on 200000 made-up particles
+and boxes (NaN, infinities, subnormals, -0 and +0, equal coordinates, the MXCSR's FTZ and DAZ) and
+compares the box bit for bit, XMM5 and the kept registers. On this machine (Ryzen 9 5900X, both
+sequences on 2000 particles with the instance's box, `private/perf-particles-cpu` bench) the game's
+block takes 224 cycles a particle, the patch's 23.
+
+Rendering only: nothing a match computes reads the box (the renderer's culling of the emitter).
+
