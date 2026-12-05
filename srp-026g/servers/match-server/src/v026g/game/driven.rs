@@ -284,6 +284,12 @@ impl Walkers {
             .collect();
         let pantries = formed.profiles.iter().map(crate::v026g::bots::stock::Pantry::of_profile).collect();
         let reach: Vec<Option<f32>> = formed.profiles.iter().map(shot_reach_of).collect();
+        // [FT1] Each place's weapon 1 and its ammunition (`reflex::EnemyShot`), until a world shows the hands'.
+        let enemy_shots: Vec<_> = formed
+            .profiles
+            .iter()
+            .map(|profile| crate::v026g::bots::reflex::EnemyShot::of_profile(profile, 0, 7))
+            .collect();
         let held_weapons = vec![Some((0u8, 7u8, None)); formed.profiles.len()];
         let picked = vec![None; formed.profiles.len()];
         let armours: Vec<_> = formed.profiles.iter().map(|profile| zone_armour_of(profile, 0)).collect();
@@ -336,6 +342,7 @@ impl Walkers {
         })
         .map(|mut walkers| {
             walkers.bots.set_weapons(weapons);
+            walkers.bots.set_enemy_shots(enemy_shots);
             walkers.bots.set_throws(throws);
             walkers.bots.set_pantries(pantries);
             walkers.bots.set_shot_reach(reach);
@@ -1248,6 +1255,7 @@ impl Game {
                 }
                 walkers.bots.set_weapon(place, kind);
                 walkers.bots.set_shot_reach_of(place, shot_reach_in(profile, kit, slot));
+                walkers.bots.set_enemy_shot_of(place, crate::v026g::bots::reflex::EnemyShot::of_profile(profile, kit, slot));
             }
             let driven = self.formed.places.get(place).is_some_and(|p| p.driven);
             if let (true, Some(supplies), Some(profile)) =

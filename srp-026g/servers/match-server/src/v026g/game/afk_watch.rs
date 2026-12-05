@@ -8,7 +8,7 @@ use survarium::v026g::match_msgs::ServerMessage;
 use survarium::v026g::match_msgs::rules;
 use survarium::v026g::match_msgs::snapshot::{self, event};
 
-use super::afk::{Presence, RemoveReason, WatchAction};
+use super::afk::{Deeds, Presence, RemoveReason, WatchAction};
 use super::{Game, IdleRemoved, Stage, afk, farewell_tick, send};
 
 /// A player's alive or dead is read from the newest trusted world while
@@ -45,9 +45,9 @@ impl Game {
             } else {
                 self.presence(index, now)
             };
-            let active = vs_bots && self.has_activity(index);
+            let deeds = if vs_bots { self.deeds(index) } else { Deeds::default() };
             if let WatchAction::Remove(reason) =
-                self.afk.poll_with_activity(index, presence, active, now)
+                self.afk.poll_with_activity(index, presence, deeds, now)
             {
                 self.remove_idle(index, reason, now);
                 humans = humans.saturating_sub(1);
@@ -55,31 +55,54 @@ impl Game {
         }
     }
 
-    /// Whether the player at `index` has any combat or objective activity in
-    /// the latest trusted world snapshot (kill, death, assist, battery, or
-    /// positive score).
-    fn has_activity(&self, index: usize) -> bool {
+    /// [RL2] The player at `index`'s own deeds so far in the latest trusted world snapshot: kills (the kd rule's or the
+    /// statistics', the larger), assists, bullet hits dealt, batteries put into the container, and score. Its deaths are
+    /// no deed ([`Self::deaths`] is only for the removal line).
+    fn deeds(&self, index: usize) -> Deeds {
         let Some(state) = self.state.as_ref() else {
-            return false;
+            return Deeds::default();
         };
-        if let Some(rules) = state.rules.as_ref()
-            && let Some(kd) = rules.kills_deaths.get(index)
-            && (kd.kills > 0 || kd.deaths > 0)
-        {
-            return true;
-        }
+        let rule_kills = state
+            .rules
+            .as_ref()
+            .and_then(|rules| rules.kills_deaths.get(index))
+            .map_or(0, |kd| u32::from(kd.kills));
         let Some(player) = state
             .statistics
             .as_ref()
             .and_then(|statistics| statistics.players.get(index))
         else {
-            return false;
+            return Deeds {
+                kills: rule_kills,
+                ..Deeds::default()
+            };
         };
-        player.total(event::KILL) > 0
-            || player.total(event::DEATH) > 0
-            || player.total(event::ASSIST) > 0
-            || player.total(event::PUT_VICTORY_ITEM_IN_CONTAINER) > 0
-            || snapshot::score(player, &self.formed.score_weights) > 0
+        Deeds {
+            kills: rule_kills.max(player.total(event::KILL)),
+            assists: player.total(event::ASSIST),
+            hits: player.total(event::BULLET_HIT),
+            batteries: player.total(event::PUT_VICTORY_ITEM_IN_CONTAINER),
+            score: snapshot::score(player, &self.formed.score_weights),
+        }
+    }
+
+    /// The player at `index`'s deaths so far in the latest trusted world snapshot (the kd rule's or the statistics', the
+    /// larger): for the zero-activity removal line only, never a deed.
+    fn deaths(&self, index: usize) -> u32 {
+        let Some(state) = self.state.as_ref() else {
+            return 0;
+        };
+        let rule = state
+            .rules
+            .as_ref()
+            .and_then(|rules| rules.kills_deaths.get(index))
+            .map_or(0, |kd| u32::from(kd.deaths));
+        let statistics = state
+            .statistics
+            .as_ref()
+            .and_then(|statistics| statistics.players.get(index))
+            .map_or(0, |player| player.total(event::DEATH));
+        rule.max(statistics)
     }
 
     /// Whether the player at `index` plays now: alive in a match in play
@@ -127,18 +150,33 @@ impl Game {
             .places
             .get(index)
             .map(|place| (place.account_id, place.name.clone()));
+        let why = match reason {
+            // [RL2] Against bots, the input rule and its limit; other matches keep their line.
+            RemoveReason::NoInput { limit } if vs_bots => format!(
+                "gave no input (a move key, a view turn or another key going down or up; FIRE, JUMP, CROUCH and SPRINT \
+                 alone do not count) in its last {} s of play: the PvB anti-AFK rule",
+                limit.as_secs()
+            ),
+            RemoveReason::NoInput { .. } => "gave no input in its play for the anti-AFK limit".to_owned(),
+            // [RL2] The rule and the window's numbers: the deeds counted (match totals), and the deaths, which never count.
+            RemoveReason::ZeroActivity { window, deeds } => format!(
+                "did no deed of its own in its last {} s of alive play (kills {}, assists {}, hits dealt {}, batteries {}, \
+                 score {} in the match; deaths {}, never counted): the PvB zero-activity rule",
+                window.as_secs(),
+                deeds.kills,
+                deeds.assists,
+                deeds.hits,
+                deeds.batteries,
+                deeds.score,
+                self.deaths(index)
+            ),
+        };
         let Some(peer) = self.peers[index].as_mut() else {
             return;
         };
         if peer.stage == Stage::Gone {
             return;
         }
-        let why = match reason {
-            RemoveReason::NoInput => "gave no input in its play for the anti-AFK limit",
-            RemoveReason::ZeroActivity => {
-                "had zero combat/objective activity for the PvB zero-activity limit"
-            }
-        };
         log::info!(
             "Match {:#x}: player {index} {why}; removed as a player who leaves",
             self.id

@@ -1040,6 +1040,15 @@ pub(super) fn escape_floors() -> Box<dyn RouteTopic> {
     )
 }
 
+/// [NV1, NV2] The stuck ladder's new steps (`stuck::ladder`): hops made, hops a world showed got the body off its spot, steps
+/// with no key to press, and runs kept on over a gap by a body that never left the spot.
+pub(super) fn ladder() -> Box<dyn RouteTopic> {
+    Delta::of(
+        || super::super::stuck::ladder::counts().to_vec(),
+        |d, line| line.tail.push(format!("unstick_hops {} unstick_hops_freed {} unstick_no_keys {} stuck_runs_kept_still {}", d[0], d[1], d[2], d[3])),
+    )
+}
+
 /// Bodies locked by a hard fall and the worlds the stuck watch kept quiet for them (`stuck::fall_locks`).
 pub(super) fn fall_locks() -> Box<dyn RouteTopic> {
     Delta::of(

@@ -1,9 +1,12 @@
-//! The owner counts of the outranged rule (`CombatTuning::outranged_cover`) and of the sniper fights it belongs to, by team:
-//! the sightings of a sniper beyond the weapon's band, those with him facing the bot, the ticks it stood in the open in them,
-//! the breaks of sight begun and the ticks a carrier kept its way instead. And what the snipers did: the kills by a sniper
+//! The owner counts of the outranged rule (play 11's matchup, `Reflex::outranged_stats`) and of the sniper fights it belongs
+//! to, by team: the sightings of a sniper beyond the weapon's band, those with him facing the bot, the thinks it stood in the
+//! open in them; [FT1] the thinks outranged by a fact (`OutrangedFact`: he hit it, or kills from his spot
+//! from beyond its range), by the fact and by his weapon kind, the breaks of sight begun for it, those that found no spot,
+//! the peeks back dropped and the thinks an objective actor kept its way instead. And what the snipers did: the kills by a sniper
 //! (the killer's weapon class when he killed), the deaths to one, and of those the ones within [`AFTER_MS`] of a sighting
 //! (the bot had been outranged just before), and the deaths to the stand-in camper, of them those within [`AT_OBJECTIVE_M`]
-//! of an objective. The sensed snipers' spots (`ThreatSpots::sniper_stats`, #836 and #25b's area memory) and the objective
+//! of an objective; [FT1] the deaths from [`FAR_M`] or farther, of them those with no trigger held in the victim's last
+//! [`FIRED_BACK_MS`] (the live perch's case: 7 of its 14 far kills). The sensed snipers' spots (`ThreatSpots::sniper_stats`, #836 and #25b's area memory) and the objective
 //! ways weighed by them (`threat::sniper_way_tally`). What it cost or gave is read from the pair's score; nothing here decides.
 
 use super::*;
@@ -12,6 +15,10 @@ use crate::v026g::bots::tests::Lying;
 
 /// A death this soon after a sighting of the rule's case counts as after it, ms.
 const AFTER_MS: u32 = 10_000;
+/// [FT1] A death from this far or farther is a far death, m (the live perch's 14 of 18 kills were at 57-88 m).
+const FAR_M: f32 = 50.0;
+/// [FT1] A victim that held its trigger within this before its death fired back, ms (the live check's 2 s).
+const FIRED_BACK_MS: u32 = 2_000;
 /// Sightings this far apart are two episodes, ms.
 const EPISODE_MS: u32 = 3_000;
 /// A death to the stand-in camper this near an objective counts as at it, m (#25b's gate: a lying or carried battery, or a
@@ -35,6 +42,9 @@ struct Deaths {
     /// Deaths to the stand-in camper (`SRP_BENCH_CAMPER`), and of them within [`AT_OBJECTIVE_M`] of an objective.
     to_camper: u32,
     to_camper_at_objective: u32,
+    /// [FT1] Deaths from [`FAR_M`] or farther, and of them those with no trigger held in the victim's last [`FIRED_BACK_MS`].
+    far: u32,
+    far_no_shot_back: u32,
     /// Where the deaths happened (#25b's cost): by killer, [`Killer`], the deaths, those with a detour round the covered
     /// regions taken within [`DETOUR_MS`] before, and those standing in the covered regions (`Bot::threat`, what the routes
     /// keep out of), as of the victim's last living tick.
@@ -133,6 +143,8 @@ pub(super) struct OutrangedCounts {
     now: Vec<Option<(usize, OutrangedStats)>>,
     /// By place: the tick of the last sighting.
     last_sighting: Vec<Option<u32>>,
+    /// [FT1] By place: the last tick its body held the trigger alive.
+    last_fire: Vec<Option<u32>>,
     deaths: [Deaths; 2],
     kills_seen: usize,
     last_kill: Option<(u32, Place, Place)>,
@@ -183,6 +195,14 @@ impl Topic for OutrangedCounts {
     fn bots(&mut self, bots: &Bots, game: &Game) {
         if self.living.len() < game.bodies.len() {
             self.living.resize(game.bodies.len(), Living::default());
+        }
+        if self.last_fire.len() < game.bodies.len() {
+            self.last_fire.resize(game.bodies.len(), None);
+        }
+        for (place, body) in game.bodies.iter().enumerate() {
+            if body.alive && body.keys & crate::v026g::drive::key::FIRE != 0 {
+                self.last_fire[place] = Some(game.tick);
+            }
         }
         let now = crate::v026g::bots::threat::detour_path_tally::counted();
         let from = *self.paths_from.get_or_insert(now);
@@ -270,6 +290,12 @@ impl Topic for OutrangedCounts {
                 .is_some_and(|at| t >= at && t - at <= AFTER_MS);
             let (kt, vt) = (usize::from(k.team).min(1), usize::from(v.team).min(1));
             self.deaths[vt].all += 1;
+            if (k.feet - v.feet).length() >= FAR_M {
+                let last_fire = self.last_fire.get(victim).copied().flatten();
+                let fired = last_fire.is_some_and(|at| t.saturating_sub(at) <= FIRED_BACK_MS);
+                self.deaths[vt].far += 1;
+                self.deaths[vt].far_no_shot_back += u32::from(!fired);
+            }
             // The stand-in (`Run::camper`, `SRP_BENCH_CAMPER`); `Game::camper` is a body camping a container.
             if run.camper == Some(killer) {
                 let objective = game
@@ -348,6 +374,8 @@ impl OutrangedCounts {
                 "facing": s.facing,
                 "exposed": s.exposed,
                 "hides": s.hides,
+                "no_hide": s.no_hide,
+                "peeks_dropped": s.peeks_dropped,
                 "task_kept": s.task_kept,
                 "episodes": d.episodes,
                 "deaths": d.all,
@@ -357,8 +385,21 @@ impl OutrangedCounts {
                 "sniper_kills": d.sniper_kills,
                 "deaths_to_camper": d.to_camper,
                 "deaths_to_camper_at_objective": d.to_camper_at_objective,
+                "deaths_far": d.far,
+                "deaths_far_no_shot_back": d.far_no_shot_back,
             });
             if let Some(map) = v.as_object_mut() {
+                map.insert("by_fact_hit_me".to_owned(), s.by_fact[0].into());
+                map.insert("by_fact_killed_from_there".to_owned(), s.by_fact[1].into());
+                for (name, n) in OutrangedStats::KINDS.iter().zip(s.by_kind) {
+                    map.insert(format!("by_fact_enemy_{name}"), n.into());
+                }
+                // [FT1] The hits from beyond the trigger's range, by his weapon kind: OutrangedStats::HITS, and what the
+                // counted ones took (thousandths: the pain, the body pool).
+                for (k, name) in OutrangedStats::KINDS.iter().enumerate() {
+                    map.insert(format!("hits_{name}"), serde_json::json!(s.hits[k]));
+                    map.insert(format!("hits_took_milli_{name}"), serde_json::json!(s.hits_took_milli[k]));
+                }
                 map.insert("detour_polls".to_owned(), d.detours.into());
                 map.insert("detour_added_m".to_owned(), (d.detour_m.round() as u64).into());
                 for (k, name) in ["detour_paths", "detour_plain_m", "detour_path_m", "detour_plain_near_known_m", "detour_path_near_known_m"].iter().enumerate() {
@@ -381,14 +422,25 @@ impl OutrangedCounts {
             "outranged_hides": all[0].hides + all[1].hides,
             "outranged": { "by_team": { "0": one(&all[0], &d[0], &self.lanes[0], &self.ways[0], &self.paths[0]), "1": one(&all[1], &d[1], &self.lanes[1], &self.ways[1], &self.paths[1]) } },
         });
+        let by_kind: Vec<String> = OutrangedStats::KINDS
+            .iter()
+            .enumerate()
+            .map(|(k, name)| format!("{name} {}", all[0].by_kind[k] + all[1].by_kind[k]))
+            .collect();
         let text = format!(
-            "owner-test outranged: a sniper seen beyond the weapon's band {} ticks in {} episodes (ticks facing it {}, in the open {}), breaks of sight begun {}, a carrier kept its way {} ticks; kills by snipers {} (team 0 {} / team 1 {}), deaths to a sniper {} of which within 10 s of a sighting {}; sniper spots made by [seen, heard, told] {:?}, held ticks [within 15 s of a sense, past it] {:?}, objective ways weighed {} of which scored down {} ({} m in his lanes); deaths to the stand-in camper {} of which within 25 m of an objective {}; FAIR (0) moved by a sense older than 15 s {}",
+            "owner-test outranged: a sniper seen beyond the weapon's band {} ticks in {} episodes (ticks facing it {}, in the open {}); outranged by a fact [hit me, killed from there] {:?} thinks, by his weapon [{}], breaks of sight begun {} (no spot or duel {}, peeks back dropped {}), an objective actor kept its way {} thinks; deaths from 50 m or more {} of which with no shot back in 2 s {}; kills by snipers {} (team 0 {} / team 1 {}), deaths to a sniper {} of which within 10 s of a sighting {}; sniper spots made by [seen, heard, told] {:?}, held ticks [within 15 s of a sense, past it] {:?}, objective ways weighed {} of which scored down {} ({} m in his lanes); deaths to the stand-in camper {} of which within 25 m of an objective {}; FAIR (0) moved by a sense older than 15 s {}",
             all[0].sightings + all[1].sightings,
             d[0].episodes + d[1].episodes,
             all[0].facing + all[1].facing,
             all[0].exposed + all[1].exposed,
+            [0, 1].map(|k| all[0].by_fact[k] + all[1].by_fact[k]),
+            by_kind.join(", "),
             all[0].hides + all[1].hides,
+            all[0].no_hide + all[1].no_hide,
+            all[0].peeks_dropped + all[1].peeks_dropped,
             all[0].task_kept + all[1].task_kept,
+            d[0].far + d[1].far,
+            d[0].far_no_shot_back + d[1].far_no_shot_back,
             d[0].sniper_kills + d[1].sniper_kills,
             d[0].sniper_kills,
             d[1].sniper_kills,

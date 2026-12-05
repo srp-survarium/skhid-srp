@@ -9,8 +9,22 @@
 //!
 //! With a stand-in human (`SRP_BENCH_HUMAN=<place>`), the shots whose target is he are counted again under `"human"`, the same
 //! keys (A232: the bots' hit rate by range against the human, not against each other). No such shot: no `"human"` key.
+//!
+//! [TR3] Rounds a kill per range band (FT3's gate: the same kills for fewer rounds), the `owner` object `rounds_a_kill`:
+//! `"team<t>"` (or `"human"`, as above: the rounds at him and his deaths) -> the shooter's weapon class (`Gun::class`) ->
+//! `"<band>"` (`0-10`, `10-20`, `20-35`, `35-50`, `50-60`, `60-70`, `70-90`, `90+` m: the live table's, `bands_table.py`) ->
+//! `rounds` (shots at the shooter's target, by its distance; a shotgun's round is one shell), `hits` (of them, those that hit
+//! that target), `kills` (enemies the shooter killed, by the distance between the two bodies at the kill, as the death
+//! record's `range_m`; a grenade's kill counts, as in the live table) and `rounds_a_kill` (rounds over kills; null without a
+//! kill).
+//!
+//! The two sides are not counted alike: `rounds` are only the shots fired with an aimed target alive at the shot (the
+//! stand-in's `ShotFact::target`), while `kills` are every enemy kill: a grenade's, and a shot's that had no aimed target or
+//! landed on another body than the target. A band can so show kills with no rounds (`0.0 a kill`), and `rounds_a_kill` is
+//! not a per-kill cost of aimed fire. Read it as A against B: both arms of a bench count the same way.
 
 use super::*;
+use crate::v026g::bots::tests::tallies::shot_offset::ShotClass;
 
 /// The bands' upper bounds, metres.
 const EDGES: [f32; 4] = [10.0, 20.0, 40.0, 65.0];
@@ -35,6 +49,10 @@ pub(super) struct ShotBands {
     spread: [[Spread; 5]; ROWS],
     /// The stand-in human's place (`SRP_BENCH_HUMAN`), read at the first tick.
     human: Option<Option<Place>>,
+    /// [TR3] By row and the shooter's weapon class, by band ([`KILL_LABELS`]): rounds, hits, kills.
+    kills: BTreeMap<(usize, ShotClass), [KillCell; 8]>,
+    /// [TR3] The run's kills counted so far.
+    kills_seen: usize,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -47,22 +65,47 @@ struct Spread {
 /// A target crossing the line of fire at this speed or more is a strafer, m/s.
 const STRAFER_MPS: f32 = 1.5;
 
+/// [TR3] The rounds-a-kill bands' upper bounds, metres, and their labels (the live table's fine bands).
+const KILL_EDGES: [f32; 7] = [10.0, 20.0, 35.0, 50.0, 60.0, 70.0, 90.0];
+const KILL_LABELS: [&str; 8] = ["0-10", "10-20", "20-35", "35-50", "50-60", "60-70", "70-90", "90+"];
+
+/// [TR3] One rounds-a-kill cell: rounds, hits, kills.
+type KillCell = [u32; 3];
+
 impl Topic for ShotBands {
     fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
         self
     }
 
-    /// The shots the stand-in fired this tick.
-    fn begin(&mut self, _run: &Run, game: &mut Game) {
+    /// The shots the stand-in fired this tick, and the kills since the last tick.
+    fn begin(&mut self, run: &Run, game: &mut Game) {
         let human = *self
             .human
             .get_or_insert_with(|| crate::v026g::bots::tests::bench_settings().var("SRP_BENCH_HUMAN").ok().and_then(|p| p.parse().ok()));
+        // [TR3] Each enemy killed, by the killer's team (and the human's row for his death), class and the bodies' distance.
+        for &(_, killer, victim) in run.kills.get(self.kills_seen..).unwrap_or_default() {
+            let (Some(k), Some(v)) = (game.bodies.get(killer), game.bodies.get(victim)) else {
+                continue;
+            };
+            if killer == victim || k.team == v.team {
+                continue;
+            }
+            let rows = [Some(usize::from(k.team).min(1)), (Some(victim) == human).then_some(HUMAN_ROW)];
+            for row in rows.into_iter().flatten() {
+                self.kill_cell(row, ShotClass::of(k.gun.class()), (k.feet - v.feet).length())[2] += 1;
+            }
+        }
+        self.kills_seen = run.kills.len();
         for fact in &game.shot_facts {
             if let Some((target, distance, _)) = fact.target {
                 let team = usize::from(game.bodies[fact.shooter].team).min(1);
                 let rows = [Some(team), (Some(target) == human).then_some(HUMAN_ROW)];
+                let class = ShotClass::of(game.bodies[fact.shooter].gun.class());
                 for row in rows.into_iter().flatten() {
                     self.shot(row, distance, fact.hit == Some(target));
+                    let cell = self.kill_cell(row, class, distance);
+                    cell[0] += 1;
+                    cell[1] += u32::from(fact.hit == Some(target));
                     if let Some(line) = fact.offset.and_then(|o| o.line) {
                         let at = EDGES.iter().position(|&edge| distance < edge).unwrap_or(EDGES.len());
                         let cell = &mut self.offsets[row][at];
@@ -98,8 +141,9 @@ impl Topic for ShotBands {
     }
 
     fn parts(&mut self, _run: &Run, _game: &Game, _scale: &Scale, _shared: &Shared) -> Vec<(&'static str, Part)> {
+        let rounds_a_kill = self.rounds_a_kill_part();
         if self.bands.iter().flatten().all(|cell| cell[0] == 0) {
-            return Vec::new();
+            return rounds_a_kill.into_iter().collect();
         }
         let mut json = serde_json::Map::new();
         let mut text = Vec::new();
@@ -153,14 +197,59 @@ impl Topic for ShotBands {
             json.insert(key, serde_json::Value::Object(out));
             text.push(line);
         }
-        vec![(
+        let shot_bands = (
             "shot_bands",
             Part::new(serde_json::json!({ "shot_bands": json }), format!("shot bands (hits/shots by the shooter's team): {}", text.join(" | "))),
-        )]
+        );
+        std::iter::once(shot_bands).chain(rounds_a_kill).collect()
     }
 }
 
 impl ShotBands {
+    /// [TR3] The rounds-a-kill cell of `row`, `class` and the band of `distance` m.
+    fn kill_cell(&mut self, row: usize, class: ShotClass, distance: f32) -> &mut KillCell {
+        let at = KILL_EDGES.iter().position(|&edge| distance < edge).unwrap_or(KILL_EDGES.len());
+        &mut self.kills.entry((row, class)).or_default()[at]
+    }
+
+    /// [TR3] The rounds-a-kill part: one line a row and class, its bands with rounds, hits or kills; none with no count.
+    fn rounds_a_kill_part(&self) -> Option<(&'static str, Part)> {
+        let mut json = serde_json::Map::new();
+        let mut text = Vec::new();
+        for (&(row, class), cells) in self.kills.iter().filter(|(_, cells)| cells.iter().any(|cell| cell.iter().any(|&n| n > 0))) {
+            let key = if row == HUMAN_ROW { "human".to_string() } else { format!("team{row}") };
+            let mut line = format!("{} {}:", if row == HUMAN_ROW { "at the stand-in human".to_string() } else { format!("team {row}") }, class.label());
+            let mut bands = serde_json::Map::new();
+            for (label, &[rounds, hits, kills]) in KILL_LABELS.iter().zip(cells) {
+                let per_kill = (kills > 0).then(|| (10.0 * f64::from(rounds) / f64::from(kills)).round() / 10.0);
+                bands.insert(
+                    (*label).to_string(),
+                    serde_json::json!({ "rounds": rounds, "hits": hits, "kills": kills, "rounds_a_kill": per_kill }),
+                );
+                if rounds > 0 || kills > 0 {
+                    line += &format!(" {label} {rounds}/{hits}/{kills}");
+                    if let Some(per_kill) = per_kill {
+                        line += &format!(" ({per_kill:.1} a kill)");
+                    }
+                }
+            }
+            let team = json.entry(key).or_insert_with(|| serde_json::Value::Object(serde_json::Map::new()));
+            if let serde_json::Value::Object(team) = team {
+                team.insert(class.label().to_string(), serde_json::Value::Object(bands));
+            }
+            text.push(line);
+        }
+        (!text.is_empty()).then(|| {
+            (
+                "rounds_a_kill",
+                Part::new(
+                    serde_json::json!({ "rounds_a_kill": json }),
+                    format!("rounds a kill by the shooter's team, class and range band (rounds/hits/kills): {}", text.join(" | ")),
+                ),
+            )
+        })
+    }
+
     fn strafer(&mut self, team: usize, distance: f32, hit: bool, lead: f32, cross: f32) {
         let at = EDGES.iter().position(|&edge| distance < edge).unwrap_or(EDGES.len());
         let cell = &mut self.strafers[team][at];
@@ -206,5 +295,29 @@ mod tests {
         let mut none = ShotBands::default();
         none.shot(0, 45.0, true);
         assert!(none.bands[HUMAN_ROW].iter().all(|cell| cell[0] == 0));
+    }
+
+    /// [TR3] Rounds, hits and kills go to their row, class and band (the live table's bands: 50-60 and 90+ apart), and a
+    /// band's rounds a kill is its rounds over its kills, none without a kill.
+    #[test]
+    fn rounds_a_kill_are_counted_per_team_class_and_band() {
+        let mut bands = ShotBands::default();
+        for _ in 0..12 {
+            bands.kill_cell(0, ShotClass::Rifle, 55.0)[0] += 1;
+        }
+        bands.kill_cell(0, ShotClass::Rifle, 55.0)[1] += 3;
+        bands.kill_cell(0, ShotClass::Rifle, 59.9)[2] += 2;
+        bands.kill_cell(0, ShotClass::Rifle, 95.0)[0] += 4;
+        bands.kill_cell(1, ShotClass::Smg, 5.0)[2] += 1;
+        assert_eq!(bands.kills[&(0, ShotClass::Rifle)][4], [12, 3, 2]);
+        assert_eq!(bands.kills[&(0, ShotClass::Rifle)][7], [4, 0, 0]);
+        let (name, part) = bands.rounds_a_kill_part().expect("counts make a part");
+        assert_eq!(name, "rounds_a_kill");
+        let rifle = &part.json["rounds_a_kill"]["team0"]["rifle"];
+        assert_eq!(rifle["50-60"]["rounds_a_kill"], 6.0);
+        assert_eq!(rifle["90+"]["rounds_a_kill"], serde_json::Value::Null);
+        assert_eq!(part.json["rounds_a_kill"]["team1"]["smg"]["0-10"]["kills"], 1);
+        assert!(part.text.contains("team 0 rifle: 50-60 12/3/2 (6.0 a kill) 90+ 4/0/0 | team 1 smg: 0-10 0/0/1"), "{}", part.text);
+        assert!(ShotBands::default().rounds_a_kill_part().is_none());
     }
 }

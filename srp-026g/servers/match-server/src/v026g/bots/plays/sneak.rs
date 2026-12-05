@@ -22,6 +22,7 @@
 
 use super::*;
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
+use crate::v026g::bots::nav_log;
 use crate::v026g::bots::routes::RouteRole;
 use crate::v026g::bots::view;
 use crate::v026g::drive::key;
@@ -318,7 +319,9 @@ impl Ctx<'_> {
     }
 
     /// The way in: a waypoint off the straight way to `goal`, the clearest
-    /// of a few drawn.
+    /// of a few drawn. [NV5] Each draw is taken where the drive will take it, on its floor
+    /// ([`goals::drive_goal`]: drawn at the bot's own height, it may lie over a floor a storey down), and only when a way may
+    /// ever lead there ([`Ctx::reachable_spot`]); none: the direct way (`State::Approach`).
     fn sneak_via(&self, goal: Vec3, rng: &mut Rng) -> Option<Vec3> {
         let num = |name| self.num(PlayKind::Sneak, name);
         let me = self.me.feet;
@@ -327,17 +330,27 @@ impl Ctx<'_> {
         if length < num("sneak_m") * 1.5 {
             return None;
         }
+        let grid = &self.tactics.world.grid;
+        let tries = num("detour_tries") as usize;
+        let mut no_way = 0;
         let mut best: Option<(f32, Vec3)> = None;
-        for _ in 0..num("detour_tries") as usize {
+        for _ in 0..tries {
             let offset = rng.range(num("detour_min_m"), num("detour_max_m"))
                 * if rng.unit() < 0.5 { -1.0 } else { 1.0 };
             let t = rng.range(0.35, 0.65);
-            let via = Vec3::new(
+            let drawn = Vec3::new(
                 me.x + dx * t - dz / length * offset,
                 me.y,
                 me.z + dz * t + dx / length * offset,
             );
+            let Some(via) = goals::drive_goal(grid, drawn) else {
+                continue;
+            };
             if !self.tactics.fine_goal(via, self.now, self.bot.side) {
+                continue;
+            }
+            if !self.reachable_spot(via) {
+                no_way += 1;
                 continue;
             }
             let clear = self.sneak_clearance(via);
@@ -345,12 +358,24 @@ impl Ctx<'_> {
                 best = Some((clear, via));
             }
         }
+        // [NV5] No via: how many draws no way ever leads to (with one, the line comes if its way is shut: a line of the same
+        // kind 2 s before it would hold it back).
+        if best.is_none() && no_way > 0 {
+            self.lines.push(
+                nav_log::Kind::Play,
+                None,
+                format!(
+                    "{}sneak: no via, {no_way} of {tries} draws with no way ever: the direct way",
+                    nav_log::PREFIX
+                ),
+            );
+        }
         best.map(|(_, via)| via)
     }
 
     /// The way out from their container at `from`: a waypoint toward our
     /// container, the farthest from `came` (and from known enemies) of a
-    /// few drawn.
+    /// few drawn, each on its floor with a way that may ever lead there (as [`Self::sneak_via`]'s).
     fn sneak_out(&self, from: Vec3, came: Vec3, rng: &mut Rng) -> Option<Vec3> {
         let num = |name| self.num(PlayKind::Sneak, name);
         let home = self.view.container_of(self.me.team)?.at;
@@ -360,8 +385,13 @@ impl Ctx<'_> {
         for _ in 0..num("detour_tries") as usize {
             let angle = toward + rng.range(-spread, spread);
             let r = rng.range(num("leave_min_m"), num("leave_max_m"));
-            let via = Vec3::new(from.x + r * angle.cos(), from.y, from.z + r * angle.sin());
-            if !self.tactics.fine_goal(via, self.now, self.bot.side) {
+            let drawn = Vec3::new(from.x + r * angle.cos(), from.y, from.z + r * angle.sin());
+            // [NV5] On its floor, as the drive takes it, and with a way that may ever lead there (`sneak_via`); the way out
+            // walks with their spawn area open (`Intent::into_base`).
+            let Some(via) = goals::drive_goal(&self.tactics.world.grid, drawn) else {
+                continue;
+            };
+            if !self.tactics.fine_goal(via, self.now, self.bot.side) || !self.way_ever(via, true) {
                 continue;
             }
             let worth = via.distance_xz(came) + self.sneak_clearance(via).min(30.0);
@@ -483,6 +513,18 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
         State::Round { via, .. } => {
             if me.distance_xz(via) <= num("via_reach_m") {
                 *state = State::Approach { came: via, until };
+            } else if cx.no_way_lately(via) {
+                // [NV5] Its own search proved no way to the via: the think leaves the play (`goals::goal_shut`), the via being
+                // the point the drive searched (`goals::drive_goal`).
+                cx.lines.push(
+                    nav_log::Kind::Play,
+                    None,
+                    format!(
+                        "{}sneak: no way to its via, searched at {} (its floor)",
+                        nav_log::PREFIX,
+                        nav_log::at(via)
+                    ),
+                );
             }
             Step::Continue(Intent::to(via, cx.pace_toward(via)).within(num("via_reach_m") * 0.7))
         }
@@ -641,6 +683,138 @@ mod tests {
             })
             .collect();
         assert_eq!(assign(asking, s.view.clock).len(), 1);
+    }
+
+    /// [NV5] [`scene`] on a world of `triangles` (the field's map: spawns, containers), with `spawns` for the map's.
+    fn scene_on(triangles: &[mapdata::Triangle], spawns: Option<Vec<mapdata::Spawn>>) -> Scenario {
+        use mapdata::{RayTree, WalkGrid, World};
+        let mut s = scene();
+        let grid = WalkGrid::build(
+            triangles,
+            [0.0, 0.0, 80.0, 40.0],
+            0.25,
+            mapdata::Body::default(),
+        );
+        let mut map = s.tactics.world.map.clone();
+        if let Some(spawns) = spawns {
+            map.spawns = spawns;
+        }
+        let world = std::sync::Arc::new(World::assemble(
+            map,
+            grid.into(),
+            RayTree::build(triangles).into(),
+        ));
+        s.tactics = crate::v026g::bots::tactics::Tactics::new(world, 1.0);
+        s
+    }
+
+    /// [NV5] 18f76552, bot 15: Sneak taken on a deck 1.31 m over the floor its via lay over. The via was drawn at the feet's
+    /// height, the drive searched the floor under it and marked no way there, and the play's goal stayed 1.31 m over the mark
+    /// (more than `NO_WAY_UP_M`), so the think never left it: 46 s stood. Now the via is the floor the drive searches, and a
+    /// mark there shuts the play's goal.
+    #[test]
+    fn a_via_over_a_lower_floor_is_the_floor_the_drive_searches_and_its_no_way_shuts_it() {
+        use crate::v026g::bots::body::tests::floor;
+        let deck = 1.31;
+        let mut triangles = floor(0.0, 0.0, 80.0, 40.0, 0.0).to_vec();
+        triangles.extend(floor(14.0, 30.0, 26.0, 40.0, deck));
+        let mut s = scene_on(&triangles, None);
+        s.bot(0, 0, Vec3::new(20.0, deck, 35.0));
+        s.current = Some((PlayKind::Sneak, TargetRef::Container(1), s.view.clock));
+        let mut rng = Rng::new(11);
+        let mut state = start(TargetRef::Container(1), &s.cx(0), &mut rng);
+        let State::Round { via, .. } = state else {
+            panic!("{state:?}");
+        };
+        // On the floor under the line, not at the deck's height.
+        assert!(via.y.abs() < 0.05, "{via:?}");
+        let grid = &s.tactics.world.grid;
+        assert_eq!(
+            goals::drive_goal(grid, via),
+            Some(via),
+            "the drive searches the via itself"
+        );
+        let Step::Continue(intent) = step(&mut state, TargetRef::Container(1), &s.cx(0), &mut rng)
+        else {
+            panic!("goes round");
+        };
+        assert!(
+            matches!(intent.go, Go::To { at, .. } if at == via),
+            "{intent:?}"
+        );
+        // The drive's no-way mark at the point it searched shuts the play's goal (it did not with the via 1.31 m over it).
+        let now = s.view.clock;
+        let marked = [(via, now + 5_000)];
+        assert!(goals::goal_shut(&intent, &s.view.places[0], &marked, now));
+        let raw = Intent {
+            go: Go::To {
+                at: Vec3::new(via.x, deck, via.z),
+                within_m: 2.8,
+            },
+            ..intent
+        };
+        assert!(
+            !goals::goal_shut(&raw, &s.view.places[0], &marked, now),
+            "the old via, over the mark"
+        );
+        // The step's line names the via the drive searched.
+        s.no_way_to = marked.to_vec();
+        let cx = s.cx(0);
+        step(&mut state, TargetRef::Container(1), &cx, &mut rng);
+        let lines = cx.lines.take();
+        assert!(
+            lines
+                .iter()
+                .any(|(_, _, text)| text.starts_with("nav: sneak: no way to its via, searched at")),
+            "{lines:?}"
+        );
+    }
+
+    /// [NV5] A via no way ever leads to (an island past a gap no link crosses, a spawn of theirs on it) is not drawn: the
+    /// play goes the direct way, as with no via. Before, the via was drawn there and the drive searched it every 0.5 s.
+    #[test]
+    fn a_via_no_way_leads_to_is_not_drawn() {
+        use crate::v026g::bots::body::tests::floor;
+        let spawn = |team: i32, x: f32, z: f32| mapdata::Spawn {
+            position: Vec3::new(x, 0.0, z),
+            rotation: Vec3::ZERO,
+            team,
+            priority: 0,
+            point_id: 0,
+            layer: "default".into(),
+        };
+        // The ground the bot and both containers are on (z 22-40), and an island (z 0-14) 8 m past a gap.
+        let mut triangles = floor(0.0, 22.0, 80.0, 40.0, 0.0).to_vec();
+        triangles.extend(floor(0.0, 0.0, 80.0, 14.0, 0.0));
+        let spawns = vec![
+            spawn(0, 5.0, 30.0),
+            spawn(1, 75.0, 25.0),
+            spawn(1, 75.0, 8.0),
+        ];
+        let mut s = scene_on(&triangles, Some(spawns));
+        s.enemy(3, 1, Vec3::new(70.0, 0.0, 25.0), None);
+        s.current = Some((PlayKind::Sneak, TargetRef::Container(1), s.view.clock));
+        let grid = &s.tactics.world.grid;
+        let island = grid.locate(Vec3::new(45.0, 0.0, 7.0), 1.0).unwrap();
+        assert!(
+            s.tactics.walkable(island),
+            "a walk from their spawn gets there"
+        );
+        assert!(
+            !s.cx(0).reachable_spot(grid.position(island)),
+            "none from the bot's ground"
+        );
+        for seed in 1..=20 {
+            let mut rng = Rng::new(seed);
+            let state = start(TargetRef::Container(1), &s.cx(0), &mut rng);
+            match state {
+                State::Approach { .. } => {}
+                State::Round { via, .. } => {
+                    assert!(via.z > 20.0, "seed {seed}: a via on the island {via:?}")
+                }
+                other => panic!("seed {seed}: {other:?}"),
+            }
+        }
     }
 
     #[test]

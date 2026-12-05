@@ -490,6 +490,7 @@
       4000
     ],
     "outranged_aimed_deg": 180.0,
+    "outranged_hit_share": 0.33333334,
     "sights_up": {
       "max_m": 49.3,
       "lead_ms": 1558

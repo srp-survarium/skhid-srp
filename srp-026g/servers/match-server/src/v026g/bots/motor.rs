@@ -694,6 +694,28 @@ enum EndArrival {
     /// Arrived at.
     Arrived,
 }
+/// [`Motor::end_arrival`]'s rule, for a route end `end` with `left_m` metres of the route left to it and the feet at `feet`:
+/// short when neither the route left nor the feet across are within `radius`, or the end is more than `below` over the feet;
+/// over when the feet are more than `over_max` over the end; arrived otherwise.
+fn end_arrival_at(left_m: f32, feet: Vec3, end: Vec3, radius: f32, below: f32, over_max: f32) -> EndArrival {
+    let over = feet.y - end.y;
+    if !(left_m <= radius || feet.distance_xz(end) <= radius) || end.y - feet.y > below {
+        EndArrival::Short
+    } else if over > over_max {
+        EndArrival::Over(over)
+    } else {
+        EndArrival::Arrived
+    }
+}
+
+/// [OB2 pit entry] Whether the motor ends a walk to the exact spot `end` with its exact end `radius`
+/// ([`Motor::exact_end`]) where the feet are at `feet`, `left_m` metres of the route left: [`Motor::end_arrival`]'s own rule
+/// ([`end_arrival_at`]) for a route whose last leg is no jump ([`ARRIVE_BELOW_M`], [`ARRIVE_ABOVE_M`]). A play that asks for
+/// the spot (collect's fetch of a zone take's entry) asks this, so it and the motor agree on where the walk ends.
+pub fn exact_end_arrived(left_m: f32, feet: Vec3, end: Vec3, radius: f32) -> bool {
+    end_arrival_at(left_m, feet, end, radius, ARRIVE_BELOW_M, ARRIVE_ABOVE_M) == EndArrival::Arrived
+}
+
 /// A route whose last leg is a jump is arrived at only on its landing:
 /// the end at most this higher than the feet, metres. GUESS: above a
 /// floor's unevenness under the feet, well below the lowest jump (a
@@ -2568,6 +2590,42 @@ impl Motor {
         self.turn_fed(pose, yaw, pitch, (0.0, 0.0))
     }
 
+    /// [NV1] A tick of the view's turn toward `yaw`, the pitch kept, at the bots' own turn limits ([`Self::turn_toward`]): the
+    /// ladder's hop turning to its way before its jump. A tick of its own, as [`Self::aim_still`]'s: the clock on, no walk, no
+    /// look.
+    pub(super) fn turn_to(&mut self, pose: &Pose, yaw: f32) -> (f32, f32) {
+        self.next_tick();
+        self.walking = false;
+        self.sprinting = false;
+        self.facing_ticks = 0;
+        self.look = None;
+        self.turn_toward(pose, yaw, pose.pitch)
+    }
+
+    /// [NV1] The view's turn stopped, its rate zeroed: a hop's turn that ended with no press, so the walk after it does not carry
+    /// its rate on.
+    pub(super) fn stop_turn(&mut self) {
+        self.rate = (0.0, 0.0);
+    }
+
+    /// [NV1] The ticks this motor's own turn ([`Self::turn_to`], its skill's limits) takes from rest to bring a view within
+    /// `within` of a turn of `angle` radians, at most `cap`: the hop's turn's budget.
+    pub(super) fn turn_ticks(&self, angle: f32, within: f32, cap: u32) -> u32 {
+        let mut motor = self.clone();
+        motor.rate = (0.0, 0.0);
+        motor.turn_time = None;
+        let mut pose = Pose::default();
+        let target = wrap(angle);
+        for tick in 0..cap {
+            if wrap(target - pose.yaw).abs() <= within {
+                return tick;
+            }
+            let (turn, _) = motor.turn_toward(&pose, target, 0.0);
+            pose.yaw = wrap(pose.yaw + turn);
+        }
+        cap
+    }
+
     /// [`Self::turn_toward`] onto the aim, following its turn rate
     /// ([`Self::track`]).
     fn aim_toward(&mut self, pose: &Pose, yaw: f32, pitch: f32) -> (f32, f32) {
@@ -3415,14 +3473,7 @@ impl Motor {
             ARRIVE_BELOW_M
         };
         let radius = self.exact_end.unwrap_or(self.feel.arrive_m);
-        let over = feet.y - end.y;
-        if !(route.length() - s <= radius || feet.distance_xz(end) <= radius) || end.y - feet.y > below {
-            EndArrival::Short
-        } else if over > self.exact_end.map_or(ARRIVE_OVER_M, |_| ARRIVE_ABOVE_M) {
-            EndArrival::Over(over)
-        } else {
-            EndArrival::Arrived
-        }
+        end_arrival_at(route.length() - s, feet, end, radius, below, self.exact_end.map_or(ARRIVE_OVER_M, |_| ARRIVE_ABOVE_M))
     }
 
     /// [T3] The route end the feet stood over this walk, not arrived at ([`EndArrival::Over`]): for the driver's nav line, once.
