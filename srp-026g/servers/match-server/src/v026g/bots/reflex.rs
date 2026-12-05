@@ -1455,7 +1455,11 @@ impl HitBy {
 pub enum OutrangedFact {
     /// He hit the bot this long ago, ms (the shooter sensed at its hit, within [`OUTRANGED_MEMORY_MS`]), with a real share
     /// of his full shot ([`CombatTuning::outranged_hit_share`]).
-    HitMe { ago_ms: u32 },
+    HitMe {
+        ago_ms: u32,
+        /// The share of his full shot the hit took ([`HitBy::share`]); `None`: his weapon not known.
+        share: Option<f32>,
+    },
     /// He stands on a kill spot of his the team holds ([`super::threat::HeldLine`], within [`super::threat::MERGE_M`] of
     /// it), whose longest kill was this far, metres.
     KilledFromThere { kill_m: f32 },
@@ -1474,7 +1478,10 @@ impl OutrangedFact {
 impl std::fmt::Display for OutrangedFact {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match *self {
-            Self::HitMe { ago_ms } => write!(f, "hit me {:.1} s ago", ago_ms as f32 / 1_000.0),
+            Self::HitMe { ago_ms, share: Some(share) } => {
+                write!(f, "hit me {:.1} s ago, {share:.2} of his shot", ago_ms as f32 / 1_000.0)
+            }
+            Self::HitMe { ago_ms, share: None } => write!(f, "hit me {:.1} s ago, his weapon not known", ago_ms as f32 / 1_000.0),
             Self::KilledFromThere { kill_m } => write!(f, "killed from there at {kill_m:.0} m"),
         }
     }
@@ -1630,7 +1637,7 @@ fn outranged_fact(
     if let Some(hit) = hit_by.filter(|h| {
         h.who == who && now.saturating_sub(h.at) <= OUTRANGED_MEMORY_MS && h.share.is_none_or(|share| share >= min_share)
     }) {
-        return Some(OutrangedFact::HitMe { ago_ms: now.saturating_sub(hit.at) });
+        return Some(OutrangedFact::HitMe { ago_ms: now.saturating_sub(hit.at), share: hit.share });
     }
     held.iter()
         .filter(|line| line.shooter == who && line.kills > 0 && line.at.distance_xz(him) <= super::threat::MERGE_M)
@@ -15010,14 +15017,14 @@ mod tests {
             outranged_fact((1, at, d), 40.0, (hit_by, 1.0 / 3.0), held, now)
         };
         let off_spot = |m: f32| Vec3::new(70.0, 0.0, 30.0 + m);
-        assert_eq!(fact(spot, 46.0, hit(1, 1_000), &[], 1_400), Some(OutrangedFact::HitMe { ago_ms: 400 }));
+        assert_eq!(fact(spot, 46.0, hit(1, 1_000), &[], 1_400), Some(OutrangedFact::HitMe { ago_ms: 400, share: None }));
         assert_eq!(fact(spot, 39.0, hit(1, 1_000), &[line(1, 60.0)], 1_400), None, "within its range");
         assert_eq!(fact(spot, 46.0, hit(2, 1_000), &[], 1_400), None, "another's hit");
         let weighed = |share: f32| Some(HitBy { share: Some(share), ..hit(1, 1_000).unwrap() });
         assert_eq!(fact(spot, 46.0, weighed(0.1), &[], 1_400), None, "a small share of his shot");
-        assert_eq!(fact(spot, 46.0, weighed(0.4), &[], 1_400), Some(OutrangedFact::HitMe { ago_ms: 400 }));
+        assert_eq!(fact(spot, 46.0, weighed(0.4), &[], 1_400), Some(OutrangedFact::HitMe { ago_ms: 400, share: Some(0.4) }));
         let last = 1_000 + OUTRANGED_MEMORY_MS;
-        let oldest = OutrangedFact::HitMe { ago_ms: OUTRANGED_MEMORY_MS };
+        let oldest = OutrangedFact::HitMe { ago_ms: OUTRANGED_MEMORY_MS, share: None };
         assert_eq!(fact(spot, 46.0, hit(1, 1_000), &[], last), Some(oldest));
         assert_eq!(fact(spot, 46.0, hit(1, 1_000), &[], last + 1), None, "past the memory");
         let long = OutrangedFact::KilledFromThere { kill_m: 60.0 };
@@ -15030,7 +15037,7 @@ mod tests {
         no_kills.kills = 0;
         assert_eq!(fact(spot, 46.0, None, &[no_kills], 1_400), None, "a spot of no kills");
         let first = fact(spot, 46.0, hit(1, 1_000), &[line(1, 60.0)], 1_400);
-        assert_eq!(first, Some(OutrangedFact::HitMe { ago_ms: 400 }), "the hit first");
+        assert_eq!(first, Some(OutrangedFact::HitMe { ago_ms: 400, share: None }), "the hit first");
         let longer = OutrangedFact::KilledFromThere { kill_m: 70.0 };
         assert_eq!(fact(spot, 46.0, None, &[line(1, 50.0), line(1, 70.0)], 1_400), Some(longer));
     }
