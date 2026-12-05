@@ -25,7 +25,8 @@ import patch_026g as base
 
 HERE = Path(__file__).resolve().parent
 # The native half's driver for each baseline (check_simd_variants_026g.rs).
-DRIVERS = {"frustum_test_inexact": "frustum"}
+DRIVERS = {"frustum_test_inexact": "frustum", "constant_upload_set_memory": "set_memory",
+           "constant_upload_update": "update"}
 LEVELS = {"Sse41": 1, "Avx2": 2}
 
 
