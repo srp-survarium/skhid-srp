@@ -546,10 +546,11 @@ impl World {
     /// The key of [`Self::map_grid`]'s grid: what it is built from, so a grid read back under this key (a pre-built file, or
     /// one shared between projects) is the one the build would make. The walker triangles, area, cell, body, seeds and links
     /// ([`grid_key_with_links`]); the spawns, whose pockets the grid keeps; and when the rim jumps fly on the game's shapes
-    /// (`body.rim_jumps` and a map with them), `map_file`, the digest of the map file's bytes
-    /// (`digest::Digest::bytes`): the shapes are built from its objects, placements and library meshes
-    /// ([`controller::Collision::build_exe`]), which the walker triangles do not hold.
-    pub fn map_grid_key(map: &MapData, walker: &[Triangle], map_file: u64, cell: f32, body: Body, links: OffMeshLinks) -> u64 {
+    /// (`body.rim_jumps` and a map with them), [grid-key-inputs] the digest of what the grid reads of the map file
+    /// ([`MapData::grid_inputs_digest`]): the shapes are built from its objects, placements and library meshes
+    /// ([`controller::Collision::build_exe`]), which the walker triangles do not hold. Not the file's whole bytes: a re-dump
+    /// of zones, anomalies, artefact cores or armor alone keeps the key.
+    pub fn map_grid_key(map: &MapData, walker: &[Triangle], cell: f32, body: Body, links: OffMeshLinks) -> u64 {
         let mut digest = digest::Digest::new();
         digest.u64(grid_key_with_links(walker, map.play_area(AREA_MARGIN), cell, body, &map.grid_seeds(), links));
         digest.u32(MAP_GRID_KEY_ALGO);
@@ -564,7 +565,7 @@ impl World {
         // The grid of a body whose passes read the game's shapes depends on the map file's shapes, not only its walker: the file's
         // digest is in the key for every such pass ([`Self::takes_shapes`]; it was for the rim jumps only).
         if Self::takes_shapes(body) && map.bullet.is_some() {
-            digest.u64(map_file);
+            digest.u64(map.grid_inputs_digest());
             digest.u32(SHAPES_TIE_ORDER_ALGO);
         }
         digest.finish()

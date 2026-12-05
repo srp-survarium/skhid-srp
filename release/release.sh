@@ -102,10 +102,11 @@
 #      release/build-server-db (of the list; the URLs the preflight checked
 #      are not asked again: --urls-checked), beside build-zip and
 #      build-torrent below, joined before the checks; the maps' built grids, sight
-#      trees and tactics (mapdata/built, keyed by this checkout's rules, the
-#      map file and that server data's fastest bot): each offered map's three
-#      files, as srp-build-maps --files names them with that data
-#      (SRP_GAME_DATA), must be in the list (release/build-bot-maps builds
+#      trees and tactics (mapdata/built, keyed by this checkout's rules and the
+#      map file; that server data's fastest bot is checked against the grids'
+#      fixed level, a WARNING outside its band, and is in no key): each offered
+#      map's three files, as srp-build-maps --files names them (SRP_GAME_DATA
+#      for that check), must be in the list (release/build-bot-maps builds
 #      and lists them), or the release stops here, before maintenance, as the
 #      server builds nothing at load: a map without them is not offered, and
 #      Player vs Bots is off on it until its files are put in (with
@@ -276,8 +277,8 @@
 #                       $SKHID_BOT_DATA is not set, or lacks a listed file, or
 #                       has one of another sha256. Player vs Bots needs each
 #                       offered map's built files by this release's keys
-#                       (its grid rules, the map file, the server data's
-#                       fastest bot), and the server builds none at load: step
+#                       (its grid, sight and tactics rules and the map
+#                       file), and the server builds none at load: step
 #                       2 checks the volume's by those keys (the .mapdata
 #                       from $SKHID_BOT_DATA, compared with the volume's) and
 #                       stops, before maintenance, naming each map Player vs
@@ -1705,17 +1706,19 @@ fi
 # fastest bot and so every key: 0 of 16 maps offered). With --no-bot-data
 # the volume's own files are checked by those keys instead, and a map
 # without them stops the release unless --pvb-off-ok.
-# The keys hold the server data's fastest bot (its walk cap), so they are
-# checked in step 2, with the server data the release ships ($data, from
-# release/build-server-db), before anything players feel: here srp-build-maps
-# is built.
+# Since then the grids fly a fixed fastest bot (GRID_FASTEST_LEVEL) and no
+# key reads the server data. The keys are checked in step 2 all the same,
+# with the server data the release ships ($data, from release/build-server-db),
+# whose fastest bot srp-build-maps checks against that level's band (a
+# WARNING outside it, repeated there), before anything players feel: here
+# srp-build-maps is built.
 built_note='' BUILD_MAPS=''
 if ((no_bot_data)) && [[ -n $pvb_maps ]]; then
     if ((pvb_off_ok)); then
-        built_note="PLAYER VS BOTS NOT CHECKED (--no-bot-data --pvb-off-ok): $pvb_maps; every offered map whose key this release moves (its grid rules, the map file, the server data's fastest bot) is off from the swap until its files are built (release/build-bot-maps) and put in"
+        built_note="PLAYER VS BOTS NOT CHECKED (--no-bot-data --pvb-off-ok): $pvb_maps; every offered map whose key this release moves (its grid, sight or tactics rules, the map file) is off from the swap until its files are built (release/build-bot-maps) and put in"
         say "  WARNING  $built_note"
     else
-        problem "--no-bot-data: Player vs Bots after the swap cannot be checked: $pvb_maps. The server builds no map at load: every offered map whose key this release moves (its grid rules, the map file, the server data's fastest bot) would have no Player vs Bots from the swap. Set it, or add --pvb-off-ok to release with that"
+        problem "--no-bot-data: Player vs Bots after the swap cannot be checked: $pvb_maps. The server builds no map at load: every offered map whose key this release moves (its grid, sight or tactics rules, the map file) would have no Player vs Bots from the swap. Set it, or add --pvb-off-ok to release with that"
     fi
 elif ((no_bot_data)); then
     if ! BUILD_MAPS=$(build_maps_bin 2>"$work/build-maps-build.log"); then
@@ -2048,6 +2051,7 @@ else
             die "the built maps: a file is not in the list (above; log $work/build-maps-files.log): run release/build-bot-maps (it builds the offered maps with the server data the release ships and lists their files), commit release/bot-data.tsv, release again"
         fi
     fi
+    if [[ -n $BUILD_MAPS ]]; then fastest_band_warning "$work/build-maps-files.log"; fi
     if ((no_selftest)); then say "WARNING the exe patches' self-test: NOT RUN (--no-selftest)"; fi
     planned_offer=$OFFERED
     check_release_files "$zip" "$data" "$rev" "$work"
