@@ -315,9 +315,10 @@ impl User32 {
         })
     }
 
-    /// An [`Inbox`] of the calling thread's with the mouse's raw input
-    /// posted to it while a window of the game's process is in front (no
-    /// flags: the mouse's own messages and the cursor stay as they are).
+    /// An [`Inbox`] of the calling thread's, and its window, with the mouse's raw input
+    /// posted to it while a window of the game's process is in front
+    /// ([`Clicks::Shared`]: the mouse's own messages and the cursor stay as
+    /// they are).
     /// SDL's recipe (`WIN_RawInputThread`): a window of the system's class
     /// "Message" under HWND_MESSAGE, the mouse registered for it.
     ///
@@ -325,20 +326,12 @@ impl User32 {
     /// core polls there): that thread's pump takes the messages of every
     /// window of its own (`process_messages` 0x18AC0, PeekMessageA with no
     /// window), the inbox's packets among them, before a poll could.
-    pub fn open(self, thread: &Thread, game: Window, drain: Drain) -> Result<ThreadBound<Inbox>, Refused> {
+    pub fn open(self, thread: &Thread, game: Window, drain: Drain) -> Result<(ThreadBound<Inbox>, Window), Refused> {
         // SAFETY: GetWindowThreadProcessId with no place for the process:
         // the window's thread, 0 for no window.
         let pump = unsafe { raw::engine_get_window_thread_process_id(self.window_thread, game.handle(), core::ptr::null_mut()) };
         if pump == ThreadId::current(thread).id() {
             return Err(Refused::Pumped);
-        }
-        // RAWINPUTDEVICE: the generic desktop page's mouse, no flags.
-        #[repr(C)]
-        struct Device {
-            page: u16,
-            usage: u16,
-            flags: u32,
-            target: *mut c_void,
         }
         let message_only = -3isize as usize as *mut c_void; // HWND_MESSAGE
         // SAFETY: CreateWindowExA of a system class by its NUL-terminated
@@ -365,16 +358,41 @@ impl User32 {
             // SAFETY: kernel32's import, the calling thread's last error.
             return Err(Refused::Window(unsafe { (raw::engine_get_last_error)() }));
         };
-        let device = Device { page: 1, usage: 2, flags: 0, target: window.handle() };
+        self.register(window, Clicks::Shared).map_err(Refused::Input)?;
+        Ok((ThreadBound::new(thread, Inbox { window, user: self, drain: Cell::new(drain), _thread: PhantomData }), window))
+    }
+
+    /// The mouse's raw input registered for `target`, an inbox's window,
+    /// with the clicks `clicks`: the process's one registration of the
+    /// mouse, replaced whole. Err: the system's error number, the
+    /// registration as it was. From any thread of the process (the
+    /// registration is the process's; a poll takes the packets on the
+    /// inbox's thread).
+    pub fn register(self, target: Window, clicks: Clicks) -> Result<(), u32> {
+        // RAWINPUTDEVICE: the generic desktop page's mouse.
+        #[repr(C)]
+        struct Device {
+            page: u16,
+            usage: u16,
+            flags: u32,
+            target: *mut c_void,
+        }
+        const NO_LEGACY: u32 = 0x30; // RIDEV_NOLEGACY
+        const CAPTURE_MOUSE: u32 = 0x200; // RIDEV_CAPTUREMOUSE
+        let flags = match clicks {
+            Clicks::Shared => 0,
+            Clicks::Alone => NO_LEGACY | CAPTURE_MOUSE,
+        };
+        let device = Device { page: 1, usage: 2, flags, target: target.handle() };
         // SAFETY: RegisterRawInputDevices with one device of ours, read
         // during the call, and its size.
         let registered =
             unsafe { raw::engine_register_raw_input_devices(self.register, (&raw const device).cast(), 1, size_of::<Device>() as u32) };
         if registered == 0 {
-            // SAFETY: as above.
-            return Err(Refused::Input(unsafe { (raw::engine_get_last_error)() }));
+            // SAFETY: kernel32's import, the calling thread's last error.
+            return Err(unsafe { (raw::engine_get_last_error)() });
         }
-        Ok(ThreadBound::new(thread, Inbox { window, user: self, drain: Cell::new(drain), _thread: PhantomData }))
+        Ok(())
     }
 
     /// Whether a raw input message is in the calling thread's queue
@@ -522,6 +540,22 @@ impl User32 {
     }
 }
 
+/// Whose the mouse's clicks are while the game's process is in front: how
+/// its raw input is registered.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Clicks {
+    /// The system's too (no flags): its messages of the mouse go to the
+    /// window under the cursor, and a click on another window puts that
+    /// window in front.
+    Shared,
+    /// Raw input's alone (RIDEV_NOLEGACY | RIDEV_CAPTUREMOUSE): no window
+    /// gets a message of the mouse and no click puts one in front. An
+    /// exclusive DirectInput mouse's own registration (Wine's
+    /// dinput/tests/device8.c reads it back on Windows). The cursor still
+    /// moves, and the system does not see the buttons.
+    Alone,
+}
+
 /// A window for the log.
 #[derive(Clone, Copy)]
 pub struct Named {
@@ -614,11 +648,6 @@ pub enum Finding {
 struct Block([u8; 4096]);
 
 impl Inbox {
-    /// The inbox's window.
-    pub fn window(&self) -> Window {
-        self.window
-    }
-
     /// Takes every packet of the mouse that has come, the oldest first.
     /// Some(Fallback) when it went over to a WM_INPUT at a time in this
     /// call: what came before is taken from blocks, the rest one at a time,

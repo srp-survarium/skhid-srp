@@ -12,7 +12,11 @@
 //! thread's own, and every poll takes all of it that has come: as fresh as
 //! the device's state was. Where the engine wanted the exclusive level and
 //! the game is in front, no click leaves the game: the cursor is kept on the
-//! middle pixel of the window's client area, or in that area while a match
+//! middle pixel of the window's client area, and while it is there the mouse
+//! is raw input's alone, as an exclusive DirectInput mouse was (no message of
+//! it to any window, no click puts another window in front: a window over
+//! that pixel, a crosshair overlay program's, took the click and the
+//! foreground otherwise); or the cursor is kept in that area while a match
 //! draws a cursor of its own where the system's is (its menu, the kits, the
 //! Tab list), which the mouse then moves as under DirectInput. Elsewhere it
 //! is free, and the game's own cursor follows it as before.
@@ -26,8 +30,8 @@ use crate::vostok::display::CursorSet;
 use crate::vostok::log::{Piece, Piece::*, line};
 use crate::vostok::mouse_device::Level;
 use crate::vostok::raw_mouse::{
-    Asked, Buttons, Drain, FOCUS_GAINED, FOCUS_LOST, Fallback, Finding, Focus, Inbox, MatchCursor, MatchView, Motion, Packet, Polled, Rect, Refused, Sample,
-    Target, Unknown, User32, Window,
+    Asked, Buttons, Clicks, Drain, FOCUS_GAINED, FOCUS_LOST, Fallback, Finding, Focus, Inbox, MatchCursor, MatchView, Motion, Packet, Polled, Rect, Refused,
+    Sample, Target, Unknown, User32, Window,
 };
 use crate::vostok::renderer::get_environment;
 use crate::vostok::{Context, Flow, Lock, NoExit, RawMouseOnActivateExit, RawMouseOnLevelExit, RawMouseOnPollExit, Thread, ThreadBound};
@@ -101,10 +105,12 @@ impl Wanted {
 /// Where the patch keeps the cursor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cursor {
+    /// Anywhere, the mouse's clicks the system's too.
     Free,
     /// In the rectangle `asked`, which the system holds as `held` (cut to
-    /// its screen, rounded by its scale), the system told so.
-    Kept { asked: Rect, held: Rect },
+    /// its screen, rounded by its scale), the system told so; the mouse's
+    /// clicks as the system was last told.
+    Kept { asked: Rect, held: Rect, clicks: Clicks },
 }
 
 /// What to tell the system about the cursor.
@@ -122,7 +128,7 @@ impl Cursor {
     pub fn then(self, wanted: Option<Rect>, now: impl Fn() -> Option<Rect>) -> Option<Clip> {
         let holds = |held: Rect| now().is_some_and(|now| now.is(held));
         match (self, wanted) {
-            (Cursor::Kept { asked, held }, Some(rect)) if asked == rect && holds(held) => None,
+            (Cursor::Kept { asked, held, .. }, Some(rect)) if asked == rect && holds(held) => None,
             (_, Some(rect)) => Some(Clip::To(rect)),
             (Cursor::Kept { held, .. }, None) => holds(held).then_some(Clip::Off),
             (Cursor::Free, None) => None,
@@ -167,6 +173,22 @@ struct Raw {
     /// What the system last made of a clip told that was not the clip
     /// (said once a rectangle).
     strange: Option<Rect>,
+    /// The inbox's window: what the mouse's raw input is registered for (a
+    /// focus message's handler tells the system from the main thread).
+    target: Window,
+    /// Whether the system lets the mouse be raw input's alone.
+    alone: Alone,
+}
+
+/// Whether the system lets the mouse's clicks be raw input's alone
+/// ([`Clicks::Alone`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Alone {
+    Unasked,
+    /// It did (said once).
+    Given,
+    /// It refused (said once): the clicks stay the system's too for the run.
+    Refused,
 }
 
 /// The most lines a run writes of one kind of the cursor's (where it is
@@ -239,13 +261,31 @@ impl Raw {
         }
     }
 
-    /// The system told what `wanted` asks. A clip the system refused leaves
-    /// it and the state as they were (asked again at the next poll); a clip
-    /// told is ours only when it is what the system could make of it.
-    fn keep(&mut self, wanted: Option<Rect>) {
+    /// The mouse's clicks the system's too again, when they were raw input's
+    /// alone. On any thread.
+    fn share(&mut self) {
+        let Cursor::Kept { asked, held, clicks: Clicks::Alone } = self.cursor else { return };
+        if let Err(error) = self.user.register(self.target, Clicks::Shared) {
+            self.odd(&[Text("raw_mouse: RegisterRawInputDevices refused the mouse with the system's messages again, error "), Dec(error)]);
+        }
+        self.cursor = Cursor::Kept { asked, held, clicks: Clicks::Shared };
+    }
+
+    /// The system told what `wanted` asks, and whose the mouse's clicks are
+    /// there: raw input's alone (`clicks`) only while the cursor is kept in
+    /// `wanted` and the system holds it so, the system's too before it
+    /// leaves. A clip the system refused leaves it and the state as they
+    /// were (asked again at the next poll); a clip told is ours only when it
+    /// is what the system could make of it. The system refusing the clicks
+    /// alone leaves them shared for the run, with one line.
+    fn keep(&mut self, wanted: Option<Rect>, clicks: Clicks) {
         let user = self.user;
+        let step = self.cursor.then(wanted, || user.clip());
+        if step.is_some() || wanted.is_none() || clicks == Clicks::Shared {
+            self.share();
+        }
         let was = self.cursor;
-        self.cursor = match was.then(wanted, || user.clip()) {
+        self.cursor = match step {
             Some(Clip::To(asked)) if user.confine(Some(asked)) => {
                 if let Cursor::Kept { asked: before, .. } = was
                     && before == asked
@@ -253,7 +293,7 @@ impl Raw {
                     self.note(&[Text("raw_mouse: the system lost the clip: told again")]);
                 }
                 match user.clip() {
-                    Some(held) if held.made_of(asked) => Cursor::Kept { asked, held },
+                    Some(held) if held.made_of(asked) => Cursor::Kept { asked, held, clicks: Clicks::Shared },
                     made => {
                         if made != self.strange
                             && let Some(made) = made
@@ -284,6 +324,44 @@ impl Raw {
             None if wanted.is_none() => Cursor::Free,
             None => was,
         };
+        if clicks == Clicks::Alone
+            && self.alone != Alone::Refused
+            && let Cursor::Kept { asked, held, clicks: Clicks::Shared } = self.cursor
+            && wanted == Some(asked)
+        {
+            match user.register(self.target, Clicks::Alone) {
+                Ok(()) => {
+                    if self.alone == Alone::Unasked {
+                        line(&[
+                            Text("raw_mouse: the mouse's clicks raw input's alone while the cursor is pinned"),
+                            Text(" (no message of the mouse, no click puts a window in front)"),
+                        ]);
+                    }
+                    self.alone = Alone::Given;
+                    self.cursor = Cursor::Kept { asked, held, clicks: Clicks::Alone };
+                }
+                Err(error) => {
+                    self.alone = Alone::Refused;
+                    line(&[
+                        Text("raw_mouse: RegisterRawInputDevices refused the mouse without the system's messages, error "),
+                        Dec(error),
+                        Text(": a click can reach the window under the pinned cursor"),
+                    ]);
+                }
+            }
+        }
+    }
+
+    /// Whose the clicks are wanted while the cursor is pinned: raw input's
+    /// alone, asked for only with no button of the mouse held (the system
+    /// would not see its release, and hold it pressed), and kept once had.
+    fn pinned(&self) -> Clicks {
+        match (self.cursor, self.alone) {
+            (Cursor::Kept { clicks: Clicks::Alone, .. }, _) => Clicks::Alone,
+            (_, Alone::Refused) => Clicks::Shared,
+            _ if self.pending.sample.held == Buttons::NONE && self.user.held() == Buttons::NONE => Clicks::Alone,
+            _ => Clicks::Shared,
+        }
     }
 
     /// A line when where the cursor is wanted changed, with what made it.
@@ -340,6 +418,8 @@ impl Raw {
             }
         }
         if !front {
+            // another window of the game's own (a message box) needs the mouse's messages
+            self.share();
             return false;
         }
         let mut view = None;
@@ -349,15 +429,15 @@ impl Raw {
             now.cursor()
         });
         self.tell(want, view);
-        let wanted = match want {
-            Wanted::Free => None,
-            Wanted::Pinned => self.user.middle(window),
-            Wanted::Confined => self.user.client(window),
+        let (wanted, clicks) = match want {
+            Wanted::Free => (None, Clicks::Shared),
+            Wanted::Pinned => (self.user.middle(window), self.pinned()),
+            Wanted::Confined => (self.user.client(window), Clicks::Shared),
         };
-        self.keep(wanted);
+        self.keep(wanted, clicks);
         // a clip told as another window came in front: no poll would free it
         if self.user.front() != Some(window) {
-            self.keep(None);
+            self.keep(None, Clicks::Shared);
             return false;
         }
         true
@@ -416,7 +496,7 @@ impl Raw {
     /// not come leaves a button the game cannot see or cannot let go until
     /// its next press and release. [`APART`] polls apart, the log says so,
     /// with how long no packet came and who the mouse's raw input is for.
-    fn compare(&mut self, thread: &Thread) {
+    fn compare(&mut self) {
         let (system, reported) = (self.user.held(), self.pending.sample.held);
         self.buttons = self.buttons.then(system == reported);
         if self.buttons != Agreement::Apart(APART) {
@@ -424,7 +504,7 @@ impl Raw {
         }
         let target = self.user.target();
         let other = match target {
-            Target::Window(other) if self.inbox.get(thread).is_none_or(|inbox| inbox.window() != other) => Some(self.user.named(other)),
+            Target::Window(other) if other != self.target => Some(self.user.named(other)),
             Target::Window(_) | Target::Nobody | Target::Focus | Target::Unknown => None,
         };
         let [first, second, third] = match (target, &other) {
@@ -516,7 +596,7 @@ impl Source {
                 Way::Blocks => Drain::Buffer,
             };
             *self = match User32::find(thread).map(|user| (user, user.open(thread, window, drain))) {
-                Some((user, Ok(inbox))) => {
+                Some((user, Ok((inbox, target)))) => {
                     line(&[Text("raw_mouse: the mouse is read from raw input")]);
                     Source::Raw(Raw {
                         user,
@@ -533,6 +613,8 @@ impl Source {
                         quiet: 0,
                         buttons: Agreement::Unsettled,
                         strange: None,
+                        target,
+                        alone: Alone::Unasked,
                     })
                 }
                 Some((_, Err(Refused::Window(error)))) => {
@@ -565,17 +647,20 @@ impl Source {
     fn polled(&mut self, thread: &Thread, window: Window, level: Level) -> Option<Sample> {
         let device = self.device(thread, window)?;
         if !device.take(thread) {
-            device.keep(None);
+            device.keep(None, Clicks::Shared);
             line(&[Text("raw_mouse: polled on another thread than raw input was asked on: the mouse is DirectInput's")]);
             *self = Source::DirectInput;
             return None;
         }
         // a button's release goes to the window in front: none stays held
-        if device.hold(thread, window, level) {
-            device.compare(thread);
-        } else {
+        if !device.hold(thread, window, level) {
             device.pending = Pending::NONE;
             device.buttons = Agreement::Unsettled;
+        } else if let Cursor::Kept { clicks: Clicks::Alone, .. } = device.cursor {
+            // the system does not see the buttons of a mouse that is raw input's alone
+            device.buttons = Agreement::Unsettled;
+        } else {
+            device.compare();
         }
         let (pending, sample) = device.pending.polled();
         device.pending = pending;
@@ -586,6 +671,17 @@ impl Source {
         device.handed = sample.held;
         Some(sample)
     }
+}
+
+/// The mouse's buttons as raw input has reported them, while the mouse is
+/// raw input's alone: the system does not see its buttons then, and
+/// GetAsyncKeyState answers what it last saw. None otherwise: the system's
+/// state is the one to ask.
+pub fn held_alone(thread: &Thread) -> Option<Buttons> {
+    MOUSE.with(thread, |mouse| match mouse {
+        Source::Raw(Raw { cursor: Cursor::Kept { clicks: Clicks::Alone, .. }, pending, .. }) => Some(pending.sample.held),
+        Source::Raw(_) | Source::Untried | Source::DirectInput => None,
+    })
 }
 
 /// The poll: the input since the last one, none of it while another window
@@ -649,7 +745,7 @@ pub fn on_message(ctx: &mut Context<'_>) -> Flow<NoExit> {
         MOUSE.with(ctx.thread(), |mouse| {
             if let Source::Raw(device) = mouse {
                 if focus == Focus::Lost {
-                    device.keep(None);
+                    device.keep(None, Clicks::Shared);
                 }
                 device.pending = Pending::NONE;
                 device.buttons = Agreement::Unsettled;
@@ -713,7 +809,7 @@ mod tests {
         let (client, moved) = (Rect::of(100, 50, 2020, 1130), Rect::of(700, 50, 2620, 1130));
         // the window partly off a screen of 2560 x 1440: the system cuts the clip
         let cut = Rect::of(700, 50, 2560, 1130);
-        let kept = Cursor::Kept { asked: client, held: client };
+        let kept = Cursor::Kept { asked: client, held: client, clicks: Clicks::Shared };
         let desktop = || -> Option<Rect> { None };
         // kept: told once, then only when the system lost it
         assert_eq!(Cursor::Free.then(Some(client), desktop), Some(Clip::To(client)));
@@ -722,10 +818,14 @@ mod tests {
         // pinned and confined, both ways
         let pin = Rect::of(1060, 590, 1061, 591);
         assert_eq!(kept.then(Some(pin), || Some(client)), Some(Clip::To(pin)));
-        assert_eq!(Cursor::Kept { asked: pin, held: pin }.then(Some(client), || Some(pin)), Some(Clip::To(client)));
+        // the pin told once whoever has the clicks; told again when the system lost it
+        let pinned = Cursor::Kept { asked: pin, held: pin, clicks: Clicks::Alone };
+        assert_eq!(pinned.then(Some(pin), || Some(pin)), None);
+        assert_eq!(pinned.then(Some(pin), desktop), Some(Clip::To(pin)));
+        assert_eq!(pinned.then(Some(client), || Some(pin)), Some(Clip::To(client)));
         // the window moved; what the system made of the clip is ours
         assert_eq!(kept.then(Some(moved), || Some(client)), Some(Clip::To(moved)));
-        let kept = Cursor::Kept { asked: moved, held: cut };
+        let kept = Cursor::Kept { asked: moved, held: cut, clicks: Clicks::Shared };
         assert_eq!(kept.then(Some(moved), || Some(cut)), None);
         // freed: ours is taken off
         assert_eq!(kept.then(None, || Some(cut)), Some(Clip::Off));
