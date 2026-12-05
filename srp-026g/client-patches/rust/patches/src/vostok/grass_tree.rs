@@ -186,6 +186,18 @@ pub fn count_since(results: &TreeResults<'_>, from: End) -> usize {
     (end(results).0.saturating_sub(from.0) / 4) as usize
 }
 
+/// The tree's root box (every object is inside it: the root grows to hold
+/// each, loose_oct_tree::insert 0x39A50); None for a tree not made or empty.
+pub fn root_box(tree: &OctTree<'_>) -> Option<Box6> {
+    let native = tree.raw();
+    // SAFETY: as walk's: the tree whose method runs, its initialized byte,
+    // root, center and half size its own.
+    let (initialized, root, center, extent) = unsafe {
+        (*native.initialized(), native.root(), native.center().cast::<[f32; 3]>().read_unaligned(), *native.extent())
+    };
+    (initialized != 0 && root.is_some()).then(|| node_box(center, extent))
+}
+
 /// cuboid_query (0x3A360) as the game answers it for an objects vector, but
 /// leaving out what `prune` says is beyond: true when it pushed any.
 pub fn walk(tree: &OctTree<'_>, mask: u32, cuboid: &TreeCuboid<'_>, results: &mut TreeResults<'_>,

@@ -41,8 +41,10 @@ use crate::vostok::{Context, Flow, GameCell, NoExit, OrigTreeCuboidObjects, Thre
 const MARGIN: f32 = 2.0;
 
 /// The patches the shadow pass's keys are compared among at most; with more
-/// the query is the game's.
-const KEYED: usize = 256;
+/// the query is the game's (walked a second time). Normal's 25 m and High's
+/// 37.5 m give far fewer (the replay's shadow queries about 120 kept at
+/// Normal); 4 KiB of the render thread's stack.
+const KEYED: usize = 1024;
 
 /// What the next query of the tree is for.
 #[derive(Clone, Copy)]
@@ -89,11 +91,27 @@ struct Reach {
 }
 
 impl Reach {
-    /// None for a distance the walk cannot stop at (Maximum's +inf).
+    /// None for a distance the walk cannot stop at (process_culling's +inf
+    /// at Maximum).
     fn new(point: [f32; 3], distance: f32) -> Option<Reach> {
         let reach = f64::from(distance) + f64::from(MARGIN);
         (distance.is_finite() && distance >= 0.0 && point.iter().all(|k| k.is_finite()))
             .then_some(Reach { point, squared: reach * reach })
+    }
+}
+
+impl Reach {
+    /// True when all of `bounds` is within the reach: a walk inside it
+    /// leaves nothing out (Maximum's shadow distance, 10^6 m).
+    fn covers(&self, bounds: &Box6) -> bool {
+        let squared: f64 = (0..3)
+            .map(|k| {
+                let p = f64::from(self.point[k]);
+                let far = (p - f64::from(bounds[k])).abs().max((f64::from(bounds[k + 3]) - p).abs());
+                far * far
+            })
+            .sum();
+        squared <= self.squared
     }
 }
 
@@ -146,25 +164,31 @@ fn shadow_key(viewer: [f32; 3], origin: [f32; 3]) -> f32 {
     (d(2) * d(2) + d(1) * d(1)) + d(0) * d(0)
 }
 
-/// What a query does, from what armed it.
+/// What a query does, from what armed it and the tree's root box: the
+/// game's walk when nothing armed it for this frustum, or when the reach
+/// cannot leave anything out (it covers the whole tree, as Maximum's does),
+/// where our walk would cost the same and the shadow pass's key check more.
 enum Plan {
     Game,
     Culling { reach: Reach, eye: [f32; 3], kept_squared: f32 },
     Shadow { reach: Reach, query: ShadowQuery },
 }
 
-fn plan(armed: Armed, cuboid: u32) -> Plan {
+fn plan(armed: Armed, cuboid: u32, tree: Option<Box6>) -> Plan {
+    let prunes = |reach: &Reach| tree.is_some_and(|bounds| !reach.covers(&bounds));
     match armed {
         Armed::Culling { query, kept_squared } if query.cuboid == cuboid => {
-            match Reach::new(query.eye, root(kept_squared)) {
+            match Reach::new(query.eye, root(kept_squared)).filter(prunes) {
                 Some(reach) => Plan::Culling { reach, eye: query.eye, kept_squared },
                 None => Plan::Game,
             }
         }
-        Armed::Shadow(query) if query.cuboid == cuboid => match Reach::new(query.viewer, query.draw_distance) {
-            Some(reach) => Plan::Shadow { reach, query },
-            None => Plan::Game,
-        },
+        Armed::Shadow(query) if query.cuboid == cuboid => {
+            match Reach::new(query.viewer, query.draw_distance).filter(prunes) {
+                Some(reach) => Plan::Shadow { reach, query },
+                None => Plan::Game,
+            }
+        }
         _ => Plan::Game,
     }
 }
@@ -223,7 +247,7 @@ pub fn on_cuboid_objects(orig: &OrigTreeCuboidObjects, tree: &mut OctTree<'_>, m
     let thread = tree.thread();
     let armed = ARMED.get(thread);
     ARMED.set(thread, Armed::Idle);
-    let plan = plan(armed, grass_tree::cuboid_address(cuboid));
+    let plan = plan(armed, grass_tree::cuboid_address(cuboid), grass_tree::root_box(tree));
     if let Check::On(tally) = check(thread) {
         return checked(orig, tree, mask, cuboid, results, plan, tally);
     }
@@ -362,12 +386,29 @@ mod tests {
         assert!(!kept([-0.5, 1.0, 0.0], &aabb, 10000.0));
     }
 
+    const TREE: Option<Box6> = Some([-2048.0, -2048.0, -2048.0, 2048.0, 2048.0, 2048.0]);
+
     #[test]
     fn an_unarmed_or_other_query_is_the_games() {
-        assert!(matches!(plan(Armed::Idle, 5), Plan::Game));
+        assert!(matches!(plan(Armed::Idle, 5, TREE), Plan::Game));
         let query = CullingQuery { cuboid: 4, eye: [0.0; 3] };
-        assert!(matches!(plan(Armed::Culling { query, kept_squared: 100.0 }, 5), Plan::Game));
-        assert!(matches!(plan(Armed::Culling { query, kept_squared: 100.0 }, 4), Plan::Culling { .. }));
-        assert!(matches!(plan(Armed::Culling { query, kept_squared: f32::INFINITY }, 4), Plan::Game));
+        assert!(matches!(plan(Armed::Culling { query, kept_squared: 100.0 }, 5, TREE), Plan::Game));
+        assert!(matches!(plan(Armed::Culling { query, kept_squared: 100.0 }, 4, TREE), Plan::Culling { .. }));
+        assert!(matches!(plan(Armed::Culling { query, kept_squared: f32::INFINITY }, 4, TREE), Plan::Game));
+        assert!(matches!(plan(Armed::Culling { query, kept_squared: 100.0 }, 4, None), Plan::Game));
+    }
+
+    #[test]
+    fn a_reach_over_the_whole_tree_is_the_games_walk() {
+        let shadow = |draw_distance| Armed::Shadow(ShadowQuery { cuboid: 4, viewer: [10.0, 2.0, -30.0], draw_distance });
+        assert!(matches!(plan(shadow(25.0), 4, TREE), Plan::Shadow { .. }));
+        assert!(matches!(plan(shadow(37.5), 4, TREE), Plan::Shadow { .. }));
+        // Maximum's shadow distance, finite but past any map
+        assert!(matches!(plan(shadow(1_000_000.0), 4, TREE), Plan::Game));
+        // a small tree within High's reach
+        assert!(matches!(plan(shadow(37.5), 4, Some([0.0, 0.0, -40.0, 16.0, 8.0, -24.0])), Plan::Game));
+        let reach = Reach::new([0.0; 3], 10.0).unwrap();
+        assert!(reach.covers(&[-6.0, -6.0, -6.0, 6.0, 6.0, 6.0]));
+        assert!(!reach.covers(&[-7.0, -7.0, -7.0, 7.0, 7.0, 7.0]));
     }
 }

@@ -8197,6 +8197,9 @@ the objects' own cuboid_test, but not into a node or to an object whose box is f
 caller's point than its distance and 2 m: the site right before each query (`grass_culling.query`
 0x16051A: the context's eye and `detail_grass_kept_squared`, `detail_026g.c`; `grass_shadow.query`
 0x1607F2: the viewer and draw distance) arms it, and the query's frustum must be the one the site saw.
+A query whose reach covers the tree's whole root box (Maximum: process_culling's +inf and the shadow
+pass's 10^6 m; or a small tree) is the game's own walk, decided before walking: such a walk would
+leave nothing out.
 
 Why the callers keep the same patches in the same order:
 
@@ -8210,7 +8213,9 @@ Why the callers keep the same patches in the same order:
 - process_culling drops before it sorts: its list is the same list;
 - the shadow pass sorts fewer patches; a sort orders patches of distinct keys one way only, so the
   near ones come in the full sort's order. When any two patches the walk gave share a key (or one has
-  no patch, or there are over 256) the query is the game's own. The far patches it no longer gets
+  no patch, or there are over 1024) the query is the game's own, walked a second time; ties are rare
+  (none in the replay below) and Normal's 25 m and High's 37.5 m give far fewer than 1024 patches.
+  The far patches it no longer gets
   were given to grass_patch::render, which returned before drawing, the LOD's reference counts back
   where they were.
 
@@ -8226,7 +8231,8 @@ Rendering only: nothing a match computes. Checked with `check_grass_culling_026g
 process_culling and the shadow pass run whole on made-up grass fields in the build with the
 patch's methods on the tree and without, at Normal, High and Maximum, and against the original exe:
 the visible lists and their LODs byte for byte, the drawing grass_patch::render calls with every
-argument in order, ours a subsequence of the game's; a tie of shadow keys gives every call the
+argument in order, ours a subsequence of the game's; a tie of shadow keys, and Maximum's 10^6 m shadow
+distance (the game's walk once: 1161551 instructions against its 1157871), give every call the
 game's). In a replay of a live 14-place Fire Station match (rev82, `replay-1363e385`) with the
 check on: 26000 queries over about 8700 frames (a third process_culling's, two thirds the shadow
 pass's), the game's walk gave 8396536 objects, ours 3578757, the callers kept 2902832 of each, none

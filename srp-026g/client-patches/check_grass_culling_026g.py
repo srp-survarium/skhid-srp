@@ -343,6 +343,13 @@ def main():
     for seed, side, frames, detail in ((297, 24, 30, 0), (298, 40, 20, 0), (299, 24, 20, 1), (300, 24, 12, 2)):
         r = field(seed, side, frames, Run(built, adopt=False, detail=detail), Run(built, adopt=True, detail=detail))
         report(r, f"a field of {side}x{side} cells, {frames} frames, detail {('Normal', 'High', 'Maximum')[detail]}")
+    # Maximum's shadow distance (detail_grass_shadow_distance's 10^6 m): a reach past the whole tree
+    # is the game's own walk, once (not ours, then the game's again when its patches are too many to key)
+    r = field(304, 24, 8, Run(built, adopt=False, detail=2), Run(built, adopt=True, detail=2), draw_distance=1.0e6)
+    report(r, "a field of 24x24 cells, 8 frames, detail Maximum, the shadow pass's distance 10^6 m")
+    check(r["same_calls"] == r["shadow"] and r["steps"][1][1] <= r["steps"][1][0] * 1.01,
+          f"the shadow pass's every call the game's ({r['same_calls']} of {r['shadow']} cascades), its walk once: "
+          f"{r['steps'][1][1]} instructions against the game's {r['steps'][1][0]}")
     r = field(301, 24, 20, Run(original, adopt=False), Run(built, adopt=True))
     report(r, "the original exe's walk against the build's, Normal")
     r = field(302, 24, 10, Run(built, adopt=False), Run(built, adopt=True, check=True))
