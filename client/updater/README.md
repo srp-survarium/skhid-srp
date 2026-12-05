@@ -275,13 +275,32 @@ one of three (`logic/src/route.rs`, `exe/src/route.rs`, the one owner):
 
 - **Automatic**: PLAY checks the server's own login and lobby/match ports
   and starts the game there when they answer, and through the relay only
-  when the direct route fails its check ("The check" below); the
-  updater's HTTPS asks the site directly, then through the relay's CONNECT
-  service (the way that answered last first).
+  when the direct route fails its check ("The check" below). The update's
+  own check decides the update's route the same way, once a run.
 - **Relay**: PLAY starts the game through the relay, unprobed; HTTPS goes
   through the relay only.
 - **Direct**: never the relay. PLAY probes (a direct route that does not
   answer is told why).
+
+A run has one route (`Shown::route`): the pick, or in Automatic what the
+check found (neither answered: direct), as if the player had picked it.
+Every HTTPS request of the run to the site goes by it (`SiteRoute`, which
+the HTTP layer takes with every request): through the relay's CONNECT
+service (port 8080 of the relay, to the site's own address alone; TLS still
+checks the site's name) or straight, never the other way after a failure.
+In Automatic the first request to the site waits for the check (a few
+seconds; up to some 15 s when the direct route is blocked). Hosts that are
+not the site (Google Drive, Dropbox, archive.org, the patches server) are
+asked straight, in their lists' order. A replay opened from a link decides
+its route the same way when it has to download (`route::decide`).
+
+**Why one route.** Until 2026-12, Automatic asked the site directly and went
+through the relay only when a request failed before its answer. A player
+whose provider cuts flows to the server after some 15-20 KB (2026-12-05,
+Windows region Russia) got every answer's headers directly; the 19.7 MB
+ZIP's body then stalled until WinHTTP's 30 s timeout (error 12002), four
+tries, while the same run's check had found the direct route blocked and
+the relay answering.
 
 Found blocked (the direct route does not answer, the relay does:
 "Blocked on this network"), the choice moves to Automatic by itself,
