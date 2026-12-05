@@ -33,54 +33,70 @@ The owner's of 2026-10-19. Code: `session::v026g::tutorial`; the client's side: 
     medkits, 50 antitoxins and 20 bandages (the owner's of 2026-11-02), 10 Tornado energy
     drinks (`speed_booster` 340; the owner's of 2026-11-08). The kits' pockets take theirs
     from these stacks: the inventory shows 20 bandages, each kit's pocket some of them;
-  - three of its five kit presets (`presets.md`; the owner's of 2026-12-05: "first equipment
-    for new players is lvl15 and second lvl10", "in 3rd profile they should get MP7"), each
-    item new, full condition, one item worn by every kit and preset that wears it (they share
-    the inventory), put on by the lobby's rule (`rules::fill_kit`). Each preset's armour is
-    the Black Market's set of its level (the faction of the BM-10 vest the top players wear),
-    its gloves the strongest of the level that roll aim time, reload speed and recoil
-    (the set's own have recoil built in):
-    - **preset 1**, the kits, active, level 15: the Heavy armored helmet (1009), Armored
-      mask (1010), Heavy armored vest (1011), Backpack for ammo (1006), Heavy armored pants
-      (1012), "Zubr UM-4" gloves (320) and Armored boots (1007), all level 15; four pockets of
-      two: 2 medkits, 2 bandages, 2 antitoxins, a Tornado energy drink (a booster fills a
-      pocket alone); kit 1 the AK-12 (363) with 6.5x39 (369), kit 2 the SVD (63) with
-      7.62x54 7N1 (148), kit 3 the Saiga-12K (2227) with 12x70 buckshot (2205);
-    - **preset 2**, level 10: the Watchman helmet (1100), Protective mask (1816, level 10),
-      Watchman jacket (823), backpack (832) and pants (826), Explorer's gloves (122, level 8)
-      and Watchman boots (1099), the rest level 9; three pockets of three (a medkit's,
-      bandages', antitoxins'); kit 1 the AK-74M (3) with 5.45x39 7N10 (217; not the 7N22 of
-      level 14), kit 2 the Winchester Model 1894 (90) with .30-30 (91), kit 3 the Benelli M4
-      Super 90 (125, level 7) with 12x70 smallshot (22);
-    - **preset 3**, level 15 (the MP7 is 12, the armour 15): kit 1 preset 1's armour and
-      pockets with the H&K MP7 (2220, not the MP7A1) and 4.6x30 (2202); kits 2 and 3 nothing;
-    - rounds: an ammo slot full, as the ammo window fills it, from the kit's bags, a clip a
-      bag;
+  - two of its five kit presets (`presets.md`), each the item of its English name, new, full
+    condition, one item worn by every kit and preset that wears it (they share the
+    inventory), put on by the lobby's rule (`rules::fill_kit`):
+    - **preset 1**, the kits, active, level 15 (the owner's of 2026-12-05: "first equipment
+      for new players is lvl15 and second lvl10", "lvl 15 one is ak12, saiga and mp7"; until
+      then preset 2, the owner's of 2026-11-08: "keeper of the sun + keeper set to all
+      starting players + AK-12 in their second loadout", "e2k1 is ak-12, e2k2 is saiga", a
+      backpack with an artefact slot, light): each kit the "Keeper" helmet (202), "Keeper"
+      mask (200), the Keeper Of The Sun Vest (977) and Pants (978), Keeper's gloves (201) and
+      boots (198), all level 14, the "Wanderer" container (199, level 14, 4 kg: an artefact
+      slot, a pocket and a pocket's unit), and three pockets of two: 2 medkits, a Tornado
+      energy drink (a booster fills a pocket alone; "instead of bandages") and 2 antitoxins;
+      kit 1 the AK-12 (363, not the premium copy) with 150 of 6.5x39 (369), kit 2 the
+      Saiga-12 (2227) with 100 of 12x70 buckshot (2205), kit 3 the H&K MP7 (2220, not the
+      MP7A1) with 250 of 4.6x30 (2202); no plain Keeper vest and pants ("can be removed from
+      inventory");
+    - **preset 2**, kept with the account, put on when the player chooses it, level 10 (until
+      2026-12-05 preset 1, the owner's of 2026-10-24, at levels 7, 5 and 4): its look kept,
+      each piece raised to the highest of its line at level 10 or under (no piece of these
+      lines is of level 10): the Novice's knit cap (1821; the novice line has no higher cap),
+      Amber respirator (43; the Scavengers have no other respirator under 14), the Pathfinder
+      bulletproof vest (scav_torso_7, level 9; was the Survivor's jacket), Novice's backpack
+      (`stk2_novice_026_back`, the owner's of 2026-11-02), Pathfinder pants, gloves and
+      boots (scav_legs_7, scav_gloves_7, eq046_scavenger_boots_7, level 9; were the Chemical
+      protection pants, gloves and boots, level 3); one weapon, in weapon slot 1, raised to
+      the level-10 gun of its kind where there is one: kit 1 the AK-74M (3; was the AK-74N)
+      with 5.45x39 7N10 (217, level 10), kit 2 the Winchester Model 1894 (90; was the
+      Remington 700) with .30-30 (91), kit 3 the MP-153 Baikal (110, kept: no shotgun is of
+      level 10, the highest under it are of 7) with 12x70 smallshot (22); three pockets of
+      two (the backpack's pocket and unit, the pants' pocket): a medkit's, bandages',
+      antitoxins';
+    - rounds: an ammo slot full, as the ammo window fills it, from the kit's bags (the
+      player's 3, +1 from each Keeper of the Sun piece's default 1050, +1 from the Pathfinder
+      vest's), a clip a bag;
     - pockets: a player's one pocket of one unit and what the gear's built-in modifications
       add (armor.tsv); `pocket_units` is a pocket's size, an item gets what such a pocket
       holds of it;
     - carried (`bot_skills::item_weight` and the pieces' carry, the skills not counted):
-      preset 1's kits 30.5, 30.7 and 34.8 kg of 36, preset 2's 23.4, 23.5 and 24.7 of 30,
-      preset 3's 29.9 of 36;
+      preset 1's kits 27.3, 30.5 and 26.5 kg of 33, preset 2's 23.2, 23.5 and 24.5 of 30: none
+      over, so none is relieved;
   - modifications of their own (the reroll's storage), after those an item comes with
-    (items.tsv `start`), at most 3 an item (`MAX_RANK`), each the strongest row of its type
-    (the owner's of 2026-12-05, "all maxed out"): both gloves aim time -8 % (1084), reload
-    speed +15 % (1144) and recoil -10 % (1154) ("their gloves start with aiming speed +
-    reload speed + weapon recoil"); both boots movement while aiming +6 % (1374) ("their
-    boots should also get movement when aiming"); the AK-12, the Saiga-12K and the MP7
-    weight -15 % (2064), recoil -10 % (2084) and aim time -8 % (2074; "MP7 with weight,
-    recoil + aiming speed"); and, as Roulette relieves an overloaded kit (the owner's of
-    2026-12-05: "-15% weight on all items and +3 weight on what supports them, until we
-    fit"), preset 1's armour but the gloves (which hold three) weight -15 % (1064), the vest
-    and the backpack carried weight +3 kg (1124): without them preset 1's kits weighed 34.6,
-    34.8 and 39.0 kg of 30;
+    (items.tsv `start`), at most 3 an item (`MAX_RANK`):
+    - the owner's of 2026-11-08 ("-15% weight and +8 armor"): the Keeper helmet and boots
+      armour +5 (1004, the strongest; +8 until 2026-12-04) and weight -15 % (1064, the
+      strongest weight row); the mask, which rolls no armour: weight -15 % alone; the
+      container weight -15 % and carried weight +3 kg (1124); the Keeper of the Sun pieces
+      come with experience +20 % (1240) and reputation +50 % (1280), so only armour +5
+      (1004) is added; the AK-12 and the Saiga-12 weight -15 % (2064), recoil -10 % (2084)
+      and aim time -8 % (2074); the respirator 1183;
+    - the owner's of 2026-12-05, each the strongest row of its type ("all maxed out"): the
+      gloves aim time -8 % (1084), reload speed +15 % (1144) and recoil -10 % (1154) ("their
+      gloves start with aiming speed + reload speed + weapon recoil"): the Keeper's gloves
+      all three, in place of their armour +5 and weight -15 % (three at most); the
+      Pathfinder gloves reload and recoil, not aim time, which they have built in (-7 %) and
+      so do not roll; the boots movement while aiming +6 % (1374) ("their boots should also
+      get movement when aiming"), both pairs; the MP7 weight -15 % (2064), recoil -10 %
+      (2084) and aim time -8 % (2074) ("MP7 with weight, recoil + aiming speed");
   - autobuy on (`premium.md` §3).
 - **The kits' levels** (`match_making_level`, the highest item's; an ammo's counts too):
-  preset 1's 15, 15 and 15; preset 2's 10, 10 and 10; preset 3's 15. A new account's
-  equipment level (`matchmaking::gear_level`, the active preset's) is 15 from its first
-  sign-in: Player vs Bots gives it the bots of level 13 to 15 (it gave those of 9 to 10 at
-  the old preset 1's 7), and a match it plays in is of equipment level 15 (the highest of
-  its players', `rooms.rs`).
+  preset 1's 15 (the AK-12), 14 and 14 (the Keeper set, the Saiga and the MP7 are 12);
+  preset 2's 10, 10 and 9. A new account's equipment level (`matchmaking::gear_level`, the
+  active preset's highest kit) is 15 from its first sign-in (it was 7): Player vs Bots
+  gives it the bots of level 13 to 15, and a match it plays in is of equipment level 15
+  (the highest of its players', `rooms.rs`).
 - **srp refuses to start**, and `srp-check-game-data` refuses the release's data
   (`game_data::init`, `survarium::v026g::new_account`, naming each), on data without the
   table or a key of it (preset 1 and every preset's `pocket_units`), with a
