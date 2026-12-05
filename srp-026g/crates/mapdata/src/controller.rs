@@ -210,37 +210,47 @@ pub mod query_bound {
 
     use crate::math::Vec3;
 
+    /// A memo job's box: the world it reads ([`super::Collision::id`]) and its area there, x0, z0, x1, z1 of the map frame. Other
+    /// worlds a job's code queries (a private flat floor's, say: `motion::flights::walk_up_length`) are not the map's and are not
+    /// bounded.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    pub struct WorldBox {
+        pub world: u64,
+        pub area: [f32; 4],
+    }
+
     thread_local! {
-        /// This thread's job's box: x0, z0, x1, z1 of the map frame.
-        static BOUND: Cell<Option<[f32; 4]>> = const { Cell::new(None) };
+        /// This thread's job's box.
+        static BOUND: Cell<Option<WorldBox>> = const { Cell::new(None) };
         /// The first query of this thread's job that went out of its box: x0, z0, x1, z1.
         static OUT: Cell<Option<[f32; 4]>> = const { Cell::new(None) };
     }
 
     /// Puts the thread's box back however `within`'s job ends.
-    struct Held(Option<[f32; 4]>);
+    struct Held(Option<WorldBox>);
 
     impl Drop for Held {
         fn drop(&mut self) {
-            std::thread::LocalKey::<Cell<Option<[f32; 4]>>>::set(&BOUND, self.0);
+            std::thread::LocalKey::<Cell<Option<WorldBox>>>::set(&BOUND, self.0);
         }
     }
 
     /// `job` with the world's queries on this thread bounded by `bound` (none: unbounded), and the box of its first query out of
     /// it (none: every query stayed in).
-    pub fn within<R>(bound: Option<[f32; 4]>, job: impl FnOnce() -> R) -> (R, Option<[f32; 4]>) {
+    pub fn within<R>(bound: Option<WorldBox>, job: impl FnOnce() -> R) -> (R, Option<[f32; 4]>) {
         let Some(bound) = bound else { return (job(), None) };
-        let _held = Held(std::thread::LocalKey::<Cell<Option<[f32; 4]>>>::replace(&BOUND, Some(bound)));
+        let _held = Held(std::thread::LocalKey::<Cell<Option<WorldBox>>>::replace(&BOUND, Some(bound)));
         std::thread::LocalKey::<Cell<Option<[f32; 4]>>>::set(&OUT, None);
         let out = job();
         (out, std::thread::LocalKey::<Cell<Option<[f32; 4]>>>::replace(&OUT, None))
     }
 
-    /// A query of the world over the box `lo..hi` (the map frame): out of the thread's job's box, the job is marked with it (the
-    /// first; with `SRP_MEMO_BOUND_TRACE` set, its stack is printed).
+    /// A query of the world `world` ([`super::Collision::id`]) over the box `lo..hi` (the map frame): of the thread's job's world
+    /// and out of its box, the job is marked with it (the first; with `SRP_MEMO_BOUND_TRACE` set, its stack is printed).
     #[inline]
-    pub(crate) fn check(lo: Vec3, hi: Vec3) {
-        if let Some(b) = std::thread::LocalKey::<Cell<Option<[f32; 4]>>>::get(&BOUND)
+    pub(crate) fn check(world: u64, lo: Vec3, hi: Vec3) {
+        if let Some(WorldBox { world: bounded, area: b }) = std::thread::LocalKey::<Cell<Option<WorldBox>>>::get(&BOUND)
+            && bounded == world
             && (lo.x < b[0] || lo.z < b[1] || hi.x > b[2] || hi.z > b[3])
             && std::thread::LocalKey::<Cell<Option<[f32; 4]>>>::get(&OUT).is_none()
         {
@@ -922,7 +932,7 @@ impl Collision {
 
     /// Calls `each` with the index of every face whose box meets the box `qlo..qhi`.
     pub fn faces_in(&self, qlo: Vec3, qhi: Vec3, each: impl FnMut(usize)) {
-        query_bound::check(qlo, qhi);
+        query_bound::check(self.id, qlo, qhi);
         self.faces_in_unbounded(qlo, qhi, each);
     }
 
@@ -1032,7 +1042,7 @@ impl Collision {
         let caster = match &self.sweeps {
             Sweeps::Faces(caster) => *caster,
             Sweeps::Solids(solids) => {
-                solids.sweep_within(shape, way, &mut each);
+                solids.sweep_within(self.id, shape, way, &mut each);
                 ties.flush();
                 return;
             }
@@ -1067,7 +1077,7 @@ impl Collision {
     /// [`Self::build_exe`] world) that is done here, by the exe's own arithmetic ([`exe_ray`]). Without one (the placed
     /// triangles know no objects) the ray meets the nearest placed face of any object ([`Self::ray`]).
     pub fn look_ray(&self, object: Option<SolidId>, a: Vec3, b: Vec3) -> Option<Vec3> {
-        query_bound::check(a.min(b), a.max(b));
+        query_bound::check(self.id, a.min(b), a.max(b));
         match (&self.sweeps, object) {
             (Sweeps::Solids(solids), Some(SolidId(id))) => solids.look_ray(id, a, b),
             _ => self.ray(a, b).map(|(_, normal)| normal),

@@ -772,7 +772,7 @@ impl Solids {
     /// keeps so far; [`Bound::ALL`] for every one), and the later casts give up there ([`exe_cast::cast_triangle_within`]):
     /// the contacts at or under the bound are the full sweep's, in its order (inside one mesh, its triangles last-offered
     /// first); none over it is handed on, nor one at a kept 0 that could not replace the kept one ([`Bound::may_matter`]).
-    pub(super) fn sweep_within(&self, shape: Shape, way: Way, mut each: impl FnMut(Contact) -> Bound) {
+    pub(super) fn sweep_within(&self, world: u64, shape: Shape, way: Way, mut each: impl FnMut(Contact) -> Bound) {
         let mut bound = Bound::ALL;
         let by = way.by(shape);
         let mut cast = exe_cast_of(shape, by);
@@ -785,7 +785,7 @@ impl Solids {
         let pad = Vec3::new(BULLET_TOLERANCE_M, BULLET_TOLERANCE_M, BULLET_TOLERANCE_M);
         let (lo, hi) = (lo0.min(lo1) - pad, hi0.max(hi1) + pad);
         // [incremental grids] A memo job's queries stay in its window's box.
-        super::query_bound::check(lo, hi);
+        super::query_bound::check(world, lo, hi);
         let swept: Box3 = ([lo.x, lo.y, -hi.z], [hi.x, hi.y, -lo.z]);
         let near = grown(&swept, CLEAR_M);
         // [lip tris] The swept volume itself, for the triangles inside the grown box.

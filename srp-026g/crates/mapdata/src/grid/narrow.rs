@@ -972,7 +972,7 @@ pub(super) struct PressScanItem {
 
 /// [incremental grids] A job's box: its window's.
 impl super::memo::Placed for PressScanItem {
-    fn bound(&self) -> Option<[f32; 4]> {
+    fn bound(&self) -> Option<crate::controller::query_bound::WorldBox> {
         self.window.bound
     }
 }
@@ -1046,7 +1046,7 @@ pub(super) struct PressFastItem {
 
 /// [incremental grids] A job's box: its window's.
 impl super::memo::Placed for PressFastItem {
-    fn bound(&self) -> Option<[f32; 4]> {
+    fn bound(&self) -> Option<crate::controller::query_bound::WorldBox> {
         self.window.bound
     }
 }
@@ -1331,7 +1331,7 @@ pub(super) struct WindowLeadsItem {
 
 /// [incremental grids] A job's box: its window's.
 impl super::memo::Placed for WindowLeadsItem {
-    fn bound(&self) -> Option<[f32; 4]> {
+    fn bound(&self) -> Option<crate::controller::query_bound::WorldBox> {
         self.window.bound
     }
 }
