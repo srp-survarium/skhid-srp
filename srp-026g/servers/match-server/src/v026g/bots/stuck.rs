@@ -2798,7 +2798,7 @@ mod tests {
         let world = field_with_solids(&solids, |_| {});
         assert!(!hop_lands(&world.grid, feet, west), "off the edge under a deck");
         // A ledge 0.8 m up right beside the feet over a 3 m gap (batt-m6-s3): not got up from rest.
-        let mut solids = floor(30.0, 0.0, 31.2, 40.0, 3.0);
+        let mut solids = floor(30.0, 0.0, 31.2, 40.0, 3.0).to_vec();
         solids.extend(floor(31.35, 0.0, 40.0, 40.0, 3.8));
         solids.extend(floor(20.0, 0.0, 40.0, 40.0, 0.0));
         let world = field_with_solids(&solids, |_| {});
