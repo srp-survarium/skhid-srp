@@ -16,8 +16,8 @@
 //! the check's lines ([`super::controlled::STARTS`]), from the same put, in the walk's own ticks with its spare ticks. Where two
 //! lines climb it, it stays as it was. Else (held):
 //! - where a press lands on its top ([`super::WalkGrid::best_press`] over the gap leads, as the low risers' pass flies a riser's
-//!   press, each flight landing only when it ends on the ground on a floor of the top's level with the feet no more than
-//!   [`ON_TOP_M`] under the top: [`super::WalkGrid::crouch_on_top`]), the press itself among them and no knife edge
+//!   press, each flight landing only when it ends on the ground standing on a floor of the top's level, the feet no more than
+//!   [`ON_TOP_M`] under the top or over that floor: [`super::WalkGrid::crouch_on_top`]), the press itself among them and no knife edge
 //!   ([`crouch_press_holds`]), it leaves the crouch-only table and is a riser with that press (the motor's riser gait jumps it),
 //!   as a human climbs it;
 //! - else it stays crouch-only and is marked ([`super::WalkGrid::walk_marked`]): a route prices it as a link no press makes and
@@ -62,7 +62,16 @@ pub(super) fn crouch_press_holds(share: super::gap::Share) -> bool {
     share.mask().is_some_and(|m| m.lands(0) && !m.knife_edge())
 }
 
-/// Whether a crouch-only link rising `rise` m is a riser the pass walks again (over the low risers' bound).
+/// Whether a flight's end stands on the top: the feet `over_floor` m from standing on the floor under them
+/// ([`super::WalkGrid::stand_gap`]) no more than [`ON_TOP_M`], that floor `floor_dy` m from the top's height within the risers'
+/// band ([`super::rim::LAND_HEIGHT_M`], one top), and the feet no more than [`ON_TOP_M`] under the top (`feet_dy`). A body held
+/// on a lip the grid has no floor for (its feet 0.14-0.24 m over the floor under them) is on no top: the press chooser took 9 such
+/// perches as landings on round 3 of this pass, and the feed tool's flight of one stored press slides back off it, 0.198 m under
+/// the top in the exe (level_02 day 4, 463521 -> 462143).
+pub(super) fn stands_on_top(feet_dy: f32, over_floor: f32, floor_dy: f32) -> bool {
+    feet_dy >= -ON_TOP_M && over_floor <= ON_TOP_M && floor_dy.abs() <= super::rim::LAND_HEIGHT_M
+}
+
 /// The risers' table with the presses this pass taught: each replaces the link's entry already there. The risers' flight
 /// ([`super::WalkGrid::fly_risers`]) puts one in for every Walk link rising [`super::Body::walked_step`] or more, crouch-only
 /// ones too (the grid drops those while they stay crouch-only); kept, it would ship that flight's press (its 0.2 m landing band
@@ -74,6 +83,7 @@ pub(super) fn teach_risers(riser: &mut Vec<(u32, u32, super::rim::Riser)>, mut t
     riser.sort_by_key(|&(a, b, _)| (a, b));
 }
 
+/// Whether a crouch-only link rising `rise` m is a riser the pass walks again (over the low risers' bound).
 pub(super) fn crouch_riser(rise: f32) -> bool {
     rise > super::walk_gait::RISE_M
 }
@@ -168,15 +178,17 @@ impl super::WalkGrid {
         p.made.first().filter(|m| m.to == b && crouch_press_holds(m.share)).map(|m| super::rim::Riser::Pressed { press: m.press, share: m.share })
     }
 
-    /// Whether a flight's `steps` end on the top `b`: on the ground for its last two steps, the feet no more than [`ON_TOP_M`]
-    /// under `b`'s height, over a floor of `b`'s level ([`Self::floor_under`], within [`super::rim::LAND_HEIGHT_M`]).
+    /// Whether a flight's `steps` end on the top `b`: on the ground for its last two steps, standing on the floor under the feet
+    /// ([`Self::floor_under`]) and that floor of `b`'s level ([`stands_on_top`]).
     fn crouch_on_top(&self, steps: &[crate::controller::jump::FlightStep], b: u32) -> Option<u32> {
         let [.., before, last] = steps else { return None };
-        let level = self.height[b as usize];
-        if !(before.on_ground && last.on_ground) || last.feet.y < level - ON_TOP_M {
+        if !(before.on_ground && last.on_ground) {
             return None;
         }
-        self.floor_under(last.feet).filter(|&g| (self.height[g as usize] - level).abs() <= super::rim::LAND_HEIGHT_M).map(|_| b)
+        let level = self.height[b as usize];
+        self.floor_under(last.feet)
+            .filter(|&g| stands_on_top(last.feet.y - level, self.stand_gap(g, last.feet.y), self.height[g as usize] - level))
+            .map(|_| b)
     }
 }
 
@@ -198,6 +210,18 @@ mod tests {
         assert!(!crouch_press_holds(share(0b1_1110)), "the press itself does not land");
         assert!(!crouch_press_holds(share(0b1_1111)), "a knife edge: no side or turn lands");
         assert!(!crouch_press_holds(Share::UNFLOWN));
+    }
+
+    /// A flight's end is on the top only standing on a floor of the top's level: not held under the edge, not perched on a lip
+    /// over the floor under it (the perch the press chooser took on level_02 day 4, 463521 -> 462143: the feet 0.171 m over the
+    /// floor), not on another level's floor.
+    #[test]
+    fn a_perch_over_the_floor_is_no_landing() {
+        assert!(stands_on_top(0.0, 0.0, 0.0));
+        assert!(stands_on_top(-0.04, 0.0, -0.04), "a sloped top a little under the link's floor");
+        assert!(!stands_on_top(0.171, 0.171, 0.0), "a perch over the top's floor");
+        assert!(!stands_on_top(-0.15, 0.0, -0.15), "held under the edge");
+        assert!(!stands_on_top(0.56, 0.0, 0.56), "on the floor of another level");
     }
 
     /// A taught press replaces the entry the risers' flight already put in for a riser of a walked step or more: the table
