@@ -7,7 +7,8 @@
 //! - Nothing leaves the cache unchecked: a file's bytes must match its claim (sha256 and size, `<path>.sha256`), a built
 //!   file's header its name (kind, format version, key), a release file's bytes the sha256 its name says. The consumer's own
 //!   read (the map store) then checks it as it checks a file it wrote.
-//! - A tier that fails (a store out of reach, a refused file) is reported and passed over: a cache never fails a build.
+//! - A tier that fails (a store out of reach, a refused file) is reported and passed over: a cache never fails a build. An
+//!   ssh host out of reach is not called again in the same run.
 
 #![forbid(unsafe_code)]
 
@@ -59,7 +60,7 @@ pub trait Backend: Send + Sync {
 }
 
 /// Whose a tier is: this machine's own (always written: fetched files are copied into it, built ones stored), or shared with
-/// other machines (written only with [`PUSH_ENV`] on: only trusted builders hold its write key).
+/// other machines (written only with [`PUSH_ENV`] on: by trusted builders).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
     Own,
@@ -76,7 +77,8 @@ pub struct Tier {
 /// `s3:<endpoint>/<bucket>` (an S3-compatible store). `on` is the usual setting: [`DEFAULT_OWN`] under the home folder, then
 /// the default ssh store.
 pub const CACHE_ENV: &str = "SRP_MAP_CACHE";
-/// `on`: built files are stored in the shared tiers too (a trusted builder's).
+/// `on` (or `1`): built files are stored in the shared tiers too (a trusted builder's); `off`, `0` or unset: they are only
+/// read. Any other value is an error, which stops the run.
 pub const PUSH_ENV: &str = "SRP_MAP_CACHE_PUSH";
 /// This machine's folder `SRP_MAP_CACHE=on` names, under `$HOME`.
 pub const DEFAULT_OWN: &str = ".cache/srp-map-cache";
@@ -176,11 +178,26 @@ pub fn check_path(path: &str) -> Result<(), String> {
     if fine { Ok(()) } else { Err(format!("{path:?}: not a cache path")) }
 }
 
+/// The path the cache keeps the built file `name` (as the server's built folder names it) under: a grid by its name (its key
+/// holds its builder's source digest, `SRC_GRID`); a sight tree by its name and `sight_src`, the 16-digit name of the
+/// source digest of the sight builder that made it (`SRC_SIGHT`: its key holds only `SIGHT_ALGO`, which an edit of the
+/// builder may leave as it was). So a new sight builder never meets an old builder's file under its name: it fetches its
+/// own, or builds and stores it.
+pub fn built_path(name: &str, sight_src: &str) -> Result<String, String> {
+    let path = match name.strip_prefix("sight-").and_then(|n| n.strip_suffix(".bin")) {
+        Some(key) => format!("built/sight-{key}-{sight_src}.bin"),
+        None => format!("built/{name}"),
+    };
+    Kind::of(&path)?;
+    Ok(path)
+}
+
 /// What a cached object is, from its path: what its bytes must show. The only paths a tier takes: anything else (a tactics
 /// file, a memo segment, a folder of its own) is refused before it is stored or read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Kind {
-    /// A built grid or sight tree (`built/grid-<key>.bin`, `built/sight-<key>.bin`): its header's magic and key.
+    /// A built grid or sight tree (`built/grid-<key>.bin`, `built/sight-<key>-<sight_src>.bin`, [`built_path`]): its header's
+    /// magic and key.
     Built { magic: &'static [u8; 8], key: u64 },
     /// A release's file by its bytes (`release/<sha256>.bin`, [`release`]): any built file, tactics too.
     Release { sha256: String },
@@ -199,13 +216,17 @@ impl Kind {
                 let stem = name.strip_suffix(".bin").ok_or_else(|| format!("{path}: not a .bin"))?;
                 let (magic, key) = if let Some(key) = stem.strip_prefix("grid-") {
                     (mapdata::built::GRID_MAGIC, key)
-                } else if let Some(key) = stem.strip_prefix("sight-") {
+                } else if let Some(rest) = stem.strip_prefix("sight-") {
+                    let (key, src) = rest.split_once('-').ok_or_else(|| format!("{path}: not sight-<key>-<sight_src>.bin"))?;
+                    if !is_hex(src, 16) {
+                        return Err(format!("{path}: no 16-digit sight_src after its key"));
+                    }
                     (mapdata::built::SIGHT_MAGIC, key)
                 } else {
                     return Err(format!("{path}: not a grid or sight tree (tactics are not shared)"));
                 };
                 let key = Some(key)
-                    .filter(|k| k.len() == 16 && k.bytes().all(|b| b.is_ascii_hexdigit()))
+                    .filter(|k| is_hex(k, 16))
                     .and_then(|k| u64::from_str_radix(k, 16).ok())
                     .ok_or_else(|| format!("{path}: no 16-digit key after its kind"))?;
                 Ok(Kind::Built { magic, key })
@@ -368,9 +389,9 @@ impl MapCache {
             tiers.push(tier);
         }
         let push = match var(PUSH_ENV).as_deref().map(str::trim) {
-            None | Some("" | "off") => false,
-            Some("on") => true,
-            Some(other) => return Err(format!("{PUSH_ENV}={other}: on or off")),
+            None | Some("" | "off" | "0") => false,
+            Some("on" | "1") => true,
+            Some(other) => return Err(format!("{PUSH_ENV}={other}: on (1) or off (0)")),
         };
         let writer = var(WRITER_ENV).filter(|w| !w.is_empty()).unwrap_or_else(host_name);
         Ok(Some(Self::new(tiers, push, &writer)))
@@ -403,15 +424,9 @@ impl MapCache {
         self.uses.lock().unwrap_or_else(|p| p.into_inner()).insert(path.to_owned());
     }
 
-    /// The claimed file `path` (`built/<name>`, `release/<sha256>.bin`) from the first tier that has it whole and checked, written to
-    /// `dest` (a name of its own beside it, renamed in) and copied into the earlier tiers this machine writes.
+    /// The claimed file `path` ([`built_path`], `release/<sha256>.bin`) from the first tier that has it whole and checked,
+    /// written to `dest` (a name of its own beside it, renamed in) and copied into the earlier tiers this machine writes.
     pub fn fetch(&self, path: &str, dest: &Path) -> Result<Fetched, String> {
-        self.fetch_with(path, dest, &[])
-    }
-
-    /// [`Self::fetch`], taking only a file whose claim has every note of `require` (`sight_src=<digest>`: made by this
-    /// binary's sight builder). A claim without them is another build's file under this name: passed over, kept.
-    pub fn fetch_with(&self, path: &str, dest: &Path, require: &[(&str, &str)]) -> Result<Fetched, String> {
         /// Why a tier gave no file: its copy is bad (its bytes are not its claim's, or not what the name says), or the tier
         /// or this machine failed (out of reach, a copy cut short, a store's write under way).
         enum NoFile {
@@ -430,13 +445,6 @@ impl MapCache {
                 }
                 let text = std::fs::read_to_string(&claim_file).map_err(|e| NoFile::Failed(e.to_string()))?;
                 let claim = Claim::parse(&text).map_err(NoFile::Bad)?;
-                if let Some((key, value)) = require.iter().find(|(k, v)| !claim.notes.iter().any(|(ck, cv)| ck == k && cv == v)) {
-                    eprintln!(
-                        "map cache: {path} in {} passed over: made with another {key} than this build's {value}",
-                        tier.backend.describe()
-                    );
-                    return Ok(None);
-                }
                 // A store writes the claim first: a claim whose file is not there yet is a write under way.
                 if !tier.backend.get(path, &part).map_err(NoFile::Failed)? {
                     return Err(NoFile::Failed("claimed, but the file is not there (yet)".into()));

@@ -95,9 +95,15 @@ impl MapCache {
         report
     }
 
-    /// Stores the release's list `text` as `release/lists/<now>-<16 hex of its sha256>.tsv` in the tiers this machine writes
-    /// that do not hold it yet (under any time). Each tier's outcome.
+    /// Stores the release's list `text` as `release/lists/<now>-<16 hex of its sha256>.tsv` in the tiers this machine writes,
+    /// unless it is a tier's newest list already. A list released again (a release whose bot data did not change) is stored
+    /// again under the new time, so it counts among the newest ([`newest_lists`]). Each tier's outcome.
     pub fn put_release_list(&self, text: &str) -> Result<Vec<Stored>, String> {
+        self.put_release_list_at(text, crate::now_s())
+    }
+
+    /// [`Self::put_release_list`] at `now` (Unix seconds).
+    pub(crate) fn put_release_list_at(&self, text: &str, now: u64) -> Result<Vec<Stored>, String> {
         if release_files(text)?.is_empty() {
             return Err("a release list with no mapdata/built/ rows".into());
         }
@@ -105,14 +111,20 @@ impl MapCache {
         let result = (|| {
             std::fs::write(&file, text).map_err(|e| format!("{}: {e}", file.display()))?;
             let sha16 = crate::sha256_file(&file)?.0[..16].to_owned();
-            let path = format!("{LISTS}{}-{sha16}.tsv", crate::stamp_of(crate::now_s()));
+            let path = format!("{LISTS}{}-{sha16}.tsv", crate::stamp_of(now));
             crate::Kind::of(&path)?.check(&file)?;
             let claim = self.claim(&file, &[])?;
             let mut outcomes = Vec::new();
             for tier in self.tiers().iter().filter(|t| self.writes(t)) {
                 outcomes.push(match tier.backend.list(LISTS) {
-                    Ok(listed) if listed.iter().any(|l| l.path.ends_with(&format!("-{sha16}.tsv"))) => Stored::Had,
-                    Ok(_) => self.store_in(tier, &path, &file, &claim),
+                    Ok(listed) => {
+                        let newest = listed.iter().map(|l| l.path.as_str()).filter(|p| is_list(p)).max();
+                        if newest.is_some_and(|p| p.ends_with(&format!("-{sha16}.tsv"))) {
+                            Stored::Had
+                        } else {
+                            self.store_in(tier, &path, &file, &claim)
+                        }
+                    }
                     Err(why) => Stored::Failed(why),
                 });
             }
@@ -149,15 +161,18 @@ impl MapCache {
     }
 }
 
-/// The `count` newest release lists of a tier (their paths and texts), newest first.
+/// Whether `path` is a release list's ([`LISTS`]).
+fn is_list(path: &str) -> bool {
+    matches!(crate::Kind::of(path), Ok(crate::Kind::ReleaseList { .. }))
+}
+
+/// The `count` newest releases' lists of a tier (their paths and texts), newest first: a list stored more than once (released
+/// again) counts once, at its newest time.
 pub fn newest_lists(backend: &dyn Backend, count: usize) -> Result<Vec<(String, String)>, String> {
-    let mut listed: Vec<String> = backend
-        .list(LISTS)?
-        .into_iter()
-        .map(|l| l.path)
-        .filter(|p| matches!(crate::Kind::of(p), Ok(crate::Kind::ReleaseList { .. })))
-        .collect();
+    let mut listed: Vec<String> = backend.list(LISTS)?.into_iter().map(|l| l.path).filter(|p| is_list(p)).collect();
     listed.sort_by(|a, b| b.cmp(a));
+    let mut seen = std::collections::BTreeSet::new();
+    listed.retain(|p| seen.insert(p.rsplit('-').next().unwrap_or(p).to_owned()));
     let scratch = crate::own_name(&std::env::temp_dir(), "list", "newest.tsv");
     let mut out = Vec::new();
     for path in listed.into_iter().take(count) {

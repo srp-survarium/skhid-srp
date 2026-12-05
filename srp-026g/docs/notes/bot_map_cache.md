@@ -30,8 +30,9 @@ The client is the system's OpenSSH (`ssh`), not a Rust SSH stack:
 - The user's own config and agent supply the key, user name, port and host key. Nothing secret is in the repository, the
   environment or a log.
 - `BatchMode=yes`: ssh never asks; a missing key or an unknown host key is an error.
-- A 20 s connect limit, and keep-alives that end a dead connection in about a minute. A host out of reach is a miss, not
-  a run that waits.
+- A 20 s connect limit, and keep-alives that end a dead connection in about a minute. A host out of reach (ssh's own
+  failure: no connection, a refused key) is not called again in that run: every later call fails at once, so a build
+  without the host loses one connect timeout and builds what it would have fetched.
 
 `srp-map-cache probe` is the first check of a new folder:
 - ssh reaches the folder;
@@ -50,7 +51,9 @@ The unit tests run the same scripts against a stand-in ssh that runs them in a t
 Paths in the store (the same under a local folder):
 
 ```text
-built/<grid|sight>-<key>.bin                    a built file, as srp-build-maps writes it
+built/grid-<key>.bin                            a built grid, as srp-build-maps names it
+built/sight-<key>-<sight_src>.bin               a built sight tree (sight-<key>.bin in srp-build-maps' folder), and the
+                                                16-digit name of its sight builder's source digest (SRC_SIGHT)
 built/<name>.sha256                             its claim: sha256, size, and who made it how (below)
 release/<sha256>.bin + .sha256                  a release's built file (tactics too) by its bytes, as bot-data.tsv lists it
 release/lists/<yyyymmddThhmmssZ>-<sha16>.tsv    a release's bot-data.tsv, stored with its files; newest last by name
@@ -63,8 +66,10 @@ Any other path (tactics under `built/`, the bench's files, memo segments) is ref
   was asked for, builds only the missing ones, then uploads what it built.
 - What a name says of the code that made it decides what is shared:
   - A grid's key holds the grid builder's source digest (`SRC_GRID`), so a grid is fetched by its name.
-  - A sight tree's key holds only `SIGHT_ALGO`, which an edit of the builder may leave as it was. A sight tree is taken
-    only from a claim made by this binary's sight builder (`sight_src` = `SRC_SIGHT`).
+  - A sight tree's key holds only `SIGHT_ALGO`, which an edit of the builder may leave as it was. So the store keeps it
+    under its key and its builder's source (`SRC_SIGHT`). A build fetches only its own sight builder's trees; one made
+    after an edit of the sight builder builds them once, stores them under its own names beside the old ones, and the
+    next build of that binary fetches them. The old ones go by eviction.
   - Tactics' keys hold `TACTICS_ALGO` and the grid's key, but no digest of the tactics code. They are always built
     (seconds a map), and reach the store only inside a release (`release/`).
   
@@ -98,6 +103,9 @@ inputs, not its output. So:
 
 - **Who may write.** Only trusted builders (the release PC, the bench PC) upload, with `SRP_MAP_CACHE_PUSH=on`; without
   it nothing is uploaded at all. A machine that cannot write to the host's folder fills only its own local folder.
+  When more than one login writes the folder, they share its group: the folder is group-owned with mode 2775 (new
+  folders inherit the group), and a store makes its folders group-writable (`umask 002`). Stored files are read-only to
+  all; any writer can delete them (gc), no one can change them.
 - **What may be written.** `srp-build-maps` stores only what it built in full and read back (its restart check). Each
   claim records `made=full`, the builder's `SRC_GRID` and `SRC_SIGHT`, the writer and the time.
 - **Detection.**
@@ -117,14 +125,22 @@ inputs, not its output. So:
 The folder's budget is 10 GB (`gc --budget-gb`), which leaves room for the work between two releases.
 
 What `gc` keeps:
-1. The files of the 2 newest release lists in the store (`--keep-releases`; `--keep-release <bot-data.tsv>` adds a
-   list), both `built/<name>` and `release/<sha256>.bin`, and the lists themselves.
+1. The files of the 2 newest releases' lists in the store (`--keep-releases`; `--keep-release <bot-data.tsv>` adds a
+   list), and the lists themselves. A release's files are its `release/<sha256>.bin`, its grids' `built/grid-<key>.bin`,
+   and of its sight trees' `built/sight-<key>-*.bin` those whose claim has the list's sha256 (any sight builder's copy of
+   those bytes). A list released again (`put-release` of bot data that did not change) is stored again under the new
+   time, so it stays among the newest; a list stored twice counts as one release.
 2. Then by newest use, while the budget holds. Optionally, only what was used within `--max-age-days`.
 
 The first unit over the budget goes, and every unit used before it: nothing older outlives something newer.
 
-"Use" is the object's time on the host, and a read touches it (as a local folder's fetch does), plus the `uses/` lists
-that builds write.
+Only the cache's own objects are units: the paths of section 2 and their claims. Anything else in the folder (the probe's
+empty folder, a file someone put there) is never deleted.
+
+"Use" is the time an object was stored, plus the `uses/` lists that writers' runs store (every file a run fetched or
+stored). A read on the host records nothing there: the reader may not own the file, and stored files are read-only. A
+local folder's fetch also touches its copy. A machine that does not upload (no `SRP_MAP_CACHE_PUSH`) leaves no use list
+on the host, so its reads do not keep files there.
 
 `srp-map-cache gc` prints the plan; `--delete` carries it out. It deletes in one remote `rm` per 200 files (files before
 their claims), under `nice` and `ionice` like every other call. Run it after `put-release`.
@@ -147,13 +163,21 @@ Settings (environment, read by `srp-build-maps` and `srp-map-cache`):
 
 ```text
 SRP_MAP_CACHE=on                                 ~/.cache/srp-map-cache, then ssh:srp-map-cache:/srv/srp-map-cache
-SRP_MAP_CACHE=dir:<folder>,ssh:<host>:<folder>   the same, spelled out (also share:<folder>, s3:<endpoint>/<bucket>)
-SRP_MAP_CACHE_PUSH=on                            (writers only)
+                                                 (needs HOME; without it the run stops with an error)
+SRP_MAP_CACHE=dir:<folder>,ssh:<host>:<folder>   the same, spelled out (also share:<folder>, s3:<endpoint>/<bucket>);
+                                                 an ssh folder is absolute and below /
+SRP_MAP_CACHE_PUSH=on                            upload too (writers only): on or 1; off, 0 or unset reads only;
+                                                 any other value stops the run with an error
 SRP_MAP_CACHE_WRITER=<name in claims and use lists>   (default: the host name)
 SRP_MAP_CACHE_SSH=<ssh program>                  (default: ssh)
+SRP_MAP_CACHE_S3_KEYS=<file>                     s3: tiers only: a file holding <key id>:<secret> (handed to curl on
+                                                 its standard input); unset, the bucket is read anonymously
+SRP_MAP_CACHE_S3_REGION=<region>                 s3: tiers only: the signing region (default auto, as R2 wants)
+SRP_MAP_CACHE_CURL=<curl program>                s3: tiers only: a curl with --aws-sigv4 (default: curl)
 ```
 
-Unset, nothing is read or written: a build runs as before.
+Unset, nothing is read or written and no server is contacted: a build runs as before. A malformed setting (an unknown
+tier, a bad `SRP_MAP_CACHE_PUSH`, `on` without `HOME`) stops the run before anything is built.
 
 Tiers are read in order. A hit in a later tier is copied into the earlier ones, so a PC's folder fills from the host.
 
@@ -171,6 +195,7 @@ Tiers are read in order. A hit in a later tier is copied into the earlier ones, 
   taken only with the list's sha256 and size, and fails naming what is missing. The committed list is what is trusted; no
   game data or `.mapdata` files are needed.
 - **First setup on the host** (the host's operator, once):
-  1. Create the folder with `built/`, `release/lists/` and `uses/`, mode 0755, writable for the writers' login.
+  1. Create the folder with `built/`, `release/lists/` and `uses/`, writable for the writers' login; for more than one
+     writing login, group-owned by their group with mode 2775 (section 3).
   2. From a writer, run `SRP_MAP_CACHE=ssh SRP_MAP_CACHE_PUSH=on srp-map-cache probe`. Its store makes an empty
      `probe/` folder, which stays.

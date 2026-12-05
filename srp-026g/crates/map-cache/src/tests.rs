@@ -41,7 +41,8 @@ fn a_built_file_must_hold_the_kind_and_key_its_name_says() {
     built_file(&file, mapdata::built::GRID_MAGIC, KEY, b"body");
     Kind::of(GRID).unwrap().check(&file).unwrap();
     assert!(Kind::of("built/grid-0123456789abcdee.bin").unwrap().check(&file).unwrap_err().contains("built for key"));
-    assert!(Kind::of("built/sight-0123456789abcdef.bin").unwrap().check(&file).unwrap_err().contains("another kind"));
+    let sight = "built/sight-0123456789abcdef-00000000000000aa.bin";
+    assert!(Kind::of(sight).unwrap().check(&file).unwrap_err().contains("another kind"));
     std::fs::write(&file, b"SRPGRID\0").unwrap();
     assert!(Kind::of(GRID).unwrap().check(&file).is_err());
     let _ = std::fs::remove_dir_all(dir);
@@ -137,20 +138,18 @@ fn a_damaged_file_is_refused_and_the_next_tier_is_read() {
     }
 }
 
+/// A grid is kept by its name; a sight tree by its name and its sight builder's source, so two sight builders' trees of one
+/// key never share a name.
 #[test]
-fn a_claim_without_the_required_notes_is_passed_over_and_kept() {
-    let (a, work) = (temp_dir("a"), temp_dir("work"));
-    let file = work.join("grid.bin");
-    built_file(&file, mapdata::built::GRID_MAGIC, KEY, b"g");
-    let cache = MapCache::new(vec![own(&a)], false, "pc");
-    cache.store(GRID, &file, &[("sight_src", "aaaa")]).unwrap();
-    let dest = work.join("dest.bin");
-    assert_eq!(cache.fetch_with(GRID, &dest, &[("sight_src", "bbbb")]).unwrap(), Fetched::Miss);
-    assert!(!dest.exists() && a.join(GRID).is_file());
-    assert_eq!(cache.fetch_with(GRID, &dest, &[("sight_src", "aaaa")]).unwrap(), Fetched::Hit { tier: 0 });
-    for dir in [a, work] {
-        let _ = std::fs::remove_dir_all(dir);
-    }
+fn a_sight_tree_is_kept_under_its_builders_source() {
+    assert_eq!(built_path("grid-0123456789abcdef.bin", "00000000000000aa").unwrap(), GRID);
+    assert_eq!(
+        built_path("sight-0123456789abcdef.bin", "00000000000000aa").unwrap(),
+        "built/sight-0123456789abcdef-00000000000000aa.bin"
+    );
+    assert_ne!(built_path("sight-0123456789abcdef.bin", "00000000000000aa"), built_path("sight-0123456789abcdef.bin", "00000000000000bb"));
+    assert!(built_path("sight-0123456789abcdef.bin", "aa").is_err());
+    assert!(built_path("tactics-0123456789abcdef.bin", "00000000000000aa").is_err());
 }
 
 /// A claim whose file is not there (yet: a store writes the claim first) is a miss that drops nothing, in this machine's own
@@ -184,7 +183,7 @@ fn only_a_bad_own_copy_is_dropped() {
 fn paths_name_their_kind_and_only_built_grids_sight_trees_releases_and_uses_are_kept() {
     assert_eq!(Kind::of(GRID).unwrap(), Kind::Built { magic: mapdata::built::GRID_MAGIC, key: KEY });
     assert_eq!(
-        Kind::of("built/sight-0000000000000001.bin").unwrap(),
+        Kind::of("built/sight-0000000000000001-00000000000000aa.bin").unwrap(),
         Kind::Built { magic: mapdata::built::SIGHT_MAGIC, key: 1 }
     );
     let sha = "ab".repeat(32);
@@ -203,6 +202,9 @@ fn paths_name_their_kind_and_only_built_grids_sight_trees_releases_and_uses_are_
         "built/grid-12.bin",
         "built/grid-0123456789abcdeg.bin",
         "built/map-0123456789abcdef.bin",
+        // A sight tree without its builder's source, or with a short one.
+        "built/sight-0000000000000001.bin",
+        "built/sight-0000000000000001-aa.bin",
         // Tactics, the bench's files and memo segments are not shared.
         "built/tactics-00000000000000ff.bin",
         "bench/bench-grid-memo-02bfb28caaaa3ffa-219b5a550bc17be5.bin",
@@ -247,6 +249,8 @@ fn a_run_records_what_it_used() {
     }
 }
 
+const SIGHT_4: &str = "built/sight-0000000000000004-00000000000000aa.bin";
+
 #[test]
 fn eviction_keeps_releases_then_the_newest_uses_within_the_budget() {
     let day = 86_400;
@@ -261,19 +265,19 @@ fn eviction_keeps_releases_then_the_newest_uses_within_the_budget() {
         object("built/grid-0000000000000002.bin.sha256", 1, 98 * day),
         object("built/grid-0000000000000003.bin", 100, 50 * day),
         object("built/grid-0000000000000003.bin.sha256", 1, 50 * day),
-        object("built/sight-0000000000000004.bin", 300, 97 * day),
-        object("built/sight-0000000000000004.bin.sha256", 1, 97 * day),
+        object(SIGHT_4, 300, 97 * day),
+        object(&format!("{SIGHT_4}.sha256"), 1, 97 * day),
         object(&release, 100, 5 * day),
         object(&format!("{release}.sha256"), 1, 5 * day),
         object("uses/2026-01-01/pc-1-1.tsv", 10, 30 * day),
+        // Not the cache's: never an entry, never dropped.
+        object("notes/readme.txt", 5, day),
+        object("built/sight-0000000000000004.bin", 5, day),
+        object("probe/x.txt", 5, day),
     ];
     // Grid 3 was used on day 99.
     let uses = vec![(99 * day, vec!["built/grid-0000000000000003.bin".to_owned()])];
-    let protected: BTreeSet<String> = gc::release_units(&format!(
-        "# a comment\nmapdata/built/grid-0000000000000001.bin\t{sha}\t100\nmapdata/foo.mapdata\tsha\t1\n"
-    ))
-    .unwrap();
-    assert_eq!(protected, BTreeSet::from(["built/grid-0000000000000001.bin".to_owned(), release.clone()]));
+    let protected = BTreeSet::from(["built/grid-0000000000000001.bin".to_owned(), release.clone()]);
     let names = |units: &[gc::Unit]| units.iter().map(|u| u.name.clone()).collect::<Vec<_>>();
     // No age limit, a budget for all: everything kept, the release's files first.
     let plan = gc::plan(&listed, &uses, &protected, now, u64::MAX, 1000);
@@ -289,16 +293,20 @@ fn eviction_keeps_releases_then_the_newest_uses_within_the_budget() {
             release.as_str(),
             "built/grid-0000000000000003.bin",
             "built/grid-0000000000000002.bin",
-            "built/sight-0000000000000004.bin"
+            SIGHT_4
         ]
     );
     assert_eq!(plan.keep[0].paths.len(), 2);
     assert_eq!(names(&plan.drop), ["uses/2026-01-01/pc-1-1.tsv"]);
     // A smaller budget drops the sight tree, and keeps the protected files whatever the budget.
     let plan = gc::plan(&listed, &uses, &protected, now, 30 * day, 450);
-    assert_eq!(names(&plan.drop), ["built/sight-0000000000000004.bin", "uses/2026-01-01/pc-1-1.tsv"]);
+    assert_eq!(names(&plan.drop), [SIGHT_4, "uses/2026-01-01/pc-1-1.tsv"]);
     let plan = gc::plan(&listed, &uses, &protected, now, 30 * day, 0);
     assert_eq!(names(&plan.keep), ["built/grid-0000000000000001.bin", release.as_str()]);
+    // Nothing else of the folder goes, even with no budget at all.
+    let dropped: Vec<&String> = plan.drop.iter().flat_map(|u| &u.paths).collect();
+    assert_eq!(dropped.len(), 7, "{dropped:?}");
+    assert!(dropped.iter().all(|p| Kind::of(p.strip_suffix(".sha256").unwrap_or(p)).is_ok()), "{dropped:?}");
     // Oldest first: a newer unit over the budget goes, and an older small one that would fit goes with it.
     let listed = vec![object("built/grid-0000000000000004.bin", 500, 99 * day), object("built/grid-0000000000000005.bin", 10, 98 * day)];
     let plan = gc::plan(&listed, &[], &BTreeSet::new(), now, 30 * day, 100);
@@ -336,6 +344,16 @@ fn the_settings_name_the_tiers_and_who_writes() {
     assert!(MapCache::from_vars(vars(&[(CACHE_ENV, "ftp://x")])).is_err());
     assert!(MapCache::from_vars(vars(&[(CACHE_ENV, "ssh:box")])).is_err());
     assert!(MapCache::from_vars(vars(&[(CACHE_ENV, "dir:/x"), (PUSH_ENV, "yes")])).is_err());
+    // Push: on or 1 writes the shared tiers; off, 0 or unset reads them only.
+    for (value, writes) in [("on", true), ("1", true), ("off", false), ("0", false), ("", false)] {
+        let pairs: &'static [(&'static str, &'static str)] = Box::leak(Box::new([(CACHE_ENV, "share:/mnt/team"), (PUSH_ENV, value)]));
+        let line = MapCache::from_vars(vars(pairs)).unwrap().unwrap().describe();
+        assert_eq!(line.contains("(read, write)"), writes, "{value}: {line}");
+    }
+    // An ssh store's folder must be a folder below / (an empty one is the login's home folder).
+    for spec in ["ssh:box:/", "ssh:box:", "ssh:box:cache", "ssh:box:/srv/./x"] {
+        assert!(MapCache::from_vars(vars(Box::leak(Box::new([(CACHE_ENV, spec)])))).is_err(), "{spec}");
+    }
 }
 
 /// The release PC stores a release's files by their bytes and its list; whoever deploys fetches them by the list into a
@@ -366,7 +384,7 @@ fn a_release_goes_in_by_its_list_and_comes_out_by_it() {
     assert_eq!((stored.moved, stored.had, stored.missing.len()), (2, 0, 0), "{stored:?}");
     assert_eq!(release.put_release(&rows, &release_pc).had, 2);
     assert_eq!(release.put_release_list(&list).unwrap(), [Stored::New]);
-    // The same list again, at another time: had.
+    // The same list again while it is the newest: had.
     assert_eq!(release.put_release_list(&list).unwrap(), [Stored::Had]);
     assert!(release.put_release_list("# no rows\n").is_err());
 
@@ -396,6 +414,52 @@ fn a_release_goes_in_by_its_list_and_comes_out_by_it() {
     }
     assert!(gc::newest_release_units(&dir, 0).unwrap().is_empty());
     for dir in [shared_dir, release_pc, deploy, work] {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+/// A list released again (bot data that did not change) is stored again under its new time, so it is among the newest
+/// releases; a list stored twice counts once.
+#[test]
+fn a_list_released_again_is_among_the_newest() {
+    let shared_dir = temp_dir("relist");
+    let release = MapCache::new(vec![shared(&shared_dir)], true, "release");
+    let list = |n: u8| format!("mapdata/built/grid-000000000000000{n}.bin\t{}\t1\n", format!("{n:02x}").repeat(32));
+    let day = 86_400;
+    let at = 1_796_428_800;
+    assert_eq!(release.put_release_list_at(&list(1), at).unwrap(), [Stored::New]);
+    assert_eq!(release.put_release_list_at(&list(2), at + day).unwrap(), [Stored::New]);
+    assert_eq!(release.put_release_list_at(&list(3), at + 2 * day).unwrap(), [Stored::New]);
+    // List 1 again: stored under the new time.
+    assert_eq!(release.put_release_list_at(&list(1), at + 3 * day).unwrap(), [Stored::New]);
+    let dir = local::Dir::new(shared_dir.clone());
+    let newest = release::newest_lists(&dir, 2).unwrap();
+    assert_eq!(newest.iter().map(|(_, text)| text.clone()).collect::<Vec<_>>(), [list(1), list(3)]);
+    assert!(newest[0].0.starts_with(&format!("{}{}", release::LISTS, stamp_of(at + 3 * day))), "{newest:?}");
+    // Three releases: list 1 counts once.
+    assert_eq!(release::newest_lists(&dir, 3).unwrap().iter().map(|(_, t)| t.clone()).collect::<Vec<_>>(), [list(1), list(3), list(2)]);
+    let _ = std::fs::remove_dir_all(shared_dir);
+}
+
+/// A release keeps the sight trees whose claim names its bytes, of every sight builder that stored that key; others of the
+/// key, and other keys, are not kept by it.
+#[test]
+fn a_release_keeps_the_sight_trees_with_its_bytes() {
+    let (shared_dir, work) = (temp_dir("release-sight"), temp_dir("work"));
+    let writer = MapCache::new(vec![shared(&shared_dir)], true, "builder");
+    let (old, new) = (work.join("old"), work.join("new"));
+    built_file(&old, mapdata::built::SIGHT_MAGIC, KEY, b"an old builder's");
+    built_file(&new, mapdata::built::SIGHT_MAGIC, KEY, b"a new builder's");
+    let (old_path, new_path) = (built_path("sight-0123456789abcdef.bin", "00000000000000aa").unwrap(), built_path("sight-0123456789abcdef.bin", "00000000000000bb").unwrap());
+    writer.store(&old_path, &old, &[]).unwrap();
+    writer.store(&new_path, &new, &[]).unwrap();
+    let (sha256, size) = sha256_file(&new).unwrap();
+    let list = format!("mapdata/built/sight-0123456789abcdef.bin\t{sha256}\t{size}\nmapdata/built/grid-0000000000000001.bin\t{}\t1\n", "0".repeat(64));
+    let dir = local::Dir::new(shared_dir.clone());
+    let units = gc::Releases::of(&dir).unwrap().units(&list).unwrap();
+    assert!(units.contains(&new_path) && !units.contains(&old_path), "{units:?}");
+    assert!(units.contains("built/grid-0000000000000001.bin") && units.contains(&format!("release/{sha256}.bin")));
+    for dir in [shared_dir, work] {
         let _ = std::fs::remove_dir_all(dir);
     }
 }

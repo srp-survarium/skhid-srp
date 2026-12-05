@@ -3,10 +3,11 @@
 //! the files no tier has; then every file it built (and read back in a restart) is stored for the next machine. A tier that
 //! fails or a file that is refused is a file to build, never a failed run.
 //!
-//! What a file's name says of the code that made it decides what is shared:
-//! - a grid: its key holds the grid builder's source digest (`World::map_grid_key`, `SRC_GRID`): fetched by its name;
-//! - a sight tree: its key holds only `SIGHT_ALGO`, which an edit of the builder may leave as it was, so a sight tree is taken
-//!   only from a claim made with this binary's sight builder (`sight_src`, `SRC_SIGHT`);
+//! What a file's name says of the code that made it decides what is shared (`map_cache::built_path`):
+//! - a grid: its key holds the grid builder's source digest (`World::map_grid_key`, `SRC_GRID`): kept by its name;
+//! - a sight tree: its key holds only `SIGHT_ALGO`, which an edit of the builder may leave as it was, so the cache keeps it
+//!   under its name and this binary's sight builder's source (`built/sight-<key>-<SRC_SIGHT>.bin`): a new sight builder
+//!   fetches only its own, and builds and stores the rest under its own names;
 //! - tactics: their key holds `TACTICS_ALGO` and the grid's key, and no digest of the tactics code: never fetched, never
 //!   stored (a map's tactics build in seconds).
 
@@ -68,12 +69,19 @@ pub fn prebuild_through_cache(
         names
     };
     let notes = notes();
-    let sight_src = [("sight_src", notes[2].1.as_str())];
+    // Where the cache keeps a file of the built folder.
+    let cache_path = |name: &str| map_cache::built_path(name, &notes[2].1);
     // Each fetched file's bytes, to see whether the store kept it.
     let mut fetched_sha256 = std::collections::BTreeMap::new();
     for name in names.iter().filter(|name| shared(name)) {
-        let require: &[(&str, &str)] = if name.starts_with("sight-") { &sight_src } else { &[] };
-        match cache.fetch_with(&format!("built/{name}"), &built.join(name), require) {
+        let path = match cache_path(name) {
+            Ok(path) => path,
+            Err(why) => {
+                eprintln!("map cache: {name} not fetched: {why}");
+                continue;
+            }
+        };
+        match cache.fetch(&path, &built.join(name)) {
             Ok(Fetched::Hit { tier }) => {
                 report.fetched.push((name.clone(), tier));
                 if let Ok((sha256, _)) = map_cache::sha256_file(&built.join(name)) {
@@ -93,19 +101,22 @@ pub fn prebuild_through_cache(
         fetched_sha256.get(name).is_some_and(|sha256| map_cache::sha256_file(&built.join(name)).is_ok_and(|(now, _)| now == *sha256))
     };
     for name in fetched_sha256.keys().filter(|name| !kept(name)) {
-        eprintln!("map cache: built/{name} was fetched, but the map store refused it and built it again");
-        cache.forget_own(&format!("built/{name}"));
+        eprintln!("map cache: {name} was fetched, but the map store refused it and built it again");
+        if let Ok(path) = cache_path(name) {
+            cache.forget_own(&path);
+        }
     }
-    let notes: Vec<(&str, &str)> = notes.iter().map(|(k, v)| (*k, v.as_str())).collect();
-    let mut written: Vec<String> = std::fs::read_dir(built)
+    let mut written: Vec<(String, String)> = std::fs::read_dir(built)
         .map_err(|e| format!("{}: {e}", built.display()))?
         .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter(|name| shared(name) && map_cache::Kind::of(&format!("built/{name}")).is_ok() && !kept(name))
+        .filter(|name| shared(name) && !kept(name))
+        .filter_map(|name| Some((cache_path(&name).ok()?, name)))
         .collect();
     written.sort();
-    for name in written {
+    let notes: Vec<(&str, &str)> = notes.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    for (path, name) in written {
         // A file the cache does not take is reported; the build stands.
-        match cache.store(&format!("built/{name}"), &built.join(&name), &notes) {
+        match cache.store(&path, &built.join(&name), &notes) {
             Ok(outcomes) if outcomes.is_empty() => report.unwritten.push(name),
             Ok(outcomes) if outcomes.iter().all(|o| matches!(o, Stored::New | Stored::Had)) => report.stored.push(name),
             Ok(_) => report.not_stored.push(name),
@@ -158,6 +169,11 @@ mod tests {
         Maps::configured(Some(dir.into()), KEEP, AT_ONCE, None, GridTuning::default()).built_file_names(PROJECT).unwrap()
     }
 
+    /// Where the cache keeps a built file of this binary's builders.
+    fn cache_path(name: &str) -> String {
+        map_cache::built_path(name, &notes()[2].1).unwrap()
+    }
+
     /// [shared map cache] The end to end of a local-folder cache: a first machine builds the map and stores its grid and sight
     /// tree; a second machine (its own empty folder, the first's as the shared tier) fetches both, builds only the tactics
     /// (never shared: their key holds no digest of their code), and reads the map back with the first build's digests.
@@ -186,8 +202,9 @@ mod tests {
         // The files are the first build's, byte for byte, and B's own folder holds them now.
         for (name, _) in &report.fetched {
             assert_eq!(std::fs::read(built_b.join(name)).unwrap(), std::fs::read(dir.join("built-a").join(name)).unwrap());
-            assert!(own_b.join("built").join(name).is_file());
+            assert!(own_b.join(cache_path(name)).is_file());
         }
+        assert_eq!(cache_path(&sight), format!("built/{}-{}.bin", sight.trim_end_matches(".bin"), notes()[2].1));
         // Nothing else in B's built folder: the server's folder holds only the map's three files.
         assert_eq!(std::fs::read_dir(&built_b).unwrap().count(), 3);
 
@@ -197,27 +214,39 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    /// A sight tree's key names no source: one whose claim was made by another sight builder (`sight_src`) is passed over and
-    /// built here.
+    /// A sight tree's key names no source, so the cache keeps it under its builder's source too. A sight tree another sight
+    /// builder stored (another `sight_src`, both tiers holding it) is never fetched: this build makes its own, stores it under
+    /// its own name beside the other, and the next run fetches it. Before, the other's copy held the name: every run built
+    /// the sight tree again and could never store it.
     #[test]
-    fn a_sight_tree_of_another_builder_is_built_here() {
+    fn a_sight_tree_of_another_builder_is_built_once_and_then_fetched() {
         let dir = map_dir("sight-src");
-        let shared = dir.join("shared");
+        let (own, shared) = (dir.join("own"), dir.join("shared"));
         let [grid, sight, _] = names(&dir);
-        let a = MapCache::new(vec![tier(&shared, Role::Shared)], true, "a");
+        let a = MapCache::new(vec![tier(&own, Role::Own), tier(&shared, Role::Shared)], true, "a");
         run(&dir, &dir.join("built-a"), Some(&a));
-        // The claim rewritten as another builder's: same bytes, another source.
-        let claim_path = shared.join("built").join(format!("{sight}.sha256"));
-        let mut claim = map_cache::Claim::parse(&std::fs::read_to_string(&claim_path).unwrap()).unwrap();
-        claim.notes.retain(|(k, _)| k != "sight_src");
-        claim.notes.push(("sight_src".into(), "0000000000000000".into()));
-        std::fs::write(&claim_path, claim.text()).unwrap();
-        let b = MapCache::new(vec![tier(&shared, Role::Shared)], false, "b");
-        let (done, report) = run(&dir, &dir.join("built-b"), Some(&b));
-        assert_eq!(report.fetched, [(grid, 0)]);
+        // The sight tree moved, in both tiers, to the name another sight builder's would have.
+        let other = format!("built/{}-0000000000000000.bin", sight.trim_end_matches(".bin"));
+        for folder in [&own, &shared] {
+            for suffix in ["", ".sha256"] {
+                std::fs::rename(folder.join(format!("{}{suffix}", cache_path(&sight))), folder.join(format!("{other}{suffix}"))).unwrap();
+            }
+        }
+        let (done, report) = run(&dir, &dir.join("built-b"), Some(&a));
+        assert_eq!(report.fetched, [(grid.clone(), 0)]);
         assert_eq!(done[0].made, Made { grid: Source::Read, sight: Source::Built, tactics: Source::Built });
-        // B writes no tier: what it built is said, not stored.
-        assert_eq!(report.unwritten, [sight], "{report:?}");
+        assert_eq!(report.stored, std::slice::from_ref(&sight), "{report:?}");
+        assert!(report.not_stored.is_empty(), "{report:?}");
+        for folder in [&own, &shared] {
+            assert!(folder.join(cache_path(&sight)).is_file() && folder.join(&other).is_file());
+        }
+        // The next run, here or on a reader of the shared tier, fetches this builder's sight tree.
+        let (done, report) = run(&dir, &dir.join("built-c"), Some(&a));
+        assert_eq!(report.fetched, [(grid.clone(), 0), (sight.clone(), 0)]);
+        assert_eq!(done[0].made.sight, Source::Read);
+        let reader = MapCache::new(vec![tier(&shared, Role::Shared)], false, "reader");
+        let (_, report) = run(&dir, &dir.join("built-d"), Some(&reader));
+        assert_eq!(report.fetched, [(grid, 0), (sight, 0)]);
         let _ = std::fs::remove_dir_all(dir);
     }
 

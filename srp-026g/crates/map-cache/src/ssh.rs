@@ -10,10 +10,19 @@
 //!
 //! A store sends the file's size and sha256 with it; the host writes a name of its own (`.part-<pid>`), checks both, then
 //! hard-links it to the object's name, which fails when the name is taken: nothing is overwritten, and a file cut short or
-//! changed on the way is never stored. A read touches the object, so its time on the host is its last use.
+//! changed on the way is never stored.
+//!
+//! More than one login may write the folder: a store makes its folders group-writable (`umask 002`), and stored files are
+//! read-only to all, so another writer can still delete them (gc) but no one changes them. A read records nothing on the
+//! host (a reader may not own the file, and stored files are read-only): an object's time is when it was stored, and its
+//! later uses are the use lists that writers' runs store (`uses/`, [`crate::gc`]).
+//!
+//! A host out of reach (ssh's own failure: no connection, a refused key) is not called again by this tier: every later
+//! call fails at once with the first failure, so a build without the host loses one connect timeout, not one a file.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 
 use crate::{Backend, Listed, Put, check_path};
 
@@ -37,8 +46,10 @@ const GET: &str = r#"cd -- "$1" || exit 5
 [ -f "$2" ] || exit 3
 exec cat -- "$2""#;
 
-/// `$2` path, `$3` size, `$4` sha256, `$5` the disk's floor and `$6` the folder's cap (kB).
+/// `$2` path, `$3` size, `$4` sha256, `$5` the disk's floor and `$6` the folder's cap (kB). Folders it makes are
+/// group-writable (another writer's store and gc).
 const PUT: &str = r#"cd -- "$1" || exit 5
+umask 002
 [ -e "$2" ] && exit 3
 kb=$(( ($3 + 1023) / 1024 ))
 free=$(df -Pk . | awk 'NR == 2 { print $4 }')
@@ -69,17 +80,14 @@ const DELETE: &str = r#"cd -- "$1" || exit 5
 shift
 exec rm -f -- "$@""#;
 
-const TOUCH: &str = r#"cd -- "$1" || exit 5
-shift
-touch -c -- "$@" 2>/dev/null
-exit 0"#;
-
 pub struct Ssh {
     program: PathBuf,
     host: String,
     root: String,
     min_free_kb: u64,
     cap_kb: u64,
+    /// ssh's first failure in this run: the host is not called again.
+    out_of_reach: OnceLock<String>,
 }
 
 /// A script's end: its exit code and what it said on stderr; or ssh's own failure (255: no connection, refused key).
@@ -90,24 +98,27 @@ struct Ran {
 }
 
 impl Ssh {
-    /// `host`: an ssh destination (a config `Host`, `user@name`); `root`: the folder there.
+    /// `host`: an ssh destination (a config `Host`, `user@name`); `root`: the folder there, an absolute path below `/` (an
+    /// empty one would be the login's home folder, `/` the whole disk).
     pub fn new(host: &str, root: &str, program: PathBuf) -> Result<Self, String> {
         let host_fine = !host.is_empty()
             && !host.starts_with('-')
             && host.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-@".contains(&b));
-        let root_fine = !root.is_empty()
-            && root.split('/').all(|p| p != "..")
-            && root.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-/".contains(&b))
-            && !root.starts_with('-');
+        let trimmed = root.trim_end_matches('/');
+        let root_fine = trimmed.starts_with('/')
+            && trimmed.len() > 1
+            && trimmed.split('/').all(|p| p != ".." && p != ".")
+            && trimmed.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-/".contains(&b));
         if !host_fine || !root_fine {
-            return Err(format!("ssh:{host}:{root}: not ssh:<host>:<folder>"));
+            return Err(format!("ssh:{host}:{root}: not ssh:<host>:<folder> (an absolute folder below /)"));
         }
         Ok(Self {
             program,
             host: host.to_owned(),
-            root: root.trim_end_matches('/').to_owned(),
+            root: trimmed.to_owned(),
             min_free_kb: MIN_FREE_GB << 20,
             cap_kb: CAP_GB << 20,
+            out_of_reach: OnceLock::new(),
         })
     }
 
@@ -131,6 +142,18 @@ impl Ssh {
 
     /// Runs `script` on the host with the root and `args`, `stdin` as its input and `stdout` (none: kept) as its output.
     fn run(&self, script: &str, args: &[&str], stdin: Stdio, stdout: Option<Stdio>) -> Result<Ran, String> {
+        if let Some(first) = self.out_of_reach.get() {
+            return Err(format!("{first} (earlier in this run: not called again)"));
+        }
+        let ran = self.run_once(script, args, stdin, stdout);
+        if let Err(why) = &ran {
+            let _ = self.out_of_reach.set(why.clone());
+        }
+        ran
+    }
+
+    /// [`Self::run`]'s one call: an error is ssh's own failure (or no ssh to run).
+    fn run_once(&self, script: &str, args: &[&str], stdin: Stdio, stdout: Option<Stdio>) -> Result<Ran, String> {
         let mut remote = format!("{NICE} sh -c {} srp-map-cache {}", quote(script), quote(&self.root));
         for arg in args {
             remote.push(' ');
@@ -255,15 +278,6 @@ impl Backend for Ssh {
             }
         }
         Ok(())
-    }
-
-    fn touch(&self, paths: &[String]) {
-        let args: Vec<&str> = paths.iter().filter(|p| check_path(p).is_ok()).map(String::as_str).collect();
-        if !args.is_empty()
-            && let Err(why) = self.run(TOUCH, &args, Stdio::null(), None)
-        {
-            eprintln!("map cache: use of {} not recorded on {}: {why}", args.join(" "), self.host);
-        }
     }
 }
 

@@ -102,13 +102,17 @@ fn objects_go_in_once_come_out_whole_list_and_go() {
     assert_eq!(store.list("built/x").unwrap().len(), 1);
     assert_eq!(store.list("").unwrap().len(), 5);
     assert!(store.list("nothing/").unwrap().is_empty());
-    // A read records its use: the object's time.
-    // (Stored files are read-only: their owner sets the time as `touch` does.)
+    // A read changes nothing on the host: an object's time is its store's (uses are the writers' use lists).
     let set = std::process::Command::new("touch").arg("-d").arg("@1000000000").arg(fake.root.join("release/v/1.bin")).status();
     assert!(set.unwrap().success());
-    assert_eq!(store.list("release/v/").unwrap()[0].modified, 1_000_000_000);
+    assert!(store.get("release/v/1.bin", &out).unwrap());
     store.touch(&["release/v/1.bin".to_owned()]);
-    assert!(store.list("release/v/").unwrap()[0].modified > 1_000_000_000);
+    assert_eq!(store.list("release/v/").unwrap()[0].modified, 1_000_000_000);
+    // The folders a store makes are group-writable (another writer's stores and gc), whatever the caller's umask.
+    for folder in ["built", "release/w", "release/v"] {
+        let mode = std::fs::metadata(fake.root.join(folder)).unwrap().permissions().mode();
+        assert_eq!(mode & 0o070, 0o070, "{folder}: {mode:o}");
+    }
     store.delete_all(&["release/w/1.bin".to_owned(), "release/w/2.bin".to_owned(), "release/w/none.bin".to_owned()]).unwrap();
     store.delete("release/w/1.bin").unwrap();
     assert_eq!(store.list("release/w/").unwrap().len(), 1);
@@ -167,16 +171,40 @@ fn a_host_out_of_reach_or_a_missing_folder_is_an_error_not_a_miss() {
     let why = away.get("built/x.bin", &work.join("out")).unwrap_err();
     assert!(why.contains("ssh to elsewhere failed") && why.contains("Could not resolve"), "{why}");
     assert!(!work.join("out").exists());
+    // Not called again in this run: every later call fails at once, with the first failure.
+    let calls = fake.calls().len();
+    for _ in 0..3 {
+        let why = away.list("built/").unwrap_err();
+        assert!(why.contains("Could not resolve") && why.contains("not called again"), "{why}");
+    }
+    assert!(away.put_new("built/x.bin", &fake.ssh).unwrap_err().contains("not called again"));
+    assert_eq!(fake.calls().len(), calls);
+    // A script's own failure (here: no such folder) is not the host's: the next call is made.
     let no_folder = Ssh::new(HOST, work.join("none").to_str().unwrap(), fake.ssh.clone()).unwrap();
     assert!(no_folder.get("built/x.bin", &work.join("out")).is_err());
+    let calls = fake.calls().len();
     assert!(no_folder.list("").is_err());
+    assert_eq!(fake.calls().len(), calls + 1);
     let _ = std::fs::remove_dir_all(work);
 }
 
 #[test]
 fn hosts_folders_and_paths_are_checked_before_any_call() {
     let ssh = PathBuf::from("ssh");
-    for (host, root) in [("-oProxyCommand=x", "/srv"), ("a b", "/srv"), ("h", "/srv/../etc"), ("h", "/srv;rm"), ("", "/srv")] {
+    // A folder must be absolute and below /: an empty one is the login's home folder, `/` the whole disk.
+    for (host, root) in [
+        ("-oProxyCommand=x", "/srv"),
+        ("a b", "/srv"),
+        ("h", "/srv/../etc"),
+        ("h", "/srv;rm"),
+        ("", "/srv"),
+        ("h", ""),
+        ("h", "/"),
+        ("h", "//"),
+        ("h", "cache"),
+        ("h", "-x"),
+        ("h", "/srv/./x"),
+    ] {
         assert!(Ssh::new(host, root, ssh.clone()).is_err(), "{host} {root}");
     }
     let store = Ssh::new("user@host-1.example", "/srv/srp-map-cache/", ssh.clone()).unwrap();
@@ -185,8 +213,9 @@ fn hosts_folders_and_paths_are_checked_before_any_call() {
     assert!(store.list("built/'x").is_err());
     let none = |_: &str| None;
     assert_eq!(Ssh::from_vars("", &none).unwrap().describe(), format!("ssh:{DEFAULT_HOST}:{DEFAULT_ROOT}"));
-    assert_eq!(Ssh::from_vars("box:cache", &none).unwrap().describe(), "ssh:box:cache");
+    assert_eq!(Ssh::from_vars("box:/cache", &none).unwrap().describe(), "ssh:box:/cache");
     assert!(Ssh::from_vars("box", &none).is_err());
+    assert!(Ssh::from_vars("box:/", &none).is_err());
     assert_eq!(quote("a'b"), r"'a'\''b'");
 }
 

@@ -177,11 +177,16 @@ no cache and never contacts a server.
 
 | Variable | Meaning |
 |---|---|
-| `SRP_MAP_CACHE=on` | this PC's folder `~/.cache/srp-map-cache`, then the shared store: the folder `/srv/srp-map-cache` on the host the ssh alias `srp-map-cache` names |
+| `SRP_MAP_CACHE=on` | this PC's folder `~/.cache/srp-map-cache`, then the shared store: the folder `/srv/srp-map-cache` on the host the ssh alias `srp-map-cache` names (needs `HOME`) |
 | `SRP_MAP_CACHE=dir:<folder>,ssh:<host>:<folder>` | the same, spelled out (tiers are read in order; also `share:<folder>`, `s3:<endpoint>/<bucket>`) |
-| `SRP_MAP_CACHE_PUSH=on` | also upload what this build made to the shared store (trusted builders only); without it the shared store is only read |
+| `SRP_MAP_CACHE_PUSH=on` | also upload what this build made to the shared store (trusted builders only): `on` or `1`; `off`, `0` or unset only reads it |
 | `SRP_MAP_CACHE_WRITER=<name>` | the name written into claims and use lists (default: this machine's host name) |
 | `SRP_MAP_CACHE_SSH=<program>` | the ssh program to run (default: `ssh`) |
+| `SRP_MAP_CACHE_S3_KEYS`, `SRP_MAP_CACHE_S3_REGION`, `SRP_MAP_CACHE_CURL` | `s3:` tiers only: the keys file (`<key id>:<secret>`), the signing region (default `auto`), the curl to run |
+
+A malformed setting (an unknown tier, another `SRP_MAP_CACHE_PUSH` value, `on` without `HOME`) stops the build before
+anything is built. If the host cannot be reached, it is reported once and not called again in that run; the build
+builds what it would have fetched.
 
 The ssh store needs a `Host srp-map-cache` entry in `~/.ssh/config` that reaches the host without a prompt
 (`docs/notes/bot_map_cache.md` §5 has a template). This PC's own folder is always written: fetched files are copied

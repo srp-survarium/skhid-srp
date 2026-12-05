@@ -8,14 +8,15 @@
 //!                                                         and the list (release/lists/)
 //! srp-map-cache fetch-release <bot-data.tsv> <folder>    whoever deploys: every mapdata/built/ file the list names, into
 //!                                                         <folder>/mapdata/built/, each taken only with the list's sha256 and size
-//! srp-map-cache get <path> <file>                         one claimed file (built/<name>, release/<sha256>.bin), checked
+//! srp-map-cache get <path> <file>                         one claimed file (built/grid-<key>.bin,
+//!                                                         built/sight-<key>-<sight_src>.bin, release/<sha256>.bin), checked
 //! srp-map-cache put <path> <file> [<key>=<value> ...]     one file, with notes in its claim (SRP_MAP_CACHE_PUSH=on for shared tiers)
 //! srp-map-cache ls [<prefix>] [--tier <n>]                a tier's objects (default the last)
 //! srp-map-cache check [<prefix>] [--tier <n>]             fetches and checks every entry of a tier (claims, headers, bytes)
 //! srp-map-cache gc [--tier <n>] [--keep-releases 2] [--keep-release <bot-data.tsv>]... [--budget-gb 10]
 //!                  [--max-age-days <d>] [--delete]       the eviction plan: the newest releases' files, then by last use
 //!                                                         within the budget; --delete carries it out
-//! srp-map-cache probe [--tier <n>]                        a new tier's first check (a write key's): stores a probe object,
+//! srp-map-cache probe [--tier <n>]                        a new tier's first check (from a writer): stores a probe object,
 //!                                                         stores it again (must be refused: taken), reads it back, deletes it
 //! ```
 
@@ -235,6 +236,8 @@ fn check(cache: &MapCache, tier: usize, prefix: &str) -> Result<(), String> {
 
 fn gc_command(cache: &MapCache, args: &[String]) -> Result<(), String> {
     let (tier, rest) = tier_arg(cache, args)?;
+    let backend = &cache.tiers()[tier].backend;
+    let mut releases = gc::Releases::of(backend.as_ref())?;
     let (mut protected, mut keep_releases, mut max_age_days, mut budget_gb, mut delete) =
         (BTreeSet::new(), gc::KEEP_RELEASES, None, gc::BUDGET_GB, false);
     let mut it = rest.iter();
@@ -243,7 +246,7 @@ fn gc_command(cache: &MapCache, args: &[String]) -> Result<(), String> {
             "--keep-release" => {
                 let file = it.next().ok_or("--keep-release <bot-data.tsv>")?;
                 let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
-                protected.extend(gc::release_units(&text).map_err(|why| format!("{file}: {why}"))?);
+                protected.extend(releases.units(&text).map_err(|why| format!("{file}: {why}"))?);
             }
             "--keep-releases" => keep_releases = it.next().and_then(|n| n.parse().ok()).ok_or("--keep-releases <count>")?,
             "--max-age-days" => max_age_days = Some(it.next().and_then(|d| d.parse::<u64>().ok()).ok_or("--max-age-days <days>")?),
@@ -252,7 +255,6 @@ fn gc_command(cache: &MapCache, args: &[String]) -> Result<(), String> {
             _ => return Err(usage()),
         }
     }
-    let backend = &cache.tiers()[tier].backend;
     let newest = gc::newest_release_units(backend.as_ref(), keep_releases)?;
     println!("the {keep_releases} newest releases keep {} files and lists", newest.len());
     protected.extend(newest);

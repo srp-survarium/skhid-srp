@@ -1,11 +1,12 @@
 //! Eviction of one tier by last use (`docs/notes/bot_map_cache.md` §4): keep the files of the newest releases first, then
 //! what was used most recently while the budget holds (and within an age limit, when one is given); drop the rest, oldest
-//! first. An entry is a file with its claim; its last use is the newest of its objects' times (a read on the host touches
-//! them) and of the use lists that name it.
+//! first. An entry is a file with its claim; its last use is the newest of its objects' times (when it was stored; a local
+//! folder's fetch touches them too) and of the use lists that name it. Only the cache's own objects ([`crate::Kind`], and
+//! their claims) are entries: anything else in the folder is never dropped.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::{Backend, Listed};
+use crate::{Backend, Claim, Kind, Listed};
 
 /// The default budget of a shared tier: the host's folder is capped near it ([`crate::ssh::CAP_GB`]).
 pub const BUDGET_GB: u64 = 10;
@@ -49,6 +50,9 @@ pub fn plan(listed: &[Listed], uses: &[(u64, Vec<String>)], protected: &BTreeSet
     let mut units: BTreeMap<String, Unit> = BTreeMap::new();
     for object in listed {
         let name = unit_of(&object.path);
+        if Kind::of(&name).is_err() {
+            continue;
+        }
         let unit = units.entry(name.clone()).or_insert_with(|| Unit {
             protected: protected.contains(&name),
             name,
@@ -86,22 +90,70 @@ pub fn plan(listed: &[Listed], uses: &[(u64, Vec<String>)], protected: &BTreeSet
     Plan { keep, drop }
 }
 
-/// The units a release's `bot-data.tsv` lists: each `mapdata/built/<name>` row's `built/<name>` and its bytes'
-/// `release/<sha256>.bin` ([`crate::release`]).
-pub fn release_units(bot_data: &str) -> Result<BTreeSet<String>, String> {
-    let mut units = BTreeSet::new();
-    for file in crate::release::release_files(bot_data)? {
-        units.insert(format!("built/{}", file.name()));
-        units.insert(file.cache_path());
-    }
-    Ok(units)
+/// What a tier holds of releases' files, to name the units a release keeps: its built files (`built/`, from one listing) and
+/// the sha256 of each sight tree's claim (read once, when a release names its key).
+pub struct Releases<'a> {
+    backend: &'a dyn Backend,
+    built: BTreeSet<String>,
+    claims: BTreeMap<String, Option<String>>,
 }
 
-/// The units the `count` newest release lists of a tier keep: their files ([`release_units`]) and the lists themselves.
+impl<'a> Releases<'a> {
+    pub fn of(backend: &'a dyn Backend) -> Result<Self, String> {
+        let built = backend.list("built/")?.into_iter().map(|o| o.path).filter(|p| !p.ends_with(".sha256")).collect();
+        Ok(Self { backend, built, claims: BTreeMap::new() })
+    }
+
+    /// The sha256 its claim gives the object `path`, if it has a readable one.
+    fn claimed_sha256(&mut self, path: &str) -> Option<String> {
+        let backend = self.backend;
+        self.claims
+            .entry(path.to_owned())
+            .or_insert_with(|| {
+                let file = crate::own_name(&std::env::temp_dir(), "claim", path);
+                let sha256 = backend
+                    .get(&format!("{path}.sha256"), &file)
+                    .ok()
+                    .filter(|&there| there)
+                    .and_then(|_| std::fs::read_to_string(&file).ok())
+                    .and_then(|text| Claim::parse(&text).ok())
+                    .map(|claim| claim.sha256);
+                let _ = std::fs::remove_file(&file);
+                sha256
+            })
+            .clone()
+    }
+
+    /// The units a release's `bot-data.tsv` keeps: each `mapdata/built/<name>` row's bytes (`release/<sha256>.bin`,
+    /// [`crate::release`]); a grid row's `built/<name>`; and of a sight row's `built/sight-<key>-<sight_src>.bin` (one per
+    /// sight builder that stored the key), those whose claim names the row's bytes.
+    pub fn units(&mut self, bot_data: &str) -> Result<BTreeSet<String>, String> {
+        let mut units = BTreeSet::new();
+        for file in crate::release::release_files(bot_data)? {
+            units.insert(file.cache_path());
+            let name = file.name();
+            if let Some(key) = name.strip_prefix("sight-").and_then(|n| n.strip_suffix(".bin")) {
+                let prefix = format!("built/sight-{key}-");
+                let builds: Vec<String> = self.built.iter().filter(|p| p.starts_with(&prefix)).cloned().collect();
+                for path in builds {
+                    if self.claimed_sha256(&path).is_some_and(|sha256| sha256 == file.sha256) {
+                        units.insert(path);
+                    }
+                }
+            } else {
+                units.insert(format!("built/{name}"));
+            }
+        }
+        Ok(units)
+    }
+}
+
+/// The units the `count` newest release lists of a tier keep: their files ([`Releases::units`]) and the lists themselves.
 pub fn newest_release_units(backend: &dyn Backend, count: usize) -> Result<BTreeSet<String>, String> {
+    let mut releases = Releases::of(backend)?;
     let mut units = BTreeSet::new();
     for (path, text) in crate::release::newest_lists(backend, count)? {
-        units.extend(release_units(&text).map_err(|why| format!("{path}: {why}"))?);
+        units.extend(releases.units(&text).map_err(|why| format!("{path}: {why}"))?);
         units.insert(path);
     }
     Ok(units)
