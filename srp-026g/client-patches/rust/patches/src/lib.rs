@@ -283,3 +283,5 @@ pub mod item_roll;
 pub mod lobby_inventory;
 // patch 285: the performance readout: what limits the frame rate, on the match hud (Settings, "Performance readout")
 pub mod perf_readout;
+// patch 286: the launcher's "Measure performance": every match's seconds to a file, its summary to the server
+pub mod perf_collect;

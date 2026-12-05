@@ -1145,6 +1145,9 @@ class ReleaseTests(unittest.TestCase):
                 'game-logs/updater_skhid.2026-11-15_14-03-05.log': b'2026-11-15 14:03:05 ok\r\n',
                 'game-logs/srp_patches.2026-11-15_14-03-07.log': b'srp: a run\r\n',
                 'game-logs/srp_patches.2026-11-15_14-03-07_2.log': b'srp: its next part\r\n',
+                # a match's measurements (the launcher's Measure performance, exe patch 286)
+                'game-logs/srp_perf.2026-11-15_14-05-00.log':
+                    b'srp_perf 1\tmatch 0x1a2b3c4d\tmap 39\r\nfps\tframe10\r\n143\t70\t21\t48\t63\t31\t2\t2970\tG\r\n',
                 'game-logs/skhid-wine.log': b'Wine runtime: wine-11.8\n',
                 'game-x86/srp_patches.2026-11-14_10-00-00.log': b'srp: an older run\r\n'}
         places = {'documents': own, 'game-logs': top / 'game' / 'logs', 'game-x86': x86}

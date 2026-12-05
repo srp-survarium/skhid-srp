@@ -27,17 +27,24 @@
 //! the hud told each new second's readout, every one it has not had
 //! (`root.srp_perf_readout`), or told to hide it when the setting goes off.
 //!
-//! Off, each hook reads the setting and returns: nothing is counted, asked or
-//! shown. Nothing a match computes.
+//! The seconds are measured while the readout or the launcher's "Measure
+//! performance" (patch 286, which writes them down) is on; the hud shows them
+//! only with the readout. Both off, each hook reads the settings and returns:
+//! nothing is counted, asked or shown. Nothing a match computes.
 
 #![forbid(unsafe_code)]
 
-use crate::hud_options::{PERF_READOUT, running_frame_limit};
+use crate::hud_options::{PERF_COLLECT, PERF_READOUT, running_frame_limit};
 use crate::vostok::clock::{counter, frequency};
 use crate::vostok::log::{Piece::*, line};
 use crate::vostok::perf::{Budget, CpuTime, OpenThread, Presenter, ThreadClock, VideoMemory, VideoMemoryUse,
                           present_synced};
 use crate::vostok::{Context, Flow, GameCell, GameWorldUi, Lock, NoExit, Thread, ThreadId};
+
+/// Whether the seconds are measured: for the hud, or for patch 286.
+fn measured(thread: &Thread) -> bool {
+    PERF_READOUT.on(thread) || PERF_COLLECT.on(thread)
+}
 
 /// A share of a second, 0 to 100.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -51,6 +58,12 @@ impl Percent {
 
     pub fn get(self) -> u32 {
         self.0
+    }
+
+    /// A made-up share for the patches' unit tests.
+    #[cfg(test)]
+    pub const fn test(share: u32) -> Percent {
+        Percent(share)
     }
 }
 
@@ -171,7 +184,14 @@ impl Memory {
     }
 }
 
-/// What the hud shows of a second.
+/// Whether a second is a drop against the minute before it ([`History`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Judged {
+    Steady,
+    Drop,
+}
+
+/// What the hud shows of a second (and patch 286 writes down).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Readout {
     pub fps: u32,
@@ -185,6 +205,8 @@ pub struct Readout {
     pub in_present: Percent,
     pub memory: Option<Memory>,
     pub limit: Limit,
+    pub presenter: Presenter,
+    pub judged: Judged,
 }
 
 impl Readout {
@@ -218,7 +240,8 @@ impl Readout {
                 .max_by_key(|&(share, threshold, _)| share.0 * 1000 / threshold)
                 .map_or(Limit::None, |(_, _, limit)| limit)
         };
-        Readout { fps, frame_tenths, worst_ms, render, game, gpu_wait: gpu, in_present: present, memory, limit }
+        Readout { fps, frame_tenths, worst_ms, render, game, gpu_wait: gpu, in_present: present, memory, limit, presenter,
+                  judged: Judged::Steady }
     }
 
     /// `root.srp_perf_readout`'s numbers before the video memory: fps, frame
@@ -388,14 +411,14 @@ static LOGIC: Lock<Option<ThreadId>> = Lock::new(None);
 /// readout's start) to its turning off: its number tells it from the runs
 /// before, so seconds are never compared across runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Run(u32);
+pub(crate) struct Run(u32);
 
 /// The newest seconds' readouts of a run for the logic thread to show, by
 /// their number: the newest [`PENDING`], so a logic thread that stalls over
 /// a second (a drop) still shows each second of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Seconds {
-    run: Run,
+pub(crate) struct Seconds {
+    pub(crate) run: Run,
     newest: u32,
     readouts: [Option<Readout>; PENDING],
 }
@@ -417,14 +440,14 @@ impl Seconds {
     }
 
     /// The readout of second `number`, while it is one of the newest.
-    fn get(&self, number: u32) -> Option<Readout> {
+    pub(crate) fn get(&self, number: u32) -> Option<Readout> {
         let kept = number <= self.newest && self.newest - number < PENDING as u32;
         kept.then(|| self.readouts[number as usize % PENDING]).flatten()
     }
 
     /// The seconds to show after `told` (the last of this run shown to this
     /// movie; None: none): the ones after it still kept, else the newest alone.
-    fn after(&self, told: Option<u32>) -> core::ops::RangeInclusive<u32> {
+    pub(crate) fn after(&self, told: Option<u32>) -> core::ops::RangeInclusive<u32> {
         let oldest = (self.newest + 1).saturating_sub(PENDING as u32);
         match told {
             Some(t) => (t + 1).max(oldest)..=self.newest,
@@ -461,6 +484,11 @@ impl Board {
 }
 
 static BOARD: Lock<Board> = Lock::new(Board { run: Run(0), seconds: None });
+
+/// The newest seconds measured, for patch 286 on the logic thread.
+pub(crate) fn seconds(thread: &Thread) -> Option<Seconds> {
+    BOARD.with(thread, |board| board.seconds)
+}
 
 /// The seconds a drop is judged against: the worst frames of the last
 /// [`WINDOW`] seconds (the hud's graph shows as many).
@@ -519,7 +547,7 @@ fn clocks_now(thread: &Thread, sources: &mut Sources) -> Option<Clocks> {
 pub fn on_present(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let meter = METER.get(thread);
-    if !PERF_READOUT.on(thread) {
+    if !measured(thread) {
         if !matches!(meter, Meter::Off) {
             METER.set(thread, Meter::Off);
             HISTORY.set(thread, History::EMPTY);
@@ -572,15 +600,18 @@ fn close(thread: &Thread, counting: &Counting, now: u64, end: Clocks, sources: &
     }
     let Some(second) = counting.close(now, end, presenter) else { return };
     let memory = sources.video.found().and_then(|video| video.now(thread)).map(Memory::of);
-    let readout = Readout::of(second, running_frame_limit(thread).per_second(), memory);
-    let number = BOARD.with(thread, |board| board.post(readout));
+    let mut readout = Readout::of(second, running_frame_limit(thread).per_second(), memory);
     let mut history = HISTORY.get(thread);
     if history.judge(readout.worst_ms) {
+        readout.judged = Judged::Drop;
+    }
+    HISTORY.set(thread, history);
+    let number = BOARD.with(thread, |board| board.post(readout));
+    if readout.judged == Judged::Drop {
         log("perf drop: ", &readout);
     } else if number.is_multiple_of(LOG_EVERY) {
         log("perf readout: ", &readout);
     }
-    HISTORY.set(thread, history);
 }
 
 /// One readout in this many goes to `srp_patches.log` too (one each 10 s);
@@ -624,6 +655,11 @@ static TOLD: GameCell<Told> = GameCell::new(Told::Hidden);
 
 pub fn on_update_icons(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
+    if measured(thread) {
+        LOGIC.with(thread, |id| {
+            id.get_or_insert_with(|| ThreadId::current(thread));
+        });
+    }
     let on = PERF_READOUT.on(thread);
     if !on && TOLD.get(thread) == Told::Hidden {
         return Flow::Continue;
@@ -635,10 +671,7 @@ pub fn on_update_icons(ctx: &mut Context<'_>) -> Flow<NoExit> {
         TOLD.set(thread, Told::Hidden);
         return Flow::Continue;
     }
-    LOGIC.with(thread, |id| {
-        id.get_or_insert_with(|| ThreadId::current(thread));
-    });
-    let Some(seconds) = BOARD.with(thread, |board| board.seconds) else { return Flow::Continue };
+    let Some(seconds) = seconds(thread) else { return Flow::Continue };
     let told = match TOLD.get(thread) {
         Told::Shown { movie: shown, run, number } if shown == movie.id() && run == seconds.run => Some(number),
         _ => None,

@@ -263,6 +263,9 @@ impl<'a> Kind<'a> {
     /// game's working folder (the exe's, `game\binaries\x86`).
     pub const PATCHES: Kind<'static> = Kind { folder: Kind::LOGS, stem: b"srp_patches" };
 
+    /// Patch 286's measurements, a file a match (`srp_perf.<its start>.log`), in the same folder.
+    pub const PERF: Kind<'static> = Kind { folder: Kind::LOGS, stem: b"srp_perf" };
+
     /// `game\logs`, from the working folder, with its separator.
     const LOGS: &'static [u8] = b"..\\..\\logs\\";
 
@@ -368,6 +371,16 @@ impl<'a> Kind<'a> {
             }
             seq = seq.next()?;
         }
+    }
+
+    /// A new file of the kind for `stamp`, made: its folder made, the kind's
+    /// oldest deleted past its limits ([`Kind::prune`]), the next name of the
+    /// stamp taken; None when no name is free or Windows makes no file.
+    pub fn create_next(&self, stamp: Stamp) -> Option<files::File> {
+        self.make_folder();
+        self.prune(stamp);
+        let name = self.next_name(stamp)?;
+        files::File::create_always(name.path()?)
     }
 
     /// The kind's files deleted, the least recently written first, while

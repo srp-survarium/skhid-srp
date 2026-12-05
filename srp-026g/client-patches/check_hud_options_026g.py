@@ -109,7 +109,7 @@ SETTINGS = {"srp_hide_scores": "Hide player scores",
             "srp_dxvk": "Renderer", "srp_dxvk_low_latency": "Reduce input lag",
             "srp_dxvk_tear_free": "Tear-free with vsync off", "srp_dxvk_dedicated_gpu": "Prefer the dedicated GPU",
             "srp_tank_autostart": "Start oxygen tank on respawn", "srp_borderless": "Borderless",
-            "srp_perf_readout": "Performance readout"}
+            "srp_perf_readout": "Performance readout", "srp_perf_collect": "Measure performance"}
 # the checkboxes on until user.cfg says otherwise
 ON_BY_DEFAULT = {"srp_dxvk_dedicated_gpu"}
 # the Renderer and the Vulkan options answer the value this process runs after the saved one
@@ -142,6 +142,7 @@ language.ENGLISH.update({"st_srp_hit_markers_all": b"All hit markers", "st_srp_h
                          "st_srp_tank_autostart_option": b"Start oxygen tank on respawn",
                          "st_srp_borderless_option": b"Borderless",
                          "st_srp_perf_readout_option": b"Performance readout",
+                         "st_srp_perf_collect_option": b"Measure performance",
                          "st_srp_renderer_option": b"Renderer", "st_srp_vulkan_low_latency": b"Reduce input lag",
                          "st_srp_vulkan_tear_free": b"Tear-free with vsync off",
                          "st_srp_vulkan_dedicated_gpu": b"Prefer the dedicated GPU",
@@ -775,7 +776,7 @@ def main():
            and names == ["srp_hold_time", "srp_hold_binds", "srp_weapon_fov_world", "srp_sight_distance", "srp_weapon_fov_scope", "srp_weapon_fov_aimed",
                          "srp_weapon_fov", "collision", "s_ingame_volume", "srp_microphone", "srp_voice_mutes", "g_hide_spam", "s_use_microphone", "s_chat_volume",
                          "where", "srp_mouse_vertical", "srp_mouse_vertical_locked", "s_music_volume",
-                         "srp_hide_hit_markers", "srp_dxvk_overlay", "srp_dxvk_frame_limit", "srp_perf_readout", "srp_borderless", "srp_tank_autostart", "srp_dxvk_dedicated_gpu",
+                         "srp_hide_hit_markers", "srp_dxvk_overlay", "srp_dxvk_frame_limit", "srp_perf_collect", "srp_perf_readout", "srp_borderless", "srp_tank_autostart", "srp_dxvk_dedicated_gpu",
                          "srp_dxvk_tear_free", "srp_dxvk_low_latency", "srp_dxvk", "srp_hide_crosshair", "srp_minimap_names", "srp_map_names",
                          "srp_hide_scores", "localization"]
            and all((kind, saved) == (2, 1) and ours.read(value, 1) == (b"\x01" if name in ON_BY_DEFAULT else b"\0")
