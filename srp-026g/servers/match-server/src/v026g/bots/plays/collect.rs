@@ -4208,13 +4208,21 @@ fn take(state: &mut State, target: TargetRef, cx: &Ctx) -> Step {
                     }
                     return Step::Continue(intent);
                 }
-                // [take.press_on_meet] A try begins with the drive's first press here since the last try was judged; with
-                // none in [`SETTLE_MS`] the view ray cannot meet the box from this stand: no timed press, the next stand.
+                // [take.press_on_meet] A try begins with the drive's first press here since the last try was judged, or
+                // with the take's own press once its view is settled on the aim point (the box's: `aimed_at`; the drive's ray
+                // test is the box's inner ball, [`view_ray_meets_at`], and missed takes the client gives from a view on the
+                // box: 45 stands given up against 8 in the bench without it). With neither in [`SETTLE_MS`] no timed press:
+                // the next stand.
                 let waits_from = if *last_use > 0 { arrived_at.max(*last_use + every) } else { arrived_at };
                 if let Some(presses) = presses_at(cx, at).filter(|p| p.last >= waits_from) {
                     *tries += 1;
                     *last_use = presses.last;
                     return Step::Continue(intent);
+                }
+                if settled(cx, s, aim_now) {
+                    *tries += 1;
+                    *last_use = cx.now;
+                    return Step::Continue(intent.pressing(key::USE));
                 }
                 if cx.now < waits_from + SETTLE_MS {
                     return Step::Continue(intent);
@@ -7247,17 +7255,16 @@ mod tests {
         assert!(clear_from(&s, first.feet), "{first:?}");
         assert!(matches!(intent.go, Go::To { at, .. } if at == first.feet));
         assert!(matches!(intent.look, Look::Use(_)));
-        // There, the view on the battery: [take.press_on_meet] the drive presses while the view ray meets the box (the play
-        // presses nothing itself); two tries, each judged 1.2 s and a world after its first press.
+        // There, the view on the battery: [take.press_on_meet] the drive presses while the view ray meets the box, and the
+        // take once its view is settled on it; two tries, each judged 1.2 s and a world after its first press.
         let aim = TAKE_AT + Vec3::new(0.0, BATTERY_AIM_M, 0.0);
         stand_at_as(&mut s, first.feet, aim, first.crouch);
-        let intent = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
-        assert_eq!(intent.press & key::USE, 0, "no press of the play's own");
-        assert_eq!(intent.use_on_meet, Some(TAKE_AT), "the drive presses at the stand");
         let pressed = s.view.clock;
-        s.use_pressed = Some(UsePresses { at: TAKE_AT, first: pressed, last: pressed, count: 1 });
         let intent = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
+        assert_ne!(intent.press & key::USE, 0, "the take's own press: its view is settled on the box");
+        assert_eq!(intent.use_on_meet, Some(TAKE_AT), "and the drive presses while the view ray meets");
         assert!(matches!(state, State::Take { tries: 1, last_use, .. } if last_use == pressed), "{state:?}");
+        s.use_pressed = Some(UsePresses { at: TAKE_AT, first: pressed + 50, last: pressed + 50, count: 1 });
         assert!(!intent.fire, "no fire as it uses: it may carry");
         s.view.clock += 1_200;
         stand_at_as(&mut s, first.feet, TAKE_AT, first.crouch);
@@ -7305,9 +7312,9 @@ mod tests {
         assert!(matches!(intent.go, Go::Stay) && intent.use_on_meet == Some(TAKE_AT), "{intent:?}");
     }
 
-    /// [take.press_on_meet] At a stand from which the view ray never meets the box (no press of the drive), no timed press:
-    /// after [`SETTLE_MS`] there the stand is given up and kept, for another. Before, the take pressed USE there at the
-    /// timeout whatever the view.
+    /// [take.press_on_meet] At a stand from which the view ray never meets the box (no press of the drive) and the view is not
+    /// on it, no timed press: after [`SETTLE_MS`] there the stand is given up and kept, for another. Before, the take pressed
+    /// USE there at the timeout whatever the view.
     #[test]
     fn a_stand_the_view_ray_never_meets_from_presses_nothing_and_is_given_up() {
         let feet = Vec3::new(26.0, 0.0, 12.0);
@@ -9248,10 +9255,10 @@ mod tests {
         };
         let mut rng = Rng::new(1);
         let intent = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
-        // [take.press_on_meet] The drive presses there while the view ray meets the box (the play presses nothing itself).
+        // [take.press_on_meet] The drive presses there while the view ray meets the box, and the take with its view settled.
         assert!(
-            matches!(intent.go, Go::Stay) && intent.use_on_meet == Some(at) && intent.press & key::USE == 0,
-            "USE must be asked of the drive at the 1.85 m ground fallback stand, got {intent:?}"
+            matches!(intent.go, Go::Stay) && intent.use_on_meet == Some(at) && intent.press & key::USE != 0,
+            "USE must fire from the 1.85 m ground fallback stand, got {intent:?}"
         );
         let me = s.cx(0).me.clone();
         assert_eq!(
