@@ -781,8 +781,9 @@ pub fn fails_aside(why: &str) -> bool {
 /// out is priced for this bot as a crossing's walk back out is ([`Ctx::crossing_bears_now`] in the take): the take's time at
 /// the stand ([`CROSS_TAKE_S`]) and the way's floors in those zones at the crossing's walk ([`CROSS_MPS`]), under its armour by
 /// the client's hit rule ([`crate::v026g::bots::zone_cost::WalkPrice`]), the zones that never switch off only, must leave
-/// [`Ctx::zone_give_up_left`] in every pool they take from. A walk out it does not bear refuses the carry at the stand, with
-/// the zone line saying why.
+/// [`Ctx::zone_give_up_left`] in every pool they take from. A walk out it does not bear refuses the carry at the stand for this
+/// bot alone (`RefuseWhy::Pools`, [`Forecast::personal`](crate::v026g::bots::carrier_home::Forecast::personal)), with the
+/// zone line saying why.
 fn carry_forecast(
     cx: &Ctx,
     stand: Vec3,
@@ -872,6 +873,7 @@ fn carry_forecast(
         at: Some(stand),
         reached: taken,
         opens: None,
+        why: crate::v026g::bots::carrier_home::RefuseWhy::Pools,
     })
 }
 
@@ -1306,7 +1308,7 @@ pub const CROSS_MPS: f32 = 2.5;
 /// every [`CROSS_STEP_M`]. GUESS: of the real maps' batteries in zones on
 /// all match, those any dry floor sees in a walkable line lie within
 /// about 20 m of one (the survey in `docs/notes/player_bots_batteries.md`).
-const CROSS_MAX_M: f32 = 25.0;
+pub(crate) const CROSS_MAX_M: f32 = 25.0;
 const CROSS_WAYS: usize = 16;
 pub const CROSS_STEP_M: f32 = 0.5;
 /// A take's walk in stops this short of a battery on the floor, metres:
@@ -6499,6 +6501,22 @@ mod tests {
                 .any(|(k, l)| *k == Kind::CarrierHome && l.contains(" left at the fetch ")),
             "{lines:?}"
         );
+        // The refusal is this bot's own (its pools), never the map's: the way stays kept, the battery stays a candidate (for
+        // it and its mates), and the same bot healed takes it.
+        let mut s = scenario(at, true);
+        let stand = s.cx(0).stand_to_take(at).unwrap();
+        let refused = carry_forecast(&s.cx(0), stand, true).unwrap();
+        assert!(refused.refused() && refused.personal(), "{refused:?}");
+        let home = s.view.container_of(0).unwrap().at;
+        assert!(
+            matches!(s.tactics.carrier_static_way(stand, home, s.cx(0).bot.side, false), Some(Some(_))),
+            "the map keeps the way"
+        );
+        assert_eq!(s.cx(0).collect_block(at), None);
+        s.pools = Some(crate::v026g::bots::pools::Pools::FULL);
+        s.view.places[0].health = 1.0;
+        let healed = carry_forecast(&s.cx(0), stand, false).unwrap();
+        assert!(!healed.refused(), "healed: {healed:?}");
     }
 
     /// [bot traps] A battery whose carrier would have no way home from its stand (a zone on all match closes round the team's
@@ -6734,6 +6752,24 @@ mod tests {
             assert_eq!(stepped, Step::Failed(NO_WAY_HOME_FROM_IT), "team {team}");
             assert!(zone.iter().any(|l| l.contains("walk out of the zones on all match round its stand")), "team {team}: {zone:?}");
             s.current = None;
+        }
+        // Batteries 7 and 8 lie deeper in the clouds: their stands need a crossing, whose own rules price the walk in and the
+        // take (`needs_crossing`; the fetch asks no carrier's forecast for them). The carrier's way home from each stand now
+        // walks out of the clouds for both teams (before: none from any stand in them).
+        for (battery, at) in [(7, Vec3::new(19.3, 14.0, 111.5)), (8, Vec3::new(22.4, 10.1, 97.5))] {
+            for team in [0u8, 1] {
+                let tactics = Tactics::new(world.clone(), crate::v026g::bots::hazards::Marking::of(&defaults.hazard));
+                let stand = tactics.stand_to_take(at).expect("a stand");
+                let home = world.map.containers.iter().find(|c| c.team as u8 == team).unwrap().position;
+                let way = tactics.carrier_static_way(stand, home, Some(i32::from(team)), true);
+                let out = way.clone().flatten().map(|w| {
+                    let grid = &world.grid;
+                    let out = w.iter().position(|p| grid.locate(*p, 1.0).is_none_or(|n| !tactics.hazards.fixed_at(n))).unwrap_or(w.len() - 1);
+                    w[..=out].windows(2).map(|l| (l[1] - l[0]).length()).sum::<f32>()
+                });
+                eprintln!("battery {battery}, team {team}: stand {stand:?}, walk out {out:?} m");
+                assert!(out.is_some(), "battery {battery}, team {team}: a way home");
+            }
         }
     }
 

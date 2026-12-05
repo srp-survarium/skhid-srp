@@ -85,6 +85,9 @@ const STEP_OUT_CANDIDATES: usize = 6;
 /// most: the carriers' queue's slice a poll (`carrier_ahead::POPS_A_POLL`, about 3 ms to find them), a disc of some 12 m round
 /// the stand where all are such floors. School's pit stands' walks out are 1-11 m (revision 84's grid).
 const CARRIER_PIT_FLOORS: usize = super::carrier_ahead::POPS_A_POLL;
+/// [School pit] A pit's floors lie within this walk of its stand, metres: the crossings' bound on a walk through zones on all
+/// match (`plays::collect::CROSS_MAX_M`), one value for every map.
+const CARRIER_PIT_WALK_M: f32 = super::plays::collect::CROSS_MAX_M;
 /// [School pit] What a pool's whole loss counts on a carrier's way home over its pit's floors ([`Tactics::carrier_pit`]), metres:
 /// as the cheapest entry's ([`zone_search`](super::zone_search)), so the way leaves the zones where they hurt least, then is the
 /// shortest.
@@ -2682,8 +2685,9 @@ impl Tactics {
 
     /// [School pit] The pit of a carrier's stand `stand` for side `side`: the floors of the zones that never switch off a walk
     /// with the carrier's reach gets to from the stand without leaving them (none a floor its static way may cross,
-    /// [`Self::carrier_floor_ok`]), off the other sides' spawn areas, the stand among them: the first [`CARRIER_PIT_FLOORS`] a
-    /// breadth-first walk reaches, so a stand deep in a wide zone has no floor out next to its pit and no way, as before. Sorted.
+    /// [`Self::carrier_floor_ok`]), off the other sides' spawn areas, the stand among them: those within a walk of
+    /// [`CARRIER_PIT_WALK_M`] (the crossings' bound), nearest first, at most [`CARRIER_PIT_FLOORS`], so a stand deep in a wide
+    /// zone has no floor out next to its pit and no way, as before. Sorted.
     /// None when the stand is a floor the static way crosses.
     ///
     /// A human carrier walks out of them: in 58a6ff4d the human took School's pit battery at (23.5, 13.9, 111.4), inside the
@@ -2696,24 +2700,36 @@ impl Tactics {
         }
         let grid = &self.world.grid;
         let reach = Self::carrier_reach();
-        let mut pit = std::collections::HashSet::from([stand]);
-        let mut queue = std::collections::VecDeque::from([stand]);
-        while let Some(a) = queue.pop_front() {
+        // Nearest first by the walk's metres (millimetres, so the heap orders them): a floor is in the pit once its nearest walk
+        // from the stand is found, within the crossings' bound.
+        let bound_mm = (CARRIER_PIT_WALK_M * 1_000.0) as u32;
+        let mut best = std::collections::HashMap::from([(stand, 0u32)]);
+        let mut pit = Vec::new();
+        let mut queue = std::collections::BinaryHeap::from([std::cmp::Reverse((0u32, stand))]);
+        while let Some(std::cmp::Reverse((mm, a))) = queue.pop() {
+            if best.get(&a).is_some_and(|&b| b < mm) {
+                continue;
+            }
+            pit.push(a);
+            if pit.len() >= CARRIER_PIT_FLOORS {
+                break;
+            }
             for (b, kind) in grid.links(a) {
-                if pit.len() >= CARRIER_PIT_FLOORS {
-                    break;
-                }
                 if self.carrier_floor_ok(b, side)
                     || !self.spawn_ok(b, side, false)
                     || !grid.link_cost_reaching(a, b, kind, reach).is_finite()
-                    || !pit.insert(b)
                 {
                     continue;
                 }
-                queue.push_back(b);
+                let to = mm.saturating_add(((grid.position(b) - grid.position(a)).length() * 1_000.0) as u32);
+                if to > bound_mm || best.get(&b).is_some_and(|&b| b <= to) {
+                    continue;
+                }
+                best.insert(b, to);
+                queue.push(std::cmp::Reverse((to, b)));
             }
         }
-        let mut floors: Vec<NodeId> = pit.into_iter().collect();
+        let mut floors = pit;
         floors.sort_unstable();
         Some(floors.into())
     }
@@ -2856,7 +2872,7 @@ impl Tactics {
     ) -> Option<super::carrier_home::Forecast> {
         use super::carrier_home::{forecast, Floors, Forecast};
         let Some(way) = self.carrier_static_way(stand, home, side, search)? else {
-            return Some(Forecast::Refuse { at: None, reached: taken, opens: None });
+            return Some(Forecast::Refuse { at: None, reached: taken, opens: None, why: super::carrier_home::RefuseWhy::Way });
         };
         struct Carry<'a> {
             tactics: &'a Tactics,
@@ -6845,7 +6861,7 @@ pub(super) mod tests {
             field_with(|map| map.zones.push(box_zone("home", Vec3::new(30.0, 0.0, 20.0), Vec3::new(4.0, 3.0, 4.0), 0.5))),
             1.0,
         );
-        assert_eq!(ask(&zoned, stand, home), (None, Some(Forecast::Refuse { at: None, reached: 0, opens: None })));
+        assert_eq!(ask(&zoned, stand, home), (None, Some(Forecast::Refuse { at: None, reached: 0, opens: None, why: crate::v026g::bots::carrier_home::RefuseWhy::Way })));
         let open = Tactics::new(field_with(|_| {}), 1.0);
         let (unasked, asked) = ask(&open, stand, home);
         assert_eq!(unasked, None);
@@ -6863,7 +6879,8 @@ pub(super) mod tests {
     /// [School pit] A carrier whose stand lies in a zone on all match walks out of it, as the human carrier did at School's pit
     /// (58a6ff4d, 889-891 s): the way starts at the stand, leaves the zone by its near side (1 m to its +x edge, not 7 m to the
     /// others) and never enters it again, and the forecast is open. The queue ahead makes the same way in slices. A stand deeper
-    /// in a zone than its pit reaches ([`CARRIER_PIT_FLOORS`]) has no way home, as before.
+    /// in a zone than its pit reaches ([`CARRIER_PIT_FLOORS`]), or whose walk out is longer than [`CARRIER_PIT_WALK_M`], has no
+    /// way home, as before.
     #[test]
     fn a_carrier_walks_out_of_the_zone_on_all_match_its_stand_lies_in() {
         use crate::v026g::bots::carrier_home::Forecast;
@@ -6955,6 +6972,45 @@ pub(super) mod tests {
             "{}",
             deep.carrier_ways_line()
         );
+        // A walled corridor 2 m wide (x 10-12) open to the field past z = 36, the zone filling it to z = 34: few floors, so the
+        // walk's bound decides. 20 m in: a way out of its mouth. 32 m in: longer than the crossings' bound, no way.
+        let corridor = || {
+            let mut solids = wall_x(10.0, 0.0, 36.0).to_vec();
+            solids.extend(wall_x(12.0, 0.0, 36.0));
+            Tactics::new(
+                field_with_solids(&solids, |map| {
+                    map.zones.push(box_zone(
+                        "corridor",
+                        Vec3::new(11.0, 0.0, 17.0),
+                        Vec3::new(5.0, 3.0, 17.0),
+                        0.2,
+                    ))
+                }),
+                1.0,
+            )
+        };
+        let home = Vec3::new(30.0, 0.0, 38.0);
+        let near = corridor();
+        let way = near
+            .carrier_static_way(Vec3::new(11.0, 0.0, 14.0), home, Some(0), true)
+            .unwrap()
+            .expect("20 m in: a way out");
+        assert!(way.iter().any(|p| p.z > 34.0), "out by the mouth: {way:?}");
+        let far = corridor();
+        assert!(CARRIER_PIT_WALK_M < 32.0);
+        assert_eq!(
+            far.carrier_static_way(Vec3::new(11.0, 0.0, 2.0), home, Some(0), true),
+            Some(None),
+            "32 m in: no way"
+        );
+        let floors = far
+            .carrier_pit(
+                far.world.grid.locate(Vec3::new(11.0, 0.0, 2.0), 1.0).unwrap(),
+                Some(0),
+            )
+            .unwrap()
+            .len();
+        assert!(floors < CARRIER_PIT_FLOORS, "the walk's bound, not the floors': {floors}");
     }
 
     /// A world with a platform 4 m up over x 20..32, z 28..38, a ramp to it
