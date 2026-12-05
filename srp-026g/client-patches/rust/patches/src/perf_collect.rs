@@ -36,7 +36,7 @@ use crate::vostok::perf::Presenter;
 use crate::vostok::renderer::with_user_cfg;
 use crate::vostok::run_log::{Kind, Stamp};
 use crate::vostok::{Context, Flow, Lock, NoExit, OptionsRead};
-use srp_validate::perf_report::{LimitSeconds, Preset, Renderer, Resolution, Summary, Values};
+use srp_validate::perf_report::{LimitSeconds, MAX_WORST_MS, Preset, Renderer, Resolution, Summary, Values};
 use srp_validate::report::Report;
 
 /// A frame rate counted in the histogram, at most (one above is counted here).
@@ -48,6 +48,9 @@ struct Tally {
     fps: [u16; FPS_ROOM],
     limits: LimitSeconds,
     drops: u16,
+    /// The worst frame, ms; one of a minute or more (the game minimised, a
+    /// load, a long hitch) is counted as the report's [`MAX_WORST_MS`], so it
+    /// still has its summary: "a minute or more".
     worst_ms: u16,
     renderer: Option<Renderer>,
 }
@@ -74,7 +77,7 @@ impl Tally {
         if r.judged == Judged::Drop {
             self.drops = self.drops.saturating_add(1);
         }
-        self.worst_ms = self.worst_ms.max(r.worst_ms.min(u32::from(u16::MAX)) as u16);
+        self.worst_ms = self.worst_ms.max(r.worst_ms.min(u32::from(MAX_WORST_MS)) as u16);
         self.renderer.get_or_insert(renderer_of(r.presenter));
     }
 
@@ -323,7 +326,12 @@ pub fn on_close(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let Some(rec) = RECORDING.with(thread, Option::take) else { return Flow::Continue };
     let Some(summary) = rec.tally.summary(&rec.setup) else {
-        line(&[Text("perf collect: the match closed with no second measured")]);
+        match rec.tally.seconds() {
+            0 => line(&[Text("perf collect: the match closed with no second measured")]),
+            // the one bound the tally can pass: the report's four hours
+            seconds => line(&[Text("perf collect: the match's "), Dec(seconds),
+                              Text(" seconds are past the report's four hours: no summary")]),
+        }
         return Flow::Continue;
     };
     let told = Connection::at_close(ctx).is_some_and(|c| c.tell(&Report::Perf(summary)));
@@ -407,6 +415,19 @@ mod tests {
         assert_eq!(fast.fps_at(500), (FPS_ROOM - 1) as u16);
         // nothing measured: no summary
         assert!(Tally::EMPTY.summary(&setup).is_none());
+    }
+
+    #[test]
+    fn a_frame_of_a_minute_or_more_keeps_the_summary() {
+        let setup = Setup { revision: 85, match_id: 1, map: 1, stamp: Stamp::parse(b"2026-12-05_01-02-03").unwrap(),
+                            resolution: None, preset: None };
+        let mut tally = Tally::EMPTY;
+        for _ in 0..30 {
+            tally.count(&readout(120, 12, Limit::Gpu, Judged::Steady));
+        }
+        tally.count(&readout(0, 70_000, Limit::None, Judged::Drop)); // the game minimised for 70 s
+        let s = tally.summary(&setup).unwrap();
+        assert_eq!((s.seconds(), s.worst_ms(), s.drops()), (31, MAX_WORST_MS, 1));
     }
 
     #[test]
