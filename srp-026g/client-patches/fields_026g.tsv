@@ -361,6 +361,7 @@ survarium::lobby_menu_logic	menu	0x2A24	ptr<survarium::lobby_menu>	its lobby men
 survarium::lobby_callback_frame	method	0x8	ptr<u8>	the lobby movie's ExternalInterface call at lobby_menu::scaleform_callback's start (0x28C2C0, by the site's ESP): the method's name, a C string (the event's +4, lobby_menu_logic::call 0x2812FD compares it with its 70h names at 0x9C56C8)
 survarium::lobby_callback_frame	arguments	0xC	ptr<scaleform::gfx_value>	its GFx arguments (24 bytes each; start_decal_edit's handler reads the first's and second's +8, 0x29A837)
 survarium::lobby_callback_frame	count	0x10	u32	their count
+scaleform::invoke_frame	method	0x4	ptr<u8>	Scaleform::GFx::Movie::Invoke's first argument (by the site's ESP at its start, the return address at +0): the method's path, a C string (root.setup_inventory_data, 0xA0A458)
 survarium::player_profile	chosen_kit	0x4632	u8	the kit chosen in the lobby (weapon_preview_026g.asm CHOSEN_KIT)
 survarium::explosion_params	splash_radius	0x28	f32	the blast's splash_radius, after its thrower's modifier 0Ch (grenade_set_core +2A0h read at 0x309BDD, the copy's +28h at 0x30A3DC): bullet_manager::explode's objects within it (0x33963D) take damage
 survarium::explosion_params	splash_pierce	0x34	f32	its splash_pierce (grenade_set_core +2ACh, 0x309C49): the strength the splash keeps through the materials between (0x3393F0 at 0x3397CB)
