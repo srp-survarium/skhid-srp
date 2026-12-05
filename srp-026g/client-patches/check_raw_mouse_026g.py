@@ -75,8 +75,10 @@ With raw input:
 12. a flood (up to 1200 packets a poll, a 150 ms frame of an 8000 Hz mouse):
    GetRawInputBuffer in WOW64's layout and a 32-bit Windows' (85 or 102
    reports a call, no PeekMessageW) and, after the system refuses a block
-   (one line), the WM_INPUT one at a time take the same packets in the same
-   polls and hand the game the same sums and buttons;
+   (one line, with GetLastError's value), the WM_INPUT one at a time take
+   the same packets in the same polls and hand the game the same sums and
+   buttons; a record of neither layout: one line with its type, size and
+   offset and the block's count, then a WM_INPUT at a time;
 13. every function returns as the original's (ESP, the lock free, EBX ESI EDI
    EBP kept).
 
@@ -314,11 +316,13 @@ class Run:
             if self.layout == "refused":
                 result = 0xFFFFFFFF
             else:
-                size = 48 if self.layout == "wow64" else 40
+                size = 48 if self.layout in ("wow64", "malformed") else 40
                 fit = min(len(self.queue), self.read(size_at) // size)
                 for i, handle in enumerate(self.queue[:fit]):
                     raw = self.inputs[handle]
                     rec = raw if size == 40 else raw[:4] + struct.pack("<I", 48) + b"\xAA" * 8 + b"\xBB" * 8 + raw[16:]
+                    if self.layout == "malformed" and i == 2:      # the third record a mouse's of 44 bytes
+                        rec = rec[:4] + struct.pack("<I", 44) + rec[8:]
                     emu.mem_write(buffer + size * i, rec)
                     self.calls.append(("taken", handle))
                 del self.queue[:fit]
@@ -673,12 +677,32 @@ def flood(built):
                 assert run.peeks - peeks == len(batch), (layout, i)
             switched += [line for line in lines if "a WM_INPUT at a time" in line]
             states.append(state)
-        assert len(switched) == (0 if per_call else 1), (layout, switched)
+        assert switched == ([] if per_call else
+                            ["srp: raw_mouse: GetRawInputBuffer refused, error 5: a WM_INPUT at a time from now on\r\n"]), \
+            (layout, switched)
         seen[layout] = states
     assert seen["wow64"] == seen["native"] == seen["refused"], "the same states in the same polls"
     print(f"ok 12. a flood of up to 1200 packets a poll ({sum(map(len, plan))} in {len(plan)} polls): "
           "GetRawInputBuffer in either layout (85 or 102 a call, no PeekMessageW) and the WM_INPUT one at a time "
           "after a refused block take the same packets and hand the game the same sums and buttons")
+    # a record of neither layout: the records before it are taken, the rest of its
+    # block lost, and the queue's next packets taken one at a time; its line says the
+    # record's type, size and offset and the block's count
+    run = Run(built, layout="malformed")
+    run.poll()
+    for h in range(0x20000, 0x20005):
+        run.input(h, packet(1, 2))
+    buffer_calls, peeks = run.buffer_calls, run.peeks
+    calls, lines, state, _ = run.poll()
+    assert run.buffer_calls - buffer_calls == 1 and run.peeks - peeks == 0, (run.buffer_calls, run.peeks)
+    assert state[:2] == (2, 4), state
+    assert [line for line in lines if "WM_INPUT at a time" in line] == [
+        "srp: raw_mouse: GetRawInputBuffer wrote a record of neither layout, type 0 size 44 at offset 96 of a block of "
+        "5 records: a WM_INPUT at a time from now on\r\n"], lines
+    run.input(0x20005, packet(3, 0))
+    buffer_calls, peeks = run.buffer_calls, run.peeks
+    assert run.poll()[2][:2] == (3, 0) and run.buffer_calls == buffer_calls and run.peeks - peeks == 1
+    print("ok 12b. a record of neither layout: its type, size and offset in the one line, then a WM_INPUT at a time")
 
 
 def refused(original, built, line, **without):

@@ -84,7 +84,9 @@ The rules that the code and the check follow. Code: the Rust patch `raw_mouse`
   hitch, all on the logic thread. The block makes a poll's work one or two calls whatever the
   rate. Should the system refuse a block (-1) or write a record of neither layout, the inbox
   takes the WM_INPUT one at a time from then on (PeekMessageW, GetRawInputData, DefWindowProcA),
-  with a line in the log; the packets and their sums are the same either way.
+  with a line in the log saying which (GetLastError's value for -1; the record's type, size and
+  offset in the block, and the block's count, for a record of neither layout); the packets and
+  their sums are the same either way (save the rest of a block a record of neither layout cut short).
 - **What the game gets** is what DirectInput gave it: the mouse's own counts (no pointer
   acceleration), the wheel at 120 a notch, the buttons in DirectInput's order (left, right,
   middle, fourth, fifth; DirectInput's sixth to eighth do not exist in raw input). A pointer that
