@@ -1,4 +1,5 @@
-//! Armour sets, for the lobby's "Equip whole set" (the movie's `ArmourSet`).
+//! Armour sets, for the lobby's "Equip whole set" (the movie's `ArmourSets` and
+//! `InventoryList.setMoves`).
 //!
 //! 0.26g's data names no sets and gives no set bonus: a set is what the item configs' own names
 //! say. A piece's config is `gameplay/items/armour/<slot>/<family>_<slot>_<tier>.options`
@@ -34,10 +35,19 @@ pub fn pieces(dictionary: &Dictionary, params: &[ItemParams]) -> Vec<Piece> {
         .items
         .iter()
         .filter_map(|item| {
-            let slot = SLOTS.into_iter().find(|&slot| dictionary.fits(item.dict_id, slot))?;
+            let slot = SLOTS
+                .into_iter()
+                .find(|&slot| dictionary.fits(item.dict_id, slot))?;
             let plain = plain(dictionary, item);
-            let level = params.iter().find(|row| row.dict_id == plain.dict_id)?.item_level;
-            Some(Piece { dict_id: item.dict_id, slot, set: format!("{}@{level}", family(plain)) })
+            let level = params
+                .iter()
+                .find(|row| row.dict_id == plain.dict_id)?
+                .item_level;
+            Some(Piece {
+                dict_id: item.dict_id,
+                slot,
+                set: format!("{}@{level}", family(plain)),
+            })
         })
         .collect();
     let mut slots: BTreeMap<String, Vec<u8>> = BTreeMap::new();
@@ -54,7 +64,10 @@ pub fn pieces(dictionary: &Dictionary, params: &[ItemParams]) -> Vec<Piece> {
 
 /// The piece `item` is a copy or a form of, else itself.
 fn plain<'a>(dictionary: &'a Dictionary, item: &'a Item) -> &'a Item {
-    item.form_of.or(item.like).and_then(|dict_id| dictionary.item(dict_id)).unwrap_or(item)
+    item.form_of
+        .or(item.like)
+        .and_then(|dict_id| dictionary.item(dict_id))
+        .unwrap_or(item)
 }
 
 /// A piece's config name without its folder's word: `renesanse_6` of
@@ -74,14 +87,22 @@ fn family(item: &Item) -> String {
 
 /// The lobby's `ArmourSets.tsv` of the game's files (`flash/lobby_menu/movie.json`, `derived`;
 /// `srp-lobby-tables`): a row a piece ([`pieces`]), its set and the slot it is worn in.
-pub fn lobby_armour_sets<F: GameFiles + ?Sized>(files: &F) -> Result<(&'static str, String), GameDataError> {
+pub fn lobby_armour_sets<F: GameFiles + ?Sized>(
+    files: &F,
+) -> Result<(&'static str, String), GameDataError> {
     let path = super::dictionary::PATH;
-    let file = files.file(path).ok_or_else(|| GameDataError(format!("no {path}")))?;
-    let dictionary = Dictionary::parse(file).map_err(|cause| GameDataError(format!("{path}: {}", cause.0)))?;
+    let file = files
+        .file(path)
+        .ok_or_else(|| GameDataError(format!("no {path}")))?;
+    let dictionary =
+        Dictionary::parse(file).map_err(|cause| GameDataError(format!("{path}: {}", cause.0)))?;
     let params = item_params::derive(files, &dictionary)?;
     let mut text = String::from("dict_id\tset\tslot\n");
     for piece in pieces(&dictionary, &params) {
-        text.push_str(&format!("{}\t{}\t{}\n", piece.dict_id, piece.set, piece.slot));
+        text.push_str(&format!(
+            "{}\t{}\t{}\n",
+            piece.dict_id, piece.set, piece.slot
+        ));
     }
     Ok(("ArmourSets.tsv", text))
 }
@@ -102,7 +123,13 @@ mod tests {
     /// The Zubr UM-4 is one set of five slots; a piece of another name or level is not in it.
     #[test]
     fn a_set_is_the_pieces_of_one_name_and_level() {
-        let zubr = ["ren_helmet_6", "ren_torso_6", "ren_legs_6", "ren_gloves_6", "ren_boots_6"];
+        let zubr = [
+            "ren_helmet_6",
+            "ren_torso_6",
+            "ren_legs_6",
+            "ren_gloves_6",
+            "ren_boots_6",
+        ];
         let (set, _) = set_of(zubr[0]).unwrap();
         let slots: Vec<u8> = zubr
             .iter()
@@ -116,7 +143,10 @@ mod tests {
         // the next tier down is another set
         assert_ne!(set_of("ren_torso_5").unwrap().0, set);
         // the Assault gloves are named as the Army pieces, three levels up
-        assert_ne!(set_of("ren_gloves_1").map(|(set, _)| set), set_of("ren_torso_1").map(|(set, _)| set));
+        assert_ne!(
+            set_of("ren_gloves_1").map(|(set, _)| set),
+            set_of("ren_torso_1").map(|(set, _)| set)
+        );
     }
 
     /// A mask and a backpack are in no set, nor is a piece alone under its name.
