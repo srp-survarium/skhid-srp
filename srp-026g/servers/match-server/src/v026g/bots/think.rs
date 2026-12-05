@@ -1699,6 +1699,8 @@ pub(super) fn react(
         behind_late: state.signals.behind_late(),
         time_left_s: state.signals.time_left_s,
     };
+    let worn = std::sync::Arc::clone(&bot.features.crossing.armour);
+    let armour = move |hit_box: &str| worn.against(hit_box, "ranged");
     let sit = reflex::Situation {
         view,
         tactics: Some(tactics),
@@ -1708,8 +1710,10 @@ pub(super) fn react(
         weapon: bot.weapon(weapons, tuning),
         weapons,
         shots,
-        // [FT1] Its own armour against a hit, its kit in use's (the zones' armour holds the worn items).
-        hit_armour: bot.features.crossing.armour.against(reflex::HIT_SHARE_BOX, "ranged"),
+        // [FT1] Its own pools, and its armour against a hit on a box, its kit in use's (the zones' armour holds the worn
+        // items).
+        pools: bot.features.stock.pools,
+        armour: &armour,
         retreat: Some(reflex::Retreat {
             margin_m: tuning.avoid.margin_m,
             told_ms: tuning.avoid.told_ms.1,
