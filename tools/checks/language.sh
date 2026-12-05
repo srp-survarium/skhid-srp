@@ -17,4 +17,5 @@ nix develop -c bash -c '
     python3 -u check_language_026g.py "$3"
     python3 -u check_torrent_box_026g.py "$3"
     python3 -u check_relay_box_026g.py "$3"
+    python3 -u check_perf_menu_026g.py "$3"
 ' language-runtime "$unicorn" "$exe" "$launcher"
