@@ -1541,28 +1541,28 @@ grep '^#' "$here/bot-data.tsv" >"$T/rb-list.tsv"
 rb_env=$T/rb-release.env
 sed "s|^SKHID_BOT_DATA_LIST=.*|SKHID_BOT_DATA_LIST=$T/rb-list.tsv|" "$T/release.env" >"$rb_env"
 rb_list() { SKHID_RELEASE_ENV=$rb_env SKHID_BOT_DATA_LIST=$T/rb-list.tsv "$here/bot-data" "$@" 2>&1; }
-out=$(rb_list add "$T/rb-data" mapdata/level_08_day_2.mapdata mapdata/level_08_day_4.mapdata) || fail "bot-data add: $out"
+rb_out=$(rb_list add "$T/rb-data" mapdata/level_08_day_2.mapdata mapdata/level_08_day_4.mapdata) || fail "bot-data add: $rb_out"
 echo 'server data' >"$T/rb-game.db"
 rb_build() {
     SKHID_RELEASE_ENV=$rb_env SKHID_BOT_DATA_LIST=$T/rb-list.tsv SRP_GAME_DATA=$T/rb-game.db SRP_BUILD_MAPS_BIN=$T/bin/srp-build-maps-reuse \
         "$here/build-bot-maps" "$T/rb-data" 2>&1
 }
 rb_built_rows() { awk -F '\t' '$1 ~ /^mapdata\/built\// {print $1}' "$T/rb-list.tsv" | sort; }
-out=$(rb_build) || fail "build-bot-maps (no previous build): $out"
+rb_out=$(rb_build) || fail "build-bot-maps (no previous build): $rb_out"
 check "build-bot-maps: no mapdata/built: nothing to reuse" test "$(tail -n 1 "$T/reuse.args")" = "SRP_BUILD_MAPS_REUSE=unset"
-check "build-bot-maps: ... says so" has "$out" "no previous build to reuse"
-check "build-bot-maps: ... every file built" has "$out" "reuse: 0 file(s) taken and read back, 6 built"
+check "build-bot-maps: ... says so" has "$rb_out" "no previous build to reuse"
+check "build-bot-maps: ... every file built" has "$rb_out" "reuse: 0 file(s) taken and read back, 6 built"
 check "build-bot-maps: ... the 6 listed" test "$(rb_built_rows | wc -l)" = 6
 first=$(rb_built_rows)
 # An old key's file beside them (not asked for), and map b's file changed.
 echo 'an old key' >"$T/rb-data/mapdata/built/grid-0000000000000000.bin"
 echo 'map b, rev 2' >"$T/rb-data/mapdata/level_08_day_4.mapdata"
-out=$(rb_list add --replace "$T/rb-data" mapdata/level_08_day_4.mapdata) || fail "bot-data add --replace: $out"
+rb_out=$(rb_list add --replace "$T/rb-data" mapdata/level_08_day_4.mapdata) || fail "bot-data add --replace: $rb_out"
 sleep 1 # the second moves the first's mapdata/built aside, by the second
-out=$(rb_build) || fail "build-bot-maps (reuse): $out"
+rb_out=$(rb_build) || fail "build-bot-maps (reuse): $rb_out"
 check "build-bot-maps: reuses the previous mapdata/built" test "$(tail -n 1 "$T/reuse.args")" = "SRP_BUILD_MAPS_REUSE=$T/rb-data/mapdata/built"
-check "build-bot-maps: ... says so" has "$out" "reusing the files of $T/rb-data/mapdata/built whose names this build asks for"
-check "build-bot-maps: ... map a's 3 taken, map b's 3 built (its key moved)" has "$out" "reuse: 3 file(s) taken and read back, 3 built"
+check "build-bot-maps: ... says so" has "$rb_out" "reusing the files of $T/rb-data/mapdata/built whose names this build asks for"
+check "build-bot-maps: ... map a's 3 taken, map b's 3 built (its key moved)" has "$rb_out" "reuse: 3 file(s) taken and read back, 3 built"
 check "build-bot-maps: ... the new folder holds the 6 asked names, not the old key's file" \
     test "$(find "$T/rb-data/mapdata/built" -mindepth 1 -printf 'mapdata/built/%f\n' | sort)" = "$(rb_built_rows)"
 check "build-bot-maps: ... the list keeps map a's rows, drops map b's old ones" \
@@ -1570,8 +1570,8 @@ check "build-bot-maps: ... the list keeps map a's rows, drops map b's old ones" 
 aside=$(find "$T/rb-data/mapdata" -maxdepth 1 -name 'built.2*' | head -n 1)
 check "build-bot-maps: ... the previous folder moved aside whole (nothing deleted)" test "$(find "$aside" -mindepth 1 | wc -l)" = 7
 sleep 1
-out=$(SRP_BUILD_MAPS_REUSE='' rb_build) || fail "build-bot-maps SRP_BUILD_MAPS_REUSE='': $out"
-check "build-bot-maps: SRP_BUILD_MAPS_REUSE empty: every file built" has "$out" "reuse: 0 file(s) taken and read back, 6 built"
+rb_out=$(SRP_BUILD_MAPS_REUSE='' rb_build) || fail "build-bot-maps SRP_BUILD_MAPS_REUSE='': $rb_out"
+check "build-bot-maps: SRP_BUILD_MAPS_REUSE empty: every file built" has "$rb_out" "reuse: 0 file(s) taken and read back, 6 built"
 check "build-bot-maps: ... passed on empty" test "$(tail -n 1 "$T/reuse.args")" = "SRP_BUILD_MAPS_REUSE="
 check "release: the maintenance ended with the restart" test ! -e "$T/state/maint"
 check "release: took the lock on the jump host" grep -q "^ssh jump mkdir $T/lock" "$T/args"
