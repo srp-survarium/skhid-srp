@@ -2122,6 +2122,7 @@ A perf profile of the live revision-54 game while shooting (the owner's, 2026-11
 - **What changes:** the time these take. Every float the game computes is the same, so nothing a match computes changes; no row in `../../crates/session/src/v026g/simulation_changes.tsv`.
 - **Checked:** `check_animation_math_026g.py` (Unicorn 2.1.4) runs the game's own functions whole in both exes on the same inputs: quaternion(angles) on 20000 angle triples (the animation's range, up to 200, 0, -0, multiples of pi/2, tiny, NaN, 1e30, 64 and just above), quaternion(axis, angle) on 5000, get_axis_and_angle on 5000 quaternions (unit, near identity, w 0), domain on 30000 made-up channels (1 to 40 knots: sorted, with equal knots, unsorted; NaN or anything after the last knot; t inside, outside, on a knot, NaN; current inside, past n and near 2^32), evaluate_frame on 2000 bones of nine channels: 0 differ (the floats written bit for bit; domain's EAX, EDX, ECX, XMM0, XMM1, XMM2, the stored domain, the kept registers, ESP; 2578 channels with no such domain (unsorted, or one knot and what follows it below t) search forever in both). Unicorn's fsin is QEMU's, so this proves the plumbing both ways (the fast answer and the game's own function through the same callers); that the fast answers are a real x87's is the crate's test above. Instructions (not cycles: one fsin is about 100 cycles, the patch's call about 90 simple instructions): quaternion(angles) 126 -> 669 a quaternion (six calls), domain 2 469 951 -> 2 057 507 over the searches that end (no `div` a try; one only when current >= n), evaluate_frame 955 -> 827 a bone. `cargo test` and `clippy --all-targets` of the patches crate, check_engine_026g.py and check_hooks_026g.py pass.
 - **Expected saving** (from the profile, not measured in a game): the nine sites hold almost all of the simulation thread's sin/cos/atan2 calls (6.4 % of its samples); about 9 ns a call instead of 25 saves some 4 % of that thread; the knot search's `div` per try, perhaps a third of its 3.2 %. Not run in a game.
+- **Since patch 299** (section 3.131): quaternion(float3 angles)'s six sites are no longer hooked; that function is patch 299's code hook, which gives the same floats two angles at a time. The axis-angle sine and cosine, the atan2 and the knot search stay here.
 ### 3.81 The console command `where` (written 2026-11-09, README patch 133, the next release's revision) — PROVEN in the code, the registration, update_camera and the console's execute run with Unicorn in both exes; not run in a game
 
 The owner, 2026-11-09: a console command that writes to the log and the console where the character is and where it looks, and (after the first test in a game, the same day) the map. `~`, then `where` (any text after it is ignored):
@@ -5821,3 +5822,48 @@ the native load reads it to its end as before. A stale generation returns before
 **Not proven:** that every handler behaves inside the 0xE8 handler as it does at the dispatch (they
 read only the reader and the client's match wrapper; not run); the unpack buffer's 0xF000 bytes
 bound world and tail together (the server keeps to it: `carrying_snapshot_payload`).
+
+### 3.131 A quaternion from Euler angles with its six sines and cosines in one pass (written 2026-12-05, README patch 299) — PROVEN in the code, under Unicorn and natively on every float; measured in a replay; not played
+
+**The function** (PROVEN, read in the exe). quaternion::quaternion(float3 angles) (0xED2E0; ESI the
+out quaternion, the three angles on the stack, `ret 0Ch`) is called by mix_rotations (0x3B1CCE) for
+each animation that reaches each bone of each pose, by the mixer (0x39F860) and process_event. It
+halves the angles on the x87 (`fld` / `fmul 0.5` (0x927A44), each stored as a float over its
+argument), calls vostok::math::sin and cos (0x38FF0, 0x39000: `fld`, `fsin` or `fcos`) on each half,
+x then y then z, each result stored as a float at once (0xED314..0xED35F), and combines the six
+floats with SSE from 0xED364, where the last cosine is still in ST0 (`fstp dword [esp+18h]` there).
+Patch 136 made each of the six calls a Rust `call` hook (`vostok::trig`: the float the x87's result
+rounds to, with SSE2 doubles, when that is sure; else the game's function): six entries, six
+reductions, six kernels a quaternion.
+
+**Where it costs** (the replay of match 4424, main a7ac9e1f3, `private/perf-sim-1204`): the trig
+of the poses (`trig::wave`, the six entries, their wrappers, quaternion's own code) about 5 % of the
+simulation thread's CPU samples.
+
+**The patch** (`quaternion_angles_026g.asm`, a `code` hook at 0xED2E0: its seven bytes `sub
+esp,18h / fld dword [esp+1Ch]` a jump; nothing branches into them; patch 136's six call hooks
+dropped, its axis-angle sine, cosine and atan2 and its knot search kept). The game's halving, its own
+instructions, then `quaternion_angles_values`: each half classified as the crate does (NaN or above
+64: the game's function; under 2^-20: the sine the half, the cosine 1; else reduced), the x and y
+halves in the two lanes of SSE2 doubles, then z: one reduction a half (k = (x 2/pi + 1.5 2^52) -
+1.5 2^52, r = (x - k pio2_1) - k pio2_1t) for both fdlibm kernels, the sine's quarter k & 3 and the
+cosine's (k + 1) & 3 picking sin(r), cos(r) or their negatives, the crate's two refusals (k not 0 and
+the value under 1/32; the 29 bits under a float's mantissa within 2^18 of their midpoint), the
+value rounded to a float. Each lane runs the crate's operations in its order on the crate's
+constants (their bits taken from trig.rs's literals), and a packed operation rounds each lane as the
+scalar one does, so every value is the crate's. The refused ones are the game's own functions
+(`engine_sin`, `engine_cos`), in the game's order; then 0xED364 with the last cosine in ST0 and the
+five others in the game's places.
+
+**What changes:** the time. The same floats: nothing a match computes changes; no row in
+`../../crates/session/src/v026g/simulation_changes.tsv`.
+
+**Checked:** natively (`test_quaternion_angles_026g.c`, freestanding i686; `tools/check
+quaternion-angles` runs every 65537th float): every float of the 2^32 as the x half (the y and z
+halves other floats each time), each value given against this CPU's x87 (`fld dword` / `fsin` or
+`fcos` / `fstp dword`, Linux's control word, as patch 136's crate test): 25 769 803 776 values,
+12 396 407 712 refused (NaN, infinities and above 64 are half the floats), 0 differ.
+`check_animation_math_026g.py` (Unicorn; `tools/check animation-math`): quaternion(angles) whole in
+the default build and the original exe on 20000 angle triples, 0 differ (2.52 M instructions
+original, 8.44 M patched; 8.44 M is 422 a quaternion where patch 136's six entries took 669), and
+patch 136's other sites as before.
