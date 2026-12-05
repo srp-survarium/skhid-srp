@@ -1480,6 +1480,16 @@ impl std::fmt::Display for Sights {
     }
 }
 
+/// [FT2] The shooter sensed at the bot's latest hit and the think of it, ms: every hit with a shooter sensed sets it, a
+/// graze too. [`HitBy::kept`] keeps an earlier hit that reached over a graze of the same shooter, with its old time,
+/// for the outranged rule; whether he has just hit the bot ([`Reflex::in_his_sights`]) goes by this one. (The concede
+/// rule's `Reflex::last_hit` holds where the shooter was, not who he was.)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct LatestHit {
+    who: Place,
+    at: u32,
+}
+
 /// [FT2] How far, radians in `[0, π]`, a man at `him` whose view is `yaw` looks off the line from him to `me`.
 fn looks_off(yaw: f32, him: Vec3, me: Vec3) -> f32 {
     wrap(yaw - bearing(him, me)).abs()
@@ -3802,6 +3812,8 @@ pub struct Reflex {
     outranged_by: Option<OutrangedBy>,
     /// [FT1] The shooter sensed at its last hit ([`Self::threats`]).
     hit_by: Option<HitBy>,
+    /// [FT2] The shooter sensed at its latest hit, a graze too ([`Self::keep_hit`]).
+    latest_hit: Option<LatestHit>,
     /// [FT1] No break of sight for the outranged rule before this think, ms ([`OUTRANGED_AGAIN_MS`]).
     next_outranged: u32,
     /// The life it counts for (`PlaceView::spawned`).
@@ -4867,8 +4879,7 @@ impl Reflex {
             let range_m = c.fire_range_m(self.held_gun(), self.target_ceiling_m(aim));
             let reach_m = c.hit_reach_m(self.held_gun(), range_m);
             let beyond = self.weigh_hit(sit, &felt, (since, (range_m, reach_m), c.outranged_hit_share), now);
-            let new = self.hit_by;
-            self.hit_by = HitBy::kept(hit_before, new, now, c.outranged_hit_share);
+            let new = self.keep_hit(hit_before, now, c.outranged_hit_share);
             if let Some(new) = new.filter(|_| beyond && self.hit_by != new) {
                 let kind = sit.weapons.get(new.who).copied().flatten();
                 self.outranged_stats.hits[OutrangedStats::kind_index(kind)][4] += 1;
@@ -5638,9 +5649,22 @@ impl Reflex {
         super::smoke::tally::wait(me.team, super::smoke::WaitsFor::Own(w.for_use), what, 1);
     }
 
+    /// After a hit at `now` ([`Self::threats`] set `hit_by` to its shooter, or left the one before if it sensed
+    /// none): [FT2] the shooter sensed at it is the latest hit's ([`LatestHit`]), a graze too; [FT1] the hit the
+    /// outranged rule goes by is [`HitBy::kept`] from `before`. Returns the new hit as `threats` made it.
+    fn keep_hit(&mut self, before: Option<HitBy>, now: u32, min_share: f32) -> Option<HitBy> {
+        let new = self.hit_by;
+        if let Some(hit) = new.filter(|hit| hit.at == now) {
+            self.latest_hit = Some(LatestHit { who: hit.who, at: hit.at });
+        }
+        self.hit_by = HitBy::kept(before, new, now, min_share);
+        new
+    }
+
     /// [FT2] Whether the seen enemy `t` has the bot in his sights: he hit it within `threat_ms` (the marked
-    /// shooter's time, [`Self::hit_by`]), or the bot lies in his view: his yaw in the world (as a player sees which
-    /// way a man looks) within `threat_off_deg` (half the sense's view) of the line from him to the bot.
+    /// shooter's time; his latest hit, [`Self::latest_hit`], a graze too), or the bot lies in his view: his yaw in the
+    /// world (as a player sees which way a man looks) within `threat_off_deg` (half the sense's view) of the line from
+    /// him to the bot.
     fn in_his_sights(
         &self,
         me: &PlaceView,
@@ -5649,7 +5673,7 @@ impl Reflex {
         now: u32,
         c: &CombatTuning,
     ) -> Option<Sights> {
-        if let Some(hit) = self.hit_by.filter(|h| h.who == t.who() && now.saturating_sub(h.at) <= c.threat_ms) {
+        if let Some(hit) = self.latest_hit.filter(|h| h.who == t.who() && now.saturating_sub(h.at) <= c.threat_ms) {
             return Some(Sights::HitMe { ago_ms: now.saturating_sub(hit.at) });
         }
         let him = view?.place(t.who()).filter(|him| him.alive)?;
@@ -15818,8 +15842,8 @@ mod tests {
         }
     }
 
-    /// [FT2] A nearer enemy who looks away but hit the bot within `threat_ms` ([`Reflex::hit_by`]) has it in his sights
-    /// too; a hit older than that does not count.
+    /// [FT2] A nearer enemy who looks away but hit the bot within `threat_ms` ([`Reflex::latest_hit`]) has it in his
+    /// sights too; a hit older than that does not count.
     #[test]
     fn a_nearer_enemy_who_hit_the_bot_lately_is_taken_before_a_hurt_one() {
         let mut team = TeamKnowledge::default();
@@ -15830,7 +15854,7 @@ mod tests {
             let combat = CombatTuning { threat_ms, ..CombatTuning::default() };
             let aim = AimTuning { combat, ..AimTuning::default() };
             // Hit at 0 ms, before the first think.
-            let reflex = Reflex { hit_by: Some(HitBy { who: 1, at: 0 }), ..Reflex::default() };
+            let reflex = Reflex { latest_hit: Some(LatestHit { who: 1, at: 0 }), ..Reflex::default() };
             reflex_seeing(&[near.clone(), hurt.clone()], Some(&team), &aim, reflex)
         };
         // The think that takes the target (he is noticed some thinks after he is first seen).
@@ -15848,6 +15872,41 @@ mod tests {
                 assert!(notes.contains(&said), "{notes:?}");
             }
         }
+    }
+
+    /// [FT2] A shotgunner's blast that reached at 0 ms, then a graze of his (one pellet, under `outranged_hit_share` of
+    /// his shot) at 900 ms: [FT1] keeps the blast and its time for the outranged rule ([`HitBy::kept`]), but the latest
+    /// hit is the graze ([`Reflex::keep_hit`]), so at the think that takes the target (1,300 ms, the blast 1.3 s old,
+    /// past `threat_ms`) he has just hit the bot: the nearer one is taken before the hurt one. Going by the kept hit,
+    /// the hurt one would be.
+    #[test]
+    fn a_graze_after_a_kept_hit_still_counts_as_his_latest_hit() {
+        let mut team = TeamKnowledge::default();
+        team.wounds.landed(2, 0, 0.9, 0, 1_000);
+        let aim = AimTuning::default();
+        let min_share = aim.combat.outranged_hit_share;
+        let from = Vec3::new(0.0, 0.0, 12.0);
+        let hit = |at: u32, share: f32| HitBy { who: 1, at, from, at_m: 12.0, share: Some(share) };
+        let blast = hit(0, 1.0);
+        let graze = hit(900, min_share / 2.0);
+        let mut reflex = Reflex { hit_by: Some(blast), ..Reflex::default() };
+        assert_eq!(reflex.keep_hit(None, 0, min_share), Some(blast));
+        reflex.hit_by = Some(graze);
+        assert_eq!(reflex.keep_hit(Some(blast), 900, min_share), Some(graze));
+        assert_eq!(reflex.hit_by, Some(blast), "FT1 keeps the blast that reached, its time too");
+        assert_eq!(reflex.latest_hit, Some(LatestHit { who: 1, at: 900 }), "the graze is his latest hit");
+        assert!(aim.combat.threat_ms < 1_300 && 1_300 - 900 <= aim.combat.threat_ms);
+        let near = body(1, 1, Vec3::new(0.0, 0.0, 12.0), 0.0);
+        let hurt = body(2, 1, Vec3::new(0.0, 0.0, 18.0), 0.0);
+        let seeing = |reflex: Reflex| reflex_seeing(&[near.clone(), hurt.clone()], Some(&team), &aim, reflex);
+        let mut taken = seeing(reflex.clone());
+        assert_eq!((taken.target(), taken.since), (Some(1), 1_300));
+        let notes = taken.take_worth_notes();
+        let said = "targets 1 over 2 (hurt as the team saw it): \
+                    the nearer 1 hit me 0.4 s ago, 12 m away against 18 m";
+        assert!(notes.iter().any(|n| n == said), "{notes:?}");
+        // By the kept hit alone (no latest hit), the blast is 1.3 s old at that think: the hurt one is taken.
+        assert_eq!(seeing(Reflex { latest_hit: None, ..reflex }).target(), Some(2));
     }
 
     /// Audit issue 4's numbers, explicit (the tests hold whatever the
