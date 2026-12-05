@@ -378,9 +378,9 @@ when a map would lose its files, unless `--pvb-off-ok`.
 **Is a rebuild needed?** Only when a map's keys moved. A built file is named by
 its key; the key holds mapdata's grid, sight and memo-site source digests (the
 builder's code and every crate it reaches), the map file, the server tuning's
-grid switches, and the server data's fastest bot movement level taken up to 1 %
-steps (so a content change that moves the fastest kit within a step keeps every
-key). Two ways to see it before the long builds:
+grid switches and the bot body, which flies a fixed fastest bot level
+(`GRID_FASTEST_LEVEL`, 1.11: no key reads the server data, so a content patch
+moves none). Two ways to see it before the long builds:
 
 - `tools/check bot-map-keys` (in `release/precheck`): this tree's digests
   against the live release's tag; it fails when they moved while
@@ -424,8 +424,8 @@ full build's, byte for byte. `release/build-bot-maps` does this by itself:
 - **What moves every job of a map** (the rebuild is then a full one, memo or
   not): the play area, seeds or spawns; the controller's settings; a body
   field every site names (the radius, the step, the heights). **What moves
-  few:** the fastest walk cap alone (the server data's fastest bot crossing a
-  1 % step) runs again only the jobs that read it (the `.fast` sites,
+  few:** the fastest walk cap alone (a new `GRID_FASTEST_LEVEL`) runs again
+  only the jobs that read it (the `.fast` sites,
   `walk.gait`); a grid switch only the sites whose code names it; a grid rule
   change only the sites whose source it reaches; a prop reshaped in place only
   the jobs whose box holds it. A prop added, removed or moved can also move

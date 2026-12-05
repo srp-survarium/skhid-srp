@@ -55,8 +55,8 @@
 # named by its key, and the server reads no other name (it builds nothing at
 # load: a map without its files has no Player vs Bots). The keys hold
 # mapdata's grid, sight and memo-site digests (the builder's sources and the
-# crates it reaches), the map file, and the server data's fastest bot level,
-# taken up to 1 % steps (a small content change keeps the step). To see:
+# crates it reaches), the map file and the bot body (its fixed fastest
+# level: no key reads the server data). To see:
 #   tools/check bot-map-keys    the digests against the live release's tag;
 #   SRP_GAME_DATA=<the data the release ships> srp-build-maps --files
 #       <bot-data>/mapdata <level/weather>...    the names this checkout's
@@ -85,7 +85,7 @@
 #     every site reads (radius, step, heights). Each job's key holds the
 #     floors and the world's faces and parts in its own box, and the body
 #     fields its site's code names: a change of the fastest walk cap alone
-#     (the server data's fastest bot) runs only the jobs that read it (the
+#     (a new GRID_FASTEST_LEVEL) runs only the jobs that read it (the
 #     .fast sites, walk.gait); a grid switch only the sites that name it; a
 #     rule change only the sites whose source it reaches; a prop changed in
 #     place only the jobs whose box holds it (one added, removed or moved can
