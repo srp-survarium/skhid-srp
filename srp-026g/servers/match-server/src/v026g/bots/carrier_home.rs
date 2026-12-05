@@ -226,13 +226,30 @@ pub enum Forecast {
     Hold { at: Vec3, reached: u32, opens: u32, home_at: u32 },
     /// No way home in the carry's window: none over the floors open all match (`at` none), or a floor at `at` a zone shuts
     /// when the carrier gets there (`reached`) that the schedule does not open within the wait (`opens`: when it does, if
-    /// it says), with no way round it then.
-    Refuse { at: Option<Vec3>, reached: u32, opens: Option<u32> },
+    /// it says), with no way round it then ([`RefuseWhy::Way`]). Or [`RefuseWhy::Pools`]: the way's walk out of the zones
+    /// round its stand (`at`) costs this bot more than its pools bear.
+    Refuse { at: Option<Vec3>, reached: u32, opens: Option<u32>, why: RefuseWhy },
+}
+
+/// Why a carry is refused ([`Forecast::Refuse`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RefuseWhy {
+    /// No way home in the carry's window, for any carrier of the side: the floors and the zones' schedule.
+    Way,
+    /// [pit carry] The walk out of the zones that never switch off round its stand costs this bot's pools more than they
+    /// bear, by the crossings' rule (`plays::collect::carry_forecast`): this bot's own refusal. A bot with more health or
+    /// other armour takes it.
+    Pools,
 }
 
 impl Forecast {
     pub fn refused(&self) -> bool {
         matches!(self, Self::Refuse { .. })
+    }
+
+    /// Refused for this bot alone ([`RefuseWhy::Pools`]), not for its side's carriers.
+    pub fn personal(&self) -> bool {
+        matches!(self, Self::Refuse { why: RefuseWhy::Pools, .. })
     }
 
     /// The log's words, times from `now`.
@@ -251,8 +268,11 @@ impl Forecast {
                 f64::from(opens - reached) / 1_000.0,
                 s(home_at)
             ),
+            Self::Refuse { why: RefuseWhy::Pools, .. } => {
+                "its walk out of the zones on all match round its stand costs more than its pools bear".to_owned()
+            }
             Self::Refuse { at: None, .. } => "no way home over the floors open all match".to_owned(),
-            Self::Refuse { at: Some(at), reached, opens } => format!(
+            Self::Refuse { at: Some(at), reached, opens, why: RefuseWhy::Way } => format!(
                 "a zone shuts the way at {} in {:.1} s, {}, and a search finds no way round it",
                 super::nav_log::at(at),
                 s(reached),
@@ -309,7 +329,7 @@ pub fn forecast(way: &[Vec3], taken: u32, speed: f32, max_hold_ms: u32, floors: 
                 held + (o - now) <= max_hold_ms && prev.is_none_or(|(_, before)| floors.dry_for(before, now, o - now))
             });
             let Some(o) = waits else {
-                return Forecast::Refuse { at: Some(p), reached: now, opens };
+                return Forecast::Refuse { at: Some(p), reached: now, opens, why: RefuseWhy::Way };
             };
             held += o - now;
             hold.get_or_insert((p, now, o));
@@ -384,7 +404,7 @@ mod tests {
         assert_eq!((p.x as u32, reached, opens, home_at), (10, 6_000, 9_000, 14_000));
         assert_eq!(
             at(10..12, 5_000, 12_000, false),
-            Forecast::Refuse { at: Some(Vec3::new(10.0, 0.0, 0.0)), reached: 6_000, opens: Some(12_000) }
+            Forecast::Refuse { at: Some(Vec3::new(10.0, 0.0, 0.0)), reached: 6_000, opens: Some(12_000), why: RefuseWhy::Way }
         );
         assert!(at(10..12, 5_000, u32::MAX, false).refused());
         assert_eq!(at(10..12, 5_000, u32::MAX, true), Forecast::Open { home_at: 6_000, detour: true });
