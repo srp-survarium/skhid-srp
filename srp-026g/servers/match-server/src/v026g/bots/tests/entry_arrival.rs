@@ -82,7 +82,7 @@ fn walk_thinking(
                     return Walk { begun: Some((game.tick, feet)), first_hold, trail, stood_short_ms };
                 }
             }
-            if game.tick % 500 == 0 {
+            if game.tick.is_multiple_of(500) {
                 trail.push((game.tick, feet));
             }
             let speed = feet.distance_xz(last) / (TICK_MS as f32 / 1000.0);
