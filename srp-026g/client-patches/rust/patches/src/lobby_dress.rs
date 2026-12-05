@@ -36,23 +36,25 @@ use crate::vostok::lobby_dress::{
 use crate::vostok::log::{Piece, line};
 use crate::vostok::{Context, Flow, GameCell, LobbyDressOnReplacingExit, NoExit, Thread, lobby_inventory};
 
-/// The kit `moves` leave `worn` wearing, when each only puts on or takes off armour, as the
-/// server's rules make it (the session rules' relocate: an item leaves every slot it was in, a
-/// slot it goes into holds it alone; a take-off of an item not worn there changes nothing).
-/// None when a move is another (a weapon, a pocket, the shop) or nothing changes.
+/// The kit `moves` leave `worn` wearing, when each only puts on or takes off armour or a weapon
+/// (slots 0..6, 7 and 10), as the server's rules make it (the session rules' relocate: an item
+/// leaves every slot it was in, a slot it goes into holds it alone; a take-off of an item not worn
+/// there changes nothing). None when a move is another (ammunition, a pocket, the shop) or nothing
+/// changes. A weapon's kit is made at the click too; its player then replaces the shown one as the
+/// game does (another weapon is another idle).
 pub fn planned(worn: &Worn, moves: &[Move]) -> Option<Worn> {
-    let armour = |slot: u8| ARMOUR.contains(&slot);
+    let ours = |slot: u8| ARMOUR.contains(&slot) || WEAPONS.contains(&slot);
     let mut kit = *worn;
     for one in moves {
         match (one.from, one.to) {
-            (Place::Slot(slot), Place::Inventory) if armour(slot) => {
+            (Place::Slot(slot), Place::Inventory) if ours(slot) => {
                 let place = kit.get_mut(usize::from(slot))?;
                 if *place == Some(one.item) {
                     *place = None;
                 }
             }
-            (Place::Inventory, Place::Slot(slot)) if armour(slot) => put(&mut kit, one.item, slot)?,
-            (Place::Slot(from), Place::Slot(slot)) if armour(from) && armour(slot) => put(&mut kit, one.item, slot)?,
+            (Place::Inventory, Place::Slot(slot)) if ours(slot) => put(&mut kit, one.item, slot)?,
+            (Place::Slot(from), Place::Slot(slot)) if ours(from) && ours(slot) => put(&mut kit, one.item, slot)?,
             _ => return None,
         }
     }
@@ -68,6 +70,9 @@ fn put(kit: &mut Worn, item: u32, slot: u8) -> Option<()> {
     *kit.get_mut(usize::from(slot))? = Some(item);
     Some(())
 }
+
+/// The weapons' slots (the first and the second weapon).
+pub const WEAPONS: [u8; 2] = [7, 10];
 
 /// Whether a kit made from `made` can go on the player shown from `shown`: the same in every
 /// slot but the armour's (the same weapons, ammunition and pockets, so the same held item and
@@ -183,7 +188,7 @@ fn dress_now(thread: &Thread, asked: Result<engine::Asked, NotAsked>) -> &'stati
                     Err(_) => "not dressed (no copy made)",
                 }
             }
-            None => "not an armour change",
+            None => "not an armour or weapon change",
         },
         Err(NotAsked::OtherKit) => "the character shows another kit",
         Err(NotAsked::NotOurs) => "not the lobby's own character",
@@ -523,11 +528,20 @@ mod tests {
     }
 
     #[test]
-    fn weapons_pockets_and_the_shop_are_not_planned() {
+    fn a_weapon_is_planned_and_the_two_weapons_swap() {
+        let before = worn(&[(0, 10), (7, 70), (10, 100)]);
+        assert_eq!(planned(&before, &[put(71, 7)]), Some(worn(&[(0, 10), (7, 71), (10, 100)])));
+        // relocate_item's swap of the two weapons: each into the other's slot
+        let swap = [Move { item: 70, from: Place::Slot(7), to: Place::Slot(10) },
+                    Move { item: 100, from: Place::Slot(10), to: Place::Slot(7) }];
+        assert_eq!(planned(&before, &swap), Some(worn(&[(0, 10), (7, 100), (10, 70)])));
+    }
+
+    #[test]
+    fn ammunition_pockets_and_the_shop_are_not_planned() {
         let before = worn(&[(0, 10), (7, 70)]);
-        assert_eq!(planned(&before, &[put(71, 7)]), None);
         assert_eq!(planned(&before, &[put(130, 13)]), None);
-        assert_eq!(planned(&before, &[put(11, 0), put(71, 7)]), None);
+        assert_eq!(planned(&before, &[put(80, 8)]), None);
         let bought = Move { item: 0, from: Place::Elsewhere, to: Place::Slot(0) };
         assert_eq!(planned(&before, &[bought]), None);
     }

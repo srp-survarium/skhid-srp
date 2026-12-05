@@ -61,7 +61,12 @@ on_player_ready.
   touched.
 - The lobby menu's unload (`lobby_dress.unload` 0x21D106) lets the kept looks go (the match needs
   the memory) and forgets a skin being made.
-- Anything else (a weapon, a pocket, a kit switch, the workbench, a squad panel, a made player
+- **A weapon** (slots 7 and 10, and relocate_item's swap of the two) is made at the click and
+  confirmed the same way (a whole player: the held weapon is the player's), so its wait is the
+  cook's alone; its player then replaces the shown one as the game does: another weapon has other
+  idle clips (a weapon's `preview` list of its `.options`: the AK-74M's nine and the PKP's two have
+  none in common), so its idle starts anew.
+- Anything else (ammunition, a pocket, a kit switch, the workbench, a squad panel, a made player
   let go) takes on_player_ready's own way.
 
 ## Measured (headless bench, 2026-12-05)

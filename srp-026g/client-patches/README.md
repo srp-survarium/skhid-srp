@@ -8314,8 +8314,8 @@ spawns the new one, whose animation player starts its idle from nothing
 (`../docs/notes/lobby-dress.md`).
 
 - `lobby_dress.asked` (0x28A248, relocate_item before move_item): moves that only put on or take
-  off armour (slots 0..6) of the shown kit go on a copy of the account's profile under a revision
-  of ours (`3 << 30 | n`). When the character shows a player, makes none, and the two kits differ
+  off armour (slots 0..6) or a weapon (7, 10) of the shown kit go on a copy of the account's
+  profile under a revision of ours (`3 << 30 | n`). When the character shows a player, makes none, and the two kits differ
   in armour only: a look worn lately (the last four the character took off, their combined skins
   kept) goes on the shown player at once; any other is the character's next copy, of which only
   the combined skin is asked for (class 55h `combined_skin` 0x9FD4D8, user data vtable 0x9FD7F4,
