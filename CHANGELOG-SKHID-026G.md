@@ -9,6 +9,12 @@ release that made it what it is now.
 
 ---
 
+## 5 Dec, 18:11 — TODO: the owner's words (update required)
+
+<!-- Revision 86 (026g-rev86), released 2026-12-05 18:11 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3293 No gun kick: every weapon's kick times 0
+
 ## 5 Dec, 13:44 — TODO: the owner's words (update required)
 
 <!-- Revision 85 (026g-rev85), released 2026-12-05 13:44 UTC. To be worded for players; what it shipped: -->
