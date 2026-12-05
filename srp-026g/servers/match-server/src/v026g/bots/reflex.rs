@@ -53,8 +53,11 @@
 //!   from that direction, looks there a moment and calls it out to its
 //!   team ([`CombatTuning::hit_bearing`]);
 //! - **outranged:** a short weapon against a seen sniper beyond its band
-//!   does not step in at him; it may break sight and wait instead (off by
-//!   default, [`CombatTuning::outranged_cover`]);
+//!   does not step in at him; [FT1] nor at any enemy beyond its fire range
+//!   who has shown he reaches it from there (he hit it lately from past the
+//!   reach players of its weapon class land hits at, with a real share of
+//!   his shot, or kills from the spot he stands on from beyond its range):
+//!   from him it breaks sight and waits, with no peek back ([`OutrangedFact`]);
 //! - **play 7, break sight and re-peek:** hit while in a duel: to a spot
 //!   near by hidden from the enemy, wait 1-2 s, come back at a spot that
 //!   sees him from another angle, never the one it last fought from;
@@ -544,6 +547,13 @@ pub struct CombatTuning {
     /// waits this long there, ms (drawn).
     pub still_wait_ms: (u32, u32),
     pub outranged_aimed_deg: f32,
+    /// [FT1] A hit from beyond the reach players of the bot's weapon class land hits at ([`CombatTuning::hit_reach_m`])
+    /// outranges it ([`OutrangedFact::HitMe`]) when it took at least this share of
+    /// the shooter's full shot at that distance through the bot's armour on the box it met ([`EnemyShot::share_of`]). One
+    /// third: a shotgun's blast is 10 pellets in the game data, so a third is four of them landed, a blast that reaches;
+    /// one or two pellets at the cone's edge is a graze the bot closes on. A rifle's or a bolt's single bullet is its whole
+    /// shot (1).
+    pub outranged_hit_share: f32,
 }
 
 /// An enemy sensed firing lately ([`Reflex::threats`]): who, where, the place's error, seen now.
@@ -883,6 +893,50 @@ pub struct OpenBurst {
     pub band: usize,
     pub first: u32,
     pub last: Option<u32>,
+}
+
+/// [TR2] [measure] With `tracing`: the burst being fired at one target, for one trace record when it ends
+/// ([`Reflex::take_fired_notes`]). It ends at the first decided tick with the trigger up more than a tick after its last
+/// press, at a press at another target or by another path, or after a gap of more than [`FIRED_GAP_MS`] between presses.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct FiredBurst {
+    place: Place,
+    target: Place,
+    distance: f32,
+    class: WeaponClass,
+    /// `seen`, `through` or `suppress`: the path that fired it.
+    how: &'static str,
+    /// `seen` only: the aim sprayed at his last seen point, the server's clouds hiding him.
+    smoke: bool,
+    first: u32,
+    last: u32,
+    presses: u32,
+    rounds: u32,
+}
+
+/// [TR2] Presses further apart than this, ms, are two bursts (one decided tick missed is the same burst).
+const FIRED_GAP_MS: u32 = 100;
+
+impl FiredBurst {
+    /// The trace record: `t` the first press, `fired` what it was (`hold_ms` as [`BurstStats::realise`]: first to last
+    /// press and a tick).
+    fn json(&self) -> serde_json::Value {
+        serde_json::json!({
+            "t": self.first,
+            "bot": self.place,
+            "fired": {
+                "target": self.target,
+                // In f64: an f32 tenth (31.4) reads 31.399999618530273 in the JSON.
+                "distance": (f64::from(self.distance) * 10.0).round() / 10.0,
+                "rounds": self.rounds,
+                "presses": self.presses,
+                "hold_ms": self.last.saturating_sub(self.first) + 50,
+                "class": format!("{:?}", self.class),
+                "how": self.how,
+                "smoke": self.smoke,
+            }
+        })
+    }
 }
 
 impl BurstStats {
@@ -1282,6 +1336,7 @@ impl Default for CombatTuning {
             hit_told_m: 40.0,
             still_wait_ms: (2_000, 4_000),
             outranged_aimed_deg: 180.0,
+            outranged_hit_share: 1.0 / 3.0,
         }
     }
 }
@@ -1303,6 +1358,13 @@ impl CombatTuning {
     /// [PR C] The trigger's range with `gun` in hand, under the ceiling `ceiling_m`.
     pub fn fire_range_m(&self, gun: &Gun, ceiling_m: f32) -> f32 {
         self.range_floor_m(self.fire.class_of(gun).name()).min(ceiling_m)
+    }
+
+    /// [FT1] The distance an enemy's hit must come from to outrange a bot with `gun` in hand ([`OutrangedFact::HitMe`]):
+    /// the reach players of its weapon class land hits at ([`players_hit_reach_m`]), or `range_m` (its trigger's range now)
+    /// where that is longer or the class has no measured reach.
+    pub fn hit_reach_m(&self, gun: &Gun, range_m: f32) -> f32 {
+        players_hit_reach_m(self.fire.class_of(gun)).map_or(range_m, |reach_m| reach_m.max(range_m))
     }
 
     pub fn band(&self, kind: WeaponKind) -> (f32, f32) {
@@ -1357,6 +1419,280 @@ pub struct OutrangedBy {
     pub at: Vec3,
     pub crouched: bool,
     pub seen_at: u32,
+}
+
+/// [FT1] The shooter sensed at the bot's last hit ([`Reflex::threats`]: the nearest enemy heard firing or seen at it, the
+/// seen target too), and the think of that hit, ms.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct HitBy {
+    who: Place,
+    at: u32,
+    /// Where it sensed him at the hit.
+    from: Vec3,
+    /// [FT1] How far that was from the bot at the hit, metres (3D): where the hit came from ([`outranged_fact`]'s reach).
+    at_m: f32,
+    /// [FT1] The share of his full shot the hit took ([`EnemyShot::share_of`]): what the bot's pools lost at it over what
+    /// his whole shot takes from them at that distance through its armour on the box it met. `None`: his weapon not known.
+    share: Option<f32>,
+}
+
+impl HitBy {
+    /// [FT1] The hit the bot goes by after a new one, `new` (made at `now` by [`Reflex::threats`]): a new hit of the same
+    /// shooter within [`OUTRANGED_MEMORY_MS`] whose share of his shot is under `min_share` (a graze) does not put itself
+    /// over one before that was at least that (a hit that reached), which is kept as it was, its time too. A new hit that
+    /// counts takes its place, with its own time. A weapon not known (`share` `None`) counts as a whole shot
+    /// ([`outranged_fact`]).
+    fn kept(before: Option<Self>, new: Option<Self>, now: u32, min_share: f32) -> Option<Self> {
+        let counts = |hit: &Self| hit.share.is_none_or(|share| share >= min_share);
+        match (before, new) {
+            (Some(before), Some(new))
+                if new.at == now
+                    && before.who == new.who
+                    && now.saturating_sub(before.at) <= OUTRANGED_MEMORY_MS
+                    && counts(&before)
+                    && !counts(&new) =>
+            {
+                Some(before)
+            }
+            _ => new,
+        }
+    }
+}
+
+/// [FT1] What an enemy beyond the bot's fire range did that shows he reaches it from there: the outranged rule by the fact,
+/// not only by the enemy's weapon kind. An enemy beyond the trigger's range with the weapon in hand
+/// ([`CombatTuning::fire_range_m`]) who hit the bot lately from past the reach players of its weapon class land hits at
+/// ([`CombatTuning::hit_reach_m`]) with a real share of his shot, or who stands on a kill spot of his the team holds with a kill from
+/// beyond that range, is not stepped in at (play 11); the bot breaks his sight with no peek back, and a hide from a hit drops
+/// its peek. A man who is only far, and has shown nothing, is stepped in at as before. Always on (no switch).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum OutrangedFact {
+    /// He hit the bot this long ago, ms (the shooter sensed at its hit, within [`OUTRANGED_MEMORY_MS`]), from past
+    /// `reach_m`, with a real share of his full shot ([`CombatTuning::outranged_hit_share`]).
+    HitMe {
+        ago_ms: u32,
+        /// The share of his full shot the hit took ([`HitBy::share`]); `None`: his weapon not known.
+        share: Option<f32>,
+        /// The distance a hit had to come from, metres: the reach players of the bot's weapon class land hits at, or its
+        /// trigger's range where that is longer ([`outranged_fact`]).
+        reach_m: f32,
+    },
+    /// He stands on a kill spot of his the team holds ([`super::threat::HeldLine`], within [`super::threat::MERGE_M`] of
+    /// it), whose longest kill was this far, metres.
+    KilledFromThere { kill_m: f32 },
+}
+
+impl OutrangedFact {
+    /// Its index in [`OutrangedStats::by_fact`].
+    const fn index(self) -> usize {
+        match self {
+            Self::HitMe { .. } => 0,
+            Self::KilledFromThere { .. } => 1,
+        }
+    }
+}
+
+impl std::fmt::Display for OutrangedFact {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match *self {
+            Self::HitMe { ago_ms, share, reach_m } => {
+                write!(f, "hit me {:.1} s ago, ", ago_ms as f32 / 1_000.0)?;
+                match share {
+                    Some(share) => write!(f, "{share:.2} of his shot")?,
+                    None => write!(f, "his weapon not known")?,
+                }
+                write!(f, ", past its reach of {reach_m:.0} m")
+            }
+            Self::KilledFromThere { kill_m } => write!(f, "killed from there at {kill_m:.0} m"),
+        }
+    }
+}
+
+/// [FT1] The reach players of a weapon class land hits at, metres: the class's p95 of the players' hit runs (trigger runs
+/// that hit one enemy, at his distance), MEASURED over the top players' live matches. Source:
+/// `srp-026g/docs/notes/player_bots_weapons.md`, the table under "p95, m. Hit runs in brackets", column "hit runs, p95
+/// (n)" (a test reads that table and holds these to it): rifles 65 m, SMGs 58, shotguns 49, the automatic marksman rifles
+/// 74, the bolt actions 105. The machine guns and the pistols had too few runs for a number: none. The bots' trigger
+/// ranges (`CombatTuning::range_floor_*_m`) were set from the same column; #3180 cut the SMGs' to 40 m for the bots' own
+/// fire, which leaves what players of the class reach as it was.
+pub fn players_hit_reach_m(class: super::guns::WeaponClass) -> Option<f32> {
+    use super::guns::WeaponClass;
+    match class {
+        WeaponClass::Rifle => Some(65.0),
+        WeaponClass::Smg => Some(58.0),
+        WeaponClass::Shotgun => Some(49.0),
+        WeaponClass::Marksman => Some(74.0),
+        WeaponClass::Bolt => Some(105.0),
+        WeaponClass::MachineGun | WeaponClass::Pistol => None,
+    }
+}
+
+/// [FT1] A break of sight for the outranged rule is begun at most once this often, ms: longer than the hide's longest wait
+/// (`still_wait_ms`, 4 s), so a bot that waited out of his sight and goes on is not sent back at once.
+const OUTRANGED_AGAIN_MS: u32 = 6_000;
+
+/// [FT1] The longest kill of a held kill spot, metres: its reach is the longest kill plus [`super::threat::REACH_PLUS_M`]
+/// (`ThreatSpots::died`), at least [`super::threat::REACH_FLOOR_M`]; a reach at the floor gives a kill shorter than any
+/// weapon's fire range, so it never outranges.
+fn longest_kill_m(line: &super::threat::HeldLine) -> f32 {
+    line.reach_m - super::threat::REACH_PLUS_M
+}
+
+/// [FT1] A bot's health pools at two thinks, the hit (or hits) between them: what each pool lost, by the body data's names
+/// ([`super::pools::Pools::by_part`]'s indexes into `survarium::v026g::damage::human`'s parts).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PoolsHit {
+    pub before: super::pools::Pools,
+    pub after: super::pools::Pools,
+}
+
+impl PoolsHit {
+    /// The pool named `pool` (its value before, its loss); `None`: not a pool the bot keeps.
+    fn pool(&self, pool: &str) -> Option<(f32, f32)> {
+        let parts = &survarium::v026g::damage::human().parts;
+        let index = parts.iter().position(|part| part.name == pool)?;
+        let value = |pools: &super::pools::Pools| pools.by_part().iter().find(|(i, _)| *i == index).map(|&(_, v)| v);
+        let (before, after) = (value(&self.before)?, value(&self.after)?);
+        Some((before, (before - after).max(0.0)))
+    }
+
+    /// What `pool` lost (0 for one the bot does not keep).
+    fn lost(&self, pool: &str) -> f32 {
+        self.pool(pool).map_or(0.0, |(_, lost)| lost)
+    }
+
+    /// Whether a hit on a box that feeds `pool` shows there: the pool lost, or it was empty already (a broken limb, which a
+    /// hit takes nothing more from).
+    fn shows(&self, pool: &str) -> bool {
+        self.pool(pool).is_some_and(|(before, lost)| lost > 0.0 || before <= super::pools::LIMB_BROKEN)
+    }
+}
+
+/// [FT1] An enemy's weapon in hands and the ammunition it fires, from the game data: what his shots carry.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EnemyShot {
+    weapon: &'static survarium::v026g::weapons::WeaponParams,
+    ammo: &'static survarium::v026g::damage::AmmoParams,
+}
+
+impl EnemyShot {
+    /// The weapon in kit slot `slot` of kit `kit` of `profile`, with the ammunition of the slot after it (the weapon's first
+    /// ammo slot: 8 for 7, 11 for 10) when it fits the weapon. `None`: no weapon there, no ammunition of it, or items the
+    /// data does not know.
+    pub fn of_profile(
+        profile: &survarium::v026g::match_msgs::static_info::MatchProfile,
+        kit: usize,
+        slot: usize,
+    ) -> Option<Self> {
+        let kit = profile.kits.get(kit)?;
+        let item = |slot: usize| {
+            let (index, _) = (*kit.slots.get(slot)?)?;
+            profile.items.get(usize::from(index)).map(|item| item.dict_id)
+        };
+        let (weapon, ammo) = (item(slot)?, item(slot + 1)?);
+        if !survarium::v026g::dictionary::Dictionary::shared().compatible(weapon, ammo) {
+            return None;
+        }
+        Some(Self {
+            weapon: survarium::v026g::weapons::weapon(weapon)?,
+            ammo: survarium::v026g::damage::ammo().iter().find(|a| a.dict_id == ammo)?,
+        })
+    }
+
+    /// By their `items_dict` names (the bench's kits).
+    pub fn named(weapon: &str, ammo: &str) -> Option<Self> {
+        Some(Self {
+            weapon: survarium::v026g::weapons::weapon_named(weapon)?,
+            ammo: survarium::v026g::damage::ammo_named(ammo)?,
+        })
+    }
+
+    /// What his whole shot (every pellet of it), `d` m off, hands a hit box whose `ranged` armour is `armor`: the game's
+    /// rule (`survarium::v026g::damage`): the bullet's damage after its fall over `d`
+    /// ([`survarium::v026g::damage::bullet_at`]), after the box's armour against its piercing
+    /// ([`survarium::v026g::damage::after_armour`]), times the pellets. Each pool the box feeds takes this times its
+    /// coefficient (`bdb_coeff`).
+    pub fn full_on(&self, d: f32, armor: f32) -> f32 {
+        use survarium::v026g::damage;
+        let bullet = damage::bullet_at(self.weapon, self.ammo, d);
+        damage::after_armour(bullet.damage, bullet.arp, armor) * self.ammo.buck_shot.max(1) as f32
+    }
+
+    /// The share of his whole shot, `d` m off, that a hit took from the bot's pools (`hit`), its `ranged` armour on a box
+    /// being `armour(box)`. Each hit box of the body data the hit shows on (its own pool, one that not every box feeds,
+    /// lost or was empty: the torso's body pool, the head's, a leg's, a hand's) weighs it: the most any pool it feeds lost
+    /// over that pool's part of his whole shot on the box (the coefficient times [`Self::full_on`] through the box's
+    /// armour). The pain, which every box feeds, holds what an own pool emptied before the shot ended (a leg's 0.5) and
+    /// sums a blast's pellets on other boxes; its coefficient is the largest of the boxes that share the box's own pool
+    /// (a hip's 0.9, not its foot's 0.8: the boxes of one pool are not told apart). For the same reason its whole shot on
+    /// a box is the most of those boxes' (the least armour of them: trousers armour the hips, not the feet). So it never
+    /// weighs a hit above its share. The share is the most of the boxes'; 0 when no box shows the hit.
+    pub fn share_of(&self, d: f32, hit: &PoolsHit, armour: &dyn Fn(&str) -> f32) -> f32 {
+        use survarium::v026g::damage::BodyPart;
+        fn fed(part: &BodyPart) -> impl Iterator<Item = &(String, f32)> {
+            part.feeds.iter().filter(|(_, c)| *c > 0.0)
+        }
+        let body = survarium::v026g::damage::human();
+        let boxes = || body.parts.iter().filter(|part| part.hit_box);
+        let shared = |pool: &str| boxes().all(|part| fed(part).any(|(p, _)| p == pool));
+        let own = |part: &BodyPart, pool: &str| fed(part).any(|(p, _)| p == pool && !shared(p));
+        // The coefficient into `pool` that weighs a hit on `part`: into its own pool, its own; into a shared one, the most
+        // of the boxes that feed one of its own pools.
+        let coefficient = |part: &BodyPart, pool: &str, c: f32| {
+            if !shared(pool) {
+                return c;
+            }
+            boxes()
+                .filter(|other| fed(part).any(|(p, _)| own(other, p)))
+                .flat_map(|other| fed(other).filter(|(p, _)| p == pool).map(|&(_, k)| k))
+                .fold(c, f32::max)
+        };
+        // The boxes that share an own pool with `part` (itself among them): which of them was hit is not told apart.
+        let group = |part: &BodyPart| boxes().filter(|other| fed(part).any(|(p, _)| own(other, p))).collect::<Vec<_>>();
+        boxes()
+            .filter(|part| fed(part).any(|(pool, _)| !shared(pool) && hit.shows(pool)))
+            .filter_map(|part| {
+                let full = group(part).iter().map(|other| self.full_on(d, armour(&other.name))).fold(0.0, f32::max);
+                (full > 0.0).then(|| {
+                    fed(part).map(|(pool, c)| hit.lost(pool) / (coefficient(part, pool, *c) * full)).fold(0.0, f32::max)
+                })
+            })
+            .fold(0.0, f32::max)
+    }
+}
+
+/// [FT1] Whether the enemy `who`, sensed at `him` `d` m off, outranges the bot by a fact: he is beyond `fire_range_m` (the
+/// trigger's range with the weapon in hand, not the after-hit ceiling, which lasts `hit_shot_ms` only), and either he hit
+/// it within [`OUTRANGED_MEMORY_MS`] (`hit_by`, at `now`) with at least `min_share` of his full shot (his weapon not
+/// known: the hit counts) from beyond `hit_reach_m` too (where the hit came from, [`HitBy::at_m`]: the reach players of the bot's weapon class land hits at,
+/// [`players_hit_reach_m`], or the trigger's range where that is longer: a player of its class answers a hit from within
+/// it, he is not outranged), or he stands on a kill spot of his the team holds (`held`) whose longest kill was beyond the
+/// trigger's range too. The hit comes first: it is the bot's own sense. A man who is only far is not one: he has shown
+/// nothing; nor is one whose hit from there took a small share of his shot (a pellet or two of a blast).
+fn outranged_fact(
+    (who, him, d): (Place, Vec3, f32),
+    (fire_range_m, hit_reach_m): (f32, f32),
+    (hit_by, min_share): (Option<HitBy>, f32),
+    held: &[super::threat::HeldLine],
+    now: u32,
+) -> Option<OutrangedFact> {
+    if d <= fire_range_m {
+        return None;
+    }
+    if let Some(hit) = hit_by.filter(|h| {
+        h.at_m > hit_reach_m
+            && h.who == who
+            && now.saturating_sub(h.at) <= OUTRANGED_MEMORY_MS
+            && h.share.is_none_or(|share| share >= min_share)
+    }) {
+        return Some(OutrangedFact::HitMe { ago_ms: now.saturating_sub(hit.at), share: hit.share, reach_m: hit_reach_m });
+    }
+    held.iter()
+        .filter(|line| line.shooter == who && line.kills > 0 && line.at.distance_xz(him) <= super::threat::MERGE_M)
+        .map(longest_kill_m)
+        .filter(|&kill_m| kill_m > fire_range_m)
+        .max_by(f32::total_cmp)
+        .map(|kill_m| OutrangedFact::KilledFromThere { kill_m })
 }
 
 /// How the world reported hits on this bot to [`Reflex`]: either filtered by
@@ -1450,6 +1786,13 @@ pub struct Situation<'a> {
     pub weapon: Option<WeaponKind>,
     /// Every place's weapon 1 kind, by place, where known (play 11).
     pub weapons: &'a [Option<WeaponKind>],
+    /// [FT1] Every place's weapon in hands and its ammunition, by place, where known ([`EnemyShot`]): what share of his
+    /// full shot a hit took.
+    pub shots: &'a [Option<EnemyShot>],
+    /// [FT1] The bot's own health pools from its last world, where known; none: the body pool alone (`PlaceView::health`).
+    pub pools: Option<super::pools::Pools>,
+    /// [FT1] The bot's own `ranged` armour on a hit box, by the box's name (its kit in use's worn items).
+    pub armour: &'a dyn Fn(&str) -> f32,
     /// [G3] The way out of a grenade's blast the bot will take, when the
     /// avoidance is on (`grenade_avoid`); none: no throw is made inside the
     /// floor.
@@ -1463,6 +1806,11 @@ pub struct Situation<'a> {
     pub tempo: CombatTempo,
 }
 
+/// No armour on any box ([`Situation::of`]).
+fn no_armour(_: &str) -> f32 {
+    0.0
+}
+
 impl<'a> Situation<'a> {
     /// The view alone: no map, no team, no weapons.
     pub fn of(view: &'a MatchView) -> Self {
@@ -1474,6 +1822,9 @@ impl<'a> Situation<'a> {
             partner: None,
             weapon: None,
             weapons: &[],
+            shots: &[],
+            pools: None,
+            armour: &no_armour,
             retreat: None,
             cover: None,
             hit_source: HitSource::HealthFallback,
@@ -3239,29 +3590,86 @@ impl ThroughStats {
 }
 
 /// [measure] What the outranged rule did in one life of a reflex (the bench's owner counts add the lives up; nothing decides by
-/// them), in reflex ticks: the target seen was a sniper beyond the weapon's band (`sightings`), and he was facing it
-/// (`facing`: the cover rule's case); of them, ticks with the bot in the open (`exposed`); breaks of sight begun (`hides`);
-/// ticks it kept its way instead because it carried or was a thief (`task_kept`).
+/// them), in reflex thinks: the target seen was a sniper beyond the weapon's band (`sightings`), and he was facing it
+/// (`facing`); of them, thinks with the bot in the open (`exposed`). [FT1] Thinks outranged by a fact ([`OutrangedFact`]):
+/// by the fact (`by_fact`: hit me, killed from there) and by his weapon kind (`by_kind`, [`OutrangedStats::KINDS`]); breaks
+/// of his sight begun for it (`hides`), refused for want of a spot or a duel (`no_hide`), peeks back dropped from a hit's
+/// hide (`peeks_dropped`); thinks it kept its way instead because it acted on the objective (`task_kept`). [FT1] The hits
+/// it took from beyond the trigger's range, by his weapon kind (`hits`, `hits_took_milli`, [`OutrangedStats::HITS`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct OutrangedStats {
     pub sightings: u32,
     pub facing: u32,
     pub exposed: u32,
+    pub by_fact: [u32; 2],
+    pub by_kind: [u32; 6],
     pub hides: u32,
+    pub no_hide: u32,
+    pub peeks_dropped: u32,
     pub task_kept: u32,
+    /// [FT1] Hits from beyond the trigger's range of a shooter whose weapon is known, by his kind ([`Self::KINDS`]), in
+    /// [`Self::HITS`]' slots ([`Reflex::weigh_hit`], [`HitBy::kept`]).
+    pub hits: [[u32; 5]; 6],
+    /// [FT1] What the counted ones of them took, thousandths of a pool, summed: the pain (every box feeds it) and the
+    /// body pool.
+    pub hits_took_milli: [[u32; 2]; 6],
 }
 
 impl OutrangedStats {
+    /// The names of [`Self::hits`]' slots: weighed; counted (at least `outranged_hit_share` of his shot); counted by the
+    /// body pool alone (the share read on the torso's pool only); counted with two or more of his shots heard since the
+    /// last think; a smaller share of his after it not put over it (kept).
+    pub const HITS: [&'static str; 5] = ["weighed", "counted", "counted_by_body", "counted_two_shots", "kept"];
+
+    /// The names of [`Self::by_kind`]'s slots: the enemy's weapon kind as the match knows it, none last.
+    pub const KINDS: [&'static str; 6] = ["pistol", "smg", "shotgun", "rifle", "sniper", "unknown"];
+
+    /// The slot of [`Self::by_kind`] for `kind`.
+    const fn kind_index(kind: Option<WeaponKind>) -> usize {
+        match kind {
+            Some(WeaponKind::Pistol) => 0,
+            Some(WeaponKind::Smg) => 1,
+            Some(WeaponKind::Shotgun) => 2,
+            Some(WeaponKind::Rifle) => 3,
+            Some(WeaponKind::Sniper) => 4,
+            None => 5,
+        }
+    }
+
     pub fn total(&self) -> u32 {
-        self.sightings + self.facing + self.exposed + self.hides + self.task_kept
+        self.sightings
+            + self.facing
+            + self.exposed
+            + self.by_fact.iter().sum::<u32>()
+            + self.by_kind.iter().sum::<u32>()
+            + self.hides
+            + self.no_hide
+            + self.peeks_dropped
+            + self.task_kept
+            + self.hits.iter().flatten().sum::<u32>()
+            + self.hits_took_milli.iter().flatten().sum::<u32>()
     }
 
     pub fn add(&mut self, other: &Self) {
         self.sightings += other.sightings;
         self.facing += other.facing;
         self.exposed += other.exposed;
+        for (n, o) in self.by_fact.iter_mut().zip(other.by_fact) {
+            *n += o;
+        }
+        for (n, o) in self.by_kind.iter_mut().zip(other.by_kind) {
+            *n += o;
+        }
         self.hides += other.hides;
+        self.no_hide += other.no_hide;
+        self.peeks_dropped += other.peeks_dropped;
         self.task_kept += other.task_kept;
+        for (n, o) in self.hits.iter_mut().flatten().zip(other.hits.iter().flatten()) {
+            *n += o;
+        }
+        for (n, o) in self.hits_took_milli.iter_mut().flatten().zip(other.hits_took_milli.iter().flatten()) {
+            *n += o;
+        }
     }
 }
 
@@ -3320,6 +3728,10 @@ pub struct Reflex {
     /// [measure] [range-fire] The burst begun last, until the next begins: its class and band, its first tick and the tick it
     /// last pressed the trigger (`BurstStats::realised_ms`).
     burst_open: Option<OpenBurst>,
+    /// [TR2] [measure] With `tracing`: the burst being fired now ([`FiredBurst`]), and the records of those that ended,
+    /// for the trace ([`Self::take_fired_notes`]).
+    fired_burst: Option<FiredBurst>,
+    fired_notes: Vec<serde_json::Value>,
     /// [A241] Whether the client sways its aimed automatic shots, as its host says ([`Self::set_client_sway`]).
     client_sway: super::recoil::ClientSway,
     /// The aim's last fresh look found its target behind smoke; the aim sprays at the last point seen now (each
@@ -3359,13 +3771,19 @@ pub struct Reflex {
     /// reflex is made anew each life).
     lane_smokes: u32,
     sniper_smokes: u32,
-    /// [smoke] The sniper that outranges its weapon (play 11's matchup, whatever `outranged_cover`),
+    /// [smoke] The enemy that outranges its weapon (play 11's matchup: a sniper by his kind, [FT1] any by the fact),
     /// retained for [`OUTRANGED_MEMORY_MS`] with the posture sensed when seen.
     outranged_by: Option<OutrangedBy>,
+    /// [FT1] The shooter sensed at its last hit ([`Self::threats`]).
+    hit_by: Option<HitBy>,
+    /// [FT1] No break of sight for the outranged rule before this think, ms ([`OUTRANGED_AGAIN_MS`]).
+    next_outranged: u32,
     /// The life it counts for (`PlaceView::spawned`).
     life: Option<u32>,
     /// Its health at the last think.
     health: Option<f32>,
+    /// [FT1] Its pools at the last think ([`Situation::pools`], or the body pool alone).
+    pools: Option<(u32, super::pools::Pools)>,
     /// Last enemy hit timestamp (`HitSource::EnemyOnly`) already acted on in `think_with`.
     seen_enemy_hit_at: Option<u32>,
     /// The last think that saw its health drop ([`CombatTuning::hit_drop`]):
@@ -3981,11 +4399,47 @@ impl Reflex {
         stats
     }
 
-    /// [measure] [range-fire] The trigger was pressed at `now`: the open burst's last fire tick.
-    fn burst_fired(&mut self, now: u32) {
+    /// [measure] [range-fire] The trigger was pressed at `now`: the open burst's last fire tick; [TR2] with `tracing`, the
+    /// fired burst of `place` at `target` (`distance` m) by the path `how` (`smoke`: sprayed into his cloud) goes on, or a
+    /// new one begins.
+    fn burst_fired(
+        &mut self,
+        now: u32,
+        place: Place,
+        (target, distance, how, smoke): (Place, f32, &'static str, bool),
+        class: WeaponClass,
+    ) {
         if let Some(open) = &mut self.burst_open {
             open.last = Some(now);
         }
+        if !self.tracing {
+            return;
+        }
+        match &mut self.fired_burst {
+            Some(f) if f.target == target && f.how == how && now <= f.last + FIRED_GAP_MS => {
+                f.last = now;
+                f.presses += 1;
+                f.smoke |= smoke;
+            }
+            _ => {
+                self.close_fired();
+                let (first, last, presses, rounds) = (now, now, 1, 0);
+                let burst = FiredBurst { place, target, distance, class, how, smoke, first, last, presses, rounds };
+                self.fired_burst = Some(burst);
+            }
+        }
+    }
+
+    /// [TR2] The fired burst ends: its record for the trace.
+    fn close_fired(&mut self) {
+        if let Some(f) = self.fired_burst.take() {
+            self.fired_notes.push(f.json());
+        }
+    }
+
+    /// [TR2] The records of the fired bursts that ended since the last call (with `tracing`).
+    pub fn take_fired_notes(&mut self) -> Vec<serde_json::Value> {
+        std::mem::take(&mut self.fired_notes)
     }
 
     /// [measure] [range-fire] The open burst ends: its realised length into the stats.
@@ -4219,6 +4673,12 @@ impl Reflex {
         self.last_fired = Some((victim, at));
     }
 
+    /// TEST ONLY: [TR2] the trigger pressed at `now` at `target`, 30 m off, by the seen path with a rifle (`burst_fired`).
+    #[cfg(test)]
+    pub(crate) fn pressed_at(&mut self, now: u32, place: Place, target: Place) {
+        self.burst_fired(now, place, (target, 30.0, "seen", false), WeaponClass::Rifle);
+    }
+
     /// The world's word on the last bullet that hit this bot (none: no hit in its life so far).
     pub fn bullet_hit(&mut self, last_hit_ms: Option<u32>) {
         self.bullet_hit_at = last_hit_ms;
@@ -4346,6 +4806,10 @@ impl Reflex {
         let health_drop = self
             .health
             .is_some_and(|before| me.health <= before - c.hit_drop);
+        // [FT1] What this think's hits took from its pools (one shot's pellets land together).
+        let pools = sit.pools.unwrap_or(super::pools::Pools::of_body(me.health));
+        let (since, before) = self.pools.replace((now, pools)).map_or((None, pools), |(at, before)| (Some(at), before));
+        let felt = PoolsHit { before, after: pools };
         self.health = Some(me.health);
         let hit = match sit.hit_source {
             HitSource::EnemyOnly { enemy_hit_ms } => {
@@ -4372,7 +4836,19 @@ impl Reflex {
         }
         self.known = Known::of_enemies(sit.view, sit.team, (me.team, me.place), now, c.worth.told_ms);
         self.cover_rule = sit.cover;
+        let hit_before = self.hit_by;
         self.threats(me, sit.view, memory, now, hit, c);
+        if hit {
+            let range_m = c.fire_range_m(self.held_gun(), self.target_ceiling_m(aim));
+            let reach_m = c.hit_reach_m(self.held_gun(), range_m);
+            let beyond = self.weigh_hit(sit, &felt, (since, (range_m, reach_m), c.outranged_hit_share), now);
+            let new = self.hit_by;
+            self.hit_by = HitBy::kept(hit_before, new, now, c.outranged_hit_share);
+            if let Some(new) = new.filter(|_| beyond && self.hit_by != new) {
+                let kind = sit.weapons.get(new.who).copied().flatten();
+                self.outranged_stats.hits[OutrangedStats::kind_index(kind)][4] += 1;
+            }
+        }
         self.choose(me, Some(sit.view), sit.tactics, sit.team, memory, now, aim, skill, rng);
         self.glances(me, sit, memory, now, c);
         if self.target.is_some() || hit {
@@ -4414,7 +4890,7 @@ impl Reflex {
         }
         self.reload_in_cover(me, sit, memory, now, c, rng);
         self.cover_steps(me, sit, now, c, rng);
-        self.matchup(me, sit, memory, now, c);
+        self.matchup(me, sit, memory, now, aim, rng);
         let look = RollView {
             me,
             sit,
@@ -4937,7 +5413,7 @@ impl Reflex {
         let recoil = &mut self.recoil;
         let fire = keys & key::FIRE != 0 && can_fire;
         let hold = hold_of(keys);
-        #[cfg(test)]
+        // [TR2] The shots the cadence fires this tick, for the fired burst's record (and the bench's mirror).
         let mut shots = 0u8;
         #[cfg(test)]
         {
@@ -4951,14 +5427,18 @@ impl Reflex {
                 *ready_at = at + cycle_ms;
             }
             recoil.mean_shot(at, hold);
-            #[cfg(test)]
-            {
-                shots = shots.saturating_add(1);
-            }
+            shots = shots.saturating_add(1);
         });
         #[cfg(test)]
         {
             self.seen.1 = shots;
+        }
+        // [TR2] Its rounds into the fired burst; the burst ends with the trigger up a tick past its last press.
+        if let Some(f) = self.fired_burst.as_mut() {
+            f.rounds += u32::from(shots);
+        }
+        if keys & key::FIRE == 0 && self.fired_burst.is_some_and(|f| now > f.last + 50) {
+            self.close_fired();
         }
         taken
     }
@@ -5007,7 +5487,11 @@ impl Reflex {
                 super::smoke::tally::wait(me.team, super::smoke::WaitsFor::Own(w.for_use), super::smoke::tally::Wait::CrossedNever, 1);
             }
             if self.life.is_some() {
+                // [TR2] A burst under way ends with the life: its record, and those not yet taken, go on to the trace.
+                self.close_fired();
+                let fired_notes = std::mem::take(&mut self.fired_notes);
                 *self = Self::armed_carrying(self.arms, self.left());
+                self.fired_notes = fired_notes;
             }
             self.life = Some(me.spawned);
         }
@@ -5356,6 +5840,73 @@ impl Reflex {
         }
     }
 
+    /// [FT1] The share of his full shot the hit felt at `now` took ([`HitBy::share`]): `felt`, what its pools lost since the
+    /// last think (one shot's pellets land together; the losses of the whole gap, so another hit in it, a zone's or another
+    /// shooter's, only adds), weighed on the box it shows on against what his whole shot takes there at the distance it
+    /// sensed him at (3D), through its own armour on that box ([`EnemyShot::share_of`], [`Situation::armour`]). His weapon
+    /// not known: none.
+    ///
+    /// [FT1, measure] A hit from beyond `range_m` (the trigger's range with the weapon in hand; returned true) is counted by his weapon kind
+    /// ([`OutrangedStats::hits`]): weighed, counted (`min_share`), counted by the body pool alone, counted with two or
+    /// more of his shots heard since the last think (`since`); and noted with what each pool lost. Nothing decides by them.
+    fn weigh_hit(
+        &mut self,
+        sit: &Situation,
+        felt: &PoolsHit,
+        (since, (range_m, reach_m), min_share): (Option<u32>, (f32, f32), f32),
+        now: u32,
+    ) -> bool {
+        let Some(hit) = self.hit_by.as_mut().filter(|hit| hit.at == now) else {
+            return false;
+        };
+        let Some(shot) = sit.shots.get(hit.who).copied().flatten() else {
+            return false;
+        };
+        let d = hit.at_m;
+        let share = shot.share_of(d, felt, sit.armour);
+        hit.share = Some(share);
+        if d <= range_m {
+            return false;
+        }
+        let who = hit.who;
+        let (before, after) = (felt.before, felt.after);
+        let by_body = shot.share_of(d, &PoolsHit { before, after: super::pools::Pools { body: after.body, ..before } }, sit.armour);
+        let shots = sit
+            .view
+            .sounds
+            .iter()
+            .filter(|s| s.kind == SoundKind::Shot && s.from == who && s.time <= now && since.is_none_or(|t| s.time > t))
+            .count();
+        let kind = sit.weapons.get(who).copied().flatten();
+        let lost = |b: f32, a: f32| (b - a).max(0.0);
+        let took = [
+            lost(before.body, after.body),
+            lost(before.head, after.head),
+            lost(before.legs[0], after.legs[0]) + lost(before.legs[1], after.legs[1]),
+            lost(before.hands[0], after.hands[0]) + lost(before.hands[1], after.hands[1]),
+            lost(before.pain, after.pain),
+        ];
+        let counted = share >= min_share;
+        let row = &mut self.outranged_stats.hits[OutrangedStats::kind_index(kind)];
+        row[0] += 1;
+        row[1] += u32::from(counted);
+        row[2] += u32::from(counted && by_body >= min_share);
+        row[3] += u32::from(counted && shots >= 2);
+        if counted {
+            let milli = |v: f32| (v * 1_000.0).round() as u32;
+            let sum = &mut self.outranged_stats.hits_took_milli[OutrangedStats::kind_index(kind)];
+            sum[0] += milli(took[4]);
+            sum[1] += milli(took[0]);
+        }
+        let kind = kind.map_or_else(|| "weapon not known".to_owned(), |kind| format!("{kind:?}"));
+        self.worth_notes.push(format!(
+            "hit by player {who} ({kind}, {d:.0} m, its range {range_m:.0} m, its reach {reach_m:.0} m): {share:.2} of his shot ({by_body:.2} by the body \
+             pool alone), his shots heard since its last think {shots}; lost body {:.2} head {:.2} legs {:.2} hands {:.2} pain {:.2}",
+            took[0], took[1], took[2], took[3], took[4]
+        ));
+        true
+    }
+
     /// The threat to turn to at this think (`CombatTuning::threat_*`): hit,
     /// the nearest enemy it sensed firing lately unless that is the target
     /// it sees; not hit, a shot heard near from outside its view and nearer
@@ -5402,6 +5953,14 @@ impl Reflex {
             }
         }
         let d = |at: Vec3| at.distance_xz(me.feet);
+        // [FT1] Hit: who hit it is the nearest it sensed firing, the target it sees as well (a man sees who shoots at him).
+        if hit {
+            self.hit_by = shooters
+                .iter()
+                .min_by(|a, b| d(a.1).total_cmp(&d(b.1)))
+                .map(|s| HitBy { who: s.0, at: now, from: s.1, at_m: (s.1 - me.feet).length(), share: None })
+                .or(self.hit_by);
+        }
         let target_at = self
             .target
             .and_then(|target| memory.seen(target, now, view.clock))
@@ -6179,15 +6738,19 @@ impl Reflex {
         }
     }
 
-    /// Play 11: the band against the target, and a step into it.
+    /// Play 11: the band against the target, and a step into it. Outranged (a seen sniper beyond the band, by his kind; or
+    /// [FT1] any enemy beyond its fire range who has shown he reaches it from there, [`OutrangedFact`]): no step in at him,
+    /// and by the fact out of his sight ([`Self::outranged_cover`]).
     fn matchup(
         &mut self,
         me: &PlaceView,
         sit: &Situation,
         memory: &Memory,
         now: u32,
-        c: &CombatTuning,
+        aim: &AimTuning,
+        rng: &mut Rng,
     ) {
+        let c = &aim.combat;
         self.band = None;
         self.range_step = None;
         // Retain `outranged_by` for `OUTRANGED_MEMORY_MS` so anti-sniper smoke
@@ -6228,22 +6791,34 @@ impl Reflex {
             return;
         }
         let d = track.at().distance_xz(me.feet);
-        // Outranged by a sniper: no step in at him; seen facing it, out of
-        // his sight.
-        if let Some(own) = own
-            && own != WeaponKind::Sniper
-            && enemy == Some(WeaponKind::Sniper)
-            && d > c.band(own).1 + c.band_slack_m
-        {
+        let short = own.filter(|&own| own != WeaponKind::Sniper);
+        // Outranged by a sniper: no step in at him.
+        let by_kind = short.is_some_and(|own| enemy == Some(WeaponKind::Sniper) && d > c.band(own).1 + c.band_slack_m);
+        // [FT1] Outranged by what he did: beyond the trigger's range with the weapon in hand, he hit it lately or kills from
+        // the spot he stands on from beyond that range. A bot with a sniper's weapon is never outranged (as by the kind).
+        let fact = short
+            .is_some()
+            .then(|| {
+                let held = sit.team.map_or(&[][..], |team| &team.threat.held[..]);
+                let range_m = c.fire_range_m(self.held_gun(), self.target_ceiling_m(aim));
+                let reach_m = c.hit_reach_m(self.held_gun(), range_m);
+                outranged_fact((track.who(), track.at(), d), (range_m, reach_m), (self.hit_by, c.outranged_hit_share), held, now)
+            })
+            .flatten();
+        if by_kind || fact.is_some() {
             let him = sit.view.place(track.who());
-            let facing = him.is_some_and(|him| {
-                wrap(him.yaw - bearing(track.at(), me.feet)).abs()
-                    <= c.outranged_aimed_deg.to_radians()
-            });
-            self.outranged_stats.sightings += 1;
-            self.outranged_stats.facing += u32::from(facing);
-            self.outranged_stats.exposed += u32::from(!matches!(self.cover, Cover::Hiding { .. }));
-            // Capture the sniper's posture while currently seen (no live posture read later).
+            if by_kind {
+                let facing = him.is_some_and(|him| {
+                    wrap(him.yaw - bearing(track.at(), me.feet)).abs() <= c.outranged_aimed_deg.to_radians()
+                });
+                self.outranged_stats.sightings += 1;
+                self.outranged_stats.facing += u32::from(facing);
+                self.outranged_stats.exposed += u32::from(!matches!(self.cover, Cover::Hiding { .. }));
+            }
+            if let Some(fact) = fact {
+                self.outranged_cover(me, sit, memory, now, (track.who(), enemy, d, fact), c, rng);
+            }
+            // Capture the posture while currently seen (no live posture read later).
             let crouched = him.is_some_and(PlaceView::crouched);
             self.outranged_by = Some(OutrangedBy {
                 who: track.who(),
@@ -6265,6 +6840,57 @@ impl Reflex {
         let fine = |at: &Vec3| sit.tactics.is_some_and(|tactics| tactics.fine_goal(*at, now, sit.side));
         let step = along.map(|m| step_toward(me.feet, track.at(), m));
         self.range_step = step.filter(fine);
+    }
+
+    /// [FT1] Outranged by `who` (his weapon kind as the match knows it, `d` m off) by `fact`: out of his sight, with no peek
+    /// back (a peek would see him from where its trigger is shut). A hide under way (a hit's, play 7) keeps its wait and
+    /// drops its peek. None is begun while it hides, within [`OUTRANGED_AGAIN_MS`] of the last one begun (the wait out of
+    /// his sight is the hide's; then the play goes on), or while it acts on the objective (it keeps its way, as play 7's
+    /// hide from a hit marker does). Counted ([`OutrangedStats`]); a note when a peek is dropped and when a hide is begun or
+    /// found no spot.
+    #[allow(clippy::too_many_arguments)]
+    fn outranged_cover(
+        &mut self,
+        me: &PlaceView,
+        sit: &Situation,
+        memory: &Memory,
+        now: u32,
+        (who, kind, d, fact): (Place, Option<WeaponKind>, f32, OutrangedFact),
+        c: &CombatTuning,
+        rng: &mut Rng,
+    ) {
+        self.outranged_stats.by_fact[fact.index()] += 1;
+        self.outranged_stats.by_kind[OutrangedStats::kind_index(kind)] += 1;
+        let kind = kind.map_or_else(|| "weapon not known".to_owned(), |kind| format!("{kind:?}"));
+        let said = |what: &str| format!("outranged by player {who} ({kind}, {d:.0} m, {fact}): {what}");
+        match self.cover {
+            Cover::Hiding { at, enemy, started, arrived, wait_ms, repeek: true } => {
+                self.cover = Cover::Hiding { at, enemy, started, arrived, wait_ms, repeek: false };
+                self.outranged_stats.peeks_dropped += 1;
+                self.worth_notes.push(said("its hide waits, no peek back"));
+                return;
+            }
+            Cover::Hiding { .. } => return,
+            Cover::Open | Cover::Peeking { .. } => {}
+        }
+        if now < self.next_outranged {
+            return;
+        }
+        if sit.view.objective().is_actor(me) {
+            self.outranged_stats.task_kept += 1;
+            return;
+        }
+        self.next_outranged = now + OUTRANGED_AGAIN_MS;
+        match self.break_sight(me, sit, memory, now, false, false, c.hide_m, c, rng) {
+            Sought::Began => {
+                self.outranged_stats.hides += 1;
+                self.worth_notes.push(said("out of his sight"));
+            }
+            why => {
+                self.outranged_stats.no_hide += 1;
+                self.worth_notes.push(said(&format!("stays, no hide ({why:?})")));
+            }
+        }
     }
 
     /// Play 20: now and then, with nothing seen, a grenade at the nearest
@@ -8319,7 +8945,7 @@ impl Reflex {
         }
         if fire {
             self.last_fire = Some((track.who(), now));
-            self.burst_fired(now);
+            self.burst_fired(now, me.place, (track.who(), distance, "seen", spraying), c.fire.class_of(gun));
             self.fire_aim = Some(FireAim {
                 at: now,
                 distance,
@@ -8617,7 +9243,7 @@ impl Reflex {
         }
         self.through_stats.ticks += 1;
         self.last_fire = Some((who, now));
-        self.burst_fired(now);
+        self.burst_fired(now, me.place, (who, distance, "through", false), c.fire.class_of(gun));
         Some(Override {
             look_at: Some(at),
             fire,
@@ -8729,7 +9355,7 @@ impl Reflex {
                 fire = self.trigger(true, fire_allowed, now, c, distance, rng);
                 self.pause_until = pause_before;
                 if fire {
-                    self.burst_fired(now);
+                    self.burst_fired(now, me.place, (who, distance, "suppress", false), class);
                 }
             }
         }
@@ -9065,6 +9691,7 @@ mod tests {
     }
 
     use super::*;
+    use crate::v026g::bots::pools::Pools;
     use std::sync::Arc;
 
     /// The best players' pause: under 20 m it is the flat draw's business; far, it is drawn through the quartiles.
@@ -10421,7 +11048,7 @@ mod tests {
         let mut reflex = Reflex::default();
         assert!(reflex.shot_wanted(&gun, 1_000, 50.0, (&aim, 0.3), &mut rng));
         for now in [1_000, 1_050, 1_100, 1_200] {
-            reflex.burst_fired(now);
+            reflex.burst_fired(now, 0, (1, 50.0, "seen", false), WeaponClass::Rifle);
         }
         let open = reflex.burst_stats();
         assert_eq!((open.realised[1][3], open.realised_ms[1][3]), (1, 250), "the open burst: {open:?}");
@@ -10431,6 +11058,57 @@ mod tests {
         assert!(reflex.shot_wanted(&gun, 5_000, 50.0, (&aim, 0.3), &mut rng));
         let stats = reflex.burst_stats();
         assert_eq!((stats.realised[1][3], stats.realised_ms[1][3], stats.bursts), (1, 250, 2), "{stats:?}");
+    }
+
+    /// [TR2] With `tracing`, a burst fired at one target is one record when the trigger goes up: its presses, its hold
+    /// from the first press to the last plus a tick, the rounds the cadence fired, the path and the smoke; a press at
+    /// another target starts another; one under way at the end of a life is closed and kept through the reset; without
+    /// `tracing`, none.
+    #[test]
+    fn a_fired_burst_is_one_trace_record_when_it_ends() {
+        let json = |v: serde_json::Value| v;
+        let mut reflex = Reflex { tracing: true, ..Reflex::default() };
+        let mut rounds = 0u32;
+        for now in [1_000, 1_050, 1_100, 1_150] {
+            reflex.burst_fired(now, 7, (3, 31.44, "seen", now == 1_100), WeaponClass::Rifle);
+            reflex.sent(now, key::FIRE, 0.0);
+            rounds += u32::from(reflex.seen().1);
+        }
+        assert!(rounds > 0, "the cadence fired");
+        assert!(reflex.take_fired_notes().is_empty(), "still open");
+        reflex.sent(1_200, 0, 0.0);
+        assert!(reflex.take_fired_notes().is_empty(), "the trigger up one tick: still open");
+        reflex.sent(1_250, 0, 0.0);
+        let notes = reflex.take_fired_notes();
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        let f = &notes[0]["fired"];
+        assert_eq!((notes[0]["t"].clone(), notes[0]["bot"].clone()), (json(1_000.into()), json(7.into())));
+        assert_eq!((f["target"].clone(), f["distance"].clone()), (json(3.into()), serde_json::json!(31.4)));
+        assert_eq!((f["presses"].clone(), f["hold_ms"].clone()), (json(4.into()), json(200.into())));
+        assert_eq!(f["rounds"], rounds);
+        let path = (f["how"].clone(), f["smoke"].clone(), f["class"].clone());
+        assert_eq!(path, (json("seen".into()), json(true.into()), json("Rifle".into())));
+        // Another target: the open burst ends and another begins.
+        reflex.burst_fired(2_000, 7, (3, 20.0, "seen", false), WeaponClass::Rifle);
+        reflex.burst_fired(2_050, 7, (5, 20.0, "seen", false), WeaponClass::Rifle);
+        assert_eq!(reflex.take_fired_notes().len(), 1);
+        // A burst under way when the life ends is closed into a record that outlives the reflex's reset.
+        reflex.sent(2_200, 0, 0.0);
+        assert_eq!(reflex.take_fired_notes().len(), 1, "the burst at the other target, with the trigger up");
+        let mut me = body(0, 0, Vec3::ZERO, 0.0);
+        reflex.new_life(&me);
+        reflex.burst_fired(3_000, 0, (2, 12.0, "through", false), WeaponClass::Smg);
+        me.spawned = 9_000;
+        reflex.new_life(&me);
+        let carried = reflex.take_fired_notes();
+        assert_eq!(carried.len(), 1, "{carried:?}");
+        let first = (carried[0]["t"].clone(), carried[0]["fired"]["how"].clone());
+        assert_eq!(first, (json(3_000.into()), json("through".into())));
+        // No tracing: no record.
+        let mut quiet = Reflex::default();
+        quiet.burst_fired(1_000, 7, (3, 31.4, "seen", false), WeaponClass::Rifle);
+        quiet.sent(1_100, 0, 0.0);
+        assert!(quiet.take_fired_notes().is_empty());
     }
 
     /// [range-fire] The check refuses points out of order, a falling decile, a zero decile and an empty list; the all-off
@@ -14422,6 +15100,470 @@ mod tests {
             let why = o.legs.map(|l| l.why);
             assert_eq!(why, want, "{own:?} at {enemy:?}, carrying {carrying}");
         }
+    }
+
+    /// [FT1] `SRP_GAME_DATA=<server-game-data.db> cargo test dump_the_damage_falloff -- --ignored --nocapture`: every
+    /// weapon of the data with every ammunition that fits it: its pellets, a bullet's damage, its fall (full to, least at,
+    /// least share), and its whole shot on an unarmoured box at 10 / 45 / 60 / 100 m ([`EnemyShot::full_on`]).
+    #[test]
+    #[ignore]
+    fn dump_the_damage_falloff() {
+        use survarium::v026g::{damage, dictionary::Dictionary, weapons};
+        survarium::v026g::game_data::init().expect("SRP_GAME_DATA");
+        let dictionary = Dictionary::shared();
+        println!("weapon\tcategory\tammo\tpellets\tdamage\tfull_to\tleast_at\tleast\tshot10\tshot45\tshot60\tshot100");
+        for w in weapons::all() {
+            for a in damage::ammo().iter().filter(|a| dictionary.compatible(w.dict_id, a.dict_id)) {
+                let shot = EnemyShot { weapon: w, ammo: a };
+                println!(
+                    "{}\t{}\t{}\t{}\t{:.3}\t{:.1}\t{:.1}\t{:.2}\t{:.3}\t{:.3}\t{:.3}\t{:.3}",
+                    w.name, w.category, a.name, a.buck_shot, w.bullet_damage * a.k_damage,
+                    w.max_damage_distance * a.k_max_damage_distance, w.min_damage_distance * a.k_min_damage_distance,
+                    w.min_damage_amount * a.k_min_damage_amount, shot.full_on(10.0, 0.0), shot.full_on(45.0, 0.0),
+                    shot.full_on(60.0, 0.0), shot.full_on(100.0, 0.0)
+                );
+            }
+        }
+    }
+
+    /// [FT1] Outranged by the fact ([`OutrangedFact`]): beyond the trigger's range with the weapon in hand (40 m
+    /// here), a man who hit the bot within [`OUTRANGED_MEMORY_MS`], or who stands on a held kill spot of his (within
+    /// `threat::MERGE_M`) whose longest kill was beyond that range. Nothing else: in range, another's hit, an old hit, off his
+    /// spot, a kill no longer than the range, another's spot, a spot of no kills. The hit comes first; of two spots the
+    /// longer kill.
+    #[test]
+    fn outranged_by_the_fact_is_his_hit_or_his_long_kill_from_the_spot_he_stands_on() {
+        use crate::v026g::bots::threat::{HeldLine, MERGE_M, REACH_PLUS_M};
+        let spot = Vec3::new(70.0, 0.0, 30.0);
+        // A held kill spot of `shooter`'s at `spot` whose longest kill was `kill_m` (its reach is that plus `REACH_PLUS_M`).
+        let line = |shooter: Place, kill_m: f32| {
+            let mut line = HeldLine::for_test(7, shooter, spot, &[Vec3::new(24.0, 0.0, 30.0)], Some(1_000));
+            line.reach_m = kill_m + REACH_PLUS_M;
+            line
+        };
+        let hit = |who: Place, at: u32| Some(HitBy { who, at, from: Vec3::ZERO, at_m: 46.0, share: None });
+        let fact = |at: Vec3, d: f32, hit_by: Option<HitBy>, held: &[HeldLine], now: u32| {
+            outranged_fact((1, at, d), (40.0, 40.0), (hit_by, 1.0 / 3.0), held, now)
+        };
+        let off_spot = |m: f32| Vec3::new(70.0, 0.0, 30.0 + m);
+        assert_eq!(fact(spot, 46.0, hit(1, 1_000), &[], 1_400), Some(OutrangedFact::HitMe { ago_ms: 400, share: None, reach_m: 40.0 }));
+        assert_eq!(fact(spot, 39.0, hit(1, 1_000), &[line(1, 60.0)], 1_400), None, "within its range");
+        assert_eq!(fact(spot, 46.0, hit(2, 1_000), &[], 1_400), None, "another's hit");
+        let weighed = |share: f32| Some(HitBy { share: Some(share), ..hit(1, 1_000).unwrap() });
+        assert_eq!(fact(spot, 46.0, weighed(0.1), &[], 1_400), None, "a small share of his shot");
+        assert_eq!(fact(spot, 46.0, weighed(0.4), &[], 1_400), Some(OutrangedFact::HitMe { ago_ms: 400, share: Some(0.4), reach_m: 40.0 }));
+        let last = 1_000 + OUTRANGED_MEMORY_MS;
+        let oldest = OutrangedFact::HitMe { ago_ms: OUTRANGED_MEMORY_MS, share: None, reach_m: 40.0 };
+        assert_eq!(fact(spot, 46.0, hit(1, 1_000), &[], last), Some(oldest));
+        assert_eq!(fact(spot, 46.0, hit(1, 1_000), &[], last + 1), None, "past the memory");
+        let long = OutrangedFact::KilledFromThere { kill_m: 60.0 };
+        assert_eq!(fact(spot, 46.0, None, &[line(1, 60.0)], 1_400), Some(long));
+        assert_eq!(fact(off_spot(MERGE_M - 0.5), 46.0, None, &[line(1, 60.0)], 1_400), Some(long));
+        assert_eq!(fact(off_spot(MERGE_M + 0.5), 46.0, None, &[line(1, 60.0)], 1_400), None, "off his spot");
+        assert_eq!(fact(spot, 46.0, None, &[line(1, 40.0)], 1_400), None, "a kill within its range");
+        assert_eq!(fact(spot, 46.0, None, &[line(2, 60.0)], 1_400), None, "another's spot");
+        let mut no_kills = line(1, 60.0);
+        no_kills.kills = 0;
+        assert_eq!(fact(spot, 46.0, None, &[no_kills], 1_400), None, "a spot of no kills");
+        let first = fact(spot, 46.0, hit(1, 1_000), &[line(1, 60.0)], 1_400);
+        assert_eq!(first, Some(OutrangedFact::HitMe { ago_ms: 400, share: None, reach_m: 40.0 }), "the hit first");
+        let longer = OutrangedFact::KilledFromThere { kill_m: 70.0 };
+        assert_eq!(fact(spot, 46.0, None, &[line(1, 50.0), line(1, 70.0)], 1_400), Some(longer));
+        // A class whose players land hits to 58 m (an SMG's; its trigger 40 m): a hit from 46 m does not outrange it, one
+        // from 60 m does; the held kill spot goes by the trigger's range as before.
+        // The reach goes by where the hit came from (`HitBy::at_m`), not where he is seen now.
+        let from = |at_m: f32| Some(HitBy { at_m, ..hit(1, 1_000).unwrap() });
+        let smg = |d: f32, hit_by: Option<HitBy>, held: &[HeldLine]| outranged_fact((1, spot, d), (40.0, 58.0), (hit_by, 1.0 / 3.0), held, 1_400);
+        assert_eq!(smg(46.0, from(46.0), &[]), None, "within its class's reach");
+        assert_eq!(smg(58.0, from(58.0), &[]), None, "at its class's reach");
+        assert_eq!(smg(60.0, from(60.0), &[]), Some(OutrangedFact::HitMe { ago_ms: 400, share: None, reach_m: 58.0 }));
+        assert_eq!(smg(55.0, from(60.0), &[]), Some(OutrangedFact::HitMe { ago_ms: 400, share: None, reach_m: 58.0 }), "seen nearer now");
+        assert_eq!(smg(60.0, from(50.0), &[]), None, "the hit from within its reach");
+        assert_eq!(smg(46.0, from(46.0), &[line(1, 60.0)]), Some(long), "the held spot by the trigger's range");
+    }
+
+    /// [FT1] The players' hit reach by weapon class ([`players_hit_reach_m`]) is the measured table's: the column "hit
+    /// runs, p95 (n)" of `player_bots_weapons.md`, read here from the file; the classes with too few runs have none.
+    #[test]
+    fn the_players_hit_reach_is_the_measured_tables() {
+        use super::super::guns::WeaponClass;
+        let doc = include_str!("../../../../../docs/notes/player_bots_weapons.md");
+        let table = doc.split("p95, m. Hit runs in brackets").nth(1).expect("the measured table");
+        let row = |name: &str| -> Vec<String> {
+            let line = table.lines().find(|l| l.starts_with(&format!("| {name}"))).unwrap_or_else(|| panic!("the row {name}"));
+            line.trim().trim_matches('|').split('|').map(|cell| cell.trim().to_owned()).collect()
+        };
+        let p95 = |name: &str| -> f32 {
+            let cells = row(name);
+            let cell = cells.last().expect("the hit runs' column");
+            cell.split_whitespace().next().and_then(|n| n.parse().ok()).unwrap_or_else(|| panic!("{name}: {cell}"))
+        };
+        for (name, class) in [
+            ("rifles", WeaponClass::Rifle),
+            ("SMGs", WeaponClass::Smg),
+            ("shotguns", WeaponClass::Shotgun),
+            ("automatic marksman", WeaponClass::Marksman),
+            ("bolt actions", WeaponClass::Bolt),
+        ] {
+            assert_eq!(players_hit_reach_m(class), Some(p95(name)), "{name}");
+        }
+        for (name, class) in [("machine guns", WeaponClass::MachineGun), ("pistols", WeaponClass::Pistol)] {
+            assert!(row(name).iter().any(|cell| cell == "too few"), "{name}: {:?}", row(name));
+            assert_eq!(players_hit_reach_m(class), None, "{name}");
+        }
+    }
+
+    /// [FT1] Live 7dac39d8 (Rudnya, TDM): a man on a perch killed 18 bots, 14 of them 57-88 m away, 7 of those with no shot
+    /// back; the bots out of their trigger's range stepped in at him in the open (play 11), since only a "Sniper" by his
+    /// kind outranged them. An Uzi bot 46 m from a rifleman (past the Uzi's 40 m) who stands on a held kill spot of his with
+    /// a 60 m kill breaks his sight and does not step in (by his kind alone, a rifleman, it stepped in: that rule is gone); a
+    /// kill within its range, a man off his spot: it steps in as before; a carrier keeps its way (no step, no hide).
+    #[test]
+    fn outranged_by_a_long_kill_from_his_spot_a_short_weapon_hides_instead_of_stepping_in() {
+        use crate::v026g::bots::threat::{HeldLine, Picture, REACH_PLUS_M};
+        let tactics = Tactics::new(crate::v026g::bots::tactics::tests::field(), 1.0);
+        let start = Vec3::new(24.0, 0.0, 30.0);
+        let enemy_at = Vec3::new(70.0, 0.0, 30.0);
+        let uzi = Arms::of_test_role("flanker");
+        let aim = &AimTuning::default();
+        let uzi_range = aim.combat.fire_range_m(guns::gun("uzi").unwrap(), aim.range_m);
+        assert!(uzi_range < start.distance_xz(enemy_at), "{uzi_range}");
+        let moved = Vec3::new(70.0, 0.0, 42.0);
+        // (his spot, its longest kill, carrying, the legs)
+        let cases = [
+            (enemy_at, 60.0, false, Some(LegsWhy::BreakSight)),
+            (enemy_at, 38.0, false, Some(LegsWhy::Range)),
+            (moved, 60.0, false, Some(LegsWhy::Range)),
+            (enemy_at, 60.0, true, None),
+        ];
+        for (spot, kill_m, carrying, want) in cases {
+            let mut me = body(0, 0, start, 0.0);
+            me.carrying = carrying.then_some(0);
+            let view = view_of(vec![me.clone(), body(1, 1, enemy_at, 0.0)]);
+            let weapons = [Some(WeaponKind::Smg), Some(WeaponKind::Rifle)];
+            let mut line = HeldLine::for_test(3, 1, spot, &[Vec3::new(10.0, 0.0, 30.0)], Some(900));
+            line.reach_m = kill_m + REACH_PLUS_M;
+            let mut team = TeamKnowledge::default();
+            team.threat = Arc::new(Picture { held: vec![line], ..Picture::default() });
+            let sit = Situation {
+                tactics: Some(&tactics),
+                side: Some(0),
+                weapon: Some(WeaponKind::Smg),
+                weapons: &weapons,
+                team: Some(&team),
+                ..Situation::of(&view)
+            };
+            let mut memory = Memory::default();
+            let mut reflex = Reflex::armed(uzi);
+            let mut rng = Rng::new(63);
+            for now in [1_000, 1_300] {
+                sense(&mut memory, &[percept(1, enemy_at, now, Source::Seen)], now);
+                reflex.think_with(&me, &sit, &memory, now, aim, 0.5, &mut rng);
+            }
+            let o = reflex.tick(&me, &view, &memory, 1_350, true, aim, 0.5, &mut rng);
+            let why = o.legs.map(|l| l.why);
+            assert_eq!(why, want, "spot {spot:?}, kill {kill_m} m, carrying {carrying}");
+            let stats = reflex.outranged_stats();
+            if want == Some(LegsWhy::BreakSight) {
+                let eye = |p: Vec3| still_eye(p, false);
+                let hide = o.legs.unwrap().at;
+                assert!(!tactics.sees(eye(enemy_at), eye(hide)), "{hide:?}");
+                assert!(stats.by_fact[0] == 0 && stats.by_fact[1] > 0 && stats.hides == 1, "{stats:?}");
+                let rifle = OutrangedStats::kind_index(Some(WeaponKind::Rifle));
+                assert_eq!(stats.by_kind[rifle], stats.by_fact[1], "{stats:?}");
+                let notes = reflex.take_worth_notes();
+                let note = "outranged by player 1 (Rifle, 46 m, killed from there at 60 m): out of his sight";
+                assert!(notes.iter().any(|n| n == note), "{notes:?}");
+            }
+            if carrying {
+                assert!(stats.hides == 0 && stats.task_kept > 0, "{stats:?}");
+            }
+        }
+    }
+
+    /// [FT1] `pools` after a hit on the box `hit_box` that handed it `amount` (after the box's armour): each pool the box
+    /// feeds takes its coefficient's part, down to 0, by the body data's routing as the game's.
+    fn hit_on(pools: Pools, hit_box: &str, amount: f32) -> Pools {
+        let body = survarium::v026g::damage::human();
+        let mut parts = vec![0.0; body.parts.len().max(20)];
+        for (index, value) in pools.by_part() {
+            parts[index] = value;
+        }
+        for (pool, c) in &body.part(hit_box).expect("a box of the data").feeds {
+            let index = body.parts.iter().position(|part| &part.name == pool).expect("a pool of the data");
+            parts[index] = (parts[index] - c * amount).max(0.0);
+        }
+        Pools::of_world(&parts).expect("the body table's pools")
+    }
+
+    /// [FT1] An SMG bot (an Uzi, 40 m) at `start` with `armour(box)` on its boxes, hit from `enemy_at` by player 1, known as
+    /// `kind`, whose weapon is `his` (`None`: not known): each of `hits`, 500 ms apart from 1 600, leaves its pools as given.
+    /// The share of his shot it records after each, its thinks outranged by his hit (`OutrangedStats::by_fact[0]`), the
+    /// peeks it dropped, and the legs it took from the first hit until it is forgotten. The world tells it an enemy's hit
+    /// (`HitSource::EnemyOnly`), so a pellet's small drop is a hit too.
+    fn hit_from_afar(
+        (start, enemy_at): (Vec3, Vec3),
+        (kind, his): (WeaponKind, Option<EnemyShot>),
+        armour: &dyn Fn(&str) -> f32,
+        hits: &[Pools],
+    ) -> (Vec<Option<f32>>, u32, u32, Vec<LegsWhy>, [u32; 5]) {
+        let tactics = Tactics::new(crate::v026g::bots::tactics::tests::field(), 1.0);
+        let aim = &AimTuning::default();
+        let mut me = body(0, 0, start, 0.0);
+        let mut view = view_of(vec![me.clone(), body(1, 1, enemy_at, 0.0)]);
+        let weapons = [Some(WeaponKind::Smg), Some(kind)];
+        let shots = [None, his];
+        let mut memory = Memory::default();
+        let mut reflex = Reflex::armed(Arms::of_test_role("flanker"));
+        let mut rng = Rng::new(65);
+        let mut pools = Pools::FULL;
+        // A think and a tick at `now`, with him seen at it (`seen`) or not, the world's last enemy hit at `hit_ms`.
+        let mut think = |me: &PlaceView, view: &MatchView, mem: &mut Memory, now, seen, r: &mut Reflex, pools, hit_ms| {
+            if seen {
+                sense(mem, &[percept(1, enemy_at, now, Source::Seen)], now);
+            }
+            let sit = Situation {
+                tactics: Some(&tactics),
+                side: Some(0),
+                weapon: Some(WeaponKind::Smg),
+                weapons: &weapons,
+                shots: &shots,
+                pools: Some(pools),
+                armour,
+                hit_source: HitSource::EnemyOnly { enemy_hit_ms: hit_ms },
+                ..Situation::of(view)
+            };
+            r.think_with(me, &sit, mem, now, aim, 0.5, &mut rng);
+            r.tick(me, view, mem, now + 50, true, aim, 0.5, &mut rng)
+        };
+        for now in [1_000, 1_300] {
+            think(&me, &view, &mut memory, now, true, &mut reflex, pools, None);
+        }
+        let mut shares = Vec::new();
+        let mut legs: Vec<LegsWhy> = Vec::new();
+        let mut hit_ms = None;
+        let mut now = 1_600;
+        let last = 1_600 + 500 * hits.len().saturating_sub(1) as u32;
+        assert!(last < 1_600 + OUTRANGED_MEMORY_MS, "the hits within the first one's memory");
+        // Until the first hit is forgotten (a later smaller share keeps it, [`HitBy::kept`]).
+        while now <= 1_600 + OUTRANGED_MEMORY_MS {
+            // A hit at `now`: his shot heard 50 ms before, its pools as given.
+            let hit = (now >= 1_600 && (now - 1_600) % 500 == 0)
+                .then(|| hits.get(((now - 1_600) / 500) as usize))
+                .flatten();
+            if let Some(&after) = hit {
+                pools = after;
+                me.health = after.body;
+                view.places[0] = me.clone();
+                view.sounds = vec![shot(1, enemy_at, now - 50)];
+                hit_ms = Some(now - 10);
+            }
+            // Seen at the first hit, else while it is not hiding; with more hits to come he stays in its sight until the
+            // last (he keeps firing at it), so it knows who hit it each time (a sight needs its notice time again).
+            let seen = now == 1_600 || now <= last || !matches!(reflex.cover, Cover::Hiding { .. });
+            let o = think(&me, &view, &mut memory, now, seen, &mut reflex, pools, hit_ms);
+            if hit.is_some() {
+                shares.push(reflex.hit_by.and_then(|hit| hit.share));
+            }
+            legs.extend(o.legs.map(|l| l.why));
+            // There (a hide's spot), him seen as at the hit.
+            if let Some(legs) = o.legs.filter(|l| l.why == LegsWhy::BreakSight) {
+                me.feet = legs.at;
+                view.places[0] = me.clone();
+            }
+            now += 250;
+        }
+        let stats = reflex.outranged_stats();
+        (shares, stats.by_fact[0], stats.peeks_dropped, legs, stats.hits[OutrangedStats::kind_index(Some(kind))])
+    }
+
+    /// It comes back at him after its hide: a peek back or a step in.
+    fn comes_back(legs: &[LegsWhy]) -> bool {
+        legs.iter().any(|why| matches!(why, LegsWhy::RePeek | LegsWhy::Range))
+    }
+
+    /// The most `ranged` armour on the torso's front any one item of the data wears: a heavy kit's torso.
+    fn heaviest_front() -> f32 {
+        survarium::v026g::damage::armour().iter().map(|item| item.of("front")).fold(0.0, f32::max)
+    }
+
+    /// No armour on any box.
+    fn bare(_: &str) -> f32 {
+        0.0
+    }
+
+    /// A bot and a shooter [`BEYOND_REACH_M`] apart: past an Uzi's trigger (40 m) and the 58 m players of an SMG land hits at
+    /// ([`players_hit_reach_m`]), the bot near the field's wall end, as at 46 m before.
+    const BEYOND_REACH: (Vec3, Vec3) = (Vec3::new(20.0, 0.0, 32.0), Vec3::new(79.0, 0.0, 39.0));
+    const BEYOND_REACH_M: f32 = 59.4;
+
+    /// The AK-74U with its 7N6M (tier 4-5), [`BEYOND_REACH`].
+    fn rifle_beyond_reach() -> (EnemyShot, (Vec3, Vec3)) {
+        let rifle = EnemyShot::named("ak_74u", "ammo_5.45x39_7n6m").expect("the AK-74U and its rounds in the data");
+        (rifle, BEYOND_REACH)
+    }
+
+    /// [FT1] Every pool a hit box of the data feeds is one the bot keeps ([`Pools::by_part`]'s indexes name them): a hit
+    /// on any box shows in its pools.
+    #[test]
+    fn every_pool_a_hit_box_feeds_is_a_pool_the_bot_keeps() {
+        let body = survarium::v026g::damage::human();
+        let kept: Vec<&str> = Pools::FULL.by_part().iter().map(|&(i, _)| body.parts[i].name.as_str()).collect();
+        let boxes: Vec<_> = body.parts.iter().filter(|part| part.hit_box).collect();
+        assert!(boxes.len() >= 12, "{kept:?}");
+        for part in boxes {
+            assert!(!part.feeds.is_empty(), "{}", part.name);
+            for (pool, _) in &part.feeds {
+                assert!(kept.contains(&pool.as_str()), "{} feeds {pool}, not kept: {kept:?}", part.name);
+            }
+        }
+    }
+
+    /// [FT1] A graze (under the share) of the same shooter within the memory does not replace a hit of his before that
+    /// counted, its time kept; a new hit that counts replaces it with its own time; another shooter's, a hit after the
+    /// memory, or a graze after a graze is the new one. A weapon not known is a whole shot.
+    #[test]
+    fn a_graze_of_the_same_shooter_does_not_replace_a_hit_that_counted() {
+        let hit = |who: Place, at: u32, share: Option<f32>| Some(HitBy { who, at, from: Vec3::ZERO, at_m: 60.0, share });
+        let (now, min) = (2_000, 1.0 / 3.0);
+        assert_eq!(HitBy::kept(hit(1, 1_000, Some(1.0)), hit(1, now, Some(0.1)), now, min), hit(1, 1_000, Some(1.0)));
+        assert_eq!(HitBy::kept(hit(1, 1_000, None), hit(1, now, Some(0.1)), now, min), hit(1, 1_000, None));
+        assert_eq!(HitBy::kept(hit(1, 1_000, Some(1.0)), hit(1, now, Some(0.97)), now, min), hit(1, now, Some(0.97)), "a new hit that counts");
+        assert_eq!(HitBy::kept(hit(1, 1_000, None), hit(1, now, Some(0.9)), now, min), hit(1, now, Some(0.9)));
+        assert_eq!(HitBy::kept(hit(1, 1_000, Some(0.1)), hit(1, now, Some(0.2)), now, min), hit(1, now, Some(0.2)), "a graze after a graze");
+        assert_eq!(HitBy::kept(hit(2, 1_000, Some(1.0)), hit(1, now, Some(0.1)), now, min), hit(1, now, Some(0.1)));
+        let late = 1_000 + OUTRANGED_MEMORY_MS + 1;
+        assert_eq!(HitBy::kept(hit(1, 1_000, Some(1.0)), hit(1, late, Some(0.1)), late, min), hit(1, late, Some(0.1)));
+        assert_eq!(HitBy::kept(None, hit(1, now, Some(0.1)), now, min), hit(1, now, Some(0.1)));
+    }
+
+    /// [FT1] Boxes of one pool are not told apart, so a hit on one is weighed through the least armour of them: three
+    /// pellets of ten on a foot of a bot whose trousers armour its hips only (0.35) are 0.3 of the blast, not more (the hip
+    /// through its armour would read it over the third).
+    #[test]
+    fn a_pool_shared_by_two_boxes_weighs_the_hit_through_the_least_armour_of_them() {
+        let buck = EnemyShot::named("spas_12", "ammo_12mm_buck").expect("the SPAS-12 and its buckshot in the data");
+        let hips = |hit_box: &str| if hit_box.ends_with("_hip") { 0.35 } else { 0.0 };
+        let foot = buck.full_on(BEYOND_REACH_M, 0.0) * 3.0 / 10.0;
+        let hit = PoolsHit { before: Pools::FULL, after: hit_on(Pools::FULL, "right_foot", foot) };
+        let share = buck.share_of(BEYOND_REACH_M, &hit, &hips);
+        assert!((share - 0.3).abs() < 0.01, "{share}");
+        assert!(buck.full_on(BEYOND_REACH_M, 0.35) < buck.full_on(BEYOND_REACH_M, 0.0), "the hips' armour cuts his shot");
+    }
+
+    /// [FT1] Hit from beyond its reach by a rifleman 59 m off (an Uzi's trigger 40 m, an SMG's players' 58 m), his weapon
+    /// not known: the bot neither peeks nor steps in at him while the hit is remembered (before FT1 it peeked back or
+    /// stepped in: a rifleman did not outrange it by his kind).
+    #[test]
+    fn outranged_by_a_hit_from_beyond_its_reach_it_does_not_come_back() {
+        let (_, places) = rifle_beyond_reach();
+        let (shares, hit_me, _, legs, hits) =
+            hit_from_afar(places, (WeaponKind::Rifle, None), &bare, &[hit_on(Pools::FULL, "front", 0.3)]);
+        assert_eq!(hits, [0; 5], "his weapon not known: not weighed");
+        assert!(shares == [None] && hit_me > 0, "{shares:?} {hit_me}");
+        assert!(!comes_back(&legs), "{legs:?}");
+    }
+
+    /// [FT1] Bench trace, TDM map 1 seed 1, bot 12: an SPAS-12 rusher with buckshot hit an SMG bot from 45.3 m, past its
+    /// 40 m trigger. Players of an SMG land hits to 58 m ([`players_hit_reach_m`]): from 45.3 m his blast does not outrange
+    /// it, whatever share of it landed (four of ten pellets here, counted as a hit that reached), and it comes back at him
+    /// (it peeks back or steps in). From 59 m the share decides: by the game data a pellet keeps 70 % of its damage there,
+    /// as a rifle's bullet does, so the pellets tell a graze from a blast. One pellet is a tenth of his shot
+    /// ([`CombatTuning::outranged_hit_share`] is a third), and so are three (0.3) too few: it comes back at him. Four (0.4)
+    /// outrange it: no peek back, no step in. (His whole blast takes more than the body's pool: a kill, nothing to hide.)
+    #[test]
+    fn outranged_by_a_shotgun_only_past_its_reach_and_when_his_blast_lands() {
+        let buck = EnemyShot::named("spas_12", "ammo_12mm_buck").expect("the SPAS-12 and its buckshot in the data");
+        assert_eq!(buck.ammo.buck_shot, 10);
+        let near = (Vec3::new(24.0, 0.0, 30.0), Vec3::new(69.3, 0.0, 30.0));
+        let far = BEYOND_REACH_M;
+        for (places, d, pellets, outranged) in [(near, 45.3, 4, false), (BEYOND_REACH, far, 1, false), (BEYOND_REACH, far, 3, false), (BEYOND_REACH, far, 4, true)] {
+            let full = buck.full_on(d, 0.0);
+            let after = hit_on(Pools::FULL, "front", full * pellets as f32 / 10.0);
+            assert!(after.lethal_share() > 0.0, "{pellets} pellets: {after:?}, the bot lives");
+            let (shares, hit_me, _, legs, hits) = hit_from_afar(places, (WeaponKind::Shotgun, Some(buck)), &bare, &[after]);
+            // Weighed and counted by its share (by the body pool alone too: the front's), one shot of his heard, nothing kept.
+            let n = u32::from(pellets >= 4);
+            assert_eq!(hits, [1, n, n, 0, 0], "{d} m, {pellets} pellets");
+            let want = pellets as f32 / 10.0;
+            assert!(shares[0].is_some_and(|s| (s - want).abs() < 0.01), "{d} m, {pellets} pellets: {shares:?}");
+            assert_eq!(
+                (hit_me > 0, !comes_back(&legs)),
+                (outranged, outranged),
+                "{d} m, {pellets} pellets: {hit_me} thinks, {legs:?}"
+            );
+        }
+    }
+
+    /// [FT1] A bolt's bullet from 62 m (the SV-98 with its 7.62x54 of tier 9-10) on a bot in the data's heaviest torso
+    /// armour: the share is weighed through that armour on both sides, so the bullet the armour cut is still (near) his
+    /// whole shot, and it outranges the bot. (A front hit through no armour takes the whole pool: the loss is held under a
+    /// kill, 0.9 at most, its share no less for it.)
+    #[test]
+    fn outranged_by_a_bolt_from_62_m_through_heavy_armour() {
+        let bolt = EnemyShot::named("sv_98", "ammo_7.62x54_7n1").expect("the SV-98 and its rounds in the data");
+        let heavy = heaviest_front();
+        assert!(heavy > 0.0, "an armoured torso in the data");
+        let full = bolt.full_on(62.0, heavy);
+        let felt = full.min(0.9);
+        let (shares, hit_me, _, legs, _) = hit_from_afar(
+            (Vec3::new(8.0, 0.0, 30.0), Vec3::new(70.0, 0.0, 30.0)),
+            (WeaponKind::Sniper, Some(bolt)),
+            &|_| heavy,
+            &[hit_on(Pools::FULL, "front", felt)],
+        );
+        assert!(shares[0].is_some_and(|s| (s - felt / full).abs() < 0.01 && s >= 1.0 / 3.0), "{shares:?} of {full}");
+        assert!(hit_me > 0 && !comes_back(&legs), "a bolt from 62 m: {hit_me} thinks, {legs:?}");
+    }
+
+    /// [FT1] A rifle's bullet from past an SMG's reach on a heavy and on an unarmoured bot: each lost what the bullet takes through its
+    /// own armour, and the share is the same, a whole shot, on both.
+    #[test]
+    fn a_rifle_hit_weighs_the_same_share_on_heavy_and_light_armour() {
+        let (rifle, places) = rifle_beyond_reach();
+        let mut weighed = Vec::new();
+        for armour in [0.0, heaviest_front()] {
+            let felt = rifle.full_on(BEYOND_REACH_M, armour);
+            let after = hit_on(Pools::FULL, "front", felt);
+            assert!(after.lethal_share() > 0.0, "armour {armour}: {felt}");
+            let (shares, hit_me, _, legs, _) = hit_from_afar(places, (WeaponKind::Rifle, Some(rifle)), &|_| armour, &[after]);
+            assert!(hit_me > 0 && !comes_back(&legs), "armour {armour}: {hit_me} thinks, {legs:?}");
+            weighed.push(shares[0].expect("weighed"));
+        }
+        assert!((weighed[0] - weighed[1]).abs() < 0.01 && (weighed[0] - 1.0).abs() < 0.01, "{weighed:?}");
+    }
+
+    /// [FT1] The same rifle's bullet in a thigh (the right hip: its leg's pool at 1, the pain at 0.9) and in the head (the
+    /// brain: the head's pool and the pain at 1): the body pool loses nothing, and the hit is still his whole shot on the
+    /// box it met, so it outranges the bot as a torso hit does (before, the share read the body pool alone: 0, and the bot
+    /// came back at him).
+    #[test]
+    fn a_rifle_hit_in_a_leg_or_the_head_weighs_a_whole_shot() {
+        let (rifle, places) = rifle_beyond_reach();
+        let felt = rifle.full_on(BEYOND_REACH_M, 0.0);
+        for hit_box in ["right_hip", "right_foot", "brain", "right_forearm"] {
+            let after = hit_on(Pools::FULL, hit_box, felt);
+            assert!(after.body == 1.0 && after.lethal_share() > 0.0, "{hit_box}: {after:?}");
+            let (shares, hit_me, _, legs, hits) = hit_from_afar(places, (WeaponKind::Rifle, Some(rifle)), &bare, &[after]);
+            assert_eq!(hits, [1, 1, 0, 0, 0], "{hit_box}: counted, not by the body pool");
+            assert!(shares[0].is_some_and(|s| (s - 1.0).abs() < 0.01), "{hit_box}: {shares:?}");
+            assert!(hit_me > 0 && !comes_back(&legs), "{hit_box}: {hit_me} thinks, {legs:?}");
+        }
+    }
+
+    /// [FT1] A rifle's bullet in the torso, then 500 ms later his bullet in a leg that kept a tenth of its damage (through
+    /// a wall): the graze does not put its share over the hit's, and the bot stays outranged for the whole memory of the
+    /// first hit, with no peek back.
+    #[test]
+    fn a_torso_hit_then_a_leg_graze_keeps_the_torso_hits_share() {
+        let (rifle, places) = rifle_beyond_reach();
+        let felt = rifle.full_on(BEYOND_REACH_M, 0.0);
+        let torso = hit_on(Pools::FULL, "front", felt);
+        let leg = hit_on(torso, "right_hip", felt / 10.0);
+        let (shares, hit_me, _, legs, hits) = hit_from_afar(places, (WeaponKind::Rifle, Some(rifle)), &bare, &[torso, leg]);
+        assert_eq!(hits, [2, 1, 1, 0, 1], "the torso hit counted, the graze weighed and kept under it");
+        assert!(shares.len() == 2 && shares[0].is_some_and(|s| (s - 1.0).abs() < 0.01) && shares[1] == shares[0], "{shares:?}");
+        assert!(hit_me > 0 && !comes_back(&legs), "{hit_me} thinks, {legs:?}");
     }
 
     /// Match 0x15aa5b99 at 658-690 s: a Mosin bot backed off a battery
