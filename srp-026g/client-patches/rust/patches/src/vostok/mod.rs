@@ -93,6 +93,7 @@ pub mod round_countdown;
 pub mod memory;
 pub mod memory_profile;
 pub mod models_tree;
+pub mod grass_tree;
 pub mod particle;
 mod options;
 pub mod parse;
