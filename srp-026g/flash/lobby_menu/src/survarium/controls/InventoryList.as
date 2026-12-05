@@ -1148,6 +1148,8 @@ package survarium.controls
       public function updateInventoryItem(itemData:Object) : void
       {
          var item:ItemData = this.getInventoryItem(itemData.id);
+         var listed:String = item != null ? listKey(item) : "";
+         var words:String = item != null ? bonusKey(item) : "";
          // changed by this entry alone: the next whole inventory brings it up to date again
          delete this._entries[itemData.id];
          trace("updateInventoryItem::",item,this._ignoreNextAttach,(item) ? item.name : "no_item",itemData.id,itemData.upgrades,"cond::",itemData.condition_or_stack,"modifiers::",itemData.modifiers,"attached::",itemData.is_attached_to,itemData.equipped);
@@ -1229,11 +1231,28 @@ package survarium.controls
          this.fillModifiersDescription(item);
          if(mainTabBar.selectedIndex == InventoryTab.INVENTORY)
          {
-            supper = optionControl.getSelectedIndexes();
-            filterOptions = optionControl.getFilterOptions();
-            this.ApplyInventoryFilter(supper,inventoryTabPage.selectedIndex,sellersTabPage.dataProvider[sellersTabPage.selectedIndex].faction_id,filterOptions);
+            // The list made again only when this item's place in it can differ: what it is sorted
+            // and filtered by changed, or a search, the craft's donors or a list of given items
+            // picks what it shows. Else its tile is drawn again (lobby-prediction.md).
+            if(listKey(item) != listed || this._search != null || this._filterItems != null || this._filterDictId != -1)
+            {
+               supper = optionControl.getSelectedIndexes();
+               filterOptions = optionControl.getFilterOptions();
+               this.ApplyInventoryFilter(supper,inventoryTabPage.selectedIndex,sellersTabPage.dataProvider[sellersTabPage.selectedIndex].faction_id,filterOptions);
+            }
+            else
+            {
+               itemsTileList.invalidate(InvalidationType.ALL);
+            }
             dispatchEvent(new Event(Event.CHANGE));
          }
+         // the search's words are the inventory's and the shop's: made again when this item's
+         // bonuses are other ones; the duplicates are the inventory's
+         if(bonusKey(item) != words)
+         {
+            this.listSearchWords();
+         }
+         this.updateSellDuplicates();
          var pp:ILocalPlayerProfile = parent["player_profile"];
          var str:String;
          var ammoItems:Array;
@@ -3263,6 +3282,28 @@ package survarium.controls
             }
          }
          return false;
+      }
+
+      // What an item's place in the list is decided by (ApplyInventoryFilter: its order LIST_ORDER,
+      // checkBaseOptions's fields).
+      private static function listKey(item:ItemData) : String
+      {
+         var key:Array = [];
+         for each(var field:String in LIST_ORDER)
+         {
+            key.push(item[field]);
+         }
+         key.push(item.oneHanded,item.descriptor,item.canBuy,item.enabled);
+         return key.join(",");
+      }
+
+      // An item's bonus lines' kinds, which the search's words are made of.
+      private static function bonusKey(item:Object) : String
+      {
+         return bonusLines(item).map(function(prop:Object, i:int, a:Array):String
+         {
+            return String(prop.prop_id);
+         }).sort().join(",");
       }
 
       // An item's bonus lines: its modifications' (rolled, built-in, the defaults), each

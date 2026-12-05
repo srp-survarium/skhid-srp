@@ -3511,7 +3511,7 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # What a larger arena costs is its own bytes of the game's address space, at
 # the image's end, where the engine's arenas and the video driver take theirs
 # from what is free (memory-report.md).
-ARENA_LIMIT = 0x320000                          # 0x100000 until patch 121, 0x180000 until patch 161, 0x310000 until patch 270
+ARENA_LIMIT = 0x340000                          # 0x100000 until patch 121, 0x180000 until patch 161, 0x310000 until patch 270, 0x320000 until patches 286 to 307
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (

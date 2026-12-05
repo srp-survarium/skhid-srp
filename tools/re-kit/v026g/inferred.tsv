@@ -4045,3 +4045,8 @@ va	status	ref_021d	name
 0x0002a0d0	inferred-medium		vostok::render::environment::operator= [descriptive]
 0x001191a0	inferred-medium		vostok::intrusive_ptr<vostok::render::res_texture>::release [descriptive]
 0x003a1830	inferred-medium		vostok::animation::mixing::n_ary_tree::emit_lexeme_ended_events [descriptive]
+0x002d7d90	inferred-high		survarium::base_player::resolve_animated_object [descriptive]
+0x002d7d00	inferred-high		survarium::base_player::resolve_weight_driver [descriptive]
+0x002d7d40	inferred-high		survarium::base_player::resolve_time_driver [descriptive]
+0x002e4300	inferred-high		survarium::weapon::weight_driver [descriptive]
+0x002e4380	inferred-high		survarium::weapon::time_driver [descriptive]
