@@ -15263,7 +15263,8 @@ mod tests {
                 view.sounds = vec![shot(1, enemy_at, now - 50)];
                 hit_ms = Some(now - 10);
             }
-            let seen = now == 1_600 || !matches!(reflex.cover, Cover::Hiding { .. });
+            // Seen at each hit (he fires at it), else while it is not hiding.
+            let seen = hit.is_some() || !matches!(reflex.cover, Cover::Hiding { .. });
             let o = think(&me, &view, &mut memory, now, seen, &mut reflex, pools, hit_ms);
             if hit.is_some() {
                 shares.push(reflex.hit_by.and_then(|hit| hit.share));
