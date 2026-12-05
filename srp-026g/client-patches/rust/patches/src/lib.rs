@@ -195,6 +195,8 @@ pub mod god_rays_once;
 pub mod forward_sky_copy;
 // patch 291: with temporal anti-aliasing the copy_rewrite pass draws straight into the TAA's input (no copy)
 pub mod taa_input_direct;
+// patch 297: the particles' turbulence update in Rust (the game's floats, no x87 floor calls or fsin)
+pub mod particle_turbulence;
 // patch 228: the crouch states' speeds by the kit's crouch-walk speed; movement while aiming counted
 pub mod movement_bonuses;
 // patch 229: srp's own player modifiers beside the game's 68, counted for a kit as its items' are

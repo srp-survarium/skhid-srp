@@ -1,0 +1,26 @@
+# Patch 297: particle_action_turbulence::update 0x36B5D0 in Rust, the game's
+# floats (particle_turbulence.rs, vostok/particle.rs). Only the decisions:
+# the site and the handler.
+name = "particle_turbulence"
+patch = 297
+
+# the turbulence action's vtable slot 4 (+10h): update(instance, particle, time_delta)
+[[hook]]
+site = "particle.turbulence_update"
+handler = "on_update"
+proof = "update through particle_emitter_instance::tick's actions loop"
+
+# the action's methods: a copy of particle_action_turbulence's vtable, its update ours
+[[vtable]]
+name = "methods"
+source = "turbulence_methods"
+check = "check_particle_turbulence_026g.py"
+
+# each turbulence action the game makes takes the copy
+[[hook]]
+site = "particle.turbulence_made_config"
+handler = "on_made_config"
+
+[[hook]]
+site = "particle.turbulence_made_binary"
+handler = "on_made_binary"

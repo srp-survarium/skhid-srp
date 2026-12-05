@@ -92,6 +92,7 @@ pub mod round_countdown;
 pub mod memory;
 pub mod memory_profile;
 pub mod models_tree;
+pub mod particle;
 mod options;
 pub mod parse;
 pub mod resources;
@@ -180,6 +181,8 @@ mod generated {
     use super::reload::{AnimationEvent, ReloadEventState};
     #[allow(unused_imports)]
     use super::footstep::MovementEffect;
+    #[allow(unused_imports)]
+    use super::particle::{EmitterInstance, Particle, Turbulence};
     #[allow(unused_imports)]
     use core::ffi::c_void;
     include!("../../../../hooks_026g.rs");

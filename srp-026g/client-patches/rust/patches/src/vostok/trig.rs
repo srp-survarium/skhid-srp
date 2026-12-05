@@ -125,6 +125,13 @@ fn wave(x: f32, wave: Wave) -> Option<f32> {
             Wave::Cosine => 1.0,
         });
     }
+    settled(wave_double(x, wave, NEAR_ZERO)?)
+}
+
+/// The wave of `x` (|x| <= 64) as a double within 2^-50 of the true value,
+/// unless a reduced result is under `near_zero` (where the x87's 66-bit pi
+/// leaves it less sure than that, relatively).
+fn wave_double(x: f32, wave: Wave, near_zero: f64) -> Option<f64> {
     let xd = f64::from(x);
     let kd = (xd * FRAC_2_PI + ROUND) - ROUND;
     let r = (xd - kd * PIO2_1) - kd * PIO2_1T;
@@ -139,11 +146,38 @@ fn wave(x: f32, wave: Wave) -> Option<f32> {
         2 => -kernel_sin(r),
         _ => -kernel_cos(r),
     };
-    if k != 0 && y.abs() < NEAR_ZERO {
+    if k != 0 && y.abs() < near_zero {
+        return None;
+    }
+    Some(y)
+}
+
+/// `fsin` of `x` times `factor`, stored as a float (`fld x / fsin / fmul
+/// factor / fstp`), when that is sure. The x87 keeps the sine's 64 bits
+/// for the product and rounds it once (precision 24) or twice (53 or 64,
+/// then the store): within 2^-52 of the true product either way, as this
+/// double is within 2^-49; a product near a float midpoint, or past a
+/// normal float's range, is refused. A reduced sine is refused only under
+/// 2^-16: the x87's absolute error there (under 2^-60) is 2^-44 of it,
+/// still far inside the 2^-35 a settled product is from a float midpoint.
+pub fn sin_times(x: f32, factor: f32) -> Option<f32> {
+    let ax = x.abs();
+    if ax.is_nan() || ax > LARGE {
+        return None;
+    }
+    let y = wave_double(x, Wave::Sine, PRODUCT_NEAR_ZERO)? * f64::from(factor);
+    if !(y.abs() >= NORMAL && y.abs() <= f64::from(f32::MAX)) {
         return None;
     }
     settled(y)
 }
+
+/// The least reduced sine `sin_times` takes.
+const PRODUCT_NEAR_ZERO: f64 = 1.0 / 65_536.0;
+
+/// Twice the smallest normal float: a product under it may round as a
+/// subnormal, where a float has fewer than 24 bits.
+const NORMAL: f64 = 2.0 * f32::MIN_POSITIVE as f64;
 
 /// `fsin` of `x` as a float, when that is sure.
 pub fn sin(x: f32) -> Option<f32> {
@@ -232,6 +266,74 @@ mod tests {
             }
         }
         out
+    }
+
+    /// `fld x / fsin / fmul factor / fstp`, under the x87 control word `control`.
+    fn x87_sin_times(x: f32, factor: f32, control: u16) -> f32 {
+        let (mut out, mut saved) = (0f32, 0u16);
+        // SAFETY: loads two floats, runs fsin and fmul, stores the result; the control word is
+        // put back and the x87 stack left as it was.
+        unsafe {
+            asm!("fnstcw word ptr [{s}]", "fldcw word ptr [{c}]", "fld dword ptr [{i}]", "fsin",
+                 "fmul dword ptr [{f}]", "fstp dword ptr [{o}]", "fldcw word ptr [{s}]",
+                 s = in(reg) &mut saved, c = in(reg) &control, i = in(reg) &x, f = in(reg) &factor,
+                 o = in(reg) &mut out,
+                 out("st(0)") _, out("st(1)") _, out("st(2)") _, out("st(3)") _,
+                 out("st(4)") _, out("st(5)") _, out("st(6)") _, out("st(7)") _);
+        }
+        out
+    }
+
+    /// `count` (x, factor) pairs: the turbulence's (x a noise sum times 6.28, |x| < 20; the
+    /// factor a ratio) and any bits; returns the refused.
+    fn products(seed: u64, count: u64) -> u64 {
+        let mut rng = Rng(seed);
+        let mut refused = 0;
+        for i in 0..count {
+            let (x, factor) = match i % 4 {
+                0 => ((rng.unit() * 2.0 - 1.0) * 20.0, (rng.unit() * 2.0 - 1.0) * 4.0),
+                1 => ((rng.unit() * 2.0 - 1.0) * 1e-3, rng.unit() * 100.0),
+                // near a multiple of pi, where the reduced sine is small
+                2 => ((rng.next() % 41) as f32 * core::f32::consts::PI * (1.0 + (rng.unit() - 0.5) * 1e-4),
+                      rng.unit() * 3.0 + 0.1),
+                _ => (f32::from_bits(rng.next() as u32), f32::from_bits(rng.next() as u32)),
+            };
+            match sin_times(x, factor) {
+                Some(v) => {
+                    for control in [0x07F, 0x27F, 0x37F] {
+                        assert_eq!(v.to_bits(), x87_sin_times(x, factor, control).to_bits(),
+                                   "sin({x:e}) * {factor:e}, control {control:#x}");
+                    }
+                }
+                None => refused += 1,
+            }
+        }
+        refused
+    }
+
+    #[test]
+    fn sin_times_is_the_x87s() {
+        let refused = products(0x2545_F491_4F6C_DD1D, 3_000_000);
+        // the last kind (any bits) is mostly out of range: refused
+        assert!(refused < 850_000, "{refused}");
+        let mut rng = Rng(7);
+        let (mut asked, mut refused) = (0, 0);
+        for _ in 0..1_000_000 {
+            asked += 1;
+            refused += u32::from(sin_times((rng.unit() * 2.0 - 1.0) * 20.0, rng.unit() + 0.5).is_none());
+        }
+        assert!(refused * 200 < asked, "{refused} of {asked}");
+    }
+
+    /// 400 million products (a minute or so on 12 threads).
+    #[test]
+    #[ignore]
+    fn sin_times_everywhere() {
+        let threads: Vec<_> = (0..12u64).map(|t| std::thread::spawn(move || products(0xD1B5_4A32_D192_ED03 ^ t, 33_000_000)))
+            .collect();
+        for t in threads {
+            t.join().unwrap();
+        }
     }
 
     fn x87_atan2(y: f32, x: f32) -> f32 {
@@ -350,7 +452,8 @@ mod tests {
     #[ignore]
     fn all_of_them() {
         let threads: Vec<_> = (0..12u32)
-            .map(|t| std::thread::spawn(move || (waves(t, 12), pairs(0x9E37_79B9_7F4A_7C15 ^ u64::from(t), 200_000_000))))
+            .map(|t| std::thread::spawn(move || (waves(t, 12), pairs(0x9E37_79B9_7F4A_7C15 ^ u64::from(t), 200_000_000),
+                                                 products(0x2545_F491_4F6C_DD1D ^ u64::from(t), 100_000_000))))
             .collect();
         for t in threads {
             t.join().unwrap();

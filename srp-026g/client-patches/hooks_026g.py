@@ -231,6 +231,18 @@ for _view, _kind, _how in (("OctTree", "LooseOctTree", "&mut"), ("TreeObject", "
         "orig_type": f"{_how}{' ' if _how == '&mut' else ''}{_view}", "orig_raw": "Some({n}.raw())",
         "pass": "&mut {n}" if _how == "&mut" else "&{n}", "null": "{a}",
     }
+# Patch 297's turbulence update (vostok::particle): the action whose vtable slot
+# it is, the emitter instance (only handed back to the game's), the particle it
+# pushes.
+for _view, _kind, _how in (("Turbulence", "ParticleActionTurbulence", "&"),
+                           ("EmitterInstance", "ParticleEmitterInstance", "&"),
+                           ("Particle", "BaseParticle", "&mut")):
+    TYPES[_view] = {
+        "raw": f"Option<{_kind}>", "fallible": True,
+        "build": f"{_view}::from_raw(&thread, {{a}})",
+        "orig_type": f"{_how}{' ' if _how == '&mut' else ''}{_view}", "orig_raw": "Some({n}.raw())",
+        "pass": "&mut {n}" if _how == "&mut" else "&{n}", "null": "{a}",
+    }
 TYPES["TreeTransform"] = {
     "raw": "*const f32",
     "binding": "let {n} = unsafe {{ TreeTransform::from_raw(&thread, {a}) }};",
