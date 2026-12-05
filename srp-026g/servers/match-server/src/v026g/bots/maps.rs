@@ -1399,6 +1399,79 @@ impl ReuseCount {
     }
 }
 
+/// [map keys] The key a built file's name carries (`grid-<key>.bin`, [`mapdata::built`]) and its kind's magic.
+fn key_of_name(name: &str) -> Result<(u64, &'static [u8; 8]), String> {
+    let (kind, rest) = name.split_once('-').ok_or_else(|| format!("{name}: not a built file's name"))?;
+    let magic = match kind {
+        "grid" => mapdata::built::GRID_MAGIC,
+        "sight" => mapdata::built::SIGHT_MAGIC,
+        "tactics" => mapdata::built::TACTICS_MAGIC,
+        _ => return Err(format!("{name}: not a built file's name")),
+    };
+    let hex = rest.strip_suffix(".bin").filter(|hex| hex.len() == 16).ok_or_else(|| format!("{name}: not a built file's name"))?;
+    let key = u64::from_str_radix(hex, 16).map_err(|e| format!("{name}: {e}"))?;
+    Ok((key, magic))
+}
+
+/// [map keys] What [`relabel_built`] did with one file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Relabel {
+    /// The new name is the old one: linked (else copied) as it is.
+    Same,
+    /// Written under the new name with the new key in its header, every other byte as it was.
+    Relabelled,
+    /// Another project of this run wrote it already (a shared grid or tree).
+    Done,
+}
+
+/// [map keys] One map's built files `old` (names, as an earlier build's `srp-build-maps --files` gave them) in `from`, put in
+/// `into` under `new` (this build's names): a file whose name did not move is linked (else copied); one whose key moved is
+/// written with the new key in its header ([`mapdata::built::relabel`]: the same bytes but the key's 8), through a temporary
+/// file and a rename. For a change that moved a key without changing what the build makes (the builder's source digest left
+/// the keys, `MAP_GRID_KEY_ALGO` 3): no rebuild. The caller reads every file back as the server does ([`read_back`]).
+pub fn relabel_built(from: &Path, old: &[String; 3], into: &Path, new: &[String; 3]) -> Result<[Relabel; 3], String> {
+    let mut done = [Relabel::Same; 3];
+    for (i, (old, new)) in old.iter().zip(new).enumerate() {
+        let (source, target) = (from.join(old), into.join(new));
+        if target.exists() {
+            done[i] = Relabel::Done;
+            continue;
+        }
+        let (old_key, magic) = key_of_name(old)?;
+        let (new_key, new_magic) = key_of_name(new)?;
+        if magic != new_magic {
+            return Err(format!("{old} -> {new}: another kind of file"));
+        }
+        if old == new {
+            if std::fs::hard_link(&source, &target).is_err() {
+                std::fs::copy(&source, &target).map_err(|e| format!("{} -> {}: {e}", source.display(), target.display()))?;
+            }
+            continue;
+        }
+        let mut bytes = std::fs::read(&source).map_err(|e| format!("{}: {e}", source.display()))?;
+        mapdata::built::relabel(&mut bytes, magic, old_key, new_key).map_err(|why| format!("{}: {why}", source.display()))?;
+        let temporary = target.with_extension("tmp");
+        std::fs::write(&temporary, &bytes)
+            .and_then(|()| std::fs::rename(&temporary, &target))
+            .map_err(|e| format!("{}: {e}", target.display()))?;
+        done[i] = Relabel::Relabelled;
+    }
+    Ok(done)
+}
+
+/// [map keys] Each of `projects` read from `maps`' built folder as the server reads it, nothing built (a store with
+/// [`AtLoad::Refuse`]: a file missing, of another key or failing its digest is an error, naming the map): each map's digests
+/// (grid, sight tree, tactics).
+pub fn read_back(maps: &Maps, projects: &[String], limit: std::time::Duration) -> Result<Vec<[u64; 3]>, String> {
+    projects
+        .iter()
+        .map(|project| {
+            let base = ready(maps, project, limit)?;
+            Ok([base.world.grid.digest(), base.world.sight.digest(), base.digest()])
+        })
+        .collect()
+}
+
 /// Bytes a built world holds: the grid, the sight tree and what is left of
 /// the map's meshes (the objectives are a few kB).
 pub fn world_bytes(world: &World) -> usize {
@@ -2456,6 +2529,59 @@ pub(crate) mod tests {
         assert_eq!(made.grid, Source::Built, "the stale grid is refused and built again");
         assert_eq!(count, ReuseCount { read: 0, built: 2, refused: vec![grid.clone()] });
         assert_eq!(std::fs::read(stale.join(&grid)).unwrap(), bytes, "the previous folder's file is not written over");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// [map keys] A map's built files relabelled to other keys are the same bytes but the 8-byte key; relabelled back to the
+    /// keys this build computes, a server store that builds nothing reads every part with the first build's digests; a file
+    /// whose header holds another key than its old name says is refused.
+    #[test]
+    fn relabelled_files_differ_only_in_the_key_and_read_back() {
+        let dir = temp_dir("relabel");
+        let project = "tiny/day_4";
+        tiny_map(project).write(&dir.join(mapdata::format::file_name(project))).unwrap();
+        let tuning = crate::v026g::bots::tuning::Tuning::default();
+        let first = dir.join("built-1");
+        let store = || crate::v026g::bot_maps(dir.clone(), KEEP, AT_ONCE, Some(first.clone()), &tuning, AtLoad::Build);
+        let done = prebuild(store, &[project.to_owned()], Duration::from_secs(10)).unwrap();
+        let names = crate::v026g::bot_maps(dir.clone(), KEEP, AT_ONCE, None, &tuning, AtLoad::Refuse).built_file_names(project).unwrap();
+        // Other keys, as an earlier build's names would be.
+        let other: [String; 3] = names.clone().map(|name| {
+            let (key, _) = key_of_name(&name).unwrap();
+            let kind = name.split_once('-').unwrap().0;
+            format!("{kind}-{:016x}.bin", key ^ 0x5a5a_0000_0000_a5a5)
+        });
+        let old = dir.join("built-old");
+        std::fs::create_dir_all(&old).unwrap();
+        assert_eq!(relabel_built(&first, &names, &old, &other).unwrap(), [Relabel::Relabelled; 3]);
+        for (name, moved) in names.iter().zip(&other) {
+            let (a, b) = (std::fs::read(first.join(name)).unwrap(), std::fs::read(old.join(moved)).unwrap());
+            assert_eq!(a.len(), b.len(), "{name}");
+            let key = mapdata::built::KEY_AT..mapdata::built::KEY_AT + 8;
+            let differ: Vec<usize> = (0..a.len()).filter(|&i| a[i] != b[i]).collect();
+            assert!(!differ.is_empty() && differ.iter().all(|i| key.contains(i)), "{name}: bytes {differ:?} differ");
+            assert_eq!(b[key].to_vec(), key_of_name(moved).unwrap().0.to_le_bytes().to_vec());
+        }
+        // Back to this build's names: the server's store reads them, the first build's digests.
+        let new = dir.join("built-new");
+        std::fs::create_dir_all(&new).unwrap();
+        assert_eq!(relabel_built(&old, &other, &new, &names).unwrap(), [Relabel::Relabelled; 3]);
+        let server = crate::v026g::bot_maps(dir.clone(), KEEP, AT_ONCE, Some(new.clone()), &tuning, AtLoad::Refuse);
+        assert_eq!(read_back(&server, &[project.to_owned()], Duration::from_secs(10)).unwrap(), vec![done[0].digests]);
+        for name in &names {
+            assert_eq!(std::fs::read(first.join(name)).unwrap(), std::fs::read(new.join(name)).unwrap(), "{name}: the same bytes");
+        }
+        // A name that does not move is linked as it is; a header of another key than the old name says is refused.
+        let same = dir.join("built-same");
+        std::fs::create_dir_all(&same).unwrap();
+        assert_eq!(relabel_built(&first, &names, &same, &names).unwrap(), [Relabel::Same; 3]);
+        let wrong = dir.join("built-wrong");
+        std::fs::create_dir_all(&wrong).unwrap();
+        let liar = [other[0].clone(), names[1].clone(), names[2].clone()];
+        std::fs::copy(first.join(&names[0]), first.join(&other[0])).unwrap();
+        let why = relabel_built(&first, &liar, &wrong, &names).unwrap_err();
+        assert!(why.contains("built for key"), "{why}");
+        assert!(!wrong.join(&names[0]).exists());
         let _ = std::fs::remove_dir_all(dir);
     }
 }

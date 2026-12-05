@@ -30,8 +30,8 @@ host and refuse while another run holds it.
 First, in a fresh worktree of `origin/main`: **`release/precheck`** (minutes;
 any time of the day too). It runs at once the checks that stopped release
 82 near its end: `build-content` (the quick content build, from the steps'
-cache), `selftest` (the exe patches' self-test) and `bot-map-keys` (the
-bots' built maps keep their names); fix what it finds by a PR before the
+cache), `selftest` (the exe patches' self-test) and `bot-map-keys` (no change
+of the bot maps' builders ships under the old file names); fix what it finds by a PR before the
 long builds. The release's full checks are `tools/check --base
 026g-rev<live>` (four at once, the longest first: about half an hour, most
 of it `world-drift`).
