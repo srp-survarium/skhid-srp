@@ -230,7 +230,7 @@ def main():
         if a != b or not isinstance(a[0], tuple) or a[0][0] != 16:
             bad.append((case, a, b))
     failed += bool(bad)
-    print(f"  {'ok' if not bad else 'FAIL'}  update: 60000 cases ({moved} particles moved; the patch handed "
+    print(f"  {'ok' if not bad else 'FAIL'}  update through the emitter tick's thiscall dispatch: 60000 cases ({moved} particles moved; the patch handed "
           f"{patched.native} to the game's update), {len(bad)} differ; "
           f"basic blocks run {steps[0]} original, {steps[1]} patched")
     for case, a, b in bad[:5]:

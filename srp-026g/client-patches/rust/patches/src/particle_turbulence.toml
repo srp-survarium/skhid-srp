@@ -8,7 +8,7 @@ patch = 297
 [[hook]]
 site = "particle.turbulence_update"
 handler = "on_update"
-proof = "update through particle_emitter_instance::tick's actions loop"
+proof = "update through the emitter tick's thiscall dispatch"
 
 # the action's methods: a copy of particle_action_turbulence's vtable, its update ours
 [[vtable]]
