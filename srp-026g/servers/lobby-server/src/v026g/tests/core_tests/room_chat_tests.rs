@@ -1,7 +1,8 @@
 //! A room's chat (`room_chat`): its members hear it once their tab is up,
 //! nobody else does; a newcomer gets its last lines; who comes and goes is
-//! not said in it; a match's all-chat is kept in it, its hud given its last
-//! lines (but its own all-chat) once a hud; another match's is not; nothing
+//! not said in it; a match's all-chat is kept in it; a match's hud is given
+//! no line from before its match, only what its game did not hear of the
+//! match's own all-chat; another match's is not kept; nothing
 //! else a match's hud sends on the channel is a line; leaving, a kick or a
 //! switch ends it; a queue hears nothing.
 
@@ -397,16 +398,23 @@ fn ask_history_raw(
     (lines, system.into_iter().map(|(_, body)| body).collect())
 }
 
-/// The hud asks once its match chat is up: a player of its room's match is
-/// given the room's last lines (as many as the hud's log shows, but an
-/// ignored sender's and this match's own all-chat), then "done"; a retry
-/// (the same token) "done" only, a new hud (a reconnect) the lines again.
+/// A match's chat starts with this match: its hud is given no line from
+/// before the match (neither the room's own talk nor an earlier match's
+/// all-chat), however old; only the lines of this match's all-chat its game
+/// never heard: none for a game there from the start, those said before it
+/// came for a late joiner and for a rejoiner whose game started anew (but an
+/// ignored sender's), then "done"; a retry (the same token) "done" only.
 /// Out of a match an ask is no line, nor is anything else a match's hud
 /// sends on the room's channel.
 #[test]
-fn a_match_starts_with_the_rooms_last_lines() {
-    let ask = |world: &mut World, index: usize| ask_history(world, index, "ab12").0;
+fn a_match_chat_starts_with_this_match() {
     let done = |token: &str| vec![format!("#room-chat:{token}:done")];
+    let said = |lines: &[(&str, &str)]| -> Vec<(String, String)> {
+        lines
+            .iter()
+            .map(|(from, body)| ((*from).to_owned(), (*body).to_owned()))
+            .collect()
+    };
     let mut world = World::new();
     let alice = world.connect("Alice");
     let bob = world.connect("Bob");
@@ -424,65 +432,90 @@ fn a_match_starts_with_the_rooms_last_lines() {
     assert_eq!(ask_history(&mut world, alice, "ab12"), (vec![], vec![]));
     assert!(heard(&mut world, bob).is_empty());
     assert_eq!(ask_history(&mut world, erin, "ab12"), (vec![], vec![]));
-    let bob_id = world.ids[bob].0;
-    world.ask(carol, request::ignore(bob_id));
-    for n in 0..12 {
-        // One line a second: within the flood allowance.
-        say(
-            &mut world,
-            if n == 11 { bob } else { alice },
-            &format!("line {n}"),
-        );
-        world.advance(Duration::from_secs(1));
-    }
+    say(&mut world, alice, "before the first match");
 
+    // The room's first match, and its all-chat.
     world.advance(Duration::from_secs(31));
-    let (match_id, _) = sent_to_match(&world.take(alice)).expect("the match");
-    // Said in this match before a hud asks: its chat has it, not as history.
-    world.ask(alice, request::chat(match_id, "", channel::MATCH, "gl"));
-    let last = |from: usize| -> Vec<(String, String)> {
-        (from..11)
-            .map(|n| ("Alice".to_owned(), format!("line {n}")))
-            .collect()
-    };
-    let mut alices = last(2);
-    alices.push(("Bob".to_owned(), "line 11".to_owned()));
+    let (first, _) = sent_to_match(&world.take(alice)).expect("the first match");
+    world.ask(alice, request::chat(first, "", channel::MATCH, "first match"));
+    world.end_match(first, 0);
+    world.advance(Duration::from_secs(3));
+    for client in [alice, bob, carol] {
+        world.take(client);
+    }
+    say(&mut world, bob, "between the matches");
+
+    // The next match: its players were there from its start, heard its
+    // all-chat as said, and are given nothing from before it.
+    world.advance(Duration::from_secs(40));
+    let (ticket, _) = sent_to_match(&world.take(alice)).expect("the next match");
+    assert_ne!(ticket, first);
+    for client in [bob, carol] {
+        world.take(client);
+    }
+    world.ask(alice, request::chat(ticket, "", channel::MATCH, "gl"));
+    world.advance(Duration::from_secs(1));
+    world.ask(bob, request::chat(ticket, "", channel::MATCH, "hf"));
+    for client in [alice, bob, carol] {
+        assert_eq!(ask_history(&mut world, client, "ab12"), (vec![], done("ab12")));
+    }
+    // A retry: "done" only.
+    assert_eq!(ask_history(&mut world, alice, "ab12"), (vec![], done("ab12")));
+
+    // Erin comes late: she is given this match's lines said before her game
+    // came (but those of Bob, whom she ignores), not one heard as said after.
+    world.host.admitting.locked().insert(ticket);
+    rows(&mut world, erin, ROOM_JOIN_BASE + key, 1);
+    world.take(erin);
+    world.advance(Duration::from_secs(16));
+    assert_eq!(sent_to_match(&world.take(erin)).map(|(id, _)| id), Some(ticket), "late");
+    world.ask(alice, request::chat(ticket, "", channel::MATCH, "welcome"));
+    let bob_id = world.ids[bob].0;
+    world.ask(erin, request::ignore(bob_id));
     assert_eq!(
-        ask_history(&mut world, alice, "ab12"),
-        (alices.clone(), done("ab12"))
+        ask_history(&mut world, erin, "cd34"),
+        (said(&[("Alice", "gl")]), done("cd34"))
     );
-    // A retry: "done" only; a new hud after a reconnect: the lines again.
+    assert_eq!(ask_history(&mut world, erin, "cd34"), (vec![], done("cd34")));
+
+    // Bob's game starts anew and goes back to the match: its new hud is
+    // given this match's lines, his own among them, and nothing older.
+    let (account, _) = world.ids[bob];
+    let session = world.new_session(account);
+    let again = world.connect_session((account, session));
+    world.take(again);
+    world.ask(again, request::play(1));
+    world.advance(Duration::from_secs(1));
+    assert_eq!(sent_to_match(&world.take(again)).map(|(id, _)| id), Some(ticket));
     assert_eq!(
-        ask_history(&mut world, alice, "ab12"),
-        (vec![], done("ab12"))
+        ask_history(&mut world, again, "ef56"),
+        (
+            said(&[("Alice", "gl"), ("Bob", "hf"), ("Alice", "welcome")]),
+            done("ef56")
+        )
     );
-    assert_eq!(
-        ask_history(&mut world, alice, "cd34"),
-        (alices, done("cd34"))
-    );
-    // Carol ignores Bob: her ten are Alice's.
-    assert_eq!(ask(&mut world, carol), last(1));
+
     // Anything else on the room's channel from a match is no line.
     for body in ["hello", "#mode-intro:scarcity:abc", "#room-chat:no-token"] {
-        assert_eq!(ask_history_raw(&mut world, bob, body), (vec![], vec![]));
+        assert_eq!(ask_history_raw(&mut world, carol, body), (vec![], vec![]));
     }
     // Asking is never charged to the chat's allowance: a hud whose player
     // just used it up is answered.
     for n in 0..20 {
         world.ask(
-            bob,
-            request::chat(match_id, "", channel::MATCH, &format!("flood {n}")),
+            carol,
+            request::chat(ticket, "", channel::MATCH, &format!("flood {n}")),
         );
     }
-    assert_eq!(ask_history(&mut world, bob, "ab12").1, done("ab12"));
-    // After the match, nothing said on the room's channel in it was kept.
-    world.end_match(match_id, 0);
-    world.advance(Duration::from_secs(1));
-    let kept = listen(&mut world, alice);
+    assert_eq!(ask_history(&mut world, carol, "9a78").1, done("9a78"));
+    // Nothing said on the room's channel in the match is kept in the room;
+    // the room keeps its own lines for its tab.
+    let kept = &world.core.rooms.get(key).expect("the room").chat;
     assert!(
         kept.iter()
-            .all(|(_, body)| !body.starts_with('#') && body != "hello")
+            .all(|line| !line.body.starts_with('#') && line.body != "hello")
     );
+    assert!(kept.iter().any(|line| line.body == "before the first match"));
 }
 
 /// A member in another match than its room's (one against bots, started
