@@ -814,19 +814,21 @@ pub fn approach_way(
 ) -> Result<super::path::Route, NoWayIn> {
     let mut iters = usize::MAX;
     // An ask with no bound on its floors ends its search.
-    approach_way_ask(tactics, home, spot, &mut iters).map_or(Err(NoWayIn::NoRoute), |(way, _)| way)
+    approach_way_ask(tactics, home, spot, 0, &mut iters).map_or(Err(NoWayIn::NoRoute), |(way, _)| way)
 }
 
-/// [Rudnya perch] A camper ask's answer once its search ended: the answer, and the asks and floors the search took (none when
+/// [sliced way-in] A camper ask's answer once its search ended: the answer, and the asks and floors the search took (none when
 /// the regions answered with no search).
 type Answered<T> = (Result<T, NoWayIn>, Option<(u32, usize)>);
 
-/// [Rudnya perch] [`approach_way`] with at most `iters` floors of its search popped ([`super::tactics::Tactics::route_all_match_ask`]):
-/// none while the search goes on (it is kept for the next ask); else the answer.
+/// [sliced way-in] [`approach_way`] with at most `iters` floors of its search popped
+/// ([`super::tactics::Tactics::route_all_match_ask`], kept for team `owner`): none while the search goes on (it is kept for the
+/// next ask) or waits for a free slot; else the answer.
 fn approach_way_ask(
     tactics: &super::tactics::Tactics,
     home: Vec3,
     spot: Vec3,
+    owner: u8,
     iters: &mut usize,
 ) -> Option<Answered<super::path::Route>> {
     use super::tactics::{AllMatchAsk, WayTo};
@@ -839,14 +841,26 @@ fn approach_way_ask(
         WayTo::CrossingOnly => return Some((Err(NoWayIn::BehindFixedZone), None)),
         WayTo::Plain => {}
     }
-    match tactics.route_all_match_ask(from, to, None, iters) {
+    match tactics.route_all_match_ask(from, to, None, owner, iters) {
         AllMatchAsk::Ended {
             route,
             asks,
             popped,
         } => Some((route.ok_or(NoWayIn::NoRoute), Some((asks, popped)))),
         AllMatchAsk::Pending => None,
+        AllMatchAsk::Waiting => {
+            #[cfg(test)]
+            camper::count(owner, camper::WAY_IN_WAITED);
+            None
+        }
     }
+}
+
+/// [sliced way-in] The floors a way-in search from `home` to `spot` runs between ([`approach_way_ask`]'s ends), to say which
+/// searches under way a pass still wants ([`super::tactics::Tactics::route_all_match_keep`]).
+fn way_in_ends(tactics: &super::tactics::Tactics, home: Vec3, spot: Vec3) -> Option<(mapdata::NodeId, mapdata::NodeId)> {
+    let grid = &tactics.world.grid;
+    Some((super::path::goal_floor(grid, home)?, super::path::goal_floor(grid, spot)?))
 }
 
 /// On `route`, one point every `step_m` from `near_m` to `far_m` before its end, nearest first.
@@ -870,16 +884,17 @@ pub fn approach_points(tactics: &super::tactics::Tactics, home: Vec3, spot: Vec3
 /// [A324] The way-in point of a place `held`: the first point of his way there from `home`, `near_m`..`far_m` before it, out of
 /// his sight both ways for a placer crouched there ([`out_of_his_sight`]: the `TrapSpot` play stays on it crouched), and in no
 /// side's spawn area (his side's has no way for the walk, the team's own is no place for a trap). Else why there is none.
-/// [Rudnya perch] At most `iters` floors of its search popped ([`approach_way_ask`]): none while the search goes on; else the
-/// answer.
+/// [sliced way-in] At most `iters` floors of its search popped ([`approach_way_ask`], kept for team `owner`): none while the
+/// search goes on; else the answer.
 fn way_in_ask(
     tactics: &super::tactics::Tactics,
     home: Vec3,
     held: Vec3,
     j: &super::tuning::CamperJob,
+    owner: u8,
     iters: &mut usize,
 ) -> Option<Answered<Vec3>> {
-    let (way, searched) = approach_way_ask(tactics, home, held, iters)?;
+    let (way, searched) = approach_way_ask(tactics, home, held, owner, iters)?;
     Some((
         way.and_then(|route| way_in_on(tactics, &route, held, j)),
         searched,
@@ -1118,10 +1133,13 @@ pub(super) fn camper_tick(
         over.is_none()
     });
     knowledge.camper_no_way.retain(|spot| sources.iter().any(|l| l.id == *spot));
-    // The way in of each held place without a point, searched once while it is held: [Rudnya perch] at most
-    // `ROUTE_ALL_MATCH_SLICE` floors a pass for each place; a place whose search goes on is asked again next pass.
+    // The way in of each held place without a point, searched once while it is held: [sliced way-in] at most
+    // `ROUTE_ALL_MATCH_SLICE` floors a pass for each place and `ROUTE_ALL_MATCH_PASS` for all; a place whose search goes on, or
+    // waits for a slot or for the pass's floors, is asked again next pass.
     let homes: Vec<Vec3> = tactics.world.map.spawns.iter().filter(|s| Some(s.team) != side).map(|s| s.position).collect();
     let nearest_home = |at: Vec3| homes.iter().copied().min_by(|a, b| a.distance_xz(at).total_cmp(&b.distance_xz(at)));
+    let mut pass_left = super::tactics::ROUTE_ALL_MATCH_PASS;
+    let mut wanted = Vec::new();
     for line in sources {
         if knowledge.camper_traps.iter().any(|c| c.spot == line.id) || knowledge.camper_no_way.contains(&line.id) {
             continue;
@@ -1129,17 +1147,26 @@ pub(super) fn camper_tick(
         let kind = if line.battery.is_some() { CamperTrapKind::Battery } else { CamperTrapKind::Job };
         let asked = match nearest_home(line.at) {
             Some(home) => {
-                let mut slice = super::tactics::ROUTE_ALL_MATCH_SLICE;
+                // [sliced way-in] A slice for this place, out of what the pass has left ([`ROUTE_ALL_MATCH_PASS`]): with none
+                // left it asks with nothing to pop, so its search waits for the next pass as it is.
+                let given = super::tactics::ROUTE_ALL_MATCH_SLICE.min(pass_left);
+                let mut slice = given;
                 #[cfg(test)]
                 let cpu = super::cpu_time::thread();
-                let asked = way_in_ask(tactics, home, line.at, &j, &mut slice);
-                // [Rudnya perch] A pass of a search (floors popped): its cost, for the bench's camper line.
+                let asked = way_in_ask(tactics, home, line.at, &j, team, &mut slice);
+                pass_left -= given - slice;
+                // A pass of a search (floors popped): its cost, for the bench's camper line.
                 #[cfg(test)]
-                if slice < super::tactics::ROUTE_ALL_MATCH_SLICE {
+                if slice < given {
                     let us = u64::try_from(super::cpu_time::thread().saturating_sub(cpu).as_micros()).unwrap_or(u64::MAX);
                     camper::count(team, camper::WAY_IN_ASKS);
                     camper::add(team, camper::WAY_IN_ASK_US, us);
                     camper::max(team, camper::WAY_IN_ASK_MAX_US, us);
+                }
+                if asked.is_none()
+                    && let Some(ends) = way_in_ends(tactics, home, line.at)
+                {
+                    wanted.push(ends);
                 }
                 asked
             }
@@ -1148,7 +1175,7 @@ pub(super) fn camper_tick(
         let Some((way_in, searched)) = asked else {
             continue;
         };
-        // [Rudnya perch] A search that took more than one pass: how many, and its floors.
+        // [sliced way-in] A search that took more than one pass: how many, and its floors.
         if let Some((asks, popped)) = searched.filter(|&(asks, _)| asks > 1) {
             #[cfg(test)]
             {
@@ -1212,6 +1239,12 @@ pub(super) fn camper_tick(
             }
         }
     }
+    // [sliced way-in] The team's searches under way for places it no longer asks (no longer held, or answered) are freed.
+    let freed = tactics.route_all_match_keep(team, &wanted);
+    #[cfg(test)]
+    camper::add(team, camper::WAY_IN_FREED, freed as u64);
+    #[cfg(not(test))]
+    let _ = freed;
     // Who goes: [bot traps T1] to an open point of a place still held only (a kept point is laid in passing, `think`).
     let mut taken: Vec<super::view::Place> = knowledge
         .camper_traps
@@ -1320,7 +1353,7 @@ pub mod camper {
     pub const KEPT: usize = 30;
     pub const PASS_WISHED: usize = 31;
     pub const PASS_PLANNED: usize = 32;
-    /// [Rudnya perch] The places' way-in searches (`way_in_ask`): the passes that popped floors, their thread CPU in all and the
+    /// [sliced way-in] The places' way-in searches (`way_in_ask`): the passes that popped floors, their thread CPU in all and the
     /// most in one pass (µs, the thread CPU clock of test builds); the searches that ended after more than one pass, and their
     /// passes.
     pub const WAY_IN_ASKS: usize = 33;
@@ -1328,14 +1361,17 @@ pub mod camper {
     pub const WAY_IN_ASK_MAX_US: usize = 35;
     pub const WAY_IN_SLICED: usize = 36;
     pub const WAY_IN_SLICES: usize = 37;
-    pub const N: usize = 38;
+    /// [sliced way-in] Asks that waited for a free slot (`AllMatchAsk::Waiting`); searches freed as no longer asked.
+    pub const WAY_IN_WAITED: usize = 38;
+    pub const WAY_IN_FREED: usize = 39;
+    pub const N: usize = 40;
     pub const NAMES: [&str; N] = [
         "noted_job", "noted_battery", "dropped", "no_way", "no_placer_ticks", "sent", "gave_up", "placed",
         "gave_up_dead", "gave_up_not_playing", "gave_up_far", "gave_up_at", "think_walking", "think_gate", "think_no_look",
         "think_no_spot", "think_waited", "think_planned", "think_planned_else", "think_job_over", "seen_camper_crouched",
         "seen_camper_standing", "seen_other_crouched", "seen_other_standing", "trap_gone", "no_way_no_floor", "no_way_no_route",
         "no_way_too_short", "no_way_in_spawn", "no_way_all_seen", "kept", "pass_wished", "pass_planned", "way_in_asks",
-        "way_in_ask_us", "way_in_ask_max_us", "way_in_sliced", "way_in_slices",
+        "way_in_ask_us", "way_in_ask_max_us", "way_in_sliced", "way_in_slices", "way_in_waited", "way_in_freed",
     ];
     static TEAM: [[AtomicU64; N]; 2] = [const { [const { AtomicU64::new(0) }; N] }; 2];
     /// The gate's refusals of a sent bot at its point, in `gates::of` order from Play on.
@@ -6793,7 +6829,7 @@ mod tests {
                 let mut first = ROUTE_ALL_MATCH_SLICE;
                 assert!(
                     matches!(
-                        tactics.route_all_match_ask(from, to, None, &mut first),
+                        tactics.route_all_match_ask(from, to, None, 0, &mut first),
                         AllMatchAsk::Pending
                     ),
                     "{spot:?} side {side}"
@@ -6803,7 +6839,7 @@ mod tests {
                     route: Some(route),
                     asks: 2,
                     popped,
-                } = tactics.route_all_match_ask(from, to, None, &mut second)
+                } = tactics.route_all_match_ask(from, to, None, 0, &mut second)
                 else {
                     panic!("{spot:?} side {side}: the second pass ends with the way");
                 };
