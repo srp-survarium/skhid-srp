@@ -2884,6 +2884,56 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    /// [incremental grids] A memo build's keys move with what its jobs read only: written for one body and world, a build with a
+    /// switch no site's jobs name flipped (`keep_last_resorts`) and a build with a face added far out of every window take every
+    /// job from the memo; a face added near the jump misses some. Each is that body's and world's full build, byte for byte and
+    /// every off link's field. Every site keys only the body fields its jobs name: the tables the build packs last are empty at
+    /// each site.
+    #[test]
+    fn a_memo_build_moves_only_with_what_its_jobs_read() {
+        use crate::grid::memo::SiteStats;
+        let top = 1.30;
+        let mut tris = Vec::new();
+        quad(&mut tris, Vec3::new(-2.0, 0.0, 0.0), Vec3::new(-2.0, 0.0, 6.0), Vec3::new(5.0, 0.0, 6.0), Vec3::new(5.0, 0.0, 0.0));
+        quad(&mut tris, Vec3::new(5.0, top, 0.0), Vec3::new(5.0, top, 6.0), Vec3::new(12.0, top, 6.0), Vec3::new(12.0, top, 0.0));
+        quad(&mut tris, Vec3::new(5.0, 0.0, 0.0), Vec3::new(5.0, top, 0.0), Vec3::new(5.0, top, 6.0), Vec3::new(5.0, 0.0, 6.0));
+        let start = [Vec3::new(1.0, 0.0, 3.0)];
+        let b = Body { jump_window_cut: true, window_leads_flown: true, ..body(true) };
+        let dir = std::env::temp_dir().join(format!("srp-memo-moves-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let build = |tris: &[Triangle], b: Body, memo: &mut Memo| {
+            WalkGrid::build_kept_memo(tris, None, [-2.0, 0.0, 12.0, 6.0], 0.25, b, &start, &start, OffMeshLinks::Gaps, memo).0
+        };
+        let same = |tris: &[Triangle], b: Body, what: &str| {
+            let full = build(tris, b, &mut Memo::off());
+            let mut used = Memo::new(Mode::Use, dir.clone(), 23);
+            let g = build(tris, b, &mut used);
+            assert_eq!(g.digest_full(), full.digest_full(), "{what}: the full build");
+            assert_eq!(g.off_links(), full.off_links(), "{what}: the off links in memory, every field");
+            assert!(used.stats.iter().all(|s| !s.whole_body && !s.off), "{what}: every site keys its own body fields: {:?}", used.stats);
+            used.stats
+        };
+        let misses = |stats: &[SiteStats]| stats.iter().map(|s| s.misses).sum::<usize>();
+        let mut written = Memo::new(Mode::WriteOnly, dir.clone(), 23);
+        build(&tris, b, &mut written);
+        assert!(written.stats.iter().filter(|s| s.items > 0).count() >= 4, "the sites ran: {:?}", written.stats);
+        // A switch no site's jobs name.
+        let flipped = Body { keep_last_resorts: !b.keep_last_resorts, ..b };
+        let st = same(&tris, flipped, "keep_last_resorts flipped");
+        assert_eq!(misses(&st), 0, "keep_last_resorts flipped: every job taken: {st:?}");
+        // A face far out of every window (the play area ends at x 12; the windows reach under 30 m past it).
+        let mut far = tris.clone();
+        quad(&mut far, Vec3::new(60.0, 0.0, 0.0), Vec3::new(60.0, 2.0, 0.0), Vec3::new(60.0, 2.0, 6.0), Vec3::new(60.0, 0.0, 6.0));
+        let st = same(&far, b, "a face far away");
+        assert_eq!(misses(&st), 0, "a face far away: every job taken: {st:?}");
+        // A post by the jump's take-off.
+        let mut near = tris.clone();
+        quad(&mut near, Vec3::new(4.4, 0.0, 2.0), Vec3::new(4.4, 2.0, 2.0), Vec3::new(4.4, 2.0, 2.3), Vec3::new(4.4, 0.0, 2.3));
+        let st = same(&near, b, "a face by the jump");
+        assert!(misses(&st) > 0, "a face by the jump: jobs flown again: {st:?}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     /// [incremental grids PR 5] A rim line result reads back as it was written: every press kind, a sprint link's walking
     /// press, an aim, the flags and the reach.
     #[test]
