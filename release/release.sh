@@ -841,6 +841,14 @@ record_files() { # <wt> <shipped>
             return 1
         fi
     fi
+    # The files a replay of this revision runs with, for the updaters after it.
+    file=$wt/release/revisions.tsv
+    if [[ -z ${REVISION_ROW:-} ]]; then
+        record_problem "no row of revision $rev for release/revisions.tsv (check_release_files did not run)"
+        return 1
+    elif ! grep -q "^$rev"$'\t' "$file"; then
+        printf '%s\n' "$REVISION_ROW" >>"$file"
+    fi
     file=$wt/srp-026g/client-patches/README.md
     if [[ -f $file ]]; then
         ROW=$(readme_row "$shipped") awk '{ line[NR] = $0 }

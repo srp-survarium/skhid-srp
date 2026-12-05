@@ -1072,6 +1072,10 @@ fn put_in_place(
     // updater sent none so far) and left by the next state message.
     session.begin_progress();
     session.state(state::INSTALLING);
+    // The game being replaced: its files kept for its replays (old_game).
+    if let Some(revision) = gate::game_revision(layout).ok().and_then(|revision| revision.number()) {
+        crate::old_game::keep_outgoing(layout, revision);
+    }
     install::clean_up(layout, files.iter().map(|file| file.name.as_str()));
     let outcome = match install::install(layout, files, repair, &mut |step| match step {
         Step::File(name) => {

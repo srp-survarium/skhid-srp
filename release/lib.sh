@@ -984,7 +984,8 @@ lock_drop() {
 # Checks a release's two files here, before anything goes anywhere: the
 # ZIP's exe says patch revision <n>, the server data reads (srp-game-data
 # info), offers no patch above <n>, and offers patch_12 (the menus) from
-# revision 12 on. Sets ZIP_SHA ZIP_SIZE DATA_SHA, EXE_SHA (the sha256 of
+# revision 12 on. Sets ZIP_SHA ZIP_SIZE DATA_SHA, REVISION_ROW (its release/revisions.tsv
+# row), EXE_SHA (the sha256 of
 # the ZIP's game exe, the file its players run), OFFERED (`patch_<n>
 # <sha256> <urls>` lines), OFFERED_GAME (the game's archive the data names,
 # as GAME_ROW is, or nothing), EXPECTED (/patches as JSON) and
@@ -1008,6 +1009,12 @@ check_release_files() {
     # shellcheck disable=SC2034 # the callers use them
     ZIP_SHA=$(sha256_of "$zip") ZIP_SIZE=$(size_of "$zip") DATA_SHA=$(sha256_of "$data")
     EXE_SHA=$(sha256_of "$scratch/exe")
+    # The files a replay of this revision runs with (release/revisions.tsv).
+    REVISION_ROW=''
+    zip_extract "$zip" game/binaries/x86/bugtrap.dll "$scratch/bugtrap.dll" &&
+        zip_extract "$zip" game/binaries/x86/skhid_voice.dll "$scratch/skhid_voice.dll" &&
+        REVISION_ROW=$(printf '%s\t%s\t%s\t%s\t%s\t%s' "$revision" "$ZIP_SHA" "$ZIP_SIZE" "$EXE_SHA" \
+        "$(sha256_of "$scratch/bugtrap.dll")" "$(sha256_of "$scratch/skhid_voice.dll")")
     EXPECTED=$(patches_json "$OFFERED")
     EXPECTED_GAME=''
     if [[ -n $OFFERED_GAME ]]; then EXPECTED_GAME=$(GAME_ROW=$OFFERED_GAME list_game_json | jq -cS .); fi

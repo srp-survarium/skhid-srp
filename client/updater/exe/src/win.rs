@@ -533,6 +533,45 @@ pub fn start_wait(application: &str, command: &str, folder: &str) -> Result<u32,
     Ok(code)
 }
 
+/// Marks a folder compressed (NTFS: the files made in it afterwards are
+/// kept compressed, and read as they are). Best effort: a file system
+/// without compression (FAT, Wine's) leaves it as it is.
+pub fn compress_folder(path: &str) {
+    use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_BACKUP_SEMANTICS;
+    use windows_sys::Win32::System::IO::DeviceIoControl;
+    const FSCTL_SET_COMPRESSION: u32 = 0x0009_C040;
+    const COMPRESSION_FORMAT_DEFAULT: u16 = 1;
+    let handle = unsafe {
+        CreateFileW(
+            wide(path).as_ptr(),
+            GENERIC_READ | GENERIC_WRITE,
+            FILE_SHARE_READ | FILE_SHARE_WRITE,
+            null(),
+            OPEN_EXISTING,
+            FILE_FLAG_BACKUP_SEMANTICS,
+            null_mut(),
+        )
+    };
+    if handle == INVALID_HANDLE_VALUE {
+        return;
+    }
+    let folder = Handle(handle);
+    let format = COMPRESSION_FORMAT_DEFAULT;
+    let mut returned = 0;
+    unsafe {
+        DeviceIoControl(
+            folder.0,
+            FSCTL_SET_COMPRESSION,
+            (&raw const format).cast(),
+            2,
+            null_mut(),
+            0,
+            &mut returned,
+            null_mut(),
+        );
+    }
+}
+
 /// `link` made a hard link to the file `existing` (the same volume).
 pub fn hard_link(link: &str, existing: &str) -> Result<(), Code> {
     use windows_sys::Win32::Storage::FileSystem::CreateHardLinkW;

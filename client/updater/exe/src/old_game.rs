@@ -1,20 +1,23 @@
 //! A replay recorded by an older revision, played by that revision's game
 //! (`srp-026g/docs/notes/old-replays.md`, `updater_logic::old_replay`).
 //!
-//! `<game>\revisions\<n>\` is made a game folder of its own: `binaries\x86`
-//! with revision n's exe, crash reporter and voice DLL out of its release ZIP
-//! (`<game>\revisions\rev<n>.zip`, checked against the revision table before
-//! a byte of it is used), the install's renderer DLLs, and `resources.db`,
-//! `resources\` and exactly the `resources.db.patch_<n>` that exe requires,
-//! each a hard link to the installed file (checked in place by `ready`
-//! before). The older game shares the player's Documents: what it would
-//! change there is put back (`Fence`).
+//! One place per revision: `<game>\revisions\<n>\`, a game folder of its
+//! own. Its `binaries\x86` holds revision n's exe, crash reporter and voice
+//! DLL, each used only with the sha256 `release/revisions.tsv` records for it,
+//! however they came there: kept by the update that replaced revision n
+//! ([`keep_outgoing`]), taken out of its release ZIP put in that folder by
+//! hand, or out of the ZIP downloaded from its addresses when they are not
+//! there. Beside them, at each replay: the install's renderer DLLs, and
+//! `resources.db`, `resources\` and exactly the `resources.db.patch_<n>` that
+//! exe requires, hard links to the installed files (checked in place by
+//! `ready` before). The older game shares the player's Documents: what it
+//! would change there is put back (`Fence`).
 
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use updater_logic::old_replay::{self, GAME_FILES, Release};
+use updater_logic::old_replay::{self, GAME_FILES, Refusal, Release};
 use updater_logic::replay::Problem;
 use updater_logic::sha256;
 use updater_logic::zip;
@@ -30,6 +33,9 @@ const RENDERER: [&str; 2] = ["d3d11.dll", "dxgi.dll"];
 /// The largest release ZIP taken.
 const MAX_ZIP: usize = 64 << 20;
 
+/// The name of a release ZIP put in a revision's folder by hand.
+const ZIP_NAME: &str = "Survarium-0.26g-srp-files.zip";
+
 /// An older revision's game folder, ready.
 pub struct OldGame {
     pub revision: u8,
@@ -38,36 +44,98 @@ pub struct OldGame {
     pub exe: String,
 }
 
-/// Revision `release.revision`'s game folder, made from its ZIP and the
-/// installed files.
-pub fn prepare(layout: &Layout, release: Release) -> Result<OldGame, Problem> {
+fn root(layout: &Layout, n: u8) -> String {
+    format!("{}\\{}\\{n}", layout.game_dir, old_replay::FOLDER)
+}
+
+/// Whether revision n's three files are in its folder with their sha256.
+fn files_in_place(exe_dir: &str, release: &Release) -> bool {
+    GAME_FILES.iter().zip(&release.files).all(|((_, name), sha256)| {
+        win::hash_file(&format!("{exe_dir}\\{name}")).is_ok_and(|(_, hash)| hash == *sha256)
+    })
+}
+
+/// Revision n's release ZIP: one put in its folder by hand, else downloaded
+/// from its addresses; checked against the table.
+fn release_zip(root: &str, release: &Release) -> Result<Vec<u8>, Problem> {
     let n = release.revision;
-    let revisions = format!("{}\\{}", layout.game_dir, old_replay::FOLDER);
-    let zip_path = format!("{revisions}\\rev{n}.zip");
-    let data = match win::read_file(&zip_path, MAX_ZIP) {
-        Ok(data) => data,
-        Err(code) if win::is_missing(code) => return Err(Problem::OldGameMissing(n)),
-        Err(code) => return Err(Problem::Disk(win::error_text(code))),
-    };
-    if data.len() as u64 != release.size || sha256::digest(&data) != release.sha256 {
-        log!("replay: {zip_path} is not revision {n}'s release ZIP (size {})", data.len());
-        return Err(Problem::OldGameDamaged(n));
+    let checked = |data: &[u8]| data.len() as u64 == release.zip_size && sha256::digest(data) == release.zip_sha256;
+    let by_hand = format!("{root}\\{ZIP_NAME}");
+    if let Ok(data) = win::read_file(&by_hand, MAX_ZIP) {
+        if checked(&data) {
+            log!("replay: revision {n}'s ZIP found in its folder");
+            return Ok(data);
+        }
+        log!("replay: {by_hand} is not revision {n}'s release ZIP (size {}): not used", data.len());
     }
-    let root = format!("{revisions}\\{n}");
-    let exe_dir = format!("{root}\\binaries\\x86");
-    let folder = |code| Problem::OldGameFolder(win::error_text(code));
-    win::create_folders(&exe_dir).map_err(folder)?;
-    let entries = zip::entries(&data).map_err(|_| Problem::OldGameDamaged(n))?;
-    let mut exe_bytes = Vec::new();
-    for (inside, name) in GAME_FILES {
-        let entry = entries.iter().find(|entry| entry.name == inside).ok_or(Problem::OldGameDamaged(n))?;
-        let bytes = entry.read().map_err(|_| Problem::OldGameDamaged(n))?;
-        win::write_file(&format!("{exe_dir}\\{name}"), &bytes).map_err(folder)?;
-        if name == old_replay::GAME_FILES[0].1 {
-            exe_bytes = bytes;
+    for text in &release.urls {
+        let Some(url) = updater_logic::url::patch(text) else {
+            log!("replay: revision {n}'s ZIP address {text} is not one the updater takes");
+            continue;
+        };
+        let mut data = Vec::new();
+        let got = crate::http::get_file(&url, 0, release.zip_size, &mut |_| {}, &mut |at, chunk| {
+            data.truncate(at as usize);
+            data.extend_from_slice(chunk);
+            Ok(())
+        }, &mut |_, _| true);
+        match got {
+            Ok(()) if checked(&data) => {
+                log!("replay: revision {n}'s ZIP downloaded from {}", url.host);
+                return Ok(data);
+            }
+            Ok(()) => log!("replay: revision {n}'s ZIP from {} is not the recorded one", url.host),
+            Err(error) => log!("replay: revision {n}'s ZIP from {}: {error:?}", url.host),
         }
     }
+    Err(Problem::OldGameMissing(n))
+}
+
+/// Revision n's three files, out of its ZIP, into its folder.
+fn fill(root: &str, exe_dir: &str, release: &Release) -> Result<(), Problem> {
+    let n = release.revision;
+    let data = release_zip(root, release)?;
+    let entries = zip::entries(&data).map_err(|_| Problem::OldGameDamaged(n))?;
+    let folder = |code| Problem::OldGameFolder(win::error_text(code));
+    win::create_folders(exe_dir).map_err(folder)?;
+    win::compress_folder(&format!("{root}\\.."));
+    for ((inside, name), sha256) in GAME_FILES.iter().zip(&release.files) {
+        let entry = entries.iter().find(|entry| entry.name == *inside).ok_or(Problem::OldGameDamaged(n))?;
+        let bytes = entry.read().map_err(|_| Problem::OldGameDamaged(n))?;
+        if sha256::digest(&bytes) != *sha256 {
+            return Err(Problem::OldGameDamaged(n));
+        }
+        win::write_file(&format!("{exe_dir}\\{name}"), &bytes).map_err(folder)?;
+    }
+    let _ = win::delete(&format!("{root}\\{ZIP_NAME}"));
+    log!("replay: revision {n}'s game files taken out of its ZIP into {exe_dir}");
+    Ok(())
+}
+
+/// Revision `release.revision`'s game folder: its three files found in it or
+/// brought there, the installed files it needs linked beside them.
+pub fn prepare(layout: &Layout, release: &Release) -> Result<OldGame, Problem> {
+    let n = release.revision;
+    let root = root(layout, n);
+    let exe_dir = format!("{root}\\binaries\\x86");
+    if files_in_place(&exe_dir, release) {
+        log!("replay: revision {n}'s game files are in {exe_dir}");
+    } else {
+        fill(&root, &exe_dir, release)?;
+    }
+    let exe = format!("{exe_dir}\\{}", GAME_FILES[0].1);
+    let exe_bytes = win::read_file(&exe, MAX_ZIP).map_err(|code| Problem::Disk(win::error_text(code)))?;
     let required = old_replay::required_patches(&exe_bytes).ok_or(Problem::OldGameDamaged(n))?;
+    // Every patch it requires installed, before anything is linked: else a
+    // compaction took one (no floor declared for it).
+    if let Some(&patch) = required
+        .iter()
+        .find(|patch| !win::exists(&format!("{}\\resources.db.patch_{patch}", layout.game_dir)))
+    {
+        log!("replay: revision {n}'s exe requires resources.db.patch_{patch}, which is not installed");
+        return Err(Problem::Old(Refusal::PatchGone { revision: n, patch }));
+    }
+    let folder = |code| Problem::OldGameFolder(win::error_text(code));
     for dll in RENDERER {
         let installed = format!("{}\\{dll}", layout.exe_dir);
         let here = format!("{exe_dir}\\{dll}");
@@ -93,8 +161,46 @@ pub fn prepare(layout: &Layout, release: Release) -> Result<OldGame, Problem> {
         required.first().copied().unwrap_or(0),
         required.last().copied().unwrap_or(0)
     );
-    let exe = format!("{exe_dir}\\{}", old_replay::GAME_FILES[0].1);
     Ok(OldGame { revision: n, exe_dir, exe })
+}
+
+/// Called when an update is about to replace the installed game: keeps the
+/// outgoing revision's three files in its folder, so that its replays play
+/// with no download. Only files with the table's sha256 are kept (a local
+/// build has none); best effort: an update never fails for it.
+pub fn keep_outgoing(layout: &Layout, revision: u8) {
+    let Some(release) = old_replay::release(revision) else {
+        log!("revision {revision}'s game files are not kept for its replays: release/revisions.tsv has no row of it");
+        return;
+    };
+    let root = root(layout, revision);
+    let exe_dir = format!("{root}\\binaries\\x86");
+    if files_in_place(&exe_dir, &release) {
+        return;
+    }
+    let mut files = Vec::new();
+    for ((_, name), sha256) in GAME_FILES.iter().zip(&release.files) {
+        match win::read_file(&format!("{}\\{name}", layout.exe_dir), MAX_ZIP) {
+            Ok(bytes) if sha256::digest(&bytes) == *sha256 => files.push((*name, bytes)),
+            _ => {
+                log!("revision {revision}'s game files are not kept for its replays: {name} is not its released one");
+                return;
+            }
+        }
+    }
+    if let Err(code) = win::create_folders(&exe_dir) {
+        log!("revision {revision}'s game files are not kept for its replays: {}", win::error_text(code));
+        return;
+    }
+    win::compress_folder(&format!("{root}\\.."));
+    for (name, bytes) in &files {
+        if let Err(code) = win::write_file(&format!("{exe_dir}\\{name}"), bytes) {
+            log!("revision {revision}'s {name} is not kept for its replays: {}", win::error_text(code));
+            return;
+        }
+    }
+    log!("revision {revision}'s game files kept in {exe_dir}, for its replays");
+    prune(layout, revision);
 }
 
 /// `to` made of hard links to every file under `from`.
@@ -124,8 +230,9 @@ fn delete_tree(path: &str) {
 pub fn prune(layout: &Layout, current: u8) {
     let revisions = format!("{}\\{}", layout.game_dir, old_replay::FOLDER);
     let existing: Vec<u8> = win::list_folders(&revisions, "*").iter().filter_map(|name| name.parse().ok()).collect();
-    for n in old_replay::to_delete(&existing, current) {
-        log!("replay: revision {n}'s game folder deleted (the newest {} are kept)", old_replay::KEEP);
+    let floor = old_replay::floor().map(|floor| floor.revision);
+    for n in old_replay::to_delete(&existing, current, floor) {
+        log!("replay: revision {n}'s game folder deleted (the newest {} are kept, none below the floor {floor:?})", old_replay::KEEP);
         delete_tree(&format!("{revisions}\\{n}"));
     }
 }

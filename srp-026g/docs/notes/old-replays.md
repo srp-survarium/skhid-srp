@@ -1,6 +1,6 @@
 # Older replays play with their own revision's game (0.26g)
 
-**Status: design, 2026-12-04; step 1 being built (below). Nothing of it released.**
+**Status: design, 2026-12-04, updated 2026-12-05; steps 1 and 2 built (below). Nothing of it released.**
 
 The owner, 2026-12-04, on #3218 (a kept rev82 replay refused instead of crashing a rev83 game):
 "we should somehow allow running older replays ... we can store previous exes on each host and they
@@ -41,32 +41,49 @@ what the code, the releases and the hosts have today (read 2026-12-04).
 
 ## 1. Where the old exes come from
 
-- **Recommended:** the release ZIP itself, as published: each release uploads its ZIP to the same
-  file hosts as its patch (Drive, Dropbox, the patches server: `release/upload-patch`'s path) under
-  a revision name, and the updater takes the three files out of it (it already reads ZIPs). Trust:
-  the ZIP's sha256 and size, built into the updater at the release (as `SKHID_BUILTIN_PATCHES` is)
-  from the revision table and a new `release/revisions.tsv` (`<revision> <sha256> <size> <urls>`).
-  A player's updater is always the newest, and a replay needing an old exe is older than it, so a
-  built-in list covers every case; no new server route, no signing beyond the updater's own.
-  Alternative: a per-revision package of the three files only (smaller, but a new artefact to make
-  and record).
-- **What exists:** ZIPs 72-84 on the live host now (older release folders were cleaned); every
-  release from here on keeps its own by uploading it. Revisions before 72 would need rebuilding
-  from their tags (`release/build-zip --ref <tag> --revision <n>`); not tried, and no recording
-  of theirs is left (below), so not needed.
+The owner, 2026-12-05: "usually zips are available at the moment of the install, no need to go for
+server for them"; "they can be searched as resources in their own folder per version".
+
+- **One place a revision: `game\revisions\<n>\`.** Its `binaries\x86` holds that revision's three
+  files; the updater looks there first for the revision a replay needs, and uses each file only when
+  its sha256 is the one `release/revisions.tsv` records (columns: the ZIP's sha256 and size, then
+  the exe's, `bugtrap.dll`'s and `skhid_voice.dll`'s sha256, then the ZIP's addresses). Nothing
+  depends on how the files came there:
+  1. **Kept at the update** (first): when the updater installs a release, the outgoing revision's
+     three files are already on the disk; it copies them into their revision's folder first, checked
+     against the table (a local build matches no row and is not kept). So a replay of any revision
+     this player had installed plays with no download.
+  2. **A release ZIP in the folder** (`game\revisions\<n>\Survarium-0.26g-srp-files.zip`, put there
+     by hand): checked by its own sha256, its three files taken out (each checked), the ZIP deleted.
+  3. **Downloaded** (the fallback): the ZIP from its row's addresses, for a revision the player never
+     had (a new player, one who skipped releases, one updating from before this existed: nothing is
+     kept for revisions older than his first update with it). It ends in the same folder.
+- **What exists:** the table has revisions 72-84, each ZIP's and file's sha256 read from the ZIPs the
+  live host keeps (they match the revision table). Revisions before 72 have no row: their ZIPs are
+  kept nowhere, and no recording of theirs is left (section 4).
+- **Hosting the fallback (not built: the hosts are written only on the owner's word):** each
+  release uploads its ZIP to the patches' file hosts (Drive, Dropbox, the patches server:
+  `release/upload-patch`'s path) and writes the addresses into its row; ZIPs 72-84 are uploaded
+  once. Until then the download has no address and a revision never installed is refused with
+  "its files are not here and could not be downloaded".
+- **Disk:** the three files are 17.3 MB a revision (6.1 MB deflated, 4.6 MB xz). The folders are
+  marked compressed (NTFS; Windows decompresses on read, so the game runs them as they are), which
+  should land in between. Releases came about 1.2 a day (rev54 on 2026-11-09 to rev84 on
+  2026-12-04): a year uncapped would be about 440 revisions, 7.6 GB raw. So the newest **30**
+  revisions' folders are kept (about 0.5 GB raw, less compressed, about a month of releases); an
+  older one is deleted, and a replay of it downloads its ZIP again. Alternative: cap by age, as the
+  server's kept replays are.
 
 ## 2. Which patches, and the folder on the player's machine
 
-- The updater makes `game\revisions\<n>\`, a game folder of its own: `binaries\x86\` with the three
-  files of revision n's ZIP, the renderer DLLs the install's `binaries\x86` has (DXVK's, not
-  revision-bound), `resources\` copied (0.5 MB), and `resources.db` and exactly the patches revision
-  n's exe requires, each a **hard link** to the install's (same volume, no copy, no admin). Every
-  linked patch is the one the updater checked in place (`patches::ready`); the set comes from the
-  exe's bitmap, never from "every patch <= n".
+- At each replay of an older revision the updater links, beside its three files: the renderer DLLs
+  the install's `binaries\x86` has (DXVK's, not revision-bound), `resources\`, and `resources.db` and
+  exactly the patches revision n's exe requires, each a **hard link** to the install's (same volume,
+  no copy, no admin). Every linked patch is the one the updater checked in place (`patches::ready`);
+  the set comes from the exe's bitmap, never from "every patch <= n". A link already there is kept.
+- A required patch not installed (section 8) is found before anything is linked: refused, said so.
 - A volume that refuses hard links (FAT32/exFAT): a clear message, no copy (20 GB). Under Wine the
   links are the Linux file system's.
-- Kept: the newest three revision folders (links cost nothing; the three files 17 MB); older ones
-  deleted after a replay starts. Alternative: delete each after its replay ends.
 
 ## 3. A recording of two revisions, and files without a mark
 
@@ -120,11 +137,34 @@ what the code, the releases and the hosts have today (read 2026-12-04).
   start.
 - Its own bugs (crashes fixed later) end only that replay's window.
 
+## 8. A floor: replays a release stops playing on purpose
+
+The owner, 2026-12-05: "this system should still allow to not load old replays in cases we make
+resource compaction for example". Playing old replays is not a promise the project can never break.
+
+- **One value:** a row `floor<TAB><n><TAB><why>` in `release/revisions.tsv` (one at most), committed
+  by the release that sets it. A replay with a game older than n is refused by everything that
+  decides, with the same rule:
+  - the updater (built in): "Replays recorded before game version n are no longer played; only
+    version m's own release (026g-rev<m>) plays it", in the game's languages;
+  - the server and the site (step 3): History and Download say the replay is too old instead of
+    offering it;
+  - the game's own refusal (#3218) plays only its own revisions' replays, which a floor never cuts:
+    it needs no change.
+- **The facts without a floor:** a patch an older exe requires that is no longer installed gives
+  "a file it needs (resources.db.patch_<k>) is no longer among the game's files", found before a
+  link is made: never a half-made folder or a crash. A revision with no row: "its files are no
+  longer available".
+- **A release that compacts the patches** (folds them into a new base or fewer patches) must, in the
+  same release: set the floor to its own revision (or the oldest whose patches it keeps); delete the
+  revision folders below it on players' machines (the updater's prune takes every folder below the
+  floor); delete the server's kept replays below it; and remove the rows below it from the table
+  only if their ZIPs are taken off the hosts too.
+
 ## Order of work
 
-1. The updater plays a marked replay with revision n's ZIP it finds in `game\revisions\` (handed by
-   hand), checked against the revision table: folder, links, fence, start and wait. Proof: the
-   rev82 replay with the rev82 release's ZIP, headless.
-2. The download of the ZIP (`release/revisions.tsv`, built in at the release; the release uploads
-   its ZIP).
-3. The server converts at the match's end and stops refusing by age; the lobby and the site follow.
+1. The updater plays a marked replay with revision n's game from its folder (step 1, #3231; proof: the
+   rev82 replay with the rev82 release's ZIP, headless).
+2. The folder filled first by the update itself, then a ZIP put there, then the download (step 2); the
+   floor; the release writing its row.
+3. The server and the site (waiting for the owner's pick in section 4).
