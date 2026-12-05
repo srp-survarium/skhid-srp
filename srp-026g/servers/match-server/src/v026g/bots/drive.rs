@@ -4128,45 +4128,55 @@ impl Bot {
     }
 }
 
-/// [take.on_the_move, phase 2 #11] USE pressed on the first tick the view ray meets the box of the battery the play names
-/// ([`Intent::use_on_meet`]): the client starts a use on the key's down edge when its one view ray meets the object
-/// (`apply_new_input` 0x2D86E0, `detect_usable_object` 0x2D84C0, PROVEN), whatever the movement, so a take walked in at the
-/// route's pace presses as it passes through the use's reach, not only at a play step (250-325 ms apart: a body coasting
-/// past its stop crossed the reach between two). The view is this tick's (`me`: the base pitch and the kick, as an
-/// elevation): the client's ray starts at the pose's "Item" bone transform (player+44Ch: the bone times the player's +40Ch,
-/// written only by 0x2DA4B0; +47Ch along +46Ch), which the frame before computed with the look's pitch and the weapon's kick
-/// (`look_pitch` 0x2E0F60), and `apply_new_input` tests the use's down edge (0x2D88B1) having only stored this input's rotation
-/// (+32Ch; 0x2D8BB0 between is `process_quick_slots`; the rotation is applied after, 0x2D8AD0), so this tick's turn is not in
-/// it and the kick is. Only while the play asks; once per
-/// battery until the play reads the press (`Bot::use_pressed`). Each press is logged with its tick and the ray's distance; a
-/// tick whose eye had the box within the use ray and whose view passed it by, and a meeting ray while the view is held for a
-/// throw ([`Gates::using`]: no press), are counted (`take_counts::OnTheMoveRayMissed`, `OnTheMoveRefused`).
+/// [take.on_the_move, phase 2 #11, take.press_on_meet] USE pressed on every tick the view ray meets the box of the battery the
+/// play names ([`Intent::use_on_meet`]), the key let go on the tick after each press: the client starts a use only on the key's
+/// down edge with the ray on the object and no use running (`apply_new_input` 0x2D86E0, the edge 0x2D88B1..0x2D88DF;
+/// `detect_usable_object` 0x2D84C0, PROVEN), whatever the movement, so a take walked in at the route's pace presses as it
+/// passes through the use's reach, not only at a play step (250-325 ms apart: a body coasting past its stop crossed the reach
+/// between two). A press while a take is running starts nothing and ends nothing: a battery's use goes on with no key, no look
+/// and no stance test while the start's eye stays within 1.80 m of its point, and letting the key go does not end it
+/// (`update_use` 0x2D86A0 asking `victory_item_core` 0x300830, PROVEN; `docs/notes/using_the_world.md`). So the presses go on
+/// while the ray meets, and a press the client's own view missed (the bots' view runs ahead of the client's at a press) is
+/// followed by another two ticks later instead of a take's 1.2 s wait. The view is this tick's (`me`: the base pitch and the
+/// kick, as an elevation): the client's ray starts at the pose's "Item" bone transform (player+44Ch: the bone times the
+/// player's +40Ch, written only by 0x2DA4B0; +47Ch along +46Ch), which the frame before computed with the look's pitch and
+/// the weapon's kick (`look_pitch` 0x2E0F60), and `apply_new_input` tests the use's down edge (0x2D88B1) having only stored
+/// this input's rotation (+32Ch; 0x2D8BB0 between is `process_quick_slots`; the rotation is applied after, 0x2D8AD0), so this
+/// tick's turn is not in it and the kick is. Only while the play asks; the presses are kept for the play to read
+/// (`Bot::use_pressed`, [`plays::collect::UsePresses`]). Each press is logged with its tick and the ray's distance; the ticks
+/// the ray met, those it met with the key down from the tick before (let go now), a tick whose eye had the box within the use
+/// ray and whose view passed it by, and a meeting ray while the view is held for a throw ([`Gates::using`]: no press) are
+/// counted (`take_counts`).
 fn press_on_meet(bot: &mut Bot, me: &PlaceView, eye: Vec3, intent: &Intent, using: bool, tactics: &Tactics, time: u32) {
-    use plays::collect::{RayMeets, take_counts};
+    use plays::collect::{RayMeets, UsePresses, take_counts};
     let Some(at) = intent.use_on_meet else {
         return;
     };
-    if bot.use_pressed.is_some_and(|(pressed_at, _)| (pressed_at - at).length() < 0.01) {
-        return;
+    let meets = plays::collect::view_ray_meets_at(&tactics.world.sight, me.feet, eye, me.yaw, me.pitch, at);
+    if meets == RayMeets::Meets {
+        take_counts::count(take_counts::Count::MeetTick);
     }
-    match plays::collect::view_ray_meets_at(&tactics.world.sight, me.feet, eye, me.yaw, me.pitch, at) {
+    match meets {
         // The view held for a grenade between its press and its launch: no use then (`Gates::using`).
         RayMeets::Meets if !using => {
             take_counts::count(take_counts::Count::OnTheMoveRefused);
             log::debug!("player {} (the server's bot) at {} ms: take's press refused: the view is held for a throw", me.place, time);
         }
+        // Down on the tick before: let go now, so the next press is a down edge.
+        RayMeets::Meets if bot.sent_keys & key::USE != 0 => take_counts::count(take_counts::Count::MeetLetGo),
         RayMeets::Meets => {
             bot.press |= key::USE;
-            bot.use_pressed = Some((at, time));
+            bot.use_pressed = Some(UsePresses::pressed(bot.use_pressed, at, time));
             take_counts::count(take_counts::Count::PressOnTheMove);
             log::debug!(
-                "player {} (the server's bot) at {} ms: take pressed on the tick its view ray met the battery at ({:.1}, {:.1}, {:.1}), {:.2} m from the eye",
+                "player {} (the server's bot) at {} ms: take pressed on the tick its view ray met the battery at ({:.1}, {:.1}, {:.1}), {:.2} m from the eye (press {} of this take)",
                 me.place,
                 time,
                 at.x,
                 at.y,
                 at.z,
-                (at - eye).length()
+                (at - eye).length(),
+                bot.use_pressed.map_or(0, |p| p.count)
             );
         }
         RayMeets::Missed => take_counts::count(take_counts::Count::OnTheMoveRayMissed),
@@ -7466,6 +7476,55 @@ mod tests {
             tripped |= !may;
         }
         assert!(!tripped);
+    }
+
+    /// [take.press_on_meet] While the play asks ([`Intent::use_on_meet`]) and the view ray meets the battery's box, USE goes
+    /// down on every other tick, let go on the tick between (the client starts a use only on the key's down edge, 0x2D88B1), the
+    /// presses counted for the play; none with the view held for a throw, none with the view off the box (no timed press),
+    /// none when the play asks for none; a press at another battery begins anew.
+    #[test]
+    fn a_take_presses_use_on_every_other_tick_its_view_ray_meets_the_box() {
+        use crate::v026g::bots::kin::yaw_of;
+        use crate::v026g::bots::plays::collect::UsePresses;
+        let tuning = crate::v026g::bots::tuning::Tuning::default();
+        let mut s = crate::v026g::bots::plays::tests::Scenario::field(crate::v026g::bots::view::Mode::Batteries);
+        let at = Vec3::new(25.0, 0.0, 12.0);
+        let me = s.bot(0, 0, Vec3::new(26.0, 0.0, 12.0));
+        me.keys = 0;
+        for _ in 0..4 {
+            let eye = me.eye();
+            me.yaw = yaw_of([at.x - eye.x, at.z - eye.z]);
+            me.pitch = (at.y - eye.y).atan2(eye.distance_xz(at));
+        }
+        let me = s.view.places[0].clone();
+        let asks = Intent::stay().looking(Look::Use(at)).pressing_use_on_meet(at);
+        // Six ticks of 50 ms, each tick's keys sent as the next tick's `sent_keys`.
+        let run = |bot: &mut Bot, me: &PlaceView, intent: &Intent, using: bool, from: u32| -> Vec<bool> {
+            (0..6)
+                .map(|tick| {
+                    press_on_meet(bot, me, me.eye(), intent, using, &s.tactics, from + tick * 50);
+                    bot.sent_keys = std::mem::take(&mut bot.press);
+                    bot.sent_keys & key::USE != 0
+                })
+                .collect()
+        };
+        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        assert_eq!(run(&mut bot, &me, &asks, true, 1_000), [true, false, true, false, true, false]);
+        assert_eq!(bot.use_pressed, Some(UsePresses { at, first: 1_000, last: 1_200, count: 3 }));
+        // The view held for a throw: no press.
+        assert_eq!(run(&mut bot, &me, &asks, false, 2_000), [false; 6]);
+        // The view off the box: no press, however long.
+        let away = PlaceView { yaw: me.yaw + std::f32::consts::PI, ..me.clone() };
+        assert_eq!(run(&mut bot, &away, &asks, true, 3_000), [false; 6]);
+        // The play asks for none: no press.
+        assert_eq!(run(&mut bot, &me, &Intent::stay().looking(Look::Use(at)), true, 4_000), [false; 6]);
+        assert_eq!(bot.use_pressed.map(|p| p.count), Some(3));
+        // Another battery: its presses begin anew.
+        let other = Intent::stay().looking(Look::Use(at)).pressing_use_on_meet(at + Vec3::new(0.0, 0.0, 0.05));
+        let mut fresh = Bot::new(1, 0, 0, None, &tuning);
+        fresh.use_pressed = bot.use_pressed;
+        assert_eq!(run(&mut fresh, &me, &other, true, 5_000)[0], true);
+        assert_eq!(fresh.use_pressed.map(|p| (p.first, p.count)), Some((5_000, 3)));
     }
 
     #[test]

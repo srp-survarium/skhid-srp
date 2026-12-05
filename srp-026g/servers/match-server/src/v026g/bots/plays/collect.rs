@@ -121,8 +121,9 @@ const BACKED_M: f32 = 0.6;
 const BACKING_MS: u32 = 2_000;
 /// A stand failed is kept this long, ms.
 const FAILED_KEEP_MS: u32 = 90_000;
-/// At a stand, a use is pressed once the view is on the battery within
-/// this, radians, or after this long there anyway, ms.
+/// At a stand over a sunk battery, a use is pressed once the view is on the battery within this, radians, or after this
+/// long there anyway, ms; [take.press_on_meet] at any other stand the drive presses whenever the view ray meets the box,
+/// and a stand with no such press in this long is given up (no timed press).
 const SETTLED_RAD: f32 = 0.06;
 const SETTLE_MS: u32 = 1_500;
 /// A use (a take, a put-in) is judged by a world of this long after it, ms,
@@ -637,9 +638,20 @@ pub mod take_counts {
         CarryWayRead,
         /// ... and found none: the battery is no candidate.
         NoWayHomeKept,
+        /// [take.press_on_meet] A tick of a take whose view ray met the battery's box (`drive::press_on_meet`) ...
+        MeetTick,
+        /// ... one with the key down from the tick before: let go, so the next press is a down edge ...
+        MeetLetGo,
+        /// ... a take that ended carrying the battery, and the drive's presses it made (summed) ...
+        Taken,
+        TakenPresses,
+        /// ... and its time from the play's start to the carry seen, ms (summed) ...
+        TakenMs,
+        /// ... and a stand given up with no press from it in `SETTLE_MS`: the view ray met no box there.
+        StandNoMeet,
     }
 
-    pub const ALL: usize = 27;
+    pub const ALL: usize = 33;
 
     /// The names of the counts, in order, for the bench's line.
     pub const NAMES: [&str; ALL] = [
@@ -670,6 +682,12 @@ pub mod take_counts {
         "score_weighed",
         "carry_way_read",
         "no_way_home_kept",
+        "meet_tick",
+        "meet_let_go",
+        "taken",
+        "taken_presses",
+        "taken_ms",
+        "stand_no_meet",
     ];
 
     #[cfg(test)]
@@ -677,8 +695,14 @@ pub mod take_counts {
 
     #[cfg_attr(not(test), allow(unused_variables))]
     pub fn count(what: Count) {
+        add(what, 1);
+    }
+
+    /// `n` more of `what` (a sum: presses, ms).
+    #[cfg_attr(not(test), allow(unused_variables))]
+    pub fn add(what: Count, n: u64) {
         #[cfg(test)]
-        COUNTS[what as usize].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        COUNTS[what as usize].fetch_add(n, std::sync::atomic::Ordering::Relaxed);
     }
 
     #[cfg(test)]
@@ -925,6 +949,31 @@ fn forecast_line(cx: &Ctx, at: Vec3, stand: Vec3, forecast: &crate::v026g::bots:
     cx.lines.push(crate::v026g::bots::nav_log::Kind::CarrierHome, Some(key), line);
 }
 
+/// [take.press_on_meet] The line of a take that ended carrying the battery: the drive's presses since the take last asked
+/// for none (`UsePresses`), the first press's and the play's start's times; and the bench's counts.
+fn taken_line(cx: &Ctx, target: TargetRef) {
+    let started = cx.bot.current.map_or(cx.now, |(_, _, since)| since);
+    let presses = cx.bot.use_pressed;
+    take_counts::count(take_counts::Count::Taken);
+    take_counts::add(take_counts::Count::TakenPresses, u64::from(presses.map_or(0, |p| p.count)));
+    take_counts::add(take_counts::Count::TakenMs, u64::from(cx.now.saturating_sub(started)));
+    let pressed = match presses {
+        Some(p) => format!("{} presses of the drive, the first {:.1} s before", p.count, f64::from(cx.now.saturating_sub(p.first)) / 1_000.0),
+        None => "no press of the drive read".to_owned(),
+    };
+    let what = match target {
+        TargetRef::Battery(battery) => format!("battery {battery}"),
+        other => format!("{other:?}"),
+    };
+    let key = crate::v026g::bots::nav_log::key(("taken", cx.me.place, started));
+    let line = format!(
+        "take: {what} taken at {:.1} s after {pressed}, {:.1} s after the play began",
+        f64::from(cx.now) / 1_000.0,
+        f64::from(cx.now.saturating_sub(started)) / 1_000.0
+    );
+    cx.lines.push(crate::v026g::bots::nav_log::Kind::Take, Some(key), line);
+}
+
 /// [bot traps] A battery its carrier would have no way home from (`carrier_home.rs`): left as long as a goal no way leads to.
 pub const NO_WAY_HOME_FROM_IT: &str = "no way home from it for its carrier";
 
@@ -983,6 +1032,8 @@ pub const NUMBERS: &[(&str, f32)] = &[
     ("exposed_m", 25.0),
     ("reload_cover_s", 1.5),
     ("cover_m", 40.0),
+    // A take's try is judged this long and a world after its first press, the drive's presses going on meanwhile
+    // ([take.press_on_meet]); a put-in's next press waits this long.
     ("use_every_s", 1.2),
     // Uses pressed at one stand; stands tried a take (the first where it
     // stopped, then round the battery, `ring_stands`); how long it may
@@ -2710,6 +2761,9 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
     let home = cx.view.container_of(cx.me.team).map(|c| c.at);
     match state {
         State::Approach { .. } | State::Search | State::PushGather { .. } | State::Fetch | State::Take { .. } if cx.me.carrying.is_some() => {
+            if matches!(state, State::Fetch | State::Take { .. }) {
+                taken_line(cx, target);
+            }
             *state = State::Bring { via: None };
             step(state, target, cx, rng)
         }
@@ -2944,7 +2998,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                 return Step::Failed("no way to it");
             }
             // [take.on_the_move, F7] The drive pressed USE on a tick of the walk in ([`meets_from_fetch`]): the take reads it.
-            let pressed = cx.bot.use_pressed.is_some_and(|(pressed_at, _)| (pressed_at - at).length() < 0.01);
+            let pressed = presses_at(cx, at).is_some();
             // Within reach across and not over the stand's floor
             // (`over_goal`, the motor's rule for a route's end).
             let near = cx.me.feet.distance_xz(stand) <= num("reach_m");
@@ -3079,9 +3133,11 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                 step => step,
             };
             // A use lately: it may carry already without knowing it.
+            // [take.press_on_meet] The last press is the drive's latest.
+            let last_press = |last_use: u32| last_use.max(cx.bot.use_pressed.map_or(0, |p| p.last));
             match (step, &*state) {
                 (Step::Continue(intent), State::Take { last_use, .. })
-                    if *last_use > 0 && cx.now < *last_use + TAKE_HOLD_FIRE_MS =>
+                    if last_press(*last_use) > 0 && cx.now < last_press(*last_use) + TAKE_HOLD_FIRE_MS =>
                 {
                     Step::Continue(intent.hold_fire())
                 }
@@ -3991,13 +4047,12 @@ fn take(state: &mut State, target: TargetRef, cx: &Ctx) -> Step {
         FirstPress::OnTheMove => {
             // The drive pressed USE on the tick the view ray met the box ([`Intent::use_on_meet`], `drive::press_on_meet`;
             // counted and logged there): standing, looking at it, until a world judges the press.
-            if let Some((pressed_at, pressed)) = cx.bot.use_pressed
-                && (pressed_at - at).length() < 0.01
-            {
-                log::debug!("take: battery {battery}: the press on the move at {pressed} ms read at {} ms", cx.now);
-                *first = FirstPress::Pressed(pressed);
-                *last_use = pressed;
-                return Step::Continue(Intent::stay().looking(Look::Use(at)));
+            if let Some(presses) = presses_at(cx, at) {
+                log::debug!("take: battery {battery}: the press on the move at {} ms read at {} ms", presses.first, cx.now);
+                *first = FirstPress::Pressed(presses.first);
+                *last_use = presses.first;
+                // [take.press_on_meet] Standing, looking at it: the drive goes on pressing while the ray meets.
+                return Step::Continue(Intent::stay().looking(Look::Use(at)).pressing_use_on_meet(at));
             }
             let walk = approach(cx, at, crossing.is_some());
             match walk {
@@ -4015,8 +4070,10 @@ fn take(state: &mut State, target: TargetRef, cx: &Ctx) -> Step {
             }
         }
         FirstPress::Pressed(pressed) => {
+            // [take.press_on_meet] Judged a `use_every_s` and a world after the first press; the presses go on meanwhile (one
+            // while a use runs starts nothing and ends nothing, 0x2D88B1, 0x300830).
             if cx.now < pressed + every || !use_seen(cx, pressed, 0) {
-                return Step::Continue(Intent::stay().looking(Look::Use(at)));
+                return Step::Continue(Intent::stay().looking(Look::Use(at)).pressing_use_on_meet(at));
             }
             take_counts::count(take_counts::Count::OnTheMoveMissed);
             log::debug!("take: battery {battery}: the press on the move at {pressed} ms started no use, the stands");
@@ -4073,7 +4130,8 @@ fn take(state: &mut State, target: TargetRef, cx: &Ctx) -> Step {
                     intent = intent.crouched();
                 }
                 let intent = straight_if_clear(cx, intent, to, crossing.is_some());
-                return Step::Continue(intent.looking(Look::Use(aim)));
+                // [take.press_on_meet] On the way to the stand too: a press on every tick the view ray meets the box.
+                return Step::Continue(intent.looking(Look::Use(aim)).pressing_use_on_meet(at));
             }
             _ => {
                 // Steep, blocked, too far still, or given up before.
@@ -4096,7 +4154,15 @@ fn take(state: &mut State, target: TargetRef, cx: &Ctx) -> Step {
             if s.crouch {
                 intent = intent.crouched();
             }
-            // The last use not seen yet: it may have taken it.
+            // [take.press_on_meet] The drive presses on every tick the view ray meets the box (`drive::press_on_meet`), the key
+            // let go between. Not for a sunk battery: the ray's test wants the box above the feet ([`view_ray_meets_at`]), so
+            // the take presses itself there, once settled, as before.
+            let sunk = sunk_take(s, at);
+            if !sunk {
+                intent = intent.pressing_use_on_meet(at);
+            }
+            // A try running (`last_use`: its first press): judged a `use_every_s` and a world after it; the drive's presses
+            // go on meanwhile (one while a use runs starts nothing and ends nothing, 0x2D88B1, 0x300830).
             if cx.now < *last_use + every || !use_seen(cx, *last_use, 0) {
                 return Step::Continue(intent);
             }
@@ -4125,21 +4191,37 @@ fn take(state: &mut State, target: TargetRef, cx: &Ctx) -> Step {
                 {
                     return Step::Continue(to_stand(cx, s, aim, crossing.is_some()).within(0.05));
                 }
-                let on_it = settled(cx, s, aim_now);
-                if on_it || cx.now >= arrived_at + SETTLE_MS {
-                    *tries += 1;
-                    *last_use = cx.now;
-                    intent = intent.pressing(key::USE);
-                    let eye = cx.me.eye();
-                    if (eye.y - aim_now.y).atan2(eye.distance_xz(aim_now)) > 1.0 {
-                        take_counts::count(if on_it {
-                            take_counts::Count::SteepPressAimed
-                        } else {
-                            take_counts::Count::SteepPressLate
-                        });
+                if sunk {
+                    let on_it = settled(cx, s, aim_now);
+                    if on_it || cx.now >= arrived_at + SETTLE_MS {
+                        *tries += 1;
+                        *last_use = cx.now;
+                        intent = intent.pressing(key::USE);
+                        let eye = cx.me.eye();
+                        if (eye.y - aim_now.y).atan2(eye.distance_xz(aim_now)) > 1.0 {
+                            take_counts::count(if on_it {
+                                take_counts::Count::SteepPressAimed
+                            } else {
+                                take_counts::Count::SteepPressLate
+                            });
+                        }
                     }
+                    return Step::Continue(intent);
                 }
-                return Step::Continue(intent);
+                // [take.press_on_meet] A try begins with the drive's first press here since the last try was judged; with
+                // none in [`SETTLE_MS`] the view ray cannot meet the box from this stand: no timed press, the next stand.
+                let waits_from = if *last_use > 0 { arrived_at.max(*last_use + every) } else { arrived_at };
+                if let Some(presses) = presses_at(cx, at).filter(|p| p.last >= waits_from) {
+                    *tries += 1;
+                    *last_use = presses.last;
+                    return Step::Continue(intent);
+                }
+                if cx.now < waits_from + SETTLE_MS {
+                    return Step::Continue(intent);
+                }
+                take_counts::count(take_counts::Count::StandNoMeet);
+                log::debug!("take: battery {battery}: no press from the stand at {:?} in {SETTLE_MS} ms: the view ray does not meet it", s.feet);
+                *tries = per_stand;
             }
             // Its uses spent there: kept, and another stand.
             let eye = cx.me.eye();
@@ -4313,6 +4395,36 @@ fn back_off(cx: &Ctx, at: Vec3, aim: Vec3, from: Option<Vec3>) -> Intent {
 /// floor (patch 23, [`sunk_take`]): not this test.
 fn view_ray_meets(cx: &Ctx, at: Vec3) -> bool {
     view_ray_meets_at(&cx.tactics.world.sight, cx.me.feet, cx.me.eye(), cx.me.yaw, cx.me.pitch, at) == RayMeets::Meets
+}
+
+/// [take.press_on_meet] The USE presses the drive made for a play's [`Intent::use_on_meet`] (`drive::press_on_meet`) since the
+/// play last asked for none: the battery's position, the first and the last press's tick, and how many.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct UsePresses {
+    pub at: Vec3,
+    pub first: u32,
+    pub last: u32,
+    pub count: u32,
+}
+
+impl UsePresses {
+    /// The presses after one at `time` at the battery lying at `at`: a press at another battery begins anew.
+    pub fn pressed(before: Option<Self>, at: Vec3, time: u32) -> Self {
+        match before {
+            Some(p) if p.at_battery(at) => Self { last: time, count: p.count + 1, ..p },
+            _ => Self { at, first: time, last: time, count: 1 },
+        }
+    }
+
+    /// Whether they were made at the battery lying at `at`.
+    pub fn at_battery(&self, at: Vec3) -> bool {
+        (self.at - at).length() < 0.01
+    }
+}
+
+/// The drive's presses at the battery lying at `at` ([`UsePresses`]), if any.
+fn presses_at(cx: &Ctx, at: Vec3) -> Option<UsePresses> {
+    cx.bot.use_pressed.filter(|p| p.at_battery(at))
 }
 
 /// [take.on_the_move] What a view ray did at a battery's inner ball ([`view_ray_meets_at`]).
@@ -7013,16 +7125,18 @@ mod tests {
         assert!(matches!(state, State::Take { first: FirstPress::OnTheMove, .. }), "{state:?}");
         // The drive pressed on a tick: the next step reads it.
         let clock = s.view.clock;
-        s.use_pressed = Some((TAKE_AT, clock - 25));
+        s.use_pressed = Some(UsePresses { at: TAKE_AT, first: clock - 25, last: clock - 25, count: 1 });
         let standing = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
-        assert_eq!(standing.use_on_meet, None, "read: no press asked again");
+        assert_eq!(standing.use_on_meet, Some(TAKE_AT), "[take.press_on_meet] the drive goes on pressing while the ray meets");
+        assert!(matches!(standing.go, Go::Stay), "{standing:?}");
         assert!(matches!(state, State::Take { first: FirstPress::Pressed(at), .. } if at == clock - 25), "{state:?}");
-        s.use_pressed = None;
         assert!(!finishing(&state, target, &s.cx(0)), "a press made: no longer a take to finish first");
-        // Not pressed again before a world judged it.
+        // The drive's presses go on (every other tick); the play presses nothing itself, and the take is judged from the first.
         s.view.clock += 1_200;
+        s.use_pressed = Some(UsePresses { at: TAKE_AT, first: clock - 25, last: s.view.clock - 50, count: 13 });
         let waiting = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
-        assert_eq!(waiting.press & key::USE, 0, "the press not judged yet");
+        assert_eq!(waiting.press & key::USE, 0, "the play presses nothing itself");
+        assert_eq!(waiting.use_on_meet, Some(TAKE_AT), "the presses go on until a world judged the first");
         assert!(!waiting.fire, "no fire: it may carry");
         // Judged, no carry: the take's stands.
         s.view.world_time = s.view.clock;

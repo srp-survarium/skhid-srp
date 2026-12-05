@@ -528,9 +528,9 @@ pub struct BotFacts<'a> {
     pub failed_stands: &'a [collect::FailedStand],
     /// [take.world_stand] The feet the latest world put the body at, and its time (`Bot::world_feet`).
     pub world_feet: Option<(Vec3, u32)>,
-    /// [take.on_the_move] The battery position and tick of the USE the drive pressed for [`Intent::use_on_meet`]
+    /// [take.on_the_move, take.press_on_meet] The USE presses the drive made for [`Intent::use_on_meet`]
     /// (`Bot::use_pressed`); none once the play asks for no such press.
-    pub use_pressed: Option<(Vec3, u32)>,
+    pub use_pressed: Option<collect::UsePresses>,
     /// Nothing left to fire ([`super::reflex::Reflex::dry`]): it takes no
     /// play that seeks a fight ([`PlayKind::seeks_fight`]).
     pub dry: bool,
