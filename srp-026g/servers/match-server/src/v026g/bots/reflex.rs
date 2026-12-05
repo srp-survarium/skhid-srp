@@ -8304,11 +8304,12 @@ impl Reflex {
         };
         let burst = matches!(gun.handling, Handling::Burst(_));
         let holding = burst && now < self.burst_until && self.held_ms > 0;
-        // [D8] A burst's trigger already held goes on while its shot reaches a part of the target that shows: when the
-        // aim's ray to this part closed, on another one its ray reaches, the view turned to it ([`ray_stops`]).
+        // [D8] A burst's trigger already held goes on while a part of the target shows that its shot reaches as the bot sees
+        // it: when the aim's ray to this part closed, on the first part clear by the spread it expects, the view turned to it
+        // ([`ray_stops`]).
         let reached = match (blocked, body) {
             (Some(super::aimpoint::Blocked::Aim(_)), Some(body)) if holding && aimed.sees_body() => {
-                self.reachable_part(me, body, error, lift)
+                self.sight.reachable_part(me, body, expected_deg.to_radians())
             }
             _ => None,
         };
@@ -8782,26 +8783,6 @@ impl Reflex {
             .blocked(&lifted, aimed, (error.0, error.1 + lift))
     }
 
-    /// [D8] [`super::aimpoint::Sight::reachable_part`] with the view (and the view it turns to) `lift` higher, as
-    /// [`Self::shot_blocked`] tests the shot.
-    fn reachable_part(
-        &self,
-        me: &PlaceView,
-        body: &PlaceView,
-        error: (f32, f32),
-        lift: f32,
-    ) -> Option<(super::aimpoint::Part, Vec3)> {
-        if lift == 0.0 {
-            return self.sight.reachable_part(me, body, error);
-        }
-        let (lowest, highest) = Pitch::limits();
-        let lifted = PlaceView {
-            pitch: (me.pitch + lift).clamp(lowest, highest),
-            ..me.clone()
-        };
-        self.sight.reachable_part(&lifted, body, (error.0, error.1 + lift))
-    }
-
     /// [measure] With `tracing`, a gate note per target at most every
     /// [`GATE_NOTE_MS`]: when the view has been on a seen target (within
     /// its `within_deg` + [`GATE_NOTE_SLACK_DEG`]) for
@@ -8959,7 +8940,7 @@ impl Reflex {
 /// they stand: the first shot waits for its view and its aim to be clear. A burst's trigger already `holding` is held to the
 /// burst's end, as the live humans' bursts are drawn (`burst_human`), while the sight test shows a part of the target
 /// ([`super::aimpoint::Aim::Shows`]) and its shot `reaches` one: the aim's ray to this part meeting an edge then moves the aim
-/// to a part its ray reaches (`Sight::reachable_part`) instead of letting go (an edge was 62 % of the cuts, the diagnostic
+/// to a part clear of the world by the spread the bot expects of its shot (`Sight::reachable_part`) instead of letting go (an edge was 62 % of the cuts, the diagnostic
 /// bench's D8, a cut burst firing a median 2 of its 11 planned shots). The view's own ray closed is this tick's shot into the
 /// world: it lets go, as does no part reached, or nothing of the target in sight ([`super::aimpoint::Blocked::Hidden`], or a
 /// spray's point). [Main's soak, 2026-12-05: held through the view's ray, one SMG burst put 7 shots into the cover 4-5 m short

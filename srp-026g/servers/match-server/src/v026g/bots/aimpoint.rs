@@ -849,19 +849,30 @@ impl Sight {
         ray_cast(&world.sight, cast_eye, along(yaw, pitch), self.reach).map(Blocked::Aim)
     }
 
-    /// [D8] A part of `body` (the target `aim` shows) that this tick's shot would reach: it shows from the eye, and the
-    /// rays [`Self::blocked`] tests, along the view of `me` now and to the part with `error`, meet no world up to the
-    /// target. The first in [`Part::AIM_ORDER`]; none through a smoke's close fix (`fix_aim`: its eye is not this one).
-    pub fn reachable_part(&self, me: &PlaceView, body: &PlaceView, error: (f32, f32)) -> Option<(Part, Vec3)> {
+    /// [D8] A part of `body` (the target `aim` shows) that a shot of the bot would reach, as it can see it: the line from
+    /// its eye to the part, and the lines `margin` radians off it up, down, left and right (the spread it expects of its own
+    /// shot at that range, `aim_settle::error_rms_deg`; not this shot's drawn error, which no player knows), meet no world
+    /// up to [`SHORT_M`] short of the part. The first in [`Part::AIM_ORDER`]; none through a smoke's close fix (`fix_aim`:
+    /// its eye is not this one).
+    pub fn reachable_part(&self, me: &PlaceView, body: &PlaceView, margin: f32) -> Option<(Part, Vec3)> {
         let world = self.world.as_ref()?;
         if self.looked.is_some_and(|l| l.fix_aim.is_some()) {
             return None;
         }
         let eye = me.eye();
-        Part::AIM_ORDER
-            .iter()
-            .map(|part| (*part, part.point(body, eye)))
-            .find(|(_, point)| visible(&world.sight, eye, *point) && self.blocked(me, &Aim::Shows(*point), error).is_none())
+        let along = |yaw: f32, pitch: f32| {
+            let [fx, fz] = forward(yaw);
+            let (c, s) = (pitch.cos(), pitch.sin());
+            Vec3::new(fx * c, s, fz * c)
+        };
+        Part::AIM_ORDER.iter().map(|part| (*part, part.point(body, eye))).find(|(_, point)| {
+            let to = *point - eye;
+            let reach = to.length() - SHORT_M;
+            let (yaw, pitch) = (yaw_of([to.x, to.z]), to.y.atan2(to.x.hypot(to.z)));
+            [(0.0, 0.0), (0.0, margin), (0.0, -margin), (margin, 0.0), (-margin, 0.0)]
+                .into_iter()
+                .all(|(y, p)| !ray_hits(&world.sight, eye, along(yaw + y, pitch + p), reach))
+        })
     }
 
     /// [D8] A held burst at `who` aims at `part` from now on, while he shows ([`Self::aim`]); each tick's ray test checks the
@@ -1559,47 +1570,45 @@ mod tests {
         assert!(points.iter().all(|p| p.y < 0.8));
     }
 
-    /// [D8] The part a held burst's shot reaches with its error: legs under a screen, the aim's ray to the thighs turned up
-    /// into the screen, reaches a lower part (the shins); the head over a wall, the aim's ray turned down into it, reaches none.
+    /// [D8] The part a held burst moves to, by what the bot sees: legs under a screen, the thighs' lines within the expected
+    /// spread of the screen's edge, the next part clear by it (the shins); the head over a wall, its lines within the spread
+    /// of the wall's top, none.
     #[test]
-    fn a_held_bursts_shot_moves_to_a_part_it_reaches() {
+    fn a_held_bursts_aim_moves_to_a_part_clear_by_its_expected_spread() {
         let screen_from = 0.8;
         let world = world_of(&[wall(19.0, -3.0, 3.0, screen_from, 4.0)]);
         let enemy = body(1, 1, Vec3::new(0.0, 0.0, 20.0), false);
-        let mut me = body(0, 0, Vec3::ZERO, false);
+        let me = body(0, 0, Vec3::ZERO, false);
         let view = view_of(vec![me.clone(), enemy.clone()]);
         let mut look = Sight::default();
         look.update(&me, Some(1), &view, &world, &SmokeTuning::default(), 1_000);
         let aim = look.aim(1, Some(&enemy), enemy.chest(), enemy.chest());
         assert!(aim.sees_body() && aim.point().y < screen_from, "{aim:?}");
-        facing(&mut me, aim.point());
-        // Turned up so that the aim's line passes 5 cm over the screen's lower edge at the wall.
+        // The angle from the aim's line up to the screen's edge, at the wall.
         let eye = me.eye();
-        let at_wall = eye.y + (aim.point().y - eye.y) * (19.0 - eye.z) / (aim.point().z - eye.z);
-        let up = ((screen_from - at_wall + 0.05) / (19.0 - eye.z)).atan();
-        assert!(matches!(look.blocked(&me, &aim, (0.0, up)), Some(Blocked::Aim(_))), "{:?}", look.blocked(&me, &aim, (0.0, up)));
-        let (part, point) = look.reachable_part(&me, &enemy, (0.0, up)).expect("a lower part is reached");
-        assert!(point.y < aim.point().y, "{part:?} at {point:?}");
-        assert_eq!(look.blocked(&me, &Aim::Shows(point), (0.0, up)), None, "{part:?}");
+        let gap = |point: Vec3, edge: f32| {
+            let to = point - eye;
+            let at_wall = eye.y + to.y * (19.0 - eye.z) / to.z;
+            ((edge - at_wall) / (19.0 - eye.z)).atan().abs()
+        };
+        let margin = gap(aim.point(), screen_from) + 0.01;
+        assert_eq!(look.reachable_part(&me, &enemy, 0.0), Some((Part::Thighs, aim.point())), "no margin: the aim's part");
+        let (part, point) = look.reachable_part(&me, &enemy, margin).expect("a lower part clears the margin");
+        assert!(point.y < aim.point().y && gap(point, screen_from) > margin, "{part:?} at {point:?}");
         // A held part is the aim while he shows.
         look.hold_part(1, part);
         assert_eq!(look.aim(1, Some(&enemy), enemy.chest(), enemy.chest()), Aim::Shows(point));
         look.release_part();
         assert_eq!(look.aim(1, Some(&enemy), enemy.chest(), enemy.chest()), aim);
-        // Only the head shows over a wall: turned down into it, no part is reached.
+        // Only the head shows over a wall, its line within the margin of the wall's top: no part.
         let wall_top = 1.45;
         let world = world_of(&[wall(19.0, -3.0, 3.0, 0.0, wall_top)]);
-        let mut me = body(0, 0, Vec3::ZERO, false);
         let mut look = Sight::default();
         look.update(&me, Some(1), &view, &world, &SmokeTuning::default(), 1_000);
         let aim = look.aim(1, Some(&enemy), enemy.chest(), enemy.chest());
         assert!(aim.sees_body() && aim.point().y > wall_top, "{aim:?}");
-        facing(&mut me, aim.point());
-        let eye = me.eye();
-        let at_wall = eye.y + (aim.point().y - eye.y) * (19.0 - eye.z) / (aim.point().z - eye.z);
-        let down = -((at_wall - wall_top + 0.05) / (19.0 - eye.z)).atan();
-        assert!(matches!(look.blocked(&me, &aim, (0.0, down)), Some(Blocked::Aim(_))));
-        assert_eq!(look.reachable_part(&me, &enemy, (0.0, down)), None);
+        assert_eq!(look.reachable_part(&me, &enemy, 0.0).map(|(part, _)| part), Some(Part::Head));
+        assert_eq!(look.reachable_part(&me, &enemy, gap(aim.point(), wall_top) + 0.01), None);
     }
 
     #[test]
