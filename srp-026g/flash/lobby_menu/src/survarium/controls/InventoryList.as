@@ -25,6 +25,7 @@ package survarium.controls
    import scaleform.clik.events.ButtonEvent;
    import scaleform.clik.events.IndexEvent;
    import scaleform.clik.events.ListEvent;
+   import scaleform.clik.interfaces.IListItemRenderer;
    import scaleform.gfx.MouseEventEx;
    import scaleform.gfx.TextFieldEx;
    import survarium.data.BonusOrder;
@@ -955,6 +956,7 @@ package survarium.controls
          var item:ItemData = this.createItem(value.dictId,value.faction_id);
          item.value = value.condition_or_stack;
          this.updateItem(item,value);
+         item.restamp();
          return item;
       }
       
@@ -1152,6 +1154,10 @@ package survarium.controls
          var words:String = item != null ? bonusKey(item) : "";
          // changed by this entry alone: the next whole inventory brings it up to date again
          delete this._entries[itemData.id];
+         if(item != null)
+         {
+            item.restamp();
+         }
          trace("updateInventoryItem::",item,this._ignoreNextAttach,(item) ? item.name : "no_item",itemData.id,itemData.upgrades,"cond::",itemData.condition_or_stack,"modifiers::",itemData.modifiers,"attached::",itemData.is_attached_to,itemData.equipped);
          if(!itemData)
          {
@@ -1392,6 +1398,7 @@ package survarium.controls
                if(!Guesses.same(itemData,this._entries[itemId]))
                {
                   this.updateItem(item,itemData);
+                  item.restamp();
                }
             }
             entries[itemId] = itemData;
@@ -1877,6 +1884,33 @@ package survarium.controls
       public function invalidateList() : void
       {
          itemsTileList.dataProvider.invalidate();
+      }
+
+      // The tiles of the inventory's items `ids` drawn again, each alone: what a tile shows of its
+      // item changed (worn or not, a preset's use), the list's members and order did not
+      // (lobby-view.md, "The frame budget"). The chosen item is told again as the list's whole
+      // drawing tells it (its card compares it with the kit).
+      public function redrawItems(ids:Array) : void
+      {
+         if(ids.length == 0)
+         {
+            return;
+         }
+         var renderer:IListItemRenderer;
+         for(var i:uint = 0; (renderer = itemsTileList.getRendererAt(i)) != null; i++)
+         {
+            var item:ItemData = Object(renderer).data as ItemData;
+            if(item != null && item.descriptor == ItemPlace.INVENTORY && ids.indexOf(item.itemId) != -1)
+            {
+               renderer.setData(item);
+               renderer.validateNow();
+            }
+         }
+         var at:int = itemsTileList.selectedIndex;
+         if(at != -1)
+         {
+            itemsTileList.dispatchEvent(new ListEvent(ListEvent.INDEX_CHANGE,true,false,at,-1,-1,itemsTileList.getRendererAt(at),itemsTileList.dataProvider[at]));
+         }
       }
       
       protected function newItemOut(e:ListEvent) : void

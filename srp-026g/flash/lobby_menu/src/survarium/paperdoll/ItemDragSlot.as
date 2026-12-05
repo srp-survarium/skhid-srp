@@ -52,6 +52,10 @@ package survarium.paperdoll
       
       public function set label(value:String) : void
       {
+         if(_label == value)
+         {
+            return;
+         }
          _label = value;
          invalidateState();
          invalidateData();
@@ -83,9 +87,21 @@ package survarium.paperdoll
 
       private var _keyText:TextField;
 
+      // The text the badge shows (null: none shown).
+      private var _keyLabel:String = null;
+
       public function set keyLabel(value:String) : void
       {
-         if(value == null || value == "")
+         if(value == "")
+         {
+            value = null;
+         }
+         if(value == this._keyLabel)
+         {
+            return;
+         }
+         this._keyLabel = value;
+         if(value == null)
          {
             if(this._keyBadge)
             {
@@ -327,8 +343,16 @@ package survarium.paperdoll
       // The slot draws its own copy: an icon has one parent, and the back slot draws the item's.
       private var _quickPreview:ItemData;
 
+      // The item the copy was made of: the same one again is the same picture.
+      private var _quickPreviewOf:ItemData;
+
       public function set quickPreview(item:ItemData) : void
       {
+         if(item == this._quickPreviewOf)
+         {
+            return;
+         }
+         this._quickPreviewOf = item;
          this._quickPreview = item != null ? item.clone() : null;
          invalidateData();
       }

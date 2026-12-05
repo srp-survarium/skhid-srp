@@ -11,6 +11,8 @@
 # from its slot used with the server's id at its buy's answer; held, renamed and dropped calls).
 # One item, one item's work: the items rebuilt when the exe hands the whole inventory again after a
 # modification's offer and choice (none for an unchanged one, the changed item alone otherwise).
+# A kit change draws what differs (docs/notes/lobby-view.md): the cells whose item differs, the tiles
+# of the items put on or taken off; nothing for the server's kit as the guess showed it.
 # Exits 0 when it says pass; prints its lines. A work dir given is kept (the harness, Ruffle's log).
 # Java and Flex from private/actionscript/tools.json (tools/actionscript/README.md), or SRP_AS_TOOLS.
 set -euo pipefail

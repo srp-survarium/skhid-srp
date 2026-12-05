@@ -14,6 +14,7 @@ package survarium.paperdoll
    import scaleform.clik.interfaces.IDataProvider;
    import scaleform.clik.interfaces.IListItemRenderer;
    import survarium.controls.ItemRendererQSlot;
+   import survarium.controls.PlayerInfo;
    import survarium.controls.PocketRules;
    import survarium.data.ItemData;
    import survarium.data.LocalizationData;
@@ -72,6 +73,16 @@ package survarium.paperdoll
       // The pockets of the kit shown when it is another player's (the information window,
       // showKitPockets); null for the player's own, whose quick slots read PlayerInfo.pockets as they draw.
       protected var _kitPockets:PocketRules;
+
+      // What each cell was drawn with: its item (the same object while the item shows the same,
+      // LocalPlayerProfile.createItem), whether it is open, and a pocket's rules (its units are
+      // drawn from them). A cell is drawn again only when one of them differs (lobby-view.md,
+      // "The frame budget").
+      private var _cellItems:Array = [];
+
+      private var _cellOpen:Array = [];
+
+      private var _cellPockets:Array = [];
       
       public function PaperDollBase()
       {
@@ -208,17 +219,20 @@ package survarium.paperdoll
       protected function labelQuickKeys() : void
       {
          var keys:Array = QuickOrder.keys(this._quickOrder,this._present);
-         var slot:IPaperDollSlot;
-         for each(slot in this._presentSlots)
-         {
-            slot.keyLabel = null;
-         }
+         // by place of _presentSlots: its key's text (none: no key reaches it)
+         var texts:Array = [];
          for(var k:int = 0; k < QuickOrder.KEYS; k++)
          {
             if(keys[k] >= 0)
             {
-               (this._presentSlots[keys[k]] as IPaperDollSlot).keyLabel = LocalizationData.getName(QUICK_KEYS[k]);
+               texts[keys[k]] = LocalizationData.getName(QUICK_KEYS[k]);
             }
+         }
+         for(var i:int = 0; i < ProfileSlot.QUICK_POSITIONS; i++)
+         {
+            var slot:IPaperDollSlot = this._slots[ProfileSlot.QUICK_1 + i];
+            var at:int = this._presentSlots.indexOf(slot);
+            slot.keyLabel = at >= 0 && texts[at] != undefined ? texts[at] : null;
          }
       }
 
@@ -296,9 +310,14 @@ package survarium.paperdoll
          var slot:IPaperDollSlot;
          var slotData:ItemData;
          var isAmmoSlot:Boolean;
+         var shown:ItemData;
+         var open:Boolean;
+         var pockets:String;
+         var rules:String;
          super.draw();
          if(isInvalid(InvalidationType.DATA))
          {
+            rules = (this._kitPockets != null ? this._kitPockets : PlayerInfo.pockets()).key;
             newslots = new Array();
             this.sortAmmo();
             newitems = this._dataProvider;
@@ -347,16 +366,21 @@ package survarium.paperdoll
                   }
                   slotData = newslots[i];
                   isAmmoSlot = slotData && slotData.superCategory == SuperCategory.AMMO;
-                  if(slotData && (isAmmoSlot && slotData.value != 0 || !isAmmoSlot))
+                  shown = slotData && (isAmmoSlot && slotData.value != 0 || !isAmmoSlot) ? slotData : null;
+                  open = shown != null ? shown.enabled : true;
+                  pockets = ProfileSlot.isPocket(i) ? rules : "";
+                  // The cell as it was drawn, and still so (a drop shows its item before the
+                  // request, a drag takes it out: the slot's data is then no longer the drawn one).
+                  if(i < this._cellItems.length && this._cellItems[i] == shown && slot.data == shown && this._cellOpen[i] == open
+                     && this._cellPockets[i] == pockets && !slot.isTemponary())
                   {
-                     slot.setData(slotData);
-                     slot.enabled = slotData.enabled;
+                     continue;
                   }
-                  else
-                  {
-                     slot.setData(null);
-                     slot.enabled = true;
-                  }
+                  this._cellItems[i] = shown;
+                  this._cellOpen[i] = open;
+                  this._cellPockets[i] = pockets;
+                  slot.setData(shown);
+                  slot.enabled = open;
                   slot.invalidateData();
                   slot.validateNow();
                }
@@ -383,14 +407,20 @@ package survarium.paperdoll
          this.closePicker();
          var i:int;
          var slot:IPaperDollSlot;
+         // Each place's label, and which shows the tank: set once below, so a place that is as it
+         // was is not drawn again.
+         var labels:Array = [];
+         var tankAt:int = -1;
          for(i = 0; i < ProfileSlot.QUICK_POSITIONS; i++)
          {
             slot = this._slots[ProfileSlot.QUICK_1 + i];
-            slot.quickPreview = null;
-            slot.keyLabel = null;
             slot.artifact = false;
-            slot.visible = slot.enabled = i < this._slotsN;
-            slot.label = LocalizationData.getName("filter_items");
+            slot.visible = i < this._slotsN;
+            if(slot.enabled != i < this._slotsN)
+            {
+               slot.enabled = i < this._slotsN;
+            }
+            labels[i] = LocalizationData.getName("filter_items");
             if(i >= this._slotsN && slot.data != null)
             {
                this.closeQuickSlot(slot);
@@ -425,8 +455,8 @@ package survarium.paperdoll
             slot.visible = true;
             if(tank && n == 0)
             {
-               slot.quickPreview = this._tank;
-               slot.label = "";
+               tankAt = i;
+               labels[i] = "";
                this._present.push(QuickOrder.TANK);
             }
             else
@@ -435,11 +465,17 @@ package survarium.paperdoll
                {
                   this._firstContainer = i;
                }
-               slot.label = LocalizationData.getName("pd_artifact");
+               labels[i] = LocalizationData.getName("pd_artifact");
                slot.artifact = true;
                this._present.push(QuickOrder.container(n - (tank ? 1 : 0)));
             }
             this._presentSlots.push(slot);
+         }
+         for(i = 0; i < ProfileSlot.QUICK_POSITIONS; i++)
+         {
+            slot = this._slots[ProfileSlot.QUICK_1 + i];
+            slot.quickPreview = i == tankAt ? this._tank : null;
+            slot.label = labels[i];
          }
          this.labelQuickKeys();
       }
