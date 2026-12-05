@@ -1,17 +1,17 @@
-//! The shared cache of built bot maps (`docs/notes/bot_map_cache.md`): built grids, sight trees and tactics by their names
-//! (which carry their keys), the bench's files, and the grids' job memo segments by their bytes' digest, kept in tiers that a
-//! build reads in order: this machine's folder first, then the shared store. A map is built once per real change, by whoever
-//! needs it first; every other machine fetches it.
+//! The shared cache of built bot maps (`docs/notes/bot_map_cache.md`): built grids and sight trees by their names (which carry
+//! their keys), and releases' files by their bytes, kept in tiers that a build reads in order: this machine's folder first,
+//! then the shared store (a folder on a host, over ssh). A map is built once per real change, by whoever needs it first; every
+//! other machine fetches it. Tactics are never shared (their key holds no digest of their code), the memo stays on each PC.
 //!
 //! - Nothing is ever overwritten: a tier stores a name only when it is free ([`Backend::put_new`]).
 //! - Nothing leaves the cache unchecked: a file's bytes must match its claim (sha256 and size, `<path>.sha256`), a built
-//!   file's header its name (kind, format version, key), a memo segment's frame its name (site, digest). The consumer's own
-//!   read (the map store, the memo) then checks it as it checks a file it wrote.
+//!   file's header its name (kind, format version, key), a release file's bytes the sha256 its name says. The consumer's own
+//!   read (the map store) then checks it as it checks a file it wrote.
 //! - A tier that fails (a store out of reach, a refused file) is reported and passed over: a cache never fails a build.
 
 #![forbid(unsafe_code)]
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -20,6 +20,7 @@ pub mod gc;
 pub mod local;
 pub mod release;
 pub mod s3;
+pub mod ssh;
 
 /// A tier's answer to a store: the name was free and now holds the file, or it was taken (and is left as it was).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,7 +38,7 @@ pub struct Listed {
     pub modified: u64,
 }
 
-/// Where a tier keeps its objects: by path (`built/grid-<key>.bin`, `memo/<world>/<segment>`), whole files only.
+/// Where a tier keeps its objects: by path (`built/grid-<key>.bin`, `release/<sha256>.bin`), whole files only.
 pub trait Backend: Send + Sync {
     /// The tier for a log line (never a secret).
     fn describe(&self) -> String;
@@ -47,10 +48,14 @@ pub trait Backend: Send + Sync {
     fn put_new(&self, path: &str, src: &Path) -> Result<Put, String>;
     /// The objects whose paths start with `prefix`.
     fn list(&self, prefix: &str) -> Result<Vec<Listed>, String>;
-    /// Removes `path` (none there is no error). Only eviction ([`gc`]) calls it.
+    /// Removes `path` (none there is no error). Only eviction ([`gc`]) and a refused own copy call it.
     fn delete(&self, path: &str) -> Result<(), String>;
-    /// Records a use of `path` where the tier can (a local folder: its time); others do nothing.
-    fn touch(&self, _path: &str) {}
+    /// Removes every path, in order ([`Self::delete`] each; a remote tier does it in one call).
+    fn delete_all(&self, paths: &[String]) -> Result<(), String> {
+        paths.iter().try_for_each(|p| self.delete(p))
+    }
+    /// Records a use of `paths` where the tier can (a folder: their times); others do nothing.
+    fn touch(&self, _paths: &[String]) {}
 }
 
 /// Whose a tier is: this machine's own (always written: fetched files are copied into it, built ones stored), or shared with
@@ -66,11 +71,15 @@ pub struct Tier {
     pub role: Role,
 }
 
-/// The tiers, in the order they are read: `dir:<folder>` (this machine's), `share:<folder>` (a shared folder),
-/// `s3:<endpoint>/<bucket>` (an S3-compatible store), comma separated.
+/// The tiers, in the order they are read, comma separated: `dir:<folder>` (this machine's), `ssh[:<host>:<folder>]` (a folder
+/// on a host, over ssh; default [`ssh::DEFAULT_HOST`] and [`ssh::DEFAULT_ROOT`]), `share:<folder>` (a shared folder),
+/// `s3:<endpoint>/<bucket>` (an S3-compatible store). `on` is the usual setting: [`DEFAULT_OWN`] under the home folder, then
+/// the default ssh store.
 pub const CACHE_ENV: &str = "SRP_MAP_CACHE";
-/// `on`: built files and memo segments are stored in the shared tiers too (a trusted builder's).
+/// `on`: built files are stored in the shared tiers too (a trusted builder's).
 pub const PUSH_ENV: &str = "SRP_MAP_CACHE_PUSH";
+/// This machine's folder `SRP_MAP_CACHE=on` names, under `$HOME`.
+pub const DEFAULT_OWN: &str = ".cache/srp-map-cache";
 /// The name claims and use lists give the machine (default: its host name).
 pub const WRITER_ENV: &str = "SRP_MAP_CACHE_WRITER";
 
@@ -92,17 +101,6 @@ pub enum Stored {
     Conflict(Claim),
     /// The tier failed.
     Failed(String),
-}
-
-/// What a memo sync moved.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct MemoSync {
-    /// Segments the local memo folder held (checked).
-    pub local: usize,
-    /// Segments fetched into it, or stored in other tiers.
-    pub moved: usize,
-    /// Bytes moved.
-    pub bytes: u64,
 }
 
 /// The claim beside a stored file (`<path>.sha256`): the sha256 of its bytes and their count, then `key=value` lines that say
@@ -178,15 +176,18 @@ pub fn check_path(path: &str) -> Result<(), String> {
     if fine { Ok(()) } else { Err(format!("{path:?}: not a cache path")) }
 }
 
-/// What a cached object is, from its path: what its bytes must show.
+/// What a cached object is, from its path: what its bytes must show. The only paths a tier takes: anything else (a tactics
+/// file, a memo segment, a folder of its own) is refused before it is stored or read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Kind {
-    /// A built file (`built/` or `bench/`): its header's magic and key.
+    /// A built grid or sight tree (`built/grid-<key>.bin`, `built/sight-<key>.bin`): its header's magic and key.
     Built { magic: &'static [u8; 8], key: u64 },
-    /// A memo segment (`memo/<world>/<site>.c<digest>.seg`): its site and the first 32 hex digits of its bytes' sha256.
-    Segment { world: String, site: String, digest: String },
-    /// Anything else (a use list): no check of its bytes beyond its claim.
-    Other,
+    /// A release's file by its bytes (`release/<sha256>.bin`, [`release`]): any built file, tactics too.
+    Release { sha256: String },
+    /// A release's list (`release/lists/<stamp>-<16 hex of its sha256>.tsv`, [`release`]): its `mapdata/built/` rows.
+    ReleaseList { sha16: String },
+    /// A use list (`uses/<date>/<name>.tsv`): no check of its bytes beyond its claim.
+    Uses,
 }
 
 impl Kind {
@@ -194,66 +195,66 @@ impl Kind {
         check_path(path)?;
         let (folder, name) = path.split_once('/').ok_or_else(|| format!("{path}: no folder"))?;
         match folder {
-            "built" | "bench" => {
+            "built" => {
                 let stem = name.strip_suffix(".bin").ok_or_else(|| format!("{path}: not a .bin"))?;
-                let magic = if stem.starts_with("grid-") || stem.starts_with("bench-grid-") {
-                    mapdata::built::GRID_MAGIC
-                } else if stem.starts_with("sight-") || stem.starts_with("bench-sight-") {
-                    mapdata::built::SIGHT_MAGIC
-                } else if stem.starts_with("tactics-") {
-                    mapdata::built::TACTICS_MAGIC
+                let (magic, key) = if let Some(key) = stem.strip_prefix("grid-") {
+                    (mapdata::built::GRID_MAGIC, key)
+                } else if let Some(key) = stem.strip_prefix("sight-") {
+                    (mapdata::built::SIGHT_MAGIC, key)
                 } else {
-                    return Err(format!("{path}: not a grid, sight tree or tactics file"));
+                    return Err(format!("{path}: not a grid or sight tree (tactics are not shared)"));
                 };
-                let key = stem
-                    .rsplit('-')
-                    .next()
-                    .filter(|k| k.len() == 16)
+                let key = Some(key)
+                    .filter(|k| k.len() == 16 && k.bytes().all(|b| b.is_ascii_hexdigit()))
                     .and_then(|k| u64::from_str_radix(k, 16).ok())
-                    .ok_or_else(|| format!("{path}: no 16-digit key at the end of its name"))?;
+                    .ok_or_else(|| format!("{path}: no 16-digit key after its kind"))?;
                 Ok(Kind::Built { magic, key })
             }
-            "memo" => {
-                let (world, name) = name.split_once('/').ok_or_else(|| format!("{path}: no world folder"))?;
-                let (site, digest) = segment_name_parts(name).ok_or_else(|| format!("{path}: not <site>.c<digest>.seg"))?;
-                Ok(Kind::Segment { world: world.to_owned(), site: site.to_owned(), digest: digest.to_owned() })
+            "release" => {
+                if let Some(list) = name.strip_prefix("lists/") {
+                    let sha16 = list
+                        .strip_suffix(".tsv")
+                        .and_then(|stem| stem.rsplit_once('-'))
+                        .map(|(_, sha16)| sha16)
+                        .filter(|s| is_hex(s, 16))
+                        .ok_or_else(|| format!("{path}: not release/lists/<stamp>-<16 hex>.tsv"))?;
+                    return Ok(Kind::ReleaseList { sha16: sha16.to_owned() });
+                }
+                let sha256 = name.strip_suffix(".bin").filter(|s| is_hex(s, 64)).ok_or_else(|| format!("{path}: not release/<sha256>.bin"))?;
+                Ok(Kind::Release { sha256: sha256.to_owned() })
             }
-            _ => Ok(Kind::Other),
+            "uses" if name.ends_with(".tsv") => Ok(Kind::Uses),
+            _ => Err(format!("{path}: not a path the cache keeps (built/, release/, uses/)")),
         }
     }
 
-    /// Whether `file` holds what the path says (beyond its claim): a built file's header, a segment's frame and digest.
+    /// Whether `file` holds what the path says (beyond its claim): a built file's header, a release file's bytes, a list's rows.
     pub fn check(&self, file: &Path) -> Result<(), String> {
         match self {
             Kind::Built { magic, key } => check_built_header(file, magic, *key),
-            Kind::Segment { site, digest, .. } => {
-                let found = check_segment(file)?;
-                if found != *site {
-                    return Err(format!("a segment of site {found}, named {site}"));
+            Kind::Release { sha256 } => {
+                let (found, _) = sha256_file(file)?;
+                if found != *sha256 { Err(format!("bytes of sha256 {found}, named {sha256}")) } else { Ok(()) }
+            }
+            Kind::ReleaseList { sha16 } => {
+                let (found, _) = sha256_file(file)?;
+                if found[..16] != **sha16 {
+                    return Err(format!("a list of sha256 {found}, named {sha16}"));
                 }
-                let (sha, _) = sha256_file(file)?;
-                if sha[..32] != **digest {
-                    return Err(format!("bytes of digest {}, named {digest}", &sha[..32]));
+                let text = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
+                if release::release_files(&text)?.is_empty() {
+                    return Err("a release list with no mapdata/built/ rows".into());
                 }
                 Ok(())
             }
-            Kind::Other => Ok(()),
+            Kind::Uses => Ok(()),
         }
     }
 }
 
-/// `<site>.c<32 hex>.seg` -> (site, digest).
-fn segment_name_parts(name: &str) -> Option<(&str, &str)> {
-    let stem = name.strip_suffix(".seg")?;
-    let (site, digest) = stem.rsplit_once(".c")?;
-    (!site.is_empty() && digest.len() == 32 && digest.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()))
-        .then_some((site, digest))
-}
-
-/// The cache's name of a memo segment: its site and the first 32 hex digits of its bytes' sha256. The memo reads every
-/// `<site>.*.seg` of its folder, so a segment fetched under this name is read as one it wrote.
-pub fn segment_name(site: &str, sha256: &str) -> String {
-    format!("{site}.c{}.seg", &sha256[..32])
+/// `text` is `digits` lower-case hex digits.
+fn is_hex(text: &str, digits: usize) -> bool {
+    text.len() == digits && text.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 /// A built file's header (`mapdata::built`): the magic, the format version, the key.
@@ -274,55 +275,6 @@ pub fn check_built_header(file: &Path, magic: &[u8; 8], key: u64) -> Result<(), 
     Ok(())
 }
 
-/// A memo segment's frame, as the memo reads it (`mapdata::grid::memo`): the magic, the version, every record, the end mark,
-/// the count and the digest of the records. Its site.
-pub fn check_segment(file: &Path) -> Result<String, String> {
-    let bytes = std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
-    let mut at = 0usize;
-    let mut take = |n: usize| -> Result<&[u8], String> {
-        let piece = bytes.get(at..at + n).ok_or("the segment ends early")?;
-        at += n;
-        Ok(piece)
-    };
-    let u32_of = |b: &[u8]| u32::from_le_bytes(b.try_into().expect("4 bytes"));
-    if take(8)? != b"SRPMEMO\0" {
-        return Err("not a memo segment".into());
-    }
-    let version = u32_of(take(4)?);
-    if version != mapdata::grid::memo::VERSION {
-        return Err(format!("segment version {version}, not {}", mapdata::grid::memo::VERSION));
-    }
-    let len = u32_of(take(4)?) as usize;
-    let site = String::from_utf8(take(len)?.to_vec()).map_err(|_| "a site name that is no text")?;
-    take(4)?; // the result's tag: the memo's to check.
-    let mut digest = mapdata::digest::Digest128::default();
-    let mut count = 0u64;
-    loop {
-        match take(1)? {
-            [1] => {}
-            [0] => break,
-            _ => return Err("no record or end mark where one is".into()),
-        }
-        let key = u128::from_le_bytes(take(16)?.try_into().expect("16 bytes"));
-        let n = u32_of(take(4)?) as usize;
-        digest.u128(key);
-        digest.str(take(n)?);
-        count += 1;
-    }
-    if take(4)? != b"END\0" {
-        return Err("no end mark".into());
-    }
-    let stored_count = u64::from_le_bytes(take(8)?.try_into().expect("8 bytes"));
-    let stored = u128::from_le_bytes(take(16)?.try_into().expect("16 bytes"));
-    if stored_count != count || stored != digest.finish() {
-        return Err("its end does not check".into());
-    }
-    if at != bytes.len() {
-        return Err("bytes after its end".into());
-    }
-    Ok(site)
-}
-
 /// A file name of its own beside `near` (`<dir>/.<what>-<pid>-<nanos>-<name>`), for a whole file renamed in later.
 fn own_name(dir: &Path, what: &str, name: &str) -> PathBuf {
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
@@ -338,6 +290,13 @@ pub fn now_s() -> u64 {
 pub fn date_of(seconds: u64) -> String {
     let (y, m, d) = civil_from_days((seconds / 86_400) as i64);
     format!("{y:04}-{m:02}-{d:02}")
+}
+
+/// `yyyymmddThhmmssZ` of Unix seconds (UTC): names that sort by time.
+pub fn stamp_of(seconds: u64) -> String {
+    let (y, m, d) = civil_from_days((seconds / 86_400) as i64);
+    let s = seconds % 86_400;
+    format!("{y:04}{m:02}{d:02}T{:02}{:02}{:02}Z", s / 3600, s / 60 % 60, s % 60)
 }
 
 /// Days since 1970-01-01 -> (year, month, day): Howard Hinnant's `civil_from_days`.
@@ -385,16 +344,26 @@ impl MapCache {
     /// is unset or empty.
     pub fn from_vars(var: impl Fn(&str) -> Option<String>) -> Result<Option<Self>, String> {
         let Some(spec) = var(CACHE_ENV).filter(|s| !s.trim().is_empty()) else { return Ok(None) };
+        let spec = if spec.trim() == "on" {
+            let home = var("HOME").filter(|h| !h.is_empty()).ok_or_else(|| format!("{CACHE_ENV}=on: no HOME for {DEFAULT_OWN}"))?;
+            format!("dir:{}/{DEFAULT_OWN},ssh", home.trim_end_matches('/'))
+        } else {
+            spec
+        };
         let mut tiers = Vec::new();
         for part in spec.split(',').map(str::trim).filter(|p| !p.is_empty()) {
             let tier = if let Some(dir) = part.strip_prefix("dir:") {
                 Tier { backend: Box::new(local::Dir::new(dir.into())), role: Role::Own }
+            } else if part == "ssh" || part.starts_with("ssh:") {
+                Tier { backend: Box::new(ssh::Ssh::from_vars(part.strip_prefix("ssh:").unwrap_or(""), &var)?), role: Role::Shared }
             } else if let Some(dir) = part.strip_prefix("share:") {
                 Tier { backend: Box::new(local::Dir::new(dir.into())), role: Role::Shared }
             } else if let Some(url) = part.strip_prefix("s3:") {
                 Tier { backend: Box::new(s3::S3::from_vars(url, &var)?), role: Role::Shared }
             } else {
-                return Err(format!("{CACHE_ENV}: {part:?} is not dir:<folder>, share:<folder> or s3:<endpoint>/<bucket>"));
+                return Err(format!(
+                    "{CACHE_ENV}: {part:?} is not on, dir:<folder>, ssh[:<host>:<folder>], share:<folder> or s3:<endpoint>/<bucket>"
+                ));
             };
             tiers.push(tier);
         }
@@ -434,7 +403,7 @@ impl MapCache {
         self.uses.lock().unwrap_or_else(|p| p.into_inner()).insert(path.to_owned());
     }
 
-    /// The claimed file `path` (`built/<name>`, `bench/<name>`) from the first tier that has it whole and checked, written to
+    /// The claimed file `path` (`built/<name>`, `release/<sha256>.bin`) from the first tier that has it whole and checked, written to
     /// `dest` (a name of its own beside it, renamed in) and copied into the earlier tiers this machine writes.
     pub fn fetch(&self, path: &str, dest: &Path) -> Result<Fetched, String> {
         self.fetch_with(path, dest, &[])
@@ -493,8 +462,7 @@ impl MapCache {
             };
             match found {
                 Ok(Some(claim)) => {
-                    tier.backend.touch(path);
-                    tier.backend.touch(&format!("{path}.sha256"));
+                    tier.backend.touch(&[path.to_owned(), format!("{path}.sha256")]);
                     for earlier in self.tiers[..index].iter().filter(|t| self.writes(t)) {
                         if let Stored::Conflict(_) | Stored::Failed(_) = self.store_in(earlier, path, &part, &claim) {
                             eprintln!("map cache: {path} not copied into {}", earlier.backend.describe());
@@ -536,9 +504,7 @@ impl MapCache {
     /// made). The file must be what its path says ([`Kind::check`]). Each tier's outcome.
     pub fn store(&self, path: &str, src: &Path, notes: &[(&str, &str)]) -> Result<Vec<Stored>, String> {
         Kind::of(path)?.check(src).map_err(|why| format!("{path}: {} is not stored: {why}", src.display()))?;
-        let mut all = vec![("writer".to_owned(), self.writer.clone()), ("time".to_owned(), now_s().to_string())];
-        all.extend(notes.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())));
-        let claim = Claim::of_file(src, all)?;
+        let claim = self.claim(src, notes)?;
         let outcomes: Vec<Stored> =
             self.tiers.iter().filter(|t| self.writes(t)).map(|t| self.store_in(t, path, src, &claim)).collect();
         for (tier, outcome) in self.tiers.iter().filter(|t| self.writes(t)).zip(&outcomes) {
@@ -559,6 +525,13 @@ impl MapCache {
         }
         self.used(path);
         Ok(outcomes)
+    }
+
+    /// The claim of `src` this machine stores: its bytes, the writer, the time and `notes`.
+    fn claim(&self, src: &Path, notes: &[(&str, &str)]) -> Result<Claim, String> {
+        let mut all = vec![("writer".to_owned(), self.writer.clone()), ("time".to_owned(), now_s().to_string())];
+        all.extend(notes.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())));
+        Claim::of_file(src, all)
     }
 
     /// The claim first (a name a second writer of other bytes finds taken), then the file.
@@ -586,95 +559,6 @@ impl MapCache {
         result.unwrap_or_else(Stored::Failed)
     }
 
-    /// Into the memo folder `dir` of the world `world` (`short(World::memo_global)`), every segment of `memo/<world>/` it does
-    /// not hold, checked (frame and digest), from every tier, copied into the earlier tiers this machine writes.
-    pub fn pull_memo(&self, world: &str, dir: &Path) -> Result<MemoSync, String> {
-        check_path(world)?;
-        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-        let mut have = local_segments(dir)?;
-        let mut sync = MemoSync { local: have.len(), ..MemoSync::default() };
-        let prefix = format!("memo/{world}/");
-        for (index, tier) in self.tiers.iter().enumerate() {
-            let listed = match tier.backend.list(&prefix) {
-                Ok(listed) => listed,
-                Err(why) => {
-                    eprintln!("map cache: {prefix} not listed in {}: {why}", tier.backend.describe());
-                    continue;
-                }
-            };
-            for object in listed {
-                // A segment of this world's folder, not of a folder below it or of another prefix.
-                let Some(name) = object.path.strip_prefix(&prefix).filter(|n| !n.contains('/')).map(str::to_owned) else {
-                    continue;
-                };
-                if have.contains_key(&name) || segment_name_parts(&name).is_none() {
-                    continue;
-                }
-                let part = own_name(dir, "fetch", &name);
-                let fetched = (|| -> Result<bool, String> {
-                    if !tier.backend.get(&object.path, &part)? {
-                        return Ok(false);
-                    }
-                    Kind::of(&object.path)?.check(&part)?;
-                    Ok(true)
-                })();
-                match fetched {
-                    Ok(true) => {
-                        for earlier in self.tiers[..index].iter().filter(|t| self.writes(t)) {
-                            if let Err(why) = earlier.backend.put_new(&object.path, &part) {
-                                eprintln!("map cache: {} not copied into {}: {why}", object.path, earlier.backend.describe());
-                            }
-                        }
-                        let target = dir.join(&name);
-                        match std::fs::rename(&part, &target) {
-                            Ok(()) => {
-                                sync.moved += 1;
-                                sync.bytes += object.size;
-                                have.insert(name, target);
-                            }
-                            Err(e) => eprintln!("map cache: {}: {e}", target.display()),
-                        }
-                    }
-                    Ok(false) => {}
-                    Err(why) => eprintln!("map cache: {} in {} refused: {why}", object.path, tier.backend.describe()),
-                }
-                let _ = std::fs::remove_file(&part);
-            }
-        }
-        self.used(&prefix);
-        Ok(sync)
-    }
-
-    /// Every segment of the memo folder `dir` (world `world`) that a tier this machine writes lacks, stored there under its
-    /// digest's name ([`segment_name`]). The folder is left as it is.
-    pub fn push_memo(&self, world: &str, dir: &Path) -> Result<MemoSync, String> {
-        check_path(world)?;
-        let have = local_segments(dir)?;
-        let mut sync = MemoSync { local: have.len(), ..MemoSync::default() };
-        let prefix = format!("memo/{world}/");
-        for tier in self.tiers.iter().filter(|t| self.writes(t)) {
-            let there: BTreeSet<String> = match tier.backend.list(&prefix) {
-                Ok(listed) => listed.into_iter().filter_map(|l| l.path.strip_prefix(&prefix).map(str::to_owned)).collect(),
-                Err(why) => {
-                    eprintln!("map cache: {prefix} not listed in {}: {why}", tier.backend.describe());
-                    continue;
-                }
-            };
-            for (name, file) in have.iter().filter(|(name, _)| !there.contains(*name)) {
-                match tier.backend.put_new(&format!("{prefix}{name}"), file) {
-                    Ok(Put::Stored) => {
-                        sync.moved += 1;
-                        sync.bytes += std::fs::metadata(file).map_or(0, |m| m.len());
-                    }
-                    Ok(Put::Taken) => {}
-                    Err(why) => eprintln!("map cache: {prefix}{name} not stored in {}: {why}", tier.backend.describe()),
-                }
-            }
-        }
-        self.used(&prefix);
-        Ok(sync)
-    }
-
     /// Stores what this run fetched and stored (`uses/<date>/<writer>-<stamp>.tsv`, a path a line) in every tier this machine
     /// writes, for eviction by last use ([`gc`]), and starts a new list. Nothing to say: nothing stored.
     pub fn record_uses(&self) -> Result<(), String> {
@@ -696,36 +580,6 @@ impl MapCache {
         let _ = std::fs::remove_file(&file);
         Ok(())
     }
-}
-
-/// The checked segments of a memo folder, by their cache names ([`segment_name`]): a segment the memo wrote
-/// (`<site>.<stamp>.seg`) and one fetched are both there by their bytes. One that does not check is left out.
-pub fn local_segments(dir: &Path) -> Result<HashMap<String, PathBuf>, String> {
-    let mut out = HashMap::new();
-    let entries = match std::fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(out),
-        Err(e) => return Err(format!("{}: {e}", dir.display())),
-    };
-    let mut files: Vec<PathBuf> = entries
-        .filter_map(|e| e.ok())
-        .filter(|e| {
-            let name = e.file_name().to_string_lossy().into_owned();
-            name.ends_with(".seg") && !name.starts_with('.')
-        })
-        .map(|e| e.path())
-        .collect();
-    files.sort();
-    for file in files {
-        let checked = check_segment(&file).and_then(|site| Ok((site, sha256_file(&file)?.0)));
-        match checked {
-            Ok((site, sha256)) => {
-                out.entry(segment_name(&site, &sha256)).or_insert(file);
-            }
-            Err(why) => eprintln!("map cache: {} left out: {why}", file.display()),
-        }
-    }
-    Ok(out)
 }
 
 fn host_name() -> String {

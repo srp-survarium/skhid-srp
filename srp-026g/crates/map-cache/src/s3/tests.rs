@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use sha2::Digest;
 
 use super::*;
-use crate::tests::{built_file, segment_bytes, temp_dir};
+use crate::tests::{built_file, temp_dir};
 use crate::{Fetched, MapCache, Role, Stored, Tier};
 
 const ID: &str = "test-key-id";
@@ -241,7 +241,7 @@ fn objects_go_in_once_come_out_whole_and_list_in_pages() {
     std::fs::write(&b, b"second").unwrap();
     assert_eq!(store.put_new("built/x.bin", &a).unwrap(), Put::Stored);
     assert_eq!(store.put_new("built/x.bin", &b).unwrap(), Put::Taken);
-    for (i, name) in ["memo/w/1.seg", "memo/w/2.seg", "memo/w/3.seg", "memo/v/1.seg"].iter().enumerate() {
+    for (i, name) in ["release/w/1.bin", "release/w/2.bin", "release/w/3.bin", "release/v/1.bin"].iter().enumerate() {
         std::fs::write(&a, vec![b'x'; i + 1]).unwrap();
         assert_eq!(store.put_new(name, &a).unwrap(), Put::Stored);
     }
@@ -250,13 +250,13 @@ fn objects_go_in_once_come_out_whole_and_list_in_pages() {
     assert_eq!(std::fs::read(&out).unwrap(), b"first");
     assert!(!store.get("built/none.bin", &out).unwrap());
     assert!(!out.exists());
-    let listed = store.list("memo/w/").unwrap();
-    assert_eq!(listed.iter().map(|l| (l.path.as_str(), l.size)).collect::<Vec<_>>(), [("memo/w/1.seg", 1), ("memo/w/2.seg", 2), ("memo/w/3.seg", 3)]);
+    let listed = store.list("release/w/").unwrap();
+    assert_eq!(listed.iter().map(|l| (l.path.as_str(), l.size)).collect::<Vec<_>>(), [("release/w/1.bin", 1), ("release/w/2.bin", 2), ("release/w/3.bin", 3)]);
     assert_eq!(listed[0].modified, parse_time("2026-12-05T18:30:15Z").unwrap());
     assert_eq!(store.list("").unwrap().len(), 5);
-    store.delete("memo/w/1.seg").unwrap();
-    store.delete("memo/w/1.seg").unwrap();
-    assert_eq!(store.list("memo/w/").unwrap().len(), 2);
+    store.delete("release/w/1.bin").unwrap();
+    store.delete("release/w/1.bin").unwrap();
+    assert_eq!(store.list("release/w/").unwrap().len(), 2);
     let state = state.lock().unwrap();
     assert!(state.refused.is_empty(), "{:#?}", state.refused);
     assert!(state.heads.iter().all(|h| !h.contains(SECRET)), "the secret went out");
@@ -308,17 +308,12 @@ fn a_build_stores_through_the_store_and_another_machine_fetches_from_it() {
     let path = "built/grid-0000000000000007.bin";
     let builder = tier("builder", true);
     assert_eq!(builder.store(path, &grid, &[("made", "full")]).unwrap(), vec![Stored::New, Stored::New]);
-    let memo = work.join("memo-builder");
-    std::fs::create_dir_all(&memo).unwrap();
-    std::fs::write(memo.join("rims.1-1.seg"), segment_bytes("rims", &[(9, b"r")])).unwrap();
-    assert_eq!(builder.push_memo("0011223344556677", &memo).unwrap().moved, 2);
     builder.record_uses().unwrap();
 
     let dev = tier("dev", false);
     let dest = work.join("built/grid-0000000000000007.bin");
     assert_eq!(dev.fetch(path, &dest).unwrap(), Fetched::Hit { tier: 1 });
     assert_eq!(std::fs::read(&dest).unwrap(), std::fs::read(&grid).unwrap());
-    assert_eq!(dev.pull_memo("0011223344556677", &work.join("memo-dev")).unwrap().moved, 1);
     // The developer's run wrote nothing to the store.
     let objects = state.lock().unwrap().objects.len();
     dev.record_uses().unwrap();
@@ -337,5 +332,5 @@ fn listings_and_times_parse() {
     assert_eq!(objects, [Listed { path: "a/b".into(), size: 5, modified: 1_796_428_801 }]);
     assert_eq!(next.as_deref(), Some("tok"));
     assert!(parse_listing("<IsTruncated>true</IsTruncated>").is_err());
-    assert_eq!(encode("memo/w x"), "memo%2Fw%20x");
+    assert_eq!(encode("built/w x"), "built%2Fw%20x");
 }

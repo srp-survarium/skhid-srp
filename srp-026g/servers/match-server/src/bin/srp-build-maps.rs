@@ -18,7 +18,8 @@
 //! anything a restart would build again fails the run (exit 1), as does a map whose build takes longer than
 //! `SRP_BUILD_MAPS_LIMIT_S` (default 3 h). The built dir must be empty or absent, so every file in it is this build's.
 //!
-//! [shared map cache] With `SRP_MAP_CACHE` set (`docs/notes/bot_map_cache.md`), every file the maps need is fetched from the
+//! [shared map cache] With `SRP_MAP_CACHE` set (`docs/notes/bot_map_cache.md`; `on`: this PC's folder, then the shared
+//! folder on the 0.26g host over ssh), every grid and sight tree the maps need is fetched from the
 //! cache's tiers first, checked (its claim's sha256, its header's kind and key), and only the files no tier has are built; the
 //! restart's read-back then checks them all as before. The files built here are stored in this machine's tiers, and in the
 //! shared ones with `SRP_MAP_CACHE_PUSH=on`. One line a file: `cache TAB <file> TAB fetched from tier <n> | stored | NOT stored`.

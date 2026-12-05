@@ -1,17 +1,20 @@
 //! The shared cache of built bot maps from the command line (`docs/notes/bot_map_cache.md`). The tiers are `SRP_MAP_CACHE`'s
-//! (`dir:<folder>`, `share:<folder>`, `s3:<endpoint>/<bucket>`, comma separated, read in order).
+//! (`on`, or `dir:<folder>`, `ssh[:<host>:<folder>]`, `share:<folder>`, `s3:<endpoint>/<bucket>`, comma separated, read in
+//! order).
 //!
 //! ```text
 //! srp-map-cache put-release <bot-data.tsv> <folder>      the release PC: every mapdata/built/ file the list names, from
-//!                                                         <folder>/mapdata/built/, stored by its bytes (release/<sha256>.bin)
+//!                                                         <folder>/mapdata/built/, stored by its bytes (release/<sha256>.bin),
+//!                                                         and the list (release/lists/)
 //! srp-map-cache fetch-release <bot-data.tsv> <folder>    whoever deploys: every mapdata/built/ file the list names, into
 //!                                                         <folder>/mapdata/built/, each taken only with the list's sha256 and size
-//! srp-map-cache get <path> <file>                         one claimed file (built/<name>, bench/<name>), checked
+//! srp-map-cache get <path> <file>                         one claimed file (built/<name>, release/<sha256>.bin), checked
 //! srp-map-cache put <path> <file> [<key>=<value> ...]     one file, with notes in its claim (SRP_MAP_CACHE_PUSH=on for shared tiers)
 //! srp-map-cache ls [<prefix>] [--tier <n>]                a tier's objects (default the last)
-//! srp-map-cache check [<prefix>] [--tier <n>]             fetches and checks every entry of a tier (claims, headers, segments)
-//! srp-map-cache gc [--tier <n>] [--keep-release <bot-data.tsv>]... [--max-age-days 30] [--budget-gb 40] [--delete]
-//!                                                         the eviction plan by last use; --delete carries it out
+//! srp-map-cache check [<prefix>] [--tier <n>]             fetches and checks every entry of a tier (claims, headers, bytes)
+//! srp-map-cache gc [--tier <n>] [--keep-releases 2] [--keep-release <bot-data.tsv>]... [--budget-gb 10]
+//!                  [--max-age-days <d>] [--delete]       the eviction plan: the newest releases' files, then by last use
+//!                                                         within the budget; --delete carries it out
 //! srp-map-cache probe [--tier <n>]                        a new tier's first check (a write key's): stores a probe object,
 //!                                                         stores it again (must be refused: taken), reads it back, deletes it
 //! ```
@@ -40,8 +43,8 @@ fn main() -> ExitCode {
 
 fn usage() -> String {
     "usage: srp-map-cache fetch-release|put-release <bot-data.tsv> <folder> | get <path> <file> | put <path> <file> [<key>=<value> ...] | \
-     ls [<prefix>] [--tier <n>] | check [<prefix>] [--tier <n>] | gc [--tier <n>] [--keep-release <bot-data.tsv>]... \
-     [--max-age-days <d>] [--budget-gb <g>] [--delete] | probe [--tier <n>]"
+     ls [<prefix>] [--tier <n>] | check [<prefix>] [--tier <n>] | gc [--tier <n>] [--keep-releases <n>] \
+     [--keep-release <bot-data.tsv>]... [--budget-gb <g>] [--max-age-days <d>] [--delete] | probe [--tier <n>]"
         .to_owned()
 }
 
@@ -158,6 +161,13 @@ fn release_command(cache: &MapCache, list: &Path, folder: &Path, put: bool) -> R
     let text = std::fs::read_to_string(list).map_err(|e| format!("{}: {e}", list.display()))?;
     let rows = release::release_files(&text).map_err(|why| format!("{}: {why}", list.display()))?;
     let report = if put { cache.put_release(&rows, folder) } else { cache.fetch_release(&rows, folder) };
+    if put && report.missing.is_empty() {
+        let outcomes = cache.put_release_list(&text)?;
+        println!("the list: {outcomes:?}");
+        if outcomes.iter().any(|o| !matches!(o, Stored::New | Stored::Had)) {
+            return Err(format!("{}: the list is not stored in every tier", list.display()));
+        }
+    }
     println!(
         "{} of {} files {} ({} MB), {} already there; {}",
         report.moved,
@@ -175,7 +185,7 @@ fn release_command(cache: &MapCache, list: &Path, folder: &Path, put: bool) -> R
     }
 }
 
-/// Fetches every claimed file and memo segment of tier `tier` under `prefix` into a scratch folder and checks it.
+/// Fetches every claimed file of tier `tier` under `prefix` into a scratch folder and checks it.
 fn check(cache: &MapCache, tier: usize, prefix: &str) -> Result<(), String> {
     let backend = &cache.tiers()[tier].backend;
     let listed = backend.list(prefix)?;
@@ -194,7 +204,7 @@ fn check(cache: &MapCache, tier: usize, prefix: &str) -> Result<(), String> {
                 if !backend.get(path, &file)? {
                     return Err("listed, but not there".into());
                 }
-                if matches!(kind, Kind::Built { .. }) {
+                if kind != Kind::Uses {
                     let claim_file = scratch.join("claim");
                     if !backend.get(&format!("{path}.sha256"), &claim_file)? {
                         return Err("no claim".into());
@@ -225,7 +235,8 @@ fn check(cache: &MapCache, tier: usize, prefix: &str) -> Result<(), String> {
 
 fn gc_command(cache: &MapCache, args: &[String]) -> Result<(), String> {
     let (tier, rest) = tier_arg(cache, args)?;
-    let (mut protected, mut max_age_days, mut budget_gb, mut delete) = (BTreeSet::new(), 30u64, 40u64, false);
+    let (mut protected, mut keep_releases, mut max_age_days, mut budget_gb, mut delete) =
+        (BTreeSet::new(), gc::KEEP_RELEASES, None, gc::BUDGET_GB, false);
     let mut it = rest.iter();
     while let Some(arg) = it.next() {
         match arg.as_str() {
@@ -234,13 +245,17 @@ fn gc_command(cache: &MapCache, args: &[String]) -> Result<(), String> {
                 let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
                 protected.extend(gc::release_units(&text).map_err(|why| format!("{file}: {why}"))?);
             }
-            "--max-age-days" => max_age_days = it.next().and_then(|d| d.parse().ok()).ok_or("--max-age-days <days>")?,
+            "--keep-releases" => keep_releases = it.next().and_then(|n| n.parse().ok()).ok_or("--keep-releases <count>")?,
+            "--max-age-days" => max_age_days = Some(it.next().and_then(|d| d.parse::<u64>().ok()).ok_or("--max-age-days <days>")?),
             "--budget-gb" => budget_gb = it.next().and_then(|g| g.parse().ok()).ok_or("--budget-gb <GB>")?,
             "--delete" => delete = true,
             _ => return Err(usage()),
         }
     }
     let backend = &cache.tiers()[tier].backend;
+    let newest = gc::newest_release_units(backend.as_ref(), keep_releases)?;
+    println!("the {keep_releases} newest releases keep {} files and lists", newest.len());
+    protected.extend(newest);
     let listed = backend.list("")?;
     let scratch = std::env::temp_dir().join(format!("srp-map-cache-gc-{}", std::process::id()));
     let mut uses = Vec::new();
@@ -251,7 +266,8 @@ fn gc_command(cache: &MapCache, args: &[String]) -> Result<(), String> {
         }
     }
     let _ = std::fs::remove_file(&scratch);
-    let plan = gc::plan(&listed, &uses, &protected, map_cache::now_s(), max_age_days * 86_400, budget_gb << 30);
+    let max_age = max_age_days.map_or(u64::MAX, |d| d * 86_400);
+    let plan = gc::plan(&listed, &uses, &protected, map_cache::now_s(), max_age, budget_gb << 30);
     for unit in &plan.drop {
         println!("drop\t{}\t{}\t{}", unit.name, unit.bytes, map_cache::date_of(unit.last_use));
     }
@@ -266,14 +282,11 @@ fn gc_command(cache: &MapCache, args: &[String]) -> Result<(), String> {
         if delete { "" } else { " (a plan: --delete carries it out)" }
     );
     if delete {
-        for unit in &plan.drop {
-            // The file before its claim: a reader in between finds a claim with no file, which is a miss.
-            let mut paths = unit.paths.clone();
-            paths.sort_by_key(|p| p.ends_with(".sha256"));
-            for path in &paths {
-                backend.delete(path)?;
-            }
-        }
+        // Files before their claims: a reader in between finds a claim with no file, which is a miss. One call on a host.
+        let mut paths: Vec<String> = plan.drop.iter().flat_map(|u| u.paths.iter().cloned()).collect();
+        paths.sort_by_key(|p| p.ends_with(".sha256"));
+        backend.delete_all(&paths)?;
+        println!("deleted {} objects", paths.len());
     }
     Ok(())
 }

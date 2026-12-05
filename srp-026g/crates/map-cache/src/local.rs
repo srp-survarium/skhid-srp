@@ -108,8 +108,8 @@ impl Backend for Dir {
         }
     }
 
-    fn touch(&self, path: &str) {
-        if let Ok(file) = self.path(path) {
+    fn touch(&self, paths: &[String]) {
+        for file in paths.iter().filter_map(|p| self.path(p).ok()) {
             let _ = std::fs::File::options().write(true).open(&file).and_then(|f| f.set_modified(std::time::SystemTime::now()));
         }
     }

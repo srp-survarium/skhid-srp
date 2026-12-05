@@ -1,134 +1,177 @@
 # The shared cache of built bot maps
 
-A bot map is built once per real change, by whoever needs it first (a developer's PC, the release PC, a bench), and every
-other machine fetches it. Today each machine and each release starts cold: a full build of the 16 offered maps is about
-8 h, and the grids' job memo (`mapdata::grid::memo`) only helps on the PC that holds it.
+A bot map is built once per real change, by whoever needs it first (a developer's PC, the release PC), and every other
+machine fetches it. Today each machine and each release starts cold: a full build of the 16 offered maps is about 8 h.
 
-Code: `crates/map-cache` (library and the `srp-map-cache` tool); `srp-build-maps` and the bench's grid cache
-(`bots/tests/grid_cache.rs`) read through it.
+Code: `crates/map-cache` (library and the `srp-map-cache` tool); `srp-build-maps` reads through it.
 
 ## 1. Where it lives
 
+A folder on the 0.26g host (`/srv/srp-map-cache`), reached over ssh. The host has the room (about 35 GB free of 75 GB),
+every developer who deploys can already reach it, and it costs nothing more.
+
 | Option | Other developers | Cost | Verdict |
 |---|---|---|---|
-| S3-compatible object store (Cloudflare R2) | anywhere, per-person read keys | 10 GB-month, 1 M writes and 10 M reads a month free; then $0.015/GB-month, $4.50 per million writes, $0.36 per million reads; no egress fee | **chosen** |
-| Small HTTP service on the live hosts | anywhere | none extra | no: 1 core, under 1 GB RAM and a small disk serve the players; 2 GB a memo version does not fit, and uploads compete with matches |
-| Shared folder (SMB, Syncthing) | same LAN, or a sync daemon per PC | none | no as the shared tier: other developers are not on this LAN. Kept as a backend (`dir:`), for a PC's own cache and for a network folder |
+| A folder on the 0.26g host, over ssh | anyone with a key for its cache account | none | **chosen** |
+| S3-compatible object store (Cloudflare R2) | anywhere, per-person read keys | 10 GB-month free, then $0.015/GB-month | kept in the code as an option (`s3:`), not used |
+| Shared folder (SMB, Syncthing) | same LAN only | none | a backend (`dir:`, `share:`) for a PC's own cache |
 
-R2 because the domain's DNS is already on Cloudflare and egress is free (a developer fetching 1.1 GB of release files and
-2 GB of memo is the main traffic). Any S3-compatible store (Backblaze B2, MinIO, AWS S3) works with the same backend; only
-the endpoint changes. Making the bucket and its keys needs the project's Cloudflare account: not done yet.
+The host runs the live game (two cores, 3.9 GB of RAM), so the store is a guest there:
 
-The client speaks to it through `curl` (`--aws-sigv4`), not a Rust HTTP stack: no TLS or signing crates in the workspace,
-and the keys go to curl on its standard input, never on a command line or in a log. The unit tests run the real curl (8.5.0
-on this PC) against a store in the test that checks every request's SigV4 signature, `If-None-Match` and payload sha256.
-curl runs with `-q` (no `~/.curlrc`), a 20 s connect limit and a 1 kB/s-for-60 s stall limit: a store out of reach is a
-miss, not a run that waits. `srp-map-cache probe` is a new bucket's first check: the keys sign, a name is stored once and
-refused the second time (so the store keeps `If-None-Match`), it reads back and deletes.
+- Every remote command runs under `nice -n 19 ionice -c3`: the idle CPU and disk classes, so a match never waits for it.
+  This covers reads, stores, listings, deletes and gc.
+- The folder is kept to about 10 GB: `gc`'s default budget.
+- A store is refused when it would leave the disk with under 15 GB free, or the folder over 12 GB. These floors catch a
+  missed gc.
+- Only built grids and sight trees (`built/`) and releases' files and lists (`release/`) are kept. Each PC's memo stays on
+  that PC, and tactics are never shared.
+
+The client is the system's OpenSSH (`ssh`), not a Rust SSH stack:
+- The user's own config and agent supply the key, user name, port and host key. Nothing secret is in the repository, the
+  environment or a log.
+- `BatchMode=yes`: ssh never asks; a missing key or an unknown host key is an error.
+- A 20 s connect limit, and keep-alives that end a dead connection in about a minute. A host out of reach is a miss, not
+  a run that waits.
+
+`srp-map-cache probe` is the first check of a new folder:
+- the key works;
+- a name is stored once and refused the second time;
+- the object reads back the same;
+- a delete removes it.
+
+The unit tests run the same scripts against a stand-in ssh that runs them in a test folder with a local `sh`. Stand-in
+`nice` and `ionice` refuse any class but the idle ones.
 
 ## 2. What is stored
 
-Paths in the store (the same under a local folder and in the bucket):
+Paths in the store (the same under a local folder):
 
 ```text
-built/<grid|sight>-<key>.bin                 a built file, as srp-build-maps writes it
-built/<name>.sha256                          its claim: sha256, size, and who made it how (below)
-bench/<bench file name>                      the bench's files (bench-grid-<src>-<key>.bin, bench-grid-memo-..., bench-sight-...)
-bench/<name>.sha256
-memo/<world>/<site>.c<sha256 32 hex>.seg     a memo segment, named by its bytes; <world> = short(World::memo_global)
-release/<sha256>.bin + .sha256               a release's built file (tactics too) by its bytes, as bot-data.tsv lists it
-uses/<yyyy-mm-dd>/<writer>-<stamp>.tsv       what a build fetched or stored (for eviction)
+built/<grid|sight>-<key>.bin                    a built file, as srp-build-maps writes it
+built/<name>.sha256                             its claim: sha256, size, and who made it how (below)
+release/<sha256>.bin + .sha256                  a release's built file (tactics too) by its bytes, as bot-data.tsv lists it
+release/lists/<yyyymmddThhmmssZ>-<sha16>.tsv    a release's bot-data.tsv, stored with its files; newest last by name
+uses/<yyyy-mm-dd>/<writer>-<stamp>.tsv          what a build fetched or stored (for eviction)
 ```
+
+Any other path (tactics under `built/`, the bench's files, memo segments) is refused before it is stored or read.
 
 - A build fetches before it builds and uploads after: `srp-build-maps` fetches the grids and sight trees of the maps it
   was asked for, builds only the missing ones, then uploads what it built.
-- What a name says of the code that made it decides what is shared. A grid's key holds the grid builder's source digest
-  (`SRC_GRID`): fetched by its name. A sight tree's key holds only `SIGHT_ALGO`, which an edit of the builder may leave as
-  it was: a sight tree is taken only from a claim made by this binary's sight builder (`sight_src` = `SRC_SIGHT`).
-  Tactics' keys hold `TACTICS_ALGO` and the grid's key but no digest of the tactics code: they are always built (seconds a
-  map) and never stored. When the keys hold what each build reads and a check guards the `*_ALGO` numbers (the
-  keys-without-code work), these two rules can go. The bench does the same per file, and per world for the
-  memo segments (all of a world's segments in, the new ones out).
-- Nothing is ever overwritten. A local folder writes to a temporary name and hard-links it to the final one (the link
-  fails if the name exists). The bucket is written with `If-None-Match: *` (a second writer gets 412). A writer that
-  finds a name taken compares the stored claim with its own: equal is a hit, different is reported as a conflict (two
-  builds of one key that differ: a key that misses an input, or a builder that is not deterministic) and its file is
-  not stored.
-- Memo segments are immutable already (a build adds a segment, never edits one); the cache names them by a digest of
-  their bytes, so the same segment from two machines is one object, and the memo's loader reads them as it reads its
-  own (`<site>.*.seg`).
+- What a name says of the code that made it decides what is shared:
+  - A grid's key holds the grid builder's source digest (`SRC_GRID`), so a grid is fetched by its name.
+  - A sight tree's key holds only `SIGHT_ALGO`, which an edit of the builder may leave as it was. A sight tree is taken
+    only from a claim made by this binary's sight builder (`sight_src` = `SRC_SIGHT`).
+  - Tactics' keys hold `TACTICS_ALGO` and the grid's key, but no digest of the tactics code. They are always built
+    (seconds a map), and reach the store only inside a release (`release/`).
+  
+  When the keys hold everything each build reads, and a check guards the `*_ALGO` numbers (the keys-without-code work),
+  these rules can go.
+- Nothing is ever overwritten:
+  - On the host, a store writes `.part-<pid>`, checks the size and sha256 the client sent with it, makes it read-only and
+    hard-links it to the final name. `ln` fails if the name exists, so a file cut short or changed on the way is never
+    stored.
+  - A local folder does the same with a hard link.
+  - The S3 option uses `If-None-Match: *`.
+  - A writer that finds a name taken compares the stored claim with its own. Equal is a hit. Different is reported as a
+    conflict (two builds of one key that differ: a key that misses an input, or a builder that is not deterministic), and
+    its file is not stored.
 
 ## 3. Trust
 
 What a reader checks before a file leaves the cache:
 
-1. the bytes' sha256 and size are the claim's (`.sha256` beside it; a memo segment's name is its digest);
-2. a built file's header: the magic of its kind, `built::VERSION`, and the key its name says;
-3. a memo segment's frame: magic, version, every record, the end mark's count and digest (`Digest128`, as the memo
-   checks it).
+1. The bytes' sha256 and size match the claim (`.sha256` beside the file).
+2. A built file's header: the magic of its kind, `built::VERSION`, and the key its name says.
+3. A release file's bytes have the sha256 its name says. A release list has the sha256 its name says, and its rows parse.
 
-Then the consumer's own read runs as without a cache: the map store reads the grid back index by index and recomputes its
-digest; `srp-build-maps` reads every map back in a second store (a restart); the memo's `verify=<share>` mode re-runs a
-share of the hits. A damaged or truncated object is refused: the next tier is read, or the file is built. A refused copy
-in this machine's own folder is dropped there, so the next tier's copy takes its place.
+Then the consumer's own read runs as without a cache. The map store reads the grid back index by index and recomputes its
+digest, and `srp-build-maps` reads every map back in a second store (a restart). A damaged or truncated object is refused:
+the next tier is read, or the file is built. A refused copy in this machine's own folder is dropped there, so the next
+tier's copy takes its place. A refused copy on the host is left for `srp-map-cache check` to name.
 
-What those checks cannot see: a well-formed file built by a wrong builder under the right key (the key is the build's
-inputs, not its output). So:
+What those checks cannot see is a well-formed file built by a wrong builder under the right key: the key is the build's
+inputs, not its output. So:
 
-- **Who may write.** Two kinds of keys. Read keys for every developer (an R2 token limited to "object read" on the bucket,
-  one per person, revocable). Write keys only for trusted builders: the release PC and the bench PC. A developer without a
-  write key fills only their own local folder. `SRP_MAP_CACHE_PUSH=on` is needed to upload at all.
-- **What may be written.** `srp-build-maps` stores only what it built in full and read back (its restart check). The
-  bench stores what it builds under `bench/` by the bench folder's own names: a grid that read the memo keeps its name
-  (`bench-grid-memo-`), so it is never taken for a full build. Each claim records `made=` (`full`, `full (memo
-  write-only)`, `memo-use`, `memo-verify=<n>/1000000`), the builder's `SRC_GRID`/`SRC_SIGHT`, the tool, the writer and
-  the time.
-- **Detection.** A conflict (section 2) is a `CONFLICT` line in the build's log, naming both claims. `srp-map-cache check`
-  fetches and checks every entry of a tier (claims, headers, segment frames). A build with `SRP_MAP_CACHE` unset gives
-  each file's bytes to compare with a claim. The release still records each file's sha256 in `release/bot-data.tsv`, and
-  the deploy fetch checks against that list, not only against the cache's claims.
+- **Who may write.** One unprivileged account on the host owns the folder (suggested: `srp-map-cache`, not in the
+  `docker` group, no sudo). Its `authorized_keys` holds the keys of trusted builders: the release PC and the bench PC.
+  A developer without a key there fills only their own local folder. `SRP_MAP_CACHE_PUSH=on` is needed to upload at all.
+  Read-only keys for other developers can be added later, with a forced command in `authorized_keys`.
+- **What may be written.** `srp-build-maps` stores only what it built in full and read back (its restart check). Each
+  claim records `made=full`, the builder's `SRC_GRID` and `SRC_SIGHT`, the writer and the time.
+- **Detection.**
+  - A conflict (section 2) is a `CONFLICT` line in the build's log, naming both claims.
+  - `srp-map-cache check` fetches and checks every entry of a tier (claims, headers, bytes).
+  - The release still records each file's sha256 in `release/bot-data.tsv`, and the deploy fetch checks against that list,
+    not only against the cache's claims.
 
 ## 4. Size and eviction
 
 | What | Size |
 |---|---|
 | one release's 48 built files | 1.1 GB (grids 383 MB, sight trees 658 MB, tactics 98 MB: rev 85) |
-| the memo of one code version | about 2 GB (the 16 maps) |
-| this PC's bench folder | 49 GB, of which memo 14 GB in 147 worlds (2026-12-05) |
+| the same release's grids and sight trees under `built/` | 1.0 GB |
+| two releases, both ways, and their lists | about 4.3 GB |
 
-Keep: the files any of the last 3 releases' `bot-data.tsv` lists (`--keep-release`, both `built/<name>` and
-`release/<sha256>.bin`), then by newest use, everything used in the last 30 days while it fits a budget (default 40 GB,
-under $1 a month at R2's price, which is $0.015/GB-month). The first unit too old or over the budget goes, and every unit
-used before it: nothing older outlives something newer. "Use" comes from the `uses/`
-lists every build writes (writers only; readers' fetches are of what writers made, so a release or bench that still
-needs a file keeps it in use). A memo world is dropped as a whole (its segments are one memo). `srp-map-cache gc` prints
-the plan; `--delete` carries it out (a maintainer's key with delete rights). A local folder is evicted the same
-way by its files' times (a fetch touches the file).
+The folder's budget is 10 GB (`gc --budget-gb`), which leaves room for the work between two releases.
+
+What `gc` keeps:
+1. The files of the 2 newest release lists in the store (`--keep-releases`; `--keep-release <bot-data.tsv>` adds a
+   list), both `built/<name>` and `release/<sha256>.bin`, and the lists themselves.
+2. Then by newest use, while the budget holds. Optionally, only what was used within `--max-age-days`.
+
+The first unit over the budget goes, and every unit used before it: nothing older outlives something newer.
+
+"Use" is the object's time on the host, and a read touches it (as a local folder's fetch does), plus the `uses/` lists
+that builds write.
+
+`srp-map-cache gc` prints the plan; `--delete` carries it out. It deletes in one remote `rm` per 200 files (files before
+their claims), under `nice` and `ionice` like every other call. Run it after `put-release`.
 
 ## 5. Integration
 
-Settings (environment, read by `srp-build-maps`, the bench and `srp-map-cache`):
+On each PC, an ssh config entry for the store (the host name, its cache account and the key):
 
 ```text
-SRP_MAP_CACHE=dir:/home/pc/map-cache,s3:https://<account>.r2.cloudflarestorage.com/<bucket>
-SRP_MAP_CACHE_S3_KEYS=<file holding "<key id>:<secret>">   (never printed)
-SRP_MAP_CACHE_PUSH=on                                      (writers only)
-SRP_MAP_CACHE_WRITER=<name in claims and use lists>        (default: the host name)
+Host srp-map-cache
+    HostName <the 0.26g host>
+    User srp-map-cache
+    IdentityFile ~/.ssh/<key>
+    ControlMaster auto
+    ControlPath ~/.ssh/cm-%r@%h-%p
+    ControlPersist 60
 ```
 
-Tiers are read in order; a hit in a later tier is copied into the earlier ones (a PC's folder fills from the bucket).
+`ControlMaster` reuses one connection for the calls of a run (about 100 for 32 files).
 
-- **srp-build-maps `<maps> <built>`:** with `SRP_MAP_CACHE` set, after the empty-folder check it computes the 48 names
-  (as `--files`), fetches what the cache has into `<built>`, builds the rest, reads all back (restart check), then uploads
-  what it built. A release whose maps did not change builds nothing.
-- **srp-build-maps memo:** when the release build gets its memo (#3241), its memo folders are pulled from and pushed to
-  `memo/<world>/` the same way as the bench's (`MapCache::pull_memo`, `push_memo`).
-- **The bench:** `grid_cache::world` fetches a missing `bench-*` file under its key's lock before it builds, and stores
-  it after its build; with the memo on, it pulls the world's segments before the build and pushes the new ones after. The
-  bench folder (`SRP_BENCH_GRID_CACHE`) is already the machine's own copy, so a bench's `SRP_MAP_CACHE` names only the
-  shared tier.
-- **Manual deploy:** after `release/build-bot-maps`, the release PC runs `srp-map-cache put-release release/bot-data.tsv
-  <bot-data folder>`: every `mapdata/built/` file the list names, stored by its bytes (`release/<sha256>.bin`), tactics
-  included. Whoever deploys runs `srp-map-cache fetch-release release/bot-data.tsv <folder>`: every file into
-  `<folder>/mapdata/built/`, each taken only with the list's sha256 and size; it fails naming what is missing. The
-  committed list is what is trusted; no game data or `.mapdata` files are needed.
+Settings (environment, read by `srp-build-maps` and `srp-map-cache`):
+
+```text
+SRP_MAP_CACHE=on                                 ~/.cache/srp-map-cache, then ssh:srp-map-cache:/srv/srp-map-cache
+SRP_MAP_CACHE=dir:<folder>,ssh:<host>:<folder>   the same, spelled out (also share:<folder>, s3:<endpoint>/<bucket>)
+SRP_MAP_CACHE_PUSH=on                            (writers only)
+SRP_MAP_CACHE_WRITER=<name in claims and use lists>   (default: the host name)
+SRP_MAP_CACHE_SSH=<ssh program>                  (default: ssh)
+```
+
+Unset, nothing is read or written: a build runs as before.
+
+Tiers are read in order. A hit in a later tier is copied into the earlier ones, so a PC's folder fills from the host.
+
+- **srp-build-maps `<maps> <built>`:** with `SRP_MAP_CACHE` set:
+  1. After the empty-folder check, it computes the 48 names (as `--files`).
+  2. It fetches the grids and sight trees the cache has into `<built>`.
+  3. It builds the rest and reads all of them back (the restart check).
+  4. It uploads the grids and sight trees it built.
+  
+  A release whose maps did not change builds only tactics.
+- **Manual deploy:** after `release/build-bot-maps`, the release PC runs
+  `srp-map-cache put-release release/bot-data.tsv <bot-data folder>`. This stores every `mapdata/built/` file the list
+  names by its bytes (`release/<sha256>.bin`, tactics included), then the list itself. Whoever deploys runs
+  `srp-map-cache fetch-release release/bot-data.tsv <folder>`. This puts every file into `<folder>/mapdata/built/`, each
+  taken only with the list's sha256 and size, and fails naming what is missing. The committed list is what is trusted; no
+  game data or `.mapdata` files are needed.
+- **First setup on the host** (the host's operator, once):
+  1. Create the account and the folder, owned by it, mode 0755.
+  2. Add the writers' keys.
+  3. From a writer, run `srp-map-cache probe`.

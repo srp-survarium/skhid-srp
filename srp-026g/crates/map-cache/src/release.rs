@@ -2,10 +2,16 @@
 //! its `release/bot-data.tsv` lists as `release/<sha256>.bin`, and whoever deploys fetches them by the list's sha256s into a
 //! folder laid out as the data volume. The committed list names the bytes, so the deploy trusts the list, not the cache: a
 //! file is taken only when its sha256 and size are the list's. Every file is there, tactics too (which `built/` leaves out).
+//!
+//! The list itself is stored too (`release/lists/<stamp>-<16 hex of its sha256>.tsv`): eviction ([`crate::gc`]) keeps the
+//! files of the newest lists, with no list of its own to be given.
 
 use std::path::{Path, PathBuf};
 
-use crate::{Fetched, MapCache, Stored};
+use crate::{Backend, Fetched, MapCache, Stored};
+
+/// Where a release's lists are kept, newest last by name.
+pub const LISTS: &str = "release/lists/";
 
 /// One `mapdata/built/` row of a release's list.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -89,6 +95,33 @@ impl MapCache {
         report
     }
 
+    /// Stores the release's list `text` as `release/lists/<now>-<16 hex of its sha256>.tsv` in the tiers this machine writes
+    /// that do not hold it yet (under any time). Each tier's outcome.
+    pub fn put_release_list(&self, text: &str) -> Result<Vec<Stored>, String> {
+        if release_files(text)?.is_empty() {
+            return Err("a release list with no mapdata/built/ rows".into());
+        }
+        let file = crate::own_name(&std::env::temp_dir(), "list", "bot-data.tsv");
+        let result = (|| {
+            std::fs::write(&file, text).map_err(|e| format!("{}: {e}", file.display()))?;
+            let sha16 = crate::sha256_file(&file)?.0[..16].to_owned();
+            let path = format!("{LISTS}{}-{sha16}.tsv", crate::stamp_of(crate::now_s()));
+            crate::Kind::of(&path)?.check(&file)?;
+            let claim = self.claim(&file, &[])?;
+            let mut outcomes = Vec::new();
+            for tier in self.tiers().iter().filter(|t| self.writes(t)) {
+                outcomes.push(match tier.backend.list(LISTS) {
+                    Ok(listed) if listed.iter().any(|l| l.path.ends_with(&format!("-{sha16}.tsv"))) => Stored::Had,
+                    Ok(_) => self.store_in(tier, &path, &file, &claim),
+                    Err(why) => Stored::Failed(why),
+                });
+            }
+            Ok(outcomes)
+        })();
+        let _ = std::fs::remove_file(&file);
+        result
+    }
+
     /// Every row's file into `<folder>/<path>` from the tiers (`release/<sha256>.bin`), taken only with the row's sha256 and
     /// size; a file already there with them is kept.
     pub fn fetch_release(&self, rows: &[ReleaseFile], folder: &Path) -> ReleaseReport {
@@ -114,4 +147,26 @@ impl MapCache {
         }
         report
     }
+}
+
+/// The `count` newest release lists of a tier (their paths and texts), newest first.
+pub fn newest_lists(backend: &dyn Backend, count: usize) -> Result<Vec<(String, String)>, String> {
+    let mut listed: Vec<String> = backend
+        .list(LISTS)?
+        .into_iter()
+        .map(|l| l.path)
+        .filter(|p| matches!(crate::Kind::of(p), Ok(crate::Kind::ReleaseList { .. })))
+        .collect();
+    listed.sort_by(|a, b| b.cmp(a));
+    let scratch = crate::own_name(&std::env::temp_dir(), "list", "newest.tsv");
+    let mut out = Vec::new();
+    for path in listed.into_iter().take(count) {
+        if !backend.get(&path, &scratch)? {
+            continue;
+        }
+        let text = std::fs::read_to_string(&scratch).map_err(|e| format!("{path}: {e}"));
+        let _ = std::fs::remove_file(&scratch);
+        out.push((path, text?));
+    }
+    Ok(out)
 }
