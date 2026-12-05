@@ -2418,7 +2418,8 @@ pub(crate) mod tests {
             let mut wanted = files.to_vec();
             wanted.sort();
             assert_eq!(there, wanted, "{name}: the asked names only");
-            (reused, again[0].made, ReuseCount::of(&again, &names, &reused))
+            let count = ReuseCount::of(&again, &names, &reused);
+            (reused, again[0].made, count)
         };
 
         // Every file there: the grid read; the sight tree and the tactics built (never taken).
