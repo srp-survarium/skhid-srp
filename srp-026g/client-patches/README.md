@@ -8174,4 +8174,12 @@ process_culling and the shadow pass run whole on made-up grass fields in the bui
 patch's methods on the tree and without, at Normal, High and Maximum, and against the original exe:
 the visible lists and their LODs byte for byte, the drawing grass_patch::render calls with every
 argument in order, ours a subsequence of the game's; a tie of shadow keys gives every call the
-game's).
+game's). In a replay of a live 14-place Fire Station match (rev82, `replay-1363e385`) with the
+check on: 26000 queries over about 8700 frames (a third process_culling's, two thirds the shadow
+pass's), the game's walk gave 8396536 objects, ours 3578757, the callers kept 2902832 of each, none
+differing; no two patches the walk gave shared a shadow key; an object's box center was at most
+249 mm from its patch's. Timed in that replay, frames taking turns between the game's walk and ours (a
+local bench, the TSC from each query's site to its caller's end, 4000 frames each, median of the
+calls): process_culling 1155 to 663 thousand cycles (0.31 to 0.18 ms at 3.69 GHz), the shadow pass
+434 to 368 thousand a cascade (0.118 to 0.100 ms, two a frame): about 0.17 ms a frame of the render
+thread's 4.7.
