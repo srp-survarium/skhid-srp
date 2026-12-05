@@ -6,8 +6,9 @@
 
 use crate::vostok::{
     ArtefactSkillsOnLandingExit, ArtefactSkillsOnOwnLifeboneExit, ArtefactSkillsOnOwnModifierExit,
-    ArtefactSkillsOnOwnModifiersExit, ArtefactSkillsOnOwnOnyxExit, Context, Flow, GameCell, NoExit, artefact_skills,
-    carry_runtime::{self, Key},
+    ArtefactSkillsOnOwnModifiersExit, ArtefactSkillsOnOwnOnyxExit, Context, Flow, NoExit, artefact_skills,
+    carry_runtime,
+    side::{PlayerRecords, Slot},
 };
 
 use srp_validate::world::SharedSpringMovement;
@@ -393,20 +394,16 @@ impl LifeboneRegeneration {
 pub const MOVEMENT_LIST: u32 = 4;
 
 /// One sample per place, owned by its active kit and player life. The native player snapshot saves and
-/// restores the sample for predictions, history rollbacks, replay seeks and joins.
-static MOVEMENTS: [GameCell<Option<(Key, SharedSpringMovement)>>; srp_validate::MAX_PLAYERS] =
-    [const { GameCell::new(None) }; srp_validate::MAX_PLAYERS];
-
-fn sample(thread: &crate::vostok::Thread, key: Key) -> Option<SharedSpringMovement> {
-    MOVEMENTS[key.index / srp_validate::KITS].get(thread).filter(|(owner, _)| *owner == key).map(|(_, value)| value)
-}
+/// restores the sample for predictions, history rollbacks, replay seeks and joins; a sample the latest
+/// load did not give (a place it omits, a kit it switched) is gone (`vostok::side`).
+static MOVEMENTS: PlayerRecords<SharedSpringMovement, { srp_validate::MAX_PLAYERS }> = PlayerRecords::new(Slot::Place);
 
 pub fn on_movement_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(tick) = artefact_skills::MovementTick::at(ctx) {
         let key = tick.owner();
         let value = tick.shared();
-        let previous = sample(ctx.thread(), key);
-        MOVEMENTS[key.index / srp_validate::KITS].set(ctx.thread(), Some((key, value)));
+        let previous = MOVEMENTS.get(ctx.thread(), key);
+        MOVEMENTS.set(ctx.thread(), key, value);
         if previous.is_some_and(|previous| previous != value) {
             tick.reselect();
         }
@@ -416,7 +413,7 @@ pub fn on_movement_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 pub fn on_movement_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(key) = artefact_skills::saving_player(ctx)
-        && let Some(value) = sample(ctx.thread(), key)
+        && let Some(value) = MOVEMENTS.get(ctx.thread(), key)
     {
         artefact_skills::write_movement(ctx, value);
     }
@@ -425,31 +422,13 @@ pub fn on_movement_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 pub fn on_movement_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some((key, value)) = artefact_skills::loaded_movement(ctx) {
-        MOVEMENTS[key.index / srp_validate::KITS].set(ctx.thread(), value.map(|value| (key, value)));
-    }
-    Flow::Continue
-}
-
-/// A restore can omit a place or switch its kit. Only samples in this world's
-/// player records should survive when its deserialize finishes.
-pub fn on_world_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(world) = artefact_skills::loading_world(ctx) {
-        for entry in &MOVEMENTS {
-            if entry.get(ctx.thread()).is_some_and(|(key, _)| key.world == world) {
-                entry.set(ctx.thread(), None);
-            }
-        }
+        MOVEMENTS.loaded(ctx.thread(), key, value);
     }
     Flow::Continue
 }
 
 pub fn on_player_construct(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let object = carry_runtime::constructed(ctx);
-    for entry in &MOVEMENTS {
-        if entry.get(ctx.thread()).is_some_and(|(key, _)| key.object == object) {
-            entry.set(ctx.thread(), None);
-        }
-    }
+    MOVEMENTS.constructed(ctx.thread(), carry_runtime::constructed(ctx));
     Flow::Continue
 }
 

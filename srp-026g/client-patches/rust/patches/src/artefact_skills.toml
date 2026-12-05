@@ -92,12 +92,6 @@ site = "battery.carrier_tick"
 handler = "on_movement_tick"
 order = 2
 
-# Before any players load, discard samples for absent places in the restored world.
-[[hook]]
-site = "sync.world_load"
-handler = "on_world_load"
-order = 1
-
 # After the carry and optional sight record, save or restore this life's last sample.
 [[hook]]
 site = "carry.save"
