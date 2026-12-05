@@ -10,18 +10,21 @@
 # (GRID_FASTEST_LEVEL, srp-026g bots/tuning/grid.rs), so a content patch
 # moves none.
 #
-# What is reused: the build starts from the previous build's files
+# What is reused: the build starts from the previous build's grids
 # (<folder>/mapdata/built, as SRP_BUILD_MAPS_REUSE; set it empty for a build
-# of every file). A file is named by its key, so each name this build asks
-# for that is there is this build's file: it is linked into the new folder,
-# read back and checked by its digest like any built file, and only the
-# missing names are built (a tactics-only or sight-only change: seconds a
-# map; one map file: that map; a grid rule: every grid and tactics). A file
-# that does not read back (stale) is built again, a WARNING. Names no
-# offered map asks for are not taken: they stay in the moved-aside folder
-# (step 4) and leave the list. srp-build-maps' log ends with the counts:
-# "reuse: <n> file(s) taken and read back, <n> built (missing ...), <n>
-# refused and built again".
+# of every file). A grid is named by its key (the builder's source digest,
+# the body, what the grid reads of the map file), so each grid name this
+# build asks for that is there is this build's file: it is linked into the
+# new folder, read back and checked by its digest like any built file, and
+# only the missing grids are built (hours each); a grid that does not read
+# back (stale) is built again, a WARNING. The sight trees and tactics are
+# built every time (seconds a map: their keys hold no digest of their own
+# code). So a tactics-only, sight-only or content change builds no grid; one
+# map's shapes, that map's grid; a grid rule, every grid. Names no offered
+# map asks for are not taken: they stay in the moved-aside folder (step 4)
+# and leave the list. srp-build-maps' log ends with the counts: "reuse: <n>
+# grid file(s) taken and read back, <n> built (...), <n> refused and built
+# again".
 #
 #   1. builds srp-build-maps from this checkout (the commit the release ships,
 #      nix develop, nice 10; $SRP_BUILD_MAPS_BIN names one built already);

@@ -318,9 +318,11 @@ release/bot-data list
 **The built maps: when a rebuild is needed, what is kept.** A built file is
 named by its key, and the server reads no other name:
 
-- the grid's: mapdata's `SRC_GRID` (the builder's source digest), the map file,
-  the server tuning's grid body, and a **fixed** fastest bot
-  (`GRID_FASTEST_LEVEL` 1.11, `bots/tuning/grid.rs`);
+- the grid's: mapdata's `SRC_GRID` (the builder's source digest), what the grid
+  reads of the map file (`MapData::grid_inputs_digest`: the shapes, not the
+  zones, anomalies, artefact cores or armor), the spawns, the server tuning's
+  grid body, and a **fixed** fastest bot (`GRID_FASTEST_LEVEL` 1.11,
+  `bots/tuning/grid.rs`);
 - the sight tree's: `SIGHT_ALGO`, the map's bullet triangles and armor;
 - the tactics': `TACTICS_ALGO`, the map file, the grid key, the hazard defaults.
 
@@ -336,17 +338,19 @@ and `[profile*]` sections, the `--cfg` flags, and the `Cargo.lock` entries of th
 crates a reached item names (for the grid: none): a lock-file or dev-shell
 change moves no file.
 
-`release/build-bot-maps` starts from the previous build: each name this build
-asks for that `$SKHID_BOT_DATA/mapdata/built` holds is taken (a hard link, as
-`SRP_BUILD_MAPS_REUSE`; set it empty to build every file), read back and
-checked by its digest like any built file; only the missing names are built,
-and a file that does not read back is built again with a WARNING. So a
-tactics-only change builds the 16 tactics (minutes), a sight-only one the 16
-trees (seconds each), one new map file that map's three, and a grid rule, the
-grid body or `SRC_GRID` the 16 grids and tactics (hours). Names no offered map
-asks for are not taken and leave the list; the old folder is moved aside
-(`mapdata/built.<UTC stamp>`), never deleted. Its log ends with `reuse: <n>
-file(s) taken and read back, <n> built (missing ...), <n> refused and built
+`release/build-bot-maps` starts from the previous build's grids: each grid name
+this build asks for that `$SKHID_BOT_DATA/mapdata/built` holds is taken (a hard
+link, as `SRP_BUILD_MAPS_REUSE`; set it empty to build every file), read back
+and checked by its digest like any built file; only the missing grids are
+built, and a grid that does not read back is built again with a WARNING. The
+sight trees and tactics are built every time: their keys hold only
+`SIGHT_ALGO`/`TACTICS_ALGO` for their own code, not a digest of it, and they
+take seconds a map. So a tactics-only, sight-only or zone/anomaly/armor-only
+change builds no grid (minutes in all), one map's new shapes that map's grid,
+and a grid rule, the grid body or `SRC_GRID` the 16 grids (hours). Names no
+offered map asks for are not taken and leave the list; the old folder is moved
+aside (`mapdata/built.<UTC stamp>`), never deleted. Its log ends with `reuse:
+<n> grid file(s) taken and read back, <n> built (...), <n> refused and built
 again`.
 
 **Routes caveat:** on `main`, srp reads a routes table only when `SRP_BOT_ROUTES`
