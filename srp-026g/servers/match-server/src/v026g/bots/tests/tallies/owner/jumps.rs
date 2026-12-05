@@ -125,6 +125,15 @@ pub(crate) const DOWN_TICKS: usize = 50;
 
 pub(crate) const DOWN_FAR_M: f32 = 3.5;
 
+/// [crossings] A route's own next drop, walk-off or gap leg lands this far or more from the jump's take-off (flat) for a body
+/// come down on its side to be its walk over the top (`UP_THEN_DOWN` leaves it out), m: a fall off the ledge's face comes down
+/// within about 0.5 m of the take-off.
+pub(crate) const CROSSING_APART_M: f32 = 1.5;
+
+/// [crossings] ... and its way from the jump's landing is turned 60 deg or more from the way back to the take-off (the cosine
+/// between them at most this): a next leg near the way back cannot tell a crossing from a fall back.
+pub(crate) const CROSSING_TURN_COS: f32 = 0.5;
+
 pub(crate) const AGAIN_MS: u32 = 6_000;
 
 /// Pressed while already up: within this of the landing, m.
@@ -178,6 +187,10 @@ pub(crate) struct Press {
     pub(crate) cover: &'static str,
     /// The route's length left past the landing and the goal's distance from it (the FWDREL probe).
     pub(crate) after_landing: Option<(f32, f32)>,
+    /// [crossings] For a route jump: the landing of the route's own next leg when that leg leaves the jump's landing down or
+    /// across (a drop, a walk-off or a gap jump, [`super::run::next_leg_off`]); `UP_THEN_DOWN` does not count a body that came down
+    /// there.
+    pub(crate) next_leg: Option<Vec3>,
 }
 
 /// The run-up before a press at record `ri` (§9.2): the forward run's
@@ -347,12 +360,46 @@ impl Run {
                             && r.feet.distance_xz(from) <= DOWN_FAR_M
                             && along <= link
                     };
-                    let back = (u + 1..=(ri + DOWN_TICKS).min(last)).any(|k| on_take_off(&recs[k]));
+                    // [crossings] The first record down on the take-off's floor that came down on the side of the route's own next
+                    // drop, walk-off or gap leg's landing (from the jump's landing, more that way than back toward the take-off) came
+                    // down by the route's walk over the top, not back (batt-m4-s3 of 2026-12-05: six of its seven were such crossings;
+                    // a drop that overshoots lands as near the take-off as its own landing, so the side tells, not the distance).
+                    // Only where that landing is on the take-off's floor, [`CROSSING_APART_M`] or more from the take-off (a fall off
+                    // the face, at its foot, is never one) and turned [`CROSSING_TURN_COS`] from the way back.
+                    let toward = |at: Vec3| {
+                        let (x, z) = (at.x - to.x, at.z - to.z);
+                        let n = x.hypot(z).max(1e-3);
+                        (x / n, z / n)
+                    };
+                    let crossed = |r: &Rec| {
+                        p.next_leg
+                            .filter(|next| next.distance_xz(from) >= CROSSING_APART_M && (next.y - from.y).abs() <= UP_SLACK_M)
+                            .is_some_and(|next| {
+                                let (dx, dz) = (r.feet.x - to.x, r.feet.z - to.z);
+                                let ((nx, nz), (bx, bz)) = (toward(next), toward(from));
+                                nx * bx + nz * bz <= CROSSING_TURN_COS && dx * nx + dz * nz > dx * bx + dz * bz
+                            })
+                    };
+                    let down = (u + 1..=(ri + DOWN_TICKS).min(last)).find(|&k| on_take_off(&recs[k]));
+                    let crossing = down.is_some_and(|k| crossed(&recs[k]));
+                    let back = down.is_some() && !crossing;
                     let again = after.clone().any(|q| {
                         q.t <= p.t + AGAIN_MS && same_link(q) && q.feet.y < to.y - UP_SLACK_M
                     });
                     if back || again {
                         flags.push("UP_THEN_DOWN");
+                    } else if crossing && crate::v026g::bots::tests::bench_settings().flag("SRP_BENCH_JUMP_ROWS") {
+                        // `SRP_BENCH_JUMP_ROWS` (local): a press the crossing rule took out of UP_THEN_DOWN, for counting it (a gap
+                        // link's press is flagged twice, here and by the gap counts: a reader counts its rows by place and time).
+                        eprintln!(
+                            "crossing\t{}\t{}\t{:.2}\t{:.2}\t{:.2}\t{}",
+                            p.place,
+                            p.t,
+                            from.x,
+                            from.y,
+                            from.z,
+                            p.next_leg.map_or("-".to_owned(), |n| format!("{:.2},{:.2},{:.2}", n.x, n.y, n.z))
+                        );
                     }
                 }
                 let r = &recs[ri];
@@ -553,6 +600,87 @@ pub(crate) fn a_route_press_from_a_standstill_too_high_with_forward_let_go_is_fl
     }
     assert_eq!(json["jumps_wrong"], 1);
     assert_eq!(json["jumps_failed"], 1);
+}
+
+/// [crossings] Up a 0.9 m ledge and down on the take-off's floor 1.65 m from the take-off, by the route's own next drop: no
+/// `UP_THEN_DOWN`. With no such leg, back at the take-off with one, with its landing 1 m above the take-off's floor, or with it
+/// near the way back to the take-off: `UP_THEN_DOWN`. Each press alone in its own match.
+#[test]
+pub(crate) fn a_route_that_crosses_a_top_by_its_own_drop_is_not_up_then_down() {
+    let take_off = Vec3::new(10.0, 0.0, 10.0);
+    let landing = Vec3::new(10.5, 0.9, 10.0);
+    let drop_landing = Vec3::new(10.4, 0.0, 11.6);
+    let up_then_down = |next_leg: Option<Vec3>, down: Vec3| {
+        let (mut game, mut tally) = made_up(&[0]);
+        play(&mut game, &mut tally, 160, |k, game| {
+            let keys = match k {
+                100 => key::FORWARD | key::JUMP,
+                0..110 => key::FORWARD,
+                _ => 0,
+            };
+            put(game, 0, 10.0, 10.0, keys);
+            let body = &mut game.bodies[0];
+            body.feet = match k {
+                0..110 => take_off,
+                110..125 => landing,
+                _ => down,
+            };
+            body.air_until = if (100..110).contains(&k) { game.tick + TICK_MS } else { 0 };
+            let mut now = bot_now();
+            if k == 100 {
+                let bot = now.as_mut().unwrap();
+                bot.jump = Some(("route", Some((take_off, landing))));
+                bot.next_leg = next_leg;
+            }
+            vec![now]
+        });
+        let (_, json) = tally.finish(&game);
+        assert_eq!(json["presses"], 1, "{json}");
+        assert_eq!(flags_of(&json, "NOT_UP"), 0, "{json}");
+        flags_of(&json, "UP_THEN_DOWN")
+    };
+    assert_eq!(up_then_down(Some(drop_landing), drop_landing), 0, "by the route's own drop");
+    assert_eq!(up_then_down(None, drop_landing), 1, "no such leg");
+    assert_eq!(up_then_down(Some(drop_landing), Vec3::new(9.9, 0.0, 10.0)), 1, "back at the take-off");
+    assert_eq!(up_then_down(Some(drop_landing + Vec3::new(0.0, 1.0, 0.0)), drop_landing), 1, "its landing 1 m up");
+    let behind = Vec3::new(8.3, 0.0, 10.4);
+    assert_eq!(up_then_down(Some(behind), Vec3::new(9.8, 0.0, 10.15)), 1, "its leg near the way back");
+}
+
+/// [crossings] The next leg a route jump's landing leaves by: a drop of a lip's height or more is one, and so is a walk-off the
+/// route lets go at of less (0.93 m, batt-m4-s3's); a walk on and a jump further up are not, nor a landing that is no jump's
+/// waypoint; a landing within the motor's 0.3 m of the waypoint is its.
+#[test]
+pub(crate) fn a_jumps_next_leg_is_its_drop_and_not_a_walk_or_a_jump_up() {
+    use crate::v026g::bots::path::{Leap, Route, Waypoint};
+    let way = |x: f32, y: f32, z: f32, jump| Waypoint { at: Vec3::new(x, y, z), node: 0, jump, low: false };
+    let up = way(10.5, 0.9, 10.0, Some(Leap::Ledge));
+    let route = |next: Waypoint| Route::new(vec![way(8.0, 0.0, 10.0, None), way(10.0, 0.0, 10.0, None), up, next]);
+    let drop = way(10.4, -0.2, 11.6, None);
+    assert_eq!(super::run::next_leg_off(&route(drop), up.at), Some(drop.at), "a drop of 1.1 m");
+    assert_eq!(super::run::next_leg_off(&route(drop), up.at + Vec3::new(0.2, 0.0, 0.0)), Some(drop.at), "0.2 m off");
+    assert_eq!(super::run::next_leg_off(&route(drop), up.at + Vec3::new(0.5, 0.0, 0.0)), None, "0.5 m off");
+    assert_eq!(super::run::next_leg_off(&route(way(11.5, 0.9, 10.0, None)), up.at), None, "a walk on");
+    assert_eq!(super::run::next_leg_off(&route(way(11.0, 1.8, 10.0, Some(Leap::Ledge))), up.at), None, "a jump up");
+    assert_eq!(super::run::next_leg_off(&route(drop), Vec3::new(10.0, 0.0, 10.0)), None, "not a jump's waypoint");
+    // A walk of 1.5 m on the top, then the drop: the drop is its next leg off; a jump up first ends the look.
+    let on = way(10.5, 0.9, 11.5, None);
+    let after = |last: Waypoint| Route::new(vec![way(8.0, 0.0, 10.0, None), way(10.0, 0.0, 10.0, None), up, on, last]);
+    assert_eq!(super::run::next_leg_off(&after(way(10.5, -0.3, 12.5, None)), up.at), Some(Vec3::new(10.5, -0.3, 12.5)), "after a walk on");
+    assert_eq!(super::run::next_leg_off(&after(way(10.5, 1.9, 12.0, Some(Leap::Ledge))), up.at), None, "a jump up");
+    // The reach: a walk of 3.0 m on the top, then a drop 1.0 m on (4.0 m along): past DOWN_FAR_M, none.
+    let far = |last: Waypoint| Route::new(vec![way(8.0, 0.0, 10.0, None), way(10.0, 0.0, 10.0, None), up, way(10.5, 0.9, 13.0, None), last]);
+    assert_eq!(super::run::next_leg_off(&far(way(10.5, -0.3, 14.0, None)), up.at), None, "past the reach");
+    let low = way(12.0, -0.03, 11.0, None);
+    assert_eq!(super::run::next_leg_off(&route(low), up.at), None, "a step down of 0.93 m, no walk-off");
+    let walk_off = crate::v026g::bots::path::WalkOffRelease {
+        take_off: up.at,
+        landing: low.at,
+        let_go: crate::v026g::bots::path::LetGo::Standing,
+        crouched: false,
+        line: crate::v026g::bots::path::DropLine::ToLanding,
+    };
+    assert_eq!(super::run::next_leg_off(&route(low).with_walk_offs(vec![walk_off]), up.at), Some(low.at), "its walk-off");
 }
 
 #[test]
