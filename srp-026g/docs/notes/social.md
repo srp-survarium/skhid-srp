@@ -614,6 +614,7 @@ So: on the general, match and team channels a stock client lets through at most 
 - The client's side: `4F` slot 1 is 1 for a `russian` or `ukrainian` client and 2 for any other, and the last byte is the language (§1.6); a general line goes out with that slot's id as its `channel_id` (§1.1). `A2` carries **no** room id: the client shows a line by its channel byte alone (§1.2). So the rooms exist only if the server splits by them.
 - srp's side: the ten ids are stored for each client (`dispatch.rs`, `Subscribe`); a general line goes to every client whose slot 1 is set, whatever its value; the `channel_id` of `4C` and the language byte are not used (`social.rs` `chat`).
 - Test: `the_general_channel_is_one_room_for_every_language` (an English, a Ukrainian, a Russian and a German client, each with its own room id and language byte, each hears the three others, byte for byte).
+- **Its last lines** (2026-12-05, the owner's: "global chat should be similar too and preserve last messages", "100 msgs in room (room + matches) / global"): the lobby keeps the general channel's last 100 players' lines (`room_chat::Place::General`, `Core::general_chat`, `room_chat::GENERAL_KEPT`; in memory: a restart of srp starts empty; the server's own "System" lines are not kept). A game that signs in anew (a new session; not one that connects again or comes back from away, whose lobby movie has them) is sent them after its `80`, the oldest first, each as it was said (`A2` channel 1, the sender's id, name and clan tag), an ignored sender's left out or `<muted>` as live. The game shows channel 1 in the lobby's movie also in a match (`chat_handler::add_message` 0x208AD0 gives channels 1 and 4 to `lobby_menu`+690h while the hud's mode is on, `client_patch.md` §3.53), so they never appear in a match's chat. The chat handler's movie is the lobby's from `lobby_menu::on_activate` (0x21D2E0, `set_mode` at 0x21D34F); `add_message` reads the movie's +108h without a check, so a line with no movie would fault: the `80` handler itself invokes the lobby movie (`root.close_sync`) and sends `4F`, after which live general lines already come at once. Test: `a_game_that_signs_in_gets_the_general_chats_last_lines`. Not run in a game.
 
 ### 9.7 Lines about the search (2026-10-13 to 2026-10-17, `queue_chat.rs`)
 
@@ -681,9 +682,11 @@ one", "there should be to the right of [General Chat] [Room Chat]" (the rules:
   and clan tag, channel 10, to every other member whose movie asked and who is
   in no match, but those who ignore the sender. The flood allowance is the
   other channels'. A line from a player in no room reaches nobody. The room
-  keeps the last 20 lines said in it and the last 20 of its matches' all-chat,
-  each apart (`session::v026g::rooms::Said`), given to the asker (but an
-  ignored sender's) before the answer; they go with the room.
+  keeps its last 100 lines, said in it and in its matches together, in order
+  (the owner's of 2026-12-05: "100 msgs in room (room + matches)";
+  `session::v026g::rooms::CHAT_KEPT`; each with its `Said`, the room or the
+  match), given to the asker (but an ignored sender's) before the answer;
+  they go with the room.
 - **A match's all-chat:** a `4C` on channel 5 from a player of its room's
   match goes to its match as before and is also kept in the room's chat as a
   channel-10 line of its own (sent at once to the members in the lobby whose
@@ -699,17 +702,20 @@ one", "there should be to the right of [General Chat] [Room Chat]" (the rules:
   the lobby, an ask (a retry come after its match) is dropped and anything
   else is a room line. A match's chat holds that match's lines only (the
   owner's of 2026-12-05: older ones "are misdirected, since they might be very
-  old"): the room's own lines and an earlier match's are never sent to a hud.
-  Each match keeps its last 30 all-chat lines, numbered, and for each account
-  the number its game came in at (`room_chat::MatchChat`, `Running::chat`;
-  set when the lobby sends the game into the match: at its start, late, or
-  back to its place after the game started anew). The lobby answers once a
-  token (a retry: none) with the last 10 of those said before its game came
-  in, which never reached it (none for a game there from the start), but an
+  old"; "properly (structurally) associating each message with match id or
+  lobby", "and then you only give messages (last n) for this match id"). The
+  lobby takes every kept line with its place (`room_chat::Place`: the general
+  channel, a room's own chat, or a match's all-chat with the room it is the
+  match of, if any) and keeps it in that place's views only: a match keeps its
+  own last 10 (`Running::chat`, `room_chat::MATCH_KEPT`, as many as the hud's
+  log shows; gone with the match). The lobby answers once a token (a retry:
+  none; a new hud of a game that started anew: again) with them, but an
   ignored sender's, `A2` channel 10 as above, then every ask with `A2` channel
-  10 from "System" (sender id 0) `#room-chat:<token>:done`. Every match's hud
-  is answered so, a room's or not. Each ask is logged at INFO (`hud asks`,
-  `asked for its match's last lines`). In a match the exe
+  10 from "System" (sender id 0) `#room-chat:<token>:done`: at the start, to a
+  late joiner and to a rejoiner alike, in every match, a room's or not. The
+  room's own lines and an earlier match's are not the match's, so never sent
+  to its hud. Each ask is logged at INFO (`hud asks`, `asked for its match's
+  lines`). In a match the exe
   gives channel 10 to the hud's movie (`add_message` gives the lobby's only 1
   and 4 then, `client_patch.md` §3.53); the hud consumes the ask's local echo
   and "System" lines starting with `#`, and puts any other line in every match

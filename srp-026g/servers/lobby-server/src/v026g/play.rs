@@ -44,7 +44,6 @@ use survarium::v026g::match_msgs::static_info::{
 };
 
 use super::core::{Core, Who};
-use super::room_chat::MatchChat;
 use super::rooms::{RoomKind, RoomLaunch};
 
 /// A match seated (a room's, a clan match, one against bots) is made at the
@@ -246,9 +245,13 @@ pub(super) struct Running {
     /// The server's bots play in it (against bots, or a room's with bots):
     /// one of `pvb::Config::max_matches`.
     pub server_bots: bool,
-    /// Its all-chat, for a hud whose game came after some of it
-    /// (`room_chat`).
-    pub chat: MatchChat,
+    /// Its all-chat's last lines, the oldest first (`room_chat::MATCH_KEPT`):
+    /// its view, gone with it.
+    pub chat: std::collections::VecDeque<super::room_chat::Line>,
+    /// Each account's hud's last ask for the match's lines, its token
+    /// (`room_chat`): a retry (the same token) is given none, so never the
+    /// lines twice; a new hud (its game started anew) is given them again.
+    pub hud_asks: std::collections::HashMap<u32, String>,
 }
 
 /// The side a place of a match plays on, as the match itself has it (the
@@ -928,13 +931,6 @@ impl Core<'_> {
                 let store = self.store;
                 self.sent_to_match.retain(|id| !store.has_ended(*id));
                 self.sent_to_match.insert(session_id);
-                // It hears the match's all-chat from now on; its hud is given
-                // what was said in it before (`room_chat`).
-                if let Some(account_id) = self.player(addr).map(|player| player.account_id)
-                    && let Some(running) = self.matches.get_mut(&match_id)
-                {
-                    running.chat.came(account_id);
-                }
                 if let Some(player) = self.player_mut(addr) {
                     player.queued_since = None;
                     player.in_match = Some(match_id);
@@ -1281,7 +1277,8 @@ impl Core<'_> {
                             .collect(),
                         predicted_at: None,
                         server_bots: !bot_teams.is_empty(),
-                        chat: MatchChat::default(),
+                        chat: Default::default(),
+                        hud_asks: Default::default(),
                     },
                 );
                 true

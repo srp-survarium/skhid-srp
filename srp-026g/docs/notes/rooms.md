@@ -480,9 +480,9 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   - Entering the room any way (make, join, Play, the queue, Switch room, a late join) puts a
     member in it; leaving, a kick, a switch, the room gone (disbanded, nobody left) take it
     out. A switch shows the new room's chat.
-  - A newcomer's tab gets the room's last lines: the last 20 said in the room and the last
-    20 of its matches' all-chat, each kept apart, so a busy match does not push out what
-    was said in the room meanwhile (kept with the room; nothing outlives it).
+  - A newcomer's tab gets the room's last 100 lines, said in the room and in its matches
+    together, in order (the owner's of 2026-12-05: "100 msgs in room (room + matches)";
+    kept with the room; nothing outlives it).
   - Who joined or left is not said (the owner's of 2026-11-06).
   - In a match the tab is sent no line as it is said (the match chat is its own); after it,
     the tab is given the room's last lines again, what was said during the match among them.
@@ -490,11 +490,11 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     room's last lines at the start of 2026-11-06: "they should only be shown if they are from
     the current match", "otherwise they are misdirected, since they might be very old"; "only
     room preserves messages to see what people were discussing at some point"). Nothing of
-    the room's own chat or of an earlier match goes into it. A game that comes into the match
-    after some of its all-chat (a late joiner, or one back to its place after its game started
-    anew, whose chat starts empty) is given the last 10 lines of it said before it came, in
-    every tab, as players' lines; a game there from the start is given none (it heard them as
-    said). An ignored player's are left out, and none with "Hide chat in match" checked.
+    the room's own chat or of an earlier match goes into it: each line is kept where it was
+    said (the room, or a match and its room), and a match gives only its own. Its hud is
+    given the match's last 10 lines (as many as its log shows), in every tab, as players'
+    lines: at the start, to a late joiner and to a rejoiner whose game started anew alike.
+    An ignored player's are left out, and none with "Hide chat in match" checked.
   - The match's all-chat (the owner's of 2026-11-06: "show history across the previous
     match of messages to all"): a member's line to all in its room's match is kept in the
     room's chat too, so the tab shows it after the match. Team lines are not kept, nor

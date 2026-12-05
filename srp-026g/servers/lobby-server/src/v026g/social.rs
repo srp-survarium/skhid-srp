@@ -76,7 +76,7 @@ use survarium::v026g::lobby::{
 };
 
 use super::core::{Core, Who};
-use super::room_chat::HistoryAsk;
+use super::room_chat::{HistoryAsk, Place};
 
 /// Chat lines a player may send at once, and how many more a second.
 ///
@@ -484,35 +484,47 @@ impl Core<'_> {
             self.player_not_found(who, receiver, now);
             return;
         }
-        let tag = self.clan_tag_of(who.account_id);
+        let line = self.line_of(who, body);
         let mut reached = 0;
         for (addr, account_id) in recipients {
             let Some(body) = self.chat_body(account_id, who.account_id, body) else {
                 continue;
             };
-            self.send(
-                addr,
-                lobby::chat_text(
-                    sender::ACCOUNT,
-                    who.account_id,
-                    &who.name,
-                    &tag,
-                    channel,
-                    body,
-                ),
-            );
+            self.send(addr, line.message(channel, body));
             reached += 1;
         }
         log::info!(
             "Chat from {} on channel {channel} reached {reached} player(s)",
             who.name
         );
-        // A match's all-chat is kept in the match's chat, and in the sender's
-        // room's chat too when it is the room's match (`room_chat`).
-        if channel == channel::MATCH
-            && let Some(match_id) = in_match
-        {
-            self.keep_match_line(who, match_id, body);
+        // The general channel and a match's all-chat are kept where they
+        // were said (`room_chat::Place`).
+        let place = match (channel, in_match) {
+            (channel::GENERAL, _) => Some(Place::General),
+            (channel::MATCH, Some(match_id)) => Some(self.match_place(who.account_id, match_id)),
+            _ => None,
+        };
+        if let Some(place) = place {
+            self.keep_line(place, who, line);
+        }
+    }
+
+    /// A game that signed in anew is given the general chat's view (but an
+    /// ignored sender's lines), the oldest first, as players' lines; one that
+    /// connected again has them already. In a match the game shows the
+    /// general channel in the lobby's movie, never in the match's chat
+    /// (`chat_handler::add_message`, `client_patch.md` §3.53).
+    pub(super) fn general_history(&mut self, addr: Peer, account_id: u32) {
+        let lines: Vec<ServerMessage> = self
+            .general_chat
+            .iter()
+            .filter_map(|line| {
+                self.chat_body(account_id, line.from, &line.body)
+                    .map(|body| line.message(channel::GENERAL, body))
+            })
+            .collect();
+        for line in lines {
+            self.send(addr, line);
         }
     }
 
