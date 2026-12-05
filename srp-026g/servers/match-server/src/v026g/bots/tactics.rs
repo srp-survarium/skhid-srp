@@ -344,6 +344,11 @@ pub struct TacticsBase {
     /// [carrier ahead] The carriers' static ways home ([`Tactics::carrier_static_way`], `carrier_home::Ways`), kept for the map:
     /// shared by its matches, the key holding all the search reads. At most `carrier_home::KEPT` ways (about 1 MB).
     carrier_ways: std::sync::Mutex<super::carrier_home::Ways>,
+    /// [NV3] The links dead in earlier matches on the map (`dead_links::MapDeadLinks`): each match takes them at its start
+    /// ([`Tactics::dead_links_known`]) and writes its own as they die or are made. The server's store hands every base it makes
+    /// for a map the store's own list ([`Self::keep_dead_links`]), so the list outlives the base; a base made apart from the
+    /// store (a match's own marking, a test, the bench) has a list of its own.
+    dead_links: super::dead_links::MapList,
     /// [map tables] [`Tactics::walk_estimate`]'s distances by goal region, kept for the map: they depend on its regions alone,
     /// so every match on it reads the same table for a goal. The most recent [`WALKS_MOST`].
     walks: std::sync::Mutex<WalkCache>,
@@ -1357,6 +1362,7 @@ impl TacticsBase {
             exit_fields: ExitFields::default(),
             walk_parts: WalkParts::default(),
             carrier_ways: Default::default(),
+            dead_links: Default::default(),
             walks: Default::default(),
         };
         base.exit_fields = base.exit_fields();
@@ -1513,6 +1519,12 @@ impl TacticsBase {
         self.hazards.marking
     }
 
+    /// [NV3] The map's list of links dead in earlier matches, as the server's store keeps it for the map (`maps::Cache::dead_links`,
+    /// by [`Self::key`]): this base's matches take it and write to it in place of a list of the base's own.
+    pub fn keep_dead_links(&mut self, list: super::dead_links::MapList) {
+        self.dead_links = list;
+    }
+
     /// The key of the base built for `margin` from the map file whose
     /// bytes digest to `map_file` (`mapdata::digest::Digest::bytes`: the
     /// map's zones, anomalies and spawns) on the grid of `grid_key`
@@ -1634,6 +1646,7 @@ impl TacticsBase {
                     exit_fields: ExitFields::default(),
                     walk_parts: WalkParts::default(),
                     carrier_ways: Default::default(),
+                    dead_links: Default::default(),
                     walks: Default::default(),
                 };
                 base.exit_fields = base.exit_fields();
@@ -1860,6 +1873,11 @@ impl Tactics {
 
     pub fn base(&self) -> &Arc<TacticsBase> {
         &self.base
+    }
+
+    /// [NV3] The map's list of the links dead in its earlier matches (`TacticsBase::dead_links`), shared by its matches.
+    pub fn dead_links_known(&self) -> super::dead_links::MapList {
+        self.base.dead_links.clone()
     }
 
     /// Monotonic version of [`Self::routes`] (bumped by [`Self::set_routes`]).
