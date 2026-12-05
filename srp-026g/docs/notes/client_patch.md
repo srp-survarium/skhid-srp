@@ -5821,3 +5821,61 @@ the native load reads it to its end as before. A stale generation returns before
 **Not proven:** that every handler behaves inside the 0xE8 handler as it does at the dispatch (they
 read only the reader and the client's match wrapper; not run); the unpack buffer's 0xF000 bytes
 bound world and tail together (the server keeps to it: `carrying_snapshot_payload`).
+
+### 3.130 A bone's layers mixed from the animations that reach it, found once (written 2026-12-05, README patch 296) — PROVEN in the code and under Unicorn; measured in a replay; not played
+
+**The mix** (PROVEN, read in the exe; 0.10b's `bone_matrices_computer.cpp` for the names).
+bone_matrices_computer::computed_local_bone_matrix (0x3B23A0, stdcall: the computer, the out
+matrix, the bone, its mask, the flag; `ret 14h`) is called for every bone of every pose by
+compute_skeleton_branch (0x3B27B7: the drawn body in mt_draw, the hit model in
+recompute_damage_collision_bones), compute_skeleton_branch_local (0x3B29BB: the held weapon's) and
+the one-bone chain computed_bone_matrix (0x3B2906: the head after each world restore,
+update_head_matrix). It allocates a 2Ch record a layer (the computer's +10h: one more than the
+highest layer, +54h of the parameters, of the computer's animations, counted by the constructor
+0x3B1910) and fills each with computed_local_bone_transform (0x3B2050, its only caller), then joins
+them from 0x3B2400 (translations added, rotations multiplied, scales multiplied, the matrix made).
+computed_local_bone_transform walks every animation of the computer (+8, +0Ch the count, 0B0h
+each, the parameters at +0A8h) and keeps those of the computer's object (+30h is the computer's
++0), weighted (+68h: `ucomiss` with 0, `lahf`, `test ah,44h`, `jnp`: only an ordered 0 or -0 is
+left out, a NaN counts), of the layer asked (+54h) and of the bone's mask (+58h & mask); it
+allocates three lists of N entries (`_alloca_probe_16`), evaluates each kept animation
+(evaluate_frame 0x3B3180 at the time +6Ch x 30.0 (0x91A7EC), 9 channels with the flag, else 6,
+the current domains 0), pushes its translation, rotation and scale with the weight (push_back
+0x3B2E90 copies the weight through the x87: `fld` / `fstp`), normalizes layer 0's translation
+weights (the sum; 1.0 for an empty list or a sum not above 0; within 1e-5 (0x9CBA48) of 1 left as
+they are, else each times 1/sum, the sum again, and the computer's +14h set when it is 0.5 or more
+from 1), then mix_scales (0x3B1FB0) with the flag, else (1, 1, 1), mix_rotations (0x3B1C10,
+normalized for layer 0) and mix_translations (0x3B1B60). With L layers and N animations a bone
+takes L walks of N, three allocations a walk and the three mixes even for a layer nothing reaches.
+
+**Where it costs** (the replay of match 4424, 20 places on Cologne, main a7ac9e1f3, the in-process
+sampler; `private/perf-sim-1204`): the poses' evaluation (under bone_matrices_computer) 25 % of
+the simulation thread's CPU samples; of it computed_local_bone_transform's own code 3.7 %, the
+pair push_back 0.7 %, the record push_back 0.3 %, `_chkstk` and `_alloca_probe_16` 0.4 %.
+
+**The patch** (`animation_layers_026g.asm`, a `code` hook at 0x3B23A0: its nine bytes `push ebp /
+mov ebp,esp / sub esp,108h` a jump; nothing branches into them). The same frame (EBP, 108h of
+locals, EBX ESI EDI pushed), the records where the game keeps them ([ebp-10h] .. [ebp-0Ch]), then
+one walk of the animations a bone keeping those of the object, weighted and of the mask, in their
+order. Each layer takes its own from them (+54h), in that order, and is made as
+computed_local_bone_transform makes it: the same evaluate_frame call, the weight copied through
+the x87, layer 0's normalization instruction for instruction (the same operands in the same
+order, `comiss` and the same jumps, the flag at +14h), the three mixes called with the same lists.
+A layer none of them reaches is what the mixes give an empty list (mix_translations (0, 0, 0)
+through the x87, mix_rotations (0, 0, 0, 1), mix_scales or the flag's absence (1, 1, 1), visible),
+and layer 0's empty normalization changes nothing (the sum is taken as 1.0). The lists' room is
+taken from the stack a page at a time, as `_chkstk` does. Then the game's own join from 0x3B2400.
+evaluate_frame and the mixes are called through the engine library (`engine_evaluate_frame`,
+`engine_mix_rotations`, `engine_mix_translations`, `engine_mix_scales`).
+
+**What changes:** the time. The same floats, the same flag: nothing a match computes changes; no
+row in `../../crates/session/src/v026g/simulation_changes.tsv`.
+
+**Checked:** `check_animation_layers_026g.py` (Unicorn 2.1.4; `tools/check animation-layers`): the
+default build with the hook against the same build with the nine bytes put back (the same
+evaluate_frame, the same mixes and patch 136's sines and cosines in both), 6000 made-up poses
+(0 to 40 animations; objects, layers past the computer's, masks, weights 0, -0, NaNs, denormals,
+negative, large, summing to 1 or near it; times in and out of the knots; 1 to 5 layers; the flag
+0 or 1; the overweight flag set before; FTZ and DAZ; the CRT's pow for the scales as the game's CRT
+runs it): 0 differ, all 6000 writing the matrix; the first 300 took 3.04 M instructions in the
+game's code, 2.82 M with the patch.
