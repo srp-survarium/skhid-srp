@@ -30,8 +30,8 @@
 //!    the same route planned again from there;
 //! 2. [`Recovery::Sidestep`]: a jump and a longer step to a side, and
 //!    another goal;
-//! 3. [`Recovery::Hop`]: a jump straight forward ([`HOP_KEYS`],
-//!    [`hop_lands`]), and the
+//! 3. [`Recovery::Hop`]: a turn to the first way that lands ([`hop_way`])
+//!    and a jump straight forward along it ([`HOP_KEYS`]), and the
 //!    route planned again;
 //! 4. [`Recovery::GiveUp`]: a step back and to a side (each time again
 //!    there the other way round: [`Stuck::escape`]), it stands and looks
@@ -291,8 +291,8 @@ pub enum HopelessWhy {
 pub enum Recovery {
     BackOff,
     Sidestep,
-    /// [NV1] The third catch at a spot: a jump straight forward ([`HOP_KEYS`]) where it [`hop_lands`], and the
-    /// route planned again; with none, the escape keys as at [`Self::GiveUp`].
+    /// [NV1] The third catch at a spot: a turn to the first way that lands ([`hop_way`]) and a jump straight forward along it
+    /// ([`HOP_KEYS`]), and the route planned again; with none, the escape keys as at [`Self::GiveUp`].
     Hop,
     GiveUp,
 }
@@ -800,7 +800,7 @@ impl Stuck {
 
     /// [NV2] A world showed the body at `feet` at `time` (every world of the life, a route or none): each spot it is off since
     /// that spot's last catch is left ([`Spot::runs_on`]). [NV1] A spot left with a hop of its own not yet judged is the hop's
-    /// work: its move keys and how long after it, once.
+    /// work: how long after it, and how far off, once.
     pub fn seen(&mut self, time: u32, feet: Vec3) -> Option<HopFreed> {
         let mut freed = None;
         for spot in self.spots.iter_mut().filter(|spot| spot.stay == Stay::Still && !near(spot.at, feet)) {
@@ -2751,7 +2751,7 @@ mod tests {
         assert_eq!(still.hopeless(last + 60_000, 0), None);
     }
 
-    /// [NV1] A hop at a spot that a later world shows the body off is told once, with its keys; a hop that left the body at the
+    /// [NV1] A hop at a spot that a later world shows the body off is told once, how long after it; a hop that left the body at the
     /// spot is told by no world.
     #[test]
     fn a_hop_that_got_the_body_off_its_spot_is_told_once() {
@@ -3223,7 +3223,7 @@ mod tests {
     /// stuck there. Not at
     /// another spot, not after a break in the run, not before the life.
     #[test]
-    fn three_give_ups_at_one_spot_are_nothing_left_to_try() {
+    fn five_catches_at_one_spot_are_nothing_left_to_try() {
         let mut stuck = Stuck::default();
         let spot = Vec3::new(10.0, 0.0, 10.0);
         let t0 = 10_000;

@@ -364,7 +364,7 @@ fn capsule_spot_report() {
 /// again after each step, as the planner did there. Every step of the ladder hops forward along the top (before, no step had
 /// a key to press: no unstick was armed and FORWARD went on, as live).
 #[test]
-fn a_body_wedged_on_a_top_with_no_escape_hops_along_it() {
+fn a_body_wedged_on_a_top_with_no_escape_arms_a_hop_along_it() {
     use crate::v026g::bots::tactics::tests::field_with_solids;
     use crate::v026g::bots::body::tests::floor;
     let mut solids = floor(50.0, 9.75, 60.0, 10.25, 8.0).to_vec();

@@ -3022,7 +3022,18 @@ impl Bots {
                     ),
                 );
             } else {
-                let no_hop = if jump != 0 { ", and no hop lands" } else { ", and the body may not jump" };
+                // Which test refused the hop: the floor (no way lands) or the zones (every way that lands steps into one).
+                let lands = || match (self.tactics.as_ref(), yaw) {
+                    (Some(tactics), Some(yaw)) => stuck::hop_way(&tactics.world.grid, feet, yaw, |_| true).is_some(),
+                    _ => false,
+                };
+                let no_hop = if jump == 0 {
+                    ", and the body may not jump"
+                } else if lands() {
+                    ", and every way that lands steps into a zone"
+                } else {
+                    ", and no hop lands"
+                };
                 if keys == 0 {
                     // [NV1] Nothing to press at this step: the trace says why (before, the arm was skipped with no word).
                     #[cfg(test)]

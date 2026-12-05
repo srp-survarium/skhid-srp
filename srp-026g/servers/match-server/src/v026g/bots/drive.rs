@@ -5323,6 +5323,21 @@ fn unstick_replay_at(
             moved,
             unstick.ticks
         );
+        // [NV1] A hop not yet pressed (still turning or waiting for the ground) and the body off its start: no hop.
+        if let super::UnstickPress::Facing { yaw, .. } = unstick.press {
+            bot.nav_log.push(
+                super::nav_log::Kind::Jump,
+                time,
+                format!(
+                    "{}unstick: hop along {:.0} deg dropped with no key: the body {moved:.2} m off its start at ({:.2}, {:.2}, {:.2})",
+                    super::nav_log::PREFIX,
+                    yaw.to_degrees(),
+                    me.feet.x,
+                    me.feet.y,
+                    me.feet.z
+                ),
+            );
+        }
         bot.unstick = None;
         return None;
     }
