@@ -27,6 +27,7 @@ package survarium.controls
    import scaleform.clik.events.ListEvent;
    import scaleform.gfx.MouseEventEx;
    import scaleform.gfx.TextFieldEx;
+   import survarium.data.ArmourSets;
    import survarium.data.BonusOrder;
    import survarium.data.Guesses;
    import survarium.data.Relocation;
@@ -1970,6 +1971,80 @@ package survarium.controls
          }
       }
       
+      // The menu's Equip whole set (the owner, 2026-12-06), for the item the menu was opened on:
+      // the moves that put on, in the kit shown, every owned piece of its set (ArmourSets, of the
+      // game data: a row a piece, its set and its slot) that its slot does not wear. The item
+      // itself goes into its own slot; a slot that wears a piece of the set keeps it; of several
+      // copies of a piece, the one the list shows first (LIST_ORDER). None when the item is of no
+      // set, or when no piece but the item itself would be put on (that is Equip).
+      private function setMoves(clicked:ItemData) : Array
+      {
+         var set:String = ArmourSets.set[String(clicked.dictId)];
+         var profile:ILocalPlayerProfile = parent["player_profile"];
+         if(set == null || profile == null || !this.owns(clicked.itemId))
+         {
+            return [];
+         }
+         var item:ItemData;
+         var slot:int;
+         var worn:Object = {};
+         var kit:DataProvider = profile.paperDoll.dataProvider as DataProvider;
+         for(var i:uint = 0; kit != null && i < kit.length; i++)
+         {
+            worn[kit[i].slotId] = kit[i].itemId;
+         }
+         var pieces:Array = [];
+         for each(item in this._inventoryItems)
+         {
+            if(this._inventoryItemsDict[item.itemId] == item && !item.isStack && ArmourSets.set[String(item.dictId)] == set)
+            {
+               pieces.push(item);
+            }
+         }
+         pieces.sortOn(LIST_ORDER.concat(["itemId"]),Array.NUMERIC);
+         var picked:Object = {};
+         picked[int(ArmourSets.slot[String(clicked.dictId)])] = this._inventoryItemsDict[clicked.itemId];
+         for each(item in pieces)
+         {
+            slot = int(ArmourSets.slot[String(item.dictId)]);
+            if(picked[slot] == undefined && worn[slot] == item.itemId)
+            {
+               picked[slot] = item;
+            }
+         }
+         for each(item in pieces)
+         {
+            slot = int(ArmourSets.slot[String(item.dictId)]);
+            if(picked[slot] == undefined)
+            {
+               picked[slot] = item;
+            }
+         }
+         var moves:Array = [];
+         var others:Boolean = false;
+         for(slot = ProfileSlot.HEAD; slot <= ProfileSlot.FOOT; slot++)
+         {
+            item = picked[slot];
+            if(item != null && worn[slot] != item.itemId)
+            {
+               moves.push(Relocation.move(profile.profileId,item.itemId,item.dictId,ItemPlace.INVENTORY,slot,1));
+               others = others || item.itemId != clicked.itemId;
+            }
+         }
+         return others ? moves : [];
+      }
+
+      // One request for the whole set (ILocalPlayerProfile.relocate: one `46 00`, shown at once as
+      // any put-on); the server fits the pockets and the rounds to the gear it leaves.
+      protected function wearSet(event:Event = null) : void
+      {
+         var moves:Array = this._menuItem == null ? [] : this.setMoves(this._menuItem);
+         if(moves.length != 0)
+         {
+            (parent["player_profile"] as ILocalPlayerProfile).relocate(moves);
+         }
+      }
+
       protected function buyElement(event:Event = null) : void
       {
          var position:Number = itemsTileList.getActualScrollPosition();
@@ -3701,6 +3776,13 @@ package survarium.controls
                            click_function:(activeItem as IPaperDollSlot).dropSlot
                         });
                      }
+                  }
+                  if(this.setMoves(itemData).length != 0)
+                  {
+                     options.push({
+                        name:LocalizationData.getName("st_srp_wear_set"),
+                        click_function:this.wearSet
+                     });
                   }
                   // No Fix entry: srp has no repair (the owner, 2026-11-08).
                   rerollable = false;

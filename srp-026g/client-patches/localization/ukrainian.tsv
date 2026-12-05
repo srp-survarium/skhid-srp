@@ -4615,6 +4615,7 @@ st_srp_weapon_view_red_dot	Коліматор
 st_srp_weapon_view_scope	Оптика
 st_srp_weapon_with_kit	З комплектом
 st_srp_weapon_with_kit_skills	З комплектом і навичками
+st_srp_wear_set	Одягти весь комплект
 st_srp_weather_before_rain	перед дощем
 st_srp_weather_day	день
 st_srp_weather_evening	вечір

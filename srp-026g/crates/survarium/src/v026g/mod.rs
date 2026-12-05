@@ -2,6 +2,7 @@
 
 // The game data (`data.md`, `modes_maps.md`).
 pub mod armour;
+pub mod armour_sets;
 pub mod artefacts;
 pub mod awards;
 pub mod bot_skills;
