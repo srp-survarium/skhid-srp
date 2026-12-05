@@ -9,8 +9,6 @@ package survarium.controls
    import flash.utils.Timer;
    import scaleform.clik.layout.LayoutData;
    import scaleform.clik.motion.Tween;
-   import survarium.constants.ItemCategory;
-   import survarium.constants.QuickSlotSize;
    import survarium.constants.ClanState;
    import survarium.constants.Faction;
    
@@ -81,39 +79,21 @@ package survarium.controls
          }
       }
 
-      public static function pocketUnits(category:uint, size:Number, base:int = -1) : int
+      // The player's own kit's pockets: the exe's set_quick_slot_size for the kit shown and the
+      // account's committed skills.
+      public static function pockets() : PocketRules
       {
-         // Boosters share category 10 with drugs, but fill a whole pocket.
-         if(size == QuickSlotSize.WHOLE)
-            return 1;
-         var total:int = pocketTotal(category,base);
-         // An item of more than one unit: as many as its units go into the pocket's, at least one
-         // (the server's PocketShare: a pair half the pocket, one and a half two in three). In
-         // halves, whole numbers: 2 x total / (2 x units).
-         var halves:int = int(itemUnits(category,size) * 2);
-         return Math.min(total,Math.max(1,int(2 * total / halves)));
+         return new PocketRules(pocketSize,additionalMedicine,heavyGrenades,heavyTraps);
       }
 
-      // A pocket's units, whatever its items take.
-      public static function pocketTotal(category:uint, base:int = -1) : int
+      public static function pocketUnits(category:uint, size:Number) : int
       {
-         var units:int = base < 0 ? pocketSize : base;
-         return Math.max(0,Math.min(MAX_POCKET_UNITS,units + (medicineBonus(category) ? 1 : 0)));
+         return pockets().units(category,size);
       }
 
-      // Whether a pocket of `category` has Additional Medicine's extra unit.
-      public static function medicineBonus(category:uint) : Boolean
-      {
-         return additionalMedicine && category == ItemCategory.MEDKITS;
-      }
-
-      // The pocket units one item takes: 2 for the RGD-5 (its own, with or without Toxic Smoke),
-      // 1.5 for another grenade with Toxic Smoke and a trap with Bear Trap; else 1.
       public static function itemUnits(category:uint, size:Number) : Number
       {
-         if(size == QuickSlotSize.PAIR) return 2;
-         if((heavyGrenades && category == ItemCategory.GRENADES) || (heavyTraps && category == ItemCategory.BOOBY_TRAPS)) return 1.5;
-         return 1;
+         return pockets().itemUnits(category,size);
       }
       
       public static var currentLevel:int = 0;

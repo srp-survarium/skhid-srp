@@ -54,6 +54,7 @@ pub mod shape;
 pub mod contact;
 pub mod console_view;
 pub mod controller;
+pub mod cpu;
 pub mod crc32;
 mod context;
 pub mod draw;
@@ -92,6 +93,8 @@ pub mod round_countdown;
 pub mod memory;
 pub mod memory_profile;
 pub mod models_tree;
+pub mod grass_tree;
+pub mod particle;
 mod options;
 pub mod parse;
 pub mod resources;
@@ -100,6 +103,7 @@ pub mod renderer;
 pub mod display;
 pub mod render_stage;
 pub mod probe_tiers;
+pub mod perf;
 pub mod ssao;
 pub mod effect_compile;
 pub mod scaleform_staging;
@@ -107,6 +111,7 @@ pub mod material_effects;
 pub mod names;
 pub mod gun_cook;
 pub mod pickup;
+pub mod player_kit;
 pub mod profile_kit;
 pub mod use_prompt;
 pub mod use_scan;
@@ -181,6 +186,8 @@ mod generated {
     #[allow(unused_imports)]
     use super::footstep::MovementEffect;
     #[allow(unused_imports)]
+    use super::particle::{EmitterInstance, Particle, Turbulence};
+    #[allow(unused_imports)]
     use core::ffi::c_void;
     include!("../../../../hooks_026g.rs");
 }
@@ -252,7 +259,11 @@ pub mod seeding;
 mod world_context;
 
 pub mod replay_file;
+pub mod replay_read;
+pub mod side;
 pub mod respawn;
 pub use respawn::{Due, Point, PointIndex, RespawnSelect, Side, TwoTeams};
 pub(crate) mod startup_arenas;
 pub mod item_roll;
+pub mod lobby_inventory;
+pub mod lobby_dress;

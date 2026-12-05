@@ -1177,6 +1177,18 @@ the reprojected pixel lands on one); then half of the history there while the mo
 of the screen (weight 0.5 x (1 - 100 |motion|), 0 off the screen), nothing past it. There is no
 clamp of the history to the pixel's neighbours. PROVEN (bytecode).
 
+**The targets.** With TAA on (render options +F0h = 2), the end of `stage_postprocess::execute`
+moves the frame between three 1920 x 1080 R8G8B8A8 targets: the copy_rewrite pass draws generic0
+gamma-encoded into `$user$present` (52; copy_image.ps, alpha 1), CopyResource copies it into
+`$user$albedo` (13, free after the G-buffer; 0x1B2EAE), the TAA reads 13 and the history
+(`$user$...` 54) and writes 52's RGB only, CopyResource copies 13 into 54 for the next frame
+(0x1B2F85); then the motion blur (downsample 52 into 53, two blur passes, the apply over 52), and
+the last pass, when the environment asks for it: the aberration (`aberration.ps`, RGB only) from
+52 into 13 and CopyResource of 13 back into 52 (0x1B34CF), which `present.ps` copies into the back
+buffer. PROVEN (code; a d3d11 proxy's trace of every op, match 4424, 2026-12-04). Three full-screen
+copies a frame; patch 291 (`taa_input_direct`) draws the copy_rewrite pass into 13 and leaves out
+the first when the last pass runs (`client-patches/README.md`).
+
 **The jitter.** `temporal_projection_matrix_modifier::push_jittering` (0x1BE4A0, 0.21d 0x13275F;
 `renderer::render` calls it at 0x13D3E3) adds (2 jx / width, 2 jy / height) to the third row of
 the context's projection (+4F58h) and returns it as it was: (jx, jy) is (0.25, -0.25) or
@@ -1198,7 +1210,7 @@ flag, the gun's. A first-person thing that moves on the screen (the gun's bob in
 keeps half of its last frame's image in TAA, as the gun always has. The pass's depth test left
 parts of the first person without the flag; 10.2 has that and its fix.
 
-**Default resolve replacement** (`temporal-aa@3`, built by
+**Default resolve replacement** (`temporal-aa@4`, `@3`'s picture at less cost; built by
 `shaders/taa_pack.py` from `shaders/sm_4_0/temporal_antialiasing.ps`). The stock resolve above is
 the only blob the pack replaces. The pass already supplies the previous raw colour frame: for a
 pixel nothing moved in, its other jitter sample. The shader projects into that frame with the
@@ -1223,6 +1235,21 @@ luminance contour. The thresholds are constants at the top of the shader, each w
 There is no previous depth or bone pose bound to this effect. Overlapping surfaces of similar
 colour can still pass the colour test. The pass reads 30 texels a pixel, 38 where the second test
 runs (`temporal-aa@2`: 14).
+
+**Why `@4`.** Reprojecting the eight neighbours was most of `@3`'s work (a build without it took
+a third less time on both replays below). A neighbour of exactly the pixel's depth and motion
+has the pixel's own reprojection, so its distance from the pixel's history is 0 and only the
+skinned surface's unsureness is left: `@4` takes that instead of reprojecting it, and reads each
+pair of neighbours where it is used. The output is `@3`'s byte for byte: a d3d11 proxy drew both
+blobs with the same bindings in every frame of two replays and compared the targets, no byte
+differing (`replay-1363e385`, revision 82, a still view of a wall, 1920 × 1080: 761 frames;
+match 4424, outdoors among trees and grass with players moving, 1920 × 1080: 1205 frames). GPU
+time of the pass, the two blobs on alternate frames of one run (RTX 3060 Ti): the wall 11 %
+less at 1920 × 1080, 14 % at 2560 × 1440; the trees 0 % at 1920 × 1080, 2 % more at 2560 × 1440
+(a depth step at a quarter of their pixels, no two neighbours of equal depth among the leaves).
+Branches that skip the neighbours' reprojection where no neighbour is across a depth step and
+the history passes the bound (exact too) took a fifth off the wall and added 6 to 13 % among
+the trees: not taken.
 
 **Why `@3`.** `temporal-aa@2` (revision 81) left every neighbour across a depth step out
 of the bound, moved or not, and gave skinned and held meshes no history. A still silhouette's

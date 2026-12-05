@@ -91,6 +91,11 @@ package survarium.menu
       // (patch 83), a toggle a change of the tab saved by Apply.
       protected var _tankAutostart:SrpCheckOption;
 
+      // The Graphics tab's "Performance readout" (exe patch 285, docs/notes/perf-readout.md), a row of the right
+      // column under its last quality row (placePerfReadout): kept in user.cfg as the HUD group's checkboxes are
+      // (patch 83), a toggle a change of the tab saved by Apply; the exe shows it at once.
+      protected var _perfReadout:SrpCheckOption;
+
       // The HUD group's options that go with the map's controls, in order over Static minimap (layoutGameplay).
       private static const MAP_OPTIONS:Array = ["srp_map_names","srp_minimap_names"];
       
@@ -335,6 +340,10 @@ package survarium.menu
          if(values.length > 0 && values[0] == this._tankAutostart.name)
          {
             this._tankAutostart.answer(values.slice(1,3));
+         }
+         if(values.length > 0 && values[0] == this._perfReadout.name)
+         {
+            this._perfReadout.answer(values.slice(1,3));
          }
          var option:SrpCheckOption = values.length > 0 ? this.checkNamed(values[0]) : null;
          if(option != null)
@@ -758,6 +767,7 @@ package survarium.menu
          this._element_map[3] = ["_total_volume","_game_volume","_sound_volume","_sound_сhat","_use_mik","_mic_sens","_ptt"];
          this._hudGroup = new SrpCheckGroup(this.settings_content,this.settings_content.s_friends,HUD_OPTIONS);
          this._tankAutostart = new SrpCheckOption(this.settings_content,"srp_tank_autostart",0,0);
+         this._perfReadout = new SrpCheckOption(this.settings_content,"srp_perf_readout",0,0,SrpVideoTab.VIDEO_FRAME);
          for each(var option:SrpCheckOption in this.checkOptions())
          {
             this._changed[option.box] = 0;
@@ -827,6 +837,7 @@ package survarium.menu
       {
          this._hudGroup.place();
          this._tankAutostart.place();
+         this._perfReadout.place();
          this._mouse.place();
          this._fov.place();
          this._holdTime.place();
@@ -973,6 +984,7 @@ package survarium.menu
          }
          SrpVideoTab.finish(this,this._renderer);
          SrpDistanceDetail.finish(this);
+         this.placePerfReadout();
          // the HUD group, after the tab's settings are bound (their labels set); the crosshair list
          // over the hit marker list under it, so it opens over it
          this._hitMarkers.place();
@@ -1367,17 +1379,37 @@ package survarium.menu
          this._keysWindow.layout(c.button_default_controls,c._slider_mouse_sens.x,LEFT_COLUMN_END,buttonsTop + BUTTONS_GAP);
       }
       
-      // The gameplay tab's exe-kept checkboxes: the HUD group's, then the tank's.
+      // The exe-kept checkboxes: the gameplay tab's HUD group's and the tank's, the Graphics tab's
+      // performance readout.
       protected function checkOptions() : Array
       {
-         return this._hudGroup.options.concat([this._tankAutostart]);
+         return this._hudGroup.options.concat([this._tankAutostart,this._perfReadout]);
       }
 
       // The checkbox of the exe's setting `name`, or null.
       protected function checkNamed(name:String) : SrpCheckOption
       {
-         var option:SrpCheckOption = this._hudGroup.option(name);
-         return option != null || name != this._tankAutostart.name ? option : this._tankAutostart;
+         for each(var option:SrpCheckOption in this.checkOptions())
+         {
+            if(option.name == name)
+            {
+               return option;
+            }
+         }
+         return null;
+      }
+
+      // The performance readout's checkbox a quality row's step under the right column's last row (the
+      // distance detail, SrpDistanceDetail), its box at the rows' left edge.
+      protected function placePerfReadout() : void
+      {
+         var last:DisplayObject = this.settings_content["_distance_detail"] as DisplayObject;
+         if(last == null || this.settings_content.currentFrame != SrpVideoTab.VIDEO_FRAME)
+         {
+            return;
+         }
+         this._perfReadout.box.x = last.x;
+         this._perfReadout.box.y = last.y + SrpDistanceDetail.ROW_STEP;
       }
 
       // The option of the gameplay tab whose checkbox `control` is, or null.

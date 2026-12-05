@@ -42,7 +42,13 @@ package
    //   whether empty or filled (a filled slot's middle is its change button), after a decal slot's
    //   click and a decal edit's start and cancel too; a decal's change button starts its edit
    //   (start_decal_edit), a camouflage's never;
-   // - the texts: each language's title, page names, slot labels, hints, buttons and the toggle fitting.
+   // - the texts: each language's title, page names, slot labels, hints, buttons and the toggle fitting;
+   // - the shop's attachments (the owner, 2026-12-05): with the window open the list shows the shop's
+   //   tile (its price) of every attachment that fits the weapon and is not owned, per the slot chosen;
+   //   a double click on one asks the shop's buy from the window, and at its OK the bought item is in
+   //   its slot at once, its attach held until the buy's answer and sent then with the server's id; an
+   //   update before that answer leaves the slot as it is; a drop of one on its slot asks the buy too;
+   //   the window closed, no shop entry listed.
    // Prints "WEAPONKIT ..." lines and ends with "WEAPONKIT RESULT pass" or "... fail: ...".
    public class WeaponKitHarness extends Sprite
    {
@@ -75,6 +81,21 @@ package
       private static const GRIP:int = 2659;
 
       private static const CAMO_OTHER:int = 9031;
+
+      // attachments the shop sells and the account never owns: a device the module rifle takes, a grip
+      // it does not take
+      private static const DEVICE_SHOP:int = 2602;
+
+      private static const GRIP_OTHER:int = 2660;
+
+      // the bought grip's id as the server names it, and the mark its answer comes on
+      // (LocalPlayerProfile.ACTION_MARK)
+      private static const BOUGHT_GRIP_ID:int = 77;
+
+      private static const ACTION_MARK:int = 2097500000;
+
+      // the buys the list started (GangShop.buyFunction, as LobbyMenu.try_buy_item gets them)
+      private var buys:Array = [];
 
       // a weapon with SecondSights rows (the HK416), its two optics (shop scopes: its scopes too)
       private static const WIDE_RIFLE:int = 2218;
@@ -209,7 +230,7 @@ package
             }
             at = "the items";
             var descriptor:* = new (C("survarium.data.ItemDescriptor"))("weapon-kit-check");
-            descriptor.setItemsDictionary([item(RIFLE,Category.ASSAULT_RIFLES,"Rifle",2,1),item(STOCK_RIFLE,Category.ASSAULT_RIFLES,"Stock-scoped rifle",2,1),item(ARMOUR,Category.BODY_ARMOR,"Armour",2,1),item(DECAL_A,Category.DECALS,"Decal A",0,0),item(DECAL_B,Category.DECALS,"Decal B",0,0),item(DECAL_C,Category.DECALS,"Decal C",0,0),item(SCOPE,Category.SCOPES,"Scope",0,0),item(CAMO,Category.CAMOUFLAGES,"Camouflage",0,0),item(CAMO_OTHER,Category.CAMOUFLAGES,"Other camouflage",0,0),item(MODULE_RIFLE,Category.ASSAULT_RIFLES,"Module rifle",2,1),item(GRIP_RIFLE,Category.ASSAULT_RIFLES,"Grip rifle",2,1),item(DEVICE,Category.SCOPES,"Muzzle device",0,0),item(GRIP,Category.SCOPES,"Grip",0,0),item(WIDE_RIFLE,Category.ASSAULT_RIFLES,"HK416",2,1),item(OPTIC_A,Category.SCOPES,"DeltaPoint",0,0),item(OPTIC_B,Category.SCOPES,"RSA-S",0,0)]);
+            descriptor.setItemsDictionary([item(RIFLE,Category.ASSAULT_RIFLES,"Rifle",2,1),item(STOCK_RIFLE,Category.ASSAULT_RIFLES,"Stock-scoped rifle",2,1),item(ARMOUR,Category.BODY_ARMOR,"Armour",2,1),item(DECAL_A,Category.DECALS,"Decal A",0,0),item(DECAL_B,Category.DECALS,"Decal B",0,0),item(DECAL_C,Category.DECALS,"Decal C",0,0),item(SCOPE,Category.SCOPES,"Scope",0,0),item(CAMO,Category.CAMOUFLAGES,"Camouflage",0,0),item(CAMO_OTHER,Category.CAMOUFLAGES,"Other camouflage",0,0),item(MODULE_RIFLE,Category.ASSAULT_RIFLES,"Module rifle",2,1),item(GRIP_RIFLE,Category.ASSAULT_RIFLES,"Grip rifle",2,1),item(DEVICE,Category.SCOPES,"Muzzle device",0,0),item(GRIP,Category.SCOPES,"Grip",0,0),item(WIDE_RIFLE,Category.ASSAULT_RIFLES,"HK416",2,1),item(OPTIC_A,Category.SCOPES,"DeltaPoint",0,0),item(OPTIC_B,Category.SCOPES,"RSA-S",0,0),item(DEVICE_SHOP,Category.SCOPES,"Shop device",0,0),item(GRIP_OTHER,Category.SCOPES,"Other grip",0,0)]);
             // the scopes the rifles take (ItemFactory gives the movie its pairs so)
             Window.addCompatibility(RIFLE,SCOPE);
             Window.addCompatibility(STOCK_RIFLE,SCOPE);
@@ -218,6 +239,8 @@ package
             Window.addCompatibility(MODULE_RIFLE,DEVICE);
             Window.addCompatibility(MODULE_RIFLE,GRIP);
             Window.addCompatibility(GRIP_RIFLE,GRIP);
+            Window.addCompatibility(MODULE_RIFLE,DEVICE_SHOP);
+            Window.addCompatibility(GRIP_RIFLE,GRIP_OTHER);
             // the HK416: both optics and the scope as its scope, a device and a grip; the optics as its
             // second sight too (SecondSights)
             for each(var attachment:int in [OPTIC_A,OPTIC_B,SCOPE,DEVICE,GRIP])
@@ -227,7 +250,7 @@ package
             at = "the shop";
             var shop:* = new (C("survarium.controls.GangShop"))();
             shop.registerItemDescriptor(descriptor);
-            shop.setupShopItems([RIFLE,STOCK_RIFLE,ARMOUR,DECAL_A,DECAL_B,DECAL_C,SCOPE,CAMO,CAMO_OTHER,MODULE_RIFLE,GRIP_RIFLE,DEVICE,GRIP,WIDE_RIFLE,OPTIC_A,OPTIC_B].map(function(dictId:int, i:int, a:Array):Object
+            shop.setupShopItems([RIFLE,STOCK_RIFLE,ARMOUR,DECAL_A,DECAL_B,DECAL_C,SCOPE,CAMO,CAMO_OTHER,MODULE_RIFLE,GRIP_RIFLE,DEVICE,GRIP,WIDE_RIFLE,OPTIC_A,OPTIC_B,DEVICE_SHOP,GRIP_OTHER].map(function(dictId:int, i:int, a:Array):Object
             {
                return {dictId:dictId,faction_id:0,level:0,cost:100,condition_or_stack:10000};
             }));
@@ -590,6 +613,80 @@ package
                      step--;
                   }
                   break;
+               case 26:
+                  // the shop's attachments in the list (the owner, 2026-12-05): an account owning the
+                  // module rifle and one device; the rifle's window, its muzzle slot chosen
+                  lobby.player_profile.fillInventory([owned(MODULE_RIFLE_ID,MODULE_RIFLE),owned(DEVICE_ID,DEVICE)]);
+                  open(MODULE_RIFLE_ID,[]);
+                  window.muzzleSlot.dispatchEvent(new MouseEvent(MouseEvent.CLICK,false));
+                  expectList("the muzzle slot chosen",["owned " + DEVICE,"shop " + DEVICE_SHOP]);
+                  requirePrices("the muzzle slot chosen");
+                  window.gripSlot.dispatchEvent(new MouseEvent(MouseEvent.CLICK,false));
+                  expectList("the grip slot chosen",["shop " + GRIP]);
+                  requirePrices("the grip slot chosen");
+                  // a double click on the grip's tile: the shop's buy, from the window
+                  buys = [];
+                  domain.getDefinition("survarium.controls.GangShop").buyFunction = function(profileId:uint, itemId:uint, dictId:uint, descriptor:uint, target:uint, count:int, price:uint, origin:*, seller:int = -1, onComplete:Function = null, onBought:Function = null):Boolean
+                  {
+                     buys.push({dictId:dictId,descriptor:descriptor,target:target,count:count,price:price,origin:String(origin),seller:seller,onBought:onBought});
+                     return true;
+                  };
+                  external().calls = [];
+                  inventory.itemsTileList.dispatchEvent(new (C("scaleform.clik.events.ListEvent"))("itemDoubleClick",false,true,-1,-1,-1,null,listed(GRIP,"shop")));
+                  var buy:Object = buys.length == 1 ? buys[0] : null;
+                  require(buy != null && buy.dictId == GRIP && buy.origin == "upgrade" && buy.target == 100 && buy.count == 1 && buy.price == 100 && buy.onBought is Function,"a double click on a shop grip asks the shop's buy of it from the window (" + JSON.stringify(buys) + ")");
+                  require(window.gripSlot.data == null,"the grip slot stays empty until the buy's OK");
+                  if(buy != null && buy.onBought is Function)
+                  {
+                     // the dialog's OK, as MessageAsk.onMessageAccept: the buy shown, then told
+                     var ids:Array = domain.getDefinition("survarium.player.LocalPlayerProfile").bought({uid:GRIP,count:1,price:100,seller:0,is_stack:false,targetSlot:100,sourceSlot:200});
+                     buy.onBought(ids);
+                     guessedGrip = ids != null && ids.length == 1 ? int(ids[0]) : 0;
+                  }
+                  require(guessedGrip != 0 && Boolean(window.gripSlot.data) && int(window.gripSlot.data.itemId) == guessedGrip,"the bought grip in its slot at once (" + (window.gripSlot.data ? window.gripSlot.data.itemId : "empty") + ", guessed " + guessedGrip + ")");
+                  expectList("the grip bought",["owned " + GRIP]);
+                  require((external().calls as Array).join("; ").indexOf("relocate_upgrade_item") == -1,"the attach waits for the buy's answer (" + (external().calls as Array).join("; ") + ")");
+                  // the account's inventory before the answer (the bought grip, the weapon as it was), as the
+                  // game hands it to the open window: the slot keeps the grip
+                  lobby.player_profile.fillInventory([owned(MODULE_RIFLE_ID,MODULE_RIFLE),owned(DEVICE_ID,DEVICE),owned(BOUGHT_GRIP_ID,GRIP)]);
+                  window.itemUpdated(inventory.getInventoryItem(MODULE_RIFLE_ID));
+                  require(Boolean(window.gripSlot.data) && int(window.gripSlot.data.itemId) == guessedGrip,"an update before the buy's answer leaves the bought grip in its slot");
+                  // the buy's answer: the attach goes out with the server's id
+                  external().calls = [];
+                  domain.getDefinition("survarium.player.LocalPlayerProfile").answerTake([{nickname:"K1;1",place:ACTION_MARK,rating:0,change:0}]);
+                  requireCalled("the buy's answer","relocate_upgrade_item " + MODULE_RIFLE_ID + " " + BOUGHT_GRIP_ID + " " + Slot.GRIP);
+                  // the account's update after the attach: the grip the server's
+                  var rifle:* = inventory.getInventoryItem(MODULE_RIFLE_ID);
+                  rifle.upgrades = [{id:BOUGHT_GRIP_ID,param:5,kit_own:5,kit_camo:0,kit_muzzle:0,kit_grip:0}];
+                  window.itemUpdated(rifle);
+                  expectAttachments("the account's update after the attach",[0,0,BOUGHT_GRIP_ID]);
+                  break;
+               case 27:
+                  // a drop of a shop entry on its slot: the buy, and at its OK the item in that slot
+                  open(MODULE_RIFLE_ID,[]);
+                  window.muzzleSlot.dispatchEvent(new MouseEvent(MouseEvent.CLICK,false));
+                  var Drag:Class = C("scaleform.clik.events.DragEvent");
+                  var entry:* = listed(DEVICE_SHOP,"shop");
+                  buys = [];
+                  external().calls = [];
+                  window.onDrag(new Drag("dragStart",entry,null,null,null));
+                  require(window.muzzleSlot.highlighted && !window.gripSlot.highlighted,"a shop device's drag lights up the muzzle slot alone");
+                  require(window.muzzleSlot.handleDropEvent(new Drag(Drag.DROP,entry,null,window.muzzleSlot,null)),"the muzzle slot takes the shop device's drop");
+                  window.onDrag(new Drag("dragEnd",entry,null,window.muzzleSlot,null));
+                  require(buys.length == 1 && buys[0].dictId == DEVICE_SHOP && buys[0].origin == "upgrade","the drop asks the shop's buy of the device (" + JSON.stringify(buys) + ")");
+                  require(window.muzzleSlot.data == null,"the muzzle slot stays empty until the buy's OK");
+                  // the dialog closed without buying: nothing; the window closed before the OK: nothing
+                  window.closePopup();
+                  window.visible = false;
+                  if(buys.length == 1)
+                  {
+                     buys[0].onBought(domain.getDefinition("survarium.player.LocalPlayerProfile").bought({uid:DEVICE_SHOP,count:1,price:100,seller:0,is_stack:false,targetSlot:100,sourceSlot:200}));
+                  }
+                  require(window.muzzleSlot.data == null && (external().calls as Array).join("; ").indexOf("relocate_upgrade_item") == -1,"the window closed before the OK: the device bought, put nowhere");
+                  // the window closed: no shop entry listed
+                  inventory.selectCategory([Category.MUZZLE_DEVICES]);
+                  require(!hasShopEntry(),"the window closed: the inventory lists no shop entry");
+                  break;
                default:
                   removeEventListener(Event.ENTER_FRAME,this.tick);
                   finish(failures.length == 0 ? "pass" : "fail: " + failures.join("; "));
@@ -621,6 +718,72 @@ package
          var changed:Boolean = before != after;
          trace("WEAPONKIT double click on " + item.name + " (" + itemId + "): " + (changed ? "taken" : "nothing"));
          require(changed == taken,"a double click on " + item.name + (taken ? " goes into a slot" : " changes no slot"));
+      }
+
+      // the grip bought by the double click, by its guessed id
+      private var guessedGrip:int = 0;
+
+      // The list's entry of a dict id, owned ("owned") or the shop's ("shop").
+      private function listed(dictId:int, kind:String) : *
+      {
+         var dp:* = inventory.itemsTileList.dataProvider;
+         for(var i:int = 0; i < dp.length; i++)
+         {
+            if(int(dp[i].dictId) == dictId && (int(dp[i].descriptor) == 200) == (kind == "shop"))
+            {
+               return dp[i];
+            }
+         }
+         require(false,"no " + kind + " entry of " + dictId + " listed");
+         return null;
+      }
+
+      // The list's attachments, in order: "owned <dict id>" or "shop <dict id>".
+      private function expectList(what:String, entries:Array) : void
+      {
+         var dp:* = inventory.itemsTileList.dataProvider;
+         var shown:Array = [];
+         for(var i:int = 0; i < dp.length; i++)
+         {
+            if(int(dp[i].category) == Category.SCOPES)
+            {
+               shown.push((int(dp[i].descriptor) == 200 ? "shop " : "owned ") + dp[i].dictId);
+            }
+         }
+         trace("WEAPONKIT " + what + ": the list shows " + shown.join(", "));
+         require(shown.sort().join(",") == entries.concat().sort().join(","),what + ": the list shows " + shown.join(", ") + ", not " + entries.join(", "));
+      }
+
+      // Each shop entry's tile drawn as the shop draws it: its price shown.
+      private function requirePrices(what:String) : void
+      {
+         var list:* = inventory.itemsTileList;
+         list.validateNow();
+         var dp:* = list.dataProvider;
+         for(var i:int = 0; i < dp.length; i++)
+         {
+            if(int(dp[i].descriptor) != 200)
+            {
+               continue;
+            }
+            var tile:* = list.getRendererAt(i,list.getActualScrollPosition());
+            var cost:* = tile != null && tile.itemRenderer != null ? tile.itemRenderer.labelCost : null;
+            trace("WEAPONKIT " + what + ": the tile of " + dp[i].name + " " + (cost != null ? "shows its price " + cost.visible + " (" + cost.textField.text + ")" : "not drawn (" + tile + ")"));
+            require(cost != null && cost.visible && cost.textField.text.indexOf("100") != -1,what + ": " + dp[i].name + "'s tile shows its price");
+         }
+      }
+
+      private function hasShopEntry() : Boolean
+      {
+         var dp:* = inventory.itemsTileList.dataProvider;
+         for(var i:int = 0; i < dp.length; i++)
+         {
+            if(int(dp[i].descriptor) == 200)
+            {
+               return true;
+            }
+         }
+         return false;
       }
 
       // A wide kit's record as patch 68 gives it the movie: its own item and slot, the dict ids it names

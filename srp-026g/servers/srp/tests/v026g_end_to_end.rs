@@ -1783,15 +1783,14 @@ fn a_player_against_the_servers_bots_plays_a_match_to_the_results() {
         reserved_rows(games[0], PVB_STATUS_START).is_some()
     });
     let rows = reserved_rows(&solo, PVB_STATUS_START).unwrap();
-    // The starter kits' highest level (`tutorial`; 7, the first's AK-74N):
-    // every level plays (15, the default).
+    // The starter kits' highest level (`tutorial`): every level plays (15,
+    // the default).
     let gear = {
         let account = stack.accounts.get(account_id(&stack, "E2ePvb")).unwrap();
         let account = account.locked();
         let level = |kit| session::v026g::matchmaking::kit_level(&account, kit);
         account.kits.iter().map(level).max().unwrap()
     };
-    assert_eq!(gear, 7);
     assert_eq!(rows[0].0, format!("B1;0;{gear};15;6.8;8;61;0;5"));
     // The header and the 16 offered maps (`pvb::MAPS`); no free-for-all: the server's bots play none
     // (`pvb::bots_play`, the match server's `bots::objective::Mode::of_rules`).

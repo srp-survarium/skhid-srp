@@ -1,6 +1,5 @@
 package survarium.controls
 {
-   import flash.external.ExternalInterface;
    import scaleform.clik.controls.DragSlot;
    import scaleform.clik.events.DragEvent;
    import survarium.data.Relocation;
@@ -80,7 +79,7 @@ package survarium.controls
          if(weapon && weapon.camoAvailable)
          {
             trace("relocate_upgrade_item_on_drop",weapon.itemId,uint(camo.itemId),uint(CosmeticSlot.CAMOUFLAGE));
-            ExternalInterface.call("relocate_upgrade_item",weapon.itemId,uint(camo.itemId),uint(CosmeticSlot.CAMOUFLAGE));
+            LocalPlayerProfile.itemCall("relocate_upgrade_item",weapon.itemId,uint(camo.itemId),uint(CosmeticSlot.CAMOUFLAGE));
          }
       }
    }

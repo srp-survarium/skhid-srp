@@ -150,6 +150,12 @@ fn weapons() -> BTreeMap<u16, WeaponCounts> {
     ])
 }
 
+/// The fixtures' map: the test data's first of the protective device (a map it lacks is on
+/// no board by map).
+fn batteries_map() -> MapId {
+    survarium::v026g::maps::playable_in(GameMode::Batteries).next().unwrap().id
+}
+
 fn record(kind: MatchKind, ended_at: u64, alice: u32, bob: u32) -> MatchRecord {
     MatchRecord {
         source: Source::Live,
@@ -161,7 +167,7 @@ fn record(kind: MatchKind, ended_at: u64, alice: u32, bob: u32) -> MatchRecord {
         info: MatchInfo {
             ended_at,
             duration_ms: 844_500,
-            map_id: MapId::new(3),
+            map_id: batteries_map(),
             mode: LobbyMode::Plain(GameMode::Batteries),
             match_level: 12,
             winner: Winner::FirstTeam,
@@ -932,7 +938,7 @@ fn the_maps_and_modes_boards_are_the_periods_counted_matches() {
         keys(&mode["weathers"][0]),
         ["duration_s", "map_icon", "map_id", "map_key", "matches", "sides", "weather"]
     );
-    assert_eq!(mode["weathers"][0]["map_id"], 3);
+    assert_eq!(mode["weathers"][0]["map_id"], batteries_map().get());
     // The last 24 hours: the two of today.
     assert_eq!(world.ok("/api/history/maps?period=day")["matches"], 2);
     assert_eq!(world.ok("/api/history/maps?period=week")["matches"], 3);

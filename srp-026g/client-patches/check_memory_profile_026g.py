@@ -104,8 +104,9 @@ def analyzer():
 
 
 class Run:
-    def __init__(self, data, variable=None):
+    def __init__(self, data, variable=None, others=None):
         self.variable = variable
+        self.others = others or {}
         self.emu = emu = Uc(UC_ARCH_X86, UC_MODE_32)
         for _, rva, vsize, raw, rsize, _ in base.Headers(data).sections(data):
             start = base.IMAGE_BASE + rva
@@ -230,10 +231,13 @@ class Run:
         args = [self.read(sp + 4 + 4 * i) for i in range(count)]
         result = 0
         if name == "GetEnvironmentVariableA":
-            assert self.string(args[0]) == "SKHID_MEMORY_PROFILE", self.string(args[0])
-            if self.variable is not None and len(self.variable) < args[2]:
-                emu.mem_write(args[1], self.variable.encode() + b"\0")
-                result = len(self.variable)
+            # patch 127's variable; another patch's read at the same start (patch 294's
+            # SKHID_LOBBY_TIMING) gets `others`' value, unset by default
+            asked = self.string(args[0])
+            value = self.variable if asked == "SKHID_MEMORY_PROFILE" else self.others.get(asked)
+            if value is not None and len(value) < args[2]:
+                emu.mem_write(args[1], value.encode() + b"\0")
+                result = len(value)
         elif name == "VirtualAlloc" and self.rooms_left == 0:
             result = 0
         elif name == "VirtualAlloc":

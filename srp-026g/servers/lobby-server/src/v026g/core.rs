@@ -25,7 +25,7 @@
 //!   its client to connect again, through the match of a player who was in
 //!   one: `away` has the rule.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::net::{IpAddr, SocketAddr, UdpSocket};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -263,6 +263,9 @@ pub(super) struct Core<'a> {
     /// A member (or one queued) whose game started anew, until its new
     /// game is told the room: by then, or it loses the place (`rooms`).
     pub room_unseen: HashMap<u32, Instant>,
+    /// The general chat's view: its last lines, the oldest first
+    /// (`room_chat::GENERAL_KEPT`).
+    pub general_chat: VecDeque<super::room_chat::Line>,
 }
 
 impl<'a> Core<'a> {
@@ -313,6 +316,7 @@ impl<'a> Core<'a> {
             room_codes: HashMap::new(),
             room_join_at: HashMap::new(),
             room_unseen: HashMap::new(),
+            general_chat: VecDeque::new(),
         }
     }
 
@@ -763,6 +767,10 @@ impl<'a> Core<'a> {
         // A match that ended while the account was away: its screen. The
         // sign-in's pushes carried the account as the match left it.
         self.show_results(from, true);
+        // A game started anew: the general chat's view (`social`).
+        if anew {
+            self.general_history(from, account_id);
+        }
         // The operator's text that stands (`Inbox::set_admin_text`).
         if let Some((first, second)) = self.inbox.admin_text() {
             self.send(from, lobby::admin_text(&first, &second));

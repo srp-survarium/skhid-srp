@@ -249,7 +249,8 @@ PROGRAM_START=4d5a
 # shellcheck disable=SC2034 # CHECKED: the callers read it
 check_patch_url() {
     local url=$1 sha=$2 size=$3 dir=$4 full=${5:-} out head status type total got start=${URL_START:-$PATCH_START}
-    out=$dir/url-check.$$ head=$dir/url-check.$$.head
+    # (several at once: release.sh's preflight)
+    out=$dir/url-check.$BASHPID head=$dir/url-check.$BASHPID.head
     URL_PROBLEM='' CHECKED=''
     if [[ -n $GAME_ROW && $sha == "$(cut -d' ' -f2 <<<"$GAME_ROW")" ]]; then start=$SEVENZIP_START; fi
     if [[ $full == quick ]] || { [[ -z $full ]] && grep -qxF -- "$sha $size $url" "$URL_CACHE" 2>/dev/null; }; then
@@ -308,8 +309,13 @@ check_patch_url() {
     fi
     [[ -z $URL_PROBLEM ]] || return 1
     CHECKED='downloaded whole'
-    if ! grep -qxF -- "$sha $size $url" "$URL_CACHE" 2>/dev/null; then
-        { mkdir -p "${URL_CACHE%/*}" && printf '%s %s %s\n' "$sha" "$size" "$url" >>"$URL_CACHE"; } 2>/dev/null || true
+    remember_url "$sha" "$size" "$url"
+}
+# <sha256> <size> <url>: the URL gave that file whole (200, its size and
+# sha256), written into URL_CACHE: later checks ask it for its first bytes.
+remember_url() {
+    if ! grep -qxF -- "$1 $2 $3" "$URL_CACHE" 2>/dev/null; then
+        { mkdir -p "${URL_CACHE%/*}" && printf '%s %s %s\n' "$1" "$2" "$3" >>"$URL_CACHE"; } 2>/dev/null || true
     fi
 }
 
@@ -558,7 +564,8 @@ client_patches_python() {
 }
 
 # The exe patches' self-test (srp-026g/client-patches/selftest_026g.py) of
-# the checkout <src> on the original exe <exe>, its output into <log>, its
+# the checkout <src> on the original exe <exe>, its output into <log> (-:
+# this output, as release.sh's background part has it), its
 # builds into <scratch>: its Linux part (imagehlp's checksum and the
 # certificate's read, test_windows, are Windows' own), in that checkout's
 # dev shell with nixpkgs' Python unicorn, at nice 10: nothing of this
@@ -566,8 +573,12 @@ client_patches_python() {
 # release/test.sh: $SKHID_SELFTEST_BIN <src> <exe> instead.
 run_selftest() {
     local src=$1 exe=$2 log=$3 scratch=$4
+    if [[ $log != - ]]; then
+        run_selftest "$src" "$exe" - "$scratch" >"$log" 2>&1
+        return
+    fi
     if [[ -n ${SKHID_SELFTEST_BIN:-} ]]; then
-        "$SKHID_SELFTEST_BIN" "$src" "$exe" >"$log" 2>&1
+        "$SKHID_SELFTEST_BIN" "$src" "$exe" 2>&1
         return
     fi
     # shellcheck disable=SC2016 # the dev shell's bash expands them
@@ -575,8 +586,7 @@ run_selftest() {
         py=$(python3 -c "import sys; print(f\"python{sys.version_info.major}.{sys.version_info.minor}\")")
         unicorn=$(nix build --no-link --print-out-paths --inputs-from "$1" nixpkgs#python3Packages.unicorn | head -n 1)
         PYTHONPATH=$unicorn/lib/$py/site-packages exec python3 -u -c \
-            "import selftest_026g as st; st.test_windows = lambda *a, **k: None; st.main()" "$2"' - "$src/srp-026g" "$exe") \
-        >"$log" 2>&1
+            "import selftest_026g as st; st.test_windows = lambda *a, **k: None; st.main()" "$2"' - "$src/srp-026g" "$exe") 2>&1
 }
 
 # `<sha256> <name>` of every file entry of a ZIP, in name order. (Python's
@@ -838,10 +848,9 @@ list_game_json() {
 # ($XDG_CACHE_HOME), each checked by its size and sha256 there (cached_sha256), else
 # downloaded there from the patches server (200, the row's size and
 # sha256), never from a mirror's quota. Sets PATCH_CACHE to that folder.
-PATCH_CACHE=''
+PATCH_CACHE=${XDG_CACHE_HOME:-$HOME/.cache}/skhid-release/patches
 cache_patches() {
-    local name sha size urls file url status
-    PATCH_CACHE=${XDG_CACHE_HOME:-$HOME/.cache}/skhid-release/patches
+    local name sha size urls file url status part
     mkdir -p "$PATCH_CACHE"
     while read -r name sha size urls; do
         [[ -n $name ]] || continue
@@ -851,12 +860,15 @@ cache_patches() {
             continue
         fi
         url=$PATCHES_URL/$name
+        # A part of its own: build-server-db and build-torrent run at once
+        # (release.sh).
+        part=$file.part.$BASHPID
         say "$name: downloading $url ($size bytes)"
-        status=$(http_get "$url" "$file.part")
-        [[ $status == 200 ]] || die "GET $url answered $status, not 200 (in $PATCH_LIST)"
-        [[ $(size_of "$file.part") == "$size" && $(sha256_of "$file.part") == "$sha" ]] ||
-            die "GET $url did not give the $size bytes of sha256 $sha that $PATCH_LIST names"
-        mv "$file.part" "$file"
+        status=$(http_get "$url" "$part")
+        [[ $status == 200 ]] || { rm -f "$part"; die "GET $url answered $status, not 200 (in $PATCH_LIST)"; }
+        [[ $(size_of "$part") == "$size" && $(sha256_of "$part") == "$sha" ]] ||
+            { rm -f "$part"; die "GET $url did not give the $size bytes of sha256 $sha that $PATCH_LIST names"; }
+        mv "$part" "$file"
     done <<<"$LIST"
 }
 
@@ -1152,11 +1164,22 @@ stage_upload() {
     if ((!DRY_RUN)); then
         there=$(on_target "sha256sum < $REL_DIR/$name.part")
         [[ ${there%% *} == "$sha" ]] || die "$REL/$name.part has sha256 ${there%% *} on the host, not $sha"
-        say "$REL/$name: sha256 $sha, as here"
     else
         say "[dry run] then: sha256sum < $REL_DIR/$name.part must be $sha"
     fi
     write_on live "cd $REL_DIR && chmod 644 $name.part && mv $name.part $name && sha256sum $name >> new.sha"
+    ((DRY_RUN)) || say "$REL/$name: sha256 $sha, as here"
+}
+
+# Uploads <file> into the release folder as it is (the server's source and
+# image: the swap reads them there), its sha256 checked there.
+stage_file() {
+    local file=$1 there
+    write_on live "cat > $REL_DIR/${file##*/}" "$file"
+    ((!DRY_RUN)) || return 0
+    there=$(on_target "sha256sum < $REL_DIR/${file##*/}")
+    [[ ${there%% *} == "$(sha256_of "$file")" ]] || die "$REL/${file##*/} has sha256 ${there%% *} on the host, not the one here"
+    say "$REL/${file##*/}: sha256 ${there%% *}, as here"
 }
 
 # A stop before the swap: the staged files go (the folder stays, with its
@@ -1399,10 +1422,10 @@ stage_bot_data() {
         fi
         write_on live "cd $REL_DIR/bot-data && chmod 644 $(q "$path").part && mv $(q "$path").part $(q "$path") && echo '$sha  bot-data/$path' >> $REL_DIR/new.sha"
     done
-    ((DRY_RUN)) || say "$REL/bot-data: ${#BD_TODO[@]} file(s), sha256 as listed"
     write_on live "cat > $REL_DIR/bot-data.list" "$list"
     rm -f "$list"
     write_on live "cat > $REL_DIR/bot-data.sh" "$(dirname "${BASH_SOURCE[0]}")/host-bot-data.sh"
+    ((DRY_RUN)) || say "$REL/bot-data: ${#BD_TODO[@]} file(s), sha256 as listed"
 }
 
 # The command that keeps the old files in the folder: their sha256sum,

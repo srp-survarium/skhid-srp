@@ -681,11 +681,6 @@ impl<'c> MovementTick<'c> {
     }
 }
 
-pub fn loading_world(ctx: &Context<'_>) -> Option<u32> {
-    // SAFETY: the first argument at core deserialize entry is its live world core.
-    unsafe { Some(raw::site::sync_world_load::frame(ctx)?.core()?.address()) }
-}
-
 /// Identity of the player whose state ends at this hook.
 pub fn saving_player(ctx: &Context<'_>) -> Option<Key> {
     // SAFETY: EBX is base_player::serialize's live player.

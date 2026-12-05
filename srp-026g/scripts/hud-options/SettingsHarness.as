@@ -44,6 +44,9 @@ package
         // "Start oxygen tank on respawn" (patch 252): its setting and its label's row of check.sh's texts.
         private static const TANK:String = "srp_tank_autostart";
         private static const TANK_LABEL:int = 49;
+        // "Performance readout" (patch 285), the Graphics tab's: its setting and its label's row of check.sh's texts.
+        private static const PERF:String = "srp_perf_readout";
+        private static const PERF_LABEL:int = 60;
 
         private static const STOCK_LABELS:Array = ["Invitations from friends only", "Notify when friends are online",
             "Enable message censorship", "Accept private messages from friends only", "Hide chat in match", "Hide spam",
@@ -192,6 +195,7 @@ package
                 }
                 if (frames == 270) graphicsTab(settings, "1");
                 if (frames == 300) trace("SETTINGS SHOT graphics");
+                if (frames == 301) checkPerfReadout(settings, settings.settings_content);
                 // the Vulkan options' panel open (Vulkan picked), for its screenshot
                 if (frames == 350) click(settings.settings_content.getChildByName("_srp_vulkan"));
                 if (frames == 365) trace("SETTINGS SHOT vulkan");
@@ -996,12 +1000,60 @@ package
             hudTexts(root);
             root.srp_check_option("srp_dxvk", texts[0][14], saved, running);
             root.srp_check_option("srp_borderless", texts[0][59], "0", "0");
+            root.srp_check_option(PERF, texts[0][PERF_LABEL], "0");
             for (var o:int = 0; o < VULKAN.length; ++o)
             {
                 vulkanAnswer(o, (options || VULKAN_DEFAULTS)[o], (runningOptions || options || VULKAN_DEFAULTS)[o]);
             }
             // the gamma slider's label, which the game sets through the timeline's alias (its FLA text otherwise)
             settings.settings_content.slider_gamma.textField.text = "Gamma:";
+        }
+
+        // The Graphics tab's "Performance readout" (patch 285): shown on the tab once answered, a quality row's
+        // step under the right column's last row (the distance detail) at its left edge; every dictionary's
+        // label inside the column, its box and label above the window's bottom; a toggle pending until Apply,
+        // Cancel putting it back, the exe's answer kept.
+        private function checkPerfReadout(settings:*, content:MovieClip):void
+        {
+            try
+            {
+                var box:* = content.getChildByName("_" + PERF);
+                var last:* = content._distance_detail;
+                require(box != null && box.visible && box.alpha == 1 && box.label == texts[0][PERF_LABEL] && !box.selected,
+                    PERF + ": shown on the Graphics tab with the exe's label, off");
+                var step:Number = content._motion_blur.y - content._particples_q.y;
+                require(last != null && near(box.x, last.x) && near(box.y, last.y + step),
+                    PERF + ": a row's step under the last quality row (" + box.x + "," + box.y + ")");
+                var right:Number = content._motion_blur.x + content._motion_blur.width;
+                var bottom:Number = content.bottomContainer.getBounds(content).bottom;
+                require(span(box)[1] <= bottom, PERF + ": above the window's bottom (" + bottom + "): " + span(box)[1]);
+                for each (var row:Array in texts)
+                {
+                    var was:String = box.label;
+                    box.label = row[PERF_LABEL];
+                    box.validateNow();
+                    var end:Number = box.x + box.textField.x + box.textField.textWidth;
+                    var labelBottom:Number = box.y + box.textField.y + box.textField.textHeight;
+                    box.label = was;
+                    box.validateNow();
+                    require(end < right && labelBottom <= bottom, PERF + ": " + row[PERF_LABEL] + " in the column (" + end + " of "
+                        + right + "), above the window's bottom (" + labelBottom + " of " + bottom + ")");
+                }
+                box.selected = true;
+                box.dispatchEvent(new Event(Event.SELECT));
+                require(box.selected && settings.btn_accept.enabled, PERF + ": a toggle is a change (Apply enabled)");
+                click(settings.btn_cancel);
+                require(!box.selected && !settings.btn_accept.enabled, PERF + ": Cancel puts the saved state (off) back");
+                var root:* = loader.content;
+                root.srp_check_option(PERF, texts[0][PERF_LABEL], "1");
+                require(box.selected && !settings.btn_accept.enabled, PERF + ": the exe's answer (on) shown, nothing pending");
+                root.srp_check_option(PERF, texts[0][PERF_LABEL], "0");
+                trace("SETTINGS performance readout: at " + box.x + "," + box.y + ", every dictionary's label in the column, Apply and Cancel");
+            }
+            catch (error:Error)
+            {
+                trace("SETTINGS RESULT fail: " + error.message);
+            }
         }
 
         // The Graphics tab's Renderer list (patch 83's srp_dxvk, docs/notes/dxvk-option.md): shown there

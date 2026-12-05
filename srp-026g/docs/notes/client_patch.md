@@ -2109,6 +2109,7 @@ The perf profiles of the owner's live revision-54 game (2026-11-09, the render t
   - *Checked:* `check_texture_streaming_026g.py`: the launch frame's update every byte the same as the original's (28 scenes, as before), 4 scenes with a texture in flight or loaded where the build writes nothing; the sum the same with the statistics drawn, 0 without.
   - *Measured* (2026-11-29, the rev75 replay of match 4424, 16 players, headless, the in-process sampler over 180 s, two runs before and three after): the worker launched on 79 to 85 % of the updates (5919 and 5555 of 7000, 6725 of 8000 updating every frame), so most frames still update. The worker's requests (texture, resident and wanted mips) hashed at each launch: two runs of the lazy build share 86 of their 181 and 165 distinct request sets, a lazy and an every-frame run 101 and 114: the replay runs by the clock, so no two runs launch on the same frames: two runs of one build differ as much as the two ways do. Of the render thread's CPU, update_streaming_data 9.4 and 9.7 % before, 7.8, 7.2 and 8.7 % after; get_texture_video_memory_size 2.6 and 2.3 % before, 0 after: the two 11.9 % before, 7.9 % after. A table that read each shared proxy once an update (a surface's proxy serves a record per streamable texture) was tried on top and was slower (10.2 to 10.7 %): not taken.
 - **The pending removal by the record's copy** (2026-11-28; PROVEN in the code). process_pending_remove_texture_instances (0x155A00; 1.2 to 1.5 % of the render thread in the rev75 replay, 92 % of it its own walk) runs for each removed object (remove_streamable_texture_instance 0x155C90 pushes one owner and calls it at once): for each streamable texture and each owner, the texture's list walked once, comparing the owner with each record's proxy's +4 (0x155A82..0x155A86: a load of the record, then of its proxy). The record keeps a copy of that owner at +8, and it is always the proxy's: the record's constructor (0x153D9C) and update_streaming_data (0x1559DD) copy it, and a proxy's +4 is written only by its constructor, before any record of it exists (0x15591C, 0x154F65, 0x155385). Nothing else can write either: a record is reached only through a texture's list (+110h: update, gather's insert, this walk, remove_texture_predicate, the worker's read, the vector's moves of the head) and the pool's free list (scene +138h: the allocation 0x156F40, this walk, the predicate), a proxy only through the records and the scene's vector of proxies (+2A2188h: gather's push, this function's find and free). `streaming.pending_remove` (a lohook at 0x155A2C, after the wait for the worker) runs the first loop in Rust by the copy, in the native's order: the removed records pushed on the pool's free list in the same order (their +0 the next free one, their +4 left as it was), the pool's count less one each, the kept ones linked up again; it leaves at 0x155AE5, the native's second loop (the find of the owner's proxy in +2A2188h, its erase and free), which reads EBP alone. No proxy is read in the walk. Checked: `check_texture_streaming_026g.py` runs the whole function in both exes on 8 made-up scenes (owners shared between proxies, 0 to 7 removed and one no record has), every byte the same. Measured (2026-11-29, the replay above, 180 s of the sampler): 0.44, 0.54 and 0.58 % of the render thread before (0.07 to 0.09 ms a frame), 0.10 and 0.04 % after (0.016 and 0.006 ms).
+- **The records asked of memory ahead** (2026-12-04; PROVEN in the code, measured in a replay). Each record's update is a chain of loads, each waiting for the one before: the record, its proxy, the proxy's object (a surface instance or a decal), the instance's matrix and render surface, a miss in the cache each on a large map. The update now gathers the records of the lists, in their order, 256 at a time (reading each one's `next`, +4, which the update never writes), and before updating record k asks memory (`prefetcht0`) for record k+12's proxy, record k+8's object and record k+4's matrix and render surface, the pointers read as the update reads them. A prefetch reads nothing the program sees and faults on no address, and every value read and written is the same, in the same order. *Checked:* `check_texture_streaming_026g.py`, the update now also on four scenes of about 700 records (more than two of the chunks). *Measured:* a diagnostic build that ran the old walk and this one on alternate updates of the same replay (rev82 match 0x1363e385, 14 players, map 122), each timed with the TSC (wall time, on a shared machine at load 25 to 30): over 3600 updates of each, 0.214 ms an update for the old walk and 0.121 ms for this one (43 % less). A small map: the sampler puts the update at about 0.03 ms of the render thread a frame there, so it gains some 0.02 ms a frame; the gain grows with the records (the 16-player replay of match 4424 had the update at 1.1 to 1.3 ms a frame on 2026-11-29).
 - **Not changed** (follow-ups). process_pending_remove_texture_instances still walks every record for each removed object (now without the proxy's load, above); an index from owner to records would make a removal cost its own records, a change to gather_streamable_textures, the predicate and the vector's moves too. texture_storage::occupied_memory and total_allocated_memory (0x3D3420, 0x3D33E0; renderer::render's statistics, 0.2 % and their part of `_M_increment`) walk the texture pools each frame the same way.
 ### 3.80 The animation's sines, cosines, atan2 and knot search, faster and the same (written 2026-11-09, README patch 136, the next release's revision) — PROVEN in the code (every float of sin and cos, 2.4 billion atan2 pairs, against this CPU's x87; each site run with Unicorn in both exes); not run in a game
 
@@ -2121,6 +2122,7 @@ A perf profile of the live revision-54 game while shooting (the owner's, 2026-11
 - **What changes:** the time these take. Every float the game computes is the same, so nothing a match computes changes; no row in `../../crates/session/src/v026g/simulation_changes.tsv`.
 - **Checked:** `check_animation_math_026g.py` (Unicorn 2.1.4) runs the game's own functions whole in both exes on the same inputs: quaternion(angles) on 20000 angle triples (the animation's range, up to 200, 0, -0, multiples of pi/2, tiny, NaN, 1e30, 64 and just above), quaternion(axis, angle) on 5000, get_axis_and_angle on 5000 quaternions (unit, near identity, w 0), domain on 30000 made-up channels (1 to 40 knots: sorted, with equal knots, unsorted; NaN or anything after the last knot; t inside, outside, on a knot, NaN; current inside, past n and near 2^32), evaluate_frame on 2000 bones of nine channels: 0 differ (the floats written bit for bit; domain's EAX, EDX, ECX, XMM0, XMM1, XMM2, the stored domain, the kept registers, ESP; 2578 channels with no such domain (unsorted, or one knot and what follows it below t) search forever in both). Unicorn's fsin is QEMU's, so this proves the plumbing both ways (the fast answer and the game's own function through the same callers); that the fast answers are a real x87's is the crate's test above. Instructions (not cycles: one fsin is about 100 cycles, the patch's call about 90 simple instructions): quaternion(angles) 126 -> 669 a quaternion (six calls), domain 2 469 951 -> 2 057 507 over the searches that end (no `div` a try; one only when current >= n), evaluate_frame 955 -> 827 a bone. `cargo test` and `clippy --all-targets` of the patches crate, check_engine_026g.py and check_hooks_026g.py pass.
 - **Expected saving** (from the profile, not measured in a game): the nine sites hold almost all of the simulation thread's sin/cos/atan2 calls (6.4 % of its samples); about 9 ns a call instead of 25 saves some 4 % of that thread; the knot search's `div` per try, perhaps a third of its 3.2 %. Not run in a game.
+- **Since patch 299** (section 3.131): quaternion(float3 angles)'s six sites are no longer hooked; that function is patch 299's code hook, which gives the same floats two angles at a time. The axis-angle sine and cosine, the atan2 and the knot search stay here.
 ### 3.81 The console command `where` (written 2026-11-09, README patch 133, the next release's revision) — PROVEN in the code, the registration, update_camera and the console's execute run with Unicorn in both exes; not run in a game
 
 The owner, 2026-11-09: a console command that writes to the log and the console where the character is and where it looks, and (after the first test in a game, the same day) the map. `~`, then `where` (any text after it is ignored):
@@ -2969,13 +2971,15 @@ NASM or NASM_DIR name others than `cc`, `ld` and `nasm`); NASM other than
 in a code block only); a relocation other than R_386_32 and R_386_PC32 (GOT,
 PLT, 16- or 8-bit addresses: the code is not position-independent and the
 exe is never rebased); a symbol no source defines or one defined twice (ld);
-a block with nothing in it; an arena past `ARENA_LIMIT` (0x310000, a
+a block with nothing in it; an arena past `ARENA_LIMIT` (0x340000, a
 deliberate cap against a runaway state array; our own number, raised on
 purpose: 0x100000 until patch 121, 0x180000 until patch 161, which left it
-at 96.5 %. `.srpx` is the image's last section, so nothing in the file's
-layout bounds it; a larger arena costs its own bytes of the address space at
-the image's end, which the engine's arenas and the video driver would
-otherwise find free).
+at 96.5 %, 0x310000 until patch 270, 0x320000 until patches 286 to 307 took
+it to 0x3296EC. `.srpx` is the image's last section, so nothing in the file's
+layout bounds it; the limit itself costs nothing (the section's virtual size,
+and SizeOfImage, are the linked arena's bytes, not the limit), while a larger
+arena costs its own bytes of the address space at the image's end, which the
+engine's arenas and the video driver would otherwise find free).
 
 **NASM 2.16, not 3.** NASM 3.01 (nixpkgs' now) assembles `jmp near label`
 to a label as a two-byte short jump (`EB`): the five-byte entry tables of
@@ -5820,3 +5824,149 @@ the native load reads it to its end as before. A stale generation returns before
 **Not proven:** that every handler behaves inside the 0xE8 handler as it does at the dispatch (they
 read only the reader and the client's match wrapper; not run); the unpack buffer's 0xF000 bytes
 bound world and tail together (the server keeps to it: `carrying_snapshot_payload`).
+
+### 3.130 A bone's layers mixed from the animations that reach it, found once (written 2026-12-05, README patch 296) — PROVEN in the code and under Unicorn; measured in a replay; not played
+
+**The mix** (PROVEN, read in the exe; 0.10b's `bone_matrices_computer.cpp` for the names).
+bone_matrices_computer::computed_local_bone_matrix (0x3B23A0, stdcall: the computer, the out
+matrix, the bone, its mask, the flag; `ret 14h`) is called for every bone of every pose by
+compute_skeleton_branch (0x3B27B7: the drawn body in mt_draw, the hit model in
+recompute_damage_collision_bones), compute_skeleton_branch_local (0x3B29BB: the held weapon's) and
+the one-bone chain computed_bone_matrix (0x3B2906: the head after each world restore,
+update_head_matrix). It allocates a 2Ch record a layer (the computer's +10h: one more than the
+highest layer, +54h of the parameters, of the computer's animations, counted by the constructor
+0x3B1910) and fills each with computed_local_bone_transform (0x3B2050, its only caller), then joins
+them from 0x3B2400 (translations added, rotations multiplied, scales multiplied, the matrix made).
+computed_local_bone_transform walks every animation of the computer (+8, +0Ch the count, 0B0h
+each, the parameters at +0A8h) and keeps those of the computer's object (+30h is the computer's
++0), weighted (+68h: `ucomiss` with 0, `lahf`, `test ah,44h`, `jnp`: only an ordered 0 or -0 is
+left out, a NaN counts), of the layer asked (+54h) and of the bone's mask (+58h & mask); it
+allocates three lists of N entries (`_alloca_probe_16`), evaluates each kept animation
+(evaluate_frame 0x3B3180 at the time +6Ch x 30.0 (0x91A7EC), 9 channels with the flag, else 6,
+the current domains 0), pushes its translation, rotation and scale with the weight (push_back
+0x3B2E90 copies the weight through the x87: `fld` / `fstp`), normalizes layer 0's translation
+weights (the sum; 1.0 for an empty list or a sum not above 0; within 1e-5 (0x9CBA48) of 1 left as
+they are, else each times 1/sum, the sum again, and the computer's +14h set when it is 0.5 or more
+from 1), then mix_scales (0x3B1FB0) with the flag, else (1, 1, 1), mix_rotations (0x3B1C10,
+normalized for layer 0) and mix_translations (0x3B1B60). With L layers and N animations a bone
+takes L walks of N, three allocations a walk and the three mixes even for a layer nothing reaches.
+
+**Where it costs** (the replay of match 4424, 20 places on Cologne, main a7ac9e1f3, the in-process
+sampler; `private/perf-sim-1204`): the poses' evaluation (under bone_matrices_computer) 25 % of
+the simulation thread's CPU samples; of it computed_local_bone_transform's own code 3.7 %, the
+pair push_back 0.7 %, the record push_back 0.3 %, `_chkstk` and `_alloca_probe_16` 0.4 %.
+
+**The patch** (`animation_layers_026g.asm`, a `code` hook at 0x3B23A0: its nine bytes `push ebp /
+mov ebp,esp / sub esp,108h` a jump; nothing branches into them). The same frame (EBP, 108h of
+locals, EBX ESI EDI pushed), the records where the game keeps them ([ebp-10h] .. [ebp-0Ch]), then
+one walk of the animations a bone keeping those of the object, weighted and of the mask, in their
+order. Each layer takes its own from them (+54h), in that order, and is made as
+computed_local_bone_transform makes it: the same evaluate_frame call, the weight copied through
+the x87, layer 0's normalization instruction for instruction (the same operands in the same
+order, `comiss` and the same jumps, the flag at +14h), the three mixes called with the same lists.
+A layer none of them reaches is what the mixes give an empty list (mix_translations (0, 0, 0)
+through the x87, mix_rotations (0, 0, 0, 1), mix_scales or the flag's absence (1, 1, 1), visible),
+and layer 0's empty normalization changes nothing (the sum is taken as 1.0). The lists' room is
+taken from the stack a page at a time, as `_chkstk` does. Then the game's own join from 0x3B2400.
+evaluate_frame and the mixes are called through the engine library (`engine_evaluate_frame`,
+`engine_mix_rotations`, `engine_mix_translations`, `engine_mix_scales`).
+
+**What changes:** the time. The same floats, the same flag: nothing a match computes changes; no
+row in `../../crates/session/src/v026g/simulation_changes.tsv`.
+
+**Checked:** `check_animation_layers_026g.py` (Unicorn 2.1.4; `tools/check animation-layers`): the
+default build with the hook against the same build with the nine bytes put back (the same
+evaluate_frame, the same mixes and patch 136's sines and cosines in both), 6000 made-up poses
+(0 to 40 animations; objects, layers past the computer's, masks, weights 0, -0, NaNs, denormals,
+negative, large, summing to 1 or near it; times in and out of the knots; 1 to 5 layers; the flag
+0 or 1; the overweight flag set before; FTZ and DAZ; the CRT's pow for the scales as the game's CRT
+runs it): 0 differ, all 6000 writing the matrix; the first 300 took 3.04 M instructions in the
+game's code, 2.82 M with the patch.
+
+**Measured** (the same replay, three runs of main and two with the patch, interleaved, a loaded host): the
+poses 26.2/24.1/23.7 % of the simulation thread's CPU samples against 25.6/22.1 %; the per-bone bookkeeping
+(computed_local_bone_transform's own code, the push_backs, the allocations; with the patch its function)
+5.7/4.4/4.5 % against 4.0/4.3 %: about 0.5 to 1 % of the thread. The world hashes of a `-dump_hashes` replay
+(hdiff.py): 2252 ticks from the same keyframe, all nonzero, 0 differ.
+
+### 3.131 A quaternion from Euler angles with its six sines and cosines in one pass (written 2026-12-05, README patch 299) — PROVEN in the code, under Unicorn and natively on every float; measured in a replay; not played
+
+**The function** (PROVEN, read in the exe). quaternion::quaternion(float3 angles) (0xED2E0; ESI the
+out quaternion, the three angles on the stack, `ret 0Ch`) is called by mix_rotations (0x3B1CCE) for
+each animation that reaches each bone of each pose, by the mixer (0x39F860) and process_event. It
+halves the angles on the x87 (`fld` / `fmul 0.5` (0x927A44), each stored as a float over its
+argument), calls vostok::math::sin and cos (0x38FF0, 0x39000: `fld`, `fsin` or `fcos`) on each half,
+x then y then z, each result stored as a float at once (0xED314..0xED35F), and combines the six
+floats with SSE from 0xED364, where the last cosine is still in ST0 (`fstp dword [esp+18h]` there).
+Patch 136 made each of the six calls a Rust `call` hook (`vostok::trig`: the float the x87's result
+rounds to, with SSE2 doubles, when that is sure; else the game's function): six entries, six
+reductions, six kernels a quaternion.
+
+**Where it costs** (the replay of match 4424, main a7ac9e1f3, `private/perf-sim-1204`): the trig
+of the poses (`trig::wave`, the six entries, their wrappers, quaternion's own code) about 5 % of the
+simulation thread's CPU samples.
+
+**The patch** (`quaternion_angles_026g.asm`, a `code` hook at 0xED2E0: its seven bytes `sub
+esp,18h / fld dword [esp+1Ch]` a jump; nothing branches into them; patch 136's six call hooks
+dropped, its axis-angle sine, cosine and atan2 and its knot search kept). The game's halving, its own
+instructions, then `quaternion_angles_values`: each half classified as the crate does (NaN or above
+64: the game's function; under 2^-20: the sine the half, the cosine 1; else reduced), the x and y
+halves in the two lanes of SSE2 doubles, then z: one reduction a half (k = (x 2/pi + 1.5 2^52) -
+1.5 2^52, r = (x - k pio2_1) - k pio2_1t) for both fdlibm kernels, the sine's quarter k & 3 and the
+cosine's (k + 1) & 3 picking sin(r), cos(r) or their negatives, the crate's two refusals (k not 0 and
+the value under 1/32; the 29 bits under a float's mantissa within 2^18 of their midpoint), the
+value rounded to a float. Each lane runs the crate's operations in its order on the crate's
+constants (their bits taken from trig.rs's literals), and a packed operation rounds each lane as the
+scalar one does, so every value is the crate's. The refused ones are the game's own functions
+(`engine_sin`, `engine_cos`), in the game's order; then 0xED364 with the last cosine in ST0 and the
+five others in the game's places.
+
+**What changes:** the time. The same floats: nothing a match computes changes; no row in
+`../../crates/session/src/v026g/simulation_changes.tsv`.
+
+**Checked:** natively (`test_quaternion_angles_026g.c`, freestanding i686; `tools/check
+quaternion-angles` runs every 65537th float): every float of the 2^32 as the x half (the y and z
+halves other floats each time), each value given against this CPU's x87 (`fld dword` / `fsin` or
+`fcos` / `fstp dword`, Linux's control word, as patch 136's crate test): 25 769 803 776 values,
+12 396 407 712 refused (NaN, infinities and above 64 are half the floats), 0 differ.
+`check_animation_math_026g.py` (Unicorn; `tools/check animation-math`): quaternion(angles) whole in
+the default build and the original exe on 20000 angle triples, 0 differ (2.52 M instructions
+original, 8.44 M patched; 8.44 M is 422 a quaternion where patch 136's six entries took 669), and
+patch 136's other sites as before.
+
+**Measured** (the replay of match 4424, three runs of main and two with the patch, interleaved, a loaded
+host): the Euler trig under the poses (trig::wave and the crate's code, the six entries, quaternion's own
+code; with the patch its code) 6.4/6.4/6.2 % of the simulation thread's CPU samples against 4.8/4.4 %
+(the axis-angle sine, cosine and atan2 in both). The world hashes of a `-dump_hashes` replay (hdiff.py)
+against main: 3330 ticks from the same keyframe, all nonzero, 0 differ.
+
+### 3.132 Another player's pockets (written 2026-12-05, README patch 308) — PROVEN in the code and under Unicorn; built, not played
+
+`lobby_menu::fill_victory_screen_player` (0x29E2C0, stdcall 8: the lobby menu, the profile the 93
+answer's account body was read into; its one caller 0x271A96) gives the movie a player's kits in one
+`root.fill_victory_screen_player` (0x29ED16). Its loop takes each kit (the byte [esp+13h], up to the
+profile's +57h) into an object at [esp+3Ch]: name, level, state, then `item_slots`, apply_kit_parameter
+(0x2F7660) of modifier 0Fh on the player's pocket_slots_count (lobby_menu+311Eh, 0x29E530; SetMember
+0x29E5C1) and `artifact_slots`, modifier 0Eh on 0 (0x29E5ED; SetMember 0x29E67D), then its items from
+0x29E685. It never asks modifier 11h. on_profile_changed does for the player's own kit
+(0x222A93: apply_kit_parameter of 11h on pocket_slot_size, lobby_menu+311Dh, read from the player's
+config at 0x22114D; its low byte kept at +3120h and given `root.set_quick_slot_size` at 0x222BF0).
+
+The movie's quick slot (`ItemRendererQSlot`) took an item that is not the player's own (its
+`descriptor` NONE: another player's items are made from the dictionary, `InventoryList.createItemData`)
+as in a pocket of its default five units, and the skills that change a pocket (Additional Medicine,
+Toxic Smoke, Bear Trap) from the viewer's account. An RGD-5 (a pair) in a pocket of two: five cells,
+two of them its (one filled), three red (the pair's units) where the player's own lobby draws two
+cells, one filled and one red, and three closed.
+
+Patch 308 hooks 0x29E685 (`mov edx,[ebx+690h]`, 6 bytes; no branch into 0x29E686..0x29E68A), after
+the kit's `artifact_slots`: EBX the lobby menu, ESP the frame. It calls apply_kit_parameter (the
+engine library's `engine_apply_kit_parameter`: AL the kit, ECX 11h, the base, the profile and the
+dictionary [[menu+9Ch]+53A4h] by the stack, as 0x29E50D..0x29E530 pass them; its epilogue's patches,
+the medical tree's clamp and the tank skills, run as for every caller) and sets the kit's object's
+`pocket_size` (its low byte), and `additional_medicine`, `heavy_grenades`, `heavy_traps` from the
+kit's modifiers 43 (bit 15) and 47 (`technical-skills`' stack units). The movie's `PocketRules.ofKit`
+reads them; the window's paper doll gives them to its quick slots before their items.
+
+`check_player_kit_026g.py` runs the site to its next instruction in both exes with apply_kit_parameter
+and SetMember stood in. Only the lobby: nothing a match computes.

@@ -2,7 +2,7 @@ package survarium.controls
 {
    import flash.display.MovieClip;
    import flash.events.Event;
-   import flash.external.ExternalInterface;
+   import survarium.player.LocalPlayerProfile;
    import scaleform.clik.events.ButtonEvent;
    import scaleform.clik.events.ListEvent;
    import survarium.Util;
@@ -78,7 +78,7 @@ package survarium.controls
          rerollItem.factionId = this._data.factionId;
          upgradeMessage = Message.showMessage("upgrade_item",rerollItem,true);
 
-         ExternalInterface.call("item_reroll_opened",this._data.itemId);
+         LocalPlayerProfile.itemCall("item_reroll_opened",this._data.itemId);
       }
       
       public function resetRerollWindow() : void

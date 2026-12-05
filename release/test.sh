@@ -1238,7 +1238,8 @@ chmod +x "$T/publish-dht"
 # from the list (SKHID_PATCH_LIST of the release.env) and --with's patch:
 # each built-from.tsv, and a page.js naming them; its arguments are a line of
 # $TEST_DIR/build-site.args. $TEST_DIR/build-site-fails: it fails;
-# $TEST_DIR/build-site-wrong: it leaves --with's patch out.
+# $TEST_DIR/build-site-wrong: it leaves --with's patch out;
+# $TEST_DIR/build-site-sleep: it takes that many seconds first.
 cat >"$T/build-site" <<'STANDIN'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -1251,6 +1252,7 @@ while (($#)); do
     *) shift ;;
     esac
 done
+if [[ -e $TEST_DIR/build-site-sleep ]]; then sleep "$(cat "$TEST_DIR/build-site-sleep")"; fi
 if [[ -e $TEST_DIR/build-site-fails ]]; then echo "build.py: the Maps tab's build failed" >&2; exit 1; fi
 . "$SKHID_RELEASE_ENV"
 rows=$(grep -v '^#' "$SKHID_PATCH_LIST" | cut -f1,2)
@@ -1533,8 +1535,12 @@ check "release: runs the exe patches' self-test once, of the commit built (a wor
 check "release: ... no worktree of it left" bash -c "! git -C $T/repo worktree list | grep -q /selftest-src"
 check "release: ... started in the preflight once the commit is known, before the lock; its result after the staging, before maintenance" bash -c \
     "c=\$(grep -n 'ok       origin/main: ' <<<\"\$1\" | head -n 1 | cut -d: -f1); b=\$(grep -n 'the exe patches. self-test of .* started in the background' <<<\"\$1\" | head -n 1 | cut -d: -f1); p=\$(grep -n '^the release: revision' <<<\"\$1\" | head -n 1 | cut -d: -f1); s=\$(grep -n '2. staging in the release folder' <<<\"\$1\" | head -n 1 | cut -d: -f1); t=\$(grep -n '^the exe patches. self-test: all checks passed' <<<\"\$1\" | head -n 1 | cut -d: -f1); g=\$(grep -n '3. staging complete' <<<\"\$1\" | head -n 1 | cut -d: -f1); test -n \"\$c\" -a -n \"\$b\" -a -n \"\$p\" -a -n \"\$s\" -a -n \"\$t\" -a -n \"\$g\" && ((b < c && b < p && p < s && s < t && t < g))" _ "$out"
-check "release: ... build-server-db asks no URL again that the preflight checked" bash -c \
-    "grep -q ': checked by this release.s preflight' <<<\"\$1\" && ! grep -qE '^  ok       resources\\.db\\.patch_(3|12) at .*: (as checked before|downloaded whole)' <<<\"\$(sed -n '/2. building the server data/,/2. building the ZIP/p' <<<\"\$1\")\"" _ "$out"
+check "release: ... build-server-db asks no URL again that the preflight checked (its log in the work folder)" bash -c \
+    "w=\$(sed -n 's/^working in //p' <<<\"\$1\" | head -n 1); grep -q ': checked by this release.s preflight' \"\$w/server_data.log\" && ! grep -qE '^  ok       resources\\.db\\.patch_(3|12) at .*: (as checked before|downloaded whole)' \"\$w/server_data.log\"" _ "$out"
+check "release: ... the server data built beside the ZIP: its start before the ZIP's, its result one line after" bash -c \
+    "a=\$(grep -n 'the server data (release/build-server-db) started in the background, beside the ZIP' <<<\"\$1\" | head -n 1 | cut -d: -f1); z=\$(grep -n '2. building the ZIP' <<<\"\$1\" | head -n 1 | cut -d: -f1); r=\$(grep -n '^  ok       the server data ([0-9:]*): .*server-game-data.db: sha256 ' <<<\"\$1\" | head -n 1 | cut -d: -f1); test -n \"\$a\" -a -n \"\$z\" -a -n \"\$r\" && ((a < z && z < r))" _ "$out"
+check "release: ... the uploads to the host at once, each one line when it ends" bash -c \
+    "grep -q '^  ok       the upload of server-game-data.db ([0-9:]*): release-rev12-.*/server-game-data.db: sha256 ' <<<\"\$1\" && grep -q '^  ok       the upload of Survarium-0.26g-srp-files.zip ([0-9:]*): ' <<<\"\$1\"" _ "$out"
 check "release: ... says it all, and ends 0" bash -c "grep -q 'done     the PR merged (a merge commit): main has REVISION 12' <<<\"\$1\" && ! grep -q 'NOT COMPLETE' <<<\"\$1\"" _ "$out"
 check "release: no change of what a match computes: said, the replays' list as it was" bash -c \
     "grep -q 'replays: no change of what a match computes is marked (.*): recordings from revision 11 on stay watchable' <<<\"\$1\" && git -C $T/origin.git show main:srp-026g/crates/session/src/v026g/simulation_changes.tsv | grep -qx \$'11\tthe TDM end'" _ "$out"
@@ -1703,6 +1709,9 @@ expect_refused "release --no-bot-data: a map whose files the volume lacks by thi
     "PLAYER VS BOTS: level_t/day_2: OFF after the swap: the volume lacks mapdata/built/grid-00000000000000aa.bin mapdata/built/sight-00000000000000bb.bin mapdata/built/tactics-00000000000000cc.bin" \
     "$here/release.sh" --no-bot-data
 check "release --no-bot-data: ... in step 2, nothing planned, the lock freed" bash -c "test ! -s $T/state/admin.log && test ! -e $T/lock"
+check "release --no-bot-data: ... nothing staged, no background part left (the self-test's worktree gone, no stand-in running)" bash -c \
+    "! git -C $T/repo worktree list | grep -qE '/(selftest-src|site)\$' && ! pgrep -f '$T/bin/[s]elftest|$T/bin/[b]uild-image' >/dev/null"
+check "release --no-bot-data: ... nothing staged" nothing_staged
 mv "$T/volume/mapdata/level_t_day_2.mapdata" "$T/level_t_day_2.mapdata.away"
 expect_refused "release --no-bot-data: a map the volume has no map file of counts as off" \
     "PLAYER VS BOTS: level_t/day_2: OFF after the swap: the volume has no mapdata/level_t_day_2.mapdata" "$here/release.sh" --no-bot-data
@@ -1899,10 +1908,30 @@ expect_refused "release --resources: pages to rebuild need the server code built
 check "release: ... without the 2-min rebuild" test ! -s "$T/build-site.args"
 out=$(setsid -w env SKHID_RELEASE_ENV="$(changed_env 's/^SKHID_LIVE_MIN_FREE_MB=.*/SKHID_LIVE_MIN_FREE_MB=999999999/')" \
     "$here/release.sh" --resources "$T/r14/resources.db.patch_14" </dev/null 2>&1) && fail "release.sh, too little disk: ran ($out)"
-check "release --resources: another preflight problem: the pages are not rebuilt (it stops anyway)" bash -c \
-    "grep -q 'MISSING  free on the live host: .* (SKHID_LIVE_MIN_FREE_MB)' <<<\"\$1\" && grep -q 'the Maps tab and the calculator: not rebuilt, as the preflight has 1 problem(s) already' <<<\"\$1\" && test ! -s $T/build-site.args" _ "$out"
+check "release --resources: another preflight problem stops it, the rebuild started at once and stopped with it" bash -c \
+    "grep -q 'MISSING  free on the live host: .* (SKHID_LIVE_MIN_FREE_MB)' <<<\"\$1\" && grep -q 'the rebuild of the Maps tab and the calculator (release/build-site) started in the background' <<<\"\$1\"" _ "$out"
 check "release: ... none of them planned or published anything" bash -c \
     "test ! -s $T/state/admin.log && test ! -e $T/patches/resources.db.patch_14 && test ! -e $T/lock"
+check "release: ... no worktree of the rebuild left" bash -c "! git -C $T/repo worktree list | grep -q '/site\$'"
+# A rebuild still running when the preflight ends: step 2 goes on beside it
+# (the patch published, the server data, the ZIP), and its failure, seen
+# there, stops the run before maintenance with everything put back: the new
+# patch's row out of the list, nothing staged, the lock freed.
+: >"$T/state/admin.log"
+list_before=$(cat "$T/patches.tsv")
+echo 10 >"$T/build-site-sleep"
+touch "$T/build-site-fails"
+run --resources "$T/r14/resources.db.patch_14" --minutes 2 --label sbg && fail "release.sh, a rebuild failing in step 2: ran ($out)"
+rm "$T/build-site-fails" "$T/build-site-sleep"
+check "release --resources: a rebuild failing after the preflight stops the run in step 2, before maintenance" bash -c \
+    "grep -q '2. publishing resources.db.patch_14' <<<\"\$1\" && grep -q 'the Maps tab and the calculator: the rebuild failed (release/build-site; its log: .*): build.py: the Maps tab.s build failed' <<<\"\$1\" && grep -q 'STOPPED before the swap' <<<\"\$1\" && ! grep -q '4. planning the maintenance' <<<\"\$1\"" _ "$out"
+check "release: ... the new patch's row out of the list again" test "$(cat "$T/patches.tsv")" = "$list_before"
+check "release: ... nothing planned, nothing staged, no image loaded, the lock freed" bash -c \
+    "test ! -s $T/state/admin.log && test ! -e $T/lock && ! grep -qE '^docker (tag|load)' $T/log"
+check "release: ... nothing staged" nothing_staged
+check "release: ... no worktree of the rebuild left, no background part still running" bash -c \
+    "! git -C $T/repo worktree list | grep -q '/site\$' && ! pgrep -f '$T/[b]uild-site' >/dev/null"
+rm -f "$T/patches/resources.db.patch_14"
 
 # The dry run. The live tree's GRID_ALGO other than main's (as main's change
 # of it would be): the built maps' keys change, warned.
@@ -1929,13 +1958,13 @@ check "release --dry-run: rebuilds the site's pages with the new patch, as a rea
     "test \"\$(grep -c . $T/build-site.args)\" = 1 && grep -q -- '^--tree $T/tmp/skhid-release\.[^ ]*/site --with $T/r14/resources.db.patch_14\$' $T/build-site.args && grep -q 'the Maps tab and the calculator: rebuilt from the patches this release offers' <<<\"\$1\"" _ "$out"
 check "release --dry-run: ... and the record it would make commits them" has "$out" "release/patches.tsv as offered, the item tables of the server data where an item changed, the rebuilt Maps tab and calculator"
 check "release --dry-run: ... and step 4 makes the item tables, before staging" has "$out" \
-    '^\[dry run\]    then the checks of release/deploy on both, the item tables of the server data (srp-item-tables: a failure stops here), and the release folder:'
+    '^\[dry run\]    then the checks of release/deploy on both, the item tables of the server data (srp-item-tables: a failure stops here), and the release folder, its uploads at the same time:'
 check "release --dry-run: ... its server-code report has them changed, as the real run's" bash -c \
-    "grep -q '^             CHANGED   servers/web-server/maps/built-from.tsv\$' <<<\"\$1\" && grep -q '^             CHANGED   servers/web-server/damage/built-from.tsv\$' <<<\"\$1\" && grep -q '^  server code: its image built here and loaded on the host before the swap' <<<\"\$1\"" _ "$out"
+    "grep -q '^             REBUILT   servers/web-server/maps/ servers/web-server/damage/ servers/web-server/skills/ servers/web-server/wiki/ (release/build-site' <<<\"\$1\" && ! grep -q '^             CHANGED   servers/web-server/maps/' <<<\"\$1\" && grep -q '^  server code: its image built here and loaded on the host before the swap' <<<\"\$1\"" _ "$out"
 check "release --dry-run: builds srp-build-maps for the built maps' check (no warning about GRID_ALGO: the keys are checked)" has "$out" \
     "^  ok       srp-build-maps built; the built maps: checked in step 2 against the server data it builds"
 check "release --dry-run: ... and shows step 2 checking them with the new data" has "$out" \
-    "^\[dry run\]    then the built maps with it: SRP_GAME_DATA=.*server-game-data.db srp-build-maps --files $T/bot-data/mapdata <the offered maps>"
+    "^\[dry run\]    then the built maps with the server data: SRP_GAME_DATA=.*server-game-data.db srp-build-maps --files $T/bot-data/mapdata <the offered maps>"
 sed -i 's/^pub const GRID_ALGO: u32 = 2;$/pub const GRID_ALGO: u32 = 3;/' "$T/live/crates/mapdata/src/lib.rs"
 before=$(tree)
 : >"$T/build-site.args"
@@ -2055,7 +2084,9 @@ check "build-site: a clean tree's pages: built, then kept" bash -c \
 sb_run --with r5/resources.db.patch_5 || fail "build-site, the same inputs: $out"
 check "build-site: ... the same inputs again: from the cache, then checked as built ones" bash -c \
     "grep -q '^the pages: as an earlier build of these same inputs made them' <<<\"\$1\" && grep -q '^the Maps tab, the calculator and the skills: built in' <<<\"\$1\" && test -z \"\$(git -C $T/sb/tree status --porcelain)\"" _ "$out"
-echo changed >>"$(find "$T/sb/cache/skhid-release/site" -name built-from.tsv | head -n 1)"
+# (the entry these inputs use: the cache keeps others, in no order find knows)
+kept_used=$(sed -n 's/^the pages: as an earlier build of these same inputs made them (\(.*\))$/\1/p' <<<"$out")
+echo changed >>"$(find "${kept_used:-$T/sb/cache/skhid-release/site}" -name built-from.tsv | head -n 1)"
 sb_run --with r5/resources.db.patch_5 || fail "build-site, a kept file changed: $out"
 check "build-site: ... a kept file changed: built again" bash -c "! grep -q '^the pages: as an earlier build' <<<\"\$1\"" _ "$out"
 
@@ -2623,7 +2654,7 @@ echo 300 >"$T/state/ends-in"
 run --label auto || fail "release.sh, the default: $out"
 check "release: the default plans the maintenance in 6 min (a match ending in 5)" test "$(admin_log)" = "plan 6"
 check "release: ... the staging, then the plan, then the swap" in_order "$out" \
-    '2. building the server data' '2. staging in the release folder' '^On the live host now:$' '3. staging complete' \
+    '2. building the ZIP' '2. staging in the release folder' '^On the live host now:$' '3. staging complete' \
     '4. planning the maintenance in 6 min' '4. maintenance planned' '5. the swap'
 check "release: ... planned once everything was staged (the admin page saw the staged folder)" test "$(cat "$T/state/admin-staged.log")" = "plan 6 staged"
 check "release: ... the admin page: the preflight's GET, then the plan" test "$(tr '\n' ' ' <"$T/state/admin-seen.log" | sed 's/ POST [^ ]*/ POST/; s/ $//')" = "GET POST"

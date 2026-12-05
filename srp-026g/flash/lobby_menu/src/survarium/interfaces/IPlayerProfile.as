@@ -1,6 +1,7 @@
 package survarium.interfaces
 {
    import scaleform.clik.interfaces.IUIComponent;
+   import survarium.controls.PocketRules;
    
    public interface IPlayerProfile extends IUIComponent
    {
@@ -22,6 +23,8 @@ package survarium.interfaces
       function updateSlots(slotsA:uint, slotsN:uint) : void;
       
       function fillProfileItems(profileData:Object) : void;
+
+      function showKitPockets(rules:PocketRules) : void;
    }
 }
 

@@ -1,0 +1,50 @@
+# Patch 294: the lobby movie given what an inventory action changed, not the whole inventory, and
+# the lobby's movie calls timed with SKHID_LOBBY_TIMING=on (lobby_inventory.rs;
+# docs/notes/lobby-prediction.md, "One item, one item's work"). The sites are sites_026g.tsv's.
+name = "lobby_inventory"
+patch = 294
+
+# 83 46 07, a modification's offer: no whole inventory
+[[hook]]
+site = "lobby_inventory.offer_sent"
+handler = "on_offer"
+
+# 83 46 08, a modification chosen: the item alone
+[[hook]]
+site = "lobby_inventory.choice_sent"
+handler = "on_choice"
+
+# 83 46 09, an upgrade: no whole inventory (srp's 89 follows)
+[[hook]]
+site = "lobby_inventory.upgrade_sent"
+handler = "on_upgrade"
+
+# the start: SKHID_LOBBY_TIMING read, the timing's hooks written when it is on (after patch 127's
+# profiler, which writes its own there)
+[[hook]]
+site = "memory.arenas_ready"
+handler = "on_start"
+order = 2
+
+# the timing, written only when on
+[[hook]]
+site = "lobby_timing.fill_start"
+handler = "on_fill"
+install = "on_demand"
+
+[[hook]]
+site = "lobby_timing.invoke_start"
+handler = "on_invoke"
+install = "on_demand"
+
+[[hook]]
+site = "lobby_timing.invoke_end"
+handler = "on_invoked"
+install = "on_demand"
+
+# the lobby movie's calls: whether an upgrade's result was shown at once (craft_item's fourth
+# argument), which 83 46 09 decides by (after upgrade_value's and switch_form's)
+[[hook]]
+site = "lobby.callback"
+handler = "on_lobby_call"
+order = 3

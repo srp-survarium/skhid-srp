@@ -275,7 +275,12 @@ line, or the file, to have a URL downloaded whole again. Within one
 release the URLs are asked once: the URLs release.sh's preflight checked
 are written to its work folder (`urls-checked`), and step 2's
 build-server-db (`--urls-checked`) asks none of them again, only the new
-patch's.
+patch's; and those `upload-patch` and `dropbox-upload` just downloaded whole
+to check them are in the cache already, so build-server-db asks them for
+their first bytes (and `upload-patch` puts the patch it downloaded back into
+the patch cache: no step downloads the new patch again). The preflight asks
+8 rows at a time, beside the patches server's read of every listed file's
+sha256.
 
 ## The bots' data files: release/bot-data.tsv
 
@@ -399,7 +404,10 @@ The order, as it runs:
    listed yet. Live: the website's pages made from the game data (the
    Maps tab, the calculator): when main's `built-from.tsv` names other
    patches than the list (and the `--resources` file), it rebuilds both
-   with `release/build-site` in a worktree of the commit (9 to 13 min; the
+   with `release/build-site` in a worktree of the commit, **in the
+   background from the start of the preflight** (right after the fetch,
+   beside every other check and step 2's uploads and builds; log `site.log`
+   in the work folder; 9 to 13 min; the
    same commit, list and patch again: seconds, from build-site's cache,
    `~/.cache/skhid-release/site/`, each file's sha256 checked; the dry run
    builds them too, so the real run after it takes them from there; the
@@ -407,11 +415,13 @@ The order, as it runs:
    downloaded there, dbgrab built there from the commit's `tools/re-kit` (its copy
    kept by the tree hash of `tools/re-kit/common/dbgrab`: built again only when that changes) with the
    unpacker checked out as `tools/vostok-resources-db` in the main checkout,
-   or `$SKHID_DBGRAB`). Nobody rebuilds them by hand before a release. The
-   rebuild comes after the other checks and is skipped when one of them
-   failed. A failed rebuild is a problem like any other: the run stops before maintenance.
-   The server's source carries the rebuilt pages, so the server code is
-   built (`--server-code no` is refused then, by the dry run too). Last, which server-code
+   or `$SKHID_DBGRAB`). Nobody rebuilds them by hand before a release.
+   It is watched between the steps as the self-test is (below): its result
+   is one line when it ends, and a failed rebuild stops the run when it is
+   seen (in step 2: like any failure there), always before maintenance; a
+   stop for anything else kills it. The server's source carries the
+   rebuilt pages, so the server code is built (`--server-code no` is
+   refused then, by the dry run too), and its image waits for them. Last, which server-code
    files differ, which settings
    main's compose file newly passes that the target's `.env` sets (names
    only: their values take effect at the recreate), and whether main
@@ -438,9 +448,11 @@ The order, as it runs:
    `tools/check` (`tools/checks/selftest.sh`, the same `run_selftest`) runs
    it for a PR that changes its inputs, so a PR that breaks it fails there.
 2. **The lock, then everything prepared and staged**, nothing players
-   see: `upload-patch` (with `--resources`; it adds the row; no server
-   offers the patch before the swap), `build-server-db` (of the list),
-   then `build-zip` (of the commit checked in step 1), `build-torrent` (the
+   see, the independent parts at the same time: `upload-patch` (with
+   `--resources`; the patches server and Dropbox at once; it adds the row;
+   no server offers the patch before the swap), then `build-server-db` (of
+   the list, with that row, in the background) beside `build-zip` (of the
+   commit checked in step 1) and `build-torrent` (the
    torrent of the whole game folder, `skhid-rev<n>.torrent`, signed with the
    release's key, `private/release/torrent-signing.pem`, and put into the ZIP
    as `game/torrent/skhid.torrent`: `srp-026g/docs/notes/torrent-downloads.md`;
@@ -466,8 +478,23 @@ The order, as it runs:
    the one the self-test linked (its `arena sha256` line against
    build-zip's `exe.sha256`; the record keeps that hash beside the exe's),
    else a stop.
-   The local builds run at nice 10. A failure here (a stop too: it kills
-   the self-test still running) stops before maintenance: the staged files removed, the
+   **What runs at once, and where it is joined.** The site's pages (from
+   the preflight) → the image: the image starts at the first check between
+   the steps once the lock is taken and the pages are taken (at once without
+   a rebuild), beside `upload-patch`, `build-server-db`, `build-zip` and
+   `build-torrent`; `build-server-db` beside `build-zip` → `build-torrent`,
+   joined before the checks of `deploy`; the uploads to the host (the server
+   data, the ZIP, the bots' data, then `src.tar` and `image.tar.zst` once
+   the image is joined) at once, each with its own sha256 check there, all
+   joined before `docker tag` / `docker load`; the self-test and the pages
+   joined last, before maintenance. Each background part's output is a log of
+   its own in the work folder (`site.log`, `selftest.log`, `image.log`,
+   `server_data.log`, `up_*.log`), its result one line in the main log when
+   it ends.
+   The local builds run at nice 10. A failure here (in a background part
+   too: it is seen at the next check between the steps; a stop kills every
+   part still running, and waits until none of its processes is left,
+   before anything is put back) stops before maintenance: the staged files removed, the
    image tag put back, nothing planned, and the new patch's row taken out
    of the list again (no server offered it). The file stays on the patches
    server, unlisted: a run with the same `--resources` takes it as it is
@@ -708,10 +735,12 @@ preflight: look at its `release.log`, finish or roll it back, then write
 ### What to watch
 
 - The preflight: every line `ok`.
-- The self-test's start in the preflight (`the exe patches' self-test of
-  <commit> started in the background`); its result comes when it ends,
-  whatever step runs then (`ok       the exe patches' self-test: all
-  checks passed`, or the stop).
+- The background parts' starts (`... started in the background`: the
+  self-test and the site's pages in the preflight; the image, the server
+  data and the uploads in step 2); each one's result comes when it ends,
+  whatever step runs then (`ok       the exe patches' self-test (4:51): all
+  checks passed`, `ok       the Maps tab and the calculator: rebuilt ...`,
+  or the stop); `2. waiting for ...` when a step needs one still running.
 - During staging: the builds and the staging (`2. ...`), the self-test's
   result last (`the exe patches' self-test: all checks passed`, after its
   arena check), then `3. staging complete`.
@@ -783,7 +812,7 @@ shows the command, unless release.sh, already given the go-ahead, runs it):
 | `release/upload-patch [--test] [--dry-run] <file>` | publishes one patch: `.tmp`, sha256 there, `chmod 644`, `mv -n`, GET must be 200 with the sha256, then its row in the list; never replaces one | the patches server, the list |
 | `release/add-mirror [--test] [--first \| --at <n>] [--dry-run] <file> <url>`, `--remove <file> <url>` | another URL of a listed patch or the game's archive, at once: downloaded as the updater does, not a web page, the row's size and sha256, then a row of srp's `mirrors.tsv` (above); a bootstrap file's URL goes into its row of `release/bootstrap.tsv` instead, and the script is made again | the target's `mirrors.tsv` (a bootstrap file: the checkout), the URL cache |
 | `release/build-server-db [--test] [--out <file>]` | `server-game-data.db` from the stock db and the list's patches (local cache checked by size and SHA-256; missing or invalid files downloaded; every primary URL and mirror checked whole once, then by its first bytes; `--urls-checked <file>`: not those release.sh's preflight checked), `srp-game-data build --patch "<file>=<urls>"` | a local file, the patch cache |
-| `release/build-site --tree <checkout> [--with <patch>]` | the Maps tab, the calculator and the skills from the stock db and the list's patches (cached, each sha256 checked), FFDec 26.0.0, dbgrab; each `built-from.tsv` must name exactly those; the pages of a clean checkout's commit kept by their inputs (`~/.cache/skhid-release/site/`, the last 4): the same inputs again take them from there; release.sh runs it in its preflight (the dry run too), by hand it is a local preview (`--tree .`) | the checkout's `servers/web-server/{maps,damage,skills,wiki}/`, the cache |
+| `release/build-site --tree <checkout> [--with <patch>]` | the Maps tab, the calculator and the skills from the stock db and the list's patches (cached, each sha256 checked), FFDec 26.0.0, dbgrab; each `built-from.tsv` must name exactly those; the pages of a clean checkout's commit kept by their inputs (`~/.cache/skhid-release/site/`, the last 4): the same inputs again take them from there; release.sh runs it in the background from the start of its preflight (the dry run too), by hand it is a local preview (`--tree .`) | the checkout's `servers/web-server/{maps,damage,skills,wiki}/`, the cache |
 | `release/precheck` | `tools/check build-content selftest bot-map-keys`, at once: what stopped releases near their end, in minutes | the checks' cache |
 | `release/build-zip [--test] [--ref <commit>] [--revision <n>] [--patches <list>] [--work <dir>]` | the players' ZIP from a fresh worktree of origin/main (never this checkout, never `git stash`): `--server`, `--site`, `--revision` (default: the site's exe's + 1; above it), `--required-patches` (every patch of the offered-patch list, or `--patches`'; release.sh passes its list with the new patch: the exe stops at its start without one, patch 49), no resources.db regions; the exe without a server too, both sha256 in `<work>/exe.sha256`; entries against the site's ZIP | a worktree, the ZIP |
 | `release/build-torrent --zip <zip> --out <file> --zip-out <zip> --revision <n> [--public-key] [--test] [--patches <list>]` | the signed torrent of the whole game folder (`srp-026g/docs/notes/torrent-downloads.md`): the original game's files (`$SKHID_GAME`, `$SKHID_STOCK_DB`, each by its pinned sha256), the ZIP's files over them, the list's patches (the patch cache); and the ZIP with it in; prints its info hashes; the same inputs, the same bytes | local files, the patch cache |

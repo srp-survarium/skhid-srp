@@ -11,7 +11,7 @@ use crate::raw;
 ///
 /// # Safety
 /// `modifiers` is a live kit's.
-unsafe fn parse(modifiers: raw::PlayerParamsModifiersContainer) -> Skills {
+pub(super) unsafe fn parse(modifiers: raw::PlayerParamsModifiersContainer) -> Skills {
     // SAFETY: the caller's live kit owns its modifier block.
     Skills::parse(unsafe { read(modifiers.technical_ranks()) }).unwrap_or_default()
 }
