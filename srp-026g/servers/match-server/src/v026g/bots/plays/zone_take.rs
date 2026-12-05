@@ -1110,7 +1110,7 @@ mod tests {
                 // From the cut-off floor: still fetching, by a route to the entry (not the take's straight walk).
                 s.bot(0, team, feet);
                 let mut rng = Rng::new(1);
-                let mut state = State::Fetch;
+                let mut state = State::fetch();
                 {
                     let cx = s.cx(0);
                     let got = collect_step(&mut state, target, &cx, &mut rng);
@@ -1118,7 +1118,7 @@ mod tests {
                     for text in &lines {
                         eprintln!("    {text}");
                     }
-                    assert!(matches!(state, State::Fetch), "team {team}: {state:?}");
+                    assert!(matches!(state, State::Fetch { .. }), "team {team}: {state:?}");
                     let Step::Continue(intent) = got else { panic!("team {team}: {got:?}") };
                     assert!(!intent.straight && intent.exact_arrive_m == Some(ENTRY_ARRIVE_M), "team {team}: walked on to the entry: {intent:?}");
                     assert!(matches!(intent.go, Go::To { at, .. } if at.distance_xz(entry) < 0.01), "team {team}: {intent:?}");
@@ -1127,7 +1127,7 @@ mod tests {
                 }
                 // On the entry's floor: begun at once.
                 s.bot(0, team, entry);
-                let mut state = State::Fetch;
+                let mut state = State::fetch();
                 let cx = s.cx(0);
                 let got = collect_step(&mut state, target, &cx, &mut rng);
                 for (_, _, text) in cx.lines.take() {

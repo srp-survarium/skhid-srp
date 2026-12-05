@@ -784,8 +784,8 @@ pub fn fails_aside(why: &str) -> bool {
 /// (at the crossing's walk, [`CROSS_MPS`], in [`CROSS_STEP_M`] steps), wherever the way crosses them. At the fetch
 /// (`search`) before the walk in, the walk in is priced too (the same floors at the zone take's sprint, `ZoneTake::in_mps`, as
 /// a crossing's leg in) and the walk is begun only with each pool it takes from at [`START_HEALTH`] or more (the crossings'
-/// start gate). Once begun (`walk_in`: this play's fetch passed the gate for this stand, kept in `State::Fetch`; or the feet on
-/// this stand's own pit), the fetch (asked every think on the walk in) prices only what is left: its line from its feet to the
+/// start gate). Once begun (the feet on this stand's own pit; or `walk_in`: this play's fetch stood on that pit with its price
+/// passed, kept in `State::Fetch`), the fetch (asked every think on the walk in) prices only what is left: its line from its feet to the
 /// stand, the take and the walk out, with no start gate, so a bot that began the walk in is not turned back by what the walk
 /// in has cost it, on the pit's floors or on a dry gap between them. At the take, the take and the walk out. Each must leave
 /// [`Ctx::zone_give_up_left`] in every pool it takes from. Also whether only the rest was priced (for the forecast's line). A carry it does not bear is refused at the stand for this bot
@@ -854,10 +854,11 @@ fn carry_forecast(
     let (take_out, walk) = (at_stand.total() + along.total(), along.total());
     let budget = cx.budget();
     let give_up = cx.zone_give_up_left();
-    // The walk in under way: begun at this stand by this play's fetch (its start gate passed), or the feet on this stand's
-    // own pit. A dry gap on the walk in, or another zone's floor, does not start it over.
-    let begun = *walk_in == Some(key.stand)
-        || grid.locate(cx.me.feet, 1.5).is_some_and(|node| tactics.carrier_pit_has(key, node));
+    // The walk in under way: the feet on this stand's own pit, or this play's fetch stood on it (its price passed there). A dry
+    // gap on the walk in after the pit, or another zone's floor, does not start it over; dry floor before the pit is not begun,
+    // so the start gate is asked again on every think until the feet reach the pit.
+    let on_pit = grid.locate(cx.me.feet, 1.5).is_some_and(|node| tactics.carrier_pit_has(key, node));
+    let begun = *walk_in == Some(key.stand) || on_pit;
     let rest = search && begun;
     let refusal = if rest {
         let mut rest = crate::v026g::bots::zone_cost::WalkPrice::default();
@@ -893,7 +894,7 @@ fn carry_forecast(
     };
     tactics.count_pit_carry(cx.me.place, key.stand, cx.now, !search, refusal.is_some());
     let Some(term) = refusal else {
-        if search {
+        if search && on_pit {
             *walk_in = Some(key.stand);
         }
         return Some((forecast, rest));
@@ -920,8 +921,9 @@ fn carry_forecast(
     ))
 }
 
-/// [pit carry] A fetch's walk in to a pit stand (`State::Fetch`): the stand's floor whose start gate this play's fetch passed
-/// ([`carry_forecast`]). While it holds, the fetch prices only the rest of the way, with no start gate.
+/// [pit carry] A fetch's walk in to a pit stand (`State::Fetch`): the stand's floor whose pit this play's fetch stood on with its
+/// price passed (the start gate passed before, [`carry_forecast`]). While it holds, the fetch prices only the rest of the way,
+/// with no start gate.
 pub type WalkIn = Option<mapdata::NodeId>;
 
 /// [bot traps] The line of a forecast for the battery at `at` taken from `stand`, asked `when` (the fetch, the take): one a
@@ -2598,7 +2600,7 @@ pub enum State {
         /// Optional unseen cover spot to step to while staging; `None` stages in place.
         stand: Option<Vec3>,
     },
-    /// Walking to the battery's stand. [pit carry] `walk_in`: the pit stand whose start gate this fetch passed ([`WalkIn`]).
+    /// Walking to the battery's stand. [pit carry] `walk_in`: the pit stand whose pit this fetch reached, the gate passed ([`WalkIn`]).
     Fetch {
         walk_in: WalkIn,
     },
@@ -6689,37 +6691,42 @@ mod tests {
         assert!(!walking.refused(), "0.66 on the walk in: the rest of the way, no gate: {walking:?} {lines:?}");
     }
 
-    /// [pit carry] The walk in is remembered for the play (`State::Fetch`'s [`WalkIn`]), not read off the floor under the feet:
-    /// the stand in zone A, a dry gap, then zone B (joined to A by a strip, one pit) on the way in from a dry floor. A bot at
-    /// 0.72 passes the start gate on the dry floor; at 0.66 in B and then on the dry gap the fetch prices only the rest and
-    /// says so. A fetch at 0.66 on that gap that never passed the gate is gated, and so is one standing in another zone on all
-    /// match that is not this stand's pit.
+    /// [pit carry] The field of the walk-in tests: the stand (22, 0, 12) in zone A, a dry gap (25.5, 0, 13), then zone B (28,
+    /// 0, 13) joined to A by a strip (one pit), a dry floor (33, 0, 12) beyond B, and another zone on all match (30, 0, 30) not
+    /// joined to them. The bot at `feet` with each pool at `level`.
+    fn pit_with_a_dry_gap(feet: Vec3, level: f32) -> Scenario {
+        use crate::v026g::bots::tactics::tests::{box_zone, field_with};
+        let mut s = Scenario::field(Mode::Batteries);
+        s.tactics = Tactics::new(
+            field_with(|map| {
+                map.zones.push(box_zone("a", Vec3::new(21.0, 0.0, 12.0), Vec3::new(3.0, 3.0, 3.0), 0.02));
+                map.zones.push(box_zone("b", Vec3::new(28.0, 0.0, 12.0), Vec3::new(1.0, 3.0, 6.0), 0.02));
+                map.zones.push(box_zone("strip", Vec3::new(25.5, 0.0, 8.5), Vec3::new(1.7, 3.0, 0.6), 0.02));
+                map.zones.push(box_zone("other", Vec3::new(30.0, 0.0, 30.0), Vec3::new(1.5, 3.0, 1.5), 0.02));
+            }),
+            1.0,
+        );
+        s.bot(0, 0, feet);
+        let full = crate::v026g::bots::pools::Pools::FULL;
+        s.view.places[0].health = level;
+        s.pools = Some(crate::v026g::bots::pools::Pools {
+            body: full.body * level,
+            head: full.head * level,
+            pain: full.pain * level,
+            infection: full.infection * level,
+            ..full
+        });
+        s
+    }
+
+    /// [pit carry] The walk in is remembered for the play (`State::Fetch`'s [`WalkIn`]) once the feet reach the stand's pit,
+    /// not read off the floor under the feet ([`pit_with_a_dry_gap`]). A bot at 0.72 passes the start gate on the dry floor
+    /// beyond B, which does not begin the walk in; at 0.66 in B (the pit) the fetch prices only the rest, says so and begins
+    /// the walk in, and then on the dry gap still prices only the rest. A fetch at 0.66 on that gap that never reached the
+    /// pit is gated, and so is one standing in another zone on all match that is not this stand's pit.
     #[test]
     fn a_walk_in_to_a_pit_stand_is_remembered_across_a_dry_gap() {
-        use crate::v026g::bots::tactics::tests::{box_zone, field_with};
-        let s_at = |feet: Vec3, level: f32| {
-            let mut s = Scenario::field(Mode::Batteries);
-            s.tactics = Tactics::new(
-                field_with(|map| {
-                    map.zones.push(box_zone("a", Vec3::new(21.0, 0.0, 12.0), Vec3::new(3.0, 3.0, 3.0), 0.02));
-                    map.zones.push(box_zone("b", Vec3::new(28.0, 0.0, 12.0), Vec3::new(1.0, 3.0, 6.0), 0.02));
-                    map.zones.push(box_zone("strip", Vec3::new(25.5, 0.0, 8.5), Vec3::new(1.7, 3.0, 0.6), 0.02));
-                    map.zones.push(box_zone("other", Vec3::new(30.0, 0.0, 30.0), Vec3::new(1.5, 3.0, 1.5), 0.02));
-                }),
-                1.0,
-            );
-            s.bot(0, 0, feet);
-            let full = crate::v026g::bots::pools::Pools::FULL;
-            s.view.places[0].health = level;
-            s.pools = Some(crate::v026g::bots::pools::Pools {
-                body: full.body * level,
-                head: full.head * level,
-                pain: full.pain * level,
-                infection: full.infection * level,
-                ..full
-            });
-            s
-        };
+        let s_at = pit_with_a_dry_gap;
         let stand = Vec3::new(22.0, 0.0, 12.0);
         let (dry, in_b, gap, other) = (
             Vec3::new(33.0, 0.0, 12.0),
@@ -6742,15 +6749,47 @@ mod tests {
         let mut walk_in: WalkIn = None;
         let (begun, rest) = ask(dry, 0.72, &mut walk_in);
         assert!(!begun.refused() && !rest, "0.72 on a dry floor passes the gate: {begun:?}");
-        assert!(walk_in.is_some(), "the walk in is begun for this stand");
+        assert!(walk_in.is_none(), "the gate passed off the pit: the walk in is not begun");
         let (in_zone, rest) = ask(in_b, 0.66, &mut walk_in);
         assert!(!in_zone.refused() && rest, "0.66 in B: the rest, no gate: {in_zone:?}");
+        assert!(walk_in.is_some(), "on the stand's pit: the walk in is begun for this stand");
         let (on_gap, rest) = ask(gap, 0.66, &mut walk_in);
         assert!(!on_gap.refused() && rest, "0.66 on the dry gap after B: the rest, no gate: {on_gap:?}");
         let (fresh, rest) = ask(gap, 0.66, &mut None);
         assert!(fresh.personal() && !rest, "0.66 on the gap with no walk in begun: the gate: {fresh:?}");
         let (elsewhere, rest) = ask(other, 0.66, &mut None);
         assert!(elsewhere.personal() && !rest, "0.66 in another zone, not this stand's pit: the gate: {elsewhere:?}");
+    }
+
+    /// [pit carry] The start gate holds until the feet reach the stand's pit ([`pit_with_a_dry_gap`]): a bot at 0.95 passes it
+    /// on the dry floor beyond B, is shot to 0.45 before B's edge, and is refused there by the gate (personal, at the start),
+    /// as before the walk in was remembered. At 0.95 the fetch is not refused again.
+    #[test]
+    fn a_bot_hurt_between_the_start_gate_and_the_pit_edge_is_refused() {
+        let stand = Vec3::new(22.0, 0.0, 12.0);
+        let (dry, near) = (Vec3::new(33.0, 0.0, 12.0), Vec3::new(31.0, 0.0, 12.0));
+        {
+            let s = pit_with_a_dry_gap(near, 1.0);
+            let (grid, hazards) = (&s.tactics.world.grid, &s.tactics.hazards);
+            assert!(!hazards.fixed_at(grid.locate(near, 1.0).unwrap()), "the floor before B's edge is dry");
+        }
+        let ask = |feet: Vec3, level: f32, walk_in: &mut WalkIn| {
+            let s = pit_with_a_dry_gap(feet, level);
+            let cx = s.cx(0);
+            let got = carry_forecast(&cx, stand, true, walk_in).expect("a forecast");
+            let lines: Vec<String> = cx.lines.take().into_iter().map(|(_, _, text)| text).collect();
+            (got, lines)
+        };
+        let mut walk_in: WalkIn = None;
+        let ((passed, rest), lines) = ask(dry, 0.95, &mut walk_in);
+        assert!(!passed.refused() && !rest, "0.95 on the dry floor passes the gate: {passed:?} {lines:?}");
+        assert!(walk_in.is_none(), "off the pit: the walk in is not begun");
+        let ((hurt, rest), lines) = ask(near, 0.45, &mut walk_in);
+        assert!(hurt.personal() && !rest, "0.45 before the pit's edge: the gate refuses: {hurt:?} {lines:?}");
+        assert!(lines.iter().any(|l| l.contains("at the start")), "{lines:?}");
+        assert!(walk_in.is_none(), "refused: no walk in");
+        let ((again, _), lines) = ask(near, 0.95, &mut walk_in);
+        assert!(!again.refused(), "0.95 at the same floor: taken: {again:?} {lines:?}");
     }
 
     /// [pit carry] A way out of a stand's zone that crosses a dry gap and then another zone on all match joined to the first (one
