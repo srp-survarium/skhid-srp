@@ -63,13 +63,10 @@ pub mod source {
             .unwrap_or_else(|| panic!("the memo site `{id}` has no source digest (mapdata-srchash MEMO_SITES)"))
     }
 
-    /// [incremental grids] The body fields the memo site `id`'s key holds ([`SITE_BODY`]); None: the whole body.
+    /// [incremental grids] The body fields the memo site `id`'s key holds ([`SITE_BODY`]); None: the whole body, so for a site no
+    /// digest names (a test's own: a builder's site has its source digest or the build stops, [`site`]).
     pub fn site_body(id: &str) -> Option<&'static [&'static str]> {
-        SITE_BODY
-            .iter()
-            .find(|(site, _)| *site == id)
-            .map(|&(_, fields)| fields)
-            .unwrap_or_else(|| panic!("the memo site `{id}` has no body fields (mapdata-srchash MEMO_SITES)"))
+        SITE_BODY.iter().find(|(site, _)| *site == id).and_then(|&(_, fields)| fields)
     }
 }
 pub mod format;
