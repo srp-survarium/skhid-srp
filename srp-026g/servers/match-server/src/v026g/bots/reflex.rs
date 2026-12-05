@@ -8118,6 +8118,10 @@ impl Reflex {
         // seen, else where the memory has him); a shot only clear of the
         // world (the last test below). A spray into the smoke he just went
         // into: only fire already going at him.
+        // [D8] A held burst's part (`reachable_part` below) lasts as long as the burst.
+        if !(now < self.burst_until && self.held_ms > 0) {
+            self.sight.release_part();
+        }
         let aimed = self.sight.aim(track.who(), body, point, known);
         let continuing = self
             .last_fire
@@ -8133,7 +8137,8 @@ impl Reflex {
         }
         // Where he will be at the tick decided: only a body seen.
         let led = body.filter(|_| aimed.sees_body());
-        let point = led.map_or(aimed.point(), |body| aimed.point() + lead(body, now, c.lead_most_ms));
+        let lead_by = led.map_or(Vec3::ZERO, |body| lead(body, now, c.lead_most_ms));
+        let mut point = aimed.point() + lead_by;
         // The error settles from its start toward the skill's, never to 0,
         // and wanders slowly about him as a player's tracking does.
         let t = now.saturating_sub(self.since) as f32 / 1000.0;
@@ -8298,8 +8303,21 @@ impl Reflex {
             None
         };
         let burst = matches!(gun.handling, Handling::Burst(_));
-        // [D8] A burst's trigger already held is not let go on the bot's own ray while a part of the target shows.
-        let stops = ray_stops(blocked, burst && now < self.burst_until && self.held_ms > 0, &aimed);
+        let holding = burst && now < self.burst_until && self.held_ms > 0;
+        // [D8] A burst's trigger already held goes on while a part of the target shows that its shot reaches as the bot sees
+        // it: when the aim's ray to this part closed, on the first part clear by the spread it expects, the view turned to it
+        // ([`ray_stops`]).
+        let reached = match (blocked, body) {
+            (Some(super::aimpoint::Blocked::Aim(_)), Some(body)) if holding && aimed.sees_body() => {
+                self.sight.reachable_part(me, body, expected_deg.to_radians())
+            }
+            _ => None,
+        };
+        let stops = ray_stops(blocked, holding, &aimed, reached.is_some());
+        if let Some((part, at)) = reached.filter(|_| stops.is_none()) {
+            self.sight.hold_part(track.who(), part);
+            point = at + lead_by;
+        }
         if let Some(blocked) = stops {
             failed |= blocked_gate(blocked);
         }
@@ -8921,17 +8939,21 @@ impl Reflex {
 /// weapon usable, no jump, FIRE, a round; no ray, `docs/notes/weapon_fire.md`): the ray tests are the bot's own. Before a burst
 /// they stand: the first shot waits for its view and its aim to be clear. A burst's trigger already `holding` is held to the
 /// burst's end, as the live humans' bursts are drawn (`burst_human`), while the sight test shows a part of the target
-/// ([`super::aimpoint::Aim::Shows`]): its view's or its aim's ray to the aim point meeting an edge then does not let it go
-/// (it did in 62 % of the cuts, the diagnostic bench's D8, a cut burst firing a median 2 of its 11 planned shots). Nothing of the
-/// target in sight ([`super::aimpoint::Blocked::Hidden`], or a spray's point) still stops it.
+/// ([`super::aimpoint::Aim::Shows`]) and its shot `reaches` one: the aim's ray to this part meeting an edge then moves the aim
+/// to a part clear of the world by the spread the bot expects of its shot (`Sight::reachable_part`) instead of letting go (an edge was 62 % of the cuts, the diagnostic
+/// bench's D8, a cut burst firing a median 2 of its 11 planned shots). The view's own ray closed is this tick's shot into the
+/// world: it lets go, as does no part reached, or nothing of the target in sight ([`super::aimpoint::Blocked::Hidden`], or a
+/// spray's point). [Main's soak, 2026-12-05: held through the view's ray, one SMG burst put 7 shots into the cover 4-5 m short
+/// of a target whose head showed.]
 fn ray_stops(
     blocked: Option<super::aimpoint::Blocked>,
     holding: bool,
     aimed: &super::aimpoint::Aim,
+    reaches: bool,
 ) -> Option<super::aimpoint::Blocked> {
     use super::aimpoint::Blocked;
     match blocked {
-        Some(ray @ (Blocked::View(_) | Blocked::Aim(_))) if holding && aimed.sees_body() => {
+        Some(ray @ Blocked::Aim(_)) if holding && aimed.sees_body() && reaches => {
             burst_rays::held(ray);
             None
         }
@@ -9004,20 +9026,25 @@ mod tests {
         HoldDraw::new(vec![(0.0, 500), (1.0, 800)]).unwrap()
     }
 
-    /// [D8] A burst's trigger held is not let go on the bot's own view or aim ray while a part of the target shows; the first
-    /// shot still waits for both rays, and nothing in sight (hidden, or a spray's point) still stops a held burst.
+    /// [D8] A burst's trigger held is not let go on the aim's ray to its part while a part of the target shows that its shot
+    /// reaches; the view's own ray closed (this tick's shot into the world) and no part reached let go; the first shot still
+    /// waits for both rays, and nothing in sight (hidden, or a spray's point) still stops a held burst.
     #[test]
-    fn a_held_burst_goes_on_through_its_own_ray_while_the_target_shows() {
+    fn a_held_burst_goes_on_through_its_aims_ray_while_its_shot_reaches_a_part() {
         use crate::v026g::bots::aimpoint::{Aim, Blocked};
         use super::*;
         let at = Vec3::new(10.0, 1.4, 0.0);
-        for ray in [Blocked::View(3.0), Blocked::Aim(9.5)] {
-            assert_eq!(ray_stops(Some(ray), true, &Aim::Shows(at)), None, "{ray:?}: held through");
-            assert_eq!(ray_stops(Some(ray), false, &Aim::Shows(at)), Some(ray), "{ray:?}: the first shot waits");
-            assert_eq!(ray_stops(Some(ray), true, &Aim::Spray(at)), Some(ray), "{ray:?}: a spray's point is no part in sight");
+        let aim = Blocked::Aim(9.5);
+        assert_eq!(ray_stops(Some(aim), true, &Aim::Shows(at), true), None, "held through, on a part reached");
+        assert_eq!(ray_stops(Some(aim), true, &Aim::Shows(at), false), Some(aim), "no part reached");
+        let view = Blocked::View(3.0);
+        assert_eq!(ray_stops(Some(view), true, &Aim::Shows(at), true), Some(view), "the shot of this tick into the world");
+        for ray in [view, aim] {
+            assert_eq!(ray_stops(Some(ray), false, &Aim::Shows(at), true), Some(ray), "{ray:?}: the first shot waits");
+            assert_eq!(ray_stops(Some(ray), true, &Aim::Spray(at), true), Some(ray), "{ray:?}: a spray's point is no part in sight");
         }
-        assert_eq!(ray_stops(Some(Blocked::Hidden), true, &Aim::Hidden(at)), Some(Blocked::Hidden));
-        assert_eq!(ray_stops(None, true, &Aim::Shows(at)), None);
+        assert_eq!(ray_stops(Some(Blocked::Hidden), true, &Aim::Hidden(at), true), Some(Blocked::Hidden));
+        assert_eq!(ray_stops(None, true, &Aim::Shows(at), false), None);
     }
 
     /// [hold] The bots' hold is drawn as the live humans hold it ([`HUMAN_FRAG_HOLD_MS`]): of 20,000 draws the median is a
