@@ -17,6 +17,8 @@ pub(super) struct Doing {
     pub(super) cover: &'static str,
     /// The route's length left past the jump's landing, and the route goal's distance from that landing (the FWDREL probe).
     pub(super) after_landing: Option<(f32, f32)>,
+    /// [crossings] The landing of the route's own next drop, walk-off or gap leg after the watched route jump's landing ([`next_leg_off`]).
+    pub(super) next_leg: Option<Vec3>,
     pub(super) walk: u8,
     pub(super) why: u16,
     pub(super) has_route: bool,
@@ -86,8 +88,56 @@ impl Doing {
                     ((r.length() - walked).max(0.0), goal.distance_xz(jump.landing))
                 })
             }),
+            next_leg: watch
+                .and_then(|w| w.route)
+                .and_then(|jump| bot.route.as_ref().and_then(|(route, _)| next_leg_off(route, jump.landing))),
         }
     }
+}
+
+/// [crossings] A route's jump waypoint this near a route jump's landing is that landing, m: the motor keeps a jump's try over a
+/// new route whose take-off and landing moved less (`Motor::jump_ahead`), so the watched landing can be the old route's.
+const LANDING_SAME_M: f32 = 0.3;
+
+/// [crossings] The landing of the first leg of `route` after its jump waypoint at a jump's `landing` (the nearest within
+/// [`LANDING_SAME_M`]) that leaves the top down or across, landing within [`super::jumps::DOWN_FAR_M`] along the route from it: a drop of the
+/// route (`Route::drop_landings`), a walk-off it lets go at (`Route::walk_off_at`, a drop of any height: batt-m4-s3's crossings walk
+/// off 0.93 m), or a gap or rim jump (`Leap::Gap`, `Leap::SprintGap`) no higher than [`super::jumps::UP_SLACK_M`] over the leg's
+/// start. Walks on the top before it are passed over (batt-m4-s3's bot 2 walked 1.5 m on before its drop); a jump further up, the
+/// route's end or that reach first, or a landing near no jump waypoint, is none.
+pub(super) fn next_leg_off(route: &crate::v026g::bots::path::Route, landing: Vec3) -> Option<Vec3> {
+    use crate::v026g::bots::path::Leap;
+    let points = route.points();
+    let (k, _) = points
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| p.jump.is_some())
+        .map(|(k, p)| (k, p.at))
+        .min_by(|a, b| (a.1 - landing).length().total_cmp(&(b.1 - landing).length()))
+        .filter(|(_, at)| (*at - landing).length() <= LANDING_SAME_M)?;
+    // The route's own distance along it to each waypoint, summed as it sums it (flat, from its start): `progress_readonly`
+    // looks only a few legs on from the route's current one, which at the press is the take-off's.
+    let mut s: f32 = points[..=k].windows(2).map(|w| w[0].at.distance_xz(w[1].at)).sum();
+    let mut along = 0.0;
+    for j in k + 1..points.len() {
+        let (from, leg) = (points[j - 1].at, points[j]);
+        let leg_m = from.distance_xz(leg.at);
+        along += leg_m;
+        if along > super::jumps::DOWN_FAR_M {
+            return None;
+        }
+        let gap = matches!(leg.jump, Some(Leap::Gap(_) | Leap::SprintGap(_))) && leg.at.y <= from.y + super::jumps::UP_SLACK_M;
+        if leg.jump.is_some() && !gap {
+            return None;
+        }
+        let walks_off = route.drop_landings(s, leg_m + 0.05).contains(&leg.at)
+            || route.walk_off_at(s, from).is_some_and(|(release, _)| release.landing == leg.at);
+        if gap || walks_off {
+            return Some(leg.at);
+        }
+        s += leg_m;
+    }
+    None
 }
 
 /// What a bot's note says, read once (the tally's boundary) for the topics: a take and its play and target,
@@ -268,6 +318,7 @@ impl Run {
                 carrying: rec.carrying,
                 cover: doing.cover,
                 after_landing: doing.after_landing,
+                next_leg: doing.next_leg,
             });
         }
         (rec, prev)
