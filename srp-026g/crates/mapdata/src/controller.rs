@@ -225,7 +225,7 @@ pub mod query_bound {
 
     impl Drop for Held {
         fn drop(&mut self) {
-            std::thread::LocalKey::set(&BOUND, self.0);
+            std::thread::LocalKey::<Cell<Option<[f32; 4]>>>::set(&BOUND, self.0);
             AtomicUsize::fetch_sub(&HELD, 1, Ordering::Relaxed);
         }
     }
@@ -234,10 +234,10 @@ pub mod query_bound {
     pub fn within<R>(bound: Option<[f32; 4]>, job: impl FnOnce() -> R) -> (R, bool) {
         let Some(bound) = bound else { return (job(), false) };
         AtomicUsize::fetch_add(&HELD, 1, Ordering::Relaxed);
-        let _held = Held(std::thread::LocalKey::replace(&BOUND, Some(bound)));
-        std::thread::LocalKey::set(&OUT, false);
+        let _held = Held(std::thread::LocalKey::<Cell<Option<[f32; 4]>>>::replace(&BOUND, Some(bound)));
+        std::thread::LocalKey::<Cell<bool>>::set(&OUT, false);
         let out = job();
-        (out, std::thread::LocalKey::replace(&OUT, false))
+        (out, std::thread::LocalKey::<Cell<bool>>::replace(&OUT, false))
     }
 
     /// A query of the world over the box `lo..hi` (the map frame): out of the thread's job's box, the job is marked.
@@ -246,10 +246,10 @@ pub mod query_bound {
         if AtomicUsize::load(&HELD, Ordering::Relaxed) == 0 {
             return;
         }
-        if let Some(b) = std::thread::LocalKey::get(&BOUND)
+        if let Some(b) = std::thread::LocalKey::<Cell<Option<[f32; 4]>>>::get(&BOUND)
             && (lo.x < b[0] || lo.z < b[1] || hi.x > b[2] || hi.z > b[3])
         {
-            std::thread::LocalKey::set(&OUT, true);
+            std::thread::LocalKey::<Cell<bool>>::set(&OUT, true);
         }
     }
 }
