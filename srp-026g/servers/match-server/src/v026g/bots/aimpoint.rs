@@ -1266,9 +1266,9 @@ mod tests {
         assert!(longest >= 8, "longest burst {} ms", longest * 50);
         assert_eq!(into_world, 0, "shots into the wall or the beam");
         // Left to lift the view, the kick of the first shot takes the line
-        // into the beam by the next tick. [D8, #2218] The burst is held on there while the head shows (the client fires whatever
-        // the ray, `fire_pred` 0x2E3CB0; the bursts are drawn as the live humans hold them): it no longer stops at the beam,
-        // its shots go into it. Before #2218 this asserted the burst stopped (at most 2 ticks).
+        // into the beam by the next tick. [D8] The client fires whatever the ray (`fire_pred` 0x2E3CB0): held on there (#2218),
+        // the burst's shots went into the beam. A view whose own ray is closed lets go: no shot into the world, the burst cut
+        // at the beam (`reflex::ray_stops`).
         let lifted = AimTuning {
             combat: CombatTuning {
                 recoil_pull: 0.0,
@@ -1278,8 +1278,8 @@ mod tests {
             ..AimTuning::default()
         };
         let (longest, into_world) = kicked_burst(&world, enemy, &lifted);
-        assert!(longest >= 8, "held on: longest burst {} ms", longest * 50);
-        assert!(into_world >= 4, "the kick takes the shots into the beam: {into_world}");
+        assert!(longest <= 2, "let go at the beam: longest burst {} ms", longest * 50);
+        assert_eq!(into_world, 0, "no shot into the beam");
     }
 
     /// A duel in the open at 20 m with a smoke cloud between from `hides_at` (its puffs dense enough then),
