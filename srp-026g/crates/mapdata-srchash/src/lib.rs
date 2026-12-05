@@ -213,9 +213,13 @@ pub struct Source {
     fields: HashMap<String, HashMap<String, String>>,
     /// Struct names defined more than once: their fields are no receiver's type.
     ambiguous: BTreeSet<String>,
-    /// [grid-key-inputs] Each file's `use` trees' first segments (`use survarium::x`, `use rayon::prelude::*`,
-    /// `use t::Trait as _` too): a crate a reached item's file imports from counts as named ([`Self::named_crates`]).
-    use_roots: HashMap<String, BTreeSet<String>>,
+    /// [grid-key-inputs] Each file's imported names with the first segment of their path (`use survarium::x::Y`: `Y`,
+    /// `survarium`): a reached item that holds the name names the crate ([`Self::named_crates`]), as in a derive or an
+    /// attribute, whose names the walk does not follow.
+    use_names: HashMap<String, Vec<(String, String)>>,
+    /// [grid-key-inputs] Each file's imports that bring no name of their own (`use rayon::prelude::*`, `use t::Trait as _`: a
+    /// trait's methods), by the first segment of their path: a crate a reached item's file imports so counts as named.
+    use_unnamed: HashMap<String, BTreeSet<String>>,
 }
 
 impl Source {
@@ -435,13 +439,15 @@ impl Source {
                     }
                 }
                 syn::Item::Use(u) => {
-                    let mut roots = Vec::new();
-                    use_roots(&u.tree, &mut roots);
-                    self.use_roots.entry(file.to_owned()).or_default().extend(roots);
+                    let mut unnamed = Vec::new();
+                    unnamed_use_roots(&u.tree, None, &mut unnamed);
+                    self.use_unnamed.entry(file.to_owned()).or_default().extend(unnamed);
                     // One unit a name it brings, reaching what its path names: a long `pub use` list is no hub that reaches
                     // every name in it from any one.
                     let mut leaves = Vec::new();
                     use_leaves(&u.tree, &mut Vec::new(), &mut leaves);
+                    let imports = self.use_names.entry(file.to_owned()).or_default();
+                    imports.extend(leaves.iter().filter_map(|(name, path)| Some((name.clone(), path.first()?.clone()))));
                     if let Some(first) = glob_root(&u.tree) {
                         self.globs.insert((crate_of(file).to_owned(), first.replace('_', "-")));
                     }
@@ -743,26 +749,28 @@ impl Source {
     }
 
     /// [grid-key-inputs] The crates of `deps` (lock names, `binary-config-parser`) that the units `reached` name: a unit's
-    /// tokens hold the crate's identifier (`binary_config_parser`; a path, a macro, a derive), a file of a reached unit imports
-    /// from it (`use`, a glob, `as _`: a trait's methods), or the source glob-imports from it anywhere. Wider than what rustc
-    /// resolves (a local of the crate's name counts), never narrower.
+    /// tokens hold the crate's identifier (`binary_config_parser`: a path, a macro, an attribute's path), or a name its file
+    /// imports from the crate (`use survarium::x::Y` and `Y` in the unit: a derive, an attribute, a name the walk did not
+    /// place), or its file imports from the crate with no name (a glob, `as _`: a trait's methods). Wider than what rustc
+    /// resolves (a local or a field of the crate's or an imported item's name counts), never narrower.
     pub fn named_crates(&self, reached: &BTreeSet<usize>, deps: &[String]) -> BTreeSet<String> {
-        let mut words: BTreeSet<&str> = BTreeSet::new();
-        let mut files: BTreeSet<&str> = BTreeSet::new();
+        let mut words: BTreeSet<String> = BTreeSet::new();
+        let mut by_file: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
         for &at in reached {
             let unit = &self.units[at];
-            words.extend(unit.text.split(|c: char| !(c.is_alphanumeric() || c == '_')).filter(|w| !w.is_empty()));
-            files.insert(unit.file.as_str());
+            let unit_words = by_file.entry(unit.file.as_str()).or_default();
+            unit_words.extend(unit.text.split(|c: char| !(c.is_alphanumeric() || c == '_')).filter(|w| !w.is_empty()));
         }
-        for file in files {
-            words.extend(self.use_roots.get(file).into_iter().flatten().map(String::as_str));
+        for (file, file_words) in &by_file {
+            words.extend(file_words.iter().map(|w| (*w).to_owned()));
+            for (name, root) in self.use_names.get(*file).into_iter().flatten() {
+                if file_words.contains(name.as_str()) {
+                    words.insert(root.clone());
+                }
+            }
+            words.extend(self.use_unnamed.get(*file).into_iter().flatten().cloned());
         }
-        deps.iter()
-            .filter(|dep| {
-                words.contains(dep.replace('-', "_").as_str()) || self.globs.iter().any(|(_, from)| from == *dep || from.replace('_', "-") == **dep)
-            })
-            .cloned()
-            .collect()
+        deps.iter().filter(|dep| words.contains(&dep.replace('-', "_"))).cloned().collect()
     }
 
     /// [grid-key-inputs] The digest of the units `reached` (a root's [`Self::closure`]), with the outside inputs of the crates
@@ -922,14 +930,18 @@ fn use_leaves(tree: &syn::UseTree, path: &mut Vec<String>, out: &mut Vec<(String
     }
 }
 
-/// [grid-key-inputs] A `use` tree's first segments: the crate or module each of its paths starts from.
-fn use_roots(tree: &syn::UseTree, out: &mut Vec<String>) {
+/// [grid-key-inputs] The first segments of a `use` tree's paths that bring no name of their own: a glob (`a::b::*`) or a
+/// rename to `_` (`a::Trait as _`). `first`: the tree's first segment so far.
+fn unnamed_use_roots(tree: &syn::UseTree, first: Option<&str>, out: &mut Vec<String>) {
     match tree {
-        syn::UseTree::Path(p) => out.push(p.ident.to_string()),
-        syn::UseTree::Name(n) => out.push(n.ident.to_string()),
-        syn::UseTree::Rename(r) => out.push(r.ident.to_string()),
-        syn::UseTree::Glob(_) => {}
-        syn::UseTree::Group(g) => g.items.iter().for_each(|t| use_roots(t, out)),
+        syn::UseTree::Path(p) => {
+            let ident = p.ident.to_string();
+            unnamed_use_roots(&p.tree, Some(first.unwrap_or(&ident)), out);
+        }
+        syn::UseTree::Rename(r) if r.rename == "_" => out.push(first.map_or_else(|| r.ident.to_string(), str::to_owned)),
+        syn::UseTree::Name(_) | syn::UseTree::Rename(_) => {}
+        syn::UseTree::Glob(_) => out.extend(first.map(str::to_owned)),
+        syn::UseTree::Group(g) => g.items.iter().for_each(|t| unnamed_use_roots(t, first, out)),
     }
 }
 
