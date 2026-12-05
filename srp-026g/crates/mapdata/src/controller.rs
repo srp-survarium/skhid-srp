@@ -203,6 +203,8 @@ fn next_world_id() -> u64 {
 /// A query of the world checks its box here ([`check`]); the job's runner asks whether one went out ([`within`]). With no job
 /// bounded anywhere, a query reads one atomic and nothing else.
 pub mod query_bound {
+    // The calls are written by their full paths: a bare method name (`load`, `get`, `set`) reaches every item of that name in
+    // mapdata's source digests (`mapdata-srchash`), and this module is in every memo site's.
     use std::cell::Cell;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -223,31 +225,31 @@ pub mod query_bound {
 
     impl Drop for Held {
         fn drop(&mut self) {
-            BOUND.set(self.0);
-            HELD.fetch_sub(1, Ordering::Relaxed);
+            std::thread::LocalKey::set(&BOUND, self.0);
+            AtomicUsize::fetch_sub(&HELD, 1, Ordering::Relaxed);
         }
     }
 
     /// `job` with the world's queries on this thread bounded by `bound` (none: unbounded), and whether one went out of it.
     pub fn within<R>(bound: Option<[f32; 4]>, job: impl FnOnce() -> R) -> (R, bool) {
         let Some(bound) = bound else { return (job(), false) };
-        HELD.fetch_add(1, Ordering::Relaxed);
-        let _held = Held(BOUND.replace(Some(bound)));
-        OUT.set(false);
+        AtomicUsize::fetch_add(&HELD, 1, Ordering::Relaxed);
+        let _held = Held(std::thread::LocalKey::replace(&BOUND, Some(bound)));
+        std::thread::LocalKey::set(&OUT, false);
         let out = job();
-        (out, OUT.replace(false))
+        (out, std::thread::LocalKey::replace(&OUT, false))
     }
 
     /// A query of the world over the box `lo..hi` (the map frame): out of the thread's job's box, the job is marked.
     #[inline]
     pub(crate) fn check(lo: Vec3, hi: Vec3) {
-        if HELD.load(Ordering::Relaxed) == 0 {
+        if AtomicUsize::load(&HELD, Ordering::Relaxed) == 0 {
             return;
         }
-        if let Some(b) = BOUND.get()
+        if let Some(b) = std::thread::LocalKey::get(&BOUND)
             && (lo.x < b[0] || lo.z < b[1] || hi.x > b[2] || hi.z > b[3])
         {
-            OUT.set(true);
+            std::thread::LocalKey::set(&OUT, true);
         }
     }
 }
