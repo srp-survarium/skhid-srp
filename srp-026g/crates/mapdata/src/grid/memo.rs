@@ -790,6 +790,17 @@ pub struct Site {
     pub source: u128,
 }
 
+/// Why the memo is off at a site that runs with a memo on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Off {
+    /// The grid has no stable floor names ([`StableIds::of`]).
+    NoStableIds,
+    /// [incremental grids] A table the build fills only when it packs the grid holds something
+    /// ([`WalkGrid::memo_packed_filled`]): a site run on a built grid. Such a table is made from the whole map's geometry, which
+    /// no key holds (each job's window holds only the geometry in its box), so no stored result can be trusted there.
+    PackedFilled(&'static str),
+}
+
 /// One site's counts in a build, for the log.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SiteStats {
@@ -807,8 +818,8 @@ pub struct SiteStats {
     /// Entries the site's segments held, and the segments left out (bad end, another version or type).
     pub loaded: usize,
     pub segments_refused: usize,
-    /// Off for this site: no stable floor names ([`StableIds::of`]).
-    pub off: bool,
+    /// Off for this site, and why: its jobs ran, nothing was read or written.
+    pub off: Option<Off>,
     /// [incremental grids] Its keys hold the whole body, not only the fields its jobs name ([`crate::source::site_body`]).
     pub whole_body: bool,
     /// [incremental grids] Jobs run that queried their world out of their window's box ([`crate::controller::query_bound`]): not
@@ -841,8 +852,8 @@ impl Memo {
     }
 
     /// `job` over `items` on the machine's threads ([`super::controlled::parallel`]), each result taken from the memo where its key
-    /// is there. `key` gives an item's own part of its key (the item in stable form and its window). With [`Mode::Off`], or a
-    /// grid with no stable floor names, `parallel` itself.
+    /// is there. `key` gives an item's own part of its key (the item in stable form and its window). With [`Mode::Off`], a grid
+    /// with no stable floor names, or a grid whose packed tables hold something ([`Off`]), `parallel` itself.
     #[track_caller]
     #[allow(clippy::too_many_arguments)]
     pub fn run<C, T, R>(
@@ -861,13 +872,17 @@ impl Memo {
         T: Placed,
     {
         let mut stats = SiteStats { site: site.id, items: items.len(), ..SiteStats::default() };
-        let ids = match (self.mode, StableIds::of(grid)) {
-            (Mode::Off, _) => None,
-            (_, None) => {
-                stats.off = true;
+        let ids = match (self.mode, grid.memo_packed_filled(), StableIds::of(grid)) {
+            (Mode::Off, _, _) => None,
+            (_, Some(filled_table), _) => {
+                stats.off = Some(Off::PackedFilled(filled_table));
                 None
             }
-            (_, Some(ids)) => Some(ids),
+            (_, None, None) => {
+                stats.off = Some(Off::NoStableIds);
+                None
+            }
+            (_, None, Some(ids)) => Some(ids),
         };
         let Some(ids) = ids else {
             stats.misses = items.len();
@@ -880,13 +895,12 @@ impl Memo {
         head.str(site.id.as_bytes());
         head.u128(site.source);
         head.u128(self.global);
-        // [incremental grids] The body's fields the site's jobs name ([`crate::source::site_body`]), the whole body where they read
-        // a grid table no window holds, or where a table the build fills only when it packs the grid holds something (a site run on
-        // a built grid: [`WalkGrid::memo_packed_filled`]); the fastest kit's walk cap as the grid body's (a site that flies it has it
-        // in its context).
+        // [incremental grids] The body's fields the site's jobs name ([`crate::source::site_body`]), or the whole body where they
+        // read a grid table no window holds (the packed tables are empty here: a filled one turned the memo off above); the fastest
+        // kit's walk cap as the grid body's (a site that flies it has it in its context).
         let body = super::Body { fastest_walk_cap: crate::controller::jump::WALK_CAP_MS, ..grid.body };
         head.str(b"body");
-        match crate::source::site_body(site.id).filter(|_| grid.memo_packed_filled().is_none()) {
+        match crate::source::site_body(site.id) {
             Some(names) => names.iter().for_each(|name| body.feed_field(name, &mut head)),
             None => {
                 stats.whole_body = true;
@@ -1072,7 +1086,11 @@ impl Memo {
                 s.loaded,
                 s.segments_refused,
                 s.escaped,
-                if s.off { " OFF (no stable floor names)" } else { "" },
+                match s.off {
+                    None => String::new(),
+                    Some(Off::NoStableIds) => " OFF (no stable floor names)".to_owned(),
+                    Some(Off::PackedFilled(filled_table)) => format!(" OFF (packed table {filled_table} filled: the map's geometry, in no key)"),
+                },
                 if s.whole_body { " WHOLE BODY" } else { "" }
             );
         }

@@ -501,8 +501,42 @@ pub enum Erosion {
 }
 
 impl WalkGrid {
+    /// [incremental grids] For tests that run a memo site on a built grid: the grid with the tables the build fills only when it
+    /// packs it emptied, as a memo site sees it during a build ([`Self::memo_packed_filled`] is none).
+    #[cfg(test)]
+    pub(crate) fn memo_unpacked(mut self) -> Self {
+        self.to = Default::default();
+        self.how = Default::default();
+        self.piece = Default::default();
+        self.flags = Default::default();
+        self.pockets = Default::default();
+        self.off = Default::default();
+        self.off_in = Default::default();
+        self.ik = Default::default();
+        self.lip = Default::default();
+        self.ramp = Default::default();
+        self.walled_exits = Default::default();
+        self.walk_marked = Default::default();
+        self.walk_crouched = Default::default();
+        self.walk_lanes = Default::default();
+        self.riser = Default::default();
+        self.rim_unmade = Default::default();
+        self.drop_lips = Default::default();
+        self.drop_speed = Default::default();
+        self.line_tops = Default::default();
+        self.run_ins = Default::default();
+        self.clearance = Default::default();
+        self.open = Default::default();
+        self.walker = Default::default();
+        self.pull_hold = Default::default();
+        self.pull_walk = Default::default();
+        debug_assert_eq!(self.memo_packed_filled(), None, "a table of GRID_UNPACKED left out here");
+        self
+    }
+
     /// [incremental grids] The first of the tables the build fills only when it packs the grid ([`crate::source::GRID_UNPACKED`])
-    /// that holds something: none at a memo site, which may name them and still key only the body fields its jobs name.
+    /// that holds something: none at a memo site, which may name them and still key only the body fields its jobs name. Where one
+    /// holds something the memo is off for the site ([`memo::Off::PackedFilled`]).
     pub(crate) fn memo_packed_filled(&self) -> Option<&'static str> {
         crate::source::GRID_UNPACKED.iter().copied().find(|&name| match name {
                 "to" => !self.to.is_empty(),

@@ -2911,7 +2911,7 @@ mod tests {
             let g = build(tris, b, &mut used);
             assert_eq!(g.digest_full(), full.digest_full(), "{what}: the full build");
             assert_eq!(g.off_links(), full.off_links(), "{what}: the off links in memory, every field");
-            assert!(used.stats.iter().all(|s| !s.whole_body && !s.off), "{what}: every site keys its own body fields: {:?}", used.stats);
+            assert!(used.stats.iter().all(|s| !s.whole_body && s.off.is_none()), "{what}: every site keys its own body fields: {:?}", used.stats);
             used.stats
         };
         let misses = |stats: &[SiteStats]| stats.iter().map(|s| s.misses).sum::<usize>();

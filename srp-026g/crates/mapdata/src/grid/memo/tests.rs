@@ -46,7 +46,7 @@ fn a_segment_reads_back_and_a_damaged_one_is_left_out_whole() {
 
 #[test]
 fn stable_ids_name_each_floor_both_ways() {
-    let grid = two_rooms();
+    let grid = two_rooms().memo_unpacked();
     let ids = StableIds::of(&grid).expect("one floor a height in a cell");
     for a in (0..grid.len() as NodeId).step_by(13) {
         assert_eq!(ids.node(ids.id(a)), Some(a));
@@ -149,7 +149,7 @@ fn run(memo: &mut Memo, grid: &WalkGrid, ctx: &Ctx) -> Vec<Next> {
 
 #[test]
 fn a_warm_memo_gives_the_cold_build_s_results() {
-    let grid = two_rooms();
+    let grid = two_rooms().memo_unpacked();
     let dir = scratch("warm");
     let ctx = Ctx { step: 3, floors: grid.len() as u32 };
     let reference: Vec<Next> = (0..grid.len() as NodeId).map(|a| job(&ctx, &a)).collect();
@@ -191,7 +191,7 @@ fn a_warm_memo_gives_the_cold_build_s_results() {
 fn a_stored_floor_the_grid_does_not_have_is_an_error_and_a_miss() {
     // Under-keyed on purpose: the key leaves out where the floors are, so a grid with fewer floors finds results naming floors
     // it does not have.
-    let grid = two_rooms();
+    let grid = two_rooms().memo_unpacked();
     let dir = scratch("errors");
     let ctx = Ctx { step: 0, floors: u32::MAX };
     let items: Vec<NodeId> = (0..grid.len() as NodeId).collect();
@@ -201,7 +201,7 @@ fn a_stored_floor_the_grid_does_not_have_is_an_error_and_a_miss() {
     let mut memo = Memo::new(Mode::Use, dir.clone(), 1);
     memo.run(SITE, &grid, &ctx, &items, by_index, job);
     // The same indices on a grid whose floors are elsewhere (moved up by a centimetre).
-    let mut moved = two_rooms();
+    let mut moved = two_rooms().memo_unpacked();
     moved.height.iter_mut().for_each(|h| *h += 0.01);
     let mut memo = Memo::new(Mode::Use, dir.clone(), 1);
     let out = memo.run(SITE, &moved, &ctx, &items, by_index, job);
@@ -213,7 +213,7 @@ fn a_stored_floor_the_grid_does_not_have_is_an_error_and_a_miss() {
 #[test]
 #[should_panic(expected = "VERIFY FAILED at site test.next")]
 fn verify_stops_at_a_stored_result_the_job_does_not_give() {
-    let grid = two_rooms();
+    let grid = two_rooms().memo_unpacked();
     let dir = scratch("verify");
     let items: Vec<NodeId> = (0..grid.len() as NodeId).collect();
     // A key that leaves out the context: a context change finds the old results.
@@ -291,7 +291,7 @@ fn boxed_key(_: &Ctx, ids: &StableIds, item: &Boxed) -> u128 {
 
 #[test]
 fn a_job_that_queries_its_world_out_of_its_window_is_not_stored_and_runs_every_build() {
-    let grid = two_rooms();
+    let grid = two_rooms().memo_unpacked();
     let dir = scratch("escaped");
     let ctx = Ctx { step: 3, floors: grid.len() as u32 };
     let items: Vec<Boxed> = (0..grid.len() as NodeId).map(|a| Boxed { a, x: if a % 3 == 0 { 2.0 } else { 0.5 } }).collect();
@@ -306,6 +306,31 @@ fn a_job_that_queries_its_world_out_of_its_window_is_not_stored_and_runs_every_b
         assert_eq!(warm.run(SITE, &grid, &ctx, &items, boxed_key, boxed_job), reference);
         let s = &warm.stats[0];
         assert_eq!((s.hits, s.misses, s.escaped, s.written, s.errors), (n - out, out, out, 0, 0), "{s:?}");
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// [incremental grids] A site run on a grid whose packed tables hold something (a built grid) reads and stores nothing: such a
+/// table is made from the whole map's geometry, which no key holds (each job's window holds the geometry in its box only).
+#[test]
+fn a_site_on_a_grid_with_a_packed_table_filled_runs_with_the_memo_off() {
+    let built = two_rooms();
+    let table = built.memo_packed_filled().expect("a built grid fills a packed table");
+    let dir = scratch("packed");
+    let ctx = Ctx { step: 3, floors: built.len() as u32 };
+    let reference: Vec<Next> = (0..built.len() as NodeId).map(|a| job(&ctx, &a)).collect();
+    let n = built.len();
+    // The same floors unpacked fill the memo; on the built grid every job runs again, none is read or written.
+    let mut fill = Memo::new(Mode::Use, dir.clone(), 42);
+    assert_eq!(run(&mut fill, &two_rooms().memo_unpacked(), &ctx), reference);
+    assert_eq!((fill.stats[0].off, fill.stats[0].written), (None, n));
+    for mode in [Mode::Use, Mode::WriteOnly, Mode::Verify { per_million: 1_000_000 }] {
+        let mut memo = Memo::new(mode, dir.clone(), 42);
+        assert_eq!(run(&mut memo, &built, &ctx), reference, "{mode:?}");
+        let s = &memo.stats[0];
+        assert_eq!(s.off, Some(Off::PackedFilled(table)), "{mode:?}: {s:?}");
+        assert_eq!((s.hits, s.misses, s.written, s.loaded, s.verified), (0, n, 0, 0, 0), "{mode:?}: {s:?}");
+        assert!(memo.table().contains(&format!("OFF (packed table {table} filled")), "{}", memo.table());
     }
     let _ = std::fs::remove_dir_all(dir);
 }

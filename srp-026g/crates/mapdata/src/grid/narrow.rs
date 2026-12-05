@@ -1605,6 +1605,8 @@ mod tests {
                     OffLink { share: Share::FULL, ..made },
                     OffLink { press: Takeoff::WalkOff, ..knife },
                 ]);
+                // The pass runs before the build packs the grid: its tables empty, as a memo site sees them.
+                let grid = grid.memo_unpacked();
                 let one: Vec<Option<Pressed>> = links.iter().map(|l| grid.judge_narrow(l, &world, &s)).collect();
                 let what = format!("walk-on {walk_on}, top {top}");
                 assert!(one.iter().any(Option::is_some), "{what}: a link the pass judges");
@@ -1624,6 +1626,7 @@ mod tests {
                 // The floors are the same (the cap moves links only), so the links' floors are the moved grid's too.
                 let (moved, world, s) = build(at(1.11), top);
                 assert_eq!(moved.len(), grid.len(), "{what}: the cap moved no floor");
+                let moved = moved.memo_unpacked();
                 let one: Vec<Option<Pressed>> = links.iter().map(|l| moved.judge_narrow(l, &world, &s)).collect();
                 let mut used = Memo::new(Mode::Use, dir.clone(), global);
                 assert_eq!(moved.judge_narrow_all(&links, &world, &s, &mut used), one, "{what}: the cap moved");

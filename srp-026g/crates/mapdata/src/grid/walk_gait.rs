@@ -388,6 +388,8 @@ mod tests {
         let tris = step(1.2);
         let start = [Vec3::new(1.0, 0.0, 3.0)];
         let (grid, _) = WalkGrid::build_kept_with_links(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body(), &start, &start, OffMeshLinks::Gaps);
+        // The pass runs before the build packs the grid: its tables empty, as a memo site sees them.
+        let grid = grid.memo_unpacked();
         let (a, b) = (grid.locate(Vec3::new(4.4, 0.0, 3.1), 0.6).expect("a floor before the step"), grid.locate(Vec3::new(5.6, 1.2, 3.1), 0.6).expect("a floor on its top"));
         let d = DIRS.iter().position(|&dir| dir == (1, 0)).expect("the +x way");
         let (caster, s) = grid.body.controller();
