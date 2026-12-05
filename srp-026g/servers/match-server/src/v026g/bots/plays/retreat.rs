@@ -92,8 +92,8 @@ pub fn under_fire(cx: &Ctx) -> bool {
 }
 
 /// [Safe again] A running Retreat may end with its bot not yet at the resupply: own health at or over `safe_at`,
-/// not [`under_fire`], and no enemy seen within `safe_seen_s` (a sight's last time). `step` asks it on the way and at a
-/// spawn edge, not while staying in a resupply zone.
+/// not [`under_fire`], and no enemy seen within `safe_seen_s` (a track's `last_seen`, which a later heard or told report
+/// does not move). `step` asks it on the way and at a spawn edge, not while staying in a resupply zone.
 pub fn safe_again(cx: &Ctx) -> bool {
     let seen_within = (num(cx, "safe_seen_s") * 1000.0) as u32;
     cx.health() >= num(cx, "safe_at")
@@ -102,7 +102,7 @@ pub fn safe_again(cx: &Ctx) -> bool {
             .memory
             .tracks()
             .iter()
-            .any(|t| matches!(t.source, Source::Seen) && t.time + seen_within >= cx.now)
+            .any(|t| t.last_seen.is_some_and(|seen| seen + seen_within >= cx.now))
 }
 
 /// Health threshold at which an in-progress Retreat exits early if the bot
@@ -764,6 +764,50 @@ mod tests {
             since: s.view.clock,
         };
         assert!(matches!(step(&mut state, TargetRef::None, &s.cx(0), &mut rng), Step::Continue(_)));
+    }
+
+    /// The review's case: a sight at 0 s, a mate's callout of the same enemy at 0.6 s (a told report replaces a sight
+    /// 0.5 s old, `source` and `time` with it). The bot keeps falling back until `safe_seen_s` after the sight, not the
+    /// callout's 0.6 s.
+    #[test]
+    fn a_callout_after_the_sight_does_not_shorten_the_seen_window() {
+        use crate::v026g::bots::know::Percept;
+        let (mut s, mut state, mut rng) = no_medkit_retreat(0.30);
+        s.view.places[0].health = 0.45;
+        let sight = s.view.clock;
+        let told = sight + 600;
+        let at = Vec3::new(65.0, 0.0, 33.0);
+        s.memory.update(
+            &[Percept { who: 1, at, error_m: 3.0, time: told, source: Source::Told { by: 3 }, busy: false }],
+            told,
+            |_| 200,
+            3_000,
+            20_000,
+        );
+        let track = *s.memory.tracks().iter().find(|t| t.who == 1).unwrap();
+        assert_eq!((track.source, track.time, track.last_seen), (Source::Told { by: 3 }, told, Some(sight)));
+        for (after_ms, safe) in [(2_100, false), (4_900, false), (5_100, true)] {
+            s.view.clock = sight + after_ms;
+            assert_eq!(safe_again(&s.cx(0)), safe, "{after_ms} ms after the sight");
+        }
+        s.view.clock = sight + 4_900;
+        assert!(matches!(step(&mut state, TargetRef::None, &s.cx(0), &mut rng), Step::Continue(_)));
+        s.view.clock = sight + 5_100;
+        assert_eq!(step(&mut state, TargetRef::None, &s.cx(0), &mut rng), Step::Done("safe again"));
+    }
+
+    /// No tuning can end a Retreat at `safe_at` into a new entry: `safe_at` at or under `below` is refused.
+    #[test]
+    fn a_tuning_with_safe_at_not_over_below_is_refused() {
+        let mut tuning = crate::v026g::bots::tuning::Tuning::default();
+        assert!(tuning.validate().is_ok());
+        let retreat = tuning.plays.get_mut(&PlayKind::Retreat).unwrap();
+        retreat.numbers.insert("safe_at".into(), 0.35);
+        let err = tuning.validate().unwrap_err();
+        assert!(err.contains("safe_at"), "{err}");
+        let retreat = tuning.plays.get_mut(&PlayKind::Retreat).unwrap();
+        retreat.numbers.insert("below".into(), 0.30);
+        assert!(tuning.validate().is_ok());
     }
 
     /// Live 7ddf8190 bot 10's shape: taken under fire with own health 0.15 (the pain pool; body 0.33) and no medkit.

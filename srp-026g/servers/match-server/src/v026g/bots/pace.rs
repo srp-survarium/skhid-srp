@@ -283,6 +283,7 @@ mod tests {
                     time,
                     source,
                     sight_since: None,
+                    last_seen: None,
                     notice_ms: 0,
                     own: None,
                     missed: None,

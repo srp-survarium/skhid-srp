@@ -1056,6 +1056,7 @@ mod tests {
             time,
             source: Source::Seen,
             sight_since: Some(1_000),
+            last_seen: None,
             notice_ms: 300,
             own: None,
             missed: None,

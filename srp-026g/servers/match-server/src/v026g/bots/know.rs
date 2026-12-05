@@ -282,6 +282,9 @@ pub struct Track {
     pub source: Source,
     /// Since when it has been in sight without a break (`Seen` only).
     pub sight_since: Option<u32>,
+    /// When it was last seen: set by every sight, kept when a weaker report (heard, told, HUD) later replaces `source` and
+    /// `time` (Retreat's `safe_again` reads it).
+    pub last_seen: Option<u32>,
     /// The noticing delay for this sight, ms.
     pub notice_ms: u32,
     /// The last place the bot's or its team's own senses gave (seen,
@@ -440,6 +443,7 @@ impl Memory {
                         track.own = Some((percept.at, percept.time));
                     }
                     if seen {
+                        track.last_seen = Some(track.last_seen.map_or(percept.time, |t| t.max(percept.time)));
                         // A sight goes on if the last one was a moment ago.
                         if !track.unbroken(percept.time, window) {
                             track.sight_since = Some(percept.time);
@@ -467,6 +471,7 @@ impl Memory {
                     time: percept.time,
                     source: percept.source,
                     sight_since: (percept.source == Source::Seen).then_some(percept.time),
+                    last_seen: (percept.source == Source::Seen).then_some(percept.time),
                     notice_ms: notice_ms(percept),
                     own: percept.source.own().then_some((percept.at, percept.time)),
                     missed: None,
@@ -2701,6 +2706,7 @@ mod tests {
             time,
             source,
             sight_since: None,
+            last_seen: None,
             notice_ms: 0,
             own: None,
             missed: None,
