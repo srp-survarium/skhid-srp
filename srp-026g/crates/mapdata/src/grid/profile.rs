@@ -53,7 +53,8 @@ pub const CLIMB: usize = 5;
 pub const DY_RUN_UP: usize = 6;
 /// A world-height neighbour of a sprint climb: the press's own flight again (a climb reads no height offset).
 pub const DY_CLIMB: usize = 7;
-/// Sprint variants flown after one that failed, where only "every variant lands" is read (a scan's neighbours; n only).
+/// Sprint variants after the first that failed, where only "every variant lands" is read (a scan's neighbours; n only): what
+/// `motion::flights::exact_cuts` does not fly (the same count with the cuts on or off).
 pub const SPRINT_AFTER_FAIL: usize = 8;
 /// A press scan ([`super::WalkGrid::scan_press_with`]).
 pub const SCAN: usize = 9;
@@ -65,7 +66,7 @@ pub const SCAN_STEP3: usize = 11;
 pub const SCAN_STEP3_REUSED: usize = 12;
 /// The fastest kit's flights of scored presses (`WalkGrid::fly_fast`).
 pub const FAST: usize = 13;
-/// Sprint variants flown after one that failed in the fastest kit's flights (n only).
+/// Sprint variants after the first that failed in the fastest kit's flights (n only), as [`SPRINT_AFTER_FAIL`].
 pub const FAST_AFTER_FAIL: usize = 14;
 /// [builder cuts] A run-up given again from this thread's kept ones (`motion::flights::exact_cuts`; n only).
 pub const RUN_UP_KEPT: usize = 15;

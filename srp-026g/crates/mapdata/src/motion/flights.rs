@@ -1148,10 +1148,10 @@ fn neighbour_flights_each(
     Some(())
 }
 
-/// [builder cuts] Whether every flight of one neighbour of a press lands (`lands` holds for each: every sprint variant), and the
-/// flights flown: as [`press_flights`] then `all`, but with [`exact_cuts`] a sprint's variants after the first that fails are not
-/// flown (the answer is false whatever they do). `after_fail` is the flights flown after the first that failed (0 with the cuts:
-/// [`crate::grid::profile`] counts what the cut skips). None when the run-up does not fit.
+/// [builder cuts] Whether every flight of one neighbour of a press lands (`lands` holds for each: every sprint variant): as
+/// [`press_flights`] then `all`, but with [`exact_cuts`] a sprint's variants after the first that fails are not flown (the answer
+/// is false whatever they do). The counts it gives are the full play's whatever the cuts ([`Landed`]), so a stat or a memo entry
+/// that holds them is the same with the cuts on and off. None when the run-up does not fit.
 #[allow(clippy::too_many_arguments)]
 pub fn press_flights_land(
     world: &Collision,
@@ -1166,28 +1166,35 @@ pub fn press_flights_land(
     lands: &dyn Fn(&[FlightStep]) -> bool,
 ) -> Option<Landed> {
     let cut = exact_cuts();
-    let mut out = Landed { all: true, flights: 0, after_fail: 0 };
+    let (mut all, mut flown, mut first_fail) = (true, 0usize, None);
     neighbour_flights_each(world, s, takeoff, way, kind, lead, n, kits, ground, &mut |st| {
-        out.flights += 1;
-        if !out.all {
-            out.after_fail += 1;
-        } else if !lands(&st) {
-            out.all = false;
+        flown += 1;
+        if all && !lands(&st) {
+            all = false;
+            first_fail = Some(flown);
         }
-        out.all || !cut
+        all || !cut
     })?;
-    Some(out)
+    // The full play's flights: a sprint flies every variant from its run-up ([`neighbour_flights_each`]), any other gait one.
+    let flights = match kind {
+        Kind::Sprint | Kind::SprintHeld => sprint_variants().count(),
+        Kind::Walk | Kind::Slow(_) | Kind::Climb => flown,
+    };
+    Some(Landed { all, flights, after_fail: first_fail.map_or(0, |at| flights - at), flown })
 }
 
-/// [builder cuts] [`press_flights_land`]'s answer.
+/// [builder cuts] [`press_flights_land`]'s answer. Its counts are the full play's, the same with the cuts on and off, but
+/// [`Self::flown`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Landed {
     /// Every flight lands.
     pub all: bool,
-    /// The flights flown.
+    /// The flights the full play flies (a sprint: every variant).
     pub flights: usize,
-    /// Of them, those flown after the first that failed.
+    /// Of them, those after the first that failed: what [`exact_cuts`] does not fly.
     pub after_fail: usize,
+    /// The flights flown here (fewer with the cuts on): for tests and the profile, never stored.
+    pub flown: usize,
 }
 
 /// [A385] A flight's landing and its rest: after the jump's first air step, the first step out of the jump on which the client
@@ -1379,7 +1386,11 @@ mod tests {
                         let landed = press_flights_land(&world, &s, takeoff, (1.0, 0.0), kind, lead, n, kits, Ground::Steps(STAY_STEPS), &lands);
                         assert_eq!(landed.map(|l| l.all), fresh.as_ref().map(|f| f.iter().all(|st| lands(st))), "{kind:?} lead {lead} {n:?}");
                         if let (Some(l), Some(f)) = (landed, fresh) {
-                            assert!(l.flights <= f.len() && (l.after_fail == 0 || !exact_cuts()));
+                            // The counts are the full play's whatever the cuts; only `flown` is fewer.
+                            assert_eq!(l.flights, f.len(), "{kind:?} lead {lead} {n:?}");
+                            let first_fail = f.iter().position(|st| !lands(st));
+                            assert_eq!(l.after_fail, first_fail.map_or(0, |p| f.len() - p - 1));
+                            assert!(l.flown <= l.flights);
                         }
                     }
                 }
@@ -1396,8 +1407,9 @@ mod tests {
         let l = press_flights_land(&world, &s, Vec3::new(4.5, 0.0, 0.0), (1.0, 0.0), Kind::Sprint, 1.0, own, kits, Ground::Steps(STAY_STEPS), &third_fails)
             .expect("a run-up");
         assert!(!l.all);
-        let flown = sprint_variants().count();
-        assert_eq!((l.flights, l.after_fail), if exact_cuts() { (3, 0) } else { (flown, flown - 3) });
+        let variants = sprint_variants().count();
+        assert_eq!((l.flights, l.after_fail), (variants, variants - 3), "the full play's counts, cuts on or off");
+        assert_eq!(l.flown, if exact_cuts() { 3 } else { variants });
     }
 
     /// [body physics S5a fix] A body on the ground at the [`STAY_STEPS`] cut but sliding (a steep ramp under the fall off a 6 m
