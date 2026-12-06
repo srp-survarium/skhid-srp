@@ -1356,9 +1356,14 @@ impl WalkGrid {
             let (ca, cn) = (self.cell_of[a] as i64, self.cell_of[n] as i64);
             (ca % nx - cn % nx).abs() <= WALK_LINK_WINDOW_CELLS && (ca / nx - cn / nx).abs() <= WALK_LINK_WINDOW_CELLS
         };
+        // [memo windows in parallel] Each check's window, made on the machine's threads.
+        let wins = super::memo::windows_each(windows.as_ref(), checks, |w, &(a, _)| {
+            w.around_in(world, self.cell_of[a] as usize, WALK_LINK_WINDOW_CELLS)
+        });
         let items: Vec<WalkLinkItem> = checks
             .iter()
-            .map(|&(a, d)| {
+            .zip(wins)
+            .map(|(&(a, d), window)| {
                 let (b, before) = Self::link_floors(wide, a, d);
                 if on {
                     assert!(
@@ -1367,7 +1372,6 @@ impl WalkGrid {
                          {WALK_LINK_WINDOW_CELLS} cells"
                     );
                 }
-                let window = windows.as_ref().map_or(super::memo::Window::default(), |w| w.around_in(world, self.cell_of[a] as usize, WALK_LINK_WINDOW_CELLS));
                 WalkLinkItem { a: a as NodeId, b: b as NodeId, before: before.map(|q| q as NodeId), window }
             })
             .collect();

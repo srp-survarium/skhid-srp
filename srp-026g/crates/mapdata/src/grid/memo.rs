@@ -783,6 +783,19 @@ impl Windows {
     }
 }
 
+/// [memo windows in parallel] `window` of each of `items`, in order, on the machine's threads ([`super::controlled::parallel`]);
+/// with no windows (the memo off) the default window of each. A window reads only the floors' digests ([`Windows`]) and the world
+/// (`Collision::window_digest`, read-only), so which thread makes it changes nothing: the same windows as one loop made, in
+/// the same order. The sites' callers built them in a plain loop before, the memo build's largest serial part (level_08/day_4
+/// with nothing changed: 368 s of 645 s outside `Memo::run`, which itself took 7 s).
+#[track_caller]
+pub fn windows_each<T: Sync>(windows: Option<&Windows>, items: &[T], window: impl Fn(&Windows, &T) -> Window + Sync) -> Vec<Window> {
+    match windows {
+        None => vec![Window::default(); items.len()],
+        Some(w) => super::controlled::parallel(items, |item| window(w, item)),
+    }
+}
+
 /// A site: its id (fixed, one a call: `"rim.line"`) and the digest of its job's source (`mapdata::source`).
 #[derive(Clone, Copy, Debug)]
 pub struct Site {
