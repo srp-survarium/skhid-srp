@@ -4,6 +4,7 @@
 //! ```text
 //! srp-build-maps <mapdata dir> <built dir> [<project> ...]
 //! srp-build-maps --files <mapdata dir> [<project> ...]
+//! srp-build-maps --relabel <old SRC_GRID> <old names> <old built dir> <mapdata dir> <built dir> [<project> ...]
 //! ```
 //!
 //! The projects are every `<dir>/*.mapdata` when none is named (`level_01/day_4` names `level_01_day_4.mapdata`). The
@@ -18,8 +19,8 @@
 //!
 //! `SRP_BUILD_MAPS_REUSE=<dir>` (`release/build-bot-maps`: the previous build's `mapdata/built`; unset or empty: none)
 //! first puts in the built dir each grid file of that dir whose name a map of this build asks for (a hard link, else a copy;
-//! `bots::maps::reuse_built`): its key (the builder's source digest, the body, what the grid reads of the map) did not move,
-//! so it is this build's file. The pre-build reads it as the server does (index by index, its digest) and builds the grids
+//! `bots::maps::reuse_built`): its key (the builders' `*_ALGO` numbers, the body, what the grid reads of the map) did not
+//! move, so it is this build's file. The pre-build reads it as the server does (index by index, its digest) and builds the grids
 //! that are missing, and one that does not read back (damaged: refused, a WARNING) again, never writing over the previous dir's.
 //! Sight trees and tactics are built every time (seconds a map; their keys hold no digest of their code). The log says how
 //! many were taken, read back, built and refused. A name no map asks for is left out.
@@ -47,6 +48,22 @@
 //! the names the server's store reads the map from in its built folder (`Maps::built_file_names`, the same keys, the
 //! same tuning). `release/release.sh` refuses a release whose offered maps lack one of them (owner-14 report row 1: a map
 //! with no built file is built in the first match on it, longer than the countdown, while its bots stand).
+//!
+//! `--relabel` builds nothing either: it puts an earlier build's files in the built dir under this binary's names, for a
+//! change that renamed them without changing what a build makes (the keys' own makeup: `MAP_GRID_KEY_ALGO` 3 took the
+//! builder's source digest out). `<old names>` is the earlier binary's `--files` listing of the same maps and tuning,
+//! `<old built dir>` the folder holding those files, `<old SRC_GRID>` the earlier build's `mapdata::source::SRC_GRID` (32 hex
+//! digits: `mapdata-srchash <its tree>/srp-026g`, the program of that tree). Before a file is read, each map's old names must
+//! be the ones this binary's inputs (map files, tuning, data, every `*_ALGO` number) give at `MAP_GRID_KEY_ALGO` 2 with that
+//! digest (`bots::maps::relabel_plan`), and its sight tree's name must not move: so the earlier files were built from the
+//! same inputs and rules, and only the source digest left their keys. Another map's row, another tuning, a bumped `*_ALGO`
+//! or a switched body rule is refused, naming the map. Each file whose name moved is written with the new key in its header,
+//! every other byte as it was (`bots::maps::relabel_built`); one whose name did not is linked. All of it goes to
+//! `<built dir>.relabel-staging` first, where a server store that builds nothing (`AtLoad::Refuse`) reads every map back,
+//! each part checked by its key and its own digest; only then are the files moved to the built dir
+//! (`bots::maps::relabel_checked`). A damaged file (its bytes do not give its stored digest) or one whose header key is not
+//! its old name's stops the run with the built dir empty. A run that ends well leaves a folder the server reads as the
+//! earlier one. The built dir must be empty or absent.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -105,10 +122,16 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.as_slice() {
         [flag, dir, projects @ ..] if flag == "--files" => files(Path::new(dir), projects),
+        [flag, src_grid, names, old, dir, built, projects @ ..] if flag == "--relabel" => {
+            relabel(src_grid, Path::new(names), Path::new(old), Path::new(dir), Path::new(built), projects)
+        }
         [dir, built, projects @ ..] if !dir.starts_with("--") => run(Path::new(dir), Path::new(built), projects),
         _ => {
             eprintln!("usage: srp-build-maps <mapdata dir> <built dir> [<project> ...]");
             eprintln!("       srp-build-maps --files <mapdata dir> [<project> ...]");
+            eprintln!(
+                "       srp-build-maps --relabel <old SRC_GRID> <old names> <old built dir> <mapdata dir> <built dir> [<project> ...]"
+            );
             return ExitCode::from(2);
         }
     };
@@ -152,6 +175,62 @@ fn files(dir: &Path, named: &[String]) -> Result<(), String> {
         let [grid, sight, tactics] = store.built_file_names(project).map_err(|why| format!("{project}: {why}"))?;
         println!("{project}\t{grid}\t{sight}\t{tactics}");
     }
+    Ok(())
+}
+
+/// `--relabel`: an earlier build's files (`old`, named in `names` by its `--files` listing, built by a binary whose
+/// `SRC_GRID` was `src_grid`) put in `built` under this binary's names, nothing built, every map read back as the server
+/// reads it; the old names checked against this binary's inputs first (`bots::maps::relabel_plan`).
+fn relabel(src_grid: &str, names: &Path, old: &Path, dir: &Path, built: &Path, named: &[String]) -> Result<(), String> {
+    let src_grid = Some(src_grid)
+        .filter(|hex| hex.len() == 32)
+        .and_then(|hex| u128::from_str_radix(hex, 16).ok())
+        .ok_or_else(|| format!("<old SRC_GRID> `{src_grid}`: not 32 hex digits"))?;
+    if std::fs::read_dir(built).is_ok_and(|mut entries| entries.next().is_some()) {
+        return Err(format!("{} is not empty: every file there must be this run's", built.display()));
+    }
+    let data = read_game_data()?;
+    let loaded = LoadedTuning::from_env()?;
+    let tuning = loaded.tuning().clone();
+    eprintln!("srp-build-maps --relabel: {data}; {}; {}", loaded.data_line(), walk_cap_line(&tuning));
+    let listing = std::fs::read_to_string(names).map_err(|e| format!("{}: {e}", names.display()))?;
+    let mut olds = std::collections::BTreeMap::new();
+    for line in listing.lines().filter(|line| !line.trim().is_empty()) {
+        let fields: Vec<&str> = line.split('\t').collect();
+        let [project, grid, sight, tactics] = fields[..] else {
+            return Err(format!("{}: `{line}`: not `<project> TAB <grid> TAB <sight> TAB <tactics>`", names.display()));
+        };
+        olds.insert(project.to_owned(), [grid.to_owned(), sight.to_owned(), tactics.to_owned()]);
+    }
+    let projects = if named.is_empty() { projects_in(dir)? } else { named.to_vec() };
+    if projects.is_empty() {
+        return Err(format!("no .mapdata in {}", dir.display()));
+    }
+    let store = bot_maps(dir.into(), maps::KEEP, maps::AT_ONCE, None, &tuning, maps::AtLoad::Refuse);
+    let plan = maps::relabel_plan(&store, &olds, &projects, src_grid)?;
+    eprintln!(
+        "srp-build-maps --relabel: {} map(s): the old names are this binary's inputs' at MAP_GRID_KEY_ALGO 2 with SRC_GRID {src_grid:032x}",
+        plan.len()
+    );
+    drop(store);
+    let reader = |into: PathBuf| bot_maps(dir.into(), maps::KEEP, maps::AT_ONCE, Some(into), &tuning, maps::AtLoad::Refuse);
+    let done = maps::relabel_checked(&plan, old, built, reader, limit()?)?;
+    let (mut relabelled, mut same) = (0, 0);
+    for (map, maps::Relabelled { files, digests: [grid, sight, tactics] }) in plan.iter().zip(&done) {
+        for ((from, to), outcome) in map.old.iter().zip(&map.new).zip(files) {
+            println!("{}\t{from} -> {to}\t{outcome:?}", map.project);
+            match outcome {
+                maps::Relabel::Relabelled => relabelled += 1,
+                maps::Relabel::Same => same += 1,
+                maps::Relabel::Done => {}
+            }
+        }
+        println!("{}\tread back\tdigests {grid:016x} {sight:016x} {tactics:016x}", map.project);
+    }
+    println!(
+        "relabel: {relabelled} file(s) relabelled, {same} under the same name, {} map(s) read back by a store that builds nothing",
+        projects.len()
+    );
     Ok(())
 }
 

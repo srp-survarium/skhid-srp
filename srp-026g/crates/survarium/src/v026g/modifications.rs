@@ -51,7 +51,9 @@
 //!   ones the rate of fire, and the same shift makes the defects' masks
 //!   agree]. Types with a `drop_weight` of 0 (pockets, artefact slots, ammo
 //!   bags, the boosters' and premium items' bonuses) are only ever
-//!   `default_modifications`.
+//!   `default_modifications`; in srp's data one ammo bag (1050, type 17)
+//!   rolls on body armour, a single strength (the owner, 2026-12-06;
+//!   `docs/notes/built-in-bonuses.md`).
 //! - An item holds one modification of a type at most [LIKELY: the types
 //!   are the lobby's rows], and three in all (the lobby's rank 3,
 //!   `st_craft_message_modifers_count`).
@@ -952,7 +954,11 @@ impl Modifications {
 ///   them (`ui_desc.props_list`), the most common (the weakest) first. The
 ///   lobby's possible bonuses read the kinds of `ItemRolls`; its gold for the
 ///   best roll (`ModificationRolls.isBest`) and the reroll window's range read
-///   them all by property.
+///   them all by property;
+/// - `RollRows.tsv`: a row a modification, rolled or not, in the table's
+///   order: what the lobby's reroll preview draws from, and where its gold
+///   reads the most a property that does not roll gets
+///   (`ModificationRolls.isMost`).
 ///
 /// An item, a kind, a mask or a value the data changes is the lobby's at its
 /// next build: nothing of it is kept by hand.

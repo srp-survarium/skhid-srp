@@ -12,8 +12,9 @@
 #
 # What is reused: the build starts from the previous build's grids
 # (<folder>/mapdata/built, as SRP_BUILD_MAPS_REUSE; set it empty for a build
-# of every file). A grid is named by its key (the builder's source digest,
-# the body, what the grid reads of the map file), so each grid name this
+# of every file). A grid is named by its key (the grid rules' *_ALGO
+# numbers, which tools/check bot-map-keys holds to the builder's source, the
+# body, what the grid reads of the map file), so each grid name this
 # build asks for that is there is this build's file: it is linked into the
 # new folder, read back and checked by its digest like any built file, and
 # only the missing grids are built (hours each); a grid that does not read
@@ -53,11 +54,12 @@
 #
 # Is a rebuild needed at all? Only when a map's keys moved: a built file is
 # named by its key, and the server reads no other name (it builds nothing at
-# load: a map without its files has no Player vs Bots). The keys hold
-# mapdata's grid, sight and memo-site digests (the builder's sources and the
-# crates it reaches), the map file and the bot body (its fixed fastest
+# load: a map without its files has no Player vs Bots). The keys hold the
+# builders' *_ALGO numbers (not their sources: tools/check bot-map-keys fails
+# a builder change that bumps none), the map file and the bot body (its fixed fastest
 # level: no key reads the server data). To see:
-#   tools/check bot-map-keys    the digests against the live release's tag;
+#   tools/check bot-map-keys    the builders' source digests against the
+#       record (srp-026g/crates/mapdata/built-keys.tsv) and its *_ALGO numbers;
 #   SRP_GAME_DATA=<the data the release ships> srp-build-maps --files
 #       <bot-data>/mapdata <level/weather>...    the names this checkout's
 #       keys give, against the mapdata/built rows of release/bot-data.tsv
