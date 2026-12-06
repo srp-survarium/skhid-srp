@@ -1020,16 +1020,20 @@ pub fn choose_modifier(
     let new_modification = choices
         .get(choice as usize)
         .ok_or(ItemError::Reroll("no such choice"))?;
-    let held = item
+    let at = item
         .modifications
-        .iter_mut()
-        .find(|entry| **entry == (replaced, false))
+        .iter()
+        .position(|entry| *entry == (replaced, false))
         .ok_or(ItemError::Reroll("the item lost the modification"))?;
-    held.0 = new_modification;
-    item.reroll.modification = new_modification;
-    item.reroll.offer = None;
-    let window = window_of(item);
-    bump_kits_wearing(account, item_id);
+    // The kits wearing it follow what it holds now (an ammo bag rolled on or away).
+    let window = account
+        .change_item(item_id, |item| {
+            item.modifications[at].0 = new_modification;
+            item.reroll.modification = new_modification;
+            item.reroll.offer = None;
+            window_of(item)
+        })
+        .expect("the item was found above");
     Ok(Chosen {
         old_modification,
         new_modification,
@@ -1094,10 +1098,12 @@ pub fn craft(
     account
         .inventory
         .retain(|item| item.item_id != donor_item_id);
-    let item = account.item_mut(item_id).expect("the item was found above");
-    item.roll_seed = cursor.next().0;
-    item.modifications.push((modification, false));
-    bump_kits_wearing(account, item_id);
+    account
+        .change_item(item_id, |item| {
+            item.roll_seed = cursor.next().0;
+            item.modifications.push((modification, false));
+        })
+        .expect("the item was found above");
     account.sync_kits();
     Ok(Crafted::Added {
         consumed_item_id: donor_item_id,

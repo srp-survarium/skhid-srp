@@ -259,6 +259,11 @@ fn perk_owned(skills: &[(u16, u8)], perk: SlotPerk) -> bool {
         .any(|&(id, points)| points > 0 && perk.skills().contains(&id))
 }
 
+/// The ids of the items `slots` hold.
+fn worn_ids(slots: &[Option<KitSlot>; KIT_SLOTS]) -> Vec<u32> {
+    slots.iter().flatten().map(|held| held.item_id).collect()
+}
+
 /// What a layout keeps ([`KitLayout::kept`], [`KitLayout::followed`]) put
 /// into a kit's or a preset's `slots`: `held` is each slot's dict id and
 /// units (`None` for an empty one, or one whose item is not known, which
@@ -921,20 +926,25 @@ impl Account {
         slots: &mut [Option<KitSlot>; KIT_SLOTS],
         modifiers: &[f32; skills::MODIFIERS],
     ) {
-        let worn = |slots: &[Option<KitSlot>; KIT_SLOTS]| {
-            slots
-                .iter()
-                .flatten()
-                .map(|held| held.item_id)
-                .collect::<Vec<_>>()
-        };
+        let layout_before = self.layout_of(worn_ids(before), modifiers_before);
+        self.follow_layout_from(before, &layout_before, slots, modifiers);
+    }
+
+    /// [`Self::follow_layout`] from the layout the kit had, `layout_before`.
+    fn follow_layout_from(
+        &self,
+        before: &[Option<KitSlot>; KIT_SLOTS],
+        layout_before: &KitLayout,
+        slots: &mut [Option<KitSlot>; KIT_SLOTS],
+        modifiers: &[f32; skills::MODIFIERS],
+    ) {
         let held = slots.map(|slot| {
             let held = slot?;
             Some((self.item(held.item_id)?.dict_id, held.count))
         });
-        let layout = self.layout_of(worn(slots), modifiers);
+        let layout = self.layout_of(worn_ids(slots), modifiers);
         let kept = layout.kept(&held);
-        let followed = layout.followed(&self.layout_of(worn(before), modifiers_before), &held);
+        let followed = layout.followed(layout_before, &held);
         // The ammunition shares the kit's bags: it follows as one, when the
         // request set none of it.
         let ammo = |slot: usize| AMMO_SLOTS.contains(&(slot as u8));
@@ -957,6 +967,32 @@ impl Account {
                 held.count = held.count.min(owned.condition_or_stack);
             }
         }
+    }
+
+    /// `change` made to the owned item `item_id`, its result; none for an item the account lacks.
+    /// A change of what the item holds (a modification chosen or upgraded in) changes the layout
+    /// of every kit wearing it, as putting it on does: each such kit is held to its new layout
+    /// from the one it had ([`Self::follow_layout`]: full ammo bags and pockets stay full, a
+    /// pocket gone empties) and gets a new revision, so the lobby is sent it again.
+    pub fn change_item<R>(&mut self, item_id: u32, change: impl FnOnce(&mut Item) -> R) -> Option<R> {
+        self.item(item_id)?;
+        let wearing: Vec<(usize, KitLayout)> = (0..self.kits.len())
+            .filter(|&index| self.kits[index].slot_of(item_id).is_some())
+            .map(|index| {
+                let layout = self.layout_of(worn_ids(&self.kits[index].slots), &self.kit_modifiers(index));
+                (index, layout)
+            })
+            .collect();
+        let changed = change(self.item_mut(item_id)?);
+        for (index, layout_before) in wearing {
+            let found = self.kits[index].slots;
+            let mut slots = found;
+            self.follow_layout_from(&found, &layout_before, &mut slots, &self.kit_modifiers(index));
+            let kit = &mut self.kits[index];
+            kit.slots = slots;
+            kit.revision = kit.revision.wrapping_add(1);
+        }
+        Some(changed)
     }
 
     /// Whether `counts` gives the ammunition slots that name one stack more

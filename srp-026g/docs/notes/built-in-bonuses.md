@@ -81,8 +81,11 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
   a kit's bags over each worn item's built-in and own modifications
   alike (add_item_kit_parameters 0x2F7470, the row's `lobby_info/ammo_bags`), and so does the server
   (`KitLayout`); a match reads no bags, only the kit's ammunition. A bag rolled onto a piece a kit
-  wears is filled by the player in the ammo window ([one-pocket-a-type.md](one-pocket-a-type.md),
-  "Not followed").
+  wears counts as one the piece brings when put on: the kit's ammunition grows into it when its
+  bags were full, and the lobby is sent the kit at once ([one-pocket-a-type.md](one-pocket-a-type.md),
+  "A full pocket follows its size"). Rev87 sent nothing: the lobby showed the bag, and the kit's
+  ammunition took it, only after the piece was put on again. Rolled away, the kit keeps its rounds,
+  as a piece taken off does (the exe's trim of a move, which a roll does not make).
 - **It stacks with a built-in one** (the owner, 2026-12-06: "ammo +1 should be rollable on items
   which have builtin ammo"): the 26 body armours that come with ammo bags (21 with +1, 5 with +2,
   both exoskeletons among them) roll the +1 too (2.3 % of a roll on the 16 of 12 kinds, up to 3.2 %
