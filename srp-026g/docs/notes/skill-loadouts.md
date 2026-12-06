@@ -31,10 +31,10 @@ last section lists them for the owner).
   step: a `build` column of `g26_skills`, 0 for every row there was, and `g26_preset_builds`, a row
   only for a pick other than build 1). Nothing changes for anyone until they choose. A new
   account's starting skills (`new_account.options`) go into build 1.
-- Names: none (my pick). Loadouts are numbered, not named, and the lobby has no way to send a text
-  but a kit's rename (`49 00`), whose exe callback takes the kit's place (0..2) and reads past its
-  three kits for any other number (`profile_rename` 0x2A6060). A build shows as "Build N" and its
-  points.
+- Names: a build is named by the icon of a skill the player picks for it (kept with the build;
+  none picked: its most-ranked skill's), with its number beside it. No text names: the lobby has no
+  way to send a text but a kit's rename (`49 00`), whose exe callback takes the kit's place (0..2)
+  and reads past its three kits for any other number (`profile_rename` 0x2A6060).
 
 ## Rules
 
@@ -69,16 +69,35 @@ player), cooldowns and artefact caps keep their rules: the build does not change
 
 ## The lobby
 
-- The skills window gets a row of five build tabs under the points to spend (the word "Build",
-  then 1 to 5, each with the points it spends); the selected one is the active loadout's. A click selects it and
-  draws its ranks at once from the presets list (prediction, `lobby-prediction.md`), asks the server
-  (`3B` at `SKILL_BUILD_BASE + build`), and the answer settles it; a refusal draws the build in
-  effect again. Unconfirmed points of the build left are dropped (Cancel's work) before the switch.
+- **The builds' row** (the owner, 2026-12-06: "there should be additional line" "with buttons in the
+  same style"): an additional row under the points to spend, five buttons of the branch tabs' own
+  kind (`SkillBranchTabCh`: their art, states and selected look) on the same 112 px grid. The tree
+  and the column beside it (the reset button, the branch's progress and its track) move down to
+  make room: the tree's row step is fitted so its fifth row stays above Confirm (130 instead of
+  135), the track as long as from there to where it ended. Nothing overlaps; the lobby scales the
+  window whole (`LobbyMenu.onStageResize`), so the row is the same at every resolution.
+- **A build is named by a skill's icon** (the owner: "maybe users can put smaller version of a skill
+  icon", "that is what defines their build"): each button shows the tree's own icon of the skill
+  the player picked for it, else of its most-ranked skill (of two alike the deeper row's, then the
+  lower id); a build with no ranks shows its number. The number is in the button's corner; the
+  points it spends are in its tip. A right click on a button, or a click on the selected one,
+  opens the picker: every skill of the tree, a line a branch (a long branch wraps within the row),
+  the picked one outlined; a click names the build by it, the same one again is none (back to the
+  most-ranked skill's). A transient (`Transient`): a press outside or Esc closes it. The pick is
+  kept with the build on the server (`g26_skill_build_icons`; on every PC, after a relog), sent
+  with the `S;` rows; no exe change (a number, on the presets channel).
+- A click on another build selects it and draws its ranks at once from the presets list
+  (prediction, `lobby-prediction.md`), asks the server (`3B` at `SKILL_BUILD_BASE + build`), and the
+  answer settles it; a refusal draws the build in effect again. Unconfirmed points of the build
+  left are dropped (Cancel's work) before the switch. An icon pick is shown at once too.
 - The Character panel's loadout list shows each loadout's build ("Lvl. 15 · Build 2").
 - Wire (`lobby.md` §2.16.4): each preset row gets a fourth field, its build; a row a build,
-  `S;<build>;<skill>.<points>,...` (several rows for a long one, in order), after `Q;` and before
-  `U;`; the header's `<done>` 7 build chosen, 8 refused, `<preset>` the build asked.
-- Texts: `st_srp_skill_build` ("Build %1$s") in every language of
+  `S;<build>;<icon>;<skill>.<points>,...` (`icon` 0: none picked; several rows for a long one, in
+  order), after `Q;` and before `U;`; the header's `<done>` 7 build chosen, 8 refused, 9 icon kept,
+  10 refused, `<preset>` the build asked. An icon: `3B` at `SKILL_ICON_BASE` (2 090 100 000) +
+  build × 1000 + skill (0: none).
+- Texts: `st_srp_skill_build` ("Build", the loadout list) and `st_srp_skill_build_tip` (the
+  button's tip: number, points, the right click) in every language of
   `client-patches/localization/*.tsv`.
 - The stats site's Skills tab and the wiki's usage counts read the build of the active loadout.
 
@@ -89,7 +108,8 @@ player), cooldowns and artefact caps keep their rules: the build does not change
    (the kit's block is already computed per kit) but adds a picker per kit and in-match state
    questions (Keeper's gift, artefact caps at a switch).
 2. **How many builds?** Implemented: five, as many as loadouts.
-3. **Names?** Implemented: numbered ("Build 2"), no names: the lobby has no text request to carry
-   one without an exe patch.
+3. **Names?** Implemented: a build is named by a skill's icon the player picks (the owner's
+   2026-12-06), its number beside it; no text names (the lobby has no text request without an exe
+   patch).
 4. **Where to pick?** Implemented: the skills window's build tabs (for the active loadout); the
    loadout list only shows each loadout's build.

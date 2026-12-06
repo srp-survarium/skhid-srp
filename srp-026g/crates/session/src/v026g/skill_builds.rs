@@ -18,6 +18,9 @@ pub struct SkillBuilds {
     builds: [Ranks; SKILL_BUILDS],
     /// By loadout, loadout 1 first.
     picks: [BuildId; PRESETS],
+    /// By build: the skill whose icon names it in the skills window (the player's pick, a skill
+    /// of the tree when picked); none: its most-ranked skill's (the movie's).
+    icons: [Option<u16>; SKILL_BUILDS],
 }
 
 /// Loadout `number` (1 to [`PRESETS`]) as a place; a number out of range is the first loadout's
@@ -56,6 +59,17 @@ impl SkillBuilds {
     /// (`Account::choose_build`).
     pub(crate) fn set_pick(&mut self, number: u8, build: BuildId) {
         self.picks[loadout(number)] = build;
+    }
+
+    /// The skill whose icon names `build`; none chosen.
+    pub fn icon(&self, build: BuildId) -> Option<u16> {
+        self.icons[build.index()]
+    }
+
+    /// `build` is named by `skill`'s icon from now on (none: its most-ranked skill's): a skill
+    /// of the tree, checked by the caller (`presets::choose_skill_icon`) or loaded as kept.
+    pub(crate) fn set_icon(&mut self, build: BuildId, skill: Option<u16>) {
+        self.icons[build.index()] = skill;
     }
 
     /// Every build with its ranks, build 1 first.

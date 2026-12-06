@@ -4488,6 +4488,7 @@ st_srp_side_right	Prawa
 st_srp_sight_distance_note	+ dalej, - bliżej
 st_srp_sight_distance_option	Odległość celownika
 st_srp_skill_build	Build
+st_srp_skill_build_tip	Build %1$s: punkty %2$s. Prawy przycisk: jego ikona
 st_srp_skills	Umiejętności
 st_srp_speed_label	Szybkość
 st_srp_speed_title	Szybkość ruchu: %1$s

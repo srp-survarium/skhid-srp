@@ -131,10 +131,13 @@ package survarium.player
       private static const QUICK_KEYS_ROW:String = "Q;";
 
       // The active loadout's skill build chosen (+ build, 1 to 5; skill-loadouts.md), and the list's
-      // rows of each build's ranks, `S;<build>;<skill>.<points>,...` (SkillBuilds).
+      // rows of each build's icon and ranks, `S;<build>;<icon>;<skill>.<points>,...` (SkillBuilds).
       private static const SKILL_BUILD_BASE:int = PRESETS_FIRST + 50;
 
       private static const SKILL_BUILD_ROW:String = "S;";
+
+      // A build named by a skill's icon (+ build x 1000 + skill, build 1 to 5; skill 0: none).
+      private static const SKILL_ICON_BASE:int = 2090100000;
 
       // What the list's header says of a perk switch it answers: set, refused.
       private static const PERK_SET:int = 3;
@@ -1595,6 +1598,7 @@ package survarium.player
          addEventListener(Event.REMOVED_FROM_STAGE,this.onPresetsGone);
          addEventListener(ComponentEvent.HIDE,this.onPresetsGone);
          SkillBuilds.ask = this.askSkillBuild;
+         SkillBuilds.askIcon = this.askSkillIcon;
          this.showPresetTitle();
          this._presetsRetry = new Timer(2000,0);
          this._presetsRetry.addEventListener(TimerEvent.TIMER,this.onPresetsRetry);
@@ -2124,6 +2128,12 @@ package survarium.player
       private function askSkillBuild(build:int) : void
       {
          this.askServer(SKILL_BUILD_BASE + build + 1);
+      }
+
+      // The skills window's icon picker (SkillBuilds.pickIcon): build n named by skill s's icon.
+      private function askSkillIcon(build:int, skill:int) : void
+      {
+         this.askServer(SKILL_ICON_BASE + (build + 1) * 1000 + skill);
       }
 
       // srp's own request at a reserved start of the ranking's (the presets', a mark). Outside the

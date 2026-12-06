@@ -5,7 +5,7 @@
 //! choosing it before the join.
 
 use session::v026g::{matchmaking, quests};
-use survarium::v026g::lobby::presets::{PERK_BASE, PRESET_CHOOSE_BASE, PRESETS_FIRST, SKILL_BUILD_BASE};
+use survarium::v026g::lobby::presets::{PERK_BASE, PRESET_CHOOSE_BASE, PRESETS_FIRST, SKILL_BUILD_BASE, SKILL_ICON_BASE};
 use survarium::v026g::lobby::rooms::{
     ROOM_JOIN_BASE, ROOM_LEAVE, ROOM_MEMBERS_BASE, ROOM_OFFER_BASE, ROOM_PIN_BASE, ROOM_PLAY,
     ROOM_PRESET_BASE, ROOM_QUEUE_BASE, ROOM_STATE, ROOMS_LIST, RoomSpec,
@@ -846,7 +846,18 @@ fn a_loadout_carries_the_skill_build_asked() {
     };
     let (lists, _) = asked(&mut world, alice, PRESETS_FIRST);
     assert_eq!(lists[0][1], "1;1;0;1");
-    assert_eq!(builds(&lists[0]), ["S;1;101.5", "S;2;", "S;3;", "S;4;", "S;5;"]);
+    assert_eq!(builds(&lists[0]), ["S;1;0;101.5", "S;2;0;", "S;3;0;", "S;4;0;", "S;5;0;"]);
+    // A build named by a skill's icon: kept, listed, nothing else sent; a skill the tree lacks is
+    // refused; 0 is none chosen again.
+    let (lists, decoded) = asked(&mut world, alice, SKILL_ICON_BASE + 1000 + 102);
+    assert_eq!(header(&lists[0]), "P2;L;9;1");
+    assert_eq!(builds(&lists[0])[0], "S;1;102;101.5");
+    assert!(!sent_account(&decoded));
+    let (lists, _) = asked(&mut world, alice, SKILL_ICON_BASE + 1000 + 999);
+    assert_eq!(header(&lists[0]), "P2;L;10;1");
+    assert_eq!(builds(&lists[0])[0], "S;1;102;101.5");
+    let (lists, _) = asked(&mut world, alice, SKILL_ICON_BASE + 1000);
+    assert_eq!(builds(&lists[0])[0], "S;1;0;101.5");
 
     let (lists, decoded) = asked(&mut world, alice, SKILL_BUILD_BASE + 2);
     assert_eq!(header(&lists[0]), "P2;L;7;2");

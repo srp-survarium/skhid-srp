@@ -4488,6 +4488,7 @@ st_srp_side_right	Desno
 st_srp_sight_distance_note	+ dalje, - bliže
 st_srp_sight_distance_option	Udaljenost nišana
 st_srp_skill_build	Varijanta
+st_srp_skill_build_tip	Varijanta %1$s: bodova %2$s. Desni klik: njezina ikona
 st_srp_skills	Vještine
 st_srp_speed_label	Brzina
 st_srp_speed_title	Brzina kretanja: %1$s

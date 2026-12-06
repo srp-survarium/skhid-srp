@@ -15,6 +15,11 @@ package survarium.char
 
       public static const REFUSED:int = 8;
 
+      // What it says of an icon request: set, refused.
+      public static const ICON_SET:int = 9;
+
+      public static const ICON_REFUSED:int = 10;
+
       // A click with no answer in this time (a lost answer) is the active loadout's build again.
       private static const PENDING_MS:int = 5000;
 
@@ -27,12 +32,21 @@ package survarium.char
       // The build clicked and not answered: {build, at}; null for none.
       private static var _asked:Object = null;
 
+      // By build, the skill whose icon names it (0: none picked), from the list.
+      private static var _icons:Array = [0,0,0,0,0];
+
+      // An icon picked and not answered: {build, skill, at}; null for none.
+      private static var _iconAsked:Object = null;
+
       // The skills window: called with true when it must draw the shown build's ranks itself (a
       // refusal, a lost answer), with false when its tabs alone change (the exe's skills follow).
       public static var changed:Function = null;
 
       // The panel's request for build n (LocalPlayerProfile.askSkillBuild).
       public static var ask:Function = null;
+
+      // The panel's request naming build n by skill s's icon (LocalPlayerProfile.askSkillIcon).
+      public static var askIcon:Function = null;
 
       public function SkillBuilds()
       {
@@ -53,6 +67,34 @@ package survarium.char
       public static function ranks(build:int) : Object
       {
          return _ranks != null && _ranks[build] != null ? _ranks[build] : {};
+      }
+
+      // The skill whose icon names `build` (0: none picked): the one picked while unanswered.
+      public static function icon(build:int) : int
+      {
+         if(_iconAsked != null && int(_iconAsked.build) == build)
+         {
+            return int(_iconAsked.skill);
+         }
+         return build >= 0 && build < COUNT ? int(_icons[build]) : 0;
+      }
+
+      // A pick in the icon picker: shown at once and asked (skill 0: none, the most-ranked one's).
+      public static function pickIcon(build:int, skill:int) : void
+      {
+         if(_ranks == null || build < 0 || build >= COUNT || skill == icon(build))
+         {
+            return;
+         }
+         _iconAsked = {
+            "build":build,
+            "skill":skill,
+            "at":getTimer()
+         };
+         if(askIcon != null)
+         {
+            askIcon(build,skill);
+         }
       }
 
       public static function spent(build:int) : int
@@ -85,10 +127,12 @@ package survarium.char
          return true;
       }
 
-      // `S;<build>;<skill>.<points>,...` rows of a list, a long build in several rows.
-      public static function parseRows(rows:Array) : Array
+      // `S;<build>;<icon>;<skill>.<points>,...` rows of a list, a long build in several rows:
+      // {ranks: by build {skill: points}, icons: by build the skill whose icon names it, 0 none}.
+      public static function parseRows(rows:Array) : Object
       {
          var builds:Array = [];
+         var icons:Array = [0,0,0,0,0];
          for(var b:int = 0; b < COUNT; b++)
          {
             builds.push({});
@@ -97,11 +141,16 @@ package survarium.char
          {
             var f:Array = row.split(";");
             var at:int = int(f[1]) - 1;
-            if(f[0] != "S" || at < 0 || at >= COUNT || f.length < 3 || f[2] == "")
+            if(f[0] != "S" || at < 0 || at >= COUNT || f.length < 4)
             {
                continue;
             }
-            for each(var entry:String in String(f[2]).split(","))
+            icons[at] = int(f[2]);
+            if(f[3] == "")
+            {
+               continue;
+            }
+            for each(var entry:String in String(f[3]).split(","))
             {
                var pair:Array = entry.split(".");
                if(pair.length == 2)
@@ -110,15 +159,27 @@ package survarium.char
                }
             }
          }
-         return builds;
+         return {
+            "ranks":builds,
+            "icons":icons
+         };
       }
 
       // A presets list: `builds` (parseRows), the active loadout's build, and what the list
       // answers (`done`, the header's; `asked`, the build it names).
-      public static function take(builds:Array, active:int, done:int, asked:int) : void
+      public static function take(builds:Object, active:int, done:int, asked:int) : void
       {
          var redraw:Boolean = false;
-         _ranks = builds;
+         _ranks = builds.ranks;
+         _icons = builds.icons;
+         if(_iconAsked != null)
+         {
+            var iconAnswered:Boolean = (done == ICON_SET || done == ICON_REFUSED) && asked == int(_iconAsked.build);
+            if(iconAnswered || getTimer() - int(_iconAsked.at) > PENDING_MS)
+            {
+               _iconAsked = null;
+            }
+         }
          _active = active >= 0 && active < COUNT ? active : 0;
          if(_asked != null)
          {

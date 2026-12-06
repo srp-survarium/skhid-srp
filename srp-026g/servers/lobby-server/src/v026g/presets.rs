@@ -18,7 +18,7 @@ use session::v026g::presets::{self, Applied, PresetError};
 use session::v026g::quests;
 use session::v026g::rules;
 use survarium::v026g::lobby::presets::{
-    self as wire, PresetDone, PresetList, PresetRequest, PresetRow,
+    self as wire, BuildRow, PresetDone, PresetList, PresetRequest, PresetRow,
 };
 use survarium::v026g::skills::{BuildId, SkillsTree};
 
@@ -49,6 +49,10 @@ impl Core<'_> {
             PresetRequest::SkillBuild { build } => match self.skill_build(who, build) {
                 true => (PresetDone::SkillBuildSet, build.number()),
                 false => (PresetDone::SkillBuildRefused, build.number()),
+            },
+            PresetRequest::SkillIcon { build, skill } => match self.skill_icon(who, build, skill) {
+                true => (PresetDone::SkillIconSet, build.number()),
+                false => (PresetDone::SkillIconRefused, build.number()),
             },
         };
         self.send_presets(who, done, preset);
@@ -125,11 +129,15 @@ impl Core<'_> {
             let uses = presets::uses(&account);
             let quick_keys: Vec<(u32, quick_order::Order)> =
                 account.kits.iter().map(|kit| (kit.id, kit.quick_order)).collect();
-            let builds: Vec<Vec<(u16, u8)>> =
-                account.skill_builds.iter().map(|(_, ranks)| ranks.to_vec()).collect();
+            let builds: Vec<(Option<u16>, Vec<(u16, u8)>)> = account
+                .skill_builds
+                .iter()
+                .map(|(build, ranks)| (account.skill_builds.icon(build), ranks.to_vec()))
+                .collect();
             (rows, account.active_preset, uses, perks, quick_keys, builds)
         };
-        let builds: Vec<&[(u16, u8)]> = builds.iter().map(Vec::as_slice).collect();
+        let builds: Vec<BuildRow<'_>> =
+            builds.iter().map(|(icon, ranks)| BuildRow { icon: *icon, ranks }).collect();
         let list = PresetList {
             done,
             preset,
@@ -166,6 +174,26 @@ impl Core<'_> {
             self.squads_dirty = true;
         }
         true
+    }
+
+    /// The asker's skill build `build` is named by `skill`'s icon (`presets::choose_skill_icon`);
+    /// refused for a skill the tree lacks, or in a match or on its way to one (nothing of a match
+    /// changes, but the lobby's requests wait as the others do). Nothing is sent but the list.
+    fn skill_icon(&mut self, who: &Who, build: BuildId, skill: Option<u16>) -> bool {
+        let free = self
+            .player(who.addr)
+            .is_some_and(|player| player.in_match.is_none() && player.connect.is_none());
+        if !free {
+            log::info!("{}: skill build {}'s icon: refused, busy", who.name, build.number());
+            return false;
+        }
+        let set = presets::choose_skill_icon(&mut who.account.locked(), build, skill);
+        if set {
+            self.accounts.mark_dirty(who.account_id);
+        } else {
+            log::info!("{}: skill build {}'s icon {skill:?}: refused", who.name, build.number());
+        }
+        set
     }
 
     /// The skills in effect (`8C`): the exe gives them to the skills window.

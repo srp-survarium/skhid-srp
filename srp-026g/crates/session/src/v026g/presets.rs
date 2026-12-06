@@ -327,6 +327,17 @@ pub fn choose_skill_build(account: &mut Account, build: BuildId) -> bool {
     account.choose_build(build, SkillsTree::shared())
 }
 
+/// Skill build `build` is named by `skill`'s icon in the skills window (`skill-loadouts.md`; none:
+/// its most-ranked skill's). False: `skill` is no skill of the tree, nothing changed. Nothing a
+/// match or a kit carries changes.
+pub fn choose_skill_icon(account: &mut Account, build: BuildId, skill: Option<u16>) -> bool {
+    if skill.is_some_and(|skill| SkillsTree::shared().skill(skill).is_none()) {
+        return false;
+    }
+    account.skill_builds.set_icon(build, skill);
+    true
+}
+
 /// Preset `number`'s gear level, the measure of a room's max level
 /// ([`matchmaking::gear_level`]): that of the kits it gives (the active
 /// one's, the kits now; another's, on a copy of the account with it put
