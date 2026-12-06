@@ -82,6 +82,7 @@ pub mod openssl;
 pub mod mouse;
 pub mod mouse_device;
 pub mod raw_mouse;
+pub mod match_input;
 pub mod game_log;
 pub mod log;
 pub mod run_log;
