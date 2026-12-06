@@ -97,6 +97,26 @@
   while the console is shown, dropped once it is hidden. **Not run in a
   game.**
 
+# The keypad types its digits in every layout (patch 107)
+
+- **A player's report (2026-12-06, Slovak layout):** the private room's PIN
+  takes no keypad digits until the layout is switched to English.
+- **The engine.** Every text field of the movies gets its characters from
+  the keyboard's `translate_text` (0x3B92D0, through
+  `swf_input_translator::process_keyboard` 0x1FDD70). With NumLock on it
+  first moves a keypad digit to the digit row's key (0x3B9230), then types
+  that key's text in the layout. The Slovak digit row types `+ľščťžýáíé`
+  without Shift (the Czech, French and Belgian ones letters too), so the
+  keypad typed letters, which a number field drops (`restrict = "0-9"`).
+- **The patch** (in `keyboard_layout`, one more lohook):
+  `keyboard.numpad_text` (0x3B9301, before the move): a keypad digit with
+  NumLock on types its digit, as in every Windows layout.
+- **What changes:** the keypad's digits in every text field (the PIN, the
+  room search, the steppers, the chats, the login, the console) in layouts
+  whose digit row is not digits. Nothing else: `-`, `+`, `*`, `/` and the
+  point as before; text only, no row in `simulation_changes.tsv`.
+- **Not run in a game.**
+
 # The desktop's moved keys are moved in the game (patch 110)
 
 - **The owner's report (2026-11-05, niri, `caps:swapescape`):** since

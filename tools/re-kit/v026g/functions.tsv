@@ -2873,3 +2873,6 @@ va	status	ref_021d	name
 0x0029e2c0	observed		survarium::lobby_menu::fill_victory_screen_player
 0x00317da0	observed		survarium::timelimit_rule_core::timelimit_rule_core
 0x00317ee0	observed		survarium::timelimit_rule_core::on_match_ready
+0x003b9230	reviewed		vostok::input::platform::keyboard::translate_text's keypad move (with NumLock on, a keypad digit's DirectInput code becomes the digit row key's; no 0.21d counterpart)
+0x001fdd70	reviewed	0x0015d1b5	survarium::swf_input_translator::process_keyboard
+0x001fded0	reviewed	0x0015d2f8	survarium::swf_input_translator::get_bind
