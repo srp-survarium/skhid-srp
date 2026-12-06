@@ -141,20 +141,22 @@ pub struct Near {
 /// (under the pointer first, then the list shown), the nearest first. Pairs past [`NEAR`], other
 /// slots and items the account has no record of are left out. None: not such a call (an odd
 /// count, a slot that is none).
-pub fn near(call: &LobbyCall<'_>) -> Option<[Option<Near>; NEAR]> {
+/// Read into `near` in place (the list is too large to be handed about: NEAR pieces of about
+/// 100 bytes): what was there goes. False, and `near` as it was, when the call is not such a call.
+pub fn near_into(call: &LobbyCall<'_>, near: &mut [Option<Near>; NEAR]) -> bool {
     let count = call.argument_count();
     if !count.is_multiple_of(2) {
-        return None;
+        return false;
     }
-    let menu = call.menu()?;
-    let mut near = [None; NEAR];
+    let Some(menu) = call.menu() else { return false };
+    // the slots first: a call with a slot that is none changes nothing
+    if (0..count / 2).any(|pair| call.uint_argument(2 * pair).is_none_or(|slot| slot as usize >= SLOTS)) {
+        return false;
+    }
+    *near = [None; NEAR];
     let mut rooms = near.iter_mut();
     for pair in 0..count / 2 {
-        let slot = call.uint_argument(2 * pair)?;
-        let id = call.uint_argument(1 + 2 * pair)?;
-        if slot as usize >= SLOTS {
-            return None;
-        }
+        let (Some(slot), Some(id)) = (call.uint_argument(2 * pair), call.uint_argument(1 + 2 * pair)) else { continue };
         let Some(place) = DRAWN.iter().take(ARMOUR + 1).position(|&drawn| u32::from(drawn) == slot) else { continue };
         // SAFETY: the menu of this call, on its thread: its account profile and a record of it.
         let worn = unsafe { menu.account_profile().and_then(|account| record_of(account, id)).and_then(|record| worn_of(record)) };
@@ -164,7 +166,7 @@ pub fn near(call: &LobbyCall<'_>) -> Option<[Option<Near>; NEAR]> {
             None => break,
         }
     }
-    Some(near)
+    true
 }
 
 /// `view` with each item as the account has it now (None: an item without a record, or without

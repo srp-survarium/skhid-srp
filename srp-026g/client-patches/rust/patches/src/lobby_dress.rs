@@ -130,10 +130,13 @@ struct LookKey(u64);
 
 impl LookKey {
     fn of(look: &Look) -> LookKey {
-        let mut hash = 14_695_981_039_346_656_037u64;
+        // FNV-1a's 64-bit offset basis and prime, made of 16-bit parts
+        const OFFSET: u64 = 0xcbf2 << 48 | 0x9ce4 << 32 | 0x8422 << 16 | 0x2325;
+        const PRIME: u64 = 1 << 40 | 0x1b3;
+        let mut hash = OFFSET;
         let mut eat = |bytes: &[u8]| {
             for &byte in bytes {
-                hash = (hash ^ u64::from(byte)).wrapping_mul(1_099_511_628_211);
+                hash = (hash ^ u64::from(byte)).wrapping_mul(PRIME);
             }
         };
         eat(&[look.face]);
@@ -204,7 +207,9 @@ enum Event {
     Server { server: Target, view: Option<Target>, kits: [Option<Target>; 3] },
     /// setup_profile for an open upgrade window.
     Window(Option<Target>),
-    /// The pieces the player is near (the movie's `srp_near_items`).
+    /// The pieces the player is near (the tests'; the game's movie writes them into the stage in
+    /// place, `on_shown_kit`: the list is too large for an event).
+    #[cfg(test)]
     Near([Option<Near>; NEAR]),
     /// The character's update begins.
     Frame(Frame),
@@ -446,6 +451,7 @@ fn step(stage: &mut Stage, event: Event) -> Option<Action> {
             }
             _ => None,
         },
+        #[cfg(test)]
         Event::Near(near) => {
             stage.near = near;
             None
@@ -688,13 +694,12 @@ pub fn on_shown_kit(ctx: &mut Context<'_>) -> Flow<LobbyDressOnShownKitExit> {
                 }
                 None => log::refusal(thread, &[Piece::Text("lobby dress: srp_shown_kit not read (its kit or a slot)")]),
             },
-            NEAR_METHOD => match engine::near(&call) {
-                Some(near) if AHEAD.get(thread) != Ahead::Off => {
-                    take(thread, Event::Near(near));
+            NEAR_METHOD if AHEAD.get(thread) == Ahead::Off => {}
+            NEAR_METHOD => {
+                if !STAGE.with(thread, |stage| engine::near_into(&call, &mut stage.near)) {
+                    log::refusal(thread, &[Piece::Text("lobby dress: srp_near_items not read (a slot)")]);
                 }
-                Some(_) => {}
-                None => log::refusal(thread, &[Piece::Text("lobby dress: srp_near_items not read (a slot)")]),
-            },
+            }
             _ => return Flow::Continue,
         }
     }
