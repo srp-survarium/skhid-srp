@@ -166,10 +166,13 @@ is bought); the slider may still lower a pocket.
 - **Ammo** (the owner: "all items scale", "including ammo!"; asked: the player's split is kept):
   the ammunition slots (8, 9, 11, 12, 19..22) share the kit's ammo bags (KitLayout's ammo_bags: the
   player's 3, the worn items' ammo_bags_modifier and the skills' modifier 16), a clip taking its
-  item's required_bags. When gear or a skill adds bags and the kit's ammunition took all the bags
-  it had, each slot's bags grow in proportion, in whole clips (2 bags and 1 of 3: 3 and 2 of 5);
-  the bags the rounding leaves go to the slots that lost most by it (KitLayout::spread_ammo).
-  - ammunition that left a bag free is the player's choice and stays;
+  item's required_bags. When gear, a skill or a rolled bag adds bags, the kit's ammunition fills
+  all of them, whether its bags were full or not (the owner, 2026-12-06: "it shouldn't just trim,
+  it should also grow"): each slot's bags grow in proportion, in whole clips (2 bags and 1 of 3: 3
+  and 2 of 5; 1 and 1 of 3: 3 and 2 of 5); the bags the rounding leaves go to the slots that lost
+  most by it (KitLayout::spread_ammo). Before 2026-12-06 only ammunition that took every bag grew.
+  - with the bags as they were, ammunition that leaves a bag free is the player's choice and
+    stays (a pocket lowered with the slider stays too);
   - a move request that sets an ammunition slot itself (the ammo window, a weapon put on: the
     exe's own fill) gets what it asked for, held to the bags;
   - at most the rounds owned; nothing is bought. One stack in two ammunition slots: the two are

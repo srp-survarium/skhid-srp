@@ -972,7 +972,7 @@ impl Account {
     /// `change` made to the owned item `item_id`, its result; none for an item the account lacks.
     /// A change of what the item holds (a modification chosen or upgraded in) changes the layout
     /// of every kit wearing it, as putting it on does: each such kit is held to its new layout
-    /// from the one it had ([`Self::follow_layout`]: full ammo bags and pockets stay full, a
+    /// from the one it had ([`Self::follow_layout`]: ammo bags added fill, full pockets stay full, a
     /// pocket gone empties) and gets a new revision, so the lobby is sent it again.
     pub fn change_item<R>(&mut self, item_id: u32, change: impl FnOnce(&mut Item) -> R) -> Option<R> {
         self.item(item_id)?;
