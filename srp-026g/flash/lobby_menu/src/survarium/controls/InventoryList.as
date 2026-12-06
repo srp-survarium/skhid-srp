@@ -1960,6 +1960,9 @@ package survarium.controls
       // has no id for the exe until its answer). Told when it differs from what was told last.
       private static const NEAR:int = 48;
 
+      // While the attachments window is open for a weapon the modules it would put on it are told
+      // instead: `srp_near_modules` with the weapon's item id, then each module's id and the window's
+      // slot a double click puts it in, in the same order (UpgradeWindow.nearSlot).
       private function tellNear(pointed:ItemData = null) : void
       {
          var list:DataProvider = itemsTileList.dataProvider as DataProvider;
@@ -1967,12 +1970,23 @@ package survarium.controls
          {
             return;
          }
-         var call:Array = ["srp_near_items"];
+         var weapon:uint = UpgradeWindow.openWeapon();
+         var call:Array = weapon != 0 ? ["srp_near_modules",weapon] : ["srp_near_items"];
          var told:Object = {};
          var near:Function = function(item:ItemData):void
          {
             if(item == null || item.descriptor != ItemPlace.INVENTORY || item.isStack || told[item.itemId] || Guesses.guessedId(item.itemId) || call.length > 2 * NEAR)
             {
+               return;
+            }
+            if(weapon != 0)
+            {
+               var into:int = UpgradeWindow.nearSlot(item);
+               if(into >= 0)
+               {
+                  told[item.itemId] = true;
+                  call.push(uint(item.itemId),uint(into));
+               }
                return;
             }
             // the armour's slots, and the first weapon's (the one the character holds)

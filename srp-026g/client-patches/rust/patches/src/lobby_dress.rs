@@ -32,8 +32,11 @@ use core::sync::atomic::{AtomicU64, Ordering};
 
 use crate::faces;
 use crate::vostok::clock::{counter, divide, frequency};
+use weapon_kit::{Logical, Slot};
+
 use crate::vostok::lobby_dress::{
-    self as engine, ARMOUR, Appearance, Frame, KEEP, NEAR, Near, PLAYERS, Ready, Setup, Sharp, SkinEnd, Target, ViewKit,
+    self as engine, ARMOUR, Appearance, Frame, KEEP, MODULES, NEAR, Near, NearModules, PLAYERS, PreviewChange, Ready, Records,
+    Setup, Sharp, SkinEnd, Target, ViewKit, Worn,
 };
 use crate::vostok::log::{self, Piece, line};
 use crate::vostok::{
@@ -122,6 +125,98 @@ enum Lobby {
     Leaving,
 }
 
+/// The upgrade window ("Attachments", patch 32's) on the character, as patch 300 sees it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Bench {
+    Closed,
+    Open(Open),
+}
+
+/// An open upgrade window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Open {
+    /// The window's kit as setup_profile was last asked it, when it could be read.
+    asked: Option<Target>,
+    call: Call,
+    /// The previous frame made no player: patch 45 has drawn the window's weapon at the bench
+    /// (it puts it there only at such a frame), so a player may be made ahead now.
+    quiet: bool,
+    /// The modules the movie told (`srp_near_modules`).
+    modules: Option<NearModules>,
+    /// Which changes were made ahead (or found kept, or not makeable) for the kit shown.
+    tried: Option<Tried>,
+}
+
+/// What became of the window's kit last asked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Call {
+    /// Shown, or given to the game to make.
+    Given,
+    /// Asked while a player was made: held ([`Action::Hold`]), shown or made once it is in.
+    Held,
+}
+
+/// The changes made ahead for one kit shown: bit `n` of `done` the change [`Open::changes`]
+/// gives as its `n`th.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Tried {
+    base: Drawn,
+    done: u32,
+}
+
+impl Open {
+    const NEW: Open = Open { asked: None, call: Call::Given, quiet: false, modules: None, tried: None };
+
+    /// Each change a click in the window could make to the kit asked, numbered: the modules told,
+    /// put on (the nearest first), then each item the weapon holds, taken off.
+    fn changes(&self) -> impl Iterator<Item = (usize, PreviewChange)> + '_ {
+        let host = self.modules.map(|modules| modules.host);
+        let puts = self.modules.into_iter().flat_map(|modules| modules.modules.into_iter().enumerate());
+        let held = self.asked.zip(host).and_then(|(asked, host)| weapon_of(&asked, host)).map(|(_, worn)| worn.looks.upgrades);
+        let offs = held
+            .and_then(|records| Logical::unpack(records.as_slice()).ok())
+            .into_iter()
+            .flat_map(|logical| {
+                let mut offs = [None; 7];
+                for (slot, held) in logical.iter() {
+                    if let (Some(room), weapon_kit::Held::Item { id, dict, .. }) = (offs.get_mut(usize::from(slot.byte())), held) {
+                        *room = Some(PreviewChange::TakeOff { upgrade: id, dict });
+                    }
+                }
+                offs.into_iter().enumerate().map(|(n, off)| (MODULES + n, off))
+            });
+        puts.chain(offs).filter_map(|(n, change)| change.map(|change| (n, change)))
+    }
+
+    /// The kit asked with `change` made, as patch 48 makes it of that click.
+    fn with_change(&self, change: PreviewChange) -> Option<Target> {
+        changed(&self.asked?, self.modules?.host, change)
+    }
+}
+
+/// The place (slot 7's or slot 10's) and the item of weapon `host` in `target`.
+fn weapon_of(target: &Target, host: u32) -> Option<(usize, Worn)> {
+    [ARMOUR, ARMOUR + 1].into_iter().find_map(|place| {
+        let worn = target.worn.get(place).copied().flatten()?;
+        (worn.id == host).then_some((place, worn))
+    })
+}
+
+/// `target` with `change` made to weapon `host`'s records, as patch 48's apply makes it
+/// (weapon_kit's `on_preview_apply`: on the logical slots, packed again).
+fn changed(target: &Target, host: u32, change: PreviewChange) -> Option<Target> {
+    let (place, worn) = weapon_of(target, host)?;
+    let mut logical = Logical::unpack(worn.looks.upgrades.as_slice()).ok()?;
+    match change {
+        PreviewChange::Put { upgrade, dict, slot } => logical.put(Slot::from_byte(slot)?, upgrade, dict),
+        PreviewChange::TakeOff { upgrade, dict } => logical.take_off(upgrade, dict),
+    }
+    let upgrades = Records::of(logical.pack().as_slice())?;
+    let mut out = *target;
+    *out.worn.get_mut(place)? = Some(Worn { looks: Appearance { upgrades, ..worn.looks }, ..worn });
+    Some(out)
+}
+
 /// A look whose skin is kept, and when it was (the oldest makes room).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Kept {
@@ -146,6 +241,8 @@ struct Stage {
     players: [Option<Drawn>; PLAYERS],
     /// The account's kits as the server has them: each one not shown is made ahead (a kit switch).
     kits: [Option<Target>; 3],
+    /// The upgrade window.
+    bench: Bench,
     lobby: Lobby,
     /// The kit the character's shown copy names, when it is known.
     copy: Option<Named>,
@@ -159,8 +256,15 @@ enum Event {
     View { view: ViewKit, target: Option<Target> },
     /// setup_profile with the account's kit; `view`: the movie's view of that kit, now.
     Server { server: Target, view: Option<Target>, kits: [Option<Target>; 3] },
-    /// setup_profile for an open upgrade window.
-    Window(Option<Target>),
+    /// setup_profile for an open upgrade window: its kit; `making`: a player is being made.
+    Window { asked: Option<Target>, making: bool },
+    /// The window's kit could not be held, or a held kit was given to the game to make: the game
+    /// has it.
+    Given,
+    /// The modules the open window would put on its weapon (the movie's `srp_near_modules`).
+    Modules(NearModules),
+    /// A change of the window's kit could not be made ahead.
+    ChangeNotMade(usize),
     /// The pieces the player is near (the movie's `srp_near_items`).
     Near([Option<Near>; NEAR]),
     /// The character's update begins.
@@ -180,6 +284,8 @@ enum Event {
     /// The made player was kept at this place, or could not be; a kept one was shown.
     PlayerKept { place: usize, made: Target },
     PlayerShown { place: usize },
+    /// The player kept at this place is no longer there (it could not be shown).
+    PlayerGone { place: usize },
     Worn { place: usize, target: Target },
     Copied(Target),
     /// A cook or a wear of this look could not be started.
@@ -217,6 +323,21 @@ enum Action {
     Keep(Option<usize>),
     /// The shown copy takes the window's kit: the game makes nothing again.
     Mirror,
+    /// The window's kit, asked while a player is made, is held until that player is in.
+    Hold,
+    /// The player kept at this place draws the window's kit asked: shown now.
+    ShowAsked { place: usize },
+    /// The player kept at this place draws the window's kit held: shown.
+    ShowHeld { place: usize },
+    /// The window's kit held is given to the game to make.
+    CookHeld,
+    /// The player shown draws the window's kit held: the shown copy takes it.
+    MirrorHeld,
+    /// The player of the window's kit with change `change` made (`target`; weapon `host`'s
+    /// records then) is made ahead, to be kept.
+    CookChange { change: usize, target: Target, host: u32 },
+    /// The window closed: every player made ahead is let go.
+    ForgetPlayers,
     /// The shown copy takes the target's kit: the shown player already draws it.
     Copy(Target),
     /// The made player is shown, the game's swap.
@@ -236,6 +357,7 @@ impl Stage {
         near: [None; NEAR],
         players: [None; PLAYERS],
         kits: [None; 3],
+        bench: Bench::Closed,
         lobby: Lobby::Open,
         copy: None,
         failed: None,
@@ -347,6 +469,72 @@ impl Stage {
         self.players.iter().position(|kept| kept.is_none_or(|kept| !near(&kept.hands) && !kit(&kept)))
     }
 
+    /// The open window, or a new one.
+    fn open(&self) -> Open {
+        match self.bench {
+            Bench::Open(open) => open,
+            Bench::Closed => Open::NEW,
+        }
+    }
+
+    /// The place a player made ahead in the window takes: a free one, else one whose player draws
+    /// no change the window could make now.
+    fn bench_room(&self) -> Option<usize> {
+        let open = self.open();
+        let useful = |kept: &Drawn| open.changes().any(|(_, change)| open.with_change(change).is_some_and(|t| drawn(&t) == *kept));
+        self.players.iter().position(Option::is_none).or_else(|| self.players.iter().position(|kept| kept.is_some_and(|kept| !useful(&kept))))
+    }
+
+    /// A frame with the upgrade window open: a kit held while a player was made is shown or
+    /// made once it is in; else, at a frame after one that made no player (the window's weapon
+    /// at the bench), the next change of the window's kit whose player is neither shown nor kept
+    /// is made ahead, the module nearest first, one at a time.
+    fn bench_frame(&mut self, frame: Frame) -> Option<Action> {
+        let mut open = self.open();
+        let quiet = open.quiet;
+        open.quiet = !frame.making_player;
+        self.bench = Bench::Open(open);
+        let (Some(asked), Shown::Player(shown)) = (open.asked, self.shown) else { return None };
+        if frame.making_player {
+            return None;
+        }
+        let want = drawn(&asked);
+        if open.call == Call::Held {
+            return Some(match self.kept_player(&want) {
+                _ if want == shown => Action::MirrorHeld,
+                Some(place) => Action::ShowHeld { place },
+                None => Action::CookHeld,
+            });
+        }
+        if !quiet || want != shown || self.lobby == Lobby::Leaving {
+            return None;
+        }
+        let mut tried = open.tried.filter(|tried| tried.base == shown).unwrap_or(Tried { base: shown, done: 0 });
+        let mut next = None;
+        for (n, change) in open.changes() {
+            if tried.done & (1 << n) != 0 {
+                continue;
+            }
+            let made = open.with_change(change);
+            if made.is_some_and(|made| drawn(&made) != shown && self.kept_player(&drawn(&made)).is_none()) {
+                next = made.map(|target| (n, target));
+                break;
+            }
+            // nothing to make: the same kit, kept already, or a change that cannot be made
+            tried.done |= 1 << n;
+        }
+        let action = match (next, open.modules) {
+            (Some((change, target)), Some(modules)) if self.bench_room().is_some() => {
+                tried.done |= 1 << change;
+                Some(Action::CookChange { change, target, host: modules.host })
+            }
+            _ => None,
+        };
+        open.tried = Some(tried);
+        self.bench = Bench::Open(open);
+        action
+    }
+
     fn forget_near(&mut self, piece: &Near) {
         for near in self.near.iter_mut().filter(|near| **near == Some(*piece)) {
             *near = None;
@@ -380,13 +568,45 @@ fn step(stage: &mut Stage, event: Event) -> Option<Action> {
             stage.target = Some(view.unwrap_or(server));
             None
         }
-        Event::Window(asked) => match (asked, stage.shown) {
-            (Some(asked), Shown::Player(shown)) if drawn(&asked) == shown => {
-                stage.copy = Some(named(&asked));
-                Some(Action::Mirror)
+        Event::Window { asked, making } => {
+            let mut open = stage.open();
+            open.asked = asked;
+            open.call = Call::Given;
+            let kept = asked.and_then(|asked| stage.kept_player(&drawn(&asked)));
+            let action = match (asked, stage.shown) {
+                (Some(asked), Shown::Player(shown)) if drawn(&asked) == shown => {
+                    stage.copy = Some(named(&asked));
+                    Some(Action::Mirror)
+                }
+                (Some(_), _) if making => {
+                    open.call = Call::Held;
+                    Some(Action::Hold)
+                }
+                (Some(_), Shown::Player(_)) => kept.map(|place| Action::ShowAsked { place }),
+                _ => None,
+            };
+            stage.bench = Bench::Open(open);
+            action
+        }
+        Event::Given => {
+            if let Bench::Open(open) = &mut stage.bench {
+                open.call = Call::Given;
             }
-            _ => None,
-        },
+            None
+        }
+        Event::Modules(modules) => {
+            let mut open = stage.open();
+            open.modules = Some(modules);
+            open.tried = None;
+            stage.bench = Bench::Open(open);
+            None
+        }
+        Event::ChangeNotMade(change) => {
+            if let Bench::Open(Open { tried: Some(tried), .. }) = &mut stage.bench {
+                tried.done |= 1 << change;
+            }
+            None
+        }
         Event::Near(near) => {
             stage.near = near;
             None
@@ -396,8 +616,17 @@ fn step(stage: &mut Stage, event: Event) -> Option<Action> {
                 stage.shown = Shown::Nothing;
                 stage.copy = None;
             }
+            if frame.lent {
+                return stage.bench_frame(frame);
+            }
+            if stage.bench != Bench::Closed {
+                // the window closed: what was made ahead for it draws its kit
+                stage.bench = Bench::Closed;
+                stage.players = [None; PLAYERS];
+                return Some(Action::ForgetPlayers);
+            }
             match stage.target {
-                Some(target) if !frame.lent => {
+                Some(target) => {
                     let want = drawn(&target);
                     match stage.shown {
                         Shown::Player(shown) if shown.hands == want.hands => {
@@ -498,8 +727,15 @@ fn step(stage: &mut Stage, event: Event) -> Option<Action> {
         Event::PlayerMade { lent, shows_player, made } => {
             let drawn_made = made.map(|made| drawn(&made));
             // a player is shown only for hands the shown one does not have: the same hands take a skin
+            // in a window, the window's kit asked last (a player made ahead of a change is not)
+            let window = match stage.bench {
+                Bench::Open(Open { asked: Some(asked), .. }) if lent => Some(drawn(&asked)),
+                _ => None,
+            };
             let wanted = match (stage.shown, stage.target, drawn_made) {
-                _ if lent || !shows_player => true,
+                _ if !shows_player => true,
+                (_, _, Some(made)) if window.is_some() => window == Some(made),
+                _ if lent => true,
                 (Shown::Nothing, ..) | (_, None, _) | (.., None) => true,
                 (Shown::Player(shown), Some(target), Some(made)) => {
                     let want = drawn(&target).hands;
@@ -510,6 +746,14 @@ fn step(stage: &mut Stage, event: Event) -> Option<Action> {
                 stage.shown = drawn_made.map_or(Shown::Nothing, Shown::Player);
                 stage.copy = made.map(|made| named(&made));
                 Some(Action::Swap)
+            } else if lent {
+                // made ahead of a change in the window: kept, to be shown at that click
+                match (made, stage.shown, stage.bench_room()) {
+                    (Some(made), Shown::Player(shown), Some(place)) if drawn(&made) != shown => {
+                        Some(Action::KeepPlayer { place, made })
+                    }
+                    _ => Some(Action::Drop),
+                }
             } else {
                 // a player not asked for now, other than the shown one: kept, to be shown at a
                 // click on its weapon or a switch to its kit
@@ -537,6 +781,12 @@ fn step(stage: &mut Stage, event: Event) -> Option<Action> {
             }
             None
         }
+        Event::PlayerGone { place } => {
+            if let Some(room) = stage.players.get_mut(place) {
+                *room = None;
+            }
+            None
+        }
         Event::PlayerCancelled => {
             stage.shown = Shown::Nothing;
             stage.copy = None;
@@ -545,6 +795,11 @@ fn step(stage: &mut Stage, event: Event) -> Option<Action> {
         Event::Leaving | Event::Hidden => {
             stage.kept = [None; KEEP];
             stage.players = [None; PLAYERS];
+            if let Bench::Open(open) = &mut stage.bench {
+                // the held kit goes with the players (`engine::leaving`)
+                open.tried = None;
+                open.call = Call::Given;
+            }
             stage.cook = Cook::Idle;
             stage.lobby = Lobby::Leaving;
             None
@@ -583,6 +838,9 @@ fn retarget(thread: &Thread, event: Event, what: &str) {
 /// The lobby movie's methods: the kit its paper doll shows, and the pieces the player is near.
 const METHOD: &[u8] = b"srp_shown_kit";
 const NEAR_METHOD: &[u8] = b"srp_near_items";
+const MODULES_METHOD: &[u8] = b"srp_near_modules";
+/// The upgrade window's own calls (the game's handlers): a click, for the timing.
+const WINDOW_CLICKS: [&[u8]; 2] = [b"relocate_upgrade_item", b"drop_upgrade_item"];
 
 /// How looks are made ahead of a click.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -636,7 +894,19 @@ pub fn on_shown_kit(ctx: &mut Context<'_>) -> Flow<LobbyDressOnShownKitExit> {
                 Some(_) => {}
                 None => log::refusal(thread, &[Piece::Text("lobby dress: srp_near_items not read (a slot)")]),
             },
-            _ => return Flow::Continue,
+            MODULES_METHOD => match engine::near_modules(&call) {
+                Some(modules) if AHEAD.get(thread) != Ahead::Off => {
+                    take(thread, Event::Modules(modules));
+                }
+                Some(_) => {}
+                None => log::refusal(thread, &[Piece::Text("lobby dress: srp_near_modules not read (its weapon or a slot)")]),
+            },
+            method => {
+                if WINDOW_CLICKS.contains(&method) {
+                    timing(thread, |t| t.click(thread));
+                }
+                return Flow::Continue;
+            }
         }
     }
     // the menu's own handlers answer al 1, handled (GFx's caller drops it)
@@ -652,12 +922,31 @@ pub fn on_setup(ctx: &mut Context<'_>) -> Flow<LobbyDressOnSetupExit> {
     let view = STAGE.with(thread, |stage| stage.view);
     match engine::setup(ctx, view.as_ref(), faces::own_face(thread)) {
         None | Some(Setup::Ours) => Flow::Continue,
-        Some(Setup::Lent { asked, window }) => {
-            if take(thread, Event::Window(asked)) == Some(Action::Mirror) {
-                window.mirror();
+        Some(Setup::Lent { asked, making, window }) => match take(thread, Event::Window { asked, making }) {
+            // what is asked is shown: with a player being made, the game would make it after that
+            // one (its early return waits for none), so nothing more is done
+            Some(Action::Mirror) if window.mirror() && making => Flow::Exit(LobbyDressOnSetupExit::Skipped),
+            Some(Action::Hold) if window.hold() => {
+                timing(thread, |t| t.said("the window's kit held: a player is being made"));
+                Flow::Exit(LobbyDressOnSetupExit::Skipped)
             }
-            Flow::Continue
-        }
+            Some(Action::Hold) => {
+                take(thread, Event::Given);
+                Flow::Continue
+            }
+            Some(Action::ShowAsked { place }) => match window.show_kept(place) {
+                Ok(()) => {
+                    take(thread, Event::PlayerShown { place });
+                    Flow::Exit(LobbyDressOnSetupExit::Skipped)
+                }
+                Err(why) => {
+                    take(thread, Event::PlayerGone { place });
+                    line(&[Piece::Text("lobby dress: a kept player not shown: "), Piece::Text(reason(why))]);
+                    Flow::Continue
+                }
+            },
+            _ => Flow::Continue,
+        },
         Some(Setup::Server { server, view, first, kits }) => {
             retarget(thread, Event::Server { server, view, kits }, "the server's kit");
             if first { Flow::Continue } else { Flow::Exit(LobbyDressOnSetupExit::Skipped) }
@@ -779,14 +1068,53 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
             Ok(()) => Some(Ok(Event::PlayerShown { place })),
             Err(why) => {
                 // the place is empty now or the game makes a player: a player is made instead
-                STAGE.with(thread, |stage| {
-                    if let Some(room) = stage.players.get_mut(place) {
-                        *room = None;
-                    }
-                });
+                take(thread, Event::PlayerGone { place });
                 Some(Err((target, why)))
             }
         },
+        Some(Action::CookChange { change, target, host }) => {
+            let records = weapon_of(&target, host).map(|(_, worn)| worn.looks.upgrades);
+            match records.ok_or(engine::NotMade::NoItem).and_then(|records| character.cook_module(target.kit, host, &records)) {
+                Ok(()) => timing(thread, |t| t.said("a player of a change in the window asked for")),
+                Err(why) => {
+                    take(thread, Event::ChangeNotMade(change));
+                    line(&[Piece::Text("lobby dress: a change in the window not made ahead: "), Piece::Text(reason(why))]);
+                }
+            }
+            None
+        }
+        Some(Action::ShowHeld { place }) => {
+            match character.show_held(place) {
+                Ok(()) => {
+                    take(thread, Event::PlayerShown { place });
+                    take(thread, Event::Given);
+                }
+                Err(why) => {
+                    take(thread, Event::PlayerGone { place });
+                    line(&[Piece::Text("lobby dress: a kept player not shown: "), Piece::Text(reason(why))]);
+                }
+            }
+            None
+        }
+        Some(Action::CookHeld) => {
+            if let Err(why) = character.cook_held() {
+                line(&[Piece::Text("lobby dress: the window's kit not made: "), Piece::Text(reason(why))]);
+            }
+            take(thread, Event::Given);
+            None
+        }
+        Some(Action::MirrorHeld) => {
+            if let Err(why) = character.mirror_held() {
+                line(&[Piece::Text("lobby dress: the window's kit not copied: "), Piece::Text(reason(why))]);
+            }
+            take(thread, Event::Given);
+            None
+        }
+        Some(Action::ForgetPlayers) => {
+            engine::forget_players(thread);
+            timing(thread, |t| t.said("the window closed: the players made ahead let go"));
+            None
+        }
         Some(Action::CookPlayer(target)) => character.cook_player(&target).err().map(|why| Err((target, why))),
         Some(Action::Copy(target)) => Some(character.mirror(&target).map(|()| Event::Copied(target)).map_err(|why| (target, why))),
         _ => None,
@@ -1223,6 +1551,9 @@ impl Timing {
 
     fn player_made(&mut self, thread: &Thread) {
         timed("the player made", Timing::since(thread, self.asked), " after it was asked for");
+        if let Some(longest) = self.cooking.take() {
+            timed("the longest frame while it was made:", tenths(thread, longest), "");
+        }
     }
 
     fn since_shown(&mut self, thread: &Thread, what: &str) {
@@ -1445,7 +1776,7 @@ mod tests {
         // an upgrade window: its kit is the game's to make, whatever is asked; frames do nothing
         let lent = Frame { lent: true, ..QUIET };
         let (stage, actions) = run(stage, &[
-            Event::Window(Some(gun)),
+            Event::Window { asked: Some(gun), making: false },
             Event::Frame(lent),
             Event::PlayerMade { lent: true, shows_player: true, made: Some(gun) },
             Event::Frame(lent),
@@ -1453,10 +1784,11 @@ mod tests {
         assert_eq!(actions, [Action::Swap]);
         assert_eq!(stage.shown, Shown::Player(drawn(&gun)));
         // the window asks for what is shown: the shown copy takes it, nothing is made
-        assert_eq!(run(stage, &[Event::Window(Some(gun))]).1, [Action::Mirror]);
-        // the window closed: the target (the account's kit) is shown again, one player
-        let (_, actions) = run(stage, &[Event::Frame(QUIET)]);
-        assert_eq!(actions, [Action::CookPlayer(a)]);
+        assert_eq!(run(stage, &[Event::Window { asked: Some(gun), making: false }]).1, [Action::Mirror]);
+        // the window closed: what was made ahead for it goes, then the target (the account's kit)
+        // is shown again, one player
+        let (_, actions) = run(stage, &[Event::Frame(QUIET), Event::Frame(QUIET)]);
+        assert_eq!(actions, [Action::ForgetPlayers, Action::CookPlayer(a)]);
     }
 
     #[test]
@@ -1730,5 +2062,92 @@ mod tests {
         assert_eq!(actions, [Action::CookPlayerAhead { target: b, near: None }]);
         let (_, actions) = run(stage, &[Event::PlayerMade { lent: false, shows_player: true, made: Some(b) }]);
         assert_eq!(actions, [Action::KeepPlayer { place: 1, made: b }], "the list's second weapon makes room, not the pointed one");
+    }
+
+    /// The window's modules: a scope (dict 362) and a muzzle device (dict 401) of the account.
+    fn modules(host: u32) -> NearModules {
+        let mut modules = [None; MODULES];
+        modules[0] = Some(PreviewChange::Put { upgrade: 3, dict: 362, slot: 3 });
+        modules[1] = Some(PreviewChange::Put { upgrade: 4, dict: 401, slot: 4 });
+        NearModules { host, modules }
+    }
+
+    #[test]
+    fn the_players_of_a_windows_modules_are_made_ahead_kept_and_shown_at_the_click() {
+        let a = kit(&[(HELMET, 100), (FIRST, 700)]);
+        let lent = Frame { lent: true, ..QUIET };
+        let making = Frame { lent: true, making_player: true, ..QUIET };
+        let open = Bench::Open(Open { asked: Some(a), modules: Some(modules(700)), ..Open::NEW });
+        let scoped = changed(&a, 700, PreviewChange::Put { upgrade: 3, dict: 362, slot: 3 }).unwrap();
+        let muzzled = changed(&a, 700, PreviewChange::Put { upgrade: 4, dict: 401, slot: 4 }).unwrap();
+        assert_ne!(drawn(&scoped).hands, drawn(&a).hands, "a module is in the hands' look");
+        // the first frame after the window's player is in makes nothing (patch 45 draws it at the
+        // bench at a frame that makes no player); then the modules, one at a time, nearest first
+        let (stage, actions) =
+            run(Stage { bench: open, ..showing(&a) }, &[Event::Frame(lent), Event::Frame(lent), Event::Frame(making)]);
+        assert_eq!(actions, [Action::CookChange { change: 0, target: scoped, host: 700 }]);
+        // made: not the window's kit, so kept, not shown
+        let (stage, actions) = run(stage, &[Event::PlayerMade { lent: true, shows_player: true, made: Some(scoped) }]);
+        assert_eq!(actions, [Action::KeepPlayer { place: 0, made: scoped }]);
+        let (stage, actions) =
+            run(stage, &[Event::PlayerKept { place: 0, made: scoped }, Event::Frame(lent), Event::Frame(lent)]);
+        assert_eq!(actions, [Action::CookChange { change: 1, target: muzzled, host: 700 }]);
+        let (stage, actions) = run(stage, &[
+            Event::Frame(making),
+            Event::PlayerMade { lent: true, shows_player: true, made: Some(muzzled) },
+            Event::PlayerKept { place: 1, made: muzzled },
+            Event::Frame(lent),
+            Event::Frame(lent),
+        ]);
+        assert_eq!(actions, [Action::KeepPlayer { place: 1, made: muzzled }], "every change made: nothing more");
+        // the click on the scope: its player is shown at once, in setup_profile
+        let (stage, actions) = run(stage, &[Event::Window { asked: Some(scoped), making: false }]);
+        assert_eq!(actions, [Action::ShowAsked { place: 0 }]);
+        let (stage, actions) = run(stage, &[Event::PlayerShown { place: 0 }, Event::Frame(lent)]);
+        assert_eq!(stage.shown, Shown::Player(drawn(&scoped)));
+        // from the scoped kit: the muzzle device on it is made, and the scope taken off
+        let both = changed(&scoped, 700, PreviewChange::Put { upgrade: 4, dict: 401, slot: 4 }).unwrap();
+        assert_eq!(actions, [Action::CookChange { change: 1, target: both, host: 700 }]);
+        // the server's answer asks for what is shown: the copy takes it while a player is made
+        let (stage, actions) = run(stage, &[Event::Frame(making), Event::Window { asked: Some(scoped), making: true }]);
+        assert_eq!(actions, [Action::Mirror]);
+        // a click on the muzzle device while that player is made: held, then the player made
+        // (not the one held) kept, and the held one made the game's way
+        let (stage, actions) = run(stage, &[Event::Window { asked: Some(both), making: true }]);
+        assert_eq!(actions, [Action::Hold]);
+        let (stage, actions) = run(stage, &[
+            Event::PlayerMade { lent: true, shows_player: true, made: Some(both) },
+        ]);
+        assert_eq!(actions, [Action::Swap], "the player made is the one held: shown");
+        let (stage, actions) = run(stage, &[Event::Frame(lent)]);
+        assert_eq!(actions, [Action::MirrorHeld], "the held kit is shown: the copy takes it");
+        let (stage, actions) = run(stage, &[Event::Given, Event::Window { asked: Some(muzzled), making: true }]);
+        assert_eq!(actions, [Action::Hold]);
+        let (stage, actions) = run(stage, &[Event::Frame(lent)]);
+        assert_eq!(actions, [Action::ShowHeld { place: 1 }], "the held kit's player is kept");
+        let (stage, actions) = run(stage, &[Event::PlayerShown { place: 1 }, Event::Given, Event::Frame(lent)]);
+        assert_eq!(stage.shown, Shown::Player(drawn(&muzzled)));
+        // the scope on it again (its player went with the swap that showed the muzzle device)
+        assert_eq!(actions, [Action::CookChange { change: 0, target: both, host: 700 }]);
+        // the window closed: every player made ahead goes
+        let (stage, actions) = run(stage, &[Event::Frame(QUIET)]);
+        assert_eq!((stage.bench, stage.players, actions), (Bench::Closed, [None; PLAYERS], vec![Action::ForgetPlayers]));
+    }
+
+    #[test]
+    fn a_change_is_made_as_patch_48_makes_it() {
+        let a = kit(&[(HELMET, 100), (FIRST, 700)]);
+        let scoped = changed(&a, 700, PreviewChange::Put { upgrade: 3, dict: 362, slot: 3 }).unwrap();
+        let held = scoped.worn[FIRST].unwrap().looks.upgrades;
+        assert_eq!(held.as_slice().len(), 1);
+        // put again: nothing changes; taken off: the weapon as it was
+        assert_eq!(changed(&scoped, 700, PreviewChange::Put { upgrade: 3, dict: 362, slot: 3 }), Some(scoped));
+        assert_eq!(changed(&scoped, 700, PreviewChange::TakeOff { upgrade: 3, dict: 362 }), Some(a));
+        // another weapon than the window's: nothing
+        assert_eq!(changed(&a, 710, PreviewChange::Put { upgrade: 3, dict: 362, slot: 3 }), None);
+        // the window's changes: the modules told, then what the weapon holds, taken off
+        let open = Open { asked: Some(scoped), modules: Some(modules(700)), ..Open::NEW };
+        let changes: Vec<_> = open.changes().map(|(n, _)| n).collect();
+        assert_eq!(changes, [0, 1, MODULES + 3]);
     }
 }
