@@ -32,6 +32,12 @@ handler = "on_ready"
 site = "lobby_dress.frame"
 handler = "on_frame"
 
+# the engine's timed wait: the resources' two threads' turns are short while the character waits
+# for a cook
+[[hook]]
+site = "lobby_dress.timed_wait"
+handler = "on_timed_wait"
+
 # the lobby menu hidden for a match (after patch 81's): the kept skins let go
 [[hook]]
 site = "lobby_menu.deactivate"
@@ -94,4 +100,12 @@ install = "on_demand"
 [[hook]]
 site = "lobby_timing.skin_given"
 handler = "on_skin_given"
+install = "on_demand"
+
+
+
+
+[[hook]]
+site = "lobby_timing.translated"
+handler = "on_translated"
 install = "on_demand"

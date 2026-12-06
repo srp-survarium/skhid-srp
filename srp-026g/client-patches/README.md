@@ -8450,13 +8450,19 @@ design `../docs/notes/lobby-view.md`):
   start_decal_edit 0x263747 and the upgrade windows read: the kit and the skin's part records,
   +4608h) only while the shown player is not on it. A player's profile is freed after the player's
   last reference went (the patch holds one and looks each frame).
+- `lobby_dress.timed_wait` (0xED210, the engine's timed wait on an event): for 3 s from the start
+  of each cook of the lobby's character the cooker thread's and the resources thread's waits
+  between their turns (their events 0x1B5A688 and 0x1B5A678; 300 ms at most, and a query queued
+  for them does not wake them) are 2 ms: a skin's textures no longer wait for the resources
+  thread's next turn. `lobby_menu.deactivate` (order 2): the kept skins are let go for a match.
 - `lobby_dress.unload` (0x21D155, the lobby menu's unload after it let its player go; it runs from
   game::clear_resources, not for a match): the kept skins and the players of ours are let go; a
   skin being made ends alone.
 - `SKHID_LOBBY_TIMING=on` writes, at the start, the timing's sites (`lobby_dress.asked` 0x28A248,
   the click; `lobby_timing.shown` 0x2850CA; the cooks' stages `lobby_timing.player_config`
   0x202500, `skin_configs` 0x204560, `skin_query` 0x127E50, `skin_parts` 0x1284D0,
-  `skin_materials` 0x128C00, `skin_done` 0x129067); off, the game's bytes stay there.
+  `skin_materials` 0x128C00, `skin_done` 0x129067, `skin_given` 0x205810, `translated` 0x109BD0);
+  off, the game's bytes stay there.
 
 Nothing a match computes. Check: `check_lobby_dress_026g.py` (`lobby-dress`), the crate's tests
 (`patches-crate`).

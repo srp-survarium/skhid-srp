@@ -450,6 +450,7 @@ impl Character<'_> {
             return Err(NotMade::NoQuery);
         }
         COOKING.set(thread, Some(Cooking { serial, profile: ManuallyDrop::new(profile).0 }));
+        hurry(thread);
         Ok(())
     }
 
@@ -696,6 +697,7 @@ pub fn queried(ctx: &Context<'_>) -> bool {
         let Some((_, character)) = own_character(raw::site::lobby_dress_query::character(ctx)) else { return false };
         QUERIED.set(ctx.thread(), Kit::of(u32::from(*character.kit())));
     }
+    hurry(ctx.thread());
     true
 }
 
@@ -895,6 +897,64 @@ pub fn unload(ctx: &Context<'_>) -> bool {
 pub fn shown_character(ctx: &Context<'_>) -> bool {
     // SAFETY: the site's EBX, on_player_ready's character.
     unsafe { own_character(raw::site::lobby_timing_shown::character(ctx)).is_some() }
+}
+
+/// The counter until which the resources' threads' waits are short (0: not), see [`hurry`].
+static HURRY_UNTIL: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+/// A hurried wait, ms.
+const HURRIED_WAIT: u32 = 2;
+/// How long one cook keeps the waits short, s (a cook that takes longer goes on at the game's pace).
+const HURRY_SECONDS: u64 = 3;
+
+/// A cook of the lobby's character begins: for the next seconds the resources' two threads wait
+/// 2 ms a turn instead of up to 300. The cooker thread (engine_world::cooker_thread 0x1BEA0) and
+/// the resources thread (0x1BD58..0x1BE35) each sleep on an event between their ticks, and are
+/// woken only when a query they asked for ends (on_query_finished 0xF893C..0xF895B), not when
+/// one is queued for them: a texture (class 5) the baker asks for waits for the resources thread's
+/// next turn, up to 300 ms, twice or more a skin.
+fn hurry(thread: &Thread) {
+    let until = super::clock::counter(thread).wrapping_add(HURRY_SECONDS * super::clock::frequency(thread));
+    HURRY_UNTIL.store(until.max(1), Ordering::Release);
+}
+
+/// At `lobby_dress.timed_wait`: the cooker thread's or the resources thread's wait for its
+/// next turn is short while a cook of the lobby's character is hurried; any other timed wait,
+/// and theirs otherwise, is the game's.
+pub fn hurried_wait(ctx: &Context<'_>) {
+    let until = HURRY_UNTIL.load(Ordering::Acquire);
+    if until == 0 {
+        return;
+    }
+    // SAFETY: the site's EAX (a value, compared only) and its ESP: the wait's timeout argument,
+    // on the waiting thread's own stack.
+    unsafe {
+        let event = raw::site::lobby_dress_timed_wait::event(ctx);
+        if event != raw::image::COOKER_EVENT && event != raw::image::RESOURCES_EVENT {
+            return;
+        }
+        if super::clock::counter(ctx.thread()) >= until {
+            // the first to see it over; another cook's later store is not undone
+            let _ = HURRY_UNTIL.compare_exchange(until, 0, Ordering::AcqRel, Ordering::Acquire);
+            return;
+        }
+        if let Some(frame) = raw::site::lobby_dress_timed_wait::frame(ctx) {
+            let timeout = frame.timeout();
+            *timeout = (*timeout).min(HURRIED_WAIT);
+        }
+    }
+}
+
+/// The id of the thread a timing hook runs on.
+pub fn thread_id(_: &Thread) -> u32 {
+    // SAFETY: the exe's import; no arguments, no memory.
+    unsafe { (raw::engine_get_current_thread_id)() }
+}
+
+/// At `lobby_timing.translated`: the cook's query's resource class, and whether it has a
+/// generated resource to save.
+pub fn translated(ctx: &Context<'_>) -> Option<(u32, bool)> {
+    // SAFETY: the site's EAX, the cook's query finish_translated_query is called for.
+    unsafe { raw::site::lobby_timing_translated::query(ctx).map(|query| (*query.class(), *query.save() != 0)) }
 }
 
 static STARTED: AtomicBool = AtomicBool::new(false);

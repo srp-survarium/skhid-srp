@@ -123,7 +123,7 @@ change. Times are `SKHID_LOBBY_TIMING`'s.
 
 | the change | what the character did | click to shown |
 |---|---|---|
-| a torso, legs or a helmet never worn in that combination (12 changes; a torso with another ammunition bag and one pocket fewer among them) | its skin alone asked for at the next frame (35..52 ms), put on the player shown; no player made, the idle not touched | 978..2513 ms, median 1619 |
+| a torso, legs or a helmet never worn in that combination (12 changes; a torso with another ammunition bag and one pocket fewer among them) | its skin alone asked for at the next frame (35..52 ms), put on the player shown; no player made, the idle not touched | 978..2513 ms, median 1619 (before the threads' waits were shortened, below: 626 and 643 ms after) |
 | back to a look worn before (3) | the kept skin put on at the next frame | 37 ms each |
 | three torsos one after another, the last a look never made | the first's skin kept and never shown, the second's too, the third shown | 3515 ms after the third click (two cooks ended before it) |
 | a drink dragged onto a pocket (2), a pistol put behind the first weapon | nothing asked for, nothing moved, at the click and at the server's answer | - |
@@ -134,15 +134,36 @@ change. Times are `SKHID_LOBBY_TIMING`'s.
 | that game then left the match; in the lobby again, a torso and a helmet into the empty slot | the lobby showed the player of before the match (a match does not unload the lobby menu, `client_patch.md` 3.59; nothing was made again), and both skins went on it | - |
 | then the game's own close button and Yes | the game exited in about 3 s, no crash report (the exit is where lobby_menu::clear_resources 0x21D080 runs, from game::clear_resources) | - |
 
-Where a first visit's time goes (the same twelve): the skin's cook reaches the combined model's
-end (`skin made`) 291..964 ms after it was asked for, most of it the new piece's textures; the
-skin query then ends 510..1495 ms later (`the skin given to its query`), and the lobby has its
-callback 1..11 ms after that and puts the skin on at its next frame. So the wait `lobby-view.md`
-asks about (its measurement 2, 359 ms in the owner's run) is not the lobby's dispatch: it lies
-between skeleton_combined_model_cook's finish (0x128FD6) and profile_skin_visual_cook's handler
-of it (0x205810), on the resources' side. Setting the cooker thread's event at the combined
-model's end (as on_query_finished 0xF8941 does for a query that thread asked for) changed
-nothing (five changes: 527..690 ms still). What runs between the two is not identified.
+## Where a skin's time went: the resources' threads sleep 300 ms
+
+In the owner's run of 2026-12-06 (the build before this one) a piece not worn lately had its
+combined model made 225 to 746 ms after the click and was on the character 556 to 690 ms after
+that; and the model itself waited about 640 ms between its part meshes and its materials. Both
+waits were sleep, found with the timing's probes (`lobby_timing.translated`: each cook's query as
+it is translated, with its class and thread):
+
+- "the skin made" is the combined model's end (class 22). The skin query (class 17, the model
+  instance) goes on: the piece's camouflage and decal baker (class 108, camouflage_decal_baker_cook
+  0x134020), its four type queries a surface (class 107), and their baked textures (class 5, the
+  files of `Documents/Survarium/streamed_textures`), then ends.
+- The texture queries are translated by the **resources thread**. That thread and the cooker
+  thread each sleep between their turns on an event, up to 300 ms (the resources thread's loop
+  0x1BD58..0x1BE35 waits what is left of 300 ms, 0x1BE2B; engine_world::cooker_thread 0x1BEA0
+  waits 300 ms), and are woken only when a query **they asked for** ends (on_query_finished
+  0xF893C..0xF895B) or a generated resource is to be saved (0x109C01), not when a query is queued
+  for them. So each texture a cook asks for waited for the resources thread's next turn: measured,
+  307 ms of nothing between the type queries and their textures.
+- The other stages are callbacks of one thread, one a frame (five frames from the model's end to
+  the skin query's end).
+
+Patch 300 now makes the two threads' waits 2 ms for 3 s from the start of each cook of the
+lobby's character (`lobby_dress.timed_wait`, the engine's timed wait 0xED210, for the two events
+0x1B5A688 and 0x1B5A678 alone; every other wait and every other time is the game's). On the same
+bench (about 18 frames a second) the same two torsos, click to shown: 1592 and 1362 ms before,
+626 and 643 ms with it; the textures are translated 9 ms after they are asked for. What is left
+is frames: the cook asked for at the next frame, about three frames to the part meshes, the
+materials (160 to 240 ms here), five frames after the model, one to put it on. At 50 frames a
+second that is about 250 to 300 ms for a piece never worn (not measured on a fast machine yet).
 
 Before (the commit before this one, #3289's patch 300, the same bench under a heavier load):
 the torso with another ammunition bag was "not the lobby's own character" at the click; a whole
@@ -186,9 +207,10 @@ it was last told; the movie may tell it the same kit again.
 
 `SKHID_LOBBY_TIMING=on` (with patch 294's movie calls): `lobby timing:` lines in
 `srp_patches.log`: the click (relocate_item), a skin or a player asked for (ms after the click),
-the cook's stages on the resource threads, the skin's callback (ms after it was asked for), the
-skin put on or the players swapped (ms after the click), on_player_ready's own time, the longest
-frame from the click to a second after, and any lobby frame of 50 ms or more.
+the cook's stages on the resource threads with their thread, each cook query translated from the
+combined model's end to the skin query's end (its class), the skin's callback (ms after it was
+asked for), the skin put on or the players swapped (ms after the click), on_player_ready's own
+time, the longest frame from the click to a second after, and any lobby frame of 50 ms or more.
 
 ## Checks
 

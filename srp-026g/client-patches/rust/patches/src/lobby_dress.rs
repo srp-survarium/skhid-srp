@@ -550,6 +550,10 @@ pub fn on_shown(ctx: &mut Context<'_>) -> Flow<NoExit> {
 static QUERIED: AtomicU64 = AtomicU64::new(0);
 
 fn cook_stage(ctx: &Context<'_>, what: &str) {
+    cook_line(ctx, what, None);
+}
+
+fn cook_line(ctx: &Context<'_>, what: &str, other: Option<u32>) {
     let start = QUERIED.load(Ordering::Acquire);
     if start == 0 {
         return;
@@ -561,8 +565,34 @@ fn cook_stage(ctx: &Context<'_>, what: &str) {
     }
     line(&[
         Piece::Text("lobby timing: cook: "), Piece::Text(what), Piece::Text(" "), Piece::Dec(t / 10), Piece::Text("."),
-        Piece::Dec(t % 10), Piece::Text(" ms after it was asked for"),
+        Piece::Dec(t % 10), Piece::Text(" ms after it was asked for, thread "), Piece::Dec(engine::thread_id(thread)),
+        Piece::Text(", "), Piece::Dec(other.unwrap_or(0)),
     ]);
+}
+
+/// From the combined model's end to the skin query's end: what the resources' threads do then is
+/// logged (at most this many lines a skin).
+static AFTER_MODEL: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+const AFTER_MODEL_LINES: u32 = 300;
+
+fn after_model(ctx: &Context<'_>, what: &str, other: Option<u32>) {
+    let left = AFTER_MODEL.load(Ordering::Acquire);
+    if left != 0 && AFTER_MODEL.compare_exchange(left, left - 1, Ordering::AcqRel, Ordering::Acquire).is_ok() {
+        cook_line(ctx, what, other);
+    }
+}
+
+/// The engine's timed wait: the cooker thread's and the resources thread's waits between their
+/// ticks are short while a cook of the character is hurried (`vostok::lobby_dress::hurry`).
+pub fn on_timed_wait(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    engine::hurried_wait(ctx);
+    Flow::Continue
+}
+
+pub fn on_translated(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let (class, saves) = engine::translated(ctx).unwrap_or((0, false));
+    after_model(ctx, if saves { "a cook's query translated (to save), its class" } else { "a cook's query translated, its class" }, Some(class));
+    Flow::Continue
 }
 
 pub fn on_player_config(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -592,10 +622,12 @@ pub fn on_skin_materials(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 pub fn on_skin_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
     cook_stage(ctx, "the skin made (meshes and buffers)");
+    AFTER_MODEL.store(AFTER_MODEL_LINES, Ordering::Release);
     Flow::Continue
 }
 
 pub fn on_skin_given(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    AFTER_MODEL.store(0, Ordering::Release);
     cook_stage(ctx, "the skin given to its query, which ends");
     Flow::Continue
 }
