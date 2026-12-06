@@ -93,8 +93,8 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
   a kit's bags over each worn item's built-in and own modifications
   alike (add_item_kit_parameters 0x2F7470, the row's `lobby_info/ammo_bags`), and so does the server
   (`KitLayout`); a match reads no bags, only the kit's ammunition. A bag rolled onto a piece a kit
-  wears counts as one the piece brings when put on: the kit's ammunition grows into it when its
-  bags were full, and the lobby is sent the kit at once ([one-pocket-a-type.md](one-pocket-a-type.md),
+  wears counts as one the piece brings when put on: the kit's ammunition grows into it (as far as
+  the rounds owned go), and the lobby is sent the kit at once ([one-pocket-a-type.md](one-pocket-a-type.md),
   "A full pocket follows its size"). Rev87 sent nothing: the lobby showed the bag, and the kit's
   ammunition took it, only after the piece was put on again. Rolled away, the kit's ammunition
   comes down to the bags left, as when the piece is taken off.

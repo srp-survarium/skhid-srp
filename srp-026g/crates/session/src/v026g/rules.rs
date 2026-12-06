@@ -2012,10 +2012,9 @@ mod tests {
         assert!(pocket(&account, 13) > 1);
     }
 
-    /// Full ammo bags stay full: gear that adds bags spreads the kit's
-    /// ammunition over them, each slot's share in proportion, and taken off
-    /// brings it down to the bags left; ammunition that left a bag free stays
-    /// as the player set it.
+    /// A kit's ammunition fills its ammo bags, as a pocket its size: gear that
+    /// adds bags spreads the kit's ammunition over all of them, each slot's
+    /// share in proportion, and taken off brings it down to the bags left.
     #[test]
     fn full_ammo_bags_follow_their_count() {
         use survarium::v026g::item_params::{item_params, player};
@@ -2065,10 +2064,11 @@ mod tests {
         on(&mut account, &torso);
         assert_eq!(held(&account), [3 * clip, 2 * clip]);
 
-        // A bag left free: as the player set it.
+        // A bag left free: the five filled all the same, half each, the
+        // bag the rounding leaves to the first.
         let (mut account, torso) = kit(clip, clip, 1000);
         on(&mut account, &torso);
-        assert_eq!(held(&account), [clip, clip]);
+        assert_eq!(held(&account), [3 * clip, 2 * clip]);
 
         // Not more than owned, and nothing is bought.
         let (mut account, torso) = kit(3 * clip, 0, 4 * clip);

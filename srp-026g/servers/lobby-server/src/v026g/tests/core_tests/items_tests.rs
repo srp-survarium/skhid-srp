@@ -1092,11 +1092,10 @@ fn an_item_is_crafted_with_a_donor() {
 }
 
 /// A modification chosen for a piece a kit wears changes the kit, as putting the piece on does:
-/// the ammo bag a body armour rolls (`built-in-bonuses.md`) fills with the kit's ammunition when
-/// its bags were full, and the account goes after the answer, so the lobby shows the kit's bags
-/// again (it counts them only with the account, `on_profile_changed`). Rolled away again, the
-/// ammunition comes down to the bags left (as taking the piece off brings it) and the account goes
-/// too.
+/// the ammo bag a body armour rolls (`built-in-bonuses.md`) fills with the kit's ammunition, and
+/// the account goes after the answer, so the lobby shows the kit's bags again (it counts them
+/// only with the account, `on_profile_changed`). Rolled away again, the ammunition comes down to
+/// the bags left (as taking the piece off brings it) and the account goes too.
 #[test]
 fn an_ammo_bag_chosen_for_worn_armour_sends_the_kit() {
     use session::v026g::account::KitSlot;

@@ -2681,8 +2681,8 @@ const SECOND_WEAPON_SLOT: u8 = 10;
 ///   16) add, the lobby's `PlayerInfo.ammoBags`
 ///   (process_default_relocate_item 0x288E4B..0x288E65). LIKELY, as the
 ///   pockets: the same sum. The ammunition slots share them, a clip taking
-///   its item's `required_bags`; the layout spreads ammunition over bags
-///   added and brings it down to bags taken away ([`KitLayout::followed`]).
+///   its item's `required_bags`; the layout fills bags added with the
+///   ammunition and brings it down to bags taken away ([`KitLayout::followed`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KitLayout {
     /// The pockets opened by gear and skills.
@@ -2787,9 +2787,9 @@ impl KitLayout {
     /// [`Self::kept`] for a kit whose layout was `before`: a full pocket
     /// stays full. A pocket holding all `before` let it hold of its item
     /// holds all this layout does (gear or a skill made the pocket larger);
-    /// one the player keeps below that keeps its units. Ammunition that took
-    /// every ammo bag of `before` is spread over the bags of this layout, and
-    /// ammunition over them is brought down to them ([`Self::spread_ammo`]).
+    /// one the player keeps below that keeps its units. The ammunition fills
+    /// the bags this layout adds to `before`'s, and ammunition over them is
+    /// brought down to them ([`Self::spread_ammo`]).
     /// The units owned are the caller's to hold it to.
     pub fn followed<const SLOTS: usize>(
         &self,
@@ -2817,13 +2817,13 @@ impl KitLayout {
         kept
     }
 
-    /// The kit's ammunition held to this layout's ammo bags, as its pockets are to their size: full
-    /// ammo bags stay full. When this layout has more ammo bags than `before` and the ammunition of
-    /// `slots` took all of those, each ammunition slot's bags grow in proportion (the player's split
+    /// The kit's ammunition held to this layout's ammo bags, as its pockets are to their size. When
+    /// this layout has more ammo bags than `before`, the ammunition of `slots` fills all of them
+    /// (bags it left free too): each ammunition slot's bags grow in proportion (the player's split
     /// between them is kept), in whole clips; the bags the rounding leaves go to the slots that lost
     /// most by it. Ammunition that takes more bags than this layout has (bags taken away) is
-    /// brought down to them the same way, a slot left with none emptied. Ammunition that left bags
-    /// free is the player's choice and stays.
+    /// brought down to them the same way, a slot left with none emptied. With the bags as they
+    /// were, ammunition that leaves some free is the player's choice and stays.
     fn spread_ammo<const SLOTS: usize>(
         &self,
         before: &KitLayout,
@@ -2854,8 +2854,8 @@ impl KitLayout {
         let used: u64 = held.iter().map(|held| held.bags).sum();
         let bags = u64::from(self.ammo_bags);
         let over = used > bags;
-        let grown = self.ammo_bags > before.ammo_bags && used >= u64::from(before.ammo_bags).max(1);
-        if !over && !grown {
+        let grown = self.ammo_bags > before.ammo_bags;
+        if used == 0 || !(over || grown) {
             return;
         }
         let share = |held: &Held| held.bags * bags / used / held.required * held.required;
