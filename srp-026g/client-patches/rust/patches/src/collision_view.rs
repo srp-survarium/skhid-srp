@@ -16,11 +16,15 @@
 //! after the view is turned on tells how many objects of each group the
 //! world holds, a line a group.
 //!
-//! Only the level's collision is drawn: static objects of the walkers' group
-//! (2), the bullets' (8) or both (0Ah), the map's `collision_objects`. A
-//! player's bodies (the hit model's group 40h, the character controller's
-//! 824h) and whatever moves (a battery 0A18h, a grenade 818h) never are, so
-//! the view shows nothing the map does not.
+//! `collision` alone draws only the level's collision: static objects of the
+//! walkers' group (2), the bullets' (8) or both (0Ah), the map's
+//! `collision_objects`, and the anomalies' damage zones; nothing that moves
+//! (a battery 0A18h, a grenade 818h). Two more groups are drawn by name only,
+//! read again every frame: `collision players`, each player's bodies in the
+//! physics world (the character controller's capsule, group 824h, and the
+//! hit model's shapes, 40h), and `collision artefacts`, the anomalies'
+//! artefact containers (the places an artefact spawns at and is taken from)
+//! by what each holds.
 //!
 //! The whole view only where the match shown allows it (the owner,
 //! 2026-11-28: "collision fill only works in private lobbies", then: not
@@ -49,7 +53,8 @@ use crate::vostok::log::{self, Piece};
 use crate::vostok::parse::Reader;
 use crate::vostok::shape::{Shape, Triangle, TriangleMethods, TriangleSink};
 use crate::vostok::project::PhysicsId;
-use crate::vostok::world::{Motion, PhysicsWorld, ZoneState, for_each_damage_zone, match_shown};
+use crate::vostok::world::{Motion, PhysicsWorld, PlaceState, ZoneState, for_each_artefact_place, for_each_damage_zone,
+                           match_shown};
 use crate::vostok::{Context, Flow, NoExit, OptionsRead, OrigCcDelegateExecute, OrigTriangleProcess, Thread,
                     YieldingLock, collision_view_methods_vtable_handle, collision_view_triangles_vtable_handle};
 
@@ -118,9 +123,10 @@ const MOVE: f32 = 0.5;
 /// A filled surface's alpha (of 255): translucent, the scene seen through it.
 const FILL_ALPHA: u8 = 77;
 
-/// A group of the level's collision.
+/// A group of what is drawn: the level's (by `collision` alone, or by name)
+/// and the two of what moves or changes, by name only.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum LevelGroup {
+enum Group {
     /// `walk`, group 2: what walkers meet and bullets pass (walker meshes,
     /// invisible walls, walkable lids).
     Walk,
@@ -132,59 +138,114 @@ enum LevelGroup {
     /// `anomaly`: the anomalies' damage zones (not a filter group: their
     /// sensors' shapes).
     Anomaly,
+    /// `players`: each player's bodies in the physics world ([`Body`]).
+    Players,
+    /// `artefacts`: the anomalies' artefact containers, by what each holds.
+    Artefacts,
 }
 
-const GROUPS: [LevelGroup; 4] = [LevelGroup::Walk, LevelGroup::Shot, LevelGroup::Solid, LevelGroup::Anomaly];
+const GROUPS: [Group; 6] =
+    [Group::Walk, Group::Shot, Group::Solid, Group::Anomaly, Group::Players, Group::Artefacts];
 
-impl LevelGroup {
-    fn of(group: u16) -> Option<LevelGroup> {
+impl Group {
+    fn of(group: u16) -> Option<Group> {
         match group {
-            0x2 => Some(LevelGroup::Walk),
-            0x8 => Some(LevelGroup::Shot),
-            0xA => Some(LevelGroup::Solid),
+            0x2 => Some(Group::Walk),
+            0x8 => Some(Group::Shot),
+            0xA => Some(Group::Solid),
             _ => None,
         }
     }
 
     fn index(self) -> usize {
         match self {
-            LevelGroup::Walk => 0,
-            LevelGroup::Shot => 1,
-            LevelGroup::Solid => 2,
-            LevelGroup::Anomaly => 3,
+            Group::Walk => 0,
+            Group::Shot => 1,
+            Group::Solid => 2,
+            Group::Anomaly => 3,
+            Group::Players => 4,
+            Group::Artefacts => 5,
         }
     }
 
     fn name(self) -> &'static str {
-        ["walk", "shot", "solid", "anomaly"][self.index()]
+        ["walk", "shot", "solid", "anomaly", "players", "artefacts"][self.index()]
+    }
+
+    /// Whether `collision` alone shows it: the level's groups. The players'
+    /// bodies and the artefact places are asked for by name.
+    fn of_level(self) -> bool {
+        !self.live()
+    }
+
+    /// Whether it moves or changes by itself: read again every frame.
+    fn live(self) -> bool {
+        matches!(self, Group::Players | Group::Artefacts)
     }
 
     /// Green, magenta and white: the same whichever of red and blue the
     /// vertex format puts first; red for an anomaly (LIKELY red: the
-    /// format's red is the low byte).
+    /// format's red is the low byte). A group of several colours: its first.
     fn color(self) -> LineColor {
-        [LineColor::opaque(0, 255, 0), LineColor::opaque(255, 0, 255), LineColor::opaque(255, 255, 255), ACTIVE_ZONE]
-            [self.index()]
+        [LineColor::opaque(0, 255, 0), LineColor::opaque(255, 0, 255), LineColor::opaque(255, 255, 255), ACTIVE_ZONE,
+         Body::Controller.color(), READY_PLACE][self.index()]
     }
 
     fn color_name(self) -> &'static str {
-        ["green", "magenta", "white", "red"][self.index()]
+        ["green", "magenta", "white", "red", "cyan + yellow", "yellow"][self.index()]
     }
 
     fn meets(self) -> &'static str {
         ["stops walkers only", "stops bullets and the camera only", "stops walkers, bullets and the camera",
-         "damage zones, dim red while off"][self.index()]
+         "damage zones, dim red while off", "movement capsules cyan, hit shapes yellow",
+         "artefact places: yellow with an artefact, orange while it appears, dim when empty"][self.index()]
     }
 }
 
-/// Whether `group` is drawn under the filter `only` (none: every group): a
-/// filter shows everything that stops what it names, so `walk` and `shot`
-/// show `solid` too.
-fn shows(only: Option<LevelGroup>, group: LevelGroup) -> bool {
+/// A player's body in the physics world, by its filter group
+/// (collision_world.md, section 3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Body {
+    /// The character controller's capsule (group 824h): the shape his
+    /// walking sweeps through the level.
+    Controller,
+    /// The hit model's shapes (group 40h, a compound that follows his
+    /// bones): what a bullet's ray meets.
+    Hit,
+}
+
+impl Body {
+    fn of(group: u16) -> Option<Body> {
+        match group {
+            0x824 => Some(Body::Controller),
+            0x40 => Some(Body::Hit),
+            _ => None,
+        }
+    }
+
+    /// Cyan and yellow.
+    fn color(self) -> LineColor {
+        match self {
+            Body::Controller => LineColor::opaque(0, 255, 255),
+            Body::Hit => LineColor::opaque(255, 255, 0),
+        }
+    }
+}
+
+/// An artefact place with an artefact a use takes, with one still
+/// appearing, and empty.
+const READY_PLACE: LineColor = LineColor::opaque(255, 255, 0);
+const APPEARING_PLACE: LineColor = LineColor::opaque(255, 128, 0);
+const EMPTY_PLACE: LineColor = LineColor::opaque(96, 96, 0);
+
+/// Whether `group` is drawn under the filter `only` (none: every group of
+/// the level): a filter shows everything that stops what it names, so `walk`
+/// and `shot` show `solid` too.
+fn shows(only: Option<Group>, group: Group) -> bool {
     match only {
-        None => true,
-        Some(LevelGroup::Anomaly) => group == LevelGroup::Anomaly,
-        Some(only) => only == group || group == LevelGroup::Solid,
+        None => group.of_level(),
+        Some(only @ (Group::Walk | Group::Shot)) => only == group || group == Group::Solid,
+        Some(only) => only == group,
     }
 }
 
@@ -193,9 +254,9 @@ const ACTIVE_ZONE: LineColor = LineColor::opaque(255, 0, 0);
 const OFF_ZONE: LineColor = LineColor::opaque(96, 0, 0);
 
 /// The level group of a static object of one; none for anything else.
-fn level_group(group: u16, motion: Motion) -> Option<LevelGroup> {
+fn level_group(group: u16, motion: Motion) -> Option<Group> {
     match motion {
-        Motion::Static => LevelGroup::of(group),
+        Motion::Static => Group::of(group),
         Motion::Moving => None,
     }
 }
@@ -210,13 +271,17 @@ enum Fill {
 /// What is shown: the groups (none: every group) and how.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Filter {
-    only: Option<LevelGroup>,
+    only: Option<Group>,
     fill: Fill,
 }
 
 impl Filter {
     const ALL: Filter = Filter { only: None, fill: Fill::Lines };
 
+    /// Whether what it shows moves or changes by itself: read every frame.
+    fn live(self) -> bool {
+        self.only.is_some_and(Group::live)
+    }
 }
 
 /// What the command was given.
@@ -273,9 +338,10 @@ fn place(pose: &Pose, [x, y, z]: [f32; 3]) -> [f32; 3] {
     [v.x, v.y, v.z]
 }
 
-/// How many objects of each level group the world holds.
+/// How many objects of each group the world holds (GROUPS' order; the
+/// players by their controllers).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-struct Census([u32; 4]);
+struct Census([u32; 6]);
 
 /// Where a read was made: the eye (the game's frame), the world and its
 /// damage zones' states.
@@ -438,8 +504,9 @@ impl Collision {
     }
 
     /// The read a match's camera at `at` makes: after a start or a filter's
-    /// change, or when the last read is stale; none while one is out, nor
-    /// where the match shown does not allow the view.
+    /// change, when the last read is stale, or every frame for what moves;
+    /// none while one is out, nor where the match shown does not allow the
+    /// view.
     fn next_read(&mut self, at: ReadAt) -> Option<Read> {
         if !self.shown.allows() {
             return None;
@@ -447,7 +514,7 @@ impl Collision {
         let (filter, after) = match self.view {
             View::Off | View::Reading { .. } => return None,
             View::Starting { filter } => (filter, Previous::Start),
-            View::On { filter, fit } if fit.at.stale(at) => (filter, Previous::Shown(fit)),
+            View::On { filter, fit } if filter.live() || fit.at.stale(at) => (filter, Previous::Shown(fit)),
             View::On { .. } => return None,
         };
         match core::mem::replace(&mut self.rooms, Rooms::Unmade) {
@@ -545,14 +612,20 @@ impl Level for LiveLevel<'_, '_> {
                 census.0[group.index()] += 1;
             }
         });
-        for_each_damage_zone(self.thread, |_| census.0[LevelGroup::Anomaly.index()] += 1);
+        self.world.for_each_object(|object| {
+            if Body::of(object.group) == Some(Body::Controller) {
+                census.0[Group::Players.index()] += 1;
+            }
+        });
+        for_each_damage_zone(self.thread, |_| census.0[Group::Anomaly.index()] += 1);
+        for_each_artefact_place(self.thread, |_| census.0[Group::Artefacts.index()] += 1);
         census
     }
 
     /// The damage zones first, so the room never drops them for the level.
     fn outline(&self, reach: f32, filter: Filter, lines: &mut LineBuffer) {
         let near = Near { eye: self.eye, reach, fill: filter.fill, triangles: self.triangles };
-        if shows(filter.only, LevelGroup::Anomaly) {
+        if shows(filter.only, Group::Anomaly) {
             for_each_damage_zone(self.thread, |zone| {
                 let color = match zone.state() {
                     ZoneState::Active => ACTIVE_ZONE,
@@ -561,8 +634,31 @@ impl Level for LiveLevel<'_, '_> {
                 zone.for_each_shape(|pose, shape| outline(shape, &pose, color, &near, lines));
             });
         }
+        if shows(filter.only, Group::Artefacts) {
+            for_each_artefact_place(self.thread, |place| {
+                let color = match place.state() {
+                    PlaceState::Ready => READY_PLACE,
+                    PlaceState::Appearing => APPEARING_PLACE,
+                    PlaceState::Empty => EMPTY_PLACE,
+                };
+                place.for_each_shape(|pose, shape| outline(shape, &pose, color, &near, lines));
+            });
+        }
         let [x, y, z] = self.eye;
         let (Some(eye), Some(distance)) = (WorldPoint::parse([x, y, -z]), Distance::parse(reach)) else { return };
+        if shows(filter.only, Group::Players) {
+            // A body the eye is in is not drawn (the camera's own player in
+            // the first person: its lines would be all around the eye).
+            self.world.for_each_object(|object| {
+                let Some(body) = Body::of(object.group) else { return };
+                if object.aabb.holds(eye) || !object.aabb.within(eye, distance) {
+                    return;
+                }
+                if let Some(shape) = object.shape() {
+                    outline(shape, &object.pose(), body.color(), &near, lines);
+                }
+            });
+        }
         self.world.for_each_object(|object| {
             let Some(group) = level_group(object.group, object.motion) else { return };
             if lines.is_full() || !shows(filter.only, group) || !object.aabb.within(eye, distance) {
@@ -820,7 +916,7 @@ pub fn on_viewed(ctx: &mut Context<'_>) -> Flow<NoExit> {
         let shown = GROUPS.into_iter().filter(|&group| shows(only, group));
         for group in core::iter::once(None).chain(shown.map(Some)) {
             let mut line = Line::new();
-            describe_census(census, group, &mut line);
+            describe_census(census, only, group, &mut line);
             tell(thread, &line);
         }
     }
@@ -863,11 +959,13 @@ fn tell(thread: &Thread, line: &Line) {
 }
 
 /// The options, after `collision` turns the view on and after a wrong argument.
-const HELP: [&str; 6] = [
+const HELP: [&str; 8] = [
     "  collision walk    - what stops walking (green + white)",
     "  collision shot    - what stops bullets and the camera (magenta + white)",
     "  collision solid   - what stops both (white)",
     "  collision anomaly - anomaly damage zones (red, dim when off)",
+    "  collision players - players' bodies: movement capsule (cyan), hit shapes (yellow)",
+    "  collision artefacts - artefact places (yellow with an artefact, dim when empty)",
     "  ... fill          - after any of these (or alone): surfaces filled, to find holes",
     "  collision         - again to turn off",
 ];
@@ -881,15 +979,17 @@ fn reply_lines(reply: Reply) -> impl Iterator<Item = (&'static str, &'static str
         }
         Reply::On(filter @ Filter { only: Some(group), .. }) => {
             let text = match group {
-                LevelGroup::Walk => "collision: on, walk (green + white)",
-                LevelGroup::Shot => "collision: on, shot (magenta + white)",
-                LevelGroup::Solid => "collision: on, solid (white)",
-                LevelGroup::Anomaly => "collision: on, anomaly (red, dim when off)",
+                Group::Walk => "collision: on, walk (green + white)",
+                Group::Shot => "collision: on, shot (magenta + white)",
+                Group::Solid => "collision: on, solid (white)",
+                Group::Anomaly => "collision: on, anomaly (red, dim when off)",
+                Group::Players => "collision: on, players (movement capsule cyan, hit shapes yellow)",
+                Group::Artefacts => "collision: on, artefacts (yellow with an artefact, orange appearing, dim empty)",
             };
             ((text, filled(filter)), &[])
         }
         Reply::Off => (("collision: off", ""), &[]),
-        Reply::Usage => (("collision: collision [walk | shot | solid | anomaly] [fill]", ""), &HELP),
+        Reply::Usage => (("collision: collision [walk | shot | solid | anomaly | players | artefacts] [fill]", ""), &HELP),
         Reply::NoRoom => (("collision: no room for its lines, still off", ""), &[]),
         Reply::Refused => (("collision: only in private rooms and replays", ""), &[]),
         Reply::HiddenHere => (("collision: only in private rooms and replays: nothing drawn in this match", ""), &[]),
@@ -897,12 +997,20 @@ fn reply_lines(reply: Reply) -> impl Iterator<Item = (&'static str, &'static str
     core::iter::once(first).chain(help.iter().map(|text| (*text, "")))
 }
 
-/// The census's head (`None`) or a group's line.
-fn describe_census(census: Census, group: Option<LevelGroup>, line: &mut Line) {
+/// The census's head for the filter `only` (`None` for `group`) or a group's line.
+fn describe_census(census: Census, only: Option<Group>, group: Option<Group>, line: &mut Line) {
     line.push("collision: ");
     let Some(group) = group else {
-        line.push("the level's static collision within ");
+        line.push(match only {
+            Some(Group::Players) => "players' bodies within ",
+            Some(Group::Artefacts) => "artefact places within ",
+            _ => "the level's static collision within ",
+        });
         line.number(RADII[0] as u32);
+        if only.is_some_and(Group::live) {
+            line.push(" m, read every frame:");
+            return;
+        }
         line.push(" m (less where that is over ");
         line.number(MOST as u32);
         line.push(" lines):");
@@ -933,11 +1041,11 @@ mod tests {
             self.census
         }
         fn outline(&self, reach: f32, filter: Filter, lines: &mut LineBuffer) {
-            if !shows(filter.only, LevelGroup::Walk) {
+            if !shows(filter.only, Group::Walk) {
                 return;
             }
             for i in 0..(self.lines)(reach) {
-                push(lines, [i as f32, 0.0, 1.0], [i as f32, 1.0, 2.0], LevelGroup::Walk.color());
+                push(lines, [i as f32, 0.0, 1.0], [i as f32, 1.0, 2.0], Group::Walk.color());
             }
         }
     }
@@ -976,14 +1084,14 @@ mod tests {
     }
 
     fn fake(lines: fn(f32) -> usize) -> Fake {
-        Fake { census: Census([541, 511, 105, 12]), lines }
+        Fake { census: Census([541, 511, 105, 12, 16, 9]), lines }
     }
 
     fn read(after: Previous, size: usize) -> Read {
         Read { filter: Filter::ALL, after, at: at(0.0, 1), lines: buffer(size) }
     }
 
-    fn filled(only: Option<LevelGroup>) -> Filter {
+    fn filled(only: Option<Group>) -> Filter {
         Filter { only, fill: Fill::Filled }
     }
 
@@ -1005,9 +1113,9 @@ mod tests {
 
     #[test]
     fn the_view_only_in_a_private_room_or_a_replay() {
-        let walk = Some(LevelGroup::Walk);
+        let walk = Some(Group::Walk);
         let lines = |only| Filter { only, fill: Fill::Lines };
-        let requests = [Request::Toggle, Request::Show(lines(walk)), Request::Show(lines(Some(LevelGroup::Anomaly))),
+        let requests = [Request::Toggle, Request::Show(lines(walk)), Request::Show(lines(Some(Group::Anomaly))),
                         Request::Show(filled(None)), Request::Show(filled(walk))];
         for request in requests {
             let mut s = state_in(Shown::Public);
@@ -1035,18 +1143,18 @@ mod tests {
         let level = fake(|_| 3);
         let mut s = state_in(Shown::PrivateRoom);
         s.command(Request::Show(filled(None)), rooms());
-        assert_eq!(frame(&mut s, at(0.0, 1), &level), (true, Some(Census([541, 511, 105, 12]))));
+        assert_eq!(frame(&mut s, at(0.0, 1), &level), (true, Some(Census([541, 511, 105, 12, 16, 9]))));
         assert_eq!(s.options_read(Shown::PrivateRoom), None, "another private match: as it was");
         assert!(matches!(s.view, View::On { .. }));
         assert_eq!(s.options_read(Shown::Public), Some(Reply::HiddenHere), "a public match: told once");
         assert_eq!(s.view, View::Starting { filter: filled(None) }, "the asked filter kept");
         assert_eq!((drawn(&s), frame(&mut s, at(0.0, 2), &level)), (0, (false, None)), "nothing drawn, no read");
         assert_eq!(s.options_read(Shown::Public), None, "the next public match: nothing to tell");
-        assert_eq!(s.command(Request::Show(lines_of(Some(LevelGroup::Shot))), None), Reply::Refused,
+        assert_eq!(s.command(Request::Show(lines_of(Some(Group::Shot))), None), Reply::Refused,
                    "another filter there: refused, nothing changed");
         assert_eq!(s.view, View::Starting { filter: filled(None) });
         assert_eq!(s.options_read(Shown::Replay), None, "a replay: back, nothing told");
-        assert_eq!(frame(&mut s, at(0.0, 3), &level), (true, Some(Census([541, 511, 105, 12]))), "read, its census");
+        assert_eq!(frame(&mut s, at(0.0, 3), &level), (true, Some(Census([541, 511, 105, 12, 16, 9]))), "read, its census");
         assert_eq!(drawn(&s), 3);
         assert_eq!(s.options_read(Shown::PrivateRoom), None, "a replay then a private match: on in both");
         assert!(matches!(s.view, View::On { .. }));
@@ -1063,7 +1171,7 @@ mod tests {
         assert_eq!(s.command(Request::Toggle, None), Reply::Off, "collision there: off");
     }
 
-    fn lines_of(only: Option<LevelGroup>) -> Filter {
+    fn lines_of(only: Option<Group>) -> Filter {
         Filter { only, fill: Fill::Lines }
     }
 
@@ -1072,13 +1180,15 @@ mod tests {
         let show = |only, fill| Request::Show(Filter { only, fill });
         assert_eq!(Request::parse(b""), Request::Toggle);
         assert_eq!(Request::parse(b"  "), Request::Toggle);
-        assert_eq!(Request::parse(b"walk"), show(Some(LevelGroup::Walk), Fill::Lines));
-        assert_eq!(Request::parse(b" shot "), show(Some(LevelGroup::Shot), Fill::Lines));
-        assert_eq!(Request::parse(b"SOLID"), show(Some(LevelGroup::Solid), Fill::Lines));
-        assert_eq!(Request::parse(b"anomaly"), show(Some(LevelGroup::Anomaly), Fill::Lines));
+        assert_eq!(Request::parse(b"walk"), show(Some(Group::Walk), Fill::Lines));
+        assert_eq!(Request::parse(b" shot "), show(Some(Group::Shot), Fill::Lines));
+        assert_eq!(Request::parse(b"SOLID"), show(Some(Group::Solid), Fill::Lines));
+        assert_eq!(Request::parse(b"anomaly"), show(Some(Group::Anomaly), Fill::Lines));
+        assert_eq!(Request::parse(b"players"), show(Some(Group::Players), Fill::Lines));
+        assert_eq!(Request::parse(b"Artefacts fill"), show(Some(Group::Artefacts), Fill::Filled));
         assert_eq!(Request::parse(b"fill"), show(None, Fill::Filled));
-        assert_eq!(Request::parse(b"walk  fill"), show(Some(LevelGroup::Walk), Fill::Filled));
-        assert_eq!(Request::parse(b"Shot FILL"), show(Some(LevelGroup::Shot), Fill::Filled));
+        assert_eq!(Request::parse(b"walk  fill"), show(Some(Group::Walk), Fill::Filled));
+        assert_eq!(Request::parse(b"Shot FILL"), show(Some(Group::Shot), Fill::Filled));
         for other in [&b"2"[..], b"0x8", b"a", b"walker", b"walk shot", b"all", b"fill walk", b"walk fill x"] {
             assert_eq!(Request::parse(other), Request::Unknown, "{other:?}");
         }
@@ -1093,12 +1203,12 @@ mod tests {
         assert_eq!(s.command(Request::Unknown, None), Reply::Usage);
         assert_eq!(s.view, View::Starting { filter: Filter::ALL });
         frame(&mut s, at(0.0, 1), &fake(|_| 3));
-        assert_eq!(s.command(Request::Show(lines(LevelGroup::Shot)), None), Reply::On(lines(LevelGroup::Shot)));
-        assert_eq!(s.view, View::Starting { filter: lines(LevelGroup::Shot) });
+        assert_eq!(s.command(Request::Show(lines(Group::Shot)), None), Reply::On(lines(Group::Shot)));
+        assert_eq!(s.view, View::Starting { filter: lines(Group::Shot) });
         frame(&mut s, at(0.0, 1), &fake(|_| 3));
-        let walk = lines(LevelGroup::Walk);
+        let walk = lines(Group::Walk);
         assert_eq!(s.command(Request::Show(walk), None), Reply::On(walk), "switched");
-        assert_eq!(s.command(Request::Show(lines(LevelGroup::Walk)), None), Reply::Off, "the shown name again: off");
+        assert_eq!(s.command(Request::Show(lines(Group::Walk)), None), Reply::Off, "the shown name again: off");
         assert_eq!((s.view, drawn(&s)), (View::Off, 0));
         assert_eq!(s.command(Request::Toggle, None), Reply::On(Filter::ALL), "the rooms kept");
         assert_eq!(s.command(Request::Toggle, None), Reply::Off);
@@ -1121,7 +1231,7 @@ mod tests {
         assert_eq!(frame(&mut s, at(0.0, 1), &level), (false, None), "off: no read");
         s.command(Request::Toggle, rooms());
         assert_eq!(drawn(&s), 0);
-        assert_eq!(frame(&mut s, at(0.0, 1), &level), (true, Some(Census([541, 511, 105, 12]))), "a start: its census");
+        assert_eq!(frame(&mut s, at(0.0, 1), &level), (true, Some(Census([541, 511, 105, 12, 16, 9]))), "a start: its census");
         assert_eq!(drawn(&s), 3);
         assert_eq!(frame(&mut s, at(0.4, 1), &level), (false, None), "0.4 m on: the same lines");
         assert_eq!(frame(&mut s, at(0.6, 1), &level), (true, None), "0.6 m on: read again, no census");
@@ -1130,10 +1240,14 @@ mod tests {
         let zone_off = ReadAt { zones: 2, ..at(0.6, 2) };
         assert_eq!(frame(&mut s, zone_off, &level), (true, None), "a damage zone went on or off");
         assert_eq!(frame(&mut s, zone_off, &level), (false, None));
-        s.command(Request::Show(Filter { only: Some(LevelGroup::Walk), fill: Fill::Lines }), None);
+        s.command(Request::Show(Filter { only: Some(Group::Walk), fill: Fill::Lines }), None);
         assert_eq!(drawn(&s), 0, "a filter's change: nothing until its read");
-        assert_eq!(frame(&mut s, at(0.6, 2), &level), (true, Some(Census([541, 511, 105, 12]))), "its census too");
+        assert_eq!(frame(&mut s, at(0.6, 2), &level), (true, Some(Census([541, 511, 105, 12, 16, 9]))), "its census too");
         assert_eq!(drawn(&s), 3, "drawn every frame until the next read");
+        s.command(Request::Show(Filter { only: Some(Group::Players), fill: Fill::Lines }), None);
+        assert!(frame(&mut s, at(0.6, 2), &level).1.is_some(), "what moves: a start's read, its census");
+        assert_eq!(frame(&mut s, at(0.6, 2), &level), (true, None), "then a read every frame, the eye still");
+        assert_eq!(frame(&mut s, at(0.6, 2), &level), (true, None));
     }
 
     #[test]
@@ -1149,7 +1263,7 @@ mod tests {
         s.command(Request::Toggle, None);
         assert_eq!(s.finish(out, start, census), None, "turned off and on meanwhile: dropped");
         assert_eq!(s.view, View::Starting { filter: Filter::ALL }, "the start still due, its census with it");
-        assert_eq!(frame(&mut s, at(5.0, 1), &fake(|_| 7)), (true, Some(Census([541, 511, 105, 12]))));
+        assert_eq!(frame(&mut s, at(5.0, 1), &fake(|_| 7)), (true, Some(Census([541, 511, 105, 12, 16, 9]))));
         assert_eq!(drawn(&s), 7);
     }
 
@@ -1181,7 +1295,7 @@ mod tests {
         assert_eq!(toward(eye, eye, 1.0), eye);
         assert_eq!(toward([0.005, 0.0, 0.0], eye, 1.0), eye, "nearer than the step: at the eye, not past it");
         let mut read = read(Previous::Start, 4);
-        push(&mut read.lines, [2.0, 1.0, -3.0], [4.0, 5.0, -6.0], LevelGroup::Solid.color());
+        push(&mut read.lines, [2.0, 1.0, -3.0], [4.0, 5.0, -6.0], Group::Solid.color());
         let v = read.lines.vertices()[0].at;
         assert_eq!(v, [2.0, 1.0, 3.0], "Bullet's frame in, the game's out (z negated)");
     }
@@ -1199,20 +1313,23 @@ mod tests {
     #[test]
     fn a_filter_shows_what_stops_it() {
         let shown = |only| GROUPS.into_iter().filter(|&g| shows(only, g)).collect::<Vec<_>>();
-        assert_eq!(shown(None), GROUPS);
-        assert_eq!(shown(Some(LevelGroup::Walk)), [LevelGroup::Walk, LevelGroup::Solid]);
-        assert_eq!(shown(Some(LevelGroup::Shot)), [LevelGroup::Shot, LevelGroup::Solid]);
-        assert_eq!(LevelGroup::of(0x81), None, "no filter group is an anomaly's");
-        assert_eq!(shown(Some(LevelGroup::Solid)), [LevelGroup::Solid]);
-        assert_eq!(shown(Some(LevelGroup::Anomaly)), [LevelGroup::Anomaly]);
+        assert_eq!(shown(None), [Group::Walk, Group::Shot, Group::Solid, Group::Anomaly], "the level's, nothing that moves");
+        assert_eq!(shown(Some(Group::Players)), [Group::Players]);
+        assert_eq!(shown(Some(Group::Artefacts)), [Group::Artefacts]);
+        assert_eq!((Body::of(0x824), Body::of(0x40), Body::of(0xA18)), (Some(Body::Controller), Some(Body::Hit), None));
+        assert_eq!(shown(Some(Group::Walk)), [Group::Walk, Group::Solid]);
+        assert_eq!(shown(Some(Group::Shot)), [Group::Shot, Group::Solid]);
+        assert_eq!(Group::of(0x81), None, "no filter group is an anomaly's");
+        assert_eq!(shown(Some(Group::Solid)), [Group::Solid]);
+        assert_eq!(shown(Some(Group::Anomaly)), [Group::Anomaly]);
     }
 
     #[test]
     fn only_static_level_groups() {
         for (group, motion, want) in [
-            (0x2, Motion::Static, Some(LevelGroup::Walk)),
-            (0x8, Motion::Static, Some(LevelGroup::Shot)),
-            (0xA, Motion::Static, Some(LevelGroup::Solid)),
+            (0x2, Motion::Static, Some(Group::Walk)),
+            (0x8, Motion::Static, Some(Group::Shot)),
+            (0xA, Motion::Static, Some(Group::Solid)),
             (0x40, Motion::Static, None),     // a living player's hit model
             (0x824, Motion::Moving, None),    // a character controller
             (0xA18, Motion::Moving, None),    // a battery
@@ -1271,17 +1388,17 @@ mod tests {
         let child = Pose::new(::ragdoll::math::Quat::IDENTITY, Vec3::new(1.0, 0.0, 0.0));
         assert!(close(place(&pose.then(child), [0.0; 3]), [10.0, 0.0, 4.0]));
         let mut lines = buffer(64);
-        primitive_lines(Shape::Box { half: [1.0, 1.0, 1.0] }, &pose, LevelGroup::Walk.color(), Fill::Lines, &mut lines);
+        primitive_lines(Shape::Box { half: [1.0, 1.0, 1.0] }, &pose, Group::Walk.color(), Fill::Lines, &mut lines);
         assert_eq!(lines.count(), 12);
         assert!(lines.vertices().iter().all(|v| [9.0f32, 11.0].iter().any(|x| (x - v.at[0]).abs() < 1e-5)
                                               && [-4.0f32, -6.0].iter().any(|z| (z - v.at[2]).abs() < 1e-5)),
                 "in the game's frame, z negated");
-        primitive_lines(Shape::Other(24), &pose, LevelGroup::Walk.color(), Fill::Filled, &mut lines);
+        primitive_lines(Shape::Other(24), &pose, Group::Walk.color(), Fill::Filled, &mut lines);
         assert_eq!(lines.count(), 12, "another shape type draws nothing");
-        let walk = LevelGroup::Walk.color();
+        let walk = Group::Walk.color();
         primitive_lines(Shape::Box { half: [1.0, 2.0, 3.0] }, &pose, walk, Fill::Filled, &mut lines);
         assert_eq!((lines.count(), lines.triangles()), (24, 12), "a filled box: its edges and its faces' 12 triangles");
-        primitive_lines(Shape::Sphere { radius: 1.0 }, &pose, LevelGroup::Walk.color(), Fill::Filled, &mut lines);
+        primitive_lines(Shape::Sphere { radius: 1.0 }, &pose, Group::Walk.color(), Fill::Filled, &mut lines);
         assert_eq!(lines.triangles(), 12, "a round primitive: its outline alone");
     }
 
@@ -1301,42 +1418,45 @@ mod tests {
         let mut all = vec!["collision: on, all (walk green, shot magenta, solid white, anomaly red)".to_string()];
         all.extend(HELP.map(String::from));
         assert_eq!(said(Reply::On(Filter::ALL)), all);
-        assert_eq!(HELP[4], "  ... fill          - after any of these (or alone): surfaces filled, to find holes");
+        assert_eq!(HELP[6], "  ... fill          - after any of these (or alone): surfaces filled, to find holes");
         assert_eq!(said(on(None, Fill::Filled))[0],
                    "collision: on, all (walk green, shot magenta, solid white, anomaly red), filled");
-        assert_eq!(said(on(Some(LevelGroup::Anomaly), Fill::Lines)), ["collision: on, anomaly (red, dim when off)"]);
-        assert_eq!(said(on(Some(LevelGroup::Walk), Fill::Lines)), ["collision: on, walk (green + white)"]);
-        assert_eq!(said(on(Some(LevelGroup::Walk), Fill::Filled)), ["collision: on, walk (green + white), filled"]);
-        assert_eq!(said(on(Some(LevelGroup::Shot), Fill::Lines)), ["collision: on, shot (magenta + white)"]);
-        assert_eq!(said(on(Some(LevelGroup::Solid), Fill::Lines)), ["collision: on, solid (white)"]);
+        assert_eq!(said(on(Some(Group::Anomaly), Fill::Lines)), ["collision: on, anomaly (red, dim when off)"]);
+        assert_eq!(said(on(Some(Group::Walk), Fill::Lines)), ["collision: on, walk (green + white)"]);
+        assert_eq!(said(on(Some(Group::Walk), Fill::Filled)), ["collision: on, walk (green + white), filled"]);
+        assert_eq!(said(on(Some(Group::Shot), Fill::Lines)), ["collision: on, shot (magenta + white)"]);
+        assert_eq!(said(on(Some(Group::Solid), Fill::Lines)), ["collision: on, solid (white)"]);
         assert_eq!(said(Reply::Off), ["collision: off"]);
-        assert_eq!(said(Reply::Usage)[0], "collision: collision [walk | shot | solid | anomaly] [fill]");
+        assert_eq!(said(Reply::Usage)[0], "collision: collision [walk | shot | solid | anomaly | players | artefacts] [fill]");
         assert_eq!(said(Reply::Usage)[1..], HELP);
         assert_eq!(said(Reply::NoRoom), ["collision: no room for its lines, still off"]);
         assert_eq!(said(Reply::Refused), ["collision: only in private rooms and replays"]);
         assert_eq!(said(Reply::HiddenHere), ["collision: only in private rooms and replays: nothing drawn in this match"]);
-        let census: Vec<_> = core::iter::once(None)
-            .chain(GROUPS.map(Some))
-            .map(|group| {
-                let mut line = Line::new();
-                describe_census(Census([541, 511, 105, 12]), group, &mut line);
-                line.text().to_string()
-            })
-            .collect();
+        let told = |only, group| {
+            let mut line = Line::new();
+            describe_census(Census([541, 511, 105, 12, 16, 9]), only, group, &mut line);
+            line.text().to_string()
+        };
+        let census: Vec<_> = core::iter::once(None).chain(GROUPS.map(Some)).map(|group| told(None, group)).collect();
         assert_eq!(census, [
             "collision: the level's static collision within 20 m (less where that is over 131072 lines):",
             "collision: walk (green) 541 in the world: stops walkers only",
             "collision: shot (magenta) 511 in the world: stops bullets and the camera only",
             "collision: solid (white) 105 in the world: stops walkers, bullets and the camera",
             "collision: anomaly (red) 12 in the world: damage zones, dim red while off",
+            "collision: players (cyan + yellow) 16 in the world: movement capsules cyan, hit shapes yellow",
+            "collision: artefacts (yellow) 9 in the world: artefact places: yellow with an artefact, orange while it \
+             appears, dim when empty",
         ]);
+        assert_eq!(told(Some(Group::Players), None), "collision: players' bodies within 20 m, read every frame:");
+        assert_eq!(told(Some(Group::Artefacts), None), "collision: artefact places within 20 m, read every frame:");
     }
 
     #[test]
     fn colours_packed_red_lowest() {
-        assert_eq!(LevelGroup::Walk.color().packed().to_le_bytes(), [0, 255, 0, 255]);
-        assert_eq!(LevelGroup::Shot.color().packed().to_le_bytes(), [255, 0, 255, 255]);
-        assert_eq!(LevelGroup::Solid.color().packed().to_le_bytes(), [255; 4]);
+        assert_eq!(Group::Walk.color().packed().to_le_bytes(), [0, 255, 0, 255]);
+        assert_eq!(Group::Shot.color().packed().to_le_bytes(), [255, 0, 255, 255]);
+        assert_eq!(Group::Solid.color().packed().to_le_bytes(), [255; 4]);
         assert_eq!(LineColor::opaque(255, 0, 0).packed(), u32::from_be_bytes([255, 0, 0, 255]),
                    "the stages' red: 0xFF0000FF");
     }
