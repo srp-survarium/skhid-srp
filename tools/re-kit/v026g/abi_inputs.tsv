@@ -7606,3 +7606,8 @@ va	name	location	role	basis
 0x003b23a0	vostok::animation::bone_matrices_computer::computed_local_bone_matrix	entry ESP+14h	the flag (low byte): the scales mixed and kept	observed
 0x0029e2c0	survarium::lobby_menu::fill_victory_screen_player	entry ESP+4	the lobby menu (EBX in the body: +690h its movie, +311Dh/+311Eh the player's pocket_slot_size/pocket_slots_count)	observed
 0x0029e2c0	survarium::lobby_menu::fill_victory_screen_player	entry ESP+8	the player's profile ([esp+39Ch] in the body; deserialize_static 0x1F1070's, kit n at +58h + n x 704h)	observed
+0x0031c930	survarium::artefact_container_core::set_artefact	EAX	the container: its artefact +4Ch becomes the argument (a reference taken, +0D0h; the one it held let go); the only caller is generic_anomaly_core::spawn_artefact 0x31B899	observed
+0x0031c930	survarium::artefact_container_core::set_artefact	entry ESP+4	the artefact, a reference the callee lets go (0 none)	observed
+0x0022ebb0	survarium::project_cooker_simple::on_anomalies_loaded	entry ESP+4	the project being made: each result's generic_anomaly_core (the resource less 10h, 0x22EC05) is pushed into its anomalies' vector +1D8h (0x22EC36), a reference held (+0E0h)	observed
+0x0022ebb0	survarium::project_cooker_simple::on_anomalies_loaded	entry ESP+8	the queries' result: +38h how many, the first resource at +12Ch, 2E0h a result	observed
+0x0031b4b0	survarium::generic_anomaly_core::activate	ECX	the anomaly: when it spawns artefacts (+124h) each container of +140h..+144h is put in the world (usable_object::insert 0x2F8300) and its +65h set; deactivate 0x31B530 takes them out and clears it	observed

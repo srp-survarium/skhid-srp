@@ -168,6 +168,12 @@ impl LineBuffer {
         &self.vertices[self.vertices.len() - self.filled..]
     }
 
+    /// The ends of the lines from the `first`th on moved by `line`.
+    pub fn move_lines_from(&mut self, first: usize, line: impl Fn([f32; 3]) -> [f32; 3]) {
+        let from = (2 * first).min(self.lines);
+        self.vertices[from..self.lines].iter_mut().for_each(|v| v.at = line(v.at));
+    }
+
     /// Each line's ends moved by `line`, each triangle's corners by `fill`.
     pub fn move_points(&mut self, line: impl Fn([f32; 3]) -> [f32; 3], fill: impl Fn([f32; 3]) -> [f32; 3]) {
         let (len, lines) = (self.vertices.len(), self.lines);
