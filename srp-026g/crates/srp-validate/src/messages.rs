@@ -481,8 +481,9 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
     // 154: the whole id, the options' byte its low byte), for the roster's
     // faces when one is not face 0 (the faces patch), for a Freeze Tag match
     // (patch 160), for the places' mode notices (patch 214), for a
-    // private room's match (patch 156: the collision view) and for the
-    // kits' quick keys (patch 256).
+    // private room's match (patch 156: the collision view), for the
+    // kits' quick keys (patch 256) and for a match that plays from its first
+    // entry (patch 310).
     // Keep this in sync with static_info::read_srp_block on the server.
     let mut wide = None;
     if !reader.is_done() {
@@ -502,9 +503,11 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
         // Battery's entry the notices' `{7, roster, 0 or 1 a place}`, and a private room's
         // match's `{8, 1, 1}` (patch 156's collision view; any mode), and
         // the quick keys' `{9, 9 x roster, three kits' orders a place}`
-        // (`quick_order::Order::of_nibbles` each, not every one the default).
+        // (`quick_order::Order::of_nibbles` each, not every one the default),
+        // and `{12, 1, 1}` of a match that plays from its first entry (patch
+        // 310: the time rule's countdown 0 s; any mode, any roster).
         let (mut mode, mut faces, mut notices, mut private) = (false, false, false, false);
-        let mut quick = false;
+        let (mut quick, mut at_once) = (false, false);
         // The mode's entry is one of a mode with a notice.
         let mut noticed = false;
         while !reader.is_done() {
@@ -552,6 +555,7 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
                         && !core::mem::replace(&mut faces, true)
                 }
                 [8, 1, 1, ..] => !core::mem::replace(&mut private, true),
+                [12, 1, 1, ..] => !core::mem::replace(&mut at_once, true),
                 [9, len, entry @ ..] if usize::from(*len) == QUICK_KEYS_PLACE * usize::from(roster) => {
                     entry.get(..usize::from(*len)).is_some_and(|entry| {
                         let order = |kit: &[u8]| {
@@ -569,7 +573,7 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
             let [_tag, len] = reader.array().map_err(short)?;
             reader.skip(usize::from(len)).map_err(short)?;
         }
-        if !mode && (own_sides || (wide.is_none() && !faces && !private && !quick)) {
+        if !mode && (own_sides || (wide.is_none() && !faces && !private && !quick && !at_once)) {
             return Err(trailing(&reader));
         }
     } else if own_sides {

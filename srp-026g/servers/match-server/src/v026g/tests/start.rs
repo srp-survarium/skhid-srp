@@ -181,7 +181,9 @@ fn a_room_match_everyone_left_before_its_countdown_is_called_off() {
 fn a_room_match_of_one_player_plays_1_v_0() {
     let mut bench = Bench::room(&[0], MAP_BATTERIES, Settings::default(), 1);
     bench.join(0);
-    assert!(bench.until(2_000, |b| b.game().rule_state() == state::COUNTDOWN));
+    // No countdown: a match made for one place plays from its entry.
+    assert!(bench.until(2_000, |b| b.game().rule_state() == state::IN_PROCESS));
+    assert_eq!(client_state(&bench, 0), state::IN_PROCESS);
     bench.run_long(25_000);
     assert_eq!(bench.game().rule_state(), state::IN_PROCESS);
     assert_eq!(client_state(&bench, 0), state::IN_PROCESS);

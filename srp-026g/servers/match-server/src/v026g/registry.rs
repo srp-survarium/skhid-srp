@@ -29,7 +29,7 @@ use survarium::v026g::match_msgs::players::Supplies;
 use survarium::v026g::match_msgs::snapshot::{PlayerStatistics, Standing, WeaponCounts};
 use survarium::v026g::match_msgs::static_info::score_weights as static_info_weights;
 use survarium::v026g::match_msgs::static_info::{
-    MatchOptions, MatchProfile, Privacy, SCORE_EVENTS, StaticInfo, StaticInfoError,
+    MatchOptions, MatchProfile, Privacy, SCORE_EVENTS, Start, StaticInfo, StaticInfoError,
 };
 
 /// Set in every [`static_id`], clear in every match id.
@@ -235,6 +235,13 @@ pub(crate) struct Formed {
     /// written into the options (entry 11), the kit and the ladder into every profile, a late
     /// joiner's too. Some exactly on a map of mode 20 ([`race_of`]).
     pub race: Option<arms_race::Race>,
+}
+
+impl Formed {
+    /// When its play begins: decided by the places it was made with, whoever joined later.
+    pub fn start(&self) -> Start {
+        Start::of_roster(self.initial_players)
+    }
 }
 
 /// The race of a match `played`: its ladder and its kit drawn from `seed` on an Arms Race map, of
@@ -625,7 +632,7 @@ impl MatchRegistry {
         let score_weights = setup
             .score_weights
             .unwrap_or_else(|| static_info_weights(map.mode.rules()));
-        let places = setup
+        let places: Vec<Place> = setup
             .players
             .iter()
             .map(|player| Place {
@@ -666,6 +673,7 @@ impl MatchRegistry {
             score_weights,
             privacy: privacy(setup.kind),
             ladder,
+            start: Start::of_roster(places.len()),
         };
         let info =
             StaticInfo::new(&options, Dictionary::shared()).map_err(CreateError::StaticInfo)?;
@@ -834,6 +842,7 @@ impl MatchRegistry {
                 score_weights: next.score_weights,
                 privacy: privacy(next.kind),
                 ladder: next.race.map(|race| *race.ladder()),
+                start: next.start(),
             },
             Dictionary::shared(),
         )
