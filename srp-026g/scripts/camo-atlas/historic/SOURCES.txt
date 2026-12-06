@@ -1,11 +1,14 @@
-The tiles of this folder are original drawings made by historic_art.py (2026-12-06) in the
-manner of ancient ornament from today's Ukraine and its neighbours, Upper Palaeolithic to early
-Slavic. The script reads no image or other file: every shape is a polygon, curve or periodic
-field written in it, and every colour is chosen there. Nothing was traced, downloaded or copied
-from a photograph, drawing or modern artwork; the styles were drawn from general knowledge of
-what the finds look like. The ornaments themselves (meanders, spirals, lozenges, animal style)
-are thousands of years old and in the public domain. No third-party art with a reuse licence is
-used either.
+The tile of this folder (historic/catalog.tsv: 3221 Korchak Clay) is an original drawing made
+by historic_art.py (2026-12-06) in the manner of early Slavic pottery. The script draws 27 more
+tiles in ancient styles from today's Ukraine and its neighbours, Upper Palaeolithic to early
+Slavic; they were shown to the owner on 2026-12-06 and are not items (yet): their notes are
+below too, for later picks. The script reads no image or other file: every shape is a polygon,
+curve or periodic field written in it, and every colour is chosen there. Nothing was traced,
+downloaded or copied from a photograph, drawing or modern artwork; the styles were drawn from
+general knowledge of what the finds look like. The ornaments themselves (meanders, spirals,
+lozenges, animal style) are thousands of years old and in the public domain. No third-party art
+is used. The script reproduces korchak-clay.webp byte for byte (checked 2026-12-06 with NumPy
+2.4.4, SciPy 1.17.1 and Pillow 13.0.0).
 
 Left out on purpose: swastika-like solar signs (kolovrat and its kin, whirling rosettes, rotating
 hooked crosses), even where they are historic: today they read as neo-Nazi symbols. Every motif
@@ -70,9 +73,10 @@ finger-fibulae     Finger fibulae of the Dnieper type (Penkovka culture, the Ant
 chernyakhiv-ware   Chernyakhiv culture, 3rd-5th c. (Goths, Slavs, Sarmatians and others): grey
                    wheel-made ware with burnished patterns (lattice, zigzags, strokes, loops)
                    between ridges. Grey on grey.
-korchak-clay       Prague-Korchak culture, early Slavs, 6th-7th c.: hand-made pots, mostly plain,
-                   mottled by open firing; some with rows of fingernail marks. Fire clouds and two
-                   double rows of nail marks.
+korchak-clay       Item 3221. Prague-Korchak culture, early Slavs, 6th-7th c.: hand-made
+                   pots, mostly plain, mottled by open firing; some with rows of fingernail marks.
+                   Fire clouds in four levels from black-brown to ochre, pale grit, and two double
+                   rows of fingernail marks pressed in.
 sown-field         The rhombus divided in four with a dot in each quarter ("sown field") of Slavic
                    folk embroidery, a sign held to have a Neolithic root. Archaic geometric form,
                    red and black on linen.

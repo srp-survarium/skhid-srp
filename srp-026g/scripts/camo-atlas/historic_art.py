@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
-"""Draw the historic ornament candidates (768 x 768 WebP): our own drawings of ancient styles.
+"""Draw the historic ornament tiles (768 x 768 WebP): our own drawings of ancient styles.
 
-python3 historic_art.py [--out DIR] [--only SLUG...]
+python3 historic_art.py [--out DIR] [--only SLUG...]   (default: historic/'s catalogued tiles)
 Pillow, NumPy and SciPy, and motifs_art.py beside this script for its pen and finish. No input
 files: every shape and colour comes from this file and its seeds. Each style is drawn from what
-the finds look like (see historic/SOURCES.txt), not traced from any picture.
+the finds look like (see historic/SOURCES.txt), not traced from any picture. Written 2026-12-06;
+with NumPy 2.4.4, SciPy 1.17.1 and Pillow 13.0.0 it reproduces the tiles byte for byte.
+
+TILES holds 28 drawings shown to the owner on 2026-12-06; only those in historic/catalog.tsv are
+items (Korchak Clay, 3221). The others stay here, unbuilt, for later picks (--only draws them).
 
 As in motifs_art.py, every tile is drawn at twice its size with wrapped copies, so it repeats
 with no seam. One tile is 12 cm of a gun (camo_scale 4.0), so the lines are kept bold (a stroke is
@@ -12,6 +16,7 @@ with no seam. One tile is 12 cm of a gun (camo_scale 4.0), so the lines are kept
 wood, metal) carry a low relief drawn in; painted ones are flat.
 """
 import argparse
+import csv
 import math
 import sys
 from pathlib import Path
@@ -1010,8 +1015,10 @@ def main():
     parser.add_argument('--only', nargs='*', choices=sorted(TILES))
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
+    with (Path(__file__).resolve().parent / 'historic' / 'catalog.tsv').open(encoding='utf-8') as stream:
+        built = {row['slug'] for row in csv.DictReader(stream, delimiter='\t')}
     for slug, (draw, seed) in TILES.items():
-        if args.only and slug not in args.only:
+        if slug not in (args.only or built):
             continue
         M.finish(draw(np.random.default_rng(seed)), seed).save(args.out / (slug + '.webp'), quality=95, method=6)
         print(slug, flush=True)
