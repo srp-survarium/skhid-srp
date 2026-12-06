@@ -4058,3 +4058,7 @@ va	status	ref_021d	name
 0x002d0550	inferred-high		survarium::game_world_core::clear [descriptive]
 0x002d57f0	inferred-high		survarium::pvp_match_core::unload [descriptive]
 0x0031c930	inferred-medium		survarium::artefact_container_core::set_artefact
+0x00296b30	inferred-high		survarium::player_logic_preview_state::initialize
+0x00296bf0	inferred-high		survarium::player_logic_preview_state::on_animation_interval_end
+0x00296c20	inferred-high		survarium::player_logic_preview_state::random_clip_index [descriptive]
+0x00296d00	inferred-high		survarium::player_logic_preview_state::selected_animations

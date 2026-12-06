@@ -286,6 +286,8 @@ pub mod item_roll;
 pub mod lobby_inventory;
 // patch 300: an armour piece put on in the lobby shows at once on the character already there
 pub mod lobby_dress;
+// patch 282: the lobby's idle goes on over a swap of the character's player when the new weapon has the clip
+pub mod lobby_idle;
 // patch 285: the performance readout: what limits the frame rate, on the match hud (Settings, "Performance readout")
 pub mod perf_readout;
 // patch 286: the launcher's "Measure performance": every match's seconds to a file, its summary to the server

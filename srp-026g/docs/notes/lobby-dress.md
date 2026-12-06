@@ -370,10 +370,38 @@ faster?" (a weapon put on built a whole player at the click; a kit switch with a
   state machine played another. Where the weapon stays (a kit with the weapon shown), the switch
   is a skin and the idle goes on.
 
+## The idle over a swap (patch 282)
+
+The owner, 2026-12-06: "why reset animation, most of them are the same, and maybe they can
+continue, also maybe for ones that cannot (some weapons have different ones), we can make a smooth
+transition"; "we actually had this a bit". What we had: the lobby's own idle changes clips with a
+0.3 s blend (player_logic_preview_state::selected_animations 0x296D00; the content edit
+`lobby-idles-1`, 2026-10-23), and an earlier, unmerged patch 282 carried the clip over a
+rebuild when the new weapon had it. This is that patch, on patch 300's swaps.
+
+- **What a player plays.** Its tree mixes the body's clip (the weapon's preview list, e.g.
+  `weapons/ak/player/stand/3rd_view/on_site/idle_wpn_loby_6`) and the held item's
+  (`weapons/hk_mp7/item/stand/3rd_view/idle`), each posing its own object (a node's +5Dh: 0 the
+  player). The body's is the idle.
+- **The lists.** By file: the AK family (rifles, SMGs, shotguns: `weapons/ak/...` nine files, of
+  which the PPSh's `idle_wpn_loby_6` is a copy in its own folder), the TT-33's four
+  (`weapons/tt33/...`), the PKP's two. A kit switch or a weapon change inside one family keeps
+  the file.
+- **The carry.** on_player_ready before the shown player goes: the body's clip, its interval and
+  the time into it. The new player's first pick (in its spawn or first tick) is that clip when
+  its list has the same file, and its lexeme starts in that interval at that time. The new
+  player's tree is empty then, so the lexeme has its full weight at once: no blend is needed, the
+  pose goes on.
+- **Measured** (headless bench, 2026-12-06, `SKHID_LOBBY_TIMING=on`): six swaps of a run (three
+  kit switches, three first weapons dragged). Mosin to PPSh: "the clip playing goes on, 14.317 s
+  into its interval" (`ak/.../idle_wpn_loby_1`); the TT-33 to or from an AK-family weapon: the
+  new weapon has not the clip and picks as the game does.
+
 ## Not built
 
-- **The idle's time over a weapon change.** A whole new player starts its idle from nothing, as
-  it always did. Read in the code, not tried: the engine can hand a mixing tree from one
+- **The idle's time over a weapon change.** Within a weapon family: patch 282 (above). Between
+  families, a whole new player starts its idle from nothing. Read in the code, not tried: the
+  engine can hand a mixing tree from one
   animation player to another with a time shift. animation_player::serialize_state (0x395A90)
   clones the tree (clone_tree 0x392420) with its times moved to a base of 1 000 000 000 ms less
   the tree's own time (+2Ch); deserialize_state (0x395B50) clones such a tree into the player's

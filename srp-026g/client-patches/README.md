@@ -8583,6 +8583,28 @@ design `../docs/notes/lobby-view.md`):
 
 Nothing a match computes. Check: `check_lobby_dress_026g.py` (`lobby-dress`), the crate's tests
 (`patches-crate`).
+
+## The lobby's idle goes on over a swap (patch 282)
+
+A weapon change or a kit switch shows another player of the lobby's own character (patch 300: one
+made ahead or at the click), and the stock new player starts its idle with a random clip from its
+start. The lobby's idle is the held weapon's preview list (player_logic_preview_state::
+selected_animations 0x296D00: a random clip, each blended in over 0.3 s), and most weapons share
+one list (the AK family's files). `lobby_idle.rs` (`../docs/notes/lobby-dress.md`, "The idle over
+a swap"):
+
+- `lobby_idle.replacing` (0x284F2A, on_player_ready before it takes the shown player out): the
+  clip the shown player plays, of its tree's animations that pose the player itself (a node's
+  +5Dh 0; the held item's clip plays beside it), the strongest: its file (a hash of the resource's
+  name), the interval it plays (state +5Ch) and the time into it (+64h).
+- `lobby_idle.installed` (0x28504E, the new player in the character's +D2B8h, before its spawn).
+- `lobby_idle.pick` (0x296D1E, the pick's index in EAX): the new player's first pick is that clip
+  when its weapon's list has the same file.
+- `lobby_idle.start` (0x296E29, animation_lexeme_init's parameters in EDI): the lexeme starts in
+  that interval at that time (+3Ch, +40h, read by binary_tree_animation_node 0x394BB0).
+
+A weapon whose list has not that file picks as the game does. `SKHID_LOBBY_TIMING=on` says each
+case in the patches' log, with the clips' names. Nothing a match computes.
 ## The particles' turbulence in Rust (patch 297, unreleased)
 
 particle_emitter_instance::tick 0x35EEB0 calls every visible action's update (vtable slot 4) for each
