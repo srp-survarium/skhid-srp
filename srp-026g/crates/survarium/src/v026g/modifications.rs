@@ -639,9 +639,9 @@ pub fn upgrade_slots(host_dict_id: u16, upgrade_dict_id: u16) -> &'static [u8] {
 /// `*_camo`) into [`CAMO_SLOT`] of an item with `camo_available`
 /// ([`WEAPON_CAMO_SLOT`] of a weapon, [`camo_slot`]), a decal (category 26,
 /// `*_decl`) into the [`DECAL_SLOTS`] of one with `decal_available`. Empty:
-/// it does not go on. `items_compatibility` pairs no cosmetic with
-/// anything, so any camouflage goes on any such item [as far as the data
-/// says].
+/// it does not go on. [srp] A camouflage `items_compatibility` pairs with
+/// weapons is theirs alone ([`OwnCamouflages`](super::dictionary::OwnCamouflages));
+/// any other goes on any such item.
 ///
 /// An upgrade's record holds the upgrade item's own dict id, so these are
 /// also the slots a record of that dict id may be in.
@@ -665,6 +665,9 @@ pub fn upgrade_slots_with(
         return &[];
     };
     if upgrade.modification == 0 {
+        return &[];
+    }
+    if !Dictionary::shared().own_camouflages.goes_on(upgrade_dict_id, host_dict_id) {
         return &[];
     }
     let host_kind = item_params(host_dict_id).map_or("", |params| params.kind);
