@@ -4862,12 +4862,13 @@ Deathmatch on Rudnya in a private room, the same spawn each match):
 | | a match ended while aiming | the next match of that run |
 |---|---|---|
 | a build with the two lines and no fix | `a weapon hidden while aimed` (its body would be left), then `a weapon freed with its body still in the scene`: when the match's 15 minutes ran out (once), and when its connection was lost (three times) | the gun's body hangs where the player aimed from, drawn over the walls |
-| the build | `a weapon hidden while aimed: put back to idle first`; no `freed with` line: when the connection was lost, and when the 15 minutes ran out | nothing hangs there |
+| the build | `a weapon hidden while aimed: put back to idle first`; no `freed with` line: when the connection was lost (once) | nothing hangs there |
 
 A death by the suicide key and its respawn, a pocket item used and a switch to the second weapon,
-each while aiming, hide no weapon with its aim drawn (no line). Not played: a carried artefact
-(patch 78's handler runs first on the same site), a resync while aiming, a full-screen scope, a
-match with other players.
+each while aiming, hide no weapon with its aim drawn (no line). Not played: the build at a match
+whose time runs out (the same call as a lost connection's, from on_finish_match's other caller),
+a carried artefact (patch 78's handler runs first on the same site), a resync while aiming, a
+full-screen scope, a match with other players.
 
 ## Shots stay audible under heavy fire (patch 96, unreleased)
 
