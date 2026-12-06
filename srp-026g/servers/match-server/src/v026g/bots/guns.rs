@@ -1873,10 +1873,10 @@ mod tests {
         assert!((kicked.recoil_scale - 0.92).abs() < 1e-6 && ak.recoil_scale == 1.0);
         assert_eq!(Gun { recoil_scale: 1.0, ..*kicked }, *ak);
         assert!(!kicked.is_modded(), "the kick's factor alone is no reload mod");
-        // Gloves with +20 % chambering speed (1474): the bolt takes chamber_a_round_time / 1.2, nothing else changes.
+        // Gloves with +10 % chambering speed (1474): the bolt takes chamber_a_round_time / 1.1, nothing else changes.
         let mosin = gun("mosin_nagant").unwrap();
-        let quick = gun_with("mosin_nagant", &[], Factors { chamber_speed: 0.2, ..none }).unwrap();
-        assert_eq!(quick.chamber_ms, (mosin.chamber_ms as f32 / 1.2).round() as u32);
+        let quick = gun_with("mosin_nagant", &[], Factors { chamber_speed: 0.1, ..none }).unwrap();
+        assert_eq!(quick.chamber_ms, (mosin.chamber_ms as f32 / 1.1).round() as u32);
         assert_eq!(Gun { chamber_ms: mosin.chamber_ms, ..*quick }, *mosin);
         // Inert types leave every field.
         for inert in [2074, 2084] {

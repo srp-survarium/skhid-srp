@@ -70,14 +70,14 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
 | Boots | Quiet steps (50) | 1412-1414 | 10, 12.5, 15 % | srp's `srp_quiet_steps` (patch 229) | 184 `st_srp_quiet_steps` |
 | Vest, backpack | Back armour (52) | 1431, 1433, 1434 | +1, +2, +3 (x100) | `hit_params/back/hit_types/ranged/armor` (no exe change) | 186 `st_srp_back_armor` |
 | Backpacks | Ammo crate refill time (54) | 1452-1454 | -15, -20, -25 % | srp's `srp_crate_refill_time` (patch 229) | 188 `st_srp_crate_refill_time` |
-| Gloves | Chambering speed (53) | 1472-1474 | +10, +15, +20 % | 21 `chamber_a_round` (no exe change) | 191 `st_srp_chamber_speed` |
+| Gloves | Chambering speed (53) | 1472-1474 | +8, +9, +10 % | 21 `chamber_a_round` (no exe change) | 191 `st_srp_chamber_speed` |
 
 - **Chambering speed on gloves** (the owner, 2026-12-06: "Chambering time reduction gloves!"):
   `gloves-chambering-1.json`, every pair of `armor.tsv`'s 35 gloves (masks to 53 characters). The
   game's own modifier 21 (skill 103's), which the chamber state already reads: its clip plays at
   length / `chamber_a_round_time` x max(0, 1 + S21) (0x30E55B) and the next shot waits for its end,
-  so a bolt or pump weapon's chambering takes `chamber_a_round_time` / (1 + S): -9.1, -13.0,
-  -16.7 % at the three strengths (the Mosin's 1.8 s: 1.636, 1.565, 1.5 s). The card says the
+  so a bolt or pump weapon's chambering takes `chamber_a_round_time` / (1 + S): -7.4, -8.3,
+  -9.1 % at the three strengths (the Mosin's 1.8 s: 1.667, 1.651, 1.636 s). The card says the
   speed, as the gloves' reload speed does (property 191 like 114; the line is S itself, so
   `modifications.tsv`'s one ratio of text to value holds and the Alt card's chambering reads it,
   `PlayerModifier.BY_ARMOUR_PROPERTY`); the stock chambering icon 37 (the weapons' chambering
