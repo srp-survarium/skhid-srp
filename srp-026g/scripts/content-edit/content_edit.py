@@ -1472,7 +1472,7 @@ STATS = {
             'sway': default_modification(121),
             'regen_delay': default_modification(129),
             # srp's own modifier srp_artefact_restore (exe patch 229; artefact-restore-1.json): the share
-            # of full power its holder's worn artefacts get back per 20 s (exe patch 109), the Pilgrim container's
+            # of full power its holder's worn artefacts get back per 15 s (exe patch 109), the Pilgrim container's
             'artefact_restore': default_modification(146),
         },
         # a bonus cell of a piece with no built-in list makes its default_modifications (Renaissance

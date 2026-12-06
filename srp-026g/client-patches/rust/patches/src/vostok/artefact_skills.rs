@@ -929,7 +929,7 @@ pub fn restore(ctx: &Context<'_>) {
     if resting.all(|copy| wear(copy.at) == ArtefactWear::FRESH) {
         return;
     }
-    let Some(restoration) = Restoration::per_20_s(super::srp_modifiers::of(ctx.thread(), player, SrpModifier::ArtefactRestore))
+    let Some(restoration) = Restoration::per_15_s(super::srp_modifiers::of(ctx.thread(), player, SrpModifier::ArtefactRestore))
     else {
         return;
     };
