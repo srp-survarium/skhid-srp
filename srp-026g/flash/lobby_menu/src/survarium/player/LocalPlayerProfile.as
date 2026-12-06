@@ -1289,6 +1289,7 @@ package survarium.player
          if(this.btnShowAmmo.selected)
          {
             ExternalInterface.call("sound_play",UiSound.MENU_SLIDE_OUT);
+            this._ammo_share.shown = true;
             this.btnShowAmmo.label = LocalizationData.getName("hide_ammo");
             if(this._tween)
             {
@@ -1314,6 +1315,7 @@ package survarium.player
             {
                this._ammo_share.setAmmo();
             }
+            this._ammo_share.shown = false;
             _tween = new Tween(250,this.ammoContainer,{shift:-575},{ease:Strong.easeOut});
          }
       }
