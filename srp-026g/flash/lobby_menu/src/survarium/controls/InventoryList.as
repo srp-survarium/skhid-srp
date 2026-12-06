@@ -1958,7 +1958,7 @@ package survarium.controls
       // pointer, then the tiles in view, then the list shown, in its order; `srp_near_items` with
       // a slot and an item's id for each, at most NEAR of them. Owned pieces only (a bought one
       // has no id for the exe until its answer). Told when it differs from what was told last.
-      private static const NEAR:int = 48;
+      private static const NEAR:int = 256;
 
       private function tellNear(pointed:ItemData = null) : void
       {

@@ -376,3 +376,79 @@ unsafe fn walk(node: Option<raw::TexturePoolNode>, depth: u32, pool: &mut impl F
         walk(node.right(), depth + 1, pool);
     }
 }
+
+/// A pool of the table, by its address: compared, and turned back into the pool only by
+/// [`Batch::pop_free`], which finds it in the map first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PoolRef(usize);
+
+impl NoSlot {
+    /// The pool of the texture's key at `level`, by its address.
+    pub fn pool_ref(&self, level: Level) -> Option<PoolRef> {
+        self.find(level).map(|pool| PoolRef(pool.address() as usize))
+    }
+}
+
+/// The pools at `streaming.batch`: process_streaming before it gives the batch's requests their
+/// slots (no slot is promised then: the reserved bytes are cleared next, 0x3D3510), on the render
+/// thread that owns them.
+pub struct Batch {
+    pools: raw::TexturePoolMap,
+}
+
+impl Batch {
+    pub fn at_site(ctx: &Context<'_>) -> Option<Batch> {
+        // SAFETY: the site's ECX, the resource manager's pools (0x15413D), alive for the game.
+        unsafe { raw::site::streaming_batch::pools(ctx) }.map(|pools| Batch { pools })
+    }
+
+    /// The last slot of `pool` goes, when it holds no texture and is promised to no request: its
+    /// texture and its two views released as the pool's own clear releases them (0x3D31D1..
+    /// 0x3D3204, each its vtable+8), and the slots' end one slot back. A texture's release finds
+    /// its slot by the slot's texture (0x3D3570) and the take scans the pool (0x3D3240): nothing
+    /// holds a slot's place. False, and nothing done, when the last slot is taken or the pool is
+    /// not one of the map's.
+    pub fn pop_free(&self, pool: PoolRef) -> bool {
+        // SAFETY: the map's root and nodes, the render thread's (module doc).
+        let Some(pool) = (unsafe { node_of(self.pools.root(), pool, 0) }) else { return false };
+        // SAFETY: a live pool of the map, on its render thread: its slot vector [begin, end) in its
+        // own room; the last slot's three COM references are the slot's own (add_texture's).
+        unsafe {
+            let (Some(first), Some(end)) = (pool.slots(), pool.slots_end()) else { return false };
+            let count = end.index_from(first).expect("a texture pool's slots");
+            if count == 0 {
+                return false;
+            }
+            let last = first.at(count - 1);
+            if read(last.occupied()) != 0 || read(last.reserved()) != 0 {
+                return false;
+            }
+            for resource in [last.resource(), last.view(), last.view2()].into_iter().flatten() {
+                raw::engine_d3d_resource_release(Some(resource));
+            }
+            last.set_resource(None);
+            last.set_view(None);
+            last.set_view2(None);
+            pool.set_slots_end(Some(last));
+        }
+        true
+    }
+}
+
+/// The pool `pool` names, if it is one of the map's under `node`.
+///
+/// # Safety
+/// `node` is a live node of the pools' map, or none.
+unsafe fn node_of(node: Option<raw::TexturePoolNode>, pool: PoolRef, depth: u32) -> Option<raw::TexturePool> {
+    let node = node?;
+    if depth >= 64 {
+        return None;
+    }
+    // SAFETY: the caller's.
+    unsafe {
+        if let Some(found) = node.pool().filter(|found| found.address() as usize == pool.0) {
+            return Some(found);
+        }
+        node_of(node.left(), pool, depth + 1).or_else(|| node_of(node.right(), pool, depth + 1))
+    }
+}

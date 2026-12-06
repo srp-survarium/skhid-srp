@@ -77,6 +77,7 @@ def u32(cpu, address):
 class Lobby:
     def __init__(self, data):
         cpu = self.cpu = image(data)
+        cpu.mem_map(STACK - 0x100000, 0x100000, UC_PROT_ALL)      # a game thread's stack is 1 MiB (the PE's reserve)
         for at, size in ((MENU, 0x10000), (CHAR, 0x10000), (GAME, 0x10000), (RENDERER, 0x201000),
                          (PLAYERS, 0x100000), (MODELS, 0x20000), (RESULTS, 0x10000), (STUBS, 0x1000),
                          (TREE, 0x1000), (INVENTORIES, 0x10000), (GEAR, 0x200000), (HEAP, 0x400000),

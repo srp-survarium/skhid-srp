@@ -39,12 +39,12 @@ pub const ARMOUR: usize = 7;
 const ITEMS: usize = 69;
 const EMPTY: u16 = 0xFFFF;
 /// The looks whose skins are kept at most.
-pub const KEEP: usize = 32;
+pub const KEEP: usize = 320;
 /// The players made ahead that are kept at most ([`MadePlayer::keep`]): the account's other kits
 /// and the first weapons near.
-pub const PLAYERS: usize = 8;
+pub const PLAYERS: usize = 20;
 /// The pieces the player is near that are remembered at most ([`near`]).
-pub const NEAR: usize = 48;
+pub const NEAR: usize = 256;
 
 /// A profile's kit (0..2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -141,20 +141,22 @@ pub struct Near {
 /// (under the pointer first, then the list shown), the nearest first. Pairs past [`NEAR`], other
 /// slots and items the account has no record of are left out. None: not such a call (an odd
 /// count, a slot that is none).
-pub fn near(call: &LobbyCall<'_>) -> Option<[Option<Near>; NEAR]> {
+/// Read into `near` in place (the list is too large to be handed about: NEAR pieces of about
+/// 100 bytes): what was there goes. False, and `near` as it was, when the call is not such a call.
+pub fn near_into(call: &LobbyCall<'_>, near: &mut [Option<Near>; NEAR]) -> bool {
     let count = call.argument_count();
     if !count.is_multiple_of(2) {
-        return None;
+        return false;
     }
-    let menu = call.menu()?;
-    let mut near = [None; NEAR];
+    let Some(menu) = call.menu() else { return false };
+    // the slots first: a call with a slot that is none changes nothing
+    if (0..count / 2).any(|pair| call.uint_argument(2 * pair).is_none_or(|slot| slot as usize >= SLOTS)) {
+        return false;
+    }
+    *near = [None; NEAR];
     let mut rooms = near.iter_mut();
     for pair in 0..count / 2 {
-        let slot = call.uint_argument(2 * pair)?;
-        let id = call.uint_argument(1 + 2 * pair)?;
-        if slot as usize >= SLOTS {
-            return None;
-        }
+        let (Some(slot), Some(id)) = (call.uint_argument(2 * pair), call.uint_argument(1 + 2 * pair)) else { continue };
         let Some(place) = DRAWN.iter().take(ARMOUR + 1).position(|&drawn| u32::from(drawn) == slot) else { continue };
         // SAFETY: the menu of this call, on its thread: its account profile and a record of it.
         let worn = unsafe { menu.account_profile().and_then(|account| record_of(account, id)).and_then(|record| worn_of(record)) };
@@ -164,7 +166,7 @@ pub fn near(call: &LobbyCall<'_>) -> Option<[Option<Near>; NEAR]> {
             None => break,
         }
     }
-    Some(near)
+    true
 }
 
 /// `view` with each item as the account has it now (None: an item without a record, or without
@@ -534,7 +536,8 @@ fn textures_room(thread: &Thread) -> bool {
         let large = crate::texture_pool::slot_bytes(pool.level, pool.format).is_some_and(|bytes| bytes >= LARGE_SLOT);
         room &= !large || pool.slots.saturating_sub(pool.occupied) >= SLOTS_SPARE.min(pool.slots / 2);
     });
-    room
+    // full pools: the lobby may make slots of its own while its budget lasts
+    room || crate::texture_pool::lobby_room()
 }
 
 /// Every surface of `model` is drawn in `views`.
@@ -620,17 +623,21 @@ impl Character<'_> {
         Ok(())
     }
 
-    /// One kept skin that was never drawn is parked, while the streamed textures' large pools
+    /// One kept skin that was never drawn is parked, the nearest first (`nearest`: kept places in
+    /// the order of the pieces near), while the streamed textures' large pools
     /// have room for a look's ([`textures_room`]): put in the lobby's scene at the shown player's
     /// place with every surface hidden from every view, its transform scaled by `sharp`, so that
     /// the scene's streaming gives its textures the size the shown player's would have (or a part
     /// of it) before it is worn. Nothing is drawn of it and no skeleton is given it. Without room
     /// it waits as it is: worn, it is drawn at once and its textures come after, as a look not
     /// made ahead. False: no such skin, no room, or no player to park it by.
-    pub fn park_fresh(&self, sharp: Sharp) -> bool {
+    pub fn park_fresh(&self, sharp: Sharp, nearest: &[Option<usize>]) -> bool {
         let thread = self.thread;
         let mut kept = KEPT.get(thread);
-        let Some(skin) = kept.iter_mut().flatten().find(|skin| matches!(skin.waits, Waits::Fresh)) else { return false };
+        let fresh = |place: usize| kept.get(place).copied().flatten().is_some_and(|skin| matches!(skin.waits, Waits::Fresh));
+        let first = nearest.iter().flatten().copied().find(|&place| fresh(place));
+        let Some(place) = first.or_else(|| (0..KEEP).find(|&place| fresh(place))) else { return false };
+        let Some(skin) = kept.get_mut(place).and_then(Option::as_mut) else { return false };
         if !textures_room(thread) {
             return false;
         }
@@ -1217,6 +1224,19 @@ const HURRY_SECONDS: u64 = 3;
 fn hurry(thread: &Thread) {
     let until = super::clock::counter(thread).wrapping_add(HURRY_SECONDS * super::clock::frequency(thread));
     HURRY_UNTIL.store(until.max(1), Ordering::Release);
+    // and both threads woken now: one asleep in a 300 ms wait begun before the cook would sleep it
+    // out (they are woken by a query of theirs that ends, not by one queued for them)
+    for event in [raw::image::COOKER_EVENT, raw::image::RESOURCES_EVENT] {
+        // SAFETY: the engine's event object at its fixed place (the image's), whose first word is
+        // its handle (on_query_finished passes it to SetEvent, 0xF8941); SetEvent on it as the
+        // engine's own call does, from any thread.
+        unsafe {
+            let handle = core::ptr::read_volatile(event as usize as *const u32);
+            if handle != 0 {
+                raw::engine_set_event(handle);
+            }
+        }
+    }
 }
 
 /// At `lobby_dress.timed_wait`: the cooker thread's or the resources thread's wait for its
