@@ -2871,6 +2871,23 @@ va	status	ref_021d	name
 0x001611e0	reviewed		stlp_std::sort<stlp_std::pair<float, vostok::render::grass_patch *> *>
 0x00161460	reviewed		stlp_std::priv::__introsort_loop<stlp_std::pair<float, vostok::render::grass_patch *> *>
 0x0029e2c0	observed		survarium::lobby_menu::fill_victory_screen_player
+0x002f4400	reviewed		survarium::respawn_point_core::respawn_point_core [descriptive]
+0x002f4500	reviewed		survarium::respawn_point_core::~respawn_point_core [descriptive]
+0x002f4760	reviewed		survarium::respawn_point_core::on_inserted [descriptive]
+0x002f8720	reviewed		survarium::simple_game_project::on_inserted
+0x0022b610	reviewed		survarium::simple_game_project::add_server_object [descriptive]
+0x002d5860	reviewed		survarium::pvp_match_core::insert_into_project [descriptive]
+0x002d57f0	reviewed		survarium::pvp_match_core::unload [descriptive]
+0x00317040	reviewed		survarium::player_respawn_rule_base::add_points_to_project [descriptive]
+0x00317120	reviewed		survarium::player_respawn_rule_base::insert_zones [descriptive]
+0x00317180	reviewed		survarium::player_respawn_rule_base::remove_zones [descriptive]
+0x002c6910	reviewed		survarium::player_respawn_rule_core::create [descriptive]
+0x002c6ba0	reviewed		survarium::player_respawn_rule_core::destroy [descriptive]
+0x00206450	reviewed		survarium::client_player_respawn_rule::create [descriptive]
+0x00313ea0	reviewed	0x001fbc14	survarium::gather_victory_items_rule::resolve_links
+0x003147a0	reviewed		survarium::vi_spawn_rule_core::vi_spawn_rule_core [descriptive]
+0x00206380	reviewed		survarium::vi_spawn_rule_cook::create_client_rule [descriptive]
+0x002668a0	reviewed		survarium::gather_victory_items_rule_core::release_containers [descriptive]
 0x00317da0	observed		survarium::timelimit_rule_core::timelimit_rule_core
 0x00317ee0	observed		survarium::timelimit_rule_core::on_match_ready
 0x003b9230	reviewed		vostok::input::platform::keyboard::translate_text's keypad move (with NumLock on, a keypad digit's DirectInput code becomes the digit row key's; no 0.21d counterpart)
