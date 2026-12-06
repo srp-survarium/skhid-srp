@@ -1169,8 +1169,9 @@ impl WalkGrid {
         }
         let yaw = crate::motion::yaw_of(heading);
         // Each distinct rest settled once on a thread: keyed by the world, the take-off, the rest point and the yaw, bit for bit
-        // (the same answer as settling again; the settings are the world's build's). A hit asks the settling's queries again as
-        // their box (`query_bound::replay`), so a memo job that takes a kept rest is marked out of its box as one that settles it.
+        // (the same answer as settling again; `s` is not in the key: a world is built and scanned with one settings set, its
+        // build's). A hit asks the settling's queries again as their box (`query_bound::replay`), so a memo job that takes a kept
+        // rest is marked out of its box as one that settles it.
         let bits = |v: Vec3| [v.x.to_bits(), v.y.to_bits(), v.z.to_bits()];
         let key = (world.id(), bits(takeoff), bits(rest), yaw.to_bits());
         if let Some((on, covered)) = REST_CACHE.with(|c| c.borrow().get(&key).copied()) {
@@ -3211,5 +3212,10 @@ mod tests {
         assert!(!taken, "the second job takes the kept rest");
         assert!(taken_out.is_some(), "a job that takes the kept rest is marked as the one that settled it");
         assert_eq!(within(wide, rest).1, None, "the wide box holds the settling, kept or not");
+        // A kept rest taken while another kept answer is worked out (`query_bound::recorded`) gives that answer its box too.
+        let kept_box = REST_CACHE.with(|c| c.borrow().values().next().and_then(|kept| kept.1));
+        assert!(kept_box.is_some(), "the kept rest holds its settling's box");
+        let (_, outer) = crate::controller::query_bound::recorded(world.id(), rest);
+        assert_eq!(outer, kept_box, "the outer answer's box takes in the kept rest's");
     }
 }
