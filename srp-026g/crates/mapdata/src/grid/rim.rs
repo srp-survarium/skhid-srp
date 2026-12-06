@@ -3438,7 +3438,9 @@ mod tests {
             let n_aims = 2 + (roll() % 7) as usize;
             let (salt, lands_of_7, misses) = (roll(), 2 + roll() % 6, roll() % 5);
             // Each aim's step 1: a walk and a sprint at the aimed leads, landing on the top or nowhere.
-            let step1: Vec<(Vec<(Kind, f32, Vec<Option<NodeId>>)>, Vec<Landing>)> = (0..n_aims)
+            // An aim's step 1: each press's floors, and the presses that land.
+            type Step1 = (Vec<(Kind, f32, Vec<Option<NodeId>>)>, Vec<Landing>);
+            let step1: Vec<Step1> = (0..n_aims)
                 .map(|_| {
                     let (mut flown, mut landings) = (Vec::new(), Vec::new());
                     for kind in [Kind::Walk, Kind::Sprint] {
