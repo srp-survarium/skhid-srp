@@ -1,0 +1,71 @@
+{
+ "_about": "A weapon's own camouflages (pack weapon-own-camo, docs/notes/weapon-camo.md): the items_compatibility row of each with its weapon, which makes it that weapon's alone for srp and the lobby (made by scripts/weapon-own-camo/make_pack.py from camouflages.tsv).",
+ "add_value": [
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_326000306",
+   "value": {
+    "first_item": 306,
+    "second_item": 3260
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_326100108",
+   "value": {
+    "first_item": 108,
+    "second_item": 3261
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_326200088",
+   "value": {
+    "first_item": 88,
+    "second_item": 3262
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_326300055",
+   "value": {
+    "first_item": 55,
+    "second_item": 3263
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_326400019",
+   "value": {
+    "first_item": 19,
+    "second_item": 3264
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_326500308",
+   "value": {
+    "first_item": 308,
+    "second_item": 3265
+   }
+  }
+ ]
+}

@@ -1,0 +1,10 @@
+# A weapon's own camouflages (make_pack.py): id (3260..3399, never given to another), the item's name,
+# the live weapon it goes on, and the gun of the modules table that is that weapon in this paint.
+# The names in the twelve languages: client-patches/localization (st_<name>).
+id	name	weapon	body
+3260	camo_own_ak_74n_82	ak_74n	ak_74n_premium
+3261	camo_own_izh_27_spring	izh_27_lancaster	izh_27_lancaster_premium
+3262	camo_own_kiparis_flecktarn	kiparis	kiparis_premium
+3263	camo_own_uzi_hurricane	uzi	uzi_premium
+3264	camo_own_vityaz_winter	vityaz	vityaz_premium
+3265	camo_own_vss_forest	vss	vss_premium

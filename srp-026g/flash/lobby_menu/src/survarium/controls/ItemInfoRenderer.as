@@ -345,12 +345,15 @@ package survarium.controls
             }
             return lines.length > 0 ? lines.join("\n") : null;
          }
-         if(item.category != ItemCategory.SCOPES)
+         // a weapon's own camouflage says its weapons, as an attachment does (its description is the
+         // camouflages' common one, of vests and trousers)
+         var ownCamouflage:Boolean = item.category == ItemCategory.CAMOUFLAGES && UpgradeWindow.isOwnCamouflage(int(item.dictId));
+         if(item.category != ItemCategory.SCOPES && !ownCamouflage)
          {
             return null;
          }
          // a device's or a grip's stats are its bonus lines (sortModifiers), not its description's words
-         if(Boolean(item.itemDescription) && UpgradeWindow.attachmentStats(int(item.dictId)).length == 0)
+         if(!ownCamouflage && Boolean(item.itemDescription) && UpgradeWindow.attachmentStats(int(item.dictId)).length == 0)
          {
             hint = item.itemDescription;
          }

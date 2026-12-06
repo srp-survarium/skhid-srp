@@ -1260,6 +1260,12 @@ items	name	base_cost	premium	like	start	form	retired
 3212	camo_atlas_peche_goldfish	1	false				
 3213	camo_atlas_moser_astarta	1	false				
 3214	camo_atlas_moser_ravens	1	false				
+3260	camo_own_ak_74n_82	1	false				
+3261	camo_own_izh_27_spring	1	false				
+3262	camo_own_kiparis_flecktarn	1	false				
+3263	camo_own_uzi_hurricane	1	false				
+3264	camo_own_vityaz_winter	1	false				
+3265	camo_own_vss_forest	1	false				
 5001	decals_num_0001	0	true				
 5002	decals_num_0002	0	true				
 5003	decals_num_0003	0	true				
