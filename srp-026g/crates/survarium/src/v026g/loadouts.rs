@@ -2681,8 +2681,8 @@ const SECOND_WEAPON_SLOT: u8 = 10;
 ///   16) add, the lobby's `PlayerInfo.ammoBags`
 ///   (process_default_relocate_item 0x288E4B..0x288E65). LIKELY, as the
 ///   pockets: the same sum. The ammunition slots share them, a clip taking
-///   its item's `required_bags`; the layout only spreads ammunition over
-///   bags added ([`KitLayout::followed`]), it takes none off.
+///   its item's `required_bags`; the layout spreads ammunition over bags
+///   added and brings it down to bags taken away ([`KitLayout::followed`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KitLayout {
     /// The pockets opened by gear and skills.
@@ -2774,8 +2774,9 @@ impl KitLayout {
 
     /// `slots` (each slot's dict id and units) as a kit of this layout holds
     /// them: a pocket at most what it holds of its item, nothing in a pocket
-    /// it does not open, no second weapon its carry rule forbids. A slot comes
-    /// back with the units it keeps, or empty.
+    /// it does not open, no second weapon its carry rule forbids, no more
+    /// ammunition than its ammo bags take. A slot comes back with the units it
+    /// keeps, or empty.
     pub fn kept<const SLOTS: usize>(
         &self,
         slots: &[Option<(u16, u32)>; SLOTS],
@@ -2787,8 +2788,9 @@ impl KitLayout {
     /// stays full. A pocket holding all `before` let it hold of its item
     /// holds all this layout does (gear or a skill made the pocket larger);
     /// one the player keeps below that keeps its units. Ammunition that took
-    /// every ammo bag of `before` is spread over the bags of this layout
-    /// ([`Self::spread_ammo`]). The units owned are the caller's to hold it to.
+    /// every ammo bag of `before` is spread over the bags of this layout, and
+    /// ammunition over them is brought down to them ([`Self::spread_ammo`]).
+    /// The units owned are the caller's to hold it to.
     pub fn followed<const SLOTS: usize>(
         &self,
         before: &KitLayout,
@@ -2815,12 +2817,13 @@ impl KitLayout {
         kept
     }
 
-    /// Full ammo bags stay full: when this layout has more ammo bags than
-    /// `before` and the ammunition of `slots` took all of those, each
-    /// ammunition slot's bags grow in proportion (the player's split between
-    /// them is kept), in whole clips; the bags the rounding leaves go to the
-    /// slots that lost most by it. Ammunition that left bags free is the
-    /// player's choice and stays; no slot's rounds are lowered.
+    /// The kit's ammunition held to this layout's ammo bags, as its pockets are to their size: full
+    /// ammo bags stay full. When this layout has more ammo bags than `before` and the ammunition of
+    /// `slots` took all of those, each ammunition slot's bags grow in proportion (the player's split
+    /// between them is kept), in whole clips; the bags the rounding leaves go to the slots that lost
+    /// most by it. Ammunition that takes more bags than this layout has (bags taken away) is
+    /// brought down to them the same way, a slot left with none emptied. Ammunition that left bags
+    /// free is the player's choice and stays.
     fn spread_ammo<const SLOTS: usize>(
         &self,
         before: &KitLayout,
@@ -2831,9 +2834,6 @@ impl KitLayout {
             clip: u64,
             required: u64,
             bags: u64,
-        }
-        if self.ammo_bags <= before.ammo_bags {
-            return;
         }
         let mut held: Vec<Held> = AMMO_SLOTS
             .iter()
@@ -2852,10 +2852,12 @@ impl KitLayout {
             })
             .collect();
         let used: u64 = held.iter().map(|held| held.bags).sum();
-        if used < u64::from(before.ammo_bags).max(1) {
+        let bags = u64::from(self.ammo_bags);
+        let over = used > bags;
+        let grown = self.ammo_bags > before.ammo_bags && used >= u64::from(before.ammo_bags).max(1);
+        if !over && !grown {
             return;
         }
-        let bags = u64::from(self.ammo_bags);
         let share = |held: &Held| held.bags * bags / used / held.required * held.required;
         let mut free = bags.saturating_sub(held.iter().map(share).sum());
         // Most lost by the rounding first.
@@ -2871,8 +2873,12 @@ impl KitLayout {
         }
         for (held, share) in held.iter().zip(shares) {
             let spread = u32::try_from(share / held.required * held.clip).unwrap_or(u32::MAX);
-            if let Some((_, rounds)) = slots[held.slot].as_mut() {
-                *rounds = (*rounds).max(spread);
+            let slot = &mut slots[held.slot];
+            if let Some((_, rounds)) = slot.as_mut() {
+                *rounds = if over { (*rounds).min(spread) } else { (*rounds).max(spread) };
+                if *rounds == 0 {
+                    *slot = None;
+                }
             }
         }
     }

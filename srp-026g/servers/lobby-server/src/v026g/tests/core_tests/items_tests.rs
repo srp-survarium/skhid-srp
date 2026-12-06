@@ -1095,7 +1095,8 @@ fn an_item_is_crafted_with_a_donor() {
 /// the ammo bag a body armour rolls (`built-in-bonuses.md`) fills with the kit's ammunition when
 /// its bags were full, and the account goes after the answer, so the lobby shows the kit's bags
 /// again (it counts them only with the account, `on_profile_changed`). Rolled away again, the
-/// ammunition stays (as taking a piece off leaves it) and the account goes too.
+/// ammunition comes down to the bags left (as taking the piece off brings it) and the account goes
+/// too.
 #[test]
 fn an_ammo_bag_chosen_for_worn_armour_sends_the_kit() {
     use session::v026g::account::KitSlot;
@@ -1139,7 +1140,8 @@ fn an_ammo_bag_chosen_for_worn_armour_sends_the_kit() {
     world.change(alice, |account| offer(account, AMMO_BAG, ARMOUR));
     world.ask(alice, ask::choose(torso, AMMO_BAG, 0));
     assert_eq!(world.client(alice).ids, [0x83, 0x89, 0x87, 0x8B]);
-    assert_eq!(sent_rounds(&world.take(alice)), Some(4 * clip));
+    assert_eq!(sent_rounds(&world.take(alice)), Some(3 * clip));
+    assert_eq!(world.account(alice).kits[0].slots[8].unwrap().count, 3 * clip);
 
     // A piece no kit wears: the answer alone, as before.
     let spare = give(&mut world, alice, "ren_torso_5", &[ARMOUR]);

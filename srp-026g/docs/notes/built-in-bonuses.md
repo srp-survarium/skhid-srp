@@ -84,8 +84,8 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
   wears counts as one the piece brings when put on: the kit's ammunition grows into it when its
   bags were full, and the lobby is sent the kit at once ([one-pocket-a-type.md](one-pocket-a-type.md),
   "A full pocket follows its size"). Rev87 sent nothing: the lobby showed the bag, and the kit's
-  ammunition took it, only after the piece was put on again. Rolled away, the kit keeps its rounds,
-  as a piece taken off does (the exe's trim of a move, which a roll does not make).
+  ammunition took it, only after the piece was put on again. Rolled away, the kit's ammunition
+  comes down to the bags left, as when the piece is taken off.
 - **It stacks with a built-in one** (the owner, 2026-12-06: "ammo +1 should be rollable on items
   which have builtin ammo"): the 26 body armours that come with ammo bags (21 with +1, 5 with +2,
   both exoskeletons among them) roll the +1 too (2.3 % of a roll on the 16 of 12 kinds, up to 3.2 %

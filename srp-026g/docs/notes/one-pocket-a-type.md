@@ -171,11 +171,14 @@ is bought); the slider may still lower a pocket.
   the bags the rounding leaves go to the slots that lost most by it (KitLayout::spread_ammo).
   - ammunition that left a bag free is the player's choice and stays;
   - a move request that sets an ammunition slot itself (the ammo window, a weapon put on: the
-    exe's own fill) gets what it asked for;
+    exe's own fill) gets what it asked for, held to the bags;
   - at most the rounds owned; nothing is bought. One stack in two ammunition slots: the two are
     not raised past the stack together (`Account::shared_stack_over`; a match hands out each
     slot's count);
-  - the server takes no ammunition off when bags are taken away: it did not before either.
+  - bags taken away (gear off or sold, a skill dropped, a rolled bag rolled away): ammunition
+    over the bags left comes down to them by the same code, in proportion, in whole clips, as a
+    pocket comes down to its size (the owner, 2026-12-06: "should be trimmed", "the same code
+    should run"). Before, the server took none off; the exe trimmed them on a move only.
   - Confidence: the bag count is the same sum (index 16, 0x288E4B; B = `player/ammo_bags_count`,
     0x22112B; the row's `lobby_info/ammo_bags` +1Ch): DERIVED as the pockets'. A count above the exe's would fill more rounds than the ammo window
     shows room for.
