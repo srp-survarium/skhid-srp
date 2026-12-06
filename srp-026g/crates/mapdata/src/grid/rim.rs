@@ -1106,10 +1106,13 @@ pub mod press_choice {
 /// [press rest] A rest's key in [`REST_CACHE`]: the world's number, the take-off's and the rest point's bits, the yaw's bits.
 type RestKey = (u64, [u32; 3], [u32; 3], u32);
 
+/// [press rest] A kept rest: whether the body came to rest on the take-off's floor, and the box its settling's queries of the world
+/// covered (`query_bound::recorded`; x0, z0, x1, z1, none: no query).
+type KeptRest = (bool, Option<[f32; 4]>);
+
 thread_local! {
-    /// [press rest] The rests settled on this thread ([`WalkGrid::rest_on_takeoff`]): whether the body came to rest on the take-off's
-    /// floor, cleared at [`REST_CACHE_MAX`] entries.
-    static REST_CACHE: std::cell::RefCell<std::collections::HashMap<RestKey, bool>> = std::cell::RefCell::new(std::collections::HashMap::new());
+    /// [press rest] The rests settled on this thread ([`WalkGrid::rest_on_takeoff`]), cleared at [`REST_CACHE_MAX`] entries.
+    static REST_CACHE: std::cell::RefCell<std::collections::HashMap<RestKey, KeptRest>> = std::cell::RefCell::new(std::collections::HashMap::new());
 }
 
 /// [press rest] The most rests [`REST_CACHE`] keeps on a thread before it starts again.
@@ -1166,23 +1169,28 @@ impl WalkGrid {
         }
         let yaw = crate::motion::yaw_of(heading);
         // Each distinct rest settled once on a thread: keyed by the world, the take-off, the rest point and the yaw, bit for bit
-        // (the same answer as settling again; the settings are the world's build's).
+        // (the same answer as settling again; `s` is not in the key: a world is built and scanned with one settings set, its
+        // build's). A hit asks the settling's queries again as their box (`query_bound::replay`), so a memo job that takes a kept
+        // rest is marked out of its box as one that settles it.
         let bits = |v: Vec3| [v.x.to_bits(), v.y.to_bits(), v.z.to_bits()];
         let key = (world.id(), bits(takeoff), bits(rest), yaw.to_bits());
-        if let Some(on) = REST_CACHE.with(|c| c.borrow().get(&key).copied()) {
+        if let Some((on, covered)) = REST_CACHE.with(|c| c.borrow().get(&key).copied()) {
+            crate::controller::query_bound::replay(world.id(), covered);
             press_choice::rest_hit();
             return on;
         }
         let pass = crate::motion::Pass { world, settings: s };
         let started = std::time::Instant::now();
-        let on = crate::motion::ClientBody::at_rest(&pass, rest, yaw).is_some_and(|b| (b.feet().y - takeoff.y).abs() <= LAND_HEIGHT_M);
+        let (on, covered) = crate::controller::query_bound::recorded(world.id(), || {
+            crate::motion::ClientBody::at_rest(&pass, rest, yaw).is_some_and(|b| (b.feet().y - takeoff.y).abs() <= LAND_HEIGHT_M)
+        });
         press_choice::rest_settled(started.elapsed());
         REST_CACHE.with(|c| {
             let mut c = c.borrow_mut();
             if c.len() >= REST_CACHE_MAX {
                 c.clear();
             }
-            c.insert(key, on);
+            c.insert(key, (on, covered));
         });
         on
     }
@@ -1907,11 +1915,16 @@ impl WalkGrid {
         let reach_m = self.flight_reach_at(kits.body);
         let window_cells = self.rim_window_cells(reach_m);
         let windows = on.then(|| Windows::of_floors(self));
+        // [memo windows in parallel] Each jump's window, made on the machine's threads.
+        let wins = super::memo::windows_each(windows.as_ref(), todo, |w, &(a, _, _)| {
+            w.around_in(world, self.cell_of[a as usize] as usize, window_cells)
+        });
         let items: Vec<RimLineItem> = todo
             .iter()
             .zip(plain)
             .zip(bases)
-            .map(|((&(a, b, d), &plain), &base)| {
+            .zip(wins)
+            .map(|(((&(a, b, d), &plain), &base), window)| {
                 let mut linked = linked(a);
                 if plain {
                     linked.retain(|&n| n != b);
@@ -1922,7 +1935,6 @@ impl WalkGrid {
                 if base < self.height[a as usize] {
                     linked.push(a);
                 }
-                let window = windows.as_ref().map_or(super::memo::Window::default(), |w| w.around_in(world, self.cell_of[a as usize] as usize, window_cells));
                 RimLineItem { a, b, d, plain, base, linked, window }
             })
             .collect();
@@ -1955,16 +1967,21 @@ impl WalkGrid {
         }
         // [incremental grids (a)] The fastest kit's flights the scans left, in the fast site's window.
         let fast_cells = self.rim_window_cells(self.flight_reach_m());
+        // [memo windows in parallel] Each jump's fast window, made on the machine's threads.
+        let fast_wins = super::memo::windows_each(windows.as_ref(), &items, |w, i| {
+            w.around_in(world, self.cell_of[i.a as usize] as usize, fast_cells)
+        });
         let fast_items: Vec<RimFastItem> = items
             .iter()
             .zip(&out)
-            .map(|(i, o)| RimFastItem {
+            .zip(fast_wins)
+            .map(|((i, o), window)| RimFastItem {
                 a: i.a,
                 b: i.b,
                 d: i.d,
                 base: i.base,
                 linked: i.linked.clone(),
-                window: windows.as_ref().map_or(super::memo::Window::default(), |w| w.around_in(world, self.cell_of[i.a as usize] as usize, fast_cells)),
+                window,
                 scans: vec![(o.scan.aim, o.scan.fast.clone())],
             })
             .collect();
@@ -2103,9 +2120,14 @@ impl WalkGrid {
         let reach_m = self.flight_reach_at(kits.body);
         let window_cells = self.rim_window_cells(reach_m);
         let windows = on.then(|| Windows::of_floors(self));
+        // [memo windows in parallel] Each jump's window, made on the machine's threads.
+        let wins = super::memo::windows_each(windows.as_ref(), near, |w, &((a, _, _), ..)| {
+            w.around_in(world, self.cell_of[a as usize] as usize, window_cells)
+        });
         let items: Vec<RimAimedItem> = near
             .iter()
-            .map(|&((a, b, d), plain, line_under, base)| {
+            .zip(wins)
+            .map(|(&((a, b, d), plain, line_under, base), window)| {
                 // [C2 rows 11/12] As in the line's flights: a plain Jump link's own top is no link yet.
                 let mut linked = linked(a);
                 if plain {
@@ -2115,7 +2137,6 @@ impl WalkGrid {
                 if base < self.height[a as usize] {
                     linked.push(a);
                 }
-                let window = windows.as_ref().map_or(super::memo::Window::default(), |w| w.around_in(world, self.cell_of[a as usize] as usize, window_cells));
                 RimAimedItem { a, b, d, plain, line_under, base, linked, window }
             })
             .collect();
@@ -2153,16 +2174,21 @@ impl WalkGrid {
         }
         // [incremental grids (a)] The fastest kit's flights of every scan, the aimed sweep's then the held one's.
         let fast_cells = self.rim_window_cells(self.flight_reach_m());
+        // [memo windows in parallel] Each jump's fast window, made on the machine's threads.
+        let fast_wins = super::memo::windows_each(windows.as_ref(), &items, |w, i| {
+            w.around_in(world, self.cell_of[i.a as usize] as usize, fast_cells)
+        });
         let fast_items: Vec<RimFastItem> = items
             .iter()
             .zip(&out)
-            .map(|(i, o)| RimFastItem {
+            .zip(fast_wins)
+            .map(|((i, o), window)| RimFastItem {
                 a: i.a,
                 b: i.b,
                 d: i.d,
                 base: i.base,
                 linked: i.linked.clone(),
-                window: windows.as_ref().map_or(super::memo::Window::default(), |w| w.around_in(world, self.cell_of[i.a as usize] as usize, fast_cells)),
+                window,
                 scans: o.aimed.iter().chain(o.held.iter().flatten()).map(|s| (s.aim, s.fast.clone())).collect(),
             })
             .collect();
@@ -3169,5 +3195,45 @@ mod tests {
             assert!(r.done());
             assert_eq!(format!("{back:?}"), format!("{out:?}"));
         }
+    }
+
+    /// [press rest] A rest kept on the thread ([`REST_CACHE`]) asks its settling's queries again on a hit
+    /// (`query_bound::replay`): a memo job that takes a kept rest whose settling queried out of the job's box is marked as the
+    /// one that settled it, and a box holding the settling marks neither.
+    #[test]
+    fn a_kept_rest_marks_a_job_out_of_its_box_as_its_settling_does() {
+        use crate::controller::query_bound::{within, WorldBox};
+        let mut tris = Vec::new();
+        quad(&mut tris, Vec3::new(-8.0, 0.0, -4.0), Vec3::new(-8.0, 0.0, 4.0), Vec3::new(8.0, 0.0, 4.0), Vec3::new(8.0, 0.0, -4.0));
+        let b = body(false);
+        let (caster, s) = b.controller();
+        let world = Collision::build(&tris).with_caster(caster);
+        let grid = WalkGrid::build(&tris, [-8.0, -4.0, 8.0, 4.0], 0.25, b);
+        let takeoff = Vec3::new(4.0, 0.0, 0.0);
+        // A slow press whose rest is 3 m back from its press point, about x 1.
+        let backs = [3.0f32; jump::SLOW_STEPS_MAX as usize + 1];
+        let rest = || grid.rest_on_takeoff(&world, &s, takeoff, (1.0, 0.0), Aim::STRAIGHT, Kind::Slow(1), 0.0, &backs);
+        // A box round the take-off alone, and one round the whole floor.
+        let tight = Some(WorldBox { world: world.id(), area: [3.5, -0.5, 4.5, 0.5] });
+        let wide = Some(WorldBox { world: world.id(), area: [-100.0, -100.0, 100.0, 100.0] });
+        REST_CACHE.with(|c| c.borrow_mut().clear());
+        let (settled, settled_out) = within(tight, rest);
+        assert!(settled, "the body rests on the take-off's floor");
+        assert!(settled_out.is_some(), "its settling queries out of the box");
+        // The kept verdict turned over in the table, so the second answer tells that it was taken from there.
+        REST_CACHE.with(|c| {
+            let mut c = c.borrow_mut();
+            assert_eq!(c.len(), 1, "the first job keeps its rest");
+            c.values_mut().for_each(|kept| kept.0 = !kept.0);
+        });
+        let (taken, taken_out) = within(tight, rest);
+        assert!(!taken, "the second job takes the kept rest");
+        assert!(taken_out.is_some(), "a job that takes the kept rest is marked as the one that settled it");
+        assert_eq!(within(wide, rest).1, None, "the wide box holds the settling, kept or not");
+        // A kept rest taken while another kept answer is worked out (`query_bound::recorded`) gives that answer its box too.
+        let kept_box = REST_CACHE.with(|c| c.borrow().values().next().and_then(|kept| kept.1));
+        assert!(kept_box.is_some(), "the kept rest holds its settling's box");
+        let (_, outer) = crate::controller::query_bound::recorded(world.id(), rest);
+        assert_eq!(outer, kept_box, "the outer answer's box takes in the kept rest's");
     }
 }

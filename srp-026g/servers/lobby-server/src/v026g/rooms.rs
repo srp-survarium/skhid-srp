@@ -150,6 +150,37 @@ impl PublicBracket {
         room.is_public() && room.max_level() == self.max_level()
     }
 }
+
+/// A room's place in the list, the groups in this order (the owner's of
+/// 2026-12-06: "First lvl15 rooms, then lvl10 rooms, then FFA only, then
+/// BOT rooms, then PIN rooms"); within a group, by key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum ListGroup {
+    UpTo15,
+    UpTo10,
+    /// An open room whose every map is a free-for-all (the lobby's own).
+    FreeForAll,
+    /// Another open room: another max level, or any.
+    OtherOpen,
+    WithBots,
+    Pin,
+}
+
+impl ListGroup {
+    fn of(room: &model::Room) -> Self {
+        let free_for_all = |id| {
+            maps::map_mode(id).is_some_and(|map| map.mode == maps::GameMode::FreeForAll)
+        };
+        match room.spec.door {
+            Door::Private { .. } => Self::Pin,
+            Door::WithBots { .. } => Self::WithBots,
+            Door::Open { .. } if room.pool.iter().copied().all(free_for_all) => Self::FreeForAll,
+            Door::Open { .. } if PublicBracket::UpTo15.contains(room) => Self::UpTo15,
+            Door::Open { .. } if PublicBracket::UpTo10.contains(room) => Self::UpTo10,
+            Door::Open { .. } => Self::OtherOpen,
+        }
+    }
+}
 /// The rooms' settings in the lobby.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Config {
@@ -1773,9 +1804,10 @@ impl Core<'_> {
         count: u8,
         now: Instant,
     ) -> Result<lobby::ServerMessage, lobby::WireError> {
-        let rows: Vec<RoomRow> = self
-            .rooms
-            .all()
+        let mut rooms: Vec<&model::Room> = self.rooms.all().collect();
+        rooms.sort_by_key(|room| ListGroup::of(room));
+        let rows: Vec<RoomRow> = rooms
+            .into_iter()
             .map(|room| {
                 let (phase, secs) = phase_of(room, now);
                 // Before its match: the card that leads alone, or none (a
