@@ -389,7 +389,7 @@ package survarium.controls
          }
          // not while the window is open for a weapon: what it lists fits that weapon (the owner, 2026-11-22)
          var inWindow:Boolean = Boolean(UpgradeWindow.instance) && UpgradeWindow.instance.visible && UpgradeWindow.hostDictId >= 0;
-         if(names.length > 0 && !inWindow)
+         if(names.length > 0 && (!inWindow || ownCamouflage))
          {
             hint += (hint.length > 0 ? "\n" : "") + LocalizationData.getName("can_be_installed_on") + ": " + names.join(", ");
          }
