@@ -102,11 +102,16 @@ package survarium.item
       }
 
       // Whether the value of a bonus reaches the best its property rolls, or, for a property that
-      // does not roll, the most any modification gives it (isMost). A kind that rolls one value
-      // (ammo bags, +1) has that as its best.
+      // does not roll, the most any modification gives it (isMost). What a piece holds (HOLDING) is
+      // gold only at the value that rolls: ammo bags roll one value, +1, so a +1 line is gold,
+      // rolled or built-in, and a built-in +2 is the piece's own size, green (owner 2026-12-06).
       public static function isBest(propId:uint, value:Number) : Boolean
       {
          var rolls:Array = rollsOf(propId,value);
+         if(holds(propId))
+         {
+            return rolls != null && Math.abs(value - rolls[rolls.length - 1]) < EPSILON;
+         }
          if(!rolls)
          {
             return isMost(propId,value);
@@ -114,28 +119,33 @@ package survarium.item
          return reaches(value,rolls[rolls.length - 1]);
       }
 
-      // What a piece holds (item slots, pocket capacity, the artefact container): its size, not a
-      // strength, green at any value.
-      private static const HOLDING:Array = [10,117,9];
+      // What a piece holds (ammo bags, item slots, pocket capacity, the artefact container): a size,
+      // not a strength.
+      private static const HOLDING:Array = [20,10,117,9];
+
+      private static function holds(propId:uint) : Boolean
+      {
+         var held:uint;
+         for each(held in HOLDING)
+         {
+            if(held == propId)
+            {
+               return true;
+            }
+         }
+         return false;
+      }
 
       // Whether a bonus of a property that does not roll is the most any modification of the game
       // gives that property (RollRows: every modification, built-in ones too), "the highest level
       // achievable" (owner 2026-10-22): the golden weapons' silver, the premium armour's
       // experience and reputation, the Freedom suit's energy costs -100 % (owner 2026-12-06), the
-      // sight sway -20 %. Never what a piece holds (HOLDING).
+      // sight sway -20 %.
       private static function isMost(propId:uint, value:Number) : Boolean
       {
          var known:Boolean = false;
-         var held:uint;
          var row:Object;
          var given:Number;
-         for each(held in HOLDING)
-         {
-            if(held == propId)
-            {
-               return false;
-            }
-         }
          for each(row in RollRows.rows)
          {
             given = Number(row.value);

@@ -877,12 +877,13 @@ package {
    require(wear===icons.iconData(28) && !wear.getColorBoundsRect(0xFF000000,0,false).isEmpty(),"wear icon on the booster card");
    var rolls:Object=domain.getDefinition("survarium.item.ModificationRolls");
    // A property that does not roll: gold at the most any modification gives it (RollRows: the Freedom
-   // suit's energy costs, the stronger sight sway), green below it and for what a piece holds.
+   // suit's energy costs, the stronger sight sway), green below it. What a piece holds: gold only at
+   // the value that rolls (ammo bags +1, loaded()'s kind), green beyond it (+2) and with no roll (item slots).
    var rows:Array=domain.getDefinition("survarium.data.RollRows").rows,stock:int=rows.length;
    rows.push({id:1165,prop:189,value:"-1"},{id:1210,prop:125,value:"-0.2"},{id:1211,prop:125,value:"-0.1"},{id:1031,prop:10,value:"2"});
    var less:Object={direction:0,modifier_type:1},more:Object={direction:1,modifier_type:0};
-   var styles:String=[rolls.style(less,189,-1),rolls.style(less,125,-.2),rolls.style(less,125,-.1),rolls.style(more,10,2),rolls.style(more,126,.1)].join();
-   require(styles=="gold,gold,green,green,green","the most a property that does not roll gets: "+styles);
+   var styles:String=[rolls.style(less,189,-1),rolls.style(less,125,-.2),rolls.style(less,125,-.1),rolls.style(more,126,.1),rolls.style(more,20,1),rolls.style(more,20,2),rolls.style(more,20,3),rolls.style(more,10,2)].join();
+   require(styles=="gold,gold,green,green,gold,green,green,green","the most a property that does not roll gets, what a piece holds: "+styles);
    rows.length=stock;
    var option:Object=rolls.withRange({}, {props:[{prop_id:105,prop_value:"0.02"}]});
    require(option.name.replace(/<[^>]+>/g,"")=="Movement speed: +1%  +1%  [+2%]  +2%  +3%","movement reroll strengths: "+option.name);
@@ -934,6 +935,8 @@ package {
     domain=loader.contentLoaderInfo.applicationDomain;Scene=domain.getDefinition("MainScene");Scene.stage=this;Scene.scaleFactor=1;
     var css:StyleSheet=new StyleSheet();css.setStyle("red",{color:"#CF4242"});css.setStyle("white",{color:"#D7DEDC"});css.setStyle("gray",{color:"#8A9490"});Scene.textStyleSheet=css;
     Loc=domain.getDefinition("survarium.data.LocalizationData");Loc.setData(texts("english"));
+    // A check build has no roll tables: the one kind equipmentBonusChecks reads (ammo bags roll +1), before the first card.
+    var kinds:Object=domain.getDefinition("survarium.data.RollKinds");kinds.prop["17"]="20";kinds.icon["17"]="0";kinds.values["17"]="1";
     Details=domain.getDefinition("survarium.item.WeaponDetails");
     DetailsView=domain.getDefinition("survarium.item.ItemDetailsView") as Class;
     Caption=domain.getDefinition("survarium.item.WeaponDetailCaption") as Class;

@@ -24,12 +24,18 @@ Ruffle harness (`scripts/weapon-details/WeaponDetailsHarness.as`, `equipmentBonu
 - Types that share a property (weight, aim time, reliability, recoil, reload, anomaly armour) roll
   the same values (three; reliability, which rolls nothing, five).
 - A bonus that rolls: drop weight above 0, a type some item takes (reliability too, which no
-  longer rolls but items hold). One that does not roll has the rule further down; item slots,
-  pocket capacity and the artefact container stay green.
-- Ammo bags roll one strength, +1, on body armour (the owner, 2026-12-06;
-  [built-in-bonuses.md](built-in-bonuses.md)): the one it rolls is its max, so an ammo bags line is
-  gold, a rolled +1 and the built-in +1 and +2 of vests, trousers and backpacks alike (the value
-  decides, below). Its range on hover is the one value, `Ammo bags: [+1]`.
+  longer rolls but items hold). One that does not roll has the rule further down.
+- **What a piece holds is gold only at the value that rolls** (`ModificationRolls.HOLDING`: ammo
+  bags, item slots, pocket capacity, the artefact container; properties 20, 10, 117, 9). The
+  owner, 2026-12-06: "ammo bags +2 should still be green", "gold ones are +1 which are rollable".
+  - Ammo bags roll one strength, +1, on body armour ([built-in-bonuses.md](built-in-bonuses.md)):
+    **a +1 line is gold, rolled or built-in alike** (the value decides, below); **a +2 line is
+    green**: only built-in, the piece's own size, beyond what rolls. Its range on hover is the one
+    value, `Ammo bags: [+1]`.
+  - Item slots, pocket capacity and the artefact container roll nothing: green at any size.
+  - A sum line of ammo bags (an item tooltip's sum of a property) follows the same rule by its
+    value: +1 gold, +2 or more green, so a piece with a built-in +1 and a rolled +1 has two gold
+    lines and a green sum.
 - **A booster's bonuses are gold** (owner 2026-11-06: "new bonuses we added to boosters should be
   golden, not green"): a booster's bonuses are all built-in (its `default_modifications`; its masks
   take no roll and no defect), so each is the most that booster gives. Its stock ones were gold
@@ -53,9 +59,8 @@ Ruffle harness (`scripts/weapon-details/WeaponDetailsHarness.as`, `equipmentBonu
     `eq069_snow_20_torso_7`), as on the aiming booster, and of the tank skills' line at -20 %.
 
   Green below it: the sight sway -10 % (1211, `eq046_edge_mask_6`), the delay after a hit -0.5 s
-  (1291, `bm_back_8`; the booster's 1290 gives -1 s). Green at any size, what a piece holds: item
-  slots, pocket capacity, the artefact container (properties 10, 117, 9;
-  `ModificationRolls.HOLDING`).
+  (1291, `bm_back_8`; the booster's 1290 gives -1 s). Never by this rule: what a piece holds
+  (above).
 - The value decides, not where the bonus came from: a default modification at the max is gold too.
 
 ## Where it shows
