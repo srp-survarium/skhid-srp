@@ -841,19 +841,9 @@ unsafe fn release_player(player: raw::Player) {
     }
 }
 
-/// The lobby menu's unload (`lobby_dress.unload`, after the game let the character's player
-/// go): every kept skin and a made one not taken are let go (the match needs the memory), a
-/// skin being made is left to end alone, and the players of ours go with their profiles. False
-/// for another character.
-pub fn unload(ctx: &Context<'_>) -> bool {
-    let thread = ctx.thread();
-    // SAFETY: the site's ESI, the menu's own character, its player already let go by the game.
-    unsafe {
-        if own_character(raw::site::lobby_dress_unload::character(ctx)).is_none() {
-            return false;
-        }
-        sweep(thread, None);
-    }
+/// Every kept skin and a made one not taken are let go, and a skin being made is left to end
+/// alone (its skin let go at its end).
+fn forget(thread: &Thread) {
     keep(thread, None);
     ENDED.set(thread, None);
     let kept = KEPT.get(thread);
@@ -872,6 +862,33 @@ pub fn unload(ctx: &Context<'_>) -> bool {
         }
         ORPHANS.set(thread, orphans);
     }
+}
+
+/// The lobby menu is no longer the active scene (`lobby_menu.deactivate`: a match entered; the
+/// menu and its character stay loaded): the skins kept are let go, the match needs the memory.
+/// False without a menu.
+pub fn hidden(ctx: &Context<'_>) -> bool {
+    // SAFETY: the site's ECX, the lobby menu, on its thread.
+    if unsafe { raw::site::lobby_menu_deactivate::menu(ctx) }.is_none() {
+        return false;
+    }
+    forget(ctx.thread());
+    true
+}
+
+/// The lobby menu's unload (`lobby_dress.unload`, the game's exit, after the game let the
+/// character's player go): nothing kept, and the players of ours go with their profiles. False
+/// for another character.
+pub fn unload(ctx: &Context<'_>) -> bool {
+    let thread = ctx.thread();
+    // SAFETY: the site's ESI, the menu's own character, its player already let go by the game.
+    unsafe {
+        if own_character(raw::site::lobby_dress_unload::character(ctx)).is_none() {
+            return false;
+        }
+        sweep(thread, None);
+    }
+    forget(thread);
     true
 }
 

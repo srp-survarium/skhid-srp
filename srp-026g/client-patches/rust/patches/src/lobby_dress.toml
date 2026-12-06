@@ -32,7 +32,13 @@ handler = "on_ready"
 site = "lobby_dress.frame"
 handler = "on_frame"
 
-# the lobby menu's unload, after its player went: nothing kept
+# the lobby menu hidden for a match (after patch 81's): the kept skins let go
+[[hook]]
+site = "lobby_menu.deactivate"
+handler = "on_hidden"
+order = 2
+
+# the lobby menu's unload (the game's exit), after its player went: nothing kept
 [[hook]]
 site = "lobby_dress.unload"
 handler = "on_unload"

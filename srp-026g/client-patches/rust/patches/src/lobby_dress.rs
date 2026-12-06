@@ -147,7 +147,9 @@ enum Event {
     PlayerMade { lent: bool, shows_player: bool, made: Option<Target> },
     /// on_player_ready for a player let go while it was made.
     PlayerCancelled,
-    /// The lobby menu unloads.
+    /// The lobby menu is hidden (a match entered): its character stays.
+    Hidden,
+    /// The lobby menu unloads (the game's exit).
     Unload,
 }
 
@@ -319,6 +321,11 @@ fn step(mut stage: Stage, event: Event) -> (Stage, Option<Action>) {
         Event::PlayerCancelled => {
             stage.shown = Shown::Nothing;
             stage.copy = None;
+            None
+        }
+        Event::Hidden => {
+            stage.kept = [None; KEEP];
+            stage.cook = Cook::Idle;
             None
         }
         Event::Unload => {
@@ -495,7 +502,18 @@ fn reason(why: engine::NotMade) -> &'static str {
 /// The lobby menu's unload, after the game let the character's player go: nothing is kept.
 pub fn on_unload(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if engine::unload(ctx) {
-        take(ctx.thread(), Event::Unload);
+        let thread = ctx.thread();
+        take(thread, Event::Unload);
+        timing(thread, |t| t.said("the lobby menu unloaded: its player went, nothing is kept"));
+    }
+    Flow::Continue
+}
+
+/// The lobby menu hidden for a match: no skin is kept through it (the match needs the memory);
+/// the character and what it is asked to show stay.
+pub fn on_hidden(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if engine::hidden(ctx) {
+        take(ctx.thread(), Event::Hidden);
     }
     Flow::Continue
 }
@@ -924,6 +942,10 @@ mod tests {
         assert_eq!(stage.shown, Shown::Player(drawn(&a)));
         // a skin that ends with no cook of ours known is let go
         assert_eq!(run(Stage::NEW, &[Event::SkinMade]).1, [Action::Keep(None)]);
+        // a match: the kept looks go and a skin being made is let go at its end; the character stays
+        let (kept, _) = run(showing(&a), &[Event::SkinAsked(look), Event::SkinMade, Event::SkinAsked(drawn(&a).look), Event::Hidden]);
+        assert_eq!((kept.kept, kept.shown, kept.target), ([None; KEEP], Shown::Player(drawn(&a)), Some(a)));
+        assert_eq!(run(kept, &[Event::SkinMade]).1, [Action::Keep(None)]);
         assert_eq!(run(stage, &[Event::Unload]).0, Stage::NEW);
         assert_eq!(run(showing(&a), &[Event::PlayerCancelled]).0.shown, Shown::Nothing);
     }

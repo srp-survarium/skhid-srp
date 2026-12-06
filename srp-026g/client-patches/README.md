@@ -8450,8 +8450,9 @@ design `../docs/notes/lobby-view.md`):
   start_decal_edit 0x263747 and the upgrade windows read: the kit and the skin's part records,
   +4608h) only while the shown player is not on it. A player's profile is freed after the player's
   last reference went (the patch holds one and looks each frame).
-- `lobby_dress.unload` (0x21D155, the lobby menu's unload after it let its player go): the kept
-  skins and the players of ours are let go; a skin being made ends alone.
+- `lobby_dress.unload` (0x21D155, the lobby menu's unload after it let its player go; it runs from
+  game::clear_resources, not for a match): the kept skins and the players of ours are let go; a
+  skin being made ends alone.
 - `SKHID_LOBBY_TIMING=on` writes, at the start, the timing's sites (`lobby_dress.asked` 0x28A248,
   the click; `lobby_timing.shown` 0x2850CA; the cooks' stages `lobby_timing.player_config`
   0x202500, `skin_configs` 0x204560, `skin_query` 0x127E50, `skin_parts` 0x1284D0,
