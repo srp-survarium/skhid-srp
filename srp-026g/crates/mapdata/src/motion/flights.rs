@@ -673,13 +673,16 @@ struct RunKey {
     moving: u32,
 }
 
+/// [builder cuts] A kept answer and the box its working out's queries of the world covered (`query_bound::recorded`).
+type Kept<T> = (T, Option<[f32; 4]>);
+
 /// [builder cuts] The most run-ups [`RUN_UPS`] keeps on a thread before it starts again (a press scan plays a few hundred).
 const RUN_UPS_MAX: usize = 1 << 13;
 
 thread_local! {
     /// [builder cuts] The run-ups played on this thread ([`played_run_up`]), whether each came to a run-up, and the box its play's
     /// queries of the world covered (`query_bound::recorded`).
-    static RUN_UPS: std::cell::RefCell<std::collections::HashMap<RunKey, (Option<RunUp>, Option<[f32; 4]>)>> =
+    static RUN_UPS: std::cell::RefCell<std::collections::HashMap<RunKey, Kept<Option<RunUp>>>> =
         std::cell::RefCell::new(std::collections::HashMap::new());
 }
 
@@ -1063,7 +1066,7 @@ const CLIMBS_MAX: usize = 1 << 12;
 thread_local! {
     /// [builder cuts] The climbs flown on this thread ([`climb_flight`]), each with the box its flight's queries of the world
     /// covered (`query_bound::recorded`).
-    static CLIMBS: std::cell::RefCell<std::collections::HashMap<ClimbKey, (Option<Vec<FlightStep>>, Option<[f32; 4]>)>> =
+    static CLIMBS: std::cell::RefCell<std::collections::HashMap<ClimbKey, Kept<Option<Vec<FlightStep>>>>> =
         std::cell::RefCell::new(std::collections::HashMap::new());
 }
 
@@ -1503,16 +1506,16 @@ mod tests {
         for kind in [Kind::Walk, Kind::Sprint, Kind::Climb] {
             let fly = || neighbour_flights_for(&world, &s, takeoff, (1.0, 0.0), kind, 1.0, own, kits, Ground::Steps(STAY_STEPS));
             forget_kept();
-            let (played, played_out) = within(tight, &fly);
+            let (played, played_out) = within(tight, fly);
             let before = kept();
-            let (taken, taken_out) = within(tight, &fly);
+            let (taken, taken_out) = within(tight, fly);
             if exact_cuts() {
                 assert!(before > 0 && kept() == before, "{kind:?}: the second job takes the kept answers");
             }
             assert_eq!(played, taken, "{kind:?}");
             assert!(played_out.is_some(), "{kind:?}: the play queries out of the tight box");
             assert!(taken_out.is_some(), "{kind:?}: a job that takes the kept answer is marked as the one that played it");
-            assert_eq!(within(wide, &fly).1, None, "{kind:?}: the wide box holds every query, kept or played");
+            assert_eq!(within(wide, fly).1, None, "{kind:?}: the wide box holds every query, kept or played");
         }
     }
 
