@@ -1,0 +1,97 @@
+The tiles of this folder are original drawings made by historic_art.py (2026-12-06) in the
+manner of ancient ornament from today's Ukraine and its neighbours, Upper Palaeolithic to early
+Slavic. The script reads no image or other file: every shape is a polygon, curve or periodic
+field written in it, and every colour is chosen there. Nothing was traced, downloaded or copied
+from a photograph, drawing or modern artwork; the styles were drawn from general knowledge of
+what the finds look like. The ornaments themselves (meanders, spirals, lozenges, animal style)
+are thousands of years old and in the public domain. No third-party art with a reuse licence is
+used either.
+
+Left out on purpose: swastika-like solar signs (kolovrat and its kin, whirling rosettes, rotating
+hooked crosses), even where they are historic: today they read as neo-Nazi symbols. Every motif
+here is mirror-symmetric or a running band (S-spirals have only a half-turn symmetry), and the
+chip-carved rosette is the static six-petal compass rosette.
+
+Each tile repeats with no seam; one tile is 12 cm of a gun (camo_scale 4.0), so strokes are 1.5
+to 5 mm and figures a quarter to a half of the tile. Carved, stamped and cast styles carry a low
+relief drawn in; painted ones are flat.
+
+mezyn-meander      Mezyn (Mizyn, Chernihiv oblast), Upper Palaeolithic, c. 18,000-15,000 BP. The
+                   mammoth-ivory bracelet incised with zones of square meanders and zigzags,
+                   each a bundle of parallel lines: the oldest known meander. Here: two zones of
+                   four-line square meanders and a zigzag zone between double border lines,
+                   umber incisions on aged ivory.
+mezyn-chevron      Mezyn, as above: the ivory "bird" figurines and bracelets covered in chevron
+                   (herringbone) fields that change direction from panel to panel. Here: framed
+                   panels, chevrons alternately across and along, ochre and red ochre on dark
+                   bone.
+mezhyrich-ochre    Mezhyrich (Cherkasy oblast), c. 15,000 BP, the mammoth-bone dwellings: a
+                   mammoth skull painted with red ochre in zigzags, rows of dots and "fir"
+                   strokes. Here: broad and thin zigzags, dot rows, fir chevrons and a wash band,
+                   brushy ochre on grey bone.
+stone-grave        Kamyana Mohyla (Stone Grave, by Melitopol), a sandstone hill with pecked and
+                   cut figures from the Palaeolithic to the Bronze Age: bulls, other animals,
+                   cup marks. Here: our own bull, deer, horse and fish figures pecked lighter
+                   into mottled sandstone, cup marks and lichen. Not copies of particular glyphs.
+trypillia-spiral   Cucuteni-Trypillia, c. 5000-3000 BC, polychrome painted pottery (Trypillia B):
+                   S-spirals as broad white bands outlined in black on red clay, lens "eyes"
+                   between them.
+trypillia-earth    The same drawing in olive, sand and dark brown: a muted camouflage option.
+trypillia-wave     Late Trypillia / Cucuteni B fine-line ware, c. 3500 BC: big S-waves in black
+                   and red, followed by bundles of thin black lines, on orange clay.
+cucuteni-eyes      Cucuteni-Trypillia: concentric "eye" circles and lenses tied by bands. Here:
+                   a diagonal lattice of white bands with eyes at the crossings and lenses in
+                   the fields; red, cream and black.
+corded-ware        Corded Ware beakers, c. 2900-2350 BC: rows of twisted-cord impressions and
+                   hatched hanging triangles. Here: three cord rows over hatched triangles per
+                   zone, pressed into brown clay with low relief.
+funnel-beaker      Funnel Beaker (TRB), c. 4300-2800 BC: vertical stroke columns ("ladders"),
+                   zigzags and stab rows, often white-filled on dark burnished ware.
+scythian-stag      Scythian animal style, 7th-4th c. BC, as the gold recumbent stags of
+                   Kostromskaya and Kul-Oba: legs folded under, head stretched forward, antlers
+                   laid back along the body as a crest of S-curls, commas on shoulder and haunch.
+                   Our own stag; gold relief on black.
+scythian-bronze    The same stag in bronze on olive drab.
+scythian-plaques   Scythian gold plaques sewn on clothing, 5th-4th c. BC: rosettes, lozenges with
+                   a boss, beaded rings and paired bird-head volutes. Stamped gold on dark felt.
+rams-horn-felt     Steppe felt applique, counterchanged (as the Pazyryk felts, Altai, 4th-3rd c.
+                   BC), with the ram's-horn double volute that steppe felt keeps from then to the
+                   Kazakh and Kyrgyz shyrdak. Red, ochre and black.
+zbruch-idol        The Zbruch idol, limestone, 9th-10th c. (Kraków, Archaeological Museum):
+                   three tiers of low relief, figures under a cap holding a horn and a ring, a
+                   horse, a round dance of small figures, a kneeling figure holding up the tier
+                   above. Our own simplified figures, carved into grey stone with lichen.
+temple-rings       Seven-rayed temple rings of the Radimichi, 10th-12th c., rooted in pre-
+                   Christian dress: a wire loop, a crescent shield and seven rays ending in
+                   beads. Silver on dark wool with glass beads.
+finger-fibulae     Finger fibulae of the Dnieper type (Penkovka culture, the Antes), 6th-7th c.:
+                   a semicircular head plate with knobs, a short bow, a lozenge foot ending in an
+                   animal mask. Bronze with green patina on dark earth.
+chernyakhiv-ware   Chernyakhiv culture, 3rd-5th c. (Goths, Slavs, Sarmatians and others): grey
+                   wheel-made ware with burnished patterns (lattice, zigzags, strokes, loops)
+                   between ridges. Grey on grey.
+korchak-clay       Prague-Korchak culture, early Slavs, 6th-7th c.: hand-made pots, mostly plain,
+                   mottled by open firing; some with rows of fingernail marks. Fire clouds and two
+                   double rows of nail marks.
+sown-field         The rhombus divided in four with a dot in each quarter ("sown field") of Slavic
+                   folk embroidery, a sign held to have a Neolithic root. Archaic geometric form,
+                   red and black on linen.
+sown-field-earth   The same in umber and ochre on olive.
+endless-lozenge    Nested lozenges, from Mezyn's rhombic meander and Trypillia to folk weaving.
+                   Umber and olive bands on sand.
+tree-of-life       The Tree of Life with birds, archaic geometric form: trunk on a mound, three
+                   tiers of branches ending in lozenges, a lozenge crown; lozenge fillers. Red and
+                   black on khaki.
+berehynia          The raised-arms female figure of folk embroidery (Berehynia, Mokosh in some
+                   readings), geometric form, between lozenges. Ochre and red on umber.
+running-water      Water as triple wavy and zigzag lines, from Neolithic pottery to folk
+                   embroidery. Slate greys.
+chip-rosettes      Slavic wood chip carving (spoons, distaffs, boxes; Novgorod finds from the
+                   10th c. on): the six-petal compass rosette, its petals cut as even pockets
+                   (lit facets would make it seem to turn), a ring of three-facet triangles,
+                   lozenge pockets between. Light linden wood.
+chip-bands         Chip carving in bands: zigzag rows of teeth and hourglass pairs. Oak.
+birch-bark         Embossed birch-bark (beresta) vessels, Novgorod and the north, 10th c. on:
+                   lozenge chains, ring stamps, zigzags, on tan bark with lenticels.
+
+No licence has been stated for these tiles. The project owner has to set one.
