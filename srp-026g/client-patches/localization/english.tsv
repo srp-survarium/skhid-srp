@@ -4615,6 +4615,7 @@ st_srp_weapon_view_red_dot	Red dot
 st_srp_weapon_view_scope	Scope
 st_srp_weapon_with_kit	With kit
 st_srp_weapon_with_kit_skills	With kit and skills
+st_srp_wear_set	Equip whole set
 st_srp_weather_before_rain	before rain
 st_srp_weather_day	day
 st_srp_weather_evening	evening
