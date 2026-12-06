@@ -92,6 +92,10 @@ generic ones are shown)".
   generic ones and that weapon's own (armour's window: the generic ones). The item's card says
   "Can be installed on: <weapon>". Its icon is a swatch of the paint cut from its texture, a disc
   and a square as every camouflage's.
+- **The site.** `/wiki/camouflages` lists them as a block of their own, "Weapon paints": each the
+  weapon in that paint, drawn as the site's weapon pictures (`scripts/wiki/render_paints.py`), with
+  its name and the weapon's (the owner, 2026-12-06: "not camo circles but with weapon prerenders").
+  From the game data's pairs, so a held paint is not there.
 - **One slot.** A weapon wears one camouflage, its own or a generic one (slot 2).
 - **How a player gets one.** As an atlas camouflage: it drops (weight 160 in the camouflage group,
   once while unowned), costs 1 silver, no shop sells it.

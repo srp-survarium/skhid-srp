@@ -523,3 +523,12 @@ main.wiki { max-width: 1160px; gap: 0; margin-top: 28px }
  .cosmetic { grid-template-columns:56px minmax(0,1fr); padding:6px }
  .cosmetic>img,.cosmetic-none { width:56px; height:56px }
 }
+/* A weapon's own camouflages: the weapon in its paint as the weapon pictures draw it (their own
+   shadow, no edge), above its name and the weapon's. */
+.paints .cosmetic-grid { grid-template-columns:repeat(auto-fill,minmax(200px,1fr)) }
+.paints .cosmetic { grid-template-columns:minmax(0,1fr); grid-template-rows:auto; justify-items:center; text-align:center }
+.paints .cosmetic>img,.paints .cosmetic-none { grid-row:auto; width:171px; height:83px; filter:none }
+@media(max-width:560px) {
+ .paints .cosmetic-grid { grid-template-columns:repeat(auto-fill,minmax(140px,1fr)) }
+ .paints .cosmetic>img,.paints .cosmetic-none { width:128px; height:62px }
+}
