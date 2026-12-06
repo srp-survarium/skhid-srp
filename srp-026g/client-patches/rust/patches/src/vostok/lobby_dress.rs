@@ -1,38 +1,45 @@
-//! Patch 300's runtime (`patches::lobby_dress`, docs/notes/lobby-dress.md): the lobby's own
-//! character dressed at the click, and a new armour piece put on the player already shown.
+//! Patch 300's runtime (`patches::lobby_dress`, docs/notes/lobby-dress.md): what the lobby's own
+//! character is asked to show, read once into typed values, and the few things done to it.
 //!
-//! - [`asked`] / [`dress`]: relocate_item's moves of the chosen kit, read at `lobby_dress.asked`
-//!   before move_item sends them; the kit they make is given to setup_profile at once, from a
-//!   copy of the account's profile.
-//! - [`compare`] / [`adopt`]: setup_profile asked for a kit whose items are those the character
-//!   shows or makes (the server's account confirming the click): that copy takes the asked
-//!   kit's revision, and setup_profile's own early return makes nothing again.
-//! - [`replacing`] / [`transplant`]: on_player_ready with a player shown, when the new player's
-//!   kit differs from the shown one's in armour only: the shown player keeps living (its
-//!   animation player, its idle, its weapon) and takes the new player's model and material.
+//! - Read: the movie's shown kit ([`viewed`]), setup_profile's asked kit ([`setup`]), a frame of
+//!   the character ([`frame`]), a made player ([`ready`]).
+//! - Done: a skin asked for alone ([`Character::cook_skin`], class 55h, from a profile of ours),
+//!   a whole player asked for ([`Character::cook_player`], the game's own setup_profile), a kept
+//!   skin exchanged with the shown player's ([`Character::wear`]), a made player put on a profile
+//!   of its own ([`MadePlayer::own`]) or let go with its query ([`MadePlayer::let_go`]).
+//!
+//! The rule the revision 85 crash broke, held here and nowhere else: **no profile is written
+//! while a living player is on it.** base_player::remove(1) walks a player's profile and its
+//! inventory together (inventory::unload_to_profile 0x2FD2D0). Every player of the lobby's own
+//! character is put on a profile made for it at its birth ([`MadePlayer::own`]), which nothing
+//! writes again;
+//! the character's shown copy, which the game's upgrade windows read, is written only when the
+//! shown player is not on it ([`mirror`]).
 
-use core::sync::atomic::{AtomicBool, Ordering};
+use core::mem::ManuallyDrop;
+use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use super::cell::GameCell;
 use super::context::Context;
-use super::hook::Thread;
 use super::gun_cook::ProfileCopy;
-use super::upgrades::{Records, read};
+use super::hook::Thread;
+use super::lobby_call::LobbyCall;
+pub use super::upgrades::Records;
+use super::upgrades::read;
 use crate::raw;
 
 /// A kit's slots (profile_slot_id 0..22).
 pub const SLOTS: usize = 23;
-/// The armour's slots: helmet, mask, torso, back, legs, gloves, boots.
-pub const ARMOUR: core::ops::Range<u8> = 0..7;
-/// A move's place for the inventory.
-const INVENTORY: u8 = 0x64;
+/// The slots the character draws: its armour (helmet, mask, torso, back, legs, gloves, boots) and
+/// its two weapons, of which it holds the first there is (base_player::initialize 0x2DADC6..).
+pub const DRAWN: [u8; 9] = [0, 1, 2, 3, 4, 5, 6, 7, 10];
+/// [`DRAWN`]'s armour.
+pub const ARMOUR: usize = 7;
 /// A profile holds at most this many items (player_profile's 69 records).
 const ITEMS: usize = 69;
 const EMPTY: u16 = 0xFFFF;
-/// The most moves one relocate_item makes that we read (a put and its take-offs).
-pub const MOVES: usize = 16;
-/// The tag of a kit revision of ours (the server's count from 1; patch 32's own are 0x80000000 | n).
-const PREDICTED: u32 = 3 << 30;
+/// The looks whose skins are kept at most.
+pub const KEEP: usize = 4;
 
 /// A profile's kit (0..2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,194 +54,189 @@ impl Kit {
     }
 }
 
-/// Where a move takes an item from or to.
+/// What makes an item look as it does: its kind and its upgrade records (paint, parts). Not its
+/// id: two items that look the same are one appearance.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Place {
-    Slot(u8),
-    Inventory,
-    /// The shop, or anything else that is no slot of this kit.
-    Elsewhere,
+pub struct Appearance {
+    pub dict: u16,
+    pub upgrades: Records,
 }
 
-impl Place {
-    fn of(byte: u8) -> Place {
-        match byte {
-            b if usize::from(b) < SLOTS => Place::Slot(b),
-            INVENTORY => Place::Inventory,
-            _ => Place::Elsewhere,
-        }
-    }
-}
-
-/// One of relocate_item's moves.
+/// An item in a drawn slot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Move {
-    pub item: u32,
-    pub from: Place,
-    pub to: Place,
+pub struct Worn {
+    pub id: u32,
+    pub looks: Appearance,
 }
 
-/// The items a kit wears, by slot: each slot's item id.
-pub type Worn = [Option<u32>; SLOTS];
-
-/// What relocate_item asks of the lobby's own character's kit.
-pub struct Asked {
-    pub lobby: Lobby,
+/// A kit the character can be made to show: each drawn slot's item ([`DRAWN`]'s order), and the
+/// account's face.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Target {
     pub kit: Kit,
-    pub worn: Worn,
-    pub moves: [Move; MOVES],
-    pub count: usize,
+    pub face: u8,
+    pub worn: [Option<Worn>; DRAWN.len()],
 }
 
-impl Asked {
-    pub fn moves(&self) -> &[Move] {
-        self.moves.get(..self.count).unwrap_or(&[])
-    }
-}
-
-/// Why nothing is dressed at the click.
+/// The kit the lobby movie shows: each drawn slot's item id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NotAsked {
-    /// Not the account's profile, no character, or an upgrade window on it.
-    NotOurs,
-    /// The character shows another kit than the one the moves are for.
-    OtherKit,
-    /// More moves than we read, or a broken vector or profile.
-    Unread,
+pub struct ViewKit {
+    pub kit: Kit,
+    pub ids: [Option<u32>; DRAWN.len()],
 }
 
-/// The lobby menu a hook runs for, on its thread; never kept past the hook.
-pub struct Lobby(raw::LobbyMenu);
+/// The movie's `srp_shown_kit`, read.
+pub struct Viewed {
+    pub view: ViewKit,
+    /// None while the account has no record of an item it names (one bought, not yet answered).
+    pub target: Option<Target>,
+}
 
-/// relocate_item's moves at `lobby_dress.asked`, with the kit they are for as the account has it.
-pub fn asked(ctx: &Context<'_>) -> Result<Asked, NotAsked> {
-    use raw::site::lobby_dress_asked as site;
-    // SAFETY: the site is relocate_item's, on the lobby's thread, before move_item: ESI the lobby
-    // menu, its frame's moves a vector the function owns until its end, the account's profile
-    // the menu's.
+/// `srp_shown_kit(kit id, slot, item id, slot, item id, ...)`: the kit the paper doll shows, as
+/// the movie's queue has it; an item id of 0 is an item the movie bought by guess, which has no
+/// id yet. None: not such a call (no kit of that id, an odd count, a slot that is none).
+pub fn viewed(call: &LobbyCall<'_>, face: u8) -> Option<Viewed> {
+    let count = call.argument_count();
+    if count % 2 != 1 {
+        return None;
+    }
+    let menu = call.menu()?;
+    let kit_id = call.uint_argument(0)?;
+    // SAFETY: the menu's account profile, live with it on its thread; its three kit ids.
+    let kit = unsafe {
+        let account = menu.account_profile()?;
+        Kit::of((0..3).find(|&k| *account.kit_ids().at(k).id() == kit_id)? as u32)?
+    };
+    let mut ids = [None; DRAWN.len()];
+    for pair in 0..(count - 1) / 2 {
+        let slot = call.uint_argument(1 + 2 * pair)?;
+        let id = call.uint_argument(2 + 2 * pair)?;
+        if slot as usize >= SLOTS {
+            return None;
+        }
+        if let Some(at) = DRAWN.iter().position(|&drawn| u32::from(drawn) == slot) {
+            *ids.get_mut(at)? = Some(id);
+        }
+    }
+    let view = ViewKit { kit, ids };
+    // SAFETY: the menu of this call, on its thread.
+    let target = unsafe { resolved(menu, &view, face) };
+    Some(Viewed { view, target })
+}
+
+/// `view` with each item as the account has it now (None: an item without a record, or without
+/// an id yet).
+///
+/// # Safety
+/// `menu` is the live lobby menu, on its thread.
+unsafe fn resolved(menu: raw::LobbyMenu, view: &ViewKit, face: u8) -> Option<Target> {
+    // SAFETY: the caller's menu; its account profile.
+    let account = unsafe { menu.account_profile() }?;
+    let mut worn = [None; DRAWN.len()];
+    for (place, id) in worn.iter_mut().zip(view.ids) {
+        if let Some(id) = id {
+            if id == 0 {
+                return None;
+            }
+            // SAFETY: the account's profile and inventory, live on the lobby's thread.
+            let record = unsafe { record_of(account, id) }?;
+            // SAFETY: a record of the account's.
+            *place = Some(unsafe { worn_of(record) }?);
+        }
+    }
+    Some(Target { kit: view.kit, face, worn })
+}
+
+/// The account's record of item `id`: the inventory's (the profile's worn items are copies of
+/// those, copy_account_items 0x270320), else the profile's own.
+///
+/// # Safety
+/// `account` is the lobby menu's account profile, on its thread.
+unsafe fn record_of(account: raw::PlayerProfile, id: u32) -> Option<raw::ItemRecord> {
+    // SAFETY: the caller's profile: the inventory after it, and its items below its count.
     unsafe {
-        let menu = site::menu(ctx).ok_or(NotAsked::NotOurs)?;
-        let frame = site::frame(ctx).ok_or(NotAsked::Unread)?;
-        if frame.account() != menu.account_profile() {
-            return Err(NotAsked::NotOurs);
+        let inventory = account.inventory();
+        if let (Some(begin), Some(end)) = (inventory.begin(), inventory.end())
+            && let Some(owned) = (0..end.index_from(begin)?).map(|i| begin.at(i)).find(|r| *r.id() == id)
+        {
+            return Some(owned);
         }
-        let (Some(first), Some(end)) = (frame.first(), frame.end()) else { return Err(NotAsked::Unread) };
-        let count = end.index_from(first).ok_or(NotAsked::Unread)?;
-        if count > MOVES {
-            return Err(NotAsked::Unread);
-        }
-        let mut moves = [Move { item: 0, from: Place::Elsewhere, to: Place::Elsewhere }; MOVES];
-        for (i, place) in moves.iter_mut().take(count).enumerate() {
-            let at = first.at(i);
-            *place = Move { item: *at.item(), from: Place::of(*at.source()), to: Place::of(*at.target()) };
-        }
-        asked_of(Lobby(menu), moves, count)
+        let count = usize::from(*account.item_count()).min(ITEMS);
+        (0..count).map(|i| account.items().at(i)).find(|r| *r.id() == id)
     }
 }
 
-/// The moves `moves` (`count` of them) asked of `lobby`'s own character's shown kit.
-pub fn asked_of(lobby: Lobby, moves: [Move; MOVES], count: usize) -> Result<Asked, NotAsked> {
-    // SAFETY: the menu's account profile and its own character, live with it on its thread.
-    unsafe {
-        let account = lobby.0.account_profile().ok_or(NotAsked::NotOurs)?;
-        let character = lobby.0.character().ok_or(NotAsked::NotOurs)?;
-        if *character.workbench() != 0 || character.player().is_none() {
-            return Err(NotAsked::NotOurs);
-        }
-        let kit = Kit::of(u32::from(*account.chosen_kit())).ok_or(NotAsked::Unread)?;
-        if *character.kit() != kit.0 {
-            return Err(NotAsked::OtherKit);
-        }
-        let worn = worn_of(account, kit).ok_or(NotAsked::Unread)?;
-        Ok(Asked { lobby, kit, worn, moves, count })
-    }
+/// # Safety
+/// `record` is a live item record.
+unsafe fn worn_of(record: raw::ItemRecord) -> Option<Worn> {
+    // SAFETY: the caller's record; its upgrade vector is its own.
+    unsafe { Some(Worn { id: *record.id(), looks: Appearance { dict: *record.dict(), upgrades: read(record.upgrades())? } }) }
 }
 
-/// The item ids `profile`'s kit `kit` wears (None for a slot that names no item of it).
+/// What `profile`'s kit `kit` wears in the drawn slots (None for a slot word past its items).
 ///
 /// # Safety
 /// `profile` is a live constructed profile.
-unsafe fn worn_of(profile: raw::PlayerProfile, kit: Kit) -> Option<Worn> {
-    // SAFETY: the caller's profile; its kit's 23 slot words and its items' records below its count.
-    unsafe {
-        let slots = profile.kit_slots().at(kit.index()).slots();
-        let count = usize::from(*profile.item_count()).min(ITEMS);
-        let mut worn = [None; SLOTS];
-        for (slot, place) in worn.iter_mut().enumerate() {
-            let index = usize::from(*slots.at(slot).item());
+unsafe fn target_of(profile: raw::PlayerProfile, kit: Kit, face: u8) -> Option<Target> {
+    let mut worn = [None; DRAWN.len()];
+    for (place, slot) in worn.iter_mut().zip(DRAWN) {
+        // SAFETY: the caller's profile: its kit's 23 slot words, its items below its count.
+        unsafe {
+            let index = usize::from(*profile.kit_slots().at(kit.index()).slots().at(usize::from(slot)).item());
             if index == usize::from(EMPTY) {
                 continue;
             }
-            if index >= count {
+            if index >= usize::from(*profile.item_count()).min(ITEMS) {
                 return None;
             }
-            *place = Some(*profile.items().at(index).id());
+            *place = Some(worn_of(profile.items().at(index))?);
         }
-        Some(worn)
     }
+    Some(Target { kit, face, worn })
 }
 
-/// Why the click's kit was not given to setup_profile.
+/// Why a profile of ours was not made.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NotDressed {
-    NotOurs,
-    /// An item the kit is to wear is not in the account's inventory.
+pub enum NotMade {
+    /// No menu, account, player or scene to work with.
+    NoLobby,
+    /// The account has no item the target names.
     NoItem,
-    /// The copy would hold more than 69 items.
+    /// The profile would hold more than 69 items.
     Full,
     NoMemory,
+    /// The game gave no query.
+    NoQuery,
+    /// The shown player is on the character's own copy: nothing of it is written.
+    NotOwn,
 }
 
-/// What the click's kit was given to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Dressed {
-    /// setup_profile: a whole player is made (on_player_ready puts it on, or swaps the players).
-    Player,
-    /// Its combined skin alone is made, for the player shown ([`skinned_shim`] puts it on).
-    Skin,
-    /// A look the character wore lately, its skin kept: put on the player shown at once.
-    Kept,
-}
-
-/// Gives the lobby's own character (at `lobby_dress.asked`) the account's profile with kit
-/// `kit` wearing `worn`, under a revision of ours, before the request leaves. When the character
-/// shows a player and makes none, and `skin_fits` says the shown kit and this one differ so that
-/// the shown player can wear the new look, only the combined skin is asked for (class 55h, the
-/// player cook's own first request) from the character's next copy; otherwise setup_profile
-/// copies the profile into the character and makes its player. The account is not written.
-pub fn dress(thread: &Thread, asked: &Asked, worn: &Worn, serial: u32, skin_fits: fn(&Pieces, &Pieces) -> bool)
-             -> Result<Dressed, NotDressed> {
-    let (menu, kit) = (asked.lobby.0, asked.kit);
-    // SAFETY: the menu of a hook on its thread (`asked`); the copy is ours (constructed, a deep
-    // copy of the account's), destroyed when it goes out of scope, after setup_profile copied it.
-    unsafe {
-        let account = menu.account_profile().ok_or(NotDressed::NotOurs)?;
-        let character = menu.character().ok_or(NotDressed::NotOurs)?;
-        let copy = ProfileCopy::duplicate(account).map_err(|_| NotDressed::NoMemory)?;
-        let profile = copy.0;
-        let slots = profile.kit_slots().at(kit.index()).slots();
-        let inventory = account.inventory();
-        for (slot, wanted) in worn.iter().enumerate() {
-            let word = slots.at(slot);
-            let Some(id) = *wanted else {
+/// A copy of the account's profile whose kit wears `target` in the drawn slots (the others as
+/// the account has them).
+///
+/// # Safety
+/// `account` is the lobby menu's account profile, on its thread.
+unsafe fn build(account: raw::PlayerProfile, target: &Target) -> Result<ProfileCopy, NotMade> {
+    // SAFETY: the caller's account, copied deep; the copy is ours to write.
+    let copy = unsafe { ProfileCopy::duplicate(account) }.map_err(|_| NotMade::NoMemory)?;
+    let profile = copy.0;
+    for (wanted, slot) in target.worn.iter().zip(DRAWN) {
+        // SAFETY: our copy: its kit's slot words, its 69 constructed records; the account's records.
+        unsafe {
+            let word = profile.kit_slots().at(target.kit.index()).slots().at(usize::from(slot));
+            let Some(wanted) = wanted else {
                 *word.item() = EMPTY;
                 continue;
             };
             let count = usize::from(*profile.item_count()).min(ITEMS);
-            let held = (0..count).find(|&i| *profile.items().at(i).id() == id);
-            let index = match held {
+            let index = match (0..count).find(|&i| *profile.items().at(i).id() == wanted.id) {
                 Some(index) => index,
                 None => {
-                    let (Some(begin), Some(end)) = (inventory.begin(), inventory.end()) else {
-                        return Err(NotDressed::NoItem);
-                    };
-                    let records = end.index_from(begin).ok_or(NotDressed::NoItem)?;
-                    let source = (0..records).map(|i| begin.at(i)).find(|r| *r.id() == id).ok_or(NotDressed::NoItem)?;
+                    let source = record_of(account, wanted.id).ok_or(NotMade::NoItem)?;
                     if count >= ITEMS {
-                        return Err(NotDressed::Full);
+                        return Err(NotMade::Full);
                     }
-                    // The profile's constructor made all 69 records (their buffers too): an
-                    // unused one takes the inventory's record by its operator=.
+                    // an unused record (the constructor made all 69) takes the account's by operator=
                     raw::engine_assign_item_record(Some(profile.items().at(count)), Some(source));
                     *profile.item_count() = (count + 1) as u8;
                     count
@@ -245,75 +247,273 @@ pub fn dress(thread: &Thread, asked: &Asked, worn: &Worn, serial: u32, skin_fits
                 *word.allowance() = 1;
             }
         }
-        *profile.kit_revisions().at(kit.index()).value() = PREDICTED | (serial & !PREDICTED);
-        let shown = *character.shown() % 3;
-        let free = character.player().is_some() && *character.query() == u32::MAX && *character.waiting() == 0
-            && *character.kit() == kit.0;
-        let fits = free && match (pieces_of(character.copies().at(usize::from(shown)), kit), pieces_of(profile, kit)) {
-            (Some(held), Some(asked)) => skin_fits(&held, &asked),
-            _ => false,
-        };
-        if fits {
-            // as setup_profile: the profile in the copy after the shown one, the kit's id kept
-            let next = character.copies().at(usize::from((shown + 1) % 3));
-            raw::engine_profile_assign(Some(next), Some(profile));
-            *character.last_kit_id() = kit_id(profile, kit);
-            *character.cancelled() = 0;
-            if let Some(look) = look_of(next, kit)
-                && let Some(model) = take_kept(thread, &look)
-            {
-                if wear(thread, character, model, kit) {
-                    return Ok(Dressed::Kept);
-                }
-            }
-            if let Some(query) = query_skin(next, kit) {
-                *character.query() = query;
-                SKIN.set(thread, Some(Skinning { character, query, kit }));
-                return Ok(Dressed::Skin);
-            }
-        }
-        raw::engine_lobby_character_setup_profile(Some(profile), Some(character), u32::from(kit.0));
     }
-    Ok(Dressed::Player)
+    Ok(copy)
 }
 
-/// The lobby's own character's skin being made: the query setup_profile's field holds.
-#[derive(Clone, Copy)]
-struct Skinning {
+/// The lobby menu's own character at a site, when `character` is it.
+///
+/// # Safety
+/// `character` is a live lobby character, on the lobby's thread.
+unsafe fn own_character(character: Option<raw::LobbyCharacter>) -> Option<(raw::LobbyMenu, raw::LobbyCharacter)> {
+    let character = character?;
+    // SAFETY: the caller's character; its menu lives with it.
+    let menu = unsafe { character.menu() }?;
+    // SAFETY: the menu's own field.
+    (unsafe { menu.character() } == Some(character)).then_some((menu, character))
+}
+
+/// Set while [`cook_player`] calls the game's setup_profile: that call is ours, not a kit asked.
+static COOKING_PLAYER: GameCell<bool> = GameCell::new(false);
+
+/// The profile and kit a setup_profile is asked, while its hook runs.
+pub struct Asked<'c> {
     character: raw::LobbyCharacter,
-    query: u32,
+    profile: raw::PlayerProfile,
     kit: Kit,
+    _site: core::marker::PhantomData<&'c Thread>,
 }
 
-static SKIN: GameCell<Option<Skinning>> = GameCell::new(None);
+/// setup_profile for the lobby's own character, at `lobby_dress.setup`.
+pub enum Setup<'c> {
+    /// Our own call ([`Character::cook_player`]): the game makes the player.
+    Ours,
+    /// An upgrade window is open on the character: the window's kit, the game's to make.
+    Lent { asked: Option<Target>, window: Asked<'c> },
+    /// The account's kit as the server has it; `view`: the movie's view of that kit, with the
+    /// account's records as they are now (None: none given, or an item not owned yet). `first`:
+    /// the character shows no player and makes none, so the game makes this one now, as it
+    /// always did (the lobby's first, before the character's first frame).
+    Server { server: Target, view: Option<Target>, first: bool },
+}
 
-/// A skin query's end, for the patch: its kit, whether the skin was put on, the counter then.
+/// What setup_profile is asked, for the lobby's own character (None: another character, or a
+/// kit that cannot be read: the game's own way).
+pub fn setup<'c>(ctx: &'c Context<'_>, view: Option<&ViewKit>, face: u8) -> Option<Setup<'c>> {
+    use raw::site::lobby_dress_setup as site;
+    // SAFETY: the site is setup_profile's, on the lobby's thread: EBX the character, EDI the
+    // asked profile (live for the call), its frame's +0Ch the kit.
+    unsafe {
+        let (menu, character) = own_character(site::character(ctx))?;
+        if COOKING_PLAYER.get(ctx.thread()) {
+            return Some(Setup::Ours);
+        }
+        let kit = Kit::of(u32::from(*site::frame(ctx)?.kit()))?;
+        let profile = site::profile(ctx)?;
+        let asked = target_of(profile, kit, face);
+        if *character.workbench() != 0 {
+            let window = Asked { character, profile, kit, _site: core::marker::PhantomData };
+            return Some(Setup::Lent { asked, window });
+        }
+        let view = view.filter(|view| view.kit == kit).and_then(|view| resolved(menu, view, face));
+        let server = asked?;
+        let first = character.player().is_none() && *character.query() == u32::MAX;
+        if first {
+            // never the early return: nothing is shown, whatever the copies were left as
+            *character.last_kit_id() = !*profile.kit_ids().at(kit.index()).id();
+        }
+        Some(Setup::Server { server, view, first })
+    }
+}
+
+impl Asked<'_> {
+    /// The character's shown copy becomes the profile asked (an upgrade window open, the shown
+    /// player drawing what is asked), so that the game's early return finds what it shows:
+    /// nothing is made again.
+    pub fn mirror(&self) -> bool {
+        // SAFETY: the site's character and asked profile (`setup`), live for the hook; the
+        // mirror's own conditions are its own.
+        unsafe {
+            let parts = parts_of(self.character.copies().at(usize::from(*self.character.shown() % 3)));
+            mirror(self.character, self.profile, self.kit, parts).is_ok()
+        }
+    }
+}
+
+/// A profile's part records (the cook's, a byte a slot).
+type Parts = [u8; SLOTS];
+
+/// # Safety
+/// `profile` is a live constructed profile.
+unsafe fn parts_of(profile: raw::PlayerProfile) -> Parts {
+    let mut parts = [0; SLOTS];
+    // SAFETY: the caller's profile: 23 bytes at its part records.
+    unsafe { core::ptr::copy_nonoverlapping(profile.part_records().cast_const(), parts.as_mut_ptr(), SLOTS) };
+    parts
+}
+
+/// The character's shown copy made `profile` with the part records `parts`, its kit `kit`: what
+/// the game's upgrade windows and decal editor read of the look shown (start_decal_edit
+/// 0x263747, setup_profile's early return 0x284B4D..0x284B7A).
+///
+/// # Safety
+/// `character` is the lobby menu's own, on its thread; `profile` a live constructed profile.
+unsafe fn mirror(character: raw::LobbyCharacter, profile: raw::PlayerProfile, kit: Kit, parts: Parts) -> Result<(), NotMade> {
+    // SAFETY: the caller's character and profile. The copy is written only while no player is on
+    // it: the shown player is on a profile of its own (`MadePlayer::own`), and the game makes its next player
+    // from the copy after this one.
+    unsafe {
+        let copy = character.copies().at(usize::from(*character.shown() % 3));
+        if character.player().and_then(|player| player.profile()) == Some(copy) {
+            return Err(NotMade::NotOwn);
+        }
+        raw::engine_profile_assign(Some(copy), Some(profile));
+        core::ptr::copy_nonoverlapping(parts.as_ptr(), copy.part_records(), SLOTS);
+        *character.last_kit_id() = *profile.kit_ids().at(kit.index()).id();
+        *character.kit() = kit.0;
+    }
+    Ok(())
+}
+
+/// A frame of the lobby's own character, at `lobby_dress.frame`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Skinned {
-    pub kit: Kit,
-    pub put_on: bool,
-    pub at: u64,
+pub struct Frame {
+    /// An upgrade window is open on it: what it shows is the window's.
+    pub lent: bool,
+    pub shows_player: bool,
+    /// The game is making a player for it.
+    pub making_player: bool,
 }
 
-static SKINNED: GameCell<Option<Skinned>> = GameCell::new(None);
-
-/// The last skin query's end, once.
-pub fn take_skinned(thread: &Thread) -> Option<Skinned> {
-    let done = SKINNED.get(thread);
-    SKINNED.set(thread, None);
-    done
+/// The lobby's own character while its frame's hook runs: what can be done to it there, at the
+/// start of its update, before its player's bones are made.
+pub struct Character<'c> {
+    menu: raw::LobbyMenu,
+    character: raw::LobbyCharacter,
+    thread: &'c Thread,
 }
+
+/// The lobby's own character's frame (None for a squad panel's). The players of ours that the
+/// game let go are let go here too, with their profiles.
+pub fn frame<'c>(ctx: &'c Context<'_>) -> Option<(Frame, Character<'c>)> {
+    // SAFETY: the site is update's start, on the lobby's thread: ESP+4 the character.
+    unsafe {
+        let (menu, character) = own_character(raw::site::lobby_dress_frame::frame(ctx).and_then(|f| f.character()))?;
+        sweep(ctx.thread(), character.player());
+        let frame = Frame {
+            lent: *character.workbench() != 0,
+            shows_player: character.player().is_some(),
+            making_player: *character.query() != u32::MAX,
+        };
+        Some((frame, Character { menu, character, thread: ctx.thread() }))
+    }
+}
+
+/// A skin of ours being made: its serial (the callback's object) and the profile it is made
+/// from, ours until the query ends.
+#[derive(Clone, Copy)]
+struct Cooking {
+    serial: u32,
+    profile: raw::PlayerProfile,
+}
+
+static SERIAL: GameCell<u32> = GameCell::new(0);
+static COOKING: GameCell<Option<Cooking>> = GameCell::new(None);
+/// Skins asked for before a lobby's unload and not made yet: their profiles go at their ends.
+static ORPHANS: GameCell<[Option<Cooking>; 2]> = GameCell::new([None; 2]);
+
+/// A skin: one reference of its model, and the part records of the profile it was made from.
+#[derive(Clone, Copy)]
+struct Skin {
+    model: raw::PlayerModel,
+    parts: Parts,
+}
+
+/// How the last skin query of ours ended, until the patch takes it.
+#[derive(Clone, Copy)]
+enum End {
+    Made { skin: Skin, at: u64 },
+    Failed,
+}
+
+static ENDED: GameCell<Option<End>> = GameCell::new(None);
+static KEPT: GameCell<[Option<Skin>; KEEP]> = GameCell::new([None; KEEP]);
 
 /// The class of the player cook's combined skin request (profile_skin_visual_cook).
 const SKIN_CLASS: u32 = 0x55;
 
-/// Asks for `profile`'s kit `kit` drawn as the player cook asks for it (0x2026BF..0x20271A): the
-/// combined skin request with its user data; the completion is [`skinned_entry`]. The query's id.
-///
+impl Character<'_> {
+    /// Asks for `target`'s combined skin alone, as the player cook asks for it
+    /// (0x2026BF..0x20271A), from a profile of ours that lives until the query's end. One at a
+    /// time.
+    pub fn cook_skin(&self, target: &Target) -> Result<(), NotMade> {
+        let thread = self.thread;
+        if COOKING.get(thread).is_some() {
+            return Err(NotMade::NoQuery);
+        }
+        // SAFETY: the menu's account, live on its thread.
+        let profile = unsafe { build(self.menu.account_profile().ok_or(NotMade::NoLobby)?, target) }?;
+        let serial = SERIAL.get(thread).wrapping_add(1).max(1);
+        SERIAL.set(thread, serial);
+        // SAFETY: our profile, alive until the query's end lets it go (`skinned_shim`).
+        if unsafe { query_skin(profile.0, target.kit, serial) }.is_none() {
+            return Err(NotMade::NoQuery);
+        }
+        COOKING.set(thread, Some(Cooking { serial, profile: ManuallyDrop::new(profile).0 }));
+        Ok(())
+    }
+
+    /// The shown player takes the skin kept at `place` and that place takes the player's (the
+    /// look it showed): the player's model leaves the scene and the kept one enters at its
+    /// transform with its material, as player::add_model puts one in. The player's animation
+    /// player, weapon and place are not touched, nor its profile (the one it was made from). The
+    /// shown copy becomes `target`'s, for the game's readers.
+    pub fn wear(&self, place: usize, target: &Target) -> Result<(), NotMade> {
+        let (thread, character) = (self.thread, self.character);
+        // SAFETY: the own character's frame, on the lobby's thread: its shown player is inserted
+        // in the menu's scene, the renderer and the scene are that player's world's (as add_model
+        // and remove_models_from_scene take them, 0x1F2300, 0x1F24C0). The models' references
+        // move between the player and the kept place, so each still holds one.
+        unsafe {
+            let account = self.menu.account_profile().ok_or(NotMade::NoLobby)?;
+            let player = character.player().ok_or(NotMade::NoLobby)?;
+            let old = player.model().ok_or(NotMade::NoLobby)?;
+            let world = player.game_world().ok_or(NotMade::NoLobby)?;
+            let renderer =
+                world.game().and_then(|g| g.renderer()).and_then(|r| r.scene_renderer()).ok_or(NotMade::NoLobby)?;
+            let mut kept = KEPT.get(thread);
+            let room = kept.get_mut(place).ok_or(NotMade::NoLobby)?;
+            let skin = (*room).ok_or(NotMade::NoLobby)?;
+            let shown = parts_of(character.copies().at(usize::from(*character.shown() % 3)));
+            let profile = build(account, target)?;
+            mirror(character, profile.0, target.kit, skin.parts)?;
+            swap_model(player, old, skin.model, world, renderer);
+            *room = Some(Skin { model: old, parts: shown });
+            KEPT.set(thread, kept);
+        }
+        Ok(())
+    }
+
+    /// Asks for a whole player of `target`, the game's own way: setup_profile copies our profile
+    /// into the character's next copy and asks for the player (class 54h); on_player_ready comes
+    /// with it ([`ready`]). Only while the game makes none ([`Frame::making_player`]).
+    pub fn cook_player(&self, target: &Target) -> Result<(), NotMade> {
+        let (thread, character) = (self.thread, self.character);
+        // SAFETY: the own character's frame, on the lobby's thread; the profile is ours, alive
+        // for the call (setup_profile copies it); the game's own setup_profile as the lobby's
+        // refresh calls it (0x222A42).
+        unsafe {
+            let account = self.menu.account_profile().ok_or(NotMade::NoLobby)?;
+            if *character.query() != u32::MAX {
+                return Err(NotMade::NoQuery);
+            }
+            let profile = build(account, target)?;
+            // never the early return: what is asked is not what is shown
+            *character.last_kit_id() = !*profile.0.kit_ids().at(target.kit.index()).id();
+            COOKING_PLAYER.set(thread, true);
+            raw::engine_lobby_character_setup_profile(Some(profile.0), Some(character), u32::from(target.kit.0));
+            COOKING_PLAYER.set(thread, false);
+            if *character.query() == u32::MAX {
+                return Err(NotMade::NoQuery);
+            }
+        }
+        Ok(())
+    }
+}
+
 /// # Safety
-/// `profile` is the character's copy, alive until the query ends (setup_profile writes only the
-/// copy after it while a query is held).
-unsafe fn query_skin(profile: raw::PlayerProfile, kit: Kit) -> Option<u32> {
+/// `profile` stays alive and unwritten until the query's callback ran.
+unsafe fn query_skin(profile: raw::PlayerProfile, kit: Kit, serial: u32) -> Option<u32> {
     let allocator = super::gun_cook::allocator()?;
     let mut callback = raw::QueryCallbackStorage::zeroed();
     let mut variant = raw::SkinVariantStorage::zeroed();
@@ -332,7 +532,7 @@ unsafe fn query_skin(profile: raw::PlayerProfile, kit: Kit) -> Option<u32> {
         q.set_path(raw::image::COMBINED_SKIN_REQUEST as usize as *mut u8);
         *q.class() = SKIN_CLASS;
         let member = skinned_entry as unsafe extern "thiscall" fn(u32, u32) as *const core::ffi::c_void;
-        let callback = raw::engine_bind_member_callback(Some(callback.handle()), member, 0, 1, 0);
+        let callback = raw::engine_bind_member_callback(Some(callback.handle()), member, 0, serial, 0);
         let mut user = v.address() as usize as *mut core::ffi::c_void;
         let callback = callback.map_or(core::ptr::null_mut(), |c| c.address() as usize as *mut core::ffi::c_void);
         let query = raw::engine_query_resources(q.address() as usize as *const core::ffi::c_void, 1, callback, allocator,
@@ -360,317 +560,312 @@ unsafe extern "thiscall" fn skinned_entry(_object: u32, _result: u32) {
 }
 
 /// A skin query's end, run by dispatch_callbacks on the game's thread that asked (the lobby's):
-/// the skin put on the shown player as [`transplant`] puts a made player's model on it, the copy
-/// it was made from shown, a waiting setup_profile called as on_player_ready calls it. A skin not
-/// made, or a character whose player went: the copy given to setup_profile (a player made as the
-/// game makes it), or nothing for a player let go.
-extern "C" fn skinned_shim(_object: u32, result: Option<raw::QueriesResult>) {
+/// its profile goes; the skin (one reference taken) waits for the patch's next frame. Nothing of
+/// the scene is touched here. A query of before an unload leaves nothing.
+extern "C" fn skinned_shim(serial: u32, result: Option<raw::QueriesResult>) {
     // SAFETY: only skinned_entry calls this, from the boost invoker run by dispatch_callbacks on
     // the game's thread that queried.
     let thread = unsafe { Thread::new() };
-    let Some(pending) = SKIN.get(&thread) else { return };
-    SKIN.set(&thread, None);
-    // SAFETY: the pending character is the lobby menu's own, alive with the menu; the result is
-    // alive through the callback.
-    let (put_on, then) = unsafe { put_on(&thread, pending, result) };
-    SKINNED.set(&thread, Some(Skinned { kit: pending.kit, put_on, at: super::clock::counter(&thread) }));
-    // setup_profile after the end is known: its hooks see the character as the end left it
-    if let Some(Then { profile, character, kit }) = then {
-        // SAFETY: the character's own copy and the character, on its thread, as on_player_ready
-        // calls it (0x2850C5).
-        unsafe { raw::engine_lobby_character_setup_profile(Some(profile), Some(character), kit) };
+    let mut orphans = ORPHANS.get(&thread);
+    if let Some(orphan) = orphans.iter_mut().find(|o| o.is_some_and(|o| o.serial == serial)) {
+        // SAFETY: the orphan's profile was ours and its query ended.
+        drop(orphan.take().map(|o| ProfileCopy(o.profile)));
+        ORPHANS.set(&thread, orphans);
+        return;
     }
-}
-
-/// The setup_profile call a skin query's end leaves to make.
-struct Then {
-    profile: raw::PlayerProfile,
-    character: raw::LobbyCharacter,
-    kit: u32,
-}
-
-/// # Safety
-/// As [`skinned_shim`].
-unsafe fn put_on(thread: &Thread, pending: Skinning, result: Option<raw::QueriesResult>) -> (bool, Option<Then>) {
-    let c = pending.character;
-    // SAFETY: the caller's character and result; the shown player (the character's reference)
-    // is inserted in the menu's scene; the skin is the result's, one reference taken for the
-    // player; the old model's reference is the player's, let go once.
-    unsafe {
-        if *c.query() != pending.query {
-            return (false, None);
-        }
-        *c.query() = u32::MAX;
-        let next = (*c.shown() + 1) % 3;
-        let made = result
-            .filter(|r| *r.count() == 1)
-            .and_then(|r| r.results().at(0).player_model());
-        let old = c.player();
-        let scene = old.and_then(|p| p.game_world()).and_then(|w| {
-            Some((w, w.game()?.renderer()?.scene_renderer()?))
-        });
-        let (Some(model), Some(old), Some((world, renderer)), false) = (made, old, scene, *c.cancelled() != 0) else {
-            let then = (*c.cancelled() == 0 && old.is_some())
-                .then(|| Then { profile: c.copies().at(usize::from(next)), character: c, kit: u32::from(pending.kit.0) });
-            return (false, then);
-        };
-        let Some(old_model) = old.model() else { return (false, None) };
-        core::sync::atomic::AtomicU32::from_ptr(model.references()).fetch_add(1, Ordering::AcqRel);
-        swap_model(old, old_model, model, world, renderer);
-        // the old look's reference moves to the kept skins, for a change back
-        keep(thread, old_model, look_of(c.copies().at(usize::from(*c.shown() % 3)), pending.kit));
-        old.set_profile(Some(c.copies().at(usize::from(next))));
-        *c.shown() = next;
-        let then = (*c.waiting() != 0).then(|| Then {
-            profile: c.copies().at(usize::from((next + 1) % 3)),
-            character: c,
-            kit: u32::from(*c.kit()),
-        });
-        (true, then)
-    }
-}
-
-/// One slot's item as a kit shows it: what makes it look as it does.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Piece {
-    pub id: u32,
-    pub dict: u16,
-    pub upgrades: Records,
-}
-
-/// A kit as shown: each slot's piece.
-pub type Pieces = [Option<Piece>; SLOTS];
-
-/// # Safety
-/// `profile` is a live constructed profile.
-unsafe fn pieces_of(profile: raw::PlayerProfile, kit: Kit) -> Option<Pieces> {
-    // SAFETY: the caller's profile, as `worn_of`; each record's upgrade vector is the record's.
-    unsafe {
-        let slots = profile.kit_slots().at(kit.index()).slots();
-        let count = usize::from(*profile.item_count()).min(ITEMS);
-        let mut pieces = [None; SLOTS];
-        for (slot, place) in pieces.iter_mut().enumerate() {
-            let index = usize::from(*slots.at(slot).item());
-            if index == usize::from(EMPTY) {
-                continue;
+    let Some(cooking) = COOKING.get(&thread).filter(|c| c.serial == serial) else { return };
+    COOKING.set(&thread, None);
+    // SAFETY: the result is alive through the callback; the skin is the result's, one reference
+    // taken for us; the profile is ours, its cook over.
+    let end = unsafe {
+        let made = result.filter(|r| *r.count() == 1).and_then(|r| r.results().at(0).player_model());
+        let parts = parts_of(cooking.profile);
+        drop(ProfileCopy(cooking.profile));
+        match made {
+            Some(model) => {
+                AtomicU32::from_ptr(model.references()).fetch_add(1, Ordering::AcqRel);
+                End::Made { skin: Skin { model, parts }, at: super::clock::counter(&thread) }
             }
-            if index >= count {
-                return None;
-            }
-            let record = profile.items().at(index);
-            *place = Some(Piece { id: *record.id(), dict: *record.dict(), upgrades: read(record.upgrades())? });
+            None => End::Failed,
         }
-        Some(pieces)
-    }
-}
-
-/// # Safety
-/// `profile` is a live constructed profile.
-unsafe fn kit_id(profile: raw::PlayerProfile, kit: Kit) -> u32 {
-    // SAFETY: the caller's; the kit's id word.
-    unsafe { *profile.kit_ids().at(kit.index()).id() }
-}
-
-/// # Safety
-/// `profile` is a live constructed profile.
-unsafe fn revision(profile: raw::PlayerProfile, kit: Kit) -> raw::KitRevision {
-    // SAFETY: the caller's; one of its three revision words.
-    unsafe { profile.kit_revisions().at(kit.index()) }
-}
-
-/// Which copy of the character setup_profile's asked kit is to be compared with.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Copy {
-    /// No player is being made: the one shown.
-    Shown(u8),
-    /// One is being made from this copy (the one after the shown one).
-    Making(u8),
-}
-
-/// The lobby's own character's state at `lobby_dress.compare`, and the asked kit's pieces.
-pub struct Compared {
-    pub kit: Kit,
-    pub copy: Copy,
-    pub asked: Pieces,
-    pub held: Pieces,
-    pub same_id: bool,
-    pub asked_revision: u32,
-    pub held_revision: u32,
-}
-
-/// setup_profile's asked kit and the copy it would be the same as, for the lobby's own
-/// character with no upgrade window and no setup_profile waiting (None otherwise).
-pub fn compare(ctx: &Context<'_>) -> Option<Compared> {
-    use raw::site::lobby_dress_compare as site;
-    // SAFETY: the site is setup_profile's, on the lobby's thread: EBX the character, EDI the
-    // asked profile (live for the call), DL the kit; the character's copies are its own.
-    unsafe {
-        let character = site::character(ctx)?;
-        let menu = character.menu()?;
-        if menu.character() != Some(character) || *character.workbench() != 0 || *character.waiting() != 0 {
-            return None;
-        }
-        let profile = site::profile(ctx)?;
-        let kit = Kit::of(site::kit(ctx) & 0xFF)?;
-        let shown = *character.shown() % 3;
-        let copy = if *character.query() == u32::MAX { Copy::Shown(shown) } else { Copy::Making((shown + 1) % 3) };
-        let held_profile = copy_profile(character, copy);
-        Some(Compared {
-            kit,
-            copy,
-            asked: pieces_of(profile, kit)?,
-            held: pieces_of(held_profile, kit)?,
-            same_id: kit_id(held_profile, kit) == kit_id(profile, kit),
-            asked_revision: *revision(profile, kit).value(),
-            held_revision: *revision(held_profile, kit).value(),
-        })
-    }
-}
-
-/// # Safety
-/// `character` is live.
-unsafe fn copy_profile(character: raw::LobbyCharacter, copy: Copy) -> raw::PlayerProfile {
-    let index = match copy {
-        Copy::Shown(i) | Copy::Making(i) => usize::from(i),
     };
-    // SAFETY: the caller's character; its three copies, index below 3.
-    unsafe { character.copies().at(index) }
-}
-
-/// The compared copy takes the asked kit's revision (at `lobby_dress.compare`): the copy shows
-/// what was asked, so setup_profile's early return (or patch 48's `again`, for the copy being
-/// made) makes nothing again. Only the revision word: a copy being made is the query's.
-pub fn adopt(ctx: &Context<'_>, compared: &Compared) {
-    use raw::site::lobby_dress_compare as site;
-    // SAFETY: as `compare`, at the same site; one u32 of the character's own copy.
-    unsafe {
-        let (Some(character), Some(profile)) = (site::character(ctx), site::profile(ctx)) else { return };
-        let held = copy_profile(character, compared.copy);
-        *revision(held, compared.kit).value() = *revision(profile, compared.kit).value();
+    if let Some(End::Made { skin, .. }) = ENDED.get(&thread) {
+        // SAFETY: a made skin nobody took: its reference is still ours.
+        unsafe { release(skin.model) };
     }
+    ENDED.set(&thread, Some(end));
 }
 
-/// The lobby's own character at `lobby_dress.replacing`: the kit shown and the kit made.
-pub struct Replacing {
-    pub shown: Pieces,
-    pub made: Pieces,
+/// How a skin query of ours ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SkinEnd {
+    /// Made, at this counter: [`keep`] takes it.
+    Made(u64),
+    Failed,
 }
 
-/// The shown and the new copy's pieces of `kit`, for the lobby's own character, with no upgrade
-/// window, a new player and the shown one not let go (None otherwise).
-pub fn replacing(ctx: &Context<'_>, kit: Kit) -> Option<Replacing> {
-    use raw::site::lobby_dress_replacing as site;
-    // SAFETY: the site is on_player_ready's with a player shown, on the lobby's thread: EBX the
-    // character, [EBP+8] the query's result, live for the call.
-    unsafe {
-        let character = site::character(ctx)?;
-        let menu = character.menu()?;
-        if menu.character() != Some(character) || *character.workbench() != 0 || *character.cancelled() != 0 {
-            return None;
+/// The last skin query's end, when it ended since the last call. A made skin stays with the
+/// runtime until [`keep`] takes it.
+pub fn skin_end(thread: &Thread) -> Option<SkinEnd> {
+    match ENDED.get(thread)? {
+        End::Made { at, .. } => Some(SkinEnd::Made(at)),
+        End::Failed => {
+            ENDED.set(thread, None);
+            Some(SkinEnd::Failed)
         }
-        site::frame(ctx)?.result()?.player()?;
-        let shown = *character.shown() % 3;
-        Some(Replacing {
-            shown: pieces_of(character.copies().at(usize::from(shown)), kit)?,
-            made: pieces_of(character.copies().at(usize::from((shown + 1) % 3)), kit)?,
-        })
     }
 }
 
-/// Puts the new player's model on the player shown (at `lobby_dress.replacing`), in place of
-/// on_player_ready's swap of the players: the shown player's model leaves the scene, the two
-/// players exchange their models and materials, and the new model enters the scene with the
-/// shown player's material appended as add_model does; the shown copy becomes the one made, and
-/// no query is left. The shown player goes on as it was (its animation player is not touched);
-/// the new one, never inserted, keeps the old model and goes with the query's result, as a
-/// cancelled player does. False when a part is missing: nothing was changed.
-pub fn transplant(ctx: &Context<'_>) -> bool {
-    use raw::site::lobby_dress_replacing as site;
-    // SAFETY: as `replacing`. Both players are live (the character's reference and the query's);
-    // the shown one is inserted in the menu's scene, the new one is not. The renderer, the scene
-    // and the models are the shown player's world's, as add_model and remove_models_from_scene
-    // take them (0x1F2300, 0x1F24C0). The models' references move between the two players, so
-    // each still holds one.
+/// The made skin goes into kept place `place` (what was there is let go); without a place it
+/// is let go.
+pub fn keep(thread: &Thread, place: Option<usize>) {
+    let Some(End::Made { skin, .. }) = ENDED.get(thread) else { return };
+    ENDED.set(thread, None);
+    let mut kept = KEPT.get(thread);
+    let old = match place.and_then(|place| kept.get_mut(place)) {
+        Some(room) => room.replace(skin),
+        None => Some(skin),
+    };
+    KEPT.set(thread, kept);
+    if let Some(old) = old {
+        // SAFETY: a reference we held, let go once.
+        unsafe { release(old.model) };
+    }
+}
+
+/// The shown player `player`'s model `old` out of the scene and `model` (whose reference the
+/// player takes) in, its material moved over as add_model appends it.
+///
+/// # Safety
+/// `player` is inserted in `world`'s scene, `old` its model; `renderer` the world's.
+unsafe fn swap_model(player: raw::Player, old: raw::PlayerModel, model: raw::PlayerModel, world: raw::GameWorld,
+                     renderer: raw::SceneRenderer) {
+    // SAFETY: the caller's.
     unsafe {
-        let Some(character) = site::character(ctx) else { return false };
-        let Some(old) = character.player() else { return false };
-        let Some(new) = site::frame(ctx).and_then(|f| f.result()).and_then(|r| r.player()) else { return false };
-        let (Some(old_model), Some(new_model)) = (old.model(), new.model()) else { return false };
-        let Some(world) = old.game_world() else { return false };
-        let Some(renderer) = world.game().and_then(|g| g.renderer()).and_then(|r| r.scene_renderer()) else {
-            return false;
-        };
-        raw::engine_player_remove_models(Some(old));
-        // a player made the game's way may show what the kept looks do not know (a face): none kept
-        forget_kept(ctx.thread());
-        let (old_material, new_material) = (old.material(), new.material());
-        old.set_model(Some(new_model));
-        new.set_model(Some(old_model));
-        old.set_material(new_material);
-        new.set_material(old_material);
-        let transform = old.transform().cast_const();
-        raw::engine_add_model(Some(renderer), Some(new_model.scene_ref()), Some(world.scene()), transform, transform);
-        if old.material().is_some() {
+        raw::engine_player_remove_models(Some(player));
+        if player.material().is_some() {
             for pass in 0..2 {
-                raw::engine_append_model_material(Some(renderer), Some(new_model.scene_ref()), Some(old.material_slot()), pass);
+                raw::engine_remove_model_material(Some(renderer), Some(old.scene_ref()), Some(player.material_slot()), pass);
             }
         }
-        old.set_profile(new.profile());
-        *old.run_material_first() = *new.run_material_first();
-        *old.run_material_third() = *new.run_material_third();
-        *character.query() = u32::MAX;
-        *character.shown() = (*character.shown() + 1) % 3;
+        player.set_model(Some(model));
+        let transform = player.transform().cast_const();
+        raw::engine_add_model(Some(renderer), Some(model.scene_ref()), Some(world.scene()), transform, transform);
+        if player.material().is_some() {
+            for pass in 0..2 {
+                raw::engine_append_model_material(Some(renderer), Some(model.scene_ref()), Some(player.material_slot()), pass);
+            }
+        }
+    }
+}
+
+/// # Safety
+/// One reference of `model` is ours.
+unsafe fn release(model: raw::PlayerModel) {
+    // SAFETY: the caller's reference; the game's own release at 0 (0x0E0210).
+    unsafe {
+        let refs = model.references();
+        if AtomicU32::from_ptr(refs).fetch_sub(1, Ordering::AcqRel) == 1 {
+            raw::engine_release_player_model(Some(model), refs);
+        }
+    }
+}
+
+/// The kit of the player the game is making for the lobby's own character (the character's own
+/// byte is written by every setup_profile that waits behind it too).
+static QUERIED: GameCell<Option<Kit>> = GameCell::new(None);
+
+/// setup_profile asked for a player (at `lobby_dress.query`): its kit kept for [`ready`]. False
+/// for another character.
+pub fn queried(ctx: &Context<'_>) -> bool {
+    // SAFETY: the site's EBX, setup_profile's character, on the lobby's thread; its kit byte is
+    // the one the query was just made with (0x284BEB).
+    unsafe {
+        let Some((_, character)) = own_character(raw::site::lobby_dress_query::character(ctx)) else { return false };
+        QUERIED.set(ctx.thread(), Kit::of(u32::from(*character.kit())));
     }
     true
 }
 
-/// The lobby's own character at `lobby_dress.query`, `lobby_dress.ready`, `lobby_timing.shown`
-/// and `lobby_timing.update`: its kit as setup_profile was last asked (None for another
-/// character).
-pub fn own_kit(character: Option<raw::LobbyCharacter>) -> Option<Kit> {
-    // SAFETY: the sites' character, live on the lobby's thread.
+/// The player a query made for the lobby's own character, while on_player_ready's hook runs,
+/// before the game spawns it.
+pub struct MadePlayer<'c> {
+    character: raw::LobbyCharacter,
+    player: raw::Player,
+    thread: &'c Thread,
+}
+
+/// on_player_ready for the lobby's own character, at `lobby_dress.ready`.
+pub enum Ready<'c> {
+    /// The player was let go while it was made (the lobby's unload): the game shows nothing.
+    Cancelled,
+    /// A player was made from the copy after the shown one: what it draws (None: not readable).
+    Made { lent: bool, shows_player: bool, made: Option<Target>, player: MadePlayer<'c> },
+}
+
+pub fn ready<'c>(ctx: &'c Context<'_>, face: u8) -> Option<Ready<'c>> {
+    use raw::site::lobby_dress_ready as site;
+    // SAFETY: the site is on_player_ready's start, on the lobby's thread: ECX the character,
+    // ESP+4 the query's result, live for the call; the copy after the shown one is the one the
+    // player was made from (setup_profile 0x284BD6).
     unsafe {
-        let character = character?;
-        (character.menu()?.character() == Some(character)).then_some(())?;
-        Kit::of(u32::from(*character.kit()))
+        let (_, character) = own_character(site::character(ctx))?;
+        if *character.cancelled() != 0 {
+            return Some(Ready::Cancelled);
+        }
+        let player = site::frame(ctx)?.result()?.player()?;
+        let born = character.copies().at(usize::from((*character.shown() + 1) % 3));
+        Some(Ready::Made {
+            lent: *character.workbench() != 0,
+            shows_player: character.player().is_some(),
+            made: QUERIED.get(ctx.thread()).and_then(|kit| target_of(born, kit, face)),
+            player: MadePlayer { character, player, thread: ctx.thread() },
+        })
     }
 }
 
-pub fn query_character(ctx: &Context<'_>) -> Option<raw::LobbyCharacter> {
-    // SAFETY: the site's EBX, setup_profile's character.
-    unsafe { raw::site::lobby_dress_query::character(ctx) }
+/// A player of ours: one reference of it, and the profile made for it at its birth, which
+/// nothing writes while the player lives.
+#[derive(Clone, Copy)]
+struct Own {
+    player: raw::Player,
+    profile: raw::PlayerProfile,
 }
 
-pub fn ready_character(ctx: &Context<'_>) -> Option<raw::LobbyCharacter> {
-    // SAFETY: the site's ECX, on_player_ready's character.
-    unsafe { raw::site::lobby_dress_ready::character(ctx) }
+/// The players of ours alive: the shown one, and those the game let go whose last reference
+/// we have not seen go yet.
+const OWNED: usize = 4;
+static OWN: GameCell<[Option<Own>; OWNED]> = GameCell::new([None; OWNED]);
+
+impl MadePlayer<'_> {
+    /// The made player is put on a profile of its own, a copy of the one it was made from: the
+    /// pair its inventory is, for its whole life. Out of an upgrade window (`lent` false) a
+    /// setup_profile a window left waiting is not made after it. False: no memory; the player
+    /// stays on the character's copy, which is then never written while it is shown ([`mirror`]).
+    pub fn own(self, lent: bool) -> bool {
+        let (thread, character, player) = (self.thread, self.character, self.player);
+        // SAFETY: the made player is the query's result's (`ready`), not spawned yet; its profile
+        // is the copy it was made from. Our reference keeps it alive until `sweep` sees it is the
+        // last.
+        unsafe {
+            if !lent {
+                *character.waiting() = 0;
+            }
+            let born = character.copies().at(usize::from((*character.shown() + 1) % 3));
+            let Ok(copy) = ProfileCopy::duplicate(born) else { return false };
+            let profile = ManuallyDrop::new(copy).0;
+            player.set_profile(Some(profile));
+            AtomicU32::from_ptr(player.references()).fetch_add(1, Ordering::AcqRel);
+            let mut owned = OWN.get(thread);
+            if owned.iter().all(Option::is_some) {
+                // every place holds a player something else still keeps: the oldest's profile is
+                // left to it for good (never freed, never written)
+                if let Some(oldest) = owned.first().copied().flatten() {
+                    release_player(oldest.player);
+                }
+                owned.rotate_left(1);
+                if let Some(last) = owned.last_mut() {
+                    *last = None;
+                }
+                super::log::line(&[super::log::Piece::Text("lobby dress: a player's profile left to it (never freed)")]);
+            }
+            if let Some(room) = owned.iter_mut().find(|room| room.is_none()) {
+                *room = Some(Own { player, profile });
+            }
+            OWN.set(thread, owned);
+        }
+        true
+    }
+
+    /// The made player is not shown: the character makes none any more, and the caller leaves
+    /// on_player_ready by its `dropped` exit; the player goes with the query's result, as one let
+    /// go while it was made does.
+    pub fn let_go(self) {
+        // SAFETY: the site's character, on the lobby's thread: its query ended (this is its
+        // callback), and no setup_profile waits behind it any more.
+        unsafe {
+            *self.character.query() = u32::MAX;
+            *self.character.waiting() = 0;
+        }
+    }
 }
 
-pub fn replacing_character(ctx: &Context<'_>) -> Option<raw::LobbyCharacter> {
+/// The players of ours other than `shown` whose only reference left is ours go, and their
+/// profiles after them: nothing can read those any more.
+///
+/// # Safety
+/// On the lobby's thread; `shown` is the character's player.
+unsafe fn sweep(thread: &Thread, shown: Option<raw::Player>) {
+    let mut owned = OWN.get(thread);
+    let mut gone = false;
+    for room in owned.iter_mut() {
+        let Some(own) = *room else { continue };
+        // SAFETY: our reference keeps the player alive; when it is the only one, no other
+        // holder exists to take another, so letting it go destroys the player now.
+        unsafe {
+            if Some(own.player) == shown || AtomicU32::from_ptr(own.player.references()).load(Ordering::Acquire) != 1 {
+                continue;
+            }
+            release_player(own.player);
+            drop(ProfileCopy(own.profile));
+        }
+        *room = None;
+        gone = true;
+    }
+    if gone {
+        OWN.set(thread, owned);
+    }
+}
+
+/// # Safety
+/// One reference of `player` is ours.
+unsafe fn release_player(player: raw::Player) {
+    // SAFETY: the caller's reference; the game's own release at 0 (0x0E0210).
+    unsafe {
+        let refs = player.references();
+        if AtomicU32::from_ptr(refs).fetch_sub(1, Ordering::AcqRel) == 1 {
+            raw::engine_release_object(Some(player), refs);
+        }
+    }
+}
+
+/// The lobby menu's unload (`lobby_dress.unload`, after the game let the character's player
+/// go): every kept skin and a made one not taken are let go (the match needs the memory), a
+/// skin being made is left to end alone, and the players of ours go with their profiles. False
+/// for another character.
+pub fn unload(ctx: &Context<'_>) -> bool {
+    let thread = ctx.thread();
+    // SAFETY: the site's ESI, the menu's own character, its player already let go by the game.
+    unsafe {
+        if own_character(raw::site::lobby_dress_unload::character(ctx)).is_none() {
+            return false;
+        }
+        sweep(thread, None);
+    }
+    keep(thread, None);
+    ENDED.set(thread, None);
+    let kept = KEPT.get(thread);
+    KEPT.set(thread, [None; KEEP]);
+    for skin in kept.into_iter().flatten() {
+        // SAFETY: each a reference we held.
+        unsafe { release(skin.model) };
+    }
+    if let Some(cooking) = COOKING.get(thread) {
+        COOKING.set(thread, None);
+        let mut orphans = ORPHANS.get(thread);
+        match orphans.iter_mut().find(|room| room.is_none()) {
+            Some(room) => *room = Some(cooking),
+            // no room: its profile is never freed (its cook may still read it)
+            None => super::log::line(&[super::log::Piece::Text("lobby dress: a skin's profile left (never freed)")]),
+        }
+        ORPHANS.set(thread, orphans);
+    }
+    true
+}
+
+pub fn shown_character(ctx: &Context<'_>) -> bool {
     // SAFETY: the site's EBX, on_player_ready's character.
-    unsafe { raw::site::lobby_dress_replacing::character(ctx) }
-}
-
-pub fn shown_character(ctx: &Context<'_>) -> Option<raw::LobbyCharacter> {
-    // SAFETY: the site's EBX, on_player_ready's character.
-    unsafe { raw::site::lobby_timing_shown::character(ctx) }
-}
-
-pub fn updated_character(ctx: &Context<'_>) -> Option<raw::LobbyCharacter> {
-    // SAFETY: the site's ESP+4, update's first argument.
-    unsafe { raw::site::lobby_timing_update::frame(ctx).and_then(|f| f.character()) }
-}
-
-/// Whether the character shows a player now (for the timing's line).
-pub fn shows_player(character: Option<raw::LobbyCharacter>) -> bool {
-    // SAFETY: the sites' character, live on the lobby's thread.
-    unsafe { character.and_then(|c| c.player()).is_some() }
-}
-
-/// Whether the made player was let go while it was made (on_player_ready then shows nothing).
-pub fn cancelled(character: Option<raw::LobbyCharacter>) -> bool {
-    // SAFETY: the sites' character, live on the lobby's thread.
-    unsafe { character.is_some_and(|c| *c.cancelled() != 0) }
+    unsafe { own_character(raw::site::lobby_timing_shown::character(ctx)).is_some() }
 }
 
 static STARTED: AtomicBool = AtomicBool::new(false);
@@ -688,159 +883,4 @@ pub fn start_timing(ctx: &Context<'_>) -> Result<(), super::lobby_inventory::Tim
     let unlocked = unsafe { super::hook::unlock_on_demand(ctx.thread(), &sites) }.map_err(TimingRefused::Site)?;
     unlocked.write();
     Ok(())
-}
-
-/// How many looks the lobby's own character wore last are kept (their combined skins referenced),
-/// so that changing back finds the skin by its name at once instead of making it again.
-const KEEP: usize = 4;
-
-/// A kept look: the skin, and the armour it shows (slots 0..6 of the copy it was made from).
-#[derive(Clone, Copy)]
-struct Kept {
-    model: raw::PlayerModel,
-    look: Look,
-}
-
-/// The armour a skin shows.
-type Look = [Option<Piece>; 7];
-
-static KEPT: GameCell<[Option<Kept>; KEEP]> = GameCell::new([None; KEEP]);
-
-/// # Safety
-/// `profile` is a live constructed profile.
-unsafe fn look_of(profile: raw::PlayerProfile, kit: Kit) -> Option<Look> {
-    // SAFETY: the caller's.
-    let pieces = unsafe { pieces_of(profile, kit) }?;
-    let mut look = [None; 7];
-    look.copy_from_slice(pieces.get(..7)?);
-    Some(look)
-}
-
-/// Keeps `model` (its reference moves to us), the skin of `look`, as the newest; the oldest kept
-/// one is let go.
-///
-/// # Safety
-/// The caller gives us one reference of `model`, on the lobby's thread.
-unsafe fn keep(thread: &Thread, model: raw::PlayerModel, look: Option<Look>) {
-    let Some(look) = look else {
-        // SAFETY: the caller's reference, not kept.
-        unsafe { release(model) };
-        return;
-    };
-    let mut kept = KEPT.get(thread);
-    let oldest = kept[KEEP - 1];
-    kept.copy_within(0..KEEP - 1, 1);
-    kept[0] = Some(Kept { model, look });
-    KEPT.set(thread, kept);
-    if let Some(oldest) = oldest {
-        // SAFETY: the reference we held on it, let go once.
-        unsafe { release(oldest.model) };
-    }
-}
-
-/// The kept skin of `look`, its reference given to the caller.
-fn take_kept(thread: &Thread, look: &Look) -> Option<raw::PlayerModel> {
-    let mut kept = KEPT.get(thread);
-    let at = kept.iter().position(|k| k.is_some_and(|k| k.look == *look))?;
-    let model = kept[at]?.model;
-    kept[at] = None;
-    kept[at..].rotate_left(1);
-    KEPT.set(thread, kept);
-    Some(model)
-}
-
-/// Every kept look let go.
-fn forget_kept(thread: &Thread) {
-    let kept = KEPT.get(thread);
-    KEPT.set(thread, [None; KEEP]);
-    for k in kept.into_iter().flatten() {
-        // SAFETY: each a reference we held.
-        unsafe { release(k.model) };
-    }
-}
-
-/// Puts `model` (one reference given) on `character`'s shown player now, from its next copy (the
-/// kit `kit`, written by the caller), as [`put_on`] puts a made skin on. False: no player or
-/// scene, the reference let go.
-///
-/// # Safety
-/// `character` is the menu's own, on the lobby's thread, making nothing.
-unsafe fn wear(thread: &Thread, character: raw::LobbyCharacter, model: raw::PlayerModel, kit: Kit) -> bool {
-    let c = character;
-    // SAFETY: as put_on: the shown player inserted in the menu's scene, the models' references
-    // moved between it and the kept looks.
-    unsafe {
-        let shown = *c.shown() % 3;
-        let next = (shown + 1) % 3;
-        let old = c.player();
-        let scene = old.and_then(|p| p.game_world()).and_then(|w| Some((w, w.game()?.renderer()?.scene_renderer()?)));
-        let (Some(old), Some((world, renderer))) = (old, scene) else {
-            release(model);
-            return false;
-        };
-        let Some(old_model) = old.model() else {
-            release(model);
-            return false;
-        };
-        swap_model(old, old_model, model, world, renderer);
-        keep(thread, old_model, look_of(c.copies().at(usize::from(shown)), kit));
-        old.set_profile(Some(c.copies().at(usize::from(next))));
-        *c.shown() = next;
-    }
-    true
-}
-
-/// The shown player `old`'s model `old_model` out of the scene and `model` (whose reference the
-/// player takes) in, its material moved over as add_model appends it.
-///
-/// # Safety
-/// `old` is inserted in `world`'s scene, `old_model` its model; `renderer` the world's.
-unsafe fn swap_model(old: raw::Player, old_model: raw::PlayerModel, model: raw::PlayerModel, world: raw::GameWorld,
-                     renderer: raw::SceneRenderer) {
-    // SAFETY: the caller's.
-    unsafe {
-        raw::engine_player_remove_models(Some(old));
-        if old.material().is_some() {
-            for pass in 0..2 {
-                raw::engine_remove_model_material(Some(renderer), Some(old_model.scene_ref()), Some(old.material_slot()), pass);
-            }
-        }
-        old.set_model(Some(model));
-        let transform = old.transform().cast_const();
-        raw::engine_add_model(Some(renderer), Some(model.scene_ref()), Some(world.scene()), transform, transform);
-        if old.material().is_some() {
-            for pass in 0..2 {
-                raw::engine_append_model_material(Some(renderer), Some(model.scene_ref()), Some(old.material_slot()), pass);
-            }
-        }
-    }
-}
-
-/// # Safety
-/// One reference of `model` is ours.
-unsafe fn release(model: raw::PlayerModel) {
-    // SAFETY: the caller's reference; the game's own release at 0 (0x0E0210).
-    unsafe {
-        let refs = model.references();
-        if core::sync::atomic::AtomicU32::from_ptr(refs).fetch_sub(1, Ordering::AcqRel) == 1 {
-            raw::engine_release_player_model(Some(model), refs);
-        }
-    }
-}
-
-/// The lobby menu's unload (`lobby_dress.unload`): every kept look let go (the match needs the
-/// memory), and a skin of ours being made forgotten (its end shows nothing).
-pub fn unload(ctx: &Context<'_>) {
-    let thread = ctx.thread();
-    // SAFETY: the site's ESI, the menu's own character.
-    if unsafe { raw::site::lobby_dress_unload::character(ctx) }.is_none() {
-        return;
-    }
-    forget_kept(thread);
-    if let Some(pending) = SKIN.get(thread) {
-        // SAFETY: the menu's own character, alive with it; its query field ours while the skin
-        // is made: no player is being made after the unload, the late end does nothing
-        unsafe { *pending.character.query() = u32::MAX };
-        SKIN.set(thread, None);
-    }
 }

@@ -1,264 +1,462 @@
-//! Patch 300: an armour piece put on or taken off in the lobby shows at once, and the
-//! character's idle goes on untouched (docs/notes/lobby-dress.md; the owner, 2026-12-05: "I
-//! expect immediate results when I switch armor", "having to wait for ~200ms and a freeze").
+//! Patch 300: the lobby's character draws the view (docs/notes/lobby-dress.md, the design
+//! docs/notes/lobby-view.md, section 5). The owner, 2026-12-05: "I expect immediate results when
+//! I switch armor"; "visual + pocket swaps happen immediately"; "an item that is not rendered
+//! anywhere (medkit, other items) shouldn't affect anything".
 //!
-//! The stock lobby makes its character's player again for every kit change: relocate_item sends
-//! `46 00`, the lobby link ticks every 500 ms (network_client::tick 0x27B3B9), the server's
-//! account (`87`) calls setup_profile, which asks for a whole new player (query class 54h: its
-//! config, inventory, combined skin and bakes), and on_player_ready takes the shown player out,
-//! lets it go and spawns the new one, whose animation player starts its idle from nothing.
+//! The stock lobby makes its character's player again for every kit the server sends
+//! (setup_profile 0x284B10: a whole player, 0.5 to 2 s), and on_player_ready swaps the players:
+//! the idle starts over. Here the character has one owner, [`Stage`], and one transition,
+//! [`step`]:
 //!
-//! - **At the click** ([`on_asked`]): relocate_item's moves of the chosen kit, when they only put
-//!   on or take off armour (slots 0..6), are applied to a copy of the account's profile, which
-//!   setup_profile gets at once under a revision of ours. The player is asked for before the
-//!   request leaves.
-//! - **The answer** ([`on_compare`]): the server's account, its kit's items those of the copy
-//!   shown or made from our revision, gives that copy its revision: setup_profile's early return
-//!   (or patch 48's `again`) makes nothing again. A refused move makes the account's kit, as
-//!   before.
-//! - **The new player** ([`on_replacing`]): when the kit made differs from the one shown in
-//!   armour only, the shown player stays and takes the new player's model (the combined skin
-//!   with the new piece) and material; the new player goes with the query's result. The shown
-//!   player's animation player, its idle's clip, time and blend, its weapon and its place are
-//!   never touched. A weapon or anything else changed takes on_player_ready's own way.
+//! - **The target** is what the character is asked to show: the kit the lobby movie shows
+//!   (`srp_shown_kit`, the movie's queue: the server's kit with every click still waiting), or the
+//!   server's kit while the movie has said nothing of it. Of a kit only what is drawn counts
+//!   ([`Look`], [`Hands`]): ammunition, pockets and a second weapon behind the first are not in it.
+//! - **The same hands, another look**: its combined skin alone is made (or was kept) and goes on
+//!   the player shown at the start of the character's next frame. The player, its animation
+//!   player and its idle are never touched.
+//! - **Other hands**: a whole player is made, the game's own way, and swapped in when it is still
+//!   the one asked for.
+//! - **Only the target is ever put on.** A skin that ends when another look is asked is kept, not
+//!   shown; a player made for hands no longer asked is let go.
+//! - An upgrade window open on the character (`Lent`): the game's own way, untouched.
+//!
+//! Every player of the character lives on a profile made for it at its birth
+//! (`vostok::lobby_dress`: the revision 85 crash).
 //!
 //! With `SKHID_LOBBY_TIMING=on` the timing of each change is logged (`lobby timing:` lines in
-//! srp_patches.log): the click, the player's query, on_player_ready's own time, the longest
-//! frame from the click to a second after it showed, and any lobby frame of 50 ms or more.
+//! srp_patches.log).
 #![forbid(unsafe_code)]
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
+use crate::faces;
 use crate::vostok::clock::{counter, divide, frequency};
-use crate::vostok::lobby_dress::{
-    self as engine, ARMOUR, Kit, Move, NotAsked, Pieces, Place, Replacing, SLOTS, Worn,
+use crate::vostok::lobby_dress::{self as engine, ARMOUR, Appearance, Frame, KEEP, Ready, Setup, SkinEnd, Target, ViewKit};
+use crate::vostok::log::{self, Piece, line};
+use crate::vostok::{
+    Context, Flow, GameCell, LobbyCall, LobbyDressOnReadyExit, LobbyDressOnSetupExit, LobbyDressOnShownKitExit, NoExit,
+    Reg, Thread, lobby_inventory,
 };
-use crate::vostok::log::{Piece, line};
-use crate::vostok::{Context, Flow, GameCell, LobbyDressOnReplacingExit, NoExit, Thread, lobby_inventory};
 
-/// The kit `moves` leave `worn` wearing, when each only puts on or takes off armour, as the
-/// server's rules make it (the session rules' relocate: an item leaves every slot it was in, a
-/// slot it goes into holds it alone; a take-off of an item not worn there changes nothing).
-/// None when a move is another (a weapon, a pocket, the shop) or nothing changes.
-pub fn planned(worn: &Worn, moves: &[Move]) -> Option<Worn> {
-    let armour = |slot: u8| ARMOUR.contains(&slot);
-    let mut kit = *worn;
-    for one in moves {
-        match (one.from, one.to) {
-            (Place::Slot(slot), Place::Inventory) if armour(slot) => {
-                let place = kit.get_mut(usize::from(slot))?;
-                if *place == Some(one.item) {
-                    *place = None;
-                }
-            }
-            (Place::Inventory, Place::Slot(slot)) if armour(slot) => put(&mut kit, one.item, slot)?,
-            (Place::Slot(from), Place::Slot(slot)) if armour(from) && armour(slot) => put(&mut kit, one.item, slot)?,
-            _ => return None,
-        }
-    }
-    (kit != *worn).then_some(kit)
-}
-
-fn put(kit: &mut Worn, item: u32, slot: u8) -> Option<()> {
-    for place in kit.iter_mut() {
-        if *place == Some(item) {
-            *place = None;
-        }
-    }
-    *kit.get_mut(usize::from(slot))? = Some(item);
-    Some(())
-}
-
-/// Whether a kit made from `made` can go on the player shown from `shown`: the same in every
-/// slot but the armour's (the same weapons, ammunition and pockets, so the same held item and
-/// the same idle clips).
-pub fn armour_only(shown: &Pieces, made: &Pieces) -> bool {
-    (0..SLOTS).filter(|&slot| !ARMOUR.contains(&(slot as u8))).all(|slot| shown.get(slot) == made.get(slot))
-}
-
-/// The tag of a kit revision of ours (vostok's PREDICTED).
-const PREDICTED: u32 = 3 << 30;
-
-/// What the lobby's own character's players are made from.
+/// What the character draws of a kit's armour, and the account's face.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Character {
-    /// Not known (none shown yet, or one let go while made).
-    Unknown,
-    /// The player shown was made with this kit; none is being made.
-    Shown(Kit),
-    /// A player is being made with `kit`, the shown one (if any known) with `shown`.
-    Making { shown: Option<Kit>, kit: Kit },
-    /// on_player_ready runs for a player made with `kit`, a player of `shown` still shown.
-    Ready { shown: Option<Kit>, kit: Kit },
+pub struct Look {
+    armour: [Option<Appearance>; ARMOUR],
+    face: u8,
 }
 
-/// What happens to the lobby's own character.
+/// The weapon in the character's hands: slot 7's, else slot 10's (base_player::initialize
+/// 0x2DADC6..0x2DAE05; mt_draw draws the held item alone).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Hands(Option<Appearance>);
+
+/// All the character draws of a kit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Drawn {
+    look: Look,
+    hands: Hands,
+}
+
+fn drawn(target: &Target) -> Drawn {
+    let looks = |at: usize| target.worn.get(at).copied().flatten().map(|worn| worn.looks);
+    let mut armour = [None; ARMOUR];
+    for (at, place) in armour.iter_mut().enumerate() {
+        *place = looks(at);
+    }
+    Drawn { look: Look { armour, face: target.face }, hands: Hands(looks(ARMOUR).or_else(|| looks(ARMOUR + 1))) }
+}
+
+/// What is on screen, as far as it is known.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Shown {
+    /// No player, or one whose kit could not be read.
+    Nothing,
+    Player(Drawn),
+}
+
+/// The one skin query of ours.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Cook {
+    Idle,
+    Skin(Look),
+}
+
+/// A look whose skin is kept, and when it was (the oldest makes room).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Kept {
+    look: Look,
+    stamp: u32,
+}
+
+/// The lobby's own character.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Stage {
+    shown: Shown,
+    cook: Cook,
+    /// The newest kit asked for.
+    target: Option<Target>,
+    /// The kit the movie shows, while it is the one the server's kit is of.
+    view: Option<ViewKit>,
+    kept: [Option<Kept>; KEEP],
+    stamp: u32,
+    /// The look that could not be made last, and how many times: left after two.
+    failed: Option<(Look, u8)>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Event {
-    /// setup_profile asked for a player of this kit.
-    Queried(Kit),
-    /// on_player_ready begins; whether a player is shown, whether the made one was let go.
-    Ready { shown: bool, cancelled: bool },
-    /// on_player_ready with a player shown: whether the made player's look is shown now (its
-    /// model put on the shown player, or the players swapped as the game does); false when the
-    /// made player was let go.
-    Replaced(bool),
-    /// A skin query of ours ended: put on the shown player (true), or not (its fallback, if any,
-    /// is a setup_profile whose own events follow).
-    Skinned(bool),
+    /// The movie shows this kit (`target`: with the account's records, when it has them all).
+    View { view: ViewKit, target: Option<Target> },
+    /// setup_profile with the account's kit; `view`: the movie's view of that kit, now.
+    Server { server: Target, view: Option<Target> },
+    /// setup_profile for an open upgrade window.
+    Window(Option<Target>),
+    /// The character's update begins.
+    Frame(Frame),
+    /// Our skin query ended.
+    SkinMade,
+    SkinFailed,
+    /// A skin was asked for; a kept one was put on.
+    SkinAsked(Look),
+    Worn { place: usize, target: Target },
+    /// A cook or a wear of this look could not be started.
+    NotMade(Look),
+    /// on_player_ready with a player, made of `made`.
+    PlayerMade { lent: bool, shows_player: bool, made: Option<Target> },
+    /// on_player_ready for a player let go while it was made.
+    PlayerCancelled,
+    /// The lobby menu unloads.
+    Unload,
 }
 
-/// The one transition of [`Character`]'s machine.
-fn step(state: Character, event: Event) -> Character {
-    let shown = match state {
-        Character::Unknown => None,
-        Character::Shown(kit) => Some(kit),
-        Character::Making { shown, .. } | Character::Ready { shown, .. } => shown,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Action {
+    CookSkin(Target),
+    CookPlayer(Target),
+    /// The skin kept at `place` goes on the shown player, whose own skin takes the place.
+    Wear { place: usize, target: Target },
+    /// The made skin is kept at this place, or let go.
+    Keep(Option<usize>),
+    /// The shown copy takes the window's kit: the game makes nothing again.
+    Mirror,
+    /// The made player is shown, the game's swap.
+    Swap,
+    /// The made player is let go.
+    Drop,
+}
+
+impl Stage {
+    const NEW: Stage = Stage {
+        shown: Shown::Nothing,
+        cook: Cook::Idle,
+        target: None,
+        view: None,
+        kept: [None; KEEP],
+        stamp: 0,
+        failed: None,
     };
-    match (state, event) {
-        (_, Event::Queried(kit)) => Character::Making { shown, kit },
-        (Character::Making { .. }, Event::Ready { cancelled: true, .. }) => Character::Unknown,
-        (Character::Making { kit, .. }, Event::Ready { shown: false, cancelled: false }) => Character::Shown(kit),
-        (Character::Making { shown, kit }, Event::Ready { shown: true, cancelled: false }) => {
-            Character::Ready { shown, kit }
+
+    fn may_try(&self, look: &Look) -> bool {
+        !matches!(self.failed, Some((failed, times)) if failed == *look && times >= 2)
+    }
+
+    fn fail(&mut self, look: Look) {
+        self.failed = Some(match self.failed {
+            Some((failed, times)) if failed == look => (look, times.saturating_add(1)),
+            _ => (look, 1),
+        });
+    }
+
+    fn keep_at(&mut self, place: usize, look: Look) {
+        self.stamp = self.stamp.wrapping_add(1);
+        if let Some(room) = self.kept.get_mut(place) {
+            *room = Some(Kept { look, stamp: self.stamp });
         }
-        (_, Event::Ready { .. }) => Character::Unknown,
-        (Character::Ready { kit, .. }, Event::Replaced(true)) => Character::Shown(kit),
-        (_, Event::Replaced(_)) => Character::Unknown,
-        (Character::Making { kit, .. }, Event::Skinned(true)) => Character::Shown(kit),
-        (_, Event::Skinned(true)) => Character::Unknown,
-        (state, Event::Skinned(false)) => state,
     }
 }
 
-static CHARACTER: GameCell<Character> = GameCell::new(Character::Unknown);
-
-/// A skin query's end (it runs in the game's dispatch of query callbacks, not in a hook of ours),
-/// taken into the character's state before any other event; its timing's line.
-fn settle(thread: &Thread) {
-    if let Some(done) = engine::take_skinned(thread) {
-        CHARACTER.set(thread, step(CHARACTER.get(thread), Event::Skinned(done.put_on)));
-        timing(thread, |t| t.skinned(thread, done.at, done.put_on));
-    }
-}
-
-/// Our kit revisions, counted (vostok tags them).
-static SERIAL: GameCell<u32> = GameCell::new(0);
-
-/// relocate_item before `46 00` leaves: an armour change of the shown kit dressed now.
-pub fn on_asked(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let thread = ctx.thread();
-    settle(thread);
-    let now = now(thread);
-    timing(thread, |t| t.asked(now));
-    let said = dress_now(thread, engine::asked(ctx));
-    timing(thread, |t| t.said(said));
-    Flow::Continue
-}
-
-fn dress_now(thread: &Thread, asked: Result<engine::Asked, NotAsked>) -> &'static str {
-    match &asked {
-        Ok(asked) => match planned(&asked.worn, asked.moves()) {
-            Some(worn) => {
-                let serial = SERIAL.get(thread).wrapping_add(1);
-                SERIAL.set(thread, serial);
-                match engine::dress(thread, asked, &worn, serial, armour_only) {
-                    Ok(engine::Dressed::Skin) => {
-                        CHARACTER.set(thread, step(CHARACTER.get(thread), Event::Queried(asked.kit)));
-                        let now = now(thread);
-                        timing(thread, |t| t.queried(thread, now));
-                        "dressed at the click: its skin alone asked for"
+/// The one transition of the character.
+fn step(mut stage: Stage, event: Event) -> (Stage, Option<Action>) {
+    let action = match event {
+        Event::View { view, target } => {
+            stage.view = Some(view);
+            if target.is_some() {
+                stage.target = target;
+            }
+            None
+        }
+        Event::Server { server, view } => {
+            if stage.view.is_some_and(|shown| shown.kit != server.kit) {
+                stage.view = None;
+            }
+            stage.target = Some(view.unwrap_or(server));
+            None
+        }
+        Event::Window(asked) => match (asked, stage.shown) {
+            (Some(asked), Shown::Player(shown)) if drawn(&asked) == shown => Some(Action::Mirror),
+            _ => None,
+        },
+        Event::Frame(frame) => {
+            if !frame.shows_player {
+                stage.shown = Shown::Nothing;
+            }
+            match stage.target {
+                Some(target) if !frame.lent => {
+                    let want = drawn(&target);
+                    match stage.shown {
+                        Shown::Player(shown) if shown.hands == want.hands => {
+                            let kept = stage.kept.iter().position(|kept| kept.is_some_and(|kept| kept.look == want.look));
+                            match kept {
+                                _ if shown.look == want.look => None,
+                                Some(place) if stage.may_try(&want.look) => Some(Action::Wear { place, target }),
+                                None if stage.cook == Cook::Idle && stage.may_try(&want.look) => Some(Action::CookSkin(target)),
+                                _ => None,
+                            }
+                        }
+                        _ if !frame.making_player && stage.may_try(&want.look) => Some(Action::CookPlayer(target)),
+                        _ => None,
                     }
-                    Ok(engine::Dressed::Kept) => {
-                        let shown = step(step(CHARACTER.get(thread), Event::Queried(asked.kit)), Event::Skinned(true));
-                        CHARACTER.set(thread, shown);
-                        let now = now(thread);
-                        timing(thread, |t| {
-                            t.queried(thread, now);
-                            t.skinned(thread, now, true);
-                        });
-                        "dressed at the click: a look worn lately put on at once"
+                }
+                _ => None,
+            }
+        }
+        Event::SkinAsked(look) => {
+            stage.cook = Cook::Skin(look);
+            None
+        }
+        Event::SkinMade => match stage.cook {
+            Cook::Skin(look) => {
+                stage.cook = Cook::Idle;
+                let free = stage.kept.iter().position(Option::is_none);
+                let age = |kept: &Option<Kept>| kept.map_or(0, |kept| stage.stamp.wrapping_sub(kept.stamp));
+                let oldest = stage.kept.iter().enumerate().max_by_key(|(_, kept)| age(kept)).map(|(place, _)| place);
+                let place = free.or(oldest);
+                if let Some(place) = place {
+                    stage.keep_at(place, look);
+                }
+                Some(Action::Keep(place))
+            }
+            Cook::Idle => Some(Action::Keep(None)),
+        },
+        Event::SkinFailed => {
+            if let Cook::Skin(look) = stage.cook {
+                stage.fail(look);
+            }
+            stage.cook = Cook::Idle;
+            None
+        }
+        Event::Worn { place, target } => {
+            let now = drawn(&target);
+            match stage.shown {
+                Shown::Player(before) => stage.keep_at(place, before.look),
+                Shown::Nothing => {
+                    if let Some(room) = stage.kept.get_mut(place) {
+                        *room = None;
                     }
-                    Ok(engine::Dressed::Player) => "dressed at the click: a player asked for",
-                    Err(_) => "not dressed (no copy made)",
                 }
             }
-            None => "not an armour change",
-        },
-        Err(NotAsked::OtherKit) => "the character shows another kit",
-        Err(NotAsked::NotOurs) => "not the lobby's own character",
-        Err(NotAsked::Unread) => "moves not read",
+            stage.shown = Shown::Player(now);
+            None
+        }
+        Event::NotMade(look) => {
+            stage.fail(look);
+            None
+        }
+        Event::PlayerMade { lent, shows_player, made } => {
+            let made = made.map(|made| drawn(&made));
+            // a player is shown only for hands the shown one does not have: the same hands take a skin
+            let wanted = match (stage.shown, stage.target, made) {
+                _ if lent || !shows_player => true,
+                (Shown::Nothing, ..) | (_, None, _) | (.., None) => true,
+                (Shown::Player(shown), Some(target), Some(made)) => {
+                    let want = drawn(&target).hands;
+                    shown.hands != want && made.hands == want
+                }
+            };
+            if wanted {
+                stage.shown = made.map_or(Shown::Nothing, Shown::Player);
+                Some(Action::Swap)
+            } else {
+                Some(Action::Drop)
+            }
+        }
+        Event::PlayerCancelled => {
+            stage.shown = Shown::Nothing;
+            None
+        }
+        Event::Unload => {
+            stage = Stage::NEW;
+            None
+        }
+    };
+    (stage, action)
+}
+
+static STAGE: GameCell<Stage> = GameCell::new(Stage::NEW);
+
+/// `event` taken into the character's state: what is to be done for it.
+fn take(thread: &Thread, event: Event) -> Option<Action> {
+    let (stage, action) = step(STAGE.get(thread), event);
+    STAGE.set(thread, stage);
+    action
+}
+
+/// `event` (a kit shown or sent) taken: the timing says when what the character is to draw
+/// changed by it, and how (`what`).
+fn retarget(thread: &Thread, event: Event, what: &str) {
+    let asked = |stage: Stage| stage.target.map(|target| drawn(&target));
+    let before = asked(STAGE.get(thread));
+    take(thread, event);
+    let after = asked(STAGE.get(thread));
+    if before != after {
+        let hands = before.map(|drawn| drawn.hands) != after.map(|drawn| drawn.hands);
+        timing(thread, |t| t.said2(what, if hands { ": other hands asked for" } else { ": another look asked for" }));
     }
 }
 
-/// setup_profile: the kit asked has the items of the copy made from our revision.
-pub fn on_compare(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    settle(ctx.thread());
-    if let Some(compared) = engine::compare(ctx)
-        && compared.same_id
-        && compared.held_revision & PREDICTED == PREDICTED
-        && compared.held_revision != compared.asked_revision
-        && compared.asked == compared.held
+/// The lobby movie's method: the kit its paper doll shows.
+const METHOD: &[u8] = b"srp_shown_kit";
+
+/// lobby_menu::scaleform_callback's start: `srp_shown_kit` is the character's view.
+pub fn on_shown_kit(ctx: &mut Context<'_>) -> Flow<LobbyDressOnShownKitExit> {
     {
-        engine::adopt(ctx, &compared);
-        let thread = ctx.thread();
-        let now = now(thread);
-        timing(thread, |t| t.adopted(thread, now));
+        let Some(call) = LobbyCall::at(ctx) else { return Flow::Continue };
+        if call.method().to_bytes() != METHOD {
+            return Flow::Continue;
+        }
+        let thread = call.thread();
+        match engine::viewed(&call, faces::own_face(thread)) {
+            Some(viewed) => retarget(thread, Event::View { view: viewed.view, target: viewed.target }, "the movie's kit"),
+            None => log::refusal(thread, &[Piece::Text("lobby dress: srp_shown_kit not read (its kit or a slot)")]),
+        }
     }
-    Flow::Continue
+    // the menu's own handlers answer al 1, handled (GFx's caller drops it)
+    ctx.set_reg(Reg::Eax, 1);
+    Flow::Exit(LobbyDressOnShownKitExit::Done)
+}
+
+/// setup_profile before it writes anything: the account's kit is the character's target and
+/// makes no player here, but the first (no player shown, none being made: the game's own call
+/// makes it, as early as it always did); a window's kit and our own call go on.
+pub fn on_setup(ctx: &mut Context<'_>) -> Flow<LobbyDressOnSetupExit> {
+    let thread = ctx.thread();
+    let view = STAGE.get(thread).view;
+    match engine::setup(ctx, view.as_ref(), faces::own_face(thread)) {
+        None | Some(Setup::Ours) => Flow::Continue,
+        Some(Setup::Lent { asked, window }) => {
+            if take(thread, Event::Window(asked)) == Some(Action::Mirror) {
+                window.mirror();
+            }
+            Flow::Continue
+        }
+        Some(Setup::Server { server, view, first }) => {
+            retarget(thread, Event::Server { server, view }, "the server's kit");
+            if first { Flow::Continue } else { Flow::Exit(LobbyDressOnSetupExit::Skipped) }
+        }
+    }
 }
 
 /// setup_profile asked for a player.
 pub fn on_query(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    settle(ctx.thread());
-    if let Some(kit) = engine::own_kit(engine::query_character(ctx)) {
+    if engine::queried(ctx) {
         let thread = ctx.thread();
-        CHARACTER.set(thread, step(CHARACTER.get(thread), Event::Queried(kit)));
-        let now = now(thread);
-        timing(thread, |t| t.queried(thread, now));
+        timing(thread, |t| t.asked(thread, "a player asked for"));
     }
     Flow::Continue
 }
 
-/// on_player_ready's start.
-pub fn on_ready(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    settle(ctx.thread());
-    let character = engine::ready_character(ctx);
-    if engine::own_kit(character).is_some() {
-        let thread = ctx.thread();
-        let event = Event::Ready { shown: engine::shows_player(character), cancelled: engine::cancelled(character) };
-        CHARACTER.set(thread, step(CHARACTER.get(thread), event));
-        let now = now(thread);
-        timing(thread, |t| t.ready(now));
-    }
-    Flow::Continue
-}
-
-/// on_player_ready with a player shown: an armour change put on it.
-pub fn on_replacing(ctx: &mut Context<'_>) -> Flow<LobbyDressOnReplacingExit> {
-    settle(ctx.thread());
-    let character = engine::replacing_character(ctx);
-    if engine::own_kit(character).is_none() {
-        return Flow::Continue;
-    }
+/// on_player_ready's start: the made player is shown (on a profile of its own) or let go.
+pub fn on_ready(ctx: &mut Context<'_>) -> Flow<LobbyDressOnReadyExit> {
     let thread = ctx.thread();
-    let state = CHARACTER.get(thread);
-    let made = !engine::cancelled(character);
-    let kept = match state {
-        Character::Ready { shown: Some(shown), kit } if shown == kit && made => {
-            engine::replacing(ctx, kit).is_some_and(|Replacing { shown, made }| armour_only(&shown, &made))
-                && engine::transplant(ctx)
+    match engine::ready(ctx, faces::own_face(thread)) {
+        None => Flow::Continue,
+        Some(Ready::Cancelled) => {
+            take(thread, Event::PlayerCancelled);
+            Flow::Continue
         }
-        _ => false,
-    };
-    CHARACTER.set(thread, step(state, Event::Replaced(made)));
-    timing(thread, |t| t.kept = kept);
-    if kept { Flow::Exit(LobbyDressOnReplacingExit::Kept) } else { Flow::Continue }
+        Some(Ready::Made { lent, shows_player, made, player }) => {
+            if take(thread, Event::PlayerMade { lent, shows_player, made }) == Some(Action::Drop) {
+                player.let_go();
+                timing(thread, |t| t.said("a made player let go: its hands are no longer asked for"));
+                return Flow::Exit(LobbyDressOnReadyExit::Dropped);
+            }
+            if !player.own(lent) {
+                line(&[Piece::Text("lobby dress: no profile for a player (it stays on the character's)")]);
+            }
+            timing(thread, |t| t.shown(thread, "the players swapped"));
+            Flow::Continue
+        }
+    }
 }
 
-/// The lobby menu's unload: the kept looks let go.
+/// lobby_character::update's start, the lobby's own character's: a frame. A skin of ours that
+/// ended is kept; then what the target needs is done: a kept skin put on, a skin or a player
+/// asked for.
+pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let thread = ctx.thread();
+    let Some((frame, character)) = engine::frame(ctx) else { return Flow::Continue };
+    match engine::skin_end(thread) {
+        Some(SkinEnd::Made(at)) => {
+            if let Some(Action::Keep(place)) = take(thread, Event::SkinMade) {
+                engine::keep(thread, place);
+            }
+            timing(thread, |t| t.skin_made(thread, at));
+        }
+        Some(SkinEnd::Failed) => {
+            take(thread, Event::SkinFailed);
+            line(&[Piece::Text("lobby dress: a skin was not made")]);
+        }
+        None => {}
+    }
+    let done = match take(thread, Event::Frame(frame)) {
+        Some(Action::Wear { place, target }) => Some(match character.wear(place, &target) {
+            Ok(()) => {
+                timing(thread, |t| t.shown(thread, "its skin put on the player shown"));
+                Ok(Event::Worn { place, target })
+            }
+            Err(why) => Err((target, why)),
+        }),
+        Some(Action::CookSkin(target)) => Some(match character.cook_skin(&target) {
+            Ok(()) => {
+                timing(thread, |t| t.asked(thread, "a skin asked for"));
+                Ok(Event::SkinAsked(drawn(&target).look))
+            }
+            Err(why) => Err((target, why)),
+        }),
+        Some(Action::CookPlayer(target)) => character.cook_player(&target).err().map(|why| Err((target, why))),
+        _ => None,
+    };
+    match done {
+        Some(Ok(event)) => {
+            take(thread, event);
+        }
+        Some(Err((target, why))) => {
+            take(thread, Event::NotMade(drawn(&target).look));
+            line(&[Piece::Text("lobby dress: not made: "), Piece::Text(reason(why))]);
+        }
+        None => {}
+    }
+    timing(thread, |t| t.frame(thread));
+    Flow::Continue
+}
+
+fn reason(why: engine::NotMade) -> &'static str {
+    match why {
+        engine::NotMade::NoLobby => "no lobby, player or scene",
+        engine::NotMade::NoItem => "an item the account does not have",
+        engine::NotMade::Full => "the profile's items are full",
+        engine::NotMade::NoMemory => "no memory",
+        engine::NotMade::NoQuery => "no query",
+        engine::NotMade::NotOwn => "the shown player is on the character's own copy",
+    }
+}
+
+/// The lobby menu's unload, after the game let the character's player go: nothing is kept.
 pub fn on_unload(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    engine::unload(ctx);
+    if engine::unload(ctx) {
+        take(ctx.thread(), Event::Unload);
+    }
     Flow::Continue
 }
 
@@ -273,28 +471,23 @@ pub fn on_start(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// on_player_ready's end.
+/// relocate_item before `46 00` leaves (the timing's): the click.
+pub fn on_asked(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let thread = ctx.thread();
+    timing(thread, |t| t.click(thread));
+    Flow::Continue
+}
+
+/// on_player_ready's end (the timing's): its own time.
 pub fn on_shown(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if engine::own_kit(engine::shown_character(ctx)).is_some() {
+    if engine::shown_character(ctx) {
         let thread = ctx.thread();
-        let now = now(thread);
-        timing(thread, |t| t.shown(thread, now));
+        timing(thread, |t| t.since_shown(thread, "on_player_ready took"));
     }
     Flow::Continue
 }
 
-/// lobby_character::update, the lobby's own character's: a frame.
-pub fn on_update(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    settle(ctx.thread());
-    if engine::own_kit(engine::updated_character(ctx)).is_some() {
-        let thread = ctx.thread();
-        let now = now(thread);
-        timing(thread, |t| t.frame(thread, now));
-    }
-    Flow::Continue
-}
-
-/// The counter at the lobby's last timed player query (0 none): the cook's stages, on the resource
+/// The counter at the lobby's last timed query (0 none): the cook's stages, on the resource
 /// threads, are logged against it.
 static QUERIED: AtomicU64 = AtomicU64::new(0);
 
@@ -310,7 +503,7 @@ fn cook_stage(ctx: &Context<'_>, what: &str) {
     }
     line(&[
         Piece::Text("lobby timing: cook: "), Piece::Text(what), Piece::Text(" "), Piece::Dec(t / 10), Piece::Text("."),
-        Piece::Dec(t % 10), Piece::Text(" ms after the query"),
+        Piece::Dec(t % 10), Piece::Text(" ms after it was asked for"),
     ]);
 }
 
@@ -344,27 +537,17 @@ pub fn on_skin_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// The timing of one change, from the click (or the query, without one) to a second after the
-/// character showed it.
-#[derive(Clone, Copy)]
-enum Change {
-    Quiet,
-    Open { asked: Option<u64>, query: Option<u64>, ready: Option<u64>, shown: Option<u64>, longest: u64 },
-}
-
+/// The timing of one change, from the click to a second after the character showed it.
 #[derive(Clone, Copy)]
 struct Timing {
-    change: Change,
+    click: Option<u64>,
+    asked: Option<u64>,
+    shown: Option<u64>,
     last_frame: Option<u64>,
-    kept: bool,
+    longest: u64,
 }
 
 static TIMING: GameCell<Option<Timing>> = GameCell::new(None);
-
-/// The performance counter, read only while the timing is on (0 otherwise).
-fn now(thread: &Thread) -> u64 {
-    if TIMING.get(thread).is_some() { counter(thread) } else { 0 }
-}
 
 fn timing(thread: &Thread, f: impl FnOnce(&mut Timing)) {
     if let Some(mut t) = TIMING.get(thread) {
@@ -379,101 +562,73 @@ fn tenths(thread: &Thread, ticks: u64) -> u32 {
     u32::try_from(divide(ticks.saturating_mul(10_000), frequency)).unwrap_or(u32::MAX)
 }
 
+/// `what`, a time in ms with a tenth, `after`.
+fn timed(what: &str, t: u32, after: &str) {
+    line(&[
+        Piece::Text("lobby timing: "), Piece::Text(what), Piece::Text(" "), Piece::Dec(t / 10), Piece::Text("."),
+        Piece::Dec(t % 10), Piece::Text(" ms"), Piece::Text(after),
+    ]);
+}
+
 impl Timing {
-    const NEW: Timing = Timing { change: Change::Quiet, last_frame: None, kept: false };
+    const NEW: Timing = Timing { click: None, asked: None, shown: None, last_frame: None, longest: 0 };
 
-    fn asked(&mut self, now: u64) {
-        self.change = Change::Open { asked: Some(now), query: None, ready: None, shown: None, longest: 0 };
-        self.kept = false;
+    fn since(thread: &Thread, from: Option<u64>) -> u32 {
+        from.map_or(0, |from| tenths(thread, counter(thread).wrapping_sub(from)))
     }
 
-    fn said(&mut self, said: &str) {
-        line(&[Piece::Text("lobby timing: kit move asked: "), Piece::Text(said)]);
+    fn click(&mut self, thread: &Thread) {
+        *self = Timing { click: Some(counter(thread)), last_frame: self.last_frame, ..Timing::NEW };
+        line(&[Piece::Text("lobby timing: click")]);
     }
 
-    fn adopted(&mut self, _: &Thread, _: u64) {
-        line(&[Piece::Text("lobby timing: the server's kit is the one dressed: nothing made again")]);
+    fn said(&mut self, what: &str) {
+        self.said2(what, "");
     }
 
-    fn queried(&mut self, thread: &Thread, now: u64) {
+    fn said2(&mut self, what: &str, how: &str) {
+        line(&[Piece::Text("lobby timing: "), Piece::Text(what), Piece::Text(how)]);
+    }
+
+    fn asked(&mut self, thread: &Thread, what: &str) {
+        let now = counter(thread);
+        self.asked = Some(now);
         QUERIED.store(now, Ordering::Release);
-        match &mut self.change {
-            Change::Open { asked, query: query @ None, .. } => {
-                *query = Some(now);
-                if let Some(asked) = *asked {
-                    let t = tenths(thread, now.wrapping_sub(asked));
-                    line(&[
-                        Piece::Text("lobby timing: player asked "), Piece::Dec(t / 10), Piece::Text("."), Piece::Dec(t % 10),
-                        Piece::Text(" ms after the click"),
-                    ]);
-                }
-            }
-            Change::Open { .. } => {}
-            Change::Quiet => {
-                self.change = Change::Open { asked: None, query: Some(now), ready: None, shown: None, longest: 0 };
-                self.kept = false;
-                line(&[Piece::Text("lobby timing: player asked (no click: the server's kit or another call)")]);
-            }
-        }
+        timed(what, Timing::since(thread, self.click), " after the click");
     }
 
-    fn ready(&mut self, now: u64) {
-        if let Change::Open { ready, .. } = &mut self.change {
-            *ready = Some(now);
-        }
+    fn skin_made(&mut self, thread: &Thread, at: u64) {
+        let made = self.asked.map_or(0, |asked| tenths(thread, at.wrapping_sub(asked)));
+        timed("the skin's callback", made, " after it was asked for");
     }
 
-    fn shown(&mut self, thread: &Thread, now: u64) {
-        let Change::Open { asked, query, ready, shown, .. } = &mut self.change else { return };
-        if shown.is_some() {
-            return;
-        }
-        *shown = Some(now);
-        let since = |t: Option<u64>| tenths(thread, t.map_or(0, |t| now.wrapping_sub(t)));
-        let (click, made, own) = (since(*asked), since(*query), since(*ready));
-        line(&[
-            Piece::Text("lobby timing: character shown "), Piece::Dec(click / 10), Piece::Text("."), Piece::Dec(click % 10),
-            Piece::Text(" ms after the click (made in "), Piece::Dec(made / 10), Piece::Text("."), Piece::Dec(made % 10),
-            Piece::Text(" ms, on_player_ready "), Piece::Dec(own / 10), Piece::Text("."), Piece::Dec(own % 10),
-            Piece::Text(if self.kept { " ms, the model put on the player shown)" } else { " ms, the players swapped)" }),
-        ]);
+    fn shown(&mut self, thread: &Thread, how: &str) {
+        self.shown = Some(counter(thread));
+        timed(how, Timing::since(thread, self.click), " after the click");
     }
 
-    fn skinned(&mut self, thread: &Thread, at: u64, put_on: bool) {
-        let Change::Open { asked, query, shown, .. } = &mut self.change else { return };
-        if shown.is_some() {
-            return;
-        }
-        *shown = Some(at);
-        let since = |t: Option<u64>| tenths(thread, t.map_or(0, |t| at.wrapping_sub(t)));
-        let (click, made) = (since(*asked), since(*query));
-        line(&[
-            Piece::Text("lobby timing: character shown "), Piece::Dec(click / 10), Piece::Text("."), Piece::Dec(click % 10),
-            Piece::Text(" ms after the click (made in "), Piece::Dec(made / 10), Piece::Text("."), Piece::Dec(made % 10),
-            Piece::Text(if put_on { " ms, its skin alone put on the player shown)" } else { " ms, the skin not put on)" }),
-        ]);
+    fn since_shown(&mut self, thread: &Thread, what: &str) {
+        timed(what, Timing::since(thread, self.shown), "");
     }
 
-    fn frame(&mut self, thread: &Thread, now: u64) {
+    fn frame(&mut self, thread: &Thread) {
+        let now = counter(thread);
         let gap = self.last_frame.map(|last| now.wrapping_sub(last));
         self.last_frame = Some(now);
         let Some(gap) = gap else { return };
         let g = tenths(thread, gap);
         if g >= 500 {
-            line(&[Piece::Text("lobby timing: frame of "), Piece::Dec(g / 10), Piece::Text("."), Piece::Dec(g % 10), Piece::Text(" ms")]);
+            timed("frame of", g, "");
         }
-        if let Change::Open { shown, longest, .. } = &mut self.change {
-            *longest = (*longest).max(gap);
-            if let Some(shown) = *shown
-                && tenths(thread, now.wrapping_sub(shown)) >= 10_000
-            {
-                let l = tenths(thread, *longest);
-                line(&[
-                    Piece::Text("lobby timing: longest frame from the click to 1 s after it showed: "), Piece::Dec(l / 10),
-                    Piece::Text("."), Piece::Dec(l % 10), Piece::Text(" ms"),
-                ]);
-                self.change = Change::Quiet;
-            }
+        if self.click.is_none() {
+            return;
+        }
+        self.longest = self.longest.max(gap);
+        if let Some(shown) = self.shown
+            && tenths(thread, now.wrapping_sub(shown)) >= 10_000
+        {
+            timed("longest frame from the click to 1 s after it showed:", tenths(thread, self.longest), "");
+            *self = Timing { last_frame: self.last_frame, ..Timing::NEW };
         }
     }
 }
@@ -481,96 +636,245 @@ impl Timing {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::vostok::lobby_dress::{DRAWN, Kit, Records, Worn};
 
-    fn worn(pairs: &[(usize, u32)]) -> Worn {
-        let mut w = [None; SLOTS];
-        for &(slot, id) in pairs {
-            w[slot] = Some(id);
+    const HELMET: usize = 0;
+    const TORSO: usize = 2;
+    const FIRST: usize = 7;
+    const SECOND: usize = 8;
+
+    /// A kit wearing item `id` (its kind `id / 10`) at each `(place, id)`, [`DRAWN`]'s places.
+    fn kit(worn: &[(usize, u32)]) -> Target {
+        let mut target = Target { kit: Kit::of(0).unwrap(), face: 0, worn: [None; DRAWN.len()] };
+        for &(place, id) in worn {
+            target.worn[place] = Some(Worn { id, looks: Appearance { dict: (id / 10) as u16, upgrades: Records::default() } });
         }
-        w
-    }
-    fn put(item: u32, to: u8) -> Move {
-        Move { item, from: Place::Inventory, to: Place::Slot(to) }
-    }
-    fn off(item: u32, from: u8) -> Move {
-        Move { item, from: Place::Slot(from), to: Place::Inventory }
+        target
     }
 
-    #[test]
-    fn a_piece_put_on_replaces_the_one_in_its_slot_and_leaves_the_rest() {
-        let before = worn(&[(0, 10), (2, 20), (7, 70)]);
-        assert_eq!(planned(&before, &[put(11, 0)]), Some(worn(&[(0, 11), (2, 20), (7, 70)])));
+    fn view(target: &Target) -> ViewKit {
+        ViewKit { kit: target.kit, ids: target.worn.map(|worn| worn.map(|worn| worn.id)) }
     }
 
-    #[test]
-    fn covering_take_offs_and_a_put_together() {
-        let before = worn(&[(0, 10), (1, 15), (7, 70)]);
-        // a closed helmet: the mask taken off, the helmet put on (relocate_item's moves)
-        assert_eq!(planned(&before, &[off(15, 1), put(12, 0)]), Some(worn(&[(0, 12), (7, 70)])));
+    const QUIET: Frame = Frame { lent: false, shows_player: true, making_player: false };
+
+    /// A stage showing `shown`, asked for it.
+    fn showing(shown: &Target) -> Stage {
+        Stage { shown: Shown::Player(drawn(shown)), target: Some(*shown), ..Stage::NEW }
     }
 
-    #[test]
-    fn a_take_off_of_an_item_not_worn_there_changes_nothing() {
-        let before = worn(&[(0, 10)]);
-        assert_eq!(planned(&before, &[off(99, 0)]), None);
-    }
-
-    #[test]
-    fn an_item_moves_out_of_the_slot_it_was_in() {
-        let before = worn(&[(4, 40), (5, 50)]);
-        let moved = Move { item: 40, from: Place::Slot(4), to: Place::Slot(5) };
-        assert_eq!(planned(&before, &[moved]), Some(worn(&[(5, 40)])));
-    }
-
-    #[test]
-    fn weapons_pockets_and_the_shop_are_not_planned() {
-        let before = worn(&[(0, 10), (7, 70)]);
-        assert_eq!(planned(&before, &[put(71, 7)]), None);
-        assert_eq!(planned(&before, &[put(130, 13)]), None);
-        assert_eq!(planned(&before, &[put(11, 0), put(71, 7)]), None);
-        let bought = Move { item: 0, from: Place::Elsewhere, to: Place::Slot(0) };
-        assert_eq!(planned(&before, &[bought]), None);
-    }
-
-    fn pieces(pairs: &[(usize, u32)]) -> Pieces {
-        let mut p = [None; SLOTS];
-        for &(slot, id) in pairs {
-            p[slot] = Some(engine::Piece { id, dict: id as u16, upgrades: Default::default() });
+    /// `events` in order: the stage after them and every action asked.
+    fn run(mut stage: Stage, events: &[Event]) -> (Stage, Vec<Action>) {
+        let mut actions = Vec::new();
+        for &event in events {
+            let (next, action) = step(stage, event);
+            stage = next;
+            actions.extend(action);
         }
-        p
+        (stage, actions)
     }
 
     #[test]
-    fn only_an_armour_difference_goes_on_the_shown_player() {
-        let shown = pieces(&[(0, 10), (2, 20), (7, 70), (8, 80)]);
-        assert!(armour_only(&shown, &pieces(&[(0, 11), (2, 20), (7, 70), (8, 80)])));
-        assert!(armour_only(&shown, &pieces(&[(7, 70), (8, 80)])));
-        assert!(!armour_only(&shown, &pieces(&[(0, 10), (2, 20), (7, 71), (8, 80)])));
-        assert!(!armour_only(&shown, &pieces(&[(0, 10), (2, 20), (7, 70)])));
+    fn what_is_not_drawn_is_not_in_what_is_compared() {
+        let a = kit(&[(HELMET, 100), (TORSO, 200), (FIRST, 700), (SECOND, 800)]);
+        // a second weapon behind the first is not drawn; another item of the same kind looks the same
+        assert_eq!(drawn(&a), drawn(&kit(&[(HELMET, 100), (TORSO, 200), (FIRST, 700)])));
+        assert_eq!(drawn(&a), drawn(&kit(&[(HELMET, 101), (TORSO, 200), (FIRST, 700), (SECOND, 810)])));
+        assert_ne!(drawn(&a).look, drawn(&kit(&[(HELMET, 110), (TORSO, 200), (FIRST, 700)])).look);
+        assert_ne!(drawn(&a).hands, drawn(&kit(&[(HELMET, 100), (TORSO, 200), (FIRST, 710)])).hands);
+        // no first weapon: the second is in the hands
+        assert_eq!(drawn(&kit(&[(SECOND, 800)])).hands, drawn(&kit(&[(FIRST, 801)])).hands);
+        let mut other_face = a;
+        other_face.face = 3;
+        assert_ne!(drawn(&a).look, drawn(&other_face).look);
     }
 
     #[test]
-    fn the_character_machine() {
-        let k = Kit::of(1).unwrap();
-        let j = Kit::of(2).unwrap();
-        let s = step(Character::Unknown, Event::Queried(k));
-        assert_eq!(s, Character::Making { shown: None, kit: k });
-        let s = step(s, Event::Ready { shown: false, cancelled: false });
-        assert_eq!(s, Character::Shown(k));
-        let s = step(s, Event::Queried(k));
-        assert_eq!(s, Character::Making { shown: Some(k), kit: k });
-        let s = step(s, Event::Ready { shown: true, cancelled: false });
-        assert_eq!(s, Character::Ready { shown: Some(k), kit: k });
-        assert_eq!(step(s, Event::Replaced(true)), Character::Shown(k));
-        assert_eq!(step(s, Event::Replaced(false)), Character::Unknown);
-        let other = step(Character::Shown(k), Event::Queried(j));
-        assert_eq!(step(other, Event::Ready { shown: true, cancelled: false }), Character::Ready { shown: Some(k), kit: j });
-        assert_eq!(step(Character::Making { shown: Some(k), kit: k }, Event::Ready { shown: true, cancelled: true }),
-                   Character::Unknown);
-        assert_eq!(step(Character::Shown(k), Event::Ready { shown: true, cancelled: false }), Character::Unknown);
-        // a skin of ours: made, put on; or not (a fallback setup_profile's events follow)
-        let making = step(Character::Shown(k), Event::Queried(k));
-        assert_eq!(step(making, Event::Skinned(true)), Character::Shown(k));
-        assert_eq!(step(making, Event::Skinned(false)), making);
+    fn a_change_of_what_is_not_drawn_does_nothing() {
+        let a = kit(&[(HELMET, 100), (FIRST, 700), (SECOND, 800)]);
+        let b = kit(&[(HELMET, 100), (FIRST, 700), (SECOND, 810)]);
+        let (stage, actions) = run(showing(&a), &[Event::Server { server: b, view: None }, Event::Frame(QUIET)]);
+        assert_eq!(actions, []);
+        assert_eq!(stage.shown, Shown::Player(drawn(&a)));
+    }
+
+    #[test]
+    fn a_new_look_is_cooked_as_a_skin_kept_and_put_on_at_a_frame() {
+        let a = kit(&[(HELMET, 100), (FIRST, 700)]);
+        let b = kit(&[(HELMET, 110), (FIRST, 700)]);
+        let (stage, actions) = run(showing(&a), &[Event::View { view: view(&b), target: Some(b) }, Event::Frame(QUIET)]);
+        assert_eq!(actions, [Action::CookSkin(b)]);
+        let (stage, actions) = run(stage, &[Event::SkinAsked(drawn(&b).look), Event::Frame(QUIET), Event::Frame(QUIET)]);
+        assert_eq!(actions, [], "one cook at a time, and the old look stays meanwhile");
+        let (stage, actions) = run(stage, &[Event::SkinMade, Event::Frame(QUIET)]);
+        assert_eq!(actions, [Action::Keep(Some(0)), Action::Wear { place: 0, target: b }]);
+        let (stage, actions) = run(stage, &[Event::Worn { place: 0, target: b }, Event::Frame(QUIET)]);
+        assert_eq!(actions, []);
+        assert_eq!(stage.shown, Shown::Player(drawn(&b)));
+        // the look taken off is kept in its place: changing back is a wear at once
+        let (_, actions) = run(stage, &[Event::View { view: view(&a), target: Some(a) }, Event::Frame(QUIET)]);
+        assert_eq!(actions, [Action::Wear { place: 0, target: a }]);
+    }
+
+    #[test]
+    fn only_the_newest_target_is_put_on() {
+        let a = kit(&[(HELMET, 100), (FIRST, 700)]);
+        let b = kit(&[(HELMET, 110), (FIRST, 700)]);
+        let c = kit(&[(HELMET, 120), (FIRST, 700)]);
+        let cooking = run(showing(&a), &[
+            Event::View { view: view(&b), target: Some(b) },
+            Event::Frame(QUIET),
+            Event::SkinAsked(drawn(&b).look),
+            Event::View { view: view(&c), target: Some(c) },
+            Event::Frame(QUIET),
+        ]);
+        assert_eq!(cooking.1, [Action::CookSkin(b)], "the running cook is left to finish");
+        // b's skin ends: kept, never shown; c's is asked for next
+        let (stage, actions) = run(cooking.0, &[Event::SkinMade, Event::Frame(QUIET)]);
+        assert_eq!(actions, [Action::Keep(Some(0)), Action::CookSkin(c)]);
+        assert_eq!(stage.shown, Shown::Player(drawn(&a)));
+        // back to a while c cooks: nothing to put on, and c's skin is only kept
+        let (stage, actions) = run(stage, &[
+            Event::SkinAsked(drawn(&c).look),
+            Event::View { view: view(&a), target: Some(a) },
+            Event::Frame(QUIET),
+            Event::SkinMade,
+            Event::Frame(QUIET),
+        ]);
+        assert_eq!(actions, [Action::Keep(Some(1))]);
+        assert_eq!(stage.shown, Shown::Player(drawn(&a)));
+    }
+
+    #[test]
+    fn the_players_are_swapped_only_for_other_hands() {
+        let a = kit(&[(HELMET, 100), (TORSO, 200), (FIRST, 700)]);
+        let gun = kit(&[(HELMET, 100), (TORSO, 200), (FIRST, 710)]);
+        // every change that keeps the hands: never a player, never a swap
+        for same_hands in [kit(&[(HELMET, 110), (TORSO, 200), (FIRST, 700)]), kit(&[(FIRST, 700)]),
+                           kit(&[(HELMET, 100), (TORSO, 210), (FIRST, 701), (SECOND, 800)])] {
+            let (_, actions) = run(showing(&a), &[Event::Server { server: same_hands, view: None }, Event::Frame(QUIET)]);
+            assert_eq!(actions, [Action::CookSkin(same_hands)]);
+        }
+        // other hands: a player, once, and swapped when it is made
+        let making = Frame { making_player: true, ..QUIET };
+        let (stage, actions) = run(showing(&a), &[
+            Event::View { view: view(&gun), target: Some(gun) },
+            Event::Frame(QUIET),
+            Event::Frame(making),
+            Event::PlayerMade { lent: false, shows_player: true, made: Some(gun) },
+        ]);
+        assert_eq!(actions, [Action::CookPlayer(gun), Action::Swap]);
+        assert_eq!(stage.shown, Shown::Player(drawn(&gun)));
+    }
+
+    #[test]
+    fn a_player_no_longer_asked_for_is_let_go() {
+        let a = kit(&[(HELMET, 100), (FIRST, 700)]);
+        let gun = kit(&[(HELMET, 100), (FIRST, 710)]);
+        // the weapon changed and changed back while its player was made
+        let (stage, actions) = run(showing(&a), &[
+            Event::View { view: view(&gun), target: Some(gun) },
+            Event::Frame(QUIET),
+            Event::View { view: view(&a), target: Some(a) },
+            Event::Frame(Frame { making_player: true, ..QUIET }),
+            Event::PlayerMade { lent: false, shows_player: true, made: Some(gun) },
+            Event::Frame(QUIET),
+        ]);
+        assert_eq!(actions, [Action::CookPlayer(gun), Action::Drop]);
+        assert_eq!(stage.shown, Shown::Player(drawn(&a)));
+        // a player of the shown hands (an older look's) is not swapped in either: the skin does it
+        let helmet = kit(&[(HELMET, 110), (FIRST, 700)]);
+        let (_, actions) = run(showing(&a), &[
+            Event::Server { server: helmet, view: None },
+            Event::PlayerMade { lent: false, shows_player: true, made: Some(a) },
+        ]);
+        assert_eq!(actions, [Action::Drop]);
+    }
+
+    #[test]
+    fn the_first_player_and_a_windows_are_shown_as_the_game_makes_them() {
+        let a = kit(&[(HELMET, 100), (FIRST, 700)]);
+        let gun = kit(&[(HELMET, 100), (FIRST, 710)]);
+        let nothing = Frame { shows_player: false, ..QUIET };
+        let (stage, actions) = run(Stage::NEW, &[
+            Event::Server { server: a, view: None },
+            Event::Frame(nothing),
+            Event::PlayerMade { lent: false, shows_player: false, made: Some(a) },
+        ]);
+        assert_eq!(actions, [Action::CookPlayer(a), Action::Swap]);
+        assert_eq!(stage.shown, Shown::Player(drawn(&a)));
+        // an upgrade window: its kit is the game's to make, whatever is asked; frames do nothing
+        let lent = Frame { lent: true, ..QUIET };
+        let (stage, actions) = run(stage, &[
+            Event::Window(Some(gun)),
+            Event::Frame(lent),
+            Event::PlayerMade { lent: true, shows_player: true, made: Some(gun) },
+            Event::Frame(lent),
+        ]);
+        assert_eq!(actions, [Action::Swap]);
+        assert_eq!(stage.shown, Shown::Player(drawn(&gun)));
+        // the window asks for what is shown: the shown copy takes it, nothing is made
+        assert_eq!(run(stage, &[Event::Window(Some(gun))]).1, [Action::Mirror]);
+        // the window closed: the target (the account's kit) is shown again, one player
+        let (_, actions) = run(stage, &[Event::Frame(QUIET)]);
+        assert_eq!(actions, [Action::CookPlayer(a)]);
+    }
+
+    #[test]
+    fn the_movies_view_is_the_target_while_it_is_of_the_servers_kit() {
+        let a = kit(&[(HELMET, 100), (FIRST, 700)]);
+        let b = kit(&[(HELMET, 110), (FIRST, 700)]);
+        let c = kit(&[(HELMET, 120), (FIRST, 700)]);
+        // two clicks; the first's answer (the server's kit b) comes with the view at c
+        let (stage, _) = run(showing(&a), &[
+            Event::View { view: view(&b), target: Some(b) },
+            Event::View { view: view(&c), target: Some(c) },
+            Event::Server { server: b, view: Some(c) },
+        ]);
+        assert_eq!(stage.target, Some(c));
+        // an item the account does not have yet: the target stays until its answer
+        let (stage, _) = run(stage, &[Event::View { view: view(&a), target: None }]);
+        assert_eq!(stage.target, Some(c));
+        // the server's kit is another kit than the one viewed: its own, and the view forgotten
+        let mut other = a;
+        other.kit = Kit::of(1).unwrap();
+        let (stage, _) = run(stage, &[Event::Server { server: other, view: None }]);
+        assert_eq!((stage.target, stage.view), (Some(other), None));
+    }
+
+    #[test]
+    fn a_look_that_fails_twice_is_left_and_the_unload_forgets_everything() {
+        let a = kit(&[(HELMET, 100), (FIRST, 700)]);
+        let b = kit(&[(HELMET, 110), (FIRST, 700)]);
+        let look = drawn(&b).look;
+        let (stage, actions) = run(showing(&a), &[
+            Event::Server { server: b, view: None },
+            Event::Frame(QUIET),
+            Event::SkinAsked(look),
+            Event::SkinFailed,
+            Event::Frame(QUIET),
+            Event::NotMade(look),
+            Event::Frame(QUIET),
+        ]);
+        assert_eq!(actions, [Action::CookSkin(b), Action::CookSkin(b)]);
+        assert_eq!(stage.shown, Shown::Player(drawn(&a)));
+        // a skin that ends with no cook of ours known is let go
+        assert_eq!(run(Stage::NEW, &[Event::SkinMade]).1, [Action::Keep(None)]);
+        assert_eq!(run(stage, &[Event::Unload]).0, Stage::NEW);
+        assert_eq!(run(showing(&a), &[Event::PlayerCancelled]).0.shown, Shown::Nothing);
+    }
+
+    #[test]
+    fn the_oldest_kept_look_makes_room() {
+        let a = kit(&[(HELMET, 100), (FIRST, 700)]);
+        let mut stage = showing(&a);
+        for n in 0..KEEP as u32 + 1 {
+            let look = drawn(&kit(&[(HELMET, 110 + 10 * n), (FIRST, 700)])).look;
+            let (next, actions) = run(stage, &[Event::SkinAsked(look), Event::SkinMade]);
+            assert_eq!(actions, [Action::Keep(Some(n as usize % KEEP))]);
+            stage = next;
+        }
+        let first = drawn(&kit(&[(HELMET, 110), (FIRST, 700)])).look;
+        assert!(stage.kept.iter().flatten().all(|kept| kept.look != first));
     }
 }
