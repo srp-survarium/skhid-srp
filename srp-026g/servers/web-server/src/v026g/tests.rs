@@ -449,7 +449,10 @@ fn a_level_under_the_spent_skill_points_is_refused() {
         let account = world.accounts.get(id).unwrap();
         let mut account = account.locked();
         account.exp_total = level_start(5);
-        account.skills = vec![(1, 4)];
+        // Spent in a build no loadout of its own carries yet: it counts all the same.
+        let other = survarium::v026g::skills::BuildId::ALL[3];
+        account.change_build(other, vec![(1, 4)], survarium::v026g::skills::SkillsTree::shared());
+        assert!(account.skills().is_empty());
     }
     let refused = world.admin(&[("tab", "account"), ("acc_user", "skilled"), ("level", "3")]);
     assert!(refused.contains("skill points"), "{refused}");

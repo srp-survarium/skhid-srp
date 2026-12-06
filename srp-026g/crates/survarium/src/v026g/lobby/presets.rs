@@ -8,6 +8,7 @@
 //! ([`preset_list`]) at [`PRESETS_FIRST`].
 
 use super::super::loadouts::{PerkSlot, SlotPerk};
+use super::super::skills::{BuildId, SKILL_BUILDS};
 use quick_order::Order;
 use super::push::{Ranked, elo_rows};
 use super::rooms::PRESET_COUNT;
@@ -23,6 +24,9 @@ pub const PRESET_CHOOSE_BASE: u32 = PRESETS_FIRST + 10;
 /// Artifact Container, 1 Deep Pockets), `code` [`PerkSlot::code`] (1 taken, 2
 /// declined): 1 the container, 2 the pocket again; 3 the pocket, 4 the second weapon again.
 pub const PERK_BASE: u32 = PRESETS_FIRST + 20;
+/// `SKILL_BUILD_BASE + build`, build 1 to [`SKILL_BUILDS`]: the active loadout carries that
+/// skill build (`skill-loadouts.md`).
+pub const SKILL_BUILD_BASE: u32 = PRESETS_FIRST + 50;
 /// The last start.
 pub const PRESETS_LAST: u32 = PRESETS_FIRST + 99;
 /// `QUICK_KEYS_BASE + kit × QUICK_KEYS_KIT + order`: the kit `kit` (0 to 2, as the list's
@@ -46,6 +50,8 @@ pub const USES: &str = "U";
 pub const PERKS: &str = "K";
 /// The first field of the row of the kits' quick keys.
 pub const QUICK_KEYS: &str = "Q";
+/// The first field of a row of a skill build's ranks.
+pub const SKILL_BUILD: &str = "S";
 
 /// A presets request, by its start.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,6 +66,8 @@ pub enum PresetRequest {
     },
     /// The kit at `kit` (0 to 2) gets the quick keys `order`.
     QuickKeys { kit: u8, order: Order },
+    /// The active loadout carries skill build `build`.
+    SkillBuild { build: BuildId },
 }
 
 impl PresetRequest {
@@ -91,6 +99,11 @@ pub fn preset_request(start: u32) -> Option<PresetRequest> {
             Some(PresetRequest::QuickKeys {
                 kit: (offset / QUICK_KEYS_KIT) as u8,
                 order: Order::of_code(offset % QUICK_KEYS_KIT)?,
+            })
+        }
+        _ if (SKILL_BUILD_BASE + 1..=SKILL_BUILD_BASE + SKILL_BUILDS as u32).contains(&start) => {
+            Some(PresetRequest::SkillBuild {
+                build: BuildId::from_number(start - SKILL_BUILD_BASE)?,
             })
         }
         _ if (PERK_BASE..PERK_BASE + 10 * kits).contains(&start) => {
@@ -127,6 +140,10 @@ pub enum PresetDone {
     QuickKeysSet = 5,
     /// The quick keys asked are refused (in a match, no such kit); `preset` is the kit.
     QuickKeysRefused = 6,
+    /// The skill build asked is the active loadout's (or was so already); `preset` is the build.
+    SkillBuildSet = 7,
+    /// The skill build asked is refused (in a match or on its way); `preset` is the build.
+    SkillBuildRefused = 8,
 }
 
 /// One preset of the list.
@@ -137,6 +154,8 @@ pub struct PresetRow {
     /// Its gear level, as a room's max level is checked; none: none of its
     /// kits can play.
     pub level: Option<u8>,
+    /// The skill build its kits carry.
+    pub build: BuildId,
 }
 
 /// Everything the list says ([`preset_list`]).
@@ -160,6 +179,8 @@ pub struct PresetList<'a> {
     pub perks: &'a [(u32, [Option<PerkSlot>; SlotPerk::ALL.len()])],
     /// Each kit's id and its quick keys, the account's kits in order.
     pub quick_keys: &'a [(u32, Order)],
+    /// Each skill build's ranks, `(skill id, points)`, build 1 first.
+    pub builds: &'a [&'a [(u16, u8)]],
     /// The items the presets use, item ids rising, each with its presets.
     pub uses: &'a [(u32, u8)],
 }
@@ -174,11 +195,13 @@ pub struct PresetList<'a> {
 /// lists the reasons in their tip. `minutes` to a planned maintenance, -1
 /// for none: the tip's number, and the movie asks again while one is
 /// planned), then a row a preset, 1 first:
-/// `<preset>;<saved>;<level>` (`level` -1: none of its kits can play, or it
-/// is empty), then the kits' perk slots, `K;<kit id>:<container>:<weapon>,...` (the kits in
+/// `<preset>;<saved>;<level>;<build>` (`level` -1: none of its kits can play, or it
+/// is empty; `build` the skill build its kits carry, 1 to [`SKILL_BUILDS`]), then the kits' perk slots, `K;<kit id>:<container>:<weapon>,...` (the kits in
 /// order; each [`PerkSlot::code`] of [`SlotPerk::ALL`], 0 when the account lacks the perk; a movie
 /// before it reads it as no preset), then the kits' quick keys, `Q;<kit id>:<order>,...` (each
-/// [`Order::code`]; a movie before it reads it as no preset either), then the items the presets use, `U;<item id>:<presets>,...`
+/// [`Order::code`]; a movie before it reads it as no preset either), then each skill build's ranks,
+/// `S;<build>;<skill>.<points>,...` (a build with none `S;<build>;`, a long one in several rows of
+/// its number, in order), then the items the presets use, `U;<item id>:<presets>,...`
 /// (`presets` bit `n - 1` for preset n), as many to a row as a name
 /// holds, item ids rising. The lobby asks before a sale of one of them
 /// (`presets.md`). Rows past [`PRESETS_LAST`] are left out: the server
@@ -212,7 +235,12 @@ fn list_names(list: &PresetList<'_>) -> Vec<String> {
     )];
     for (index, row) in list.rows.iter().take(usize::from(PRESET_COUNT)).enumerate() {
         let level = row.level.map_or(-1, i32::from);
-        names.push(format!("{};{};{level}", index + 1, u8::from(row.saved)));
+        names.push(format!(
+            "{};{};{level};{}",
+            index + 1,
+            u8::from(row.saved),
+            row.build.number()
+        ));
     }
     let perks: Vec<String> = list
         .perks
@@ -231,6 +259,21 @@ fn list_names(list: &PresetList<'_>) -> Vec<String> {
         .map(|(id, order)| format!("{id}:{}", order.code()))
         .collect();
     names.push(format!("{QUICK_KEYS};{}", quick_keys.join(",")));
+    for (build, ranks) in BuildId::ALL.into_iter().zip(list.builds) {
+        let start = format!("{SKILL_BUILD};{};", build.number());
+        let mut row = start.clone();
+        for &(skill, points) in ranks.iter() {
+            let entry = format!("{skill}.{points}");
+            if row.len() > start.len() && row.len() + 1 + entry.len() > limits::NAME {
+                names.push(std::mem::replace(&mut row, start.clone()));
+            }
+            if row.len() > start.len() {
+                row.push(',');
+            }
+            row.push_str(&entry);
+        }
+        names.push(row);
+    }
     let mut row = String::new();
     for (item_id, presets) in list.uses {
         let entry = format!("{item_id}:{presets}");
@@ -270,6 +313,7 @@ mod tests {
             rows,
             perks,
             quick_keys: &[],
+            builds: &[],
             uses,
         }
     }
@@ -326,7 +370,7 @@ mod tests {
         assert_eq!(PresetRequest::List.perk_request(), None);
         assert_eq!(preset_request(PERK_BASE), None);
         assert_eq!(preset_request(PERK_BASE + 15), None);
-        assert_eq!(preset_request(PERK_BASE + 31), None);
+        assert_eq!(preset_request(PERK_BASE + 29), None);
     }
 
     #[test]
@@ -335,11 +379,13 @@ mod tests {
             PresetRow {
                 saved: true,
                 level: Some(7),
+                build: BuildId::ALL[2],
             },
             PresetRow::default(),
             PresetRow {
                 saved: true,
                 level: None,
+                build: BuildId::FIRST,
             },
             PresetRow::default(),
             PresetRow::default(),
@@ -350,11 +396,11 @@ mod tests {
             list_names(&list(PresetDone::Chosen, &rows, &perks, &[(12, 1), (40, 5)])),
             [
                 "P2;L;1;1;1;0;-1",
-                "1;1;7",
-                "2;0;-1",
-                "3;1;-1",
-                "4;0;-1",
-                "5;0;-1",
+                "1;1;7;3",
+                "2;0;-1;1",
+                "3;1;-1;1",
+                "4;0;-1;1",
+                "5;0;-1;1",
                 "K;1:1:0,2:2:1,7:1:2",
                 "Q;",
                 "U;12:1,40:5"
@@ -366,6 +412,45 @@ mod tests {
             "K;1:0:0,2:0:0,3:0:0"
         );
         assert!(preset_list(&list(PresetDone::Listed, &rows, &without, &[])).is_ok());
+    }
+
+    #[test]
+    fn a_skill_build_is_asked_by_its_number_and_listed_rank_by_rank() {
+        const {
+            assert!(SKILL_BUILD_BASE >= PERK_BASE + 10 * limits::KITS as u32);
+            assert!(SKILL_BUILD_BASE + SKILL_BUILDS as u32 <= PRESETS_LAST);
+        }
+        assert_eq!(preset_request(SKILL_BUILD_BASE), None);
+        for build in BuildId::ALL {
+            assert_eq!(
+                preset_request(SKILL_BUILD_BASE + u32::from(build.number())),
+                Some(PresetRequest::SkillBuild { build })
+            );
+        }
+        assert_eq!(preset_request(SKILL_BUILD_BASE + 6), None);
+
+        // Build 1 short, build 2 empty, build 3 long enough for two rows.
+        let long: Vec<(u16, u8)> = (0..14).map(|n| (301 + n, (n % 5 + 1) as u8)).collect();
+        let builds: [&[(u16, u8)]; 5] = [&[(101, 5), (203, 2)], &[], &long, &[], &[(501, 1)]];
+        let rows = [PresetRow::default(); 5];
+        let mut list = list(PresetDone::Listed, &rows, &[], &[(9, 1)]);
+        list.builds = &builds;
+        let names = list_names(&list);
+        let rows: Vec<&str> = names.iter().map(String::as_str).filter(|name| name.starts_with("S;")).collect();
+        assert_eq!(rows[0], "S;1;101.5,203.2");
+        assert_eq!(rows[1], "S;2;");
+        assert!(rows[2].starts_with("S;3;301.1,302.2,") && rows[3].starts_with("S;3;"));
+        assert_eq!(&rows[4..], ["S;4;", "S;5;501.1"]);
+        assert!(names.iter().all(|name| name.len() <= limits::NAME));
+        let third: Vec<String> = rows[2..4]
+            .iter()
+            .flat_map(|row| row["S;3;".len()..].split(','))
+            .map(str::to_owned)
+            .collect();
+        let expected: Vec<String> = long.iter().map(|(id, points)| format!("{id}.{points}")).collect();
+        assert_eq!(third, expected);
+        // The builds before the items the presets use.
+        assert_eq!(names.last().unwrap(), "U;9:1");
     }
 
     /// The items of five full presets: rows of at most a name each, every

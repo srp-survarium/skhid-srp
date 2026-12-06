@@ -5,7 +5,7 @@
 //! choosing it before the join.
 
 use session::v026g::{matchmaking, quests};
-use survarium::v026g::lobby::presets::{PERK_BASE, PRESET_CHOOSE_BASE, PRESETS_FIRST};
+use survarium::v026g::lobby::presets::{PERK_BASE, PRESET_CHOOSE_BASE, PRESETS_FIRST, SKILL_BUILD_BASE};
 use survarium::v026g::lobby::rooms::{
     ROOM_JOIN_BASE, ROOM_LEAVE, ROOM_MEMBERS_BASE, ROOM_OFFER_BASE, ROOM_PIN_BASE, ROOM_PLAY,
     ROOM_PRESET_BASE, ROOM_QUEUE_BASE, ROOM_STATE, ROOMS_LIST, RoomSpec,
@@ -98,11 +98,11 @@ fn the_title_lists_the_presets_and_chooses_the_active_one() {
         lists[0][..6],
         [
             "P2;L;0;0;1;0;-1",
-            "1;1;0",
-            "2;0;-1",
-            "3;0;-1",
-            "4;0;-1",
-            "5;0;-1"
+            "1;1;0;1",
+            "2;0;-1;1",
+            "3;0;-1;1",
+            "4;0;-1;1",
+            "5;0;-1;1"
         ]
     );
     assert_eq!(uses(&lists[0]), [(pistol, 1), (rounds, 1)]);
@@ -116,11 +116,11 @@ fn the_title_lists_the_presets_and_chooses_the_active_one() {
         lists[0][..6],
         [
             "P2;L;1;2;2;16;-1",
-            "1;1;0",
-            "2;0;-1",
-            "3;0;-1",
-            "4;0;-1",
-            "5;0;-1"
+            "1;1;0;1",
+            "2;0;-1;1",
+            "3;0;-1;1",
+            "4;0;-1;1",
+            "5;0;-1;1"
         ]
     );
     assert_eq!(uses(&lists[0]), [(pistol, 1), (rounds, 1)]);
@@ -142,7 +142,7 @@ fn the_title_lists_the_presets_and_chooses_the_active_one() {
     let geared = kits(&world, alice);
     let inventory = world.account(alice).inventory.clone();
     let (lists, _) = asked(&mut world, alice, PRESETS_FIRST);
-    assert_eq!(lists[0][..3], ["P2;L;0;0;2;0;-1", "1;1;0", "2;1;5"]);
+    assert_eq!(lists[0][..3], ["P2;L;0;0;2;0;-1", "1;1;0;1", "2;1;5;1"]);
     let ammo = world.account(alice).kits[0].slots[9].unwrap().item_id;
     assert_eq!(uses(&lists[0]), [(pistol, 3), (rounds, 3), (ammo, 2)]);
 
@@ -223,7 +223,7 @@ fn a_sold_item_leaves_its_slot_empty_and_nothing_is_said() {
     let silver = world.account(alice).generic_money;
     let (lists, decoded) = asked(&mut world, alice, PRESET_CHOOSE_BASE + 2);
     // Preset 2 now can not play (no weapon); the header is a plain choice.
-    assert_eq!(lists[0][..3], ["P2;L;1;2;2;16;-1", "1;1;-1", "2;1;-1"]);
+    assert_eq!(lists[0][..3], ["P2;L;1;2;2;16;-1", "1;1;-1;1", "2;1;-1;1"]);
     assert!(!uses(&lists[0]).iter().any(|(item, _)| *item == pistol));
     assert!(
         !decoded
@@ -792,7 +792,7 @@ fn a_kit_takes_or_declines_a_perks_slot() {
     assert_eq!(header(&lists[0]), "P2;L;4;12");
     assert!(!sent_account(&decoded));
 
-    world.change(alice, |account| account.skills = vec![(ARTIFACT_CONTAINER, 1), (DEEP_POCKETS, 1)]);
+    world.change(alice, |account| *account.skills_mut() = vec![(ARTIFACT_CONTAINER, 1), (DEEP_POCKETS, 1)]);
     let (lists, decoded) = asked(&mut world, alice, PERK_BASE + 10 + 2);
     assert_eq!(k_row(&lists[0]).as_deref(), Some("K;1:1:1,2:2:1,3:1:1"));
     assert_eq!(header(&lists[0]), "P2;L;3;12");
@@ -818,4 +818,74 @@ fn a_kit_takes_or_declines_a_perks_slot() {
     assert_eq!(header(&lists[0]), "P2;L;3;12");
     let (lists, _) = asked(&mut world, alice, PERK_BASE + 10 + 1);
     assert_eq!(k_row(&lists[0]).as_deref(), Some("K;1:1:2,2:1:1,3:1:1"));
+}
+
+/// The skills window's build tabs (`skill-loadouts.md`): the active loadout carries the build
+/// asked; the client gets the account (the kits' modifier blocks, which a match takes as its
+/// static info) and the skills (`8C`) before the list naming the request; the list carries each
+/// loadout's build and each build's ranks. Refused, nothing changed, while on its way to a match.
+#[test]
+fn a_loadout_carries_the_skill_build_asked() {
+    use survarium::v026g::skills::{BuildId, modifier_index};
+    let aim = modifier_index("aim_time").unwrap();
+    let mut world = World::new();
+    let alice = world.connect("Alice");
+    world.change(alice, |account| {
+        account.exp_total = 1_000_000;
+        session::v026g::rules::set_skills(account, &[(101, 5)]).unwrap();
+    });
+    let header = |list: &[String]| list[0].split(';').take(4).collect::<Vec<_>>().join(";");
+    let builds = |list: &[String]| -> Vec<String> {
+        list.iter().filter(|row| row.starts_with("S;")).cloned().collect()
+    };
+    let kit_aim = |decoded: &[Decoded]| {
+        decoded.iter().find_map(|message| match message {
+            Decoded::Account(account) => Some(account.body.kits[0].modifiers[aim]),
+            _ => None,
+        })
+    };
+    let (lists, _) = asked(&mut world, alice, PRESETS_FIRST);
+    assert_eq!(lists[0][1], "1;1;0;1");
+    assert_eq!(builds(&lists[0]), ["S;1;101.5", "S;2;", "S;3;", "S;4;", "S;5;"]);
+
+    let (lists, decoded) = asked(&mut world, alice, SKILL_BUILD_BASE + 2);
+    assert_eq!(header(&lists[0]), "P2;L;7;2");
+    assert_eq!(lists[0][1], "1;1;0;2");
+    assert_eq!(world.account(alice).active_build(), BuildId::ALL[1]);
+    assert_eq!(kit_aim(&decoded), Some(0.0));
+    // The static info a match gives every game (late joiners and replays read the same): each
+    // kit's block is the build's.
+    let profile = |world: &World| crate::v026g::match_profile(&world.account(alice), 1, 0, 1_000);
+    assert!(profile(&world).kits.iter().all(|kit| kit.modifiers[aim] == 0.0));
+    let skills = decoded.iter().position(|m| matches!(m, Decoded::Skills { skills, .. } if skills.is_empty()));
+    let list = decoded.iter().position(|m| matches!(m, Decoded::EloList(_)));
+    assert!(skills.is_some() && skills < list, "{decoded:?}");
+
+    // Back to build 1: its ranks in the kits' blocks again.
+    let (lists, decoded) = asked(&mut world, alice, SKILL_BUILD_BASE + 1);
+    assert_eq!(header(&lists[0]), "P2;L;7;1");
+    let back = kit_aim(&decoded).unwrap();
+    assert!((back + 0.10).abs() < 1e-6, "{back}");
+    assert!(profile(&world).kits.iter().all(|kit| (kit.modifiers[aim] + 0.10).abs() < 1e-6));
+    // The same again: nothing to change, nothing sent but the list.
+    let (lists, decoded) = asked(&mut world, alice, SKILL_BUILD_BASE + 1);
+    assert_eq!(header(&lists[0]), "P2;L;7;1");
+    assert!(!sent_account(&decoded));
+
+    // On its way to a match: refused, nothing changes.
+    let addr = world.clients[alice].0;
+    world.core.player_mut(addr).unwrap().in_match = Some(1);
+    let before = world.account(alice).clone();
+    let (lists, decoded) = asked(&mut world, alice, SKILL_BUILD_BASE + 3);
+    assert_eq!(header(&lists[0]), "P2;L;8;3");
+    assert!(!sent_account(&decoded));
+    assert_eq!(*world.account(alice), before);
+    world.core.player_mut(addr).unwrap().in_match = None;
+
+    // A loadout chosen brings its build: loadout 2 carries build 3.
+    choose(&mut world, alice, 2);
+    asked(&mut world, alice, SKILL_BUILD_BASE + 3);
+    let (lists, decoded) = asked(&mut world, alice, PRESET_CHOOSE_BASE + 1);
+    assert_eq!(lists[0][1..3], ["1;1;0;1".to_string(), "2;0;-1;3".to_string()]);
+    assert!(decoded.iter().any(|m| matches!(m, Decoded::Skills { skills, .. } if *skills == [(101, 5)])));
 }

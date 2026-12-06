@@ -1125,7 +1125,7 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
         }
         // Sheep's build, for its Skills tab.
         if name == "Sheep" {
-            account.skills = vec![
+            *account.skills_mut() = vec![
                 (101, 5), (102, 3), (103, 3), (104, 2), (105, 3), (109, 1), (201, 3), (204, 3), (209, 2),
             ];
         }

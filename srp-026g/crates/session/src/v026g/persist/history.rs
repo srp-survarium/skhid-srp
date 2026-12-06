@@ -2080,8 +2080,16 @@ impl MatchHistory {
         let connection = self.reader();
         let skills = connection
             .prepare_cached(
+                // The build in effect: the active loadout's (`skill-loadouts.md`; no row:
+                // loadout 1, build 1).
                 "SELECT skill_id, points FROM g26_skills
-                 WHERE account_id = ?1 AND points > 0 ORDER BY seq",
+                 WHERE account_id = ?1 AND points > 0 AND build = COALESCE((
+                     SELECT b.build FROM g26_preset_builds b
+                     WHERE b.account_id = ?1 AND b.preset = COALESCE((
+                         SELECT a.preset - 1 FROM g26_preset_active a WHERE a.account_id = ?1
+                     ), 0)
+                 ), 0)
+                 ORDER BY seq",
             )?
             .query_map([account_id], |row| Ok((row.get(0)?, row.get(1)?)))?
             .collect::<rusqlite::Result<_>>()?;
@@ -2896,7 +2904,7 @@ mod tests {
         let mut repository = SqliteGameRepository::open(&dir.db()).unwrap();
         let mut alice = Account::new("Alice");
         alice.rating = 150;
-        alice.skills = vec![(103, 2), (101, 5)];
+        *alice.skills_mut() = vec![(103, 2), (101, 5)];
         repository.save(10, &alice).unwrap();
         repository.save(11, &Account::new("Bob")).unwrap();
         repository
@@ -3678,6 +3686,18 @@ mod tests {
         );
         assert_eq!(card.rating, 150);
         assert_eq!(card.skills, [(103, 2), (101, 5)]);
+        // The build of the active loadout (`skill-loadouts.md`): loadout 3, carrying build 2.
+        let mut alice = Account::new("Alice");
+        alice.rating = 150;
+        *alice.skills_mut() = vec![(103, 2), (101, 5)];
+        crate::v026g::presets::choose(&mut alice, 3, 0).unwrap();
+        crate::v026g::presets::choose_skill_build(&mut alice, survarium::v026g::skills::BuildId::ALL[1]);
+        *alice.skills_mut() = vec![(201, 4)];
+        repository.save(10, &alice).unwrap();
+        assert_eq!(history.player(10).unwrap().unwrap().skills, [(201, 4)]);
+        crate::v026g::presets::choose(&mut alice, 1, 0).unwrap();
+        repository.save(10, &alice).unwrap();
+        assert_eq!(history.player(10).unwrap().unwrap().skills, [(103, 2), (101, 5)]);
         assert_eq!(
             card.totals,
             Totals {

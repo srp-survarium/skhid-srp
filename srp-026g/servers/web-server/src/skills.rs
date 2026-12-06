@@ -313,11 +313,11 @@ mod tests {
     fn every_skill_shows_how_many_players_took_it() {
         let accounts = session::v026g::GameAccounts::new();
         for id in 1..=1234 {
-            accounts
+            *accounts
                 .get_or_create(id, &format!("p{id}"))
                 .lock()
                 .unwrap()
-                .skills = vec![(101, 1)];
+                .skills_mut() = vec![(101, 1)];
         }
         let now = Now {
             takers: accounts.skill_takers(),

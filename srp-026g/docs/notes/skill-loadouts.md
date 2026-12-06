@@ -1,0 +1,95 @@
+# Skill loadouts
+
+The owner, 2026-12-06: "implement loadouts for skill tree", "and allow each loadout choose its own
+skill tree loadout". This note is the design; "my pick" marks a reading the words leave open (the
+last section lists them for the owner).
+
+## What a loadout is here
+
+- The owner's "loadout" is a **kit preset** (`presets.md`; "equipment N" / "loadout N" in his
+  words, the lobby's "Loadout 1..5" in the Character panel's title, the inventory's Roman badges
+  I..V). A preset is three kits ("Profile 1/2/3"). So: **each of the five loadouts picks one skill
+  build, and its three kits carry that build** (my pick, by the owner's vocabulary; the per-kit
+  alternative is the first open question).
+- A **skill build** ("skill loadout") is one whole set of skill ranks, spent from the account's
+  level as the single set was: points = level, each build on its own (`SkillsTree::validate`).
+
+## The state
+
+- An account has **five builds** (`SKILL_BUILDS`, as many as loadouts), numbered 1 to 5, and each
+  loadout names one (`SkillBuilds`, `session::v026g::skill_builds`): one owner for all five picks,
+  the active loadout's included (the active preset is the kits and has no snapshot to carry it).
+- A build is a `BuildId` (1 to 5, `survarium::v026g::skills`): a pick names a build that exists by
+  construction. An empty build is a build of 0 points, never "missing"; there is no fallback
+  because there is nothing to fall back from. A row of the database naming another number is a bad
+  row (the load refuses it, as every other bad row of `persist`).
+- **The skills in effect are the active loadout's build** (`Account::skills`): the lobby's skills
+  window, the kits' modifier blocks (`kit_modifiers`, the only source of skills in a match,
+  `skills.rs`), the perks' slots, the pockets and the layouts all read it; nothing else keeps a
+  copy.
+- Existing accounts: their skills become build 1 and every loadout picks build 1 (`persist`'s
+  step: a `build` column of `g26_skills`, 0 for every row there was, and `g26_preset_builds`, a row
+  only for a pick other than build 1). Nothing changes for anyone until they choose. A new
+  account's starting skills (`new_account.options`) go into build 1.
+- Names: none (my pick). Loadouts are numbered, not named, and the lobby has no way to send a text
+  but a kit's rename (`49 00`), whose exe callback takes the kit's place (0..2) and reads past its
+  three kits for any other number (`profile_rename` 0x2A6060). A build shows as "Build N" and its
+  points.
+
+## Rules
+
+- **Spending and taking back** are today's (`rules::set_skills`, `48 00`; `reset_skills`, `48 01`;
+  free since 2026-11-08 and 2026-11-27): they change the active loadout's build. Every build is
+  checked by the same `validate` against the level. Nothing costs, so a second build is no way
+  around a cost.
+- **Choosing a build for the active loadout** (the skills window's build tabs): one server action,
+  `rules::choose_skill_build`. The kits then carry the new build: each held to its layout from the
+  old build's to the new one's, as a change of skills does (`change_skills`: Deep Pockets' pocket,
+  Additional Medicine's medicine, Terminator's second rifle, a perk's slot the new build lacks taken
+  again). Refused while the player is in a match or on its way to one (the kits of a match are its
+  static info), as a loadout's choice is. The kits get a new revision; the client is sent the
+  account and the skills (`8C`), so the window draws the new build.
+- **A build shared by several loadouts**: editing it changes it for all of them; each saved loadout
+  that uses it is held to its layout with it, as every preset was when the account had one set.
+- **Choosing a loadout** (`presets::choose`) makes its build the one in effect before its kits are
+  put on, so they are filled by the new build's layout (`put_on`). The level a loadout shows
+  (`presets::level`, the rooms' gear check) is that of its kits with its own build.
+- **The tree changed** (`settle_skills` at load): every build is settled, each by refunding.
+- The admin's level change (web) is refused under the most points any build spends.
+
+## In a match
+
+Nothing changes in what games compute. A match takes the three kits of the active loadout, each
+kit's modifier block summed from the build in effect when the match starts (static info, the same
+in every game, the late joiner's and the replay's included). A respawn into another kit of the
+same loadout keeps the same build; a loadout can not be chosen during a match. So: no
+`simulation_changes.tsv` row, no world or static-info format change, no `srp-validate` change, no
+exe patch, bots unchanged (they have their own builds, `bot_skills.rs`). Keeper's gift (once a
+player), cooldowns and artefact caps keep their rules: the build does not change under them.
+
+## The lobby
+
+- The skills window gets a row of five build tabs above the branch tabs ("Build 1".."Build 5",
+  each with the points it spends); the selected one is the active loadout's. A click selects it and
+  draws its ranks at once from the presets list (prediction, `lobby-prediction.md`), asks the server
+  (`3B` at `SKILL_BUILD_BASE + build`), and the answer settles it; a refusal draws the build in
+  effect again. Unconfirmed points of the build left are dropped (Cancel's work) before the switch.
+- The Character panel's loadout list shows each loadout's build ("Lvl. 15 · Build 2").
+- Wire (`lobby.md` §2.16.4): each preset row gets a fourth field, its build; a row a build,
+  `S;<build>;<skill>.<points>,...` (several rows for a long one, in order), after `Q;` and before
+  `U;`; the header's `<done>` 7 build chosen, 8 refused, `<preset>` the build asked.
+- Texts: `st_srp_skill_build` ("Build %1$s") in every language of
+  `client-patches/localization/*.tsv`.
+- The stats site's Skills tab and the wiki's usage counts read the build of the active loadout.
+
+## Open questions for the owner (my defaults implemented)
+
+1. **Per loadout or per kit?** Implemented: per loadout (preset); its three kits share the build.
+   Per kit (each Profile 1/2/3 its own build, switching at a respawn) is possible on the same data
+   (the kit's block is already computed per kit) but adds a picker per kit and in-match state
+   questions (Keeper's gift, artefact caps at a switch).
+2. **How many builds?** Implemented: five, as many as loadouts.
+3. **Names?** Implemented: numbered ("Build 2"), no names: the lobby has no text request to carry
+   one without an exe patch.
+4. **Where to pick?** Implemented: the skills window's build tabs (for the active loadout); the
+   loadout list only shows each loadout's build.

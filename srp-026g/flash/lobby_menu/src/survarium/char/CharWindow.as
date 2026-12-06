@@ -1,11 +1,13 @@
 package survarium.char
 {
+   import flash.display.Graphics;
    import flash.display.MovieClip;
    import flash.display.Sprite;
    import flash.events.Event;
    import flash.events.MouseEvent;
    import flash.external.ExternalInterface;
    import flash.text.TextField;
+   import flash.text.TextFormat;
    import flash.utils.Dictionary;
    import scaleform.clik.controls.Button;
    import scaleform.clik.controls.ButtonBar;
@@ -22,6 +24,7 @@ package survarium.char
    import survarium.data.PropertiesDescriptor;
    import survarium.interfaces.ISkillRenderer;
    import survarium.constants.PropertyDirection;
+   import survarium.rooms.RoomsLook;
    
    public class CharWindow extends UIWindow
    {
@@ -126,6 +129,34 @@ package survarium.char
       // shown until the pointer leaves that skill; null while none is shown.
       private var _refusal:Object = null;
 
+      // The skill builds' tabs (skill-loadouts.md): the word, then a tab a build with its number and
+      // the points it spends, the active loadout's build selected. A click shows that build at once
+      // (SkillBuilds, the presets list's ranks) and asks srp; its answer settles it. Hidden until
+      // srp's first list (a stock server has none).
+      private static const BUILD_X:Number = 50;
+
+      private static const BUILD_Y:Number = 131;
+
+      private static const BUILD_H:Number = 28;
+
+      private static const BUILD_TAB_W:Number = 64;
+
+      private static const BUILD_GAP:Number = 6;
+
+      private static const BUILD_SIZE:int = 16;
+
+      private static const BUILD_POINTS_SIZE:int = 13;
+
+      private static const BUILD_HOVER_ALPHA:Number = 0.06;
+
+      public var buildBar:Sprite;
+
+      private var _buildLabel:TextField;
+
+      private var _buildTabs:Array = [];
+
+      private var _buildOver:int = -1;
+
       public function CharWindow()
       {
          super();
@@ -216,6 +247,7 @@ package survarium.char
             icon:5
          }]);
          addChild(this._skillContainer);
+         this.makeBuildBar();
       }
       
       private function onLocal(value:String) : void
@@ -223,6 +255,215 @@ package survarium.char
          this.btn_reroll.data = {name:value};
          this.btn_set.label = LocalizationData.getName("confirm").toUpperCase();
          this.btn_cancel.label = LocalizationData.getName("cancel").toUpperCase();
+         this.drawBuildTabs();
+      }
+
+      private function buildText(color:uint, size:int = BUILD_SIZE) : TextField
+      {
+         var format:TextFormat = this.point_available.getTextFormat();
+         var field:TextField = new TextField();
+         field.defaultTextFormat = new TextFormat(format.font,size,color,format.bold);
+         field.embedFonts = this.point_available.embedFonts;
+         field.selectable = false;
+         field.mouseEnabled = false;
+         field.multiline = false;
+         field.wordWrap = false;
+         field.height = size * 1.22 + 6;
+         field.y = Math.round((BUILD_H - field.height) / 2) + 1;
+         return field;
+      }
+
+      private function makeBuildBar() : void
+      {
+         this.buildBar = new Sprite();
+         this.buildBar.x = BUILD_X;
+         this.buildBar.y = BUILD_Y;
+         this._buildLabel = this.buildText(RoomsLook.LIGHT);
+         this.buildBar.addChild(this._buildLabel);
+         for(var i:int = 0; i < SkillBuilds.COUNT; i++)
+         {
+            var tab:Sprite = new Sprite();
+            tab.name = String(i);
+            tab.buttonMode = true;
+            tab.mouseChildren = false;
+            tab.addChild(this.buildText(16777215));
+            tab.addChild(this.buildText(RoomsLook.GREY,BUILD_POINTS_SIZE));
+            tab.addEventListener(MouseEvent.ROLL_OVER,this.onBuildOver);
+            tab.addEventListener(MouseEvent.ROLL_OUT,this.onBuildOut);
+            tab.addEventListener(MouseEvent.CLICK,this.onBuildClick);
+            this.buildBar.addChild(tab);
+            this._buildTabs.push(tab);
+         }
+         addChild(this.buildBar);
+         SkillBuilds.changed = this.onBuildsChanged;
+         this.drawBuildTabs();
+      }
+
+      // The tabs as the builds now are: the word, each build's number and points, the shown one
+      // selected (the lobby's selected row: a dark fill and a gold edge).
+      private function drawBuildTabs() : void
+      {
+         if(this.buildBar == null)
+         {
+            return;
+         }
+         this.buildBar.visible = SkillBuilds.known;
+         this._buildLabel.text = LocalizationData.getName("st_srp_skill_build");
+         this._buildLabel.width = this._buildLabel.textWidth + 8;
+         var x:Number = Math.ceil(this._buildLabel.textWidth) + 16;
+         var shown:int = SkillBuilds.shown();
+         for(var i:int = 0; i < this._buildTabs.length; i++)
+         {
+            var tab:Sprite = this._buildTabs[i];
+            var number:TextField = tab.getChildAt(0) as TextField;
+            var points:TextField = tab.getChildAt(1) as TextField;
+            number.text = String(i + 1);
+            number.textColor = i == shown ? 16777215 : RoomsLook.LIGHT;
+            number.width = number.textWidth + 6;
+            var spent:int = SkillBuilds.spent(i);
+            points.text = spent > 0 ? "· " + spent : "";
+            points.textColor = i == shown ? RoomsLook.LIGHT : RoomsLook.GREY;
+            points.width = points.textWidth + 6;
+            var w:Number = BUILD_TAB_W;
+            var inner:Number = number.textWidth + (spent > 0 ? 5 + points.textWidth : 0);
+            number.x = Math.round((w - inner) / 2) - 2;
+            points.x = number.x + number.textWidth + 5;
+            tab.x = x;
+            x += w + BUILD_GAP;
+            var g:Graphics = tab.graphics;
+            g.clear();
+            // Alpha 0 is not hit-tested in Scaleform: 0.01.
+            g.beginFill(0,0.01);
+            g.drawRect(0,0,w,BUILD_H);
+            g.endFill();
+            g.beginFill(16777215,0.1);
+            g.drawRect(0,0,w,1);
+            g.drawRect(0,BUILD_H - 1,w,1);
+            g.drawRect(0,1,1,BUILD_H - 2);
+            g.drawRect(w - 1,1,1,BUILD_H - 2);
+            g.endFill();
+            if(i == shown)
+            {
+               g.beginFill(3943440,0.6);
+               g.drawRect(1,1,w - 2,BUILD_H - 2);
+               g.endFill();
+               g.beginFill(RoomsLook.GOLD,1);
+               g.drawRect(1,BUILD_H - 4,w - 2,3);
+               g.endFill();
+            }
+            if(i == this._buildOver && i != shown)
+            {
+               g.beginFill(16777215,BUILD_HOVER_ALPHA);
+               g.drawRect(1,1,w - 2,BUILD_H - 2);
+               g.endFill();
+            }
+         }
+      }
+
+      private function onBuildOver(e:MouseEvent) : void
+      {
+         this._buildOver = int(Sprite(e.currentTarget).name);
+         this.drawBuildTabs();
+      }
+
+      private function onBuildOut(e:MouseEvent) : void
+      {
+         if(this._buildOver == int(Sprite(e.currentTarget).name))
+         {
+            this._buildOver = -1;
+         }
+         this.drawBuildTabs();
+      }
+
+      private function onBuildClick(e:MouseEvent) : void
+      {
+         this.chooseBuild(int(Sprite(e.currentTarget).name));
+      }
+
+      // A build tab: the points not confirmed are dropped (Cancel's work), the build is drawn at
+      // once from the list's ranks and asked of srp (SkillBuilds.choose).
+      public function chooseBuild(build:int) : void
+      {
+         if(!SkillBuilds.known || build == SkillBuilds.shown())
+         {
+            return;
+         }
+         if(this.btn_cancel.enabled)
+         {
+            this.cancelChanges(null);
+         }
+         var level:int = this.confirmedLevel();
+         if(SkillBuilds.choose(build))
+         {
+            this.showBuildRanks(build,level);
+         }
+         this.drawBuildTabs();
+      }
+
+      // The level: the exe's points to spend and the confirmed ranks (fill_char_info's
+      // points_available is the level less them); -1 before the exe's first skills.
+      private function confirmedLevel() : int
+      {
+         if(this._data == null || this._data.points_available == undefined)
+         {
+            return -1;
+         }
+         var level:int = int(this._data.points_available);
+         for each(var skillData:Object in this._skillsArray)
+         {
+            level += int(skillData.value);
+         }
+         return level;
+      }
+
+      // The window as the exe draws the server's skills, from a build's ranks in srp's list: each
+      // skill's rank, the points to spend, each branch's points (the reset button).
+      private function showBuildRanks(build:int, level:int) : void
+      {
+         var held:Object = SkillBuilds.ranks(build);
+         var spent:int = 0;
+         var branches:Array = [0,0,0,0,0];
+         for each(var skillData:Object in this._skillsArray)
+         {
+            skillData.value = int(held[String(skillData.id)]);
+            skillData.newValue = skillData.value;
+            spent += skillData.value;
+            var prop:Object = this._skillsPropDict[skillData.id];
+            var tab:int = prop == null || prop.branch == undefined ? int(skillData.id / 100) - 1 : int(prop.branch);
+            if(tab >= 0 && tab < branches.length)
+            {
+               branches[tab] += skillData.value;
+            }
+         }
+         for(var i:int = 0; i < this._skillsProgressArray.length; i++)
+         {
+            if(this._skillsProgressArray[i] != null && i < branches.length)
+            {
+               this._skillsProgressArray[i].points = branches[i];
+            }
+         }
+         if(level >= 0)
+         {
+            this._data.points_available = level - spent;
+            this.setPoints(level - spent);
+         }
+         this.fillSkillsList(this._activeSkillBranch);
+         this.btn_set.enabled = false;
+         this.btn_cancel.enabled = false;
+      }
+
+      // srp's list: the tabs again; a refusal or a lost answer draws the active loadout's build.
+      private function onBuildsChanged(redraw:Boolean) : void
+      {
+         if(redraw)
+         {
+            if(this.btn_cancel.enabled)
+            {
+               this.cancelChanges(null);
+            }
+            this.showBuildRanks(SkillBuilds.shown(),this.confirmedLevel());
+         }
+         this.drawBuildTabs();
       }
       
       private function onSkillHideAntiskills(e:Event) : void

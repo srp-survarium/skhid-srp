@@ -38,6 +38,7 @@ mod presets;
 mod faces;
 mod results;
 mod room_settings;
+mod skill_builds;
 
 /// The schema, step by step. Never change a step that shipped: add one.
 const MIGRATIONS: &[&str] = &[
@@ -187,6 +188,8 @@ const MIGRATIONS: &[&str] = &[
     // Existing instances receive their own starting cursor, including items with a paid offer.
     "ALTER TABLE g26_items ADD COLUMN roll_seed INTEGER NOT NULL DEFAULT 0;
      UPDATE g26_items SET roll_seed = random() & 4294967295;",
+    // 30: several skill builds and each loadout's (`skill_builds`).
+    skill_builds::MIGRATION,
 ];
 
 /// The child tables of an account, children of children first.
@@ -665,7 +668,7 @@ impl GameRepository for SqliteGameRepository {
                         clan_tag: row.get(2)?,
                         generic_money: row.get(3)?,
                         exp_total: row.get(4)?,
-                        skills: Vec::new(),
+                        skill_builds: Default::default(),
                         reputations: Vec::new(),
                         quest_faction: row.get(5)?,
                         rating: row.get(6)?,
@@ -706,14 +709,7 @@ impl GameRepository for SqliteGameRepository {
             account.presets = presets::load(&transaction, account_id)?;
             account.active_preset = presets::load_active(&transaction, account_id)?;
             account.face = faces::load(&transaction, account_id, Faces::shared())?;
-            {
-                let mut statement = transaction.prepare_cached(
-                    "SELECT skill_id, points FROM g26_skills WHERE account_id = ?1 ORDER BY seq",
-                )?;
-                let rows =
-                    statement.query_map([account_id], |row| Ok((row.get(0)?, row.get(1)?)))?;
-                account.skills = rows.collect::<Result<_, _>>()?;
-            }
+            account.skill_builds = skill_builds::load(&transaction, account_id)?;
             {
                 let mut statement = transaction.prepare_cached(
                     "SELECT faction, points FROM g26_reputations
@@ -972,13 +968,7 @@ fn write_account(
     presets::save(transaction, account_id, &account.presets)?;
     presets::save_active(transaction, account_id, account.active_preset)?;
     faces::save(transaction, account_id, account.face)?;
-    for (seq, &(skill_id, points)) in account.skills.iter().enumerate() {
-        transaction.execute(
-            "INSERT INTO g26_skills (account_id, seq, skill_id, points)
-             VALUES (?1, ?2, ?3, ?4)",
-            params![account_id, seq as i64, skill_id, points],
-        )?;
-    }
+    skill_builds::save(transaction, account_id, &account.skill_builds)?;
     for (seq, &(faction, points)) in account.reputations.iter().enumerate() {
         transaction.execute(
             "INSERT INTO g26_reputations (account_id, seq, faction, points)
@@ -1164,7 +1154,7 @@ mod tests {
         let mut changed = account;
         changed.inventory.remove(1);
         changed.sync_kits();
-        changed.skills.clear();
+        changed.skills_mut().clear();
         changed.quests.clear();
         repository.save(7, &changed).unwrap();
         let loaded = repository.load_all().unwrap();
