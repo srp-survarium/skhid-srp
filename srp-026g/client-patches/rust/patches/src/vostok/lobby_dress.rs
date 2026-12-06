@@ -1055,6 +1055,13 @@ fn forget(thread: &Thread) {
     }
 }
 
+/// A match is connected to, its load about to begin, the lobby menu still shown and its world
+/// alive: every kept skin is let go (a parked one out of the scene first), and a skin being made
+/// is left to end alone.
+pub fn leaving(thread: &Thread) {
+    forget(thread);
+}
+
 /// The lobby menu is no longer the active scene (`lobby_menu.deactivate`: a match entered; the
 /// menu and its character stay loaded): the skins kept are let go, the match needs the memory.
 /// False without a menu.

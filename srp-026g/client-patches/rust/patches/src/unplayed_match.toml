@@ -10,6 +10,7 @@ patch = 120
 [[hook]]
 site = "unplayed.connect"
 handler = "on_connect"
+order = 1                           # before patch 300's (lobby_dress.toml)
 
 # The logoff: the match given up.
 [[hook]]

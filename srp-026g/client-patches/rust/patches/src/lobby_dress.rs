@@ -114,6 +114,14 @@ fn with(target: &Target, near: &Near) -> Target {
     target
 }
 
+/// Whether looks are made ahead: not from a match's connect (its load needs the memory; the
+/// lobby is still shown then, and hidden only when the load is over) until the lobby is back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Lobby {
+    Open,
+    Leaving,
+}
+
 /// A look whose skin is kept, and when it was (the oldest makes room).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Kept {
@@ -134,6 +142,7 @@ struct Stage {
     stamp: u32,
     /// The pieces the player is near, the nearest first: their looks are made ahead.
     near: [Option<Near>; NEAR],
+    lobby: Lobby,
     /// The kit the character's shown copy names, when it is known.
     copy: Option<Named>,
     /// The look that could not be made last, and how many times: left after two.
@@ -168,8 +177,12 @@ enum Event {
     PlayerMade { lent: bool, shows_player: bool, made: Option<Target> },
     /// on_player_ready for a player let go while it was made.
     PlayerCancelled,
+    /// A match is connected to: its load begins, the lobby still shown.
+    Leaving,
     /// The lobby menu is hidden (a match entered): its character stays.
     Hidden,
+    /// The lobby is shown again, or the match closed before it was entered.
+    Back,
     /// The lobby menu unloads (the game's exit).
     Unload,
 }
@@ -203,6 +216,7 @@ impl Stage {
         kept: [None; KEEP],
         stamp: 0,
         near: [None; NEAR],
+        lobby: Lobby::Open,
         copy: None,
         failed: None,
     };
@@ -248,7 +262,7 @@ impl Stage {
     /// The nearest piece whose look is neither shown nor kept, while no cook runs and a kept
     /// place can take its skin: made ahead.
     fn ahead(&self, target: &Target, shown: &Look) -> Option<Action> {
-        if self.cook != Cook::Idle {
+        if self.cook != Cook::Idle || self.lobby == Lobby::Leaving {
             return None;
         }
         let near = self.near.iter().flatten().find(|near| {
@@ -408,9 +422,14 @@ fn step(stage: &mut Stage, event: Event) -> Option<Action> {
             stage.copy = None;
             None
         }
-        Event::Hidden => {
+        Event::Leaving | Event::Hidden => {
             stage.kept = [None; KEEP];
             stage.cook = Cook::Idle;
+            stage.lobby = Lobby::Leaving;
+            None
+        }
+        Event::Back => {
+            stage.lobby = Lobby::Open;
             None
         }
         Event::Unload => {
@@ -618,7 +637,9 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     }
     // a kept look that was never drawn (one put on in this frame is no longer kept) waits in the
     // scene, unseen, where its textures are streamed as the shown player's are: one a frame
-    if let Ahead::Parked(sharp) = AHEAD.get(thread) {
+    if let Ahead::Parked(sharp) = AHEAD.get(thread)
+        && STAGE.with(thread, |stage| stage.lobby) == Lobby::Open
+    {
         character.park_fresh(sharp);
     }
     timing(thread, |t| t.frame(thread));
@@ -646,6 +667,32 @@ pub fn on_unload(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// A match is connected to (`unplayed.connect`, after patch 120's): its load begins while the
+/// lobby is still shown. The kept looks are let go now, before the map is loaded, and none is
+/// made until the lobby is back.
+pub fn on_match_connect(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let thread = ctx.thread();
+    if TIMING.get(thread).is_some() {
+        memory_line(thread, "at the match's connect", true);
+    }
+    engine::leaving(thread);
+    take(thread, Event::Leaving);
+    timing(thread, |t| t.leaving = Some(counter(thread)));
+    Flow::Continue
+}
+
+/// The lobby is shown again (`lobby_menu.activated`): looks are made ahead again.
+pub fn on_back(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    take(ctx.thread(), Event::Back);
+    Flow::Continue
+}
+
+/// The match closed (`match_recovery.close`), entered or not: looks are made ahead again.
+pub fn on_match_closed(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    take(ctx.thread(), Event::Back);
+    Flow::Continue
+}
+
 /// The lobby menu hidden for a match: no skin is kept through it (the match needs the memory);
 /// the character and what it is asked to show stay.
 pub fn on_hidden(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -656,11 +703,10 @@ pub fn on_hidden(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if engine::hidden(ctx) {
         take(thread, Event::Hidden);
     }
-    timing(thread, |t| t.leaving = Some(counter(thread)));
     Flow::Continue
 }
 
-/// Every frame of the game (the timing's): for 30 s from the lobby's hiding, the streamed
+/// Every frame of the game (the timing's): for 30 s from a match's connect, the streamed
 /// textures' slots as they change, with the time since the looks were let go.
 pub fn on_game_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
@@ -674,7 +720,7 @@ pub fn on_game_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
         let now = textures(thread);
         if now != t.textures {
             t.textures = now;
-            timed("the lobby hidden", ago, " ago:");
+            timed("the match connected to", ago, " ago:");
             textures_line("after it", now);
         }
     });
@@ -907,7 +953,7 @@ struct Timing {
     made: u32,
     /// The streamed textures' slots as last said.
     textures: Textures,
-    /// The counter at the lobby's hiding for a match, for 30 s.
+    /// The counter at a match's connect, for 30 s.
     leaving: Option<u64>,
 }
 
@@ -1387,6 +1433,23 @@ mod tests {
         assert_eq!(actions, [Action::CookAhead { target: ahead, near: the_near(&stage, 0) }]);
         let asked = Event::AheadAsked { look: drawn(&ahead).look, near: the_near(&stage, 0) };
         assert_eq!(run(stage, &[asked, Event::SkinMade]).1, [Action::Keep(Some(0))]);
+    }
+
+    #[test]
+    fn a_match_connected_to_lets_the_looks_go_and_none_is_made_until_the_lobby_is_back() {
+        let a = kit(&[(HELMET, 100), (FIRST, 700)]);
+        let b = kit(&[(HELMET, 110), (FIRST, 700)]);
+        let (stage, _) = run(showing(&a), &[near(&[(HELMET, 110)])]);
+        let asked = Event::AheadAsked { look: drawn(&b).look, near: the_near(&stage, 0) };
+        let (stage, actions) = run(stage, &[asked, Event::SkinMade, Event::Leaving, Event::Frame(QUIET), Event::Frame(QUIET)]);
+        assert_eq!(actions, [Action::Keep(Some(0))], "the load's frames make no look ahead");
+        assert_eq!((stage.kept, stage.shown), ([None; KEEP], Shown::Player(drawn(&a))));
+        // a click during the load is still shown
+        let (_, actions) = run(stage, &[Event::View { view: view(&b), target: Some(b) }, Event::Frame(QUIET)]);
+        assert_eq!(actions, [Action::CookSkin(b)]);
+        // the lobby hidden, then shown again: the looks are made ahead again
+        let (stage, actions) = run(stage, &[Event::Hidden, Event::Frame(QUIET), Event::Back, Event::Frame(QUIET)]);
+        assert_eq!(actions, [Action::CookAhead { target: b, near: the_near(&stage, 0) }]);
     }
 
     #[test]

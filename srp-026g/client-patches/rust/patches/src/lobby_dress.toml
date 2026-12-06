@@ -44,6 +44,25 @@ site = "lobby_menu.deactivate"
 handler = "on_hidden"
 order = 2
 
+# a match connected to (after patch 120's): its load begins with the lobby still shown; the kept
+# skins are let go now and no look is made ahead until the lobby is back
+[[hook]]
+site = "unplayed.connect"
+handler = "on_match_connect"
+order = 2
+
+# the lobby shown again, or the match closed before it was entered (after patch 97's): looks are
+# made ahead again
+[[hook]]
+site = "lobby_menu.activated"
+handler = "on_back"
+order = 9
+
+[[hook]]
+site = "match_recovery.close"
+handler = "on_match_closed"
+order = 9
+
 # the lobby menu's unload (the game's exit), after its player went: nothing kept
 [[hook]]
 site = "lobby_dress.unload"
