@@ -303,7 +303,7 @@ impl Stage {
         };
         let kit = |kit: &Target| {
             let want = drawn(kit);
-            (!making_player && want != *shown && self.kept_player(&want).is_none() && self.player_room().is_some())
+            (!making_player && want != *shown && self.kept_player(&want).is_none() && self.kit_room().is_some())
                 .then_some(Action::CookPlayerAhead { target: *kit, near: None })
         };
         let others = self.kits.iter().flatten().filter(|kit| kit.kit != target.kit);
@@ -313,6 +313,20 @@ impl Stage {
     /// The place of a kept player that draws `want`.
     fn kept_player(&self, want: &Drawn) -> Option<usize> {
         self.players.iter().position(|kept| *kept == Some(*want))
+    }
+
+    /// The place a kit's player made ahead takes: a free one, else one that draws no kit of the
+    /// account and not the weapon nearest the pointer (a kit switch comes before the list's
+    /// other weapons).
+    fn kit_room(&self) -> Option<usize> {
+        let pointed = self.near.iter().flatten().next().filter(|near| usize::from(near.place) == ARMOUR);
+        let kit = |kept: &Drawn| self.kits.iter().flatten().any(|kit| drawn(kit) == *kept);
+        let free = self.players.iter().position(Option::is_none);
+        free.or_else(|| {
+            self.players.iter().position(|kept| {
+                kept.is_some_and(|kept| !kit(&kept) && pointed.is_none_or(|near| kept.hands.0 != Some(near.worn.looks)))
+            })
+        })
     }
 
     /// The place a player made ahead takes: a free one, else one whose weapon the player is no
@@ -486,9 +500,11 @@ fn step(stage: &mut Stage, event: Event) -> Option<Action> {
                 stage.copy = made.map(|made| named(&made));
                 Some(Action::Swap)
             } else {
-                // a player not asked for now, of other hands than the shown one's: kept, to be
-                // shown at a click on its weapon
-                match (made, stage.shown, stage.player_room()) {
+                // a player not asked for now, other than the shown one: kept, to be shown at a
+                // click on its weapon or a switch to its kit
+                let is_kit = drawn_made.is_some_and(|made| stage.kits.iter().flatten().any(|kit| drawn(kit) == made));
+                let room = if is_kit { stage.kit_room() } else { stage.player_room() };
+                match (made, stage.shown, room) {
                     (Some(made), Shown::Player(shown), Some(place)) if drawn(&made) != shown => {
                         Some(Action::KeepPlayer { place, made })
                     }
@@ -593,7 +609,13 @@ pub fn on_shown_kit(ctx: &mut Context<'_>) -> Flow<LobbyDressOnShownKitExit> {
         let thread = call.thread();
         match call.method().to_bytes() {
             METHOD => match engine::viewed(&call, faces::own_face(thread)) {
-                Some(viewed) => retarget(thread, Event::View { view: viewed.view, target: viewed.target }, "the movie's kit"),
+                Some(viewed) => {
+                    // another kit shown: a kit switch, a click for the timing
+                    if STAGE.with(thread, |stage| stage.view.is_some_and(|view| view.kit != viewed.view.kit)) {
+                        timing(thread, |t| t.click(thread));
+                    }
+                    retarget(thread, Event::View { view: viewed.view, target: viewed.target }, "the movie's kit")
+                }
                 None => log::refusal(thread, &[Piece::Text("lobby dress: srp_shown_kit not read (its kit or a slot)")]),
             },
             NEAR_METHOD => match engine::near(&call) {
@@ -1677,5 +1699,22 @@ mod tests {
         // to kit c, the same weapon as shown: its kept player, not a skin cook
         let (_, actions) = run(stage, &[Event::View { view: view(&c), target: Some(c) }, Event::Frame(QUIET)]);
         assert_eq!(actions, [Action::ShowKept { place: 2, target: c }]);
+    }
+
+    #[test]
+    fn a_kit_takes_the_place_of_a_weapon_of_the_list_but_not_the_pointed_one() {
+        let a = kit(&[(HELMET, 100), (FIRST, 700)]);
+        let mut b = kit(&[(HELMET, 110), (FIRST, 790)]);
+        b.kit = Kit::of(1).unwrap();
+        // every place holds a weapon of the list, the pointed one first
+        let guns: Vec<(usize, u32)> = (0..PLAYERS as u32).map(|n| (FIRST, 710 + 10 * n)).collect();
+        let (mut stage, _) = run(showing(&a), &[near(&guns)]);
+        for (place, &(_, id)) in guns.iter().enumerate() {
+            stage.players[place] = Some(drawn(&with(&a, &Near { place: ARMOUR as u8, worn: a.worn[FIRST].map(|w| Worn { id, looks: Appearance { dict: (id / 10) as u16, ..w.looks } }).unwrap() })));
+        }
+        let (stage, actions) = run(stage, &[Event::Server { server: a, view: None, kits: [Some(a), Some(b), None] }, Event::Frame(QUIET)]);
+        assert_eq!(actions, [Action::CookPlayerAhead { target: b, near: None }]);
+        let (_, actions) = run(stage, &[Event::PlayerMade { lent: false, shows_player: true, made: Some(b) }]);
+        assert_eq!(actions, [Action::KeepPlayer { place: 1, made: b }], "the list's second weapon makes room, not the pointed one");
     }
 }
