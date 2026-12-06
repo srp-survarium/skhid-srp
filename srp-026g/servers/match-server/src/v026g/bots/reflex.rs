@@ -11435,7 +11435,7 @@ mod tests {
     /// degrees a round).
     #[test]
     fn kit_recoil_keeps_a_gloved_akm_on_its_aim() {
-        let gun = guns::gun_with("akmn", &[], guns::Factors { reload_speed: 0.0, aim_time: 0.0, recoil: -0.08 }).expect("the AKM");
+        let gun = guns::gun_with("akmn", &[], guns::Factors { recoil: -0.08, ..guns::Factors::default() }).expect("the AKM");
         assert!((gun.recoil_scale - 0.92).abs() < 1e-6);
         let arms: &'static Arms = Box::leak(Box::new(Arms { primary: (gun, 300), pistol: None, reserve: 300 }));
         // One long hold, aimed: 2 s is 20 rounds at 600 a minute.

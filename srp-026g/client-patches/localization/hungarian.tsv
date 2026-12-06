@@ -3794,6 +3794,7 @@ st_srp_ban_reason_threats	Valós életbeli fenyegetés.
 st_srp_blast_protection	Robbanássebzés
 st_srp_borderless_hint	A keret nélküli játékablak kitölti a képernyőt.\n+ Az Alt+Tab úgy vált ablakot, hogy a játék nyitva marad\n- Kapcsold be a teljes képernyős módot, és indítsd újra a játékot
 st_srp_borderless_option	Keret nélkül
+st_srp_chamber_speed	Csőre töltési sebesség
 st_srp_crate_refill_time	Feltöltési idő a lőszeresládánál
 st_srp_crosshair_dynamic	Dinamikus célkereszt
 st_srp_crosshair_hidden	Rejtett célkereszt

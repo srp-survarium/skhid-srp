@@ -74,8 +74,7 @@ pub struct BotSkillTier {
 /// what all ten of the 11-15 players have (the owner kept it, 2026-11-12:
 /// in the lowest tier 201 opens 209's row, which 204 alone no longer does
 /// since the tree's change of 2026-11-09). Left out, with
-/// the reason in the note: 103 (the bots time a bolt's chambering by the
-/// clip), 213 (two of ten). 102 (restored in rev 77 via Patch 228: +4 %/rank
+/// the reason in the note: 103 (weighed, not wanted), 213 (two of ten). 102 (restored in rev 77 via Patch 228: +4 %/rank
 /// while aiming, +12 % at 3 ranks) and 108 (the bots time a
 /// reload by the clip) are left out of
 /// these rows and given only by the owner's kit ([`AMMO_POUCH`]), where

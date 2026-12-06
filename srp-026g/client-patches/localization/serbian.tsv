@@ -3794,6 +3794,7 @@ st_srp_ban_reason_threats	Pretnje u stvarnom životu.
 st_srp_blast_protection	Šteta od eksplozija
 st_srp_borderless_hint	Prozor igre bez okvira zauzima ceo ekran.\n+ Alt+Tab menja prozor bez minimizovanja igre\n- Uključi prikaz preko celog ekrana i ponovo pokreni igru
 st_srp_borderless_option	Bez okvira
+st_srp_chamber_speed	Brzina repetiranja
 st_srp_crate_refill_time	Vreme dopune kod sanduka s municijom
 st_srp_crosshair_dynamic	Dinamični nišan
 st_srp_crosshair_hidden	Skriven nišan
