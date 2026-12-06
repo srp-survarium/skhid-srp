@@ -420,7 +420,10 @@ pub fn on_ready(ctx: &mut Context<'_>) -> Flow<LobbyDressOnReadyExit> {
             if !player.own(lent) {
                 line(&[Piece::Text("lobby dress: no profile for a player (it stays on the character's)")]);
             }
-            timing(thread, |t| t.shown(thread, "the players swapped"));
+            timing(thread, |t| {
+                t.player_made(thread);
+                t.shown(thread, "the players swapped");
+            });
             Flow::Continue
         }
     }
@@ -647,9 +650,10 @@ impl Timing {
     fn shown(&mut self, thread: &Thread, how: &str) {
         self.shown = Some(counter(thread));
         timed(how, Timing::since(thread, self.click), " after the click");
-        if let Some(asked) = self.asked.take() {
-            timed("made in", Timing::since(thread, Some(asked)), "");
-        }
+    }
+
+    fn player_made(&mut self, thread: &Thread) {
+        timed("the player made", Timing::since(thread, self.asked), " after it was asked for");
     }
 
     fn since_shown(&mut self, thread: &Thread, what: &str) {
