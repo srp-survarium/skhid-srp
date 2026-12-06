@@ -1,8 +1,9 @@
 //! [A313] `grid.narrow_doors` on the game's maps: the doorways the client's own body walks through both ways and the default grid
 //! closes (the all-maps census of 2026-11-05: 438 openings of 0.6-1.1 m the client walks, 6 closed; the 4 here are doors the
-//! erosion rounds closed). With the switch each has a walk way through it no longer than [`WAY_M`]; without it none. The census's
-//! other two are not this pass's: level_04 (59.4, 22.1) is 0.75 m at the body's height, narrower than the body by the exact
-//! pass's rule, and Cologne (level_08, 25.0, 21.4) a passage about 1.5 m wide the rounds took for another reason. They run only when
+//! erosion rounds closed). With the switch each has a walk way through it no longer than [`WAY_M`]; without it none, but for Vector
+//! Laboratory's ([one lattice per level]: its cells moved by a part of a cell and the grid without the switch joins that door
+//! too). The census's other two are not this pass's: level_04 (59.4, 22.1) is 0.75 m at the body's height, narrower than the
+//! body by the exact pass's rule, and Cologne (level_08, 25.0, 21.4) a passage about 1.5 m wide the rounds took for another reason. They run only when
 //! `SRP_MAPDATA_DIR` names the `mapdata-dump` files (and skip with a note otherwise):
 //!
 //! ```text
@@ -20,13 +21,17 @@ const WAY_M: f32 = 4.0;
 const NEAR_M: f32 = 0.3;
 const LEVEL_M: f32 = 0.35;
 
-/// The doors: the project, and a floor on each side the client's body walks between (straight, both ways).
-const DOORS: [(&str, [f32; 3], [f32; 3]); 4] = [
-    ("level_01/day_4", [43.68, 18.98, 44.10], [43.68, 18.91, 45.60]),
-    ("level_02/day_4", [-28.55, 15.64, 92.47], [-28.30, 15.68, 93.97]),
-    ("level_04/day_4", [110.12, 7.14, 84.88], [111.88, 7.14, 85.12]),
+/// The doors: the project, a floor on each side the client's body walks between (straight, both ways), and whether the grid
+/// without the switch has the door shut.
+const DOORS: [(&str, [f32; 3], [f32; 3], bool); 4] = [
+    ("level_01/day_4", [43.68, 18.98, 44.10], [43.68, 18.91, 45.60], true),
+    ("level_02/day_4", [-28.55, 15.64, 92.47], [-28.30, 15.68, 93.97], true),
+    ("level_04/day_4", [110.12, 7.14, 84.88], [111.88, 7.14, 85.12], true),
     // Vector Laboratory's strip: the doorway between two posts 0.90 m apart (fx-smoke's controller spots, fx-review's 42 passes).
-    ("level_07/day_4", [10.01, 20.76, -7.29], [11.26, 20.79, -6.04]),
+    // [one lattice per level] Since the level's grid starts on the world's lattice of cells its cells lie a part of a cell from
+    // where they lay, and the grid without the switch joins this door too (a real-map run of this test on that lattice: off
+    // true, on true). The switch is no longer what opens it; the way through it is wanted as before.
+    ("level_07/day_4", [10.01, 20.76, -7.29], [11.26, 20.79, -6.04], false),
 ];
 
 fn flat(a: Vec3, b: Vec3) -> f32 {
@@ -71,7 +76,7 @@ fn narrow_doors_open_the_doorways_the_client_walks_through() {
     };
     let mut maps: HashMap<&str, Option<(WalkGrid, WalkGrid)>> = HashMap::new();
     let mut wrong = Vec::new();
-    for (project, a, b) in DOORS {
+    for (project, a, b, shut) in DOORS {
         let grids = maps.entry(project).or_insert_with(|| {
             let path = std::path::Path::new(&dir).join(mapdata::format::file_name(project));
             let map = MapData::read(&path).ok()?;
@@ -100,8 +105,8 @@ fn narrow_doors_open_the_doorways_the_client_walks_through() {
         let (a, b) = (Vec3::new(a[0], a[1], a[2]), Vec3::new(b[0], b[1], b[2]));
         let (was, now) = (joined(off, a, b) || joined(off, b, a), joined(on, a, b) && joined(on, b, a));
         println!("{project} {a:?} <-> {b:?}: off {was}, on {now}");
-        if was || !now {
-            wrong.push(format!("{project} {a:?} <-> {b:?}: off {was} (want false), on {now} (want true)"));
+        if was == shut || !now {
+            wrong.push(format!("{project} {a:?} <-> {b:?}: off {was} (want {}), on {now} (want true)", !shut));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
