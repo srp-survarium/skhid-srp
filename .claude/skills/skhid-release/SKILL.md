@@ -30,8 +30,8 @@ host and refuse while another run holds it.
 First, in a fresh worktree of `origin/main`: **`release/precheck`** (minutes;
 any time of the day too). It runs at once the checks that stopped release
 82 near its end: `build-content` (the quick content build, from the steps'
-cache), `selftest` (the exe patches' self-test) and `bot-map-keys` (the
-bots' built maps keep their names); fix what it finds by a PR before the
+cache), `selftest` (the exe patches' self-test) and `bot-map-keys` (no change
+of the bot maps' builders ships under the old file names); fix what it finds by a PR before the
 long builds. The release's full checks are `tools/check --base
 026g-rev<live>` (four at once, the longest first: about half an hour, most
 of it `world-drift`).
@@ -318,7 +318,9 @@ release/bot-data list
 **The built maps: when a rebuild is needed, what is kept.** A built file is
 named by its key, and the server reads no other name:
 
-- the grid's: mapdata's `SRC_GRID` (the builder's source digest), what the grid
+- the grid's: the grid rules' `*_ALGO` numbers (not the builder's source: the
+  `bot-map-keys` check fails when `SRC_GRID`, its digest, moves with no
+  `*_ALGO` bump, against `srp-026g/crates/mapdata/built-keys.tsv`), what the grid
   reads of the map file (`MapData::grid_inputs_digest`: the shapes, not the
   zones, anomalies, artefact cores or armor), the spawns, the server tuning's
   grid body, and a **fixed** fastest bot (`GRID_FASTEST_LEVEL` 1.11,
@@ -332,11 +334,12 @@ that kit (`bot_skills::fastest_bot_movement_level`) against the band 1.00-1.20:
 outside it, its start line and release.sh's step 2 say `WARNING ... fastest bot
 movement level ... OUTSIDE the band`. The files stay right; the grids' fastest
 flight then stands for a speed no bot has, and a new constant is a full rebuild,
-a decision of its own. `SRC_GRID`'s outside part is the pinned toolchain (the
-`rust-bin` line of `srp-026g/flake.nix`), the workspace's `[workspace.package]`
-and `[profile*]` sections, the `--cfg` flags, and the `Cargo.lock` entries of the
-crates a reached item names (for the grid: none): a lock-file or dev-shell
-change moves no file.
+a decision of its own. `SRC_GRID`'s outside part (what the guard compares, and
+the bench cache's names) is the pinned toolchain (the `rust-bin` line of
+`srp-026g/flake.nix`), the workspace's `[workspace.package]` and `[profile*]`
+sections, the `--cfg` flags, and the `Cargo.lock` entries of the crates a
+reached item names (for the grid: none): a lock-file or dev-shell change moves
+no digest.
 
 `release/build-bot-maps` starts from the previous build's grids: each grid name
 this build asks for that `$SKHID_BOT_DATA/mapdata/built` holds is taken (a hard
@@ -347,7 +350,8 @@ sight trees and tactics are built every time: their keys hold only
 `SIGHT_ALGO`/`TACTICS_ALGO` for their own code, not a digest of it, and they
 take seconds a map. So a tactics-only, sight-only or zone/anomaly/armor-only
 change builds no grid (minutes in all), one map's new shapes that map's grid,
-and a grid rule, the grid body or `SRC_GRID` the 16 grids (hours). Names no
+and a grid rule's `*_ALGO` or the grid body the 16 grids (hours); a code change
+that bumps no `*_ALGO` (re-recorded) renames nothing. Names no
 offered map asks for are not taken and leave the list; the old folder is moved
 aside (`mapdata/built.<UTC stamp>`), never deleted. Its log ends with `reuse:
 <n> grid file(s) taken and read back, <n> built (...), <n> refused and built
@@ -376,8 +380,8 @@ when a map would lose its files, unless `--pvb-off-ok`.
 ### Rebuilding the bots' maps (release/build-bot-maps)
 
 **Is a rebuild needed?** Only when a map's keys moved. A built file is named by
-its key; the key holds mapdata's grid, sight and memo-site source digests (the
-builder's code and every crate it reaches), the map file, the server tuning's
+its key; the key holds the builders' `*_ALGO` numbers (not their source: the
+`bot-map-keys` check fails a builder change that bumps none), the map file, the server tuning's
 grid switches and the bot body, which flies a fixed fastest bot level
 (`GRID_FASTEST_LEVEL`, 1.11: no key reads the server data, so a content patch
 moves none). Two ways to see it before the long builds:

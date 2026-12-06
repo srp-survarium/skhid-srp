@@ -54,6 +54,11 @@
 //!   `default_modifications`; in srp's data one ammo bag (1050, type 17)
 //!   rolls on body armour, a single strength (the owner, 2026-12-06;
 //!   `docs/notes/built-in-bonuses.md`).
+//! - [srp] An item rolls no type it comes with built in, but a modification
+//!   whose row has `srp_stacks_with_built_in` (the one ammo bag, the owner,
+//!   2026-12-06: "ammo +1 should be rollable on items which have builtin
+//!   ammo"): a roll gives it beside the item's own of that type, and the two
+//!   add up as any two modifications of one key ([`Modifications::candidates`]).
 //! - An item holds one modification of a type at most [LIKELY: the types
 //!   are the lobby's rows], and three in all (the lobby's rank 3,
 //!   `st_craft_message_modifers_count`).
@@ -247,6 +252,11 @@ pub struct Modification {
     pub lobby_info: Vec<(String, f32)>,
     /// What the lobby prints for it.
     pub shown: Shown,
+    /// [srp] `srp_stacks_with_built_in`: a roll gives it to an item that comes
+    /// with a modification of its type built in, beside that one (an ammo bag
+    /// on a vest with ammo bags of its own); any other modification is not
+    /// rolled onto such an item ([`Modifications::candidates`]).
+    pub stacks_with_built_in: bool,
 }
 
 /// A modification's line in the lobby: `ui_desc.props_list`'s one row, a
@@ -358,6 +368,28 @@ pub struct Modifications {
     pub reroll: Reroll,
 }
 
+/// What an item has room for, as masks of types: those its mask takes, those
+/// of its own modifications and those of the ones it comes with.
+#[derive(Clone, Copy)]
+struct Places {
+    takes: u64,
+    own: u64,
+    built_in: u64,
+}
+
+impl Places {
+    /// Whether `row` has a place: its type is one the item takes, none of the
+    /// item's own is of it (one of a type among them), and none it comes with
+    /// either, unless the row stacks with a built-in one
+    /// ([`Modification::stacks_with_built_in`]).
+    fn has(&self, row: &Modification) -> bool {
+        let kind = 1 << row.kind;
+        self.takes & kind != 0
+            && self.own & kind == 0
+            && (self.built_in & kind == 0 || row.stacks_with_built_in)
+    }
+}
+
 fn number(value: &ConfigValue) -> Result<u32, ConfigError> {
     value
         .as_i32()
@@ -393,6 +425,17 @@ fn modifiers(row: &ConfigValue) -> Result<Vec<Modifier>, ConfigError> {
             })
         })
         .collect()
+}
+
+/// A row's `srp_stacks_with_built_in`: a boolean, `false` for a row without it
+/// (every row of the stock data).
+fn stacks_with_built_in(row: &ConfigValue) -> Result<bool, ConfigError> {
+    match row.get("srp_stacks_with_built_in") {
+        None => Ok(false),
+        Some(value) => value
+            .as_bool()
+            .ok_or_else(|| ConfigError("`srp_stacks_with_built_in` is not a boolean".into())),
+    }
 }
 
 fn name_of(row: &ConfigValue) -> Result<String, ConfigError> {
@@ -689,6 +732,7 @@ impl Modifications {
                         .filter_map(|(name, value)| Some((name.clone(), value.as_f32()?)))
                         .collect(),
                     shown: shown_of(row)?,
+                    stacks_with_built_in: stacks_with_built_in(row)?,
                 })
             })
             .collect::<Result<_, ConfigError>>()?;
@@ -768,14 +812,13 @@ impl Modifications {
 
     /// Whether `modification` may be put on `dict_id` beside `held` (the
     /// item's own modifications; its defaults are counted too): its type
-    /// is one the item takes and holds none of.
+    /// is one the item takes and holds none of (`Places::has`).
     pub fn fits(&self, dict_id: u16, held: &[u32], modification: u32) -> bool {
         let (Some(item), Some(row)) = (item_mods(dict_id), self.modification(modification)) else {
             return false;
         };
         let defaults = item_params(dict_id).map_or(&[][..], |params| params.default_modifications);
-        let taken = self.kinds_of(held.iter().chain(defaults).copied());
-        item.modifications & (1 << row.kind) != 0 && taken & (1 << row.kind) == 0
+        self.places(item, held.iter().copied(), defaults).has(row)
     }
 
     /// The modifications a roll for `dict_id` picks among: of the types
@@ -788,22 +831,38 @@ impl Modifications {
             return Vec::new();
         };
         let defaults = item_params(dict_id).map_or(&[][..], |params| params.default_modifications);
-        self.rolling(item, held.iter().chain(defaults).copied())
-            .collect()
+        self.rolling(item, held.iter().copied(), defaults).collect()
+    }
+
+    /// The places of `item`, which holds `held` of its own and comes with
+    /// `defaults`.
+    fn places(
+        &self,
+        item: &ItemMods,
+        held: impl IntoIterator<Item = u32>,
+        defaults: &[u32],
+    ) -> Places {
+        Places {
+            takes: item.modifications,
+            own: self.kinds_of(held),
+            built_in: self.kinds_of(defaults.iter().copied()),
+        }
     }
 
     /// The rule of [`Self::candidates`] for the item `item` that holds `held`
-    /// (its own modifications and its defaults): every roll's, and the
-    /// lobby's ([`lobby_rolls`]).
+    /// of its own and comes with `defaults`: the modifications that roll and
+    /// have a place on it ([`Places::has`]). Every roll's, and the lobby's
+    /// ([`lobby_rolls`]).
     fn rolling<'a>(
         &'a self,
         item: &ItemMods,
         held: impl IntoIterator<Item = u32>,
+        defaults: &[u32],
     ) -> impl Iterator<Item = &'a Modification> + 'a {
-        let (takes, taken) = (item.modifications, self.kinds_of(held));
-        self.modifications.iter().filter(move |row| {
-            row.rolls() && takes & (1 << row.kind) != 0 && taken & (1 << row.kind) == 0
-        })
+        let places = self.places(item, held, defaults);
+        self.modifications
+            .iter()
+            .filter(move |row| row.rolls() && places.has(row))
     }
 
     /// One more modification for `dict_id`, which holds `held`: by drop
@@ -992,7 +1051,7 @@ pub fn lobby_rolls<F: GameFiles + ?Sized>(
             .find(|row| row.dict_id == item.dict_id)
             .map_or(&[][..], |row| row.default_modifications);
         let kinds = table
-            .rolling(&item, defaults.iter().copied())
+            .rolling(&item, [], defaults)
             .fold(0_u64, |kinds, row| kinds | 1 << row.kind);
         if kinds == 0 {
             continue;
@@ -1014,6 +1073,17 @@ pub fn lobby_rolls<F: GameFiles + ?Sized>(
             continue;
         }
         rows.sort_by(|a, b| b.drop_weight.total_cmp(&a.drop_weight).then(a.id.cmp(&b.id)));
+        // The lobby draws by kind (`ItemRolls`, `RerollPreview`): a kind an item comes with
+        // is all rolled beside the built-in one, or not at all.
+        if let Some(other) = rows
+            .iter()
+            .find(|row| row.stacks_with_built_in != rows[0].stacks_with_built_in)
+        {
+            return Err(GameDataError(format!(
+                "modifications {} and {} roll one kind ({kind}), one of them beside a built-in one",
+                rows[0].id, other.id
+            )));
+        }
         let shown = rows[0].shown;
         if let Some(other) = rows.iter().find(|row| row.shown.property != shown.property) {
             return Err(GameDataError(format!(

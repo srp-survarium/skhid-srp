@@ -4933,7 +4933,7 @@ st_weapon_one_gun_only	Možete nositi samo jedno oružje
 st_weapon_pick_up	Podigni %1$s ({USE})
 st_weapon_reload_action	Napuni oružje
 st_weapon_switching	Pričekajte zamjenu oružja
-st_wear	Primijeni
+st_wear	Opremi
 st_weight_booster_description	Proteini s ključnim hranjivim tvarima za rast mišića i povećanje snage. Uporaba bez tjelesnog napora nije učinkovita.
 st_weight_booster_name	Proteini „Anomalna snaga”
 st_winchester1894_description	Ovu je pušku razvio američki inženjer 1894., a proizvodila se sve do 2006., što ju je učinilo jednom od najpoznatijih i najpopularnijih lovačkih pušaka. Repetira se polugom i ima cjevasti spremnik.

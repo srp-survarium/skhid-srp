@@ -1406,8 +1406,11 @@ STATS = {
     },
     'modifications': {
         'configs': 'gameplay/items/modifications/modifications.options#modifications[id]',
+        # stacks: `true` for a modification a roll gives beside a built-in one of its type (srp's
+        # Modification::stacks_with_built_in; srp's own key, written into a row without it)
         'columns': {'kind': Derived('modifiers', modifier_kind, set_modifier_kind), 'value': shown_value(),
-                    'op': 'modifiers[*]/type', 'drop_weight': 'drop_weight'},
+                    'op': 'modifiers[*]/type', 'drop_weight': 'drop_weight', 'stacks': 'srp_stacks_with_built_in'},
+        'add': {'stacks'},
         'match': {'kind', 'value', 'op'},
     },
     'defects': {

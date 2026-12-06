@@ -42,8 +42,9 @@ tables: `survarium::v026g::modifications::lobby_rolls` (`srp-lobby-tables`), mad
 - The server's own rule, `Modifications::candidates` for an item holding nothing: the kinds its
   `available_modifications_mask` takes with a modification of a drop weight (reliability is gone,
   [reliability-removed.md](reliability-removed.md)), less the kinds of its built-in
-  (default) modifications ([items.md](items.md) §1). The same as the wiki's "can roll"
-  (`modifiers::rolled_kinds`).
+  (default) modifications ([items.md](items.md) §1), but a kind that stacks with a built-in one
+  (the ammo bag on body armour, [built-in-bonuses.md](built-in-bonuses.md)). The same as the
+  wiki's "can roll" (`modifiers::rolled_kinds`).
 - The strengths are those of the kind's rows (`ui_desc.props_list`, as the cards print them),
   the most common first; the last is the best (gold).
 - A kind the item already holds still shows: a reroll of that modifier may give its kind again

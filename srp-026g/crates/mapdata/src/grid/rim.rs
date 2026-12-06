@@ -475,10 +475,23 @@ impl WalkGrid {
         if self.floor_under(at).is_some_and(|f| !self.can_stand(f)) {
             return FastOut::default();
         }
-        match crate::motion::flights::press_flights(world, s, takeoff, way, r.kind, r.lead, n, kits, ground) {
+        let began = super::profile::on().then(std::time::Instant::now);
+        // [builder cuts] Every flight must rest on the press's top: a sprint's variants after the first that does not are not
+        // flown (`motion::flights::press_flights_land`).
+        let on_top = |st: &[FlightStep]| lands(st).is_some_and(|g| self.own_top(r.to, g));
+        let out = match crate::motion::flights::press_flights_land(world, s, takeoff, way, r.kind, r.lead, n, kits, ground, &on_top) {
             None => FastOut::default(),
-            Some(fl) => FastOut { lands: fl.iter().all(|st| lands(st).is_some_and(|g| self.own_top(r.to, g))), flights: fl.len() },
+            Some(l) => {
+                if began.is_some() {
+                    super::profile::add(super::profile::FAST_AFTER_FAIL, l.after_fail as u64, 0);
+                }
+                FastOut { lands: l.all, flights: l.flights }
+            }
+        };
+        if let Some(began) = began {
+            super::profile::add(super::profile::FAST, 1, super::profile::nanos(began));
         }
+        out
     }
 
     /// [incremental grids (a)] [`Self::best_press_with`]'s flights at the grid body's walk cap `body_cap` (steps 1 and 2, and step
@@ -500,6 +513,8 @@ impl WalkGrid {
         ground: jump::Ground,
     ) -> PressScan {
         let kits = Kits { body: body_cap, fastest: f32::NAN };
+        // [builder profile] The scan's start and the thread's counts then (`SRP_GRID_PROFILE`; reads clocks only).
+        let prof = super::profile::on().then(|| (std::time::Instant::now(), super::profile::snapshot()));
         let mut fast: Vec<FastReq> = Vec::new();
         let takeoff = self.position(a);
         let own = jump::neighbourhood()[0];
@@ -518,6 +533,16 @@ impl WalkGrid {
                 return None;
             }
             crate::motion::flights::press_flights(world, s, takeoff, way, kind, lead, n, kits, ground)
+        };
+        // [builder cuts] A step-3 neighbour: whether every one of its flights `ok`, as `fly` then `all` (the crouch rule the same),
+        // a sprint's variants after the first that fails not flown (`motion::flights::press_flights_land`).
+        let fly_land = |kind: Kind, lead: f32, n: Neighbour, ok: &dyn Fn(&[FlightStep]) -> bool| {
+            let n = Neighbour { side: n.side + aim.side_m(), turn: n.turn + aim.turn_rad(), ..n };
+            let at = jump::press_point(takeoff, way, lead, n);
+            if self.floor_under(at).is_some_and(|f| !self.can_stand(f)) {
+                return None;
+            }
+            crate::motion::flights::press_flights_land(world, s, takeoff, way, kind, lead, n, kits, ground, ok)
         };
         // Step 1: every press at the press itself: the floors its flights land on (one, or one per sprint variant).
         let mut flown: Vec<(Kind, f32, Vec<Option<NodeId>>)> = Vec::new();
@@ -539,6 +564,7 @@ impl WalkGrid {
                 flown.push((*kind, lead, floors));
             }
         }
+        let step1 = prof.map(|(began, _)| (super::profile::nanos(began), flights));
         // A press is a candidate when some flight of it lands: a sprint press some of whose variants land is a way a client
         // makes (the owner's rule, 2026-11-13: teach, do not cut), onto the floor the most of its variants land on; its share
         // counts only neighbours where every variant lands (A385-FORMAT §2, rule (b)), so it may be 0 (the largest price).
@@ -574,7 +600,7 @@ impl WalkGrid {
         };
         let made: Vec<OntoScan> = floors
             .iter()
-            .map(|&to| press_onto(&flown, &landings, to, &|g| self.own_top(to, g), lands, &fly, &rest_on, &mut flights, &mut fast))
+            .map(|&to| press_onto(&flown, &landings, to, &|g| self.own_top(to, g), lands, &fly_land, &rest_on, &mut flights, &mut fast))
             .collect();
         // [body physics S5b] L1: a link to every other top the jumps land and stay on, not one floor a group. Step 2 takes `b` when
         // any jump lands on it; with the flights flown on to the rest a few presses reach a far floor that a walk covers, and the
@@ -600,9 +626,78 @@ impl WalkGrid {
             let one = [*l];
             // Kept whether or not it makes a link: that is its best press's bit 0 ([`finish_press`]), and which press is best
             // turns on the fastest kit's bits.
-            other_made.push(press_onto(&flown, &one, l.to, &|g| self.own_top(l.to, g), lands, &fly, &rest_on, &mut flights, &mut fast));
+            other_made.push(press_onto(&flown, &one, l.to, &|g| self.own_top(l.to, g), lands, &fly_land, &rest_on, &mut flights, &mut fast));
         }
-        PressScan { aim, made, others: other_made, flights, near, under, fast }
+        let scan = PressScan { aim, made, others: other_made, flights, near, under, fast };
+        if let (Some((began, before)), Some((step1_ns, step1_flights))) = (prof, step1) {
+            self.profile_scan(a, b, way, &flown, &landings, &scan, began, &before, step1_ns, step1_flights);
+        }
+        scan
+    }
+
+    /// [builder profile] A scan's counts and its `scans.tsv` row ([`super::profile`]).
+    #[allow(clippy::too_many_arguments)]
+    fn profile_scan(
+        &self,
+        a: NodeId,
+        b: NodeId,
+        way: (f32, f32),
+        flown: &[(Kind, f32, Vec<Option<NodeId>>)],
+        landings: &[Landing],
+        scan: &PressScan,
+        began: std::time::Instant,
+        before: &super::profile::Counts,
+        step1_ns: u64,
+        step1_flights: usize,
+    ) {
+        use super::profile;
+        let ns = profile::nanos(began);
+        profile::add(profile::SCAN, 1, ns);
+        profile::add(profile::SCAN_STEP1, flown.len() as u64, step1_ns);
+        profile::add(profile::SCAN_STEP3, 0, ns.saturating_sub(step1_ns));
+        let now = profile::snapshot();
+        let step3 = now.n[profile::SCAN_STEP3] - before.n[profile::SCAN_STEP3];
+        let reused = now.n[profile::SCAN_STEP3_REUSED] - before.n[profile::SCAN_STEP3_REUSED];
+        let kind = |k: Kind| match k {
+            Kind::Walk => "W".to_string(),
+            Kind::Sprint => "S".to_string(),
+            Kind::SprintHeld => "H".to_string(),
+            Kind::Climb => "C".to_string(),
+            Kind::Slow(n) => format!("L{n}"),
+        };
+        let onto = |o: &OntoScan| {
+            let ps: Vec<String> = o
+                .scored
+                .iter()
+                .map(|p| format!("{}{:.2}:{:x}:{}", kind(p.kind), p.lead, p.bits, match p.rest { Rest::Unjudged => 'u', Rest::On => 'o', Rest::Off => 'f' }))
+                .collect();
+            format!("{:.2}={}", self.height[o.to as usize], ps.join(","))
+        };
+        let scored: Vec<String> = scan.made.iter().map(|o| format!("m{}", onto(o))).chain(scan.others.iter().map(|o| format!("o{}", onto(o)))).collect();
+        let (p, q) = (self.position(a), self.position(b));
+        let (call, job) = profile::job();
+        profile::row(
+            "scans",
+            format!(
+                "{call}\t{job}\t{:.3}\t{:.3}\t{:.3}\t{:.3}\t{:.3}\t{:.3}\t{:.4}\t{:.4}\t{:.3}\t{:.3}\t{}\t{}\t{step1_flights}\t{step3}\t{reused}\t{}\t{}\t{}\t{ns}\t{}",
+                p.x,
+                p.y,
+                p.z,
+                q.x,
+                q.y,
+                q.z,
+                way.0,
+                way.1,
+                scan.aim.side_m(),
+                scan.aim.turn_rad(),
+                flown.len(),
+                landings.len(),
+                scan.flights - step1_flights,
+                scan.made.len(),
+                scan.others.len(),
+                scored.join(";")
+            ),
+        );
     }
 }
 
@@ -805,7 +900,7 @@ fn press_onto(
     to: NodeId,
     same: &impl Fn(NodeId) -> bool,
     lands: &impl Fn(&[FlightStep]) -> Option<NodeId>,
-    fly: &impl Fn(Kind, f32, Neighbour) -> Option<Vec<Vec<FlightStep>>>,
+    fly_land: &impl Fn(Kind, f32, Neighbour, &dyn Fn(&[FlightStep]) -> bool) -> Option<crate::motion::flights::Landed>,
     rest_on: &impl Fn(Kind, f32) -> Rest,
     flights: &mut usize,
     fast: &mut Vec<FastReq>,
@@ -830,11 +925,23 @@ fn press_onto(
                 continue;
             }
             let lead_only = n == Neighbour { lead: n.lead, ..own };
+            let profiled = super::profile::on();
             let lands = match lead_only.then(|| reused(l.kind, l.lead + n.lead)).flatten() {
-                Some(lands) => lands,
-                None => fly(l.kind, l.lead, n).is_some_and(|fl| {
-                    *flights += fl.len();
-                    fl.iter().all(|st| on_top(lands(st)))
+                Some(lands) => {
+                    if profiled {
+                        super::profile::add(super::profile::SCAN_STEP3_REUSED, 1, 0);
+                    }
+                    lands
+                }
+                // [builder cuts] Only "every flight rests on the top" is read: a sprint's variants after the first that does not are
+                // not flown.
+                None => fly_land(l.kind, l.lead, n, &|st| on_top(lands(st))).is_some_and(|landed| {
+                    *flights += landed.flights;
+                    if profiled {
+                        super::profile::add(super::profile::SCAN_STEP3, 1, 0);
+                        super::profile::add(super::profile::SPRINT_AFTER_FAIL, landed.after_fail as u64, 0);
+                    }
+                    landed.all
                 }),
             };
             bits |= u16::from(lands) << i;

@@ -4933,7 +4933,7 @@ st_weapon_one_gun_only	Você só pode levar uma arma
 st_weapon_pick_up	Pegar %1$s ({USE})
 st_weapon_reload_action	Recarregar
 st_weapon_switching	Aguarde a troca de arma
-st_wear	Aplicar
+st_wear	Equipar
 st_weight_booster_description	Proteína com nutrientes essenciais para o crescimento muscular e o aumento da força. Porém, usá-la sem esforço físico é inútil.
 st_weight_booster_name	Proteína de Força Anômala
 st_winchester1894_description	Desenvolvido por um engenheiro americano em 1894, este rifle foi fabricado até 2006, o que o tornou um dos rifles de caça mais conhecidos e populares. Ação por alavanca, com carregador tubular.

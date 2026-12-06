@@ -108,6 +108,7 @@ pub mod held_floors;
 mod line_tops;
 pub mod memo;
 mod rest_floors;
+pub mod profile;
 pub mod timing;
 pub use gap::{Aim, GapStats, GridWay, Mask, OffLink, OffMeshLinks, PressLead, Share, SpeedBand, TakeoffWindow};
 pub use rim::{press_choice, Riser, LAND_HEIGHT_M};
@@ -2447,6 +2448,20 @@ impl WalkGrid {
         grid.warm();
         clock.lap("warm");
         stats.timing = clock.finish();
+        // [builder profile] The built grid's off-mesh links (`SRP_GRID_PROFILE`; written only, read by nothing).
+        if profile::on() {
+            for l in grid.off_links() {
+                let (p, q) = (grid.position(l.from), grid.position(l.to));
+                profile::row(
+                    "links",
+                    format!(
+                        "{:.3}\t{:.3}\t{:.3}\t{:.3}\t{:.3}\t{:.3}\t{:?}\t{:?}\t{:?}",
+                        p.x, p.y, p.z, q.x, q.y, q.z, l.press, l.share, l.aim
+                    ),
+                );
+            }
+            profile::finish();
+        }
         (grid, stats)
     }
 

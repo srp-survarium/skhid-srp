@@ -82,6 +82,29 @@ pub fn write(
     })
 }
 
+/// [map keys] Where a file of [`write`] keeps its key: after the 8-byte magic and the u32 version.
+pub const KEY_AT: usize = 12;
+
+/// [map keys] A file of [`write`] (`bytes`, of `magic` and [`VERSION`], written for `old_key`) as it would be written for
+/// `new_key`: the same bytes but the key's 8 ([`KEY_AT`]). The key is in no digest the file holds, so the file reads back
+/// for `new_key` exactly when it read back for `old_key`. Err, with `bytes` as they were, when they are not such a file.
+pub fn relabel(bytes: &mut [u8], magic: &[u8; 8], old_key: u64, new_key: u64) -> Result<(), String> {
+    let header = |at: usize, len: usize| bytes.get(at..at + len).ok_or("shorter than a built file's header");
+    if header(0, 8)? != magic {
+        return Err("not a built map file of this kind".to_owned());
+    }
+    let version = u32::from_le_bytes(header(8, 4)?.try_into().expect("4 bytes"));
+    if version != VERSION {
+        return Err(format!("format version {version}, not {VERSION}"));
+    }
+    let stored = u64::from_le_bytes(header(KEY_AT, 8)?.try_into().expect("8 bytes"));
+    if stored != old_key {
+        return Err(format!("built for key {stored:016x}, not {old_key:016x}"));
+    }
+    bytes[KEY_AT..KEY_AT + 8].copy_from_slice(&new_key.to_le_bytes());
+    Ok(())
+}
+
 /// Reads a file written by [`write`] for `key`: `body` reads the
 /// structure, which must then give the stored digest (`digest_of`).
 pub fn read<T>(
