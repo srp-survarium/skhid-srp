@@ -1499,21 +1499,23 @@ mod tests {
         let own = neighbourhood()[0];
         let world = ledge(1.0);
         let takeoff = Vec3::new(4.5, 0.0, 0.0);
-        // A box round the take-off alone: the run-up starts metres behind it. And one round the whole ledge.
-        let tight = Some(WorldBox { world: world.id(), area: [4.0, -0.5, 5.0, 0.5] });
+        // A box from the take-off on: it holds the jump's flight, which goes on from the press point ahead and is never kept,
+        // but not the run-up, which starts metres behind the take-off (so only the run-up's queries leave it). And one round the
+        // whole ledge.
+        let ahead = Some(WorldBox { world: world.id(), area: [4.0, -100.0, 100.0, 100.0] });
         let wide = Some(WorldBox { world: world.id(), area: [-100.0, -100.0, 100.0, 100.0] });
         let kept = || RUN_UPS.with(|k| k.borrow().len()) + CLIMBS.with(|k| k.borrow().len());
         for kind in [Kind::Walk, Kind::Sprint, Kind::Climb] {
             let fly = || neighbour_flights_for(&world, &s, takeoff, (1.0, 0.0), kind, 1.0, own, kits, Ground::Steps(STAY_STEPS));
             forget_kept();
-            let (played, played_out) = within(tight, fly);
+            let (played, played_out) = within(ahead, fly);
             let before = kept();
-            let (taken, taken_out) = within(tight, fly);
+            let (taken, taken_out) = within(ahead, fly);
             if exact_cuts() {
                 assert!(before > 0 && kept() == before, "{kind:?}: the second job takes the kept answers");
             }
             assert_eq!(played, taken, "{kind:?}");
-            assert!(played_out.is_some(), "{kind:?}: the play queries out of the tight box");
+            assert!(played_out.is_some(), "{kind:?}: the run-up queries behind the box");
             assert!(taken_out.is_some(), "{kind:?}: a job that takes the kept answer is marked as the one that played it");
             assert_eq!(within(wide, fly).1, None, "{kind:?}: the wide box holds every query, kept or played");
         }
