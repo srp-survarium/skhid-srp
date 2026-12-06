@@ -247,6 +247,44 @@ The rules that the code and the check follow. Code: the Rust patch `raw_mouse`
       death camera (patches 31 and 46, `drag_end`: back where the drag began), the lobby
       camera's. With the pinned and confined lines it tells a pointer flung by the patch's pin
       from one put back by the game.
+  - the state's lines, `raw_mouse: state: ...`, every change, at most 200 a run (then `raw_mouse:
+    state: no more lines of the state this run`), so that a mouse that stops leaves what came
+    before it:
+    - `the game's window lost the keyboard focus (WM_KILLFOCUS)`, `... got the keyboard focus
+      (WM_SETFOCUS)`: under Wine's Wayland driver a focus can go and come back with no other
+      window in front, which no other line shows;
+    - `the cursor kept in <l>,<t> to <r>,<b>` and `the cursor freed`: each ClipCursor the system
+      took;
+    - `the mouse's clicks raw input's alone (RIDEV_NOLEGACY | RIDEV_CAPTUREMOUSE)` and `the mouse's
+      clicks the system's too (flags 0)`: each registration the system took;
+    - `the game's bytes now world active <0|1>, hud cursor <0|1>, menu <0|1>`: the three bytes
+      changed with the cursor wanted where it was (the menu over the lobby: still pinned);
+    - `no packet for 300 polls with the game in front; the mouse's raw input is registered for
+      ...` (some 5 s), once a silence, and `packets again after <n> polls with none` when it ends:
+      a mouse that is still and one whose raw input stopped look the same otherwise. When the
+      registration is not the inbox's window, it is made the inbox's again (`the mouse's raw input
+      registered for this patch's window again`): a process has one registration a device kind;
+    - `the buttons 0x000000<bits> handed the game held for 1800 polls` (some 30 s), once a
+      stretch: raw input tells a release once, so one that never came holds the button for good.
+      A right button held makes every move in the lobby a turn of its camera (lobby_camera's
+      `on_mouse_move` 0x283D30, priority 10, answers 1 while a button of 52h is held), and the
+      lobby's cursor (lobby_menu's 0x26D090, priority 100) gets none.
+- **The freeze of 2026-12-06** (the owner's local test game, Wine 11.8, Wayland driver, niri,
+  fullscreen; the lobby, 12:40:57 to 12:58): "mouse doesn't move, buttons do not work", then "the
+  game itself render froze". Not this patch: the logs show the mouse's input reaching the game the
+  whole time it was looked at.
+  - No line of another window in front and no clip told again: the foreground and the pin held.
+  - The five `the game put the cursor at 1280,720` lines (12:55 to 12:56) are the lobby camera's drag
+    ends (0x283DE8): each runs on a move after the drag's button was let go, and the drag's start
+    reads GetCursorPos, which the pin holds at the middle. Presses, releases and moves came through
+    the poll, and the camera turned (texture slots streamed in right after).
+  - The keys reached `lobby_menu::on_keyboard_action` throughout (its `root.has_active_window`).
+  - What stopped is the picture: from about 2 s after the last click every logic frame took about
+    1000 ms for some 10 minutes (the logic waits for the render a frame ahead), then 15 to 20 ms
+    again to the end, with the picture still frozen. The same 1 s frames came for a minute earlier
+    in that run and in the run of 11:05, each followed by normal frames.
+  - None of the state lines above existed then: whether the keyboard focus moved, and whether the
+    mouse was silent between 12:41 and 12:55, is not known.
 - **The engine's own device, for a player whose mouse stops** (`SKHID_MOUSE=directinput` in the
   game's environment, read at the mouse's first hook; a line says so): the mouse is left to the
   engine's DirectInput device, the game's before revision 80, with its refusals.
