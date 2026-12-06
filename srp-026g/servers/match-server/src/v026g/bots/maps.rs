@@ -1547,6 +1547,31 @@ pub fn relabel_plan(
     Ok(plan)
 }
 
+/// [map keys] What is at a path a build or a relabel makes its folder at: nothing, an empty folder or a folder with
+/// files. Anything else (a file, a link to one, a folder that cannot be read) is refused by [`FolderAt::of`], so it is
+/// never taken for an empty folder.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FolderAt {
+    Absent,
+    Empty,
+    NotEmpty,
+}
+
+impl FolderAt {
+    /// What is at `path` (links followed): Err when it is not a folder or cannot be read.
+    pub fn of(path: &Path) -> Result<Self, String> {
+        match std::fs::metadata(path) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::Absent),
+            Err(e) => Err(format!("{}: {e}", path.display())),
+            Ok(meta) if !meta.is_dir() => Err(format!("{} is not a folder: nothing written", path.display())),
+            Ok(_) => {
+                let mut entries = std::fs::read_dir(path).map_err(|e| format!("{}: {e}", path.display()))?;
+                Ok(if entries.next().is_none() { Self::Empty } else { Self::NotEmpty })
+            }
+        }
+    }
+}
+
 /// [map keys] What [`relabel_checked`] did with one map: its grid's and sight tree's outcomes and digests as read back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Relabelled {
@@ -1562,17 +1587,18 @@ pub struct Relabelled {
 /// (a damaged file), stops the run with `into` as it was and the staging folder left for a look. Each map's outcome and
 /// digests. The tactics are left to the build that takes the grids (`SRP_BUILD_MAPS_REUSE`).
 pub fn relabel_checked(maps: &[RelabelMap], from: &Path, into: &Path, store: &Maps) -> Result<Vec<Relabelled>, String> {
-    let empty = |dir: &Path| std::fs::read_dir(dir).map_or(true, |mut entries| entries.next().is_none());
     // `built/` and `built` are one folder: its staging folder is its sibling, never a folder inside it.
     let into: PathBuf = into.components().collect();
     if into.file_name().is_none() {
         return Err(format!("{}: not a folder a relabel can write", into.display()));
     }
-    if !empty(&into) {
+    let staging = PathBuf::from(format!("{}.relabel-staging", into.display()));
+    // Both checked before a file is written: a file at either path would fail (or be replaced) only at the rename.
+    let (into_is, staging_is) = (FolderAt::of(&into)?, FolderAt::of(&staging)?);
+    if into_is == FolderAt::NotEmpty {
         return Err(format!("{} is not empty: every file there must be this run's", into.display()));
     }
-    let staging = PathBuf::from(format!("{}.relabel-staging", into.display()));
-    if !empty(&staging) {
+    if staging_is == FolderAt::NotEmpty {
         return Err(format!(
             "{} is not empty: a relabel stopped there before it put anything in {} (it moves the staging folder there in \
              one rename, last). Its files are copies or links of the old folder's, which is as it was: look, then remove it",
@@ -2733,6 +2759,54 @@ pub(crate) mod tests {
         let why = relabel_checked(std::slice::from_ref(&back), &damaged, &out, &keys).unwrap_err();
         assert!(why.contains("nothing put in"), "{why}");
         assert!(std::fs::read_dir(&out).map_or(true, |mut entries| entries.next().is_none()), "nothing in {}", out.display());
+        let kept = dir.join("built-damaged-new.relabel-staging");
+        assert_eq!(FolderAt::of(&kept), Ok(FolderAt::NotEmpty), "the staging folder is kept for a look");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// [map keys] `relabel_checked` refuses before it writes a file: a non-empty built dir (no staging folder made), a
+    /// staging folder a stopped run left (its message says what it holds), and a built dir or a staging path that is a
+    /// file (not taken for an empty folder: the run would copy everything and fail, or replace the file, only at the
+    /// rename).
+    #[test]
+    fn relabel_checked_refuses_before_writing() {
+        let dir = temp_dir("relabel-refuse");
+        let tuning = crate::v026g::bots::tuning::Tuning::default();
+        let keys = crate::v026g::bot_maps(dir.clone(), KEEP, AT_ONCE, None, &tuning, AtLoad::Refuse);
+        let from = dir.join("built-old");
+        std::fs::create_dir_all(&from).unwrap();
+        let name = |kind: &str| format!("{kind}-{:016x}.bin", 1);
+        let names = [name("grid"), name("sight")];
+        let map = RelabelMap { project: "tiny/day_4".to_owned(), old: names.clone(), new: names };
+        let relabel = |into: &Path| relabel_checked(std::slice::from_ref(&map), &from, into, &keys).unwrap_err();
+        // A built dir with a file in it: refused, no staging folder made.
+        let full = dir.join("full");
+        std::fs::create_dir_all(&full).unwrap();
+        std::fs::write(full.join("other.bin"), b"x").unwrap();
+        let why = relabel(&full);
+        assert!(why.contains("is not empty: every file there must be this run's"), "{why}");
+        assert_eq!(FolderAt::of(&dir.join("full.relabel-staging")), Ok(FolderAt::Absent), "no staging folder made");
+        // A staging folder a stopped run left: refused, kept as it is, the message saying what it holds.
+        let left = dir.join("left");
+        std::fs::create_dir_all(dir.join("left.relabel-staging")).unwrap();
+        std::fs::write(dir.join("left.relabel-staging").join(name("grid")), b"x").unwrap();
+        let why = relabel(&left);
+        assert!(why.contains("a relabel stopped there before it put anything in"), "{why}");
+        assert!(why.contains("copies or links of the old folder's") && why.contains("look, then remove it"), "{why}");
+        assert_eq!(std::fs::read(dir.join("left.relabel-staging").join(name("grid"))).unwrap(), b"x");
+        assert_eq!(FolderAt::of(&left), Ok(FolderAt::Absent));
+        // A built dir that is a file: refused, the file as it was, no staging folder made.
+        let file = dir.join("file");
+        std::fs::write(&file, b"x").unwrap();
+        let why = relabel(&file);
+        assert!(why.contains("is not a folder"), "{why}");
+        assert_eq!(std::fs::read(&file).unwrap(), b"x");
+        assert_eq!(FolderAt::of(&dir.join("file.relabel-staging")), Ok(FolderAt::Absent));
+        // A staging path that is a file: refused, nothing made.
+        std::fs::write(dir.join("staged.relabel-staging"), b"x").unwrap();
+        let why = relabel(&dir.join("staged"));
+        assert!(why.contains("is not a folder"), "{why}");
+        assert_eq!(FolderAt::of(&dir.join("staged")), Ok(FolderAt::Absent));
         let _ = std::fs::remove_dir_all(dir);
     }
 
