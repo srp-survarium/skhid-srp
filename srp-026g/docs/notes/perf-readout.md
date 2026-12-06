@@ -217,3 +217,50 @@ and that they are compacted".
 - **The game's log:** the summary's line too (`perf collect: match ...`), told or not.
 - The exe and the server ship together (an old server refuses kind 6's carrier as unknown); the launcher
   in the same ZIP.
+
+## Sent: the record (client report kind 7)
+
+The owner, 2026-12-05: "send the whole per-second record of each measured match to the server too, not
+only the summary, so we can see when in a match drops happened and what limited each second".
+
+- **The path:** the client reports' E0 carrier (`srp_validate::report`), as the memory report sends
+  its parts at the match's end: a new kind, 7 (`srp_validate::perf_record`), in parts. Chosen because
+  it is the one way the game already sends the server something of its own, with the server's own
+  names for who sent it (the connection's account and match), resent until acked, deduplicated by
+  part. The other paths: the crash reporter uploads nothing (the player sends the ZIP on Discord), and
+  the executable upload is a request-driven transfer during the match. An HTTPS upload from the game
+  would be new code (WinHTTP in the arena, a web endpoint, an account token) for the same bytes.
+- **When:** at the match's close (`match_recovery.close`, after the summary), only when the summary
+  went (the same consent: the launcher's tick; the same link). The match's simulation is over then;
+  the cost is encoding the rows and up to 134 packet sends, all at once or none (the pool must have
+  room for them and the 16 it keeps free: `Connection::tell`). Nothing waits for a later moment.
+- **The seconds** are kept for it beside the file: 14 bytes a second in 64 KiB of pages of their own
+  (VirtualAlloc, `memory_profile::reserve`), taken at the options read, given back with the
+  recording; none to be had: no record, the summary still goes.
+- **The format** (`perf_record.rs`): part 0 has a 16-byte head (version 1, revision, renderer, preset,
+  resolution, the six settings, the seconds), then each part a row count and rows of 13 bytes: fps
+  (2000 or more sent as 2000), frame time in tenths of a ms (6.5 s or more as 65535), worst frame ms
+  (a minute or more as 60000), render, game, GPU wait and in-Present % (0..100), video memory MiB (0
+  unknown), the limit (0..8) and 80h for a drop. Part 0 holds 34 seconds, the others 35, every one but
+  the last full, so the seconds give the parts. At most 4680 seconds (78 minutes: a longer match's
+  record is its first 78 minutes) in 134 carriers: 60 856 bytes of head and rows, 64 KB on the wire.
+  A 15-minute match is 26 carriers, about 12 KB.
+- **The server** (`match-server` `perf_records.rs`): each part is parsed as it comes, every field in
+  its bound and the part's row count its place's (a value outside refuses the carrier); the parts are
+  assembled per connection; the whole record is refused when the parts disagree on their count, the
+  rows are not the head's seconds, or the seconds are more than the match has run plus 60 s. It is
+  stored as text, the game file's columns: `<SRP_PERF_RECORD_DIR>/<YYYY-MM-DD>/match<id>_account<n>.tsv`
+  (default `<SRP_LOG_DIR>/perf-records`: on the live host in its data volume beside perf.log; `off`
+  for none), every name the server's own; a file at most 190 KB
+  (41 bytes a row at most), never overwritten; an account at most 2 MB a day; the folder the last 30
+  days (`SRP_PERF_RECORD_DAYS`) and 1000 MB (`SRP_PERF_RECORD_MAX_MB`) at most, the oldest day folder
+  deleted first (never today's: then the record is not stored). One line in `logs/perf.log` for each:
+  `<name> (account <id>), match <id>: performance record of <s> s, <n> drops, stored as <path>`, or
+  `refused: <why>`, or `not stored: <why>`. Nothing in the db.
+- **Old and new:** an old game never sends kind 7: the new server works with it as before. An old
+  server cannot parse kind 7: alone in its datagram the carrier is a chunk whose offset is past its total
+  to it, logged at debug and ignored; joined with other messages its transport cannot find its length
+  (`udp-transport` `carrier_len`) and misreads the datagram. So the exe and the server ship together,
+  as kind 6 did.
+- **Not done:** played (no local match was run with it); the burst of carriers at the close has not
+  been watched on a real link (the memory report's few parts go the same way).

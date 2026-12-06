@@ -31,6 +31,7 @@ pub mod input_report;
 pub mod memory;
 pub mod messages;
 pub mod modules;
+pub mod perf_record;
 pub mod perf_report;
 pub mod recovery;
 pub mod reader;

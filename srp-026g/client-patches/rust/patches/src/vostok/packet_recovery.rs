@@ -187,7 +187,7 @@ impl<'a> Connection<'a> {
     /// transport is no longer the match's, or the pool has no room for
     /// them all). Nothing waits: a report is of its moment, and its log
     /// line keeps it.
-    pub(crate) fn tell(&self, report: &Report) -> bool {
+    pub(crate) fn tell(&self, report: &Report<'_>) -> bool {
         let parts = report.parts();
         self.live()
             && self.room_for(u32::from(parts))

@@ -46,14 +46,14 @@ impl Renderer {
         }
     }
 
-    fn byte(self) -> u8 {
+    pub(crate) fn byte(self) -> u8 {
         match self {
             Renderer::DirectX11 => 0,
             Renderer::Vulkan => 1,
         }
     }
 
-    fn of(byte: u8) -> Option<Renderer> {
+    pub(crate) fn of(byte: u8) -> Option<Renderer> {
         match byte {
             0 => Some(Renderer::DirectX11),
             1 => Some(Renderer::Vulkan),
@@ -142,7 +142,7 @@ pub struct Settings {
 }
 
 impl Settings {
-    fn bytes(self) -> [u8; 6] {
+    pub(crate) fn bytes(self) -> [u8; 6] {
         [
             self.antialiasing.map_or(0xFF, AntiAliasing::byte),
             self.ambient_occlusion.map_or(0xFF, AmbientOcclusion::byte),
@@ -154,7 +154,7 @@ impl Settings {
     }
 
     /// FFh unknown, another value outside its set refused.
-    fn parse(bytes: [u8; 6]) -> Option<Settings> {
+    pub(crate) fn parse(bytes: [u8; 6]) -> Option<Settings> {
         fn one<T>(byte: u8, of: fn(u32) -> Option<T>) -> Option<Option<T>> {
             match byte {
                 0xFF => Some(None),

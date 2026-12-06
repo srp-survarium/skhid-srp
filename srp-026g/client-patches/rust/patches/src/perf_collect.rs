@@ -14,7 +14,11 @@
 //!   every second patch 285 measured since the last one written, a row of the
 //!   file and a count of the match's summary.
 //! - The match closing (`match_recovery.close`): the summary sent (once,
-//!   while the link is up) and logged, the file closed.
+//!   while the link is up) and logged, then the whole record of its seconds
+//!   (client report kind 7, `srp_validate::perf_record`: 13 bytes a second,
+//!   the first 78 minutes at most, in up to 134 carriers), the file closed.
+//!   The seconds are kept for it in 64 KiB of pages of their own, taken at
+//!   the options read and given back with the recording.
 //!
 //! The file: a header line (`srp_perf 1`, the match, its map, the exe's
 //! revision, the renderer, resolution, preset and graphics settings, the
@@ -32,6 +36,7 @@ use crate::vostok::baker::revision;
 use crate::vostok::clock::FileTime;
 use crate::vostok::files::File;
 use crate::vostok::log::{Piece::{Dec, Hex, Text}, line};
+use crate::vostok::memory_profile::{Room, reserve};
 use crate::vostok::packet_recovery::Connection;
 use crate::vostok::perf::Presenter;
 use crate::vostok::render_stage::{GraphicsOptions, graphics_options};
@@ -41,6 +46,7 @@ use srp_validate::perf_report::{
     AmbientOcclusion, AntiAliasing, Decorations, Geometry, LimitSeconds, MAX_WORST_MS, Preset, Renderer, Resolution,
     Settings, Shadows, Summary, Textures, Values,
 };
+use srp_validate::perf_record::{self, Row};
 use srp_validate::report::Report;
 
 /// A frame rate counted in the histogram, at most (one above is counted here).
@@ -126,18 +132,67 @@ fn renderer_of(presenter: Presenter) -> Renderer {
     }
 }
 
-/// The limit's letter in the file.
-pub fn limit_letter(limit: Limit) -> u8 {
+/// The limit as the record names it.
+fn record_limit(limit: Limit) -> perf_record::Limit {
     match limit {
-        Limit::FrameCap => b'C',
-        Limit::VideoMemory => b'M',
-        Limit::Gpu => b'G',
-        Limit::GpuOrVsync => b'D',
-        Limit::Vsync => b'V',
-        Limit::Outside => b'O',
-        Limit::GameThread => b'T',
-        Limit::RenderThread => b'R',
-        Limit::None => b'N',
+        Limit::FrameCap => perf_record::Limit::FrameCap,
+        Limit::VideoMemory => perf_record::Limit::VideoMemory,
+        Limit::Gpu => perf_record::Limit::Gpu,
+        Limit::GpuOrVsync => perf_record::Limit::GpuOrVsync,
+        Limit::Vsync => perf_record::Limit::Vsync,
+        Limit::Outside => perf_record::Limit::Outside,
+        Limit::GameThread => perf_record::Limit::GameThread,
+        Limit::RenderThread => perf_record::Limit::RenderThread,
+        Limit::None => perf_record::Limit::None,
+    }
+}
+
+/// The limit's letter in the file (the server's file has the same).
+pub fn limit_letter(limit: Limit) -> u8 {
+    record_limit(limit).letter()
+}
+
+/// A second's row of the record.
+fn record_row(r: &Readout) -> Row {
+    Row::clamped(perf_record::Values {
+        fps: r.fps,
+        frame_tenths: r.frame_tenths,
+        worst_ms: r.worst_ms,
+        render: r.render.get(),
+        game: r.game.get(),
+        gpu_wait: r.gpu_wait.get(),
+        in_present: r.in_present.get(),
+        video_memory_mib: r.memory.map(|m| m.used),
+        limit: record_limit(r.limit),
+        judged: match r.judged {
+            Judged::Steady => perf_record::Judged::Steady,
+            Judged::Drop => perf_record::Judged::Drop,
+        },
+    })
+}
+
+/// The match's seconds for its record: the first
+/// [`perf_record::MAX_SECONDS`] of them.
+struct Seconds {
+    room: Room<Row>,
+    len: usize,
+}
+
+impl Seconds {
+    fn new(thread: &crate::vostok::Thread) -> Option<Seconds> {
+        reserve(thread, usize::from(perf_record::MAX_SECONDS)).map(|room| Seconds { room, len: 0 })
+    }
+
+    fn push(&mut self, row: Row) {
+        if let Some(slot) = self.room.items().get_mut(self.len) {
+            *slot = row;
+            self.len += 1;
+        }
+    }
+
+    fn rows(&mut self) -> &[Row] {
+        let len = self.len;
+        self.room.items().get(..len).unwrap_or_default()
     }
 }
 
@@ -157,10 +212,13 @@ struct Setup {
 }
 
 /// A match being recorded: its file (None: none could be made; the summary
-/// still counts), whether its header is written, the last second written.
+/// still counts), its seconds for the record (None: no pages for them; the
+/// summary still goes), whether its header is written, the last second
+/// written.
 struct Recording {
     setup: Setup,
     file: Option<File>,
+    seconds: Option<Seconds>,
     header: Header,
     written: Option<(Run, u32)>,
     tally: Tally,
@@ -300,8 +358,13 @@ pub fn on_static_info(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if file.is_none() {
         line(&[Text("perf collect: no file made in game\\logs; the match's summary is still counted")]);
     }
+    let seconds = Seconds::new(thread);
+    if seconds.is_none() {
+        line(&[Text("perf collect: no room for the match's seconds; its summary still goes, no record")]);
+    }
     RECORDING.with(thread, |recording| {
-        *recording = Some(Recording { setup, file, header: Header::Waiting, written: None, tally: Tally::EMPTY });
+        *recording =
+            Some(Recording { setup, file, seconds, header: Header::Waiting, written: None, tally: Tally::EMPTY });
     });
     Flow::Continue
 }
@@ -326,6 +389,9 @@ pub fn on_update_icons(ctx: &mut Context<'_>) -> Flow<NoExit> {
                 file.write(row(&readout).as_bytes());
             }
             rec.tally.count(&readout);
+            if let Some(kept) = &mut rec.seconds {
+                kept.push(record_row(&readout));
+            }
             rec.written = Some((seconds.run, number));
         }
     });
@@ -334,7 +400,7 @@ pub fn on_update_icons(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 pub fn on_close(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    let Some(rec) = RECORDING.with(thread, Option::take) else { return Flow::Continue };
+    let Some(mut rec) = RECORDING.with(thread, Option::take) else { return Flow::Continue };
     let Some(summary) = rec.tally.summary(&rec.setup) else {
         match rec.tally.seconds() {
             0 => line(&[Text("perf collect: the match closed with no second measured")]),
@@ -344,7 +410,8 @@ pub fn on_close(ctx: &mut Context<'_>) -> Flow<NoExit> {
         }
         return Flow::Continue;
     };
-    let told = Connection::at_close(ctx).is_some_and(|c| c.tell(&Report::Perf(summary)));
+    let connection = Connection::at_close(ctx);
+    let told = connection.as_ref().is_some_and(|c| c.tell(&Report::Perf(summary)));
     let l = summary.limits();
     line(&[Text("perf collect: match "), Hex(rec.setup.match_id), Text(", "), Dec(u32::from(summary.seconds())),
            Text(" s, fps median "), Dec(u32::from(summary.fps_median())), Text(" low "),
@@ -354,6 +421,20 @@ pub fn on_close(ctx: &mut Context<'_>) -> Flow<NoExit> {
            Dec(u32::from(l.game_thread)), Text(" render "), Dec(u32::from(l.render_thread)), Text(" none "),
            Dec(u32::from(l.none)), Text(", drops "), Dec(u32::from(summary.drops())),
            Text(if told { "; told the server" } else { "; not told (no link or no room)" })]);
+    let header = perf_record::Header {
+        revision: rec.setup.revision,
+        renderer: summary.renderer(),
+        resolution: rec.setup.resolution,
+        preset: rec.setup.preset,
+        settings: rec.setup.settings,
+    };
+    let Some(kept) = &mut rec.seconds else { return Flow::Continue };
+    let seconds = kept.len as u32;
+    let Some(record) = perf_record::Record::new(header, kept.rows()) else { return Flow::Continue };
+    let report = Report::PerfRecord(record);
+    let sent = told && connection.as_ref().is_some_and(|c| c.tell(&report));
+    line(&[Text("perf collect: the record of "), Dec(seconds), Text(" s in "), Dec(u32::from(report.parts())),
+           Text(if sent { " parts; told the server" } else { " parts; not told (no link or no room)" })]);
     Flow::Continue
 }
 
@@ -385,6 +466,21 @@ mod tests {
         let d = readout(38, 85, Limit::GameThread, Judged::Drop);
         assert_eq!(row(&d).as_bytes(), b"38\t263\t85\t40\t60\t30\t2\t0\tT!\r\n");
         assert!(row(&r).as_bytes().len() <= 32);
+    }
+
+    #[test]
+    fn a_seconds_record_row_is_its_file_row() {
+        let d = readout(38, 85, Limit::GameThread, Judged::Drop);
+        let r = record_row(&d);
+        assert_eq!((r.fps(), r.frame_tenths(), r.worst_ms()), (38, 263, 85));
+        assert_eq!((r.render().get(), r.game().get(), r.gpu_wait().get(), r.in_present().get()), (40, 60, 30, 2));
+        assert_eq!((r.video_memory_mib(), r.limit().letter(), r.judged()), (None, b'T', perf_record::Judged::Drop));
+        // past the record's bounds: taken to them
+        let fast = record_row(&readout(9000, 70_000, Limit::Outside, Judged::Steady));
+        assert_eq!((fast.fps(), fast.worst_ms(), fast.limit().letter()), (2000, 60_000, b'O'));
+        let limits = [Limit::FrameCap, Limit::VideoMemory, Limit::Gpu, Limit::GpuOrVsync, Limit::Vsync, Limit::Outside,
+                      Limit::GameThread, Limit::RenderThread, Limit::None];
+        assert_eq!(limits.map(limit_letter), *b"CMGDVOTRN");
     }
 
     #[test]
