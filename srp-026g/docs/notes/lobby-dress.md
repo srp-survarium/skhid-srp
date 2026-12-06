@@ -173,6 +173,122 @@ next torso: 1553 ms, swapped again).
 Not run: a kit switch, a face change, a refusal, a match that ends by itself (its results
 screen).
 
+## Looks made ahead
+
+The owner, 2026-12-06: a change "only makes sense ... if we can make [the] swap on character
+instantaneous", "on player it only appears in a second or two", "and lowpoly too"; "loading all
+in memory and switching to it once is fast", "depends on how much we can preload".
+
+- **The pieces near.** The movie tells the exe the armour pieces the player is near:
+  `srp_near_items(slot, item id, ...)`, the piece under the pointer first, then the tiles in
+  view, then the list shown, at most 48 (`InventoryList.tellNear`, at each fill of the list and
+  each tile the pointer enters; owned pieces only; the same list is not told twice).
+- **Made ahead.** While the target is shown and no cook runs, the frame asks for the skin of
+  "the kit shown with that piece on", the nearest first whose look is neither shown nor kept,
+  and keeps it: 32 looks, a new one taking a free place or the oldest look the player is no
+  longer near (`Stage::ahead`, `Stage::room`). A click always comes first: a look asked for is
+  cooked before any look ahead and may take any place. A piece whose look cannot be made is
+  near no more.
+- **Parked.** A kept skin that was never drawn has its textures as they were loaded (128 x 64
+  for a 2048 x 1024 one). It is put in the lobby's scene at the shown player's transform with
+  every surface hidden from every view (scene_renderer::set_model_visible 0x253E0, surface ids
+  0..15, views 0: the surfaces' +44h, which a view's draw tests, 0x15A487). The scene's texture
+  streaming asks for each texture the most any instance of it wants by its distance and size
+  (update_wanted_mips 0x1C2120, 0x1C8640) and never asks what is seen, so the parked skin's
+  textures are loaded to the size the shown player's have. One skin a frame is parked, and only
+  while every pool of large streamed textures (a slot of 512 KiB or more) has six slots free
+  (`textures_room`): a look parked takes free slots of the engine's table, which are textures
+  made at the game's start, and never makes patch 182 grow a pool. Without room it waits as it
+  is and, worn, sharpens after it shows, as a look not made ahead.
+- **Worn.** A click on that piece finds its look kept: the skin leaves the scene, is seen in
+  every view again (views 3) and goes on the shown player at the frame's start, as any kept
+  skin. A skin taken off was drawn: it is kept out of the scene, its textures as they are
+  (nothing streams a texture no scene holds).
+- **Let go.** The lobby's hiding for a match and its unload take every parked skin out of the
+  scene and let every kept skin go.
+
+### Measured (headless, 2026-12-06)
+
+The bench of "In a game" (a headless display, the account that owns every armour piece, the
+inventory's Equipment list, 1920x1080), on a machine shared with other games and builds: 15
+frames a second in the first run, far fewer and with stalls of seconds in the later ones (they
+came with the looks kept out of the scene too). `SKHID_LOBBY_AHEAD` chose how the looks waited.
+
+**A click on a piece made ahead** (parked at full size, nine clicks in two runs): on the
+character 9.5 to 21.8 ms after the click, that is at the next start of the character's update,
+in the click's own frame. The frame 0.25 s after the click shows the piece as sharp as the one
+3 s later. The same pieces without it (the table above): 626 to 1600 ms, then their textures.
+
+**A look made in the background** (107 cooks, the first run): 0.5 to 1.1 s each at 15 frames a
+second, about 12 frames: its stages are one frame apart (the skin asked for, its part meshes, 5
+frames to its materials and textures, the model, the bakers' queries, the skin given), the work
+between them a few ms. The longest lobby frame while one was made: 53 to 95 ms, against the
+bench's ordinary 60 to 75 ms: a cook costs no frame.
+
+**What 32 kept looks hold** (the looks kept go from 1 to 32; the lobby alone, with its
+character, holds 309 MiB of the streamed textures' slots):
+
+| | kept out of the scene | parked at half size | parked at full size |
+|---|---|---|---|
+| streamed textures' slots | +0.5 MiB (0.02 a look) | +57 MiB (1.8 a look) | +117 to +210 MiB (3.8 to 6.8 a look, two runs) |
+| vertex pool (88 MiB) | 6.8 to 9.2 MiB used: 80 KiB a look | the same | the same |
+| index pool (20 MiB) | 1.2 to 1.9 MiB used: 21 KiB a look | the same | the same |
+| render arena (320 MiB) | 112 to 115 MiB: about 90 KiB a look | the same | the same |
+| managed resources' arena (512 MiB) | 165 to 168 MiB: about 100 KiB a look | the same | the same |
+| free address space | 1.29 to 1.33 GiB before and after: no change seen | the same | the same |
+
+- A look's meshes cost almost nothing: the parts' meshes are shared between the skins.
+- The textures are the cost, and they are slots, not new memory: the engine makes its table of
+  streamed-texture slots at its start, 932 MiB of textures in this game, whatever is loaded; a
+  texture streamed up takes a free slot of its size. The limit is each size's free slots:
+
+  | pool | slots | the lobby alone | with 32 looks at full size |
+  |---|---|---|---|
+  | 2048 x 2048 BC1 | 60 | 30 | 37 |
+  | 2048 x 2048 BC3 | 30 | 19 | 23 |
+  | 2048 x 1024 BC1 | 20 | 4 | 23: full at about 28 looks, three slots made (4 MiB) |
+  | 2048 x 1024 BC3 | 20 | 2 | 8 |
+  | 1024 x 1024 BC1 | 120 | 53 | 84 |
+  | 1024 x 1024 BC3 | 120 | 41 | 50 |
+  | 1024 x 512 BC1 | 30 | 3 | 15 |
+  | 512 x 512 BC1, BC3 | 128, 128 | 39, 33 | 59, 41 |
+
+  In those runs nothing held the parking back, and the fullest pool was grown by patch 182
+  (three slots of 2048 x 1024 BC1, 4 MiB, kept for the game's life). The rule built after them
+  (`textures_room`: six free slots in every large pool, else a look waits unparked) stops there
+  instead: about 25 looks of this list parked at full size, the others shown at the click and
+  sharp a moment later. At half size the same pool filled all the same (those textures keep
+  their size at half the scale), so half size saves memory, not that pool.
+- Kept out of the scene, a look's textures stay as loaded (128 x 64 for a 2048 x 1024 one):
+  worn, it is on the character at the click and its textures come after it shows.
+
+### The limit: a look is the whole kit
+
+0.26g draws a character as one combined skin of the whole kit, so a look made ahead is "the kit
+shown with one piece changed". After a click on a piece, the kept looks of the same slot's
+other pieces are still one piece away from the new kit and stay good; those of every other
+slot are of the old kit and are made again, one at a time, the piece under the pointer first.
+A cook is about 12 frames (its stages are a frame apart, the work between them a few ms), so
+at 60 to 75 frames a second a look takes 160 to 200 ms and a small account's 12 pieces of other
+slots 2 to 2.4 s. In that time a click on another slot's piece whose look is not made yet is as
+without this patch's keep: on the character about 12 frames later, its textures after. A piece
+under the pointer waits for the cook that runs and its own: at most 24 frames, 320 to 400 ms
+after the pointer reached it.
+
+What would close it (not built):
+
+- **A look of parts.** A combined skin's surfaces carry their part's slot, and
+  set_model_visible hides by it. The kit shown could be drawn as two skins of the same pose for
+  the frames the right one is cooked: the skin worn with the changed slot's surfaces hidden,
+  and the kept skin of "the old kit with that piece" with only that slot's surfaces seen. Every
+  kept look then stays good as the giver of its piece, whatever else changes. To prove first:
+  that a second skin can be given the shown player's bones each frame (update_skeleton is
+  called for the player's model alone, mt_draw 0x247804), that two skins' skeletons are the
+  same, and which pieces change another slot's mesh (a helmet and the head, a closed helmet and
+  the mask).
+- **Several cooks at once.** The machine holds one cook. If the stages of two queries advance
+  in the same frames, four at once make the 2 s about half a second.
+
 ## Not built
 
 - **The idle's time over a weapon change.** A whole new player starts its idle from nothing, as
@@ -191,9 +307,9 @@ screen).
   relocate_item do), so the character may show the mask under the helmet until the answer, as the
   paper doll does. The shared rule of `lobby-view.md`'s stage 4 ends that.
 - **An item bought into a slot** shows on the character at its answer.
-- Looks made ahead, the keep by bytes, the queue in the exe: `lobby-view.md`, stages 3 and 4.
+- The queue in the exe: `lobby-view.md`, stage 4.
 
-## The movie's call
+## The movie's calls
 
 `ExternalInterface.call("srp_shown_kit", kit id, slot, item id, slot, item id, ...)`: the kit's id
 (`profileId`), then a slot (0..22) and the item's id for every item the kit shown wears; uints.
@@ -202,6 +318,11 @@ An item bought by guess is told as id 0 (a guessed id never leaves the movie,
 The exe takes it at `lobby.callback` (order 4) and answers handled. A call it cannot read (no kit
 of that id, an odd count, a slot that is none) changes nothing and is logged. The exe keeps what
 it was last told; the movie may tell it the same kit again.
+
+`ExternalInterface.call("srp_near_items", slot, item id, slot, item id, ...)`: the armour pieces
+the player is near, the nearest first (above). The exe reads each item's look from the account's
+record when it is told; a slot that is no armour's and an item the account has no record of are
+left out. No argument: no piece is near.
 
 ## Timing
 
