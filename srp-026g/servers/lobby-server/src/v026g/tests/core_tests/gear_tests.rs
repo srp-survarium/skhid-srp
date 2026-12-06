@@ -1,7 +1,9 @@
 //! "Show player's information" outside the results screen (`gear`): the
 //! kits of any account, as it is now, with the results screen's `93`.
 
-use survarium::v026g::lobby::GEAR_BY_PLACE;
+use session::v026g::wire;
+use survarium::v026g::lobby::client_model::Client;
+use survarium::v026g::lobby::{GEAR_BY_PLACE, PLAYER_SKILLS_PLACE};
 
 use super::*;
 
@@ -146,5 +148,70 @@ fn only_the_last_pages_are_kept() {
     // A page still kept: what it showed.
     world.ask(alice, request::player_details(GEAR_BY_PLACE, 201));
     assert_eq!(gear(&mut world, alice), [(names[200].clone(), kits)]);
+    world.assert_clean();
+}
+
+/// The ranks a `91` of `lobby::player_skills` carries (its header's count
+/// checked), and whether a `93` came right after it.
+fn skills_before_gear(decoded: &[Decoded]) -> Option<(Vec<(u16, u8)>, bool)> {
+    let at = decoded.iter().position(|message| {
+        matches!(message, Decoded::EloList(rows) if rows.first().is_some_and(|row| row.1 == PLAYER_SKILLS_PLACE))
+    })?;
+    let Decoded::EloList(rows) = &decoded[at] else {
+        unreachable!()
+    };
+    let count: usize = rows[0].0.strip_prefix("G1;")?.parse().ok()?;
+    let mut ranks = Vec::new();
+    for (i, row) in rows.iter().enumerate().skip(1) {
+        assert_eq!(row.1, PLAYER_SKILLS_PLACE + i as u32);
+        for entry in row.0.split(',') {
+            let (skill, points) = entry.split_once('.')?;
+            ranks.push((skill.parse().ok()?, points.parse().ok()?));
+        }
+    }
+    assert_eq!(ranks.len(), count);
+    let gear_next = matches!(decoded.get(at + 1), Some(Decoded::PlayerDetails { .. }));
+    Some((ranks, gear_next))
+}
+
+/// Another player's skills (the owner, 2026-12-06: "ppl skills can go into
+/// the game"): right before the `93` of its kits, the ranks its account has
+/// now, those its own skills window gets (`8C`) and the site's Skills tab
+/// reads; a change shows at the next ask; no ranks, a header alone.
+#[test]
+fn a_players_skills_come_right_before_its_kits() {
+    let mut world = World::new();
+    ranked_accounts(&world, 1);
+    {
+        let account = world.accounts.get(900_000).unwrap();
+        let mut account = account.locked();
+        account.add_experience(500_000);
+        rules::set_skills(&mut account, &[(101, 5), (102, 5), (201, 1)]).unwrap();
+    }
+    let alice = world.connect("Alice");
+    world.ask(alice, request::ranking(0, 10));
+    world.take(alice);
+    world.ask(alice, request::player_details(GEAR_BY_PLACE, 1));
+    let own = world.accounts.get(900_000).unwrap().locked().skills.clone();
+    let own_window = match wire::level_and_skills(&world.accounts.get(900_000).unwrap().locked()) {
+        Ok(message) => Client::signed_in().receive(&message).unwrap(),
+        Err(error) => panic!("{error}"),
+    };
+    assert!(matches!(&own_window, Decoded::Skills { skills, .. } if *skills == own), "{own_window:?}");
+    assert_eq!(own.len(), 3);
+    assert_eq!(skills_before_gear(&world.take(alice)), Some((own, true)));
+    // Taken back since: the next ask shows it.
+    {
+        let account = world.accounts.get(900_000).unwrap();
+        rules::set_skills(&mut account.locked(), &[(101, 5)]).unwrap();
+    }
+    world.ask(alice, request::player_details(GEAR_BY_PLACE, 1));
+    assert_eq!(skills_before_gear(&world.take(alice)), Some((vec![(101, 5)], true)));
+    // Alice's own row: no skills, the header alone, still before the kits.
+    world.ask(alice, request::player_details(GEAR_BY_PLACE, 2));
+    assert_eq!(skills_before_gear(&world.take(alice)), Some((vec![], true)));
+    // No such place: neither.
+    world.ask(alice, request::player_details(GEAR_BY_PLACE, 3));
+    assert!(world.take(alice).is_empty());
     world.assert_clean();
 }

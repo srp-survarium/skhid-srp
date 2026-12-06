@@ -633,6 +633,44 @@ fn an_action_mark_is_answered_with_one_row_at_its_start() {
     assert!(!(PVB_CHOOSE_BASE..=PVB_CHOOSE_LAST).contains(&ACTION_MARK_START));
 }
 
+/// Another player's skills, before its `93`: the header `G1;<n>` at
+/// 2 097 600 000 (0x7D06D600), the ranks with points at the next places,
+/// every name within the 63 bytes; no request's start.
+#[test]
+fn a_players_skills_are_a_header_and_rows_of_ranks() {
+    assert_bytes(
+        &player_skills(&[(101, 5), (102, 0), (203, 1)]).unwrap(),
+        "91 02 'G1;2' 00D6067D 0000 0000 '101.5,203.1' 01D6067D 0000 0000",
+    );
+    let mut client = Client::signed_in();
+    assert_eq!(
+        client.receive(&player_skills(&[]).unwrap()).unwrap(),
+        Decoded::EloList(vec![("G1;0".into(), PLAYER_SKILLS_PLACE, 0, 0)])
+    );
+    let ranks: Vec<(u16, u8)> = (0..60).map(|i| (101 + i, 5)).collect();
+    let Decoded::EloList(rows) = client.receive(&player_skills(&ranks).unwrap()).unwrap() else {
+        panic!("not a ranking list");
+    };
+    assert_eq!(rows[0].0, "G1;60");
+    let mut back = Vec::new();
+    for (i, row) in rows.iter().enumerate() {
+        assert_eq!(row.1, PLAYER_SKILLS_PLACE + i as u32);
+        assert!(row.0.len() <= limits::NAME, "{}", row.0);
+    }
+    for entry in rows[1..].iter().flat_map(|row| row.0.split(',')) {
+        let (skill, points) = entry.split_once('.').unwrap();
+        back.push((skill.parse::<u16>().unwrap(), points.parse::<u8>().unwrap()));
+    }
+    assert_eq!(back, ranks);
+    const {
+        assert!(PLAYER_SKILLS_PLACE > REROLL_PREVIEW + 9);
+        assert!(PLAYER_SKILLS_PLACE + 255 < super::super::presets::QUICK_KEYS_BASE);
+    };
+    assert!(LobbyPick::of_start(PLAYER_SKILLS_PLACE).is_none());
+    assert!(super::super::presets::preset_request(PLAYER_SKILLS_PLACE).is_none());
+    assert!(super::super::rooms::room_request(PLAYER_SKILLS_PLACE, 1).is_none());
+}
+
 /// "Player vs Bots": the status (`B1` and a row a map, from 2 050 000 000)
 /// and a choice's answer (`B2`, at the start it was asked with), as the
 /// client reads them; every name within the 63 bytes, every start above

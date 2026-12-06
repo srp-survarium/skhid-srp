@@ -737,7 +737,8 @@ package survarium.controls
          return this._data.playersCache[this._lastName];
       }
       
-      public function setPlayerData(value:Object) : void
+      // skills: the ranks srp sent with this answer (PlayerSkills), kept with the row's kits.
+      public function setPlayerData(value:Object, skills:Array = null) : void
       {
          var playerInfo:Object;
          if(value)
@@ -755,6 +756,7 @@ package survarium.controls
             playerInfo = {};
             playerInfo.nickname = this._lastName;
             playerInfo.profiles = value;
+            playerInfo.skills = skills;
             this._data.playersCache[this._lastName] = playerInfo;
             trace("setPlayerData::",value.name,value.id,this._lastName,value.level,value.weapon1_data,value.weapon2_data);
             this.showTop();

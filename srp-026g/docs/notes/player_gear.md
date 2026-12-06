@@ -37,4 +37,43 @@ should be able to go to rankings and rmb to do the same", "for every single play
   to show" message for `93`).
 - **The rooms' lists** use the same menu and window (`LobbyMenu.showPlayerInfoMenu`; `rooms.md`): a member of the Rooms list's side panel by its account (`GEAR_BY_ACCOUNT`; only a member of a room now is answered), a member of the asker's own room by its place and the state's serial (`GEAR_IN_ROOM`).
 - **Older movies:** never ask. An older server does not answer (no window opens).
-- **Release:** a lobby movie (resources.db patch) and the server; the server first.
+- **Release:** a lobby movie (resources.db patch) and the server; the server first. The Skills
+  button adds the dictionaries (`st_srp_points_spent`).
+
+## The player's skills
+
+The owner, 2026-12-06: "ppl skills can go into the game" (the site's player page has a Skills tab).
+
+- **What it shows:** the window gets a **Skills** button left of Close (the two centred where Close
+  was; `st_srp_skills`). It opens that player's skills window beside the information window, the
+  two in the middle of the screen as one: the lobby movie's own skills window (`CharWindow`,
+  `CharWindow.othersWindow`) on the tree the exe gave the own one, with that player's ranks, the
+  points per skill, its tabs, the branches' progress and the excluded skills' red locks as the own
+  window draws them, and "Points spent" (`st_srp_points_spent`, every language) with their sum where
+  the own window shows the points left. Read only: no Confirm, Cancel or reset, and no click spends
+  or takes back (the window calls the exe for nothing). Its close button or the Skills button again
+  hides it; closing the information window closes both.
+- **Which build:** the account's skills as they are now (`Account::skills`), the set its own skills
+  window gets (`8C`) and the site's Skills tab reads (`g26_skills`): the build in effect. Also for a
+  results screen's row (its kits as the match left them, its skills as they are now); a bot's row
+  has none, and its window no Skills button.
+- **The wire:** right before each `93` of a player's kits (Rankings, the rooms' lists, the room's
+  window, a results screen's row), srp sends a `91`: the header `G1;<n>` at 2 097 600 000
+  (`lobby::PLAYER_SKILLS_PLACE`; srp's own, a `3B` there is not answered), `n` the skills with
+  points, then `<skill>.<points>,...` at the next places, as many to a row as its 63 bytes hold
+  (`lobby::player_skills`). A `93` names nobody, so the movie gives the rows to the next `93` it
+  takes (`PlayerSkills`, from `PlayerRanking.fillPlayers`, claimed in
+  `LobbyMenu.fill_victory_screen_player`; the results screen keeps them with the row's kits).
+- **Read once, at the boundary:** a header of another version, a count the rows do not have, an
+  entry that is not two numbers, 0 points or a skill twice gives nothing; ranks of a skill this
+  tree has not, or more points than the skill takes, give no window (`othersWindow` returns none):
+  the button is not shown rather than a wrong tree.
+- **Older movies and servers:** an older movie takes the rows as the removed "matches now" window's
+  and draws nothing; an older server sends none, and the window has no Skills button.
+- **Skill loadouts (#3328, unmerged on 2026-12-06):** there `Account::skills` becomes a method, the
+  active loadout's build. The information window shows the account's kits now, which are the active
+  loadout's, so the build to send is that one: `gear.rs` `send_skills_of` reads
+  `account.skills()` instead of the field, and nothing else changes.
+- Checks: `cargo:survarium` (`a_players_skills_are_a_header_and_rows_of_ranks`), `cargo:lobby-server`
+  (`gear_tests::a_players_skills_come_right_before_its_kits`; a results screen's row in
+  `core_tests`), the Ruffle harness `player-skills` (`scripts/player-skills/`).
