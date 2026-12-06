@@ -87,9 +87,15 @@ four values are `player_params`' `desired` / `minimal` `walk_fwd` / `sprint_fwd`
   rate (`walk_blend.md`) and change how a hit's slow comes and goes. The kept speed is in the player snapshot
   (`MovementSpeedSample`, where the shared Springs' sum was: `snapshot_rules.md`), so a re-simulated tick, a late
   joiner, a resync and a replay's seek compare with the same value as the game that went on.
-- srp's two factors at the function's end are not in `max_speed`: the cap is the movement list's alone. So Adrenalin
-  and Oxygen Rush speed the states under the cap by their whole factor, the sprint by the 0.83 % between its speed and
-  its cap, and walking forward not at all (PROVEN in the code: 0x2DC010 has no hook; not changed here).
+- srp's two factors at the function's end (Adrenalin below 30 % health, Oxygen Rush) were not in `max_speed` until the
+  revision after 87: the cap was the movement list's alone. So they sped the states under the cap by their whole
+  factor, the sprint by the 0.83 % between its speed and its cap, and the forward run (at its cap) not at all. Both
+  already asked for a selection at their start and end (patch 94 at a pool's heal and wound, patch 180 at the boost's
+  start and end), so neither stayed on in a held sprint; the factor was eaten by the cap. Now patches 94 and 180
+  multiply `max_speed`'s desired and minimal speeds by the same factor (`movement.cap` 0x2DC068, where its walk and
+  sprint picks join): the cap is k x max(desired x F, minimal), as the clip's rate is k x max(ratio x F, minimal
+  ratio), and the body runs the whole factor faster in every state. Every other cause of a state's speed is in the
+  movement list, which `max_speed` reads at every step and the selection above follows.
 - Counted 2026-12-06 in the game, headless, on a replay of a recorded 11-player match (330 s; the exe of `main`
   and the fixed one on the same file, each logging every player's place, keys and modifiers a tick): after a
   Spring's active ended in a sprint held with the same keys the body ran at 5.300 x F, the cap, until the next key

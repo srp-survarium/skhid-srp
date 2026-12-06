@@ -27,6 +27,13 @@ handler = "on_movement"
 # Before Oxygen Rush (patch 180, order 2) multiplies the result.
 order = 1
 
+# The same factor on the step's cap (max_speed), before Oxygen Rush's (order 2): a body runs as much
+# faster as its clips do.
+[[hook]]
+site = "movement.cap"
+handler = "on_movement_cap"
+order = 1
+
 [[hook]]
 site = "medical.hit"
 handler = "on_hit"

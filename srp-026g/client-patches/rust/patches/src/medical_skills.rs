@@ -431,11 +431,13 @@ impl Skills {
         native.saturating_sub(u32::from(self.metabolism) * 500)
     }
 
-    pub fn movement_speed(self, native: f32, health: f32) -> f32 {
+    /// Adrenalin: the factor of the movement speed below 30 % body health, +5 % a rank. The clips'
+    /// speed (`medical.movement`) and the step's cap (`movement.cap`) both take it.
+    pub fn movement_factor(self, health: f32) -> f32 {
         if health > 0.0 && health < 0.3 {
-            native * (1.0 + f32::from(self.adrenalin) * 0.05)
+            1.0 + f32::from(self.adrenalin) * 0.05
         } else {
-            native
+            1.0
         }
     }
 
@@ -546,6 +548,10 @@ pub fn on_wound(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 pub fn on_movement(ctx: &mut Context<'_>) -> Flow<NoExit> {
     medical::movement(ctx);
+    Flow::Continue
+}
+pub fn on_movement_cap(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    medical::movement_cap(ctx);
     Flow::Continue
 }
 pub fn on_hit(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -707,10 +713,10 @@ mod tests {
         assert_eq!(s.regeneration_delay_ms(5_500), 4_000);
         assert_eq!(s.regeneration_delay_ms(1_000), 0);
         assert_eq!(Skills::default().regeneration_delay_ms(5_500), 5_500);
-        assert_eq!(s.movement_speed(4.0, 0.3), 4.0);
-        assert!((s.movement_speed(4.0, 0.299) - 4.6).abs() < 0.00001);
-        assert!((s.movement_speed(4.0, 0.199) - 4.6).abs() < 0.00001);
-        assert_eq!(s.movement_speed(4.0, 0.0), 4.0);
+        assert_eq!(s.movement_factor(0.3), 1.0);
+        assert!((s.movement_factor(0.299) - 1.15).abs() < 0.00001);
+        assert!((s.movement_factor(0.199) - 1.15).abs() < 0.00001);
+        assert_eq!(s.movement_factor(0.0), 1.0);
         assert_eq!(s.limb_health(0.5), 0.75);
         // Brothers in Arms' one rank: the half its two ranks of 25% gave.
         assert_eq!(s.allied_damage(0.6), 0.3);

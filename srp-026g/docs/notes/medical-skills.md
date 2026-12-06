@@ -385,7 +385,10 @@ presentation. Native remaining-time fields remain the sole timer state. Limb
 maximum health and regeneration delay are derived once after the constructor
 binds the model's owner (site 0x2D706F). Native respawn reset restores that maximum;
 loading current health does not multiply it again. Adrenalin reads normalized
-body health; native damage and healing request movement selection again.
+body health; native damage and healing request movement selection again. Its factor scales the
+clips' speed (`medical.movement`, movement_speed's end) and the step's cap (`movement.cap`, in
+`base_player::max_speed` 0x2DC010: its desired and minimal speeds) alike, so a body runs the whole
+factor faster in every state (until 2026-12-06 the cap took none: `sprint_state.md`, "Speed").
 
 Medic runs at actual artefact activation (0x313333, ESI item, EDI simulation
 time), after native enable/effect and before the activation timestamp/state

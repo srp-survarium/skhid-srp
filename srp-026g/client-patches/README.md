@@ -6887,7 +6887,8 @@ crate, which srp shares. Rust modules `technical_skills` and its siblings (`tech
   starts the boost after every 20 s of it and when the tank runs out (one start when both): stamina
   full, the boost's end in the tank's tail padding +294h (a running one's end moved to now + 20 s),
   both saved after m_amount_ms: `technical.tank_save` / `tank_load` (6 bytes: a world-format
-  change), cleared by `tank_construct` and both refills; x1.1 at `medical.movement` (order 2); its
+  change), cleared by `tank_construct` and both refills; x1.1 at `medical.movement` (order 2) and on the step's cap at `movement.cap` (0x2DC068 in
+  base_player::max_speed, its desired and minimal speeds, order 2 after Adrenalin's); its
   end at `battery.carrier_tick` (order 6). srp-validate's `OxygenTank` reads both.
 - Dexterous Hands (401) at `technical.battery_take` (0x338B61) and `technical.resupply_time`
   (0x2F8147, the ms passed at an ammo crate), Sapper (411) at `technical.defuse_time`
