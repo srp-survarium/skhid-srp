@@ -940,6 +940,9 @@ struct Peer {
     /// The parts of its client reports logged so far (client patch 126,
     /// `Carrier::key`): each once, however often the client resends it.
     reports_heard: BTreeSet<(u8, u8, u8)>,
+    /// Its game's input timeline (client patch 316): gathered, one log
+    /// line once whole, or with what came when the peer goes.
+    timeline: super::client_report::Timeline,
     executable: super::executable::Receiver,
     /// Its game's resource check (`resource_checks`): offered, asked, logged.
     checks: super::resource_checks::Check,
@@ -1673,6 +1676,7 @@ impl Game {
             upload_standing: UploadStanding::default(),
             world_receipts: WorldReceipts::default(),
             reports_heard: BTreeSet::new(),
+            timeline: super::client_report::Timeline::default(),
             executable: super::executable::Receiver::default(),
             checks: super::resource_checks::Check::default(),
             code: super::executable::Blocks::default(),
@@ -1851,6 +1855,10 @@ impl Game {
             return true;
         };
         if carrier.match_id != super::registry::static_id(self.id) || !peer.reports_heard.insert(carrier.key()) {
+            return true;
+        }
+        if let srp_validate::report::Body::Timeline(piece) = &carrier.body {
+            peer.timeline.add(piece, &place.name, place.account_id, self.id);
             return true;
         }
         let srp_validate::report::Body::Checks(part) = &carrier.body else {

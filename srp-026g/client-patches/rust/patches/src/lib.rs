@@ -290,3 +290,5 @@ pub mod lobby_dress;
 pub mod perf_readout;
 // patch 286: the launcher's "Measure performance": every match's seconds to a file, its summary to the server
 pub mod perf_collect;
+// patch 316: a match's input timeline (keys, mouse buttons, the mouse and the view's turn a second) to the server, for diagnostics
+pub mod input_timeline;

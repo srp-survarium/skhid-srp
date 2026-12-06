@@ -314,3 +314,5 @@ vtable	slot	va	class	base	basis
 0x00a04174	0x90	0x002e4380	survarium::weapon	survarium::item	observed: the held object's time driver (out, n; ret 8): base_player's resolver 0x2D7D64 calls [held]+90h; the gun and 0x2E39B0
 0x009de06c	0x34	0x00301ca0	vostok::collision::box_geometry_instance	vostok::collision::geometry_instance	observed: RTTI (the locator at -4 names vostok::collision::box_geometry_instance); cuboid_test, answers 1 (ret 4): a grass patch's collision_object +30h (grass_patch::init_collision 0x1CC434)
 0x009de16c	0x34	0x00301ca0	vostok::collision::sphere_geometry_instance	vostok::collision::geometry_instance	observed: RTTI (the locator at -4 names vostok::collision::sphere_geometry_instance); cuboid_test, answers 1 (ret 4)
+0x009fe5bc	0x0	0x00208870	survarium::chat_handler	vostok::input::handler	observed: on_keyboard_action, which takes every key (AL 1 on every path)
+0x009fe5bc	0x10	0x002080c0	survarium::chat_handler	vostok::input::handler	observed: input_priority, 5 (mov eax,5 / ret, game_options' and the console's too): before the game world's 7
