@@ -1118,10 +1118,9 @@ impl Memo {
     fn load(&self, site: &str, tag: u32, stats: &mut SiteStats) -> HashMap<u128, Vec<u8>> {
         let mut entries = HashMap::new();
         let Ok(dir) = std::fs::read_dir(&self.dir) else { return entries };
-        let prefix = format!("{site}.");
         let mut names: Vec<String> = dir
             .filter_map(|e| e.ok()?.file_name().into_string().ok())
-            .filter(|n| n.starts_with(&prefix) && n.ends_with(".seg"))
+            .filter(|n| segment_of(n, site))
             .collect();
         names.sort();
         for name in names {
@@ -1184,6 +1183,14 @@ impl Memo {
         }
         out
     }
+}
+
+/// Whether `name` is a segment of `site` ([`Memo::write`]'s `<site>.<stamp>.seg`): its stamp holds no dot, so another site whose
+/// name begins with this one's and a dot (`gap.clip.fast` of `gap.clip`) is not opened as this one's. The calls are plain
+/// `str` methods whose names no item of mapdata has (`mapdata-srchash` resolves a call by its name alone).
+fn segment_of(name: &str, site: &str) -> bool {
+    let stamp = name.strip_prefix(site).and_then(|after| after.strip_prefix('.')).and_then(|after| after.strip_suffix(".seg"));
+    matches!(stamp, Some(stamp) if stamp.chars().all(|c| c != '.'))
 }
 
 fn segment_bytes(site: &str, tag: u32, records: &[(u128, Vec<u8>)]) -> Vec<u8> {

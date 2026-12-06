@@ -45,6 +45,30 @@ fn a_segment_reads_back_and_a_damaged_one_is_left_out_whole() {
 }
 
 #[test]
+fn a_site_opens_its_own_segments_and_not_a_longer_named_site_s() {
+    assert!(segment_of("gap.clip.18ee91b448a2925c-257586.seg", "gap.clip"));
+    assert!(!segment_of("gap.clip.fast.18ee91b95c6a58b6-257586.seg", "gap.clip"));
+    assert!(segment_of("gap.clip.fast.18ee91b95c6a58b6-257586.seg", "gap.clip.fast"));
+    assert!(!segment_of("gap.clipped.1-2.seg", "gap.clip"));
+    assert!(!segment_of(".part-gap.clip.1-2.seg", "gap.clip"));
+    assert!(!segment_of("gap.clip.1-2.seg.tmp", "gap.clip"));
+
+    let dir = scratch("longer-site");
+    let memo = Memo::new(Mode::Use, dir.clone(), 42);
+    memo.write("s", 5, &[(1, vec![1])]).unwrap();
+    memo.write("s.fast", 5, &[(2, vec![2, 2])]).unwrap();
+    let mut stats = SiteStats::default();
+    let entries = memo.load("s", 5, &mut stats);
+    assert_eq!((entries.len(), stats.loaded, stats.segments_refused), (1, 1, 0));
+    assert_eq!(entries.get(&1), Some(&vec![1]));
+    let mut fast = SiteStats::default();
+    let entries = memo.load("s.fast", 5, &mut fast);
+    assert_eq!((entries.len(), fast.loaded, fast.segments_refused), (1, 1, 0));
+    assert_eq!(entries.get(&2), Some(&vec![2, 2]));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn stable_ids_name_each_floor_both_ways() {
     let grid = two_rooms().memo_unpacked();
     let ids = StableIds::of(&grid).expect("one floor a height in a cell");
