@@ -9,8 +9,8 @@
 #                   manifest makes later), the value types (#3110 at 81), every check of the build
 #   selftest        the exe patches' self-test (~2 min), as release.sh runs it: the re-kit tables it
 #                   reads (#3137 at 82), every byte change declared, every hook's ABI
-#   bot-map-keys    mapdata's digests against the last release's (#3136 at 82: a Cargo.lock entry
-#                   renamed every bot map's built files)
+#   bot-map-keys    the bot maps' builders against crates/mapdata/built-keys.tsv: a builder's source
+#                   that moved with no *_ALGO bump would ship under the old file names
 # Exit status: tools/check's (0 all passed, 1 one failed).
 here=$(dirname "$(readlink -f "$0")")
 exec "$here/../tools/check" build-content selftest bot-map-keys

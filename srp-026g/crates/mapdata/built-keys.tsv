@@ -1,8 +1,10 @@
 # The bot maps' builders as the built files' keys last recorded them: mapdata-srchash's SRC_GRID and
-# SRC_SIGHT beside every *_ALGO number of src/lib.rs. tools/check bot-map-keys fails when a digest moved
-# and no *_ALGO of its builder did. Written by: tools/checks/bot_map_keys.sh --record
+# SRC_SIGHT, and SRC_TACTICS (match-server's bots/tactics.rs and hazards.rs, comments left out), beside every
+# *_ALGO number of src/lib.rs and TACTICS_ALGO. tools/check bot-map-keys fails when a digest moved and no
+# *_ALGO of its builder did. Written by: tools/checks/bot_map_keys.sh --record
 SRC_GRID	c611540e8bf4be6d37743d44229141f9
 SRC_SIGHT	c55adfa0011e8d96c27df84fd7dbf3a4
+SRC_TACTICS	705a05bcce7415767bfaf62b40944ba6
 ALGO	GRID_ALGO	15
 ALGO	GAP_LINKS_ALGO	5
 ALGO	WALK_OFF_LIPS_ALGO	1
@@ -55,3 +57,4 @@ ALGO	CLIENT_BODY_ALGO	1
 ALGO	SIGHT_ALGO	3
 ALGO	MAP_GRID_KEY_ALGO	3
 ALGO	SHAPES_TIE_ORDER_ALGO	0x5388_0006
+ALGO	TACTICS_ALGO	5
