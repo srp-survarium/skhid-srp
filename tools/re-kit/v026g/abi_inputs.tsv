@@ -7621,3 +7621,9 @@ va	name	location	role	basis
 0x002d57f0	survarium::pvp_match_core::unload [descriptive]	entry ESP+4	the match (game_world::unload 0x1F8B59, the world's +4D4Ch)	observed
 0x00317040	survarium::player_respawn_rule_base::add_points_to_project [descriptive]	ECX	the rule's +108h part (its groups at ECX+80h)	observed
 0x00317040	survarium::player_respawn_rule_base::add_points_to_project [descriptive]	entry ESP+4	the project, then its config value (18h bytes)	observed
+0x00313ea0	survarium::gather_victory_items_rule::resolve_links	ECX	the rule's +108h part (its containers' array at ECX+28h, the rule's +130h)	observed
+0x00313ea0	survarium::gather_victory_items_rule::resolve_links	entry ESP+4	the project, then its config value (18h bytes)	observed
+0x002668a0	survarium::gather_victory_items_rule_core::release_containers [descriptive]	entry ESP+4	the containers' end (0x266776)	observed
+0x002668a0	survarium::gather_victory_items_rule_core::release_containers [descriptive]	entry ESP+8	their begin (0x266774)	observed
+0x001f9740	survarium::game_world::set_match	EAX	the game world (its match +4D4Ch replaced; the old one's reference given back, 0xE0210 at 0, with no pvp_match_core::unload)	observed
+0x001f9740	survarium::game_world::set_match	ECX	a holder of the new match (its count raised)	observed

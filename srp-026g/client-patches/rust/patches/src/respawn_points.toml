@@ -1,8 +1,0 @@
-# Patch 311: a match's respawn points leave its project with it
-# (respawn_points.rs; docs/notes/client_patch.md section 3.135).
-name = "respawn_points"
-patch = 311
-
-[[hook]]
-site = "match_core.unload"
-handler = "on_unload"

@@ -2884,3 +2884,7 @@ va	status	ref_021d	name
 0x002c6910	reviewed		survarium::player_respawn_rule_core::create [descriptive]
 0x002c6ba0	reviewed		survarium::player_respawn_rule_core::destroy [descriptive]
 0x00206450	reviewed		survarium::client_player_respawn_rule::create [descriptive]
+0x00313ea0	reviewed	0x001fbc14	survarium::gather_victory_items_rule::resolve_links
+0x003147a0	reviewed		survarium::vi_spawn_rule_core::vi_spawn_rule_core [descriptive]
+0x00206380	reviewed		survarium::vi_spawn_rule_cook::create_client_rule [descriptive]
+0x002668a0	reviewed		survarium::gather_victory_items_rule_core::release_containers [descriptive]

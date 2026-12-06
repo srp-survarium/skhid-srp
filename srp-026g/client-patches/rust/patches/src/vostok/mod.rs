@@ -42,7 +42,7 @@ pub mod desync;
 pub mod camera;
 pub mod carry_runtime;
 pub mod weapon_hide;
-pub mod respawn_points;
+pub mod match_objects;
 pub mod observer_turn;
 pub mod carry_ground;
 pub mod carry_flower;

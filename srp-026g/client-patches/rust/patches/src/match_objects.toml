@@ -1,0 +1,12 @@
+# Patch 311: what a match's rules put in its project leaves it with the match
+# (match_objects.rs; docs/notes/client_patch.md section 3.135).
+name = "match_objects"
+patch = 311
+
+[[hook]]
+site = "match_core.insert"
+handler = "on_insert"
+
+[[hook]]
+site = "match_core.unload"
+handler = "on_unload"
