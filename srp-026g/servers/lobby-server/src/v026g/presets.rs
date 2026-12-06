@@ -15,6 +15,7 @@
 use session::LockExt;
 use session::v026g::account::{PerkSlot, SlotPerk};
 use session::v026g::presets::{self, Applied, PresetError};
+use session::v026g::skill_builds::Ranks;
 use session::v026g::quests;
 use session::v026g::rules;
 use survarium::v026g::lobby::presets::{
@@ -129,7 +130,7 @@ impl Core<'_> {
             let uses = presets::uses(&account);
             let quick_keys: Vec<(u32, quick_order::Order)> =
                 account.kits.iter().map(|kit| (kit.id, kit.quick_order)).collect();
-            let builds: Vec<(Option<u16>, Vec<(u16, u8)>)> = account
+            let builds: Vec<(Option<u16>, Ranks)> = account
                 .skill_builds
                 .iter()
                 .map(|(build, ranks)| (account.skill_builds.icon(build), ranks.to_vec()))
