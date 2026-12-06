@@ -2049,12 +2049,12 @@ mod tests {
         held.add(gun_with("mosin_nagant", &[2054], none).unwrap());
         assert_eq!((held.bots, held.rate, held.chamber), (3, 1, 1));
         // A reload past a player's most (-15 % and +27 % speed): 0.5 of the base.
-        let absurd = Factors { reload_speed: 1.0, aim_time: 0.0, recoil: 0.0 };
+        let absurd = Factors { reload_speed: 1.0, ..none };
         let mut held = HeldMods::default();
         held.add(gun_with("ak_74u", &[], absurd).unwrap());
         assert_eq!((held.reload, held.out_of_range), (1, 1));
         // The most a player has is not past it.
-        let most = Factors { reload_speed: 0.27, aim_time: -0.20, recoil: 0.0 };
+        let most = Factors { reload_speed: 0.27, aim_time: -0.20, ..none };
         let mut held = HeldMods::default();
         held.add(gun_with("ak_74u", &[2044], most).unwrap());
         assert_eq!(held.out_of_range, 0);
