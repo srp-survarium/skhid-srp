@@ -683,9 +683,134 @@ pub(crate) fn body(lang: Lang, item: Option<u16>) -> String {
     )
 }
 
+/// How the lobby colours a bonus line's value (`docs/notes/max-bonus.md`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Tone {
+    /// A loss: red.
+    Loss,
+    /// Green.
+    Gain,
+    /// The best the property gets: gold.
+    Best,
+}
+
+impl Tone {
+    pub(crate) fn word(self) -> &'static str {
+        match self {
+            Self::Loss => "loss",
+            Self::Gain => "gain",
+            Self::Best => "best",
+        }
+    }
+}
+
+/// Values the card prints that are one.
+const SAME: f32 = 0.000_001;
+
+/// What a piece holds (ammo bags, item slots, pocket capacity, the artefact
+/// container): a size, gold only at the value that rolls.
+const HOLDING: [u32; 4] = [20, 10, 117, 9];
+
+/// By property, the values each kind that shows it rolls, weakest first, the
+/// kinds in their order: the lobby's `RollKinds`, made by the same rule
+/// (`survarium::v026g::modifications::lobby_rolls`): every kind of an item's
+/// mask that has modifications a roll gives.
+fn roll_kinds() -> &'static BTreeMap<u32, Vec<Vec<f32>>> {
+    static KINDS: OnceLock<BTreeMap<u32, Vec<Vec<f32>>>> = OnceLock::new();
+    KINDS.get_or_init(|| {
+        let taken = survarium::v026g::modifications::all_item_mods()
+            .iter()
+            .fold(0_u64, |taken, item| taken | item.modifications);
+        let mut by_property: BTreeMap<u32, Vec<Vec<f32>>> = BTreeMap::new();
+        for kind in (0..64_u8).filter(|kind| taken & 1 << kind != 0) {
+            let mut rows: Vec<&Modification> = Modifications::shared()
+                .modifications
+                .iter()
+                .filter(|row| row.kind == kind && row.rolls())
+                .collect();
+            let Some(first) = rows.first() else {
+                continue;
+            };
+            let property = first.shown.property;
+            rows.sort_by(|a, b| b.drop_weight.total_cmp(&a.drop_weight).then(a.id.cmp(&b.id)));
+            by_property
+                .entry(property)
+                .or_default()
+                .push(rows.iter().map(|row| row.shown.value).collect());
+        }
+        by_property
+    })
+}
+
+/// The lobby's tone of a bonus line of `property` at `value` on an item of
+/// `dict_id`: the site's reading of the movie's `ModificationRolls.styleOn`.
+/// Red for a loss; gold for a booster's bonus (all built in: the most it
+/// gives), for the strongest value its property rolls (what a piece holds:
+/// only the value that rolls), and, for a property that never rolls, for
+/// the most any modification of the game gives it; green otherwise.
+pub(crate) fn tone(dict_id: u16, property: &UiProperty, value: f32) -> Tone {
+    let gain = if property.more_is_better {
+        value > 0.0
+    } else {
+        value < 0.0
+    };
+    if !gain {
+        return Tone::Loss;
+    }
+    let booster = item_params::item_params(dict_id)
+        .is_some_and(|params| params.pocket_share == item_params::PocketShare::Whole);
+    if booster || is_best(property.id, value) {
+        Tone::Best
+    } else {
+        Tone::Gain
+    }
+}
+
+/// `ModificationRolls.isBest`.
+fn is_best(property: u32, value: f32) -> bool {
+    // The values of the kind that has this one, else the first kind's.
+    let rolls = roll_kinds().get(&property).and_then(|kinds| {
+        kinds
+            .iter()
+            .find(|values| values.iter().any(|rolled| (rolled - value).abs() < SAME))
+            .or(kinds.first())
+    });
+    let best = rolls.and_then(|values| values.last().copied());
+    match best {
+        Some(best) if HOLDING.contains(&property) => (value - best).abs() < SAME,
+        Some(best) => value * best > 0.0 && value.abs() >= best.abs() - SAME,
+        None if HOLDING.contains(&property) => false,
+        None => is_most(property, value),
+    }
+}
+
+/// `ModificationRolls.isMost`: no modification of the game gives the
+/// property more of the same sign, and one gives it some.
+fn is_most(property: u32, value: f32) -> bool {
+    let given: Vec<f32> = Modifications::shared()
+        .modifications
+        .iter()
+        .filter(|row| row.shown.property == property && row.shown.value * value > 0.0)
+        .map(|row| row.shown.value)
+        .collect();
+    !given.is_empty() && given.iter().all(|given| given.abs() <= value.abs() + SAME)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_strongest_roll_is_gold_and_a_weaker_one_green() {
+        let ak = dict_id("ak_74m");
+        let damage = kind_shown_as(1).property;
+        let values = &roll_kinds()[&damage.id][0];
+        let (weakest, strongest) = (values[0], *values.last().unwrap());
+        assert!(weakest.abs() < strongest.abs());
+        assert_eq!(tone(ak, damage, strongest), Tone::Best);
+        assert_eq!(tone(ak, damage, weakest), Tone::Gain);
+        assert_eq!(tone(ak, damage, -strongest), Tone::Loss);
+    }
 
     /// The kind the lobby prints as property `id`.
     fn kind_shown_as(id: u32) -> &'static Kind {

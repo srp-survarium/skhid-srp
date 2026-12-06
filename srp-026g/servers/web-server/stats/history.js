@@ -1,8 +1,8 @@
 // The stats page (servers/web-server/src/history.rs): public matches from the
 // match history's JSON (/api/history/..., docs/notes/match_history.md), asked
 // for as the page is viewed. The address says what it shows: ?id=<account>
-// (a player: its matches, or with ?tab=weapons its weapons, ?tab=skills its
-// skills; every link to a player is by the id, as a name can change;
+// (a player: its matches, or with ?tab=weapons its weapons, ?tab=equipment its
+// kits, ?tab=skills its skills; every link to a player is by the id, as a name can change;
 // ?player=<name>, the search's, finds one and becomes its id's address),
 // ?match=<number>, ?clan=<tag>, else the leaderboards (?board=, ?by=).
 // Each view is drawn once empty, in its final shape, then with its data, so
@@ -286,6 +286,62 @@
     load();
     return box;
   }
+  // A player's kits (player/kits): what the game's "Information about the player" window
+  // shows of anyone, a kit at a time (its buttons, «name» and level, as the game's tabs). An
+  // item: its picture and name (a name its owner gave it over the game's), level, modules and
+  // bonuses in the lobby card's colours (gold the best, green, red a loss); ammunition and
+  // pocket items with their counts.
+  function kitList(id) {
+    const box = el('div', {className: 'stats-kits'});
+    const glyph = url => url ? el('span', {className: 'glyph', ariaHidden: 'true', style: `--icon:url('${url}')`}) : null;
+    const picture = (item, size) => item.icon
+      ? el('img', {className: `kit-picture kit-picture-${size}`, src: item.icon, alt: '', loading: 'lazy'})
+      : el('span', {className: `kit-picture kit-picture-${size}`});
+    const named = item => {
+      const href = item.wiki ? wiki(item.wiki, item.wiki === 'weapons' ? 'wpn_' : '')(item) : null;
+      const title = item.custom_name ?? name(item.name);
+      return [el('strong', {}, href ? el('a', {href}, title) : title),
+        item.custom_name ? el('small', {className: 'stats-under'}, name(item.name)) : null];
+    };
+    const counted = row => el('li', {}, picture(row.item, 'small'),
+      el('span', {className: 'kit-count-name'}, row.item.custom_name ?? name(row.item.name)), el('b', {}, `×${n(row.count)}`));
+    const bonuses = item => item.bonuses.length ? el('ul', {className: 'kit-bonuses'}, item.bonuses.map(bonus =>
+      el('li', {className: `tone-${bonus.tone}`}, glyph(bonus.icon), el('span', {}, bonus.name), el('b', {}, bonus.value)))) : null;
+    const modules = item => item.modules.length ? el('ul', {className: 'kit-modules'}, item.modules.map(module =>
+      el('li', {}, module.icon ? el('img', {src: module.icon, alt: '', loading: 'lazy'}) : el('span', {className: 'kit-module-none'}),
+        el('span', {}, el('span', {className: 'stats-under'}, module.label), module.name)))) : null;
+    const card = (item, label, more, count = null) => el('article', {className: 'kit-item'},
+      el('div', {className: 'kit-item-head'}, picture(item, 'big'), el('div', {className: 'kit-item-name'},
+        label ? el('span', {className: 'stats-under'}, label) : null, ...named(item),
+        count === null ? null : el('b', {}, `×${n(count)}`),
+        item.level === null ? null : el('span', {className: 'stats-under'}, `${TEXT.level} ${n(item.level)}`))),
+      modules(item), bonuses(item), more);
+    const section = (title, children, className = 'kit-items') => children.length
+      ? [el('h3', {className: 'kit-heading'}, title), el('div', {className}, children)] : [];
+    function draw(kits, chosen) {
+      const buttons = el('div', {className: 'slot-filter', role: 'group'}, kits.map((kit, index) => {
+        const button = el('button', {type: 'button', ariaPressed: String(index === chosen)},
+          kit.name ? `«${kit.name}»` : `${TEXT.kit} ${index + 1}`, el('small', {}, ` · ${TEXT.level} ${n(kit.level)}`));
+        button.addEventListener('click', () => draw(kits, index));
+        return button;
+      }));
+      const kit = kits[chosen];
+      const parts = [
+        ...section(TEXT.weapons, kit.weapons.map(weapon => card(weapon.item, null,
+          weapon.ammo.length ? el('ul', {className: 'kit-counts'}, weapon.ammo.map(counted)) : null))),
+        ...section(TEXT.armour, kit.armour.map(piece => card(piece.item, piece.label))),
+        ...section(TEXT.pockets, kit.pockets.map(row => card(row.item, null, null, row.count))),
+        ...section(TEXT.ammo, [el('ul', {className: 'kit-counts kit-item'}, kit.ammo.map(counted))].filter(() => kit.ammo.length)),
+      ];
+      box.replaceChildren(buttons, ...(parts.length ? parts : [notice(TEXT.emptyKit)]));
+    }
+    if (id === null) return box;
+    api('player/kits', {id}).then(data => {
+      if (!data || !data.kits.length) return box.replaceChildren(notice(TEXT.emptyKit));
+      draw(data.kits, 0);
+    }, error => box.replaceChildren(notice(String(error))));
+    return box;
+  }
   const matchLink = row => link({match: row.id}, `${row.id}`);
   // A map's name, leading to it in the wiki's Maps page in the match's mode;
   // plain for a map the game data no longer has.
@@ -429,10 +485,10 @@
       [TEXT.score, row => n(row.score), '', 'score'], [TEXT.kills, row => n(row.kills), '', 'kills'], [TEXT.deaths, row => n(row.deaths), '', 'deaths'],
       [TEXT.kd, row => kd(row.kd), '', 'kd'], [TEXT.accuracy, aim, '', 'accuracy'], [TEXT.assists, row => n(row.assists), '', 'assists'],
       [TEXT.headshotRate, headshotRate, '', 'headshot_rate'], [TEXT.rating, row => n(row.rating), '', 'rating']];
-    // Its matches, its weapons or its skills, as ?tab= says; empty until
+    // Its matches, its weapons, its kits or its skills, as ?tab= says; empty until
     // the player's card is here.
     const trees = document.getElementById('stats-skills');
-    const TABS = [['matches', TEXT.matches], ['weapons', TEXT.weapons], ...(trees ? [['skills', TEXT.skills]] : [])];
+    const TABS = [['matches', TEXT.matches], ['weapons', TEXT.weapons], ['equipment', TEXT.equipment], ...(trees ? [['skills', TEXT.skills]] : [])];
     let tab = TABS.some(([value]) => value === asked('tab')) ? asked('tab') : 'matches', id = null, card = null;
     const tabs = el('div', {className: 'slot-filter stats-tabs', role: 'group'});
     const body = el('div');
@@ -468,7 +524,7 @@
       body.hidden = tab === 'skills';
       skills.hidden = !body.hidden;
       if (tab === 'skills') return drawSkills();
-      body.replaceChildren(tab === 'weapons' ? weaponList(id) : matchList(id, columns));
+      body.replaceChildren(tab === 'weapons' ? weaponList(id) : tab === 'equipment' ? kitList(id) : matchList(id, columns));
     }
     for (const [value, label] of TABS) {
       const button = el('button', {type: 'button'}, label);
