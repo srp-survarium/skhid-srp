@@ -22,6 +22,7 @@ use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::loadouts::POCKET_SLOTS;
 use survarium::v026g::lobby::requests::{INVENTORY_SLOT, Relocation};
 use survarium::v026g::lobby::rooms::PRESET_COUNT;
+use survarium::v026g::skills::{BuildId, SkillsTree};
 
 use super::account::{Account, KIT_SLOTS, KITS, KitPerks};
 use super::matchmaking;
@@ -200,13 +201,21 @@ fn owned(account: &Account, saved: &PresetSlot) -> Option<u32> {
 /// leaves its slot empty; a stack gets the units saved, at most those owned;
 /// a type a pocket of the kit already holds stays out of a second one; an
 /// item that no longer fits its slot (the game's data changed since) stays
-/// out, as the repair at load takes it off a kit. Each kit takes the
+/// out, as the repair at load takes it off a kit. The preset's skill build
+/// (`skill-loadouts.md`) is the one in effect first, so the kits are filled
+/// by its layout. Each kit takes the
 /// preset's name (none: the client's own). Nothing is bought, made
 /// or taken: the inventory and the money stay as they are. The kit played
 /// is then one that can play ([`play_a_playable_kit`]).
-fn put_on(account: &mut Account, preset: &Preset, now: u64) -> Result<Applied, PresetError> {
+fn put_on(
+    account: &mut Account,
+    number: u8,
+    preset: &Preset,
+    now: u64,
+) -> Result<Applied, PresetError> {
     let dictionary = Dictionary::shared();
     let mut changed = account.clone();
+    changed.active_preset = number;
     let mut empty = 0;
     for (kit_index, saved) in preset.kits.iter().enumerate().take(changed.kits.len()) {
         let mut moves = Vec::new();
@@ -300,12 +309,20 @@ pub fn choose(account: &mut Account, number: u8, now: u64) -> Result<Applied, Pr
     let left = usize::from(account.active_preset - 1);
     let mut changed = account.clone();
     let chosen = account.presets[index].clone().unwrap_or(Preset::EMPTY);
-    let applied = put_on(&mut changed, &chosen, now)?;
+    let applied = put_on(&mut changed, number, &chosen, now)?;
     changed.presets[left] = snapshot(account);
     changed.presets[index] = None;
     changed.active_preset = number;
     *account = changed;
     Ok(applied)
+}
+
+/// The active loadout carries skill build `build` from now on (the skills window's build tabs,
+/// `skill-loadouts.md`): its kits are held to the new build ([`Account::choose_build`]). Whether
+/// it changed. The lobby refuses it during a match, as [`choose`].
+pub fn choose_skill_build(account: &mut Account, build: BuildId) -> bool {
+    settle(account);
+    account.choose_build(build, SkillsTree::shared())
 }
 
 /// Preset `number`'s gear level, the measure of a room's max level
@@ -320,7 +337,7 @@ pub fn level(account: &Account, number: u8, now: u64) -> Option<u8> {
         account
     } else {
         copy = account.clone();
-        put_on(&mut copy, &preset, now).ok()?;
+        put_on(&mut copy, number, &preset, now).ok()?;
         &copy
     };
     kits.kits

@@ -163,12 +163,9 @@ fn level_start(level: u8) -> u32 {
     }
 }
 
+/// The most points any skill build spends (`skill-loadouts.md`): each is spent from the level.
 fn spent_skill_points(account: &Account) -> u32 {
-    account
-        .skills
-        .iter()
-        .map(|&(_, points)| u32::from(points))
-        .sum()
+    account.skill_builds.most_spent()
 }
 
 impl Web {

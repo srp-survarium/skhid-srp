@@ -24,6 +24,7 @@ applies it, and adding equipment to it saves things". Code: `session::v026g::pre
     (`persist/presets.rs`, `NAMES_MIGRATION`) gave every saved preset the kits' names as they
     were then, so nothing players saw changed at that release (the owner's choice); an empty
     preset stays unnamed.
+- **Each preset carries a skill build** (since 2026-12-06, `skill-loadouts.md`): one of the account's five, build 1 until it picks another in the skills window; choosing a preset puts its build in effect before its kits are put on.
 - **The active preset is the kits.** It is kept nowhere else, so every change of a kit (a move,
   the ammo window, a purchase dropped onto a slot, a sale or craft that takes an item, a match's
   ammo, a repair of the kits at load) is the active preset's, with nothing to save and no path

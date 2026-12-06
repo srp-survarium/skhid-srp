@@ -20,7 +20,7 @@ use session::v026g::rules;
 use survarium::v026g::lobby::presets::{
     self as wire, PresetDone, PresetList, PresetRequest, PresetRow,
 };
-use survarium::v026g::skills::SkillsTree;
+use survarium::v026g::skills::{BuildId, SkillsTree};
 
 use super::core::{Core, Who};
 
@@ -46,13 +46,18 @@ impl Core<'_> {
                 true => (PresetDone::QuickKeysSet, kit + 1),
                 false => (PresetDone::QuickKeysRefused, kit + 1),
             },
+            PresetRequest::SkillBuild { build } => match self.skill_build(who, build) {
+                true => (PresetDone::SkillBuildSet, build.number()),
+                false => (PresetDone::SkillBuildRefused, build.number()),
+            },
         };
         self.send_presets(who, done, preset);
     }
 
     /// Preset `preset` the asker's active one (`presets::choose`), not while
     /// it is in a match or on its way to one. Done: the client gets the
-    /// inventory and the account, and squad mates the kits.
+    /// inventory and the account, the skills (the loadout's build,
+    /// `skill-loadouts.md`), and squad mates the kits.
     pub(super) fn preset_choose(&mut self, who: &Who, preset: u8) -> Result<Applied, PresetError> {
         let free = self
             .player(who.addr)
@@ -70,6 +75,7 @@ impl Core<'_> {
                     applied.empty
                 );
                 self.push_account(who);
+                self.send_skills(who);
                 self.squads_dirty = true;
             }
             Err(error) => log::info!("{}: choose preset {preset}: refused ({error})", who.name),
@@ -96,7 +102,7 @@ impl Core<'_> {
     pub(super) fn send_presets(&mut self, who: &Who, done: PresetDone, preset: u8) {
         let minutes = self.store.minutes_to_maintenance();
         let blocks = self.entry_blocks(who);
-        let (rows, active, uses, perks, quick_keys) = {
+        let (rows, active, uses, perks, quick_keys, builds) = {
             let account = who.account.locked();
             let levels = presets::levels(&account, quests::now());
             let rows: Vec<PresetRow> = (1..=presets::PRESETS as u8)
@@ -104,6 +110,7 @@ impl Core<'_> {
                 .map(|(number, level)| PresetRow {
                     saved: presets::preset(&account, number).is_ok_and(|saved| saved.is_some()),
                     level,
+                    build: account.skill_builds.pick(number),
                 })
                 .collect();
             let held = SlotPerk::ALL.map(|perk| account.has_perk(perk));
@@ -118,8 +125,11 @@ impl Core<'_> {
             let uses = presets::uses(&account);
             let quick_keys: Vec<(u32, quick_order::Order)> =
                 account.kits.iter().map(|kit| (kit.id, kit.quick_order)).collect();
-            (rows, account.active_preset, uses, perks, quick_keys)
+            let builds: Vec<Vec<(u16, u8)>> =
+                account.skill_builds.iter().map(|(_, ranks)| ranks.to_vec()).collect();
+            (rows, account.active_preset, uses, perks, quick_keys, builds)
         };
+        let builds: Vec<&[(u16, u8)]> = builds.iter().map(Vec::as_slice).collect();
         let list = PresetList {
             done,
             preset,
@@ -129,9 +139,39 @@ impl Core<'_> {
             rows: &rows,
             perks: &perks,
             quick_keys: &quick_keys,
+            builds: &builds,
             uses: &uses,
         };
         self.send_made(who.addr, wire::preset_list(&list));
+    }
+
+    /// The asker's active loadout carries skill build `build` (`presets::choose_skill_build`,
+    /// `skill-loadouts.md`), not while it is in a match or on its way to one, as a preset choice
+    /// (a match has the kits as they went). Changed: the client gets the inventory and the account
+    /// (the kits' modifier blocks) and the skills (`8C`, the skills window's tree), and squad
+    /// mates the kits.
+    fn skill_build(&mut self, who: &Who, build: BuildId) -> bool {
+        let free = self
+            .player(who.addr)
+            .is_some_and(|player| player.in_match.is_none() && player.connect.is_none());
+        if !free {
+            log::info!("{}: skill build {}: refused, busy", who.name, build.number());
+            return false;
+        }
+        let changed = presets::choose_skill_build(&mut who.account.locked(), build);
+        if changed {
+            log::info!("{}: skill build {} for the active loadout", who.name, build.number());
+            self.push_account(who);
+            self.send_skills(who);
+            self.squads_dirty = true;
+        }
+        true
+    }
+
+    /// The skills in effect (`8C`): the exe gives them to the skills window.
+    fn send_skills(&mut self, who: &Who) {
+        let skills = session::v026g::wire::level_and_skills(&who.account.locked());
+        self.send_made(who.addr, skills);
     }
 
     /// The asker's kit at `kit` gets the quick keys `order` (`Account::set_quick_order`), not
