@@ -90,7 +90,11 @@ player), cooldowns and artefact caps keep their rules: the build does not change
   (prediction, `lobby-prediction.md`), asks the server (`3B` at `SKILL_BUILD_BASE + build`), and the
   answer settles it; a refusal draws the build in effect again. Unconfirmed points of the build
   left are dropped (Cancel's work) before the switch. An icon pick is shown at once too.
-- The Character panel's loadout list shows each loadout's build ("Lvl. 15 · Build 2").
+- The Character panel's loadout list shows each loadout's build ("Lvl. 15 · Build 2") and, in a
+  column of its own at the row's right end, the icon its build tab shows (`SkillBuilds.buildIcon`, the
+  one drawing for both; 28 px in the 36 px row; none for a build with no ranks, whose tab shows its
+  number, already in the text). The active loadout's row follows the skills window at once: a build
+  tab clicked or an icon picked shows there before srp answers (`SkillBuilds.shown`, `icon`).
 - Wire (`lobby.md` §2.16.4): each preset row gets a fourth field, its build; a row a build,
   `S;<build>;<icon>;<skill>.<points>,...` (`icon` 0: none picked; several rows for a long one, in
   order), after `Q;` and before `U;`; the header's `<done>` 7 build chosen, 8 refused, 9 icon kept,
@@ -112,4 +116,4 @@ player), cooldowns and artefact caps keep their rules: the build does not change
    2026-12-06), its number beside it; no text names (the lobby has no text request without an exe
    patch).
 4. **Where to pick?** Implemented: the skills window's build tabs (for the active loadout); the
-   loadout list only shows each loadout's build.
+   loadout list only shows each loadout's build (its number and its tab's icon).

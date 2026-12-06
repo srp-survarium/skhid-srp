@@ -323,13 +323,19 @@ package survarium.player
       // lobby's lists: the game's dropdown backdrop (near black, a faint
       // frame), a line between rows, the active row as the rooms list's
       // selected room (gold-tinted, a gold bar at its left), the name left
-      // and the level or state right. Hover and press lighten a row, and the
-      // title, alike.
+      // and the level or state right, then the icon of its skill build at
+      // ROW_ICON px in a column of its own (the skills window's build tab's,
+      // SkillBuilds.buildIcon; empty for a build with no ranks). Hover and
+      // press lighten a row, and the title, alike.
       private static const ROW_H:Number = 36;
       
       private static const ROW_SIZE:int = 19;
       
       private static const ROW_PAD:Number = 16;
+      
+      private static const ROW_ICON:Number = 28;
+      
+      private static const ROW_ICON_GAP:Number = 8;
       
       private static const HOVER_ALPHA:Number = 0.06;
       
@@ -1675,7 +1681,14 @@ package survarium.player
          {
             return "";
          }
-         return detail + " · " + LocalizationData.getName("st_srp_skill_build") + " " + (int(this._presets[i].build) + 1);
+         return detail + " · " + LocalizationData.getName("st_srp_skill_build") + " " + (this.presetBuild(i) + 1);
+      }
+
+      // The loadout's skill build; the active loadout's as the skills window shows it (a build tab
+      // clicked shows at once, SkillBuilds.shown).
+      private function presetBuild(i:int) : int
+      {
+         return i == this._presetAt && SkillBuilds.known ? SkillBuilds.shown() : int(this._presets[i].build);
       }
 
       // The level, or why there is none ("": not known yet).
@@ -1854,6 +1867,10 @@ package survarium.player
             row.mouseChildren = false;
             row.addChild(this.rowText());
             row.addChild(this.rowText());
+            var cell:Sprite = new Sprite();
+            cell.x = TITLE_W - 2 - ROW_PAD - ROW_ICON / 2;
+            cell.y = ROW_H / 2;
+            row.addChild(cell);
             row.addEventListener(MouseEvent.ROLL_OVER,this.onPresetRowOver);
             row.addEventListener(MouseEvent.ROLL_OUT,this.onPresetRowOut);
             row.addEventListener(MouseEvent.MOUSE_DOWN,this.onPresetRowDown);
@@ -1904,7 +1921,18 @@ package survarium.player
             detailField.text = this.presetDetail(i);
             detailField.textColor = active ? RoomsLook.LIGHT : RoomsLook.GREY;
             detailField.width = detailField.textWidth + 8;
-            detailField.x = TITLE_W - 2 - ROW_PAD - detailField.textWidth - 4;
+            detailField.x = TITLE_W - 2 - ROW_PAD - ROW_ICON - ROW_ICON_GAP - detailField.textWidth - 4;
+            var cell:Sprite = row.getChildAt(2) as Sprite;
+            while(cell.numChildren > 0)
+            {
+               cell.removeChildAt(0);
+            }
+            var icon:DisplayObject = this._presets[i].known ? SkillBuilds.buildIcon(this.presetBuild(i),ROW_ICON) : null;
+            if(icon != null)
+            {
+               icon.alpha = active ? 1 : 0.7;
+               cell.addChild(icon);
+            }
             this.drawPresetRow(i);
             i++;
          }

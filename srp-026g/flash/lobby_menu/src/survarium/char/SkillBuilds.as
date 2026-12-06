@@ -1,5 +1,10 @@
 package survarium.char
 {
+   import flash.display.DisplayObject;
+   import flash.display.MovieClip;
+   import flash.display.Sprite;
+   import flash.geom.Rectangle;
+   import flash.utils.getDefinitionByName;
    import flash.utils.getTimer;
 
    // The account's skill builds (skill-loadouts.md): each build's ranks and the active loadout's
@@ -37,6 +42,10 @@ package survarium.char
 
       // An icon picked and not answered: {build, skill, at}; null for none.
       private static var _iconAsked:Object = null;
+
+      // The tree's skills by id, as the exe gives them (CharWindow.fillSkillsProperties): their
+      // rows and the stock trees' icon frames.
+      private static var _skills:Object = {};
 
       // The skills window: called with true when it must draw the shown build's ranks itself (a
       // refusal, a lost answer), with false when its tabs alone change (the exe's skills follow).
@@ -95,6 +104,77 @@ package survarium.char
          {
             askIcon(build,skill);
          }
+      }
+
+      public static function recordSkill(prop:Object) : void
+      {
+         _skills[int(prop.id)] = prop;
+      }
+
+      // The skill whose icon names `build`: the player's pick, else its most-ranked skill (of two
+      // alike the deeper row's, then the lower id); 0: none (no ranks).
+      public static function iconSkill(build:int) : int
+      {
+         var picked:int = icon(build);
+         if(picked > 0)
+         {
+            return picked;
+         }
+         var best:int = 0;
+         var bestPoints:int = 0;
+         var bestRow:int = 0;
+         var held:Object = ranks(build);
+         for(var id:String in held)
+         {
+            var points:int = int(held[id]);
+            var prop:Object = _skills[int(id)];
+            var row:int = prop != null ? int(prop.row) : 0;
+            if(points > bestPoints || points == bestPoints && (row > bestRow || row == bestRow && int(id) < best))
+            {
+               best = int(id);
+               bestPoints = points;
+               bestRow = row;
+            }
+         }
+         return best;
+      }
+
+      // The icon that names `build` at `size` (the skills window's build tabs, the loadout list),
+      // centred on its origin; null for a build with no ranks and no pick.
+      public static function buildIcon(build:int, size:Number) : DisplayObject
+      {
+         var skill:int = iconSkill(build);
+         return skill > 0 ? skillIcon(skill,size) : null;
+      }
+
+      // A skill's icon at `size`, centred on its origin: our trees' own (SkillIcon069), else the
+      // stock trees' symbol at the skill's frames, as the tree's renderers draw them; null for a
+      // skill the exe has not given.
+      public static function skillIcon(skill:int, size:Number) : DisplayObject
+      {
+         var icon069:SkillIcon069 = new SkillIcon069();
+         if(icon069.show(skill))
+         {
+            icon069.scaleX = icon069.scaleY = size / 34;
+            return icon069;
+         }
+         var prop:Object = _skills[skill];
+         if(prop == null)
+         {
+            return null;
+         }
+         var Perk:Class = getDefinitionByName("PerkIconContainer") as Class;
+         var perk:MovieClip = new Perk() as MovieClip;
+         perk.gotoAndStop(int(prop.branch) + 1);
+         perk.icons.gotoAndStop(int(prop.icon) + 1);
+         var box:Rectangle = perk.getBounds(perk);
+         var scale:Number = size / Math.max(box.width,box.height);
+         perk.scaleX = perk.scaleY = scale;
+         perk.x = -(box.x + box.width / 2) * scale;
+         perk.y = -(box.y + box.height / 2) * scale;
+         var holder:Sprite = new Sprite();
+         holder.addChild(perk);
+         return holder;
       }
 
       public static function spent(build:int) : int

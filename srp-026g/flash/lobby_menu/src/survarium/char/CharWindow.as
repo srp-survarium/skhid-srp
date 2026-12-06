@@ -354,64 +354,6 @@ package survarium.char
          return field;
       }
 
-      // A skill's icon at `size`, centred on its origin: our trees' own (SkillIcon069), else the
-      // stock trees' symbol at the skill's frames, as the tree's renderers draw them; null for a
-      // skill the window does not know.
-      private function skillIcon(skill:int, size:Number) : DisplayObject
-      {
-         var icon069:SkillIcon069 = new SkillIcon069();
-         if(icon069.show(skill))
-         {
-            icon069.scaleX = icon069.scaleY = size / 34;
-            return icon069;
-         }
-         var prop:Object = this._skillsPropDict[skill];
-         if(prop == null)
-         {
-            return null;
-         }
-         var Perk:Class = getDefinitionByName("PerkIconContainer") as Class;
-         var perk:MovieClip = new Perk() as MovieClip;
-         perk.gotoAndStop(int(prop.branch) + 1);
-         perk.icons.gotoAndStop(int(prop.icon) + 1);
-         var box:Rectangle = perk.getBounds(perk);
-         var scale:Number = size / Math.max(box.width,box.height);
-         perk.scaleX = perk.scaleY = scale;
-         perk.x = -(box.x + box.width / 2) * scale;
-         perk.y = -(box.y + box.height / 2) * scale;
-         var holder:Sprite = new Sprite();
-         holder.addChild(perk);
-         return holder;
-      }
-
-      // The skill whose icon names `build`: the player's pick, else its most-ranked skill (of two
-      // alike the deeper row's, then the lower id); 0: none (no ranks).
-      private function buildIcon(build:int) : int
-      {
-         var picked:int = SkillBuilds.icon(build);
-         if(picked > 0)
-         {
-            return picked;
-         }
-         var best:int = 0;
-         var bestPoints:int = 0;
-         var bestRow:int = 0;
-         var held:Object = SkillBuilds.ranks(build);
-         for(var id:String in held)
-         {
-            var points:int = int(held[id]);
-            var prop:Object = this._skillsPropDict[int(id)];
-            var row:int = prop != null ? int(prop.row) : 0;
-            if(points > bestPoints || points == bestPoints && (row > bestRow || row == bestRow && int(id) < best))
-            {
-               best = int(id);
-               bestPoints = points;
-               bestRow = row;
-            }
-         }
-         return best;
-      }
-
       // The buttons as the builds now are: each one's icon and number, the shown one selected with
       // the branch tabs' glow, the tips.
       private function drawBuildTabs() : void
@@ -439,8 +381,7 @@ package survarium.char
                face.removeChildAt(0);
             }
             var lit:Boolean = button.selected;
-            var skill:int = this.buildIcon(i);
-            var icon:DisplayObject = skill > 0 ? this.skillIcon(skill,BUILD_ICON) : null;
+            var icon:DisplayObject = SkillBuilds.buildIcon(i,BUILD_ICON);
             var number:TextField;
             if(icon != null)
             {
@@ -538,7 +479,7 @@ package survarium.char
                   c = 0;
                   used++;
                }
-               var icon:DisplayObject = this.skillIcon(skill,BUILD_ICON - 6);
+               var icon:DisplayObject = SkillBuilds.skillIcon(skill,BUILD_ICON - 6);
                if(icon == null)
                {
                   continue;
@@ -1047,6 +988,7 @@ package survarium.char
             Util.logObject(skillData);
             this._skillsPropDict[skillData.id] = skillData;
             SkillNames.record(skillData.id,skillData.name);
+            SkillBuilds.recordSkill(skillData);
             branchEnabled[skillData.branch] = true;
             this._skillsArray[i] = {
                id:skillData.id,

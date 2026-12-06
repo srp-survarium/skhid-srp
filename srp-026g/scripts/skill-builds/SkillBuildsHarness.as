@@ -40,8 +40,112 @@ package {
     win.openPicker(1);
     check(win.pickerView!=null && win.pickerView.stage!=null,"the picker open");
     trace("SKILLBUILDS shot picker");
-    later(2500,finish);
+    later(2500,function():void {
+     win.closePicker();
+     stage_="the loadout list";
+     makeProfile();
+     // The panel lays itself out over a few frames (its init makes the title), then the list.
+     later(1000,function():void {
+      loadouts();
+      trace("SKILLBUILDS shot loadouts");
+      later(2500,finish);
+     });
+    });
    });
+  }
+  private var profile:Object;
+  private var layer:Sprite;
+  // The Character panel (SrvLocalPlayerProfile), beside the skills window, as the lobby places it.
+  private function makeProfile():void {
+   profile=new (domain.getDefinition("SrvLocalPlayerProfile") as Class)();
+   profile.setAmmoShare(domain.getDefinition("survarium.ammo.AmmoShareLite").getInstance());
+   var scale:Number=win.scaleX;
+   profile.scaleX=profile.scaleY=scale;profile.x=Math.round(680*scale);profile.y=Math.round(90*scale);
+   addChild(DisplayObject(profile));
+   addChild(layer);
+  }
+  // The loadout list (its title opens it): each row's build named by the build tab's icon, in a
+  // column of its own right of the level and the build's number; prediction: a build tab clicked
+  // and an icon picked show in the active loadout's row at once.
+  private function loadouts():void {
+   var Profile:Object=domain.getDefinition("survarium.player.LocalPlayerProfile");
+   var Builds:Object=domain.getDefinition("survarium.char.SkillBuilds");
+   var Transient:Object=domain.getDefinition("survarium.controls.Transient");
+   var Icon069:Class=domain.getDefinition("survarium.char.SkillIcon069") as Class;
+   // The kit tabs' word for the level is the exe's own dictionary's (not in the movies' texts).
+   var words:Object={};
+   for(var k:String in HarnessText.DATA["english"]) words[k]=HarnessText.DATA["english"][k];
+   words["clan_players_level_label"]="Lvl.";
+   domain.getDefinition("survarium.data.LocalizationData").setData(words);
+   var scale:Number=win.scaleX;
+   profile.x=Math.round(680*scale);profile.y=Math.round(90*scale);
+   var first:int=2090000000;
+   // Loadout 2 active; loadouts 1..4 carry builds 1..4, loadout 5 (not saved) build 5 (no ranks).
+   var rows:Array=[{place:first,nickname:"P2;L;0;0;2;0;-1"}];
+   var presets:Array=["1;1;12;1","2;1;15;2","3;1;9;3","4;1;14;4","5;0;0;5"];
+   for(var n:int=0;n<5;n++) rows.push({place:first+n+1,nickname:presets[n]});
+   for each(var s:String in ["S;1;0;101.5,102.1","S;2;521;201.3","S;3;312;301.1,312.1","S;4;0;303.2,201.1","S;5;0;"]) rows.push({place:first+6,nickname:s});
+   check(Profile.presetsTake(rows),"the presets taken");
+   function open():Sprite {
+    Transient.closeAll();
+    var at:Point=DisplayObject(profile).localToGlobal(new Point(40,15));
+    var local:Point=DisplayObject(profile).globalToLocal(at);
+    profile.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_DOWN,true,false,local.x,local.y));
+    return Transient.top() as Sprite;
+   }
+   function row(list:Sprite,i:int):Sprite {return list.getChildByName(String(i)) as Sprite;}
+   function cell(list:Sprite,i:int):Sprite {return row(list,i).getChildAt(2) as Sprite;}
+   function detail(list:Sprite,i:int):String {return TextField(row(list,i).getChildAt(1)).text;}
+   function bitmapOf(o:Object):Object {return o is DisplayObjectContainer && o.numChildren>0 && o.getChildAt(0) is Bitmap ? Bitmap(o.getChildAt(0)).bitmapData : null;}
+   function same069(list:Sprite,i:int,skill:int):Boolean {
+    var c:Sprite=cell(list,i);
+    var fresh:Object=new Icon069();fresh.show(skill);
+    return c.numChildren==1 && bitmapOf(c.getChildAt(0))!=null && bitmapOf(c.getChildAt(0))==bitmapOf(fresh);
+   }
+   var list:Sprite=open();
+   check(list!=null,"the title opens the list");
+   if(list==null) return;
+   var x0:Number=cell(list,0).x;
+   for(var i:int=0;i<5;i++) {
+    var r:Sprite=row(list,i);
+    var c:Sprite=cell(list,i);
+    check(c.x==x0,"row "+(i+1)+"'s icon in the column: "+c.x+" "+x0);
+    check(c.numChildren==(i<4 ? 1 : 0),"row "+(i+1)+": "+(i<4 ? "its build's icon" : "no icon (a build with no ranks)")+": "+c.numChildren);
+    var field:TextField=TextField(r.getChildAt(1));
+    if(c.numChildren==1) {
+     var b:Rectangle=c.getBounds(r);
+     check(field.x+2+field.textWidth+4<=b.left,"row "+(i+1)+": the text left of the icon: "+(field.x+2+field.textWidth)+" "+b.left);
+     check(b.top>=0 && b.bottom<=r.height+0.5 && b.right<=r.width,"row "+(i+1)+": the icon within the row: "+b);
+     check(Math.abs((b.top+b.bottom)/2-r.height/2)<=1.5,"row "+(i+1)+": the icon centred in the row: "+b);
+    }
+    trace("SKILLBUILDS loadout "+(i+1)+" "+TextField(r.getChildAt(0)).text+" | "+field.text+" | icon "+c.numChildren);
+   }
+   check(detail(list,1).indexOf("Build 2")>=0,"loadout 2 names build 2: "+detail(list,1));
+   check(same069(list,1,521),"loadout 2: build 2's picked icon (521), as its tab");
+   check(same069(list,2,312),"loadout 3: build 3's picked icon (312), as its tab");
+   check(same069(list,3,303),"loadout 4: build 4's most-ranked skill's icon (303), as its tab");
+   // Prediction: build 3 chosen in the skills window (its tab), then build 3 named by another icon.
+   Builds.choose(2);
+   list=open();
+   check(list!=null && detail(list,1).indexOf("Build 3")>=0 && same069(list,1,312),"loadout 2 shows build 3 at its tab's click: "+(list ? detail(list,1) : ""));
+   Builds.pickIcon(2,314);
+   list=open();
+   check(list!=null && same069(list,1,314) && same069(list,2,314),"build 3's new icon at once, in both loadouts carrying it");
+   // The answers: build 3 kept by loadout 2, then its icon kept.
+   rows[0].nickname="P2;L;7;3;2;0;-1";
+   rows[2].nickname="2;1;15;3";
+   Profile.presetsTake(rows);
+   rows[0].nickname="P2;L;9;3;2;0;-1";
+   rows[8].nickname="S;3;314;301.1,312.1";
+   Profile.presetsTake(rows);
+   list=open();
+   check(list!=null && detail(list,1).indexOf("Build 3")>=0 && same069(list,1,314),"kept by the answers");
+   // The picture: back to build 2, the rows as first drawn.
+   rows[0].nickname="P2;L;0;0;2;0;-1";
+   rows[2].nickname="2;1;15;2";
+   rows[8].nickname="S;3;312;301.1,312.1";
+   Profile.presetsTake(rows);
+   open();
   }
   private function prop(id:int,branch:int,column:int,row:int,ranks:int,needs:int):Object {
    var texts:Array=[];
@@ -78,7 +182,7 @@ package {
    function list(active:int,done:int,asked:int):void {Builds.take(Builds.parseRows(rows),active,done,asked);}
    stage_="window";win=new Window();win.registerRenderer(Renderer);addChild(DisplayObject(win));
    // The lobby's transient layer, over the windows (LobbyMenu's): the picker is carried onto it.
-   var layer:Sprite=new Sprite();
+   layer=new Sprite();
    domain.getDefinition("survarium.controls.Transient").layer=layer;
    win.init(new Event(Event.RENDER));
    // The lobby's scale at this stage's size, the window placed as in the lobby (its left column).
