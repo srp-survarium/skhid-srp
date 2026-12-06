@@ -43,6 +43,7 @@ mod cosmetics;
 mod damage;
 mod equipment;
 mod history;
+mod kits;
 mod icons;
 pub mod item_tables;
 mod launcher;

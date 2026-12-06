@@ -11,7 +11,8 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
   not part of wiki"), in the wiki's look: a frame the web server gives, which
   `servers/web-server/stats/history.js` fills from the API when it is viewed.
 - The address says what it shows: `?id=<account>` (a player: its matches, or with `&tab=weapons`
-  its weapons, with `&tab=skills` its skills), `?match=<number>`, `?clan=<tag>`, else the
+  its weapons, with `&tab=equipment` its kits as the game's player information window shows
+  them, with `&tab=skills` its skills), `?match=<number>`, `?clan=<tag>`, else the
   leaderboards (`?board=players|clans|best|latest&by=<key>`), under the day's leaders (five
   lists of five: kills, assists, score, wins, hours; they open up to 20 or 50 each by the buttons
   at their heading, `&leaders=20|50`, the owner, 2026-11-20) and the all-time totals. Each view is drawn once empty in
@@ -384,6 +385,34 @@ both lists empty, as an unknown one.
 ```json
 {"weapons":[{"id":155,"name":"AK-74M","matches":40}],
  "armour":[{"id":301,"name":"Helmet","matches":52}]}
+```
+
+### `GET /api/history/player/kits?id=<id>`
+
+A player's kits now: what the lobby's "Information about the player" window shows of anyone
+([player_gear.md](player_gear.md)), from the same source, the account made into the lobby's
+account body (`wire::account_body`, the game's `93`); the page's Equipment tab
+(`web-server/src/kits.rs`). Only for a player the site shows (one with a public match; 404
+otherwise). Each kit: `name` (`null`: the page names it by its place), `level` (the game's
+equipment level, `matchmaking::kit_level`), `weapons` (each with its `ammo`), `armour` (each
+with its slot's `label`, the lobby's word), `pockets` and `ammo` (the four slots after the
+pockets; each with its `count`). An item: `id`, `key`, `name` and `icon` as in
+`player/equipment`; `custom_name`, the name its owner gave it (always `null` until the
+account keeps one; `kits.rs` `custom_name` is where it is read); `level` (`null` for none);
+`wiki` (`weapons`, `equipment` or `null`); `modules` (a weapon's kit unpacked from the game's
+records, any item's camouflage and decals: `label`, `name`, `icon`); `bonuses` (what it comes
+with, then what it rolled: `icon`, `name`, `value` as the lobby prints them, and `tone`,
+`best` gold, `gain` green or `loss` red, by the lobby's rule, [max-bonus.md](max-bonus.md);
+the site's reading of it is `modifiers::tone`). Nothing else of the account: no other
+inventory, no item ids.
+
+```json
+{"kits":[{"name":"Night raid","level":10,
+  "weapons":[{"item":{"id":3,"key":"ak_74m","name":"AK-74M","custom_name":null,"icon":"…","level":10,"wiki":"weapons",
+     "modules":[{"label":"Optics","name":"PSO-1 optical sight, x4","icon":null}],
+     "bonuses":[{"icon":"…","name":"Damage","value":"+5%","tone":"best"}]},
+   "ammo":[{"item":{…},"count":120}]}],
+  "armour":[{"label":"Helmet","item":{…}}],"pockets":[{"item":{…},"count":1}],"ammo":[]}]}
 ```
 
 ### `GET /api/history/player/weapons?id=<id>&by=<key>&order=<desc|asc>&limit=<n>`

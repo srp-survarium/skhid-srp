@@ -38,3 +38,6 @@ should be able to go to rankings and rmb to do the same", "for every single play
 - **The rooms' lists** use the same menu and window (`LobbyMenu.showPlayerInfoMenu`; `rooms.md`): a member of the Rooms list's side panel by its account (`GEAR_BY_ACCOUNT`; only a member of a room now is answered), a member of the asker's own room by its place and the state's serial (`GEAR_IN_ROOM`).
 - **Older movies:** never ask. An older server does not answer (no window opens).
 - **Release:** a lobby movie (resources.db patch) and the server; the server first.
+- **The site** shows the same window's contents on a player's page (the stats page's Equipment
+  tab, `GET /api/history/player/kits`, [match_history.md](match_history.md)): made from the same
+  account body (`wire::account_body`), for a player the site shows (one with a public match).

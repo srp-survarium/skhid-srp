@@ -1128,6 +1128,8 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
             account.skills = vec![
                 (101, 5), (102, 3), (103, 3), (104, 2), (105, 3), (109, 1), (201, 3), (204, 3), (209, 2),
             ];
+            // And a kit, for its Equipment tab.
+            dress(&mut account);
         }
         repository.save(FIRST + u32::from(index), &account).unwrap();
     }
@@ -1625,7 +1627,7 @@ fn a_matchs_replay_is_asked_for_by_anyone() {
     let ask = |target: &str, replays: Option<&Replays>| {
         let (path, query) = target.split_once('?').unwrap();
         let endpoint = Endpoint::parse(path, query).unwrap();
-        answer(&endpoint, accounts.history().unwrap(), replays, &|_| false, &[], Lang::En, NOW)
+        answer(&endpoint, accounts.history().unwrap(), replays, &|_| false, &|_| None, &[], Lang::En, NOW)
     };
     let ok = |target: &str| ask(target, Some(&replays)).unwrap();
     assert_eq!(ok("/api/history/match?id=23")["replay"], true);
@@ -1660,7 +1662,7 @@ fn the_previews_history_is_served() {
     let ask = |target: &str| {
         let (path, query) = target.split_once('?').unwrap_or((target, ""));
         let endpoint = Endpoint::parse(path, query).unwrap();
-        answer(&endpoint, history, None, &|_| false, &[], Lang::En, NOW).unwrap()
+        answer(&endpoint, history, None, &|_| false, &|_| None, &[], Lang::En, NOW).unwrap()
     };
     assert_eq!(ask("/api/history/top")["players"].as_array().unwrap().len(), 12);
     assert_eq!(ask("/api/history/matches?limit=50")["matches"].as_array().unwrap().len(), 23);
@@ -1718,9 +1720,234 @@ fn a_match_has_its_maps_picture_as_the_rooms_draw_it() {
     let _ = std::fs::remove_dir_all(&dir);
     let accounts = preview(&dir, NOW, 0);
     let endpoint = Endpoint::parse("/api/history/matches", "limit=50").unwrap();
-    let answer = answer(&endpoint, accounts.history().unwrap(), None, &|_| false, &[], Lang::En, NOW).unwrap();
+    let answer = answer(&endpoint, accounts.history().unwrap(), None, &|_| false, &|_| None, &[], Lang::En, NOW).unwrap();
     for played in answer["matches"].as_array().unwrap() {
         assert!(played["map_icon"].as_str().unwrap().starts_with("/wiki/icons/maps/"));
     }
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// What [`dress`] put on an account.
+pub(crate) struct Dressed {
+    gun: u16,
+    scope: u16,
+    camo: u16,
+    booster: u16,
+    /// The gun's two rolled bonuses: one kind's strongest, another's weakest.
+    best: u32,
+    gain: u32,
+}
+
+/// A kit as players make them, in the account's first place: a gun of the
+/// game data with a scope it fits and a camouflage, two rolled bonuses, its
+/// ammunition, a helmet and a jacket, a booster in a pocket.
+pub(crate) fn dress(account: &mut Account) -> Dressed {
+    use session::v026g::account::{KitSlot, Upgrade};
+    use survarium::v026g::dictionary::Dictionary;
+    use survarium::v026g::item_params::{PocketShare, item_params};
+    use survarium::v026g::lobby::FULL_CONDITION;
+    use survarium::v026g::modifications::{self, Modifications};
+    use survarium::v026g::{scopes, weapon_modules::Modules};
+
+    let dictionary = Dictionary::shared();
+    let live = |dict_id: u16| {
+        dictionary
+            .item(dict_id)
+            .is_some_and(|item| item.retired_for.is_none())
+    };
+    let first = |wanted: &dyn Fn(u16) -> bool| {
+        dictionary
+            .items
+            .iter()
+            .map(|item| item.dict_id)
+            .find(|&dict_id| live(dict_id) && item_params(dict_id).is_some() && wanted(dict_id))
+            .unwrap()
+    };
+    // A scope the game data fits to a gun (the tests' archive has no modules
+    // table: an AK-74M and a scope).
+    let (gun, scope) = scopes::pairs(dictionary, Modules::shared())
+        .into_iter()
+        .find(|&(gun, scope)| live(gun) && live(scope))
+        .unwrap_or_else(|| {
+            (
+                dict_id("ak_74m"),
+                first(&|dict_id| dictionary.item(dict_id).unwrap().category == scopes::SCOPE_CATEGORY),
+            )
+        });
+    let camo = first(&|dict_id| dictionary.item(dict_id).unwrap().category == 25);
+    let ammo = first(&|dict_id| dictionary.is_stack(dict_id) && dictionary.fits(dict_id, 8));
+    let booster = first(&|dict_id| {
+        dictionary.fits(dict_id, 13)
+            && item_params(dict_id).unwrap().pocket_share == PocketShare::Whole
+            && !item_params(dict_id).unwrap().default_modifications.is_empty()
+    });
+    // Two kinds the gun rolls, each its rows weakest first.
+    let mut kinds: BTreeMap<u8, Vec<&modifications::Modification>> = BTreeMap::new();
+    for row in Modifications::shared().candidates(gun, &[]) {
+        kinds.entry(row.kind).or_default().push(row);
+    }
+    let mut kinds: Vec<Vec<&modifications::Modification>> = kinds
+        .into_values()
+        .filter(|rows| rows.len() > 1)
+        .collect();
+    for rows in &mut kinds {
+        rows.sort_by(|a, b| a.shown.value.abs().total_cmp(&b.shown.value.abs()));
+    }
+    let best = kinds[0].last().unwrap().id;
+    let gain = kinds[1][0].id;
+
+    let mut give = |dict_id: u16, units: u32| {
+        if dictionary.is_stack(dict_id) {
+            account.add_to_stack(dict_id, units)
+        } else {
+            account.add_item(dict_id, FULL_CONDITION)
+        }
+    };
+    let gun_id = give(gun, 1);
+    let scope_id = give(scope, 1);
+    let camo_id = give(camo, 1);
+    let ammo_id = give(ammo, 300);
+    let booster_id = give(booster, 2);
+    let helmet_id = give(dict_id("bm_helmet_1"), 1);
+    let torso_id = give(dict_id("bm_torso_4"), 1);
+    let item = account.item_mut(gun_id).unwrap();
+    item.modifications = vec![(best, false), (gain, false)];
+    item.upgrades = vec![
+        Upgrade {
+            id: scope_id,
+            a: u32::from(scope),
+            value: 0,
+            param: scopes::SCOPE_SLOT,
+        },
+        Upgrade {
+            id: camo_id,
+            a: u32::from(camo),
+            value: 0,
+            param: modifications::WEAPON_CAMO_SLOT,
+        },
+    ];
+    let kit = &mut account.kits[0];
+    kit.name = "Night raid".to_owned();
+    for (slot, item_id, count) in [
+        (0, helmet_id, 1),
+        (2, torso_id, 1),
+        (7, gun_id, 1),
+        (8, ammo_id, 120),
+        (13, booster_id, 1),
+    ] {
+        kit.slots[slot] = Some(KitSlot { item_id, count });
+    }
+    Dressed {
+        gun,
+        scope,
+        camo,
+        booster,
+        best,
+        gain,
+    }
+}
+
+#[test]
+fn a_players_kits_are_what_the_games_information_window_shows() {
+    use session::v026g::{matchmaking, wire};
+    let world = world("kits");
+    let account = world.game.accounts.get(world.alice).unwrap();
+    let dressed = dress(&mut account.locked());
+    let body = world.ok(&format!("/api/history/player/kits?id={}", world.alice));
+    let kits = body["kits"].as_array().unwrap();
+    assert_eq!(kits.len(), 3);
+    let kit = &kits[0];
+    assert_eq!(kit["name"], "Night raid");
+    let locked = account.locked().clone();
+    assert_eq!(kit["level"], matchmaking::kit_level(&locked, &locked.kits[0]));
+    // The gun: its modules unpacked from the game's records, its bonuses in
+    // the lobby's colours, its rounds.
+    let gun = &kit["weapons"][0];
+    assert_eq!(gun["item"]["id"], dressed.gun);
+    assert_eq!(gun["item"]["wiki"], "weapons");
+    assert_eq!(gun["item"]["custom_name"], Value::Null);
+    let modules: Vec<(&str, &str)> = gun["item"]["modules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|module| (module["label"].as_str().unwrap(), module["name"].as_str().unwrap()))
+        .collect();
+    let scope_name = modifiers::item_name(Lang::En, dressed.scope);
+    let camo_name = modifiers::item_name(Lang::En, dressed.camo);
+    assert_eq!(
+        modules,
+        [
+            (modifiers::text(Lang::En, "st_srp_scope_slot").as_str(), scope_name.as_str()),
+            (modifiers::text(Lang::En, "st_filter_camo").as_str(), camo_name.as_str()),
+        ]
+    );
+    let table = survarium::v026g::modifications::Modifications::shared();
+    let bonuses = gun["item"]["bonuses"].as_array().unwrap();
+    let rolled = &bonuses[bonuses.len() - 2..];
+    let value = |id: u32| {
+        let shown = table.modification(id).unwrap().shown;
+        let property = survarium::v026g::ui_properties::UiProperties::shared()
+            .get(shown.property)
+            .unwrap();
+        modifiers::strength(Lang::En, property, shown.value)
+    };
+    assert_eq!(rolled[0]["value"], value(dressed.best));
+    assert_eq!(rolled[0]["tone"], "best");
+    assert_eq!(rolled[1]["value"], value(dressed.gain));
+    assert_eq!(rolled[1]["tone"], "gain");
+    assert_eq!(gun["ammo"][0]["count"], 120);
+    // The armour by its slots' names, the booster's bonuses gold.
+    let armour: Vec<&str> = kit["armour"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|piece| piece["label"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        armour,
+        [
+            modifiers::text(Lang::En, "st_filter_helmet"),
+            modifiers::text(Lang::En, "st_filter_body_armor")
+        ]
+    );
+    let booster = &kit["pockets"][0]["item"];
+    assert_eq!(booster["id"], dressed.booster);
+    assert!(
+        booster["bonuses"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|bonus| bonus["tone"] == "best" || bonus["tone"] == "loss")
+    );
+    // The two empty kits are there, as in the game.
+    assert_eq!(kits[1]["name"], Value::Null);
+    assert_eq!(kits[1]["weapons"], json!([]));
+    // Every item the game's window gets (its `93`) is on the page, nothing else.
+    let mut sent: Vec<u64> = wire::account_body(&locked)
+        .items
+        .iter()
+        .map(|item| u64::from(item.dict_id))
+        .collect();
+    let mut shown: Vec<u64> = Vec::new();
+    for kit in kits {
+        let items = kit["weapons"].as_array().unwrap().iter().flat_map(|weapon| {
+            std::iter::once(&weapon["item"])
+                .chain(weapon["ammo"].as_array().unwrap().iter().map(|row| &row["item"]))
+        });
+        let rest = ["armour", "pockets", "ammo"]
+            .into_iter()
+            .flat_map(|list| kit[list].as_array().unwrap().iter().map(|row| &row["item"]));
+        shown.extend(items.chain(rest).map(|item| item["id"].as_u64().unwrap()));
+    }
+    sent.sort_unstable();
+    shown.sort_unstable();
+    assert_eq!(shown, sent);
+    assert!(!body.to_string().contains("item_id"));
+    // Only a player the site shows: Carol has no public match.
+    assert_eq!(
+        world.get(&format!("/api/history/player/kits?id={}", world.carol)).0,
+        "404 Not Found"
+    );
+    assert_eq!(world.get("/api/history/player/kits?id=999999").0, "404 Not Found");
+    assert_eq!(world.get("/api/history/player/kits").0, "400 Bad Request");
 }

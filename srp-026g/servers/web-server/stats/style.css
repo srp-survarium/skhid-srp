@@ -136,3 +136,37 @@
  .stats-maps-table tr.stats-weather td:first-child { padding-left:14px }
  .stats-table tr.stats-version-row td.stats-mode-cell { padding-left:12px }
 }
+/* A player's kits (the Equipment tab): a kit's items as cards in a grid that is one column on a
+   phone; a bonus's value in the lobby card's colours: gold the best its property gets, green, red
+   a loss (docs/notes/max-bonus.md). */
+.stats-kits { --tone-gain:#4f7a3a; --tone-best:#a8740a }
+@media(prefers-color-scheme:dark) { .stats-kits { --tone-gain:#8bc779; --tone-best:#e6b84a } }
+.stats-kits .slot-filter small { color:inherit; opacity:.75 }
+.kit-heading { margin:22px 0 10px; font-size:.9rem }
+.kit-items { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr)); gap:12px }
+.kit-item { margin:0; padding:12px 14px; border:1px solid var(--rule); background:var(--panel); min-width:0 }
+.kit-item-head { display:flex; align-items:center; gap:12px }
+.kit-item-name { display:flex; flex-direction:column; gap:2px; min-width:0 }
+.kit-item-name strong { font:700 1rem/1.2 var(--display); overflow-wrap:anywhere }
+.kit-item-name a { text-decoration:none }
+.kit-item-name a:hover { text-decoration:underline }
+.kit-picture { flex:none; display:block; object-fit:contain }
+.kit-picture-big { width:96px; height:48px }
+.kit-picture-small { width:44px; height:22px }
+.kit-modules,.kit-bonuses,.kit-counts { list-style:none; margin:10px 0 0; padding:0; display:grid; gap:5px; font-size:.84rem }
+.kit-modules li { display:flex; align-items:center; gap:8px }
+.kit-modules img,.kit-module-none { flex:none; width:32px; height:32px; object-fit:contain }
+.kit-bonuses li { display:flex; align-items:center; gap:7px }
+.kit-bonuses li > span:not(.glyph) { flex:1; min-width:0; color:var(--ink-2) }
+.kit-bonuses .glyph { width:18px; height:18px }
+.kit-bonuses b { font:700 .84rem var(--data); white-space:nowrap }
+.kit-bonuses .tone-gain { color:var(--tone-gain) }
+.kit-bonuses .tone-best { color:var(--tone-best) }
+.kit-bonuses .tone-loss { color:var(--bad) }
+.kit-counts li { display:flex; align-items:center; gap:8px }
+.kit-counts .kit-count-name { flex:1; min-width:0 }
+.kit-counts b { font:.84rem var(--data); white-space:nowrap }
+ul.kit-item { margin:0 }
+.stats-kits li { margin:0 }
+.kit-item-name a { color:var(--accent) }
+.kit-item-name b { font:400 .84rem var(--data); color:var(--ink-2) }
