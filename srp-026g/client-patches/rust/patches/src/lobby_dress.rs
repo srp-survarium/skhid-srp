@@ -20,7 +20,9 @@
 //!   armour only, the shown player stays and takes the new player's model (the combined skin
 //!   with the new piece) and material; the new player goes with the query's result. The shown
 //!   player's animation player, its idle's clip, time and blend, its weapon and its place are
-//!   never touched. A weapon or anything else changed takes on_player_ready's own way.
+//!   never touched, and it stays on the profile it was made from (its inventory's, which the
+//!   game's removal walks together with it: a copy of ours). A weapon or anything else changed
+//!   takes on_player_ready's own way.
 //!
 //! With `SKHID_LOBBY_TIMING=on` the timing of each change is logged (`lobby timing:` lines in
 //! srp_patches.log): the click, the player's query, on_player_ready's own time, the longest

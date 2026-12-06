@@ -10,6 +10,8 @@
 //! - [`replacing`] / [`transplant`]: on_player_ready with a player shown, when the new player's
 //!   kit differs from the shown one's in armour only: the shown player keeps living (its
 //!   animation player, its idle, its weapon) and takes the new player's model and material.
+//! - [`pin`]: a kept player stays on the profile it was made from (ours, out of the character's
+//!   copies), the pair its inventory is: the game's remove(1) walks the two together.
 
 use core::sync::atomic::{AtomicBool, Ordering};
 
@@ -410,16 +412,17 @@ unsafe fn put_on(thread: &Thread, pending: Skinning, result: Option<raw::Queries
             Some((w, w.game()?.renderer()?.scene_renderer()?))
         });
         let (Some(model), Some(old), Some((world, renderer)), false) = (made, old, scene, *c.cancelled() != 0) else {
-            let then = (*c.cancelled() == 0 && old.is_some())
-                .then(|| Then { profile: c.copies().at(usize::from(next)), character: c, kit: u32::from(pending.kit.0) });
-            return (false, then);
+            return (false, not_put_on(c, pending.kit));
         };
-        let Some(old_model) = old.model() else { return (false, None) };
+        // no model to swap, or no profile to keep the player on: the player made as the game makes it
+        let Some(old_model) = old.model() else { return (false, not_put_on(c, pending.kit)) };
+        if pin(thread, old).is_none() {
+            return (false, not_put_on(c, pending.kit));
+        }
         core::sync::atomic::AtomicU32::from_ptr(model.references()).fetch_add(1, Ordering::AcqRel);
         swap_model(old, old_model, model, world, renderer);
         // the old look's reference moves to the kept skins, for a change back
         keep(thread, old_model, look_of(c.copies().at(usize::from(*c.shown() % 3)), pending.kit));
-        old.set_profile(Some(c.copies().at(usize::from(next))));
         *c.shown() = next;
         let then = (*c.waiting() != 0).then(|| Then {
             profile: c.copies().at(usize::from((next + 1) % 3)),
@@ -427,6 +430,46 @@ unsafe fn put_on(thread: &Thread, pending: Skinning, result: Option<raw::Queries
             kit: u32::from(*c.kit()),
         });
         (true, then)
+    }
+}
+
+/// The setup_profile a skin not put on leaves to make (its query cleared, the shown copy where it
+/// was), as on_player_ready leaves one: none for a character let go (the lobby menu's unload; its
+/// next setup_profile starts again, as the game's own 0x284F90 leaves a waiting one); a waiting
+/// setup_profile's kit, which it wrote to copy shown+2 while our query was held; else, with a
+/// player shown, the dressed copy (shown+1) the skin was made from.
+///
+/// # Safety
+/// `c` is the lobby menu's own character, on its thread, its query just cleared.
+unsafe fn not_put_on(c: raw::LobbyCharacter, kit: Kit) -> Option<Then> {
+    // SAFETY: the caller's character; its own bytes and copies.
+    unsafe {
+        let shown = usize::from(*c.shown() % 3);
+        let (copy, kit) = match fallback(*c.cancelled() != 0, *c.waiting() != 0, c.player().is_some()) {
+            Fallback::Nothing => return None,
+            Fallback::Waiting => ((shown + 2) % 3, u32::from(*c.kit())),
+            Fallback::Dressed => ((shown + 1) % 3, u32::from(kit.0)),
+        };
+        Some(Then { profile: c.copies().at(copy), character: c, kit })
+    }
+}
+
+/// What a skin not put on leaves setup_profile to make.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Fallback {
+    Nothing,
+    /// The kit of the setup_profile waiting (copy shown+2, the character's kit).
+    Waiting,
+    /// The dressed copy the skin was made from (shown+1, the skin's kit).
+    Dressed,
+}
+
+fn fallback(cancelled: bool, waiting: bool, shows_player: bool) -> Fallback {
+    match (cancelled, waiting, shows_player) {
+        (true, _, _) => Fallback::Nothing,
+        (false, true, _) => Fallback::Waiting,
+        (false, false, true) => Fallback::Dressed,
+        (false, false, false) => Fallback::Nothing,
     }
 }
 
@@ -581,7 +624,8 @@ pub fn replacing(ctx: &Context<'_>, kit: Kit) -> Option<Replacing> {
 /// on_player_ready's swap of the players: the shown player's model leaves the scene, the two
 /// players exchange their models and materials, and the new model enters the scene with the
 /// shown player's material appended as add_model does; the shown copy becomes the one made, and
-/// no query is left. The shown player goes on as it was (its animation player is not touched);
+/// no query is left. The shown player goes on as it was (its animation player is not touched;
+/// its profile the one it was made from, [`pin`]);
 /// the new one, never inserted, keeps the old model and goes with the query's result, as a
 /// cancelled player does. False when a part is missing: nothing was changed.
 pub fn transplant(ctx: &Context<'_>) -> bool {
@@ -600,6 +644,9 @@ pub fn transplant(ctx: &Context<'_>) -> bool {
         let Some(renderer) = world.game().and_then(|g| g.renderer()).and_then(|r| r.scene_renderer()) else {
             return false;
         };
+        if pin(ctx.thread(), old).is_none() {
+            return false;
+        }
         raw::engine_player_remove_models(Some(old));
         // a player made the game's way may show what the kept looks do not know (a face): none kept
         forget_kept(ctx.thread());
@@ -615,7 +662,6 @@ pub fn transplant(ctx: &Context<'_>) -> bool {
                 raw::engine_append_model_material(Some(renderer), Some(new_model.scene_ref()), Some(old.material_slot()), pass);
             }
         }
-        old.set_profile(new.profile());
         *old.run_material_first() = *new.run_material_first();
         *old.run_material_third() = *new.run_material_third();
         *character.query() = u32::MAX;
@@ -782,12 +828,52 @@ unsafe fn wear(thread: &Thread, character: raw::LobbyCharacter, model: raw::Play
             release(model);
             return false;
         };
+        if pin(thread, old).is_none() {
+            release(model);
+            return false;
+        }
         swap_model(old, old_model, model, world, renderer);
         keep(thread, old_model, look_of(c.copies().at(usize::from(shown)), kit));
-        old.set_profile(Some(c.copies().at(usize::from(next))));
         *c.shown() = next;
     }
     true
+}
+
+/// The profile a kept player wears: ours, made once from the game's allocator and held for the
+/// game's life, out of the character's three copies that setup_profile writes.
+static PINNED: GameCell<Option<raw::PlayerProfile>> = GameCell::new(None);
+
+/// Puts `player`, the shown one about to take a new look, on [`PINNED`], holding the profile it
+/// was made from (its own, copied in when it is not on it yet). The game's base_player::remove(1)
+/// (on_player_ready's swap 0x284F46, the lobby menu's unload 0x21D120) walks that profile's kit
+/// against the player's inventory in unload_to_profile (0x2FD2D0), which reads the inventory's item
+/// of every armour piece the kit wears without a null check: the two must stay the pair the player
+/// was made of. Only the look changes; the shown copy moves on with the character. A player
+/// already on it keeps it unchanged: its inventory is still that of the profile copied in, and
+/// the only other player that was on it (an earlier shown one) went with the game's swap. None:
+/// no memory, nothing changed.
+///
+/// # Safety
+/// `player` is the lobby's own character's shown player, on the lobby's thread.
+unsafe fn pin(thread: &Thread, player: raw::Player) -> Option<()> {
+    // SAFETY: the caller's player and its profile, live; the pinned profile is ours, constructed.
+    unsafe {
+        let own = player.profile()?;
+        let pinned = match PINNED.get(thread) {
+            Some(pinned) if pinned == own => return Some(()),
+            Some(pinned) => {
+                raw::engine_profile_assign(Some(pinned), Some(own));
+                pinned
+            }
+            None => {
+                let pinned = core::mem::ManuallyDrop::new(ProfileCopy::duplicate(own).ok()?).0;
+                PINNED.set(thread, Some(pinned));
+                pinned
+            }
+        };
+        player.set_profile(Some(pinned));
+    }
+    Some(())
 }
 
 /// The shown player `old`'s model `old_model` out of the scene and `model` (whose reference the
@@ -829,18 +915,30 @@ unsafe fn release(model: raw::PlayerModel) {
 }
 
 /// The lobby menu's unload (`lobby_dress.unload`): every kept look let go (the match needs the
-/// memory), and a skin of ours being made forgotten (its end shows nothing).
+/// memory). A skin of ours being made keeps the character's query: its cook reads copy shown+1,
+/// which a setup_profile with no query held would write; its end clears the query and, the
+/// character let go (the unload's +D2C9h), puts nothing on ([`put_on`]), as the game's own player
+/// query ends (on_player_ready 0x284F7F).
 pub fn unload(ctx: &Context<'_>) {
-    let thread = ctx.thread();
     // SAFETY: the site's ESI, the menu's own character.
-    if unsafe { raw::site::lobby_dress_unload::character(ctx) }.is_none() {
-        return;
+    if unsafe { raw::site::lobby_dress_unload::character(ctx) }.is_some() {
+        forget_kept(ctx.thread());
     }
-    forget_kept(thread);
-    if let Some(pending) = SKIN.get(thread) {
-        // SAFETY: the menu's own character, alive with it; its query field ours while the skin
-        // is made: no player is being made after the unload, the late end does nothing
-        unsafe { *pending.character.query() = u32::MAX };
-        SKIN.set(thread, None);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_skin_not_put_on_makes_what_waits_else_the_dressed_copy() {
+        // the lobby's unload let the character go: nothing, a waiting call too (as the game's 0x284F90)
+        assert_eq!(fallback(true, true, true), Fallback::Nothing);
+        assert_eq!(fallback(true, false, false), Fallback::Nothing);
+        // a setup_profile came while the skin was made: its kit (copy shown+2), newer than ours
+        assert_eq!(fallback(false, true, true), Fallback::Waiting);
+        assert_eq!(fallback(false, true, false), Fallback::Waiting);
+        assert_eq!(fallback(false, false, true), Fallback::Dressed);
+        assert_eq!(fallback(false, false, false), Fallback::Nothing);
     }
 }

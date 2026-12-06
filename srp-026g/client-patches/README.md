@@ -8437,6 +8437,12 @@ spawns the new one, whose animation player starts its idle from nothing
   0x21CD0, append_model_material 0x24FE0 for both passes, as player::add_model does), the shown
   copy becomes the made one and no query is left; the new player, never inserted, goes with the
   query's result as a cancelled one does. The shown player's animation player is not touched.
+  In each way of keeping it (this, the skin alone, a look worn lately) the shown player stays on
+  the profile it was made from, copied into one of ours (made once, out of the character's three
+  copies): base_player::remove(1), on the game's next swap or the lobby menu's unload (0x21D119),
+  runs inventory::unload_to_profile (0x2FD2D0), which reads the inventory's item of every armour
+  piece the profile's kit wears with no null check. Revision 85 put the player on the new copy, so
+  a piece put in an empty slot read [0+260h] there (0x2FD6ED, 0x2FD926).
   The kept looks are let go then; `lobby_dress.unload` (0x21D106, the lobby menu's unload) lets
   them go too.
   A weapon, a pocket, another kit, the workbench, a squad panel or a cancelled player: the game's
