@@ -18,7 +18,7 @@
 #![forbid(unsafe_code)]
 
 use crate::vostok::log::{self, Piece};
-use crate::vostok::{Context, Flow, LobbyCall, NotSwitched, Reg, SwitchFormOnLobbyCallExit};
+use crate::vostok::{Context, Flow, LobbyCall, NotSent, Reg, SwitchFormOnLobbyCallExit};
 
 /// The lobby movie's method.
 const METHOD: &[u8] = b"srp_switch_form";
@@ -30,7 +30,7 @@ enum Refusal {
     Arguments,
     /// No lobby client to send with.
     NoLobby,
-    Inventory(NotSwitched),
+    Inventory(NotSent),
 }
 
 fn send(call: &LobbyCall<'_>, item: Option<u32>) -> Result<(), Refusal> {
@@ -52,9 +52,9 @@ pub fn on_lobby_call(ctx: &mut Context<'_>) -> Flow<SwitchFormOnLobbyCallExit> {
             let why = match refusal {
                 Refusal::Arguments => "the arguments are not one item id",
                 Refusal::NoLobby => "no lobby client",
-                Refusal::Inventory(NotSwitched::NotOwned) => "no item of the inventory",
-                Refusal::Inventory(NotSwitched::NotConnected) => "the lobby connection is down",
-                Refusal::Inventory(NotSwitched::NoPacket) => "no packet",
+                Refusal::Inventory(NotSent::NotOwned) => "no item of the inventory",
+                Refusal::Inventory(NotSent::NotConnected) => "the lobby connection is down",
+                Refusal::Inventory(NotSent::NoPacket) => "no packet",
             };
             log::refusal(call.thread(), &[Piece::Text("switch_form: "), Piece::Dec(item.unwrap_or(0)),
                                           Piece::Text(": "), Piece::Text(why), Piece::Text(", nothing sent")]);
