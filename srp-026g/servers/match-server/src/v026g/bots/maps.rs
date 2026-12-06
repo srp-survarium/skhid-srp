@@ -1548,8 +1548,10 @@ pub fn relabel_plan(
 }
 
 /// [map keys] What is at a path a build or a relabel makes its folder at: nothing, an empty folder or a folder with
-/// files. Anything else (a file, a link to one, a folder that cannot be read) is refused by [`FolderAt::of`], so it is
-/// never taken for an empty folder.
+/// files. Anything else (a file, a link to a file or to nothing, a folder that cannot be read) is refused, so it is
+/// never taken for an empty folder or for nothing: [`FolderAt::of`] for a folder written through (a build's), and
+/// [`FolderAt::of_own`], which refuses every link, for a folder moved into place by a rename (a relabel's built dir
+/// and staging folder: rename(2) moves or replaces the link itself, never what it points at).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FolderAt {
     Absent,
@@ -1558,8 +1560,31 @@ pub enum FolderAt {
 }
 
 impl FolderAt {
-    /// What is at `path` (links followed): Err when it is not a folder or cannot be read.
+    /// What is at `path`, a link followed to a folder: Err when it is not a folder, a link to nothing (creating the
+    /// folder would fail there, after the whole build) or cannot be read.
     pub fn of(path: &Path) -> Result<Self, String> {
+        // `link/` would follow the link: the path as written, without a trailing slash.
+        let path: &Path = &path.components().collect::<PathBuf>();
+        if std::fs::symlink_metadata(path).is_ok_and(|meta| meta.is_symlink()) && !path.exists() {
+            return Err(format!("{} is a link to nothing: nothing written", path.display()));
+        }
+        Self::of_target(path)
+    }
+
+    /// What is at `path` itself: Err when it is a link (to a folder, a file or nothing), not a folder, or cannot be
+    /// read.
+    pub fn of_own(path: &Path) -> Result<Self, String> {
+        let path: &Path = &path.components().collect::<PathBuf>();
+        match std::fs::symlink_metadata(path) {
+            Ok(meta) if meta.is_symlink() => Err(format!(
+                "{} is a link: a relabel puts its own folder there by a rename; nothing written",
+                path.display()
+            )),
+            _ => Self::of_target(path),
+        }
+    }
+
+    fn of_target(path: &Path) -> Result<Self, String> {
         match std::fs::metadata(path) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::Absent),
             Err(e) => Err(format!("{}: {e}", path.display())),
@@ -1593,8 +1618,9 @@ pub fn relabel_checked(maps: &[RelabelMap], from: &Path, into: &Path, store: &Ma
         return Err(format!("{}: not a folder a relabel can write", into.display()));
     }
     let staging = PathBuf::from(format!("{}.relabel-staging", into.display()));
-    // Both checked before a file is written: a file at either path would fail (or be replaced) only at the rename.
-    let (into_is, staging_is) = (FolderAt::of(&into)?, FolderAt::of(&staging)?);
+    // Both checked before a file is written: a file or a link at either path would fail (or be replaced) only at the
+    // rename, after every file was copied and read back.
+    let (into_is, staging_is) = (FolderAt::of_own(&into)?, FolderAt::of_own(&staging)?);
     if into_is == FolderAt::NotEmpty {
         return Err(format!("{} is not empty: every file there must be this run's", into.display()));
     }
@@ -2758,7 +2784,7 @@ pub(crate) mod tests {
         let out = dir.join("built-damaged-new");
         let why = relabel_checked(std::slice::from_ref(&back), &damaged, &out, &keys).unwrap_err();
         assert!(why.contains("nothing put in"), "{why}");
-        assert!(std::fs::read_dir(&out).map_or(true, |mut entries| entries.next().is_none()), "nothing in {}", out.display());
+        assert_eq!(FolderAt::of(&out), Ok(FolderAt::Absent), "nothing put in {}", out.display());
         let kept = dir.join("built-damaged-new.relabel-staging");
         assert_eq!(FolderAt::of(&kept), Ok(FolderAt::NotEmpty), "the staging folder is kept for a look");
         let _ = std::fs::remove_dir_all(dir);
@@ -2807,6 +2833,50 @@ pub(crate) mod tests {
         let why = relabel(&dir.join("staged"));
         assert!(why.contains("is not a folder"), "{why}");
         assert_eq!(FolderAt::of(&dir.join("staged")), Ok(FolderAt::Absent));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// [map keys] A link at a relabel's built dir or staging path is refused before a file is written: rename(2) would
+    /// move or replace the link, not fill what it points at (a link to an empty folder, a link to nothing, with a
+    /// trailing slash too). A build writes through a link to a folder, but a link to nothing is refused (creating the
+    /// folder would fail there, after the whole build).
+    #[cfg(unix)]
+    #[test]
+    fn links_are_refused_where_a_rename_or_a_create_would_fail() {
+        use std::os::unix::fs::symlink;
+        let dir = temp_dir("relabel-links");
+        let tuning = crate::v026g::bots::tuning::Tuning::default();
+        let keys = crate::v026g::bot_maps(dir.clone(), KEEP, AT_ONCE, None, &tuning, AtLoad::Refuse);
+        let from = dir.join("built-old");
+        std::fs::create_dir_all(&from).unwrap();
+        let names = [format!("grid-{:016x}.bin", 1), format!("sight-{:016x}.bin", 1)];
+        let map = RelabelMap { project: "tiny/day_4".to_owned(), old: names.clone(), new: names };
+        let relabel = |into: &Path| relabel_checked(std::slice::from_ref(&map), &from, into, &keys).unwrap_err();
+        let empty = dir.join("empty");
+        std::fs::create_dir_all(&empty).unwrap();
+        let to_empty = dir.join("to-empty");
+        symlink(&empty, &to_empty).unwrap();
+        let dangling = dir.join("dangling");
+        symlink(dir.join("nothing"), &dangling).unwrap();
+        for into in [to_empty.clone(), dangling.clone(), dir.join("to-empty/"), dir.join("dangling/")] {
+            let why = relabel(&into);
+            assert!(why.contains("is a link"), "{}: {why}", into.display());
+        }
+        assert_eq!(FolderAt::of_own(&empty), Ok(FolderAt::Empty), "the link's folder is as it was");
+        assert_eq!(FolderAt::of(&dir.join("to-empty.relabel-staging")), Ok(FolderAt::Absent), "no staging folder made");
+        assert_eq!(FolderAt::of(&dir.join("dangling.relabel-staging")), Ok(FolderAt::Absent));
+        assert_eq!(FolderAt::of(&dir.join("nothing")), Ok(FolderAt::Absent));
+        // A link at the staging path: refused, nothing made at the built dir.
+        symlink(&empty, dir.join("staged.relabel-staging")).unwrap();
+        assert!(relabel(&dir.join("staged")).contains("is a link"));
+        assert_eq!(FolderAt::of(&dir.join("staged")), Ok(FolderAt::Absent));
+        assert_eq!(FolderAt::of_own(&empty), Ok(FolderAt::Empty));
+        // A build's check: a link to a folder is that folder; a link to nothing is refused.
+        assert_eq!(FolderAt::of(&to_empty), Ok(FolderAt::Empty));
+        for path in [dangling.clone(), dir.join("dangling/")] {
+            let why = FolderAt::of(&path).unwrap_err();
+            assert!(why.contains("is a link to nothing"), "{}: {why}", path.display());
+        }
         let _ = std::fs::remove_dir_all(dir);
     }
 

@@ -191,7 +191,7 @@ fn relabel(src_grid: &str, names: &Path, old: &Path, dir: &Path, built: &Path, n
         .filter(|hex| hex.len() == 32)
         .and_then(|hex| u128::from_str_radix(hex, 16).ok())
         .ok_or_else(|| format!("<old SRC_GRID> `{src_grid}`: not 32 hex digits"))?;
-    if maps::FolderAt::of(built)? == maps::FolderAt::NotEmpty {
+    if maps::FolderAt::of_own(built)? == maps::FolderAt::NotEmpty {
         return Err(format!("{} is not empty: every file there must be this run's", built.display()));
     }
     let data = read_game_data()?;
