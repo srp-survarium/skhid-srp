@@ -84,3 +84,8 @@ install = "on_demand"
 site = "lobby_timing.skin_done"
 handler = "on_skin_done"
 install = "on_demand"
+
+[[hook]]
+site = "lobby_timing.skin_given"
+handler = "on_skin_given"
+install = "on_demand"

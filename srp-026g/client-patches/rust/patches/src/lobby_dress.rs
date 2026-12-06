@@ -574,6 +574,11 @@ pub fn on_skin_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+pub fn on_skin_given(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    cook_stage(ctx, "the skin given to its query, which ends");
+    Flow::Continue
+}
+
 /// The timing of one change, from the click to a second after the character showed it.
 #[derive(Clone, Copy)]
 struct Timing {
@@ -642,6 +647,9 @@ impl Timing {
     fn shown(&mut self, thread: &Thread, how: &str) {
         self.shown = Some(counter(thread));
         timed(how, Timing::since(thread, self.click), " after the click");
+        if let Some(asked) = self.asked.take() {
+            timed("made in", Timing::since(thread, Some(asked)), "");
+        }
     }
 
     fn since_shown(&mut self, thread: &Thread, what: &str) {
