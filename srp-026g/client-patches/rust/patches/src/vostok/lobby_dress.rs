@@ -140,7 +140,7 @@ pub struct Near {
 /// count, a slot that is none).
 pub fn near(call: &LobbyCall<'_>) -> Option<[Option<Near>; NEAR]> {
     let count = call.argument_count();
-    if count % 2 != 0 {
+    if !count.is_multiple_of(2) {
         return None;
     }
     let menu = call.menu()?;
