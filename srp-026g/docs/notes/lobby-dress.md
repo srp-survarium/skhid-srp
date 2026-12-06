@@ -124,7 +124,7 @@ change. Times are `SKHID_LOBBY_TIMING`'s.
 
 | the change | what the character did | click to shown |
 |---|---|---|
-| a torso, legs or a helmet never worn in that combination (12 changes; a torso with another ammunition bag and one pocket fewer among them) | its skin alone asked for at the next frame (35..52 ms), put on the player shown; no player made, the idle not touched | 978..2513 ms, median 1570 |
+| a torso, legs or a helmet never worn in that combination (12 changes; a torso with another ammunition bag and one pocket fewer among them) | its skin alone asked for at the next frame (35..52 ms), put on the player shown; no player made, the idle not touched | 978..2513 ms, median 1619 |
 | back to a look worn before (3) | the kept skin put on at the next frame | 37 ms each |
 | three torsos one after another, the last a look never made | the first's skin kept and never shown, the second's too, the third shown | 3515 ms after the third click (two cooks ended before it) |
 | a drink dragged onto a pocket (2), a pistol put behind the first weapon | nothing asked for, nothing moved, at the click and at the server's answer | - |
@@ -134,7 +134,7 @@ change. Times are `SKHID_LOBBY_TIMING`'s.
 
 Where a first visit's time goes (the same twelve): the skin's cook reaches the combined model's
 end (`skin made`) 291..964 ms after it was asked for, most of it the new piece's textures; the
-skin query then ends 527..1495 ms later (`the skin given to its query`), and the lobby has its
+skin query then ends 510..1495 ms later (`the skin given to its query`), and the lobby has its
 callback 1..11 ms after that and puts the skin on at its next frame. So the wait `lobby-view.md`
 asks about (its measurement 2, 359 ms in the owner's run) is not the lobby's dispatch: it lies
 between skeleton_combined_model_cook's finish (0x128FD6) and profile_skin_visual_cook's handler
