@@ -382,4 +382,32 @@ mod tests {
         assert!(matches!(made2, Made::Read));
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    /// [builder profile] One map's world as the bench builds it ([`world`], the bench's tuning), and nothing after: the grid build
+    /// alone, for its time table, `SRP_GRID_PROFILE`'s files and the cache's grid file (`SRP_GRID_BUILD_MAP=<project>`,
+    /// `SRP_MAPDATA_DIR`, `SRP_BENCH_GRID_CACHE`, `SRP_BENCH_GRID_MEMO`).
+    #[test]
+    #[ignore = "a real map: an hour cold on four cores"]
+    fn one_maps_world_through_the_cache() {
+        let project = std::env::var("SRP_GRID_BUILD_MAP").expect("SRP_GRID_BUILD_MAP=<project>");
+        let dir = crate::v026g::bots::tests::real_maps::dir().expect("SRP_MAPDATA_DIR");
+        let t = crate::v026g::bots::tests::bench::bench_tuning();
+        let bytes = std::fs::read(Path::new(&dir).join(mapdata::format::file_name(&project))).expect("the map file");
+        let map_file = {
+            let mut digest = Digest::new();
+            digest.bytes(&bytes);
+            digest.finish()
+        };
+        let map = MapData::from_bytes(&bytes).expect("a map");
+        let extras = GridExtras {
+            wall_clearance: t.needs_wall_clearance(),
+            open_sides: t.needs_open_sides(),
+            pull_hold: None,
+            pull_walk: true,
+            walker_shapes: true,
+        };
+        let started = Instant::now();
+        let w = world(map, map_file, mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras);
+        eprintln!("one map: {project} floors {} in {:.1} s", w.grid.len(), started.elapsed().as_secs_f64());
+    }
 }

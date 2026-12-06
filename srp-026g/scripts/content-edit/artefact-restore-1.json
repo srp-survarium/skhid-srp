@@ -13,7 +13,7 @@
     {
       "file": "gameplay/items/modifications/modifications.options",
       "list": "modifications",
-      "expected_count": 134,
+      "expected_count": 137,
       "unique_key": "id",
       "value": {
         "drop_weight": 0,

@@ -3795,6 +3795,7 @@ st_srp_ban_reason_threats	Uhkaukset tosielämässä.
 st_srp_blast_protection	Räjähdysvahinko
 st_srp_borderless_hint	Reunaton peli-ikkuna täyttää koko näytön.\n+ Alt+Tab vaihtaa sovellusta pienentämättä peli-ikkunaa\n- Ota koko näytön tila käyttöön ja käynnistä peli uudelleen
 st_srp_borderless_option	Reunaton
+st_srp_chamber_speed	Latausliikkeen nopeus
 st_srp_crate_refill_time	Ammuslaatikolla täydentämisen aika
 st_srp_crosshair_dynamic	Dynaaminen tähtäin
 st_srp_crosshair_hidden	Piilotettu tähtäin
@@ -4848,7 +4849,7 @@ st_weapon_one_gun_only	Voit kantaa vain yhtä asetta
 st_weapon_pick_up	Poimi %1$s ({USE})
 st_weapon_reload_action	Lataa
 st_weapon_switching	Odota aseen vaihtoa
-st_wear	Käytä
+st_wear	Varusta
 st_weight_booster_description	Proteiinia, joka sisältää lihaskasvun ja voiman tarvitsemat ravintoaineet. Ilman fyysistä rasitusta se ei kuitenkaan tehoa.
 st_weight_booster_name	Anomaalinen voima -proteiini
 st_winchester1894_description	Amerikkalaisen insinöörin vuonna 1894 suunnittelemaa kivääriä valmistettiin vuoteen 2006 asti. Yksi tunnetuimmista ja suosituimmista metsästyskivääreistä. Vipulukko ja putkilipas.

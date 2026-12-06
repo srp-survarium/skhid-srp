@@ -80,7 +80,8 @@ package survarium.constants
          101:DISPERSION,
          102:AIM_TIME,
          114:RELOAD_SPEED,
-         115:RECOIL
+         115:RECOIL,
+         191:CHAMBER_A_ROUND
       };
 
       public function PlayerModifier()

@@ -46,6 +46,7 @@ fn options(blackout: bool) -> info::MatchOptions {
         score_weights: info::SCORE_WEIGHTS,
         privacy: info::Privacy::Public,
         ladder: None,
+        start: info::Start::Countdown,
     }
 }
 

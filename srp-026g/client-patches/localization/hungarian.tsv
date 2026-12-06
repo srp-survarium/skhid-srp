@@ -3795,6 +3795,7 @@ st_srp_ban_reason_threats	Valós életbeli fenyegetés.
 st_srp_blast_protection	Robbanássebzés
 st_srp_borderless_hint	A keret nélküli játékablak kitölti a képernyőt.\n+ Az Alt+Tab úgy vált ablakot, hogy a játék nyitva marad\n- Kapcsold be a teljes képernyős módot, és indítsd újra a játékot
 st_srp_borderless_option	Keret nélkül
+st_srp_chamber_speed	Csőre töltési sebesség
 st_srp_crate_refill_time	Feltöltési idő a lőszeresládánál
 st_srp_crosshair_dynamic	Dinamikus célkereszt
 st_srp_crosshair_hidden	Rejtett célkereszt
@@ -4848,7 +4849,7 @@ st_weapon_one_gun_only	Csak egy fegyvert vihetsz
 st_weapon_pick_up	%1$s felvétele ({USE})
 st_weapon_reload_action	Újratöltés
 st_weapon_switching	Várd meg a fegyverváltást
-st_wear	Alkalmazás
+st_wear	Felszerelés
 st_weight_booster_description	Fehérje az izomnövekedéshez és erősödéshez szükséges tápanyagokkal. Fizikai terhelés nélkül azonban hatástalan.
 st_weight_booster_name	Anomális Erő fehérje
 st_winchester1894_description	Egy amerikai mérnök 1894-es terve, amelyet 2006-ig gyártottak. Az egyik legismertebb és legnépszerűbb vadászpuska lett. Alsókulcsos ismétlő, csőtárral.

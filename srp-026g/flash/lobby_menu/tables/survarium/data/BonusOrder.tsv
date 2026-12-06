@@ -32,6 +32,7 @@ lines	186	Back armor	back armor armour protection backpack
 lines	101	Dispersion off the hip	hip dispersion spread accuracy
 lines	102	Aiming speed	aim aiming speed
 lines	114	Reload speed	reload speed
+lines	191	Chambering speed	chambering chamber bolt pump speed
 lines	185	Grenade throw time	grenade throw time
 lines	188	Ammo crate refill time	ammo crate refill resupply box ammunition reload time
 lines	115	Weapon recoil	recoil weapon

@@ -685,15 +685,20 @@ impl Level for LiveLevel<'_, '_> {
                     // targets lie under the model's surface: their lines
                     // are drawn HIT_LIFT nearer the eye, over the clothes.
                     (Body::Hit, Some(Shape::Compound(model))) => {
-                        let first = lines.count();
+                        let mark = lines.mark();
                         model.for_each_child(|joint, target| {
                             if let Shape::Compound(_) = target {
                                 outline(target, &pose.then(joint), body.color(), &near, lines);
                             }
                         });
-                        lines.move_lines_from(first, |p| nearer(p, eye.coordinates(), HIT_LIFT));
+                        lines.move_since(mark, |p| nearer(p, eye.coordinates(), HIT_LIFT));
                     }
-                    (_, Some(shape)) => outline(shape, &pose, body.color(), &near, lines),
+                    // The capsule stays an outline: filled, it would hide
+                    // the hit targets inside it (a fill writes depth).
+                    (Body::Controller, Some(shape)) => {
+                        outline(shape, &pose, body.color(), &Near { fill: Fill::Lines, ..near }, lines)
+                    }
+                    (Body::Hit, Some(shape)) => outline(shape, &pose, body.color(), &near, lines),
                     (_, None) => {}
                 }
             });
@@ -773,10 +778,22 @@ fn new_edges([a, b, c]: [[f32; 3]; 3], previous: Option<[[f32; 3]; 3]>) -> impl 
 }
 
 /// A box's, sphere's, capsule's or cylinder's outline where `pose` puts it;
-/// a box's faces filled too when `fill` asks (the round ones are outlines only).
+/// its surface filled too when `fill` asks.
 fn primitive_lines(shape: Shape<'_>, pose: &Pose, color: LineColor, fill: Fill, lines: &mut LineBuffer) {
-    if let (Shape::Box { half }, Fill::Filled) = (shape, fill) {
-        box_triangles(half, &mut |corners| push_triangle(lines, corners.map(|p| place(pose, p)), color));
+    if fill == Fill::Filled {
+        let mut triangle = |corners: [[f32; 3]; 3]| push_triangle(lines, corners.map(|p| place(pose, p)), color);
+        match shape {
+            Shape::Box { half } => box_triangles(half, &mut triangle),
+            Shape::Sphere { radius } => revolved(1, &capsule_profile(radius, 0.0), &mut triangle),
+            Shape::Capsule { up, radius, half_height } => {
+                revolved(up, &capsule_profile(radius, half_height), &mut triangle)
+            }
+            Shape::Cylinder { radius, half_height } => {
+                let profile = [(0.0, -half_height), (radius, -half_height), (radius, half_height), (0.0, half_height)];
+                revolved(1, &profile, &mut triangle)
+            }
+            Shape::Mesh(_) | Shape::Compound(_) | Shape::Other(_) => {}
+        }
     }
     let mut line = |a: [f32; 3], b: [f32; 3]| push(lines, place(pose, a), place(pose, b), color);
     match shape {
@@ -824,6 +841,57 @@ fn box_triangles(half: [f32; 3], triangle: &mut impl FnMut([[f32; 3]; 3])) {
             triangle([quad[0], quad[2], quad[3]]);
         }
     }
+}
+
+/// The surface `profile` (each point's distance from the axis `up` and its
+/// height along it) makes turned about that axis, CIRCLE steps a turn: two
+/// triangles a step between neighbouring points, one where a point is on
+/// the axis.
+fn revolved(up: usize, profile: &[(f32, f32)], triangle: &mut impl FnMut([[f32; 3]; 3])) {
+    let (u, v) = ((up + 1) % 3, (up + 2) % 3);
+    let at = |(r, h): (f32, f32), step: usize| -> [f32; 3] {
+        let (sin, cos) = sin_cos((step % CIRCLE) as f32 * 2.0 * PI / CIRCLE as f32);
+        let mut p = [0.0; 3];
+        p[u] = r * cos;
+        p[v] = r * sin;
+        p[up] = h;
+        p
+    };
+    for pair in profile.windows(2).filter(|pair| pair[0] != pair[1]) {
+        let (low, high) = (pair[0], pair[1]);
+        for step in 0..CIRCLE {
+            let (a, b, c, d) = (at(low, step), at(low, step + 1), at(high, step + 1), at(high, step));
+            if low.0 > 0.0 {
+                triangle([a, b, c]);
+            }
+            if high.0 > 0.0 {
+                triangle([a, c, d]);
+            }
+        }
+    }
+}
+
+/// A quarter circle's steps on a round surface.
+const QUARTER: usize = CIRCLE / 4;
+
+/// A capsule's profile for [`revolved`] (a sphere's with `half_height` 0):
+/// the lower cap from its pole to its rim, then the upper from its rim to
+/// its pole, a quarter circle each in QUARTER steps; the poles on the axis.
+fn capsule_profile(radius: f32, half_height: f32) -> [(f32, f32); 2 * QUARTER + 2] {
+    core::array::from_fn(|k| {
+        let (h, step) = match k.checked_sub(QUARTER + 1) {
+            None => (-half_height, k as f32 - QUARTER as f32),
+            Some(up) => (half_height, up as f32),
+        };
+        match k {
+            0 => (0.0, h - radius),
+            _ if k == 2 * QUARTER + 1 => (0.0, h + radius),
+            _ => {
+                let (sin, cos) = sin_cos(step * PI / 2.0 / QUARTER as f32);
+                (radius * cos, h + radius * sin)
+            }
+        }
+    })
 }
 
 /// An arc of `radius` about `centre` in the plane of the axes `u` and `v`,
@@ -1426,7 +1494,7 @@ mod tests {
         assert!(close(place(&pose.inverse(), [13.0, 2.0, 4.0]), [1.0, 2.0, 3.0]));
         let child = Pose::new(::ragdoll::math::Quat::IDENTITY, Vec3::new(1.0, 0.0, 0.0));
         assert!(close(place(&pose.then(child), [0.0; 3]), [10.0, 0.0, 4.0]));
-        let mut lines = buffer(64);
+        let mut lines = buffer(512);
         primitive_lines(Shape::Box { half: [1.0, 1.0, 1.0] }, &pose, Group::Walk.color(), Fill::Lines, &mut lines);
         assert_eq!(lines.count(), 12);
         assert!(lines.vertices().iter().all(|v| [9.0f32, 11.0].iter().any(|x| (x - v.at[0]).abs() < 1e-5)
@@ -1438,7 +1506,42 @@ mod tests {
         primitive_lines(Shape::Box { half: [1.0, 2.0, 3.0] }, &pose, walk, Fill::Filled, &mut lines);
         assert_eq!((lines.count(), lines.triangles()), (24, 12), "a filled box: its edges and its faces' 12 triangles");
         primitive_lines(Shape::Sphere { radius: 1.0 }, &pose, Group::Walk.color(), Fill::Filled, &mut lines);
-        assert_eq!(lines.triangles(), 12, "a round primitive: its outline alone");
+        assert_eq!((lines.count(), lines.triangles()), (24 + 3 * CIRCLE, 12 + 120), "a filled sphere: its surface too");
+    }
+
+    #[test]
+    fn round_shapes_filled() {
+        let collect = |shape| {
+            let mut lines = buffer(1024);
+            primitive_lines(shape, &Pose::IDENTITY, Group::Walk.color(), Fill::Filled, &mut lines);
+            lines.triangle_vertices().iter().map(|v| game(v.at)).collect::<Vec<_>>()
+        };
+        let sphere = collect(Shape::Sphere { radius: 2.0 });
+        assert_eq!(sphere.len(), 3 * 120, "two triangles a step, one at a pole: 2 * 12 + 4 * 24");
+        assert!(sphere.iter().all(|p| (length(*p) - 2.0).abs() < 1e-5), "on its surface");
+        assert!([2.0, -2.0].iter().all(|y| sphere.iter().any(|p| (p[1] - y).abs() < 1e-6)), "to both poles");
+        let capsule = collect(Shape::Capsule { up: 0, radius: 0.4, half_height: 0.9 });
+        assert_eq!(capsule.len(), 3 * 144, "the sphere's and the side between its caps");
+        assert!(capsule.iter().all(|p| p[1].hypot(p[2]) <= 0.4 + 1e-5 && p[0].abs() <= 1.3 + 1e-5));
+        assert!([1.3, -1.3].iter().all(|x| capsule.iter().any(|p| (p[0] - x).abs() < 1e-6)), "along x to its poles");
+        let cylinder = collect(Shape::Cylinder { radius: 0.5, half_height: 1.5 });
+        assert_eq!(cylinder.len(), 3 * 48, "its two ends and its side");
+        assert!(cylinder.iter().all(|p| p[0].hypot(p[2]) <= 0.5 + 1e-5 && p[1].abs() == 1.5));
+    }
+
+    #[test]
+    fn moved_since_a_mark() {
+        let mut lines = buffer(16);
+        push(&mut lines, [0.0; 3], [1.0; 3], Group::Walk.color());
+        push_triangle(&mut lines, [[0.0; 3]; 3], Group::Walk.color());
+        let mark = lines.mark();
+        push(&mut lines, [2.0; 3], [3.0; 3], Group::Walk.color());
+        push_triangle(&mut lines, [[4.0, 4.0, -4.0]; 3], Group::Walk.color());
+        lines.move_since(mark, |[x, y, z]| [x + 10.0, y, z]);
+        let xs: Vec<_> = lines.vertices().iter().map(|v| v.at[0]).collect();
+        assert_eq!(xs, [0.0, 1.0, 12.0, 13.0], "the lines since it");
+        let corners: Vec<_> = lines.triangle_vertices().iter().map(|v| v.at[0]).collect();
+        assert_eq!(corners, [14.0, 14.0, 14.0, 0.0, 0.0, 0.0], "the triangles since it (pushed from the end)");
     }
 
     #[test]

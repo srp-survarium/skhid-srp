@@ -153,15 +153,11 @@ impl WalkGrid {
         let reach_m = self.flight_reach_m();
         let window_cells = ((reach_m + self.body.radius + OWN_TOP_FLAT_M + self.cell) / self.cell).ceil() as i64;
         let windows = on.then(|| Windows::of_floors(self));
-        let items: Vec<WalkGaitItem> = todo
-            .iter()
-            .map(|&(a, b, d)| WalkGaitItem {
-                a,
-                b,
-                d,
-                window: windows.as_ref().map_or(super::memo::Window::default(), |w| w.around_in(world, self.cell_of[a as usize] as usize, window_cells)),
-            })
-            .collect();
+        // [memo windows in parallel] Each riser's window, made on the machine's threads.
+        let wins = super::memo::windows_each(windows.as_ref(), todo, |w, &(a, _, _)| {
+            w.around_in(world, self.cell_of[a as usize] as usize, window_cells)
+        });
+        let items: Vec<WalkGaitItem> = todo.iter().zip(wins).map(|(&(a, b, d), window)| WalkGaitItem { a, b, d, window }).collect();
         let ctx = WalkGaitCtx { reach_m, window_cells, grid: self, world, s, start };
         let site = Site { id: "walk.gait", source: crate::source::site("walk.gait") };
         let out = memo.run(site, self, &ctx, &items, walk_gait_key, walk_gait_job);

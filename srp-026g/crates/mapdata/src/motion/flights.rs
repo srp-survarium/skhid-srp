@@ -523,7 +523,36 @@ fn run_up_slow(world: &Collision, s: &Settings, press_at: Vec3, heading: (f32, f
 /// [body physics S5a] How far the client's body walks up from rest on a flat open floor (`moving` steps with `keys` held after the
 /// keys' first input step, at the walk cap `cap`, with the settings `s`): the start of a run-up to a press point, measured by playing
 /// it (DESIGN §3.3: no formula). None when no body comes to rest on that floor.
+///
+/// [builder cuts] With [`exact_cuts`] each length played on this thread is kept and given again for the same settings, keys,
+/// steps and cap, bit for bit (it is played on its own flat world from those alone): [`played_run_up`] asks it for every run-up.
+/// Its queries are of that flat world only, which no memo job's box bounds (`query_bound::WorldBox`): a hit has none to replay.
 pub(crate) fn walk_up_length(s: &Settings, keys: u32, moving: u32, cap: f32) -> Option<f32> {
+    use crate::grid::profile;
+    if !exact_cuts() {
+        return profile::time(profile::WALK_UP_LENGTH, || walk_up_length_played(s, keys, moving, cap));
+    }
+    let key = (s.bits(), keys, moving, cap.to_bits());
+    if let Some(length) = WALK_UPS.with(|k| k.borrow().iter().find(|(kk, _)| *kk == key).map(|&(_, l)| l)) {
+        if profile::on() {
+            profile::add(profile::WALK_UP_KEPT, 1, 0);
+        }
+        return length;
+    }
+    let length = profile::time(profile::WALK_UP_LENGTH, || walk_up_length_played(s, keys, moving, cap));
+    WALK_UPS.with(|k| {
+        let mut k = k.borrow_mut();
+        // A build asks a few dozen (keys x steps x caps): a full table is another build's, started again.
+        if k.len() >= 256 {
+            k.clear();
+        }
+        k.push((key, length));
+    });
+    length
+}
+
+/// [`walk_up_length`], played.
+fn walk_up_length_played(s: &Settings, keys: u32, moving: u32, cap: f32) -> Option<f32> {
     use crate::motion::{self, ClientBody, Input, Kin, Pass};
     static FLAT: std::sync::OnceLock<Collision> = std::sync::OnceLock::new();
     let world = FLAT.get_or_init(|| {
@@ -552,7 +581,113 @@ pub(crate) fn walk_up_length(s: &Settings, keys: u32, moving: u32, cap: f32) -> 
 /// ([`crate::motion::verdict::STILL_STEPS`] still steps), then the keys go down (their first input step does not move: the order
 /// in a frame) and `moving` steps move. Where it starts is measured by playing the same walk-up from the press point itself. None
 /// when either comes to no rest or the run-up does not end within 0.1 m across and 0.35 m in height of `press_at`, on the ground.
+///
+/// [builder cuts] With [`exact_cuts`] a run-up played on this thread is kept ([`RUN_UPS`]) and given again for the same world,
+/// settings, press point, heading, cap, keys and steps, bit for bit: it is a function of those alone (the body is put, comes to
+/// rest and walks in that world only). It is kept with the box its play's queries of the world covered, given again on each hit
+/// (`query_bound::replay`): a memo job is marked out of its box whether it plays the run-up or takes it. A press's world-height
+/// neighbours ([`NEIGHBOUR_DY_M`]) are pressed from the press's own point on its own heading (the height enters the flight,
+/// [`Flight::dy`]), and a sprint climb runs up as the sprint jump at its lead does: their run-ups are the press's.
 fn played_run_up(world: &Collision, s: &Settings, press_at: Vec3, heading: (f32, f32), cap: f32, keys: u32, moving: u32) -> Option<RunUp> {
+    use crate::grid::profile;
+    let profiled = profile::on();
+    let key = exact_cuts().then(|| RunKey {
+        world: world.id(),
+        settings: s.bits(),
+        at: [press_at.x.to_bits(), press_at.y.to_bits(), press_at.z.to_bits()],
+        heading: [heading.0.to_bits(), heading.1.to_bits()],
+        cap: cap.to_bits(),
+        keys,
+        moving,
+    });
+    if let Some(key) = &key
+        && let Some((kept, covered)) = RUN_UPS.with(|r| r.borrow().get(key).copied())
+    {
+        if profiled {
+            profile::add(profile::RUN_UP_KEPT, 1, 0);
+        }
+        // Its play's queries, for the memo job's box (`query_bound::within`): a job that takes it is marked as one that plays it.
+        crate::controller::query_bound::replay(world.id(), covered);
+        return kept;
+    }
+    let began = profiled.then(std::time::Instant::now);
+    let (r, covered) = match key {
+        Some(_) => crate::controller::query_bound::recorded(world.id(), || played_run_up_at(world, s, press_at, heading, cap, keys, moving)),
+        None => (played_run_up_at(world, s, press_at, heading, cap, keys, moving), None),
+    };
+    if let Some(began) = began {
+        let ns = profile::nanos(began);
+        profile::add(profile::RUN_UP, 1, ns);
+        if r.is_none() {
+            profile::add(profile::RUN_UP_NONE, 1, ns);
+        }
+    }
+    if let Some(key) = key {
+        RUN_UPS.with(|kept| {
+            let mut kept = kept.borrow_mut();
+            if kept.len() >= RUN_UPS_MAX {
+                kept.clear();
+            }
+            kept.insert(key, (r, covered));
+        });
+    }
+    r
+}
+
+/// [builder cuts] Whether the builder's exact cuts run (`SRP_GRID_EXACT_CUTS`, on unless `off`): [`played_run_up`]'s and
+/// [`walk_up_length`]'s kept answers, [`climb_flight`]'s, and the variants of a sprint not flown after one failed where only
+/// "every variant lands" is read ([`press_flights_land`]). Each gives what the play gives, bit for bit; `off` plays every one,
+/// to show that (the same build's files with it on and off).
+pub fn exact_cuts() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("SRP_GRID_EXACT_CUTS").map_or(true, |v| v != "off"))
+}
+
+/// [builder cuts] A walk-up length's inputs ([`walk_up_length`]): the settings' bits, the keys, the steps and the cap's bits.
+type WalkUpKey = ([u32; 24], u32, u32, u32);
+
+thread_local! {
+    /// [builder cuts] The walk-up lengths played on this thread ([`walk_up_length`]).
+    static WALK_UPS: std::cell::RefCell<Vec<(WalkUpKey, Option<f32>)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// [builder cuts] Forgets every answer this thread kept ([`played_run_up`], [`walk_up_length`], [`climb_flight`]): the next asks
+/// play again (a test's fresh play to compare with the kept one).
+#[cfg(test)]
+fn forget_kept() {
+    RUN_UPS.with(|k| k.borrow_mut().clear());
+    WALK_UPS.with(|k| k.borrow_mut().clear());
+    CLIMBS.with(|k| k.borrow_mut().clear());
+}
+
+/// [builder cuts] What a run-up is played from ([`played_run_up`]): the world's number in the process, the settings' bits and
+/// the run-up's own inputs' bits.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct RunKey {
+    world: u64,
+    settings: [u32; 24],
+    at: [u32; 3],
+    heading: [u32; 2],
+    cap: u32,
+    keys: u32,
+    moving: u32,
+}
+
+/// [builder cuts] A kept answer and the box its working out's queries of the world covered (`query_bound::recorded`).
+type Kept<T> = (T, Option<[f32; 4]>);
+
+/// [builder cuts] The most run-ups [`RUN_UPS`] keeps on a thread before it starts again (a press scan plays a few hundred).
+const RUN_UPS_MAX: usize = 1 << 13;
+
+thread_local! {
+    /// [builder cuts] The run-ups played on this thread ([`played_run_up`]), whether each came to a run-up, and the box its play's
+    /// queries of the world covered (`query_bound::recorded`).
+    static RUN_UPS: std::cell::RefCell<std::collections::HashMap<RunKey, Kept<Option<RunUp>>>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// [`played_run_up`], played.
+fn played_run_up_at(world: &Collision, s: &Settings, press_at: Vec3, heading: (f32, f32), cap: f32, keys: u32, moving: u32) -> Option<RunUp> {
     use crate::grid::controlled::{body_at, Stance, WalkStart};
     use crate::motion::{self, verdict, ClientBody, Input, Kin, Pass};
     let way = Vec3::new(heading.0, 0.0, heading.1);
@@ -560,6 +695,8 @@ fn played_run_up(world: &Collision, s: &Settings, press_at: Vec3, heading: (f32,
     let yaw = motion::yaw_of(heading);
     let kin = Kin { level: cap / WALK_CAP_MS, legs_broken: false };
     let pass = Pass { world, settings: s };
+    // [builder profile] The rest phase's steps and the feet at its end (`SRP_GRID_PROFILE`; read by nothing else).
+    let rest_seen = std::cell::Cell::new((0u32, Vec3::ZERO));
     // The body put at `start` and come to rest, then walked up: where it ends and its last step's flat speed.
     let walked = |start: Vec3| -> Option<(ClientBody, f32)> {
         let mut c = body_at(world, WalkStart::Clear, Stance::Standing, Vec3::new(start.x, press_at.y + RUN_UP_DROP_M, start.z));
@@ -569,14 +706,17 @@ fn played_run_up(world: &Collision, s: &Settings, press_at: Vec3, heading: (f32,
         let mut body = ClientBody::of(c, yaw);
         let mut still = 0;
         let mut last = body.feet();
+        let mut steps = 0u32;
         for _ in 0..motion::REST_STEPS_MAX {
             let t = body.tick(&pass, kin, Input { keys: 0, yaw });
+            steps += 1;
             still = if t.on_ground && (t.feet - last).length() < verdict::STILL_M { still + 1 } else { 0 };
             last = t.feet;
             if still >= verdict::STILL_STEPS {
                 break;
             }
         }
+        rest_seen.set((steps, last));
         if still < verdict::STILL_STEPS {
             return None;
         }
@@ -593,14 +733,70 @@ fn played_run_up(world: &Collision, s: &Settings, press_at: Vec3, heading: (f32,
         Some((body, v))
     };
     let back = walk_up_length(s, keys, moving, cap)?;
-    let (body, v) = walked(press_at - way * back)?;
+    let ran = walked(press_at - way * back);
+    let Some((body, v)) = ran else {
+        if crate::grid::profile::on() {
+            profile_run_up(RunUpEnd::NoRest, press_at, moving, rest_seen.get(), None);
+        }
+        return None;
+    };
     let c = *body.controller();
     let f = c.feet();
-    (flat(f - press_at).length() <= 0.1 && (f.y - press_at.y).abs() <= 0.35 && !c.jumping && c.on_ground(s))
-        .then_some(RunUp { body: c, speed: v, played: body, moving })
+    let (across, height, ground) = (flat(f - press_at).length() <= 0.1, (f.y - press_at.y).abs() <= 0.35, !c.jumping && c.on_ground(s));
+    if crate::grid::profile::on() {
+        let end = match (across, height, ground) {
+            (true, true, true) => RunUpEnd::Ok,
+            (false, _, _) => RunUpEnd::OffAcross,
+            (true, false, _) => RunUpEnd::OffHeight,
+            (true, true, false) => RunUpEnd::OffGround,
+        };
+        profile_run_up(end, press_at, moving, rest_seen.get(), Some(f));
+    }
+    (across && height && ground).then_some(RunUp { body: c, speed: v, played: body, moving })
+}
+
+/// [builder profile] How a played run-up ended ([`played_run_up_at`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RunUpEnd {
+    Ok,
+    /// The body put back came to no rest in [`crate::motion::REST_STEPS_MAX`] steps.
+    NoRest,
+    /// It rested and walked up, but ended more than 0.1 m across from the press point …
+    OffAcross,
+    /// … or more than 0.35 m in height from it …
+    OffHeight,
+    /// … or in a jump or off the ground.
+    OffGround,
+}
+
+/// [builder profile] A played run-up's counts by how it ended, and one row in 64 of `runups.tsv` (the end, the walk-up's steps,
+/// the rest phase's steps, the feet at rest and at the end over the press point's height, the end's distance across).
+fn profile_run_up(end: RunUpEnd, press_at: Vec3, moving: u32, (rest_steps, rest_feet): (u32, Vec3), end_feet: Option<Vec3>) {
+    use crate::grid::profile;
+    let (what, name) = match end {
+        RunUpEnd::Ok => (profile::RUN_UP_OK, "ok"),
+        RunUpEnd::NoRest => (profile::RUN_UP_NO_REST, "no_rest"),
+        RunUpEnd::OffAcross => (profile::RUN_UP_OFF_ACROSS, "off_across"),
+        RunUpEnd::OffHeight => (profile::RUN_UP_OFF_HEIGHT, "off_height"),
+        RunUpEnd::OffGround => (profile::RUN_UP_OFF_GROUND, "off_ground"),
+    };
+    profile::add(what, 1, 0);
+    thread_local! {
+        static SEEN: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    }
+    if SEEN.with(|n| {
+        n.set(n.get() + 1);
+        n.get() % 64 == 0
+    }) {
+        let (dy_end, across) = end_feet.map_or((f32::NAN, f32::NAN), |f| {
+            (f.y - press_at.y, Vec3::new(f.x - press_at.x, 0.0, f.z - press_at.z).length())
+        });
+        profile::row("runups", format!("{name}\t{moving}\t{rest_steps}\t{:.3}\t{dy_end:.3}\t{across:.3}", rest_feet.y - press_at.y));
+    }
 }
 
 /// How a run-up ended ([`run_up`]).
+#[derive(Clone, Copy)]
 pub struct RunUp {
     /// The body at the press.
     pub body: Controller,
@@ -809,7 +1005,73 @@ pub const CLIMB_STEPS_MAX: u32 = 12;
 /// has been on the ground over the step height ([`Settings::step_height`]) above the take-off for two steps, or
 /// [`CLIMB_STEPS_MAX`] steps. None when the run-up does not fit. Nothing is jumped.
 #[allow(clippy::too_many_arguments)]
+///
+/// [builder cuts] A climb reads no world height offset ([`Flight::dy`] is the jump's, [`Flying`]): with [`exact_cuts`] a climb
+/// flown on this thread is kept and given again for the same world, settings, take-off, way, lead, offsets but the height, and
+/// cap, bit for bit. A press's four world-height neighbours ([`NEIGHBOUR_DY_M`]) are its own climb.
 fn climb_flight(world: &Collision, s: &Settings, takeoff: Vec3, way: (f32, f32), lead: f32, n: Neighbour, kits: Kits) -> Option<Vec<FlightStep>> {
+    use crate::grid::profile;
+    let profiled = profile::on();
+    let cap = if n.fastest { kits.fastest } else { kits.body };
+    let key = exact_cuts().then(|| {
+        let b = |v: Vec3| [v.x.to_bits(), v.y.to_bits(), v.z.to_bits()];
+        (
+            world.id(),
+            s.bits(),
+            b(takeoff),
+            [way.0.to_bits(), way.1.to_bits(), lead.to_bits(), n.lead.to_bits(), n.side.to_bits(), n.turn.to_bits(), cap.to_bits()],
+        )
+    });
+    if let Some(key) = &key
+        && let Some((kept, covered)) = CLIMBS.with(|c| c.borrow().get(key).cloned())
+    {
+        if profiled {
+            profile::add(profile::CLIMB_KEPT, 1, 0);
+        }
+        // Its flight's queries (its run-up's among them), for the memo job's box, as [`played_run_up`]'s.
+        crate::controller::query_bound::replay(world.id(), covered);
+        return kept;
+    }
+    let began = profiled.then(std::time::Instant::now);
+    let (r, covered) = match key {
+        Some(_) => crate::controller::query_bound::recorded(world.id(), || climb_flown(world, s, takeoff, way, lead, n, kits)),
+        None => (climb_flown(world, s, takeoff, way, lead, n, kits), None),
+    };
+    if let Some(began) = began {
+        let ns = profile::nanos(began);
+        profile::add(profile::CLIMB, 1, ns);
+        if n.dy != 0.0 {
+            profile::add(profile::DY_CLIMB, 1, ns);
+        }
+    }
+    if let Some(key) = key {
+        CLIMBS.with(|c| {
+            let mut c = c.borrow_mut();
+            if c.len() >= CLIMBS_MAX {
+                c.clear();
+            }
+            c.insert(key, (r.clone(), covered));
+        });
+    }
+    r
+}
+
+/// [builder cuts] What a climb is flown from ([`climb_flight`]): the world's number, the settings' bits, the take-off's bits, and
+/// the way, lead, the neighbour's lead, side and turn, and the cap's bits.
+type ClimbKey = (u64, [u32; 24], [u32; 3], [u32; 7]);
+
+/// [builder cuts] The most climbs [`CLIMBS`] keeps on a thread before it starts again.
+const CLIMBS_MAX: usize = 1 << 12;
+
+thread_local! {
+    /// [builder cuts] The climbs flown on this thread ([`climb_flight`]), each with the box its flight's queries of the world
+    /// covered (`query_bound::recorded`).
+    static CLIMBS: std::cell::RefCell<std::collections::HashMap<ClimbKey, Kept<Option<Vec<FlightStep>>>>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// [`climb_flight`], flown.
+fn climb_flown(world: &Collision, s: &Settings, takeoff: Vec3, way: (f32, f32), lead: f32, n: Neighbour, kits: Kits) -> Option<Vec<FlightStep>> {
     let flight = Flight { cap: if n.fastest { kits.fastest } else { kits.body }, dy: n.dy };
     let (c, sn) = (n.turn.cos(), n.turn.sin());
     let heading = (way.0 * c - way.1 * sn, way.0 * sn + way.1 * c);
@@ -872,10 +1134,57 @@ fn neighbour_flights_for(
     kits: Kits,
     ground: Ground,
 ) -> Option<Vec<Vec<FlightStep>>> {
-    let fly = |b: &mut Controller, heading: (f32, f32), press: Press, flight: Flight| match ground {
-        Ground::Steps(n) => fly_as(world, s, b, heading, press, STAY_KEYS, n, flight),
-        Ground::FallOn { drop } => fly_falling(world, s, b, heading, press, STAY_KEYS, flight, fall_on_steps(drop, b.gravity)),
-        Ground::WalkOn { keys } => fly_walking_on(world, s, b, heading, press, keys, flight),
+    let mut out = Vec::new();
+    neighbour_flights_each(world, s, takeoff, way, kind, lead, n, kits, ground, &mut |st| {
+        out.push(st);
+        true
+    })?;
+    Some(out)
+}
+
+/// [builder cuts] [`neighbour_flights_for`]'s flights given one by one to `each`, in the same order (a sprint's variants in
+/// [`sprint_variants`]' order), until `each` answers false: the variants after it are not flown. None when the run-up does not
+/// fit (nothing given).
+#[allow(clippy::too_many_arguments)]
+fn neighbour_flights_each(
+    world: &Collision,
+    s: &Settings,
+    takeoff: Vec3,
+    way: (f32, f32),
+    kind: Kind,
+    lead: f32,
+    n: Neighbour,
+    kits: Kits,
+    ground: Ground,
+    each: &mut dyn FnMut(Vec<FlightStep>) -> bool,
+) -> Option<()> {
+    use crate::grid::profile;
+    let profiled = profile::on();
+    let fly = |b: &mut Controller, heading: (f32, f32), press: Press, flight: Flight| {
+        let began = profiled.then(std::time::Instant::now);
+        let steps = match ground {
+            Ground::Steps(n) => fly_as(world, s, b, heading, press, STAY_KEYS, n, flight),
+            Ground::FallOn { drop } => fly_falling(world, s, b, heading, press, STAY_KEYS, flight, fall_on_steps(drop, b.gravity)),
+            Ground::WalkOn { keys } => fly_walking_on(world, s, b, heading, press, keys, flight),
+        };
+        if let Some(began) = began {
+            let ns = profile::nanos(began);
+            profile::add(profile::FLY, 1, ns);
+            if matches!(press, Press::Sprint { .. }) {
+                profile::add(profile::FLY_SPRINT, 1, ns);
+            }
+        }
+        steps
+    };
+    // [builder profile] A world-height neighbour's run-up: the press's own (the height enters only the flight).
+    let run_timed = |f: &dyn Fn() -> Option<RunUp>| {
+        if !profiled || n.dy == 0.0 {
+            return f();
+        }
+        let began = std::time::Instant::now();
+        let r = f();
+        profile::add(profile::DY_RUN_UP, 1, profile::nanos(began));
+        r
     };
     let flight = Flight { cap: if n.fastest { kits.fastest } else { kits.body }, dy: n.dy };
     let (c, sn) = (n.turn.cos(), n.turn.sin());
@@ -883,35 +1192,86 @@ fn neighbour_flights_for(
     let at = press_point(takeoff, way, lead, n);
     match kind {
         Kind::Walk => {
-            let RunUp { body: mut b, speed, .. } = run_up(world, s, at, heading, flight.cap, false)?;
-            Some(vec![fly(&mut b, heading, Press::Walk { speed }, flight)])
+            let RunUp { body: mut b, speed, .. } = run_timed(&|| run_up(world, s, at, heading, flight.cap, false))?;
+            each(fly(&mut b, heading, Press::Walk { speed }, flight));
         }
-        Kind::Climb => climb_flight(world, s, takeoff, way, lead, n, kits).map(|st| vec![st]),
+        Kind::Climb => {
+            each(climb_flight(world, s, takeoff, way, lead, n, kits)?);
+        }
         Kind::Slow(steps) => {
-            let RunUp { body: mut b, speed, .. } = run_up_slow(world, s, at, heading, flight.cap, steps)?;
-            Some(vec![fly(&mut b, heading, Press::Walk { speed }, flight)])
+            let RunUp { body: mut b, speed, .. } = run_timed(&|| run_up_slow(world, s, at, heading, flight.cap, steps))?;
+            each(fly(&mut b, heading, Press::Walk { speed }, flight));
         }
         Kind::Sprint | Kind::SprintHeld => {
-            let run = run_up(world, s, at, heading, flight.sprint_ms(), true)?;
-            Some(
-                sprint_variants()
-                    .map(|(leg, first_air_frame)| {
-                        let press = if run.speed >= flight.cap {
-                            Press::Sprint { speed: run.speed, leg, first_air_frame }
-                        } else {
-                            Press::Walk { speed: run.speed }
-                        };
-                        let mut b = run.body;
-                        if kind == Kind::SprintHeld {
-                            held_flight(world, s, &mut b, heading, press, flight)
-                        } else {
-                            fly(&mut b, heading, press, flight)
-                        }
-                    })
-                    .collect(),
-            )
+            let run = run_timed(&|| run_up(world, s, at, heading, flight.sprint_ms(), true))?;
+            for (leg, first_air_frame) in sprint_variants() {
+                let press = if run.speed >= flight.cap {
+                    Press::Sprint { speed: run.speed, leg, first_air_frame }
+                } else {
+                    Press::Walk { speed: run.speed }
+                };
+                let mut b = run.body;
+                let steps = if kind == Kind::SprintHeld {
+                    profile::time(profile::FLY, || held_flight(world, s, &mut b, heading, press, flight))
+                } else {
+                    fly(&mut b, heading, press, flight)
+                };
+                if !each(steps) {
+                    break;
+                }
+            }
         }
     }
+    Some(())
+}
+
+/// [builder cuts] Whether every flight of one neighbour of a press lands (`lands` holds for each: every sprint variant): as
+/// [`press_flights`] then `all`, but with [`exact_cuts`] a sprint's variants after the first that fails are not flown (the answer
+/// is false whatever they do). The counts it gives are the full play's whatever the cuts ([`Landed`]), so a stat or a memo entry
+/// that holds them is the same with the cuts on and off. None when the run-up does not fit.
+#[allow(clippy::too_many_arguments)]
+pub fn press_flights_land(
+    world: &Collision,
+    s: &Settings,
+    takeoff: Vec3,
+    way: (f32, f32),
+    kind: Kind,
+    lead: f32,
+    n: Neighbour,
+    kits: Kits,
+    ground: Ground,
+    lands: &dyn Fn(&[FlightStep]) -> bool,
+) -> Option<Landed> {
+    let cut = exact_cuts();
+    let (mut all, mut flown, mut first_fail) = (true, 0usize, None);
+    neighbour_flights_each(world, s, takeoff, way, kind, lead, n, kits, ground, &mut |st| {
+        flown += 1;
+        if all && !lands(&st) {
+            all = false;
+            first_fail = Some(flown);
+        }
+        all || !cut
+    })?;
+    // The full play's flights: a sprint flies every variant from its run-up ([`neighbour_flights_each`]), any other gait one.
+    let flights = match kind {
+        Kind::Sprint | Kind::SprintHeld => sprint_variants().count(),
+        Kind::Walk | Kind::Slow(_) | Kind::Climb => flown,
+    };
+    Some(Landed { all, flights, after_fail: first_fail.map_or(0, |at| flights - at), flown })
+}
+
+/// [builder cuts] [`press_flights_land`]'s answer. Its counts are the full play's, the same with the cuts on and off, but
+/// [`Self::flown`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Landed {
+    /// Every flight lands.
+    pub all: bool,
+    /// The flights the full play flies (a sprint: every variant).
+    pub flights: usize,
+    /// Of them, those after the first that failed: what [`exact_cuts`] does not fly.
+    pub after_fail: usize,
+    /// The flights flown here (fewer with the cuts on): for tests and the profile, never stored.
+    pub flown: usize,
 }
 
 /// [A385] A flight's landing and its rest: after the jump's first air step, the first step out of the jump on which the client
@@ -1062,6 +1422,147 @@ mod tests {
         let rim = ledge(1.0);
         let up = |ground: Ground| neighbour_flights_for(&rim, &s, Vec3::new(4.5, 0.0, 0.0), (1.0, 0.0), Kind::Sprint, 1.0, own, kits, ground);
         assert_eq!(up(Ground::Steps(STAY_STEPS)), up(fall), "a rim press onto a top");
+    }
+
+    /// [builder cuts] The kept run-ups, walk-up lengths and climbs give what a fresh play gives, bit for bit, for every gait,
+    /// lead and neighbour (the world-height neighbours from the press's own kept run-up: their press point is the press's, bit
+    /// for bit); and [`press_flights_land`] is "every flight lands" of [`press_flights`], with no more flights.
+    #[test]
+    fn the_exact_cuts_give_what_the_play_gives() {
+        let s = crate::Body { exe_collision: true, start_witness: true, ..crate::Body::client() }.controller().1;
+        let kits = Kits { body: WALK_CAP_MS, fastest: WALK_CAP_MS * 1.11 };
+        let own = neighbourhood()[0];
+        let bits = |v: Vec3| [v.x.to_bits(), v.y.to_bits(), v.z.to_bits()];
+        let mut kept_hits = 0;
+        for top in [0.6, 1.0] {
+            let world = ledge(top);
+            let takeoff = Vec3::new(4.5, 0.0, 0.0);
+            let lands = |st: &[FlightStep]| st.last().is_some_and(|f| f.on_ground && f.feet.y > top - 0.2);
+            for kind in [Kind::Walk, Kind::Sprint, Kind::Slow(0), Kind::Slow(3), Kind::Climb] {
+                for lead in [0.6, 1.0, 1.6] {
+                    forget_kept();
+                    let fresh: Vec<_> = neighbourhood()
+                        .into_iter()
+                        .map(|n| {
+                            forget_kept();
+                            neighbour_flights_for(&world, &s, takeoff, (1.0, 0.0), kind, lead, n, kits, Ground::Steps(STAY_STEPS))
+                        })
+                        .collect();
+                    forget_kept();
+                    for (n, fresh) in neighbourhood().into_iter().zip(&fresh) {
+                        if n.dy != 0.0 {
+                            assert_eq!(bits(press_point(takeoff, (1.0, 0.0), lead, n)), bits(press_point(takeoff, (1.0, 0.0), lead, own)));
+                        }
+                        let before = RUN_UPS.with(|k| k.borrow().len()) + CLIMBS.with(|k| k.borrow().len());
+                        let kept = neighbour_flights_for(&world, &s, takeoff, (1.0, 0.0), kind, lead, n, kits, Ground::Steps(STAY_STEPS));
+                        let after = RUN_UPS.with(|k| k.borrow().len()) + CLIMBS.with(|k| k.borrow().len());
+                        if after == before {
+                            kept_hits += 1;
+                        }
+                        assert_eq!(&kept, fresh, "{kind:?} lead {lead} {n:?} top {top}");
+                        let landed = press_flights_land(&world, &s, takeoff, (1.0, 0.0), kind, lead, n, kits, Ground::Steps(STAY_STEPS), &lands);
+                        assert_eq!(landed.map(|l| l.all), fresh.as_ref().map(|f| f.iter().all(|st| lands(st))), "{kind:?} lead {lead} {n:?}");
+                        if let (Some(l), Some(f)) = (landed, fresh) {
+                            // The counts are the full play's whatever the cuts; only `flown` is fewer.
+                            assert_eq!(l.flights, f.len(), "{kind:?} lead {lead} {n:?}");
+                            let first_fail = f.iter().position(|st| !lands(st));
+                            assert_eq!(l.after_fail, first_fail.map_or(0, |p| f.len() - p - 1));
+                            assert!(l.flown <= l.flights);
+                        }
+                    }
+                }
+            }
+        }
+        assert!(kept_hits > 0, "the height neighbours run up from the press's kept run-up");
+        // A sprint whose third variant fails: the three after it are not flown (all six with the cuts off), the answer the same.
+        let world = ledge(1.0);
+        let seen = std::cell::Cell::new(0);
+        let third_fails = |_: &[FlightStep]| {
+            seen.set(seen.get() + 1);
+            seen.get() != 3
+        };
+        let l = press_flights_land(&world, &s, Vec3::new(4.5, 0.0, 0.0), (1.0, 0.0), Kind::Sprint, 1.0, own, kits, Ground::Steps(STAY_STEPS), &third_fails)
+            .expect("a run-up");
+        assert!(!l.all);
+        let variants = sprint_variants().count();
+        assert_eq!((l.flights, l.after_fail), (variants, variants - 3), "the full play's counts, cuts on or off");
+        assert_eq!(l.flown, if exact_cuts() { 3 } else { variants });
+    }
+
+    /// [#3301 review] A kept run-up or climb whose play queried the world out of a memo job's box marks the later job that takes
+    /// it from the table, as its play marks the job that plays it (`query_bound::within`); a box that holds the play marks neither.
+    #[test]
+    fn a_kept_answer_marks_a_job_out_of_its_box_as_its_play_does() {
+        use crate::controller::query_bound::{within, WorldBox};
+        let s = crate::Body { exe_collision: true, start_witness: true, ..crate::Body::client() }.controller().1;
+        let kits = Kits { body: WALK_CAP_MS, fastest: WALK_CAP_MS * 1.11 };
+        let own = neighbourhood()[0];
+        let world = ledge(1.0);
+        let takeoff = Vec3::new(4.5, 0.0, 0.0);
+        let press = press_point(takeoff, (1.0, 0.0), 1.0, own);
+        // A box round the press point alone: a run-up starts metres behind it. And one round the whole ledge. The kept functions
+        // are asked themselves, so a second ask runs nothing but the table (no flight of its own to query the world).
+        let tight = Some(WorldBox { world: world.id(), area: [press.x - 0.5, -0.5, press.x + 0.5, 0.5] });
+        let wide = Some(WorldBox { world: world.id(), area: [-100.0, -100.0, 100.0, 100.0] });
+        let kept = || RUN_UPS.with(|k| k.borrow().len()) + CLIMBS.with(|k| k.borrow().len());
+        // Each answer as bits: whether there is one, and its speed or its last feet.
+        let walk = || run_up(&world, &s, press, (1.0, 0.0), WALK_CAP_MS, false).map(|r| r.speed.to_bits());
+        let sprint = || run_up(&world, &s, press, (1.0, 0.0), SPRINT_MS, true).map(|r| r.speed.to_bits());
+        let climb = || climb_flight(&world, &s, takeoff, (1.0, 0.0), 1.0, own, kits).map(|f| f.last().map_or(0, |st| st.feet.y.to_bits()));
+        type Ask<'a> = &'a dyn Fn() -> Option<u32>;
+        let asks: [(&str, Ask); 3] = [("walk run-up", &walk), ("sprint run-up", &sprint), ("climb", &climb)];
+        for (name, ask) in asks {
+            forget_kept();
+            let (played, played_out) = within(tight, ask);
+            let before = kept();
+            let (taken, taken_out) = within(tight, ask);
+            if exact_cuts() {
+                assert!(before > 0 && kept() == before, "{name}: the second job takes the kept answer");
+            }
+            assert_eq!(played, taken, "{name}");
+            assert!(played_out.is_some(), "{name}: its play queries out of the box");
+            assert!(taken_out.is_some(), "{name}: a job that takes the kept answer is marked as the one that played it");
+            assert_eq!(within(wide, ask).1, None, "{name}: the wide box holds every query, kept or played");
+        }
+    }
+
+    /// [#3301 re-review] A climb worked out while its run-up is already kept takes the run-up's box into its own (the hit's
+    /// replay inside `query_bound::recorded`), so a job that later takes the climb from the table is marked for the run-up's
+    /// queries: in a box that holds the climb's own steps but not its run-up, as its play is.
+    #[test]
+    fn a_kept_climb_takes_in_its_kept_run_ups_box() {
+        use crate::controller::query_bound::{within, WorldBox};
+        if !exact_cuts() {
+            return; // nothing is kept: every ask plays (the test above covers the play)
+        }
+        let s = crate::Body { exe_collision: true, start_witness: true, ..crate::Body::client() }.controller().1;
+        let kits = Kits { body: WALK_CAP_MS, fastest: WALK_CAP_MS * 1.11 };
+        let own = neighbourhood()[0];
+        let world = ledge(1.0);
+        let takeoff = Vec3::new(4.5, 0.0, 0.0);
+        let press = press_point(takeoff, (1.0, 0.0), 1.0, own);
+        let all = Some(WorldBox { world: world.id(), area: [-100.0, -100.0, 100.0, 100.0] });
+        let union = |a: [f32; 4], b: [f32; 4]| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])];
+        forget_kept();
+        // The climb's run-up asked as `climb_flown` asks it, so it is kept before the climb is worked out.
+        let flight = Flight { cap: kits.body, dy: 0.0 };
+        within(all, || run_up(&world, &s, press, (1.0, 0.0), flight.sprint_ms(), true)).0.expect("a run-up to the ledge");
+        let run_up_box = RUN_UPS.with(|k| k.borrow().values().filter_map(|(_, b)| *b).reduce(union)).expect("its queries' box");
+        let kept_run_ups = RUN_UPS.with(|k| k.borrow().len());
+        // The climb: worked out now, its run-up a hit.
+        let (played, _) = within(all, || climb_flight(&world, &s, takeoff, (1.0, 0.0), 1.0, own, kits));
+        assert_eq!(RUN_UPS.with(|k| k.borrow().len()), kept_run_ups, "the climb took its run-up from the table");
+        let climb_box = CLIMBS.with(|k| k.borrow().values().find_map(|(_, b)| *b)).expect("the climb's box");
+        assert_eq!(union(climb_box, run_up_box), climb_box, "the climb's box holds its kept run-up's");
+        // A box from just ahead of where the run-up starts: it holds the climb's steps (from the press point on) and not the run-up.
+        assert!(run_up_box[0] + 0.05 < press.x - 1.0, "the run-up starts behind the press point");
+        let ahead = Some(WorldBox { world: world.id(), area: [run_up_box[0] + 0.05, -100.0, 100.0, 100.0] });
+        let (taken, out) = within(ahead, || climb_flight(&world, &s, takeoff, (1.0, 0.0), 1.0, own, kits));
+        assert_eq!(played, taken);
+        assert!(out.is_some(), "a job that takes the climb is marked for its run-up's queries");
+        // And a box that holds the run-up too marks nothing.
+        let behind = Some(WorldBox { world: world.id(), area: [run_up_box[0] - 0.05, -100.0, 100.0, 100.0] });
+        assert_eq!(within(behind, || climb_flight(&world, &s, takeoff, (1.0, 0.0), 1.0, own, kits)).1, None);
     }
 
     /// [body physics S5a fix] A body on the ground at the [`STAY_STEPS`] cut but sliding (a steep ramp under the fall off a 6 m

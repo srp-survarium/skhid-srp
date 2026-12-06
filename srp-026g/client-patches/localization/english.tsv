@@ -3795,6 +3795,7 @@ st_srp_ban_reason_threats	Real-life threats.
 st_srp_blast_protection	Explosion damage
 st_srp_borderless_hint	Fills the screen with a borderless window.\n+ Alt+Tab switches apps without minimizing the game\n- Turn on Fullscreen and restart the game to use it
 st_srp_borderless_option	Borderless
+st_srp_chamber_speed	Chambering speed
 st_srp_crate_refill_time	Ammo crate refill time
 st_srp_crosshair_dynamic	Dynamic crosshair
 st_srp_crosshair_hidden	Hidden crosshair
@@ -4848,7 +4849,7 @@ st_weapon_one_gun_only	You can carry one gun only
 st_weapon_pick_up	Pick up %1$s ({USE})
 st_weapon_reload_action	Reload
 st_weapon_switching	Wait for the weapon switch
-st_wear	Apply
+st_wear	Equip
 st_weight_booster_description	Protein containing essential nutrients for muscle growth and strength improvement. However using it without physical exertion is ineffective.
 st_weight_booster_name	Anomalous Force Protein
 st_winchester1894_description	Developed by an American engineer in 1894, this rifle was manufactured by up to 2006 which made it one of the most well-known and popular hunting rifles. Lever-action with a tube magazine.
