@@ -4443,6 +4443,7 @@ st_srp_rooms_owner_tag	dono
 st_srp_rooms_pin	PIN
 st_srp_rooms_pin_4_digits	O PIN tem 4 dígitos.
 st_srp_rooms_pin_hint	São necessários 4 dígitos
+st_srp_rooms_pin_hint_bots	4 dígitos ou vazio: aberta
 st_srp_rooms_players	Membros
 st_srp_rooms_playing	Partida em andamento
 st_srp_rooms_pool	Pool

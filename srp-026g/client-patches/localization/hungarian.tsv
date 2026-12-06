@@ -4443,6 +4443,7 @@ st_srp_rooms_owner_tag	tulajdonos
 st_srp_rooms_pin	PIN
 st_srp_rooms_pin_4_digits	A PIN 4 számjegyből áll.
 st_srp_rooms_pin_hint	4 számjegy szükséges
+st_srp_rooms_pin_hint_bots	4 számjegy vagy üres: nyitott
 st_srp_rooms_players	Játékosok
 st_srp_rooms_playing	Meccs folyamatban
 st_srp_rooms_pool	Pályakészlet

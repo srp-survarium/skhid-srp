@@ -4443,6 +4443,7 @@ st_srp_rooms_owner_tag	vlastník
 st_srp_rooms_pin	PIN
 st_srp_rooms_pin_4_digits	PIN má 4 číslice.
 st_srp_rooms_pin_hint	Musí mít 4 číslice
+st_srp_rooms_pin_hint_bots	4 číslice nebo nic: otevřená
 st_srp_rooms_players	Hráči
 st_srp_rooms_playing	Probíhá zápas
 st_srp_rooms_pool	Výběr map

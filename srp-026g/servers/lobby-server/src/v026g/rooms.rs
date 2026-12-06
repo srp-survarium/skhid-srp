@@ -101,8 +101,8 @@ use session::{LockExt, QueuePool, Strength};
 use survarium::v026g::lobby::presets::PresetDone;
 use survarium::v026g::lobby::rooms::{
     self as wire, Card, Fit, FriendRoom, JoinHold, ListMember, Member, OfferKind, OfferRoom,
-    PoolEntry, RoomCode, RoomOffer, RoomPhase, RoomRequest, RoomRow, RoomSpec, RoomSwitch,
-    RoomView,
+    Players, PoolEntry, RoomCode, RoomOffer, RoomPhase, RoomRequest, RoomRow, RoomSpec,
+    RoomSwitch, RoomView,
 };
 use survarium::v026g::lobby::{self, ClientState};
 use survarium::v026g::twist::{self, Played};
@@ -153,7 +153,9 @@ impl PublicBracket {
 
 /// A room's place in the list, the groups in this order (the owner's of
 /// 2026-12-06: "First lvl15 rooms, then lvl10 rooms, then FFA only, then
-/// BOT rooms, then PIN rooms"); within a group, by key.
+/// BOT rooms, then PIN rooms"; of 2026-12-07: "BOT * PIN or just BOT
+/// (properly sorted BOT comes first) so others could join in when there is
+/// free space"); within a group, by key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum ListGroup {
     UpTo15,
@@ -162,7 +164,10 @@ enum ListGroup {
     FreeForAll,
     /// Another open room: another max level, or any.
     OtherOpen,
+    /// A room with bots anyone may join ("BOT").
     WithBots,
+    /// A room with bots and a PIN ("BOT · PIN").
+    WithBotsPin,
     Pin,
 }
 
@@ -172,8 +177,18 @@ impl ListGroup {
             maps::map_mode(id).is_some_and(|map| map.mode == maps::GameMode::FreeForAll)
         };
         match room.spec.door {
-            Door::Private { .. } => Self::Pin,
-            Door::WithBots { .. } => Self::WithBots,
+            Door::Private {
+                players: Players::WithBots,
+                pin: None,
+            } => Self::WithBots,
+            Door::Private {
+                players: Players::WithBots,
+                pin: Some(_),
+            } => Self::WithBotsPin,
+            Door::Private {
+                players: Players::Humans,
+                ..
+            } => Self::Pin,
             Door::Open { .. } if room.pool.iter().copied().all(free_for_all) => Self::FreeForAll,
             Door::Open { .. } if PublicBracket::UpTo15.contains(room) => Self::UpTo15,
             Door::Open { .. } if PublicBracket::UpTo10.contains(room) => Self::UpTo10,
@@ -280,10 +295,11 @@ pub(super) enum RoomKind {
     Open,
     /// A PIN: it pays nothing (`MatchKind::PrivateRoom`).
     Private,
-    /// A PIN room made with bots: the server's bots each team takes
-    /// (`Room::bots_for`); paid as against bots (`MatchKind::WithBots`, the
-    /// owner's of 2026-11-05: "this should still give bot rewards").
-    WithBots { bots: [usize; 2] },
+    /// A room made with bots, with a PIN or without (`entry`): the server's
+    /// bots each team takes (`Room::bots_for`); paid as against bots
+    /// (`MatchKind::WithBots`, the owner's of 2026-11-05: "this should still
+    /// give bot rewards").
+    WithBots { bots: [usize; 2], entry: wire::Entry },
 }
 
 /// A free member of a room, ready for its match, and the gear level it
@@ -697,12 +713,15 @@ impl Core<'_> {
                 }
                 self.send_room_state(who, RoomCode::None, now);
             }
-            RoomRequest::Create { spec, kind } => {
+            RoomRequest::Create { spec, entry } => {
                 // Players make only private rooms; one with bots has its own request.
-                let private = match kind {
-                    wire::RoomKind::Private => Ok(()),
-                    wire::RoomKind::Open => Err(RoomCode::PublicCreate),
-                    wire::RoomKind::WithBots => Err(RoomCode::Bad),
+                let private = match entry {
+                    wire::Entry::Pin => Ok(()),
+                    wire::Entry::Open => Err(RoomCode::PublicCreate),
+                };
+                let kind = wire::RoomKind {
+                    entry,
+                    players: Players::Humans,
                 };
                 let code = match self.room_fit(who).and(private) {
                     Err(code) => code,
@@ -747,7 +766,10 @@ impl Core<'_> {
                             who,
                             spec,
                             Made::Before {
-                                kind: wire::RoomKind::WithBots,
+                                kind: wire::RoomKind {
+                                    entry: wire::Entry::Pin,
+                                    players: Players::WithBots,
+                                },
                             },
                             now,
                         )
@@ -1004,11 +1026,18 @@ impl Core<'_> {
                 Ok(()) => {
                     let default = wire::rules().default;
                     // A room with bots its maker's size (the room refuses one
-                    // Play vs Bots does not offer); without, a private room's.
-                    let (door, size) = match create.kind {
-                        wire::PrivateKind::Players => {
-                            (Door::Private { pin: create.pin }, default.size)
+                    // Play vs Bots does not offer); without, a private room's,
+                    // and a PIN (a room of players open to anyone is Play's).
+                    let (players, size) = match create.kind {
+                        wire::PrivateKind::Players if create.pin.is_none() => {
+                            self.send_room_state(who, RoomCode::PublicCreate, now);
+                            log::info!(
+                                "{}: create a room in one request: refused (players alone, no PIN)",
+                                who.name
+                            );
+                            return;
                         }
+                        wire::PrivateKind::Players => (Players::Humans, default.size),
                         wire::PrivateKind::WithBots { size } => {
                             if !self.settings.pvb.sizes().contains(&size) {
                                 log::info!(
@@ -1029,8 +1058,12 @@ impl Core<'_> {
                                 self.send_room_state(who, RoomCode::Bad, now);
                                 return;
                             }
-                            (Door::WithBots { pin: create.pin }, size)
+                            (Players::WithBots, size)
                         }
+                    };
+                    let door = Door::Private {
+                        pin: create.pin,
+                        players,
                     };
                     let spec = RoomSpec {
                         size,
@@ -1049,7 +1082,7 @@ impl Core<'_> {
                     };
                     match self.room_create(who, spec, made, now) {
                         // A room with bots keeps nothing: its pool is the bots' maps only.
-                        Ok(key) if door.kind() != wire::RoomKind::WithBots => {
+                        Ok(key) if players == Players::Humans => {
                             self.room_remember(who, key, spec);
                             RoomCode::None
                         }
@@ -1100,11 +1133,16 @@ impl Core<'_> {
                 let mut taken_pin =
                     || self.rooms.take_pin(who.account_id, now).ok_or(Refused::Bad);
                 let door = match kind {
-                    wire::RoomKind::Open => Door::Open {
+                    wire::RoomKind::OPEN => Door::Open {
                         max_level: spec.max_level,
                     },
-                    wire::RoomKind::Private => Door::Private { pin: taken_pin()? },
-                    wire::RoomKind::WithBots => Door::WithBots { pin: taken_pin()? },
+                    wire::RoomKind { entry, players } => Door::Private {
+                        pin: match entry {
+                            wire::Entry::Open => None,
+                            wire::Entry::Pin => Some(taken_pin()?),
+                        },
+                        players,
+                    },
                 };
                 let rng = &mut self.rng;
                 self.rooms.create(
@@ -1146,14 +1184,20 @@ impl Core<'_> {
             Some(room) => (room.pool.len(), room.spec.size, room.spec.door),
             None => return Ok(key),
         };
-        let bots = match door {
+        let private = match door {
             Door::Open { .. } => None,
-            Door::Private { .. } => Some(""),
-            Door::WithBots { .. } => Some(", with bots"),
+            Door::Private { pin, players } => Some(format!(
+                "{}{}",
+                pin.map_or("no PIN", |_| "PIN"),
+                match players {
+                    Players::Humans => "",
+                    Players::WithBots => ", with bots",
+                }
+            )),
         };
-        match bots {
-            Some(bots) => log::info!(
-                "{}: made room {key}: private (PIN){bots}, {} v {}, started by its owner, any \
+        match private {
+            Some(private) => log::info!(
+                "{}: made room {key}: private ({private}), {} v {}, started by its owner, any \
                  equipment, {pool} maps",
                 who.name,
                 size,
@@ -1367,7 +1411,9 @@ impl Core<'_> {
                 wait: wire::rules().default.wait,
                 min_side: wire::rules().default.min_side,
             },
-            Made::Before { kind: wire::RoomKind::Open },
+            Made::Before {
+                kind: wire::RoomKind::OPEN,
+            },
             now,
         )?;
         Ok(key)
@@ -1791,7 +1837,7 @@ impl Core<'_> {
                     key: room.key,
                     players: room.members.len() as u8,
                     size: room.spec.size,
-                    pin: !room.is_open(),
+                    pin: room.spec.door.pin().is_some(),
                 })
             })
             .take(wire::FRIEND_ROWS)
@@ -2381,7 +2427,10 @@ impl Core<'_> {
         let door = room.spec.door;
         // A private room plays its owner's arrangement as it is (the
         // owner's of 2026-10-26): no sides drawn.
-        let arranged = door.pin().map(|_| room.arranged());
+        let arranged = match door {
+            Door::Open { .. } => None,
+            Door::Private { .. } => Some(room.arranged()),
+        };
         let members = room.members.clone();
         let unfit: Vec<(u32, Fit)> = members
             .iter()
@@ -2396,7 +2445,7 @@ impl Core<'_> {
         // A room with bots plays only while the server's bots may play
         // one more match (`pvb`: the mode on, under its most at once), and
         // only on an offered PvB map whose bots' built files are still ready.
-        if door.kind() == wire::RoomKind::WithBots {
+        if door.players() == Players::WithBots {
             if let Some((member_id, remaining)) = members
                 .iter()
                 .find_map(|&member| {
@@ -2608,10 +2657,19 @@ impl Core<'_> {
         let bots = self.rooms.get(key).map_or([0, 0], |room| {
             room.bots_for([teams[0].len(), teams[1].len()])
         });
-        let kind = match door {
-            Door::Open { .. } => RoomKind::Open,
-            Door::Private { .. } => RoomKind::Private,
-            Door::WithBots { .. } => RoomKind::WithBots { bots },
+        let kind = match door.kind() {
+            wire::RoomKind {
+                players: Players::WithBots,
+                entry,
+            } => RoomKind::WithBots { bots, entry },
+            wire::RoomKind {
+                players: Players::Humans,
+                entry: wire::Entry::Pin,
+            } => RoomKind::Private,
+            wire::RoomKind {
+                players: Players::Humans,
+                entry: wire::Entry::Open,
+            } => RoomKind::Open,
         };
         self.room_launching.insert(
             match_id,

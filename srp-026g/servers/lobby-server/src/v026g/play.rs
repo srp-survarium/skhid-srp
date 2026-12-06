@@ -1123,7 +1123,7 @@ impl Core<'_> {
             (
                 None,
                 Some(RoomLaunch {
-                    kind: RoomKind::WithBots { bots: [first, second] },
+                    kind: RoomKind::WithBots { bots: [first, second], .. },
                     ..
                 }),
             ) => std::iter::repeat_n(0, first)
@@ -1137,7 +1137,7 @@ impl Core<'_> {
         // collision view, `collision-view.md`).
         let kind = match (pvb, room.map(|room| room.kind)) {
             (Some(_), _) => MatchKind::WithBots(BotsFrom::Play),
-            (None, Some(RoomKind::WithBots { .. })) => MatchKind::WithBots(BotsFrom::Room),
+            (None, Some(RoomKind::WithBots { entry, .. })) => MatchKind::WithBots(BotsFrom::Room(entry)),
             (None, Some(RoomKind::Private)) => MatchKind::PrivateRoom,
             (None, Some(RoomKind::Open) | None) => MatchKind::Normal,
         };

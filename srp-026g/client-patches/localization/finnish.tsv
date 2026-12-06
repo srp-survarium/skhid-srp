@@ -4443,6 +4443,7 @@ st_srp_rooms_owner_tag	omistaja
 st_srp_rooms_pin	PIN
 st_srp_rooms_pin_4_digits	PIN-koodissa on 4 numeroa.
 st_srp_rooms_pin_hint	Tarvitaan 4 numeroa
+st_srp_rooms_pin_hint_bots	4 numeroa tai tyhjä: avoin
 st_srp_rooms_players	Pelaajat
 st_srp_rooms_playing	Ottelu käynnissä
 st_srp_rooms_pool	Karttavalikoima

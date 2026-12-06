@@ -4443,6 +4443,7 @@ st_srp_rooms_owner_tag	власник
 st_srp_rooms_pin	PIN
 st_srp_rooms_pin_4_digits	PIN — це 4 цифри.
 st_srp_rooms_pin_hint	Потрібні 4 цифри
+st_srp_rooms_pin_hint_bots	4 цифри чи пусто: відкрита
 st_srp_rooms_players	Гравці
 st_srp_rooms_playing	Триває матч
 st_srp_rooms_pool	Пул
