@@ -3270,3 +3270,5 @@ va	name	source	ret_cleanup	result
 0x0031c930	survarium::artefact_container_core::set_artefact	manual	4	none
 0x0022ebb0	survarium::project_cooker_simple::on_anomalies_loaded	manual	8	none
 0x0051f1c0	Scaleform::GFx::MovieImpl::Advance	manual	12	ST0: the time to the next frame (its callers pop it: fstp st0 at 0x220A3B, 0x220B16)
+0x00395af0	vostok::animation::animation_player::capture_state	manual	4	EAX = the out pointer
+0x00395b50	vostok::animation::animation_player::deserialize_state	manual	8	none; the animation player's tree (+E100h) is the clone, in its own buffer (+0 or +7000h, +E104h the one in use)

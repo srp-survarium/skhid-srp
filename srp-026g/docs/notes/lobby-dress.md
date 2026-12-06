@@ -320,6 +320,31 @@ What would close it (not built):
 - **Several cooks at once.** The machine holds one cook. If the stages of two queries advance
   in the same frames, four at once make the 2 s about half a second.
 
+## Weapons and kits made ahead
+
+The owner, 2026-12-06, playing #3323: "first weapon switched here are very slow, can we make them
+faster?" (a weapon put on built a whole player at the click; a kit switch with another weapon took
+0.7 to 0.8 s).
+
+- **A weapon near.** `srp_near_items` names the first weapons of the list too (slot 7). While the
+  game makes no player, the frame asks for the player of "the kit shown with that weapon in the
+  hands", the game's setup_profile with a profile of ours, one at a time. Made, it is kept
+  unspawned on a profile of its own and on_player_ready leaves by `dropped`.
+- **The account's other kits.** setup_profile for the account's kit reads all its kits. Each kit
+  that is not the one shown is made ahead after the piece nearest the pointer and before the rest
+  of the list: a kit with another weapon as a player (it may take the place of a list weapon, not
+  the pointed one's), a kit with the weapon shown as its look's skin (kept as a look near is).
+- **The click or the switch.** A kept player that draws the kit asked is shown in the click's
+  frame: the next copy becomes its profile and the game's on_player_ready is called with a result
+  of ours holding it (it reads only its first resource, +12Ch). A kit with the weapon shown wears
+  its kept skin: the player and its idle stay.
+- 8 players kept at most; every kept player is let go at a match's connect and at the unload.
+- **The idle.** A weapon change starts the new weapon's idle from nothing. The idle is the
+  weapon's own: its hold clips are the item's (another weapon has its own), so carrying the old
+  player's mixing tree over (below) would pose the new weapon with the old one's clips until its
+  state machine played another. Where the weapon stays (a kit with the weapon shown), the switch
+  is a skin and the idle goes on.
+
 ## Not built
 
 - **The idle's time over a weapon change.** A whole new player starts its idle from nothing, as
@@ -332,8 +357,13 @@ What would close it (not built):
   holder's (the nodes' +8, +10h, +30h are the old player's weapon's until then). A node's times
   can be shifted (0x3A6CB0, as the player's own clock change does, 0x3916A3..0x3916D2). What is
   missing: when two players' trees play the same clips (another weapon has its own item clips),
-  and a game to try it in. It would matter most in the attachments window, where every change
-  makes a player of the same weapon.
+  and a game to try it in. The calls, read: capture_state 0x395AF0 (EAX the animation player, EDX
+  a clone context whose +14h is a linear allocator {0, buffer, 7000h, 0}, [esp+4] the out pointer;
+  `ret 4`) as base_player::serialize calls it at 0x2DB226; deserialize_state (EAX the animation
+  player, [esp+4] a pointer to the state, [esp+8] the time, the player's +324h; `ret 8`) at
+  0x2DB7EE; resolve_links (ECX the tree pointer, [esp+4] the animation player; `ret 4`) at
+  0x2DB882. It would matter most in the attachments window, where every change makes a player of
+  the same weapon.
 - **A closed helmet over a mask.** The movie's guess does not take the mask off (the server and
   relocate_item do), so the character may show the mask under the helmet until the answer, as the
   paper doll does. The shared rule of `lobby-view.md`'s stage 4 ends that.
