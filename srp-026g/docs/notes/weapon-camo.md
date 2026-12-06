@@ -122,6 +122,11 @@ generic ones are shown)".
 - **Some paints change a part's shape.** A paint's own parts are 0.69d0's: the Glock 17 "Legend"
   has its 33-round magazine, a paint's decoration (garlands, medallions, bandages) is part of it.
   The weapon's numbers do not change.
+- **The bone fix.** Up to weapon-modules@21 every Vityaz body, the plain one too, hung its magazine
+  15 cm ahead of the well: 0.69d0 binds the magazine bone there and its own clips take it back,
+  while ours leave it at its bind place. The porter seats such a part from the live bone since #3333
+  (weapon-modules@22, resource-porter fix/remodel-bone-rebind); the 80 paints' bodies of @23 are
+  built with it (the Vityaz's paints' magazines in the well, the shotguns' loose shells on their bone).
 ## Decals on shared material pixels
 
 Several distant faces of a weapon can use the same metal texture pixels. On the AK-12 this duplicated the Snufkin decal even with camouflage unequipped. The dual-UV content pack and client patch give each face its own place in a decal bake. The original material coordinates still determine the camouflage's mask and the relief; the pattern itself is projected from the model since @8. The local AK-12 comparison and pack generator are in [Weapon decal coordinates](../../scripts/weapon-decal-uv/README.md).
