@@ -907,8 +907,10 @@ package
 
          // The other helmet put on: its cell alone, the two helmets' tiles alone; the loadout
          // marks with it, at the click.
+         // In the click's own call, as the exe's character is told (no frame of the movie between):
+         // the cell, the worn marks and the loadout marks.
          relocate([move(403,HELMET,INV,HEAD)]);
-         doll.validateNow();
+         require(int(doll.getSlotAt(HEAD).data.itemId) == 403,"a move: the cell drawn in the click's call, with the character");
          require(marks() == "400 I,402 ,403 I II","a move: the loadout marks follow at once (" + marks() + ")");
          require(doll.getSlotAt(W1).data === rifle,"a move: the cell of an item that stays is not drawn again");
          require(int(doll.getSlotAt(HEAD).data.itemId) == 403,"a move: the cell of the item put on is drawn");

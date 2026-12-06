@@ -155,7 +155,9 @@ lobby server's `prediction_tests`, the session rules' tests.
     for a pocket, other pockets' rules, and when the slot is no longer as it drew it (a drop shown
     before its request, a drag). The quick places' labels, keys and the tank's picture are set
     once a draw and only when they differ; a slot told the state it has draws nothing
-    (`ItemDragSlot.setState`).
+    (`ItemDragSlot.setState`). The cells are drawn in the call that draws the kit, the one that
+    tells the exe's character (`drawKit`), not at the movie's next frame: the owner (2026-12-06)
+    saw the armour on the character before the slot showed it.
   - **Tiles by key.** A kit change no longer tells the list to draw itself whole: the tiles of the
     items put on or taken off are drawn (`InventoryList.redrawItems`), and the chosen item's card.
     The presets list's answer draws the tiles whose loadout badge changed.
