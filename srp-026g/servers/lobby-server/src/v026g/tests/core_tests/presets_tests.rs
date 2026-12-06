@@ -853,6 +853,10 @@ fn a_loadout_carries_the_skill_build_asked() {
     assert_eq!(lists[0][1], "1;1;0;2");
     assert_eq!(world.account(alice).active_build(), BuildId::ALL[1]);
     assert_eq!(kit_aim(&decoded), Some(0.0));
+    // The static info a match gives every game (late joiners and replays read the same): each
+    // kit's block is the build's.
+    let profile = |world: &World| crate::v026g::match_profile(&world.account(alice), 1, 0, 1_000);
+    assert!(profile(&world).kits.iter().all(|kit| kit.modifiers[aim] == 0.0));
     let skills = decoded.iter().position(|m| matches!(m, Decoded::Skills { skills, .. } if skills.is_empty()));
     let list = decoded.iter().position(|m| matches!(m, Decoded::EloList(_)));
     assert!(skills.is_some() && skills < list, "{decoded:?}");
@@ -862,6 +866,7 @@ fn a_loadout_carries_the_skill_build_asked() {
     assert_eq!(header(&lists[0]), "P2;L;7;1");
     let back = kit_aim(&decoded).unwrap();
     assert!((back + 0.10).abs() < 1e-6, "{back}");
+    assert!(profile(&world).kits.iter().all(|kit| (kit.modifiers[aim] + 0.10).abs() < 1e-6));
     // The same again: nothing to change, nothing sent but the list.
     let (lists, decoded) = asked(&mut world, alice, SKILL_BUILD_BASE + 1);
     assert_eq!(header(&lists[0]), "P2;L;7;1");

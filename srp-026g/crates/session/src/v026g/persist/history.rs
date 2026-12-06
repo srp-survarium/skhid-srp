@@ -3686,6 +3686,18 @@ mod tests {
         );
         assert_eq!(card.rating, 150);
         assert_eq!(card.skills, [(103, 2), (101, 5)]);
+        // The build of the active loadout (`skill-loadouts.md`): loadout 3, carrying build 2.
+        let mut alice = Account::new("Alice");
+        alice.rating = 150;
+        *alice.skills_mut() = vec![(103, 2), (101, 5)];
+        crate::v026g::presets::choose(&mut alice, 3, 0).unwrap();
+        crate::v026g::presets::choose_skill_build(&mut alice, survarium::v026g::skills::BuildId::ALL[1]);
+        *alice.skills_mut() = vec![(201, 4)];
+        repository.save(10, &alice).unwrap();
+        assert_eq!(history.player(10).unwrap().unwrap().skills, [(201, 4)]);
+        crate::v026g::presets::choose(&mut alice, 1, 0).unwrap();
+        repository.save(10, &alice).unwrap();
+        assert_eq!(history.player(10).unwrap().unwrap().skills, [(103, 2), (101, 5)]);
         assert_eq!(
             card.totals,
             Totals {
