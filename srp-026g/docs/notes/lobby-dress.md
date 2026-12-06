@@ -293,6 +293,31 @@ both: both games in the match, playing, no crash report.
 (696 and 808 ms on the bench, there and back) and the players are swapped, as before; the kept
 looks stay. A face change was not run (the bench's click did not choose a face).
 
+### More looks: 320 kept, and the lobby's own texture slots
+
+The owner, 2026-12-06: "why preload only 32? cannot we do more? cannot we allocate more memory in
+lobby? We don't load big maps".
+
+- **What limits it.** A look's meshes cost about 80 KiB of the vertex pool and about 190 KiB of the
+  render and managed arenas, which are fixed reserves made at the start (no address space taken
+  as they fill). The textures of a parked look take free slots of the streamed textures' table,
+  whose sizes are fixed (2048 x 1024 BC1: 20 slots), and patch 182 grows a pool for good. So the
+  cap of 32 was the state's size (a look is 600 bytes there) and the pools, not memory.
+- **320 kept.** A kept look is now a 64-bit key of what it is made of (`LookKey`, FNV-1a over each
+  armour piece's kind and upgrade records and the face), 16 bytes a place, so 320 fit where 32 did.
+  The movie tells up to 256 pieces near (48 before). Looks beyond what can be parked wait out of
+  the scene, their meshes ready and their textures as loaded (0.02 MiB a look).
+- **Sharp first, nearest the pointer.** A fresh look is parked in the order of the pieces near.
+- **The lobby's own slots.** While the lobby parks looks and a large pool is full, patch 182 makes a
+  slot of the lobby's own for a texture that wants one (192 MiB of them at most; its own budget is
+  apart). From a match's connect (and the lobby's hiding) none is made, and at each streaming
+  batch (`streaming.batch`, process_streaming before it gives its requests slots: no slot is
+  promised then) each pool's last slot goes when it is free and one of the lobby's is still
+  counted: its texture and its two views released as the pool's own clear releases them
+  (0x3D31D1..0x3D3204), the pool's end one slot back. A texture's release finds its slot by the
+  slot's texture (0x3D3570) and the take scans the pool (0x3D3240), so nothing holds a slot's
+  place. When all are gone, growth is as before.
+
 ### The limit: a look is the whole kit
 
 0.26g draws a character as one combined skin of the whole kit, so a look made ahead is "the kit
@@ -338,7 +363,7 @@ faster?" (a weapon put on built a whole player at the click; a kit switch with a
   frame: the next copy becomes its profile and the game's on_player_ready is called with a result
   of ours holding it (it reads only its first resource, +12Ch). A kit with the weapon shown wears
   its kept skin: the player and its idle stay.
-- 8 players kept at most; every kept player is let go at a match's connect and at the unload.
+- 20 players kept at most (8 at first); the kits are made first, then the pieces near, nearest the pointer first; every kept player is let go at a match's connect and at the unload.
 - **The idle.** A weapon change starts the new weapon's idle from nothing. The idle is the
   weapon's own: its hold clips are the item's (another weapon has its own), so carrying the old
   player's mixing tree over (below) would pose the new weapon with the old one's clips until its

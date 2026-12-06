@@ -42,7 +42,7 @@ const EMPTY: u16 = 0xFFFF;
 pub const KEEP: usize = 320;
 /// The players made ahead that are kept at most ([`MadePlayer::keep`]): the account's other kits
 /// and the first weapons near.
-pub const PLAYERS: usize = 8;
+pub const PLAYERS: usize = 20;
 /// The pieces the player is near that are remembered at most ([`near`]).
 pub const NEAR: usize = 256;
 

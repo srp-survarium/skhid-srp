@@ -345,8 +345,8 @@ impl Stage {
         free.or_else(|| oldest(true)).or_else(|| if any { oldest(false) } else { None })
     }
 
-    /// What is made ahead next: the piece nearest the pointer, then the account's other kits,
-    /// then the other pieces near. An armour piece whose look is neither shown nor kept: its skin,
+    /// What is made ahead next: the account's other kits, then the pieces near, nearest the
+    /// pointer first. An armour piece whose look is neither shown nor kept: its skin,
     /// while no skin cook runs and a kept place can take it. A first weapon that is not the one
     /// held, or a kit not shown, whose player is not kept: its player, while the game makes none
     /// and a place can take it.
@@ -355,7 +355,6 @@ impl Stage {
             return None;
         }
         let mut near = self.near.iter().flatten();
-        let first = near.next();
         let skin_room = self.cook == Cook::Idle && self.room(false).is_some();
         let piece = |near: &Near| {
             let ahead = with(target, near);
@@ -381,7 +380,7 @@ impl Stage {
             }
         };
         let others = self.kits.iter().flatten().filter(|kit| kit.kit != target.kit);
-        first.and_then(piece).or_else(|| others.clone().find_map(kit)).or_else(|| near.find_map(piece))
+        others.clone().find_map(kit).or_else(|| near.find_map(piece))
     }
 
     /// The place of a kept player that draws `want`.
@@ -1753,8 +1752,8 @@ mod tests {
         let mut c = kit(&[(HELMET, 120), (FIRST, 700)]);
         c.kit = Kit::of(2).unwrap();
         let making = Frame { making_player: true, ..QUIET };
-        // the server's kits: the shown one is not made; the pointed weapon first, then the kits: one
-        // with another weapon a player, one with the weapon shown its look's skin (no player)
+        // the server's kits first (the shown one is not made): one with another weapon a player, one
+        // with the weapon shown its look's skin (no player); then the weapon near
         let (stage, actions) = run(showing(&a), &[
             Event::Server { server: a, view: None, kits: [Some(a), Some(b), Some(c)] },
             near(&[(FIRST, 720)]),
@@ -1762,32 +1761,29 @@ mod tests {
             Event::Frame(making),
         ]);
         let gun = with(&a, &the_near(&stage, 0));
-        assert_eq!(actions, [
-            Action::CookPlayerAhead { target: gun, near: Some(the_near(&stage, 0)) },
-            Action::CookAhead { target: c, near: None },
-        ]);
+        assert_eq!(actions, [Action::CookPlayerAhead { target: b, near: None }, Action::CookAhead { target: c, near: None }]);
         let (stage, actions) = run(stage, &[
             Event::AheadAsked { look: drawn(&c).look, near: None },
             Event::SkinMade,
-            Event::PlayerMade { lent: false, shows_player: true, made: Some(gun) },
-            Event::PlayerKept { place: 0, made: gun },
+            Event::PlayerMade { lent: false, shows_player: true, made: Some(b) },
+            Event::PlayerKept { place: 0, made: b },
             Event::Frame(QUIET),
         ]);
         assert_eq!(actions, [
             Action::Keep(Some(0)),
-            Action::KeepPlayer { place: 0, made: gun },
-            Action::CookPlayerAhead { target: b, near: None },
+            Action::KeepPlayer { place: 0, made: b },
+            Action::CookPlayerAhead { target: gun, near: Some(the_near(&stage, 0)) },
         ]);
         let (stage, actions) = run(stage, &[
-            Event::PlayerMade { lent: false, shows_player: true, made: Some(b) },
-            Event::PlayerKept { place: 1, made: b },
+            Event::PlayerMade { lent: false, shows_player: true, made: Some(gun) },
+            Event::PlayerKept { place: 1, made: gun },
             Event::Frame(QUIET),
         ]);
-        assert_eq!(actions, [Action::KeepPlayer { place: 1, made: b }], "every kit made: nothing more");
+        assert_eq!(actions, [Action::KeepPlayer { place: 1, made: gun }], "every kit and weapon made: nothing more");
         // the switch to kit b: its player shown at the next frame
         let (stage_b, actions) = run(stage, &[Event::View { view: view(&b), target: Some(b) }, Event::Frame(QUIET)]);
-        assert_eq!(actions, [Action::ShowKept { place: 1, target: b }]);
-        assert_eq!(run(stage_b, &[Event::PlayerShown { place: 1 }]).0.shown, Shown::Player(drawn(&b)));
+        assert_eq!(actions, [Action::ShowKept { place: 0, target: b }]);
+        assert_eq!(run(stage_b, &[Event::PlayerShown { place: 0 }]).0.shown, Shown::Player(drawn(&b)));
         // to kit c, the same weapon as shown: its kept skin on the player shown, the idle untouched
         let (_, actions) = run(stage, &[Event::View { view: view(&c), target: Some(c) }, Event::Frame(QUIET)]);
         assert_eq!(actions, [Action::Wear { place: 0, target: c }]);
