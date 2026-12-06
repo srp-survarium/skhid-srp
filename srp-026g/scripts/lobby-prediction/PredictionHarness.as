@@ -31,6 +31,7 @@ package
    // - buys and sales (Guesses, the exe's other calls and the root's unlock and silver recorded
    //   here): see buySell.
    // - a kit change draws what differs: see differences.
+   // - the armour pieces of the list shown are told to the exe's lobby character: see nearItems.
    // Prints "PREDICTION ..." lines and ends with "PREDICTION RESULT pass" or "... fail: ...".
    public class PredictionHarness extends Sprite
    {
@@ -329,6 +330,7 @@ package
             guessedIdsNeverSent();
             workPerPress();
             differences();
+            nearItems();
             finish(failures.length == 0 ? "pass" : "fail: " + failures.join("; "));
          }
          catch(err:Error)
@@ -845,6 +847,41 @@ package
       // The loadout marks (the roman numerals of the loadouts that use an item) are shown from the
       // kit as it is shown: they change at the click, stay at its answer and at the presets' list
       // that says the same, and go back at a refusal.
+      // (differences, below)
+
+      // The pieces the exe's lobby character was told last (srp_near_items), "slot:id" each, sorted.
+      private function near() : String
+      {
+         if(nears.length == 0)
+         {
+            return "none";
+         }
+         var call:Array = nears[nears.length - 1] as Array;
+         var told:Array = [];
+         for(var i:int = 1; i + 1 < call.length; i += 2)
+         {
+            told.push(int(call[i]) + ":" + int(call[i + 1]));
+         }
+         told.sort();
+         return told.join(",");
+      }
+
+      // The armour pieces of the list shown are told to the exe's lobby character, which makes
+      // their looks before a click (docs/notes/lobby-dress.md, "Looks made ahead"): a slot and an
+      // item's id each; no weapon and no stack; the same pieces are not told twice.
+      private function nearItems() : void
+      {
+         answer("K1;0");
+         profile.fillInventory([owned(500,RIFLE),owned(501,HELMET),owned(502,HELMET),owned(503,ROUNDS,90)]);
+         profile.fillProfileItems(kit([[500,Slot.WEAPON_1]]));
+         inventory.filterItems(null);
+         require(near() == Slot.HEAD + ":501," + Slot.HEAD + ":502","the list's armour pieces are told to the exe's character, each with its slot (" + near() + ")");
+         var told:int = nears.length;
+         inventory.filterItems(null);
+         require(nears.length == told,"the same pieces are not told again (" + (nears.length - told) + ")");
+         trace("PREDICTION the pieces near checked");
+      }
+
       private function differences() : void
       {
          var W1:int = Slot.WEAPON_1, HEAD:int = Slot.HEAD, INV:int = Place.INVENTORY;

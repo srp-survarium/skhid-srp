@@ -37,8 +37,8 @@ use crate::vostok::lobby_dress::{
 };
 use crate::vostok::log::{self, Piece, line};
 use crate::vostok::{
-    Context, Flow, GameCell, LobbyCall, LobbyDressOnReadyExit, LobbyDressOnSetupExit, LobbyDressOnShownKitExit, NoExit,
-    Reg, Thread, lobby_inventory,
+    Context, Flow, GameCell, LobbyCall, LobbyDressOnReadyExit, LobbyDressOnSetupExit, LobbyDressOnShownKitExit, Lock,
+    NoExit, Reg, Thread, lobby_inventory,
 };
 
 /// What the character draws of a kit's armour, and the account's face.
@@ -273,9 +273,10 @@ impl Stage {
     }
 }
 
-/// The one transition of the character.
-fn step(mut stage: Stage, event: Event) -> (Stage, Option<Action>) {
-    let action = match event {
+/// The one transition of the character: `stage` after `event`, and what is to be done for it.
+/// In place: the looks kept and the pieces near make the state too large to copy at every event.
+fn step(stage: &mut Stage, event: Event) -> Option<Action> {
+    match event {
         Event::View { view, target } => {
             stage.view = Some(view);
             if target.is_some() {
@@ -413,29 +414,26 @@ fn step(mut stage: Stage, event: Event) -> (Stage, Option<Action>) {
             None
         }
         Event::Unload => {
-            stage = Stage::NEW;
+            *stage = Stage::NEW;
             None
         }
-    };
-    (stage, action)
+    }
 }
 
-static STAGE: GameCell<Stage> = GameCell::new(Stage::NEW);
+static STAGE: Lock<Stage> = Lock::new(Stage::NEW);
 
 /// `event` taken into the character's state: what is to be done for it.
 fn take(thread: &Thread, event: Event) -> Option<Action> {
-    let (stage, action) = step(STAGE.get(thread), event);
-    STAGE.set(thread, stage);
-    action
+    STAGE.with(thread, |stage| step(stage, event))
 }
 
 /// `event` (a kit shown or sent) taken: the timing says when what the character is to draw
 /// changed by it, and how (`what`).
 fn retarget(thread: &Thread, event: Event, what: &str) {
-    let asked = |stage: Stage| stage.target.map(|target| drawn(&target));
-    let before = asked(STAGE.get(thread));
+    let asked = || STAGE.with(thread, |stage| stage.target.map(|target| drawn(&target)));
+    let before = asked();
     take(thread, event);
-    let after = asked(STAGE.get(thread));
+    let after = asked();
     if before != after {
         let hands = before.map(|drawn| drawn.hands) != after.map(|drawn| drawn.hands);
         timing(thread, |t| t.said2(what, if hands { ": other hands asked for" } else { ": another look asked for" }));
@@ -505,7 +503,7 @@ pub fn on_shown_kit(ctx: &mut Context<'_>) -> Flow<LobbyDressOnShownKitExit> {
 /// makes it, as early as it always did); a window's kit and our own call go on.
 pub fn on_setup(ctx: &mut Context<'_>) -> Flow<LobbyDressOnSetupExit> {
     let thread = ctx.thread();
-    let view = STAGE.get(thread).view;
+    let view = STAGE.with(thread, |stage| stage.view);
     match engine::setup(ctx, view.as_ref(), faces::own_face(thread)) {
         None | Some(Setup::Ours) => Flow::Continue,
         Some(Setup::Lent { asked, window }) => {
@@ -818,7 +816,7 @@ fn textures_line(what: &str, now: Textures) {
 /// pools, the streamed textures' slots; with `whole`, the address space and every arena too.
 fn memory_line(thread: &Thread, what: &str, whole: bool) {
     use crate::vostok::memory::{self, GeometryKind, GeometryPool};
-    let kept = STAGE.get(thread).kept.iter().flatten().count() as u32;
+    let kept = STAGE.with(thread, |stage| stage.kept.iter().flatten().count()) as u32;
     let pool = |kind| match memory::geometry_pool(thread, kind) {
         GeometryPool::Read(used) => ((used.used >> 10) as u32, (used.bytes >> 10) as u32, used.unpooled >> 10),
         GeometryPool::Absent | GeometryPool::Torn => (0, 0, 0),
@@ -1056,9 +1054,7 @@ mod tests {
     fn run(mut stage: Stage, events: &[Event]) -> (Stage, Vec<Action>) {
         let mut actions = Vec::new();
         for &event in events {
-            let (next, action) = step(stage, event);
-            stage = next;
-            actions.extend(action);
+            actions.extend(step(&mut stage, event));
         }
         (stage, actions)
     }

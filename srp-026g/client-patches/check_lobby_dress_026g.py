@@ -54,6 +54,7 @@ SPAWN, INSERT, REMOVE, FINISH = STUBS + 0x10, STUBS + 0x20, STUBS + 0x30, STUBS 
 CALLS = {SPAWN: ("spawn", 0x10), INSERT: ("insert", 4), REMOVE: ("remove", 4), FINISH: ("finish", 0),
          0xE0210: ("release", 0), 0x1F3740: ("effects", 0), 0x21F40: ("scene_remove", 8),
          0x21CD0: ("scene_add", 0x10), 0x24FE0: ("material", 0x10), 0x25140: ("material_off", 0x10),
+         0x253E0: ("visible", 0x10),
          0x2E18E0: ("gun_unload", 0), 0xE4F90: ("malloc", 4), 0x1539D0: ("free", 0), 0xE5B60: ("query", 0),
          0x111860: ("log_filter", 0), 0x111ED0: ("log", 0)}   # patch 48's "made in" line: not written
 SCENE = ("scene_remove", "material_off", "scene_add", "material")
@@ -111,6 +112,7 @@ class Lobby:
         self.live = {}                                            # the allocator's blocks not freed
         self.freed = []
         self.calls = []
+        self.matrices = []
         self.queries = []                                         # (class, entry, object, profile, kit)
         self.players = 0
         cpu.hook_add(UC_HOOK_CODE, self.stub, begin=STUBS, end=STUBS + 0x7FF)
@@ -136,6 +138,8 @@ class Lobby:
         args = struct.unpack("<5I", cpu.mem_read(sp + 4, 20))
         this, eax = cpu.reg_read(x.UC_X86_REG_ECX), cpu.reg_read(x.UC_X86_REG_EAX)
         self.calls.append((name, this, eax, cpu.reg_read(x.UC_X86_REG_ESI), args))
+        if name == "scene_add":                                   # the matrix it is added with, as the command copies it
+            self.matrices.append(struct.unpack("<16f", cpu.mem_read(args[2], 64)))
         if name == "log_filter":
             cpu.reg_write(x.UC_X86_REG_EAX, 0)
         if name == "malloc":
@@ -214,6 +218,16 @@ class Lobby:
         cpu = self.cpu
         values = [KIT_ID] + [v for slot, item in sorted(worn.items()) for v in (slot, item)]
         cpu.mem_write(CALL, b"srp_shown_kit\0")
+        for n, value in enumerate(values):
+            cpu.mem_write(CALL + 0x100 + 24 * n, struct.pack("<IIII", 0, 4, value, 0) + bytes(8))
+        self.run(CALLBACK, RETURN, (0, CALL, CALL + 0x100, len(values)), ecx=MENU + 0xF0)
+        return cpu.reg_read(x.UC_X86_REG_EAX) & 0xFF
+
+    def near(self, pieces):
+        """The movie's srp_near_items: a slot and an item id for each piece the player is near."""
+        cpu = self.cpu
+        values = [v for slot, item in pieces for v in (slot, item)]
+        cpu.mem_write(CALL, b"srp_near_items\0")
         for n, value in enumerate(values):
             cpu.mem_write(CALL + 0x100 + 24 * n, struct.pack("<IIII", 0, 4, value, 0) + bytes(8))
         self.run(CALLBACK, RETURN, (0, CALL, CALL + 0x100, len(values)), ecx=MENU + 0xF0)
@@ -339,6 +353,11 @@ def names(calls):
     return [c[0] for c in calls]
 
 
+def seen(calls):
+    """The set_model_visible calls of `calls`: (the model's reference, the surface id, the views)."""
+    return [c[4][1:4] for c in calls if c[0] == "visible"]
+
+
 def scenario(data):
     lobby = Lobby(data)
     cpu = lobby.cpu
@@ -445,12 +464,53 @@ def scenario(data):
     lobby.skinned(bare)
     calls = lobby.frame()
     say.append(("the first's skin ends: kept, never put on; the second's is asked for",
-                not set(SCENE) & set(names(calls)) and u32(cpu, first + 0xF290) == old_model
+                not {"scene_remove", "material", "material_off"} & set(names(calls)) and u32(cpu, first + 0xF290) == old_model
                 and [lobby.worn(q["profile"]) for q in lobby.queries] == [helmet_c]))
+    say.append(("a kept skin that was never drawn waits in the scene unseen: added at the player's transform, "
+                "every surface id hidden from every view (the scene streams its textures meanwhile)",
+                [(c[0], c[2]) for c in calls if c[0] == "scene_add"] == [("scene_add", bare + 0x108)]
+                and lobby.matrices[-1] == tuple(float(i) for i in range(16))
+                and seen(calls) == [(bare + 0x108, surface, 0) for surface in range(16)]))
     skin_c = MODELS + 0x12000
     lobby.skinned(skin_c)
     lobby.frame()
     say.append(("the second's skin goes on", u32(cpu, first + 0xF290) == skin_c and lobby.worn(lobby.mirror()) == helmet_c))
+    lobby.server(helmet_c)
+
+    # the pieces the player is near: their looks are made ahead, one at a time, and worn at the click
+    handled = lobby.near([(0, HELMET_C), (13, MEDKIT), (0, HELMET_A), (2, TORSO)])
+    say.append(("srp_near_items is taken (al 1) and asks for nothing by itself", handled == 1 and not lobby.queries))
+    lobby.frame()
+    torso = {0: HELMET_C, 2: TORSO, 7: GUN, 8: AMMO}
+    say.append(("the frame asks for the look of the first piece near that is neither shown nor kept (the worn "
+                "helmet's is shown, the first helmet's kept, a medkit is no look): the kit shown with the torso on",
+                [q["class"] for q in lobby.queries] == [0x55] and lobby.worn(lobby.queries[0]["profile"]) == torso))
+    ahead = MODELS + 0x14000
+    lobby.skinned(ahead)
+    calls = lobby.frame()
+    say.append(("its skin is kept and parked unseen; the shown player is not touched, and nothing more is asked "
+                "for (every piece near is shown or kept)",
+                [(c[0], c[2]) for c in calls if c[0] in SCENE] == [("scene_add", ahead + 0x108)]
+                and seen(calls) == [(ahead + 0x108, surface, 0) for surface in range(16)]
+                and u32(cpu, first + 0xF290) == skin_c and not lobby.queries and lobby.frame() == []))
+    lobby.view(torso)
+    calls = lobby.frame()
+    scene = [(c[0], c[2] if c[0] in ("scene_add", "scene_remove") else c[4][1]) for c in calls if c[0] in SCENE]
+    say.append(("the click on it: the parked skin leaves the scene, is seen in every view again and goes on the "
+                "shown player in that frame; nothing is asked for",
+                scene == [("scene_remove", ahead + 0x108), ("scene_remove", skin_c + 0x108),
+                          ("material_off", skin_c + 0x108), ("material_off", skin_c + 0x108),
+                          ("scene_add", ahead + 0x108), ("material", ahead + 0x108), ("material", ahead + 0x108)]
+                and seen(calls) == [(ahead + 0x108, surface, 3) for surface in range(16)]
+                and names(calls).index("visible") > names(calls).index("scene_remove")
+                and u32(cpu, first + 0xF290) == ahead and not lobby.queries and lobby.worn(lobby.mirror()) == torso))
+    lobby.near([])
+    lobby.server(torso)
+    lobby.view(helmet_c)
+    calls = lobby.frame()
+    say.append(("no piece near: nothing made ahead; the look taken off was kept out of the scene (it was drawn: "
+                "its textures are loaded) and goes back on with no command about what is seen",
+                u32(cpu, first + 0xF290) == skin_c and not lobby.queries and seen(calls) == []))
     lobby.server(helmet_c)
 
     # a skin that is not made: asked once more, then left
@@ -522,6 +582,9 @@ def scenario(data):
     kept = {skin_b, bare, old_model}
     calls = lobby.run(UNLOAD_MENU, 0x21D15C, ebp=MENU, ebx=0)
     released = [c[1] for c in calls if c[0] == "release"]
+    say.append(("a skin still parked then is taken out of the scene before it is let go",
+                ("scene_remove", bare + 0x108) in [(c[0], c[2]) for c in calls]
+                and names(calls).index("scene_remove") < [c[1] for c in calls].index(bare)))
     say.append(("the lobby menu's unload: the game takes the player out, then every kept skin and the player "
                 "of ours are let go, its profile freed",
                 names(calls)[:2] == ["remove", "finish"] and back in released and kept <= set(released)
