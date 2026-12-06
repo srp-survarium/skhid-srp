@@ -40,8 +40,9 @@ const ITEMS: usize = 69;
 const EMPTY: u16 = 0xFFFF;
 /// The looks whose skins are kept at most.
 pub const KEEP: usize = 32;
-/// The players made ahead that are kept at most ([`MadePlayer::keep`]).
-pub const PLAYERS: usize = 4;
+/// The players made ahead that are kept at most ([`MadePlayer::keep`]): the account's other kits
+/// and the first weapons near.
+pub const PLAYERS: usize = 8;
 /// The pieces the player is near that are remembered at most ([`near`]).
 pub const NEAR: usize = 48;
 
@@ -325,8 +326,9 @@ pub enum Setup<'c> {
     /// The account's kit as the server has it; `view`: the movie's view of that kit, with the
     /// account's records as they are now (None: none given, or an item not owned yet). `first`:
     /// the character shows no player and makes none, so the game makes this one now, as it
-    /// always did (the lobby's first, before the character's first frame).
-    Server { server: Target, view: Option<Target>, first: bool },
+    /// always did (the lobby's first, before the character's first frame). `kits`: each kit of
+    /// the account as the server has it (None: no such kit, or one that cannot be read).
+    Server { server: Target, view: Option<Target>, first: bool, kits: [Option<Target>; 3] },
 }
 
 /// What setup_profile is asked, for the lobby's own character (None: another character, or a
@@ -354,7 +356,12 @@ pub fn setup<'c>(ctx: &'c Context<'_>, view: Option<&ViewKit>, face: u8) -> Opti
             // never the early return: nothing is shown, whatever the copies were left as
             *character.last_kit_id() = !*profile.kit_ids().at(kit.index()).id();
         }
-        Some(Setup::Server { server, view, first })
+        let count = usize::from(*profile.kit_count()).min(3);
+        let mut kits = [None; 3];
+        for (k, room) in kits.iter_mut().enumerate().take(count) {
+            *room = Kit::of(k as u32).and_then(|kit| target_of(profile, kit, face));
+        }
+        Some(Setup::Server { server, view, first, kits })
     }
 }
 
