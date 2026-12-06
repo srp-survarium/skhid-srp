@@ -4258,6 +4258,8 @@ st_srp_medical_323_description	Com o analgésico ativo, redução do poder de pa
 st_srp_medical_323_name	Inabalável
 st_srp_medical_324_description	Quando a antitoxina faz efeito, estamina restaurada:
 st_srp_medical_324_name	Segundo Fôlego
+st_srp_medical_325_description	Com a antitoxina ativa, bônus na velocidade de movimento:
+st_srp_medical_325_name	Pés Ligeiros
 st_srp_medical_332_description	Bônus na vida máxima de braços e pernas (não aumenta o limite de dor):
 st_srp_medical_332_name	Ossos Fortes
 st_srp_medical_333_description	Com a antitoxina ativa, bônus na velocidade de recarga:
@@ -4270,6 +4272,7 @@ st_srp_medical_seconds	 s
 st_srp_medicine_aim_time	Tempo de mira
 st_srp_medicine_crouched_healing	Cura agachado
 st_srp_medicine_hit_slow	Lentidão por tiros
+st_srp_medicine_movement_speed	Movimento
 st_srp_medicine_reload_speed	Recarga
 st_srp_medicine_sprint_stamina	Estamina na corrida
 st_srp_melee_knockback	Empurrão corpo a corpo

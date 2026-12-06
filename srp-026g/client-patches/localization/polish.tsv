@@ -4258,6 +4258,8 @@ st_srp_medical_323_description	Gdy działa środek przeciwbólowy, zmniejszenie 
 st_srp_medical_323_name	Niewzruszony
 st_srp_medical_324_description	Gdy antytoksyna zaczyna działać, przywrócona energia:
 st_srp_medical_324_name	Drugi oddech
+st_srp_medical_325_description	Gdy działa antytoksyna, premia do prędkości ruchu:
+st_srp_medical_325_name	Lekki krok
 st_srp_medical_332_description	Premia do maksymalnego zdrowia rąk i nóg (nie zwiększa progu bólu):
 st_srp_medical_332_name	Mocne kości
 st_srp_medical_333_description	Gdy działa antytoksyna, premia do szybkości przeładowania:
@@ -4270,6 +4272,7 @@ st_srp_medical_seconds	 s
 st_srp_medicine_aim_time	Czas celowania
 st_srp_medicine_crouched_healing	Leczenie w kucki
 st_srp_medicine_hit_slow	Spowolnienie od kul
+st_srp_medicine_movement_speed	Prędkość ruchu
 st_srp_medicine_reload_speed	Przeładowanie
 st_srp_medicine_sprint_stamina	Energia na sprint
 st_srp_melee_knockback	Siła ciosu kolbą

@@ -4258,6 +4258,8 @@ st_srp_medical_323_description	Během účinku analgetika snížení zastavovac�
 st_srp_medical_323_name	Neochvějný
 st_srp_medical_324_description	Když antitoxin začne účinkovat, obnovená výdrž:
 st_srp_medical_324_name	Druhý dech
+st_srp_medical_325_description	Během účinku antitoxinu bonus k rychlosti pohybu:
+st_srp_medical_325_name	Lehký krok
 st_srp_medical_332_description	Bonus k maximálnímu zdraví paží a nohou (nezvyšuje práh bolesti):
 st_srp_medical_332_name	Pevné kosti
 st_srp_medical_333_description	Během účinku antitoxinu bonus k rychlosti přebíjení:
@@ -4270,6 +4272,7 @@ st_srp_medical_seconds	 s
 st_srp_medicine_aim_time	Doba míření
 st_srp_medicine_crouched_healing	Léčení v přikrčení
 st_srp_medicine_hit_slow	Zpomalení od střel
+st_srp_medicine_movement_speed	Rychlost pohybu
 st_srp_medicine_reload_speed	Rychlost přebíjení
 st_srp_medicine_sprint_stamina	Výdrž na sprint
 st_srp_melee_knockback	Odhození pažbou
