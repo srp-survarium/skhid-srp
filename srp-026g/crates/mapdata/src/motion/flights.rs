@@ -1499,25 +1499,32 @@ mod tests {
         let own = neighbourhood()[0];
         let world = ledge(1.0);
         let takeoff = Vec3::new(4.5, 0.0, 0.0);
-        // A box from the take-off on: it holds the jump's flight, which goes on from the press point ahead and is never kept,
-        // but not the run-up, which starts metres behind the take-off (so only the run-up's queries leave it). And one round the
-        // whole ledge.
-        let ahead = Some(WorldBox { world: world.id(), area: [4.0, -100.0, 100.0, 100.0] });
+        let press = press_point(takeoff, (1.0, 0.0), 1.0, own);
+        // A box round the press point alone: a run-up starts metres behind it. And one round the whole ledge. The kept functions
+        // are asked themselves, so a second ask runs nothing but the table (no flight of its own to query the world).
+        let tight = Some(WorldBox { world: world.id(), area: [press.x - 0.5, -0.5, press.x + 0.5, 0.5] });
         let wide = Some(WorldBox { world: world.id(), area: [-100.0, -100.0, 100.0, 100.0] });
         let kept = || RUN_UPS.with(|k| k.borrow().len()) + CLIMBS.with(|k| k.borrow().len());
-        for kind in [Kind::Walk, Kind::Sprint, Kind::Climb] {
-            let fly = || neighbour_flights_for(&world, &s, takeoff, (1.0, 0.0), kind, 1.0, own, kits, Ground::Steps(STAY_STEPS));
+        // Each answer as bits: whether there is one, and its speed or its last feet.
+        let walk = || run_up(&world, &s, press, (1.0, 0.0), WALK_CAP_MS, false).map(|r| r.speed.to_bits());
+        let sprint = || run_up(&world, &s, press, (1.0, 0.0), SPRINT_MS, true).map(|r| r.speed.to_bits());
+        let climb = || {
+            climb_flight(&world, &s, takeoff, (1.0, 0.0), 1.0, own, kits).map(|f| f.last().map(|st| st.feet.y.to_bits()))
+        };
+        let asks: [(&str, &dyn Fn() -> Option<Option<u32>>); 3] =
+            [("walk run-up", &|| walk().map(Some)), ("sprint run-up", &|| sprint().map(Some)), ("climb", &climb)];
+        for (name, ask) in asks {
             forget_kept();
-            let (played, played_out) = within(ahead, fly);
+            let (played, played_out) = within(tight, ask);
             let before = kept();
-            let (taken, taken_out) = within(ahead, fly);
+            let (taken, taken_out) = within(tight, ask);
             if exact_cuts() {
-                assert!(before > 0 && kept() == before, "{kind:?}: the second job takes the kept answers");
+                assert!(before > 0 && kept() == before, "{name}: the second job takes the kept answer");
             }
-            assert_eq!(played, taken, "{kind:?}");
-            assert!(played_out.is_some(), "{kind:?}: the run-up queries behind the box");
-            assert!(taken_out.is_some(), "{kind:?}: a job that takes the kept answer is marked as the one that played it");
-            assert_eq!(within(wide, fly).1, None, "{kind:?}: the wide box holds every query, kept or played");
+            assert_eq!(played, taken, "{name}");
+            assert!(played_out.is_some(), "{name}: its play queries out of the box");
+            assert!(taken_out.is_some(), "{name}: a job that takes the kept answer is marked as the one that played it");
+            assert_eq!(within(wide, ask).1, None, "{name}: the wide box holds every query, kept or played");
         }
     }
 
