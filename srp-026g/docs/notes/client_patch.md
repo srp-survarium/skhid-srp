@@ -4569,16 +4569,21 @@ hook folds intensity into RGB and sets outgoing intensity to 1, selecting
 the native multiplicative pass. It never mutates the authored object.
 
 The guard requires the object's actual scene to be its game's embedded
-world, then recognizes `v021d_level_0{1..6}/day_{2,4,8}`,
-`v021d_level_0{1..6}/rain_{2,4}` and
-`v021d_level_0{1..6}/evening_{2,4}`: 42 exact aliases of eighteen
-map/weather profiles (level 4, Chemical Plant, since `chemical-v021.md`). No object names, positions or room measurements are consulted.
+world, then takes every project of a ported 0.21 map: a name that begins
+`v021d_level_` (the six maps, each weather, each mode: a mode's project is a
+copy of the map's, with 0.21d's lights). Until 2026-12-06 it listed the modes
+(`day_{2,4,8}`, `rain_{2,4}`, `evening_{2,4}`), so the projects made after it
+(Artifact Hunt's 18 `_ah`, Free for All's `rain_8` and `evening_8` of Rudnya
+and Chemical Plant) drew by the native rule: each fill light above 1 an added
+light (the owner, 2026-12-06: a lit ball on a wall of Chemical Plant's
+`rain_ah`, its `ambient_light(32)`, intensity 4.6) and particle lights three
+times as bright. No object names, positions or room measurements are consulted.
 The stub preserves flags, general registers and FPU/SSE state, replays
 `mov al,[ebx+16Dh]`, and resumes at 0x290A45. The arena linker owns its
 placement; existing arena blocks keep their addresses.
 
 The particle-light hook at 0x14F305 skips native `MULSS xmm0,[0xA2D73C]`
-(×3) for the same exact project aliases, restoring the unchanged authored
+(×3) for the same projects, restoring the unchanged authored
 intensity used by original 0xF2CE0. It first compares the particle engine's
 render scene (+8) with the active game world's render scene (game+1Ch).
 The game is read through the native engine-world global 0x1F1D310, +2D0.
