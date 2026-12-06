@@ -8537,7 +8537,10 @@ design `../docs/notes/lobby-view.md`):
   +44h, which skeleton_render_model_instance::get_surfaces 0x15A450 tests against a view's
   mask). The scene's texture streaming does not ask what is seen (update_wanted_mips 0x1C2120
   takes the most any instance of a texture asks by its distance and size, 0x1C8640), so the
-  parked skin's textures are loaded to the size the shown player's have. A click on that piece
+  parked skin's textures are loaded to the size the shown player's have. One skin a frame is
+  parked, and only while every pool of large streamed textures (a slot of 512 KiB or more) has
+  six slots free, or half its own when it has fewer than twelve: a parked look takes free slots
+  of the engine's table and makes patch 182 grow no large pool. A click on that piece
   finds its look kept: the skin leaves the scene, is seen in every view again (views 3, a new
   instance's own, assign_original 0x15A3B9) and goes on the shown player in the click's frame,
   its textures loaded. A parked skin is taken out of the scene before it is let go (a match, the
@@ -8569,8 +8572,9 @@ design `../docs/notes/lobby-view.md`):
   the click; `lobby_timing.shown` 0x2850CA; the cooks' stages `lobby_timing.player_config`
   0x202500, `skin_configs` 0x204560, `skin_query` 0x127E50, `skin_parts` 0x1284D0,
   `skin_materials` 0x128C00, `skin_done` 0x129067, `skin_given` 0x205810, `translated` 0x109BD0);
-  off, the game's bytes stay there. With it on, each skin made, the lobby's hiding and a match's
-  first world (`world_load.loaded`, order 10) say the lobby's memory: the looks kept, the
+  off, the game's bytes stay there. With it on, each skin made, the lobby's hiding, a match's
+  first world (`world_load.loaded`, order 10) and, for 30 s from the hiding, every frame in which
+  the slots change (`game.tick`, order 11) say the lobby's memory: the looks kept, the
   geometry pools, the streamed textures' slots (each pool's at every eighth skin, and what patch
   182 added to the table), the address space and the arenas.
 

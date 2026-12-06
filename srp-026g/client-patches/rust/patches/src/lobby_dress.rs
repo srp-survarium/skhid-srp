@@ -660,16 +660,21 @@ pub fn on_hidden(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// Every frame of the game (the timing's): from the lobby's hiding to the match's first world,
-/// the streamed textures' slots as they change, with the time since the looks were let go.
+/// Every frame of the game (the timing's): for 30 s from the lobby's hiding, the streamed
+/// textures' slots as they change, with the time since the looks were let go.
 pub fn on_game_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     timing(thread, |t| {
         let Some(left) = t.leaving else { return };
+        let ago = tenths(thread, counter(thread).wrapping_sub(left));
+        if ago > 30 * 10_000 {
+            t.leaving = None;
+            return;
+        }
         let now = textures(thread);
         if now != t.textures {
             t.textures = now;
-            timed("the lobby hidden", tenths(thread, counter(thread).wrapping_sub(left)), " ago:");
+            timed("the lobby hidden", ago, " ago:");
             textures_line("after it", now);
         }
     });
@@ -885,7 +890,6 @@ pub fn on_world_loaded(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if TIMING.get(thread).is_some() {
         memory_line(thread, "at a match's first world", true);
     }
-    timing(thread, |t| t.leaving = None);
     Flow::Continue
 }
 
@@ -903,7 +907,7 @@ struct Timing {
     made: u32,
     /// The streamed textures' slots as last said.
     textures: Textures,
-    /// The counter at the lobby's hiding for a match, until that match's first world.
+    /// The counter at the lobby's hiding for a match, for 30 s.
     leaving: Option<u64>,
 }
 

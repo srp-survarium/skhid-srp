@@ -171,7 +171,7 @@ player was made and the players swapped 2126 ms after the click, the idle starti
 next torso: 1553 ms, swapped again).
 
 Not run: a kit switch, a face change, a refusal, a match that ends by itself (its results
-screen).
+screen), a fast machine.
 
 ## Looks made ahead
 
@@ -255,12 +255,36 @@ character, holds 309 MiB of the streamed textures' slots):
 
   In those runs nothing held the parking back, and the fullest pool was grown by patch 182
   (three slots of 2048 x 1024 BC1, 4 MiB, kept for the game's life). The rule built after them
-  (`textures_room`: six free slots in every large pool, else a look waits unparked) stops there
-  instead: about 25 looks of this list parked at full size, the others shown at the click and
-  sharp a moment later. At half size the same pool filled all the same (those textures keep
-  their size at half the scale), so half size saves memory, not that pool.
+  (`textures_room`, else a look waits unparked) stops before that. Its first form asked six
+  free slots of every large pool and parked nothing at all: the table has a pool of five
+  (1024 x 2048). With the rule as it is, a run with 32 looks kept held 403 MiB of slots (94
+  more than the lobby alone), no large pool full (2048 x 1024 BC1 10 of 20, 2048 x 2048 BC1 34
+  of 60, BC3 22 of 30), and 2.7 MiB of slots of small sizes made by patch 182, which the rule
+  does not look at (a pool of ten 512 x 256 slots would stop every parking). At half size the
+  2048 x 1024 pool filled all the same (those textures keep their size at half the scale), so
+  half size saves memory, not that pool.
 - Kept out of the scene, a look's textures stay as loaded (128 x 64 for a 2048 x 1024 one):
   worn, it is on the character at the click and its textures come after it shows.
+
+**Into a match with the looks kept** (two games, a room of two; the first with 32 looks kept,
+most of them parked): revision 85's crash sequence first, on pieces made ahead: a torso on the
+character 22.2 ms after the click, a helmet into the empty slot 18.8 ms, a drink onto a pocket
+(nothing asked for), the attachments window opened and closed (no player made), then Play on
+both: both games in the match, playing, no crash report.
+
+- The lobby is hidden at the end of the match's load, not at its start: the map's geometry was
+  in the vertex pool before the hiding (41 MiB used against 9 in the lobby). So the kept looks
+  are held through the load. At the hiding they are let go: the vertex pool had 1.2 MiB less at
+  the match's first world.
+- Their textures' slots were still taken at the first world, 0.1 s after the hiding (403 MiB
+  before and after). When they are freed was not seen: the timing now says the slots for 30 s
+  after the hiding, and the run made for it did not reach its match (the bench's clicks).
+  **Open**, with what to do: let the looks go when the match's load begins instead of at the
+  hiding, and read the slots after it.
+- The lobby's own scene keeps its textures through a match (the menu is not unloaded): in the
+  game that kept no look, a request of the match found 18 of the 30 slots of 2048 x 2048 BC3
+  held by textures its scene does not stream, and patch 182 made two (10 MiB). That is as it
+  was before this patch.
 
 ### The limit: a look is the whole kit
 

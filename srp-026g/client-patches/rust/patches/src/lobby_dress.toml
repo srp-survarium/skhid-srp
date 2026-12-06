@@ -55,8 +55,8 @@ site = "world_load.loaded"
 handler = "on_world_loaded"
 order = 10
 
-# every frame (after the reports' hooks): with the timing on, the textures' slots from the lobby's
-# hiding to the match's first world
+# every frame (after the reports' hooks): with the timing on, the textures' slots for 30 s from the
+# lobby's hiding
 [[hook]]
 site = "game.tick"
 handler = "on_game_frame"
