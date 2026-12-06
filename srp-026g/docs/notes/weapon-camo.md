@@ -24,7 +24,8 @@ where the premium (camouflaged) weapons have their paint; the tooling to do that
 - **A fitted module** (a scope, a muzzle device, a grip, a second sight, the handguard a grip
   brings) is a model of its own, not a surface of the gun: no bake, plain under a camouflage (the
   owner's decision for now).
-- **Which camouflage.** Any camouflage item (category 25) that goes on armour; one at a time.
+- **Which camouflage.** Any camouflage item (category 25) that goes on armour, or one of the
+  weapon's own ("A weapon's own camouflage" below); one at a time.
 - **Slot.** [srp] A weapon's camouflage is in upgrade slot 2: slot 3 holds its scope, 0 its decal
   (`WEAPON_CAMO_SLOT`, `modifications::camo_slot`). A scope and a camouflage are worn together.
   The client keeps a record in any slot.
@@ -62,6 +63,70 @@ where the premium (camouflaged) weapons have their paint; the tooling to do that
   weapon's own normal texture is used as it is (until 2026-11-11 a third, the normal with the
   camouflage's weave, 11 MB together).
 
+## A weapon's own camouflage
+
+The owner, 2026-12-06: "some weapons in 0.69 have different camo, we can add those but as camo which
+can be put on top of that weapon only (similar to scopes, when you go to view, only that camo + all
+generic ones are shown)".
+
+- **What it is.** 0.69d0 has 202 weapon items of 87 guns: every other item is a gun in another
+  paint (premium and event items), a model of its own with the base gun's meshes and its own
+  textures, its own parts (brake, magazine, handguard, sights) painted too. Such a paint is here a
+  camouflage item (category 25, a drop camouflage as the atlas's) that goes on its weapon alone.
+- **How it is drawn.** [srp] Not baked: the item's modification sets two keys of the weapon wearing
+  it, `object/model` (the paint's whole body) and `data/srp_gun` (the paint's record of the modules
+  table, [attachments.md](attachments.md)), so the game draws 0.69d0's own model of the paint, with
+  nothing fitted and with anything fitted alike: the paint's bare body, its own parts in the paint,
+  the weapon's fits (a fitted module plain, as under any camouflage). No `data/camouflage`: patch 44
+  bakes nothing, the bake cache is untouched. Decals go on it as on any gun (patch 47). The weapon's
+  numbers, clips, sounds and icon are its own config's: only the look changes. No exe change.
+- **A body takes its weapon's fits as they are** (the table's `fits_of`; `make_pack.py` refuses one
+  that does not): srp accepts a fit by the weapon, the game resolves it by the body's record.
+- **Which weapon.** The dictionary's `items_compatibility` pairs the camouflage with its weapon (a
+  paint several items share one model of would have a pair each). A camouflage with a pair goes on
+  those weapons only; one without goes on anything, as before. srp reads the pairs
+  (`dictionary::OwnCamouflages`, asked by `modifications::upgrade_slots_with`: the attach, and an
+  account's load, which drops a record that does not fit); the lobby gets them from the game
+  (`set_items_compatibility`, `UpgradeWindow.ownCamouflages`). No table in code.
+- **The lobby.** While an Appearance window is open the inventory lists, of the camouflages, the
+  generic ones and that weapon's own (armour's window: the generic ones). The item's card says
+  "Can be installed on: <weapon>". Its icon is a swatch of the paint cut from its texture, a disc
+  and a square as every camouflage's.
+- **One slot.** A weapon wears one camouflage, its own or a generic one (slot 2).
+- **How a player gets one.** As an atlas camouflage: it drops (weight 160 in the camouflage group,
+  once while unowned), costs 1 silver, no shop sells it.
+- **Worlds and replays.** Nothing new is written: the weapon's upgrade record (or its kit's value)
+  names the camouflage item, as a generic one's. A match computes nothing else (the body is the
+  weapon's rig, locators and fits).
+- **The content.** `scripts/weapon-own-camo/camouflages.tsv` (id, name, weapon, body: the 0.69d0
+  item) and its `make_pack.py`: pack `weapon-own-camo` (configs, dictionary rows, icons) and the edit
+  list `weapon-own-camo-1.json` (the pairs); the names in `client-patches/localization`.
+- **Which paints.** Every 0.69d0 paint of a gun 0.26g has whose look is its own (86, 3260-3345):
+  the six of the golden copies retired on 2026-12-04, whose bodies the pack `weapon-modules` had
+  already (AK-74N '82, MP-27M "Spring", Kiparis "Flecktarn", Uzi "Hurricane", Vityaz "Winter", VSS
+  "Forest"), and 80 more since weapon-modules@23. Not: a paint that is the gun's own model (ten), a
+  gun 0.26g has not (the ASVK's, the Barrett's), a paint a live item draws already.
+- **Their bodies.** `scripts/weapon-own-camo/sidecar.py` writes `paints-069d.json`, the sidecar's
+  guns of the paints that are no live gun's body: each on the rig of the gun its weapon is (its
+  skeleton, hand points, factory suppressor, bone map, default optic), with the paint's default
+  modules (its magazine, brake, handguard, a decoration: in the body) and none of a premium item's
+  bundled ones (an optic, a laser, the KS-23M "Catbird"'s long barrel and frame stock, the Mauser's
+  20-round magazine: the weapon keeps its shape). `scripts/weapon-modules/make_pack.sh` lays it over
+  the sidecar and gives port-modules the camouflages (`--paints`): a record of the table for each,
+  keyed by its own dict id, with the weapon's config, clips and released scope pairs, and its
+  weapon's record's fits (`fits_of`) when they are the same set, as they are for all 86. The
+  build's record lists them under `paints`, apart from the live `items` the other scripts read; the
+  camouflage masks skip them (a body that is a camouflage takes none). A surface 0.69d0 draws in its
+  forward stage alone has no material of ours and is left out (the A-545 "NY 2018" garland's
+  lamp glass; the record's `left_out`).
+- **Some paints change a part's shape.** A paint's own parts are 0.69d0's: the Glock 17 "Legend"
+  has its 33-round magazine, a paint's decoration (garlands, medallions, bandages) is part of it.
+  The weapon's numbers do not change.
+- **The bone fix.** Up to weapon-modules@21 every Vityaz body, the plain one too, hung its magazine
+  15 cm ahead of the well: 0.69d0 binds the magazine bone there and its own clips take it back,
+  while ours leave it at its bind place. The porter seats such a part from the live bone since #3333
+  (weapon-modules@22, resource-porter fix/remodel-bone-rebind); the 80 paints' bodies of @23 are
+  built with it (the Vityaz's paints' magazines in the well, the shotguns' loose shells on their bone).
 ## Decals on shared material pixels
 
 Several distant faces of a weapon can use the same metal texture pixels. On the AK-12 this duplicated the Snufkin decal even with camouflage unequipped. The dual-UV content pack and client patch give each face its own place in a decal bake. The original material coordinates still determine the camouflage's mask and the relief; the pattern itself is projected from the model since @8. The local AK-12 comparison and pack generator are in [Weapon decal coordinates](../../scripts/weapon-decal-uv/README.md).

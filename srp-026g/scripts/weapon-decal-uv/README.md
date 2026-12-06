@@ -32,8 +32,8 @@ Use [xatlas](https://github.com/jpcy/xatlas/tree/f700c7790aaa030e794b52ba7791a05
 c++ -std=c++17 -O2 -DXA_MULTITHREADED=0 -I"$XATLAS/source/xatlas" \
     unwrap.cpp "$XATLAS/source/xatlas/xatlas.cpp" -o /tmp/unwrap-weapon
 python3 make_pack.py --stock "$STOCK" --shader-pack "$PACKS/london-v042-7" \
-    --weapons "$PACKS/weapon-modules-22" --game-data "$GAME_DATA" \
-    --unwrap /tmp/unwrap-weapon --version 9 --out /tmp/weapon-decal-uv-9
+    --weapons "$PACKS/weapon-modules-23" --game-data "$GAME_DATA" \
+    --unwrap /tmp/unwrap-weapon --version 10 --out /tmp/weapon-decal-uv-10
 ```
 
 The generator guards each replacement with the hash of its upstream file. Run `tools/check weapon-decal-uv weapon-bake-coordinates` from the repository. The catalogue check follows every model path, checks the authored data at every corner, verifies exclusive interior coverage on the 2048² texel grid and that each chart's texels (every texel its triangles touch) lie in 4×4 blocks of their own with at least two empty blocks to the next chart's, and regenerates the shader edits from stock and the upstream shader pack. Across the 298 distinct meshes it checked 552,000 triangles and 764,076,879 interior samples, with zero shared texels, collapsed UV faces or charts closer than that. An atlas that keeps its padding fills less of the square than @1's stretched one did: about 8% fewer interior texels.

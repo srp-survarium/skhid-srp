@@ -45,6 +45,56 @@ pub struct Item {
     pub retired_for: Option<u16>,
 }
 
+/// [srp] The camouflages that are one weapon's own (`docs/notes/weapon-camo.md`,
+/// "A weapon's own camouflage"): each `(camouflage, weapon)` the file's
+/// `items_compatibility` pairs, sorted. A camouflage with a pair goes on its
+/// weapons only; one without is any item's.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct OwnCamouflages(Vec<(u16, u16)>);
+
+impl OwnCamouflages {
+    /// The pairs of `compatibility` (either order) of a camouflage with a
+    /// weapon, by the items' categories.
+    pub fn derive(items: &[Item], compatibility: &[(u16, u16)]) -> Self {
+        let category = |id: u16| {
+            items
+                .binary_search_by_key(&id, |item| item.dict_id)
+                .ok()
+                .map(|index| items[index].category)
+        };
+        let is = |id: u16, wanted: &[u8]| category(id).is_some_and(|category| wanted.contains(&category));
+        let mut pairs: Vec<(u16, u16)> = compatibility
+            .iter()
+            .flat_map(|&(a, b)| [(a, b), (b, a)])
+            .filter(|&(camouflage, weapon)| {
+                is(camouflage, &[CAMOUFLAGE_CATEGORY]) && is(weapon, &super::weapon::CATEGORIES)
+            })
+            .collect();
+        pairs.sort_unstable();
+        pairs.dedup();
+        Self(pairs)
+    }
+
+    /// The weapons the camouflage is the own one of; empty for a camouflage
+    /// of any item.
+    pub fn weapons(&self, camouflage: u16) -> impl Iterator<Item = u16> + '_ {
+        let from = self.0.partition_point(|&(own, _)| own < camouflage);
+        self.0[from..]
+            .iter()
+            .take_while(move |&&(own, _)| own == camouflage)
+            .map(|&(_, weapon)| weapon)
+    }
+
+    /// Whether the camouflage goes on the item `host` by the pairs: any
+    /// camouflage without a pair, and a weapon's own on that weapon.
+    pub fn goes_on(&self, camouflage: u16, host: u16) -> bool {
+        self.weapons(camouflage).next().is_none() || self.0.binary_search(&(camouflage, host)).is_ok()
+    }
+}
+
+/// The camouflages' category.
+pub const CAMOUFLAGE_CATEGORY: u8 = 25;
+
 /// A row of `shop_bundles_dict`. The bundle's config has only its name,
 /// description and icon; what it holds and costs is the server's.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -165,6 +215,9 @@ pub struct Dictionary {
     pub compatibility: Vec<(u16, u16)>,
     /// The pairs left out of `compatibility`.
     pub dangling_compatibility: Vec<(u16, u16)>,
+    /// [srp] The pairs of `compatibility` that make a camouflage one
+    /// weapon's own.
+    pub own_camouflages: OwnCamouflages,
     /// By `id`.
     pub categories: Vec<Category>,
     /// `(category_id, profile_slot_id)`: the categories each slot accepts.
@@ -335,6 +388,7 @@ impl Dictionary {
             .into_iter()
             .partition(|&(first, second)| known(first) && known(second));
         compatibility.sort_unstable();
+        let own_camouflages = OwnCamouflages::derive(&items, &compatibility);
 
         let mut categories = rows(&root, "categories_dict", |category| {
             Ok(Category {
@@ -416,6 +470,7 @@ impl Dictionary {
             items,
             compatibility,
             dangling_compatibility,
+            own_camouflages,
             categories,
             slot_restrictions,
             factions,
@@ -578,6 +633,45 @@ mod tests {
         assert!(of(25).chain(of(26)).all(|item| !item.is_stack));
         // An unknown id reads as a stack, as the client's reader does.
         assert!(dictionary.is_stack(9999));
+    }
+
+    #[test]
+    fn a_weapons_own_camouflage_goes_on_it_alone() {
+        let item = |dict_id: u16, category: u8| Item {
+            dict_id,
+            name: String::new(),
+            category,
+            is_stack: false,
+            is_premium: false,
+            base_cost: 0,
+            cfg_name: String::new(),
+            like: None,
+            start: Vec::new(),
+            form_of: None,
+            retired_for: None,
+        };
+        // A rifle, its round, a submachine gun, a vest, three camouflages.
+        let (rifle, round, smg, vest, own, shared, generic) = (3, 7, 19, 30, 3300, 3301, 2800);
+        let items = [
+            item(rifle, 8),
+            item(round, 9),
+            item(smg, 15),
+            item(vest, 2),
+            item(generic, CAMOUFLAGE_CATEGORY),
+            item(own, CAMOUFLAGE_CATEGORY),
+            item(shared, CAMOUFLAGE_CATEGORY),
+        ];
+        // Either order; a pair with no weapon (a round, a vest) makes none.
+        let pairs = [(rifle, round), (rifle, own), (shared, rifle), (smg, shared), (vest, generic), (round, generic)];
+        let camouflages = OwnCamouflages::derive(&items, &pairs);
+        assert_eq!(camouflages.weapons(own).collect::<Vec<_>>(), [rifle]);
+        assert_eq!(camouflages.weapons(shared).collect::<Vec<_>>(), [rifle, smg]);
+        assert_eq!(camouflages.weapons(generic).count(), 0);
+        assert!(camouflages.goes_on(own, rifle) && !camouflages.goes_on(own, smg) && !camouflages.goes_on(own, vest));
+        assert!(camouflages.goes_on(shared, rifle) && camouflages.goes_on(shared, smg));
+        assert!(camouflages.goes_on(generic, rifle) && camouflages.goes_on(generic, vest));
+        // The stock file pairs no camouflage with anything.
+        assert_eq!(OwnCamouflages::derive(&items, &[(rifle, round)]), OwnCamouflages::default());
     }
 
     #[test]
