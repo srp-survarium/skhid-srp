@@ -6,6 +6,7 @@ members = [
   "crates/client-body",
   "crates/mapdata",
   "crates/mapdata-srchash",
+  "crates/map-cache",
   "crates/research-rule",
   "crates/artefact-hunt-rule",
   "crates/catch-battery-rule",

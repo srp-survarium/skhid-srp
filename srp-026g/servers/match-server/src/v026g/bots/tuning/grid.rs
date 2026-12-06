@@ -419,26 +419,38 @@ impl Default for GridTuning {
 /// How fast a body walks off a ledge, m/s: the walk (3.71, rev 76 `kin`); the bots' motor walks planned drops (`Feel::drop_walk`).
 pub const WALK_OFF_MPS: f32 = mapdata::controller::jump::WALK_CAP_MS;
 
-/// The step the grids' fastest bot movement level is taken up to ([`fastest_level_step_up`]): 1 % of the body's speed.
-/// The level is in every grid's key (and so every tactics key): before the step, revision 84's content patch moved the
-/// fastest kit from 1.1047 to 1.1060 (+0.12 %) and so every map's key, and no map had its built files until all 16 were
-/// built again. A step keeps the keys while the fastest kit stays within it.
-pub const FASTEST_LEVEL_STEP: f64 = 0.01;
+/// The fastest bot movement level the grids fly, a constant: the rim jumps' fastest-kit flight (one neighbour of a press's
+/// neighbourhood, `mapdata::grid::gap::Mask`) flies [`mapdata::controller::jump::WALK_CAP_MS`] times this. It was the game
+/// data's fastest kit ([`survarium::v026g::bot_skills::fastest_bot_movement_level`]), taken up to a 1 % step since revision 84's
+/// content patch moved that kit from 1.1047 to 1.1060 (+0.12 %) and so every grid and tactics key; 1.11 is that step with
+/// revision 84's data, so the keys and the files are the ones the step gave. No content patch moves a key now: the game data's
+/// fastest kit is checked against [`FASTEST_LEVEL_BAND`] at release instead ([`fastest_level_warning`]).
+/// The flight is a sample of the press at another speed, not a bound: built at 1.1047 and at 1.11, a grid's fastest flight
+/// lands on some links at the lower level only and on others at the higher only, in near equal numbers (study
+/// `grid-key-inputs` §3.5), so a level a little off the real fastest kit's changes which links fail, hardly how many.
+pub const GRID_FASTEST_LEVEL: f32 = 1.11;
 
-/// The fastest bot movement level the grids fly: `level` taken up to the next [`FASTEST_LEVEL_STEP`] (one on a step stays).
-/// Up, not down: the rim jumps' fastest-kit flight (one neighbour of a press's neighbourhood, `mapdata::grid::gap::Mask`)
-/// checks that the fastest bot still lands; flown at least as fast as any bot's kit, it never credits a landing a real kit
-/// at a speed above the flown one could overshoot. The rest of the neighbourhood flies the body's own cap, as before.
-pub fn fastest_level_step_up(level: f32) -> f32 {
-    // In steps, with a millionth of one off first, so that a level on a step (1.10 as an f32, 1.1000000238) stays there.
-    let steps = (f64::from(level) / FASTEST_LEVEL_STEP - 1e-4).ceil();
-    (steps * FASTEST_LEVEL_STEP) as f32
-}
+/// The game data's fastest bot movement levels [`GRID_FASTEST_LEVEL`] stands for: outside, the release says so in a WARNING
+/// ([`fastest_level_warning`]). The levels the study built a grid at (1.00, 1.05, 1.1047, 1.11, 1.20): from 1.00 (the flight
+/// is the press's own) the share of landing presses the flight fails rises in a slow curve, 12.7 % at 1.05, 16.8 % at 1.11,
+/// 22.2 % at 1.20.
+pub const FASTEST_LEVEL_BAND: (f32, f32) = (1.00, 1.20);
 
-/// The game data's fastest bot movement level ([`survarium::v026g::bot_skills::fastest_bot_movement_level`]) stepped up
-/// ([`fastest_level_step_up`]): what the grids' body flies ([`GridTuning::body`]).
-pub fn grid_fastest_level() -> f32 {
-    fastest_level_step_up(survarium::v026g::bot_skills::fastest_bot_movement_level())
+/// The release's line on the game data's fastest bot movement `level` against the grids' constant ([`GRID_FASTEST_LEVEL`]):
+/// Err (a WARNING) when it is outside [`FASTEST_LEVEL_BAND`]. Never in a key: the built files do not depend on it.
+pub fn fastest_level_warning(level: f32) -> Result<String, String> {
+    let (low, high) = FASTEST_LEVEL_BAND;
+    let line = format!(
+        "fastest bot movement level {level:.4} (the game data's; the grids fly a fixed {GRID_FASTEST_LEVEL:.2}, band {low:.2}-{high:.2}, in no key)"
+    );
+    if (low..=high).contains(&level) {
+        Ok(line)
+    } else {
+        Err(format!(
+            "WARNING: {line}: OUTSIDE the band: the grids' fastest-kit flight no longer stands for the fastest bot's speed; \
+             a new GRID_FASTEST_LEVEL (bots/tuning/grid.rs) renames every grid and tactics file (a full rebuild)"
+        ))
+    }
 }
 
 impl GridTuning {
@@ -473,11 +485,10 @@ impl GridTuning {
             drop_check: self.drop_check,
             walk_ceiling_stalls: self.walk_ceiling_stalls,
             rim_jumps: self.rim_jumps,
-            // [A385] The rim jumps' neighbourhood flies the fastest bot's walk cap (the game data's bot profiles), its level
-            // stepped up ([`fastest_level_step_up`]) so that a content change moving the fastest kit within a step keeps every
-            // grid and tactics key.
+            // [A385] The rim jumps' neighbourhood flies a fixed fastest bot's walk cap ([`GRID_FASTEST_LEVEL`]): no content
+            // change moves a grid or tactics key.
             fastest_walk_cap: if self.rim_jumps {
-                mapdata::controller::jump::WALK_CAP_MS * grid_fastest_level()
+                mapdata::controller::jump::WALK_CAP_MS * GRID_FASTEST_LEVEL
             } else {
                 mapdata::controller::jump::WALK_CAP_MS
             },

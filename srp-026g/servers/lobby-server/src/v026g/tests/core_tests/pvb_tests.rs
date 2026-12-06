@@ -458,6 +458,45 @@ fn a_play_after_its_choice_ran_out_goes_into_no_room() {
     assert!(world.host.made.locked().is_empty());
 }
 
+/// A player whose game timed out in its match against bots and was started
+/// anew: with bots chosen, the movie's Play asks for a choice first. While
+/// the match holds its place (the match server's `SRP_PVB_REJOIN_S`), the
+/// choice is granted and the Play takes it back to that place, no new
+/// match made; with no place held it is refused as one in a match, as
+/// before.
+#[test]
+fn a_player_whose_place_against_bots_is_held_goes_back_to_it_by_the_bots_play() {
+    let mut world = world_with(5);
+    let alice = world.connect("Alice");
+    let (ticket, _) = play_vs_bots(&mut world, alice, 8, MapId::new(61));
+    let account = world.ids[alice].0;
+    let session = world.new_session(account);
+    let again = world.connect_session((account, session));
+    world.take(again);
+
+    // No place held: in a match (code 4), as before.
+    assert!(choose(&mut world, again, 8, MapId::new(61)).starts_with("B2;no;4;"));
+
+    // Held since it timed out: granted, and Play goes back to it.
+    world
+        .host
+        .rejoin_holds
+        .locked()
+        .insert((ticket, 0), Duration::from_secs(12));
+    assert_eq!(choose(&mut world, again, 8, MapId::new(61)), "B2;ok;8;61");
+    world.take(again);
+    world.ask(again, request::play(1));
+    world.advance(Duration::from_secs(1));
+    let decoded = world.take(again);
+    assert_eq!(denial(&decoded, 0x2F), None);
+    assert_eq!(sent_to_match(&decoded).map(|sent| sent.0), Some(ticket));
+    assert_eq!(world.host.made.locked().len(), 1, "no new match");
+    assert_eq!(
+        world.host.reseated.locked()[..],
+        [(ticket, account, session)]
+    );
+}
+
 /// A match against bots never takes a late joiner: another player's Play
 /// goes into a room of its own, never into it.
 #[test]

@@ -62,6 +62,12 @@ pub mod source {
             .map(|&(_, digest)| digest)
             .unwrap_or_else(|| panic!("the memo site `{id}` has no source digest (mapdata-srchash MEMO_SITES)"))
     }
+
+    /// [incremental grids] The body fields the memo site `id`'s key holds ([`SITE_BODY`]); None: the whole body, so for a site no
+    /// digest names (a test's own: a builder's site has its source digest or the build stops, [`site`]).
+    pub fn site_body(id: &str) -> Option<&'static [&'static str]> {
+        SITE_BODY.iter().find(|(site, _)| *site == id).and_then(|&(_, fields)| fields)
+    }
 }
 pub mod format;
 pub mod grid;
@@ -546,10 +552,11 @@ impl World {
     /// The key of [`Self::map_grid`]'s grid: what it is built from, so a grid read back under this key (a pre-built file, or
     /// one shared between projects) is the one the build would make. The walker triangles, area, cell, body, seeds and links
     /// ([`grid_key_with_links`]); the spawns, whose pockets the grid keeps; and when the rim jumps fly on the game's shapes
-    /// (`body.rim_jumps` and a map with them), `map_file`, the digest of the map file's bytes
-    /// (`digest::Digest::bytes`): the shapes are built from its objects, placements and library meshes
-    /// ([`controller::Collision::build_exe`]), which the walker triangles do not hold.
-    pub fn map_grid_key(map: &MapData, walker: &[Triangle], map_file: u64, cell: f32, body: Body, links: OffMeshLinks) -> u64 {
+    /// (`body.rim_jumps` and a map with them), [grid-key-inputs] the digest of what the grid reads of the map file
+    /// ([`MapData::grid_inputs_digest`]): the shapes are built from its objects, placements and library meshes
+    /// ([`controller::Collision::build_exe`]), which the walker triangles do not hold. Not the file's whole bytes: a re-dump
+    /// of zones, anomalies, artefact cores or armor alone keeps the key.
+    pub fn map_grid_key(map: &MapData, walker: &[Triangle], cell: f32, body: Body, links: OffMeshLinks) -> u64 {
         let mut digest = digest::Digest::new();
         digest.u64(grid_key_with_links(walker, map.play_area(AREA_MARGIN), cell, body, &map.grid_seeds(), links));
         digest.u32(MAP_GRID_KEY_ALGO);
@@ -564,7 +571,7 @@ impl World {
         // The grid of a body whose passes read the game's shapes depends on the map file's shapes, not only its walker: the file's
         // digest is in the key for every such pass ([`Self::takes_shapes`]; it was for the rim jumps only).
         if Self::takes_shapes(body) && map.bullet.is_some() {
-            digest.u64(map_file);
+            digest.u64(map.grid_inputs_digest());
             digest.u32(SHAPES_TIE_ORDER_ALGO);
         }
         digest.finish()
@@ -573,16 +580,17 @@ impl World {
     /// [incremental grids PR 5] The job memo's global inputs of [`Self::map_grid_memo`]'s build: what every site's jobs read
     /// whole. The world (the walker triangles, the play area, the cell, the seeds, the spawns, the links' kind; for a build on
     /// the game's shapes, `map_file`, the digest of the map file's bytes, with [`SHAPES_TIE_ORDER_ALGO`] and the source of
-    /// [`controller::Collision::build_exe`] that makes them), and the body, every field ([`grid::memo::MemoInput`]). Not the
-    /// algorithm numbers or the builder's source: each site's key carries its own job's source ([`source::site`]), so a rule
-    /// change misses only the sites that reach it.
+    /// [`controller::Collision::build_exe`] that makes them), and of the body what every job reads (the tick's settings, the
+    /// caster, the walks' start: [`Body::controller`]); each site's key holds the body fields its jobs name ([`source::site_body`]).
+    /// Not the algorithm numbers or the builder's source: each site's key carries its own job's source ([`source::site`]), so a
+    /// rule change misses only the sites that reach it.
     pub fn memo_global(map: &MapData, walker: &[Triangle], map_file: u64, cell: f32, body: Body, links: OffMeshLinks) -> u128 {
         use grid::memo::MemoInput;
-        let mut walkers = digest::Digest::new();
-        triangles_into(&mut walkers, walker, true);
+        // [incremental grids] Not the walker triangles nor the map file whole: each job's window holds the world's faces and
+        // parts in its box ([`controller::Collision::window_digest`]), the floors there too, so a change elsewhere in the map
+        // leaves its results alone.
+        let _ = (walker, map_file);
         let mut d = digest::Digest128::default();
-        d.str(b"walker");
-        d.u64(walkers.finish());
         d.str(b"area");
         map.play_area(AREA_MARGIN).iter().for_each(|v| v.feed(&mut d));
         d.str(b"cell");
@@ -605,14 +613,17 @@ impl World {
         });
         if Self::takes_shapes(body) && map.bullet.is_some() {
             d.str(b"shapes");
-            d.u64(map_file);
             d.u32(SHAPES_TIE_ORDER_ALGO);
             d.u128(source::site("world"));
         }
-        // [incremental grids (a)] The body but its fastest kit's walk cap (the game data's fastest bot): the sites that read it
-        // hash it in their own contexts (the fast sites' `Kits`, walk.gait's), so a change of it misses those alone.
-        d.str(b"body");
-        Body { fastest_walk_cap: controller::jump::WALK_CAP_MS, ..body }.feed(&mut d);
+        // [incremental grids] Not the body: each site's key holds the body fields its jobs name (`grid::memo::Memo::run`), so a
+        // switch no job of a site names leaves its results alone. What every job reads that the body makes: the tick's settings and
+        // the caster ([`Body::controller`]), the walks' start ([`Body::walk_start`]), and which world the passes fly on.
+        let (caster, settings) = body.controller();
+        d.str(b"controller");
+        d.str(format!("{caster:?} {settings:?} {:?}", body.walk_start()).as_bytes());
+        d.str(b"world");
+        d.u32(u32::from(Self::takes_shapes(body) && map.bullet.is_some()));
         d.finish()
     }
 

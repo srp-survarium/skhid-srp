@@ -97,6 +97,14 @@ pub trait MatchHost: Send + Sync {
     /// connection with the session, 0xD8). `false` when the match is over
     /// or the account has no place in it.
     fn reseat(&self, match_id: u32, account_id: u32, session_id: u32) -> bool;
+    /// A match against bots holds roster place `place` for its player, who
+    /// timed out (the match server's `SRP_PVB_REJOIN_S`): how long ago it
+    /// timed out. `None`: no place of the match is held, or the host does
+    /// not say. For the log only: a player with a seat goes back to it
+    /// either way.
+    fn rejoin_hold(&self, _match_id: u32, _place: usize, _now: Instant) -> Option<Duration> {
+        None
+    }
 }
 
 /// A match as the match server has it now ([`MatchHost::live`]).
@@ -770,6 +778,13 @@ impl Core<'_> {
         // A match that ended without a word frees its seats first: Play
         // would send the player back to it.
         self.check_matches(now);
+        // A place in a match goes first, a choice of bots too: the choice
+        // of a player whose place against bots is held since it timed out
+        // (`pvb_choose`) takes it back there. Another choice with a place
+        // is refused by the rule anyway (`pvb_fit`: in a match).
+        if pvb_hold.is_some() && self.back_to_seat(who.addr, now) {
+            return;
+        }
         if let Some(held) = pvb_hold {
             if held.until > now {
                 self.play_vs_bots(who, kit_id, held, now);
@@ -815,6 +830,14 @@ impl Core<'_> {
         }
         self.queue_status(addr, now);
         true
+    }
+
+    /// The account's seat is a place that a match against bots holds for it
+    /// since it timed out ([`MatchHost::rejoin_hold`]): how long ago.
+    pub(super) fn held_for_rejoin(&self, account_id: u32, now: Instant) -> Option<Duration> {
+        let (match_id, index) = self.store.matchmaking().seat_of_account(account_id)?;
+        let running = self.matches.get(&match_id)?;
+        self.host.rejoin_hold(running.ticket.match_id, index, now)
     }
 
     /// `31 <order> <left match>`: the player stopped waiting (a clan
@@ -951,6 +974,17 @@ impl Core<'_> {
                         player.name,
                         ticket.match_id,
                         ticket.port
+                    );
+                }
+                if let Some(ago) = self.host.rejoin_hold(ticket.match_id, index, now)
+                    && let Some(player) = self.player(addr)
+                {
+                    log::info!(
+                        "{} goes back to its place {index} in match {:#x} against bots, held for \
+                         it since it timed out {:.1} s ago",
+                        player.name,
+                        ticket.match_id,
+                        ago.as_secs_f32()
                     );
                 }
             }

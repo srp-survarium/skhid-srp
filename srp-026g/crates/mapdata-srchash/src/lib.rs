@@ -30,10 +30,14 @@
 //!   every grid through `survarium`'s content tables (its `include_str!`s), and a content edit would rebuild every grid
 //!   ([`mapdata_source_wide`] reads them too, for a report). An `include_str!`/`include_bytes!` file's bytes are in the item
 //!   that includes it;
-//! - the inputs outside the source ([`outside`]): the `Cargo.lock` entries of `mapdata`'s dependencies, the workspace
-//!   manifest's `[workspace.package]` and `[profile*]` sections (save `lto` and `codegen-units`,
-//!   [`LAYOUT_ONLY_PROFILE_KEYS`]), `flake.nix` (its comment lines left out) and `flake.lock`, and the `--cfg` flags of the
-//!   rustflags.
+//! - [grid-key-inputs] the inputs outside the source ([`outside`], [`Outside`]): the toolchain ([`toolchain_pin`]: the
+//!   `rust-bin` line of `flake.nix`, the pinned rustc, and `flake.lock`'s `nixpkgs` pin, whose glibc is the libm that `sin`,
+//!   `cos` and `exp` call), the workspace manifest's `[workspace.package]` and `[profile*]` sections (save `lto` and
+//!   `codegen-units`, [`LAYOUT_ONLY_PROFILE_KEYS`]), the `--cfg` flags of the rustflags, and the `Cargo.lock` entries that pin
+//!   code (a registry's or git's, [`Outside::digest`]) of the dependencies the digest's items name ([`Source::named_crates`])
+//!   and theirs at all depths: a lock line of a crate the builder never names, a dependency between workspace crates, or a
+//!   dev-shell line of the flake changes no digest (#3129 renamed every grid at release 82 through a game-mode crate's new
+//!   workspace dependency). A flake with no `rust-bin` line is digested whole, as before.
 //!
 //! A source the parser refuses gives the fallback ([`Digests::fallback`]): every digest is the digest of every file's bytes, as
 //! the cache's names were before (never fewer rebuilds, only more), and the report says so.
@@ -54,19 +58,57 @@ pub const SIGHT_ROOTS: &[&str] = &["BulletMesh::build_tree", "RayTree::write", "
 /// game's shapes' build, whose output the flights fly on (a memo key's global part, `World::memo_global`).
 pub const MEMO_SITES: &[(&str, &[&str])] = &[
     ("world", &["Collision::build_exe"]),
-    ("rim.line", &["rim_line_job", "rim_line_key", "RimLineOut", "RimLineItem", "RimLineCtx", "Windows::of_floors", "Memo::run"]),
+    ("rim.line", &["rim_line_job", "rim_line_key", "RimLineOut", "RimLineItem", "RimLineCtx", "Windows::of_floors", "Windows::window", "Collision::window_digest", "Memo::run"]),
     // [incremental grids (a)] The rim scans' fastest kit's flights (both rim sites' fast sites fly the same job).
-    ("rim.line.fast", &["rim_fast_job", "rim_fast_key", "RimFastOut", "RimFastItem", "RimFastCtx", "Windows::of_floors", "Memo::run"]),
-    ("rim.aimed.fast", &["rim_fast_job", "rim_fast_key", "RimFastOut", "RimFastItem", "RimFastCtx", "Windows::of_floors", "Memo::run"]),
-    ("rim.aimed", &["rim_aimed_job", "rim_aimed_key", "RimAimedOut", "RimAimedItem", "RimAimedCtx", "Windows::of_floors", "Memo::run"]),
-    ("gap.flown", &["gap_flown_job", "gap_flown_key", "GapScanOut", "GapFlownItem", "GapEnd", "GapFlownCtx", "Windows::of_floors", "Memo::run"]),
-    ("gap.clip", &["gap_clip_job", "gap_clip_key", "GapScanOut", "GapFlownItem", "GapEnd", "GapFlownCtx", "Windows::of_floors", "Memo::run"]),
+    ("rim.line.fast", &["rim_fast_job", "rim_fast_key", "RimFastOut", "RimFastItem", "RimFastCtx", "Windows::of_floors", "Windows::window", "Collision::window_digest", "Memo::run"]),
+    ("rim.aimed.fast", &["rim_fast_job", "rim_fast_key", "RimFastOut", "RimFastItem", "RimFastCtx", "Windows::of_floors", "Windows::window", "Collision::window_digest", "Memo::run"]),
+    ("rim.aimed", &["rim_aimed_job", "rim_aimed_key", "RimAimedOut", "RimAimedItem", "RimAimedCtx", "Windows::of_floors", "Windows::window", "Collision::window_digest", "Memo::run"]),
+    ("gap.flown", &["gap_flown_job", "gap_flown_key", "GapScanOut", "GapFlownItem", "GapEnd", "GapFlownCtx", "Windows::of_floors", "Windows::window", "Collision::window_digest", "Memo::run"]),
+    ("gap.clip", &["gap_clip_job", "gap_clip_key", "GapScanOut", "GapFlownItem", "GapEnd", "GapFlownCtx", "Windows::of_floors", "Windows::window", "Collision::window_digest", "Memo::run"]),
     // [incremental grids (a)] The gap scans' fastest kit's flights (both gap sites' fast sites fly the same job).
-    ("gap.flown.fast", &["gap_fast_job", "gap_fast_key", "GapFastOut", "GapFastItem", "GapEnd", "GapFastCtx", "Windows::of_floors", "Memo::run"]),
-    ("gap.clip.fast", &["gap_fast_job", "gap_fast_key", "GapFastOut", "GapFastItem", "GapEnd", "GapFastCtx", "Windows::of_floors", "Memo::run"]),
-    ("walk.link", &["walk_link_job", "walk_link_key", "LinkWalk", "WalkLinkItem", "WalkLinkCtx", "Windows::of_floors", "Memo::run"]),
-    ("walk.gait", &["walk_gait_job", "walk_gait_key", "WalkGaitOut", "GaitVerdict", "WalkGaitItem", "WalkGaitCtx", "Windows::of_floors", "Memo::run"]),
+    ("gap.flown.fast", &["gap_fast_job", "gap_fast_key", "GapFastOut", "GapFastItem", "GapEnd", "GapFastCtx", "Windows::of_floors", "Windows::window", "Collision::window_digest", "Memo::run"]),
+    ("gap.clip.fast", &["gap_fast_job", "gap_fast_key", "GapFastOut", "GapFastItem", "GapEnd", "GapFastCtx", "Windows::of_floors", "Windows::window", "Collision::window_digest", "Memo::run"]),
+    ("walk.link", &["walk_link_job", "walk_link_key", "LinkWalk", "WalkLinkItem", "WalkLinkCtx", "Windows::of_floors", "Windows::window", "Collision::window_digest", "Memo::run"]),
+    ("walk.gait", &["walk_gait_job", "walk_gait_key", "WalkGaitOut", "GaitVerdict", "WalkGaitItem", "WalkGaitCtx", "Windows::of_floors", "Windows::window", "Collision::window_digest", "Memo::run"]),
+    // [incremental grids] The press sites (`narrow.rs`) of the jump links' pass and the risers: the scans at the body's cap, and
+    // their fastest kit's flights.
+    ("press.scan", &["press_scan_job", "press_scan_key", "PressScanOut", "PressScanItem", "PressScanCtx", "WalkGrid::press_site_window", "Windows::of_floors", "Windows::window", "Collision::window_digest", "Memo::run"]),
+    ("press.fast", &["press_fast_job", "press_fast_key", "PressFastOut", "PressFastItem", "PressFastCtx", "WalkGrid::press_site_window", "Windows::of_floors", "Windows::window", "Collision::window_digest", "Memo::run"]),
+    // [incremental grids] The window leads' pass (`narrow.rs`): each flown press's lead window flown between its neighbours.
+    ("window.leads", &["window_leads_job", "window_leads_key", "WindowLeadsOut", "WindowLeadsItem", "WindowLeadsCtx", "WalkGrid::press_site_window", "Windows::of_floors", "Windows::window", "Collision::window_digest", "Memo::run"]),
 ];
+
+/// [incremental grids] The `WalkGrid` fields a memo site's job may read and still key only the `Body` fields its items name: what
+/// a site's window holds of the floors (`Windows::of_floors`: each cell's floors, `start`, and their `height`, `walk_low` and
+/// `ceiling`), what places a floor (`cell_of`, `x0`, `z0`, `cell`, the grid's size `nx` and `nz`: the memo's global inputs, the
+/// play area and the cell) and the body itself (`body`: its fields by name). A site whose items read another grid field (a table an
+/// earlier pass made, which a switch may change outside every window) keys the whole body ([`Digests::site_body`]).
+pub const MEMO_GRID_COVERED: &[&str] = &["height", "walk_low", "ceiling", "start", "cell_of", "x0", "z0", "cell", "nx", "nz", "body"];
+
+/// [incremental grids] The `WalkGrid` tables the build fills only when it packs the grid, after every memo site (the links, the
+/// pockets, the tables of the passes after them, the extras): during a site they hold nothing, whatever the switches, so a site
+/// that names them reads nothing a switch changes. `mapdata::grid::memo::Memo::run` turns the memo off at a site where one of them
+/// holds something (`WalkGrid::memo_packed_filled`, `Off::PackedFilled`): such a table is made from the whole map's geometry, which
+/// no key holds, so the site's jobs run and nothing is read or stored.
+pub const MEMO_GRID_UNPACKED: &[&str] = &["to", "how", "piece", "flags", "pockets", "off", "off_in", "ik", "lip", "ramp", "walled_exits", "walk_marked", "walk_crouched", "walk_lanes", "riser", "rim_unmade", "drop_lips", "drop_speed", "line_tops", "run_ins", "clearance", "open", "walker", "pull_hold", "pull_walk"];
+
+/// [incremental grids] The unit that puts one field of the body into a memo key (`mapdata::grid::memo`): it names every field to
+/// digest the one asked for, and no job reads a field through it, so the field scan of a site leaves it out.
+pub const MEMO_BODY_FEEDERS: &[&str] = &["Body::feed_field"];
+
+/// The identifiers of a unit's text (its tokens as text): every name its tokens hold.
+fn idents(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| !(c.is_alphanumeric() || c == '_')).filter(|w| !w.is_empty())
+}
+
+/// The names a unit's text reads off a value (`x . name`): a field, or a method's name.
+fn dotted(text: &str) -> impl Iterator<Item = &str> {
+    text.split('.').skip(1).filter_map(|rest| {
+        let rest = rest.trim_start();
+        let end = rest.find(|c: char| !(c.is_alphanumeric() || c == '_')).unwrap_or(rest.len());
+        (end > 0 && !rest.starts_with(|c: char| c.is_ascii_digit())).then(|| &rest[..end])
+    })
+}
 
 /// A 128-bit digest of bytes, eight a word whatever the writes' sizes, the count last. Two lanes of the word mixer
 /// `mapdata::digest::Digest` uses (xor, an odd multiply, the high bits folded down), from other starts.
@@ -210,6 +252,13 @@ pub struct Source {
     fields: HashMap<String, HashMap<String, String>>,
     /// Struct names defined more than once: their fields are no receiver's type.
     ambiguous: BTreeSet<String>,
+    /// [grid-key-inputs] Each file's imported names with the first segment of their path (`use survarium::x::Y`: `Y`,
+    /// `survarium`): a reached item that holds the name names the crate ([`Self::named_crates`]), as in a derive or an
+    /// attribute, whose names the walk does not follow.
+    use_names: HashMap<String, Vec<(String, String)>>,
+    /// [grid-key-inputs] Each file's imports that bring no name of their own (`use rayon::prelude::*`, `use t::Trait as _`: a
+    /// trait's methods), by the first segment of their path: a crate a reached item's file imports so counts as named.
+    use_unnamed: HashMap<String, BTreeSet<String>>,
 }
 
 impl Source {
@@ -429,10 +478,15 @@ impl Source {
                     }
                 }
                 syn::Item::Use(u) => {
+                    let mut unnamed = Vec::new();
+                    unnamed_use_roots(&u.tree, None, &mut unnamed);
+                    self.use_unnamed.entry(file.to_owned()).or_default().extend(unnamed);
                     // One unit a name it brings, reaching what its path names: a long `pub use` list is no hub that reaches
                     // every name in it from any one.
                     let mut leaves = Vec::new();
                     use_leaves(&u.tree, &mut Vec::new(), &mut leaves);
+                    let imports = self.use_names.entry(file.to_owned()).or_default();
+                    imports.extend(leaves.iter().filter_map(|(name, path)| Some((name.clone(), path.first()?.clone()))));
                     if let Some(first) = glob_root(&u.tree) {
                         self.globs.insert((crate_of(file).to_owned(), first.replace('_', "-")));
                     }
@@ -584,6 +638,43 @@ impl Source {
         Ok(self.walk(roots)?.into_keys().collect())
     }
 
+    /// [incremental grids] Each of the units `reached` that reads a field of the struct `name` (`x.field`), with those fields: what
+    /// puts a field into a site's list ([`Self::fields_named`]), for `mapdata-srchash --fields`.
+    pub fn fields_report(&self, reached: &BTreeSet<usize>, name: &str, dotted_only: bool) -> String {
+        let Some(fields) = self.fields.get(name) else { return format!("no struct {name} (or two)\n") };
+        let mut out = String::new();
+        for &u in reached {
+            let words: Vec<&str> = if dotted_only { dotted(&self.units[u].text).collect() } else { idents(&self.units[u].text).collect() };
+            let read: BTreeSet<&str> = words.into_iter().filter(|w| fields.contains_key(*w)).collect();
+            if !read.is_empty() {
+                let _ = writeln!(out, "{}\t{}", unit_label(&self.units[u]), read.into_iter().collect::<Vec<_>>().join(" "));
+            }
+        }
+        out
+    }
+
+    /// [incremental grids] The named fields of the struct `name` that the units `reached` name: any identifier of theirs with
+    /// `dotted` false, only a name read off a value (`x.field`) with it true. None when the source does not know the struct's
+    /// fields, or two structs have its name.
+    pub fn fields_named(&self, reached: &BTreeSet<usize>, name: &str, dotted_only: bool) -> Option<BTreeSet<String>> {
+        if self.ambiguous.contains(name) {
+            return None;
+        }
+        let fields = self.fields.get(name)?;
+        let mut out = BTreeSet::new();
+        for &u in reached {
+            // The struct's own definition and its trait impls (`Default`, the memo's whole-body feed), reached by the type's plain
+            // name, name every field with no job reading one through them; so does the memo's field feed.
+            if self.units[u].names.iter().any(|n| n == name || MEMO_BODY_FEEDERS.contains(&n.as_str())) {
+                continue;
+            }
+            let text = &self.units[u].text;
+            let words: Vec<&str> = if dotted_only { dotted(text).collect() } else { idents(text).collect() };
+            out.extend(words.into_iter().filter(|w| fields.contains_key(*w)).map(str::to_owned));
+        }
+        Some(out)
+    }
+
     /// The units a reference reaches, the name it reached them by, and whether by an exact path: `q::name` where the source has
     /// it; else, when `q` is this source's (a module, a type, `crate`/`super`/`self`/`Self`, or a generic parameter: one or two
     /// letters, the first a capital), every `name`; else (`Vec::new`, `std::mem::take`) none.
@@ -733,6 +824,38 @@ impl Source {
         hash.finish()
     }
 
+    /// [grid-key-inputs] The crates of `deps` (lock names, `binary-config-parser`) that the units `reached` name: a unit's
+    /// tokens hold the crate's identifier (`binary_config_parser`: a path, a macro, an attribute's path), or a name its file
+    /// imports from the crate (`use survarium::x::Y` and `Y` in the unit: a derive, an attribute, a name the walk did not
+    /// place), or its file imports from the crate with no name (a glob, `as _`: a trait's methods). Wider than what rustc
+    /// resolves (a local or a field of the crate's or an imported item's name counts), never narrower.
+    pub fn named_crates(&self, reached: &BTreeSet<usize>, deps: &[String]) -> BTreeSet<String> {
+        let mut words: BTreeSet<String> = BTreeSet::new();
+        let mut by_file: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+        for &at in reached {
+            let unit = &self.units[at];
+            let unit_words = by_file.entry(unit.file.as_str()).or_default();
+            unit_words.extend(unit.text.split(|c: char| !(c.is_alphanumeric() || c == '_')).filter(|w| !w.is_empty()));
+        }
+        for (file, file_words) in &by_file {
+            words.extend(file_words.iter().map(|w| (*w).to_owned()));
+            for (name, root) in self.use_names.get(*file).into_iter().flatten() {
+                if file_words.contains(name.as_str()) {
+                    words.insert(root.clone());
+                }
+            }
+            words.extend(self.use_unnamed.get(*file).into_iter().flatten().cloned());
+        }
+        deps.iter().filter(|dep| words.contains(&dep.replace('-', "_"))).cloned().collect()
+    }
+
+    /// [grid-key-inputs] The digest of the units `reached` (a root's [`Self::closure`]), with the outside inputs of the crates
+    /// they name ([`Self::named_crates`], [`Outside::digest`]); the crates named, for the report.
+    pub fn digest_with(&self, reached: &BTreeSet<usize>, outside: &Outside) -> (u128, BTreeSet<String>) {
+        let named = self.named_crates(reached, &outside.deps);
+        (self.digest(reached, outside.digest(&named)), named)
+    }
+
     /// Every unit.
     pub fn everything(&self) -> BTreeSet<usize> {
         (0..self.units.len()).collect()
@@ -880,6 +1003,21 @@ fn use_leaves(tree: &syn::UseTree, path: &mut Vec<String>, out: &mut Vec<(String
         }
         syn::UseTree::Group(g) => g.items.iter().for_each(|t| use_leaves(t, path, out)),
         syn::UseTree::Glob(_) => {}
+    }
+}
+
+/// [grid-key-inputs] The first segments of a `use` tree's paths that bring no name of their own: a glob (`a::b::*`) or a
+/// rename to `_` (`a::Trait as _`). `first`: the tree's first segment so far.
+fn unnamed_use_roots(tree: &syn::UseTree, first: Option<&str>, out: &mut Vec<String>) {
+    match tree {
+        syn::UseTree::Path(p) => {
+            let ident = p.ident.to_string();
+            unnamed_use_roots(&p.tree, Some(first.unwrap_or(&ident)), out);
+        }
+        syn::UseTree::Rename(r) if r.rename == "_" => out.push(first.map_or_else(|| r.ident.to_string(), str::to_owned)),
+        syn::UseTree::Name(_) | syn::UseTree::Rename(_) => {}
+        syn::UseTree::Glob(_) => out.extend(first.map(str::to_owned)),
+        syn::UseTree::Group(g) => g.items.iter().for_each(|t| unnamed_use_roots(t, first, out)),
     }
 }
 
@@ -1369,10 +1507,75 @@ fn hash_manifest_sections(hash: &mut Hash128, manifest: &str) {
     }
 }
 
-/// The digest of the inputs outside the source (module documentation), and the files it read.
-pub fn outside(workspace: &Path, package: &str, cfgs: &[String]) -> Result<(u128, Vec<String>), String> {
-    let mut hash = Hash128::default();
-    // The lock's entries of the package's dependencies, all depths.
+/// [grid-key-inputs] The pinned toolchain from `flake.nix` and `flake.lock` (module documentation): the trimmed lines of
+/// `flake.nix` that pick the Rust toolchain (`rust-bin.<channel>."<date>"`, the pinned rustc and its LLVM) and the
+/// `nixpkgs` node's `rev` and `narHash` (the glibc whose libm computes `sin`, `cos`, `exp` for the builder, and the linker).
+/// None without a `rust-bin` line or a `nixpkgs` pin: the caller digests both files whole then.
+pub fn toolchain_pin(flake: &str, lock: &str) -> Option<String> {
+    let rust: Vec<&str> = flake.lines().map(str::trim).filter(|l| !l.starts_with('#') && l.contains("rust-bin.")).collect();
+    if rust.is_empty() {
+        return None;
+    }
+    let node = lock.find("\"nixpkgs\": {")?;
+    let block = &lock[node..];
+    let block = &block[..block.find("\"original\"").unwrap_or(block.len())];
+    let value = |key: &str| -> Option<&str> {
+        let at = block.find(&format!("\"{key}\": \""))? + key.len() + 5;
+        Some(&block[at..at + block[at..].find('"')?])
+    };
+    Some(format!("{}\nnixpkgs {} {}", rust.join("\n"), value("rev")?, value("narHash")?))
+}
+
+/// The inputs outside the source (module documentation): the toolchain, the manifest's code sections and the `--cfg` flags
+/// in every digest; the lock's entries per digest, of the crates its items name ([`Self::digest`]).
+pub struct Outside {
+    /// The digest of the toolchain, the manifest's code sections and the `--cfg` flags.
+    common: u128,
+    /// The lock's `[[package]]` blocks by name: (the block's text, its dependencies' names).
+    blocks: BTreeMap<String, Vec<(String, Vec<String>)>>,
+    /// The package's own dependencies (lock names): what its items may name.
+    pub deps: Vec<String>,
+}
+
+impl Outside {
+    /// The outside digest of a digest whose items name `named` (lock names, [`Source::named_crates`]): the common part and
+    /// the lock entries of those crates and of their dependencies at all depths that pin code: a registry's or a git
+    /// repository's (a `source` line: the version and its checksum or commit). A workspace crate's entry is its name, its
+    /// version and its dependencies' names: none of its code, which no digest holds (only `mapdata`'s own source is read), so
+    /// it is walked through, not hashed. A new dependency between workspace crates (#3129: `catch-battery-rule` on
+    /// `artefact-hunt-rule`) moves no digest; a registry crate it brings in does.
+    pub fn digest(&self, named: &BTreeSet<String>) -> u128 {
+        let mut hash = Hash128::default();
+        hash.u128(self.common);
+        let mut todo: Vec<String> = named.iter().cloned().collect();
+        let mut seen = BTreeSet::new();
+        while let Some(name) = todo.pop() {
+            if !seen.insert(name.clone()) {
+                continue;
+            }
+            for (_, deps) in self.blocks.get(&name).into_iter().flatten() {
+                todo.extend(deps.iter().cloned());
+            }
+        }
+        for name in &seen {
+            for (text, _) in self.blocks.get(name).into_iter().flatten() {
+                if text.lines().any(|line| line.trim_start().starts_with("source = ")) {
+                    hash.str(text);
+                }
+            }
+        }
+        hash.finish()
+    }
+
+    /// The outside digest with every dependency of the package named: the fallback's ([`Digests::fallback`]).
+    pub fn digest_all(&self) -> u128 {
+        self.digest(&self.deps.iter().cloned().collect())
+    }
+}
+
+/// The inputs outside the source of `package` (module documentation), and the files it read.
+pub fn outside(workspace: &Path, package: &str, cfgs: &[String]) -> Result<(Outside, Vec<String>), String> {
+    // The lock's blocks, by package name.
     let lock = read(workspace, "Cargo.lock")?;
     let mut blocks: BTreeMap<String, Vec<(String, Vec<String>)>> = BTreeMap::new();
     for block in lock.split("[[package]]").skip(1) {
@@ -1394,33 +1597,32 @@ pub fn outside(workspace: &Path, package: &str, cfgs: &[String]) -> Result<(u128
         }
         blocks.entry(name).or_default().push((block.trim().to_owned(), deps));
     }
-    let mut todo = vec![package.to_owned()];
-    let mut seen = BTreeSet::new();
-    while let Some(name) = todo.pop() {
-        if !seen.insert(name.clone()) {
-            continue;
-        }
-        for (_, deps) in blocks.get(&name).into_iter().flatten() {
-            todo.extend(deps.iter().cloned());
-        }
-    }
-    for name in &seen {
-        for (text, _) in blocks.get(name).into_iter().flatten() {
-            hash.str(text);
-        }
-    }
+    let mut deps: Vec<String> = blocks.get(package).into_iter().flatten().flat_map(|(_, deps)| deps.iter().cloned()).collect();
+    deps.sort();
+    deps.dedup();
+    let mut hash = Hash128::default();
     // The workspace manifest's sections that change code: the edition, the profiles.
     hash_manifest_sections(&mut hash, &read(workspace, "Cargo.toml")?);
-    // The toolchain.
+    // The toolchain: its pin, else both flake files whole (comment lines of flake.nix left out).
     let flake = read(workspace, "flake.nix")?;
-    for line in flake.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
-        hash.str(line);
+    let flake_lock = read(workspace, "flake.lock")?;
+    match toolchain_pin(&flake, &flake_lock) {
+        Some(pin) => {
+            hash.str("toolchain");
+            hash.str(&pin);
+        }
+        None => {
+            for line in flake.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+                hash.str(line);
+            }
+            hash.str(&flake_lock);
+        }
     }
-    hash.str(&read(workspace, "flake.lock")?);
     for cfg in cfgs {
         hash.str(cfg);
     }
-    Ok((hash.finish(), ["Cargo.lock", "Cargo.toml", "flake.nix", "flake.lock"].map(str::to_owned).to_vec()))
+    let files = ["Cargo.lock", "Cargo.toml", "flake.nix", "flake.lock"].map(str::to_owned).to_vec();
+    Ok((Outside { common: hash.finish(), blocks, deps }, files))
 }
 
 /// The `--cfg` values of the rustflags cargo gives a build (`CARGO_ENCODED_RUSTFLAGS`, else `RUSTFLAGS`), sorted.
@@ -1451,6 +1653,11 @@ pub struct Digests {
     pub sight: u128,
     /// [incremental grids PR 5] Each memo site's digest ([`MEMO_SITES`]), in its order.
     pub sites: Vec<(String, u128)>,
+    /// [incremental grids] Each memo site's `Body` fields, in [`MEMO_SITES`]'s order: the fields its items name (any identifier),
+    /// when every `WalkGrid` field they read is one of [`MEMO_GRID_COVERED`]; None (the whole body) else, or when the source's
+    /// fields are not known (the fallback). A site's key holds these fields' values, not the whole body: a switch no job of the
+    /// site names leaves its results alone.
+    pub site_body: Vec<(String, Option<Vec<String>>)>,
     /// Each root's reach and the fallback's reason, for a log.
     pub report: String,
     /// The files and folders read (a build script's rerun list).
@@ -1471,11 +1678,12 @@ impl Digests {
             inputs.push(format!("{dir}/Cargo.toml"));
         }
         let (outside, files) = outside(workspace, "mapdata", &[])?;
-        hash.u128(outside);
+        hash.u128(outside.digest_all());
         inputs.extend(files);
         let all = hash.finish();
         let sites = MEMO_SITES.iter().map(|(id, _)| ((*id).to_owned(), all)).collect();
-        Ok(Digests { all, grid: all, sight: all, sites, report: format!("FALLBACK (every byte): {why}\n"), inputs })
+        let site_body = MEMO_SITES.iter().map(|(id, _)| ((*id).to_owned(), None)).collect();
+        Ok(Digests { all, grid: all, sight: all, sites, site_body, report: format!("FALLBACK (every byte): {why}\n"), inputs })
     }
 }
 
@@ -1493,7 +1701,7 @@ pub fn mapdata_digests(workspace: &Path, cfgs: &[String]) -> Result<Digests, Str
         Ok(source) => source,
         Err(why) => return Digests::fallback(workspace, &dirs, &why),
     };
-    let (outside_digest, files) = outside(workspace, "mapdata", cfgs)?;
+    let (outside, files) = outside(workspace, "mapdata", cfgs)?;
     let mut report = String::new();
     let mut digest_of = |what: &str, roots: &[&str]| -> Result<u128, String> {
         let reached = source.closure(roots)?;
@@ -1505,7 +1713,10 @@ pub fn mapdata_digests(workspace: &Path, cfgs: &[String]) -> Result<Digests, Str
         for (file, n) in by_file {
             let _ = writeln!(report, "  {file}: {n}");
         }
-        Ok(source.digest(&reached, outside_digest))
+        let (digest, named) = source.digest_with(&reached, &outside);
+        let named: Vec<&str> = named.iter().map(String::as_str).collect();
+        let _ = writeln!(report, "  lock entries of: {}", if named.is_empty() { "none".to_owned() } else { named.join(" ") });
+        Ok(digest)
     };
     let grid = digest_of("grid", GRID_ROOTS)?;
     let sight = digest_of("sight", SIGHT_ROOTS)?;
@@ -1513,16 +1724,41 @@ pub fn mapdata_digests(workspace: &Path, cfgs: &[String]) -> Result<Digests, Str
     for (id, roots) in MEMO_SITES {
         sites.push(((*id).to_owned(), digest_of(id, roots)?));
     }
+    // [incremental grids] Each site's body fields: those its items name, when every grid field they read is a window's.
+    let mut site_body = Vec::new();
+    for (id, roots) in MEMO_SITES {
+        let reached = source.closure(roots)?;
+        let body = source.fields_named(&reached, "Body", false);
+        let grid = source.fields_named(&reached, "WalkGrid", true);
+        let covered = |f: &str| MEMO_GRID_COVERED.contains(&f) || MEMO_GRID_UNPACKED.contains(&f);
+        let outside: Option<Vec<String>> = grid.map(|g| g.into_iter().filter(|f| !covered(f)).collect());
+        let fields = match (body, &outside) {
+            (Some(body), Some(outside)) if outside.is_empty() => Some(body.into_iter().collect::<Vec<_>>()),
+            _ => None,
+        };
+        match (&fields, &outside) {
+            (Some(f), _) => {
+                let _ = writeln!(report, "{id}: body fields {} named: {}", f.len(), f.join(" "));
+            }
+            (None, Some(o)) if !o.is_empty() => {
+                let _ = writeln!(report, "{id}: the whole body: grid fields read outside the window: {}", o.join(" "));
+            }
+            (None, _) => {
+                let _ = writeln!(report, "{id}: the whole body: the Body or WalkGrid fields are not known");
+            }
+        }
+        site_body.push(((*id).to_owned(), fields));
+    }
     let unplaced = source.unplaced.borrow();
     let _ = writeln!(report, "unplaced plain names (resolved crate-wide): {}", unplaced.len());
     for name in unplaced.iter() {
         let _ = writeln!(report, "  unplaced {name}");
     }
     drop(unplaced);
-    let all = source.digest(&source.everything(), outside_digest);
+    let (all, _) = source.digest_with(&source.everything(), &outside);
     let mut inputs: Vec<String> = dirs.iter().flat_map(|d| [format!("{d}/src"), format!("{d}/Cargo.toml")]).collect();
     inputs.extend(files);
-    Ok(Digests { all, grid, sight, sites, report, inputs })
+    Ok(Digests { all, grid, sight, sites, site_body, report, inputs })
 }
 
 #[cfg(test)]

@@ -315,6 +315,44 @@ release/bot-data add --replace <folder> <path>...  # a newly benched file with o
 release/bot-data list
 ```
 
+**The built maps: when a rebuild is needed, what is kept.** A built file is
+named by its key, and the server reads no other name:
+
+- the grid's: mapdata's `SRC_GRID` (the builder's source digest), what the grid
+  reads of the map file (`MapData::grid_inputs_digest`: the shapes, not the
+  zones, anomalies, artefact cores or armor), the spawns, the server tuning's
+  grid body, and a **fixed** fastest bot (`GRID_FASTEST_LEVEL` 1.11,
+  `bots/tuning/grid.rs`);
+- the sight tree's: `SIGHT_ALGO`, the map's bullet triangles and armor;
+- the tactics': `TACTICS_ALGO`, the map file, the grid key, the hazard defaults.
+
+**No key reads the server data**, so a content patch moves none (revision 84's
+did, when the grids flew the data's fastest kit). `srp-build-maps` still checks
+that kit (`bot_skills::fastest_bot_movement_level`) against the band 1.00-1.20:
+outside it, its start line and release.sh's step 2 say `WARNING ... fastest bot
+movement level ... OUTSIDE the band`. The files stay right; the grids' fastest
+flight then stands for a speed no bot has, and a new constant is a full rebuild,
+a decision of its own. `SRC_GRID`'s outside part is the pinned toolchain (the
+`rust-bin` line of `srp-026g/flake.nix`), the workspace's `[workspace.package]`
+and `[profile*]` sections, the `--cfg` flags, and the `Cargo.lock` entries of the
+crates a reached item names (for the grid: none): a lock-file or dev-shell
+change moves no file.
+
+`release/build-bot-maps` starts from the previous build's grids: each grid name
+this build asks for that `$SKHID_BOT_DATA/mapdata/built` holds is taken (a hard
+link, as `SRP_BUILD_MAPS_REUSE`; set it empty to build every file), read back
+and checked by its digest like any built file; only the missing grids are
+built, and a grid that does not read back is built again with a WARNING. The
+sight trees and tactics are built every time: their keys hold only
+`SIGHT_ALGO`/`TACTICS_ALGO` for their own code, not a digest of it, and they
+take seconds a map. So a tactics-only, sight-only or zone/anomaly/armor-only
+change builds no grid (minutes in all), one map's new shapes that map's grid,
+and a grid rule, the grid body or `SRC_GRID` the 16 grids (hours). Names no
+offered map asks for are not taken and leave the list; the old folder is moved
+aside (`mapdata/built.<UTC stamp>`), never deleted. Its log ends with `reuse:
+<n> grid file(s) taken and read back, <n> built (...), <n> refused and built
+again`.
+
 **Routes caveat:** on `main`, srp reads a routes table only when `SRP_BOT_ROUTES`
 names one (`driven.rs`); there is no default file and it takes format 1 only,
 while `routes-3d.json` is format 2. So `mapdata/bot-routes.json` is put in the
@@ -340,9 +378,9 @@ when a map would lose its files, unless `--pvb-off-ok`.
 **Is a rebuild needed?** Only when a map's keys moved. A built file is named by
 its key; the key holds mapdata's grid, sight and memo-site source digests (the
 builder's code and every crate it reaches), the map file, the server tuning's
-grid switches, and the server data's fastest bot movement level taken up to 1 %
-steps (so a content change that moves the fastest kit within a step keeps every
-key). Two ways to see it before the long builds:
+grid switches and the bot body, which flies a fixed fastest bot level
+(`GRID_FASTEST_LEVEL`, 1.11: no key reads the server data, so a content patch
+moves none). Two ways to see it before the long builds:
 
 - `tools/check bot-map-keys` (in `release/precheck`): this tree's digests
   against the live release's tag; it fails when they moved while
@@ -356,11 +394,15 @@ key). Two ways to see it before the long builds:
 
 **The grids' job memo makes a rebuild incremental.** The flying passes of a
 grid's build, its memo sites (`rim.line`, `rim.aimed`, `gap.flown`, `gap.clip`,
-each with a `.fast` twin for the fastest kit, `walk.gait`, `walk.link`;
-`srp-026g/crates/mapdata/src/grid/memo.rs`), keep each job's result on disk
-under a key of all the job reads: the site's own source digest,
-the world (walker triangles, play area, seeds, spawns, and the map file whose
-shapes the passes fly on), the body, the site's context and the item. A rebuild
+each with a `.fast` twin for the fastest kit, `walk.gait`, `walk.link`,
+`press.scan` and `press.fast` for the narrow jumps, the risers and the walk
+gait's presses, `window.leads`; `srp-026g/crates/mapdata/src/grid/memo.rs`),
+keep each job's result on disk under a key of all the job reads: the site's own
+source digest, the map's play area, seeds and spawns, the controller's settings,
+the body fields the site's code names (`mapdata-srchash`'s `SITE_BODY`), the
+site's context, the item, and the item's window: the grid's floors and the
+world's faces and parts in the job's box. A job whose world queries leave its box
+is not stored; it runs in every build (`escaped` in the memo's table). A rebuild
 takes the results whose keys did not move and runs the rest; the files are the
 full build's, byte for byte. `release/build-bot-maps` does this by itself:
 
@@ -380,16 +422,19 @@ full build's, byte for byte. `release/build-bot-maps` does this by itself:
   `<grid cache>/memo/<world>/` folders are laid out the same: same body and
   map, same world folder name). Another developer's PC starts cold.
 - **What moves every job of a map** (the rebuild is then a full one, memo or
-  not): its walker triangles; the map file (a new `.mapdata`); the grid body,
-  every field but the fastest walk cap (a grid switch or value of the
-  server's tuning). **What moves few:** the fastest walk cap alone (the server
-  data's fastest bot crossing a 1 % step) runs again only the jobs that read
-  it (the `.fast` sites, `walk.gait`); a grid rule change runs only
-  the sites whose source it reaches. The passes outside the memo sites run in
-  every build. Measured on level_08/day_4 (4 cores, a busy PC, 2026-12-05):
-  a full build 4,314 s; after a fastest-cap-only change through the memo
-  (`verify=0.02`) 1,186 s, its files byte-identical to the full build's; with
-  nothing changed 687 s (the passes with no memo site).
+  not): the play area, seeds or spawns; the controller's settings; a body
+  field every site names (the radius, the step, the heights). **What moves
+  few:** the fastest walk cap alone (a new `GRID_FASTEST_LEVEL`) runs again
+  only the jobs that read it (the `.fast` sites,
+  `walk.gait`); a grid switch only the sites whose code names it; a grid rule
+  change only the sites whose source it reaches; a prop reshaped in place only
+  the jobs whose box holds it. A prop added, removed or moved can also move
+  some far windows' keys (the faces' tree splits at the median, and the order a
+  window offers its faces in is in its key). The passes outside the memo sites
+  run in every build. Measured on level_08/day_4 (4 cores, a busy PC,
+  2026-12-05): a full build 3,634 s; after a fastest-cap-only change through
+  the memo (`verify=0.02`) 695 s, after one grid switch flipped 547 s,
+  each one's files byte-identical to its full build's.
 - **Verify:** the read-back of every built file by a second store stays (step
   3 of the script); a `VERIFY FAILED at site ...` panic fails the map (a key
   that misses an input): build again with `SRP_GRID_MEMO=off` and report it.

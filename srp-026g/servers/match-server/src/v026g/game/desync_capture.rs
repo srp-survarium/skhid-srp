@@ -33,6 +33,11 @@ const HEALED_COOLDOWN: Duration = Duration::from_secs(15);
 /// report, or not at all: a world asked for later is past the split by
 /// more than its cause.
 const ASK_REACH: Duration = Duration::from_millis(500);
+/// A split whose sides the reports in do not decide yet (`Game::ask_capture`) waits this long from its first disagreeing
+/// report for the ones still to come; then it is asked for as the reports in name it. A game may stay live and never
+/// report the tick: its window not active (`Peer::simulating_at`), or a stock client on the other hash phase (it names
+/// every second tick, match.md section 14). Half of [`ASK_REACH`], so that a report after it still asks within it.
+const SIDES_DECIDE_WAIT: Duration = Duration::from_millis(250);
 /// The worlds asked for are written this long after the request at the
 /// latest, whatever came (an upload takes well under a second; a full
 /// packet pool, a world refused or a game gone sends none).
@@ -152,6 +157,14 @@ impl Episode {
         match std::mem::replace(self, Episode::Agreeing { after: tick }) {
             Episode::Split { minority, .. } => Some(minority),
             Episode::Agreeing { .. } | Episode::Unasked { .. } | Episode::Resynced { .. } => None,
+        }
+    }
+
+    /// Since when a split not asked for yet was seen, if one is.
+    fn unasked_since(&self) -> Option<Instant> {
+        match *self {
+            Episode::Unasked { seen, .. } => Some(seen),
+            Episode::Agreeing { .. } | Episode::Split { .. } | Episode::Resynced { .. } => None,
         }
     }
 
@@ -306,6 +319,24 @@ impl Game {
             return;
         };
         let groups = groups_of(reports);
+        // The sides are known once the reports still to come cannot change
+        // which one is the largest. The first two of three games to report
+        // a split tie 1 to 1, and their order of places is no side: taken
+        // as one, a game of the majority was held for the minority (cooled
+        // down by an earlier split, it kept the split from being captured).
+        // Until then the split waits: its next report asks again, for
+        // [`SIDES_DECIDE_WAIT`]; past that the reports in name the sides (a
+        // live game may never report the tick).
+        let to_come = self.live().saturating_sub(reports.len());
+        let lead = groups[0].places.len() - groups.get(1).map_or(0, |group| group.places.len());
+        let waited = self
+            .captures
+            .episode
+            .unasked_since()
+            .map_or(Duration::ZERO, |seen| now.saturating_duration_since(seen));
+        if to_come > 0 && lead <= to_come && waited < SIDES_DECIDE_WAIT {
+            return;
+        }
         let minority: Vec<usize> = groups
             .iter()
             .skip(1)

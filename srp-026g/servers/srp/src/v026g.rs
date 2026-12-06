@@ -224,6 +224,18 @@ impl MatchHost for RegistryHost {
     fn reseat(&self, match_id: u32, account_id: u32, session_id: u32) -> bool {
         self.0.reseat(match_id, account_id, session_id).is_some()
     }
+
+    fn rejoin_hold(
+        &self,
+        match_id: u32,
+        place: usize,
+        now: std::time::Instant,
+    ) -> Option<Duration> {
+        self.0
+            .rejoin_hold(match_id)
+            .filter(|hold| usize::from(hold.place) == place)
+            .map(|hold| now.saturating_duration_since(hold.since))
+    }
 }
 
 /// The match server's result as the rewards take it: the same fields.
