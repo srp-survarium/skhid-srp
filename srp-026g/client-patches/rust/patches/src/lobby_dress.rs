@@ -102,7 +102,7 @@ enum Cook {
     /// The look asked for.
     Skin(Look),
     /// A look made ahead: the target with the piece `near` on.
-    Ahead { look: Look, near: Near },
+    Ahead { look: Look, near: Option<Near> },
 }
 
 /// `target` with the piece `near` in its place.
@@ -171,7 +171,8 @@ enum Event {
     /// A skin was asked for; a kept one was put on; the shown copy was made the target's kit.
     SkinAsked(Look),
     /// A look ahead was asked for, or could not be.
-    AheadAsked { look: Look, near: Near },
+    /// `near`: the piece near it is made for; None, another kit of the account.
+    AheadAsked { look: Look, near: Option<Near> },
     AheadNotMade(Near),
     /// A kit's player could not be asked for ahead: that kit is not made ahead again until the
     /// server sends the kits again.
@@ -201,7 +202,7 @@ enum Event {
 enum Action {
     CookSkin(Target),
     /// The skin of the target with `near` on is made ahead, to be kept.
-    CookAhead { target: Target, near: Near },
+    CookAhead { target: Target, near: Option<Near> },
     /// The player of the target with the weapon `near` in its hands is made ahead, to be kept.
     /// `near`: the weapon near it is made for; None, another kit of the account.
     CookPlayerAhead { target: Target, near: Option<Near> },
@@ -268,10 +269,11 @@ impl Stage {
         let free = self.kept.iter().position(Option::is_none);
         let target = self.target.map(|target| drawn(&target).look);
         let age = |kept: &Kept| self.stamp.wrapping_sub(kept.stamp);
+        let kit = |look: &Look| self.kits.iter().flatten().any(|kit| drawn(kit).look == *look);
         let oldest = |far: bool| {
             let places = self.kept.iter().enumerate().filter_map(|(place, kept)| kept.map(|kept| (place, kept)));
             places
-                .filter(|(_, kept)| !far || !target.is_some_and(|target| kept.look == target || self.is_near(&target, &kept.look)))
+                .filter(|(_, kept)| !far || !(target.is_some_and(|target| kept.look == target || self.is_near(&target, &kept.look)) || kit(&kept.look)))
                 .max_by_key(|(_, kept)| age(kept))
                 .map(|(place, _)| place)
         };
@@ -298,13 +300,21 @@ impl Stage {
             } else {
                 let kept = self.kept.iter().flatten().any(|kept| kept.look == want.look);
                 (self.cook == Cook::Idle && want.look != shown.look && self.may_try(&want.look) && !kept && self.room(false).is_some())
-                    .then_some(Action::CookAhead { target: ahead, near: *near })
+                    .then_some(Action::CookAhead { target: ahead, near: Some(*near) })
             }
         };
+        // a kit with the weapon shown: its look's skin (worn at the switch, the idle untouched); one
+        // with another weapon: its player
         let kit = |kit: &Target| {
             let want = drawn(kit);
-            (!making_player && want != *shown && self.kept_player(&want).is_none() && self.kit_room().is_some())
-                .then_some(Action::CookPlayerAhead { target: *kit, near: None })
+            if want.hands == shown.hands {
+                let kept = self.kept.iter().flatten().any(|kept| kept.look == want.look);
+                (self.cook == Cook::Idle && want.look != shown.look && self.may_try(&want.look) && !kept && self.room(false).is_some())
+                    .then_some(Action::CookAhead { target: *kit, near: None })
+            } else {
+                (!making_player && self.kept_player(&want).is_none() && self.kit_room().is_some())
+                    .then_some(Action::CookPlayerAhead { target: *kit, near: None })
+            }
         };
         let others = self.kits.iter().flatten().filter(|kit| kit.kit != target.kit);
         first.and_then(piece).or_else(|| others.clone().find_map(kit)).or_else(|| near.find_map(piece))
@@ -456,7 +466,8 @@ fn step(stage: &mut Stage, event: Event) -> Option<Action> {
             match stage.cook {
                 Cook::Skin(look) => stage.fail(look),
                 // a piece whose look cannot be made is no longer made ahead
-                Cook::Ahead { near, .. } => stage.forget_near(&near),
+                Cook::Ahead { near: Some(near), .. } => stage.forget_near(&near),
+                Cook::Ahead { look, near: None } => stage.fail(look),
                 Cook::Idle => {}
             }
             stage.cook = Cook::Idle;
@@ -748,7 +759,7 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
                     timing(thread, |t| t.ahead(thread));
                 }
                 Err(why) => {
-                    take(thread, Event::AheadNotMade(near));
+                    take(thread, near.map_or(Event::KitNotMade(target.kit), Event::AheadNotMade));
                     line(&[Piece::Text("lobby dress: not made ahead: "), Piece::Text(reason(why))]);
                 }
             }
@@ -1516,15 +1527,15 @@ mod tests {
         let c = kit(&[(HELMET, 100), (TORSO, 210), (FIRST, 700)]);
         // the worn helmet is near too (the list shows it): its look is the one shown, never made
         let (stage, actions) = run(showing(&a), &[near(&[(HELMET, 100), (HELMET, 110), (TORSO, 210)]), Event::Frame(QUIET)]);
-        assert_eq!(actions, [Action::CookAhead { target: b, near: the_near(&stage, 1) }]);
-        let asked = Event::AheadAsked { look: drawn(&b).look, near: the_near(&stage, 1) };
+        assert_eq!(actions, [Action::CookAhead { target: b, near: Some(the_near(&stage, 1)) }]);
+        let asked = Event::AheadAsked { look: drawn(&b).look, near: Some(the_near(&stage, 1)) };
         let (stage, actions) = run(stage, &[asked, Event::Frame(QUIET), Event::Frame(QUIET)]);
         assert_eq!(actions, [], "one cook at a time");
         // its skin is kept, not shown; the next piece's look is made
         let (stage, actions) = run(stage, &[Event::SkinMade, Event::Frame(QUIET)]);
-        assert_eq!(actions, [Action::Keep(Some(0)), Action::CookAhead { target: c, near: the_near(&stage, 2) }]);
+        assert_eq!(actions, [Action::Keep(Some(0)), Action::CookAhead { target: c, near: Some(the_near(&stage, 2)) }]);
         assert_eq!(stage.shown, Shown::Player(drawn(&a)));
-        let asked = Event::AheadAsked { look: drawn(&c).look, near: the_near(&stage, 2) };
+        let asked = Event::AheadAsked { look: drawn(&c).look, near: Some(the_near(&stage, 2)) };
         let (stage, actions) = run(stage, &[asked, Event::SkinMade, Event::Frame(QUIET), Event::Frame(QUIET)]);
         assert_eq!(actions, [Action::Keep(Some(1))], "every piece near is kept: nothing more is made");
         // the click on the helmet: its look goes on at the next frame, no cook
@@ -1534,7 +1545,7 @@ mod tests {
         // by the wear), the torso's is another look now
         let both = kit(&[(HELMET, 110), (TORSO, 210), (FIRST, 700)]);
         let (stage, actions) = run(stage, &[Event::Worn { place: 0, target: b }, Event::Frame(QUIET)]);
-        assert_eq!(actions, [Action::CookAhead { target: both, near: the_near(&stage, 2) }]);
+        assert_eq!(actions, [Action::CookAhead { target: both, near: Some(the_near(&stage, 2)) }]);
         assert_eq!(stage.shown, Shown::Player(drawn(&b)));
     }
 
@@ -1552,10 +1563,10 @@ mod tests {
         assert_eq!(actions, [Action::CookSkin(c)]);
         // a look ahead that fails, or cannot be asked for: its piece is near no more
         let (stage, actions) = run(showing(&a), &[near(&[(HELMET, 110), (HELMET, 120)]), Event::Frame(QUIET)]);
-        assert_eq!(actions, [Action::CookAhead { target: b, near: the_near(&stage, 0) }]);
-        let asked = Event::AheadAsked { look: drawn(&b).look, near: the_near(&stage, 0) };
+        assert_eq!(actions, [Action::CookAhead { target: b, near: Some(the_near(&stage, 0)) }]);
+        let asked = Event::AheadAsked { look: drawn(&b).look, near: Some(the_near(&stage, 0)) };
         let (failed, actions) = run(stage, &[asked, Event::SkinFailed, Event::Frame(QUIET)]);
-        assert_eq!(actions, [Action::CookAhead { target: c, near: the_near(&failed, 1) }]);
+        assert_eq!(actions, [Action::CookAhead { target: c, near: Some(the_near(&failed, 1)) }]);
         let (refused, actions) = run(failed, &[Event::AheadNotMade(the_near(&failed, 1)), Event::Frame(QUIET)]);
         assert_eq!((refused.near, actions), ([None; NEAR], vec![]));
         // no look is made ahead for an upgrade window's character, or while the target is not shown
@@ -1570,7 +1581,7 @@ mod tests {
         let mut stage = run(showing(&a), &[near(&helmets)]).0;
         for (n, &(_, id)) in helmets.iter().enumerate() {
             let look = drawn(&kit(&[(HELMET, id), (TORSO, 200), (FIRST, 700)])).look;
-            let (next, actions) = run(stage, &[Event::AheadAsked { look, near: the_near(&stage, n) }, Event::SkinMade]);
+            let (next, actions) = run(stage, &[Event::AheadAsked { look, near: Some(the_near(&stage, n)) }, Event::SkinMade]);
             assert_eq!(actions, [Action::Keep(Some(n))]);
             stage = next;
         }
@@ -1585,8 +1596,8 @@ mod tests {
         // the list shows other pieces: the looks no longer near make room, the oldest first
         let (stage, actions) = run(full, &[near(&[(TORSO, 210)]), Event::Frame(QUIET)]);
         let ahead = kit(&[(HELMET, 100), (TORSO, 210), (FIRST, 700)]);
-        assert_eq!(actions, [Action::CookAhead { target: ahead, near: the_near(&stage, 0) }]);
-        let asked = Event::AheadAsked { look: drawn(&ahead).look, near: the_near(&stage, 0) };
+        assert_eq!(actions, [Action::CookAhead { target: ahead, near: Some(the_near(&stage, 0)) }]);
+        let asked = Event::AheadAsked { look: drawn(&ahead).look, near: Some(the_near(&stage, 0)) };
         assert_eq!(run(stage, &[asked, Event::SkinMade]).1, [Action::Keep(Some(0))]);
     }
 
@@ -1595,7 +1606,7 @@ mod tests {
         let a = kit(&[(HELMET, 100), (FIRST, 700)]);
         let b = kit(&[(HELMET, 110), (FIRST, 700)]);
         let (stage, _) = run(showing(&a), &[near(&[(HELMET, 110)])]);
-        let asked = Event::AheadAsked { look: drawn(&b).look, near: the_near(&stage, 0) };
+        let asked = Event::AheadAsked { look: drawn(&b).look, near: Some(the_near(&stage, 0)) };
         let (stage, actions) = run(stage, &[asked, Event::SkinMade, Event::Leaving, Event::Frame(QUIET), Event::Frame(QUIET)]);
         assert_eq!(actions, [Action::Keep(Some(0))], "the load's frames make no look ahead");
         assert_eq!((stage.kept, stage.shown), ([None; KEEP], Shown::Player(drawn(&a))));
@@ -1604,7 +1615,7 @@ mod tests {
         assert_eq!(actions, [Action::CookSkin(b)]);
         // the lobby hidden, then shown again: the looks are made ahead again
         let (stage, actions) = run(stage, &[Event::Hidden, Event::Frame(QUIET), Event::Back, Event::Frame(QUIET)]);
-        assert_eq!(actions, [Action::CookAhead { target: b, near: the_near(&stage, 0) }]);
+        assert_eq!(actions, [Action::CookAhead { target: b, near: Some(the_near(&stage, 0)) }]);
     }
 
     #[test]
@@ -1663,7 +1674,8 @@ mod tests {
         let mut c = kit(&[(HELMET, 120), (FIRST, 700)]);
         c.kit = Kit::of(2).unwrap();
         let making = Frame { making_player: true, ..QUIET };
-        // the server's kits: the shown one is not made; the others, one at a time, the pointed piece first
+        // the server's kits: the shown one is not made; the pointed weapon first, then the kits: one
+        // with another weapon a player, one with the weapon shown its look's skin (no player)
         let (stage, actions) = run(showing(&a), &[
             Event::Server { server: a, view: None, kits: [Some(a), Some(b), Some(c)] },
             near(&[(FIRST, 720)]),
@@ -1671,34 +1683,35 @@ mod tests {
             Event::Frame(making),
         ]);
         let gun = with(&a, &the_near(&stage, 0));
-        assert_eq!(actions, [Action::CookPlayerAhead { target: gun, near: Some(the_near(&stage, 0)) }]);
+        assert_eq!(actions, [
+            Action::CookPlayerAhead { target: gun, near: Some(the_near(&stage, 0)) },
+            Action::CookAhead { target: c, near: None },
+        ]);
         let (stage, actions) = run(stage, &[
+            Event::AheadAsked { look: drawn(&c).look, near: None },
+            Event::SkinMade,
             Event::PlayerMade { lent: false, shows_player: true, made: Some(gun) },
             Event::PlayerKept { place: 0, made: gun },
             Event::Frame(QUIET),
         ]);
-        assert_eq!(actions, [Action::KeepPlayer { place: 0, made: gun }, Action::CookPlayerAhead { target: b, near: None }]);
-        // kit c holds the shown weapon with another helmet: a whole player too, kept
+        assert_eq!(actions, [
+            Action::Keep(Some(0)),
+            Action::KeepPlayer { place: 0, made: gun },
+            Action::CookPlayerAhead { target: b, near: None },
+        ]);
         let (stage, actions) = run(stage, &[
             Event::PlayerMade { lent: false, shows_player: true, made: Some(b) },
             Event::PlayerKept { place: 1, made: b },
             Event::Frame(QUIET),
-            Event::PlayerMade { lent: false, shows_player: true, made: Some(c) },
-            Event::PlayerKept { place: 2, made: c },
-            Event::Frame(QUIET),
         ]);
-        assert_eq!(actions, [
-            Action::KeepPlayer { place: 1, made: b },
-            Action::CookPlayerAhead { target: c, near: None },
-            Action::KeepPlayer { place: 2, made: c },
-        ], "every kit made: nothing more");
+        assert_eq!(actions, [Action::KeepPlayer { place: 1, made: b }], "every kit made: nothing more");
         // the switch to kit b: its player shown at the next frame
         let (stage_b, actions) = run(stage, &[Event::View { view: view(&b), target: Some(b) }, Event::Frame(QUIET)]);
         assert_eq!(actions, [Action::ShowKept { place: 1, target: b }]);
         assert_eq!(run(stage_b, &[Event::PlayerShown { place: 1 }]).0.shown, Shown::Player(drawn(&b)));
-        // to kit c, the same weapon as shown: its kept player, not a skin cook
+        // to kit c, the same weapon as shown: its kept skin on the player shown, the idle untouched
         let (_, actions) = run(stage, &[Event::View { view: view(&c), target: Some(c) }, Event::Frame(QUIET)]);
-        assert_eq!(actions, [Action::ShowKept { place: 2, target: c }]);
+        assert_eq!(actions, [Action::Wear { place: 0, target: c }]);
     }
 
     #[test]
