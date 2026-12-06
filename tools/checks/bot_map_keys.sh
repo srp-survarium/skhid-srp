@@ -22,9 +22,13 @@
 # `mapdata-srchash srp-026g --diff <other srp-026g>` names the items that moved a digest.
 # The tactics' builders: SRC_TACTICS, a digest of match-server's bots/tactics.rs and bots/hazards.rs with
 # their comment lines left out (a text digest: mapdata-srchash does not read match-server), beside
-# TACTICS_ALGO. SRC_TACTICS moved and TACTICS_ALGO did not: FAIL, as for the grid. A release reuses the
-# listed files when no key moved, so a tactics change with no bump would ship the old tactics. Code
-# the tactics call in other files is not in it.
+# TACTICS_ALGO. SRC_TACTICS moved and TACTICS_ALGO did not: FAIL, as for the grid. release/build-bot-maps
+# builds every tactics file again (it reuses grids only), but a release ships the files release/bot-data.tsv
+# lists, checked by name only (release/release.sh step 2): with no name moved and no new build-bot-maps
+# run, a tactics change with no bump would ship the old tactics. Code the tactics call in other files is
+# not in it. The digest takes the two files whole, the code the server runs on built tactics too: the
+# files mix it with the build, and a text digest cannot tell them apart. A match-time edit costs a
+# re-record with its reason in the PR; a narrower digest that missed build code would let old tactics ship.
 #
 # What the guard cannot see: an *_ALGO bump whose rule is switched off in the shipped tuning moves no
 # file name (the key holds the switched-on rules' numbers only), and a re-record passes without a bump.

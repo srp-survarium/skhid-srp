@@ -49,21 +49,25 @@
 //! same tuning). `release/release.sh` refuses a release whose offered maps lack one of them (owner-14 report row 1: a map
 //! with no built file is built in the first match on it, longer than the countdown, while its bots stand).
 //!
-//! `--relabel` builds nothing either: it puts an earlier build's files in the built dir under this binary's names, for a
-//! change that renamed them without changing what a build makes (the keys' own makeup: `MAP_GRID_KEY_ALGO` 3 took the
-//! builder's source digest out). `<old names>` is the earlier binary's `--files` listing of the same maps and tuning,
-//! `<old built dir>` the folder holding those files, `<old SRC_GRID>` the earlier build's `mapdata::source::SRC_GRID` (32 hex
-//! digits: `mapdata-srchash <its tree>/srp-026g`, the program of that tree). Before a file is read, each map's old names must
-//! be the ones this binary's inputs (map files, tuning, data, every `*_ALGO` number) give at `MAP_GRID_KEY_ALGO` 2 with that
-//! digest (`bots::maps::relabel_plan`), and its sight tree's name must not move: so the earlier files were built from the
-//! same inputs and rules, and only the source digest left their keys. Another map's row, another tuning, a bumped `*_ALGO`
-//! or a switched body rule is refused, naming the map. Each file whose name moved is written with the new key in its header,
-//! every other byte as it was (`bots::maps::relabel_built`); one whose name did not is linked. All of it goes to
-//! `<built dir>.relabel-staging` first, where a server store that builds nothing (`AtLoad::Refuse`) reads every map back,
-//! each part checked by its key and its own digest; only then are the files moved to the built dir
+//! `--relabel` builds nothing either: it puts an earlier build's grids and sight trees in the built dir under this binary's
+//! names, for a change that renamed them without changing what a build makes (the keys' own makeup: `MAP_GRID_KEY_ALGO` 3
+//! took the builder's source digest out). **A relabel is valid only when the grid builder's source did not change** since
+//! the earlier build: `<old SRC_GRID>`, the earlier build's `mapdata::source::SRC_GRID` (32 hex digits:
+//! `mapdata-srchash <its tree>/srp-026g`, the program of that tree), must be this binary's, or nothing is relabelled. A
+//! builder change with no `*_ALGO` bump moves no name, and a file's header key and digest show only that it is whole, not
+//! which code built it: a relabel across such a change would serve the old code's grids under this code's names, and the
+//! next build would take them again (`SRP_BUILD_MAPS_REUSE`). 026g-rev86's build does not pass (its source is
+//! not this one's): build its maps instead. `<old names>` is the earlier binary's `--files` listing of the same maps and
+//! tuning, `<old built dir>` the folder holding those files. Before a file is read, each map's old grid and sight names
+//! must be the ones this binary's inputs (map files, tuning, data, every `*_ALGO` number) give at `MAP_GRID_KEY_ALGO` 2
+//! (026g-rev86's formula) with that digest (`bots::maps::relabel_plan`); another map's row, another tuning, a bumped
+//! `*_ALGO` or a switched body rule is refused, naming the map. Each file whose name moved is written with the new key in
+//! its header, every other byte as it was (`bots::maps::relabel_built`); one whose name did not is linked. The tactics are
+//! not relabelled: the build that takes the grids builds them (seconds a map). All of it goes to
+//! `<built dir>.relabel-staging` first, where each grid and sight tree is read back by its key and its own digest
+//! (`Maps::read_built_grid_sight`); only then does the staging folder become the built dir, in one rename
 //! (`bots::maps::relabel_checked`). A damaged file (its bytes do not give its stored digest) or one whose header key is not
-//! its old name's stops the run with the built dir empty. A run that ends well leaves a folder the server reads as the
-//! earlier one. The built dir must be empty or absent.
+//! its old name's stops the run with the built dir as it was. The built dir must be empty or absent.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -178,9 +182,10 @@ fn files(dir: &Path, named: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// `--relabel`: an earlier build's files (`old`, named in `names` by its `--files` listing, built by a binary whose
-/// `SRC_GRID` was `src_grid`) put in `built` under this binary's names, nothing built, every map read back as the server
-/// reads it; the old names checked against this binary's inputs first (`bots::maps::relabel_plan`).
+/// `--relabel`: an earlier build's grids and sight trees (`old`, named in `names` by its `--files` listing, built by a
+/// binary whose `SRC_GRID` was `src_grid`, which must be this binary's) put in `built` under this binary's names, nothing
+/// built, each read back by its key and digest; the old names checked against this binary's inputs first
+/// (`bots::maps::relabel_plan`).
 fn relabel(src_grid: &str, names: &Path, old: &Path, dir: &Path, built: &Path, named: &[String]) -> Result<(), String> {
     let src_grid = Some(src_grid)
         .filter(|hex| hex.len() == 32)
@@ -209,14 +214,13 @@ fn relabel(src_grid: &str, names: &Path, old: &Path, dir: &Path, built: &Path, n
     let store = bot_maps(dir.into(), maps::KEEP, maps::AT_ONCE, None, &tuning, maps::AtLoad::Refuse);
     let plan = maps::relabel_plan(&store, &olds, &projects, src_grid)?;
     eprintln!(
-        "srp-build-maps --relabel: {} map(s): the old names are this binary's inputs' at MAP_GRID_KEY_ALGO 2 with SRC_GRID {src_grid:032x}",
+        "srp-build-maps --relabel: {} map(s): the old build's SRC_GRID is this binary's ({src_grid:032x}), and its grid and \
+         sight names are this binary's inputs' at MAP_GRID_KEY_ALGO 2",
         plan.len()
     );
-    drop(store);
-    let reader = |into: PathBuf| bot_maps(dir.into(), maps::KEEP, maps::AT_ONCE, Some(into), &tuning, maps::AtLoad::Refuse);
-    let done = maps::relabel_checked(&plan, old, built, reader, limit()?)?;
+    let done = maps::relabel_checked(&plan, old, built, &store)?;
     let (mut relabelled, mut same) = (0, 0);
-    for (map, maps::Relabelled { files, digests: [grid, sight, tactics] }) in plan.iter().zip(&done) {
+    for (map, maps::Relabelled { files, digests: [grid, sight] }) in plan.iter().zip(&done) {
         for ((from, to), outcome) in map.old.iter().zip(&map.new).zip(files) {
             println!("{}\t{from} -> {to}\t{outcome:?}", map.project);
             match outcome {
@@ -225,10 +229,11 @@ fn relabel(src_grid: &str, names: &Path, old: &Path, dir: &Path, built: &Path, n
                 maps::Relabel::Done => {}
             }
         }
-        println!("{}\tread back\tdigests {grid:016x} {sight:016x} {tactics:016x}", map.project);
+        println!("{}\tread back\tdigests {grid:016x} {sight:016x}", map.project);
     }
     println!(
-        "relabel: {relabelled} file(s) relabelled, {same} under the same name, {} map(s) read back by a store that builds nothing",
+        "relabel: {relabelled} file(s) relabelled, {same} under the same name, {} map(s)' grid and sight tree read back by \
+         their keys; no tactics (built by the build that takes the grids)",
         projects.len()
     );
     Ok(())

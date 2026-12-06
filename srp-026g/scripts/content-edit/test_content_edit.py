@@ -813,8 +813,8 @@ class OtherTables(unittest.TestCase):
         category = ce.STATS['modifications']
         self.assertEqual([ce.modifier_kind(mods, m) for _, m in ce.resolve(mods, 'modifications[*]/modifiers')],
                          ['parameters/aim_time_modifier', '(3 keys of no kind)'])
-        columns, rows = read_table(category, 'id\tkind\tvalue\top\tdrop_weight\n2070\tparameters/aim_time\t-0.02\t2\t\n'
-                                             '2010\tdamage_distance\t0.1\t2\t\n')
+        columns, rows = read_table(category, 'id\tkind\tvalue\top\tdrop_weight\tstacks\n2070\tparameters/aim_time\t-0.02\t2\t\t\n'
+                                             '2010\tdamage_distance\t0.1\t2\t\t\n')
         category = {**category, 'configs': 'mods.options#modifications[id]'}
         written, _, gone = ce.stats_write(category, columns, rows, files, 't')
         self.assertEqual(gone, {'mods.options': {'/modifications[0]/modifiers', '/modifications[1]/modifiers'}})

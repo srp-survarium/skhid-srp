@@ -64,3 +64,15 @@ original block's `r0.xyz` and `r1.y` are copied into. Other particle programs
 have other register layouts and stay native. `forward-fog-inputs.json` pins the
 nineteen programs; `check_forward_fog.py` tells the two base cases by how the
 results reach the tail. Day and evening showed no squares before or after.
+
+## The Chemical Plant liquid's own programs (v021d-goo-fog)
+
+Every forward pass of a see-through lit surface mixes the fog colour in, in 0.21d as here, so
+Chemical Plant's anomaly liquid (three passes) went white with distance in rain. The owner chose
+one layer for that material alone (`docs/notes/chemical-v021.md`, the last section).
+`make_goo_fog.py <v021d-forward-fog-5 folder> <new pack folder>` makes the pack `v021d-goo-fog@1`:
+version 5's two programs for the liquid's glow and probe-light passes (pinned by sha256), each
+with the Rayleigh colour of Chemical Plant's three scene branches set to 0 and the container's
+checksum made again, as `forward_base_goo_v021d.ps` and `forward_probe_lighting_goo_v021d.ps`
+(one program each; the results pinned too). `content-edit/v021d-chemical-goo-fog-1.json` names
+them in the material (`srp_pixel_shader`, exe patch 221). Version 5's files are not changed.
