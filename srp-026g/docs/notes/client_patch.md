@@ -6050,6 +6050,7 @@ owner alone; the same folder, content and room with the build before and with th
   the tickets the same (150:150, 99:100).
 - The first player alone, its game closed: the match is over 12 s later (`Deserted`, as before);
   its next Start is a new match, at once again.
+
 ### 3.135 What a match's rules put in its project leaves it with the match (written 2026-12-06, README patch 311) — PROVEN in the code, in a crash dump and under Unicorn; built, not played
 
 A live crash of 2026-12-06 (revision 87, Freeze Tag, map 447): the match server let a game go that had not installed a late joiner's place in 15 s (`late_join.rs`, "it is let go, to come again with the whole roster"); the game came back to the same match 3.4 s later and crashed 4 s into the load, read of 4 at 0x2F4768.
