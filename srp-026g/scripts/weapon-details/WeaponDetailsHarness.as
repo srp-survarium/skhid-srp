@@ -878,6 +878,14 @@ package {
    var rolls:Object=domain.getDefinition("survarium.item.ModificationRolls");
    var option:Object=rolls.withRange({}, {props:[{prop_id:105,prop_value:"0.02"}]});
    require(option.name.replace(/<[^>]+>/g,"")=="Movement speed: +1%  +1%  [+2%]  +2%  +3%","movement reroll strengths: "+option.name);
+   // A property that does not roll: gold at the most any modification gives it (RollRows: the Freedom
+   // suit's energy costs, the stronger sight sway), green below it and for what a piece holds.
+   var rows:Array=domain.getDefinition("survarium.data.RollRows").rows,stock:int=rows.length;
+   rows.push({id:1165,prop:189,value:"-1"},{id:1210,prop:125,value:"-0.2"},{id:1211,prop:125,value:"-0.1"},{id:1031,prop:10,value:"2"});
+   var less:Object={direction:0,modifier_type:1},more:Object={direction:1,modifier_type:0};
+   var styles:String=[rolls.style(less,189,-1),rolls.style(less,125,-.2),rolls.style(less,125,-.1),rolls.style(more,10,2),rolls.style(more,126,.1)].join();
+   require(styles=="gold,gold,green,green,green","the most a property that does not roll gets: "+styles);
+   rows.length=stock;
   }
   private var heavy:Object;
   private function bearArmsChecks():void {

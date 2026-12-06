@@ -8,6 +8,7 @@ package survarium.item
    import survarium.data.BonusOrder;
    import survarium.data.ItemRolls;
    import survarium.data.RollKinds;
+   import survarium.data.RollRows;
    import survarium.data.PropertiesDescriptor;
 
    // A bonus at the best value its modifications roll shows gold, not green; the reroll window shows
@@ -20,7 +21,7 @@ package survarium.item
       // the order of the kinds, each weakest first as the cards print them: RollKinds, made by the
       // build of the game data the movie ships with by the server's rule (srp-lobby-tables, movie.json
       // `derived`): every kind of an item's mask that a roll gives. Made on first use; empty in a
-      // build given no tables (a check), where nothing but a premium bonus is gold.
+      // build given no tables (a check), where nothing but a booster's bonus is gold.
       private static var byProperty:Object;
 
       private static function kindsShowing(propId:uint) : Array
@@ -101,34 +102,53 @@ package survarium.item
       }
 
       // Whether the value of a bonus reaches the best its property rolls, or, for a property that
-      // does not roll, the premium bonus that gives it (isPremium); never for the rest (pockets,
-      // slots, ammo bags).
+      // does not roll, the most any modification gives it (isMost).
       public static function isBest(propId:uint, value:Number) : Boolean
       {
          var rolls:Array = rollsOf(propId,value);
          if(!rolls)
          {
-            return isPremium(propId,value);
+            return isMost(propId,value);
          }
          return reaches(value,rolls[rolls.length - 1]);
       }
 
-      // Whether a bonus is a premium one, the most there is (owner 2026-10-22): the golden weapons'
-      // silver, the premium armour's experience and reputation (ItemFactory.BONUS_UI, by the same
-      // property and value). They never roll; srp's
-      // modifications::tests::the_premium_bonuses_are_the_most_their_property_gives checks that
-      // no modification gives the property more, nor rolls it.
-      public static function isPremium(propId:uint, value:Number) : Boolean
+      // What a piece holds (item slots, pocket capacity, the artefact container): its size, not a
+      // strength, green at any value.
+      private static const HOLDING:Array = [10,117,9];
+
+      // Whether a bonus of a property that does not roll is the most any modification of the game
+      // gives that property (RollRows: every modification, built-in ones too), "the highest level
+      // achievable" (owner 2026-10-22): the golden weapons' silver, the premium armour's
+      // experience and reputation, the Freedom suit's energy costs -100 % (owner 2026-12-06), the
+      // sight sway -20 %. Never what a piece holds (HOLDING).
+      private static function isMost(propId:uint, value:Number) : Boolean
       {
-         var row:Array;
-         for each(row in ItemFactory.BONUS_UI)
+         var known:Boolean = false;
+         var held:uint;
+         var row:Object;
+         var given:Number;
+         for each(held in HOLDING)
          {
-            if(uint(row[2]) == propId && reaches(value,Number(ItemFactory.bonusValue(row))))
+            if(held == propId)
             {
-               return true;
+               return false;
             }
          }
-         return false;
+         for each(row in RollRows.rows)
+         {
+            given = Number(row.value);
+            if(uint(row.prop) != propId || given * value <= 0)
+            {
+               continue;
+            }
+            if(Math.abs(given) > Math.abs(value) + EPSILON)
+            {
+               return false;
+            }
+            known = true;
+         }
+         return known;
       }
 
       private static function reaches(value:Number, best:Number) : Boolean
