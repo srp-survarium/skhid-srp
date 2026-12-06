@@ -42,12 +42,15 @@ Built 2026-11-20 (pack weapon-modules@1); not played.
 - **A bone the live rig binds otherwise** than 0.69d0: its locators take 0.69d0's place with the shift,
   as the mesh around them, unless the gun's own parts on that bone lie closer on the live mesh at the
   live bind frame (the AK family's magazine bone, bound 15 cm from the well in 0.69d0; the L85A2's).
-  A bone with no module but the body's own vertices is decided by those vertices: they take the
-  live seat (their place from the live bone as 0.69d0's from its own) when they lie at least twice
-  as close to the live mesh there (weapon-modules@22). Before, they kept 0.69d0's bind place, which
-  0.69d0's clips leave and ours do not: the Vityaz's magazine (its bone 15 cm ahead of the well in
-  0.69d0) hung under the handguard from weapon-modules@1 to @21; the shotguns' loose shell sat
-  23 to 44 cm off its bone. The Uzi's parts, as close either way, keep 0.69d0's place.
+  A bone with no module but the body's own vertices is decided by those vertices, against the live
+  model's own part on that bone: they take the live seat (their place from the live bone as 0.69d0's
+  from its own) when they land on that part there (median within 10 mm) and at least twice as close
+  as at 0.69d0's place (weapon-modules@22). Before, they kept 0.69d0's bind place, which 0.69d0's
+  clips leave and ours do not: the Vityaz's magazine (its bone 15 cm ahead of the well in 0.69d0)
+  hung under the handguard from weapon-modules@1 to @21, the MP-153's loose shell was drawn 25 to
+  30 cm beside the gun. Kept at 0.69d0's place: the Uzi's parts (as close either way), the
+  SPAS-12's tube cap (another shape, 0.1 m off either way) and its loose shell (the live SPAS-12 has
+  none; our clips would carry it to where the MP-153's hides, beside the SPAS-12's grip).
 - **Under a default optic** (the live config's rifle scope: the HK416, MSBS, Kriss Vector, P90, the
   sniper rifles) the whole body has its sights folded and no part in a slot an optic takes, as 0.69d0
   draws a gun under one; the game draws that optic itself. The second `_optic` bodies and the scope
