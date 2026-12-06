@@ -350,11 +350,20 @@ package survarium.player
       // and how to ask for others (LocalPlayerProfile).
       public function perkSlots(kit:uint, states:Array, ask:Function) : void
       {
+         // The slots are drawn again when a mark's look differs: srp says the marks with every
+         // account, the same ones mostly.
+         var changed:Boolean = false;
          for(var perk:int = 0; perk < this._marks.length; perk++)
          {
-            this._marks[perk].told(kit,int(states[perk]),ask);
+            var mark:PerkSlotMark = this._marks[perk];
+            var before:int = mark.shown;
+            mark.told(kit,int(states[perk]),ask);
+            changed = changed || mark.shown != before;
          }
-         invalidate(InvalidationType.DATA);
+         if(changed)
+         {
+            invalidate(InvalidationType.DATA);
+         }
       }
 
       // A mark's look switched by a click: the slots drawn again (which are open, where it is).
