@@ -2013,8 +2013,9 @@ mod tests {
     }
 
     /// Full ammo bags stay full: gear that adds bags spreads the kit's
-    /// ammunition over them, each slot's share in proportion; ammunition that
-    /// left a bag free stays as the player set it.
+    /// ammunition over them, each slot's share in proportion, and taken off
+    /// brings it down to the bags left; ammunition that left a bag free stays
+    /// as the player set it.
     #[test]
     fn full_ammo_bags_follow_their_count() {
         use survarium::v026g::item_params::{item_params, player};
@@ -2049,7 +2050,7 @@ mod tests {
         let (mut account, torso) = kit(3 * clip, 0, 1000);
         on(&mut account, &torso);
         assert_eq!(held(&account), [5 * clip, 0]);
-        // Off again: the server takes no ammunition off (the lobby's to do).
+        // Off again: back to the three bags, as a pocket to its size.
         move_items(
             &mut account,
             1,
@@ -2057,7 +2058,7 @@ mod tests {
             NOW,
         )
         .unwrap();
-        assert_eq!(held(&account), [5 * clip, 0]);
+        assert_eq!(held(&account), [3 * clip, 0]);
 
         // Two bags and one: three and two, the split kept.
         let (mut account, torso) = kit(2 * clip, clip, 1000);
@@ -2627,7 +2628,7 @@ mod tests {
         assert_eq!(account.generic_money, money + sold.money);
         assert!(account.item(torso.item_id).is_none());
         // Off both kits, the rest as taking it off leaves it (the helmet on,
-        // the ammunition as it was: the server takes none off, the lobby's to do).
+        // the ammunition down to the bags left).
         for (kit, off) in account.kits.iter().zip(&taken_off.kits).take(2) {
             assert_eq!(kit.slots[2], None);
             assert_eq!(kit.slots, off.slots);
