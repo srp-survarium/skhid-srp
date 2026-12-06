@@ -40,7 +40,8 @@
 //! [maps in parallel] With `SRP_BUILD_MAPS_JOBS=<n>` over 1, `n` maps are built at a time, the largest map files first, each
 //! by a store of its own, their builds' job threads sharing `SRP_BUILD_MAPS_THREADS` places (unset: the threads this process
 //! may run on): a build alone at the end runs on all of them. The files are the ones a build of one map after another writes,
-//! byte for byte (`maps::prebuild_at_once`); a map's seconds are longer, as it shares the machine. Unset or 1: one map after
+//! byte for byte (`maps::prebuild_at_once`); a map's seconds are longer, as it shares the machine, and its limit
+//! (`SRP_BUILD_MAPS_LIMIT_S`) is still one map's: raise it where many maps share few threads. Unset or 1: one map after
 //! another on up to 16 threads, as before.
 //!
 //! The grids' job memo (incremental grids, `mapdata::grid::memo`): with `SRP_GRID_MEMO` (`use`, `verify=<share 0..1>`,
