@@ -52,6 +52,12 @@ site = "medical.movement"
 handler = "on_movement"
 order = 2
 
+# The same factor on the step's cap, after the medical tree's (order 1).
+[[hook]]
+site = "movement.cap"
+handler = "on_movement_cap"
+order = 2
+
 [[hook]]
 site = "technical.tank_construct"
 handler = "on_tank_construct"

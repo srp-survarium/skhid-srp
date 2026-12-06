@@ -414,8 +414,8 @@ because it only grows. Patches that rebind ids give up that property without say
 - Today's statics would be marked once, from the list in this note. Every new one is then a decision
   someone writes down, and a plain `GameCell` holding match state fails the build.
 
-**The converted example (built).** artefact_skills' Spring movement samples (`MOVEMENTS`) become a
-`PlayerRecords<SharedSpringMovement, 20>` with `Slot::Place`:
+**The converted example (built).** artefact_skills' movement samples (`MOVEMENTS`) become a
+`PlayerRecords<MovementSpeedSample, 20>` with `Slot::Place`:
 - its own `sync.world_load` hook (`on_world_load`) and the vostok reader behind it are gone;
 - its three hand-written look-ups are now `get`, `set` and `loaded`.
 

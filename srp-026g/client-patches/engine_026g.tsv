@@ -495,3 +495,4 @@ engine_release_player_model	0x0e0210	ECX:instance EAX:count	void engine_release_
 engine_turbulence_update	0x36b5d0	ECX:action ESP+4:instance ESP+8:particle ESP+12:delta	void engine_turbulence_update(struct particle_action_turbulence *action, struct particle_emitter_instance *instance, struct base_particle *particle, float time_delta)	thiscall	action: Turbulence, instance: EmitterInstance, particle: Particle, time_delta: f32 ->
 engine_weapon_first_person	0x243940	EAX:weapon	unsigned char engine_weapon_first_person(struct weapon *weapon)	thunk	
 engine_weapon_remove_aimed_scope	0x244c50	ESI:weapon EDI:scene_reference	void engine_weapon_remove_aimed_scope(struct weapon *weapon, struct scene_reference *scene_reference)	thunk	
+engine_movement_speed	0x2dbb50	EAX:direction ESP+4:player ESP+8:posture ESP+12:mode ESP+16:aiming	float engine_movement_speed(unsigned int direction, struct player *player, unsigned int posture, unsigned int mode, unsigned int aiming)	thunk	

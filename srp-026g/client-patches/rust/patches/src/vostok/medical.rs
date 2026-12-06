@@ -617,18 +617,31 @@ pub fn regenerate(ctx: &mut Context<'_>) {
     };
     ctx.set_reg(Reg::Eax, delay);
 }
+/// Adrenalin's factor of `at`'s movement now (`Skills::movement_factor`).
+fn movement_factor(thread: &Thread, at: raw::Player) -> f32 {
+    let player = Player::new(thread, at);
+    player.skills().movement_factor(player.health())
+}
+/// `medical.movement`: the clips' speed (movement_speed's result, XMM0) times Adrenalin's factor.
 pub fn movement(ctx: &mut Context<'_>) {
     // SAFETY: the movement epilogue retains the player and final speed.
-    let speed = unsafe {
-        let Some(at) = raw::site::medical_movement::player(ctx) else {
-            return;
-        };
-        let player = Player::new(ctx.thread(), at);
-        player
-            .skills()
-            .movement_speed(ctx.xmm_f32(0), player.health())
-    };
-    ctx.set_xmm_f32(0, speed);
+    let Some(at) = (unsafe { raw::site::medical_movement::player(ctx) }) else { return };
+    let factor = movement_factor(ctx.thread(), at);
+    ctx.set_xmm_f32(0, ctx.xmm_f32(0) * factor);
+}
+/// `movement.cap`: the step's cap (max_speed's desired and minimal speeds) times the same factor, so
+/// a body runs as much faster as its clips do.
+pub fn movement_cap(ctx: &mut Context<'_>) {
+    use raw::site::movement_cap as site;
+    // SAFETY: max_speed's live player (ESI) and its own frame (ESP), whose two locals hold the
+    // desired and minimal speeds from 0x2DC025/0x2DC033 (or 0x2DC054/0x2DC062) until it returns.
+    let (Some(at), Some(frame)) = (unsafe { site::player(ctx) }, unsafe { site::frame(ctx) }) else { return };
+    let factor = movement_factor(ctx.thread(), at);
+    // SAFETY: as above.
+    unsafe {
+        *frame.desired() *= factor;
+        *frame.minimal() *= factor;
+    }
 }
 fn refresh_pool(thread: &Thread, pool: Option<raw::MedicalPool>) {
     // SAFETY: hit/heal's pool lives for the hook. Construction has no owner yet.

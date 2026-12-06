@@ -295,17 +295,44 @@ pub fn oxygen_rush_tick(ctx: &Context<'_>) {
     }
 }
 
-/// Oxygen Rush's speed at the movement speed's end (`medical.movement`, after the medical tree).
+/// Oxygen Rush's factor of `player`'s movement now.
+///
+/// # Safety
+/// As [`tank_of`].
+unsafe fn oxygen_rush_factor(player: raw::Player) -> f32 {
+    // SAFETY: the caller's live player's tank; the word is our own padding.
+    unsafe { tank_of(player).map_or(1.0, |tank| OxygenRush::parse(read(tank.oxygen_rush_until())).speed()) }
+}
+
+/// Oxygen Rush's speed at the movement speed's end (`medical.movement`, after the medical tree):
+/// the clips' speed.
 pub fn oxygen_rush_movement(ctx: &mut Context<'_>) {
     use raw::site::medical_movement as site;
-    // SAFETY: the movement epilogue's live player and its inventory's tank.
-    let factor = unsafe {
-        let Some(player) = site::player(ctx) else { return };
-        tank_of(player).map_or(1.0, |tank| OxygenRush::parse(read(tank.oxygen_rush_until())).speed())
-    };
+    // SAFETY: the movement epilogue's live player.
+    let Some(player) = (unsafe { site::player(ctx) }) else { return };
+    // SAFETY: as above.
+    let factor = unsafe { oxygen_rush_factor(player) };
     if factor != 1.0 {
         let speed = ctx.xmm_f32(0);
         ctx.set_xmm_f32(0, speed * factor);
+    }
+}
+
+/// Oxygen Rush's speed at the step's cap (`movement.cap`, after the medical tree): max_speed's
+/// desired and minimal speeds, so a body runs as much faster as its clips do.
+pub fn oxygen_rush_cap(ctx: &mut Context<'_>) {
+    use raw::site::movement_cap as site;
+    // SAFETY: max_speed's live player (ESI) and its own frame (ESP), whose two locals hold the
+    // desired and minimal speeds until it returns.
+    let (Some(player), Some(frame)) = (unsafe { site::player(ctx) }, unsafe { site::frame(ctx) }) else { return };
+    // SAFETY: as above.
+    let factor = unsafe { oxygen_rush_factor(player) };
+    if factor != 1.0 {
+        // SAFETY: as above.
+        unsafe {
+            *frame.desired() *= factor;
+            *frame.minimal() *= factor;
+        }
     }
 }
 

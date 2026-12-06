@@ -80,6 +80,12 @@ pub fn on_movement(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// Oxygen Rush's speed on the step's cap.
+pub fn on_movement_cap(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    technical::oxygen_rush_cap(ctx);
+    Flow::Continue
+}
+
 /// Oxygen Rush's saved words (the boost, the use): none in a new tank and after a refill; saved and
 /// loaded with the tank.
 pub fn on_tank_construct(ctx: &mut Context<'_>) -> Flow<NoExit> {

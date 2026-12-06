@@ -1,10 +1,25 @@
 //! Patch 228's reads and writes in `base_player::movement_speed` (0x2DBB50).
 use super::Context;
 use crate::{
-    movement_bonuses::{Gait, Rolls, speed_factor},
+    movement_bonuses::{Gait, Rolls, SPRINT_MODE, speed_factor},
     raw,
     srp_modifiers::SrpModifier,
 };
+
+/// What `base_player::movement_speed` gives `player`'s sprint state now: the sprint's speed ratio
+/// through the kit's movement modifiers (list 4, with every node in it and the shared Springs') and
+/// through every hook at the function's end (the medical tree's, Oxygen Rush's). The sprint is one
+/// state whatever the direction, posture and aim (0x2F0980's mode 3), so this is the part of a
+/// state's speed that changes while the state lasts: what else a state's speed takes (its own
+/// ratio, the kit's rolls, modifier 20 when aiming) is the kit's for the whole life. None for a
+/// player with no profile or kit to read (the function reads them unchecked, 0x2DBC51).
+pub(super) fn sprint_speed(player: raw::Player) -> Option<f32> {
+    super::medical::kit_modifiers(player)?;
+    // SAFETY: a hook's live player with a profile and a kit of its three; the function reads its
+    // two speed tables and that kit's modifiers, as at every selection of its animations, and
+    // writes nothing of the game's.
+    Some(unsafe { raw::engine_movement_speed(0, Some(player), 0, SPRINT_MODE, 0) })
+}
 
 /// `movement.ratios`: the desired ratio (XMM0) and the minimal one (the frame's) of a crouch or a
 /// backward state times the kit's factor.

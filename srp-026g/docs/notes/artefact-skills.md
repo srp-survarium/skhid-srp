@@ -897,16 +897,19 @@ chooses each.
   is the current kit of one of the match's players: the match is the engine world's
   (0x1F1D310) game's embedded game world (+18h)'s match (+4D4Ch), live or replay alike, none
   in the lobby.
-- Spring's movement (list 4) is read by movement_speed (0x2DBB50) only, which only
-  select_animations (0x2D9690) calls, which tick_animations (0x2D8EE0) runs only while the
-  player's +33Eh (m_need_to_select_animations, serialized) is set: a player holding one input
-  would keep its old speed. So at each player's tick before tick_animations
-  (`battery.carrier_tick` 0x2DAAD3, order 2 after the battery's) its shared movement is summed
-  as the getters do, and when it differs from the tick before's, +33Eh is set, as patch 94 does
-  for Adrenalin.
-  Each completed 50 ms tick records the shared movement sum for this place's current
-  kit and life. The getter can see a different aura during a predicted frame between
-  ticks. That frame leaves the saved sample alone.
+- Spring's movement (list 4) reaches a state's clips through movement_speed (0x2DBB50) only,
+  which the states call when the animations are selected (select_animations 0x2D9690), which
+  tick_animations (0x2D8EE0) runs only while the player's +33Eh (m_need_to_select_animations,
+  serialized) is set: a player holding one input would keep its old speed. So each selection
+  keeps the movement speed it was made with (`movement.selected` 0x2D96A6: the game's own
+  function asked as the sprint state takes it, the kit's list 4 with the shared nodes and the
+  hooks at the function's end), and at each player's tick before tick_animations
+  (`battery.carrier_tick` 0x2DAAD3, order 9, after the tick's other hooks) +33Eh is set when the
+  speed is no longer that one. Until 2026-12-06 the sample was the shared sum alone, taken every
+  tick: now a state follows its own Spring's active and every other cause too
+  (`sprint_state.md`, "Speed").
+  The speed is kept for this place's current kit and life. The getter can see a different aura
+  during a predicted frame between ticks. That frame asks for no selection.
   The player snapshot stores the last sample after the carry and optional second sights.
   A receiver can distinguish a sampled zero from a player that has never sampled.
   The first tick without a sample establishes the baseline. Core deserialize clears

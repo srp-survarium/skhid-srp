@@ -85,12 +85,17 @@ handler = "on_own_onyx"
 site = "artefact.own_lifebone"
 handler = "on_own_lifebone"
 
-# The shared Springs' movement: a recipient's animations selected again when it changes (each
-# player's tick before tick_animations; after the battery carrier's).
+# A player's movement speed: kept at each selection of its animations, and the animations selected
+# again when it is no longer that (each player's tick before tick_animations; after every other
+# hook of the tick, so what they change is seen at once).
+[[hook]]
+site = "movement.selected"
+handler = "on_movement_selected"
+
 [[hook]]
 site = "battery.carrier_tick"
 handler = "on_movement_tick"
-order = 2
+order = 9
 
 # After the carry and optional sight record, save or restore this life's last sample.
 [[hook]]

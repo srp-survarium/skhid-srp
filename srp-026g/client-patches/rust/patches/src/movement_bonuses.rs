@@ -38,9 +38,12 @@ pub enum Gait {
     Sprint,
 }
 
+/// 0x2F0980's mode of the sprint.
+pub const SPRINT_MODE: u32 = 3;
+
 impl Gait {
     pub fn parse(direction: u32, posture: u32, mode: u32) -> Option<Self> {
-        if mode == 3 {
+        if mode == SPRINT_MODE {
             return Some(Self::Sprint);
         }
         let heading = match direction {

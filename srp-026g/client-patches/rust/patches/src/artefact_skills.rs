@@ -11,7 +11,7 @@ use crate::vostok::{
     side::{PlayerRecords, Slot},
 };
 
-use srp_validate::world::SharedSpringMovement;
+use srp_validate::world::MovementSpeedSample;
 
 /// A hit's type (the hit +1Ch; 0.26g's seven, `blunt` gone): 4..7 are the anomalous ones
 /// (table 0x92075C), against which armour is the card's isolation.
@@ -389,24 +389,33 @@ impl LifeboneRegeneration {
     }
 }
 
-/// The kit list a Spring's movement nodes are in: movement_speed (0x2DBB50) reads it when the
-/// player's animations are selected (select_animations 0x2D9690), not every tick.
-pub const MOVEMENT_LIST: u32 = 4;
+/// The movement speed (`vostok::movement::sprint_speed`) each place's animations were last selected
+/// with, owned by its active kit and player life. The native player snapshot saves and restores the
+/// sample for predictions, history rollbacks, replay seeks and joins; a sample the latest load did
+/// not give (a place it omits, a kit it switched) is gone (`vostok::side`).
+static MOVEMENTS: PlayerRecords<MovementSpeedSample, { srp_validate::MAX_PLAYERS }> = PlayerRecords::new(Slot::Place);
 
-/// One sample per place, owned by its active kit and player life. The native player snapshot saves and
-/// restores the sample for predictions, history rollbacks, replay seeks and joins; a sample the latest
-/// load did not give (a place it omits, a kit it switched) is gone (`vostok::side`).
-static MOVEMENTS: PlayerRecords<SharedSpringMovement, { srp_validate::MAX_PLAYERS }> = PlayerRecords::new(Slot::Place);
+/// A state's clips take the player's movement speed only when its animations are selected
+/// (select_animations 0x2D9690): the speed of each selection is kept here.
+pub fn on_movement_selected(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if let Some(selection) = artefact_skills::MovementSpeed::selected(ctx) {
+        MOVEMENTS.set(ctx.thread(), selection.owner(), selection.speed());
+    }
+    Flow::Continue
+}
 
+/// The game selects the animations at a changed input and at a few changes of its own (the
+/// stagger, the carried weight, a leg). So each completed tick of each player, before its
+/// animations: a speed that is no longer the last selection's selects them again, whatever changed
+/// it (a Spring's active beginning or ending, a shared Spring coming into reach, a skill's or an
+/// item's timed factor, a slow), and a running state goes on at the speed its modifiers give now.
+/// A change the game itself selects for costs no second selection: that selection's speed is the
+/// one kept.
 pub fn on_movement_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(tick) = artefact_skills::MovementTick::at(ctx) {
-        let key = tick.owner();
-        let value = tick.shared();
-        let previous = MOVEMENTS.get(ctx.thread(), key);
-        MOVEMENTS.set(ctx.thread(), key, value);
-        if previous.is_some_and(|previous| previous != value) {
-            tick.reselect();
-        }
+    if let Some(tick) = artefact_skills::MovementSpeed::at_tick(ctx)
+        && MOVEMENTS.get(ctx.thread(), tick.owner()).is_some_and(|selected| selected != tick.speed())
+    {
+        tick.reselect();
     }
     Flow::Continue
 }

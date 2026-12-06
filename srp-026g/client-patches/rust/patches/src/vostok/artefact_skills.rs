@@ -9,11 +9,11 @@ use super::{
     types::GameTime,
 };
 use super::carry_runtime::{self, Key};
-use srp_validate::world::SharedSpringMovement;
+use srp_validate::world::MovementSpeedSample;
 use srp_validate::{Places as Reached, world::{ArtefactWear, WearRate}};
 use crate::{
     artefact_skills::{
-        Copies, HitKind, Kind, LifeboneRegeneration, MOVEMENT_LIST, OnyxProtection, Phase, Regeneration, Room, SPRING_LISTS,
+        Copies, HitKind, Kind, LifeboneRegeneration, OnyxProtection, Phase, Regeneration, Room, SPRING_LISTS,
         Skills, State,
     },
     raw,
@@ -640,19 +640,26 @@ fn add_shared_springs(ctx: &mut Context<'_>, modifiers: Option<raw::PlayerParams
     }
 }
 
-/// A player at its tick before its animations (base_player::tick, battery.carrier_tick
-/// 0x2DAAD3, EBX; tick_animations 0x2D8EE0 is called right after): its place, the tick of its
-/// time (+324h) and what the shared Springs add to its movement list now. Only for the hook.
-pub struct MovementTick<'c> {
+/// A player and the speed its movement would be selected with now, at one of two places: a
+/// selection of its animations, and its tick before its animations. Only for the hooks.
+pub struct MovementSpeed<'c> {
     player: Player<'c>,
     owner: Key,
-    shared: SharedSpringMovement,
+    speed: MovementSpeedSample,
 }
 
-impl<'c> MovementTick<'c> {
-    /// Only completed grid ticks select new movement animations. The native
+impl<'c> MovementSpeed<'c> {
+    /// A selection (base_player::select_animations, movement.selected 0x2D96A6, ESI): the active
+    /// object is switched, the states have not asked movement_speed yet.
+    pub fn selected(ctx: &'c Context<'_>) -> Option<Self> {
+        // SAFETY: select_animations' ESI is its live player.
+        Self::of(ctx, unsafe { raw::site::movement_selected::player(ctx) }?)
+    }
+
+    /// A tick (base_player::tick, battery.carrier_tick 0x2DAAD3, EBX; tick_animations 0x2D8EE0
+    /// is called right after). Only completed grid ticks ask for a selection. The native
     /// getters still see any change while rendering a predicted frame.
-    pub fn at(ctx: &'c Context<'_>) -> Option<Self> {
+    pub fn at_tick(ctx: &'c Context<'_>) -> Option<Self> {
         // SAFETY: base_player::tick's EBX is its live player before tick_animations.
         let at = unsafe { raw::site::battery_carrier_tick::player(ctx) }?;
         // SAFETY: the player's own current simulation time.
@@ -660,22 +667,32 @@ impl<'c> MovementTick<'c> {
         if time.tick().start() != time {
             return None;
         }
+        // A dead body runs nowhere: its death selected its animations, and its next life's
+        // first selection is the respawn's.
+        // SAFETY: the live player's serialized life flag.
+        if unsafe { *at.alive() } == 0 {
+            return None;
+        }
+        Self::of(ctx, at)
+    }
+
+    fn of(ctx: &'c Context<'_>, at: raw::Player) -> Option<Self> {
         let owner = super::world::Player::of(ctx, Some(at))?.carry_key()?;
-        let sum = shared_springs(ctx.thread(), kit_modifiers(at)?, MOVEMENT_LIST)?;
-        Some(Self { player: Player::new(ctx.thread(), at), owner, shared: SharedSpringMovement::from_value(sum)? })
+        let speed = MovementSpeedSample::from_value(super::movement::sprint_speed(at)?)?;
+        Some(Self { player: Player::new(ctx.thread(), at), owner, speed })
     }
 
     pub fn owner(&self) -> Key {
         self.owner
     }
 
-    pub fn shared(&self) -> SharedSpringMovement {
-        self.shared
+    pub fn speed(&self) -> MovementSpeedSample {
+        self.speed
     }
 
     /// Its animations selected again this tick (m_need_to_select_animations, +33Eh, a simulation
-    /// field): movement_speed (0x2DBB50) is read only by select_animations (0x2D9690), which
-    /// tick_animations runs only when it is set.
+    /// field): a state's clips take movement_speed (0x2DBB50) only at select_animations
+    /// (0x2D9690), which tick_animations runs only when it is set.
     pub fn reselect(self) {
         self.player.refresh();
     }
@@ -687,17 +704,17 @@ pub fn saving_player(ctx: &Context<'_>) -> Option<Key> {
     super::world::Player::of(ctx, unsafe { raw::site::carry_save::player(ctx) })?.carry_key()
 }
 
-pub fn write_movement(ctx: &Context<'_>, value: SharedSpringMovement) {
+pub fn write_movement(ctx: &Context<'_>, value: MovementSpeedSample) {
     // SAFETY: EDI is base_player::serialize's live writer.
     if let Some(writer) = unsafe { raw::site::carry_save::writer(ctx) } {
         carry_runtime::write_bytes(writer, &value.encode());
     }
 }
 
-pub fn loaded_movement(ctx: &Context<'_>) -> Option<(Key, Option<SharedSpringMovement>)> {
+pub fn loaded_movement(ctx: &Context<'_>) -> Option<(Key, Option<MovementSpeedSample>)> {
     // SAFETY: EBX is base_player::deserialize's live player and ESI its bounded reader.
     let (at, reader) = unsafe { (raw::site::carry_load::player(ctx), raw::site::carry_load::reader(ctx)?) };
-    let value = carry_runtime::read_bytes(reader).and_then(SharedSpringMovement::decode);
+    let value = carry_runtime::read_bytes(reader).and_then(MovementSpeedSample::decode);
     Some((super::world::Player::of(ctx, at)?.carry_key()?, value))
 }
 

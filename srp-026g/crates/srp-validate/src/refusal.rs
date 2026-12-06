@@ -487,8 +487,8 @@ pub enum Reason {
     /// Bytes after the carry snapshot that are no second sights' record
     /// (client patch 206, `second_sight::Record`).
     TailSights,
-    /// Invalid tag or movement value in the shared Spring sample.
-    TailSharedSpring,
+    /// Invalid tag or value in the movement speed sample.
+    TailMovementSpeed,
     TailTurn,
     TailWeaponAmmo {
         ammo: u8,
@@ -971,7 +971,7 @@ impl fmt::Display for Reason {
             Reason::TailAffect { kind } => write!(f, "a body part affect of type {kind}"),
             Reason::TailBool { at } => write!(f, "a bool at {at} that is not 0x00 or 0xFF"),
             Reason::TailCarry => f.write_str("a carry snapshot of another version"),
-            Reason::TailSharedSpring => f.write_str("invalid saved shared Spring movement"),
+            Reason::TailMovementSpeed => f.write_str("invalid saved movement speed sample"),
             Reason::TailTurn => f.write_str("invalid saved body turn"),
             Reason::TailSights => f.write_str("bytes after the carry snapshot that are no second sights' record"),
             Reason::TailWeaponAmmo { ammo, count } => {

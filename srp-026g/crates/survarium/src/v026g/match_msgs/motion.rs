@@ -16,7 +16,7 @@
 //! bool m_respawn_disabled                                   0x2DB445
 //! the artefact carry's state, 32 bytes, version byte 2      client patch 78
 //! [the second sights' record, 11 bytes, version byte last]  client patch 206
-//! [the last shared Spring movement, 5 bytes, tag last]
+//! [the movement speed of the last selection, 5 bytes, tag last]
 //! ```
 //!
 //! PROVEN in the exe; read back on the worlds of real matches. Client
@@ -33,7 +33,7 @@
 //! is the capsule's centre, set at the start of a physics step.
 
 use artefact_carry::carry::Carry;
-use srp_validate::world::SharedSpringMovement;
+use srp_validate::world::MovementSpeedSample;
 
 use super::players::{FIELDS_AT, PlayerState};
 
@@ -446,7 +446,7 @@ fn damage_model(s: &[u8], head: usize, inserted_at: usize, now: u32) -> Option<D
 }
 
 /// The state as the game wrote it, without client patch 78's carry
-/// snapshot and optional second-sight and shared Spring records.
+/// snapshot and optional second-sight and movement speed records.
 fn native_state(state: &[u8]) -> Option<&[u8]> {
     fn carried(state: &[u8]) -> Option<&[u8]> {
         let (native, carry) = state.split_last_chunk()?;
@@ -458,8 +458,8 @@ fn native_state(state: &[u8]) -> Option<&[u8]> {
             .and_then(|(before, _)| carried(before))
             .or_else(|| carried(state))
     }
-    let (before, spring) = state.split_last_chunk()?;
-    SharedSpringMovement::decode(*spring)
+    let (before, speed) = state.split_last_chunk()?;
+    MovementSpeedSample::decode(*speed)
         .and_then(|_| before_extensions(before))
         .or_else(|| before_extensions(state))
 }
@@ -677,7 +677,7 @@ mod tests {
         let record = Record::new(State::Switching { to: Sight::Second, pressed: GameTime(NOW) }, State::MAIN);
         bytes.extend(record.encode());
         assert_eq!(Motion::read(&bytes, 5), Motion::read(&plain, 5));
-        let sample = srp_validate::world::SharedSpringMovement::from_value(0.10).unwrap().encode();
+        let sample = srp_validate::world::MovementSpeedSample::from_value(0.10).unwrap().encode();
         for mut extended in [plain.clone(), bytes.clone()] {
             extended.extend(sample);
             assert_eq!(Motion::read(&extended, 5), Motion::read(&plain, 5));
