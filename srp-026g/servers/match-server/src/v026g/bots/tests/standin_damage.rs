@@ -733,7 +733,7 @@ mod tests {
         eprintln!("carriers: {carriers:?}");
         // A torso and a backpack with 1093 each (the Pilgrim container's 1094 gave way to artefact restoration, 2026-12-06):
         // 1 + 0.25 + 0.25.
-        static CARRYING: RoleGear = RoleGear { weapon: "", ammo: "", armour: &[(2, "blackmarket_torso_5"), (3, "bm_back_8")] };
+        static CARRYING: RoleGear = RoleGear { weapon: "", ammo: "", armour: &[(2, "bm_torso_5"), (3, "bm_back_8")] };
         assert!(near(regeneration_scale(Some(&CARRYING), None), 1.5), "{}", regeneration_scale(Some(&CARRYING), None));
         for tier in BotTier::ALL {
             for role in BotRole::ALL {
