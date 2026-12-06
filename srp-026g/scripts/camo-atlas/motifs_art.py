@@ -3,7 +3,7 @@
 
 python3 motifs_art.py [--out DIR] [--only SLUG...]   (default: motifs/ beside this script)
 Pillow, NumPy and SciPy. No input files: every shape and colour comes from this file and its
-seeds. Written 2026-11-29 for camo-atlas@6, Sunflowers 2026-12-06 for camo-atlas@12; with NumPy
+seeds. Written 2026-11-29 for camo-atlas@6, Sunflowers 2026-12-06 for camo-atlas@13; with NumPy
 2.4.4, SciPy 1.17.1 and Pillow 12.2.0 or 13.0.0 it reproduces the tiles byte for byte.
 
 Each tile is drawn at twice its size and every shape at its eight wrapped copies too, so the
@@ -513,8 +513,6 @@ def sunflowers(rng):
             sunflower(pen, rng, x, y, r, tilt, angle, front, back, base, edge)
         else:
             sunflower_back(pen, rng, x, y, r, tilt, angle, front, edge)
-    # A few leaves in front of the heads break their outlines, as a camouflage should.
-    leaves(3, (130, 190), mid)
     return pen.finish()
 
 

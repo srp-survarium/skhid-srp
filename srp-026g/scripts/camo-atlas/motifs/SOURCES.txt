@@ -26,6 +26,8 @@ round a dark seed disc whose seeds lie on a golden-angle spiral, foreshortened a
 away; the backs of turned heads are a ring of bracts; the leaves are serrated heart-based
 outlines with their veins. The heads are the subject (the owner: "sunflowers can be more
 pronounced"): a quarter to half the tile across, of uneven sizes so that the repeat on a weapon
-does not read as a grid, with a few dark leaves in front of them. camo-atlas@11 had a first,
-leafier version with heads half the size; it was never released. Nothing was traced or
+does not read as a grid. Every leaf lies behind the heads (the owner, of the leaves once drawn in
+front of some: they "cover sunflower flowers strangely"). camo-atlas@11 had a first,
+leafier version with heads half the size and @12 three leaves in front of heads; neither was
+released. Nothing was traced or
 downloaded.

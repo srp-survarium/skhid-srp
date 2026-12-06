@@ -1261,6 +1261,11 @@ items	name	base_cost	premium	like	start	form	retired
 3213	camo_atlas_moser_astarta	1	false				
 3214	camo_atlas_moser_ravens	1	false				
 3215	camo_atlas_sunflowers	1	false				
+3216	camo_atlas_sunflowers_earth	1	false				
+3217	camo_atlas_sunflowers_woodcut	1	false				
+3218	camo_atlas_sunflowers_stipple	1	false				
+3219	camo_atlas_sunflowers_night	1	false				
+3220	camo_atlas_sunflowers_red	1	false				
 5001	decals_num_0001	0	true				
 5002	decals_num_0002	0	true				
 5003	decals_num_0003	0	true				
