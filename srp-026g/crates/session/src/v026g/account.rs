@@ -723,9 +723,8 @@ impl Account {
     /// pocket Deep Pockets opened, Additional Medicine's
     /// extra medicine, a second weapon beside Deep Pockets,
     /// a second double-handed one without Terminator. A slot names units of
-    /// the inventory's stack, so nothing leaves the inventory. A full pocket
-    /// stays full: a skill that makes it larger fills it, as far as the
-    /// units owned go.
+    /// the inventory's stack, so nothing leaves the inventory. A skill that
+    /// makes a pocket larger fills it, as far as the units owned go.
     pub fn change_skills(&mut self, skills: Vec<(u16, u8)>, tree: &SkillsTree) {
         let skills_before = std::mem::replace(&mut self.skills, skills);
         let kits_before: Vec<KitPerks> = self.kits.iter().map(|kit| kit.perks).collect();
@@ -899,11 +898,10 @@ impl Account {
     }
 
     /// [`Self::keep_to_layout`] at the end of a request that found the kit
-    /// as `before`: a full pocket stays full. A pocket the request left as
-    /// it was, holding all the kit's gear let it hold, holds all the gear
-    /// the request leaves does (a vest with larger pockets put on), as far
-    /// as the units owned go. A pocket the request itself set keeps what it
-    /// asked for.
+    /// as `before`: a pocket the request left as it was and the gear it
+    /// leaves makes larger (a vest with larger pockets put on) fills to it,
+    /// as the ammunition fills bags added, as far as the units owned go. A
+    /// pocket the request itself set keeps what it asked for.
     pub fn keep_to_layout_after(
         &self,
         kit_index: usize,
@@ -972,7 +970,7 @@ impl Account {
     /// `change` made to the owned item `item_id`, its result; none for an item the account lacks.
     /// A change of what the item holds (a modification chosen or upgraded in) changes the layout
     /// of every kit wearing it, as putting it on does: each such kit is held to its new layout
-    /// from the one it had ([`Self::follow_layout`]: ammo bags added fill, full pockets stay full, a
+    /// from the one it had ([`Self::follow_layout`]: ammo bags added and pockets made larger fill, a
     /// pocket gone empties) and gets a new revision, so the lobby is sent it again.
     pub fn change_item<R>(&mut self, item_id: u32, change: impl FnOnce(&mut Item) -> R) -> Option<R> {
         self.item(item_id)?;

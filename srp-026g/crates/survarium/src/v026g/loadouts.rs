@@ -2694,6 +2694,16 @@ pub struct KitLayout {
     technical: technical_skills::Skills,
 }
 
+/// What a kit holds, `held` of a capacity (a pocket's units of its item, the ammo bags) that was
+/// `before` and is `now`: all of it when it grew (gear, a roll or a skill made it larger, a part the
+/// player left free too), at most it otherwise, so with the capacity as it was a count the player
+/// lowered stays. The one rule for pockets and ammunition (the owner, 2026-12-06: "it shouldn't
+/// just trim, it should also grow", the pockets "yes same"); the units owned are the caller's to
+/// hold it to (nothing is bought).
+fn followed_capacity<T: Ord>(held: T, before: T, now: T) -> T {
+    if now > before { now } else { held.min(now) }
+}
+
 /// Whether `dict_id` is an oxygen tank: what Tank Pocket and Tank Depth need worn.
 pub fn is_oxygen_tank(dict_id: u16) -> bool {
     item_params::item_params(dict_id)
@@ -2784,13 +2794,12 @@ impl KitLayout {
         self.followed(self, slots)
     }
 
-    /// [`Self::kept`] for a kit whose layout was `before`: a full pocket
-    /// stays full. A pocket holding all `before` let it hold of its item
-    /// holds all this layout does (gear or a skill made the pocket larger);
-    /// one the player keeps below that keeps its units. The ammunition fills
-    /// the bags this layout adds to `before`'s, and ammunition over them is
-    /// brought down to them ([`Self::spread_ammo`]).
-    /// The units owned are the caller's to hold it to.
+    /// [`Self::kept`] for a kit whose layout was `before`: a pocket and the
+    /// ammo bags follow their capacity ([`followed_capacity`]). A pocket this
+    /// layout makes larger for its item fills to it (gear, a roll or a skill),
+    /// as the ammunition fills the bags it adds ([`Self::spread_ammo`]); both
+    /// come down to a smaller one; with the capacity as it was, what the
+    /// player set stays. The units owned are the caller's to hold it to.
     pub fn followed<const SLOTS: usize>(
         &self,
         before: &KitLayout,
@@ -2803,13 +2812,12 @@ impl KitLayout {
             .map(|(dict_id, _)| dict_id);
         let mut kept = std::array::from_fn(|slot| {
             let (dict_id, units) = slots[slot]?;
-            let was_full = before
-                .pocket_units(slot as u8, dict_id)
-                .is_some_and(|limit| limit > 0 && units >= limit);
             let kept = match self.limit(slot as u8, dict_id, first_weapon) {
                 None => units,
-                Some(limit) if was_full => limit,
-                Some(limit) => units.min(limit),
+                Some(limit) => {
+                    let limit_before = before.pocket_units(slot as u8, dict_id).unwrap_or(limit);
+                    followed_capacity(units, limit_before, limit)
+                }
             };
             (kept > 0).then_some((dict_id, kept))
         });
@@ -2817,13 +2825,11 @@ impl KitLayout {
         kept
     }
 
-    /// The kit's ammunition held to this layout's ammo bags, as its pockets are to their size. When
-    /// this layout has more ammo bags than `before`, the ammunition of `slots` fills all of them
-    /// (bags it left free too): each ammunition slot's bags grow in proportion (the player's split
-    /// between them is kept), in whole clips; the bags the rounding leaves go to the slots that lost
-    /// most by it. Ammunition that takes more bags than this layout has (bags taken away) is
-    /// brought down to them the same way, a slot left with none emptied. With the bags as they
-    /// were, ammunition that leaves some free is the player's choice and stays.
+    /// The kit's ammunition held to this layout's ammo bags as a pocket is to its size
+    /// ([`followed_capacity`], the bags its slots take together): more bags than `before` are all
+    /// filled, fewer are not exceeded. The bags each ammunition slot takes grow or shrink in
+    /// proportion (the player's split between them is kept), in whole clips; the bags the rounding
+    /// leaves go to the slots that lost most by it, and a slot left with none is emptied.
     fn spread_ammo<const SLOTS: usize>(
         &self,
         before: &KitLayout,
@@ -2852,12 +2858,11 @@ impl KitLayout {
             })
             .collect();
         let used: u64 = held.iter().map(|held| held.bags).sum();
-        let bags = u64::from(self.ammo_bags);
-        let over = used > bags;
-        let grown = self.ammo_bags > before.ammo_bags;
-        if used == 0 || !(over || grown) {
+        let bags = followed_capacity(used, u64::from(before.ammo_bags), u64::from(self.ammo_bags));
+        if used == 0 || bags == used {
             return;
         }
+        let over = used > bags;
         let share = |held: &Held| held.bags * bags / used / held.required * held.required;
         let mut free = bags.saturating_sub(held.iter().map(share).sum());
         // Most lost by the rounding first.
