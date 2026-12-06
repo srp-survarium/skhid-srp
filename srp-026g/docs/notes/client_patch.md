@@ -5992,3 +5992,30 @@ The owner, 2026-12-06 (revision 86): "sometimes after a match your weapon from p
 - **What changes:** what is drawn. +181Dh is not in a world; +181Eh is written only where the original wrote it. No row in `../../crates/session/src/v026g/simulation_changes.tsv`; games with and without it play together.
 - **Checked:** `check_weapon_hide_026g.py` (`tools/check weapon-hide`, Unicorn 2.1.4, over `check_weapon_show_026g.py`'s made-up weapon and renderer stubs): on_show of an idle weapon, the tick's +181Eh, a draw (the game's own add_aimed), then on_hide from its entry to its return in both exes: no optic, a red dot, a full-screen scope; idle and aimed; in first person and with the network client's local player gone; was_visible 1 and 0 (24 cases). The original leaves the body (a red dot, first person), the aimed sight with the body (a red dot, out of first person) or the aimed sight (a full-screen scope, out of first person), the last two with a remove of the idle sight that is not in; the build leaves nothing, +181Dh 0, the hands shown for `hide_weapon_on_aim`, no model added or removed twice, one log line; +181Eh after the hide the original's in every case; an idle weapon, a full-screen scope aimed in first person and was_visible 0: the renderer's calls the original's, nothing logged; `ret 4`, EBX ESI EDI EBP kept.
 - **Played** (2026-12-06, a headless local game, one account, an H&K MP7 with an EOTech 552, Team Deathmatch on Rudnya in a private room). A build with the two log lines and no fix: a match's 15 minutes run out with the aim held, and a match's connection lost with the aim held: both times `a weapon hidden while aimed` (first person: the body would be left) and then `a weapon freed with its body still in the scene`; in the next match of that run the gun's body hangs at the place the player aimed from, drawn over the walls. The build, a match's connection lost with the aim held: `a weapon hidden while aimed: put back to idle first`, no `freed with` line, and nothing hangs in the next match. Not played: the build at a match whose time runs out, a carried artefact, a resync while aiming, a full-screen scope, a match with other players.
+
+### 3.134 A weapon named from the lobby movie: `46 0C` (written 2026-12-06, README patch 312; the rules: `item-names.md`) — read in the code; built, crate tests, the movie in Ruffle; not played
+
+The inventory tile's rename icon opens the profiles' rename window; its Accept calls
+`ExternalInterface.call("srp_rename_item", item, name)` (through `LocalPlayerProfile.itemCall`: a
+guessed id never leaves the movie). The exe makes it srp's lobby request **`46 0C <u32 item> <u8
+length> <name>`**, a sub of the inventory family the stock client never sends (patch 276 took `0B`).
+
+- **Why not the kit rename's own call.** `profile_rename` (0x2A6060) takes the kit's place among the
+  account's kits and sends `49 00` (0x26FD00, `u32 profile id, string name`, lobby_requests.md); it
+  has no item, and a place past the kits reads past them. A sub of `46` beside patch 276's is the
+  one clean channel: the same site, the same sender.
+- **The site** is patch 207's `lobby.callback` (3.111), a lohook chain: 207 (order 1), 276 (2), 294
+  (3), 312 fourth; each takes its own method (EAX 1, the `done` exit) and passes every other call on.
+- **The boundary** (`rename_item.rs`): exactly two arguments, a whole number a u32 holds (as patch
+  207 reads them) and a GFx string (`vostok::ui::string_argument`, the hud's reader) of 63 bytes at
+  most (`WireName`, the client's name limit, a kit's); the item in the account's inventory and the
+  lobby connection up (as patch 276). Else nothing is sent and the patches' refusal log says why.
+- **The write** (`LobbyInventory::send_item_request`, shared with patch 276): new_packet `46`, the
+  sub and the item by the game's u8 and u32 writers, then the name as the lobby reads a string
+  (`u8` length, the bytes: `requests.rs`'s `str`): the length by the u8 writer, the bytes by
+  buffer_writer::w (0x7AC10, `engine_append_packet_bytes`); enqueue.
+- On the wire: `46 0C`, the item id little-endian, the length, the bytes. Nothing of the client
+  changes: the game keeps no name of an item; the lobby movie shows the names srp sends.
+  Nothing a match computes.
+- **Checked:** the patches crate's tests (`WireName`'s limit) and `tools/check patches-crate`'s build
+  of the generated hook; the exe built (`tools/test-build`). No Unicorn check. **Not played.**

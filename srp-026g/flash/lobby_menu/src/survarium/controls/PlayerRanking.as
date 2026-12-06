@@ -20,6 +20,7 @@ package survarium.controls
    import survarium.player.LocalPlayerProfile;
    import survarium.rooms.RoomsWindow;
    
+   import survarium.item.ItemNames;
    import survarium.item.RerollPreview;
 
    public class PlayerRanking extends UIWindow
@@ -123,6 +124,11 @@ package survarium.controls
       
       public function fillPlayers(players:Array) : void
       {
+         // The weapons' names (item-names.md).
+         if(ItemNames.take(players))
+         {
+            return;
+         }
          // The answer to a mark of a move shown at once (lobby-prediction.md).
          if(LocalPlayerProfile.answerTake(players) || RerollPreview.take(players))
          {

@@ -96,6 +96,9 @@ package survarium.data
       public var fromBundle:Boolean = false;
       
       public var name:String;
+
+      // the dictionary's name; `name` is the account's own for a renamed weapon (item-names.md)
+      public var stockName:String;
       
       public var itemDescription:String;
       
@@ -173,6 +176,7 @@ package survarium.data
          }
          itemData.name = origin.name;
          itemData.decalItem = origin.decalItem;
+         itemData.stockName = origin.stockName;
          itemData.camoItem = origin.camoItem;
          itemData.upgrades = origin.upgrades;
          itemData.ammoText = origin.ammoText;
