@@ -464,7 +464,10 @@ struct Skin {
 /// Where a kept skin waits to be worn.
 #[derive(Clone, Copy)]
 enum Waits {
-    /// Out of every scene: its textures keep the size they have (nothing streams them).
+    /// Out of every scene and never drawn: its textures are as small as they were loaded.
+    Fresh,
+    /// Out of every scene after it was drawn: its textures keep the size they had then (nothing
+    /// streams them).
     Out,
     /// In the lobby's scene at the shown player's place, no surface of it drawn in any view
     /// ([`Character::park`]): the scene streams its textures as it does the shown player's. The
@@ -503,6 +506,26 @@ const SURFACE_IDS: u32 = 16;
 /// own code gives it back (0x24409C), and none.
 const SEEN: u32 = 3;
 const UNSEEN: u32 = 0;
+
+/// A streamed-texture slot of at least this many bytes is a large one: a kept look's textures
+/// take up to four of one pool of them (2048x1024 BC1: 4 of 20 with the lobby alone, full with
+/// about 28 looks parked, lobby-dress.md).
+const LARGE_SLOT: u64 = 512 << 10;
+/// The free slots every large pool keeps when a look is parked: the next look's, and the
+/// lobby's own.
+const SLOTS_SPARE: u32 = 6;
+
+/// Whether every pool of large streamed textures has slots to spare: a parked look's textures
+/// then take free slots of the table (textures the engine made at its start), and no request
+/// has to make one (patch 182 grows a full pool, for the game's life).
+fn textures_room(thread: &Thread) -> bool {
+    let mut room = true;
+    super::texture_pool::each_pool(thread, |pool| {
+        let large = crate::texture_pool::slot_bytes(pool.level, pool.format).is_some_and(|bytes| bytes >= LARGE_SLOT);
+        room &= !large || pool.slots.saturating_sub(pool.occupied) >= SLOTS_SPARE;
+    });
+    room
+}
 
 /// Every surface of `model` is drawn in `views`.
 ///
@@ -587,16 +610,18 @@ impl Character<'_> {
         Ok(())
     }
 
-    /// The skin kept at `place` is parked: put in the lobby's scene at the shown player's place
-    /// with every surface hidden from every view, its transform scaled by `sharp`, so that the
-    /// scene's streaming gives its textures the size the shown player's would have (or a part of
-    /// it) before it is worn. Nothing is drawn of it and no skeleton is given it. False: no such
-    /// skin, it is parked already, or there is no player to park it by.
-    pub fn park(&self, place: usize, sharp: Sharp) -> bool {
+    /// One kept skin that was never drawn is parked, while the streamed textures' large pools
+    /// have room for a look's ([`textures_room`]): put in the lobby's scene at the shown player's
+    /// place with every surface hidden from every view, its transform scaled by `sharp`, so that
+    /// the scene's streaming gives its textures the size the shown player's would have (or a part
+    /// of it) before it is worn. Nothing is drawn of it and no skeleton is given it. Without room
+    /// it waits as it is: worn, it is drawn at once and its textures come after, as a look not
+    /// made ahead. False: no such skin, no room, or no player to park it by.
+    pub fn park_fresh(&self, sharp: Sharp) -> bool {
         let thread = self.thread;
         let mut kept = KEPT.get(thread);
-        let Some(Some(skin)) = kept.get_mut(place) else { return false };
-        if !matches!(skin.waits, Waits::Out) {
+        let Some(skin) = kept.iter_mut().flatten().find(|skin| matches!(skin.waits, Waits::Fresh)) else { return false };
+        if !textures_room(thread) {
             return false;
         }
         // SAFETY: the own character's frame, on the lobby's thread: its shown player is inserted
@@ -735,7 +760,7 @@ extern "C" fn skinned_shim(serial: u32, result: Option<raw::QueriesResult>) {
         match made {
             Some(model) => {
                 AtomicU32::from_ptr(model.references()).fetch_add(1, Ordering::AcqRel);
-                End::Made { skin: Skin { model, parts, waits: Waits::Out }, at: super::clock::counter(&thread) }
+                End::Made { skin: Skin { model, parts, waits: Waits::Fresh }, at: super::clock::counter(&thread) }
             }
             None => End::Failed,
         }

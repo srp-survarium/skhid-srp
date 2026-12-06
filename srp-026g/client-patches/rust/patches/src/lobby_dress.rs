@@ -561,13 +561,10 @@ pub fn on_ready(ctx: &mut Context<'_>) -> Flow<LobbyDressOnReadyExit> {
 pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let Some((frame, character)) = engine::frame(ctx) else { return Flow::Continue };
-    // the place a skin made since the last frame was kept at
-    let mut made = None;
     match engine::skin_end(thread) {
         Some(SkinEnd::Made(at)) => {
             if let Some(Action::Keep(place)) = take(thread, Event::SkinMade) {
                 engine::keep(thread, place);
-                made = place;
             }
             timing(thread, |t| t.skin_made(thread, at));
         }
@@ -577,15 +574,7 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
         }
         None => {}
     }
-    let action = take(thread, Event::Frame(frame));
-    // a look kept and not put on in this frame has never been drawn: it waits in the scene,
-    // unseen, where its textures are streamed as the shown player's are
-    if let (Some(place), Ahead::Parked(sharp)) = (made, AHEAD.get(thread))
-        && !matches!(action, Some(Action::Wear { place: worn, .. }) if worn == place)
-    {
-        character.park(place, sharp);
-    }
-    let done = match action {
+    let done = match take(thread, Event::Frame(frame)) {
         Some(Action::Wear { place, target }) => Some(match character.wear(place, &target) {
             Ok(()) => {
                 timing(thread, |t| t.shown(thread, "its skin put on the player shown"));
@@ -626,6 +615,11 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
             line(&[Piece::Text("lobby dress: not made: "), Piece::Text(reason(why))]);
         }
         None => {}
+    }
+    // a kept look that was never drawn (one put on in this frame is no longer kept) waits in the
+    // scene, unseen, where its textures are streamed as the shown player's are: one a frame
+    if let Ahead::Parked(sharp) = AHEAD.get(thread) {
+        character.park_fresh(sharp);
     }
     timing(thread, |t| t.frame(thread));
     Flow::Continue
