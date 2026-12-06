@@ -13,9 +13,10 @@ usage: python3 make_pack.py --template <stock camo_new_year.options> --bodies <f
 --record    the weapon-modules pack's build record (<pack>.modules-069d.json): each gun's body and
             the gun whose fits it takes, and each paint's record (its `paints`).
 
-camouflages.tsv is the source: a row an item. Its `weapon` is the live gun it goes on, its `body`
-the 0.69d0 item that is that weapon in this paint, a gun of the weapon-modules pack (its sidecar's,
-or sidecar.py's paints-069d.json): 0.69d0's own model of the paint, with the weapon's fits. The
+camouflages.tsv is the source: a row an item, but for the rows of held.tsv (no item for now). Its
+`weapon` is the live gun it goes on, its `body` the 0.69d0 item that is that weapon in this paint, a
+gun of the weapon-modules pack (its sidecar's, or sidecar.py's paints-069d.json): 0.69d0's own model
+of the paint, with the weapon's fits. The
 table (gameplay/weapon_modules.srpm) has a record for each camouflage, keyed by its own dict id
 (resource-porter's port-modules --paints). The item's modification sets two keys of the weapon
 wearing it, and nothing else is read:
@@ -52,7 +53,7 @@ import content_edit as ce  # noqa: E402
 import renderer  # noqa: E402
 
 PACK_ID = 'weapon-own-camo'
-VERSION = '2'
+VERSION = '3'
 # The ids are the camouflage atlas's after its own (2800..3259 are its to grow into): the icon's
 # cell follows from the id by the atlas's rule (camo-atlas/icons.py), so no two items share one.
 ATLAS_FIRST = 2800
@@ -67,15 +68,29 @@ SHEETS = (('LobbyMenu_CamoIcons', 72), ('LobbyMenu_CamoIconsBig', 140))
 EDIT_LIST = HERE.parent / 'content-edit' / 'weapon-own-camo-1.json'
 
 
+def held():
+    """{id: why} of held.tsv: the camouflages made no item of for now."""
+    out = {}
+    for line in (HERE / 'held.tsv').read_text(encoding='utf-8').splitlines():
+        if line and not line.startswith('#'):
+            dict_id, _, why = line.split('\t')
+            out[int(dict_id)] = why
+    return out
+
+
 def rows():
-    out, seen = [], set()
+    """camouflages.tsv's rows, less held.tsv's."""
+    out, seen, skip = [], set(), held()
     with (HERE / 'camouflages.tsv').open(encoding='utf-8', newline='') as stream:
         for row in csv.DictReader((line for line in stream if not line.startswith('#')), delimiter='\t'):
             row['id'] = int(row['id'])
             if not FIRST_ITEM <= row['id'] <= LAST_ITEM or row['id'] in seen or row['name'] in seen:
                 raise ValueError(f'{row["name"]}: id {row["id"]} out of {FIRST_ITEM}..{LAST_ITEM} or twice')
             seen.update((row['id'], row['name']))
-            out.append(row)
+            if row['id'] not in skip:
+                out.append(row)
+    if not skip <= {dict_id for dict_id in seen if isinstance(dict_id, int)}:
+        raise ValueError(f'held.tsv names an id camouflages.tsv has not: {sorted(skip)}')
     return sorted(out, key=lambda row: row['id'])
 
 
