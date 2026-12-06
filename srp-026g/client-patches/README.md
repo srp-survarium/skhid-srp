@@ -8168,21 +8168,37 @@ Nothing else reads what fill_inventory_contents builds. Its lobby_menu_logic eve
 before the call.
 
 **The timing** (`SKHID_LOBBY_TIMING=on`, read once at `memory.arenas_ready`; off, the exe keeps the
-game's bytes at its three sites). The sites are written on demand, as patch 127's are, at the start,
+game's bytes at its six sites). The sites are written on demand, as patch 127's are, at the start,
 where only the main thread runs (`vostok::memory_profile::at_start`):
 - `lobby_timing.fill_start` (0x288520) marks the lobby's thread and the build's start;
 - `lobby_timing.invoke_start` (0x511600) and `lobby_timing.invoke_end` (0x511668) bracket
-  Movie::Invoke, whose movie handler runs inside.
+  Movie::Invoke, whose movie handler runs inside;
+- `lobby_timing.advance` (0x220AF4): lobby_menu::update_ui at the lobby movie's Advance
+  (Scaleform::GFx::MovieImpl::Advance 0x51F1C0, at most once in 16 ms), in which the movie runs its
+  input handlers (a click's), its timers and its components' drawing;
+- `lobby_timing.frame` (0x21D665): the lobby's tick past update_ui, a frame's end;
+- `lobby_timing.called` (0x2AF96B): GFx's external interface handler with the game's callback back.
+  The movie's call starts at `lobby.callback` (the patch's hook there, always written).
 
 Each lobby-thread call to root.setup_inventory_data or root.update_inventory_item is logged to
 `srp_patches.log` (`srp: lobby timing: <method> <ms> ms in the movie[, its objects built in <ms>
-ms before]`), and so is any other movie call of 1 ms or more.
+ms before]`), and so is any other movie call of 1 ms or more, and a call of the movie to the exe of
+1 ms or more (`<method> <ms> ms in the exe (the movie's call)`).
+
+A frame's work for the movie is summed by whose code runs, each scope's own time (a call nested in
+another is not counted twice): `srp: lobby timing: movie frame <ms> ms: its advance <ms> ms, calls
+into it <ms> ms, the exe at its calls <ms> ms`. The line is written for a frame with a click, with a
+call's line, with 5 ms of such work or of 20 ms or more in all (1.5 refreshes at 75 Hz). A click is
+the movie's mark (`request_players_range` at `LocalPlayerProfile.ACTION_MARK`, sent after a request
+it showed at once): its frame's line ends `, a click: <n> so far, <m> frames of 20 ms or more
+within 1 s of one`.
 
 Check: `check_lobby_inventory_026g.py` (`lobby-inventory-native`). It covers the three answers, the
 choice's fallbacks (an attached item, an item a kit names, an unknown item) with the registers the
 case reads after, and 09 after a shown, an unshown or no upgrade. It also runs the timing switched
-on, through patch 127's start harness: the sites written, and a fill and its movie call timed into
-one log line.
+on, through patch 127's start harness: the sites written, a fill and its movie call timed into
+one log line, and a frame with the movie's advance and its mark in it: the call's line and the
+frame's.
 
 ## The TAA's input drawn directly (patch 291, unreleased)
 
