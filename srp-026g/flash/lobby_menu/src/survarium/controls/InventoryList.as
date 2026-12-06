@@ -1888,8 +1888,8 @@ package survarium.controls
 
       // The tiles of the inventory's items `ids` drawn again, each alone: what a tile shows of its
       // item changed (worn or not, a preset's use), the list's members and order did not
-      // (lobby-prediction.md, "A kit change draws what differs"). The chosen item is told again as
-      // the list's whole drawing tells it (its card compares it with the kit).
+      // (lobby-prediction.md, "A kit change draws what differs"). The chosen item's card is shown
+      // again, as the list's whole drawing shows it (the card compares the item with the kit).
       public function redrawItems(ids:Array) : void
       {
          if(ids.length == 0)
@@ -1897,10 +1897,10 @@ package survarium.controls
             return;
          }
          // A list waiting to be drawn whole (a new inventory came with the kit) is drawn now: it
-         // draws these tiles too and tells the chosen item itself.
-         this._chosenTold = false;
+         // draws these tiles too and shows the chosen item itself.
+         this._chosenShown = false;
          itemsTileList.validateNow();
-         if(this._chosenTold)
+         if(this._chosenShown)
          {
             return;
          }
@@ -1914,15 +1914,30 @@ package survarium.controls
                renderer.validateNow();
             }
          }
+         // Not the list's own word of its chosen item (INDEX_CHANGE, onNewIndex): that also sets
+         // the list's size again, which outside the list's own drawing has it drawn whole.
          var at:int = itemsTileList.selectedIndex;
          if(at != -1)
          {
-            itemsTileList.dispatchEvent(new ListEvent(ListEvent.INDEX_CHANGE,true,false,at,-1,-1,itemsTileList.getRendererAt(at),itemsTileList.dataProvider[at]));
+            this.showChosen(itemsTileList.dataProvider[at] as ItemData);
          }
       }
 
-      // Whether the list told its chosen item (onNewIndex) since redrawItems asked.
-      private var _chosenTold:Boolean = false;
+      // Whether the list showed its chosen item (onNewIndex) since redrawItems asked.
+      private var _chosenShown:Boolean = false;
+
+      // The list's chosen item on the card and its buttons, the paper doll's own choice dropped.
+      private function showChosen(item:ItemData) : void
+      {
+         this._chosenShown = true;
+         if(this.updateItemCard)
+         {
+            trace("clearSelectionByOnNewIndex");
+            (parent["player_profile"].profileItems as ILocalPaperDoll).clearSelection();
+            this.setPrimaryItem(item);
+         }
+         this.itemControlPanel.visible = true;
+      }
       
       protected function newItemOut(e:ListEvent) : void
       {
@@ -1964,18 +1979,9 @@ package survarium.controls
       
       override protected function onNewIndex(e:ListEvent) : void
       {
-         var paperDoll:ILocalPaperDoll;
-         this._chosenTold = true;
          if(e.index != -1)
          {
-            paperDoll = parent["player_profile"].profileItems;
-            trace("clearSelectionByOnNewIndex",e.type);
-            if(this.updateItemCard)
-            {
-               paperDoll.clearSelection();
-               this.setPrimaryItem(e.itemData as ItemData);
-            }
-            this.itemControlPanel.visible = true;
+            this.showChosen(e.itemData as ItemData);
             this.onFilterShowed();
             if((this.bundleList.visible) && (e.itemData) && this.bundleList.itemId != (e.itemData as ItemData).dictId)
             {
