@@ -30,6 +30,7 @@ mod comments;
 mod drop_cards;
 mod extras;
 pub mod history;
+mod item_names;
 mod items;
 mod level_stats;
 mod map_plays;
@@ -187,6 +188,8 @@ const MIGRATIONS: &[&str] = &[
     // Existing instances receive their own starting cursor, including items with a paid offer.
     "ALTER TABLE g26_items ADD COLUMN roll_seed INTEGER NOT NULL DEFAULT 0;
      UPDATE g26_items SET roll_seed = random() & 4294967295;",
+    // 30: the names an account gave its weapons (`item_names`).
+    item_names::MIGRATION,
 ];
 
 /// The child tables of an account, children of children first.
@@ -687,6 +690,7 @@ impl GameRepository for SqliteGameRepository {
                         presets: [const { None }; super::presets::PRESETS],
                         active_preset: super::presets::FIRST_PRESET,
                         face: Default::default(),
+                        item_names: Default::default(),
                     },
                 ))
             })?;
@@ -706,6 +710,7 @@ impl GameRepository for SqliteGameRepository {
             account.presets = presets::load(&transaction, account_id)?;
             account.active_preset = presets::load_active(&transaction, account_id)?;
             account.face = faces::load(&transaction, account_id, Faces::shared())?;
+            account.item_names = item_names::load(&transaction, account_id)?;
             {
                 let mut statement = transaction.prepare_cached(
                     "SELECT skill_id, points FROM g26_skills WHERE account_id = ?1 ORDER BY seq",
@@ -972,6 +977,7 @@ fn write_account(
     presets::save(transaction, account_id, &account.presets)?;
     presets::save_active(transaction, account_id, account.active_preset)?;
     faces::save(transaction, account_id, account.face)?;
+    item_names::save(transaction, account_id, &account.item_names, &account.inventory)?;
     for (seq, &(skill_id, points)) in account.skills.iter().enumerate() {
         transaction.execute(
             "INSERT INTO g26_skills (account_id, seq, skill_id, points)

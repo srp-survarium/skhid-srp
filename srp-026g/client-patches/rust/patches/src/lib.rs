@@ -282,6 +282,8 @@ pub mod weapon_hide;
 pub mod borderless;
 // patch 276: the lobby movie's srp_switch_form is srp's 46 0B, an item's form switched
 pub mod switch_form;
+// patch 312: the lobby movie's srp_rename_item is srp's 46 0C, a weapon named
+pub mod rename_item;
 pub mod item_roll;
 pub mod lobby_inventory;
 // patch 300: an armour piece put on in the lobby shows at once on the character already there

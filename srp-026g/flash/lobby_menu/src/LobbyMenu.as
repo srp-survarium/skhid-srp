@@ -128,6 +128,7 @@ package
    import survarium.interfaces.IPlayerProfile;
    import survarium.item.InventoryItem;
    import survarium.item.ItemFactory;
+   import survarium.item.ItemNames;
    import survarium.item.ModificationRolls;
    import survarium.item.RerollPreview;
    import survarium.item.PossibleModifiers;
@@ -1303,6 +1304,7 @@ package
             data[i].items = i == 0 ? this._profileItems.items : [];
          }
          playerInfo.profiles = data;
+         ItemNames.stampOwn(data);
          trace("showLocalPlayer",this._playerProfiles);
          playerInfo.nickname = PlayerInfo.nickname;
          this.show_player_info(playerInfo);
@@ -3497,6 +3499,8 @@ package
       
       public function fill_victory_screen_player(value:Object) : void
       {
+         // the names of its weapons, sent just before it (item-names.md)
+         ItemNames.stampViewed(value);
          if(this.takePlayerInfo(value))
          {
             return;

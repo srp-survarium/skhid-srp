@@ -633,6 +633,45 @@ fn an_action_mark_is_answered_with_one_row_at_its_start() {
     assert!(!(PVB_CHOOSE_BASE..=PVB_CHOOSE_LAST).contains(&ACTION_MARK_START));
 }
 
+/// Weapons' names (`item-names.md`): a header at its place, then a row a
+/// name whose place is the item's id, as the client reads them; a long list
+/// on pages; the places no other reserved request's.
+#[test]
+fn item_names_are_a_header_and_a_row_a_name() {
+    use super::super::item_names::*;
+    let mut client = Client::signed_in();
+    let pages = own_names(OwnNames::Answer, &[(5, "feather"), (9, "перо")]).unwrap();
+    assert_eq!(pages.len(), 1);
+    assert_eq!(
+        client.receive(&pages[0]).unwrap(),
+        Decoded::EloList(vec![
+            ("N1;1;0;1".into(), OWN_NAMES, 0, 0),
+            ("feather".into(), 5, 0, 0),
+            ("перо".into(), 9, 0, 0),
+        ])
+    );
+    let none = viewed_names(&[]).unwrap();
+    assert_eq!(
+        client.receive(&none[0]).unwrap(),
+        Decoded::EloList(vec![("N2;0;1".into(), VIEWED_NAMES, 0, 0)])
+    );
+    let long = "я".repeat(31);
+    let many: Vec<(u32, &str)> = (1..=300).map(|id| (id, long.as_str())).collect();
+    let pages = own_names(OwnNames::Reset, &many).unwrap();
+    assert_eq!(pages.len(), 2);
+    let Decoded::EloList(rows) = client.receive(&pages[1]).unwrap() else { panic!() };
+    assert_eq!(rows[0], ("N1;0;1;2".into(), OWN_NAMES, 0, 0));
+    assert_eq!(rows.len(), 1 + 300 - NAMES_A_PAGE);
+    assert_eq!(rows[1], (long.clone(), NAMES_A_PAGE as u32 + 1, 0, 0));
+    const {
+        assert!(OWN_NAMES > RESERVED_START);
+        assert!(VIEWED_NAMES < super::super::lobby_pick::LOBBY_PICK_BASE);
+        assert!(OWN_NAMES > super::super::presets::PRESETS_LAST);
+    };
+    assert!(super::super::presets::preset_request(OWN_NAMES).is_none());
+    assert!(super::super::rooms::room_request(VIEWED_NAMES, 1).is_none());
+}
+
 /// "Player vs Bots": the status (`B1` and a row a map, from 2 050 000 000)
 /// and a choice's answer (`B2`, at the start it was asked with), as the
 /// client reads them; every name within the 63 bytes, every start above

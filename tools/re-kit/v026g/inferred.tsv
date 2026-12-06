@@ -1610,6 +1610,7 @@ va	status	ref_021d	name
 0x0026f8c0	inferred-medium	0x0019d244	survarium::lobby_client::disconnect
 0x0026fab0	inferred-medium		survarium::lobby_client::sign_in_on_message_received
 0x0026fc60	inferred-medium		survarium::lobby_client::find_inventory_item
+0x0026fd00	inferred-medium		survarium::lobby_client::rename_profile [descriptive]
 0x0026fe20	inferred-medium	0x0019d532	survarium::lobby_client::query_info_from_server
 0x0026ff00	inferred-medium	0x0019d672	survarium::lobby_client::query_player_match_stats
 0x00270260	inferred-medium		survarium::lobby_client::process_own_account
@@ -4038,6 +4039,7 @@ va	status	ref_021d	name
 0x00288bc0	inferred-high		survarium::lobby_menu::buy_ok_clicked
 0x00288c80	inferred-high		survarium::lobby_menu::sell_ok_clicked
 0x002a6010	inferred-high		survarium::lobby_menu::profile_changed
+0x002a6060	inferred-medium		survarium::lobby_menu::profile_rename
 0x00392530	inferred-high		vostok::animation::mixing::n_ary_tree::find_object_holder [descriptive]
 0x0002a0d0	inferred-medium		vostok::render::environment::operator= [descriptive]
 0x001191a0	inferred-medium		vostok::intrusive_ptr<vostok::render::res_texture>::release [descriptive]

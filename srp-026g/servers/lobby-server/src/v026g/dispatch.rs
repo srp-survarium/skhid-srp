@@ -136,13 +136,26 @@ impl Core<'_> {
                 player_id,
                 match_id,
             } => {
-                let details = self
+                let report = self
                     .results
                     .find(match_id)
-                    .filter(|report| report.player(who.account_id).is_some())
-                    .and_then(|report| report.player_details(player_id));
+                    .filter(|report| report.player(who.account_id).is_some());
+                let details = report.and_then(|report| {
+                    let player = report.player_of_row(player_id)?;
+                    Some((report.player_details(player_id)?, player.account_id, player.body.clone()))
+                });
                 match details {
-                    Some(details) => self.send_made(addr, details),
+                    Some((details, account_id, body)) => {
+                        // The weapons' names of its kits of the match, as
+                        // its account has them now (`item_names`), first.
+                        let names = self
+                            .accounts
+                            .get(account_id)
+                            .map(|account| super::item_names::viewed(&body, &account.locked().item_names))
+                            .unwrap_or_default();
+                        self.send_viewed_names(who, &names);
+                        self.send_made(addr, details);
+                    }
                     // Not from an open results screen: the report of a
                     // screen a client may have open is kept
                     // (`Results`, `SHOWN_FOR_SECONDS`), and the client has
@@ -237,6 +250,7 @@ impl Core<'_> {
             // The item and its donor.
             M::Craft { a0, a1 } => self.craft(who, a0, a1),
             M::SwitchForm { item_id } => self.switch_form(who, item_id),
+            M::RenameItem { item_id, name } => self.rename_item(who, item_id, &name),
             // No client runs the tutorial (`session::v026g::tutorial`): its
             // steps are not answered.
             M::TutorialWeaponChosen | M::TutorialStep { .. } | M::SkipTutorial => {
@@ -619,6 +633,11 @@ impl Core<'_> {
         }
         if start == lobby::ACTION_MARK_START {
             self.send_made(who.addr, lobby::action_answer(lobby::ActionAnswer::Done));
+            return;
+        }
+        // The movie, started anew, asks for the weapons' names.
+        if start == lobby::item_names::OWN_NAMES {
+            self.sync_item_names(who, lobby::item_names::OwnNames::Reset);
             return;
         }
         if let Some(pick) = lobby::lobby_pick::LobbyPick::of_start(start) {

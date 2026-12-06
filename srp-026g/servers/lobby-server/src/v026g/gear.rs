@@ -71,7 +71,14 @@ impl Core<'_> {
             );
             return;
         };
-        let gear = wire::player_gear(&account.locked(), id);
+        let (names, gear) = {
+            let account = account.locked();
+            let body = wire::account_body(&account);
+            let names = super::item_names::viewed(&body, &account.item_names);
+            (names, wire::player_gear(&body, id))
+        };
+        // Its weapons' names first: the movie shows the `93` with them.
+        self.send_viewed_names(who, &names);
         self.send_made(who.addr, gear);
     }
 }

@@ -46,7 +46,9 @@ package survarium.controls
    import survarium.interfaces.ILocalPaperDoll;
    import survarium.interfaces.ILocalPlayerProfile;
    import survarium.interfaces.IPaperDollSlot;
+   import survarium.item.InventoryItem;
    import survarium.item.ItemFactory;
+   import survarium.item.ItemNames;
    import survarium.item.WeaponMovement;
    import survarium.item.ModificationRolls;
    import survarium.messages.MessageCraftItem;
@@ -246,6 +248,10 @@ package survarium.controls
       private static const MATCH_TYPO:int = 150;
       
       private static const MATCH_TYPO_EACH:int = 25;
+
+      // A word typed that is a whole word of the name, not its start only, over the start's match
+      // (item-names.md: "feather" before "featherweight"; less than the steps between the matches).
+      private static const MATCH_WHOLE:int = 25;
       
       // The search compares small letters without accents, and Cyrillic in Latin letters (so that
       // "ak" finds АК-74М and a Ukrainian name finds its Russian spelling); every other letter and
@@ -335,6 +341,8 @@ package survarium.controls
          super();
          me = this;
          addEventListener(Event.ADDED_TO_STAGE,this.listenSearchKey);
+         ItemNames.listener = this.applyNames;
+         itemsTileList.addEventListener(Events.ITEM_RENAME,this.onItemRename);
          itemsTileList.addEventListener(ListEvent.ITEM_ROLL_OVER,this.newItemOver);
          itemsTileList.addEventListener(ListEvent.ITEM_ROLL_OUT,this.newItemOut);
          itemsTileList.addEventListener(ListEvent.ITEM_CLICK,this.onItemPress);
@@ -832,6 +840,7 @@ package survarium.controls
          item_data.isStack = descrData.is_stack;
          item_data.oneHanded = !descrData.double_handed;
          item_data.name = descrData.name;
+         item_data.stockName = descrData.name;
          item_data.dictId = dictId;
          if(descrData.modifiers == undefined)
          {
@@ -1417,6 +1426,7 @@ package survarium.controls
                item.equipped = itemData.equipped;
             }
             item.upgrades = itemData.upgrades;
+            item.name = ownName(item);
             this._inventoryItems[i] = item;
             trace("ItemCreated::",item.itemId);
             if((this._cardItem))
@@ -1670,6 +1680,79 @@ package survarium.controls
          return null;
       }
       
+      // An owned item's name as shown: the account's own for a weapon it renamed, else the
+      // dictionary's (item-names.md).
+      private static function ownName(item:ItemData) : String
+      {
+         if(item.stockName == null)
+         {
+            return item.name;
+         }
+         var custom:String = item.isWeapon ? ItemNames.shown(item.itemId) : null;
+         return custom != null ? custom : item.stockName;
+      }
+
+      // ItemNames.listener: the items whose shown name changed take it, in the list, the kits and
+      // the search.
+      public function applyNames(ids:Array) : void
+      {
+         var renamed:Array = [];
+         for each(var id:int in ids)
+         {
+            var item:ItemData = this._inventoryItemsDict[id] as ItemData;
+            if(item != null && item.name != ownName(item))
+            {
+               item.name = ownName(item);
+               renamed.push(id);
+            }
+         }
+         if(renamed.length == 0)
+         {
+            return;
+         }
+         if(mainTabBar.selectedIndex == InventoryTab.INVENTORY && (this._search != null || this._filterItems != null || this._filterDictId != -1))
+         {
+            this.ApplyInventoryFilter(optionControl.getSelectedIndexes(),inventoryTabPage.selectedIndex,sellersTabPage.dataProvider[sellersTabPage.selectedIndex].faction_id,optionControl.getFilterOptions());
+         }
+         else
+         {
+            itemsTileList.invalidate(InvalidationType.ALL);
+         }
+         var pp:ILocalPlayerProfile = parent == null ? null : parent["player_profile"] as ILocalPlayerProfile;
+         for each(id in renamed)
+         {
+            if(pp != null)
+            {
+               pp.refillItem(id);
+            }
+         }
+      }
+
+      // A tile's rename icon (InventoryItem): the profiles' rename window for the weapon, its name
+      // shown at Accept (ItemNames.rename). Empty is the stock name again, once it has one of its own.
+      private function onItemRename(e:Event) : void
+      {
+         var item:ItemData = e.target is InventoryItem ? (e.target as InventoryItem).data as ItemData : null;
+         if(item == null || !item.isWeapon || item.itemId == 0)
+         {
+            return;
+         }
+         var id:int = item.itemId;
+         var custom:String = ItemNames.shown(id);
+         Message.showMessage("rename",{
+            windowLabel:LocalizationData.getName("change"),
+            acceptLabel:LocalizationData.getName("ok"),
+            cancelLabel:LocalizationData.getName("cancel"),
+            defaultText:item.stockName,
+            currentName:custom == null ? "" : custom,
+            allowEmpty:custom != null,
+            accept:function(text:String):void
+            {
+               ItemNames.rename(id,text);
+            }
+         });
+      }
+
       public function getInventoryItem(itemId:uint) : ItemData
       {
          if(this._inventoryItemsDict[itemId] == null)
@@ -2949,7 +3032,14 @@ package survarium.controls
          {
             return 0;
          }
-         var best:int = this.nameScore(item.name == null ? "" : String(item.name));
+         // a renamed weapon by its stock name and its own together, every word in either, any order
+         // ("pkp feather"; item-names.md): the name players give several weapons is a tag
+         var name:String = item.name == null ? "" : String(item.name);
+         if(item.stockName != null && item.stockName != item.name)
+         {
+            name = item.stockName + " " + name;
+         }
+         var best:int = this.nameScore(name);
          var loose:Boolean = _searchLoose;
          // a scope, muzzle device or grip is found by the name of a gun it fits too (the owner,
          // 2026-11-22: "vikhr ... I should see all attachments that fit that weapon")
@@ -3463,20 +3553,20 @@ package survarium.controls
       private static function wordScore(word:String, letters:String, starts:Array) : int
       {
          var at:int = letters.indexOf(word);
-         if(at == 0)
+         if(at != -1)
          {
-            return MATCH_START;
-         }
-         if(at > 0)
-         {
+            // the best of its places: a word's start (the name's own the best), a whole word more
+            var best:int = MATCH_PART;
             for(; at != -1; at = letters.indexOf(word,at + 1))
             {
                if(starts.indexOf(at) != -1)
                {
-                  return MATCH_WORD;
+                  var end:int = at + word.length;
+                  var whole:Boolean = end == letters.length || starts.indexOf(end) != -1;
+                  best = Math.max(best,(at == 0 ? MATCH_START : MATCH_WORD) + (whole ? MATCH_WHOLE : 0));
                }
             }
-            return MATCH_PART;
+            return best;
          }
          if(word.length >= SEARCH_SPREAD)
          {

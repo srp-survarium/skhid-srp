@@ -440,6 +440,14 @@ pub mod request {
         (0x46, body)
     }
 
+    /// `46 0C`: name a weapon (client patch `rename_item`).
+    pub fn rename_item(item_id: u32, name: &str) -> (u8, Vec<u8>) {
+        let mut body = vec![0x0C];
+        body.extend(item_id.to_le_bytes());
+        string(&mut body, name);
+        (0x46, body)
+    }
+
     pub fn buy(dict_id: u16, count: u32, faction: u8, slot: u8, kit_id: u32) -> (u8, Vec<u8>) {
         let mut body = vec![0];
         body.extend(dict_id.to_le_bytes());
