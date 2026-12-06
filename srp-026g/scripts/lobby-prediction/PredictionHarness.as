@@ -83,6 +83,9 @@ package
 
       private var calls:Array = [];
 
+      // Every srp_shown_kit call: the kit the exe's lobby character is told.
+      private var views:Array = [];
+
       private var unlocked:Array = [];
 
       private var money:Array = [];
@@ -179,7 +182,8 @@ package
             };
             Profile.exe = function(... call):*
             {
-               calls.push(call);
+               // the kit told to the exe's lobby character (patch 300) is no request: kept apart
+               (call[0] == "srp_shown_kit" ? views : calls).push(call);
                return true;
             };
             profile.unlockElement = function(element:uint):void
@@ -261,6 +265,23 @@ package
          }
          shown.sort();
          return shown.join(",");
+      }
+
+      // The kit the exe's lobby character was told last, as `worn` writes one.
+      private function told() : String
+      {
+         if(views.length == 0)
+         {
+            return "none";
+         }
+         var call:Array = views[views.length - 1] as Array;
+         var shown:Array = [];
+         for(var i:int = 2; i + 1 < call.length; i += 2)
+         {
+            shown.push(int(call[i + 1]) + "@" + int(call[i]));
+         }
+         shown.sort();
+         return (uint(call[1]) == KIT && call.length % 2 == 0 ? "" : "?") + shown.join(",");
       }
 
       private function pairs(list:Array) : String
@@ -360,6 +381,7 @@ package
          var server:Array = [[RIFLE_ID,W1],[HELMET_ID,HEAD]];
          profile.fillProfileItems(kit(server));
          require(worn() == pairs(server),"the server's kit shown (" + worn() + ")");
+         require(told() == pairs(server),"the exe's character is told the server's kit (" + told() + ")");
          require(equipped(HELMET_ID) && !equipped(PISTOL_ID),"the inventory marks what is worn");
 
          // A take-off: sent as given, shown at once.
@@ -368,6 +390,7 @@ package
          require(syncIcon.visible && !syncIcon.getBounds(syncIcon.parent).isEmpty() && syncIcon.tipData.name == "Unconfirmed changes","the take-off shows the sync clock");
          require(sent.length == 1 && sent[0] == takeOff,"the take-off is sent to the exe as given");
          require(worn() == pairs([[RIFLE_ID,W1]]),"the take-off shown at once (" + worn() + ")");
+         require(told() == pairs([[RIFLE_ID,W1]]),"the exe's character is told the guess at once (" + told() + ")");
          require(!equipped(HELMET_ID),"the helmet is no longer marked worn");
          require(unlocked.join() == String(Lobby.PAPERDOLL_ELEMNENT_ID),"the guessed move's panel unlocked (" + unlocked.join() + ")");
          require(lastCall() == "request_players_range," + MARK + ",1","the mark after the move (" + lastCall() + ")");
@@ -471,6 +494,7 @@ package
          require(sent.length == count,"a move of an item bought by guess is held");
          require(calls.length == 0,"a held move sends no mark");
          require(worn() == pairs([[RIFLE_ID,W1],[helmet,HEAD]]),"the held move shown at once (" + worn() + ")");
+         require(told() == pairs([[RIFLE_ID,W1],[0,HEAD]]),"the exe's character is told an item bought by guess as 0, never its guessed id (" + told() + ")");
          inv = inv.concat([owned(22,HELMET,9002)]);
          profile.fillInventory(inv);
          profile.fillMoney(800);
@@ -478,6 +502,7 @@ package
          require(sent.length == count + 1 && uint(sent[sent.length - 1][0].id) == 22,"the held move sent at the buy's answer, with the server's id");
          require(lastCall() == MARK_CALL,"its mark after it (" + lastCall() + ")");
          require(worn() == pairs([[RIFLE_ID,W1],[22,HEAD]]),"the helmet shown by the server's id (" + worn() + ")");
+         require(told() == pairs([[RIFLE_ID,W1],[22,HEAD]]),"and told to the exe's character by it (" + told() + ")");
          profile.fillProfileItems(kit([[RIFLE_ID,W1],[22,HEAD]]));
          answer("K1;1");
          require(worn() == pairs([[RIFLE_ID,W1],[22,HEAD]]),"the move's answer: the same (" + worn() + ")");

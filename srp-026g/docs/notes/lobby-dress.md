@@ -115,6 +115,8 @@ player is on it.**
 
 `ExternalInterface.call("srp_shown_kit", kit id, slot, item id, slot, item id, ...)`: the kit's id
 (`profileId`), then a slot (0..22) and the item's id for every item the kit shown wears; uints.
+An item bought by guess is told as id 0 (a guessed id never leaves the movie,
+`lobby-prediction.md`): the character keeps its target until that item's answer.
 The exe takes it at `lobby.callback` (order 4) and answers handled. A call it cannot read (no kit
 of that id, an odd count, a slot that is none) changes nothing and is logged. The exe keeps what
 it was last told; the movie may tell it the same kit again.

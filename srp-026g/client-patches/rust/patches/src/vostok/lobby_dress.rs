@@ -93,8 +93,8 @@ pub struct Viewed {
 }
 
 /// `srp_shown_kit(kit id, slot, item id, slot, item id, ...)`: the kit the paper doll shows, as
-/// the movie's queue has it. None: not such a call (no kit of that id, an odd count, a slot that
-/// is none).
+/// the movie's queue has it; an item id of 0 is an item the movie bought by guess, which has no
+/// id yet. None: not such a call (no kit of that id, an odd count, a slot that is none).
 pub fn viewed(call: &LobbyCall<'_>, face: u8) -> Option<Viewed> {
     let count = call.argument_count();
     if count % 2 != 1 {
@@ -124,7 +124,8 @@ pub fn viewed(call: &LobbyCall<'_>, face: u8) -> Option<Viewed> {
     Some(Viewed { view, target })
 }
 
-/// `view` with each item as the account has it now.
+/// `view` with each item as the account has it now (None: an item without a record, or without
+/// an id yet).
 ///
 /// # Safety
 /// `menu` is the live lobby menu, on its thread.
@@ -134,6 +135,9 @@ unsafe fn resolved(menu: raw::LobbyMenu, view: &ViewKit, face: u8) -> Option<Tar
     let mut worn = [None; DRAWN.len()];
     for (place, id) in worn.iter_mut().zip(view.ids) {
         if let Some(id) = id {
+            if id == 0 {
+                return None;
+            }
             // SAFETY: the account's profile and inventory, live on the lobby's thread.
             let record = unsafe { record_of(account, id) }?;
             // SAFETY: a record of the account's.
@@ -143,21 +147,22 @@ unsafe fn resolved(menu: raw::LobbyMenu, view: &ViewKit, face: u8) -> Option<Tar
     Some(Target { kit: view.kit, face, worn })
 }
 
-/// The account's record of item `id`: the profile's own (a worn item's), else the inventory's.
+/// The account's record of item `id`: the inventory's (the profile's worn items are copies of
+/// those, copy_account_items 0x270320), else the profile's own.
 ///
 /// # Safety
 /// `account` is the lobby menu's account profile, on its thread.
 unsafe fn record_of(account: raw::PlayerProfile, id: u32) -> Option<raw::ItemRecord> {
-    // SAFETY: the caller's profile: its items below its count, and the inventory after it.
+    // SAFETY: the caller's profile: the inventory after it, and its items below its count.
     unsafe {
-        let count = usize::from(*account.item_count()).min(ITEMS);
-        if let Some(held) = (0..count).map(|i| account.items().at(i)).find(|r| *r.id() == id) {
-            return Some(held);
-        }
         let inventory = account.inventory();
-        let begin = inventory.begin()?;
-        let records = inventory.end()?.index_from(begin)?;
-        (0..records).map(|i| begin.at(i)).find(|r| *r.id() == id)
+        if let (Some(begin), Some(end)) = (inventory.begin(), inventory.end())
+            && let Some(owned) = (0..end.index_from(begin)?).map(|i| begin.at(i)).find(|r| *r.id() == id)
+        {
+            return Some(owned);
+        }
+        let count = usize::from(*account.item_count()).min(ITEMS);
+        (0..count).map(|i| account.items().at(i)).find(|r| *r.id() == id)
     }
 }
 

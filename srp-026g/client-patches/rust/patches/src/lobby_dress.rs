@@ -302,6 +302,19 @@ fn take(thread: &Thread, event: Event) -> Option<Action> {
     action
 }
 
+/// `event` (a kit shown or sent) taken: the timing says when what the character is to draw
+/// changed by it, and how (`what`).
+fn retarget(thread: &Thread, event: Event, what: &str) {
+    let asked = |stage: Stage| stage.target.map(|target| drawn(&target));
+    let before = asked(STAGE.get(thread));
+    take(thread, event);
+    let after = asked(STAGE.get(thread));
+    if before != after {
+        let hands = before.map(|drawn| drawn.hands) != after.map(|drawn| drawn.hands);
+        timing(thread, |t| t.said2(what, if hands { ": other hands asked for" } else { ": another look asked for" }));
+    }
+}
+
 /// The lobby movie's method: the kit its paper doll shows.
 const METHOD: &[u8] = b"srp_shown_kit";
 
@@ -314,9 +327,7 @@ pub fn on_shown_kit(ctx: &mut Context<'_>) -> Flow<LobbyDressOnShownKitExit> {
         }
         let thread = call.thread();
         match engine::viewed(&call, faces::own_face(thread)) {
-            Some(viewed) => {
-                take(thread, Event::View { view: viewed.view, target: viewed.target });
-            }
+            Some(viewed) => retarget(thread, Event::View { view: viewed.view, target: viewed.target }, "the movie's kit"),
             None => log::refusal(thread, &[Piece::Text("lobby dress: srp_shown_kit not read (its kit or a slot)")]),
         }
     }
@@ -340,7 +351,7 @@ pub fn on_setup(ctx: &mut Context<'_>) -> Flow<LobbyDressOnSetupExit> {
             Flow::Continue
         }
         Some(Setup::Server { server, view, first }) => {
-            take(thread, Event::Server { server, view });
+            retarget(thread, Event::Server { server, view }, "the server's kit");
             if first { Flow::Continue } else { Flow::Exit(LobbyDressOnSetupExit::Skipped) }
         }
     }
@@ -572,7 +583,11 @@ impl Timing {
     }
 
     fn said(&mut self, what: &str) {
-        line(&[Piece::Text("lobby timing: "), Piece::Text(what)]);
+        self.said2(what, "");
+    }
+
+    fn said2(&mut self, what: &str, how: &str) {
+        line(&[Piece::Text("lobby timing: "), Piece::Text(what), Piece::Text(how)]);
     }
 
     fn asked(&mut self, thread: &Thread, what: &str) {

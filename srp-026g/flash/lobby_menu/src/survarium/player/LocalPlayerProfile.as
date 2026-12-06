@@ -1141,15 +1141,17 @@ package survarium.player
          this._playerInventory.invalidateList();
       }
       
-      // The kit shown, for the exe's lobby character (patch 300, lobby-view.md): the kit's id,
+      // The kit shown, for the exe's lobby character (patch 300, lobby-dress.md): the kit's id,
       // then a slot and its item's id for every item worn. The character draws this kit and no
-      // other: the server's with every guess laid over it, as the paper doll shows it.
+      // other: the server's with every guess laid over it, as the paper doll shows it. An item
+      // bought by guess has no id for the exe yet (a guessed id never leaves the movie): 0, and
+      // the character waits for its answer.
       private function tellCharacter(kit:Object) : void
       {
          var call:Array = ["srp_shown_kit",uint(kit.profileId)];
          for each(var item:Object in kit.items)
          {
-            call.push(uint(item.slotId),uint(item.itemId));
+            call.push(uint(item.slotId),Guesses.guessedId(uint(item.itemId)) ? 0 : uint(item.itemId));
          }
          exe.apply(null,call);
       }
