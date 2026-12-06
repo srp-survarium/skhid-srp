@@ -104,7 +104,7 @@ generic ones are shown)".
 - **Which paints.** Every 0.69d0 paint of a gun 0.26g has whose look is its own (86, 3260-3345):
   the six of the golden copies retired on 2026-12-04, whose bodies the pack `weapon-modules` had
   already (AK-74N '82, MP-27M "Spring", Kiparis "Flecktarn", Uzi "Hurricane", Vityaz "Winter", VSS
-  "Forest"), and 80 more since weapon-modules@22. Not: a paint that is the gun's own model (ten), a
+  "Forest"), and 80 more since weapon-modules@23. Not: a paint that is the gun's own model (ten), a
   gun 0.26g has not (the ASVK's, the Barrett's), a paint a live item draws already.
 - **Their bodies.** `scripts/weapon-own-camo/sidecar.py` writes `paints-069d.json`, the sidecar's
   guns of the paints that are no live gun's body: each on the rig of the gun its weapon is (its
