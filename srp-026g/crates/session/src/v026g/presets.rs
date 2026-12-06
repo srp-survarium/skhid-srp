@@ -216,6 +216,8 @@ fn put_on(
     let dictionary = Dictionary::shared();
     let mut changed = account.clone();
     changed.active_preset = number;
+    // The kits give another build's skills: each gets a new revision, as after a change of skills.
+    let new_build = changed.active_build() != account.active_build();
     let mut empty = 0;
     for (kit_index, saved) in preset.kits.iter().enumerate().take(changed.kits.len()) {
         let mut moves = Vec::new();
@@ -255,7 +257,7 @@ fn put_on(
         let new_name = changed.kits[kit_index].name != *name;
         changed.kits[kit_index].name.clone_from(name);
         changed.kits[kit_index].quick_order = preset.quick_orders[kit_index];
-        if new_perks || new_name {
+        if new_perks || new_name || new_build {
             let kit = &mut changed.kits[kit_index];
             kit.revision = kit.revision.wrapping_add(1);
         }
