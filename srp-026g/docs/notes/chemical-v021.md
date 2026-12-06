@@ -136,3 +136,54 @@ Fort's and Mamayev's rain loaded headless with no debug break):
   adaptation: with 20 s to settle on both sides the views stay 13.3, 7.2 and 12.8 apart.
 - `radial_smoke` plays no frame sequence (see the importer rules): the one open content
   difference; no 0.26 material draws its switches with the sequence on.
+
+## The anomaly's liquid pales with distance in rain (2026-12-06)
+
+The owner, 2026-12-06, in rain (`v021d_level_04/rain_ah`, eye -6.08 3.49 18.39, looking along +x):
+"blue anomalous goo at a distance starts to look white". The heap 5 m away is teal, the one by the
+two round tanks 30 to 35 m away almost white. **0.21d draws the same picture**, and so does native
+0.26g on its own Chemical Plant; nothing of the port is changed.
+
+- **The same view in three builds** (0.21d shot with the kept rig at that eye and direction; the
+  port headless on released revision 86 at the owner's settings; native 0.26g's rain project at the
+  same place). The far heap, the near heap and the sky above the tanks, sRGB:
+
+  | Build | far heap | near heap | sky |
+  | --- | --- | --- | --- |
+  | 0.21d | 112 128 136 | 32 52 50 | 176 180 187 |
+  | the port | 101 116 123 | 38 48 37 | 160 164 171 |
+  | native 0.26g | 86 115 122 | 22 45 49 | 172 189 199 |
+
+  The far heap is 0.63 to 0.73 of its sky in 0.21d and in the port alike. Native 0.26g's heap pales
+  as much but towards blue (its fog colour is a blue table, 0.21's rain fog a neutral grey 0.867):
+  why it reads as white on the 0.21 map only.
+- **What it is.** The liquid is `anomaly/new_material` (`moss.model`, `moss3.model`: Chemical Plant
+  only), value for value the same material in 0.21d, 0.26g and the port, its texture the same image
+  with the same mips. It is a see-through surface drawn in three passes: the glow
+  (`forward_base.ps`, the texture times 0.2, alpha-blended), then the probe light
+  (`forward_probe_lighting.ps`) and each light's own (`forward_lighting.ps`) added over it. Every
+  one of those programs ends with the fog: the colour mixed towards the fog colour by the fog
+  amount, the alpha times what is left. So the fog colour is laid on three times, over a surface
+  that is dark by itself. 0.21d's own three programs end the same way, and 0.26g's; the forward
+  fog pack keeps that tail and takes only 0.21d's colour and amount.
+- **Why rain.** Rain's fog is the nearest and its sun the weakest: fog amount at 35 m 6.4 %
+  (13 % at 60 m; `rayleigh_fog_far_distance` 200) against 1.7 % by day (521) and 2.2 % in the
+  evening (425), with a sun of 0.16 against 3 and 1.12. By day and in the evening the same three
+  layers are there and do not show.
+- **What it is not** (each a one-file overlay on the live files, the same two cameras):
+  - a LOD: both heaps are LOD0 (distance switching at 100 and 70 m), and LOD1 names the same
+    material;
+  - the texture: 0.21d's file, the same picture and alpha as 0.26g's in every mip;
+  - the glow: with `constant_emissive_multiplier` 0 the near heap loses its green (41 -> 29) and
+    the far one stays (108 -> 102);
+  - a highlight: with `constant_specular_color` 0 the far heap is 89 103 106 for 92 108 115;
+  - the quality settings: the owner's and the rig's give the same heap;
+  - a program left with 0.26g's fog: with rain's fog colour made 11 times stronger in red in the
+    base programs, green in the probe programs and blue in the light programs, the far heap rises
+    by 70, 62 and 63: all three passes run 0.21's block and add about a third each.
+- **Leaving 0.21d's picture** would be the owner's choice, not a port fix: the passes that only add
+  light could add no fog colour (the fog would still dim them). Tried as overlays of rain's branch:
+  without the light programs' fog colour the far heap is 82 100 108, without the glow's as well
+  64 85 93. The first is a rule for every see-through lit mesh of the 0.21 maps (glass, cobwebs);
+  the glow's base programs also draw alpha-blended glass and particles, whose fog colour belongs
+  to them, so the second needs a way to tell an added pass from a blended one first.
