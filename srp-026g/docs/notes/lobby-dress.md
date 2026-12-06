@@ -114,6 +114,43 @@ player is on it.**
 - A skin is made from a profile of ours alone, alive until its query's end, never a copy of the
   character's.
 
+## In a game (headless, 2026-12-06)
+
+One game on a headless display (Xorg dummy, 1920x1080) with its own local server, an account
+that owns every armour piece, real pointer input into the lobby movie (drags and double clicks on
+the inventory's tiles). The machine was shared with other games and builds: about 20 frames a
+second (a frame is about 50 ms), so times here are long; what matters is what is done at each
+change. Times are `SKHID_LOBBY_TIMING`'s.
+
+| the change | what the character did | click to shown |
+|---|---|---|
+| a torso, legs or a helmet never worn in that combination (12 changes; a torso with another ammunition bag and one pocket fewer among them) | its skin alone asked for at the next frame (35..52 ms), put on the player shown; no player made, the idle not touched | 978..2513 ms, median 1570 |
+| back to a look worn before (3) | the kept skin put on at the next frame | 37 ms each |
+| three torsos one after another, the last a look never made | the first's skin kept and never shown, the second's too, the third shown | 3515 ms after the third click (two cooks ended before it) |
+| a drink dragged onto a pocket (2), a pistol put behind the first weapon | nothing asked for, nothing moved, at the click and at the server's answer | - |
+| another first weapon | one player asked for at the next frame, the players swapped once; nothing made again at the answer | 1205 ms |
+| the attachments window opened and closed (twice) | no player made (the shown copy took the window's kit) | - |
+| a helmet into the empty slot, a pocket change, the attachments window, then the link lost | the lobby menu unloaded (the game back at its sign-in screen), no crash | - |
+
+Where a first visit's time goes (the same twelve): the skin's cook reaches the combined model's
+end (`skin made`) 291..964 ms after it was asked for, most of it the new piece's textures; the
+skin query then ends 527..1495 ms later (`the skin given to its query`), and the lobby has its
+callback 1..11 ms after that and puts the skin on at its next frame. So the wait `lobby-view.md`
+asks about (its measurement 2, 359 ms in the owner's run) is not the lobby's dispatch: it lies
+between skeleton_combined_model_cook's finish (0x128FD6) and profile_skin_visual_cook's handler
+of it (0x205810), on the resources' side. Setting the cooker thread's event at the combined
+model's end (as on_query_finished 0xF8941 does for a query that thread asked for) changed
+nothing (five changes: 527..690 ms still). What runs between the two is not identified.
+
+Before (the commit before this one, #3289's patch 300, the same bench under a heavier load):
+the torso with another ammunition bag was "not the lobby's own character" at the click; a whole
+player was made and the players swapped 2126 ms after the click, the idle starting over (the
+next torso: 1553 ms, swapped again).
+
+Not run: entering a match (Player vs Bots is off in the lobby movie, and a room needs a second
+game; the lobby menu's unload was reached by a lost link instead), the lobby entered again after
+a match, a kit switch, a face change, a refusal.
+
 ## Not built
 
 - **The idle's time over a weapon change.** A whole new player starts its idle from nothing, as
