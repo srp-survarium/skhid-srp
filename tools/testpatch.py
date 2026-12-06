@@ -16,6 +16,11 @@ files that differ from what the setup's game mounts, in about a minute (a conten
                               each item can roll) made of the setup's game with the other inputs
               <file>=<path>   a file at <path> of resources.db, as it is; a .swf at flash_movies/
                               gives only its code, as a tree does
+              <texts folder>  srp-026g/client-patches/localization: the dictionaries built from its
+                              TSVs over the setup's (the localization edit, content_edit.py, with
+                              the gameplay configs whose numbers the texts take). A movie tree
+                              brings it along: a movie's texts are there, and new texts over old
+                              dictionaries show as "#st_srp_..." in the game
   --name    the patch's folder: <setup>/content-<name>-<n> (default: the first input's name)
   --exe     patch_026g.py of this tree into <setup>/game/binaries/x86/survarium_skhid.<name>.exe
             (seconds; never over one that runs), at --revision <n>, else the setup's
@@ -253,6 +258,11 @@ def gather(inputs, setup, bin, work):
     files, from_packs = {}, {}
     # the movie trees last: their derived tables are made of the game with the other inputs over it
     inputs = sorted(inputs, key=lambda given: '=' not in given and (Path(given) / 'movie.json').is_file())
+    # the texts: given, or brought along by a movie tree (built once, before the movies)
+    texts = [given for given in inputs if '=' not in given and Path(given).resolve() == TEXTS.resolve()]
+    inputs = [given for given in inputs if given not in texts]
+    if texts or any('=' not in given and (Path(given) / 'movie.json').is_file() for given in inputs):
+        files.update(dictionaries(setup, bin, work))
     for i, given in enumerate(inputs):
         if '=' in given:
             source, path = given.split('=', 1)
@@ -295,6 +305,26 @@ def gather(inputs, setup, bin, work):
         else:
             raise Refused(f'{given}: neither a pack folder (pack.json), a movie tree (movie.json) nor <file>=<path>')
     return files, from_packs
+
+
+TEXTS = ROOT / 'srp-026g' / 'client-patches' / 'localization'
+
+
+def dictionaries(setup, bin, work):
+    """{path: file} of the dictionaries this tree's texts (TEXTS) make over the setup's: the
+    localization edit (content_edit.py) over the setup's localization/ files and the gameplay configs
+    whose numbers fill the texts (what build-content gives it, build_content.edit_paths)."""
+    import build_content
+    edit = {'localization': str(TEXTS)}
+    known = [line.split('\t')[0] for line in run([bin, 'files', *setup.layers]).splitlines() if line]
+    read = sorted(build_content.edit_paths(edit, known))
+    (work / 'texts-paths.txt').write_text(''.join(f'{p}\n' for p in read))
+    live, out = work / 'texts-live', work / 'texts-out'
+    run([bin, 'get', *setup.layers, '--out', live, '--paths', work / 'texts-paths.txt'])
+    (work / 'texts-edit.json').write_text(json.dumps(edit))
+    run([sys.executable, '-I', ROOT / 'srp-026g' / 'scripts' / 'content-edit' / 'content_edit.py',
+         work / 'texts-edit.json', live, out])
+    return {p.relative_to(out).as_posix(): p for p in sorted((out / 'localization').rglob('*')) if p.is_file()}
 
 
 def main_checkout():
