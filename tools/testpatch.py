@@ -259,9 +259,8 @@ def gather(inputs, setup, bin, work):
     # the movie trees last: their derived tables are made of the game with the other inputs over it
     inputs = sorted(inputs, key=lambda given: '=' not in given and (Path(given) / 'movie.json').is_file())
     # the texts: given, or brought along by a movie tree (built once, before the movies)
-    texts = [given for given in inputs if '=' not in given and Path(given).resolve() == TEXTS.resolve()]
-    inputs = [given for given in inputs if given not in texts]
-    if texts or any('=' not in given and (Path(given) / 'movie.json').is_file() for given in inputs):
+    texts, inputs = with_texts(inputs)
+    if texts:
         files.update(dictionaries(setup, bin, work))
     for i, given in enumerate(inputs):
         if '=' in given:
@@ -308,6 +307,15 @@ def gather(inputs, setup, bin, work):
 
 
 TEXTS = ROOT / 'srp-026g' / 'client-patches' / 'localization'
+
+
+def with_texts(inputs):
+    """Whether the dictionaries are built (the texts folder given, or a movie tree, whose texts are
+    there), and the other inputs."""
+    texts = lambda given: '=' not in given and Path(given).resolve() == TEXTS.resolve()
+    movie = lambda given: '=' not in given and (Path(given) / 'movie.json').is_file()
+    rest = [given for given in inputs if not texts(given)]
+    return len(rest) < len(inputs) or any(movie(given) for given in rest), rest
 
 
 def dictionaries(setup, bin, work):
