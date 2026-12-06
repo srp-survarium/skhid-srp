@@ -2327,7 +2327,6 @@ survarium::player_deserialize_frame	resolves	0x18	u8	base_player::deserialize's 
 vostok::animation::animation_node	weight_driver_method	0xC	u32	the method half of its weight driver (+8h its object): what the held object's vtable +8Ch gives for its role (the weapon's 0x2E4300: role 1 its core's user +278h->+4Ch and 0x2FBF90, 2 the gun and 0x2E3840, 3 the gun and 0x2E3900, 4 and up a part of its core, +278h + 18h x role, and 0x340BC0; index = role - 1)
 vostok::animation::animation_node	time_driver_method	0x14	u32	the method half of its time driver (+10h its object): what the held object's vtable +90h gives (the weapon's 0x2E4380: the gun and 0x2E39B0)
 survarium::item	animated	0xD	u8	not 0 while tick_animations sets its object transform in its user's tree each tick (cmp byte [edi+0Dh],0 at 0x2D9034, the write 0x2D904A)
-survarium::equip_moves_frame	account	0x18	ptr<survarium::player_profile>	relocate_item's copy of the lobby menu's account profile (+6A0h, 0x288DC1), at lobby_dress.asked
 survarium::equip_moves_frame	first	0x40	ptr<survarium::equip_move>	relocate_item's moves (16 bytes each), what move_item sends (0x28A25F, 0x28A26B)
 survarium::equip_moves_frame	end	0x44	ptr<survarium::equip_move>	past its last move (0x28A221)
 survarium::equip_move	item	0x0	u32	the item id (lobby_client 0x26E3A0 writes the move: id, dict id, source, target, count)

@@ -1,7 +1,9 @@
-# An armour change in the lobby (patch 300)
+# The lobby's character draws the kit shown (patch 300)
 
 The owner, 2026-12-05: switching one armour piece means "having to wait for ~200ms and a freeze",
-the idle animation starts over, and "I expect immediate results when I switch armor".
+the idle animation starts over, "I expect immediate results when I switch armor", and "an item
+that is not rendered anywhere (medkit, other items) shouldn't affect anything". The design is
+`lobby-view.md` (section 5, stage 1); this note says what is built.
 
 ## What the stock lobby does for one piece
 
@@ -10,7 +12,8 @@ Proven in the code (`client-patches/README.md`, patch 300; `client_patch.md` §3
 1. The movie's drop calls relocate_item (0x288D60), which sends `46 00` through move_item
    (0x2706F0). The lobby link sends only when it is ticked, every 500 ms
    (network_client::tick 0x27B3B9: `now >= [0x2260AE4] + 1F4h`): 0..500 ms, 250 on average.
-2. The server answers with the account (`87`); the lobby's refresh calls
+2. The server answers with the account (`87`); the lobby's refresh (on_profile_changed 0x222330,
+   its only caller for the lobby's own character, 0x222A42) calls
    lobby_character::setup_profile (0x284B10) with the account's kit.
 3. setup_profile asks for a whole new player (query class 54h, `default.player`): its config,
    its inventory, and its look, which 0.26g makes as **one combined skin** of every piece and the
@@ -27,117 +30,114 @@ on_player_ready.
 
 ## What patch 300 does
 
-- **At the click** (`lobby_dress.asked`, relocate_item before `46 00` leaves): moves that only put
-  on or take off armour (slots 0..6) of the kit shown are applied to a copy of the account's
-  profile (the server's rule: an item leaves every slot it was in; a take-off of an item not worn
-  there changes nothing), under a revision of ours (`3 << 30 | n`), before the request leaves:
-  the send tick and the round trip are off the path. Then, for a character that shows a player
-  and makes none, when the shown kit and the new one differ in armour only:
-  - **a look worn lately** (one of the last four the character took off, their combined skins
-    kept referenced, keyed by the armour they show): its skin goes on the shown player at once,
-    in the click's own frame;
-  - **any other look**: the copy goes into the character's next copy and only its combined skin
-    is asked for (class 55h, `combined_skin`, the player cook's own first request, whose result is
-    the player's model, 0x202E0C..0x202E65; its user data, vtable 0x9FD7F4, the profile, the kit
-    and the part records' byte). The old look stays drawn; at the query's end (dispatch_callbacks,
-    the lobby's thread) the skin goes on the shown player. The character's query field holds the
-    query meanwhile, so setup_profile waits for it as for a player.
-  Otherwise setup_profile gets the copy and makes a whole player, as the game does.
-- **The answer** (`lobby_dress.compare`, setup_profile before its early return): the account's
-  kit, its items (id, dict id, upgrades) those of the character's copy made from our revision,
-  gives that copy its revision. setup_profile's early return (no player being made) or patch
-  48's `again` (one being made) then makes nothing again. A refused move comes back as the
-  account's own kit: rebuilt, as before.
-- **A whole player made** (`lobby_dress.replacing`, on_player_ready with a player shown): when the
-  kit made differs from the one shown in armour only (the same weapons, ammunition and pockets),
-  the shown player stays: it takes the new player's model and material, and the new player, never
-  inserted, goes with the query's result as a cancelled one does. The kept looks are let go then
-  (such a player may show what they do not know, a face).
-- **Putting a skin on** is the same in every way: the shown player's model leaves the scene
-  (remove_models_from_scene 0x1F24C0), its material comes off it (remove_model_material 0x25140),
-  the new model enters at the player's transform (scene_renderer::add_model 0x21CD0) and the
-  material is appended for both passes (0x24FE0), as player::add_model does. The player's
-  animation player, the idle's clip, time and blend, the held weapon and the place are never
-  touched.
-- **Its profile stays the one it was made from**: the player's inventory (+10Ch) was made with
-  it, and base_player::remove(1), on the game's next swap (0x284F46) or the lobby menu's unload
-  (0x21D119, going into a match), runs inventory::unload_to_profile (0x2FD2D0) over the two: it
-  reads the inventory's item of every armour piece the profile's kit wears (slots 0..6, no null
-  check). So the kept player is put on a profile of ours (made once from the game's allocator,
-  out of the character's three copies that setup_profile writes), a copy of the one it was made
-  from, and stays on it while it is kept again; only the shown copy moves on. Revision 85 put it
-  on the new copy: an armour piece put in an empty slot, then any change the game swaps for (a
-  weapon, a medkit, the attachments window) or a match, read [0+260h] (0x2FD926, 0x2FD6ED; two
-  crashes on 2026-12-05). The copy costs one operator= (about 6000 instructions) at a player's
-  first keep; nothing waits for it. The profile is never let go (0x4634 bytes for the game's
-  life): a player taken out may still be read until its last reference goes, at a time the game
-  decides, so a fixed lifetime is the one no reader can outlive. It is written again only for
-  the next player kept, when the one before it has been taken out (the game's swap, the lobby
-  menu's unload); sign-out and a lost link leave the lobby through that unload too.
-- The lobby menu's unload (`lobby_dress.unload` 0x21D106) lets the kept looks go (the match needs
-  the memory). A skin being made keeps the character's query (+D2C4h): its cook reads copy
-  shown+1, which a setup_profile with no query held would write. Its end clears the query; the
-  character let go (+D2C9h), it puts nothing on, as the game's own player query ends.
-- A skin not put on (none made, the player gone, no profile of ours) leaves setup_profile to make
-  the player the game's way: a setup_profile that came while it was made (waiting, +D2C8h) from
-  its own copy (shown+2), else the dressed copy (shown+1); nothing for a character let go.
-- Anything else (a weapon, a pocket, a kit switch, the workbench, a squad panel, a made player
-  let go) takes on_player_ready's own way.
+Its first form (revision 85, #3274, and the fix #3289) predicted the kit from relocate_item's
+moves. In the owner's test of 2026-12-05 31 of 69 changes fell off that path (`lobby-view.md`,
+"The owner's test"): a torso's request carries relocate_item's own pocket and ammunition moves,
+the plan was made on the server's last kit, and one look at a time was made, each shown in turn.
+That prediction is gone. Now:
 
-## Measured (headless bench, 2026-12-05)
+**One owner, one transition** (`lobby_dress.rs`: `Stage`, `step`; its tests are the rules below).
 
-A local game in a headless display (Xorg dummy, 1920x1080, about 14 frames a second on that
-display: frames of 60 to 90 ms), its own local server, the account `BonusTest`. A local driver
-(not in the patch) swaps one kit slot every 4 to 6 s between two items through move_item, as
-relocate_item sends it, and gives the click to patch 300 as relocate_item does. Times are
-`SKHID_LOBBY_TIMING`'s; armour = helmet, mask, torso, back, legs, gloves, boots, each changed four
-times (25 to 30 changes a run).
+- **The target** is the newest kit the character is asked to show:
+  - the kit the lobby movie shows, `srp_shown_kit(kit id, slot, item id, ...)`, sent by
+    `LocalPlayerProfile.showKit` whenever what the paper doll wears changes: the server's kit
+    with every guess still waiting laid over it (the movie's queue, `lobby-prediction.md`). Each
+    item's look is the account's own record's (dict id, upgrade records);
+  - the server's kit (setup_profile's), while the movie has shown nothing of that kit. With a
+    view of the same kit, the server's kit only brings the items' records up to date (a paint).
+  An item the account has no record of yet (bought by guess, its answer waiting) leaves the
+  target as it was.
+- **Of a kit only what is drawn counts**: the look (the armour, slots 0..6, and the account's
+  face) and the hands (slot 7's weapon, else slot 10's: base_player::initialize 0x2DADC6..), each
+  item by what makes it look as it does (dict id, upgrade records), not by its id. Ammunition,
+  pockets, artefacts, grenades and a second weapon behind the first are not in it, so a change
+  of them is no change.
+- **setup_profile for the account's kit makes no player** (`lobby_dress.setup` 0x284B28, before
+  the function writes anything): it becomes the target and returns.
+- **Each frame** (`lobby_dress.frame`, lobby_character::update's start, before the player's bones
+  are made), for the target:
+  - the same hands and the same look as shown: nothing;
+  - the same hands, another look, its skin kept: the shown player takes it now, and the skin it
+    wore is kept in its place;
+  - the same hands, another look, not kept: its **combined skin alone** is asked for (class 55h,
+    the player cook's own first request, whose result is the player's model, 0x202E0C..0x202E65),
+    one at a time. The old look stays drawn. When a skin ends it is kept (four looks), whatever is
+    asked by then;
+  - other hands, or no player: one whole player is asked for, the game's own setup_profile.
+- **Only the target is ever put on.** A skin that ends when another look is asked is kept and
+  not shown; a player made for hands that are no longer asked, or that the shown player already
+  has, goes with its query's result (`lobby_dress.ready`'s `dropped`) and the shown one stays.
+  There is no queue of looks.
+- **Putting a skin on**: the shown player's model leaves the scene (remove_models_from_scene
+  0x1F24C0), its material comes off it (remove_model_material 0x25140), the skin enters at the
+  player's transform (scene_renderer::add_model 0x21CD0) and the material is appended for both
+  passes (0x24FE0), as player::add_model does. The player, its animation player (the idle's clip,
+  time and blend), its weapon and its place are not touched; the bones the new model is drawn
+  with are the same frame's.
+- **An upgrade window** open on the character (its +D515h): setup_profile, the players and the
+  swap are the game's, as before. A window that asks for what the character shows has the shown
+  copy made its kit, so setup_profile's early return makes nothing. When it closes, the target
+  is shown again.
+- A cook that fails is tried once more for the same look, then left (the old look stays), with a
+  line in the patches' log.
 
-| | click to the new piece drawn, median (min..max) | longest frame from the click to 1 s after, median (max) |
-|---|---|---|
-| main (patch 300 off) | 1454 ms (1075..2161) | 123 ms (201) |
-| whole player made at the click, put on the shown player | 1129 ms (365..1858) | 127 ms |
-| its skin alone made at the click | 950 ms (588..1390) | 97 ms (134) |
-| a look worn lately (toggling helmet and torso) | 0 ms: the click's frame (27 of 30 changes) | 110 ms (160) |
-| a weapon (the game's own way, all builds) | 1055..1397 ms | 102..121 ms |
+## The crash of revision 85, and the rule that replaces its fix
 
-Where the stock wait goes (main, per change): the request waits for the lobby link's tick
-(click to the player asked: 50..510 ms, about 260); the player's cook: its config 15..25 ms, the
-kit items' configs about 50 ms, the skin made from about 70 ms, its part meshes read by about
-130 ms, its materials and textures loaded at 150..790 ms (the new piece's textures: the others are
-the shown skin's, still referenced), the whole player made at 840..1900 ms (the rest: the
-inventory's items and the player's other subresources). on_player_ready's own time is 0.1..0.2 ms:
-the swap itself is no freeze. With the skin alone, the skin is finished 300..1060 ms after the
-click (its textures) and shown about 300 ms later: the query's end passes through the resource
-queries' dispatch (several frames on this display).
+base_player::remove(1), on the game's swap (0x284F46) and the lobby menu's unload (0x21D119, going
+into a match), runs inventory::unload_to_profile (0x2FD2D0) over the player's profile (+6B8h) and
+its inventory (+10Ch): it reads the inventory's item of every armour piece the profile's kit wears
+(slots 0..6, no null check). Revision 85 put a kept player on a newer copy of the character's: an
+armour piece put in an empty slot, then any swap or a match, read [0+260h] (0x2FD926, 0x2FD6ED).
+#3289 pinned a kept player, at its first keep, on a profile of ours.
 
-What stays: a look not worn lately waits for its new piece's textures (and, the first time an
-item with a camouflage or decals is worn, its bakes; patch 121's cache keeps them after) and the
-dispatch. To make every change the click's frame: the combined skin draws its parts by tag
-(scene_renderer::set_model_visible 0x253E0 hides tags 0, 5, 6, 7 for first person,
-player::set_head_visibility 0x1F37A0), so the old piece can be hidden at once; a skin of the new
-piece alone, cooked ahead (when the inventory shows the item), skinned to the player's bones each
-frame (after mt_draw's bones, `player_draw.post_bones`), would show it in the next frame while the
-combined skin is made behind it. Not built.
+Now the rule is one, held in `vostok/lobby_dress.rs` alone: **no profile is written while a living
+player is on it.**
+
+- Every player made for the lobby's own character (the first, a weapon's, a window's) is put,
+  in on_player_ready before it is spawned, on a profile made for it: a copy of the character's
+  copy it was made from. Nothing writes that profile again. There is no moment before the pin
+  and no kind of player without it.
+- The patch holds one reference of each such player and looks each frame (and at the lobby's
+  unload): when its reference is the last, the player goes and its profile after it. A profile
+  is freed only then.
+- A look change touches the player's model alone.
+- The character's shown copy is what the game's own readers take for "the kit shown":
+  start_decal_edit (0x263747) and enter_decal_edit (0x265DE7) read its kit's slots, item ids and
+  part records (+4608h, a byte a slot, written by a cook with the skin variant's +0Dh), and
+  setup_profile's early return its kit id and revision. A skin put on writes it: the target's kit
+  and that skin's part records. It is written only while the shown player is not on it (a player
+  that could not get a profile of its own stays on it: then nothing is written and no skin goes
+  on).
+- A skin is made from a profile of ours alone, alive until its query's end, never a copy of the
+  character's.
+
+## The movie's call
+
+`ExternalInterface.call("srp_shown_kit", kit id, slot, item id, slot, item id, ...)`: the kit's id
+(`profileId`), then a slot (0..22) and the item's id for every item the kit shown wears; uints.
+The exe takes it at `lobby.callback` (order 4) and answers handled. A call it cannot read (no kit
+of that id, an odd count, a slot that is none) changes nothing and is logged. The exe keeps what
+it was last told; the movie may tell it the same kit again.
 
 ## Timing
 
 `SKHID_LOBBY_TIMING=on` (with patch 294's movie calls): `lobby timing:` lines in
-`srp_patches.log`: the click and what was done with it, the player's query, the cook's stages on
-the resource threads (the player's config, the kit items' configs, a skin made, its part meshes,
-its materials), the character shown (ms after the click, the cook, on_player_ready's own time, the
-model put on or the players swapped), the longest frame from the click to a second after, and any
-lobby frame of 50 ms or more.
+`srp_patches.log`: the click (relocate_item), a skin or a player asked for (ms after the click),
+the cook's stages on the resource threads, the skin's callback (ms after it was asked for), the
+skin put on or the players swapped (ms after the click), on_player_ready's own time, the longest
+frame from the click to a second after, and any lobby frame of 50 ms or more.
 
 ## Checks
 
-`check_lobby_dress_026g.py` (`lobby-dress`, Unicorn): the game's on_player_ready in the built exe
-and the original; an armour change in the middle of an idle clip keeps the shown player byte for
-byte but its model, material, profile and boots' materials (the clip, interval, time and weight
-the same), the scene calls (remove, add, material twice); a weapon change, a cancelled player and
-a squad panel the game's swap; the original's swap. The kept player's profile is its own, the kit it was made with, and
-the game's unload_to_profile, run for real, walks it with the inventory at the next swap and at
-the lobby's unload, in the two crashes' shapes (revision 85's code faults at 0x2FD926 and
-0x2FD6ED there). The skin path and the kept looks are measured
-in the game (above), not emulated. The pure rules (`planned`, `armour_only`, the
-character's states) are the crate's unit tests.
+- The crate's tests (`lobby_dress::tests`): the rules as sequences of events: what is not drawn
+  does nothing; a new look is a skin, kept and put on at a frame; only the newest target is put
+  on; the players are swapped only for other hands; a stale player is let go; the first player
+  and a window's are the game's; the view is the target while it is of the server's kit; a look
+  that fails twice is left.
+- `check_lobby_dress_026g.py` (`lobby-dress`, Unicorn): the game's own lobby callback,
+  setup_profile, on_player_ready, update's start and the lobby menu's unload run in the built exe
+  through those sequences; a skin put on keeps every byte of the shown player but its model (its
+  animation player and mixing tree in the middle of an idle clip); the scene calls; the player's
+  profile not written; the shown copy's kit and part records; and the game's unload_to_profile,
+  run for real over each player taken out, in the two crashes' shapes; a profile freed only
+  after its player.

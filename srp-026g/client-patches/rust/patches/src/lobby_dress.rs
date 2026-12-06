@@ -326,7 +326,8 @@ pub fn on_shown_kit(ctx: &mut Context<'_>) -> Flow<LobbyDressOnShownKitExit> {
 }
 
 /// setup_profile before it writes anything: the account's kit is the character's target and
-/// makes no player here; a window's kit and our own call go on.
+/// makes no player here, but the first (no player shown, none being made: the game's own call
+/// makes it, as early as it always did); a window's kit and our own call go on.
 pub fn on_setup(ctx: &mut Context<'_>) -> Flow<LobbyDressOnSetupExit> {
     let thread = ctx.thread();
     let view = STAGE.get(thread).view;
@@ -338,9 +339,9 @@ pub fn on_setup(ctx: &mut Context<'_>) -> Flow<LobbyDressOnSetupExit> {
             }
             Flow::Continue
         }
-        Some(Setup::Server { server, view }) => {
+        Some(Setup::Server { server, view, first }) => {
             take(thread, Event::Server { server, view });
-            Flow::Exit(LobbyDressOnSetupExit::Skipped)
+            if first { Flow::Continue } else { Flow::Exit(LobbyDressOnSetupExit::Skipped) }
         }
     }
 }

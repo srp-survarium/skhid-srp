@@ -326,7 +326,6 @@ class Lobby:
     def first(self, worn):
         """A lobby's first player of the account's kit `worn`, shown and in the middle of its idle."""
         self.server(worn)
-        self.frame()
         player, _ = self.made()
         self.idle(player)
         self.frame()
@@ -342,16 +341,14 @@ def scenario(data):
     cpu = lobby.cpu
     say = []
     kit = {0: HELMET_A, 7: GUN, 8: AMMO}
-    # the account's kit: no player by setup_profile itself; the frame asks for one
-    calls = lobby.server(kit)
-    say.append(("the account's kit makes no player by itself: setup_profile returns before it writes anything",
-                calls == [] and not lobby.queries and cpu.mem_read(CHAR + 0x18, 3 * PROFILE) == bytes(3 * PROFILE)))
-    lobby.frame()
-    say.append(("the frame asks for one player of it (class 54h, the game's setup_profile and callback)",
+    # the lobby's first player: the game's own setup_profile makes it
+    lobby.server(kit)
+    say.append(("the lobby's first player is asked for by setup_profile itself (class 54h, the game's callback)",
                 [(q["class"], q["entry"]) for q in lobby.queries] == [(0x54, READY)]
                 and lobby.worn(lobby.queries[0]["profile"]) == kit))
     lobby.frame()
-    say.append(("and for no second one while it is made", len(lobby.queries) == 1))
+    lobby.server(kit)
+    say.append(("and no second one while it is made", len(lobby.queries) == 1))
     first, calls = lobby.made()
     say.append(("the first player is spawned and inserted, on a profile of its own, the kit it was made with",
                 lobby.shown() == first and names(calls)[:1] == ["spawn"] and "insert" in names(calls)
@@ -362,9 +359,13 @@ def scenario(data):
     say.append(("a frame with nothing asked does nothing", lobby.frame() == [] and not lobby.queries))
 
     # what is not drawn: a medkit in a pocket, the second weapon behind the first
-    quiet = lobby.server({**kit, 13: MEDKIT, 10: PISTOL}) + lobby.frame()
+    copies_before = bytes(cpu.mem_read(CHAR + 0x18, 3 * PROFILE))
+    quiet = lobby.server({**kit, 13: MEDKIT, 10: PISTOL})
+    say.append(("with a player shown the account's kit makes none by itself: setup_profile returns before it "
+                "writes anything", quiet == [] and not lobby.queries
+                and bytes(cpu.mem_read(CHAR + 0x18, 3 * PROFILE)) == copies_before))
     say.append(("a medkit and a second weapon behind the first: nothing asked for, nothing moved",
-                quiet == [] and not lobby.queries and lobby.shown() == first))
+                lobby.frame() == [] and not lobby.queries and lobby.shown() == first))
     lobby.server(kit)
 
     # the movie shows another helmet: its skin alone, put on at the next frame
@@ -515,10 +516,10 @@ def scenario(data):
     say.append(("a skin being made then is left to end alone: its profile lives until its end, its skin is let go",
                 orphan in lobby.live and lobby.skinned(MODELS + 0x13000)[0] == orphan and orphan in lobby.freed
                 and u32(cpu, MODELS + 0x13000 + 0xD0) == 0))
-    word(cpu, CHAR + 0xD2B8, 0)
     lobby.server(kit)
     lobby.frame()
-    say.append(("the next lobby begins anew: one player asked for", [q["class"] for q in lobby.queries] == [0x54]))
+    say.append(("the next lobby begins anew: one player asked for, whatever the copies were left as",
+                [q["class"] for q in lobby.queries] == [0x54] and u32(cpu, CHAR + 0xD2B8) == 0))
     return say
 
 

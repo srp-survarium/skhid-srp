@@ -276,8 +276,10 @@ pub enum Setup<'c> {
     /// An upgrade window is open on the character: the window's kit, the game's to make.
     Lent { asked: Option<Target>, window: Asked<'c> },
     /// The account's kit as the server has it; `view`: the movie's view of that kit, with the
-    /// account's records as they are now (None: none given, or an item not owned yet).
-    Server { server: Target, view: Option<Target> },
+    /// account's records as they are now (None: none given, or an item not owned yet). `first`:
+    /// the character shows no player and makes none, so the game makes this one now, as it
+    /// always did (the lobby's first, before the character's first frame).
+    Server { server: Target, view: Option<Target>, first: bool },
 }
 
 /// What setup_profile is asked, for the lobby's own character (None: another character, or a
@@ -299,7 +301,13 @@ pub fn setup<'c>(ctx: &'c Context<'_>, view: Option<&ViewKit>, face: u8) -> Opti
             return Some(Setup::Lent { asked, window });
         }
         let view = view.filter(|view| view.kit == kit).and_then(|view| resolved(menu, view, face));
-        Some(Setup::Server { server: asked?, view })
+        let server = asked?;
+        let first = character.player().is_none() && *character.query() == u32::MAX;
+        if first {
+            // never the early return: nothing is shown, whatever the copies were left as
+            *character.last_kit_id() = !*profile.kit_ids().at(kit.index()).id();
+        }
+        Some(Setup::Server { server, view, first })
     }
 }
 
