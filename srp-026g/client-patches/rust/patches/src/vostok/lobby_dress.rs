@@ -1224,6 +1224,19 @@ const HURRY_SECONDS: u64 = 3;
 fn hurry(thread: &Thread) {
     let until = super::clock::counter(thread).wrapping_add(HURRY_SECONDS * super::clock::frequency(thread));
     HURRY_UNTIL.store(until.max(1), Ordering::Release);
+    // and both threads woken now: one asleep in a 300 ms wait begun before the cook would sleep it
+    // out (they are woken by a query of theirs that ends, not by one queued for them)
+    for event in [raw::image::COOKER_EVENT, raw::image::RESOURCES_EVENT] {
+        // SAFETY: the engine's event object at its fixed place (the image's), whose first word is
+        // its handle (on_query_finished passes it to SetEvent, 0xF8941); SetEvent on it as the
+        // engine's own call does, from any thread.
+        unsafe {
+            let handle = core::ptr::read_volatile(event as usize as *const u32);
+            if handle != 0 {
+                raw::engine_set_event(handle);
+            }
+        }
+    }
 }
 
 /// At `lobby_dress.timed_wait`: the cooker thread's or the resources thread's wait for its
