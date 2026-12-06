@@ -320,6 +320,50 @@ What would close it (not built):
 - **Several cooks at once.** The machine holds one cook. If the stages of two queries advance
   in the same frames, four at once make the 2 s about half a second.
 
+## The attachments window
+
+The owner, 2026-12-06: "how we are going to make attachment swap insta?", "so all of them can be
+loaded the moment you open Attachments. | asynchronously, so you can still rotate weapon in
+attachments, etc."
+
+In the window (patch 32's upgrade window on a weapon, +D515h) every module change is a whole
+player: patch 48 queues the change and calls setup_profile, patch 32's find gives it its scratch
+(the account's profile, the queue applied to the weapon's record), and the game makes a player
+(class 54h) and swaps it in. A module is in the weapon's upgrade records, so it is in the hands'
+look (`Hands`: the weapon's dict id and records), not the armour's: no skin can carry it.
+
+- **The modules told.** While the window is open for a weapon the movie tells
+  `srp_near_modules(weapon id, module id, slot, ...)` in place of `srp_near_items`: each owned
+  module the list shows that a double click would put in a slot (`UpgradeWindow.nearSlot`, its
+  `slotFor`), the one under the pointer first. The exe reads each into the change patch 48 queues
+  for that click: the module's id, the dict id its record on the weapon holds (a scope's: the
+  variant made for that weapon, the first scope entry whose `srp_scope_fit` names the scope and the
+  weapon, as patch 48's record_dict finds it), the slot. 24 at most.
+- **Made ahead.** After a frame that made no player (patch 45 draws the window's weapon at the
+  bench only at such a frame; a cook asked at every frame would keep it under the floor), the frame
+  asks for the player of "the window's kit with the nearest module put on", then each item the
+  weapon holds taken off (weapon_kit's `Logical`, as patch 48's apply makes the click's), one at a
+  time, those neither shown nor kept. It is the game's setup_profile with a copy of the character's
+  shown copy whose weapon record holds those records. Made, the player is kept unspawned on a
+  profile of its own (12 at most; a new one takes a free place or one whose player draws no change
+  the window could make now).
+- **The click.** The click's setup_profile (patch 48's) finds a kept player that draws the kit
+  asked: the character's next copy becomes the scratch (its kit's revision patch 48's, so the
+  server's answer finds it shown and makes nothing) and the game's on_player_ready is called with
+  a result of ours, as for a first weapon; setup_profile returns by `skipped`. Not kept: the game
+  makes it, as before.
+- **A click while a player is made** (one made ahead, or the game's for an earlier click): the kit
+  is held (a copy of ours) and setup_profile returns by `skipped`, so no call waits behind the
+  query (stock setup_profile would make it after that player, and a kept player leaves
+  on_player_ready by `dropped`, past that). The player made is kept; then the held kit is shown by
+  a kept player, made the game's way, or, when the player made is it, only copied into the shown
+  copy. The server's answer that asks for what is shown while a player is made returns at once.
+- **Let go.** The window's close (the first frame without +D515h) lets every kept player go, and
+  a match's connect and the lobby's unload as before.
+- The character in the window is drawn in the decal editor's bind pose 10 m under the floor and
+  its weapon at the bench by patch 45, turned by patch 45's own spin and tilt (its state, not the
+  player's): a swap does not move it, and there is no idle to keep.
+
 ## Not built
 
 - **The idle's time over a weapon change.** A whole new player starts its idle from nothing, as
@@ -332,8 +376,9 @@ What would close it (not built):
   holder's (the nodes' +8, +10h, +30h are the old player's weapon's until then). A node's times
   can be shifted (0x3A6CB0, as the player's own clock change does, 0x3916A3..0x3916D2). What is
   missing: when two players' trees play the same clips (another weapon has its own item clips),
-  and a game to try it in. It would matter most in the attachments window, where every change
-  makes a player of the same weapon.
+  and a game to try it in. The attachments window needs none of it: its character is in the bind
+  pose and its weapon is turned by patch 45 (above). A first weapon made ahead and shown at its
+  click starts its idle from nothing.
 - **A closed helmet over a mask.** The movie's guess does not take the mask off (the server and
   relocate_item do), so the character may show the mask under the helmet until the answer, as the
   paper doll does. The shared rule of `lobby-view.md`'s stage 4 ends that.
