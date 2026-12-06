@@ -1025,14 +1025,14 @@ mod tests {
             min_damage_amount: 0.7,
             max_damage_distance: 10.0,
             min_damage_distance: 30.0,
-            ..weapon_named("ak_74u").unwrap().clone()
+            ..*weapon_named("ak_74u").unwrap()
         };
         let slug = AmmoParams {
             k_damage: 1.0,
             k_min_damage_amount: 1.5,
             k_max_damage_distance: 1.0,
             k_min_damage_distance: 1.0,
-            ..ammo_named("ammo_5.45x39_7n6m").unwrap().clone()
+            ..*ammo_named("ammo_5.45x39_7n6m").unwrap()
         };
         let near_hit = bullet_at(&weapon, &slug, 0.0);
         let far_hit = bullet_at(&weapon, &slug, 100.0);
