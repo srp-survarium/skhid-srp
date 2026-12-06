@@ -224,6 +224,8 @@ pub struct Account {
     /// The face it is drawn with, one an account (`face-choice.md`): 0 until
     /// it chooses one in the lobby.
     pub face: Face,
+    /// The names it gave its weapons ([`super::item_names`]).
+    pub item_names: super::item_names::ItemNames,
 }
 
 /// The pockets of a kit's `slots` ([`POCKET_SLOTS`]) holding an item type
@@ -357,6 +359,7 @@ impl Account {
             presets: [const { None }; super::presets::PRESETS],
             active_preset: super::presets::FIRST_PRESET,
             face: Face::DEFAULT,
+            item_names: Default::default(),
         };
         for worn in &loadout.items {
             let Some(entry) = dictionary.item(worn.dict_id) else {
