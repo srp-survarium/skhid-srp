@@ -501,10 +501,7 @@ package survarium.player
          }
          closed.visible = true;
          closed.artifact = false;
-         if(closed.enabled)
-         {
-            closed.enabled = false;
-         }
+         closed.enabled = false;
          closed.label = LocalizationData.getName("filter_items");
          this._pocketLock.show(this,closed as DisplayObject,this.weaponMark.label(),this.weaponMark.blockedClicked);
       }
@@ -940,12 +937,7 @@ package survarium.player
                }
                slot = getChildByName("slotWpn2") as IPaperDollSlot;
                trace("pd_secondaryEnabled",this._secondaryEnabled,slot);
-               // set when it differs: a slot's lock set again puts its state back to "up"
-               var secondOpen:Boolean = this.secondWeaponOpen() && (slot.data && slot.data.enabled || !slot.data);
-               if(slot.enabled != secondOpen)
-               {
-                  slot.enabled = secondOpen;
-               }
+               slot.enabled = this.secondWeaponOpen() && (slot.data && slot.data.enabled || !slot.data);
                this.showWeaponLock(slot as DisplayObject,!this.secondWeaponOpen());
                check_slot(getChildByName("slotWpn1"),getChildByName("slotWpn2"));
                i = AmmoView.SLOTS_PER_WEAPON;

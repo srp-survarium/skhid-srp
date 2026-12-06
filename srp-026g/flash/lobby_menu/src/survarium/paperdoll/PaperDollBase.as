@@ -415,11 +415,7 @@ package survarium.paperdoll
          {
             slot = this._slots[ProfileSlot.QUICK_1 + i];
             slot.artifact = false;
-            slot.visible = i < this._slotsN;
-            if(slot.enabled != i < this._slotsN)
-            {
-               slot.enabled = i < this._slotsN;
-            }
+            slot.visible = slot.enabled = i < this._slotsN;
             labels[i] = LocalizationData.getName("filter_items");
             if(i >= this._slotsN && slot.data != null)
             {
