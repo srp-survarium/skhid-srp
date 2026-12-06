@@ -699,7 +699,7 @@ pub fn on_ready(ctx: &mut Context<'_>) -> Flow<LobbyDressOnReadyExit> {
                         take(thread, Event::PlayerKept { place, made });
                         timing(thread, |t| {
                             t.player_made(thread);
-                            memory_line(thread, "at a player kept", false);
+                            memory_line(thread, "at a player kept", true);
                         });
                     }
                     return Flow::Exit(LobbyDressOnReadyExit::Dropped);
@@ -1044,7 +1044,8 @@ fn textures_line(what: &str, now: Textures) {
 /// pools, the streamed textures' slots; with `whole`, the address space and every arena too.
 fn memory_line(thread: &Thread, what: &str, whole: bool) {
     use crate::vostok::memory::{self, GeometryKind, GeometryPool};
-    let kept = STAGE.with(thread, |stage| stage.kept.iter().flatten().count()) as u32;
+    let (kept, players) = STAGE.with(thread, |stage| (stage.kept.iter().flatten().count(), stage.players.iter().flatten().count()));
+    let (kept, players) = (kept as u32, players as u32);
     let pool = |kind| match memory::geometry_pool(thread, kind) {
         GeometryPool::Read(used) => ((used.used >> 10) as u32, (used.bytes >> 10) as u32, used.unpooled >> 10),
         GeometryPool::Absent | GeometryPool::Torn => (0, 0, 0),
@@ -1054,7 +1055,7 @@ fn memory_line(thread: &Thread, what: &str, whole: bool) {
         Piece::Text("lobby timing: memory "), Piece::Text(what), Piece::Text(": looks kept "), Piece::Dec(kept),
         Piece::Text("; vertices "), Piece::Dec(vertices.0), Piece::Text(" of "), Piece::Dec(vertices.1), Piece::Text(" KiB pooled, "),
         Piece::Dec(vertices.2), Piece::Text(" not; indices "), Piece::Dec(indices.0), Piece::Text(" of "), Piece::Dec(indices.1),
-        Piece::Text(" KiB pooled, "), Piece::Dec(indices.2), Piece::Text(" not"),
+        Piece::Text(" KiB pooled, "), Piece::Dec(indices.2), Piece::Text(" not; players kept "), Piece::Dec(players),
     ]);
     textures_line(what, textures(thread));
     if !whole {
