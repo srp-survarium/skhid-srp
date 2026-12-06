@@ -276,6 +276,8 @@ pub mod shell_reload_aim;
 pub mod sprint_recoil;
 // patch 274: the recoil's shot and tick, the `recoil` crate's rule and a weapon's own values over it
 pub mod recoil;
+// patch 309: a weapon hidden while aimed leaves nothing in the scene
+pub mod weapon_hide;
 // patch 275: borderless fullscreen, a flip-model swap chain (Settings, Graphics, "Borderless")
 pub mod borderless;
 // patch 276: the lobby movie's srp_switch_form is srp's 46 0B, an item's form switched

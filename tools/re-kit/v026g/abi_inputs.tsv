@@ -2550,8 +2550,8 @@ va	name	location	role	basis
 0x00244ab0	survarium::weapon::tick	entry ESP+4	the tick's time, ms, passed on to weapon_core::tick (0x244AB5)	observed
 0x00244b60	survarium::weapon::add_aimed_rifle_scope_to_scene	ESI	weapon	inferred
 0x00244b60	survarium::weapon::add_aimed_rifle_scope_to_scene	EDI	scene_reference	inferred
-0x00244c50	survarium::weapon::remove_aimed_rifle_scope_from_scene	ESI	weapon	inferred
-0x00244c50	survarium::weapon::remove_aimed_rifle_scope_from_scene	EDI	scene_reference	inferred
+0x00244c50	survarium::weapon::remove_aimed_rifle_scope_from_scene	ESI	weapon (0x244C51 reads its world +180Ch, its optic +1808h, its body +1810h; weapon::draw passes EBX's weapon, 0x244FBA; patch 309 calls it at on_hide's entry)	observed
+0x00244c50	survarium::weapon::remove_aimed_rifle_scope_from_scene	EDI	scene_reference: the address of a scene reference, pushed as add_model's and remove_model's scene (0x244C7D, 0x244CAD); weapon::draw's a local copy (lea edi,[esp+10h]), patch 309's the world's own (world+4)	observed
 0x00244e10	survarium::weapon::draw	ECX	client weapon active object; model wrapper+1810, render instance wrapper+108	observed
 0x00244e10	survarium::weapon::draw	entry ESP+4	world transform, row-vector4x4, copied to weapon+9BC and enqueued unchanged at244F3A	observed
 0x00244e10	survarium::weapon::draw	entry ESP+8	weapon model-local bone matrix array enqueued at244F5A	observed
