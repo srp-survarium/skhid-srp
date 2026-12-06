@@ -1525,6 +1525,7 @@ fn read_srp_block(reader: &mut Reader, roster: usize) -> Result<SrpEntries, Stat
 /// when one is not 0, then the places' `notices` when the mode has a notice
 /// (every place's, 0 or 1), then a private room's entry, then the entry of a
 /// match that plays at once; nothing when it has none of them.
+#[allow(clippy::too_many_arguments)]
 fn write_srp_block(
     map_id: Option<MapId>,
     block: SrpBlock,
