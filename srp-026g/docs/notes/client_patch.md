@@ -5992,3 +5992,61 @@ The owner, 2026-12-06 (revision 86): "sometimes after a match your weapon from p
 - **What changes:** what is drawn. +181Dh is not in a world; +181Eh is written only where the original wrote it. No row in `../../crates/session/src/v026g/simulation_changes.tsv`; games with and without it play together.
 - **Checked:** `check_weapon_hide_026g.py` (`tools/check weapon-hide`, Unicorn 2.1.4, over `check_weapon_show_026g.py`'s made-up weapon and renderer stubs): on_show of an idle weapon, the tick's +181Eh, a draw (the game's own add_aimed), then on_hide from its entry to its return in both exes: no optic, a red dot, a full-screen scope; idle and aimed; in first person and with the network client's local player gone; was_visible 1 and 0 (24 cases). The original leaves the body (a red dot, first person), the aimed sight with the body (a red dot, out of first person) or the aimed sight (a full-screen scope, out of first person), the last two with a remove of the idle sight that is not in; the build leaves nothing, +181Dh 0, the hands shown for `hide_weapon_on_aim`, no model added or removed twice, one log line; +181Eh after the hide the original's in every case; an idle weapon, a full-screen scope aimed in first person and was_visible 0: the renderer's calls the original's, nothing logged; `ret 4`, EBX ESI EDI EBP kept.
 - **Played** (2026-12-06, a headless local game, one account, an H&K MP7 with an EOTech 552, Team Deathmatch on Rudnya in a private room). A build with the two log lines and no fix: a match's 15 minutes run out with the aim held, and a match's connection lost with the aim held: both times `a weapon hidden while aimed` (first person: the body would be left) and then `a weapon freed with its body still in the scene`; in the next match of that run the gun's body hangs at the place the player aimed from, drawn over the walls. The build, a match's connection lost with the aim held: `a weapon hidden while aimed: put back to idle first`, no `freed with` line, and nothing hangs in the next match. Not played: the build at a match whose time runs out, a carried artefact, a resync while aiming, a full-screen scope, a match with other players.
+
+### 3.134 A match of one starts at once (written 2026-12-06, README patch 310) — PROVEN in the code; played in headless games (alone, and with a second game joining late)
+
+`timelimit_rule_core`'s constructor (0x317DA0; the rule ESI, its arguments' block [ebp+8]: [+0] the
+match options, [+0Ch] the mode config) reads N from the options (+577B5h, 0x317E0C) and the four
+times of `mode.parameters`: `match_time` x 1000 into +138h, `wait_time` x 60000 into +13Ch,
+`countdown_time` x 1000 into +140h (the imul at 0x317E85, `mov [esi+140h],ecx` at 0x317E92) and
+`wait_player_percent` into +144h. `logic_tick` (0x318100) leaves "waiting" (1) for the countdown (2)
+when the entered mask is not empty and has `floor(N x fraction)` places (start := the time), and the
+countdown for "in process" (3) when the time has reached start + [rule+140h] (0x31813C..0x31814D;
+start := that sum, event 0 to every rule, 0x2D1EA0). The other readers of +140h: the countdown's
+log line (0x318302); the start's effect (0x318224..0x318238: game_world_core 0x2D37C0 emits the
+effect of [core+19030h] with the time start + countdown, read after the start moved: 20 s past
+the start natively, the start itself here; what that effect is was not traced); and the hud's seconds left (timelimit_rule::fill_match_hud_state 0x267BC1, which
+shows 0 once the elapsed time is past it, 0x267BCA). The rule's saved bytes hold no length
+(serialize 0x317F30: the start, the time, the mask, the state).
+
+With N = 1 the one place's entry starts the countdown (`floor(0.8)` = 0, the mask not empty), and
+the player then has the warmup camera and "Awaiting match start" for the config's 20 s, waiting for
+nobody: a private room's match started by its owner alone (`match.md` section 34), the only match
+srp makes for one place.
+
+Patch 310 hooks 0x317E92 (6 bytes, no branch into them; ECX is not read after: the lookup 0xF6B10
+that follows takes EAX and EDI): in a match whose options carried srp's entry 12 (`{12, 1, 1}` in
+the block after the options, read at `static_info.options_read` and `replay.options_read`, the
+options last read deciding as for patches 65 and 160) ECX is 0, so +140h is 0 ms; in any other it is
+the config's. The rule's own code then goes 1 -> 2 at the first entry and 2 -> 3 at its next logic
+tick, with the start the entry's time. Not keyed on N: the server grows the roster for a late
+joiner, whose options have a larger N, and a replay is given the last roster's options, where the
+entry is the same in every one (`static_info::Start`, decided by the places the match was made
+with). srp's own copy of the rule is built with the same 0 (`rules::TimelimitParams::of`), and
+srp-validate's options check takes the entry (`messages.rs`), in the game too (patch 87).
+
+An older recording has no entry and counts down as it was played: no row in
+`../../crates/session/src/v026g/simulation_changes.tsv`.
+
+**In a game** (2026-12-06, two headless games on a local server, a private room started by its
+owner alone; the same folder, content and room with the build before and with this one):
+
+- Before: the first synchronization, 0.53 s later `Countdown: [500]Match begins in 20 seconds`,
+  the warmup camera with "Awaiting match start: 00:15" and the kits' row, and `Match started
+  [20500]` 20.4 s after the first synchronization.
+- Now: `Countdown: [650]Match begins in 0 seconds` and `Match started [650]` in the same
+  millisecond, 0.4 to 0.9 s after the first synchronization (four matches: Team Deathmatch
+  three times, the battery mode once); the player's own camera and weapon, the match clock running,
+  the server's `play begins at 650 ms`.
+- A second game that joined the room while the first still loaded was held by the room as any
+  late joiner (admission 15 s after it joined the room, the match then in play), started from a
+  world at 17.25 s and entered at 18.75 s, inside what was the countdown. One that joined 3 s
+  into play entered at 33.5 s; one that joined 6.7 minutes in, after a death (tickets 99:100),
+  entered at 404.45 s. The first player, having left by Leave match (which leaves the room too),
+  came back with the PIN as a new place at 149.55 s; its game closed and started anew went back
+  to its own place at 510.55 s. In each: one world loaded for the start (two in a Team
+  Deathmatch in play whose tickets had changed: `match.md` section 21's second start, as in any
+  such late join), no resync after it, the two huds' match clocks the same to the second and
+  the tickets the same (150:150, 99:100).
+- The first player alone, its game closed: the match is over 12 s later (`Deserted`, as before);
+  its next Start is a new match, at once again.

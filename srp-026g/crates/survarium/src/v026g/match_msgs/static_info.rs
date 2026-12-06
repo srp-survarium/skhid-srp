@@ -22,7 +22,8 @@
 //! byte (patch 154), tag 5 the players' faces (`face-choice.md`), tag 6
 //! Freeze Tag (patch 160), tag 7 each place's mode notice (patch 214,
 //! `mode_introductions.md`), tag 8 a private room's match (patch 156,
-//! the collision view: `collision-view.md`); tag 1 is kept for team damage (#370).
+//! the collision view: `collision-view.md`), tag 12 a match that plays from
+//! its first entry (patch 310, [`Start`]); tag 1 is kept for team damage (#370).
 //!
 //! The client checks nothing of this: a string, a kit or an item too many
 //! writes over its memory, an item the dictionary lacks crashes it later.
@@ -699,6 +700,33 @@ pub struct MatchOptions {
     /// [`maps::GameMode::ArmsRace`], whose options carry it as srp's entry [`SRPX_ARMS_RACE`]; the
     /// match server draws it at the match's creation ([`super::super::arms_race::draw`]).
     pub ladder: Option<super::super::arms_race::Ladder>,
+    /// When its play begins: a match made for one place carries srp's entry
+    /// [`SRPX_START_AT_ONCE`] (exe patch 310).
+    pub start: Start,
+}
+
+/// When a match's play begins, as its games are told: decided once, when the
+/// match is made, and the same in every static info of it (a late joiner's
+/// too, and a replay's), whatever its roster has grown to.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Start {
+    /// After the mode's countdown (`countdown_time`, 20 s), which gives the
+    /// others the time to load in. No entry.
+    #[default]
+    Countdown,
+    /// With the first entry: a match made for one place has nobody to wait
+    /// for (the owner, 2026-12-06: "awaiting match in 1vs0 should not happen
+    /// at all"). The entry [`SRPX_START_AT_ONCE`]: the games' time rule and
+    /// the server's copy count down 0 s ([`super::rules::TimelimitParams::of`]).
+    AtOnce,
+}
+
+impl Start {
+    /// Of a match made with `places` roster places: at once for one place,
+    /// the only one whose player waits for nobody.
+    pub fn of_roster(places: usize) -> Self {
+        if places == 1 { Self::AtOnce } else { Self::Countdown }
+    }
 }
 
 /// Whose room a match is, as its games are told (`collision-view.md`).
@@ -754,6 +782,9 @@ pub const SRPX_CATCH_BATTERY: u8 = 10;
 /// The entry of an Arms Race map's options ([`maps::GameMode::ArmsRace`]): its ladder,
 /// `{11, 91, arms_race_rule::Ladder::bytes}` (exe patch 279 and srp-validate read it).
 pub const SRPX_ARMS_RACE: u8 = super::super::arms_race::Ladder::TAG;
+/// The entry of a match that plays from its first entry ([`Start::AtOnce`]), its one byte 1: exe
+/// patch 310 builds the time rule with a countdown of 0 s; none: the mode's countdown.
+pub const SRPX_START_AT_ONCE: u8 = 12;
 /// A place's bytes of [`SRPX_QUICK_KEYS`]: three a kit.
 pub const QUICK_KEYS_PLACE: usize = 3 * MAX_KITS;
 
@@ -1024,7 +1055,7 @@ pub(super) fn profile_bytes(
     check_sent(player, profile, dictionary)?;
     let mut bytes = Vec::new();
     write_profile(profile, dictionary, &mut bytes);
-    write_srp_block(None, SrpBlock::Plain, &[profile.face], None, None, Privacy::Public, &mut bytes);
+    write_srp_block(None, SrpBlock::Plain, &[profile.face], None, None, Privacy::Public, Start::Countdown, &mut bytes);
     Ok(bytes)
 }
 
@@ -1037,8 +1068,14 @@ pub(super) fn parse_profile(
 ) -> Result<MatchProfile, StaticInfoError> {
     let mut reader = Reader { bytes };
     let mut profile = read_profile(&mut reader, player, dictionary)?;
-    let SrpEntries { wide, mode, faces, notices, quick_keys, privacy } = read_srp_block(&mut reader, 1)?;
-    if wide.is_some() || mode != SrpBlock::Plain || notices.is_some() || quick_keys.is_some() || privacy != Privacy::Public {
+    let SrpEntries { wide, mode, faces, notices, quick_keys, privacy, start } = read_srp_block(&mut reader, 1)?;
+    if wide.is_some()
+        || mode != SrpBlock::Plain
+        || notices.is_some()
+        || quick_keys.is_some()
+        || privacy != Privacy::Public
+        || start != Start::Countdown
+    {
         return Err(StaticInfoError::SrpBlock);
     }
     if let Some([face]) = faces.as_deref() {
@@ -1089,7 +1126,7 @@ pub fn options_bytes(
         .map(|_| options.players.iter().map(|profile| profile.notice).collect());
     let quick_keys: Vec<[Order; MAX_KITS]> = options.players.iter().map(MatchProfile::quick_keys).collect();
     let block = SrpBlock::of(options.map, options.ladder).ok_or(StaticInfoError::SrpBlock)?;
-    write_srp_block(Some(map_id), block, &faces, notices.as_deref(), Some(&quick_keys), options.privacy, &mut out);
+    write_srp_block(Some(map_id), block, &faces, notices.as_deref(), Some(&quick_keys), options.privacy, options.start, &mut out);
     if out.len() > OPTIONS_BUFFER {
         return Err(StaticInfoError::TooLarge(out.len()));
     }
@@ -1324,7 +1361,7 @@ pub fn parse_options(
         *weight = reader.f32()?;
     }
     let squads = reader.take(MAX_PLAYERS)?;
-    let SrpEntries { wide, mode: block, faces, notices, quick_keys, privacy } = read_srp_block(&mut reader, roster)?;
+    let SrpEntries { wide, mode: block, faces, notices, quick_keys, privacy, start } = read_srp_block(&mut reader, roster)?;
     let ladder = match block {
         SrpBlock::ArmsRace(ladder) => Some(ladder),
         _ => None,
@@ -1381,6 +1418,7 @@ pub fn parse_options(
         score_weights,
         privacy,
         ladder,
+        start,
     })
 }
 
@@ -1399,6 +1437,8 @@ struct SrpEntries {
     quick_keys: Option<Vec<[Order; MAX_KITS]>>,
     /// A private room's match when the entry is there ([`SRPX_PRIVATE_ROOM`]).
     privacy: Privacy,
+    /// At once when the entry is there ([`SRPX_START_AT_ONCE`]).
+    start: Start,
 }
 
 /// srp's block after the options or a late joiner's profile, if any: as
@@ -1411,13 +1451,13 @@ struct SrpEntries {
 /// is read with.
 fn read_srp_block(reader: &mut Reader, roster: usize) -> Result<SrpEntries, StaticInfoError> {
     if reader.bytes.is_empty() {
-        return Ok(SrpEntries { wide: None, mode: SrpBlock::Plain, faces: None, notices: None, quick_keys: None, privacy: Privacy::Public });
+        return Ok(SrpEntries { wide: None, mode: SrpBlock::Plain, faces: None, notices: None, quick_keys: None, privacy: Privacy::Public, start: Start::Countdown });
     }
     if reader.take(4).map_err(|_| StaticInfoError::SrpBlock)? != SRPX_MAGIC {
         return Err(StaticInfoError::SrpBlock);
     }
     let (mut wide, mut block, mut faces, mut notices, mut privacy) = (None, None, None, None, None);
-    let mut quick_keys = None;
+    let (mut quick_keys, mut start) = (None, None);
     while !reader.bytes.is_empty() {
         let tag = reader.u8().map_err(|_| StaticInfoError::SrpBlock)?;
         let len = reader.u8().map_err(|_| StaticInfoError::SrpBlock)?;
@@ -1449,6 +1489,7 @@ fn read_srp_block(reader: &mut Reader, roster: usize) -> Result<SrpEntries, Stat
                 read.is_some_and(|read| notices.replace(read).is_none())
             }
             (SRPX_PRIVATE_ROOM, [1]) => privacy.replace(Privacy::PrivateRoom).is_none(),
+            (SRPX_START_AT_ONCE, [1]) => start.replace(Start::AtOnce).is_none(),
             (SRPX_QUICK_KEYS, entry) if entry.len() == roster * QUICK_KEYS_PLACE => {
                 let read: Option<Vec<[Order; MAX_KITS]>> = entry
                     .chunks_exact(QUICK_KEYS_PLACE)
@@ -1471,19 +1512,19 @@ fn read_srp_block(reader: &mut Reader, roster: usize) -> Result<SrpEntries, Stat
         }
     }
     // A block of no entries: never sent.
-    if (wide, block, privacy) == (None, None, None) && faces.is_none() && notices.is_none() && quick_keys.is_none() {
+    if (wide, block, privacy, start) == (None, None, None, None) && faces.is_none() && notices.is_none() && quick_keys.is_none() {
         return Err(StaticInfoError::SrpBlock);
     }
-    let privacy = privacy.unwrap_or(Privacy::Public);
-    Ok(SrpEntries { wide, mode: block.unwrap_or(SrpBlock::Plain), faces, notices, quick_keys, privacy })
+    let (privacy, start) = (privacy.unwrap_or(Privacy::Public), start.unwrap_or(Start::Countdown));
+    Ok(SrpEntries { wide, mode: block.unwrap_or(SrpBlock::Plain), faces, notices, quick_keys, privacy, start })
 }
 
 /// srp's block after the options, or after a late joiner's profile (no
 /// map, no mode, the faces of its one place, no notices): the whole map id
 /// when it is over a byte, then the mode's entry, then the places' `faces`
 /// when one is not 0, then the places' `notices` when the mode has a notice
-/// (every place's, 0 or 1), then a private room's entry; nothing when it has
-/// none of them.
+/// (every place's, 0 or 1), then a private room's entry, then the entry of a
+/// match that plays at once; nothing when it has none of them.
 fn write_srp_block(
     map_id: Option<MapId>,
     block: SrpBlock,
@@ -1491,6 +1532,7 @@ fn write_srp_block(
     notices: Option<&[Notice]>,
     quick_keys: Option<&[[Order; MAX_KITS]]>,
     privacy: Privacy,
+    start: Start,
     out: &mut Vec<u8>,
 ) {
     let mut entries = Vec::new();
@@ -1527,6 +1569,10 @@ fn write_srp_block(
     match privacy {
         Privacy::Public => {}
         Privacy::PrivateRoom => entries.extend([SRPX_PRIVATE_ROOM, 1, 1]),
+    }
+    match start {
+        Start::Countdown => {}
+        Start::AtOnce => entries.extend([SRPX_START_AT_ONCE, 1, 1]),
     }
     if !entries.is_empty() {
         out.extend(SRPX_MAGIC);
@@ -1680,6 +1726,7 @@ mod tests {
             score_weights: SCORE_WEIGHTS,
             privacy: Privacy::Public,
             ladder: None,
+            start: Start::Countdown,
         }
     }
 
@@ -1720,9 +1767,9 @@ mod tests {
     fn freeze_tag_options_have_a_versioned_mode_entry() {
         let read = |bytes: &[u8]| read_srp_block(&mut Reader { bytes }, 1);
         let mut block = Vec::new();
-        write_srp_block(None, SrpBlock::FreezeTag, &[], None, None, Privacy::Public, &mut block);
+        write_srp_block(None, SrpBlock::FreezeTag, &[], None, None, Privacy::Public, Start::Countdown, &mut block);
         assert_eq!(block, b"SRPX\x06\x01\x01");
-        assert_eq!(read(&block), Ok(SrpEntries { wide: None, mode: SrpBlock::FreezeTag, faces: None, notices: None, quick_keys: None, privacy: Privacy::Public }));
+        assert_eq!(read(&block), Ok(SrpEntries { wide: None, mode: SrpBlock::FreezeTag, faces: None, notices: None, quick_keys: None, privacy: Privacy::Public, start: Start::Countdown }));
         for bytes in [b"SRPX\x06\x01\x00".as_slice(), b"SRPX\x06\x01", b"SRPX\x06\x02\x01\x01", b"SRPX\x06\x01\x01\x02\x01\x01"] {
             assert_eq!(read(bytes), Err(StaticInfoError::SrpBlock), "{bytes:?}");
         }
@@ -1872,16 +1919,16 @@ mod tests {
         let wide = MapId::new(300);
         let read = |bytes: &[u8]| read_srp_block(&mut Reader { bytes }, 1);
         let mut block = Vec::new();
-        write_srp_block(Some(wide), SrpBlock::Plain, &[], None, None, Privacy::Public, &mut block);
+        write_srp_block(Some(wide), SrpBlock::Plain, &[], None, None, Privacy::Public, Start::Countdown, &mut block);
         assert_eq!(block, b"SRPX\x04\x02\x2c\x01");
-        let entries = |mode| Ok(SrpEntries { wide: Some(wide), mode, faces: None, notices: None, quick_keys: None, privacy: Privacy::Public });
+        let entries = |mode| Ok(SrpEntries { wide: Some(wide), mode, faces: None, notices: None, quick_keys: None, privacy: Privacy::Public, start: Start::Countdown });
         assert_eq!(read(&block), entries(SrpBlock::Plain));
         let mut block = Vec::new();
-        write_srp_block(Some(wide), SrpBlock::FreeForAll { kills_to_win: 30 }, &[], None, None, Privacy::Public, &mut block);
+        write_srp_block(Some(wide), SrpBlock::FreeForAll { kills_to_win: 30 }, &[], None, None, Privacy::Public, Start::Countdown, &mut block);
         assert_eq!(block, b"SRPX\x04\x02\x2c\x01\x03\x02\x1e\x00");
         assert_eq!(read(&block), entries(SrpBlock::FreeForAll { kills_to_win: 30 }));
         let mut block = Vec::new();
-        write_srp_block(Some(MapId::new(255)), SrpBlock::Plain, &[], None, None, Privacy::Public, &mut block);
+        write_srp_block(Some(MapId::new(255)), SrpBlock::Plain, &[], None, None, Privacy::Public, Start::Countdown, &mut block);
         assert!(block.is_empty());
         // The entry of an id of a byte, twice, short, or a block of none:
         // refused.
