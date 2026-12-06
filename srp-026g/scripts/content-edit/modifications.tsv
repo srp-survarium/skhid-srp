@@ -9,7 +9,7 @@ modifications	kind	value	op	drop_weight
 1031	parameters/pocket_slots_modifier	2	1	0
 1040	parameters/artefact_slots_modifier	1	1	0
 1041	parameters/artefact_slots_modifier	2	1	0
-1050	parameters/ammo_bags_modifier	1	1	0
+1050	parameters/ammo_bags_modifier	1	1	6.4
 1051	parameters/ammo_bags_modifier	2	1	0
 1062	parameters/weight	-0.1	2	10
 1063	parameters/weight	-0.12	2	8

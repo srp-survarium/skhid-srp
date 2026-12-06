@@ -62,9 +62,11 @@ handler = "on_fingers_view"
 site = "attachments.shells"
 handler = "on_shells"
 
+# after patch 309 (order 0), which reads the weapon's own models before anything leaves
 [[hook]]
 site = "attachments.release"
 handler = "on_release"
+order = 1
 
 [[hook]]
 site = "game.tick"

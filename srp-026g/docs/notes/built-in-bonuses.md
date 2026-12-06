@@ -18,8 +18,9 @@ The owner's rule (2026-10-29; the bonus cells of content-edit `armor.tsv`, once 
   +5 % and aiming -10 %).
 - Why: a built-in +1 % lost to any roll's +5 %, and a kind the piece comes with cannot roll, so
   nobody wore those pieces.
-- Kinds that never roll (item slots, ammo bags, artefact container, pocket size and capacity,
-  boosters) stay.
+- Kinds that never roll (item slots, artefact container, pocket size and capacity, boosters) stay.
+  So do ammo bags, which roll one strength, +1 (below): a built-in +1 is that row, a built-in +2
+  (1051, which does not roll) gives more.
 - Held in `scripts/content-edit/armor.tsv` (a bonus cell is the modification's id); the content-edit
   test `test_each_built_in_bonus_that_rolls_is_one_of_its_kinds_two_strongest` checks every cell
   against `modifications.tsv`, so a new item's cell must follow it.
@@ -69,6 +70,19 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
 | Vest, backpack | Back armour (52) | 1431, 1433, 1434 | +1, +2, +3 (x100) | `hit_params/back/hit_types/ranged/armor` (no exe change) | 186 `st_srp_back_armor` |
 | Backpacks | Ammo crate refill time (54) | 1452-1454 | -15, -20, -25 % | srp's `srp_crate_refill_time` (patch 229) | 188 `st_srp_crate_refill_time` |
 
+- **Ammo bags on body armour** (the owner, 2026-12-06: "body should allow rolling +1 ammo"): the
+  game's own type 17, which never rolled (drop weight 0). `modifications.tsv` gives 1050 (+1) the
+  drop weight 6.4, a kind's strongest row's, and it is the kind's only row that rolls (1051, +2,
+  stays built-in only): a body armour of 12 kinds rolls it 2.3 % of the time, an ordinary kind 8.9 %
+  (6.4 of 6.4 + 24.4 x 11); 7.5 % of the pieces upgraded three times hold it. Every body armour's
+  mask takes the type (the stock masks did); the trousers' (57) and the backpacks' (19) stock masks
+  took it too, and `armor.tsv` takes it out of them, so only body armour rolls it. A piece with ammo
+  bags built in does not roll the kind (26 of the 61 body armours: 21 with +1, 5 with +2), as with
+  any kind. The lobby counts a kit's bags over each worn item's built-in and own modifications
+  alike (add_item_kit_parameters 0x2F7470, the row's `lobby_info/ammo_bags`), and so does the server
+  (`KitLayout`); a match reads no bags, only the kit's ammunition. A bag rolled onto a piece a kit
+  wears is filled by the player in the ammo window ([one-pocket-a-type.md](one-pocket-a-type.md),
+  "Not followed").
 - **Who rolls them.** Every body armour, pair of boots and pair of trousers of `armor.tsv` (61, 40, 57):
   all of a slot rolled the same kinds before, the Duty and Freedom exoskeletons' pieces included, so
   theirs get the new kind too. An item's mask character `type - 1` (`modifications.rs`): the vests'

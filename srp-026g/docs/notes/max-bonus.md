@@ -4,13 +4,13 @@ The rules the code follows. The owner, 2026-10-22: "if you get the max value for
 be golden instead of green; so +5% damage is golden; +4% is green". In the same change: the upgrade
 and reroll windows show it too, and in the reroll window a bonus shows its range on hover. Later the
 same day: "silver received +10% should be golden too (as well as other premium bonuses), since they
-are highest level achievable".
+are highest level achievable". 2026-12-06: "+100% energy on freedom exoskeleton should be gold in ui".
 
 Code, in `flash/lobby_menu/src` ([lobby-source.md](lobby-source.md)):
-`survarium/item/ModificationRolls` (`isBest`, `style`, `isPremium`, `rangeTip`), the bonus lines of
+`survarium/item/ModificationRolls` (`isBest`, `isMost`, `style`, `rangeTip`), the bonus lines of
 `ItemFactory`, `InventoryList` and `ItemCard`, `MessageRerollItem` and `ModificatorListRenderer` (the
-hover); the values, `RollKinds`, made at the build. The check of the premium bonuses:
-`survarium::v026g::modifications::tests::the_premium_bonuses_are_the_most_their_property_gives`.
+hover); the values, `RollKinds` and `RollRows`, made at the build. The check: the item cards'
+Ruffle harness (`scripts/weapon-details/WeaponDetailsHarness.as`, `equipmentBonusChecks`).
 
 ## What "max" is
 
@@ -23,8 +23,19 @@ hover); the values, `RollKinds`, made at the build. The check of the premium bon
   all three. So the max does not depend on the item, its kind or its level.
 - Types that share a property (weight, aim time, reliability, recoil, reload, anomaly armour) roll
   the same values (three; reliability, which rolls nothing, five).
-- Only bonuses that roll: drop weight above 0, a type some item takes (reliability too, which no
-  longer rolls but items hold). The rest stay green: pockets, slots, ammo bags.
+- A bonus that rolls: drop weight above 0, a type some item takes (reliability too, which no
+  longer rolls but items hold). One that does not roll has the rule further down.
+- **What a piece holds is gold only at the value that rolls** (`ModificationRolls.HOLDING`: ammo
+  bags, item slots, pocket capacity, the artefact container; properties 20, 10, 117, 9). The
+  owner, 2026-12-06: "ammo bags +2 should still be green", "gold ones are +1 which are rollable".
+  - Ammo bags roll one strength, +1, on body armour ([built-in-bonuses.md](built-in-bonuses.md)):
+    **a +1 line is gold, rolled or built-in alike** (the value decides, below); **a +2 line is
+    green**: only built-in, the piece's own size, beyond what rolls. Its range on hover is the one
+    value, `Ammo bags: [+1]`.
+  - Item slots, pocket capacity and the artefact container roll nothing: green at any size.
+  - A sum line of ammo bags (an item tooltip's sum of a property) follows the same rule by its
+    value: +1 gold, +2 or more green, so a piece with a built-in +1 and a rolled +1 has two gold
+    lines and a green sum.
 - **A booster's bonuses are gold** (owner 2026-11-06: "new bonuses we added to boosters should be
   golden, not green"): a booster's bonuses are all built-in (its `default_modifications`; its masks
   take no roll and no defect), so each is the most that booster gives. Its stock ones were gold
@@ -35,9 +46,21 @@ hover); the values, `RollKinds`, made at the build. The check of the premium bon
   booster as the item that fills a whole pocket (`fills_whole_pocket`, `QuickSlotSize.WHOLE`), as
   `PlayerInfo.pocketUnits` does; the rule is `ModificationRolls.styleOn`, which the item card's
   lines and sums use (`InventoryList.fillModifiersDescription`; Alt shows those lines).
-- **The premium bonuses are gold too** (owner 2026-10-22): the golden weapons' +10 % silver (1230),
-  the premium armour's +20 % experience (1240) and +50 % reputation (1250 Scavengers, 1260 Black
-  Market, 1270, 1280; +5 % each in 0.26g, the owner's of 2026-11-08). They never roll ([premium_armour.md](premium_armour.md)), and nothing gives more.
+- **A property that does not roll: the max is the most any modification of the game gives it**
+  ("highest level achievable"; `ModificationRolls.isMost`, over `RollRows`, every modification of
+  the game data). Gold by it:
+  - the premium bonuses (owner 2026-10-22): the golden weapons' +10 % silver (1230), the premium
+    armour's +20 % experience (1240) and +50 % reputation (1250 Scavengers, 1260 Black Market,
+    1270, 1280; +5 % each in 0.26g, the owner's of 2026-11-08), which never roll
+    ([premium_armour.md](premium_armour.md));
+  - the Freedom suit's energy costs -100 % (1165, owner 2026-12-06; property 189, its own, beside
+    the rolled energy costs' 116);
+  - the sight sway -20 % (1210) of the two torsos that come with it (`eq046_renesanse_torso_7`,
+    `eq069_snow_20_torso_7`), as on the aiming booster, and of the tank skills' line at -20 %.
+
+  Green below it: the sight sway -10 % (1211, `eq046_edge_mask_6`), the delay after a hit -0.5 s
+  (1291, `bm_back_8`; the booster's 1290 gives -1 s). Never by this rule: what a piece holds
+  (above).
 - The value decides, not where the bonus came from: a default modification at the max is gold too.
 
 ## Where it shows
@@ -75,9 +98,8 @@ hover); the values, `RollKinds`, made at the build. The check of the premium bon
   rounds a retuned card's text to its old decimals (`content_edit.py` `shown_value`), which made a
   top grade miss before (closed #3118).
 - A build without the tables (the checks' `tools/checks/movie.sh`) has them empty: nothing is gold
-  but the premium bonuses, and no range shows.
-- The premium bonuses are not in `RollKinds` (they do not roll): the movie knows them by
-  `ItemFactory.BONUS_UI`, the rows the shop already shows them by, held to the data by
-  `golden::tests::the_lobby_shows_the_bonuses_of_the_data`. A bonus with one of those properties at
-  that value or more is gold (`ModificationRolls.isPremium`). The premium test fails when a
-  modification gives one of those properties more, or rolls it.
+  but a booster's bonuses, and no range shows.
+- A property that does not roll is not in `RollKinds`: its most is read from `RollRows` (every
+  modification: its property and value as the cards print them), the same build's table. A
+  stronger modification of the property, or one that starts to roll, moves the gold with no lobby
+  edit.

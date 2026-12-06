@@ -170,6 +170,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `check_tab_list_026g.py` | Runs the original's and patch 39's refresh of the scoreboard's rows (update_ui 0x23B421..0x23B477), with the game's own list code of initialize_match made again, on made-up huds whose places enter and leave (needs Unicorn) |
 | `check_tab_self_026g.py` | Runs the original's and patch 43's end of game_world::on_activate, where the hud gets its player's name (the Tab list's own row gold), on a made-up world with the journal off, recording and played back (needs Unicorn) |
 | `check_weapon_show_026g.py` | Runs the original's and patch 91's weapon::on_show and the next weapon::draw's scope (add and remove of the aimed sight, the game's own) on made-up weapons, aimed and not, first person and not, no optic, a red dot and a full-screen scope, with the renderer's in-scene byte kept (needs Unicorn) |
+| `check_weapon_hide_026g.py` | Runs the original's and patch 309's weapon::on_hide on check_weapon_show_026g.py's made-up weapons, shown idle and then drawn idle or aimed, in first person and once the network client let its player go, no optic, a red dot and a full-screen scope, was_visible 1 and 0, with the renderer's in-scene byte kept and the log's bytes (needs Unicorn) |
 | `rust/patches/src/weapon_view_options.rs`, `src/weapon_view_options.toml`, `src/attachments/view.rs`, `src/vostok/weapon_view.rs`, `check_weapon_view_options_026g.py`, `check_attachments_026g.py` | Patch 219: the player's weapon view kept in user.cfg (`srp_weapon_fov`, `srp_weapon_fov_aimed`, `srp_weapon_fov_scope`, `srp_weapon_fov_world`, `srp_sight_distance`): patch 161's lens scaled by them or off (the world's projection), and the hands' aim alignment moved along the eye's line toward revision 73's eye (`hands_ik.aim_alignment` after patch 172, `hands_ik.aim_aligned` at the call's return); the Settings' Gameplay "Weapon view" window (`../flash/main_menu/src/SrpWeaponView.as`); its checks run the registration and the Settings' call, the lens and the alignment beside the original's with the aim offset moved (needs Unicorn; `tools/check hud-options`, `tools/check attachments`; `../docs/notes/weapon-view-settings.md`) |
 | `rust/patches/src/additional_camo.rs`, `src/additional_camo.toml`, `src/vostok/skin_cook.rs`, `check_additional_camo_026g.py` | Patch 217: an additional model whose `additional_models` entry has `camo_available: true` takes its item's camouflage (the exoskeleton bodies' legs, exo-camo@2): one lohook at the end of a kit slot of the character's cook (`skin_cook.item_done`, 0x20563D) gives its record the item's camouflage layer, the bake flag and a name of its own, and bake_decals bakes it; its check runs the cook's additional models, the slot's end and bake_decals' loop in the original and the build, and a broken build (needs Unicorn; `tools/check additional-camo`) |
 | `rust/patches/src/scaleform_temp_target.rs`, `src/scaleform_temp_target.toml`, `src/vostok/scaleform_filter.rs`, `check_scaleform_temp_target_026g.py` | Patch 216: a Scaleform filter whose temporary render target Direct3D did not make is drawn without its filter (HAL::PushFilters) or, cached one pass from its target, not drawn that frame and its cache let go (drawCachedFilter), never pushed as a null target (revision 73's crash at 0x2B3777): two lohooks at CreateTempRenderTarget's returns; its check runs PushFilters, PopFilters, PushRenderTarget, PopRenderTarget and drawCachedFilter on a made-up HAL, the original and two broken builds beside (needs Unicorn; `tools/check scaleform-temp-target`) |
@@ -246,7 +247,8 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/use_prompt.rs`, `src/use_prompt.toml`, `src/vostok/use_prompt.rs`, `check_use_prompt_026g.py` | Patch 195: a use's progress bar ends with the use (`../docs/notes/client_patch.md` 3.101): one lohook at set_using_progress_message's start (`use_prompt.progress`, 0x23A430) writes 0 to the ui's last prompt key (+334h), so set_using_info_message gives the next prompt again; the hud alone; its check runs both functions in both exes on a made-up hud (needs Unicorn) |
 | `rust/patches/src/profile_kit.rs`, `src/profile_kit.toml`, `src/vostok/profile_kit.rs`, `check_profile_kit_026g.py` | Patch 199: the lobby is given the kit it shows whole, in one call (`../docs/notes/client_patch.md` 3.104): lobby_menu::on_profile_changed's root.fill_player_profile_items (`lobby_menu.profile_items`, 0x222A07) is not made, and at its root.update_profile_slots_count (`lobby_menu.profile_counts`, 0x222CA1) the items value gets `item_slots` and `artifact_slots` and is given in its place; the lobby alone; its check runs both sites in both exes (needs Unicorn) |
 | `rust/patches/src/player_kit.rs`, `src/player_kit.toml`, `src/vostok/player_kit.rs`, `check_player_kit_026g.py` | Patch 308: another player's kit in the information window carries its pockets' size and pocket skills (`../docs/notes/client_patch.md` 3.132): lobby_menu::fill_victory_screen_player after each kit's artifact_slots (`lobby_menu.player_kit`, 0x29E685) gives the kit's object `pocket_size` (apply_kit_parameter of modifier 11h of that kit, as the own kit's root.set_quick_slot_size) and `additional_medicine`, `heavy_grenades`, `heavy_traps` from its modifiers 43 and 47; the lobby alone; its check runs the site in both exes (needs Unicorn) |
-| `rust/patches/src/start_at_once.rs`, `src/start_at_once.toml` | Patch 310: a match made for one place plays from its first entry (`../docs/notes/client_patch.md` 3.133): the options reads (`static_info.options_read`, `replay.options_read`) take srp's entry 12 of the block after the options, and a lohook at timelimit_rule_core's constructor (`time_rule.countdown`, 0x317E92) stores a countdown of 0 ms in such a match, the config's in any other. |
+| `rust/patches/src/weapon_hide.rs`, `src/weapon_hide.toml`, `src/vostok/weapon_hide.rs`, `check_weapon_hide_026g.py` | Patch 309: a weapon hidden while aimed leaves nothing in the scene (`../docs/notes/client_patch.md` 3.133, `../docs/notes/weapon-show.md`): at weapon::on_hide's entry (`carry.weapon_hide`, 0x243FA0, after patch 78) a weapon whose aimed state is in the scene (+181Dh) and that on_hide would hide wrong (a red dot in first person: the body left; any optic out of first person: the aimed sight left) is put back to idle by the game's own remove_aimed_rifle_scope_from_scene (0x244C50), so on_hide hides an idle weapon; a line in `srp_patches.log`; weapon_cook::delete_resource (`attachments.release`) says a weapon freed with a model still in the scene; its check runs on_hide whole in both exes (needs Unicorn) |
+| `rust/patches/src/start_at_once.rs`, `src/start_at_once.toml` | Patch 310: a match made for one place plays from its first entry (`../docs/notes/client_patch.md` 3.134): the options reads (`static_info.options_read`, `replay.options_read`) take srp's entry 12 of the block after the options, and a lohook at timelimit_rule_core's constructor (`time_rule.countdown`, 0x317E92) stores a countdown of 0 ms in such a match, the config's in any other. |
 | `rust/patches/src/mouse_acquire.rs`, `src/mouse_acquire.toml`, `src/vostok/mouse_device.rs`, `check_mouse_acquire_026g.py` | Patch 202: a line in `srp_patches.<run>.log` when the game cannot take the mouse, with the reason, and one when it has it again (`../docs/notes/client_patch.md` 3.106): three lohooks in mouse::execute (`mouse.read` 0x3B96DE, `mouse.read_failed` 0x3B9704, `mouse.acquire_join` 0x3B97E8) keep the poll's last outcome and log a change only: the failed Acquire's or read's code (dinput.h's name, hex), the device's level (exclusive or not) and the window in front (GetForegroundWindow against the device's); a log line only; its check runs execute whole in both exes, the device stubbed (needs Unicorn) |
 | `rust/patches/src/raw_mouse.rs`, `src/raw_mouse.toml`, `src/vostok/raw_mouse.rs`, `check_raw_mouse_026g.py` | Patch 271: the mouse read from Windows' raw input, its DirectInput device never acquired (`../docs/notes/raw-mouse.md`): `mouse.poll` 0x3B96CC hands mouse::execute the raw input packets that came since the last poll (taken off a message-only window of the polling thread's, a WM_INPUT at a time with PeekMessageW at every poll: the thread owns that window, and its key state, which the engine's text input reads, follows the keyboard only as it reads its queue) in place of GetDeviceState's state, `mouse.level` 0x3B9821 and `mouse.activate` 0x3B95C6 skip set_exclusive's and on_activate's asks for the device, `window.unhandled` 0x18444 takes the game's window's WM_KILLFOCUS; where the engine wanted the exclusive level, while the game is in front, the cursor is pinned to the middle pixel of the window's client area (ClipCursor) and the mouse registered again with RIDEV_NOLEGACY | RIDEV_CAPTUREMOUSE while it is (no click reaches or activates another window, as the exclusive DirectInput level), or confined to that area while a match draws its own cursor where the system's is (the static game 0xA96848: the world active +D4h and the hud's cursor +2DCh or the main menu +44h shown; the kits, the Tab list, the Esc menu); when Windows refuses raw input the engine's DirectInput code runs as before; its check runs the four functions whole, the device and user32 stubbed (needs Unicorn) |
 | `rust/patches/src/reload_commit.rs`, `src/reload_commit.toml`, `src/vostok/reload.rs`, `check_reload_commit_026g.py` | Patch 205: a magazine reload (states 303, 311, 314) loads its magazine at its item clip's `reload_commit` event, the seat (edit list `reload-commit-1.json`), not only at the clip's end, so a reload left after the seat keeps the new magazine (`../docs/notes/reload-commit.md`, `../docs/notes/client_patch.md` 3.107): `reload.listen` 0x30DB0F and `reload.listen_again` 0x30DC7C subscribe a reload state (slot 9 0x310E40) to the channel, `reload.stop_listening` 0x30E476 unsubscribes it, the runtime callback `reload.commit_event` runs the game's own on_animation_end_impl without ending the state, and `reload.load_at_end` 0x310E41 makes its load the same twice as once (a chamber-on-reload gun's round back first); `reload.pick_empty` 0x30FEC9, `reload.pick_empty_hands` 0x30FE24, `reload.pick_two_shells` 0x30F5D7 and `reload.pick_two_shells_hands` 0x30F571 keep a two-clip reload's (314, 311) first pick of its clips (m_index_of_animation_to_wait +134h) after the seat changed the rounds, so an empty reload stays empty; changes the simulation; its check runs the four reload state kinds whole in both exes and slot 8's picks of the two-clip ones before and after the seat (needs Unicorn) |
@@ -4801,6 +4803,74 @@ models with the game's code for the scope (the renderer stubbed with its in-scen
 original loses the body in first person with a red dot, the build keeps it, every other case
 ends each draw as the original. **Not run in a game.**
 
+## A weapon hidden while aimed leaves nothing in the scene (patch 309, unreleased)
+
+The owner, 2026-12-06 (revision 86): "sometimes after a match your weapon from previous match is
+floating in the air", "and actually always on top through all walls".
+
+**What it is.** The body model of the gun the player held when the last match ended. The match
+world's render scene is made once a run (game_world::load asks for it only while the world has
+none, 0x1F8D5E) and a match's unload takes no model out of it (its last call only empties the
+texture streaming's lists, 0x1F8C8E), so a model nobody removed is drawn in every later match of
+that run, at the place it had. A first-person gun's models carry the foreground byte (instance
++114h, weapon::set_foreground 0x243D40), which draws them in the first-person pass, after the
+world and over it: through every wall.
+
+**Why it stays.** weapon::on_hide (0x243FA0) takes a weapon's models out by the weapon's aimed
+byte (+181Dh: add_aimed_rifle_scope_to_scene put the aimed sight in), and two of its cases are
+wrong (0.10b's on_hide had neither):
+
+| hidden while aimed | on_hide does | left in the scene |
+|---|---|---|
+| a red dot (`hide_weapon_on_aim` 0), first person | skips the body for any optic (0x243FE7), takes the aimed sight out | the body |
+| a full-screen scope (`hide_weapon_on_aim` 1), first person | the body is already out; takes the aimed sight out, shows the hands | nothing |
+| any optic, out of first person | skips the body, asks the idle sight out, which is not in (0x2440C9: the renderer's assert) | the aimed sight, and the body under a red dot |
+
+A weapon is hidden so when its player is taken out of the world while the aim is drawn. A
+match's end does it: on_finish_match's game_world::unload first clears the world core, which takes
+every player out (0x2D0802: player::remove(1), base_player::remove, weapon::deactivate(1),
+on_hide(1)), before the network client lets its local player go, so the player's own weapon is
+hidden in first person. So does a match whose connection is lost. A match that ends while the
+player aims through a red dot leaves the gun's body; the weapon is freed after it, the scene
+keeps the model.
+
+**The patch** (the Rust patch `weapon_hide`): at on_hide's entry (`carry.weapon_hide`, order 1,
+after patch 78 gave back the models it held), when was_visible is set, the weapon has an optic,
++181Dh is set and the case is one of the two wrong ones, the weapon is first put back to idle by
+the game's own remove_aimed_rifle_scope_from_scene (0x244C50, what weapon::draw calls when the
+aim is released: the idle sight in, the aimed one out, for `hide_weapon_on_aim` the body back and
+the hands shown, +181Dh 0); on_hide then hides an idle weapon, which it does right. In first
+person the scope view (+181Eh) is cleared as on_hide's own aimed branch cleared it (0x2440B9);
+out of first person it is left, as the original leaves it. One line in `srp_patches.log`
+(`weapon_hide: a weapon hidden while aimed: put back to idle first (...)`).
+
+weapon_cook::delete_resource (`attachments.release`, order 0) also says a weapon freed with one
+of its own models still in the scene (`weapon_hide: a weapon freed with its body still in the
+scene`): none should be; a line is another way in.
+
+Drawing only: nothing a match computes, no row in
+`../crates/session/src/v026g/simulation_changes.tsv`.
+
+**Checked:** `check_weapon_hide_026g.py` (`tools/check weapon-hide`, Unicorn): on_hide whole in
+both exes on made-up weapons (no optic, a red dot, a full-screen scope; idle and aimed; in first
+person and once the network client let its player go; was_visible 1 and 0): the original leaves
+what the table says, the build nothing, the hands shown again, +181Eh the original's, no model
+added or removed twice; every other hide is the original's call for call.
+
+**Played** (2026-12-06, a headless local game: one account, an H&K MP7 with an EOTech 552, Team
+Deathmatch on Rudnya in a private room, the same spawn each match):
+
+| | a match ended while aiming | the next match of that run |
+|---|---|---|
+| a build with the two lines and no fix | `a weapon hidden while aimed` (its body would be left), then `a weapon freed with its body still in the scene`: when the match's 15 minutes ran out (once), and when its connection was lost (three times) | the gun's body hangs where the player aimed from, drawn over the walls |
+| the build | `a weapon hidden while aimed: put back to idle first`; no `freed with` line: when the connection was lost (once) | nothing hangs there |
+
+A death by the suicide key and its respawn, a pocket item used and a switch to the second weapon,
+each while aiming, hide no weapon with its aim drawn (no line). Not played: the build at a match
+whose time runs out (the same call as a lost connection's, from on_finish_match's other caller),
+a carried artefact (patch 78's handler runs first on the same site), a resync while aiming, a
+full-screen scope, a match with other players.
+
 ## Shots stay audible under heavy fire (patch 96, unreleased)
 
 The owner (2026-11-05): with a lot of shooting the sound breaks up and the bullets' sound
@@ -7287,7 +7357,7 @@ Played in headless games (2026-12-06): alone, play 0.4 to 0.9 s after the game's
 synchronization where the build before took 20.4 s; a second game joining while the first loaded,
 seconds into play and minutes into it, and the first player leaving and coming back: one world
 each, no resync, the same clock and score in both games. The addresses and the runs:
-`../docs/notes/client_patch.md` 3.133.
+`../docs/notes/client_patch.md` 3.134.
 
 ## A key per item type (patch 149, unreleased)
 

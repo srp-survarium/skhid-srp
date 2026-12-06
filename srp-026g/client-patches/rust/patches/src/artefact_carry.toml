@@ -1,9 +1,11 @@
 name = "artefact_carry"
 patch = 78
 
+# before patch 309 (order 1), which reads what is in the scene after the models are back
 [[hook]]
 site = "carry.weapon_hide"
 handler = "on_weapon_hide"
+order = 0
 
 [[hook]]
 site = "carry.input"
