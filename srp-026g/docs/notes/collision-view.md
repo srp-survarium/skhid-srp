@@ -153,11 +153,17 @@ for the boxes' faces), and **read again every frame**, so they follow what moves
   | colour | what | what meets it |
   |---|---|---|
   | cyan | the character controller's capsule (radius 0.38 m, 1.8 m tall), upright at his place | his walking: the shape his steps sweep through the level's walk and solid groups |
-  | yellow | the hit model: a compound of about 20 shapes that follow his bones | bullets' rays (and the camera's) |
+  | yellow | the hit model's 19 hit targets (capsules on the limbs, boxes on the trunk, hands and face, a sphere on the head, a cylinder on the neck), each on its bone | bullets' rays |
 
-  - A body the eye is inside is not drawn: the camera's own player in the first person (his lines
-    would be all around the eye). From outside (a replay's or the warm-up's orbit camera) he is
-    drawn as anyone.
+  - **The hit targets are drawn 8 cm nearer the eye** than they are: they lie under the model's
+    surface, where the depth test would hide all but their corners. So they show over the clothes
+    (and look about 3 % larger at 3 m, less farther off); a backpack or a wall still hides them.
+  - **Not drawn: the hit model's bound**, a sphere of 1 m about the body's middle (0.9 m up) that
+    the game adds to the compound after the targets (it keeps the body's box in the broadphase
+    large enough for every pose). No shot hits it.
+  - **The camera's own player in the first person is not drawn** (his lines would be all around
+    the eye): neither body of the player whose capsule's box the eye is in. From outside (a
+    replay's third person, the warm-up's orbit camera) he is drawn as anyone.
   - A dead player has no body in the world (a corpse is the ragdoll's, not Bullet's): nothing.
   - Not drawn: the short capsule two **enemies** are kept apart by (their feet, 0.76 m; the
     physics world's tick makes it for the test and keeps none), and teams (both drawn alike).

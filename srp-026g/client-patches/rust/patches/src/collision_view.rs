@@ -232,6 +232,10 @@ impl Body {
     }
 }
 
+/// How much nearer the eye a hit target's lines are drawn (m): over the
+/// clothes and the gear that lie on it.
+const HIT_LIFT: f32 = 0.08;
+
 /// An artefact place with an artefact a use takes, with one still
 /// appearing, and empty.
 const READY_PLACE: LineColor = LineColor::opaque(255, 255, 0);
@@ -587,13 +591,23 @@ fn fill(level: &impl Level, read: &mut Read) -> (usize, Option<Census>) {
 
 /// `p` moved toward `eye` by `scale` times 1 cm or 0.5 % of its distance, the more.
 fn toward(p: [f32; 3], eye: [f32; 3], scale: f32) -> [f32; 3] {
+    moved(p, eye, |distance| scale * (0.01f32).max(0.005 * distance))
+}
+
+/// `p` moved `metres` toward `eye`.
+fn nearer(p: [f32; 3], eye: [f32; 3], metres: f32) -> [f32; 3] {
+    moved(p, eye, |_| metres)
+}
+
+/// `p` moved toward `eye` by `step` of its distance, at most to the eye.
+fn moved(p: [f32; 3], eye: [f32; 3], step: impl Fn(f32) -> f32) -> [f32; 3] {
     let d: [f32; 3] = core::array::from_fn(|k| eye[k] - p[k]);
     let distance = sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
     if distance == 0.0 {
         return p;
     }
-    let step = (scale * (0.01f32).max(0.005 * distance)).min(distance) / distance;
-    core::array::from_fn(|k| p[k] + d[k] * step)
+    let part = step(distance).min(distance) / distance;
+    core::array::from_fn(|k| p[k] + d[k] * part)
 }
 
 /// The camera's player's physics world around the eye (Bullet's frame).
@@ -647,15 +661,40 @@ impl Level for LiveLevel<'_, '_> {
         let [x, y, z] = self.eye;
         let (Some(eye), Some(distance)) = (WorldPoint::parse([x, y, -z]), Distance::parse(reach)) else { return };
         if shows(filter.only, Group::Players) {
-            // A body the eye is in is not drawn (the camera's own player in
-            // the first person: its lines would be all around the eye).
+            // The controller the eye is in is the camera's own player's in
+            // the first person: neither of his bodies is drawn (their lines
+            // would be all around the eye). His hit model is the one whose
+            // box's middle that controller's box holds.
+            let mut own = None;
+            self.world.for_each_object(|object| {
+                if Body::of(object.group) == Some(Body::Controller) && object.aabb.holds(eye) {
+                    own = Some(object.aabb);
+                }
+            });
             self.world.for_each_object(|object| {
                 let Some(body) = Body::of(object.group) else { return };
-                if object.aabb.holds(eye) || !object.aabb.within(eye, distance) {
+                if own.is_some_and(|own| own.holds(object.aabb.centre())) || !object.aabb.within(eye, distance) {
                     return;
                 }
-                if let Some(shape) = object.shape() {
-                    outline(shape, &object.pose(), body.color(), &near, lines);
+                let pose = object.pose();
+                match (body, object.shape()) {
+                    // A hit target is a joint, a compound of its one shape
+                    // (new_bt_element_joint 0x70F40). The model's last
+                    // child, a bare sphere of 1 m about its middle
+                    // (0x7126D), is its bound, which no shot hits. The
+                    // targets lie under the model's surface: their lines
+                    // are drawn HIT_LIFT nearer the eye, over the clothes.
+                    (Body::Hit, Some(Shape::Compound(model))) => {
+                        let first = lines.count();
+                        model.for_each_child(|joint, target| {
+                            if let Shape::Compound(_) = target {
+                                outline(target, &pose.then(joint), body.color(), &near, lines);
+                            }
+                        });
+                        lines.move_lines_from(first, |p| nearer(p, eye.coordinates(), HIT_LIFT));
+                    }
+                    (_, Some(shape)) => outline(shape, &pose, body.color(), &near, lines),
+                    (_, None) => {}
                 }
             });
         }
