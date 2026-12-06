@@ -30,6 +30,7 @@ package
    //   not taken;
    // - buys and sales (Guesses, the exe's other calls and the root's unlock and silver recorded
    //   here): see buySell.
+   // - a kit change draws what differs: see differences.
    // Prints "PREDICTION ..." lines and ends with "PREDICTION RESULT pass" or "... fail: ...".
    public class PredictionHarness extends Sprite
    {
@@ -324,6 +325,7 @@ package
             buySell();
             guessedIdsNeverSent();
             workPerPress();
+            differences();
             finish(failures.length == 0 ? "pass" : "fail: " + failures.join("; "));
          }
          catch(err:Error)
@@ -829,6 +831,139 @@ package
          require(rebuilt(confirmed) == 0,"the upgrade's answer, as guessed: nothing drawn again (" + rebuilt(confirmed) + ")");
          require(inventory.itemsTileList.dataProvider == listedCraft,"the upgrade's answer, as guessed: the list not made again");
          trace("PREDICTION work per press checked");
+      }
+
+      // A kit change draws what differs (docs/notes/lobby-prediction.md). The paper
+      // doll is given a slot's item as the same object while it shows the same, and draws a cell
+      // again only for another object: a cell that kept its item's object was not drawn again. The
+      // inventory's list is told to draw itself whole by its data provider's change: none for a
+      // kit change, the tiles of the items put on or taken off drawn alone. The server's kit as
+      // the guess showed it gives the paper doll nothing; one that differs (a refusal) is drawn.
+      // The loadout marks (the roman numerals of the loadouts that use an item) are shown from the
+      // kit as it is shown: they change at the click, stay at its answer and at the presets' list
+      // that says the same, and go back at a refusal.
+      private function differences() : void
+      {
+         var W1:int = Slot.WEAPON_1, HEAD:int = Slot.HEAD, INV:int = Place.INVENTORY;
+         answer("K1;0");
+         var inv:Array = [owned(400,RIFLE),owned(401,PISTOL),owned(402,HELMET),owned(403,HELMET)];
+         profile.fillInventory(deep(inv));
+         profile.fillProfileItems(kit([[400,W1],[402,HEAD]]));
+         var doll:* = profile.profileItems;
+         doll.validateNow();
+         var rifle:Object = doll.getSlotAt(W1).data;
+         require(rifle != null && int(rifle.itemId) == 400 && int(doll.getSlotAt(HEAD).data.itemId) == 402,"the kit drawn: a rifle and a helmet");
+         var wholeList:int = 0;
+         var list:* = inventory.itemsTileList.dataProvider;
+         var counted:Function = function(e:Event):void
+         {
+            wholeList++;
+         };
+         list.addEventListener(Event.CHANGE,counted);
+         // The presets' list: loadout I (the active one) uses what the kit holds (the account's
+         // first kit, bit 5), loadout II the other helmet.
+         presets("U;400:33,402:33,403:2");
+         require(marks() == "400 I,402 I,403 II","the loadout marks as the server's list says them (" + marks() + ")");
+
+         // The other helmet put on: its cell alone, the two helmets' tiles alone; the loadout
+         // marks with it, at the click.
+         relocate([move(403,HELMET,INV,HEAD)]);
+         doll.validateNow();
+         require(marks() == "400 I,402 ,403 I II","a move: the loadout marks follow at once (" + marks() + ")");
+         require(doll.getSlotAt(W1).data === rifle,"a move: the cell of an item that stays is not drawn again");
+         require(int(doll.getSlotAt(HEAD).data.itemId) == 403,"a move: the cell of the item put on is drawn");
+         require(equipped(403) && !equipped(402) && equipped(400),"a move: the worn marks follow (" + equipped(403) + equipped(402) + equipped(400) + ")");
+         require(wholeList == 0 && inventory.itemsTileList.dataProvider == list,"a move: the list is not drawn whole (" + wholeList + ")");
+
+         // The server's pushes with the move (its items in another order, its own count for an
+         // item that is no stack), then the answer: nothing given to the paper doll again.
+         var given:Object = doll.dataProvider;
+         var helmet:Object = doll.getSlotAt(HEAD).data;
+         profile.fillInventory(deep(inv));
+         profile.fillProfileItems(kit([[403,HEAD,100],[400,W1,100]]));
+         answer("K1;1");
+         doll.validateNow();
+         require(doll.dataProvider === given,"the server's kit as guessed: the paper doll is not given its items again");
+         require(doll.getSlotAt(HEAD).data === helmet && doll.getSlotAt(W1).data === rifle,"the server's kit as guessed: no cell drawn again");
+         require(wholeList == 0,"the server's kit as guessed: the list is not drawn whole (" + wholeList + ")");
+         require(marks() == "400 I,402 ,403 I II","the server's kit as guessed: the loadout marks stay (" + marks() + ")");
+         // the presets' list after it says the same: nothing drawn for it
+         presets("U;400:33,403:35");
+         require(marks() == "400 I,402 ,403 I II" && wholeList == 0,"the presets' list as guessed: the loadout marks stay (" + marks() + ")");
+
+         // A refusal: the guess shown, then the server's kit without it at the answer; the rifle's
+         // cell never drawn again.
+         relocate([move(402,HELMET,INV,HEAD)]);
+         doll.validateNow();
+         require(int(doll.getSlotAt(HEAD).data.itemId) == 402,"a move to be refused: shown at once");
+         require(marks() == "400 I,402 I,403 II","a move to be refused: its loadout marks shown at once (" + marks() + ")");
+         profile.fillInventory(deep(inv));
+         profile.fillProfileItems(kit([[403,HEAD,100],[400,W1,100]]));
+         require(int(doll.getSlotAt(HEAD).data.itemId) == 402,"a refused move: the guess stays until its answer");
+         answer("K1;1");
+         doll.validateNow();
+         require(int(doll.getSlotAt(HEAD).data.itemId) == 403 && equipped(403) && !equipped(402),"a refused move: the server's kit drawn at the answer");
+         require(doll.getSlotAt(W1).data === rifle,"a refused move: the cell of an item that stays is not drawn again");
+         require(wholeList == 0,"a refused move: the list is not drawn whole (" + wholeList + ")");
+         require(marks() == "400 I,402 ,403 I II","a refused move: the loadout marks put back (" + marks() + ")");
+         // An item another kit of the account holds too (the second, bit 6) keeps the active
+         // loadout's mark when the kit shown lets it go.
+         presets("U;400:97,403:35");
+         relocate([move(400,RIFLE,W1,INV)]);
+         require(marks() == "400 I,402 ,403 I II","an item another kit holds keeps its loadout mark (" + marks() + ")");
+         profile.fillInventory(deep(inv));
+         profile.fillProfileItems(kit([[403,HEAD,100]]));
+         answer("K1;1");
+         relocate([move(400,RIFLE,INV,W1)]);
+         profile.fillInventory(deep(inv));
+         profile.fillProfileItems(kit([[403,HEAD,100],[400,W1,100]]));
+         answer("K1;1");
+
+         // An item's entry changed (a modifier): its copy in the kit made again, its cell drawn.
+         var changed:Array = deep(inv);
+         changed[0].modifiers = [{id:2099,state:0,props:[{prop_id:1,prop_value:0.05}]}];
+         changed[0].rarity_level = 1;
+         profile.fillInventory(changed);
+         profile.fillProfileItems(kit([[403,HEAD,100],[400,W1,100]]));
+         doll.validateNow();
+         require(doll.getSlotAt(W1).data !== rifle && int(doll.getSlotAt(W1).data.rank) == 1,"an item's entry changed: its cell drawn again");
+         require(doll.getSlotAt(HEAD).data === doll.dataProvider[indexOfSlot(doll.dataProvider,HEAD)],"each cell holds the item it was given");
+         list.removeEventListener(Event.CHANGE,counted);
+         trace("PREDICTION a kit change draws what differs checked");
+      }
+
+      // The presets' list as srp sends it: loadout 1 active, the account's one kit, then `uses`.
+      private function presets(uses:String) : void
+      {
+         var rows:Array = [];
+         for each(var name:String in ["P2;L;0;0;1;0;-1","K;" + KIT + ":0:0",uses])
+         {
+            rows.push({nickname:name,place:2090000000 + rows.length,rating:0,change:0});
+         }
+         Profile.presetsTake(rows);
+      }
+
+      // The loadout marks of the four items, as their tiles draw them.
+      private function marks() : String
+      {
+         var shown:Array = [];
+         for each(var id:int in [400,402,403])
+         {
+            shown.push(id + " " + Profile.loadoutMark(id));
+         }
+         return shown.join(",");
+      }
+
+      private static function indexOfSlot(items:*, slot:int) : int
+      {
+         for(var i:int = 0; i < items.length; i++)
+         {
+            if(int(items[i].slotId) == slot)
+            {
+               return i;
+            }
+         }
+         return -1;
       }
 
       // The exe's one item as LobbyMenu.update_inventory_item takes it: the entry drawn alone, or null
