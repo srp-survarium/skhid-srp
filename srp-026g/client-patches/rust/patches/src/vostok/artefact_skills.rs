@@ -913,9 +913,10 @@ pub fn wear_load(ctx: &mut Context<'_>) {
 
 /// The Pilgrim container's restoration at a player's tick (`battery.carrier_tick`: EDI now, EBP the
 /// tick's ms): a living holder whose current kit restores ([`SrpModifier::ArtefactRestore`]) gets
-/// the tick's uses back on each worn copy of its containers in its passive (an active copy keeps the
-/// power it fires with). A restored Spring's movement node is read at the next selection of the
-/// holder's animations, so one is asked for this tick, as a Spring linked or unlinked is.
+/// the tick's uses back on each worn copy of its containers in its passive, at the holder's wear
+/// rate (an active copy keeps the power it fires with). A restored Spring's movement node is read
+/// at the next selection of the holder's animations, so one is asked for this tick, as a Spring
+/// linked or unlinked is.
 pub fn restore(ctx: &Context<'_>) {
     use raw::site::battery_carrier_tick as site;
     // SAFETY: base_player::tick's live player.
@@ -928,17 +929,15 @@ pub fn restore(ctx: &Context<'_>) {
     if resting.all(|copy| wear(copy.at) == ArtefactWear::FRESH) {
         return;
     }
-    let Some(restoration) = Restoration::per_minute(super::srp_modifiers::of(ctx.thread(), player, SrpModifier::ArtefactRestore))
+    let Some(restoration) = Restoration::per_20_s(super::srp_modifiers::of(ctx.thread(), player, SrpModifier::ArtefactRestore))
     else {
         return;
     };
-    let uses = restoration.uses_back(GameTime(ctx.reg(Reg::Edi)), ctx.reg(Reg::Ebp));
-    if uses == 0 {
-        return;
-    }
+    let (rate, now, elapsed) = (holder_rate(ctx.thread(), player), GameTime(ctx.reg(Reg::Edi)), ctx.reg(Reg::Ebp));
     let mut spring = false;
     for copy in carried(player).filter(|copy| copy.state == State::Passive) {
-        let (worn, restored) = (wear(copy.at), wear(copy.at).restored(uses));
+        let worn = wear(copy.at);
+        let restored = restoration.restored(worn, rate, now, elapsed);
         if restored != worn {
             set_wear(copy.at, restored);
             spring |= copy.kind == Kind::Spring;

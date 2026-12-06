@@ -47,7 +47,7 @@ lines	171	Regeneration delay	delay regeneration regen
 lines	172	Regeneration limit	limit regeneration regen
 lines	175	Melee knockback	knockback melee stock
 lines	178	Artifact wear per activation	wear artifact artefact
-lines	190	Artifact activations restored per minute	restore restored restoration artifact artefact activations
+lines	190	Artifact power restored per 20 s	restore restored restoration artifact artefact power
 lines	126	Silver	silver received money
 lines	130	Reputation: Renaissance Army	rep renaissance army reputation
 lines	131	Reputation: Fringe Settlers	rep fringe settlers reputation

@@ -152,8 +152,8 @@ handler = "on_fall"
 site = "artefact.fatal_fall"
 handler = "on_fatal_fall"
 
-# The Pilgrim container's restoration: each player's tick gives its worn resting copies a use back
-# at every whole interval of game time; after the site's other handlers (orders 1-8).
+# The Pilgrim container's restoration: each player's tick gives its worn resting copies the uses
+# whose instants of game time it reaches; after the site's other handlers (orders 1-8).
 [[hook]]
 site = "battery.carrier_tick"
 handler = "on_restore_tick"

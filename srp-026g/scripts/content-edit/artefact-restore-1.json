@@ -1,11 +1,11 @@
 {
-  "_about": "The Pilgrim container (back/edge_back_6) restores artefact power instead of health (the owner, 2026-12-06: \"instead of giving regen it should give artifact restoration\", worn power coming back over time). Built-in modification 1460 of srp's own modifier srp_artefact_restore_modifier (exe patch 229, additive): uses a minute of game time its holder's worn combat artefacts get back, one use each at every whole interval (patch 109, docs/notes/artefacts.md \"Restoration\"). Type 55, a type of its own (never rolled: drop weight 0). Its card line is property 190 (Artifact uses restored per minute: +1, made like 20: added, no postfix). The container gets the key at 0. armor.tsv makes 1460 its built-in (column artefact_restore) in place of the regeneration 1094; modifications.tsv holds its value.",
+  "_about": "The Pilgrim container (back/edge_back_6) restores artefact power instead of health (the owner, 2026-12-06: \"instead of giving regen it should give artifact restoration\", worn power coming back over time; the rate: \"1% per 20 seconds?\"). Built-in modification 1460 of srp's own modifier srp_artefact_restore_modifier (exe patch 229, additive): the share of full power its holder's worn combat artefacts get back per 20 s of game time, a whole use at a time (patch 109, docs/notes/artefacts.md \"Restoration\"). Type 55, a type of its own (never rolled: drop weight 0). Its card line is property 190 (Artifact power restored per 20 s +1%, made like movement speed's 105: a percentage, higher is better). The container gets the key at 0. armor.tsv makes 1460 its built-in (column artefact_restore) in place of the regeneration 1094; modifications.tsv holds its value.",
   "add_entry": [
     {
       "files": "gameplay/static_game_parameters.options",
       "list": "ui_properties",
       "after": {"prop_id": 178},
-      "like": {"prop_id": 20},
+      "like": {"prop_id": 105},
       "values": {"prop_id": 190, "prop_name": "st_srp_artefact_restore"}
     }
   ],
@@ -17,12 +17,12 @@
       "unique_key": "id",
       "value": {
         "drop_weight": 0,
-        "lobby_info": {"srp_artefact_restore_modifier": 1.0},
-        "ui_desc": {"name": "st_srp_artefact_restore", "icon": 44, "props_list": [{"prop_value": "1", "prop_id": 190}]},
+        "lobby_info": {"srp_artefact_restore_modifier": 0.01},
+        "ui_desc": {"name": "st_srp_artefact_restore", "icon": 44, "props_list": [{"prop_value": "0.01", "prop_id": 190}]},
         "type_mask": "00000000000000000000000000000000000000000000000000000001",
         "type_requirements_mask": "00000000000000000000000000000000000000000000000000000001",
         "id": 1460,
-        "modifiers": [{"path": ["parameters", "srp_artefact_restore_modifier"], "value": 1.0, "type": 1}]
+        "modifiers": [{"path": ["parameters", "srp_artefact_restore_modifier"], "value": 0.01, "type": 1}]
       }
     }
   ],

@@ -37,8 +37,8 @@ pub enum SrpModifier {
     /// The backpacks' ammo crate refill time (1452-1454): a crate's time times max(0, 1 + it)
     /// ([`crate_refill_ms`]).
     CrateRefillTime,
-    /// The Pilgrim container's restoration (1460): its holder's worn artefacts get a use back this
-    /// many times a minute of game time (patch 109, [`crate::artefact_skills::Restoration`]).
+    /// The Pilgrim container's restoration (1460): the share of full power its holder's worn
+    /// artefacts get back per 20 s of game time (patch 109, [`crate::artefact_skills::Restoration`]).
     ArtefactRestore,
 }
 

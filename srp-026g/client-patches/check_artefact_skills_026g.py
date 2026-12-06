@@ -27,9 +27,10 @@ recipient takes up to 4 with its own first; a carrier shares only its copies tha
 constructed player, not a played match. The Pilgrim container's restoration (check_restore): an
 armour piece made from a config at armor::armor's entry and linked by the game's add_modifiers gives
 the kit srp's restore modifier; the player's tick (battery.carrier_tick to tick_animations, EDI now,
-EBP the tick's ms) gives each worn copy in its passive a use back at each whole interval of game
-time, whatever the ticks' lengths, never an active copy's, a dead holder's or a kit's without it; the
-getters follow the restored power, at the Artifact-master's rate too.
+EBP the tick's ms) brings each worn copy in its passive back at the kit's share of full power per
+20 s of game time, a use at a time, whatever the ticks' lengths, never an active copy's, a dead
+holder's or a kit's without it; the getters follow the restored power, at the Artifact-master's rate
+too.
 Usage: python check_artefact_skills_026g.py ORIGINAL_EXE
 """
 import struct
@@ -1476,63 +1477,69 @@ def check_restore(data):
             out.append((now, tick(m, PLAYER, now, step)))
         return out
 
-    # One use back at each whole minute: a Spring worn twice comes back to 80 % at 60 s and full at
-    # 120 s, its movement node with it, and the animations are selected again at each.
-    m = match({RESTORE: 1.0})
+    # 1 % of full power per 20 s: full from nothing in 2000 s, the step from 80 % to full 400 s (P).
+    # A Spring worn twice (64 %) comes back to 80 % at a multiple of 400 s (64 % is 1280 s of the
+    # line, 0 past one) and to full 400 s later, its movement node with it, the animations selected
+    # again at each.
+    m = match({RESTORE: 0.01})
     spring = m.spring(PLAYER, 3)
     worn(m, spring, 2)
     close(m.getter(4), 1 + .05 * .8 ** 2)
-    seen = run(m, 59_900, [50] * 2402)
+    seen = run(m, 399_900, [50, 50, 50, 399_850, 50, 50])
     reselected = [time for time, again in seen if again]
-    assert reselected == [60_000, 120_000], reselected
+    assert reselected == [400_000, 800_000], reselected
     assert uses(m, spring) == 0
     close(m.getter(4), 1 + .05)
-    # Any split of the same game time gives the same: 33 ms ticks and one of 7 across the minute.
-    m = match({RESTORE: 1.0})
+    # Three spent (51.2 %, 1024 s of the line): back to 64 % 80 s past a multiple of 400 s, to 80 %
+    # 320 s later (the step's 16 %), the same for any split: 33 ms ticks and one of 7 across it.
+    m = match({RESTORE: 0.01})
     stone = onyx(m, PLAYER, 3)
     worn(m, stone, 3)
-    end = run(m, 59_000, [33] * 30 + [7] + [33] * 30)[-1][0]
+    end = run(m, 79_000, [33] * 30 + [7] + [33] * 30)[-1][0]
     assert uses(m, stone) == 2, uses(m, stone)
-    run(m, end, [119_000 - end])
+    run(m, end, [399_000 - end])
     assert uses(m, stone) == 2
-    run(m, 119_000, [1_000])
+    run(m, 399_000, [1_000])
     assert uses(m, stone) == 1, uses(m, stone)
     # An Onyx restored asks for no new selection; an active copy keeps its wear, a fresh one stays fresh.
-    m = match({RESTORE: 1.0})
+    m = match({RESTORE: 0.01})
     stone, active, fresh = onyx(m, PLAYER, 3), m.spring(PLAYER, 4), m.spring(PLAYER, 3)
     worn(m, stone, 1)
     worn(m, active, 2)
-    assert run(m, 59_950, [50]) == [(60_000, False)]
+    assert run(m, 399_950, [50]) == [(400_000, False)]
     assert (uses(m, stone), uses(m, active), uses(m, fresh)) == (0, 2, 0)
-    # Back in its passive, the copy that was active gets the next minute's.
+    # Back in its passive, the copy that was active gets its use at the next multiple.
     m.g.word(active + 0x280, 3)
-    run(m, 119_950, [50])
+    run(m, 799_950, [50])
     assert uses(m, active) == 1
-    # Twice the rate: every 30 s.
-    m = match({RESTORE: 2.0})
+    # Twice the share (full in 1000 s): five spent come back at 9.6 s, 112 s and 240 s.
+    m = match({RESTORE: 0.02})
     spring = m.spring(PLAYER, 3)
     worn(m, spring, 5)
-    run(m, 0, [50] * 1800)
+    run(m, 0, [1_000] * 300)
     assert uses(m, spring) == 2, uses(m, spring)
-    # The Artifact-master's rate with it: power 0.9 ** uses after the restoration.
-    m = match({RESTORE: 1.0, MASTER_MARK: 1.0})
+    # At the Artifact-master's rate (90 %, P 200 s): three spent (72.9 %, 1458 s of the line) come back
+    # to 81 % 20 s past a multiple of 200 s, the power 0.9 ** uses.
+    m = match({RESTORE: 0.01, MASTER_MARK: 1.0})
     spring = m.spring(PLAYER, 3)
     worn(m, spring, 3)
-    run(m, 59_950, [50])
+    run(m, 19_950, [50])
+    assert uses(m, spring) == 2, uses(m, spring)
     close(m.getter(4), 1 + .05 * .9 ** 2)
     # No restoration without the container, for a dead holder, or with the key at 0.
-    for parameters, alive in [(None, True), ({RESTORE: 1.0}, False), ({RESTORE: 0.0}, True)]:
+    for parameters, alive in [(None, True), ({RESTORE: 0.01}, False), ({RESTORE: 0.0}, True)]:
         m = match(parameters, alive)
         spring = m.spring(PLAYER, 3)
         worn(m, spring, 2)
-        run(m, 59_950, [50, 60_000])
+        run(m, 399_950, [50, 400_000])
         assert uses(m, spring) == 2, (parameters, alive)
     print("Restoration (the Pilgrim container): a kit given srp_artefact_restore_modifier by an armour piece "
-          "(made at armor::armor, linked by add_modifiers) gets one use back on each worn copy in its passive at "
-          "each whole interval of game time at the player's tick (1 a minute: 60 s, 120 s; 2: every 30 s), the "
-          "same for any split of the ticks; a restored Spring's movement node follows and its animations are "
-          "selected again, an Onyx's not; an active copy, a dead holder, no container or the key at 0: none; "
-          "at the Artifact-master's rate the power is 0.9 ** uses: PASS")
+          "(made at armor::armor, linked by add_modifiers) brings each worn copy in its passive back at its share "
+          "of full power per 20 s of game time, a use at a time, at the player's tick (1 %: 64 % -> 80 % at a "
+          "multiple of 400 s, full 400 s later; 51.2 % -> 64 % 80 s past one, 80 % 320 s later; 2 %: twice as "
+          "fast), the same for any split of the ticks; a restored Spring's movement node follows and its "
+          "animations are selected again, an Onyx's not; an active copy, a dead holder, no container or the key "
+          "at 0: none; at the Artifact-master's rate its own steps (200 s from 90 %) and power 0.9 ** uses: PASS")
 
 
 def main():
