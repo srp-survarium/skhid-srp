@@ -10,6 +10,8 @@
 //!   links <point> [<radius m>]
 //!   floors <point> [<radius m>]
 //!   spots
+//!
+//! SRP_GAME_DATA=<server game data db> srp-grid-query <map.mapdata> --built <dir> seed-cache <bench grid cache dir>
 //! ```
 //!
 //! A point is `x,y,z` (the map's frame, at the feet), `#<floor id>` (the floor ids the bots' nav lines print) or a spot of the
@@ -50,6 +52,16 @@
 //! - `spots`: the map file's respawn points, battery spawners and battery containers, each with its name, its place and its
 //!   floor, located as the server locates it (a spawn and a battery's stand within 1.5 m, a container, a goal, within 3 m).
 //!
+//! - `seed-cache <dir>` (with `--built`): puts the map's built grid and sight tree in a bench grid cache
+//!   (`SRP_BENCH_GRID_CACHE`), so a bench of this binary's builder reads them and builds neither. The bench files a grid by
+//!   its own key ([`bench_key`]), not the server's, and a grid file holds its key, so the grid is written under the bench's
+//!   name with the bench's key in its header and every other byte as it was (`mapdata::built::relabel`); the sight tree's key
+//!   is the same in both, so it is copied. Both builds are the one `World::map_grid_memo` of the same area, cell, body and
+//!   links, so the built grid is the grid the bench would build: with this binary's tuning and game data, which must be the
+//!   bench's (`SRP_BOT_TUNING`, `SRP_GAME_DATA`). The built files are read first as the server reads them (key and digest), and
+//!   the cache's files are read back as the bench reads them; a file already in the cache is left when it holds the same
+//!   bytes and is an error otherwise. Nothing is built and nothing in the cache is replaced.
+//!
 //! Where the grid comes from (it is read, never built: a build takes up to hours):
 //! - `--built <dir>`: the server's built folder (`SRP_MAPDATA_BUILT`, `release/build-bot-maps`), the file
 //!   `grid-<key>.bin` of the key the server's map store computes for the map (`World::map_grid_key`);
@@ -67,7 +79,7 @@
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
 use std::io::{BufRead, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use mapdata::digest::Digest;
@@ -129,8 +141,23 @@ fn main() -> ExitCode {
              [radius] | floors <point> [radius] | spots]"
         );
         eprintln!("       a point is x,y,z, #<floor id>, spawn:<i>, spawner:<i> or container:<id>; with no command, one a line from stdin");
+        eprintln!("       srp-grid-query <map.mapdata> --built <dir> seed-cache <bench grid cache dir>");
         return ExitCode::from(2);
     };
+    if let [word, cache] = setup.command.as_slice()
+        && word == "seed-cache"
+    {
+        return match seed_cache(&setup, Path::new(cache)) {
+            Ok(text) => {
+                print!("{text}");
+                ExitCode::SUCCESS
+            }
+            Err(why) => {
+                eprintln!("srp-grid-query: {why}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let grid = match load(&setup) {
         Ok(loaded) => loaded,
         Err(why) => {
@@ -360,6 +387,88 @@ fn bench_key(map: &MapData, walker: &[mapdata::Triangle], map_file: u64, body: m
         digest.u64(map_file);
     }
     digest.finish()
+}
+
+/// What [`put_in_cache`] did with a file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Seeded {
+    /// Written (to a name of its own, then renamed in).
+    Written,
+    /// The cache had the file with these bytes.
+    There,
+}
+
+/// `bytes` as the cache's file `to`: written through a file of this process's own and a rename, so a reader never sees half
+/// of it; a file already there is left when it holds these bytes and is an error when it holds others (nothing in a cache
+/// is replaced).
+fn put_in_cache(bytes: &[u8], to: &Path) -> Result<Seeded, String> {
+    if to.exists() {
+        let there = std::fs::read(to).map_err(|e| format!("{}: {e}", to.display()))?;
+        return if there == bytes {
+            Ok(Seeded::There)
+        } else {
+            Err(format!("{} is in the cache with other bytes: left as it is, nothing written", to.display()))
+        };
+    }
+    let own = to.with_extension(format!("seed-{}.tmp", std::process::id()));
+    std::fs::write(&own, bytes).and_then(|()| std::fs::rename(&own, to)).map_err(|e| format!("{}: {e}", to.display()))?;
+    Ok(Seeded::Written)
+}
+
+/// `seed-cache`: the map's built grid and sight tree (`--built`) put in the bench's grid cache `cache` under the bench's names,
+/// the grid with the bench's key in its header; each read first as the server reads it and read back as the bench reads it.
+/// The lines of what was done.
+fn seed_cache(setup: &Setup, cache: &Path) -> Result<String, String> {
+    let Folder::Built(built) = &setup.folder else {
+        return Err("seed-cache takes the server's built folder: --built <dir>".to_owned());
+    };
+    let data = read_game_data()?;
+    let loaded = LoadedTuning::from_env()?;
+    let tuning: &Tuning = loaded.tuning();
+    let bytes = std::fs::read(&setup.map).map_err(|e| format!("{}: {e}", setup.map.display()))?;
+    let mut map_file = Digest::new();
+    map_file.bytes(&bytes);
+    let map_file = map_file.finish();
+    let map = MapData::from_bytes(&bytes).map_err(|e| format!("{}: {e}", setup.map.display()))?;
+    drop(bytes);
+    let (body, links) = (tuning.grid.body(), tuning.off_mesh_links());
+    let walker = map.walker_triangles();
+    let server_key = World::map_grid_key(&map, &walker, mapdata::CELL, body, links);
+    let bench = bench_key(&map, &walker, map_file, body, links);
+    let sight_key = map.bullet_mesh().key();
+    let (grid_source, sight_source) = (mapdata::source::short(mapdata::source::SRC_GRID), mapdata::source::short(mapdata::source::SRC_SIGHT));
+    eprintln!(
+        "srp-grid-query: {}; {data}; {}; grid source {grid_source}, the server's key {server_key:016x}, the bench's {bench:016x}",
+        setup.map.display(),
+        loaded.data_line()
+    );
+    let (from_grid, from_sight) = (built.join(mapdata::built::grid_file_name(server_key)), built.join(mapdata::built::sight_file_name(sight_key)));
+    let to_grid = cache.join(format!("bench-grid-{grid_source}-{bench:016x}.bin"));
+    let to_sight = cache.join(format!("bench-sight-{sight_source}-{sight_key:016x}.bin"));
+    // As the server reads them: a file of another key or one whose bytes do not give its digest is not seeded.
+    let floors = WalkGrid::read(&from_grid, server_key, body).map_err(|e| format!("{}: {e}", from_grid.display()))?.len();
+    RayTree::read(&from_sight, sight_key).map_err(|e| format!("{}: {e}", from_sight.display()))?;
+    std::fs::create_dir_all(cache).map_err(|e| format!("{}: {e}", cache.display()))?;
+    let mut grid = std::fs::read(&from_grid).map_err(|e| format!("{}: {e}", from_grid.display()))?;
+    mapdata::built::relabel(&mut grid, mapdata::built::GRID_MAGIC, server_key, bench).map_err(|why| format!("{}: {why}", from_grid.display()))?;
+    let grid_done = put_in_cache(&grid, &to_grid)?;
+    drop(grid);
+    let sight = std::fs::read(&from_sight).map_err(|e| format!("{}: {e}", from_sight.display()))?;
+    let sight_done = put_in_cache(&sight, &to_sight)?;
+    drop(sight);
+    // As the bench reads them (`bots::tests::grid_cache::world`).
+    let read_back = WalkGrid::read(&to_grid, bench, body).map_err(|e| format!("{}: {e}", to_grid.display()))?.len();
+    RayTree::read(&to_sight, sight_key).map_err(|e| format!("{}: {e}", to_sight.display()))?;
+    if read_back != floors {
+        return Err(format!("{}: {read_back} floors read back, {floors} in the built grid", to_grid.display()));
+    }
+    Ok(format!(
+        "{} -> {} ({grid_done:?}; {floors} floors; read back by the bench's key and its digest)\n{} -> {} ({sight_done:?}; read back by its key and its digest)\n",
+        from_grid.display(),
+        to_grid.display(),
+        from_sight.display(),
+        to_sight.display()
+    ))
 }
 
 /// A query's point: a place in the map, or a floor by its id.
@@ -1104,5 +1213,36 @@ mod tests {
         let mut text = String::new();
         approach(&tactics, Vec3::new(20.0, 0.0, 2.0), 7, &mut text);
         assert_eq!(text, "side 7: no spawn of that side\n");
+    }
+
+    /// `seed-cache`'s files: a grid relabelled for the bench's key keeps every byte but its key's; a file is written once,
+    /// left when the cache has it with the same bytes, and never replaced when the cache has it with others.
+    #[test]
+    fn a_seeded_file_is_written_once_and_never_replaced() {
+        let dir = std::env::temp_dir().join(format!("srp-grid-query-seed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("a folder");
+        let (server_key, bench) = (0x1111_2222_3333_4444u64, 0xAAAA_BBBB_CCCC_DDDDu64);
+        let mut built = mapdata::built::GRID_MAGIC.to_vec();
+        built.extend(mapdata::built::VERSION.to_le_bytes());
+        built.extend(server_key.to_le_bytes());
+        built.extend((0..200u8).map(|b| b.wrapping_mul(7)));
+        let mut seeded = built.clone();
+        mapdata::built::relabel(&mut seeded, mapdata::built::GRID_MAGIC, server_key, bench).expect("a built grid's header");
+        let key_at = mapdata::built::KEY_AT;
+        assert_eq!(seeded[key_at..key_at + 8], bench.to_le_bytes());
+        assert_eq!((&seeded[..key_at], &seeded[key_at + 8..]), (&built[..key_at], &built[key_at + 8..]));
+        assert!(mapdata::built::relabel(&mut seeded.clone(), mapdata::built::GRID_MAGIC, server_key, bench).is_err(), "not the server's key any more");
+
+        let to = dir.join("bench-grid-0123456789abcdef-aaaabbbbccccdddd.bin");
+        assert_eq!(put_in_cache(&seeded, &to), Ok(Seeded::Written));
+        assert_eq!(std::fs::read(&to).expect("the file"), seeded);
+        assert_eq!(put_in_cache(&seeded, &to), Ok(Seeded::There));
+        let why = put_in_cache(&built, &to).expect_err("other bytes under the name");
+        assert!(why.contains("other bytes"), "{why}");
+        assert_eq!(std::fs::read(&to).expect("the file"), seeded, "left as it was");
+        let names: Vec<String> = std::fs::read_dir(&dir).expect("the folder").flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        assert_eq!(names, ["bench-grid-0123456789abcdef-aaaabbbbccccdddd.bin"], "no temporary file left");
+        let _ = std::fs::remove_dir_all(dir);
     }
 }
