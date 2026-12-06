@@ -2,7 +2,8 @@
 
 An item's built-in bonuses are its `default_modifications`: the client adds them from the
 config, the server counts them as held (a piece never rolls a kind it comes with,
-`Modifications::candidates`).
+`Modifications::candidates`; the one exception is a modification whose row says it stacks with a
+built-in one, the ammo bag below).
 
 The owner's rule (2026-10-29; the bonus cells of content-edit `armor.tsv`, once `built-in-bonuses-1.json`):
 
@@ -76,13 +77,27 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
   stays built-in only): a body armour of 12 kinds rolls it 2.3 % of the time, an ordinary kind 8.9 %
   (6.4 of 6.4 + 24.4 x 11); 7.5 % of the pieces upgraded three times hold it. Every body armour's
   mask takes the type (the stock masks did); the trousers' (57) and the backpacks' (19) stock masks
-  took it too, and `armor.tsv` takes it out of them, so only body armour rolls it. A piece with ammo
-  bags built in does not roll the kind (26 of the 61 body armours: 21 with +1, 5 with +2), as with
-  any kind. The lobby counts a kit's bags over each worn item's built-in and own modifications
+  took it too, and `armor.tsv` takes it out of them, so only body armour rolls it. The lobby counts
+  a kit's bags over each worn item's built-in and own modifications
   alike (add_item_kit_parameters 0x2F7470, the row's `lobby_info/ammo_bags`), and so does the server
   (`KitLayout`); a match reads no bags, only the kit's ammunition. A bag rolled onto a piece a kit
   wears is filled by the player in the ammo window ([one-pocket-a-type.md](one-pocket-a-type.md),
   "Not followed").
+- **It stacks with a built-in one** (the owner, 2026-12-06: "ammo +1 should be rollable on items
+  which have builtin ammo"): the 26 body armours that come with ammo bags (21 with +1, 5 with +2,
+  both exoskeletons among them) roll the +1 too (2.3 % of a roll on the 16 of 12 kinds, up to 3.2 %
+  on the Freedom exoskeleton's 9), and hold it beside their own: +1 and +1, or +2 and +1, three
+  bags more than the player's three. The rule is the row's, not an id
+  in code: `modifications.tsv`'s column `stacks` writes `srp_stacks_with_built_in` into the row
+  (srp's key; the game does not read it), and srp rolls such a modification onto an item that
+  comes with one of its type (`Modification::stacks_with_built_in`, `Places::has`); every other
+  kind stays out of a piece that has it built in, and among an item's own modifications there is
+  still one of a type. The rows of a kind that roll all stack or none does (the lobby's tables are
+  by kind; `lobby_rolls` refuses a kind that mixes). The rolled one is the item's own: the eight
+  built-ins an item holds at most ([exo-suits.md](exo-suits.md)) are not involved. On the card
+  ([max-bonus.md](max-bonus.md)): the rolled +1 gold, a built-in +1 gold, a built-in +2 green, the
+  tooltip's sum (+2 or +3) green. Trousers and backpacks do not roll it, with or without bags of
+  their own (16 pairs of trousers and five backpacks come with some).
 - **Who rolls them.** Every body armour, pair of boots and pair of trousers of `armor.tsv` (61, 40, 57):
   all of a slot rolled the same kinds before, the Duty and Freedom exoskeletons' pieces included, so
   theirs get the new kind too. An item's mask character `type - 1` (`modifications.rs`): the vests'

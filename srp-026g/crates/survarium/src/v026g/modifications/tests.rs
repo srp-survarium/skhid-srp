@@ -407,6 +407,34 @@ fn a_reroll_offers_three_on_an_item_of_few_types() {
     }
 }
 
+/// [srp] A modification that stacks with a built-in one (`srp_stacks_with_built_in`; live, the one
+/// ammo bag, `modifications.tsv`) is rolled onto an item that comes with its type; among an item's
+/// own it is still the only one of its type, and no other row gets past a built-in one. The
+/// trousers come with two ammo bags (1051) and their stock mask takes the type.
+#[test]
+fn a_stacking_modification_rolls_beside_a_built_in_one() {
+    use crate::v026g::loadouts::KitLayout;
+    use crate::v026g::skills::MODIFIERS;
+
+    let trousers = dict("bm_legs_4");
+    let mut table = Modifications::shared().clone();
+    fn bag(table: &mut Modifications) -> &mut Modification {
+        table.modifications.iter_mut().find(|row| row.id == 1050).unwrap()
+    }
+    let rolls = |table: &Modifications, held: &[u32]| {
+        table.candidates(trousers, held).iter().any(|row| row.id == 1050)
+    };
+    bag(&mut table).drop_weight = 6.4;
+    assert!(!table.fits(trousers, &[], 1050) && !rolls(&table, &[]));
+    bag(&mut table).stacks_with_built_in = true;
+    assert!(table.fits(trousers, &[], 1050) && rolls(&table, &[]));
+    assert!(!table.fits(trousers, &[], 1051));
+    assert!(!table.fits(trousers, &[1050], 1050) && !rolls(&table, &[1050]));
+    // The kit's bags add up: the player's 3, the two built in and the one rolled.
+    let worn = [(1051, false), (1050, false)];
+    assert_eq!(KitLayout::new(&worn, &[0.0; MODIFIERS], false).ammo_bags(), 6);
+}
+
 /// The test data with three grades a rolled type, as live has since
 /// `three-grades-1.json`: each type of five loses its two lowest.
 fn three_grades(data: &Modifications) -> Modifications {
