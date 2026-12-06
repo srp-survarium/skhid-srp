@@ -357,8 +357,8 @@ fn relocate_covering(
     // left out, not refused: the exe's own trim when such gear comes off
     // (`process_default_relocate_item` 0x289B04) asks for `min(units, pocket
     // size)`, which knows no RGD-5 taking two units, and a lobby whose skills
-    // changed may ask for what they opened. A full pocket the request did not
-    // set stays full when the gear it leaves makes the pocket larger.
+    // changed may ask for what they opened. A pocket the request did not set
+    // fills when the gear it leaves makes the pocket larger.
     account.keep_to_layout_after(kit_index, &before, &mut slots);
     // One pocket an item type, judged on what the whole request leaves: the
     // ammo window empties every pocket first and fills them again, and two
@@ -1923,10 +1923,10 @@ mod tests {
         );
     }
 
-    /// A full pocket stays full (`docs/notes/one-pocket-a-type.md`): gear or
-    /// a skill that makes it larger fills it, and so do units bought when it
-    /// carried all that were owned. A pocket the player holds below its size
-    /// keeps its units.
+    /// A pocket follows its size (`docs/notes/one-pocket-a-type.md`): gear or
+    /// a skill that makes it larger fills it, full or not, and so do units
+    /// bought when it carried all that were owned. With its size as it was, a
+    /// pocket the player holds below it keeps its units.
     #[test]
     fn a_full_pocket_follows_its_size() {
         use survarium::v026g::skills::slot_modifier;
@@ -1956,18 +1956,29 @@ mod tests {
         let small = pocket(&account, 13);
         assert!((2..5).contains(&small));
 
-        // The torso on: the full pocket is filled, the other is as it was.
+        // The torso on: the pockets fill to their new size.
         let revision = account.kits[0].revision;
         moved(&mut account, &[relocation(&torso, INVENTORY_SLOT, 2, 1)]);
         let large = pocket(&account, 13);
         assert!(large > small);
-        assert_eq!(pocket(&account, 14), 1);
+        assert!(pocket(&account, 14) >= 1);
         assert_eq!(account.kits[0].revision, revision + 1);
         // Off and on again: full both times.
         moved(&mut account, &[relocation(&torso, 2, INVENTORY_SLOT, 1)]);
         assert_eq!(pocket(&account, 13), small);
         moved(&mut account, &[relocation(&torso, INVENTORY_SLOT, 2, 1)]);
         assert_eq!(pocket(&account, 13), large);
+        // Held below its size, then made larger: filled all the same.
+        moved(&mut account, &[relocation(&torso, 2, INVENTORY_SLOT, 1)]);
+        moved(&mut account, &[relocation(&medkit, 13, 13, small - 1)]);
+        assert_eq!(pocket(&account, 13), small - 1);
+        moved(&mut account, &[relocation(&torso, INVENTORY_SLOT, 2, 1)]);
+        assert_eq!(pocket(&account, 13), large);
+        // Lowered with its size as it was: it stays, whatever else changes.
+        moved(&mut account, &[relocation(&medkit, 13, 13, large - 1)]);
+        let smoke_units = pocket(&account, 14);
+        moved(&mut account, &[relocation(&smoke, 14, 14, smoke_units)]);
+        assert_eq!(pocket(&account, 13), large - 1);
         // A request that sets the pocket itself gets what it asks for.
         moved(&mut account, &[relocation(&torso, 2, INVENTORY_SLOT, 1)]);
         moved(
@@ -1989,9 +2000,11 @@ mod tests {
             (1 << slot_modifier::ADDITIONAL_MEDICINE_BIT) as f32,
         )]];
         tree.skills.push(additional);
+        let smoke_units = pocket(&account, 14);
         account.change_skills(vec![(113, 1), (322, 1)], &tree);
         assert_eq!(pocket(&account, 13), (large + 1).min(5));
-        assert_eq!(pocket(&account, 14), 1);
+        // Not a medicine: its size and units as they were.
+        assert_eq!(pocket(&account, 14), smoke_units);
 
         // Fewer owned than the pocket holds: it carries them all, and the
         // ones bought after.
