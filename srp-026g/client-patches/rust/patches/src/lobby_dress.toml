@@ -49,6 +49,12 @@ order = 2
 site = "lobby_dress.unload"
 handler = "on_unload"
 
+# a match's first world (after the reports' hooks): with the timing on, the memory the match found
+[[hook]]
+site = "world_load.loaded"
+handler = "on_world_loaded"
+order = 10
+
 # the start: SKHID_LOBBY_TIMING read, the timing's hooks written when it is on (after patch 294's)
 [[hook]]
 site = "memory.arenas_ready"

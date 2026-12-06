@@ -39,7 +39,9 @@ pub const ARMOUR: usize = 7;
 const ITEMS: usize = 69;
 const EMPTY: u16 = 0xFFFF;
 /// The looks whose skins are kept at most.
-pub const KEEP: usize = 4;
+pub const KEEP: usize = 32;
+/// The pieces the player is near that are remembered at most ([`near`]).
+pub const NEAR: usize = 48;
 
 /// A profile's kit (0..2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -122,6 +124,44 @@ pub fn viewed(call: &LobbyCall<'_>, face: u8) -> Option<Viewed> {
     // SAFETY: the menu of this call, on its thread.
     let target = unsafe { resolved(menu, &view, face) };
     Some(Viewed { view, target })
+}
+
+/// A piece the player is near: an armour place ([`DRAWN`]'s, below [`ARMOUR`]) and the item that
+/// would go there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Near {
+    pub place: u8,
+    pub worn: Worn,
+}
+
+/// `srp_near_items(slot, item id, slot, item id, ...)`: the armour pieces the player is near
+/// (under the pointer first, then the list shown), the nearest first. Pairs past [`NEAR`], other
+/// slots and items the account has no record of are left out. None: not such a call (an odd
+/// count, a slot that is none).
+pub fn near(call: &LobbyCall<'_>) -> Option<[Option<Near>; NEAR]> {
+    let count = call.argument_count();
+    if count % 2 != 0 {
+        return None;
+    }
+    let menu = call.menu()?;
+    let mut near = [None; NEAR];
+    let mut rooms = near.iter_mut();
+    for pair in 0..count / 2 {
+        let slot = call.uint_argument(2 * pair)?;
+        let id = call.uint_argument(1 + 2 * pair)?;
+        if slot as usize >= SLOTS {
+            return None;
+        }
+        let Some(place) = DRAWN.iter().take(ARMOUR).position(|&drawn| u32::from(drawn) == slot) else { continue };
+        // SAFETY: the menu of this call, on its thread: its account profile and a record of it.
+        let worn = unsafe { menu.account_profile().and_then(|account| record_of(account, id)).and_then(|record| worn_of(record)) };
+        let Some(worn) = worn else { continue };
+        match rooms.next() {
+            Some(room) => *room = Some(Near { place: place as u8, worn }),
+            None => break,
+        }
+    }
+    Some(near)
 }
 
 /// `view` with each item as the account has it now (None: an item without a record, or without
@@ -412,11 +452,69 @@ static COOKING: GameCell<Option<Cooking>> = GameCell::new(None);
 /// Skins asked for before a lobby's unload and not made yet: their profiles go at their ends.
 static ORPHANS: GameCell<[Option<Cooking>; 2]> = GameCell::new([None; 2]);
 
-/// A skin: one reference of its model, and the part records of the profile it was made from.
+/// A skin: one reference of its model, the part records of the profile it was made from, and
+/// where it waits.
 #[derive(Clone, Copy)]
 struct Skin {
     model: raw::PlayerModel,
     parts: Parts,
+    waits: Waits,
+}
+
+/// Where a kept skin waits to be worn.
+#[derive(Clone, Copy)]
+enum Waits {
+    /// Out of every scene: its textures keep the size they have (nothing streams them).
+    Out,
+    /// In the lobby's scene at the shown player's place, no surface of it drawn in any view
+    /// ([`Character::park`]): the scene streams its textures as it does the shown player's. The
+    /// renderer and the world it was put in with, to take it out again.
+    Parked { renderer: raw::SceneRenderer, world: raw::GameWorld },
+}
+
+/// The size a parked skin's textures are streamed to, against the shown player's: the scale of
+/// the transform it is parked with (a surface asks for mips by its texel factor times its
+/// matrix's largest axis scale, render_surface_texture_instance_proxy::texel_factor 0x1C8B90, and
+/// update_wanted_mips 0x1C2120 takes the most any instance asks; half the scale is one mip less).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sharp {
+    Full,
+    Half,
+    Quarter,
+}
+
+impl Sharp {
+    fn scale(self) -> f32 {
+        match self {
+            Sharp::Full => 1.0,
+            Sharp::Half => 0.5,
+            Sharp::Quarter => 0.25,
+        }
+    }
+}
+
+/// The surface ids a combined skin's surfaces carry (surface+38h's +50h, as
+/// world::set_model_visible_by_id 0x118890 compares them): the armour slots 0..6 and the head's 7
+/// (player 0x1F37DE..0x1F387C hides 0, 5, 6 and 7 in first person, a scoped aim the mask's 1,
+/// 0x243EA3); every id below this is hidden for a parked skin.
+const SURFACE_IDS: u32 = 16;
+/// A surface's views (its +44h, which get_surfaces 0x15A450 tests against a view's mask): every
+/// view, as a new model instance's surfaces have it (assign_original 0x15A3B9) and the player's
+/// own code gives it back (0x24409C), and none.
+const SEEN: u32 = 3;
+const UNSEEN: u32 = 0;
+
+/// Every surface of `model` is drawn in `views`.
+///
+/// # Safety
+/// `renderer` is the live scene renderer, `model` a live skin; on the lobby's thread.
+unsafe fn seen(renderer: raw::SceneRenderer, model: raw::PlayerModel, views: u32) {
+    for surface in 0..SURFACE_IDS {
+        // SAFETY: the caller's; a command to the render thread, which finds the model's
+        // surfaces of that id itself (world::set_model_visible_by_id 0x118890: all of them,
+        // whatever they are seen in).
+        unsafe { raw::engine_set_model_visible(Some(renderer), Some(model.scene_ref()), surface, views) };
+    }
 }
 
 /// How the last skin query of ours ended, until the patch takes it.
@@ -478,11 +576,51 @@ impl Character<'_> {
             let shown = parts_of(character.copies().at(usize::from(*character.shown() % 3)));
             let profile = build(account, target)?;
             mirror(character, profile.0, target.kit, skin.parts)?;
+            unpark(skin);
+            if matches!(skin.waits, Waits::Parked { .. }) {
+                seen(renderer, skin.model, SEEN);
+            }
             swap_model(player, old, skin.model, world, renderer);
-            *room = Some(Skin { model: old, parts: shown });
+            *room = Some(Skin { model: old, parts: shown, waits: Waits::Out });
             KEPT.set(thread, kept);
         }
         Ok(())
+    }
+
+    /// The skin kept at `place` is parked: put in the lobby's scene at the shown player's place
+    /// with every surface hidden from every view, its transform scaled by `sharp`, so that the
+    /// scene's streaming gives its textures the size the shown player's would have (or a part of
+    /// it) before it is worn. Nothing is drawn of it and no skeleton is given it. False: no such
+    /// skin, it is parked already, or there is no player to park it by.
+    pub fn park(&self, place: usize, sharp: Sharp) -> bool {
+        let thread = self.thread;
+        let mut kept = KEPT.get(thread);
+        let Some(Some(skin)) = kept.get_mut(place) else { return false };
+        if !matches!(skin.waits, Waits::Out) {
+            return false;
+        }
+        // SAFETY: the own character's frame, on the lobby's thread: its shown player is inserted
+        // in the menu's scene, whose renderer and scene these are (as `wear` takes them). The
+        // skin's reference is ours; add_model takes the scene's own, and copies the matrices
+        // into its command (0x21E31, 0x21E42). The hide commands follow the add in the
+        // renderer's one queue, so no frame draws the skin between them.
+        unsafe {
+            let Some(player) = self.character.player() else { return false };
+            let Some(world) = player.game_world() else { return false };
+            let Some(renderer) = world.game().and_then(|g| g.renderer()).and_then(|r| r.scene_renderer()) else {
+                return false;
+            };
+            let mut transform = [0f32; 16];
+            core::ptr::copy_nonoverlapping(player.transform().cast_const(), transform.as_mut_ptr(), 16);
+            for axis in transform.iter_mut().take(12) {
+                *axis *= sharp.scale();
+            }
+            raw::engine_add_model(Some(renderer), Some(skin.model.scene_ref()), Some(world.scene()), transform.as_ptr(), transform.as_ptr());
+            seen(renderer, skin.model, UNSEEN);
+            skin.waits = Waits::Parked { renderer, world };
+        }
+        KEPT.set(thread, kept);
+        true
     }
 
     /// The shown copy becomes `target`'s kit, the shown skin's part records kept: for a target the
@@ -597,14 +735,14 @@ extern "C" fn skinned_shim(serial: u32, result: Option<raw::QueriesResult>) {
         match made {
             Some(model) => {
                 AtomicU32::from_ptr(model.references()).fetch_add(1, Ordering::AcqRel);
-                End::Made { skin: Skin { model, parts }, at: super::clock::counter(&thread) }
+                End::Made { skin: Skin { model, parts, waits: Waits::Out }, at: super::clock::counter(&thread) }
             }
             None => End::Failed,
         }
     };
     if let Some(End::Made { skin, .. }) = ENDED.get(&thread) {
         // SAFETY: a made skin nobody took: its reference is still ours.
-        unsafe { release(skin.model) };
+        unsafe { let_go(skin) };
     }
     ENDED.set(&thread, Some(end));
 }
@@ -642,7 +780,32 @@ pub fn keep(thread: &Thread, place: Option<usize>) {
     KEPT.set(thread, kept);
     if let Some(old) = old {
         // SAFETY: a reference we held, let go once.
-        unsafe { release(old.model) };
+        unsafe { let_go(old) };
+    }
+}
+
+/// A parked skin is taken out of the scene it was parked in; one that waits out of it is left.
+///
+/// # Safety
+/// On the lobby's thread, while the lobby menu's world lives (every skin is let go at the menu's
+/// deactivation and at its unload, before its world goes: [`hidden`], [`unload`]).
+unsafe fn unpark(skin: Skin) {
+    if let Waits::Parked { renderer, world } = skin.waits {
+        // SAFETY: the renderer and world it was added with (`Character::park`), alive by the
+        // caller's word; remove_model as a visual's remove calls it (0x285FEB).
+        unsafe { raw::engine_remove_model(Some(renderer), Some(skin.model.scene_ref()), Some(world.scene())) };
+    }
+}
+
+/// A skin of ours goes: out of the scene when it is parked there, then its reference.
+///
+/// # Safety
+/// One reference of the skin's model is ours; [`unpark`]'s.
+unsafe fn let_go(skin: Skin) {
+    // SAFETY: the caller's.
+    unsafe {
+        unpark(skin);
+        release(skin.model);
     }
 }
 
@@ -851,8 +1014,8 @@ fn forget(thread: &Thread) {
     let kept = KEPT.get(thread);
     KEPT.set(thread, [None; KEEP]);
     for skin in kept.into_iter().flatten() {
-        // SAFETY: each a reference we held.
-        unsafe { release(skin.model) };
+        // SAFETY: each a reference we held; the lobby's world lives (the callers' sites).
+        unsafe { let_go(skin) };
     }
     if let Some(cooking) = COOKING.get(thread) {
         COOKING.set(thread, None);

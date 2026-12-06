@@ -87,6 +87,9 @@ package
       // Every srp_shown_kit call: the kit the exe's lobby character is told.
       private var views:Array = [];
 
+      // Every srp_near_items call: the pieces whose looks the character makes ahead.
+      private var nears:Array = [];
+
       private var unlocked:Array = [];
 
       private var money:Array = [];
@@ -184,7 +187,7 @@ package
             Profile.exe = function(... call):*
             {
                // the kit told to the exe's lobby character (patch 300) is no request: kept apart
-               (call[0] == "srp_shown_kit" ? views : calls).push(call);
+               (call[0] == "srp_shown_kit" ? views : call[0] == "srp_near_items" ? nears : calls).push(call);
                return true;
             };
             profile.unlockElement = function(element:uint):void
