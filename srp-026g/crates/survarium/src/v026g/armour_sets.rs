@@ -15,9 +15,10 @@ use super::dictionary::{Dictionary, Item};
 use super::game_data::{GameDataError, GameFiles};
 use super::item_params::{self, ItemParams};
 
-/// The profile slots a set dresses: helmet, torso, legs, gloves, boots (the owner, 2026-12-06).
-/// The mask and the back are the player's own pick beside any set.
-pub const SLOTS: [u8; 5] = [0, 2, 4, 5, 6];
+/// The profile slots a set dresses: helmet, torso, back, legs, gloves, boots (the owner,
+/// 2026-12-06). The back only where the set has one of its name and level (the Pilgrim's
+/// container, `edge_back_6`); the mask is the player's own pick beside any set.
+pub const SLOTS: [u8; 6] = [0, 2, 3, 4, 5, 6];
 
 /// A piece of a set.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -120,7 +121,8 @@ mod tests {
             .map(|piece| (piece.set, piece.slot))
     }
 
-    /// The Zubr UM-4 is one set of five slots; a piece of another name or level is not in it.
+    /// The Zubr UM-4 is one set of five slots (it has no back of its own); a piece of another
+    /// name or level is not in it.
     #[test]
     fn a_set_is_the_pieces_of_one_name_and_level() {
         let zubr = [
@@ -139,7 +141,7 @@ mod tests {
                 slot
             })
             .collect();
-        assert_eq!(slots, SLOTS);
+        assert_eq!(slots, [0, 2, 4, 5, 6]);
         // the next tier down is another set
         assert_ne!(set_of("ren_torso_5").unwrap().0, set);
         // the Assault gloves are named as the Army pieces, three levels up
@@ -149,9 +151,32 @@ mod tests {
         );
     }
 
-    /// A mask and a backpack are in no set, nor is a piece alone under its name.
+    /// The Pilgrim's container is of its set (the owner, 2026-12-06): a set of all six slots.
     #[test]
-    fn only_the_five_slots_and_only_sets_of_two() {
+    fn a_back_of_the_sets_name_and_level_is_of_it() {
+        let pilgrim = [
+            "edge_helmet_6",
+            "edge_torso_6",
+            "edge_back_6",
+            "edge_legs_6",
+            "edge_gloves_6",
+            "edge_boots_6",
+        ];
+        let (set, _) = set_of(pilgrim[0]).unwrap();
+        let slots: Vec<u8> = pilgrim
+            .iter()
+            .map(|name| {
+                let (of, slot) = set_of(name).unwrap();
+                assert_eq!(of, set, "{name}");
+                slot
+            })
+            .collect();
+        assert_eq!(slots, SLOTS);
+    }
+
+    /// A mask is in no set, nor is a backpack of no set, nor a piece alone under its name.
+    #[test]
+    fn only_the_six_slots_and_only_sets_of_two() {
         for name in ["ren_mask_5", "ren_back_5", "scav_oxygen_1", "tt_33"] {
             assert_eq!(set_of(name), None, "{name}");
         }
