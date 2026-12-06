@@ -954,7 +954,11 @@ impl Modifications {
 ///   them (`ui_desc.props_list`), the most common (the weakest) first. The
 ///   lobby's possible bonuses read the kinds of `ItemRolls`; its gold for the
 ///   best roll (`ModificationRolls.isBest`) and the reroll window's range read
-///   them all by property.
+///   them all by property;
+/// - `RollRows.tsv`: a row a modification, rolled or not, in the table's
+///   order: what the lobby's reroll preview draws from, and where its gold
+///   reads the most a property that does not roll gets
+///   (`ModificationRolls.isMost`).
 ///
 /// An item, a kind, a mask or a value the data changes is the lobby's at its
 /// next build: nothing of it is kept by hand.

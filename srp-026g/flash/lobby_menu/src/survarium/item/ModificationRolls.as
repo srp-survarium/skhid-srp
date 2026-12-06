@@ -8,6 +8,7 @@ package survarium.item
    import survarium.data.BonusOrder;
    import survarium.data.ItemRolls;
    import survarium.data.RollKinds;
+   import survarium.data.RollRows;
    import survarium.data.PropertiesDescriptor;
 
    // A bonus at the best value its modifications roll shows gold, not green; the reroll window shows
@@ -20,7 +21,7 @@ package survarium.item
       // the order of the kinds, each weakest first as the cards print them: RollKinds, made by the
       // build of the game data the movie ships with by the server's rule (srp-lobby-tables, movie.json
       // `derived`): every kind of an item's mask that a roll gives. Made on first use; empty in a
-      // build given no tables (a check), where nothing but a premium bonus is gold.
+      // build given no tables (a check), where nothing but a booster's bonus is gold.
       private static var byProperty:Object;
 
       private static function kindsShowing(propId:uint) : Array
@@ -101,34 +102,64 @@ package survarium.item
       }
 
       // Whether the value of a bonus reaches the best its property rolls, or, for a property that
-      // does not roll, the premium bonus that gives it (isPremium); never for the rest (pockets,
-      // slots). A kind that rolls one value (ammo bags, +1) has that as its best.
+      // does not roll, the most any modification gives it (isMost). What a piece holds (HOLDING) is
+      // gold only at the value that rolls: ammo bags roll one value, +1, so a +1 line is gold,
+      // rolled or built-in, and a built-in +2 is the piece's own size, green (owner 2026-12-06).
       public static function isBest(propId:uint, value:Number) : Boolean
       {
          var rolls:Array = rollsOf(propId,value);
+         if(holds(propId))
+         {
+            return rolls != null && Math.abs(value - rolls[rolls.length - 1]) < EPSILON;
+         }
          if(!rolls)
          {
-            return isPremium(propId,value);
+            return isMost(propId,value);
          }
          return reaches(value,rolls[rolls.length - 1]);
       }
 
-      // Whether a bonus is a premium one, the most there is (owner 2026-10-22): the golden weapons'
-      // silver, the premium armour's experience and reputation (ItemFactory.BONUS_UI, by the same
-      // property and value). They never roll; srp's
-      // modifications::tests::the_premium_bonuses_are_the_most_their_property_gives checks that
-      // no modification gives the property more, nor rolls it.
-      public static function isPremium(propId:uint, value:Number) : Boolean
+      // What a piece holds (ammo bags, item slots, pocket capacity, the artefact container): a size,
+      // not a strength.
+      private static const HOLDING:Array = [20,10,117,9];
+
+      private static function holds(propId:uint) : Boolean
       {
-         var row:Array;
-         for each(row in ItemFactory.BONUS_UI)
+         var held:uint;
+         for each(held in HOLDING)
          {
-            if(uint(row[2]) == propId && reaches(value,Number(ItemFactory.bonusValue(row))))
+            if(held == propId)
             {
                return true;
             }
          }
          return false;
+      }
+
+      // Whether a bonus of a property that does not roll is the most any modification of the game
+      // gives that property (RollRows: every modification, built-in ones too), "the highest level
+      // achievable" (owner 2026-10-22): the golden weapons' silver, the premium armour's
+      // experience and reputation, the Freedom suit's energy costs -100 % (owner 2026-12-06), the
+      // sight sway -20 %.
+      private static function isMost(propId:uint, value:Number) : Boolean
+      {
+         var known:Boolean = false;
+         var row:Object;
+         var given:Number;
+         for each(row in RollRows.rows)
+         {
+            given = Number(row.value);
+            if(uint(row.prop) != propId || given * value <= 0)
+            {
+               continue;
+            }
+            if(Math.abs(given) > Math.abs(value) + EPSILON)
+            {
+               return false;
+            }
+            known = true;
+         }
+         return known;
       }
 
       private static function reaches(value:Number, best:Number) : Boolean
