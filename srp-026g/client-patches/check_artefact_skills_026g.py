@@ -24,7 +24,12 @@ three own with Resonance's shared make four. The same cap for actives (check_act
 54's press (the real action 0x313300, each kind's own enable_active) of five ready Springs, Onyx
 or Lifebones fires four (getters and Onyx times exactly four's), the fifth ready; Cascade's
 recipient takes up to 4 with its own first; a carrier shares only its copies that count. A
-constructed player, not a played match.
+constructed player, not a played match. The Pilgrim container's restoration (check_restore): an
+armour piece made from a config at armor::armor's entry and linked by the game's add_modifiers gives
+the kit srp's restore modifier; the player's tick (battery.carrier_tick to tick_animations, EDI now,
+EBP the tick's ms) gives each worn copy in its passive a use back at each whole interval of game
+time, whatever the ticks' lengths, never an active copy's, a dead holder's or a kit's without it; the
+getters follow the restored power, at the Artifact-master's rate too.
 Usage: python check_artefact_skills_026g.py ORIGINAL_EXE
 """
 import struct
@@ -33,7 +38,7 @@ from unicorn.x86_const import *  # noqa: F403
 import patch_026g as base
 from unicorn import UC_HOOK_CODE, UC_PROT_ALL
 from check_artefacts_026g import PLAYER, STACK, STOP, HOLDER_VT, DM, ENABLE_ACTIVE, KITS, SPRING, ONYX, Game, \
-    PASSIVE_LINK, PASSIVE_UNLINK, ACTIVE_LINK, ACTIVE_UNLINK, GETTER, ONYX_HIT
+    PASSIVE_LINK, PASSIVE_UNLINK, ACTIVE_LINK, ACTIVE_UNLINK, GETTER, ONYX_HIT, config_bytes
 from check_medical_skills_026g import MedicalGame, bits, close
 
 ARMOUR_AT = 0x32A083   # after `movss xmm0,[eax+8]` (the part's armour for the type), the hook
@@ -454,10 +459,11 @@ def world_loaded(m):
     assert g.emu.reg_read(UC_X86_REG_EIP) == LOADED_END
 
 
-def tick(m, player, time):
+def tick(m, player, time, elapsed=None):
     """The player's tick at the site, its time (+324h) `time` ms, up to its tick_animations call;
     whether the animations are to be selected again (+33Eh) then, cleared for the next. The other
-    hooks of the site run too (the battery's; the glow's, its resource query answered nothing)."""
+    hooks of the site run too (the battery's; the glow's, its resource query answered nothing).
+    With `elapsed`, the tick's own registers: EDI its time, EBP its ms (else EDI 0)."""
     g = m.g
     if not getattr(m, 'query_stubbed', False):
         def no_query(emu, address, size, _):
@@ -470,7 +476,9 @@ def tick(m, player, time):
     g.emu.mem_write(player + 0x33E, b'\0')
     g.emu.reg_write(UC_X86_REG_ESP, STACK - 0x100)
     g.emu.reg_write(UC_X86_REG_EBX, player)
-    g.emu.reg_write(UC_X86_REG_EDI, 0)
+    g.emu.reg_write(UC_X86_REG_EDI, 0 if elapsed is None else time)
+    if elapsed is not None:
+        g.emu.reg_write(UC_X86_REG_EBP, elapsed)
     g.emu.emu_start(TICK_SITE, TICK_ANIMATIONS, count=2_000_000)
     assert g.emu.reg_read(UC_X86_REG_EIP) == TICK_ANIMATIONS
     return g.emu.mem_read(player + 0x33E, 1)[0] == 1
@@ -1425,6 +1433,108 @@ def check_wear(data):
     print('35 real Spring activations, progressive passive and active strength, ignored presses, spawn and compact/extended codec: PASS')
 
 
+ARMOUR_MADE = (0x33EAA0, 0x33EAAA)   # armor::armor's entry and patch 229's span there
+ADD_MODIFIERS = 0x33F3A0             # armor::add_modifiers (EDI the piece)
+RESTORE, MASTER_MARK = 'srp_artefact_restore_modifier', 'srp_artefact_wear_modifier'
+
+
+def pilgrim(m, player, parameters):
+    """An armour piece made from a config of `parameters` (patch 229 reads its srp modifiers at
+    armor::armor's entry), in `player`'s inventory, its (no) nodes linked by the game's
+    add_modifiers into the player's current kit."""
+    g = m.g
+    item, config = g.block(0x1000), g.block(0x400)
+    g.emu.mem_write(config, config_bytes({'parameters': parameters}, config))
+    g.step(ARMOUR_MADE[0], ARMOUR_MADE[1] - ARMOUR_MADE[0], stack=(STOP, item, config))
+    g.word(item + 0x250, m.inventory(player))
+    g.word(item + 0x838, g.block(0x10))
+    g.word(item + 0x83C, 0)
+    g.call(ADD_MODIFIERS, edi=item)
+    return item
+
+
+def uses(m, item):
+    return int.from_bytes(m.g.emu.mem_read(item + 0x286, 2), 'little')
+
+
+def check_restore(data):
+    def match(parameters, alive=True):
+        m = Match(data)
+        m.g.emu.mem_write(PLAYER + 0x33C, bytes([int(alive)]))
+        if parameters:
+            pilgrim(m, PLAYER, parameters)
+        return m
+
+    def worn(m, item, count):
+        m.g.emu.mem_write(item + 0x286, count.to_bytes(2, 'little'))
+
+    def run(m, start, steps):
+        """Ticks from `start` of each length in `steps`: (time, whether animations reselected)."""
+        now, out = start, []
+        for step in steps:
+            now += step
+            out.append((now, tick(m, PLAYER, now, step)))
+        return out
+
+    # One use back at each whole minute: a Spring worn twice comes back to 80 % at 60 s and full at
+    # 120 s, its movement node with it, and the animations are selected again at each.
+    m = match({RESTORE: 1.0})
+    spring = m.spring(PLAYER, 3)
+    worn(m, spring, 2)
+    close(m.getter(4), 1 + .05 * .8 ** 2)
+    seen = run(m, 59_900, [50] * 2402)
+    reselected = [time for time, again in seen if again]
+    assert reselected == [60_000, 120_000], reselected
+    assert uses(m, spring) == 0
+    close(m.getter(4), 1 + .05)
+    # Any split of the same game time gives the same: 33 ms ticks and one of 7 across the minute.
+    m = match({RESTORE: 1.0})
+    stone = onyx(m, PLAYER, 3)
+    worn(m, stone, 3)
+    end = run(m, 59_000, [33] * 30 + [7] + [33] * 30)[-1][0]
+    assert uses(m, stone) == 2, uses(m, stone)
+    run(m, end, [119_000 - end])
+    assert uses(m, stone) == 2
+    run(m, 119_000, [1_000])
+    assert uses(m, stone) == 1, uses(m, stone)
+    # An Onyx restored asks for no new selection; an active copy keeps its wear, a fresh one stays fresh.
+    m = match({RESTORE: 1.0})
+    stone, active, fresh = onyx(m, PLAYER, 3), m.spring(PLAYER, 4), m.spring(PLAYER, 3)
+    worn(m, stone, 1)
+    worn(m, active, 2)
+    assert run(m, 59_950, [50]) == [(60_000, False)]
+    assert (uses(m, stone), uses(m, active), uses(m, fresh)) == (0, 2, 0)
+    # Back in its passive, the copy that was active gets the next minute's.
+    m.g.word(active + 0x280, 3)
+    run(m, 119_950, [50])
+    assert uses(m, active) == 1
+    # Twice the rate: every 30 s.
+    m = match({RESTORE: 2.0})
+    spring = m.spring(PLAYER, 3)
+    worn(m, spring, 5)
+    run(m, 0, [50] * 1800)
+    assert uses(m, spring) == 2, uses(m, spring)
+    # The Artifact-master's rate with it: power 0.9 ** uses after the restoration.
+    m = match({RESTORE: 1.0, MASTER_MARK: 1.0})
+    spring = m.spring(PLAYER, 3)
+    worn(m, spring, 3)
+    run(m, 59_950, [50])
+    close(m.getter(4), 1 + .05 * .9 ** 2)
+    # No restoration without the container, for a dead holder, or with the key at 0.
+    for parameters, alive in [(None, True), ({RESTORE: 1.0}, False), ({RESTORE: 0.0}, True)]:
+        m = match(parameters, alive)
+        spring = m.spring(PLAYER, 3)
+        worn(m, spring, 2)
+        run(m, 59_950, [50, 60_000])
+        assert uses(m, spring) == 2, (parameters, alive)
+    print("Restoration (the Pilgrim container): a kit given srp_artefact_restore_modifier by an armour piece "
+          "(made at armor::armor, linked by add_modifiers) gets one use back on each worn copy in its passive at "
+          "each whole interval of game time at the player's tick (1 a minute: 60 s, 120 s; 2: every 30 s), the "
+          "same for any split of the ticks; a restored Spring's movement node follows and its animations are "
+          "selected again, an Onyx's not; an active copy, a dead holder, no container or the key at 0: none; "
+          "at the Artifact-master's rate the power is 0.9 ** uses: PASS")
+
+
 def main():
     original = open(sys.argv[1], 'rb').read()
     patched, _ = base.build(original, 'section', open(base.default_bin('section'), 'rb').read(), None,
@@ -1433,6 +1543,7 @@ def main():
     assert check_onyx(patched, 0) == check_onyx(patched, 2)
     assert check_larkspur(patched, 0) == check_larkspur(patched, 2)
     check_wear(patched)
+    check_restore(patched)
     check_spring(patched)
     print('Artefact skills: identical outcomes on two kits: PASS')
     check_resonance_springs(patched)

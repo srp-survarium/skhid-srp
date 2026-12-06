@@ -3772,6 +3772,7 @@ st_srp_artefact_541_name	Rezonanca
 st_srp_artefact_542_description	Aktivirani artefakti deluju i na žive saigrače u krugu od 6 m. "Oni sijaju, ti blistaš"
 st_srp_artefact_542_name	Kaskada
 st_srp_artefact_points	 poena
+st_srp_artefact_restore	Obnovljene aktivacije artefakta po minuti
 st_srp_artefact_wear	Trošenje artefakta po aktivaciji
 st_srp_attach_unfit	Ne ide uz nastavak cevi ili rukohvat oružja.
 st_srp_attachments	Dodaci

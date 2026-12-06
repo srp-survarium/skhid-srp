@@ -256,6 +256,48 @@ should mix them just as retail does")
   Its row, edit list, the config's key and property stay; `boosters.tsv` no longer gives it, so
   no item has it.
 
+## Restoration: the Pilgrim container (the owner, 2026-12-06: "instead of giving regen it should give artifact restoration")
+
+- The owner chose worn power coming back over time (like health regeneration) over a shorter
+  cooldown, and gave no rate. The Pilgrim container (`back/edge_back_6`, level 15) loses its built-in
+  regeneration 1094 (+30 %; the row stays, the Rations and others keep theirs) and gets built-in
+  1460: `parameters/srp_artefact_restore_modifier` +1 (srp's own modifier, exe patch 229, additive;
+  `artefact-restore-1.json`, type 55 of its own, drop weight 0, the container's key at 0;
+  `armor.tsv` column `artefact_restore`).
+- The rate, one value: 1460's value in `modifications.tsv`, uses a minute. At 1 each worn copy gets
+  one activation back every 60 s of game time (0.5: every 120 s; 0.6667: every 90 s). The card's
+  text "1" scales with it by the edit tool's ratio at its decimals (none): a fractional rate wants
+  the edit list's `prop_value` written with decimals ("1.00").
+- What it means in play, at 1 a minute: an artefact used twice (64 %) is at 80 % at the next whole
+  minute and full a minute later (60 to 120 s after the second use, 90 s on average). Used on every
+  cooldown, an Onyx (60 s) never wears below 80 %, a Lifebone (45 s) loses one use in three minutes,
+  a Spring (40 s) one in two; used once a fight, a copy is back to full between fights.
+- What is stored: nothing new. Every game gives the use back at the same instants, the multiples of
+  the interval (60 000 ms at 1) of a player's tick time (EDI at `battery.carrier_tick` 0x2DAAD3; the
+  multiples in (now - EBP, now], so a tick split anywhere, a prediction rolled back and simulated
+  again, a late join or a replay seek give back the same, and the world keeps only the use count).
+  The first restoration after a use comes 0 to 60 s later, then one a minute.
+- Whose: the copy's holder's current kit, as the wear rate (`crate::artefact_skills::Restoration`,
+  `vostok::artefact_skills::restore`): a living holder whose kit has the modifier; every combat copy
+  of its containers in its passive (state 3, its cooldown included) with uses spent gets one back,
+  the fifth of a kind too. A copy passed on keeps its count; its new holder's kit decides from then.
+  A copy in no inventory, an active one (it keeps the power it fires with) and a dead holder's are
+  skipped at that instant (no catching up).
+- The Artifact-master: independent; the count goes down, the power is 0.9^uses at his rate. Resonance
+  and Cascade read the source copy's count, so a shared copy is restored with its holder's.
+- What the player sees: the quick slot shows the power from the count at each update; a lower count
+  is drawn at once (the "100% -> 80%" switch only follows a use, `QuickSlots.as`). The movement of a
+  restored Spring changes at the holder's next selection of animations, which the restoration asks
+  for that tick (+33Eh), as Resonance does. Onyx and Lifebone read their power where they apply it.
+- The card: "Artifact activations restored per minute: +1" (property 190, made like 20: added, no
+  postfix; `st_srp_artefact_restore` in the twelve languages), icon 44 of the modifiers atlas
+  (`cells/artefact_restore.png`: the wear icon's artefact and bar, the empty segment an up arrow).
+- Bots: no bot logic reads artefact power or wear (`servers/match-server/src/v026g/bots`); a bot
+  test that took the Pilgrim for a regeneration carrier takes bm_back_8.
+- Checked: `check_artefact_skills_026g.py` `check_restore` (Unicorn, the built exe: the modifier
+  given by an armour piece made at armor::armor and linked by add_modifiers; the player's tick from
+  the site to tick_animations), the patches crate's tests. A `next` row in simulation_changes.tsv.
+
 ## Texts
 
 - The only texts: each artefact's pickup hint (the passive) and activation hint (the active), fixed
