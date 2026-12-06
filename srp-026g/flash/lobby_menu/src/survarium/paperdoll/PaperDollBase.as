@@ -76,8 +76,8 @@ package survarium.paperdoll
 
       // What each cell was drawn with: its item (the same object while the item shows the same,
       // LocalPlayerProfile.createItem), whether it is open, and a pocket's rules (its units are
-      // drawn from them). A cell is drawn again only when one of them differs (lobby-view.md,
-      // "The frame budget").
+      // drawn from them). A cell is drawn again only when one of them differs
+      // (lobby-prediction.md, "A kit change draws what differs").
       private var _cellItems:Array = [];
 
       private var _cellOpen:Array = [];

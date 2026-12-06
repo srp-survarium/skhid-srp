@@ -808,7 +808,7 @@ package
          trace("PREDICTION work per press checked");
       }
 
-      // A kit change draws what differs (docs/notes/lobby-view.md, "The frame budget"). The paper
+      // A kit change draws what differs (docs/notes/lobby-prediction.md). The paper
       // doll is given a slot's item as the same object while it shows the same, and draws a cell
       // again only for another object: a cell that kept its item's object was not drawn again. The
       // inventory's list is told to draw itself whole by its data provider's change: none for a

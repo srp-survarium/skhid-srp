@@ -135,9 +135,10 @@ package survarium.data
       
       public var sellerIcon:Icon;
 
-      // Which drawing of the item this is (lobby-view.md, "The frame budget"): the inventory gives
-      // an item a new stamp when it makes it and when its entry changed, and a copy has its
-      // original's. What shows an item (a paper doll cell) draws it again only for another stamp.
+      // Which drawing of the item this is (lobby-prediction.md, "A kit change draws what differs"):
+      // the inventory gives an item a new stamp when it makes it and when its entry changed, and a
+      // copy has its original's. What shows an item (a paper doll cell) draws it again only for
+      // another stamp.
       public var stamp:uint;
 
       private static var _stamps:uint = 0;

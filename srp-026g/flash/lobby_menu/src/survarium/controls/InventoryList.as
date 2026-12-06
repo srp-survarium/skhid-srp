@@ -1888,8 +1888,8 @@ package survarium.controls
 
       // The tiles of the inventory's items `ids` drawn again, each alone: what a tile shows of its
       // item changed (worn or not, a preset's use), the list's members and order did not
-      // (lobby-view.md, "The frame budget"). The chosen item is told again as the list's whole
-      // drawing tells it (its card compares it with the kit).
+      // (lobby-prediction.md, "A kit change draws what differs"). The chosen item is told again as
+      // the list's whole drawing tells it (its card compares it with the kit).
       public function redrawItems(ids:Array) : void
       {
          if(ids.length == 0)

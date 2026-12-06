@@ -153,7 +153,7 @@ package survarium.player
       private var _guesses:Guesses = new Guesses();
 
       // The kit drawn last (kitContent): the same kit again, a guess's or the server's, draws
-      // nothing (lobby-view.md, "The frame budget").
+      // nothing (lobby-prediction.md, "A kit change draws what differs").
       private var _kitDrawn:String = "";
 
       // Each slot's item as the paper doll was given it, by the kit's slot. An item given again
