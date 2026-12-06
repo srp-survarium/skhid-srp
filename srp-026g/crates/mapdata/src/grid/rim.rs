@@ -3382,7 +3382,7 @@ mod tests {
             let fly_land = |kind: Kind, lead: f32, n: Neighbour, _: &dyn Fn(&[FlightStep]) -> bool| {
                 calls.set(calls.get() + 1);
                 let i = hood.iter().position(|h| *h == n).expect("a neighbour of the neighbourhood");
-                Some(crate::motion::flights::Landed { all: truth(kind, lead, i), flights: 1, after_fail: 0 })
+                Some(crate::motion::flights::Landed { all: truth(kind, lead, i), flights: 1, after_fail: 0, flown: 1 })
             };
             let lands = |_: &[FlightStep]| None;
             let rest_on = |_: Kind, _: f32| Rest::Unjudged;
@@ -3473,7 +3473,7 @@ mod tests {
                         let fly_land = |kind: Kind, lead: f32, n: Neighbour, _: &dyn Fn(&[FlightStep]) -> bool| {
                             calls.set(calls.get() + 1);
                             let i = hood.iter().position(|h| *h == n).expect("a neighbour of the neighbourhood");
-                            Some(crate::motion::flights::Landed { all: truth(a, kind, lead, i), flights: 1, after_fail: 0 })
+                            Some(crate::motion::flights::Landed { all: truth(a, kind, lead, i), flights: 1, after_fail: 0, flown: 1 })
                         };
                         let (flown, landings) = &step1[a];
                         let (mut flights, mut fast) = (0, Vec::new());

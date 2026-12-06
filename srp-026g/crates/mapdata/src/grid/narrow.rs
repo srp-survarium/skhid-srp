@@ -1041,7 +1041,8 @@ fn press_scan_job(ctx: &PressScanCtx<'_>, item: &PressScanItem) -> PressScanOut 
         }
         r.lands.rest(grid, r.a, r.b, st)
     };
-    let scan = grid.scan_press_with(ctx.world, ctx.s, r.a, r.b, r.way, &r.presses.list(), r.aim, &lands, ctx.body_cap, r.ground);
+    // [builder cuts 3] No bar: a scan job stands alone (its result is stored by its own key), so no other aim's scan bounds it.
+    let scan = grid.scan_press_with(ctx.world, ctx.s, r.a, r.b, r.way, &r.presses.list(), r.aim, &lands, ctx.body_cap, r.ground, None);
     PressScanOut { scan, reach_m: reach.get() }
 }
 
