@@ -4541,6 +4541,7 @@ st_srp_rooms_owner_tag	vlasnik
 st_srp_rooms_pin	PIN
 st_srp_rooms_pin_4_digits	PIN ima 4 cifre.
 st_srp_rooms_pin_hint	Potrebne su 4 cifre
+st_srp_rooms_pin_hint_bots	4 cifre ili prazno: otvorena
 st_srp_rooms_players	Igrači
 st_srp_rooms_playing	Meč je u toku
 st_srp_rooms_pool	Izbor mapa

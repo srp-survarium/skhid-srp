@@ -4541,6 +4541,7 @@ st_srp_rooms_owner_tag	vlasnik
 st_srp_rooms_pin	PIN
 st_srp_rooms_pin_4_digits	PIN ima 4 znamenke.
 st_srp_rooms_pin_hint	Potrebne su 4 znamenke
+st_srp_rooms_pin_hint_bots	4 znamenke, prazno: otvorena
 st_srp_rooms_players	Igrači
 st_srp_rooms_playing	Borba u tijeku
 st_srp_rooms_pool	Izbor

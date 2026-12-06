@@ -4541,6 +4541,7 @@ st_srp_rooms_owner_tag	Besitzer
 st_srp_rooms_pin	PIN
 st_srp_rooms_pin_4_digits	Die PIN hat 4 Ziffern.
 st_srp_rooms_pin_hint	4 Ziffern erforderlich
+st_srp_rooms_pin_hint_bots	4 Ziffern oder leer: offen
 st_srp_rooms_players	Spieler
 st_srp_rooms_playing	Match läuft
 st_srp_rooms_pool	Pool

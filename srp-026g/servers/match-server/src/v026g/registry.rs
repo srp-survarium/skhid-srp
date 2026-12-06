@@ -1351,7 +1351,7 @@ impl<F: FnMut(MatchResult) + Send> ResultsSink for F {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use session::v026g::match_kind::BotsFrom;
+    use session::v026g::match_kind::{BotsFrom, Entry};
 
     /// The draws of matches made one after another, from the registry's own random numbers:
     /// each kind near its share (Onyx 4 %: now and then, not every match).
@@ -1376,7 +1376,7 @@ mod tests {
             (MatchKind::Normal, Privacy::Public),
             (MatchKind::WithBots(BotsFrom::Play), Privacy::Public),
             (MatchKind::PrivateRoom, Privacy::PrivateRoom),
-            (MatchKind::WithBots(BotsFrom::Room), Privacy::PrivateRoom),
+            (MatchKind::WithBots(BotsFrom::Room(Entry::Pin)), Privacy::PrivateRoom),
         ] {
             assert_eq!(super::privacy(kind), privacy, "{kind:?}");
         }

@@ -71,7 +71,7 @@ package survarium.rooms
 
         // A private room's create in one request (the server's RoomCreate; the owner's of
         // 2026-11-20: "a single very fast request"): `S1C;<P or B><PIN>;<pool>`, B with bots (then
-        // `;<size>`, each team's players and bots, `botSize`), the
+        // `;<size>`, each team's players and bots, `botSize`; its PIN may be empty: anyone joins), the
         // pool entries `picked` (their indexes) in hex, character k entries 4k to 4k + 3, entry
         // 4k + b by bit b. Until then a PIN, a bits request a 16 entries and the create, one after
         // another on the game's 500 ms lobby tick: 4 to 8 s.
@@ -132,31 +132,25 @@ package survarium.rooms
             return !(place < FIRST || place > LAST);
         }
 
-        // A list row's `pin` field: RoomKind's own numbers. Any other is a PIN room's (joining
-        // asks for its PIN, as the movie read anything but 0 before).
+        // A list row's `pin` field: RoomKind's bits as they are, 0 to 3 (bit 0 a PIN, bit 1 bots).
+        // Any other is a PIN room's (joining asks for its PIN, as the movie read anything but 0
+        // before).
         public static function listKind(field:String):int
         {
-            switch (field)
-            {
-                case String(RoomKind.OPEN):
-                    return RoomKind.OPEN;
-                case String(RoomKind.WITH_BOTS):
-                    return RoomKind.WITH_BOTS;
-                default:
-                    return RoomKind.PRIVATE;
-            }
+            if (/^[0-3]$/.test(field))
+                return int(field);
+            return RoomKind.PIN;
         }
 
-        // A room state's kind: its head's `pin` field (0: open, any other a PIN) and a `B` row
-        // (`S1;R`, rows after the head).
+        // A room state's kind: its head's `pin` field (0: none, any other a PIN) and a `B` row
+        // (`S1;R`, rows after the head): bots.
         public static function stateKind(pin:String, rows:Array):int
         {
-            if (pin == "0")
-                return RoomKind.OPEN;
+            var kind:int = pin == "0" ? RoomKind.OPEN : RoomKind.PIN;
             for (var k:int = 1; k < rows.length; k++)
                 if (fields(rows[k])[0] == "B")
-                    return RoomKind.WITH_BOTS;
-            return RoomKind.PRIVATE;
+                    return kind | RoomKind.BOTS;
+            return kind;
         }
 
         public static function fields(row:Object):Array

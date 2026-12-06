@@ -616,7 +616,7 @@ fn chat_messages() {
     assert_eq!(
         read("4E 06 'S1C;P0042;5'"),
         M::RoomCreate(Ok(RoomCreate {
-            pin: 42,
+            pin: Some(42),
             kind: PrivateKind::Players,
             pool: PoolPick::default().with(0).with(2),
         }))
