@@ -4062,3 +4062,4 @@ va	status	ref_021d	name
 0x00296bf0	inferred-high		survarium::player_logic_preview_state::on_animation_interval_end
 0x00296c20	inferred-high		survarium::player_logic_preview_state::random_clip_index [descriptive]
 0x00296d00	inferred-high		survarium::player_logic_preview_state::selected_animations
+0x00011450	inferred-high		vostok::intrusive_ptr<managed_resource>::release

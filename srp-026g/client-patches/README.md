@@ -8606,8 +8606,21 @@ a swap"):
   preview state's lexeme the clip it picked (its first interval's) is kept by its player: what
   `lobby_idle.replacing` looks for.
 
-A weapon whose list has not that file picks as the game does. `SKHID_LOBBY_TIMING=on` says each
-case in the patches' log, with the clips' names. Nothing a match computes.
+A weapon whose list has not that file (the TT-33's and the PKP's lists against the AK family's)
+gets a cross-fade from the old idle:
+
+- `lobby_idle.replacing` holds the old idle's clip (a reference of ours, lock xadd +DCh, given
+  back with the game's release 0x11450, `engine_managed_release`).
+- `lobby_idle.pick` lends that clip the list's place the game's pick chose (the place's managed
+  pointer, the list's own put back at `lobby_idle.start` in the same call: 0x296D1E..0x296E29 has
+  no way out and reads the place only to take the clip, 0x296D33..0x296D51): the new player's
+  first lexeme is the old clip at the old time.
+- `lobby_dress.frame` (order 5, after patch 300's, which now has order 1): at the next frame the
+  new player's +33Eh is set, so base_player::tick_animations (0x2D8EF1) selects again and the
+  weapon's own clip comes in with the preview state's 0.3 s blend.
+
+`SKHID_LOBBY_TIMING=on` says each case in the patches' log, with the clips' names. Nothing a match
+computes.
 
 ## The particles' turbulence in Rust (patch 297, unreleased)
 

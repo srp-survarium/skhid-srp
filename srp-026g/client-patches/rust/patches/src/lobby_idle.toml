@@ -29,3 +29,10 @@ handler = "on_pick"
 [[hook]]
 site = "lobby_idle.start"
 handler = "on_lexeme"
+
+# the lobby's own character's frame (after patch 300's): a new player playing the old clip
+# selects its animations again, its weapon's own clip blended in
+[[hook]]
+site = "lobby_dress.frame"
+handler = "on_frame"
+order = 5

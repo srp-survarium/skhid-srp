@@ -3272,3 +3272,4 @@ va	name	source	ret_cleanup	result
 0x0051f1c0	Scaleform::GFx::MovieImpl::Advance	manual	12	ST0: the time to the next frame (its callers pop it: fstp st0 at 0x220A3B, 0x220B16)
 0x00395af0	vostok::animation::animation_player::capture_state	manual	4	EAX = the out pointer
 0x00395b50	vostok::animation::animation_player::deserialize_state	manual	8	none; the animation player's tree (+E100h) is the clone, in its own buffer (+0 or +7000h, +E104h the one in use)
+0x00011450	vostok::intrusive_ptr<managed_resource>::release	manual	0	none; the holder's resource one reference less (+DCh, lock xadd), destroyed (0xE01B0) at the last; the holder keeps its pointer (a caller clears it)

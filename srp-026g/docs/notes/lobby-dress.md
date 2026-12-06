@@ -398,11 +398,40 @@ rebuild when the new weapon had it. This is that patch, on patch 300's swaps.
   into its interval" (`ak/.../idle_wpn_loby_1`); the TT-33 to or from an AK-family weapon: the
   new weapon has not the clip and picks as the game does.
 
+### Between families: a cross-fade
+
+A swap to or from the TT-33's or the PKP's list has no common file. The owner: "either cross fade
+or go to a beginning of animation smoothly". The cross-fade is the game's own blend between two
+idles, started from the old one:
+
+- At the swap the old idle's clip is held (one reference ours: the old player may go before the
+  new one picks).
+- The new player's first pick lends the held clip the place the game's pick chose in its list,
+  for that pick only: the lexeme is made of the old clip, started at the old time, so the new
+  player stands in the old pose and goes on with it (a clip of the body; the character's skeleton
+  is the same whatever it holds). The list's own clip is put back in the same call, before
+  anything else reads it, and the held clip goes back once the lexeme holds its own references.
+- At the next frame (`lobby_dress.frame`, after patch 300's) the new player's +33Eh is set:
+  base_player::tick_animations (0x2D8EF1) selects its animations again, the preview state picks
+  its weapon's own clip and blends it in over 0.3 s, as it blends every next idle.
+
+So the new weapon's idle comes in over 0.3 s from the old pose instead of a cut.
+
+Not done, and why: carrying the old player's whole mixing tree over (capture_state,
+deserialize_state, then resolve_links, below). resolve_links binds a tree's clips again by their
+16-bit ids through the new player's own clip resolver (+E080h, 0x3958D0..0x395926), so the old
+tree's clips would become the new weapon's clips of those ids, and its objects would be the new
+weapon's; the lent clip goes through the game's own lexeme instead.
+
+Measured (the bench of PR #3353, `SKHID_LOBBY_TIMING=on`): of six swaps, the four between the
+TT-33 and AK-family weapons say "the old clip goes on in the new player, 518 ms (1901, 2378,
+9002) into its interval" and then "the new weapon's own clip picked, blended in over the old one";
+Mosin to PPSh "the clip playing goes on". The game ran to the end of the bench.
+
 ## Not built
 
-- **The idle's time over a weapon change.** Within a weapon family: patch 282 (above). Between
-  families, a whole new player starts its idle from nothing. Read in the code, not tried: the
-  engine can hand a mixing tree from one
+- **A mixing tree carried over a swap.** Patch 282 (above) carries the idle clip instead. Read in
+  the code, not tried: the engine can hand a mixing tree from one
   animation player to another with a time shift. animation_player::serialize_state (0x395A90)
   clones the tree (clone_tree 0x392420) with its times moved to a base of 1 000 000 000 ms less
   the tree's own time (+2Ch); deserialize_state (0x395B50) clones such a tree into the player's

@@ -7625,3 +7625,4 @@ va	name	location	role	basis
 0x00395af0	vostok::animation::animation_player::capture_state	entry ESP+4	the out pointer: the clone, a reference taken, its times moved to a base of 1 000 000 000 ms less the tree's own (+2Ch); let go with 0x39ED10 at its last reference	observed
 0x00395b50	vostok::animation::animation_player::deserialize_state	entry ESP+4	a pointer to the state tree (capture_state's out); clone_tree 0x392420 reads it	observed
 0x00395b50	vostok::animation::animation_player::deserialize_state	entry ESP+8	the time the state's base maps to (base_player::deserialize passes the player's +324h); its slot is clone_tree's out, the clone let go at the end	observed
+0x00011450	vostok::intrusive_ptr<managed_resource>::release	ECX	the holder, a pointer to the managed resource pointer (0 none): its reference count (+DCh) one less, the resource destroyed at the last (0x11456..0x11472; the preview pick's clip at 0x296D63)	observed
