@@ -75,28 +75,23 @@ The rules that the code and the check follow. Code: the Rust patch `raw_mouse`
   came for that window off its thread's queue, so it has all that came up to the poll, as the
   device's state had. Packets sent to the game's own window would wait for the main thread's next
   frame: up to a frame late, and stalled with it.
-- **How a poll takes them.** While the queue's bits say a raw input is queued (GetQueueStatus's
-  high word, QS_RAWINPUT; under Wine an empty PeekMessageW is a server call, the bits are read
-  from memory), GetRawInputBuffer copies a block of reports a call: 85 in WOW64's 48-byte
-  records (a 32-bit game on 64-bit Windows: the device and wParam 8 bytes each, the RAWMOUSE at
-  24, as the function's remarks say), 102 in a 32-bit Windows' 40-byte ones; each record's size
-  says which. A mouse sends a report at its polling rate, and one WM_INPUT taken at a time costs
-  a PeekMessageW, a GetRawInputData and a DefWindowProcA each, three calls into the kernel
-  (WOW64-thunked): at 8000 Hz that is 80 reports in a frame of 10 ms and 400 after a 50 ms
-  hitch, all on the logic thread. The block makes a poll's work one or two calls whatever the
-  rate. A poll's read ends at a call that answers 0, or at clear bits after a block that came
-  back with room for one more record (Windows wants a byte more than the record's size: Wine's
-  `test_GetRawInputBuffer`). After a full block the next call is made whatever the bits say:
-  Microsoft's page promises them clear only "if all raw input messages have been successfully
-  read", and a rest left behind a clear bit would wait for the next packet, each poll after it
-  taking one block of stale movement and the clicks behind it (a line says so if the bits were
-  clear and the call found more: `the queue's bits said no raw input was queued after a full
-  block, and the next call took <n> more records`). SDL calls until the function answers 0.
-  Should the system refuse a block (-1) or write a record of neither layout, the inbox
-  takes the WM_INPUT one at a time from then on (PeekMessageW, GetRawInputData, DefWindowProcA),
-  with a line in the log saying which (GetLastError's value for -1; the record's type, size and
-  offset in the block, and the block's count, for a record of neither layout); the packets and
-  their sums are the same either way (save the rest of a block a record of neither layout cut short).
+- **How a poll takes them.** A WM_INPUT at a time off the polling thread's queue, until it has
+  none: PeekMessageW for the inbox's WM_INPUT, GetRawInputData, DefWindowProcA (which frees the
+  message's data). Every poll makes at least the one PeekMessageW that finds nothing.
+  - **That read of the queue must stay.** The polling thread owns the inbox, and the engine's
+    text input runs on it: `keyboard::translate_text` (0x3B92D0) hands ToUnicodeEx the key state
+    of GetKeyboardState (0x3B92E9), the calling thread's, and asks GetKeyState(VK_NUMLOCK) after
+    it (0x3B9235). On Windows that state follows the keyboard only as the thread reads its
+    queue. Revisions 85 and 86 took the packets with GetRawInputBuffer behind a GetQueueStatus
+    test and never read the queue: Shift and Caps Lock stayed as they were when the window was
+    made, and no capital letter could be typed in the login, the password or the chat (reported
+    from revision 85 on; revisions 80 to 84, which read the queue every poll as now, had no such
+    report; Wine brings the state up to date at GetKeyState itself, so it never showed here).
+    The stock game's polling thread owned no window.
+  - The block read was for mice of 1000 to 8000 Hz (a WM_INPUT costs three calls into the
+    system, 80 reports in a frame of 10 ms at 8000 Hz). It is gone, with its two record
+    layouts and its fallback: one way to read, the one that ran on Windows. A block read
+    could come back only together with a read of the queue every poll.
 - **What the game gets** is what DirectInput gave it: the mouse's own counts (no pointer
   acceleration), the wheel at 120 a notch, the buttons in DirectInput's order (left, right,
   middle, fourth, fifth; DirectInput's sixth to eighth do not exist in raw input). A pointer that
@@ -252,10 +247,9 @@ The rules that the code and the check follow. Code: the Rust patch `raw_mouse`
       death camera (patches 31 and 46, `drag_end`: back where the drag began), the lobby
       camera's. With the pinned and confined lines it tells a pointer flung by the patch's pin
       from one put back by the game.
-- **The other ways, for a player whose mouse stops** (the environment variable `SKHID_MOUSE`,
-  read at the mouse's first hook; a line says which): `messages` takes a WM_INPUT at a time
-  from the start (revisions 80 to 84's read), `directinput` leaves the mouse to the engine's
-  DirectInput device (the game's before revision 80, with its refusals). Anything else: blocks.
+- **The engine's own device, for a player whose mouse stops** (`SKHID_MOUSE=directinput` in the
+  game's environment, read at the mouse's first hook; a line says so): the mouse is left to the
+  engine's DirectInput device, the game's before revision 80, with its refusals.
 - **The report of 2026-12-05** (the mouse stops at times, clicks too, for some players; said
   to be older than revision 85 and worse since it). The players it happens to are said to run
   crosshair overlay programs, which fits a click at the pinned pixel taken by another window
@@ -263,15 +257,16 @@ The rules that the code and the check follow. Code: the Rust patch `raw_mouse`
   there to show it (`another window in front (class ..., another program's)` right after a
   click, in a match). What is known besides:
   - no log of a player it happens to; the logs at hand (revisions 84 and 85, five reports) all
-    have the first packet and no fallback line, and two revision 85 runs on Windows 10 took
-    14,943 and 11,137 packets through GetRawInputBuffer, the gate and WOW64's records;
-  - the read is SDL 3's (`SDL_windowsrawinput.c`: the same window, registration and
-    `HIWORD(GetQueueStatus(QS_RAWINPUT))` before `WIN_PollRawInput`'s GetRawInputBuffer), and
-    Wine's tests, which pass on Windows, have this very set-up delivered (`rawinput_tests`'
-    "same-process foreground": a target window on another thread than the foreground window's
-    gets RIM_INPUT);
-  - where this patch is not SDL's or the stock game's: it stopped reading at a clear bit after a
-    full block (changed here); its buttons are built from presses and releases where
+    have the first packet;
+  - the window and the registration are SDL 3's (`SDL_windowsrawinput.c`), and Wine's tests,
+    which pass on Windows, have this very set-up delivered (`rawinput_tests`' "same-process
+    foreground": a target window on another thread than the foreground window's gets
+    RIM_INPUT);
+  - "worse since revision 85" may be that revision's read, which never read the polling
+    thread's queue ("How a poll takes them"): a thread that owns a window and does not read
+    its queue is one Windows holds to be not responding. Not shown for the mouse;
+  - where this patch is not SDL's or the stock game's: its buttons are built from presses and
+    releases where
     DirectInput read their state (a lost report is a dead or a stuck button until its next
     press and release: at set_exclusive and on_activate with a button held, at a focus
     message, past the queue's 10,000 messages while the logic thread loads); an exclusive
@@ -283,7 +278,7 @@ The rules that the code and the check follow. Code: the Rust patch `raw_mouse`
     reach.
   - So the cause is not proven, and the lines above are there to tell: the class of the
     window in front, the system's buttons against raw input's with who holds the registration,
-    a clip the system made something else of, the bits after a full block.
+    a clip the system made something else of.
 - **Not changed:** the keyboard (DirectInput, non-exclusive, never refused this way), the
   gamepad, the sensitivity and pitch options (patch 112), the cursor's hiding.
 - **Proven** in the code and under Unicorn (`check_raw_mouse_026g.py`: the poll, set_exclusive,

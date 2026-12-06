@@ -30,8 +30,8 @@ use crate::vostok::display::CursorSet;
 use crate::vostok::log::{Piece, Piece::*, line};
 use crate::vostok::mouse_device::Level;
 use crate::vostok::raw_mouse::{
-    Asked, Buttons, Clicks, Drain, FOCUS_GAINED, FOCUS_LOST, Fallback, Finding, Focus, Inbox, MatchCursor, MatchView, Motion, Packet, Polled, Rect, Refused,
-    Sample, Target, Unknown, User32, Window,
+    Asked, Buttons, Clicks, FOCUS_GAINED, FOCUS_LOST, Focus, Inbox, MatchCursor, MatchView, Motion, Packet, Polled, Rect, Refused, Sample, Target, User32,
+    Window,
 };
 use crate::vostok::renderer::get_environment;
 use crate::vostok::{Context, Flow, Lock, NoExit, RawMouseOnActivateExit, RawMouseOnLevelExit, RawMouseOnPollExit, Thread, ThreadBound};
@@ -198,8 +198,7 @@ enum Alone {
 const NOTES: u32 = 40;
 
 /// The most lines a run writes of what should not be: raw input apart from
-/// the system's buttons, a clip the system made another rectangle of, a
-/// queue whose bits were wrong.
+/// the system's buttons, a clip the system made another rectangle of.
 const ODD: u32 = 20;
 
 /// The polls in a row the system's buttons differ from raw input's before
@@ -448,39 +447,10 @@ impl Raw {
     fn take(&mut self, thread: &Thread) -> bool {
         let Some(inbox) = self.inbox.get(thread) else { return false };
         let (mut pending, mut packets) = (self.pending, 0u32);
-        let finding = inbox.take(|packet| {
+        inbox.take(|packet| {
             pending = pending.with(packet);
             packets = packets.saturating_add(1);
         });
-        const AFTER: Piece = Text(": a WM_INPUT at a time from now on");
-        match finding {
-            None => {}
-            Some(Finding::Unflagged { count }) => self.odd(&[
-                Text("raw_mouse: the queue's bits said no raw input was queued after a full block, and the next call took "),
-                Dec(count),
-                Text(" more records"),
-            ]),
-            Some(Finding::Fallback(Fallback::Refused { error })) => line(&[Text("raw_mouse: GetRawInputBuffer refused, error "), Dec(error), AFTER]),
-            Some(Finding::Fallback(Fallback::Unknown { unknown: Unknown::PastBlock { at }, count })) => line(&[
-                Text("raw_mouse: GetRawInputBuffer's count of "),
-                Dec(count),
-                Text(" records goes past its block at offset "),
-                Dec(at as u32),
-                AFTER,
-            ]),
-            Some(Finding::Fallback(Fallback::Unknown { unknown: Unknown::Record { at, kind, size }, count })) => line(&[
-                Text("raw_mouse: GetRawInputBuffer wrote a record of neither layout, type "),
-                Dec(kind),
-                Text(" size "),
-                Dec(size),
-                Text(" at offset "),
-                Dec(at as u32),
-                Text(" of a block of "),
-                Dec(count),
-                Text(" records"),
-                AFTER,
-            ]),
-        }
         if self.packets == 0 && packets != 0 {
             line(&[Text("raw_mouse: the first packet of the mouse")]);
         }
@@ -541,29 +511,13 @@ impl Raw {
     }
 }
 
-/// Which way the mouse is read: SKHID_MOUSE as the game was started with
-/// it, for a player whose mouse stops and for telling the ways apart.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Way {
-    /// Raw input, a block of GetRawInputBuffer's a call.
-    Blocks,
-    /// Raw input, a WM_INPUT at a time (`messages`): revisions 80 to 84's.
-    Messages,
-    /// The engine's own DirectInput device (`directinput`): the game's
-    /// before revision 80.
-    DirectInput,
-}
-
-impl Way {
-    fn asked(thread: &Thread) -> Way {
-        let mut room = [0u8; 16];
-        let len = get_environment(thread, c"SKHID_MOUSE", &mut room);
-        match room.get(..len).unwrap_or(&[]) {
-            value if value.eq_ignore_ascii_case(b"directinput") => Way::DirectInput,
-            value if value.eq_ignore_ascii_case(b"messages") => Way::Messages,
-            _ => Way::Blocks,
-        }
-    }
+/// SKHID_MOUSE=directinput in the game's environment: the mouse left to the
+/// engine's own DirectInput device (the game's before revision 80), for
+/// telling the two apart on a player's machine.
+fn direct_input_asked(thread: &Thread) -> bool {
+    let mut room = [0u8; 16];
+    let len = get_environment(thread, c"SKHID_MOUSE", &mut room);
+    room.get(..len).is_some_and(|value| value.eq_ignore_ascii_case(b"directinput"))
 }
 
 /// Where the game's mouse input comes from.
@@ -583,19 +537,12 @@ impl Source {
     /// mouse runs on.
     fn device(&mut self, thread: &Thread, window: Window) -> Option<&mut Raw> {
         if let Source::Untried = self {
-            let drain = match Way::asked(thread) {
-                Way::DirectInput => {
-                    line(&[Text("raw_mouse: SKHID_MOUSE=directinput: the mouse is DirectInput's")]);
-                    *self = Source::DirectInput;
-                    return None;
-                }
-                Way::Messages => {
-                    line(&[Text("raw_mouse: SKHID_MOUSE=messages: a WM_INPUT at a time")]);
-                    Drain::Messages
-                }
-                Way::Blocks => Drain::Buffer,
-            };
-            *self = match User32::find(thread).map(|user| (user, user.open(thread, window, drain))) {
+            if direct_input_asked(thread) {
+                line(&[Text("raw_mouse: SKHID_MOUSE=directinput: the mouse is DirectInput's")]);
+                *self = Source::DirectInput;
+                return None;
+            }
+            *self = match User32::find(thread).map(|user| (user, user.open(thread, window))) {
                 Some((user, Ok((inbox, target)))) => {
                     line(&[Text("raw_mouse: the mouse is read from raw input")]);
                     Source::Raw(Raw {
