@@ -512,7 +512,8 @@ const UNSEEN: u32 = 0;
 /// about 28 looks parked, lobby-dress.md).
 const LARGE_SLOT: u64 = 512 << 10;
 /// The free slots every large pool keeps when a look is parked: the next look's, and the
-/// lobby's own.
+/// lobby's own. A pool of fewer than twice as many keeps half of its own (the table has pools of
+/// five: 1024x2048).
 const SLOTS_SPARE: u32 = 6;
 
 /// Whether every pool of large streamed textures has slots to spare: a parked look's textures
@@ -522,7 +523,7 @@ fn textures_room(thread: &Thread) -> bool {
     let mut room = true;
     super::texture_pool::each_pool(thread, |pool| {
         let large = crate::texture_pool::slot_bytes(pool.level, pool.format).is_some_and(|bytes| bytes >= LARGE_SLOT);
-        room &= !large || pool.slots.saturating_sub(pool.occupied) >= SLOTS_SPARE;
+        room &= !large || pool.slots.saturating_sub(pool.occupied) >= SLOTS_SPARE.min(pool.slots / 2);
     });
     room
 }

@@ -196,8 +196,8 @@ in memory and switching to it once is fast", "depends on how much we can preload
   streaming asks for each texture the most any instance of it wants by its distance and size
   (update_wanted_mips 0x1C2120, 0x1C8640) and never asks what is seen, so the parked skin's
   textures are loaded to the size the shown player's have. One skin a frame is parked, and only
-  while every pool of large streamed textures (a slot of 512 KiB or more) has six slots free
-  (`textures_room`): a look parked takes free slots of the engine's table, which are textures
+  while every pool of large streamed textures (a slot of 512 KiB or more) has six slots free,
+  or half its slots when it has fewer than twelve (`textures_room`): a look parked takes free slots of the engine's table, which are textures
   made at the game's start, and never makes patch 182 grow a pool. Without room it waits as it
   is and, worn, sharpens after it shows, as a look not made ahead.
 - **Worn.** A click on that piece finds its look kept: the skin leaves the scene, is seen in
