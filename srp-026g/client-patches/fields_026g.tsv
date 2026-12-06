@@ -2345,7 +2345,9 @@ survarium::lobby_character	query	0xD2C4	u32	the player's query, FFFFFFFFh none (
 survarium::lobby_character	waiting	0xD2C8	u8	a setup_profile waits for the query, its profile in the copy after the one being made (0x284BB2; on_player_ready calls it again at 0x2850C5)
 survarium::lobby_character	cancelled	0xD2C9	u8	the player let go while one was being made: on_player_ready shows nothing (0x284F7F; release_player 0x284AFC)
 survarium::lobby_character	workbench	0xD515	u8	an upgrade window is open on this character (patch 32's UPGRADE_MODE)
-survarium::player_ready_frame	result	0x8	ptr<vostok::resources::queries_result>	on_player_ready's argument, the query's result ([ebp+8], 0x284FB2)
+survarium::player_ready_entry_frame	result	0x4	ptr<vostok::resources::queries_result>	on_player_ready's argument at its entry (by ESP, before its frame: the return address, then the query's result)
+survarium::setup_profile_frame	kit	0xC	u8	setup_profile's second stack argument by its frame ([ebp+0Ch], 0x284B28): the kit asked
+survarium::player_profile	part_records	0x4608	u8	the 23 slots' part records, a byte a slot (operator= 0x284D3E copies 17h bytes; a cook with the skin variant's +0Dh writes each drawn part's record index; start_decal_edit 0x263780 reads the shown copy's)
 survarium::character_update_frame	character	0x4	ptr<survarium::lobby_character>	lobby_character::update's first argument (0x2849F4)
 vostok::resources::queries_result	player	0x12C	ptr<survarium::player>	the first query's resource, a class 54h player (lobby_character::on_player_ready 0x284FB5)
 survarium::player_profile	item_count	0x1564	u8	the profile's items in use (69 at most: their records at +1568h)

@@ -1115,6 +1115,7 @@ package survarium.player
             return;
          }
          this._kitShown = shown;
+         this.tellCharacter(data);
          trace("fillProfileItems",data.items.length,"guesses",this._guesses.made);
          var oldData:DataProvider = profileItems.dataProvider as DataProvider;
          if(oldData)
@@ -1140,6 +1141,19 @@ package survarium.player
          this._playerInventory.invalidateList();
       }
       
+      // The kit shown, for the exe's lobby character (patch 300, lobby-view.md): the kit's id,
+      // then a slot and its item's id for every item worn. The character draws this kit and no
+      // other: the server's with every guess laid over it, as the paper doll shows it.
+      private function tellCharacter(kit:Object) : void
+      {
+         var call:Array = ["srp_shown_kit",uint(kit.profileId)];
+         for each(var item:Object in kit.items)
+         {
+            call.push(uint(item.slotId),uint(item.itemId));
+         }
+         exe.apply(null,call);
+      }
+
       override protected function createItem(profileItem:Object, inventoryData:ItemData) : ItemData
       {
          if(!inventoryData.isStack)
