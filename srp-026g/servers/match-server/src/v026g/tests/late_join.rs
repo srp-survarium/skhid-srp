@@ -245,6 +245,49 @@ fn a_1_v_0_room_match_takes_a_late_joiner_on_its_empty_side() {
     bench.assert_no_faults();
 }
 
+/// A match made for one place plays from its first entry (`static_info::Start::AtOnce`): it has
+/// no countdown for anybody to come into. A newcomer in what was the countdown's time joins a
+/// match in play, as into any; so does its first player, back after it left. The games agree on
+/// the time rule (its state and the start of play: the first entry's time) and none is resynced.
+#[test]
+fn a_match_of_one_plays_at_once_and_its_late_joiners_join_it_in_play() {
+    let mut bench = Bench::room(&[0], MAP_BATTERIES, Settings::default(), 1);
+    bench.join_all();
+    assert!(bench.until(2_000, |b| b.game().rule_state() == state::IN_PROCESS));
+    let rule = |b: &Bench, place: usize| b.clients[place].sim.rule_at(b.clock());
+    let started = rule(&bench, 0).start;
+    assert_eq!(rule(&bench, 0).state, state::IN_PROCESS);
+    assert_eq!(started, bench.game().events().first().map(|(at, _, _)| *at), "play began with the entry");
+
+    // Three seconds in: the countdown would have 17 s to go.
+    bench.run(3_000);
+    assert!(bench.game().admitting());
+    let place = reserve(&mut bench);
+    bench.join(place);
+    assert!(bench.until(8_000, |b| b.clients.iter().all(|c| c.entered().contains(&(place as u8)))));
+    bench.run_long(5_000);
+    for game in [0, place] {
+        assert_eq!((rule(&bench, game).state, rule(&bench, game).start), (state::IN_PROCESS, started), "game {game}");
+    }
+
+    // The first player's game goes and is started anew: back into the same match in play.
+    bench.clients[0].drop_link();
+    assert!(bench.until(1_000, |b| b.clients[place].left() == [0]));
+    bench.run(2_000);
+    bench.restart(0);
+    bench.clients[0].connect();
+    assert!(bench.until(1_000, |b| b.clients[0].model.options.is_some()));
+    bench.clients[0].ready();
+    assert!(bench.until(10_000, |b| b.stages() == "LL"));
+    bench.run_long(5_000);
+    for game in [0, place] {
+        assert_eq!((rule(&bench, game).state, rule(&bench, game).start), (state::IN_PROCESS, started), "game {game}");
+    }
+    assert_eq!(bench.game().rule_state(), state::IN_PROCESS);
+    assert_eq!((bench.game().resyncs(0), bench.game().resyncs(place)), (0, 0));
+    bench.assert_no_faults();
+}
+
 #[test]
 fn tdm_newcomer_reloads_its_reset_tickets_without_reloading_existing_players() {
     use survarium::v026g::match_msgs::snapshot::Tdm;

@@ -1307,7 +1307,7 @@ impl Game {
     /// A match whose clients connect to `port`.
     pub fn new(formed: Arc<Formed>, port: u16, settings: Settings, now: Instant) -> Self {
         let players = formed.places.len();
-        let rule = TimelimitRule::new(TimelimitParams::of(formed.played.map(), players as u8));
+        let rule = TimelimitRule::new(TimelimitParams::of(formed.played.map(), players as u8, formed.start()));
         let walkers = driven::Walkers::new(&formed, &settings);
         // Once for the match: a non-bot private room removes nobody; normal
         // matches use `anti_afk`, and bot matches use `pvb_anti_afk` +

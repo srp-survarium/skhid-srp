@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, VecDeque};
 use survarium::v026g::dictionary::Dictionary;
 use srp_validate::world::{Held, Item, own_gun_id};
 use weapon_pickup::WeaponSlot;
-use survarium::v026g::match_msgs::static_info::MatchProfile;
+use survarium::v026g::match_msgs::static_info::{MatchProfile, Start};
 use survarium::v026g::maps::{self, RuleMode};
 use survarium::v026g::match_msgs::client_model::{ClientModel, Skip, Taken};
 use survarium::v026g::match_msgs::late_join::{CONNECT_CAPABILITY, Prepare, Prepared, Status};
@@ -113,7 +113,7 @@ pub struct Sim {
 impl Sim {
     pub fn new(players: usize, map_id: maps::MapId) -> Self {
         let map = maps::map_mode(map_id).expect("a map of the tests");
-        let mut base = TimelimitRule::new(TimelimitParams::of(map, players as u8));
+        let mut base = TimelimitRule::new(TimelimitParams::of(map, players as u8, Start::Countdown));
         base.on_match_ready(INITIAL_MS);
         Self {
             players,
@@ -196,6 +196,13 @@ impl Sim {
             .next()
             .expect("the game has battery maps");
         Self::new(1, map.id)
+    }
+
+    /// The time rule's times are the options': the game builds its rule from the static info
+    /// (its countdown 0 s in a match that plays at once, exe patch 310).
+    fn take_start(&mut self, start: Start) {
+        let map = maps::map_mode(self.map_id).expect("a map of the tests");
+        self.base.params = TimelimitParams::of(map, self.base.params.roster, start);
     }
 
     /// The rule is as `rule` from now on, whatever came before (a test's
@@ -1247,6 +1254,7 @@ impl Client {
             }
         };
         if let Some(options) = &self.model.options {
+            self.sim.take_start(options.start);
             self.sim.profile_items = options
                 .players
                 .iter()
