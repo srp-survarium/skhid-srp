@@ -67,6 +67,24 @@ fn drawn(target: &Target) -> Drawn {
     Drawn { look: Look { armour, face: target.face }, hands: Hands(looks(ARMOUR).or_else(|| looks(ARMOUR + 1))) }
 }
 
+/// A kit by its drawn items: which kit, each armour slot's item id and the held weapon's. What
+/// the character's shown copy names (the game's upgrade windows and decal editor read it).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Named {
+    kit: engine::Kit,
+    armour: [Option<u32>; ARMOUR],
+    held: Option<u32>,
+}
+
+fn named(target: &Target) -> Named {
+    let id = |at: usize| target.worn.get(at).copied().flatten().map(|worn| worn.id);
+    let mut armour = [None; ARMOUR];
+    for (at, place) in armour.iter_mut().enumerate() {
+        *place = id(at);
+    }
+    Named { kit: target.kit, armour, held: id(ARMOUR).or_else(|| id(ARMOUR + 1)) }
+}
+
 /// What is on screen, as far as it is known.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Shown {
@@ -100,6 +118,8 @@ struct Stage {
     view: Option<ViewKit>,
     kept: [Option<Kept>; KEEP],
     stamp: u32,
+    /// The kit the character's shown copy names, when it is known.
+    copy: Option<Named>,
     /// The look that could not be made last, and how many times: left after two.
     failed: Option<(Look, u8)>,
 }
@@ -117,9 +137,10 @@ enum Event {
     /// Our skin query ended.
     SkinMade,
     SkinFailed,
-    /// A skin was asked for; a kept one was put on.
+    /// A skin was asked for; a kept one was put on; the shown copy was made the target's kit.
     SkinAsked(Look),
     Worn { place: usize, target: Target },
+    Copied(Target),
     /// A cook or a wear of this look could not be started.
     NotMade(Look),
     /// on_player_ready with a player, made of `made`.
@@ -140,6 +161,8 @@ enum Action {
     Keep(Option<usize>),
     /// The shown copy takes the window's kit: the game makes nothing again.
     Mirror,
+    /// The shown copy takes the target's kit: the shown player already draws it.
+    Copy(Target),
     /// The made player is shown, the game's swap.
     Swap,
     /// The made player is let go.
@@ -154,6 +177,7 @@ impl Stage {
         view: None,
         kept: [None; KEEP],
         stamp: 0,
+        copy: None,
         failed: None,
     };
 
@@ -194,12 +218,16 @@ fn step(mut stage: Stage, event: Event) -> (Stage, Option<Action>) {
             None
         }
         Event::Window(asked) => match (asked, stage.shown) {
-            (Some(asked), Shown::Player(shown)) if drawn(&asked) == shown => Some(Action::Mirror),
+            (Some(asked), Shown::Player(shown)) if drawn(&asked) == shown => {
+                stage.copy = Some(named(&asked));
+                Some(Action::Mirror)
+            }
             _ => None,
         },
         Event::Frame(frame) => {
             if !frame.shows_player {
                 stage.shown = Shown::Nothing;
+                stage.copy = None;
             }
             match stage.target {
                 Some(target) if !frame.lent => {
@@ -208,7 +236,8 @@ fn step(mut stage: Stage, event: Event) -> (Stage, Option<Action>) {
                         Shown::Player(shown) if shown.hands == want.hands => {
                             let kept = stage.kept.iter().position(|kept| kept.is_some_and(|kept| kept.look == want.look));
                             match kept {
-                                _ if shown.look == want.look => None,
+                                _ if shown.look == want.look && stage.copy == Some(named(&target)) => None,
+                                _ if shown.look == want.look => stage.may_try(&want.look).then_some(Action::Copy(target)),
                                 Some(place) if stage.may_try(&want.look) => Some(Action::Wear { place, target }),
                                 None if stage.cook == Cook::Idle && stage.may_try(&want.look) => Some(Action::CookSkin(target)),
                                 _ => None,
@@ -257,6 +286,11 @@ fn step(mut stage: Stage, event: Event) -> (Stage, Option<Action>) {
                 }
             }
             stage.shown = Shown::Player(now);
+            stage.copy = Some(named(&target));
+            None
+        }
+        Event::Copied(target) => {
+            stage.copy = Some(named(&target));
             None
         }
         Event::NotMade(look) => {
@@ -264,9 +298,9 @@ fn step(mut stage: Stage, event: Event) -> (Stage, Option<Action>) {
             None
         }
         Event::PlayerMade { lent, shows_player, made } => {
-            let made = made.map(|made| drawn(&made));
+            let drawn_made = made.map(|made| drawn(&made));
             // a player is shown only for hands the shown one does not have: the same hands take a skin
-            let wanted = match (stage.shown, stage.target, made) {
+            let wanted = match (stage.shown, stage.target, drawn_made) {
                 _ if lent || !shows_player => true,
                 (Shown::Nothing, ..) | (_, None, _) | (.., None) => true,
                 (Shown::Player(shown), Some(target), Some(made)) => {
@@ -275,7 +309,8 @@ fn step(mut stage: Stage, event: Event) -> (Stage, Option<Action>) {
                 }
             };
             if wanted {
-                stage.shown = made.map_or(Shown::Nothing, Shown::Player);
+                stage.shown = drawn_made.map_or(Shown::Nothing, Shown::Player);
+                stage.copy = made.map(|made| named(&made));
                 Some(Action::Swap)
             } else {
                 Some(Action::Drop)
@@ -283,6 +318,7 @@ fn step(mut stage: Stage, event: Event) -> (Stage, Option<Action>) {
         }
         Event::PlayerCancelled => {
             stage.shown = Shown::Nothing;
+            stage.copy = None;
             None
         }
         Event::Unload => {
@@ -425,6 +461,7 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
             Err(why) => Err((target, why)),
         }),
         Some(Action::CookPlayer(target)) => character.cook_player(&target).err().map(|why| Err((target, why))),
+        Some(Action::Copy(target)) => Some(character.mirror(&target).map(|()| Event::Copied(target)).map_err(|why| (target, why))),
         _ => None,
     };
     match done {
@@ -660,7 +697,7 @@ mod tests {
 
     /// A stage showing `shown`, asked for it.
     fn showing(shown: &Target) -> Stage {
-        Stage { shown: Shown::Player(drawn(shown)), target: Some(*shown), ..Stage::NEW }
+        Stage { shown: Shown::Player(drawn(shown)), target: Some(*shown), copy: Some(named(shown)), ..Stage::NEW }
     }
 
     /// `events` in order: the stage after them and every action asked.
@@ -696,6 +733,21 @@ mod tests {
         let (stage, actions) = run(showing(&a), &[Event::Server { server: b, view: None }, Event::Frame(QUIET)]);
         assert_eq!(actions, []);
         assert_eq!(stage.shown, Shown::Player(drawn(&a)));
+    }
+
+    #[test]
+    fn the_shown_copy_names_the_target_when_it_is_already_drawn() {
+        let a = kit(&[(HELMET, 100), (FIRST, 700), (SECOND, 800)]);
+        // another item that looks the same, and another kit wearing the same: no skin, no player,
+        // the copy alone (the game's decal editor finds its item there)
+        let twin = kit(&[(HELMET, 101), (FIRST, 700), (SECOND, 800)]);
+        let (stage, actions) = run(showing(&a), &[Event::Server { server: twin, view: None }, Event::Frame(QUIET)]);
+        assert_eq!(actions, [Action::Copy(twin)]);
+        let (stage, actions) = run(stage, &[Event::Copied(twin), Event::Frame(QUIET)]);
+        assert_eq!((stage.copy, actions), (Some(named(&twin)), vec![]));
+        let mut other_kit = twin;
+        other_kit.kit = Kit::of(2).unwrap();
+        assert_eq!(run(stage, &[Event::Server { server: other_kit, view: None }, Event::Frame(QUIET)]).1, [Action::Copy(other_kit)]);
     }
 
     #[test]

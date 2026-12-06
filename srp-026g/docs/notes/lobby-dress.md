@@ -105,7 +105,10 @@ player is on it.**
   start_decal_edit (0x263747) and enter_decal_edit (0x265DE7) read its kit's slots, item ids and
   part records (+4608h, a byte a slot, written by a cook with the skin variant's +0Dh), and
   setup_profile's early return its kit id and revision. A skin put on writes it: the target's kit
-  and that skin's part records. It is written only while the shown player is not on it (a player
+  and that skin's part records; a target the shown player already draws by other items (two that
+  look the same, another kit wearing the same) writes it too, the part records kept. So it names
+  the target's armour and held weapon whenever the target is drawn. It is written only while the
+  shown player is not on it (a player
   that could not get a profile of its own stays on it: then nothing is written and no skin goes
   on).
 - A skin is made from a profile of ours alone, alive until its query's end, never a copy of the

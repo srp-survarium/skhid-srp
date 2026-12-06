@@ -484,6 +484,18 @@ impl Character<'_> {
         Ok(())
     }
 
+    /// The shown copy becomes `target`'s kit, the shown skin's part records kept: for a target the
+    /// shown player already draws (other items that look the same, another kit wearing the same).
+    pub fn mirror(&self, target: &Target) -> Result<(), NotMade> {
+        // SAFETY: the own character's frame, on the lobby's thread; the menu's account is live;
+        // the mirror's own conditions are its own.
+        unsafe {
+            let account = self.menu.account_profile().ok_or(NotMade::NoLobby)?;
+            let parts = parts_of(self.character.copies().at(usize::from(*self.character.shown() % 3)));
+            mirror(self.character, build(account, target)?.0, target.kit, parts)
+        }
+    }
+
     /// Asks for a whole player of `target`, the game's own way: setup_profile copies our profile
     /// into the character's next copy and asks for the player (class 54h); on_player_ready comes
     /// with it ([`ready`]). Only while the game makes none ([`Frame::making_player`]).

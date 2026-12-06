@@ -18,6 +18,7 @@ virtual calls, the scene, the allocator's memory.
   character's shown copy the new kit with the skin's part records;
 - the look before is kept: changing back is the frame's own wear, nothing asked for;
 - what is not drawn (a medkit in a pocket, the second weapon) asks for nothing and moves nothing;
+  another item that looks the same only has the shown copy name it;
 - two looks asked quickly: the first's skin is kept and never put on, the second's is;
 - another gun: one player asked for, the game's swap; one whose hands are no longer asked for is
   let go and the shown one stays;
@@ -58,7 +59,9 @@ CALLS = {SPAWN: ("spawn", 0x10), INSERT: ("insert", 4), REMOVE: ("remove", 4), F
 SCENE = ("scene_remove", "material_off", "scene_add", "material")
 HELMET_A, HELMET_B, HELMET_C, GUN, GUN_2, GUN_3, PISTOL = 1001, 1002, 1003, 2001, 2002, 2003, 2101
 MASK, TORSO, BACK, LEGS, GLOVES, BOOTS, AMMO, MEDKIT = 1101, 1201, 1301, 1401, 1501, 1601, 3001, 4001
-OWNED = (HELMET_A, HELMET_B, HELMET_C, GUN, GUN_2, GUN_3, PISTOL, MASK, TORSO, BACK, LEGS, GLOVES, BOOTS, AMMO, MEDKIT)
+TWIN_A = 5001                        # another helmet of HELMET_A's kind (an item's kind here: its id % 1000)
+OWNED = (HELMET_A, HELMET_B, HELMET_C, GUN, GUN_2, GUN_3, PISTOL, MASK, TORSO, BACK, LEGS, GLOVES, BOOTS, AMMO, MEDKIT,
+         TWIN_A)
 KIT_ID = 77
 
 
@@ -419,6 +422,16 @@ def scenario(data):
     say.append(("the look before was kept: changing back is the frame's own wear, nothing asked for",
                 not lobby.queries and u32(cpu, first + 0xF290) == old_model and "scene_add" in names(calls)
                 and lobby.worn(lobby.mirror()) == kit))
+
+    # another item that looks the same: nothing made or moved; the shown copy names it
+    twin = {0: TWIN_A, 7: GUN, 8: AMMO}
+    lobby.view(twin)
+    calls = lobby.frame()
+    say.append(("another helmet of the same kind: no skin, no player, nothing of the scene; the shown copy names it",
+                calls == [] and not lobby.queries and u32(cpu, first + 0xF290) == old_model
+                and lobby.worn(lobby.mirror()) == twin and lobby.frame() == []))
+    lobby.view(kit)
+    lobby.frame()
 
     # two looks asked quickly: the first's skin is never put on
     helmet_c = {0: HELMET_C, 7: GUN, 8: AMMO}
