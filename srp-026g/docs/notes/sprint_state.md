@@ -96,6 +96,22 @@ four values are `player_params`' `desired` / `minimal` `walk_fwd` / `sprint_fwd`
   sprint picks join): the cap is k x max(desired x F, minimal), as the clip's rate is k x max(ratio x F, minimal
   ratio), and the body runs the whole factor faster in every state. Every other cause of a state's speed is in the
   movement list, which `max_speed` reads at every step and the selection above follows.
+- Measured 2026-12-06 in the game, headless, on a scripted replay (one player on level_01, map 61, a kit of an AK-74U
+  and an oxygen tank, F = 1.05; a diagnostic build logging the feet each tick; the median ground speed of each run, in
+  m/s; a Spring's active stood in for by +0.1 on the kit's modifier 4 with no selection, as its nodes link; Oxygen
+  Rush started by its tank word with the selection its start asks for; Adrenalin rank 3 by the body's pool held at
+  25 % with the selection its heal and wound hooks ask for):
+
+  | | revision 87 | the selection fix | with the cap |
+  |---|---|---|---|
+  | sprint, forward run | 5.519, 3.895 | the same | the same |
+  | Spring begins in a held sprint | stays 5.519 | 6.045 | 6.045 |
+  | a sprint begun with it / its forward run | 6.045 / 4.266 | the same | the same |
+  | Spring ends in a held sprint | 5.565 (the cap) | 5.519 | 5.519 |
+  | Oxygen Rush begins in a held sprint | 5.565 | 5.565 | 6.071 |
+  | a sprint begun with it / its forward run | 5.565 / 3.896 | the same | 6.071 / 4.285 |
+  | it ends in a held sprint | 5.519 | 5.519 | 5.519 |
+  | Adrenalin, the same four | 5.565, 5.565 / 3.895, 5.519 | the same | 6.347, 6.347 / 4.480, 5.519 |
 - Counted 2026-12-06 in the game, headless, on a replay of a recorded 11-player match (330 s; the exe of `main`
   and the fixed one on the same file, each logging every player's place, keys and modifiers a tick): after a
   Spring's active ended in a sprint held with the same keys the body ran at 5.300 x F, the cap, until the next key
