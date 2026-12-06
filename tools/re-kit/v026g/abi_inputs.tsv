@@ -2550,8 +2550,8 @@ va	name	location	role	basis
 0x00244ab0	survarium::weapon::tick	entry ESP+4	the tick's time, ms, passed on to weapon_core::tick (0x244AB5)	observed
 0x00244b60	survarium::weapon::add_aimed_rifle_scope_to_scene	ESI	weapon	inferred
 0x00244b60	survarium::weapon::add_aimed_rifle_scope_to_scene	EDI	scene_reference	inferred
-0x00244c50	survarium::weapon::remove_aimed_rifle_scope_from_scene	ESI	weapon	inferred
-0x00244c50	survarium::weapon::remove_aimed_rifle_scope_from_scene	EDI	scene_reference	inferred
+0x00244c50	survarium::weapon::remove_aimed_rifle_scope_from_scene	ESI	weapon (0x244C51 reads its world +180Ch, its optic +1808h, its body +1810h; weapon::draw passes EBX's weapon, 0x244FBA; patch 309 calls it at on_hide's entry)	observed
+0x00244c50	survarium::weapon::remove_aimed_rifle_scope_from_scene	EDI	scene_reference: the address of a scene reference, pushed as add_model's and remove_model's scene (0x244C7D, 0x244CAD); weapon::draw's a local copy (lea edi,[esp+10h]), patch 309's the world's own (world+4)	observed
 0x00244e10	survarium::weapon::draw	ECX	client weapon active object; model wrapper+1810, render instance wrapper+108	observed
 0x00244e10	survarium::weapon::draw	entry ESP+4	world transform, row-vector4x4, copied to weapon+9BC and enqueued unchanged at244F3A	observed
 0x00244e10	survarium::weapon::draw	entry ESP+8	weapon model-local bone matrix array enqueued at244F5A	observed
@@ -3059,6 +3059,7 @@ va	name	location	role	basis
 0x002f5da0	vostok::network_core::buffer_writer::w<unsigned short>	stack+20	diagnostic value label	observed
 0x002f73f0	survarium::player_profile::player_profile	ECX	this (4634h bytes)	observed
 0x002f7470	survarium::player_profile::add_item_kit_parameters	entry [ebp+8], [ebp+0Ch], [ebp+10h]	the parameter index, the profile item, the dictionary; result: the entry's params[i] plus its rows' lobby field (map at 0x2F7643)	observed
+0x002f7470	survarium::player_profile::add_item_kit_parameters	the rows summed	the item's built-in and own modifications alike: the dictionary entry's default ids (entry+234h..+238h, u32 each) found in the modifications table (dictionary+140h, count +144h, 2Ch a row; 0x2F74EB..0x2F753D), then the profile item's own {u32 id, u8 state} (item+14h..+18h, 8 bytes each; 0x2F7546..0x2F7591): state 0 in the modifications table, any other in the defects table (dictionary+148h, count +14Ch); each found row's lobby_info field is added (0x2F75A5..0x2F7620) by the byte map 0x2F7643 and the jumps 0x2F7630: index 14 artefact slots row+14h, 15 pockets +18h, 16 ammo bags +1Ch, 17 pocket size +20h, 0..5 +24h. So a rolled ammo bag (1050 as the item's own) counts in the lobby's kit as a built-in one	observed
 0x002f7c10	survarium::inventory_item_descr::inventory_item_descr	ECX	this (B4h bytes)	observed
 0x002f7fe0	survarium::resupply_zone_core::load	ECX	the resupply zone (this; ESI from 0x2F7FE8)	observed
 0x002f7fe0	survarium::resupply_zone_core::load	entry ESP+4	the zone's config value (binary_config_value, read by operator[] 0xF6B10 with the keys `team` and `resupply_time_in_ms`)	observed
@@ -7547,6 +7548,7 @@ va	name	location	role	basis
 0x00288d60	survarium::lobby_menu::process_default_relocate_item	at 0x289242..0x2892D6	relocate_item: id 0 from slot C8h (the shop) is a buy, 47 00 (0x270BE0) with the entry's target slot, not a move	observed
 0x00288d60	survarium::lobby_menu::process_default_relocate_item	at 0x289387..0x289568	relocate_item: an entry whose id the game's own inventory (lobby_client+1EA978) lacks, or whose item does not fit the target (0x2CA910), is dropped; the entry kept is {id, dict_id, src, dst, count (u16, 0x289234), count_in_inventory 1 (0x289358)}	observed
 0x00288d60	survarium::lobby_menu::process_default_relocate_item	at 0x28962D..0x28983D	relocate_item: a weapon from slot 7 to 10 or back adds the other slot's weapon (of the game's own kit) from the inventory into its place	observed
+0x00288d60	survarium::lobby_menu::process_default_relocate_item	at 0x28984C..0x289955	relocate_item, each entry kept: three locals, the kit's ammo bags (modifier 16), pocket count (15) and pocket size (17) as apply_kit_parameter gives them at the entry (0x288E4B..0x288EB8), lose the entry's item for a take-off (dst 64h, 0x28985D..0x289899), else lose the target slot's item of the game's own kit and gain the entry's (add_item_kit_parameters 0x2F7470, 0x2898AF..0x289955); after the last entry they are compared with lobby+311Fh (bags fewer: the recount), +3121h and +3120h (pockets fewer or smaller: the trim) at 0x289A12..0x289A39, so a list of several pieces (the lobby's Equip whole set) is judged by what all of it leaves	observed
 0x002a5850	survarium::lobby_menu::apply_profile_items	at 0x2A58A2..0x2A594D	first a take-off (dst 64h, count the slot's) of every item the game's own active kit holds in the 14 ammo and pocket slots (table 0x9C2598), then Flash's rows: id, dict_id, sourceSlot, targetSlot, count, count_in_inventory as given (ids not looked up)	observed
 0x002a5850	survarium::lobby_menu::apply_profile_items	at 0x2A5A68..0x2A5B0C	a row whose target is one of the 8 ammo slots (table 0x9C2578: 8, 9, 11, 12, 19..22) gets the next of them in order; a row with count 0 and count_in_inventory 0 is left out (still taking its turn)	observed
 0x002a5850	survarium::lobby_menu::apply_profile_items	at 0x2A5BBD..0x2A5BF2	a list not empty: the paper doll locked (arg FFh), then 46 00 (0x2706F0) with the active kit's id (+6FCh)	observed
@@ -7605,3 +7607,8 @@ va	name	location	role	basis
 0x003b23a0	vostok::animation::bone_matrices_computer::computed_local_bone_matrix	entry ESP+14h	the flag (low byte): the scales mixed and kept	observed
 0x0029e2c0	survarium::lobby_menu::fill_victory_screen_player	entry ESP+4	the lobby menu (EBX in the body: +690h its movie, +311Dh/+311Eh the player's pocket_slot_size/pocket_slots_count)	observed
 0x0029e2c0	survarium::lobby_menu::fill_victory_screen_player	entry ESP+8	the player's profile ([esp+39Ch] in the body; deserialize_static 0x1F1070's, kit n at +58h + n x 704h)	observed
+0x0031c930	survarium::artefact_container_core::set_artefact	EAX	the container: its artefact +4Ch becomes the argument (a reference taken, +0D0h; the one it held let go); the only caller is generic_anomaly_core::spawn_artefact 0x31B899	observed
+0x0031c930	survarium::artefact_container_core::set_artefact	entry ESP+4	the artefact, a reference the callee lets go (0 none)	observed
+0x0022ebb0	survarium::project_cooker_simple::on_anomalies_loaded	entry ESP+4	the project being made: each result's generic_anomaly_core (the resource less 10h, 0x22EC05) is pushed into its anomalies' vector +1D8h (0x22EC36), a reference held (+0E0h)	observed
+0x0022ebb0	survarium::project_cooker_simple::on_anomalies_loaded	entry ESP+8	the queries' result: +38h how many, the first resource at +12Ch, 2E0h a result	observed
+0x0031b4b0	survarium::generic_anomaly_core::activate	ECX	the anomaly: when it spawns artefacts (+124h) each container of +140h..+144h is put in the world (usable_object::insert 0x2F8300) and its +65h set; deactivate 0x31B530 takes them out and clears it	observed

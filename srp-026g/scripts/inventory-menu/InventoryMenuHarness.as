@@ -28,8 +28,14 @@ package
    // camouflage and a decal (none of those three goes in a kit: the kit's artefact places are closed
    // placeholders, PaperDollBase.handleQuickSlots); Sell opens the sale's question (MessageAskSell)
    // for that item, at a quarter of its cost. The shop's own entries (a helmet's, a camouflage's, a
-   // decal's) list no Sell. Prints "INVMENU ..." lines and ends with "INVMENU RESULT pass" or
-   // "INVMENU RESULT fail: ...".
+   // decal's) list no Sell.
+   // Equip whole set (the owner, 2026-12-06; InventoryList.setMoves): the menu of a piece of a set
+   // (ArmourSets, here the helmet, the body armour and the gloves) lists it while another owned
+   // piece of the set is not worn; it asks the game for one list of moves: the item the menu was
+   // opened on into its own slot (over another copy worn there), each other slot's piece unless
+   // the slot wears one of the set, and of two copies the one the list shows first. With the set
+   // worn no menu lists it.
+   // Prints "INVMENU ..." lines and ends with "INVMENU RESULT pass" or "INVMENU RESULT fail: ...".
    public class InventoryMenuHarness extends Sprite
    {
       private static const RIFLE:int = 9001;
@@ -47,6 +53,8 @@ package
       private static const CAMO:int = 9007;
 
       private static const DECAL:int = 9008;
+
+      private static const GLOVES:int = 9009;
 
       // What an item costs at the shop (offer), and what it sells for (a quarter: ItemPrice.SELL_DIVISOR).
       private static const COST:int = 100;
@@ -72,6 +80,12 @@ package
       private var shop:*;
 
       private var bought:Array = [];
+
+      // The moves the game was last asked for (the profile's relocate function).
+      private var moved:Array = null;
+
+      // The Equip whole set checks (setStep), after the Sell checks.
+      private var setAt:int = 0;
 
       private var boxes:Sprite;
 
@@ -132,7 +146,7 @@ package
          {
             domain = loader.contentLoaderInfo.applicationDomain;
             domain.getDefinition("MainScene").stage = this;
-            domain.getDefinition("survarium.data.LocalizationData").setData({buy:"Buy",sell:"Sell",wear:"Wear",drop:"Drop",fix:"Repair",non_faction_items:"Any",item_piece_postfix:" pcs"});
+            domain.getDefinition("survarium.data.LocalizationData").setData({buy:"Buy",sell:"Sell",wear:"Wear",drop:"Drop",fix:"Repair",non_faction_items:"Any",item_piece_postfix:" pcs",st_srp_wear_set:"Equip whole set"});
             at = "the icons";
             var Container:Class = C("survarium.data.IconContainer");
             for each(var icons:String in ["weapons","equipment","consumables","decals","camo","factionItemIcons","bundles"])
@@ -141,7 +155,7 @@ package
             }
             at = "the items";
             var descriptor:* = new (C("survarium.data.ItemDescriptor"))("inventory-menu-check");
-            descriptor.setItemsDictionary([item(RIFLE,Category("ASSAULT_RIFLES"),"Rifle",false),item(MEDKIT,Category("MEDKITS"),"Medkit",true),item(HELMET,Category("HELMETS"),"Helmet",false),item(ARMOUR,Category("BODY_ARMOR"),"Armour",false),item(AMMO,Category("ASSAULT_RIFLE_AMMO"),"Ammo",true),item(ARTEFACT,Category("ARTEFACTS"),"Artefact",false),item(CAMO,Category("CAMOUFLAGES"),"Camo",false),item(DECAL,Category("DECALS"),"Decal",false)]);
+            descriptor.setItemsDictionary([item(RIFLE,Category("ASSAULT_RIFLES"),"Rifle",false),item(MEDKIT,Category("MEDKITS"),"Medkit",true),item(HELMET,Category("HELMETS"),"Helmet",false),item(ARMOUR,Category("BODY_ARMOR"),"Armour",false),item(AMMO,Category("ASSAULT_RIFLE_AMMO"),"Ammo",true),item(ARTEFACT,Category("ARTEFACTS"),"Artefact",false),item(CAMO,Category("CAMOUFLAGES"),"Camo",false),item(DECAL,Category("DECALS"),"Decal",false),item(GLOVES,Category("GLOVES"),"Gloves",false)]);
             at = "the shop";
             var Shop:Class = C("survarium.controls.GangShop");
             shop = new Shop();
@@ -315,6 +329,10 @@ package
                      break;
                   }
                   closeAsked();
+                  if(setStep(setAt++))
+                  {
+                     break;
+                  }
                   removeEventListener(Event.ENTER_FRAME,this.tick);
                   finish(failures.length == 0 ? "pass" : "fail: " + failures.join("; "));
             }
@@ -465,6 +483,96 @@ package
             }
          }
          return null;
+      }
+
+      // The Equip whole set checks, a step a call; false when they are done.
+      private function setStep(at:int) : Boolean
+      {
+         switch(at)
+         {
+            case 0:
+               // The set, as the build's table of the game data would have it: the helmet, the
+               // body armour and the gloves. The inventory has a second helmet and two pairs of
+               // gloves; the kit wears the first helmet, no body armour and no gloves.
+               var sets:Object = domain.getDefinition("survarium.data.ArmourSets");
+               for each(var piece:Array in [[HELMET,"HEAD"],[ARMOUR,"BODY"],[GLOVES,"ARMS"]])
+               {
+                  sets.set[String(piece[0])] = "harness@1";
+                  sets.slot[String(piece[0])] = String(Slot(piece[1]));
+               }
+               lobby.player_profile.registerRelocateFunction(function(moves:Array):Boolean
+               {
+                  moved = moves;
+                  return true;
+               });
+               inventory.toggleShopMode(false);
+               inventory.inventoryTabPage.selectedIndex = 0;
+               inventory.setupInventoryData([owned(11,RIFLE,10000),owned(12,MEDKIT,3),owned(13,HELMET,10000),owned(14,ARMOUR,10000),owned(15,AMMO,60),owned(19,HELMET,10000),owned(21,GLOVES,10000),owned(20,GLOVES,10000)]);
+               lobby.player_profile.paperDoll.setSlotsRestrictions([{slot_id:Slot("HEAD"),category_id:Category("HELMETS")},{slot_id:Slot("BODY"),category_id:Category("BODY_ARMOR")},{slot_id:Slot("ARMS"),category_id:Category("GLOVES")},{slot_id:Slot("WEAPON_1"),category_id:Category("ASSAULT_RIFLES")},{slot_id:Slot("WEAPON_1_AMMO_1"),category_id:Category("ASSAULT_RIFLE_AMMO")},{slot_id:Slot("QUICK_1"),category_id:Category("MEDKITS")}]);
+               lobby.player_profile.fillProfileItems({profileId:1,items:[{itemId:11,slotId:Slot("WEAPON_1"),condition_or_stack:10000},{itemId:15,slotId:Slot("WEAPON_1_AMMO_1"),condition_or_stack:30},{itemId:13,slotId:Slot("HEAD"),condition_or_stack:10000},{itemId:12,slotId:Slot("QUICK_1"),condition_or_stack:3}],item_slots:4,artifact_slots:0});
+               return true;
+            case 1:
+               rightClick(row(19));
+               return true;
+            case 2:
+               // The second helmet over the first, the body armour, the first pair of gloves.
+               chooseSet("the second helmet's row",[[19,Slot("HEAD")],[14,Slot("BODY")],[20,Slot("ARMS")]]);
+               return true;
+            case 3:
+               // The guess shows the set worn: nothing more to put on.
+               kitClick(Slot("ARMS"));
+               return true;
+            case 4:
+               chooseSet("the kit's gloves, the set worn",null);
+               rightClick(row(21));
+               return true;
+            case 5:
+               // The other pair alone would change: that is Equip.
+               chooseSet("the other gloves' row, the set worn",null);
+               return true;
+         }
+         return false;
+      }
+
+      // Chooses Equip whole set in the open right-click menu: the game must be asked for the
+      // moves `wanted` ([item id, slot] each, from the inventory, in order); null: the menu must
+      // not list it.
+      private function chooseSet(what:String, wanted:Array) : void
+      {
+         var Menu:Object = domain.getDefinition("survarium.controls.SrvContextMenu");
+         var shown:* = Menu.visisble ? Menu.getInstance().contextList.list.dataProvider : null;
+         var options:Array = [];
+         var chosen:Object = null;
+         for(var i:int = 0; shown != null && i < shown.length; i++)
+         {
+            options.push(shown[i].name);
+            if(shown[i].name == "Equip whole set")
+            {
+               chosen = shown[i];
+            }
+         }
+         trace("INVMENU the menu of " + what + ": " + options.join(", "));
+         require(shown != null,what + ": no menu");
+         Menu.hide();
+         if(wanted == null || chosen == null)
+         {
+            require((chosen == null) == (wanted == null),what + (chosen == null ? ": no Equip whole set" : ": Equip whole set listed"));
+            return;
+         }
+         moved = null;
+         chosen.click_function();
+         var said:Array = [];
+         for each(var move:Object in moved)
+         {
+            said.push(move.id + " from " + move.sourceSlot + " to " + move.targetSlot + " x" + move.count + " of kit " + move.profile);
+         }
+         trace("INVMENU Equip whole set asks: " + said.join("; "));
+         var expected:Array = [];
+         for each(var pair:Array in wanted)
+         {
+            expected.push(pair[0] + " from 100 to " + pair[1] + " x1 of kit 1");
+         }
+         require(said.join("; ") == expected.join("; "),what + ": asked [" + said.join("; ") + "], not [" + expected.join("; ") + "]");
       }
 
       private function require(ok:Boolean, why:String) : void

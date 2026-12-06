@@ -1,0 +1,16 @@
+# Patch 309: a weapon hidden while aimed leaves nothing in the scene
+# (weapon_hide.rs; docs/notes/weapon-show.md). on_hide's entry is patch 78's
+# too (order 0: the models it held are back in the scene first).
+name = "weapon_hide"
+patch = 309
+
+[[hook]]
+site = "carry.weapon_hide"
+handler = "on_hide"
+order = 1
+
+# before patch 161 (order 1) takes the weapon's parts out
+[[hook]]
+site = "attachments.release"
+handler = "on_release"
+order = 0

@@ -246,7 +246,7 @@ fn load(setup: &Setup) -> Result<Loaded, String> {
     let loaded = LoadedTuning::from_env()?;
     let tuning: &Tuning = loaded.tuning();
     let bytes = std::fs::read(&setup.map).map_err(|e| format!("{}: {e}", setup.map.display()))?;
-    // The digest of the file's bytes, as the server's map store takes it (`bots::maps::read_map`).
+    // The digest of the file's bytes, as the bench's grid cache takes it ([`bench_key`]).
     let mut map_file = Digest::new();
     map_file.bytes(&bytes);
     let map_file = map_file.finish();
@@ -257,7 +257,9 @@ fn load(setup: &Setup) -> Result<Loaded, String> {
     let source = mapdata::source::short(mapdata::source::SRC_GRID);
     let (key, names) = match &setup.folder {
         Folder::Built(dir) => {
-            let key = mapdata::World::map_grid_key(&map, &walker, map_file, mapdata::CELL, body, links);
+            // [grid-key-inputs] The server's key reads what the grid reads of the map file (`MapData::grid_inputs_digest`),
+            // not the file's digest: only the bench's key below takes that.
+            let key = mapdata::World::map_grid_key(&map, &walker, mapdata::CELL, body, links);
             (key, vec![dir.join(mapdata::built::grid_file_name(key))])
         }
         Folder::Cache(dir) => {
