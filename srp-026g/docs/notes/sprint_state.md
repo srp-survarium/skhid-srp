@@ -51,6 +51,56 @@ skill's factor. The low flag sets when the bar reaches 0 and clears above 20; re
 movement-speed modifiers) and `minimal`: (5.0, 1.25) while the item's `is_sprinting` is true, (3.5, 0.875) else (the
 four values are `player_params`' `desired` / `minimal` `walk_fwd` / `sprint_fwd`, loaded by 0x2F0B00).
 
+### When a state takes its speed
+
+- The body moves by its clips' root motion (`walk_blend.md`), and a movement clip's play rate is
+  `base_player::movement_speed` 0x2DBB50: the state's `desired` / `default` ratio (0x2F0980) x max(0, 1 + the
+  movement-speed modifiers), no lower than its `minimal` ratio, then srp's hooks at the function's end (the medical
+  tree's Adrenalin, Oxygen Rush). Its four callers are the states' builders: the stand run 0x335F5E, the sprint
+  0x336606 (from `selected_animations` 0x3364F0), the crouch walk 0x337D5E and the sprint landing 0x343CF2. They run
+  only inside `select_animations` 0x2D9690, which `tick_animations` 0x2D8EE0 calls only while the player's +33Eh is
+  set (0x2D8EF1, 0x2D9005).
+- Everything in the exe that sets +33Eh (every `mov byte [reg+33Eh], 1` and store of a result there): a changed key
+  word (`set_input` 0x2D899D), a death (`player::on_player_death` 0x1F2919, `base_player::on_player_death`
+  0x2D77F5), a broken limb's affect (`on_broken_limb_affect` 0x2D763C), the carried weight's change (0x2DAABA, after
+  `update_weight_modifiers`), the stamina's tick and the stagger's change by their results (0x2D8FC2, 0x2D8FE5), a
+  body part's speed term (`update_movement_speed_modifier` 0x32AA85), the weapon's tick (0x2E0A59 at the aim
+  transition's arrival, 0x2E0B6E), 0x330990 (not named; a hit's animation by `walk_blend.md`) and the animation
+  player's own tick (0x2D8F89). No artefact's: a Spring links and unlinks its nodes of the movement list (0x311AD0,
+  0x311BC0, 0x311D10, 0x311DA0) at its pickup, its activation and its active's end (`artefact_base::tick` 0x313200 ->
+  `end_active` 0x313530), and none of them asks for a selection.
+- So a state held with the same keys kept the play rate of its last selection, while `max_speed` read the modifiers
+  at every step: the clip's rate and the step's cap could disagree, either way, until the next selection (a key, a
+  jump, a hit, a weight change). With the live game data (`desired` 5.3 and 3.71, +6 % since revision 76) the
+  sprint's own speed is 5.2562 x F under a cap of 5.3 x F (`walk_blend.md`); the forward walk is at its cap; the
+  other states are under it.
+- Since the revision after 86 a running state follows its speed. Each selection keeps the speed it was made with
+  (`movement.selected` 0x2D96A6, after `tick_active_object` has switched the weapon and its node): patch 109 asks
+  `movement_speed` itself for the sprint state, the one state that takes no direction, posture or aim (0x2F0980's
+  mode 3). At each completed tick of each player, before `tick_animations` (`battery.carrier_tick` 0x2DAAD3, after
+  the tick's other hooks), it asks again and sets +33Eh when the answer is no longer the kept one. That one value
+  carries every cause that scales all states alike: the movement list with each node in it (the kit, the weapon,
+  the weight, a battery, the legs, the stagger, a Spring's passive and active, the shared Springs, Artifact Hunt's
+  carrier) and the hooks at the function's end. What scales one state only (the state's own ratio, patch 228's
+  rolls, modifier 20 when aiming) is the kit's for a whole life. A change the game selects for itself is in that
+  selection's kept speed, so it costs no second selection: an extra one would nest a second 0.3 s ramp of the clip's
+  rate (`walk_blend.md`) and change how a hit's slow comes and goes. The kept speed is in the player snapshot
+  (`MovementSpeedSample`, where the shared Springs' sum was: `snapshot_rules.md`), so a re-simulated tick, a late
+  joiner, a resync and a replay's seek compare with the same value as the game that went on.
+- srp's two factors at the function's end are not in `max_speed`: the cap is the movement list's alone. So Adrenalin
+  and Oxygen Rush speed the states under the cap by their whole factor, the sprint by the 0.83 % between its speed and
+  its cap, and walking forward not at all (PROVEN in the code: 0x2DC010 has no hook; not changed here).
+- Counted 2026-12-06 in the game, headless, on a replay of a recorded 11-player match (330 s; the exe of `main`
+  and the fixed one on the same file, each logging every player's place, keys and modifiers a tick): after a
+  Spring's active ended in a sprint held with the same keys the body ran at 5.300 x F, the cap, until the next key
+  (1.55 s in the clearest case), and with the fix at 5.256 x F once the rate's 0.3 s ramp was over; walking forward
+  the speed fell with the cap at once in both. On the same recording without its key frames the fix asked for 12
+  selections of its own, every one a Spring linking or unlinking its nodes with no key (6 gifts at the match's
+  begin, 6 actives ending), and for none where the game had selected itself (107 changes) or for a dead body; the
+  two exes' positions are the same in every tick before the first of those 12. A sprint at 23 % health with
+  Adrenalin ran at 5.300 x F in both (the cap, above). Not counted: a state under the cap through such a change (none
+  in the recording's 330 s).
+
 ## Counted
 
 One replayed match, 16 bodies, 220,994 steps:

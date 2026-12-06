@@ -568,11 +568,11 @@ M = the profile's item count (the static info's item list).
 | Field after the carry | Encoding | When present |
 |---|---|---|
 | Second sights (patch 206) | 11 bytes, version last | The player has a second-sight record. |
-| Last shared Spring movement | Little-endian finite nonnegative f32, then tag `0x53` | The current kit and life have a sample from a completed tick. A sampled zero is saved. |
+| The movement speed of the last selection (`MovementSpeedSample`: `base_player::movement_speed` 0x2DBB50 for the sprint state when the player's animations were last selected; until 2026-12-06 the shared Springs' sum of list 4 at the last completed tick) | Little-endian finite nonnegative f32, then tag `0x53` | The current kit and life have had a selection. A speed of zero is saved. |
 
 Both the host and client world validator read these fields in sequence. The server's
 movement reader also skips them when locating the native controller. On restoration,
-an absent Spring record gives the player an unsampled baseline.
+an absent sample leaves the player without one until its next selection.
 
 An item — `inventory_item::serialize` 0x2FFDF0:
 

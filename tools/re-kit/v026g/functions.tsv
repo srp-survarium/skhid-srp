@@ -2010,6 +2010,8 @@ va	status	ref_021d	name
 0x00329290	verified		survarium::player_stamina::player_stamina
 0x002dbf40	verified	0x001d6747	survarium::base_player::can_sprint
 0x002dc010	reviewed		survarium::base_player::max_speed
+0x002dbb50	reviewed		survarium::base_player::movement_speed
+0x002d9690	reviewed	0x001d4f85	survarium::base_player::select_animations
 0x002221e0	verified		survarium::lobby_menu::update_player_items_weight
 0x002f7660	verified		survarium::player_profile::apply_kit_parameter
 0x00331840	observed		survarium::weapon_recoil_parameters::load

@@ -2519,7 +2519,7 @@ mod tests {
     /// Patch 206's second sights after the carry snapshot: read when there,
     /// none in an older state; any other bytes there refused.
     #[test]
-    fn optional_sights_and_shared_spring_follow_the_carry() {
+    fn optional_sights_and_movement_speed_follow_the_carry() {
         use second_sight::{GameTime, Record, Sight, State};
         let read = |state: &[u8]| {
             let profiles = [profile()];
@@ -2536,7 +2536,7 @@ mod tests {
             head.items_and_rest(0, &context).map(|items| {
                 let items = items.unwrap();
                 let rest = items.rest();
-                (rest.sights(), rest.shared_spring())
+                (rest.sights(), rest.movement_speed())
             })
         };
         let mut state = valid_state();
@@ -2556,7 +2556,7 @@ mod tests {
         assert_eq!(split.0.samples().collect::<Vec<_>>(), [(u32::MAX, 1.5), (24, -0.5)]);
         assert_eq!(split.1, turns.len());
         turning.extend(record.encode());
-        turning.extend(crate::world::SharedSpringMovement::from_value(0.5).unwrap().encode());
+        turning.extend(crate::world::MovementSpeedSample::from_value(0.5).unwrap().encode());
         assert!(read(&turning).is_ok());
         for corrupt in [1, 6, 11, turns.len() - 2, turns.len() - 1] {
             let mut bad = turning.clone();
@@ -2566,12 +2566,12 @@ mod tests {
         let mut with = state.clone();
         with.extend(record.encode());
         assert_eq!(read(&with), Ok((Some(record), None)));
-        let sample = crate::world::SharedSpringMovement::from_value(0.1).unwrap();
+        let sample = crate::world::MovementSpeedSample::from_value(0.1).unwrap();
         let wire = |bits: u32| {
             let [a, b, c, d] = bits.to_le_bytes();
             [a, b, c, d, 0x53]
         };
-        let decode = crate::world::SharedSpringMovement::decode;
+        let decode = crate::world::MovementSpeedSample::decode;
         let zero = decode(wire(0)).unwrap();
         let signed_zero = decode(wire(0x8000_0000)).unwrap();
         assert_eq!(signed_zero, zero);
@@ -2585,12 +2585,12 @@ mod tests {
             duplicate.extend(sample.encode());
             assert!(read(&duplicate).is_err());
             *extended.last_mut().unwrap() = 0;
-            assert!(matches!(reason(&extended, &[]), Reason::TailSharedSpring));
+            assert!(matches!(reason(&extended, &[]), Reason::TailMovementSpeed));
             *extended.last_mut().unwrap() = 0x53;
             for value in [-0.1f32, f32::INFINITY, f32::NAN] {
                 let start = extended.len() - 5;
                 extended[start..start + 4].copy_from_slice(&value.to_le_bytes());
-                assert!(matches!(reason(&extended, &[]), Reason::TailSharedSpring));
+                assert!(matches!(reason(&extended, &[]), Reason::TailMovementSpeed));
             }
         }
         let mut version = with.clone();
@@ -2598,7 +2598,7 @@ mod tests {
         assert!(matches!(reason(&version, &[]), Reason::TailSights));
         let mut short = state.clone();
         short.extend([0; 5]);
-        assert!(matches!(reason(&short, &[]), Reason::TailSharedSpring));
+        assert!(matches!(reason(&short, &[]), Reason::TailMovementSpeed));
         let mut long = with.clone();
         long.push(0);
         assert!(matches!(reason(&long, &[]), Reason::TailUnread { .. }));

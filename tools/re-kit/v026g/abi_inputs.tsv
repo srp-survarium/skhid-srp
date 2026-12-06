@@ -7201,6 +7201,9 @@ va	name	location	role	basis
 0x002dbb50	survarium::base_player::movement_speed	EAX	the direction, passed to 0x2F0980 as EDX (EDI until 0x2DBBC2; patch 228's movement.ratios reads it)	observed
 0x002dbb50	survarium::base_player::movement_speed	stack+8	the posture (0x2F0980's first argument): 0 standing, else crouched	observed
 0x002dbb50	survarium::base_player::movement_speed	stack+0Ch	the mode (0x2F0980's second): 3 the sprint; its slot takes the desired ratio at 0x2DBB9A	observed
+0x002dbb50	survarium::base_player::movement_speed	stack+10h	aiming: a byte, not 0 for the *_aim_* states (the stand run 0x335F5E and the crouch walk 0x337D5E pass their selection's aim byte, movzx edx,byte [esi+0Ch]; the sprint 0x336606 a zeroed EBX); 0x2F0980 takes it as AL and 0x2DBB96 tests it	observed
+0x002d9690	survarium::base_player::select_animations	ESI	the player (its callers: tick_animations 0x2D8F42 and 0x2D9011 with mov esi,edi, player::initialize 0x1F25EA, the respawn 0x2DAE4D); kept by its tick_active_object (0x2D7650, called at 0x2D96A1 with EAX the player and the time pushed), so still the player at 0x2D96A6 (mov edi,[esi+128h], the held item whose vtable +34h builds the selection)	observed
+0x002d9690	survarium::base_player::select_animations	entry ESP+4	the time the selection is made at (ret 4): tick_animations passes its previous tick time at its entry's selection and the piece's end at its last	observed
 0x000f1fd0	vostok::math::aabb::modify	EAX	the box, min then max (6 floats), read and written (select_lod 0x16EF55)	observed
 0x000f1fd0	vostok::math::aabb::modify	ECX	the 4x4 transform (rows i, j, k, c; c at +30h)	observed
 0x000f2bc0	vostok::math::cuboid::test_inexact	EAX	the cuboid: 6 aabb_planes of 14h bytes	observed

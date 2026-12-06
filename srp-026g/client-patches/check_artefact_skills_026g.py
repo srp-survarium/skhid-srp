@@ -476,15 +476,108 @@ def tick(m, player, time):
     return g.emu.mem_read(player + 0x33E, 1)[0] == 1
 
 
+SELECTED, SELECTED_END = 0x2D96A6, 0x2D96AC  # movement.selected: select_animations after tick_active_object, its 6 bytes
+SPRINT_RATIO, SPRINT_MINIMAL = 0.75, 0.25
+
+
+def select(m, player=PLAYER):
+    """A selection of the player's animations, as far as the site where its speed is kept
+    (select_animations after its tick_active_object, ESI the player): what the game runs at a
+    spawn and whenever +33Eh is set at tick_animations."""
+    g = m.g
+    g.emu.reg_write(UC_X86_REG_ESP, STACK - 0x100)
+    g.emu.reg_write(UC_X86_REG_ESI, player)
+    g.emu.emu_start(SELECTED, SELECTED_END, count=2_000_000)
+    assert g.emu.reg_read(UC_X86_REG_EIP) == SELECTED_END
+
+
+def sprint_speeds(g, player=PLAYER):
+    """The player's sprint_fwd ratios (desired and minimal over default: the tables +15Ch and +190h,
+    each +30h), which base_player::movement_speed takes for the sprint state: the speed a tick
+    samples."""
+    g.word(player + 0x15C + 0x30, bits(SPRINT_RATIO))
+    g.word(player + 0x190 + 0x30, bits(SPRINT_MINIMAL))
+
+
+def sample_of(movement):
+    """The saved sample of a player whose movement list sums to `movement`: the sprint's speed as
+    the game's floats give it."""
+    as_f32 = lambda value: struct.unpack('<f', struct.pack('<f', value))[0]
+    return struct.pack('<fB', as_f32(SPRINT_RATIO) * as_f32(as_f32(1.0) + as_f32(movement)), 0x53)
+
+
+def check_movement_follows(data):
+    """A runs with one input (+33Eh is set by nothing else) while its own Spring's active ends and
+    begins again, and while a Spring is taken from it: the speed its states take is no longer the
+    one its animations were selected with, and they are selected again at that tick; a selection
+    the game made for the change itself asks for no second one."""
+    m = Match(data)
+    g = m.g
+    sprint_speeds(g)
+    spring = m.spring(PLAYER, 4)
+    passive, active = SPRING_PASSIVE[4], SPRING_PASSIVE[4] + SPRING_ACTIVE_NODES[4]
+    steps = []
+    def step(time, want, movement):
+        steps.append((time, tick(m, PLAYER, time)))
+        assert steps[-1][1] == want, (time, steps)
+        close(m.getter(4), 1.0 + movement)
+    step(2000, False, active)          # no selection kept yet: nothing to compare
+    select(m)                          # the life's first selection, the active on
+    step(2050, False, active)
+    g.call(ACTIVE_UNLINK, (spring,))   # the active's time is over (artefact_base::end_active)
+    step(2083, False, passive)         # a predicted frame between ticks asks nothing
+    step(2100, True, passive)          # the tick after: selected again, at the passive's speed
+    step(2150, True, passive)          # (asked until a selection takes it: the game's runs at once)
+    select(m)
+    step(2200, False, passive)
+    g.call(ACTIVE_LINK, eax=spring)
+    step(2250, True, active)
+    select(m)
+    step(2300, False, active)
+    g.call(ACTIVE_UNLINK, (spring,))
+    g.call(PASSIVE_UNLINK, (spring,))  # dropped
+    step(2350, True, 0.0)
+    select(m)
+    step(2400, False, 0.0)
+    # A change the game selects for itself (a stagger, the weight, a key) is in that selection's
+    # speed: no second selection.
+    own = g.read(PLAYER + 0x6B8) + 0xF4 + 4 * 4
+    g.word(own, bits(-0.2))
+    select(m)
+    step(2450, False, -0.2)
+    # A speed held at its floor (the minimal ratio) does not change: nothing to select.
+    g.word(own, bits(-0.9))
+    step(2500, True, -0.9)
+    select(m)
+    g.word(own, bits(-0.95))
+    step(2550, False, -0.95)
+    g.word(own, bits(0.0))
+    step(2600, True, 0.0)
+    # A dead body is asked nothing: its death selected its animations, the respawn selects next.
+    select(m)
+    g.emu.mem_write(PLAYER + 0x33C, b'\0')
+    g.word(own, bits(-0.2))
+    step(2650, False, -0.2)
+    print("Movement speed: each selection of a player's animations keeps its speed, and at "
+          "base_player::tick before tick_animations they are selected again (+33Eh) at a completed tick "
+          "whose speed is no longer that one (its own Spring's active ended, begun, the Spring gone, the "
+          "kit's own float changed), until a selection takes it; not between ticks, nor while the speed "
+          "stays (at its floor too), nor after a selection the game made for the change itself, nor before "
+          "the life's first selection, nor for a dead body: PASS")
+    return steps
+
+
 def check_resonance_movement(data):
     """B runs with one input (+33Eh is set by nothing else); A, a teammate with Resonance and a
     passive Spring, comes into reach, leaves, comes back and dies. movement_speed's sum (the
     weighted getter, {4, 1} {20, 1}) is what select_animations would take."""
     m = Match(data)
     g = m.g
+    sprint_speeds(g)
     far, near = (20.0, 0.0, 0.0), (3.0, 0.0, 0.0)
     a = m.player(1, 0, far, RESONANCE)
     m.spring(a, 3)
+    select(m)                          # the life's first selection
     speed = lambda: m.weighted([(4, 1.0), (20, 1.0)])
     at = lambda position: g.emu.mem_write(a + 0x43C, struct.pack('<fff', *position))
     steps = []
@@ -492,6 +585,8 @@ def check_resonance_movement(data):
         steps.append((time, tick(m, PLAYER, time)))
         assert steps[-1][1] == want, (time, steps)
         close(speed(), speed_want)
+        if want:
+            select(m)                  # the game's own, at tick_animations right after
     base, shared = 1.0, 1.0 + SPRING_PASSIVE[4]
     step(1000, False, base)            # out of reach: nothing shared, nothing to select
     step(1050, False, base)
@@ -510,11 +605,13 @@ def check_resonance_movement(data):
     g.emu.mem_write(a + 0x33C, b'\0')
     step(1350, True, base)             # A died
     step(1400, False, base)
-    # Exercise the player snapshot hooks (native carry, optional sights, Spring).
+    # Exercise the player snapshot hooks (native carry, optional sights, the movement speed).
     # Both worlds see the same carrier on the first tick after restore.
-    def recipient(nearby):
+    def recipient(nearby, moving=True):
         match = Match(data)
         g = match.g
+        if moving:
+            sprint_speeds(g)
         # GetEnvironmentVariableA returns missing for the sync log. The carry
         # breadcrumb reads QueryPerformanceCounter. Both use their stdcall ABI.
         for slot, stub in [(0x8701B4, "31 c0 c2 0c 00"), (0x870158, "c2 04 00")]:
@@ -570,17 +667,20 @@ def check_resonance_movement(data):
         for now_near in (False, True):
             original, carrier = recipient(was_near)
             fresh = save(original)
+            select(original)
             assert not tick(original, PLAYER, 1050)
             snapshot = save(original)
-            assert snapshot == fresh + struct.pack('<fB', SPRING_PASSIVE[4] if was_near else 0.0, 0x53)
+            assert snapshot == fresh + sample_of(SPRING_PASSIVE[4] if was_near else 0.0)
             expected = was_near != now_near
             position = struct.pack('<fff', *(near if now_near else far))
             original.g.emu.mem_write(carrier + 0x43C, position)
             assert tick(original, PLAYER, 1100) == expected
+            assert save(original) == snapshot  # a tick keeps nothing: only a selection does
             # New client, then existing client with incompatible local history.
             other, _ = recipient(now_near)
             for age in (0, 4, 70):
                 for step in range(age):
+                    select(other)
                     tick(other, PLAYER, 1100 + step * 50)
                 begin_restore(other)
                 assert save(other) == fresh  # a place omitted by the mask has no old sample
@@ -610,9 +710,10 @@ def check_resonance_movement(data):
             assert g.emu.reg_read(UC_X86_REG_EIP) == 0x2D6995
             assert save(other) == fresh  # object constructed again at the same address
 
-    # Compare saved samples with a known zero under both native floating-point modes.
+    # Compare saved samples with a known zero (a player with no speed) under both native
+    # floating-point modes.
     for mxcsr in (0x1F80, 0x1F80 | 0x8040):  # ordinary, then DAZ and FTZ
-        match, _ = recipient(False)
+        match, _ = recipient(False, moving=False)
         match.g.emu.reg_write(UC_X86_REG_MXCSR, mxcsr)
         empty = save(match)
         for bits, present, changed in ((0x80000000, True, False), (1, True, True), (0x80000001, False, False)):
@@ -623,6 +724,8 @@ def check_resonance_movement(data):
 
     # An enemy's Spring and a Spring without the skill: nothing shared, nothing selected.
     m = Match(data)
+    sprint_speeds(m.g)
+    select(m)
     e = m.player(1, 1, (3.0, 0.0, 0.0), RESONANCE)
     m.spring(e, 3)
     n = m.player(2, 0, (3.0, 0.0, 0.0), 0)
@@ -630,12 +733,16 @@ def check_resonance_movement(data):
     assert not tick(m, PLAYER, 1000) and not tick(m, PLAYER, 1050)
     # The lobby (no match): nothing.
     m = Match(data, in_match=False)
+    sprint_speeds(m.g)
+    select(m)
     a = m.player(1, 0, (3.0, 0.0, 0.0), RESONANCE)
     m.spring(a, 3)
+    select(m)
     assert not tick(m, PLAYER, 1000)
     print("Resonance, Spring movement: at base_player::tick before tick_animations a running player's "
-          "animations are selected again (+33Eh) at the tick its shared movement changes (a teammate's "
-          "Spring in reach, out of it, its carrier dead), the getter movement_speed reads then giving the "
+          "animations are selected again (+33Eh) at the tick its movement speed is no longer its last "
+          "selection's by a shared Spring (a "
+          "teammate's in reach, out of it, its carrier dead), the getter movement_speed reads then giving the "
           "new speed; not while it stays, nor for an enemy's or a skill-less Spring, nor in the lobby; a "
           "re-simulated tick answers as at first; a game that loads the world mid-match (a late joiner, a "
           "resync from another history) sets it on the next ticks as the game that went on: PASS")
@@ -1436,6 +1543,7 @@ def main():
     check_spring(patched)
     print('Artefact skills: identical outcomes on two kits: PASS')
     check_resonance_springs(patched)
+    check_movement_follows(patched)
     check_resonance_movement(patched)
     check_resonance_onyx(patched)
     check_resonance_lifebone(patched)

@@ -5710,10 +5710,18 @@ world's game's world), the Onyx before a part's protectors (`artefact.shared_pro
 Every kind's activation (its glow on the recipients for the active's length, a Lifebone's heal) is
 patch 94's Medic (`share_active`, every kind since the owner's rev51 games, before a Lifebone's only),
 whose bit (modifier 43 bit 20) skill 542 sets.
-The shared movement (list 4) is read only when a player's animations are selected, so at each
-player's tick before tick_animations (`battery.carrier_tick` 0x2DAAD3, order 2) a change of it
-since the tick before sets +33Eh (m_need_to_select_animations), as patch 94 does for Adrenalin;
-each place's last 64 ticks' sums are kept, so a re-simulated tick answers as at first.
+A state's clips take the player's movement speed (`base_player::movement_speed` 0x2DBB50) only
+when its animations are selected, which no artefact's modifier asks for. So the speed of each
+selection is kept (`movement.selected` 0x2D96A6, select_animations after its tick_active_object:
+the game's own function asked as the sprint state takes it, through the engine library: the kit's
+movement list with the shared Springs, then the hooks at its end), and at each player's tick
+before tick_animations (`battery.carrier_tick` 0x2DAAD3, order 9: after the tick's other hooks) a
+speed that is no longer the last selection's sets +33Eh (m_need_to_select_animations). A running
+state so follows every change of its speed, whatever makes it: a Spring's active beginning or
+ending, a shared Spring in or out of reach, a skill's or an item's timed factor; a change the game
+selects for itself (a key, the stagger, the weight, a leg) costs no second selection
+(docs/notes/sprint_state.md, "Speed"). The kept speed is in the player snapshot, so a re-simulated
+tick, a late joiner and a resync compare as the game that went on.
 At most 4 copies of a kind count for a player, own copies included (the owner, 2026-11-07; the
 stock game sums every carried copy's passive): of a player's own copies of a kind in their passive
 or active, in container order, the first 4 count, the one count the sharing's room and the leg
@@ -8404,7 +8412,7 @@ and takes a value written before the latest load as gone when read, so no patch 
 its own for that. Patch 295 is the count: the first handler of `sync.world_load` (0x2D2770's entry)
 bumps it, and a load that is not this game's own history (a frame's, a rollback's, a history load's,
 which puts the newest state back after it) starts another timeline: a server world, a replay's key
-frame, a caller not known. artefact_skills' Spring movement samples
+frame, a caller not known. artefact_skills' movement speed samples
 (patch 109) are the first `PlayerRecords`; their own world-load hook is gone. Nothing a match
 computes.
 

@@ -1223,19 +1223,22 @@ impl RecentHit {
     }
 }
 
-/// Last shared Spring movement observed by the player's animation update.
+/// The speed the player's animations were last selected with: `base_player::movement_speed`
+/// (0x2DBB50) for the sprint state at that selection, which the kit's movement modifiers and
+/// every bonus or penalty on a state's speed scale. A tick that finds another speed selects the
+/// animations again, so a running state's speed follows them (client patch 109's movement tick).
 #[derive(Clone, Copy, Debug, Eq)]
-pub struct SharedSpringMovement(Finite);
+pub struct MovementSpeedSample(Finite);
 
-impl PartialEq for SharedSpringMovement {
+impl PartialEq for MovementSpeedSample {
     fn eq(&self, other: &Self) -> bool {
-        // Both values are nonnegative. The sign can differ only for zero.
+        // A speed is never negative. The sign can differ only for zero.
         self.0.bits() & 0x7fff_ffff == other.0.bits() & 0x7fff_ffff
     }
 }
 
-impl SharedSpringMovement {
-    /// Four little-endian float bytes followed by the Spring record tag.
+impl MovementSpeedSample {
+    /// Four little-endian float bytes followed by the record's tag.
     pub const BYTES: usize = 5;
     const TAG: u8 = 0x53;
 
@@ -1291,7 +1294,7 @@ impl SharedSpringMovement {
 /// 11    patch 206's second sights (`second_sight::Record`), when the game
 ///       that wrote it kept them: none in an older game's state, nor in one
 ///       a game writes after it loaded such a state for that player's life
-/// 5     optional last shared Spring movement sampled at a tick boundary
+/// 5     optional movement speed of the last selection ([`MovementSpeedSample`])
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AfterItems<'a> {
@@ -1308,7 +1311,7 @@ pub struct AfterItems<'a> {
     respawn_disabled: bool,
     carry: &'a [u8; CARRY_SNAPSHOT],
     sights: Option<second_sight::Record>,
-    shared_spring: Option<SharedSpringMovement>,
+    movement_speed: Option<MovementSpeedSample>,
     turn: Option<super::turn::TurnRecord<'a>>,
 }
 
@@ -1390,9 +1393,9 @@ impl<'a> AfterItems<'a> {
     }
 
     /// The sample restored before the next animation update. Absent in older
-    /// worlds and before the first sample of this life.
-    pub fn shared_spring(&self) -> Option<SharedSpringMovement> {
-        self.shared_spring
+    /// worlds and before the first selection of this life.
+    pub fn movement_speed(&self) -> Option<MovementSpeedSample> {
+        self.movement_speed
     }
 
     fn read(mut reader: Reader<'a>, alive: bool, body_parts: usize) -> Result<Self, Fault> {
@@ -1471,16 +1474,16 @@ impl<'a> AfterItems<'a> {
             return Err((at, Reason::TailCarry));
         }
         let at = reader.at();
-        let sights = if reader.is_done() || reader.rest().len() == SharedSpringMovement::BYTES {
+        let sights = if reader.is_done() || reader.rest().len() == MovementSpeedSample::BYTES {
             None
         } else {
             let bytes = reader.array().map_err(|_| (at, Reason::TailSights))?;
             Some(second_sight::Record::decode(&bytes).ok_or((at, Reason::TailSights))?)
         };
-        let shared_spring = if reader.rest().len() == SharedSpringMovement::BYTES {
+        let movement_speed = if reader.rest().len() == MovementSpeedSample::BYTES {
             let at = reader.at();
             let bytes = reader.array().map_err(short)?;
-            Some(SharedSpringMovement::decode(bytes).ok_or((at, Reason::TailSharedSpring))?)
+            Some(MovementSpeedSample::decode(bytes).ok_or((at, Reason::TailMovementSpeed))?)
         } else {
             None
         };
@@ -1502,7 +1505,7 @@ impl<'a> AfterItems<'a> {
             respawn_disabled,
             carry,
             sights,
-            shared_spring,
+            movement_speed,
             turn,
         })
     }
