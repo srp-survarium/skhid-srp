@@ -201,6 +201,23 @@ lobby server's `prediction_tests`, the session rules' tests.
   same picture before and after, pixel for pixel. `scripts/lobby-prediction/check.sh` holds the
   rules (a cell that keeps its item is not drawn again, the list not drawn whole, the server's
   kit as guessed gives the paper doll nothing, a refusal is drawn).
+- **The loadout marks follow the kit shown** (the owner, 2026-12-06: "roman literals don't swap
+  with the equipment swap and wait for server"). The roman numerals on an inventory tile (and on
+  a craft window's slot) name the loadouts that use the item. They were the presets list's word
+  alone (`U` rows), which comes after the answer: an item put on got its numeral, and the one
+  taken off lost it, a moment after the kit showed the change. The rule is the server's
+  (`session`'s `presets::uses`): the active loadout uses what a kit of the account holds, another
+  loadout what it would put on. The movie has only the shown kit's items, and an item one kit
+  lets go may be in another, so the list now also says which kits hold each item (the entry's
+  bits 5 to 7, `lobby.md` 2.16.4). `LocalPlayerProfile.showUses` makes what is shown: the
+  server's list, the shown kit's bit of each item taken from the kit as it is shown (a guess on
+  it too), the active loadout's bit set while any kit holds the item; the other kits and the
+  other loadouts are the server's. So the marks change at the click with the cell, the answer
+  and the list that say the same draw nothing, and a refusal puts them back with the kit. The
+  sale's question and Sell duplicates read the same. The movie has no other roman numeral
+  (`Util.getRomanNumeral` has no caller; the kit tabs' level is a number the exe gives with the
+  account, `setup_player_profiles`, and still comes with the answer). A list without the kits (a
+  server before them, or no kit holding anything) is shown as the server said it.
 - **Reset:** every lobby sign-in (a first one or a reconnect) ends with `K1;0`: the movie drops
   every guess (held ones too) and shows the server's state. Nothing is reset by time.
 - **Presets:** the presets list is asked again for the server's kit only, not for a guess.

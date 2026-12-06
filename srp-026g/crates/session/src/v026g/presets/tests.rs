@@ -745,7 +745,10 @@ fn the_items_the_presets_use_are_listed_for_the_sale_question() {
     let mut account = alice();
     let pistol = account.kits[0].slots[7].unwrap().item_id;
     let rounds = account.kits[0].slots[8].unwrap().item_id;
-    assert_eq!(uses(&account), [(pistol, 1), (rounds, 1)]);
+    let used = |account: &Account| -> Vec<(u32, u8)> { uses(account).iter().map(|used| (used.item_id, used.presets)).collect() };
+    assert_eq!(used(&account), [(pistol, 1), (rounds, 1)]);
+    // the first kit holds the pistol
+    assert!(uses(&account).iter().any(|used| used.item_id == pistol && used.kits & 1 == 1));
     // Preset 3 the starter plus the rifle kit, active; preset 1 left as
     // the starter.
     account.presets[2] = snapshot(&account);
@@ -755,13 +758,15 @@ fn the_items_the_presets_use_are_listed_for_the_sale_question() {
     let rifle_rounds = owned_id(&account, "ammo_7.62x54r_old");
     let mut expected = vec![(pistol, 5), (rounds, 5), (rifle, 4), (rifle_rounds, 4)];
     expected.sort();
-    assert_eq!(uses(&account), expected);
+    assert_eq!(used(&account), expected);
+    // an item a kit holds has the active preset's bit, and no other item has a kit
+    assert!(uses(&account).iter().all(|used| (used.kits != 0) == (used.presets & 4 != 0)));
     // The pistol sold: in no preset.
     rules::sell(&mut account, pistol, 1).unwrap();
-    assert!(!uses(&account).iter().any(|(item, _)| *item == pistol));
+    assert!(!uses(&account).iter().any(|used| used.item_id == pistol));
     // An empty preset uses nothing.
     choose(&mut account, 2, NOW).unwrap();
-    assert!(uses(&account).iter().all(|(_, presets)| presets & 2 == 0));
+    assert!(uses(&account).iter().all(|used| used.presets & 2 == 0 && used.kits == 0));
 }
 
 /// A preset is its kits, the perks' slots too (the owner's pick, 2026-11-22): each preset's kit

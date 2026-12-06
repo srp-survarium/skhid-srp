@@ -381,9 +381,18 @@ package survarium.player
       
       private var _presetsAskedAt:int = -100000;
       
-      // Item id -> the presets that use it (bit n - 1: preset n), as the
-      // server last said.
+      // Item id -> the presets that use it (bit n - 1: preset n), as shown: the server's, with
+      // the kit shown as it is shown now (showUses).
       private var _presetUses:Object = {};
+
+      // Item id -> the list's number of it, as the server last said (its U rows): the presets
+      // that use it (bits 0 to 4) and the kits that hold it (bit USES_KITS + k: the account's
+      // k-th kit, the K row's order).
+      private var _usesServer:Object = {};
+
+      private static const USES_KITS:int = 5;
+
+      private static const USES_PRESETS:int = (1 << USES_KITS) - 1;
 
       // The `K` row: [kit id, [PerkSlotMark state a perk]] a kit, the account's kits in order.
       private var _perks:Array = [];
@@ -1156,8 +1165,77 @@ package survarium.player
          return fields.join(",") + ":" + PlayerInfo.pockets().key + ":" + worn.join(",");
       }
 
+      // The presets' uses as shown: the server's last, with the kit shown as it is shown now, a
+      // guess on it too (the panels show the server's state with the waiting clicks made on it,
+      // and the loadout marks are part of it). The rule is the server's (session's
+      // presets::uses): the active preset uses what a kit of the account holds. So the shown
+      // kit's bit of an item is whether that kit, as shown, holds it, and the active preset's bit
+      // whether any kit does; the other kits and the other presets are the server's. The item
+      // ids whose presets differ from those shown before (their tiles' marks).
+      private function showUses() : Array
+      {
+         var id:String;
+         var at:int = this.perkKit();
+         var kit:Object = this._guesses.shown(Guesses.KIT);
+         // The server says the kits when any item has one. A list without them (a server
+         // before them), or before the kits' K row or the kit itself: shown as the server said.
+         var kits:Boolean = false;
+         for(id in this._usesServer)
+         {
+            kits = kits || int(this._usesServer[id]) >> USES_KITS != 0;
+         }
+         var known:Boolean = kits && at >= 0 && kit != null && uint(kit.profileId) == uint(_profileId);
+         var held:Object = {};
+         var codes:Object = {};
+         for(id in this._usesServer)
+         {
+            codes[id] = int(this._usesServer[id]);
+         }
+         if(known)
+         {
+            for each(var entry:Object in kit.items)
+            {
+               held[String(uint(entry.itemId))] = true;
+               if(codes[String(uint(entry.itemId))] == undefined)
+               {
+                  codes[String(uint(entry.itemId))] = 0;
+               }
+            }
+         }
+         var kitBit:int = 1 << USES_KITS + at;
+         var active:int = 1 << this._presetAt;
+         var uses:Object = {};
+         var changed:Array = [];
+         for(id in codes)
+         {
+            var code:int = codes[id];
+            if(known)
+            {
+               code = held[id] ? code | kitBit : code & ~kitBit;
+               code = code >> USES_KITS != 0 ? code | active : code & ~active;
+            }
+            if((code & USES_PRESETS) != 0)
+            {
+               uses[id] = code & USES_PRESETS;
+            }
+            if(int(uses[id]) != int(this._presetUses[id]))
+            {
+               changed.push(uint(id));
+            }
+         }
+         for(id in this._presetUses)
+         {
+            if(codes[id] == undefined)
+            {
+               changed.push(uint(id));
+            }
+         }
+         this._presetUses = uses;
+         return changed;
+      }
+
       // The kit drawn: the paper doll given its items, and the inventory's tiles of the items put
-      // on or taken off drawn again (their worn mark), no other tile.
+      // on or taken off drawn again (their worn mark, their loadout mark), no other tile.
       private function drawKit(data:Object) : void
       {
          trace("fillProfileItems",data.items.length,"guesses",this._guesses.made);
@@ -1202,6 +1280,14 @@ package survarium.player
          for(var id:String in wornBefore)
          {
             changed.push(uint(id));
+         }
+         // the loadout marks follow the kit shown: a stack's tile too, which has no worn mark
+         for each(var marked:uint in this.showUses())
+         {
+            if(changed.indexOf(marked) == -1)
+            {
+               changed.push(marked);
+            }
          }
          trace("PP:invalidateItems");
          this._playerInventory.redrawItems(changed,true);
@@ -2438,24 +2524,9 @@ package survarium.player
             i++;
          }
          // The inventory's loadout badges follow (ItemRendererInv): the tiles of the items whose
-         // uses changed drawn again.
-         var badges:Array = [];
-         var badge:String;
-         for(badge in uses)
-         {
-            if(uses[badge] != this._presetUses[badge])
-            {
-               badges.push(uint(badge));
-            }
-         }
-         for(badge in this._presetUses)
-         {
-            if(uses[badge] == undefined)
-            {
-               badges.push(uint(badge));
-            }
-         }
-         this._presetUses = uses;
+         // uses, as shown, changed drawn again.
+         this._usesServer = uses;
+         var badges:Array = this.showUses();
          if(this._playerInventory != null)
          {
             this._playerInventory.redrawItems(badges,false);

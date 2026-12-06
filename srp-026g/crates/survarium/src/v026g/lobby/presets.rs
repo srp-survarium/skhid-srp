@@ -160,9 +160,32 @@ pub struct PresetList<'a> {
     pub perks: &'a [(u32, [Option<PerkSlot>; SlotPerk::ALL.len()])],
     /// Each kit's id and its quick keys, the account's kits in order.
     pub quick_keys: &'a [(u32, Order)],
-    /// The items the presets use, item ids rising, each with its presets.
-    pub uses: &'a [(u32, u8)],
+    /// The items the presets use, item ids rising.
+    pub uses: &'a [PresetUse],
 }
+
+/// An item the presets use: its presets (bit `n - 1` for preset n) and the kits that hold it now
+/// (bit `k` for the account's k-th kit, in the order of the `K` row; the kits are the active
+/// preset's, so an item a kit holds has the active preset's bit).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct PresetUse {
+    pub item_id: u32,
+    pub presets: u8,
+    pub kits: u8,
+}
+
+impl PresetUse {
+    /// Where the kits' bits start in an entry's number: past the presets'.
+    const KITS_SHIFT: u32 = PRESET_COUNT as u32;
+
+    /// An entry's number: the presets' bits, then the kits'. A movie that reads the presets'
+    /// alone (bits 0 to 4) reads it as before.
+    pub fn code(self) -> u8 {
+        self.presets | self.kits << Self::KITS_SHIFT
+    }
+}
+
+const _: () = assert!(PRESET_COUNT as usize + limits::KITS <= 8);
 
 /// `91` at [`PRESETS_FIRST`]: the header
 /// `P2;L;<done>;<preset>;<active>;<blocks>;<minutes>` (`done` a
@@ -178,11 +201,13 @@ pub struct PresetList<'a> {
 /// is empty), then the kits' perk slots, `K;<kit id>:<container>:<weapon>,...` (the kits in
 /// order; each [`PerkSlot::code`] of [`SlotPerk::ALL`], 0 when the account lacks the perk; a movie
 /// before it reads it as no preset), then the kits' quick keys, `Q;<kit id>:<order>,...` (each
-/// [`Order::code`]; a movie before it reads it as no preset either), then the items the presets use, `U;<item id>:<presets>,...`
-/// (`presets` bit `n - 1` for preset n), as many to a row as a name
+/// [`Order::code`]; a movie before it reads it as no preset either), then the items the presets use, `U;<item id>:<uses>,...`
+/// (`uses` a [`PresetUse::code`]: bit `n - 1` for preset n, then bit `5 + k` for the account's
+/// k-th kit that holds the item now), as many to a row as a name
 /// holds, item ids rising. The lobby asks before a sale of one of them
-/// (`presets.md`). Rows past [`PRESETS_LAST`] are left out: the server
-/// sells as ever, only the question is missing.
+/// (`presets.md`), and shows a kit change at once in the items' loadout marks: the active
+/// preset's bit is the kits' (`lobby-prediction.md`). Rows past [`PRESETS_LAST`] are left out:
+/// the server sells as ever, only the question is missing.
 pub fn preset_list(list: &PresetList<'_>) -> Result<ServerMessage, WireError> {
     let names = list_names(list);
     let rows: Vec<(u32, Ranked)> = names
@@ -232,8 +257,8 @@ fn list_names(list: &PresetList<'_>) -> Vec<String> {
         .collect();
     names.push(format!("{QUICK_KEYS};{}", quick_keys.join(",")));
     let mut row = String::new();
-    for (item_id, presets) in list.uses {
-        let entry = format!("{item_id}:{presets}");
+    for used in list.uses {
+        let entry = format!("{}:{}", used.item_id, used.code());
         if !row.is_empty() && row.len() + 1 + entry.len() > limits::NAME {
             names.push(std::mem::take(&mut row));
         }
@@ -255,11 +280,15 @@ fn list_names(list: &PresetList<'_>) -> Vec<String> {
 mod tests {
     use super::*;
 
+    fn used(item_id: u32, presets: u8, kits: u8) -> PresetUse {
+        PresetUse { item_id, presets, kits }
+    }
+
     fn list<'a>(
         done: PresetDone,
         rows: &'a [PresetRow],
         perks: &'a [(u32, [Option<PerkSlot>; 2])],
-        uses: &'a [(u32, u8)],
+        uses: &'a [PresetUse],
     ) -> PresetList<'a> {
         PresetList {
             done,
@@ -347,7 +376,7 @@ mod tests {
         let (taken, declined) = (Some(PerkSlot::Taken), Some(PerkSlot::Declined));
         let perks = [(1, [taken, None]), (2, [declined, taken]), (7, [taken, declined])];
         assert_eq!(
-            list_names(&list(PresetDone::Chosen, &rows, &perks, &[(12, 1), (40, 5)])),
+            list_names(&list(PresetDone::Chosen, &rows, &perks, &[used(12, 1, 0b101), used(40, 5, 0)])),
             [
                 "P2;L;1;1;1;0;-1",
                 "1;1;7",
@@ -357,7 +386,7 @@ mod tests {
                 "5;0;-1",
                 "K;1:1:0,2:2:1,7:1:2",
                 "Q;",
-                "U;12:1,40:5"
+                "U;12:161,40:5"
             ]
         );
         let without = [(1, [None; 2]), (2, [None; 2]), (3, [None; 2])];
@@ -372,7 +401,7 @@ mod tests {
     /// item once, and never a place past the presets' last.
     #[test]
     fn the_items_the_presets_use_fill_rows_of_a_name_each() {
-        let uses: Vec<(u32, u8)> = (0..345).map(|n| (1_000_000 + n, 31)).collect();
+        let uses: Vec<PresetUse> = (0..345).map(|n| used(1_000_000 + n, 31, 0b111)).collect();
         let names = list_names(&list(
             PresetDone::Listed,
             &[PresetRow::default(); 5],
@@ -386,7 +415,7 @@ mod tests {
             .flat_map(|name| name.strip_prefix("U;").unwrap().split(','))
             .collect();
         assert_eq!(listed.len(), uses.len());
-        assert_eq!(listed[0], "1000000:31");
-        assert_eq!(listed[344], "1000344:31");
+        assert_eq!(listed[0], "1000000:255");
+        assert_eq!(listed[344], "1000344:255");
     }
 }
