@@ -464,6 +464,11 @@ full build's, byte for byte. `release/build-bot-maps` does this by itself:
   memo's keys have not changed since such a proof, the release changes
   nothing else the jobs read, and time matters; keep `verify=0.02` after a
   change to the memo or its sites, or to the maps.
+- **Several maps at a time:** `SRP_BUILD_MAPS_JOBS=<n>` (unset or 1: one map
+  after another) builds `n` maps at a time, the largest map files first, their
+  job threads sharing `SRP_BUILD_MAPS_THREADS` places (unset: the threads the
+  process may run on). The files are the same, byte for byte; count about 1 GB
+  of memory a map at a time.
 - **Verify:** the read-back of every built file by a second store stays (step
   3 of the script); a `VERIFY FAILED at site ...` panic fails the map (a key
   that misses an input): build again with `SRP_GRID_MEMO=off` and report it.

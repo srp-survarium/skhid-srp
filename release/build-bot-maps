@@ -112,6 +112,14 @@
 #     a_prebuild_through_the_grid_memo_writes_the_full_builds_files
 #     (match-server, bots::maps) shows memo-use files equal to memo-off ones.
 #
+# Several maps at a time: SRP_BUILD_MAPS_JOBS=<n> (unset or 1: one map after
+# another, as before) is passed on to srp-build-maps, which then builds n maps
+# at a time, the largest map files first, their job threads sharing
+# SRP_BUILD_MAPS_THREADS places (unset: the threads the process may run on).
+# The files are the same, byte for byte; each map's seconds are longer, as it
+# shares the machine. A build keeps a map's world and results in memory: count
+# about 1 GB a map at a time (the largest measured: 0.7 GB).
+#
 # <bot-data folder> defaults to $SKHID_BOT_DATA (release.env). Commit
 # release/bot-data.tsv afterwards. On the host the old built files stay beside
 # the new ones (srp never finds them: another key); removing them is a step of
