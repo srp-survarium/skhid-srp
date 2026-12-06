@@ -53,6 +53,8 @@ pub struct SiteTime {
     pub job_s: f64,
     /// The longest job.
     pub max_job_s: f64,
+    /// [builder profile] Its jobs' flight counts ([`super::profile`]; empty with the profile off).
+    pub prof: super::profile::Counts,
 }
 
 impl SiteTime {
@@ -82,6 +84,9 @@ impl BuildTiming {
                     site.wall_s,
                     site.threads
                 );
+                if !site.prof.is_empty() {
+                    let _ = writeln!(out, "    prof {}", site.prof.line());
+                }
             }
         }
         let site_wall: f64 = self.sites.iter().map(|s| s.wall_s).sum();
@@ -185,7 +190,7 @@ impl JobTimes {
 }
 
 /// Records a `parallel` call made at `at` on the running clock of this thread (none: nothing).
-pub(crate) fn record_site(at: &'static Location<'static>, items: usize, threads: usize, wall: Duration, jobs: JobTimes) {
+pub(crate) fn record_site(at: &'static Location<'static>, items: usize, threads: usize, wall: Duration, jobs: JobTimes, prof: super::profile::Counts) {
     RUNNING.with(|r| {
         if let Some(running) = r.borrow_mut().as_mut() {
             running.timing.sites.push(SiteTime {
@@ -197,6 +202,7 @@ pub(crate) fn record_site(at: &'static Location<'static>, items: usize, threads:
                 wall_s: wall.as_secs_f64(),
                 job_s: jobs.sum.as_secs_f64(),
                 max_job_s: jobs.max.as_secs_f64(),
+                prof,
             });
         }
     });
@@ -211,10 +217,10 @@ mod tests {
         let mut clock = Clock::start();
         assert!(running());
         let at = Location::caller();
-        record_site(at, 10, 2, Duration::from_millis(5), JobTimes { sum: Duration::from_millis(9), max: Duration::from_millis(2) });
+        record_site(at, 10, 2, Duration::from_millis(5), JobTimes { sum: Duration::from_millis(9), max: Duration::from_millis(2) }, Default::default());
         clock.lap("first");
         clock.lap("second");
-        record_site(at, 3, 1, Duration::ZERO, JobTimes::default());
+        record_site(at, 3, 1, Duration::ZERO, JobTimes::default(), Default::default());
         let timing = clock.finish();
         assert!(!running(), "the clock stops at its finish");
         assert_eq!(timing.passes.iter().map(|p| p.pass).collect::<Vec<_>>(), ["first", "second"]);
@@ -230,11 +236,11 @@ mod tests {
     #[test]
     fn no_clock_records_nothing_and_a_nested_clock_gives_back_the_outer() {
         assert!(!running());
-        record_site(Location::caller(), 1, 1, Duration::ZERO, JobTimes::default());
+        record_site(Location::caller(), 1, 1, Duration::ZERO, JobTimes::default(), Default::default());
         let mut outer = Clock::start();
         {
             let inner = Clock::start();
-            record_site(Location::caller(), 1, 1, Duration::ZERO, JobTimes::default());
+            record_site(Location::caller(), 1, 1, Duration::ZERO, JobTimes::default(), Default::default());
             assert_eq!(inner.finish().sites.len(), 1);
         }
         outer.lap("outer");

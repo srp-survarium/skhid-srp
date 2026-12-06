@@ -224,6 +224,50 @@ pub mod query_bound {
         static BOUND: Cell<Option<WorldBox>> = const { Cell::new(None) };
         /// The first query of this thread's job that went out of its box: x0, z0, x1, z1.
         static OUT: Cell<Option<[f32; 4]>> = const { Cell::new(None) };
+        /// [builder cuts] The kept answers being worked out on this thread ([`recorded`]), the innermost last: each its world and
+        /// the box its queries there have covered so far (x0, z0, x1, z1; none: no query yet). Only the first [`SEEN_OPEN`] count.
+        static SEEN: Cell<[(u64, Option<[f32; 4]>); SEEN_DEPTH]> = const { Cell::new([(0, None); SEEN_DEPTH]) };
+        /// [builder cuts] How many of [`SEEN`] are open.
+        static SEEN_OPEN: Cell<usize> = const { Cell::new(0) };
+    }
+
+    /// [builder cuts] The most kept answers worked out one inside another ([`recorded`]): a climb's run-up is two.
+    const SEEN_DEPTH: usize = 4;
+
+    /// Closes [`recorded`]'s entry however its job ends.
+    struct Close(usize);
+
+    impl Drop for Close {
+        fn drop(&mut self) {
+            std::thread::LocalKey::<Cell<usize>>::set(&SEEN_OPEN, self.0);
+        }
+    }
+
+    /// [builder cuts] `job`, and the box that its queries of the world `world` covered (none: it queried none). A kept answer
+    /// (`motion::flights`' run-ups and climbs, kept on the thread and given again to later jobs) keeps the box and gives it to
+    /// [`replay`] on every hit, so a job that takes the answer from the table is marked out of its box ([`within`]) exactly as
+    /// one that works it out: a box holds a union of boxes if and only if it holds each. One worked out inside another adds its
+    /// queries (and its replays) to the outer one's box too.
+    pub fn recorded<R>(world: u64, job: impl FnOnce() -> R) -> (R, Option<[f32; 4]>) {
+        let depth = std::thread::LocalKey::<Cell<usize>>::get(&SEEN_OPEN);
+        assert!(depth < SEEN_DEPTH, "query_bound::recorded nested deeper than {SEEN_DEPTH}");
+        let mut seen = std::thread::LocalKey::<Cell<[(u64, Option<[f32; 4]>); SEEN_DEPTH]>>::get(&SEEN);
+        seen[depth] = (world, None);
+        std::thread::LocalKey::<Cell<[(u64, Option<[f32; 4]>); SEEN_DEPTH]>>::set(&SEEN, seen);
+        std::thread::LocalKey::<Cell<usize>>::set(&SEEN_OPEN, depth + 1);
+        let close = Close(depth);
+        let out = job();
+        let covered = std::thread::LocalKey::<Cell<[(u64, Option<[f32; 4]>); SEEN_DEPTH]>>::get(&SEEN)[depth].1;
+        drop(close);
+        (out, covered)
+    }
+
+    /// [builder cuts] A kept answer's queries asked again: the box that its working out covered in the world `world`
+    /// ([`recorded`]), checked as one query.
+    pub fn replay(world: u64, covered: Option<[f32; 4]>) {
+        if let Some([x0, z0, x1, z1]) = covered {
+            check(world, Vec3::new(x0, 0.0, z0), Vec3::new(x1, 0.0, z1));
+        }
     }
 
     /// Puts the thread's box back however `within`'s job ends.
@@ -249,6 +293,20 @@ pub mod query_bound {
     /// and out of its box, the job is marked with it (the first; with `SRP_MEMO_BOUND_TRACE` set, its stack is printed).
     #[inline]
     pub(crate) fn check(world: u64, lo: Vec3, hi: Vec3) {
+        // [builder cuts] The open kept answers of this world take the query into their boxes ([`recorded`]).
+        let open = std::thread::LocalKey::<Cell<usize>>::get(&SEEN_OPEN);
+        if open > 0 {
+            let mut seen = std::thread::LocalKey::<Cell<[(u64, Option<[f32; 4]>); SEEN_DEPTH]>>::get(&SEEN);
+            for entry in &mut seen[..open] {
+                if entry.0 == world {
+                    entry.1 = Some(match entry.1 {
+                        None => [lo.x, lo.z, hi.x, hi.z],
+                        Some([x0, z0, x1, z1]) => [f32::min(x0, lo.x), f32::min(z0, lo.z), f32::max(x1, hi.x), f32::max(z1, hi.z)],
+                    });
+                }
+            }
+            std::thread::LocalKey::<Cell<[(u64, Option<[f32; 4]>); SEEN_DEPTH]>>::set(&SEEN, seen);
+        }
         if let Some(WorldBox { world: bounded, area: b }) = std::thread::LocalKey::<Cell<Option<WorldBox>>>::get(&BOUND)
             && bounded == world
             && (lo.x < b[0] || lo.z < b[1] || hi.x > b[2] || hi.z > b[3])
