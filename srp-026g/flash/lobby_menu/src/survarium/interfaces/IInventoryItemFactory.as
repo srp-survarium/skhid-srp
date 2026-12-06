@@ -8,7 +8,7 @@ package survarium.interfaces
       
       function invalidateList() : void;
 
-      function redrawItems(ids:Array) : void;
+      function redrawItems(ids:Array, kit:Boolean) : void;
       
       function showContextMenu(activeItem:DragSlot) : void;
       

@@ -44,6 +44,9 @@ package survarium.paperdoll
       protected var statesHighlighted:String = "highlighted_";
       
       protected var statesHighlightedEmpty:String = "highlighted_empty_";
+
+      // What the slot was last told to look like (setState).
+      private var _look:String = null;
       
       public function ItemDragSlot()
       {
@@ -208,6 +211,8 @@ package survarium.paperdoll
          {
             _data = value;
          }
+         // an item given: its look is set with it, whatever the state was
+         this._look = null;
          this.setState(_state);
          invalidateData();
       }
@@ -424,6 +429,15 @@ package survarium.paperdoll
             thisLabel = prefix + states[j];
             if(_labelHash[thisLabel])
             {
+               // The slot's frame and its item's look come from the frame's label, the state and
+               // whether the slot is chosen: the same ones again draw nothing (the paper doll sets
+               // every slot's state at a drag's end, a lock, a choice dropped).
+               var look:String = thisLabel + "|" + state + "|" + _selected;
+               if(look == this._look)
+               {
+                  return;
+               }
+               this._look = look;
                _newFrame = thisLabel;
                invalidateState();
                return;

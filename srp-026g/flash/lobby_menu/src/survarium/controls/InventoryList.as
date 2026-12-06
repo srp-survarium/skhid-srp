@@ -1888,9 +1888,10 @@ package survarium.controls
 
       // The tiles of the inventory's items `ids` drawn again, each alone: what a tile shows of its
       // item changed (worn or not, a preset's use), the list's members and order did not
-      // (lobby-prediction.md, "A kit change draws what differs"). The chosen item's card is shown
-      // again, as the list's whole drawing shows it (the card compares the item with the kit).
-      public function redrawItems(ids:Array) : void
+      // (lobby-prediction.md, "A kit change draws what differs"). With `kit` (the kit changed) the
+      // chosen item's card is shown again, as the list's whole drawing shows it: the card compares
+      // the item with the kit.
+      public function redrawItems(ids:Array, kit:Boolean) : void
       {
          if(ids.length == 0)
          {
@@ -1917,7 +1918,7 @@ package survarium.controls
          // Not the list's own word of its chosen item (INDEX_CHANGE, onNewIndex): that also sets
          // the list's size again, which outside the list's own drawing has it drawn whole.
          var at:int = itemsTileList.selectedIndex;
-         if(at != -1)
+         if(kit && at != -1)
          {
             this.showChosen(itemsTileList.dataProvider[at] as ItemData);
          }

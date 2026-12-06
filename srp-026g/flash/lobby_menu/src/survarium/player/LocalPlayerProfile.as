@@ -1204,7 +1204,7 @@ package survarium.player
             changed.push(uint(id));
          }
          trace("PP:invalidateItems");
-         this._playerInventory.redrawItems(changed);
+         this._playerInventory.redrawItems(changed,true);
       }
       
       // A slot's item for the paper doll: the one given it before while it shows the same, else a
@@ -2456,7 +2456,7 @@ package survarium.player
          this._presetUses = uses;
          if(this._playerInventory != null)
          {
-            this._playerInventory.redrawItems(badges);
+            this._playerInventory.redrawItems(badges,false);
          }
          this._presetsSeen = true;
          if(this._presetsRetry != null)
