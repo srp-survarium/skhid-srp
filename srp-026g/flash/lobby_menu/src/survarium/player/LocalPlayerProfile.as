@@ -1130,8 +1130,9 @@ package survarium.player
       }
 
       // Everything a kit's drawing depends on, the same text for the same kit whatever its items'
-      // order: its own fields, and each item's slot, with a stack's count and a lock. An item that
-      // is no stack has no count of its own (a guess's entry and the server's differ in it).
+      // order: its own fields, the pockets' rules (a pocket's units are drawn from them), and each
+      // item's slot, with a stack's count and a lock. An item that is no stack has no count of its
+      // own (a guess's entry and the server's differ in it).
       private function kitContent(kit:Object) : String
       {
          var fields:Array = [];
@@ -1152,7 +1153,7 @@ package survarium.player
                + (entry.enabled != undefined && !entry.enabled ? "!" : ""));
          }
          worn.sort();
-         return fields.join(",") + ":" + worn.join(",");
+         return fields.join(",") + ":" + PlayerInfo.pockets().key + ":" + worn.join(",");
       }
 
       // The kit drawn: the paper doll given its items, and the inventory's tiles of the items put
