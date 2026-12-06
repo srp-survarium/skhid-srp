@@ -3772,6 +3772,7 @@ st_srp_artefact_541_name	Rezonance
 st_srp_artefact_542_description	Aktivované artefakty působí i na živé spoluhráče do 6 m. "Oni září, ty zazáříš"
 st_srp_artefact_542_name	Kaskáda
 st_srp_artefact_points	 bodů
+st_srp_artefact_restore	Obnovené aktivace artefaktu za minutu
 st_srp_artefact_wear	Opotřebení artefaktu za aktivaci
 st_srp_attach_unfit	Nejde dohromady s úsťovým zařízením nebo rukojetí zbraně.
 st_srp_attachments	Příslušenství

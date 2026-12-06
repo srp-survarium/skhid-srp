@@ -98,6 +98,7 @@ modifications	kind	value	op	drop_weight	stacks
 1452	parameters/srp_crate_refill_time_modifier	-0.15	1	10	
 1453	parameters/srp_crate_refill_time_modifier	-0.2	1	8	
 1454	parameters/srp_crate_refill_time_modifier	-0.25	1	6.4	
+1460	parameters/srp_artefact_restore_modifier	1	1	0	
 2002	parameters/bullet_damage	0.03	2	10	
 2003	parameters/bullet_damage	0.04	2	8	
 2004	parameters/bullet_damage	0.05	2	6.4	

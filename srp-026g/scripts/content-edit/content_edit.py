@@ -1471,17 +1471,20 @@ STATS = {
             # scope sway (breath vibration), the NVD's alone among the gear (the aiming booster has 1210)
             'sway': default_modification(121),
             'regen_delay': default_modification(129),
+            # srp's own modifier srp_artefact_restore (exe patch 229; artefact-restore-1.json): uses a
+            # minute its holder's worn artefacts get back (exe patch 109), the Pilgrim container's
+            'artefact_restore': default_modification(146),
         },
         # a bonus cell of a piece with no built-in list makes its default_modifications (Renaissance
         # 12 boots, stock without one, move while aiming), as a gun's does
         'add': {'ammo_bags', 'pockets', 'slot_size', 'artefact_slots', 'max_weight', 'movement', 'aim_move',
                 'crouch', 'backpedal', 'quiet_steps', 'stamina_spend', 'stamina_regen', 'health_regen', 'hit_slow',
                 'blast', 'accuracy', 'aim', 'reload_speed', 'recoil', 'artefact_search', 'experience', 'rep_scav',
-                'rep_bm', 'sway', 'regen_delay'},
+                'rep_bm', 'sway', 'regen_delay', 'artefact_restore'},
         'match': {'armor', 'ano', 'arms', 'back', 'weight', 'oxygen_s', 'pockets', 'artefact_slots', 'ammo_bags',
                   'accuracy', 'aim', 'max_weight', 'health_regen', 'stamina_regen', 'movement', 'artefact_search',
                   'reload_speed', 'recoil', 'stamina_spend', 'slot_size', 'sway', 'aim_move', 'crouch',
-                  'backpedal', 'quiet_steps', 'hit_slow', 'blast', 'regen_delay'},
+                  'backpedal', 'quiet_steps', 'hit_slow', 'blast', 'regen_delay', 'artefact_restore'},
         'cards': armour_card,
     },
     'medicines': {

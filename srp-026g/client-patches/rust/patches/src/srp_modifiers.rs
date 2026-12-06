@@ -37,10 +37,13 @@ pub enum SrpModifier {
     /// The backpacks' ammo crate refill time (1452-1454): a crate's time times max(0, 1 + it)
     /// ([`crate_refill_ms`]).
     CrateRefillTime,
+    /// The Pilgrim container's restoration (1460): its holder's worn artefacts get a use back this
+    /// many times a minute of game time (patch 109, [`crate::artefact_skills::Restoration`]).
+    ArtefactRestore,
 }
 
 impl SrpModifier {
-    pub const ALL: [SrpModifier; 8] = [
+    pub const ALL: [SrpModifier; 9] = [
         SrpModifier::CrouchSpeed,
         SrpModifier::BackpedalSpeed,
         SrpModifier::ArtefactWear,
@@ -49,6 +52,7 @@ impl SrpModifier {
         SrpModifier::QuietSteps,
         SrpModifier::GrenadeThrowTime,
         SrpModifier::CrateRefillTime,
+        SrpModifier::ArtefactRestore,
     ];
 
     /// Its key in an item config's `parameters` table.
@@ -62,6 +66,7 @@ impl SrpModifier {
             SrpModifier::QuietSteps => c"srp_quiet_steps_modifier",
             SrpModifier::GrenadeThrowTime => c"srp_grenade_throw_time_modifier",
             SrpModifier::CrateRefillTime => c"srp_crate_refill_time_modifier",
+            SrpModifier::ArtefactRestore => c"srp_artefact_restore_modifier",
         }
     }
 
@@ -287,7 +292,7 @@ mod tests {
             ArtefactWear => wear,
             MeleeKnockback => knockback,
             BlastDamage => 0.0,
-            QuietSteps | GrenadeThrowTime | CrateRefillTime => 0.0,
+            QuietSteps | GrenadeThrowTime | CrateRefillTime | ArtefactRestore => 0.0,
         })
     }
 
@@ -395,6 +400,7 @@ mod tests {
                 "srp_quiet_steps_modifier",
                 "srp_grenade_throw_time_modifier",
                 "srp_crate_refill_time_modifier",
+                "srp_artefact_restore_modifier",
             ]
         );
         let table = include_str!("../../../../scripts/content-edit/modifications.tsv");
@@ -407,6 +413,7 @@ mod tests {
             (1412..=1414, names[5]),
             (1422..=1424, names[6]),
             (1452..=1454, names[7]),
+            (1460..=1460, names[8]),
         ] {
             for id in ids {
                 let row = table.lines().find(|line| line.starts_with(&format!("{id}\t"))).unwrap();

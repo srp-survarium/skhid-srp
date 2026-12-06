@@ -13,6 +13,8 @@ use crate::vostok::{
 
 use srp_validate::world::SharedSpringMovement;
 
+use crate::vostok::types::GameTime;
+
 /// A hit's type (the hit +1Ch; 0.26g's seven, `blunt` gone): 4..7 are the anomalous ones
 /// (table 0x92075C), against which armour is the card's isolation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -389,6 +391,46 @@ impl LifeboneRegeneration {
     }
 }
 
+/// Worn power coming back (the Pilgrim container, `SrpModifier::ArtefactRestore`, the owner,
+/// 2026-12-06): a holder's resting copies (in their passive, not while active) each get one spent
+/// use back at every whole interval of game time. The instants are the multiples of the interval
+/// from the clock's zero, the same in every game and through any rollback, so the world keeps only
+/// the use count.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Restoration {
+    interval_ms: core::num::NonZeroU32,
+}
+
+impl Restoration {
+    /// A kit's restoration of `uses` a minute (its items' summed modifier); none at or below 0.
+    pub fn per_minute(uses: f32) -> Option<Self> {
+        if uses.is_nan() || uses <= 0.0 {
+            return None;
+        }
+        // The interval in whole ms, to the nearest (no `round` in no_std; `as` saturates: a rate too
+        // small for u32 ms restores at the longest interval, one too large at every ms).
+        let ms = (60_000.0 / uses + 0.5) as u32;
+        Some(Self { interval_ms: core::num::NonZeroU32::new(ms).unwrap_or(core::num::NonZeroU32::MIN) })
+    }
+
+    pub fn interval_ms(self) -> u32 {
+        self.interval_ms.get()
+    }
+
+    /// The uses given back in the tick of `elapsed` ms that ends at `now`: the multiples of the
+    /// interval in (now - elapsed, now]. Ticks split anywhere give back the same in all.
+    pub fn uses_back(self, now: GameTime, elapsed: u32) -> u32 {
+        let interval = self.interval_ms.get();
+        let before = now.0.wrapping_sub(elapsed);
+        if before <= now.0 {
+            now.0 / interval - before / interval
+        } else {
+            // The clock wrapped in the tick: its multiples to the top, zero, and those to `now`.
+            (u32::MAX / interval - before / interval) + 1 + now.0 / interval
+        }
+    }
+}
+
 /// The kit list a Spring's movement nodes are in: movement_speed (0x2DBB50) reads it when the
 /// player's animations are selected (select_animations 0x2D9690), not every tick.
 pub const MOVEMENT_LIST: u32 = 4;
@@ -584,9 +626,52 @@ pub fn on_fatal_fall(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// The Pilgrim container's restoration at each player's tick ([`Restoration`]).
+pub fn on_restore_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    artefact_skills::restore(ctx);
+    Flow::Continue
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_restoration_gives_a_use_back_at_each_whole_interval_of_game_time() {
+        let minute = Restoration::per_minute(1.0).unwrap();
+        assert_eq!(minute.interval_ms(), 60_000);
+        assert_eq!(Restoration::per_minute(0.6667).unwrap().interval_ms(), 89_996);
+        assert_eq!(Restoration::per_minute(0.5).unwrap().interval_ms(), 120_000);
+        for none in [0.0, -1.0, f32::NAN, f32::NEG_INFINITY] {
+            assert_eq!(Restoration::per_minute(none), None, "{none}");
+        }
+        assert_eq!(Restoration::per_minute(f32::INFINITY).unwrap().interval_ms(), 1);
+        assert_eq!(Restoration::per_minute(1e-9).unwrap().interval_ms(), u32::MAX);
+        // The tick that reaches the minute gives one back; those before and after none.
+        let back = |now: u32, elapsed: u32| minute.uses_back(GameTime(now), elapsed);
+        assert_eq!((back(59_950, 50), back(60_000, 50), back(60_050, 50)), (0, 1, 0));
+        assert_eq!((back(119_999, 50), back(120_049, 50)), (0, 1));
+        assert_eq!(back(60_000, 0), 0);
+        assert_eq!(back(180_000, 120_000), 2);
+        // Any split of the same time gives back the same: 50 ms ticks, uneven ones, one long one.
+        let total = |steps: &[u32]| {
+            let mut now = 1_000;
+            steps.iter().map(|&step| { now += step; back(now, step) }).sum::<u32>()
+        };
+        let even = [50; 4_800];
+        let mut uneven = std::vec::Vec::new();
+        let mut left = 240_000u32;
+        for step in [33, 17, 50, 1, 49, 7].iter().cycle() {
+            if left == 0 { break; }
+            let step = (*step).min(left);
+            uneven.push(step);
+            left -= step;
+        }
+        assert_eq!((total(&even), total(&uneven), total(&[240_000])), (4, 4, 4));
+        // The clock's wrap: zero counts once.
+        assert_eq!(back(10, 20), 1);
+        assert_eq!(back(u32::MAX, 10), 0);
+    }
 
     #[test]
     fn parses_the_packed_ranks_only_exactly() {

@@ -33,6 +33,9 @@ impl ArtefactWear {
     /// The activation in progress uses the power from before it was paid for.
     pub fn firing(self) -> Self { Self(self.0.saturating_sub(1)) }
 
+    /// `uses` of its spent uses given back (the Pilgrim container's restoration), never past fresh.
+    pub fn restored(self, uses: u32) -> Self { Self(self.0.saturating_sub(u16::try_from(uses).unwrap_or(u16::MAX))) }
+
     pub fn power(self, rate: WearRate) -> f32 {
         let mut exponent = self.0;
         let mut power = 1.0_f64;
@@ -73,5 +76,15 @@ mod tests {
         for rate in [WearRate::Standard, WearRate::Master] {
             assert!(ArtefactWear::new(u16::MAX).after_use().power(rate) > 0.0);
         }
+    }
+
+    #[test]
+    fn a_restoration_gives_back_spent_uses_down_to_fresh() {
+        assert_eq!(ArtefactWear::new(2).restored(1), ArtefactWear::new(1));
+        assert_eq!(ArtefactWear::new(2).restored(1).restored(1), ArtefactWear::FRESH);
+        assert_eq!(ArtefactWear::new(2).restored(5), ArtefactWear::FRESH);
+        assert_eq!(ArtefactWear::FRESH.restored(1), ArtefactWear::FRESH);
+        assert_eq!(ArtefactWear::new(u16::MAX).restored(u32::MAX), ArtefactWear::FRESH);
+        assert_eq!(ArtefactWear::new(3).restored(0), ArtefactWear::new(3));
     }
 }
