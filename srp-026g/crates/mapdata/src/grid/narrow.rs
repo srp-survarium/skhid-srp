@@ -893,27 +893,37 @@ impl PressSet {
 
 /// [incremental grids] Where a press site's flights land: the jump links' pass's rule ([`WalkGrid::narrow_top`] with
 /// [`WalkGrid::rest_by`]: from the request's take-off onto its top), or a riser's ([`WalkGrid::riser_lands_on`]: onto the
-/// request's top's level).
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// request's top's level), or a rim jump's re-anchored take-off's ([`WalkGrid::rim_lands_on`]: above a step over the take-off's
+/// height, on no floor the take-off is linked to already).
+#[derive(Clone, Debug, PartialEq)]
 pub(super) enum PressLands {
     NarrowTop,
     Riser,
+    /// [memo floor] The floors the take-off has a link to (its sides' and its off-mesh links'), sorted, each once.
+    RimLanding { linked: Box<[NodeId]> },
 }
 
 impl PressLands {
     /// The floor a flight of the request from `a` to `b` comes to rest on, by this rule.
-    fn rest(self, grid: &WalkGrid, a: NodeId, b: NodeId, steps: &[FlightStep]) -> Option<NodeId> {
+    fn rest(&self, grid: &WalkGrid, a: NodeId, b: NodeId, steps: &[FlightStep]) -> Option<NodeId> {
         match self {
             PressLands::NarrowTop => grid.rest_by(false, steps, &|g: NodeId| grid.narrow_top(a, b, g)),
             PressLands::Riser => grid.riser_lands_on(steps, b),
+            PressLands::RimLanding { linked } => grid.rim_lands_on(steps, grid.height[a as usize], linked),
         }
     }
 
-    fn feed(self, d: &mut crate::digest::Digest128) {
-        d.u32(match self {
-            PressLands::NarrowTop => 0,
-            PressLands::Riser => 1,
-        });
+    fn feed(&self, ids: &super::memo::StableIds, d: &mut crate::digest::Digest128) {
+        use super::memo::MemoInput;
+        match self {
+            PressLands::NarrowTop => d.u32(0),
+            PressLands::Riser => d.u32(1),
+            PressLands::RimLanding { linked } => {
+                d.u32(2);
+                d.u64(linked.len() as u64);
+                linked.iter().for_each(|&n| ids.id(n).feed(d));
+            }
+        }
     }
 }
 
@@ -937,7 +947,7 @@ fn ground_feed(ground: jump::Ground, d: &mut crate::digest::Digest128) {
 
 /// [incremental grids] One [`WalkGrid::best_press_with`] of the jump links' pass: from `a` toward its top at `b` along `way`, the
 /// presses `presses` aimed by `aim`, with `ground` after the landing; landing as the pass's flights do ([`WalkGrid::narrow_top`]).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(super) struct PressReq {
     pub(super) a: NodeId,
     pub(super) b: NodeId,
@@ -959,7 +969,7 @@ fn press_req_feed(r: &PressReq, ids: &super::memo::StableIds, d: &mut crate::dig
     d.u32(r.aim.side_m().to_bits());
     d.u32(r.aim.turn_rad().to_bits());
     ground_feed(r.ground, d);
-    r.lands.feed(d);
+    r.lands.feed(ids, d);
 }
 
 /// [incremental grids] One job of the press scan site (`press.scan`): a request and the digest of the floors in its window
@@ -1022,7 +1032,7 @@ fn press_scan_key(_: &PressScanCtx<'_>, ids: &super::memo::StableIds, item: &Pre
 /// [incremental grids] The narrow scan site's job: [`WalkGrid::best_press_with`]'s scan of the request, its flights landing as
 /// [`WalkGrid::usable_press_by`]'s do, and the farthest any step of them went from the take-off.
 fn press_scan_job(ctx: &PressScanCtx<'_>, item: &PressScanItem) -> PressScanOut {
-    let (grid, r) = (ctx.grid, item.req);
+    let (grid, r) = (ctx.grid, &item.req);
     let takeoff = grid.position(r.a);
     let reach = std::cell::Cell::new(0.0f32);
     let lands = |st: &[FlightStep]| {
@@ -1100,7 +1110,7 @@ fn press_fast_key(_: &PressFastCtx<'_>, ids: &super::memo::StableIds, item: &Pre
 /// [incremental grids] The narrow fast site's job: the fastest kit's flight of each scored press, as [`WalkGrid::best_press_with`]
 /// flies it after its scan, and the farthest any step of them went from the take-off.
 fn press_fast_job(ctx: &PressFastCtx<'_>, item: &PressFastItem) -> PressFastOut {
-    let (grid, r) = (ctx.grid, item.req);
+    let (grid, r) = (ctx.grid, &item.req);
     let takeoff = grid.position(r.a);
     let reach = std::cell::Cell::new(0.0f32);
     let lands = |st: &[FlightStep]| {
@@ -1143,7 +1153,7 @@ impl WalkGrid {
         let reach_m = self.flight_reach_at(body_cap);
         let window_cells = self.rim_window_cells(reach_m);
         let items: Vec<PressScanItem> =
-            reqs.iter().zip(windows_of(reqs, window_cells)).map(|(&req, window)| PressScanItem { req, window }).collect();
+            reqs.iter().zip(windows_of(reqs, window_cells)).map(|(req, window)| PressScanItem { req: req.clone(), window }).collect();
         let ctx = PressScanCtx { body_cap, reach_m, window_cells, grid: self, world, s };
         let site = super::memo::Site { id: "press.scan", source: crate::source::site("press.scan") };
         let scans = memo.run(site, self, &ctx, &items, press_scan_key, press_scan_job);
@@ -1164,11 +1174,11 @@ impl WalkGrid {
         let fast_reach_m = self.flight_reach_m();
         let fast_cells = self.rim_window_cells(fast_reach_m);
         let with_fast: Vec<usize> = (0..reqs.len()).filter(|&i| !scans[i].scan.fast.is_empty()).collect();
-        let fast_reqs: Vec<PressReq> = with_fast.iter().map(|&i| reqs[i]).collect();
+        let fast_reqs: Vec<PressReq> = with_fast.iter().map(|&i| reqs[i].clone()).collect();
         let fast_items: Vec<PressFastItem> = with_fast
             .iter()
             .zip(windows_of(&fast_reqs, fast_cells))
-            .map(|(&i, window)| PressFastItem { req: reqs[i], reqs: scans[i].scan.fast.clone(), window })
+            .map(|(&i, window)| PressFastItem { req: reqs[i].clone(), reqs: scans[i].scan.fast.clone(), window })
             .collect();
         let fast_ctx = PressFastCtx { kits, reach_m: fast_reach_m, window_cells: fast_cells, grid: self, world, s };
         let fast_site = super::memo::Site { id: "press.fast", source: crate::source::site("press.fast") };

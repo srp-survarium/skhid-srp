@@ -399,8 +399,10 @@ moves none). Two ways to see it before the long builds:
 **The grids' job memo makes a rebuild incremental.** The flying passes of a
 grid's build, its memo sites (`rim.line`, `rim.aimed`, `gap.flown`, `gap.clip`,
 each with a `.fast` twin for the fastest kit, `walk.gait`, `walk.link`,
-`press.scan` and `press.fast` for the narrow jumps, the risers and the walk
-gait's presses, `window.leads`; `srp-026g/crates/mapdata/src/grid/memo.rs`),
+`walk.bridge` for the walk check's bridges, `press.scan` and `press.fast` for
+the narrow jumps, the risers, the walk gait's presses and the rim jumps'
+re-anchored crouched take-offs, `window.leads`;
+`srp-026g/crates/mapdata/src/grid/memo.rs`),
 keep each job's result on disk under a key of all the job reads: the site's own
 source digest, the map's play area, seeds and spawns, the controller's settings,
 the body fields the site's code names (`mapdata-srchash`'s `SITE_BODY`), the
@@ -439,6 +441,21 @@ full build's, byte for byte. `release/build-bot-maps` does this by itself:
   2026-12-05): a full build 3,634 s; after a fastest-cap-only change through
   the memo (`verify=0.02`) 695 s, after one grid switch flipped 547 s,
   each one's files byte-identical to its full build's.
+- **`use` or `verify=0.02`: the owner's choice per release** (the default
+  stays `verify=0.02`; `SRP_GRID_MEMO=use` before `release/build-bot-maps`
+  skips the sample). The 2 % sample is about 85 s of a map's memo build:
+  level_08/day_4, nothing changed but the escaped jobs, 4 cores (builder
+  profile, 2026-12-06): `verify=0.02` 645 s, of which 55,955 sampled jobs
+  run again beside the 44,180 escaped ones; with `use` the sample is not
+  run. Over 16 maps that is roughly 20-25 min on 4 cores (an estimate from
+  that one map). What the sample buys: a stored result whose key misses
+  one of its job's inputs is found only by running the job again
+  (`VERIFY FAILED at site ...` stops the map); with `use` such a result
+  ships as it is. The keys are proven complete by the tests and by the
+  identity runs (a memo build equal to the full build, byte for byte, on
+  the maps run), not again on every map of every release. Choose `use` when
+  the memo's keys have not changed since such a proof and time matters;
+  keep `verify=0.02` after a change to the memo or its sites.
 - **Verify:** the read-back of every built file by a second store stays (step
   3 of the script); a `VERIFY FAILED at site ...` panic fails the map (a key
   that misses an input): build again with `SRP_GRID_MEMO=off` and report it.

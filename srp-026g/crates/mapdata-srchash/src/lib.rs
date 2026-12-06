@@ -69,6 +69,8 @@ pub const MEMO_SITES: &[(&str, &[&str])] = &[
     ("gap.flown.fast", &["gap_fast_job", "gap_fast_key", "GapFastOut", "GapFastItem", "GapEnd", "GapFastCtx", "Windows::of_floors", "Windows::window", "Collision::window_digest", "Memo::run"]),
     ("gap.clip.fast", &["gap_fast_job", "gap_fast_key", "GapFastOut", "GapFastItem", "GapEnd", "GapFastCtx", "Windows::of_floors", "Windows::window", "Collision::window_digest", "Memo::run"]),
     ("walk.link", &["walk_link_job", "walk_link_key", "LinkWalk", "WalkLinkItem", "WalkLinkCtx", "Windows::of_floors", "Windows::window", "Collision::window_digest", "Memo::run"]),
+    // [memo floor] The walk check's bridges (`controlled.rs`): each bridge's three lines walked.
+    ("walk.bridge", &["bridge_walk_job", "bridge_walk_key", "BridgeWalk", "BridgeItem", "BridgeWalkCtx", "Windows::of_floors", "Windows::around_all", "Windows::window", "Collision::window_digest", "Memo::run"]),
     ("walk.gait", &["walk_gait_job", "walk_gait_key", "WalkGaitOut", "GaitVerdict", "WalkGaitItem", "WalkGaitCtx", "Windows::of_floors", "Windows::window", "Collision::window_digest", "Memo::run"]),
     // [incremental grids] The press sites (`narrow.rs`) of the jump links' pass and the risers: the scans at the body's cap, and
     // their fastest kit's flights.
