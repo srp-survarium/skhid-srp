@@ -39,12 +39,12 @@ pub const ARMOUR: usize = 7;
 const ITEMS: usize = 69;
 const EMPTY: u16 = 0xFFFF;
 /// The looks whose skins are kept at most.
-pub const KEEP: usize = 32;
+pub const KEEP: usize = 320;
 /// The players made ahead that are kept at most ([`MadePlayer::keep`]): the account's other kits
 /// and the first weapons near.
 pub const PLAYERS: usize = 8;
 /// The pieces the player is near that are remembered at most ([`near`]).
-pub const NEAR: usize = 48;
+pub const NEAR: usize = 256;
 
 /// A profile's kit (0..2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -534,7 +534,8 @@ fn textures_room(thread: &Thread) -> bool {
         let large = crate::texture_pool::slot_bytes(pool.level, pool.format).is_some_and(|bytes| bytes >= LARGE_SLOT);
         room &= !large || pool.slots.saturating_sub(pool.occupied) >= SLOTS_SPARE.min(pool.slots / 2);
     });
-    room
+    // full pools: the lobby may make slots of its own while its budget lasts
+    room || crate::texture_pool::lobby_room()
 }
 
 /// Every surface of `model` is drawn in `views`.
@@ -620,17 +621,21 @@ impl Character<'_> {
         Ok(())
     }
 
-    /// One kept skin that was never drawn is parked, while the streamed textures' large pools
+    /// One kept skin that was never drawn is parked, the nearest first (`nearest`: kept places in
+    /// the order of the pieces near), while the streamed textures' large pools
     /// have room for a look's ([`textures_room`]): put in the lobby's scene at the shown player's
     /// place with every surface hidden from every view, its transform scaled by `sharp`, so that
     /// the scene's streaming gives its textures the size the shown player's would have (or a part
     /// of it) before it is worn. Nothing is drawn of it and no skeleton is given it. Without room
     /// it waits as it is: worn, it is drawn at once and its textures come after, as a look not
     /// made ahead. False: no such skin, no room, or no player to park it by.
-    pub fn park_fresh(&self, sharp: Sharp) -> bool {
+    pub fn park_fresh(&self, sharp: Sharp, nearest: &[Option<usize>]) -> bool {
         let thread = self.thread;
         let mut kept = KEPT.get(thread);
-        let Some(skin) = kept.iter_mut().flatten().find(|skin| matches!(skin.waits, Waits::Fresh)) else { return false };
+        let fresh = |place: usize| kept.get(place).copied().flatten().is_some_and(|skin| matches!(skin.waits, Waits::Fresh));
+        let first = nearest.iter().flatten().copied().find(|&place| fresh(place));
+        let Some(place) = first.or_else(|| (0..KEEP).find(|&place| fresh(place))) else { return false };
+        let Some(skin) = kept.get_mut(place).and_then(Option::as_mut) else { return false };
         if !textures_room(thread) {
             return false;
         }

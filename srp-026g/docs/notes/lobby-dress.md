@@ -181,11 +181,11 @@ in memory and switching to it once is fast", "depends on how much we can preload
 
 - **The pieces near.** The movie tells the exe the armour pieces the player is near:
   `srp_near_items(slot, item id, ...)`, the piece under the pointer first, then the tiles in
-  view, then the list shown, at most 48 (`InventoryList.tellNear`, at each fill of the list and
+  view, then the list shown, at most 256 (48 until the kept-looks step; `InventoryList.tellNear`, at each fill of the list and
   each tile the pointer enters; owned pieces only; the same list is not told twice).
 - **Made ahead.** While the target is shown and no cook runs, the frame asks for the skin of
   "the kit shown with that piece on", the nearest first whose look is neither shown nor kept,
-  and keeps it: 32 looks, a new one taking a free place or the oldest look the player is no
+  and keeps it: 320 looks (32 until the kept-looks step), a new one taking a free place or the oldest look the player is no
   longer near (`Stage::ahead`, `Stage::room`). A click always comes first: a look asked for is
   cooked before any look ahead and may take any place. A piece whose look cannot be made is
   near no more.
