@@ -1,4 +1,4 @@
-The 6 tiles of this folder (motifs/catalog.tsv, items 3185-3190) are original work drawn by
+The 7 tiles of this folder (motifs/catalog.tsv, items 3185-3190 and 3215) are original work drawn by
 motifs_art.py: moths, fern fronds, linocut pines and cut-paper tulips and rosettes are polygons
 and curves defined in the script, the stained glass is a relaxed periodic Voronoi pattern and
 Mutagen is a Gray-Scott reaction-diffusion simulation run on a wrapping grid. The script reads
@@ -19,3 +19,10 @@ No licence has been stated for these tiles. The project owner has to set one.
 Items 3195-3202 were eight more tiles drawn by this script (Abyssal, Girih Star, Koi Pond, Lava
 Crust, Marbled, Oil Slick, Peacock, Python) in camo-atlas@9, which was never released; the owner
 dropped them on 2026-12-03 and their ids stay unused.
+
+Item 3215, Sunflowers (2026-12-06, camo-atlas@11, the owner's ask for a sunflower camouflage of
+our own), is drawn by the same script: each head is two rings of petals round a seed disc whose
+seeds lie on a golden-angle spiral, foreshortened as a head turned away; the backs of turned
+heads are a ring of bracts; the leaves are serrated heart-based outlines with their veins. Its
+heads are of uneven sizes, a fifth to two fifths of the tile across, so that its repeat on a
+weapon does not read as a grid. Nothing was traced or downloaded.

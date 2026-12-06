@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Draw the six tiles of motifs/ (768 x 768 WebP): drawn motifs and graphic prints.
+"""Draw the seven tiles of motifs/ (768 x 768 WebP): drawn motifs and graphic prints.
 
 python3 motifs_art.py [--out DIR] [--only SLUG...]   (default: motifs/ beside this script)
 Pillow, NumPy and SciPy. No input files: every shape and colour comes from this file and its
-seeds. Written 2026-11-29 for camo-atlas@6; with NumPy 2.4.4, Pillow 12.2.0 and SciPy 1.17.1
-it reproduces the tiles byte for byte.
+seeds. Written 2026-11-29 for camo-atlas@6, Sunflowers 2026-12-06 for camo-atlas@11; with NumPy
+2.4.4, SciPy 1.17.1 and Pillow 12.2.0 or 13.0.0 it reproduces the tiles byte for byte.
 
 Each tile is drawn at twice its size and every shape at its eight wrapped copies too, so the
 tile repeats with no seam; it is reduced from a wrapped border. The motifs are kept large (a
 moth, a tree, a flower is a fifth to a third of the tile) so that they still read on a weapon,
-where the tile repeats four times across the texture. As in initial_art.py, the only shading
+where one tile is 12 cm of the gun (camo_scale 4.0). As in initial_art.py, the only shading
 is a faint print mottle and weave: the game lights the cloth.
 """
 import argparse
@@ -374,7 +374,145 @@ def mutagen(rng):
     return reduce(colours[np.digitize(value, (.30, .42, .74))])
 
 
-# Items 3185-3190; 3195-3202 were eight more drawn tiles, dropped 2026-12-03 (never released).
+# --- Sunflowers ---------------------------------------------------------------------------------
+SUN_PETAL = chaikin([(0, 0), (.18, -.12), (.55, -.15), (.88, -.09), (1, 0), (.88, .09), (.55, .15), (.18, .12)])
+SUN_BRACT = chaikin([(0, -.16), (.55, -.10), (1, 0), (.55, .10), (0, .16)], 2)
+
+
+def slant(points, x, y, tilt, angle):
+    """Points about (x, y) foreshortened to `tilt` along `angle`: a flower head turned away."""
+    c, s = math.cos(angle), math.sin(angle)
+    turn = np.array([[c, -s], [s, c]])
+    local = (np.asarray(points, dtype=np.float64) - [x, y]) @ turn
+    return local * [tilt, 1] @ turn.T + [x, y]
+
+
+def disc(x, y, r, segments=40):
+    a = np.linspace(0, 2 * math.pi, segments, endpoint=False)
+    return np.stack([x + r * np.cos(a), y + r * np.sin(a)], 1)
+
+
+def petals(pen, rng, x, y, inner, outer, count, offset, width, colour, base, view):
+    """A ring of petals from radius `inner` to about `outer`, each with a darker base."""
+    for k in range(count):
+        a = offset + 2 * math.pi * k / count + rng.uniform(-.08, .08)
+        length = (outer - inner) * rng.uniform(.88, 1.06)
+        u = np.array([math.cos(a), math.sin(a)])
+        start = np.array([x, y]) + inner * u
+        w = width * rng.uniform(.85, 1.15)
+        shape = place(SUN_PETAL * [1, w], 0, 0, length, a) + start
+        pen.polygon(view(shape), colour)
+        pen.polygon(view(place(SUN_PETAL * [.38, w * .9], 0, 0, length, a) + start), base)
+
+
+def sunflower(pen, rng, x, y, r, tilt, angle, front, back, ink):
+    """A head facing the viewer: two rings of petals round a seed disc in a golden-angle spiral."""
+    view = lambda p: slant(p, x, y, tilt, angle)
+    rd = r * .42
+    petal_base, ring, florets, seed, seed_light, eye = rgb('B4661A 4E3216 8A5B1E 2A1A0F 45301A 3E3A1C')
+    count = int(rng.integers(19, 24))
+    spin = rng.uniform(0, 2 * math.pi)
+    petals(pen, rng, x, y, rd * .78, r, count, spin + math.pi / count, 1.0, back, petal_base, view)
+    petals(pen, rng, x, y, rd * .80, r * .9, count, spin, .9, front, back, view)
+    pen.polygon(view(disc(x, y, rd * 1.04)), ring)
+    pen.polygon(view(disc(x, y, rd * .97)), florets)
+    pen.polygon(view(disc(x, y, rd * .84)), ink)
+    n = int(.055 * rd * rd)
+    golden = math.pi * (3 - math.sqrt(5))
+    for k in range(n):
+        q = math.sqrt((k + .5) / n) * rd * .80
+        a = k * golden
+        pen.polygon(view(disc(x + q * math.cos(a), y + q * math.sin(a), rd * .045, 6)),
+                    seed if rng.random() < .4 else seed_light)
+    pen.polygon(view(disc(x, y, rd * .16)), eye)
+
+
+def sunflower_back(pen, rng, x, y, r, tilt, angle, front):
+    """A head turned away: petal tips round a green back of pointed bracts."""
+    view = lambda p: slant(p, x, y, tilt, angle)
+    bract, back, middle = rgb('3F5A22 56722E 2F4319')
+    count = int(rng.integers(17, 22))
+    petals(pen, rng, x, y, r * .35, r, count, rng.uniform(0, 7), .8, front, front, view)
+    for k in range(count + 4):
+        a = 2 * math.pi * k / (count + 4) + rng.uniform(-.1, .1)
+        pen.polygon(view(place(SUN_BRACT, x, y, r * .78, a)), bract)
+    pen.polygon(view(disc(x, y, r * .44)), back)
+    pen.polygon(view(disc(x, y, r * .13)), middle)
+
+
+def sun_leaf(pen, rng, x, y, angle, length, colour, shade, vein):
+    """A broad, serrated, heart-based leaf on a short stalk: its two halves in two shades, a light
+    midrib and side veins."""
+    t = np.linspace(0, 1, 70)
+    bend = rng.uniform(-.18, .18)
+    d = np.array([math.cos(angle), math.sin(angle)])
+    n = np.array([-d[1], d[0]])
+    spine = np.array([x, y]) + np.outer(t * length, d) + np.outer(bend * length * t * (1 - t), n)
+    teeth = rng.uniform(13, 18)
+    saw = 1 - .07 * np.abs((t * teeth) % 1 - .5) * 2
+    half = length * .40 / .476 * t ** .35 * (1 - t) ** .9 * saw
+    side = lambda s: spine + np.outer(s * half, n)
+    pen.polygon(np.vstack([side(1), spine[::-1]]), colour)
+    pen.polygon(np.vstack([side(-1), spine[::-1]]), shade)
+    pen.line([tuple(p) for p in np.vstack([np.array([x, y]) - d * length * .22, spine[:-6]])], length * .022, vein)
+    for k in np.arange(.14, .8, .13):
+        i = int(k * (len(t) - 1))
+        for s in (1, -1):
+            j = min(len(t) - 1, i + 9)
+            tip = spine[j] + n * s * half[j] * .82
+            pen.line([tuple(spine[i]), tuple(spine[i] + (tip - spine[i]) * .55 + n * s * half[j] * .1), tuple(tip)],
+                     length * .009, vein)
+
+
+def sunflowers(rng):
+    shadow = rgb('1C2513 232E17 2B361B')
+    far = rgb('222E18 29371B 303E1E 373B21')
+    mid = rgb('41532A 4B5D2B 56652F 616734 6D6A3B')
+    dry = rgb('6E5530')[0]
+    stem, stem_dark, ink = rgb('5E7530 3C501F 1A120B')
+    golds = [rgb('E2AC24 C5801A'), rgb('E8C03A CB9322'), rgb('D8921E B0661A')]
+    pen = Pen((0, 0, 0))
+    pen.image = Image.fromarray(np.repeat(np.repeat(ground(rng, shadow), SS, 0), SS, 1))
+    pen.draw = ImageDraw.Draw(pen.image)
+    tone = lambda c, k: tuple(min(255, int(v * k)) for v in c)
+
+    def leaves(count, sizes, colours, withered=0.0):
+        for _ in range(count):
+            c = dry if rng.random() < withered else colours[rng.integers(len(colours))]
+            sun_leaf(pen, rng, rng.uniform(0, W), rng.uniform(0, W), rng.uniform(-math.pi, math.pi),
+                     rng.uniform(*sizes), c, tone(c, .82), tone(c, 1.16))
+
+    # The heads, spread over the tile with the tile's wrap, of uneven sizes so that the tile's
+    # repeat does not read as a grid: (outer radius, a face or a back).
+    heads, gap = [], lambda a, b: np.hypot(*((np.subtract(a, b) + W / 2) % W - W / 2))
+    for r, face in ((150, True), (112, True), (94, True), (70, True), (64, False), (52, False), (42, False)):
+        while True:
+            p = rng.uniform(0, W, 2)
+            if all(gap(p, q) > (r + rq) * .9 for q, rq, _ in heads):
+                heads.append((p, r * rng.uniform(.94, 1.06), face))
+                break
+    leaves(22, (180, 280), far)
+    for (x, y), r, _ in heads:
+        a = math.pi / 2 + rng.uniform(-.7, .7)
+        reach = r * rng.uniform(1.6, 2.4)
+        end = (x + math.cos(a) * reach, y + math.sin(a) * reach)
+        bow = (x + math.cos(a) * reach * .5 + rng.uniform(-25, 25), y + math.sin(a) * reach * .5)
+        path = chaikin([(x, y), bow, end], 3, closed=False)
+        pen.line([tuple(p) for p in path], r * .12, stem_dark)
+        pen.line([tuple(p) for p in path], r * .075, stem)
+    leaves(15, (150, 240), mid, .1)
+    for (x, y), r, face in sorted(heads, key=lambda h: h[1]):
+        tilt, angle = rng.uniform(.62, 1.0) if face else rng.uniform(.5, .72), rng.uniform(0, math.pi)
+        front, back = golds[rng.integers(len(golds))]
+        if face:
+            sunflower(pen, rng, x, y, r, tilt, angle, front, back, ink)
+        else:
+            sunflower_back(pen, rng, x, y, r, tilt, angle, front)
+    leaves(5, (110, 170), mid)
+    return pen.finish()
+
+
+# Items 3185-3190 and 3215; 3195-3202 were eight more drawn tiles, dropped 2026-12-03 (never released).
 TILES = {
     'moth-hour': (moth_hour, 610),
     'bracken': (bracken, 620),
@@ -382,6 +520,7 @@ TILES = {
     'folk-cut': (folk_cut, 640),
     'leadlight': (leadlight, 650),
     'mutagen': (mutagen, 660),
+    'sunflowers': (sunflowers, 670),
 }
 
 
