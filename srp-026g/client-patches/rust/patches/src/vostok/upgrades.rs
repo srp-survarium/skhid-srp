@@ -364,20 +364,30 @@ impl<'t> PreviewApply<'t> {
         if !records.iter().all(|record| given(record.dict)) {
             return false;
         }
-        // SAFETY: the record's own vector and inline room: written up to its
-        // capacity end only.
-        unsafe {
-            let list = self.item.upgrades();
-            let Some(begin) = list.begin() else { return false };
-            let room = list.capacity().and_then(|end| end.index_from(begin)).unwrap_or(0).min(RECORDS);
-            if records.len() > room {
-                return false;
-            }
-            for (i, record) in records.iter().enumerate() {
-                write(begin.at(i), record);
-            }
-            list.set_end(Some(begin.at(records.len())));
-        }
-        true
+        // SAFETY: patch 48's live scratch record.
+        unsafe { set_records(self.item, records) }
     }
+}
+
+/// `item`'s upgrade records become `records`, written in its vector's own room (up to its
+/// capacity end, at most [`RECORDS`]). False, and nothing written, when they do not fit.
+///
+/// # Safety
+/// `item` is a live item record nothing else writes meanwhile; each dict id of `records` is an
+/// entry of the items dictionary (the cook reads a null entry for one that is not, 0x2F18E3).
+pub(super) unsafe fn set_records(item: raw::ItemRecord, records: &[Record]) -> bool {
+    // SAFETY: the caller's record: its own vector and inline room.
+    unsafe {
+        let list = item.upgrades();
+        let Some(begin) = list.begin() else { return false };
+        let room = list.capacity().and_then(|end| end.index_from(begin)).unwrap_or(0).min(RECORDS);
+        if records.len() > room {
+            return false;
+        }
+        for (i, record) in records.iter().enumerate() {
+            write(begin.at(i), record);
+        }
+        list.set_end(Some(begin.at(records.len())));
+    }
+    true
 }

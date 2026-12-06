@@ -451,6 +451,21 @@ package survarium.upgrade
          return true;
       }
 
+      // The weapon the window is open for (its item id), 0 when it is open for none.
+      public static function openWeapon() : uint
+      {
+         return Boolean(instance) && instance.visible && hostDictId >= 0 && Boolean(instance._data) && !instance.decalControl.visible ? uint(instance._data.itemId) : 0;
+      }
+
+      // The window's slot a double click on an owned item would put it in (slotFor), -1 for none:
+      // what the exe's lobby character makes ahead of that click (srp_near_modules,
+      // docs/notes/lobby-dress.md, "The attachments window").
+      public static function nearSlot(item:Object) : int
+      {
+         var slot:UpgradeSlot = openWeapon() != 0 && Boolean(item) ? instance.slotFor(item) : null;
+         return Boolean(slot) ? int(slot.index) : -1;
+      }
+
       // A double click on a shop entry of the list while the window is open (offersToBuy): bought into
       // the slot a double click on an owned one would take (slotFor), as buyInto. False, and nothing
       // done, when the entry is no such attachment or no slot shown takes it.
