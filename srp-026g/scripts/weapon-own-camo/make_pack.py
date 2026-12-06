@@ -149,29 +149,38 @@ def swatch(paint, plain):
     plain gun's textures and a part of its own (the TOZ-122 "Hunter"'s decoration): the square of
     that part's texture that differs most from its own mean colour."""
     best = window(((texture, plain.get(surface)), surface) for surface, texture in paint.items())
-    if best is None or best[0] < 8:
+    if best is None:
         best = window(((texture, texture.mean((0, 1))), surface) for surface, texture in paint.items()
                       if surface not in plain)
-    if best is None or best[0] < 8:
+    if best is None:
         raise ValueError('the paint does not differ from the plain gun')
     _, surface, x, y, side = best
     return Image.fromarray(paint[surface][y:y + side, x:x + side].astype(np.uint8)), (surface, x, y, side)
 
 
 def window(pairs):
-    """(score, surface, x, y, side) of the window whose texture differs most from its reference."""
+    """(score, surface, x, y, side) of the window whose texture differs most from its reference and
+    is most a pattern: its mean difference times std / (std + 16), std its colours' spread, so a
+    flat or black patch that differs (a stock painted black) loses to the paint's pattern. None
+    when no window differs by 8 on the mean."""
     best = None
     for (texture, base), surface in pairs:
         if base is None or base.shape not in (texture.shape, (3,)):
             continue
         difference = np.abs(texture - base).sum(2)
+        grey = texture.sum(2)
         side = texture.shape[0] // 4
         step = side // 4
-        # The mean difference of each window, by a summed table.
-        table = np.pad(difference.cumsum(0).cumsum(1), ((1, 0), (1, 0)))
+        # Each window's means, by summed tables.
+        tables = [np.pad(a.cumsum(0).cumsum(1), ((1, 0), (1, 0))) for a in (difference, grey, grey * grey)]
         for y in range(0, texture.shape[0] - side + 1, step):
             for x in range(0, texture.shape[1] - side + 1, step):
-                score = (table[y + side, x + side] - table[y, x + side] - table[y + side, x] + table[y, x]) / side ** 2
+                diff, mean, square = ((t[y + side, x + side] - t[y, x + side] - t[y + side, x] + t[y, x]) / side ** 2
+                                      for t in tables)
+                if diff < 8:
+                    continue
+                spread = max(square - mean * mean, 0) ** 0.5
+                score = diff * spread / (spread + 16)
                 if best is None or score > best[0]:
                     best = (score, surface, x, y, side)
     return best
