@@ -92,7 +92,8 @@ and artefacts".
   their lines, in the group's colour, translucent (alpha 77 of 255, about 30 %), brighter the more a
   surface faces up or down (full colour on a floor or a ceiling, 40 % on a wall), so a gap between
   two pieces shows as a hole in the colour. Both faces of a triangle are filled (it is seen from
-  either side). A hit target's fill is lifted toward the eye with its lines.
+  either side). A hit target's fill is lifted toward the eye with its lines. A player's movement
+  capsule stays an outline: filled, it would hide the hit targets inside it (a fill writes depth).
 - **The level's collision only:** the static objects of the map's `collision_objects`, by their
   filter group (`cgroup`), each its own colour:
 

@@ -693,7 +693,12 @@ impl Level for LiveLevel<'_, '_> {
                         });
                         lines.move_since(mark, |p| nearer(p, eye.coordinates(), HIT_LIFT));
                     }
-                    (_, Some(shape)) => outline(shape, &pose, body.color(), &near, lines),
+                    // The capsule stays an outline: filled, it would hide
+                    // the hit targets inside it (a fill writes depth).
+                    (Body::Controller, Some(shape)) => {
+                        outline(shape, &pose, body.color(), &Near { fill: Fill::Lines, ..near }, lines)
+                    }
+                    (Body::Hit, Some(shape)) => outline(shape, &pose, body.color(), &near, lines),
                     (_, None) => {}
                 }
             });
