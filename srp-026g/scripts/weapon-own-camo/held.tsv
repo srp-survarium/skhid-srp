@@ -1,0 +1,13 @@
+# The weapons' own camouflages held back (the owner, 2026-12-06: a paint ships when its body is the
+# plain gun's own parts, painted, or those with a decoration besides, "those we can bring in"; the
+# others "we can just not ship for now"). Their rows stay in
+# camouflages.tsv, their bodies and table records in weapon-modules, their names in the
+# localization; make_pack.py makes no item, icon or pair of them. A row here is removed to ship one.
+# id	name	why
+3260	camo_own_ak_74n_82	its magazine is 0.69d0's camouflaged 30-round magazine, another model than the plain AK-74N's
+3270	camo_own_ak_74n_premium_2	its magazine is 0.69d0's camouflaged 30-round magazine, another model than the plain AK-74N's
+3272	camo_own_akmsu_sum19	0.69d0's index fire selector and charging handle added to the plain AKMSU's parts
+3288	camo_own_glock_17_hw2017	no fire selector, which the plain Glock 17 has
+3290	camo_own_glock_17_leagues_08_2017	a 33-round magazine and a lightweight slide, not the plain Glock 17's
+3329	camo_own_toz_122_premium	a leather-wrapped stock (another model) and a decoration
+3342	camo_own_vss_victoryday2021	bandages wound round the gun (another model)

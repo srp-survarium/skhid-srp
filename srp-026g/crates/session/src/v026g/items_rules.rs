@@ -25,8 +25,9 @@
 //!   off that item alone. A cosmetic that goes (sold, used up as a donor)
 //!   comes off every item ([`drop_gone_upgrades`]). Nothing here is of the
 //!   cosmetic's kind: the same holds for any upgrade in any slot.
-//!   [srp] Any camouflage fits any such item: `items_compatibility` pairs
-//!   none.
+//!   [srp] Any camouflage fits any such item, but one `items_compatibility`
+//!   pairs with weapons: that is theirs alone
+//!   ([`survarium::v026g::dictionary::OwnCamouflages`]).
 //! - **Scopes** ([`survarium::v026g::scopes`], `docs/notes/weapon_scopes.md`).
 //!   [srp, the owner's rule of 2026-10-17] A scope item is bought once and
 //!   worn like a cosmetic: by any number of weapons, each holding its own

@@ -54,6 +54,8 @@ release makes them again from its own patches. Writes <out>/ anew:
   IconContainer("camo", 72, 72, ...) and ("decals", 82, 82, ...), iconId = (column - 1) * rows +
   row - 1, column-major); one file a cell, so items that share a cell share it (the 1,000 number
   decals' one icon), lossy (`photo`); a named cell with nothing drawn in it stops the build;
+- paints/<items_dict name>.webp: each weapon's own camouflage drawn on its weapon, kept as they
+  are: render_paints.py makes them from the paints' content, not the lobby;
 - files.rs: those files, for the server's include (servers/web-server/src/icons.rs).
 
 The modification and filter icons are light glyphs with a dark drop shadow.
@@ -95,6 +97,8 @@ FILTER_FRAME = 300
 QUEST_ICONS = (("SrvQuestSideRenderer", "questIcon", "quests", 64),
                ("SrvQuestFactionTab", "icon", "factions", 96))
 TYPES = {"webp": "image/webp"}
+# render_paints.py's folder, which this build keeps.
+PAINTS = "paints"
 # The cosmetics' atlases (LobbyMenu.as: IconContainer("camo", 72, 72, ...), ("decals", 82, 82, ...)),
 # by item_category: (folder, the bitmap's class in FFDec's export `<id>_<class>.png`, cell side).
 COSMETICS = {25: ("camos", "LobbyMenu_CamoIcons", 72), 26: ("decals", "LobbyMenu_DecalsIcons", 82)}
@@ -317,6 +321,7 @@ def main():
         ap.add_argument(f"--{name}", required=True, type=Path)
     args = ap.parse_args()
     out = args.out
+    kept = {path.relative_to(out).as_posix(): path.read_bytes() for path in sorted(out.glob(f"{PAINTS}/*.webp"))}
     shutil.rmtree(out, ignore_errors=True)
     files = {}
 
@@ -324,6 +329,9 @@ def main():
         (out / path).parent.mkdir(parents=True, exist_ok=True)
         (out / path).write_bytes(data)
         files[path] = TYPES[path.rsplit(".", 1)[1]]
+
+    for path, data in kept.items():
+        write(path, data)
 
     categories = filters(args.lobby)
     dictionaries = load(args.json, "gameplay__db_static_dictionaries.json")
