@@ -23,7 +23,9 @@
 //! cache's tiers first, checked (its claim's sha256, its header's kind and key), and only the files no tier has are built; the
 //! restart's read-back then checks them all as before. The files built here are stored in this machine's tiers, and in the
 //! shared ones with `SRP_MAP_CACHE_PUSH=on`; their claims say how they were made (`made=full`, or the grid memo's mode).
-//! One line a file: `cache TAB <file> TAB fetched from tier <n> | stored | NOT stored`.
+//! Grids built with the memo taking results unchecked (`SRP_GRID_MEMO=use`, or `verify=` below 1) stay in this machine's
+//! tiers unless `SRP_MAP_CACHE_PUSH_MEMO=on` too (`maps_cache::GridBuild`).
+//! One line a file: `cache TAB <file> TAB fetched from tier <n> | stored | stored here only | NOT stored`.
 //!
 //! The grids' job memo (incremental grids, `mapdata::grid::memo`): with `SRP_GRID_MEMO` (`use`, `verify=<share 0..1>`,
 //! `write-only`; unset or `off`: none) and `SRP_GRID_MEMO_DIR` (the memo's folder, kept from build to build), each grid's
@@ -179,8 +181,8 @@ fn run(dir: &Path, built: &Path, named: &[String]) -> Result<(), String> {
     if let Some(cache) = &cache {
         eprintln!("srp-build-maps: {}", cache.describe());
     }
-    // How the files this build stores were made, for their claims.
-    let made = grid_memo.as_ref().map_or_else(|| "full".to_owned(), |memo| format!("grid memo {:?}", memo.mode()));
+    // How this build makes its grids: for the claims, and whether they may leave this machine.
+    let grids = maps_cache::GridBuild::of(grid_memo.as_ref().map(|memo| memo.mode()));
     println!(
         "{} maps from {} into {}; {} (hash {:08x}); each map's build may take {} s ({LIMIT_ENV})",
         projects.len(),
@@ -202,7 +204,7 @@ fn run(dir: &Path, built: &Path, named: &[String]) -> Result<(), String> {
         eprintln!("srp-build-maps: {project}: keys {grid} {sight} {tactics}");
     }
     drop(names);
-    let (done, report) = maps_cache::prebuild_through_cache(store, &projects, limit, cache.as_ref(), &built_dir, &made)?;
+    let (done, report) = maps_cache::prebuild_through_cache(store, &projects, limit, cache.as_ref(), &built_dir, grids)?;
     for map in &done {
         let Made { grid, sight, tactics } = map.made;
         println!(
@@ -243,6 +245,9 @@ fn run(dir: &Path, built: &Path, named: &[String]) -> Result<(), String> {
     }
     for name in &report.unwritten {
         println!("cache\t{name}\tnot stored: no tier this machine writes (SRP_MAP_CACHE_PUSH)");
+    }
+    for name in &report.kept_here {
+        println!("cache\t{name}\tstored here only: built with unchecked grid memo results (SRP_MAP_CACHE_PUSH_MEMO=on shares them)");
     }
     let mut files: Vec<(String, u64)> = std::fs::read_dir(built)
         .map_err(|e| format!("{}: {e}", built.display()))?

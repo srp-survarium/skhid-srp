@@ -15,9 +15,43 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 
-use map_cache::{Fetched, MapCache, Stored};
+use map_cache::{Fetched, MapCache, Push, Stored};
+use mapdata::grid::memo::Mode;
 
 use super::maps::{self, Maps, Prebuilt};
+
+/// How a pre-build makes its grids (the grid job memo, `SRP_GRID_MEMO`): what their claims say, and whether they may leave
+/// this machine. The memo's results are the full build's byte for byte by design; a wrong one would still be a well-formed
+/// grid under the right key, which no reader's check catches, so a grid with results taken unchecked is shared only on
+/// request (`SRP_MAP_CACHE_PUSH_MEMO`, [`Push::WithMemo`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum GridBuild {
+    /// Every job runs: no memo (`None`), `write-only`, or `verify=1` (every hit run again and compared).
+    Full(Option<Mode>),
+    /// Some jobs' results are taken from the memo unchecked: `use`, or `verify=` below 1.
+    Memo(Mode),
+}
+
+impl GridBuild {
+    /// The build of a memo in `mode` (none: no memo).
+    pub fn of(mode: Option<Mode>) -> Self {
+        match mode {
+            None | Some(Mode::Off) => GridBuild::Full(None),
+            Some(Mode::WriteOnly) => GridBuild::Full(mode),
+            Some(Mode::Verify { per_million }) if per_million >= 1_000_000 => GridBuild::Full(mode),
+            Some(mode @ (Mode::Use | Mode::Verify { .. })) => GridBuild::Memo(mode),
+        }
+    }
+
+    /// The claims' `made` note.
+    pub fn made(&self) -> String {
+        match self {
+            GridBuild::Full(None) => "full".to_owned(),
+            GridBuild::Full(Some(mode)) => format!("full (grid memo {mode:?})"),
+            GridBuild::Memo(mode) => format!("grid memo {mode:?}"),
+        }
+    }
+}
 
 /// What a pre-build took from the cache and gave it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -26,6 +60,9 @@ pub struct CacheReport {
     pub fetched: Vec<(String, usize)>,
     /// Files built here and stored (in every tier this machine writes, or found there the same).
     pub stored: Vec<String>,
+    /// Grids built here with unchecked memo results ([`GridBuild::Memo`]) by a machine that uploads: stored in its own tiers
+    /// only, as `SRP_MAP_CACHE_PUSH_MEMO` is off.
+    pub kept_here: Vec<String>,
     /// Files built here that a tier holds other bytes of under the same name, or that a tier failed to take.
     pub not_stored: Vec<String>,
     /// Files built here that no tier takes: none is written by this machine (a reader's shared tiers only).
@@ -48,14 +85,14 @@ fn notes(made: &str) -> [(&'static str, String); 3] {
 
 /// [`maps::prebuild`] of `projects` into the built folder `built` (empty or absent, as `srp-build-maps` needs it), with `cache`
 /// read first and written after when there is one. `store` makes the server's store on `built` (its keys name the files);
-/// `made` says how it builds, for the claims (`full`, or the grid job memo's mode).
+/// `grids` says how it builds its grids (for the claims, and where they may be stored).
 pub fn prebuild_through_cache(
     store: impl Fn() -> Arc<Maps>,
     projects: &[String],
     limit: std::time::Duration,
     cache: Option<&MapCache>,
     built: &Path,
-    made: &str,
+    grids: GridBuild,
 ) -> Result<(Vec<Prebuilt>, CacheReport), String> {
     let mut report = CacheReport::default();
     let Some(cache) = cache else {
@@ -70,7 +107,7 @@ pub fn prebuild_through_cache(
         }
         names
     };
-    let notes = notes(made);
+    let notes = notes(&grids.made());
     // Where the cache keeps a file of the built folder.
     let cache_path = |name: &str| map_cache::built_path(name, &notes[2].1);
     // Each fetched file's bytes, to see whether the store kept it.
@@ -117,10 +154,15 @@ pub fn prebuild_through_cache(
     written.sort();
     let notes: Vec<(&str, &str)> = notes.iter().map(|(k, v)| (*k, v.as_str())).collect();
     for (path, name) in written {
+        // A grid of unchecked memo results stays on this machine unless sharing it was asked for.
+        let here_only = name.starts_with("grid-") && matches!(grids, GridBuild::Memo(_)) && cache.push() == Push::Checked;
+        let stored = if here_only { cache.store_own(&path, &built.join(&name), &notes) } else { cache.store(&path, &built.join(&name), &notes) };
         // A file the cache does not take is reported; the build stands.
-        match cache.store(&path, &built.join(&name), &notes) {
+        match stored {
             Ok(outcomes) if outcomes.is_empty() => report.unwritten.push(name),
-            Ok(outcomes) if outcomes.iter().all(|o| matches!(o, Stored::New | Stored::Had)) => report.stored.push(name),
+            Ok(outcomes) if outcomes.iter().all(|o| matches!(o, Stored::New | Stored::Had)) => {
+                if here_only { report.kept_here.push(name) } else { report.stored.push(name) }
+            }
             Ok(_) => report.not_stored.push(name),
             Err(why) => {
                 eprintln!("map cache: {name}: {why}");
@@ -162,8 +204,13 @@ mod tests {
 
     /// The pre-build of the tiny map from `dir` into `built`, through `cache`.
     fn run(dir: &Path, built: &Path, cache: Option<&MapCache>) -> (Vec<Prebuilt>, CacheReport) {
+        run_as(dir, built, cache, GridBuild::Full(None))
+    }
+
+    /// [`run`], its grids said to be built as `grids`.
+    fn run_as(dir: &Path, built: &Path, cache: Option<&MapCache>, grids: GridBuild) -> (Vec<Prebuilt>, CacheReport) {
         let store = || Maps::configured(Some(dir.into()), KEEP, AT_ONCE, Some(built.into()), GridTuning::default());
-        prebuild_through_cache(store, &[PROJECT.to_owned()], Duration::from_secs(30), cache, built, "full").unwrap()
+        prebuild_through_cache(store, &[PROJECT.to_owned()], Duration::from_secs(30), cache, built, grids).unwrap()
     }
 
     /// The names of the tiny map's grid, sight tree and tactics.
@@ -275,6 +322,55 @@ mod tests {
         // This machine's own copy is the build's now; the shared tier still holds the first claim's bytes.
         assert_eq!(std::fs::read(own.join("built").join(&grid)).unwrap(), std::fs::read(built.join(&grid)).unwrap());
         assert_eq!(std::fs::read(shared.join("built").join(&grid)).unwrap(), std::fs::read(&bad).unwrap());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Which memo modes take results unchecked, and what the claims say.
+    #[test]
+    fn a_grid_build_with_unchecked_memo_results_is_named_so() {
+        assert_eq!(GridBuild::of(None), GridBuild::Full(None));
+        assert_eq!(GridBuild::of(Some(Mode::Off)), GridBuild::Full(None));
+        assert_eq!(GridBuild::of(Some(Mode::WriteOnly)), GridBuild::Full(Some(Mode::WriteOnly)));
+        let all = Mode::Verify { per_million: 1_000_000 };
+        assert_eq!(GridBuild::of(Some(all)), GridBuild::Full(Some(all)));
+        assert_eq!(GridBuild::of(Some(Mode::Use)), GridBuild::Memo(Mode::Use));
+        let some = Mode::Verify { per_million: 999_999 };
+        assert_eq!(GridBuild::of(Some(some)), GridBuild::Memo(some));
+        assert_eq!(GridBuild::Full(None).made(), "full");
+        assert_eq!(GridBuild::Full(Some(Mode::WriteOnly)).made(), "full (grid memo WriteOnly)");
+        assert_eq!(GridBuild::Memo(Mode::Use).made(), "grid memo Use");
+    }
+
+    /// A grid built with unchecked memo results stays in an uploading machine's own folder (its sight tree is shared as
+    /// usual), unless sharing it was asked for ([`Push::WithMemo`]); its claim says how it was made.
+    #[test]
+    fn a_grid_of_unchecked_memo_results_is_shared_only_on_request() {
+        let dir = map_dir("memo-push");
+        let [grid, sight, _] = names(&dir);
+        let grid_path = cache_path(&grid);
+        let (own, shared) = (dir.join("own"), dir.join("shared"));
+        let writer = MapCache::new(vec![tier(&own, Role::Own), tier(&shared, Role::Shared)], Push::Checked, "w");
+        let (_, report) = run_as(&dir, &dir.join("built-a"), Some(&writer), GridBuild::Memo(Mode::Use));
+        assert_eq!(report.kept_here, std::slice::from_ref(&grid), "{report:?}");
+        assert_eq!(report.stored, std::slice::from_ref(&sight), "{report:?}");
+        assert!(own.join(&grid_path).is_file() && !shared.join(&grid_path).exists());
+        assert!(shared.join(cache_path(&sight)).is_file());
+        let claim = std::fs::read_to_string(own.join(format!("{grid_path}.sha256"))).unwrap();
+        assert!(claim.contains("made=grid memo Use"), "{claim}");
+        // Asked for: shared too.
+        let (own, shared) = (dir.join("own-2"), dir.join("shared-2"));
+        let with_memo = MapCache::new(vec![tier(&own, Role::Own), tier(&shared, Role::Shared)], Push::WithMemo, "w");
+        let (_, report) = run_as(&dir, &dir.join("built-b"), Some(&with_memo), GridBuild::Memo(Mode::Use));
+        assert!(report.kept_here.is_empty(), "{report:?}");
+        assert_eq!(report.stored, [grid.clone(), sight.clone()], "{report:?}");
+        assert!(shared.join(&grid_path).is_file());
+        // A memo build that checks every hit is a full one: shared as usual.
+        let (own, shared) = (dir.join("own-3"), dir.join("shared-3"));
+        let checked = MapCache::new(vec![tier(&own, Role::Own), tier(&shared, Role::Shared)], Push::Checked, "w");
+        let full = GridBuild::of(Some(Mode::Verify { per_million: 1_000_000 }));
+        let (_, report) = run_as(&dir, &dir.join("built-c"), Some(&checked), full);
+        assert_eq!(report.stored, [grid, sight], "{report:?}");
+        assert!(shared.join(&grid_path).is_file());
         let _ = std::fs::remove_dir_all(dir);
     }
 

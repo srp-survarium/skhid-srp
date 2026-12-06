@@ -250,6 +250,7 @@ fn a_run_records_what_it_used() {
 }
 
 const SIGHT_4: &str = "built/sight-0000000000000004-00000000000000aa.bin";
+const OLD_SIGHT: &str = "built/sight-0000000000000004.bin";
 
 #[test]
 fn eviction_keeps_releases_then_the_newest_uses_within_the_budget() {
@@ -270,9 +271,11 @@ fn eviction_keeps_releases_then_the_newest_uses_within_the_budget() {
         object(&release, 100, 5 * day),
         object(&format!("{release}.sha256"), 1, 5 * day),
         object("uses/2026-01-01/pc-1-1.tsv", 10, 30 * day),
+        // An older cache's sight tree, without its builder's source: the cache's own, never read again, dropped by age.
+        object(OLD_SIGHT, 5, day),
         // Not the cache's: never an entry, never dropped.
         object("notes/readme.txt", 5, day),
-        object("built/sight-0000000000000004.bin", 5, day),
+        object("built/sight-00000000000004.bin", 5, day),
         object("probe/x.txt", 5, day),
     ];
     // Grid 3 was used on day 99.
@@ -281,10 +284,10 @@ fn eviction_keeps_releases_then_the_newest_uses_within_the_budget() {
     let names = |units: &[gc::Unit]| units.iter().map(|u| u.name.clone()).collect::<Vec<_>>();
     // No age limit, a budget for all: everything kept, the release's files first.
     let plan = gc::plan(&listed, &uses, &protected, now, u64::MAX, 1000);
-    assert_eq!(plan.keep.len(), 6);
+    assert_eq!(plan.keep.len(), 7);
     assert!(plan.drop.is_empty());
     // Kept: the release's grid and file (old but protected), then by last use: grid 3 (day 99), grid 2 (day 98), the sight
-    // tree (day 97); the use list is 70 days old.
+    // tree (day 97); the use list is 70 days old, the old-format sight tree 99.
     let plan = gc::plan(&listed, &uses, &protected, now, 30 * day, 1000);
     assert_eq!(
         names(&plan.keep),
@@ -297,16 +300,22 @@ fn eviction_keeps_releases_then_the_newest_uses_within_the_budget() {
         ]
     );
     assert_eq!(plan.keep[0].paths.len(), 2);
-    assert_eq!(names(&plan.drop), ["uses/2026-01-01/pc-1-1.tsv"]);
+    assert_eq!(names(&plan.drop), ["uses/2026-01-01/pc-1-1.tsv", OLD_SIGHT]);
     // A smaller budget drops the sight tree, and keeps the protected files whatever the budget.
     let plan = gc::plan(&listed, &uses, &protected, now, 30 * day, 450);
-    assert_eq!(names(&plan.drop), [SIGHT_4, "uses/2026-01-01/pc-1-1.tsv"]);
+    assert_eq!(names(&plan.drop), [SIGHT_4, "uses/2026-01-01/pc-1-1.tsv", OLD_SIGHT]);
     let plan = gc::plan(&listed, &uses, &protected, now, 30 * day, 0);
     assert_eq!(names(&plan.keep), ["built/grid-0000000000000001.bin", release.as_str()]);
     // Nothing else of the folder goes, even with no budget at all.
     let dropped: Vec<&String> = plan.drop.iter().flat_map(|u| &u.paths).collect();
-    assert_eq!(dropped.len(), 7, "{dropped:?}");
-    assert!(dropped.iter().all(|p| Kind::of(p.strip_suffix(".sha256").unwrap_or(p)).is_ok()), "{dropped:?}");
+    assert_eq!(dropped.len(), 8, "{dropped:?}");
+    assert!(
+        dropped.iter().all(|p| Kind::of(p.strip_suffix(".sha256").unwrap_or(p)).is_ok() || p.as_str() == OLD_SIGHT),
+        "{dropped:?}"
+    );
+    assert!(gc::old_format(OLD_SIGHT) && !gc::old_format(SIGHT_4) && !gc::old_format("built/sight-00000000000004.bin"));
+    // The old format is never fetched or stored.
+    assert!(Kind::of(OLD_SIGHT).is_err());
     // Oldest first: a newer unit over the budget goes, and an older small one that would fit goes with it.
     let listed = vec![object("built/grid-0000000000000004.bin", 500, 99 * day), object("built/grid-0000000000000005.bin", 10, 98 * day)];
     let plan = gc::plan(&listed, &[], &BTreeSet::new(), now, 30 * day, 100);
@@ -350,6 +359,18 @@ fn the_settings_name_the_tiers_and_who_writes() {
         let line = MapCache::from_vars(vars(pairs)).unwrap().unwrap().describe();
         assert_eq!(line.contains("(read, write)"), writes, "{value}: {line}");
     }
+    // Pushing grids of unchecked memo results needs pushing at all; values as for push.
+    let push = |push: &'static str, memo: &'static str| {
+        MapCache::from_vars(vars(Box::leak(Box::new([(CACHE_ENV, "share:/mnt/team"), (PUSH_ENV, push), (PUSH_MEMO_ENV, memo)]))))
+            .map(|cache| cache.unwrap().push())
+    };
+    assert_eq!(push("", ""), Ok(Push::Off));
+    assert_eq!(push("on", ""), Ok(Push::Checked));
+    assert_eq!(push("on", "off"), Ok(Push::Checked));
+    assert_eq!(push("1", "1"), Ok(Push::WithMemo));
+    assert_eq!(push("on", "on"), Ok(Push::WithMemo));
+    assert!(push("", "on").unwrap_err().contains("without SRP_MAP_CACHE_PUSH=on"));
+    assert!(push("on", "yes").is_err());
     // An ssh store's folder must be a folder below / (an empty one is the login's home folder).
     for spec in ["ssh:box:/", "ssh:box:", "ssh:box:cache", "ssh:box:/srv/./x"] {
         assert!(MapCache::from_vars(vars(Box::leak(Box::new([(CACHE_ENV, spec)])))).is_err(), "{spec}");
@@ -459,6 +480,66 @@ fn a_release_keeps_the_sight_trees_with_its_bytes() {
     let units = gc::Releases::of(&dir).unwrap().units(&list).unwrap();
     assert!(units.contains(&new_path) && !units.contains(&old_path), "{units:?}");
     assert!(units.contains("built/grid-0000000000000001.bin") && units.contains(&format!("release/{sha256}.bin")));
+    for dir in [shared_dir, work] {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+/// A tier whose reads of claims fail (a host that drops the connection, a claim cut short), its other calls as `inner`'s.
+struct ClaimsFail {
+    inner: local::Dir,
+    garbled: bool,
+}
+
+impl Backend for ClaimsFail {
+    fn describe(&self) -> String {
+        "claims-fail".into()
+    }
+    fn get(&self, path: &str, dest: &Path) -> Result<bool, String> {
+        match (path.ends_with(".sha256"), self.garbled) {
+            (true, false) => Err("connection reset".into()),
+            (true, true) => std::fs::write(dest, "no claim").map(|_| true).map_err(|e| e.to_string()),
+            (false, _) => self.inner.get(path, dest),
+        }
+    }
+    fn put_new(&self, path: &str, src: &Path) -> Result<Put, String> {
+        self.inner.put_new(path, src)
+    }
+    fn list(&self, prefix: &str) -> Result<Vec<Listed>, String> {
+        self.inner.list(prefix)
+    }
+    fn delete(&self, path: &str) -> Result<(), String> {
+        self.inner.delete(path)
+    }
+}
+
+/// gc cannot tell whether a kept release needs a sight tree whose claim it cannot read: it stops, and drops nothing. A sight
+/// tree with no claim at all (a store under way) is simply not the release's.
+#[test]
+fn a_release_sight_tree_whose_claim_cannot_be_read_stops_gc() {
+    let (shared_dir, work) = (temp_dir("claims-fail"), temp_dir("work"));
+    let writer = MapCache::new(vec![shared(&shared_dir)], true, "builder");
+    let tree = work.join("sight");
+    built_file(&tree, mapdata::built::SIGHT_MAGIC, KEY, b"a sight tree");
+    let path = built_path("sight-0123456789abcdef.bin", "00000000000000aa").unwrap();
+    writer.store(&path, &tree, &[]).unwrap();
+    let (sha256, size) = sha256_file(&tree).unwrap();
+    let list = format!("mapdata/built/sight-0123456789abcdef.bin\t{sha256}\t{size}\n");
+    assert_eq!(writer.put_release_list(&list).unwrap(), [Stored::New]);
+    // Read, the claim keeps the tree.
+    let dir = local::Dir::new(shared_dir.clone());
+    assert!(gc::newest_release_units(&dir, 2).unwrap().contains(&path));
+    // Unread (a failed read, or a text that is no claim): an error naming the claim, not a release without its tree.
+    for garbled in [false, true] {
+        let failing = ClaimsFail { inner: local::Dir::new(shared_dir.clone()), garbled };
+        let why = gc::newest_release_units(&failing, 2).unwrap_err();
+        assert!(why.contains(&format!("{path}.sha256")) && why.contains("gc stops"), "{why}");
+        assert!(gc::Releases::of(&failing).unwrap().units(&list).is_err());
+    }
+    // No claim at all: not the release's, no error.
+    std::fs::remove_file(shared_dir.join(format!("{path}.sha256"))).unwrap();
+    let units = gc::newest_release_units(&dir, 2).unwrap();
+    assert!(!units.contains(&path), "{units:?}");
     for dir in [shared_dir, work] {
         let _ = std::fs::remove_dir_all(dir);
     }

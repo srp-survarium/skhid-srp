@@ -2,7 +2,9 @@
 //! what was used most recently while the budget holds (and within an age limit, when one is given); drop the rest, oldest
 //! first. An entry is a file with its claim; its last use is the newest of its objects' times (when it was stored; a local
 //! folder's fetch touches them too) and of the use lists that name it. Only the cache's own objects ([`crate::Kind`], and
-//! their claims) are entries: anything else in the folder is never dropped.
+//! their claims) are entries, with the sight trees an older cache stored without their builder's source
+//! (`built/sight-<key>.bin`, [`old_format`]: never read, never kept by a release, so they go by age); anything else in the
+//! folder is never dropped.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -43,6 +45,19 @@ fn unit_of(path: &str) -> String {
     path.strip_suffix(".sha256").unwrap_or(path).to_owned()
 }
 
+/// A sight tree as the cache stored it before its path held its builder's source (`built/sight-<16 hex key>.bin`): no
+/// longer fetched or stored ([`Kind::of`] refuses it), but the cache's own, so eviction drops it.
+pub fn old_format(name: &str) -> bool {
+    name.strip_prefix("built/sight-")
+        .and_then(|n| n.strip_suffix(".bin"))
+        .is_some_and(|key| key.len() == 16 && key.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
+}
+
+/// Whether eviction may drop the unit `name`: the cache's own objects, now or of an older format.
+fn evictable(name: &str) -> bool {
+    Kind::of(name).is_ok() || old_format(name)
+}
+
 /// The plan for a tier's objects `listed`. `uses`: each use list's time (Unix seconds) and lines (paths); `protected`: units
 /// never dropped (the kept releases' files and lists); `max_age`: seconds since the last use past which a unit goes;
 /// `budget`: bytes the kept units may hold, the protected first.
@@ -50,7 +65,7 @@ pub fn plan(listed: &[Listed], uses: &[(u64, Vec<String>)], protected: &BTreeSet
     let mut units: BTreeMap<String, Unit> = BTreeMap::new();
     for object in listed {
         let name = unit_of(&object.path);
-        if Kind::of(&name).is_err() {
+        if !evictable(&name) {
             continue;
         }
         let unit = units.entry(name.clone()).or_insert_with(|| Unit {
@@ -104,24 +119,26 @@ impl<'a> Releases<'a> {
         Ok(Self { backend, built, claims: BTreeMap::new() })
     }
 
-    /// The sha256 its claim gives the object `path`, if it has a readable one.
-    fn claimed_sha256(&mut self, path: &str) -> Option<String> {
-        let backend = self.backend;
-        self.claims
-            .entry(path.to_owned())
-            .or_insert_with(|| {
-                let file = crate::own_name(&std::env::temp_dir(), "claim", path);
-                let sha256 = backend
-                    .get(&format!("{path}.sha256"), &file)
-                    .ok()
-                    .filter(|&there| there)
-                    .and_then(|_| std::fs::read_to_string(&file).ok())
-                    .and_then(|text| Claim::parse(&text).ok())
-                    .map(|claim| claim.sha256);
-                let _ = std::fs::remove_file(&file);
-                sha256
-            })
-            .clone()
+    /// The sha256 the claim of the object `path` gives, or none when it has no claim (a store under way, or a claim deleted
+    /// first). A claim that cannot be read (the tier failed, or its text is no claim) is an error: gc cannot tell whether a
+    /// kept release needs the object, so it must stop rather than drop it.
+    fn claimed_sha256(&mut self, path: &str) -> Result<Option<String>, String> {
+        if let Some(known) = self.claims.get(path) {
+            return Ok(known.clone());
+        }
+        let claim_path = format!("{path}.sha256");
+        let file = crate::own_name(&std::env::temp_dir(), "claim", path);
+        let read = (|| -> Result<Option<String>, String> {
+            if !self.backend.get(&claim_path, &file)? {
+                return Ok(None);
+            }
+            let text = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+            Ok(Some(Claim::parse(&text)?.sha256))
+        })();
+        let _ = std::fs::remove_file(&file);
+        let sha256 = read.map_err(|why| format!("{claim_path}: cannot be read ({why}): gc stops, nothing is dropped"))?;
+        self.claims.insert(path.to_owned(), sha256.clone());
+        Ok(sha256)
     }
 
     /// The units a release's `bot-data.tsv` keeps: each `mapdata/built/<name>` row's bytes (`release/<sha256>.bin`,
@@ -136,7 +153,7 @@ impl<'a> Releases<'a> {
                 let prefix = format!("built/sight-{key}-");
                 let builds: Vec<String> = self.built.iter().filter(|p| p.starts_with(&prefix)).cloned().collect();
                 for path in builds {
-                    if self.claimed_sha256(&path).is_some_and(|sha256| sha256 == file.sha256) {
+                    if self.claimed_sha256(&path)?.is_some_and(|sha256| sha256 == file.sha256) {
                         units.insert(path);
                     }
                 }

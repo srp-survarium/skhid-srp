@@ -80,6 +80,10 @@ pub const CACHE_ENV: &str = "SRP_MAP_CACHE";
 /// `on` (or `1`): built files are stored in the shared tiers too (a trusted builder's); `off`, `0` or unset: they are only
 /// read. Any other value is an error, which stops the run.
 pub const PUSH_ENV: &str = "SRP_MAP_CACHE_PUSH";
+/// `on` (or `1`), with [`PUSH_ENV`] on: grids built with the grid job memo taking unchecked results (`SRP_GRID_MEMO=use`, or
+/// `verify=` below 1) are stored in the shared tiers too. Off by default: a wrong memo result would be a well-formed grid
+/// under the right key, which no check of a reader catches; such grids stay in this machine's own tiers.
+pub const PUSH_MEMO_ENV: &str = "SRP_MAP_CACHE_PUSH_MEMO";
 /// This machine's folder `SRP_MAP_CACHE=on` names, under `$HOME`.
 pub const DEFAULT_OWN: &str = ".cache/srp-map-cache";
 /// The name claims and use lists give the machine (default: its host name).
@@ -344,21 +348,49 @@ pub fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
+/// What this machine writes to the shared tiers ([`PUSH_ENV`], [`PUSH_MEMO_ENV`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Push {
+    /// Nothing: the shared tiers are read only.
+    Off,
+    /// What it built without unchecked memo results ([`MapCache::store`]); the rest stays in its own tiers
+    /// ([`MapCache::store_own`]).
+    Checked,
+    /// Everything it built, grids from unchecked memo results too.
+    WithMemo,
+}
+
+impl From<bool> for Push {
+    /// `true`: [`Push::Checked`], the usual writer.
+    fn from(push: bool) -> Self {
+        if push { Push::Checked } else { Push::Off }
+    }
+}
+
+/// `on`/`1`, `off`/`0`, or unset/empty (off) for the setting `name`; anything else is an error.
+fn switch(name: &str, value: Option<&str>) -> Result<bool, String> {
+    match value.map(str::trim) {
+        None | Some("" | "off" | "0") => Ok(false),
+        Some("on" | "1") => Ok(true),
+        Some(other) => Err(format!("{name}={other}: on (1) or off (0)")),
+    }
+}
+
 /// The tiers of a build, read in order, and what it fetched and stored (its use list).
 pub struct MapCache {
     tiers: Vec<Tier>,
-    push: bool,
+    push: Push,
     writer: String,
     uses: Mutex<BTreeSet<String>>,
 }
 
 impl MapCache {
-    /// `push`: whether the shared tiers are written ([`PUSH_ENV`]).
-    pub fn new(tiers: Vec<Tier>, push: bool, writer: &str) -> Self {
+    /// `push`: what is written to the shared tiers ([`Push`]; `true` is [`Push::Checked`]).
+    pub fn new(tiers: Vec<Tier>, push: impl Into<Push>, writer: &str) -> Self {
         let writer: String =
             writer.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
         let writer = if writer.is_empty() { "unknown".to_owned() } else { writer };
-        Self { tiers, push, writer, uses: Mutex::default() }
+        Self { tiers, push: push.into(), writer, uses: Mutex::default() }
     }
 
     /// The cache [`CACHE_ENV`] describes, read through `var` (the process's environment, or the bench's settings); none when it
@@ -388,10 +420,11 @@ impl MapCache {
             };
             tiers.push(tier);
         }
-        let push = match var(PUSH_ENV).as_deref().map(str::trim) {
-            None | Some("" | "off" | "0") => false,
-            Some("on" | "1") => true,
-            Some(other) => return Err(format!("{PUSH_ENV}={other}: on (1) or off (0)")),
+        let push = match (switch(PUSH_ENV, var(PUSH_ENV).as_deref())?, switch(PUSH_MEMO_ENV, var(PUSH_MEMO_ENV).as_deref())?) {
+            (false, false) => Push::Off,
+            (true, false) => Push::Checked,
+            (true, true) => Push::WithMemo,
+            (false, true) => return Err(format!("{PUSH_MEMO_ENV}=on without {PUSH_ENV}=on: nothing is uploaded")),
         };
         let writer = var(WRITER_ENV).filter(|w| !w.is_empty()).unwrap_or_else(host_name);
         Ok(Some(Self::new(tiers, push, &writer)))
@@ -416,8 +449,14 @@ impl MapCache {
         &self.tiers
     }
 
+    /// What this machine writes to the shared tiers.
+    pub fn push(&self) -> Push {
+        self.push
+    }
+
+    /// Whether this machine writes `tier` (with [`Self::store`]).
     fn writes(&self, tier: &Tier) -> bool {
-        tier.role == Role::Own || self.push
+        tier.role == Role::Own || self.push != Push::Off
     }
 
     fn used(&self, path: &str) {
@@ -511,11 +550,20 @@ impl MapCache {
     /// Stores the file `src` as `path` in every tier this machine writes, under a claim of its bytes with `notes` (how it was
     /// made). The file must be what its path says ([`Kind::check`]). Each tier's outcome.
     pub fn store(&self, path: &str, src: &Path, notes: &[(&str, &str)]) -> Result<Vec<Stored>, String> {
+        self.store_to(path, src, notes, |tier| self.writes(tier))
+    }
+
+    /// [`Self::store`] in this machine's own tiers only: a file that must not leave it (a grid from unchecked memo results
+    /// without [`Push::WithMemo`]).
+    pub fn store_own(&self, path: &str, src: &Path, notes: &[(&str, &str)]) -> Result<Vec<Stored>, String> {
+        self.store_to(path, src, notes, |tier| tier.role == Role::Own)
+    }
+
+    fn store_to(&self, path: &str, src: &Path, notes: &[(&str, &str)], to: impl Fn(&Tier) -> bool) -> Result<Vec<Stored>, String> {
         Kind::of(path)?.check(src).map_err(|why| format!("{path}: {} is not stored: {why}", src.display()))?;
         let claim = self.claim(src, notes)?;
-        let outcomes: Vec<Stored> =
-            self.tiers.iter().filter(|t| self.writes(t)).map(|t| self.store_in(t, path, src, &claim)).collect();
-        for (tier, outcome) in self.tiers.iter().filter(|t| self.writes(t)).zip(&outcomes) {
+        let outcomes: Vec<Stored> = self.tiers.iter().filter(|t| to(t)).map(|t| self.store_in(t, path, src, &claim)).collect();
+        for (tier, outcome) in self.tiers.iter().filter(|t| to(t)).zip(&outcomes) {
             match outcome {
                 Stored::Conflict(other) => eprintln!(
                     "map cache: CONFLICT {path} in {}: claimed as {} ({} bytes) by {}, this build's is {} ({} bytes): two builds of \
