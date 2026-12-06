@@ -7612,3 +7612,12 @@ va	name	location	role	basis
 0x0022ebb0	survarium::project_cooker_simple::on_anomalies_loaded	entry ESP+4	the project being made: each result's generic_anomaly_core (the resource less 10h, 0x22EC05) is pushed into its anomalies' vector +1D8h (0x22EC36), a reference held (+0E0h)	observed
 0x0022ebb0	survarium::project_cooker_simple::on_anomalies_loaded	entry ESP+8	the queries' result: +38h how many, the first resource at +12Ch, 2E0h a result	observed
 0x0031b4b0	survarium::generic_anomaly_core::activate	ECX	the anomaly: when it spawns artefacts (+124h) each container of +140h..+144h is put in the world (usable_object::insert 0x2F8300) and its +65h set; deactivate 0x31B530 takes them out and clears it	observed
+0x002f4760	survarium::respawn_point_core::on_inserted [descriptive]	ECX	the point (zones +28h, +2Ch; null after its destructor: read of 4 at 0x2F4768)	observed
+0x002f4760	survarium::respawn_point_core::on_inserted [descriptive]	entry ESP+4	the project, then the config value's 18h bytes	observed
+0x0022b610	survarium::simple_game_project::add_server_object [descriptive]	ECX	the project	observed
+0x0022b610	survarium::simple_game_project::add_server_object [descriptive]	EAX	the object	observed
+0x0022b610	survarium::simple_game_project::add_server_object [descriptive]	entry ESP+4	the config value, 18h bytes	observed
+0x002d5860	survarium::pvp_match_core::insert_into_project [descriptive]	entry ESP+4	the match (network_client::on_match_ready 0x27AB76, the replay's 0x219113)	observed
+0x002d57f0	survarium::pvp_match_core::unload [descriptive]	entry ESP+4	the match (game_world::unload 0x1F8B59, the world's +4D4Ch)	observed
+0x00317040	survarium::player_respawn_rule_base::add_points_to_project [descriptive]	ECX	the rule's +108h part (its groups at ECX+80h)	observed
+0x00317040	survarium::player_respawn_rule_base::add_points_to_project [descriptive]	entry ESP+4	the project, then its config value (18h bytes)	observed

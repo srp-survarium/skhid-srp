@@ -278,6 +278,8 @@ pub mod sprint_recoil;
 pub mod recoil;
 // patch 309: a weapon hidden while aimed leaves nothing in the scene
 pub mod weapon_hide;
+// patch 311: a match's respawn points leave its project with it
+pub mod respawn_points;
 // patch 275: borderless fullscreen, a flip-model swap chain (Settings, Graphics, "Borderless")
 pub mod borderless;
 // patch 276: the lobby movie's srp_switch_form is srp's 46 0B, an item's form switched

@@ -2384,3 +2384,21 @@ survarium::victory_player_frame	kit_index	0x13	u8	lobby_menu::fill_victory_scree
 survarium::victory_player_frame	kit	0x3C	obj<scaleform::gfx_value>	the kit's object root.fill_victory_screen_player gets in its array (made at 0x29E332; item_slots set at 0x29E5C1, artifact_slots at 0x29E67D)
 survarium::victory_player_frame	profile	0x39C	ptr<survarium::player_profile>	the player's profile, its second argument (deserialize_static 0x1F1070's, the 93 answer's account)
 survarium::lobby_menu	pocket_slot_size	0x311D	u8	the player's config's pocket_slot_size (0x22114D), apply_kit_parameter's base for modifier 11h (on_profile_changed 0x222A72)
+survarium::image	player_respawn_rule_core_vtable	0xA16084	u32	player_respawn_rule_core's vtable (its constructor 0x316EC0 writes it, and 0xA160EC at +108h, whose slot 0 is the rule's project step 0x317040); the respawn rule cook 0x2C6910 makes one
+survarium::image	client_player_respawn_rule_vtable	0xA06D1C	u32	the client's respawn rule's vtable (its cook 0x206450 writes it over the base's at 0x2064E7, and 0xA06D84 at +108h, whose slot 0 is the same project step 0x317040)
+survarium::match_rule	respawn_rule	0x0	obj<survarium::player_respawn_rule_base>	itself as a respawn rule: only when its vtable is PLAYER_RESPAWN_RULE_CORE_VTABLE or CLIENT_PLAYER_RESPAWN_RULE_VTABLE
+survarium::player_respawn_rule_base	team_0_points	0x188	ptr<survarium::respawn_point_core>	the team-0 group of respawn points, inline in the rule (the cooks 0x2C6A1B and 0x20657C: the groups one after another from +1A8h or +1B0h, 38h a point)
+survarium::player_respawn_rule_base	team_1_points	0x18C	ptr<survarium::respawn_point_core>	the team-1 group
+survarium::player_respawn_rule_base	team_0_count	0x194	u32	the team-0 group's count
+survarium::player_respawn_rule_base	team_1_count	0x198	u32	the team-1 group's count
+survarium::pvp_match	project_rules	0x108	ptr<survarium::project_rule_slot>	the rules that put objects in the project when the match is ready (a buffer_vector's begin, an inline room of 4 at +114h: the constructor 0x2D5603); pvp_match_core's project step 0x2D5860 calls each one's +108h vtable slot 0 with the project and its config, then the project's on_inserted
+survarium::pvp_match	project_rules_end	0x10C	ptr<survarium::project_rule_slot>	their end
+survarium::pvp_match	project	0x128	ptr<survarium::simple_game_project>	the match's project, a reference held (the destructor gives it back, 0x2D579A); the same object as the world's (+1D88h) and, while a reference is anywhere, the next match's on its map
+survarium::project_rule_slot	rule	0x0	ptr<survarium::match_rule>	one of them
+survarium::project_rule_slot	size	4	size	a pointer
+survarium::simple_game_project	server_objects	0x1C	ptr<survarium::server_object_slot>	its server objects (a vector of 20h entries; simple_game_project::add_server_object 0x22B610 appends, the project's cook its own once, the respawn rule's project step 0x317040 each respawn point at every match; nothing of the game removes one), given to on_inserted 0x2F8720
+survarium::simple_game_project	server_objects_end	0x20	ptr<survarium::server_object_slot>	their end (the capacity's end +24h)
+survarium::server_object_slot	config	0x0	u32	the entry's first word: its config value, 18h bytes (+0..+17h), what on_inserted gives the object
+survarium::server_object_slot	object	0x18	u32	the object's address (on_inserted calls its vtable slot 0): compared, never read through
+survarium::server_object_slot	size	0x20	size	an entry
+survarium::match_unload_frame	pvp_match	0x4	ptr<survarium::pvp_match>	pvp_match_core::unload 0x2D57F0's argument (by ESP at its entry): the match
