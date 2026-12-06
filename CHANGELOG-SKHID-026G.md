@@ -9,6 +9,34 @@ release that made it what it is now.
 
 ---
 
+## 6 Dec, 06:03 — TODO: the owner's words (update required)
+
+<!-- Revision 87 (026g-rev87), released 2026-12-06 06:03 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3296 Bots: live bug-hunt fix waves 1 and 2
+- TODO: #3299 Patch 271: while the cursor is pinned no click reaches another window; the log tells a mouse that stops
+- TODO: #3253 bots tallies: the SMG yardstick follows #3180's 40 m floor
+- TODO: #3254 bots stand-in traps test: the enemy that walks onto the trap is alive
+- TODO: #3241 Bot maps: release rebuilds through the grids' job memo (srp-build-maps SRP_GRID_MEMO)
+- TODO: #3255 Desync capture: a split's sides wait for the reports that decide them
+- TODO: #3300 PvB: keep a match 30 s for its last player who timed out, so it can come back (SRP_PVB_REJOIN_S)
+- TODO: #3294 Bot maps: a shared cache of built files on the 0.26g host over ssh (srp-build-maps, srp-map-cache)
+- TODO: #3303 map-cache: gc stops on an unreadable claim; memo-built grids stay local unless asked; gc evicts old sight names
+- TODO: #3267 Grid memo: sites for the narrow jumps, risers and windows; keys by site body fields and job windows
+- TODO: #3306 Patch 271: capital letters again: the polling thread reads its queue at every poll (the block read removed)
+- TODO: #3260 Bot maps: fixed fastest bot, grid-only reuse in release builds, narrower SRC_GRID and grid key inputs
+- TODO: #3307 0.21 maps: the fill lights of Artifact Hunt and rain/evening Free for All drawn by 0.21's rule
+- TODO: #3289 Patch 300: a kept lobby player stays on the profile it was made from (rev85 lobby crash)
+- TODO: #3305 Lobby: Equip whole set in an armour piece's right-click menu
+- TODO: #3308 Patch 156: collision players and collision artefacts
+- TODO: #3310 Body armour rolls +1 ammo bag
+- TODO: #3313 Lobby: the Freedom suit's energy costs in gold (the most a property that does not roll gets)
+- TODO: #3312 Patch 309: a weapon hidden while aimed leaves nothing in the scene (the floating weapon after a match)
+- TODO: #3295 Bot maps: file keys without code fingerprints, a guard check, and relabel instead of rebuild
+- TODO: #3317 release: the bots' built maps under main's file names (the relabel of #3295)
+- TODO: #3315 The rolled ammo bag stacks with built-in ammo bags
+- TODO: #3318 Bot maps: relabel only grids and sight trees, and only when the old SRC_GRID is this binary's
+
 ## 5 Dec, 18:11 — TODO: the owner's words (update required)
 
 <!-- Revision 86 (026g-rev86), released 2026-12-05 18:11 UTC. To be worded for players; what it shipped: -->
